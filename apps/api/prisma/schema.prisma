@@ -1,0 +1,407 @@
+// DRAFT MODEL for Codex Phase 1: validate and generate reviewed migrations.
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  CUSTOMER
+  MERCHANT
+  RIDER
+  SUPPORT
+  FINANCE
+  ADMIN
+  SUPER_ADMIN
+}
+
+enum VendorCategory {
+  RESTAURANT
+  PHARMACY
+  GROCERY
+  BAKERY
+  OTHER
+}
+
+enum VehicleType {
+  BICYCLE
+  MOTORCYCLE
+  TUKTUK
+  CAR
+}
+
+enum RiderStatus {
+  ACTIVE
+  INACTIVE
+  SUSPENDED
+}
+
+enum SettlementCycle {
+  WEEKLY
+  MONTHLY
+}
+
+enum OrderStatus {
+  DRAFT
+  PENDING_CONFIRMATION
+  CONFIRMED
+  PICKING_UP
+  OUT_FOR_DELIVERY
+  DELIVERED
+  CANCELLATION_REQUESTED
+  CANCELLED
+  DISPUTED
+}
+
+enum VendorOrderStatus {
+  PENDING
+  ACCEPTED
+  PREPARING
+  READY
+  PICKED_UP
+  RETURN_REQUESTED
+  RETURNED
+  CANCELLED
+  DISPUTED
+}
+
+enum PaymentMethod {
+  CASH_ON_DELIVERY
+  INSTAPAY
+  VODAFONE_CASH
+}
+
+enum VerificationStatus {
+  PENDING
+  VERIFIED
+  REJECTED
+}
+
+enum StopKind {
+  PICKUP
+  DROPOFF
+}
+
+enum MerchantPaymentStatus {
+  UNPAID
+  PAID
+  PARTIALLY_REFUNDED
+  REFUNDED
+  DISPUTED
+}
+
+enum ReturnStatus {
+  REQUESTED
+  ACCEPTED
+  REFUSED
+  IN_TRANSIT
+  RETURNED
+  REFUND_PENDING
+  REFUNDED
+  DISPUTED
+}
+
+enum CancellationStatus {
+  REQUESTED
+  PROCESSING
+  RESOLVED
+  DISPUTED
+}
+
+enum SettlementStatus {
+  OPEN
+  FINALIZED
+  PARTIALLY_PAID
+  PAID
+}
+
+enum LedgerEntryKind {
+  DELIVERY_FEE_EARNED
+  PLATFORM_COMMISSION_DUE
+  COMMISSION_PAYMENT_RECEIVED
+  RIDER_ADJUSTMENT
+  RIDER_RETURN_COST
+}
+
+model Region {
+  id String @id @default(cuid())
+  name String
+  slug String @unique
+  isActive Boolean @default(true)
+  branches VendorBranch[]
+  riders Rider[]
+  orders Order[]
+  tariffs PricingRule[]
+  createdAt DateTime @default(now())
+}
+
+model User {
+  id String @id @default(cuid())
+  phone String @unique
+  displayName String
+  role UserRole
+  orders Order[]
+  rider Rider?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model Vendor {
+  id String @id @default(cuid())
+  name String
+  category VendorCategory
+  isActive Boolean @default(true)
+  branches VendorBranch[]
+  createdAt DateTime @default(now())
+}
+
+model VendorBranch {
+  id String @id @default(cuid())
+  vendorId String
+  vendor Vendor @relation(fields: [vendorId], references: [id])
+  regionId String
+  region Region @relation(fields: [regionId], references: [id])
+  label String
+  addressText String
+  latitude Decimal @db.Decimal(10, 7)
+  longitude Decimal @db.Decimal(10, 7)
+  isActive Boolean @default(true)
+  products Product[]
+  vendorOrders VendorOrder[]
+  @@index([regionId, isActive])
+}
+
+model Product {
+  id String @id @default(cuid())
+  branchId String
+  branch VendorBranch @relation(fields: [branchId], references: [id])
+  name String
+  pricePiasters Int
+  isAvailable Boolean @default(true)
+  orderItems OrderItem[]
+  @@index([branchId, isAvailable])
+}
+
+model Rider {
+  id String @id @default(cuid())
+  userId String @unique
+  user User @relation(fields: [userId], references: [id])
+  regionId String
+  region Region @relation(fields: [regionId], references: [id])
+  status RiderStatus @default(INACTIVE)
+  vehicleType VehicleType
+  settlementCycle SettlementCycle @default(WEEKLY)
+  deliveryTrips DeliveryTrip[]
+  merchantPayments MerchantPayment[]
+  returnCases ReturnCase[]
+  settlements RiderSettlement[]
+  ledgerEntries RiderLedgerEntry[]
+  @@index([regionId, status, vehicleType])
+}
+
+model PricingRule {
+  id String @id @default(cuid())
+  regionId String
+  region Region @relation(fields: [regionId], references: [id])
+  vehicleType VehicleType
+  version Int
+  basePiasters Int
+  perStartedKmPiasters Int
+  extraPickupPiasters Int
+  minPiasters Int
+  commissionBps Int
+  effectiveFrom DateTime
+  effectiveUntil DateTime?
+  createdAt DateTime @default(now())
+  @@unique([regionId, vehicleType, version])
+}
+
+model Order {
+  id String @id @default(cuid())
+  customerId String
+  customer User @relation(fields: [customerId], references: [id])
+  regionId String
+  region Region @relation(fields: [regionId], references: [id])
+  status OrderStatus @default(DRAFT)
+  paymentMethod PaymentMethod @default(CASH_ON_DELIVERY)
+  paymentVerification VerificationStatus @default(PENDING)
+  destinationText String
+  destinationLat Decimal @db.Decimal(10, 7)
+  destinationLng Decimal @db.Decimal(10, 7)
+  currency String @default("EGP")
+  productsTotalPiasters Int @default(0)
+  deliveryFeePiasters Int @default(0)
+  chosenVehicleType VehicleType?
+  routeMeters Int?
+  pricingRuleVersion Int?
+  commissionBpsSnapshot Int?
+  commissionPiasters Int @default(0)
+  idempotencyKey String @unique
+  vendorOrders VendorOrder[]
+  deliveryTrips DeliveryTrip[]
+  cancellations CancellationRequest[]
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  @@index([regionId, status, createdAt])
+  @@index([customerId, createdAt])
+}
+
+model VendorOrder {
+  id String @id @default(cuid())
+  orderId String
+  order Order @relation(fields: [orderId], references: [id])
+  branchId String
+  branch VendorBranch @relation(fields: [branchId], references: [id])
+  status VendorOrderStatus @default(PENDING)
+  itemTotalPiasters Int
+  items OrderItem[]
+  pickupStops DeliveryStop[]
+  merchantPayments MerchantPayment[]
+  returnCases ReturnCase[]
+  @@unique([orderId, branchId])
+  @@index([branchId, status])
+}
+
+model OrderItem {
+  id String @id @default(cuid())
+  vendorOrderId String
+  vendorOrder VendorOrder @relation(fields: [vendorOrderId], references: [id])
+  productId String?
+  product Product? @relation(fields: [productId], references: [id])
+  productNameSnapshot String
+  qty Int
+  unitPricePiasters Int
+  totalPiasters Int
+}
+
+model DeliveryTrip {
+  id String @id @default(cuid())
+  orderId String
+  order Order @relation(fields: [orderId], references: [id])
+  riderId String?
+  rider Rider? @relation(fields: [riderId], references: [id])
+  vehicleType VehicleType
+  estimatedRoadMeters Int?
+  actualRoadMeters Int?
+  feePiasters Int
+  commissionBpsSnapshot Int
+  commissionPiasters Int
+  riderEarningsPiasters Int
+  stops DeliveryStop[]
+  createdAt DateTime @default(now())
+  completedAt DateTime?
+  @@index([riderId, createdAt])
+  @@index([orderId])
+}
+
+model DeliveryStop {
+  id String @id @default(cuid())
+  tripId String
+  trip DeliveryTrip @relation(fields: [tripId], references: [id])
+  sequence Int
+  kind StopKind
+  vendorOrderId String?
+  vendorOrder VendorOrder? @relation(fields: [vendorOrderId], references: [id])
+  latitude Decimal @db.Decimal(10, 7)
+  longitude Decimal @db.Decimal(10, 7)
+  arrivedAt DateTime?
+  completedAt DateTime?
+  @@unique([tripId, sequence])
+}
+
+model MerchantPayment {
+  id String @id @default(cuid())
+  vendorOrderId String
+  vendorOrder VendorOrder @relation(fields: [vendorOrderId], references: [id])
+  riderId String
+  rider Rider @relation(fields: [riderId], references: [id])
+  amountPiasters Int
+  status MerchantPaymentStatus @default(UNPAID)
+  paidAt DateTime?
+  proofReference String?
+  merchantConfirmedAt DateTime?
+  idempotencyKey String @unique
+  returns ReturnCase[]
+  @@index([riderId, paidAt])
+}
+
+model CancellationRequest {
+  id String @id @default(cuid())
+  orderId String
+  order Order @relation(fields: [orderId], references: [id])
+  reason String
+  status CancellationStatus @default(REQUESTED)
+  idempotencyKey String @unique
+  createdAt DateTime @default(now())
+  resolvedAt DateTime?
+  @@index([orderId, createdAt])
+}
+
+model ReturnCase {
+  id String @id @default(cuid())
+  vendorOrderId String
+  vendorOrder VendorOrder @relation(fields: [vendorOrderId], references: [id])
+  riderId String
+  rider Rider @relation(fields: [riderId], references: [id])
+  merchantPaymentId String?
+  merchantPayment MerchantPayment? @relation(fields: [merchantPaymentId], references: [id])
+  status ReturnStatus @default(REQUESTED)
+  expectedRefundPiasters Int
+  reason String
+  refunds RefundRecord[]
+  createdAt DateTime @default(now())
+  @@index([vendorOrderId, status])
+}
+
+model RefundRecord {
+  id String @id @default(cuid())
+  returnCaseId String
+  returnCase ReturnCase @relation(fields: [returnCaseId], references: [id])
+  amountPiasters Int
+  verifiedAt DateTime
+  externalReference String?
+  idempotencyKey String @unique
+}
+
+model RiderSettlement {
+  id String @id @default(cuid())
+  riderId String
+  rider Rider @relation(fields: [riderId], references: [id])
+  cycle SettlementCycle
+  periodStart DateTime
+  periodEnd DateTime
+  status SettlementStatus @default(OPEN)
+  commissionDuePiasters Int @default(0)
+  paidPiasters Int @default(0)
+  entries RiderLedgerEntry[]
+  createdAt DateTime @default(now())
+  @@unique([riderId, periodStart, periodEnd])
+}
+
+model RiderLedgerEntry {
+  id String @id @default(cuid())
+  riderId String
+  rider Rider @relation(fields: [riderId], references: [id])
+  settlementId String?
+  settlement RiderSettlement? @relation(fields: [settlementId], references: [id])
+  kind LedgerEntryKind
+  amountPiasters Int
+  externalReference String?
+  idempotencyKey String @unique
+  createdAt DateTime @default(now())
+  @@index([riderId, createdAt])
+}
+
+model AuditLog {
+  id String @id @default(cuid())
+  actorId String?
+  action String
+  entityKind String
+  entityId String
+  detailJson Json?
+  createdAt DateTime @default(now())
+  @@index([entityKind, entityId, createdAt])
+}

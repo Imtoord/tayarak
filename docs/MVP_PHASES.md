@@ -1,0 +1,15 @@
+# Delivery plan (each phase must be reviewable)
+
+| Phase | Deliverables | Exit checks |
+|---|---|---|
+| 0 Foundation (starter) | Instructions, domain docs, Nest health route, admin shell, draft Prisma models, unit pricing logic | Basic repo check, isolated pricing test, disclosure of untested dependencies |
+| 1 DB & Identity | Prisma migrations, Postgres connection/health, users/roles, region/vendors/branches, seed for dev | migration up/down documented, RBAC tests |
+| 2 Catalog & Master Orders | many-vendor cart, per-vendor suborders, order state machine, idempotent checkout | integration tests 1/4/30 vendors |
+| 3 Pricing & Dispatch | route provider abstraction, server road distances, vehicle class quote, rider assignment, GPS consent | real/maps-mock tests, quote version snapshots |
+| 4 Merchant Payments & COD | direct rider-to-vendor payout proof, COD receipts, controlled InstaPay/Vodafone Cash verification | ledger reconciliation and duplicate-event tests |
+| 5 Full-order Cancel & Returns | request anytime, per-vendor returns, actual refunds, disputes, rider compensation rules | partial pickup scenario tests |
+| 6 Rider Admin & Settlement | riders/vehicles/activation, history, commissions per type, weekly/monthly statements | finance audit & immutable past statements |
+| 7 Merchant/customer/rider UX | merchant web, customer Flutter, rider Flutter, RTL Arabic screens | e2e pilot workflows |
+| 8 Pilot hardening | monitoring, backup, permissions, abuse controls, legal policies, maps/payment costs | readiness checklist signed off |
+
+Finish one phase at a time. Changes in payment or cancellation policy require explicit product owner confirmation.

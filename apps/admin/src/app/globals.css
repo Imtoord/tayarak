@@ -1,0 +1,17 @@
+:root { color-scheme: light; --ink:#142539; --sub:#5c7186; --border:#dae3ee; --blue:#1262a8; }
+* { box-sizing:border-box; }
+body { margin:0; background:#f5f8fc; color:var(--ink); font-family:Tahoma,Arial,sans-serif; }
+.shell { max-width:1100px; margin:auto; padding:36px 24px 60px; }
+.header { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:14px; }
+h1 { font-size:clamp(24px,3vw,36px); margin:8px 0; } h2 {margin-top:0;}
+p {color:var(--sub);line-height:1.85;}
+.eyebrow {font-size:13px;color:var(--blue);font-weight:700;letter-spacing:.03em;}
+.notice {padding:10px 14px;border-radius:100px;background:#eaf3fd;color:#184d78;font-size:13px;font-weight:700;}
+.hero {padding:30px;margin:32px 0;background:linear-gradient(115deg,#eaf4ff,#fff);border:1px solid var(--border);border-radius:20px;}
+.hero p {max-width:750px;}
+.grid {display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:15px;}
+.tile {min-height:175px;display:flex;flex-direction:column;padding:23px;border:1px solid var(--border);border-radius:16px;background:white;}
+.tile h3 {font-size:19px;margin:0 0 10px;}
+.tile p {margin:0;flex:1;}
+.tile span {align-self:start;margin-top:13px;font-size:12px;color:var(--blue);font-weight:700;}
+footer {color:var(--sub);font-size:12px;margin-top:30px;}

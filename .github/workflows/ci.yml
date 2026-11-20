@@ -1,0 +1,23 @@
+name: CI
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: corepack enable
+      # Starter does not yet ship a lockfile; first Codex task should generate and commit one.
+      - run: pnpm install --no-frozen-lockfile
+      - name: Pricing and settlement domain tests
+        run: pnpm test:pricing
+      - name: Build
+        run: pnpm build
+      - name: Repo checks
+        run: python3 scripts/check_repo.py

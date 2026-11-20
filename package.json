@@ -1,0 +1,16 @@
+{
+  "name": "tayarak",
+  "version": "0.1.0",
+  "private": true,
+  "packageManager": "pnpm@10.16.1",
+  "scripts": {
+    "dev:api": "pnpm --filter @tayarak/api dev",
+    "dev:admin": "pnpm --filter @tayarak/admin dev",
+    "dev": "pnpm --parallel --filter @tayarak/api --filter @tayarak/admin dev",
+    "build": "pnpm --recursive --if-present build",
+    "lint": "pnpm --recursive --if-present lint",
+    "test": "pnpm --recursive --if-present test",
+    "test:pricing": "node --test apps/api/src/domain/pricing.test.mjs apps/api/src/domain/settlement.test.mjs",
+    "check:repo": "python scripts/check_repo.py"
+  }
+}

@@ -1,0 +1,36 @@
+# Architecture v0.1
+
+## First implementation: Modular Monolith
+```
+Customer Flutter app (planned) ─┐
+Rider Flutter app (planned) ────┤
+Merchant Web (planned) ─────────┼── HTTPS API (NestJS)
+Admin Next.js shell ────────────┘       │
+                         Auth / Catalog / Order / Dispatch / Pricing
+                         Payments / MerchantPayouts / Returns / RiderSettlement
+                                       │
+                              PostgreSQL + Prisma
+                              Redis + BullMQ (later)
+                              Routes Provider (later)
+                              Payment verification (later)
+```
+
+## Why not microservices now?
+One pilot center and a small team favor one deployable API with isolated modules, one transactional DB, and outbox events for asynchronous work. Extract modules only after scaling evidence.
+
+## Modules, not yet implemented
+- identity & role-based access, centers/zones, merchants/branches, catalog, carts, master/vendor orders, dispatch/route planning, rider profiles/vehicles, pricing rules, COD/verified digital payments, merchant payouts, returns, settlements, reports, notifications, audit.
+
+## Routing contract
+Input: rider position (for assignment), eligible vehicles, vendor branch coordinates, customer coordinate, vendor ready times. Output: feasible ordered stops, road meters and duration, route provider/time/version, cost, eligibility. Final customer quote excludes random post-checkout rider repositioning unless explicitly agreed. **Do not calculate billed distance with haversine**; geographic straight-line distance may only prefilter nearby riders. Batch route requests if a provider imposes waypoint limits. Consider capacity/cold chain and perishability.
+
+## Failure design
+- Vendor does not confirm -> suborder escalation, ask customer about whole-order cancellation.
+- No matching rider -> pending dispatch/offer alternative vehicle with explicit new quote.
+- Rider paid merchant and customer cancels -> trace individual merchant payments and refunds; unresolved exposures become dispute records.
+- Double-click checkout -> idempotency key + database unique constraints.
+- Payment provider callback replay -> signed verification + idempotent transaction matching.
+- Rider location loss -> GPS last-seen marker and manual support workflow.
+
+## Deployment
+Development: NestJS and Next.js local; PostgreSQL/Redis compose (planned wiring). Production: managed PostgreSQL, TLS, secrets, backups, monitoring, immutable logs, signed storage access; never expose Docker sample database to the internet.
