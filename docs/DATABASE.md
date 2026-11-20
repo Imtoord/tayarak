@@ -1,5 +1,7 @@
 # Phase 1 database and identity operations
 
+Phase 2 adds an additive catalog/cart/order migration. See [PHASE2.md](PHASE2.md) for approval/inventory defaults, snapshot enforcement, legacy-data validation and rollback notes. Run the same migration commands below; they apply both committed migrations. Normal startup does not enable sandbox checkout.
+
 Use Node.js 22+ and the repository's pinned pnpm 10 (`corepack pnpm`). All commands below run from the repository root. `.env` is loaded by API startup and Prisma scripts; existing environment variables take precedence. Never commit `.env`, account passwords, bearer tokens, or customer records.
 
 ## Existing PostgreSQL service (Windows or Linux)

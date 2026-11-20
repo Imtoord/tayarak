@@ -113,15 +113,16 @@ export class ManagementService {
     if (user.role !== UserRole.CUSTOMER && !isAdmin(user)) throw new ForbiddenException();
     const scope: Prisma.OrderWhereInput = user.role === UserRole.CUSTOMER ? { customerId: user.id } : user.role === UserRole.SUPER_ADMIN ? {} : { region: { members: { some: { userId: user.id } } } };
     const order = await this.db.order.findFirst({ where: { AND: [{ id }, scope] }, select: {
-      id: true, regionId: true, status: true, paymentMethod: true, paymentVerification: true, currency: true, productsTotalPiasters: true, deliveryFeePiasters: true, chosenVehicleType: true, createdAt: true,
+      id: true, regionId: true, status: true, version: true, isSandbox: true, paymentMethod: true, paymentVerification: true, currency: true, productsTotalPiasters: true, chosenVehicleType: true, createdAt: true,
+      cancellations: { select: { id: true, status: true, statusBefore: true, createdAt: true } },
       vendorOrders: { select: { id: true, branchId: true, status: true, itemTotalPiasters: true, items: { select: { productNameSnapshot: true, qty: true, unitPricePiasters: true, totalPiasters: true } } } },
     } });
     if (!order) throw new NotFoundException();
-    return order;
+    return { ...order, deliveryQuote: null, finalCheckoutAvailable: false };
   }
   async vendorOrder(user: Principal, id: string) {
     const scope = this.branchWhere(user);
-    const order = await this.db.vendorOrder.findFirst({ where: { id, branch: scope }, select: { id: true, branchId: true, status: true, itemTotalPiasters: true, items: { select: { productNameSnapshot: true, qty: true, unitPricePiasters: true, totalPiasters: true } } } });
+    const order = await this.db.vendorOrder.findFirst({ where: { id, branch: scope }, select: { id: true, branchId: true, status: true, version: true, itemTotalPiasters: true, items: { select: { productNameSnapshot: true, qty: true, unitPricePiasters: true, totalPiasters: true } } } });
     if (!order) throw new NotFoundException();
     return order;
   }

@@ -1,0 +1,20 @@
+import { ForbiddenException, NotFoundException } from '@nestjs/common';
+import { Prisma, UserRole } from '@prisma/client';
+import { Principal } from '../identity/identity';
+
+export function customer(user: Principal): void {
+  if (user.role !== UserRole.CUSTOMER) throw new ForbiddenException();
+}
+export function branchScope(user: Principal): Prisma.VendorBranchWhereInput {
+  if (user.role === UserRole.SUPER_ADMIN) return {};
+  if (user.role === UserRole.ADMIN) return { region: { members: { some: { userId: user.id } } } };
+  if (user.role === UserRole.MERCHANT) return { members: { some: { userId: user.id } } };
+  throw new ForbiddenException();
+}
+export async function managedBranch(db: Prisma.TransactionClient, user: Principal, id: string): Promise<void> {
+  const branch = await db.vendorBranch.findFirst({ where: { AND: [{ id }, branchScope(user)] }, select: { id: true } });
+  if (!branch) throw new NotFoundException();
+}
+
+export const activeBranch = { isActive: true, vendor: { isActive: true, category: { not: 'PHARMACY' as const } }, region: { isActive: true } } satisfies Prisma.VendorBranchWhereInput;
+export const productSelect = { id: true, branchId: true, name: true, pricePiasters: true, stockQuantity: true, isAvailable: true, isApproved: true, version: true } as const;

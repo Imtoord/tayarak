@@ -8,7 +8,7 @@
     "start": "node dist/main.js",
     "lint": "tsc --noEmit",
     "test": "node --test src/domain/pricing.test.mjs src/domain/settlement.test.mjs && corepack pnpm test:integration",
-    "test:integration": "corepack pnpm build && node scripts/prisma.mjs --test migrate deploy && node --test test/phase1.test.mjs",
+    "test:integration": "corepack pnpm build && node scripts/prisma.mjs --test migrate deploy && node --test --test-concurrency=1 test/phase1.test.mjs test/phase2.test.mjs",
     "db:validate": "node scripts/prisma.mjs validate",
     "db:migrate": "node scripts/prisma.mjs migrate deploy",
     "db:migrate:test": "node scripts/prisma.mjs --test migrate deploy",

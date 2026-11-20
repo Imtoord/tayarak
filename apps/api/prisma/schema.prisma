@@ -137,6 +137,7 @@ model Region {
   orders Order[]
   tariffs PricingRule[]
   members RegionMembership[]
+  carts Cart[]
   createdAt DateTime @default(now()) @db.Timestamptz(3)
 }
 
@@ -152,6 +153,8 @@ model User {
   branches BranchMembership[]
   orders Order[]
   rider Rider?
+  cart Cart?
+  cancellationRequests CancellationRequest[]
   createdAt DateTime @default(now()) @db.Timestamptz(3)
   updatedAt DateTime @updatedAt @db.Timestamptz(3)
 }
@@ -189,6 +192,10 @@ model Product {
   name String
   pricePiasters Int
   isAvailable Boolean @default(true)
+  stockQuantity Int @default(0)
+  version Int @default(0)
+  isApproved Boolean @default(false)
+  cartItems CartItem[]
   orderItems OrderItem[]
   @@index([branchId, isAvailable])
 }
@@ -234,6 +241,8 @@ model Order {
   regionId String
   region Region @relation(fields: [regionId], references: [id])
   status OrderStatus @default(DRAFT)
+  version Int @default(0)
+  isSandbox Boolean @default(false)
   paymentMethod PaymentMethod @default(CASH_ON_DELIVERY)
   paymentVerification VerificationStatus @default(PENDING)
   destinationText String
@@ -264,6 +273,7 @@ model VendorOrder {
   branchId String
   branch VendorBranch @relation(fields: [branchId], references: [id])
   status VendorOrderStatus @default(PENDING)
+  version Int @default(0)
   itemTotalPiasters Int
   items OrderItem[]
   pickupStops DeliveryStop[]
@@ -341,6 +351,11 @@ model CancellationRequest {
   orderId String
   order Order @relation(fields: [orderId], references: [id])
   reason String
+  requestedById String?
+  requestedBy User? @relation(fields: [requestedById], references: [id], onDelete: Restrict)
+  statusBefore OrderStatus?
+  snapshot Json?
+  activeOrderId String? @unique
   status CancellationStatus @default(REQUESTED)
   idempotencyKey String @unique
   createdAt DateTime @default(now()) @db.Timestamptz(3)
@@ -450,4 +465,27 @@ model MutationReceipt {
   result Json
   createdAt DateTime @default(now()) @db.Timestamptz(3)
   @@unique([actorId, key])
+}
+
+model Cart {
+  id String @id @default(cuid())
+  customerId String @unique
+  customer User @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  regionId String
+  region Region @relation(fields: [regionId], references: [id], onDelete: Restrict)
+  version Int @default(0)
+  items CartItem[]
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+}
+
+model CartItem {
+  cartId String
+  cart Cart @relation(fields: [cartId], references: [id], onDelete: Cascade)
+  productId String
+  product Product @relation(fields: [productId], references: [id], onDelete: Restrict)
+  qty Int
+  observedUnitPricePiasters Int
+  @@id([cartId, productId])
+  @@index([productId])
 }

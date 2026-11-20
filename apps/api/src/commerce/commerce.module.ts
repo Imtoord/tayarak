@@ -1,0 +1,32 @@
+import { Body, Controller, Get, Module, Param, Patch, Post, Put, Query, Req } from '@nestjs/common';
+import { AuthRequest } from '../identity/identity';
+import { Mutations } from '../management/mutations';
+import { text } from '../validation';
+import { CatalogService } from './catalog';
+import { CartService } from './cart';
+import { OrdersService } from './orders';
+
+@Controller('api')
+class CommerceController {
+  constructor(private readonly catalog: CatalogService, private readonly cart: CartService, private readonly orders: OrdersService) {}
+  @Get('catalog/branches') browseBranches(@Req() r: AuthRequest, @Query('regionId') regionId: string, @Query('cursor') cursor?: string) {
+    const region = text(regionId, 'regionId', 64);
+    if (cursor !== undefined) text(cursor, 'cursor', 64);
+    return this.catalog.branches(r.principal, region, cursor);
+  }
+  @Get('branches/:id/products') products(@Req() r: AuthRequest, @Param('id') id: string, @Query('cursor') cursor?: string) {
+    if (cursor !== undefined) text(cursor, 'cursor', 64);
+    return this.catalog.list(r.principal, id, cursor);
+  }
+  @Post('branches/:id/products') createProduct(@Req() r: AuthRequest, @Param('id') id: string, @Body() body: unknown) { return this.catalog.create(r.principal, id, r.headers['idempotency-key'], body); }
+  @Patch('products/:id') updateProduct(@Req() r: AuthRequest, @Param('id') id: string, @Body() body: unknown) { return this.catalog.update(r.principal, id, r.headers['idempotency-key'], body); }
+  @Get('cart') getCart(@Req() r: AuthRequest) { return this.cart.get(r.principal); }
+  @Post('cart') createCart(@Req() r: AuthRequest, @Body() body: unknown) { return this.cart.create(r.principal, r.headers['idempotency-key'], body); }
+  @Put('cart/items/:id') setItem(@Req() r: AuthRequest, @Param('id') id: string, @Body() body: unknown) { return this.cart.setItem(r.principal, id, r.headers['idempotency-key'], body); }
+  @Post('orders') createOrder(@Req() r: AuthRequest, @Body() body: unknown) { return this.orders.create(r.principal, r.headers['idempotency-key'], body); }
+  @Post('orders/:id/cancellation-requests') cancel(@Req() r: AuthRequest, @Param('id') id: string, @Body() body: unknown) { return this.orders.cancel(r.principal, id, r.headers['idempotency-key'], body); }
+  @Patch('vendor-orders/:id/status') transition(@Req() r: AuthRequest, @Param('id') id: string, @Body() body: unknown) { return this.orders.transition(r.principal, id, r.headers['idempotency-key'], body); }
+}
+
+@Module({ controllers: [CommerceController], providers: [CatalogService, CartService, OrdersService, Mutations] })
+export class CommerceModule {}

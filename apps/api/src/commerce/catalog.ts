@@ -1,0 +1,69 @@
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { Prisma, UserRole } from '@prisma/client';
+import { PrismaService } from '../database/prisma.service';
+import { Principal } from '../identity/identity';
+import { Mutations } from '../management/mutations';
+import { boolean, integer, object, text } from '../validation';
+import { activeBranch, branchScope, customer, managedBranch, productSelect } from './access';
+
+@Injectable()
+export class CatalogService {
+  constructor(private readonly db: PrismaService, private readonly mutations: Mutations) {}
+  async branches(user: Principal, regionId: string, cursor?: string) {
+    customer(user);
+    return this.db.vendorBranch.findMany({ where: { ...activeBranch, regionId, products: { some: { isApproved: true, isAvailable: true, stockQuantity: { gt: 0 } } }, ...(cursor ? { id: { gt: cursor } } : {}) },
+      select: { id: true, regionId: true, label: true, addressText: true, vendor: { select: { id: true, name: true, category: true } } }, take: 50, orderBy: { id: 'asc' } });
+  }
+  async list(user: Principal, branchId: string, cursor?: string) {
+    if (user.role === UserRole.CUSTOMER) {
+      const branch = await this.db.vendorBranch.findFirst({ where: { id: branchId, ...activeBranch }, select: { id: true } });
+      if (!branch) throw new NotFoundException();
+      return this.db.product.findMany({ where: { branchId, branch: activeBranch, isAvailable: true, isApproved: true, stockQuantity: { gt: 0 }, ...(cursor ? { id: { gt: cursor } } : {}) },
+        select: { id: true, branchId: true, name: true, pricePiasters: true }, take: 50, orderBy: { id: 'asc' } });
+    }
+    await managedBranch(this.db, user, branchId);
+    return this.db.product.findMany({ where: { branchId, branch: branchScope(user), ...(cursor ? { id: { gt: cursor } } : {}) }, select: productSelect, take: 50, orderBy: { id: 'asc' } });
+  }
+  async create(user: Principal, branchId: string, key: unknown, body: unknown) {
+    await managedBranch(this.db, user, branchId);
+    const input = object(body, ['name', 'pricePiasters', 'stockQuantity', 'isAvailable', 'isApproved', 'reason']);
+    if (user.role === UserRole.MERCHANT && input.isApproved !== undefined) throw new ForbiddenException('Product approval requires a region administrator');
+    const data = { name: text(input.name, 'name'), pricePiasters: integer(input.pricePiasters, 'pricePiasters'), stockQuantity: integer(input.stockQuantity, 'stockQuantity'),
+      isAvailable: input.isAvailable === undefined ? true : boolean(input.isAvailable, 'isAvailable'), isApproved: input.isApproved === undefined ? false : boolean(input.isApproved, 'isApproved') };
+    const reason = text(input.reason, 'reason', 500);
+    return this.mutations.run(user, key, `product:create:${branchId}`, body, async tx => {
+      await managedBranch(tx, user, branchId);
+      const product = await tx.product.create({ data: { ...data, branchId }, select: productSelect });
+      await tx.auditLog.create({ data: { actorId: user.id, action: 'PRODUCT_CREATED', entityKind: 'Product', entityId: product.id, detailJson: { reason } } });
+      return product;
+    });
+  }
+  async update(user: Principal, id: string, key: unknown, body: unknown) {
+    const scope = branchScope(user);
+    const product = await this.db.product.findFirst({ where: { id, branch: scope }, select: { branchId: true } });
+    if (!product) throw new NotFoundException();
+    const input = object(body, ['name', 'pricePiasters', 'stockQuantity', 'isAvailable', 'isApproved', 'expectedVersion', 'reason']);
+    const expectedVersion = integer(input.expectedVersion, 'expectedVersion');
+    const reason = text(input.reason, 'reason', 500);
+    if (user.role === UserRole.MERCHANT && input.isApproved !== undefined) throw new ForbiddenException();
+    const data: Prisma.ProductUpdateManyMutationInput = { version: { increment: 1 } };
+    if (input.name !== undefined) {
+      data.name = text(input.name, 'name');
+      // Merchant content changes require review again; merchants cannot self-approve.
+      if (user.role === UserRole.MERCHANT) data.isApproved = false;
+    }
+    if (input.pricePiasters !== undefined) data.pricePiasters = integer(input.pricePiasters, 'pricePiasters');
+    if (input.stockQuantity !== undefined) data.stockQuantity = integer(input.stockQuantity, 'stockQuantity');
+    if (input.isAvailable !== undefined) data.isAvailable = boolean(input.isAvailable, 'isAvailable');
+    if (input.isApproved !== undefined) data.isApproved = boolean(input.isApproved, 'isApproved');
+    if (Object.keys(data).length === 1) throw new BadRequestException('No changes');
+    await managedBranch(this.db, user, product.branchId);
+    return this.mutations.run(user, key, `product:update:${id}`, body, async tx => {
+      await managedBranch(tx, user, product.branchId);
+      const changed = await tx.product.updateMany({ where: { id, branch: branchScope(user), version: expectedVersion }, data });
+      if (changed.count !== 1) throw new ConflictException('Product changed; reload before editing');
+      await tx.auditLog.create({ data: { actorId: user.id, action: 'PRODUCT_UPDATED', entityKind: 'Product', entityId: id, detailJson: { reason, expectedVersion } } });
+      return tx.product.findUniqueOrThrow({ where: { id }, select: productSelect });
+    });
+  }
+}

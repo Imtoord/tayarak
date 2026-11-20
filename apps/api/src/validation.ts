@@ -23,3 +23,13 @@ export function coordinate(value: unknown, name: string, limit: number): number 
   if (typeof value !== 'number' || !Number.isFinite(value) || Math.abs(value) > limit) throw new BadRequestException(`Invalid ${name}`);
   return value;
 }
+
+export function integer(value: unknown, name: string, min = 0): number {
+  if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < min || value > 2147483647) throw new BadRequestException(`Invalid ${name}`);
+  return value;
+}
+
+export function boolean(value: unknown, name: string): boolean {
+  if (typeof value !== 'boolean') throw new BadRequestException(`Invalid ${name}`);
+  return value;
+}
