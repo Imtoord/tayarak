@@ -1,3 +1,7 @@
 packages:
   - "apps/api"
   - "apps/admin"
+onlyBuiltDependencies:
+  - "@prisma/client"
+  - "@prisma/engines"
+  - "prisma"

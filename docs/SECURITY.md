@@ -1,5 +1,7 @@
 # Security and compliance checklist
 
+Phase 1 implements server-owned roles, explicit region/branch grants, object ownership, salted scrypt passwords, hashed opaque sessions, session expiry/revocation and generic login failures. Initial accounts are created only by a trusted local operator. Identity and region/vendor/branch mutations produce transactional audit events; management mutations also use actor-scoped idempotency receipts. See `DATABASE.md` and `API_CONTRACT.md` for exact guarantees and limitations. Production authentication still needs phone verification/recovery, privileged MFA, shared rate limiting, reviewed proxy/TLS configuration and operational monitoring. No financial or location-tracking writes are enabled yet.
+
 - Do not ship open admin endpoints; enforce authenticated role- and object-level authorization everywhere, with audit log for finance, suspension and price changes.
 - Use secrets manager in production; no real tokens or wallet credentials in Git. Encrypt sensitive records in transit and at rest.
 - Keep payment screenshots as untrusted evidence only; use validated reconciliation to confirm InstaPay/Vodafone Cash.

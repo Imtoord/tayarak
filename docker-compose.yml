@@ -4,7 +4,7 @@ services:
     restart: unless-stopped
     environment:
       POSTGRES_USER: tayarak_dev
-      POSTGRES_PASSWORD: change_me_local
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in your local .env}
       POSTGRES_DB: tayarak_dev
     ports:
       - "127.0.0.1:5432:5432"

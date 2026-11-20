@@ -10,6 +10,10 @@ required = [
     'apps/api/src/domain/pricing.mjs','apps/api/src/domain/settlement.mjs',
     'docs/BRAND.md','docs/ADMIN_DASHBOARD.md','docs/SETTLEMENTS_AND_RETURNS.md',
     'apps/admin/src/app/page.tsx',
+    'pnpm-lock.yaml', 'docs/DATABASE.md', 'docs/PHASE1_RESULTS.md',
+    'apps/api/prisma/migrations/20261120000100_phase1_baseline/migration.sql',
+    'apps/api/src/database/prisma.service.ts', 'apps/api/src/identity/identity.ts',
+    'apps/api/src/management/management.ts', 'apps/api/test/phase1.test.mjs',
 ]
 missing = [name for name in required if not (root / name).is_file()]
 if missing:

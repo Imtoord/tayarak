@@ -16,3 +16,5 @@ build/
 *.iml
 __pycache__/
 .pytest_cache/
+.local/
+*.tsbuildinfo

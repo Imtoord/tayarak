@@ -1,4 +1,5 @@
-// DRAFT MODEL for Codex Phase 1: validate and generate reviewed migrations.
+// Phase 1 baseline. Financial/dispatch tables reserve later-phase relationships;
+// their write workflows are not exposed by the Phase 1 API.
 generator client {
   provider = "prisma-client-js"
 }
@@ -135,7 +136,8 @@ model Region {
   riders Rider[]
   orders Order[]
   tariffs PricingRule[]
-  createdAt DateTime @default(now())
+  members RegionMembership[]
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
 }
 
 model User {
@@ -143,10 +145,15 @@ model User {
   phone String @unique
   displayName String
   role UserRole
+  passwordHash String
+  isActive Boolean @default(true)
+  sessions AuthSession[]
+  regions RegionMembership[]
+  branches BranchMembership[]
   orders Order[]
   rider Rider?
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
 }
 
 model Vendor {
@@ -155,7 +162,7 @@ model Vendor {
   category VendorCategory
   isActive Boolean @default(true)
   branches VendorBranch[]
-  createdAt DateTime @default(now())
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
 }
 
 model VendorBranch {
@@ -171,6 +178,7 @@ model VendorBranch {
   isActive Boolean @default(true)
   products Product[]
   vendorOrders VendorOrder[]
+  members BranchMembership[]
   @@index([regionId, isActive])
 }
 
@@ -213,9 +221,9 @@ model PricingRule {
   extraPickupPiasters Int
   minPiasters Int
   commissionBps Int
-  effectiveFrom DateTime
-  effectiveUntil DateTime?
-  createdAt DateTime @default(now())
+  effectiveFrom DateTime @db.Timestamptz(3)
+  effectiveUntil DateTime? @db.Timestamptz(3)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
   @@unique([regionId, vehicleType, version])
 }
 
@@ -243,8 +251,8 @@ model Order {
   vendorOrders VendorOrder[]
   deliveryTrips DeliveryTrip[]
   cancellations CancellationRequest[]
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
   @@index([regionId, status, createdAt])
   @@index([customerId, createdAt])
 }
@@ -291,8 +299,8 @@ model DeliveryTrip {
   commissionPiasters Int
   riderEarningsPiasters Int
   stops DeliveryStop[]
-  createdAt DateTime @default(now())
-  completedAt DateTime?
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  completedAt DateTime? @db.Timestamptz(3)
   @@index([riderId, createdAt])
   @@index([orderId])
 }
@@ -307,8 +315,8 @@ model DeliveryStop {
   vendorOrder VendorOrder? @relation(fields: [vendorOrderId], references: [id])
   latitude Decimal @db.Decimal(10, 7)
   longitude Decimal @db.Decimal(10, 7)
-  arrivedAt DateTime?
-  completedAt DateTime?
+  arrivedAt DateTime? @db.Timestamptz(3)
+  completedAt DateTime? @db.Timestamptz(3)
   @@unique([tripId, sequence])
 }
 
@@ -320,9 +328,9 @@ model MerchantPayment {
   rider Rider @relation(fields: [riderId], references: [id])
   amountPiasters Int
   status MerchantPaymentStatus @default(UNPAID)
-  paidAt DateTime?
+  paidAt DateTime? @db.Timestamptz(3)
   proofReference String?
-  merchantConfirmedAt DateTime?
+  merchantConfirmedAt DateTime? @db.Timestamptz(3)
   idempotencyKey String @unique
   returns ReturnCase[]
   @@index([riderId, paidAt])
@@ -335,8 +343,8 @@ model CancellationRequest {
   reason String
   status CancellationStatus @default(REQUESTED)
   idempotencyKey String @unique
-  createdAt DateTime @default(now())
-  resolvedAt DateTime?
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  resolvedAt DateTime? @db.Timestamptz(3)
   @@index([orderId, createdAt])
 }
 
@@ -352,7 +360,7 @@ model ReturnCase {
   expectedRefundPiasters Int
   reason String
   refunds RefundRecord[]
-  createdAt DateTime @default(now())
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
   @@index([vendorOrderId, status])
 }
 
@@ -361,7 +369,7 @@ model RefundRecord {
   returnCaseId String
   returnCase ReturnCase @relation(fields: [returnCaseId], references: [id])
   amountPiasters Int
-  verifiedAt DateTime
+  verifiedAt DateTime @db.Timestamptz(3)
   externalReference String?
   idempotencyKey String @unique
 }
@@ -371,13 +379,13 @@ model RiderSettlement {
   riderId String
   rider Rider @relation(fields: [riderId], references: [id])
   cycle SettlementCycle
-  periodStart DateTime
-  periodEnd DateTime
+  periodStart DateTime @db.Timestamptz(3)
+  periodEnd DateTime @db.Timestamptz(3)
   status SettlementStatus @default(OPEN)
   commissionDuePiasters Int @default(0)
   paidPiasters Int @default(0)
   entries RiderLedgerEntry[]
-  createdAt DateTime @default(now())
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
   @@unique([riderId, periodStart, periodEnd])
 }
 
@@ -391,7 +399,7 @@ model RiderLedgerEntry {
   amountPiasters Int
   externalReference String?
   idempotencyKey String @unique
-  createdAt DateTime @default(now())
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
   @@index([riderId, createdAt])
 }
 
@@ -402,6 +410,44 @@ model AuditLog {
   entityKind String
   entityId String
   detailJson Json?
-  createdAt DateTime @default(now())
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
   @@index([entityKind, entityId, createdAt])
+}
+
+model AuthSession {
+  id String @id @default(cuid())
+  tokenHash String @unique
+  userId String
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime @db.Timestamptz(3)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  @@index([userId, expiresAt])
+}
+
+model RegionMembership {
+  userId String
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  regionId String
+  region Region @relation(fields: [regionId], references: [id], onDelete: Restrict)
+  @@id([userId, regionId])
+  @@index([regionId])
+}
+
+model BranchMembership {
+  userId String
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  branchId String
+  branch VendorBranch @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  @@id([userId, branchId])
+  @@index([branchId])
+}
+
+model MutationReceipt {
+  id String @id @default(cuid())
+  actorId String
+  key String
+  fingerprint String
+  result Json
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  @@unique([actorId, key])
 }

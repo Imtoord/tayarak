@@ -1,6 +1,6 @@
 # طيارك | Tayarak — Codex Starter Repository
 
-**Status:** Phase 0 starter (not a launched product). A working NestJS health endpoint, a basic Next.js admin shell, a testable pricing-domain example, a proposed Prisma schema, and detailed delivery/financial workflows are included. Customer and rider mobile apps are **not built yet**.
+**Status:** Phase 1 database and identity implementation (not a launched product). Includes PostgreSQL migrations, NestJS liveness/readiness, password authentication with revocable sessions, region/branch permissions, initial vendor management, persistence/HTTP tests and a basic Next.js admin shell. Customer and rider mobile apps are **not built yet**. See [database setup and account provisioning](docs/DATABASE.md).
 
 An Egyptian hyperlocal platform starting in **one configurable markaz** (not hard-coded to a particular city), designed to expand to more centers. One customer checkout may include items from **any number of vendors**: restaurants, pharmacies, groceries, bakeries, and others.
 
@@ -16,19 +16,26 @@ An Egyptian hyperlocal platform starting in **one configurable markaz** (not har
 - No artificial maximum of 3 stores. For technical/operational limits, route calculation may be broken into batches or an order may need multiple trips after customer approval.
 
 ## Stack (starter assumptions)
-- API: Node.js 22+, NestJS 11, TypeScript; PostgreSQL + Prisma proposed; Redis/BullMQ to be added as needed.
+- API: Node.js 22+, NestJS 11, TypeScript; PostgreSQL + Prisma 6; Redis/BullMQ to be added as needed.
 - Admin/merchant dashboard: Next.js 15, TypeScript; Arabic RTL-ready.
 - Customer/rider mobile apps: Flutter planned, not scaffolded here.
 - Routes: a real routing provider (Google Routes or approved alternative) **to be integrated**. No straight-line distance may be used as billed road distance.
 - Currency: EGP; store money as **integer piasters**, distance as **integer meters**.
 
 ## Quick start
-Requires Node.js 22+, pnpm 10, Docker (for PostgreSQL/Redis when DB integration starts).
+Requires Node.js 22+, pnpm 10 and PostgreSQL (an existing service or optional Docker). Follow `docs/DATABASE.md` to create the dedicated app login and separate development/test databases first.
 
 ```bash
 corepack enable
-pnpm install
+pnpm install --frozen-lockfile
 cp .env.example .env
+# Set local database credentials in .env before continuing.
+pnpm db:validate
+pnpm db:migrate
+pnpm db:migrate:test
+pnpm build
+pnpm lint
+pnpm test
 pnpm dev:api             # API at http://localhost:3001/api/health
 # separate terminal
 pnpm dev:admin           # http://localhost:3000
@@ -36,9 +43,9 @@ pnpm test:pricing        # independent pricing unit tests
 python scripts/check_repo.py
 ```
 
-Windows PowerShell: `Copy-Item .env.example .env`; run the remaining commands in PowerShell. The API health route intentionally does **not** claim PostgreSQL or Redis is connected.
+Windows PowerShell: `Copy-Item .env.example .env`; use `corepack pnpm` if PATH selects a different pnpm version. The API health route is process liveness; `/api/ready` checks migrated PostgreSQL. Redis is unused.
 
-To start infrastructure when needed: `docker compose up -d`; put your own local secret values in `.env`. Never commit `.env`.
+Optional Docker: set `POSTGRES_PASSWORD` locally before `docker compose up -d postgres`; see the database guide for test database creation and existing-port conflicts. Never commit `.env`.
 
 ## Read these before coding
 1. `AGENTS.md` — Codex project rules.
@@ -47,8 +54,8 @@ To start infrastructure when needed: `docker compose up -d`; put your own local 
 4. `docs/WORKFLOWS.md` — delivery, COD settlement, cancellation, returns.
 5. `PLANS.md` and `PROMPTS.md` — the exact next Codex task and acceptance criteria.
 
-## Validation caveat
-Run the local checks below to verify the package. Dependency installation, full build, database migrations and end-to-end verification must be completed before describing the platform as working. Full NestJS/Next.js dependency installation, build and browser-level verification must be performed **after dependency installation on your computer or CI**. The Prisma schema is a *draft* to migrate and validate, not evidence that a database is running.
+## Validation
+`pnpm test` includes the existing pricing/settlement unit tests and real PostgreSQL/HTTP integration tests, including 1/4/30 distinct vendors, authentication, customer ownership, branch/region isolation and concurrent idempotent vendor creation. Missing test database configuration is an error, never a silent skip. See `docs/PHASE1_RESULTS.md` for commands actually run on the implementation machine.
 
 ## Publishing to GitHub (owner: Imtoord)
 1. Create a **private** empty GitHub repository, e.g. `tayarak` (avoid the "initialize README" option).
@@ -68,7 +75,7 @@ git push -u origin main
 **Do not put real credentials or customer records in Git.**
 
 ## What is intentionally NOT ready
-- No real user authentication or production admin authorization yet.
+- Authentication and server-side authorization exist; phone verification, recovery, MFA and production authentication UX remain unimplemented. The admin UI is still a static shell.
 - No merchant, rider or customer app ready for live orders.
 - No maps, location tracking or payment integrations are enabled.
 - No refunds or direct merchant transfers are executable in this starter.

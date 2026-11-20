@@ -1,0 +1,25 @@
+import { BadRequestException } from '@nestjs/common';
+
+export function object(value: unknown, allowed: string[]): Record<string, unknown> {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) throw new BadRequestException('Expected an object');
+  const result = value as Record<string, unknown>;
+  if (Object.keys(result).some(key => !allowed.includes(key))) throw new BadRequestException('Unknown field');
+  return result;
+}
+export function text(value: unknown, name: string, max = 200): string {
+  if (typeof value !== 'string' || !value.trim() || value.length > max) throw new BadRequestException(`Invalid ${name}`);
+  return value.trim();
+}
+export function phone(value: unknown): string {
+  const result = text(value, 'phone', 16);
+  if (!/^\+[1-9]\d{7,14}$/.test(result)) throw new BadRequestException('Use E.164 phone format');
+  return result;
+}
+export function password(value: unknown): string {
+  if (typeof value !== 'string' || value.length < 15 || value.length > 128) throw new BadRequestException('Password must contain 15–128 characters');
+  return value;
+}
+export function coordinate(value: unknown, name: string, limit: number): number {
+  if (typeof value !== 'number' || !Number.isFinite(value) || Math.abs(value) > limit) throw new BadRequestException(`Invalid ${name}`);
+  return value;
+}

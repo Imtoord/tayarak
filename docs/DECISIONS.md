@@ -23,3 +23,6 @@ Status: Provisional. Pilot in *one configurable markaz*; actual boundaries, name
 
 ## ADR-008: Product name
 Status: Accepted. Arabic name طيارك; English Tayarak; repository tayarak.
+
+## ADR-009: Phase 1 identity boundary
+Status: Accepted for development foundation. Trusted operators provision accounts and explicit region/branch grants; no public role selection or phone-only login. Passwords use salted scrypt and sessions use random opaque bearer tokens with only token hashes stored. Role, account activation and grants are checked against the database on every request. Production phone verification, recovery, privileged MFA, shared abuse protection and authentication UX remain later work. Region admins cannot modify global vendor identity shared with other regions; they can manage branches only in granted regions. Region/branch/vendor writes require an idempotency key and an audit reason.
