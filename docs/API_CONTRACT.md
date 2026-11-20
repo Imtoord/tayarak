@@ -1,14 +1,49 @@
-# Proposed HTTP API contracts (not yet implemented unless noted)
+# HTTP API contracts — Phase 1
 
 ## Implemented
 - `GET /api/health` -> `{ "status":"ok", "service":"tayarak-api" }` (process liveness only)
+- `GET /api/ready` -> `{ "status":"ready", "database":"up" }`; public; 503 if a migrated DB table is unavailable.
+- `POST /api/auth/login` -> 200 `{ accessToken, tokenType: "Bearer", expiresAt }`; public, body `{ phone, password }`; E.164 phone and 15–128 character password. 401 uses the same response for unknown phone, incorrect password or inactive account. 10 attempts/minute per direct IP, then 429. Unexpected fields, including `role`, return 400.
+- `GET /api/auth/me` -> `{ id, phone, displayName, role }`; current authenticated identity only.
+- `POST /api/auth/logout` -> 204; revokes current session.
+- `GET /api/regions` -> array of region summaries, up to 100. Customers see active service regions; staff see explicit region grants, merchants see regions of their granted branches; SUPER_ADMIN sees all. No phone/GPS/customer data.
+- `POST /api/regions` -> 201; SUPER_ADMIN only; body `{ name, slug, reason }`; slug is lowercase letters/digits separated by hyphens.
+- `GET /api/vendors?regionId=...&cursor=...` -> array of vendors and authorized branches; ADMIN sees granted regions, MERCHANT sees assigned branches, SUPER_ADMIN sees all. Other roles receive 403. Sorted by ascending ID; up to 50 vendors; use the final ID as the next cursor. A filter never widens authorization.
+- `POST /api/vendors` -> 201; ADMIN for a granted region or SUPER_ADMIN; body example below. Creates a vendor plus its initial branch transactionally. Region admins do not modify a shared vendor's global name/category/active state.
+- `POST /api/vendors/:id/branches` -> 201; body `{ branch, reason }` with branch shape below. Region admins need both an already accessible vendor and a grant for the destination region; SUPER_ADMIN can attach across regions.
+- `GET /api/branches/:id` -> branch fields; ADMIN granted region, MERCHANT explicitly assigned branch, or SUPER_ADMIN.
+- `PATCH /api/branches/:id` -> updated branch; ADMIN granted region or SUPER_ADMIN. Body contains one or more of `{ label, addressText, isActive }` plus required `reason`. Does not accept vendor/region reassignment or grants.
+- `GET /api/orders/:id` -> master summary and all vendor suborder/item snapshots. CUSTOMER owns the master order; ADMIN needs the order's region grant; SUPER_ADMIN has global access. All other roles, including MERCHANT, receive 403. Does not expose customer identity, exact location, token hashes or internal idempotency keys.
+- `GET /api/vendor-orders/:id` -> branch suborder/item snapshots. MERCHANT needs that branch grant; ADMIN needs that branch's region; SUPER_ADMIN has global access. No parent master order, customer information, other branch information or financial transfers are included.
+
+```json
+{
+  "name": "<vendor name>",
+  "category": "GROCERY",
+  "branch": {
+    "regionId": "<region id>",
+    "label": "<branch name>",
+    "addressText": "<branch address>",
+    "latitude": 30.0,
+    "longitude": 31.0
+  },
+  "reason": "<operator reason>"
+}
+```
+
+Categories: RESTAURANT, PHARMACY, GROCERY, BAKERY, OTHER. Creating a vendor record does not enable regulated purchases. Coordinates must be finite JSON numbers within latitude ±90 / longitude ±180; coordinates are branch addresses, not road-distance inputs. Strings are bounded; unknown fields are rejected. No seeded store, region, phone or pricing data is implied by examples.
+
+All implemented routes except health, readiness and login require `Authorization: Bearer <opaque token>`. Tokens expire after 8 hours; role, activation and object grants are loaded from DB on each request. SUPPORT/FINANCE have no master-order access until reviewed later-phase permissions exist. A RIDER login is not dispatch eligibility.
+
+Region/vendor/branch mutations also require `Idempotency-Key` (8–128 letters/digits/underscore/hyphen), with required audit reason in the body. Receipts are scoped to the actor; the same operation/body/key returns the original resource and produces no second audit event. Reusing a key for different input returns 409. Mutations and audit/receipt records commit together under serializable isolation with bounded retries. Authorization is checked before reading successful receipts, so a revoked grant cannot replay a previous response. Keys are not shared between accounts.
+
+Common errors: 400 invalid body/header, 401 absent/expired/revoked/forged session, 403 disallowed role, 404 absent object or inaccessible object in an allowed role, 409 conflict or exhausted concurrency retries. Anonymous callers cannot enumerate protected objects. Authentication and financial write APIs are separate; no public checkout is enabled in this phase.
 
 ## To implement gradually
-- `GET /api/regions`, `GET /api/vendors?regionId=...`, `GET /api/vendors/:id/products`
+- `GET /api/vendors/:id/products` (catalog in Phase 2)
 - `POST /api/quotes` (body: destination + vendor product selections + vehicle type; backend computes road distance; NEVER accept untrusted quote amount/distance)
 - `POST /api/orders` (idempotency key, server-side price snapshot, returns MasterOrder + vendor suborders)
 - `POST /api/orders/:id/cancellation-requests` (full order, allowed any time, async resolution)
-- `GET /api/orders/:id` (role-based ownership)
 - `POST /api/vendor-orders/:id/accept`, `POST /api/vendor-orders/:id/ready`
 - `POST /api/delivery-trips/:id/merchant-payments` (merchant acknowledgment)
 - `POST /api/returns/:id/vendor-accept`, `POST /api/returns/:id/refunds` (finance authorization and proof)

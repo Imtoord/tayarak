@@ -18,8 +18,9 @@ Admin Next.js shell ────────────┘       │
 ## Why not microservices now?
 One pilot center and a small team favor one deployable API with isolated modules, one transactional DB, and outbox events for asynchronous work. Extract modules only after scaling evidence.
 
-## Modules, not yet implemented
-- identity & role-based access, centers/zones, merchants/branches, catalog, carts, master/vendor orders, dispatch/route planning, rider profiles/vehicles, pricing rules, COD/verified digital payments, merchant payouts, returns, settlements, reports, notifications, audit.
+## Phase 1 modules
+- Implemented: PostgreSQL/Prisma lifecycle, migrated schema, database readiness, opaque-session identity, role and object authorization, region/branch grants, initial region/vendor/branch APIs, customer-owned master-order reads and branch-owned vendor-order reads. Mutations use transactional idempotency and audit events.
+- Planned: catalog, carts/public checkout, order state changes, dispatch/route planning, rider profile management, pricing API, COD/verified digital payments, merchant payouts, returns, settlements, reports, notifications and audit browsing.
 
 ## Routing contract
 Input: rider position (for assignment), eligible vehicles, vendor branch coordinates, customer coordinate, vendor ready times. Output: feasible ordered stops, road meters and duration, route provider/time/version, cost, eligibility. Final customer quote excludes random post-checkout rider repositioning unless explicitly agreed. **Do not calculate billed distance with haversine**; geographic straight-line distance may only prefilter nearby riders. Batch route requests if a provider imposes waypoint limits. Consider capacity/cold chain and perishability.

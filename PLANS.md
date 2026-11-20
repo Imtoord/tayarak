@@ -1,6 +1,8 @@
 # Implementation plan — source of truth for Codex
 
-## Current phase: **Phase 1 — Database and identity** (not started)
+## Current phase: **Phase 1 — Database and identity** (implemented and locally verified, 2026-11-20)
+
+All six steps below are complete. PostgreSQL development and test databases are migrated; API/admin builds, type checks and 23 tests pass. See `docs/PHASE1_RESULTS.md` for the exact verification record and remaining production limits, and `docs/DATABASE.md` for startup, operator accounts and rollback. No later phase has been implemented; Phase 2 is next after review.
 
 ### Scope
 1. Inspect the current starter structure, validate existing Nest/Next dependency setup, and fix only actual build/test issues.

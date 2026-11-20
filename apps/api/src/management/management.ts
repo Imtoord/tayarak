@@ -1,0 +1,152 @@
+import { BadRequestException, Body, Controller, ForbiddenException, Get, Injectable, Module, NotFoundException, Param, Patch, Post, Query, Req } from '@nestjs/common';
+import { Prisma, UserRole, VendorCategory } from '@prisma/client';
+import { PrismaService } from '../database/prisma.service';
+import { AuthRequest, isAdmin, Principal } from '../identity/identity';
+import { coordinate, object, text } from '../validation';
+import { Mutations } from './mutations';
+
+const branchSelect = { id: true, vendorId: true, regionId: true, label: true, addressText: true, latitude: true, longitude: true, isActive: true } as const;
+type Db = Prisma.TransactionClient;
+
+@Injectable()
+export class ManagementService {
+  constructor(private readonly db: PrismaService, private readonly mutations: Mutations) {}
+  private admin(user: Principal): void { if (!isAdmin(user)) throw new ForbiddenException(); }
+  private async region(user: Principal, regionId: string, db: Db = this.db): Promise<void> {
+    this.admin(user);
+    const found = await db.region.findFirst({ where: { id: regionId, ...(user.role === UserRole.SUPER_ADMIN ? {} : { members: { some: { userId: user.id } } }) } });
+    if (!found) throw new NotFoundException();
+  }
+  private branchWhere(user: Principal): Prisma.VendorBranchWhereInput {
+    if (user.role === UserRole.SUPER_ADMIN) return {};
+    if (user.role === UserRole.ADMIN) return { region: { members: { some: { userId: user.id } } } };
+    if (user.role === UserRole.MERCHANT) return { members: { some: { userId: user.id } } };
+    throw new ForbiddenException();
+  }
+  async regions(user: Principal) {
+    if (user.role === UserRole.CUSTOMER) return this.db.region.findMany({ where: { isActive: true }, select: { id: true, name: true, slug: true }, take: 100, orderBy: { id: 'asc' } });
+    const where: Prisma.RegionWhereInput = user.role === UserRole.SUPER_ADMIN ? {} : user.role === UserRole.MERCHANT ? { branches: { some: { members: { some: { userId: user.id } } } } } : { members: { some: { userId: user.id } } };
+    return this.db.region.findMany({ where, select: { id: true, name: true, slug: true, isActive: true }, take: 100, orderBy: { id: 'asc' } });
+  }
+  async createRegion(user: Principal, key: unknown, body: unknown) {
+    if (user.role !== UserRole.SUPER_ADMIN) throw new ForbiddenException();
+    const input = object(body, ['name', 'slug', 'reason']);
+    const data = { name: text(input.name, 'name'), slug: text(input.slug, 'slug', 80) };
+    const reason = text(input.reason, 'reason', 500);
+    if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(data.slug)) throw new BadRequestException('Invalid slug');
+    return this.mutations.run(user, key, 'region:create', body, async tx => {
+      const region = await tx.region.create({ data });
+      await this.audit(tx, user, 'REGION_CREATED', 'Region', region.id, reason);
+      return region;
+    });
+  }
+  async vendors(user: Principal, regionId?: string, cursor?: string) {
+    const scope = this.branchWhere(user);
+    return this.db.vendor.findMany({
+      where: { branches: { some: { AND: [scope, regionId ? { regionId } : {}] } }, ...(cursor ? { id: { gt: cursor } } : {}) },
+      select: { id: true, name: true, category: true, isActive: true, branches: { where: { AND: [scope, regionId ? { regionId } : {}] }, select: branchSelect } },
+      take: 50, orderBy: { id: 'asc' },
+    });
+  }
+  async createVendor(user: Principal, key: unknown, body: unknown) {
+    this.admin(user);
+    const input = object(body, ['name', 'category', 'branch', 'reason']);
+    const name = text(input.name, 'name');
+    if (!Object.values(VendorCategory).includes(input.category as VendorCategory)) throw new BadRequestException('Invalid vendor category');
+    const branch = this.parseBranch(input.branch);
+    const reason = text(input.reason, 'reason', 500);
+    await this.region(user, branch.regionId);
+    return this.mutations.run(user, key, 'vendor:create', body, async tx => {
+      await this.region(user, branch.regionId, tx);
+      const vendor = await tx.vendor.create({ data: { name, category: input.category as VendorCategory, branches: { create: branch } }, include: { branches: { select: branchSelect } } });
+      await this.audit(tx, user, 'VENDOR_CREATED', 'Vendor', vendor.id, reason);
+      return vendor;
+    });
+  }
+  private parseBranch(body: unknown) {
+    const input = object(body, ['regionId', 'label', 'addressText', 'latitude', 'longitude']);
+    return { regionId: text(input.regionId, 'regionId', 64), label: text(input.label, 'label'), addressText: text(input.addressText, 'addressText', 500), latitude: coordinate(input.latitude, 'latitude', 90), longitude: coordinate(input.longitude, 'longitude', 180) };
+  }
+  async addBranch(user: Principal, vendorId: string, key: unknown, body: unknown) {
+    this.admin(user);
+    const input = object(body, ['branch', 'reason']);
+    const data = this.parseBranch(input.branch);
+    const reason = text(input.reason, 'reason', 500);
+    await this.region(user, data.regionId);
+    // A region admin cannot attach a branch to a vendor they cannot already manage.
+    const vendor = await this.db.vendor.findFirst({ where: { id: vendorId, ...(user.role === UserRole.SUPER_ADMIN ? {} : { branches: { some: this.branchWhere(user) } }) } });
+    if (!vendor) throw new NotFoundException();
+    return this.mutations.run(user, key, `vendor:${vendorId}:branch:create`, body, async tx => {
+      await this.region(user, data.regionId, tx);
+      const branch = await tx.vendorBranch.create({ data: { ...data, vendorId }, select: branchSelect });
+      await this.audit(tx, user, 'BRANCH_CREATED', 'VendorBranch', branch.id, reason);
+      return branch;
+    });
+  }
+  async branch(user: Principal, id: string) {
+    const branch = await this.db.vendorBranch.findFirst({ where: { AND: [{ id }, this.branchWhere(user)] }, select: branchSelect });
+    if (!branch) throw new NotFoundException();
+    return branch;
+  }
+  async updateBranch(user: Principal, id: string, key: unknown, body: unknown) {
+    this.admin(user);
+    const input = object(body, ['label', 'addressText', 'isActive', 'reason']);
+    const data: Prisma.VendorBranchUpdateInput = {};
+    if (input.label !== undefined) data.label = text(input.label, 'label');
+    if (input.addressText !== undefined) data.addressText = text(input.addressText, 'addressText', 500);
+    if (input.isActive !== undefined) {
+      if (typeof input.isActive !== 'boolean') throw new BadRequestException('Invalid isActive');
+      data.isActive = input.isActive;
+    }
+    if (!Object.keys(data).length) throw new BadRequestException('No changes');
+    const reason = text(input.reason, 'reason', 500);
+    await this.branch(user, id);
+    return this.mutations.run(user, key, `branch:${id}:update`, body, async tx => {
+      const current = await tx.vendorBranch.findFirst({ where: { AND: [{ id }, this.branchWhere(user)] }, select: branchSelect });
+      if (!current) throw new NotFoundException();
+      const branch = await tx.vendorBranch.update({ where: { id }, data, select: branchSelect });
+      await this.audit(tx, user, 'BRANCH_UPDATED', 'VendorBranch', id, reason);
+      return branch;
+    });
+  }
+  async order(user: Principal, id: string) {
+    if (user.role !== UserRole.CUSTOMER && !isAdmin(user)) throw new ForbiddenException();
+    const scope: Prisma.OrderWhereInput = user.role === UserRole.CUSTOMER ? { customerId: user.id } : user.role === UserRole.SUPER_ADMIN ? {} : { region: { members: { some: { userId: user.id } } } };
+    const order = await this.db.order.findFirst({ where: { AND: [{ id }, scope] }, select: {
+      id: true, regionId: true, status: true, paymentMethod: true, paymentVerification: true, currency: true, productsTotalPiasters: true, deliveryFeePiasters: true, chosenVehicleType: true, createdAt: true,
+      vendorOrders: { select: { id: true, branchId: true, status: true, itemTotalPiasters: true, items: { select: { productNameSnapshot: true, qty: true, unitPricePiasters: true, totalPiasters: true } } } },
+    } });
+    if (!order) throw new NotFoundException();
+    return order;
+  }
+  async vendorOrder(user: Principal, id: string) {
+    const scope = this.branchWhere(user);
+    const order = await this.db.vendorOrder.findFirst({ where: { id, branch: scope }, select: { id: true, branchId: true, status: true, itemTotalPiasters: true, items: { select: { productNameSnapshot: true, qty: true, unitPricePiasters: true, totalPiasters: true } } } });
+    if (!order) throw new NotFoundException();
+    return order;
+  }
+  private audit(tx: Db, user: Principal, action: string, entityKind: string, entityId: string, reason: string) {
+    return tx.auditLog.create({ data: { actorId: user.id, action, entityKind, entityId, detailJson: { reason } } });
+  }
+}
+
+@Controller('api')
+class ManagementController {
+  constructor(private readonly service: ManagementService) {}
+  @Get('regions') regions(@Req() r: AuthRequest) { return this.service.regions(r.principal); }
+  @Post('regions') createRegion(@Req() r: AuthRequest, @Body() body: unknown) { return this.service.createRegion(r.principal, r.headers['idempotency-key'], body); }
+  @Get('vendors') vendors(@Req() r: AuthRequest, @Query('regionId') regionId?: string, @Query('cursor') cursor?: string) {
+    if (regionId !== undefined) text(regionId, 'regionId', 64);
+    if (cursor !== undefined) text(cursor, 'cursor', 64);
+    return this.service.vendors(r.principal, regionId, cursor);
+  }
+  @Post('vendors') createVendor(@Req() r: AuthRequest, @Body() body: unknown) { return this.service.createVendor(r.principal, r.headers['idempotency-key'], body); }
+  @Post('vendors/:id/branches') addBranch(@Req() r: AuthRequest, @Param('id') id: string, @Body() body: unknown) { return this.service.addBranch(r.principal, id, r.headers['idempotency-key'], body); }
+  @Get('branches/:id') branch(@Req() r: AuthRequest, @Param('id') id: string) { return this.service.branch(r.principal, id); }
+  @Patch('branches/:id') updateBranch(@Req() r: AuthRequest, @Param('id') id: string, @Body() body: unknown) { return this.service.updateBranch(r.principal, id, r.headers['idempotency-key'], body); }
+  @Get('orders/:id') order(@Req() r: AuthRequest, @Param('id') id: string) { return this.service.order(r.principal, id); }
+  @Get('vendor-orders/:id') vendorOrder(@Req() r: AuthRequest, @Param('id') id: string) { return this.service.vendorOrder(r.principal, id); }
+}
+
+@Module({ controllers: [ManagementController], providers: [ManagementService, Mutations] })
+export class ManagementModule {}

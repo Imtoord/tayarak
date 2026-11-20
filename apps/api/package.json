@@ -4,26 +4,29 @@
   "private": true,
   "scripts": {
     "dev": "nest start --watch",
-    "build": "nest build",
+    "build": "node scripts/prisma.mjs generate && nest build",
     "start": "node dist/main.js",
     "lint": "tsc --noEmit",
-    "test": "node --test src/domain/pricing.test.mjs src/domain/settlement.test.mjs",
-    "db:validate": "prisma validate",
-    "db:migrate": "prisma migrate dev",
-    "db:generate": "prisma generate"
+    "test": "node --test src/domain/pricing.test.mjs src/domain/settlement.test.mjs && corepack pnpm test:integration",
+    "test:integration": "corepack pnpm build && node scripts/prisma.mjs --test migrate deploy && node --test test/phase1.test.mjs",
+    "db:validate": "node scripts/prisma.mjs validate",
+    "db:migrate": "node scripts/prisma.mjs migrate deploy",
+    "db:migrate:test": "node scripts/prisma.mjs --test migrate deploy",
+    "db:generate": "node scripts/prisma.mjs generate",
+    "user:create": "node scripts/provision.mjs"
   },
   "dependencies": {
     "@nestjs/common": "^11.0.0",
     "@nestjs/core": "^11.0.0",
     "@nestjs/platform-express": "^11.0.0",
     "reflect-metadata": "^0.2.2",
-    "rxjs": "^7.8.1"
+    "rxjs": "^7.8.1",
+    "@prisma/client": "6.19.3"
   },
   "devDependencies": {
     "@nestjs/cli": "^11.0.0",
     "@types/node": "^22.0.0",
-    "prisma": "^6.0.0",
-    "@prisma/client": "^6.0.0",
+    "prisma": "6.19.3",
     "typescript": "^5.7.0"
   }
 }

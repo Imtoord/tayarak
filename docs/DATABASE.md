@@ -1,0 +1,79 @@
+# Phase 1 database and identity operations
+
+Use Node.js 22+ and the repository's pinned pnpm 10 (`corepack pnpm`). All commands below run from the repository root. `.env` is loaded by API startup and Prisma scripts; existing environment variables take precedence. Never commit `.env`, account passwords, bearer tokens, or customer records.
+
+## Existing PostgreSQL service (Windows or Linux)
+
+Connect as a PostgreSQL administrator through `psql -h 127.0.0.1 -U postgres -d postgres`. On Windows, if psql is absent from PATH, use `"C:\Program Files\PostgreSQL\18\bin\psql.exe"`. Create an application login and two databases:
+
+```sql
+CREATE ROLE tayarak_dev LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE;
+\password tayarak_dev
+CREATE DATABASE tayarak_dev OWNER tayarak_dev;
+CREATE DATABASE tayarak_test OWNER tayarak_dev;
+```
+
+The `\password` prompt avoids putting a password into shell history. The application must use this dedicated login rather than the PostgreSQL administrator. Restrict PostgreSQL to loopback for local work. Copy `.env.example` to `.env` and replace the two connection passwords (URL-encode special characters). `TEST_DATABASE_URL` must point to a separate database whose name ends in `_test`.
+
+```powershell
+corepack pnpm install --frozen-lockfile
+corepack pnpm db:validate
+corepack pnpm db:generate
+corepack pnpm db:migrate
+corepack pnpm db:migrate:test
+corepack pnpm build
+corepack pnpm lint
+corepack pnpm test
+python scripts/check_repo.py
+corepack pnpm dev:api
+# Separate terminal:
+corepack pnpm dev:admin
+```
+
+API: `http://127.0.0.1:3001/api/health` for liveness; `/api/ready` checks a migrated database table and returns 503 on failure without database details. API startup fails if the database cannot connect. Readiness does not certify future payments, routing or dispatch integrations.
+
+On Windows, stop running project API processes before `db:generate`, `build` or `test`: the loaded Prisma engine DLL can otherwise prevent regeneration with an EPERM rename error. Stop only this project's API, then rerun the command; do not terminate unrelated Node.js processes.
+
+## Optional Docker infrastructure
+
+If you already run local PostgreSQL on 5432, use it or explicitly remap Docker to another free loopback port. Set a local `POSTGRES_PASSWORD` in `.env` before `docker compose up -d postgres`; use the same password in the connection URLs. Compose creates `tayarak_dev` only. Create `tayarak_test` with `docker compose exec postgres createdb -U tayarak_dev tayarak_test`. This local Docker role is the image's bootstrap administrator; deploy with separate migration and restricted runtime credentials before production. Redis is optional and unused by Phase 1.
+
+## Migrations, review and rollback
+
+The initial migration materializes the existing proposed domain tables plus identity sessions, explicit region/branch membership grants and idempotency receipts. Its financial tables reserve relationships only: Phase 1 exposes no financial writes, checkout, quotes or dispatch. UTC instants use PostgreSQL `timestamptz(3)`; display and settlement boundaries use Africa/Cairo in later phases.
+
+`db:migrate` uses `prisma migrate deploy`, never schema push or an automatic reset. The local app role has no CREATEDB permission and cannot create shadow databases. To develop a later migration, provision a separate disposable shadow database and explicitly configure Prisma's datasource `shadowDatabaseUrl` to use its environment variable before running `prisma migrate dev --create-only`, or generate/review a schema diff explicitly. An environment variable alone does not configure Prisma's shadow connection. Review SQL and back up data before applying schema changes.
+
+This baseline has no safe data-preserving down migration: it creates the whole schema. To undo a deployment containing real data, restore a verified pre-migration backup into a separate database and switch the connection after review. Never drop financial or identity tables to simulate rollback. Prisma's `migrate resolve --rolled-back` changes migration metadata only; it does not undo SQL.
+
+To reset **only a disposable test database**, verify the full target host/database first and run `node apps/api/scripts/prisma.mjs --test migrate reset --force --skip-seed`. This deletes all rows in that test target and reapplies committed migrations. Ordinary integration tests use isolated synthetic fixtures and remove only their own rows; they do not reset databases. Do not point test URLs at a production server, even if a name ends with `_test`.
+
+## Initial operator account and grants
+
+There are no default accounts or demo seed users. Build the API, then supply a unique password of 15–128 characters temporarily through `TAYARAK_BOOTSTRAP_PASSWORD`. In PowerShell, read it without echoing:
+
+```powershell
+$credential = Get-Credential -UserName 'operator' -Message 'Enter the new Tayarak account password'
+$env:TAYARAK_BOOTSTRAP_PASSWORD = $credential.GetNetworkCredential().Password
+try {
+  corepack pnpm user:create '<E.164-phone>' '<display-name>' SUPER_ADMIN
+} finally {
+  Remove-Item Env:TAYARAK_BOOTSTRAP_PASSWORD
+  $credential = $null
+}
+```
+
+This is a trusted local operator action, requiring database access. It creates a user and audit event transactionally and never prints passwords or tokens. Duplicate phones fail; it does not overwrite accounts. Use the same password input flow for other roles:
+
+```text
+corepack pnpm user:create <phone> <name> CUSTOMER
+corepack pnpm user:create <phone> <name> ADMIN <region-id>
+corepack pnpm user:create <phone> <name> MERCHANT - <branch-id>
+corepack pnpm user:create <phone> <name> RIDER <region-id>
+```
+
+SUPPORT and FINANCE also require region grants, but have no operational order permissions in Phase 1. Provisioning a RIDER identity does not create an eligible Rider profile or enable dispatch. No real phone verification, account recovery, MFA or production authentication UX is implemented. The operator CLI is the only account/grant creation surface; there is no public registration or client-supplied role grant. Additional grants, role changes, disabling accounts and password resets require a trusted reviewed operator procedure until management APIs are implemented. Password reset must revoke all of that user's AuthSession records in the same transaction.
+
+Login uses E.164 phone plus password, asynchronous salted scrypt (N=32768, r=8, p=1), and an 8-hour opaque random bearer token. Only SHA-256 token fingerprints are persisted; logout removes the session. Each request reloads the current role, active state and object grants. Send tokens using Authorization headers over HTTPS outside local development; do not put tokens in URLs or browser localStorage. Authentication responses use `Cache-Control: no-store`.
+
+Login is limited to 10 attempts/minute per direct socket IP, including malformed input. This limiter is in-memory, suitable for a single local API instance; production requires a shared limiter, account abuse controls, TLS termination, MFA for privileged users and an explicit trusted-proxy policy. Spoofed forwarding headers do not change the IP used by the current server.

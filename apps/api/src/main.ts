@@ -1,4 +1,5 @@
 import 'reflect-metadata';
+import './env';
 import { NestFactory } from '@nestjs/core';
 import { AppModule } from './app.module';
 
@@ -13,4 +14,8 @@ async function bootstrap(): Promise<void> {
   const host = process.env.API_HOST ?? '127.0.0.1';
   await app.listen(port, host);
 }
-void bootstrap();
+void bootstrap().catch(() => {
+  // Do not log connection URLs or credentials on startup errors.
+  console.error('API startup failed. Check database connectivity and configuration.');
+  process.exitCode = 1;
+});

@@ -7,17 +7,35 @@ permissions:
 jobs:
   checks:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_USER: tayarak_ci
+          POSTGRES_PASSWORD: ci_only_password
+          POSTGRES_DB: tayarak_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U tayarak_ci -d tayarak_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql://tayarak_ci:ci_only_password@127.0.0.1:5432/tayarak_dev?schema=public
+      TEST_DATABASE_URL: postgresql://tayarak_ci:ci_only_password@127.0.0.1:5432/tayarak_test?schema=public
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
       - run: corepack enable
-      # Starter does not yet ship a lockfile; first Codex task should generate and commit one.
-      - run: pnpm install --no-frozen-lockfile
-      - name: Pricing and settlement domain tests
-        run: pnpm test:pricing
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm db:validate
       - name: Build
         run: pnpm build
+      - run: pnpm lint
+      - name: Domain, database and authenticated HTTP tests
+        run: pnpm test
       - name: Repo checks
         run: python3 scripts/check_repo.py
