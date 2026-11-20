@@ -34,6 +34,8 @@ Integration tests cover 1/4/30 distinct vendors, multi-item branch grouping, con
 
 The first integration pass exposed two HTTP 500 failures when explicit PostgreSQL row locks encountered serialization conflicts. Prisma wraps those failures as P2010 with SQLSTATE 40001/40P01 rather than P2034. Added bounded retries/backoff for both forms and reran successfully. Initial failing runs are not counted as passes. A review also prevented disputed siblings from counting as accepted and preserved disputed master status during cancellation requests.
 
+The first hosted Linux/Node 22 CI run passed installation, validation, build, lint and all 21 Phase 2 tests, but its Phase 1 concurrent vendor-create regression exhausted the short retries for one duplicate request. Added an actor/key transaction-scoped advisory lock before receipt lookup/business writes and bounded exponential backoff so duplicate requests wait for the winner instead of repeatedly competing with it. The original failing CI run is not counted as a pass; subsequent checks are reported on the PR.
+
 Before publication, removed a trailing blank line from the new migration. Verified its original checksum in both local databases before synchronizing only this unpublished migration's formatting checksum; no schema or business rows changed. Migration files now use explicit LF attributes for stable Windows/Linux checkouts.
 
 ## Remaining risks and deployment limits
