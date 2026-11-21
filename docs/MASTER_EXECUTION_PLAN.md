@@ -10,7 +10,7 @@ Base: main `16c3538` (2026-11-21). Phase 3 is merged; PLANS previously still des
 |---|---|---|
 | A | RTL Flutter home combining both supplied references; rider map/offers; Next MapLibre simulation; shared synthetic fixture; build/analyze/test and rendered evidence | A1 demo + A2 authorized Directions + B1 connected maps implemented; live provider/device checks pending |
 | B | Authenticated browse/cart/order/preparation, scoped chat, notifications; cross-order access tests | B1 connected journeys, B2a chat backend and B2b sandbox chat interfaces added; moderation/block/report and notifications remain |
-| C | Per-vendor payment arrangements, append-only balanced ledger and sandbox reconciliation; scenario matrix | Planned; finance policy review required |
+| C | Per-vendor payment arrangements, append-only balanced ledger and sandbox reconciliation; scenario matrix | C1 pure domain PR #16; C2 sandbox storage in stacked review. Authorized APIs/adapters/UI and policy gates pending |
 | D | Full cancellation, physical custody/returns, actual refunds/disputes, safe shared-route recovery | Planned; return/loss allocation review required |
 | E | Scoped rider limits, Cairo settlement periods, immutable reports/remittances | Planned |
 | F | Device journeys, provider coverage, privacy/security/backup/restore and signed pilot gates | Planned |

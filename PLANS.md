@@ -1,7 +1,9 @@
 <!-- Verified baseline 2026-11-21: main f880d76 includes PRs 1–3 and 5–9. Historical sections below retain earlier evidence; current authority: docs/AUTONOMOUS_EXECUTION.md. -->
 # Implementation plan — source of truth for Codex
 
-## Current work: **Master plan B2c — chat safety and notification backend** (review increment, 2026-11-21)
+## Current work: **Master plan C2 — immutable sandbox financial storage** (stacked review increment, 2026-11-21)
+
+PRs #10–#15 add B2c/B2d chat safety, participant/support/admin inboxes, controlled sandbox retention and transactional order/dispatch events. PR #16 adds pure mixed-funding and balanced journal plans; C2 persists guarded sandbox facts/journals. These are review branches, not assumed merged into main. See [funding boundaries](docs/FUNDING_DOMAIN.md), [storage/migrations](docs/SANDBOX_FINANCE_STORAGE.md), and [exact current tracker](docs/AUTONOMOUS_EXECUTION_STATE.json). Next C3 authorized sandbox arrangements/claims/confirmation, provider mock contracts and reconciliation UI; C–G remain incomplete.
 
 Phase 3 was merged in PR #3 (`ab4cee1`); latest main at start was `16c3538`. Execute the remaining assignment in review-sized slices per [master execution plan](docs/MASTER_EXECUTION_PLAN.md). A1 adds the branded Flutter apps and map simulations; A2 provides authorized Directions; B1 connects scoped client journeys and maps. See [connected scope and continuation](docs/CONNECTED_CLIENTS.md). Live checkout, finance, real GPS clients and production deployment remain off. B2 chat/notifications, Android device checks and C–F remain outstanding; do not claim the master plan complete.
 

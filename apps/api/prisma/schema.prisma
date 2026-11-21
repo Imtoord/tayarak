@@ -150,6 +150,8 @@ model User {
   displayName String
   role UserRole
   passwordHash String
+  sandboxFundingIntents SandboxFundingIntent[]
+  sandboxFundingTransfers SandboxFundingTransfer[]
   isActive Boolean @default(true)
   sessions AuthSession[]
   regions RegionMembership[]
@@ -312,6 +314,7 @@ model VendorOrder {
   items OrderItem[]
   pickupStops DeliveryStop[]
   merchantPayments MerchantPayment[]
+  sandboxFundingIntent SandboxFundingIntent?
   returnCases ReturnCase[]
   @@unique([orderId, branchId])
   @@index([branchId, status])
@@ -726,4 +729,62 @@ model ChatNotice {
   createdAt DateTime @default(now()) @db.Timestamptz(3)
   @@unique([recipientId, messageId])
   @@index([recipientId, createdAt, id])
+}
+
+// Sandbox-only foundations. No payment API/provider/production workflow enabled.
+model SandboxFundingIntent {
+  id String @id @default(cuid())
+  vendorOrderId String @unique
+  vendorOrder VendorOrder @relation(fields: [vendorOrderId], references: [id], onDelete: Restrict)
+  orderVersion Int
+  expectedPiasters Int
+  currency String @default("EGP")
+  mode String
+  isSandbox Boolean @default(true)
+  createdById String
+  createdBy User @relation(fields: [createdById], references: [id], onDelete: Restrict)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  transfers SandboxFundingTransfer[]
+  journals SandboxFinancialJournal[]
+}
+model SandboxFundingTransfer {
+  id String @id @default(cuid())
+  intentId String
+  intent SandboxFundingIntent @relation(fields: [intentId], references: [id], onDelete: Restrict)
+  flow String
+  amountPiasters Int
+  currency String @default("EGP")
+  isSandbox Boolean @default(true)
+  state String @default("VERIFIED")
+  verificationMethod String
+  verificationReference String @unique
+  recordedById String
+  recordedBy User @relation(fields: [recordedById], references: [id], onDelete: Restrict)
+  recordedAt DateTime @default(now()) @db.Timestamptz(3)
+  journal SandboxFinancialJournal?
+  @@index([intentId, recordedAt])
+}
+model SandboxFinancialJournal {
+  id String @id @default(cuid())
+  intentId String
+  intent SandboxFundingIntent @relation(fields: [intentId], references: [id], onDelete: Restrict)
+  transferId String? @unique
+  transfer SandboxFundingTransfer? @relation(fields: [transferId], references: [id], onDelete: Restrict)
+  reversalOfId String? @unique
+  reversalOf SandboxFinancialJournal? @relation("SandboxReversal", fields: [reversalOfId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  reversedBy SandboxFinancialJournal? @relation("SandboxReversal")
+  createdTransactionId BigInt @default(dbgenerated("txid_current()"))
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  lines SandboxFinancialLine[]
+  @@index([intentId, createdAt])
+}
+model SandboxFinancialLine {
+  id String @id @default(cuid())
+  journalId String
+  journal SandboxFinancialJournal @relation(fields: [journalId], references: [id], onDelete: Restrict)
+  book String
+  account String
+  side String
+  amountPiasters Int
+  @@index([journalId])
 }
