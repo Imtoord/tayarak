@@ -75,7 +75,7 @@ git push -u origin main
 **Do not put real credentials or customer records in Git.**
 
 ## What is intentionally NOT ready
-- Authentication and server-side authorization exist; phone verification, recovery, MFA and production authentication UX remain unimplemented. Admin map is synthetic, not connected to private operational API data.
+- Authentication and server-side authorization exist; phone verification, recovery and MFA remain unimplemented. Separate [connected clients](docs/CONNECTED_CLIENTS.md) now read scoped operational APIs; the public map remains synthetic.
 - No merchant, rider or customer app ready for live orders.
 - Interactive synthetic maps exist; no real-client location tracking or payment integrations are enabled.
 - No refunds or direct merchant transfers are executable in this starter.

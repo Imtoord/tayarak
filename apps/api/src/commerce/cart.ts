@@ -17,7 +17,7 @@ export function checkedMoney(amount: number): number {
   return amount;
 }
 export function cartView(cart: CartWithItems) {
-  const items = cart.items.map(item => ({ productId: item.productId, branchId: item.product.branchId, name: item.product.name, qty: item.qty,
+  const items = cart.items.map(item => ({ productId: item.productId, branchId: item.product.branchId, branchLabel: item.product.branch.label, vendorName: item.product.branch.vendor.name, name: item.product.name, qty: item.qty,
     observedUnitPricePiasters: item.observedUnitPricePiasters, currentUnitPricePiasters: item.product.pricePiasters,
     priceChanged: item.product.pricePiasters !== item.observedUnitPricePiasters, available: available(item.product, item.qty, cart.regionId) }));
   return { id: cart.id, regionId: cart.regionId, version: cart.version, items, productsTotalPiasters: checkedMoney(cart.items.reduce((sum, item) => checkedMoney(sum + item.qty * item.observedUnitPricePiasters), 0)), currency: 'EGP', finalCheckoutAvailable: false, deliveryQuote: null };

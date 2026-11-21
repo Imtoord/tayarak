@@ -1,0 +1,559 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:math';
+
+import 'package:http/http.dart' as http;
+
+typedef Json = Map<String, dynamic>;
+
+class ApiException implements Exception {
+  const ApiException(this.status, this.message);
+  final int status;
+  final String message;
+  @override
+  String toString() => message; // Never include URL, token or raw response.
+}
+
+Json jsonObject(dynamic value) {
+  if (value is! Map<String, dynamic>) {
+    throw const ApiException(502, 'استجابة غير صالحة من الخدمة.');
+  }
+  return value;
+}
+
+int integer(dynamic value) {
+  if (value is! int || value < 0 || value > 2147483647) {
+    throw const ApiException(502, 'قيمة غير صالحة من الخدمة.');
+  }
+  return value;
+}
+
+String text(dynamic value) {
+  if (value is! String || value.isEmpty) {
+    throw const ApiException(502, 'استجابة غير صالحة من الخدمة.');
+  }
+  return value;
+}
+
+List<Json> objects(dynamic value) {
+  if (value is! List) {
+    throw const ApiException(502, 'استجابة غير صالحة من الخدمة.');
+  }
+  return value.map(jsonObject).toList();
+}
+
+String egp(int piasters) =>
+    '\u2066${piasters ~/ 100}.${(piasters % 100).toString().padLeft(2, '0')}\u2069 ج.م';
+String mutationKey() => base64Url
+    .encode(List.generate(24, (_) => Random.secure().nextInt(256)))
+    .replaceAll('=', '');
+
+class Identity {
+  Identity.fromJson(Json value)
+    : id = text(value['id']),
+      name = text(value['displayName']),
+      role = text(value['role']);
+  final String id, name, role;
+}
+
+class Region {
+  Region.fromJson(Json value)
+    : id = text(value['id']),
+      name = text(value['name']);
+  final String id, name;
+}
+
+class Branch {
+  Branch.fromJson(Json value)
+    : id = text(value['id']),
+      label = text(value['label']),
+      vendorName = text(jsonObject(value['vendor'])['name']),
+      category = text(jsonObject(value['vendor'])['category']);
+  final String id, label, vendorName, category;
+}
+
+class Product {
+  Product.fromJson(Json value)
+    : id = text(value['id']),
+      name = text(value['name']),
+      piasters = integer(value['pricePiasters']);
+  final String id, name;
+  final int piasters;
+}
+
+class CartLine {
+  CartLine.fromJson(Json value)
+    : id = text(value['productId']),
+      branchId = text(value['branchId']),
+      branchLabel = value['branchLabel'] is String
+          ? text(value['branchLabel'])
+          : 'محل',
+      name = text(value['name']),
+      qty = integer(value['qty']),
+      observedPiasters = integer(value['observedUnitPricePiasters']),
+      currentPiasters = integer(value['currentUnitPricePiasters']),
+      available = value['available'] == true,
+      priceChanged = value['priceChanged'] == true;
+  final String id, branchId, branchLabel, name;
+  final int qty, observedPiasters, currentPiasters;
+  final bool available, priceChanged;
+}
+
+class Cart {
+  Cart.fromJson(Json value)
+    : id = value['id'] as String?,
+      regionId = value['regionId'] as String?,
+      version = integer(value['version']),
+      totalPiasters = value['productsTotalPiasters'] == null
+          ? 0
+          : integer(value['productsTotalPiasters']),
+      lines = objects(value['items']).map(CartLine.fromJson).toList() {
+    var sum = 0;
+    final seen = <String>{};
+    for (final line in lines) {
+      if (line.qty < 1 || !seen.add(line.id)) {
+        throw const ApiException(502, 'بيانات سلة غير صالحة من الخدمة.');
+      }
+      sum = integer(sum + integer(line.qty * line.observedPiasters));
+    }
+    if (sum != totalPiasters) {
+      throw const ApiException(502, 'إجمالي السلة غير مطابق للمنتجات.');
+    }
+  }
+  final String? id, regionId;
+  final int version, totalPiasters;
+  final List<CartLine> lines;
+}
+
+class OrderSummary {
+  OrderSummary.fromJson(Json value)
+    : id = text(value['id']),
+      status = text(value['status']),
+      sandbox = value['isSandbox'] == true,
+      productsPiasters = integer(value['productsTotalPiasters']),
+      vendors = integer(value['vendorOrderCount']),
+      cancellation = value['latestCancellation'] == null
+          ? null
+          : text(jsonObject(value['latestCancellation'])['status']);
+  final String id, status;
+  final bool sandbox;
+  final int productsPiasters, vendors;
+  final String? cancellation;
+}
+
+class Page<T> {
+  Page(this.items, this.cursor);
+  final List<T> items;
+  final String? cursor;
+}
+
+class Coordinate {
+  Coordinate(this.latitude, this.longitude) {
+    if (!latitude.isFinite ||
+        !longitude.isFinite ||
+        latitude.abs() > 90 ||
+        longitude.abs() > 180) {
+      throw const ApiException(502, 'إحداثيات غير صالحة من الخدمة.');
+    }
+  }
+  final double latitude, longitude;
+  factory Coordinate.fromObject(Json value) {
+    if (value['lat'] is! num || value['lng'] is! num) {
+      throw const ApiException(502, 'إحداثيات غير صالحة من الخدمة.');
+    }
+    return Coordinate(
+      (value['lat'] as num).toDouble(),
+      (value['lng'] as num).toDouble(),
+    );
+  }
+}
+
+class RouteStop {
+  RouteStop.fromJson(Json value)
+    : id = text(value['key']),
+      kind = text(value['kind']),
+      orderId = text(value['orderId']),
+      point = Coordinate.fromObject(value) {
+    if (!['PICKUP', 'DROPOFF'].contains(kind)) {
+      throw const ApiException(502, 'محطة غير صالحة من الخدمة.');
+    }
+  }
+  final String id, kind, orderId;
+  final Coordinate point;
+}
+
+class RouteSnapshot {
+  RouteSnapshot.fromJson(Json response)
+    : state = text(response['geometryState']) {
+    if (![
+      'AVAILABLE',
+      'NO_ROUTE',
+      'DISABLED',
+      'STALE',
+      'FROZEN',
+      'UNAVAILABLE',
+    ].contains(state)) {
+      throw const ApiException(502, 'حالة مسار غير صالحة من الخدمة.');
+    }
+    if (response['route'] == null) {
+      return;
+    }
+    final route = jsonObject(response['route']);
+    id = text(route['id']);
+    version = integer(route['version']);
+    activeOrders = integer(route['activeMasterOrderCount']);
+    maxOrders = route['maxOrders'] == null ? null : integer(route['maxOrders']);
+    frozen = route['isFrozen'] == true;
+    if (!['SANDBOX', 'LIVE'].contains(route['mode']) ||
+        route['isFrozen'] is! bool ||
+        (state == 'AVAILABLE' && route['geometry'] == null)) {
+      throw const ApiException(502, 'حالة مسار غير صالحة من الخدمة.');
+    }
+    sandbox = route['mode'] == 'SANDBOX';
+    stops = objects(route['stops']).map(RouteStop.fromJson).toList();
+    if (route['riderLocation'] != null) {
+      location = Coordinate.fromObject(jsonObject(route['riderLocation']));
+    }
+    if (route['geometry'] != null) {
+      final road = jsonObject(route['geometry']);
+      if (road['isMock'] is! bool) {
+        throw const ApiException(502, 'مصدر مسار غير صالح من الخدمة.');
+      }
+      final raw = road['coordinates'];
+      if (state != 'AVAILABLE' ||
+          raw is! List ||
+          raw.length < 2 ||
+          raw.length > 100000) {
+        throw const ApiException(502, 'مسار غير صالح من الخدمة.');
+      }
+      geometry = raw.map((point) {
+        if (point is! List || point.length != 2) {
+          throw const ApiException(502, 'مسار غير صالح من الخدمة.');
+        }
+        return Coordinate.fromObject({'lat': point[1], 'lng': point[0]});
+      }).toList();
+      roadMeters = integer(road['meters']);
+      roadSeconds = integer(road['seconds']);
+      mockGeometry = road['isMock'] == true;
+    }
+  }
+  final String state;
+  String? id;
+  int version = 0, activeOrders = 0;
+  int? maxOrders, roadMeters, roadSeconds;
+  bool frozen = false, sandbox = false, mockGeometry = false;
+  Coordinate? location;
+  List<RouteStop> stops = [];
+  List<Coordinate> geometry = [];
+}
+
+class RiderOffer {
+  RiderOffer.fromJson(Json value)
+    : id = text(value['id']),
+      orderId = text(jsonObject(value['job'])['orderId']),
+      expiresAt = DateTime.parse(text(value['expiresAt']));
+  final String id, orderId;
+  final DateTime expiresAt;
+  int get remainingSeconds =>
+      max(0, expiresAt.difference(DateTime.now()).inSeconds);
+}
+
+class RiderSelf {
+  RiderSelf.fromJson(Json value)
+    : activeOrders = integer(value['activeMasterOrderCount']),
+      offers = objects(value['offers']).map(RiderOffer.fromJson).toList(),
+      status = text(jsonObject(value['rider'])['status']),
+      online = jsonObject(value['rider'])['online'] == true;
+  final int activeOrders;
+  final List<RiderOffer> offers;
+  final String status;
+  final bool online;
+}
+
+/// Tokens live only in this instance. No disk, analytics, cookies or URL tokens.
+/// There are no automatic mutation retries: retain a command's key on retry.
+class TayarakApi {
+  TayarakApi({required Uri base, http.Client? transport})
+    : base = _validateBase(base),
+      _http = transport ?? http.Client();
+  factory TayarakApi.configured() => TayarakApi(
+    base: Uri.parse(
+      const String.fromEnvironment(
+        'API_BASE_URL',
+        defaultValue: 'http://127.0.0.1:3001/api/',
+      ),
+    ),
+  );
+  final Uri base;
+  final http.Client _http;
+  String? _token;
+  DateTime? _expires;
+  Identity? identity;
+  int _generation = 0;
+  bool get authenticated =>
+      identity != null &&
+      _token != null &&
+      _expires != null &&
+      _expires!.isAfter(DateTime.now());
+  static Uri _validateBase(Uri base) {
+    final local = [
+      '127.0.0.1',
+      'localhost',
+      '10.0.2.2',
+      '::1',
+    ].contains(base.host);
+    if (!base.hasAuthority ||
+        base.userInfo.isNotEmpty ||
+        base.hasQuery ||
+        base.hasFragment ||
+        (base.scheme != 'https' && !(base.scheme == 'http' && local))) {
+      throw const ApiException(0, 'عنوان الخدمة لازم يكون آمن.');
+    }
+    return base.replace(
+      path: base.path.endsWith('/') ? base.path : '${base.path}/',
+    );
+  }
+
+  Future<dynamic> _request(
+    String method,
+    String path, {
+    Json? body,
+    String? key,
+    bool public = false,
+    Map<String, String>? query,
+  }) async {
+    if (path.startsWith('/') ||
+        path.contains('..') ||
+        Uri.parse(path).hasScheme) {
+      throw const ApiException(0, 'مسار خدمة غير صالح.');
+    }
+    if (!public &&
+        (_token == null ||
+            _expires == null ||
+            !_expires!.isAfter(DateTime.now()))) {
+      _clear();
+      throw const ApiException(401, 'سجّل دخولك من جديد.');
+    }
+    final epoch = _generation;
+    final url = base.resolve(path).replace(queryParameters: query);
+    http.Response response;
+    try {
+      response = await _http
+          .send(
+            http.Request(method, url)
+              ..followRedirects = false
+              ..headers.addAll({
+                'Accept': 'application/json',
+                if (body != null) 'Content-Type': 'application/json',
+                if (!public) 'Authorization': 'Bearer $_token',
+                'Idempotency-Key': ?key,
+              })
+              ..body = body == null ? '' : jsonEncode(body),
+          )
+          .then(http.Response.fromStream)
+          .timeout(const Duration(seconds: 12));
+    } on TimeoutException {
+      throw const ApiException(
+        0,
+        'الاتصال أخد وقت طويل. لو عدّلت حاجة، حدّث البيانات قبل المحاولة تاني.',
+      );
+    } on http.ClientException {
+      throw const ApiException(0, 'مفيش اتصال بالخدمة. جرّب تاني.');
+    }
+    if (epoch != _generation) {
+      throw const ApiException(401, 'الجلسة اتغيّرت. سجّل دخولك من جديد.');
+    }
+    if (response.statusCode == 401) {
+      _clear();
+      throw const ApiException(401, 'الجلسة انتهت. سجّل دخولك من جديد.');
+    }
+    if (response.statusCode >= 400) {
+      final message = switch (response.statusCode) {
+        403 => 'الحساب ده مش مسموح له بالخطوة دي.',
+        404 => 'البيانات مش موجودة أو مش متاحة للحساب.',
+        409 => 'البيانات اتغيّرت. حدّث الصفحة وراجعها قبل المحاولة.',
+        429 => 'محاولات كتير. استنى شوية وجرب تاني.',
+        503 => 'الخدمة دي مش مفعّلة حاليًا.',
+        _ => 'تعذّر تنفيذ الخطوة. جرّب تاني.',
+      };
+      throw ApiException(response.statusCode, message);
+    }
+    if (response.statusCode == 204) {
+      return null;
+    }
+    try {
+      return jsonDecode(response.body);
+    } on FormatException {
+      throw const ApiException(502, 'استجابة غير صالحة من الخدمة.');
+    }
+  }
+
+  void _clear() {
+    _token = null;
+    _expires = null;
+    identity = null;
+    _generation++;
+  }
+
+  Future<Identity> login(
+    String phone,
+    String password, {
+    required String requiredRole,
+  }) async {
+    _clear();
+    final login = jsonObject(
+      await _request(
+        'POST',
+        'auth/login',
+        public: true,
+        body: {'phone': phone, 'password': password},
+      ),
+    );
+    final token = text(login['accessToken']);
+    final expiry = DateTime.tryParse(text(login['expiresAt']));
+    if (!RegExp(r'^[A-Za-z0-9_-]{43}$').hasMatch(token) ||
+        expiry == null ||
+        !expiry.isAfter(DateTime.now())) {
+      throw const ApiException(502, 'جلسة غير صالحة من الخدمة.');
+    }
+    _token = token;
+    _expires = expiry;
+    try {
+      final me = Identity.fromJson(
+        jsonObject(await _request('GET', 'auth/me')),
+      );
+      if (me.role != requiredRole) {
+        await logout();
+        throw const ApiException(403, 'استخدم حساب مناسب للتطبيق ده.');
+      }
+      identity = me;
+      return me;
+    } catch (_) {
+      _clear();
+      rethrow;
+    }
+  }
+
+  Future<void> logout() async {
+    final previousToken = _token;
+    _clear();
+    if (previousToken != null) {
+      try {
+        await _http
+            .send(
+              http.Request('POST', base.resolve('auth/logout'))
+                ..followRedirects = false
+                ..headers['Authorization'] = 'Bearer $previousToken',
+            )
+            .then(http.Response.fromStream)
+            .timeout(const Duration(seconds: 5));
+      } on Exception {
+        /* Memory cleared; server session expires naturally if offline. */
+      }
+    }
+  }
+
+  void close() {
+    _clear();
+    _http.close();
+  }
+
+  Future<List<Region>> regions() async =>
+      objects(await _request('GET', 'regions')).map(Region.fromJson).toList();
+  Future<List<Branch>> branches(String region, {String? cursor}) async =>
+      objects(
+        await _request(
+          'GET',
+          'catalog/branches',
+          query: {'regionId': region, 'cursor': ?cursor},
+        ),
+      ).map(Branch.fromJson).toList();
+  Future<List<Product>> products(String branch, {String? cursor}) async =>
+      objects(
+        await _request(
+          'GET',
+          'branches/${Uri.encodeComponent(branch)}/products',
+          query: {'cursor': ?cursor},
+        ),
+      ).map(Product.fromJson).toList();
+  Future<Cart> cart() async =>
+      Cart.fromJson(jsonObject(await _request('GET', 'cart')));
+  Future<Cart> createCart(String region, String key) async => Cart.fromJson(
+    jsonObject(
+      await _request('POST', 'cart', key: key, body: {'regionId': region}),
+    ),
+  );
+  Future<Cart> setLine(
+    String product,
+    int qty,
+    int version,
+    String key,
+  ) async => Cart.fromJson(
+    jsonObject(
+      await _request(
+        'PUT',
+        'cart/items/${Uri.encodeComponent(product)}',
+        key: key,
+        body: {'qty': qty, 'expectedVersion': version},
+      ),
+    ),
+  );
+  Future<Page<OrderSummary>> orders({String? cursor}) async {
+    final page = jsonObject(
+      await _request(
+        'GET',
+        'orders',
+        query: {'limit': '20', 'cursor': ?cursor},
+      ),
+    );
+    return Page(
+      objects(page['items']).map(OrderSummary.fromJson).toList(),
+      jsonObject(page['pageInfo'])['nextCursor'] as String?,
+    );
+  }
+
+  Future<Json> order(String id) async =>
+      jsonObject(await _request('GET', 'orders/${Uri.encodeComponent(id)}'));
+  Future<Json> requestCancellation(
+    String order,
+    String reason,
+    String key,
+  ) async => jsonObject(
+    await _request(
+      'POST',
+      'orders/${Uri.encodeComponent(order)}/cancellation-requests',
+      key: key,
+      body: {'reason': reason},
+    ),
+  );
+  Future<RiderSelf> riderSelf() async =>
+      RiderSelf.fromJson(jsonObject(await _request('GET', 'rider/self')));
+  Future<RouteSnapshot> riderRoute() async =>
+      RouteSnapshot.fromJson(jsonObject(await _request('GET', 'rider/route')));
+  Future<void> stopTracking(String key) async {
+    await _request(
+      'POST',
+      'rider/availability',
+      key: key,
+      body: {'online': false, 'locationConsent': false},
+    );
+  }
+
+  Future<Json> acceptOffer(String id, String key) async => jsonObject(
+    await _request(
+      'POST',
+      'dispatch/offers/${Uri.encodeComponent(id)}/accept',
+      key: key,
+      body: {},
+    ),
+  );
+  Future<Json> rejectOffer(String id, String reason, String key) async =>
+      jsonObject(
+        await _request(
+          'POST',
+          'dispatch/offers/${Uri.encodeComponent(id)}/reject',
+          key: key,
+          body: {'reason': reason},
+        ),
+      );
+}

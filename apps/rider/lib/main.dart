@@ -7,6 +7,7 @@ import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 
 import 'simulation.dart';
+import 'connected_rider.dart';
 
 void main() => runApp(const RiderApp());
 
@@ -111,6 +112,14 @@ class _RiderDemoState extends State<RiderDemo> {
       appBar: AppBar(
         title: const Text('طيارك • رحلة تجريبية'),
         actions: [
+          IconButton(
+            tooltip: 'حساب المندوب',
+            onPressed: () => Navigator.push(
+              context,
+              MaterialPageRoute<void>(builder: (_) => const ConnectedRider()),
+            ),
+            icon: const Icon(Icons.account_circle_outlined),
+          ),
           IconButton(
             tooltip: 'إعادة التجربة',
             onPressed: model?.reset,

@@ -1,12 +1,12 @@
 # Implementation plan — source of truth for Codex
 
-## Current work: **Master plan Slice A — visual and map simulation foundation** (review increment, 2026-11-21)
+## Current work: **Master plan B1 — connected client journeys** (review increment, 2026-11-21)
 
-Phase 3 was merged in PR #3 (`ab4cee1`); latest main at start was `16c3538`. Execute the remaining assignment in review-sized slices per [master execution plan](docs/MASTER_EXECUTION_PLAN.md). Slice A's first increment adds Flutter customer/rider Android+web projects, reference-based customer home and offline interactive map simulations in rider/admin. See [scope, validation and continuation](docs/SLICE_A.md). Live checkout, finance, real GPS clients and production deployment remain off. Authenticated map synchronization/Directions and Android device checks remain outstanding; do not claim the entire Slice A or master plan complete.
+Phase 3 was merged in PR #3 (`ab4cee1`); latest main at start was `16c3538`. Execute the remaining assignment in review-sized slices per [master execution plan](docs/MASTER_EXECUTION_PLAN.md). A1 adds the branded Flutter apps and map simulations; A2 provides authorized Directions; B1 connects scoped client journeys and maps. See [connected scope and continuation](docs/CONNECTED_CLIENTS.md). Live checkout, finance, real GPS clients and production deployment remain off. B2 chat/notifications, Android device checks and C–F remain outstanding; do not claim the master plan complete.
 
 ## Phase 3 — Vehicle Pricing, Road Routing & Smart Hybrid Multi-Order Dispatch (merged)
 
-Follow-up A2 adds scoped map route reads, GraphHopper Directions geometry (off by default) and post-provider authorization/version fences; see [contract/setup](docs/ROUTE_GEOMETRY.md). Client integration is a subsequent review increment. A1 PR #5 has green GitHub backend/Flutter checks; neither PR is automatically merged.
+Follow-up A2 adds scoped map route reads, GraphHopper Directions geometry (off by default) and post-provider authorization/version fences; see [contract/setup](docs/ROUTE_GEOMETRY.md). A1 PR #5 and A2 PR #6 have green GitHub backend/Flutter checks; neither PR is automatically merged. B1 implements [connected client journeys and map synchronization](docs/CONNECTED_CLIENTS.md), with 110 local tests; chat/notifications, real-device GPS, financial/custody workflows and live provider verification remain outstanding. Continue with B2 scoped text chat and notification outbox, then C–F in reviewable increments.
 
 Started from main `3850b00`, including merged Phase 2 and order discovery. Its backend implementation is merged; no Phase 4 financial workflow has been enabled.
 

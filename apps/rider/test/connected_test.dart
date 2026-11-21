@@ -1,0 +1,132 @@
+import 'dart:convert';
+
+import 'package:material_ui/material_ui.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:tayarak_api/tayarak_api.dart';
+import 'package:tayarak_rider/connected_rider.dart';
+
+http.Response response(dynamic value) => http.Response(
+  jsonEncode(value),
+  200,
+  headers: {'content-type': 'application/json; charset=utf-8'},
+);
+Widget app(Widget child) => MaterialApp(
+  locale: const Locale('ar'),
+  supportedLocales: const [Locale('ar')],
+  localizationsDelegates: GlobalMaterialLocalizations.delegates,
+  home: child,
+);
+void main() {
+  testWidgets(
+    'accepted rider route comes from server and app never sends device location',
+    (tester) async {
+      var accepted = false;
+      final calls = <String>[];
+      final api = TayarakApi(
+        base: Uri.parse('https://api.example.com/api/'),
+        transport: MockClient((request) async {
+          calls.add(request.url.path);
+          if (request.url.path.endsWith('login')) {
+            return response({
+              'accessToken': 'A' * 43,
+              'expiresAt': DateTime.now()
+                  .add(const Duration(hours: 1))
+                  .toIso8601String(),
+            });
+          }
+          if (request.url.path.endsWith('me')) {
+            return response({
+              'id': 'synthetic-rider',
+              'displayName': 'مندوب تجريبي',
+              'role': 'RIDER',
+            });
+          }
+          if (request.url.path.endsWith('accept')) {
+            expect(request.headers['Idempotency-Key'], isNotEmpty);
+            expect(jsonDecode(request.body), <String, dynamic>{});
+            accepted = true;
+            return response({'routeId': 'route-1'});
+          }
+          if (request.url.path.endsWith('self')) {
+            return response({
+              'activeMasterOrderCount': accepted ? 1 : 0,
+              'rider': {'status': 'ACTIVE', 'online': true},
+              'offers': accepted
+                  ? []
+                  : [
+                      {
+                        'id': 'offer-1',
+                        'job': {'orderId': 'order-1'},
+                        'expiresAt': DateTime.now()
+                            .add(const Duration(minutes: 5))
+                            .toIso8601String(),
+                      },
+                    ],
+            });
+          }
+          return response(
+            accepted
+                ? {
+                    'geometryState': 'DISABLED',
+                    'route': {
+                      'id': 'route-1',
+                      'version': 1,
+                      'isFrozen': false,
+                      'mode': 'SANDBOX',
+                      'activeMasterOrderCount': 1,
+                      'maxOrders': 3,
+                      'riderLocation': null,
+                      'geometry': null,
+                      'stops': [
+                        {
+                          'key': 'pickup-1',
+                          'orderId': 'order-1',
+                          'kind': 'PICKUP',
+                          'lat': 27,
+                          'lng': 31,
+                        },
+                        {
+                          'key': 'drop-1',
+                          'orderId': 'order-1',
+                          'kind': 'DROPOFF',
+                          'lat': 27.001,
+                          'lng': 31.001,
+                        },
+                      ],
+                    },
+                  }
+                : {'route': null, 'geometryState': 'NO_ROUTE'},
+          );
+        }),
+      );
+      await api.login(
+        '+10000000000000',
+        'synthetic test password',
+        requiredRole: 'RIDER',
+      );
+      await tester.pumpWidget(app(ConnectedRider(client: api)));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('تحديث الرحلة والعروض'));
+      await tester.pumpAndSettle();
+      expect(find.text('مفيش رحلة مقبولة حاليًا'), findsOneWidget);
+      await tester.scrollUntilVisible(find.text('قبول العرض'), 200);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('قبول العرض'));
+      await tester.pumpAndSettle();
+      expect(accepted, true);
+      expect(calls.where((path) => path.endsWith('rider/location')), isEmpty);
+      await tester.drag(find.byType(ListView), const Offset(0, 1800));
+      await tester.pumpAndSettle();
+      expect(
+        find.text('SANDBOX • بيانات طلبات تجريبية على الخادم'),
+        findsOneWidget,
+      );
+      expect(find.textContaining('طبقة الشوارع مش معدّة'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+      api.close();
+    },
+  );
+}

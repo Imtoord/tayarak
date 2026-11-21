@@ -6,8 +6,8 @@ Base: main `16c3538` (2026-11-21). Phase 3 is merged; PLANS previously still des
 
 | Slice | Scope / acceptance | State |
 |---|---|---|
-| A | RTL Flutter home combining both supplied references; rider map/offers; Next MapLibre simulation; shared synthetic fixture; build/analyze/test and rendered evidence | First demo increment implemented; authenticated map/Directions integration next |
-| B | Authenticated browse/cart/order/preparation, scoped chat, notifications; cross-order access tests | Planned after A review |
+| A | RTL Flutter home combining both supplied references; rider map/offers; Next MapLibre simulation; shared synthetic fixture; build/analyze/test and rendered evidence | A1 demo + A2 authorized Directions + B1 connected maps implemented; live provider/device checks pending |
+| B | Authenticated browse/cart/order/preparation, scoped chat, notifications; cross-order access tests | B1 connected journeys implemented; B2 chat/notification work remains |
 | C | Per-vendor payment arrangements, append-only balanced ledger and sandbox reconciliation; scenario matrix | Planned; finance policy review required |
 | D | Full cancellation, physical custody/returns, actual refunds/disputes, safe shared-route recovery | Planned; return/loss allocation review required |
 | E | Scoped rider limits, Cairo settlement periods, immutable reports/remittances | Planned |
@@ -17,6 +17,8 @@ Base: main `16c3538` (2026-11-21). Phase 3 is merged; PLANS previously still des
 
 - A1: PR #5, commit `012b6fd`, 83 local tests; GitHub backend CI and both Flutter CI jobs passed. A2 is a separate stacked backend route-geometry increment; typed/synchronized clients follow independently. User explicitly reiterated continuing all work; keep opening reviewable stacked PRs without auto-merging or claiming future slices complete.
 - A2 local verification: API build and 75 provider/PostgreSQL/HTTP tests pass (12 new route/privacy/provider scenarios), 8 money-domain + 4 admin tests pass, workspace lint/repository/diff checks pass. Flutter code is unchanged from A1's 8 passing tests. No credentials called, no schema changes. The next client integration is still planned, not implied by these backend tests.
+
+- A2 PR #6 (`cb74fe2`): GitHub backend and Flutter checks passed. B1 adds the shared typed Dart client, authenticated customer/rider/merchant/admin journeys and route synchronization, exact CORS/proxy settings and isolated connected demo lifecycle. Scope/evidence/continuation: [CONNECTED_CLIENTS.md](CONNECTED_CLIENTS.md). Local tests: 76 API/provider/PostgreSQL + 8 domain + 9 admin + 6 shared Dart + 5 customer + 6 rider = 110. No schema change, checkout/payment remain disabled. B2 and later slices are not complete.
 
 - Preserve Nest/Prisma, Next and Flutter. No schema change in A; no migration or data rollback required. Revert A application changes to roll back.
 - Owner-supplied screenshots are authorized design inputs. Extract their artwork with source attribution; rebuild all text and controls accessibly instead of flattening the screen into an image. Sample city is not the configured service area.

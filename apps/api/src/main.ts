@@ -2,12 +2,15 @@ import 'reflect-metadata';
 import './env';
 import { NestFactory } from '@nestjs/core';
 import { AppModule } from './app.module';
+import { clientOrigins } from './client-origins';
 
 async function bootstrap(): Promise<void> {
   const app = await NestFactory.create(AppModule, { bufferLogs: true });
   app.enableShutdownHooks();
   app.enableCors({
-    origin: process.env.ADMIN_ORIGIN ?? 'http://localhost:3000',
+    origin: clientOrigins(process.env.CLIENT_ORIGINS ?? process.env.ADMIN_ORIGIN ?? 'http://localhost:3000'),
+    credentials: false,
+    allowedHeaders: ['Authorization', 'Content-Type', 'Idempotency-Key'],
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'],
   });
   const port = Number(process.env.API_PORT ?? 3001);

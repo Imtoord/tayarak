@@ -1,0 +1,143 @@
+import 'dart:convert';
+
+import 'package:material_ui/material_ui.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:tayarak_api/tayarak_api.dart';
+import 'package:tayarak_customer/connected_customer.dart';
+
+http.Response response(dynamic value, [int status = 200]) => http.Response(
+  jsonEncode(value),
+  status,
+  headers: {'content-type': 'application/json; charset=utf-8'},
+);
+Future<TayarakApi> logged(
+  Future<http.Response> Function(http.Request) handler,
+) async {
+  final api = TayarakApi(
+    base: Uri.parse('https://api.example.com/api/'),
+    transport: MockClient((request) async {
+      if (request.url.path.endsWith('login')) {
+        return response({
+          'accessToken': 'A' * 43,
+          'expiresAt': DateTime.now()
+              .add(const Duration(hours: 1))
+              .toIso8601String(),
+        });
+      }
+      if (request.url.path.endsWith('me')) {
+        return response({
+          'id': 'synthetic-customer',
+          'displayName': 'عميل تجريبي',
+          'role': 'CUSTOMER',
+        });
+      }
+      return handler(request);
+    }),
+  );
+  await api.login(
+    '+10000000000000',
+    'synthetic test password',
+    requiredRole: 'CUSTOMER',
+  );
+  return api;
+}
+
+Widget app(Widget child) => MaterialApp(
+  locale: const Locale('ar'),
+  supportedLocales: const [Locale('ar')],
+  localizationsDelegates: GlobalMaterialLocalizations.delegates,
+  home: child,
+);
+void main() {
+  testWidgets(
+    'cart uses branch labels, preserves integer money and rejects stale mutation without optimistic success',
+    (tester) async {
+      var mutations = 0;
+      final api = await logged((request) async {
+        if (request.method == 'PUT') {
+          mutations++;
+          expect(request.headers['Idempotency-Key'], isNotEmpty);
+          expect(jsonDecode(request.body), {'qty': 2, 'expectedVersion': 4});
+          return response({}, 409);
+        }
+        return response({
+          'id': 'cart',
+          'regionId': 'region',
+          'version': 4,
+          'productsTotalPiasters': 101,
+          'items': [
+            {
+              'productId': 'p1',
+              'branchId': 'b1',
+              'branchLabel': 'فرع تجريبي',
+              'name': 'منتج تجريبي',
+              'qty': 1,
+              'observedUnitPricePiasters': 101,
+              'currentUnitPricePiasters': 101,
+              'available': true,
+              'priceChanged': false,
+            },
+          ],
+        });
+      });
+      addTearDown(api.close);
+      await tester.pumpWidget(app(CustomerCart(api: api)));
+      await tester.pumpAndSettle();
+      expect(find.text('فرع تجريبي'), findsOneWidget);
+      expect(find.textContaining('1.01'), findsWidgets);
+      await tester.tap(find.byTooltip('زيادة منتج تجريبي'));
+      await tester.pumpAndSettle();
+      expect(mutations, 1);
+      expect(find.textContaining('البيانات اتغيّرت'), findsOneWidget);
+      expect(find.text('2'), findsNothing);
+      expect(find.text('تأكيد الطلب غير مفعّل حاليًا'), findsOneWidget);
+      final disabled = tester.widget<FilledButton>(
+        find.widgetWithText(FilledButton, 'تأكيد الطلب غير مفعّل حاليًا'),
+      );
+      expect(disabled.onPressed, isNull);
+    },
+  );
+  testWidgets(
+    'delivered order still permits whole-order cancellation request without promising refund',
+    (tester) async {
+      var requested = false;
+      final api = await logged((request) async {
+        if (request.method == 'POST') {
+          expect(request.url.path, '/api/orders/order-1/cancellation-requests');
+          expect(jsonDecode(request.body), {'reason': 'سبب تجريبي'});
+          expect(request.headers['Idempotency-Key'], isNotEmpty);
+          requested = true;
+          return response({'status': 'REQUESTED'}, 201);
+        }
+        return response({
+          'items': [
+            {
+              'id': 'order-1',
+              'status': 'DELIVERED',
+              'isSandbox': true,
+              'productsTotalPiasters': 101,
+              'vendorOrderCount': 30,
+              'latestCancellation': requested ? {'status': 'REQUESTED'} : null,
+            },
+          ],
+          'pageInfo': {'nextCursor': null},
+        });
+      });
+      addTearDown(api.close);
+      await tester.pumpWidget(app(CustomerOrders(api: api)));
+      await tester.pumpAndSettle();
+      expect(find.text('تم التسليم'), findsOneWidget);
+      await tester.tap(find.text('طلب إلغاء الطلب بالكامل'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('مش تأكيد استرداد فلوس'), findsOneWidget);
+      await tester.enterText(find.byType(TextFormField), 'سبب تجريبي');
+      await tester.tap(find.text('إرسال طلب الإلغاء'));
+      await tester.pumpAndSettle();
+      expect(requested, true);
+      expect(find.textContaining('مش تأكيد استرداد'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+}

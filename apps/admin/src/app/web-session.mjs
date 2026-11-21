@@ -1,0 +1,47 @@
+export class ApiError extends Error {
+  constructor(status, message) { super(message); this.status = status; }
+}
+export class WebSession {
+  #token = null;
+  #expires = 0;
+  #generation = 0;
+  actor = null;
+  constructor(fetcher = (...args) => fetch(...args)) { this.fetcher = fetcher; }
+  clear() { this.#token = null; this.#expires = 0; this.actor = null; this.#generation++; }
+  async request(path, { method = 'GET', body, key, public: isPublic = false } = {}) {
+    if (!/^[a-zA-Z0-9_/?=&%.-]+$/.test(path) || path.startsWith('/') || path.includes('..') || path.includes('://')) throw new ApiError(0, 'مسار خدمة غير صالح');
+    if (!isPublic && (!this.#token || this.#expires <= Date.now())) { this.clear(); throw new ApiError(401, 'الجلسة انتهت. سجّل دخولك من جديد.'); }
+    const epoch = this.#generation;
+    let response;
+    try {
+      response = await this.fetcher(`/api/${path}`, { method, cache: 'no-store', credentials: 'omit', redirect: 'error', signal: AbortSignal.timeout(12000), headers: { Accept: 'application/json', ...(body === undefined ? {} : { 'Content-Type': 'application/json' }), ...(isPublic ? {} : { Authorization: `Bearer ${this.#token}` }), ...(key ? { 'Idempotency-Key': key } : {}) }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
+    } catch { throw new ApiError(0, 'مفيش اتصال بالخدمة. حدّث البيانات قبل إعادة أي تعديل.'); }
+    if (epoch !== this.#generation) throw new ApiError(401, 'الجلسة اتغيّرت.');
+    if (response.status === 401) { this.clear(); throw new ApiError(401, 'الجلسة انتهت. سجّل دخولك من جديد.'); }
+    if (!response.ok) throw new ApiError(response.status, ({ 403: 'الحساب مش مسموح له بالخطوة دي.', 404: 'البيانات مش متاحة للحساب.', 409: 'البيانات اتغيّرت. حدّثها وراجعها قبل المحاولة.', 429: 'محاولات كتير. استنى شوية وجرب تاني.', 503: 'الخدمة دي غير مفعّلة حاليًا.' })[response.status] ?? 'تعذّر تنفيذ الخطوة.');
+    if (response.status === 204) return null;
+    let data;
+    try { data = await response.json(); } catch { throw new ApiError(502, 'استجابة غير صالحة من الخدمة.'); }
+    if (epoch !== this.#generation) throw new ApiError(401, 'الجلسة اتغيّرت.');
+    return data;
+  }
+  async login(phone, password, roles) {
+    this.clear();
+    const login = await this.request('auth/login', { method: 'POST', body: { phone, password }, public: true });
+    if (!/^[A-Za-z0-9_-]{43}$/.test(login.accessToken) || !Number.isFinite(Date.parse(login.expiresAt)) || Date.parse(login.expiresAt) <= Date.now()) throw new ApiError(502, 'جلسة غير صالحة');
+    this.#token = login.accessToken; this.#expires = Date.parse(login.expiresAt);
+    try {
+      const actor = await this.request('auth/me');
+      if (!actor.id || !actor.displayName || !roles.includes(actor.role)) { await this.logout(); throw new ApiError(403, 'استخدم حساب مناسب للبوابة دي.'); }
+      this.actor = actor; return actor;
+    } catch (error) { this.clear(); throw error; }
+  }
+  async logout() {
+    const token = this.#token; this.clear();
+    if (token) try { await this.fetcher('/api/auth/logout', { method: 'POST', headers: { Authorization: `Bearer ${token}` }, cache: 'no-store', credentials: 'omit', redirect: 'error', signal: AbortSignal.timeout(5000) }); } catch { /* Local session cleared. Server expiry still applies if offline. */ }
+  }
+}
+export function egp(piasters) {
+  if (!Number.isSafeInteger(piasters) || piasters < 0 || piasters > 2147483647) throw new ApiError(502, 'قيمة مالية غير صالحة من الخدمة');
+  return `${Math.floor(piasters / 100)}.${String(piasters % 100).padStart(2, '0')} ج.م`;
+}
