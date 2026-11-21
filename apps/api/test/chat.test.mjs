@@ -36,6 +36,10 @@ test('sandbox chat enforces scope, replay, unread, pagination, revocation, reten
   assert.equal((await call(rider,'rider','POST',{sequence:raced[0].body.sequence},undefined,'/read')).status,201);
   assert.equal((await call(rider)).body.unreadCount,0);
   const channel=order.vendorOrders[0].id;
+  const vendorUrl=`${base}/api/vendor-orders/${channel}/chat`;
+  assert.equal((await fetch(vendorUrl,{headers:{Authorization:`Bearer ${tokens.get(stranger.id)}`}})).status,404);
+  const vendorHistory=await fetch(vendorUrl,{headers:{Authorization:`Bearer ${tokens.get(merchant.id)}`}});
+  assert.equal(vendorHistory.status,200); assert.equal((await vendorHistory.json()).items.length,0);
   assert.equal((await call(merchant,channel,'POST',{text:'تواصل الفرع'})).status,201); assert.equal((await call(rider,channel)).status,404); assert.equal((await call(customer,channel)).body.items.length,1);
   await db.branchMembership.deleteMany({where:{userId:merchant.id}}); assert.equal((await call(merchant,channel)).status,404);
   await db.dispatchAssignment.update({where:{orderId:order.id},data:{active:false}}); assert.equal((await call(customer)).status,404); assert.equal((await call(rider)).status,404);

@@ -1,6 +1,6 @@
 # Implementation plan — source of truth for Codex
 
-## Current work: **Master plan B2a — scoped sandbox chat backend** (review increment, 2026-11-21)
+## Current work: **Master plan B2b — sandbox chat interfaces** (review increment, 2026-11-21)
 
 Phase 3 was merged in PR #3 (`ab4cee1`); latest main at start was `16c3538`. Execute the remaining assignment in review-sized slices per [master execution plan](docs/MASTER_EXECUTION_PLAN.md). A1 adds the branded Flutter apps and map simulations; A2 provides authorized Directions; B1 connects scoped client journeys and maps. See [connected scope and continuation](docs/CONNECTED_CLIENTS.md). Live checkout, finance, real GPS clients and production deployment remain off. B2 chat/notifications, Android device checks and C–F remain outstanding; do not claim the master plan complete.
 
@@ -56,6 +56,8 @@ Real payments, final quotes, geocoding, live dispatch, merchant cash transfers, 
 - No fake production data or claims; role-based data restrictions exist.
 
 ## Next phases
+Sandbox customer/rider/merchant chat interfaces are implemented in the next stacked increment; see [CHAT_CLIENTS.md](docs/CHAT_CLIENTS.md). B2a PR #8 has green CI. Next: abuse controls and redacted durable notifications; real messaging, C–F and launch gates remain outstanding.
+
 Connected journeys B1 (PR #7) passed backend/Flutter CI. B2a adds the [persisted sandbox chat API](docs/SCOPED_CHAT.md), current participant checks, idempotency, unread acknowledgement and bounded history. It remains unavailable for production. Continue B2b with typed chat interfaces, foreground resync, blocking/reporting and a redacted durable notification outbox; C–F remain outstanding.
 
 See `docs/MVP_PHASES.md`; complete one at a time and seek product owner review of financial policy transitions.

@@ -53,4 +53,4 @@ No schema change. Existing cart/detail responses add safe branch labels (and car
 
 Validation: frozen pnpm/Flutter locks, API schema/migrations, workspace build/lint/test, repository/diff checks and production dependency audit; shared Dart tests, both apps' analyze/tests/web builds. Exact final counts and CI links are recorded with the PR. Browser captures contain only synthetic records.
 
-Next B2: order-scoped persisted text chat, participant authorization on every read/event, idempotency, bounded history/unread/receipt states, privacy-safe notification outbox and cross-order/race tests. No attachments or pharmacy medical chat until protected retention policy is approved.
+B2a adds the persisted sandbox chat API; [B2b interfaces](CHAT_CLIENTS.md) connect the three participant clients. Remaining B2 work: reports/blocking/moderation and privacy-safe durable notifications. No attachments, real messaging or pharmacy medical chat until protected retention policy is approved.
