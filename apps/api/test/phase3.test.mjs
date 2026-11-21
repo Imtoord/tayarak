@@ -8,6 +8,7 @@ import { PrismaClient } from '@prisma/client';
 import { AppModule } from '../dist/app.module.js';
 import { RoadRouting, GraphHopperProvider } from '../dist/logistics/routing.js';
 import { DispatchService } from '../dist/logistics/dispatch.js';
+import { DirectionsRouting } from '../dist/logistics/directions.js';
 import { hashPassword, hashToken } from '../dist/identity/password.js';
 
 if (!process.env.TEST_DATABASE_URL || !new URL(process.env.TEST_DATABASE_URL).pathname.endsWith('_test')) throw new Error('Isolated test DB required');
@@ -141,6 +142,71 @@ describe('Phase 3 road quotes and hybrid multi-master dispatch (mock routing, re
     const incoming=(await api(near.user,'/rider/self')).body;assert.equal(incoming.activeMasterOrderCount,0);assert.equal(incoming.route,null);assert.ok(!JSON.stringify(incoming.offers).includes('destination'));
     const key=randomUUID();const accepted=await accept(near,job,key);assert.equal(accepted.status,201);assert.deepEqual(await accept(near,job,key),accepted);
     assert.equal((await api(near.user,'/rider/self')).body.activeMasterOrderCount,1);
+  });
+  it('exposes accepted route only to its rider or scoped admin, with geometry disabled by default',async()=>{
+    const assigned=await rider(), outsider=await rider(30.1), o=await order(4);const job=await match(o);
+    assert.equal((await api(assigned.user,'/rider/route')).body.geometryState,'NO_ROUTE');
+    assert.equal((await accept(assigned,job)).status,201);
+    const result=await api(assigned.user,'/rider/route');assert.equal(result.status,200);assert.equal(result.body.route.stops.length,5);assert.equal(result.body.route.geometry,null);assert.equal(result.body.geometryState,'DISABLED');
+    assert.equal(result.body.route.mode,'SANDBOX');assert.equal(result.body.finalCheckoutAvailable,false);
+    const scoped=await api(admin,`/admin/riders/${assigned.id}/route`);assert.deepEqual(scoped.body,result.body);
+    assert.equal((await api(foreignAdmin,`/admin/riders/${assigned.id}/route`)).status,404);
+    for(const actor of [o.buyer,merchant,outsider.user]) assert.equal((await api(actor,`/admin/riders/${assigned.id}/route`)).status,403);
+    assert.equal((await api(null,`/admin/riders/${assigned.id}/route`)).status,401);
+    assert.equal((await api(outsider.user,'/rider/route')).body.route,null);
+    assert.equal((await api(o.buyer,'/rider/route')).status,403);
+  });
+  it('uses mocked ordered directions on accepted routes and hides stale/withdrawn locations',async()=>{
+    const assigned=await rider(), o=await order(4);assert.equal((await accept(assigned,await match(o))).status,201);
+    const directions=app.get(DirectionsRouting), original=directions.provider, flag=process.env.ROUTE_GEOMETRY_ENABLED;let calls=0;
+    directions.provider={directions:async(points,vehicle)=>{calls++;return {coordinates:points.map(p=>[p.lng,p.lat]),snappedWaypoints:points.map(p=>[p.lng,p.lat]),meters:1000,seconds:100,provider:'SYNTHETIC_DIRECTIONS_TEST_ONLY',profile:`test-${vehicle}`,obtainedAt:Date.now(),isMock:true};}};
+    process.env.ROUTE_GEOMETRY_ENABLED='true';
+    try{
+      const view=await api(assigned.user,'/rider/route');assert.equal(view.status,200);assert.equal(view.body.geometryState,'AVAILABLE');assert.equal(view.body.route.geometry.coordinates.length,6);assert.equal(view.body.route.geometry.isMock,true);
+      assert.deepEqual((await api(admin,`/admin/riders/${assigned.id}/route`)).body,view.body);assert.equal(calls,1);
+      await db.rider.update({where:{id:assigned.id},data:{locationAt:new Date(Date.now()-120000),operationVersion:{increment:1}}});
+      const stale=await api(assigned.user,'/rider/route');assert.equal(stale.body.geometryState,'STALE');assert.equal(stale.body.route.geometry,null);assert.equal(stale.body.route.riderLocation,null);assert.equal(calls,1);
+      assert.equal((await api(assigned.user,'/rider/availability','POST',{online:false,locationConsent:false})).status,201);
+      assert.equal((await api(admin,`/admin/riders/${assigned.id}/route`)).body.route.riderLocation,null);
+    }finally{directions.provider=original;if(flag===undefined)delete process.env.ROUTE_GEOMETRY_ENABLED;else process.env.ROUTE_GEOMETRY_ENABLED=flag;}
+  });
+  it('rechecks cancellation and grant revocation after an in-flight directions call',async()=>{
+    const assigned=await rider(), o=await order();assert.equal((await accept(assigned,await match(o))).status,201);
+    const directions=app.get(DirectionsRouting), original=directions.provider, flag=process.env.ROUTE_GEOMETRY_ENABLED;
+    process.env.ROUTE_GEOMETRY_ENABLED='true';let entered,release;
+    const begun=new Promise(resolve=>{entered=resolve;}),paused=new Promise(resolve=>{release=resolve;});
+    directions.provider={directions:async(points,vehicle)=>{entered();await paused;return {coordinates:points.map(p=>[p.lng,p.lat]),snappedWaypoints:points.map(p=>[p.lng,p.lat]),meters:1000,seconds:100,provider:'SYNTHETIC_DIRECTIONS_TEST_ONLY',profile:`test-${vehicle}`,obtainedAt:Date.now(),isMock:true};}};
+    try{
+      const pending=api(assigned.user,'/rider/route');await begun;
+      assert.equal((await api(o.buyer,`/orders/${o.id}/cancellation-requests`,'POST',{reason:'Cancel during directions test'})).status,201);release();assert.equal((await pending).status,409);
+      const frozen=await api(assigned.user,'/rider/route');assert.equal(frozen.body.geometryState,'FROZEN');assert.equal(frozen.body.route.geometry,null);assert.equal(frozen.body.route.stops.length,2);
+      await db.regionMembership.deleteMany({where:{userId:admin.id,regionId:region.id}});
+      assert.equal((await api(admin,`/admin/riders/${assigned.id}/route`)).status,404);
+    }finally{release();await db.regionMembership.upsert({where:{userId_regionId:{userId:admin.id,regionId:region.id}},create:{userId:admin.id,regionId:region.id},update:{}});directions.provider=original;if(flag===undefined)delete process.env.ROUTE_GEOMETRY_ENABLED;else process.env.ROUTE_GEOMETRY_ENABLED=flag;}
+  });
+  it('does not release cached/private route data when an admin grant is revoked during provider wait',async()=>{
+    const assigned=await rider(),o=await order(),viewer=await user('ADMIN',{regions:{create:{regionId:region.id}}});assert.equal((await accept(assigned,await match(o))).status,201);
+    const directions=app.get(DirectionsRouting),original=directions.provider,flag=process.env.ROUTE_GEOMETRY_ENABLED;
+    let entered,release;const begun=new Promise(resolve=>{entered=resolve;}),paused=new Promise(resolve=>{release=resolve;});
+    directions.provider={directions:async(points,vehicle)=>{entered();await paused;return {coordinates:points.map(p=>[p.lng,p.lat]),snappedWaypoints:points.map(p=>[p.lng,p.lat]),meters:1000,seconds:100,provider:'SYNTHETIC_DIRECTIONS_TEST_ONLY',profile:`test-${vehicle}`,obtainedAt:Date.now(),isMock:true};}};
+    process.env.ROUTE_GEOMETRY_ENABLED='true';
+    try{const pending=api(viewer,`/admin/riders/${assigned.id}/route`);await begun;await db.regionMembership.deleteMany({where:{userId:viewer.id}});release();const denied=await pending;assert.equal(denied.status,404);assert.ok(!JSON.stringify(denied.body).includes('coordinates'));}
+    finally{release();directions.provider=original;if(flag===undefined)delete process.env.ROUTE_GEOMETRY_ENABLED;else process.env.ROUTE_GEOMETRY_ENABLED=flag;}
+  });
+  it('bounds paid geometry refresh attempts and reports provider outages without guessed road lines',async()=>{
+    const assigned=await rider(),o=await order();assert.equal((await accept(assigned,await match(o))).status,201);
+    const directions=app.get(DirectionsRouting),original=directions.provider,flag=process.env.ROUTE_GEOMETRY_ENABLED;let calls=0;
+    process.env.ROUTE_GEOMETRY_ENABLED='true';directions.provider={directions:async()=>{calls++;throw new Error('synthetic outage');}};
+    try{for(let i=0;i<6;i++){await db.rider.update({where:{id:assigned.id},data:{operationVersion:{increment:1}}});const result=await api(assigned.user,'/rider/route');assert.equal(result.status,200);assert.equal(result.body.geometryState,'UNAVAILABLE');assert.equal(result.body.route.geometry,null);assert.equal(result.body.route.stops.length,2);}
+      await db.rider.update({where:{id:assigned.id},data:{operationVersion:{increment:1}}});assert.equal((await api(assigned.user,'/rider/route')).status,429);assert.equal(calls,6);
+    }finally{directions.provider=original;if(flag===undefined)delete process.env.ROUTE_GEOMETRY_ENABLED;else process.env.ROUTE_GEOMETRY_ENABLED=flag;}
+  });
+  it('does not expose past destinations through legacy rider self after assignments close',async()=>{
+    const assigned=await rider(),o=await order();assert.equal((await accept(assigned,await match(o))).status,201);
+    assert.ok((await api(assigned.user,'/rider/self')).body.route.plan.stops.length);
+    await db.dispatchAssignment.update({where:{orderId:o.id},data:{active:false}});
+    const view=await api(assigned.user,'/rider/self');assert.equal(view.body.route,null);assert.equal(view.body.activeMasterOrderCount,0);
+    assert.equal((await api(assigned.user,'/rider/route')).body.route,null);
   });
   it('expands after rejection, accepts one winner concurrently and revokes other offers',async()=>{
     const first=await rider(30.001),a=await rider(30.05),b=await rider(30.1);const o=await order();const initial=await match(o);

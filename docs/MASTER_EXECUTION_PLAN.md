@@ -15,6 +15,9 @@ Base: main `16c3538` (2026-11-21). Phase 3 is merged; PLANS previously still des
 
 ## Decisions and dependencies
 
+- A1: PR #5, commit `012b6fd`, 83 local tests; GitHub backend CI and both Flutter CI jobs passed. A2 is a separate stacked backend route-geometry increment; typed/synchronized clients follow independently. User explicitly reiterated continuing all work; keep opening reviewable stacked PRs without auto-merging or claiming future slices complete.
+- A2 local verification: API build and 75 provider/PostgreSQL/HTTP tests pass (12 new route/privacy/provider scenarios), 8 money-domain + 4 admin tests pass, workspace lint/repository/diff checks pass. Flutter code is unchanged from A1's 8 passing tests. No credentials called, no schema changes. The next client integration is still planned, not implied by these backend tests.
+
 - Preserve Nest/Prisma, Next and Flutter. No schema change in A; no migration or data rollback required. Revert A application changes to roll back.
 - Owner-supplied screenshots are authorized design inputs. Extract their artwork with source attribution; rebuild all text and controls accessibly instead of flattening the screen into an image. Sample city is not the configured service area.
 - Demo coordinates and map layers are authored synthetic fixtures, not actual customer destinations, road geometry or billable distances. No GPS permission, API token or payment credential is needed. Public demo contains no backend data. Production geometry/provider integration remains a separate gated task.

@@ -6,6 +6,8 @@ Phase 3 was merged in PR #3 (`ab4cee1`); latest main at start was `16c3538`. Exe
 
 ## Phase 3 — Vehicle Pricing, Road Routing & Smart Hybrid Multi-Order Dispatch (merged)
 
+Follow-up A2 adds scoped map route reads, GraphHopper Directions geometry (off by default) and post-provider authorization/version fences; see [contract/setup](docs/ROUTE_GEOMETRY.md). Client integration is a subsequent review increment. A1 PR #5 has green GitHub backend/Flutter checks; neither PR is automatically merged.
+
 Started from main `3850b00`, including merged Phase 2 and order discovery. Its backend implementation is merged; no Phase 4 financial workflow has been enabled.
 
 ### Phase 3 scope and verification

@@ -203,9 +203,15 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
   }
   async self(user: Principal) {
     const rider = await riderSelf(this.db,user);
-    const route = await this.db.dispatchRoute.findUnique({ where: { riderId: rider.id }, include: { assignments: { where: { active: true }, select: { orderId: true } } } });
+    const route = await this.db.dispatchRoute.findUnique({ where: { riderId: rider.id }, include: { assignments: { where: { active: true }, select: { orderId: true, order: { select: { regionId: true, locationConsentAt: true } } } } } });
     const offers = await this.db.dispatchOffer.findMany({ where: { riderId: rider.id, state: 'OFFERED', expiresAt: { gt: new Date() }, job: { state: { notIn: ['ASSIGNED','FROZEN'] }, order: { cancellations: { none: { status: { in: ['REQUESTED','PROCESSING','DISPUTED'] } } } } } }, select: { id: true, expiresAt: true, scoreSeconds: true, job: { select: { orderId: true } } } });
-    return { rider, activeMasterOrderCount: route?.assignments.length ?? 0, route, offers };
+    const plan = route?.plan as unknown as Plan | undefined;
+    const activeIds = new Set(route?.assignments.map(a => a.orderId));
+    const safePlan = !!plan && Array.isArray(plan.stops) && plan.stops.every(s => activeIds.has(s.orderId)) && !!route?.assignments.length && route.assignments.every(a => a.order.regionId === rider.regionId && a.order.locationConsentAt && plan.stops.some(s => s.orderId === a.orderId && s.kind === 'DROPOFF'));
+    // Do not retain past customer destinations after assignments close, or
+    // expose a mixed snapshot when a route needs an authoritative replan.
+    const visibleRoute = route?.assignments.length ? { ...route, plan: safePlan ? route.plan : null, requiresRouteRefresh: !safePlan, assignments: route.assignments.map(a => ({ orderId: a.orderId })) } : null;
+    return { rider, activeMasterOrderCount: route?.assignments.length ?? 0, route: visibleRoute, offers };
   }
   async monitor(user: Principal, regionId: string) {
     await regionAdmin(this.db,user,regionId);
