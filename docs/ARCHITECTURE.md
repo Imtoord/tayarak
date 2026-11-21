@@ -2,10 +2,10 @@
 
 ## First implementation: Modular Monolith
 ```
-Customer Flutter app (planned) ─┐
-Rider Flutter app (planned) ────┤
-Merchant Web (planned) ─────────┼── HTTPS API (NestJS)
-Admin Next.js shell ────────────┘       │
+Customer Flutter (connected sandbox) ─┐
+Rider Flutter (connected sandbox) ────┤
+Merchant Web (connected sandbox) ─────────┼── HTTPS API (NestJS)
+Admin Next.js scoped maps ────────────┘       │
                          Auth / Catalog / Order / Dispatch / Pricing
                          Payments / MerchantPayouts / Returns / RiderSettlement
                                        │

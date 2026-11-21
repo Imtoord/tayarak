@@ -1,0 +1,37 @@
+# Autonomous execution checkpoint
+
+Verified main: `f880d76d9081862150c6743d1d4421e3fb1b8f99` (2026-11-21). Git clean before branch creation. PRs #1–#3 and #5–#9 merged, including B2b. Current branch: `codex/b2c-chat-safety-notifications`. Historical issue: https://github.com/Imtoord/tayarak/issues/4; its missing-reference statement is obsolete (both originals are committed).
+
+## Completed and observed
+
+Phases 1–3, A1/A2/B1/B2a/B2b are implemented, not production-launched. Previous checkpoint `144ed1b`: 112 passed tests, 29 running Next/API smoke checks, API/admin/Flutter builds and backend/Flutter GitHub checks green. These are previous observed results, not a rerun of the new increment. Four existing migrations; B2a adds sandbox chat. No uncommitted user changes were overwritten.
+
+## Ordered backlog and acceptance
+
+1. **Active B2c:** persisted order-scoped reports and participant blocks, authorized regional support/admin moderation; redacted transactional notification inbox/outbox with dedup, current recipient checks, read state and bounded retention; negative/replay/race/cancellation tests.
+2. **B2d (depends B2c):** Arabic customer/rider/merchant inboxes and scoped moderation UI, unread/read, authorized navigation, loading/offline/error, measured foreground refresh, logout cleanup and tests.
+3. **C:** sandbox funding A/B/C with independent vendor principal/delivery liabilities; balanced immutable integer-piaster ledger, verification, reconciliation, audit and scoped finance UI. No transfers.
+4. **D (depends C where monetary):** addresses/privacy, sandbox quotes/checkout, inventory, custody/stops/delivery, cancellation at every stage, return/refusal/refund obligations/disputes, shared-route recovery and multi-vendor/multi-order E2E tests.
+5. **E (depends C/D):** policy/limit controls and rider summaries, distinct earnings/principal/commission, immutable Cairo weekly/monthly statements/corrections and finance exception views.
+6. **F:** available device builds, GPS/consent/lifecycle and provider adapters, auth/recovery/MFA architecture, safe observability, backups/restore, configuration, performance/load, staging/runbooks. Record unavailable hardware/providers without inventing verification.
+7. **G:** cross-role integrated QA, RTL/branding polish, dead-flow/error audit, finance/route concurrency tests and honest readiness matrix.
+
+Each item must ship reviewable schema/API/UI/tests/docs increments. Exact machine-readable criteria and pending/blocked tasks are in AUTONOMOUS_EXECUTION_STATE.json. Update both trackers with changed files, tests, migrations, branches/PRs and next action on each increment. Never equate a tracker with a scheduler.
+
+## Gates and decisions
+
+Preserve Nest/Prisma/Next/Flutter; unlimited vendor model; explicit rider acceptance; hybrid dispatch; server quotes; full cancellation distinct from refunds; original rider-direct payment default. Checkout, real money, pharmacy, external messages, GPS collection without consent, deployment/publication and auto-merge stay disabled. Use existing test database only; no reset or broad delete.
+
+B2c will extend existing chat access checks and sandbox gates, using PostgreSQL transactions/outbox rather than requiring Redis or external push. Reversible sandbox policies must be labelled; retention access expiry is not physical deletion. No real medical/payment content.
+
+Owner-only launch blockers: provider Egypt/vehicle coverage and licenses, Android SDK/device, PSP eligibility/contracts/KYC/legal custody, return/fee/loss policies, messaging/GPS/evidence retention and operational moderation, OTP/FCM/SMS/hosting/signing accounts. Secrets go through environment/managed stores, never chat. Independent sandbox work continues.
+
+## Current validation / files / migration
+
+B2c initial: 77 API/provider/PostgreSQL + 8 domain + 9 web tests passed; focused support/notification/block/report scenario passed; concurrent moderation follow-up passed (one winner, one 409). API build, workspace lint, frozen pnpm, dev/test migrations and both drift checks passed; admin build passed; production dependency audit has no known vulnerabilities. New migration: `20261121160000_chat_safety_notices` (5 total). Changed files: chat service/controllers, schema/migration, chat HTTP tests, README/PLANS/architecture/master status, both trackers and CHAT_SAFETY_NOTIFICATIONS.md. No observed current failure; no external service called. PR not yet opened. Non-chat order events and physical retention cleanup remain pending; do not mark all B2c complete.
+
+## Resume
+
+Read state JSON, `git status -sb`, `git fetch origin`, verify actual main/PRs against tracker. Next implementation: B2c tables and methods in `apps/api/src/chat/`, preserving per-event participant checks; extend `test/chat.test.mjs`. After focused + regression tests, commit/push/open B2c PR, update trackers, then immediately branch B2d without waiting for owner merge. If session execution limit ends, record exact next command and stop honestly; no supported automatic relaunch is configured.
+
+Boundary refinement: ship B2c chat-related backend first, then its B2d UI while review runs. Return immediately to B2c non-chat order/dispatch events and retention controls; these remain explicitly pending, ahead of finance C. This keeps each diff reviewable without skipping required work.
