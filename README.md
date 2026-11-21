@@ -1,6 +1,6 @@
 # طيارك | Tayarak — Codex Starter Repository
 
-**Status:** Phase 2 catalog and master-order foundation (not a launched product). Includes PostgreSQL migrations, authentication/permissions, branch product management, private multi-vendor carts, sandbox transactional orders, preparation/cancellation requests and a static Next.js admin shell. **Live checkout is blocked until validated delivery quotes in Phase 3.** Customer and rider mobile apps are **not built yet**. See [setup](docs/DATABASE.md) and [Phase 2 API and boundaries](docs/PHASE2.md).
+**Status:** Phase 3 backend pricing and hybrid dispatch foundation (not a launched product). Includes catalog/master orders, immutable road quotes, vehicle policies, consented rider controls, explicit dispatch offers and shared routes. **Live customer checkout remains blocked pending verified routing and operational safeguards.** The admin UI is a static shell; customer and rider apps are **not built yet**. See [setup](docs/DATABASE.md), [Phase 3 API and boundaries](docs/PHASE3.md) and [verification results](docs/PHASE3_RESULTS.md).
 
 An Egyptian hyperlocal platform starting in **one configurable markaz** (not hard-coded to a particular city), designed to expand to more centers. One customer checkout may include items from **any number of vendors**: restaurants, pharmacies, groceries, bakeries, and others.
 
@@ -19,7 +19,7 @@ An Egyptian hyperlocal platform starting in **one configurable markaz** (not har
 - API: Node.js 22+, NestJS 11, TypeScript; PostgreSQL + Prisma 6; Redis/BullMQ to be added as needed.
 - Admin/merchant dashboard: Next.js 15, TypeScript; Arabic RTL-ready.
 - Customer/rider mobile apps: Flutter planned, not scaffolded here.
-- Routes: a real routing provider (Google Routes or approved alternative) **to be integrated**. No straight-line distance may be used as billed road distance.
+- Routes: GraphHopper road-matrix adapter behind a provider abstraction; mocked protocol tests pass, live vehicle profiles/coverage remain unverified. No straight-line distance may be used as billed road distance.
 - Currency: EGP; store money as **integer piasters**, distance as **integer meters**.
 
 ## Quick start
@@ -55,7 +55,7 @@ Optional Docker: set `POSTGRES_PASSWORD` locally before `docker compose up -d po
 5. `PLANS.md` and `PROMPTS.md` — the exact next Codex task and acceptance criteria.
 
 ## Validation
-`pnpm test` includes the existing pricing/settlement unit tests and real PostgreSQL/HTTP integration suites for Phases 1–2: 1/4/30 distinct vendors, authentication, private cart ownership, product approval/availability, stock and checkout races, immutable snapshots, vendor state transitions and whole-order cancellation. Missing test database configuration is an error, never a silent skip. Normal startup never enables sandbox checkout. See `docs/PHASE1_RESULTS.md` and `docs/PHASE2_RESULTS.md` for commands actually run.
+`pnpm test` includes pricing/settlement unit tests and real PostgreSQL/HTTP integration suites for Phases 1–3. Tests cover 1/4/30 vendors, authentication/ownership, inventory races, immutable snapshots, order discovery, cancellation, all vehicle types, routing failures, shared routes, capacity/cash/detour limits, offer expiry and concurrent acceptance. Routing is explicitly mocked, not represented as live integration. Missing test database configuration is an error. Normal startup never enables sandbox checkout. See the phase results documents for commands actually run.
 
 ## Publishing to GitHub (owner: Imtoord)
 1. Create a **private** empty GitHub repository, e.g. `tayarak` (avoid the "initialize README" option).

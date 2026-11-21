@@ -52,6 +52,8 @@ To reset **only a disposable test database**, verify the full target host/databa
 
 ## Initial operator account and grants
 
+Phase 3 adds the third migration, `20261121000200_pricing_hybrid_dispatch`, for vehicle policies, immutable delivery quotes and dispatch jobs/offers/shared routes/assignments/events. New rider GPS/capacity and product cargo/readiness fields intentionally leave legacy data operationally ineligible until configured. See [Phase 3 setup and rollback](PHASE3.md) and [verification results](PHASE3_RESULTS.md). Apply to both separate databases using the existing deploy commands; never reset development data or edit an applied migration.
+
 There are no default accounts or demo seed users. Build the API, then supply a unique password of 15–128 characters temporarily through `TAYARAK_BOOTSTRAP_PASSWORD`. In PowerShell, read it without echoing:
 
 ```powershell

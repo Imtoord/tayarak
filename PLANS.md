@@ -1,10 +1,23 @@
 # Implementation plan — source of truth for Codex
 
-## Current phase: **Phase 2 — Catalog and Master Orders** (implemented and locally verified, 2026-11-21)
+## Current phase: **Phase 3 — Vehicle Pricing, Road Routing & Smart Hybrid Multi-Order Dispatch** (backend implemented; review pending, 2026-11-21)
+
+Started from latest main `3850b00`, including merged Phase 2 and order discovery. Only Phase 3 is implemented on `codex/phase-3-pricing-hybrid-dispatch`; no automatic merge and no Phase 4 work.
+
+### Phase 3 scope and verification
+1. Four vehicle classes, explicit road-provider abstraction and GraphHopper adapter; fail closed on unreliable data. Optimize unlimited-vendor pickup plans with a documented heuristic and provider matrix blocking.
+2. Immutable, expiring quotes from server inventory/cargo/readiness, versioned admin tariffs and policies. Bind quotes and enqueue jobs atomically with sandbox checkout. Keep live customer ordering disabled.
+3. Durable best-first, small-group and admin-assisted explicit offers; transactional acceptance and shared routes across complete master orders. Enforce per-vehicle/rider limits, cargo capacity, readiness, deadlines, road detours and cash exposure.
+4. Scoped rider availability/consent/location and admin policy/rider/monitoring APIs, audit/history and cancellation freezes. No dashboard UI, silent additions, custody transfers or money settlement.
+5. Real PostgreSQL/HTTP tests with explicitly mocked routing: 1/4/30 vendors, all vehicles, quotes, batching, limits, detours, concurrency, timeout, fallback, permissions and cancellation. Run build, lint, migrations/drift and all tests; record exact outcomes in `docs/PHASE3_RESULTS.md`.
+
+API/setup, migration/rollback and known launch gates are in `docs/PHASE3.md`. Real provider credentials/coverage, physical custody/proof and assignment closure/recovery, production inventory lifecycle and privacy/abuse controls remain unverified. These are explicit live-ordering gates, not claims of production readiness.
+
+## Phase 2 — Catalog and Master Orders (completed and merged)
 
 Phase 1 was merged into main as `4778d74`. Its results remain in `docs/PHASE1_RESULTS.md`.
 
-Phase 2 build, lint, database validation/migrations/drift checks and all 52 tests pass locally, including eight follow-up tests for paginated customer order history and branch/region-scoped vendor discovery. Both databases have the new migration, immutable-snapshot trigger and validated constraints; discovery adds no schema changes. See `docs/PHASE2.md` for the API/test-only checkout boundary and migration/rollback notes, and `docs/PHASE2_RESULTS.md` for commands, resolved race failures and remaining risks. Phase 3 has not started; the feature branch is for PR review, without automatic merge.
+Phase 2 build, lint, database validation/migrations/drift checks and all 52 tests passed locally, including eight follow-up tests for paginated customer order history and branch/region-scoped vendor discovery. Both databases received its migration, immutable-snapshot trigger and validated constraints; discovery added no schema changes. See `docs/PHASE2.md` for its API/test-only checkout boundary and migration/rollback notes, and `docs/PHASE2_RESULTS.md` for its results. PR #2 was merged into main before Phase 3 began.
 
 ### Phase 2 scope
 1. Secure, branch-scoped product management with explicit administrative approval, integer prices, inventory and optimistic versions.

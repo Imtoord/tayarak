@@ -1,5 +1,7 @@
 # Domain boundaries and money invariants
 
+Phase 3 adds VehiclePolicy and immutable DeliveryQuote snapshots. DispatchJob/DispatchOffer/DispatchEvent track hybrid matching; DispatchRoute belongs to one rider and holds DispatchAssignments for multiple complete master orders. This route is distinct from Order, VendorOrder and the reserved per-order financial DeliveryTrip. Item cargo snapshots and server readiness/deadline data drive precedence/capacity checks; rider consent/freshness and unresolved merchandise principal constrain matching. See `PHASE3.md`. Shared routing never merges orders or recalculates prior financial snapshots.
+
 ## Relationship map
 ```
 Region 1─* VendorBranch *─1 Vendor

@@ -5,7 +5,7 @@
 | 0 Foundation (starter) | Instructions, domain docs, Nest health route, admin shell, draft Prisma models, unit pricing logic | Basic repo check, isolated pricing test, disclosure of untested dependencies |
 | 1 DB & Identity | Prisma migrations, Postgres connection/health, users/roles, region/vendors/branches, seed for dev | migration up/down documented, RBAC tests |
 | 2 Catalog & Master Orders | many-vendor cart, per-vendor suborders, order state machine, idempotent checkout | integration tests 1/4/30 vendors |
-| 3 Pricing & Dispatch | route provider abstraction, server road distances, vehicle class quote, rider assignment, GPS consent | real/maps-mock tests, quote version snapshots |
+| 3 Pricing & Dispatch | road-provider adapter, immutable vehicle quotes, best-first/group/admin offers, shared multi-master routes, capacity/cash/detour limits, GPS consent | PostgreSQL/API + provider-mock tests; live coverage and operational launch gates remain unverified; see PHASE3.md |
 | 4 Merchant Payments & COD | direct rider-to-vendor payout proof, COD receipts, controlled InstaPay/Vodafone Cash verification | ledger reconciliation and duplicate-event tests |
 | 5 Full-order Cancel & Returns | request anytime, per-vendor returns, actual refunds, disputes, rider compensation rules | partial pickup scenario tests |
 | 6 Rider Admin & Settlement | riders/vehicles/activation, history, commissions per type, weekly/monthly statements | finance audit & immutable past statements |

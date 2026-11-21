@@ -1,5 +1,7 @@
 # End-to-end workflows and edge cases
 
+Phase 3 implements server quotes and dispatch planning/offers for isolated sandbox orders; live customer checkout stays blocked. Each rider can explicitly accept several complete master orders onto a shared route, subject to cargo/cash/count limits, road detours, readiness and deadlines. Best-first offers expand to a small group, then scoped admin assistance; manual offers still require rider acceptance. Cancellation revokes offers and freezes the shared route without transferring custody or removing assignments. Merchant payment proof, verified physical completion/assignment release, cancelled-route recovery and money settlement remain planned workflows below, not executable Phase 3 features. See [Phase 3 contracts and launch gates](PHASE3.md).
+
 ## A. Checkout across many merchants
 1. Customer chooses products from 1..N branches and provides destination.
 2. Server validates item availability, product purchase rules and serviceability.

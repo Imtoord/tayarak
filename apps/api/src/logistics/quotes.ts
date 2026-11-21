@@ -1,0 +1,75 @@
+import { ConflictException, Injectable, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
+import { createHash } from 'node:crypto';
+import { Prisma } from '@prisma/client';
+import { PrismaService } from '../database/prisma.service';
+import { Principal } from '../identity/identity';
+import { customer } from '../commerce/access';
+import { available, cartInclude, checkedMoney } from '../commerce/cart';
+import { Mutations } from '../management/mutations';
+import { coordinate, integer, object, text } from '../validation';
+import { vehicle } from './controls';
+import { RoadRouting, roadPlan, Stop } from './routing';
+
+type CartData = Prisma.CartGetPayload<{ include: typeof cartInclude }>;
+export function cartFingerprint(cart: CartData): string {
+  return createHash('sha256').update(JSON.stringify({ id: cart.id, customer: cart.customerId, region: cart.regionId, version: cart.version, items: cart.items.map(l => ({ id: l.productId, qty: l.qty, price: l.observedUnitPricePiasters, product: { name: l.product.name, price: l.product.pricePiasters, approved: l.product.isApproved, available: l.product.isAvailable, weight: l.product.weightGrams, volume: l.product.volumeCm3, cargo: l.product.cargoClass }, branch: l.product.branch })) })).digest('hex');
+}
+
+@Injectable()
+export class QuoteService {
+  private readonly attempts = new Map<string, { count: number; until: number }>();
+  constructor(private readonly db: PrismaService, private readonly routing: RoadRouting, private readonly mutations: Mutations) {}
+  async create(user: Principal, key: unknown, body: unknown) {
+    customer(user);
+    const input = object(body,['cartVersion','vehicleType','destinationText','destinationLat','destinationLng','locationConsent']);
+    if (input.locationConsent !== true) throw new ConflictException('Customer location consent required');
+    const version = integer(input.cartVersion,'cartVersion'), kind = vehicle(input.vehicleType);
+    const destination = { destinationText: text(input.destinationText,'destinationText',500), lat: coordinate(input.destinationLat,'destinationLat',90), lng: coordinate(input.destinationLng,'destinationLng',180) };
+    const replay = await this.mutations.replay(user,key,'quote:create',body); if (replay) return replay;
+    const clock = Date.now();
+    for (const [id,entry] of this.attempts) if (entry.until <= clock) this.attempts.delete(id);
+    const attempt = this.attempts.get(user.id) ?? { count: 0, until: clock+60000 };
+    if (++attempt.count > 10 || this.attempts.size > 10000) throw new ServiceUnavailableException('Quote rate limit; retry later');
+    this.attempts.set(user.id,attempt);
+    const cart = await this.db.cart.findUnique({ where: { customerId: user.id }, include: cartInclude });
+    if (!cart || cart.version !== version || !cart.items.length) throw new ConflictException('Cart empty or changed');
+    const policy = await this.db.vehiclePolicy.findUnique({ where: { regionId_vehicleType: { regionId: cart.regionId, vehicleType: kind } } });
+    const now = Date.now();
+    const tariff = await this.db.pricingRule.findFirst({ where: { regionId: cart.regionId, vehicleType: kind, effectiveFrom: { lte: new Date(now) }, OR: [{ effectiveUntil: null }, { effectiveUntil: { gt: new Date(now) } }] }, orderBy: { version: 'desc' } });
+    if (!policy || !tariff) throw new ServiceUnavailableException('Vehicle policy and approved tariff required');
+    const groups = new Map<string, Stop>(); let weight = 0, volume = 0, principal = 0; const cargo = new Set<string>();
+    for (const line of cart.items) {
+      const p = line.product;
+      if (!available(p,line.qty,cart.regionId) || p.pricePiasters !== line.observedUnitPricePiasters || p.weightGrams === null || p.volumeCm3 === null || !p.cargoClass || p.branch.readyInSeconds === null) throw new ConflictException('Approved cargo, inventory, acknowledged prices and readiness required');
+      if (!policy.cargoClasses.includes(p.cargoClass)) throw new ConflictException('Vehicle cannot carry this cargo');
+      cargo.add(p.cargoClass); principal = checkedMoney(principal + p.pricePiasters * line.qty);
+      const w = checkedMoney(p.weightGrams * line.qty), v = checkedMoney(p.volumeCm3 * line.qty);
+      weight = checkedMoney(weight + w); volume = checkedMoney(volume + v);
+      const stop = groups.get(p.branchId) ?? { key: p.branchId, orderId: 'quote', kind: 'PICKUP', lat: Number(p.branch.latitude), lng: Number(p.branch.longitude), weightGrams: 0, volumeCm3: 0, readyAt: now + p.branch.readyInSeconds * 1000, deadline: now + policy.maxDeliverySeconds * 1000 };
+      stop.weightGrams += w; stop.volumeCm3 += v; groups.set(p.branchId,stop);
+    }
+    if (policy.incompatibleCargoPairs.some(pair => pair.split(':').every(c => cargo.has(c))) || principal > policy.maxCashPiasters) throw new ConflictException('Cargo compatibility or cash-exposure limit exceeded');
+    const stops: Stop[] = [...groups.values(), { key: 'destination', orderId: 'quote', kind: 'DROPOFF', lat: destination.lat, lng: destination.lng, weightGrams: weight, volumeCm3: volume, readyAt: now, deadline: now + policy.maxDeliverySeconds * 1000 }];
+    const plan = await roadPlan(this.routing,stops,kind,policy,now);
+    const fee = checkedMoney(Math.max(tariff.minPiasters,tariff.basePiasters + Math.ceil(plan.meters/1000) * tariff.perStartedKmPiasters + (groups.size-1) * tariff.extraPickupPiasters));
+    const commission = Number(BigInt(fee) * BigInt(tariff.commissionBps) / 10000n);
+    const fingerprint = cartFingerprint(cart);
+    const expiresAt = new Date(now + Math.min(policy.quoteTtlSeconds,policy.routeMaxAgeSeconds) * 1000);
+    return this.mutations.run(user,key,'quote:create',body,async tx => {
+      const current = await tx.cart.findUniqueOrThrow({ where: { id: cart.id }, include: cartInclude });
+      const currentPolicy = await tx.vehiclePolicy.findUnique({ where: { id: policy.id } });
+      if (cartFingerprint(current) !== fingerprint || currentPolicy?.version !== policy.version || expiresAt.valueOf() <= Date.now()) throw new ConflictException('Quote inputs changed; requote');
+      const quote = await tx.deliveryQuote.create({ data: { customerId: user.id, cartId: cart.id, cartVersion: version, regionId: cart.regionId, vehicleType: kind, fingerprint, tariffId: tariff.id, tariffVersion: tariff.version, policyVersion: policy.version, routeMeters: plan.meters, routeSeconds: plan.seconds, feePiasters: fee, commissionBps: tariff.commissionBps, commissionPiasters: commission, productsPiasters: principal, snapshot: JSON.parse(JSON.stringify({ destination, plan, weightGrams: weight, volumeCm3: volume, cargoClasses: [...cargo], consentAt: now, deliveryBy: stops[stops.length-1].deadline, tariff })), provider: plan.road.provider, profile: plan.road.profile, isMock: plan.road.isMock, expiresAt } });
+      await tx.auditLog.create({ data: { actorId: user.id, action: 'QUOTE_CREATED', entityKind: 'DeliveryQuote', entityId: quote.id, detailJson: { vehicleType: kind, provider: quote.provider, isMock: quote.isMock } } });
+      return { id: quote.id, expiresAt, vehicleType: kind, productsTotalPiasters: principal, deliveryFeePiasters: fee, routeMeters: plan.meters, routeSeconds: plan.seconds, provider: quote.provider, profile: quote.profile, isMock: quote.isMock, finalCheckoutAvailable: false };
+    });
+  }
+  async bind(tx: Prisma.TransactionClient, user: Principal, cart: CartData, id: string, destination: { destinationText: string; destinationLat: number; destinationLng: number }) {
+    const q = await tx.deliveryQuote.findFirst({ where: { id, customerId: user.id, cartId: cart.id } });
+    if (!q) throw new NotFoundException();
+    const snap = q.snapshot as unknown as { destination: { destinationText: string; lat: number; lng: number }; plan: { stops: Stop[] }; deliveryBy: number; consentAt: number };
+    const policy = await tx.vehiclePolicy.findUnique({ where: { regionId_vehicleType: { regionId: q.regionId, vehicleType: q.vehicleType } } });
+    if (q.expiresAt <= new Date() || q.cartVersion !== cart.version || q.fingerprint !== cartFingerprint(cart) || policy?.version !== q.policyVersion || snap.destination.destinationText !== destination.destinationText || snap.destination.lat !== destination.destinationLat || snap.destination.lng !== destination.destinationLng || await tx.order.count({ where: { quoteId: q.id } })) throw new ConflictException('Quote expired, consumed or inputs changed');
+    return { quote: q, snapshot: snap };
+  }
+}

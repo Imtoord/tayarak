@@ -26,10 +26,10 @@ export class CatalogService {
   }
   async create(user: Principal, branchId: string, key: unknown, body: unknown) {
     await managedBranch(this.db, user, branchId);
-    const input = object(body, ['name', 'pricePiasters', 'stockQuantity', 'isAvailable', 'isApproved', 'reason']);
+    const input = object(body, ['name', 'pricePiasters', 'stockQuantity', 'isAvailable', 'isApproved', 'reason','weightGrams','volumeCm3','cargoClass']);
     if (user.role === UserRole.MERCHANT && input.isApproved !== undefined) throw new ForbiddenException('Product approval requires a region administrator');
     const data = { name: text(input.name, 'name'), pricePiasters: integer(input.pricePiasters, 'pricePiasters'), stockQuantity: integer(input.stockQuantity, 'stockQuantity'),
-      isAvailable: input.isAvailable === undefined ? true : boolean(input.isAvailable, 'isAvailable'), isApproved: input.isApproved === undefined ? false : boolean(input.isApproved, 'isApproved') };
+      isAvailable: input.isAvailable === undefined ? true : boolean(input.isAvailable, 'isAvailable'), isApproved: input.isApproved === undefined ? false : boolean(input.isApproved, 'isApproved'), weightGrams: input.weightGrams === undefined ? null : integer(input.weightGrams,'weightGrams',1), volumeCm3: input.volumeCm3 === undefined ? null : integer(input.volumeCm3,'volumeCm3',1), cargoClass: input.cargoClass === undefined ? null : text(input.cargoClass,'cargoClass',40) };
     const reason = text(input.reason, 'reason', 500);
     return this.mutations.run(user, key, `product:create:${branchId}`, body, async tx => {
       await managedBranch(tx, user, branchId);
@@ -42,11 +42,15 @@ export class CatalogService {
     const scope = branchScope(user);
     const product = await this.db.product.findFirst({ where: { id, branch: scope }, select: { branchId: true } });
     if (!product) throw new NotFoundException();
-    const input = object(body, ['name', 'pricePiasters', 'stockQuantity', 'isAvailable', 'isApproved', 'expectedVersion', 'reason']);
+    const input = object(body, ['name', 'pricePiasters', 'stockQuantity', 'isAvailable', 'isApproved', 'expectedVersion', 'reason','weightGrams','volumeCm3','cargoClass']);
     const expectedVersion = integer(input.expectedVersion, 'expectedVersion');
     const reason = text(input.reason, 'reason', 500);
     if (user.role === UserRole.MERCHANT && input.isApproved !== undefined) throw new ForbiddenException();
     const data: Prisma.ProductUpdateManyMutationInput = { version: { increment: 1 } };
+    if (input.weightGrams !== undefined) data.weightGrams = integer(input.weightGrams,'weightGrams',1);
+    if (input.volumeCm3 !== undefined) data.volumeCm3 = integer(input.volumeCm3,'volumeCm3',1);
+    if (input.cargoClass !== undefined) data.cargoClass = text(input.cargoClass,'cargoClass',40);
+    if (user.role === UserRole.MERCHANT && ['weightGrams','volumeCm3','cargoClass'].some(f => input[f] !== undefined)) data.isApproved = false;
     if (input.name !== undefined) {
       data.name = text(input.name, 'name');
       // Merchant content changes require review again; merchants cannot self-approve.
