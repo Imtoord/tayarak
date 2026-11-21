@@ -7,7 +7,7 @@ Base: main `16c3538` (2026-11-21). Phase 3 is merged; PLANS previously still des
 | Slice | Scope / acceptance | State |
 |---|---|---|
 | A | RTL Flutter home combining both supplied references; rider map/offers; Next MapLibre simulation; shared synthetic fixture; build/analyze/test and rendered evidence | A1 demo + A2 authorized Directions + B1 connected maps implemented; live provider/device checks pending |
-| B | Authenticated browse/cart/order/preparation, scoped chat, notifications; cross-order access tests | B1 connected journeys implemented; B2 chat/notification work remains |
+| B | Authenticated browse/cart/order/preparation, scoped chat, notifications; cross-order access tests | B1 connected journeys implemented; B2a sandbox persisted chat backend added; chat clients/notifications remain |
 | C | Per-vendor payment arrangements, append-only balanced ledger and sandbox reconciliation; scenario matrix | Planned; finance policy review required |
 | D | Full cancellation, physical custody/returns, actual refunds/disputes, safe shared-route recovery | Planned; return/loss allocation review required |
 | E | Scoped rider limits, Cairo settlement periods, immutable reports/remittances | Planned |
@@ -28,5 +28,7 @@ Base: main `16c3538` (2026-11-21). Phase 3 is merged; PLANS previously still des
 - No real checkout, funds transfer, pharmacy commerce, production deployment or automatic PR merge. Review A before integrating dependent slices.
 
 ## Launch blockers
+
+B1 PR #7 (`c09afb1`) has green backend and all three Flutter CI jobs. B2a is the next stacked backend-only increment: [scoped sandbox chat contract, migration, privacy gates and continuation](SCOPED_CHAT.md). It does not implement Socket.IO, chat UI or push/outbox. Never claim all B or C–F complete.
 
 Verified vehicle-specific Egyptian road coverage/directions; licensed production map service; service region/boundaries; authenticated mobile journeys; GPS consent/retention; physical custody/proof/closure; inventory reservations; payment contracts/KYC/legal review; refund, failed-trip, return fee and cash-loss responsibility; phone verification/MFA; private evidence storage; monitoring/backups. Exact verification results and continuation commands are recorded in SLICE_A.md.

@@ -288,6 +288,8 @@ model Order {
   vendorOrders VendorOrder[]
   deliveryTrips DeliveryTrip[]
   cancellations CancellationRequest[]
+  chatMessages ChatMessage[]
+  chatReads ChatRead[]
   createdAt DateTime @default(now()) @db.Timestamptz(3)
   updatedAt DateTime @updatedAt @db.Timestamptz(3)
   @@index([regionId, status, createdAt])
@@ -656,4 +658,29 @@ model DispatchEvent {
   action String
   detail Json
   createdAt DateTime @default(now()) @db.Timestamptz(3)
+}
+
+model ChatMessage {
+  id String @id @default(cuid())
+  sequence Int @unique @default(autoincrement())
+  orderId String
+  order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  channel String
+  senderId String
+  senderRole UserRole
+  clientKey String
+  body String
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  @@unique([senderId, clientKey])
+  @@index([orderId, channel, sequence])
+}
+
+model ChatRead {
+  orderId String
+  order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  channel String
+  actorId String
+  lastSequence Int @default(0)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+  @@id([orderId, channel, actorId])
 }

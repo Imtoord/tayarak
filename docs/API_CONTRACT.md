@@ -58,3 +58,6 @@ Common errors: 400 invalid body/header, 401 absent/expired/revoked/forged sessio
 - `GET /api/admin/riders/:id/settlements`, `POST /api/admin/settlements/:id/record-payment`
 
 All mutations need authentication/authorization, validation, audit, concurrency handling, and idempotency. Exact DTO shapes and status codes should be added in the phase that implements each endpoint.
+# Sandbox chat addition (B2a)
+
+See [SCOPED_CHAT.md](SCOPED_CHAT.md) for `/api/orders/:orderId/chat/:channel` GET/POST and `/read`, access rules, paging, rate limits and production gates. This addition does not activate real messaging, payments or checkout.
