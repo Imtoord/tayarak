@@ -158,10 +158,10 @@ export class ChatService {
       const rows = await tx.chatNotice.findMany({ where: { recipientId: actor.id, createdAt: { gt: new Date(Date.now() - 24 * 3600000) }, ...(cursor ? { OR: [{ createdAt: { lt: cursor.createdAt } }, { createdAt: cursor.createdAt, id: { lt: cursor.id } }] } : {}) }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: 21 });
       const items = [];
       for (const row of rows.slice(0, 20)) {
-        let resourceType: string;
-        try { resourceType = await this.noticeAccess(tx, actor, row); } catch (e) { if (e instanceof NotFoundException) continue; throw e; }
+        let resource: { resourceType: string; regionId?: string };
+        try { resource = await this.noticeAccess(tx, actor, row); } catch (e) { if (e instanceof NotFoundException) continue; throw e; }
         if (!row.deliveredAt) await tx.chatNotice.updateMany({ where: { id: row.id, recipientId: actor.id, deliveredAt: null }, data: { deliveredAt: new Date() } });
-        items.push({ id: row.id, kind: row.kind, resourceType, title: row.kind === 'CHAT_MESSAGE' ? 'عندك تحديث في محادثة طلب' : orderNoticeTitles[row.kind as OrderNoticeKind] ?? dispatchNoticeTitles[row.kind as keyof typeof dispatchNoticeTitles], orderId: row.orderId, channel: row.channel, read: !!row.readAt, createdAt: row.createdAt, isSandbox: true });
+        items.push({ id: row.id, kind: row.kind, ...resource, title: row.kind === 'CHAT_MESSAGE' ? 'عندك تحديث في محادثة طلب' : orderNoticeTitles[row.kind as OrderNoticeKind] ?? dispatchNoticeTitles[row.kind as keyof typeof dispatchNoticeTitles], orderId: row.orderId, channel: row.channel, read: !!row.readAt, createdAt: row.createdAt, isSandbox: true });
       }
       return { items, nextBefore: rows.length > 20 ? rows[19].id : null, unreadOnPage: items.filter(item => !item.read).length };
     });
@@ -177,17 +177,23 @@ export class ChatService {
   private async noticeAccess(tx: Prisma.TransactionClient, actor: Principal, row: { orderId: string; channel: string; kind: string; createdAt: Date }) {
     this.gate();
     if (row.createdAt.getTime() <= Date.now() - 24 * 3600000) throw new NotFoundException();
-    if (row.kind === 'CHAT_MESSAGE') { await this.access(tx, actor, row.orderId, row.channel); return 'CHAT'; }
+    if (row.kind === 'CHAT_MESSAGE') { await this.access(tx, actor, row.orderId, row.channel); return { resourceType: 'CHAT' }; }
     if ((!Object.hasOwn(orderNoticeTitles, row.kind) && !Object.hasOwn(dispatchNoticeTitles, row.kind)) || !await tx.user.findFirst({ where: { id: actor.id, role: actor.role, isActive: true } })) throw new NotFoundException();
     const order = await tx.order.findFirst({ where: { id: row.orderId, isSandbox: true }, select: { customerId: true } });
     if (!order) throw new NotFoundException();
+    if (row.kind === 'ADMIN_ASSISTANCE') {
+      if (!['ADMIN', 'SUPER_ADMIN'].includes(actor.role)) throw new NotFoundException();
+      const job = await tx.dispatchJob.findFirst({ where: { id: row.channel, orderId: row.orderId }, select: { regionId: true, order: { select: { regionId: true } } } });
+      if (!job || job.regionId !== job.order.regionId || (actor.role !== 'SUPER_ADMIN' && !await tx.regionMembership.findUnique({ where: { userId_regionId: { userId: actor.id, regionId: job.regionId } } }))) throw new NotFoundException();
+      return { resourceType: 'ADMIN_DISPATCH', regionId: job.regionId };
+    }
     if (Object.hasOwn(dispatchNoticeTitles, row.kind)) {
-      if (actor.role === 'RIDER' && row.channel === 'offers' && await tx.dispatchOffer.findFirst({ where: { job: { orderId: row.orderId }, rider: { userId: actor.id } } })) return 'RIDER_WORK';
+      if (actor.role === 'RIDER' && row.channel === 'offers' && await tx.dispatchOffer.findFirst({ where: { job: { orderId: row.orderId }, rider: { userId: actor.id } } })) return { resourceType: 'RIDER_WORK' };
       throw new NotFoundException();
     }
-    if (actor.role === 'CUSTOMER' && order.customerId === actor.id && row.channel === 'order') return 'ORDER';
-    if (actor.role === 'MERCHANT' && await tx.vendorOrder.findFirst({ where: { id: row.channel, orderId: row.orderId, branch: { vendor: { category: { not: 'PHARMACY' } }, members: { some: { userId: actor.id } } } } })) return 'VENDOR_ORDER';
-    if (actor.role === 'RIDER' && row.channel === 'route' && await tx.dispatchAssignment.findFirst({ where: { orderId: row.orderId, active: true, route: { rider: { userId: actor.id } } } })) return 'RIDER_ROUTE';
+    if (actor.role === 'CUSTOMER' && order.customerId === actor.id && row.channel === 'order') return { resourceType: 'ORDER' };
+    if (actor.role === 'MERCHANT' && await tx.vendorOrder.findFirst({ where: { id: row.channel, orderId: row.orderId, branch: { vendor: { category: { not: 'PHARMACY' } }, members: { some: { userId: actor.id } } } } })) return { resourceType: 'VENDOR_ORDER' };
+    if (actor.role === 'RIDER' && row.channel === 'route' && await tx.dispatchAssignment.findFirst({ where: { orderId: row.orderId, active: true, route: { rider: { userId: actor.id } } } })) return { resourceType: 'RIDER_ROUTE' };
     throw new NotFoundException();
   }
 }

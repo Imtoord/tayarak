@@ -35,6 +35,19 @@ try {
   await request('rider', chat, 'POST', { text: 'Synthetic rider reply' }, undefined, 201);
   const history = await request('customer', chat); assert.equal(history.items.length, 2); assert.equal(history.unreadCount, 1); assert.ok(history.items.every(item => item.senderId === undefined && typeof item.createdAtCairo === 'string'));
   const workNotices=await request('rider','notifications'); assert.ok(workNotices.items.some(n=>n.kind==='DISPATCH_OFFERED'&&n.resourceType==='RIDER_WORK')); const notices={items:workNotices.items.filter(n=>n.kind==='CHAT_MESSAGE')};assert.equal(notices.items.length,1);assert.equal(notices.items[0].body,undefined);assert.ok(workNotices.items.every(n=>!('destinationText' in n)&&!('latitude' in n)&&!('phone' in n)));
+  const pendingWork=workNotices.items.find(n=>n.kind==='DISPATCH_OFFERED'&&n.orderId!==order.id);assert.ok(pendingWork);
+  const own=(await request('rider','rider/self')).offers.find(offer=>offer.job.orderId===pendingWork.orderId);assert.ok(own);
+  await request('rider',`dispatch/offers/${own.id}/reject`,'POST',{reason:'Synthetic admin assistance smoke'},undefined,201);
+  const assistance=(await request('admin','notifications')).items.find(n=>n.kind==='ADMIN_ASSISTANCE'&&n.orderId===pendingWork.orderId);assert.ok(assistance);assert.equal(assistance.resourceType,'ADMIN_DISPATCH');assert.equal(assistance.regionId,meta.regionId);
+  const dispatchJob=await request('admin',`admin/dispatch/jobs/${assistance.channel}`);assert.equal(dispatchJob.order.isSandbox,true);assert.equal(dispatchJob.events,undefined);assert.equal(dispatchJob.reason,undefined);
+  await request('merchant',`admin/dispatch/jobs/${dispatchJob.id}`,'GET',undefined,undefined,403);
+  const adminBody={riderId:'',expectedVersion:dispatchJob.version,reason:'Synthetic scoped manual offer'};
+  // Route DTO deliberately does not expose rider IDs; resolve the admin-scoped list.
+  const people=await request('admin',`admin/riders?regionId=${meta.regionId}`);assert.equal(people.length,1);adminBody.riderId=people[0].id;
+  const offerKey=randomUUID(),manual=await request('admin',`admin/dispatch/jobs/${dispatchJob.id}/manual-assign`,'POST',adminBody,offerKey,201);assert.equal(manual.requiresRiderAcceptance,true);
+  assert.deepEqual(await request('admin',`admin/dispatch/jobs/${dispatchJob.id}/manual-assign`,'POST',adminBody,offerKey,201),manual);
+  await request('admin',`admin/dispatch/jobs/${dispatchJob.id}/manual-assign`,'POST',adminBody,undefined,409);
+  assert.equal((await request('rider','rider/self')).activeMasterOrderCount,1);
   await request('merchant',`notifications/${notices.items[0].id}/read`,'POST',undefined,undefined,404);
   await request('rider',`notifications/${notices.items[0].id}/read`,'POST',undefined,undefined,201);
   await request('customer',`${chat}/block`,'POST',{blocked:true},undefined,201);

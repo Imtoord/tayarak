@@ -11,6 +11,10 @@ import { emitDispatchNotices } from './dispatch-notices';
 import { emitOrderNotice } from '../commerce/order-notices';
 
 const orderInclude = { region: true, vendorOrders: { include: { items: true, branch: { include: { vendor: true } } } }, cancellations: { where: { status: { in: ['REQUESTED','PROCESSING','DISPUTED'] as const } } }, quote: true } satisfies Prisma.OrderInclude;
+const jobView = { id: true, orderId: true, regionId: true, state: true, version: true, updatedAt: true,
+  order: { select: { isSandbox: true, regionId: true, chosenVehicleType: true } },
+  offers: { select: { id: true, riderId: true, state: true, expiresAt: true } },
+} satisfies Prisma.DispatchJobSelect;
 type WorkOrder = Prisma.OrderGetPayload<{ include: typeof orderInclude }>;
 interface Candidate { riderId: string; riderVersion: number; policyVersion: number; routeVersion: number; orderVersions: Record<string, number>; plan: Plan; score: number }
 const sandbox = () => process.env.NODE_ENV === 'test' && new URL(process.env.DATABASE_URL ?? 'file:///').pathname.endsWith('_test');
@@ -201,13 +205,19 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
   }
   async manual(user: Principal, id: string, key: unknown, body: unknown) {
     const job = await this.db.dispatchJob.findUnique({ where: { id }, include: { offers: true } }); if (!job) throw new NotFoundException();
-    await regionAdmin(this.db,user,job.regionId); const input = object(body,['riderId','reason']); const riderId = text(input.riderId,'riderId',64), reason = text(input.reason,'reason',500);
+    await regionAdmin(this.db,user,job.regionId); const input = object(body,['riderId','reason','expectedVersion']); const riderId = text(input.riderId,'riderId',64), reason = text(input.reason,'reason',500);
+    const replay = await this.mutations.replay(user,key,`dispatch:${id}:manual-offer`,body); if (replay) return replay;
+    const expectedVersion = input.expectedVersion === undefined ? job.version : integer(input.expectedVersion,'expectedVersion');
+    if (expectedVersion !== job.version) throw new ConflictException('Job changed; refresh before offering');
     const plan = await this.candidate(job.orderId,riderId);
     return this.mutations.run(user,key,`dispatch:${id}:manual-offer`,body,async tx => {
       await regionAdmin(tx,user,job.regionId);
+      if (!await tx.user.findFirst({ where: { id: user.id, isActive: true, role: user.role } })) throw new NotFoundException();
       await tx.$queryRaw`SELECT id FROM "Order" WHERE id=${job.orderId} FOR UPDATE`;
       await tx.$queryRaw`SELECT id FROM "Rider" WHERE id=${riderId} FOR UPDATE`;
       const current = await tx.dispatchJob.findUniqueOrThrow({ where: { id }, include: { order: { include: orderInclude } } }); operational(current.order);
+      if (current.order.regionId !== job.regionId) throw new NotFoundException();
+      if (current.version !== expectedVersion) throw new ConflictException('Job changed; refresh before offering');
       if (['ASSIGNED','FROZEN'].includes(current.state)) throw new ConflictException('Job not available');
       const policy = await tx.vehiclePolicy.findUniqueOrThrow({ where: { regionId_vehicleType: { regionId: job.regionId, vehicleType: current.order.chosenVehicleType! } } });
       if (policy.version !== plan.policyVersion || !await tx.rider.findFirst({ where: { id: riderId, operationVersion: plan.riderVersion, status: 'ACTIVE', online: true, regionId: job.regionId, vehicleType: current.order.chosenVehicleType!, locationConsentAt: { not: null }, locationAt: { gte: new Date(Date.now() - policy.locationMaxAgeSeconds * 1000) }, user: { isActive: true, role: 'RIDER' } }, select: { id: true } })) throw new ConflictException('Candidate changed; refresh before offering');
@@ -229,9 +239,14 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
     const visibleRoute = route?.assignments.length ? { ...route, plan: safePlan ? route.plan : null, requiresRouteRefresh: !safePlan, assignments: route.assignments.map(a => ({ orderId: a.orderId })) } : null;
     return { rider, activeMasterOrderCount: route?.assignments.length ?? 0, route: visibleRoute, offers };
   }
+  async job(user: Principal, id: string) {
+    const job = await this.db.dispatchJob.findUnique({ where: { id }, select: jobView });
+    if (!job || job.regionId !== job.order.regionId) throw new NotFoundException();
+    await regionAdmin(this.db,user,job.regionId); return job;
+  }
   async monitor(user: Principal, regionId: string) {
     await regionAdmin(this.db,user,regionId);
-    return this.db.dispatchJob.findMany({ where: { regionId }, take: 100, orderBy: { updatedAt: 'desc' }, include: { offers: true, events: { take: 20, orderBy: { createdAt: 'desc' } } } });
+    return this.db.dispatchJob.findMany({ where: { regionId, order: { regionId } }, take: 100, orderBy: [{ updatedAt: 'desc' }, { id: 'desc' }], select: jobView });
   }
   async riders(user: Principal, regionId: string) {
     await regionAdmin(this.db,user,regionId);
