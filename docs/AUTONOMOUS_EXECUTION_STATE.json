@@ -1,7 +1,7 @@
 {
   "last_verified_main_sha": "f880d76d9081862150c6743d1d4421e3fb1b8f99",
   "active_phase": "B2c",
-  "active_task": "Commit/open B2c initial PR, then immediately B2d chat notice and safety interfaces",
+  "active_task": "B2d chat notice/safety/moderation interfaces",
   "completed_tasks": [
     "Phases 1-3",
     "A1 reference-based apps and demo maps",
@@ -48,9 +48,16 @@
     "Real messaging retention/privacy/moderation operations approval",
     "Real OTP/FCM/SMS/hosting/signing secrets and owner launch approval"
   ],
-  "last_completed_commit": "f880d76d9081862150c6743d1d4421e3fb1b8f99",
+  "last_completed_commit": "be8237db293ec6cb47c1de161d587a4f8c808c1f",
   "active_branch": "codex/b2c-chat-safety-notifications",
-  "open_pull_requests": [],
+  "open_pull_requests": [
+    {
+      "number": 10,
+      "url": "https://github.com/Imtoord/tayarak/pull/10",
+      "head": "codex/b2c-chat-safety-notifications",
+      "base": "main"
+    }
+  ],
   "pr_discovery_note": "Known PRs 1-3 and 5-9 merged in verified Git history. Connector open-PR search returned unrelated issue #4; recheck before PR creation.",
   "last_test_results": {
     "historical_verified": "112 tests plus 29 running Next/API checks; API/admin/Flutter builds and CI green at 144ed1b",
@@ -69,9 +76,14 @@
       "prod_audit": "no known vulnerabilities"
     }
   },
-  "next_action": "Complete admin build/concurrency check, commit/push/open B2c initial PR; immediately implement B2d chat inbox/safety/moderation interfaces, then non-chat notification events",
-  "last_checkpoint_utc": "2026-11-21T17:19:58.078350+00:00",
-  "failed_tests": [],
+  "next_action": "Create stacked branch codex/b2d-notification-interfaces; implement reusable Flutter inbox/safety controls and merchant/support interfaces",
+  "last_checkpoint_utc": "2026-11-21T17:21:46.643191+00:00",
+  "failed_tests": [
+    {
+      "event": "first git push temporary github:443 connection failure",
+      "remediation": "single retry succeeded; PR10 opened"
+    }
+  ],
   "live_checkout": false,
   "live_financial_transfers": false,
   "production_deploy": false,
