@@ -79,3 +79,5 @@ Changed: dispatch notice helper, audit hook/assignment event, lock ordering and 
 Self-review decision: new notice order foreign keys require consistent parent-before-dependent lock ordering; sorted group rider locks and consent/version rechecks prevent deadlock-prone/stale-offer paths. Metadata for an owned offer grants no pre-accept destination or auto-acceptance. Remaining baseline hardening includes central actor/session revocation fences for long-await mutations, to assess in F before launch.
 
 Next immediately after PR: region-scoped admin fallback notices and operational job/manual-offer interface (always explicit rider acceptance). Then complete outstanding notification retention/abuse/permission gates and Phase C sandbox funding/ledger, followed by D–G. Not production ready and not all B2c/roadmap complete.
+
+Safe checkpoint: dispatch rider commit `c9a1eb8` pushed; PR #14 (https://github.com/Imtoord/tayarak/pull/14) open on #13. Backend and Flutter CI success verified (44938951420/44938951290). Continue immediately on `codex/b2c-admin-fallback`; no merge or live launch assumed.
