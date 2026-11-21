@@ -1,0 +1,30 @@
+# Slice A2 — authorized ordered road geometry
+
+Stacked on A1 / PR #5 (`012b6fd`), original main `16c3538`. This increment adds backend contracts; the existing demo screens remain independent synthetic playback until the next client integration PR. No DB schema change, migration, live checkout, actual GPS collection client or money operation. Revert these application changes to roll back. Keep A1 below this branch when reviewing; do not auto-merge either PR.
+
+## HTTP contract
+
+- `GET /api/rider/route`: own RIDER profile only. No active assignment returns `{ route:null, geometryState:"NO_ROUTE", finalCheckoutAvailable:false }`. A pre-acceptance offer never grants destinations.
+- `GET /api/admin/riders/:id/route`: ADMIN needs the rider's current region grant; explicit SUPER_ADMIN permitted. CUSTOMER/MERCHANT/other RIDER/SUPPORT/FINANCE denied. Unavailable/inaccessible rider is 404. All responses use `Cache-Control: no-store`.
+- Route response: `{ route:{ id,version,isFrozen,updatedAt,vehicleType,mode,activeMasterOrderCount,maxOrders,riderLocation,stops,geometry }, geometryState, finalCheckoutAvailable:false }`. `mode` is SANDBOX or LIVE according to persisted assigned orders; it is not permission to buy. `riderLocation` is null without fresh consented GPS. Stops expose only key, assigned order ID, PICKUP/DROPOFF and coordinates; no customer names/phones/messages or money.
+- Geometry has GeoJSON-order `[longitude,latitude]` coordinates/snappedWaypoints, provider road meters/seconds, profile, timestamp and explicit isMock. Distances are a current route display, **never a replacement for immutable checkout/fee snapshots**. Travel duration excludes vendor waiting/service times; do not label it as a promised customer ETA.
+- States: AVAILABLE, NO_ROUTE, DISABLED, STALE, FROZEN, UNAVAILABLE. Missing provider or invalid response yields no line and no estimated road fallback. Cancellation freezes geometry while retaining assigned stops for operational review. Stale GPS/plan suppresses geometry/location as appropriate.
+- Role/activation, region grants, destination consent, route/assignment/policy/rider versions rechecked after slow provider/cache awaits. Changes return 409/reload or access denial, never an obsolete private route. Assigned orders must all share the rider region. Legacy `/rider/self` now omits obsolete plan destinations if active assignments disappear or the plan no longer matches them.
+
+## Provider and budgets
+
+`ROUTE_GEOMETRY_ENABLED=false` by default. Enabling this read-only capability does not enable checkout or verify a vehicle profile. Existing `ROUTES_PROVIDER=graphhopper`, server `GRAPHHOPPER_API_KEY` and individually verified `GRAPHHOPPER_VERIFIED_PROFILES` are still required. No default car substitution. A quoted plan's profile/mock flag must match Directions output. Mock geometry is permitted only inside isolated `_test` databases and NODE_ENV=test, never by a public request switch.
+
+The GraphHopper Routing POST adapter requests unencoded geometry, ordered points and no instructions/elevation. It preserves every stop in overlapping blocks, with configurable `GRAPHHOPPER_ROUTE_BLOCK` (default 25, technical 2–100 points). Uses server-approved stop order, not provider optimization. No waypoint-count vendor cap. A full operation has 15 seconds, each call at most 5 seconds, combined at most 100,000 vertices and PostgreSQL-int meters/seconds; failures discard the entire result. Requests with too many stops for this time/provider budget must retry or receive operational review, not lose stops.
+
+Validation: complete finite coordinates; all snapped waypoints present in the original order; no reordered/omitted pickups or disconnected block joins; source/destination snap <=100m and geometry continuity <=2m; positive road values for different points; profile/mock/age checks. Geographic separation is used **only** for snapping sanity, never billing. These conservative tolerances are integration guards, not approved Egyptian coverage or route-legality evidence.
+
+Concurrent authorized reads share an in-memory result for 10 seconds (maximum 100 entries); expiry is checked/evicted on subsequent reads, including failed requests. Cache keys hash route/rider/policy versions and points; never log them or provider URLs. At most six new provider refreshes/minute/caller, then 429; cache hits do not spend another call. Multi-instance shared cost limiting and reviewed location retention remain launch prerequisites. Cache is private process memory, not a public CDN or durable location store.
+
+## Evidence / remaining gates
+
+Provider tests use synthetic coordinate fixtures and mocked HTTP responses, never credentialed requests or claimed roads. Integration tests use actual PostgreSQL/HTTP authorization, accepted assignments, stale/withdrawn location, concurrent cancellation and grant revocation, budget/outage behavior and legacy destination suppression. `corepack pnpm --filter @tayarak/api test:integration`: build, migrated test database and **75 tests pass**; `corepack pnpm test:pricing`: 8 pass; admin tests: 4 pass. Workspace lint, repository and diff checks pass. Flutter code is unchanged from A1's 8 passing tests. A1 backend CI and Flutter CI both passed on GitHub; A2 CI status is reported separately in its PR.
+
+Next client increment: typed auth/session and rider/admin route read, synchronized server versions, explicit missing tiles/geometry/error states, rider offers accepting through existing guarded API; frontend tile keys remain scoped public keys, backend routing secrets never enter Flutter/Next client bundles. Owner still needs credentials/profile coverage verification, map terms/budget, configured service region, privacy/retention/legal and physical custody launch gates from EXTERNAL_SERVICES_SETUP. Android SDK/device validation is still blocked locally.
+
+References: [GraphHopper Routing API](https://docs.graphhopper.com/openapi/routing), [engine HTTP contract](https://github.com/graphhopper/graphhopper/blob/master/docs/web/api-doc.md). Hosted account limits and vehicle coverage require separate provider evaluation.
