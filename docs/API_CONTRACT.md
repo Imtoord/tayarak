@@ -65,3 +65,5 @@ See [SCOPED_CHAT.md](SCOPED_CHAT.md) for `/api/orders/:orderId/chat/:channel` GE
 ## Sandbox finance read-only increment
 
 C3a adds strictly gated region-scoped FINANCE/ADMIN/global SUPER_ADMIN arrangement and journal GET routes; selected DTOs, cursors, hold semantics and flags are documented in [SANDBOX_FINANCE_READS.md](SANDBOX_FINANCE_READS.md). No financial write or actual verification API is enabled.
+
+C3b adds owner-only sandbox funding snapshot/proposal at `GET/POST /api/vendor-orders/:id/funding-arrangement`, requiring fixed terms/rail, explicit consent, current amount/order version and actor-key replay. It records no funds and requires an extra off-by-default test write gate. See [SANDBOX_FUNDING_CONSENT.md](SANDBOX_FUNDING_CONSENT.md).

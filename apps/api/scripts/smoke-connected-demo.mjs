@@ -14,7 +14,15 @@ const status = await fetch(`${origin.origin}/__synthetic-demo/status`, { headers
 assert.equal(status.status, 200); assert.equal((await status.json()).runId, meta.runId);
 const tokens = new Map(); let checks = 0;
 async function request(role, path, method = 'GET', body, key = randomUUID(), expected = 200) {
-  const response = await fetch(`${target}/api/${path}`, { method, redirect: 'error', signal: AbortSignal.timeout(15000), headers: { ...(tokens.has(role) ? { Authorization: `Bearer ${tokens.get(role)}` } : {}), 'Content-Type': 'application/json', 'Idempotency-Key': key }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
+  const send = () => fetch(`${target}/api/${path}`, { method, redirect: 'error', signal: AbortSignal.timeout(15000), headers: { ...(tokens.has(role) ? { Authorization: `Bearer ${tokens.get(role)}` } : {}), 'Content-Type': 'application/json', 'Idempotency-Key': key }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
+  let response = await send();
+  // The synthetic consented location timer may change operationVersion between
+  // the route's two authority checks. Only this exact safe GET conflict permits
+  // one fresh read; money/mutations and other errors are never retried here.
+  if (method === 'GET' && path === 'rider/route' && response.status === 409) {
+    assert.equal((await response.json()).message, 'Route or permissions changed; reload'); checks++;
+    response = await send();
+  }
   assert.equal(response.status, expected, `${method} API returned unexpected status`); checks++;
   return response.status === 204 ? null : response.json();
 }
@@ -29,6 +37,8 @@ try {
   await request('admin',`finance/arrangements?regionId=${meta.regionId}`,'GET',undefined,undefined,503);
   const orders = await request('customer', 'orders?limit=20'); assert.equal(orders.items.length, 1); const order = orders.items[0]; assert.equal(order.isSandbox, true);
   const suborders = await request('merchant', 'vendor-orders?limit=20'); assert.equal(suborders.items.length, 1); const child = suborders.items[0];
+  await request('customer',`vendor-orders/${child.id}/funding-arrangement`,'GET',undefined,undefined,503);
+  await request('customer',`vendor-orders/${child.id}/funding-arrangement`,'POST',{},undefined,503);
   const route = await request('rider', 'rider/route'); assert.equal(route.route.mode, 'SANDBOX'); assert.equal(route.route.stops.length, 3);
   const chat = `orders/${order.id}/chat/rider`, key = randomUUID();
   const sent = await request('customer', chat, 'POST', { text: 'Synthetic customer test message' }, key, 201);

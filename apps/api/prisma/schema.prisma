@@ -152,6 +152,7 @@ model User {
   passwordHash String
   sandboxFundingIntents SandboxFundingIntent[]
   sandboxFundingTransfers SandboxFundingTransfer[]
+  sandboxFundingConsents SandboxFundingConsent[]
   isActive Boolean @default(true)
   sessions AuthSession[]
   regions RegionMembership[]
@@ -188,6 +189,7 @@ model VendorBranch {
   isActive Boolean @default(true)
   products Product[]
   vendorOrders VendorOrder[]
+  sandboxFundingConsents SandboxFundingConsent[]
   members BranchMembership[]
   @@index([regionId, isActive])
 }
@@ -745,6 +747,7 @@ model SandboxFundingIntent {
   createdBy User @relation(fields: [createdById], references: [id], onDelete: Restrict)
   createdAt DateTime @default(now()) @db.Timestamptz(3)
   transfers SandboxFundingTransfer[]
+  consent SandboxFundingConsent?
   journals SandboxFinancialJournal[]
 }
 model SandboxFundingTransfer {
@@ -787,4 +790,16 @@ model SandboxFinancialLine {
   side String
   amountPiasters Int
   @@index([journalId])
+}
+
+model SandboxFundingConsent {
+  intentId String @id
+  intent SandboxFundingIntent @relation(fields: [intentId], references: [id], onDelete: Restrict)
+  customerId String
+  customer User @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  merchantBranchId String
+  merchantBranch VendorBranch @relation(fields: [merchantBranchId], references: [id], onDelete: Restrict)
+  rail String
+  termsVersion String
+  acceptedAt DateTime @default(now()) @db.Timestamptz(3)
 }

@@ -4,8 +4,9 @@ import { DatabaseModule } from './database/prisma.service';
 import { IdentityModule } from './identity/identity';
 import { ManagementModule } from './management/management';
 import { CommerceModule } from './commerce/commerce.module';
+import { FundingProposalModule } from './finance/funding-proposal';
 import { FinanceReadModule } from './finance/finance-read';
 import { ChatModule } from './chat/chat';
 
-@Module({ imports: [DatabaseModule, IdentityModule, ManagementModule, CommerceModule, ChatModule, FinanceReadModule], controllers: [HealthController] })
+@Module({ imports: [DatabaseModule, IdentityModule, ManagementModule, CommerceModule, ChatModule, FinanceReadModule, FundingProposalModule], controllers: [HealthController] })
 export class AppModule {}

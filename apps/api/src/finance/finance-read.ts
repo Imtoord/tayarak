@@ -1,11 +1,12 @@
-import { Controller, Get, Header, Injectable, Module, NotFoundException, ForbiddenException, ServiceUnavailableException, Param, Query, Req } from '@nestjs/common';
+import { Controller, Get, Header, Injectable, Module, NotFoundException, ForbiddenException, Param, Query, Req } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../database/prisma.service';
 import { AuthRequest, Principal } from '../identity/identity';
 import { text } from '../validation';
+import { assertSandboxFinance } from './gate';
 import { Flow, FundingMode, projectFunding, Transfer } from './funding';
 const pageSize = 20;
-const intentSelect = { id: true, vendorOrderId: true, orderVersion: true, expectedPiasters: true, currency: true, mode: true, createdAt: true,
+const intentSelect = { id: true, vendorOrderId: true, orderVersion: true, expectedPiasters: true, currency: true, mode: true, createdAt: true, consent: { select: { rail: true, termsVersion: true, acceptedAt: true } },
   vendorOrder: { select: { orderId: true, branch: { select: { regionId: true } }, order: { select: { regionId: true } } } },
 } satisfies Prisma.SandboxFundingIntentSelect;
 type IntentRow = Prisma.SandboxFundingIntentGetPayload<{ select: typeof intentSelect }>;
@@ -13,10 +14,7 @@ const flowOrder: Flow[] = ['CUSTOMER_TO_PLATFORM', 'RIDER_TO_MERCHANT', 'CUSTOME
 @Injectable()
 class FinanceReads {
   constructor(private readonly db: PrismaService) {}
-  private gate() {
-    let test = false; try { test = new URL(process.env.DATABASE_URL ?? '').pathname.endsWith('_test'); } catch { /* closed */ }
-    if (process.env.FINANCE_SANDBOX_ENABLED !== 'true' || process.env.NODE_ENV !== 'test' || !test) throw new ServiceUnavailableException('Sandbox finance view disabled');
-  }
+  private gate() { assertSandboxFinance(); }
   private role(user: Principal) { if (!['FINANCE', 'ADMIN', 'SUPER_ADMIN'].includes(user.role)) throw new ForbiddenException(); }
   private async authorize(user: Principal, regionId: string) {
     this.gate(); this.role(user);
@@ -39,7 +37,7 @@ class FinanceReads {
       // authorization or invented provider evidence.
       const facts: Transfer[] = flowOrder.flatMap(flow => { const sum = own.find(g => g.flow === flow)?._sum.amountPiasters ?? 0; return sum ? [{ id: flow, vendorOrderId: row.vendorOrderId, currency: 'EGP' as const, flow, amountPiasters: sum, state: 'VERIFIED' as const, isSandbox: true as const, verification: { method: 'AUDITED_FINANCE' as const, reference: `projection:${flow}` } }] : []; });
       const balances = projectFunding({ orderId: row.vendorOrder.orderId, vendorOrderId: row.vendorOrderId, orderVersion: row.orderVersion, currency: 'EGP', mode: row.mode as FundingMode, expectedPiasters: row.expectedPiasters, isSandbox: true }, facts);
-      return { id: row.id, orderId: row.vendorOrder.orderId, regionId: row.vendorOrder.order.regionId, mode: row.mode, currency: row.currency, expectedPiasters: row.expectedPiasters, createdAt: row.createdAt, transferCount: own.reduce((n, g) => n + g._count._all, 0), ...balances, ...(held.has(row.id) ? { merchantReceivedPiasters: null, merchantDuePiasters: null, riderAdvanceRemainingPiasters: null, riderReimbursementDuePiasters: null, platformGoodsLiabilityPiasters: null, customerGoodsDuePiasters: null, customerCodGoodsDuePiasters: null } : {}), projectionBasis: held.has(row.id) ? 'HELD_UNRECONCILED' : 'VERIFIED_FACTS', goodsSettled: balances.goodsSettled && !held.has(row.id), reconciliationHold: held.has(row.id), financiallyComplete: false, feeSettlement: 'NOT_IMPLEMENTED', claimWorkflow: 'NOT_IMPLEMENTED', isSandbox: true };
+      return { id: row.id, customerConsentRecorded: !!row.consent, consent: row.consent, orderId: row.vendorOrder.orderId, regionId: row.vendorOrder.order.regionId, mode: row.mode, currency: row.currency, expectedPiasters: row.expectedPiasters, createdAt: row.createdAt, transferCount: own.reduce((n, g) => n + g._count._all, 0), ...balances, ...(held.has(row.id) ? { merchantReceivedPiasters: null, merchantDuePiasters: null, riderAdvanceRemainingPiasters: null, riderReimbursementDuePiasters: null, platformGoodsLiabilityPiasters: null, customerGoodsDuePiasters: null, customerCodGoodsDuePiasters: null } : {}), projectionBasis: held.has(row.id) ? 'HELD_UNRECONCILED' : 'VERIFIED_FACTS', goodsSettled: balances.goodsSettled && !held.has(row.id) && !!row.consent, reconciliationHold: held.has(row.id), financiallyComplete: false, feeSettlement: 'NOT_IMPLEMENTED', claimWorkflow: 'NOT_IMPLEMENTED', isSandbox: true };
     });
   }
   async list(user: Principal, rawRegion: string, rawBefore?: string) {
