@@ -119,3 +119,13 @@ Changed: schema/new normalized financial tables and actor/intent FKs, two migrat
 Next immediately after storage PR: C3 scoped sandbox finance read projections/RTL view honoring compensation holds, then explicit authorized claim/confirmation/state APIs and mock signed provider events. Identity binding, rails, consent, write authority and fee journals remain mandatory before any finance workflow is represented as complete. C–G remain incomplete.
 
 Safe checkpoint: C2 `8a36467` pushed; PR #17 (https://github.com/Imtoord/tayarak/pull/17) open on C1 checkpoint `a43f1b0`. CI pending verification. Continue immediately `codex/c3-finance-read` for scoped read-only sandbox projections/RTL view, then authorized writes/adapters. No automatic merge, public financial rows or live feature enablement.
+
+## C3a read API / portal in progress
+
+Branch `codex/c3-finance-read` on C2 checkpoint `6b87f2d`. Implemented finance role/region-gated sandbox list/detail, stable 20-row cursors, aggregate verified projections, repeatable-read snapshot plus current grant recheck, null balances for compensated holds; RTL /finance portal and off-by-default environment gate. First focused 13 storage/HTTP tests passed; added post-snapshot revocation test and held-null refinement, final checks running. Initial duplicate-property lint fixed before API build. No new migrations or financial writes/API. C2 feature backend/Flutter CI verified green at `8a36467`.
+
+## C3a read portal local completion
+
+131 tests passed: 114 API/provider/PostgreSQL/funding/storage/read cases, 8 pricing/commission and 9 web. After final held-balance null refinement, API rebuilt and all 14 focused storage/finance HTTP cases rerun successfully; broader regression was before that isolated refinement. API/admin builds, workspace lint, frozen pnpm and repo/diff checks passed. Running Next/API smoke passed 57 checks including /finance and disabled finance API; all fixture sessions logged out, graceful cleanup/marker removal and own Next stop passed. No new migration; seven unchanged. Flutter unchanged, inherited PR17 backend/Flutter CI green at `6b87f2d`; no new device/browser/provider claim.
+
+Changed: FinanceReadModule registration/service/controller, role/region/fresh-authorization/snapshot/aggregate/20-row cursor/held-null DTOs; RTL /finance and portal link/styles; off-by-default finance read flag; 4 new isolated real-HTTP cases and setup; smoke; API/read docs and trackers. No financial write endpoint or actual collection/verification. Production finance remains off. Next immediately customer-approved sandbox arrangement/claim/confirmation APIs with exact counterparties and immutable consent, then provider mocks/fee ledger/connected finance UI. C–G remain incomplete.

@@ -61,3 +61,7 @@ All mutations need authentication/authorization, validation, audit, concurrency 
 # Sandbox chat addition (B2a)
 
 See [SCOPED_CHAT.md](SCOPED_CHAT.md) for `/api/orders/:orderId/chat/:channel` GET/POST and `/read`, access rules, paging, rate limits and production gates. This addition does not activate real messaging, payments or checkout.
+
+## Sandbox finance read-only increment
+
+C3a adds strictly gated region-scoped FINANCE/ADMIN/global SUPER_ADMIN arrangement and journal GET routes; selected DTOs, cursors, hold semantics and flags are documented in [SANDBOX_FINANCE_READS.md](SANDBOX_FINANCE_READS.md). No financial write or actual verification API is enabled.
