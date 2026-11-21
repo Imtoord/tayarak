@@ -1,3 +1,5 @@
+import 'package:tayarak_api/chat_screen.dart';
+
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
@@ -384,6 +386,27 @@ class _ConnectedRiderState extends State<ConnectedRider>
                   ),
                 if (route!.mockGeometry)
                   const Text('خط طرق تجريبي • مش طريق فعلي'),
+                if (route!.sandbox)
+                  ...route!.stops
+                      .map((stop) => stop.orderId)
+                      .toSet()
+                      .indexed
+                      .map(
+                        (entry) => TextButton(
+                          onPressed: () => Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) => ChatScreen(
+                                api: api,
+                                orderId: entry.$2,
+                                channel: 'rider',
+                                title: 'محادثة العميل • طلب ${entry.$1 + 1}',
+                              ),
+                            ),
+                          ),
+                          child: Text('محادثة العميل • طلب ${entry.$1 + 1}'),
+                        ),
+                      ),
                 ...route!.stops.asMap().entries.map(
                   (entry) => ListTile(
                     leading: Icon(

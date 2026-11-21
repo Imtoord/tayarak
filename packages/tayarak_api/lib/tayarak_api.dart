@@ -528,6 +528,37 @@ class TayarakApi {
   );
   Future<RiderSelf> riderSelf() async =>
       RiderSelf.fromJson(jsonObject(await _request('GET', 'rider/self')));
+  String _chatPath(String order, String channel) =>
+      'orders/${Uri.encodeComponent(order)}/chat/${Uri.encodeComponent(channel)}';
+  Future<Json> chatHistory(String order, String channel, {int? before}) async =>
+      jsonObject(
+        await _request(
+          'GET',
+          _chatPath(order, channel),
+          query: {if (before != null) 'before': before.toString()},
+        ),
+      );
+  Future<Json> sendChat(
+    String order,
+    String channel,
+    String message,
+    String key,
+  ) async => jsonObject(
+    await _request(
+      'POST',
+      _chatPath(order, channel),
+      key: key,
+      body: {'text': message},
+    ),
+  );
+  Future<void> readChat(String order, String channel, int sequence) async {
+    await _request(
+      'POST',
+      '${_chatPath(order, channel)}/read',
+      body: {'sequence': sequence},
+    );
+  }
+
   Future<RouteSnapshot> riderRoute() async =>
       RouteSnapshot.fromJson(jsonObject(await _request('GET', 'rider/route')));
   Future<void> stopTracking(String key) async {

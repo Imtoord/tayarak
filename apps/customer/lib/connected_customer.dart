@@ -1,3 +1,4 @@
+import 'package:tayarak_api/chat_screen.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tayarak_api/tayarak_api.dart';
 
@@ -949,6 +950,21 @@ class _CustomerOrderDetailState extends State<CustomerOrderDetail>
                 ),
                 if (order!['isSandbox'] == true)
                   const Text('SANDBOX • طلب تجريبي'),
+                if (order!['isSandbox'] == true)
+                  TextButton(
+                    onPressed: () => Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => ChatScreen(
+                          api: widget.api,
+                          orderId: widget.orderId,
+                          channel: 'rider',
+                          title: 'محادثة المندوب',
+                        ),
+                      ),
+                    ),
+                    child: const Text('محادثة المندوب • بعد قبول الطلب'),
+                  ),
                 const SizedBox(height: 14),
                 ...objects(order!['vendorOrders']).map(
                   (child) => Card(
@@ -967,6 +983,21 @@ class _CustomerOrderDetailState extends State<CustomerOrderDetail>
                             ),
                           ),
                           Text(statusLabel(text(child['status']))),
+                          if (order!['isSandbox'] == true)
+                            TextButton(
+                              onPressed: () => Navigator.push(
+                                context,
+                                MaterialPageRoute(
+                                  builder: (_) => ChatScreen(
+                                    api: widget.api,
+                                    orderId: widget.orderId,
+                                    channel: text(child['id']),
+                                    title: 'محادثة المحل',
+                                  ),
+                                ),
+                              ),
+                              child: const Text('محادثة المحل'),
+                            ),
                           for (final item in objects(child['items']))
                             Padding(
                               padding: const EdgeInsets.symmetric(vertical: 8),

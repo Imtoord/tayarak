@@ -8,6 +8,12 @@ import { integer, object, text } from '../validation';
 @Injectable()
 export class ChatService {
   constructor(private readonly db: PrismaService) {}
+  async vendorOrder(id: string) {
+    this.gate();
+    const child = await this.db.vendorOrder.findUnique({ where: { id }, select: { orderId: true } });
+    if (!child) throw new NotFoundException();
+    return child.orderId;
+  }
   private gate() {
     if (process.env.CHAT_SANDBOX_ENABLED !== 'true' || process.env.NODE_ENV !== 'test' || !new URL(process.env.DATABASE_URL ?? 'file:///').pathname.endsWith('_test')) throw new ServiceUnavailableException('Chat is not enabled');
   }
@@ -35,7 +41,7 @@ export class ChatService {
       const ownRead = await tx.chatRead.findUnique({ where: { orderId_channel_actorId: { orderId, channel, actorId: actor.id } } });
       const unreadCount = await tx.chatMessage.count({ where: { orderId, channel, senderId: { not: actor.id }, sequence: { gt: ownRead?.lastSequence ?? 0 } } });
       // Reading history does not claim delivery/read until the client acknowledges it.
-      return { ...state, items: page.reverse().map(row => ({ ...row, senderId: undefined, mine: row.senderId === actor.id })), unreadCount, nextBefore: rows.length > 20 ? page[0].sequence : null, retentionHours: 24, isSandbox: true };
+      return { ...state, items: page.reverse().map(row => ({ ...row, senderId: undefined, mine: row.senderId === actor.id, createdAtCairo: new Intl.DateTimeFormat('ar-EG', { timeZone: 'Africa/Cairo', dateStyle: 'short', timeStyle: 'short' }).format(row.createdAt) })), unreadCount, nextBefore: rows.length > 20 ? page[0].sequence : null, retentionHours: 24, isSandbox: true };
     }, { isolationLevel: 'Serializable' });
   }
   async send(actor: Principal, orderId: string, channel: string, key: unknown, body: unknown) {
@@ -82,5 +88,12 @@ class ChatController {
   @Post('read') @Header('Cache-Control', 'no-store') read(@Req() r: AuthRequest, @Param('orderId') order: string, @Param('channel') channel: string, @Body() body: unknown) { return this.chat.read(r.principal, order, channel, body); }
 }
 
-@Module({ controllers: [ChatController], providers: [ChatService] })
+@Controller('api/vendor-orders/:id/chat')
+class VendorChatController {
+  constructor(private readonly chat: ChatService) {}
+  @Get() @Header('Cache-Control', 'no-store') async history(@Req() r: AuthRequest, @Param('id') id: string, @Query('before') before?: string) { return this.chat.history(r.principal, await this.chat.vendorOrder(id), id, before); }
+  @Post() @Header('Cache-Control', 'no-store') async send(@Req() r: AuthRequest, @Param('id') id: string, @Body() body: unknown) { return this.chat.send(r.principal, await this.chat.vendorOrder(id), id, r.headers['idempotency-key'], body); }
+  @Post('read') @Header('Cache-Control', 'no-store') async read(@Req() r: AuthRequest, @Param('id') id: string, @Body() body: unknown) { return this.chat.read(r.principal, await this.chat.vendorOrder(id), id, body); }
+}
+@Module({ controllers: [ChatController, VendorChatController], providers: [ChatService] })
 export class ChatModule {}

@@ -18,6 +18,7 @@ if (process.env.ALLOW_SYNTHETIC_DEMO !== 'true' || !['localhost', '127.0.0.1'].i
 process.env.DATABASE_URL = target.href;
 process.env.NODE_ENV = 'test';
 process.env.PHASE2_TEST_CHECKOUT = 'true';
+process.env.CHAT_SANDBOX_ENABLED = 'true';
 process.env.ROUTE_GEOMETRY_ENABLED = 'true';
 process.env.ROUTES_PROVIDER = 'disabled';
 process.env.GRAPHHOPPER_API_KEY = '';
