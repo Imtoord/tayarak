@@ -59,7 +59,7 @@
     "Real messaging retention/privacy/moderation operations approval",
     "Real OTP/FCM/SMS/hosting/signing secrets and owner launch approval"
   ],
-  "last_completed_commit": "34954ab4bb2e20b44f1087da047a21b8ed53cf88",
+  "last_completed_commit": "7cc6d516232c6f1eff60f04686a2e3b70789b359",
   "active_branch": "codex/c3d-claim-portals",
   "open_pull_requests": [
     {
@@ -127,6 +127,12 @@
       "url": "https://github.com/Imtoord/tayarak/pull/20",
       "head": "codex/c3c-funding-claims",
       "base": "codex/c3b-funding-consent"
+    },
+    {
+      "number": 21,
+      "url": "https://github.com/Imtoord/tayarak/pull/21",
+      "head": "codex/c3d-claim-portals",
+      "base": "codex/c3c-funding-claims"
     }
   ],
   "pr_discovery_note": "Known PRs 1-3 and 5-9 merged in verified Git history. Connector open-PR search returned unrelated issue #4; recheck before PR creation.",
@@ -224,8 +230,8 @@
     "PR19_CI": "backend/Flutter success at e3651848bed0cfaff12d7c84070496ad62d54d06 (44946976175/44946976082)",
     "PR20_CI": "backend/Flutter success at34954ab4bb2e20b44f1087da047a21b8ed53cf88 (44960993975/44960994008)"
   },
-  "next_action": "Create codex/c3e-customer-funding for explicit customer direction/amount consent and unverified claim/withdraw UI using existing APIs, then rider clients and authenticated canonical confirmation",
-  "last_checkpoint_utc": "2026-11-21T23:25:57.815929+00:00",
+  "next_action": "Create codex/c3e-customer-funding; connected explicit customer consent and unverified claim/withdraw UI, integer money input, version/replay/privacy tests; then rider clients and canonical confirmation",
+  "last_checkpoint_utc": "2026-11-21T23:28:05.041180+00:00",
   "failed_tests": [
     {
       "event": "first git push temporary github:443 connection failure",
