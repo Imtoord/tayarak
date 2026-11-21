@@ -1,7 +1,7 @@
 {
   "last_verified_main_sha": "f880d76d9081862150c6743d1d4421e3fb1b8f99",
   "active_phase": "C3a scoped sandbox finance reads",
-  "active_task": "Commit/open C3a read-only finance PR; C3b customer-consented arrangements and authorized claim/confirmation workflow next",
+  "active_task": "C3b customer-approved sandbox funding intent proposal and immutable consent; no live financial authority",
   "completed_tasks": [
     "Phases 1-3",
     "A1 reference-based apps and demo maps",
@@ -56,7 +56,7 @@
     "Real messaging retention/privacy/moderation operations approval",
     "Real OTP/FCM/SMS/hosting/signing secrets and owner launch approval"
   ],
-  "last_completed_commit": "6b87f2df4cd2df3647b904401811d8d75e47fa46",
+  "last_completed_commit": "00739f1bc6575e087ddb422e17ad9c6870db6914",
   "active_branch": "codex/c3-finance-read",
   "open_pull_requests": [
     {
@@ -106,6 +106,12 @@
       "url": "https://github.com/Imtoord/tayarak/pull/17",
       "head": "codex/c2-sandbox-finance-storage",
       "base": "codex/c1-funding-domain"
+    },
+    {
+      "number": 18,
+      "url": "https://github.com/Imtoord/tayarak/pull/18",
+      "head": "codex/c3-finance-read",
+      "base": "codex/c2-sandbox-finance-storage"
     }
   ],
   "pr_discovery_note": "Known PRs 1-3 and 5-9 merged in verified Git history. Connector open-PR search returned unrelated issue #4; recheck before PR creation.",
@@ -202,10 +208,11 @@
     "PR14_CI": "backend and Flutter success at c9a1eb89de52d35a6928907d6f264c66c6828ed1 (runs 44938951420/44938951290)",
     "PR15_CI": "backend/Flutter success at 76c5df533d59447462e4128b0586d163e819081e (44941185186/44941185141)",
     "PR16_CI": "backend/Flutter success at a43f1b0721f82eeaacb31971fbb38064271be272 (44942176122/44942176118)",
-    "PR17_CI": "backend/Flutter success at 6b87f2df4cd2df3647b904401811d8d75e47fa46 (44943532217/44943532221)"
+    "PR17_CI": "backend/Flutter success at 6b87f2df4cd2df3647b904401811d8d75e47fa46 (44943532217/44943532221)",
+    "PR18_CI": "pending verification at 00739f1bc6575e087ddb422e17ad9c6870db6914"
   },
-  "next_action": "Open PR18 on PR17; checkpoint; codex/c3b-funding-consent for immutable customer-approved sandbox intent proposal and counterparty-bound claim/confirmation APIs, no provider/live money",
-  "last_checkpoint_utc": "2026-11-21T20:10:21.099167+00:00",
+  "next_action": "Create codex/c3b-funding-consent; add immutable customer consent linked to sandbox intent and scoped idempotent proposal API; test ownership/version/cancellation/paid-goods/replay/gates before claim verification",
+  "last_checkpoint_utc": "2026-11-21T20:11:38.101724+00:00",
   "failed_tests": [
     {
       "event": "first git push temporary github:443 connection failure",
