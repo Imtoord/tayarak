@@ -8,7 +8,7 @@ async function bootstrap(): Promise<void> {
   app.enableShutdownHooks();
   app.enableCors({
     origin: process.env.ADMIN_ORIGIN ?? 'http://localhost:3000',
-    methods: ['GET', 'POST', 'PATCH', 'DELETE'],
+    methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'],
   });
   const port = Number(process.env.API_PORT ?? 3001);
   const host = process.env.API_HOST ?? '127.0.0.1';

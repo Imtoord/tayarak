@@ -179,7 +179,7 @@ describe('Phase 1 PostgreSQL persistence and authenticated HTTP API', { concurre
     assert.equal((await request(`/orders/${order.id}`, { actor: 'foreignAdmin' })).status, 404);
     assert.equal((await request(`/orders/${order.id}`, { actor: 'super' })).status, 200);
     for (const actor of ['merchant', 'otherMerchant', 'rider', 'support', 'finance']) assert.equal((await request(`/orders/${order.id}`, { actor })).status, 403);
-    assert.equal((await request('/orders', { method: 'POST', actor: 'customer', body: {} })).status, 404);
+    assert.equal((await request('/orders', { method: 'POST', actor: 'customer', body: {} })).status, 503);
   });
   it('reveals only the merchant assigned branch/suborder and excludes master/customer/other-vendor data', async () => {
     assert.equal((await request(`/branches/${branches[0].id}`, { actor: 'merchant' })).status, 200);

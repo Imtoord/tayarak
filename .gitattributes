@@ -1,0 +1,2 @@
+# Keep migration bytes stable across Windows checkouts and Linux CI.
+apps/api/prisma/migrations/** text eol=lf

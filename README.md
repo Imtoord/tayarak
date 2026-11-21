@@ -1,6 +1,6 @@
 # طيارك | Tayarak — Codex Starter Repository
 
-**Status:** Phase 1 database and identity implementation (not a launched product). Includes PostgreSQL migrations, NestJS liveness/readiness, password authentication with revocable sessions, region/branch permissions, initial vendor management, persistence/HTTP tests and a basic Next.js admin shell. Customer and rider mobile apps are **not built yet**. See [database setup and account provisioning](docs/DATABASE.md).
+**Status:** Phase 2 catalog and master-order foundation (not a launched product). Includes PostgreSQL migrations, authentication/permissions, branch product management, private multi-vendor carts, sandbox transactional orders, preparation/cancellation requests and a static Next.js admin shell. **Live checkout is blocked until validated delivery quotes in Phase 3.** Customer and rider mobile apps are **not built yet**. See [setup](docs/DATABASE.md) and [Phase 2 API and boundaries](docs/PHASE2.md).
 
 An Egyptian hyperlocal platform starting in **one configurable markaz** (not hard-coded to a particular city), designed to expand to more centers. One customer checkout may include items from **any number of vendors**: restaurants, pharmacies, groceries, bakeries, and others.
 
@@ -55,7 +55,7 @@ Optional Docker: set `POSTGRES_PASSWORD` locally before `docker compose up -d po
 5. `PLANS.md` and `PROMPTS.md` — the exact next Codex task and acceptance criteria.
 
 ## Validation
-`pnpm test` includes the existing pricing/settlement unit tests and real PostgreSQL/HTTP integration tests, including 1/4/30 distinct vendors, authentication, customer ownership, branch/region isolation and concurrent idempotent vendor creation. Missing test database configuration is an error, never a silent skip. See `docs/PHASE1_RESULTS.md` for commands actually run on the implementation machine.
+`pnpm test` includes the existing pricing/settlement unit tests and real PostgreSQL/HTTP integration suites for Phases 1–2: 1/4/30 distinct vendors, authentication, private cart ownership, product approval/availability, stock and checkout races, immutable snapshots, vendor state transitions and whole-order cancellation. Missing test database configuration is an error, never a silent skip. Normal startup never enables sandbox checkout. See `docs/PHASE1_RESULTS.md` and `docs/PHASE2_RESULTS.md` for commands actually run.
 
 ## Publishing to GitHub (owner: Imtoord)
 1. Create a **private** empty GitHub repository, e.g. `tayarak` (avoid the "initialize README" option).

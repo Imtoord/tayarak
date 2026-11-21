@@ -1,4 +1,8 @@
-# HTTP API contracts — Phase 1
+# HTTP API contracts — Phases 1 and 2
+
+Phase 2 catalog/cart/order/cancellation endpoints and DTOs are documented in [PHASE2.md](PHASE2.md). Live checkout remains 503 until Phase 3 validated quotes; sandbox order creation is restricted to explicit test mode and a dedicated test database. Order reads now include `version`, `isSandbox`, cancellation summaries and `deliveryQuote: null` / `finalCheckoutAvailable: false`; an unquoted default zero fee is not presented as a delivery price. Vendor-order reads include `version` for optimistic preparation updates.
+
+Paginated discovery is implemented as `GET /api/orders` (owning customers / region-authorized admins) and `GET /api/vendor-orders` (branch-assigned merchants / region-authorized admins), with default `limit=20` (max 100), status filtering and newest-first timestamp/ID cursors. Responses are `{ items, pageInfo: { limit, hasMore, nextCursor } }`. Master history returns safe summaries; incoming vendor orders return only the permitted branch's item snapshots and operational parent status/cancellation flag. No customer contact/destination or sibling vendor data is expanded. See `PHASE2.md` for exact response fields, role rules and cursor behavior. Live checkout remains disabled.
 
 ## Implemented
 - `GET /api/health` -> `{ "status":"ok", "service":"tayarak-api" }` (process liveness only)
@@ -40,11 +44,10 @@ Region/vendor/branch mutations also require `Idempotency-Key` (8–128 letters/d
 Common errors: 400 invalid body/header, 401 absent/expired/revoked/forged session, 403 disallowed role, 404 absent object or inaccessible object in an allowed role, 409 conflict or exhausted concurrency retries. Anonymous callers cannot enumerate protected objects. Authentication and financial write APIs are separate; no public checkout is enabled in this phase.
 
 ## To implement gradually
-- `GET /api/vendors/:id/products` (catalog in Phase 2)
+- Product catalog now uses branch-specific routes described in `PHASE2.md`.
 - `POST /api/quotes` (body: destination + vendor product selections + vehicle type; backend computes road distance; NEVER accept untrusted quote amount/distance)
-- `POST /api/orders` (idempotency key, server-side price snapshot, returns MasterOrder + vendor suborders)
-- `POST /api/orders/:id/cancellation-requests` (full order, allowed any time, async resolution)
-- `POST /api/vendor-orders/:id/accept`, `POST /api/vendor-orders/:id/ready`
+- Live `POST /api/orders` awaits Phase 3 validated quotes; Phase 2 tests exercise its sandbox implementation.
+- Cancellation requests and versioned vendor preparation are implemented as specified in `PHASE2.md`; physical/financial cancellation resolution remains later work.
 - `POST /api/delivery-trips/:id/merchant-payments` (merchant acknowledgment)
 - `POST /api/returns/:id/vendor-accept`, `POST /api/returns/:id/refunds` (finance authorization and proof)
 - `PATCH /api/admin/riders/:id/status`, `GET /api/admin/riders/:id/summary`
