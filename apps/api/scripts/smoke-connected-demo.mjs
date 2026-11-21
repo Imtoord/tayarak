@@ -34,7 +34,7 @@ try {
   const replay = await request('customer', chat, 'POST', { text: 'Synthetic customer test message' }, key, 201); assert.equal(replay.id, sent.id);
   await request('rider', chat, 'POST', { text: 'Synthetic rider reply' }, undefined, 201);
   const history = await request('customer', chat); assert.equal(history.items.length, 2); assert.equal(history.unreadCount, 1); assert.ok(history.items.every(item => item.senderId === undefined && typeof item.createdAtCairo === 'string'));
-  const notices=await request('rider','notifications'); assert.equal(notices.items.length,1);assert.equal(notices.items[0].kind,'CHAT_MESSAGE');assert.equal(notices.items[0].body,undefined);
+  const workNotices=await request('rider','notifications'); assert.ok(workNotices.items.some(n=>n.kind==='DISPATCH_OFFERED'&&n.resourceType==='RIDER_WORK')); const notices={items:workNotices.items.filter(n=>n.kind==='CHAT_MESSAGE')};assert.equal(notices.items.length,1);assert.equal(notices.items[0].body,undefined);assert.ok(workNotices.items.every(n=>!('destinationText' in n)&&!('latitude' in n)&&!('phone' in n)));
   await request('merchant',`notifications/${notices.items[0].id}/read`,'POST',undefined,undefined,404);
   await request('rider',`notifications/${notices.items[0].id}/read`,'POST',undefined,undefined,201);
   await request('customer',`${chat}/block`,'POST',{blocked:true},undefined,201);
@@ -58,7 +58,7 @@ try {
   assert.equal((await request('merchant', 'vendor-orders?limit=20')).items[0].cancellationRequested, true);
   assert.ok((await request('rider','notifications')).items.some(n=>n.kind==='ORDER_CANCELLATION'&&n.resourceType==='RIDER_ROUTE'));
   assert.ok((await request('merchant','notifications')).items.some(n=>n.kind==='ORDER_CANCELLATION'&&n.resourceType==='VENDOR_ORDER'));
-  assert.ok((await request('customer','notifications')).items.some(n=>n.kind==='ORDER_CANCELLATION'&&n.resourceType==='ORDER'));
+  const customerNotices=await request('customer','notifications');assert.ok(customerNotices.items.some(n=>n.kind==='ORDER_CANCELLATION'&&n.resourceType==='ORDER'));assert.ok(customerNotices.items.some(n=>n.kind==='ORDER_ASSIGNED'));
   console.log(`PASS: ${checks} running Next/API checks; synthetic participant chat, retry, scope, unread and cancellation. No live funds/GPS/providers.`);
 } finally {
   for (const role of tokens.keys()) await request(role, 'auth/logout', 'POST', undefined, undefined, 204);

@@ -123,7 +123,8 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                                 context,
                                 text(row['orderId']),
                               );
-                            } else if (resource == 'RIDER_ROUTE') {
+                            } else if ((resource == 'RIDER_ROUTE' ||
+                                resource == 'RIDER_WORK')) {
                               await widget.onRoute!(
                                 context,
                                 text(row['orderId']),
@@ -184,6 +185,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
         row['resourceType'] ?? (row['kind'] == 'CHAT_MESSAGE' ? 'CHAT' : null);
     return resource == 'CHAT' ||
         resource == 'ORDER' && widget.onOrder != null ||
-        resource == 'RIDER_ROUTE' && widget.onRoute != null;
+        (resource == 'RIDER_ROUTE' || resource == 'RIDER_WORK') &&
+            widget.onRoute != null;
   }
 }
