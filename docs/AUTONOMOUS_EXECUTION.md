@@ -67,3 +67,5 @@ Decisions: 500-ID lookup / 200-row insert batches are not vendor caps; branch ma
 Next after opening this PR: immediately dispatch offer-state notices with exact recipient scope and safe pre-accept refresh navigation, then admin fallback/operations notification workflow. Do not silently omit those before C. Owner-controlled live finance/messaging/provider/Android gates and C–G remain incomplete.
 
 Final order-event smoke: 45 running Next/API checks passed; all random fixture sessions logged out and graceful cleanup removed only owned records/marker. No production service left running by this check.
+
+Safe checkpoint: order-event commit `384fe94` pushed and PR #13 opened (https://github.com/Imtoord/tayarak/pull/13), stacked on #12; Issue #4 updated with #11–#13 evidence. Next selected immediately: `codex/b2c-dispatch-notification-events`, starting from the central dispatch event helper and exact-recipient metadata-only notices. Admin fallback and C–G remain pending; no merge or production launch assumed.
