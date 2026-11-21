@@ -1,0 +1,60 @@
+import 'reflect-metadata';
+import '../dist/env.js';
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { randomUUID, randomBytes } from 'node:crypto';
+import { NestFactory } from '@nestjs/core';
+import { PrismaClient } from '@prisma/client';
+import { AppModule } from '../dist/app.module.js';
+import { hashPassword, hashToken } from '../dist/identity/password.js';
+if (!process.env.TEST_DATABASE_URL || !new URL(process.env.TEST_DATABASE_URL).pathname.endsWith('_test') || new URL(process.env.DATABASE_URL).pathname === new URL(process.env.TEST_DATABASE_URL).pathname) throw Error('Separate test DB required');
+process.env.DATABASE_URL = process.env.TEST_DATABASE_URL;
+process.env.NODE_ENV = 'test'; process.env.CHAT_SANDBOX_ENABLED = 'true';
+test('sandbox chat enforces scope, replay, unread, pagination, revocation, retention and closed/live gates', async () => {
+ const db = new PrismaClient(), users = [], name = randomUUID(); let app, region, vendor, order, route;
+ const tokens = new Map();
+ try {
+  const hash = await hashPassword(randomBytes(24).toString('hex'));
+  async function user(role) { const u = await db.user.create({data:{displayName:name,role,phone:'+1999'+String(BigInt('0x'+randomBytes(5).toString('hex'))).padStart(10,'0').slice(-10),passwordHash:hash}}); users.push(u.id); const token=randomBytes(32).toString('base64url'); tokens.set(u.id,token); await db.authSession.create({data:{userId:u.id,tokenHash:hashToken(token),expiresAt:new Date(Date.now()+3600000)}}); return u; }
+  const customer=await user('CUSTOMER'), stranger=await user('CUSTOMER'), merchant=await user('MERCHANT'), rider=await user('RIDER'), admin=await user('SUPER_ADMIN');
+  region=await db.region.create({data:{name,slug:name}});
+  vendor=await db.vendor.create({data:{name,category:'GROCERY',branches:{create:{regionId:region.id,label:name,addressText:'Synthetic',latitude:27,longitude:31}}},include:{branches:true}});
+  const branch=vendor.branches[0]; await db.branchMembership.create({data:{userId:merchant.id,branchId:branch.id}});
+  order=await db.order.create({data:{customerId:customer.id,regionId:region.id,isSandbox:true,idempotencyKey:name,destinationText:'Synthetic',destinationLat:27,destinationLng:31,vendorOrders:{create:{branchId:branch.id,itemTotalPiasters:100}}},include:{vendorOrders:true}});
+  const profile=await db.rider.create({data:{userId:rider.id,regionId:region.id,vehicleType:'MOTORCYCLE',status:'ACTIVE'}});
+  route=await db.dispatchRoute.create({data:{riderId:profile.id,plan:{},assignments:{create:{orderId:order.id}}}});
+  app=await NestFactory.create(AppModule,{logger:false}); await app.listen(0,'127.0.0.1'); const base=await app.getUrl();
+  async function call(actor,channel='rider',method='GET',body,key=randomUUID(),suffix='') {const r=await fetch(`${base}/api/orders/${order.id}/chat/${channel}${suffix}`,{method,headers:{...(actor?{Authorization:`Bearer ${tokens.get(actor.id)}`} : {}),'Content-Type':'application/json','Idempotency-Key':key},...(body?{body:JSON.stringify(body)}:{})});return {status:r.status,body:await r.json(),cache:r.headers.get('cache-control')};}
+  for(const actor of [stranger,merchant,admin,null]) assert.ok([401,404].includes((await call(actor)).status));
+  const key=randomUUID(), sent=await call(customer,'rider','POST',{text:'رسالة تجريبية'},key); assert.equal(sent.status,201);
+  assert.equal((await call(customer,'rider','POST',{text:'رسالة تجريبية'},key)).body.id,sent.body.id);
+  assert.equal((await call(customer,'rider','POST',{text:'different'},key)).status,409);
+  const raceKey=randomUUID();
+  const raced=await Promise.all(Array.from({length:4},()=>call(customer,'rider','POST',{text:'concurrent synthetic message'},raceKey)));
+  assert.ok(raced.every(r=>r.status===201)); assert.equal(new Set(raced.map(r=>r.body.id)).size,1);
+  let page=await call(rider); assert.equal(page.cache,'no-store'); assert.equal(page.body.unreadCount,2); assert.equal(page.body.items[0].senderId,undefined); assert.equal(page.body.items[0].mine,false);
+  assert.equal((await call(rider,'rider','POST',{sequence:raced[0].body.sequence},undefined,'/read')).status,201);
+  assert.equal((await call(rider)).body.unreadCount,0);
+  const channel=order.vendorOrders[0].id;
+  assert.equal((await call(merchant,channel,'POST',{text:'تواصل الفرع'})).status,201); assert.equal((await call(rider,channel)).status,404); assert.equal((await call(customer,channel)).body.items.length,1);
+  await db.branchMembership.deleteMany({where:{userId:merchant.id}}); assert.equal((await call(merchant,channel)).status,404);
+  await db.dispatchAssignment.update({where:{orderId:order.id},data:{active:false}}); assert.equal((await call(customer)).status,404); assert.equal((await call(rider)).status,404);
+  await db.dispatchAssignment.update({where:{orderId:order.id},data:{active:true}});
+  await db.chatMessage.createMany({data:Array.from({length:25},(_,i)=>({orderId:order.id,channel:'rider',senderId:rider.id,senderRole:'RIDER',clientKey:randomUUID(),body:`synthetic ${i}`}))});
+  page=await call(customer); assert.equal(page.body.items.length,20); assert.ok(page.body.nextBefore);
+  const older=await call(customer,'rider?before='+page.body.nextBefore); assert.equal(older.body.items.length,7); assert.ok(older.body.items.every(x=>x.sequence<page.body.nextBefore));
+  assert.equal((await call(rider,'rider','POST',{text:'limited'})).status,429);
+  await db.order.update({where:{id:order.id},data:{status:'DELIVERED'}}); assert.equal((await call(customer,'rider','POST',{text:'closed'})).status,409); assert.equal((await call(customer)).body.closed,true);
+  await db.order.update({where:{id:order.id},data:{createdAt:new Date(Date.now()-25*3600000)}}); assert.equal((await call(customer)).status,404);
+  await db.order.update({where:{id:order.id},data:{createdAt:new Date(),isSandbox:false}}); assert.equal((await call(customer)).status,404);
+  process.env.CHAT_SANDBOX_ENABLED='false'; assert.equal((await call(customer)).status,503);
+ } finally {
+  if(app) await app.close();
+  if(order) {await db.dispatchAssignment.deleteMany({where:{orderId:order.id}});await db.vendorOrder.deleteMany({where:{orderId:order.id}});await db.order.delete({where:{id:order.id}});}
+  if(route) await db.dispatchRoute.delete({where:{id:route.id}});
+  await db.rider.deleteMany({where:{userId:{in:users}}});await db.branchMembership.deleteMany({where:{userId:{in:users}}});
+  if(vendor){await db.vendorBranch.deleteMany({where:{vendorId:vendor.id}});await db.vendor.delete({where:{id:vendor.id}});}
+  if(region)await db.region.delete({where:{id:region.id}});
+  await db.auditLog.deleteMany({where:{actorId:{in:users}}});await db.user.deleteMany({where:{id:{in:users}}});await db.$disconnect();
+ }
+});
