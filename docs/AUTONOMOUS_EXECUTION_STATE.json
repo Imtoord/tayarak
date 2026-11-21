@@ -1,7 +1,7 @@
 {
   "last_verified_main_sha": "f880d76d9081862150c6743d1d4421e3fb1b8f99",
   "active_phase": "B2c retention",
-  "active_task": "Commit/open controlled sandbox retention, then immediately implement non-chat notice events",
+  "active_task": "B2c non-chat cancellation and preparation events with typed inbox targets",
   "completed_tasks": [
     "Phases 1-3",
     "A1 reference-based apps and demo maps",
@@ -50,7 +50,7 @@
     "Real messaging retention/privacy/moderation operations approval",
     "Real OTP/FCM/SMS/hosting/signing secrets and owner launch approval"
   ],
-  "last_completed_commit": "afba0dc417b606f6b71d46e6d31d035968d46f87",
+  "last_completed_commit": "cabc38aa50b736e114a20dad436224b0368470ef",
   "active_branch": "codex/b2c-sandbox-retention",
   "open_pull_requests": [
     {
@@ -64,6 +64,12 @@
       "url": "https://github.com/Imtoord/tayarak/pull/11",
       "head": "codex/b2d-notification-interfaces",
       "base": "codex/b2c-chat-safety-notifications"
+    },
+    {
+      "number": 12,
+      "url": "https://github.com/Imtoord/tayarak/pull/12",
+      "head": "codex/b2c-sandbox-retention",
+      "base": "codex/b2d-notification-interfaces"
     }
   ],
   "pr_discovery_note": "Known PRs 1-3 and 5-9 merged in verified Git history. Connector open-PR search returned unrelated issue #4; recheck before PR creation.",
@@ -118,8 +124,8 @@
     },
     "PR11_CI": "backend and Flutter green at afba0dc417b606f6b71d46e6d31d035968d46f87"
   },
-  "next_action": "Open stacked retention PR on B2d, checkpoint then create codex/b2c-order-notification-events and implement transactional cancellation/preparation events with event-specific recipient scopes",
-  "last_checkpoint_utc": "2026-11-21T17:50:56.047330+00:00",
+  "next_action": "Create codex/b2c-order-notification-events; add transactional cancellation/preparation notices and event-specific current recipient authorization, typed Flutter/web navigation and regression tests",
+  "last_checkpoint_utc": "2026-11-21T17:52:08.073876+00:00",
   "failed_tests": [
     {
       "event": "first git push temporary github:443 connection failure",
