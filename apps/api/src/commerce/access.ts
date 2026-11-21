@@ -5,6 +5,12 @@ import { Principal } from '../identity/identity';
 export function customer(user: Principal): void {
   if (user.role !== UserRole.CUSTOMER) throw new ForbiddenException();
 }
+export function masterOrderScope(user: Principal): Prisma.OrderWhereInput {
+  if (user.role === UserRole.CUSTOMER) return { customerId: user.id };
+  if (user.role === UserRole.ADMIN) return { region: { members: { some: { userId: user.id } } } };
+  if (user.role === UserRole.SUPER_ADMIN) return {};
+  throw new ForbiddenException();
+}
 export function branchScope(user: Principal): Prisma.VendorBranchWhereInput {
   if (user.role === UserRole.SUPER_ADMIN) return {};
   if (user.role === UserRole.ADMIN) return { region: { members: { some: { userId: user.id } } } };

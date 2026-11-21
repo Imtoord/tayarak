@@ -4,6 +4,8 @@ import { PrismaService } from '../database/prisma.service';
 import { AuthRequest, isAdmin, Principal } from '../identity/identity';
 import { coordinate, object, text } from '../validation';
 import { Mutations } from './mutations';
+import { branchScope, masterOrderScope } from '../commerce/access';
+import { OrderDiscoveryController, OrderDiscoveryService } from './order-discovery';
 
 const branchSelect = { id: true, vendorId: true, regionId: true, label: true, addressText: true, latitude: true, longitude: true, isActive: true } as const;
 type Db = Prisma.TransactionClient;
@@ -18,10 +20,7 @@ export class ManagementService {
     if (!found) throw new NotFoundException();
   }
   private branchWhere(user: Principal): Prisma.VendorBranchWhereInput {
-    if (user.role === UserRole.SUPER_ADMIN) return {};
-    if (user.role === UserRole.ADMIN) return { region: { members: { some: { userId: user.id } } } };
-    if (user.role === UserRole.MERCHANT) return { members: { some: { userId: user.id } } };
-    throw new ForbiddenException();
+    return branchScope(user);
   }
   async regions(user: Principal) {
     if (user.role === UserRole.CUSTOMER) return this.db.region.findMany({ where: { isActive: true }, select: { id: true, name: true, slug: true }, take: 100, orderBy: { id: 'asc' } });
@@ -110,8 +109,7 @@ export class ManagementService {
     });
   }
   async order(user: Principal, id: string) {
-    if (user.role !== UserRole.CUSTOMER && !isAdmin(user)) throw new ForbiddenException();
-    const scope: Prisma.OrderWhereInput = user.role === UserRole.CUSTOMER ? { customerId: user.id } : user.role === UserRole.SUPER_ADMIN ? {} : { region: { members: { some: { userId: user.id } } } };
+    const scope = masterOrderScope(user);
     const order = await this.db.order.findFirst({ where: { AND: [{ id }, scope] }, select: {
       id: true, regionId: true, status: true, version: true, isSandbox: true, paymentMethod: true, paymentVerification: true, currency: true, productsTotalPiasters: true, chosenVehicleType: true, createdAt: true,
       cancellations: { select: { id: true, status: true, statusBefore: true, createdAt: true } },
@@ -149,5 +147,5 @@ class ManagementController {
   @Get('vendor-orders/:id') vendorOrder(@Req() r: AuthRequest, @Param('id') id: string) { return this.service.vendorOrder(r.principal, id); }
 }
 
-@Module({ controllers: [ManagementController], providers: [ManagementService, Mutations] })
+@Module({ controllers: [ManagementController, OrderDiscoveryController], providers: [ManagementService, OrderDiscoveryService, Mutations] })
 export class ManagementModule {}

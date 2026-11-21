@@ -11,7 +11,24 @@ Catalog and cart APIs are authenticated and usable with approved inventory. **Li
 
 Stock writes are absolute corrections with an expected version; checkout increments that same version when deducting stock. An editor with an old inventory version receives 409 instead of overwriting a concurrent deduction. Catalog management has audit reasons and transactional actor-scoped idempotency. No product-delete API is exposed; historical item snapshots are independent of current catalog names/prices.
 
-## Private customer cart
+## Order history and incoming order discovery
+
+Both endpoints require authentication and accept only `limit`, `cursor` and `status` query parameters. `limit` defaults to 20 and must be an integer from 1 to 100. Unknown parameters, repeated/array values, invalid status enums or malformed cursors return 400. No caller-supplied customer/branch/region selector can widen authorization.
+
+- `GET /api/orders`: CUSTOMER sees only their own master orders across their history; ADMIN sees only parent orders in their currently granted regions. SUPER_ADMIN retains the explicit global role. MERCHANT, RIDER, SUPPORT and FINANCE receive 403.
+- `GET /api/vendor-orders`: MERCHANT sees only suborders in currently assigned branches. ADMIN needs both the branch's region and the parent order's region in their current grants, so inconsistent legacy cross-region rows cannot leak parent state. SUPER_ADMIN sees all. CUSTOMER, RIDER, SUPPORT and FINANCE receive 403.
+
+Results use `{ items, pageInfo: { limit, hasMore, nextCursor } }`. Follow `nextCursor` until it is null; an empty/final page has `hasMore: false`. There is no unscoped global total. `status` filters master `OrderStatus` on `/orders` and child `VendorOrderStatus` on `/vendor-orders`, before applying pagination.
+
+Newest-first order is deterministic: master `createdAt DESC, id DESC`; vendor results use parent order `createdAt DESC` plus suborder `id DESC`, since the existing VendorOrder model has no separate creation timestamp. Its returned `createdAt` is that parent creation instant. Cursors encode the last timestamp/ID and bind to the endpoint/status filter; treat them as opaque bookmarks. Changing the status filter or endpoint requires starting without a cursor. Permissions are reapplied on every page, including after grant revocation. A cursor is never proof of access and does not require looking up an unscoped record. Newer insertions do not shift older pages; status changes between requests can still change membership, so refresh for current operational state.
+
+Customer/admin history entries contain `id`, `regionId`, `status`, `version`, `isSandbox`, `createdAt`, `updatedAt`, `currency`, `productsTotalPiasters`, `paymentMethod`, `paymentVerification`, `chosenVehicleType`, `vendorOrderCount`, `latestCancellation` (id/status/statusBefore/createdAt or null), `deliveryQuote: null` and `finalCheckoutAvailable: false`. Use existing detail reads to inspect an individual order. No customer identity/contact/destination, internal idempotency key, nested vendor details or fake zero delivery price is returned.
+
+Merchant/admin incoming entries contain `id`, `branchId`, `branchLabel`, child `status`/`version`, `itemTotalPiasters`, `createdAt`, `currency`, `isSandbox`, `masterStatus`, `cancellationRequested` and only that suborder's item snapshots (`id`, `productNameSnapshot`, `qty`, `unitPricePiasters`, `totalPiasters`). They never expand the master, sibling vendors/items, customer contact/destination, cancellation reasons/snapshots or whole-order merchandise/financial totals. `masterStatus` and the active-request boolean let merchants recognize a cancellation freeze even when delivered/disputed master history is preserved.
+
+Examples: `GET /api/orders?limit=20&status=DELIVERED`; `GET /api/vendor-orders?limit=20&status=PENDING`. These are read-only discovery endpoints; they do not activate live checkout, change state or expose delivery quotes. No schema migration is needed.
+
+## Private customer cart operations
 
 - `POST /api/cart` body `{ regionId }`: create or reuse the authenticated customer's single cart. A populated cart cannot silently change regions; empty carts can switch active regions.
 - `GET /api/cart`: reads only the current customer's cart. Contains version, item quantities, observed/current prices, price-change and availability flags, products subtotal in integer piasters, `deliveryQuote: null` and `finalCheckoutAvailable: false`.

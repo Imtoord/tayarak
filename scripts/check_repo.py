@@ -17,6 +17,7 @@ required = [
     'apps/api/src/commerce/commerce.module.ts', 'apps/api/test/phase2.test.mjs',
     'apps/api/prisma/migrations/20261121000100_catalog_master_orders/migration.sql',
     'docs/PHASE2.md', 'docs/PHASE2_RESULTS.md',
+    'apps/api/src/management/order-discovery.ts', 'apps/api/test/order-discovery.test.mjs',
 ]
 missing = [name for name in required if not (root / name).is_file()]
 if missing:

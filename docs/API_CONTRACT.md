@@ -2,6 +2,8 @@
 
 Phase 2 catalog/cart/order/cancellation endpoints and DTOs are documented in [PHASE2.md](PHASE2.md). Live checkout remains 503 until Phase 3 validated quotes; sandbox order creation is restricted to explicit test mode and a dedicated test database. Order reads now include `version`, `isSandbox`, cancellation summaries and `deliveryQuote: null` / `finalCheckoutAvailable: false`; an unquoted default zero fee is not presented as a delivery price. Vendor-order reads include `version` for optimistic preparation updates.
 
+Paginated discovery is implemented as `GET /api/orders` (owning customers / region-authorized admins) and `GET /api/vendor-orders` (branch-assigned merchants / region-authorized admins), with default `limit=20` (max 100), status filtering and newest-first timestamp/ID cursors. Responses are `{ items, pageInfo: { limit, hasMore, nextCursor } }`. Master history returns safe summaries; incoming vendor orders return only the permitted branch's item snapshots and operational parent status/cancellation flag. No customer contact/destination or sibling vendor data is expanded. See `PHASE2.md` for exact response fields, role rules and cursor behavior. Live checkout remains disabled.
+
 ## Implemented
 - `GET /api/health` -> `{ "status":"ok", "service":"tayarak-api" }` (process liveness only)
 - `GET /api/ready` -> `{ "status":"ready", "database":"up" }`; public; 503 if a migrated DB table is unavailable.

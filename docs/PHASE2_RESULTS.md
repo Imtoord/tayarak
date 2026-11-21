@@ -23,7 +23,7 @@ Environment: Windows, Node.js 24.18.0, pinned pnpm 10.16.1, Prisma 6.19.3, exist
 | `corepack pnpm db:migrate:test` | Phase 2 migration applied to test DB |
 | `corepack pnpm build` | Nest API and Next admin production builds passed |
 | `corepack pnpm lint` | Both TypeScript checks passed; admin route types generated |
-| `corepack pnpm test` | 44 passed: 8 domain + 15 Phase 1 + 21 Phase 2 integration tests; 0 failures/skips |
+| `corepack pnpm test` | 52 passed: 8 domain + 15 Phase 1 + 21 Phase 2 + 8 order-discovery integration tests; 0 failures/skips |
 | `node apps/api/scripts/prisma.mjs migrate status` and `--test` variant | Both databases current; two migrations applied |
 | `node apps/api/scripts/prisma.mjs migrate diff --from-schema-datasource prisma/schema.prisma --to-schema-datamodel prisma/schema.prisma --exit-code` and `--test` variant | No schema difference in either database |
 | Read-only PostgreSQL catalog inspection on both DBs | Snapshot trigger enabled and all five new CHECK constraints validated |
@@ -37,6 +37,12 @@ The first integration pass exposed two HTTP 500 failures when explicit PostgreSQ
 The first hosted Linux/Node 22 CI run passed installation, validation, build, lint and all 21 Phase 2 tests, but its Phase 1 concurrent vendor-create regression exhausted the short retries for one duplicate request. Added an actor/key transaction-scoped advisory lock before receipt lookup/business writes and bounded exponential backoff so duplicate requests wait for the winner instead of repeatedly competing with it. The original failing CI run is not counted as a pass; subsequent checks are reported on the PR.
 
 Before publication, removed a trailing blank line from the new migration. Verified its original checksum in both local databases before synchronizing only this unpublished migration's formatting checksum; no schema or business rows changed. Migration files now use explicit LF attributes for stable Windows/Linux checkouts.
+
+## PR #2 review follow-up: order discovery
+
+PR #2 review follow-up adds `GET /api/orders` and `GET /api/vendor-orders` with bounded cursor pagination, separate status enums and stable newest-first ordering. History returns safe summaries; merchant incoming orders return only permitted branch snapshots and a minimal parent status/cancellation flag. Shared master/branch scope helpers prevent list/detail role drift. Admin vendor lists additionally require both branch and parent regions for inconsistent legacy rows. No new schema or checkout activation is involved. Eight PostgreSQL/HTTP tests cover pagination, ties, filtering, ownership/region/branch isolation, cursor reuse after revoked grants, invalid inputs, unauthorized roles, response privacy and newer inserts between pages. API fields and cursor contracts are documented in `PHASE2.md`.
+
+Review limitation: status changes between pages can change filter membership; clients should refresh operational lists. Vendor timestamps refer to the existing parent creation instant because VendorOrder has no separate creation column. Pagination limits result pages, not the number of vendors in a master order.
 
 ## Remaining risks and deployment limits
 

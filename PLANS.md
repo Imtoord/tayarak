@@ -4,7 +4,7 @@
 
 Phase 1 was merged into main as `4778d74`. Its results remain in `docs/PHASE1_RESULTS.md`.
 
-Phase 2 build, lint, database validation/migrations/drift checks and all 44 tests pass locally. Both databases have the new migration, immutable-snapshot trigger and validated constraints. See `docs/PHASE2.md` for the API/test-only checkout boundary and migration/rollback notes, and `docs/PHASE2_RESULTS.md` for commands, resolved race failures and remaining risks. Phase 3 has not started; the feature branch is for PR review, without automatic merge.
+Phase 2 build, lint, database validation/migrations/drift checks and all 52 tests pass locally, including eight follow-up tests for paginated customer order history and branch/region-scoped vendor discovery. Both databases have the new migration, immutable-snapshot trigger and validated constraints; discovery adds no schema changes. See `docs/PHASE2.md` for the API/test-only checkout boundary and migration/rollback notes, and `docs/PHASE2_RESULTS.md` for commands, resolved race failures and remaining risks. Phase 3 has not started; the feature branch is for PR review, without automatic merge.
 
 ### Phase 2 scope
 1. Secure, branch-scoped product management with explicit administrative approval, integer prices, inventory and optimistic versions.
