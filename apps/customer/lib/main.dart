@@ -2,6 +2,9 @@ import 'dart:ui' as ui;
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
+import 'package:tayarak_api/tayarak_api.dart';
+
+import 'connected_customer.dart';
 
 const brandRed = Color(0xFFE60012);
 const ink = Color(0xFF2B2038);
@@ -99,6 +102,13 @@ class CustomerHome extends StatefulWidget {
 }
 
 class _CustomerHomeState extends State<CustomerHome> {
+  final api = TayarakApi.configured();
+  @override
+  void dispose() {
+    api.close();
+    super.dispose();
+  }
+
   int tab = 2;
   String query = '';
   String region = 'اختار منطقة التوصيل';
@@ -281,6 +291,24 @@ class _CustomerHomeState extends State<CustomerHome> {
                   children: [
                     OutlinedButton(
                       onPressed: () async {
+                        if (api.authenticated) {
+                          await Navigator.push(
+                            context,
+                            MaterialPageRoute<void>(
+                              builder: (_) => CustomerMarket(
+                                api: api,
+                                onRegionSelected: (name) {
+                                  if (mounted) {
+                                    setState(() {
+                                      region = name;
+                                    });
+                                  }
+                                },
+                              ),
+                            ),
+                          );
+                          return;
+                        }
                         final selected = await showModalBottomSheet<String>(
                           context: context,
                           showDragHandle: true,
@@ -603,6 +631,21 @@ class _CustomerHomeState extends State<CustomerHome> {
       );
 
   Widget destination() {
+    if (tab == 4) {
+      return CustomerAccount(
+        api: api,
+        onRegionSelected: (name) {
+          if (mounted) {
+            setState(() {
+              region = name;
+            });
+          }
+        },
+      );
+    }
+    if (tab == 3 && api.authenticated) {
+      return CustomerOrders(api: api);
+    }
     const titles = ['الأقسام', 'الدعم', '', 'طلباتي', 'حسابي'];
     return ListView(
       padding: const EdgeInsets.all(24),

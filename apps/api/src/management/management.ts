@@ -114,10 +114,10 @@ export class ManagementService {
     const order = await this.db.order.findFirst({ where: { AND: [{ id }, scope] }, select: {
       id: true, regionId: true, status: true, version: true, isSandbox: true, paymentMethod: true, paymentVerification: true, currency: true, productsTotalPiasters: true, chosenVehicleType: true, createdAt: true,
       cancellations: { select: { id: true, status: true, statusBefore: true, createdAt: true } },
-      vendorOrders: { select: { id: true, branchId: true, status: true, itemTotalPiasters: true, items: { select: { productNameSnapshot: true, qty: true, unitPricePiasters: true, totalPiasters: true } } } },
+      vendorOrders: { select: { id: true, branchId: true, branch: { select: { label: true } }, status: true, itemTotalPiasters: true, items: { select: { productNameSnapshot: true, qty: true, unitPricePiasters: true, totalPiasters: true } } } },
     } });
     if (!order) throw new NotFoundException();
-    return { ...order, deliveryQuote: null, finalCheckoutAvailable: false };
+    return { ...order, vendorOrders: order.vendorOrders.map(({ branch, ...child }) => ({ ...child, branchLabel: branch.label })), deliveryQuote: null, finalCheckoutAvailable: false };
   }
   async vendorOrder(user: Principal, id: string) {
     const scope = this.branchWhere(user);

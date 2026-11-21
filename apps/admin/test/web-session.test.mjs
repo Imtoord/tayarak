@@ -1,0 +1,49 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { ApiError, egp, WebSession } from '../src/app/web-session.mjs';
+const token = 'A'.repeat(43);
+const json = (data, status = 200) => Response.json(data, { status });
+const login = () => json({ accessToken: token, expiresAt: new Date(Date.now() + 3600000).toISOString() });
+test('web session uses only same-origin memory bearer and server role checks', async () => {
+  const requests = [];
+  const session = new WebSession(async (path, options) => { requests.push([path, options]); return path.endsWith('login') ? login() : json({ id: 'admin-1', displayName: 'Synthetic admin', role: 'ADMIN' }); });
+  await session.login('+10000000000', 'synthetic test password', ['ADMIN']);
+  assert.deepEqual(JSON.parse(requests[0][1].body), { phone: '+10000000000', password: 'synthetic test password' });
+  assert.equal(requests[0][1].headers.Authorization, undefined); assert.equal(requests[1][1].headers.Authorization, `Bearer ${token}`);
+  for (const [, options] of requests) { assert.equal(options.credentials, 'omit'); assert.equal(options.cache, 'no-store'); assert.equal(options.redirect, 'error'); }
+  assert.ok(!JSON.stringify(session).includes(token));
+  await assert.rejects(session.request('https://another.example.com'), ApiError);
+});
+test('wrong portal role logs out, and expired server sessions clear identity', async () => {
+  let logouts = 0;
+  const session = new WebSession(async path => path.endsWith('login') ? login() : path.endsWith('logout') ? (logouts++, new Response(null, { status: 204 })) : json({ id: 'rider', displayName: 'Synthetic rider', role: 'RIDER' }));
+  await assert.rejects(session.login('+10000000000', 'synthetic test password', ['MERCHANT']), error => error.status === 403);
+  assert.equal(logouts, 1); assert.equal(session.actor, null);
+  const admin = new WebSession(async path => path.endsWith('login') ? login() : path.endsWith('me') ? json({ id: 'admin', displayName: 'Synthetic admin', role: 'ADMIN' }) : json({}, 401));
+  await admin.login('+10000000000', 'synthetic test password', ['ADMIN']); await assert.rejects(admin.request('regions'), error => error.status === 401); assert.equal(admin.actor, null);
+});
+test('an in-flight private read cannot revive data after logout', async () => {
+  let release;
+  const pending = new Promise(resolve => { release = resolve; });
+  const session = new WebSession(async path => path.endsWith('login') ? login() : path.endsWith('me') ? json({ id: 'admin', displayName: 'Synthetic admin', role: 'ADMIN' }) : path.endsWith('logout') ? new Response(null, { status: 204 }) : pending);
+  await session.login('+10000000000', 'synthetic test password', ['ADMIN']);
+  const request = session.request('regions'); const check = assert.rejects(request, error => error.status === 401); await session.logout(); release(json([{ id: 'private-region' }])); await check;
+  assert.equal(session.actor, null);
+});
+test('money remains integer piasters and does not accept floating-point or invalid totals', () => {
+  assert.equal(egp(101), '1.01 ج.م'); assert.equal(egp(2147483647), '21474836.47 ج.م');
+  for (const value of [1.1, NaN, -1, '100', 2147483648]) assert.throws(() => egp(value), ApiError);
+});
+
+test('logout also invalidates a response whose headers arrived before its body', async () => {
+  let release;
+  let bodyStarted;
+  const started = new Promise(resolve => { bodyStarted = resolve; });
+  const body = new Promise(resolve => { release = resolve; });
+  const session = new WebSession(async path => path.endsWith('login') ? login() : path.endsWith('me') ? json({ id: 'admin', displayName: 'Synthetic admin', role: 'ADMIN' }) : path.endsWith('logout') ? new Response(null, { status: 204 }) : { ok: true, status: 200, json: () => { bodyStarted(); return body; } });
+  await session.login('+10000000000', 'synthetic test password', ['ADMIN']);
+  const request = session.request('regions');
+  const rejected = assert.rejects(request, error => error.status === 401);
+  await started; await session.logout(); release([{ id: 'private-region' }]);
+  await rejected; assert.equal(session.actor, null);
+});

@@ -11,7 +11,10 @@ dependencies:
   flutter_localizations:
     sdk: flutter
   material_ui: 1.11.1
+  tayarak_api:
+    path: ../../packages/tayarak_api
 dev_dependencies:
+  http: 1.6.0
   flutter_test:
     sdk: flutter
   flutter_lints: ^6.0.0
