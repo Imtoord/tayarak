@@ -1,0 +1,50 @@
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { randomUUID } from 'node:crypto';
+import { resolve, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+// Only random synthetic local credentials, never an arbitrary target/account.
+const meta = JSON.parse(await readFile(resolve(dirname(fileURLToPath(import.meta.url)), '../../../.local/connected-demo.json'), 'utf8'));
+assert.equal(meta.mode, 'SYNTHETIC_TEST_DATABASE_ONLY');
+const origin = new URL(meta.apiOrigin);
+assert.equal(origin.protocol, 'http:'); assert.equal(origin.hostname, '127.0.0.1');
+const target = 'http://127.0.0.1:3002'; // dedicated built Next smoke process
+const status = await fetch(`${origin.origin}/__synthetic-demo/status`, { headers: { 'x-demo-control': meta.runId } });
+assert.equal(status.status, 200); assert.equal((await status.json()).runId, meta.runId);
+const tokens = new Map(); let checks = 0;
+async function request(role, path, method = 'GET', body, key = randomUUID(), expected = 200) {
+  const response = await fetch(`${target}/api/${path}`, { method, redirect: 'error', signal: AbortSignal.timeout(15000), headers: { ...(tokens.has(role) ? { Authorization: `Bearer ${tokens.get(role)}` } : {}), 'Content-Type': 'application/json', 'Idempotency-Key': key }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
+  assert.equal(response.status, expected, `${method} API returned unexpected status`); checks++;
+  return response.status === 204 ? null : response.json();
+}
+try {
+  for (const path of ['/', '/merchant', '/operations']) { const page = await fetch(target + path); assert.equal(page.status, 200); assert.ok((await page.text()).includes('طيارك')); checks++; }
+  await request(null, 'auth/me', 'GET', undefined, undefined, 401);
+  for (const role of ['customer', 'rider', 'merchant', 'admin']) {
+    const session = await request(role, 'auth/login', 'POST', meta.credentials[role]);
+    tokens.set(role, session.accessToken);
+    const me = await request(role, 'auth/me'); assert.equal(me.role, role.toUpperCase());
+  }
+  const orders = await request('customer', 'orders?limit=20'); assert.equal(orders.items.length, 1); const order = orders.items[0]; assert.equal(order.isSandbox, true);
+  const suborders = await request('merchant', 'vendor-orders?limit=20'); assert.equal(suborders.items.length, 1); const child = suborders.items[0];
+  const route = await request('rider', 'rider/route'); assert.equal(route.route.mode, 'SANDBOX'); assert.equal(route.route.stops.length, 3);
+  const chat = `orders/${order.id}/chat/rider`, key = randomUUID();
+  const sent = await request('customer', chat, 'POST', { text: 'Synthetic customer test message' }, key, 201);
+  const replay = await request('customer', chat, 'POST', { text: 'Synthetic customer test message' }, key, 201); assert.equal(replay.id, sent.id);
+  await request('rider', chat, 'POST', { text: 'Synthetic rider reply' }, undefined, 201);
+  const history = await request('customer', chat); assert.equal(history.items.length, 2); assert.equal(history.unreadCount, 1); assert.ok(history.items.every(item => item.senderId === undefined && typeof item.createdAtCairo === 'string'));
+  await request('customer', `${chat}/read`, 'POST', { sequence: history.items.at(-1).sequence }, undefined, 201);
+  assert.equal((await request('customer', chat)).unreadCount, 0);
+  for (const role of ['merchant', 'admin']) await request(role, chat, 'GET', undefined, undefined, 404);
+  const vendorChat = `vendor-orders/${child.id}/chat`;
+  await request('merchant', vendorChat, 'POST', { text: 'Synthetic branch message' }, undefined, 201);
+  const merchantHistory = await request('customer', `orders/${order.id}/chat/${child.id}`); assert.equal(merchantHistory.items.length, 1); assert.equal(merchantHistory.items[0].senderRole, 'MERCHANT');
+  await request('rider', vendorChat, 'GET', undefined, undefined, 404);
+  await request('customer', `orders/${order.id}/cancellation-requests`, 'POST', { reason: 'Synthetic smoke full-order cancellation' }, undefined, 201);
+  assert.equal((await request('rider', 'rider/route')).geometryState, 'FROZEN');
+  assert.equal((await request('merchant', 'vendor-orders?limit=20')).items[0].cancellationRequested, true);
+  console.log(`PASS: ${checks} running Next/API checks; synthetic participant chat, retry, scope, unread and cancellation. No live funds/GPS/providers.`);
+} finally {
+  for (const role of tokens.keys()) await request(role, 'auth/logout', 'POST', undefined, undefined, 204);
+}
