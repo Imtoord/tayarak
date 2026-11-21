@@ -9,7 +9,7 @@ import { assertSandboxFinance } from './gate';
 const include = { vendorOrder: { include: { branch: { include: { vendor: true } }, order: true } }, consent: true } satisfies Prisma.SandboxFundingIntentInclude;
 type Tx = Prisma.TransactionClient;
 const claimSelect = { id: true, intentId: true, submittedById: true, riderId: true, flow: true, amountPiasters: true, createdAt: true, events: { take: 1, orderBy: { version: 'desc' as const }, select: { state: true, version: true } } };
-const dto = (row: { id: string; flow: string; amountPiasters: number; createdAt: Date; events: { state: string; version: number }[] }) => ({ id: row.id, flow: row.flow, amountPiasters: row.amountPiasters, createdAt: row.createdAt, state: row.events[0].state, version: row.events[0].version, verifiedFunds: false, isSandbox: true });
+const dto = (row: { id: string; flow: string; amountPiasters: number; createdAt: Date; events: { state: string; version: number }[] }) => ({ id: row.id, flow: row.flow, amountPiasters: row.amountPiasters, createdAt: row.createdAt, createdAtCairo: new Intl.DateTimeFormat('ar-EG',{timeZone:'Africa/Cairo',dateStyle:'short',timeStyle:'short'}).format(row.createdAt), state: row.events[0].state, version: row.events[0].version, verifiedFunds: false, isSandbox: true });
 @Injectable()
 class FundingClaims {
  constructor(private readonly db: PrismaService, private readonly mutations: Mutations) {}

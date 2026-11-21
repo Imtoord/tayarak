@@ -1,3 +1,4 @@
+import 'package:tayarak_api/customer_funding_screen.dart';
 import 'package:tayarak_api/notifications_screen.dart';
 import 'package:tayarak_api/chat_screen.dart';
 import 'package:material_ui/material_ui.dart';
@@ -1019,6 +1020,21 @@ class _CustomerOrderDetailState extends State<CustomerOrderDetail>
                                 ),
                               ),
                               child: const Text('محادثة المحل'),
+                            ),
+                          if (order!['isSandbox'] == true)
+                            OutlinedButton(
+                              onPressed: () => Navigator.push(
+                                context,
+                                MaterialPageRoute(
+                                  builder: (_) => CustomerFundingScreen(
+                                    api: widget.api,
+                                    vendorOrderId: text(child['id']),
+                                  ),
+                                ),
+                              ),
+                              child: const Text(
+                                'تمويل البضاعة والمطالبات • تجريبي',
+                              ),
                             ),
                           for (final item in objects(child['items']))
                             Padding(

@@ -530,6 +530,47 @@ class TayarakApi {
       RiderSelf.fromJson(jsonObject(await _request('GET', 'rider/self')));
   String _chatPath(String order, String channel) =>
       'orders/${Uri.encodeComponent(order)}/chat/${Uri.encodeComponent(channel)}';
+  Future<Json> fundingSnapshot(String vendor) async => jsonObject(
+    await _request(
+      'GET',
+      'vendor-orders/${Uri.encodeComponent(vendor)}/funding-arrangement',
+    ),
+  );
+  Future<Json> proposeFunding(String vendor, Json body, String key) async =>
+      jsonObject(
+        await _request(
+          'POST',
+          'vendor-orders/${Uri.encodeComponent(vendor)}/funding-arrangement',
+          body: body,
+          key: key,
+        ),
+      );
+  Future<Json> fundingClaims(String intent, {String? before}) async =>
+      jsonObject(
+        await _request(
+          'GET',
+          'finance/arrangements/${Uri.encodeComponent(intent)}/claims',
+          query: {'before': ?before},
+        ),
+      );
+  Future<Json> submitFundingClaim(String intent, Json body, String key) async =>
+      jsonObject(
+        await _request(
+          'POST',
+          'finance/arrangements/${Uri.encodeComponent(intent)}/claims',
+          body: body,
+          key: key,
+        ),
+      );
+  Future<Json> withdrawFundingClaim(String id, int version, String key) async =>
+      jsonObject(
+        await _request(
+          'POST',
+          'finance/claims/${Uri.encodeComponent(id)}/review',
+          body: {'state': 'WITHDRAWN', 'expectedVersion': version},
+          key: key,
+        ),
+      );
   Future<Json> chatHistory(String order, String channel, {int? before}) async =>
       jsonObject(
         await _request(
