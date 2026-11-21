@@ -60,7 +60,7 @@
     "Real messaging retention/privacy/moderation operations approval",
     "Real OTP/FCM/SMS/hosting/signing secrets and owner launch approval"
   ],
-  "last_completed_commit": "3e356f1d10865a00583a982c1cee295bc84f3c85",
+  "last_completed_commit": "06ac1706b063106284589e70c719ded48637c678",
   "active_branch": "codex/c3e-customer-funding",
   "open_pull_requests": [
     {
@@ -134,6 +134,12 @@
       "url": "https://github.com/Imtoord/tayarak/pull/21",
       "head": "codex/c3d-claim-portals",
       "base": "codex/c3c-funding-claims"
+    },
+    {
+      "number": 22,
+      "url": "https://github.com/Imtoord/tayarak/pull/22",
+      "head": "codex/c3e-customer-funding",
+      "base": "codex/c3d-claim-portals"
     }
   ],
   "pr_discovery_note": "Known PRs 1-3 and 5-9 merged in verified Git history. Connector open-PR search returned unrelated issue #4; recheck before PR creation.",
@@ -234,10 +240,11 @@
     "PR18_CI": "backend/Flutter success at 0c449eb91d195fe937ca71d9b523a87b148f2941 (44944971563/44944971582)",
     "PR19_CI": "backend/Flutter success at e3651848bed0cfaff12d7c84070496ad62d54d06 (44946976175/44946976082)",
     "PR20_CI": "backend/Flutter success at34954ab4bb2e20b44f1087da047a21b8ed53cf88 (44960993975/44960994008)",
-    "PR21_CI": "backend/Flutter success at3e356f1d10865a00583a982c1cee295bc84f3c85 (44961941260/44961941076)"
+    "PR21_CI": "backend/Flutter success at3e356f1d10865a00583a982c1cee295bc84f3c85 (44961941260/44961941076)",
+    "PR22_CI": "pending verification at06ac1706b063106284589e70c719ded48637c678"
   },
   "next_action": "Create codex/c3f-rider-funding on customer client checkpoint; add accepted-work-only funding metadata/claim client without broadening customer APIs; then authenticated canonical sandbox confirmation/signed mock events and atomic claim/transfer/journal linkage",
-  "last_checkpoint_utc": "2026-11-21T23:50:11.231569+00:00",
+  "last_checkpoint_utc": "2026-11-21T23:51:56.350446+00:00",
   "failed_tests": [
     {
       "event": "first git push temporary github:443 connection failure",
