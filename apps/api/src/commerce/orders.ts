@@ -1,10 +1,12 @@
-import { ConflictException, Injectable, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 import { OrderStatus, Prisma, VendorOrderStatus } from '@prisma/client';
 import { createHash, randomUUID } from 'node:crypto';
 import { PrismaService } from '../database/prisma.service';
 import { Principal } from '../identity/identity';
 import { Mutations } from '../management/mutations';
 import { coordinate, integer, object, text } from '../validation';
+import { QuoteService } from '../logistics/quotes';
+import { freezeForCancellation } from '../logistics/safety';
 import { branchScope, customer } from './access';
 import { available, cartInclude, checkedMoney } from './cart';
 
@@ -18,18 +20,20 @@ const nextVendorState: Partial<Record<VendorOrderStatus, VendorOrderStatus>> = {
 
 @Injectable()
 export class OrdersService {
-  constructor(private readonly db: PrismaService, private readonly mutations: Mutations) {}
+  constructor(private readonly db: PrismaService, private readonly mutations: Mutations, private readonly quotes: QuoteService) {}
   async create(user: Principal, key: unknown, body: unknown) {
     customer(user);
     let testDatabase = false;
     try { testDatabase = new URL(process.env.DATABASE_URL ?? '').pathname.endsWith('_test'); } catch { /* closed by default */ }
-    if (process.env.NODE_ENV !== 'test' || process.env.PHASE2_TEST_CHECKOUT !== 'true' || !testDatabase) throw new ServiceUnavailableException('Live checkout requires a validated delivery quote; unavailable until Phase 3');
-    const input = object(body, ['cartVersion', 'destinationText', 'destinationLat', 'destinationLng']);
+    if (process.env.NODE_ENV !== 'test' || process.env.PHASE2_TEST_CHECKOUT !== 'true' || !testDatabase) throw new ServiceUnavailableException('Live checkout remains blocked pending verified routing and operational safeguards');
+    const input = object(body, ['cartVersion', 'destinationText', 'destinationLat', 'destinationLng','quoteId']);
+    if (input.quoteId !== undefined && (typeof input.quoteId !== 'string' || !/^[a-z0-9]{20,40}$/.test(input.quoteId))) throw new BadRequestException('Invalid quoteId');
     const cartVersion = integer(input.cartVersion, 'cartVersion');
     const destination = { destinationText: text(input.destinationText, 'destinationText', 500), destinationLat: coordinate(input.destinationLat, 'destinationLat', 90), destinationLng: coordinate(input.destinationLng, 'destinationLng', 180) };
     return this.mutations.run(user, key, 'order:create:sandbox', body, async tx => {
       const cart = await tx.cart.findUnique({ where: { customerId: user.id }, include: cartInclude });
       if (!cart || cart.version !== cartVersion || !cart.items.length) throw new ConflictException('Cart empty or changed; reload it');
+      const bound = input.quoteId ? await this.quotes.bind(tx,user,cart,input.quoteId as string,destination) : null;
       const groups = new Map<string, Prisma.VendorOrderCreateWithoutOrderInput>();
       let total = 0;
       for (const line of cart.items) {
@@ -41,13 +45,17 @@ export class OrdersService {
         const changed = await tx.product.updateMany({ where: { id: product.id, version: product.version, stockQuantity: { gte: line.qty }, isAvailable: true, isApproved: true }, data: { stockQuantity: { decrement: line.qty }, version: { increment: 1 } } });
         if (changed.count !== 1) throw new ConflictException('Stock changed; reload the cart');
         let group = groups.get(product.branchId);
-        if (!group) { group = { branch: { connect: { id: product.branchId } }, itemTotalPiasters: 0, items: { create: [] } }; groups.set(product.branchId, group); }
+        if (!group) { const ready = bound?.snapshot.plan.stops.find(s => s.kind === 'PICKUP' && s.key === product.branchId)?.readyAt; group = { branch: { connect: { id: product.branchId } }, itemTotalPiasters: 0, items: { create: [] }, ...(ready ? { expectedReadyAt: new Date(ready) } : {}) }; groups.set(product.branchId, group); }
         group.itemTotalPiasters = checkedMoney(group.itemTotalPiasters + amount);
-        (group.items!.create as Prisma.OrderItemCreateWithoutVendorOrderInput[]).push({ product: { connect: { id: product.id } }, productNameSnapshot: product.name, qty: line.qty, unitPricePiasters: product.pricePiasters, totalPiasters: amount });
+        (group.items!.create as Prisma.OrderItemCreateWithoutVendorOrderInput[]).push({ product: { connect: { id: product.id } }, productNameSnapshot: product.name, qty: line.qty, unitPricePiasters: product.pricePiasters, totalPiasters: amount, weightGramsSnapshot: product.weightGrams, volumeCm3Snapshot: product.volumeCm3, cargoClassSnapshot: product.cargoClass });
       }
       // Actor-scoped hash respects the baseline's globally unique storage key.
       const idempotencyKey = createHash('sha256').update(`${user.id}:${key}`).digest('hex');
-      const order = await tx.order.create({ data: { ...destination, customerId: user.id, regionId: cart.regionId, status: 'PENDING_CONFIRMATION', isSandbox: true, productsTotalPiasters: total, idempotencyKey, vendorOrders: { create: [...groups.values()] } }, select: orderView });
+      const order = await tx.order.create({ data: { ...destination, ...(bound ? { quoteId: bound.quote.id, deliveryBy: new Date(bound.snapshot.deliveryBy), locationConsentAt: new Date(bound.snapshot.consentAt), chosenVehicleType: bound.quote.vehicleType, routeMeters: bound.quote.routeMeters, pricingRuleVersion: bound.quote.tariffVersion, deliveryFeePiasters: bound.quote.feePiasters, commissionBpsSnapshot: bound.quote.commissionBps, commissionPiasters: bound.quote.commissionPiasters } : {}), customerId: user.id, regionId: cart.regionId, status: 'PENDING_CONFIRMATION', isSandbox: true, productsTotalPiasters: total, idempotencyKey, vendorOrders: { create: [...groups.values()] } }, select: orderView });
+      if (bound) {
+        const job = await tx.dispatchJob.create({ data: { orderId: order.id, regionId: cart.regionId, reason: 'Quoted order queued for dispatch' } });
+        await tx.dispatchEvent.create({ data: { jobId: job.id, actorId: user.id, action: 'ORDER_QUEUED', detail: { orderId: order.id } } });
+      }
       await tx.cartItem.deleteMany({ where: { cartId: cart.id } });
       const consumed = await tx.cart.updateMany({ where: { id: cart.id, version: cartVersion }, data: { version: { increment: 1 } } });
       if (consumed.count !== 1) throw new ConflictException('Cart already consumed');
@@ -76,6 +84,7 @@ export class OrdersService {
       // Preserve delivered/cancelled/disputed history; a request is not a refund.
       const status: OrderStatus = ['DELIVERED', 'CANCELLED', 'DISPUTED'].includes(order.status) ? order.status : 'CANCELLATION_REQUESTED';
       await tx.order.update({ where: { id }, data: { status, version: { increment: 1 } } });
+      await freezeForCancellation(tx,id,user.id);
       await tx.auditLog.create({ data: { actorId: user.id, action: 'ORDER_CANCELLATION_REQUESTED', entityKind: 'Order', entityId: id, detailJson: { requestId: request.id, statusBefore: order.status } } });
       return request;
     });

@@ -138,6 +138,9 @@ model Region {
   tariffs PricingRule[]
   members RegionMembership[]
   carts Cart[]
+  vehiclePolicies VehiclePolicy[]
+  deliveryQuotes DeliveryQuote[]
+  dispatchJobs DispatchJob[]
   createdAt DateTime @default(now()) @db.Timestamptz(3)
 }
 
@@ -155,6 +158,7 @@ model User {
   rider Rider?
   cart Cart?
   cancellationRequests CancellationRequest[]
+  deliveryQuotes DeliveryQuote[]
   createdAt DateTime @default(now()) @db.Timestamptz(3)
   updatedAt DateTime @updatedAt @db.Timestamptz(3)
 }
@@ -175,6 +179,7 @@ model VendorBranch {
   regionId String
   region Region @relation(fields: [regionId], references: [id])
   label String
+  readyInSeconds Int?
   addressText String
   latitude Decimal @db.Decimal(10, 7)
   longitude Decimal @db.Decimal(10, 7)
@@ -195,6 +200,9 @@ model Product {
   stockQuantity Int @default(0)
   version Int @default(0)
   isApproved Boolean @default(false)
+  weightGrams Int?
+  volumeCm3 Int?
+  cargoClass String?
   cartItems CartItem[]
   orderItems OrderItem[]
   @@index([branchId, isAvailable])
@@ -208,12 +216,25 @@ model Rider {
   region Region @relation(fields: [regionId], references: [id])
   status RiderStatus @default(INACTIVE)
   vehicleType VehicleType
+  online Boolean @default(false)
+  locationConsentAt DateTime? @db.Timestamptz(3)
+  latitude Decimal? @db.Decimal(10, 7)
+  longitude Decimal? @db.Decimal(10, 7)
+  locationAt DateTime? @db.Timestamptz(3)
+  capacityWeightGrams Int?
+  capacityVolumeCm3 Int?
+  cargoClasses String[] @default([])
+  maxOrdersOverride Int?
+  cashLimitPiasters Int?
+  operationVersion Int @default(0)
   settlementCycle SettlementCycle @default(WEEKLY)
   deliveryTrips DeliveryTrip[]
   merchantPayments MerchantPayment[]
   returnCases ReturnCase[]
   settlements RiderSettlement[]
   ledgerEntries RiderLedgerEntry[]
+  dispatchOffers DispatchOffer[]
+  dispatchRoute DispatchRoute?
   @@index([regionId, status, vehicleType])
 }
 
@@ -223,6 +244,7 @@ model PricingRule {
   region Region @relation(fields: [regionId], references: [id])
   vehicleType VehicleType
   version Int
+  quotes DeliveryQuote[]
   basePiasters Int
   perStartedKmPiasters Int
   extraPickupPiasters Int
@@ -243,6 +265,12 @@ model Order {
   status OrderStatus @default(DRAFT)
   version Int @default(0)
   isSandbox Boolean @default(false)
+  quoteId String? @unique
+  deliveryBy DateTime? @db.Timestamptz(3)
+  locationConsentAt DateTime? @db.Timestamptz(3)
+  quote DeliveryQuote? @relation(fields: [quoteId], references: [id], onDelete: Restrict)
+  dispatchJob DispatchJob?
+  dispatchAssignment DispatchAssignment?
   paymentMethod PaymentMethod @default(CASH_ON_DELIVERY)
   paymentVerification VerificationStatus @default(PENDING)
   destinationText String
@@ -274,6 +302,7 @@ model VendorOrder {
   branch VendorBranch @relation(fields: [branchId], references: [id])
   status VendorOrderStatus @default(PENDING)
   version Int @default(0)
+  expectedReadyAt DateTime? @db.Timestamptz(3)
   itemTotalPiasters Int
   items OrderItem[]
   pickupStops DeliveryStop[]
@@ -293,6 +322,9 @@ model OrderItem {
   qty Int
   unitPricePiasters Int
   totalPiasters Int
+  weightGramsSnapshot Int?
+  volumeCm3Snapshot Int?
+  cargoClassSnapshot String?
 }
 
 model DeliveryTrip {
@@ -475,6 +507,7 @@ model Cart {
   region Region @relation(fields: [regionId], references: [id], onDelete: Restrict)
   version Int @default(0)
   items CartItem[]
+  quotes DeliveryQuote[]
   createdAt DateTime @default(now()) @db.Timestamptz(3)
   updatedAt DateTime @updatedAt @db.Timestamptz(3)
 }
@@ -488,4 +521,139 @@ model CartItem {
   observedUnitPricePiasters Int
   @@id([cartId, productId])
   @@index([productId])
+}
+
+enum DispatchJobState {
+  SINGLE
+  GROUP
+  ADMIN
+  ASSIGNED
+  FROZEN
+}
+
+enum DispatchOfferState {
+  OFFERED
+  ACCEPTED
+  REJECTED
+  EXPIRED
+  REVOKED
+}
+
+model VehiclePolicy {
+  id String @id @default(cuid())
+  regionId String
+  region Region @relation(fields: [regionId], references: [id], onDelete: Restrict)
+  vehicleType VehicleType
+  version Int @default(1)
+  maxOrders Int
+  maxWeightGrams Int
+  maxVolumeCm3 Int
+  cargoClasses String[]
+  incompatibleCargoPairs String[] @default([])
+  maxCashPiasters Int
+  maxDetourSeconds Int
+  maxDetourBps Int
+  maxReadyWaitSeconds Int
+  maxDeliverySeconds Int
+  offerTtlSeconds Int
+  groupSize Int
+  quoteTtlSeconds Int
+  locationMaxAgeSeconds Int
+  routeMaxAgeSeconds Int
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+  @@unique([regionId, vehicleType])
+}
+
+model DeliveryQuote {
+  id String @id @default(cuid())
+  customerId String
+  customer User @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  cartId String
+  cart Cart @relation(fields: [cartId], references: [id], onDelete: Restrict)
+  cartVersion Int
+  regionId String
+  region Region @relation(fields: [regionId], references: [id], onDelete: Restrict)
+  vehicleType VehicleType
+  fingerprint String
+  tariffId String
+  tariff PricingRule @relation(fields: [tariffId], references: [id], onDelete: Restrict)
+  order Order?
+  tariffVersion Int
+  policyVersion Int
+  routeMeters Int
+  routeSeconds Int
+  feePiasters Int
+  commissionBps Int
+  commissionPiasters Int
+  productsPiasters Int
+  snapshot Json
+  provider String
+  profile String
+  isMock Boolean
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  expiresAt DateTime @db.Timestamptz(3)
+  @@index([customerId, createdAt])
+}
+
+model DispatchJob {
+  id String @id @default(cuid())
+  orderId String @unique
+  order Order @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  regionId String
+  region Region @relation(fields: [regionId], references: [id], onDelete: Restrict)
+  state DispatchJobState @default(SINGLE)
+  version Int @default(0)
+  reason String
+  offers DispatchOffer[]
+  events DispatchEvent[]
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+  @@index([state, updatedAt])
+}
+
+model DispatchOffer {
+  id String @id @default(cuid())
+  jobId String
+  job DispatchJob @relation(fields: [jobId], references: [id], onDelete: Restrict)
+  riderId String
+  rider Rider @relation(fields: [riderId], references: [id], onDelete: Restrict)
+  state DispatchOfferState @default(OFFERED)
+  expiresAt DateTime @db.Timestamptz(3)
+  scoreSeconds Int
+  routeVersion Int
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  @@unique([jobId, riderId])
+  @@index([riderId, state])
+}
+
+model DispatchRoute {
+  id String @id @default(cuid())
+  riderId String @unique
+  rider Rider @relation(fields: [riderId], references: [id], onDelete: Restrict)
+  version Int @default(0)
+  isFrozen Boolean @default(false)
+  plan Json
+  assignments DispatchAssignment[]
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+}
+
+model DispatchAssignment {
+  id String @id @default(cuid())
+  orderId String @unique
+  order Order @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  routeId String
+  route DispatchRoute @relation(fields: [routeId], references: [id], onDelete: Restrict)
+  active Boolean @default(true)
+  acceptedAt DateTime @default(now()) @db.Timestamptz(3)
+  @@index([routeId, active])
+}
+
+model DispatchEvent {
+  id String @id @default(cuid())
+  jobId String
+  job DispatchJob @relation(fields: [jobId], references: [id], onDelete: Restrict)
+  actorId String?
+  action String
+  detail Json
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
 }

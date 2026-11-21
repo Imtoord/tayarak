@@ -2,7 +2,7 @@ import { BadRequestException, Body, Controller, ForbiddenException, Get, Injecta
 import { Prisma, UserRole, VendorCategory } from '@prisma/client';
 import { PrismaService } from '../database/prisma.service';
 import { AuthRequest, isAdmin, Principal } from '../identity/identity';
-import { coordinate, object, text } from '../validation';
+import { coordinate, integer, object, text } from '../validation';
 import { Mutations } from './mutations';
 import { branchScope, masterOrderScope } from '../commerce/access';
 import { OrderDiscoveryController, OrderDiscoveryService } from './order-discovery';
@@ -89,8 +89,9 @@ export class ManagementService {
   }
   async updateBranch(user: Principal, id: string, key: unknown, body: unknown) {
     this.admin(user);
-    const input = object(body, ['label', 'addressText', 'isActive', 'reason']);
+    const input = object(body, ['label', 'addressText', 'isActive', 'reason','readyInSeconds']);
     const data: Prisma.VendorBranchUpdateInput = {};
+    if (input.readyInSeconds !== undefined) data.readyInSeconds = integer(input.readyInSeconds,'readyInSeconds');
     if (input.label !== undefined) data.label = text(input.label, 'label');
     if (input.addressText !== undefined) data.addressText = text(input.addressText, 'addressText', 500);
     if (input.isActive !== undefined) {

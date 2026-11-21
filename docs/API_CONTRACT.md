@@ -1,4 +1,6 @@
-# HTTP API contracts — Phases 1 and 2
+# HTTP API contracts — Phases 1–3
+
+Phase 3 backend quote, tariff/policy, rider consent/capacity, hybrid offers and shared-route APIs are specified in [PHASE3.md](PHASE3.md). GraphHopper integration is adapter/protocol tested with mocks, not verified live. Default routing/dispatch remain disabled and live ordering remains 503; no Phase 4 money operation is enabled.
 
 Phase 2 catalog/cart/order/cancellation endpoints and DTOs are documented in [PHASE2.md](PHASE2.md). Live checkout remains 503 until Phase 3 validated quotes; sandbox order creation is restricted to explicit test mode and a dedicated test database. Order reads now include `version`, `isSandbox`, cancellation summaries and `deliveryQuote: null` / `finalCheckoutAvailable: false`; an unquoted default zero fee is not presented as a delivery price. Vendor-order reads include `version` for optimistic preparation updates.
 

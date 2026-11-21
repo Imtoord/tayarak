@@ -13,6 +13,13 @@ function canonical(value: unknown): string {
 @Injectable()
 export class Mutations {
   constructor(private readonly db: PrismaService) {}
+  async replay(actor: Principal, key: unknown, operation: string, body: unknown) {
+    if (typeof key !== 'string' || !/^[A-Za-z0-9_-]{8,128}$/.test(key)) throw new BadRequestException('Invalid Idempotency-Key');
+    const receipt = await this.db.mutationReceipt.findUnique({ where: { actorId_key: { actorId: actor.id, key } } });
+    if (!receipt) return null;
+    if (receipt.fingerprint !== createHash('sha256').update(operation + canonical(body)).digest('hex')) throw new ConflictException('Idempotency key reused for different input');
+    return receipt.result;
+  }
   async run(actor: Principal, key: unknown, operation: string, body: unknown, work: (tx: Prisma.TransactionClient) => Promise<unknown>) {
     if (typeof key !== 'string' || !/^[A-Za-z0-9_-]{8,128}$/.test(key)) throw new BadRequestException('Idempotency-Key must contain 8–128 letters, digits, _ or -');
     const fingerprint = createHash('sha256').update(operation + canonical(body)).digest('hex');

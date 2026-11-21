@@ -13,7 +13,7 @@ Build a secure, production-oriented, Egyptian Arabic-first multi-vendor hyperloc
 7. Customer default payment = CASH_ON_DELIVERY. Optional INSTAPAY/VODAFONE_CASH are **not marked verified** based on user-uploaded receipt alone; bank/wallet confirmation and reconciliation required.
 8. Refunds after cancellation are **conditional on actual accepted returns and recorded refund transfers**, with a dispute path for unavailable/refused returns. Some food/pharmacy items may be non-returnable; require jurisdiction-specific review before launch.
 9. No arbitrary minimum or maximum store count; routing/provider waypoint and vehicle capacity limits need explicit handling and tests.
-10. Operational pricing and driver eligibility are computed on the **server**. Never accept a client-supplied distance as trusted for a final quote. Real routes are **not implemented yet**.
+10. Operational pricing and driver eligibility are computed on the **server**. Never accept a client-supplied distance as trusted for a final quote. Phase 3 implements a road-provider adapter with mock protocol tests; **live routing has not been verified and live checkout remains blocked**.
 
 ## Execution discipline
 - Follow the current phase in `PLANS.md`. Implement small reviewable changes, no wholesale scaffold rewrite.

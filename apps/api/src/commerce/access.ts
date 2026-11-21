@@ -23,4 +23,4 @@ export async function managedBranch(db: Prisma.TransactionClient, user: Principa
 }
 
 export const activeBranch = { isActive: true, vendor: { isActive: true, category: { not: 'PHARMACY' as const } }, region: { isActive: true } } satisfies Prisma.VendorBranchWhereInput;
-export const productSelect = { id: true, branchId: true, name: true, pricePiasters: true, stockQuantity: true, isAvailable: true, isApproved: true, version: true } as const;
+export const productSelect = { id: true, branchId: true, name: true, pricePiasters: true, stockQuantity: true, isAvailable: true, isApproved: true, version: true, weightGrams: true, volumeCm3: true, cargoClass: true } as const;

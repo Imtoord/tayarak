@@ -18,6 +18,9 @@ required = [
     'apps/api/prisma/migrations/20261121000100_catalog_master_orders/migration.sql',
     'docs/PHASE2.md', 'docs/PHASE2_RESULTS.md',
     'apps/api/src/management/order-discovery.ts', 'apps/api/test/order-discovery.test.mjs',
+    'apps/api/src/logistics/logistics.module.ts', 'apps/api/src/logistics/routing.ts',
+    'apps/api/test/phase3.test.mjs', 'docs/PHASE3.md', 'docs/PHASE3_RESULTS.md',
+    'apps/api/prisma/migrations/20261121000200_pricing_hybrid_dispatch/migration.sql',
 ]
 missing = [name for name in required if not (root / name).is_file()]
 if missing:

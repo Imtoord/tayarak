@@ -5,6 +5,7 @@ import { text } from '../validation';
 import { CatalogService } from './catalog';
 import { CartService } from './cart';
 import { OrdersService } from './orders';
+import { LogisticsModule } from '../logistics/logistics.module';
 
 @Controller('api')
 class CommerceController {
@@ -28,5 +29,5 @@ class CommerceController {
   @Patch('vendor-orders/:id/status') transition(@Req() r: AuthRequest, @Param('id') id: string, @Body() body: unknown) { return this.orders.transition(r.principal, id, r.headers['idempotency-key'], body); }
 }
 
-@Module({ controllers: [CommerceController], providers: [CatalogService, CartService, OrdersService, Mutations] })
+@Module({ imports: [LogisticsModule], controllers: [CommerceController], providers: [CatalogService, CartService, OrdersService, Mutations] })
 export class CommerceModule {}

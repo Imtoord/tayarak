@@ -1,0 +1,239 @@
+import { ConflictException, Injectable, NotFoundException, OnModuleDestroy, OnModuleInit, ServiceUnavailableException } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
+import { PrismaService } from '../database/prisma.service';
+import { Principal } from '../identity/identity';
+import { Mutations } from '../management/mutations';
+import { integer, object, text } from '../validation';
+import { checkedMoney } from '../commerce/cart';
+import { regionAdmin, riderSelf, Tx } from './controls';
+import { Plan, roadPlan, RoadRouting, Stop } from './routing';
+
+const orderInclude = { region: true, vendorOrders: { include: { items: true, branch: { include: { vendor: true } } } }, cancellations: { where: { status: { in: ['REQUESTED','PROCESSING','DISPUTED'] as const } } }, quote: true } satisfies Prisma.OrderInclude;
+type WorkOrder = Prisma.OrderGetPayload<{ include: typeof orderInclude }>;
+interface Candidate { riderId: string; riderVersion: number; policyVersion: number; routeVersion: number; orderVersions: Record<string, number>; plan: Plan; score: number }
+const sandbox = () => process.env.NODE_ENV === 'test' && new URL(process.env.DATABASE_URL ?? 'file:///').pathname.endsWith('_test');
+function operational(order: WorkOrder) {
+  if (!order.quote || !order.locationConsentAt || !order.deliveryBy || !order.chosenVehicleType || (!order.isSandbox && process.env.LOGISTICS_DISPATCH_ENABLED !== 'true') || (order.isSandbox && !sandbox()) || (order.quote.isMock && !sandbox())) throw new ServiceUnavailableException('Verified quoted order and enabled dispatch boundary required');
+  if (!order.region.isActive || order.cancellations.length || !['PENDING_CONFIRMATION','CONFIRMED','PICKING_UP','OUT_FOR_DELIVERY'].includes(order.status)) throw new ConflictException('Order region unavailable, cancelled, closed or disputed');
+}
+const event = (tx: Tx, jobId: string, action: string, actorId: string | null, detail: Prisma.InputJsonValue) => tx.dispatchEvent.create({ data: { jobId, action, actorId, detail } });
+
+@Injectable()
+export class DispatchService implements OnModuleInit, OnModuleDestroy {
+  private timer?: ReturnType<typeof setInterval>;
+  private ticking = false;
+  constructor(private readonly db: PrismaService, private readonly routing: RoadRouting, private readonly mutations: Mutations) {}
+  onModuleInit() {
+    if (process.env.NODE_ENV !== 'test' && process.env.DISPATCH_WORKER_ENABLED === 'true') { this.timer = setInterval(() => { void this.tickSystem().catch(() => { /* durable jobs remain retryable; no URLs/GPS in logs */ }); }, 5000); this.timer.unref(); }
+  }
+  onModuleDestroy() { if (this.timer) clearInterval(this.timer); }
+
+  async candidate(orderId: string, riderId: string): Promise<Candidate> {
+    const order = await this.db.order.findUnique({ where: { id: orderId }, include: orderInclude });
+    if (!order) throw new NotFoundException(); operational(order);
+    const rider = await this.db.rider.findUnique({ where: { id: riderId }, include: { user: true, dispatchRoute: { include: { assignments: { where: { active: true }, include: { order: { include: orderInclude } } } } } } });
+    const policy = await this.db.vehiclePolicy.findUnique({ where: { regionId_vehicleType: { regionId: order.regionId, vehicleType: order.chosenVehicleType! } } });
+    const now = Date.now();
+    if (!rider || !policy || !rider.user.isActive || rider.user.role !== 'RIDER' || rider.status !== 'ACTIVE' || !rider.online || rider.regionId !== order.regionId || rider.vehicleType !== order.chosenVehicleType || !rider.locationConsentAt || !rider.locationAt || now-rider.locationAt.valueOf() > policy.locationMaxAgeSeconds*1000 || rider.latitude === null || rider.longitude === null || rider.capacityWeightGrams === null || rider.capacityVolumeCm3 === null || rider.cashLimitPiasters === null || !rider.cargoClasses.length || rider.dispatchRoute?.isFrozen) throw new ConflictException('Rider not eligible');
+    const active = rider.dispatchRoute?.assignments ?? [];
+    const existing = active.map(a => a.order);
+    if (active.length >= (rider.maxOrdersOverride ?? policy.maxOrders) || active.some(a => a.orderId === orderId) || await this.db.dispatchAssignment.count({ where: { orderId, active: true } })) throw new ConflictException('Rider/order assignment limit');
+    const custody = await this.db.merchantPayment.count({ where: { vendorOrder: { orderId }, OR: [{ paidAt: { not: null } }, { status: { in: ['PAID','PARTIALLY_REFUNDED','REFUNDED','DISPUTED'] } }] } });
+    if (custody || order.vendorOrders.some(v => ['PICKED_UP','RETURN_REQUESTED','RETURNED'].includes(v.status))) throw new ConflictException('Paid or collected goods require reviewed chain of custody');
+    let cash = [...existing,order].reduce((sum,o) => checkedMoney(sum+o.productsTotalPiasters),0);
+    const olderPayments = await this.db.merchantPayment.findMany({ where: { riderId, vendorOrder: { orderId: { notIn: [...existing.map(o => o.id),orderId] } }, OR: [{ paidAt: { not: null } }, { status: { not: 'UNPAID' } }] }, include: { returns: { include: { refunds: true } } } });
+    for (const p of olderPayments) cash = checkedMoney(cash + Math.max(0,p.amountPiasters-p.returns.reduce((s,r) => s+r.refunds.reduce((t,f) => t+f.amountPiasters,0),0)));
+    if (cash > Math.min(policy.maxCashPiasters,rider.cashLimitPiasters)) throw new ConflictException('Cash exposure limit');
+    let initialWeight = 0, initialVolume = 0;
+    const cargo = new Set<string>(); const orderVersions: Record<string,number> = {};
+    const build = (orders: WorkOrder[]): Stop[] => orders.flatMap(o => {
+      operational(o); if (o.regionId !== order.regionId || o.chosenVehicleType !== rider.vehicleType) throw new ConflictException('Incompatible batch region/vehicle');
+      orderVersions[o.id] = o.version;
+      let weight = 0, volume = 0; const pickups: Stop[] = [];
+      for (const child of o.vendorOrders) {
+        if (!['PENDING','ACCEPTED','PREPARING','READY','PICKED_UP'].includes(child.status)) throw new ConflictException('Unsafe child state');
+        let w = 0, v = 0;
+        if (!child.items.length) throw new ConflictException('Unknown cargo');
+        for (const item of child.items) {
+          if (!item.weightGramsSnapshot || !item.volumeCm3Snapshot || !item.cargoClassSnapshot || !rider.cargoClasses.includes(item.cargoClassSnapshot) || !policy.cargoClasses.includes(item.cargoClassSnapshot)) throw new ConflictException('Cargo not approved for vehicle');
+          w = checkedMoney(w+item.qty*item.weightGramsSnapshot); v = checkedMoney(v+item.qty*item.volumeCm3Snapshot); cargo.add(item.cargoClassSnapshot);
+        }
+        weight += w; volume += v;
+        if (child.status === 'PICKED_UP') { initialWeight += w; initialVolume += v; continue; }
+        if (!child.branch.isActive || !child.branch.vendor.isActive) throw new ConflictException('Pickup branch unavailable');
+        if (!child.expectedReadyAt) throw new ConflictException('Unknown vendor readiness');
+        // Read coordinates from the immutable quote, not mutable branch addresses.
+        const q = o.quote!.snapshot as unknown as { plan: { stops: Stop[] } };
+        const point = q.plan.stops.find(s => s.kind === 'PICKUP' && s.key === child.branchId);
+        if (!point || point.lat !== Number(child.branch.latitude) || point.lng !== Number(child.branch.longitude)) throw new ConflictException('Missing or changed quoted pickup');
+        pickups.push({ key: child.id, vendorOrderId: child.id, orderId: o.id, kind: 'PICKUP', lat: point.lat, lng: point.lng, weightGrams: w, volumeCm3: v, readyAt: child.status === 'READY' ? now : child.expectedReadyAt.valueOf(), deadline: o.deliveryBy!.valueOf() });
+      }
+      return [...pickups,{ key: o.id, orderId: o.id, kind: 'DROPOFF' as const, lat: Number(o.destinationLat), lng: Number(o.destinationLng), weightGrams: weight, volumeCm3: volume, readyAt: now, deadline: o.deliveryBy!.valueOf() }];
+    });
+    const existingStops = build(existing), existingWeight = initialWeight, existingVolume = initialVolume;
+    const newStops = build([order]);
+    if (policy.incompatibleCargoPairs.some(pair => pair.split(':').every(c => cargo.has(c)))) throw new ConflictException('Incompatible batch cargo');
+    const limits = { maxWeightGrams: Math.min(policy.maxWeightGrams,rider.capacityWeightGrams), maxVolumeCm3: Math.min(policy.maxVolumeCm3,rider.capacityVolumeCm3), maxReadyWaitSeconds: policy.maxReadyWaitSeconds };
+    const start = { lat: Number(rider.latitude), lng: Number(rider.longitude) };
+    const baseline = existingStops.length ? await roadPlan(this.routing,existingStops,rider.vehicleType,limits,now,start,existingWeight,existingVolume) : null;
+    const plan = await roadPlan(this.routing,[...existingStops,...newStops],rider.vehicleType,limits,now,start,initialWeight,initialVolume);
+    if (baseline) for (const stop of existingStops.filter(s => s.kind === 'DROPOFF')) {
+      const delay = Math.max(0,Math.ceil((plan.arrivals[stop.key]-baseline.arrivals[stop.key])/1000));
+      if (delay > policy.maxDetourSeconds || delay*10000 > Math.max(1,(baseline.arrivals[stop.key]-now)/1000)*policy.maxDetourBps) throw new ConflictException('Existing delivery detour limit');
+    }
+    const firstPickup = plan.stops.find(s => s.orderId === orderId && s.kind === 'PICKUP');
+    if (!firstPickup) throw new ConflictException('No new pickups');
+    return { riderId, riderVersion: rider.operationVersion, policyVersion: policy.version, routeVersion: rider.dispatchRoute?.version ?? 0, orderVersions, plan, score: Math.ceil((plan.arrivals[firstPickup.key]-now)/1000) };
+  }
+
+  private async orderAccess(user: Principal, orderId: string) {
+    const order = await this.db.order.findUnique({ where: { id: orderId } }); if (!order) throw new NotFoundException();
+    await regionAdmin(this.db,user,order.regionId); return order;
+  }
+  async match(user: Principal, orderId: string, key: unknown, body: unknown) {
+    const order = await this.orderAccess(user,orderId); const input = object(body,['reason']); const reason = text(input.reason,'reason',500);
+    const job = await this.mutations.run(user,key,`dispatch:${orderId}:match`,body,async tx => {
+      await regionAdmin(tx,user,order.regionId);
+      const target = await tx.order.findUniqueOrThrow({ where: { id: orderId }, include: orderInclude }); operational(target);
+      if (await tx.dispatchAssignment.count({ where: { orderId, active: true } })) throw new ConflictException('Already assigned; automatic transfers prohibited');
+      const existing = await tx.dispatchJob.findUnique({ where: { orderId } });
+      if (existing) { await event(tx,existing.id,'MATCH_REQUESTED',user.id,{ reason }); return existing; }
+      const created = await tx.dispatchJob.create({ data: { orderId, regionId: order.regionId, reason } });
+      await event(tx,created.id,'MATCH_REQUESTED',user.id,{ reason }); return created;
+    }) as { id: string };
+    await this.advance(job.id); return this.jobSummary(job.id);
+  }
+  private async jobSummary(id: string) { return this.db.dispatchJob.findUniqueOrThrow({ where: { id }, include: { offers: { orderBy: { createdAt: 'asc' } }, events: { orderBy: { createdAt: 'asc' } } } }); }
+  async advance(id: string) {
+    const job = await this.db.dispatchJob.findUnique({ where: { id }, include: { offers: true, order: { include: orderInclude } } });
+    if (!job || ['ASSIGNED','FROZEN'].includes(job.state)) return;
+    if (job.order.cancellations.length) { await this.db.$transaction(async tx => { await tx.dispatchJob.update({ where: { id }, data: { state: 'FROZEN', version: { increment: 1 } } }); await tx.dispatchOffer.updateMany({ where: { jobId: id, state: 'OFFERED' }, data: { state: 'REVOKED' } }); }); return; }
+    const now = new Date();
+    if (job.offers.some(o => o.state === 'OFFERED' && o.expiresAt > now)) return;
+    const policy = await this.db.vehiclePolicy.findUnique({ where: { regionId_vehicleType: { regionId: job.regionId, vehicleType: job.order.chosenVehicleType! } } });
+    if (!policy) return;
+    const stage = job.offers.length === 0 ? 'SINGLE' : job.state === 'SINGLE' ? 'GROUP' : 'ADMIN';
+    const ranked: Candidate[] = [];
+    if (stage !== 'ADMIN') {
+      const riders = await this.db.rider.findMany({ where: { regionId: job.regionId, vehicleType: job.order.chosenVehicleType!, status: 'ACTIVE', online: true, id: { notIn: job.offers.map(o => o.riderId) } } });
+      for (const r of riders) try { ranked.push(await this.candidate(job.orderId,r.id)); } catch { /* fail closed; record no coordinates/provider errors */ }
+      ranked.sort((a,b) => a.score-b.score || a.plan.seconds-b.plan.seconds || a.riderId.localeCompare(b.riderId));
+    }
+    await this.db.$transaction(async tx => {
+      await tx.$queryRaw`SELECT id FROM "DispatchJob" WHERE id=${id} FOR UPDATE`;
+      const current = await tx.dispatchJob.findUniqueOrThrow({ where: { id }, include: { order: { include: orderInclude } } });
+      if (current.version !== job.version || ['ASSIGNED','FROZEN'].includes(current.state) || current.order.cancellations.length) return;
+      const expiring = await tx.dispatchOffer.findMany({ where: { jobId: id, state: 'OFFERED', expiresAt: { lte: now } }, select: { id: true } });
+      const expired = await tx.dispatchOffer.updateMany({ where: { jobId: id, state: 'OFFERED', expiresAt: { lte: now } }, data: { state: 'EXPIRED' } });
+      if (expired.count) await event(tx,id,'OFFERS_EXPIRED',null,{ count: expired.count, offerIds: expiring.map(o => o.id) });
+      const chosen = ranked.slice(0,stage === 'SINGLE' ? 1 : policy.groupSize);
+      const state = stage === 'ADMIN' || !chosen.length ? 'ADMIN' : stage;
+      await tx.dispatchJob.update({ where: { id }, data: { state, version: { increment: 1 } } });
+      for (const r of chosen) await tx.dispatchOffer.create({ data: { jobId: id, riderId: r.riderId, expiresAt: new Date(Date.now()+policy.offerTtlSeconds*1000), scoreSeconds: r.score, routeVersion: r.routeVersion } });
+      await event(tx,id,state === 'ADMIN' ? 'ADMIN_ASSISTANCE_REQUIRED' : 'OFFERS_CREATED',null,{ stage: state, candidateCount: chosen.length, riderIds: chosen.map(c => c.riderId), failure: !chosen.length ? 'NO_SAFE_CANDIDATES_OR_ROUTING' : null });
+    });
+  }
+  async reject(user: Principal, id: string, key: unknown, body: unknown) {
+    const r = await riderSelf(this.db,user); const input = object(body,['reason']); const reason = text(input.reason,'reason',500);
+    const offer = await this.db.dispatchOffer.findFirst({ where: { id, riderId: r.id } }); if (!offer) throw new NotFoundException();
+    await this.mutations.run(user,key,`offer:${id}:reject`,body,async tx => {
+      if ((await tx.dispatchOffer.updateMany({ where: { id, riderId: r.id, state: 'OFFERED', expiresAt: { gt: new Date() } }, data: { state: 'REJECTED' } })).count !== 1) throw new ConflictException('Offer no longer open');
+      await event(tx,offer.jobId,'OFFER_REJECTED',user.id,{ offerId: id, reason }); return { rejected: true };
+    });
+    await this.advance(offer.jobId); return { rejected: true };
+  }
+  async accept(user: Principal, id: string, key: unknown, body: unknown) {
+    const r = await riderSelf(this.db,user); object(body,[]);
+    const offer = await this.db.dispatchOffer.findFirst({ where: { id, riderId: r.id }, include: { job: true } }); if (!offer) throw new NotFoundException();
+    if (offer.state !== 'OFFERED' || offer.expiresAt <= new Date()) return this.mutations.run(user,key,`offer:${id}:accept`,body,async () => { throw new ConflictException('Offer expired or closed'); });
+    const candidate = await this.candidate(offer.job.orderId,r.id);
+    return this.assign(user,key,`offer:${id}:accept`,body,offer.id,offer.jobId,candidate);
+  }
+  private async assign(user: Principal, key: unknown, operation: string, body: unknown, offerId: string, jobId: string, proposal: Candidate) {
+    return this.mutations.run(user,key,operation,body,async tx => {
+      for (const id of Object.keys(proposal.orderVersions).sort()) await tx.$queryRaw`SELECT id FROM "Order" WHERE id=${id} FOR UPDATE`;
+      await tx.$queryRaw`SELECT id FROM "Rider" WHERE id=${proposal.riderId} FOR UPDATE`;
+      const offer = await tx.dispatchOffer.findUniqueOrThrow({ where: { id: offerId }, include: { job: { include: { order: { include: orderInclude } } } } });
+      const rider = await tx.rider.findUniqueOrThrow({ where: { id: proposal.riderId }, include: { user: true } });
+      const policy = await tx.vehiclePolicy.findUniqueOrThrow({ where: { regionId_vehicleType: { regionId: rider.regionId, vehicleType: rider.vehicleType } } });
+      const route = await tx.dispatchRoute.findUnique({ where: { riderId: rider.id }, include: { assignments: { where: { active: true } } } });
+      if (offer.state !== 'OFFERED' || offer.expiresAt <= new Date() || ['FROZEN','ASSIGNED'].includes(offer.job.state) || rider.userId !== user.id || !rider.user.isActive || rider.user.role !== 'RIDER' || rider.status !== 'ACTIVE' || !rider.online || !rider.locationConsentAt || !rider.locationAt || Date.now()-rider.locationAt.valueOf() > policy.locationMaxAgeSeconds*1000 || rider.operationVersion !== proposal.riderVersion || policy.version !== proposal.policyVersion || (route?.version ?? 0) !== proposal.routeVersion || route?.isFrozen || (route?.assignments.length ?? 0) >= (rider.maxOrdersOverride ?? policy.maxOrders) || Date.now()-proposal.plan.road.obtainedAt > policy.routeMaxAgeSeconds*1000) throw new ConflictException('Offer, rider, route or policy changed; rematch');
+      const activeIds = [...(route?.assignments.map(a => a.orderId) ?? []),offer.job.orderId].sort();
+      if (JSON.stringify(activeIds) !== JSON.stringify(Object.keys(proposal.orderVersions).sort())) throw new ConflictException('Batch changed');
+      const orders: WorkOrder[] = [];
+      for (const id of activeIds) {
+        const o = await tx.order.findUniqueOrThrow({ where: { id }, include: orderInclude }); operational(o);
+        if (o.version !== proposal.orderVersions[id]) throw new ConflictException('Order readiness changed');
+        const quotedStops = (o.quote!.snapshot as unknown as { plan: { stops: Stop[] } }).plan.stops;
+        for (const child of o.vendorOrders.filter(c => c.status !== 'PICKED_UP')) {
+          const point = quotedStops.find(s => s.kind === 'PICKUP' && s.key === child.branchId);
+          if (!child.branch.isActive || !child.branch.vendor.isActive || !point || point.lat !== Number(child.branch.latitude) || point.lng !== Number(child.branch.longitude)) throw new ConflictException('Pickup location or availability changed');
+        }
+        orders.push(o);
+      }
+      let cash = orders.reduce((s,o) => checkedMoney(s+o.productsTotalPiasters),0);
+      const paid = await tx.merchantPayment.findMany({ where: { riderId: rider.id, vendorOrder: { orderId: { notIn: activeIds } }, OR: [{ paidAt: { not: null } }, { status: { not: 'UNPAID' } }] }, include: { returns: { include: { refunds: true } } } });
+      for (const p of paid) cash = checkedMoney(cash+Math.max(0,p.amountPiasters-p.returns.reduce((s,r) => s+r.refunds.reduce((a,f) => a+f.amountPiasters,0),0)));
+      if (cash > Math.min(policy.maxCashPiasters,rider.cashLimitPiasters ?? 0)) throw new ConflictException('Cash exposure changed');
+      if (await tx.dispatchAssignment.count({ where: { orderId: offer.job.orderId, active: true } })) throw new ConflictException('Order already assigned');
+      if (await tx.merchantPayment.count({ where: { vendorOrder: { orderId: offer.job.orderId }, OR: [{ paidAt: { not: null } }, { status: { not: 'UNPAID' } }] } })) throw new ConflictException('Custody review required');
+      const saved = await tx.dispatchRoute.upsert({ where: { riderId: rider.id }, create: { riderId: rider.id, plan: JSON.parse(JSON.stringify(proposal.plan)) }, update: { plan: JSON.parse(JSON.stringify(proposal.plan)), version: { increment: 1 } } });
+      await tx.dispatchAssignment.upsert({ where: { orderId: offer.job.orderId }, create: { orderId: offer.job.orderId, routeId: saved.id }, update: { routeId: saved.id, active: true, acceptedAt: new Date() } });
+      await tx.dispatchOffer.update({ where: { id: offerId }, data: { state: 'ACCEPTED' } });
+      await tx.dispatchOffer.updateMany({ where: { jobId, state: 'OFFERED', id: { not: offerId } }, data: { state: 'REVOKED' } });
+      await tx.dispatchJob.update({ where: { id: jobId }, data: { state: 'ASSIGNED', version: { increment: 1 } } });
+      await event(tx,jobId,'RIDER_ACCEPTED_ASSIGNMENT',user.id,{ routeId: saved.id, riderId: rider.id, additionalOrder: activeIds.length > 1 });
+      return { routeId: saved.id, orderId: offer.job.orderId, activeMasterOrderCount: activeIds.length };
+    });
+  }
+  async manual(user: Principal, id: string, key: unknown, body: unknown) {
+    const job = await this.db.dispatchJob.findUnique({ where: { id }, include: { offers: true } }); if (!job) throw new NotFoundException();
+    await regionAdmin(this.db,user,job.regionId); const input = object(body,['riderId','reason']); const riderId = text(input.riderId,'riderId',64), reason = text(input.reason,'reason',500);
+    const plan = await this.candidate(job.orderId,riderId);
+    return this.mutations.run(user,key,`dispatch:${id}:manual-offer`,body,async tx => {
+      await regionAdmin(tx,user,job.regionId);
+      const current = await tx.dispatchJob.findUniqueOrThrow({ where: { id }, include: { order: { include: orderInclude } } }); operational(current.order);
+      if (['ASSIGNED','FROZEN'].includes(current.state)) throw new ConflictException('Job not available');
+      const policy = await tx.vehiclePolicy.findUniqueOrThrow({ where: { regionId_vehicleType: { regionId: job.regionId, vehicleType: current.order.chosenVehicleType! } } });
+      await tx.dispatchOffer.updateMany({ where: { jobId: id, state: 'OFFERED' }, data: { state: 'REVOKED' } });
+      const offer = await tx.dispatchOffer.upsert({ where: { jobId_riderId: { jobId: id, riderId } }, create: { jobId: id, riderId, scoreSeconds: plan.score, routeVersion: plan.routeVersion, expiresAt: new Date(Date.now()+policy.offerTtlSeconds*1000) }, update: { state: 'OFFERED', scoreSeconds: plan.score, routeVersion: plan.routeVersion, expiresAt: new Date(Date.now()+policy.offerTtlSeconds*1000) } });
+      await tx.dispatchJob.update({ where: { id }, data: { state: 'ADMIN', version: { increment: 1 } } });
+      await event(tx,id,'ADMIN_OFFER_CREATED',user.id,{ offerId: offer.id, reason }); return { offerId: offer.id, requiresRiderAcceptance: true };
+    });
+  }
+  async self(user: Principal) {
+    const rider = await riderSelf(this.db,user);
+    const route = await this.db.dispatchRoute.findUnique({ where: { riderId: rider.id }, include: { assignments: { where: { active: true }, select: { orderId: true } } } });
+    const offers = await this.db.dispatchOffer.findMany({ where: { riderId: rider.id, state: 'OFFERED', expiresAt: { gt: new Date() }, job: { state: { notIn: ['ASSIGNED','FROZEN'] }, order: { cancellations: { none: { status: { in: ['REQUESTED','PROCESSING','DISPUTED'] } } } } } }, select: { id: true, expiresAt: true, scoreSeconds: true, job: { select: { orderId: true } } } });
+    return { rider, activeMasterOrderCount: route?.assignments.length ?? 0, route, offers };
+  }
+  async monitor(user: Principal, regionId: string) {
+    await regionAdmin(this.db,user,regionId);
+    return this.db.dispatchJob.findMany({ where: { regionId }, take: 100, orderBy: { updatedAt: 'desc' }, include: { offers: true, events: { take: 20, orderBy: { createdAt: 'desc' } } } });
+  }
+  async riders(user: Principal, regionId: string) {
+    await regionAdmin(this.db,user,regionId);
+    const rows = await this.db.rider.findMany({ where: { regionId }, take: 100, include: { dispatchRoute: { select: { isFrozen: true, _count: { select: { assignments: { where: { active: true } } } } } } } });
+    const policies = await this.db.vehiclePolicy.findMany({ where: { regionId } });
+    return rows.map(r => {
+      const age = policies.find(p => p.vehicleType === r.vehicleType)?.locationMaxAgeSeconds ?? 0;
+      const locationFresh = !!r.locationConsentAt && !!r.locationAt && Date.now()-r.locationAt.valueOf() <= age*1000;
+      return { ...r, locationFresh, latitude: locationFresh ? r.latitude : null, longitude: locationFresh ? r.longitude : null, activeMasterOrderCount: r.dispatchRoute?._count.assignments ?? 0 };
+    });
+  }
+  async tick(user: Principal, regionId: string) { await regionAdmin(this.db,user,regionId); await this.tickSystem(regionId); return { processed: true }; }
+  private async tickSystem(regionId?: string) {
+    if (this.ticking) return; this.ticking = true;
+    try {
+      const jobs = await this.db.dispatchJob.findMany({ where: { ...(regionId ? { regionId } : {}), state: { in: ['SINGLE','GROUP'] }, offers: { none: { state: 'OFFERED', expiresAt: { gt: new Date() } } } }, take: 100, orderBy: { updatedAt: 'asc' } });
+      for (const job of jobs) try { await this.advance(job.id); } catch { /* retryable job, no unsafe assignment */ }
+      const expiredManual = await this.db.dispatchJob.findMany({ where: { ...(regionId ? { regionId } : {}), state: 'ADMIN', offers: { some: { state: 'OFFERED', expiresAt: { lte: new Date() } } } }, take: 100 });
+      for (const job of expiredManual) await this.db.$transaction(async tx => {
+        const changed = await tx.dispatchOffer.updateMany({ where: { jobId: job.id, state: 'OFFERED', expiresAt: { lte: new Date() } }, data: { state: 'EXPIRED' } });
+        if (changed.count) await event(tx,job.id,'ADMIN_OFFER_EXPIRED',null,{ count: changed.count });
+      });
+      await this.db.rider.updateMany({ where: { ...(regionId ? { regionId } : {}), locationAt: { lt: new Date(Date.now()-86400000) } }, data: { latitude: null, longitude: null, locationAt: null, online: false, operationVersion: { increment: 1 } } });
+      await this.db.deliveryQuote.deleteMany({ where: { ...(regionId ? { regionId } : {}), expiresAt: { lt: new Date(Date.now()-86400000) }, order: null } });
+    } finally { this.ticking = false; }
+  }
+}
