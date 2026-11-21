@@ -1,3 +1,4 @@
+import 'package:tayarak_api/notifications_screen.dart';
 import 'package:tayarak_api/chat_screen.dart';
 
 import 'dart:async';
@@ -234,6 +235,16 @@ class _ConnectedRiderState extends State<ConnectedRider>
             )
           else ...[
             const SizedBox(height: 16),
+            OutlinedButton.icon(
+              onPressed: () => Navigator.push(
+                context,
+                MaterialPageRoute<void>(
+                  builder: (_) => NotificationsScreen(api: api),
+                ),
+              ),
+              icon: const Icon(Icons.notifications_outlined),
+              label: const Text('إشعارات الطلبات'),
+            ),
             Text(
               'أهلاً ${api.identity!.name}',
               style: const TextStyle(fontSize: 23, fontWeight: FontWeight.bold),

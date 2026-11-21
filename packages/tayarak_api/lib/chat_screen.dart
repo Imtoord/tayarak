@@ -198,6 +198,46 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     }
   }
 
+  Future<void> safety(Future<void> Function() action) async {
+    if (busy) {
+      return;
+    }
+    setState(() {
+      busy = true;
+      error = null;
+    });
+    var success = false;
+    try {
+      await action();
+      success = true;
+    } on ApiException catch (e) {
+      if (mounted) {
+        setState(() {
+          error = e.message;
+          if ([401, 403, 404, 503].contains(e.status)) {
+            messages = [];
+            allowed = false;
+          }
+        });
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          error = 'تعذّر تأكيد الخطوة. حدّث البيانات قبل المحاولة.';
+        });
+      }
+    } finally {
+      if (mounted) {
+        setState(() {
+          busy = false;
+        });
+      }
+    }
+    if (mounted && success) {
+      await load();
+    }
+  }
+
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
@@ -228,6 +268,35 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         ),
         if (busy) const LinearProgressIndicator(),
         if (allowed) Text('رسائل غير مقروءة: $unread'),
+        if (allowed)
+          Wrap(
+            children: [
+              TextButton(
+                onPressed: busy
+                    ? null
+                    : () => safety(
+                        () => widget.api.blockChat(
+                          widget.orderId,
+                          widget.channel,
+                          true,
+                        ),
+                      ),
+                child: const Text('حظر الإرسال في المحادثة'),
+              ),
+              TextButton(
+                onPressed: busy
+                    ? null
+                    : () => safety(
+                        () => widget.api.blockChat(
+                          widget.orderId,
+                          widget.channel,
+                          false,
+                        ),
+                      ),
+                child: const Text('إلغاء حظري للمحادثة'),
+              ),
+            ],
+          ),
         if (error != null)
           Text(
             error!,
@@ -259,6 +328,20 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                         : 'العميل',
                   ),
                   Text(text(row['body'])),
+                  if (row['mine'] != true)
+                    TextButton(
+                      onPressed: busy
+                          ? null
+                          : () => safety(
+                              () => widget.api.reportChat(
+                                widget.orderId,
+                                widget.channel,
+                                text(row['id']),
+                                'بلاغ عن إساءة في رسالة • مراجعة مطلوبة',
+                              ),
+                            ),
+                      child: const Text('الإبلاغ عن الرسالة'),
+                    ),
                   Text(
                     'توقيت القاهرة: ${text(row['createdAtCairo'])}',
                     style: const TextStyle(fontSize: 11),

@@ -1,3 +1,4 @@
+import 'package:tayarak_api/notifications_screen.dart';
 import 'package:tayarak_api/chat_screen.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tayarak_api/tayarak_api.dart';
@@ -172,6 +173,16 @@ class _CustomerAccountState extends State<CustomerAccount> with ApiWork {
         )
       else ...[
         const SizedBox(height: 20),
+        OutlinedButton.icon(
+          onPressed: () => Navigator.push(
+            context,
+            MaterialPageRoute<void>(
+              builder: (_) => NotificationsScreen(api: widget.api),
+            ),
+          ),
+          icon: const Icon(Icons.notifications_outlined),
+          label: const Text('إشعارات الطلبات'),
+        ),
         Text(
           'أهلاً ${widget.api.identity!.name}',
           style: const TextStyle(fontSize: 23, fontWeight: FontWeight.bold),

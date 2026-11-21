@@ -37,3 +37,11 @@ Read state JSON, `git status -sb`, `git fetch origin`, verify actual main/PRs ag
 Boundary refinement: ship B2c chat-related backend first, then its B2d UI while review runs. Return immediately to B2c non-chat order/dispatch events and retention controls; these remain explicitly pending, ahead of finance C. This keeps each diff reviewable without skipping required work.
 
 Safe checkpoint: backend commit `be8237d` pushed, PR #10 open against main; temporary first-push connection failure resolved on one retry. Issue #4 updated. Next: create `codex/b2d-notification-interfaces` stacked on #10 and implement the participant inbox/safety and support UI immediately. No owner merge assumed.
+
+## B2d initial local completion
+
+Branch `codex/b2d-notification-interfaces` stacked on PR #10 `e94843b` (backend and Flutter CI verified green; earlier connector transport error resolved). 113 local tests passed: 77 API/provider/PostgreSQL, 8 domain, 9 web, 8 shared Dart/widgets, 5 customer, 6 rider. API/admin builds, workspace lint, all Flutter analyze, both release web builds (Wasm compile dry runs only), frozen locks and format/repo/diff checks passed. Focused HTTP alias and concurrent moderation checks passed. Running smoke passed 42 Next/API checks; all fixture sessions logged out and graceful cleanup removed owned rows/marker. No new schema/migration. Flutter null-aware-element lint was fixed and rerun successfully.
+
+Changed files: shared API/chat/notifications screen and notification widget test; customer/rider account links; merchant inbox/chat/page, new support page, root link; merchant safety controller aliases and HTTP tests; running smoke script; NOTIFICATION_INTERFACES.md and trackers. No fresh browser/device capture (tools/SDK unavailable). No external service calls.
+
+Next after opening B2d PR: immediately branch for remaining B2c non-chat order/dispatch/readiness events and controlled retention, with event-specific recipient checks, then extend inbox navigation and continue C–G. These remain pending and are not implied by the chat notice UI. Run future Flutter release builds sequentially on this host to reduce observed compilation resource contention; never treat compile contention as a measured production API benchmark.
