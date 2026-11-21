@@ -1,8 +1,12 @@
 # Implementation plan — source of truth for Codex
 
-## Current phase: **Phase 3 — Vehicle Pricing, Road Routing & Smart Hybrid Multi-Order Dispatch** (backend implemented; review pending, 2026-11-21)
+## Current work: **Master plan Slice A — visual and map simulation foundation** (review increment, 2026-11-21)
 
-Started from latest main `3850b00`, including merged Phase 2 and order discovery. Only Phase 3 is implemented on `codex/phase-3-pricing-hybrid-dispatch`; no automatic merge and no Phase 4 work.
+Phase 3 was merged in PR #3 (`ab4cee1`); latest main at start was `16c3538`. Execute the remaining assignment in review-sized slices per [master execution plan](docs/MASTER_EXECUTION_PLAN.md). Slice A's first increment adds Flutter customer/rider Android+web projects, reference-based customer home and offline interactive map simulations in rider/admin. See [scope, validation and continuation](docs/SLICE_A.md). Live checkout, finance, real GPS clients and production deployment remain off. Authenticated map synchronization/Directions and Android device checks remain outstanding; do not claim the entire Slice A or master plan complete.
+
+## Phase 3 — Vehicle Pricing, Road Routing & Smart Hybrid Multi-Order Dispatch (merged)
+
+Started from main `3850b00`, including merged Phase 2 and order discovery. Its backend implementation is merged; no Phase 4 financial workflow has been enabled.
 
 ### Phase 3 scope and verification
 1. Four vehicle classes, explicit road-provider abstraction and GraphHopper adapter; fail closed on unreliable data. Optimize unlimited-vendor pickup plans with a documented heuristic and provider matrix blocking.

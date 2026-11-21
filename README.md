@@ -1,6 +1,6 @@
 # طيارك | Tayarak — Codex Starter Repository
 
-**Status:** Phase 3 backend pricing and hybrid dispatch foundation (not a launched product). Includes catalog/master orders, immutable road quotes, vehicle policies, consented rider controls, explicit dispatch offers and shared routes. **Live customer checkout remains blocked pending verified routing and operational safeguards.** The admin UI is a static shell; customer and rider apps are **not built yet**. See [setup](docs/DATABASE.md), [Phase 3 API and boundaries](docs/PHASE3.md) and [verification results](docs/PHASE3_RESULTS.md).
+**Status:** Phase 3 backend plus the first Slice A visual/demo increment (not a launched product). Customer Flutter RTL home and rider/admin interactive **synthetic** map demos now run independently of the API. **Live customer checkout remains blocked pending verified routing and operational safeguards.** See [Slice A run commands, evidence and limitations](docs/SLICE_A.md), [master execution plan](docs/MASTER_EXECUTION_PLAN.md), [database setup](docs/DATABASE.md) and [Phase 3 boundaries](docs/PHASE3.md). Server-connected mobile journeys, real route geometry, merchant UI and money flows remain planned.
 
 An Egyptian hyperlocal platform starting in **one configurable markaz** (not hard-coded to a particular city), designed to expand to more centers. One customer checkout may include items from **any number of vendors**: restaurants, pharmacies, groceries, bakeries, and others.
 
@@ -18,7 +18,7 @@ An Egyptian hyperlocal platform starting in **one configurable markaz** (not har
 ## Stack (starter assumptions)
 - API: Node.js 22+, NestJS 11, TypeScript; PostgreSQL + Prisma 6; Redis/BullMQ to be added as needed.
 - Admin/merchant dashboard: Next.js 15, TypeScript; Arabic RTL-ready.
-- Customer/rider mobile apps: Flutter planned, not scaffolded here.
+- Customer/rider mobile apps: Flutter Android/web demo foundations; no live ordering or GPS collection.
 - Routes: GraphHopper road-matrix adapter behind a provider abstraction; mocked protocol tests pass, live vehicle profiles/coverage remain unverified. No straight-line distance may be used as billed road distance.
 - Currency: EGP; store money as **integer piasters**, distance as **integer meters**.
 
@@ -75,9 +75,9 @@ git push -u origin main
 **Do not put real credentials or customer records in Git.**
 
 ## What is intentionally NOT ready
-- Authentication and server-side authorization exist; phone verification, recovery, MFA and production authentication UX remain unimplemented. The admin UI is still a static shell.
+- Authentication and server-side authorization exist; phone verification, recovery, MFA and production authentication UX remain unimplemented. Admin map is synthetic, not connected to private operational API data.
 - No merchant, rider or customer app ready for live orders.
-- No maps, location tracking or payment integrations are enabled.
+- Interactive synthetic maps exist; no real-client location tracking or payment integrations are enabled.
 - No refunds or direct merchant transfers are executable in this starter.
 - Example tariff prices are **not** real approved prices.
 
