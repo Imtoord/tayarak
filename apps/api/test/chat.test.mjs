@@ -37,6 +37,13 @@ test('sandbox chat enforces scope, replay, unread, pagination, revocation, reten
   const notices=await safety(rider,'notifications'); assert.equal(notices.status,200);assert.equal(notices.body.items.length,2);assert.ok(notices.body.items.every(n=>n.kind==='CHAT_MESSAGE' && !('body' in n) && !('messageId' in n)));
   assert.equal((await safety(stranger,`notifications/${notices.body.items[0].id}/read`,'POST')).status,404);
   assert.equal((await safety(rider,`notifications/${notices.body.items[0].id}/read`,'POST')).status,201);
+  const operational=await db.chatNotice.create({data:{orderId:order.id,channel:'route',messageId:'event:'+randomUUID(),recipientId:rider.id,kind:'ORDER_CANCELLATION'}});
+  await db.rider.update({where:{id:profile.id},data:{status:'SUSPENDED'}});
+  const suspended=await safety(rider,'notifications');assert.equal(suspended.body.items.length,1);assert.equal(suspended.body.items[0].resourceType,'RIDER_ROUTE');
+  assert.equal((await safety(rider,`notifications/${operational.id}/read`,'POST')).status,201);
+  assert.equal((await safety(rider,`notifications/${notices.body.items[0].id}/read`,'POST')).status,404);
+  await db.rider.update({where:{id:profile.id},data:{status:'ACTIVE'}});
+
   assert.equal((await call(customer,'rider','POST',{blocked:true},undefined,'/block')).status,201);
   assert.equal((await call(rider,'rider','POST',{text:'blocked send'})).status,409);
   assert.equal((await call(customer)).body.blocked,true);

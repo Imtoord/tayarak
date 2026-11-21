@@ -3,6 +3,7 @@ import { Prisma } from '@prisma/client';
 import { PrismaService } from '../database/prisma.service';
 import { AuthRequest, Principal } from '../identity/identity';
 import { boolean, integer, object, text } from '../validation';
+import { orderNoticeTitles, OrderNoticeKind } from '../commerce/order-notices';
 
 // Sandbox-only pending an approved production messaging/retention policy.
 @Injectable()
@@ -156,9 +157,10 @@ export class ChatService {
       const rows = await tx.chatNotice.findMany({ where: { recipientId: actor.id, createdAt: { gt: new Date(Date.now() - 24 * 3600000) }, ...(cursor ? { OR: [{ createdAt: { lt: cursor.createdAt } }, { createdAt: cursor.createdAt, id: { lt: cursor.id } }] } : {}) }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: 21 });
       const items = [];
       for (const row of rows.slice(0, 20)) {
-        try { await this.access(tx, actor, row.orderId, row.channel); } catch (e) { if (e instanceof NotFoundException) continue; throw e; }
-        if (!row.deliveredAt) await tx.chatNotice.update({ where: { id: row.id }, data: { deliveredAt: new Date() } });
-        items.push({ id: row.id, kind: 'CHAT_MESSAGE', title: 'عندك تحديث في محادثة طلب', orderId: row.orderId, channel: row.channel, read: !!row.readAt, createdAt: row.createdAt, isSandbox: true });
+        let resourceType: string;
+        try { resourceType = await this.noticeAccess(tx, actor, row); } catch (e) { if (e instanceof NotFoundException) continue; throw e; }
+        if (!row.deliveredAt) await tx.chatNotice.updateMany({ where: { id: row.id, recipientId: actor.id, deliveredAt: null }, data: { deliveredAt: new Date() } });
+        items.push({ id: row.id, kind: row.kind, resourceType, title: row.kind === 'CHAT_MESSAGE' ? 'عندك تحديث في محادثة طلب' : orderNoticeTitles[row.kind as OrderNoticeKind], orderId: row.orderId, channel: row.channel, read: !!row.readAt, createdAt: row.createdAt, isSandbox: true });
       }
       return { items, nextBefore: rows.length > 20 ? rows[19].id : null, unreadOnPage: items.filter(item => !item.read).length };
     });
@@ -166,10 +168,22 @@ export class ChatService {
   async readNotification(actor: Principal, id: string) {
     return this.db.$transaction(async tx => {
       const row = await tx.chatNotice.findFirst({ where: { id, recipientId: actor.id } }); if (!row) throw new NotFoundException();
-      await this.access(tx, actor, row.orderId, row.channel);
+      await this.noticeAccess(tx, actor, row);
       await tx.chatNotice.updateMany({ where: { id, recipientId: actor.id, readAt: null }, data: { readAt: new Date() } });
       return { read: true };
     });
+  }
+  private async noticeAccess(tx: Prisma.TransactionClient, actor: Principal, row: { orderId: string; channel: string; kind: string; createdAt: Date }) {
+    this.gate();
+    if (row.createdAt.getTime() <= Date.now() - 24 * 3600000) throw new NotFoundException();
+    if (row.kind === 'CHAT_MESSAGE') { await this.access(tx, actor, row.orderId, row.channel); return 'CHAT'; }
+    if (!Object.hasOwn(orderNoticeTitles, row.kind) || !await tx.user.findFirst({ where: { id: actor.id, role: actor.role, isActive: true } })) throw new NotFoundException();
+    const order = await tx.order.findFirst({ where: { id: row.orderId, isSandbox: true }, select: { customerId: true } });
+    if (!order) throw new NotFoundException();
+    if (actor.role === 'CUSTOMER' && order.customerId === actor.id && row.channel === 'order') return 'ORDER';
+    if (actor.role === 'MERCHANT' && await tx.vendorOrder.findFirst({ where: { id: row.channel, orderId: row.orderId, branch: { vendor: { category: { not: 'PHARMACY' } }, members: { some: { userId: actor.id } } } } })) return 'VENDOR_ORDER';
+    if (actor.role === 'RIDER' && row.channel === 'route' && await tx.dispatchAssignment.findFirst({ where: { orderId: row.orderId, active: true, route: { rider: { userId: actor.id } } } })) return 'RIDER_ROUTE';
+    throw new NotFoundException();
   }
 }
 

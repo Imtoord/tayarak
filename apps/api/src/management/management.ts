@@ -121,9 +121,10 @@ export class ManagementService {
   }
   async vendorOrder(user: Principal, id: string) {
     const scope = this.branchWhere(user);
-    const order = await this.db.vendorOrder.findFirst({ where: { id, branch: scope }, select: { id: true, branchId: true, status: true, version: true, itemTotalPiasters: true, items: { select: { productNameSnapshot: true, qty: true, unitPricePiasters: true, totalPiasters: true } } } });
+    const order = await this.db.vendorOrder.findFirst({ where: { AND: [{ id, branch: scope }, user.role === 'ADMIN' ? { order: masterOrderScope(user) } : {}] }, select: { id: true, branchId: true, status: true, version: true, itemTotalPiasters: true, items: { select: { productNameSnapshot: true, qty: true, unitPricePiasters: true, totalPiasters: true } }, order: { select: { status: true, isSandbox: true, _count: { select: { cancellations: { where: { status: { in: ['REQUESTED', 'PROCESSING', 'DISPUTED'] } } } } } } } } });
     if (!order) throw new NotFoundException();
-    return order;
+    const { order: parent, ...child } = order;
+    return { ...child, masterStatus: parent.status, isSandbox: parent.isSandbox, cancellationRequested: parent._count.cancellations > 0 };
   }
   private audit(tx: Db, user: Principal, action: string, entityKind: string, entityId: string, reason: string) {
     return tx.auditLog.create({ data: { actorId: user.id, action, entityKind, entityId, detailJson: { reason } } });

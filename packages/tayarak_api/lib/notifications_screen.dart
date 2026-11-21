@@ -4,8 +4,14 @@ import 'tayarak_api.dart';
 import 'chat_screen.dart';
 
 class NotificationsScreen extends StatefulWidget {
-  const NotificationsScreen({super.key, required this.api});
+  const NotificationsScreen({
+    super.key,
+    required this.api,
+    this.onOrder,
+    this.onRoute,
+  });
   final TayarakApi api;
+  final Future<void> Function(BuildContext, String)? onOrder, onRoute;
   @override
   State<NotificationsScreen> createState() => _NotificationsScreenState();
 }
@@ -106,25 +112,44 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                   Text(text(row['title'])),
                   Text(row['read'] == true ? 'مقروء' : 'غير مقروء'),
                   TextButton(
-                    onPressed: busy
+                    onPressed: busy || !canOpen(row)
                         ? null
                         : () async {
-                            await Navigator.push(
-                              context,
-                              MaterialPageRoute<void>(
-                                builder: (_) => ChatScreen(
-                                  api: widget.api,
-                                  orderId: text(row['orderId']),
-                                  channel: text(row['channel']),
-                                  title: 'محادثة الإشعار',
+                            final resource =
+                                row['resourceType'] ??
+                                (row['kind'] == 'CHAT_MESSAGE' ? 'CHAT' : null);
+                            if (resource == 'ORDER') {
+                              await widget.onOrder!(
+                                context,
+                                text(row['orderId']),
+                              );
+                            } else if (resource == 'RIDER_ROUTE') {
+                              await widget.onRoute!(
+                                context,
+                                text(row['orderId']),
+                              );
+                            } else {
+                              await Navigator.push(
+                                context,
+                                MaterialPageRoute<void>(
+                                  builder: (_) => ChatScreen(
+                                    api: widget.api,
+                                    orderId: text(row['orderId']),
+                                    channel: text(row['channel']),
+                                    title: 'محادثة الإشعار',
+                                  ),
                                 ),
-                              ),
-                            );
+                              );
+                            }
                             if (mounted) {
                               await load();
                             }
                           },
-                    child: const Text('فتح المحادثة المصرح بيها'),
+                    child: Text(
+                      row['kind'] == 'CHAT_MESSAGE'
+                          ? 'فتح المحادثة المصرح بيها'
+                          : 'فتح تحديث الطلب المصرح بيه',
+                    ),
                   ),
                   if (row['read'] != true)
                     TextButton(
@@ -154,4 +179,11 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
       ],
     ),
   );
+  bool canOpen(Json row) {
+    final resource =
+        row['resourceType'] ?? (row['kind'] == 'CHAT_MESSAGE' ? 'CHAT' : null);
+    return resource == 'CHAT' ||
+        resource == 'ORDER' && widget.onOrder != null ||
+        resource == 'RIDER_ROUTE' && widget.onRoute != null;
+  }
 }

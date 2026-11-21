@@ -177,7 +177,18 @@ class _CustomerAccountState extends State<CustomerAccount> with ApiWork {
           onPressed: () => Navigator.push(
             context,
             MaterialPageRoute<void>(
-              builder: (_) => NotificationsScreen(api: widget.api),
+              builder: (_) => NotificationsScreen(
+                api: widget.api,
+                onOrder: (context, id) async {
+                  await Navigator.push<void>(
+                    context,
+                    MaterialPageRoute<void>(
+                      builder: (_) =>
+                          CustomerOrderDetail(api: widget.api, orderId: id),
+                    ),
+                  );
+                },
+              ),
             ),
           ),
           icon: const Icon(Icons.notifications_outlined),
