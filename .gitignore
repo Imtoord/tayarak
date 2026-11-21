@@ -17,4 +17,5 @@ build/
 __pycache__/
 .pytest_cache/
 .local/
+/apps/admin/public/vendor/
 *.tsbuildinfo

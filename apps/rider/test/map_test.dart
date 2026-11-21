@@ -1,0 +1,27 @@
+import 'package:material_ui/material_ui.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:tayarak_rider/main.dart';
+
+void main() {
+  testWidgets('rider map loads offline and explicit acceptance adds order C', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(const RiderApp());
+    await tester.pumpAndSettle();
+    expect(find.textContaining('DEMO • محاكاة فقط'), findsOneWidget);
+    await tester.scrollUntilVisible(find.textContaining('قبول صريح'), 200);
+    await tester.pumpAndSettle();
+    await tester.tap(find.textContaining('قبول صريح'));
+    await tester.pumpAndSettle();
+    expect(find.text('تم القبول التجريبي وإضافة المحطات'), findsOneWidget);
+    await tester.drag(find.byType(ListView), const Offset(0, 1200));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('3 / 3'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+    expect(tester.takeException(), isNull);
+  });
+}

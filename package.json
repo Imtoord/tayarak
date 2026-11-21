@@ -3,6 +3,13 @@
   "version": "0.1.0",
   "private": true,
   "packageManager": "pnpm@10.16.1",
+  "pnpm": {
+    "overrides": {
+      "postcss": "8.5.23",
+      "deepmerge-ts": "8.0.0",
+      "effect": "3.22.1"
+    }
+  },
   "scripts": {
     "dev:api": "corepack pnpm --filter @tayarak/api dev",
     "dev:admin": "corepack pnpm --filter @tayarak/admin dev",
