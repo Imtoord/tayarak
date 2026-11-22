@@ -311,3 +311,5 @@ Stacked on PR30 checkpoint134f95063d316cb514752aa863c32eea3eb6e74d, backend45066
 Self-review identified the next hardening boundary: authenticated event-ID reuse with changed signed evidence is currently rejected409, preserving canonical uniqueness but needs immutable quarantine/holds for every implicated attempt before outgoing posting is enabled. Continue C3g6b3 to close this gap, then C3g6c beneficiary ack/canonical financial posting/historical Rider cash recovery and remaining C–G. Actual financial sending/live checkout/merge/deploy remain off.
 
 C3g6b2 final running smoke:73 built Next/API checks passed. Owned servers/fixtures cleaned, thirteen public finance/control tables empty both DBs, scratch0 and no demo marker.
+
+Sourceb20e2423b1d52f3b13983e818655e21fafe19eed pushed; PR31 https://github.com/Imtoord/tayarak/pull/31 open on PR30. CI pending at checkpoint. Continue C3g6b3 authenticated changed-event-ID quarantine/holds before any outgoing posting. No actual funds.
