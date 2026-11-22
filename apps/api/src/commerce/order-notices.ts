@@ -1,8 +1,9 @@
 import { Prisma } from '@prisma/client';
 
-export type OrderNoticeKind = 'ORDER_CREATED' | 'ORDER_CANCELLATION' | 'VENDOR_STATUS' | 'VENDOR_READY';
+export type OrderNoticeKind = 'ORDER_CREATED' | 'ORDER_CANCELLATION' | 'VENDOR_STATUS' | 'VENDOR_READY' | 'ORDER_ASSIGNED';
 export const orderNoticeTitles: Record<OrderNoticeKind, string> = {
   ORDER_CREATED: 'طلب تجريبي جديد اتسجل',
+  ORDER_ASSIGNED: 'مندوب قبل طلب تجريبي',
   ORDER_CANCELLATION: 'في طلب إلغاء للطلب بالكامل • محتاج متابعة',
   VENDOR_STATUS: 'في تحديث في تجهيز طلب',
   VENDOR_READY: 'في تحديث جاهزية لمحل في طلب',

@@ -7,6 +7,8 @@ import { integer, object, text } from '../validation';
 import { checkedMoney } from '../commerce/cart';
 import { regionAdmin, riderSelf, Tx } from './controls';
 import { Plan, roadPlan, RoadRouting, Stop } from './routing';
+import { emitDispatchNotices } from './dispatch-notices';
+import { emitOrderNotice } from '../commerce/order-notices';
 
 const orderInclude = { region: true, vendorOrders: { include: { items: true, branch: { include: { vendor: true } } } }, cancellations: { where: { status: { in: ['REQUESTED','PROCESSING','DISPUTED'] as const } } }, quote: true } satisfies Prisma.OrderInclude;
 type WorkOrder = Prisma.OrderGetPayload<{ include: typeof orderInclude }>;
@@ -16,7 +18,11 @@ function operational(order: WorkOrder) {
   if (!order.quote || !order.locationConsentAt || !order.deliveryBy || !order.chosenVehicleType || (!order.isSandbox && process.env.LOGISTICS_DISPATCH_ENABLED !== 'true') || (order.isSandbox && !sandbox()) || (order.quote.isMock && !sandbox())) throw new ServiceUnavailableException('Verified quoted order and enabled dispatch boundary required');
   if (!order.region.isActive || order.cancellations.length || !['PENDING_CONFIRMATION','CONFIRMED','PICKING_UP','OUT_FOR_DELIVERY'].includes(order.status)) throw new ConflictException('Order region unavailable, cancelled, closed or disputed');
 }
-const event = (tx: Tx, jobId: string, action: string, actorId: string | null, detail: Prisma.InputJsonValue) => tx.dispatchEvent.create({ data: { jobId, action, actorId, detail } });
+const event = async (tx: Tx, jobId: string, action: string, actorId: string | null, detail: Prisma.InputJsonValue) => {
+  const saved = await tx.dispatchEvent.create({ data: { jobId, action, actorId, detail } });
+  await emitDispatchNotices(tx, jobId);
+  return saved;
+};
 
 @Injectable()
 export class DispatchService implements OnModuleInit, OnModuleDestroy {
@@ -107,7 +113,7 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
   async advance(id: string) {
     const job = await this.db.dispatchJob.findUnique({ where: { id }, include: { offers: true, order: { include: orderInclude } } });
     if (!job || ['ASSIGNED','FROZEN'].includes(job.state)) return;
-    if (job.order.cancellations.length) { await this.db.$transaction(async tx => { await tx.dispatchJob.update({ where: { id }, data: { state: 'FROZEN', version: { increment: 1 } } }); await tx.dispatchOffer.updateMany({ where: { jobId: id, state: 'OFFERED' }, data: { state: 'REVOKED' } }); }); return; }
+    if (job.order.cancellations.length) { await this.db.$transaction(async tx => { await tx.$queryRaw`SELECT id FROM "Order" WHERE id=${job.orderId} FOR UPDATE`; await tx.dispatchJob.update({ where: { id }, data: { state: 'FROZEN', version: { increment: 1 } } }); await tx.dispatchOffer.updateMany({ where: { jobId: id, state: 'OFFERED' }, data: { state: 'REVOKED' } }); await emitDispatchNotices(tx,id); }); return; }
     const now = new Date();
     if (job.offers.some(o => o.state === 'OFFERED' && o.expiresAt > now)) return;
     const policy = await this.db.vehiclePolicy.findUnique({ where: { regionId_vehicleType: { regionId: job.regionId, vehicleType: job.order.chosenVehicleType! } } });
@@ -120,13 +126,18 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
       ranked.sort((a,b) => a.score-b.score || a.plan.seconds-b.plan.seconds || a.riderId.localeCompare(b.riderId));
     }
     await this.db.$transaction(async tx => {
+      await tx.$queryRaw`SELECT id FROM "Order" WHERE id=${job.orderId} FOR UPDATE`;
       await tx.$queryRaw`SELECT id FROM "DispatchJob" WHERE id=${id} FOR UPDATE`;
       const current = await tx.dispatchJob.findUniqueOrThrow({ where: { id }, include: { order: { include: orderInclude } } });
       if (current.version !== job.version || ['ASSIGNED','FROZEN'].includes(current.state) || current.order.cancellations.length) return;
       const expiring = await tx.dispatchOffer.findMany({ where: { jobId: id, state: 'OFFERED', expiresAt: { lte: now } }, select: { id: true } });
       const expired = await tx.dispatchOffer.updateMany({ where: { jobId: id, state: 'OFFERED', expiresAt: { lte: now } }, data: { state: 'EXPIRED' } });
       if (expired.count) await event(tx,id,'OFFERS_EXPIRED',null,{ count: expired.count, offerIds: expiring.map(o => o.id) });
-      const chosen = ranked.slice(0,stage === 'SINGLE' ? 1 : policy.groupSize);
+      const proposed = ranked.slice(0,stage === 'SINGLE' ? 1 : policy.groupSize);
+      for (const riderId of proposed.map(candidate => candidate.riderId).sort()) await tx.$queryRaw`SELECT id FROM "Rider" WHERE id=${riderId} FOR UPDATE`;
+      const chosen: Candidate[] = [];
+      const currentPolicy = await tx.vehiclePolicy.findUnique({ where: { regionId_vehicleType: { regionId: job.regionId, vehicleType: job.order.chosenVehicleType! } } });
+      for (const candidate of proposed) if (currentPolicy?.version === candidate.policyVersion && await tx.rider.findFirst({ where: { id: candidate.riderId, operationVersion: candidate.riderVersion, status: 'ACTIVE', online: true, regionId: job.regionId, vehicleType: job.order.chosenVehicleType!, locationConsentAt: { not: null }, locationAt: { gte: new Date(Date.now() - policy.locationMaxAgeSeconds * 1000) }, user: { isActive: true, role: 'RIDER' } }, select: { id: true } })) chosen.push(candidate);
       const state = stage === 'ADMIN' || !chosen.length ? 'ADMIN' : stage;
       await tx.dispatchJob.update({ where: { id }, data: { state, version: { increment: 1 } } });
       for (const r of chosen) await tx.dispatchOffer.create({ data: { jobId: id, riderId: r.riderId, expiresAt: new Date(Date.now()+policy.offerTtlSeconds*1000), scoreSeconds: r.score, routeVersion: r.routeVersion } });
@@ -135,8 +146,9 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
   }
   async reject(user: Principal, id: string, key: unknown, body: unknown) {
     const r = await riderSelf(this.db,user); const input = object(body,['reason']); const reason = text(input.reason,'reason',500);
-    const offer = await this.db.dispatchOffer.findFirst({ where: { id, riderId: r.id } }); if (!offer) throw new NotFoundException();
+    const offer = await this.db.dispatchOffer.findFirst({ where: { id, riderId: r.id }, include: { job: { select: { orderId: true } } } }); if (!offer) throw new NotFoundException();
     await this.mutations.run(user,key,`offer:${id}:reject`,body,async tx => {
+      await tx.$queryRaw`SELECT id FROM "Order" WHERE id=${offer.job.orderId} FOR UPDATE`;
       if ((await tx.dispatchOffer.updateMany({ where: { id, riderId: r.id, state: 'OFFERED', expiresAt: { gt: new Date() } }, data: { state: 'REJECTED' } })).count !== 1) throw new ConflictException('Offer no longer open');
       await event(tx,offer.jobId,'OFFER_REJECTED',user.id,{ offerId: id, reason }); return { rejected: true };
     });
@@ -182,6 +194,7 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
       await tx.dispatchOffer.update({ where: { id: offerId }, data: { state: 'ACCEPTED' } });
       await tx.dispatchOffer.updateMany({ where: { jobId, state: 'OFFERED', id: { not: offerId } }, data: { state: 'REVOKED' } });
       await tx.dispatchJob.update({ where: { id: jobId }, data: { state: 'ASSIGNED', version: { increment: 1 } } });
+      await emitOrderNotice(tx, offer.job.orderId, 'ORDER_ASSIGNED', `assignment:${offerId}`);
       await event(tx,jobId,'RIDER_ACCEPTED_ASSIGNMENT',user.id,{ routeId: saved.id, riderId: rider.id, additionalOrder: activeIds.length > 1 });
       return { routeId: saved.id, orderId: offer.job.orderId, activeMasterOrderCount: activeIds.length };
     });
@@ -192,9 +205,12 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
     const plan = await this.candidate(job.orderId,riderId);
     return this.mutations.run(user,key,`dispatch:${id}:manual-offer`,body,async tx => {
       await regionAdmin(tx,user,job.regionId);
+      await tx.$queryRaw`SELECT id FROM "Order" WHERE id=${job.orderId} FOR UPDATE`;
+      await tx.$queryRaw`SELECT id FROM "Rider" WHERE id=${riderId} FOR UPDATE`;
       const current = await tx.dispatchJob.findUniqueOrThrow({ where: { id }, include: { order: { include: orderInclude } } }); operational(current.order);
       if (['ASSIGNED','FROZEN'].includes(current.state)) throw new ConflictException('Job not available');
       const policy = await tx.vehiclePolicy.findUniqueOrThrow({ where: { regionId_vehicleType: { regionId: job.regionId, vehicleType: current.order.chosenVehicleType! } } });
+      if (policy.version !== plan.policyVersion || !await tx.rider.findFirst({ where: { id: riderId, operationVersion: plan.riderVersion, status: 'ACTIVE', online: true, regionId: job.regionId, vehicleType: current.order.chosenVehicleType!, locationConsentAt: { not: null }, locationAt: { gte: new Date(Date.now() - policy.locationMaxAgeSeconds * 1000) }, user: { isActive: true, role: 'RIDER' } }, select: { id: true } })) throw new ConflictException('Candidate changed; refresh before offering');
       await tx.dispatchOffer.updateMany({ where: { jobId: id, state: 'OFFERED' }, data: { state: 'REVOKED' } });
       const offer = await tx.dispatchOffer.upsert({ where: { jobId_riderId: { jobId: id, riderId } }, create: { jobId: id, riderId, scoreSeconds: plan.score, routeVersion: plan.routeVersion, expiresAt: new Date(Date.now()+policy.offerTtlSeconds*1000) }, update: { state: 'OFFERED', scoreSeconds: plan.score, routeVersion: plan.routeVersion, expiresAt: new Date(Date.now()+policy.offerTtlSeconds*1000) } });
       await tx.dispatchJob.update({ where: { id }, data: { state: 'ADMIN', version: { increment: 1 } } });
@@ -235,6 +251,7 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
       for (const job of jobs) try { await this.advance(job.id); } catch { /* retryable job, no unsafe assignment */ }
       const expiredManual = await this.db.dispatchJob.findMany({ where: { ...(regionId ? { regionId } : {}), state: 'ADMIN', offers: { some: { state: 'OFFERED', expiresAt: { lte: new Date() } } } }, take: 100 });
       for (const job of expiredManual) await this.db.$transaction(async tx => {
+        await tx.$queryRaw`SELECT id FROM "Order" WHERE id=${job.orderId} FOR UPDATE`;
         const changed = await tx.dispatchOffer.updateMany({ where: { jobId: job.id, state: 'OFFERED', expiresAt: { lte: new Date() } }, data: { state: 'EXPIRED' } });
         if (changed.count) await event(tx,job.id,'ADMIN_OFFER_EXPIRED',null,{ count: changed.count });
       });

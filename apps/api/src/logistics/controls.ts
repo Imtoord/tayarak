@@ -1,3 +1,4 @@
+import { emitDispatchNotices } from './dispatch-notices';
 import { ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma, VehicleType } from '@prisma/client';
 import { PrismaService } from '../database/prisma.service';
@@ -91,11 +92,12 @@ export class LogisticsControls {
     return this.mutations.run(user,key,'rider:availability',body, async tx => {
       const r = await riderSelf(tx,user);
       if (online && r.status !== 'ACTIVE') throw new ConflictException('Rider not active');
+      const open = !online ? await tx.dispatchOffer.findMany({ where: { riderId: r.id, state: 'OFFERED' }, include: { job: { select: { orderId: true } } } }) : [];
+      for (const orderId of [...new Set(open.map(offer => offer.job.orderId))].sort()) await tx.$queryRaw`SELECT id FROM "Order" WHERE id=${orderId} FOR UPDATE`;
       await tx.rider.update({ where: { id: r.id }, data: { online, locationConsentAt: consent ? r.locationConsentAt ?? new Date() : null, ...(!consent ? { latitude: null, longitude: null, locationAt: null } : {}), operationVersion: { increment: 1 } } });
       if (!online) {
-        const open = await tx.dispatchOffer.findMany({ where: { riderId: r.id, state: 'OFFERED' } });
         await tx.dispatchOffer.updateMany({ where: { riderId: r.id, state: 'OFFERED' }, data: { state: 'REVOKED' } });
-        for (const offer of open) await tx.dispatchEvent.create({ data: { jobId: offer.jobId, actorId: user.id, action: 'RIDER_OFFLINE_OFFER_REVOKED', detail: { offerId: offer.id } } });
+        for (const offer of open) { await tx.dispatchEvent.create({ data: { jobId: offer.jobId, actorId: user.id, action: 'RIDER_OFFLINE_OFFER_REVOKED', detail: { offerId: offer.id } } }); await emitDispatchNotices(tx, offer.jobId); }
       }
       await audit(tx,user,'RIDER_AVAILABILITY_CHANGED',r.id,online ? 'Rider online with consent' : 'Rider offline');
       return { online, locationConsent: consent };

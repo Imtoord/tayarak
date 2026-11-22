@@ -302,4 +302,60 @@ describe('Phase 3 road quotes and hybrid multi-master dispatch (mock routing, re
     try{const m=await new GraphHopperProvider().matrix(Array.from({length:5},(_,i)=>({lat:30+i/1000,lng:31})),'CAR');assert.equal(calls,9);assert.equal(m.isMock,false);await assert.rejects(new GraphHopperProvider().matrix([{lat:30,lng:31}],'TUKTUK'));}
     finally{globalThis.fetch=oldFetch;for(const [key,value] of [['GRAPHHOPPER_API_KEY',oldKey],['GRAPHHOPPER_VERIFIED_PROFILES',oldProfiles],['GRAPHHOPPER_MATRIX_BLOCK',oldBlock],['ROUTES_PROVIDER',oldRouter]]){if(value===undefined)delete process.env[key];else process.env[key]=value;}}
   });
+  it('persists exact-rider offer lifecycle notices without pre-accept destinations or duplicate delivery',async()=>{
+    const prior=process.env.CHAT_SANDBOX_ENABLED;process.env.CHAT_SANDBOX_ENABLED='true';
+    try {
+      const a=await rider(30.001),b=await rider(30.2),o=await order(),job=await match(o);
+      const notices=(await api(a.user,'/notifications')).body.items;
+      const first=notices.find(n=>n.orderId===o.id&&n.kind==='DISPATCH_OFFERED');assert.ok(first);assert.equal(first.resourceType,'RIDER_WORK');
+      for(const key of ['destination','destinationText','latitude','longitude','phone','body'])assert.equal(first[key],undefined);
+      assert.equal((await api(b.user,`/notifications/${first.id}/read`,'POST')).status,404);
+      assert.ok(!(await api(b.user,'/notifications')).body.items.some(n=>n.orderId===o.id));
+      await app.get(DispatchService).advance(job.id);
+      assert.equal(await db.chatNotice.count({where:{orderId:o.id,recipientId:a.user.id,kind:'DISPATCH_OFFERED'}}),1);
+      const key=randomUUID();assert.equal((await accept(a,job,key)).status,201);assert.equal((await accept(a,job,key)).status,201);
+      assert.equal(await db.chatNotice.count({where:{orderId:o.id,recipientId:a.user.id,kind:'DISPATCH_ACCEPTED'}}),1);
+      assert.ok((await api(o.buyer,'/notifications')).body.items.some(n=>n.kind==='ORDER_ASSIGNED'&&n.resourceType==='ORDER'));
+      assert.ok(!(await api(o.buyer,'/notifications')).body.items.some(n=>n.kind.startsWith('DISPATCH_')));
+      await api(a.user,'/rider/availability','POST',{online:false,locationConsent:false});
+      const second=await order(),j2=await match(second),offer2=j2.offers.find(n=>n.state==='OFFERED');assert.equal(offer2.riderId,b.id);
+      assert.equal((await api(b.user,`/dispatch/offers/${offer2.id}/reject`,'POST',{reason:'Synthetic rejection'})).status,201);
+      assert.ok((await api(b.user,'/notifications')).body.items.some(n=>n.orderId===second.id&&n.kind==='DISPATCH_REJECTED'));
+      await api(b.user,'/rider/availability','POST',{online:false,locationConsent:false});
+      const c=await rider(30.01),third=await order(),j3=await match(third),offer3=j3.offers.find(n=>n.state==='OFFERED');
+      await db.dispatchOffer.update({where:{id:offer3.id},data:{expiresAt:new Date(Date.now()-1)}});await app.get(DispatchService).advance(j3.id);
+      assert.ok((await api(c.user,'/notifications')).body.items.some(n=>n.orderId===third.id&&n.kind==='DISPATCH_EXPIRED'));
+      const fourth=await order();await match(fourth);
+      await api(c.user,'/rider/availability','POST',{online:false,locationConsent:false});
+      assert.ok((await api(c.user,'/notifications')).body.items.some(n=>n.orderId===fourth.id&&n.kind==='DISPATCH_REVOKED'));
+      await api(c.user,'/rider/availability','POST',{online:true,locationConsent:true});await api(c.user,'/rider/location','POST',{latitude:30.01,longitude:31});
+      const fifth=await order();await match(fifth);await api(fifth.buyer,`/orders/${fifth.id}/cancellation-requests`,'POST',{reason:'Synthetic preaccept cancellation'});
+      assert.ok((await api(c.user,'/notifications')).body.items.some(n=>n.orderId===fifth.id&&n.kind==='DISPATCH_REVOKED'));
+      assert.equal((await api(c.user,'/rider/route')).body.route,null);
+      await db.user.update({where:{id:a.user.id},data:{role:'CUSTOMER'}});assert.equal((await api(a.user,`/notifications/${first.id}/read`,'POST')).status,404);await db.user.update({where:{id:a.user.id},data:{role:'RIDER'}});
+    } finally {if(prior===undefined)delete process.env.CHAT_SANDBOX_ENABLED;else process.env.CHAT_SANDBOX_ENABLED=prior;}
+  });
+
+  it('rechecks consent and rider version after in-flight ranking before persisting an offer',{timeout:30000},async()=>{
+    const r=await rider(),o=await order();let release,entered;
+    const arrived=new Promise(resolve=>{entered=resolve;}),waiting=new Promise(resolve=>{release=resolve;});
+    routing.provider={matrix:async(...args)=>{entered();await waiting;return mock.matrix(...args);}};
+    try {const pending=match(o);await arrived;assert.equal((await api(r.user,'/rider/availability','POST',{online:false,locationConsent:false})).status,201);release();const result=await pending;assert.equal(result.state,'ADMIN');assert.equal(result.offers.length,0);}
+    finally {release();routing.provider=mock;}
+  });
+
+  it('serializes accept versus offline/reject with notification foreign keys enabled',{timeout:30000},async()=>{
+    const prior=process.env.CHAT_SANDBOX_ENABLED;process.env.CHAT_SANDBOX_ENABLED='true';
+    try {
+      const a=await rider(),o=await order(),job=await match(o);
+      const results=await Promise.all([accept(a,job),api(a.user,'/rider/availability','POST',{online:false,locationConsent:false})]);
+      assert.ok([201,409].includes(results[0].status));assert.equal(results[1].status,201);
+      assert.equal((await db.rider.findUnique({where:{id:a.id}})).online,false);assert.ok(await db.dispatchAssignment.count({where:{orderId:o.id,active:true}})<=1);
+      assert.equal(await db.dispatchOffer.count({where:{jobId:job.id,state:'OFFERED'}}),0);
+      const b=await rider(),second=await order(),j2=await match(second),offer=j2.offers.find(n=>n.state==='OFFERED');
+      const race=await Promise.all([accept(b,j2),api(b.user,`/dispatch/offers/${offer.id}/reject`,'POST',{reason:'Concurrent synthetic rejection'})]);
+      assert.deepEqual(race.map(r=>r.status).sort(),[201,409]);assert.ok(await db.dispatchAssignment.count({where:{orderId:second.id,active:true}})<=1);
+    } finally {if(prior===undefined)delete process.env.CHAT_SANDBOX_ENABLED;else process.env.CHAT_SANDBOX_ENABLED=prior;}
+  });
+
 });

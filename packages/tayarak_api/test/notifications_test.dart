@@ -65,7 +65,14 @@ void main() {
         'synthetic password only',
         requiredRole: 'CUSTOMER',
       );
-      await tester.pumpWidget(MaterialApp(home: NotificationsScreen(api: api)));
+      await tester.pumpWidget(
+        MaterialApp(
+          locale: const Locale('ar'),
+          supportedLocales: const [Locale('ar')],
+          localizationsDelegates: GlobalMaterialLocalizations.delegates,
+          home: NotificationsScreen(api: api),
+        ),
+      );
       await tester.pumpAndSettle();
       expect(find.text('تحديث تجريبي آمن'), findsOneWidget);
       expect(read, false);
@@ -148,6 +155,9 @@ void main() {
       );
       await tester.pumpWidget(
         MaterialApp(
+          locale: const Locale('ar'),
+          supportedLocales: const [Locale('ar')],
+          localizationsDelegates: GlobalMaterialLocalizations.delegates,
           home: NotificationsScreen(
             api: api,
             onOrder: (context, id) async {
@@ -166,6 +176,82 @@ void main() {
       await tester.tap(actions.first);
       await tester.pumpAndSettle();
       expect(opened, 'safe-order');
+      await tester.pumpWidget(const SizedBox());
+      api.close();
+    },
+  );
+
+  testWidgets(
+    'offer notice refreshes typed rider work without opening a conversation',
+    (tester) async {
+      String? opened;
+      http.Response json(Object value) => http.Response(
+        jsonEncode(value),
+        200,
+        headers: {'content-type': 'application/json; charset=utf-8'},
+      );
+      final api = TayarakApi(
+        base: Uri.parse('https://synthetic.example/api/'),
+        transport: MockClient((request) async {
+          if (request.url.path.endsWith('login')) {
+            return json({
+              'accessToken': 'A' * 43,
+              'expiresAt': DateTime.now()
+                  .add(const Duration(hours: 1))
+                  .toIso8601String(),
+            });
+          }
+          if (request.url.path.endsWith('me')) {
+            return json({
+              'id': 'synthetic-rider',
+              'displayName': 'تجريبي',
+              'role': 'RIDER',
+            });
+          }
+          expect(request.url.path, '/api/notifications');
+          return json({
+            'items': [
+              {
+                'id': 'offer-notice',
+                'kind': 'DISPATCH_OFFERED',
+                'resourceType': 'RIDER_WORK',
+                'title': 'عرض تجريبي',
+                'orderId': 'opaque-order',
+                'channel': 'offers',
+                'read': false,
+              },
+            ],
+            'nextBefore': null,
+          });
+        }),
+      );
+      await api.login(
+        '+10000000000',
+        'synthetic password only',
+        requiredRole: 'RIDER',
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          locale: const Locale('ar'),
+          supportedLocales: const [Locale('ar')],
+          localizationsDelegates: GlobalMaterialLocalizations.delegates,
+          home: NotificationsScreen(
+            api: api,
+            onRoute: (context, id) async {
+              opened = id;
+            },
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('فتح تحديث الطلب المصرح بيه'));
+      await tester.pumpAndSettle();
+      expect(opened, 'opaque-order');
+      expect(
+        Directionality.of(tester.element(find.text('عرض تجريبي'))),
+        TextDirection.rtl,
+      );
+      expect(find.text('رسالتك'), findsNothing);
       await tester.pumpWidget(const SizedBox());
       api.close();
     },
