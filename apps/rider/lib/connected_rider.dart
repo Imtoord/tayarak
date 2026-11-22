@@ -78,7 +78,7 @@ class _ConnectedRiderState extends State<ConnectedRider>
       if (mounted) {
         setState(() {
           error = e.message;
-          if (e.status == 401) {
+          if ([401, 403, 404, 409, 503].contains(e.status)) {
             rider = null;
             route = null;
           }
@@ -239,7 +239,15 @@ class _ConnectedRiderState extends State<ConnectedRider>
               onPressed: () => Navigator.push(
                 context,
                 MaterialPageRoute<void>(
-                  builder: (_) => NotificationsScreen(api: api),
+                  builder: (_) => NotificationsScreen(
+                    api: api,
+                    onRoute: (context, id) async {
+                      await perform(read);
+                      if (context.mounted) {
+                        Navigator.pop(context);
+                      }
+                    },
+                  ),
                 ),
               ),
               icon: const Icon(Icons.notifications_outlined),

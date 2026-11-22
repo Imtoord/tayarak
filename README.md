@@ -81,5 +81,5 @@ git push -u origin main
 - No refunds or direct merchant transfers are executable in this starter.
 - Example tariff prices are **not** real approved prices.
 
-## First Codex task
-Open `PROMPTS.md`, copy the **Phase 1** task, and give it to Codex in the repository. Codex must work in small steps and run checks.
+## Resume the current master assignment
+Read `docs/AUTONOMOUS_EXECUTION_STATE.json`, verify actual Git/main/PR state, then follow `docs/AUTONOMOUS_EXECUTION.md`. Phases 1–3 and A1/A2/B1/B2a/B2b are merged; do not restart the historical Phase 1 prompt. Continue the first unfinished unblocked increment with tests and reviewable PRs.

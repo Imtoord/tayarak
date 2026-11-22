@@ -82,4 +82,92 @@ void main() {
       api.close();
     },
   );
+
+  testWidgets(
+    'order notice uses typed order callback and unknown resource stays disabled',
+    (tester) async {
+      tester.view.physicalSize = const Size(360, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      String? opened;
+      http.Response json(Object value) => http.Response(
+        jsonEncode(value),
+        200,
+        headers: {'content-type': 'application/json; charset=utf-8'},
+      );
+      final api = TayarakApi(
+        base: Uri.parse('https://synthetic.example/api/'),
+        transport: MockClient((request) async {
+          if (request.url.path.endsWith('login')) {
+            return json({
+              'accessToken': 'A' * 43,
+              'expiresAt': DateTime.now()
+                  .add(const Duration(hours: 1))
+                  .toIso8601String(),
+            });
+          }
+          if (request.url.path.endsWith('me')) {
+            return json({
+              'id': 'synthetic',
+              'displayName': 'تجريبي',
+              'role': 'CUSTOMER',
+            });
+          }
+          expect(request.method, 'GET');
+          expect(request.url.path, '/api/notifications');
+          return json({
+            'items': [
+              {
+                'id': 'order-notice',
+                'kind': 'ORDER_CREATED',
+                'resourceType': 'ORDER',
+                'title': 'طلب تجريبي اتسجل',
+                'orderId': 'safe-order',
+                'channel': 'order',
+                'read': true,
+              },
+              {
+                'id': 'unknown',
+                'kind': 'UNKNOWN',
+                'resourceType': 'UNKNOWN',
+                'title': 'تحديث غير مدعوم',
+                'orderId': 'unsafe',
+                'channel': 'unknown',
+                'read': true,
+              },
+            ],
+            'nextBefore': null,
+          });
+        }),
+      );
+      await api.login(
+        '+10000000000',
+        'synthetic password only',
+        requiredRole: 'CUSTOMER',
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          home: NotificationsScreen(
+            api: api,
+            onOrder: (context, id) async {
+              opened = id;
+            },
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final actions = find.widgetWithText(
+        TextButton,
+        'فتح تحديث الطلب المصرح بيه',
+      );
+      expect(actions, findsNWidgets(2));
+      expect(tester.widget<TextButton>(actions.last).onPressed, isNull);
+      await tester.tap(actions.first);
+      await tester.pumpAndSettle();
+      expect(opened, 'safe-order');
+      await tester.pumpWidget(const SizedBox());
+      api.close();
+    },
+  );
 }

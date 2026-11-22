@@ -163,6 +163,10 @@ describe('Scoped, paginated master/vendor order discovery', { concurrency: false
     assert.ok(!remote.some(v => v.id === foreignChild.vendorOrders[0].id));
     const global = await pages(superAdmin, '/vendor-orders', 100);
     assert.ok(global.some(v => v.id === foreignParent.vendorOrders[0].id));
+    assert.equal((await get(admin, `/vendor-orders/${foreignParent.vendorOrders[0].id}`)).status, 404);
+    assert.equal((await get(foreignAdmin, `/vendor-orders/${foreignChild.vendorOrders[0].id}`)).status, 404);
+    const detail = await get(superAdmin, `/vendor-orders/${foreignParent.vendorOrders[0].id}`);
+    assert.equal(detail.status, 200); assert.equal(detail.body.order, undefined); assert.equal(detail.body.destinationText, undefined);
     assert.deepEqual((await get(emptyAdmin, '/vendor-orders')).body.items, []);
   });
   it('denies anonymous and unrelated roles on both discovery endpoints', async () => {

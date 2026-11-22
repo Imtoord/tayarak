@@ -326,6 +326,38 @@ describe('Phase 2 catalog, multi-vendor cart and transactional master orders', {
     const savedChild = await db.vendorOrder.findUniqueOrThrow({ where: { id: child.id } });
     assert.equal((await call(merchant, `/vendor-orders/${child.id}/status`, 'PATCH', { status: 'PREPARING', expectedVersion: savedChild.version, reason: 'After cancellation' })).status, 409);
   });
+  it('atomically emits scoped order notices, deduplicates retries and supports late cancellation without chat access', async () => {
+    const prior=process.env.CHAT_SANDBOX_ENABLED;process.env.CHAT_SANDBOX_ENABLED='true';
+    try {
+      const buyer=await user(), order=await oneOrder(buyer,2), child=order.vendorOrders[0];
+      let own=await call(buyer,'/notifications');assert.equal(own.status,200);assert.equal(own.body.items.length,1);assert.equal(own.body.items[0].resourceType,'ORDER');assert.equal(own.body.items[0].kind,'ORDER_CREATED');
+      let merchantPage=await call(merchant,'/notifications');assert.equal(merchantPage.body.items.filter(n=>n.orderId===order.id).length,2);assert.ok(merchantPage.body.items.filter(n=>n.orderId===order.id).every(n=>n.resourceType==='VENDOR_ORDER' && !('destinationText' in n)));
+      assert.ok(!(await call(stranger,'/notifications')).body.items.some(n=>n.orderId===order.id));
+      let version=0;
+      for(const status of ['ACCEPTED','PREPARING','READY']){assert.equal((await call(merchant,`/vendor-orders/${child.id}/status`,'PATCH',{status,expectedVersion:version++,reason:'Synthetic notice preparation'})).status,200);}
+      own=await call(buyer,'/notifications');assert.equal(own.body.items.filter(n=>n.kind==='VENDOR_READY').length,1);
+      const key=randomUUID(),body={reason:'Synthetic notice cancellation'};
+      assert.equal((await call(buyer,`/orders/${order.id}/cancellation-requests`,'POST',body,key)).status,201);
+      assert.equal((await call(buyer,`/orders/${order.id}/cancellation-requests`,'POST',body,key)).status,201);
+      assert.equal((await call(buyer,`/orders/${order.id}/cancellation-requests`,'POST',body)).status,201);
+      own=await call(buyer,'/notifications');assert.equal(own.body.items.filter(n=>n.kind==='ORDER_CANCELLATION').length,1);assert.equal(own.body.items.length,5);
+      merchantPage=await call(merchant,'/notifications');assert.equal(merchantPage.body.items.filter(n=>n.orderId===order.id&&n.kind==='ORDER_CANCELLATION').length,2);
+      const selected=(await call(merchant,`/vendor-orders/${child.id}`)).body;assert.equal(selected.cancellationRequested,true);assert.equal(selected.order,undefined);assert.equal(selected.destinationText,undefined);
+      await db.branchMembership.delete({where:{userId_branchId:{userId:merchant.id,branchId:child.branchId}}});
+      assert.ok(!(await call(merchant,'/notifications')).body.items.some(n=>n.orderId===order.id&&n.channel===child.id));
+      for(const branch of branches) await db.branchMembership.upsert({where:{userId_branchId:{userId:merchant.id,branchId:branch.id}},create:{userId:merchant.id,branchId:branch.id},update:{}});
+      const manyBuyer=await user(), many=await oneOrder(manyBuyer,30);
+      assert.equal(await db.chatNotice.count({where:{orderId:many.id,recipientId:merchant.id,kind:'ORDER_CREATED'}}),30);
+      const lateBuyer=await user(),late=await oneOrder(lateBuyer);
+      await db.order.update({where:{id:late.id},data:{createdAt:new Date(Date.now()-25*3600000)}});
+      assert.equal((await call(lateBuyer,`/orders/${late.id}/cancellation-requests`,'POST',{reason:'Late synthetic cancellation'})).status,201);
+      assert.ok((await call(lateBuyer,'/notifications')).body.items.some(n=>n.kind==='ORDER_CANCELLATION'&&n.resourceType==='ORDER'));
+    } finally {
+      if(prior===undefined)delete process.env.CHAT_SANDBOX_ENABLED;else process.env.CHAT_SANDBOX_ENABLED=prior;
+      await db.branchMembership.deleteMany({where:{userId:merchant.id,branchId:{in:branches.slice(2).map(b=>b.id)}}});
+      for(const branch of branches.slice(0,2)) await db.branchMembership.upsert({where:{userId_branchId:{userId:merchant.id,branchId:branch.id}},create:{userId:merchant.id,branchId:branch.id},update:{}});
+    }
+  });
   it('keeps checkout closed outside explicitly enabled test mode and rejects fake quote/pricing fields', async () => {
     const buyer = await user(); const cart = await fill(buyer, [[products[0], 1]]);
     const originalNodeEnv = process.env.NODE_ENV; const originalFlag = process.env.PHASE2_TEST_CHECKOUT; const originalUrl = process.env.DATABASE_URL;

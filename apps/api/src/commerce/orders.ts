@@ -9,6 +9,7 @@ import { QuoteService } from '../logistics/quotes';
 import { freezeForCancellation } from '../logistics/safety';
 import { branchScope, customer } from './access';
 import { available, cartInclude, checkedMoney } from './cart';
+import { emitOrderNotice } from './order-notices';
 
 const orderView = { id: true, status: true, version: true, isSandbox: true, regionId: true, currency: true, productsTotalPiasters: true,
   vendorOrders: { select: { id: true, branchId: true, status: true, version: true, itemTotalPiasters: true,
@@ -60,6 +61,7 @@ export class OrdersService {
       const consumed = await tx.cart.updateMany({ where: { id: cart.id, version: cartVersion }, data: { version: { increment: 1 } } });
       if (consumed.count !== 1) throw new ConflictException('Cart already consumed');
       await tx.auditLog.create({ data: { actorId: user.id, action: 'SANDBOX_ORDER_CREATED', entityKind: 'Order', entityId: order.id, detailJson: { cartId: cart.id, cartVersion, productsTotalPiasters: total } } });
+      await emitOrderNotice(tx, order.id, 'ORDER_CREATED', `created:${order.id}`);
       return { ...order, deliveryQuote: null, finalCheckoutAvailable: false };
     });
   }
@@ -85,6 +87,7 @@ export class OrdersService {
       const status: OrderStatus = ['DELIVERED', 'CANCELLED', 'DISPUTED'].includes(order.status) ? order.status : 'CANCELLATION_REQUESTED';
       await tx.order.update({ where: { id }, data: { status, version: { increment: 1 } } });
       await freezeForCancellation(tx,id,user.id);
+      await emitOrderNotice(tx, id, 'ORDER_CANCELLATION', `cancellation:${request.id}`);
       await tx.auditLog.create({ data: { actorId: user.id, action: 'ORDER_CANCELLATION_REQUESTED', entityKind: 'Order', entityId: id, detailJson: { requestId: request.id, statusBefore: order.status } } });
       return request;
     });
@@ -111,6 +114,7 @@ export class OrdersService {
       if (changed.count !== 1) throw new ConflictException('Vendor order changed');
       const unaccepted = await tx.vendorOrder.count({ where: { orderId: parent.id, status: { notIn: ['ACCEPTED', 'PREPARING', 'READY'] } } });
       await tx.order.update({ where: { id: parent.id }, data: { ...(parent.status === 'PENDING_CONFIRMATION' && unaccepted === 0 ? { status: 'CONFIRMED' } : {}), version: { increment: 1 } } });
+      await emitOrderNotice(tx, parent.id, target === 'READY' ? 'VENDOR_READY' : 'VENDOR_STATUS', `vendor:${id}:${expectedVersion + 1}`, id);
       await tx.auditLog.create({ data: { actorId: user.id, action: 'VENDOR_ORDER_TRANSITIONED', entityKind: 'VendorOrder', entityId: id, detailJson: { from: child.status, to: target, reason } } });
       return tx.vendorOrder.findUniqueOrThrow({ where: { id }, select: { id: true, branchId: true, status: true, version: true } });
     });

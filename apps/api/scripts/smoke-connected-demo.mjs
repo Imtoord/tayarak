@@ -56,6 +56,9 @@ try {
   await request('customer', `orders/${order.id}/cancellation-requests`, 'POST', { reason: 'Synthetic smoke full-order cancellation' }, undefined, 201);
   assert.equal((await request('rider', 'rider/route')).geometryState, 'FROZEN');
   assert.equal((await request('merchant', 'vendor-orders?limit=20')).items[0].cancellationRequested, true);
+  assert.ok((await request('rider','notifications')).items.some(n=>n.kind==='ORDER_CANCELLATION'&&n.resourceType==='RIDER_ROUTE'));
+  assert.ok((await request('merchant','notifications')).items.some(n=>n.kind==='ORDER_CANCELLATION'&&n.resourceType==='VENDOR_ORDER'));
+  assert.ok((await request('customer','notifications')).items.some(n=>n.kind==='ORDER_CANCELLATION'&&n.resourceType==='ORDER'));
   console.log(`PASS: ${checks} running Next/API checks; synthetic participant chat, retry, scope, unread and cancellation. No live funds/GPS/providers.`);
 } finally {
   for (const role of tokens.keys()) await request(role, 'auth/logout', 'POST', undefined, undefined, 204);

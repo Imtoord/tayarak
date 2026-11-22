@@ -55,3 +55,17 @@ Branch `codex/b2c-sandbox-retention`, stacked on PR #11 `afba0dc` (CI and Flutte
 Changed: operator CLI, exact-fixture integration test and test runner, opt-in placeholder, retention docs, chat-safety follow-up and both trackers. No arbitrary existing records were purged and no production job installed. Next immediately: transactional order cancellation/preparation notices with event-specific recipient checks and typed resource navigation; then dispatch events and C–G.
 
 Safe checkpoint: retention commit `cabc38a` pushed, PR #12 open (https://github.com/Imtoord/tayarak/pull/12), stacked on #11. Immediately continue `codex/b2c-order-notification-events` for cancellation/preparation notices; do not mark dispatch notifications or all B2c complete.
+
+## Order event local completion
+
+Branch `codex/b2c-order-notification-events`, stacked on PR #12 `0398a9d` (CI/Flutter green). 116 local tests passed: 79 API/provider/PostgreSQL, 8 domain, 9 web, 9 shared Dart/widget, 5 customer and 6 rider. Final full API run includes batching and suspended-profile metadata rules. Cross-region detail follow-up (8 tests) passed; shared widget typed targets pass at 360px. API/admin builds and lint passed; customer release web (default) passed; final rider privacy-cache fix analyzed, tested and built with `--no-wasm-dry-run` (earlier default dry-run compilation passed before that fix; no runtime Wasm claim). No CI setting/coverage was weakened. Running Next/API smoke passed 45 checks and graceful owned-fixture cleanup removed its marker. No migration/dependency change; final frozen/format checks passed.
+
+Changed: pure order-notice emitter, order mutations, notification authorization/DTOs, safe vendor detail parent-state/region checks, phase2/discovery/chat HTTP tests, typed shared inbox callbacks, customer/rider links and rider denied-route clearing/test, merchant notice detail, smoke script, ORDER_NOTIFICATIONS.md, README continuation and trackers. No fresh browser/device captures (tools/SDK unavailable). No real funds/messages/GPS/provider calls.
+
+Decisions: 500-ID lookup / 200-row insert batches are not vendor caps; branch map avoids quadratic scans; 30-vendor multi-branch notifications verified. Fresh order-event visibility is 24h from event, allowing late cancellation while chat contents still expire from order age. Current-assignment metadata can notify an active account with a suspended/inactive rider profile without granting chat/map/new-offer permission. Chat purge preserves non-chat events until a reviewed policy exists.
+
+Next after opening this PR: immediately dispatch offer-state notices with exact recipient scope and safe pre-accept refresh navigation, then admin fallback/operations notification workflow. Do not silently omit those before C. Owner-controlled live finance/messaging/provider/Android gates and C–G remain incomplete.
+
+Final order-event smoke: 45 running Next/API checks passed; all random fixture sessions logged out and graceful cleanup removed only owned records/marker. No production service left running by this check.
+
+Safe checkpoint: order-event commit `384fe94` pushed and PR #13 opened (https://github.com/Imtoord/tayarak/pull/13), stacked on #12; Issue #4 updated with #11–#13 evidence. Next selected immediately: `codex/b2c-dispatch-notification-events`, starting from the central dispatch event helper and exact-recipient metadata-only notices. Admin fallback and C–G remain pending; no merge or production launch assumed.

@@ -23,11 +23,15 @@ void main() {
     'accepted rider route comes from server and app never sends device location',
     (tester) async {
       var accepted = false;
+      var revoked = false;
       final calls = <String>[];
       final api = TayarakApi(
         base: Uri.parse('https://api.example.com/api/'),
         transport: MockClient((request) async {
           calls.add(request.url.path);
+          if (revoked && request.url.path.endsWith('rider/route')) {
+            return http.Response('{}', 403);
+          }
           if (request.url.path.endsWith('login')) {
             return response({
               'accessToken': 'A' * 43,
@@ -124,6 +128,15 @@ void main() {
         findsOneWidget,
       );
       expect(find.textContaining('طبقة الشوارع مش معدّة'), findsOneWidget);
+      revoked = true;
+      await tester.ensureVisible(find.text('تحديث الرحلة والعروض'));
+      await tester.tap(find.text('تحديث الرحلة والعروض'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('طبقة الشوارع مش معدّة'), findsNothing);
+      expect(
+        find.text('SANDBOX • بيانات طلبات تجريبية على الخادم'),
+        findsNothing,
+      );
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox());
       api.close();
