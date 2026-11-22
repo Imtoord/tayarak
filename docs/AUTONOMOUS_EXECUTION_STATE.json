@@ -1,7 +1,7 @@
 {
   "last_verified_main_sha": "f880d76d9081862150c6743d1d4421e3fb1b8f99",
-  "active_phase": "B2d",
-  "active_task": "B2c controlled sandbox retention cleanup, then event-specific non-chat notices",
+  "active_phase": "B2c retention",
+  "active_task": "B2c non-chat cancellation and preparation events with typed inbox targets",
   "completed_tasks": [
     "Phases 1-3",
     "A1 reference-based apps and demo maps",
@@ -10,7 +10,8 @@
     "B2a persisted sandbox chat",
     "B2b chat clients and running smoke verification",
     "B2c initial: scoped reports/blocks/moderation and transactional redacted chat notices (local checks passed)",
-    "B2d initial: customer/rider/merchant chat inbox and safety controls, scoped support interface; local verification passed"
+    "B2d initial: customer/rider/merchant chat inbox and safety controls, scoped support interface; local verification passed",
+    "B2c sandbox retention: explicit named-order dry-run/apply, report holds and bounded erasure; verified on owned fixtures"
   ],
   "pending_tasks": [
     {
@@ -49,8 +50,8 @@
     "Real messaging retention/privacy/moderation operations approval",
     "Real OTP/FCM/SMS/hosting/signing secrets and owner launch approval"
   ],
-  "last_completed_commit": "a88aedfb8388efa48475c039a1bbebf96d7f9ff8",
-  "active_branch": "codex/b2d-notification-interfaces",
+  "last_completed_commit": "cabc38aa50b736e114a20dad436224b0368470ef",
+  "active_branch": "codex/b2c-sandbox-retention",
   "open_pull_requests": [
     {
       "number": 10,
@@ -63,12 +64,46 @@
       "url": "https://github.com/Imtoord/tayarak/pull/11",
       "head": "codex/b2d-notification-interfaces",
       "base": "codex/b2c-chat-safety-notifications"
+    },
+    {
+      "number": 12,
+      "url": "https://github.com/Imtoord/tayarak/pull/12",
+      "head": "codex/b2c-sandbox-retention",
+      "base": "codex/b2d-notification-interfaces"
     }
   ],
   "pr_discovery_note": "Known PRs 1-3 and 5-9 merged in verified Git history. Connector open-PR search returned unrelated issue #4; recheck before PR creation.",
   "last_test_results": {
     "historical_verified": "112 tests plus 29 running Next/API checks; API/admin/Flutter builds and CI green at 144ed1b",
     "current_increment": {
+      "phase": "sandbox retention",
+      "api_provider_postgres": 78,
+      "domain": 8,
+      "web": 9,
+      "focused_cli": "passed including dry-run, opt-in/production/same-DB guards, exact target, reports/live/new preservation, 202 rows in 200+2 batches, repeat and unknown notice preservation",
+      "api_build": "passed via pnpm test",
+      "lint": "passed",
+      "frozen_pnpm": "passed",
+      "repo_diff_syntax": "passed",
+      "migration": "none; existing five unchanged",
+      "flutter": "unchanged; B2d CI green, not rerun here"
+    },
+    "B2c_initial": {
+      "api_provider_postgres": 77,
+      "domain": 8,
+      "web": 9,
+      "lint": "passed",
+      "api_build": "passed",
+      "admin_build": "passed",
+      "migration": "5 applied dev/test",
+      "schema_drift": "none on both databases",
+      "repo_checks": "passed",
+      "flutter": "unchanged; previous CI evidence only",
+      "concurrent_moderation": "one winner, one 409; passed",
+      "prod_audit": "no known vulnerabilities"
+    },
+    "PR10_CI": "backend and Flutter success at e94843bf5cfcd036c5a0c52c60fc73ab8f267bff",
+    "B2d_initial": {
       "phase": "B2d",
       "api_provider_postgres": 77,
       "domain": 8,
@@ -87,24 +122,10 @@
       "frozen_locks_format": "passed for all three Dart packages",
       "workspace_lint": "passed"
     },
-    "B2c_initial": {
-      "api_provider_postgres": 77,
-      "domain": 8,
-      "web": 9,
-      "lint": "passed",
-      "api_build": "passed",
-      "admin_build": "passed",
-      "migration": "5 applied dev/test",
-      "schema_drift": "none on both databases",
-      "repo_checks": "passed",
-      "flutter": "unchanged; previous CI evidence only",
-      "concurrent_moderation": "one winner, one 409; passed",
-      "prod_audit": "no known vulnerabilities"
-    },
-    "PR10_CI": "backend and Flutter success at e94843bf5cfcd036c5a0c52c60fc73ab8f267bff"
+    "PR11_CI": "backend and Flutter green at afba0dc417b606f6b71d46e6d31d035968d46f87"
   },
-  "next_action": "Create stacked codex/b2c-sandbox-retention; implement dry-run-first bounded cleanup that skips every reported order, with isolated DB CLI tests; then non-chat notification events",
-  "last_checkpoint_utc": "2026-11-21T17:42:41.640582+00:00",
+  "next_action": "Create codex/b2c-order-notification-events; add transactional cancellation/preparation notices and event-specific current recipient authorization, typed Flutter/web navigation and regression tests",
+  "last_checkpoint_utc": "2026-11-21T17:52:08.073876+00:00",
   "failed_tests": [
     {
       "event": "first git push temporary github:443 connection failure",

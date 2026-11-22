@@ -47,3 +47,11 @@ Changed files: shared API/chat/notifications screen and notification widget test
 Next after opening B2d PR: immediately branch for remaining B2c non-chat order/dispatch/readiness events and controlled retention, with event-specific recipient checks, then extend inbox navigation and continue C–G. These remain pending and are not implied by the chat notice UI. Run future Flutter release builds sequentially on this host to reduce observed compilation resource contention; never treat compile contention as a measured production API benchmark.
 
 Safe checkpoint: B2d `a88aedf` pushed and PR #11 open (https://github.com/Imtoord/tayarak/pull/11), stacked on #10. No merge assumed. Next implementation selected immediately: dry-run-first controlled sandbox retention cleanup, bounded and skipping all reported orders, followed by non-chat order/dispatch events.
+
+## Controlled sandbox retention local completion
+
+Branch `codex/b2c-sandbox-retention`, stacked on PR #11 `afba0dc` (CI and Flutter green). 95 backend/domain/web tests passed: 78 API/provider/PostgreSQL, 8 domain, 9 web. Focused CLI rerun passed after normal-DB protocol validation tightened. Tests execute apply only against their own exact disposable fixture IDs; dry-run, guards, reports/live/fresh holds, 200+2 batching, repeat and unknown kind preservation pass. API build, lint, frozen pnpm, syntax/repo/diff checks passed. Flutter unchanged, not rerun; parent B2d CI is the current mobile evidence. No migration or dependency change.
+
+Changed: operator CLI, exact-fixture integration test and test runner, opt-in placeholder, retention docs, chat-safety follow-up and both trackers. No arbitrary existing records were purged and no production job installed. Next immediately: transactional order cancellation/preparation notices with event-specific recipient checks and typed resource navigation; then dispatch events and C–G.
+
+Safe checkpoint: retention commit `cabc38a` pushed, PR #12 open (https://github.com/Imtoord/tayarak/pull/12), stacked on #11. Immediately continue `codex/b2c-order-notification-events` for cancellation/preparation notices; do not mark dispatch notifications or all B2c complete.
