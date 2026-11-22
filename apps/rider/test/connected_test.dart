@@ -20,6 +20,79 @@ Widget app(Widget child) => MaterialApp(
 );
 void main() {
   testWidgets(
+    'original Rider receipt history opens without an active assignment or location request',
+    (tester) async {
+      final calls = <String>[];
+      final api = TayarakApi(
+        base: Uri.parse('https://synthetic.example/api/'),
+        transport: MockClient((r) async {
+          calls.add(r.url.path);
+          if (r.url.path.endsWith('login')) {
+            return response({
+              'accessToken': 'A' * 43,
+              'expiresAt': DateTime.now()
+                  .add(const Duration(hours: 1))
+                  .toIso8601String(),
+            });
+          }
+          if (r.url.path.endsWith('me')) {
+            return response({
+              'id': 'original-rider',
+              'displayName': 'مندوب تجريبي',
+              'role': 'RIDER',
+            });
+          }
+          if (r.url.path.endsWith('finance/beneficiary/attempts')) {
+            return response({
+              'items': [],
+              'nextBefore': null,
+              'isSandbox': true,
+              'verifiedFunds': false,
+              'financialPosting': false,
+            });
+          }
+          if (r.url.path.endsWith('self')) {
+            return response({
+              'activeMasterOrderCount': 0,
+              'rider': {'status': 'SUSPENDED', 'online': false},
+              'offers': [],
+            });
+          }
+          return response({'route': null, 'geometryState': 'NO_ROUTE'});
+        }),
+      );
+      await api.login(
+        '+19950000000000',
+        'synthetic test password',
+        requiredRole: 'RIDER',
+      );
+      await tester.pumpWidget(app(ConnectedRider(client: api)));
+      await tester.pumpAndSettle();
+      final link = find.text('استلام مستحقات البضاعة • تجريبي');
+      await tester.ensureVisible(link);
+      await tester.tap(link);
+      await tester.pumpAndSettle();
+      expect(find.text('استلام مستحقات البضاعة'), findsOneWidget);
+      expect(
+        find.text('مفيش مستحقات ظاهرة في الصفحة الحالية.'),
+        findsOneWidget,
+      );
+      expect(
+        calls.any((path) => path.endsWith('finance/beneficiary/attempts')),
+        true,
+      );
+      expect(
+        calls.any(
+          (path) => path.contains('location') || path.endsWith('accept'),
+        ),
+        false,
+      );
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+      api.close();
+    },
+  );
+  testWidgets(
     'accepted rider route comes from server and app never sends device location',
     (tester) async {
       var accepted = false;

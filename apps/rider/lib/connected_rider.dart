@@ -1,4 +1,5 @@
 import 'package:tayarak_api/rider_funding_screen.dart';
+import 'package:tayarak_api/beneficiary_receipts_screen.dart';
 import 'package:tayarak_api/notifications_screen.dart';
 import 'package:tayarak_api/chat_screen.dart';
 
@@ -265,6 +266,18 @@ class _ConnectedRiderState extends State<ConnectedRider>
                     ),
               icon: const Icon(Icons.receipt_long_outlined),
               label: const Text('بضاعة الطلبات المقبولة • تجريبي'),
+            ),
+            OutlinedButton.icon(
+              onPressed: busy
+                  ? null
+                  : () => Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => BeneficiaryReceiptsScreen(api: api),
+                      ),
+                    ),
+              icon: const Icon(Icons.account_balance_wallet_outlined),
+              label: const Text('استلام مستحقات البضاعة • تجريبي'),
             ),
             Text(
               'أهلاً ${api.identity!.name}',

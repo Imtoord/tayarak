@@ -272,6 +272,128 @@ class RiderSelf {
 
 /// Tokens live only in this instance. No disk, analytics, cookies or URL tokens.
 /// There are no automatic mutation retries: retain a command's key on retry.
+String _receiptId(dynamic value) {
+  if (value is! String || !RegExp(r'^[A-Za-z0-9_-]{1,64}$').hasMatch(value)) {
+    throw const ApiException(502, 'بيانات استلام المستحقات غير صالحة.');
+  }
+  return value;
+}
+
+String _receiptLabel(dynamic value) {
+  if (value is! String || value.trim().isEmpty || value.length > 500) {
+    throw const ApiException(502, 'بيانات استلام المستحقات غير صالحة.');
+  }
+  return value;
+}
+
+DateTime _receiptTime(dynamic value) {
+  final date = value is String ? DateTime.tryParse(value) : null;
+  if (date == null || !date.isUtc || date.toIso8601String() != value) {
+    throw const ApiException(502, 'وقت الاستلام غير صالح.');
+  }
+  return date;
+}
+
+void _receiptMarkers(Json value) {
+  if (value['isSandbox'] != true ||
+      value['verifiedFunds'] != false ||
+      value['financialPosting'] != false) {
+    throw const ApiException(502, 'عرض استلام تجريبي فقط.');
+  }
+}
+
+class BeneficiaryAttempt {
+  BeneficiaryAttempt._({
+    required this.id,
+    required this.beneficiaryLabel,
+    required this.merchantLabel,
+    required this.state,
+    required this.createdAtCairo,
+    required this.createdAt,
+    required this.piasters,
+    required this.version,
+    required this.acknowledged,
+    required this.canAcknowledge,
+    this.acknowledgedAt,
+    this.acknowledgedAtCairo,
+  });
+  factory BeneficiaryAttempt.fromJson(Json value) {
+    _receiptMarkers(value);
+    const states = {
+      'EXECUTION_PENDING',
+      'OUTCOME_UNKNOWN',
+      'PROVIDER_CONFIRMED',
+      'REJECTED_NO_FUNDS_MOVED',
+      'HELD_PROVIDER_CONFLICT',
+    };
+    final money = integer(value['amountPiasters']),
+        version = integer(value['version']);
+    if (value['flow'] != 'PLATFORM_TO_RIDER' ||
+        value['currency'] != 'EGP' ||
+        money < 1 ||
+        version < 3 ||
+        !states.contains(value['state']) ||
+        value['canAcknowledge'] is! bool ||
+        value['acknowledgedByBeneficiary'] is! bool) {
+      throw const ApiException(502, 'بيانات استلام المستحقات غير صالحة.');
+    }
+    final acknowledged = value['acknowledgedByBeneficiary'] as bool,
+        canAck = value['canAcknowledge'] as bool;
+    if (canAck &&
+            (acknowledged ||
+                value['state'] != 'PROVIDER_CONFIRMED' ||
+                version < 4) ||
+        !acknowledged &&
+            (value['acknowledgedAt'] != null ||
+                value['acknowledgedAtCairo'] != null)) {
+      throw const ApiException(502, 'حالة الاستلام غير صالحة.');
+    }
+    return BeneficiaryAttempt._(
+      id: _receiptId(value['id']),
+      beneficiaryLabel: _receiptLabel(value['beneficiaryLabel']),
+      merchantLabel: _receiptLabel(value['merchantLabel']),
+      state: text(value['state']),
+      createdAtCairo: _receiptLabel(value['createdAtCairo']),
+      createdAt: _receiptTime(value['createdAt']),
+      piasters: money,
+      version: version,
+      acknowledged: acknowledged,
+      canAcknowledge: canAck,
+      acknowledgedAt: acknowledged
+          ? _receiptTime(value['acknowledgedAt'])
+          : null,
+      acknowledgedAtCairo: acknowledged
+          ? _receiptLabel(value['acknowledgedAtCairo'])
+          : null,
+    );
+  }
+  final String id, beneficiaryLabel, merchantLabel, state, createdAtCairo;
+  final DateTime createdAt;
+  final DateTime? acknowledgedAt;
+  final String? acknowledgedAtCairo;
+  final int piasters, version;
+  final bool acknowledged, canAcknowledge;
+}
+
+class BeneficiaryPage {
+  BeneficiaryPage.fromJson(Json value) {
+    _receiptMarkers(value);
+    final raw = objects(value['items']);
+    if (raw.length > 20) {
+      throw const ApiException(502, 'صفحة استلام غير صالحة.');
+    }
+    items = List.unmodifiable(raw.map(BeneficiaryAttempt.fromJson));
+    if (items.map((row) => row.id).toSet().length != items.length) {
+      throw const ApiException(502, 'سجل استلام مكرر.');
+    }
+    before = value['nextBefore'] == null
+        ? null
+        : _receiptId(value['nextBefore']);
+  }
+  late final List<BeneficiaryAttempt> items;
+  late final String? before;
+}
+
 class TayarakApi {
   TayarakApi({required Uri base, http.Client? transport})
     : base = _validateBase(base),
@@ -530,6 +652,62 @@ class TayarakApi {
       RiderSelf.fromJson(jsonObject(await _request('GET', 'rider/self')));
   String _chatPath(String order, String channel) =>
       'orders/${Uri.encodeComponent(order)}/chat/${Uri.encodeComponent(channel)}';
+  void _receiptRole() {
+    if (!authenticated) {
+      _clear();
+      throw const ApiException(401, 'سجّل دخولك من جديد.');
+    }
+    if (identity!.role != 'RIDER') {
+      throw const ApiException(403, 'استخدم حساب المندوب صاحب المستحقات.');
+    }
+  }
+
+  Future<BeneficiaryPage> beneficiaryAttempts({String? before}) async {
+    _receiptRole();
+    if (before != null) {
+      _receiptId(before);
+    }
+    return BeneficiaryPage.fromJson(
+      jsonObject(
+        await _request(
+          'GET',
+          'finance/beneficiary/attempts',
+          query: {'before': ?before},
+        ),
+      ),
+    );
+  }
+
+  Future<void> acknowledgeBeneficiaryAttempt(
+    BeneficiaryAttempt row,
+    String key,
+  ) async {
+    _receiptRole();
+    if (!row.canAcknowledge ||
+        row.acknowledged ||
+        row.state != 'PROVIDER_CONFIRMED') {
+      throw const ApiException(409, 'حدّث الحالة وراجع مبلغ الاستلام.');
+    }
+    final result = jsonObject(
+      await _request(
+        'POST',
+        'finance/beneficiary/attempts/${Uri.encodeComponent(row.id)}/acknowledgement',
+        key: key,
+        body: {
+          'expectedVersion': row.version,
+          'amountPiasters': row.piasters,
+          'acknowledge': true,
+        },
+      ),
+    );
+    _receiptMarkers(result);
+    if (result['id'] != row.id || result['acknowledgedByBeneficiary'] != true) {
+      throw const ApiException(502, 'رد الاستلام غير مؤكد.');
+    }
+    _receiptTime(result['acknowledgedAt']);
+    _receiptLabel(result['acknowledgedAtCairo']);
+  }
+
   Future<Json> riderFunding({String? before}) async => jsonObject(
     await _request(
       'GET',

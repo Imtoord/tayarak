@@ -31,6 +31,8 @@ Base: main `16c3538` (2026-11-21). Phase 3 is merged; PLANS previously still des
 
 ## Launch blockers
 
+C3g6c2 connects [merchant/original-Rider beneficiary receipt clients](BENEFICIARY_RECEIPT_CLIENTS.md) on the independently fixed financial synchronization boundary (PR34 checkpoint89a1dd7 CI green). Final270 current tests passed; no receipt metadata is treated as outgoing posting. Next canonical outgoing success completion and original Rider cash recovery, then remaining C–G. Exact final smoke/CI/checkpoint is in the autonomous trackers.
+
 Interposed correctness priority: regression reproduced both first mock start and READ COMMITTED correction committing under an old serializable snapshot. [Additive technical finance/assignment fences](SANDBOX_FINANCE_SERIALIZATION.md) make stale writes retry without changing immutable money/history;208 API+8domain and10 tracked web tests passed. Publish this independent fix before the retained C3g6c2 clients, then continue canonical outgoing posting and C–G. No actual sending or funds were enabled.
 
 C3g6c1 adds [exact independent beneficiary receipt metadata](SANDBOX_BENEFICIARY_ACKNOWLEDGEMENTS.md) after canonical provider success, with historical original-Rider recovery scope and current staff/actor independence. PR32 checkpoint087c908 backend45069515091/Flutter45069515085 both green. Receipt alone posts no outgoing money or cash recovery; connect explicit merchant/Rider controls, then canonical posting and remaining C–G.

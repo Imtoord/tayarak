@@ -8,10 +8,11 @@ import { assertSandboxFinance } from './gate';
 import { assertSandboxOutgoing, sandboxOutgoingReady } from './sandbox-outgoing-provider';
 
 type Tx=Prisma.TransactionClient;
-const select={id:true,createdAt:true,beneficiaryAcknowledgement:{select:{createdAt:true}},instruction:{select:{id:true,flow:true,amountPiasters:true,currency:true,beneficiaryLabel:true,intent:{select:{vendorOrderId:true,vendorOrder:{select:{orderId:true}}}},events:{take:1,orderBy:{version:'desc' as const},select:{state:true,version:true}}}}} satisfies Prisma.SandboxFundingExecutionAttemptSelect;
+const select={id:true,createdAt:true,beneficiaryAcknowledgement:{select:{createdAt:true}},instruction:{select:{id:true,flow:true,amountPiasters:true,currency:true,beneficiaryLabel:true,intent:{select:{vendorOrderId:true,vendorOrder:{select:{orderId:true,branch:{select:{label:true,vendor:{select:{name:true}}}}}}}},events:{take:1,orderBy:{version:'desc' as const},select:{state:true,version:true}}}}} satisfies Prisma.SandboxFundingExecutionAttemptSelect;
 type Row=Prisma.SandboxFundingExecutionAttemptGetPayload<{select:typeof select}>;
 type Authority={state:string;independent:boolean};
-const view=(row:Row,authority:Authority)=>({id:row.id,flow:row.instruction.flow,amountPiasters:row.instruction.amountPiasters,currency:row.instruction.currency,beneficiaryLabel:row.instruction.beneficiaryLabel,createdAt:row.createdAt,state:authority.state==='HELD_PROVIDER_CONFLICT'?authority.state:row.instruction.events[0].state,version:row.instruction.events[0].version,acknowledgedByBeneficiary:!!row.beneficiaryAcknowledgement,acknowledgedAt:row.beneficiaryAcknowledgement?.createdAt??null,canAcknowledge:!row.beneficiaryAcknowledgement&&row.instruction.events[0].state==='PROVIDER_CONFIRMED'&&authority.state==='PROVIDER_CONFIRMED'&&authority.independent&&sandboxOutgoingReady(),isSandbox:true,verifiedFunds:false,financialPosting:false});
+const cairo=(date:Date)=>new Intl.DateTimeFormat('ar-EG',{timeZone:'Africa/Cairo',dateStyle:'short',timeStyle:'short'}).format(date);
+const view=(row:Row,authority:Authority)=>({id:row.id,flow:row.instruction.flow,amountPiasters:row.instruction.amountPiasters,currency:row.instruction.currency,beneficiaryLabel:row.instruction.beneficiaryLabel,merchantLabel:row.instruction.intent.vendorOrder.branch.vendor.name+' • '+row.instruction.intent.vendorOrder.branch.label,createdAt:row.createdAt,createdAtCairo:cairo(row.createdAt),state:authority.state==='HELD_PROVIDER_CONFLICT'?authority.state:row.instruction.events[0].state,version:row.instruction.events[0].version,acknowledgedByBeneficiary:!!row.beneficiaryAcknowledgement,acknowledgedAt:row.beneficiaryAcknowledgement?.createdAt??null,acknowledgedAtCairo:row.beneficiaryAcknowledgement?cairo(row.beneficiaryAcknowledgement.createdAt):null,canAcknowledge:!row.beneficiaryAcknowledgement&&row.instruction.events[0].state==='PROVIDER_CONFIRMED'&&authority.state==='PROVIDER_CONFIRMED'&&authority.independent&&sandboxOutgoingReady(),isSandbox:true,verifiedFunds:false,financialPosting:false});
 @Injectable()
 export class BeneficiaryAcknowledgements {
  constructor(private readonly db:PrismaService,private readonly mutations:Mutations){}
@@ -60,7 +61,7 @@ export class BeneficiaryAcknowledgements {
    const proof=await tx.sandboxFundingOutgoingObservation.findFirst({where:{attemptId:id,outcome:'CONFIRMED'},orderBy:[{recordedAt:'asc'},{id:'asc'}],select:{id:true}});if(!proof)throw new ConflictException('Canonical provider success required');
    const ack=await tx.sandboxFundingBeneficiaryAcknowledgement.create({data:{attemptId:id,actorId:user.id,instructionVersion:version,amountPiasters:amount,providerObservationId:proof.id},select:{createdAt:true}});
    await tx.auditLog.create({data:{actorId:user.id,action:'SANDBOX_OUTGOING_BENEFICIARY_ACKNOWLEDGED',entityKind:'SandboxFundingExecutionAttempt',entityId:id}});
-   return {id,acknowledgedByBeneficiary:true,acknowledgedAt:ack.createdAt,isSandbox:true,verifiedFunds:false,financialPosting:false};
+   return {id,acknowledgedByBeneficiary:true,acknowledgedAt:ack.createdAt,acknowledgedAtCairo:cairo(ack.createdAt),isSandbox:true,verifiedFunds:false,financialPosting:false};
   }).catch(e=>{if(e instanceof Prisma.PrismaClientKnownRequestError&&(e.code==='P2004'||e.code==='P2010'&&e.meta?.code==='P0001'))throw new ConflictException('Beneficiary authority or provider outcome changed; refresh');throw e;});
   await this.scope(this.db,user,id);return result;
  }
