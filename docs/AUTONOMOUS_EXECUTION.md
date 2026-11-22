@@ -245,3 +245,5 @@ The shared server cash helper is used by candidate ranking, final acceptance and
 Exact contract/migration rollback/assumptions: SANDBOX_RIDER_CONFIRMATION.md. Active-order cash remains intentionally conservative; no payment claim reduces operational reservation. Physical completion/returns/refunds/fees/commission and C–G remain unfinished. Next C3g4 platform collections as liabilities, independent finance payee acknowledgement and exact signed receipts, then separately approved outgoing instructions. No live transfer, auto-merge, deployment or scheduler.
 
 C3g3 final all3 Flutter frozen-lock and Dart format verification passed. Cleanup rechecked nine public financial tables empty on dev/test, no scratch schema/demo marker. No dependency changes.
+
+C3g3f4e3917 pushed; PR26 https://github.com/Imtoord/tayarak/pull/26 open on PR25. Two transient push443/DNS failures resolved on the third bounded attempt after DNS resolution; no force push or host/TLS/credential changes. CI pending at checkpoint. Continue immediately C3g4 independently acknowledged platform collection as liability; no real funds/merge/deploy.
