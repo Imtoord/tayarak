@@ -323,3 +323,5 @@ Final86 focused cases passed. Full root193 API/provider/Postgres +8domain +10web
 Next C3g6c exact independent beneficiary acknowledgement with scoped historical metadata/revocation/immutable receipt, then atomic canonical outgoing transfer/journal/completion and same original Rider historical cash recovery. Preserve quarantine, current permissions, cancellation/hold and replay/late-contradiction fences. Quarantine resolution/live provider/business/device gates and remaining C–G stay open. No actual funds, merge, deployment or scheduler.
 
 C3g6b3 final running smoke:73 built Next/API checks passed. Owned servers/fixtures stopped and cleaned; fourteen public financial/control tables empty both DBs, scratch0 and no demo marker.
+
+Source51e82437a56bd172901dcc53191e4e052198ec35 pushed; PR32 https://github.com/Imtoord/tayarak/pull/32 open on PR31. CI pending at checkpoint. First push443 timeout resolved with one bounded retry; no force push or permission changes. Continue C3g6c exact independent beneficiary acknowledgement, then atomic canonical outgoing completion/cash recovery; no actual funds.
