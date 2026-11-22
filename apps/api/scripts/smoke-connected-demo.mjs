@@ -46,6 +46,10 @@ try {
   await request('admin','finance/instructions/disabled-instruction/start-attempt','POST',{},undefined,503);
   await request('admin','finance/attempts/disabled-attempt/observations','GET',undefined,undefined,503);
   await request('admin','finance/attempts/disabled-attempt/observations','POST',{},undefined,503);
+  await request('merchant','finance/beneficiary/attempts?vendorOrderId=disabled-vendor','GET',undefined,undefined,503);
+  await request('rider','finance/beneficiary/attempts','GET',undefined,undefined,503);
+  await request('merchant','finance/beneficiary/attempts/disabled-attempt','GET',undefined,undefined,503);
+  await request('rider','finance/beneficiary/attempts/disabled-attempt/acknowledgement','POST',{},undefined,503);
   await request('admin','finance/claims/disabled-claim/sandbox-confirmation','POST',{},undefined,503);
   await request('customer','finance/arrangements/disabled-claims/claims','POST',{},undefined,503);
   const orders = await request('customer', 'orders?limit=20'); assert.equal(orders.items.length, 1); const order = orders.items[0]; assert.equal(order.isSandbox, true);

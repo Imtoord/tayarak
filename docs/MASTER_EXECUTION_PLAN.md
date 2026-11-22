@@ -10,7 +10,7 @@ Base: main `16c3538` (2026-11-21). Phase 3 is merged; PLANS previously still des
 |---|---|---|
 | A | RTL Flutter home combining both supplied references; rider map/offers; Next MapLibre simulation; shared synthetic fixture; build/analyze/test and rendered evidence | A1 demo + A2 authorized Directions + B1 connected maps implemented; live provider/device checks pending |
 | B | Authenticated browse/cart/order/preparation, scoped chat, notifications; cross-order access tests | B1/B2 sandbox connected journeys, chat interfaces, scoped moderation/retention and persisted typed notices implemented in stacked review; real push/device/production readiness remain |
-| C | Per-vendor payment arrangements, append-only balanced ledger and sandbox reconciliation; scenario matrix | C1–C3g6b2 sandbox intent/consent/claims, canonical incoming flows, finance/native portals, immutable outgoing controls/outcomes in stacked review; C3g6b3 quarantine under final verification; beneficiary ack/outgoing posting, fees and real-provider policy gates pending |
+| C | Per-vendor payment arrangements, append-only balanced ledger and sandbox reconciliation; scenario matrix | C1–C3g6b2 sandbox intent/consent/claims, canonical incoming flows, finance/native portals, immutable outgoing controls/outcomes in stacked review; C3g6b3 quarantine in stacked review; C3g6c1 independent beneficiary metadata/ack backend under final verification; client receipt controls/outgoing posting, fees and real-provider policy gates pending |
 | D | Full cancellation, physical custody/returns, actual refunds/disputes, safe shared-route recovery | Planned; return/loss allocation review required |
 | E | Scoped rider limits, Cairo settlement periods, immutable reports/remittances | Planned |
 | F | Device journeys, provider coverage, privacy/security/backup/restore and signed pilot gates | Planned |
@@ -30,6 +30,8 @@ Base: main `16c3538` (2026-11-21). Phase 3 is merged; PLANS previously still des
 - No real checkout, funds transfer, pharmacy commerce, production deployment or automatic PR merge. Review A before integrating dependent slices.
 
 ## Launch blockers
+
+C3g6c1 adds [exact independent beneficiary receipt metadata](SANDBOX_BENEFICIARY_ACKNOWLEDGEMENTS.md) after canonical provider success, with historical original-Rider recovery scope and current staff/actor independence. PR32 checkpoint087c908 backend45069515091/Flutter45069515085 both green. Receipt alone posts no outgoing money or cash recovery; connect explicit merchant/Rider controls, then canonical posting and remaining C–G.
 
 C3g6b3 closes the authenticated changed-event-ID gap with [immutable quarantine and protective cross-attempt holds](SANDBOX_OUTGOING_QUARANTINE.md). PR31 checkpoint3fb05aa backend45067819568/Flutter45067819565 both green. Final quarantine verification/checkpoint belongs to the durable trackers; next C3g6c independent beneficiary acknowledgement and canonical posting, with no real provider send.
 

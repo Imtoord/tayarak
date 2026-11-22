@@ -1,5 +1,6 @@
 import { Body, ConflictException, Controller, ForbiddenException, Get, Header, HttpException, Injectable, Module, NotFoundException, Param, Post, Query, Req } from '@nestjs/common';
 import { randomBytes } from 'node:crypto';
+import { BeneficiaryAcknowledgements, BeneficiaryAcknowledgementController } from './beneficiary-acknowledgements';
 import { authorizeInstructionIntent } from './instruction-scope';
 import { OutgoingObservationController, OutgoingObservations, outgoingObservationSummary } from './outgoing-observations';
 import { assertSandboxOutgoing, sandboxOutgoingReady } from './sandbox-outgoing-provider';
@@ -10,10 +11,10 @@ import { Mutations } from '../management/mutations';
 import { integer, object, text } from '../validation';
 import { assertSandboxFinance } from './gate';
 type Tx=Prisma.TransactionClient;
-const select={id:true,intentId:true,flow:true,amountPiasters:true,currency:true,beneficiaryKind:true,beneficiaryLabel:true,createdById:true,createdAt:true,expiresAt:true,attempt:{select:{id:true}},events:{take:1,orderBy:{version:'desc' as const},select:{version:true,state:true}}} satisfies Prisma.SandboxFundingInstructionSelect;
+const select={id:true,intentId:true,flow:true,amountPiasters:true,currency:true,beneficiaryKind:true,beneficiaryLabel:true,createdById:true,createdAt:true,expiresAt:true,attempt:{select:{id:true,beneficiaryAcknowledgement:{select:{createdAt:true}}}},events:{take:1,orderBy:{version:'desc' as const},select:{version:true,state:true}}} satisfies Prisma.SandboxFundingInstructionSelect;
 type Row=Prisma.SandboxFundingInstructionGetPayload<{select:typeof select}>;
 type Budget={flow:string;funds:bigint;payable:bigint;kind:string;party_id:string;label:string;transfer_count:number};
-const view=(row:Row,actorId:string,now:Date)=>{const e=row.events[0],open=['PROPOSED','APPROVED'].includes(e.state),expired=open&&row.expiresAt<=now;return {id:row.id,flow:row.flow,amountPiasters:row.amountPiasters,currency:row.currency,beneficiaryKind:row.beneficiaryKind,beneficiaryLabel:row.beneficiaryLabel,createdAt:row.createdAt,expiresAt:row.expiresAt,state:expired?'EXPIRED':e.state,version:e.version,canApprove:e.state==='PROPOSED'&&!expired&&row.createdById!==actorId,canCancel:open,canStartAttempt:e.state==='APPROVED'&&!expired&&sandboxOutgoingReady(),attemptId:row.attempt?.id??null,providerRequestSent:false,verifiedFunds:false,executable:false,isSandbox:true};};
+const view=(row:Row,actorId:string,now:Date)=>{const e=row.events[0],open=['PROPOSED','APPROVED'].includes(e.state),expired=open&&row.expiresAt<=now;return {id:row.id,flow:row.flow,amountPiasters:row.amountPiasters,currency:row.currency,beneficiaryKind:row.beneficiaryKind,beneficiaryLabel:row.beneficiaryLabel,createdAt:row.createdAt,expiresAt:row.expiresAt,state:expired?'EXPIRED':e.state,version:e.version,canApprove:e.state==='PROPOSED'&&!expired&&row.createdById!==actorId,canCancel:open,canStartAttempt:e.state==='APPROVED'&&!expired&&sandboxOutgoingReady(),attemptId:row.attempt?.id??null,beneficiaryAcknowledged:!!row.attempt?.beneficiaryAcknowledgement,beneficiaryAcknowledgedAt:row.attempt?.beneficiaryAcknowledgement?.createdAt??null,providerRequestSent:false,verifiedFunds:false,executable:false,isSandbox:true};};
 @Injectable()
 class FundingInstructions {
  constructor(private readonly db:PrismaService,private readonly mutations:Mutations){}
@@ -55,7 +56,7 @@ class FundingInstructions {
    const attempt=await tx.sandboxFundingExecutionAttempt.create({data:{instructionId:id,initiatedById:user.id,approvedVersion:version,nonce:randomBytes(32).toString('hex')}});
    await tx.sandboxFundingInstructionEvent.create({data:{instructionId:id,version:version+1,state:'EXECUTION_PENDING',actorId:user.id}});
    await tx.auditLog.create({data:{actorId:user.id,action:'SANDBOX_MOCK_ATTEMPT_STARTED',entityKind:'SandboxFundingInstruction',entityId:id}});
-   return view({...row,attempt:{id:attempt.id},events:[{state:'EXECUTION_PENDING',version:version+1}]},user.id,now);
+   return view({...row,attempt:{id:attempt.id,beneficiaryAcknowledgement:null},events:[{state:'EXECUTION_PENDING',version:version+1}]},user.id,now);
   }).catch(e=>this.conflict(e));
  }
  async review(user:Principal,id:string,key:unknown,body:unknown){
@@ -84,5 +85,5 @@ class InstructionController {
  @Post('instructions/:id/start-attempt') @Header('Cache-Control','no-store') start(@Req() r:AuthRequest,@Param('id') id:string,@Body() body:unknown){return this.instructions.startAttempt(r.principal,id,r.headers['idempotency-key'],body);}
  @Post('instructions/:id/review') @Header('Cache-Control','no-store') review(@Req() r:AuthRequest,@Param('id') id:string,@Body() body:unknown){return this.instructions.review(r.principal,id,r.headers['idempotency-key'],body);}
 }
-@Module({controllers:[InstructionController,OutgoingObservationController],providers:[FundingInstructions,OutgoingObservations,Mutations]})
+@Module({controllers:[InstructionController,OutgoingObservationController,BeneficiaryAcknowledgementController],providers:[FundingInstructions,OutgoingObservations,BeneficiaryAcknowledgements,Mutations]})
 export class FundingInstructionsModule {}

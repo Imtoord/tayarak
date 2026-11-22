@@ -159,6 +159,7 @@ model User {
   fundingExecutionAttempts SandboxFundingExecutionAttempt[]
   fundingOutgoingObservations SandboxFundingOutgoingObservation[]
   fundingOutgoingConflicts SandboxFundingOutgoingConflict[]
+  fundingBeneficiaryAcknowledgements SandboxFundingBeneficiaryAcknowledgement[]
   sandboxFundingIntents SandboxFundingIntent[]
   sandboxFundingTransfers SandboxFundingTransfer[]
   sandboxFundingConsents SandboxFundingConsent[]
@@ -892,6 +893,7 @@ model SandboxFundingInstruction {
  attempt SandboxFundingExecutionAttempt?
  @@index([intentId, createdAt, id])
  @@index([intentId, expiresAt])
+ @@index([beneficiaryKind, beneficiaryId, createdAt, id], map: "sandbox_instruction_beneficiary_lookup")
 }
 model SandboxFundingInstructionEvent {
  id String @id @default(cuid())
@@ -920,6 +922,7 @@ model SandboxFundingExecutionAttempt {
  createdAt DateTime @default(now()) @db.Timestamptz(3)
  observations SandboxFundingOutgoingObservation[]
  conflicts SandboxFundingOutgoingConflict[]
+ beneficiaryAcknowledgement SandboxFundingBeneficiaryAcknowledgement?
 }
 
 model SandboxFundingOutgoingObservation {
@@ -943,7 +946,22 @@ model SandboxFundingOutgoingObservation {
  recordedAt DateTime @default(now()) @db.Timestamptz(3)
  instructionEvent SandboxFundingInstructionEvent?
  conflicts SandboxFundingOutgoingConflict[]
+ beneficiaryAcknowledgement SandboxFundingBeneficiaryAcknowledgement?
  @@index([attemptId, recordedAt, id])
+}
+
+model SandboxFundingBeneficiaryAcknowledgement {
+ attemptId String @id
+ attempt SandboxFundingExecutionAttempt @relation(fields: [attemptId], references: [id], onDelete: Restrict)
+ actorId String
+ actor User @relation(fields: [actorId], references: [id], onDelete: Restrict)
+ instructionVersion Int
+ amountPiasters Int
+ currency String @default("EGP")
+ providerObservationId String @unique(map: "sandbox_beneficiary_ack_proof_key")
+ providerObservation SandboxFundingOutgoingObservation @relation(fields: [providerObservationId], references: [id], onDelete: Restrict, map: "sandbox_beneficiary_ack_proof_fkey")
+ createdTransactionId BigInt @default(dbgenerated("txid_current()"))
+ createdAt DateTime @default(now()) @db.Timestamptz(3)
 }
 
 model SandboxFundingOutgoingConflict {
