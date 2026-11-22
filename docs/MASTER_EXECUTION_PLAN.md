@@ -1,5 +1,7 @@
 # Master execution status
 
+Current verified main: `f880d76` includes PRs #1–#3 and #5–#9. Continue B2c–G through [autonomous tracker](AUTONOMOUS_EXECUTION.md); older base/test statements below are historical, not current pending-merge claims.
+
 Base: main `16c3538` (2026-11-21). Phase 3 is merged; PLANS previously still described its review branch. Read-only baseline: Nest/Prisma backend with three migrations and real HTTP/PostgreSQL tests; Next admin static shell; customer/rider README placeholders. No mobile SDK projects, maps, chat or payment implementation. Existing routing returns matrices, not drawable road geometry.
 
 ## Review-sized milestones

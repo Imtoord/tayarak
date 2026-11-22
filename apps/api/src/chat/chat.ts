@@ -2,7 +2,7 @@ import { BadRequestException, Body, ConflictException, Controller, Get, Header, 
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../database/prisma.service';
 import { AuthRequest, Principal } from '../identity/identity';
-import { integer, object, text } from '../validation';
+import { boolean, integer, object, text } from '../validation';
 
 // Sandbox-only pending an approved production messaging/retention policy.
 @Injectable()
@@ -30,7 +30,9 @@ export class ChatService {
       if (!vendor || vendor.branch.vendor.category === 'PHARMACY') throw new NotFoundException();
       if (!(actor.role === 'CUSTOMER' && order.customerId === actor.id) && !(actor.role === 'MERCHANT' && await tx.branchMembership.findUnique({ where: { userId_branchId: { userId: actor.id, branchId: vendor.branchId } } }))) throw new NotFoundException();
     }
-    return { closed: ['DELIVERED', 'CANCELLED', 'DISPUTED'].includes(order.status) };
+    const blocked = !!await tx.chatBlock.findFirst({ where: { orderId, channel, blocked: true } });
+    const moderated = !!await tx.chatReport.findFirst({ where: { orderId, channel, status: 'PAUSED' } });
+    return { closed: blocked || moderated || ['DELIVERED', 'CANCELLED', 'DISPUTED'].includes(order.status), blocked, moderated };
   }
   async history(actor: Principal, orderId: string, channel: string, before?: string) {
     const cursor = before === undefined ? undefined : integer(Number(before), 'before', 1);
@@ -63,6 +65,17 @@ export class ChatService {
       const recent = await tx.chatMessage.count({ where: { senderId: actor.id, createdAt: { gt: new Date(Date.now() - 60000) } } });
       if (recent >= 20) throw new HttpException('Message rate exceeded', 429);
       const created = await tx.chatMessage.create({ data: { orderId, channel, senderId: actor.id, senderRole: actor.role, clientKey: key, body: message }, select: { id: true, sequence: true, createdAt: true } });
+      const order = await tx.order.findUniqueOrThrow({ where: { id: orderId }, select: { customerId: true } });
+      let recipients: string[] = [order.customerId];
+      if (channel === 'rider') {
+        const assignment = await tx.dispatchAssignment.findUniqueOrThrow({ where: { orderId }, include: { route: { include: { rider: true } } } });
+        recipients.push(assignment.route.rider.userId);
+      } else {
+        const vendor = await tx.vendorOrder.findUniqueOrThrow({ where: { id: channel }, select: { branchId: true } });
+        recipients.push(...(await tx.branchMembership.findMany({ where: { branchId: vendor.branchId, user: { isActive: true, role: 'MERCHANT' } }, select: { userId: true } })).map(member => member.userId));
+      }
+      recipients = [...new Set(recipients)].filter(id => id !== actor.id);
+      if (recipients.length) await tx.chatNotice.createMany({ data: recipients.map(recipientId => ({ orderId, channel, messageId: created.id, recipientId })) });
       await tx.auditLog.create({ data: { actorId: actor.id, action: 'SANDBOX_CHAT_SENT', entityKind: 'Order', entityId: orderId } });
       return { ...created, isSandbox: true };
     });
@@ -78,6 +91,86 @@ export class ChatService {
       return { acknowledged: true };
     });
   }
+  async block(actor: Principal, orderId: string, channel: string, body: unknown) {
+    const input = object(body, ['blocked']); const blocked = boolean(input.blocked, 'blocked');
+    return this.db.$transaction(async tx => {
+      await tx.$queryRaw`SELECT id FROM "Order" WHERE id = ${orderId} FOR UPDATE`;
+      await this.access(tx, actor, orderId, channel);
+      await tx.chatBlock.upsert({ where: { orderId_channel_actorId: { orderId, channel, actorId: actor.id } }, create: { orderId, channel, actorId: actor.id, blocked }, update: { blocked } });
+      await tx.auditLog.create({ data: { actorId: actor.id, action: blocked ? 'CHAT_BLOCKED' : 'CHAT_UNBLOCKED', entityKind: 'Order', entityId: orderId } });
+      return { blocked };
+    });
+  }
+  async report(actor: Principal, orderId: string, channel: string, body: unknown) {
+    const input = object(body, ['messageId', 'reason']); const messageId = text(input.messageId, 'messageId', 64), reason = text(input.reason, 'reason', 500);
+    return this.db.$transaction(async tx => {
+      await tx.$queryRaw`SELECT 1 AS locked FROM pg_advisory_xact_lock(hashtext(${actor.id}))`;
+      await tx.$queryRaw`SELECT id FROM "Order" WHERE id = ${orderId} FOR UPDATE`;
+      await this.access(tx, actor, orderId, channel);
+      if (!await tx.chatMessage.findFirst({ where: { id: messageId, orderId, channel, senderId: { not: actor.id } } })) throw new NotFoundException();
+      const prior = await tx.chatReport.findUnique({ where: { reporterId_messageId: { reporterId: actor.id, messageId } } });
+      if (prior) return { id: prior.id, status: prior.status, version: prior.version };
+      if (await tx.chatReport.count({ where: { reporterId: actor.id, createdAt: { gt: new Date(Date.now() - 3600000) } } }) >= 10) throw new HttpException('Report rate exceeded', 429);
+      const report = await tx.chatReport.create({ data: { orderId, channel, messageId, reporterId: actor.id, reason }, select: { id: true, status: true, version: true } });
+      await tx.auditLog.create({ data: { actorId: actor.id, action: 'CHAT_REPORTED', entityKind: 'ChatReport', entityId: report.id } });
+      return report;
+    });
+  }
+  private async moderator(tx: Prisma.TransactionClient, actor: Principal, orderId: string) {
+    this.gate();
+    if (!['SUPPORT', 'ADMIN', 'SUPER_ADMIN'].includes(actor.role) || !await tx.user.findFirst({ where: { id: actor.id, role: actor.role, isActive: true } })) throw new NotFoundException();
+    const order = await tx.order.findFirst({ where: { id: orderId, isSandbox: true, createdAt: { gt: new Date(Date.now() - 24 * 3600000) }, ...(actor.role === 'SUPER_ADMIN' ? {} : { region: { members: { some: { userId: actor.id } } } }) }, select: { id: true } });
+    if (!order) throw new NotFoundException();
+  }
+  async reports(actor: Principal, regionId: string, before?: string) {
+    this.gate(); text(regionId, 'regionId', 64); if (before) text(before, 'before', 64);
+    return this.db.$transaction(async tx => {
+      if (!['SUPPORT', 'ADMIN', 'SUPER_ADMIN'].includes(actor.role) || !await tx.user.findFirst({ where: { id: actor.id, role: actor.role, isActive: true } })) throw new NotFoundException();
+      if (actor.role !== 'SUPER_ADMIN' && !await tx.regionMembership.findUnique({ where: { userId_regionId: { userId: actor.id, regionId } } })) throw new NotFoundException();
+      const rows = await tx.chatReport.findMany({ where: { ...(before ? { id: { lt: before } } : {}), order: { regionId, isSandbox: true, createdAt: { gt: new Date(Date.now() - 24 * 3600000) } } }, orderBy: { id: 'desc' }, take: 21, select: { id: true, status: true, version: true, createdAt: true } });
+      return { items: rows.slice(0, 20), nextBefore: rows.length > 20 ? rows[19].id : null };
+    });
+  }
+  async review(actor: Principal, id: string, body?: unknown) {
+    return this.db.$transaction(async tx => {
+      const report = await tx.chatReport.findUnique({ where: { id } }); if (!report) throw new NotFoundException();
+      await tx.$queryRaw`SELECT id FROM "Order" WHERE id = ${report.orderId} FOR UPDATE`;
+      await this.moderator(tx, actor, report.orderId);
+      if (body !== undefined) {
+        const input = object(body, ['status', 'expectedVersion', 'reason']); const status = text(input.status, 'status', 20), version = integer(input.expectedVersion, 'expectedVersion'); text(input.reason, 'reason', 500);
+        if (!['PAUSED', 'DISMISSED'].includes(status)) throw new BadRequestException();
+        const updated = await tx.chatReport.updateMany({ where: { id, version }, data: { status, version: { increment: 1 } } }); if (updated.count !== 1) throw new ConflictException('Report changed');
+        await tx.auditLog.create({ data: { actorId: actor.id, action: `CHAT_REPORT_${status}`, entityKind: 'ChatReport', entityId: id, detailJson: { previousVersion: version } } });
+        return { id, status, version: version + 1 };
+      }
+      const message = await tx.chatMessage.findFirst({ where: { id: report.messageId, orderId: report.orderId, channel: report.channel }, select: { body: true, createdAt: true, senderRole: true } });
+      await tx.auditLog.create({ data: { actorId: actor.id, action: 'CHAT_REPORT_REVIEWED', entityKind: 'ChatReport', entityId: id } });
+      return { id, status: report.status, version: report.version, reason: report.reason, message };
+    });
+  }
+  async notifications(actor: Principal, before?: string) {
+    this.gate(); if (before !== undefined) text(before, 'before', 64);
+    return this.db.$transaction(async tx => {
+      const cursor = before ? await tx.chatNotice.findFirst({ where: { id: before, recipientId: actor.id } }) : null;
+      if (before && !cursor) throw new NotFoundException();
+      const rows = await tx.chatNotice.findMany({ where: { recipientId: actor.id, createdAt: { gt: new Date(Date.now() - 24 * 3600000) }, ...(cursor ? { OR: [{ createdAt: { lt: cursor.createdAt } }, { createdAt: cursor.createdAt, id: { lt: cursor.id } }] } : {}) }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: 21 });
+      const items = [];
+      for (const row of rows.slice(0, 20)) {
+        try { await this.access(tx, actor, row.orderId, row.channel); } catch (e) { if (e instanceof NotFoundException) continue; throw e; }
+        if (!row.deliveredAt) await tx.chatNotice.update({ where: { id: row.id }, data: { deliveredAt: new Date() } });
+        items.push({ id: row.id, kind: 'CHAT_MESSAGE', title: 'عندك تحديث في محادثة طلب', orderId: row.orderId, channel: row.channel, read: !!row.readAt, createdAt: row.createdAt, isSandbox: true });
+      }
+      return { items, nextBefore: rows.length > 20 ? rows[19].id : null, unreadOnPage: items.filter(item => !item.read).length };
+    });
+  }
+  async readNotification(actor: Principal, id: string) {
+    return this.db.$transaction(async tx => {
+      const row = await tx.chatNotice.findFirst({ where: { id, recipientId: actor.id } }); if (!row) throw new NotFoundException();
+      await this.access(tx, actor, row.orderId, row.channel);
+      await tx.chatNotice.updateMany({ where: { id, recipientId: actor.id, readAt: null }, data: { readAt: new Date() } });
+      return { read: true };
+    });
+  }
 }
 
 @Controller('api/orders/:orderId/chat/:channel')
@@ -86,6 +179,8 @@ class ChatController {
   @Get() @Header('Cache-Control', 'no-store') history(@Req() r: AuthRequest, @Param('orderId') order: string, @Param('channel') channel: string, @Query('before') before?: string) { return this.chat.history(r.principal, order, channel, before); }
   @Post() @Header('Cache-Control', 'no-store') send(@Req() r: AuthRequest, @Param('orderId') order: string, @Param('channel') channel: string, @Body() body: unknown) { return this.chat.send(r.principal, order, channel, r.headers['idempotency-key'], body); }
   @Post('read') @Header('Cache-Control', 'no-store') read(@Req() r: AuthRequest, @Param('orderId') order: string, @Param('channel') channel: string, @Body() body: unknown) { return this.chat.read(r.principal, order, channel, body); }
+  @Post('block') @Header('Cache-Control', 'no-store') block(@Req() r: AuthRequest, @Param('orderId') order: string, @Param('channel') channel: string, @Body() body: unknown) { return this.chat.block(r.principal, order, channel, body); }
+  @Post('reports') @Header('Cache-Control', 'no-store') report(@Req() r: AuthRequest, @Param('orderId') order: string, @Param('channel') channel: string, @Body() body: unknown) { return this.chat.report(r.principal, order, channel, body); }
 }
 
 @Controller('api/vendor-orders/:id/chat')
@@ -95,5 +190,14 @@ class VendorChatController {
   @Post() @Header('Cache-Control', 'no-store') async send(@Req() r: AuthRequest, @Param('id') id: string, @Body() body: unknown) { return this.chat.send(r.principal, await this.chat.vendorOrder(id), id, r.headers['idempotency-key'], body); }
   @Post('read') @Header('Cache-Control', 'no-store') async read(@Req() r: AuthRequest, @Param('id') id: string, @Body() body: unknown) { return this.chat.read(r.principal, await this.chat.vendorOrder(id), id, body); }
 }
-@Module({ controllers: [ChatController, VendorChatController], providers: [ChatService] })
+@Controller('api')
+class ChatSafetyController {
+  constructor(private readonly chat: ChatService) {}
+  @Get('notifications') @Header('Cache-Control', 'no-store') notices(@Req() r: AuthRequest, @Query('before') before?: string) { return this.chat.notifications(r.principal, before); }
+  @Post('notifications/:id/read') @Header('Cache-Control', 'no-store') read(@Req() r: AuthRequest, @Param('id') id: string) { return this.chat.readNotification(r.principal, id); }
+  @Get('chat-reports/:id') @Header('Cache-Control', 'no-store') review(@Req() r: AuthRequest, @Param('id') id: string) { return this.chat.review(r.principal, id); }
+  @Get('chat-reports') @Header('Cache-Control', 'no-store') reports(@Req() r: AuthRequest, @Query('regionId') region: string, @Query('before') before?: string) { return this.chat.reports(r.principal, region, before); }
+  @Post('chat-reports/:id') @Header('Cache-Control', 'no-store') resolve(@Req() r: AuthRequest, @Param('id') id: string, @Body() body: unknown) { return this.chat.review(r.principal, id, body); }
+}
+@Module({ controllers: [ChatController, VendorChatController, ChatSafetyController], providers: [ChatService] })
 export class ChatModule {}

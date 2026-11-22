@@ -33,6 +33,30 @@ test('sandbox chat enforces scope, replay, unread, pagination, revocation, reten
   const raced=await Promise.all(Array.from({length:4},()=>call(customer,'rider','POST',{text:'concurrent synthetic message'},raceKey)));
   assert.ok(raced.every(r=>r.status===201)); assert.equal(new Set(raced.map(r=>r.body.id)).size,1);
   let page=await call(rider); assert.equal(page.cache,'no-store'); assert.equal(page.body.unreadCount,2); assert.equal(page.body.items[0].senderId,undefined); assert.equal(page.body.items[0].mine,false);
+  async function safety(actor,path,method='GET',body) { const r=await fetch(`${base}/api/${path}`,{method,headers:{Authorization:`Bearer ${tokens.get(actor.id)}`,'Content-Type':'application/json'},...(body?{body:JSON.stringify(body)}:{})});return {status:r.status,body:await r.json()}; }
+  const notices=await safety(rider,'notifications'); assert.equal(notices.status,200);assert.equal(notices.body.items.length,2);assert.ok(notices.body.items.every(n=>n.kind==='CHAT_MESSAGE' && !('body' in n) && !('messageId' in n)));
+  assert.equal((await safety(stranger,`notifications/${notices.body.items[0].id}/read`,'POST')).status,404);
+  assert.equal((await safety(rider,`notifications/${notices.body.items[0].id}/read`,'POST')).status,201);
+  assert.equal((await call(customer,'rider','POST',{blocked:true},undefined,'/block')).status,201);
+  assert.equal((await call(rider,'rider','POST',{text:'blocked send'})).status,409);
+  assert.equal((await call(customer)).body.blocked,true);
+  assert.equal((await call(customer,'rider','POST',{blocked:false},undefined,'/block')).status,201);
+  const report=await call(rider,'rider','POST',{messageId:sent.body.id,reason:'Synthetic abuse report'},undefined,'/reports');assert.equal(report.status,201);
+  assert.equal((await call(rider,'rider','POST',{messageId:sent.body.id,reason:'retry'},undefined,'/reports')).body.id,report.body.id);
+  assert.equal((await safety(stranger,`chat-reports/${report.body.id}`)).status,404);
+  assert.equal((await safety(customer,`chat-reports?regionId=${region.id}`)).status,404);
+  assert.equal((await safety(admin,`chat-reports?regionId=${region.id}`)).body.items[0].id,report.body.id);
+  const support=await user('SUPPORT');
+  assert.equal((await safety(support,`chat-reports/${report.body.id}`)).status,404);
+  await db.regionMembership.create({data:{userId:support.id,regionId:region.id}});
+  assert.equal((await safety(support,`chat-reports/${report.body.id}`)).status,200);
+  await db.regionMembership.deleteMany({where:{userId:support.id}});
+  assert.equal((await safety(support,`chat-reports/${report.body.id}`)).status,404);
+  assert.equal((await safety(admin,`chat-reports/${report.body.id}`)).body.message.body,'رسالة تجريبية');
+  const moderationRace=await Promise.all(Array.from({length:2},()=>safety(admin,`chat-reports/${report.body.id}`,'POST',{status:'PAUSED',expectedVersion:0,reason:'Synthetic moderation'}))); assert.deepEqual(moderationRace.map(r=>r.status).sort(),[201,409]);
+  assert.equal((await call(customer,'rider','POST',{text:'moderated send'})).status,409);
+  assert.equal((await safety(admin,`chat-reports/${report.body.id}`,'POST',{status:'DISMISSED',expectedVersion:0,reason:'stale'})).status,409);
+  assert.equal((await safety(admin,`chat-reports/${report.body.id}`,'POST',{status:'DISMISSED',expectedVersion:1,reason:'Synthetic resolution'})).status,201);
   assert.equal((await call(rider,'rider','POST',{sequence:raced[0].body.sequence},undefined,'/read')).status,201);
   assert.equal((await call(rider)).body.unreadCount,0);
   const channel=order.vendorOrders[0].id;
@@ -43,6 +67,7 @@ test('sandbox chat enforces scope, replay, unread, pagination, revocation, reten
   assert.equal((await call(merchant,channel,'POST',{text:'تواصل الفرع'})).status,201); assert.equal((await call(rider,channel)).status,404); assert.equal((await call(customer,channel)).body.items.length,1);
   await db.branchMembership.deleteMany({where:{userId:merchant.id}}); assert.equal((await call(merchant,channel)).status,404);
   await db.dispatchAssignment.update({where:{orderId:order.id},data:{active:false}}); assert.equal((await call(customer)).status,404); assert.equal((await call(rider)).status,404);
+  assert.equal((await safety(rider,'notifications')).body.items.length,0);assert.equal((await safety(rider,`notifications/${notices.body.items[0].id}/read`,'POST')).status,404);
   await db.dispatchAssignment.update({where:{orderId:order.id},data:{active:true}});
   await db.chatMessage.createMany({data:Array.from({length:25},(_,i)=>({orderId:order.id,channel:'rider',senderId:rider.id,senderRole:'RIDER',clientKey:randomUUID(),body:`synthetic ${i}`}))});
   page=await call(customer); assert.equal(page.body.items.length,20); assert.ok(page.body.nextBefore);

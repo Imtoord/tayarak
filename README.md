@@ -1,6 +1,6 @@
 # طيارك | Tayarak — Codex Starter Repository
 
-**Status:** Phase 3 backend plus the first Slice A visual/demo increment (not a launched product). Customer Flutter RTL home and rider/admin interactive **synthetic** map demos now run independently of the API. **Live customer checkout remains blocked pending verified routing and operational safeguards.** See [Slice A run commands, evidence and limitations](docs/SLICE_A.md), [master execution plan](docs/MASTER_EXECUTION_PLAN.md), [database setup](docs/DATABASE.md) and [Phase 3 boundaries](docs/PHASE3.md). Server-connected mobile journeys, real route geometry, merchant UI and money flows remain planned.
+**Status:** main `f880d76` includes Phases 1–3, A1/A2, B1 and B2a/B2b: branded Flutter apps, demo/scoped maps, connected journeys and sandbox chat. Live checkout, transfers, real device GPS and production rollout remain disabled. Continue B2c onward using [durable autonomous tracker](docs/AUTONOMOUS_EXECUTION.md) and [machine state](docs/AUTONOMOUS_EXECUTION_STATE.json).
 
 An Egyptian hyperlocal platform starting in **one configurable markaz** (not hard-coded to a particular city), designed to expand to more centers. One customer checkout may include items from **any number of vendors**: restaurants, pharmacies, groceries, bakeries, and others.
 

@@ -290,6 +290,9 @@ model Order {
   cancellations CancellationRequest[]
   chatMessages ChatMessage[]
   chatReads ChatRead[]
+  chatBlocks ChatBlock[]
+  chatReports ChatReport[]
+  chatNotices ChatNotice[]
   createdAt DateTime @default(now()) @db.Timestamptz(3)
   updatedAt DateTime @updatedAt @db.Timestamptz(3)
   @@index([regionId, status, createdAt])
@@ -683,4 +686,44 @@ model ChatRead {
   lastSequence Int @default(0)
   updatedAt DateTime @updatedAt @db.Timestamptz(3)
   @@id([orderId, channel, actorId])
+}
+
+model ChatBlock {
+  orderId String
+  order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  channel String
+  actorId String
+  blocked Boolean @default(true)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+  @@id([orderId, channel, actorId])
+}
+
+model ChatReport {
+  id String @id @default(cuid())
+  orderId String
+  order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  channel String
+  messageId String
+  reporterId String
+  reason String
+  status String @default("OPEN")
+  version Int @default(0)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  @@unique([reporterId, messageId])
+  @@index([orderId, channel, status])
+}
+
+model ChatNotice {
+  id String @id @default(cuid())
+  orderId String
+  order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  channel String
+  messageId String
+  recipientId String
+  kind String @default("CHAT_MESSAGE")
+  deliveredAt DateTime? @db.Timestamptz(3)
+  readAt DateTime? @db.Timestamptz(3)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  @@unique([recipientId, messageId])
+  @@index([recipientId, createdAt, id])
 }
