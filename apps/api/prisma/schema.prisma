@@ -157,6 +157,7 @@ model User {
   fundingInstructions SandboxFundingInstruction[]
   fundingInstructionEvents SandboxFundingInstructionEvent[]
   fundingExecutionAttempts SandboxFundingExecutionAttempt[]
+  fundingOutgoingObservations SandboxFundingOutgoingObservation[]
   sandboxFundingIntents SandboxFundingIntent[]
   sandboxFundingTransfers SandboxFundingTransfer[]
   sandboxFundingConsents SandboxFundingConsent[]
@@ -914,4 +915,27 @@ model SandboxFundingExecutionAttempt {
  provider String @default("TAYARAK_SIGNED_MOCK_OUTGOING_V1")
  createdTransactionId BigInt @default(dbgenerated("txid_current()"))
  createdAt DateTime @default(now()) @db.Timestamptz(3)
+ observations SandboxFundingOutgoingObservation[]
+}
+
+model SandboxFundingOutgoingObservation {
+ id String @id @default(cuid())
+ attemptId String
+ attempt SandboxFundingExecutionAttempt @relation(fields: [attemptId], references: [id], onDelete: Restrict)
+ eventId String @unique
+ payloadDigest String @unique
+ provider String
+ attemptNonce String
+ flow String
+ amountPiasters Int
+ currency String @default("EGP")
+ payeeKind String
+ payeeId String
+ outcome String
+ occurredAt DateTime @db.Timestamptz(3)
+ recordedById String
+ recordedBy User @relation(fields: [recordedById], references: [id], onDelete: Restrict)
+ createdTransactionId BigInt @default(dbgenerated("txid_current()"))
+ recordedAt DateTime @default(now()) @db.Timestamptz(3)
+ @@index([attemptId, recordedAt, id])
 }

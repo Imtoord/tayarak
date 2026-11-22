@@ -1,5 +1,7 @@
 import { Body, ConflictException, Controller, ForbiddenException, Get, Header, HttpException, Injectable, Module, NotFoundException, Param, Post, Query, Req } from '@nestjs/common';
 import { randomBytes } from 'node:crypto';
+import { authorizeInstructionIntent } from './instruction-scope';
+import { OutgoingObservationController, OutgoingObservations, outgoingObservationSummary } from './outgoing-observations';
 import { assertSandboxOutgoing, sandboxOutgoingReady } from './sandbox-outgoing-provider';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../database/prisma.service';
@@ -15,12 +17,7 @@ const view=(row:Row,actorId:string,now:Date)=>{const e=row.events[0],open=['PROP
 @Injectable()
 class FundingInstructions {
  constructor(private readonly db:PrismaService,private readonly mutations:Mutations){}
- private async scope(tx:Tx,user:Principal,id:string){
-  if(!['FINANCE','ADMIN','SUPER_ADMIN'].includes(user.role))throw new ForbiddenException();
-  if(!await tx.user.findFirst({where:{id:user.id,role:user.role,isActive:true}}))throw new NotFoundException();
-  const row=await tx.sandboxFundingIntent.findFirst({where:{id,isSandbox:true,consent:{isNot:null},vendorOrder:{order:{isSandbox:true},branch:{vendor:{category:{not:'PHARMACY'}}}}},include:{consent:true,vendorOrder:{include:{order:true,branch:true}}}});
-  if(!row||row.vendorOrder.branch.regionId!==row.vendorOrder.order.regionId||row.consent!.customerId!==row.vendorOrder.order.customerId||row.consent!.merchantBranchId!==row.vendorOrder.branchId||user.role!=='SUPER_ADMIN'&&!await tx.regionMembership.findUnique({where:{userId_regionId:{userId:user.id,regionId:row.vendorOrder.order.regionId}}}))throw new NotFoundException();return row;
- }
+ private scope(tx:Tx,user:Principal,id:string){return authorizeInstructionIntent(tx,user,id);}
  private async now(tx:Tx){return (await tx.$queryRaw<{now:Date}[]>`SELECT sandbox_instruction_now() AS now`)[0].now;}
  private conflict(e:unknown):never{if(e instanceof Prisma.PrismaClientKnownRequestError&&(e.code==='P2004'||e.code==='P2010'&&e.meta?.code==='P0001'))throw new ConflictException('Instruction funds, beneficiary or state changed; refresh');throw e;}
  async list(user:Principal,id:string,before?:string){
@@ -29,7 +26,8 @@ class FundingInstructions {
    await this.scope(tx,user,id);const cursor=before?await tx.sandboxFundingInstruction.findFirst({where:{id:before,intentId:id},select:{id:true,createdAt:true}}):null;if(before&&!cursor)throw new NotFoundException();
    const rows=await tx.sandboxFundingInstruction.findMany({where:{intentId:id,...(cursor?{OR:[{createdAt:{lt:cursor.createdAt}},{createdAt:cursor.createdAt,id:{lt:cursor.id}}]}:{})},take:21,orderBy:[{createdAt:'desc'},{id:'desc'}],select});
    const now=await this.now(tx),budget=(await tx.$queryRaw<Budget[]>`SELECT * FROM sandbox_instruction_budget_view(${id})`)[0];
-   return {items:rows.slice(0,20).map(r=>view(r,user.id,now)),nextBefore:rows.length>20?rows[19].id:null,budget:budget?{flow:budget.flow,currency:'EGP',beneficiaryKind:budget.kind,beneficiaryLabel:budget.label,fundsAvailablePiasters:Number(budget.funds),payableAvailablePiasters:Number(budget.payable),maximumPiasters:Number(budget.funds<budget.payable?budget.funds:budget.payable),transferCount:budget.transfer_count}:null,isSandbox:true,verifiedFunds:false,executable:false,paymentInstructions:false};
+   const summaries=await outgoingObservationSummary(tx,rows.slice(0,20).flatMap(r=>r.attempt?[r.attempt.id]:[]));
+   return {items:rows.slice(0,20).map(r=>({...view(r,user.id,now),observationSummary:r.attempt?summaries.get(r.attempt.id):null})),nextBefore:rows.length>20?rows[19].id:null,budget:budget?{flow:budget.flow,currency:'EGP',beneficiaryKind:budget.kind,beneficiaryLabel:budget.label,fundsAvailablePiasters:Number(budget.funds),payableAvailablePiasters:Number(budget.payable),maximumPiasters:Number(budget.funds<budget.payable?budget.funds:budget.payable),transferCount:budget.transfer_count}:null,isSandbox:true,verifiedFunds:false,executable:false,paymentInstructions:false};
   },{isolationLevel:'RepeatableRead'});await this.scope(this.db,user,id);return result;
  }
  async propose(user:Principal,id:string,key:unknown,body:unknown){
@@ -86,5 +84,5 @@ class InstructionController {
  @Post('instructions/:id/start-attempt') @Header('Cache-Control','no-store') start(@Req() r:AuthRequest,@Param('id') id:string,@Body() body:unknown){return this.instructions.startAttempt(r.principal,id,r.headers['idempotency-key'],body);}
  @Post('instructions/:id/review') @Header('Cache-Control','no-store') review(@Req() r:AuthRequest,@Param('id') id:string,@Body() body:unknown){return this.instructions.review(r.principal,id,r.headers['idempotency-key'],body);}
 }
-@Module({controllers:[InstructionController],providers:[FundingInstructions,Mutations]})
+@Module({controllers:[InstructionController,OutgoingObservationController],providers:[FundingInstructions,OutgoingObservations,Mutations]})
 export class FundingInstructionsModule {}

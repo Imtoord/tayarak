@@ -31,6 +31,8 @@ Base: main `16c3538` (2026-11-21). Phase 3 is merged; PLANS previously still des
 
 ## Launch blockers
 
+Current stacked review continuation: C3g6a PR29 has green backend/Flutter CI at `00b9325`. C3g6b1 adds [immutable outgoing observation capture](SANDBOX_OUTGOING_OBSERVATIONS.md), exact attempt binding, replay/privacy/authority checks and conservative unresolved-result holds. It does not release reservations or post outgoing money. Next C3g6b2 durable reconciliation transitions, then C3g6c independent beneficiary acknowledgement/canonical posting; C–G remain incomplete. The detailed live checkpoint and test evidence are maintained in AUTONOMOUS_EXECUTION_STATE.json/AUTONOMOUS_EXECUTION.md.
+
 B2a PR #8 (`868f49e`) passed backend and Flutter CI. [B2b chat interfaces](CHAT_CLIENTS.md) connect customer/rider/merchant sandbox conversations; no new migration, live chat or external push. Continue with privacy-safe notifications and abuse controls before treating B2 as complete.
 
 B1 PR #7 (`c09afb1`) has green backend and all three Flutter CI jobs. B2a is the next stacked backend-only increment: [scoped sandbox chat contract, migration, privacy gates and continuation](SCOPED_CHAT.md). It does not implement Socket.IO, chat UI or push/outbox. Never claim all B or C–F complete.

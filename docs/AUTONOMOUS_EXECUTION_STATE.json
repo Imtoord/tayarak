@@ -1,7 +1,7 @@
 {
   "last_verified_main_sha": "f880d76d9081862150c6743d1d4421e3fb1b8f99",
-  "active_phase": "C3g6a permanent mock attempt holds and separate signed observation protocol",
-  "active_task": "C3g6a complete in PR29; continue C3g6b durable outgoing outcome reconciliation",
+  "active_phase": "C3g6b1 durable authenticated outgoing observation capture",
+  "active_task": "C3g6b1 tests/builds passed; verify running smoke/cleanup, open review PR, then C3g6b2 outcome transitions and C3g6c beneficiary finalization",
   "completed_tasks": [
     "Phases 1-3",
     "A1 reference-based apps and demo maps",
@@ -28,7 +28,8 @@
     "C3g3 accepted-rider merchant advances/COD recovery, independent payee acknowledgement, immutable rider identity, conservative canonical cash history and funded-assignment fences",
     "C3g4 independently acknowledged signed platform collection as goods liability, separate current finance actors and independent cap/replay/cancellation tests",
     "C3g5 server-derived outgoing beneficiary reservations, independent versioned review, immutable instruction/event history, trusted-clock expiry and connected finance controls; no execution",
-    "C3g6a immutable approved logical mock attempt with permanent hold, current maker/approver/start authority and separate exact signed outgoing observations; no provider request or monetary posting"
+    "C3g6a immutable approved logical mock attempt with permanent hold, current maker/approver/start authority and separate exact signed outgoing observations; no provider request or monetary posting",
+    "C3g6b1 durable exact-attempt signed outgoing observation capture/history, aggregate conflict holds, private replay DTO and in-flight compensation fence; no reservation release or outgoing posting"
   ],
   "pending_tasks": [
     {
@@ -195,22 +196,22 @@
   "last_test_results": {
     "historical_verified": "112 tests plus 29 running Next/API checks; API/admin/Flutter builds and CI green at 144ed1b",
     "current_increment": {
-      "api_provider_postgres_funding": 171,
+      "api_provider_postgres_funding": 180,
       "domain": 8,
       "web": 10,
       "shared_dart_widget": 20,
       "customer_widget": 5,
       "rider_widget": 6,
-      "total": 220,
-      "evidence": "final full root171 API+8domain+10web passed; unchanged native31 from C3g3 final tests/analyzers/release-web and later CI, not rerun for server/portal-only changes",
-      "focused_finance_and_outgoing": 64,
-      "analyzers": "workspace lint passed after Prisma19 generation; initial stale-client scheduling failure corrected without suppression",
+      "total": 229,
+      "evidence": "Final full root180 API+8domain+10web passed with zero skips; native31 unchanged, prior C3g3 execution and PR29 green Flutter CI, no fresh native run",
+      "focused_finance_and_outgoing": 73,
+      "analyzers": "workspace lint passed after final generation/build",
       "api_build": "passed via full root tests",
-      "admin_build": "final release passed",
-      "migration": "19 applied dev/test; both schema drift checks clean; no applied edits or rollback",
-      "running_next_api_checks": 71,
-      "cleanup": "owned API/Next stopped; twelve public financial/control tables empty on both DBs; no scratch schema/demo marker",
-      "lint_frozen_format_repo": "workspace lint, frozen pnpm, schema/repo/diff passed; no native/dependency changes",
+      "admin_build": "release passed",
+      "migration": "20 applied dev/test; both schema drift checks clean; no applied edits or rollback",
+      "running_next_api_checks": 73,
+      "cleanup": "owned API/Next stopped; thirteen public financial/control tables empty on both DBs; no scratch schema/demo marker",
+      "lint_frozen_format_repo": "frozen pnpm, schema/repo/diff passed; no native/dependency changes",
       "device_browser": "no fresh Android/browser/real PSP/runtime Wasm verification"
     },
     "B2c_initial": {
@@ -298,7 +299,7 @@
     "PR26_CI": "backend/Flutter success at8b376c9f04d816eac81cdb877a7c45ab376d148e (44977288943/44977288933)",
     "PR27_CI": "backend/Flutter success atc1944c4c08a49985e2d94c6c3ec68667814b93e8 (44984158701/44984158752)",
     "PR28_CI": "backend/Flutter success ataa5cd0f0a82f42ef746b866b59986b6a135aab18 (44986961731/44986961698)",
-    "PR29_CI": "pending at846d0140e1e3f7db9f1d7611edb988b12548bfc1"
+    "PR29_CI": "both success at00b9325d504fd1309a90dc470e996061e69fe57f: backend44989772172, Flutter44989772087"
   },
   "next_action": "C3g6b persist exact signed outgoing observations and definitive/no-funds/unknown/conflicting outcomes; independent exact beneficiary acknowledgement; atomic verified receipt/transfer/journal/cash recovery and post-start cancellation/hold/replay tests. Capture proof before reconciliation; never free unknown bank funds. No real provider",
   "last_checkpoint_utc": "2026-11-22T05:27:38.390519+00:00",
@@ -390,11 +391,16 @@
     {
       "event": "C3g6a latest-main fetch transient GitHub443 timeout",
       "remediation": "bounded retry succeeded; main reconfirmedf880d76, no source/ref rewrite"
+    },
+    {
+      "event": "C3g6b1 outgoing event replay included a full-row BigInt and returned500",
+      "remediation": "Explicit public DTO whitelist; final73 focused and180 full API tests including replay/privacy passed"
     }
   ],
   "live_checkout": false,
   "live_financial_transfers": false,
   "production_deploy": false,
   "automatic_merge": false,
-  "next_branch": "codex/c3g6b-outgoing-reconciliation"
+  "next_branch": "codex/c3g6b2-outcome-transitions",
+  "updated_at": "2026-11-22T05:45:48.870814+00:00"
 }

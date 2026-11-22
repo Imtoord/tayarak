@@ -523,3 +523,67 @@ it('enforces atomic approved attempt/state linkage and transaction identity even
  await assert.rejects(db.sandboxFundingExecutionAttempt.create({data}),/Atomic mock attempt state/);await assert.rejects(db.sandboxFundingExecutionAttempt.create({data:{...data,createdTransactionId:0n}}),/Current independently approved/);
  await assert.rejects(db.sandboxFundingInstructionEvent.create({data:{instructionId:f.instruction.id,version:3,state:'EXECUTION_PENDING',actorId:actor.id}}),/Atomic approved mock attempt/);assert.equal(await db.sandboxFundingExecutionAttempt.count({where:{instructionId:f.instruction.id}}),0);
 });
+
+const observationPath=f=>'/finance/attempts/'+f.attempt.id+'/observations';
+async function observationFixture(existing){
+ const f=existing??await approvedMockInstruction(),started=await api(actor,startPath(f.instruction.id),'POST',{expectedVersion:2,acknowledge:true});assert.equal(started.status,201,JSON.stringify(started.body));
+ const attempt=await db.sandboxFundingExecutionAttempt.findUnique({where:{id:started.body.attemptId},include:{instruction:true}});return {...f,attempt};
+}
+function outgoingSigned(f,changes={}){
+ const a=f.attempt,h=a.instruction,event={version:1,provider:a.provider,eventId:'sandbox_outgoing_'+randomBytes(16).toString('hex'),instructionId:h.id,attemptId:a.id,attemptNonce:a.nonce,purpose:'GOODS_PRINCIPAL',flow:h.flow,amountPiasters:h.amountPiasters,currency:'EGP',payerKind:'PLATFORM',payerId:'TAYARAK_SANDBOX_PLATFORM',payeeKind:h.beneficiaryKind,payeeId:h.beneficiaryId,outcome:'UNKNOWN',occurredAt:new Date().toISOString(),isSandbox:true,...changes};
+ const eventBody=JSON.stringify(event);return {eventBody,signature:'outgoing-v1='+createHmac('sha256',Buffer.from(process.env.FINANCE_SANDBOX_MOCK_HMAC_KEY,'hex')).update(eventBody).digest('hex')};
+}
+it('durably consumes exact signed outgoing observations once without posting, releasing or leaking private evidence',async()=>{
+ const f=await observationFixture(),body=outgoingSigned(f),key=randomUUID(),race=await Promise.all([api(actor,observationPath(f),'POST',body,key),api(actor,observationPath(f),'POST',body,key)]);assert.deepEqual(race.map(r=>r.status),[201,201]);assert.deepEqual(race[0].body,race[1].body);assert.equal(race[0].body.verifiedFunds,false);assert.equal(race[0].body.financialPosting,false);assert.equal(race[0].body.reservationReleased,false);
+ const otherKey=await api(f.payee,observationPath(f),'POST',body);assert.equal(otherKey.status,201);assert.equal(otherKey.body.id,race[0].body.id);assert.equal(await db.sandboxFundingOutgoingObservation.count({where:{attemptId:f.attempt.id}}),1);
+ const page=await api(actor,observationPath(f));assert.equal(page.cache,'no-store');assert.equal(page.body.summary.observedOutcome,'UNKNOWN');assert.equal(page.body.summary.observationCount,1);assert(!/eventId|payloadDigest|recordedById|Nonce|Transaction|signature|provider/.test(JSON.stringify(page.body)));
+ assert.equal((await api(actor,instructionPath(f))).body.budget,null);const projection=(await api(actor,'/finance/arrangements/'+f.intent.id)).body.intent;assert.equal(projection.reconciliationHoldReason,'OUTGOING_OBSERVATION_UNRECONCILED');assert.equal(projection.platformGoodsLiabilityPiasters,null);assert.equal(projection.financiallyComplete,false);
+ assert.equal(await db.sandboxFundingTransfer.count({where:{intentId:f.intent.id}}),1);assert.equal(await db.sandboxFinancialJournal.count({where:{intentId:f.intent.id}}),1);assert.equal(await db.auditLog.count({where:{action:'SANDBOX_OUTGOING_OBSERVATION_RECORDED',entityId:race[0].body.id}}),1);
+});
+it('retains contradictory provider evidence without overwriting success, refunding or freeing reservation',async()=>{
+ const f=await observationFixture();for(const outcome of ['CONFIRMED','UNKNOWN','REJECTED_NO_FUNDS_MOVED','UNKNOWN'])assert.equal((await api(actor,observationPath(f),'POST',outgoingSigned(f,{outcome}))).status,201);
+ const page=await api(actor,observationPath(f));assert.equal(page.body.items.length,4);assert.equal(page.body.summary.observedOutcome,'CONFLICTING_PROOFS');assert.equal(page.body.reservationReleased,false);
+ const instructions=await api(actor,instructionPath(f));assert.equal(instructions.body.items[0].state,'EXECUTION_PENDING');assert.equal(instructions.body.items[0].canCancel,false);assert.equal(instructions.body.items[0].observationSummary.observedOutcome,'CONFLICTING_PROOFS');assert.equal(instructions.body.budget,null);
+ assert.equal((await api(actor,'/finance/arrangements/'+f.intent.id)).body.intent.reconciliationHoldReason,'CONFLICTING_OUTGOING_PROOFS');assert.equal((await api(actor,instructionReview(f.instruction.id),'POST',{state:'CANCELLED',expectedVersion:3})).status,409);
+ const noFunds=await observationFixture();for(const outcome of ['REJECTED_NO_FUNDS_MOVED','UNKNOWN'])assert.equal((await api(actor,observationPath(noFunds),'POST',outgoingSigned(noFunds,{outcome}))).status,201);assert.equal((await api(actor,observationPath(noFunds))).body.summary.observedOutcome,'NO_FUNDS_REPORTED_AWAITING_RECONCILIATION');assert.equal((await api(actor,instructionPath(noFunds))).body.budget,null);
+});
+it('checks signatures and every immutable attempt field and rejects global event substitution',async()=>{
+ const f=await observationFixture(),g=await observationFixture();
+ for(const change of [{attemptNonce:'0'.repeat(64)},{instructionId:g.instruction.id},{attemptId:g.attempt.id},{amountPiasters:9999},{payeeId:customer.id},{occurredAt:new Date(f.attempt.createdAt.valueOf()-31000).toISOString()}])assert.equal((await api(actor,observationPath(f),'POST',outgoingSigned(f,change))).status,409);
+ const bad=outgoingSigned(f);bad.signature='outgoing-v1='+'0'.repeat(64);assert.equal((await api(actor,observationPath(f),'POST',bad)).status,400);
+ const body=outgoingSigned(f,{outcome:'CONFIRMED'}),event=JSON.parse(body.eventBody);assert.equal((await api(actor,observationPath(f),'POST',body)).status,201);assert.equal((await api(actor,observationPath(f),'POST',outgoingSigned(f,{eventId:event.eventId,outcome:'REJECTED_NO_FUNDS_MOVED'}))).status,409);assert.equal((await api(actor,observationPath(g),'POST',outgoingSigned(g,{eventId:event.eventId}))).status,409);
+ assert.equal(await db.sandboxFundingOutgoingObservation.count({where:{attemptId:f.attempt.id}}),1);assert.equal(await db.sandboxFundingOutgoingObservation.count({where:{attemptId:g.attempt.id}}),0);
+});
+it('records late operational results after cancellation and maker revocation but enforces current observer authority and gates',async()=>{
+ const f=await observationFixture(),v=await db.vendorOrder.findUnique({where:{id:f.intent.vendorOrderId}});assert.equal((await api(customer,'/orders/'+v.orderId+'/cancellation-requests','POST',{reason:'Synthetic post-attempt cancellation'})).status,201);await db.regionMembership.delete({where:{userId_regionId:{userId:f.payee.id,regionId:region.id}}});
+ const body=outgoingSigned(f,{outcome:'CONFIRMED'}),key=randomUUID();assert.equal((await api(actor,observationPath(f),'POST',body,key)).status,201);assert.equal((await api(f.payee,observationPath(f))).status,404);
+ for(const role of ['CUSTOMER','MERCHANT','RIDER','SUPPORT'])assert.equal((await api(await viewer(role),observationPath(f),'POST',body)).status,403);assert.equal((await api(await viewer('FINANCE'),observationPath(f),'POST',body)).status,404);
+ process.env.FINANCE_SANDBOX_OUTGOING_ENABLED='false';try{assert.equal((await api(actor,observationPath(f),'POST',body,key)).status,503);assert.equal((await api(actor,observationPath(f))).status,200);}finally{process.env.FINANCE_SANDBOX_OUTGOING_ENABLED='true';}
+ await db.regionMembership.delete({where:{userId_regionId:{userId:actor.id,regionId:region.id}}});try{assert.equal((await api(actor,observationPath(f),'POST',body,key)).status,404);}finally{await db.regionMembership.create({data:{userId:actor.id,regionId:region.id}});}
+});
+it('bounds invalid observation attempts and preserves exact committed replay after the rate limit',async()=>{
+ const f=await observationFixture(),body=outgoingSigned(f),key=randomUUID(),first=await api(actor,observationPath(f),'POST',body,key);assert.equal(first.status,201);
+ for(let n=1;n<20;n++)assert.equal((await api(actor,observationPath(f),'POST',{...body,signature:'invalid'})).status,400);assert.equal((await api(actor,observationPath(f),'POST',outgoingSigned(f))).status,429);assert.deepEqual((await api(actor,observationPath(f),'POST',body,key)).body,first.body);
+});
+it('protects raw observation bindings, immutable evidence and in-flight compensation in PostgreSQL',async()=>{
+ const f=await observationFixture(),event=JSON.parse(outgoingSigned(f).eventBody),data={attemptId:f.attempt.id,eventId:event.eventId,payloadDigest:randomBytes(32).toString('hex'),provider:event.provider,attemptNonce:event.attemptNonce,flow:event.flow,amountPiasters:event.amountPiasters,currency:event.currency,payeeKind:event.payeeKind,payeeId:event.payeeId,outcome:event.outcome,occurredAt:new Date(event.occurredAt),recordedById:actor.id};
+ for(const change of [{attemptNonce:'0'.repeat(64)},{amountPiasters:1},{payeeId:customer.id},{flow:'PLATFORM_TO_RIDER'},{createdTransactionId:0n},{recordedById:customer.id}])await assert.rejects(db.sandboxFundingOutgoingObservation.create({data:{...data,...change}}));
+ const recorded=await api(actor,observationPath(f),'POST',outgoingSigned(f));assert.equal(recorded.status,201);await assert.rejects(db.sandboxFundingOutgoingObservation.update({where:{id:recorded.body.id},data:{outcome:'CONFIRMED'}}),/append only/);await assert.rejects(db.sandboxFundingOutgoingObservation.delete({where:{id:recorded.body.id}}),/append only/);
+ const original=await db.sandboxFinancialJournal.findFirst({where:{intentId:f.intent.id}});await assert.rejects(reverse(f,original),/Outgoing attempt requires reconciliation/);
+});
+it('pages scoped observation history and fences grant loss after its repeatable snapshot',async()=>{
+ const f=await observationFixture();for(let n=0;n<21;n++)assert.equal((await api(n===20?f.payee:actor,observationPath(f),'POST',outgoingSigned(f))).status,201);
+ const page=await api(actor,observationPath(f));assert.equal(page.body.items.length,20);assert.equal(page.body.summary.observationCount,21);assert(page.body.nextBefore);const older=await api(actor,observationPath(f)+'?before='+page.body.nextBefore);assert.equal(older.body.items.length,1);assert(!page.body.items.some(r=>r.id===older.body.items[0].id));
+ const g=await observationFixture();assert.equal((await api(actor,observationPath(g)+'?before='+page.body.nextBefore)).status,404);
+ const service=app.get(PrismaService),original=service.$transaction.bind(service);let release,entered;const arrived=new Promise(r=>{entered=r;}),waiting=new Promise(r=>{release=r;});service.$transaction=async(...args)=>{const value=await original(...args);entered();await waiting;return value;};
+ try{const pending=api(actor,observationPath(f));await arrived;await db.regionMembership.delete({where:{userId_regionId:{userId:actor.id,regionId:region.id}}});release();const denied=await pending;assert.equal(denied.status,404);assert.equal(denied.body.items,undefined);}finally{release();service.$transaction=original;await db.regionMembership.upsert({where:{userId_regionId:{userId:actor.id,regionId:region.id}},create:{userId:actor.id,regionId:region.id},update:{}});}
+});
+it('binds rider outgoing observations to the original profile and never credits reported reimbursement as usable cash',async()=>{
+ const rider=await riderFixture('PLATFORM_RIDER',6000);await advance(rider);const f=await fundedInstructions(rider),row=await api(actor,instructionPath(f),'POST',await instructionBody(f,6000));assert.equal(row.status,201);assert.equal((await api(f.payee,instructionReview(row.body.id),'POST',{expectedVersion:1,state:'APPROVED'})).status,201);const started=await observationFixture({...f,instruction:row.body});
+ const before=await riderReservedCash(db,rider.rider.id,[{id:rider.orderId,productsTotalPiasters:10000}]);assert.equal((await api(actor,observationPath(started),'POST',outgoingSigned(started,{outcome:'CONFIRMED'}))).status,201);assert.equal(await riderReservedCash(db,rider.rider.id,[{id:rider.orderId,productsTotalPiasters:10000}]),before);assert.equal(before,10000);assert.equal(await db.sandboxFundingTransfer.count({where:{intentId:f.intent.id,flow:'PLATFORM_TO_RIDER'}}),0);
+ assert.equal((await api(actor,observationPath(started),'POST',outgoingSigned(started,{payeeId:rider.user.id}))).status,409);
+});
+it('serializes first mock start against arithmetic compensation so ambiguous outgoing money cannot be erased',async()=>{
+ const f=await approvedMockInstruction(),journal=await db.sandboxFinancialJournal.findFirst({where:{intentId:f.intent.id}}),results=await Promise.allSettled([api(actor,startPath(f.instruction.id),'POST',{expectedVersion:2,acknowledge:true}),reverse(f,journal)]);
+ const started=results[0].status==='fulfilled'&&results[0].value.status===201,reversed=results[1].status==='fulfilled';assert.notEqual(started,reversed);assert.equal(await db.sandboxFundingExecutionAttempt.count({where:{instructionId:f.instruction.id}}),started?1:0);assert.equal(await db.sandboxFinancialJournal.count({where:{intentId:f.intent.id}}),reversed?2:1);
+});
