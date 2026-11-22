@@ -369,3 +369,5 @@ PR35 checkpoint200deb59428ec99ea02a8e5dc0b890051cd575e9 has green backend4507949
 Final C3g6c3a root regression:219 API/provider/Postgres +8domain +16web =243 freshly executed tests, zero skips/failures. Prior unchanged PR35 native38 gives281 cumulative distinct current cases, not a fresh native rerun. No UI/schema/dependency change; API build/workspace lint/repo/diff passed. Cleanup and publication follow.
 
 Post-suite cleanup passed:all16 public finance/control/technical tables zero dev/test, scratch0/no marker. No servers remain owned by this increment. No fresh device/browser/runtime Wasm/real PSP claim.
+
+Source7fdb67a4ac9f1def67a7457d551cd8650ec91c97 pushed; PR36 https://github.com/Imtoord/tayarak/pull/36 open on PR35. CI pending at checkpoint. Issue4 updated. Continue C3g6c3b atomic outgoing receipt/transfer/journal/state/cash recognition, never real sending; current assessment is diagnostic only.
