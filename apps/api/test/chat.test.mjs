@@ -64,7 +64,12 @@ test('sandbox chat enforces scope, replay, unread, pagination, revocation, reten
   assert.equal((await fetch(vendorUrl,{headers:{Authorization:`Bearer ${tokens.get(stranger.id)}`}})).status,404);
   const vendorHistory=await fetch(vendorUrl,{headers:{Authorization:`Bearer ${tokens.get(merchant.id)}`}});
   assert.equal(vendorHistory.status,200); assert.equal((await vendorHistory.json()).items.length,0);
-  assert.equal((await call(merchant,channel,'POST',{text:'تواصل الفرع'})).status,201); assert.equal((await call(rider,channel)).status,404); assert.equal((await call(customer,channel)).body.items.length,1);
+  const vendorMessage=await call(merchant,channel,'POST',{text:'تواصل الفرع'}); assert.equal(vendorMessage.status,201);
+  assert.equal((await safety(stranger,`vendor-orders/${channel}/chat/block`,'POST',{blocked:true})).status,404);
+  assert.equal((await safety(customer,`vendor-orders/${channel}/chat/block`,'POST',{blocked:true})).status,201);
+  assert.equal((await call(merchant,channel,'POST',{text:'blocked vendor send'})).status,409);
+  assert.equal((await safety(customer,`vendor-orders/${channel}/chat/block`,'POST',{blocked:false})).status,201);
+  assert.equal((await safety(customer,`vendor-orders/${channel}/chat/reports`,'POST',{messageId:vendorMessage.body.id,reason:'Synthetic vendor report'})).status,201); assert.equal((await call(rider,channel)).status,404); assert.equal((await call(customer,channel)).body.items.length,1);
   await db.branchMembership.deleteMany({where:{userId:merchant.id}}); assert.equal((await call(merchant,channel)).status,404);
   await db.dispatchAssignment.update({where:{orderId:order.id},data:{active:false}}); assert.equal((await call(customer)).status,404); assert.equal((await call(rider)).status,404);
   assert.equal((await safety(rider,'notifications')).body.items.length,0);assert.equal((await safety(rider,`notifications/${notices.body.items[0].id}/read`,'POST')).status,404);

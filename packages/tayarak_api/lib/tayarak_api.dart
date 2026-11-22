@@ -559,6 +559,34 @@ class TayarakApi {
     );
   }
 
+  Future<Json> notifications({String? before}) async => jsonObject(
+    await _request('GET', 'notifications', query: {'before': ?before}),
+  );
+  Future<void> readNotification(String id) async {
+    await _request('POST', 'notifications/${Uri.encodeComponent(id)}/read');
+  }
+
+  Future<void> blockChat(String order, String channel, bool blocked) async {
+    await _request(
+      'POST',
+      '${_chatPath(order, channel)}/block',
+      body: {'blocked': blocked},
+    );
+  }
+
+  Future<void> reportChat(
+    String order,
+    String channel,
+    String message,
+    String reason,
+  ) async {
+    await _request(
+      'POST',
+      '${_chatPath(order, channel)}/reports',
+      body: {'messageId': message, 'reason': reason},
+    );
+  }
+
   Future<RouteSnapshot> riderRoute() async =>
       RouteSnapshot.fromJson(jsonObject(await _request('GET', 'rider/route')));
   Future<void> stopTracking(String key) async {

@@ -19,7 +19,7 @@ async function request(role, path, method = 'GET', body, key = randomUUID(), exp
   return response.status === 204 ? null : response.json();
 }
 try {
-  for (const path of ['/', '/merchant', '/operations']) { const page = await fetch(target + path); assert.equal(page.status, 200); assert.ok((await page.text()).includes('طيارك')); checks++; }
+  for (const path of ['/', '/merchant', '/operations', '/support']) { const page = await fetch(target + path); assert.equal(page.status, 200); assert.ok((await page.text()).includes('طيارك')); checks++; }
   await request(null, 'auth/me', 'GET', undefined, undefined, 401);
   for (const role of ['customer', 'rider', 'merchant', 'admin']) {
     const session = await request(role, 'auth/login', 'POST', meta.credentials[role]);
@@ -34,6 +34,18 @@ try {
   const replay = await request('customer', chat, 'POST', { text: 'Synthetic customer test message' }, key, 201); assert.equal(replay.id, sent.id);
   await request('rider', chat, 'POST', { text: 'Synthetic rider reply' }, undefined, 201);
   const history = await request('customer', chat); assert.equal(history.items.length, 2); assert.equal(history.unreadCount, 1); assert.ok(history.items.every(item => item.senderId === undefined && typeof item.createdAtCairo === 'string'));
+  const notices=await request('rider','notifications'); assert.equal(notices.items.length,1);assert.equal(notices.items[0].kind,'CHAT_MESSAGE');assert.equal(notices.items[0].body,undefined);
+  await request('merchant',`notifications/${notices.items[0].id}/read`,'POST',undefined,undefined,404);
+  await request('rider',`notifications/${notices.items[0].id}/read`,'POST',undefined,undefined,201);
+  await request('customer',`${chat}/block`,'POST',{blocked:true},undefined,201);
+  await request('rider',chat,'POST',{text:'Synthetic blocked attempt'},undefined,409);
+  await request('customer',`${chat}/block`,'POST',{blocked:false},undefined,201);
+  const report=await request('rider',`${chat}/reports`,'POST',{messageId:sent.id,reason:'Synthetic report smoke check'},undefined,201);
+  assert.equal((await request('admin',`chat-reports?regionId=${meta.regionId}`)).items[0].id,report.id);
+  assert.equal((await request('admin',`chat-reports/${report.id}`)).message.body,'Synthetic customer test message');
+  await request('admin',`chat-reports/${report.id}`,'POST',{status:'PAUSED',expectedVersion:0,reason:'Synthetic scoped pause'},undefined,201);
+  await request('customer',chat,'POST',{text:'Synthetic moderated attempt'},undefined,409);
+  await request('admin',`chat-reports/${report.id}`,'POST',{status:'DISMISSED',expectedVersion:1,reason:'Synthetic scoped resolution'},undefined,201);
   await request('customer', `${chat}/read`, 'POST', { sequence: history.items.at(-1).sequence }, undefined, 201);
   assert.equal((await request('customer', chat)).unreadCount, 0);
   for (const role of ['merchant', 'admin']) await request(role, chat, 'GET', undefined, undefined, 404);
