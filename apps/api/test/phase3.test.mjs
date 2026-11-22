@@ -225,6 +225,54 @@ describe('Phase 3 road quotes and hybrid multi-master dispatch (mock routing, re
     assert.equal(await db.dispatchAssignment.count({where:{orderId:o.id}}),0);
     assert.equal((await api(r.user,`/dispatch/offers/${offered.body.offerId}/accept`,'POST',{})).status,201);
   });
+  it('scopes admin assistance by current grants, deduplicates an exhausted cycle and returns redacted job targets',async()=>{
+    const prior=process.env.CHAT_SANDBOX_ENABLED;process.env.CHAT_SANDBOX_ENABLED='true';
+    try {
+      const support=await user('SUPPORT',{regions:{create:{regionId:region.id}}}),root=await user('SUPER_ADMIN');
+      const o=await order(),job=await match(o);assert.equal(job.state,'ADMIN');
+      const first=(await api(admin,'/notifications')).body.items.find(n=>n.orderId===o.id&&n.kind==='ADMIN_ASSISTANCE');assert.ok(first);assert.equal(first.resourceType,'ADMIN_DISPATCH');assert.equal(first.regionId,region.id);assert.equal(first.channel,job.id);
+      assert.ok((await api(root,'/notifications')).body.items.some(n=>n.orderId===o.id&&n.kind==='ADMIN_ASSISTANCE'));
+      for(const actor of [support,foreignAdmin,o.buyer]){assert.ok(!(await api(actor,'/notifications')).body.items.some(n=>n.orderId===o.id&&n.kind==='ADMIN_ASSISTANCE'));assert.equal((await api(actor,`/notifications/${first.id}/read`,'POST')).status,404);}
+      await app.get(DispatchService).advance(job.id);assert.equal(await db.chatNotice.count({where:{orderId:o.id,recipientId:admin.id,kind:'ADMIN_ASSISTANCE'}}),1);
+      const detail=await api(admin,`/admin/dispatch/jobs/${job.id}`);assert.equal(detail.status,200);assert.equal(detail.body.order.isSandbox,true);assert.equal(detail.body.order.chosenVehicleType,'MOTORCYCLE');
+      for(const field of ['reason','events','destinationText','customerId'])assert.equal(detail.body[field],undefined);
+      assert.deepEqual(Object.keys(detail.body.order).sort(),['chosenVehicleType','isSandbox','regionId']);
+      assert.equal((await api(foreignAdmin,`/admin/dispatch/jobs/${job.id}`)).status,404);assert.equal((await api(support,`/admin/dispatch/jobs/${job.id}`)).status,403);
+      await db.regionMembership.delete({where:{userId_regionId:{userId:admin.id,regionId:region.id}}});
+      assert.equal((await api(admin,`/notifications/${first.id}/read`,'POST')).status,404);assert.equal((await api(admin,`/admin/dispatch/jobs/${job.id}`)).status,404);
+      await db.regionMembership.create({data:{userId:admin.id,regionId:region.id}});
+      const r=await rider(),current=(await api(admin,`/admin/dispatch/jobs/${job.id}`)).body;
+      const offered=await api(admin,`/admin/dispatch/jobs/${job.id}/manual-assign`,'POST',{riderId:r.id,reason:'Synthetic assistance',expectedVersion:current.version});assert.equal(offered.status,201);
+      await app.get(DispatchService).advance(job.id);assert.equal(await db.chatNotice.count({where:{orderId:o.id,recipientId:admin.id,kind:'ADMIN_ASSISTANCE'}}),1);
+      assert.equal((await api(r.user,`/dispatch/offers/${offered.body.offerId}/reject`,'POST',{reason:'Synthetic no longer available'})).status,201);
+      assert.equal(await db.chatNotice.count({where:{orderId:o.id,recipientId:admin.id,kind:'ADMIN_ASSISTANCE'}}),2);
+    } finally {await db.regionMembership.upsert({where:{userId_regionId:{userId:admin.id,regionId:region.id}},create:{userId:admin.id,regionId:region.id},update:{}});if(prior===undefined)delete process.env.CHAT_SANDBOX_ENABLED;else process.env.CHAT_SANDBOX_ENABLED=prior;}
+  });
+  it('rejects stale and concurrent admin offers and replays the exact result after job version advances',async()=>{
+    const r=await rider(),o=await order(),job=await match(o),body={riderId:r.id,reason:'Synthetic versioned manual offer',expectedVersion:job.version},key=randomUUID();
+    const first=await api(admin,`/admin/dispatch/jobs/${job.id}/manual-assign`,'POST',body,key);assert.equal(first.status,201);assert.equal(first.body.requiresRiderAcceptance,true);
+    const replay=await api(admin,`/admin/dispatch/jobs/${job.id}/manual-assign`,'POST',body,key);assert.equal(replay.status,201);assert.deepEqual(replay.body,first.body);
+    assert.equal((await api(admin,`/admin/dispatch/jobs/${job.id}/manual-assign`,'POST',body)).status,409);
+    assert.equal(await db.dispatchAssignment.count({where:{orderId:o.id}}),0);
+    const current=(await api(admin,`/admin/dispatch/jobs/${job.id}`)).body;
+    const race=await Promise.all([1,2].map(()=>api(admin,`/admin/dispatch/jobs/${job.id}/manual-assign`,'POST',{...body,expectedVersion:current.version})));
+    assert.deepEqual(race.map(r=>r.status).sort(),[201,409]);assert.equal(await db.dispatchOffer.count({where:{jobId:job.id,state:'OFFERED'}}),1);
+    assert.equal((await api(admin,`/admin/dispatch/jobs/${job.id}/manual-assign`,'POST',{...body,expectedVersion:-1})).status,400);
+  });
+  it('rechecks admin authority after routing and conceals cross-region legacy job rows',async()=>{
+    const r=await rider(),o=await order(),job=await match(o);let release,entered;
+    const viewer=await user('ADMIN',{regions:{create:{regionId:region.id}}});
+    const arrived=new Promise(resolve=>{entered=resolve;}),waiting=new Promise(resolve=>{release=resolve;});
+    routing.provider={matrix:async(...args)=>{entered();await waiting;return mock.matrix(...args);}};
+    try {
+      const pending=api(viewer,`/admin/dispatch/jobs/${job.id}/manual-assign`,'POST',{riderId:r.id,reason:'Synthetic revocation test',expectedVersion:job.version});
+      await arrived;await db.regionMembership.delete({where:{userId_regionId:{userId:viewer.id,regionId:region.id}}});release();assert.equal((await pending).status,404);
+      assert.equal(await db.dispatchEvent.count({where:{jobId:job.id,action:'ADMIN_OFFER_CREATED'}}),0);
+    }finally{release();routing.provider=mock;}
+    await db.dispatchJob.update({where:{id:job.id},data:{regionId:foreignRegion.id}});
+    try {assert.equal((await api(foreignAdmin,`/admin/dispatch/jobs/${job.id}`)).status,404);assert.ok(!(await api(foreignAdmin,`/admin/dispatch/jobs?regionId=${foreignRegion.id}`)).body.some(row=>row.id===job.id));}
+    finally{await db.dispatchJob.update({where:{id:job.id},data:{regionId:region.id}});}
+  });
   it('batches multiple master orders only after explicit acceptance and preserves pickup precedence',async()=>{
     const r=await rider();const a=await order(4),b=await order(1,'MOTORCYCLE',30.06);
     assert.equal((await accept(r,await match(a))).status,201);

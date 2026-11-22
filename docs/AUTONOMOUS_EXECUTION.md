@@ -81,3 +81,15 @@ Self-review decision: new notice order foreign keys require consistent parent-be
 Next immediately after PR: region-scoped admin fallback notices and operational job/manual-offer interface (always explicit rider acceptance). Then complete outstanding notification retention/abuse/permission gates and Phase C sandbox funding/ledger, followed by D–G. Not production ready and not all B2c/roadmap complete.
 
 Safe checkpoint: dispatch rider commit `c9a1eb8` pushed; PR #14 (https://github.com/Imtoord/tayarak/pull/14) open on #13. Backend and Flutter CI success verified (44938951420/44938951290). Continue immediately on `codex/b2c-admin-fallback`; no merge or live launch assumed.
+
+## Admin fallback in progress
+
+Branch `codex/b2c-admin-fallback` on #14 checkpoint `b005846`. Added scoped redacted assistance events, exact job reads and optional expectedVersion fencing with replay before recomputation; operations desk uses explicit sandbox offers and preserves uncertain commands. Focused verification running; no completed-test claim until results. No schema/dependency/live configuration changes.
+
+## Admin assistance local completion
+
+102 current local tests passed: 85 API/provider/PostgreSQL, 8 domain and 9 web; 31 phase3 scenarios in final root run. Earlier focused phase3 run passed 30 before the final revoked-grant/legacy-region case was added. API/admin builds and workspace lint passed; final admin build includes clearing prior rider/map data on request failure. Running Next/API smoke passed 55 checks including assistance escalation, scoped target, manual offer/replay/version conflict and unchanged active assignment count. All fixture sessions logged out; graceful cleanup removed owned records/marker and own Next process stopped. Flutter unchanged: PR14 CI is current evidence, no local rerun claimed. No migration/dependency change, browser interaction/device capture unavailable.
+
+Changed: dispatch notice helper, notification authorization/DTO, safe job read/monitor and manual-version/replay/current-actor fences; controller; admin dispatch desk/CSS/cache clearing; 3 phase3 tests; expanded smoke; ADMIN_DISPATCH_ASSISTANCE.md and trackers. No real provider/funds/messages/device GPS. Next immediately: C1 mixed-funding obligations and balanced journal domain with tested unverified/partial/reimbursement scenarios, followed by sandbox persistence/adapters and reconciliation UI. B2 production retention/abuse and C–G launch gates remain unresolved.
+
+Safe checkpoint: admin assistance `50eff54` pushed; PR #15 (https://github.com/Imtoord/tayarak/pull/15) open on #14 checkpoint `b005846`. Issue #4 updated. CI in progress, no success assumed. Continue immediately `codex/c1-funding-domain`; financial operations remain disabled.

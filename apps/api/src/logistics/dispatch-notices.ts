@@ -1,6 +1,8 @@
+import { createHash } from 'node:crypto';
 import { DispatchOfferState, Prisma } from '@prisma/client';
 
 export const dispatchNoticeTitles = {
+  ADMIN_ASSISTANCE: 'طلب تجريبي محتاج مساعدة الإدارة في التوزيع',
   DISPATCH_OFFERED: 'عندك عرض طلب تجريبي • راجع المتاح قبل القبول',
   DISPATCH_ACCEPTED: 'اتسجل قبول عرض تجريبي',
   DISPATCH_REJECTED: 'اتسجل رفض عرض تجريبي',
@@ -14,10 +16,18 @@ export async function emitDispatchNotices(tx: Prisma.TransactionClient, jobId: s
   let enabled = false;
   try { enabled = process.env.CHAT_SANDBOX_ENABLED === 'true' && process.env.NODE_ENV === 'test' && new URL(process.env.DATABASE_URL ?? '').pathname.endsWith('_test'); } catch { /* closed */ }
   if (!enabled) return;
-  const job = await tx.dispatchJob.findFirst({ where: { id: jobId, order: { isSandbox: true } }, select: { orderId: true } });
+  const job = await tx.dispatchJob.findFirst({ where: { id: jobId, order: { isSandbox: true } }, select: { orderId: true, regionId: true, state: true } });
   if (!job) return;
   const now = Date.now();
   const offers = await tx.dispatchOffer.findMany({ where: { jobId, expiresAt: { gt: new Date(now - 24 * 3600000) }, rider: { user: { isActive: true, role: 'RIDER' } } }, select: { id: true, state: true, expiresAt: true, rider: { select: { userId: true } } } });
   const rows = offers.filter(offer => offer.state !== 'OFFERED' || offer.expiresAt.getTime() > now).map(offer => ({ orderId: job.orderId, recipientId: offer.rider.userId, channel: 'offers', kind: kinds[offer.state], messageId: `dispatch:${offer.id}:${offer.state}:${offer.expiresAt.toISOString()}` }));
+  if (job.state === 'ADMIN' && !await tx.dispatchOffer.count({ where: { jobId, state: 'OFFERED', expiresAt: { gt: new Date(now) } } })) {
+    // Fingerprint the actual offer cycle, not job version: repeated escalation
+    // audits must not create duplicate assistance for the same exhausted offers.
+    const history = await tx.dispatchOffer.findMany({ where: { jobId }, orderBy: { id: 'asc' }, select: { id: true, state: true, expiresAt: true } });
+    const cycle = createHash('sha256').update(JSON.stringify(history)).digest('hex');
+    const recipients = await tx.user.findMany({ where: { isActive: true, OR: [{ role: 'SUPER_ADMIN' }, { role: 'ADMIN', regions: { some: { regionId: job.regionId } } }] }, select: { id: true } });
+    for (const user of recipients) rows.push({ orderId: job.orderId, recipientId: user.id, channel: jobId, kind: 'ADMIN_ASSISTANCE', messageId: `assistance:${jobId}:${cycle}` });
+  }
   for (let offset = 0; offset < rows.length; offset += 200) await tx.chatNotice.createMany({ data: rows.slice(offset, offset + 200), skipDuplicates: true });
 }

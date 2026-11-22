@@ -27,7 +27,8 @@ class LogisticsController {
   @Post('admin/dispatch/jobs/:id/manual-assign') manual(@Req() r: AuthRequest,@Param('id') id: string,@Body() b: unknown) { return this.dispatch.manual(r.principal,id,r.headers['idempotency-key'],b); }
   @Post('dispatch/offers/:id/accept') accept(@Req() r: AuthRequest,@Param('id') id: string,@Body() b: unknown) { return this.dispatch.accept(r.principal,id,r.headers['idempotency-key'],b); }
   @Post('dispatch/offers/:id/reject') reject(@Req() r: AuthRequest,@Param('id') id: string,@Body() b: unknown) { return this.dispatch.reject(r.principal,id,r.headers['idempotency-key'],b); }
-  @Get('admin/dispatch/jobs') monitor(@Req() r: AuthRequest,@Query('regionId') id: string) { return this.dispatch.monitor(r.principal,text(id,'regionId',64)); }
+  @Get('admin/dispatch/jobs/:id') @Header('Cache-Control', 'no-store') job(@Req() r: AuthRequest,@Param('id') id: string) { return this.dispatch.job(r.principal,text(id,'jobId',64)); }
+  @Get('admin/dispatch/jobs') @Header('Cache-Control', 'no-store') monitor(@Req() r: AuthRequest,@Query('regionId') id: string) { return this.dispatch.monitor(r.principal,text(id,'regionId',64)); }
   @Get('admin/riders') riders(@Req() r: AuthRequest,@Query('regionId') id: string) { return this.dispatch.riders(r.principal,text(id,'regionId',64)); }
   @Post('admin/dispatch/tick/:regionId') tick(@Req() r: AuthRequest,@Param('regionId') id: string) { return this.dispatch.tick(r.principal,id); }
 }
