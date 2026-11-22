@@ -287,3 +287,5 @@ Changed: new immutable logical attempt and atomic EXECUTION_PENDING/permanent re
 Exact contract: SANDBOX_OUTGOING_ATTEMPTS.md. Continue C3g6b immutable observations, definitive/unknown/conflicting outcome history, independent exact beneficiary acknowledgement, atomic transfer/journal/cash recovery and post-start cancellation/hold/replay. No real funds, automatic merge, deployment or scheduler; fees/refunds/custody/commission and remaining C–G/external gates stay open.
 
 C3g6a final main fetch first hit a transient443 timeout; one retry succeeded and reconfirmedf880d76. No source/ref rewrite.
+
+C3g6a846d014 pushed; PR29 https://github.com/Imtoord/tayarak/pull/29 open on PR28. CI pending at checkpoint. Continue durable outgoing observation history and explicit unknown/definitive/conflicting reconciliation before beneficiary acknowledgement/final posting. No bank request or real funds.
