@@ -35,6 +35,8 @@ jobs:
       - name: Build
         run: pnpm build
       - run: pnpm lint
+      - name: Migrate isolated development DB for fail-closed finance guard tests
+        run: pnpm db:migrate
       - name: Domain, database and authenticated HTTP tests
         run: pnpm test
       - name: Repo checks
