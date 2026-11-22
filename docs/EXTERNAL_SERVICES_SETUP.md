@@ -20,3 +20,7 @@ Owner decisions before live commerce: configured markaz and boundaries; verified
 ## Internal C3g1 signed mock events
 
 FINANCE_SANDBOX_MOCK_PROVIDER_ENABLED defaults false. FINANCE_SANDBOX_MOCK_HMAC_KEY is an ephemeral synthetic-only32-byte hex key supplied privately in isolated tests; no real PSP account/secret is needed. It enables only a stateless internal parser, not a webhook, transfer or canonical confirmation. See [SANDBOX_SIGNED_EVENTS.md](SANDBOX_SIGNED_EVENTS.md). Existing real PSP/legal/custody/refund approvals remain mandatory before any live integration.
+
+## Isolated outgoing mock controls
+
+FINANCE_SANDBOX_OUTGOING_ENABLED defaults false and uses only the existing privately supplied ephemeral mock key in isolated tests. It enables a logical attempt control and stateless protocol parser, not a network/provider request or actual bank operation. Actual PSP/KYC/custody/owner approval gates remain unchanged. Never supply real provider secrets to this mock protocol or paste keys into chat. See SANDBOX_OUTGOING_ATTEMPTS.md.

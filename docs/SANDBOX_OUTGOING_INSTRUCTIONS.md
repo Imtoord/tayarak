@@ -35,3 +35,7 @@ Isolated-schema real PostgreSQL/HTTP tests cover exact fund reservations, indepe
 Financial liabilities/transfer/journal counts remain unchanged by proposal/approval/cancellation/expiry. Portal money parsing has exact Arabic/Persian/boundary tests. Normal connected smoke checks all three new routes stay503 with finance disabled. Final distinct counts/build/cleanup results are in AUTONOMOUS_EXECUTION; native clients are unchanged from C3g3. No fresh Android/browser/runtime Wasm/real-provider claim.
 
 Next C3g6 must add explicit execution-start reservations, separate canonical signed outgoing protocol/attempt identity, definitive failure/success/unknown outcomes, immutable event receipts, independent exact beneficiary acknowledgement, atomic transfer/journal completion, cash-recovery binding and cancellation/hold/replay races. Then fee/refund/custody/commission and remaining C–G. Real PSP/KYC/legal custody, business/owner launch approvals and actual credentials remain external gates and off.
+
+## C3g6a follow-up
+
+Logical mock-attempt start now permanently reserves an independently approved instruction beyond pre-start expiry. It sends no provider request and posts no money. A separate stateless signed outgoing observation protocol authenticates exact instruction/attempt/nonce/beneficiary metadata and distinguishes unknown from explicit no-funds rejection. No observation consumption/finalization yet. Current contract/migration19/rollback: [SANDBOX_OUTGOING_ATTEMPTS.md](SANDBOX_OUTGOING_ATTEMPTS.md).

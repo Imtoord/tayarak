@@ -156,6 +156,7 @@ model User {
   fundingConfirmations SandboxFundingConfirmation[]
   fundingInstructions SandboxFundingInstruction[]
   fundingInstructionEvents SandboxFundingInstructionEvent[]
+  fundingExecutionAttempts SandboxFundingExecutionAttempt[]
   sandboxFundingIntents SandboxFundingIntent[]
   sandboxFundingTransfers SandboxFundingTransfer[]
   sandboxFundingConsents SandboxFundingConsent[]
@@ -886,6 +887,7 @@ model SandboxFundingInstruction {
  createdAt DateTime @default(now()) @db.Timestamptz(3)
  expiresAt DateTime @default(dbgenerated("(statement_timestamp() + '00:20:00'::interval)")) @db.Timestamptz(3)
  events SandboxFundingInstructionEvent[]
+ attempt SandboxFundingExecutionAttempt?
  @@index([intentId, createdAt, id])
  @@index([intentId, expiresAt])
 }
@@ -899,4 +901,17 @@ model SandboxFundingInstructionEvent {
  actor User @relation(fields: [actorId], references: [id], onDelete: Restrict)
  createdAt DateTime @default(now()) @db.Timestamptz(3)
  @@unique([instructionId, version])
+}
+
+model SandboxFundingExecutionAttempt {
+ id String @id @default(cuid())
+ instructionId String @unique
+ instruction SandboxFundingInstruction @relation(fields: [instructionId], references: [id], onDelete: Restrict)
+ initiatedById String
+ initiatedBy User @relation(fields: [initiatedById], references: [id], onDelete: Restrict)
+ approvedVersion Int
+ nonce String @unique
+ provider String @default("TAYARAK_SIGNED_MOCK_OUTGOING_V1")
+ createdTransactionId BigInt @default(dbgenerated("txid_current()"))
+ createdAt DateTime @default(now()) @db.Timestamptz(3)
 }

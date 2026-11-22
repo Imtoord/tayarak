@@ -89,3 +89,7 @@ C3g4 extends existing acknowledgement/confirmation routes to CUSTOMER_TO_PLATFOR
 ## Sandbox outgoing instruction reservations
 
 C3g5 adds scoped finance GET/POST /api/finance/arrangements/:id/instructions and POST /api/finance/instructions/:id/review. These reserve canonical funds for a server-derived beneficiary and independently review an immutable proposal; executable and verifiedFunds remain false. No transfer/journal/provider execution. Exact bodies, expiry/replay/authority/rollback constraints and migrations16–18: [SANDBOX_OUTGOING_INSTRUCTIONS.md](SANDBOX_OUTGOING_INSTRUCTIONS.md).
+
+## Sandbox mock-attempt control
+
+C3g6a adds POST /api/finance/instructions/:id/start-attempt with current independent approval, explicit acknowledgement and actor-key replay. It creates one immutable logical attempt/permanent hold, never a provider request or money posting. Outgoing flag defaults false; DTOs expose providerRequestSent/executable/verifiedFunds=false. Separate signed observation protocol is internal/stateless. Details/migration19: [SANDBOX_OUTGOING_ATTEMPTS.md](SANDBOX_OUTGOING_ATTEMPTS.md).
