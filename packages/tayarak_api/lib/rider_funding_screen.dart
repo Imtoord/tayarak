@@ -4,11 +4,15 @@ import 'tayarak_api.dart';
 import 'funding_money.dart';
 
 class _RiderCommand {
-  _RiderCommand(this.target, this.body, {this.withdraw = false})
-    : key = mutationKey();
+  _RiderCommand(
+    this.target,
+    this.body, {
+    this.withdraw = false,
+    this.acknowledge = false,
+  }) : key = mutationKey();
   final String target, key;
   final Json body;
-  final bool withdraw;
+  final bool withdraw, acknowledge;
 }
 
 class RiderFundingScreen extends StatefulWidget {
@@ -21,7 +25,7 @@ class RiderFundingScreen extends StatefulWidget {
 class _RiderFundingScreenState extends State<RiderFundingScreen> {
   List<Json> rows = [], claims = [];
   Json? selected;
-  String? before, claimBefore, error, notice;
+  String? before, claimBefore, error, notice, ackConsent;
   bool busy = false;
   _RiderCommand? pending;
   final amount = TextEditingController();
@@ -70,9 +74,11 @@ class _RiderFundingScreenState extends State<RiderFundingScreen> {
           rows = [];
           claims = [];
           selected = null;
+          ackConsent = null;
           before = null;
           claimBefore = null;
           amount.clear();
+          ackConsent = null;
           if ([400, 401, 403, 404, 409, 429, 503].contains(e.status)) {
             pending = null;
           }
@@ -85,9 +91,11 @@ class _RiderFundingScreenState extends State<RiderFundingScreen> {
           rows = [];
           claims = [];
           selected = null;
+          ackConsent = null;
           before = null;
           claimBefore = null;
           amount.clear();
+          ackConsent = null;
         });
       }
     } finally {
@@ -118,6 +126,7 @@ class _RiderFundingScreenState extends State<RiderFundingScreen> {
         before = data['nextBefore'] as String?;
         if (!older) {
           selected = null;
+          ackConsent = null;
           claims = [];
           claimBefore = null;
         }
@@ -133,6 +142,7 @@ class _RiderFundingScreenState extends State<RiderFundingScreen> {
     if (mounted) {
       setState(() {
         selected = row;
+        ackConsent = null;
         claims = older
             ? [...claims, ...objects(page['items'])]
             : objects(page['items']);
@@ -157,6 +167,8 @@ class _RiderFundingScreenState extends State<RiderFundingScreen> {
         integer(c.body['expectedVersion']),
         c.key,
       );
+    } else if (c.acknowledge) {
+      await widget.api.acknowledgeFundingClaim(c.target, c.body, c.key);
     } else {
       await widget.api.submitFundingClaim(c.target, c.body, c.key);
     }
@@ -167,7 +179,7 @@ class _RiderFundingScreenState extends State<RiderFundingScreen> {
     await load();
     if (mounted) {
       setState(() {
-        notice = 'اتسجل الادعاء أو سحبه فقط. حدّث المهمة لمراجعة الحالة؛ مفيش تأكيد قبض أو صرف.';
+        notice = 'اتسجل الادعاء أو الإقرار أو السحب فقط. حدّث المهمة لمراجعة الحالة؛ مفيش تأكيد قبض أو صرف.';
       });
     }
   }
@@ -295,6 +307,44 @@ class _RiderFundingScreenState extends State<RiderFundingScreen> {
                       Text(egp(integer(row['amountPiasters']))),
                       Text(states[row['state']] ?? 'حدّث الحالة'),
                       Text('القاهرة: ${text(row['createdAtCairo'])}'),
+                      if (row['acknowledgedByPayee'] == true)
+                        const Text('إقرار المستلم مسجل • مش تأكيد دفع مستقل'),
+                      if (row['canAcknowledge'] == true &&
+                          row['flow'] == 'CUSTOMER_TO_RIDER' &&
+                          [
+                            'SUBMITTED',
+                            'VERIFICATION_PENDING',
+                          ].contains(row['state'])) ...[
+                        CheckboxListTile(
+                          value: ackConsent == row['id'],
+                          onChanged: busy || pending != null
+                              ? null
+                              : (v) => setState(
+                                  () => ackConsent = v == true
+                                      ? text(row['id'])
+                                      : null,
+                                ),
+                          title: const Text(
+                            'أقر باستلام مبلغ البضاعة المعروض من العميل في التجربة فقط. مش أجرة توصيل أو عمولة.',
+                          ),
+                        ),
+                        OutlinedButton(
+                          onPressed:
+                              busy || pending != null || ackConsent != row['id']
+                              ? null
+                              : () => work(() async {
+                                  pending = _RiderCommand(text(row['id']), {
+                                    'expectedVersion': integer(row['version']),
+                                    'amountPiasters': integer(
+                                      row['amountPiasters'],
+                                    ),
+                                    'acknowledge': true,
+                                  }, acknowledge: true);
+                                  await execute();
+                                }),
+                          child: const Text('تسجيل إقرار استلام تجريبي'),
+                        ),
+                      ],
                       if (row['canWithdraw'] == true &&
                           [
                             'SUBMITTED',

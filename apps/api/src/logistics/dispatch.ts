@@ -9,6 +9,7 @@ import { regionAdmin, riderSelf, Tx } from './controls';
 import { Plan, roadPlan, RoadRouting, Stop } from './routing';
 import { emitDispatchNotices } from './dispatch-notices';
 import { emitOrderNotice } from '../commerce/order-notices';
+import { riderReservedCash, sandboxRiderGoodsPaid } from '../finance/rider-cash';
 
 const orderInclude = { region: true, vendorOrders: { include: { items: true, branch: { include: { vendor: true } } } }, cancellations: { where: { status: { in: ['REQUESTED','PROCESSING','DISPUTED'] as const } } }, quote: true } satisfies Prisma.OrderInclude;
 const jobView = { id: true, orderId: true, regionId: true, state: true, version: true, updatedAt: true,
@@ -49,10 +50,8 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
     const existing = active.map(a => a.order);
     if (active.length >= (rider.maxOrdersOverride ?? policy.maxOrders) || active.some(a => a.orderId === orderId) || await this.db.dispatchAssignment.count({ where: { orderId, active: true } })) throw new ConflictException('Rider/order assignment limit');
     const custody = await this.db.merchantPayment.count({ where: { vendorOrder: { orderId }, OR: [{ paidAt: { not: null } }, { status: { in: ['PAID','PARTIALLY_REFUNDED','REFUNDED','DISPUTED'] } }] } });
-    if (custody || order.vendorOrders.some(v => ['PICKED_UP','RETURN_REQUESTED','RETURNED'].includes(v.status))) throw new ConflictException('Paid or collected goods require reviewed chain of custody');
-    let cash = [...existing,order].reduce((sum,o) => checkedMoney(sum+o.productsTotalPiasters),0);
-    const olderPayments = await this.db.merchantPayment.findMany({ where: { riderId, vendorOrder: { orderId: { notIn: [...existing.map(o => o.id),orderId] } }, OR: [{ paidAt: { not: null } }, { status: { not: 'UNPAID' } }] }, include: { returns: { include: { refunds: true } } } });
-    for (const p of olderPayments) cash = checkedMoney(cash + Math.max(0,p.amountPiasters-p.returns.reduce((s,r) => s+r.refunds.reduce((t,f) => t+f.amountPiasters,0),0)));
+    if (custody || await sandboxRiderGoodsPaid(this.db,orderId) || order.vendorOrders.some(v => ['PICKED_UP','RETURN_REQUESTED','RETURNED'].includes(v.status))) throw new ConflictException('Paid or collected goods require reviewed chain of custody');
+    const cash = await riderReservedCash(this.db,riderId,[...existing,order]);
     if (cash > Math.min(policy.maxCashPiasters,rider.cashLimitPiasters)) throw new ConflictException('Cash exposure limit');
     let initialWeight = 0, initialVolume = 0;
     const cargo = new Set<string>(); const orderVersions: Record<string,number> = {};
@@ -187,12 +186,10 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
         }
         orders.push(o);
       }
-      let cash = orders.reduce((s,o) => checkedMoney(s+o.productsTotalPiasters),0);
-      const paid = await tx.merchantPayment.findMany({ where: { riderId: rider.id, vendorOrder: { orderId: { notIn: activeIds } }, OR: [{ paidAt: { not: null } }, { status: { not: 'UNPAID' } }] }, include: { returns: { include: { refunds: true } } } });
-      for (const p of paid) cash = checkedMoney(cash+Math.max(0,p.amountPiasters-p.returns.reduce((s,r) => s+r.refunds.reduce((a,f) => a+f.amountPiasters,0),0)));
+      const cash = await riderReservedCash(tx,rider.id,orders);
       if (cash > Math.min(policy.maxCashPiasters,rider.cashLimitPiasters ?? 0)) throw new ConflictException('Cash exposure changed');
       if (await tx.dispatchAssignment.count({ where: { orderId: offer.job.orderId, active: true } })) throw new ConflictException('Order already assigned');
-      if (await tx.merchantPayment.count({ where: { vendorOrder: { orderId: offer.job.orderId }, OR: [{ paidAt: { not: null } }, { status: { not: 'UNPAID' } }] } })) throw new ConflictException('Custody review required');
+      if (await sandboxRiderGoodsPaid(tx,offer.job.orderId) || await tx.merchantPayment.count({ where: { vendorOrder: { orderId: offer.job.orderId }, OR: [{ paidAt: { not: null } }, { status: { not: 'UNPAID' } }] } })) throw new ConflictException('Custody review required');
       const saved = await tx.dispatchRoute.upsert({ where: { riderId: rider.id }, create: { riderId: rider.id, plan: JSON.parse(JSON.stringify(proposal.plan)) }, update: { plan: JSON.parse(JSON.stringify(proposal.plan)), version: { increment: 1 } } });
       await tx.dispatchAssignment.upsert({ where: { orderId: offer.job.orderId }, create: { orderId: offer.job.orderId, routeId: saved.id }, update: { routeId: saved.id, active: true, acceptedAt: new Date() } });
       await tx.dispatchOffer.update({ where: { id: offerId }, data: { state: 'ACCEPTED' } });

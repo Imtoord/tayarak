@@ -77,3 +77,7 @@ C3f adds RIDER-only accepted-work funding metadata at `GET /api/finance/rider/ar
 ## Sandbox direct-claim acknowledgement/confirmation
 
 C3g2 adds POST /api/finance/claims/:id/acknowledgement for the current independent branch merchant and POST /api/finance/claims/:id/sandbox-confirmation for current scoped finance/admin. No public webhook or real transfer. Exact bodies/gates, atomic ledger/event linkage, replay, privacy, version/cancellation/hold rules and migration11: [SANDBOX_DIRECT_CONFIRMATION.md](SANDBOX_DIRECT_CONFIRMATION.md). Other directions remain unverified-only.
+
+## Sandbox rider advance/recovery confirmation
+
+C3g3 extends acknowledgement to the exact current RIDER payee for CUSTOMER_TO_RIDER and merchant payees for RIDER_TO_MERCHANT. Signed RIDER party IDs are Rider profile IDs, independently bound to the authenticated current user/accepted assignment. Counterparty authority, cash reservations, replay, funded-assignment protection and migrations12–14: [SANDBOX_RIDER_CONFIRMATION.md](SANDBOX_RIDER_CONFIRMATION.md). Other platform paths remain pending. No live transfer or custody completion.

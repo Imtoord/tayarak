@@ -569,6 +569,18 @@ class TayarakApi {
           key: key,
         ),
       );
+  Future<Json> acknowledgeFundingClaim(
+    String id,
+    Json body,
+    String key,
+  ) async => jsonObject(
+    await _request(
+      'POST',
+      'finance/claims/${Uri.encodeComponent(id)}/acknowledgement',
+      body: body,
+      key: key,
+    ),
+  );
   Future<Json> withdrawFundingClaim(String id, int version, String key) async =>
       jsonObject(
         await _request(
