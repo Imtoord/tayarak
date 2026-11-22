@@ -93,3 +93,15 @@ Branch `codex/b2c-admin-fallback` on #14 checkpoint `b005846`. Added scoped reda
 Changed: dispatch notice helper, notification authorization/DTO, safe job read/monitor and manual-version/replay/current-actor fences; controller; admin dispatch desk/CSS/cache clearing; 3 phase3 tests; expanded smoke; ADMIN_DISPATCH_ASSISTANCE.md and trackers. No real provider/funds/messages/device GPS. Next immediately: C1 mixed-funding obligations and balanced journal domain with tested unverified/partial/reimbursement scenarios, followed by sandbox persistence/adapters and reconciliation UI. B2 production retention/abuse and C–G launch gates remain unresolved.
 
 Safe checkpoint: admin assistance `50eff54` pushed; PR #15 (https://github.com/Imtoord/tayarak/pull/15) open on #14 checkpoint `b005846`. Issue #4 updated. CI in progress, no success assumed. Continue immediately `codex/c1-funding-domain`; financial operations remain disabled.
+
+## C1 funding domain in progress
+
+Branch `codex/c1-funding-domain` on PR15 checkpoint `76c5df5`; backend/Flutter CI at parent verified green. Added pure sandbox per-vendor funding projection and journal plans; 15 focused tests passed before final canonical-identifier/header refinement. Full regression in progress. No API, persistent ledger, bank verification, custody transition, cash exposure integration or real transaction claimed. See FUNDING_DOMAIN.md for exact implemented/planned boundary. Next C2 persistence and adapters, then finance UI.
+
+## C1 domain local completion
+
+117 current tests passed: 100 API/provider/PostgreSQL/funding-domain (including 15 new pure funding tests), 8 existing pricing/commission domain and 9 web. Final root run includes canonical identifier/header refinement. API build, workspace lint, frozen pnpm and repo/diff checks passed. Admin/Flutter unchanged; PR15 backend/Flutter CI green at `76c5df5` is current inherited evidence, no rerun/device claim. No schema, external calls or persistent finance writes.
+
+Changed: finance/funding.ts, 15 funding-domain tests registered in existing integration runner, FUNDING_DOMAIN.md and both trackers. Scope deliberately pure: verified-fact projection, mixed goods obligations, reference/id isolation, guarded balanced journal proposals and compensation arithmetic. No payment API, bank verification, actual ledger, finance UI, fee settlement, custody or production switch. Next immediately C2 immutable sandbox persistence and database invariants, then authorized API/adapters/reconciliation.
+
+Safe checkpoint: C1 `f2c3237` pushed after one transient github:443 retry; PR #16 (https://github.com/Imtoord/tayarak/pull/16) open on #15. Continue immediately C2 sandbox persistence. CI not yet verified for C1. No live funds or automatic merge.
