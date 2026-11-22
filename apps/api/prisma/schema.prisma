@@ -158,6 +158,7 @@ model User {
   fundingInstructionEvents SandboxFundingInstructionEvent[]
   fundingExecutionAttempts SandboxFundingExecutionAttempt[]
   fundingOutgoingObservations SandboxFundingOutgoingObservation[]
+  fundingOutgoingConflicts SandboxFundingOutgoingConflict[]
   sandboxFundingIntents SandboxFundingIntent[]
   sandboxFundingTransfers SandboxFundingTransfer[]
   sandboxFundingConsents SandboxFundingConsent[]
@@ -918,6 +919,7 @@ model SandboxFundingExecutionAttempt {
  createdTransactionId BigInt @default(dbgenerated("txid_current()"))
  createdAt DateTime @default(now()) @db.Timestamptz(3)
  observations SandboxFundingOutgoingObservation[]
+ conflicts SandboxFundingOutgoingConflict[]
 }
 
 model SandboxFundingOutgoingObservation {
@@ -940,5 +942,30 @@ model SandboxFundingOutgoingObservation {
  createdTransactionId BigInt @default(dbgenerated("txid_current()"))
  recordedAt DateTime @default(now()) @db.Timestamptz(3)
  instructionEvent SandboxFundingInstructionEvent?
+ conflicts SandboxFundingOutgoingConflict[]
  @@index([attemptId, recordedAt, id])
+}
+
+model SandboxFundingOutgoingConflict {
+ id String @id @default(cuid())
+ observationId String
+ observation SandboxFundingOutgoingObservation @relation(fields: [observationId], references: [id], onDelete: Restrict)
+ attemptId String
+ attempt SandboxFundingExecutionAttempt @relation(fields: [attemptId], references: [id], onDelete: Restrict)
+ payloadDigest String @unique
+ provider String
+ attemptNonce String
+ flow String
+ amountPiasters Int
+ currency String @default("EGP")
+ payeeKind String
+ payeeId String
+ outcome String
+ occurredAt DateTime @db.Timestamptz(3)
+ recordedById String
+ recordedBy User @relation(fields: [recordedById], references: [id], onDelete: Restrict)
+ createdTransactionId BigInt @default(dbgenerated("txid_current()"))
+ recordedAt DateTime @default(now()) @db.Timestamptz(3)
+ @@index([attemptId])
+ @@index([observationId])
 }

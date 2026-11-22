@@ -1,5 +1,7 @@
 # C3g6b2 — durable synthetic outgoing outcome transitions
 
+Follow-up [C3g6b3 quarantine](SANDBOX_OUTGOING_QUARANTINE.md) closes the changed-provider-event-ID hardening task at the end of this increment. Its protective hold overrides a prior no-funds release, preserves canonical uniqueness and exposes no foreign linkage. The following describes the original C3g6b2 state contract.
+
 This increment extends [observation capture](SANDBOX_OUTGOING_OBSERVATIONS.md). Every newly accepted observation now atomically appends an immutable instruction state derived from all evidence for that exact attempt. Explicit signed no-funds evidence can release its control reservation. No provider request, outgoing financial posting, beneficiary acknowledgement, actual refund or Rider cash credit is implemented. Real financial transactions remain disabled.
 
 ## Transition contract

@@ -1,7 +1,7 @@
 {
   "last_verified_main_sha": "f880d76d9081862150c6743d1d4421e3fb1b8f99",
-  "active_phase": "C3g6b2 durable outgoing evidence-derived outcome transitions",
-  "active_task": "C3g6b2 complete in PR31; continue C3g6b3 signed conflicting event-ID quarantine",
+  "active_phase": "C3g6b3 authenticated event-ID collision quarantine",
+  "active_task": "C3g6b3 local tests/builds passed; running smoke/cleanup then PR, next C3g6c independent beneficiary acknowledgement/canonical outgoing completion",
   "completed_tasks": [
     "Phases 1-3",
     "A1 reference-based apps and demo maps",
@@ -30,7 +30,8 @@
     "C3g5 server-derived outgoing beneficiary reservations, independent versioned review, immutable instruction/event history, trusted-clock expiry and connected finance controls; no execution",
     "C3g6a immutable approved logical mock attempt with permanent hold, current maker/approver/start authority and separate exact signed outgoing observations; no provider request or monetary posting",
     "C3g6b1 durable exact-attempt signed outgoing observation capture/history, aggregate conflict holds, private replay DTO and in-flight compensation fence; no reservation release or outgoing posting",
-    "C3g6b2 atomic observation/outcome state links, all-evidence reducer, explicit no-funds control release and unknown/success/conflict holds with late proof/replacement/correction safety; no outgoing posting"
+    "C3g6b2 atomic observation/outcome state links, all-evidence reducer, explicit no-funds control release and unknown/success/conflict holds with late proof/replacement/correction safety; no outgoing posting",
+    "C3g6b3 immutable authenticated changed-event-ID quarantine; global canonical uniqueness preserved, both implicated attempts held across regions without foreign read disclosure, ordered locks and sticky correction/start fences; no outgoing posting"
   ],
   "pending_tasks": [
     {
@@ -70,7 +71,7 @@
     "Real OTP/FCM/SMS/hosting/signing secrets and owner launch approval"
   ],
   "last_completed_commit": "b20e2423b1d52f3b13983e818655e21fafe19eed",
-  "active_branch": "codex/c3g6b2-outcome-transitions",
+  "active_branch": "codex/c3g6b3-conflicting-event-quarantine",
   "open_pull_requests": [
     {
       "number": 10,
@@ -209,21 +210,21 @@
   "last_test_results": {
     "historical_verified": "112 tests plus 29 running Next/API checks; API/admin/Flutter builds and CI green at 144ed1b",
     "current_increment": {
-      "api_provider_postgres_funding": 187,
+      "api_provider_postgres_funding": 193,
       "domain": 8,
       "web": 10,
       "shared_dart_widget": 20,
       "customer_widget": 5,
       "rider_widget": 6,
-      "total": 236,
-      "evidence": "Final full root187 API+8domain+10web passed zero skips; native31 unchanged, previous C3g3 execution and parent PR30 green Flutter CI, not freshly rerun",
-      "focused_finance_and_outgoing": "79 focused passed, final additional correction/late-conflict case passed in full root;80 distinct finance/outgoing cases",
-      "analyzers": "final workspace lint passed after generation/build",
+      "total": 242,
+      "evidence": "Final full root193 API+8domain+10web passed zero skips; native31 unchanged, previous C3g3 execution and parent greenCI, not freshly rerun",
+      "focused_finance_and_outgoing": 86,
+      "analyzers": "workspace lint passed after generation/build",
       "api_build": "passed via full root",
       "admin_build": "release passed",
-      "migration": "21 applied dev/test; both schema drift checks clean; no applied edits or rollback",
+      "migration": "22 applied dev/test; both schema drift checks clean; no applied edits or rollback",
       "running_next_api_checks": 73,
-      "cleanup": "owned API/Next stopped; thirteen public financial/control tables empty on both DBs; no scratch schema/demo marker",
+      "cleanup": "owned API/Next stopped; fourteen public financial/control tables empty bothDBs, no scratch schema/demo marker",
       "lint_frozen_format_repo": "frozen pnpm, schema/repo/diff passed; no native/dependency changes",
       "device_browser": "no fresh Android/browser/actual PSP/runtime Wasm verification"
     },
@@ -314,10 +315,10 @@
     "PR28_CI": "backend/Flutter success ataa5cd0f0a82f42ef746b866b59986b6a135aab18 (44986961731/44986961698)",
     "PR29_CI": "both success at00b9325d504fd1309a90dc470e996061e69fe57f: backend44989772172, Flutter44989772087",
     "PR30_CI": "both success at134f95063d316cb514752aa863c32eea3eb6e74d: backend45066461923, Flutter45066462017",
-    "PR31_CI": "pending after sourceb20e2423b1d52f3b13983e818655e21fafe19eed"
+    "PR31_CI": "both success at3fb05aaa41600b357e14a0207d6d9d59dd55795b: backend45067819568, Flutter45067819565"
   },
-  "next_action": "Before beneficiary ack/posting, quarantine authenticated outgoing event-ID reuse with changed evidence and conservatively hold all implicated attempts, preserving global canonical uniqueness/privacy. Then C3g6c exact independent beneficiary acknowledgement and atomic canonical outgoing posting/cash recovery. No real provider request, funds, merge or deployment",
-  "last_checkpoint_utc": "2026-11-22T20:40:47.032360+00:00",
+  "next_action": "Implement exact independent beneficiary acknowledgements (merchant branch or original actual advancing Rider), scoped historical metadata/read revocation and immutable ack with no money; then atomic canonical success transfer/journal/receipt/cash recovery. Keep current provider/budget/cancellation/quarantine/replay checks and no actual network/funds",
+  "last_checkpoint_utc": "2026-11-22T20:55:15.520578+00:00",
   "failed_tests": [
     {
       "event": "first git push temporary github:443 connection failure",
@@ -416,6 +417,6 @@
   "live_financial_transfers": false,
   "production_deploy": false,
   "automatic_merge": false,
-  "next_branch": "codex/c3g6b3-conflicting-event-quarantine",
+  "next_branch": "codex/c3g6c-beneficiary-acknowledgement",
   "updated_at": "2026-11-22T05:45:48.870814+00:00"
 }
