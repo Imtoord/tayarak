@@ -241,3 +241,19 @@ it('paginates claim metadata without sibling cursors and enforces actor rate/gat
  assert.equal((await api(other,target+'?before='+first.body.items[0].id)).status,404);
  process.env.FINANCE_SANDBOX_WRITES_ENABLED='false';try{assert.equal((await api(other,target,'POST',claimBody())).status,503);assert.equal((await api(other,target)).status,200);}finally{process.env.FINANCE_SANDBOX_WRITES_ENABLED='true';}
 });
+
+it('pages only current accepted rider funding and fences revocation after the snapshot',{timeout:30000},async()=>{
+ const user=await viewer('RIDER'),other=await viewer('RIDER'),rider=await db.rider.create({data:{userId:user.id,regionId:region.id,vehicleType:'MOTORCYCLE'}});await db.rider.create({data:{userId:other.id,regionId:region.id,vehicleType:'MOTORCYCLE'}});
+ const list='/finance/rider/arrangements';assert.equal((await api(user,list)).status,200);assert.equal((await api(user,list)).body.items.length,0);assert.equal((await api(customer,list)).status,403);
+ const ids=Array.from({length:21},()=>randomUUID());await db.vendorBranch.createMany({data:ids.map(id=>({id,vendorId:branch.vendorId,regionId:region.id,label:'Synthetic rider funding branch',addressText:'Synthetic',latitude:30,longitude:31}))});
+ const o=await db.order.create({data:{customerId:customer.id,regionId:region.id,isSandbox:true,status:'PENDING_CONFIRMATION',destinationText:'Synthetic',destinationLat:30,destinationLng:31,productsTotalPiasters:2100,idempotencyKey:randomUUID(),vendorOrders:{create:ids.map(branchId=>({branchId,itemTotalPiasters:100}))}},include:{vendorOrders:true}});
+ for(const v of o.vendorOrders)await db.sandboxFundingIntent.create({data:{vendorOrderId:v.id,orderVersion:o.version,expectedPiasters:100,mode:'RIDER_COD',createdById:customer.id,consent:{create:{customerId:customer.id,merchantBranchId:v.branchId,rail:'CASH_ON_DELIVERY',termsVersion:'SANDBOX_GOODS_V1'}}}});
+ await db.dispatchRoute.create({data:{riderId:rider.id,plan:{synthetic:true},assignments:{create:{orderId:o.id}}}});
+ const first=await api(user,list);assert.equal(first.status,200);assert.equal(first.cache,'no-store');assert.equal(first.body.items.length,20);assert.equal(first.body.paymentInstructions,false);assert.ok(!/destination|latitude|longitude|customerId|riderId|evidence/.test(JSON.stringify(first.body)));
+ const second=await api(user,list+'?before='+first.body.nextBefore);assert.equal(second.body.items.length,1);assert.equal(new Set([...first.body.items,...second.body.items].map(i=>i.id)).size,21);
+ assert.equal((await api(other,list)).body.items.length,0);assert.equal((await api(other,list+'?before='+first.body.nextBefore)).status,404);
+ const intent=first.body.items[0];const claim=(await api(user,'/finance/arrangements/'+intent.id+'/claims','POST',claimBody('RIDER_TO_MERCHANT',100))).body;assert.equal(claim.canWithdraw,true);assert.equal((await api(customer,'/finance/arrangements/'+intent.id+'/claims')).body.items[0].canWithdraw,false);
+ const service=app.get(PrismaService),original=service.$transaction.bind(service);let release,entered;const arrived=new Promise(resolve=>{entered=resolve;}),waiting=new Promise(resolve=>{release=resolve;});service.$transaction=async(...args)=>{const value=await original(...args);entered();await waiting;return value;};
+ try{const pending=api(user,list);await arrived;await db.dispatchAssignment.update({where:{orderId:o.id},data:{active:false}});release();const denied=await pending;assert.equal(denied.status,404);assert.equal(denied.body.items,undefined);}finally{release();service.$transaction=original;}
+ assert.equal((await api(user,list)).body.items.length,0);assert.equal((await api(user,'/finance/arrangements/'+intent.id+'/claims')).status,404);
+});

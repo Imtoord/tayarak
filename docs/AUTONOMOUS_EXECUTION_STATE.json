@@ -1,7 +1,7 @@
 {
   "last_verified_main_sha": "f880d76d9081862150c6743d1d4421e3fb1b8f99",
-  "active_phase": "C3e customer funding/claim client",
-  "active_task": "Commit/open customer funding client PR then exact rider funding view and canonical sandbox confirmation",
+  "active_phase": "C3f accepted-work rider funding client",
+  "active_task": "Commit/open rider funding client PR; next authenticated canonical sandbox confirmation, not yet implemented",
   "completed_tasks": [
     "Phases 1-3",
     "A1 reference-based apps and demo maps",
@@ -21,7 +21,8 @@
     "C3b owner-only sandbox funding proposals, exact direction/merchant descriptors and immutable customer consent; no funds/claim verification",
     "C3c immutable unverified funding claims, versioned reviews and exact current payer/branch/rider scope; no monetary effects",
     "C3d connected finance/merchant claim review/read panels and alias; corrected abuse budget to actor/intent for multi-vendor flows",
-    "C3e connected customer consent/unverified claim/withdraw screen with exact Arabic/Persian EGP input and retry/privacy checks"
+    "C3e connected customer consent/unverified claim/withdraw screen with exact Arabic/Persian EGP input and retry/privacy checks",
+    "C3f accepted-work-only rider funding/claim/withdraw client, bounded scope-fenced metadata and caller-specific withdrawal hints"
   ],
   "pending_tasks": [
     {
@@ -60,8 +61,8 @@
     "Real messaging retention/privacy/moderation operations approval",
     "Real OTP/FCM/SMS/hosting/signing secrets and owner launch approval"
   ],
-  "last_completed_commit": "06ac1706b063106284589e70c719ded48637c678",
-  "active_branch": "codex/c3e-customer-funding",
+  "last_completed_commit": "4c062a9542d08c2d5ec8780369bd57ea00eb7d6c",
+  "active_branch": "codex/c3f-rider-funding",
   "open_pull_requests": [
     {
       "number": 10,
@@ -146,22 +147,22 @@
   "last_test_results": {
     "historical_verified": "112 tests plus 29 running Next/API checks; API/admin/Flutter builds and CI green at 144ed1b",
     "current_increment": {
-      "api_provider_postgres_funding": 124,
+      "api_provider_postgres_funding": 125,
       "domain": 8,
       "web": 9,
-      "shared_dart_widget": 15,
+      "shared_dart_widget": 18,
       "customer_widget": 5,
       "rider_widget": 6,
-      "total": 167,
-      "analyze": "shared/customer/rider passed",
-      "flutter_release_web": "customer and rider passed sequentially --no-wasm-dry-run; no runtime Wasm claim",
-      "api_build": "passed via full root test",
-      "admin": "unchanged; C3d release build exercised by running smoke",
-      "workspace_lint_frozen_format_repo": "passed; Flutter frozen locks enforced all three packages",
-      "running_next_api_checks": 62,
-      "cleanup": "seven public finance tables empty dev/test; zero scratch schemas/marker; owned API/Next stopped",
-      "migrations": "none;9 unchanged",
-      "fresh_browser_android": "not run; no interaction tool/Android SDK"
+      "total": 171,
+      "analyzers": "shared/customer/rider passed",
+      "flutter_release_web": "both passed sequentially --no-wasm-dry-run; no runtime Wasm claim",
+      "api_build": "passed via full root tests",
+      "admin": "unchanged; prior release used for running smoke",
+      "lint_frozen_format_repo": "passed; frozen pnpm and all3 Flutter locks",
+      "running_next_api_checks": 63,
+      "cleanup": "owned API/Next stopped; all7 public finance/claim tables empty on both DBs; zero scratch schemas/marker",
+      "migration": "none;9 unchanged",
+      "device_browser": "no fresh browser interaction or Android check"
     },
     "B2c_initial": {
       "api_provider_postgres": 77,
@@ -241,10 +242,10 @@
     "PR19_CI": "backend/Flutter success at e3651848bed0cfaff12d7c84070496ad62d54d06 (44946976175/44946976082)",
     "PR20_CI": "backend/Flutter success at34954ab4bb2e20b44f1087da047a21b8ed53cf88 (44960993975/44960994008)",
     "PR21_CI": "backend/Flutter success at3e356f1d10865a00583a982c1cee295bc84f3c85 (44961941260/44961941076)",
-    "PR22_CI": "pending verification at06ac1706b063106284589e70c719ded48637c678"
+    "PR22_CI": "backend/Flutter success at4c062a9542d08c2d5ec8780369bd57ea00eb7d6c (44963854587/44963854720)"
   },
-  "next_action": "Create codex/c3f-rider-funding on customer client checkpoint; add accepted-work-only funding metadata/claim client without broadening customer APIs; then authenticated canonical sandbox confirmation/signed mock events and atomic claim/transfer/journal linkage",
-  "last_checkpoint_utc": "2026-11-21T23:51:56.350446+00:00",
+  "next_action": "Create codex/c3g-sandbox-confirmation on rider client checkpoint; design canonical signed mock events plus exact merchant/rider/customer acknowledgement, atomic claim/transfer/journal links, replay/cancellation/hold fences and scoped tests; no real provider or transfers",
+  "last_checkpoint_utc": "2026-11-22T00:12:34.086632+00:00",
   "failed_tests": [
     {
       "event": "first git push temporary github:443 connection failure",
@@ -289,6 +290,10 @@
     {
       "event": "C3e Dart analyzer flagged12 missing-brace style lints",
       "remediation": "applied only curly-brace fixes; analyzers and initial shared/customer tests passed, final currency checks running"
+    },
+    {
+      "event": "C3f accepted-scope query extraction had a bracket typo, and initial rider entry used widget.api instead of state api",
+      "remediation": "corrected query with structured braces and state client wiring before final builds; analyzers passed, broader tests running"
     }
   ],
   "live_checkout": false,

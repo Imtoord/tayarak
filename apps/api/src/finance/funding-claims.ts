@@ -9,7 +9,7 @@ import { assertSandboxFinance } from './gate';
 const include = { vendorOrder: { include: { branch: { include: { vendor: true } }, order: true } }, consent: true } satisfies Prisma.SandboxFundingIntentInclude;
 type Tx = Prisma.TransactionClient;
 const claimSelect = { id: true, intentId: true, submittedById: true, riderId: true, flow: true, amountPiasters: true, createdAt: true, events: { take: 1, orderBy: { version: 'desc' as const }, select: { state: true, version: true } } };
-const dto = (row: { id: string; flow: string; amountPiasters: number; createdAt: Date; events: { state: string; version: number }[] }) => ({ id: row.id, flow: row.flow, amountPiasters: row.amountPiasters, createdAt: row.createdAt, createdAtCairo: new Intl.DateTimeFormat('ar-EG',{timeZone:'Africa/Cairo',dateStyle:'short',timeStyle:'short'}).format(row.createdAt), state: row.events[0].state, version: row.events[0].version, verifiedFunds: false, isSandbox: true });
+const dto = (row: { id: string; flow: string; amountPiasters: number; createdAt: Date; submittedById: string; events: { state: string; version: number }[] }, actorId?: string) => ({ id: row.id, flow: row.flow, amountPiasters: row.amountPiasters, createdAt: row.createdAt, createdAtCairo: new Intl.DateTimeFormat('ar-EG',{timeZone:'Africa/Cairo',dateStyle:'short',timeStyle:'short'}).format(row.createdAt), state: row.events[0].state, version: row.events[0].version, canWithdraw: row.submittedById === actorId && ['SUBMITTED','VERIFICATION_PENDING'].includes(row.events[0].state), verifiedFunds: false, isSandbox: true });
 @Injectable()
 class FundingClaims {
  constructor(private readonly db: PrismaService, private readonly mutations: Mutations) {}
@@ -33,6 +33,37 @@ class FundingClaims {
   if (user.role === 'RIDER') return claim.riderId === riderId;
   return true;
  }
+ async riderList(user: Principal, before?: string) {
+  assertSandboxFinance(); if (user.role !== 'RIDER') throw new ForbiddenException(); if (before !== undefined) text(before,'before',64);
+  const own = async (tx: Tx) => {
+   if (!await tx.user.findFirst({where:{id:user.id,role:'RIDER',isActive:true}})) throw new NotFoundException();
+   const rider=await tx.rider.findUnique({where:{userId:user.id},select:{id:true,regionId:true}});if(!rider)throw new NotFoundException();return rider;
+  };
+  const accepted = (rider: { id: string; regionId: string }): Prisma.SandboxFundingIntentWhereInput => ({
+   isSandbox: true,
+   consent: { isNot: null },
+   vendorOrder: {
+    branch: { regionId: rider.regionId, vendor: { category: { not: 'PHARMACY' } } },
+    order: {
+     isSandbox: true, regionId: rider.regionId,
+     dispatchAssignment: { is: { active: true, route: {
+      riderId: rider.id,
+      rider: { regionId: rider.regionId, user: { role: 'RIDER', isActive: true } },
+     } } },
+    },
+   },
+  });
+  const result=await this.db.$transaction(async tx=>{
+   const rider=await own(tx);
+   const where=accepted(rider);
+   const cursor=before?await tx.sandboxFundingIntent.findFirst({where:{AND:[where,{id:before}]},select:{id:true,createdAt:true}}):null;if(before&&!cursor)throw new NotFoundException();
+   const rows=await tx.sandboxFundingIntent.findMany({where:{AND:[where,cursor?{OR:[{createdAt:{lt:cursor.createdAt}},{createdAt:cursor.createdAt,id:{lt:cursor.id}}]}:{}]},take:21,orderBy:[{createdAt:'desc'},{id:'desc'}],select:{id:true,vendorOrderId:true,mode:true,expectedPiasters:true,vendorOrder:{select:{branch:{select:{label:true,vendor:{select:{name:true}}}}}}}});
+   return {rider,items:rows.slice(0,20).map(r=>({id:r.id,vendorOrderId:r.vendorOrderId,mode:r.mode,expectedPiasters:r.expectedPiasters,currency:'EGP',branchLabel:r.vendorOrder.branch.label,merchantName:r.vendorOrder.branch.vendor.name,isSandbox:true})),nextBefore:rows.length>20?rows[19].id:null,isSandbox:true,paymentInstructions:false};
+  },{isolationLevel:'RepeatableRead'});
+  const current=await own(this.db);if(current.id!==result.rider.id||current.regionId!==result.rider.regionId)throw new ConflictException('Rider scope changed; reload');
+  if(await this.db.sandboxFundingIntent.count({where:{AND:[accepted(current),{id:{in:result.items.map(item=>item.id)}}]}})!==result.items.length)throw new NotFoundException();
+  return {items:result.items,nextBefore:result.nextBefore,isSandbox:true,paymentInstructions:false};
+ }
  async vendor(user: Principal, vendorId: string, before?: string) {
   assertSandboxFinance(); text(vendorId,'vendorOrderId',64);
   const intent = await this.db.sandboxFundingIntent.findUnique({ where: { vendorOrderId: vendorId }, select: { id: true } });
@@ -47,7 +78,7 @@ class FundingClaims {
    const cursor = before ? await tx.sandboxFundingClaim.findFirst({ where: { id: before, intentId: id, ...visible }, select: { createdAt: true, id: true } }) : null;
    if (before && !cursor) throw new NotFoundException();
    const rows = await tx.sandboxFundingClaim.findMany({ where: { intentId: id, ...visible, ...(cursor ? { OR: [{ createdAt: { lt: cursor.createdAt } }, { createdAt: cursor.createdAt, id: { lt: cursor.id } }] } : {}) }, select: claimSelect, take: 21, orderBy: [{ createdAt: 'desc' },{ id: 'desc' }] });
-   return { items: rows.slice(0,20).map(dto), nextBefore: rows.length > 20 ? rows[19].id : null, verifiedFunds: false, isSandbox: true };
+   return { items: rows.slice(0,20).map(row => dto(row,user.id)), nextBefore: rows.length > 20 ? rows[19].id : null, verifiedFunds: false, isSandbox: true };
   }, { isolationLevel: 'RepeatableRead' });
   await this.scope(this.db,user,id); return result;
  }
@@ -67,7 +98,7 @@ class FundingClaims {
    if (['RIDER_TO_MERCHANT','CUSTOMER_TO_RIDER'].includes(flow) && !scope.rider) throw new ConflictException('Accepted rider required');
    if (await tx.sandboxFundingClaim.count({ where: { submittedById: user.id, intentId: id, createdAt: { gt: new Date(Date.now()-3600000) } } }) >= 10) throw new HttpException('Sandbox claim rate limit for this arrangement',429);
    const claim = await tx.sandboxFundingClaim.create({ data: { intentId: id, submittedById: user.id, payerUserId: user.id, merchantBranchId: intent.vendorOrder.branchId, riderId: ['RIDER_TO_MERCHANT','CUSTOMER_TO_RIDER'].includes(flow) ? scope.rider!.id : null, flow, amountPiasters: amount, evidenceDigest: createHash('sha256').update(token).digest('hex'), events: { create: { version: 1, state: 'SUBMITTED', actorId: user.id } } }, select: claimSelect });
-   await tx.auditLog.create({ data: { actorId: user.id, action: 'SANDBOX_CLAIM_SUBMITTED', entityKind: 'SandboxFundingClaim', entityId: claim.id } }); return dto(claim);
+   await tx.auditLog.create({ data: { actorId: user.id, action: 'SANDBOX_CLAIM_SUBMITTED', entityKind: 'SandboxFundingClaim', entityId: claim.id } }); return dto(claim,user.id);
   });
  }
  async review(user: Principal, id: string, key: unknown, body: unknown) {
@@ -90,6 +121,7 @@ class FundingClaims {
 @Controller('api/finance')
 class ClaimController {
  constructor(private readonly claims: FundingClaims) {}
+ @Get('rider/arrangements') @Header('Cache-Control','no-store') rider(@Req() r: AuthRequest,@Query('before') before?: string) { return this.claims.riderList(r.principal,before); }
  @Get('arrangements/:id/claims') @Header('Cache-Control','no-store') list(@Req() r: AuthRequest,@Param('id') id: string,@Query('before') before?: string) { return this.claims.list(r.principal,id,before); }
  @Post('arrangements/:id/claims') @Header('Cache-Control','no-store') submit(@Req() r: AuthRequest,@Param('id') id: string,@Body() body: unknown) { return this.claims.submit(r.principal,id,r.headers['idempotency-key'],body); }
  @Post('claims/:id/review') @Header('Cache-Control','no-store') review(@Req() r: AuthRequest,@Param('id') id: string,@Body() body: unknown) { return this.claims.review(r.principal,id,r.headers['idempotency-key'],body); }

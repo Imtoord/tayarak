@@ -142,6 +142,7 @@ void main() {
                 ? [
                     {
                       'id': 'claim-1',
+                      'canWithdraw': !withdrawn,
                       'flow': 'CUSTOMER_TO_MERCHANT',
                       'amountPiasters': 1250,
                       'createdAtCairo': '٢٢ نوفمبر • ١:٣٠ ص',
@@ -214,6 +215,7 @@ void main() {
             'items': [
               {
                 'id': 'claim-private',
+                'canWithdraw': true,
                 'flow': 'CUSTOMER_TO_MERCHANT',
                 'amountPiasters': 100,
                 'createdAtCairo': 'توقيت القاهرة التجريبي',
