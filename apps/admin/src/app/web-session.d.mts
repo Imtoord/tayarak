@@ -9,3 +9,4 @@ export class WebSession {
   logout(): Promise<void>;
 }
 export function egp(piasters: number): string;
+export function parseEgpPiasters(input: string): number;

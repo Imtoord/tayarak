@@ -154,6 +154,8 @@ model User {
   fundingClaimEvents SandboxFundingClaimEvent[]
   fundingAcknowledgements SandboxFundingAcknowledgement[]
   fundingConfirmations SandboxFundingConfirmation[]
+  fundingInstructions SandboxFundingInstruction[]
+  fundingInstructionEvents SandboxFundingInstructionEvent[]
   sandboxFundingIntents SandboxFundingIntent[]
   sandboxFundingTransfers SandboxFundingTransfer[]
   sandboxFundingConsents SandboxFundingConsent[]
@@ -754,6 +756,7 @@ model SandboxFundingIntent {
   consent SandboxFundingConsent?
   claims SandboxFundingClaim[]
   journals SandboxFinancialJournal[]
+  instructions SandboxFundingInstruction[]
 }
 model SandboxFundingTransfer {
   id String @id @default(cuid())
@@ -863,4 +866,37 @@ model SandboxFundingConfirmation {
  recordedBy User @relation(fields: [recordedById], references: [id], onDelete: Restrict)
  eventOccurredAt DateTime @db.Timestamptz(3)
  createdAt DateTime @default(now()) @db.Timestamptz(3)
+}
+
+model SandboxFundingInstruction {
+ id String @id @default(cuid())
+ intentId String
+ intent SandboxFundingIntent @relation(fields: [intentId], references: [id], onDelete: Restrict)
+ flow String
+ amountPiasters Int
+ currency String @default("EGP")
+ isSandbox Boolean @default(true)
+ beneficiaryKind String
+ beneficiaryId String
+ beneficiaryLabel String
+ fundsAvailableSnapshotPiasters Int
+ expectedTransferCount Int
+ createdById String
+ createdBy User @relation(fields: [createdById], references: [id], onDelete: Restrict)
+ createdAt DateTime @default(now()) @db.Timestamptz(3)
+ expiresAt DateTime @default(dbgenerated("(statement_timestamp() + '00:20:00'::interval)")) @db.Timestamptz(3)
+ events SandboxFundingInstructionEvent[]
+ @@index([intentId, createdAt, id])
+ @@index([intentId, expiresAt])
+}
+model SandboxFundingInstructionEvent {
+ id String @id @default(cuid())
+ instructionId String
+ instruction SandboxFundingInstruction @relation(fields: [instructionId], references: [id], onDelete: Restrict)
+ version Int
+ state String
+ actorId String
+ actor User @relation(fields: [actorId], references: [id], onDelete: Restrict)
+ createdAt DateTime @default(now()) @db.Timestamptz(3)
+ @@unique([instructionId, version])
 }

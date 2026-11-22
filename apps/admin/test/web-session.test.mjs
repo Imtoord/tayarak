@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ApiError, egp, WebSession } from '../src/app/web-session.mjs';
+import { ApiError, egp, parseEgpPiasters, WebSession } from '../src/app/web-session.mjs';
 const token = 'A'.repeat(43);
 const json = (data, status = 200) => Response.json(data, { status });
 const login = () => json({ accessToken: token, expiresAt: new Date(Date.now() + 3600000).toISOString() });
@@ -46,4 +46,9 @@ test('logout also invalidates a response whose headers arrived before its body',
   const rejected = assert.rejects(request, error => error.status === 401);
   await started; await session.logout(); release([{ id: 'private-region' }]);
   await rejected; assert.equal(session.actor, null);
+});
+
+test('instruction EGP input preserves Arabic/Persian piasters exactly and rejects rounding or unsafe values',()=>{
+ for(const [input,expected] of [['١٢٫٥٠',1250],['۱۲.۵۰',1250],['0.01',1],['21474836.47',2147483647]])assert.equal(parseEgpPiasters(input),expected);
+ for(const input of ['0','-1','1.005','1e3','1,000','NaN','','21474836.48','9'.repeat(33),null,10])assert.throws(()=>parseEgpPiasters(input),e=>e.status===400);
 });
