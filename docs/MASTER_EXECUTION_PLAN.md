@@ -31,6 +31,8 @@ Base: main `16c3538` (2026-11-21). Phase 3 is merged; PLANS previously still des
 
 ## Launch blockers
 
+Interposed correctness priority: regression reproduced both first mock start and READ COMMITTED correction committing under an old serializable snapshot. [Additive technical finance/assignment fences](SANDBOX_FINANCE_SERIALIZATION.md) make stale writes retry without changing immutable money/history;208 API+8domain and10 tracked web tests passed. Publish this independent fix before the retained C3g6c2 clients, then continue canonical outgoing posting and C–G. No actual sending or funds were enabled.
+
 C3g6c1 adds [exact independent beneficiary receipt metadata](SANDBOX_BENEFICIARY_ACKNOWLEDGEMENTS.md) after canonical provider success, with historical original-Rider recovery scope and current staff/actor independence. PR32 checkpoint087c908 backend45069515091/Flutter45069515085 both green. Receipt alone posts no outgoing money or cash recovery; connect explicit merchant/Rider controls, then canonical posting and remaining C–G.
 
 C3g6b3 closes the authenticated changed-event-ID gap with [immutable quarantine and protective cross-attempt holds](SANDBOX_OUTGOING_QUARANTINE.md). PR31 checkpoint3fb05aa backend45067819568/Flutter45067819565 both green. Final quarantine verification/checkpoint belongs to the durable trackers; next C3g6c independent beneficiary acknowledgement and canonical posting, with no real provider send.

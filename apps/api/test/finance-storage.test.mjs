@@ -715,3 +715,38 @@ it('fences beneficiary branch revocation after a repeatable history snapshot and
  const f=await beneficiaryFixture(),service=app.get(PrismaService),original=service.$transaction.bind(service);let release,entered;const arrived=new Promise(r=>{entered=r;}),waiting=new Promise(r=>{release=r;});service.$transaction=async(...args)=>{const value=await original(...args);entered();await waiting;return value;};
  try{const pending=api(f.merchant,beneficiaryList(f));await arrived;await db.branchMembership.delete({where:{userId_branchId:{userId:f.merchant.id,branchId:branch.id}}});release();const denied=await pending;assert.equal(denied.status,404);assert.equal(denied.body.items,undefined);}finally{release();service.$transaction=original;await db.branchMembership.create({data:{userId:f.merchant.id,branchId:branch.id}});}
 });
+it('aborts a stale serializable mock start after a committed read-committed compensation',async()=>{
+ const f=await approvedMockInstruction(),journal=await db.sandboxFinancialJournal.findFirst({where:{intentId:f.intent.id}});let release,entered;const arrived=new Promise(r=>{entered=r;}),waiting=new Promise(r=>{release=r;});
+ const stale=db.$transaction(async tx=>{
+  await tx.$queryRaw`SELECT id FROM "Order" WHERE id=${(await db.vendorOrder.findUnique({where:{id:f.intent.vendorOrderId}})).orderId}`;entered();await waiting;
+  const attempt=await tx.sandboxFundingExecutionAttempt.create({data:{instructionId:f.instruction.id,initiatedById:actor.id,approvedVersion:2,nonce:randomBytes(32).toString('hex')}});
+  await tx.sandboxFundingInstructionEvent.create({data:{instructionId:f.instruction.id,version:3,state:'EXECUTION_PENDING',actorId:actor.id}});return attempt.id;
+ },{isolationLevel:'Serializable',timeout:15000});
+ const result=assert.rejects(stale,e=>e.code==='P2034'||e.code==='P2010'&&e.meta?.code==='40001');
+ try{await arrived;await reverse(f,journal);}finally{release();}await result;
+ assert.equal(await db.sandboxFundingExecutionAttempt.count({where:{instructionId:f.instruction.id}}),0);assert.equal(await db.sandboxFinancialJournal.count({where:{intentId:f.intent.id}}),2);
+});
+it('aborts stale assignment handoff after a canonical Rider advance commits',async()=>{
+ const f=await riderFixture(),nextUser=await viewer('RIDER'),nextRider=await db.rider.create({data:{userId:nextUser.id,regionId:region.id,vehicleType:'CAR'}}),route=await db.dispatchRoute.create({data:{riderId:nextRider.id,plan:{synthetic:true}}});let release,entered;const arrived=new Promise(r=>{entered=r;}),waiting=new Promise(r=>{release=r;});
+ const stale=db.$transaction(async tx=>{await tx.$queryRaw`SELECT id FROM "Order" WHERE id=${f.orderId}`;entered();await waiting;return tx.dispatchAssignment.update({where:{orderId:f.orderId},data:{routeId:route.id}});},{isolationLevel:'Serializable',timeout:15000});
+ const result=assert.rejects(stale,e=>e.code==='P2034'||e.code==='P2010'&&e.meta?.code==='40001');try{await arrived;await advance(f);}finally{release();}await result;
+ assert.equal((await db.dispatchAssignment.findUnique({where:{orderId:f.orderId}})).routeId,f.route.id);assert.equal(await db.sandboxFundingTransfer.count({where:{intentId:f.intent.id}}),1);
+});
+it('aborts a stale original-Rider claim receipt after direct assignment handoff commits',async()=>{
+ const f=await riderFixture(),nextUser=await viewer('RIDER'),nextRider=await db.rider.create({data:{userId:nextUser.id,regionId:region.id,vehicleType:'CAR'}}),route=await db.dispatchRoute.create({data:{riderId:nextRider.id,plan:{synthetic:true}}});let release,entered;const arrived=new Promise(r=>{entered=r;}),waiting=new Promise(r=>{release=r;});
+ const stale=db.$transaction(async tx=>{await tx.$queryRaw`SELECT id FROM "Order" WHERE id=${f.orderId}`;entered();await waiting;return tx.sandboxFundingAcknowledgement.create({data:{claimId:f.claim.id,actorId:f.merchant.id,claimVersion:1}});},{isolationLevel:'Serializable',timeout:15000});
+ const result=assert.rejects(stale,e=>e.code==='P2034'||e.code==='P2010'&&e.meta?.code==='40001');try{await arrived;await db.dispatchAssignment.update({where:{orderId:f.orderId},data:{routeId:route.id}});}finally{release();}await result;
+ assert.equal(await db.sandboxFundingAcknowledgement.count({where:{claimId:f.claim.id}}),0);assert.equal(await db.sandboxFundingTransfer.count({where:{intentId:f.intent.id}}),0);
+});
+it('keeps mutable serialization metadata monotonic and transactional without exposing it or changing financial history',async()=>{
+ const f=await context('PLATFORM_MERCHANT'),before=await db.sandboxFinanceMutationFence.findUniqueOrThrow({where:{intentId:f.intent.id}});await assert.rejects(post(f,'CUSTOMER_TO_PLATFORM',10001),/Overpayment/);assert.equal((await db.sandboxFinanceMutationFence.findUniqueOrThrow({where:{intentId:f.intent.id}})).revision,before.revision);
+ await post(f,'CUSTOMER_TO_PLATFORM',10000);const after=await db.sandboxFinanceMutationFence.findUniqueOrThrow({where:{intentId:f.intent.id}});assert(after.revision>before.revision);await assert.rejects(db.sandboxFinanceMutationFence.update({where:{intentId:f.intent.id},data:{revision:0n}}),/Monotonic/);await assert.rejects(db.sandboxFinanceMutationFence.delete({where:{intentId:f.intent.id}}),/append only/);assert.equal(await db.sandboxFundingTransfer.count({where:{intentId:f.intent.id}}),1);assert.equal(await db.sandboxFinancialJournal.count({where:{intentId:f.intent.id}}),1);assert(!/mutationFence|revision/.test(JSON.stringify((await api(actor,'/finance/arrangements/'+f.intent.id)).body)));
+});
+it('retries a stale API start against current correction state and returns409 without consuming the key',async()=>{
+ const f=await approvedMockInstruction(),v=await db.vendorOrder.findUnique({where:{id:f.intent.vendorOrderId}}),journal=await db.sandboxFinancialJournal.findFirst({where:{intentId:f.intent.id}}),key=randomUUID(),service=app.get(PrismaService),original=service.$transaction.bind(service);let release,entered,first=true,transactions=0;const arrived=new Promise(r=>{entered=r;}),waiting=new Promise(r=>{release=r;});
+ service.$transaction=async(work,options)=>{
+  if(options?.isolationLevel==='Serializable'){transactions++;if(first){first=false;return original(async tx=>{await tx.$queryRaw`SELECT id FROM "Order" WHERE id=${v.orderId}`;entered();await waiting;return work(tx);},options);}}
+  return original(work,options);
+ };
+ try{const request=api(actor,startPath(f.instruction.id),'POST',{expectedVersion:2,acknowledge:true},key);await arrived;await reverse(f,journal);release();const response=await request;assert.equal(response.status,409,JSON.stringify(response.body));assert(transactions>=2);assert.equal(await db.sandboxFundingExecutionAttempt.count({where:{instructionId:f.instruction.id}}),0);assert.equal(await db.mutationReceipt.count({where:{actorId:actor.id,key}}),0);}finally{release();service.$transaction=original;}
+});

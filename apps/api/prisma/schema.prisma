@@ -761,6 +761,13 @@ model SandboxFundingIntent {
   claims SandboxFundingClaim[]
   journals SandboxFinancialJournal[]
   instructions SandboxFundingInstruction[]
+  mutationFence SandboxFinanceMutationFence?
+}
+// Mutable technical serialization metadata, never a ledger or money balance.
+model SandboxFinanceMutationFence {
+  intentId String @id
+  intent SandboxFundingIntent @relation(fields: [intentId], references: [id], onDelete: Restrict, map: "sandbox_finance_fence_intent_fkey")
+  revision BigInt @default(1)
 }
 model SandboxFundingTransfer {
   id String @id @default(cuid())
