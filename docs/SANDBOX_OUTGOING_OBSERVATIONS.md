@@ -1,5 +1,7 @@
 # C3g6b1 — durable synthetic outgoing observations
 
+Current follow-up: [C3g6b2 durable outcome transitions](SANDBOX_OUTGOING_OUTCOMES.md) supersedes this increment's permanent reservation rule for a new atomically linked, definitive no-funds outcome. The capture/security/history contract below remains; this document describes the original C3g6b1 boundary.
+
 This increment adds authenticated observation capture and scoped history for the logical attempts from C3g6a. It sends no provider request and creates no outgoing transfer, journal, beneficiary acknowledgement, refund or usable rider cash. All attempts remain `EXECUTION_PENDING` and permanently reserved. Even a signed `REJECTED_NO_FUNDS_MOVED` stays reserved until the next reviewed reconciliation reducer exists. This conservative intermediate boundary is deliberate; do not present it as completed payout execution.
 
 ## API and authority

@@ -10,11 +10,12 @@ import { authorizeInstructionIntent } from './instruction-scope';
 import { assertSandboxOutgoing, InvalidSandboxOutgoingEvent, verifySandboxOutgoingEvent } from './sandbox-outgoing-provider';
 
 const publicSelect={id:true,outcome:true,occurredAt:true,recordedAt:true} satisfies Prisma.SandboxFundingOutgoingObservationSelect;
-const view=(row:Prisma.SandboxFundingOutgoingObservationGetPayload<{select:typeof publicSelect}>)=>({id:row.id,outcome:row.outcome,occurredAt:row.occurredAt,recordedAt:row.recordedAt,isSandbox:true,verifiedFunds:false,financialPosting:false,reservationReleased:false});
+const view=(row:Prisma.SandboxFundingOutgoingObservationGetPayload<{select:typeof publicSelect}>)=>({id:row.id,outcome:row.outcome,occurredAt:row.occurredAt,recordedAt:row.recordedAt,isSandbox:true,verifiedFunds:false,financialPosting:false});
 /** Derived from every immutable observation, never just the latest callback. */
 export async function outgoingObservationSummary(tx:Prisma.TransactionClient,attemptIds:string[]){
+ const states=await tx.sandboxFundingExecutionAttempt.findMany({where:{id:{in:attemptIds}},select:{id:true,instruction:{select:{events:{take:1,orderBy:{version:'desc'},select:{state:true}}}}}});
  const groups=await tx.sandboxFundingOutgoingObservation.groupBy({by:['attemptId','outcome'],where:{attemptId:{in:attemptIds}},_count:{_all:true}});
- return new Map(attemptIds.map(id=>{const own=groups.filter(g=>g.attemptId===id),success=own.some(g=>g.outcome==='CONFIRMED'),rejected=own.some(g=>g.outcome==='REJECTED_NO_FUNDS_MOVED');return [id,{observationCount:own.reduce((sum,g)=>sum+g._count._all,0),observedOutcome:success&&rejected?'CONFLICTING_PROOFS':success?'CONFIRMED_AWAITING_BENEFICIARY':rejected?'NO_FUNDS_REPORTED_AWAITING_RECONCILIATION':own.length?'UNKNOWN':'NO_OBSERVATION',reservationReleased:false}];}));
+ return new Map(attemptIds.map(id=>{const own=groups.filter(g=>g.attemptId===id),success=own.some(g=>g.outcome==='CONFIRMED'),rejected=own.some(g=>g.outcome==='REJECTED_NO_FUNDS_MOVED'),released=rejected&&!success&&states.find(a=>a.id===id)?.instruction.events[0]?.state==='REJECTED_NO_FUNDS_MOVED';return [id,{observationCount:own.reduce((sum,g)=>sum+g._count._all,0),observedOutcome:success&&rejected?'CONFLICTING_PROOFS':success?'CONFIRMED_AWAITING_BENEFICIARY':rejected?(released?'NO_FUNDS_REPORTED':'NO_FUNDS_REPORTED_AWAITING_RECONCILIATION'):own.length?'UNKNOWN':'NO_OBSERVATION',reservationReleased:released}];}));
 }
 @Injectable()
 export class OutgoingObservations {
@@ -36,7 +37,7 @@ export class OutgoingObservations {
   const result=await this.db.$transaction(async tx=>{
    await this.scope(tx,user,id);const cursor=before?await tx.sandboxFundingOutgoingObservation.findFirst({where:{id:before,attemptId:id},select:publicSelect}):null;if(before&&!cursor)throw new NotFoundException();
    const rows=await tx.sandboxFundingOutgoingObservation.findMany({where:{attemptId:id,...(cursor?{OR:[{recordedAt:{lt:cursor.recordedAt}},{recordedAt:cursor.recordedAt,id:{lt:cursor.id}}]}:{})},select:publicSelect,take:21,orderBy:[{recordedAt:'desc'},{id:'desc'}]});
-   return {items:rows.slice(0,20).map(view),nextBefore:rows.length>20?rows[19].id:null,summary:(await outgoingObservationSummary(tx,[id])).get(id),isSandbox:true,verifiedFunds:false,financialPosting:false,reservationReleased:false};
+   return {items:rows.slice(0,20).map(view),nextBefore:rows.length>20?rows[19].id:null,summary:(await outgoingObservationSummary(tx,[id])).get(id),isSandbox:true,verifiedFunds:false,financialPosting:false};
   },{isolationLevel:'RepeatableRead'});await this.scope(this.db,user,id);return result;
  }
  async record(user:Principal,id:string,key:unknown,body:unknown){
@@ -55,6 +56,9 @@ export class OutgoingObservations {
    const existing=await tx.sandboxFundingOutgoingObservation.findUnique({where:{eventId:event.eventId}});
    if(existing){if(existing.attemptId!==id||existing.payloadDigest!==digest)throw new ConflictException('Outgoing event already bound to different evidence');return view(existing);}
    const row=await tx.sandboxFundingOutgoingObservation.create({data:{attemptId:id,eventId:event.eventId,payloadDigest:digest,provider:event.provider,attemptNonce:event.attemptNonce,flow:event.flow,amountPiasters:event.amountPiasters,currency:event.currency,payeeKind:event.payeeKind,payeeId:event.payeeId,outcome:event.outcome,occurredAt:new Date(event.occurredAt),recordedById:user.id},select:publicSelect});
+   const latest=await tx.sandboxFundingInstructionEvent.findFirstOrThrow({where:{instructionId:h.id},orderBy:{version:'desc'}});
+   const state=(await tx.$queryRaw<{state:string}[]>`SELECT sandbox_outgoing_expected_state(${id}) AS state`)[0].state;
+   await tx.sandboxFundingInstructionEvent.create({data:{instructionId:h.id,version:latest.version+1,state,actorId:user.id,observationId:row.id}});
    await tx.auditLog.create({data:{actorId:user.id,action:'SANDBOX_OUTGOING_OBSERVATION_RECORDED',entityKind:'SandboxFundingOutgoingObservation',entityId:row.id}});return view(row);
   }).catch(e=>{if(e instanceof Prisma.PrismaClientKnownRequestError&&(e.code==='P2004'||e.code==='P2010'&&e.meta?.code==='P0001'))throw new ConflictException('Outgoing observation context changed; refresh');throw e;});
  }
