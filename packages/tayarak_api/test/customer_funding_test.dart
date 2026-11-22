@@ -114,11 +114,12 @@ void main() {
             expect(data['consent'], true);
             attempts++;
             if (attempts == 1) {
-              key = r.headers['idempotency-key'];
+              key = r.headers['Idempotency-Key'];
+              expect(key, matches(RegExp(r'^[A-Za-z0-9_-]{8,128}$')));
               body = r.body;
               throw http.ClientException('synthetic transport uncertainty');
             }
-            expect(r.headers['idempotency-key'], key);
+            expect(r.headers['Idempotency-Key'], key);
             expect(r.body, body);
             consent = true;
             return reply({'isSandbox': true, 'verifiedFunds': false}, 201);

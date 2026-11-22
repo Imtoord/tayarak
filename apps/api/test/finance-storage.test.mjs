@@ -257,3 +257,10 @@ it('pages only current accepted rider funding and fences revocation after the sn
  try{const pending=api(user,list);await arrived;await db.dispatchAssignment.update({where:{orderId:o.id},data:{active:false}});release();const denied=await pending;assert.equal(denied.status,404);assert.equal(denied.body.items,undefined);}finally{release();service.$transaction=original;}
  assert.equal((await api(user,list)).body.items.length,0);assert.equal((await api(user,'/finance/arrangements/'+intent.id+'/claims')).status,404);
 });
+
+it('prevents financial consent retargeting through mutable parent identities while preserving cancellation',async()=>{
+ const c=await context('CUSTOMER_DIRECT'),vendor=await db.vendorOrder.findUnique({where:{id:c.intent.vendorOrderId}}),other=await viewer('CUSTOMER'),branch2=await db.vendorBranch.create({data:{vendorId:branch.vendorId,regionId:region.id,label:'Synthetic alternative',addressText:'Synthetic',latitude:30,longitude:31}});
+ for(const data of [{branchId:branch2.id},{itemTotalPiasters:1}])await assert.rejects(db.vendorOrder.update({where:{id:vendor.id},data}),/identity\/snapshot is immutable/);
+ for(const data of [{customerId:other.id},{isSandbox:false}])await assert.rejects(db.order.update({where:{id:vendor.orderId},data}),/order identity is immutable/);
+ const cancel=await api(customer,'/orders/'+vendor.orderId+'/cancellation-requests','POST',{reason:'Synthetic cancellation with protected identities'});assert.equal(cancel.status,201);assert.equal((await db.sandboxFundingConsent.findUnique({where:{intentId:c.intent.id}})).customerId,customer.id);
+});

@@ -88,11 +88,12 @@ void main() {
             expect(value['amountPiasters'], 1250);
             attempts++;
             if (attempts == 1) {
-              key = r.headers['idempotency-key'];
+              key = r.headers['Idempotency-Key'];
+              expect(key, matches(RegExp(r'^[A-Za-z0-9_-]{8,128}$')));
               body = r.body;
               throw http.ClientException('synthetic uncertainty');
             }
-            expect(r.headers['idempotency-key'], key);
+            expect(r.headers['Idempotency-Key'], key);
             expect(r.body, body);
             return reply({'verifiedFunds': false}, 201);
           }

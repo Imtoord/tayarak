@@ -1,7 +1,7 @@
 {
   "last_verified_main_sha": "f880d76d9081862150c6743d1d4421e3fb1b8f99",
   "active_phase": "C3f accepted-work rider funding client",
-  "active_task": "Commit/open rider funding client PR; next authenticated canonical sandbox confirmation, not yet implemented",
+  "active_task": "C3f complete including financial parent identity migration10; next C3g canonical sandbox confirmation",
   "completed_tasks": [
     "Phases 1-3",
     "A1 reference-based apps and demo maps",
@@ -61,7 +61,7 @@
     "Real messaging retention/privacy/moderation operations approval",
     "Real OTP/FCM/SMS/hosting/signing secrets and owner launch approval"
   ],
-  "last_completed_commit": "4c062a9542d08c2d5ec8780369bd57ea00eb7d6c",
+  "last_completed_commit": "1145ef3afd779151f7baf4290c0c6dcb8c302434",
   "active_branch": "codex/c3f-rider-funding",
   "open_pull_requests": [
     {
@@ -141,19 +141,25 @@
       "url": "https://github.com/Imtoord/tayarak/pull/22",
       "head": "codex/c3e-customer-funding",
       "base": "codex/c3d-claim-portals"
+    },
+    {
+      "number": 23,
+      "url": "https://github.com/Imtoord/tayarak/pull/23",
+      "head": "codex/c3f-rider-funding",
+      "base": "codex/c3e-customer-funding"
     }
   ],
   "pr_discovery_note": "Known PRs 1-3 and 5-9 merged in verified Git history. Connector open-PR search returned unrelated issue #4; recheck before PR creation.",
   "last_test_results": {
     "historical_verified": "112 tests plus 29 running Next/API checks; API/admin/Flutter builds and CI green at 144ed1b",
     "current_increment": {
-      "api_provider_postgres_funding": 125,
+      "api_provider_postgres_funding": 126,
       "domain": 8,
       "web": 9,
       "shared_dart_widget": 18,
       "customer_widget": 5,
       "rider_widget": 6,
-      "total": 171,
+      "total": 172,
       "analyzers": "shared/customer/rider passed",
       "flutter_release_web": "both passed sequentially --no-wasm-dry-run; no runtime Wasm claim",
       "api_build": "passed via full root tests",
@@ -161,7 +167,7 @@
       "lint_frozen_format_repo": "passed; frozen pnpm and all3 Flutter locks",
       "running_next_api_checks": 63,
       "cleanup": "owned API/Next stopped; all7 public finance/claim tables empty on both DBs; zero scratch schemas/marker",
-      "migration": "none;9 unchanged",
+      "migration": "10 applied dev/test, both Prisma drift checks clean; no rollback",
       "device_browser": "no fresh browser interaction or Android check"
     },
     "B2c_initial": {
@@ -242,10 +248,11 @@
     "PR19_CI": "backend/Flutter success at e3651848bed0cfaff12d7c84070496ad62d54d06 (44946976175/44946976082)",
     "PR20_CI": "backend/Flutter success at34954ab4bb2e20b44f1087da047a21b8ed53cf88 (44960993975/44960994008)",
     "PR21_CI": "backend/Flutter success at3e356f1d10865a00583a982c1cee295bc84f3c85 (44961941260/44961941076)",
-    "PR22_CI": "backend/Flutter success at4c062a9542d08c2d5ec8780369bd57ea00eb7d6c (44963854587/44963854720)"
+    "PR22_CI": "backend/Flutter success at4c062a9542d08c2d5ec8780369bd57ea00eb7d6c (44963854587/44963854720)",
+    "PR23_CI": "backend/Flutter success at1145ef3afd779151f7baf4290c0c6dcb8c302434 (44965536766/44965536839); migration10 follow-up not yet pushed"
   },
   "next_action": "Create codex/c3g-sandbox-confirmation on rider client checkpoint; design canonical signed mock events plus exact merchant/rider/customer acknowledgement, atomic claim/transfer/journal links, replay/cancellation/hold fences and scoped tests; no real provider or transfers",
-  "last_checkpoint_utc": "2026-11-22T00:12:34.086632+00:00",
+  "last_checkpoint_utc": "2026-11-22T00:24:38.644946+00:00",
   "failed_tests": [
     {
       "event": "first git push temporary github:443 connection failure",
@@ -300,5 +307,5 @@
   "live_financial_transfers": false,
   "production_deploy": false,
   "automatic_merge": false,
-  "next_branch": "codex/c3c-funding-claims"
+  "next_branch": "codex/c3g-sandbox-confirmation"
 }

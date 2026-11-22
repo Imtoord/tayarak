@@ -18,6 +18,7 @@ class FundingClaims {
   const intent = await tx.sandboxFundingIntent.findUnique({ where: { id }, include });
   if (!intent || !intent.consent || !intent.isSandbox || !intent.vendorOrder.order.isSandbox || intent.vendorOrder.branch.vendor.category === 'PHARMACY' || intent.vendorOrder.branch.regionId !== intent.vendorOrder.order.regionId) throw new NotFoundException();
   const v = intent.vendorOrder, order = v.order;
+  if (intent.consent.merchantBranchId !== v.branchId || intent.consent.customerId !== order.customerId) throw new NotFoundException();
   const assignment = await tx.dispatchAssignment.findFirst({ where: { orderId: order.id, active: true }, include: { route: { include: { rider: { include: { user: true } } } } } });
   const rider = assignment?.route.rider;
   const accepted = rider && rider.regionId === order.regionId && rider.user.isActive && rider.user.role === 'RIDER' ? rider : null;
@@ -61,7 +62,19 @@ class FundingClaims {
    return {rider,items:rows.slice(0,20).map(r=>({id:r.id,vendorOrderId:r.vendorOrderId,mode:r.mode,expectedPiasters:r.expectedPiasters,currency:'EGP',branchLabel:r.vendorOrder.branch.label,merchantName:r.vendorOrder.branch.vendor.name,isSandbox:true})),nextBefore:rows.length>20?rows[19].id:null,isSandbox:true,paymentInstructions:false};
   },{isolationLevel:'RepeatableRead'});
   const current=await own(this.db);if(current.id!==result.rider.id||current.regionId!==result.rider.regionId)throw new ConflictException('Rider scope changed; reload');
-  if(await this.db.sandboxFundingIntent.count({where:{AND:[accepted(current),{id:{in:result.items.map(item=>item.id)}}]}})!==result.items.length)throw new NotFoundException();
+  if (result.items.length) {
+   const verified = await this.db.$queryRaw<{ count: number }[]>`
+    SELECT count(*)::int AS count FROM "SandboxFundingIntent" i JOIN "SandboxFundingConsent" c ON c."intentId"=i.id
+    JOIN "VendorOrder" v ON v.id=i."vendorOrderId" JOIN "Order" o ON o.id=v."orderId"
+    JOIN "VendorBranch" b ON b.id=v."branchId" JOIN "Vendor" m ON m.id=b."vendorId"
+    JOIN "DispatchAssignment" a ON a."orderId"=o.id JOIN "DispatchRoute" route ON route.id=a."routeId"
+    JOIN "Rider" r ON r.id=route."riderId" JOIN "User" u ON u.id=r."userId"
+    WHERE i.id IN (${Prisma.join(result.items.map(item=>item.id))}) AND i."isSandbox" AND o."isSandbox" AND a.active
+    AND r.id=${current.id} AND u.id=${user.id} AND u.role='RIDER' AND u."isActive"
+    AND r."regionId"=${current.regionId} AND r."regionId"=o."regionId" AND b."regionId"=o."regionId"
+    AND m.category<>'PHARMACY' AND c."customerId"=o."customerId" AND c."merchantBranchId"=v."branchId"`;
+   if (verified[0].count !== result.items.length) throw new NotFoundException();
+  }
   return {items:result.items,nextBefore:result.nextBefore,isSandbox:true,paymentInstructions:false};
  }
  async vendor(user: Principal, vendorId: string, before?: string) {
