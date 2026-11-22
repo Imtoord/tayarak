@@ -81,3 +81,7 @@ C3g2 adds POST /api/finance/claims/:id/acknowledgement for the current independe
 ## Sandbox rider advance/recovery confirmation
 
 C3g3 extends acknowledgement to the exact current RIDER payee for CUSTOMER_TO_RIDER and merchant payees for RIDER_TO_MERCHANT. Signed RIDER party IDs are Rider profile IDs, independently bound to the authenticated current user/accepted assignment. Counterparty authority, cash reservations, replay, funded-assignment protection and migrations12–14: [SANDBOX_RIDER_CONFIRMATION.md](SANDBOX_RIDER_CONFIRMATION.md). Other platform paths remain pending. No live transfer or custody completion.
+
+## Sandbox platform collection
+
+C3g4 extends existing acknowledgement/confirmation routes to CUSTOMER_TO_PLATFORM with separate current finance actors, exact signed synthetic platform identity and an independent goods-collection cap. Verified sandbox receipts remain PLATFORM goods liabilities; no outgoing instruction or automatic payout. Projection claimWorkflow is CANONICAL_SANDBOX_INCOMING_ONLY. Details/migration15/rollback: [SANDBOX_PLATFORM_COLLECTION.md](SANDBOX_PLATFORM_COLLECTION.md).

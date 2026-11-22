@@ -294,14 +294,14 @@ it('requires independent exact merchant acknowledgement and atomically confirms 
  const vendor=await db.vendorOrder.findUnique({where:{id:f.intent.vendorOrderId}});assert.equal((await api(customer,'/orders/'+vendor.orderId+'/cancellation-requests','POST',{reason:'Synthetic after confirmation'})).status,201);
  assert.deepEqual((await api(actor,confirmPath(f),'POST',body)).body,result.body);assert.equal(await db.sandboxFundingTransfer.count({where:{intentId:f.intent.id}}),1);
 });
-it('denies altered signed identities/amounts, fake signatures, foreign finance and unsupported claims',async()=>{
+it('denies altered signed identities/amounts, fake signatures, foreign finance and wrong collection payees',async()=>{
  const f=await directFixture();assert.equal((await api(f.merchant,ackPath(f),'POST',ackBody(f))).status,201);
  for(const extra of [{payerId:'another-customer'},{payeeId:'another-branch'},{intentId:'another-intent'},{claimId:'another-claim'},{amountPiasters:9999}])assert.equal((await api(actor,confirmPath(f),'POST',signed(f,extra))).status,409);
  const bad=signed(f);bad.signature='v1'+'0'.repeat(64);assert.equal((await api(actor,confirmPath(f),'POST',bad)).status,400);
  for(const user of [customer,f.merchant,await viewer('SUPPORT')])assert.equal((await api(user,confirmPath(f),'POST',signed(f))).status,403);
  assert.equal((await api(await viewer('FINANCE'),confirmPath(f),'POST',signed(f))).status,404);
  const unsupported=await context('PLATFORM_MERCHANT'),u={...unsupported,merchant:f.merchant,claim:(await api(customer,'/finance/arrangements/'+unsupported.intent.id+'/claims','POST',claimBody('CUSTOMER_TO_PLATFORM',1000))).body};
- assert.equal((await api(f.merchant,ackPath(u),'POST',ackBody(u))).status,409);assert.equal((await api(actor,confirmPath(u),'POST',signed(u))).status,409);
+ assert.equal((await api(f.merchant,ackPath(u),'POST',ackBody(u))).status,403);assert.equal((await api(actor,confirmPath(u),'POST',signed(u))).status,409);
  assert.equal(await db.sandboxFundingConfirmation.count({where:{claimId:f.claim.id}}),0);
 });
 it('fences revoked merchant authority, cancellation, withdrawal and correction before new confirmation',async()=>{
@@ -418,4 +418,35 @@ it('serializes raw assignment handoff with the first canonical rider advance',as
  const [confirmation,handoff]=await Promise.allSettled([api(actor,confirmPath(f),'POST',riderSigned(f)),db.dispatchAssignment.update({where:{orderId:f.orderId},data:{routeId:route.id}})]);
  assert.equal(confirmation.status,'fulfilled');assert([201,409].includes(confirmation.value.status));const assignment=await db.dispatchAssignment.findUnique({where:{orderId:f.orderId}});
  if(confirmation.value.status===201){assert.equal(handoff.status,'rejected');assert.equal(assignment.routeId,f.route.id);}else{assert.equal(handoff.status,'fulfilled');assert.equal(assignment.routeId,route.id);}
+});
+
+async function collectionFixture(mode='PLATFORM_MERCHANT',amount=10000,existing){
+ const c=existing??await context(mode),payee=await viewer('FINANCE',region.id),submitted=await api(customer,'/finance/arrangements/'+c.intent.id+'/claims','POST',claimBody('CUSTOMER_TO_PLATFORM',amount));assert.equal(submitted.status,201);return {...c,claim:submitted.body,payee};
+}
+const platformSigned=f=>signed(f,{flow:'CUSTOMER_TO_PLATFORM',payerKind:'CUSTOMER',payerId:customer.id,payeeKind:'PLATFORM',payeeId:'TAYARAK_SANDBOX_PLATFORM'});
+it('records independently acknowledged platform collections as liabilities without payouts or revenue',async()=>{
+ const f=await collectionFixture();const hint=(await api(f.payee,'/finance/arrangements/'+f.intent.id+'/claims')).body.items[0];assert.equal(hint.canAcknowledge,true);
+ const ack=await api(f.payee,ackPath(f),'POST',ackBody(f));assert.equal(ack.status,201,JSON.stringify(ack.body));assert.equal(ack.body.acknowledgedByMerchant,false);assert.equal(ack.body.acknowledgedByPayee,true);assert.equal(ack.body.verifiedFunds,false);assert.equal(await db.sandboxFundingTransfer.count({where:{intentId:f.intent.id}}),0);
+ const body=platformSigned(f),confirmed=await api(actor,confirmPath(f),'POST',body);assert.equal(confirmed.status,201,JSON.stringify(confirmed.body));assert.deepEqual((await api(actor,confirmPath(f),'POST',body)).body,confirmed.body);
+ const view=(await api(actor,'/finance/arrangements/'+f.intent.id)).body.intent;assert.equal(view.claimWorkflow,'CANONICAL_SANDBOX_INCOMING_ONLY');assert.equal(view.platformGoodsLiabilityPiasters,10000);assert.equal(view.merchantDuePiasters,10000);assert.equal(view.customerGoodsDuePiasters,0);assert.equal(view.goodsSettled,false);assert.equal(view.financiallyComplete,false);
+ const lines=await db.sandboxFinancialLine.findMany({where:{journal:{intentId:f.intent.id}}});assert.equal(lines.length,2);assert(lines.every(l=>l.book==='PLATFORM'));assert.deepEqual(lines.map(l=>l.account).sort(),['GOODS_FUNDS_HELD','SANDBOX_PSP_CLEARING']);assert.equal(await db.sandboxFundingTransfer.count({where:{intentId:f.intent.id,flow:{in:['PLATFORM_TO_MERCHANT','PLATFORM_TO_RIDER']}}}),0);
+});
+it('requires separate currently scoped finance actors for platform acknowledgement and confirmation',async()=>{
+ const f=await collectionFixture();const stranger=await viewer('FINANCE');assert.equal((await api(stranger,ackPath(f),'POST',ackBody(f))).status,404);
+ for(const user of [customer,await viewer('MERCHANT'),await viewer('RIDER'),await viewer('SUPPORT')])assert.equal((await api(user,ackPath(f),'POST',ackBody(f))).status,403);
+ assert.equal((await api(f.payee,ackPath(f),'POST',ackBody(f))).status,201);assert.equal((await api(f.payee,confirmPath(f),'POST',platformSigned(f))).status,409);
+ await db.regionMembership.delete({where:{userId_regionId:{userId:f.payee.id,regionId:region.id}}});assert.equal((await api(actor,confirmPath(f),'POST',platformSigned(f))).status,409);assert.equal(await db.sandboxFundingConfirmation.count({where:{claimId:f.claim.id}}),0);
+});
+it('caps concurrent platform collections separately from already verified rider merchant advances',async()=>{
+ const f=await collectionFixture('PLATFORM_MERCHANT',7000),second=await collectionFixture('PLATFORM_MERCHANT',7000,f);
+ for(const c of [f,second])assert.equal((await api(c.payee,ackPath(c),'POST',ackBody(c))).status,201);
+ const race=await Promise.all([f,second].map(c=>api(actor,confirmPath(c),'POST',platformSigned(c))));assert.deepEqual(race.map(r=>r.status).sort(),[201,409]);assert.equal(await db.sandboxFundingTransfer.count({where:{intentId:f.intent.id}}),1);
+ const rider=await riderFixture('PLATFORM_RIDER',6000);await advance(rider);const collected=await collectionFixture('PLATFORM_RIDER',10000,rider);await api(collected.payee,ackPath(collected),'POST',ackBody(collected));assert.equal((await api(actor,confirmPath(collected),'POST',platformSigned(collected))).status,201);
+ const view=(await api(actor,'/finance/arrangements/'+rider.intent.id)).body.intent;assert.equal(view.platformGoodsLiabilityPiasters,10000);assert.equal(view.riderReimbursementDuePiasters,6000);assert.equal(view.merchantDuePiasters,4000);assert.equal(await riderReservedCash(db,rider.rider.id,[{id:rider.orderId,productsTotalPiasters:10000}]),10000);
+});
+it('blocks new platform confirmation after cancellation or withdrawal and rejects the wrong signed payee',async()=>{
+ for(const mode of ['cancel','withdraw']){const f=await collectionFixture();await api(f.payee,ackPath(f),'POST',ackBody(f));
+ if(mode==='cancel'){const v=await db.vendorOrder.findUnique({where:{id:f.intent.vendorOrderId}});assert.equal((await api(customer,'/orders/'+v.orderId+'/cancellation-requests','POST',{reason:'Synthetic platform cancellation'})).status,201);}else{assert.equal((await api(customer,'/finance/claims/'+f.claim.id+'/review','POST',{expectedVersion:1,state:'WITHDRAWN'})).status,201);}
+ assert.equal((await api(actor,confirmPath(f),'POST',platformSigned(f))).status,409);assert.equal(await db.sandboxFundingTransfer.count({where:{intentId:f.intent.id}}),0);}
+ const f=await collectionFixture();await api(f.payee,ackPath(f),'POST',ackBody(f));const wrong=signed(f,{flow:'CUSTOMER_TO_PLATFORM',payeeKind:'PLATFORM',payeeId:branch.id});assert.equal((await api(actor,confirmPath(f),'POST',wrong)).status,400);
 });
