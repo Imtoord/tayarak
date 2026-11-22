@@ -19,13 +19,14 @@ async function request(role, path, method = 'GET', body, key = randomUUID(), exp
   return response.status === 204 ? null : response.json();
 }
 try {
-  for (const path of ['/', '/merchant', '/operations', '/support']) { const page = await fetch(target + path); assert.equal(page.status, 200); assert.ok((await page.text()).includes('طيارك')); checks++; }
+  for (const path of ['/', '/merchant', '/operations', '/support', '/finance']) { const page = await fetch(target + path); assert.equal(page.status, 200); assert.ok((await page.text()).includes('طيارك')); checks++; }
   await request(null, 'auth/me', 'GET', undefined, undefined, 401);
   for (const role of ['customer', 'rider', 'merchant', 'admin']) {
     const session = await request(role, 'auth/login', 'POST', meta.credentials[role]);
     tokens.set(role, session.accessToken);
     const me = await request(role, 'auth/me'); assert.equal(me.role, role.toUpperCase());
   }
+  await request('admin',`finance/arrangements?regionId=${meta.regionId}`,'GET',undefined,undefined,503);
   const orders = await request('customer', 'orders?limit=20'); assert.equal(orders.items.length, 1); const order = orders.items[0]; assert.equal(order.isSandbox, true);
   const suborders = await request('merchant', 'vendor-orders?limit=20'); assert.equal(suborders.items.length, 1); const child = suborders.items[0];
   const route = await request('rider', 'rider/route'); assert.equal(route.route.mode, 'SANDBOX'); assert.equal(route.route.stops.length, 3);

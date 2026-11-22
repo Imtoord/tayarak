@@ -5,6 +5,10 @@ import { before, after, it } from 'node:test';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { PrismaClient } from '@prisma/client';
+import { NestFactory } from '@nestjs/core';
+import { AppModule } from '../dist/app.module.js';
+import { PrismaService } from '../dist/database/prisma.service.js';
+import { hashToken } from '../dist/identity/password.js';
 import { transferJournal, compensatingLines } from '../dist/finance/funding.js';
 const target=new URL(process.env.TEST_DATABASE_URL??'file:///');
 if(!target.pathname.endsWith('_test')||target.pathname===new URL(process.env.DATABASE_URL??'file:///').pathname)throw new Error('Separate _test database required');
@@ -15,18 +19,21 @@ if(!['127.0.0.1','localhost'].includes(target.hostname)||!['127.0.0.1','localhos
 const schema=`finance_storage_test_${randomBytes(12).toString('hex')}`;
 assert.match(schema,/^finance_storage_test_[a-f0-9]{24}$/);
 const admin=new PrismaClient({datasources:{db:{url:target.href}}});target.searchParams.set('schema',schema);
-const db=new PrismaClient({datasources:{db:{url:target.href}}});let actor,region,branch,created=false;
+const db=new PrismaClient({datasources:{db:{url:target.href}}});let actor,region,branch,created=false,app,base;const tokens=new Map();const oldEnv={DATABASE_URL:process.env.DATABASE_URL,NODE_ENV:process.env.NODE_ENV,FINANCE_SANDBOX_ENABLED:process.env.FINANCE_SANDBOX_ENABLED};
 before(async()=>{
  await admin.$executeRawUnsafe(`CREATE SCHEMA "${schema}"`);created=true;
  execFileSync(process.execPath,['scripts/prisma.mjs','--test','migrate','deploy'],{cwd:new URL('..',import.meta.url),env:{...process.env,TEST_DATABASE_URL:target.href},stdio:'pipe',windowsHide:true,timeout:90000});
  actor=await db.user.create({data:{phone:'+19950000000001',displayName:'Synthetic finance storage test',role:'FINANCE',passwordHash:'NO_LOGIN_SYNTHETIC_FIXTURE'}});
  region=await db.region.create({data:{slug:schema,name:'Synthetic finance schema'}});
  const vendor=await db.vendor.create({data:{name:'Synthetic merchant',category:'GROCERY',branches:{create:{regionId:region.id,label:'Synthetic branch',addressText:'Synthetic',latitude:30,longitude:31}}},include:{branches:true}});branch=vendor.branches[0];
+ await db.regionMembership.create({data:{userId:actor.id,regionId:region.id}});
+ process.env.DATABASE_URL=target.href;process.env.NODE_ENV='test';process.env.FINANCE_SANDBOX_ENABLED='true';
+ app=await NestFactory.create(AppModule,{logger:false});await app.listen(0,'127.0.0.1');base=await app.getUrl();
 },{timeout:120000});
-after(async()=>{await db.$disconnect();assert.match(schema,/^finance_storage_test_[a-f0-9]{24}$/);if(created)await admin.$executeRawUnsafe(`DROP SCHEMA IF EXISTS "${schema}" CASCADE`);await admin.$disconnect();},{timeout:30000});
+after(async()=>{if(app)await app.close();for(const [key,value]of Object.entries(oldEnv)){if(value===undefined)delete process.env[key];else process.env[key]=value;}await db.$disconnect();assert.match(schema,/^finance_storage_test_[a-f0-9]{24}$/);if(created)await admin.$executeRawUnsafe(`DROP SCHEMA IF EXISTS "${schema}" CASCADE`);await admin.$disconnect();},{timeout:30000});
 async function order(isSandbox=true){return db.order.create({data:{customerId:actor.id,regionId:region.id,isSandbox,destinationText:'Synthetic finance fixture',destinationLat:30,destinationLng:31,productsTotalPiasters:10000,idempotencyKey:randomUUID(),vendorOrders:{create:{branchId:branch.id,itemTotalPiasters:10000}}},include:{vendorOrders:true}});}
-async function context(mode='RIDER_COD'){
- const o=await order();const intent=await db.sandboxFundingIntent.create({data:{vendorOrderId:o.vendorOrders[0].id,orderVersion:o.version,expectedPiasters:10000,mode,createdById:actor.id}});
+async function context(mode='RIDER_COD',extra={}){
+ const o=await order();const intent=await db.sandboxFundingIntent.create({data:{vendorOrderId:o.vendorOrders[0].id,orderVersion:o.version,expectedPiasters:10000,mode,createdById:actor.id,...extra}});
  return {intent,dto:{orderId:o.id,vendorOrderId:intent.vendorOrderId,orderVersion:intent.orderVersion,currency:'EGP',expectedPiasters:intent.expectedPiasters,mode,isSandbox:true}};
 }
 function data(c,flow,amountPiasters=10000,extra={}){return {id:randomUUID(),intentId:c.intent.id,flow,amountPiasters,verificationMethod:'AUDITED_FINANCE',verificationReference:randomUUID(),recordedById:actor.id,...extra};}
@@ -51,7 +58,7 @@ it('commits all supported goods flows and balanced books atomically in a dedicat
 it('rejects dev/live, stale/changed snapshots, foreign currencies and invalid modes',async()=>{
  const o=await order(false),good=await order(),base={vendorOrderId:good.vendorOrders[0].id,orderVersion:good.version,expectedPiasters:10000,mode:'RIDER_COD',createdById:actor.id};
  for(const change of [{vendorOrderId:o.vendorOrders[0].id},{expectedPiasters:9999},{orderVersion:1},{currency:'USD'},{isSandbox:false},{mode:'UNKNOWN'}])await assert.rejects(db.sandboxFundingIntent.create({data:{...base,...change}}));
- const dev=new PrismaClient({datasources:{db:{url:process.env.DATABASE_URL}}});try{await assert.rejects(dev.sandboxFundingIntent.create({data:base}),/Dedicated test database required/);}finally{await dev.$disconnect();}
+ const dev=new PrismaClient({datasources:{db:{url:normal.href}}});try{await assert.rejects(dev.sandboxFundingIntent.create({data:base}),/Dedicated test database required/);}finally{await dev.$disconnect();}
 });
 it('cannot commit a verified fact without its journal or an empty header',async()=>{
  const c=await context('CUSTOMER_DIRECT');await assert.rejects(db.sandboxFundingTransfer.create({data:data(c,'CUSTOMER_TO_MERCHANT')}),/atomic journal/);
@@ -96,4 +103,46 @@ it('freezes compensated intents and serializes collection correction versus depe
  const journals=await db.sandboxFinancialJournal.findMany({where:{intentId:platform.intent.id}});assert.equal(journals.length,2);
  if(race[0].status==='fulfilled')assert.equal(await db.sandboxFundingTransfer.count({where:{intentId:platform.intent.id,flow:'PLATFORM_TO_MERCHANT'}}),0);
  else assert.match(race[0].reason.message,/Multi-transfer correction/);
+});
+
+async function tokenFor(user){if(tokens.has(user.id))return tokens.get(user.id);const token=randomBytes(32).toString('base64url');await db.authSession.create({data:{userId:user.id,tokenHash:hashToken(token),expiresAt:new Date(Date.now()+3600000)}});tokens.set(user.id,token);return token;}
+async function api(user,path){const response=await fetch(base+'/api'+path,{signal:AbortSignal.timeout(15000),headers:user?{Authorization:`Bearer ${await tokenFor(user)}`}:{}});return {status:response.status,cache:response.headers.get('cache-control'),body:await response.json()};}
+async function viewer(role,regionId){return db.user.create({data:{phone:'+1995'+String(BigInt('0x'+randomBytes(5).toString('hex'))).padStart(13,'0').slice(-10),displayName:'Synthetic scoped finance viewer',role,passwordHash:'NO_LOGIN_SYNTHETIC_FIXTURE',...(regionId?{regions:{create:{regionId}}}:{})}});}
+it('serves scoped finance projections with bounded stable pages and private metadata excluded',async()=>{
+ const expected=new Set(),createdAt=new Date();for(let n=0;n<26;n++)expected.add((await context('CUSTOMER_DIRECT',{createdAt})).intent.id);
+ const root='/finance/arrangements?regionId='+region.id;let url=root,seen=new Set(),pages=0;
+ while(url){const result=await api(actor,url);assert.equal(result.status,200);assert.equal(result.cache,'no-store');assert.ok(result.body.items.length<=20);for(const row of result.body.items){assert.ok(!seen.has(row.id));seen.add(row.id);assert.equal(row.financiallyComplete,false);assert.equal(row.feeSettlement,'NOT_IMPLEMENTED');assert.equal(row.regionId,region.id);}assert.ok(!/verificationReference|passwordHash|destinationText|createdTransactionId|recordedById|phone/.test(JSON.stringify(result.body)));url=result.body.nextBefore?root+'&before='+encodeURIComponent(result.body.nextBefore):null;assert.ok(++pages<10);}
+ assert.ok(pages>=2);assert.ok([...expected].every(id=>seen.has(id)));
+ assert.equal((await api(actor,root+'&before=missing')).status,404);assert.equal((await api(actor,root+'&before=')).status,400);
+});
+it('loads paginated exact journals and marks compensated goods held without declaring a refund or financial completion',async()=>{
+ const c=await context('CUSTOMER_DIRECT');for(let n=0;n<25;n++)await post(c,'CUSTOMER_TO_MERCHANT',1);
+ const first=await api(actor,'/finance/arrangements/'+c.intent.id);assert.equal(first.status,200);assert.equal(first.body.journals.length,20);assert.equal(first.body.intent.transferCount,25);assert.equal(first.body.intent.merchantDuePiasters,9975);assert.ok(first.body.nextBefore);
+ const older=await api(actor,'/finance/arrangements/'+c.intent.id+'?before='+first.body.nextBefore);assert.equal(older.status,200);assert.equal(older.body.journals.length,5);assert.equal(older.body.nextBefore,null);assert.equal(new Set([...first.body.journals,...older.body.journals].map(j=>j.id)).size,25);
+ const held=await context('CUSTOMER_DIRECT'),paid=await post(held,'CUSTOMER_TO_MERCHANT');await reverse(held,paid.journal);
+ const view=await api(actor,'/finance/arrangements/'+held.intent.id);assert.equal(view.status,200);assert.equal(view.body.intent.reconciliationHold,true);assert.equal(view.body.intent.goodsSettled,false);assert.equal(view.body.intent.projectionBasis,'HELD_UNRECONCILED');assert.equal(view.body.intent.platformGoodsLiabilityPiasters,null);assert.equal(view.body.intent.customerCodGoodsDuePiasters,null);assert.equal(view.body.intent.financiallyComplete,false);assert.equal(view.body.journals.length,2);assert.ok(!JSON.stringify(view.body).includes(paid.transfer.verificationReference));
+ assert.equal((await api(actor,'/finance/arrangements/'+c.intent.id+'?before='+view.body.journals[0].id)).status,404);
+});
+it('enforces current role/region/account and production/test gates on finance reads',async()=>{
+ const c=await context(),foreign=await db.region.create({data:{slug:'foreign-'+randomUUID(),name:'Synthetic foreign finance region'}});
+ const other=await viewer('FINANCE',foreign.id),global=await viewer('SUPER_ADMIN'),scoped=await viewer('ADMIN',region.id),noGrant=await viewer('ADMIN');
+ const list='/finance/arrangements?regionId='+region.id,detail='/finance/arrangements/'+c.intent.id;
+ assert.equal((await api(null,list)).status,401);
+ for(const role of ['CUSTOMER','MERCHANT','RIDER','SUPPORT']){const user=await viewer(role,region.id);assert.equal((await api(user,list)).status,403);assert.equal((await api(user,detail)).status,403);}
+ for(const user of [other,noGrant]){assert.equal((await api(user,list)).status,404);assert.equal((await api(user,detail)).status,404);}
+ assert.equal((await api(global,detail)).status,200);assert.equal((await api(scoped,list)).status,200);
+ await db.regionMembership.delete({where:{userId_regionId:{userId:actor.id,regionId:region.id}}});try{assert.equal((await api(actor,list)).status,404);assert.equal((await api(actor,detail)).status,404);}finally{await db.regionMembership.create({data:{userId:actor.id,regionId:region.id}});}
+ await db.user.update({where:{id:actor.id},data:{role:'SUPPORT'}});try{assert.equal((await api(actor,list)).status,403);}finally{await db.user.update({where:{id:actor.id},data:{role:'FINANCE'}});}
+ await db.user.update({where:{id:actor.id},data:{isActive:false}});try{assert.equal((await api(actor,detail)).status,401);}finally{await db.user.update({where:{id:actor.id},data:{isActive:true}});}
+ process.env.FINANCE_SANDBOX_ENABLED='false';try{assert.equal((await api(actor,list)).status,503);}finally{process.env.FINANCE_SANDBOX_ENABLED='true';}
+ process.env.NODE_ENV='production';try{assert.equal((await api(actor,detail)).status,503);}finally{process.env.NODE_ENV='test';}
+ process.env.DATABASE_URL=normal.href;try{assert.equal((await api(actor,detail)).status,503);}finally{process.env.DATABASE_URL=target.href;}
+});
+
+it('rechecks finance grant after a consistent financial snapshot and never publishes revoked balances',{timeout:30000},async()=>{
+ const c=await context('CUSTOMER_DIRECT'),service=app.get(PrismaService),original=service.$transaction.bind(service);let release,entered;
+ const arrived=new Promise(resolve=>{entered=resolve;}),waiting=new Promise(resolve=>{release=resolve;});
+ service.$transaction=async(...args)=>{const value=await original(...args);entered();await waiting;return value;};
+ try{const pending=api(actor,'/finance/arrangements/'+c.intent.id);await arrived;await db.regionMembership.delete({where:{userId_regionId:{userId:actor.id,regionId:region.id}}});release();const result=await pending;assert.equal(result.status,404);assert.equal(result.body.intent,undefined);}
+ finally{release();service.$transaction=original;await db.regionMembership.upsert({where:{userId_regionId:{userId:actor.id,regionId:region.id}},create:{userId:actor.id,regionId:region.id},update:{}});}
 });
