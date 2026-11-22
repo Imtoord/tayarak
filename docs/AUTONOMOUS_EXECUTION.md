@@ -335,3 +335,5 @@ Stacked on PR32 checkpoint087c90881195b358392cb29d2cb84f51efa6b27a, backend45069
 Next C3g6c2 connected explicit merchant/Rider receipt/history, typed client/privacy/retry tests, then atomic canonical outgoing posting/final receipt and same original Rider cash recovery. Stale/revoked acknowledgement and quarantine require auditable resolution, not deleting old facts. Preserve cancellation/hold/current authority/replay/late-contradiction fences; actual provider sending, fees/refunds/settlements, business/device and remaining C–G gates stay open. No actual funds, merge/deploy/scheduler.
 
 C3g6c1 final running smoke:77 built Next/API checks passed. Owned servers/fixtures stopped and cleaned; fifteen public finance/control tables empty both DBs, scratch0 and no demo marker.
+
+Source9107da1f23c77da0435f2e46f646df5478a81a28 pushed; PR33 https://github.com/Imtoord/tayarak/pull/33 open on PR32. CI pending at checkpoint. Continue C3g6c2 connected beneficiary receipt/history/retry controls, then canonical outgoing posting/original Rider cash recovery. No actual funds.
