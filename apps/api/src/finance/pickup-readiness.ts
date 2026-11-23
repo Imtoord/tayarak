@@ -12,12 +12,12 @@ type Receipt = Readonly<{
 }>;
 type Branch = Readonly<{
  vendorOrderId:string; status:string; goodsPiasters:number;
- mode:FundingMode; consentRecorded:boolean; held:boolean; regulated:boolean;
+ mode:FundingMode; consentRecorded:boolean; held:boolean; regulated:boolean; operational:boolean;
  receipts:readonly Receipt[];
 }>;
 export type PickupSnapshot = Readonly<{
  isSandbox:true; orderId:string; orderStatus:string; cancellationPending:boolean;
- assignment:Readonly<{active:boolean; riderId:string; acceptedByRiderId:string;
+ assignment:Readonly<{active:boolean; riderId:string; acceptedByRiderId:string|null;
  riderStatus:'ACTIVE'|'INACTIVE'|'SUSPENDED'; routeFrozen:boolean}>|null;
  branches:readonly Branch[];
 }>;
@@ -40,7 +40,7 @@ export function projectPickupReadiness(snapshot:PickupSnapshot){
  const a=snapshot.assignment;
  if(!a)masterHolds.push('NO_ACCEPTED_ASSIGNMENT');
  else{
-  identifier(a.riderId);identifier(a.acceptedByRiderId);flag(a.active);flag(a.routeFrozen);
+  identifier(a.riderId);if(a.acceptedByRiderId!==null)identifier(a.acceptedByRiderId);flag(a.active);flag(a.routeFrozen);
   if(!['ACTIVE','INACTIVE','SUSPENDED'].includes(a.riderStatus))throw new RangeError('Unknown Rider status');
   if(!a.active||a.riderId!==a.acceptedByRiderId)masterHolds.push('ASSIGNMENT_NOT_CURRENT_ACCEPTED');
   if(a.routeFrozen)masterHolds.push('ROUTE_FROZEN');
@@ -49,7 +49,7 @@ export function projectPickupReadiness(snapshot:PickupSnapshot){
  }
  const vendors=new Set<string>(),receipts=new Map<string,string>();
  const branches=snapshot.branches.map((b:Branch)=>{
-  identifier(b.vendorOrderId);money(b.goodsPiasters);flag(b.consentRecorded);flag(b.held);flag(b.regulated);
+  identifier(b.vendorOrderId);money(b.goodsPiasters);flag(b.consentRecorded);flag(b.held);flag(b.regulated);flag(b.operational);
   if(vendors.has(b.vendorOrderId))throw new RangeError('Duplicate vendor snapshot');vendors.add(b.vendorOrderId);
   if(!Object.hasOwn(expected,b.mode)||!Array.isArray(b.receipts))throw new RangeError('Unknown funding snapshot');
   if(!['PENDING','ACCEPTED','PREPARING','READY','PICKED_UP','RETURN_REQUESTED','RETURNED','CANCELLED','DISPUTED'].includes(b.status))throw new RangeError('Unknown vendor status');
@@ -58,6 +58,7 @@ export function projectPickupReadiness(snapshot:PickupSnapshot){
   if(!b.consentRecorded)holds.push('MISSING_FUNDING_CONSENT');
   if(b.held)holds.push('FUNDING_REVIEW_HOLD');
   if(b.regulated)holds.push('REGULATED_GOODS_BLOCKED');
+  if(!b.operational)holds.push('OPERATIONAL_SCOPE_UNAVAILABLE');
   let paid=0;const local=new Set<string>();
   for(const r of b.receipts){
    identifier(r.id);money(r.amountPiasters);

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {it} from 'node:test';
 import {projectPickupReadiness as project} from '../dist/finance/pickup-readiness.js';
 const receipt=(mode='RIDER_COD',extra={})=>({id:'receipt-a',vendorOrderId:'vendor-a',currency:'EGP',amountPiasters:10000,flow:mode==='CUSTOMER_DIRECT'?'CUSTOMER_TO_MERCHANT':mode==='PLATFORM_MERCHANT'?'PLATFORM_TO_MERCHANT':'RIDER_TO_MERCHANT',source:mode==='PLATFORM_MERCHANT'?'OUTGOING_RECEIPT':'INCOMING_CONFIRMATION',riderId:['RIDER_COD','PLATFORM_RIDER'].includes(mode)?'rider-a':null,...extra});
-const snapshot=(mode='RIDER_COD')=>({isSandbox:true,orderId:'master-a',orderStatus:'CONFIRMED',cancellationPending:false,assignment:{active:true,riderId:'rider-a',acceptedByRiderId:'rider-a',riderStatus:'ACTIVE',routeFrozen:false},branches:[{vendorOrderId:'vendor-a',status:'READY',goodsPiasters:10000,mode,consentRecorded:true,held:false,regulated:false,receipts:[receipt(mode)]}]});
+const snapshot=(mode='RIDER_COD')=>({isSandbox:true,orderId:'master-a',orderStatus:'CONFIRMED',cancellationPending:false,assignment:{active:true,riderId:'rider-a',acceptedByRiderId:'rider-a',riderStatus:'ACTIVE',routeFrozen:false},branches:[{vendorOrderId:'vendor-a',status:'READY',goodsPiasters:10000,mode,consentRecorded:true,held:false,regulated:false,operational:true,receipts:[receipt(mode)]}]});
 const branch=s=>project(s).branches[0];
 it('recognizes all four funded merchant directions without authorizing custody or financial completion',()=>{
  for(const mode of ['RIDER_COD','CUSTOMER_DIRECT','PLATFORM_MERCHANT','PLATFORM_RIDER']){
@@ -70,3 +70,5 @@ it('does not mutate inputs and returns deep-frozen informational results',()=>{
  assert.ok(Object.isFrozen(r));assert.ok(Object.isFrozen(r.branches));assert.ok(Object.isFrozen(r.branches[0]));assert.ok(Object.isFrozen(r.branches[0].holds));
  assert.throws(()=>r.branches[0].holds.push('changed'),TypeError);
 });
+
+it('holds inactive operational scope and missing historical acceptance explicitly',()=>{const s=snapshot();s.assignment.acceptedByRiderId=null;s.branches[0].operational=false;const b=branch(s);assert.ok(b.holds.includes('ASSIGNMENT_NOT_CURRENT_ACCEPTED'));assert.ok(b.holds.includes('OPERATIONAL_SCOPE_UNAVAILABLE'));});

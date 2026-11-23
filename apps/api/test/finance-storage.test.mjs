@@ -20,7 +20,7 @@ if(!['127.0.0.1','localhost'].includes(target.hostname)||!['127.0.0.1','localhos
 const schema=`finance_storage_test_${randomBytes(12).toString('hex')}`;
 assert.match(schema,/^finance_storage_test_[a-f0-9]{24}$/);
 const admin=new PrismaClient({datasources:{db:{url:target.href}}});target.searchParams.set('schema',schema);
-const db=new PrismaClient({datasources:{db:{url:target.href}}});let actor,customer,region,branch,created=false,app,base;const tokens=new Map();const oldEnv={DATABASE_URL:process.env.DATABASE_URL,NODE_ENV:process.env.NODE_ENV,FINANCE_SANDBOX_ENABLED:process.env.FINANCE_SANDBOX_ENABLED,FINANCE_SANDBOX_WRITES_ENABLED:process.env.FINANCE_SANDBOX_WRITES_ENABLED,FINANCE_SANDBOX_MOCK_PROVIDER_ENABLED:process.env.FINANCE_SANDBOX_MOCK_PROVIDER_ENABLED,FINANCE_SANDBOX_MOCK_HMAC_KEY:process.env.FINANCE_SANDBOX_MOCK_HMAC_KEY,FINANCE_SANDBOX_OUTGOING_ENABLED:process.env.FINANCE_SANDBOX_OUTGOING_ENABLED};
+const db=new PrismaClient({datasources:{db:{url:target.href}}});let actor,customer,region,branch,created=false,app,base;const tokens=new Map();const oldEnv={SANDBOX_PICKUP_READS_ENABLED:process.env.SANDBOX_PICKUP_READS_ENABLED,DATABASE_URL:process.env.DATABASE_URL,NODE_ENV:process.env.NODE_ENV,FINANCE_SANDBOX_ENABLED:process.env.FINANCE_SANDBOX_ENABLED,FINANCE_SANDBOX_WRITES_ENABLED:process.env.FINANCE_SANDBOX_WRITES_ENABLED,FINANCE_SANDBOX_MOCK_PROVIDER_ENABLED:process.env.FINANCE_SANDBOX_MOCK_PROVIDER_ENABLED,FINANCE_SANDBOX_MOCK_HMAC_KEY:process.env.FINANCE_SANDBOX_MOCK_HMAC_KEY,FINANCE_SANDBOX_OUTGOING_ENABLED:process.env.FINANCE_SANDBOX_OUTGOING_ENABLED};
 before(async()=>{
  await admin.$executeRawUnsafe(`CREATE SCHEMA "${schema}"`);created=true;
  execFileSync(process.execPath,['scripts/prisma.mjs','--test','migrate','deploy'],{cwd:new URL('..',import.meta.url),env:{...process.env,TEST_DATABASE_URL:target.href},stdio:'pipe',windowsHide:true,timeout:90000});
@@ -923,4 +923,76 @@ it('retries a stale API start against current correction state and returns409 wi
   return original(work,options);
  };
  try{const request=api(actor,startPath(f.instruction.id),'POST',{expectedVersion:2,acknowledge:true},key);await arrived;await reverse(f,journal);release();const response=await request;assert.equal(response.status,409,JSON.stringify(response.body));assert(transactions>=2);assert.equal(await db.sandboxFundingExecutionAttempt.count({where:{instructionId:f.instruction.id}}),0);assert.equal(await db.mutationReceipt.count({where:{actorId:actor.id,key}}),0);}finally{release();service.$transaction=original;}
+});
+
+
+// Read-only pickup adapter cases reuse this nonce-owned financial schema;
+// never seed canonical evidence into public or bypass immutable triggers.
+const pickupPath=f=>'/rider/orders/'+f.orderId+'/sandbox-pickup-readiness';
+async function pickupFixture(existing,acceptance=true){
+ process.env.SANDBOX_PICKUP_READS_ENABLED='true';
+ const f=existing??await riderFixture();
+ const vendor=await db.vendorOrder.findUniqueOrThrow({where:{id:f.intent.vendorOrderId}});
+ const user=f.user??await viewer('RIDER');
+ const rider=f.rider??await db.rider.create({data:{userId:user.id,regionId:region.id,vehicleType:'MOTORCYCLE',status:'INACTIVE'}});
+ const route=f.route??await db.dispatchRoute.create({data:{riderId:rider.id,plan:{synthetic:true},assignments:{create:{orderId:vendor.orderId}}}});
+ await db.order.update({where:{id:vendor.orderId},data:{status:'CONFIRMED'}});
+ await db.vendorOrder.update({where:{id:vendor.id},data:{status:'READY'}});
+ if(acceptance)await db.dispatchJob.create({data:{orderId:vendor.orderId,regionId:region.id,state:'ASSIGNED',reason:'Synthetic explicit acceptance fixture',events:{create:{action:'RIDER_ACCEPTED_ASSIGNMENT',actorId:user.id,detail:{riderId:rider.id,routeId:route.id}}}}});
+ return {...f,user,rider,route,orderId:vendor.orderId};
+}
+it('reads only canonical merchant receipt prerequisites and never enables custody or financial completion',async()=>{
+ const f=await pickupFixture();let result=await api(f.user,pickupPath(f));assert.equal(result.status,200,JSON.stringify(result.body));assert.equal(result.body.branches[0].merchantConfirmedPiasters,0);assert.equal(result.body.branches[0].prerequisitesSatisfied,false);
+ await advance(f);result=await api(f.user,pickupPath(f));assert.equal(result.status,200,JSON.stringify(result.body));assert.equal(result.body.branches[0].merchantConfirmedPiasters,10000);assert.equal(result.body.branches[0].prerequisitesSatisfied,true);
+ for(const k of ['pickupEnabled','physicalCustodyRecorded','financiallyComplete'])assert.equal(result.body[k],false);
+ assert.equal(result.body.destinationText,undefined);assert.equal(result.body.receipts,undefined);assert.equal(result.body.branches[0].receipts,undefined);
+ const r=await fetch(base+'/api'+pickupPath(f),{headers:{Authorization:'Bearer '+await tokenFor(f.user)}});assert.equal(r.headers.get('cache-control'),'no-store');
+});
+it('keeps pickup reads off by default and scopes current Rider, assignment, sandbox, role and region',async()=>{
+ const f=await pickupFixture();
+ for(const u of [customer,actor,f.merchant])assert.equal((await api(u,pickupPath(f))).status,403);
+ assert.equal((await api(await viewer('RIDER'),pickupPath(f))).status,404);
+ assert.equal((await api(f.user,'/rider/orders/missing/sandbox-pickup-readiness')).status,404);
+ const live=await order(false);assert.equal((await api(f.user,'/rider/orders/'+live.id+'/sandbox-pickup-readiness')).status,404);
+ process.env.SANDBOX_PICKUP_READS_ENABLED='false';try{assert.equal((await api(f.user,pickupPath(f))).status,503);}finally{process.env.SANDBOX_PICKUP_READS_ENABLED='true';}
+ process.env.NODE_ENV='production';try{assert.equal((await api(f.user,pickupPath(f))).status,503);}finally{process.env.NODE_ENV='test';}
+ await db.dispatchAssignment.update({where:{orderId:f.orderId},data:{active:false}});assert.equal((await api(f.user,pickupPath(f))).status,404);
+});
+it('does not infer explicit acceptance or operational readiness from assignment presence and paid merchant',async()=>{
+ const f=await pickupFixture(undefined,false);await advance(f);let r=await api(f.user,pickupPath(f));assert.equal(r.status,200);assert.ok(r.body.branches[0].holds.includes('ASSIGNMENT_NOT_CURRENT_ACCEPTED'));
+ await db.vendorBranch.update({where:{id:branch.id},data:{isActive:false}});try{r=await api(f.user,pickupPath(f));assert.ok(r.body.branches[0].holds.includes('OPERATIONAL_SCOPE_UNAVAILABLE'));}finally{await db.vendorBranch.update({where:{id:branch.id},data:{isActive:true}});}
+});
+it('retains canonical paid history but freezes every pickup after cancellation or compensated financial evidence',async()=>{
+ const f=await pickupFixture();await advance(f);const c=await api(customer,'/orders/'+f.orderId+'/cancellation-requests','POST',{reason:'Synthetic pickup freeze'});assert.equal(c.status,201,JSON.stringify(c.body));
+ const r=await api(f.user,pickupPath(f));assert.equal(r.status,200);assert.equal(r.body.branches[0].merchantConfirmedPiasters,10000);assert.ok(r.body.branches[0].holds.includes('WHOLE_ORDER_FROZEN'));assert.equal(r.body.branches[0].prerequisitesSatisfied,false);
+ const g=await pickupFixture();await advance(g);const journal=await db.sandboxFinancialJournal.findFirstOrThrow({where:{intentId:g.intent.id}});await reverse(g,journal);
+ const held=await api(g.user,pickupPath(g));assert.equal(held.status,200);assert.equal(held.body.branches[0].merchantConfirmedPiasters,10000);assert.ok(held.body.branches[0].holds.includes('FUNDING_REVIEW_HOLD'));
+});
+it('uses direct canonical merchant confirmations but never treats raw audited facts as pickup evidence',async()=>{
+ const direct=await directFixture();await api(direct.merchant,ackPath(direct),'POST',ackBody(direct));assert.equal((await api(actor,confirmPath(direct),'POST',signed(direct))).status,201);
+ const f=await pickupFixture(direct),r=await api(f.user,pickupPath(f));assert.equal(r.status,200,JSON.stringify(r.body));assert.equal(r.body.branches[0].prerequisitesSatisfied,true);
+ const c=await context('CUSTOMER_DIRECT');await post(c,'CUSTOMER_TO_MERCHANT',10000);const g=await pickupFixture(c),held=await api(g.user,pickupPath(g));assert.equal(held.status,200);assert.equal(held.body.branches[0].merchantConfirmedPiasters,0);assert.ok(held.body.branches[0].holds.includes('FUNDING_REVIEW_HOLD'));
+});
+it('holds platform-funded Rider pickup until a canonical funded reimbursement route exists',async()=>{
+ const f=await pickupFixture(await riderFixture('PLATFORM_RIDER'));await advance(f);const r=await api(f.user,pickupPath(f));assert.equal(r.status,200,JSON.stringify(r.body));assert.equal(r.body.branches[0].merchantConfirmedPiasters,10000);assert.ok(r.body.branches[0].holds.includes('FUNDING_REVIEW_HOLD'));assert.equal(r.body.branches[0].prerequisitesSatisfied,false);
+});
+it('withholds pickup snapshots after current role revocation or assignment closure during publication',async()=>{
+ for(const kind of ['role','assignment']){
+  const f=await pickupFixture(),service=app.get(PrismaService),original=service.$transaction.bind(service);let release,entered;const arrived=new Promise(r=>entered=r),wait=new Promise(r=>release=r);
+  service.$transaction=async(...args)=>{const result=await original(...args);entered();await wait;return result;};
+  try{const pending=api(f.user,pickupPath(f));await arrived;if(kind==='role')await db.user.update({where:{id:f.user.id},data:{role:'SUPPORT'}});else await db.dispatchAssignment.update({where:{orderId:f.orderId},data:{active:false}});release();const r=await pending;assert.equal(r.status,404);assert.equal(r.body.branches,undefined);}
+  finally{release();service.$transaction=original;}
+ }
+});
+it('loads all thirty vendor branches without revealing customer destinations or treating missing consent as funding',async()=>{
+ const f=await pickupFixture();for(let n=1;n<30;n++){const b=await db.vendorBranch.create({data:{vendorId:branch.vendorId,regionId:region.id,label:'Synthetic pickup '+n,addressText:'Synthetic only',latitude:30,longitude:31}});await db.vendorOrder.create({data:{orderId:f.orderId,branchId:b.id,itemTotalPiasters:0,status:'READY'}});}
+ const r=await api(f.user,pickupPath(f));assert.equal(r.status,200,JSON.stringify(r.body));assert.equal(r.body.branches.length,30);assert.equal(r.body.branches.filter(b=>b.holds.includes('MISSING_FUNDING_CONSENT')).length,29);assert.equal(JSON.stringify(r.body).includes('destination'),false);
+});
+
+it('requires actual canonical platform merchant posting and preserves the paid fact under late conflicting evidence',async()=>{
+ const pending=await pickupFixture(await acknowledgedPostingFixture());let r=await api(pending.user,pickupPath(pending));assert.equal(r.status,200);assert.equal(r.body.branches[0].merchantConfirmedPiasters,0);assert.ok(r.body.branches[0].holds.includes('FUNDING_REVIEW_HOLD'));
+ assert.equal((await api(pending.payee,completionPath(pending),'POST',completionBody)).status,201);
+ r=await api(pending.user,pickupPath(pending));assert.equal(r.status,200,JSON.stringify(r.body));assert.equal(r.body.branches[0].prerequisitesSatisfied,true);assert.equal(r.body.branches[0].merchantConfirmedPiasters,10000);
+ assert.equal((await api(actor,observationPath(pending),'POST',outgoingSigned(pending,{outcome:'REJECTED_NO_FUNDS_MOVED'}))).status,201);
+ r=await api(pending.user,pickupPath(pending));assert.equal(r.status,200);assert.equal(r.body.branches[0].merchantConfirmedPiasters,10000);assert.ok(r.body.branches[0].holds.includes('FUNDING_REVIEW_HOLD'));assert.equal(r.body.branches[0].prerequisitesSatisfied,false);
 });
