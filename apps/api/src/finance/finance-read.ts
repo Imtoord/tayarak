@@ -27,7 +27,7 @@ class FinanceReads {
     const ids = rows.map(row => row.id);
     const groups = await tx.sandboxFundingTransfer.groupBy({ by: ['intentId', 'flow'], where: { intentId: { in: ids } }, _sum: { amountPiasters: true }, _count: { _all: true } });
     const corrections = await tx.sandboxFinancialJournal.findMany({ where: { intentId: { in: ids }, reversalOfId: { not: null } }, select: { intentId: true } });
-    const pending = await tx.sandboxFundingClaim.groupBy({ by: ['intentId'], where: { intentId: { in: ids }, events: { none: { state: { in: ['REJECTED','WITHDRAWN'] } } } }, _count: { _all: true } });
+    const pending = await tx.sandboxFundingClaim.groupBy({ by: ['intentId'], where: { intentId: { in: ids }, events: { none: { state: { in: ['REJECTED','WITHDRAWN','CONFIRMED'] } } } }, _count: { _all: true } });
     const openClaims = new Map(pending.map(p => [p.intentId,p._count._all]));
     const held = new Set(corrections.map(c => c.intentId));
     const byIntent = new Map<string, typeof groups>();

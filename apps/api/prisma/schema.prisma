@@ -152,6 +152,8 @@ model User {
   passwordHash String
   fundingClaims SandboxFundingClaim[] @relation("ClaimSubmitter")
   fundingClaimEvents SandboxFundingClaimEvent[]
+  fundingAcknowledgements SandboxFundingAcknowledgement[]
+  fundingConfirmations SandboxFundingConfirmation[]
   sandboxFundingIntents SandboxFundingIntent[]
   sandboxFundingTransfers SandboxFundingTransfer[]
   sandboxFundingConsents SandboxFundingConsent[]
@@ -768,6 +770,7 @@ model SandboxFundingTransfer {
   recordedBy User @relation(fields: [recordedById], references: [id], onDelete: Restrict)
   recordedAt DateTime @default(now()) @db.Timestamptz(3)
   journal SandboxFinancialJournal?
+  confirmation SandboxFundingConfirmation?
   @@index([intentId, recordedAt])
 }
 model SandboxFinancialJournal {
@@ -821,6 +824,8 @@ model SandboxFundingClaim {
  evidenceDigest String @unique
  createdAt DateTime @default(now()) @db.Timestamptz(3)
  events SandboxFundingClaimEvent[]
+ acknowledgement SandboxFundingAcknowledgement?
+ confirmation SandboxFundingConfirmation?
  @@index([intentId, createdAt, id])
  @@index([submittedById, createdAt])
 }
@@ -834,4 +839,27 @@ model SandboxFundingClaimEvent {
  actor User @relation(fields: [actorId], references: [id], onDelete: Restrict)
  createdAt DateTime @default(now()) @db.Timestamptz(3)
  @@unique([claimId, version])
+}
+
+model SandboxFundingAcknowledgement {
+ claimId String @id
+ claim SandboxFundingClaim @relation(fields: [claimId], references: [id], onDelete: Restrict)
+ actorId String
+ actor User @relation(fields: [actorId], references: [id], onDelete: Restrict)
+ claimVersion Int
+ createdAt DateTime @default(now()) @db.Timestamptz(3)
+}
+model SandboxFundingConfirmation {
+ claimId String @id
+ claim SandboxFundingClaim @relation(fields: [claimId], references: [id], onDelete: Restrict)
+ transferId String @unique
+ transfer SandboxFundingTransfer @relation(fields: [transferId], references: [id], onDelete: Restrict)
+ provider String
+ eventId String @unique
+ payloadDigest String
+ claimVersion Int
+ recordedById String
+ recordedBy User @relation(fields: [recordedById], references: [id], onDelete: Restrict)
+ eventOccurredAt DateTime @db.Timestamptz(3)
+ createdAt DateTime @default(now()) @db.Timestamptz(3)
 }

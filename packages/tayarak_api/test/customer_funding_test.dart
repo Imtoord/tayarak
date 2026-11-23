@@ -69,6 +69,48 @@ http.Response? auth(http.Request r) {
 }
 
 void main() {
+  testWidgets('confirmed synthetic claim is labelled and cannot be withdrawn', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 1400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final api = TayarakApi(
+      base: Uri.parse('https://synthetic.example/api/'),
+      transport: MockClient((r) async {
+        final a = auth(r);
+        if (a != null) return a;
+        expect(r.method, 'GET');
+        if (r.url.path.endsWith('funding-arrangement')) {
+          return reply(snapshot(true));
+        }
+        return reply({
+          'items': [
+            {
+              'id': 'claim-confirmed',
+              'flow': 'CUSTOMER_TO_MERCHANT',
+              'amountPiasters': 125050,
+              'state': 'CONFIRMED',
+              'version': 2,
+              'canWithdraw': false,
+              'verifiedFunds': true,
+              'createdAtCairo': 'تجريبي',
+            },
+          ],
+          'nextBefore': null,
+          'isSandbox': true,
+        });
+      }),
+    );
+    addTearDown(api.close);
+    await login(api);
+    await tester.pumpWidget(screen(api));
+    await tester.pumpAndSettle();
+    expect(find.text('مؤكدة تجريبيًا • مش دفع حقيقي'), findsOneWidget);
+    expect(find.textContaining('سحب المطالبة •'), findsNothing);
+  });
+
   test('EGP input stays exact for Arabic/Persian digits, bounds and invalid fractions', () {
     expect(parseFundingEgp('١٢٫٥٠'), 1250);
     expect(parseFundingEgp('۱۲.۵۰'), 1250);

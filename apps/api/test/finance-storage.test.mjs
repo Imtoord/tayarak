@@ -2,7 +2,7 @@ import 'reflect-metadata';
 import '../dist/env.js';
 import assert from 'node:assert/strict';
 import { before, after, it } from 'node:test';
-import { randomBytes, randomUUID } from 'node:crypto';
+import { createHmac, randomBytes, randomUUID } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { PrismaClient } from '@prisma/client';
 import { NestFactory } from '@nestjs/core';
@@ -19,7 +19,7 @@ if(!['127.0.0.1','localhost'].includes(target.hostname)||!['127.0.0.1','localhos
 const schema=`finance_storage_test_${randomBytes(12).toString('hex')}`;
 assert.match(schema,/^finance_storage_test_[a-f0-9]{24}$/);
 const admin=new PrismaClient({datasources:{db:{url:target.href}}});target.searchParams.set('schema',schema);
-const db=new PrismaClient({datasources:{db:{url:target.href}}});let actor,customer,region,branch,created=false,app,base;const tokens=new Map();const oldEnv={DATABASE_URL:process.env.DATABASE_URL,NODE_ENV:process.env.NODE_ENV,FINANCE_SANDBOX_ENABLED:process.env.FINANCE_SANDBOX_ENABLED,FINANCE_SANDBOX_WRITES_ENABLED:process.env.FINANCE_SANDBOX_WRITES_ENABLED};
+const db=new PrismaClient({datasources:{db:{url:target.href}}});let actor,customer,region,branch,created=false,app,base;const tokens=new Map();const oldEnv={DATABASE_URL:process.env.DATABASE_URL,NODE_ENV:process.env.NODE_ENV,FINANCE_SANDBOX_ENABLED:process.env.FINANCE_SANDBOX_ENABLED,FINANCE_SANDBOX_WRITES_ENABLED:process.env.FINANCE_SANDBOX_WRITES_ENABLED,FINANCE_SANDBOX_MOCK_PROVIDER_ENABLED:process.env.FINANCE_SANDBOX_MOCK_PROVIDER_ENABLED,FINANCE_SANDBOX_MOCK_HMAC_KEY:process.env.FINANCE_SANDBOX_MOCK_HMAC_KEY};
 before(async()=>{
  await admin.$executeRawUnsafe(`CREATE SCHEMA "${schema}"`);created=true;
  execFileSync(process.execPath,['scripts/prisma.mjs','--test','migrate','deploy'],{cwd:new URL('..',import.meta.url),env:{...process.env,TEST_DATABASE_URL:target.href},stdio:'pipe',windowsHide:true,timeout:90000});
@@ -28,7 +28,7 @@ before(async()=>{
  region=await db.region.create({data:{slug:schema,name:'Synthetic finance schema'}});
  const vendor=await db.vendor.create({data:{name:'Synthetic merchant',category:'GROCERY',branches:{create:{regionId:region.id,label:'Synthetic branch',addressText:'Synthetic',latitude:30,longitude:31}}},include:{branches:true}});branch=vendor.branches[0];
  await db.regionMembership.create({data:{userId:actor.id,regionId:region.id}});
- process.env.DATABASE_URL=target.href;process.env.NODE_ENV='test';process.env.FINANCE_SANDBOX_ENABLED='true';process.env.FINANCE_SANDBOX_WRITES_ENABLED='true';
+ process.env.DATABASE_URL=target.href;process.env.NODE_ENV='test';process.env.FINANCE_SANDBOX_ENABLED='true';process.env.FINANCE_SANDBOX_WRITES_ENABLED='true';process.env.FINANCE_SANDBOX_MOCK_PROVIDER_ENABLED='true';process.env.FINANCE_SANDBOX_MOCK_HMAC_KEY=randomBytes(32).toString('hex');
  app=await NestFactory.create(AppModule,{logger:false});await app.listen(0,'127.0.0.1');base=await app.getUrl();
 },{timeout:120000});
 after(async()=>{if(app)await app.close();for(const [key,value]of Object.entries(oldEnv)){if(value===undefined)delete process.env[key];else process.env[key]=value;}await db.$disconnect();assert.match(schema,/^finance_storage_test_[a-f0-9]{24}$/);if(created)await admin.$executeRawUnsafe(`DROP SCHEMA IF EXISTS "${schema}" CASCADE`);await admin.$disconnect();},{timeout:30000});
@@ -263,4 +263,93 @@ it('prevents financial consent retargeting through mutable parent identities whi
  for(const data of [{branchId:branch2.id},{itemTotalPiasters:1}])await assert.rejects(db.vendorOrder.update({where:{id:vendor.id},data}),/identity\/snapshot is immutable/);
  for(const data of [{customerId:other.id},{isSandbox:false}])await assert.rejects(db.order.update({where:{id:vendor.orderId},data}),/order identity is immutable/);
  const cancel=await api(customer,'/orders/'+vendor.orderId+'/cancellation-requests','POST',{reason:'Synthetic cancellation with protected identities'});assert.equal(cancel.status,201);assert.equal((await db.sandboxFundingConsent.findUnique({where:{intentId:c.intent.id}})).customerId,customer.id);
+});
+
+async function directFixture(amount=10000){
+ const c=await context('CUSTOMER_DIRECT'),merchant=await viewer('MERCHANT');await db.branchMembership.create({data:{userId:merchant.id,branchId:branch.id}});
+ const submitted=await api(customer,'/finance/arrangements/'+c.intent.id+'/claims','POST',claimBody('CUSTOMER_TO_MERCHANT',amount));assert.equal(submitted.status,201);return {...c,claim:submitted.body,merchant};
+}
+const ackBody=f=>({expectedVersion:f.claim.version,amountPiasters:f.claim.amountPiasters,acknowledge:true});
+const ackPath=f=>'/finance/claims/'+f.claim.id+'/acknowledgement';
+const confirmPath=f=>'/finance/claims/'+f.claim.id+'/sandbox-confirmation';
+function signed(f,extra={}){
+ const event={version:1,provider:'TAYARAK_SIGNED_MOCK_V1',eventId:'sandbox_event_'+randomBytes(12).toString('hex'),intentId:f.intent.id,claimId:f.claim.id,purpose:'GOODS_PRINCIPAL',flow:'CUSTOMER_TO_MERCHANT',amountPiasters:f.claim.amountPiasters,currency:'EGP',payerKind:'CUSTOMER',payerId:customer.id,payeeKind:'MERCHANT_BRANCH',payeeId:branch.id,outcome:'CONFIRMED',occurredAt:new Date().toISOString(),isSandbox:true,...extra};
+ const eventBody=JSON.stringify(event),signature='v1='+createHmac('sha256',Buffer.from(process.env.FINANCE_SANDBOX_MOCK_HMAC_KEY,'hex')).update(eventBody).digest('hex');return {expectedVersion:f.claim.version,eventBody,signature};
+}
+it('requires independent exact merchant acknowledgement and atomically confirms signed direct goods once',async()=>{
+ const f=await directFixture(),body=signed(f);assert.equal((await api(actor,confirmPath(f),'POST',body)).status,409);
+ for(const user of [customer,actor,await viewer('RIDER')])assert.equal((await api(user,ackPath(f),'POST',ackBody(f))).status,403);
+ const stranger=await viewer('MERCHANT');assert.equal((await api(stranger,ackPath(f),'POST',ackBody(f))).status,404);
+ for(const [extra,status] of [[{acknowledge:false},400],[{amountPiasters:1},409],[{expectedVersion:2},409]])assert.equal((await api(f.merchant,ackPath(f),'POST',{...ackBody(f),...extra})).status,status);
+ const key=randomUUID(),ack=await api(f.merchant,ackPath(f),'POST',ackBody(f),key);assert.equal(ack.status,201,JSON.stringify(ack.body));assert.equal(ack.body.verifiedFunds,false);assert.deepEqual((await api(f.merchant,ackPath(f),'POST',ackBody(f),key)).body,ack.body);
+ assert.equal(await db.sandboxFundingTransfer.count({where:{intentId:f.intent.id}}),0);
+ const result=await api(actor,confirmPath(f),'POST',body);assert.equal(result.status,201,JSON.stringify(result.body));assert.equal(result.body.state,'CONFIRMED');assert.equal(result.body.verifiedFunds,true);assert.equal(result.cache,'no-store');
+ const replay=await api(actor,confirmPath(f),'POST',body);assert.deepEqual(replay.body,result.body);
+ assert.equal(await db.sandboxFundingTransfer.count({where:{intentId:f.intent.id}}),1);assert.equal(await db.sandboxFinancialJournal.count({where:{intentId:f.intent.id}}),1);
+ const view=(await api(actor,'/finance/arrangements/'+f.intent.id)).body.intent;assert.equal(view.goodsSettled,true);assert.equal(view.openClaimCount,0);assert.equal(view.financiallyComplete,false);assert.equal(view.merchantDuePiasters,0);
+ const listed=(await api(customer,'/finance/arrangements/'+f.intent.id+'/claims')).body.items[0];assert.equal(listed.canWithdraw,false);assert.equal(listed.verifiedFunds,true);assert(!/actorId|payloadDigest|eventId|payerUserId/.test(JSON.stringify(listed)));
+ assert.equal((await api(customer,'/finance/claims/'+f.claim.id+'/review','POST',{expectedVersion:2,state:'WITHDRAWN'})).status,409);
+ // A cancellation request remains available after confirmed goods; no refund is invented.
+ const vendor=await db.vendorOrder.findUnique({where:{id:f.intent.vendorOrderId}});assert.equal((await api(customer,'/orders/'+vendor.orderId+'/cancellation-requests','POST',{reason:'Synthetic after confirmation'})).status,201);
+ assert.deepEqual((await api(actor,confirmPath(f),'POST',body)).body,result.body);assert.equal(await db.sandboxFundingTransfer.count({where:{intentId:f.intent.id}}),1);
+});
+it('denies altered signed identities/amounts, fake signatures, foreign finance and unsupported claims',async()=>{
+ const f=await directFixture();assert.equal((await api(f.merchant,ackPath(f),'POST',ackBody(f))).status,201);
+ for(const extra of [{payerId:'another-customer'},{payeeId:'another-branch'},{intentId:'another-intent'},{claimId:'another-claim'},{amountPiasters:9999}])assert.equal((await api(actor,confirmPath(f),'POST',signed(f,extra))).status,409);
+ const bad=signed(f);bad.signature='v1'+'0'.repeat(64);assert.equal((await api(actor,confirmPath(f),'POST',bad)).status,400);
+ for(const user of [customer,f.merchant,await viewer('SUPPORT')])assert.equal((await api(user,confirmPath(f),'POST',signed(f))).status,403);
+ assert.equal((await api(await viewer('FINANCE'),confirmPath(f),'POST',signed(f))).status,404);
+ const unsupported=await context('PLATFORM_MERCHANT'),u={...unsupported,merchant:f.merchant,claim:(await api(customer,'/finance/arrangements/'+unsupported.intent.id+'/claims','POST',claimBody('CUSTOMER_TO_PLATFORM',1000))).body};
+ assert.equal((await api(f.merchant,ackPath(u),'POST',ackBody(u))).status,409);assert.equal((await api(actor,confirmPath(u),'POST',signed(u))).status,409);
+ assert.equal(await db.sandboxFundingConfirmation.count({where:{claimId:f.claim.id}}),0);
+});
+it('fences revoked merchant authority, cancellation, withdrawal and correction before new confirmation',async()=>{
+ for(const change of ['grant','cancel','withdraw','hold']){
+  const f=await directFixture(1000);assert.equal((await api(f.merchant,ackPath(f),'POST',ackBody(f))).status,201);
+  if(change==='grant')await db.branchMembership.delete({where:{userId_branchId:{userId:f.merchant.id,branchId:branch.id}}});
+  if(change==='cancel'){const v=await db.vendorOrder.findUnique({where:{id:f.intent.vendorOrderId}});assert.equal((await api(customer,'/orders/'+v.orderId+'/cancellation-requests','POST',{reason:'Synthetic before confirmation'})).status,201);}
+  if(change==='withdraw')assert.equal((await api(customer,'/finance/claims/'+f.claim.id+'/review','POST',{expectedVersion:1,state:'WITHDRAWN'})).status,201);
+  if(change==='hold'){const prior=await post(f,'CUSTOMER_TO_MERCHANT',1000);await reverse(f,prior.journal);}
+  assert.equal((await api(actor,confirmPath(f),'POST',signed(f))).status,409,change);assert.equal(await db.sandboxFundingConfirmation.count({where:{claimId:f.claim.id}}),0);
+ }
+});
+it('serializes confirmation versus withdrawal and competing partial claims without overfunding',async()=>{
+ const f=await directFixture();await api(f.merchant,ackPath(f),'POST',ackBody(f));
+ const race=await Promise.all([api(actor,confirmPath(f),'POST',signed(f)),api(customer,'/finance/claims/'+f.claim.id+'/review','POST',{expectedVersion:1,state:'WITHDRAWN'})]);assert.deepEqual(race.map(r=>r.status).sort(),[201,409]);
+ const base=await directFixture(7000),second=(await api(customer,'/finance/arrangements/'+base.intent.id+'/claims','POST',claimBody('CUSTOMER_TO_MERCHANT',7000))).body,b={...base,claim:second};
+ await api(base.merchant,ackPath(base),'POST',ackBody(base));await api(base.merchant,ackPath(b),'POST',ackBody(b));
+ const results=await Promise.all([api(actor,confirmPath(base),'POST',signed(base)),api(actor,confirmPath(b),'POST',signed(b))]);assert.deepEqual(results.map(r=>r.status).sort(),[201,409]);assert.equal(await db.sandboxFundingTransfer.count({where:{intentId:base.intent.id}}),1);assert.equal(await db.sandboxFundingConfirmation.count({where:{claim:{intentId:base.intent.id}}}),1);
+});
+it('protects acknowledgement/confirmation rows and rejects orphan confirmed events or reused provider events',async()=>{
+ const f=await directFixture();await api(f.merchant,ackPath(f),'POST',ackBody(f));await assert.rejects(db.sandboxFundingAcknowledgement.delete({where:{claimId:f.claim.id}}),/append only/);
+ await assert.rejects(db.sandboxFundingClaimEvent.create({data:{claimId:f.claim.id,version:2,state:'CONFIRMED',actorId:actor.id}}),/Atomic confirmation receipt/);
+ const body=signed(f),confirmed=await api(actor,confirmPath(f),'POST',body);assert.equal(confirmed.status,201,JSON.stringify(confirmed.body));await assert.rejects(db.sandboxFundingConfirmation.update({where:{claimId:f.claim.id},data:{payloadDigest:'0'.repeat(64)}}),/append only/);
+ const g=await directFixture();await api(g.merchant,ackPath(g),'POST',ackBody(g));assert.equal((await api(actor,confirmPath(g),'POST',signed(g,{eventId:JSON.parse(body.eventBody).eventId}))).status,409);
+ assert.equal(await db.sandboxFundingTransfer.count({where:{intentId:g.intent.id}}),0);
+});
+
+it('requires atomic receipt/event/journal linkage and current independent merchant even for raw DB writes',async()=>{
+ const f=await directFixture();
+ await assert.rejects(db.sandboxFundingAcknowledgement.create({data:{claimId:f.claim.id,actorId:customer.id,claimVersion:1}}),/Independent current merchant/);
+ await api(f.merchant,ackPath(f),'POST',ackBody(f));
+ const eventId='sandbox_event_'+randomBytes(12).toString('hex');
+ await assert.rejects(db.$transaction(async tx=>{
+  const t=await tx.sandboxFundingTransfer.create({data:data(f,'CUSTOMER_TO_MERCHANT',10000,{verificationMethod:'SANDBOX_PROVIDER',verificationReference:'mock:'+eventId})});
+  const plan=transferJournal(f.dto,fact(f,t));await tx.sandboxFinancialJournal.create({data:{intentId:f.intent.id,transferId:t.id,lines:{create:plan.lines.map(({book,account,side,amountPiasters})=>({book,account,side,amountPiasters}))}}});
+  await tx.sandboxFundingConfirmation.create({data:{claimId:f.claim.id,transferId:t.id,provider:'TAYARAK_SIGNED_MOCK_V1',eventId,payloadDigest:'a'.repeat(64),claimVersion:1,recordedById:actor.id,eventOccurredAt:new Date()}});
+ }),/Atomic confirmed claim event required/);
+ assert.equal(await db.sandboxFundingTransfer.count({where:{intentId:f.intent.id}}),0);assert.equal(await db.sandboxFinancialJournal.count({where:{intentId:f.intent.id}}),0);
+});
+it('confirms after pending review, replays concurrent identical events and bounds repeat attempts per claim',async()=>{
+ const f=await directFixture();assert.equal((await api(actor,'/finance/claims/'+f.claim.id+'/review','POST',{state:'VERIFICATION_PENDING',expectedVersion:1})).status,201);f.claim.version=2;
+ await api(f.merchant,ackPath(f),'POST',ackBody(f));const body=signed(f),results=await Promise.all([api(actor,confirmPath(f),'POST',body),api(actor,confirmPath(f),'POST',body)]);assert.deepEqual(results.map(r=>r.status),[201,201]);assert.deepEqual(results[0].body,results[1].body);assert.equal(results[0].body.version,3);
+ for(let n=2;n<20;n++)assert.equal((await api(actor,confirmPath(f),'POST',body)).status,201);
+ assert.equal((await api(actor,confirmPath(f),'POST',body)).status,429);assert.equal(await db.sandboxFundingTransfer.count({where:{intentId:f.intent.id}}),1);
+});
+
+it('serializes new direct confirmation with whole-order cancellation without inventing refunds',async()=>{
+ const f=await directFixture();await api(f.merchant,ackPath(f),'POST',ackBody(f));const v=await db.vendorOrder.findUnique({where:{id:f.intent.vendorOrderId}});
+ const [confirmed,cancel]=await Promise.all([api(actor,confirmPath(f),'POST',signed(f)),api(customer,'/orders/'+v.orderId+'/cancellation-requests','POST',{reason:'Synthetic confirmation cancellation race'})]);
+ assert.equal(cancel.status,201);assert([201,409].includes(confirmed.status));const count=await db.sandboxFundingTransfer.count({where:{intentId:f.intent.id}});assert.equal(count,confirmed.status===201?1:0);
+ assert.equal((await db.order.findUnique({where:{id:v.orderId}})).status,'CANCELLATION_REQUESTED');assert.equal(await db.sandboxFundingConfirmation.count({where:{claimId:f.claim.id}}),count);
 });

@@ -47,6 +47,7 @@ class _CustomerFundingScreenState extends State<CustomerFundingScreen> {
     'VERIFICATION_PENDING': 'بانتظار تحقق مستقل',
     'REJECTED': 'مرفوضة',
     'WITHDRAWN': 'مسحوبة',
+    'CONFIRMED': 'مؤكدة تجريبيًا • مش دفع حقيقي',
   };
   @override
   void initState() {

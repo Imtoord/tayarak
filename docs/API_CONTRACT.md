@@ -73,3 +73,7 @@ C3c adds scoped sandbox claim list/submit and versioned review without financial
 C3e adds server-formatted Africa/Cairo claim timestamps and the connected sandbox customer consent/claim/withdraw screen; see [CUSTOMER_FUNDING_CLIENT.md](CUSTOMER_FUNDING_CLIENT.md). No payment verification route is added.
 
 C3f adds RIDER-only accepted-work funding metadata at `GET /api/finance/rider/arrangements`, current-scope cursors and caller-specific `canWithdraw` hints. No financial instruction/verification is provided. See [RIDER_FUNDING_CLIENT.md](RIDER_FUNDING_CLIENT.md).
+
+## Sandbox direct-claim acknowledgement/confirmation
+
+C3g2 adds POST /api/finance/claims/:id/acknowledgement for the current independent branch merchant and POST /api/finance/claims/:id/sandbox-confirmation for current scoped finance/admin. No public webhook or real transfer. Exact bodies/gates, atomic ledger/event linkage, replay, privacy, version/cancellation/hold rules and migration11: [SANDBOX_DIRECT_CONFIRMATION.md](SANDBOX_DIRECT_CONFIRMATION.md). Other directions remain unverified-only.
