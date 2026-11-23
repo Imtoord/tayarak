@@ -495,3 +495,5 @@ PR46 source backend/Flutter green, checkpoint d5f97b5 pushed; D3a branches from 
 During D3a regression, refetched main3ba1d55c3314c418be307af68eb17352b65b5c4c: owner merge commits26–29 present; AGENTS/master diff empty. Main previously1fadc00. PR30+ remain stacked; no merge performed by this agent.
 
 D3a final:276API+8domain+34web=318 freshly executed tests passed, no failures/skips;12 new pickup projection cases. Prior unchanged native65 from PR46 yields383 cumulative distinct, not a fresh native/browser claim. Final API compile/workspace lint/pnpm frozen/repo/diff passed. All18 public financial/control/technical/review tables zero dev/test; both owned schema prefixes0/no markers.29 migrations unchanged. No API/UI changes, so prior113 running checks/browser evidence not repeated. Source tags remain trusted-adapter-only; no pickup/financial permission enabled.
+
+D3a published PR47, sourceb8cfeff28af9c40728ba986fb628d89c69177efb, stacked on PR46. Issue4 updated. GitHub CI pending; continue scoped canonical snapshot without claiming approval or completion.
