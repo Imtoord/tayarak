@@ -155,6 +155,7 @@ model User {
   fundingAcknowledgements SandboxFundingAcknowledgement[]
   fundingConfirmations SandboxFundingConfirmation[]
   outgoingReceipts SandboxFundingOutgoingReceipt[]
+  financeReviewEvents SandboxFinanceReviewEvent[]
   fundingInstructions SandboxFundingInstruction[]
   fundingInstructionEvents SandboxFundingInstructionEvent[]
   fundingExecutionAttempts SandboxFundingExecutionAttempt[]
@@ -763,6 +764,19 @@ model SandboxFundingIntent {
   journals SandboxFinancialJournal[]
   instructions SandboxFundingInstruction[]
   mutationFence SandboxFinanceMutationFence?
+  reviewEvents SandboxFinanceReviewEvent[]
+}
+model SandboxFinanceReviewEvent {
+ intentId String
+ intent SandboxFundingIntent @relation(fields: [intentId], references: [id], onDelete: Restrict, map: "sandbox_finance_review_intent_fkey")
+ version Int
+ state String
+ reason String
+ actorId String
+ actor User @relation(fields: [actorId], references: [id], onDelete: Restrict, map: "sandbox_finance_review_actor_fkey")
+ createdTransactionId BigInt @default(dbgenerated("txid_current()"))
+ createdAt DateTime @default(now()) @db.Timestamptz(3)
+ @@id([intentId, version], map: "sandbox_finance_review_pkey")
 }
 // Mutable technical serialization metadata, never a ledger or money balance.
 model SandboxFinanceMutationFence {

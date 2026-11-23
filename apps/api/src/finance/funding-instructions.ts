@@ -4,6 +4,7 @@ import { BeneficiaryAcknowledgements, BeneficiaryAcknowledgementController } fro
 import { authorizeInstructionIntent } from './instruction-scope';
 import { OutgoingPostingAssessments, OutgoingPostingAssessmentController } from './outgoing-posting-assessment';
 import { OutgoingPostings, OutgoingPostingController } from './outgoing-posting';
+import { FinanceExceptionReviews, FinanceExceptionReviewController } from './exception-reviews';
 import { OutgoingObservationController, OutgoingObservations, outgoingObservationSummary } from './outgoing-observations';
 import { assertSandboxOutgoing, sandboxOutgoingReady } from './sandbox-outgoing-provider';
 import { Prisma } from '@prisma/client';
@@ -87,5 +88,5 @@ class InstructionController {
  @Post('instructions/:id/start-attempt') @Header('Cache-Control','no-store') start(@Req() r:AuthRequest,@Param('id') id:string,@Body() body:unknown){return this.instructions.startAttempt(r.principal,id,r.headers['idempotency-key'],body);}
  @Post('instructions/:id/review') @Header('Cache-Control','no-store') review(@Req() r:AuthRequest,@Param('id') id:string,@Body() body:unknown){return this.instructions.review(r.principal,id,r.headers['idempotency-key'],body);}
 }
-@Module({controllers:[InstructionController,OutgoingObservationController,BeneficiaryAcknowledgementController,OutgoingPostingAssessmentController,OutgoingPostingController],providers:[FundingInstructions,OutgoingObservations,BeneficiaryAcknowledgements,OutgoingPostingAssessments,OutgoingPostings,Mutations]})
+@Module({controllers:[InstructionController,OutgoingObservationController,BeneficiaryAcknowledgementController,OutgoingPostingAssessmentController,OutgoingPostingController,FinanceExceptionReviewController],providers:[FundingInstructions,OutgoingObservations,BeneficiaryAcknowledgements,OutgoingPostingAssessments,OutgoingPostings,FinanceExceptionReviews,Mutations]})
 export class FundingInstructionsModule {}
