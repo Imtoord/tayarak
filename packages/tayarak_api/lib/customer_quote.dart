@@ -1,0 +1,123 @@
+part of 'tayarak_api.dart';
+
+enum QuoteVehicle {
+  bicycle('BICYCLE', 'عجلة'),
+  motorcycle('MOTORCYCLE', 'موتوسيكل'),
+  tuktuk('TUKTUK', 'توك توك'),
+  car('CAR', 'عربية');
+
+  const QuoteVehicle(this.code, this.label);
+  final String code, label;
+  static QuoteVehicle parse(dynamic value) => values.firstWhere(
+    (v) => v.code == value,
+    orElse: () => throw const ApiException(502, 'وسيلة توصيل غير صالحة.'),
+  );
+}
+
+void _previewMarkers(Json value) {
+  if (value['isSandbox'] != true || value['checkoutEnabled'] != false) {
+    throw const ApiException(502, 'المعاينة التجريبية غير متاحة.');
+  }
+}
+
+class SandboxQuoteCapabilities {
+  SandboxQuoteCapabilities.fromJson(Json value) {
+    _previewMarkers(value);
+    if (value['providerMode'] != 'SYNTHETIC_ONLY' ||
+        value['quoteEnabled'] is! bool ||
+        value['configuredVehicles'] is! List) {
+      throw const ApiException(502, 'إعدادات معاينة غير صالحة.');
+    }
+    enabled = value['quoteEnabled'] as bool;
+    cartVersion = value['cartVersion'] == null
+        ? null
+        : integer(value['cartVersion']);
+    vehicles = List.unmodifiable(
+      (value['configuredVehicles'] as List).map(QuoteVehicle.parse),
+    );
+    if (vehicles.length > 4 ||
+        vehicles.toSet().length != vehicles.length ||
+        (enabled && (cartVersion == null || vehicles.isEmpty))) {
+      throw const ApiException(502, 'إعدادات معاينة غير صالحة.');
+    }
+  }
+  late final bool enabled;
+  late final int? cartVersion;
+  late final List<QuoteVehicle> vehicles;
+}
+
+// Explicit fixture choices. No GPS, address collection or real service coverage.
+enum SyntheticQuoteDestination {
+  first('نقطة تجريبية أ', 27.008, 31.008),
+  second('نقطة تجريبية ب', 27.01, 31.01);
+
+  const SyntheticQuoteDestination(this.label, this.latitude, this.longitude);
+  final String label;
+  final double latitude, longitude;
+}
+
+class SandboxQuoteCommand {
+  SandboxQuoteCommand({
+    required int cartVersion,
+    required this.vehicle,
+    required SyntheticQuoteDestination destination,
+    required this.goodsPiasters,
+    required this.vendorCount,
+  }) : key = mutationKey(),
+       body = Map.unmodifiable({
+         'cartVersion': integer(cartVersion),
+         'vehicleType': vehicle.code,
+         'destinationText': '${destination.label} • عنوان مصطنع للتجربة فقط',
+         'destinationLat': destination.latitude,
+         'destinationLng': destination.longitude,
+         'locationConsent': true,
+       }) {
+    integer(goodsPiasters);
+    if (vendorCount < 1) throw const ApiException(400, 'السلة فاضية.');
+  }
+  final String key;
+  final Json body;
+  final QuoteVehicle vehicle;
+  final int goodsPiasters, vendorCount;
+}
+
+class SandboxCustomerQuote {
+  SandboxCustomerQuote.fromJson(Json value, SandboxQuoteCommand command) {
+    _previewMarkers(value);
+    if (value['isMock'] != true ||
+        value['finalCheckoutAvailable'] != false ||
+        value['currency'] != 'EGP') {
+      throw const ApiException(502, 'عرض السعر مش معاينة تجريبية صالحة.');
+    }
+    id = text(value['id']);
+    if (!RegExp(r'^[A-Za-z0-9_-]{1,128}$').hasMatch(id)) {
+      throw const ApiException(502, 'معرّف معاينة غير صالح.');
+    }
+    vehicle = QuoteVehicle.parse(value['vehicleType']);
+    vendors = integer(value['vendorCount']);
+    goodsPiasters = integer(value['productsTotalPiasters']);
+    deliveryPiasters = integer(value['deliveryFeePiasters']);
+    totalPiasters = integer(value['grandTotalPiasters']);
+    integer(value['routeMeters']);
+    integer(value['routeSeconds']);
+    if (vendors != command.vendorCount ||
+        goodsPiasters != command.goodsPiasters ||
+        vehicle != command.vehicle ||
+        totalPiasters != integer(goodsPiasters + deliveryPiasters)) {
+      throw const ApiException(502, 'عرض السعر مش مطابق للسلة والاختيار.');
+    }
+    final raw = text(value['expiresAt']);
+    final date = DateTime.tryParse(raw);
+    if (!RegExp(r'^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$').hasMatch(raw) ||
+        date == null ||
+        date.toUtc().toIso8601String() != raw) {
+      throw const ApiException(502, 'وقت صلاحية غير صالح.');
+    }
+    expiresAt = date;
+  }
+  late final String id;
+  late final QuoteVehicle vehicle;
+  late final int vendors, goodsPiasters, deliveryPiasters, totalPiasters;
+  late final DateTime expiresAt;
+  bool get expired => !expiresAt.isAfter(DateTime.now().toUtc());
+}

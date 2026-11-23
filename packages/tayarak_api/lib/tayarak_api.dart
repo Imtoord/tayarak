@@ -4,6 +4,8 @@ import 'dart:math';
 
 import 'package:http/http.dart' as http;
 
+part 'customer_quote.dart';
+
 typedef Json = Map<String, dynamic>;
 
 class ApiException implements Exception {
@@ -414,6 +416,8 @@ class TayarakApi {
   DateTime? _expires;
   Identity? identity;
   int _generation = 0;
+  // Opaque local session revision, never a credential. Binds private views to login.
+  int get sessionRevision => _generation;
   bool get authenticated =>
       identity != null &&
       _token != null &&
@@ -600,6 +604,25 @@ class TayarakApi {
           query: {'cursor': ?cursor},
         ),
       ).map(Product.fromJson).toList();
+  Future<SandboxQuoteCapabilities> sandboxQuoteCapabilities() async =>
+      SandboxQuoteCapabilities.fromJson(
+        jsonObject(
+          await _request('GET', 'customer/sandbox-journey/capabilities'),
+        ),
+      );
+  Future<SandboxCustomerQuote> sandboxQuote(
+    SandboxQuoteCommand command,
+  ) async => SandboxCustomerQuote.fromJson(
+    jsonObject(
+      await _request(
+        'POST',
+        'customer/sandbox-journey/quotes',
+        key: command.key,
+        body: command.body,
+      ),
+    ),
+    command,
+  );
   Future<Cart> cart() async =>
       Cart.fromJson(jsonObject(await _request('GET', 'cart')));
   Future<Cart> createCart(String region, String key) async => Cart.fromJson(

@@ -10,11 +10,13 @@ Base: main `16c3538` (2026-11-21). Phase 3 is merged; PLANS previously still des
 |---|---|---|
 | A | RTL Flutter home combining both supplied references; rider map/offers; Next MapLibre simulation; shared synthetic fixture; build/analyze/test and rendered evidence | A1 demo + A2 authorized Directions + B1 connected maps implemented; live provider/device checks pending |
 | B | Authenticated browse/cart/order/preparation, scoped chat, notifications; cross-order access tests | B1/B2 sandbox connected journeys, chat interfaces, scoped moderation/retention and persisted typed notices implemented in stacked review; real push/device/production readiness remain |
-| C | Per-vendor payment arrangements, append-only balanced ledger and sandbox reconciliation; scenario matrix | Incoming canonical direct confirmation merged through PR25. PR26–38 stack Rider/platform collection, outgoing controls/evidence/quarantine/beneficiary clients, canonical sandbox posting/cash recovery and independent finance completion controls. Audited hold/stale-receipt resolution, actual recovery/refunds, fees and real-provider policy gates remain |
+| C | Per-vendor payment arrangements, append-only balanced ledger and sandbox reconciliation; scenario matrix | Incoming canonical direct confirmation merged through PR25. PR26–40 stack Rider/platform collection, outgoing controls/evidence/quarantine/beneficiary clients, canonical sandbox posting/cash recovery and independent finance completion controls. Audited hold/stale-receipt resolution, actual recovery/refunds, fees and real-provider policy gates remain |
 | D | Full cancellation, physical custody/returns, actual refunds/disputes, safe shared-route recovery | Planned; return/loss allocation review required |
 | E | Scoped rider limits, Cairo settlement periods, immutable reports/remittances | Planned |
 | F | Device journeys, provider coverage, privacy/security/backup/restore and signed pilot gates | Planned; Android/provider/owner gates remain |
 | G | Integrated journeys, RTL/permissions/financial regression and implemented-versus-blocked readiness matrix | Incremental checks recorded; final integrated readiness pending |
+
+D1a/D1b are technical increment IDs for connected synthetic cart quote previews; they do not mark master Slice D cancellation/returns complete. PR41 backend CI/Flutter are green; current typed customer preview contract/evidence: [CUSTOMER_QUOTE_PREVIEW_CLIENT.md](CUSTOMER_QUOTE_PREVIEW_CLIENT.md). Upfront per-branch funding/quote-bound checkout and remaining C–G stay explicit.
 
 ## Decisions and dependencies
 

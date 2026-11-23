@@ -1,3 +1,5 @@
+import 'customer_quote_preview.dart';
+
 import 'package:tayarak_api/customer_funding_screen.dart';
 import 'package:tayarak_api/notifications_screen.dart';
 import 'package:tayarak_api/chat_screen.dart';
@@ -743,6 +745,22 @@ class _CustomerCartState extends State<CustomerCart> with ApiWork {
                     'التوصيل لسه مش محسوب. مفيش إجمالي نهائي أو تأكيد شراء قبل مراجعة السعر والعنوان ووسيلة التوصيل.',
                   ),
                   const SizedBox(height: 16),
+                  OutlinedButton.icon(
+                    onPressed:
+                        busy ||
+                            cart!.lines.any(
+                              (l) => !l.available || l.priceChanged,
+                            )
+                        ? null
+                        : () => Navigator.of(context).push(
+                            MaterialPageRoute<void>(
+                              builder: (_) =>
+                                  CustomerQuotePreview(api: widget.api),
+                            ),
+                          ),
+                    icon: const Icon(Icons.delivery_dining),
+                    label: const Text('مراجعة التوصيل التجريبي'),
+                  ),
                   const FilledButton(
                     onPressed: null,
                     child: Text('تأكيد الطلب غير مفعّل حاليًا'),
