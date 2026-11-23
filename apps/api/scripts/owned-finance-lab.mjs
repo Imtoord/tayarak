@@ -1,0 +1,114 @@
+import 'reflect-metadata';
+import '../dist/env.js';
+import { NestFactory } from '@nestjs/core';
+import { PrismaClient } from '@prisma/client';
+import { randomBytes, randomUUID } from 'node:crypto';
+import { mkdir, readFile, unlink, writeFile } from 'node:fs/promises';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { AppModule } from '../dist/app.module.js';
+import { RoadRouting } from '../dist/logistics/routing.js';
+import { hashPassword, hashToken } from '../dist/identity/password.js';
+import { clientOrigins } from '../dist/client-origins.js';
+import { financeLabTarget, openOwnedFinanceSchema } from './owned-finance-schema.mjs';
+
+const options = { allow: process.env.ALLOW_SYNTHETIC_FINANCE_LAB === 'true', developmentUrl: process.env.DATABASE_URL, testUrl: process.env.TEST_DATABASE_URL };
+financeLabTarget(options); // No filesystem/database side effect before explicit gates.
+const port = Number(process.env.FINANCE_LAB_PORT ?? 3003);
+if (!Number.isInteger(port) || port < 1024 || port > 65535) throw new Error('Invalid finance lab port');
+const root = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
+const file = resolve(root, '.local/owned-finance-lab.json'), runId = randomUUID();
+let lab, db, app, cleanupPromise, markerOwned = false, ready = false;
+const credentials = {}, tokens = new Map();
+function cleanup() {
+  // Every concurrent stop awaits the same cleanup before any process.exit.
+  return cleanupPromise ??= (async () => {
+    ready = false;
+    if (app) await app.close();
+    if (db) await db.$disconnect();
+    if (lab) await lab.close();
+    if (markerOwned) {
+      const marker = JSON.parse(await readFile(file, 'utf8'));
+      if (marker.runId !== runId) throw new Error('Finance lab marker changed; preserved for review');
+      await unlink(file);
+    }
+  })();
+}
+async function actor(label, role, credentialName) {
+  const password = randomBytes(24).toString('hex');
+  const phone = '+1999' + String(BigInt('0x' + randomBytes(5).toString('hex'))).padStart(10, '0').slice(-10);
+  const row = await db.user.create({ data: { phone, passwordHash: await hashPassword(password), displayName: `${label} • تجريبي`, role } });
+  credentials[credentialName] = { phone, password };
+  const token = randomBytes(32).toString('base64url'); tokens.set(row.id, token);
+  await db.authSession.create({ data: { userId: row.id, tokenHash: hashToken(token), expiresAt: new Date(Date.now() + 3600000) } });
+  return row;
+}
+async function api(actor, path, method = 'GET', body) {
+  const result = await fetch(`http://127.0.0.1:${port}/api${path}`, { method,
+    headers: { Authorization: `Bearer ${tokens.get(actor.id)}`, 'Content-Type': 'application/json', 'Idempotency-Key': randomUUID() },
+    ...(body === undefined ? {} : { body: JSON.stringify(body) }), signal: AbortSignal.timeout(12000) });
+  if (!result.ok) throw new Error(`Owned finance lab seed rejected (${result.status})`);
+  return result.json();
+}
+try {
+  await mkdir(resolve(root, '.local'), { recursive: true });
+  await writeFile(file, JSON.stringify({ runId, mode: 'STARTING_OWNED_FINANCE_LAB' }), { flag: 'wx', mode: 0o600 }); markerOwned = true;
+  lab = await openOwnedFinanceSchema(options);
+  process.env.DATABASE_URL = lab.databaseUrl;
+  process.env.NODE_ENV = 'test';
+  for (const name of ['PHASE2_TEST_CHECKOUT', 'FINANCE_SANDBOX_ENABLED', 'FINANCE_SANDBOX_WRITES_ENABLED', 'CUSTOMER_SANDBOX_JOURNEY_ENABLED']) process.env[name] = 'true';
+  for (const name of ['FINANCE_SANDBOX_MOCK_PROVIDER_ENABLED', 'FINANCE_SANDBOX_OUTGOING_ENABLED', 'DISPATCH_WORKER_ENABLED', 'LOGISTICS_DISPATCH_ENABLED', 'ROUTE_GEOMETRY_ENABLED', 'CHAT_SANDBOX_ENABLED']) process.env[name] = 'false';
+  process.env.FINANCE_SANDBOX_MOCK_HMAC_KEY = '';
+  process.env.GRAPHHOPPER_API_KEY = '';
+  process.env.ROUTES_PROVIDER = 'disabled';
+  db = new PrismaClient();
+  app = await NestFactory.create(AppModule, { logger: false });
+  app.get(RoadRouting).provider = { matrix: async (points, vehicle) => {
+    const seconds = points.map(a => points.map(b => a.lat === b.lat && a.lng === b.lng ? 0 : 60));
+    return { seconds, meters: seconds.map(row => row.map(n => n * 5)), provider: 'SYNTHETIC_FINANCE_LAB_NOT_ROADS', profile: `lab-${vehicle}`, isMock: true, obtainedAt: Date.now() };
+  } };
+  app.enableCors({ origin: clientOrigins('http://127.0.0.1:3000,http://localhost:3000,http://127.0.0.1:3002,http://localhost:3002,http://127.0.0.1:3100,http://localhost:3100'), credentials: false, allowedHeaders: ['Authorization', 'Content-Type', 'Idempotency-Key'] });
+  const server = app.getHttpAdapter().getInstance();
+  server.get('/__owned-finance-lab/status', (request, response) => {
+    if (request.headers['x-demo-control'] !== runId) return response.status(403).end();
+    return response.json({ runId, schema: lab.schema, ready, mode: 'SYNTHETIC_OWNED_FINANCE_SCHEMA_ONLY', providerSending: false });
+  });
+  server.post('/__owned-finance-lab/stop', (request, response) => {
+    if (request.headers['x-demo-control'] !== runId) return response.status(403).end();
+    response.status(202).end();
+    setTimeout(() => void cleanup().then(() => process.exit(0)).catch(() => { console.error('Finance lab cleanup requires ownership review; no broad reset attempted.'); process.exit(1); }), 50);
+  });
+  await app.listen(port, '127.0.0.1');
+  const region = await db.region.create({ data: { name: 'مختبر مالي مصطنع • ليست خدمة حقيقية', slug: `owned-finance-${runId}` } });
+  const admin = await actor('إدارة المختبر', 'ADMIN', 'admin'), customer = await actor('عميل المختبر', 'CUSTOMER', 'customer');
+  const merchant = await actor('محل المختبر', 'MERCHANT', 'merchant');
+  const finance = await actor('مراجع مالي', 'FINANCE', 'finance'), reviewer = await actor('مراجع مالي مستقل', 'FINANCE', 'independentFinance');
+  for (const row of [admin, finance, reviewer]) await db.regionMembership.create({ data: { userId: row.id, regionId: region.id } });
+  const products = [];
+  for (let i = 0; i < 2; i++) {
+    const vendor = await db.vendor.create({ data: { name: `محل مصطنع ${i + 1}`, category: 'GROCERY' } });
+    const branch = await db.vendorBranch.create({ data: { vendorId: vendor.id, regionId: region.id, label: vendor.name, addressText: 'عنوان مصطنع فقط', latitude: 27.002 + i * .002, longitude: 31.002 + i * .002, readyInSeconds: 0 } });
+    await db.branchMembership.create({ data: { userId: merchant.id, branchId: branch.id } });
+    products.push(await db.product.create({ data: { branchId: branch.id, name: `منتج مصطنع ${i + 1} • مش للبيع`, pricePiasters: 101 + i * 100, stockQuantity: 100, isApproved: true, weightGrams: 100, volumeCm3: 100, cargoClass: 'GENERAL' } }));
+  }
+  const policy = { expectedVersion: 0, maxOrders: 3, maxWeightGrams: 10000, maxVolumeCm3: 10000, cargoClasses: ['GENERAL'], incompatibleCargoPairs: [], maxCashPiasters: 100000, maxDetourSeconds: 3600, maxDetourBps: 10000, maxReadyWaitSeconds: 300, maxDeliverySeconds: 7200, offerTtlSeconds: 300, groupSize: 2, quoteTtlSeconds: 300, locationMaxAgeSeconds: 300, routeMaxAgeSeconds: 300, reason: 'Synthetic lab policy only' };
+  for (const vehicle of ['BICYCLE', 'MOTORCYCLE', 'TUKTUK', 'CAR']) {
+    await api(admin, `/admin/regions/${region.id}/vehicles/${vehicle}/policy`, 'PUT', policy);
+    await api(admin, `/admin/regions/${region.id}/vehicles/${vehicle}/tariffs`, 'POST', { basePiasters: 1000, perStartedKmPiasters: 100, extraPickupPiasters: 100, minPiasters: 1000, commissionBps: 2000, reason: 'Synthetic lab prices only' });
+  }
+  let cart = await api(customer, '/cart', 'POST', { regionId: region.id });
+  for (const p of products) cart = await api(customer, `/cart/items/${p.id}`, 'PUT', { qty: 1, expectedVersion: cart.version });
+  const destination = { destinationText: 'نقطة تجريبية أ • عنوان مصطنع للتجربة فقط', destinationLat: 27.008, destinationLng: 31.008 };
+  const quote = await api(customer, '/customer/sandbox-journey/quotes', 'POST', { cartVersion: cart.version, vehicleType: 'MOTORCYCLE', ...destination, locationConsent: true });
+  const order = await api(customer, '/orders', 'POST', { cartVersion: cart.version, quoteId: quote.id, ...destination });
+  cart = await api(customer, '/cart');
+  for (const p of products) cart = await api(customer, `/cart/items/${p.id}`, 'PUT', { qty: 1, expectedVersion: cart.version });
+  await writeFile(file, JSON.stringify({ runId, schema: lab.schema, regionId: region.id, orderId: order.id, apiOrigin: `http://127.0.0.1:${port}`, mode: 'SYNTHETIC_OWNED_FINANCE_SCHEMA_ONLY', providerSending: false, credentials }, null, 2), { mode: 0o600 });
+  ready = true;
+  console.log(`OWNED SYNTHETIC FINANCE LAB ready on loopback port ${port}; fixture logins in .local/owned-finance-lab.json. Consent/unverified claims only; bank proof, sending and real money disabled. Stop removes only this nonce-owned schema.`);
+  for (const signal of ['SIGINT', 'SIGTERM']) process.once(signal, () => void cleanup().then(() => process.exit(0)).catch(() => { console.error('Finance lab cleanup requires ownership review; no broad reset attempted.'); process.exit(1); }));
+} catch {
+  console.error('Owned finance lab setup failed; no external provider was called.');
+  try { await cleanup(); } catch { console.error('Finance lab recovery required; preserve its marker and do not reset public data.'); }
+  process.exitCode = 1;
+}
