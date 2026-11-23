@@ -1,6 +1,6 @@
 # Master execution status
 
-Current verified main: `f880d76` includes PRs #1–#3 and #5–#9. Continue B2c–G through [autonomous tracker](AUTONOMOUS_EXECUTION.md); older base/test statements below are historical, not current pending-merge claims.
+Current verified main: `1fadc00` includes PRs #1–#3, #5–#9 and #10–#25. PR26 onward remain stacked review increments; continue remaining C–G through [autonomous tracker](AUTONOMOUS_EXECUTION.md); older base/test statements below are historical, not current pending-merge claims.
 
 Base: main `16c3538` (2026-11-21). Phase 3 is merged; PLANS previously still described its review branch. Read-only baseline: Nest/Prisma backend with three migrations and real HTTP/PostgreSQL tests; Next admin static shell; customer/rider README placeholders. No mobile SDK projects, maps, chat or payment implementation. Existing routing returns matrices, not drawable road geometry.
 
@@ -10,10 +10,11 @@ Base: main `16c3538` (2026-11-21). Phase 3 is merged; PLANS previously still des
 |---|---|---|
 | A | RTL Flutter home combining both supplied references; rider map/offers; Next MapLibre simulation; shared synthetic fixture; build/analyze/test and rendered evidence | A1 demo + A2 authorized Directions + B1 connected maps implemented; live provider/device checks pending |
 | B | Authenticated browse/cart/order/preparation, scoped chat, notifications; cross-order access tests | B1/B2 sandbox connected journeys, chat interfaces, scoped moderation/retention and persisted typed notices implemented in stacked review; real push/device/production readiness remain |
-| C | Per-vendor payment arrangements, append-only balanced ledger and sandbox reconciliation; scenario matrix | C1–C3g6b2 sandbox intent/consent/claims, canonical incoming flows, finance/native portals, immutable outgoing controls/outcomes in stacked review; C3g6b3 quarantine in stacked review; C3g6c1 independent beneficiary metadata/ack backend under final verification; client receipt controls/outgoing posting, fees and real-provider policy gates pending |
+| C | Per-vendor payment arrangements, append-only balanced ledger and sandbox reconciliation; scenario matrix | Incoming canonical direct confirmation merged through PR25. PR26–38 stack Rider/platform collection, outgoing controls/evidence/quarantine/beneficiary clients, canonical sandbox posting/cash recovery and independent finance completion controls. Audited hold/stale-receipt resolution, actual recovery/refunds, fees and real-provider policy gates remain |
 | D | Full cancellation, physical custody/returns, actual refunds/disputes, safe shared-route recovery | Planned; return/loss allocation review required |
 | E | Scoped rider limits, Cairo settlement periods, immutable reports/remittances | Planned |
-| F | Device journeys, provider coverage, privacy/security/backup/restore and signed pilot gates | Planned |
+| F | Device journeys, provider coverage, privacy/security/backup/restore and signed pilot gates | Planned; Android/provider/owner gates remain |
+| G | Integrated journeys, RTL/permissions/financial regression and implemented-versus-blocked readiness matrix | Incremental checks recorded; final integrated readiness pending |
 
 ## Decisions and dependencies
 
