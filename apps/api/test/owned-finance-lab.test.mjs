@@ -15,7 +15,9 @@ async function counts() {
   const result = {};
   for (const [label, url] of [['dev', options.developmentUrl], ['test', options.testUrl]]) {
     const db = new PrismaClient({ datasourceUrl: url });
-    try { result[label] = await Promise.all(models.map(m => db[m].count())); } finally { await db.$disconnect(); }
+    // One consistent public snapshot on one connection avoids a cold pool burst
+    // during lab shutdown; every table/count assertion remains mandatory.
+    try { result[label] = await db.$transaction(models.map(m => db[m].count()), { isolationLevel: 'RepeatableRead' }); } finally { await db.$disconnect(); }
   }
   return result;
 }
