@@ -2,7 +2,7 @@
 import { useRef, useState } from 'react';
 import { ApiError, WebSession, egp } from './web-session.mjs';
 import { usePortalTask } from './portal-task';
-type Claim={id:string;flow:string;amountPiasters:number;createdAt:string;state:string;version:number;canAcknowledge?:boolean;acknowledgedByMerchant?:boolean};
+type Claim={id:string;flow:string;amountPiasters:number;createdAt:string;state:string;version:number;canAcknowledge?:boolean;acknowledgedByMerchant?:boolean;acknowledgedByPayee?:boolean};
 type Page={items:Claim[];nextBefore:string|null};
 type Command={key:string;id:string;action:"review"|"acknowledgement";body:{state?:string;expectedVersion:number;amountPiasters?:number;acknowledge?:boolean}};
 const states:Record<string,string>={SUBMITTED:'مطالبة غير متحققة',VERIFICATION_PENDING:'بانتظار تحقق مستقل',REJECTED:'مرفوضة',WITHDRAWN:'مسحوبة',CONFIRMED:'مؤكدة تجريبيًا • مش دفع حقيقي'};
@@ -22,14 +22,14 @@ export default function FundingClaims({session,expired,intentId,vendorOrderId,re
  };
  const reviewClaim=(claim:Claim,state:string)=>void run(async()=>{if(pending.current)return;pending.current={key:crypto.randomUUID(),id:claim.id,action:"review",body:{state,expectedVersion:claim.version}};await send();});
  const acknowledge=(claim:Claim)=>void run(async()=>{if(pending.current||ackConsent!==claim.id)return;pending.current={key:crypto.randomUUID(),id:claim.id,action:"acknowledgement",body:{expectedVersion:claim.version,amountPiasters:claim.amountPiasters,acknowledge:true}};await send();});
- return <section className="offer-card" aria-label="مطالبات البضاعة التجريبية"><h3>مطالبات البضاعة التجريبية</h3><p>عرض تجريبي. المطالبة وإقرار المحل وحدهم مش تأكيد دفع. التأكيد التجريبي المستقل لا ينفذ تحويل حقيقي أو يثبت تسليم البضاعة.</p>
+ return <section className="offer-card" aria-label="مطالبات البضاعة التجريبية"><h3>مطالبات البضاعة التجريبية</h3><p>عرض تجريبي. المطالبة وإقرار المستلم وحدهم مش تأكيد دفع. تحصيل المنصة التزام بضاعة منفصل ومش إذن صرف. التأكيد التجريبي المستقل لا ينفذ تحويل حقيقي أو يثبت تسليم البضاعة.</p>
  <button disabled={busy||uncertain} onClick={()=>void run(async()=>{setPage(null);setNotice('');await load();})}>تحديث المطالبات المصرح بيها</button>
  {busy&&<p role="status">جاري التحقق والتحديث…</p>}{error&&<p role="alert" className="portal-error">{error}</p>}{notice&&<p role="status">{notice}</p>}
  {uncertain&&<div className="portal-error"><p>النتيجة مش مؤكدة. أعد تأكيد نفس الإجراء بنفس المفتاح. لو غيّرت السجل أو قفلت الصفحة، حدّث المطالبات قبل أي إجراء جديد.</p><button disabled={busy} onClick={()=>void run(send)}>إعادة تأكيد نفس الإجراء</button></div>}
  {page&&!page.items.length&&<p>مفيش مطالبات ظاهرة في الصفحة دي.</p>}
  {page?.items.map(claim=><article className="finance-journal" key={claim.id}><h4>{flows[claim.flow]??'اتجاه تحت المراجعة'} • <bdi>{egp(claim.amountPiasters)}</bdi></h4><p>{states[claim.state]??'حدّث الحالة'} • نسخة {claim.version}</p><p>القاهرة: {new Intl.DateTimeFormat('ar-EG',{timeZone:'Africa/Cairo',dateStyle:'short',timeStyle:'short'}).format(new Date(claim.createdAt))}</p>
- {claim.acknowledgedByMerchant&&<p>إقرار المحل مسجل • مش تأكيد دفع مستقل</p>}
- {claim.canAcknowledge&&<div className="portal-controls"><label><input type="checkbox" checked={ackConsent===claim.id} disabled={busy||uncertain} onChange={e=>setAckConsent(e.target.checked?claim.id:null)}/>أقر باستلام مبلغ المطالبة المعروض في تجربة الـsandbox فقط. ده مش تحويل أو تأكيد بنكي.</label><button disabled={busy||uncertain||ackConsent!==claim.id} onClick={()=>acknowledge(claim)}>تسجيل إقرار المحل التجريبي</button></div>}
+ {(claim.acknowledgedByPayee||claim.acknowledgedByMerchant)&&<p>إقرار المستلم مسجل • مش تأكيد دفع مستقل</p>}
+ {claim.canAcknowledge&&<div className="portal-controls"><label><input type="checkbox" checked={ackConsent===claim.id} disabled={busy||uncertain} onChange={e=>setAckConsent(e.target.checked?claim.id:null)}/>أقر باستلام مبلغ المطالبة المعروض {claim.flow==='CUSTOMER_TO_PLATFORM'?'للمنصة':'للمحل'} في التجربة فقط. ده مش تحويل أو تأكيد بنكي.</label><button disabled={busy||uncertain||ackConsent!==claim.id} onClick={()=>acknowledge(claim)}>{claim.flow==='CUSTOMER_TO_PLATFORM'?'تسجيل إقرار استلام المنصة التجريبي':'تسجيل إقرار المحل التجريبي'}</button></div>}
  {review&&['SUBMITTED','VERIFICATION_PENDING'].includes(claim.state)&&<div className="portal-controls">{claim.state==='SUBMITTED'&&<button disabled={busy||uncertain} onClick={()=>reviewClaim(claim,'VERIFICATION_PENDING')}>بدء مراجعة مستقلة</button>}<button disabled={busy||uncertain} onClick={()=>reviewClaim(claim,'REJECTED')}>تسجيل رفض المطالبة</button></div>}</article>)}
  {page?.nextBefore&&<button disabled={busy||uncertain} onClick={()=>void run(()=>load(true))}>مطالبات أقدم</button>}
  </section>;
