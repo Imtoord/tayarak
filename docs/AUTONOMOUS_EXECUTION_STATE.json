@@ -171,7 +171,8 @@
       "url": "https://github.com/Imtoord/tayarak/pull/40",
       "head": "codex/c5b-finance-review-client",
       "base": "codex/c5a-finance-exception-review"
-    }
+    },
+    "https://github.com/Imtoord/tayarak/pull/41"
   ],
   "pr_discovery_note": "Refetched main1fadc00 includes explicit merge commits10–25 and identical tree to PR25 checkpoint9fd1534. PR26+ remain stacked review work. No automatic merge performed.",
   "last_test_results": {
@@ -582,7 +583,7 @@
   "automatic_merge": false,
   "next_branch": "codex/d1b-customer-quote-preview",
   "updated_at": "2026-11-23",
-  "review_branch": "codex/c3g6c2-beneficiary-clients",
+  "review_branch": "codex/d1a-sandbox-quote-contract",
   "merged_pull_requests_verified": [
     10,
     11,
