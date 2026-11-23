@@ -27,3 +27,7 @@ Prefer a forward correction. Any rollback requires consumers disabled, backup/ch
 Real isolated-schema HTTP/PostgreSQL tests cover exact platform liability/journal accounts; no payouts/revenue; independent current finance acknowledgement and confirmation; self-confirmation denial; foreign/revoked grants and wrong payee signatures; concurrent overcollection; cancellation/withdrawal; and full platform collection after a partial rider advance without offsetting either obligation. Full regression/final build/cleanup counts are in AUTONOMOUS_EXECUTION. Native clients are unchanged from C3g3; no new Android/browser/real-provider verification is implied.
 
 Next C3g5 must create immutable outgoing instructions on the server with exact beneficiary binding, reserved available platform funds, versioned independent approval, signed mock execution receipts, beneficiary acknowledgement, unique replay/atomic journals, cancellation/hold/failure/partial-payment races and no payer-claim shortcut. Then fees/commission/refund/custody workflows and remaining C–G. Real marketplace custody/PSP/KYC/legal and owner launch gates remain separate and off.
+
+## C3g5 follow-up
+
+Server-created immutable outgoing instructions now support exact beneficiary/fund reservations and independent versioned review, with technical20-minute expiry and no execution or money posting. See [SANDBOX_OUTGOING_INSTRUCTIONS.md](SANDBOX_OUTGOING_INSTRUCTIONS.md). Separate execution-start/outcome/beneficiary verification remains mandatory before any payout capability.

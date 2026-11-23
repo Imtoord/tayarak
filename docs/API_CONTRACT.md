@@ -85,3 +85,7 @@ C3g3 extends acknowledgement to the exact current RIDER payee for CUSTOMER_TO_RI
 ## Sandbox platform collection
 
 C3g4 extends existing acknowledgement/confirmation routes to CUSTOMER_TO_PLATFORM with separate current finance actors, exact signed synthetic platform identity and an independent goods-collection cap. Verified sandbox receipts remain PLATFORM goods liabilities; no outgoing instruction or automatic payout. Projection claimWorkflow is CANONICAL_SANDBOX_INCOMING_ONLY. Details/migration15/rollback: [SANDBOX_PLATFORM_COLLECTION.md](SANDBOX_PLATFORM_COLLECTION.md).
+
+## Sandbox outgoing instruction reservations
+
+C3g5 adds scoped finance GET/POST /api/finance/arrangements/:id/instructions and POST /api/finance/instructions/:id/review. These reserve canonical funds for a server-derived beneficiary and independently review an immutable proposal; executable and verifiedFunds remain false. No transfer/journal/provider execution. Exact bodies, expiry/replay/authority/rollback constraints and migrations16–18: [SANDBOX_OUTGOING_INSTRUCTIONS.md](SANDBOX_OUTGOING_INSTRUCTIONS.md).
