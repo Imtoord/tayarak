@@ -5,6 +5,7 @@ import { AuthRequest, Principal } from '../identity/identity';
 import { object, text } from '../validation';
 import { assertSandboxFinance } from './gate';
 import { authorizeInstructionIntent } from './instruction-scope';
+import { sandboxOutgoingReady } from './sandbox-outgoing-provider';
 
 type Tx = Prisma.TransactionClient;
 /** Diagnostic snapshot only. No token, reservation release or posting authority.
@@ -73,7 +74,7 @@ export class OutgoingPostingAssessments {
     assessedAt:facts.assessed_at,prerequisitesSatisfied:reasons.length===0,reasons,
     platformFundsPiasters:amountsReliable?Number(facts.funds):null,beneficiaryDuePiasters:amountsReliable?Number(due):null,otherReservationsPiasters:amountsReliable?Number(facts.reserved):null,
     availableForAttemptPiasters:amountsReliable?Number(available<0n?0n:available):null,
-    isSandbox:true,verifiedFunds:false,financialPosting:false,canPost:false,outgoingPostingImplemented:true,providerRequestSent:false};
+    completionEnabled:sandboxOutgoingReady(),isSandbox:true,verifiedFunds:false,financialPosting:false,canPost:false,outgoingPostingImplemented:true,providerRequestSent:false};
   },{isolationLevel:'RepeatableRead'});
   await this.scope(this.db,user,id); return result;
  }

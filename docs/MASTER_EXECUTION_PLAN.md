@@ -31,6 +31,8 @@ Base: main `16c3538` (2026-11-21). Phase 3 is merged; PLANS previously still des
 
 ## Launch blockers
 
+C3g6c4 connects [independent finance completion controls](FINANCE_COMPLETION_CLIENT.md), strict current assessment display, explicit consent and one exact uncertain-command retry. No sender/live funds or new schema; PR37 backend/Flutter CI green at70919e6. Next audited reconciliation/returns/custody/fees/settlement and remaining C–G.
+
 C3g6c3b implements [atomic canonical signed-mock outgoing accounting](SANDBOX_CANONICAL_OUTGOING_POSTING.md), exact original-Rider historical recovery, current principal/reservation guards and late-conflict holds without deleting posted history. Rider operational version fences stale cash/dispatch decisions. No actual sender or live funds. Next connected independent finance completion controls and remaining C–G; exact final checks are in the autonomous tracker.
 
 C3g6c3a adds [read-only outgoing posting prerequisites](SANDBOX_OUTGOING_POSTING_ASSESSMENT.md): current independent reader/beneficiary/proof and canonical funds/reservation diagnostics, no money writes or execution token. PR35 checkpoint200deb5 backend45079497833/Flutter45079497865 both green. Next C3g6c3b atomic canonical outgoing completion and original Rider cash recognition, followed by remaining C–G.

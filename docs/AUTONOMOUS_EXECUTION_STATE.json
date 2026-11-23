@@ -1,7 +1,7 @@
 {
   "last_verified_main_sha": "1fadc0011ca0c39408db809c57e9d0304f5860a5",
-  "active_phase": "C3g6c3b atomic signed-mock outgoing posting and original Rider recovery",
-  "active_task": "C3g6c3b complete in PR37; verify CI and continue C3g6c4 connected independent finance completion controls",
+  "active_phase": "C3g6c4 connected independent finance completion controls",
+  "active_task": "C3g6c4 final validation passed; publish PR38 then continue audited reconciliation/returns/custody/fees/settlement and remaining C–G",
   "completed_tasks": [
     "Phases 1-3",
     "A1 reference-based apps and demo maps",
@@ -36,7 +36,8 @@
     "Interposed finance correctness fix: technical monotonic intent fence forces stale serializable writes to retry across READ COMMITTED financial/custody changes; deterministic repro fails before/passes after; money history unchanged",
     "C3g6c2 connected scoped merchant receipt panel, typed original-Rider historical receipt screen/link, explicit consent and exact uncertain retry, strict metadata/money/state/time/page validation and private-data disposal; no outgoing posting",
     "C3g6c3a scoped read-only outgoing posting prerequisite assessment: exact current proof/receipt/beneficiary/independent reviewer, canonical principal and partial reservations, explicit holds, historical Rider/cancellation and fresh reader authority; no writes or execution token",
-    "C3g6c3b canonical signed-mock outgoing receipt/transfer/balanced journal/EXECUTED state, exact independent current authority and funds, same-Rider historical recovery and late-conflict holds, operational Rider cash snapshot fence;294 distinct tests +14 final overlapping finance cases and79 running checks passed; no sender/live funds"
+    "C3g6c3b canonical signed-mock outgoing receipt/transfer/balanced journal/EXECUTED state, exact independent current authority and funds, same-Rider historical recovery and late-conflict holds, operational Rider cash snapshot fence;294 distinct tests +14 final overlapping finance cases and79 running checks passed; no sender/live funds",
+    "C3g6c4 connected independent finance completion controls: strict actor/role/attempt-bound read models, current flag hint, explicit independent consent, one frozen uncertain command and privacy/success-refresh/disposal/parallel guards;9 new Node cases, full264 root passed; no sender/live money"
   ],
   "pending_tasks": [
     {
@@ -76,7 +77,7 @@
     "Real OTP/FCM/SMS/hosting/signing secrets and owner launch approval"
   ],
   "last_completed_commit": "525ee6d5886d6132fb39ab7c7206fefaca14f438",
-  "active_branch": "codex/c3g6c3b-canonical-outgoing",
+  "active_branch": "codex/c3g6c4-finance-completion-client",
   "open_pull_requests": [
     {
       "number": 26,
@@ -332,7 +333,33 @@
       "fresh_browser_android_wasm": "not executed; no runtime device/actual-provider claim",
       "diff_whitespace": "Staged diff found one extra EOF blank line in already-applied migration27, retained byte-for-byte under immutable migration policy; all other staged paths pass diff --check. No functional/test failure."
     },
-    "PR37_CI": "pending after feature525ee6d"
+    "PR37_CI": {
+      "commit": "70919e6f46a30ce8406eb5d21173812aed4c0486",
+      "backend": 45148435451,
+      "flutter": 45148435344,
+      "conclusion": "success"
+    },
+    "C3g6c4": {
+      "web": 26,
+      "new_web": 9,
+      "evidence": "all actual Node web tests passed including frozen uncertainty/known-commit refresh/privacy/gates/consent",
+      "api_build": "passed",
+      "admin_build": "passed",
+      "workspace_lint": "passed",
+      "full_root": {
+        "api_provider_postgres": 230,
+        "domain": 8,
+        "web": 26,
+        "fresh_total": 264,
+        "skipped": 0
+      },
+      "native": "unchanged; PR37 fresh39 +both release JS web builds/all3 analyzers, not rerun here",
+      "schema_dependencies": "unchanged;28 migrations from PR37",
+      "smoke": 79,
+      "money_boundary": "same guarded signed-mock accounting only; no sender/live funds",
+      "cumulative_with_unchanged_native": 303,
+      "cleanup": "owned API/Next stopped/cleaned;17 public finance/control/technical tables zero bothDBs, scratch0/no marker"
+    }
   },
   "next_action": "After publishing/CI C3g6c2, implement exact current independent-finance canonical outgoing completion from stored provider success + beneficiary acknowledgement: atomic transfer/journal/final receipt/event, original Rider recovery/cash and unbound-proof recognition, late conflict/cancellation/current permission/idempotency tests and truthful read/client status. No provider sending, actual funds, merge/deploy",
   "last_checkpoint_utc": "2026-11-22T22:42:11.832720+00:00",
