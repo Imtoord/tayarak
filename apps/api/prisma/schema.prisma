@@ -145,6 +145,8 @@ model Region {
 }
 
 model User {
+  custodyActorEvents SandboxCustodyEvent[] @relation("CustodyActor")
+  custodyRiderUserEvents SandboxCustodyEvent[] @relation("CustodyRiderUser")
   id String @id @default(cuid())
   phone String @unique
   displayName String
@@ -188,6 +190,7 @@ model Vendor {
 }
 
 model VendorBranch {
+  custodyEvents SandboxCustodyEvent[]
   id String @id @default(cuid())
   vendorId String
   vendor Vendor @relation(fields: [vendorId], references: [id])
@@ -225,6 +228,7 @@ model Product {
 }
 
 model Rider {
+  custodyEvents SandboxCustodyEvent[]
   id String @id @default(cuid())
   userId String @unique
   user User @relation(fields: [userId], references: [id])
@@ -273,6 +277,7 @@ model PricingRule {
 }
 
 model Order {
+  custodyEvents SandboxCustodyEvent[]
   id String @id @default(cuid())
   customerId String
   customer User @relation(fields: [customerId], references: [id])
@@ -316,6 +321,7 @@ model Order {
 }
 
 model VendorOrder {
+  custodyEvents SandboxCustodyEvent[]
   id String @id @default(cuid())
   orderId String
   order Order @relation(fields: [orderId], references: [id])
@@ -649,6 +655,7 @@ model DispatchOffer {
 }
 
 model DispatchRoute {
+  custodyEvents SandboxCustodyEvent[]
   id String @id @default(cuid())
   riderId String @unique
   rider Rider @relation(fields: [riderId], references: [id], onDelete: Restrict)
@@ -660,6 +667,7 @@ model DispatchRoute {
 }
 
 model DispatchAssignment {
+  custodyEvents SandboxCustodyEvent[]
   id String @id @default(cuid())
   orderId String @unique
   order Order @relation(fields: [orderId], references: [id], onDelete: Restrict)
@@ -747,6 +755,7 @@ model ChatNotice {
 
 // Sandbox-only foundations. No payment API/provider/production workflow enabled.
 model SandboxFundingIntent {
+  custodyEvents SandboxCustodyEvent[]
   id String @id @default(cuid())
   vendorOrderId String @unique
   vendorOrder VendorOrder @relation(fields: [vendorOrderId], references: [id], onDelete: Restrict)
@@ -1027,4 +1036,43 @@ model SandboxFundingOutgoingConflict {
  recordedAt DateTime @default(now()) @db.Timestamptz(3)
  @@index([attemptId])
  @@index([observationId])
+}
+
+// Owned synthetic initial handover history. Phase D3e stores merchant
+// declarations only; Rider acknowledgements remain blocked by the DB guard.
+model SandboxCustodyEvent {
+ id String @id @default(cuid())
+ protocolVersion Int @default(1)
+ version Int
+ kind String
+ orderId String
+ order Order @relation(fields: [orderId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+ vendorOrderId String
+ vendorOrder VendorOrder @relation(fields: [vendorOrderId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+ merchantBranchId String
+ merchantBranch VendorBranch @relation(fields: [merchantBranchId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+ riderId String
+ rider Rider @relation(fields: [riderId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+ riderUserId String
+ riderUser User @relation("CustodyRiderUser", fields: [riderUserId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+ assignmentId String
+ assignment DispatchAssignment @relation(fields: [assignmentId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+ assignmentAcceptedAt DateTime @db.Timestamptz(3)
+ routeId String
+ route DispatchRoute @relation(fields: [routeId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+ routeVersion Int
+ vendorOrderVersion Int
+ intentId String
+ intent SandboxFundingIntent @relation(fields: [intentId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+ actorId String
+ actor User @relation("CustodyActor", fields: [actorId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+ actorRole String
+ declarationId String? @unique
+ declaration SandboxCustodyEvent? @relation("CustodyDeclaration", fields: [declarationId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+ acknowledgements SandboxCustodyEvent[] @relation("CustodyDeclaration")
+ occurredAt DateTime @default(dbgenerated("transaction_timestamp()")) @db.Timestamptz(3)
+ createdTransactionId BigInt @default(dbgenerated("txid_current()"))
+ @@unique([vendorOrderId, version])
+ @@index([orderId, occurredAt, id])
+ @@index([riderId, occurredAt, id])
 }

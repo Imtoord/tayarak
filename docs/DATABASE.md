@@ -81,3 +81,9 @@ SUPPORT and FINANCE also require region grants, but have no operational order pe
 Login uses E.164 phone plus password, asynchronous salted scrypt (N=32768, r=8, p=1), and an 8-hour opaque random bearer token. Only SHA-256 token fingerprints are persisted; logout removes the session. Each request reloads the current role, active state and object grants. Send tokens using Authorization headers over HTTPS outside local development; do not put tokens in URLs or browser localStorage. Authentication responses use `Cache-Control: no-store`.
 
 Login is limited to 10 attempts/minute per direct socket IP, including malformed input. This limiter is in-memory, suitable for a single local API instance; production requires a shared limiter, account abuse controls, TLS termination, MFA for privileged users and an explicit trusted-proxy policy. Spoofed forwarding headers do not change the IP used by the current server.
+
+## D3e owned declaration storage (migrations30–31)
+
+Apply current migrations before the new API binary: dispatch custody guards query the new table.30 adds immutable, nonce-owned-synthetic-only merchant declaration history and all-funding-mode identity fences;31 fixes native transaction-clock default representation without changing stored facts or checksum30. Both local DBs were migrated with zero drift. No physical ACK endpoint exists. Rollback preserves rows and guards; use forward fixes and a compatible reviewed application, never delete immutable custody history. Scope/verification: [SANDBOX_CUSTODY_STORAGE.md](SANDBOX_CUSTODY_STORAGE.md).
+
+Migrations30/31 were first applied with CRLF bytes. Per-file `.gitattributes` exceptions retain those exact applied bytes (and allow CR-at-EOL while retaining other whitespace checks); the general LF migration rule remains for future migrations. Staged Git blobs must hash exactly like both databases, not merely like the worktree. Never rewrite an applied script to normalize formatting.

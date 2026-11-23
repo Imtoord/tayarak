@@ -10,7 +10,7 @@ import { financeLabTarget, openOwnedFinanceSchema } from '../scripts/owned-finan
 
 const options = { allow: true, developmentUrl: process.env.DATABASE_URL, testUrl: process.env.TEST_DATABASE_URL, environment: 'test' };
 financeLabTarget(options);
-const models = ['sandboxFundingIntent','sandboxFundingConsent','sandboxFundingTransfer','sandboxFinancialJournal','sandboxFinancialLine','sandboxFundingClaim','sandboxFundingClaimEvent','sandboxFundingAcknowledgement','sandboxFundingConfirmation','sandboxFundingInstruction','sandboxFundingInstructionEvent','sandboxFundingExecutionAttempt','sandboxFundingOutgoingObservation','sandboxFundingOutgoingConflict','sandboxFundingBeneficiaryAcknowledgement','sandboxFinanceMutationFence','sandboxFundingOutgoingReceipt','sandboxFinanceReviewEvent'];
+const models = ['sandboxFundingIntent','sandboxFundingConsent','sandboxFundingTransfer','sandboxFinancialJournal','sandboxFinancialLine','sandboxFundingClaim','sandboxFundingClaimEvent','sandboxFundingAcknowledgement','sandboxFundingConfirmation','sandboxFundingInstruction','sandboxFundingInstructionEvent','sandboxFundingExecutionAttempt','sandboxFundingOutgoingObservation','sandboxFundingOutgoingConflict','sandboxFundingBeneficiaryAcknowledgement','sandboxFinanceMutationFence','sandboxFundingOutgoingReceipt','sandboxFinanceReviewEvent','sandboxCustodyEvent'];
 async function counts() {
   const result = {};
   for (const [label, url] of [['dev', options.developmentUrl], ['test', options.testUrl]]) {
@@ -36,11 +36,11 @@ it('migrates a fresh nonce-owned schema and refuses changed ownership before dro
   let nonce;
   try {
     assert.match(lab.schema, /^tayarak_finance_demo_[a-f0-9]{24}$/);
-    assert.equal((await db.$queryRawUnsafe(`SELECT count(*)::int AS count FROM "${lab.schema}"._prisma_migrations WHERE finished_at IS NOT NULL`))[0].count, 29);
+    assert.equal((await db.$queryRawUnsafe(`SELECT count(*)::int AS count FROM "${lab.schema}"._prisma_migrations WHERE finished_at IS NOT NULL`))[0].count, 31);
     nonce = (await db.$queryRawUnsafe("SELECT obj_description(oid, 'pg_namespace') AS nonce FROM pg_namespace WHERE nspname=$1", lab.schema))[0].nonce;
     await db.$executeRawUnsafe(`COMMENT ON SCHEMA "${lab.schema}" IS 'CHANGED_SYNTHETIC_OWNER'`);
     await assert.rejects(lab.close(), /ownership changed/);
-    assert.equal((await db.$queryRawUnsafe(`SELECT count(*)::int AS count FROM "${lab.schema}"._prisma_migrations`))[0].count, 29);
+    assert.equal((await db.$queryRawUnsafe(`SELECT count(*)::int AS count FROM "${lab.schema}"._prisma_migrations`))[0].count, 31);
     assert.deepEqual(await counts(), before);
   } finally {
     if (nonce) { assert.match(nonce, /^tayarak-owned-finance-lab:[a-f0-9]{64}$/); await db.$executeRawUnsafe(`COMMENT ON SCHEMA "${lab.schema}" IS '${nonce}'`); }

@@ -128,3 +128,5 @@ D2d adds `sandboxCheckoutEnabled:boolean` to preview capabilities, derived only 
 ### Private sandbox pickup snapshot (D3b)
 
 GET `/api/rider/orders/:id/sandbox-pickup-readiness` is no-store, current assigned Rider only, and requires finance test gates plus explicit `SANDBOX_PICKUP_READS_ENABLED=true`. Returns consistent canonical per-vendor merchant principal/holds, order/route versions and UTC snapshot time with pickupEnabled/physicalCustodyRecorded/financiallyComplete all false. No customer destination/GPS, raw proof or receipt data. Final current role/profile/assignment/region read fences publication. No custody mutation or financial verification from claims. Exact scope, conservative acceptance history and rollback: [SANDBOX_PICKUP_READS.md](SANDBOX_PICKUP_READS.md).
+
+D3e introduces internal immutable merchant-declaration storage only; there is no HTTP custody write/acknowledgement route. Declared funded orders reject silent reassignment with a reviewed custody conflict. No pickup/delivery/financial completion is implied. Migration/setup and future authenticated facade requirements: [SANDBOX_CUSTODY_STORAGE.md](SANDBOX_CUSTODY_STORAGE.md).
