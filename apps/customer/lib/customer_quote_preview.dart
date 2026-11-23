@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 import 'package:tayarak_api/tayarak_api.dart';
 
+import 'customer_checkout_review.dart';
+
 class CustomerQuotePreview extends StatefulWidget {
   const CustomerQuotePreview({super.key, required this.api});
   final TayarakApi api;
@@ -17,7 +19,7 @@ class _CustomerQuotePreviewState extends State<CustomerQuotePreview> {
   Cart? cart;
   QuoteVehicle? vehicle;
   SyntheticQuoteDestination destination = SyntheticQuoteDestination.first;
-  bool agreed = false, busy = false;
+  bool agreed = false, busy = false, openingFunding = false;
   String? error;
   late int revision;
   Timer? clock;
@@ -54,6 +56,7 @@ class _CustomerQuotePreviewState extends State<CustomerQuotePreview> {
     pending = null;
     vehicle = null;
     agreed = false;
+    openingFunding = false;
   }
 
   @override
@@ -151,10 +154,40 @@ class _CustomerQuotePreviewState extends State<CustomerQuotePreview> {
     });
   }
 
+  Future<void> openFundingReview() async {
+    final quoted = quote, api = widget.api, epoch = revision;
+    if (quoted == null ||
+        quoted.expired ||
+        busy ||
+        pending != null ||
+        openingFunding ||
+        !current ||
+        capabilities?.sandboxCheckoutEnabled != true) {
+      return;
+    }
+    setState(() {
+      openingFunding = true;
+    });
+    final created = await Navigator.of(context).push<SandboxCheckoutReceipt>(
+      MaterialPageRoute(
+        builder: (_) => CustomerCheckoutReview(api: api, quote: quoted),
+      ),
+    );
+    if (!mounted || widget.api != api || revision != epoch || !current) return;
+    setState(() {
+      openingFunding = false;
+    });
+    if (created != null) {
+      Navigator.of(context).pop(created);
+    } else {
+      await refresh();
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     if (!current) clear();
-    final locked = busy || pending != null;
+    final locked = busy || pending != null || openingFunding;
     final ready =
         capabilities?.enabled == true && cart?.lines.isNotEmpty == true;
     final groups = <String, List<CartLine>>{};
@@ -365,6 +398,14 @@ class _CustomerQuotePreviewState extends State<CustomerQuotePreview> {
                             ],
                           ),
                         ),
+                      ),
+                    if (quote != null &&
+                        !quote!.expired &&
+                        capabilities?.sandboxCheckoutEnabled == true)
+                      FilledButton.icon(
+                        onPressed: locked ? null : openFundingReview,
+                        icon: const Icon(Icons.science_outlined),
+                        label: const Text('مراجعة تمويل طلب تجريبي'),
                       ),
                     const SizedBox(height: 16),
                     OutlinedButton(

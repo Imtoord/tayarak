@@ -35,6 +35,7 @@ Json quote() => {
 Future<TayarakApi> apiFor(
   Future<http.Response> Function(http.Request) handler, {
   bool enabled = true,
+  bool funded = false,
 }) async {
   final api = TayarakApi(
     base: Uri.parse('https://synthetic.example/api/'),
@@ -80,6 +81,7 @@ Future<TayarakApi> apiFor(
           'isSandbox': true,
           'checkoutEnabled': false,
           'quoteEnabled': enabled,
+          'sandboxCheckoutEnabled': enabled && funded,
           'providerMode': 'SYNTHETIC_ONLY',
           'cartVersion': enabled ? 4 : null,
           'configuredVehicles': enabled ? ['MOTORCYCLE'] : [],
@@ -319,6 +321,34 @@ void main() {
       expect(find.textContaining('11.00'), findsOneWidget);
       expect(t.takeException(), isNull);
       await t.pumpWidget(const SizedBox());
+    },
+  );
+  testWidgets(
+    'test-order review action appears only after a quote and explicit owned-server capability',
+    (t) async {
+      for (final funded in [false, true]) {
+        final api = await apiFor((r) async => reply(quote()), funded: funded);
+        addTearDown(api.close);
+        await open(t, api);
+        expect(find.text('مراجعة تمويل طلب تجريبي'), findsNothing);
+        await submit(t);
+        expect(
+          find.text('مراجعة تمويل طلب تجريبي'),
+          funded ? findsOneWidget : findsNothing,
+        );
+        expect(
+          t
+              .widget<FilledButton>(
+                find.widgetWithText(
+                  FilledButton,
+                  'تأكيد الطلب غير مفعّل حاليًا',
+                ),
+              )
+              .onPressed,
+          isNull,
+        );
+        await t.pumpWidget(const SizedBox());
+      }
     },
   );
 }

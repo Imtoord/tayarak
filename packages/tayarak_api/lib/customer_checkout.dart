@@ -1,0 +1,264 @@
+part of 'tayarak_api.dart';
+
+enum CheckoutFundingMode {
+  riderCod(
+    'RIDER_COD',
+    'CASH_ON_DELIVERY',
+    'المندوب يدفع للمحل • تعويضه عند التسليم',
+    'RIDER',
+    'RIDER',
+    'CUSTOMER',
+    false,
+  ),
+  customerDirect(
+    'CUSTOMER_DIRECT',
+    'SANDBOX_MANUAL',
+    'العميل يدفع للمحل مباشرة',
+    'MERCHANT',
+    'CUSTOMER',
+    null,
+    false,
+  ),
+  platformMerchant(
+    'PLATFORM_MERCHANT',
+    'SANDBOX_PSP',
+    'العميل للمنصة • المنصة تدفع للمحل',
+    'PLATFORM',
+    'PLATFORM',
+    null,
+    true,
+  ),
+  platformRider(
+    'PLATFORM_RIDER',
+    'SANDBOX_PSP',
+    'العميل للمنصة • المنصة تعوض المندوب',
+    'PLATFORM',
+    'RIDER',
+    'PLATFORM',
+    true,
+  );
+
+  const CheckoutFundingMode(
+    this.code,
+    this.rail,
+    this.label,
+    this.customerPayee,
+    this.initialPayer,
+    this.riderReimbursedBy,
+    this.platformCustody,
+  );
+  final String code, rail, label, customerPayee, initialPayer;
+  final String? riderReimbursedBy;
+  final bool platformCustody;
+  String get shortLabel => switch (this) {
+    CheckoutFundingMode.riderCod => 'المندوب يدفع للمحل',
+    CheckoutFundingMode.customerDirect => 'دفع مباشر للمحل',
+    CheckoutFundingMode.platformMerchant => 'المنصة تدفع للمحل',
+    CheckoutFundingMode.platformRider => 'المنصة تعوض المندوب',
+  };
+  static CheckoutFundingMode parse(dynamic raw) => values.firstWhere(
+    (m) => m.code == raw,
+    orElse: () => throw const ApiException(502, 'طريقة تمويل غير صالحة.'),
+  );
+}
+
+String _checkoutId(dynamic raw) {
+  final value = text(raw);
+  if (!RegExp(r'^[A-Za-z0-9_-]{1,128}$').hasMatch(value)) {
+    throw const ApiException(502, 'بيانات طلب تجريبي غير صالحة.');
+  }
+  return value;
+}
+
+String _checkoutLabel(dynamic raw, [int max = 500]) {
+  final value = text(raw);
+  if (value.length > max ||
+      RegExp(r'[\x00-\x08\x0B\x0C\x0E-\x1F]').hasMatch(value)) {
+    throw const ApiException(502, 'بيانات مراجعة غير صالحة.');
+  }
+  return value;
+}
+
+DateTime _checkoutUtc(dynamic raw) {
+  final value = text(raw), date = DateTime.tryParse(value);
+  if (date == null ||
+      !RegExp(r'^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$').hasMatch(value) ||
+      date.toUtc().toIso8601String() != value) {
+    throw const ApiException(502, 'وقت طلب تجريبي غير صالح.');
+  }
+  return date;
+}
+
+void _checkoutMarkers(Json value) {
+  if (value['isSandbox'] != true ||
+      value['realCheckoutEnabled'] != false ||
+      value['providerRequestSent'] != false ||
+      value['verifiedFunds'] != false ||
+      value['reviewVersion'] != 'SANDBOX_CHECKOUT_REVIEW_V1' ||
+      value['termsVersion'] != 'SANDBOX_GOODS_V1') {
+    throw const ApiException(502, 'الطلب التجريبي غير متاح.');
+  }
+}
+
+class SandboxCheckoutBranch {
+  SandboxCheckoutBranch.fromJson(Json value)
+    : id = _checkoutId(value['branchId']),
+      label = _checkoutLabel(value['branchLabel']),
+      vendorName = _checkoutLabel(value['vendorName']),
+      goodsPiasters = integer(value['goodsPiasters']);
+  final String id, label, vendorName;
+  final int goodsPiasters;
+}
+
+class SandboxCheckoutReview {
+  SandboxCheckoutReview.fromJson(Json value, this.quote) {
+    _checkoutMarkers(value);
+    if (value['sandboxCheckoutEnabled'] != true) {
+      throw const ApiException(502, 'الطلب التجريبي غير متاح.');
+    }
+    cartVersion = integer(value['cartVersion']);
+    destination = _checkoutLabel(value['destinationLabel']);
+    final q = jsonObject(value['quote']);
+    if (q['id'] != quote.id ||
+        QuoteVehicle.parse(q['vehicleType']) != quote.vehicle ||
+        q['currency'] != 'EGP' ||
+        q['isMock'] != true ||
+        _checkoutUtc(q['expiresAt']) != quote.expiresAt ||
+        integer(q['productsTotalPiasters']) != quote.goodsPiasters ||
+        integer(q['deliveryFeePiasters']) != quote.deliveryPiasters ||
+        integer(q['grandTotalPiasters']) != quote.totalPiasters) {
+      throw const ApiException(502, 'مراجعة الطلب مش مطابقة لعرض السعر.');
+    }
+    branches = List.unmodifiable(
+      objects(value['branches']).map(SandboxCheckoutBranch.fromJson),
+    );
+    if (branches.length != quote.vendors ||
+        branches.isEmpty ||
+        branches.map((b) => b.id).toSet().length != branches.length ||
+        branches.fold<int>(0, (sum, b) => integer(sum + b.goodsPiasters)) !=
+            quote.goodsPiasters) {
+      throw const ApiException(502, 'مبالغ المحلات مش مطابقة للمراجعة.');
+    }
+    final seen = <CheckoutFundingMode>{};
+    for (final option in objects(value['options'])) {
+      final mode = CheckoutFundingMode.parse(option['mode']);
+      if (!seen.add(mode) ||
+          option['rail'] != mode.rail ||
+          option['customerGoodsPayee'] != mode.customerPayee ||
+          option['merchantInitialPayer'] != mode.initialPayer ||
+          option['riderReimbursedBy'] != mode.riderReimbursedBy ||
+          option['platformGoodsCustody'] != mode.platformCustody) {
+        throw const ApiException(502, 'اتجاهات تمويل غير مطابقة.');
+      }
+    }
+    if (seen.length != CheckoutFundingMode.values.length) {
+      throw const ApiException(502, 'اتجاهات التمويل مش مكتملة.');
+    }
+    modes = List.unmodifiable(CheckoutFundingMode.values.where(seen.contains));
+  }
+  final SandboxCustomerQuote quote;
+  late final int cartVersion;
+  late final String destination;
+  late final List<SandboxCheckoutBranch> branches;
+  late final List<CheckoutFundingMode> modes;
+}
+
+class SandboxCheckoutCommand {
+  SandboxCheckoutCommand(this.review, Map<String, CheckoutFundingMode> choices)
+    : key = mutationKey() {
+    if (review.quote.expired ||
+        choices.length != review.branches.length ||
+        review.branches.any((b) => !review.modes.contains(choices[b.id]))) {
+      throw const ApiException(409, 'راجع صلاحية السعر وطريقة تمويل كل محل.');
+    }
+    body = Map.unmodifiable({
+      'cartVersion': review.cartVersion,
+      'quoteId': review.quote.id,
+      'reviewVersion': 'SANDBOX_CHECKOUT_REVIEW_V1',
+      'termsVersion': 'SANDBOX_GOODS_V1',
+      'consent': true,
+      'branches': List.unmodifiable(
+        review.branches.map(
+          (b) => Map<String, dynamic>.unmodifiable({
+            'branchId': b.id,
+            'mode': choices[b.id]!.code,
+            'rail': choices[b.id]!.rail,
+            'expectedGoodsPiasters': b.goodsPiasters,
+          }),
+        ),
+      ),
+    });
+  }
+  final SandboxCheckoutReview review;
+  final String key;
+  late final Json body;
+}
+
+class SandboxCheckoutReceipt {
+  SandboxCheckoutReceipt.fromJson(Json value, SandboxCheckoutCommand command) {
+    _checkoutMarkers(value);
+    final review = command.review, quote = review.quote;
+    if (value['sandboxOrderCreated'] != true ||
+        value['finalCheckoutAvailable'] != false ||
+        value['currency'] != 'EGP' ||
+        value['status'] != 'PENDING_CONFIRMATION' ||
+        integer(value['productsTotalPiasters']) != quote.goodsPiasters) {
+      throw const ApiException(502, 'إيصال الطلب التجريبي غير صالح.');
+    }
+    id = _checkoutId(value['id']);
+    integer(value['version']);
+    _checkoutId(value['regionId']);
+    final q = jsonObject(value['deliveryQuote']);
+    if (q['id'] != quote.id ||
+        q['vehicleType'] != quote.vehicle.code ||
+        q['currency'] != 'EGP' ||
+        integer(q['productsTotalPiasters']) != quote.goodsPiasters ||
+        integer(q['deliveryFeePiasters']) != quote.deliveryPiasters ||
+        integer(q['grandTotalPiasters']) != quote.totalPiasters) {
+      throw const ApiException(502, 'مبالغ الإيصال مش مطابقة للموافقة.');
+    }
+    final vendors = objects(value['vendorOrders']),
+        consents = objects(value['fundingConsents']);
+    if (vendors.length != review.branches.length ||
+        consents.length != vendors.length) {
+      throw const ApiException(502, 'موافقة كل المحلات مطلوبة.');
+    }
+    final vendorByBranch = <String, String>{}, ids = <String>{};
+    for (final vendor in vendors) {
+      final branch = _checkoutId(vendor['branchId']),
+          vendorId = _checkoutId(vendor['id']);
+      final matches = review.branches.where((b) => b.id == branch);
+      if (matches.length != 1 ||
+          vendorByBranch.containsKey(branch) ||
+          !ids.add(vendorId) ||
+          vendor['status'] != 'PENDING' ||
+          integer(vendor['itemTotalPiasters']) !=
+              matches.single.goodsPiasters) {
+        throw const ApiException(502, 'محلات الإيصال مش مطابقة للموافقة.');
+      }
+      integer(vendor['version']);
+      vendorByBranch[branch] = vendorId;
+    }
+    final seenBranches = <String>{}, intents = <String>{};
+    final chosen = objects(command.body['branches']);
+    for (final consent in consents) {
+      final branch = _checkoutId(consent['branchId']);
+      final matches = chosen.where((b) => b['branchId'] == branch);
+      if (matches.length != 1 ||
+          !seenBranches.add(branch) ||
+          !intents.add(_checkoutId(consent['intentId'])) ||
+          consent['vendorOrderId'] != vendorByBranch[branch] ||
+          consent['mode'] != matches.single['mode'] ||
+          consent['rail'] != matches.single['rail'] ||
+          integer(consent['goodsPiasters']) !=
+              matches.single['expectedGoodsPiasters']) {
+        throw const ApiException(502, 'موافقة الإيصال مش مطابقة لكل محل.');
+      }
+      _checkoutUtc(consent['acceptedAt']);
+    }
+    vendorCount = vendors.length;
+    totalPiasters = quote.totalPiasters;
+  }
+  late final String id;
+  late final int vendorCount, totalPiasters;
+}

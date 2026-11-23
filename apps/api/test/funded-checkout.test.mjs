@@ -138,3 +138,10 @@ it('keeps the current-customer check after the last asynchronous owned-schema pr
     if(kind==='checkout'){assert.equal((await checkout(f,key)).status,201);assert.equal(await db.order.count({where:{customerId:f.buyer.id}}),1);}
   }
 });
+it('advertises only current owned sandbox checkout capability and rechecks customer after its hint probe',async()=>{
+  const f=await fixture(),path='/customer/sandbox-journey/capabilities';let view=await api(f.buyer,path);assert.equal(view.status,200);assert.equal(view.body.checkoutEnabled,false);assert.equal(view.body.sandboxCheckoutEnabled,true);
+  try{process.env.CUSTOMER_SANDBOX_CHECKOUT_ENABLED='false';view=await api(f.buyer,path);assert.equal(view.status,200);assert.equal(view.body.quoteEnabled,true);assert.equal(view.body.sandboxCheckoutEnabled,false);}finally{process.env.CUSTOMER_SANDBOX_CHECKOUT_ENABLED='true';}
+  const service=app.get(PrismaService),original=service.$queryRaw.bind(service);let entered,release;const arrived=new Promise(r=>{entered=r;}),wait=new Promise(r=>{release=r;});
+  service.$queryRaw=async(...args)=>{const result=await original(...args);entered();await wait;return result;};
+  try{const pending=api(f.buyer,path);await arrived;await db.user.update({where:{id:f.buyer.id},data:{role:'SUPPORT'}});release();const result=await pending;assert.equal(result.status,403);assert.equal(result.body.sandboxCheckoutEnabled,undefined);}finally{release();service.$queryRaw=original;await db.user.update({where:{id:f.buyer.id},data:{role:'CUSTOMER'}});}
+});

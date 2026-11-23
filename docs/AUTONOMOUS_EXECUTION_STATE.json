@@ -1,7 +1,7 @@
 {
   "last_verified_main_sha": "1fadc0011ca0c39408db809c57e9d0304f5860a5",
-  "active_phase": "D2c exact quote-bound upfront branch funding consent and synthetic checkout",
-  "active_task": "D2c complete PR45, CI pending; continue D2d typed private RTL upfront funding/test-order client",
+  "active_phase": "D2d typed private RTL upfront funding review and simulated test-order client",
+  "active_task": "D2d fully verified; publish/CI with actual browser captures then continue safe physical custody readiness and immutable event boundaries",
   "completed_tasks": [
     "Phases 1-3",
     "A1 reference-based apps and demo maps",
@@ -44,7 +44,8 @@
     "D1b branded RTL customer cart preview: typed synthetic gates/EGP integer bound totals/UTC expiry, configured vehicles, fixture consent, frozen uncertain retry and session/disposal privacy;31 shared+12customer+7Rider=50 fresh native tests passed; actual browser cart-to-server quote verified, checkout disabled",
     "D2a reproduced/fixed current-customer raw sandbox checkout authority before writes and after new/historical receipts; three new PostgreSQL/HTTP cases, full249API+8domain+34web and90 running checks passed",
     "D2b explicit nonce-owned synthetic finance schema/CLI/stop lifecycle; three new real cases cover gates,29 migrations, changed ownership refusal, concurrent close/stop, consent/key retry/unverified claim/ack/provider503/no money/public preservation. Final252API+8domain+34web and actual operator start/stop passed",
-    "D2c exact nonce-owned quote review/atomic synthetic checkout with all per-branch immutable upfront funding consents, server money/destination, no funds;11 new PostgreSQL/HTTP cases including reproduced/fixed final-probe authority window. Final263API+8domain+34web,92 public+21owned running checks passed"
+    "D2c exact nonce-owned quote review/atomic synthetic checkout with all per-branch immutable upfront funding consents, server money/destination, no funds;11 new PostgreSQL/HTTP cases including reproduced/fixed final-probe authority window. Final263API+8domain+34web,92 public+21owned running checks passed",
+    "D2d typed private RTL all-branch funding/test-order client, explicit owned capability, deep-frozen uncertain retries (including503), strict every-branch receipts and session/API/quote/disposal fences.371 fresh tests, both final JS releases, actual browser mixed-direction order/history/DB invariants,92public+21owned running checks passed"
   ],
   "pending_tasks": [
     {
@@ -84,7 +85,7 @@
     "Real OTP/FCM/SMS/hosting/signing secrets and owner launch approval"
   ],
   "last_completed_commit": "2ff1595d02b807d4d104da794b519bba2e046b3a",
-  "active_branch": "codex/d2c-quote-bound-funding-checkout",
+  "active_branch": "codex/d2d-customer-funding-checkout-client",
   "open_pull_requests": [
     {
       "number": 26,
@@ -186,20 +187,26 @@
   "last_test_results": {
     "historical_verified": "112 tests plus 29 running Next/API checks; API/admin/Flutter builds and CI green at 144ed1b",
     "current_increment": {
-      "phase": "D2c",
-      "api": 263,
+      "phase": "D2d",
+      "api": 264,
       "domain": 8,
       "web": 34,
-      "fresh_total": 305,
-      "unchanged_prior_native": 50,
-      "cumulative_distinct": 355,
-      "focused": 11,
-      "root_log": ".local/d2c-final-root-tests.log",
+      "shared": 36,
+      "customer": 22,
+      "rider": 7,
+      "fresh_total": 371,
+      "new_cases": 15,
+      "root_log": ".local/d2d-root-tests.log",
+      "native_logs": ".local/d2d-final-shared-tests.log; .local/d2d-final-customer-tests.log; .local/d2d-rider-tests.log",
+      "build": "API and both final JS web releases passed; customer117.6s/Rider93.2s after visual correction",
+      "analyzers": "all3 Flutter analyzers and workspace lint passed",
+      "format_locks": "31 Dart files unchanged;3 pub enforce-lockfile and pnpm frozen passed",
       "running_public_next_api": 92,
       "running_owned_finance_api": 21,
-      "build_lint_frozen_repo_diff": "passed",
-      "cleanup": "18 public financial/control/technical/review tables zero dev/test; both owned schema prefixes0/both markers absent; all owned servers/fixtures stopped",
-      "native_browser": "unchanged from green PR44/PR42 browser; no fresh native/browser/device claim",
+      "browser": "actual final JS customer login/cart/quote/one COD +one direct branch consent/test-order15.02EGP/history verified; readable selector correction retested.3 redacted synthetic captures in docs/captures",
+      "browser_database": "2 synthetic orders (1 seed+1 UI),2 consents,RIDER_COD+CUSTOMER_DIRECT,0transfers/0journals,empty cart,stock98/98 exactly once",
+      "cleanup": "all18 public financial/control/technical/review tables zero dev/test; both owned schema prefixes0/both markers absent; all owned API/Next/static/browser surfaces stopped/closed",
+      "device_wasm": "no actual Android/device/Dart-Wasm app runtime claim",
       "migrations": 29
     },
     "B2c_initial": {
@@ -469,9 +476,10 @@
     "PR41_CI": "880d38e930521f7669d5727551d3ab1c5007dbc1 backend45161068986 and Flutter45161069400 success",
     "PR42_CI": "aab784bfca8d38a9affd690567e695d556b2eeb4 backend45163954487/Flutter45163954596 both success",
     "PR43_CI": "109880ff8906c9f6aab8c5a720dfc4c7a981b357 backend45197170163/Flutter45197170303 both success",
-    "PR44_CI": "9f6128a00ba50cfa8cc5302854e2e8278fee1194 backend45200106695/Flutter45200106853 both success"
+    "PR44_CI": "9f6128a00ba50cfa8cc5302854e2e8278fee1194 backend45200106695/Flutter45200106853 both success",
+    "PR45_CI": "9ecf36b3192ce3e46ee4ebc83b285d07f243c874 backend45204848513/Flutter45204848628 both success"
   },
-  "next_action": "Publish D2c/CI, then typed private RTL checkout review with per-branch existing funding directions/rails, server quote totals/expiry, explicit consent and simulated test-order action with frozen uncertain retry and identity/disposal guards. Keep real purchase confirmation off; then custody/returns/fees and master C-G, provider/KYC/business/device gates.",
+  "next_action": "Publish D2d/CI, then safe sandbox physical-custody readiness projection and immutable two-party handover/event boundaries tied to accepted original Rider, canonical merchant goods funding and whole-order cancellation freezes. Continue conditional accepted returns/actual recovery/disputes, fees/commission/Cairo statements and master C-G. No actual sender/funds/live checkout/automatic merge/deploy; provider/KYC/legal/business/device gates remain.",
   "last_checkpoint_utc": "2026-11-22T22:42:11.832720+00:00",
   "failed_tests": [
     {
@@ -607,13 +615,21 @@
     {
       "event": "D2c new publication-order regression reproduced200 after role revoked while final owned-schema metadata query was paused; earlier ten cases/full262 missed that narrower window",
       "remediation": "Place current active customer read after last asynchronous schema/context probe on both review and new/replayed funded receipt; legitimate committed facts retained. Initial pause targeted earlier transaction probe; filtered third current_schema query reaches actual final probe. Final11 focused/full reruns in progress."
+    },
+    {
+      "event": "D2d initial320px/1.8x/30branch widget test tried cached off-screen consent center940 on640px display; no POST, body remainednull",
+      "remediation": "Explicit ensureVisible and frame settling before actual tap; no warnIfMissed suppression or consent bypass. Focused responsive and fresh22 customer tests passed, including API/quote replacement. Absolute source format paths corrected after package-cwd mistakes; braces fixed without suppression."
+    },
+    {
+      "event": "D2d actual browser visual review showed selected long funding text vertically clipped in DropdownButtonFormField despite functional widget passes",
+      "remediation": "Dedicated one-line selected short labels plus untruncated full direction below; added hittable short-label assertion, final22customer/36shared tests and analyzers passed; final customer/Rider JS releases rebuilt and actual browser mixed-direction order/history succeeded. Initial misplaced padding edit corrected before verification; no weak assertions or warning suppression."
     }
   ],
   "live_checkout": false,
   "live_financial_transfers": false,
   "production_deploy": false,
   "automatic_merge": false,
-  "next_branch": "codex/d2d-customer-funding-checkout-client",
+  "next_branch": "codex/d3a-sandbox-custody-readiness",
   "updated_at": "2026-11-23",
   "review_branch": "codex/d2c-quote-bound-funding-checkout",
   "merged_pull_requests_verified": [
@@ -712,6 +728,29 @@
       "build_lint_frozen_repo_diff": "passed",
       "cleanup": "18 public financial/control/technical/review tables zero dev/test; both owned schema prefixes0/both markers absent; all owned servers/fixtures stopped",
       "native_browser": "unchanged from green PR44/PR42 browser; no fresh native/browser/device claim",
+      "migrations": 29
+    },
+    "d2d": {
+      "phase": "D2d",
+      "api": 264,
+      "domain": 8,
+      "web": 34,
+      "shared": 36,
+      "customer": 22,
+      "rider": 7,
+      "fresh_total": 371,
+      "new_cases": 15,
+      "root_log": ".local/d2d-root-tests.log",
+      "native_logs": ".local/d2d-final-shared-tests.log; .local/d2d-final-customer-tests.log; .local/d2d-rider-tests.log",
+      "build": "API and both final JS web releases passed; customer117.6s/Rider93.2s after visual correction",
+      "analyzers": "all3 Flutter analyzers and workspace lint passed",
+      "format_locks": "31 Dart files unchanged;3 pub enforce-lockfile and pnpm frozen passed",
+      "running_public_next_api": 92,
+      "running_owned_finance_api": 21,
+      "browser": "actual final JS customer login/cart/quote/one COD +one direct branch consent/test-order15.02EGP/history verified; readable selector correction retested.3 redacted synthetic captures in docs/captures",
+      "browser_database": "2 synthetic orders (1 seed+1 UI),2 consents,RIDER_COD+CUSTOMER_DIRECT,0transfers/0journals,empty cart,stock98/98 exactly once",
+      "cleanup": "all18 public financial/control/technical/review tables zero dev/test; both owned schema prefixes0/both markers absent; all owned API/Next/static/browser surfaces stopped/closed",
+      "device_wasm": "no actual Android/device/Dart-Wasm app runtime claim",
       "migrations": 29
     }
   }

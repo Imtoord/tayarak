@@ -23,7 +23,7 @@ async function request(token, path, method = 'GET', body, key = randomUUID(), ex
 async function login(kind) { return (await request(null, 'auth/login', 'POST', meta.credentials[kind])).accessToken; }
 const customer = await login('customer'), merchant = await login('merchant'), finance = await login('finance');
 const cart = await request(customer, 'cart'); assert.equal(cart.items.length, 2);
-const capabilities = await request(customer, 'customer/sandbox-journey/capabilities'); assert.equal(capabilities.quoteEnabled, true); assert.equal(capabilities.checkoutEnabled, false); assert.equal(capabilities.configuredVehicles.length, 4);
+const capabilities = await request(customer, 'customer/sandbox-journey/capabilities'); assert.equal(capabilities.quoteEnabled, true); assert.equal(capabilities.checkoutEnabled, false); assert.equal(capabilities.sandboxCheckoutEnabled, true); assert.equal(capabilities.configuredVehicles.length, 4);
 const quote = await request(customer, 'customer/sandbox-journey/quotes', 'POST', {
   cartVersion: cart.version, vehicleType: 'MOTORCYCLE', destinationText: 'نقطة تجريبية أ • عنوان مصطنع للتجربة فقط', destinationLat: 27.008, destinationLng: 31.008, locationConsent: true,
 }, undefined, 201);

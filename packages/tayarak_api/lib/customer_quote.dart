@@ -29,6 +29,14 @@ class SandboxQuoteCapabilities {
       throw const ApiException(502, 'إعدادات معاينة غير صالحة.');
     }
     enabled = value['quoteEnabled'] as bool;
+    if (value.containsKey('sandboxCheckoutEnabled') &&
+        value['sandboxCheckoutEnabled'] is! bool) {
+      throw const ApiException(502, 'إعدادات الطلب التجريبي غير صالحة.');
+    }
+    sandboxCheckoutEnabled = value['sandboxCheckoutEnabled'] == true;
+    if (sandboxCheckoutEnabled && !enabled) {
+      throw const ApiException(502, 'إعدادات الطلب التجريبي غير صالحة.');
+    }
     cartVersion = value['cartVersion'] == null
         ? null
         : integer(value['cartVersion']);
@@ -42,6 +50,7 @@ class SandboxQuoteCapabilities {
     }
   }
   late final bool enabled;
+  late final bool sandboxCheckoutEnabled;
   late final int? cartVersion;
   late final List<QuoteVehicle> vehicles;
 }

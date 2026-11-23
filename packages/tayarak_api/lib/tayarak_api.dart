@@ -5,6 +5,7 @@ import 'dart:math';
 import 'package:http/http.dart' as http;
 
 part 'customer_quote.dart';
+part 'customer_checkout.dart';
 
 typedef Json = Map<String, dynamic>;
 
@@ -617,6 +618,31 @@ class TayarakApi {
       await _request(
         'POST',
         'customer/sandbox-journey/quotes',
+        key: command.key,
+        body: command.body,
+      ),
+    ),
+    command,
+  );
+  Future<SandboxCheckoutReview> sandboxCheckoutReview(
+    SandboxCustomerQuote quote,
+  ) async => SandboxCheckoutReview.fromJson(
+    jsonObject(
+      await _request(
+        'GET',
+        'customer/sandbox-journey/checkout-review',
+        query: {'quoteId': quote.id},
+      ),
+    ),
+    quote,
+  );
+  Future<SandboxCheckoutReceipt> sandboxCheckout(
+    SandboxCheckoutCommand command,
+  ) async => SandboxCheckoutReceipt.fromJson(
+    jsonObject(
+      await _request(
+        'POST',
+        'customer/sandbox-journey/checkout',
         key: command.key,
         body: command.body,
       ),

@@ -625,6 +625,31 @@ class _CustomerCartState extends State<CustomerCart> with ApiWork {
       });
     }
   });
+  Future<void> reviewDelivery() async {
+    final api = widget.api, epoch = widget.api.sessionRevision;
+    final created = await Navigator.of(context).push<SandboxCheckoutReceipt>(
+      MaterialPageRoute(builder: (_) => CustomerQuotePreview(api: api)),
+    );
+    if (!mounted) return;
+    setState(() {
+      cart = null;
+    });
+    if (widget.api != api ||
+        !api.authenticated ||
+        api.sessionRevision != epoch) {
+      return;
+    }
+    await load();
+    if (created != null &&
+        mounted &&
+        api.authenticated &&
+        api.sessionRevision == epoch) {
+      await Navigator.of(
+        context,
+      ).push<void>(MaterialPageRoute(builder: (_) => CustomerOrders(api: api)));
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final groups = <String, List<CartLine>>{};
@@ -752,12 +777,7 @@ class _CustomerCartState extends State<CustomerCart> with ApiWork {
                               (l) => !l.available || l.priceChanged,
                             )
                         ? null
-                        : () => Navigator.of(context).push(
-                            MaterialPageRoute<void>(
-                              builder: (_) =>
-                                  CustomerQuotePreview(api: widget.api),
-                            ),
-                          ),
+                        : reviewDelivery,
                     icon: const Icon(Icons.delivery_dining),
                     label: const Text('مراجعة التوصيل التجريبي'),
                   ),
