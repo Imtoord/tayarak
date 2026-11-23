@@ -1,5 +1,5 @@
 import { ApiError } from './web-session.mjs';
-const states=new Set(['EXECUTION_PENDING','OUTCOME_UNKNOWN','PROVIDER_CONFIRMED','REJECTED_NO_FUNDS_MOVED','HELD_PROVIDER_CONFLICT']);
+const states=new Set(['EXECUTED','EXECUTION_PENDING','OUTCOME_UNKNOWN','PROVIDER_CONFIRMED','REJECTED_NO_FUNDS_MOVED','HELD_PROVIDER_CONFLICT']);
 const definitive=e=>e instanceof ApiError&&[400,401,403,404,409,429,503].includes(e.status);
 const invalid=()=>{throw new ApiError(502,'بيانات استلام المستحقات غير صالحة.');};
 const identifier=v=>typeof v==='string'&&/^[A-Za-z0-9_-]{1,64}$/.test(v)?v:invalid();
@@ -9,7 +9,7 @@ const amount=v=>Number.isSafeInteger(v)&&v>0&&v<=2147483647?v:invalid();
 function markers(v){if(!v||typeof v!=='object'||v.isSandbox!==true||v.verifiedFunds!==false||v.financialPosting!==false)invalid();}
 export function beneficiaryAttempt(v){
  markers(v);if(v.flow!=='PLATFORM_TO_MERCHANT'||v.currency!=='EGP'||!states.has(v.state)||!Number.isSafeInteger(v.version)||v.version<3||v.version>2147483647||typeof v.canAcknowledge!=='boolean'||typeof v.acknowledgedByBeneficiary!=='boolean'||v.canAcknowledge&&(v.state!=='PROVIDER_CONFIRMED'||v.version<4||v.acknowledgedByBeneficiary))invalid();
- if(!v.acknowledgedByBeneficiary&&v.acknowledgedAt!==null)invalid();
+ if(v.state==='EXECUTED'&&(!v.acknowledgedByBeneficiary||v.version<5)||!v.acknowledgedByBeneficiary&&v.acknowledgedAt!==null)invalid();
  return Object.freeze({id:identifier(v.id),flow:v.flow,amountPiasters:amount(v.amountPiasters),currency:'EGP',beneficiaryLabel:label(v.beneficiaryLabel),merchantLabel:label(v.merchantLabel),state:v.state,version:v.version,createdAt:instant(v.createdAt),acknowledgedAt:v.acknowledgedByBeneficiary?instant(v.acknowledgedAt):null,acknowledgedByBeneficiary:v.acknowledgedByBeneficiary,canAcknowledge:v.canAcknowledge});
 }
 /** A memory-only, actor/target-bound book. Unknown mutation results retain the

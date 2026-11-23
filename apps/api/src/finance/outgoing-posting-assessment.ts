@@ -28,11 +28,11 @@ export class OutgoingPostingAssessments {
    const facts=(await tx.$queryRaw<{
     state:string; conflict:boolean; corrected:boolean; unbound:boolean; legacy:boolean;
     beneficiary_current:boolean; beneficiary_independent:boolean; reviewer_independent:boolean;
-    funds:bigint; merchant_received:bigint; rider_due:bigint; rider_profiles:number; reserved:bigint; assessed_at:Date;
+    funds:bigint; merchant_received:bigint; rider_due:bigint; rider_profiles:number; original_rider:boolean; reserved:bigint; assessed_at:Date;
    }[]>`SELECT sandbox_outgoing_expected_state(${id}) AS state,
     EXISTS(SELECT 1 FROM "SandboxFundingInstruction" i JOIN "SandboxFundingExecutionAttempt" a ON a."instructionId"=i.id WHERE i."intentId"=${intent.id} AND sandbox_outgoing_expected_state(a.id)='HELD_PROVIDER_CONFLICT') AS conflict,
     EXISTS(SELECT 1 FROM "SandboxFinancialJournal" WHERE "intentId"=${intent.id} AND "reversalOfId" IS NOT NULL) AS corrected,
-    EXISTS(SELECT 1 FROM "SandboxFundingTransfer" t WHERE t."intentId"=${intent.id} AND NOT EXISTS(SELECT 1 FROM "SandboxFundingConfirmation" c WHERE c."transferId"=t.id)) AS unbound,
+    EXISTS(SELECT 1 FROM "SandboxFundingTransfer" t WHERE t."intentId"=${intent.id} AND NOT sandbox_transfer_canonical(t.id)) AS unbound,
     EXISTS(SELECT 1 FROM "MerchantPayment" WHERE "vendorOrderId"=${intent.vendorOrderId} AND (status<>'UNPAID' OR "paidAt" IS NOT NULL)) AS legacy,
     COALESCE(sandbox_beneficiary_visible(${id},${ack?.actorId??''}),false) AS beneficiary_current,
     COALESCE(sandbox_beneficiary_independent(${id},${ack?.actorId??''}),false) AS beneficiary_independent,
@@ -40,20 +40,22 @@ export class OutgoingPostingAssessments {
      AND NOT EXISTS(SELECT 1 FROM "SandboxFundingOutgoingObservation" WHERE "attemptId"=${id} AND "recordedById"=${user.id})) AS reviewer_independent,
     (SELECT COALESCE(sum(CASE WHEN flow='CUSTOMER_TO_PLATFORM' THEN "amountPiasters" WHEN flow IN ('PLATFORM_TO_MERCHANT','PLATFORM_TO_RIDER') THEN -"amountPiasters" ELSE 0 END),0)::bigint FROM "SandboxFundingTransfer" WHERE "intentId"=${intent.id}) AS funds,
     (SELECT COALESCE(sum("amountPiasters"),0)::bigint FROM "SandboxFundingTransfer" WHERE "intentId"=${intent.id} AND flow IN ('RIDER_TO_MERCHANT','CUSTOMER_TO_MERCHANT','PLATFORM_TO_MERCHANT')) AS merchant_received,
-    (SELECT COALESCE(sum(CASE WHEN c.flow='RIDER_TO_MERCHANT' THEN c."amountPiasters" WHEN c.flow IN ('CUSTOMER_TO_RIDER','PLATFORM_TO_RIDER') THEN -c."amountPiasters" ELSE 0 END),0)::bigint FROM "SandboxFundingClaim" c JOIN "SandboxFundingConfirmation" f ON f."claimId"=c.id WHERE c."intentId"=${intent.id} AND c."riderId"=${h.beneficiaryId}) AS rider_due,
+    (SELECT COALESCE(sum(CASE WHEN c.flow='RIDER_TO_MERCHANT' THEN c."amountPiasters" WHEN c.flow IN ('CUSTOMER_TO_RIDER','PLATFORM_TO_RIDER') THEN -c."amountPiasters" ELSE 0 END),0)::bigint FROM "SandboxFundingClaim" c JOIN "SandboxFundingConfirmation" f ON f."claimId"=c.id WHERE c."intentId"=${intent.id} AND c."riderId"=${h.beneficiaryId}) - (SELECT COALESCE(sum(t."amountPiasters"),0)::bigint FROM "SandboxFundingOutgoingReceipt" receipt JOIN "SandboxFundingTransfer" t ON t.id=receipt."transferId" JOIN "SandboxFundingExecutionAttempt" a ON a.id=receipt."attemptId" JOIN "SandboxFundingInstruction" instruction ON instruction.id=a."instructionId" WHERE t."intentId"=${intent.id} AND t.flow='PLATFORM_TO_RIDER' AND instruction."beneficiaryId"=${h.beneficiaryId}) AS rider_due,
     (SELECT count(DISTINCT c."riderId")::int FROM "SandboxFundingClaim" c JOIN "SandboxFundingConfirmation" f ON f."claimId"=c.id WHERE c."intentId"=${intent.id} AND c.flow='RIDER_TO_MERCHANT') AS rider_profiles,
+    EXISTS(SELECT 1 FROM "SandboxFundingClaim" c JOIN "SandboxFundingConfirmation" f ON f."claimId"=c.id WHERE c."intentId"=${intent.id} AND c.flow='RIDER_TO_MERCHANT' AND c."riderId"=${h.beneficiaryId}) AS original_rider,
     (SELECT COALESCE(sum(i."amountPiasters"),0)::bigint FROM "SandboxFundingInstruction" i
      JOIN LATERAL(SELECT state FROM "SandboxFundingInstructionEvent" WHERE "instructionId"=i.id ORDER BY version DESC LIMIT 1) last ON true
      WHERE i."intentId"=${intent.id} AND i.id<>${h.id} AND ((i."expiresAt">sandbox_instruction_now() AND last.state IN ('PROPOSED','APPROVED')) OR last.state IN ('EXECUTION_PENDING','OUTCOME_UNKNOWN','PROVIDER_CONFIRMED','HELD_PROVIDER_CONFLICT'))) AS reserved,
     statement_timestamp() AS assessed_at`)[0];
    const reasons:string[]=[];
-   const exactDirection=h.currency==='EGP' && (h.flow==='PLATFORM_TO_MERCHANT' && intent.mode==='PLATFORM_MERCHANT' && h.beneficiaryKind==='MERCHANT_BRANCH' && h.beneficiaryId===intent.vendorOrder.branchId || h.flow==='PLATFORM_TO_RIDER' && intent.mode==='PLATFORM_RIDER' && h.beneficiaryKind==='RIDER' && facts.rider_profiles===1 && facts.rider_due>0n);
+   const exactDirection=h.currency==='EGP' && (h.flow==='PLATFORM_TO_MERCHANT' && intent.mode==='PLATFORM_MERCHANT' && h.beneficiaryKind==='MERCHANT_BRANCH' && h.beneficiaryId===intent.vendorOrder.branchId || h.flow==='PLATFORM_TO_RIDER' && intent.mode==='PLATFORM_RIDER' && h.beneficiaryKind==='RIDER' && facts.rider_profiles===1 && facts.original_rider);
    if (!exactDirection) reasons.push('BENEFICIARY_DIRECTION_MISMATCH');
    if (facts.conflict) reasons.push('CONFLICTING_OUTGOING_PROOFS');
    if (facts.corrected) reasons.push('COMPENSATION_UNRECONCILED');
    if (facts.unbound) reasons.push('UNBOUND_FINANCIAL_FACTS');
    if (facts.legacy) reasons.push('LEGACY_MERCHANT_PAYMENT_UNRECONCILED');
-   if (facts.state!=='PROVIDER_CONFIRMED' || latest?.state!=='PROVIDER_CONFIRMED') reasons.push('PROVIDER_SUCCESS_REQUIRED');
+   if (facts.state==='EXECUTED') reasons.push('ALREADY_POSTED');
+   else if (facts.state!=='PROVIDER_CONFIRMED' || latest?.state!=='PROVIDER_CONFIRMED') reasons.push('PROVIDER_SUCCESS_REQUIRED');
    if (!ack) reasons.push('BENEFICIARY_ACKNOWLEDGEMENT_REQUIRED');
    else {
     if (!facts.beneficiary_current || !facts.beneficiary_independent) reasons.push('BENEFICIARY_AUTHORITY_CHANGED');
@@ -71,7 +73,7 @@ export class OutgoingPostingAssessments {
     assessedAt:facts.assessed_at,prerequisitesSatisfied:reasons.length===0,reasons,
     platformFundsPiasters:amountsReliable?Number(facts.funds):null,beneficiaryDuePiasters:amountsReliable?Number(due):null,otherReservationsPiasters:amountsReliable?Number(facts.reserved):null,
     availableForAttemptPiasters:amountsReliable?Number(available<0n?0n:available):null,
-    isSandbox:true,verifiedFunds:false,financialPosting:false,canPost:false,outgoingPostingImplemented:false,providerRequestSent:false};
+    isSandbox:true,verifiedFunds:false,financialPosting:false,canPost:false,outgoingPostingImplemented:true,providerRequestSent:false};
   },{isolationLevel:'RepeatableRead'});
   await this.scope(this.db,user,id); return result;
  }

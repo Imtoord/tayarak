@@ -320,6 +320,7 @@ class BeneficiaryAttempt {
   factory BeneficiaryAttempt.fromJson(Json value) {
     _receiptMarkers(value);
     const states = {
+      'EXECUTED',
       'EXECUTION_PENDING',
       'OUTCOME_UNKNOWN',
       'PROVIDER_CONFIRMED',
@@ -339,7 +340,8 @@ class BeneficiaryAttempt {
     }
     final acknowledged = value['acknowledgedByBeneficiary'] as bool,
         canAck = value['canAcknowledge'] as bool;
-    if (canAck &&
+    if (value['state'] == 'EXECUTED' && (!acknowledged || version < 5) ||
+        canAck &&
             (acknowledged ||
                 value['state'] != 'PROVIDER_CONFIRMED' ||
                 version < 4) ||

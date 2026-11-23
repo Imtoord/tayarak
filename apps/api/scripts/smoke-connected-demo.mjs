@@ -46,6 +46,8 @@ try {
   await request('admin','finance/instructions/disabled-instruction/start-attempt','POST',{},undefined,503);
   await request('admin','finance/attempts/disabled-attempt/observations','GET',undefined,undefined,503);
   await request('admin','finance/attempts/disabled-attempt/observations','POST',{},undefined,503);
+  await request('admin','finance/attempts/disabled-attempt/posting-assessment','GET',undefined,undefined,503);
+  await request('admin','finance/attempts/disabled-attempt/sandbox-completion','POST',{},undefined,503);
   await request('merchant','finance/beneficiary/attempts?vendorOrderId=disabled-vendor','GET',undefined,undefined,503);
   await request('rider','finance/beneficiary/attempts','GET',undefined,undefined,503);
   await request('merchant','finance/beneficiary/attempts/disabled-attempt','GET',undefined,undefined,503);

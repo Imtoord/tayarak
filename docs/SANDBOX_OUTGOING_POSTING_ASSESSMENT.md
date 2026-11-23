@@ -1,5 +1,7 @@
 # Outgoing posting prerequisite assessment — C3g6c3a
 
+C3g6c3b continuation: [atomic signed-mock posting](SANDBOX_CANONICAL_OUTGOING_POSTING.md) now exists on a separate guarded completion route. This assessment remains read-only with canPost/financialPosting/verifiedFunds/providerRequestSent=false; outgoingPostingImplemented is now true. Canonical detection recognizes final outgoing receipts, Rider principal subtracts those exact-profile reimbursements, and ALREADY_POSTED prevents treating an existing receipt as a fresh candidate. Historical introduction details below describe the original C3g6c3a boundary.
+
 Implemented: `GET /api/finance/attempts/:id/posting-assessment`, a scoped, no-store, read-only diagnostic snapshot. It separates reconciliation of a previously started logical sandbox movement from authorization to initiate another outgoing movement. It does not implement final posting, send a provider request, release a hold, reimburse a Rider, create a command receipt, or advance an instruction state. It is not an execution token or a quote.
 
 ## Authority and contract

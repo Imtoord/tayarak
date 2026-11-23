@@ -154,6 +154,7 @@ model User {
   fundingClaimEvents SandboxFundingClaimEvent[]
   fundingAcknowledgements SandboxFundingAcknowledgement[]
   fundingConfirmations SandboxFundingConfirmation[]
+  outgoingReceipts SandboxFundingOutgoingReceipt[]
   fundingInstructions SandboxFundingInstruction[]
   fundingInstructionEvents SandboxFundingInstructionEvent[]
   fundingExecutionAttempts SandboxFundingExecutionAttempt[]
@@ -785,6 +786,7 @@ model SandboxFundingTransfer {
   recordedAt DateTime @default(now()) @db.Timestamptz(3)
   journal SandboxFinancialJournal?
   confirmation SandboxFundingConfirmation?
+  outgoingReceipt SandboxFundingOutgoingReceipt?
   @@index([intentId, recordedAt])
 }
 model SandboxFinancialJournal {
@@ -913,6 +915,8 @@ model SandboxFundingInstructionEvent {
  createdAt DateTime @default(now()) @db.Timestamptz(3)
  observationId String? @unique
  observation SandboxFundingOutgoingObservation? @relation(fields: [observationId], references: [id], onDelete: Restrict)
+  outgoingReceiptAttemptId String? @unique(map: "sandbox_executed_event_receipt_key")
+  outgoingReceipt SandboxFundingOutgoingReceipt? @relation(fields: [outgoingReceiptAttemptId], references: [attemptId], onDelete: Restrict, map: "sandbox_executed_event_receipt_fkey")
  @@unique([instructionId, version])
 }
 
@@ -930,6 +934,7 @@ model SandboxFundingExecutionAttempt {
  observations SandboxFundingOutgoingObservation[]
  conflicts SandboxFundingOutgoingConflict[]
  beneficiaryAcknowledgement SandboxFundingBeneficiaryAcknowledgement?
+  outgoingReceipt SandboxFundingOutgoingReceipt?
 }
 
 model SandboxFundingOutgoingObservation {
@@ -969,6 +974,21 @@ model SandboxFundingBeneficiaryAcknowledgement {
  providerObservation SandboxFundingOutgoingObservation @relation(fields: [providerObservationId], references: [id], onDelete: Restrict, map: "sandbox_beneficiary_ack_proof_fkey")
  createdTransactionId BigInt @default(dbgenerated("txid_current()"))
  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  outgoingReceipt SandboxFundingOutgoingReceipt?
+}
+
+model SandboxFundingOutgoingReceipt {
+ attemptId String @id
+ attempt SandboxFundingExecutionAttempt @relation(fields: [attemptId], references: [id], onDelete: Restrict, map: "sandbox_outgoing_receipt_attempt_fkey")
+ acknowledgement SandboxFundingBeneficiaryAcknowledgement @relation(fields: [attemptId], references: [attemptId], onDelete: Restrict, map: "sandbox_outgoing_receipt_ack_fkey")
+ transferId String @unique(map: "sandbox_outgoing_receipt_transfer_key")
+ transfer SandboxFundingTransfer @relation(fields: [transferId], references: [id], onDelete: Restrict, map: "sandbox_outgoing_receipt_transfer_fkey")
+ instructionVersion Int
+ recordedById String
+ recordedBy User @relation(fields: [recordedById], references: [id], onDelete: Restrict, map: "sandbox_outgoing_receipt_actor_fkey")
+ createdTransactionId BigInt @default(dbgenerated("txid_current()"))
+ createdAt DateTime @default(now()) @db.Timestamptz(3)
+ instructionEvent SandboxFundingInstructionEvent?
 }
 
 model SandboxFundingOutgoingConflict {

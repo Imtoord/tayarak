@@ -23,6 +23,7 @@ class _BeneficiaryReceiptsScreenState extends State<BeneficiaryReceiptsScreen> {
   int epoch = 0;
   _ReceiptCommand? pending;
   static const states = {
+    'EXECUTED': 'قيد صرف تجريبي مسجل • مش تحويل بنك حقيقي',
     'EXECUTION_PENDING': 'النتيجة لسه مش محسومة',
     'OUTCOME_UNKNOWN': 'النتيجة غير معروفة • المستحقات تحت المراجعة',
     'PROVIDER_CONFIRMED': 'نتيجة تجريبية متحققة • راجع استلام المبلغ',

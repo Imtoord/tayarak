@@ -1,6 +1,6 @@
 # طيارك | Tayarak — Codex Starter Repository
 
-**Status:** main `f880d76` includes Phases 1–3, A1/A2, B1 and B2a/B2b: branded Flutter apps, demo/scoped maps, connected journeys and sandbox chat. Live checkout, transfers, real device GPS and production rollout remain disabled. Continue B2c onward using [durable autonomous tracker](docs/AUTONOMOUS_EXECUTION.md) and [machine state](docs/AUTONOMOUS_EXECUTION_STATE.json).
+**Status:** main `1fadc00` includes Phases1–3, A1/A2, B1/B2 and canonical direct sandbox incoming confirmation through merged PR25. PR26 onward contain stacked review work, including Rider/platform collection, outgoing evidence/receipts and signed-mock posting; see [durable autonomous tracker](docs/AUTONOMOUS_EXECUTION.md) and [machine state](docs/AUTONOMOUS_EXECUTION_STATE.json). Live checkout, real transfers, real device GPS and production rollout remain disabled.
 
 An Egyptian hyperlocal platform starting in **one configurable markaz** (not hard-coded to a particular city), designed to expand to more centers. One customer checkout may include items from **any number of vendors**: restaurants, pharmacies, groceries, bakeries, and others.
 

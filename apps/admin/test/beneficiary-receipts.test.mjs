@@ -7,6 +7,12 @@ const row=(extra={})=>({id:'attempt_1',flow:'PLATFORM_TO_MERCHANT',currency:'EGP
 const page=(items=[row()],nextBefore=null)=>({items,nextBefore,isSandbox:true,verifiedFunds:false,financialPosting:false});
 const ack=(id='attempt_1')=>({id,acknowledgedByBeneficiary:true,acknowledgedAt:time,isSandbox:true,verifiedFunds:false,financialPosting:false});
 const session=request=>({actor:{id:'merchant_1',role:'MERCHANT'},request});
+
+test('posted sandbox history requires a completed immutable beneficiary receipt and cannot acknowledge again',async()=>{
+ const done=row({state:'EXECUTED',version:5,acknowledgedByBeneficiary:true,acknowledgedAt:time,canAcknowledge:false});assert.equal(beneficiaryAttempt(done).state,'EXECUTED');
+ for(const change of [{version:4},{acknowledgedByBeneficiary:false,acknowledgedAt:null},{canAcknowledge:true},{financialPosting:true},{verifiedFunds:true}])assert.throws(()=>beneficiaryAttempt({...done,...change}),e=>e.status===502);
+ let writes=0;const book=new BeneficiaryReceiptBook(session(async(_path,options)=>{if(options)writes++;return page([done]);}),'vendor_1');await book.load();await assert.rejects(book.acknowledge('attempt_1',true),e=>e.status===409);assert.equal(writes,0);assert.equal(book.pending,null);
+});
 test('beneficiary receipt requires consent and retries only the frozen uncertain command with no fabricated payment result',async()=>{
  let posts=0,saved;const api=session(async(path,options)=>{if(!options)return page([row(posts>1?{acknowledgedByBeneficiary:true,acknowledgedAt:time,canAcknowledge:false}:{})]);assert.equal(path,'finance/beneficiary/attempts/attempt_1/acknowledgement');posts++;if(posts===1){saved={...options,body:{...options.body}};throw new ApiError(0,'Synthetic disconnect');}assert.deepEqual(options,saved);return ack();});
  const book=new BeneficiaryReceiptBook(api,'vendor_1',()=> 'synthetic_retry_key');await book.load();await assert.rejects(book.acknowledge('attempt_1',false),e=>e.status===409);assert.equal(posts,0);

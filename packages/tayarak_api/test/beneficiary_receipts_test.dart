@@ -91,6 +91,58 @@ void viewport(WidgetTester tester) {
 }
 
 void main() {
+  testWidgets(
+    'posted sandbox receipt history displays its own state and cannot acknowledge again',
+    (tester) async {
+      viewport(tester);
+      final posted = row({
+        'state': 'EXECUTED',
+        'version': 5,
+        'acknowledgedByBeneficiary': true,
+        'acknowledgedAt': time,
+        'acknowledgedAtCairo': 'توقيت القاهرة',
+        'canAcknowledge': false,
+      });
+      for (final bad in <Json>[
+        {'version': 4},
+        {'canAcknowledge': true},
+        {
+          'acknowledgedByBeneficiary': false,
+          'acknowledgedAt': null,
+          'acknowledgedAtCairo': null,
+        },
+      ]) {
+        expect(
+          () => BeneficiaryAttempt.fromJson({...posted, ...bad}),
+          throwsA(isA<ApiException>()),
+        );
+      }
+      var writes = 0;
+      final api = TayarakApi(
+        base: Uri.parse('https://synthetic.example/api/'),
+        transport: MockClient((r) async {
+          final a = auth(r);
+          if (a != null) return a;
+          if (r.method == 'POST') writes++;
+          return reply(page([posted]));
+        }),
+      );
+      addTearDown(api.close);
+      await login(api);
+      await tester.pumpWidget(app(api));
+      await tester.pumpAndSettle();
+      expect(
+        find.text('قيد صرف تجريبي مسجل • مش تحويل بنك حقيقي'),
+        findsOneWidget,
+      );
+      expect(
+        find.widgetWithText(FilledButton, 'تأكيد استلام المستحقات التجريبي'),
+        findsNothing,
+      );
+      expect(writes, 0);
+      expect(tester.takeException(), isNull);
+    },
+  );
   test('beneficiary model rejects live money, foreign parties/currency and inconsistent provider receipt states', () {
     for (final extra in <Json>[
       {'isSandbox': false},

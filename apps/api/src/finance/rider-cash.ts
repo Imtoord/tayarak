@@ -20,15 +20,19 @@ export async function riderReservedCash(db: Db, riderId: string, active: readonl
   JOIN "SandboxFundingIntent" i ON i.id=t."intentId" JOIN "VendorOrder" v ON v.id=i."vendorOrderId"
   JOIN "DispatchAssignment" a ON a."orderId"=v."orderId" JOIN "DispatchRoute" route ON route.id=a."routeId"
   WHERE route."riderId"=${riderId} AND t.flow IN ('RIDER_TO_MERCHANT','CUSTOMER_TO_RIDER','PLATFORM_TO_RIDER')
-  AND NOT EXISTS(SELECT 1 FROM "SandboxFundingConfirmation" f WHERE f."transferId"=t.id)`;
+  AND NOT sandbox_transfer_canonical(t.id)`;
  if(unbound[0].count)throw new ConflictException('Unbound rider funds require reconciliation');
  const excluded=activeIds.length?Prisma.sql`AND v."orderId" NOT IN (${Prisma.join(activeIds)})`:Prisma.empty;
  const rows=await db.$queryRaw<{due:bigint}[]>`
   SELECT COALESCE(sum(greatest(0,x.advance-CASE WHEN x.held THEN 0 ELSE x.recovered END)),0)::bigint AS due FROM (
    SELECT c."intentId",sum(CASE WHEN c.flow='RIDER_TO_MERCHANT' THEN c."amountPiasters" ELSE 0 END) AS advance,
     sum(CASE WHEN c.flow IN ('CUSTOMER_TO_RIDER','PLATFORM_TO_RIDER') THEN c."amountPiasters" ELSE 0 END) AS recovered,
-    EXISTS(SELECT 1 FROM "SandboxFinancialJournal" j WHERE j."intentId"=c."intentId" AND j."reversalOfId" IS NOT NULL) AS held
-   FROM "SandboxFundingClaim" c JOIN "SandboxFundingConfirmation" f ON f."claimId"=c.id
+    (EXISTS(SELECT 1 FROM "SandboxFinancialJournal" j WHERE j."intentId"=c."intentId" AND j."reversalOfId" IS NOT NULL)
+    OR EXISTS(SELECT 1 FROM "SandboxFundingExecutionAttempt" a JOIN "SandboxFundingInstruction" i ON i.id=a."instructionId" WHERE i."intentId"=c."intentId" AND (sandbox_outgoing_expected_state(a.id) NOT IN ('REJECTED_NO_FUNDS_MOVED','EXECUTED') OR (SELECT state FROM "SandboxFundingInstructionEvent" WHERE "instructionId"=i.id ORDER BY version DESC LIMIT 1)<>sandbox_outgoing_expected_state(a.id)))) AS held
+   FROM (
+    SELECT c."intentId",c.flow,c."amountPiasters",c."riderId" FROM "SandboxFundingClaim" c JOIN "SandboxFundingConfirmation" f ON f."claimId"=c.id
+    UNION ALL SELECT t."intentId",t.flow,t."amountPiasters",instruction."beneficiaryId" AS "riderId" FROM "SandboxFundingOutgoingReceipt" receipt JOIN "SandboxFundingTransfer" t ON t.id=receipt."transferId" JOIN "SandboxFundingExecutionAttempt" a ON a.id=receipt."attemptId" JOIN "SandboxFundingInstruction" instruction ON instruction.id=a."instructionId" WHERE t.flow='PLATFORM_TO_RIDER'
+   ) c
    JOIN "SandboxFundingIntent" i ON i.id=c."intentId" JOIN "VendorOrder" v ON v.id=i."vendorOrderId"
    WHERE c."riderId"=${riderId} ${excluded} GROUP BY c."intentId"
   ) x`;
