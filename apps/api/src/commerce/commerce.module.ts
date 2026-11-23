@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Module, Param, Patch, Post, Put, Query, Req } from '@nestjs/common';
+import { Body, Controller, Get, Header, Module, Param, Patch, Post, Put, Query, Req } from '@nestjs/common';
 import { AuthRequest } from '../identity/identity';
 import { Mutations } from '../management/mutations';
 import { text } from '../validation';
@@ -24,7 +24,7 @@ class CommerceController {
   @Get('cart') getCart(@Req() r: AuthRequest) { return this.cart.get(r.principal); }
   @Post('cart') createCart(@Req() r: AuthRequest, @Body() body: unknown) { return this.cart.create(r.principal, r.headers['idempotency-key'], body); }
   @Put('cart/items/:id') setItem(@Req() r: AuthRequest, @Param('id') id: string, @Body() body: unknown) { return this.cart.setItem(r.principal, id, r.headers['idempotency-key'], body); }
-  @Post('orders') createOrder(@Req() r: AuthRequest, @Body() body: unknown) { return this.orders.create(r.principal, r.headers['idempotency-key'], body); }
+  @Post('orders') @Header('Cache-Control', 'no-store') createOrder(@Req() r: AuthRequest, @Body() body: unknown) { return this.orders.create(r.principal, r.headers['idempotency-key'], body); }
   @Post('orders/:id/cancellation-requests') cancel(@Req() r: AuthRequest, @Param('id') id: string, @Body() body: unknown) { return this.orders.cancel(r.principal, id, r.headers['idempotency-key'], body); }
   @Patch('vendor-orders/:id/status') transition(@Req() r: AuthRequest, @Param('id') id: string, @Body() body: unknown) { return this.orders.transition(r.principal, id, r.headers['idempotency-key'], body); }
 }

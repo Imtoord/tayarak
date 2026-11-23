@@ -7,7 +7,7 @@ import { Mutations } from '../management/mutations';
 import { coordinate, integer, object, text } from '../validation';
 import { QuoteService } from '../logistics/quotes';
 import { freezeForCancellation } from '../logistics/safety';
-import { branchScope, customer } from './access';
+import { branchScope, currentCustomer, customer } from './access';
 import { available, cartInclude, checkedMoney } from './cart';
 import { emitOrderNotice } from './order-notices';
 
@@ -23,7 +23,7 @@ const nextVendorState: Partial<Record<VendorOrderStatus, VendorOrderStatus>> = {
 export class OrdersService {
   constructor(private readonly db: PrismaService, private readonly mutations: Mutations, private readonly quotes: QuoteService) {}
   async create(user: Principal, key: unknown, body: unknown) {
-    customer(user);
+    await currentCustomer(this.db, user);
     let testDatabase = false;
     try { testDatabase = new URL(process.env.DATABASE_URL ?? '').pathname.endsWith('_test'); } catch { /* closed by default */ }
     if (process.env.NODE_ENV !== 'test' || process.env.PHASE2_TEST_CHECKOUT !== 'true' || !testDatabase) throw new ServiceUnavailableException('Live checkout remains blocked pending verified routing and operational safeguards');
@@ -31,7 +31,8 @@ export class OrdersService {
     if (input.quoteId !== undefined && (typeof input.quoteId !== 'string' || !/^[a-z0-9]{20,40}$/.test(input.quoteId))) throw new BadRequestException('Invalid quoteId');
     const cartVersion = integer(input.cartVersion, 'cartVersion');
     const destination = { destinationText: text(input.destinationText, 'destinationText', 500), destinationLat: coordinate(input.destinationLat, 'destinationLat', 90), destinationLng: coordinate(input.destinationLng, 'destinationLng', 180) };
-    return this.mutations.run(user, key, 'order:create:sandbox', body, async tx => {
+    const result = await this.mutations.run(user, key, 'order:create:sandbox', body, async tx => {
+      await currentCustomer(tx, user);
       const cart = await tx.cart.findUnique({ where: { customerId: user.id }, include: cartInclude });
       if (!cart || cart.version !== cartVersion || !cart.items.length) throw new ConflictException('Cart empty or changed; reload it');
       const bound = input.quoteId ? await this.quotes.bind(tx,user,cart,input.quoteId as string,destination) : null;
@@ -64,6 +65,9 @@ export class OrdersService {
       await emitOrderNotice(tx, order.id, 'ORDER_CREATED', `created:${order.id}`);
       return { ...order, deliveryQuote: null, finalCheckoutAvailable: false };
     });
+    // A historical commit/replay is evidence, never renewed read authority.
+    await currentCustomer(this.db, user);
+    return result;
   }
   private async ownedOrder(user: Principal, id: string, tx: Prisma.TransactionClient = this.db) {
     customer(user);

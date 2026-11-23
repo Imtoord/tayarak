@@ -6,6 +6,7 @@ import { randomUUID, randomBytes } from 'node:crypto';
 import { NestFactory } from '@nestjs/core';
 import { PrismaClient } from '@prisma/client';
 import { AppModule } from '../dist/app.module.js';
+import { OrdersService } from '../dist/commerce/orders.js';
 import { hashPassword, hashToken } from '../dist/identity/password.js';
 
 if (!process.env.TEST_DATABASE_URL || !new URL(process.env.TEST_DATABASE_URL).pathname.endsWith('_test')) throw new Error('A dedicated TEST_DATABASE_URL ending in _test is required');
@@ -171,6 +172,60 @@ describe('Phase 2 catalog, multi-vendor cart and transactional master orders', {
     assert.deepEqual(results.map(r => r.status).sort(), [201, 409]);
     assert.equal(await db.order.count({ where: { customerId: buyer.id } }), 1);
     assert.equal((await db.product.findUniqueOrThrow({ where: { id: item.id } })).stockQuantity, 99);
+  });
+  it('rechecks current active customer before raw sandbox checkout after an in-flight authority change', async () => {
+    for (const revoked of [{ role: 'SUPPORT' }, { isActive: false }]) {
+      const buyer = await user(), item = await product(), cart = await fill(buyer, [[item, 1]]), key = randomUUID();
+      const mutations = app.get(OrdersService).mutations, original = mutations.run.bind(mutations);
+      let enter, release; const entered = new Promise(r => { enter = r; }), wait = new Promise(r => { release = r; });
+      mutations.run = async (...args) => { if (args[2] === 'order:create:sandbox') { enter(); await wait; } return original(...args); };
+      try {
+        const pending = checkout(buyer, cart, key); await entered;
+        await db.user.update({ where: { id: buyer.id }, data: revoked }); release();
+        const denied = await pending; assert.equal(denied.status, 403);
+        assert.equal(denied.body.vendorOrders, undefined);
+        assert.equal(await db.order.count({ where: { customerId: buyer.id } }), 0);
+        assert.equal(await db.mutationReceipt.count({ where: { actorId: buyer.id, key } }), 0);
+        assert.equal((await db.product.findUniqueOrThrow({ where: { id: item.id } })).stockQuantity, 100);
+        assert.equal((await db.cart.findUniqueOrThrow({ where: { customerId: buyer.id }, include: { items: true } })).items.length, 1);
+      } finally { release(); mutations.run = original; await db.user.update({ where: { id: buyer.id }, data: { role: 'CUSTOMER', isActive: true } }); }
+      assert.equal((await checkout(buyer, cart, key)).status, 201);
+    }
+  });
+  it('rechecks customer authority before publishing a committed historical raw-checkout replay', async () => {
+    const buyer = await user(), item = await product(), cart = await fill(buyer, [[item, 1]]), key = randomUUID();
+    const first = await checkout(buyer, cart, key); assert.equal(first.status, 201);
+    const mutations = app.get(OrdersService).mutations, original = mutations.run.bind(mutations);
+    let enter, release; const entered = new Promise(r => { enter = r; }), wait = new Promise(r => { release = r; });
+    mutations.run = async (...args) => { const result = await original(...args); if (args[2] === 'order:create:sandbox') { enter(); await wait; } return result; };
+    try {
+      const pending = checkout(buyer, cart, key); await entered;
+      await db.user.update({ where: { id: buyer.id }, data: { role: 'SUPPORT' } }); release();
+      const denied = await pending; assert.equal(denied.status, 403); assert.equal(denied.body.vendorOrders, undefined);
+      assert.equal(await db.order.count({ where: { customerId: buyer.id } }), 1);
+      assert.equal((await db.product.findUniqueOrThrow({ where: { id: item.id } })).stockQuantity, 99);
+    } finally { release(); mutations.run = original; await db.user.update({ where: { id: buyer.id }, data: { role: 'CUSTOMER' } }); }
+    assert.deepEqual(await checkout(buyer, cart, key), first);
+  });
+  it('withholds a newly committed checkout after revocation without erasing history or duplicating stock on authorized retry', async () => {
+    const buyer = await user(), item = await product(), cart = await fill(buyer, [[item, 1]]), key = randomUUID();
+    const mutations = app.get(OrdersService).mutations, original = mutations.run.bind(mutations);
+    let enter, release; const entered = new Promise(r => { enter = r; }), wait = new Promise(r => { release = r; });
+    mutations.run = async (...args) => { const result = await original(...args); if (args[2] === 'order:create:sandbox') { enter(); await wait; } return result; };
+    try {
+      const pending = checkout(buyer, cart, key); await entered;
+      await db.user.update({ where: { id: buyer.id }, data: { isActive: false } }); release();
+      const denied = await pending; assert.equal(denied.status, 403); assert.equal(denied.body.vendorOrders, undefined);
+      assert.equal(await db.order.count({ where: { customerId: buyer.id } }), 1);
+      assert.equal(await db.mutationReceipt.count({ where: { actorId: buyer.id, key } }), 1);
+      assert.equal((await db.product.findUniqueOrThrow({ where: { id: item.id } })).stockQuantity, 99);
+    } finally { release(); mutations.run = original; await db.user.update({ where: { id: buyer.id }, data: { isActive: true } }); }
+    const receipt = await db.mutationReceipt.findUniqueOrThrow({ where: { actorId_key: { actorId: buyer.id, key } } });
+    assert.deepEqual((await checkout(buyer, cart, key)).body, receipt.result);
+    assert.equal(await db.order.count({ where: { customerId: buyer.id } }), 1);
+    assert.equal((await db.product.findUniqueOrThrow({ where: { id: item.id } })).stockQuantity, 99);
+    const response = await fetch(base + '/api/orders', { method: 'POST', headers: { Authorization: `Bearer ${tokens.get(buyer.id)}`, 'Content-Type': 'application/json', 'Idempotency-Key': key }, body: JSON.stringify(destination(cart)) });
+    assert.equal(response.status, 201); assert.equal(response.headers.get('cache-control'), 'no-store');
   });
   it('prevents overselling the final item across two customer checkouts', async () => {
     const a = await user(); const b = await user(); const item = await product({ stockQuantity: 1 });
