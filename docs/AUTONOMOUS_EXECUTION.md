@@ -161,3 +161,15 @@ Main refetched remains f880d76. Branch codex/c3c-funding-claims on C3b checkpoin
 Changed: immutable claim/event schema and migration, scoped claim list/submit/versioned review module, finance aggregation of open claims and portal count, five financial HTTP/DB cases, disabled-endpoint smoke checks, contracts/rollback docs and trackers. Initial500 from Prisma void advisory-result decode fixed to SELECT1 FROM lock; tests remained enabled. No claim funds verification, monetary writes, live transfers/provider or actual claim UI implemented. Next connected claim review interfaces plus canonical sandbox confirmation and C–G; roadmap incomplete.
 
 C3c f283af2 pushed; PR20 https://github.com/Imtoord/tayarak/pull/20 open on PR19. Continue immediately codex/c3d-claim-portals for connected finance review/branch merchant metadata, then customer/rider clients and canonical confirmation. CI pending; no merge inferred.
+
+## C3d portals in progress
+
+On PR20 checkpoint34954ab. Added scoped merchant-vendor alias and connected finance pending/reject/read-only merchant panel, exact uncertain-command replay and private-state clearing; no verification/payment action. Final focused24 real-HTTP/storage cases passed including alias grant/revocation checks; builds/regression running. Parent PR20 feature backend/Flutter CI green. No schema/dependency change. Browser/device verification unavailable, not claimed.
+
+## C3d local completion
+
+141 broad tests passed (124 API/provider/Postgres/funding,8 domain,9 web). After rate-budget correction, API rebuilt and all24 focused financial tests passed including customer-funded claims across the30-vendor mixed intent fixture. Budget is actor/intent/hour, preserving abuse/replay control without an actor-wide vendor bottleneck. API/admin builds, lint, frozen/repo checks passed;62 running Next/API checks passed with graceful owned cleanup/Next stop. No migration/dependency change;9 remain. No fresh browser/device/Flutter local rerun. Parent PR20 backend/Flutter CI green at34954ab.
+
+Changed: finance/merchant shared RTL claim panel, same-key uncertain review retry, explicit unverified pending/rejected states, parent private refresh clearing; scoped vendor alias with HTTP grant/revocation checks; per-intent budget fix and multi-vendor test; disabled alias smoke; portal/contract/tracker docs. Parent balances remain explicitly last-loaded until refreshed; no optimistic money calculation or payout/verification button. Next customer consent/claim screen then rider clients/canonical sandbox confirmation and remaining C–G.
+
+C3d7cc6d51 pushed, PR21 https://github.com/Imtoord/tayarak/pull/21 open on PR20. Continue immediately customer funding/claim screen. CI pending, no automatic merge or live finance.

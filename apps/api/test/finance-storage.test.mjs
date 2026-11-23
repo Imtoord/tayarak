@@ -180,6 +180,9 @@ it('preserves unlimited mixed-vendor consent and serializes simultaneous proposa
  const branches=[];for(let n=0;n<30;n++)branches.push(await db.vendorBranch.create({data:{vendorId:branch.vendorId,regionId:region.id,label:'Synthetic consent branch',addressText:'Synthetic',latitude:30,longitude:31}}));
  const o=await db.order.create({data:{customerId:customer.id,regionId:region.id,isSandbox:true,status:'PENDING_CONFIRMATION',destinationText:'Synthetic',destinationLat:30,destinationLng:31,productsTotalPiasters:3000,idempotencyKey:randomUUID(),vendorOrders:{create:branches.map(b=>({branchId:b.id,itemTotalPiasters:100}))}},include:{vendorOrders:true}});
  const modes=['RIDER_COD','CUSTOMER_DIRECT','PLATFORM_MERCHANT','PLATFORM_RIDER'];for(let n=0;n<30;n++){const r=await api(customer,'/vendor-orders/'+o.vendorOrders[n].id+'/funding-arrangement','POST',proposal(o,modes[n%4],100));assert.equal(r.status,201,JSON.stringify(r.body));}
+ // Abuse protection is per actor/intent, not a hidden ten-vendor cap.
+ const intents=await db.sandboxFundingIntent.findMany({where:{vendorOrder:{orderId:o.id}}});
+ for(const intent of intents.filter(i=>i.mode!=='RIDER_COD')){const flow=intent.mode==='CUSTOMER_DIRECT'?'CUSTOMER_TO_MERCHANT':'CUSTOMER_TO_PLATFORM';assert.equal((await api(customer,'/finance/arrangements/'+intent.id+'/claims','POST',{flow,amountPiasters:100,evidenceToken:'sandbox_'+randomUUID()})).status,201);}
  assert.equal(await db.sandboxFundingIntent.count({where:{vendorOrder:{orderId:o.id}}}),30);assert.equal(await db.sandboxFundingTransfer.count({where:{intent:{vendorOrder:{orderId:o.id}}}}),0);
  const next=await order(),path='/vendor-orders/'+next.vendorOrders[0].id+'/funding-arrangement',body=proposal(next);const result=await Promise.all([api(customer,path,'POST',body),api(customer,path,'POST',body)]);assert.deepEqual(result.map(r=>r.status).sort(),[201,409]);
 });
@@ -218,8 +221,8 @@ it('binds rider cash claims to accepted assignment and limits merchant access to
  const url='/finance/arrangements/'+c.intent.id+'/claims';assert.equal((await api(rUser,url,'POST',claimBody('RIDER_TO_MERCHANT'))).status,404);
  await db.dispatchRoute.create({data:{riderId:r.id,plan:{synthetic:true},assignments:{create:{orderId:o.orderId}}}});
  const posted=await api(rUser,url,'POST',claimBody('RIDER_TO_MERCHANT'));assert.equal(posted.status,201);assert.equal((await api(stranger,url)).status,404);assert.equal((await api(customer,url,'POST',claimBody('CUSTOMER_TO_RIDER'))).status,201);
- const merchant=await viewer('MERCHANT');await db.branchMembership.create({data:{userId:merchant.id,branchId:branch.id}});const m=await api(merchant,url);assert.equal(m.status,200);assert.equal(m.body.items.length,1);assert.equal(m.body.items[0].flow,'RIDER_TO_MERCHANT');
- await db.branchMembership.deleteMany({where:{userId:merchant.id}});assert.equal((await api(merchant,url)).status,404);
+ const merchant=await viewer('MERCHANT');await db.branchMembership.create({data:{userId:merchant.id,branchId:branch.id}});const m=await api(merchant,url);assert.equal(m.status,200);assert.equal(m.body.items.length,1);const alias='/vendor-orders/'+c.intent.vendorOrderId+'/funding-claims';const aliased=await api(merchant,alias);assert.equal(aliased.status,200);assert.deepEqual(aliased.body,m.body);assert.equal((await api(stranger,alias)).status,404);assert.equal(m.body.items[0].flow,'RIDER_TO_MERCHANT');
+ await db.branchMembership.deleteMany({where:{userId:merchant.id}});assert.equal((await api(merchant,url)).status,404);assert.equal((await api(merchant,alias)).status,404);
  await db.dispatchAssignment.update({where:{orderId:o.orderId},data:{active:false}});assert.equal((await api(rUser,url)).status,404);assert.equal((await api(customer,url,'POST',claimBody('CUSTOMER_TO_RIDER'))).status,409);
 });
 it('blocks missing consent, foreign payer/direction and atomic-state bypass at the database',async()=>{

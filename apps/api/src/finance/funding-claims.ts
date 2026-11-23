@@ -33,6 +33,12 @@ class FundingClaims {
   if (user.role === 'RIDER') return claim.riderId === riderId;
   return true;
  }
+ async vendor(user: Principal, vendorId: string, before?: string) {
+  assertSandboxFinance(); text(vendorId,'vendorOrderId',64);
+  const intent = await this.db.sandboxFundingIntent.findUnique({ where: { vendorOrderId: vendorId }, select: { id: true } });
+  if (!intent) throw new NotFoundException();
+  return this.list(user,intent.id,before);
+ }
  async list(user: Principal, id: string, before?: string) {
   assertSandboxFinance(); text(id,'intentId',64); if (before !== undefined) text(before,'before',64);
   const result = await this.db.$transaction(async tx => {
@@ -59,7 +65,7 @@ class FundingClaims {
    const permitted = user.role === 'RIDER' ? flow === 'RIDER_TO_MERCHANT' && ['RIDER_COD','PLATFORM_RIDER'].includes(intent.mode) : flow === 'CUSTOMER_TO_RIDER' && intent.mode === 'RIDER_COD' || flow === 'CUSTOMER_TO_MERCHANT' && intent.mode === 'CUSTOMER_DIRECT' || flow === 'CUSTOMER_TO_PLATFORM' && ['PLATFORM_MERCHANT','PLATFORM_RIDER'].includes(intent.mode);
    if (!permitted || amount > intent.expectedPiasters) throw new ConflictException('Claim conflicts with agreed funding');
    if (['RIDER_TO_MERCHANT','CUSTOMER_TO_RIDER'].includes(flow) && !scope.rider) throw new ConflictException('Accepted rider required');
-   if (await tx.sandboxFundingClaim.count({ where: { submittedById: user.id, createdAt: { gt: new Date(Date.now()-3600000) } } }) >= 10) throw new HttpException('Sandbox claim rate limit',429);
+   if (await tx.sandboxFundingClaim.count({ where: { submittedById: user.id, intentId: id, createdAt: { gt: new Date(Date.now()-3600000) } } }) >= 10) throw new HttpException('Sandbox claim rate limit for this arrangement',429);
    const claim = await tx.sandboxFundingClaim.create({ data: { intentId: id, submittedById: user.id, payerUserId: user.id, merchantBranchId: intent.vendorOrder.branchId, riderId: ['RIDER_TO_MERCHANT','CUSTOMER_TO_RIDER'].includes(flow) ? scope.rider!.id : null, flow, amountPiasters: amount, evidenceDigest: createHash('sha256').update(token).digest('hex'), events: { create: { version: 1, state: 'SUBMITTED', actorId: user.id } } }, select: claimSelect });
    await tx.auditLog.create({ data: { actorId: user.id, action: 'SANDBOX_CLAIM_SUBMITTED', entityKind: 'SandboxFundingClaim', entityId: claim.id } }); return dto(claim);
   });
@@ -88,5 +94,10 @@ class ClaimController {
  @Post('arrangements/:id/claims') @Header('Cache-Control','no-store') submit(@Req() r: AuthRequest,@Param('id') id: string,@Body() body: unknown) { return this.claims.submit(r.principal,id,r.headers['idempotency-key'],body); }
  @Post('claims/:id/review') @Header('Cache-Control','no-store') review(@Req() r: AuthRequest,@Param('id') id: string,@Body() body: unknown) { return this.claims.review(r.principal,id,r.headers['idempotency-key'],body); }
 }
-@Module({controllers:[ClaimController],providers:[FundingClaims,Mutations]})
+@Controller('api/vendor-orders/:id/funding-claims')
+class VendorClaimController {
+ constructor(private readonly claims: FundingClaims) {}
+ @Get() @Header('Cache-Control','no-store') list(@Req() r: AuthRequest,@Param('id') id: string,@Query('before') before?: string) { return this.claims.vendor(r.principal,id,before); }
+}
+@Module({controllers:[ClaimController,VendorClaimController],providers:[FundingClaims,Mutations]})
 export class FundingClaimsModule {}
