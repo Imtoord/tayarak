@@ -69,3 +69,5 @@ C3a adds strictly gated region-scoped FINANCE/ADMIN/global SUPER_ADMIN arrangeme
 C3b adds owner-only sandbox funding snapshot/proposal at `GET/POST /api/vendor-orders/:id/funding-arrangement`, requiring fixed terms/rail, explicit consent, current amount/order version and actor-key replay. It records no funds and requires an extra off-by-default test write gate. See [SANDBOX_FUNDING_CONSENT.md](SANDBOX_FUNDING_CONSENT.md).
 
 C3c adds scoped sandbox claim list/submit and versioned review without financial effect. Evidence/identities are not returned, and claims cannot be verified by these routes. See [SANDBOX_FUNDING_CLAIMS.md](SANDBOX_FUNDING_CLAIMS.md).
+
+C3e adds server-formatted Africa/Cairo claim timestamps and the connected sandbox customer consent/claim/withdraw screen; see [CUSTOMER_FUNDING_CLIENT.md](CUSTOMER_FUNDING_CLIENT.md). No payment verification route is added.

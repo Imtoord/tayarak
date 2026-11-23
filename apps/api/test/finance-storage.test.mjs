@@ -198,7 +198,7 @@ it('refuses funding changes after assignment or merchant payout and keeps cancel
 const claimBody=(flow='CUSTOMER_TO_MERCHANT',amountPiasters=1000)=>({flow,amountPiasters,evidenceToken:'sandbox_'+randomUUID()});
 it('records payer claims without monetary effect, strips private evidence and replays exact commands',async()=>{
  const c=await context('CUSTOMER_DIRECT'),url='/finance/arrangements/'+c.intent.id+'/claims',body=claimBody(),key=randomUUID();
- const first=await api(customer,url,'POST',body,key);assert.equal(first.status,201,JSON.stringify(first.body));assert.equal(first.body.state,'SUBMITTED');assert.equal(first.body.verifiedFunds,false);
+ const first=await api(customer,url,'POST',body,key);assert.equal(first.status,201,JSON.stringify(first.body));assert.equal(first.body.state,'SUBMITTED');assert.equal(typeof first.body.createdAtCairo,'string');assert.equal(first.body.verifiedFunds,false);
  assert.deepEqual((await api(customer,url,'POST',body,key)).body,first.body);assert.equal((await api(customer,url,'POST',body)).status,409);
  const list=await api(customer,url);assert.equal(list.status,200);assert.equal(list.cache,'no-store');assert.equal(list.body.items.length,1);assert.ok(!/evidence|submittedById|payerUserId|riderId|merchantBranchId/.test(JSON.stringify(list.body)));
  const other=await viewer('CUSTOMER');assert.equal((await api(other,url)).status,404);assert.equal((await api(actor,url,'POST',claimBody())).status,403);
