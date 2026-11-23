@@ -1,7 +1,7 @@
 {
   "last_verified_main_sha": "3ba1d55c3314c418be307af68eb17352b65b5c4c",
   "active_phase": "D3b scoped canonical read-only sandbox pickup snapshot",
-  "active_task": "D3b fully verified:328 fresh tests and93 actual running Next/API checks passed; publish/CI then immutable two-party sandbox custody events",
+  "active_task": "D3b published PR48; CI pending. Before custody writes, reproduce/fix observed acceptance timestamp inconsistency for reaccepted assignments.",
   "completed_tasks": [
     "Phases 1-3",
     "A1 reference-based apps and demo maps",
@@ -86,7 +86,7 @@
     "Real messaging retention/privacy/moderation operations approval",
     "Real OTP/FCM/SMS/hosting/signing secrets and owner launch approval"
   ],
-  "last_completed_commit": "b8cfeff28af9c40728ba986fb628d89c69177efb",
+  "last_completed_commit": "1a84edb49e8d7eba91d3257d45ffe5948d4a2b37",
   "active_branch": "codex/d3b-scoped-pickup-snapshot",
   "open_pull_requests": [
     {
@@ -161,7 +161,8 @@
     "https://github.com/Imtoord/tayarak/pull/44",
     "https://github.com/Imtoord/tayarak/pull/45",
     "https://github.com/Imtoord/tayarak/pull/46",
-    "https://github.com/Imtoord/tayarak/pull/47"
+    "https://github.com/Imtoord/tayarak/pull/47",
+    "https://github.com/Imtoord/tayarak/pull/48"
   ],
   "pr_discovery_note": "Refetched main3ba1d55: explicit owner merge commits26–29 added since main1fadc00; AGENTS/master unchanged. PR30+ remain stacked. No automatic merge by this agent.",
   "last_test_results": {
@@ -607,9 +608,9 @@
   "live_financial_transfers": false,
   "production_deploy": false,
   "automatic_merge": false,
-  "next_branch": "codex/d3c-sandbox-custody-events",
+  "next_branch": "codex/d3c-acceptance-time-provenance",
   "updated_at": "2026-11-23",
-  "review_branch": "codex/d3a-sandbox-custody-readiness",
+  "review_branch": "codex/d3b-scoped-pickup-snapshot",
   "merged_pull_requests_verified": [
     10,
     11,
