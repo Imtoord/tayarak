@@ -64,6 +64,8 @@ try {
   const previewBody={cartVersion:previewCart.version,vehicleType:'MOTORCYCLE',destinationText:'نقطة مصطنعة لعرض السعر فقط',destinationLat:27.01,destinationLng:31.01,locationConsent:true},previewKey=randomUUID(),preview=await request('customer','customer/sandbox-journey/quotes','POST',previewBody,previewKey,201);
   assert.equal(preview.isMock,true);assert.equal(preview.isSandbox,true);assert.equal(preview.currency,'EGP');assert.equal(preview.grandTotalPiasters,preview.productsTotalPiasters+preview.deliveryFeePiasters);assert.equal(preview.checkoutEnabled,false);assert.equal(preview.finalCheckoutAvailable,false);
   assert.deepEqual(await request('customer','customer/sandbox-journey/quotes','POST',previewBody,previewKey,201),preview);
+  await request('customer',`customer/sandbox-journey/checkout-review?quoteId=${preview.id}`,'GET',undefined,undefined,503);
+  await request('customer','customer/sandbox-journey/checkout','POST',{},undefined,503);
   await request('customer','customer/sandbox-journey/quotes','POST',{...previewBody,grandTotalPiasters:1},undefined,400);await request('merchant','customer/sandbox-journey/capabilities','GET',undefined,undefined,403);assert.equal((await request('customer','orders?limit=20')).items.length,1);
   await request('merchant',`vendor-orders/${child.id}/funding-claims`,'GET',undefined,undefined,503);
   await request('customer',`vendor-orders/${child.id}/funding-arrangement`,'GET',undefined,undefined,503);

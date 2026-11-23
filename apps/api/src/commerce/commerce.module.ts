@@ -25,6 +25,8 @@ class CommerceController {
   @Post('cart') createCart(@Req() r: AuthRequest, @Body() body: unknown) { return this.cart.create(r.principal, r.headers['idempotency-key'], body); }
   @Put('cart/items/:id') setItem(@Req() r: AuthRequest, @Param('id') id: string, @Body() body: unknown) { return this.cart.setItem(r.principal, id, r.headers['idempotency-key'], body); }
   @Post('orders') @Header('Cache-Control', 'no-store') createOrder(@Req() r: AuthRequest, @Body() body: unknown) { return this.orders.create(r.principal, r.headers['idempotency-key'], body); }
+  @Get('customer/sandbox-journey/checkout-review') @Header('Cache-Control', 'no-store') checkoutReview(@Req() r: AuthRequest, @Query() query: unknown) { return this.orders.sandboxCheckoutReview(r.principal, query); }
+  @Post('customer/sandbox-journey/checkout') @Header('Cache-Control', 'no-store') sandboxCheckout(@Req() r: AuthRequest, @Body() body: unknown) { return this.orders.create(r.principal, r.headers['idempotency-key'], body, true); }
   @Post('orders/:id/cancellation-requests') cancel(@Req() r: AuthRequest, @Param('id') id: string, @Body() body: unknown) { return this.orders.cancel(r.principal, id, r.headers['idempotency-key'], body); }
   @Patch('vendor-orders/:id/status') transition(@Req() r: AuthRequest, @Param('id') id: string, @Body() body: unknown) { return this.orders.transition(r.principal, id, r.headers['idempotency-key'], body); }
 }

@@ -4,14 +4,8 @@ import { AuthRequest, Principal } from '../identity/identity';
 import { Mutations } from '../management/mutations';
 import { boolean, integer, object, text } from '../validation';
 import { assertSandboxFinance } from './gate';
-export const fundingTermsVersion = 'SANDBOX_GOODS_V1';
-export const fundingRails: Readonly<Record<string, string>> = Object.freeze({ RIDER_COD: 'CASH_ON_DELIVERY', CUSTOMER_DIRECT: 'SANDBOX_MANUAL', PLATFORM_MERCHANT: 'SANDBOX_PSP', PLATFORM_RIDER: 'SANDBOX_PSP' });
-const directions: Record<string, { customerGoodsPayee: string; merchantInitialPayer: string; riderReimbursedBy: string | null; platformGoodsCustody: boolean }> = {
- RIDER_COD: { customerGoodsPayee: 'RIDER', merchantInitialPayer: 'RIDER', riderReimbursedBy: 'CUSTOMER', platformGoodsCustody: false },
- CUSTOMER_DIRECT: { customerGoodsPayee: 'MERCHANT', merchantInitialPayer: 'CUSTOMER', riderReimbursedBy: null, platformGoodsCustody: false },
- PLATFORM_MERCHANT: { customerGoodsPayee: 'PLATFORM', merchantInitialPayer: 'PLATFORM', riderReimbursedBy: null, platformGoodsCustody: true },
- PLATFORM_RIDER: { customerGoodsPayee: 'PLATFORM', merchantInitialPayer: 'RIDER', riderReimbursedBy: 'PLATFORM', platformGoodsCustody: true },
-};
+import { fundingTermsVersion, fundingRails, fundingDirections as directions } from './funding-terms';
+export { fundingTermsVersion, fundingRails } from './funding-terms';
 @Injectable()
 class FundingProposals {
  constructor(private readonly db: PrismaService, private readonly mutations: Mutations) {}
