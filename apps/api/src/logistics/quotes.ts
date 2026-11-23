@@ -3,12 +3,13 @@ import { createHash } from 'node:crypto';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../database/prisma.service';
 import { Principal } from '../identity/identity';
-import { customer } from '../commerce/access';
+import { currentCustomer } from '../commerce/access';
 import { available, cartInclude, checkedMoney } from '../commerce/cart';
 import { Mutations } from '../management/mutations';
 import { coordinate, integer, object, text } from '../validation';
 import { vehicle } from './controls';
 import { RoadRouting, roadPlan, Stop } from './routing';
+import { assertSandboxJourney } from './sandbox-journey-gate';
 
 type CartData = Prisma.CartGetPayload<{ include: typeof cartInclude }>;
 export function cartFingerprint(cart: CartData): string {
@@ -19,13 +20,14 @@ export function cartFingerprint(cart: CartData): string {
 export class QuoteService {
   private readonly attempts = new Map<string, { count: number; until: number }>();
   constructor(private readonly db: PrismaService, private readonly routing: RoadRouting, private readonly mutations: Mutations) {}
-  async create(user: Principal, key: unknown, body: unknown) {
-    customer(user);
+  async create(user: Principal, key: unknown, body: unknown, syntheticOnly=false) {
+    await currentCustomer(this.db,user);if(syntheticOnly)assertSandboxJourney();
     const input = object(body,['cartVersion','vehicleType','destinationText','destinationLat','destinationLng','locationConsent']);
     if (input.locationConsent !== true) throw new ConflictException('Customer location consent required');
     const version = integer(input.cartVersion,'cartVersion'), kind = vehicle(input.vehicleType);
     const destination = { destinationText: text(input.destinationText,'destinationText',500), lat: coordinate(input.destinationLat,'destinationLat',90), lng: coordinate(input.destinationLng,'destinationLng',180) };
-    const replay = await this.mutations.replay(user,key,'quote:create',body); if (replay) return replay;
+    const operation=syntheticOnly?'quote:create:sandbox-journey':'quote:create';
+    const replay = await this.mutations.replay(user,key,operation,body); if (replay) {await currentCustomer(this.db,user);if(syntheticOnly){assertSandboxJourney();if(typeof replay!=='object'||Array.isArray(replay)||(replay as Record<string,unknown>).isMock!==true)throw new ServiceUnavailableException('Synthetic quote required');}return replay;}
     const clock = Date.now();
     for (const [id,entry] of this.attempts) if (entry.until <= clock) this.attempts.delete(id);
     const attempt = this.attempts.get(user.id) ?? { count: 0, until: clock+60000 };
@@ -51,20 +53,25 @@ export class QuoteService {
     if (policy.incompatibleCargoPairs.some(pair => pair.split(':').every(c => cargo.has(c))) || principal > policy.maxCashPiasters) throw new ConflictException('Cargo compatibility or cash-exposure limit exceeded');
     const stops: Stop[] = [...groups.values(), { key: 'destination', orderId: 'quote', kind: 'DROPOFF', lat: destination.lat, lng: destination.lng, weightGrams: weight, volumeCm3: volume, readyAt: now, deadline: now + policy.maxDeliverySeconds * 1000 }];
     const plan = await roadPlan(this.routing,stops,kind,policy,now);
+    if(syntheticOnly&&!plan.road.isMock)throw new ServiceUnavailableException('Synthetic road quote required');
     const fee = checkedMoney(Math.max(tariff.minPiasters,tariff.basePiasters + Math.ceil(plan.meters/1000) * tariff.perStartedKmPiasters + (groups.size-1) * tariff.extraPickupPiasters));
+    const grandTotal=checkedMoney(principal+fee);
     const commission = Number(BigInt(fee) * BigInt(tariff.commissionBps) / 10000n);
     const fingerprint = cartFingerprint(cart);
     const expiresAt = new Date(now + Math.min(policy.quoteTtlSeconds,policy.routeMaxAgeSeconds) * 1000);
-    return this.mutations.run(user,key,'quote:create',body,async tx => {
+    const result=await this.mutations.run(user,key,operation,body,async tx => {
+      await currentCustomer(tx,user);if(syntheticOnly)assertSandboxJourney();
       const current = await tx.cart.findUniqueOrThrow({ where: { id: cart.id }, include: cartInclude });
       const currentPolicy = await tx.vehiclePolicy.findUnique({ where: { id: policy.id } });
       if (cartFingerprint(current) !== fingerprint || currentPolicy?.version !== policy.version || expiresAt.valueOf() <= Date.now()) throw new ConflictException('Quote inputs changed; requote');
       const quote = await tx.deliveryQuote.create({ data: { customerId: user.id, cartId: cart.id, cartVersion: version, regionId: cart.regionId, vehicleType: kind, fingerprint, tariffId: tariff.id, tariffVersion: tariff.version, policyVersion: policy.version, routeMeters: plan.meters, routeSeconds: plan.seconds, feePiasters: fee, commissionBps: tariff.commissionBps, commissionPiasters: commission, productsPiasters: principal, snapshot: JSON.parse(JSON.stringify({ destination, plan, weightGrams: weight, volumeCm3: volume, cargoClasses: [...cargo], consentAt: now, deliveryBy: stops[stops.length-1].deadline, tariff })), provider: plan.road.provider, profile: plan.road.profile, isMock: plan.road.isMock, expiresAt } });
       await tx.auditLog.create({ data: { actorId: user.id, action: 'QUOTE_CREATED', entityKind: 'DeliveryQuote', entityId: quote.id, detailJson: { vehicleType: kind, provider: quote.provider, isMock: quote.isMock } } });
-      return { id: quote.id, expiresAt, vehicleType: kind, productsTotalPiasters: principal, deliveryFeePiasters: fee, routeMeters: plan.meters, routeSeconds: plan.seconds, provider: quote.provider, profile: quote.profile, isMock: quote.isMock, finalCheckoutAvailable: false };
+      return { id: quote.id, expiresAt, vehicleType: kind, currency:'EGP',vendorCount:groups.size,productsTotalPiasters: principal, deliveryFeePiasters: fee,grandTotalPiasters:grandTotal, routeMeters: plan.meters, routeSeconds: plan.seconds, provider: quote.provider, profile: quote.profile, isMock: quote.isMock,isSandbox:quote.isMock,checkoutEnabled:false, finalCheckoutAvailable: false };
     });
+    await currentCustomer(this.db,user);if(syntheticOnly)assertSandboxJourney();return result;
   }
   async bind(tx: Prisma.TransactionClient, user: Principal, cart: CartData, id: string, destination: { destinationText: string; destinationLat: number; destinationLng: number }) {
+    await currentCustomer(tx,user);
     const q = await tx.deliveryQuote.findFirst({ where: { id, customerId: user.id, cartId: cart.id } });
     if (!q) throw new NotFoundException();
     const snap = q.snapshot as unknown as { destination: { destinationText: string; lat: number; lng: number }; plan: { stops: Stop[] }; deliveryBy: number; consentAt: number };

@@ -58,6 +58,13 @@ try {
   await request('customer','finance/arrangements/disabled-claims/claims','POST',{},undefined,503);
   const orders = await request('customer', 'orders?limit=20'); assert.equal(orders.items.length, 1); const order = orders.items[0]; assert.equal(order.isSandbox, true);
   const suborders = await request('merchant', 'vendor-orders?limit=20'); assert.equal(suborders.items.length, 1); const child = suborders.items[0];
+  let previewCart=await request('customer','cart');const previewProducts=await request('customer',`branches/${child.branchId}/products`);assert.ok(previewCart.id&&previewProducts.length);
+  previewCart=await request('customer',`cart/items/${previewProducts[0].id}`,'PUT',{qty:1,expectedVersion:previewCart.version});
+  const capabilities=await request('customer','customer/sandbox-journey/capabilities');assert.equal(capabilities.isSandbox,true);assert.equal(capabilities.quoteEnabled,true);assert.equal(capabilities.checkoutEnabled,false);assert.equal(capabilities.cartVersion,previewCart.version);assert.deepEqual(capabilities.configuredVehicles,['MOTORCYCLE']);
+  const previewBody={cartVersion:previewCart.version,vehicleType:'MOTORCYCLE',destinationText:'نقطة مصطنعة لعرض السعر فقط',destinationLat:27.01,destinationLng:31.01,locationConsent:true},previewKey=randomUUID(),preview=await request('customer','customer/sandbox-journey/quotes','POST',previewBody,previewKey,201);
+  assert.equal(preview.isMock,true);assert.equal(preview.isSandbox,true);assert.equal(preview.currency,'EGP');assert.equal(preview.grandTotalPiasters,preview.productsTotalPiasters+preview.deliveryFeePiasters);assert.equal(preview.checkoutEnabled,false);assert.equal(preview.finalCheckoutAvailable,false);
+  assert.deepEqual(await request('customer','customer/sandbox-journey/quotes','POST',previewBody,previewKey,201),preview);
+  await request('customer','customer/sandbox-journey/quotes','POST',{...previewBody,grandTotalPiasters:1},undefined,400);await request('merchant','customer/sandbox-journey/capabilities','GET',undefined,undefined,403);assert.equal((await request('customer','orders?limit=20')).items.length,1);
   await request('merchant',`vendor-orders/${child.id}/funding-claims`,'GET',undefined,undefined,503);
   await request('customer',`vendor-orders/${child.id}/funding-arrangement`,'GET',undefined,undefined,503);
   await request('customer',`vendor-orders/${child.id}/funding-arrangement`,'POST',{},undefined,503);

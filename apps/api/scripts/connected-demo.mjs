@@ -25,6 +25,8 @@ process.env.FINANCE_SANDBOX_ENABLED = 'false';
 process.env.FINANCE_SANDBOX_WRITES_ENABLED = 'false';
 process.env.ROUTE_GEOMETRY_ENABLED = 'true';
 process.env.ROUTES_PROVIDER = 'disabled';
+// Explicit owned demo +injected synthetic roads only; preview is not checkout.
+process.env.CUSTOMER_SANDBOX_JOURNEY_ENABLED = 'true';
 process.env.GRAPHHOPPER_API_KEY = '';
 process.env.DISPATCH_WORKER_ENABLED = 'false';
 process.env.LOGISTICS_DISPATCH_ENABLED = 'false';

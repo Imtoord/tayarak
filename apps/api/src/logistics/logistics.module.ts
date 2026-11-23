@@ -8,13 +8,14 @@ import { QuoteService } from './quotes';
 import { GraphHopperProvider, ROAD_PROVIDER, RoadRouting } from './routing';
 import { DIRECTIONS_PROVIDER, DirectionsRouting, GraphHopperDirections } from './directions';
 import { RouteViews } from './route-views';
+import { SandboxCustomerJourney, SandboxCustomerJourneyController } from './sandbox-journey';
 
 @Controller('api')
 class LogisticsController {
   constructor(private readonly controls: LogisticsControls, private readonly dispatch: DispatchService, private readonly quotes: QuoteService, private readonly routes: RouteViews) {}
   @Get('rider/route') @Header('Cache-Control', 'no-store') ownRoute(@Req() r: AuthRequest) { return this.routes.read(r.principal); }
   @Get('admin/riders/:id/route') @Header('Cache-Control', 'no-store') riderRoute(@Req() r: AuthRequest, @Param('id') id: string) { return this.routes.read(r.principal, text(id, 'riderId', 64)); }
-  @Post('quotes') quote(@Req() r: AuthRequest,@Body() b: unknown) { return this.quotes.create(r.principal,r.headers['idempotency-key'],b); }
+  @Post('quotes') @Header('Cache-Control','no-store') quote(@Req() r: AuthRequest,@Body() b: unknown) { return this.quotes.create(r.principal,r.headers['idempotency-key'],b); }
   @Get('admin/regions/:id/logistics') settings(@Req() r: AuthRequest,@Param('id') id: string) { return this.controls.settings(r.principal,id); }
   @Put('admin/regions/:id/vehicles/:vehicle/policy') policy(@Req() r: AuthRequest,@Param('id') id: string,@Param('vehicle') v: string,@Body() b: unknown) { return this.controls.policy(r.principal,id,vehicle(v),r.headers['idempotency-key'],b); }
   @Post('admin/regions/:id/vehicles/:vehicle/tariffs') tariff(@Req() r: AuthRequest,@Param('id') id: string,@Param('vehicle') v: string,@Body() b: unknown) { return this.controls.tariff(r.principal,id,vehicle(v),r.headers['idempotency-key'],b); }
@@ -33,5 +34,5 @@ class LogisticsController {
   @Post('admin/dispatch/tick/:regionId') tick(@Req() r: AuthRequest,@Param('regionId') id: string) { return this.dispatch.tick(r.principal,id); }
 }
 
-@Module({ controllers: [LogisticsController], providers: [LogisticsControls, DispatchService, QuoteService, Mutations, RoadRouting, DirectionsRouting, RouteViews, { provide: ROAD_PROVIDER, useClass: GraphHopperProvider }, { provide: DIRECTIONS_PROVIDER, useClass: GraphHopperDirections }], exports: [QuoteService] })
+@Module({ controllers: [LogisticsController,SandboxCustomerJourneyController], providers: [LogisticsControls, DispatchService, QuoteService, SandboxCustomerJourney, Mutations, RoadRouting, DirectionsRouting, RouteViews, { provide: ROAD_PROVIDER, useClass: GraphHopperProvider }, { provide: DIRECTIONS_PROVIDER, useClass: GraphHopperDirections }], exports: [QuoteService] })
 export class LogisticsModule {}
