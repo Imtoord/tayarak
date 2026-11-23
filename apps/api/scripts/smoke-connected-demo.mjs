@@ -38,6 +38,7 @@ try {
   await request('customer','finance/arrangements/disabled-claims/claims','GET',undefined,undefined,503);
   await request('rider','finance/rider/arrangements','GET',undefined,undefined,503);
   await request('merchant','finance/claims/disabled-claim/acknowledgement','POST',{},undefined,503);
+  await request('rider','finance/claims/disabled-claim/acknowledgement','POST',{},undefined,503);
   await request('admin','finance/claims/disabled-claim/sandbox-confirmation','POST',{},undefined,503);
   await request('customer','finance/arrangements/disabled-claims/claims','POST',{},undefined,503);
   const orders = await request('customer', 'orders?limit=20'); assert.equal(orders.items.length, 1); const order = orders.items[0]; assert.equal(order.isSandbox, true);

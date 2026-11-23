@@ -7,11 +7,12 @@ import { Mutations } from '../management/mutations';
 import { integer, object, text } from '../validation';
 import { assertSandboxFinance } from './gate';
 import { InvalidSandboxProviderEvent, verifySandboxProviderEvent } from './sandbox-provider';
-import { FundingMode, transferJournal } from './funding';
+import { Flow, FundingMode, Transfer, transferJournal } from './funding';
+import { riderReservedCash } from './rider-cash';
 const include = { vendorOrder: { include: { branch: { include: { vendor: true } }, order: true } }, consent: true } satisfies Prisma.SandboxFundingIntentInclude;
 type Tx = Prisma.TransactionClient;
 const claimSelect = { id: true, intentId: true, submittedById: true, riderId: true, flow: true, amountPiasters: true, createdAt: true, acknowledgement: { select: { claimId: true } }, events: { take: 1, orderBy: { version: 'desc' as const }, select: { state: true, version: true } } };
-const dto = (row: { id: string; flow: string; amountPiasters: number; createdAt: Date; submittedById: string; acknowledgement?: { claimId: string } | null; events: { state: string; version: number }[] }, user?: Principal) => ({ id: row.id, flow: row.flow, amountPiasters: row.amountPiasters, createdAt: row.createdAt, createdAtCairo: new Intl.DateTimeFormat('ar-EG',{timeZone:'Africa/Cairo',dateStyle:'short',timeStyle:'short'}).format(row.createdAt), state: row.events[0].state, version: row.events[0].version, canWithdraw: row.submittedById === user?.id && ['SUBMITTED','VERIFICATION_PENDING'].includes(row.events[0].state), acknowledgedByMerchant: !!row.acknowledgement, canAcknowledge: user?.role === 'MERCHANT' && row.flow === 'CUSTOMER_TO_MERCHANT' && !row.acknowledgement && ['SUBMITTED','VERIFICATION_PENDING'].includes(row.events[0].state), verifiedFunds: row.events[0].state === 'CONFIRMED', isSandbox: true });
+const dto = (row: { id: string; flow: string; amountPiasters: number; createdAt: Date; submittedById: string; acknowledgement?: { claimId: string } | null; events: { state: string; version: number }[] }, user?: Principal) => ({ id: row.id, flow: row.flow, amountPiasters: row.amountPiasters, createdAt: row.createdAt, createdAtCairo: new Intl.DateTimeFormat('ar-EG',{timeZone:'Africa/Cairo',dateStyle:'short',timeStyle:'short'}).format(row.createdAt), state: row.events[0].state, version: row.events[0].version, canWithdraw: row.submittedById === user?.id && ['SUBMITTED','VERIFICATION_PENDING'].includes(row.events[0].state), acknowledgedByMerchant: !!row.acknowledgement && row.flow !== 'CUSTOMER_TO_RIDER', acknowledgedByPayee: !!row.acknowledgement, canAcknowledge: (user?.role === 'MERCHANT' && ['CUSTOMER_TO_MERCHANT','RIDER_TO_MERCHANT'].includes(row.flow) || user?.role === 'RIDER' && row.flow === 'CUSTOMER_TO_RIDER') && !row.acknowledgement && ['SUBMITTED','VERIFICATION_PENDING'].includes(row.events[0].state), verifiedFunds: row.events[0].state === 'CONFIRMED', isSandbox: true });
 @Injectable()
 class FundingClaims {
  constructor(private readonly db: PrismaService, private readonly mutations: Mutations) {}
@@ -124,25 +125,30 @@ class FundingClaims {
    await tx.auditLog.create({ data: { actorId: user.id, action: 'SANDBOX_CLAIM_SUBMITTED', entityKind: 'SandboxFundingClaim', entityId: claim.id } }); return dto(claim,user);
   });
  }
- private async directOpen(tx: Tx, user: Principal, claimId: string) {
+ private async fundingOpen(tx: Tx, user: Principal, claimId: string) {
   const claim=await tx.sandboxFundingClaim.findUnique({where:{id:claimId},include:{events:{orderBy:{version:'desc'},take:1},acknowledgement:true}});
   if(!claim)throw new NotFoundException();
   const scope=await this.scope(tx,user,claim.intentId),intent=scope.intent,order=intent.vendorOrder.order;
-  if(intent.mode!=='CUSTOMER_DIRECT'||claim.flow!=='CUSTOMER_TO_MERCHANT'||claim.payerUserId!==order.customerId||claim.merchantBranchId!==intent.consent!.merchantBranchId||claim.riderId!==null)throw new ConflictException('Exact direct claim required');
-  if(!['SUBMITTED','VERIFICATION_PENDING'].includes(claim.events[0].state)||!['PENDING_CONFIRMATION','CONFIRMED','PICKING_UP','OUT_FOR_DELIVERY'].includes(order.status)||!['PENDING','ACCEPTED','PREPARING','READY','PICKED_UP'].includes(intent.vendorOrder.status)||await tx.cancellationRequest.count({where:{orderId:order.id}})||await tx.sandboxFinancialJournal.count({where:{intentId:intent.id,reversalOfId:{not:null}}})||await tx.merchantPayment.count({where:{vendorOrderId:intent.vendorOrderId,status:{not:'UNPAID'}}})||!await tx.user.findFirst({where:{id:claim.payerUserId,role:'CUSTOMER',isActive:true}}))throw new ConflictException('Financial context changed; reconciliation required');
-  return {claim,intent};
+  const direct=claim.flow==='CUSTOMER_TO_MERCHANT'&&intent.mode==='CUSTOMER_DIRECT'&&claim.riderId===null&&claim.payerUserId===order.customerId;
+  const riderFlow=claim.flow==='RIDER_TO_MERCHANT'&&['RIDER_COD','PLATFORM_RIDER'].includes(intent.mode)||claim.flow==='CUSTOMER_TO_RIDER'&&intent.mode==='RIDER_COD'&&claim.payerUserId===order.customerId;
+  if(claim.merchantBranchId!==intent.consent!.merchantBranchId||!direct&&(!riderFlow||!scope.rider||claim.riderId!==scope.rider.id||claim.flow==='RIDER_TO_MERCHANT'&&claim.payerUserId!==scope.rider.userId))throw new ConflictException('Exact supported claim and accepted rider required');
+  if(!direct)await tx.$queryRaw`SELECT id FROM "Rider" WHERE id=${claim.riderId} FOR UPDATE`;
+
+  if(!['SUBMITTED','VERIFICATION_PENDING'].includes(claim.events[0].state)||!['PENDING_CONFIRMATION','CONFIRMED','PICKING_UP','OUT_FOR_DELIVERY'].includes(order.status)||!['PENDING','ACCEPTED','PREPARING','READY','PICKED_UP'].includes(intent.vendorOrder.status)||await tx.cancellationRequest.count({where:{orderId:order.id}})||await tx.sandboxFinancialJournal.count({where:{intentId:intent.id,reversalOfId:{not:null}}})||await tx.merchantPayment.count({where:{vendorOrderId:intent.vendorOrderId,OR:[{status:{not:'UNPAID'}},{paidAt:{not:null}}]}})||!await tx.user.findFirst({where:{id:claim.payerUserId,role:claim.flow==='RIDER_TO_MERCHANT'?'RIDER':'CUSTOMER',isActive:true}}))throw new ConflictException('Financial context changed; reconciliation required');
+  return {claim,intent,rider:scope.rider};
  }
  async acknowledge(user: Principal, id: string, key: unknown, body: unknown) {
-  assertSandboxFinance(true);if(user.role!=='MERCHANT')throw new ForbiddenException();text(id,'claimId',64);
+  assertSandboxFinance(true);if(!['MERCHANT','RIDER'].includes(user.role))throw new ForbiddenException();text(id,'claimId',64);
   const input=object(body,['expectedVersion','amountPiasters','acknowledge']);const expected=integer(input.expectedVersion,'expectedVersion',1),amount=integer(input.amountPiasters,'amountPiasters',1);if(input.acknowledge!==true)throw new BadRequestException('Explicit sandbox acknowledgement required');
-  const initial=await this.db.sandboxFundingClaim.findUnique({where:{id}});if(!initial)throw new NotFoundException();const scope=await this.scope(this.db,user,initial.intentId);
+  const initial=await this.db.sandboxFundingClaim.findUnique({where:{id}});if(!initial)throw new NotFoundException();if(initial.flow==='CUSTOMER_TO_RIDER'?user.role!=='RIDER':user.role!=='MERCHANT')throw new ForbiddenException();const scope=await this.scope(this.db,user,initial.intentId);
   return this.mutations.run(user,key,`funding-ack:${id}`,body,async tx=>{
    await tx.$queryRaw`SELECT id FROM "Order" WHERE id=${scope.intent.vendorOrder.orderId} FOR UPDATE`;
-   const {claim}=await this.directOpen(tx,user,id);
+   const {claim,rider}=await this.fundingOpen(tx,user,id);
+   if(claim.flow==='CUSTOMER_TO_RIDER'?user.role!=='RIDER'||rider?.userId!==user.id:user.role!=='MERCHANT')throw new ForbiddenException();
    if(claim.events[0].version!==expected||claim.amountPiasters!==amount||claim.payerUserId===user.id||claim.acknowledgement)throw new ConflictException('Claim acknowledgement changed; refresh');
    await tx.sandboxFundingAcknowledgement.create({data:{claimId:id,actorId:user.id,claimVersion:expected}});
-   await tx.auditLog.create({data:{actorId:user.id,action:'SANDBOX_MERCHANT_ACKNOWLEDGED',entityKind:'SandboxFundingClaim',entityId:id}});
-   return {id,acknowledgedByMerchant:true,verifiedFunds:false,isSandbox:true};
+   await tx.auditLog.create({data:{actorId:user.id,action:'SANDBOX_PAYEE_ACKNOWLEDGED',entityKind:'SandboxFundingClaim',entityId:id}});
+   return {id,acknowledgedByPayee:true,acknowledgedByMerchant:claim.flow!=='CUSTOMER_TO_RIDER',verifiedFunds:false,isSandbox:true};
   });
  }
  async confirm(user: Principal, id: string, key: unknown, body: unknown) {
@@ -152,26 +158,41 @@ class FundingClaims {
   let event;try{event=verifySandboxProviderEvent(Buffer.from(input.eventBody,'utf8'),input.signature);}catch(e){if(e instanceof InvalidSandboxProviderEvent)throw new BadRequestException('Invalid sandbox event');throw e;}
   const digest=createHash('sha256').update(input.eventBody,'utf8').digest('hex');
   const initial=await this.db.sandboxFundingClaim.findUnique({where:{id}});if(!initial)throw new NotFoundException();const scope=await this.scope(this.db,user,initial.intentId);
-  if(event.claimId!==id||event.intentId!==initial.intentId||event.flow!=='CUSTOMER_TO_MERCHANT'||event.amountPiasters!==initial.amountPiasters||event.payerId!==initial.payerUserId||event.payeeId!==initial.merchantBranchId)throw new ConflictException('Signed event does not match exact claim');
+  if(event.claimId!==id||event.intentId!==initial.intentId||event.flow!==initial.flow||!['CUSTOMER_TO_MERCHANT','RIDER_TO_MERCHANT','CUSTOMER_TO_RIDER'].includes(event.flow)||event.amountPiasters!==initial.amountPiasters||event.payerId!==(initial.flow==='RIDER_TO_MERCHANT'?initial.riderId:initial.payerUserId)||event.payeeId!==(initial.flow==='CUSTOMER_TO_RIDER'?initial.riderId:initial.merchantBranchId))throw new ConflictException('Signed event does not match exact claim');
   return this.mutations.run(user,key,`funding-confirm:${id}`,body,async tx=>{
    await tx.$queryRaw`SELECT id FROM "Order" WHERE id=${scope.intent.vendorOrder.orderId} FOR UPDATE`;
    await this.scope(tx,user,initial.intentId);
    const previous=await tx.sandboxFundingConfirmation.findFirst({where:{OR:[{claimId:id},{eventId:event.eventId}]}});
    const response=(transferId:string)=>({id,transferId,state:'CONFIRMED',version:expected+1,verifiedFunds:true,isSandbox:true});
    if(previous){if(previous.claimId!==id||previous.eventId!==event.eventId||previous.payloadDigest!==digest||previous.claimVersion!==expected)throw new ConflictException('Provider event or claim already consumed');return response(previous.transferId);}
-   const {claim,intent}=await this.directOpen(tx,user,id),ack=claim.acknowledgement;
+   const {claim,intent,rider}=await this.fundingOpen(tx,user,id),ack=claim.acknowledgement;
    if(claim.events[0].version!==expected||!ack||event.occurredAt<intent.consent!.acceptedAt.toISOString())throw new ConflictException('Current exact merchant acknowledgement required');
-   if(!await tx.user.findFirst({where:{id:ack.actorId,role:'MERCHANT',isActive:true,branches:{some:{branchId:claim.merchantBranchId}}}})||[claim.payerUserId,ack.actorId].includes(user.id))throw new ConflictException('Independent current counterparties required');
+   const payeeValid=claim.flow==='CUSTOMER_TO_RIDER'?ack.actorId===rider?.userId:!!await tx.user.findFirst({where:{id:ack.actorId,role:'MERCHANT',isActive:true,branches:{some:{branchId:claim.merchantBranchId}}}});
+   if(!payeeValid||[claim.payerUserId,ack.actorId].includes(user.id))throw new ConflictException('Independent current counterparties required');
+   if(claim.flow==='RIDER_TO_MERCHANT'){
+    const policy=await tx.vehiclePolicy.findUnique({where:{regionId_vehicleType:{regionId:rider!.regionId,vehicleType:rider!.vehicleType}}});
+    const active=await tx.dispatchAssignment.findMany({where:{active:true,route:{riderId:rider!.id}},select:{order:{select:{id:true,productsTotalPiasters:true}}}});
+    if(!policy||rider!.cashLimitPiasters===null||await riderReservedCash(tx,rider!.id,active.map(a=>a.order))>Math.min(policy.maxCashPiasters,rider!.cashLimitPiasters))throw new ConflictException('Rider cash exposure limit');
+   }
+   const prior=await tx.sandboxFundingTransfer.groupBy({by:['flow'],where:{intentId:intent.id},_sum:{amountPiasters:true}});
+   if(claim.flow==='CUSTOMER_TO_RIDER'){
+    const bound=await tx.sandboxFundingClaim.groupBy({by:['flow'],where:{intentId:intent.id,riderId:claim.riderId,confirmation:{isNot:null}},_sum:{amountPiasters:true}});
+    const paid=bound.find(g=>g.flow==='RIDER_TO_MERCHANT')?._sum.amountPiasters??0,recovered=bound.filter(g=>['CUSTOMER_TO_RIDER','PLATFORM_TO_RIDER'].includes(g.flow)).reduce((n,g)=>n+(g._sum.amountPiasters??0),0);
+    if(claim.amountPiasters>paid-recovered)throw new ConflictException('Exact canonical rider advance required');
+   }
+
    const received=await tx.sandboxFundingTransfer.aggregate({where:{intentId:intent.id,flow:{in:['CUSTOMER_TO_MERCHANT','RIDER_TO_MERCHANT','PLATFORM_TO_MERCHANT']}},_sum:{amountPiasters:true}});
-   if((received._sum.amountPiasters??0)+claim.amountPiasters>intent.expectedPiasters)throw new ConflictException('Merchant goods funding limit reached');
+   if(claim.flow!=='CUSTOMER_TO_RIDER'&&(received._sum.amountPiasters??0)+claim.amountPiasters>intent.expectedPiasters)throw new ConflictException('Merchant goods funding limit reached');
    const transfer=await tx.sandboxFundingTransfer.create({data:{intentId:intent.id,flow:claim.flow,amountPiasters:claim.amountPiasters,verificationMethod:'SANDBOX_PROVIDER',verificationReference:'mock:'+event.eventId,recordedById:user.id}});
-   const lines=transferJournal({orderId:intent.vendorOrder.orderId,vendorOrderId:intent.vendorOrderId,orderVersion:intent.orderVersion,expectedPiasters:intent.expectedPiasters,currency:'EGP',mode:intent.mode as FundingMode,isSandbox:true},{id:transfer.id,vendorOrderId:intent.vendorOrderId,currency:'EGP',flow:'CUSTOMER_TO_MERCHANT',amountPiasters:claim.amountPiasters,state:'VERIFIED',isSandbox:true,verification:{method:'SANDBOX_PROVIDER',reference:'mock:'+event.eventId}}).lines;
+   const ordered:Flow[]=['CUSTOMER_TO_PLATFORM','RIDER_TO_MERCHANT','CUSTOMER_TO_MERCHANT','CUSTOMER_TO_RIDER','PLATFORM_TO_MERCHANT','PLATFORM_TO_RIDER'];
+   const history:Transfer[]=ordered.flatMap(flow=>{const amount=prior.find(g=>g.flow===flow)?._sum.amountPiasters??0;return amount?[{id:flow,vendorOrderId:intent.vendorOrderId,currency:'EGP',flow,amountPiasters:amount,state:'VERIFIED',isSandbox:true,verification:{method:'AUDITED_FINANCE',reference:'aggregate:'+flow}}]:[];});
+   const lines=transferJournal({orderId:intent.vendorOrder.orderId,vendorOrderId:intent.vendorOrderId,orderVersion:intent.orderVersion,expectedPiasters:intent.expectedPiasters,currency:'EGP',mode:intent.mode as FundingMode,isSandbox:true},{id:transfer.id,vendorOrderId:intent.vendorOrderId,currency:'EGP',flow:claim.flow as Flow,amountPiasters:claim.amountPiasters,state:'VERIFIED',isSandbox:true,verification:{method:'SANDBOX_PROVIDER',reference:'mock:'+event.eventId}},history).lines;
    // PostgreSQL also serializes aggregate funding limits and exact book entries;
    // no unbounded history read or client-computed balance authorizes the write.
    await tx.sandboxFinancialJournal.create({data:{intentId:intent.id,transferId:transfer.id,lines:{create:lines.map(({book,account,side,amountPiasters})=>({book,account,side,amountPiasters}))}}});
    await tx.sandboxFundingConfirmation.create({data:{claimId:id,transferId:transfer.id,provider:event.provider,eventId:event.eventId,payloadDigest:digest,claimVersion:expected,recordedById:user.id,eventOccurredAt:new Date(event.occurredAt)}});
    await tx.sandboxFundingClaimEvent.create({data:{claimId:id,version:expected+1,state:'CONFIRMED',actorId:user.id}});
-   await tx.auditLog.create({data:{actorId:user.id,action:'SANDBOX_DIRECT_CLAIM_CONFIRMED',entityKind:'SandboxFundingClaim',entityId:id}});
+   await tx.auditLog.create({data:{actorId:user.id,action:'SANDBOX_CLAIM_CONFIRMED',entityKind:'SandboxFundingClaim',entityId:id}});
    return response(transfer.id);
   }).catch(e=>{if(e instanceof Prisma.PrismaClientKnownRequestError&&(e.code==='P2004'||e.code==='P2010'&&e.meta?.code==='P0001'))throw new ConflictException('Financial context changed; refresh');throw e;});
  }

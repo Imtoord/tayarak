@@ -56,6 +56,88 @@ Widget screen(TayarakApi api) => MaterialApp(
 );
 void main() {
   testWidgets(
+    'rider payee acknowledgement requires consent and retries the exact uncertain command',
+    (tester) async {
+      tester.view.physicalSize = const Size(390, 1600);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      var attempts = 0;
+      String? key, body;
+      final api = TayarakApi(
+        base: Uri.parse('https://synthetic.example/api/'),
+        transport: MockClient((r) async {
+          final a = auth(r);
+          if (a != null) {
+            return a;
+          }
+          if (r.url.path.endsWith('/rider/arrangements')) {
+            return reply(page([row()]));
+          }
+          if (r.method == 'POST') {
+            expect(r.url.path.endsWith('/acknowledgement'), true);
+            expect(jsonDecode(r.body), {
+              'expectedVersion': 1,
+              'amountPiasters': 1250,
+              'acknowledge': true,
+            });
+            attempts++;
+            if (attempts == 1) {
+              key = r.headers['Idempotency-Key'];
+              expect(key, matches(RegExp(r'^[A-Za-z0-9_-]{8,128}$')));
+              body = r.body;
+              throw http.ClientException('synthetic uncertain acknowledgement');
+            }
+            expect(r.headers['Idempotency-Key'], key);
+            expect(r.body, body);
+            return reply({
+              'acknowledgedByPayee': true,
+              'verifiedFunds': false,
+            }, 201);
+          }
+          return reply({
+            'items': [
+              {
+                'id': 'repayment-1',
+                'flow': 'CUSTOMER_TO_RIDER',
+                'amountPiasters': 1250,
+                'state': 'SUBMITTED',
+                'version': 1,
+                'canAcknowledge': true,
+                'canWithdraw': false,
+                'createdAtCairo': 'تجريبي',
+              },
+            ],
+            'nextBefore': null,
+          });
+        }),
+      );
+      addTearDown(api.close);
+      await login(api);
+      await tester.pumpWidget(screen(api));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('عرض المطالبات المصرح بيها'));
+      await tester.pumpAndSettle();
+      final button = find.widgetWithText(
+        OutlinedButton,
+        'تسجيل إقرار استلام تجريبي',
+      );
+      expect(tester.widget<OutlinedButton>(button).onPressed, isNull);
+      await tester.ensureVisible(find.byType(CheckboxListTile));
+      await tester.tap(find.byType(CheckboxListTile));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(button);
+      await tester.tap(button);
+      await tester.pumpAndSettle();
+      expect(attempts, 1);
+      expect(find.textContaining('محل المندوب'), findsNothing);
+      await tester.tap(find.text('إعادة تأكيد نفس الإجراء'));
+      await tester.pumpAndSettle();
+      expect(attempts, 2);
+    },
+  );
+
+  testWidgets(
     'rider retries exact cash-claim command and can withdraw only the server-authorized claim',
     (tester) async {
       tester.view.physicalSize = const Size(360, 1000);

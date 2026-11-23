@@ -9,6 +9,7 @@ import { NestFactory } from '@nestjs/core';
 import { AppModule } from '../dist/app.module.js';
 import { PrismaService } from '../dist/database/prisma.service.js';
 import { hashToken } from '../dist/identity/password.js';
+import { riderReservedCash, sandboxRiderGoodsPaid } from '../dist/finance/rider-cash.js';
 import { transferJournal, compensatingLines } from '../dist/finance/funding.js';
 const target=new URL(process.env.TEST_DATABASE_URL??'file:///');
 if(!target.pathname.endsWith('_test')||target.pathname===new URL(process.env.DATABASE_URL??'file:///').pathname)throw new Error('Separate _test database required');
@@ -330,7 +331,7 @@ it('protects acknowledgement/confirmation rows and rejects orphan confirmed even
 
 it('requires atomic receipt/event/journal linkage and current independent merchant even for raw DB writes',async()=>{
  const f=await directFixture();
- await assert.rejects(db.sandboxFundingAcknowledgement.create({data:{claimId:f.claim.id,actorId:customer.id,claimVersion:1}}),/Independent current merchant/);
+ await assert.rejects(db.sandboxFundingAcknowledgement.create({data:{claimId:f.claim.id,actorId:customer.id,claimVersion:1}}),/Independent current (merchant|payee)/);
  await api(f.merchant,ackPath(f),'POST',ackBody(f));
  const eventId='sandbox_event_'+randomBytes(12).toString('hex');
  await assert.rejects(db.$transaction(async tx=>{
@@ -352,4 +353,69 @@ it('serializes new direct confirmation with whole-order cancellation without inv
  const [confirmed,cancel]=await Promise.all([api(actor,confirmPath(f),'POST',signed(f)),api(customer,'/orders/'+v.orderId+'/cancellation-requests','POST',{reason:'Synthetic confirmation cancellation race'})]);
  assert.equal(cancel.status,201);assert([201,409].includes(confirmed.status));const count=await db.sandboxFundingTransfer.count({where:{intentId:f.intent.id}});assert.equal(count,confirmed.status===201?1:0);
  assert.equal((await db.order.findUnique({where:{id:v.orderId}})).status,'CANCELLATION_REQUESTED');assert.equal(await db.sandboxFundingConfirmation.count({where:{claimId:f.claim.id}}),count);
+});
+
+async function riderFixture(mode='RIDER_COD',amount=10000){
+ const c=await context(mode),user=await viewer('RIDER'),merchant=await viewer('MERCHANT');
+ const rider=await db.rider.create({data:{userId:user.id,regionId:region.id,vehicleType:'MOTORCYCLE',status:'INACTIVE',online:false,cashLimitPiasters:100000}});
+ const policy={regionId:region.id,vehicleType:'MOTORCYCLE',maxOrders:30,maxWeightGrams:10000,maxVolumeCm3:10000,cargoClasses:['GENERAL'],maxCashPiasters:100000,maxDetourSeconds:600,maxDetourBps:10000,maxReadyWaitSeconds:300,maxDeliverySeconds:7200,offerTtlSeconds:30,groupSize:2,quoteTtlSeconds:120,locationMaxAgeSeconds:60,routeMaxAgeSeconds:120};
+ await db.vehiclePolicy.upsert({where:{regionId_vehicleType:{regionId:region.id,vehicleType:'MOTORCYCLE'}},create:policy,update:{}});
+ await db.branchMembership.create({data:{userId:merchant.id,branchId:branch.id}});const v=await db.vendorOrder.findUnique({where:{id:c.intent.vendorOrderId}});
+ const route=await db.dispatchRoute.create({data:{riderId:rider.id,plan:{synthetic:true},assignments:{create:{orderId:v.orderId}}}});
+ const claim=await api(user,'/finance/arrangements/'+c.intent.id+'/claims','POST',claimBody('RIDER_TO_MERCHANT',amount));assert.equal(claim.status,201,JSON.stringify(claim.body));
+ return {...c,user,rider,merchant,route,orderId:v.orderId,claim:claim.body};
+}
+const riderSigned=(f,claim=f.claim,extra={})=>signed({...f,claim},{flow:claim.flow,payerKind:claim.flow==='RIDER_TO_MERCHANT'?'RIDER':'CUSTOMER',payerId:claim.flow==='RIDER_TO_MERCHANT'?f.rider.id:customer.id,payeeKind:claim.flow==='CUSTOMER_TO_RIDER'?'RIDER':'MERCHANT_BRANCH',payeeId:claim.flow==='CUSTOMER_TO_RIDER'?f.rider.id:branch.id,...extra});
+async function advance(f){assert.equal((await api(f.merchant,ackPath(f),'POST',ackBody(f))).status,201);const response=await api(actor,confirmPath(f),'POST',riderSigned(f));assert.equal(response.status,201,JSON.stringify(response.body));return response;}
+async function repayment(f,amount=10000){const result=await api(customer,'/finance/arrangements/'+f.intent.id+'/claims','POST',claimBody('CUSTOMER_TO_RIDER',amount));assert.equal(result.status,201);return {...f,claim:result.body};}
+it('confirms accepted-rider merchant advances and independent COD recovery without mixing fees or ownership',async()=>{
+ const f=await riderFixture();assert.equal((await api(actor,confirmPath(f),'POST',riderSigned(f,{...f.claim},{payerId:f.user.id}))).status,409);
+ await advance(f);assert.equal(await sandboxRiderGoodsPaid(db,f.orderId),true);
+ const view=(await api(actor,'/finance/arrangements/'+f.intent.id)).body.intent;assert.equal(view.riderReimbursementDuePiasters,10000);assert.equal(view.customerGoodsDuePiasters,10000);assert.equal(view.platformGoodsLiabilityPiasters,0);assert.equal(view.goodsSettled,false);
+ const rep=await repayment(f),url='/finance/arrangements/'+f.intent.id+'/claims';assert.equal((await api(f.merchant,ackPath(rep),'POST',ackBody(rep))).status,403);assert.equal((await api(customer,ackPath(rep),'POST',ackBody(rep))).status,403);
+ const riderView=(await api(f.user,url)).body.items.find(c=>c.id===rep.claim.id);assert.equal(riderView.canAcknowledge,true);assert.equal((await api(f.user,ackPath(rep),'POST',ackBody(rep))).body.verifiedFunds,false);
+ assert.equal(await db.auditLog.count({where:{actorId:f.user.id,action:'SANDBOX_PAYEE_ACKNOWLEDGED',entityId:rep.claim.id}}),1);
+ const body=riderSigned(f,rep.claim),result=await api(actor,confirmPath(rep),'POST',body);assert.equal(result.status,201,JSON.stringify(result.body));assert.deepEqual((await api(actor,confirmPath(rep),'POST',body)).body,result.body);
+ const settled=(await api(actor,'/finance/arrangements/'+f.intent.id)).body.intent;assert.equal(settled.goodsSettled,true);assert.equal(settled.financiallyComplete,false);assert.equal(settled.riderReimbursementDuePiasters,0);assert.equal(settled.customerGoodsDuePiasters,0);assert.equal(settled.deliveryFeePiasters,undefined);
+ const journals=await db.sandboxFinancialLine.findMany({where:{journal:{intentId:f.intent.id}}});assert(journals.every(l=>l.book==='EXTERNAL_MEMO'));assert.equal(journals.length,4);
+});
+it('rejects repayment before a bound advance, over-recovery and unsupported platform recovery',async()=>{
+ const f=await riderFixture('RIDER_COD',6000),rep=await repayment(f,7000);assert.equal((await api(f.user,ackPath(rep),'POST',ackBody(rep))).status,201);
+ assert.equal((await api(actor,confirmPath(rep),'POST',riderSigned(f,rep.claim))).status,409);await advance(f);assert.equal((await api(actor,confirmPath(rep),'POST',riderSigned(f,rep.claim))).status,409);
+ const a=await repayment(f,4000),b=await repayment(f,4000);for(const r of [a,b])assert.equal((await api(f.user,ackPath(r),'POST',ackBody(r))).status,201);
+ const race=await Promise.all([a,b].map(r=>api(actor,confirmPath(r),'POST',riderSigned(f,r.claim))));assert.deepEqual(race.map(r=>r.status).sort(),[201,409]);
+ const platform=await riderFixture('PLATFORM_RIDER');await advance(platform);assert.equal((await api(customer,'/finance/arrangements/'+platform.intent.id+'/claims','POST',claimBody('CUSTOMER_TO_RIDER'))).status,409);
+});
+it('preserves financial rider identity and blocks paid-goods route/assignment handoff after confirmation',async()=>{
+ const f=await riderFixture();await advance(f);const stranger=await viewer('RIDER'),rider2=await db.rider.create({data:{userId:stranger.id,regionId:region.id,vehicleType:'CAR'}}),route2=await db.dispatchRoute.create({data:{riderId:rider2.id,plan:{synthetic:true}}});
+ await assert.rejects(db.rider.update({where:{id:f.rider.id},data:{userId:(await viewer('RIDER')).id}}),/Financial rider identity/);
+ await assert.rejects(db.dispatchAssignment.update({where:{orderId:f.orderId},data:{routeId:route2.id}}),/custody review/);await assert.rejects(db.dispatchAssignment.delete({where:{orderId:f.orderId}}),/custody review/);await assert.rejects(db.dispatchRoute.update({where:{id:f.route.id},data:{riderId:(await db.rider.create({data:{userId:(await viewer('RIDER')).id,regionId:region.id,vehicleType:'CAR'}})).id}}),/route owner/);
+ const rep=await repayment(f);assert.equal((await api(stranger,ackPath(rep),'POST',ackBody(rep))).status,404);
+ await db.dispatchAssignment.update({where:{orderId:f.orderId},data:{active:false}});assert.equal((await api(actor,confirmPath(rep),'POST',riderSigned(f,rep.claim))).status,409);assert.equal(await riderReservedCash(db,f.rider.id,[]),10000);
+});
+it('carries exact unrecovered rider principal across closed assignments and never credits claims or corrections as cash',async()=>{
+ const f=await riderFixture(),active=[{id:f.orderId,productsTotalPiasters:10000}];assert.equal(await riderReservedCash(db,f.rider.id,active),10000);await advance(f);
+ const rep=await repayment(f,4000);await api(f.user,ackPath(rep),'POST',ackBody(rep));assert.equal(await riderReservedCash(db,f.rider.id,active),10000);
+ await api(actor,confirmPath(rep),'POST',riderSigned(f,rep.claim));await db.dispatchAssignment.update({where:{orderId:f.orderId},data:{active:false}});assert.equal(await riderReservedCash(db,f.rider.id,[]),6000);
+ assert.equal(await riderReservedCash(db,(await db.rider.create({data:{userId:(await viewer('RIDER')).id,regionId:region.id,vehicleType:'CAR'}})).id,[]),0);
+ const held=await riderFixture();await advance(held);const journal=await db.sandboxFinancialJournal.findFirst({where:{intentId:held.intent.id}});await reverse(held,journal);await db.dispatchAssignment.update({where:{orderId:held.orderId},data:{active:false}});assert.equal(await riderReservedCash(db,held.rider.id,[]),10000);
+ const unbound=await riderFixture();await post(unbound,'RIDER_TO_MERCHANT');await assert.rejects(riderReservedCash(db,unbound.rider.id,[]),/Unbound rider funds/);
+});
+it('enforces current accepted assignment and cash policy on new advances while existing offline work remains finishable',async()=>{
+ const f=await riderFixture();await api(f.merchant,ackPath(f),'POST',ackBody(f));await db.rider.update({where:{id:f.rider.id},data:{cashLimitPiasters:9999}});assert.equal((await api(actor,confirmPath(f),'POST',riderSigned(f))).status,409);
+ await db.rider.update({where:{id:f.rider.id},data:{cashLimitPiasters:10000,status:'SUSPENDED',online:false}});assert.equal((await api(actor,confirmPath(f),'POST',riderSigned(f))).status,201);
+ const other=await riderFixture();await api(other.merchant,ackPath(other),'POST',ackBody(other));await db.dispatchAssignment.update({where:{orderId:other.orderId},data:{active:false}});assert.equal((await api(actor,confirmPath(other),'POST',riderSigned(other))).status,409);
+});
+
+it('serializes accepted-rider payment against assignment closure and reserves all concurrent master orders',async()=>{
+ const f=await riderFixture();await api(f.merchant,ackPath(f),'POST',ackBody(f));const extra=await order();await db.dispatchAssignment.create({data:{orderId:extra.id,routeId:f.route.id}});await db.rider.update({where:{id:f.rider.id},data:{cashLimitPiasters:10000}});
+ assert.equal((await api(actor,confirmPath(f),'POST',riderSigned(f))).status,409);await db.rider.update({where:{id:f.rider.id},data:{cashLimitPiasters:20000}});
+ const [confirmation]=await Promise.all([api(actor,confirmPath(f),'POST',riderSigned(f)),db.dispatchAssignment.update({where:{orderId:f.orderId},data:{active:false}})]);assert([201,409].includes(confirmation.status));assert.equal(await db.sandboxFundingConfirmation.count({where:{claimId:f.claim.id}}),confirmation.status===201?1:0);
+ assert.equal(await riderReservedCash(db,f.rider.id,[{id:extra.id,productsTotalPiasters:10000}]),confirmation.status===201?20000:10000);
+});
+it('serializes raw assignment handoff with the first canonical rider advance',async()=>{
+ const f=await riderFixture();await api(f.merchant,ackPath(f),'POST',ackBody(f));const other=await db.rider.create({data:{userId:(await viewer('RIDER')).id,regionId:region.id,vehicleType:'CAR'}}),route=await db.dispatchRoute.create({data:{riderId:other.id,plan:{synthetic:true}}});
+ const [confirmation,handoff]=await Promise.allSettled([api(actor,confirmPath(f),'POST',riderSigned(f)),db.dispatchAssignment.update({where:{orderId:f.orderId},data:{routeId:route.id}})]);
+ assert.equal(confirmation.status,'fulfilled');assert([201,409].includes(confirmation.value.status));const assignment=await db.dispatchAssignment.findUnique({where:{orderId:f.orderId}});
+ if(confirmation.value.status===201){assert.equal(handoff.status,'rejected');assert.equal(assignment.routeId,f.route.id);}else{assert.equal(handoff.status,'fulfilled');assert.equal(assignment.routeId,route.id);}
 });
