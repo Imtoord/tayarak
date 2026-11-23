@@ -1,7 +1,7 @@
 {
   "last_verified_main_sha": "1fadc0011ca0c39408db809c57e9d0304f5860a5",
-  "active_phase": "C5a structured sandbox financial exception review metadata",
-  "active_task": "C5a complete in PR39; verify CI and implement C5b connected finance review controls",
+  "active_phase": "C5b connected structured finance reviews and expected-reason binding",
+  "active_task": "C5b final282 tests/build/lint +81 running checks/cleanup passed; publish then continue remaining D–G and separately audited monetary resolution",
   "completed_tasks": [
     "Phases 1-3",
     "A1 reference-based apps and demo maps",
@@ -38,7 +38,8 @@
     "C3g6c3a scoped read-only outgoing posting prerequisite assessment: exact current proof/receipt/beneficiary/independent reviewer, canonical principal and partial reservations, explicit holds, historical Rider/cancellation and fresh reader authority; no writes or execution token",
     "C3g6c3b canonical signed-mock outgoing receipt/transfer/balanced journal/EXECUTED state, exact independent current authority and funds, same-Rider historical recovery and late-conflict holds, operational Rider cash snapshot fence;294 distinct tests +14 final overlapping finance cases and79 running checks passed; no sender/live funds",
     "C3g6c4 connected independent finance completion controls: strict actor/role/attempt-bound read models, current flag hint, explicit independent consent, one frozen uncertain command and privacy/success-refresh/disposal/parallel guards;9 new Node cases, full264 root passed; no sender/live money",
-    "C5a structured immutable finance exception review metadata, current factual reasons, scoped version/key/rate/transaction guards and independent reviewed-still-held status;8 new cases full272 root passed; no monetary/hold authority; final81 running checks/cleanup18 tables passed"
+    "C5a structured immutable finance exception review metadata, current factual reasons, scoped version/key/rate/transaction guards and independent reviewed-still-held status;8 new cases full272 root passed; no monetary/hold authority; final81 running checks/cleanup18 tables passed",
+    "C5b connected current-category-bound structured finance review/history controls, actor hints, exact uncertain/legacy retries and stable private pagination;8 new Node +2 new PostgreSQL cases;final282 root and81 running checks passed; no money/hold authority"
   ],
   "pending_tasks": [
     {
@@ -78,7 +79,7 @@
     "Real OTP/FCM/SMS/hosting/signing secrets and owner launch approval"
   ],
   "last_completed_commit": "b318c604cfffbc54304379e58b00493e88875fde",
-  "active_branch": "codex/c5a-finance-exception-review",
+  "active_branch": "codex/c5b-finance-review-client",
   "open_pull_requests": [
     {
       "number": 26,
@@ -169,24 +170,17 @@
   "last_test_results": {
     "historical_verified": "112 tests plus 29 running Next/API checks; API/admin/Flutter builds and CI green at 144ed1b",
     "current_increment": {
-      "api_provider_postgres_funding": 208,
+      "phase": "C5b",
+      "api_provider_postgres": 240,
       "domain": 8,
-      "web": 16,
-      "shared_dart_widget": 26,
-      "customer_widget": 5,
-      "rider_widget": 7,
-      "total": 270,
-      "evidence": "Final full root208 API+8domain+16web passed zero skips after restoring client metadata on financial fix; full shared26/Rider7/customer5 also freshly passed,270 distinct current tests",
-      "analyzers": "workspace lint and all3 Flutter analyzers passed",
-      "api_build": "passed through final root tests with restored origin/Cairo metadata",
-      "admin_build": "final release passed with responsive beneficiary panel",
-      "customer_web_release": "passed --no-wasm-dry-run",
-      "rider_web_release": "passed --no-wasm-dry-run",
-      "migration": "no new migration in client slice;26 applied dev/test and drift clean from financial fix",
-      "running_next_api_checks": 77,
-      "cleanup": "owned API/Next stopped; sixteen public financial/control/technical tables empty bothDBs, scratch0/no marker; transient cleanup P1001 resolved on bounded read-only retry without service/config changes",
-      "lint_frozen_format_repo": "frozen pnpm/all3 Flutter pub locks, format/repo/diff passed; no dependencies changed",
-      "device_browser": "no fresh Android/browser/actual PSP/runtime Wasm verification"
+      "web": 34,
+      "fresh_total": 282,
+      "cumulative_distinct_with_unchanged_native": 321,
+      "native_evidence": "PR37 shared27/Rider7/customer5 and both compiled JS web releases; unchanged, not a fresh rerun for C5b",
+      "build_lint": "current API/admin release build +workspace lint/frozen/repo/diff passed",
+      "smoke": 81,
+      "cleanup": "18 public tables zero dev/test; scratch0/no marker; owned servers stopped",
+      "gates": "no sender/live funds/auto-merge/deployment; external/provider/device/business and remaining D–G open"
     },
     "B2c_initial": {
       "api_provider_postgres": 77,
@@ -398,7 +392,59 @@
       "cleanup": "owned API/Next stopped/cleaned;18 public finance/control/technical/review tables zero dev/test, scratch0/no marker",
       "initial_focus_resolution": "explicit API conflicts retained SQL guards; focused8/full272 passed, including all7 category assertions"
     },
-    "PR39_CI": "pending after featureb318c60"
+    "PR39_CI": {
+      "commit": "3751f52e300ca7eddab1499a1a3080dcb81c3ede",
+      "backend": 45153001714,
+      "flutter": 45153001735,
+      "conclusion": "success"
+    },
+    "C5b": {
+      "web": 34,
+      "new_web": 8,
+      "binding_full_root": {
+        "api_provider_postgres": 239,
+        "domain": 8,
+        "web": 34,
+        "fresh_total": 281,
+        "skipped": 0
+      },
+      "binding_evidence": ".local/c5b-final-root-tests.log",
+      "final_compatibility": "passed current-scope legacy committed replay +changed-category/no-key-consumption regressions in .local/c5b-final-compat-root-tests.log",
+      "admin_build": "final category-bound UI release passed; compatibility refinement API-only",
+      "lint_repo_diff": "final workspace lint, frozen pnpm, repo/diff passed",
+      "schema_native": "unchanged29; native39/both compiled JS web releases remain prior PR37 evidence",
+      "servers": "none active",
+      "final_full_root": {
+        "api_provider_postgres": 240,
+        "domain": 8,
+        "web": 34,
+        "fresh_total": 282,
+        "skipped": 0
+      },
+      "smoke": 81,
+      "cumulative_with_unchanged_native": 321,
+      "cleanup": "owned API/Next stopped/cleaned;18 public finance/control/technical/review tables zero bothDBs, scratch0/no marker"
+    },
+    "historical_C3g6c2_increment": {
+      "api_provider_postgres_funding": 208,
+      "domain": 8,
+      "web": 16,
+      "shared_dart_widget": 26,
+      "customer_widget": 5,
+      "rider_widget": 7,
+      "total": 270,
+      "evidence": "Final full root208 API+8domain+16web passed zero skips after restoring client metadata on financial fix; full shared26/Rider7/customer5 also freshly passed,270 distinct current tests",
+      "analyzers": "workspace lint and all3 Flutter analyzers passed",
+      "api_build": "passed through final root tests with restored origin/Cairo metadata",
+      "admin_build": "final release passed with responsive beneficiary panel",
+      "customer_web_release": "passed --no-wasm-dry-run",
+      "rider_web_release": "passed --no-wasm-dry-run",
+      "migration": "no new migration in client slice;26 applied dev/test and drift clean from financial fix",
+      "running_next_api_checks": 77,
+      "cleanup": "owned API/Next stopped; sixteen public financial/control/technical tables empty bothDBs, scratch0/no marker; transient cleanup P1001 resolved on bounded read-only retry without service/config changes",
+      "lint_frozen_format_repo": "frozen pnpm/all3 Flutter pub locks, format/repo/diff passed; no dependencies changed",
+      "device_browser": "no fresh Android/browser/actual PSP/runtime Wasm verification"
+    }
   },
   "next_action": "After publishing/CI C3g6c2, implement exact current independent-finance canonical outgoing completion from stored provider success + beneficiary acknowledgement: atomic transfer/journal/final receipt/event, original Rider recovery/cash and unbound-proof recognition, late conflict/cancellation/current permission/idempotency tests and truthful read/client status. No provider sending, actual funds, merge/deploy",
   "last_checkpoint_utc": "2026-11-22T22:42:11.832720+00:00",

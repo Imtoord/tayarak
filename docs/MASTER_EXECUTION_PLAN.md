@@ -32,6 +32,8 @@ Base: main `16c3538` (2026-11-21). Phase 3 is merged; PLANS previously still des
 
 ## Launch blockers
 
+C5b connects [structured finance review controls](FINANCE_EXCEPTION_REVIEW_CLIENT.md), actor-specific action hints, target/version/category-bound commands and stable private history. New writes bind the displayed category; exact committed historical retries remain readable under current authority. No money/hold-resolution authority. PR39 backend/Flutter CI green at3751f52. Next remaining D–G and separately audited financial resolution/business gates.
+
 C5a adds [structured finance exception review history](SANDBOX_FINANCE_EXCEPTION_REVIEWS.md), current factual reasons, versioned/independent metadata and no money/hold-release authority. Next connected case review controls and separately designed audited financial resolution; actual business loss/refund/return policy remains gated. PR38 backend/Flutter CI green atdf743ba.
 
 C3g6c4 connects [independent finance completion controls](FINANCE_COMPLETION_CLIENT.md), strict current assessment display, explicit consent and one exact uncertain-command retry. No sender/live funds or new schema; PR37 backend/Flutter CI green at70919e6. Next audited reconciliation/returns/custody/fees/settlement and remaining C–G.

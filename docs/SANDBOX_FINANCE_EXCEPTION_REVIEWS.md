@@ -1,5 +1,7 @@
 # Structured finance exception review — C5a
 
+C5b continuation: [connected review controls](FINANCE_EXCEPTION_REVIEW_CLIENT.md) add actor-specific action hints/global latest metadata/target echoes and tighten POST to `{expectedVersion,expectedReason,state,acknowledge:true}`. The displayed category must still match under the intent fence, or409 without consuming the command. The three-field introduction below describes C5a; current clients must send expectedReason. This remains administrative metadata with no financial-resolution authority.
+
 Implemented: append-only sandbox financial **review metadata**, separate from monetary facts, provider evidence, beneficiary receipts and operational custody. It gives finance an audited history of investigation/escalation without introducing an administrative shortcut to clear disputed funds. No review state or record is referenced by funding budgets, cash calculations, financial projections, outgoing completion or hold resolution.
 
 ## Contract and authority
