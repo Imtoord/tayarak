@@ -16,3 +16,7 @@ Slice A needs **no external account/key**. Both map clients render authored CC0 
 All env names marked **future** are documentation only, not operational switches. Existing `.env.example` remains fail-closed. Do not introduce a live-money flag until C implements an independently reviewed server gate.
 
 Owner decisions before live commerce: configured markaz and boundaries; verified merchant identity; cash limits/loss responsibility; delivery/failed-trip/return fees; accepted return conditions and disputed/refused refunds; platform custody and rider replenishment contracts; regulated medicine/legal/pharmacist controls; GPS/chat/evidence retention; provider and hosting budgets. Safest current state: disabled. Screenshot or chat evidence never verifies money.
+
+## Internal C3g1 signed mock events
+
+FINANCE_SANDBOX_MOCK_PROVIDER_ENABLED defaults false. FINANCE_SANDBOX_MOCK_HMAC_KEY is an ephemeral synthetic-only32-byte hex key supplied privately in isolated tests; no real PSP account/secret is needed. It enables only a stateless internal parser, not a webhook, transfer or canonical confirmation. See [SANDBOX_SIGNED_EVENTS.md](SANDBOX_SIGNED_EVENTS.md). Existing real PSP/legal/custody/refund approvals remain mandatory before any live integration.
