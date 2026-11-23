@@ -438,4 +438,27 @@ describe('Phase 3 road quotes and hybrid multi-master dispatch (mock routing, re
     } finally {if(prior===undefined)delete process.env.CHAT_SANDBOX_ENABLED;else process.env.CHAT_SANDBOX_ENABLED=prior;}
   });
 
+  it('keeps initial accepted assignment and dispatch evidence on the same database transaction clock',async()=>{
+    const r=await rider(),o=await order(),job=await match(o);assert.equal((await accept(r,job)).status,201);
+    const a=await db.dispatchAssignment.findUniqueOrThrow({where:{orderId:o.id}}),e=await db.dispatchEvent.findFirstOrThrow({where:{jobId:job.id,action:'RIDER_ACCEPTED_ASSIGNMENT'},orderBy:{createdAt:'desc'}});
+    assert.equal(e.createdAt.getTime(),a.acceptedAt.getTime());assert.equal(e.actorId,r.user.id);assert.equal(e.detail.riderId,r.id);assert.equal(e.detail.routeId,a.routeId);
+  });
+  it('keeps reaccepted assignment timestamps bound to genuine evidence and exact replay without weakening custody reads',async()=>{
+    const r=await rider(),o=await order(),job=await match(o);assert.equal((await accept(r,job)).status,201);
+    // Only this unpaid synthetic fixture is closed/reoffered; no operational
+    // reassignment or paid-goods custody transfer endpoint is introduced.
+    await db.dispatchAssignment.update({where:{orderId:o.id},data:{active:false}});
+    const current=await db.dispatchJob.update({where:{id:job.id},data:{state:'ADMIN'}});
+    const offered=await api(admin,`/admin/dispatch/jobs/${job.id}/manual-assign`,'POST',{riderId:r.id,reason:'Synthetic genuine reacceptance',expectedVersion:current.version});assert.equal(offered.status,201,JSON.stringify(offered));
+    const RealDate=globalThis.Date,key=randomUUID(),path=`/dispatch/offers/${offered.body.offerId}/accept`;
+    // Simulate only application no-argument Date being ahead of the trusted DB/engine clock.
+    globalThis.Date=class extends RealDate{constructor(...args){if(args.length)super(...args);else super(RealDate.now()+2000);}};
+    let accepted;try{accepted=await api(r.user,path,'POST',{},key);assert.equal(accepted.status,201,JSON.stringify(accepted));}finally{globalThis.Date=RealDate;}
+    const a=await db.dispatchAssignment.findUniqueOrThrow({where:{orderId:o.id}}),events=await db.dispatchEvent.findMany({where:{jobId:job.id,action:'RIDER_ACCEPTED_ASSIGNMENT'},orderBy:{createdAt:'desc'}});
+    assert.equal(events.length,2);assert.ok(events[0].createdAt>=a.acceptedAt,'genuine reacceptance must not appear older than assignment under application clock skew');assert.equal(events[0].actorId,r.user.id);assert.equal(events[0].detail.routeId,a.routeId);
+    const replay=await api(r.user,path,'POST',{},key);assert.equal(replay.status,201);assert.deepEqual(replay.body,accepted.body);assert.equal((await db.dispatchAssignment.findUniqueOrThrow({where:{orderId:o.id}})).acceptedAt.getTime(),a.acceptedAt.getTime());assert.equal(await db.dispatchEvent.count({where:{jobId:job.id,action:'RIDER_ACCEPTED_ASSIGNMENT'}}),2);
+    const oldFinance=process.env.FINANCE_SANDBOX_ENABLED,oldPickup=process.env.SANDBOX_PICKUP_READS_ENABLED;process.env.FINANCE_SANDBOX_ENABLED='true';process.env.SANDBOX_PICKUP_READS_ENABLED='true';
+    try{const view=await api(r.user,`/rider/orders/${o.id}/sandbox-pickup-readiness`);assert.equal(view.status,200,JSON.stringify(view));assert.ok(view.body.branches.every(b=>!b.holds.includes('ASSIGNMENT_NOT_CURRENT_ACCEPTED')));assert.equal(view.body.pickupEnabled,false);}finally{if(oldFinance===undefined)delete process.env.FINANCE_SANDBOX_ENABLED;else process.env.FINANCE_SANDBOX_ENABLED=oldFinance;if(oldPickup===undefined)delete process.env.SANDBOX_PICKUP_READS_ENABLED;else process.env.SANDBOX_PICKUP_READS_ENABLED=oldPickup;}
+  });
+
 });

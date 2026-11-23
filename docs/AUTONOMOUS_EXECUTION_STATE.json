@@ -1,7 +1,7 @@
 {
   "last_verified_main_sha": "3ba1d55c3314c418be307af68eb17352b65b5c4c",
-  "active_phase": "D3b scoped canonical read-only sandbox pickup snapshot",
-  "active_task": "D3b published PR48; CI pending. Before custody writes, reproduce/fix observed acceptance timestamp inconsistency for reaccepted assignments.",
+  "active_phase": "D3c trusted database timestamp provenance for explicit acceptance",
+  "active_task": "D3c fully verified:330 fresh tests,93 running Next/API checks, build/lint/frozen/repo/diff/cleanup passed; publish review. CI account billing blocker remains.",
   "completed_tasks": [
     "Phases 1-3",
     "A1 reference-based apps and demo maps",
@@ -47,7 +47,8 @@
     "D2c exact nonce-owned quote review/atomic synthetic checkout with all per-branch immutable upfront funding consents, server money/destination, no funds;11 new PostgreSQL/HTTP cases including reproduced/fixed final-probe authority window. Final263API+8domain+34web,92 public+21owned running checks passed",
     "D2d typed private RTL all-branch funding/test-order client, explicit owned capability, deep-frozen uncertain retries (including503), strict every-branch receipts and session/API/quote/disposal fences.371 fresh tests, both final JS releases, actual browser mixed-direction order/history/DB invariants,92public+21owned running checks passed",
     "D3a unused pure internal sandbox pickup prerequisite projection;12 cases root-integrated,318 fresh tests; no endpoint, DB adapter or physical custody permission",
-    "D3b flag-gated no-store current-assigned-Rider canonical pickup snapshot, final single-query authority fence, exact consent/receipt/financial backing/operational/cancellation holds;10 new cases,328 fresh tests and93 running checks passed. No physical custody action."
+    "D3b flag-gated no-store current-assigned-Rider canonical pickup snapshot, final single-query authority fence, exact consent/receipt/financial backing/operational/cancellation holds;10 new cases,328 fresh tests and93 running checks passed. No physical custody action.",
+    "D3c future explicit assignment/event pairs use one rounded trusted database clock; reproduced Date+2s reacceptance mismatch, fixed without relaxing current acceptance/cancellation/cash/paid-goods evidence or rewriting history.330 fresh tests/93 running checks passed."
   ],
   "pending_tasks": [
     {
@@ -84,10 +85,11 @@
     "Android SDK/emulator/hardware",
     "Real PSP contracts/KYC/legal custody and return/loss/fee policies",
     "Real messaging retention/privacy/moderation operations approval",
-    "Real OTP/FCM/SMS/hosting/signing secrets and owner launch approval"
+    "Real OTP/FCM/SMS/hosting/signing secrets and owner launch approval",
+    "GitHub Actions jobs not started: account payment/spending-limit issue confirmed by PR48 check138017424559 at head25dd8b0; owner Billing & plans action required; no settings changed"
   ],
   "last_completed_commit": "1a84edb49e8d7eba91d3257d45ffe5948d4a2b37",
-  "active_branch": "codex/d3b-scoped-pickup-snapshot",
+  "active_branch": "codex/d3c-acceptance-time-provenance",
   "open_pull_requests": [
     {
       "number": 30,
@@ -168,25 +170,25 @@
   "last_test_results": {
     "historical_verified": "112 tests plus 29 running Next/API checks; API/admin/Flutter builds and CI green at 144ed1b",
     "current_increment": {
-      "phase": "D3b",
-      "api": 286,
+      "phase": "D3c",
+      "api": 288,
       "domain": 8,
       "web": 34,
-      "fresh_total": 328,
-      "new_cases": 10,
-      "focused_real_http": 9,
-      "projection_cases": 13,
+      "fresh_total": 330,
+      "new_cases": 2,
       "unchanged_prior_native": 65,
-      "cumulative_distinct": 393,
-      "root_log": ".local/d3b-root-tests.log",
-      "root_api_duration_ms": 310587,
-      "focused_logs": ".local/d3b-pickup-tests.log; .local/d3b-outgoing-test.log; .local/d3b-domain-tests.log",
+      "cumulative_distinct": 395,
+      "root_log": ".local/d3c-root-tests.log",
+      "root_api_duration_ms": 300402,
+      "focused_before": ".local/d3c-before-clock-skew.log (1pass1fail)",
+      "focused_after": ".local/d3c-after-clock-skew.log (2pass)",
       "api_build_lint_frozen_repo_diff": "passed",
       "running_public_next_api": 93,
-      "running_log": ".local/d3b-public-smoke.log",
-      "native_browser": "unchanged PR46 native65/both JS builds/browser; no fresh native or browser/device claim",
-      "cleanup": "18 public financial/control/technical/review tables zero dev/test; both schema prefixes0/both markers absent; owned API/Next stopped",
-      "migrations": 29
+      "running_log": ".local/d3c-public-smoke.log",
+      "native_browser": "unchanged PR46 native65/both JS releases/browser; not freshly rerun",
+      "cleanup": "18 public financial/control/technical/review tables zero dev/test; both scratch prefixes0/both markers absent; owned API/Next stopped",
+      "migrations": 29,
+      "ci": "PR48 external account billing/spending limit blocker confirmed; no green claim"
     },
     "B2c_initial": {
       "api_provider_postgres": 77,
@@ -458,7 +460,7 @@
     "PR44_CI": "9f6128a00ba50cfa8cc5302854e2e8278fee1194 backend45200106695/Flutter45200106853 both success",
     "PR45_CI": "9ecf36b3192ce3e46ee4ebc83b285d07f243c874 backend45204848513/Flutter45204848628 both success"
   },
-  "next_action": "Finish D3b regression/running default-off check/review; then independently acknowledged immutable sandbox merchant/Rider custody events with lock/version/cancellation/finance fences. Continue full conditional returns/actual recovery/disputes, fees/statements and master C-G without real money, merge or deploy.",
+  "next_action": "Finish D3c regression/running smoke/review, preserve legacy holds and billing blocker; then independently acknowledged immutable sandbox custody events with exact version/idempotency/cancellation/finance fences. Master C-G remain incomplete; no real money/merge/deploy.",
   "last_checkpoint_utc": "2026-11-23T20:45:35.408333+00:00",
   "failed_tests": [
     {
@@ -602,13 +604,21 @@
     {
       "event": "D2d actual browser visual review showed selected long funding text vertically clipped in DropdownButtonFormField despite functional widget passes",
       "remediation": "Dedicated one-line selected short labels plus untruncated full direction below; added hittable short-label assertion, final22customer/36shared tests and analyzers passed; final customer/Rider JS releases rebuilt and actual browser mixed-direction order/history succeeded. Initial misplaced padding edit corrected before verification; no weak assertions or warning suppression."
+    },
+    {
+      "event": "PR48 Actions failure without started steps/logs",
+      "remediation": "Check annotation138017424559 confirms account payments/spending-limit blocker; owner action needed. Local328/93 green; CI not claimed passed."
+    },
+    {
+      "event": "D3c first fixture expected exact default ORM times and queried unsupported pg_sleep void",
+      "remediation": "Corrected chronological initial invariant and explicit application Date+2s skew; meaningful before-fix1pass/1fail. DB-clock fix focused2 passed; final root running."
     }
   ],
   "live_checkout": false,
   "live_financial_transfers": false,
   "production_deploy": false,
   "automatic_merge": false,
-  "next_branch": "codex/d3c-acceptance-time-provenance",
+  "next_branch": "codex/d3d-sandbox-custody-events",
   "updated_at": "2026-11-23",
   "review_branch": "codex/d3b-scoped-pickup-snapshot",
   "merged_pull_requests_verified": [
@@ -773,6 +783,27 @@
       "native_browser": "unchanged PR46 native65/both JS builds/browser; no fresh native or browser/device claim",
       "cleanup": "18 public financial/control/technical/review tables zero dev/test; both schema prefixes0/both markers absent; owned API/Next stopped",
       "migrations": 29
+    },
+    "d3c": {
+      "phase": "D3c",
+      "api": 288,
+      "domain": 8,
+      "web": 34,
+      "fresh_total": 330,
+      "new_cases": 2,
+      "unchanged_prior_native": 65,
+      "cumulative_distinct": 395,
+      "root_log": ".local/d3c-root-tests.log",
+      "root_api_duration_ms": 300402,
+      "focused_before": ".local/d3c-before-clock-skew.log (1pass1fail)",
+      "focused_after": ".local/d3c-after-clock-skew.log (2pass)",
+      "api_build_lint_frozen_repo_diff": "passed",
+      "running_public_next_api": 93,
+      "running_log": ".local/d3c-public-smoke.log",
+      "native_browser": "unchanged PR46 native65/both JS releases/browser; not freshly rerun",
+      "cleanup": "18 public financial/control/technical/review tables zero dev/test; both scratch prefixes0/both markers absent; owned API/Next stopped",
+      "migrations": 29,
+      "ci": "PR48 external account billing/spending limit blocker confirmed; no green claim"
     }
   }
 }

@@ -23,8 +23,8 @@ function operational(order: WorkOrder) {
   if (!order.quote || !order.locationConsentAt || !order.deliveryBy || !order.chosenVehicleType || (!order.isSandbox && process.env.LOGISTICS_DISPATCH_ENABLED !== 'true') || (order.isSandbox && !sandbox()) || (order.quote.isMock && !sandbox())) throw new ServiceUnavailableException('Verified quoted order and enabled dispatch boundary required');
   if (!order.region.isActive || order.cancellations.length || !['PENDING_CONFIRMATION','CONFIRMED','PICKING_UP','OUT_FOR_DELIVERY'].includes(order.status)) throw new ConflictException('Order region unavailable, cancelled, closed or disputed');
 }
-const event = async (tx: Tx, jobId: string, action: string, actorId: string | null, detail: Prisma.InputJsonValue) => {
-  const saved = await tx.dispatchEvent.create({ data: { jobId, action, actorId, detail } });
+const event = async (tx: Tx, jobId: string, action: string, actorId: string | null, detail: Prisma.InputJsonValue, createdAt?: Date) => {
+  const saved = await tx.dispatchEvent.create({ data: { jobId, action, actorId, detail, createdAt } });
   await emitDispatchNotices(tx, jobId);
   return saved;
 };
@@ -166,6 +166,9 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
   }
   private async assign(user: Principal, key: unknown, operation: string, body: unknown, offerId: string, jobId: string, proposal: Candidate) {
     return this.mutations.run(user,key,operation,body,async tx => {
+      // Use one rounded trusted DB instant for assignment and acceptance proof;
+      // application clock skew must not invalidate a genuine explicit consent.
+      const [{ acceptedAt }] = await tx.$queryRaw<{acceptedAt:Date}[]>`SELECT transaction_timestamp()::timestamptz(3) AS "acceptedAt"`;
       for (const id of Object.keys(proposal.orderVersions).sort()) await tx.$queryRaw`SELECT id FROM "Order" WHERE id=${id} FOR UPDATE`;
       await tx.$queryRaw`SELECT id FROM "Rider" WHERE id=${proposal.riderId} FOR UPDATE`;
       const offer = await tx.dispatchOffer.findUniqueOrThrow({ where: { id: offerId }, include: { job: { include: { order: { include: orderInclude } } } } });
@@ -191,12 +194,12 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
       if (await tx.dispatchAssignment.count({ where: { orderId: offer.job.orderId, active: true } })) throw new ConflictException('Order already assigned');
       if (await sandboxRiderGoodsPaid(tx,offer.job.orderId) || await tx.merchantPayment.count({ where: { vendorOrder: { orderId: offer.job.orderId }, OR: [{ paidAt: { not: null } }, { status: { not: 'UNPAID' } }] } })) throw new ConflictException('Custody review required');
       const saved = await tx.dispatchRoute.upsert({ where: { riderId: rider.id }, create: { riderId: rider.id, plan: JSON.parse(JSON.stringify(proposal.plan)) }, update: { plan: JSON.parse(JSON.stringify(proposal.plan)), version: { increment: 1 } } });
-      await tx.dispatchAssignment.upsert({ where: { orderId: offer.job.orderId }, create: { orderId: offer.job.orderId, routeId: saved.id }, update: { routeId: saved.id, active: true, acceptedAt: new Date() } });
+      await tx.dispatchAssignment.upsert({ where: { orderId: offer.job.orderId }, create: { orderId: offer.job.orderId, routeId: saved.id, acceptedAt }, update: { routeId: saved.id, active: true, acceptedAt } });
       await tx.dispatchOffer.update({ where: { id: offerId }, data: { state: 'ACCEPTED' } });
       await tx.dispatchOffer.updateMany({ where: { jobId, state: 'OFFERED', id: { not: offerId } }, data: { state: 'REVOKED' } });
       await tx.dispatchJob.update({ where: { id: jobId }, data: { state: 'ASSIGNED', version: { increment: 1 } } });
       await emitOrderNotice(tx, offer.job.orderId, 'ORDER_ASSIGNED', `assignment:${offerId}`);
-      await event(tx,jobId,'RIDER_ACCEPTED_ASSIGNMENT',user.id,{ routeId: saved.id, riderId: rider.id, additionalOrder: activeIds.length > 1 });
+      await event(tx,jobId,'RIDER_ACCEPTED_ASSIGNMENT',user.id,{ routeId: saved.id, riderId: rider.id, additionalOrder: activeIds.length > 1 },acceptedAt);
       return { routeId: saved.id, orderId: offer.job.orderId, activeMasterOrderCount: activeIds.length };
     });
   }
