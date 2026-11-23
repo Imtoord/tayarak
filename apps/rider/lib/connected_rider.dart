@@ -1,3 +1,4 @@
+import 'package:tayarak_api/rider_funding_screen.dart';
 import 'package:tayarak_api/notifications_screen.dart';
 import 'package:tayarak_api/chat_screen.dart';
 
@@ -252,6 +253,18 @@ class _ConnectedRiderState extends State<ConnectedRider>
               ),
               icon: const Icon(Icons.notifications_outlined),
               label: const Text('إشعارات الطلبات'),
+            ),
+            OutlinedButton.icon(
+              onPressed: busy
+                  ? null
+                  : () => Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => RiderFundingScreen(api: api),
+                      ),
+                    ),
+              icon: const Icon(Icons.receipt_long_outlined),
+              label: const Text('بضاعة الطلبات المقبولة • تجريبي'),
             ),
             Text(
               'أهلاً ${api.identity!.name}',

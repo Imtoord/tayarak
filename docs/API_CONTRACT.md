@@ -71,3 +71,5 @@ C3b adds owner-only sandbox funding snapshot/proposal at `GET/POST /api/vendor-o
 C3c adds scoped sandbox claim list/submit and versioned review without financial effect. Evidence/identities are not returned, and claims cannot be verified by these routes. See [SANDBOX_FUNDING_CLAIMS.md](SANDBOX_FUNDING_CLAIMS.md).
 
 C3e adds server-formatted Africa/Cairo claim timestamps and the connected sandbox customer consent/claim/withdraw screen; see [CUSTOMER_FUNDING_CLIENT.md](CUSTOMER_FUNDING_CLIENT.md). No payment verification route is added.
+
+C3f adds RIDER-only accepted-work funding metadata at `GET /api/finance/rider/arrangements`, current-scope cursors and caller-specific `canWithdraw` hints. No financial instruction/verification is provided. See [RIDER_FUNDING_CLIENT.md](RIDER_FUNDING_CLIENT.md).

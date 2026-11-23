@@ -530,6 +530,13 @@ class TayarakApi {
       RiderSelf.fromJson(jsonObject(await _request('GET', 'rider/self')));
   String _chatPath(String order, String channel) =>
       'orders/${Uri.encodeComponent(order)}/chat/${Uri.encodeComponent(channel)}';
+  Future<Json> riderFunding({String? before}) async => jsonObject(
+    await _request(
+      'GET',
+      'finance/rider/arrangements',
+      query: {'before': ?before},
+    ),
+  );
   Future<Json> fundingSnapshot(String vendor) async => jsonObject(
     await _request(
       'GET',
