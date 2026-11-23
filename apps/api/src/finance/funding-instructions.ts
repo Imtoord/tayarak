@@ -1,4 +1,6 @@
 import { Body, ConflictException, Controller, ForbiddenException, Get, Header, HttpException, Injectable, Module, NotFoundException, Param, Post, Query, Req } from '@nestjs/common';
+import { randomBytes } from 'node:crypto';
+import { assertSandboxOutgoing, sandboxOutgoingReady } from './sandbox-outgoing-provider';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../database/prisma.service';
 import { AuthRequest, Principal } from '../identity/identity';
@@ -6,10 +8,10 @@ import { Mutations } from '../management/mutations';
 import { integer, object, text } from '../validation';
 import { assertSandboxFinance } from './gate';
 type Tx=Prisma.TransactionClient;
-const select={id:true,intentId:true,flow:true,amountPiasters:true,currency:true,beneficiaryKind:true,beneficiaryLabel:true,createdById:true,createdAt:true,expiresAt:true,events:{take:1,orderBy:{version:'desc' as const},select:{version:true,state:true}}} satisfies Prisma.SandboxFundingInstructionSelect;
+const select={id:true,intentId:true,flow:true,amountPiasters:true,currency:true,beneficiaryKind:true,beneficiaryLabel:true,createdById:true,createdAt:true,expiresAt:true,attempt:{select:{id:true}},events:{take:1,orderBy:{version:'desc' as const},select:{version:true,state:true}}} satisfies Prisma.SandboxFundingInstructionSelect;
 type Row=Prisma.SandboxFundingInstructionGetPayload<{select:typeof select}>;
 type Budget={flow:string;funds:bigint;payable:bigint;kind:string;party_id:string;label:string;transfer_count:number};
-const view=(row:Row,actorId:string,now:Date)=>{const e=row.events[0],open=['PROPOSED','APPROVED'].includes(e.state),expired=open&&row.expiresAt<=now;return {id:row.id,flow:row.flow,amountPiasters:row.amountPiasters,currency:row.currency,beneficiaryKind:row.beneficiaryKind,beneficiaryLabel:row.beneficiaryLabel,createdAt:row.createdAt,expiresAt:row.expiresAt,state:expired?'EXPIRED':e.state,version:e.version,canApprove:e.state==='PROPOSED'&&!expired&&row.createdById!==actorId,canCancel:open,verifiedFunds:false,executable:false,isSandbox:true};};
+const view=(row:Row,actorId:string,now:Date)=>{const e=row.events[0],open=['PROPOSED','APPROVED'].includes(e.state),expired=open&&row.expiresAt<=now;return {id:row.id,flow:row.flow,amountPiasters:row.amountPiasters,currency:row.currency,beneficiaryKind:row.beneficiaryKind,beneficiaryLabel:row.beneficiaryLabel,createdAt:row.createdAt,expiresAt:row.expiresAt,state:expired?'EXPIRED':e.state,version:e.version,canApprove:e.state==='PROPOSED'&&!expired&&row.createdById!==actorId,canCancel:open,canStartAttempt:e.state==='APPROVED'&&!expired&&sandboxOutgoingReady(),attemptId:row.attempt?.id??null,providerRequestSent:false,verifiedFunds:false,executable:false,isSandbox:true};};
 @Injectable()
 class FundingInstructions {
  constructor(private readonly db:PrismaService,private readonly mutations:Mutations){}
@@ -41,6 +43,23 @@ class FundingInstructions {
    await tx.auditLog.create({data:{actorId:user.id,action:'SANDBOX_INSTRUCTION_PROPOSED',entityKind:'SandboxFundingInstruction',entityId:row.id}});return view(row,user.id,now);
   }).catch(e=>this.conflict(e));
  }
+ async startAttempt(user:Principal,id:string,key:unknown,body:unknown){
+  assertSandboxOutgoing();text(id,'instructionId',64);if(!['FINANCE','ADMIN','SUPER_ADMIN'].includes(user.role))throw new ForbiddenException();const initial=await this.db.sandboxFundingInstruction.findUnique({where:{id},select});if(!initial)throw new NotFoundException();const intent=await this.scope(this.db,user,initial.intentId),input=object(body,['expectedVersion','acknowledge']),version=integer(input.expectedVersion,'expectedVersion',1);if(input.acknowledge!==true)throw new ConflictException('Explicit permanent mock reservation acknowledgement required');
+  return this.mutations.run(user,key,`funding-attempt:${id}`,body,async tx=>{
+   await tx.$queryRaw`SELECT id FROM "Order" WHERE id=${intent.vendorOrder.orderId} FOR UPDATE`;await this.scope(tx,user,initial.intentId);
+   const row=await tx.sandboxFundingInstruction.findUniqueOrThrow({where:{id},select}),previous=row.events[0],now=await this.now(tx);
+   if(previous.version!==version||previous.state!=='APPROVED'||row.expiresAt<=now||row.attempt)throw new ConflictException('Current approved unexpired instruction required');
+   const approval=await tx.sandboxFundingInstructionEvent.findUniqueOrThrow({where:{instructionId_version:{instructionId:id,version}}});
+   const authorized=await tx.user.count({where:{id:{in:[row.createdById,approval.actorId]},isActive:true,OR:[{role:'SUPER_ADMIN'},{role:{in:['FINANCE','ADMIN']},regions:{some:{regionId:intent.vendorOrder.order.regionId}}}]}});
+   if(authorized!==2||row.createdById===approval.actorId)throw new ConflictException('Current independent maker and approver required');
+   const budget=(await tx.$queryRaw<Budget[]>`SELECT * FROM sandbox_instruction_budget(${row.intentId},${id})`)[0];
+   if(row.flow!==budget.flow||row.amountPiasters>budget.funds||row.amountPiasters>budget.payable)throw new ConflictException('Current exact funded attempt budget required');
+   const attempt=await tx.sandboxFundingExecutionAttempt.create({data:{instructionId:id,initiatedById:user.id,approvedVersion:version,nonce:randomBytes(32).toString('hex')}});
+   await tx.sandboxFundingInstructionEvent.create({data:{instructionId:id,version:version+1,state:'EXECUTION_PENDING',actorId:user.id}});
+   await tx.auditLog.create({data:{actorId:user.id,action:'SANDBOX_MOCK_ATTEMPT_STARTED',entityKind:'SandboxFundingInstruction',entityId:id}});
+   return view({...row,attempt:{id:attempt.id},events:[{state:'EXECUTION_PENDING',version:version+1}]},user.id,now);
+  }).catch(e=>this.conflict(e));
+ }
  async review(user:Principal,id:string,key:unknown,body:unknown){
   assertSandboxFinance(true);text(id,'instructionId',64);if(!['FINANCE','ADMIN','SUPER_ADMIN'].includes(user.role))throw new ForbiddenException();const initial=await this.db.sandboxFundingInstruction.findUnique({where:{id},select});if(!initial)throw new NotFoundException();const intent=await this.scope(this.db,user,initial.intentId),input=object(body,['state','expectedVersion']),state=text(input.state,'state',20),version=integer(input.expectedVersion,'expectedVersion',1);if(!['APPROVED','REJECTED','CANCELLED'].includes(state))throw new ConflictException('No execution or financial confirmation supported');
   return this.mutations.run(user,key,`funding-instruction:${id}:review`,body,async tx=>{
@@ -64,6 +83,7 @@ class InstructionController {
  constructor(private readonly instructions:FundingInstructions){}
  @Get('arrangements/:id/instructions') @Header('Cache-Control','no-store') list(@Req() r:AuthRequest,@Param('id') id:string,@Query('before') before?:string){return this.instructions.list(r.principal,id,before);}
  @Post('arrangements/:id/instructions') @Header('Cache-Control','no-store') propose(@Req() r:AuthRequest,@Param('id') id:string,@Body() body:unknown){return this.instructions.propose(r.principal,id,r.headers['idempotency-key'],body);}
+ @Post('instructions/:id/start-attempt') @Header('Cache-Control','no-store') start(@Req() r:AuthRequest,@Param('id') id:string,@Body() body:unknown){return this.instructions.startAttempt(r.principal,id,r.headers['idempotency-key'],body);}
  @Post('instructions/:id/review') @Header('Cache-Control','no-store') review(@Req() r:AuthRequest,@Param('id') id:string,@Body() body:unknown){return this.instructions.review(r.principal,id,r.headers['idempotency-key'],body);}
 }
 @Module({controllers:[InstructionController],providers:[FundingInstructions,Mutations]})
