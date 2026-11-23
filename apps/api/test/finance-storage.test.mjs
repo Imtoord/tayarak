@@ -191,3 +191,50 @@ it('refuses funding changes after assignment or merchant payout and keeps cancel
  for(const o of [assigned,paid]){const r=await api(customer,'/vendor-orders/'+o.vendorOrders[0].id+'/funding-arrangement','POST',proposal(o,'CUSTOMER_DIRECT'));assert.equal(r.status,409);assert.equal(await db.sandboxFundingIntent.count({where:{vendorOrderId:o.vendorOrders[0].id}}),0);}
  const cancelled=await order();await db.order.update({where:{id:cancelled.id},data:{status:'CANCELLED'}});assert.equal((await api(customer,'/vendor-orders/'+cancelled.vendorOrders[0].id+'/funding-arrangement','POST',proposal(cancelled))).status,409);
 });
+
+const claimBody=(flow='CUSTOMER_TO_MERCHANT',amountPiasters=1000)=>({flow,amountPiasters,evidenceToken:'sandbox_'+randomUUID()});
+it('records payer claims without monetary effect, strips private evidence and replays exact commands',async()=>{
+ const c=await context('CUSTOMER_DIRECT'),url='/finance/arrangements/'+c.intent.id+'/claims',body=claimBody(),key=randomUUID();
+ const first=await api(customer,url,'POST',body,key);assert.equal(first.status,201,JSON.stringify(first.body));assert.equal(first.body.state,'SUBMITTED');assert.equal(first.body.verifiedFunds,false);
+ assert.deepEqual((await api(customer,url,'POST',body,key)).body,first.body);assert.equal((await api(customer,url,'POST',body)).status,409);
+ const list=await api(customer,url);assert.equal(list.status,200);assert.equal(list.cache,'no-store');assert.equal(list.body.items.length,1);assert.ok(!/evidence|submittedById|payerUserId|riderId|merchantBranchId/.test(JSON.stringify(list.body)));
+ const other=await viewer('CUSTOMER');assert.equal((await api(other,url)).status,404);assert.equal((await api(actor,url,'POST',claimBody())).status,403);
+ assert.equal(await db.sandboxFundingTransfer.count({where:{intentId:c.intent.id}}),0);assert.equal(await db.sandboxFinancialJournal.count({where:{intentId:c.intent.id}}),0);
+ const view=await api(actor,'/finance/arrangements/'+c.intent.id);assert.equal(view.body.intent.openClaimCount,1);assert.equal(view.body.intent.merchantDuePiasters,10000);assert.equal(view.body.intent.goodsSettled,false);
+ await post(c,'CUSTOMER_TO_MERCHANT');const paidView=await api(actor,'/finance/arrangements/'+c.intent.id);assert.equal(paidView.body.intent.merchantDuePiasters,0);assert.equal(paidView.body.intent.goodsSettled,false);
+ assert.equal((await api(customer,'/finance/claims/'+first.body.id+'/review','POST',{expectedVersion:1,state:'WITHDRAWN'})).status,201);assert.equal((await api(actor,'/finance/arrangements/'+c.intent.id)).body.intent.goodsSettled,true);
+});
+it('serializes versioned claim review, forbids verification and preserves immutable events',async()=>{
+ const c=await context('CUSTOMER_DIRECT'),claim=(await api(customer,'/finance/arrangements/'+c.intent.id+'/claims','POST',claimBody())).body,url='/finance/claims/'+claim.id+'/review';
+ assert.equal((await api(actor,url,'POST',{expectedVersion:1,state:'VERIFIED'})).status,409);assert.equal((await api(customer,url,'POST',{expectedVersion:1,state:'REJECTED'})).status,403);
+ const race=await Promise.all(['REJECTED','VERIFICATION_PENDING'].map(state=>api(actor,url,'POST',{expectedVersion:1,state})));assert.deepEqual(race.map(r=>r.status).sort(),[201,409]);
+ const state=(await db.sandboxFundingClaimEvent.findFirst({where:{claimId:claim.id},orderBy:{version:'desc'}}));
+ if(state.state==='VERIFICATION_PENDING')assert.equal((await api(customer,url,'POST',{expectedVersion:2,state:'WITHDRAWN'})).status,201);
+ await assert.rejects(db.sandboxFundingClaim.update({where:{id:claim.id},data:{amountPiasters:2}}),/append only/);await assert.rejects(db.sandboxFundingClaimEvent.deleteMany({where:{claimId:claim.id}}),/append only/);
+ assert.equal(await db.sandboxFundingTransfer.count({where:{intentId:c.intent.id}}),0);
+});
+it('binds rider cash claims to accepted assignment and limits merchant access to incoming branch funds',async()=>{
+ const c=await context('RIDER_COD'),o=await db.vendorOrder.findUnique({where:{id:c.intent.vendorOrderId}}),rUser=await viewer('RIDER'),stranger=await viewer('RIDER'),r=await db.rider.create({data:{userId:rUser.id,regionId:region.id,vehicleType:'MOTORCYCLE',status:'ACTIVE'}});
+ const url='/finance/arrangements/'+c.intent.id+'/claims';assert.equal((await api(rUser,url,'POST',claimBody('RIDER_TO_MERCHANT'))).status,404);
+ await db.dispatchRoute.create({data:{riderId:r.id,plan:{synthetic:true},assignments:{create:{orderId:o.orderId}}}});
+ const posted=await api(rUser,url,'POST',claimBody('RIDER_TO_MERCHANT'));assert.equal(posted.status,201);assert.equal((await api(stranger,url)).status,404);assert.equal((await api(customer,url,'POST',claimBody('CUSTOMER_TO_RIDER'))).status,201);
+ const merchant=await viewer('MERCHANT');await db.branchMembership.create({data:{userId:merchant.id,branchId:branch.id}});const m=await api(merchant,url);assert.equal(m.status,200);assert.equal(m.body.items.length,1);assert.equal(m.body.items[0].flow,'RIDER_TO_MERCHANT');
+ await db.branchMembership.deleteMany({where:{userId:merchant.id}});assert.equal((await api(merchant,url)).status,404);
+ await db.dispatchAssignment.update({where:{orderId:o.orderId},data:{active:false}});assert.equal((await api(rUser,url)).status,404);assert.equal((await api(customer,url,'POST',claimBody('CUSTOMER_TO_RIDER'))).status,409);
+});
+it('blocks missing consent, foreign payer/direction and atomic-state bypass at the database',async()=>{
+ const c=await context('CUSTOMER_DIRECT'),base={intentId:c.intent.id,submittedById:customer.id,payerUserId:customer.id,merchantBranchId:branch.id,flow:'CUSTOMER_TO_MERCHANT',amountPiasters:100,evidenceDigest:'a'.repeat(64)};
+ await assert.rejects(db.sandboxFundingClaim.create({data:base}),/Atomic claim state/);
+ for(const patch of [{payerUserId:actor.id},{flow:'PLATFORM_TO_MERCHANT'},{amountPiasters:10001},{riderId:'unrelated'},{evidenceDigest:'raw-bank-reference'}])await assert.rejects(db.sandboxFundingClaim.create({data:{...base,...patch,events:{create:{version:1,state:'SUBMITTED',actorId:customer.id}}}}));
+ const o=await order(),draft=await db.sandboxFundingIntent.create({data:{vendorOrderId:o.vendorOrders[0].id,orderVersion:o.version,expectedPiasters:10000,mode:'CUSTOMER_DIRECT',createdById:customer.id}});assert.equal((await api(customer,'/finance/arrangements/'+draft.id+'/claims','POST',claimBody())).status,404);
+});
+
+it('paginates claim metadata without sibling cursors and enforces actor rate/gate limits without blocking replay',async()=>{
+ const c=await context('CUSTOMER_DIRECT');for(let n=0;n<25;n++)await db.sandboxFundingClaim.create({data:{intentId:c.intent.id,submittedById:customer.id,payerUserId:customer.id,merchantBranchId:branch.id,flow:'CUSTOMER_TO_MERCHANT',amountPiasters:1,evidenceDigest:randomBytes(32).toString('hex'),events:{create:{version:1,state:'SUBMITTED',actorId:customer.id}}}});
+ const url='/finance/arrangements/'+c.intent.id+'/claims',first=await api(customer,url),second=await api(customer,url+'?before='+first.body.nextBefore);assert.equal(first.body.items.length,20);assert.equal(second.body.items.length,5);assert.equal(new Set([...first.body.items,...second.body.items].map(c=>c.id)).size,25);
+ const other=await viewer('CUSTOMER'),o=await db.order.create({data:{customerId:other.id,regionId:region.id,isSandbox:true,status:'PENDING_CONFIRMATION',destinationText:'Synthetic',destinationLat:30,destinationLng:31,productsTotalPiasters:10000,idempotencyKey:randomUUID(),vendorOrders:{create:{branchId:branch.id,itemTotalPiasters:10000}}},include:{vendorOrders:true}});
+ const proposed=await api(other,'/vendor-orders/'+o.vendorOrders[0].id+'/funding-arrangement','POST',proposal(o,'CUSTOMER_DIRECT'));assert.equal(proposed.status,201);const target='/finance/arrangements/'+proposed.body.id+'/claims',body=claimBody(),key=randomUUID();
+ assert.equal((await api(other,target,'POST',body,key)).status,201);for(let n=1;n<10;n++)assert.equal((await api(other,target,'POST',claimBody())).status,201);assert.equal((await api(other,target,'POST',claimBody())).status,429);assert.equal((await api(other,target,'POST',body,key)).status,201);
+ assert.equal((await api(other,target+'?before='+first.body.items[0].id)).status,404);
+ process.env.FINANCE_SANDBOX_WRITES_ENABLED='false';try{assert.equal((await api(other,target,'POST',claimBody())).status,503);assert.equal((await api(other,target)).status,200);}finally{process.env.FINANCE_SANDBOX_WRITES_ENABLED='true';}
+});

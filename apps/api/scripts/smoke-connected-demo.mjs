@@ -35,6 +35,8 @@ try {
     const me = await request(role, 'auth/me'); assert.equal(me.role, role.toUpperCase());
   }
   await request('admin',`finance/arrangements?regionId=${meta.regionId}`,'GET',undefined,undefined,503);
+  await request('customer','finance/arrangements/disabled-claims/claims','GET',undefined,undefined,503);
+  await request('customer','finance/arrangements/disabled-claims/claims','POST',{},undefined,503);
   const orders = await request('customer', 'orders?limit=20'); assert.equal(orders.items.length, 1); const order = orders.items[0]; assert.equal(order.isSandbox, true);
   const suborders = await request('merchant', 'vendor-orders?limit=20'); assert.equal(suborders.items.length, 1); const child = suborders.items[0];
   await request('customer',`vendor-orders/${child.id}/funding-arrangement`,'GET',undefined,undefined,503);

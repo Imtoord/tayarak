@@ -150,6 +150,8 @@ model User {
   displayName String
   role UserRole
   passwordHash String
+  fundingClaims SandboxFundingClaim[] @relation("ClaimSubmitter")
+  fundingClaimEvents SandboxFundingClaimEvent[]
   sandboxFundingIntents SandboxFundingIntent[]
   sandboxFundingTransfers SandboxFundingTransfer[]
   sandboxFundingConsents SandboxFundingConsent[]
@@ -748,6 +750,7 @@ model SandboxFundingIntent {
   createdAt DateTime @default(now()) @db.Timestamptz(3)
   transfers SandboxFundingTransfer[]
   consent SandboxFundingConsent?
+  claims SandboxFundingClaim[]
   journals SandboxFinancialJournal[]
 }
 model SandboxFundingTransfer {
@@ -802,4 +805,33 @@ model SandboxFundingConsent {
   rail String
   termsVersion String
   acceptedAt DateTime @default(now()) @db.Timestamptz(3)
+}
+
+model SandboxFundingClaim {
+ id String @id @default(cuid())
+ intentId String
+ intent SandboxFundingIntent @relation(fields: [intentId], references: [id], onDelete: Restrict)
+ submittedById String
+ submittedBy User @relation("ClaimSubmitter", fields: [submittedById], references: [id], onDelete: Restrict)
+ payerUserId String
+ merchantBranchId String
+ riderId String?
+ flow String
+ amountPiasters Int
+ evidenceDigest String @unique
+ createdAt DateTime @default(now()) @db.Timestamptz(3)
+ events SandboxFundingClaimEvent[]
+ @@index([intentId, createdAt, id])
+ @@index([submittedById, createdAt])
+}
+model SandboxFundingClaimEvent {
+ id String @id @default(cuid())
+ claimId String
+ claim SandboxFundingClaim @relation(fields: [claimId], references: [id], onDelete: Restrict)
+ version Int
+ state String
+ actorId String
+ actor User @relation(fields: [actorId], references: [id], onDelete: Restrict)
+ createdAt DateTime @default(now()) @db.Timestamptz(3)
+ @@unique([claimId, version])
 }

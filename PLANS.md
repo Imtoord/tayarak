@@ -1,7 +1,7 @@
 <!-- Verified baseline 2026-11-21: main f880d76 includes PRs 1–3 and 5–9. Historical sections below retain earlier evidence; current authority: docs/AUTONOMOUS_EXECUTION.md. -->
 # Implementation plan — source of truth for Codex
 
-## Current work: **Master plan C3b — immutable sandbox customer funding consent** (stacked review increment, 2026-11-21)
+## Current work: **Master plan C3c — unverified scoped funding claims** (stacked review increment, 2026-11-21)
 
 PRs #10–#15 add B2c/B2d chat safety, participant/support/admin inboxes, controlled sandbox retention and transactional order/dispatch events. PR #16 adds pure mixed-funding and balanced journal plans; C2 persists guarded sandbox facts/journals. These are review branches, not assumed merged into main. See [funding boundaries](docs/FUNDING_DOMAIN.md), [storage/migrations](docs/SANDBOX_FINANCE_STORAGE.md), and [exact current tracker](docs/AUTONOMOUS_EXECUTION_STATE.json). Next C3 authorized sandbox arrangements/claims/confirmation, provider mock contracts and reconciliation UI; C–G remain incomplete.
 
