@@ -19,21 +19,23 @@ if(!['127.0.0.1','localhost'].includes(target.hostname)||!['127.0.0.1','localhos
 const schema=`finance_storage_test_${randomBytes(12).toString('hex')}`;
 assert.match(schema,/^finance_storage_test_[a-f0-9]{24}$/);
 const admin=new PrismaClient({datasources:{db:{url:target.href}}});target.searchParams.set('schema',schema);
-const db=new PrismaClient({datasources:{db:{url:target.href}}});let actor,region,branch,created=false,app,base;const tokens=new Map();const oldEnv={DATABASE_URL:process.env.DATABASE_URL,NODE_ENV:process.env.NODE_ENV,FINANCE_SANDBOX_ENABLED:process.env.FINANCE_SANDBOX_ENABLED};
+const db=new PrismaClient({datasources:{db:{url:target.href}}});let actor,customer,region,branch,created=false,app,base;const tokens=new Map();const oldEnv={DATABASE_URL:process.env.DATABASE_URL,NODE_ENV:process.env.NODE_ENV,FINANCE_SANDBOX_ENABLED:process.env.FINANCE_SANDBOX_ENABLED,FINANCE_SANDBOX_WRITES_ENABLED:process.env.FINANCE_SANDBOX_WRITES_ENABLED};
 before(async()=>{
  await admin.$executeRawUnsafe(`CREATE SCHEMA "${schema}"`);created=true;
  execFileSync(process.execPath,['scripts/prisma.mjs','--test','migrate','deploy'],{cwd:new URL('..',import.meta.url),env:{...process.env,TEST_DATABASE_URL:target.href},stdio:'pipe',windowsHide:true,timeout:90000});
  actor=await db.user.create({data:{phone:'+19950000000001',displayName:'Synthetic finance storage test',role:'FINANCE',passwordHash:'NO_LOGIN_SYNTHETIC_FIXTURE'}});
+ customer=await db.user.create({data:{phone:'+19950000000002',displayName:'Synthetic funding consent customer',role:'CUSTOMER',passwordHash:'NO_LOGIN_SYNTHETIC_FIXTURE'}});
  region=await db.region.create({data:{slug:schema,name:'Synthetic finance schema'}});
  const vendor=await db.vendor.create({data:{name:'Synthetic merchant',category:'GROCERY',branches:{create:{regionId:region.id,label:'Synthetic branch',addressText:'Synthetic',latitude:30,longitude:31}}},include:{branches:true}});branch=vendor.branches[0];
  await db.regionMembership.create({data:{userId:actor.id,regionId:region.id}});
- process.env.DATABASE_URL=target.href;process.env.NODE_ENV='test';process.env.FINANCE_SANDBOX_ENABLED='true';
+ process.env.DATABASE_URL=target.href;process.env.NODE_ENV='test';process.env.FINANCE_SANDBOX_ENABLED='true';process.env.FINANCE_SANDBOX_WRITES_ENABLED='true';
  app=await NestFactory.create(AppModule,{logger:false});await app.listen(0,'127.0.0.1');base=await app.getUrl();
 },{timeout:120000});
 after(async()=>{if(app)await app.close();for(const [key,value]of Object.entries(oldEnv)){if(value===undefined)delete process.env[key];else process.env[key]=value;}await db.$disconnect();assert.match(schema,/^finance_storage_test_[a-f0-9]{24}$/);if(created)await admin.$executeRawUnsafe(`DROP SCHEMA IF EXISTS "${schema}" CASCADE`);await admin.$disconnect();},{timeout:30000});
-async function order(isSandbox=true){return db.order.create({data:{customerId:actor.id,regionId:region.id,isSandbox,destinationText:'Synthetic finance fixture',destinationLat:30,destinationLng:31,productsTotalPiasters:10000,idempotencyKey:randomUUID(),vendorOrders:{create:{branchId:branch.id,itemTotalPiasters:10000}}},include:{vendorOrders:true}});}
+async function order(isSandbox=true){return db.order.create({data:{customerId:customer.id,regionId:region.id,status:'PENDING_CONFIRMATION',isSandbox,destinationText:'Synthetic finance fixture',destinationLat:30,destinationLng:31,productsTotalPiasters:10000,idempotencyKey:randomUUID(),vendorOrders:{create:{branchId:branch.id,itemTotalPiasters:10000}}},include:{vendorOrders:true}});}
 async function context(mode='RIDER_COD',extra={}){
  const o=await order();const intent=await db.sandboxFundingIntent.create({data:{vendorOrderId:o.vendorOrders[0].id,orderVersion:o.version,expectedPiasters:10000,mode,createdById:actor.id,...extra}});
+ await db.sandboxFundingConsent.create({data:{intentId:intent.id,customerId:customer.id,merchantBranchId:branch.id,rail:({RIDER_COD:'CASH_ON_DELIVERY',CUSTOMER_DIRECT:'SANDBOX_MANUAL',PLATFORM_MERCHANT:'SANDBOX_PSP',PLATFORM_RIDER:'SANDBOX_PSP'})[mode],termsVersion:'SANDBOX_GOODS_V1'}});
  return {intent,dto:{orderId:o.id,vendorOrderId:intent.vendorOrderId,orderVersion:intent.orderVersion,currency:'EGP',expectedPiasters:intent.expectedPiasters,mode,isSandbox:true}};
 }
 function data(c,flow,amountPiasters=10000,extra={}){return {id:randomUUID(),intentId:c.intent.id,flow,amountPiasters,verificationMethod:'AUDITED_FINANCE',verificationReference:randomUUID(),recordedById:actor.id,...extra};}
@@ -106,7 +108,7 @@ it('freezes compensated intents and serializes collection correction versus depe
 });
 
 async function tokenFor(user){if(tokens.has(user.id))return tokens.get(user.id);const token=randomBytes(32).toString('base64url');await db.authSession.create({data:{userId:user.id,tokenHash:hashToken(token),expiresAt:new Date(Date.now()+3600000)}});tokens.set(user.id,token);return token;}
-async function api(user,path){const response=await fetch(base+'/api'+path,{signal:AbortSignal.timeout(15000),headers:user?{Authorization:`Bearer ${await tokenFor(user)}`}:{}});return {status:response.status,cache:response.headers.get('cache-control'),body:await response.json()};}
+async function api(user,path,method='GET',body,key=randomUUID()){const response=await fetch(base+'/api'+path,{method,signal:AbortSignal.timeout(15000),headers:{...(user?{Authorization:`Bearer ${await tokenFor(user)}`}:{ }),'Content-Type':'application/json','Idempotency-Key':key},...(body===undefined?{}:{body:JSON.stringify(body)})});return {status:response.status,cache:response.headers.get('cache-control'),body:await response.json()};}
 async function viewer(role,regionId){return db.user.create({data:{phone:'+1995'+String(BigInt('0x'+randomBytes(5).toString('hex'))).padStart(13,'0').slice(-10),displayName:'Synthetic scoped finance viewer',role,passwordHash:'NO_LOGIN_SYNTHETIC_FIXTURE',...(regionId?{regions:{create:{regionId}}}:{})}});}
 it('serves scoped finance projections with bounded stable pages and private metadata excluded',async()=>{
  const expected=new Set(),createdAt=new Date();for(let n=0;n<26;n++)expected.add((await context('CUSTOMER_DIRECT',{createdAt})).intent.id);
@@ -145,4 +147,47 @@ it('rechecks finance grant after a consistent financial snapshot and never publi
  service.$transaction=async(...args)=>{const value=await original(...args);entered();await waiting;return value;};
  try{const pending=api(actor,'/finance/arrangements/'+c.intent.id);await arrived;await db.regionMembership.delete({where:{userId_regionId:{userId:actor.id,regionId:region.id}}});release();const result=await pending;assert.equal(result.status,404);assert.equal(result.body.intent,undefined);}
  finally{release();service.$transaction=original;await db.regionMembership.upsert({where:{userId_regionId:{userId:actor.id,regionId:region.id}},create:{userId:actor.id,regionId:region.id},update:{}});}
+});
+
+const proposal=(o,mode='RIDER_COD',amount=10000)=>({mode,rail:({RIDER_COD:'CASH_ON_DELIVERY',CUSTOMER_DIRECT:'SANDBOX_MANUAL',PLATFORM_MERCHANT:'SANDBOX_PSP',PLATFORM_RIDER:'SANDBOX_PSP'})[mode],expectedOrderVersion:o.version,expectedGoodsPiasters:amount,termsVersion:'SANDBOX_GOODS_V1',consent:true});
+it('atomically records only the owning customer consent, replays it without funds and exposes exact terms/snapshot',async()=>{
+ const o=await order(),id=o.vendorOrders[0].id,path='/vendor-orders/'+id+'/funding-arrangement',body=proposal(o),key=randomUUID();
+ const before=await api(customer,path);assert.equal(before.status,200);assert.equal(before.body.intent,null);assert.equal(before.body.options.length,4);assert.equal(before.body.merchant.id,branch.id);assert.equal(before.body.options.find(o=>o.mode==='CUSTOMER_DIRECT').customerGoodsPayee,'MERCHANT');assert.equal(before.body.options.find(o=>o.mode==='PLATFORM_RIDER').riderReimbursedBy,'PLATFORM');assert.equal(before.body.snapshot.goodsPiasters,10000);
+ const result=await api(customer,path,'POST',body,key);assert.equal(result.status,201);assert.equal(result.body.status,'CONSENT_RECORDED');assert.equal(result.body.verifiedFunds,false);assert.equal(result.body.transfersEnabled,false);assert.equal(result.body.consent.termsVersion,'SANDBOX_GOODS_V1');
+ const replay=await api(customer,path,'POST',body,key);assert.equal(replay.status,201);assert.deepEqual(replay.body,result.body);assert.equal((await api(customer,path,'POST',body)).status,409);assert.equal((await api(customer,path,'POST',{...body,mode:'CUSTOMER_DIRECT',rail:'SANDBOX_MANUAL'},key)).status,409);
+ assert.equal(await db.sandboxFundingTransfer.count({where:{intentId:result.body.id}}),0);assert.equal(await db.sandboxFinancialJournal.count({where:{intentId:result.body.id}}),0);assert.equal(await db.auditLog.count({where:{entityId:result.body.id,action:'SANDBOX_FUNDING_CONSENT_RECORDED'}}),1);
+ const saved=await api(customer,path);assert.equal(saved.body.intent.id,result.body.id);assert.equal(saved.cache,'no-store');assert.ok(!/customerId|merchantBranchId|verificationReference|phone/.test(JSON.stringify(saved.body)));
+ assert.equal((await api(customer,'/orders/'+o.id+'/cancellation-requests','POST',{reason:'Synthetic cancellation after consent'})).status,201);assert.equal((await api(customer,path,'POST',body,key)).status,201);
+});
+it('rejects invalid consent/rails/versions, foreign actors, cancellation and sandbox write gates',async()=>{
+ const o=await order(),path='/vendor-orders/'+o.vendorOrders[0].id+'/funding-arrangement',body=proposal(o),other=await viewer('CUSTOMER');
+ assert.equal((await api(null,path,'POST',body)).status,401);assert.equal((await api(other,path,'POST',body)).status,404);assert.equal((await api(other,path)).status,404);
+ for(const user of [actor,await viewer('SUPER_ADMIN'),await viewer('MERCHANT',region.id),await viewer('RIDER')]){assert.equal((await api(user,path,'POST',body)).status,403);assert.equal((await api(user,path)).status,403);}
+ for(const patch of [{consent:false},{termsVersion:'UNREVIEWED'},{rail:'BANK_TRANSFER'},{mode:'UNKNOWN'},{expectedOrderVersion:-1},{distance:1}])assert.equal((await api(customer,path,'POST',{...body,...patch})).status,400);
+ for(const patch of [{expectedGoodsPiasters:1},{expectedOrderVersion:o.version+1}])assert.equal((await api(customer,path,'POST',{...body,...patch})).status,409);
+ process.env.FINANCE_SANDBOX_WRITES_ENABLED='false';try{assert.equal((await api(customer,path,'POST',body)).status,503);assert.equal((await api(customer,path)).status,200);}finally{process.env.FINANCE_SANDBOX_WRITES_ENABLED='true';}
+ await db.cancellationRequest.create({data:{orderId:o.id,reason:'Synthetic pre-consent cancellation',requestedById:customer.id,idempotencyKey:randomUUID()}});assert.equal((await api(customer,path,'POST',body)).status,409);assert.equal(await db.sandboxFundingIntent.count({where:{vendorOrderId:o.vendorOrders[0].id}}),0);
+});
+it('requires immutable current-customer consent before verified facts and rejects consent rewrites',async()=>{
+ const o=await order(),intent=await db.sandboxFundingIntent.create({data:{vendorOrderId:o.vendorOrders[0].id,mode:'CUSTOMER_DIRECT',orderVersion:o.version,expectedPiasters:10000,createdById:actor.id}}),c={intent};
+ await assert.rejects(db.sandboxFundingTransfer.create({data:data(c,'CUSTOMER_TO_MERCHANT')}),/consent required/);
+ const base={intentId:intent.id,customerId:customer.id,merchantBranchId:branch.id,rail:'SANDBOX_MANUAL',termsVersion:'SANDBOX_GOODS_V1'};
+ for(const patch of [{customerId:actor.id},{merchantBranchId:'foreign'},{rail:'CASH_ON_DELIVERY'},{termsVersion:'WRONG'}])await assert.rejects(db.sandboxFundingConsent.create({data:{...base,...patch}}));
+ const consent=await db.sandboxFundingConsent.create({data:{...base,acceptedAt:new Date('2099-01-01T00:00:00Z')}});assert.notEqual(consent.acceptedAt.getUTCFullYear(),2099);
+ await assert.rejects(db.sandboxFundingConsent.update({where:{intentId:intent.id},data:{rail:'CASH_ON_DELIVERY'}}),/append only/);await assert.rejects(db.sandboxFundingConsent.delete({where:{intentId:intent.id}}),/append only/);
+});
+it('preserves unlimited mixed-vendor consent and serializes simultaneous proposals without duplicate arrangements',async()=>{
+ const branches=[];for(let n=0;n<30;n++)branches.push(await db.vendorBranch.create({data:{vendorId:branch.vendorId,regionId:region.id,label:'Synthetic consent branch',addressText:'Synthetic',latitude:30,longitude:31}}));
+ const o=await db.order.create({data:{customerId:customer.id,regionId:region.id,isSandbox:true,status:'PENDING_CONFIRMATION',destinationText:'Synthetic',destinationLat:30,destinationLng:31,productsTotalPiasters:3000,idempotencyKey:randomUUID(),vendorOrders:{create:branches.map(b=>({branchId:b.id,itemTotalPiasters:100}))}},include:{vendorOrders:true}});
+ const modes=['RIDER_COD','CUSTOMER_DIRECT','PLATFORM_MERCHANT','PLATFORM_RIDER'];for(let n=0;n<30;n++){const r=await api(customer,'/vendor-orders/'+o.vendorOrders[n].id+'/funding-arrangement','POST',proposal(o,modes[n%4],100));assert.equal(r.status,201,JSON.stringify(r.body));}
+ assert.equal(await db.sandboxFundingIntent.count({where:{vendorOrder:{orderId:o.id}}}),30);assert.equal(await db.sandboxFundingTransfer.count({where:{intent:{vendorOrder:{orderId:o.id}}}}),0);
+ const next=await order(),path='/vendor-orders/'+next.vendorOrders[0].id+'/funding-arrangement',body=proposal(next);const result=await Promise.all([api(customer,path,'POST',body),api(customer,path,'POST',body)]);assert.deepEqual(result.map(r=>r.status).sort(),[201,409]);
+});
+
+it('refuses funding changes after assignment or merchant payout and keeps cancellation history intact',async()=>{
+ const riderUser=await viewer('RIDER'),rider=await db.rider.create({data:{userId:riderUser.id,regionId:region.id,vehicleType:'MOTORCYCLE',status:'ACTIVE'}});
+ const assigned=await order(),paid=await order();await db.dispatchRoute.create({data:{riderId:rider.id,plan:{synthetic:true},assignments:{create:{orderId:assigned.id}}}});
+ await db.merchantPayment.create({data:{vendorOrderId:paid.vendorOrders[0].id,riderId:rider.id,amountPiasters:10000,status:'PAID',paidAt:new Date(),idempotencyKey:randomUUID()}});
+ for(const o of [assigned,paid]){const r=await api(customer,'/vendor-orders/'+o.vendorOrders[0].id+'/funding-arrangement','POST',proposal(o,'CUSTOMER_DIRECT'));assert.equal(r.status,409);assert.equal(await db.sandboxFundingIntent.count({where:{vendorOrderId:o.vendorOrders[0].id}}),0);}
+ const cancelled=await order();await db.order.update({where:{id:cancelled.id},data:{status:'CANCELLED'}});assert.equal((await api(customer,'/vendor-orders/'+cancelled.vendorOrders[0].id+'/funding-arrangement','POST',proposal(cancelled))).status,409);
 });

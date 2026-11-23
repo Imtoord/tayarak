@@ -29,3 +29,5 @@ Tests cover all six transfer flows, snapshot/live/dev/currency failures, orphan 
 ## Next
 
 C3 must add sandbox-only authorized arrangement/claim/confirmation/read APIs, bind actual accepted riders and merchant counterparties/rails, optimistic versions and actor-key replay, audited state transitions and scoped projections that honor compensation holds. Then signed mock provider events and atomic replay handling, separate fee/commission journals, finance/merchant/rider/customer reconciliation views, and tested dispatch cash exposure integration. C remains incomplete; D–G and live legal/provider/custody gates remain pending.
+
+C3b follow-up adds migration8 and an immutable customer consent table required before new verified facts. Updated five-table rollback dependencies and the no-backfill/no-live boundary are in [SANDBOX_FUNDING_CONSENT.md](SANDBOX_FUNDING_CONSENT.md); historical C2 four-table notes above are superseded for that increment.
