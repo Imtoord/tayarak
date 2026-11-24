@@ -34,5 +34,5 @@ class LogisticsController {
   @Post('admin/dispatch/tick/:regionId') tick(@Req() r: AuthRequest,@Param('regionId') id: string) { return this.dispatch.tick(r.principal,id); }
 }
 
-@Module({ controllers: [LogisticsController,SandboxCustomerJourneyController], providers: [LogisticsControls, DispatchService, QuoteService, SandboxCustomerJourney, Mutations, RoadRouting, DirectionsRouting, RouteViews, { provide: ROAD_PROVIDER, useClass: GraphHopperProvider }, { provide: DIRECTIONS_PROVIDER, useClass: GraphHopperDirections }], exports: [QuoteService] })
+@Module({ controllers: [LogisticsController,SandboxCustomerJourneyController], providers: [LogisticsControls, DispatchService, QuoteService, SandboxCustomerJourney, Mutations, RoadRouting, DirectionsRouting, RouteViews, { provide: ROAD_PROVIDER, useClass: GraphHopperProvider }, { provide: DIRECTIONS_PROVIDER, useClass: GraphHopperDirections }], exports: [QuoteService,RoadRouting] })
 export class LogisticsModule {}

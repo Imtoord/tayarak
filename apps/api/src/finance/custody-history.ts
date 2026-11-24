@@ -7,7 +7,7 @@ import { assertSandboxFinance } from './gate';
 import { projectSandboxCustody } from './custody';
 
 type Db=Prisma.TransactionClient;
-type Binding={orderId:string;vendorOrderId:string;merchantBranchId:string;riderId:string;riderUserId:string;assignmentId:string;acceptedAt:string;routeId:string;masterVersion:number;vendorVersion:number;routeVersion:number;custodyVersion:number;masterStatus:string;vendorStatus:string;routeFrozen:boolean;wholeCancellationRequested:boolean};
+type Binding={orderId:string;vendorOrderId:string;merchantBranchId:string;riderId:string;riderUserId:string;assignmentId:string;acceptedAt:string;routeId:string;masterVersion:number;vendorVersion:number;routeVersion:number;custodyVersion:number;masterStatus:string;vendorStatus:string;routeFrozen:boolean;wholeCancellationRequested:boolean;riderOperationVersion:number;policyVersion:number|null};
 const identityKeys=['orderId','vendorOrderId','merchantBranchId','riderId','riderUserId','assignmentId','acceptedAt','routeId'] as const;
 const stateKeys=['masterVersion','vendorVersion','routeVersion','custodyVersion','masterStatus','vendorStatus','routeFrozen','wholeCancellationRequested'] as const;
 const selection={id:true,version:true,status:true,orderId:true,branchId:true,
@@ -27,14 +27,15 @@ export class RiderCustodyHistory {
   return {schema,database};
  }
  /** Last asynchronous operation before publishing, including exact tuple match. */
- private async scope(tx:Db,user:Principal,id:string,expected?:Binding){
+ async assertScope(tx:Db,user:Principal,id:string,expected?:Binding){
   const target=this.gate();if(user.role!=='RIDER')throw new ForbiddenException();
   const [row]=await tx.$queryRaw<{owned:boolean;binding:Binding|null}[]>`SELECT
    (sandbox_custody_owned_schema() AND current_schema()=${target.schema} AND current_database()=${target.database}) AS owned,
    (SELECT jsonb_build_object('orderId',o.id,'vendorOrderId',v.id,'merchantBranchId',b.id,'riderId',r.id,'riderUserId',u.id,
     'assignmentId',a.id,'acceptedAt',to_char(a."acceptedAt" AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),'routeId',rt.id,
     'masterVersion',o.version,'vendorVersion',v.version,'routeVersion',rt.version,'custodyVersion',(SELECT COALESCE(max(version),0) FROM "SandboxCustodyEvent" WHERE "vendorOrderId"=v.id),
-    'masterStatus',o.status,'vendorStatus',v.status,'routeFrozen',rt."isFrozen",'wholeCancellationRequested',EXISTS(SELECT 1 FROM "CancellationRequest" WHERE "orderId"=o.id))
+    'masterStatus',o.status,'vendorStatus',v.status,'routeFrozen',rt."isFrozen",'wholeCancellationRequested',EXISTS(SELECT 1 FROM "CancellationRequest" WHERE "orderId"=o.id),
+    'riderOperationVersion',r."operationVersion",'policyVersion',(SELECT version FROM "VehiclePolicy" WHERE "regionId"=r."regionId" AND "vehicleType"=r."vehicleType"))
     FROM "VendorOrder" v JOIN "Order" o ON o.id=v."orderId" JOIN "VendorBranch" b ON b.id=v."branchId"
     JOIN "Vendor" merchant ON merchant.id=b."vendorId" JOIN "DeliveryQuote" q ON q.id=o."quoteId"
     JOIN "DispatchAssignment" a ON a."orderId"=o.id JOIN "DispatchRoute" rt ON rt.id=a."routeId"
@@ -53,9 +54,9 @@ export class RiderCustodyHistory {
   return row.binding;
  }
  async read(user:Principal,rawId:string,query:unknown={}){
-  const id=text(rawId,'vendorOrderId',64);await this.scope(this.db,user,id);object(query,[]);
+  const id=text(rawId,'vendorOrderId',64);await this.assertScope(this.db,user,id);object(query,[]);
   const result=await this.db.$transaction(async tx=>{
-   const binding=await this.scope(tx,user,id),v=await tx.vendorOrder.findUnique({where:{id,orderId:binding.orderId,branchId:binding.merchantBranchId},select:selection});
+   const binding=await this.assertScope(tx,user,id),v=await tx.vendorOrder.findUnique({where:{id,orderId:binding.orderId,branchId:binding.merchantBranchId},select:selection});
    if(!v)throw new NotFoundException();
    const {orderId,vendorOrderId,merchantBranchId,riderId,riderUserId,assignmentId,acceptedAt,routeId}=binding;
    const contractBinding={orderId,vendorOrderId,merchantBranchId,riderId,riderUserId,assignmentId,acceptedAt};
@@ -70,7 +71,7 @@ export class RiderCustodyHistory {
     operations:{vendorStatus:v.status,masterStatus:v.order.status,wholeCancellationRequested:v.order.cancellations.length>0,routeFrozen:v.order.dispatchAssignment?.route.isFrozen??true},
     acknowledgementEnabled:false,realCustodyEnabled:false,financialMovement:false,providerRequestSent:false,refundGranted:false,financiallyComplete:false}};
   },{isolationLevel:'RepeatableRead'});
-  await this.scope(this.db,user,id,result.binding);return result.dto;
+  await this.assertScope(this.db,user,id,result.binding);return result.dto;
  }
 }
 @Controller('api/rider/vendor-orders')
@@ -78,5 +79,5 @@ export class RiderCustodyHistoryController{
  constructor(private readonly history:RiderCustodyHistory){}
  @Get(':id/sandbox-custody') @Header('Cache-Control','no-store') read(@Req() r:AuthRequest,@Param('id') id:string,@Query() query:unknown){return this.history.read(r.principal,id,query);}
 }
-@Module({controllers:[RiderCustodyHistoryController],providers:[RiderCustodyHistory]})
+@Module({controllers:[RiderCustodyHistoryController],providers:[RiderCustodyHistory],exports:[RiderCustodyHistory]})
 export class RiderCustodyHistoryModule{}

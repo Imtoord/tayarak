@@ -138,3 +138,6 @@ D3i adds [owned synthetic independent Rider pickup storage](SANDBOX_PICKUP_ACK_S
 
 
 D3j adds GET `/api/rider/vendor-orders/:id/sandbox-custody`, default-off `SANDBOX_CUSTODY_HISTORY_ENABLED`, nonce-owned synthetic original accepted Rider only/no-store. Minimal validated EMPTY/DECLARED/ACKNOWLEDGED history accurately reports synthetic custody, with final current scope/exact binding/actual state fences. No raw peer/location/proof/route payloads, provider request, write or ACK command. [Exact response/gates/privacy/rollback and evidence](SANDBOX_CUSTODY_HISTORY.md).
+
+
+D3k adds default-off owned original-Rider GET/POST `/api/rider/vendor-orders/:id/sandbox-pickup-acknowledgement`, strict versioned explicit confirmation/exact key, native fresh server mock progress and independent locked atomic pickup. Requires history/finance gates and `ROUTES_PROVIDER=disabled`; no paid provider or live custody/money. [Scope/body/uncertainty/rollback/evidence](SANDBOX_PICKUP_ACK_API.md).
