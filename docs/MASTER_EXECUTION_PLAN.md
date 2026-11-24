@@ -4,6 +4,8 @@ Current verified main: `3ba1d55` includes PRs #1–#3, #5–#9 and #10–#29. PR
 
 After D3f PR52, a separate [Nest CLI build-tool security repair](BUILD_TOOL_SECURITY.md) replaces two audited transitive glob/minimatch versions and adds root-integrated behavior regressions. It preserves all application, database and financial gates. Independent original-Rider acknowledgement and safe remaining-route/status effects remain the next functional work; Actions must run after owner billing resolution and before merge.
 
+D3g implements [pure remaining-route preparation](PICKUP_ROUTE_PROGRESS.md), with exact first-pickup retirement, all-master carried cargo and fresh ordered road metrics;385 root tests pass including20 new cases. It remains unused until a separately guarded atomic acknowledgement/status/route transaction is implemented. No physical pickup is enabled yet.
+
 Base: main `16c3538` (2026-11-21). Phase 3 is merged; PLANS previously still described its review branch. Read-only baseline: Nest/Prisma backend with three migrations and real HTTP/PostgreSQL tests; Next admin static shell; customer/rider README placeholders. No mobile SDK projects, maps, chat or payment implementation. Existing routing returns matrices, not drawable road geometry.
 
 ## Review-sized milestones
