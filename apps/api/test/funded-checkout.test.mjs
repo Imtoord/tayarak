@@ -7,6 +7,7 @@ import { NestFactory } from '@nestjs/core';
 import { PrismaClient } from '@prisma/client';
 import { AppModule } from '../dist/app.module.js';
 import { projectSandboxCustody } from '../dist/finance/custody.js';
+import { projectPickupRouteProgress } from '../dist/logistics/pickup-route-progress.js';
 import { OrdersService } from '../dist/commerce/orders.js';
 import { PrismaService } from '../dist/database/prisma.service.js';
 import { RoadRouting } from '../dist/logistics/routing.js';
@@ -158,8 +159,9 @@ it('keeps raw SQL and ORM operations inside the same interactive transaction aft
   assert.equal(ids.raw,ids.orm,'test interception must preserve Prisma interactive-transaction receiver');
 });
 
-// Only this factory-owned nonce schema may store initial declarations. No
-// physical acknowledgement/controller or live payment sender is enabled.
+// Only this factory-owned nonce schema stores synthetic custody history.
+// D3i exercises atomic Rider ACK storage directly; no ACK controller or live
+// payment sender is enabled.
 async function custodyFixture(paid=true,mode='CUSTOMER_DIRECT',options={}){
   await db.rider.updateMany({where:{regionId:region.id},data:{online:false}});
   const f=await fixture();f.command.branches[0].mode=mode;f.command.branches[0].rail=({RIDER_COD:'CASH_ON_DELIVERY',CUSTOMER_DIRECT:'SANDBOX_MANUAL',PLATFORM_MERCHANT:'SANDBOX_PSP',PLATFORM_RIDER:'SANDBOX_PSP'})[mode];
@@ -208,7 +210,7 @@ it('stores one immutable owned merchant declaration with trusted time/audit and 
   const vendor=await db.vendorOrder.findUniqueOrThrow({where:{id:f.link.vendorOrderId}});assert.equal(vendor.status,'READY');assert.equal(vendor.version,f.data.vendorOrderVersion+1);assert.equal((await db.order.findUniqueOrThrow({where:{id:f.orderId}})).status,'CONFIRMED');assert.equal((await db.dispatchRoute.findUniqueOrThrow({where:{id:f.data.routeId}})).version,f.data.routeVersion);assert.equal((await db.rider.findUniqueOrThrow({where:{id:f.riderId}})).operationVersion,riderBefore.operationVersion+1);assert.equal((await db.product.findUniqueOrThrow({where:{id:products[0].id}})).stockQuantity,stock.stockQuantity);
   await assert.rejects(db.sandboxCustodyEvent.update({where:{id:row.id},data:{actorRole:'RIDER'}}),/append only/);await assert.rejects(db.sandboxCustodyEvent.delete({where:{id:row.id}}),/append only/);
 });
-it('refuses Rider acknowledgement, forged time/transaction, stale scope and unverified merchant funds before custody writes',async()=>{
+it('refuses incomplete Rider acknowledgement, forged time/transaction, stale scope and unverified merchant funds before custody writes',async()=>{
   const f=await custodyFixture();
   for(const change of [{kind:'RIDER_ACKNOWLEDGED',version:2,actorRole:'RIDER',actorId:f.riderUser.id},{occurredAt:new Date('2000-01-01T00:00:00.000Z')},{createdTransactionId:1n},{routeVersion:f.data.routeVersion+1},{vendorOrderVersion:f.data.vendorOrderVersion+1},{actorId:f.riderUser.id},{assignmentAcceptedAt:new Date(0)}])await assert.rejects(db.sandboxCustodyEvent.create({data:{...f.data,...change}}),/Owned synthetic|Current scoped/);
   assert.equal(await db.sandboxCustodyEvent.count({where:{orderId:f.orderId}}),0);assert.equal((await db.vendorOrder.findUniqueOrThrow({where:{id:f.link.vendorOrderId}})).version,f.data.vendorOrderVersion);
@@ -345,4 +347,128 @@ it('custody facade withholds a committed declaration after role revocation but r
  service.$transaction=async function(...args){const r=await original.apply(this,args);await db.user.update({where:{id:f.merchant.id},data:{role:'SUPPORT'}});return r;};
  try{const r=await api(f.merchant,path,'POST',body,key);assert.equal(r.status,404);assert.equal(r.body.id,undefined);}finally{service.$transaction=original;await db.user.update({where:{id:f.merchant.id},data:{role:'MERCHANT'}});}
  const r=await api(f.merchant,path,'POST',body,key);assert.equal(r.status,201,JSON.stringify(r.body));assert.equal(await db.sandboxCustodyEvent.count({where:{orderId:f.orderId}}),1);
+});
+
+async function prepareOwnedPickupAck(f,declaration){
+ const assignment=await db.dispatchAssignment.findUniqueOrThrow({where:{id:f.data.assignmentId},include:{route:{include:{rider:true,assignments:{where:{active:true}}}}}}),route=assignment.route,rider=route.rider;
+ const orders=await db.order.findMany({where:{id:{in:route.assignments.map(a=>a.orderId)}},include:{vendorOrders:{include:{items:true}},cancellations:{select:{id:true}}}}),vendor=orders.flatMap(o=>o.vendorOrders).find(v=>v.id===f.link.vendorOrderId);
+ const policy=await db.vehiclePolicy.findUniqueOrThrow({where:{regionId_vehicleType:{regionId:rider.regionId,vehicleType:rider.vehicleType}}}),plan=route.plan;
+ const matrix=await app.get(RoadRouting).matrix(plan.stops.map(s=>({lat:s.lat,lng:s.lng})),rider.vehicleType),[{projectedAt}]=await db.$queryRaw`SELECT clock_timestamp()::timestamptz(3) AS "projectedAt"`;
+ const projected=projectPickupRouteProgress({plan,routeFrozen:route.isFrozen,activeOrders:orders.map(o=>({id:o.id,status:o.status,hasCancellation:o.cancellations.length>0})),vendorOrders:orders.flatMap(o=>o.vendorOrders.map(v=>({id:v.id,orderId:o.id,status:v.status,weightGrams:v.items.reduce((n,i)=>n+i.qty*i.weightGramsSnapshot,0),volumeCm3:v.items.reduce((n,i)=>n+i.qty*i.volumeCm3Snapshot,0)}))),vendorOrderId:vendor.id,matrix,now:projectedAt.valueOf(),limits:{maxWeightGrams:Math.min(policy.maxWeightGrams,rider.capacityWeightGrams),maxVolumeCm3:Math.min(policy.maxVolumeCm3,rider.capacityVolumeCm3),maxReadyWaitSeconds:policy.maxReadyWaitSeconds}});
+ return {...f.data,id:randomUUID(),version:2,kind:'RIDER_ACKNOWLEDGED',actorId:f.riderUser.id,actorRole:'RIDER',declarationId:declaration.id,routeVersion:route.version,vendorOrderVersion:vendor.version,routeBefore:plan,routeAfter:JSON.parse(JSON.stringify(projected.remainingPlan)),roadMatrix:matrix,routeProjectedAt:projectedAt,policyVersion:policy.version,riderOperationVersion:rider.operationVersion};
+}
+it('owned Rider pickup atomically records original independent acknowledgement and route/status effects in all four arrangements',async()=>{
+ for(const mode of ['RIDER_COD','CUSTOMER_DIRECT','PLATFORM_MERCHANT','PLATFORM_RIDER']){
+  const f=await custodyFixture(true,mode),declaration=await db.sandboxCustodyEvent.create({data:f.data}),data=await prepareOwnedPickupAck(f,declaration);
+  const before={order:await db.order.findUniqueOrThrow({where:{id:f.orderId}}),quote:await db.deliveryQuote.findUniqueOrThrow({where:{id:f.quote.id}}),stock:await db.product.findMany({where:{id:{in:products.map(p=>p.id)}},select:{id:true,stockQuantity:true},orderBy:{id:'asc'}}),transfers:await db.sandboxFundingTransfer.count({where:{intentId:f.link.intentId}}),journals:await db.sandboxFinancialJournal.count({where:{intentId:f.link.intentId}})};
+  const ack=await db.sandboxCustodyEvent.create({data});assert.equal(ack.kind,'RIDER_ACKNOWLEDGED');assert.equal(ack.actorId,f.riderUser.id);assert.equal(ack.declarationId,declaration.id);assert.deepEqual(ack.routeBefore,data.routeBefore);assert.deepEqual(ack.routeAfter,data.routeAfter);
+  const child=await db.vendorOrder.findUniqueOrThrow({where:{id:f.link.vendorOrderId}}),parent=await db.order.findUniqueOrThrow({where:{id:f.orderId}}),route=await db.dispatchRoute.findUniqueOrThrow({where:{id:data.routeId}}),rider=await db.rider.findUniqueOrThrow({where:{id:f.riderId}});
+  assert.equal(parent.updatedAt.valueOf(),ack.occurredAt.valueOf(),'Atomic master metadata must use the same trusted transaction time');
+  assert.equal(child.status,'PICKED_UP');assert.equal(child.version,data.vendorOrderVersion+1);assert.equal(parent.status,'OUT_FOR_DELIVERY');assert.equal(parent.version,before.order.version+1);assert.equal(parent.productsTotalPiasters,before.order.productsTotalPiasters);assert.equal(parent.deliveryFeePiasters,before.order.deliveryFeePiasters);assert.equal(parent.commissionPiasters,before.order.commissionPiasters);assert.equal(route.version,data.routeVersion+1);assert.equal(route.plan.stops.length,1);assert.equal(route.plan.stops[0].kind,'DROPOFF');assert.equal(rider.operationVersion,data.riderOperationVersion+1);
+  assert.equal(await db.sandboxFundingTransfer.count({where:{intentId:f.link.intentId}}),before.transfers);assert.equal(await db.sandboxFinancialJournal.count({where:{intentId:f.link.intentId}}),before.journals);assert.equal(await db.sandboxCustodyEvent.count({where:{orderId:f.orderId}}),2);assert.equal(await db.auditLog.count({where:{entityId:ack.id,action:'SANDBOX_CUSTODY_ACKNOWLEDGED'}}),1);
+  assert.deepEqual(await db.deliveryQuote.findUniqueOrThrow({where:{id:f.quote.id}}),before.quote);assert.deepEqual(await db.product.findMany({where:{id:{in:products.map(p=>p.id)}},select:{id:true,stockQuantity:true},orderBy:{id:'asc'}}),before.stock);
+  const geometry=process.env.ROUTE_GEOMETRY_ENABLED;try{process.env.ROUTE_GEOMETRY_ENABLED='false';const view=await api(f.riderUser,'/rider/route');assert.equal(view.status,200);assert.equal(view.body.route.mode,'SANDBOX');assert.equal(view.body.route.stops.length,1);assert.equal(view.body.route.stops[0].kind,'DROPOFF');assert.equal(view.body.route.stops.some(s=>s.key===f.link.vendorOrderId),false);}finally{if(geometry===undefined)delete process.env.ROUTE_GEOMETRY_ENABLED;else process.env.ROUTE_GEOMETRY_ENABLED=geometry;}
+  await assert.rejects(db.sandboxCustodyEvent.create({data:{...data,id:randomUUID()}}));assert.equal(await db.sandboxCustodyEvent.count({where:{orderId:f.orderId}}),2);
+  const previous=process.env.SANDBOX_PICKUP_READS_ENABLED;try{process.env.SANDBOX_PICKUP_READS_ENABLED='true';const legacy=await api(f.riderUser,`/rider/orders/${f.orderId}/sandbox-pickup-readiness`);assert.equal(legacy.status,409);assert.equal(legacy.body.physicalCustodyRecorded,undefined);}finally{if(previous===undefined)delete process.env.SANDBOX_PICKUP_READS_ENABLED;else process.env.SANDBOX_PICKUP_READS_ENABLED=previous;}
+ }
+});
+it('owned Rider pickup rejects altered actor/bindings, stale policy/counters and untrusted route progress before any effects',async()=>{
+ const f=await custodyFixture(),declaration=await db.sandboxCustodyEvent.create({data:f.data}),data=await prepareOwnedPickupAck(f,declaration);
+ const changes=[{actorId:f.merchant.id},{actorRole:'MERCHANT'},{declarationId:randomUUID()},{vendorOrderVersion:data.vendorOrderVersion+1},{routeVersion:data.routeVersion+1},{policyVersion:data.policyVersion+1},{riderOperationVersion:data.riderOperationVersion+1},{routeAfter:undefined},{routeAfter:{...data.routeAfter,meters:0}},{routeAfter:{...data.routeAfter,stops:data.routeBefore.stops}},{roadMatrix:{...data.roadMatrix,isMock:false}},{roadMatrix:{...data.roadMatrix,meters:[[0]]}},{routeBefore:{...data.routeBefore,syntheticForeignField:true}},{occurredAt:new Date(0)},{createdTransactionId:0n},{routeProjectedAt:new Date(0)}];
+ for(const change of changes)await assert.rejects(db.sandboxCustodyEvent.create({data:{...data,...change,id:randomUUID()}}));
+ assert.equal(await db.sandboxCustodyEvent.count({where:{orderId:f.orderId}}),1);assert.equal((await db.vendorOrder.findUniqueOrThrow({where:{id:f.link.vendorOrderId}})).status,'READY');assert.equal((await db.dispatchRoute.findUniqueOrThrow({where:{id:data.routeId}})).version,data.routeVersion);assert.equal((await db.rider.findUniqueOrThrow({where:{id:f.riderId}})).operationVersion,data.riderOperationVersion);
+});
+it('owned Rider pickup preserves cancellation availability and blocks acknowledgement after a whole-master request',async()=>{
+ const f=await custodyFixture(),declaration=await db.sandboxCustodyEvent.create({data:f.data}),data=await prepareOwnedPickupAck(f,declaration);
+ assert.equal((await api(f.buyer,`/orders/${f.orderId}/cancellation-requests`,'POST',{reason:'Synthetic pre-pickup cancellation'})).status,201);await assert.rejects(db.sandboxCustodyEvent.create({data}));assert.equal(await db.sandboxCustodyEvent.count({where:{orderId:f.orderId}}),1);assert.equal((await db.vendorOrder.findUniqueOrThrow({where:{id:f.link.vendorOrderId}})).status,'READY');
+});
+async function declaredPickup(mode='CUSTOMER_DIRECT'){
+ const f=await custodyFixture(true,mode),declaration=await db.sandboxCustodyEvent.create({data:f.data});return {f,data:await prepareOwnedPickupAck(f,declaration)};
+}
+async function additionalPickupOffer(f){
+ const next=await fixture(),created=await checkout(next);assert.equal(created.status,201,JSON.stringify(created.body));
+ const job=await api(admin,`/admin/dispatch/orders/${created.body.id}/match`,'POST',{reason:'Separately accepted synthetic master'});assert.equal(job.status,201,JSON.stringify(job.body));const offer=job.body.offers.find(o=>o.riderId===f.riderId&&o.state==='OFFERED');assert.ok(offer,JSON.stringify(job.body));return {orderId:created.body.id,offer};
+}
+it('owned Rider pickup preserves immutable facts, forbids unreviewed closure/rewind, and still accepts full cancellation afterward',async()=>{
+ const {f,data}=await declaredPickup(),ack=await db.sandboxCustodyEvent.create({data}),route=await db.dispatchRoute.findUniqueOrThrow({where:{id:data.routeId}}),child=await db.vendorOrder.findUniqueOrThrow({where:{id:f.link.vendorOrderId}}),item=await db.orderItem.findFirstOrThrow({where:{vendorOrderId:child.id}});
+ await assert.rejects(db.sandboxCustodyEvent.update({where:{id:ack.id},data:{actorId:f.merchant.id}}));await assert.rejects(db.sandboxCustodyEvent.delete({where:{id:ack.id}}));
+ await assert.rejects(db.vendorOrder.update({where:{id:child.id},data:{status:'READY'}}));await assert.rejects(db.vendorOrder.update({where:{id:child.id},data:{version:child.version-1}}));await assert.rejects(db.orderItem.update({where:{id:item.id},data:{weightGramsSnapshot:item.weightGramsSnapshot+1}}));await assert.rejects(db.orderItem.delete({where:{id:item.id}}));
+ const {id:ignored,...copy}=item;await assert.rejects(db.orderItem.create({data:{...copy,id:randomUUID()}}));
+ await assert.rejects(db.dispatchAssignment.update({where:{id:f.data.assignmentId},data:{active:false}}));await assert.rejects(db.dispatchRoute.update({where:{id:route.id},data:{plan:data.routeBefore,version:{increment:1}}}));await assert.rejects(db.dispatchRoute.update({where:{id:route.id},data:{version:route.version-1}}));await assert.rejects(db.rider.update({where:{id:f.riderId},data:{operationVersion:data.riderOperationVersion}}));
+ const cancel=await api(f.buyer,`/orders/${f.orderId}/cancellation-requests`,'POST',{reason:'Synthetic cancellation after recorded pickup'});assert.equal(cancel.status,201,JSON.stringify(cancel.body));assert.equal((await db.vendorOrder.findUniqueOrThrow({where:{id:child.id}})).status,'PICKED_UP');assert.equal((await db.dispatchRoute.findUniqueOrThrow({where:{id:route.id}})).isFrozen,true);assert.equal(await db.sandboxCustodyEvent.count({where:{orderId:f.orderId}}),2);assert.equal(await db.refundRecord.count({where:{returnCase:{vendorOrder:{orderId:f.orderId}}}}),0);
+});
+it('owned Rider pickup rechecks current merchant/Rider authority and nonce ownership without consuming history',async()=>{
+ for(const kind of ['merchant-role','merchant-active','grant','rider-role','rider-active','suspended','owner']){
+  const {f,data}=await declaredPickup();let nonce;
+  try{
+   if(kind==='merchant-role')await db.user.update({where:{id:f.merchant.id},data:{role:'SUPPORT'}});
+   else if(kind==='merchant-active')await db.user.update({where:{id:f.merchant.id},data:{isActive:false}});
+   else if(kind==='grant')await db.branchMembership.delete({where:{userId_branchId:{userId:f.merchant.id,branchId:f.link.branchId}}});
+   else if(kind==='rider-role')await db.user.update({where:{id:f.riderUser.id},data:{role:'SUPPORT'}});
+   else if(kind==='rider-active')await db.user.update({where:{id:f.riderUser.id},data:{isActive:false}});
+   else if(kind==='suspended')await db.rider.update({where:{id:f.riderId},data:{status:'SUSPENDED'}});
+   else{nonce=(await db.$queryRaw`SELECT obj_description(oid,'pg_namespace') AS nonce FROM pg_namespace WHERE nspname=current_schema()`)[0].nonce;assert.match(nonce,/^tayarak-owned-finance-lab:[a-f0-9]{64}$/);await db.$executeRawUnsafe(`COMMENT ON SCHEMA "${lab.schema}" IS 'CHANGED_SYNTHETIC_OWNER'`);}
+   await assert.rejects(db.sandboxCustodyEvent.create({data}));
+  }finally{if(nonce)await db.$executeRawUnsafe(`COMMENT ON SCHEMA "${lab.schema}" IS '${nonce}'`);}
+  assert.equal(await db.sandboxCustodyEvent.count({where:{orderId:f.orderId}}),1);assert.equal((await db.vendorOrder.findUniqueOrThrow({where:{id:f.link.vendorOrderId}})).status,'READY');
+ }
+});
+it('owned Rider pickup lets the original inactive/offline contractor finish accepted work without enabling GPS or new work',async()=>{
+ const f=await custodyFixture(),declaration=await db.sandboxCustodyEvent.create({data:f.data});assert.equal((await api(f.riderUser,'/rider/availability','POST',{online:false,locationConsent:false})).status,201);await db.rider.update({where:{id:f.riderId},data:{status:'INACTIVE'}});const data=await prepareOwnedPickupAck(f,declaration),row=await db.sandboxCustodyEvent.create({data});assert.equal(row.actorId,f.riderUser.id);const rider=await db.rider.findUniqueOrThrow({where:{id:f.riderId}});assert.equal(rider.status,'INACTIVE');assert.equal(rider.online,false);assert.equal(rider.locationConsentAt,null);assert.equal(rider.latitude,null);assert.equal(rider.longitude,null);assert.equal(rider.locationAt,null);assert.equal((await db.vendorOrder.findUniqueOrThrow({where:{id:f.link.vendorOrderId}})).status,'PICKED_UP');
+});
+it('owned Rider pickup serializes duplicate acknowledgement and whole-cancellation races with no double effects',async()=>{
+ const first=await declaredPickup(),attempts=await Promise.allSettled([db.sandboxCustodyEvent.create({data:first.data}),db.sandboxCustodyEvent.create({data:{...first.data,id:randomUUID()}})]);assert.equal(attempts.filter(x=>x.status==='fulfilled').length,1);assert.equal(await db.sandboxCustodyEvent.count({where:{orderId:first.f.orderId}}),2);assert.equal((await db.vendorOrder.findUniqueOrThrow({where:{id:first.f.link.vendorOrderId}})).version,first.data.vendorOrderVersion+1);
+ const {f,data}=await declaredPickup(),results=await Promise.allSettled([db.sandboxCustodyEvent.create({data}),api(f.buyer,`/orders/${f.orderId}/cancellation-requests`,'POST',{reason:'Race synthetic acknowledgement and cancellation'})]);assert.equal(results[1].status,'fulfilled');assert.equal(results[1].value.status,201);const count=await db.sandboxCustodyEvent.count({where:{orderId:f.orderId}});assert.equal(count,results[0].status==='fulfilled'?2:1);assert.equal((await db.dispatchRoute.findUniqueOrThrow({where:{id:data.routeId}})).isFrozen,true);assert.equal(await db.refundRecord.count({where:{returnCase:{vendorOrder:{orderId:f.orderId}}}}),0);
+});
+it('owned Rider pickup aborts a stale serializable acknowledgement after a separately accepted master changes its batch',async()=>{
+ const {f,data}=await declaredPickup();let entered,release;const arrived=new Promise(r=>entered=r),wait=new Promise(r=>release=r);
+ const pending=db.$transaction(async tx=>{await tx.sandboxCustodyEvent.count({where:{orderId:f.orderId}});entered();await wait;return tx.sandboxCustodyEvent.create({data});},{isolationLevel:'Serializable',timeout:15000});
+ let next;try{await arrived;next=await additionalPickupOffer(f);assert.equal((await api(f.riderUser,`/dispatch/offers/${next.offer.id}/accept`,'POST',{})).status,201);release();await assert.rejects(pending,e=>e.code==='P2034'||e.code==='P2010'&&['40001','40P01'].includes(String(e.meta?.code)));}finally{release();await pending.catch(()=>{});}
+ assert.equal(await db.sandboxCustodyEvent.count({where:{orderId:f.orderId}}),1);assert.equal((await db.vendorOrder.findUniqueOrThrow({where:{id:f.link.vendorOrderId}})).status,'READY');assert.equal((await db.dispatchAssignment.findUniqueOrThrow({where:{orderId:next.orderId}})).active,true);
+});
+it('owned Rider pickup fences an already computed additional-master proposal after physical progress',async()=>{
+ const {f,data}=await declaredPickup(),next=await additionalPickupOffer(f),provider=app.get(RoadRouting).provider,original=provider.matrix;let entered,release,armed=true;const arrived=new Promise(r=>entered=r),wait=new Promise(r=>release=r);
+ provider.matrix=async function(...args){const value=await original.apply(this,args);if(armed){armed=false;entered();await wait;}return value;};
+ try{const pending=api(f.riderUser,`/dispatch/offers/${next.offer.id}/accept`,'POST',{});await arrived;await db.sandboxCustodyEvent.create({data});release();const result=await pending;assert.equal(result.status,409,JSON.stringify(result.body));}finally{release();provider.matrix=original;}
+ assert.equal(await db.dispatchAssignment.count({where:{orderId:next.orderId}}),0);const route=await db.dispatchRoute.findUniqueOrThrow({where:{id:data.routeId}});assert.equal(route.plan.stops.some(s=>s.kind==='PICKUP'&&s.vendorOrderId===f.link.vendorOrderId),false);assert.equal(route.plan.stops.some(s=>s.orderId===next.orderId),false);
+});
+it('owned Rider pickup retains carried cargo while adding a new master only after fresh explicit acceptance',async()=>{
+ const {f,data}=await declaredPickup();await db.sandboxCustodyEvent.create({data});const before=await db.dispatchAssignment.findUniqueOrThrow({where:{id:f.data.assignmentId}}),next=await additionalPickupOffer(f),accepted=await api(f.riderUser,`/dispatch/offers/${next.offer.id}/accept`,'POST',{});assert.equal(accepted.status,201,JSON.stringify(accepted.body));
+ const route=await db.dispatchRoute.findUniqueOrThrow({where:{id:data.routeId}}),assignment=await db.dispatchAssignment.findUniqueOrThrow({where:{id:f.data.assignmentId}});assert.equal(assignment.active,true);assert.equal(assignment.routeId,before.routeId);assert.deepEqual(assignment.acceptedAt,before.acceptedAt);assert.equal(route.plan.stops.filter(s=>s.kind==='DROPOFF'&&s.orderId===f.orderId).length,1);assert.equal(route.plan.stops.some(s=>s.kind==='PICKUP'&&s.vendorOrderId===f.link.vendorOrderId),false);assert.equal(route.plan.stops.filter(s=>s.kind==='DROPOFF'&&s.orderId===next.orderId).length,1);assert.equal(route.plan.stops.filter(s=>s.kind==='PICKUP'&&s.orderId===next.orderId).length,1);
+});
+it('owned Rider pickup preserves all thirty vendors and permits real remaining preparation in the partial master',async()=>{
+ await db.rider.updateMany({where:{regionId:region.id},data:{online:false}});const f=await fixture(30);for(const branch of f.command.branches){branch.mode='CUSTOMER_DIRECT';branch.rail='SANDBOX_MANUAL';}const created=await checkout(f);assert.equal(created.status,201);assert.equal(created.body.fundingConsents.length,30);
+ const merchant=await user('MERCHANT');await db.branchMembership.createMany({data:created.body.fundingConsents.map(link=>({userId:merchant.id,branchId:link.branchId}))});for(const link of created.body.fundingConsents)assert.equal((await api(merchant,`/vendor-orders/${link.vendorOrderId}/status`,'PATCH',{status:'ACCEPTED',expectedVersion:0,reason:'Synthetic thirty-vendor acceptance'})).status,200);
+ const riderUser=await user('RIDER'),profile=await api(admin,'/admin/riders','PUT',{userId:riderUser.id,regionId:region.id,vehicleType:'MOTORCYCLE',status:'ACTIVE',capacityWeightGrams:100000,capacityVolumeCm3:100000,cargoClasses:['GENERAL'],maxOrdersOverride:null,cashLimitPiasters:1000000,expectedVersion:0,reason:'Synthetic thirty-vendor Rider'});assert.equal(profile.status,200);assert.equal((await api(riderUser,'/rider/availability','POST',{online:true,locationConsent:true})).status,201);assert.equal((await api(riderUser,'/rider/location','POST',{latitude:27,longitude:31})).status,201);
+ const job=await api(admin,`/admin/dispatch/orders/${created.body.id}/match`,'POST',{reason:'Synthetic thirty-vendor route'});assert.equal(job.status,201);const offer=job.body.offers.find(o=>o.riderId===profile.body.id&&o.state==='OFFERED');assert.ok(offer);assert.equal((await api(riderUser,`/dispatch/offers/${offer.id}/accept`,'POST',{})).status,201);
+ const assignment=await db.dispatchAssignment.findUniqueOrThrow({where:{orderId:created.body.id},include:{route:true}}),head=assignment.route.plan.stops[0],link=created.body.fundingConsents.find(x=>x.vendorOrderId===head.vendorOrderId);assert.ok(link);for(const [status,version]of [['PREPARING',1],['READY',2]])assert.equal((await api(merchant,`/vendor-orders/${link.vendorOrderId}/status`,'PATCH',{status,expectedVersion:version,reason:'Synthetic next thirty-vendor pickup ready'})).status,200);
+ process.env.FINANCE_SANDBOX_MOCK_PROVIDER_ENABLED='true';process.env.FINANCE_SANDBOX_MOCK_HMAC_KEY=randomBytes(32).toString('hex');const claim=await api(f.buyer,`/finance/arrangements/${link.intentId}/claims`,'POST',{flow:'CUSTOMER_TO_MERCHANT',amountPiasters:link.goodsPiasters,evidenceToken:'sandbox_'+randomUUID()});assert.equal(claim.status,201);assert.equal((await api(merchant,`/finance/claims/${claim.body.id}/acknowledgement`,'POST',{expectedVersion:claim.body.version,amountPiasters:link.goodsPiasters,acknowledge:true})).status,201);
+ const event={version:1,provider:'TAYARAK_SIGNED_MOCK_V1',eventId:'sandbox_event_'+randomBytes(12).toString('hex'),intentId:link.intentId,claimId:claim.body.id,purpose:'GOODS_PRINCIPAL',flow:'CUSTOMER_TO_MERCHANT',amountPiasters:link.goodsPiasters,currency:'EGP',payerKind:'CUSTOMER',payerId:f.buyer.id,payeeKind:'MERCHANT_BRANCH',payeeId:link.branchId,outcome:'CONFIRMED',occurredAt:new Date().toISOString(),isSandbox:true},eventBody=JSON.stringify(event),signature='v1='+createHmac('sha256',Buffer.from(process.env.FINANCE_SANDBOX_MOCK_HMAC_KEY,'hex')).update(eventBody).digest('hex');assert.equal((await api(admin,`/finance/claims/${claim.body.id}/sandbox-confirmation`,'POST',{expectedVersion:claim.body.version,eventBody,signature})).status,201);
+ const own={...f,orderId:created.body.id,link,merchant,riderUser,riderId:profile.body.id,data:{protocolVersion:1,version:1,kind:'MERCHANT_DECLARED',orderId:created.body.id,vendorOrderId:link.vendorOrderId,merchantBranchId:link.branchId,riderId:profile.body.id,riderUserId:riderUser.id,assignmentId:assignment.id,assignmentAcceptedAt:assignment.acceptedAt,routeId:assignment.routeId,routeVersion:assignment.route.version,vendorOrderVersion:3,intentId:link.intentId,actorId:merchant.id,actorRole:'MERCHANT'}};
+ const declaration=await db.sandboxCustodyEvent.create({data:own.data}),data=await prepareOwnedPickupAck(own,declaration);await db.sandboxCustodyEvent.create({data});const route=await db.dispatchRoute.findUniqueOrThrow({where:{id:data.routeId}});assert.equal(route.plan.stops.length,30);assert.equal(await db.vendorOrder.count({where:{orderId:own.orderId}}),30);assert.equal(await db.vendorOrder.count({where:{orderId:own.orderId,status:'PICKED_UP'}}),1);assert.equal((await db.order.findUniqueOrThrow({where:{id:own.orderId}})).status,'PICKING_UP');
+ const next=route.plan.stops[0];assert.equal(next.kind,'PICKUP');for(const [status,version]of [['PREPARING',1],['READY',2]])assert.equal((await api(merchant,`/vendor-orders/${next.vendorOrderId}/status`,'PATCH',{status,expectedVersion:version,reason:'Remaining branch preparation after recorded pickup'})).status,200);assert.equal((await db.order.findUniqueOrThrow({where:{id:own.orderId}})).status,'PICKING_UP');assert.equal((await db.vendorOrder.findUniqueOrThrow({where:{id:link.vendorOrderId}})).status,'PICKED_UP');
+});
+it('owned Rider pickup legacy-read hold still rechecks current authority before publishing its recorded-history error',async()=>{
+ const {f,data}=await declaredPickup();await db.sandboxCustodyEvent.create({data});const previous=process.env.SANDBOX_PICKUP_READS_ENABLED;process.env.SANDBOX_PICKUP_READS_ENABLED='true';const service=app.get(PrismaService),original=service.$transaction;
+ service.$transaction=async function(...args){const result=await original.apply(this,args);await db.user.update({where:{id:f.riderUser.id},data:{role:'SUPPORT'}});return result;};
+ try{const read=await api(f.riderUser,`/rider/orders/${f.orderId}/sandbox-pickup-readiness`);assert.equal(read.status,404);assert.equal(read.body.requiresCustodyHistory,undefined);assert.equal(read.body.physicalCustodyRecorded,undefined);assert.equal(read.body.branches,undefined);}
+ finally{service.$transaction=original;await db.user.update({where:{id:f.riderUser.id},data:{role:'RIDER'}});if(previous===undefined)delete process.env.SANDBOX_PICKUP_READS_ENABLED;else process.env.SANDBOX_PICKUP_READS_ENABLED=previous;}
+});
+it('owned Rider pickup stays unavailable in ordinary public dev/test schemas before any foreign identity binding',async()=>{
+ const {data}=await declaredPickup();for(const url of [saved.DATABASE_URL,process.env.TEST_DATABASE_URL]){
+  const outside=new PrismaClient({datasourceUrl:url});try{const before=await outside.sandboxCustodyEvent.count();await assert.rejects(outside.sandboxCustodyEvent.create({data:{...data,id:randomUUID(),orderId:'foreign-master',vendorOrderId:'foreign-vendor',merchantBranchId:'foreign-branch',riderId:'foreign-rider',riderUserId:'foreign-user',actorId:'foreign-user',assignmentId:'foreign-assignment',routeId:'foreign-route',intentId:'foreign-intent',declarationId:'foreign-declaration'}}),/Owned synthetic independent Rider acknowledgement required/);assert.equal(await outside.sandboxCustodyEvent.count(),before);}finally{await outside.$disconnect();}
+ }
+});
+it('owned Rider pickup withholds obsolete merchant declaration flags and exact replay after acknowledgement without deleting its receipt',async()=>{
+ const f=await custodyFixture(),previous=process.env.SANDBOX_CUSTODY_DECLARATIONS_ENABLED;process.env.SANDBOX_CUSTODY_DECLARATIONS_ENABLED='true';
+ try{
+  const path=`/vendor-orders/${f.link.vendorOrderId}/sandbox-custody-declaration`,command={protocolVersion:1,expectedVendorVersion:f.data.vendorOrderVersion,expectedRouteVersion:f.data.routeVersion,confirm:true},key=randomUUID();
+  const declared=await api(f.merchant,path,'POST',command,key);assert.equal(declared.status,201,JSON.stringify(declared.body));
+  const receipt=await db.mutationReceipt.findUniqueOrThrow({where:{actorId_key:{actorId:f.merchant.id,key}}});
+  const declaration=await db.sandboxCustodyEvent.findUniqueOrThrow({where:{id:declared.body.id}}),data=await prepareOwnedPickupAck(f,declaration);await db.sandboxCustodyEvent.create({data});
+  for(const result of [await api(f.merchant,path),await api(f.merchant,path,'POST',command,key)]){assert.equal(result.status,409,JSON.stringify(result.body));assert.equal(result.body.physicalPickupRecorded,undefined);assert.equal(result.body.declaration,undefined);}
+  assert.equal(await db.sandboxCustodyEvent.count({where:{vendorOrderId:f.link.vendorOrderId}}),2);
+  assert.deepEqual(await db.mutationReceipt.findUniqueOrThrow({where:{actorId_key:{actorId:f.merchant.id,key}}}),receipt);
+  await db.user.update({where:{id:f.merchant.id},data:{role:'SUPPORT'}});const revoked=await api(f.merchant,path);assert.equal(revoked.status,403);assert.equal(revoked.body.physicalPickupRecorded,undefined);
+ }finally{if(previous===undefined)delete process.env.SANDBOX_CUSTODY_DECLARATIONS_ENABLED;else process.env.SANDBOX_CUSTODY_DECLARATIONS_ENABLED=previous;}
 });

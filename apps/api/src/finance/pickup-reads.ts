@@ -28,6 +28,9 @@ export class PickupReads {
   const id=text(rawId,'orderId',64);await this.scope(this.db,user,id);
   const result=await this.db.$transaction(async tx=>{
    await this.scope(tx,user,id);
+   // This v1 prerequisite DTO cannot represent a recorded two-party pickup.
+   // Fail closed instead of returning its historical no-custody flags as state.
+   if(await tx.sandboxCustodyEvent.count({where:{orderId:id,kind:'RIDER_ACKNOWLEDGED'}}))return {requiresCustodyHistory:true} as const;
    const order=await tx.order.findUniqueOrThrow({where:{id},select:{id:true,status:true,version:true,regionId:true,customerId:true,
     cancellations:{select:{id:true}},
     dispatchAssignment:{select:{active:true,acceptedAt:true,route:{select:{id:true,version:true,isFrozen:true,rider:{select:{id:true,status:true}}}}}},
@@ -75,7 +78,9 @@ export class PickupReads {
     })});
    return {...projection,orderVersion:order.version,routeVersion:route.version,snapshotAt:new Date().toISOString()};
   },{isolationLevel:'RepeatableRead'}).catch(e=>{if(e instanceof RangeError)throw new ConflictException('Canonical pickup facts require review');throw e;});
-  await this.scope(this.db,user,id);return result;
+  await this.scope(this.db,user,id);
+  if('requiresCustodyHistory' in result)throw new ConflictException('Recorded pickup requires the custody history workflow');
+  return result;
  }
 }
 @Controller('api/rider/orders')

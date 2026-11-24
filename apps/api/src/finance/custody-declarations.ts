@@ -34,15 +34,19 @@ export class CustodyDeclarations{
  /** Atomic final owner/actor/grant read, followed only by synchronous gates. */
  private async scope(tx:Db,user:Principal,id:string,write=false){
   const target=this.gate(write);if(user.role!=='MERCHANT')throw new ForbiddenException();
-  const [s]=await tx.$queryRaw<{owned:boolean;allowed:boolean}[]>`SELECT
+  const [s]=await tx.$queryRaw<{owned:boolean;allowed:boolean;acknowledged:boolean}[]>`SELECT
    (sandbox_custody_owned_schema() AND current_schema()=${target.schema} AND current_database()=${target.database}) AS owned,
    EXISTS(SELECT 1 FROM "VendorOrder" v JOIN "Order" o ON o.id=v."orderId" JOIN "VendorBranch" b ON b.id=v."branchId"
     JOIN "Vendor" merchant ON merchant.id=b."vendorId" JOIN "DeliveryQuote" q ON q.id=o."quoteId"
     JOIN "BranchMembership" m ON m."branchId"=b.id JOIN "User" u ON u.id=m."userId"
     WHERE v.id=${id} AND o."isSandbox" AND q."isMock" AND q."customerId"=o."customerId" AND q."regionId"=o."regionId" AND o.currency='EGP' AND b."regionId"=o."regionId" AND merchant.category<>'PHARMACY'
-    AND u.id=${user.id} AND u.role='MERCHANT' AND u."isActive") AS allowed`;
+    AND u.id=${user.id} AND u.role='MERCHANT' AND u."isActive") AS allowed,
+   EXISTS(SELECT 1 FROM "SandboxCustodyEvent" WHERE "vendorOrderId"=${id} AND kind='RIDER_ACKNOWLEDGED') AS acknowledged`;
   const current=this.gate(write);if(!s?.owned||current.schema!==target.schema||current.database!==target.database)throw new ServiceUnavailableException('Owned synthetic context changed');
   if(!s.allowed)throw new NotFoundException();
+  // The v1 declaration response describes prerequisites, never current custody.
+  // Preserve its receipt, but do not publish its old no-pickup flags after ACK.
+  if(s.acknowledged)throw new ConflictException('Recorded pickup requires the custody history workflow');
  }
  private dto(row:Event,user:Principal){return {id:row.id,vendorOrderId:row.vendorOrderId,version:row.version,kind:row.kind,occurredAt:row.occurredAt.toISOString(),vendorOrderVersion:row.vendorOrderVersion,routeVersion:row.routeVersion,authoredByMe:row.actorId===user.id,...flags};}
  private async load(tx:Db,id:string){const v=await tx.vendorOrder.findUnique({where:{id},select:rowSelect});if(!v)throw new NotFoundException();return v;}

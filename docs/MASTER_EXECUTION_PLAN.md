@@ -2,6 +2,8 @@
 
 Current verified main: `3ba1d55` includes PRs #1–#3, #5–#9 and #10–#29. PR30 onward remain stacked review increments; continue remaining C–G through [autonomous tracker](AUTONOMOUS_EXECUTION.md); older base/test statements below are historical, not current pending-merge claims.
 
+D3i adds [owned synthetic independent Rider pickup storage](SANDBOX_PICKUP_ACK_STORAGE.md) with immutable v2 event and atomic vendor/master/remaining-route/Rider effects. All canonical funding, exact original independent actors/accepted assignment, current versions, complete shared cargo and cancellation/history gates remain. Forward32/33 are additive; no ACK HTTP command or ordinary/public pickup is enabled. Legacy v1 Rider readiness returns409 after final current scope if ACK history exists, instead of false no-custody flags. Scoped command/history/client integration is next; actual returns/refunds/delivery/settlements and launch review remain pending.
+
 After D3f PR52, a separate [Nest CLI build-tool security repair](BUILD_TOOL_SECURITY.md) replaces two audited transitive glob/minimatch versions and adds root-integrated behavior regressions. It preserves all application, database and financial gates. Independent original-Rider acknowledgement and safe remaining-route/status effects remain the next functional work; Actions must run after owner billing resolution and before merge.
 
 D3g implements [pure remaining-route preparation](PICKUP_ROUTE_PROGRESS.md), with exact first-pickup retirement, all-master carried cargo and fresh ordered road metrics;385 root tests pass including20 new cases. It remains unused until a separately guarded atomic acknowledgement/status/route transaction is implemented. No physical pickup is enabled yet.

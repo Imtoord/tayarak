@@ -353,6 +353,7 @@ model OrderItem {
   weightGramsSnapshot Int?
   volumeCm3Snapshot Int?
   cargoClassSnapshot String?
+  @@index([vendorOrderId])
 }
 
 model DeliveryTrip {
@@ -1038,8 +1039,8 @@ model SandboxFundingOutgoingConflict {
  @@index([observationId])
 }
 
-// Owned synthetic initial handover history. Phase D3e stores merchant
-// declarations only; Rider acknowledgements remain blocked by the DB guard.
+// Owned synthetic handover history. D3i progress fields require a forward
+// atomic acknowledgement guard; API and real custody remain disabled.
 model SandboxCustodyEvent {
  id String @id @default(cuid())
  protocolVersion Int @default(1)
@@ -1070,9 +1071,16 @@ model SandboxCustodyEvent {
  declarationId String? @unique
  declaration SandboxCustodyEvent? @relation("CustodyDeclaration", fields: [declarationId], references: [id], onDelete: Restrict, onUpdate: Restrict)
  acknowledgements SandboxCustodyEvent[] @relation("CustodyDeclaration")
+ routeBefore Json?
+ routeAfter Json?
+ roadMatrix Json?
+ routeProjectedAt DateTime? @db.Timestamptz(3)
+ policyVersion Int?
+ riderOperationVersion Int?
  occurredAt DateTime @default(dbgenerated("transaction_timestamp()")) @db.Timestamptz(3)
  createdTransactionId BigInt @default(dbgenerated("txid_current()"))
  @@unique([vendorOrderId, version])
  @@index([orderId, occurredAt, id])
  @@index([riderId, occurredAt, id])
+ @@index([routeId, kind, routeVersion])
 }
