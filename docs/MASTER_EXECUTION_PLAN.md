@@ -75,3 +75,6 @@ D3j adds GET `/api/rider/vendor-orders/:id/sandbox-custody`, default-off `SANDBO
 
 
 D3k adds default-off owned original-Rider GET/POST `/api/rider/vendor-orders/:id/sandbox-pickup-acknowledgement`, strict versioned explicit confirmation/exact key, native fresh server mock progress and independent locked atomic pickup. Requires history/finance gates and `ROUTES_PROVIDER=disabled`; no paid provider or live custody/money. [Scope/body/uncertainty/rollback/evidence](SANDBOX_PICKUP_ACK_API.md).
+
+
+D3l adds no-store/default-off GET `/api/vendor-orders/:id/sandbox-custody` for an active Merchant with the exact current branch grant, using the existing nonce-owned history flag. Minimal historical chain/current publication/privacy fences; fixed Rider-only history/ACK routes unchanged. No POST/action/money/provider/schema change. [Scope/colleague versus original actor/rollback/tests](SANDBOX_MERCHANT_CUSTODY_HISTORY.md).

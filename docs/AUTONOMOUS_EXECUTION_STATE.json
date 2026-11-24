@@ -1,7 +1,7 @@
 {
   "last_verified_main_sha": "3ba1d55c3314c418be307af68eb17352b65b5c4c",
-  "active_phase": "D3k default-off owned original-Rider exact pickup ACK HTTP facade",
-  "active_task": "D3k published PR58/source4583e3 on PR57 checkpointde20ba7.436 root/18new/75funded/135private storage/98 runtime/build/lint/repo/validate/drift/fresh audit0/secrets/cleanup verified;34 migrations/all5 hashes/frozene2aeee9e. Continue D3l current-branch Merchant custody history, then explicit private Merchant/Rider clients/delivery/returns/recovery/fees/settlement/C–G. No Actions reruns/billing/spend/check bypass/live operations/merge/deploy.",
+  "active_phase": "D3l current-branch Merchant custody history; read-only, existing owned flag",
+  "active_task": "D3l fully locally verified444 root/8new/83funded/99 runtime/API build/lint/repo/secrets/34 migration hashes/cleanup. Publish on PR58 checkpointadd3c742 then explicit private Merchant/Rider custody clients (typed minimal contracts, current role/session disposal, frozen uncertain commands, no fake public availability), redacted pickup notices and remaining C–G.",
   "completed_tasks": [
     "Phases 1-3",
     "A1 reference-based apps and demo maps",
@@ -57,7 +57,8 @@
     "D3h remaining merchant preparation during PICKING_UP, same parent phase/picked history/stock preserved, fresh locked actor/branch/region/exact vendor-parent binding and final scoped no-store uncertain receipt publication.10 new cases/395 fresh root/95 runtime passed; stale SSI revocation and region/rebinding proven before/fixed after.460 cumulative with unchanged same-sessionFlutter65. No schema/ACK/money enablement.",
     "D3i nonce-owned original independent Rider ACK storage and atomic immutable event/vendor/master/remaining-route/Rider effects, exact declaration/canonical funding/current authority/all-master cargo/ordered fresh matrix/SSI/cancellation/history guards; legacy Rider and Merchant false no-pickup publication withheld.14 new cases/409 fresh root/95 actual runtime/33 migrations/no drift/all4 hashes/audit0/OSV66 clean;474 cumulative with unchanged same-session Flutter65. No ACK HTTP/public custody/real funds.",
     "D3j default-off nonce-owned original accepted Rider custody history, pure immutable chain/minimal no-store DTO and final exact current identity/owner/version/displayed-state fences.9 new real cases/418 fresh root/96 actual Next/API checks, build/lint/repo/secrets/33migration checksum and cleanup pass;483 cumulative with unchanged native65. No ACK command/clients/provider/schema/deps/money change.",
-    "D3k owned default-off original-Rider prerequisite/exact ACK API, shared current scope/native fresh mock projection/independent canonical funds/locked atomic storage and uncertain historical receipt; forward34 closes genuine RC sibling item/stale ACK anomaly and both stale item writer/seal directions without business-version/money changes.18new/436fresh root/75funded/135private storage/98 actual runtime/34migration hashes/drift/audit0/cleanup pass;501 cumulative with unchanged native65. No real custody/funds/providers/client action."
+    "D3k owned default-off original-Rider prerequisite/exact ACK API, shared current scope/native fresh mock projection/independent canonical funds/locked atomic storage and uncertain historical receipt; forward34 closes genuine RC sibling item/stale ACK anomaly and both stale item writer/seal directions without business-version/money changes.18new/436fresh root/75funded/135private storage/98 actual runtime/34migration hashes/drift/audit0/cleanup pass;501 cumulative with unchanged native65. No real custody/funds/providers/client action.",
+    "D3l minimal current active Merchant/exact branch custody history, fixed audience preserves Rider-only history/ACK routes, current final identity/state fence, past closed branch/inactive original Rider and colleague read without replacing original actor.8new/444fresh root/83funded/99 actual runtime/build/lint/repo/secrets/34migration hashes/cleanup pass;509 cumulative with unchanged native65. No SQL/deps/new flags/action/money/provider change."
   ],
   "pending_tasks": [
     {
@@ -98,7 +99,7 @@
     "GitHub Actions jobs not started: account payment/spending-limit issue reconfirmed on PR54 headf4b0669/check138174906578; owner Billing & plans action required, no settings changed"
   ],
   "last_completed_commit": "4583e389760fa650d3c9978f52cdd2c6d56e5ddb",
-  "active_branch": "codex/d3k-scoped-rider-pickup-ack",
+  "active_branch": "codex/d3l-merchant-custody-history",
   "open_pull_requests": [
     {
       "number": 30,
@@ -189,35 +190,29 @@
   "last_test_results": {
     "historical_verified": "112 tests plus 29 running Next/API checks; API/admin/Flutter builds and CI green at 144ed1b",
     "current_increment": {
-      "phase": "D3k exact owned original-Rider pickup ACK HTTP and item-set integrity",
-      "api": 392,
+      "phase": "D3l current-branch Merchant custody history",
+      "api": 400,
       "domain": 8,
       "web": 34,
       "tool_security": 2,
-      "fresh_total": 436,
-      "new_cases": 18,
-      "funded_file_cases": 75,
+      "fresh_total": 444,
+      "new_cases": 8,
+      "funded_file_cases": 83,
       "unchanged_same_session_flutter": 65,
-      "cumulative_distinct": 501,
-      "root_log": ".local/d3k-final-root-tests.log",
-      "root_api_duration_ms": 522501,
-      "prior_root": ".local/d3k-root-tests.log:432pass before extra real cargo concurrency probe",
-      "genuine_before": ".local/d3k-cargo-phantom-before.log:0pass1fail; concurrent RC sibling insertion and stale serializable ACK201 both committed",
-      "genuine_after": ".local/d3k-cargo-phantom-after.log:1pass; .local/d3k-fenced-focused.log:18pass; full75 funded+135 storage pass; final436 root pass",
-      "other_failures": "Initial expanded11pass1fixture counted availability/location/acceptance receipts; corrected exact ACK-key count. Shared30 helper old Merchant/link refs corrected; all old assertions retained and old30 case passes. Earlier failures retained, no skips/guard bypass.",
-      "parent_visibility": "Native FK already rejects uncommitted parent; extra1-case probe passed without speculative SQL additions",
-      "api_build_workspace_lint_repo_db_validate_drift_diff_secrets": "passed",
+      "cumulative_distinct": 509,
+      "root_log": ".local/d3l-root-tests.log",
+      "root_api_duration_ms": 397465,
+      "first_scope_focused": ".local/d3l-scope-focused.log:32pass3downstream setup failures from shared branch left inactive; no availability guard weakened",
+      "corrected_focus": ".local/d3l-merchant-focused.log:8pass after finally restores branch/account; all assertions retained",
+      "api_build_workspace_lint_repo_diff_secrets": "passed",
+      "running_public_next_api": 99,
+      "running_log": ".local/d3l-public-smoke.log",
       "migrations": 34,
-      "migration34_sha256": "e2aeee9e85f5aeb692c6f74d181a705aef01590f7c8c81ec39ae93a98833e800",
-      "migration_integrity": "30–34 stored/staged/worktree hashes match bothDBs;34 frozenLF after private75+135 proof and never edited after persistent apply; no Prisma model change",
-      "default_isolation": "read committed confirmed bothDBs",
-      "running_public_next_api": 98,
-      "running_log": ".local/d3k-public-smoke.log",
-      "security": "fresh pnpm audit0 all severities; new actual authorization/privacy/body/uncertain/race/SSI DB tests pass; staged secrets scan passed",
+      "migration_integrity": "30–34 stored/staged/worktree hashes unchanged bothDBs; applied34 frozen e2aeee9e, no SQL/model/dependency change",
       "cleanup": "19 public financial/control/custody tables zero bothDBs/scratch0/markers absent/owned servers stopped",
-      "prior_unchanged": "D3i frozen/Next release and OSV66 hostedPub versions clean (14SDK/path exclusions), D3f same-session Flutter65/analyzers/format/locked pub/bothJS builds not freshly repeated; unchanged Next production artifact reused for actual smoke",
-      "ci": "Owner-confirmed Actions0/0 account billing before execution; no manual reruns/billing/paid services/check bypass/merge/deploy; required CI after owner resolves before merge",
-      "not_executed": "Android SDK/Windows C++ toolchains unavailable; actualWasm/newvisual/LinuxNode22 CI/live provider/device/real custody or financial operations; explicit Merchant/Rider clients and remaining C–G pending"
+      "prior_unchanged": "D3k audit0/Prisma validate/drift; D3i frozen/Next release/OSV66 clean (14SDK/path exclusions); D3f same-session Flutter65/analyzers/format/lockedpub/bothJS builds unchanged not freshly repeated; actual smoke reuses unchanged Next production artifact",
+      "ci": "Owner Actions0/0 billing block before tests; no manual reruns/billing/budget/paid services/check bypass/merge/deploy; required CI after owner resolves before merge",
+      "not_executed": "Android SDK/Windows C++ toolchains unavailable; actualWasm/newvisual/LinuxNode22 CI/live provider/device/real custody/financial operations; explicit custody clients and remaining C–G pending"
     },
     "B2c_initial": {
       "api_provider_postgres": 77,
@@ -685,10 +680,35 @@
       "prior_unchanged": "D3i frozen/Next release and OSV66 hostedPub versions clean (14SDK/path exclusions), D3f same-session Flutter65/analyzers/format/locked pub/bothJS builds not freshly repeated; unchanged Next production artifact reused for actual smoke",
       "ci": "Owner-confirmed Actions0/0 account billing before execution; no manual reruns/billing/paid services/check bypass/merge/deploy; required CI after owner resolves before merge",
       "not_executed": "Android SDK/Windows C++ toolchains unavailable; actualWasm/newvisual/LinuxNode22 CI/live provider/device/real custody or financial operations; explicit Merchant/Rider clients and remaining C–G pending"
+    },
+    "d3l": {
+      "phase": "D3l current-branch Merchant custody history",
+      "api": 400,
+      "domain": 8,
+      "web": 34,
+      "tool_security": 2,
+      "fresh_total": 444,
+      "new_cases": 8,
+      "funded_file_cases": 83,
+      "unchanged_same_session_flutter": 65,
+      "cumulative_distinct": 509,
+      "root_log": ".local/d3l-root-tests.log",
+      "root_api_duration_ms": 397465,
+      "first_scope_focused": ".local/d3l-scope-focused.log:32pass3downstream setup failures from shared branch left inactive; no availability guard weakened",
+      "corrected_focus": ".local/d3l-merchant-focused.log:8pass after finally restores branch/account; all assertions retained",
+      "api_build_workspace_lint_repo_diff_secrets": "passed",
+      "running_public_next_api": 99,
+      "running_log": ".local/d3l-public-smoke.log",
+      "migrations": 34,
+      "migration_integrity": "30–34 stored/staged/worktree hashes unchanged bothDBs; applied34 frozen e2aeee9e, no SQL/model/dependency change",
+      "cleanup": "19 public financial/control/custody tables zero bothDBs/scratch0/markers absent/owned servers stopped",
+      "prior_unchanged": "D3k audit0/Prisma validate/drift; D3i frozen/Next release/OSV66 clean (14SDK/path exclusions); D3f same-session Flutter65/analyzers/format/lockedpub/bothJS builds unchanged not freshly repeated; actual smoke reuses unchanged Next production artifact",
+      "ci": "Owner Actions0/0 billing block before tests; no manual reruns/billing/budget/paid services/check bypass/merge/deploy; required CI after owner resolves before merge",
+      "not_executed": "Android SDK/Windows C++ toolchains unavailable; actualWasm/newvisual/LinuxNode22 CI/live provider/device/real custody/financial operations; explicit custody clients and remaining C–G pending"
     }
   },
-  "next_action": "Create codex/d3l-merchant-custody-history from this pushed checkpoint. Add minimal owned current-branch Merchant historical view while preserving Rider-only scope for Rider/ACK routes, current grant/publication fences and all immutable evidence. Then clients and remaining C–G. Never edit applied34; new forward35 only for SQL corrections.",
-  "last_checkpoint_utc": "2026-11-24T08:30:15.174458+00:00",
+  "next_action": "Publish D3l on PR58, then codex/d3m-private-custody-clients. Never edit applied34; new forward35 only for SQL corrections. Keep real financial/provider/location/regulated/launch gates off, no Actions manual reruns/billing/spending/merge/deploy.",
+  "last_checkpoint_utc": "2026-11-24T08:51:44.513035+00:00",
   "failed_tests": [
     {
       "event": "first git push temporary github:443 connection failure",
@@ -861,9 +881,9 @@
   "live_financial_transfers": false,
   "production_deploy": false,
   "automatic_merge": false,
-  "next_branch": "codex/d3l-merchant-custody-history",
+  "next_branch": "codex/d3m-private-custody-clients",
   "updated_at": "2026-11-24",
-  "review_branch": "codex/d3k-scoped-rider-pickup-ack",
+  "review_branch": "codex/d3l-merchant-custody-history",
   "merged_pull_requests_verified": [
     10,
     11,
@@ -1268,6 +1288,31 @@
       "prior_unchanged": "D3i frozen/Next release and OSV66 hostedPub versions clean (14SDK/path exclusions), D3f same-session Flutter65/analyzers/format/locked pub/bothJS builds not freshly repeated; unchanged Next production artifact reused for actual smoke",
       "ci": "Owner-confirmed Actions0/0 account billing before execution; no manual reruns/billing/paid services/check bypass/merge/deploy; required CI after owner resolves before merge",
       "not_executed": "Android SDK/Windows C++ toolchains unavailable; actualWasm/newvisual/LinuxNode22 CI/live provider/device/real custody or financial operations; explicit Merchant/Rider clients and remaining C–G pending"
+    },
+    "d3l": {
+      "phase": "D3l current-branch Merchant custody history",
+      "api": 400,
+      "domain": 8,
+      "web": 34,
+      "tool_security": 2,
+      "fresh_total": 444,
+      "new_cases": 8,
+      "funded_file_cases": 83,
+      "unchanged_same_session_flutter": 65,
+      "cumulative_distinct": 509,
+      "root_log": ".local/d3l-root-tests.log",
+      "root_api_duration_ms": 397465,
+      "first_scope_focused": ".local/d3l-scope-focused.log:32pass3downstream setup failures from shared branch left inactive; no availability guard weakened",
+      "corrected_focus": ".local/d3l-merchant-focused.log:8pass after finally restores branch/account; all assertions retained",
+      "api_build_workspace_lint_repo_diff_secrets": "passed",
+      "running_public_next_api": 99,
+      "running_log": ".local/d3l-public-smoke.log",
+      "migrations": 34,
+      "migration_integrity": "30–34 stored/staged/worktree hashes unchanged bothDBs; applied34 frozen e2aeee9e, no SQL/model/dependency change",
+      "cleanup": "19 public financial/control/custody tables zero bothDBs/scratch0/markers absent/owned servers stopped",
+      "prior_unchanged": "D3k audit0/Prisma validate/drift; D3i frozen/Next release/OSV66 clean (14SDK/path exclusions); D3f same-session Flutter65/analyzers/format/lockedpub/bothJS builds unchanged not freshly repeated; actual smoke reuses unchanged Next production artifact",
+      "ci": "Owner Actions0/0 billing block before tests; no manual reruns/billing/budget/paid services/check bypass/merge/deploy; required CI after owner resolves before merge",
+      "not_executed": "Android SDK/Windows C++ toolchains unavailable; actualWasm/newvisual/LinuxNode22 CI/live provider/device/real custody/financial operations; explicit custody clients and remaining C–G pending"
     }
   },
   "schema_migrations_applied_local": 34,

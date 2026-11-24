@@ -27,8 +27,8 @@ export class RiderCustodyHistory {
   return {schema,database};
  }
  /** Last asynchronous operation before publishing, including exact tuple match. */
- async assertScope(tx:Db,user:Principal,id:string,expected?:Binding){
-  const target=this.gate();if(user.role!=='RIDER')throw new ForbiddenException();
+ async assertScope(tx:Db,user:Principal,id:string,expected?:Binding,audience:'RIDER'|'MERCHANT'='RIDER'){
+  const target=this.gate();if(user.role!==audience)throw new ForbiddenException();
   const [row]=await tx.$queryRaw<{owned:boolean;binding:Binding|null}[]>`SELECT
    (sandbox_custody_owned_schema() AND current_schema()=${target.schema} AND current_database()=${target.database}) AS owned,
    (SELECT jsonb_build_object('orderId',o.id,'vendorOrderId',v.id,'merchantBranchId',b.id,'riderId',r.id,'riderUserId',u.id,
@@ -40,7 +40,10 @@ export class RiderCustodyHistory {
     JOIN "Vendor" merchant ON merchant.id=b."vendorId" JOIN "DeliveryQuote" q ON q.id=o."quoteId"
     JOIN "DispatchAssignment" a ON a."orderId"=o.id JOIN "DispatchRoute" rt ON rt.id=a."routeId"
     JOIN "Rider" r ON r.id=rt."riderId" JOIN "User" u ON u.id=r."userId"
-    WHERE v.id=${id} AND u.id=${user.id} AND u.role='RIDER' AND u."isActive" AND o."isSandbox" AND q."isMock"
+    WHERE v.id=${id} AND o."isSandbox" AND q."isMock"
+    AND ((${audience}='RIDER' AND u.id=${user.id} AND u.role='RIDER' AND u."isActive")
+     OR (${audience}='MERCHANT' AND EXISTS(SELECT 1 FROM "User" reader JOIN "BranchMembership" membership ON membership."userId"=reader.id
+      WHERE reader.id=${user.id} AND reader.role='MERCHANT' AND reader."isActive" AND membership."branchId"=b.id)))
     AND q."customerId"=o."customerId" AND q."regionId"=o."regionId" AND b."regionId"=o."regionId" AND r."regionId"=o."regionId"
     AND o.currency='EGP' AND merchant.category<>'PHARMACY'
     AND EXISTS(SELECT 1 FROM "DispatchJob" j JOIN "DispatchEvent" e ON e."jobId"=j.id WHERE j."orderId"=o.id
@@ -53,10 +56,10 @@ export class RiderCustodyHistory {
   if(expected&&stateKeys.some(k=>expected[k]!==row.binding![k]))throw new ConflictException('Custody history changed; refresh');
   return row.binding;
  }
- async read(user:Principal,rawId:string,query:unknown={}){
-  const id=text(rawId,'vendorOrderId',64);await this.assertScope(this.db,user,id);object(query,[]);
+ async read(user:Principal,rawId:string,query:unknown={},audience:'RIDER'|'MERCHANT'='RIDER'){
+  const id=text(rawId,'vendorOrderId',64);await this.assertScope(this.db,user,id,undefined,audience);object(query,[]);
   const result=await this.db.$transaction(async tx=>{
-   const binding=await this.assertScope(tx,user,id),v=await tx.vendorOrder.findUnique({where:{id,orderId:binding.orderId,branchId:binding.merchantBranchId},select:selection});
+   const binding=await this.assertScope(tx,user,id,undefined,audience),v=await tx.vendorOrder.findUnique({where:{id,orderId:binding.orderId,branchId:binding.merchantBranchId},select:selection});
    if(!v)throw new NotFoundException();
    const {orderId,vendorOrderId,merchantBranchId,riderId,riderUserId,assignmentId,acceptedAt,routeId}=binding;
    const contractBinding={orderId,vendorOrderId,merchantBranchId,riderId,riderUserId,assignmentId,acceptedAt};
@@ -71,7 +74,7 @@ export class RiderCustodyHistory {
     operations:{vendorStatus:v.status,masterStatus:v.order.status,wholeCancellationRequested:v.order.cancellations.length>0,routeFrozen:v.order.dispatchAssignment?.route.isFrozen??true},
     acknowledgementEnabled:false,realCustodyEnabled:false,financialMovement:false,providerRequestSent:false,refundGranted:false,financiallyComplete:false}};
   },{isolationLevel:'RepeatableRead'});
-  await this.assertScope(this.db,user,id,result.binding);return result.dto;
+  await this.assertScope(this.db,user,id,result.binding,audience);return result.dto;
  }
 }
 @Controller('api/rider/vendor-orders')
@@ -79,5 +82,10 @@ export class RiderCustodyHistoryController{
  constructor(private readonly history:RiderCustodyHistory){}
  @Get(':id/sandbox-custody') @Header('Cache-Control','no-store') read(@Req() r:AuthRequest,@Param('id') id:string,@Query() query:unknown){return this.history.read(r.principal,id,query);}
 }
-@Module({controllers:[RiderCustodyHistoryController],providers:[RiderCustodyHistory],exports:[RiderCustodyHistory]})
+@Controller('api/vendor-orders')
+export class MerchantCustodyHistoryController{
+ constructor(private readonly history:RiderCustodyHistory){}
+ @Get(':id/sandbox-custody') @Header('Cache-Control','no-store') read(@Req() r:AuthRequest,@Param('id') id:string,@Query() query:unknown){return this.history.read(r.principal,id,query,'MERCHANT');}
+}
+@Module({controllers:[RiderCustodyHistoryController,MerchantCustodyHistoryController],providers:[RiderCustodyHistory],exports:[RiderCustodyHistory]})
 export class RiderCustodyHistoryModule{}
