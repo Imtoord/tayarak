@@ -7,6 +7,7 @@ import { Mutations } from '../management/mutations';
 import { integer, object, text } from '../validation';
 import { assertSandboxFinance } from './gate';
 import { fundingRails, fundingTermsVersion } from './funding-terms';
+import { custodyCairo } from './custody-history';
 type Db=Prisma.TransactionClient;
 const selection={id:true,actorId:true,vendorOrderId:true,version:true,kind:true,occurredAt:true,vendorOrderVersion:true,routeVersion:true} satisfies Prisma.SandboxCustodyEventSelect;
 type Event=Prisma.SandboxCustodyEventGetPayload<{select:typeof selection}>;
@@ -48,7 +49,7 @@ export class CustodyDeclarations{
   // Preserve its receipt, but do not publish its old no-pickup flags after ACK.
   if(s.acknowledged)throw new ConflictException('Recorded pickup requires the custody history workflow');
  }
- private dto(row:Event,user:Principal){return {id:row.id,vendorOrderId:row.vendorOrderId,version:row.version,kind:row.kind,occurredAt:row.occurredAt.toISOString(),vendorOrderVersion:row.vendorOrderVersion,routeVersion:row.routeVersion,authoredByMe:row.actorId===user.id,...flags};}
+ private dto(row:Event,user:Principal){return {id:row.id,vendorOrderId:row.vendorOrderId,version:row.version,kind:row.kind,occurredAt:row.occurredAt.toISOString(),occurredAtCairo:custodyCairo(row.occurredAt),vendorOrderVersion:row.vendorOrderVersion,routeVersion:row.routeVersion,authoredByMe:row.actorId===user.id,...flags};}
  private async load(tx:Db,id:string){const v=await tx.vendorOrder.findUnique({where:{id},select:rowSelect});if(!v)throw new NotFoundException();return v;}
  private conflict(e:unknown):never{
   if(e instanceof Prisma.PrismaClientKnownRequestError&&(e.code==='P2002'||e.code==='P2003'||e.code==='P2004'||e.code==='P2010'&&['P0001','22P02'].includes(String(e.meta?.code))))throw new ConflictException('Declaration prerequisites or history changed; refresh');throw e;

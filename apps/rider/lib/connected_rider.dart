@@ -2,6 +2,7 @@ import 'package:tayarak_api/rider_funding_screen.dart';
 import 'package:tayarak_api/beneficiary_receipts_screen.dart';
 import 'package:tayarak_api/notifications_screen.dart';
 import 'package:tayarak_api/chat_screen.dart';
+import 'package:tayarak_api/rider_custody_screen.dart';
 
 import 'dart:async';
 
@@ -25,6 +26,7 @@ class _ConnectedRiderState extends State<ConnectedRider>
   final map = MapController();
   RiderSelf? rider;
   RouteSnapshot? route;
+  CustodyCapabilities? custody;
   bool busy = false, autoRefresh = false, foreground = true;
   String? error;
   DateTime? lastRead;
@@ -83,6 +85,7 @@ class _ConnectedRiderState extends State<ConnectedRider>
           if ([401, 403, 404, 409, 503].contains(e.status)) {
             rider = null;
             route = null;
+            custody = null;
           }
         });
       }
@@ -103,12 +106,21 @@ class _ConnectedRiderState extends State<ConnectedRider>
   }
 
   Future<void> read() async {
+    CustodyCapabilities? available;
+    try {
+      available = await api.custodyCapabilities();
+    } on ApiException catch (e) {
+      if (![404, 503].contains(e.status)) {
+        rethrow;
+      }
+    }
     final self = await api.riderSelf();
     final current = await api.riderRoute();
     if (mounted) {
       setState(() {
         rider = self;
         route = current;
+        custody = available;
       });
     }
   }
@@ -152,6 +164,7 @@ class _ConnectedRiderState extends State<ConnectedRider>
                     await api.logout();
                     rider = null;
                     route = null;
+                    custody = null;
                     autoRefresh = false;
                   }),
             icon: const Icon(Icons.logout),
@@ -237,6 +250,33 @@ class _ConnectedRiderState extends State<ConnectedRider>
             )
           else ...[
             const SizedBox(height: 16),
+            if (custody?.historyEnabled == true)
+              OutlinedButton.icon(
+                onPressed: busy
+                    ? null
+                    : () async {
+                        final stops = route?.stops;
+                        await Navigator.push(
+                          context,
+                          MaterialPageRoute<void>(
+                            builder: (_) => RiderCustodyScreen(
+                              api: api,
+                              preferredVendor:
+                                  stops != null &&
+                                      stops.isNotEmpty &&
+                                      stops.first.kind == 'PICKUP'
+                                  ? stops.first.id
+                                  : null,
+                            ),
+                          ),
+                        );
+                        if (mounted && api.authenticated) {
+                          await perform(read);
+                        }
+                      },
+                icon: const Icon(Icons.fact_check_outlined),
+                label: const Text('سجل استلام الفروع • تجريبي'),
+              ),
             OutlinedButton.icon(
               onPressed: () => Navigator.push(
                 context,

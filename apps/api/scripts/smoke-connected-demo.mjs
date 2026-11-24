@@ -35,6 +35,13 @@ try {
     const me = await request(role, 'auth/me'); assert.equal(me.role, role.toUpperCase());
   }
   await request('admin',`finance/arrangements?regionId=${meta.regionId}`,'GET',undefined,undefined,503);
+  for (const role of ['rider','merchant']) {
+    assert.deepEqual(await request(role,'custody-capabilities'), {
+      protocolVersion:1,isSandboxOnly:true,role:role.toUpperCase(),historyEnabled:false,
+      merchantDeclarationEnabled:false,riderAcknowledgementEnabled:false,
+      realCustodyEnabled:false,financialMovement:false,providerRequestSent:false,
+    });
+  }
   await request('customer','finance/arrangements/disabled-claims/claims','GET',undefined,undefined,503);
   await request('rider','finance/rider/arrangements','GET',undefined,undefined,503);
   await request('merchant','finance/claims/disabled-claim/acknowledgement','POST',{},undefined,503);

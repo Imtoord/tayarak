@@ -10,6 +10,8 @@ type Db=Prisma.TransactionClient;
 type Binding={orderId:string;vendorOrderId:string;merchantBranchId:string;riderId:string;riderUserId:string;assignmentId:string;acceptedAt:string;routeId:string;masterVersion:number;vendorVersion:number;routeVersion:number;custodyVersion:number;masterStatus:string;vendorStatus:string;routeFrozen:boolean;wholeCancellationRequested:boolean;riderOperationVersion:number;policyVersion:number|null};
 const identityKeys=['orderId','vendorOrderId','merchantBranchId','riderId','riderUserId','assignmentId','acceptedAt','routeId'] as const;
 const stateKeys=['masterVersion','vendorVersion','routeVersion','custodyVersion','masterStatus','vendorStatus','routeFrozen','wholeCancellationRequested'] as const;
+const cairoFormat=new Intl.DateTimeFormat('ar-EG',{timeZone:'Africa/Cairo',dateStyle:'short',timeStyle:'short'});
+export const custodyCairo=(date:Date)=>cairoFormat.format(date);
 const selection={id:true,version:true,status:true,orderId:true,branchId:true,
  custodyEvents:{orderBy:{version:'asc' as const},take:3,select:{id:true,version:true,kind:true,actorId:true,actorRole:true,occurredAt:true,declarationId:true,orderId:true,vendorOrderId:true,merchantBranchId:true,riderId:true,riderUserId:true,assignmentId:true,assignmentAcceptedAt:true,routeId:true}},
  order:{select:{status:true,cancellations:{take:1,select:{id:true}},dispatchAssignment:{select:{route:{select:{isFrozen:true}}}}}}
@@ -18,6 +20,22 @@ const selection={id:true,version:true,status:true,orderId:true,branchId:true,
 @Injectable()
 export class RiderCustodyHistory {
  constructor(private readonly db:PrismaService){}
+ async capabilities(user:Principal,query:unknown={}){
+  if(!['RIDER','MERCHANT'].includes(user.role))throw new ForbiddenException();object(query,[]);
+  const target=()=>{try{return this.gate();}catch(e){if(e instanceof ServiceUnavailableException)return null;throw e;}},initial=target();
+  const owned=initial?Prisma.sql`(sandbox_custody_owned_schema() AND current_schema()=${initial.schema} AND current_database()=${initial.database})`:Prisma.sql`false`;
+  const [row]=await this.db.$queryRaw<{role:string|null;owned:boolean;hasRider:boolean;hasBranch:boolean}[]>`SELECT
+   (SELECT role::text FROM "User" WHERE id=${user.id} AND "isActive") AS role,${owned} AS owned,
+   EXISTS(SELECT 1 FROM "Rider" WHERE "userId"=${user.id}) AS "hasRider",
+   EXISTS(SELECT 1 FROM "BranchMembership" m JOIN "VendorBranch" b ON b.id=m."branchId" JOIN "Vendor" v ON v.id=b."vendorId" WHERE m."userId"=${user.id} AND v.category<>'PHARMACY') AS "hasBranch"`;
+  if(row?.role!==user.role)throw new NotFoundException();
+  const current=target(),eligible=user.role==='RIDER'?row.hasRider:row.hasBranch;
+  const historyEnabled=!!(initial&&current&&initial.schema===current.schema&&initial.database===current.database&&row.owned&&eligible),writes=process.env.FINANCE_SANDBOX_WRITES_ENABLED==='true';
+  return {protocolVersion:1,isSandboxOnly:true,role:user.role,historyEnabled,
+   merchantDeclarationEnabled:historyEnabled&&writes&&user.role==='MERCHANT'&&process.env.SANDBOX_CUSTODY_DECLARATIONS_ENABLED==='true',
+   riderAcknowledgementEnabled:historyEnabled&&writes&&user.role==='RIDER'&&process.env.SANDBOX_PICKUP_ACKNOWLEDGEMENTS_ENABLED==='true'&&process.env.ROUTES_PROVIDER==='disabled',
+   realCustodyEnabled:false,financialMovement:false,providerRequestSent:false};
+ }
  private gate(){
   assertSandboxFinance();if(process.env.SANDBOX_CUSTODY_HISTORY_ENABLED!=='true')throw new ServiceUnavailableException('Sandbox custody history disabled');
   let u:URL;try{u=new URL(process.env.DATABASE_URL??'');}catch{throw new ServiceUnavailableException('Owned synthetic context required');}
@@ -68,9 +86,9 @@ export class RiderCustodyHistory {
     binding:{orderId:e.orderId,vendorOrderId:e.vendorOrderId,merchantBranchId:e.merchantBranchId,riderId:e.riderId,riderUserId:e.riderUserId,assignmentId:e.assignmentId,acceptedAt:e.assignmentAcceptedAt.toISOString()}})));}
    catch{throw new ConflictException('Custody history requires review');}
    const [clock]=await tx.$queryRaw<{asOf:Date}[]>`SELECT transaction_timestamp()::timestamptz(3) AS "asOf"`;
-   return {binding,dto:{protocolVersion:1,orderId:binding.orderId,vendorOrderId:id,isSandbox:true,historyOnly:true,snapshotAt:clock.asOf.toISOString(),
+   return {binding,dto:{protocolVersion:1,orderId:binding.orderId,vendorOrderId:id,isSandbox:true,historyOnly:true,snapshotAt:clock.asOf.toISOString(),snapshotAtCairo:custodyCairo(clock.asOf),
     custody:{version:state.version,phase:state.phase,declarationId:state.declarationId,acknowledgementId:state.acknowledgementId,reportedCustodian:state.reportedCustodian,syntheticPickupRecorded:state.phase==='ACKNOWLEDGED',
-     events:v.custodyEvents.map(e=>({id:e.id,version:e.version,kind:e.kind,occurredAt:e.occurredAt.toISOString(),authoredByMe:e.actorId===user.id}))},
+     events:v.custodyEvents.map(e=>({id:e.id,version:e.version,kind:e.kind,occurredAt:e.occurredAt.toISOString(),occurredAtCairo:custodyCairo(e.occurredAt),authoredByMe:e.actorId===user.id}))},
     operations:{vendorStatus:v.status,masterStatus:v.order.status,wholeCancellationRequested:v.order.cancellations.length>0,routeFrozen:v.order.dispatchAssignment?.route.isFrozen??true},
     acknowledgementEnabled:false,realCustodyEnabled:false,financialMovement:false,providerRequestSent:false,refundGranted:false,financiallyComplete:false}};
   },{isolationLevel:'RepeatableRead'});
@@ -87,5 +105,10 @@ export class MerchantCustodyHistoryController{
  constructor(private readonly history:RiderCustodyHistory){}
  @Get(':id/sandbox-custody') @Header('Cache-Control','no-store') read(@Req() r:AuthRequest,@Param('id') id:string,@Query() query:unknown){return this.history.read(r.principal,id,query,'MERCHANT');}
 }
-@Module({controllers:[RiderCustodyHistoryController,MerchantCustodyHistoryController],providers:[RiderCustodyHistory],exports:[RiderCustodyHistory]})
+@Controller('api')
+export class CustodyCapabilityController{
+ constructor(private readonly history:RiderCustodyHistory){}
+ @Get('custody-capabilities') @Header('Cache-Control','no-store') read(@Req() r:AuthRequest,@Query() query:unknown){return this.history.capabilities(r.principal,query);}
+}
+@Module({controllers:[RiderCustodyHistoryController,MerchantCustodyHistoryController,CustodyCapabilityController],providers:[RiderCustodyHistory],exports:[RiderCustodyHistory]})
 export class RiderCustodyHistoryModule{}

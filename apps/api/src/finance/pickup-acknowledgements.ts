@@ -8,7 +8,7 @@ import { integer, object, text } from '../validation';
 import { LogisticsModule } from '../logistics/logistics.module';
 import { Plan, RoadRouting } from '../logistics/routing';
 import { projectPickupRouteProgress } from '../logistics/pickup-route-progress';
-import { RiderCustodyHistory, RiderCustodyHistoryModule } from './custody-history';
+import { custodyCairo, RiderCustodyHistory, RiderCustodyHistoryModule } from './custody-history';
 import { assertSandboxFinance } from './gate';
 import { fundingRails, fundingTermsVersion } from './funding-terms';
 
@@ -61,7 +61,7 @@ export class PickupAcknowledgements {
   return {binding,v,a,r,i,declaration,plan,facts:shape.facts,masters};
  }
  private snapshot(c:Awaited<ReturnType<PickupAcknowledgements['context']>>){return {expectedCustodyVersion:1,expectedVendorVersion:c.v.version,expectedRouteVersion:c.a.route.version,expectedPolicyVersion:c.facts.policyVersion,expectedRiderOperationVersion:c.facts.riderOperationVersion};}
- private dto(row:Ack){return {id:row.id,vendorOrderId:row.vendorOrderId,protocolVersion:1,version:row.version,kind:row.kind,occurredAt:row.occurredAt.toISOString(),declarationId:row.declarationId,syntheticPickupRecorded:true,reportedCustodian:'RIDER',vendorVersionAfter:row.vendorOrderVersion+1,routeVersionAfter:row.routeVersion+1,historicalReceipt:true,...flags};}
+ private dto(row:Ack){return {id:row.id,vendorOrderId:row.vendorOrderId,protocolVersion:1,version:row.version,kind:row.kind,occurredAt:row.occurredAt.toISOString(),occurredAtCairo:custodyCairo(row.occurredAt),declarationId:row.declarationId,syntheticPickupRecorded:true,reportedCustodian:'RIDER',vendorVersionAfter:row.vendorOrderVersion+1,routeVersionAfter:row.routeVersion+1,historicalReceipt:true,...flags};}
  async read(user:Principal,rawId:string,query:unknown={}){
   const id=text(rawId,'vendorOrderId',64);await this.scope(this.db,user,id);object(query,[]);
   const c=await this.db.$transaction(tx=>this.context(tx,user,id),{isolationLevel:'RepeatableRead'}).catch(e=>this.conflict(e));

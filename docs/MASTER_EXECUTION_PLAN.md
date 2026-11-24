@@ -78,3 +78,6 @@ D3k adds default-off owned original-Rider GET/POST `/api/rider/vendor-orders/:id
 
 
 D3l adds no-store/default-off GET `/api/vendor-orders/:id/sandbox-custody` for an active Merchant with the exact current branch grant, using the existing nonce-owned history flag. Minimal historical chain/current publication/privacy fences; fixed Rider-only history/ACK routes unchanged. No POST/action/money/provider/schema change. [Scope/colleague versus original actor/rollback/tests](SANDBOX_MERCHANT_CUSTODY_HISTORY.md).
+
+
+D3m connects [private original-Rider pickup/history screens](SANDBOX_RIDER_PICKUP_CLIENT.md) with current owned availability, Cairo display, strict typed/session-bound contracts, explicit consent and frozen exact uncertain retry;543 fresh tests/101 running checks/builds/security/migration hashes/cleanup pass. No live operation or SQL/dependency change. Next D3n Merchant declaration/history UI, then notices/historical discovery/delivery/returns/recovery/settlements and remaining C–G. Actions account billing still blocks CI; no manual reruns, spending, merge or deployment.

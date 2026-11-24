@@ -102,6 +102,19 @@ void main() {
         base: Uri.parse('https://api.example.com/api/'),
         transport: MockClient((request) async {
           calls.add(request.url.path);
+          if (request.url.path.endsWith('custody-capabilities')) {
+            return response({
+              'protocolVersion': 1,
+              'isSandboxOnly': true,
+              'role': 'RIDER',
+              'historyEnabled': true,
+              'merchantDeclarationEnabled': false,
+              'riderAcknowledgementEnabled': true,
+              'realCustodyEnabled': false,
+              'financialMovement': false,
+              'providerRequestSent': false,
+            });
+          }
           if (revoked && request.url.path.endsWith('rider/route')) {
             return http.Response('{}', 403);
           }
@@ -196,16 +209,36 @@ void main() {
       expect(calls.where((path) => path.endsWith('rider/location')), isEmpty);
       await tester.drag(find.byType(ListView), const Offset(0, 1800));
       await tester.pumpAndSettle();
+      expect(find.text('سجل استلام الفروع • تجريبي'), findsOneWidget);
       expect(
         find.text('SANDBOX • بيانات طلبات تجريبية على الخادم'),
         findsOneWidget,
       );
+      await tester.scrollUntilVisible(
+        find.textContaining('طبقة الشوارع مش معدّة'),
+        150,
+      );
+      await tester.pumpAndSettle();
       expect(find.textContaining('طبقة الشوارع مش معدّة'), findsOneWidget);
       revoked = true;
-      await tester.ensureVisible(find.text('تحديث الرحلة والعروض'));
+      // The map consumes drags over its center. Move the parent list, rather
+      // than panning that map while searching for a lazily built toolbar.
+      tester
+          .state<ScrollableState>(
+            find
+                .descendant(
+                  of: find.byType(ListView),
+                  matching: find.byType(Scrollable),
+                )
+                .first,
+          )
+          .position
+          .jumpTo(0);
+      await tester.pumpAndSettle();
       await tester.tap(find.text('تحديث الرحلة والعروض'));
       await tester.pumpAndSettle();
       expect(find.textContaining('طبقة الشوارع مش معدّة'), findsNothing);
+      expect(find.text('سجل استلام الفروع • تجريبي'), findsNothing);
       expect(
         find.text('SANDBOX • بيانات طلبات تجريبية على الخادم'),
         findsNothing,
