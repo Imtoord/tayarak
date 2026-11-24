@@ -1,7 +1,7 @@
 {
   "last_verified_main_sha": "3ba1d55c3314c418be307af68eb17352b65b5c4c",
-  "active_phase": "D3i owned atomic original-Rider ACK storage (API/real custody off)",
-  "active_task": "D3i published PR56/source3638685 on PR55.409 fresh root/14new/48 funded cases/95 runtime/full builds/lint/frozen/DB/security/cleanup verified;33 migrations/all4 hashes/no drift. Continue scoped original-Rider custody history (read-only), then exact independently authenticated ACK HTTP/client and remaining C–G. No real custody/money/merge/deploy; Actions account billing blocked/no manual reruns.",
+  "active_phase": "D3j scoped original-Rider synthetic custody history (read-only; ACK HTTP off)",
+  "active_task": "D3j fully locally verified418 root/9new/57funded/96 actual runtime/API build/lint/repo/secrets/33migration hashes/cleanup. Publish review on PR56 checkpoint150466d then original-Rider exact idempotent ACK HTTP command with server-derived fresh mock progress, current locked authority and no real custody/financial movement; clients and remaining C–G follow.",
   "completed_tasks": [
     "Phases 1-3",
     "A1 reference-based apps and demo maps",
@@ -55,7 +55,8 @@
     "Scoped Nest CLI build-tool security repair: glob14.0.6/minimatch11.0.9 overrides,2 root-integrated observable cancellation/actual asset-copy regressions, audit0 at all severities and OSV66 hosted Pub versions/no findings.365 fresh root tests/API+Next builds/lint/frozen/cleanup pass;430 cumulative with same-session65 unchanged Flutter tests. No CI workflow/application/financial/schema/billing change.",
     "D3g unused pure first-pickup retirement/ordered fresh road progression, every-master/vendor/dropoff cargo coverage, carried sibling capacity, cancellation/frozen/deadline/readiness/provider/prototype/privacy guards.20 new cases and385 fresh root tests pass;450 cumulative with unchanged same-session65 Flutter tests. Obsolete READY wait reproduced/fixed. No ACK/controller/schema/state or financial write enabled.",
     "D3h remaining merchant preparation during PICKING_UP, same parent phase/picked history/stock preserved, fresh locked actor/branch/region/exact vendor-parent binding and final scoped no-store uncertain receipt publication.10 new cases/395 fresh root/95 runtime passed; stale SSI revocation and region/rebinding proven before/fixed after.460 cumulative with unchanged same-sessionFlutter65. No schema/ACK/money enablement.",
-    "D3i nonce-owned original independent Rider ACK storage and atomic immutable event/vendor/master/remaining-route/Rider effects, exact declaration/canonical funding/current authority/all-master cargo/ordered fresh matrix/SSI/cancellation/history guards; legacy Rider and Merchant false no-pickup publication withheld.14 new cases/409 fresh root/95 actual runtime/33 migrations/no drift/all4 hashes/audit0/OSV66 clean;474 cumulative with unchanged same-session Flutter65. No ACK HTTP/public custody/real funds."
+    "D3i nonce-owned original independent Rider ACK storage and atomic immutable event/vendor/master/remaining-route/Rider effects, exact declaration/canonical funding/current authority/all-master cargo/ordered fresh matrix/SSI/cancellation/history guards; legacy Rider and Merchant false no-pickup publication withheld.14 new cases/409 fresh root/95 actual runtime/33 migrations/no drift/all4 hashes/audit0/OSV66 clean;474 cumulative with unchanged same-session Flutter65. No ACK HTTP/public custody/real funds.",
+    "D3j default-off nonce-owned original accepted Rider custody history, pure immutable chain/minimal no-store DTO and final exact current identity/owner/version/displayed-state fences.9 new real cases/418 fresh root/96 actual Next/API checks, build/lint/repo/secrets/33migration checksum and cleanup pass;483 cumulative with unchanged native65. No ACK command/clients/provider/schema/deps/money change."
   ],
   "pending_tasks": [
     {
@@ -185,33 +186,29 @@
   "last_test_results": {
     "historical_verified": "112 tests plus 29 running Next/API checks; API/admin/Flutter builds and CI green at 144ed1b",
     "current_increment": {
-      "phase": "D3i independent original-Rider atomic owned pickup storage",
-      "api": 365,
+      "phase": "D3j scoped original-Rider custody history",
+      "api": 374,
       "domain": 8,
       "web": 34,
       "tool_security": 2,
-      "fresh_total": 409,
-      "new_cases": 14,
-      "funded_file_cases": 48,
+      "fresh_total": 418,
+      "new_cases": 9,
+      "funded_file_cases": 57,
       "unchanged_same_session_flutter": 65,
-      "cumulative_distinct": 474,
-      "root_log": ".local/d3i-final-root-tests.log",
-      "root_api_duration_ms": 329844,
-      "first_root": ".local/d3i-root-tests.log:408pass before added merchant legacy publication regression",
-      "legacy_merchant_before": ".local/d3i-merchant-history-before.log:0pass1genuine failure",
-      "legacy_merchant_after": ".local/d3i-merchant-history-after.log:1pass",
-      "master_clock_before": ".local/d3i-master-clock-before.log:1failure with applied32",
-      "master_clock_after": ".local/d3i-master-clock-after.log:1case/all4 modes pass with NEW forward33",
-      "workspace_build_lint_frozen_repo_db_validate_drift": "passed",
-      "running_public_next_api": 95,
-      "running_log": ".local/d3i-public-smoke.log",
-      "security": "pnpm audit0 all severities; OSV66 hosted Pub versions/0findings/14SDK-path entries excluded; staged secrets scan passed",
+      "cumulative_distinct": 483,
+      "root_log": ".local/d3j-root-tests.log",
+      "root_api_duration_ms": 348766,
+      "focused": "first8 and strengthened8 passed; ninth closure/inactive-account case included and passed in full root",
+      "api_build_workspace_lint_repo_diff_secrets": "passed",
+      "running_public_next_api": 96,
+      "running_log": ".local/d3j-public-smoke.log",
+      "no_schema_dependency_ui_change": true,
       "migrations": 33,
-      "migration_integrity": "30–33 stored/staged/worktree hashes equal bothDBs;32 frozen unchanged after apply;33 native parent update-time forward fix",
-      "cleanup": "19 public financial/control/custody tables zero dev/test; scratch0/markers absent/owned servers stopped",
-      "prior_unchanged": "D3f Flutter65/all3 analyzers/format/locked pub/both JS release builds are unchanged same-session prior evidence, not freshly repeated",
-      "ci": "Owner-confirmed Actions0/0 billing block; jobs not started/no manual reruns/settings/spend; required CI after owner restores before merge",
-      "not_executed": "Android SDK/Windows C++ toolchain unavailable; actual Wasm/new visual browser/Linux Node22 CI/live providers/real custody or financial operations; no ACK HTTP facade yet"
+      "migration_integrity": "30–33 stored/staged/worktree hashes unchanged bothDBs; prior D3i Prisma validate/drift clean, schema unchanged",
+      "cleanup": "19 public financial/control/custody tables zero bothDBs/scratch0/markers absent/owned servers stopped",
+      "prior_unchanged": "D3i API+Next production/frozen/audit0/OSV66 clean and same-session D3f Flutter65/analyzers/format/locked pub/bothJS builds unchanged not freshly repeated; actual running Next reused unchanged D3i production build",
+      "ci": "Actions owner-confirmed0/0 account billing block before execution; no manual reruns/billing/paid changes/bypass; required CI after owner resolves before merge",
+      "not_executed": "Android/Windows toolchains/actualWasm/newvisual/LinuxNode22 CI/live providers/real custody or financial operations; ACK command/client still next"
     },
     "B2c_initial": {
       "api_provider_postgres": 77,
@@ -611,10 +608,35 @@
       "prior_unchanged": "D3f Flutter65/all3 analyzers/format/locked pub/both JS release builds are unchanged same-session prior evidence, not freshly repeated",
       "ci": "Owner-confirmed Actions0/0 billing block; jobs not started/no manual reruns/settings/spend; required CI after owner restores before merge",
       "not_executed": "Android SDK/Windows C++ toolchain unavailable; actual Wasm/new visual browser/Linux Node22 CI/live providers/real custody or financial operations; no ACK HTTP facade yet"
+    },
+    "d3j": {
+      "phase": "D3j scoped original-Rider custody history",
+      "api": 374,
+      "domain": 8,
+      "web": 34,
+      "tool_security": 2,
+      "fresh_total": 418,
+      "new_cases": 9,
+      "funded_file_cases": 57,
+      "unchanged_same_session_flutter": 65,
+      "cumulative_distinct": 483,
+      "root_log": ".local/d3j-root-tests.log",
+      "root_api_duration_ms": 348766,
+      "focused": "first8 and strengthened8 passed; ninth closure/inactive-account case included and passed in full root",
+      "api_build_workspace_lint_repo_diff_secrets": "passed",
+      "running_public_next_api": 96,
+      "running_log": ".local/d3j-public-smoke.log",
+      "no_schema_dependency_ui_change": true,
+      "migrations": 33,
+      "migration_integrity": "30–33 stored/staged/worktree hashes unchanged bothDBs; prior D3i Prisma validate/drift clean, schema unchanged",
+      "cleanup": "19 public financial/control/custody tables zero bothDBs/scratch0/markers absent/owned servers stopped",
+      "prior_unchanged": "D3i API+Next production/frozen/audit0/OSV66 clean and same-session D3f Flutter65/analyzers/format/locked pub/bothJS builds unchanged not freshly repeated; actual running Next reused unchanged D3i production build",
+      "ci": "Actions owner-confirmed0/0 account billing block before execution; no manual reruns/billing/paid changes/bypass; required CI after owner resolves before merge",
+      "not_executed": "Android/Windows toolchains/actualWasm/newvisual/LinuxNode22 CI/live providers/real custody or financial operations; ACK command/client still next"
     }
   },
   "next_action": "Recover owned backward45 result; validate all draft32 guards, then freeze/stage/hash before applying persistent dev/test32, never edit32 afterward. Add actual public owner-gate case, update migration-count tests/current drift/metadata checks and run all root/runtime tests; then publish review. Next scoped original-Rider ACK facade/idempotent client. Keep real transactions/API off, no Actions reruns/billing/merge/deploy.",
-  "last_checkpoint_utc": "2026-11-24T07:16:15.606658+00:00",
+  "last_checkpoint_utc": "2026-11-24T07:29:42.550099+00:00",
   "failed_tests": [
     {
       "event": "first git push temporary github:443 connection failure",

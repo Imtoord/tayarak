@@ -135,3 +135,6 @@ D3h preserves PATCH `/api/vendor-orders/:id/status` body/idempotency/response sh
 
 
 D3i adds [owned synthetic independent Rider pickup storage](SANDBOX_PICKUP_ACK_STORAGE.md) with immutable v2 event and atomic vendor/master/remaining-route/Rider effects. All canonical funding, exact original independent actors/accepted assignment, current versions, complete shared cargo and cancellation/history gates remain. Forward32/33 are additive; no ACK HTTP command or ordinary/public pickup is enabled. Legacy v1 Rider readiness returns409 after final current scope if ACK history exists, instead of false no-custody flags. Scoped command/history/client integration is next; actual returns/refunds/delivery/settlements and launch review remain pending.
+
+
+D3j adds GET `/api/rider/vendor-orders/:id/sandbox-custody`, default-off `SANDBOX_CUSTODY_HISTORY_ENABLED`, nonce-owned synthetic original accepted Rider only/no-store. Minimal validated EMPTY/DECLARED/ACKNOWLEDGED history accurately reports synthetic custody, with final current scope/exact binding/actual state fences. No raw peer/location/proof/route payloads, provider request, write or ACK command. [Exact response/gates/privacy/rollback and evidence](SANDBOX_CUSTODY_HISTORY.md).

@@ -14,7 +14,7 @@ import { RoadRouting } from '../dist/logistics/routing.js';
 import { hashToken } from '../dist/identity/password.js';
 import { openOwnedFinanceSchema } from '../scripts/owned-finance-schema.mjs';
 
-const names = ['DATABASE_URL','NODE_ENV','PHASE2_TEST_CHECKOUT','CUSTOMER_SANDBOX_JOURNEY_ENABLED','CUSTOMER_SANDBOX_CHECKOUT_ENABLED','FINANCE_SANDBOX_ENABLED','FINANCE_SANDBOX_WRITES_ENABLED','SANDBOX_CUSTODY_DECLARATIONS_ENABLED','FINANCE_SANDBOX_MOCK_PROVIDER_ENABLED','FINANCE_SANDBOX_MOCK_HMAC_KEY','FINANCE_SANDBOX_OUTGOING_ENABLED','ROUTES_PROVIDER','DISPATCH_WORKER_ENABLED','LOGISTICS_DISPATCH_ENABLED'];
+const names = ['DATABASE_URL','NODE_ENV','PHASE2_TEST_CHECKOUT','CUSTOMER_SANDBOX_JOURNEY_ENABLED','CUSTOMER_SANDBOX_CHECKOUT_ENABLED','FINANCE_SANDBOX_ENABLED','FINANCE_SANDBOX_WRITES_ENABLED','SANDBOX_CUSTODY_DECLARATIONS_ENABLED','SANDBOX_CUSTODY_HISTORY_ENABLED','FINANCE_SANDBOX_MOCK_PROVIDER_ENABLED','FINANCE_SANDBOX_MOCK_HMAC_KEY','FINANCE_SANDBOX_OUTGOING_ENABLED','ROUTES_PROVIDER','DISPATCH_WORKER_ENABLED','LOGISTICS_DISPATCH_ENABLED'];
 const saved = Object.fromEntries(names.map(k => [k, process.env[k]]));
 let lab, db, app, base, region, admin; const products = [], branches = [], tokens = new Map();
 async function user(role = 'CUSTOMER') {
@@ -472,3 +472,70 @@ it('owned Rider pickup withholds obsolete merchant declaration flags and exact r
   await db.user.update({where:{id:f.merchant.id},data:{role:'SUPPORT'}});const revoked=await api(f.merchant,path);assert.equal(revoked.status,403);assert.equal(revoked.body.physicalPickupRecorded,undefined);
  }finally{if(previous===undefined)delete process.env.SANDBOX_CUSTODY_DECLARATIONS_ENABLED;else process.env.SANDBOX_CUSTODY_DECLARATIONS_ENABLED=previous;}
 });
+
+const historyPath=f=>`/rider/vendor-orders/${f.link.vendorOrderId}/sandbox-custody`;
+async function withCustodyHistory(work){const previous=process.env.SANDBOX_CUSTODY_HISTORY_ENABLED;process.env.SANDBOX_CUSTODY_HISTORY_ENABLED='true';try{return await work();}finally{if(previous===undefined)delete process.env.SANDBOX_CUSTODY_HISTORY_ENABLED;else process.env.SANDBOX_CUSTODY_HISTORY_ENABLED=previous;}}
+it('Rider custody history is off by default and refuses ordinary schemas, production and unknown override fields',async()=>{
+ const f=await custodyFixture();delete process.env.SANDBOX_CUSTODY_HISTORY_ENABLED;
+ assert.equal((await api(f.riderUser,historyPath(f))).status,503);assert.equal((await api(null,historyPath(f))).status,401);
+ await withCustodyHistory(async()=>{
+  assert.equal((await api(f.riderUser,historyPath(f)+'?orderId=foreign')).status,400);
+  for(const [key,value]of [['DATABASE_URL',saved.DATABASE_URL],['NODE_ENV','production'],['FINANCE_SANDBOX_ENABLED','false']]){const previous=process.env[key];process.env[key]=value;try{const result=await api(f.riderUser,historyPath(f));assert.equal(result.status,503);assert.equal(result.body.custody,undefined);}finally{process.env[key]=previous;}}
+ });
+});
+it('Rider custody history truthfully distinguishes no statement, merchant declaration and original Rider ACK without exposing raw bindings',async()=>withCustodyHistory(async()=>{
+ const f=await custodyFixture(),path=historyPath(f);let result=await api(f.riderUser,path);assert.equal(result.status,200,JSON.stringify(result.body));assert.equal(result.body.custody.phase,'EMPTY');assert.equal(result.body.custody.syntheticPickupRecorded,false);
+ const declaration=await db.sandboxCustodyEvent.create({data:f.data});result=await api(f.riderUser,path);assert.equal(result.body.custody.phase,'DECLARED');assert.equal(result.body.custody.reportedCustodian,'UNKNOWN');assert.equal(result.body.custody.syntheticPickupRecorded,false);
+ const data=await prepareOwnedPickupAck(f,declaration),ack=await db.sandboxCustodyEvent.create({data});
+ const response=await fetch(base+'/api'+path,{headers:{Authorization:`Bearer ${tokens.get(f.riderUser.id)}`}});assert.equal(response.status,200);assert.equal(response.headers.get('cache-control'),'no-store');const body=await response.json();
+ assert.equal(body.custody.version,2);assert.equal(body.custody.phase,'ACKNOWLEDGED');assert.equal(body.custody.reportedCustodian,'RIDER');assert.equal(body.custody.syntheticPickupRecorded,true);assert.equal(body.custody.declarationId,declaration.id);assert.equal(body.custody.acknowledgementId,ack.id);assert.deepEqual(body.custody.events.map(e=>e.authoredByMe),[false,true]);assert.equal(body.operations.vendorStatus,'PICKED_UP');assert.equal(body.operations.masterStatus,'OUT_FOR_DELIVERY');assert.match(body.snapshotAt,/^\d{4}-\d{2}-\d{2}T.*Z$/);
+ for(const field of ['acknowledgementEnabled','realCustodyEnabled','financialMovement','providerRequestSent','refundGranted','financiallyComplete'])assert.equal(body[field],false,field);
+ const text=JSON.stringify(body);for(const secret of [f.merchant.id,f.riderUser.id,f.riderId,f.link.intentId,f.link.branchId,f.data.assignmentId,f.data.routeId,'routeBefore','routeAfter','roadMatrix','latitude','longitude','destination','evidenceToken'])assert.equal(text.includes(secret),false,secret);
+}));
+it('Rider custody history denies other customers, merchants, admins and unrelated Riders with no private branch or history disclosure',async()=>withCustodyHistory(async()=>{
+ const {f,data}=await declaredPickup();await db.sandboxCustodyEvent.create({data});const stranger=await user('RIDER');
+ for(const actor of [f.buyer,f.merchant,admin]){const result=await api(actor,historyPath(f));assert.equal(result.status,403);assert.equal(result.body.custody,undefined);}
+ for(const path of [historyPath(f),'/rider/vendor-orders/unknown/sandbox-custody']){const result=await api(stranger,path);assert.equal(result.status,404);assert.equal(result.body.custody,undefined);}
+ assert.equal((await api(null,historyPath(f))).status,401);assert.equal((await api(f.riderUser,historyPath(f),'POST',{acknowledge:true})).status,404);
+}));
+it('Rider custody history remains read-only with writes disabled and never requests routing or advances receipts, orders, routes or money',async()=>withCustodyHistory(async()=>{
+ const {f,data}=await declaredPickup();await db.sandboxCustodyEvent.create({data});const before={events:await db.sandboxCustodyEvent.count(),receipts:await db.mutationReceipt.count(),transfers:await db.sandboxFundingTransfer.count(),journals:await db.sandboxFinancialJournal.count(),order:await db.order.findUniqueOrThrow({where:{id:f.orderId}}),route:await db.dispatchRoute.findUniqueOrThrow({where:{id:data.routeId}})},previous=process.env.FINANCE_SANDBOX_WRITES_ENABLED,provider=app.get(RoadRouting).provider,original=provider.matrix;let calls=0;
+ process.env.FINANCE_SANDBOX_WRITES_ENABLED='false';provider.matrix=async()=>{calls++;throw Error('History must not request a provider');};
+ try{assert.equal((await api(f.riderUser,historyPath(f))).status,200);assert.equal(calls,0);}finally{provider.matrix=original;process.env.FINANCE_SANDBOX_WRITES_ENABLED=previous;}
+ assert.deepEqual({events:await db.sandboxCustodyEvent.count(),receipts:await db.mutationReceipt.count(),transfers:await db.sandboxFundingTransfer.count(),journals:await db.sandboxFinancialJournal.count(),order:await db.order.findUniqueOrThrow({where:{id:f.orderId}}),route:await db.dispatchRoute.findUniqueOrThrow({where:{id:data.routeId}})},before);
+}));
+it('Rider custody history preserves ACK and full-cancellation facts for offline or suspended original contractors without implying a refund',async()=>withCustodyHistory(async()=>{
+ const {f,data}=await declaredPickup();await db.sandboxCustodyEvent.create({data});assert.equal((await api(f.buyer,`/orders/${f.orderId}/cancellation-requests`,'POST',{reason:'Synthetic history after pickup'})).status,201);
+ for(const status of ['INACTIVE','SUSPENDED']){await db.rider.update({where:{id:f.riderId},data:{online:false,status}});const result=await api(f.riderUser,historyPath(f));assert.equal(result.status,200,JSON.stringify(result.body));assert.equal(result.body.custody.phase,'ACKNOWLEDGED');assert.equal(result.body.operations.wholeCancellationRequested,true);assert.equal(result.body.operations.routeFrozen,true);assert.equal(result.body.refundGranted,false);assert.equal(result.body.acknowledgementEnabled,false);}
+}));
+it('Rider custody history rechecks current role after its snapshot before publishing immutable private evidence',async()=>withCustodyHistory(async()=>{
+ const {f,data}=await declaredPickup();await db.sandboxCustodyEvent.create({data});const service=app.get(PrismaService),original=service.$transaction;
+ service.$transaction=async function(...args){const result=await original.apply(this,args);await db.user.update({where:{id:f.riderUser.id},data:{role:'SUPPORT'}});return result;};
+ try{const result=await api(f.riderUser,historyPath(f));assert.equal(result.status,404);assert.equal(result.body.custody,undefined);assert.equal(result.body.operations,undefined);}finally{service.$transaction=original;await db.user.update({where:{id:f.riderUser.id},data:{role:'RIDER'}});}
+ assert.equal((await api(f.riderUser,historyPath(f))).body.custody.phase,'ACKNOWLEDGED');assert.equal(await db.sandboxCustodyEvent.count({where:{vendorOrderId:f.link.vendorOrderId}}),2);
+}));
+it('Rider custody history withholds stale pre-ACK and pre-cancellation snapshots instead of publishing obsolete custody or operational flags',async()=>withCustodyHistory(async()=>{
+ const {f,data}=await declaredPickup(),service=app.get(PrismaService),original=service.$transaction;
+ service.$transaction=async function(...args){const result=await original.apply(this,args);await db.sandboxCustodyEvent.create({data});return result;};
+ try{const result=await api(f.riderUser,historyPath(f));assert.equal(result.status,409);assert.equal(result.body.custody,undefined);}finally{service.$transaction=original;}
+ // Intercept the history snapshot once; the real cancellation HTTP command
+ // also uses this injected client and must retain its ordinary transaction.
+ let armed=true;service.$transaction=async function(...args){if(!armed)return original.apply(this,args);armed=false;const result=await original.apply(this,args);assert.equal((await api(f.buyer,`/orders/${f.orderId}/cancellation-requests`,'POST',{reason:'Synthetic post-snapshot cancellation'})).status,201);return result;};
+ try{const result=await api(f.riderUser,historyPath(f));assert.equal(result.status,409);assert.equal(result.body.operations,undefined);}finally{service.$transaction=original;}
+ const current=await api(f.riderUser,historyPath(f));assert.equal(current.body.custody.phase,'ACKNOWLEDGED');assert.equal(current.body.operations.wholeCancellationRequested,true);
+}));
+it('Rider custody history closes flag, connection-target and nonce ownership after its snapshot before publication',async()=>withCustodyHistory(async()=>{
+ const {f,data}=await declaredPickup();await db.sandboxCustodyEvent.create({data});const service=app.get(PrismaService),original=service.$transaction,originalUrl=process.env.DATABASE_URL;
+ const nonce=(await db.$queryRaw`SELECT obj_description(oid,'pg_namespace') AS nonce FROM pg_namespace WHERE nspname=${lab.schema}`)[0].nonce;assert.match(lab.schema,/^tayarak_finance_demo_[a-f0-9]{24}$/);assert.match(nonce,/^tayarak-owned-finance-lab:[a-f0-9]{64}$/);
+ for(const change of ['flag','target','nonce']){
+  service.$transaction=async function(...args){const result=await original.apply(this,args);if(change==='flag')process.env.SANDBOX_CUSTODY_HISTORY_ENABLED='false';else if(change==='target'){const url=new URL(originalUrl);url.pathname='/different_owned_test';process.env.DATABASE_URL=url.toString();}else await db.$executeRawUnsafe(`COMMENT ON SCHEMA "${lab.schema}" IS 'CHANGED_SYNTHETIC_OWNER'`);return result;};
+  try{const result=await api(f.riderUser,historyPath(f));assert.equal(result.status,503,JSON.stringify(result.body));assert.equal(result.body.custody,undefined);assert.equal(result.body.operations,undefined);}finally{service.$transaction=original;process.env.SANDBOX_CUSTODY_HISTORY_ENABLED='true';process.env.DATABASE_URL=originalUrl;await db.$executeRawUnsafe(`COMMENT ON SCHEMA "${lab.schema}" IS '${nonce}'`);}
+ }
+ assert.equal((await api(f.riderUser,historyPath(f))).body.custody.phase,'ACKNOWLEDGED');
+}));
+it('Rider custody history retains the original statement after declaration-only assignment closure without granting another Rider historical access',async()=>withCustodyHistory(async()=>{
+ const {f}=await declaredPickup();await db.dispatchAssignment.update({where:{id:f.data.assignmentId},data:{active:false}});
+ const result=await api(f.riderUser,historyPath(f));assert.equal(result.status,200,JSON.stringify(result.body));assert.equal(result.body.custody.phase,'DECLARED');assert.equal(result.body.custody.syntheticPickupRecorded,false);assert.equal(result.body.acknowledgementEnabled,false);
+ const stranger=await user('RIDER');assert.equal((await api(stranger,historyPath(f))).status,404);
+ await db.user.update({where:{id:f.riderUser.id},data:{isActive:false}});assert.equal((await api(f.riderUser,historyPath(f))).status,401);assert.equal(await db.sandboxCustodyEvent.count({where:{vendorOrderId:f.link.vendorOrderId}}),1);
+}));

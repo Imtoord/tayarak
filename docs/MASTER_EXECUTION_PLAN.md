@@ -69,3 +69,6 @@ B2a PR #8 (`868f49e`) passed backend and Flutter CI. [B2b chat interfaces](CHAT_
 B1 PR #7 (`c09afb1`) has green backend and all three Flutter CI jobs. B2a is the next stacked backend-only increment: [scoped sandbox chat contract, migration, privacy gates and continuation](SCOPED_CHAT.md). It does not implement Socket.IO, chat UI or push/outbox. Never claim all B or C–F complete.
 
 Verified vehicle-specific Egyptian road coverage/directions; licensed production map service; service region/boundaries; authenticated mobile journeys; GPS consent/retention; physical custody/proof/closure; inventory reservations; payment contracts/KYC/legal review; refund, failed-trip, return fee and cash-loss responsibility; phone verification/MFA; private evidence storage; monitoring/backups. Exact verification results and continuation commands are recorded in SLICE_A.md.
+
+
+D3j adds GET `/api/rider/vendor-orders/:id/sandbox-custody`, default-off `SANDBOX_CUSTODY_HISTORY_ENABLED`, nonce-owned synthetic original accepted Rider only/no-store. Minimal validated EMPTY/DECLARED/ACKNOWLEDGED history accurately reports synthetic custody, with final current scope/exact binding/actual state fences. No raw peer/location/proof/route payloads, provider request, write or ACK command. [Exact response/gates/privacy/rollback and evidence](SANDBOX_CUSTODY_HISTORY.md).
