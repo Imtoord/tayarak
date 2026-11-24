@@ -59,6 +59,8 @@ try {
   const orders = await request('customer', 'orders?limit=20'); assert.equal(orders.items.length, 1); const order = orders.items[0]; assert.equal(order.isSandbox, true);
   await request('rider',`rider/orders/${order.id}/sandbox-pickup-readiness`,'GET',undefined,undefined,503);
   const suborders = await request('merchant', 'vendor-orders?limit=20'); assert.equal(suborders.items.length, 1); const child = suborders.items[0];
+  await request('merchant',`vendor-orders/${child.id}/sandbox-custody-declaration`,'GET',undefined,undefined,503);
+  await request('merchant',`vendor-orders/${child.id}/sandbox-custody-declaration`,'POST',{},undefined,503);
   let previewCart=await request('customer','cart');const previewProducts=await request('customer',`branches/${child.branchId}/products`);assert.ok(previewCart.id&&previewProducts.length);
   previewCart=await request('customer',`cart/items/${previewProducts[0].id}`,'PUT',{qty:1,expectedVersion:previewCart.version});
   const capabilities=await request('customer','customer/sandbox-journey/capabilities');assert.equal(capabilities.isSandbox,true);assert.equal(capabilities.quoteEnabled,true);assert.equal(capabilities.checkoutEnabled,false);assert.equal(capabilities.sandboxCheckoutEnabled,false);assert.equal(capabilities.cartVersion,previewCart.version);assert.deepEqual(capabilities.configuredVehicles,['MOTORCYCLE']);

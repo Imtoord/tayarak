@@ -13,7 +13,7 @@ import { RoadRouting } from '../dist/logistics/routing.js';
 import { hashToken } from '../dist/identity/password.js';
 import { openOwnedFinanceSchema } from '../scripts/owned-finance-schema.mjs';
 
-const names = ['DATABASE_URL','NODE_ENV','PHASE2_TEST_CHECKOUT','CUSTOMER_SANDBOX_JOURNEY_ENABLED','CUSTOMER_SANDBOX_CHECKOUT_ENABLED','FINANCE_SANDBOX_ENABLED','FINANCE_SANDBOX_WRITES_ENABLED','FINANCE_SANDBOX_MOCK_PROVIDER_ENABLED','FINANCE_SANDBOX_MOCK_HMAC_KEY','FINANCE_SANDBOX_OUTGOING_ENABLED','ROUTES_PROVIDER','DISPATCH_WORKER_ENABLED','LOGISTICS_DISPATCH_ENABLED'];
+const names = ['DATABASE_URL','NODE_ENV','PHASE2_TEST_CHECKOUT','CUSTOMER_SANDBOX_JOURNEY_ENABLED','CUSTOMER_SANDBOX_CHECKOUT_ENABLED','FINANCE_SANDBOX_ENABLED','FINANCE_SANDBOX_WRITES_ENABLED','SANDBOX_CUSTODY_DECLARATIONS_ENABLED','FINANCE_SANDBOX_MOCK_PROVIDER_ENABLED','FINANCE_SANDBOX_MOCK_HMAC_KEY','FINANCE_SANDBOX_OUTGOING_ENABLED','ROUTES_PROVIDER','DISPATCH_WORKER_ENABLED','LOGISTICS_DISPATCH_ENABLED'];
 const saved = Object.fromEntries(names.map(k => [k, process.env[k]]));
 let lab, db, app, base, region, admin; const products = [], branches = [], tokens = new Map();
 async function user(role = 'CUSTOMER') {
@@ -37,7 +37,7 @@ async function fixture(n=1, vehicle='MOTORCYCLE') {
 const checkout=(f,key=randomUUID(),command=f.command)=>api(f.buyer,'/customer/sandbox-journey/checkout','POST',command,key);
 before(async()=>{
   lab=await openOwnedFinanceSchema({allow:true,developmentUrl:saved.DATABASE_URL,testUrl:process.env.TEST_DATABASE_URL,environment:'test'});
-  process.env.DATABASE_URL=lab.databaseUrl;process.env.NODE_ENV='test';process.env.ROUTES_PROVIDER='disabled';
+  process.env.DATABASE_URL=lab.databaseUrl;process.env.NODE_ENV='test';process.env.ROUTES_PROVIDER='disabled';process.env.SANDBOX_CUSTODY_DECLARATIONS_ENABLED='false';
   for(const k of ['PHASE2_TEST_CHECKOUT','CUSTOMER_SANDBOX_JOURNEY_ENABLED','CUSTOMER_SANDBOX_CHECKOUT_ENABLED','FINANCE_SANDBOX_ENABLED','FINANCE_SANDBOX_WRITES_ENABLED'])process.env[k]='true';
   for(const k of ['FINANCE_SANDBOX_MOCK_PROVIDER_ENABLED','FINANCE_SANDBOX_OUTGOING_ENABLED','DISPATCH_WORKER_ENABLED','LOGISTICS_DISPATCH_ENABLED'])process.env[k]='false';
   db=new PrismaClient();region=await db.region.create({data:{slug:'checkout-'+randomUUID(),name:'Synthetic owned checkout'}});admin=await user('ADMIN');await db.regionMembership.create({data:{userId:admin.id,regionId:region.id}});
@@ -266,4 +266,83 @@ it('serializes merchant declaration versus whole-order cancellation without eras
   assert.equal(cancellation.status,'fulfilled');assert.equal(cancellation.value.status,201,JSON.stringify(cancellation.value.body));
   const count=await db.sandboxCustodyEvent.count({where:{orderId:f.orderId}});assert.equal(count,declaration.status==='fulfilled'?1:0);if(declaration.status==='fulfilled')assert.equal(declaration.value.kind,'MERCHANT_DECLARED');
   assert.equal((await db.order.findUniqueOrThrow({where:{id:f.orderId}})).status,'CANCELLATION_REQUESTED');assert.notEqual((await db.vendorOrder.findUniqueOrThrow({where:{id:f.link.vendorOrderId}})).status,'PICKED_UP');assert.equal(await db.sandboxFundingTransfer.count({where:{intentId:f.link.intentId}}),before);await assert.rejects(db.sandboxCustodyEvent.create({data:f.data}),/Current scoped/);
+});
+
+
+const custodyPath=f=>`/vendor-orders/${f.link.vendorOrderId}/sandbox-custody-declaration`;
+const declarationBody=f=>({protocolVersion:1,expectedVendorVersion:f.data.vendorOrderVersion,expectedRouteVersion:f.data.routeVersion,confirm:true});
+it('custody facade is explicitly off and exposes no current or foreign private statement before its gates',async()=>{
+ const f=await custodyFixture(),path=custodyPath(f),key=randomUUID();process.env.SANDBOX_CUSTODY_DECLARATIONS_ENABLED='false';
+ assert.equal((await api(f.merchant,path)).status,503);assert.equal((await api(f.merchant,path,'POST',declarationBody(f),key)).status,503);assert.equal(await db.sandboxCustodyEvent.count({where:{orderId:f.orderId}}),0);assert.equal(await db.mutationReceipt.count({where:{actorId:f.merchant.id,key}}),0);
+ process.env.SANDBOX_CUSTODY_DECLARATIONS_ENABLED='true';const original=process.env.DATABASE_URL;try{process.env.DATABASE_URL=process.env.TEST_DATABASE_URL;assert.equal((await api(f.merchant,path)).status,503);}finally{process.env.DATABASE_URL=original;}
+});
+it('custody facade returns current own-branch readiness/history without other party identities or proof data',async()=>{
+ const f=await custodyFixture(),path=custodyPath(f);process.env.SANDBOX_CUSTODY_DECLARATIONS_ENABLED='true';const r=await api(f.merchant,path);assert.equal(r.status,200,JSON.stringify(r.body));assert.equal(r.body.canDeclareHint,true);assert.equal(r.body.declaration,null);assert.equal(r.body.snapshot.goodsPiasters,f.link.goodsPiasters);assert.equal(r.body.snapshot.vendorOrderVersion,f.data.vendorOrderVersion);assert.equal(r.body.physicalPickupRecorded,false);assert.equal(r.body.financialMovement,false);
+ assert.ok(!/riderUserId|actorId|destination|signature|nonce|createdTransactionId/.test(JSON.stringify(r.body)));
+ const raw=await fetch(base+'/api'+path,{headers:{Authorization:'Bearer '+tokens.get(f.merchant.id)}});assert.equal(raw.headers.get('cache-control'),'no-store');
+ for(const actor of [f.buyer,f.riderUser,admin]){assert.equal((await api(actor,path)).status,403);assert.equal((await api(actor,path,'POST',declarationBody(f))).status,403);}
+ const foreign=await user('MERCHANT');const denied=await api(foreign,path);assert.equal(denied.status,404);assert.equal(denied.body.snapshot,undefined);assert.equal((await api(foreign,path,'POST',declarationBody(f))).status,404);
+});
+it('custody facade derives every binding from the server and replays only the same actor/key/body once',async()=>{
+ const f=await custodyFixture(),path=custodyPath(f),body=declarationBody(f),key=randomUUID();process.env.SANDBOX_CUSTODY_DECLARATIONS_ENABLED='true';const before=await db.sandboxFundingTransfer.count({where:{intentId:f.link.intentId}});
+ const first=await api(f.merchant,path,'POST',body,key);assert.equal(first.status,201,JSON.stringify(first.body));assert.equal(first.body.kind,'MERCHANT_DECLARED');assert.equal(first.body.reportedCustodian,'UNKNOWN');assert.equal(first.body.physicalPickupRecorded,false);assert.equal(first.body.realCustodyEnabled,false);assert.equal(first.body.riderAcknowledgementEnabled,false);
+ const row=await db.sandboxCustodyEvent.findUniqueOrThrow({where:{id:first.body.id}});for(const k of ['orderId','vendorOrderId','merchantBranchId','riderId','riderUserId','assignmentId','routeId','intentId','actorId'])assert.equal(row[k],f.data[k]);
+ const replay=await api(f.merchant,path,'POST',body,key);assert.equal(replay.status,201);assert.deepEqual(replay.body,first.body);assert.equal((await api(f.merchant,path,'POST',{...body,expectedRouteVersion:body.expectedRouteVersion+1},key)).status,409);assert.equal((await api(f.merchant,path,'POST',body)).status,409);
+ const read=await api(f.merchant,path);assert.equal(read.body.canDeclareHint,false);assert.equal(read.body.declaration.id,first.body.id);assert.equal(read.body.declaration.authoredByMe,true);assert.equal(read.body.snapshot.vendorOrderVersion,f.data.vendorOrderVersion+1);
+ const colleague=await user('MERCHANT');await db.branchMembership.create({data:{userId:colleague.id,branchId:f.link.branchId}});assert.equal((await api(colleague,path)).body.declaration.authoredByMe,false);
+ assert.equal(await db.sandboxCustodyEvent.count({where:{orderId:f.orderId}}),1);assert.equal(await db.sandboxFundingTransfer.count({where:{intentId:f.link.intentId}}),before);
+});
+it('custody facade refuses untrusted identity/money fields and invalid confirmation without consuming the key',async()=>{
+ const f=await custodyFixture(),path=custodyPath(f),body=declarationBody(f),key=randomUUID();process.env.SANDBOX_CUSTODY_DECLARATIONS_ENABLED='true';
+ for(const change of [{actorId:admin.id},{riderId:f.riderId},{intentId:f.link.intentId},{goodsPiasters:0},{distance:0},{confirm:false},{confirm:'true'},{protocolVersion:2},{expectedVendorVersion:1.5},{expectedVendorVersion:-1}])assert.equal((await api(f.merchant,path,'POST',{...body,...change},key)).status,400);
+ assert.equal(await db.mutationReceipt.count({where:{actorId:f.merchant.id,key}}),0);assert.equal((await api(f.merchant,path,'POST',body,key)).status,201);
+});
+it('custody facade holds stale or unverified funding and cancellation even with freshly refreshed versions',async()=>{
+ process.env.SANDBOX_CUSTODY_DECLARATIONS_ENABLED='true';const f=await custodyFixture(),path=custodyPath(f);assert.equal((await api(f.merchant,path,'POST',{...declarationBody(f),expectedVendorVersion:f.data.vendorOrderVersion+1})).status,409);
+ const unpaid=await custodyFixture(false),u=await api(unpaid.merchant,custodyPath(unpaid));assert.equal(u.status,200);assert.equal(u.body.canDeclareHint,false);assert.ok(u.body.holds.includes('MERCHANT_PRINCIPAL_NOT_CONFIRMED'));assert.equal((await api(unpaid.merchant,custodyPath(unpaid),'POST',declarationBody(unpaid))).status,409);
+ assert.equal((await api(f.buyer,`/orders/${f.orderId}/cancellation-requests`,'POST',{reason:'Synthetic facade freeze'})).status,201);const closed=await api(f.merchant,path);assert.equal(closed.status,200);assert.equal(closed.body.canDeclareHint,false);const b={protocolVersion:1,expectedVendorVersion:closed.body.snapshot.vendorOrderVersion,expectedRouteVersion:closed.body.snapshot.routeVersion,confirm:true};assert.equal((await api(f.merchant,path,'POST',b)).status,409);assert.equal(await db.sandboxCustodyEvent.count({where:{orderId:{in:[f.orderId,unpaid.orderId]}}}),0);
+});
+it('custody facade serializes same-key and competing-key submissions to one immutable declaration',async()=>{
+ process.env.SANDBOX_CUSTODY_DECLARATIONS_ENABLED='true';for(const same of [true,false]){const f=await custodyFixture(),body=declarationBody(f),key=randomUUID(),path=custodyPath(f);const results=await Promise.all([api(f.merchant,path,'POST',body,key),api(f.merchant,path,'POST',body,same?key:randomUUID())]);assert.deepEqual(results.map(r=>r.status).sort(),same?[201,201]:[201,409]);if(same)assert.deepEqual(results[0].body,results[1].body);assert.equal(await db.sandboxCustodyEvent.count({where:{orderId:f.orderId}}),1);assert.equal((await db.vendorOrder.findUniqueOrThrow({where:{id:f.link.vendorOrderId}})).version,f.data.vendorOrderVersion+1);}
+});
+it('custody facade declares all four canonically funded arrangements without posting or advancing pickup',async()=>{
+ process.env.SANDBOX_CUSTODY_DECLARATIONS_ENABLED='true';
+ for(const mode of ['RIDER_COD','CUSTOMER_DIRECT','PLATFORM_MERCHANT','PLATFORM_RIDER']){
+  const f=await custodyFixture(true,mode),path=custodyPath(f),before=await db.sandboxFundingTransfer.count({where:{intentId:f.link.intentId}});
+  const ready=await api(f.merchant,path);assert.equal(ready.status,200);assert.deepEqual(ready.body.holds,[]);assert.equal(ready.body.canDeclareHint,true);
+  const declared=await api(f.merchant,path,'POST',declarationBody(f));assert.equal(declared.status,201,JSON.stringify(declared.body));assert.equal(declared.body.physicalPickupRecorded,false);assert.equal(declared.body.financialMovement,false);
+  assert.equal(await db.sandboxFundingTransfer.count({where:{intentId:f.link.intentId}}),before);assert.equal((await db.vendorOrder.findUniqueOrThrow({where:{id:f.link.vendorOrderId}})).status,'READY');assert.equal((await db.order.findUniqueOrThrow({where:{id:f.orderId}})).status,'CONFIRMED');
+ }
+});
+it('custody facade withholds read snapshots after role, branch grant or schema ownership revocation',async()=>{
+ process.env.SANDBOX_CUSTODY_DECLARATIONS_ENABLED='true';for(const kind of ['role','grant','owner']){
+  const f=await custodyFixture(),service=app.get(PrismaService),original=service.$transaction;let entered,release;const arrived=new Promise(r=>entered=r),wait=new Promise(r=>release=r);let nonce;
+  service.$transaction=async function(...args){const result=await original.apply(this,args);entered();await wait;return result;};
+  try{const pending=api(f.merchant,custodyPath(f));await arrived;if(kind==='role')await db.user.update({where:{id:f.merchant.id},data:{role:'SUPPORT'}});else if(kind==='grant')await db.branchMembership.delete({where:{userId_branchId:{userId:f.merchant.id,branchId:f.link.branchId}}});else{nonce=(await db.$queryRaw`SELECT obj_description(oid,'pg_namespace') AS nonce FROM pg_namespace WHERE nspname=current_schema()`)[0].nonce;assert.match(nonce,/^tayarak-owned-finance-lab:[a-f0-9]{64}$/);await db.$executeRawUnsafe(`COMMENT ON SCHEMA "${lab.schema}" IS 'CHANGED_SYNTHETIC_OWNER'`);}release();const r=await pending;assert.equal(r.status,kind==='owner'?503:404);assert.equal(r.body.snapshot,undefined);assert.equal(r.body.declaration,undefined);}
+  finally{release();service.$transaction=original;if(nonce)await db.$executeRawUnsafe(`COMMENT ON SCHEMA "${lab.schema}" IS '${nonce}'`);}
+ }
+});
+it('custody facade closes a write hint after its snapshot without hiding authorized read-only history',async()=>{
+ process.env.SANDBOX_CUSTODY_DECLARATIONS_ENABLED='true';const f=await custodyFixture(),service=app.get(PrismaService),original=service.$transaction;
+ service.$transaction=async function(...args){const r=await original.apply(this,args);process.env.FINANCE_SANDBOX_WRITES_ENABLED='false';return r;};
+ try{const r=await api(f.merchant,custodyPath(f));assert.equal(r.status,200);assert.equal(r.body.canDeclareHint,false);}finally{service.$transaction=original;process.env.FINANCE_SANDBOX_WRITES_ENABLED='true';}
+});
+it('custody facade preserves a committed uncertain503 receipt and exact retry without duplicate counters',async()=>{
+ process.env.SANDBOX_CUSTODY_DECLARATIONS_ENABLED='true';const f=await custodyFixture(),service=app.get(PrismaService),original=service.$transaction,body=declarationBody(f),key=randomUUID(),path=custodyPath(f);
+ service.$transaction=async function(...args){const r=await original.apply(this,args);process.env.FINANCE_SANDBOX_WRITES_ENABLED='false';return r;};
+ try{const r=await api(f.merchant,path,'POST',body,key);assert.equal(r.status,503);assert.equal(r.body.id,undefined);}finally{service.$transaction=original;}
+ try{assert.equal(await db.sandboxCustodyEvent.count({where:{orderId:f.orderId}}),1);assert.equal((await api(f.merchant,path)).body.declaration.kind,'MERCHANT_DECLARED');}finally{process.env.FINANCE_SANDBOX_WRITES_ENABLED='true';}
+ const retry=await api(f.merchant,path,'POST',body,key);assert.equal(retry.status,201,JSON.stringify(retry.body));assert.equal(await db.sandboxCustodyEvent.count({where:{orderId:f.orderId}}),1);assert.equal((await db.vendorOrder.findUniqueOrThrow({where:{id:f.link.vendorOrderId}})).version,f.data.vendorOrderVersion+1);
+});
+it('custody facade rechecks current membership inside the mutation before any declaration or key receipt',async()=>{
+ process.env.SANDBOX_CUSTODY_DECLARATIONS_ENABLED='true';const f=await custodyFixture(),{CustodyDeclarations}=await import('../dist/finance/custody-declarations.js'),mutations=app.get(CustodyDeclarations).mutations,original=mutations.run,key=randomUUID();let entered,release;const arrived=new Promise(r=>entered=r),wait=new Promise(r=>release=r);
+ mutations.run=async function(...args){entered();await wait;return original.apply(this,args);};
+ try{const pending=api(f.merchant,custodyPath(f),'POST',declarationBody(f),key);await arrived;await db.branchMembership.delete({where:{userId_branchId:{userId:f.merchant.id,branchId:f.link.branchId}}});release();assert.equal((await pending).status,404);}finally{release();mutations.run=original;}
+ assert.equal(await db.sandboxCustodyEvent.count({where:{orderId:f.orderId}}),0);assert.equal(await db.mutationReceipt.count({where:{actorId:f.merchant.id,key}}),0);
+});
+it('custody facade withholds a committed declaration after role revocation but retains exact historical retry',async()=>{
+ process.env.SANDBOX_CUSTODY_DECLARATIONS_ENABLED='true';const f=await custodyFixture(),service=app.get(PrismaService),original=service.$transaction,key=randomUUID(),body=declarationBody(f),path=custodyPath(f);
+ service.$transaction=async function(...args){const r=await original.apply(this,args);await db.user.update({where:{id:f.merchant.id},data:{role:'SUPPORT'}});return r;};
+ try{const r=await api(f.merchant,path,'POST',body,key);assert.equal(r.status,404);assert.equal(r.body.id,undefined);}finally{service.$transaction=original;await db.user.update({where:{id:f.merchant.id},data:{role:'MERCHANT'}});}
+ const r=await api(f.merchant,path,'POST',body,key);assert.equal(r.status,201,JSON.stringify(r.body));assert.equal(await db.sandboxCustodyEvent.count({where:{orderId:f.orderId}}),1);
 });
