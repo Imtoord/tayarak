@@ -1,7 +1,7 @@
 {
   "last_verified_main_sha": "3ba1d55c3314c418be307af68eb17352b65b5c4c",
-  "active_phase": "D3m private original-Rider pickup client",
-  "active_task": "D3m published PR60/sourcea740ce5 on PR59 checkpoint28fbc750.543 fresh tests/101 runtime/all builds/security/migration hashes/cleanup verified. Continue D3n Merchant declaration/history UI with same-actor re-login protection and exact uncertain retry; then remaining master work. No Actions reruns/settings/spend/merge/deploy/live operations.",
+  "active_phase": "D3n current-branch Merchant declaration/history client",
+  "active_task": "D3n verified locally; publish reviewable PR above PR60 checkpoint52b715f. Final D3n:466 root Node tests (406API/PostgreSQL+8domain+50web+2tool),0fail/0skip; API569199ms.16 new Merchant custody/session tests; final50 web tests repeated after the former-Rider history attribution correction and late-ACK409 assertions, all pass. Latest Next production build and workspace lint/types/repo/diff/staged-secret checks pass.101 actual running fresh-built Next/API checks pass. Actual in-app browser synthetic Merchant login/current cancelled branch/public custody link absent via DOM/Arabic rendering/logout verified; authenticated screenshot saved. Enabled private declaration/history browser interaction remains unexecuted, not claimed from model tests.34 migrations/all5 stored-staged-worktree checksums unchanged;19 public financial/control/custody tables zero bothDBs/scratch0/markers absent/servers stopped. No backend/SQL/model/dependency/native change. Same-source D3m93 Flutter tests/all3 analyzers/locked pub/bothJS builds, API+Next builds, frozen install/audit0/OSV66 clean (14SDK/path exclusions)/Prisma validate+dev/test no drift are prior same-session executions, not repeated here;559 cumulative distinct tests. Android/Windows tooling/actualWasm/runtime/LinuxNode22 CI/live providers/real operations unexecuted. Owner Actions account billing0/0 blocks jobs before tests; no manual reruns/settings/budget/spend/check bypass/merge/deploy. Next redacted custody notices/historical discovery/runnable isolated handover scenario, then delivery/returns/recovery/fees/commission settlements and C–G. No new credential needed; existing live/provider/regulatory/business approval gates remain closed.",
   "completed_tasks": [
     "Phases 1-3",
     "A1 reference-based apps and demo maps",
@@ -59,7 +59,8 @@
     "D3j default-off nonce-owned original accepted Rider custody history, pure immutable chain/minimal no-store DTO and final exact current identity/owner/version/displayed-state fences.9 new real cases/418 fresh root/96 actual Next/API checks, build/lint/repo/secrets/33migration checksum and cleanup pass;483 cumulative with unchanged native65. No ACK command/clients/provider/schema/deps/money change.",
     "D3k owned default-off original-Rider prerequisite/exact ACK API, shared current scope/native fresh mock projection/independent canonical funds/locked atomic storage and uncertain historical receipt; forward34 closes genuine RC sibling item/stale ACK anomaly and both stale item writer/seal directions without business-version/money changes.18new/436fresh root/75funded/135private storage/98 actual runtime/34migration hashes/drift/audit0/cleanup pass;501 cumulative with unchanged native65. No real custody/funds/providers/client action.",
     "D3l minimal current active Merchant/exact branch custody history, fixed audience preserves Rider-only history/ACK routes, current final identity/state fence, past closed branch/inactive original Rider and colleague read without replacing original actor.8new/444fresh root/83funded/99 actual runtime/build/lint/repo/secrets/34migration hashes/cleanup pass;509 cumulative with unchanged native65. No SQL/deps/new flags/action/money/provider change.",
-    "D3m typed role/session/vendor-bound private Rider history/explicit independent ACK screens, owned role-specific no-store availability and Cairo DTOs, frozen exact uncertain retry/known receipt/read-only cancellation,30 vendor pages;543 fresh tests/101 runtime/production builds/security/34migration hashes/cleanup pass. Merchant UI and remaining master work pending; all live operations off."
+    "D3m typed role/session/vendor-bound private Rider history/explicit independent ACK screens, owned role-specific no-store availability and Cairo DTOs, frozen exact uncertain retry/known receipt/read-only cancellation,30 vendor pages;543 fresh tests/101 runtime/production builds/security/34migration hashes/cleanup pass. Merchant UI and remaining master work pending; all live operations off.",
+    "D3n private current-branch Merchant declaration/history panel with opaque same-actor session revision, strict minimal synthetic DTOs, independent historical authorship, explicit consent/frozen exact uncertain retry/disposal/cancellation/lateACK controls.466 Node/16new/50latestweb/101runtime/public browser/build/lint/migration hashes/cleanup verified;559 cumulative with unchanged D3m native93. Enabled private browser handover and remaining master work pending; live gates closed."
   ],
   "pending_tasks": [
     {
@@ -100,7 +101,7 @@
     "GitHub Actions jobs not started: account payment/spending-limit issue reconfirmed on PR54 headf4b0669/check138174906578; owner Billing & plans action required, no settings changed"
   ],
   "last_completed_commit": "a740ce5ccd60e5dafc477ec17bcbb9ff1c82e8e5",
-  "active_branch": "codex/d3m-rider-pickup-client",
+  "active_branch": "codex/d3n-merchant-custody-client",
   "open_pull_requests": [
     {
       "number": 30,
@@ -198,32 +199,22 @@
   "last_test_results": {
     "historical_verified": "112 tests plus 29 running Next/API checks; API/admin/Flutter builds and CI green at 144ed1b",
     "current_increment": {
-      "phase": "D3m private original-Rider pickup client",
+      "phase": "D3n current-branch Merchant declaration/history client",
       "api": 406,
       "domain": 8,
-      "web": 34,
+      "web": 50,
       "tool_security": 2,
-      "root_total": 450,
-      "flutter_sdk": 64,
-      "flutter_customer": 22,
-      "flutter_rider": 7,
-      "fresh_total": 543,
-      "new_api_cases": 6,
-      "new_flutter_cases": 28,
-      "funded_file_cases": 89,
-      "root_api_duration_ms": 508600,
+      "root_total": 466,
+      "new_web_cases": 16,
+      "api_duration_ms": 569199,
+      "prior_same_source_flutter": 93,
+      "cumulative_distinct": 559,
+      "final_web_log": ".local/d3n-web-verified-tests.log",
+      "root_log": ".local/d3n-root-tests.log",
       "running_public_next_api": 101,
-      "manual_widget_captures": 2,
-      "migrations": 34,
-      "root_log": ".local/d3m-root-tests.log",
-      "flutter_logs": [
-        ".local/d3m-tayarak_api-verified-test.log",
-        ".local/d3m-customer-test.log",
-        ".local/d3m-rider-complete-test.log"
-      ],
-      "evidence": "Final D3m:450 fresh root tests (406API+8domain+34web+2tool),0fail/0skip,6new/89funded; API508600ms. All93 Flutter tests freshly pass (SDK64/customer22/Rider7), including28 new SDK/model/widget cases, plus2 manual synthetic widget-render captures with actual Cairo/MaterialIcons fonts inspected. Initial25 style-only SDK findings fixed without ignores; Rider integration assertions initially failed because new navigation changed lazy-list positions and the embedded map consumed scroll gestures; corrected parent scrolling, retained all acceptance/privacy assertions, final7 pass. Total543 fresh persisted tests. API/Next workspace production builds, both Flutter JS releases (Wasm compile dry runs only), all3 Flutter analyzers/locked offline pub, workspace lint, format, frozen pnpm install, repo/diff/staged-secret checks pass.101 actual running Next/API checks pass including both public capability DTOs entirely false; unchanged prebuild Next artifact used for that smoke. Fresh pnpm audit0/OSV66 hostedPub versions clean (14SDK/path exclusions), Prisma validate/dev+test no drift,34 migrations/all5 stored-staged-worktree hashes unchanged;19 public financial/control/custody tables zero bothDBs/scratch0/markers absent/servers stopped. No SQL/model/dependency/new flag/financial movement. Android SDK/Windows C++ unavailable; actualWasm runtime/new Rider browser-device interaction/LinuxNode22 CI/live providers/real operations unexecuted. Owner Actions0/0 billing block before jobs, no manual reruns/settings/budget/spend/check bypass/merge/deploy; required CI after owner resolves before owner merge. Next D3n private Merchant declaration/history UI, then redacted notices/historical discovery/delivery/returns/recovery/fees/settlement and C–G; master plan not complete.",
-      "ci": "BLOCKED_ACCOUNT_BILLING_NOT_CODE_FAILURE",
-      "next": "D3n current-branch Merchant declaration/history client; redacted pickup notices/historical discovery and remaining master work pending"
+      "public_browser": "Verified synthetic Merchant login/default-off DOM/Arabic current scoped cancelled branch/logout; screenshot docs/screenshots/d3n-public-merchant-default-off.jpg",
+      "private_browser": "Not executed; do not infer from unit/model tests",
+      "evidence": "Final D3n:466 root Node tests (406API/PostgreSQL+8domain+50web+2tool),0fail/0skip; API569199ms.16 new Merchant custody/session tests; final50 web tests repeated after the former-Rider history attribution correction and late-ACK409 assertions, all pass. Latest Next production build and workspace lint/types/repo/diff/staged-secret checks pass.101 actual running fresh-built Next/API checks pass. Actual in-app browser synthetic Merchant login/current cancelled branch/public custody link absent via DOM/Arabic rendering/logout verified; authenticated screenshot saved. Enabled private declaration/history browser interaction remains unexecuted, not claimed from model tests.34 migrations/all5 stored-staged-worktree checksums unchanged;19 public financial/control/custody tables zero bothDBs/scratch0/markers absent/servers stopped. No backend/SQL/model/dependency/native change. Same-source D3m93 Flutter tests/all3 analyzers/locked pub/bothJS builds, API+Next builds, frozen install/audit0/OSV66 clean (14SDK/path exclusions)/Prisma validate+dev/test no drift are prior same-session executions, not repeated here;559 cumulative distinct tests. Android/Windows tooling/actualWasm/runtime/LinuxNode22 CI/live providers/real operations unexecuted. Owner Actions account billing0/0 blocks jobs before tests; no manual reruns/settings/budget/spend/check bypass/merge/deploy. Next redacted custody notices/historical discovery/runnable isolated handover scenario, then delivery/returns/recovery/fees/commission settlements and C–G. No new credential needed; existing live/provider/regulatory/business approval gates remain closed."
     },
     "B2c_initial": {
       "api_provider_postgres": 77,
@@ -744,9 +735,27 @@
       "evidence": "Final D3m:450 fresh root tests (406API+8domain+34web+2tool),0fail/0skip,6new/89funded; API508600ms. All93 Flutter tests freshly pass (SDK64/customer22/Rider7), including28 new SDK/model/widget cases, plus2 manual synthetic widget-render captures with actual Cairo/MaterialIcons fonts inspected. Initial25 style-only SDK findings fixed without ignores; Rider integration assertions initially failed because new navigation changed lazy-list positions and the embedded map consumed scroll gestures; corrected parent scrolling, retained all acceptance/privacy assertions, final7 pass. Total543 fresh persisted tests. API/Next workspace production builds, both Flutter JS releases (Wasm compile dry runs only), all3 Flutter analyzers/locked offline pub, workspace lint, format, frozen pnpm install, repo/diff/staged-secret checks pass.101 actual running Next/API checks pass including both public capability DTOs entirely false; unchanged prebuild Next artifact used for that smoke. Fresh pnpm audit0/OSV66 hostedPub versions clean (14SDK/path exclusions), Prisma validate/dev+test no drift,34 migrations/all5 stored-staged-worktree hashes unchanged;19 public financial/control/custody tables zero bothDBs/scratch0/markers absent/servers stopped. No SQL/model/dependency/new flag/financial movement. Android SDK/Windows C++ unavailable; actualWasm runtime/new Rider browser-device interaction/LinuxNode22 CI/live providers/real operations unexecuted. Owner Actions0/0 billing block before jobs, no manual reruns/settings/budget/spend/check bypass/merge/deploy; required CI after owner resolves before owner merge. Next D3n private Merchant declaration/history UI, then redacted notices/historical discovery/delivery/returns/recovery/fees/settlement and C–G; master plan not complete.",
       "ci": "BLOCKED_ACCOUNT_BILLING_NOT_CODE_FAILURE",
       "next": "D3n current-branch Merchant declaration/history client; redacted pickup notices/historical discovery and remaining master work pending"
+    },
+    "d3n": {
+      "phase": "D3n current-branch Merchant declaration/history client",
+      "api": 406,
+      "domain": 8,
+      "web": 50,
+      "tool_security": 2,
+      "root_total": 466,
+      "new_web_cases": 16,
+      "api_duration_ms": 569199,
+      "prior_same_source_flutter": 93,
+      "cumulative_distinct": 559,
+      "final_web_log": ".local/d3n-web-verified-tests.log",
+      "root_log": ".local/d3n-root-tests.log",
+      "running_public_next_api": 101,
+      "public_browser": "Verified synthetic Merchant login/default-off DOM/Arabic current scoped cancelled branch/logout; screenshot docs/screenshots/d3n-public-merchant-default-off.jpg",
+      "private_browser": "Not executed; do not infer from unit/model tests",
+      "evidence": "Final D3n:466 root Node tests (406API/PostgreSQL+8domain+50web+2tool),0fail/0skip; API569199ms.16 new Merchant custody/session tests; final50 web tests repeated after the former-Rider history attribution correction and late-ACK409 assertions, all pass. Latest Next production build and workspace lint/types/repo/diff/staged-secret checks pass.101 actual running fresh-built Next/API checks pass. Actual in-app browser synthetic Merchant login/current cancelled branch/public custody link absent via DOM/Arabic rendering/logout verified; authenticated screenshot saved. Enabled private declaration/history browser interaction remains unexecuted, not claimed from model tests.34 migrations/all5 stored-staged-worktree checksums unchanged;19 public financial/control/custody tables zero bothDBs/scratch0/markers absent/servers stopped. No backend/SQL/model/dependency/native change. Same-source D3m93 Flutter tests/all3 analyzers/locked pub/bothJS builds, API+Next builds, frozen install/audit0/OSV66 clean (14SDK/path exclusions)/Prisma validate+dev/test no drift are prior same-session executions, not repeated here;559 cumulative distinct tests. Android/Windows tooling/actualWasm/runtime/LinuxNode22 CI/live providers/real operations unexecuted. Owner Actions account billing0/0 blocks jobs before tests; no manual reruns/settings/budget/spend/check bypass/merge/deploy. Next redacted custody notices/historical discovery/runnable isolated handover scenario, then delivery/returns/recovery/fees/commission settlements and C–G. No new credential needed; existing live/provider/regulatory/business approval gates remain closed."
     }
   },
-  "next_action": "Create codex/d3n-merchant-custody-client from this pushed checkpoint; implement current-branch declaration/history panel, fixed Merchant audience, opaque session revision, typed minimal DTOs, explicit consent/frozen exact retry and revocation/closure/cancellation states. Verify locally, publish on PR60. Historical discovery/redacted notices/delivery/returns/recovery/settlement and C–G remain.",
+  "next_action": "Publish D3n on PR60, then redacted custody notices/historical discovery/isolated runnable pickup scenario and remaining master work. No Actions reruns/billing/settings/spend/merge/deploy/live operations.",
   "last_checkpoint_utc": "2026-11-24T12:55:15.719882+00:00",
   "failed_tests": [
     {
@@ -918,15 +927,19 @@
     {
       "event": "D3m first SDK analyze25 style-only findings and Rider integration viewport/map gesture assumptions",
       "remediation": "Applied braces/format without ignores; parent list navigation corrected retaining all acceptance/privacy assertions; final SDK64/Rider7/customer22 pass. Earlier logs retained."
+    },
+    {
+      "event": "D3n review found current Merchant may have authored an old ACK when their role was Rider",
+      "remediation": "Preserved historical Rider attribution and rejected only impossible same-reader authorship of both independent events; new assertions and final50 web tests pass. No failed integration run or server guard relaxed."
     }
   ],
   "live_checkout": false,
   "live_financial_transfers": false,
   "production_deploy": false,
   "automatic_merge": false,
-  "next_branch": "codex/d3n-merchant-custody-client",
-  "updated_at": "2026-11-24T12:55:15.719882+00:00",
-  "review_branch": "codex/d3m-rider-pickup-client",
+  "next_branch": "codex/d3o-custody-notices",
+  "updated_at": "2026-11-24T13:14:16.521716+00:00",
+  "review_branch": "codex/d3n-merchant-custody-client",
   "merged_pull_requests_verified": [
     10,
     11,
@@ -1384,6 +1397,24 @@
       "evidence": "Final D3m:450 fresh root tests (406API+8domain+34web+2tool),0fail/0skip,6new/89funded; API508600ms. All93 Flutter tests freshly pass (SDK64/customer22/Rider7), including28 new SDK/model/widget cases, plus2 manual synthetic widget-render captures with actual Cairo/MaterialIcons fonts inspected. Initial25 style-only SDK findings fixed without ignores; Rider integration assertions initially failed because new navigation changed lazy-list positions and the embedded map consumed scroll gestures; corrected parent scrolling, retained all acceptance/privacy assertions, final7 pass. Total543 fresh persisted tests. API/Next workspace production builds, both Flutter JS releases (Wasm compile dry runs only), all3 Flutter analyzers/locked offline pub, workspace lint, format, frozen pnpm install, repo/diff/staged-secret checks pass.101 actual running Next/API checks pass including both public capability DTOs entirely false; unchanged prebuild Next artifact used for that smoke. Fresh pnpm audit0/OSV66 hostedPub versions clean (14SDK/path exclusions), Prisma validate/dev+test no drift,34 migrations/all5 stored-staged-worktree hashes unchanged;19 public financial/control/custody tables zero bothDBs/scratch0/markers absent/servers stopped. No SQL/model/dependency/new flag/financial movement. Android SDK/Windows C++ unavailable; actualWasm runtime/new Rider browser-device interaction/LinuxNode22 CI/live providers/real operations unexecuted. Owner Actions0/0 billing block before jobs, no manual reruns/settings/budget/spend/check bypass/merge/deploy; required CI after owner resolves before owner merge. Next D3n private Merchant declaration/history UI, then redacted notices/historical discovery/delivery/returns/recovery/fees/settlement and C–G; master plan not complete.",
       "ci": "BLOCKED_ACCOUNT_BILLING_NOT_CODE_FAILURE",
       "next": "D3n current-branch Merchant declaration/history client; redacted pickup notices/historical discovery and remaining master work pending"
+    },
+    "d3n": {
+      "phase": "D3n current-branch Merchant declaration/history client",
+      "api": 406,
+      "domain": 8,
+      "web": 50,
+      "tool_security": 2,
+      "root_total": 466,
+      "new_web_cases": 16,
+      "api_duration_ms": 569199,
+      "prior_same_source_flutter": 93,
+      "cumulative_distinct": 559,
+      "final_web_log": ".local/d3n-web-verified-tests.log",
+      "root_log": ".local/d3n-root-tests.log",
+      "running_public_next_api": 101,
+      "public_browser": "Verified synthetic Merchant login/default-off DOM/Arabic current scoped cancelled branch/logout; screenshot docs/screenshots/d3n-public-merchant-default-off.jpg",
+      "private_browser": "Not executed; do not infer from unit/model tests",
+      "evidence": "Final D3n:466 root Node tests (406API/PostgreSQL+8domain+50web+2tool),0fail/0skip; API569199ms.16 new Merchant custody/session tests; final50 web tests repeated after the former-Rider history attribution correction and late-ACK409 assertions, all pass. Latest Next production build and workspace lint/types/repo/diff/staged-secret checks pass.101 actual running fresh-built Next/API checks pass. Actual in-app browser synthetic Merchant login/current cancelled branch/public custody link absent via DOM/Arabic rendering/logout verified; authenticated screenshot saved. Enabled private declaration/history browser interaction remains unexecuted, not claimed from model tests.34 migrations/all5 stored-staged-worktree checksums unchanged;19 public financial/control/custody tables zero bothDBs/scratch0/markers absent/servers stopped. No backend/SQL/model/dependency/native change. Same-source D3m93 Flutter tests/all3 analyzers/locked pub/bothJS builds, API+Next builds, frozen install/audit0/OSV66 clean (14SDK/path exclusions)/Prisma validate+dev/test no drift are prior same-session executions, not repeated here;559 cumulative distinct tests. Android/Windows tooling/actualWasm/runtime/LinuxNode22 CI/live providers/real operations unexecuted. Owner Actions account billing0/0 blocks jobs before tests; no manual reruns/settings/budget/spend/check bypass/merge/deploy. Next redacted custody notices/historical discovery/runnable isolated handover scenario, then delivery/returns/recovery/fees/commission settlements and C–G. No new credential needed; existing live/provider/regulatory/business approval gates remain closed."
     }
   },
   "schema_migrations_applied_local": 34,

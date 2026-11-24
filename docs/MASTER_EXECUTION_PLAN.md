@@ -81,3 +81,6 @@ D3l adds no-store/default-off GET `/api/vendor-orders/:id/sandbox-custody` for a
 
 
 D3m connects [private original-Rider pickup/history screens](SANDBOX_RIDER_PICKUP_CLIENT.md) with current owned availability, Cairo display, strict typed/session-bound contracts, explicit consent and frozen exact uncertain retry;543 fresh tests/101 running checks/builds/security/migration hashes/cleanup pass. No live operation or SQL/dependency change. Next D3n Merchant declaration/history UI, then notices/historical discovery/delivery/returns/recovery/settlements and remaining C–G. Actions account billing still blocks CI; no manual reruns, spending, merge or deployment.
+
+
+D3n connects [current-branch Merchant declaration/history UI](SANDBOX_MERCHANT_CUSTODY_CLIENT.md) with session revision, typed minimal synthetic data, preserved original/colleague/former-Rider authorship, explicit consent and exact uncertain retry.466 Node tests/50 latest web/101 runtime/public default-off browser/build/lint/migration hashes/cleanup pass;559 cumulative including unchanged D3m native93. Private enabled browser handover, notices/historical discovery/delivery/returns/recovery/settlement and C–G remain. No server/SQL/dependency/live/provider/money change; Actions billing still blocks CI, no manual reruns/spend/merge/deploy.
