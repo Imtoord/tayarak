@@ -6,6 +6,8 @@ After D3f PR52, a separate [Nest CLI build-tool security repair](BUILD_TOOL_SECU
 
 D3g implements [pure remaining-route preparation](PICKUP_ROUTE_PROGRESS.md), with exact first-pickup retirement, all-master carried cargo and fresh ordered road metrics;385 root tests pass including20 new cases. It remains unused until a separately guarded atomic acknowledgement/status/route transaction is implemented. No physical pickup is enabled yet.
 
+D3h fixes [remaining merchant preparation and current authority](PARTIAL_PICKUP_PREPARATION.md) during partial pickup, without regressing picked siblings or the master phase. Fresh locked actor/grant/exact vendor-parent-region scope and final no-store receipt publication close reproduced authority and rebinding gaps.395 current root tests pass including10 new cases. The independent acknowledgement/status/route transaction is still pending.
+
 Base: main `16c3538` (2026-11-21). Phase 3 is merged; PLANS previously still described its review branch. Read-only baseline: Nest/Prisma backend with three migrations and real HTTP/PostgreSQL tests; Next admin static shell; customer/rider README placeholders. No mobile SDK projects, maps, chat or payment implementation. Existing routing returns matrices, not drawable road geometry.
 
 ## Review-sized milestones

@@ -28,7 +28,7 @@ class CommerceController {
   @Get('customer/sandbox-journey/checkout-review') @Header('Cache-Control', 'no-store') checkoutReview(@Req() r: AuthRequest, @Query() query: unknown) { return this.orders.sandboxCheckoutReview(r.principal, query); }
   @Post('customer/sandbox-journey/checkout') @Header('Cache-Control', 'no-store') sandboxCheckout(@Req() r: AuthRequest, @Body() body: unknown) { return this.orders.create(r.principal, r.headers['idempotency-key'], body, true); }
   @Post('orders/:id/cancellation-requests') cancel(@Req() r: AuthRequest, @Param('id') id: string, @Body() body: unknown) { return this.orders.cancel(r.principal, id, r.headers['idempotency-key'], body); }
-  @Patch('vendor-orders/:id/status') transition(@Req() r: AuthRequest, @Param('id') id: string, @Body() body: unknown) { return this.orders.transition(r.principal, id, r.headers['idempotency-key'], body); }
+  @Patch('vendor-orders/:id/status') @Header('Cache-Control', 'no-store') transition(@Req() r: AuthRequest, @Param('id') id: string, @Body() body: unknown) { return this.orders.transition(r.principal, id, r.headers['idempotency-key'], body); }
 }
 
 @Module({ imports: [LogisticsModule], controllers: [CommerceController], providers: [CatalogService, CartService, OrdersService, Mutations] })

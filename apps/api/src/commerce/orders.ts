@@ -138,22 +138,45 @@ export class OrdersService {
       return request;
     });
   }
+  private async preparationScope(tx: Prisma.TransactionClient, user: Principal, vendor: { id: string; branchId: string; orderId: string }, lock = false) {
+    const { id, branchId, orderId } = vendor;
+    // Final publication is a single fresh query. Inside the mutation, lock the
+    // actor/branch and exact grant as well, so a stale SERIALIZABLE snapshot
+    // cannot authorize a write after a concurrent role/grant revocation.
+    const rows = await tx.$queryRaw<{ id: string; regionId: string }[]>(Prisma.sql`SELECT b.id,b."regionId"
+      FROM "VendorOrder" v JOIN "VendorBranch" b ON b.id=v."branchId"
+      JOIN "Order" o ON o.id=v."orderId" JOIN "User" u ON u.id=${user.id}
+      WHERE v.id=${id} AND v."branchId"=${branchId} AND v."orderId"=${orderId}
+      AND o."regionId"=b."regionId" AND u."isActive" AND u.role::text=${user.role}
+      AND (u.role='SUPER_ADMIN'
+        OR (u.role='ADMIN' AND EXISTS(SELECT 1 FROM "RegionMembership" m WHERE m."userId"=u.id AND m."regionId"=b."regionId"))
+        OR (u.role='MERCHANT' AND EXISTS(SELECT 1 FROM "BranchMembership" m WHERE m."userId"=u.id AND m."branchId"=b.id)))
+      ${lock ? Prisma.sql`FOR SHARE OF v,b,u` : Prisma.empty}`);
+    if (!rows.length) throw new NotFoundException();
+    if (lock && user.role === 'MERCHANT') {
+      if (!(await tx.$queryRaw<{ branchId: string }[]>`SELECT "branchId" FROM "BranchMembership" WHERE "userId"=${user.id} AND "branchId"=${branchId} FOR SHARE`).length) throw new NotFoundException();
+    } else if (lock && user.role === 'ADMIN') {
+      if (!(await tx.$queryRaw<{ regionId: string }[]>`SELECT "regionId" FROM "RegionMembership" WHERE "userId"=${user.id} AND "regionId"=${rows[0].regionId} FOR SHARE`).length) throw new NotFoundException();
+    }
+  }
   async transition(user: Principal, id: string, key: unknown, body: unknown) {
     const scope = branchScope(user);
-    const accessible = await this.db.vendorOrder.findFirst({ where: { id, branch: scope }, select: { id: true, orderId: true } });
+    const accessible = await this.db.vendorOrder.findFirst({ where: { id, branch: scope }, select: { id: true, orderId: true, branchId: true } });
     if (!accessible) throw new NotFoundException();
+    await this.preparationScope(this.db, user, accessible);
     const input = object(body, ['status', 'expectedVersion', 'reason']);
     const target = text(input.status, 'status', 30) as VendorOrderStatus;
     const expectedVersion = integer(input.expectedVersion, 'expectedVersion');
     const reason = text(input.reason, 'reason', 500);
     if (!['ACCEPTED', 'PREPARING', 'READY'].includes(target)) throw new ConflictException('Transition is outside Phase 2');
-    return this.mutations.run(user, key, `vendor-order:${id}:transition`, body, async tx => {
+    const result = await this.mutations.run(user, key, `vendor-order:${id}:transition`, body, async tx => {
       await tx.$queryRaw`SELECT "id" FROM "Order" WHERE "id" = ${accessible.orderId} FOR UPDATE`;
-      const child = await tx.vendorOrder.findFirst({ where: { id, branch: branchScope(user) }, include: { order: true, branch: { include: { vendor: true, region: true } } } });
+      await this.preparationScope(tx, user, accessible, true);
+      const child = await tx.vendorOrder.findFirst({ where: { id, orderId: accessible.orderId, branchId: accessible.branchId, branch: branchScope(user) }, include: { order: true, branch: { include: { vendor: true, region: true } } } });
       if (!child) throw new NotFoundException();
       const parent = child.order;
       if (!parent.isSandbox) throw new ServiceUnavailableException('Live order preparation requires the Phase 3 validated-quote integration');
-      if (!['PENDING_CONFIRMATION', 'CONFIRMED'].includes(parent.status) || await tx.cancellationRequest.count({ where: { orderId: parent.id, status: { in: ['REQUESTED', 'PROCESSING', 'DISPUTED'] } } })) throw new ConflictException('Order is frozen or not ready for merchant preparation');
+      if (!['PENDING_CONFIRMATION', 'CONFIRMED', 'PICKING_UP'].includes(parent.status) || await tx.cancellationRequest.count({ where: { orderId: parent.id, status: { in: ['REQUESTED', 'PROCESSING', 'DISPUTED'] } } })) throw new ConflictException('Order is frozen or not ready for merchant preparation');
       if (!child.branch.isActive || !child.branch.vendor.isActive || !child.branch.region.isActive) throw new ConflictException('Branch unavailable');
       if (child.version !== expectedVersion || nextVendorState[child.status] !== target) throw new ConflictException('Invalid or stale transition');
       const changed = await tx.vendorOrder.updateMany({ where: { id, status: child.status, version: expectedVersion }, data: { status: target, version: { increment: 1 } } });
@@ -164,5 +187,7 @@ export class OrdersService {
       await tx.auditLog.create({ data: { actorId: user.id, action: 'VENDOR_ORDER_TRANSITIONED', entityKind: 'VendorOrder', entityId: id, detailJson: { from: child.status, to: target, reason } } });
       return tx.vendorOrder.findUniqueOrThrow({ where: { id }, select: { id: true, branchId: true, status: true, version: true } });
     });
+    await this.preparationScope(this.db, user, accessible);
+    return result;
   }
 }
