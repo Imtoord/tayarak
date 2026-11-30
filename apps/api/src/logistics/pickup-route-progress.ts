@@ -2,10 +2,12 @@ import type { Limits, Plan, RoadMatrix, Stop } from './routing';
 
 type Master = Readonly<{ id: string; status: string; hasCancellation: boolean }>;
 type Vendor = Readonly<{ id: string; orderId: string; status: string; weightGrams: number; volumeCm3: number }>;
-export type PickupRouteProgressInput = Readonly<{
+type RouteProgressFacts = Readonly<{
   plan: Plan; routeFrozen: boolean; activeOrders: readonly Master[]; vendorOrders: readonly Vendor[];
-  vendorOrderId: string; matrix: RoadMatrix; now: number; limits: Limits;
+  matrix: RoadMatrix; now: number; limits: Limits;
 }>;
+export type PickupRouteProgressInput = RouteProgressFacts & Readonly<{vendorOrderId:string}>;
+export type DropoffRouteProgressInput = RouteProgressFacts & Readonly<{orderId:string}>;
 const maxInt = 2147483647, maxTime = 8640000000000000;
 function identifier(value: string) {
   if (typeof value !== 'string' || !value.length || value.length > 128 || value.trim() !== value) throw new RangeError('Exact route identifier required');
@@ -24,17 +26,17 @@ function copyStop(stop: Stop, readyAt = stop.readyAt) {
     weightGrams: stop.weightGrams, volumeCm3: stop.volumeCm3, readyAt, deadline: stop.deadline });
 }
 
-/** Pure preparation for a FUTURE independently acknowledged pickup transaction.
+/** Shared pure preparation for a FUTURE independently acknowledged stop.
  * Caller must supply fresh locked server facts and the road matrix requested in
- * exactly [current first pickup, ...remaining stops] order. This projection is
- * neither custody evidence nor authorization, and performs no state changes. */
-export function projectPickupRouteProgress(input: PickupRouteProgressInput) {
+ * exactly [current first stop, ...remaining stops] order. This projection is
+ * neither handover evidence nor authorization, and performs no state changes. */
+function projectFirstStopProgress(input: RouteProgressFacts, kind:'PICKUP'|'DROPOFF', targetId:string) {
   if (!input || input.routeFrozen !== false) throw new RangeError('Open route required');
   const { plan, matrix, now, limits } = input;
   integer(now, maxTime);
-  if (!plan || !Array.isArray(plan.stops) || plan.stops.length < 2 || !Array.isArray(input.activeOrders) || !Array.isArray(input.vendorOrders) || !limits) throw new RangeError('Complete remaining-route facts required');
+  if (!plan || !Array.isArray(plan.stops) || plan.stops.length < (kind==='PICKUP'?2:1) || !Array.isArray(input.activeOrders) || !Array.isArray(input.vendorOrders) || !limits) throw new RangeError('Complete remaining-route facts required');
   integer(limits.maxWeightGrams, maxInt, 1); integer(limits.maxVolumeCm3, maxInt, 1); integer(limits.maxReadyWaitSeconds);
-  identifier(input.vendorOrderId);
+  identifier(targetId);
   const masters = new Map<string, Master>();
   for (const order of input.activeOrders) {
     if (!order || typeof order !== 'object') throw new RangeError('Current active master required');
@@ -62,8 +64,10 @@ export function projectPickupRouteProgress(input: PickupRouteProgressInput) {
     const status = masters.get(id)!.status;
     if (status === 'OUT_FOR_DELIVERY' && total.unpicked !== 0 || ['CONFIRMED', 'PENDING_CONFIRMATION'].includes(status) && total.unpicked !== total.count) throw new RangeError('Parent phase and carried vendor cargo must agree');
   }
-  const target = vendors.get(input.vendorOrderId), first = plan.stops[0];
-  if (!target || target.status !== 'READY' || !['CONFIRMED', 'PICKING_UP'].includes(masters.get(target.orderId)!.status) || first?.kind !== 'PICKUP' || first.vendorOrderId !== target.id || first.orderId !== target.orderId) throw new RangeError('Exact next ready pickup required');
+  const target = kind==='PICKUP'?vendors.get(targetId):undefined,first=plan.stops[0],retired=kind==='DROPOFF'?totals.get(targetId):undefined;
+  if(kind==='PICKUP'){
+    if (!target || target.status !== 'READY' || !['CONFIRMED', 'PICKING_UP'].includes(masters.get(target.orderId)!.status) || first?.kind !== 'PICKUP' || first.vendorOrderId !== target.id || first.orderId !== target.orderId) throw new RangeError('Exact next ready pickup required');
+  }else if(!retired||masters.get(targetId)?.status!=='OUT_FOR_DELIVERY'||retired.unpicked!==0||first?.kind!=='DROPOFF'||first.orderId!==targetId||first.readyAt>now)throw new RangeError('Exact next complete picked master dropoff required');
   const seenKeys = new Set<string>(), seenPickups = new Set<string>(), seenDrops = new Set<string>();
   let weight = initialWeight, volume = initialVolume;
   const capacity = () => { if (weight < 0 || volume < 0 || weight > limits.maxWeightGrams || volume > limits.maxVolumeCm3) throw new RangeError('Remaining cargo exceeds vehicle limits'); };
@@ -108,7 +112,7 @@ export function projectPickupRouteProgress(input: PickupRouteProgressInput) {
   // wait again. Unready siblings retain their own bounded predicted readiness.
   const readyAt = (stop: Stop) => stop.kind === 'PICKUP' && vendors.get(stop.vendorOrderId!)!.status === 'READY' ? Math.min(stop.readyAt, now) : stop.readyAt;
   // Preserve every remaining stop and its order. Recompute from the quoted
-  // acknowledged pickup point; no stale totals or guessed straight-line roads.
+  // retired stop point; no stale totals or guessed straight-line roads.
   for (let i = 1; i < plan.stops.length; i++) {
     const stop = plan.stops[i], travel = matrix.seconds[i - 1][i];
     const wait = Math.max(0, Math.ceil((readyAt(stop) - now) / 1000) - seconds - travel);
@@ -118,8 +122,26 @@ export function projectPickupRouteProgress(input: PickupRouteProgressInput) {
     if (arrival > stop.deadline) throw new RangeError('Remaining delivery deadline exceeded');
     arrivals[stop.key] = arrival;
   }
-  return Object.freeze({ projectionOnly: true, custodyWriteEnabled: false, physicalPickupRecorded: false, financialMovement: false,
-    projectedPickupKey: first.key, projectedCarriedWeightGrams: sum(initialWeight, target.weightGrams), projectedCarriedVolumeCm3: sum(initialVolume, target.volumeCm3),
+  return Object.freeze({projectedKey:first.key,
+    projectedCarriedWeightGrams:kind==='PICKUP'?sum(initialWeight,target!.weightGrams):integer(initialWeight-retired!.weight),
+    projectedCarriedVolumeCm3:kind==='PICKUP'?sum(initialVolume,target!.volumeCm3):integer(initialVolume-retired!.volume),
+    remainingOrderIds:Object.freeze([...masters.keys()].filter(id=>kind==='PICKUP'||id!==targetId).sort()),
     remainingPlan: Object.freeze({ stops: Object.freeze(plan.stops.slice(1).map(stop => copyStop(stop, readyAt(stop)))), meters, seconds,
       arrivals: Object.freeze(arrivals), road: Object.freeze({ provider: matrix.provider, profile: matrix.profile, isMock: matrix.isMock, obtainedAt: matrix.obtainedAt }) }) });
+}
+
+/** Existing pickup contract and output remain unchanged. */
+export function projectPickupRouteProgress(input:PickupRouteProgressInput){
+  const result=projectFirstStopProgress(input,'PICKUP',input?.vendorOrderId);
+  return Object.freeze({projectionOnly:true,custodyWriteEnabled:false,physicalPickupRecorded:false,financialMovement:false,
+    projectedPickupKey:result.projectedKey,projectedCarriedWeightGrams:result.projectedCarriedWeightGrams,projectedCarriedVolumeCm3:result.projectedCarriedVolumeCm3,remainingPlan:result.remainingPlan});
+}
+
+/** Unused preparation for a FUTURE independently recorded whole-master
+ * delivery. No statement, route, assignment, order or monetary write occurs. */
+export function projectDropoffRouteProgress(input:DropoffRouteProgressInput){
+  const result=projectFirstStopProgress(input,'DROPOFF',input?.orderId);
+  return Object.freeze({projectionOnly:true,deliveryWriteEnabled:false,physicalDeliveryVerified:false,orderCompletionEnabled:false,financialMovement:false,realDeliveryEnabled:false,
+    projectedDeliveryOrderId:result.projectedKey,projectedCarriedWeightGrams:result.projectedCarriedWeightGrams,projectedCarriedVolumeCm3:result.projectedCarriedVolumeCm3,
+    remainingOrderIds:result.remainingOrderIds,remainingPlan:result.remainingPlan});
 }
