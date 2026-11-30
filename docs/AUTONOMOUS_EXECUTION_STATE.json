@@ -1,7 +1,7 @@
 {
   "last_verified_main_sha": "3ba1d55c3314c418be307af68eb17352b65b5c4c",
   "active_phase": "D3p custody UI polish and dependent-history synchronization",
-  "active_task": "D3p locally verified; publish on PR62 checkpoint09a8bfb. D3p2026-11-30: five pinned licensed sparse UI references used for original bounded Rider layout, deduplicated labels/consumed hint, Merchant RTL hierarchy/described explicit consent/polite status/indeterminate reduced-motion progress, and dependent-history synchronization on parent reads/vendor version/whole cancellation, including sibling pickup. Frozen uncertain commands are retained, coalesced reads never mutate.469 fresh Node tests (408API/PostgreSQL+8domain+51web+2tool) and94 Flutter tests (65SDK+22customer+7Rider) pass;563 total,0fail/skip. All3 analyzers/locked offline pub/format, workspace lint, API/Next production and both Flutter JS release builds pass (Wasm compile dry runs only).101 fresh built running Next/API checks pass;34 migrations/all5 hashes unchanged. Same-day D3o audit0/OSV66 clean with14SDK/path exclusions reused; no dependency/schema/backend changes. Initial SDK style finding and legacy pageBack test helper corrected without weakening assertions. Actual Merchant browser observed both panels/unchecked consent/RTL/progress/one synthetic declaration; full parent/sibling/cancel and fresh Rider/responsive browser interaction NOT completed: cached old3100 Flutter,3101 outside fixed lab CORS, automatic approval review denied localhost3100 navigation; stopped without bypass. All new scopes/servers cleaned/public19 tables zero eachDB, prior interrupted schema1 retained for ownership review; no global scratch0 claim. Owner-last-confirmed Actions billing block; latest inspected jobs failed with no steps, billing not freshly inspected. No CI rerun/check bypass/spend/billing change/merge/deploy/live funds/providers. Native Android/Windows/actualWasm/LinuxCI/live integrations unexecuted. Remaining master work includes notices/historical discovery/delivery/returns/recovery/fees/settlement and C–G; master not complete.",
+  "active_task": "D3p published for review as PR63 on PR62 checkpoint09a8bfb; source9837777. D3p2026-11-30: five pinned licensed sparse UI references used for original bounded Rider layout, deduplicated labels/consumed hint, Merchant RTL hierarchy/described explicit consent/polite status/indeterminate reduced-motion progress, and dependent-history synchronization on parent reads/vendor version/whole cancellation, including sibling pickup. Frozen uncertain commands are retained, coalesced reads never mutate.469 fresh Node tests (408API/PostgreSQL+8domain+51web+2tool) and94 Flutter tests (65SDK+22customer+7Rider) pass;563 total,0fail/skip. All3 analyzers/locked offline pub/format, workspace lint, API/Next production and both Flutter JS release builds pass (Wasm compile dry runs only).101 fresh built running Next/API checks pass;34 migrations/all5 hashes unchanged. Same-day D3o audit0/OSV66 clean with14SDK/path exclusions reused; no dependency/schema/backend changes. Initial SDK style finding and legacy pageBack test helper corrected without weakening assertions. Actual Merchant browser observed both panels/unchecked consent/RTL/progress/one synthetic declaration; full parent/sibling/cancel and fresh Rider/responsive browser interaction NOT completed: cached old3100 Flutter,3101 outside fixed lab CORS, automatic approval review denied localhost3100 navigation; stopped without bypass. All new scopes/servers cleaned/public19 tables zero eachDB, prior interrupted schema1 retained for ownership review; no global scratch0 claim. Owner-last-confirmed Actions billing block; latest inspected jobs failed with no steps, billing not freshly inspected. No CI rerun/check bypass/spend/billing change/merge/deploy/live funds/providers. Native Android/Windows/actualWasm/LinuxCI/live integrations unexecuted. Remaining master work includes notices/historical discovery/delivery/returns/recovery/fees/settlement and C–G; master not complete.",
   "completed_tasks": [
     "Phases 1-3",
     "A1 reference-based apps and demo maps",
@@ -102,7 +102,7 @@
     "Real OTP/FCM/SMS/hosting/signing secrets and owner launch approval",
     "GitHub Actions jobs not started: account payment/spending-limit issue reconfirmed on PR54 headf4b0669/check138174906578; owner Billing & plans action required, no settings changed"
   ],
-  "last_completed_commit": "91de9f881d07bbb1a8d763c556c0ed13faa4a746",
+  "last_completed_commit": "98377778b578b65edf91f2482e7b6018938e5003",
   "active_branch": "codex/d3p-custody-ui-polish",
   "open_pull_requests": [
     {
@@ -207,6 +207,12 @@
       "url": "https://github.com/Imtoord/tayarak/pull/62",
       "head": "codex/d3o-owned-pickup-scenario",
       "base": "codex/d3n-merchant-custody-client"
+    },
+    {
+      "number": 63,
+      "url": "https://github.com/Imtoord/tayarak/pull/63",
+      "head": "codex/d3p-custody-ui-polish",
+      "base": "codex/d3o-owned-pickup-scenario"
     }
   ],
   "pr_discovery_note": "Refetched main3ba1d55: explicit owner merge commits26–29 added since main1fadc00; AGENTS/master unchanged. PR30+ remain stacked. No automatic merge by this agent.",
@@ -817,8 +823,8 @@
       "evidence": "D3p2026-11-30: five pinned licensed sparse UI references used for original bounded Rider layout, deduplicated labels/consumed hint, Merchant RTL hierarchy/described explicit consent/polite status/indeterminate reduced-motion progress, and dependent-history synchronization on parent reads/vendor version/whole cancellation, including sibling pickup. Frozen uncertain commands are retained, coalesced reads never mutate.469 fresh Node tests (408API/PostgreSQL+8domain+51web+2tool) and94 Flutter tests (65SDK+22customer+7Rider) pass;563 total,0fail/skip. All3 analyzers/locked offline pub/format, workspace lint, API/Next production and both Flutter JS release builds pass (Wasm compile dry runs only).101 fresh built running Next/API checks pass;34 migrations/all5 hashes unchanged. Same-day D3o audit0/OSV66 clean with14SDK/path exclusions reused; no dependency/schema/backend changes. Initial SDK style finding and legacy pageBack test helper corrected without weakening assertions. Actual Merchant browser observed both panels/unchecked consent/RTL/progress/one synthetic declaration; full parent/sibling/cancel and fresh Rider/responsive browser interaction NOT completed: cached old3100 Flutter,3101 outside fixed lab CORS, automatic approval review denied localhost3100 navigation; stopped without bypass. All new scopes/servers cleaned/public19 tables zero eachDB, prior interrupted schema1 retained for ownership review; no global scratch0 claim. Owner-last-confirmed Actions billing block; latest inspected jobs failed with no steps, billing not freshly inspected. No CI rerun/check bypass/spend/billing change/merge/deploy/live funds/providers. Native Android/Windows/actualWasm/LinuxCI/live integrations unexecuted. Remaining master work includes notices/historical discovery/delivery/returns/recovery/fees/settlement and C–G; master not complete."
     }
   },
-  "next_action": "Publish D3p in dependency order, then implement redacted transactional custody notices with exact current participant scopes; preserve original independent actors, canonical financial gates, whole cancellation and owned schema boundaries. Full new browser polish remains unexecuted due origin approval denial; do not retry via workaround. Remaining master work stays pending; no CI reruns/spend/merge/deploy/live operations.",
-  "last_checkpoint_utc": "2026-11-30T12:29:33.678032+00:00",
+  "next_action": "Keep PR63 in dependency order, then implement redacted transactional custody notices with exact current participant scopes; preserve original independent actors, canonical financial gates, whole cancellation and owned schema boundaries. Full new browser polish remains unexecuted due origin approval denial; do not retry via workaround. Remaining master work stays pending; no CI reruns/spend/merge/deploy/live operations.",
+  "last_checkpoint_utc": "2026-11-30T13:04:28.754314+00:00",
   "failed_tests": [
     {
       "event": "first git push temporary github:443 connection failure",
@@ -1008,7 +1014,7 @@
   "production_deploy": false,
   "automatic_merge": false,
   "next_branch": "codex/d3q-redacted-custody-notices",
-  "updated_at": "2026-11-30T13:03:07.997543+00:00",
+  "updated_at": "2026-11-30T13:04:28.754314+00:00",
   "review_branch": "codex/d3p-custody-ui-polish",
   "merged_pull_requests_verified": [
     10,
