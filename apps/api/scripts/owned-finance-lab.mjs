@@ -2,7 +2,7 @@ import 'reflect-metadata';
 import '../dist/env.js';
 import { NestFactory } from '@nestjs/core';
 import { PrismaClient } from '@prisma/client';
-import { randomBytes, randomUUID } from 'node:crypto';
+import { createHmac, randomBytes, randomUUID } from 'node:crypto';
 import { mkdir, readFile, unlink, writeFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -12,6 +12,9 @@ import { hashPassword, hashToken } from '../dist/identity/password.js';
 import { clientOrigins } from '../dist/client-origins.js';
 import { financeLabTarget, openOwnedFinanceSchema } from './owned-finance-schema.mjs';
 
+const args=process.argv.slice(2);
+if(args.length>1||args.length===1&&args[0]!=='--pickup-scenario')throw new Error('Only the explicit --pickup-scenario option is supported');
+const pickupScenario=args[0]==='--pickup-scenario';
 const options = { allow: process.env.ALLOW_SYNTHETIC_FINANCE_LAB === 'true', developmentUrl: process.env.DATABASE_URL, testUrl: process.env.TEST_DATABASE_URL };
 financeLabTarget(options); // No filesystem/database side effect before explicit gates.
 const port = Number(process.env.FINANCE_LAB_PORT ?? 3003);
@@ -58,6 +61,7 @@ try {
   process.env.NODE_ENV = 'test';
   for (const name of ['PHASE2_TEST_CHECKOUT', 'FINANCE_SANDBOX_ENABLED', 'FINANCE_SANDBOX_WRITES_ENABLED', 'CUSTOMER_SANDBOX_JOURNEY_ENABLED', 'CUSTOMER_SANDBOX_CHECKOUT_ENABLED']) process.env[name] = 'true';
   for (const name of ['FINANCE_SANDBOX_MOCK_PROVIDER_ENABLED', 'FINANCE_SANDBOX_OUTGOING_ENABLED', 'DISPATCH_WORKER_ENABLED', 'LOGISTICS_DISPATCH_ENABLED', 'ROUTE_GEOMETRY_ENABLED', 'CHAT_SANDBOX_ENABLED']) process.env[name] = 'false';
+  for (const name of ['SANDBOX_CUSTODY_HISTORY_ENABLED','SANDBOX_CUSTODY_DECLARATIONS_ENABLED','SANDBOX_PICKUP_ACKNOWLEDGEMENTS_ENABLED']) process.env[name]=String(pickupScenario);
   process.env.FINANCE_SANDBOX_MOCK_HMAC_KEY = '';
   process.env.GRAPHHOPPER_API_KEY = '';
   process.env.ROUTES_PROVIDER = 'disabled';
@@ -101,11 +105,43 @@ try {
   const destination = { destinationText: 'نقطة تجريبية أ • عنوان مصطنع للتجربة فقط', destinationLat: 27.008, destinationLng: 31.008 };
   const quote = await api(customer, '/customer/sandbox-journey/quotes', 'POST', { cartVersion: cart.version, vehicleType: 'MOTORCYCLE', ...destination, locationConsent: true });
   const order = await api(customer, '/orders', 'POST', { cartVersion: cart.version, quoteId: quote.id, ...destination });
+  if(pickupScenario){
+    // Every consent, preparation, assignment, acknowledgement and signed mock
+    // confirmation uses the existing authenticated API and native DB guards.
+    // No custody event is seeded: the two UI actors must record it themselves.
+    const rider=await actor('مندوب الاستلام المصطنع','RIDER','rider');
+    const profile=await api(admin,'/admin/riders','PUT',{userId:rider.id,regionId:region.id,vehicleType:'MOTORCYCLE',status:'ACTIVE',capacityWeightGrams:10000,capacityVolumeCm3:10000,cargoClasses:['GENERAL'],maxOrdersOverride:null,cashLimitPiasters:100000,expectedVersion:0,reason:'Synthetic owned pickup scenario'});
+    const links=[];
+    for(const vendor of order.vendorOrders){
+      const arrangement=await api(customer,`/vendor-orders/${vendor.id}/funding-arrangement`);
+      const intent=await api(customer,`/vendor-orders/${vendor.id}/funding-arrangement`,'POST',{mode:'CUSTOMER_DIRECT',rail:'SANDBOX_MANUAL',expectedOrderVersion:arrangement.snapshot.orderVersion,expectedGoodsPiasters:arrangement.snapshot.goodsPiasters,termsVersion:arrangement.termsVersion,consent:true});
+      links.push({intentId:intent.id,vendorOrderId:vendor.id,branchId:vendor.branchId,goodsPiasters:arrangement.snapshot.goodsPiasters});
+      let version=vendor.version;for(const status of ['ACCEPTED','PREPARING','READY']){
+        const prepared=await api(merchant,`/vendor-orders/${vendor.id}/status`,'PATCH',{status,expectedVersion:version,reason:'Synthetic owned pickup preparation'});version=prepared.version;
+      }
+    }
+    await api(rider,'/rider/availability','POST',{online:true,locationConsent:true});
+    await api(rider,'/rider/location','POST',{latitude:27,longitude:31}); // fictional fixture, never device GPS
+    const job=await api(admin,`/admin/dispatch/orders/${order.id}/match`,'POST',{reason:'Synthetic owned pickup matching'});
+    const offer=job.offers.find(value=>value.riderId===profile.id&&value.state==='OFFERED');if(!offer)throw new Error('Synthetic original Rider offer required');
+    await api(rider,`/dispatch/offers/${offer.id}/accept`,'POST',{});
+    const mockKey=randomBytes(32).toString('hex');
+    process.env.FINANCE_SANDBOX_MOCK_PROVIDER_ENABLED='true';process.env.FINANCE_SANDBOX_MOCK_HMAC_KEY=mockKey;
+    try{
+      for(const link of links){
+        const claim=await api(customer,`/finance/arrangements/${link.intentId}/claims`,'POST',{flow:'CUSTOMER_TO_MERCHANT',amountPiasters:link.goodsPiasters,evidenceToken:'sandbox_'+randomUUID()});
+        await api(merchant,`/finance/claims/${claim.id}/acknowledgement`,'POST',{expectedVersion:claim.version,amountPiasters:link.goodsPiasters,acknowledge:true});
+        const eventBody=JSON.stringify({version:1,provider:'TAYARAK_SIGNED_MOCK_V1',eventId:'sandbox_event_'+randomBytes(12).toString('hex'),intentId:link.intentId,claimId:claim.id,purpose:'GOODS_PRINCIPAL',flow:'CUSTOMER_TO_MERCHANT',amountPiasters:link.goodsPiasters,currency:'EGP',payerKind:'CUSTOMER',payerId:customer.id,payeeKind:'MERCHANT_BRANCH',payeeId:link.branchId,outcome:'CONFIRMED',occurredAt:new Date().toISOString(),isSandbox:true});
+        const signature='v1='+createHmac('sha256',Buffer.from(mockKey,'hex')).update(eventBody).digest('hex');
+        await api(admin,`/finance/claims/${claim.id}/sandbox-confirmation`,'POST',{expectedVersion:claim.version,eventBody,signature});
+      }
+    }finally{process.env.FINANCE_SANDBOX_MOCK_PROVIDER_ENABLED='false';process.env.FINANCE_SANDBOX_MOCK_HMAC_KEY='';}
+  }
   cart = await api(customer, '/cart');
   for (const p of products) cart = await api(customer, `/cart/items/${p.id}`, 'PUT', { qty: 1, expectedVersion: cart.version });
-  await writeFile(file, JSON.stringify({ runId, schema: lab.schema, regionId: region.id, orderId: order.id, apiOrigin: `http://127.0.0.1:${port}`, mode: 'SYNTHETIC_OWNED_FINANCE_SCHEMA_ONLY', providerSending: false, credentials }, null, 2), { mode: 0o600 });
+  await writeFile(file, JSON.stringify({ runId, schema: lab.schema, regionId: region.id, orderId: order.id, apiOrigin: `http://127.0.0.1:${port}`, mode: 'SYNTHETIC_OWNED_FINANCE_SCHEMA_ONLY', providerSending: false, pickupScenario, credentials }, null, 2), { mode: 0o600 });
   ready = true;
-  console.log(`OWNED SYNTHETIC FINANCE LAB ready on loopback port ${port}; fixture logins in .local/owned-finance-lab.json. Consent/unverified claims only; bank proof, sending and real money disabled. Stop removes only this nonce-owned schema.`);
+  console.log(`OWNED SYNTHETIC FINANCE LAB ready on loopback port ${port}; fixture logins in .local/owned-finance-lab.json. ${pickupScenario?'Synthetic canonically funded ready branches and original accepted Rider; no handover seeded.':'Consent/unverified claims only.'} Bank proof, sending and real money disabled. Stop removes only this nonce-owned schema.`);
   for (const signal of ['SIGINT', 'SIGTERM']) process.once(signal, () => void cleanup().then(() => process.exit(0)).catch(() => { console.error('Finance lab cleanup requires ownership review; no broad reset attempted.'); process.exit(1); }));
 } catch {
   console.error('Owned finance lab setup failed; no external provider was called.');
