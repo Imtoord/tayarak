@@ -1,7 +1,7 @@
 {
   "last_verified_main_sha": "3ba1d55c3314c418be307af68eb17352b65b5c4c",
   "active_phase": "D3o opt-in owned pickup scenario",
-  "active_task": "D3o verified locally; publish on PR61 checkpointae313c9. Final D3o2026-11-30:468 fresh root Node tests (408API/PostgreSQL+8domain+50web+2tool),0fail/0skip;2new operator tests, API459756ms. All93 Flutter tests freshly pass (SDK64/customer22/Rider7), all3 analyzers/locked offline pub and format pass;561 fresh distinct tests. Fresh API build through root suite, workspace lint/repo/diff/staged-secret checks, pnpm audit0 and OSV66 hostedPub versions clean (14SDK/path exclusions), Prisma validate/dev+test no drift and34 migrations/all5 stored-staged-worktree hashes pass.101 actual running Next/API public checks pass. Actual Next Merchant and Flutter JS Rider clients completed2 independent handovers/4 events, explicit unchecked consents, Cairo history/no duplicate action, separate actors/logout; DB confirmed2 canonical synthetic direct transfers totaling302 piasters,0 instructions/outgoing attempts, both vendors PICKED_UP/master OUT_FOR_DELIVERY/only customer DROPOFF remains, unchanged300s bounds. Three actual browser captures inspected; full-page capture failed, normal viewport succeeded without mutation replay. Initial setup3600 bounds rejected and restored300; first focused5 had4pass/1 test-model-name error, corrected vehiclePolicy and focused1/final root pass without weakened guards. New/manual/public runs and servers cleaned;19 public financial/control/custody tables zero bothDBs/no new scratch scopes/markers absent. One PRE-EXISTING interrupted Nov24 schema retained with archived private marker because original process cleanup nonce unavailable; no adoption/deletion or global scratch0 claim. Unchanged Nov24 Next/Flutter JS builds reused and exercised in actual browser; fresh Next/Flutter release builds, actual DartWasm/native Android/Windows/LinuxNode22 CI/live-provider/real-financial operations not executed in D3o. Last owner-confirmed Actions account billing block, no manual reruns/settings/spend/check bypass/merge/deploy; required CI after owner resolves before merge. Five pinned sparse UI reference repos downloaded/licenses/source reviewed in ignored .local, no packages/scripts executed; UI reuse remains next increment. Next dependent-history synchronization/responsive/accessibility polish, redacted notices/historical discovery/delivery/returns/recovery/fees/settlement and remaining C–G. No production backend/schema/dependency/native change and all live gates remain closed.",
+  "active_task": "D3o published PR62/source91de9f8 on PR61 checkpointae313c9.561 fresh tests/101runtime/actual two-branch Merchant-Rider handover/security/34hashes/new-scope/public cleanup verified; prior interrupted schema retained privately for ownership review. Next D3p actual UI polish using five pinned licensed references, with dependent-history synchronization and retained exact uncertainty/privacy controls.",
   "completed_tasks": [
     "Phases 1-3",
     "A1 reference-based apps and demo maps",
@@ -101,7 +101,7 @@
     "Real OTP/FCM/SMS/hosting/signing secrets and owner launch approval",
     "GitHub Actions jobs not started: account payment/spending-limit issue reconfirmed on PR54 headf4b0669/check138174906578; owner Billing & plans action required, no settings changed"
   ],
-  "last_completed_commit": "3fe148461de46601a8c8a532dc16aafb25e33c97",
+  "last_completed_commit": "91de9f881d07bbb1a8d763c556c0ed13faa4a746",
   "active_branch": "codex/d3o-owned-pickup-scenario",
   "open_pull_requests": [
     {
@@ -200,6 +200,12 @@
       "url": "https://github.com/Imtoord/tayarak/pull/61",
       "head": "codex/d3n-merchant-custody-client",
       "base": "codex/d3m-rider-pickup-client"
+    },
+    {
+      "number": 62,
+      "url": "https://github.com/Imtoord/tayarak/pull/62",
+      "head": "codex/d3o-owned-pickup-scenario",
+      "base": "codex/d3n-merchant-custody-client"
     }
   ],
   "pr_discovery_note": "Refetched main3ba1d55: explicit owner merge commits26–29 added since main1fadc00; AGENTS/master unchanged. PR30+ remain stacked. No automatic merge by this agent.",
@@ -792,8 +798,8 @@
       "evidence": "Final D3o2026-11-30:468 fresh root Node tests (408API/PostgreSQL+8domain+50web+2tool),0fail/0skip;2new operator tests, API459756ms. All93 Flutter tests freshly pass (SDK64/customer22/Rider7), all3 analyzers/locked offline pub and format pass;561 fresh distinct tests. Fresh API build through root suite, workspace lint/repo/diff/staged-secret checks, pnpm audit0 and OSV66 hostedPub versions clean (14SDK/path exclusions), Prisma validate/dev+test no drift and34 migrations/all5 stored-staged-worktree hashes pass.101 actual running Next/API public checks pass. Actual Next Merchant and Flutter JS Rider clients completed2 independent handovers/4 events, explicit unchecked consents, Cairo history/no duplicate action, separate actors/logout; DB confirmed2 canonical synthetic direct transfers totaling302 piasters,0 instructions/outgoing attempts, both vendors PICKED_UP/master OUT_FOR_DELIVERY/only customer DROPOFF remains, unchanged300s bounds. Three actual browser captures inspected; full-page capture failed, normal viewport succeeded without mutation replay. Initial setup3600 bounds rejected and restored300; first focused5 had4pass/1 test-model-name error, corrected vehiclePolicy and focused1/final root pass without weakened guards. New/manual/public runs and servers cleaned;19 public financial/control/custody tables zero bothDBs/no new scratch scopes/markers absent. One PRE-EXISTING interrupted Nov24 schema retained with archived private marker because original process cleanup nonce unavailable; no adoption/deletion or global scratch0 claim. Unchanged Nov24 Next/Flutter JS builds reused and exercised in actual browser; fresh Next/Flutter release builds, actual DartWasm/native Android/Windows/LinuxNode22 CI/live-provider/real-financial operations not executed in D3o. Last owner-confirmed Actions account billing block, no manual reruns/settings/spend/check bypass/merge/deploy; required CI after owner resolves before merge. Five pinned sparse UI reference repos downloaded/licenses/source reviewed in ignored .local, no packages/scripts executed; UI reuse remains next increment. Next dependent-history synchronization/responsive/accessibility polish, redacted notices/historical discovery/delivery/returns/recovery/fees/settlement and remaining C–G. No production backend/schema/dependency/native change and all live gates remain closed."
     }
   },
-  "next_action": "Publish verified D3o on PR61, then use five pinned/license-reviewed UI references for dependent-history refresh, responsive Rider layout and accessible status/consent presentation. Preserve pending exact commands and old orphan ownership boundary. Then notices/historical discovery and remaining master work; no Actions reruns/billing/spend/merge/deploy/live operations.",
-  "last_checkpoint_utc": "2026-11-24T13:16:20.997624+00:00",
+  "next_action": "Create codex/d3p-custody-ui-polish from this pushed checkpoint. Use Flutter samples, shadcn/ui, Radix primitives, Headless UI and React Spectrum as pinned source-reviewed references; implement responsive Rider layout, clear custody card hierarchy/RTL/accessible descriptions and stable status announcement, and synchronize nested history after parent order-version refresh without replacing pending command/body/key. Verify and publish on PR62. Keep prior orphan/no adoption, Actions/no reruns/spend/merge/deploy/live gates. Then notices/historical discovery and remaining C–G.",
+  "last_checkpoint_utc": "2026-11-30T12:29:33.678032+00:00",
   "failed_tests": [
     {
       "event": "first git push temporary github:443 connection failure",
@@ -979,7 +985,7 @@
   "production_deploy": false,
   "automatic_merge": false,
   "next_branch": "codex/d3p-custody-ui-polish",
-  "updated_at": "2026-11-30T12:27:43.049414+00:00",
+  "updated_at": "2026-11-30T12:29:33.678032+00:00",
   "review_branch": "codex/d3o-owned-pickup-scenario",
   "merged_pull_requests_verified": [
     10,
