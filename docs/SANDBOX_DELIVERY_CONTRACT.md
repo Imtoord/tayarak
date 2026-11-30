@@ -1,0 +1,38 @@
+# Pure sandbox delivery statement contract — D3s
+
+`src/finance/delivery.ts` is an unused pure domain module. It projects recorded statements and informational append holds. It has no Nest provider/controller, database migration/storage, UI, route progression, Order status update, external request or monetary effect. The production application does not import it; the registered domain tests are its only caller.
+
+## Binding and complete goods coverage
+
+A future trusted server adapter must supply the immutable complete master binding: order, original customer, original Rider/profile user, native assignment/acceptance/route and **every** VendorOrder ID. Per-vendor native custody chains must match that exact master/Rider/assignment/acceptance and unique branch set. The module reuses the existing independent Merchant declaration → original Rider ACK validator. A status flag, payment reference or caller readiness hint cannot replace the native ACK chain.
+
+Every delivery statement carries the complete exact set of VendorOrder/ACK ID/UTC ACK time tuples. Missing, duplicated, foreign or altered tuples and native event IDs reused across branches are rejected. The master vendor set and coverage are sets with deterministic ordering; input order does not confer authority. There is no total store cap. A reduction over native ACK times avoids spreading an unlimited array into the JavaScript argument list.
+
+The pure module cannot establish that its inputs came from a trusted database. Its flags are not authorization or write tokens. A future storage/API adapter must load all branches itself, prove the canonical native tuple, enforce current role/object ownership and immutable scope, and serialize against cancellation, assignment/route/policy/operation/version and all-master cargo changes. No client may supply the authoritative vendor set, custody facts, operational booleans or trusted event clock.
+
+## Statements, without operational or financial completion
+
+The conservative internal model has two independent statements:
+
+1. `RIDER_DELIVERY_DECLARED`, by the original Rider user, after every native vendor pickup ACK. It has no customer acknowledgement reference.
+2. `CUSTOMER_DELIVERY_ACKNOWLEDGED`, by the original customer, referencing that exact Rider declaration and the same complete pickup coverage.
+
+These are proposed sandbox statement semantics, not a production proof or completion policy. Self-confirmation is rejected as independent evidence. Production proof methods, recipients/delegates, inaccessible accounts, disputes and support resolution require a separately reviewed contract; no OTP/photo/location proof or default acceptance timeout is invented here.
+
+Versions are contiguous1→2, event UTC milliseconds are canonical and nondecreasing after the latest native pickup, and exact repeated event identities project once. Changed identities, a second declaration, gaps, reordered or additional handovers fail closed. Returned values are deeply immutable and do not alias or mutate input data.
+
+Even after both statements, `physicalDeliveryVerified`, `orderCompletionEnabled`, `deliveryWriteEnabled`, `realDeliveryEnabled`, `verifiedPayment`, `refundGranted`, `deliveryFeeRecognized`, `commissionRecognized` and `financiallyComplete` remain **false**. Merchandise principal, customer COD/digital payment, Rider recovery, delivery fee and commission remain separate workflows. No amount or pricing input exists in this contract.
+
+## Current append holds
+
+The assessment checks an exact current binding/version and explicit server-supplied cancellation/freeze, operational prerequisite and next planned customer dropoff predicates. Incomplete pickup coverage, whole-order freeze, route freeze, unmet prerequisites, a different next dropoff or an already recorded customer ACK produce holds. Current holds do not erase or reinterpret committed statements. Full-master cancellation remains available through its existing API at any time; a request does not guarantee a refund or establish fees/loss responsibility.
+
+A future adapter must preserve other masters, their pickups/cargo and the ordered remaining route. This module does not retire a dropoff or close an assignment. It does not enable return/refund/recovery, commission settlement or any real financial transaction. Business/legal approval and real provider credentials remain external launch gates, unchanged by this increment.
+
+## Verification
+
+Thirteen unit cases cover states/always-false money and operation flags,1/4/30-vendor masters, full native scope and coverage, independent actors/references, replay/sequence/clock errors, immutable outputs, current cancellation/dropoff holds and prototype-shaped IDs. A130,000-branch synthetic in-memory case checks coverage without a JavaScript argument-count cap; it is not a production load or provider-capacity claim. The cases are registered in the ordinary backend integration command. No real account, goods, customer, provider or money is used.
+
+An initial TypeScript build found that `Array.isArray` narrowed the readonly vendor input to an untyped array; the validated loop now retains its declared domain type, without suppressing compiler checks. Final local results are recorded below. GitHub Actions remains subject to the owner's last-confirmed billing restriction; no rerun, billing/spend change, merge or deployment.
+
+D3s2026-11-30: unused pure full-master delivery statement projection/append assessment, original independent Rider/customer sequence, complete exact per-vendor native Merchant/Rider pickup ACK coverage, event identity/replay/UTC/scope/immutable outputs, current whole-cancel/route/dropoff holds. All physical/write/order-completion/payment/refund/delivery-fee/commission/financial-complete/live flags remain false.13 new unit cases cover1/4/30 vendors and130000 native acknowledged branches without JavaScript argument spreading/total cap (final full-suite stress7345ms); tests registered in ordinary integration command.491 fresh Node tests (430API/PostgreSQL+8domain+51web+2tool),0fail/skip, API523527ms; latest API production build/workspace lint/repo/diff/staged-secret checks pass. Initial TS Array.isArray readonly type narrowing error corrected by retaining declared domain loop type, no suppression.34 migrations/all5 stored-index-worktree hashes unchanged, all new scopes cleaned/public19 financial-control-custody tables zero eachDB; prior interrupted schema1 retained for ownership review, no global scratch0 claim. Production source search confirms only tests call the new module. No storage/controller/client/schema/dependency/route/status/financial/provider/default changes. Same-day unchanged D3r98 Flutter tests/all3 analyzers/lockedpub/format/bothJS releases, API+unchanged D3p Next runtime102, two inspected local widget captures and audit0/OSV66 clean with14SDK-path exclusions are reused, not repeated in D3s;589 cumulative distinct tests. Native Android SDK/Visual Studio C++ remain absent per D3r doctor; new browser/actualWasm/LinuxCI/live integrations/real delivery-financial operations unexecuted. Prior browser approval denial respected, no workaround. Fresh main fetch remains3ba1d55. Owner-last-confirmed Actions billing block separate from local passes; required CI after owner resolves before merge, no manual rerun/check bypass/billing-spend/merge/deploy. Production proof/delegate/dispute/return-fee/refund/legal/provider/launch policy and credentials remain separate owner gates. Master incomplete; next unused ordered dropoff route-progress projection before separately reviewed native delivery storage/API/effects, then returns/recovery/fees/settlement and remaining C–G.
