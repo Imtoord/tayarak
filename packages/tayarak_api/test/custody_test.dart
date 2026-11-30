@@ -170,6 +170,66 @@ void main() {
   }
 
   testWidgets(
+    'recorded branch loses the stale next-stop hint and repeated branch names are not doubled',
+    (t) async {
+      viewport(t);
+      var committed = false, writes = 0;
+      final api = await client((r) {
+        if (r.url.path.endsWith('custody-capabilities')) {
+          return reply(caps());
+        }
+        if (r.url.path.endsWith('finance/rider/arrangements')) {
+          return reply({
+            'items': [
+              {
+                'vendorOrderId': vendor,
+                'merchantName': 'محل تجربة',
+                'branchLabel': 'محل تجربة',
+                'isSandbox': true,
+              },
+            ],
+            'nextBefore': null,
+            'isSandbox': true,
+            'paymentInstructions': false,
+          });
+        }
+        if (r.method == 'POST') {
+          writes++;
+          committed = true;
+          return reply(receipt(), 201);
+        }
+        return reply(
+          r.url.path.endsWith('sandbox-custody')
+              ? history(committed ? 2 : 1)
+              : snapshot(),
+        );
+      });
+      await t.pumpWidget(
+        app(RiderCustodyScreen(api: api, preferredVendor: vendor)),
+      );
+      await t.pumpAndSettle();
+      expect(find.text('المحطة التالية حسب آخر مسار'), findsOneWidget);
+      await t.tap(find.text('محل تجربة'));
+      await t.pumpAndSettle();
+      expect(find.text('محل تجربة • محل تجربة'), findsNothing);
+      await t.ensureVisible(find.byType(CheckboxListTile));
+      await t.tap(find.byType(CheckboxListTile));
+      await t.pumpAndSettle();
+      final submit = find.text('تأكيد استلام الفرع • تجريبي');
+      await t.ensureVisible(submit);
+      await t.tap(submit);
+      await t.pumpAndSettle();
+      expect(writes, 1);
+      await t.tap(find.byTooltip('رجوع'));
+      await t.pumpAndSettle();
+      expect(find.text('محل تجربة'), findsOneWidget);
+      expect(find.textContaining('المحطة التالية حسب آخر مسار'), findsNothing);
+      expect(t.takeException(), isNull);
+      await t.pumpWidget(const SizedBox());
+    },
+  );
+
+  testWidgets(
     'RTL detail requires explicit consent and shows historical Cairo success without another action',
     (t) async {
       viewport(t);

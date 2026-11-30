@@ -21,7 +21,7 @@ class _RiderCustodyScreenState extends State<RiderCustodyScreen> {
   final List<CustodyTarget> rows = [];
   final Set<String> cursors = {};
   late int revision;
-  String? actor, before, error;
+  String? actor, before, error, preferredVendor;
   bool busy = false, enabled = false;
   Timer? timer;
   bool get active =>
@@ -34,6 +34,7 @@ class _RiderCustodyScreenState extends State<RiderCustodyScreen> {
     super.initState();
     revision = widget.api.sessionRevision;
     actor = widget.api.identity?.id;
+    preferredVendor = widget.preferredVendor;
     timer = Timer.periodic(const Duration(seconds: 1), (_) {
       if (mounted && !active && (rows.isNotEmpty || enabled)) {
         setState(clear);
@@ -47,6 +48,9 @@ class _RiderCustodyScreenState extends State<RiderCustodyScreen> {
     cursors.clear();
     before = null;
     enabled = false;
+    if (!active) {
+      preferredVendor = null;
+    }
   }
 
   void check() {
@@ -118,6 +122,9 @@ class _RiderCustodyScreenState extends State<RiderCustodyScreen> {
     if (oldWidget.api != widget.api) {
       clear();
       actor = null;
+      preferredVendor = null;
+    } else if (oldWidget.preferredVendor != widget.preferredVendor && active) {
+      preferredVendor = widget.preferredVendor;
     }
   }
 
@@ -173,9 +180,9 @@ class _RiderCustodyScreenState extends State<RiderCustodyScreen> {
                   ),
                 if (!busy && enabled && rows.isEmpty)
                   const Text('مفيش فروع تجريبية مقبولة للعرض حاليًا.'),
-                if (widget.preferredVendor != null &&
+                if (preferredVendor != null &&
                     enabled &&
-                    !rows.any((item) => item.vendor == widget.preferredVendor))
+                    !rows.any((item) => item.vendor == preferredVendor))
                   const Text(
                     'فرع المحطة التالية مش ظاهر في الصفحة دي. حمّل باقي الفروع وراجع اختياره.',
                   ),
@@ -188,9 +195,17 @@ class _RiderCustodyScreenState extends State<RiderCustodyScreen> {
                         color: Color(0xFFE60012),
                       ),
                       title: Text(item.merchant),
-                      subtitle: Text(
-                        '${item.branch}${item.vendor == widget.preferredVendor ? ' • المحطة التالية حسب آخر مسار' : ''}',
-                      ),
+                      subtitle:
+                          item.branchDescription != null ||
+                              item.vendor == preferredVendor
+                          ? Text(
+                              [
+                                ?item.branchDescription,
+                                if (item.vendor == preferredVendor)
+                                  'المحطة التالية حسب آخر مسار',
+                              ].join(' • '),
+                            )
+                          : null,
                       trailing: const Icon(Icons.chevron_left),
                       onTap: busy
                           ? null
@@ -201,7 +216,16 @@ class _RiderCustodyScreenState extends State<RiderCustodyScreen> {
                                   builder: (_) => RiderPickupDetail(
                                     api: widget.api,
                                     vendor: item.vendor,
-                                    label: '${item.merchant} • ${item.branch}',
+                                    label: item.label,
+                                    onRecorded: (vendor) {
+                                      if (mounted &&
+                                          active &&
+                                          preferredVendor == vendor) {
+                                        setState(() {
+                                          preferredVendor = null;
+                                        });
+                                      }
+                                    },
                                   ),
                                 ),
                               );
@@ -231,9 +255,11 @@ class RiderPickupDetail extends StatefulWidget {
     required this.api,
     required this.vendor,
     required this.label,
+    this.onRecorded,
   });
   final TayarakApi api;
   final String vendor, label;
+  final ValueChanged<String>? onRecorded;
   @override
   State<RiderPickupDetail> createState() => _RiderPickupDetailState();
 }
@@ -289,6 +315,12 @@ class _RiderPickupDetailState extends State<RiderPickupDetail> {
     });
     try {
       await action();
+      if (mounted &&
+          !replaced &&
+          book?.active == true &&
+          (book!.history?.phase == 'ACKNOWLEDGED' || book!.receipt != null)) {
+        widget.onRecorded?.call(widget.vendor);
+      }
     } on ApiException catch (e) {
       if (mounted) {
         error = e.message;

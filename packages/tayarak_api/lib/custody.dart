@@ -239,6 +239,9 @@ class CustodyTarget {
     }
   }
   final String vendor, merchant, branch;
+  String? get branchDescription =>
+      merchant.trim() == branch.trim() ? null : branch.trim();
+  String get label => [merchant.trim(), ?branchDescription].join(' • ');
 }
 
 class CustodyTargets {

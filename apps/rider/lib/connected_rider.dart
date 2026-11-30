@@ -150,6 +150,17 @@ class _ConnectedRiderState extends State<ConnectedRider>
     'UNAVAILABLE' => 'مزوّد الطرق مش متاح • مفيش مسافة أو وقت تقديري بديل',
     _ => 'خط الطرق من الخدمة • السعر الأصلي محفوظ',
   };
+  EdgeInsets responsiveBodyPadding(BuildContext context) {
+    final width =
+        MediaQuery.sizeOf(context).width -
+        MediaQuery.paddingOf(context).horizontal;
+    final limit = api.authenticated ? 960.0 : 560.0;
+    return EdgeInsets.symmetric(
+      horizontal: 20.0 + ((width - limit) / 2).clamp(0.0, double.infinity),
+      vertical: 20,
+    );
+  }
+
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
@@ -173,7 +184,7 @@ class _ConnectedRiderState extends State<ConnectedRider>
     ),
     body: SafeArea(
       child: ListView(
-        padding: const EdgeInsets.all(20),
+        padding: responsiveBodyPadding(context),
         children: [
           const Text(
             'اتصال بحسابك على الخدمة • قبول العروض بيتراجع على الخادم. الطلب والدفع الحقيقي غير مفعّلين.',

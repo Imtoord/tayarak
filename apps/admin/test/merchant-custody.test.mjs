@@ -37,6 +37,16 @@ test('uncertain declaration retries the exact same body/key and never automatica
  let writes=0,saved;const api=session(async(path,options)=>{if(options){writes++;if(writes===1){saved=structuredClone(options);throw new ApiError(503,'Synthetic uncertain commit');}assert.deepEqual(options,saved);return receipt();}return read(path,writes>1?1:0);});
  const book=new MerchantCustodyBook(api,vendor,()=> 'exact-key');await book.load();await assert.rejects(book.declare(true),denied(503));assert(book.pending);assert.equal(book.history,null);await assert.rejects(book.load(),denied(409));await book.retry();assert.equal(writes,2);assert.equal(book.pending,null);
 });
+test('parent refresh reads history while uncertain and requires new consent after a stale command conflict',async()=>{
+ let writes=0,prepares=0,keys=0,newer=false,saved,posted=false;
+ const api=session(async(path,options)=>{
+  if(options){writes++;if(writes===1){saved=structuredClone(options);throw new ApiError(503,'Synthetic uncertain request');}if(writes===2){assert.deepEqual(options,saved);throw new ApiError(409,'Synthetic current order version changed');}assert.deepEqual(options.body,{protocolVersion:1,expectedVendorVersion:5,expectedRouteVersion:8,confirm:true});posted=true;return receipt({vendorOrderVersion:5,routeVersion:8});}
+  if(path==='custody-capabilities')return caps();if(path.endsWith('sandbox-custody'))return history(posted?1:0);prepares++;return snapshot(newer?{snapshot:{vendorOrderVersion:5,routeVersion:8,goodsPiasters:101,currency:'EGP'}}:{});
+ });
+ const book=new MerchantCustodyBook(api,vendor,()=> 'parent-refresh-key-'+(++keys));await book.load();await assert.rejects(book.declare(true),denied(503));newer=true;
+ await book.refreshHistory();assert.deepEqual(book.pending.body,saved.body);assert.equal(book.pending.key,saved.key);assert.equal(prepares,1);assert.equal(writes,1);await assert.rejects(book.load(),denied(409));
+ await assert.rejects(book.retry(),denied(409));assert.equal(book.pending,null);await book.load();assert.equal(prepares,2);await assert.rejects(book.declare(false),denied(409));assert.equal(writes,2);await book.declare(true);assert.equal(writes,3);assert.equal(keys,2);
+});
 test('a colleague declaration resolves uncertainty as history without claiming the current actor authored it',async()=>{
  let writes=0;const api=session(async(path,options)=>{if(options){writes++;throw new ApiError(0,'Synthetic disconnect');}if(path.endsWith('sandbox-custody')&&writes)return history(1,{},false);return read(path);});
  const book=new MerchantCustodyBook(api,vendor);await book.load();await assert.rejects(book.declare(true),denied(0));await book.refreshHistory();assert.equal(writes,1);assert.equal(book.pending,null);assert.equal(book.receipt,null);assert.equal(book.history.events[0].authoredByMe,false);assert.equal(book.canDeclare,false);
