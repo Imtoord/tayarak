@@ -7,6 +7,7 @@ import { NestFactory } from '@nestjs/core';
 import { PrismaClient } from '@prisma/client';
 import { AppModule } from '../dist/app.module.js';
 import { projectSandboxCustody } from '../dist/finance/custody.js';
+import { readOwnedDeliveryFacts } from '../dist/finance/delivery-native-facts.js';
 import { projectPickupRouteProgress } from '../dist/logistics/pickup-route-progress.js';
 import { OrdersService } from '../dist/commerce/orders.js';
 import { PrismaService } from '../dist/database/prisma.service.js';
@@ -891,6 +892,12 @@ it('custody discovery paginates all thirty genuine picked branches with scoped c
   assert.equal((await api(f.riderUser,ackPath(target),'POST',await ackCommand(target))).status,201);recorded.push(vendor);
  }
  assert.equal(recorded.length,30);assert.equal(new Set(recorded).size,30);
+ const delivery=await readOwnedDeliveryFacts(db,f.orderId);assert.equal(delivery.binding.vendorOrderIds.length,30);
+ assert.equal(delivery.pickupCoverage.pickups.length,30);assert.equal(delivery.pickupCoverage.allPickupsAcknowledged,true);
+ assert.deepEqual(delivery.pickupCoverage.pickups.map(p=>p.vendorOrderId).sort(),[...recorded].sort());
+ assert.equal(delivery.current.masterStatus,'OUT_FOR_DELIVERY');assert.equal(delivery.current.nextPlannedDropoffMatches,true);
+ assert.equal(delivery.statementStorageEnabled,false);assert.equal(delivery.statementHistoryLoaded,false);
+
  const before={events:await db.sandboxCustodyEvent.count(),receipts:await db.mutationReceipt.count(),money:await db.sandboxFundingTransfer.count(),route:await db.dispatchRoute.findUniqueOrThrow({where:{id:f.data.routeId}})},provider=app.get(RoadRouting).provider,original=provider.matrix;let calls=0;
  provider.matrix=async()=>{calls++;throw Error('Discovery cannot request roads');};
  try {
@@ -963,3 +970,70 @@ it('bulk truncation guards are enabled on every protected table in both ordinary
   try{await check(publicDb,'public');}finally{await publicDb.$disconnect();}
  }
 });
+
+
+it('native delivery facts use one owned snapshot with explicit incomplete pickup coverage and no write authority',async()=>{
+ const {f}=await declaredPickup(),before={events:await db.sandboxCustodyEvent.count(),route:await db.dispatchRoute.findUniqueOrThrow({where:{id:f.data.routeId}}),money:await db.sandboxFundingTransfer.count()};
+ let queries=0;const tx={$queryRaw:async(...args)=>{queries++;return db.$queryRaw(...args);}};
+ const read=await readOwnedDeliveryFacts(tx,f.orderId);assert.equal(queries,1);assert.equal(read.binding.orderId,f.orderId);
+ assert.equal(read.binding.customerId,f.buyer.id);assert.equal(read.binding.riderUserId,f.riderUser.id);
+ assert.deepEqual(read.binding.vendorOrderIds,[f.link.vendorOrderId]);assert.equal(read.vendors[0].events.length,1);
+ assert.equal(read.pickupCoverage.allPickupsAcknowledged,false);assert.equal(read.pickupCoverage.pickups.length,0);
+ assert.equal(read.current.allVendorsPickedUp,false);assert.equal(read.current.nextPlannedDropoffMatches,false);
+ for(const key of ['statementHistoryLoaded','statementStorageEnabled','deliveryWriteEnabled','orderCompletionEnabled','financialMovement','providerRequestSent','physicalDeliveryVerified','realDeliveryEnabled'])assert.equal(read[key],false,key);
+ assert.equal(read.internalOnly,true);assert.ok(Object.isFrozen(read)&&Object.isFrozen(read.vendors[0].events[0].binding));
+ assert.throws(()=>read.binding.vendorOrderIds.push('foreign'),TypeError);assert.throws(()=>{read.vendors[0].events[0].actorId='foreign';},TypeError);
+ assert.match(read.snapshotAt,/^\d{4}-\d{2}-\d{2}T.*\.\d{3}Z$/);
+ assert.deepEqual({events:await db.sandboxCustodyEvent.count(),route:await db.dispatchRoute.findUniqueOrThrow({where:{id:f.data.routeId}}),money:await db.sandboxFundingTransfer.count()},before);
+});
+it('native delivery facts retain exact original independently acknowledged coverage after late whole-master cancellation',async()=>{
+ const {f,data}=await declaredPickup(),ack=await db.sandboxCustodyEvent.create({data}),before=await readOwnedDeliveryFacts(db,f.orderId);
+ assert.equal(before.pickupCoverage.allPickupsAcknowledged,true);assert.equal(before.pickupCoverage.pickups.length,1);
+ assert.deepEqual(before.pickupCoverage.pickups[0],{vendorOrderId:f.link.vendorOrderId,acknowledgementId:ack.id,acknowledgedAt:ack.occurredAt.toISOString()});
+ assert.equal(before.current.masterStatus,'OUT_FOR_DELIVERY');assert.equal(before.current.allVendorsPickedUp,true);assert.equal(before.current.nextPlannedDropoffMatches,true);
+ assert.equal((await api(f.buyer,`/orders/${f.orderId}/cancellation-requests`,'POST',{reason:'Synthetic native delivery history remains independent from cancellation'})).status,201);
+ const after=await readOwnedDeliveryFacts(db,f.orderId);assert.deepEqual(after.binding,before.binding);assert.deepEqual(after.vendors,before.vendors);
+ assert.deepEqual(after.pickupCoverage,before.pickupCoverage);assert.equal(after.current.wholeCancellationRequested,true);assert.equal(after.current.routeFrozen,true);
+ assert.equal(after.orderCompletionEnabled,false);assert.equal(after.financialMovement,false);
+});
+it('native delivery facts require configured owned scope, live nonce and exact native master before returning internal identities',async()=>{
+ const {f}=await declaredPickup();
+ for(const [key,value]of [['DATABASE_URL',saved.DATABASE_URL],['NODE_ENV','production'],['FINANCE_SANDBOX_ENABLED','false']]){
+  const previous=process.env[key];process.env[key]=value;let queries=0;
+  try{await assert.rejects(readOwnedDeliveryFacts({$queryRaw:async()=>{queries++;throw Error('Closed gate must not read');}},f.orderId),e=>e.getStatus?.()===503);assert.equal(queries,0);}finally{process.env[key]=previous;}
+ }
+ for(const id of ['',f.orderId+' ','x'.repeat(129)])await assert.rejects(readOwnedDeliveryFacts(db,id),RangeError);
+ await assert.rejects(readOwnedDeliveryFacts(db,'foreign'),RangeError);
+ const publicDb=new PrismaClient({datasourceUrl:saved.DATABASE_URL});try{await assert.rejects(readOwnedDeliveryFacts(publicDb,f.orderId),e=>e.getStatus?.()===503);}finally{await publicDb.$disconnect();}
+ const nonce=(await db.$queryRaw`SELECT obj_description(oid,'pg_namespace') AS nonce FROM pg_namespace WHERE nspname=current_schema()`)[0].nonce;assert.match(nonce,/^tayarak-owned-finance-lab:[a-f0-9]{64}$/);
+ try{await db.$executeRawUnsafe(`COMMENT ON SCHEMA "${lab.schema}" IS NULL`);await assert.rejects(readOwnedDeliveryFacts(db,f.orderId),e=>e.getStatus?.()===503);}finally{await db.$executeRawUnsafe(`COMMENT ON SCHEMA "${lab.schema}" IS '${nonce}'`);}
+ assert.equal((await readOwnedDeliveryFacts(db,f.orderId)).binding.orderId,f.orderId);
+});
+it('native delivery facts withhold an in-flight snapshot after configured authority closes',async()=>{
+ const {f}=await declaredPickup(),previous=process.env.FINANCE_SANDBOX_ENABLED;let queries=0;
+ const tx={$queryRaw:async(...args)=>{queries++;const rows=await db.$queryRaw(...args);process.env.FINANCE_SANDBOX_ENABLED='false';return rows;}};
+ try{await assert.rejects(readOwnedDeliveryFacts(tx,f.orderId),e=>e.getStatus?.()===503);assert.equal(queries,1);}finally{process.env.FINANCE_SANDBOX_ENABLED=previous;}
+ assert.equal((await readOwnedDeliveryFacts(db,f.orderId)).binding.orderId,f.orderId);
+});
+it('native delivery facts reject absence of genuine original Rider acceptance without inferring it from assignment',async()=>{
+ const {f}=await declaredPickup(),rollback=new Error('Rollback-only native acceptance removal');
+ await assert.rejects(db.$transaction(async tx=>{
+  const job=await tx.dispatchJob.findUniqueOrThrow({where:{orderId:f.orderId}});
+  const removed=await tx.dispatchEvent.deleteMany({where:{jobId:job.id,action:'RIDER_ACCEPTED_ASSIGNMENT'}});assert.ok(removed.count>0);
+  await assert.rejects(readOwnedDeliveryFacts(tx,f.orderId),RangeError);throw rollback;
+ }),e=>e===rollback);
+ assert.equal((await readOwnedDeliveryFacts(db,f.orderId)).binding.orderId,f.orderId);
+});
+
+it('native delivery facts retain every branch of a four-vendor master after only its first acknowledged pickup',async()=>withPickupAck(async()=>{
+ const f=await custodyFixture(true,'CUSTOMER_DIRECT',{vendors:4}),before=await readOwnedDeliveryFacts(db,f.orderId);
+ assert.equal(before.binding.vendorOrderIds.length,4);assert.equal(before.vendors.length,4);assert.equal(before.pickupCoverage.pickups.length,0);
+ const read=await api(f.merchant,custodyPath(f));assert.equal(read.status,200);assert.equal(read.body.canDeclareHint,true);
+ assert.equal((await api(f.merchant,custodyPath(f),'POST',{protocolVersion:1,expectedVendorVersion:read.body.snapshot.vendorOrderVersion,expectedRouteVersion:read.body.snapshot.routeVersion,confirm:true})).status,201);
+ assert.equal((await api(f.riderUser,ackPath(f),'POST',await ackCommand(f))).status,201);
+ const after=await readOwnedDeliveryFacts(db,f.orderId);assert.deepEqual(after.binding,before.binding);
+ assert.equal(after.vendors.length,4);assert.equal(after.pickupCoverage.pickups.length,1);assert.equal(after.pickupCoverage.pickups[0].vendorOrderId,f.link.vendorOrderId);
+ assert.equal(after.pickupCoverage.allPickupsAcknowledged,false);assert.equal(after.current.allVendorsPickedUp,false);
+ assert.equal(after.current.masterStatus,'PICKING_UP');assert.equal(after.current.nextPlannedDropoffMatches,false);
+ assert.equal(after.deliveryWriteEnabled,false);assert.equal(after.orderCompletionEnabled,false);
+}));
