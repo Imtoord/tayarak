@@ -8,6 +8,7 @@ import { integer, object, text } from '../validation';
 import { assertSandboxFinance } from './gate';
 import { fundingRails, fundingTermsVersion } from './funding-terms';
 import { custodyCairo } from './custody-history';
+import { emitOrderNotice } from '../commerce/order-notices';
 type Db=Prisma.TransactionClient;
 const selection={id:true,actorId:true,vendorOrderId:true,version:true,kind:true,occurredAt:true,vendorOrderVersion:true,routeVersion:true} satisfies Prisma.SandboxCustodyEventSelect;
 type Event=Prisma.SandboxCustodyEventGetPayload<{select:typeof selection}>;
@@ -100,6 +101,7 @@ export class CustodyDeclarations{
     (id,"protocolVersion",version,kind,"orderId","vendorOrderId","merchantBranchId","riderId","riderUserId","assignmentId","assignmentAcceptedAt","routeId","routeVersion","vendorOrderVersion","intentId","actorId","actorRole")
     VALUES (${randomUUID()},1,1,'MERCHANT_DECLARED',${v.orderId},${id},${v.branchId},${r.id},${r.userId},${a.id},${a.acceptedAt},${a.route.id},${routeVersion},${vendorVersion},${i.id},${user.id},'MERCHANT')
     RETURNING id,"actorId","vendorOrderId",version,kind,"occurredAt","vendorOrderVersion","routeVersion"`;
+   await emitOrderNotice(tx,v.orderId,'SANDBOX_MERCHANT_DECLARED',row.id,id);
    return this.dto(row,user);
   }).catch(e=>this.conflict(e));
   await this.scope(this.db,user,id,true);return result;

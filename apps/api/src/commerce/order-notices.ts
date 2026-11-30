@@ -1,12 +1,14 @@
 import { Prisma } from '@prisma/client';
 
-export type OrderNoticeKind = 'ORDER_CREATED' | 'ORDER_CANCELLATION' | 'VENDOR_STATUS' | 'VENDOR_READY' | 'ORDER_ASSIGNED';
+export type OrderNoticeKind = 'ORDER_CREATED' | 'ORDER_CANCELLATION' | 'VENDOR_STATUS' | 'VENDOR_READY' | 'ORDER_ASSIGNED' | 'SANDBOX_MERCHANT_DECLARED' | 'SANDBOX_RIDER_ACKNOWLEDGED';
 export const orderNoticeTitles: Record<OrderNoticeKind, string> = {
   ORDER_CREATED: 'طلب تجريبي جديد اتسجل',
   ORDER_ASSIGNED: 'مندوب قبل طلب تجريبي',
   ORDER_CANCELLATION: 'في طلب إلغاء للطلب بالكامل • محتاج متابعة',
   VENDOR_STATUS: 'في تحديث في تجهيز طلب',
   VENDOR_READY: 'في تحديث جاهزية لمحل في طلب',
+  SANDBOX_MERCHANT_DECLARED: 'اتسجل إعلان تسليم تجريبي من التاجر • راجع سجل الفرع',
+  SANDBOX_RIDER_ACKNOWLEDGED: 'اتسجل تأكيد استلام تجريبي من المندوب • مش تسليم للعميل',
 };
 
 export async function emitOrderNotice(tx: Prisma.TransactionClient, orderId: string, kind: OrderNoticeKind, event: string, vendorOrderId?: string) {

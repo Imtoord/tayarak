@@ -1,6 +1,6 @@
 # طيارك | Tayarak — Codex Starter Repository
 
-**Status:** main `1fadc00` includes Phases1–3, A1/A2, B1/B2 and canonical direct sandbox incoming confirmation through merged PR25. PR26 onward contain stacked review work, including Rider/platform collection, outgoing evidence/receipts and signed-mock posting; see [durable autonomous tracker](docs/AUTONOMOUS_EXECUTION.md) and [machine state](docs/AUTONOMOUS_EXECUTION_STATE.json). Live checkout, real transfers, real device GPS and production rollout remain disabled.
+**Status:** Latest verified main `3ba1d55` includes owner-merged PR10–29 after Phases1–3, A1/A2 and B1/B2. PR30 onward contain stacked review work for sandbox finance, custody, connected clients and local verification; see the [durable execution tracker](docs/AUTONOMOUS_EXECUTION.md) and [exact current machine state](docs/AUTONOMOUS_EXECUTION_STATE.json). These increments do not mean the master plan is complete. Live checkout, real transfers, real device GPS and production rollout remain disabled.
 
 An Egyptian hyperlocal platform starting in **one configurable markaz** (not hard-coded to a particular city), designed to expand to more centers. One customer checkout may include items from **any number of vendors**: restaurants, pharmacies, groceries, bakeries, and others.
 

@@ -11,6 +11,7 @@ import { projectPickupRouteProgress } from '../logistics/pickup-route-progress';
 import { custodyCairo, RiderCustodyHistory, RiderCustodyHistoryModule } from './custody-history';
 import { assertSandboxFinance } from './gate';
 import { fundingRails, fundingTermsVersion } from './funding-terms';
+import { emitOrderNotice } from '../commerce/order-notices';
 
 type Db=Prisma.TransactionClient;
 type Binding=Awaited<ReturnType<RiderCustodyHistory['assertScope']>>;
@@ -93,6 +94,7 @@ export class PickupAcknowledgements {
     (id,"protocolVersion",version,kind,"orderId","vendorOrderId","merchantBranchId","riderId","riderUserId","assignmentId","assignmentAcceptedAt","routeId","routeVersion","vendorOrderVersion","intentId","actorId","actorRole","declarationId","routeBefore","routeAfter","roadMatrix","routeProjectedAt","policyVersion","riderOperationVersion")
     VALUES (${randomUUID()},1,2,'RIDER_ACKNOWLEDGED',${current.v.orderId},${id},${current.v.branchId},${current.r.id},${current.r.userId},${current.a.id},${current.a.acceptedAt},${current.a.route.id},${versions.expectedRouteVersion},${versions.expectedVendorVersion},${current.i.id},${user.id},'RIDER',${current.declaration.id},${JSON.stringify(c.plan)}::jsonb,${JSON.stringify(after)}::jsonb,${JSON.stringify(matrix)}::jsonb,${clock.now},${versions.expectedPolicyVersion},${versions.expectedRiderOperationVersion})
     RETURNING id,"vendorOrderId",version,kind,"occurredAt","declarationId","vendorOrderVersion","routeVersion"`;
+   await emitOrderNotice(tx,current.v.orderId,'SANDBOX_RIDER_ACKNOWLEDGED',row.id,id);
    return this.dto(row);
   }).catch(e=>this.conflict(e));
   await this.scope(this.db,user,id,true);return result;

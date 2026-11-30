@@ -164,15 +164,16 @@ it('keeps raw SQL and ORM operations inside the same interactive transaction aft
 // payment sender is enabled.
 async function custodyFixture(paid=true,mode='CUSTOMER_DIRECT',options={}){
   await db.rider.updateMany({where:{regionId:region.id},data:{online:false}});
-  const f=await fixture();f.command.branches[0].mode=mode;f.command.branches[0].rail=({RIDER_COD:'CASH_ON_DELIVERY',CUSTOMER_DIRECT:'SANDBOX_MANUAL',PLATFORM_MERCHANT:'SANDBOX_PSP',PLATFORM_RIDER:'SANDBOX_PSP'})[mode];
+  const f=await fixture(options.vendors??1);for(const choice of f.command.branches.slice(0,options.vendors??1)){choice.mode=mode;choice.rail=({RIDER_COD:'CASH_ON_DELIVERY',CUSTOMER_DIRECT:'SANDBOX_MANUAL',PLATFORM_MERCHANT:'SANDBOX_PSP',PLATFORM_RIDER:'SANDBOX_PSP'})[mode];}
   const created=await checkout(f);assert.equal(created.status,201,JSON.stringify(created.body));
-  const link=created.body.fundingConsents[0],merchant=await user('MERCHANT');
-  await db.branchMembership.create({data:{userId:merchant.id,branchId:link.branchId}});
-  let version=0;for(const status of ['ACCEPTED','PREPARING','READY']){const r=await api(merchant,`/vendor-orders/${link.vendorOrderId}/status`,'PATCH',{status,expectedVersion:version,reason:'Synthetic custody preparation'});assert.equal(r.status,200,JSON.stringify(r.body));version=r.body.version;}
+  let link=created.body.fundingConsents[0];const merchant=await user('MERCHANT');
+  await db.branchMembership.createMany({data:created.body.fundingConsents.map(child=>({userId:merchant.id,branchId:child.branchId}))});
+  for(const child of created.body.fundingConsents){let version=0;for(const status of ['ACCEPTED','PREPARING','READY']){const r=await api(merchant,`/vendor-orders/${child.vendorOrderId}/status`,'PATCH',{status,expectedVersion:version,reason:'Synthetic custody preparation'});assert.equal(r.status,200,JSON.stringify(r.body));version=r.body.version;}}
   const riderUser=await user('RIDER');
   const profile=await api(admin,'/admin/riders','PUT',{userId:riderUser.id,regionId:region.id,vehicleType:'MOTORCYCLE',status:'ACTIVE',capacityWeightGrams:100000,capacityVolumeCm3:100000,cargoClasses:['GENERAL'],maxOrdersOverride:null,cashLimitPiasters:1000000,expectedVersion:0,reason:'Synthetic custody Rider'});assert.equal(profile.status,200,JSON.stringify(profile.body));
   assert.equal((await api(riderUser,'/rider/availability','POST',{online:true,locationConsent:true})).status,201);assert.equal((await api(riderUser,'/rider/location','POST',{latitude:27,longitude:31})).status,201);
   const job=await api(admin,`/admin/dispatch/orders/${created.body.id}/match`,'POST',{reason:'Synthetic custody matching'});assert.equal(job.status,201,JSON.stringify(job.body));const offer=job.body.offers.find(o=>o.riderId===profile.body.id&&o.state==='OFFERED');assert.ok(offer,JSON.stringify(job.body));assert.equal((await api(riderUser,`/dispatch/offers/${offer.id}/accept`,'POST',{})).status,201);
+  if(options.vendors>1){const assigned=await db.dispatchAssignment.findUniqueOrThrow({where:{orderId:created.body.id},include:{route:true}});link=created.body.fundingConsents.find(child=>child.vendorOrderId===assigned.route.plan.stops[0].vendorOrderId);assert.ok(link,'Fixture must use the server-selected first pickup');}
   process.env.FINANCE_SANDBOX_MOCK_PROVIDER_ENABLED='true';process.env.FINANCE_SANDBOX_MOCK_HMAC_KEY=randomBytes(32).toString('hex');
   let collector;
   if(mode.startsWith('PLATFORM_')){collector=await user('FINANCE');await db.regionMembership.create({data:{userId:collector.id,regionId:region.id}});}
@@ -764,4 +765,95 @@ it('custody client contracts include bounded Cairo display times alongside nativ
  const ack=await api(f.riderUser,ackPath(f),'POST',await ackCommand(f));assert.equal(ack.status,201);const history=await api(f.riderUser,historyPath(f));assert.equal(history.status,200);
  for(const row of [declared.body,ack.body,...history.body.custody.events]){assert.equal(new Date(row.occurredAt).toISOString(),row.occurredAt);assert.equal(typeof row.occurredAtCairo,'string');assert.ok(row.occurredAtCairo.trim().length>0&&row.occurredAtCairo.length<200);assert.notEqual(row.occurredAtCairo,row.occurredAt);}
  assert.equal(typeof history.body.snapshotAtCairo,'string');assert.ok(history.body.snapshotAtCairo.length>0&&history.body.snapshotAtCairo.length<200);assert.equal(history.body.financialMovement,false);
+}));
+
+const custodyNoticeKinds = ['SANDBOX_MERCHANT_DECLARED','SANDBOX_RIDER_ACKNOWLEDGED'];
+const custodyNotices = orderId => db.chatNotice.findMany({where:{orderId,kind:{in:custodyNoticeKinds}},orderBy:[{kind:'asc'},{recipientId:'asc'}]});
+async function custodyNoticeRecipients(f) {
+ const members=await db.branchMembership.findMany({where:{branchId:f.link.branchId,user:{role:'MERCHANT',isActive:true}},select:{userId:true}});
+ return [f.buyer.id,f.riderUser.id,...members.map(m=>m.userId)].sort();
+}
+async function withCustodyNotices(work) {
+ const previous = Object.fromEntries(['CHAT_SANDBOX_ENABLED','SANDBOX_CUSTODY_DECLARATIONS_ENABLED'].map(k=>[k,process.env[k]]));
+ process.env.CHAT_SANDBOX_ENABLED='true';process.env.SANDBOX_CUSTODY_DECLARATIONS_ENABLED='true';
+ try {return await withPickupAck(work);} finally {for(const [k,v] of Object.entries(previous)){if(v===undefined)delete process.env[k];else process.env[k]=v;}}
+}
+it('custody notices atomically fan out only to the exact branch and participants with redacted titles and exact replay',async()=>withCustodyNotices(async()=>{
+ const f=await custodyFixture(true,'CUSTOMER_DIRECT',{vendors:2}),colleague=await user('MERCHANT'),foreignMerchant=await user('MERCHANT'),sibling=await db.vendorOrder.findFirstOrThrow({where:{orderId:f.orderId,id:{not:f.link.vendorOrderId}}});
+ await db.branchMembership.createMany({data:[{userId:colleague.id,branchId:f.link.branchId},{userId:foreignMerchant.id,branchId:sibling.branchId}]});
+ const principals=[f.buyer,f.merchant,colleague,f.riderUser],expected=await custodyNoticeRecipients(f);
+ assert.ok(expected.includes(colleague.id));assert.equal(expected.includes(foreignMerchant.id),false);
+ const money=await Promise.all([db.sandboxFundingTransfer.count(),db.sandboxFinancialJournal.count(),db.sandboxFundingExecutionAttempt.count()]);
+ const prerequisite=await api(f.merchant,custodyPath(f));assert.equal(prerequisite.status,200);assert.equal(prerequisite.body.canDeclareHint,true,JSON.stringify(prerequisite.body.holds));
+ const declarationKey=randomUUID(),declarationCommand=declarationBody(f),declared=await api(f.merchant,custodyPath(f),'POST',declarationCommand,declarationKey);
+ assert.equal(declared.status,201,JSON.stringify(declared.body));
+ assert.deepEqual((await custodyNotices(f.orderId)).map(n=>n.recipientId).sort(),expected);
+ assert.deepEqual((await api(f.merchant,custodyPath(f),'POST',declarationCommand,declarationKey)).body,declared.body);
+ const acknowledgementKey=randomUUID(),command=await ackCommand(f),ack=await api(f.riderUser,ackPath(f),'POST',command,acknowledgementKey);
+ assert.equal(ack.status,201,JSON.stringify(ack.body));
+ assert.deepEqual((await api(f.riderUser,ackPath(f),'POST',command,acknowledgementKey)).body,ack.body);
+ const rows=await custodyNotices(f.orderId);assert.equal(rows.length,2*expected.length);
+ for(const [index,kind] of custodyNoticeKinds.entries()) {
+  const matching=rows.filter(n=>n.kind===kind);assert.deepEqual(matching.map(n=>n.recipientId).sort(),expected);
+  for(const n of matching){assert.equal(n.messageId,`event:${index===0?declared.body.id:ack.body.id}:${n.recipientId===f.buyer.id?'customer':n.recipientId===f.riderUser.id?'rider':`vendor:${f.link.vendorOrderId}`}`);assert.equal(n.channel,n.recipientId===f.buyer.id?'order':n.recipientId===f.riderUser.id?'route':f.link.vendorOrderId);}
+ }
+ for(const actor of principals) {
+  const page=await api(actor,'/notifications');assert.equal(page.status,200);
+  const notices=page.body.items.filter(n=>custodyNoticeKinds.includes(n.kind));assert.equal(notices.length,2);
+  for(const n of notices){assert.deepEqual(Object.keys(n).sort(),['id','kind','resourceType','title','orderId','channel','read','createdAt','isSandbox'].sort());assert.equal(n.isSandbox,true);assert.match(n.title,/تجريبي/);assert.equal(n.resourceType,actor.id===f.buyer.id?'ORDER':actor.id===f.riderUser.id?'RIDER_ROUTE':'VENDOR_ORDER');assert.ok(!JSON.stringify(n).includes('Synthetic checkout destination'));}
+  assert.equal((await api(actor,`/notifications/${notices[0].id}/read`,'POST',{})).status,201);
+  assert.equal((await api(actor,`/notifications/${notices[0].id}/read`,'POST',{})).status,201);
+ }
+ assert.equal((await api(foreignMerchant,'/notifications')).body.items.some(n=>custodyNoticeKinds.includes(n.kind)),false);assert.equal(rows.some(n=>n.channel===sibling.id||n.recipientId===foreignMerchant.id),false);
+ assert.deepEqual(await Promise.all([db.sandboxFundingTransfer.count(),db.sandboxFinancialJournal.count(),db.sandboxFundingExecutionAttempt.count()]),money);
+ assert.equal(await db.sandboxCustodyEvent.count({where:{orderId:f.orderId}}),2);
+}));
+it('custody notice transaction failure rolls back both declarations and pickup route effects without consuming a retry key',async()=>withCustodyNotices(async()=>{
+ const {CustodyDeclarations}=await import('../dist/finance/custody-declarations.js'),{PickupAcknowledgements}=await import('../dist/finance/pickup-acknowledgements.js');
+ const f=await custodyFixture(),recipients=await custodyNoticeRecipients(f);
+ const state=async()=>({events:await db.sandboxCustodyEvent.findMany({where:{orderId:f.orderId}}),notices:await custodyNotices(f.orderId),vendor:await db.vendorOrder.findUniqueOrThrow({where:{id:f.link.vendorOrderId}}),master:await db.order.findUniqueOrThrow({where:{id:f.orderId}}),route:await db.dispatchRoute.findUniqueOrThrow({where:{id:f.data.routeId}}),rider:await db.rider.findUniqueOrThrow({where:{id:f.riderId}})});
+ for(const kind of ['declaration','acknowledgement']) {
+  const actor=kind==='declaration'?f.merchant:f.riderUser,path=kind==='declaration'?custodyPath(f):ackPath(f),command=kind==='declaration'?declarationBody(f):await ackCommand(f),key=randomUUID();
+  const mutations=app.get(kind==='declaration'?CustodyDeclarations:PickupAcknowledgements).mutations,original=mutations.run,before=await state();
+  mutations.run=async function(...args){const work=args[4];args[4]=async tx=>{const result=await work(tx);assert.ok(await tx.chatNotice.count({where:{orderId:f.orderId,kind:custodyNoticeKinds[kind==='declaration'?0:1]}})>0);throw new Error('Synthetic failure after transactional custody notices');};return original.apply(this,args);};
+  try {assert.equal((await api(actor,path,'POST',command,key)).status,500);} finally {mutations.run=original;}
+  assert.deepEqual(await state(),before);assert.equal(await db.mutationReceipt.count({where:{actorId:actor.id,key}}),0);
+  assert.equal((await api(actor,path,'POST',command,key)).status,201);
+ }
+ const notices=await custodyNotices(f.orderId);assert.equal(notices.length,2*recipients.length);
+ for(const kind of custodyNoticeKinds)assert.deepEqual(notices.filter(n=>n.kind===kind).map(n=>n.recipientId).sort(),recipients);
+ assert.equal(await db.sandboxCustodyEvent.count({where:{orderId:f.orderId}}),2);
+}));
+it('custody notices recheck current role and branch membership and never expose a foreign or expired notice',async()=>withCustodyNotices(async()=>{
+ const f=await custodyFixture();assert.equal((await api(f.merchant,custodyPath(f),'POST',declarationBody(f))).status,201);
+ const rows=await custodyNotices(f.orderId),merchantNotice=rows.find(n=>n.recipientId===f.merchant.id),riderNotice=rows.find(n=>n.recipientId===f.riderUser.id),buyerNotice=rows.find(n=>n.recipientId===f.buyer.id),outsider=await user();
+ assert.equal((await api(outsider,`/notifications/${merchantNotice.id}/read`,'POST',{})).status,404);
+ await db.branchMembership.delete({where:{userId_branchId:{userId:f.merchant.id,branchId:f.link.branchId}}});
+ try {assert.equal((await api(f.merchant,'/notifications')).body.items.some(n=>n.id===merchantNotice.id),false);assert.equal((await api(f.merchant,`/notifications/${merchantNotice.id}/read`,'POST',{})).status,404);} finally {await db.branchMembership.create({data:{userId:f.merchant.id,branchId:f.link.branchId}});}
+ for(const [actor,notice] of [[f.riderUser,riderNotice],[f.buyer,buyerNotice]]) {
+  await db.user.update({where:{id:actor.id},data:{role:'SUPPORT'}});
+  try {assert.equal((await api(actor,'/notifications')).body.items.some(n=>n.id===notice.id),false);assert.equal((await api(actor,`/notifications/${notice.id}/read`,'POST',{})).status,404);} finally {await db.user.update({where:{id:actor.id},data:{role:actor.role}});}
+ }
+ await db.chatNotice.update({where:{id:merchantNotice.id},data:{createdAt:new Date(Date.now()-25*3600000)}});
+ assert.equal((await api(f.merchant,'/notifications')).body.items.some(n=>n.id===merchantNotice.id),false);assert.equal((await api(f.merchant,`/notifications/${merchantNotice.id}/read`,'POST',{})).status,404);
+ assert.equal(await db.sandboxCustodyEvent.count({where:{orderId:f.orderId}}),1);
+}));
+it('custody notices remain independently default-off and do not backfill on replay or emit for rejected commands',async()=>withCustodyNotices(async()=>{
+ process.env.CHAT_SANDBOX_ENABLED='false';const f=await custodyFixture(),key=randomUUID(),command=declarationBody(f);
+ assert.equal((await api(f.merchant,custodyPath(f),'POST',{...command,expectedVendorVersion:command.expectedVendorVersion+1})).status,409);assert.equal((await custodyNotices(f.orderId)).length,0);
+ const declared=await api(f.merchant,custodyPath(f),'POST',command,key);assert.equal(declared.status,201);
+ process.env.CHAT_SANDBOX_ENABLED='true';assert.deepEqual((await api(f.merchant,custodyPath(f),'POST',command,key)).body,declared.body);assert.equal((await custodyNotices(f.orderId)).length,0);
+ process.env.CHAT_SANDBOX_ENABLED='false';const ackBody=await ackCommand(f),ackKey=randomUUID(),ack=await api(f.riderUser,ackPath(f),'POST',ackBody,ackKey);assert.equal(ack.status,201);
+ process.env.CHAT_SANDBOX_ENABLED='true';assert.deepEqual((await api(f.riderUser,ackPath(f),'POST',ackBody,ackKey)).body,ack.body);assert.equal((await custodyNotices(f.orderId)).length,0);
+ assert.equal(await db.sandboxCustodyEvent.count({where:{orderId:f.orderId}}),2);
+}));
+it('custody notices survive a committed uncertain503 once and exact retry never repeats the event fan-out',async()=>withCustodyNotices(async()=>{
+ const {CustodyDeclarations}=await import('../dist/finance/custody-declarations.js'),{PickupAcknowledgements}=await import('../dist/finance/pickup-acknowledgements.js'),f=await custodyFixture(),recipients=await custodyNoticeRecipients(f);
+ for(const [index,kind] of ['declaration','acknowledgement'].entries()) {
+  const actor=index===0?f.merchant:f.riderUser,path=index===0?custodyPath(f):ackPath(f),command=index===0?declarationBody(f):await ackCommand(f),key=randomUUID(),mutations=app.get(index===0?CustodyDeclarations:PickupAcknowledgements).mutations,original=mutations.run;
+  mutations.run=async function(...args){const result=await original.apply(this,args);process.env.FINANCE_SANDBOX_WRITES_ENABLED='false';return result;};
+  try {const uncertain=await api(actor,path,'POST',command,key);assert.equal(uncertain.status,503);assert.equal(uncertain.body.id,undefined);} finally {mutations.run=original;process.env.FINANCE_SANDBOX_WRITES_ENABLED='true';}
+  const notices=await custodyNotices(f.orderId);assert.equal(notices.length,(index+1)*recipients.length);assert.equal(await db.sandboxCustodyEvent.count({where:{orderId:f.orderId}}),index+1);
+  const receipt=await db.mutationReceipt.findUniqueOrThrow({where:{actorId_key:{actorId:actor.id,key}}}),retry=await api(actor,path,'POST',command,key);assert.equal(retry.status,201);assert.deepEqual(retry.body,receipt.result);assert.deepEqual(await custodyNotices(f.orderId),notices);
+ }
 }));
