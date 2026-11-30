@@ -920,3 +920,46 @@ it('custody discovery binds current reader authority to its final single query a
  try {const response=await api(f.riderUser,custodyTargetsPath);assert.equal(response.status,503);assert.equal(response.body.items,undefined);}finally{service.$queryRaw=original;process.env.SANDBOX_CUSTODY_HISTORY_ENABLED='true';}
  assert.equal((await api(f.riderUser,custodyTargetsPath)).body.items.length,1);
 }));
+
+it('bulk truncation cannot erase owned custody or canonical financial evidence even through CASCADE',async()=>{
+ const {f,data}=await declaredPickup();await db.sandboxCustodyEvent.create({data});
+ const counts=()=>Promise.all([db.sandboxCustodyEvent.count(),db.sandboxFundingTransfer.count(),db.sandboxFundingConfirmation.count(),db.sandboxFinancialJournal.count(),db.sandboxFinancialLine.count()]);
+ const before=await counts();assert.ok(before[0]>=2&&before[1]>0);
+ for(const sql of ['TRUNCATE TABLE "SandboxCustodyEvent"','TRUNCATE TABLE "SandboxFundingTransfer" CASCADE','TRUNCATE TABLE "Order" CASCADE']){
+  const rollback=new Error('Rollback-only owned truncation probe');let truncated=false,rejection;
+  try{await db.$transaction(async tx=>{
+   const [scope]=await tx.$queryRaw`SELECT sandbox_custody_owned_schema() AS owned`;assert.equal(scope.owned,true);
+   await tx.$executeRawUnsafe(sql);truncated=true;throw rollback;
+  });}catch(e){if(e!==rollback)rejection=e;}
+  assert.deepEqual(await counts(),before,'The probe must never durably erase fixture evidence');
+  assert.equal(truncated,false,'Bulk truncation bypassed append-only row protection');
+  assert.equal(rejection?.meta?.code,'P0001');assert.match(rejection.message,/Bulk truncation of protected sandbox table/);
+ }
+});
+
+const protectedSandboxTables=['SandboxFundingIntent','SandboxFundingConsent','SandboxFundingTransfer','SandboxFinancialJournal','SandboxFinancialLine','SandboxFundingClaim','SandboxFundingClaimEvent','SandboxFundingAcknowledgement','SandboxFundingConfirmation','SandboxFundingInstruction','SandboxFundingInstructionEvent','SandboxFundingExecutionAttempt','SandboxFundingOutgoingObservation','SandboxFundingOutgoingConflict','SandboxFundingBeneficiaryAcknowledgement','SandboxFinanceMutationFence','SandboxFundingOutgoingReceipt','SandboxFinanceReviewEvent','SandboxCustodyEvent'];
+it('bulk truncation guards protect all nineteen evidence/control tables including empty tables without a cleanup exception',async()=>{
+ const counts=()=>Promise.all(protectedSandboxTables.map(name=>db[name[0].toLowerCase()+name.slice(1)].count())),before=await counts();
+ for(const name of protectedSandboxTables){
+  assert.match(name,/^Sandbox[A-Za-z]+$/);const rollback=new Error('Rollback-only known owned-table probe');
+  await assert.rejects(db.$transaction(async tx=>{
+   const [scope]=await tx.$queryRaw`SELECT sandbox_custody_owned_schema() AS owned`;assert.equal(scope.owned,true);
+   await tx.$executeRawUnsafe(`TRUNCATE TABLE "${name}" CASCADE`);throw rollback;
+  }),e=>e!==rollback&&e.meta?.code==='P0001'&&e.message.includes('Bulk truncation of protected sandbox table'));
+ }
+ assert.deepEqual(await counts(),before);
+});
+it('bulk truncation guards are enabled on every protected table in both ordinary public schemas and the owned fixture',async()=>{
+ const check=async(client,expectedSchema)=>{
+  const [scope]=await client.$queryRaw`SELECT current_schema() AS schema`;assert.equal(scope.schema,expectedSchema);
+  const rows=await client.$queryRaw`SELECT c.relname AS name,t.tgenabled AS enabled,p.prosecdef AS elevated FROM pg_trigger t
+   JOIN pg_class c ON c.oid=t.tgrelid JOIN pg_namespace n ON n.oid=c.relnamespace JOIN pg_proc p ON p.oid=t.tgfoid
+   WHERE n.nspname=current_schema() AND p.pronamespace=n.oid AND t.tgname='sandbox_bulk_truncate_guard' AND p.proname='sandbox_bulk_truncate_guard' AND NOT t.tgisinternal`;
+  assert.deepEqual(rows.map(r=>r.name).sort(),[...protectedSandboxTables].sort());assert.ok(rows.every(r=>r.enabled==='O'&&r.elevated===false));
+ };
+ await check(db,lab.schema);
+ for(const url of [saved.DATABASE_URL,process.env.TEST_DATABASE_URL]){
+  const target=new URL(url);assert.ok(['localhost','127.0.0.1'].includes(target.hostname));const publicDb=new PrismaClient({datasourceUrl:url});
+  try{await check(publicDb,'public');}finally{await publicDb.$disconnect();}
+ }
+});

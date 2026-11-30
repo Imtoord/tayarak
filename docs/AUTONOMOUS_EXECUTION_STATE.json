@@ -1,7 +1,7 @@
 {
   "last_verified_main_sha": "3ba1d55c3314c418be307af68eb17352b65b5c4c",
-  "active_phase": "D3t unused ordered whole-master dropoff progression",
-  "active_task": "D3t published PR67 above PR66 checkpoint7bd9c91, source5cbcb2b. D3t2026-11-30: unused ordered complete-master dropoff projection shares full native master/vendor/cargo/road validation with current pickup wrapper. Existing pickup signature/output/no-write markers retained; new dropoff requires exact next OUT_FOR_DELIVERY master/all vendors PICKED_UP/current readiness-deadline/no cancellation-freeze, preserves every sibling stop/cargo/order/quoted fee, subtracts only target full cargo, recomputes forward asymmetric fresh road ETAs, supports explicit zero-leg empty last route without an invented trip. All new delivery/physical/order-completion/financial/live flags false; only tests call new wrapper.18 new cases plus20 original pickup cases pass (38 focused). First37/38 used old compiled artifact missing added target-readiness guard; confirmed source/dist difference, rebuilt and38 pass without weakened assertion.509 fresh Node tests (448API/PostgreSQL+8domain+51web+2tool),0fail/skip; API566268ms. Current owned pickup HTTP/atomic native financial/route/cargo concurrency regressions all pass through shared helper. Latest API build/workspace lint/repo/diff/staged-secret checks pass.34 applied migrations/all5 stored-index-worktree hashes unchanged; new scopes cleaned/public19 financial-control-custody tables zero eachDB; prior interrupted schema1 retained for ownership recovery, no global scratch0 claim. No new schema/model/dependency/client/default/operational-delivery/provider or monetary effect. Same-day unchanged D3r98 Flutter tests/analyzers/lockedpub/format/bothJS builds/two inspected widget renders/audit0+OSV66 clean with14SDK-path exclusions reused, not repeated;607 cumulative distinct tests. D3r102 public Next/API checks are earlier default-off-surface evidence, not a new D3t runtime execution; no changed public controllers/Next source. New browser/actualWasm/Android-Windows native/LinuxCI/live-provider/real delivery-financial operations unexecuted; SDK/Visual Studio C++ absent per D3r doctor. Prior browser approval denial respected, no workaround. Fresh main fetch remains3ba1d55; last owner-confirmed Actions billing block separate from local passes, required CI before owner merge. No manual CI rerun/check bypass/billing-spend/merge/deploy. No new credential required; proof/delegate/returns/refund-fee/legal/provider/production launch gates remain owner decisions. Next nonce-owned immutable delivery statements and native binding/coverage invariants, before separately reviewed operational route/status/API effects, then returns/recovery/fees/settlement/C–G; master incomplete.",
+  "active_phase": "D3u sandbox TRUNCATE and migration-byte integrity repair locally verified; publication pending",
+  "active_task": "D3u: reproduced ordinary TRUNCATE bypass inside rollback-only owned scope, fixed forward35 always-reject security-invoker statement guards on19 sandbox evidence/control/custody tables incl empty/CASCADE;3 new PostgreSQL cases pass.512 fresh root tests451API+8domain+51web+2tool,0fail/skip; API520273ms. Additional5 owned lifecycle cases pass after exact35 stored/source checksum assertions added. Expanded audit found20 earlier CRLF applied working bytes matching both public DBs but LF Git variants; pinned -text and staged exact deployed bytes, no local applied SQL/database metadata rewritten; all35 index/worktree/dev/test hashes now match. API build/lint/repo/fresh prod audit0/102 actual current Next/API checks pass. All new scopes and task servers closed/public19 counts zero; old interrupted test schema1 retained at prior migration level, no adoption/upgrade/global-scratch0 claim. Unchanged D3r98 Flutter tests/analyzers/bothJS builds and OSV scan reused, not rerun;610 cumulative distinct. Android/Windows toolchains unavailable, new browser/actualWasm/LinuxCI/live operations unexecuted; prior browser denial respected. Main remains3ba1d55. Last owner-confirmed Actions billing blocker separate; no manual CI rerun/billing-spend/security bypass/merge/deploy/real transaction. External-environment historical checksum audit required before rollout; least privilege/proof/returns/fees/legal/provider/production approvals remain closed. Master incomplete; next D3v nonce-owned immutable delivery statement storage before operational effects/API.",
   "completed_tasks": [
     "Phases 1-3",
     "A1 reference-based apps and demo maps",
@@ -66,7 +66,8 @@
     "D3q redacted transactional Merchant-declaration/original-Rider-ACK in-app notices;5new/474fresh Node tests/101running checks/API build/lint/hash/owned cleanup pass.568 cumulative with unchanged D3p94 native tests. Initial shared-member/authoritative-first-stop fixture assumptions corrected without weakening guards. No live or external delivery enabled; master incomplete.",
     "D3r scoped historical custody discovery plus typed30-branch read-only Rider picker/book;4API+4native new cases,576 fresh tests/102 running checks/all3 analyzers/API+bothJS builds/security/34 hashes/owned cleanup pass. Two real-font local widget captures inspected; browser/device/actualWasm not executed. Prior interrupted schema retained and master incomplete.",
     "D3s unused pure independent Rider/customer delivery statement and whole-master native pickup coverage contract;13new/491fresh Node tests/API build/lint/34 hash integrity/new-owned cleanup pass;589 cumulative with unchanged D3r native98.130000 branch unit case passes without argument count cap; all write/physical/financial/fee/commission flags false. Master incomplete.",
-    "D3t unused ordered whole-master dropoff projection with exact full cargo/sibling/road coverage and explicit empty route; legacy pickup wrapper output preserved.18new/38focused/509fresh Node tests/API build/lint/34 migration hashes/new-owned cleanup pass;607 cumulative with unchanged D3r native98. No delivery/storage/API/financial/default activation; master incomplete."
+    "D3t unused ordered whole-master dropoff projection with exact full cargo/sibling/road coverage and explicit empty route; legacy pickup wrapper output preserved.18new/38focused/509fresh Node tests/API build/lint/34 migration hashes/new-owned cleanup pass;607 cumulative with unchanged D3r native98. No delivery/storage/API/financial/default activation; master incomplete.",
+    "D3u: reproduced ordinary TRUNCATE bypass inside rollback-only owned scope, fixed forward35 always-reject security-invoker statement guards on19 sandbox evidence/control/custody tables incl empty/CASCADE;3 new PostgreSQL cases pass.512 fresh root tests451API+8domain+51web+2tool,0fail/skip; API520273ms. Additional5 owned lifecycle cases pass after exact35 stored/source checksum assertions added. Expanded audit found20 earlier CRLF applied working bytes matching both public DBs but LF Git variants; pinned -text and staged exact deployed bytes, no local applied SQL/database metadata rewritten; all35 index/worktree/dev/test hashes now match. API build/lint/repo/fresh prod audit0/102 actual current Next/API checks pass. All new scopes and task servers closed/public19 counts zero; old interrupted test schema1 retained at prior migration level, no adoption/upgrade/global-scratch0 claim. Unchanged D3r98 Flutter tests/analyzers/bothJS builds and OSV scan reused, not rerun;610 cumulative distinct. Android/Windows toolchains unavailable, new browser/actualWasm/LinuxCI/live operations unexecuted; prior browser denial respected. Main remains3ba1d55. Last owner-confirmed Actions billing blocker separate; no manual CI rerun/billing-spend/security bypass/merge/deploy/real transaction. External-environment historical checksum audit required before rollout; least privilege/proof/returns/fees/legal/provider/production approvals remain closed. Master incomplete; next D3v nonce-owned immutable delivery statement storage before operational effects/API."
   ],
   "pending_tasks": [
     {
@@ -107,7 +108,7 @@
     "GitHub Actions jobs not started: account payment/spending-limit issue reconfirmed on PR54 headf4b0669/check138174906578; owner Billing & plans action required, no settings changed"
   ],
   "last_completed_commit": "5cbcb2bf8b439e05c2869433da4a0a7b4aecc09d",
-  "active_branch": "codex/d3t-delivery-route-progress",
+  "active_branch": "codex/d3u-immutable-truncate-guards",
   "open_pull_requests": [
     {
       "number": 30,
@@ -929,7 +930,7 @@
       "evidence": "D3t2026-11-30: unused ordered complete-master dropoff projection shares full native master/vendor/cargo/road validation with current pickup wrapper. Existing pickup signature/output/no-write markers retained; new dropoff requires exact next OUT_FOR_DELIVERY master/all vendors PICKED_UP/current readiness-deadline/no cancellation-freeze, preserves every sibling stop/cargo/order/quoted fee, subtracts only target full cargo, recomputes forward asymmetric fresh road ETAs, supports explicit zero-leg empty last route without an invented trip. All new delivery/physical/order-completion/financial/live flags false; only tests call new wrapper.18 new cases plus20 original pickup cases pass (38 focused). First37/38 used old compiled artifact missing added target-readiness guard; confirmed source/dist difference, rebuilt and38 pass without weakened assertion.509 fresh Node tests (448API/PostgreSQL+8domain+51web+2tool),0fail/skip; API566268ms. Current owned pickup HTTP/atomic native financial/route/cargo concurrency regressions all pass through shared helper. Latest API build/workspace lint/repo/diff/staged-secret checks pass.34 applied migrations/all5 stored-index-worktree hashes unchanged; new scopes cleaned/public19 financial-control-custody tables zero eachDB; prior interrupted schema1 retained for ownership recovery, no global scratch0 claim. No new schema/model/dependency/client/default/operational-delivery/provider or monetary effect. Same-day unchanged D3r98 Flutter tests/analyzers/lockedpub/format/bothJS builds/two inspected widget renders/audit0+OSV66 clean with14SDK-path exclusions reused, not repeated;607 cumulative distinct tests. D3r102 public Next/API checks are earlier default-off-surface evidence, not a new D3t runtime execution; no changed public controllers/Next source. New browser/actualWasm/Android-Windows native/LinuxCI/live-provider/real delivery-financial operations unexecuted; SDK/Visual Studio C++ absent per D3r doctor. Prior browser approval denial respected, no workaround. Fresh main fetch remains3ba1d55; last owner-confirmed Actions billing block separate from local passes, required CI before owner merge. No manual CI rerun/check bypass/billing-spend/merge/deploy. No new credential required; proof/delegate/returns/refund-fee/legal/provider/production launch gates remain owner decisions. Next nonce-owned immutable delivery statements and native binding/coverage invariants, before separately reviewed operational route/status/API effects, then returns/recovery/fees/settlement/C–G; master incomplete."
     }
   },
-  "next_action": "Keep PR67 above PR66, then inspect native guards and design nonce-owned immutable delivery statement storage with exact original customer/Rider/all-vendor ACK coverage, trusted DB clock and all-mode binding fences. Statement storage must not enable operational delivery, retire routes/assignments, move money or recognize fees. Forward migration only, preserve existing applied34 hashes and old orphan ownership boundary. Separate later reviewed native effects/current scoped APIs, then returns/recovery/fees/settlement/C–G. No browser workaround, CI reruns/billing-spend/merge/deploy/live operations.",
+  "next_action": "Publish D3u above PR67; then D3v nonce-owned immutable delivery statement storage/native invariants, before separately reviewed operational effects/API. Preserve35 exact bytes and old orphan ownership. No live operations/CI rerun/billing-spend/merge/deploy.",
   "last_checkpoint_utc": "2026-11-30T21:31:21.413783+00:00",
   "failed_tests": [
     {
@@ -1135,9 +1136,9 @@
   "live_financial_transfers": false,
   "production_deploy": false,
   "automatic_merge": false,
-  "next_branch": "codex/d3u-delivery-statement-storage",
-  "updated_at": "2026-11-30T21:31:21.413783+00:00",
-  "review_branch": "codex/d3t-delivery-route-progress",
+  "next_branch": "codex/d3v-delivery-statement-storage",
+  "updated_at": "2026-11-30T22:07:07.940056+00:00",
+  "review_branch": "codex/d3u-immutable-truncate-guards",
   "merged_pull_requests_verified": [
     10,
     11,
@@ -1738,9 +1739,30 @@
       "prior_interrupted_schemas_retained": 1,
       "root_log": ".local/d3t-root-tests.log",
       "evidence": "D3t2026-11-30: unused ordered complete-master dropoff projection shares full native master/vendor/cargo/road validation with current pickup wrapper. Existing pickup signature/output/no-write markers retained; new dropoff requires exact next OUT_FOR_DELIVERY master/all vendors PICKED_UP/current readiness-deadline/no cancellation-freeze, preserves every sibling stop/cargo/order/quoted fee, subtracts only target full cargo, recomputes forward asymmetric fresh road ETAs, supports explicit zero-leg empty last route without an invented trip. All new delivery/physical/order-completion/financial/live flags false; only tests call new wrapper.18 new cases plus20 original pickup cases pass (38 focused). First37/38 used old compiled artifact missing added target-readiness guard; confirmed source/dist difference, rebuilt and38 pass without weakened assertion.509 fresh Node tests (448API/PostgreSQL+8domain+51web+2tool),0fail/skip; API566268ms. Current owned pickup HTTP/atomic native financial/route/cargo concurrency regressions all pass through shared helper. Latest API build/workspace lint/repo/diff/staged-secret checks pass.34 applied migrations/all5 stored-index-worktree hashes unchanged; new scopes cleaned/public19 financial-control-custody tables zero eachDB; prior interrupted schema1 retained for ownership recovery, no global scratch0 claim. No new schema/model/dependency/client/default/operational-delivery/provider or monetary effect. Same-day unchanged D3r98 Flutter tests/analyzers/lockedpub/format/bothJS builds/two inspected widget renders/audit0+OSV66 clean with14SDK-path exclusions reused, not repeated;607 cumulative distinct tests. D3r102 public Next/API checks are earlier default-off-surface evidence, not a new D3t runtime execution; no changed public controllers/Next source. New browser/actualWasm/Android-Windows native/LinuxCI/live-provider/real delivery-financial operations unexecuted; SDK/Visual Studio C++ absent per D3r doctor. Prior browser approval denial respected, no workaround. Fresh main fetch remains3ba1d55; last owner-confirmed Actions billing block separate from local passes, required CI before owner merge. No manual CI rerun/check bypass/billing-spend/merge/deploy. No new credential required; proof/delegate/returns/refund-fee/legal/provider/production launch gates remain owner decisions. Next nonce-owned immutable delivery statements and native binding/coverage invariants, before separately reviewed operational route/status/API effects, then returns/recovery/fees/settlement/C–G; master incomplete."
+    },
+    "d3u": {
+      "phase": "D3u sandbox immutable bulk-truncation and historical checksum integrity",
+      "verified_on": "2026-12-01",
+      "api": 451,
+      "domain": 8,
+      "web": 51,
+      "tool_security": 2,
+      "root_total": 512,
+      "new_api_cases": 3,
+      "owned_checksums_rerun": 5,
+      "running_public_next_api": 102,
+      "migrations": 35,
+      "all_migration_checksums_verified": 35,
+      "historical_crlf_git_pins": 20,
+      "prior_same_source_flutter": 98,
+      "cumulative_distinct": 610,
+      "new_scratch_schemas": 0,
+      "prior_interrupted_schemas_retained": 1,
+      "root_log": ".local/d3u-root-tests.log",
+      "evidence": "D3u: reproduced ordinary TRUNCATE bypass inside rollback-only owned scope, fixed forward35 always-reject security-invoker statement guards on19 sandbox evidence/control/custody tables incl empty/CASCADE;3 new PostgreSQL cases pass.512 fresh root tests451API+8domain+51web+2tool,0fail/skip; API520273ms. Additional5 owned lifecycle cases pass after exact35 stored/source checksum assertions added. Expanded audit found20 earlier CRLF applied working bytes matching both public DBs but LF Git variants; pinned -text and staged exact deployed bytes, no local applied SQL/database metadata rewritten; all35 index/worktree/dev/test hashes now match. API build/lint/repo/fresh prod audit0/102 actual current Next/API checks pass. All new scopes and task servers closed/public19 counts zero; old interrupted test schema1 retained at prior migration level, no adoption/upgrade/global-scratch0 claim. Unchanged D3r98 Flutter tests/analyzers/bothJS builds and OSV scan reused, not rerun;610 cumulative distinct. Android/Windows toolchains unavailable, new browser/actualWasm/LinuxCI/live operations unexecuted; prior browser denial respected. Main remains3ba1d55. Last owner-confirmed Actions billing blocker separate; no manual CI rerun/billing-spend/security bypass/merge/deploy/real transaction. External-environment historical checksum audit required before rollout; least privilege/proof/returns/fees/legal/provider/production approvals remain closed. Master incomplete; next D3v nonce-owned immutable delivery statement storage before operational effects/API."
     }
   },
-  "schema_migrations_applied_local": 34,
+  "schema_migrations_applied_local": 35,
   "migration_30_31_sha256": {
     "20261123004000_sandbox_custody_declarations": "4293c9d4075e3be2861d91455680ca3425b6205f7b4a74aedf1427e6dc4663b3",
     "20261123005000_custody_transaction_time_default": "a8a750e04446243aab602fd3af964dc4d2ddbcbbc15028c38092b66fbe66d03f"
@@ -1751,5 +1773,8 @@
   },
   "migration_34_sha256": {
     "20261124003000_accepted_item_set_fences": "e2aeee9e85f5aeb692c6f74d181a705aef01590f7c8c81ec39ae93a98833e800"
+  },
+  "migration_35_sha256": {
+    "20261130001000_sandbox_bulk_truncate_guards": "b0e1b9cd0ff6868486305d0b2119248046e8ee0765ff291f4bafaeedd6a4cd46"
   }
 }

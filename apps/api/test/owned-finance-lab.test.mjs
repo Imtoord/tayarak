@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import { it } from 'node:test';
 import { spawn, spawnSync } from 'node:child_process';
 import { createServer } from 'node:net';
-import { readFile } from 'node:fs/promises';
-import { randomUUID } from 'node:crypto';
+import { readFile, readdir } from 'node:fs/promises';
+import { createHash, randomUUID } from 'node:crypto';
 import { PrismaClient } from '@prisma/client';
 import { financeLabTarget, openOwnedFinanceSchema } from '../scripts/owned-finance-schema.mjs';
 
@@ -36,11 +36,29 @@ it('migrates a fresh nonce-owned schema and refuses changed ownership before dro
   let nonce;
   try {
     assert.match(lab.schema, /^tayarak_finance_demo_[a-f0-9]{24}$/);
-    assert.equal((await db.$queryRawUnsafe(`SELECT count(*)::int AS count FROM "${lab.schema}"._prisma_migrations WHERE finished_at IS NOT NULL`))[0].count, 34);
+    assert.equal((await db.$queryRawUnsafe(`SELECT count(*)::int AS count FROM "${lab.schema}"._prisma_migrations WHERE finished_at IS NOT NULL`))[0].count, 35);
+    // Exact deployed bytes must survive both Windows and Linux checkouts.
+    // A successful deploy alone can conceal CRLF/LF checksum drift.
+    const directory = new URL('../prisma/migrations/', import.meta.url);
+    const expected = await Promise.all((await readdir(directory, { withFileTypes: true }))
+      .filter(entry => entry.isDirectory()).map(async entry => ({
+        migration_name: entry.name,
+        checksum: createHash('sha256').update(await readFile(new URL(`${entry.name}/migration.sql`, directory))).digest('hex'),
+      })));
+    expected.sort((a, b) => a.migration_name.localeCompare(b.migration_name));
+    assert.equal(expected.length, 35);
+    const stored = await db.$queryRawUnsafe(`SELECT migration_name, checksum FROM "${lab.schema}"._prisma_migrations WHERE finished_at IS NOT NULL AND rolled_back_at IS NULL ORDER BY migration_name`);
+    assert.deepEqual(stored, expected);
+    for (const url of [options.developmentUrl, options.testUrl]) {
+      const publicDb = new PrismaClient({ datasourceUrl: url });
+      try {
+        assert.deepEqual(await publicDb.$queryRaw`SELECT migration_name, checksum FROM _prisma_migrations WHERE finished_at IS NOT NULL AND rolled_back_at IS NULL ORDER BY migration_name`, expected);
+      } finally { await publicDb.$disconnect(); }
+    }
     nonce = (await db.$queryRawUnsafe("SELECT obj_description(oid, 'pg_namespace') AS nonce FROM pg_namespace WHERE nspname=$1", lab.schema))[0].nonce;
     await db.$executeRawUnsafe(`COMMENT ON SCHEMA "${lab.schema}" IS 'CHANGED_SYNTHETIC_OWNER'`);
     await assert.rejects(lab.close(), /ownership changed/);
-    assert.equal((await db.$queryRawUnsafe(`SELECT count(*)::int AS count FROM "${lab.schema}"._prisma_migrations`))[0].count, 34);
+    assert.equal((await db.$queryRawUnsafe(`SELECT count(*)::int AS count FROM "${lab.schema}"._prisma_migrations`))[0].count, 35);
     assert.deepEqual(await counts(), before);
   } finally {
     if (nonce) { assert.match(nonce, /^tayarak-owned-finance-lab:[a-f0-9]{64}$/); await db.$executeRawUnsafe(`COMMENT ON SCHEMA "${lab.schema}" IS '${nonce}'`); }
