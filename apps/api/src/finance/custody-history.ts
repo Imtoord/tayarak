@@ -20,6 +20,41 @@ const selection={id:true,version:true,status:true,orderId:true,branchId:true,
 @Injectable()
 export class RiderCustodyHistory {
  constructor(private readonly db:PrismaService){}
+ /** One statement binds cursor, labels and every original-assignment tuple to
+  * the same current role/ownership snapshot. Discovery never enables a write. */
+ async targets(user:Principal,query:unknown={}){
+  const target=this.gate();if(user.role!=='RIDER')throw new ForbiddenException();
+  const input=object(query,['before']),before=input.before===undefined?null:text(input.before,'before',64);
+  type Target={vendorOrderId:string;merchantName:string;branchLabel:string;isSandbox:true};
+  const cursorAllowed=before?Prisma.sql`EXISTS(SELECT 1 FROM page_cursor)`:Prisma.sql`true`;
+  const after=before?Prisma.sql`(e."recordedAt",e."eventId") < (SELECT "recordedAt","eventId" FROM page_cursor)`:Prisma.sql`true`;
+  const [row]=await this.db.$queryRaw<{owned:boolean;reader:boolean;cursorAllowed:boolean;rows:Target[]}[]>`WITH eligible AS (
+   SELECT v.id AS "vendorOrderId",merchant.name AS "merchantName",b.label AS "branchLabel",e.id AS "eventId",e."occurredAt" AS "recordedAt"
+   FROM "SandboxCustodyEvent" e JOIN "VendorOrder" v ON v.id=e."vendorOrderId"
+   JOIN "Order" o ON o.id=v."orderId" JOIN "VendorBranch" b ON b.id=v."branchId"
+   JOIN "Vendor" merchant ON merchant.id=b."vendorId" JOIN "DeliveryQuote" q ON q.id=o."quoteId"
+   JOIN "DispatchAssignment" a ON a."orderId"=o.id JOIN "DispatchRoute" rt ON rt.id=a."routeId"
+   JOIN "Rider" r ON r.id=rt."riderId" JOIN "User" u ON u.id=r."userId"
+   WHERE e.version=1 AND e.kind='MERCHANT_DECLARED' AND o."isSandbox" AND q."isMock" AND o.currency='EGP'
+   AND u.id=${user.id} AND u.role='RIDER' AND u."isActive" AND merchant.category<>'PHARMACY'
+   AND q."customerId"=o."customerId" AND q."regionId"=o."regionId" AND b."regionId"=o."regionId" AND r."regionId"=o."regionId"
+   AND e."orderId"=o.id AND e."merchantBranchId"=b.id AND e."riderId"=r.id AND e."riderUserId"=u.id
+   AND e."assignmentId"=a.id AND e."assignmentAcceptedAt"=a."acceptedAt" AND e."routeId"=rt.id
+   AND EXISTS(SELECT 1 FROM "DispatchJob" j JOIN "DispatchEvent" accepted ON accepted."jobId"=j.id WHERE j."orderId"=o.id
+    AND accepted.action='RIDER_ACCEPTED_ASSIGNMENT' AND accepted."actorId"=u.id AND accepted.detail->>'riderId'=r.id
+    AND accepted.detail->>'routeId'=rt.id AND accepted."createdAt">=a."acceptedAt")
+  ),page_cursor AS (SELECT "recordedAt","eventId" FROM eligible WHERE "vendorOrderId"=${before})
+  SELECT (sandbox_custody_owned_schema() AND current_schema()=${target.schema} AND current_database()=${target.database}) AS owned,
+   EXISTS(SELECT 1 FROM "User" u JOIN "Rider" r ON r."userId"=u.id WHERE u.id=${user.id} AND u.role='RIDER' AND u."isActive") AS reader,
+   ${cursorAllowed} AS "cursorAllowed",COALESCE((SELECT jsonb_agg(jsonb_build_object(
+    'vendorOrderId',page."vendorOrderId",'merchantName',page."merchantName",'branchLabel',page."branchLabel",'isSandbox',true)
+    ORDER BY page."recordedAt" DESC,page."eventId" DESC)
+    FROM (SELECT e.* FROM eligible e WHERE ${after} ORDER BY e."recordedAt" DESC,e."eventId" DESC LIMIT 21) page),'[]'::jsonb) AS rows`;
+  const current=this.gate();if(!row?.owned||current.schema!==target.schema||current.database!==target.database)throw new ServiceUnavailableException('Owned synthetic context changed');
+  if(!row.reader||!row.cursorAllowed)throw new NotFoundException();
+  return {protocolVersion:1,isSandbox:true,historyOnly:true,items:row.rows.slice(0,20),nextBefore:row.rows.length>20?row.rows[19].vendorOrderId:null,
+   paymentInstructions:false,acknowledgementEnabled:false,realCustodyEnabled:false,financialMovement:false,providerRequestSent:false};
+ }
  async capabilities(user:Principal,query:unknown={}){
   if(!['RIDER','MERCHANT'].includes(user.role))throw new ForbiddenException();object(query,[]);
   const target=()=>{try{return this.gate();}catch(e){if(e instanceof ServiceUnavailableException)return null;throw e;}},initial=target();
@@ -109,6 +144,7 @@ export class MerchantCustodyHistoryController{
 export class CustodyCapabilityController{
  constructor(private readonly history:RiderCustodyHistory){}
  @Get('custody-capabilities') @Header('Cache-Control','no-store') read(@Req() r:AuthRequest,@Query() query:unknown){return this.history.capabilities(r.principal,query);}
+ @Get('rider/custody-history-targets') @Header('Cache-Control','no-store') targets(@Req() r:AuthRequest,@Query() query:unknown){return this.history.targets(r.principal,query);}
 }
 @Module({controllers:[RiderCustodyHistoryController,MerchantCustodyHistoryController,CustodyCapabilityController],providers:[RiderCustodyHistory],exports:[RiderCustodyHistory]})
 export class RiderCustodyHistoryModule{}

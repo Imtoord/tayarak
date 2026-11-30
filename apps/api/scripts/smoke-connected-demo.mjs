@@ -44,6 +44,7 @@ try {
   }
   await request('customer','finance/arrangements/disabled-claims/claims','GET',undefined,undefined,503);
   await request('rider','finance/rider/arrangements','GET',undefined,undefined,503);
+  await request('rider','rider/custody-history-targets','GET',undefined,undefined,503);
   await request('merchant','finance/claims/disabled-claim/acknowledgement','POST',{},undefined,503);
   await request('rider','finance/claims/disabled-claim/acknowledgement','POST',{},undefined,503);
   await request('admin','finance/claims/disabled-claim/acknowledgement','POST',{},undefined,503);

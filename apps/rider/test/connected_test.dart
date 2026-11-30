@@ -200,6 +200,10 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('تحديث الرحلة والعروض'));
       await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(
+        find.text('مفيش رحلة مقبولة حاليًا'),
+        150,
+      );
       expect(find.text('مفيش رحلة مقبولة حاليًا'), findsOneWidget);
       await tester.scrollUntilVisible(find.text('قبول العرض'), 200);
       await tester.pumpAndSettle();
@@ -210,6 +214,11 @@ void main() {
       await tester.drag(find.byType(ListView), const Offset(0, 1800));
       await tester.pumpAndSettle();
       expect(find.text('سجل استلام الفروع • تجريبي'), findsOneWidget);
+      expect(find.text('سجلات الاستلام السابقة • عرض فقط'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('SANDBOX • بيانات طلبات تجريبية على الخادم'),
+        150,
+      );
       expect(
         find.text('SANDBOX • بيانات طلبات تجريبية على الخادم'),
         findsOneWidget,
@@ -239,6 +248,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.textContaining('طبقة الشوارع مش معدّة'), findsNothing);
       expect(find.text('سجل استلام الفروع • تجريبي'), findsNothing);
+      expect(find.text('سجلات الاستلام السابقة • عرض فقط'), findsNothing);
       expect(
         find.text('SANDBOX • بيانات طلبات تجريبية على الخادم'),
         findsNothing,

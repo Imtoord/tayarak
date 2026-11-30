@@ -314,6 +314,26 @@ class _CustodyCommand {
 }
 
 extension CustodyApi on TayarakApi {
+  Future<CustodyTargets> recordedCustodyTargets({String? before}) async {
+    _custodyRole();
+    if (before != null) {
+      _custodyId(before, 64);
+    }
+    final value = jsonObject(
+      await _request(
+        'GET',
+        'rider/custody-history-targets${before == null ? '' : '?before=${Uri.encodeQueryComponent(before)}'}',
+      ),
+    );
+    _custodyMarkers(value);
+    if (value['protocolVersion'] != 1 ||
+        value['historyOnly'] != true ||
+        value['acknowledgementEnabled'] != false) {
+      _badCustody();
+    }
+    return CustodyTargets.fromJson(value);
+  }
+
   Future<CustodyTargets> custodyTargets({String? before}) async {
     _custodyRole();
     if (before != null) {
@@ -392,12 +412,13 @@ extension CustodyApi on TayarakApi {
 /// One vendor/original-Rider/session-bound, memory-only action. Historical
 /// reads never authorize a write; retries retain one frozen explicit command.
 class RiderCustodyBook {
-  RiderCustodyBook(this.api, String vendor)
+  RiderCustodyBook(this.api, String vendor, {this.historyOnly = false})
     : vendor = _custodyId(vendor, 64),
       role = api._custodyRole(),
       _actor = api.identity!.id,
       _revision = api.sessionRevision;
   final TayarakApi api;
+  final bool historyOnly;
   final String vendor, role, _actor;
   final int _revision;
   bool _busy = false, _disposed = false;
@@ -492,6 +513,7 @@ class RiderCustodyBook {
       ['CONFIRMED', 'PICKING_UP'].contains(_history!.masterStatus);
   bool get canConfirm =>
       _view() &&
+      !historyOnly &&
       !_busy &&
       _pending == null &&
       _capabilities?.riderAcknowledgementEnabled == true &&
@@ -540,6 +562,10 @@ class RiderCustodyBook {
       final value = await api.custodyHistory(vendor);
       _current(epoch);
       _acceptHistory(value);
+      if (historyOnly) {
+        _hold = 'عرض تاريخي فقط • أي إجراء جديد له مراجعة منفصلة.';
+        return;
+      }
       if (value.phase == 'DECLARED' &&
           caps.riderAcknowledgementEnabled &&
           !_openHistory) {
@@ -597,7 +623,7 @@ class RiderCustodyBook {
 
   Future<CustodyWriteReceipt> retry() async {
     _guard();
-    if (_pending == null) {
+    if (historyOnly || _pending == null) {
       throw const ApiException(409, 'مفيش طلب معلّق. حدّث السجل.');
     }
     return _work(_send);

@@ -288,6 +288,20 @@ class _ConnectedRiderState extends State<ConnectedRider>
                 icon: const Icon(Icons.fact_check_outlined),
                 label: const Text('سجل استلام الفروع • تجريبي'),
               ),
+            if (custody?.historyEnabled == true)
+              OutlinedButton.icon(
+                onPressed: busy
+                    ? null
+                    : () => Navigator.push(
+                        context,
+                        MaterialPageRoute<void>(
+                          builder: (_) =>
+                              RiderCustodyScreen(api: api, historyOnly: true),
+                        ),
+                      ),
+                icon: const Icon(Icons.history),
+                label: const Text('سجلات الاستلام السابقة • عرض فقط'),
+              ),
             OutlinedButton.icon(
               onPressed: () => Navigator.push(
                 context,

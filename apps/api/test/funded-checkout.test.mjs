@@ -200,7 +200,8 @@ async function custodyFixture(paid=true,mode='CUSTOMER_DIRECT',options={}){
   }
   const a=await db.dispatchAssignment.findUniqueOrThrow({where:{orderId:created.body.id},include:{route:true}}),v=await db.vendorOrder.findUniqueOrThrow({where:{id:link.vendorOrderId}});
   const data={protocolVersion:1,version:1,kind:'MERCHANT_DECLARED',orderId:created.body.id,vendorOrderId:link.vendorOrderId,merchantBranchId:link.branchId,riderId:profile.body.id,riderUserId:riderUser.id,assignmentId:a.id,assignmentAcceptedAt:a.acceptedAt,routeId:a.routeId,routeVersion:a.route.version,vendorOrderVersion:v.version,intentId:link.intentId,actorId:merchant.id,actorRole:'MERCHANT'};
-  return {...f,orderId:created.body.id,link,merchant,riderUser,riderId:profile.body.id,assignment:a,data};
+  return {...f,orderId:created.body.id,link,merchant,riderUser,riderId:profile.body.id,assignment:a,data,
+    fundingConsents:created.body.fundingConsents,fundBranch:async child=>{assert.equal(mode,'CUSTOMER_DIRECT');assert.ok(created.body.fundingConsents.some(c=>c.vendorOrderId===child.vendorOrderId));const original=link;try{link=child;await incoming(f.buyer,merchant,'CUSTOMER_TO_MERCHANT');}finally{link=original;}}};
 }
 it('stores one immutable owned merchant declaration with trusted time/audit and no physical or monetary transition',async()=>{
   const f=await custodyFixture(),moneyBefore=await Promise.all([db.sandboxFundingTransfer.count({where:{intentId:f.link.intentId}}),db.sandboxFinancialJournal.count({where:{intentId:f.link.intentId}})]),riderBefore=await db.rider.findUniqueOrThrow({where:{id:f.riderId}}),stock=await db.product.findUniqueOrThrow({where:{id:products[0].id}});
@@ -856,4 +857,66 @@ it('custody notices survive a committed uncertain503 once and exact retry never 
   const notices=await custodyNotices(f.orderId);assert.equal(notices.length,(index+1)*recipients.length);assert.equal(await db.sandboxCustodyEvent.count({where:{orderId:f.orderId}}),index+1);
   const receipt=await db.mutationReceipt.findUniqueOrThrow({where:{actorId_key:{actorId:actor.id,key}}}),retry=await api(actor,path,'POST',command,key);assert.equal(retry.status,201);assert.deepEqual(retry.body,receipt.result);assert.deepEqual(await custodyNotices(f.orderId),notices);
  }
+}));
+
+const custodyTargetsPath='/rider/custody-history-targets';
+async function withHistoryDiscovery(work) {
+ const previous=process.env.SANDBOX_CUSTODY_DECLARATIONS_ENABLED;process.env.SANDBOX_CUSTODY_DECLARATIONS_ENABLED='true';
+ try{return await withPickupAck(work);}finally{if(previous===undefined)delete process.env.SANDBOX_CUSTODY_DECLARATIONS_ENABLED;else process.env.SANDBOX_CUSTODY_DECLARATIONS_ENABLED=previous;}
+}
+it('custody discovery lists only recorded original-Rider branches after declaration-only assignment closure without enabling an action',async()=>withHistoryDiscovery(async()=>{
+ const f=await custodyFixture();assert.deepEqual((await api(f.riderUser,custodyTargetsPath)).body.items,[]);
+ await db.sandboxCustodyEvent.create({data:f.data});await db.dispatchAssignment.update({where:{id:f.data.assignmentId},data:{active:false}});
+ const writes=process.env.FINANCE_SANDBOX_WRITES_ENABLED;process.env.FINANCE_SANDBOX_WRITES_ENABLED='false';
+ const before=await Promise.all([db.sandboxCustodyEvent.count(),db.mutationReceipt.count(),db.sandboxFundingTransfer.count(),db.sandboxFinancialJournal.count()]);
+ try {
+  for(const status of ['ACTIVE','INACTIVE','SUSPENDED']) {
+   await db.rider.update({where:{id:f.riderId},data:{status,online:false}});const response=await api(f.riderUser,custodyTargetsPath);assert.equal(response.status,200,JSON.stringify(response.body));
+   assert.deepEqual(response.body,{protocolVersion:1,isSandbox:true,historyOnly:true,items:[{vendorOrderId:f.link.vendorOrderId,merchantName:'Synthetic vendor'+branches.findIndex(b=>b.id===f.link.branchId),branchLabel:branches.find(b=>b.id===f.link.branchId).label,isSandbox:true}],nextBefore:null,paymentInstructions:false,acknowledgementEnabled:false,realCustodyEnabled:false,financialMovement:false,providerRequestSent:false});
+   assert.equal((await api(f.riderUser,historyPath(f))).body.custody.phase,'DECLARED');
+  }
+  const activeFunding=await api(f.riderUser,'/finance/rider/arrangements');assert.equal(activeFunding.status,200);assert.equal(activeFunding.body.items.length,0);
+ } finally {process.env.FINANCE_SANDBOX_WRITES_ENABLED=writes;}
+ assert.deepEqual(await Promise.all([db.sandboxCustodyEvent.count(),db.mutationReceipt.count(),db.sandboxFundingTransfer.count(),db.sandboxFinancialJournal.count()]),before);
+ for(const actor of [f.buyer,f.merchant,admin])assert.equal((await api(actor,custodyTargetsPath)).status,403);
+ assert.equal((await api(null,custodyTargetsPath)).status,401);assert.equal((await api(f.riderUser,custodyTargetsPath,'POST',{})).status,404);
+}));
+it('custody discovery paginates all thirty genuine picked branches with scoped cursors and no funding, route or provider side effects',{timeout:120000},async()=>withHistoryDiscovery(async()=>{
+ const f=await custodyFixture(true,'CUSTOMER_DIRECT',{vendors:30}),funded=new Set([f.link.vendorOrderId]),recorded=[];
+ for(let index=0;index<30;index++) {
+  const route=await db.dispatchRoute.findUniqueOrThrow({where:{id:f.data.routeId}}),vendor=route.plan.stops[0].vendorOrderId,child=f.fundingConsents.find(c=>c.vendorOrderId===vendor);assert.ok(child);
+  if(!funded.has(vendor)){await f.fundBranch(child);funded.add(vendor);}
+  const target={...f,link:child},read=await api(f.merchant,custodyPath(target));assert.equal(read.status,200);assert.equal(read.body.canDeclareHint,true,JSON.stringify(read.body.holds));
+  const declaration=await api(f.merchant,custodyPath(target),'POST',{protocolVersion:1,expectedVendorVersion:read.body.snapshot.vendorOrderVersion,expectedRouteVersion:read.body.snapshot.routeVersion,confirm:true});assert.equal(declaration.status,201,JSON.stringify(declaration.body));
+  assert.equal((await api(f.riderUser,ackPath(target),'POST',await ackCommand(target))).status,201);recorded.push(vendor);
+ }
+ assert.equal(recorded.length,30);assert.equal(new Set(recorded).size,30);
+ const before={events:await db.sandboxCustodyEvent.count(),receipts:await db.mutationReceipt.count(),money:await db.sandboxFundingTransfer.count(),route:await db.dispatchRoute.findUniqueOrThrow({where:{id:f.data.routeId}})},provider=app.get(RoadRouting).provider,original=provider.matrix;let calls=0;
+ provider.matrix=async()=>{calls++;throw Error('Discovery cannot request roads');};
+ try {
+  const first=await api(f.riderUser,custodyTargetsPath);assert.equal(first.status,200);assert.equal(first.body.items.length,20);assert.equal(first.body.nextBefore,first.body.items[19].vendorOrderId);
+  const second=await api(f.riderUser,custodyTargetsPath+'?before='+first.body.nextBefore);assert.equal(second.status,200);assert.equal(second.body.items.length,10);assert.equal(second.body.nextBefore,null);
+  assert.deepEqual([...first.body.items,...second.body.items].map(r=>r.vendorOrderId),recorded.toReversed());
+  assert.equal((await api(f.riderUser,custodyTargetsPath+'?before=foreign')).status,404);
+  for(const row of [...first.body.items,...second.body.items])assert.deepEqual(Object.keys(row).sort(),['vendorOrderId','merchantName','branchLabel','isSandbox'].sort());
+  const cached=await fetch(base+'/api'+custodyTargetsPath,{headers:{Authorization:`Bearer ${tokens.get(f.riderUser.id)}`}});assert.equal(cached.headers.get('cache-control'),'no-store');assert.equal(cached.status,200);await cached.json();assert.equal(calls,0);
+ } finally {provider.matrix=original;}
+ assert.deepEqual({events:await db.sandboxCustodyEvent.count(),receipts:await db.mutationReceipt.count(),money:await db.sandboxFundingTransfer.count(),route:await db.dispatchRoute.findUniqueOrThrow({where:{id:f.data.routeId}})},before);
+}));
+it('custody discovery rejects foreign cursors, query aliases, disabled history and ordinary/public or production contexts',async()=>withHistoryDiscovery(async()=>{
+ const {f}=await declaredPickup(),other=await custodyFixture();await db.sandboxCustodyEvent.create({data:other.data});
+ assert.equal((await api(f.riderUser,custodyTargetsPath+'?before='+other.link.vendorOrderId)).status,404);
+ for(const query of ['?limit=100','?before=','?before[]=x','?before=x&before=y','?vendorOrderId='+other.link.vendorOrderId])assert.equal((await api(f.riderUser,custodyTargetsPath+query)).status,400);
+ for(const [key,value] of [['SANDBOX_CUSTODY_HISTORY_ENABLED','false'],['FINANCE_SANDBOX_ENABLED','false'],['NODE_ENV','production'],['DATABASE_URL',saved.DATABASE_URL],['DATABASE_URL',process.env.TEST_DATABASE_URL]]) {
+  const previous=process.env[key];process.env[key]=value;try{const response=await api(f.riderUser,custodyTargetsPath);assert.equal(response.status,503);assert.equal(response.body.items,undefined);}finally{process.env[key]=previous;}
+ }
+ assert.equal((await api(f.riderUser,custodyTargetsPath)).body.items.length,1);assert.equal((await api(other.riderUser,custodyTargetsPath)).body.items.length,1);
+}));
+it('custody discovery binds current reader authority to its final single query and closes a changed history gate before publishing labels',async()=>withHistoryDiscovery(async()=>{
+ const {f}=await declaredPickup(),service=app.get(PrismaService),original=service.$queryRaw;let armed=true;
+ service.$queryRaw=async function(...args){if(armed){armed=false;await db.user.update({where:{id:f.riderUser.id},data:{role:'SUPPORT'}});}return original.apply(this,args);};
+ try {const response=await api(f.riderUser,custodyTargetsPath);assert.equal(response.status,404);assert.equal(response.body.items,undefined);}finally{service.$queryRaw=original;await db.user.update({where:{id:f.riderUser.id},data:{role:'RIDER'}});}
+ service.$queryRaw=async function(...args){const result=await original.apply(this,args);process.env.SANDBOX_CUSTODY_HISTORY_ENABLED='false';return result;};
+ try {const response=await api(f.riderUser,custodyTargetsPath);assert.equal(response.status,503);assert.equal(response.body.items,undefined);}finally{service.$queryRaw=original;process.env.SANDBOX_CUSTODY_HISTORY_ENABLED='true';}
+ assert.equal((await api(f.riderUser,custodyTargetsPath)).body.items.length,1);
 }));

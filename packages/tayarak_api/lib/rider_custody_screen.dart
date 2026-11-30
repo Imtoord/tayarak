@@ -4,15 +4,17 @@ import 'package:material_ui/material_ui.dart';
 
 import 'tayarak_api.dart';
 
-/// Explicitly paginated accepted sandbox branches; never starts a pickup.
+/// Explicitly paginated accepted branches or recorded history; no auto pickup.
 class RiderCustodyScreen extends StatefulWidget {
   const RiderCustodyScreen({
     super.key,
     required this.api,
     this.preferredVendor,
+    this.historyOnly = false,
   });
   final TayarakApi api;
   final String? preferredVendor;
+  final bool historyOnly;
   @override
   State<RiderCustodyScreen> createState() => _RiderCustodyScreenState();
 }
@@ -34,7 +36,7 @@ class _RiderCustodyScreenState extends State<RiderCustodyScreen> {
     super.initState();
     revision = widget.api.sessionRevision;
     actor = widget.api.identity?.id;
-    preferredVendor = widget.preferredVendor;
+    preferredVendor = widget.historyOnly ? null : widget.preferredVendor;
     timer = Timer.periodic(const Duration(seconds: 1), (_) {
       if (mounted && !active && (rows.isNotEmpty || enabled)) {
         setState(clear);
@@ -80,9 +82,11 @@ class _RiderCustodyScreenState extends State<RiderCustodyScreen> {
       check();
       enabled = caps.historyEnabled;
       if (enabled) {
-        final page = await widget.api.custodyTargets(
-          before: more ? before : null,
-        );
+        final page = widget.historyOnly
+            ? await widget.api.recordedCustodyTargets(
+                before: more ? before : null,
+              )
+            : await widget.api.custodyTargets(before: more ? before : null);
         check();
         final seen = rows.map((item) => item.vendor).toSet();
         if (page.items.any((item) => seen.contains(item.vendor)) ||
@@ -119,11 +123,14 @@ class _RiderCustodyScreenState extends State<RiderCustodyScreen> {
   void didUpdateWidget(covariant RiderCustodyScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
     // A different API instance must start a new page/session, never reuse reads.
-    if (oldWidget.api != widget.api) {
+    if (oldWidget.api != widget.api ||
+        oldWidget.historyOnly != widget.historyOnly) {
       clear();
       actor = null;
       preferredVendor = null;
-    } else if (oldWidget.preferredVendor != widget.preferredVendor && active) {
+    } else if (!widget.historyOnly &&
+        oldWidget.preferredVendor != widget.preferredVendor &&
+        active) {
       preferredVendor = widget.preferredVendor;
     }
   }
@@ -139,7 +146,11 @@ class _RiderCustodyScreenState extends State<RiderCustodyScreen> {
   Widget build(BuildContext context) => Directionality(
     textDirection: TextDirection.rtl,
     child: Scaffold(
-      appBar: AppBar(title: const Text('سجل استلام الفروع')),
+      appBar: AppBar(
+        title: Text(
+          widget.historyOnly ? 'سجلات الاستلام السابقة' : 'سجل استلام الفروع',
+        ),
+      ),
       body: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 680),
@@ -154,9 +165,11 @@ class _RiderCustodyScreenState extends State<RiderCustodyScreen> {
                 ),
               ),
               const SizedBox(height: 8),
-              const Text(
-                'الفروع من الطلبات المقبولة حاليًا. التسجيل التجريبي مش تحويل فلوس أو تأكيد تسليم للعميل.',
-                style: TextStyle(height: 1.7),
+              Text(
+                widget.historyOnly
+                    ? 'فروع فيها أحداث استلام مسجلة باسم تكليفك الأصلي، حتى بعد إغلاقه. عرض فقط • مش دليل على الحيازة الحالية أو استرداد فلوس.'
+                    : 'الفروع من الطلبات المقبولة حاليًا. التسجيل التجريبي مش تحويل فلوس أو تأكيد تسليم للعميل.',
+                style: const TextStyle(height: 1.7),
               ),
               if (busy) const LinearProgressIndicator(),
               if (!active)
@@ -179,7 +192,11 @@ class _RiderCustodyScreenState extends State<RiderCustodyScreen> {
                     'سجل الاستلام التجريبي غير متاح للحساب ده حاليًا.',
                   ),
                 if (!busy && enabled && rows.isEmpty)
-                  const Text('مفيش فروع تجريبية مقبولة للعرض حاليًا.'),
+                  Text(
+                    widget.historyOnly
+                        ? 'مفيش سجلات استلام سابقة ظاهرة للحساب ده.'
+                        : 'مفيش فروع تجريبية مقبولة للعرض حاليًا.',
+                  ),
                 if (preferredVendor != null &&
                     enabled &&
                     !rows.any((item) => item.vendor == preferredVendor))
@@ -217,6 +234,7 @@ class _RiderCustodyScreenState extends State<RiderCustodyScreen> {
                                     api: widget.api,
                                     vendor: item.vendor,
                                     label: item.label,
+                                    historyOnly: widget.historyOnly,
                                     onRecorded: (vendor) {
                                       if (mounted &&
                                           active &&
@@ -256,10 +274,12 @@ class RiderPickupDetail extends StatefulWidget {
     required this.vendor,
     required this.label,
     this.onRecorded,
+    this.historyOnly = false,
   });
   final TayarakApi api;
   final String vendor, label;
   final ValueChanged<String>? onRecorded;
+  final bool historyOnly;
   @override
   State<RiderPickupDetail> createState() => _RiderPickupDetailState();
 }
@@ -273,7 +293,11 @@ class _RiderPickupDetailState extends State<RiderPickupDetail> {
   void initState() {
     super.initState();
     try {
-      book = RiderCustodyBook(widget.api, widget.vendor);
+      book = RiderCustodyBook(
+        widget.api,
+        widget.vendor,
+        historyOnly: widget.historyOnly,
+      );
     } on ApiException catch (e) {
       error = e.message;
     }
@@ -296,7 +320,9 @@ class _RiderPickupDetailState extends State<RiderPickupDetail> {
   @override
   void didUpdateWidget(covariant RiderPickupDetail oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.api != widget.api || oldWidget.vendor != widget.vendor) {
+    if (oldWidget.api != widget.api ||
+        oldWidget.vendor != widget.vendor ||
+        oldWidget.historyOnly != widget.historyOnly) {
       book?.dispose();
       replaced = true;
       consent = false;
@@ -477,7 +503,9 @@ class _RiderPickupDetailState extends State<RiderPickupDetail> {
                         icon: const Icon(Icons.fact_check_outlined),
                         label: const Text('تأكيد استلام الفرع • تجريبي'),
                       ),
-                    ] else if (!busy && history?.phase == 'DECLARED')
+                    ] else if (!busy &&
+                        !widget.historyOnly &&
+                        history?.phase == 'DECLARED')
                       const Text(
                         'التأكيد غير متاح حاليًا. راجع جاهزية الفرع وخطوة المسار مع مسؤول التجربة.',
                       ),

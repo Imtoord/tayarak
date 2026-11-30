@@ -1,7 +1,7 @@
 {
   "last_verified_main_sha": "3ba1d55c3314c418be307af68eb17352b65b5c4c",
-  "active_phase": "D3q redacted transactional custody notices",
-  "active_task": "D3q published PR64 above PR63 checkpoint9a14763, sourcef4f6616. D3q2026-11-30: two fixed redacted synthetic custody notice kinds reuse existing exact-branch/current-participant in-app fan-out inside declaration/ACK serializable mutation transactions. Default-off chat/owned/canonical gates and owned lab chat-off remain unchanged. Five new real PostgreSQL/HTTP cases cover a two-vendor master/excluded sibling Merchant/all colleague members/minimal DTO/current role-grant revocation/foreign-expired notice/read-idempotency/transaction rollback of event-route-status-receipt/exact replay/default-off/no backfill/rejected commands/committed uncertain503.474 fresh Node tests (413API/PostgreSQL+8domain+51web+2tool),0fail/skip, API497850ms; latest API production build/lint/repo/diff/secret checks pass.101 actual running current API/unchanged fresh D3p Next production checks pass.34 migrations/all5 stored-index-worktree hashes unchanged. All new owned/public runs and servers cleaned/public19 financial-control-custody tables zero eachDB; one prior interrupted schema retained for ownership recovery, no global scratch0 claim. Same-day unchanged D3p94 Flutter tests/analyzers/lockedpub/format/bothJS releases and Next build, and D3o audit0/OSV66 clean with14SDK-path exclusions reused, not repeated in D3q;568 cumulative distinct tests. Initial test expected one Merchant on a reused branch; fixed to assert every authorized member. Expanded multi-vendor fixture was correctly rejected409 for choosing consent-row order instead of the server first pickup; now prepares all siblings/funds the authoritative next branch, no guard relaxed; final full suite passes. No new browser verification after prior origin approval denial, actualWasm/native Android-Windows/LinuxCI/live APIs/real custody-financial operations unexecuted. No schema/dependency/client/provider/feature-default changes, manual CI reruns/check bypass/billing-spend/merge/deploy. Owner-last-confirmed Actions billing blocker remains separate from local passes; required CI before owner merge. No new credentials/business approval for this increment; launch/payment/refund-regulatory gates closed. Master remains incomplete: next historical custody discovery then delivery/returns/recovery/fees/settlement and C–G.",
+  "active_phase": "D3r historical custody discovery and read-only Rider picker",
+  "active_task": "D3r locally verified; publish above PR64 checkpoint97ee0a5. D3r2026-11-30: original-Rider recorded custody discovery uses a single current-role/owned/native event-assignment-acceptance-quote-region statement, scoped immutable declaration keyset20-row pages/no total cap, no-store minimal labels/no amounts-locations/command rights. Typed capability-gated Flutter historical picker/read-only book skips command prerequisites and cannot confirm/retry even when ordinary ACK availability is true; no stale route hint/late-logout labels.4 new API cases include30 actual canonical synthetic independent pickups paged20+10, declaration-only closed assignments, offline-suspended original readers, foreign cursors, strict input/gates/current query authority and read-only effects;4 new native cases.478 fresh Node tests (417API/PostgreSQL+8domain+51web+2tool) and98 Flutter tests (69SDK+22customer+7Rider),576 total,0fail/skip; API1035758ms. All3 analyzers/locked offline pub/format, workspace lint, API and both latest Flutter JS production builds pass (Wasm compile dry runs only).102 actual current API/unchanged D3p Next production checks pass including new history-discovery public503; no new Next source/build in D3r. Two inspected real-font390x844 local widget renders are separate manual evidence, not browser/device. Fresh audit0/OSV66 hostedPub clean with14SDK-path exclusions;34 migrations/all5 stored-index-worktree hashes unchanged. Fresh doctor confirms Android SDK and Visual Studio C++ toolchain absent; Android/Windows native builds unexecuted, actualWasm/browser/live provider/real custody-financial operations unexecuted. Prior browser origin approval denial respected, no workaround. Initial incorrect legacy funding-list test URL,1 SDK braces info and Rider6pass1 lazy-list visibility failure fixed by correct existing URL/braces/explicit scrolling while preserving GPS/acceptance/revocation checks. Overlapping task-only native launcher runs stopped and superseded with unique verified logs; ambiguous interim logs not counted. All new scopes/servers cleaned/public19 financial-control-custody tables zero eachDB; prior interrupted schema1 retained for ownership review, no global scratch0 claim. Fresh main fetch remains3ba1d55. No schema/dependency/default financial flags/provider/CI rerun/security bypass/billing-spend/merge/deploy changes. Owner-last-confirmed Actions billing block remains separate; required CI before owner merge. No new credential/business approval for this increment; existing live/provider/payment/refund-regulatory/launch gates closed. Next unused pure sandbox delivery contract before storage/API/effects, then delivery/returns/recovery/fees/settlement and remaining C–G; master incomplete.",
   "completed_tasks": [
     "Phases 1-3",
     "A1 reference-based apps and demo maps",
@@ -63,7 +63,8 @@
     "D3n private current-branch Merchant declaration/history panel with opaque same-actor session revision, strict minimal synthetic DTOs, independent historical authorship, explicit consent/frozen exact uncertain retry/disposal/cancellation/lateACK controls.466 Node/16new/50latestweb/101runtime/public browser/build/lint/migration hashes/cleanup verified;559 cumulative with unchanged D3m native93. Enabled private browser handover and remaining master work pending; live gates closed.",
     "D3o explicit opt-in nonce-owned canonical synthetic pickup scenario/default-off inherited flags/CLI early guards;2 independent actual Merchant/Rider browser handovers and DB effects verified.561 fresh tests/101 runtime/security/analyzers/34 hashes/public cleanup pass. One pre-existing interrupted schema retained, no adoption or global scratch0 claim. UI polish and remaining master work pending.",
     "D3p five pinned licensed UI references applied in original RTL/accessibility/responsive and dependent-history work;563 fresh tests/101 running checks/all production builds/analyzers/hash integrity/owned cleanup verified. Full new browser polish blocked by origin approval denial; prior orphan retained. Master remains incomplete.",
-    "D3q redacted transactional Merchant-declaration/original-Rider-ACK in-app notices;5new/474fresh Node tests/101running checks/API build/lint/hash/owned cleanup pass.568 cumulative with unchanged D3p94 native tests. Initial shared-member/authoritative-first-stop fixture assumptions corrected without weakening guards. No live or external delivery enabled; master incomplete."
+    "D3q redacted transactional Merchant-declaration/original-Rider-ACK in-app notices;5new/474fresh Node tests/101running checks/API build/lint/hash/owned cleanup pass.568 cumulative with unchanged D3p94 native tests. Initial shared-member/authoritative-first-stop fixture assumptions corrected without weakening guards. No live or external delivery enabled; master incomplete.",
+    "D3r scoped historical custody discovery plus typed30-branch read-only Rider picker/book;4API+4native new cases,576 fresh tests/102 running checks/all3 analyzers/API+bothJS builds/security/34 hashes/owned cleanup pass. Two real-font local widget captures inspected; browser/device/actualWasm not executed. Prior interrupted schema retained and master incomplete."
   ],
   "pending_tasks": [
     {
@@ -104,7 +105,7 @@
     "GitHub Actions jobs not started: account payment/spending-limit issue reconfirmed on PR54 headf4b0669/check138174906578; owner Billing & plans action required, no settings changed"
   ],
   "last_completed_commit": "f4f6616f2093f534507bceabf1113484971a4d53",
-  "active_branch": "codex/d3q-redacted-custody-notices",
+  "active_branch": "codex/d3r-custody-history-discovery",
   "open_pull_requests": [
     {
       "number": 30,
@@ -226,23 +227,27 @@
   "last_test_results": {
     "historical_verified": "112 tests plus 29 running Next/API checks; API/admin/Flutter builds and CI green at 144ed1b",
     "current_increment": {
-      "phase": "D3q redacted transactional custody notices",
+      "phase": "D3r historical custody discovery and read-only Rider picker",
       "verified_on": "2026-11-30",
-      "api": 413,
+      "api": 417,
       "domain": 8,
       "web": 51,
       "tool_security": 2,
-      "root_total": 474,
-      "new_api_cases": 5,
-      "prior_same_source_flutter": 94,
-      "cumulative_distinct": 568,
-      "api_duration_ms": 497850,
-      "running_public_next_api": 101,
+      "root_total": 478,
+      "flutter_sdk": 69,
+      "flutter_customer": 22,
+      "flutter_rider": 7,
+      "fresh_total": 576,
+      "new_api_cases": 4,
+      "new_flutter_cases": 4,
+      "api_duration_ms": 1035758,
+      "running_public_next_api": 102,
+      "manual_widget_captures": 2,
       "migrations": 34,
       "new_scratch_schemas": 0,
       "prior_interrupted_schemas_retained": 1,
-      "root_log": ".local/d3q-root-tests.log",
-      "evidence": "D3q2026-11-30: two fixed redacted synthetic custody notice kinds reuse existing exact-branch/current-participant in-app fan-out inside declaration/ACK serializable mutation transactions. Default-off chat/owned/canonical gates and owned lab chat-off remain unchanged. Five new real PostgreSQL/HTTP cases cover a two-vendor master/excluded sibling Merchant/all colleague members/minimal DTO/current role-grant revocation/foreign-expired notice/read-idempotency/transaction rollback of event-route-status-receipt/exact replay/default-off/no backfill/rejected commands/committed uncertain503.474 fresh Node tests (413API/PostgreSQL+8domain+51web+2tool),0fail/skip, API497850ms; latest API production build/lint/repo/diff/secret checks pass.101 actual running current API/unchanged fresh D3p Next production checks pass.34 migrations/all5 stored-index-worktree hashes unchanged. All new owned/public runs and servers cleaned/public19 financial-control-custody tables zero eachDB; one prior interrupted schema retained for ownership recovery, no global scratch0 claim. Same-day unchanged D3p94 Flutter tests/analyzers/lockedpub/format/bothJS releases and Next build, and D3o audit0/OSV66 clean with14SDK-path exclusions reused, not repeated in D3q;568 cumulative distinct tests. Initial test expected one Merchant on a reused branch; fixed to assert every authorized member. Expanded multi-vendor fixture was correctly rejected409 for choosing consent-row order instead of the server first pickup; now prepares all siblings/funds the authoritative next branch, no guard relaxed; final full suite passes. No new browser verification after prior origin approval denial, actualWasm/native Android-Windows/LinuxCI/live APIs/real custody-financial operations unexecuted. No schema/dependency/client/provider/feature-default changes, manual CI reruns/check bypass/billing-spend/merge/deploy. Owner-last-confirmed Actions billing blocker remains separate from local passes; required CI before owner merge. No new credentials/business approval for this increment; launch/payment/refund-regulatory gates closed. Master remains incomplete: next historical custody discovery then delivery/returns/recovery/fees/settlement and C–G."
+      "root_log": ".local/d3r-root-tests.log",
+      "evidence": "D3r2026-11-30: original-Rider recorded custody discovery uses a single current-role/owned/native event-assignment-acceptance-quote-region statement, scoped immutable declaration keyset20-row pages/no total cap, no-store minimal labels/no amounts-locations/command rights. Typed capability-gated Flutter historical picker/read-only book skips command prerequisites and cannot confirm/retry even when ordinary ACK availability is true; no stale route hint/late-logout labels.4 new API cases include30 actual canonical synthetic independent pickups paged20+10, declaration-only closed assignments, offline-suspended original readers, foreign cursors, strict input/gates/current query authority and read-only effects;4 new native cases.478 fresh Node tests (417API/PostgreSQL+8domain+51web+2tool) and98 Flutter tests (69SDK+22customer+7Rider),576 total,0fail/skip; API1035758ms. All3 analyzers/locked offline pub/format, workspace lint, API and both latest Flutter JS production builds pass (Wasm compile dry runs only).102 actual current API/unchanged D3p Next production checks pass including new history-discovery public503; no new Next source/build in D3r. Two inspected real-font390x844 local widget renders are separate manual evidence, not browser/device. Fresh audit0/OSV66 hostedPub clean with14SDK-path exclusions;34 migrations/all5 stored-index-worktree hashes unchanged. Fresh doctor confirms Android SDK and Visual Studio C++ toolchain absent; Android/Windows native builds unexecuted, actualWasm/browser/live provider/real custody-financial operations unexecuted. Prior browser origin approval denial respected, no workaround. Initial incorrect legacy funding-list test URL,1 SDK braces info and Rider6pass1 lazy-list visibility failure fixed by correct existing URL/braces/explicit scrolling while preserving GPS/acceptance/revocation checks. Overlapping task-only native launcher runs stopped and superseded with unique verified logs; ambiguous interim logs not counted. All new scopes/servers cleaned/public19 financial-control-custody tables zero eachDB; prior interrupted schema1 retained for ownership review, no global scratch0 claim. Fresh main fetch remains3ba1d55. No schema/dependency/default financial flags/provider/CI rerun/security bypass/billing-spend/merge/deploy changes. Owner-last-confirmed Actions billing block remains separate; required CI before owner merge. No new credential/business approval for this increment; existing live/provider/payment/refund-regulatory/launch gates closed. Next unused pure sandbox delivery contract before storage/API/effects, then delivery/returns/recovery/fees/settlement and remaining C–G; master incomplete."
     },
     "B2c_initial": {
       "api_provider_postgres": 77,
@@ -845,9 +850,32 @@
       "prior_interrupted_schemas_retained": 1,
       "root_log": ".local/d3q-root-tests.log",
       "evidence": "D3q2026-11-30: two fixed redacted synthetic custody notice kinds reuse existing exact-branch/current-participant in-app fan-out inside declaration/ACK serializable mutation transactions. Default-off chat/owned/canonical gates and owned lab chat-off remain unchanged. Five new real PostgreSQL/HTTP cases cover a two-vendor master/excluded sibling Merchant/all colleague members/minimal DTO/current role-grant revocation/foreign-expired notice/read-idempotency/transaction rollback of event-route-status-receipt/exact replay/default-off/no backfill/rejected commands/committed uncertain503.474 fresh Node tests (413API/PostgreSQL+8domain+51web+2tool),0fail/skip, API497850ms; latest API production build/lint/repo/diff/secret checks pass.101 actual running current API/unchanged fresh D3p Next production checks pass.34 migrations/all5 stored-index-worktree hashes unchanged. All new owned/public runs and servers cleaned/public19 financial-control-custody tables zero eachDB; one prior interrupted schema retained for ownership recovery, no global scratch0 claim. Same-day unchanged D3p94 Flutter tests/analyzers/lockedpub/format/bothJS releases and Next build, and D3o audit0/OSV66 clean with14SDK-path exclusions reused, not repeated in D3q;568 cumulative distinct tests. Initial test expected one Merchant on a reused branch; fixed to assert every authorized member. Expanded multi-vendor fixture was correctly rejected409 for choosing consent-row order instead of the server first pickup; now prepares all siblings/funds the authoritative next branch, no guard relaxed; final full suite passes. No new browser verification after prior origin approval denial, actualWasm/native Android-Windows/LinuxCI/live APIs/real custody-financial operations unexecuted. No schema/dependency/client/provider/feature-default changes, manual CI reruns/check bypass/billing-spend/merge/deploy. Owner-last-confirmed Actions billing blocker remains separate from local passes; required CI before owner merge. No new credentials/business approval for this increment; launch/payment/refund-regulatory gates closed. Master remains incomplete: next historical custody discovery then delivery/returns/recovery/fees/settlement and C–G."
+    },
+    "d3r": {
+      "phase": "D3r historical custody discovery and read-only Rider picker",
+      "verified_on": "2026-11-30",
+      "api": 417,
+      "domain": 8,
+      "web": 51,
+      "tool_security": 2,
+      "root_total": 478,
+      "flutter_sdk": 69,
+      "flutter_customer": 22,
+      "flutter_rider": 7,
+      "fresh_total": 576,
+      "new_api_cases": 4,
+      "new_flutter_cases": 4,
+      "api_duration_ms": 1035758,
+      "running_public_next_api": 102,
+      "manual_widget_captures": 2,
+      "migrations": 34,
+      "new_scratch_schemas": 0,
+      "prior_interrupted_schemas_retained": 1,
+      "root_log": ".local/d3r-root-tests.log",
+      "evidence": "D3r2026-11-30: original-Rider recorded custody discovery uses a single current-role/owned/native event-assignment-acceptance-quote-region statement, scoped immutable declaration keyset20-row pages/no total cap, no-store minimal labels/no amounts-locations/command rights. Typed capability-gated Flutter historical picker/read-only book skips command prerequisites and cannot confirm/retry even when ordinary ACK availability is true; no stale route hint/late-logout labels.4 new API cases include30 actual canonical synthetic independent pickups paged20+10, declaration-only closed assignments, offline-suspended original readers, foreign cursors, strict input/gates/current query authority and read-only effects;4 new native cases.478 fresh Node tests (417API/PostgreSQL+8domain+51web+2tool) and98 Flutter tests (69SDK+22customer+7Rider),576 total,0fail/skip; API1035758ms. All3 analyzers/locked offline pub/format, workspace lint, API and both latest Flutter JS production builds pass (Wasm compile dry runs only).102 actual current API/unchanged D3p Next production checks pass including new history-discovery public503; no new Next source/build in D3r. Two inspected real-font390x844 local widget renders are separate manual evidence, not browser/device. Fresh audit0/OSV66 hostedPub clean with14SDK-path exclusions;34 migrations/all5 stored-index-worktree hashes unchanged. Fresh doctor confirms Android SDK and Visual Studio C++ toolchain absent; Android/Windows native builds unexecuted, actualWasm/browser/live provider/real custody-financial operations unexecuted. Prior browser origin approval denial respected, no workaround. Initial incorrect legacy funding-list test URL,1 SDK braces info and Rider6pass1 lazy-list visibility failure fixed by correct existing URL/braces/explicit scrolling while preserving GPS/acceptance/revocation checks. Overlapping task-only native launcher runs stopped and superseded with unique verified logs; ambiguous interim logs not counted. All new scopes/servers cleaned/public19 financial-control-custody tables zero eachDB; prior interrupted schema1 retained for ownership review, no global scratch0 claim. Fresh main fetch remains3ba1d55. No schema/dependency/default financial flags/provider/CI rerun/security bypass/billing-spend/merge/deploy changes. Owner-last-confirmed Actions billing block remains separate; required CI before owner merge. No new credential/business approval for this increment; existing live/provider/payment/refund-regulatory/launch gates closed. Next unused pure sandbox delivery contract before storage/API/effects, then delivery/returns/recovery/fees/settlement and remaining C–G; master incomplete."
     }
   },
-  "next_action": "Keep PR64 above PR63, then implement scoped historical custody discovery preserving original native Rider and current Merchant membership, bounded pages/no total-vendor cap, epoch privacy and no command authority from notices. Browser origin approval denial remains respected; no workaround or CI reruns/spend/merge/deploy/live operations. Delivery/returns/recovery/fees/settlement and remaining master work pending.",
+  "next_action": "Publish verified D3r above PR64, then implement an unused pure sandbox delivery event/append contract, separating recorded handover from actual principal recovery/delivery fees/refunds/commission. No storage/controller/state/financial enablement until separately verified scope and native invariants. Preserve browser denial and old orphan boundaries; no CI reruns/spend/merge/deploy/live operations. Master remains incomplete.",
   "last_checkpoint_utc": "2026-11-30T18:22:06.837006+00:00",
   "failed_tests": [
     {
@@ -1035,15 +1063,19 @@
     {
       "event": "D3q initial notice fixture expected only one Merchant; expanded multi-vendor fixture selected consent row rather than server next pickup",
       "remediation": "Preserved all legitimate branch members with exact expected recipients and excluded sibling Merchant. Selected and funded authoritative first planned pickup after preparing all siblings. Focused corrections and final474 root pass; no scope/route/financial guard changed."
+    },
+    {
+      "event": "D3r first focused closure test used wrong legacy funding-list URL; SDK1 braces info; Rider6pass1 lazy-list visibility failure; overlapping native launcher logs",
+      "remediation": "Correct existing finance/rider/arrangements URL; braces without ignores; explicit scrolling plus new historical-entry revocation assertions, prior GPS/acceptance assertions retained. Stopped only identified task launcher trees; unique verified logs show final576 pass and analyzers clean. No original native/domain guard relaxed."
     }
   ],
   "live_checkout": false,
   "live_financial_transfers": false,
   "production_deploy": false,
   "automatic_merge": false,
-  "next_branch": "codex/d3r-custody-history-discovery",
-  "updated_at": "2026-11-30T18:22:06.837006+00:00",
-  "review_branch": "codex/d3q-redacted-custody-notices",
+  "next_branch": "codex/d3s-sandbox-delivery-contract",
+  "updated_at": "2026-11-30T18:51:32.037344+00:00",
+  "review_branch": "codex/d3r-custody-history-discovery",
   "merged_pull_requests_verified": [
     10,
     11,
@@ -1583,6 +1615,29 @@
       "prior_interrupted_schemas_retained": 1,
       "root_log": ".local/d3q-root-tests.log",
       "evidence": "D3q2026-11-30: two fixed redacted synthetic custody notice kinds reuse existing exact-branch/current-participant in-app fan-out inside declaration/ACK serializable mutation transactions. Default-off chat/owned/canonical gates and owned lab chat-off remain unchanged. Five new real PostgreSQL/HTTP cases cover a two-vendor master/excluded sibling Merchant/all colleague members/minimal DTO/current role-grant revocation/foreign-expired notice/read-idempotency/transaction rollback of event-route-status-receipt/exact replay/default-off/no backfill/rejected commands/committed uncertain503.474 fresh Node tests (413API/PostgreSQL+8domain+51web+2tool),0fail/skip, API497850ms; latest API production build/lint/repo/diff/secret checks pass.101 actual running current API/unchanged fresh D3p Next production checks pass.34 migrations/all5 stored-index-worktree hashes unchanged. All new owned/public runs and servers cleaned/public19 financial-control-custody tables zero eachDB; one prior interrupted schema retained for ownership recovery, no global scratch0 claim. Same-day unchanged D3p94 Flutter tests/analyzers/lockedpub/format/bothJS releases and Next build, and D3o audit0/OSV66 clean with14SDK-path exclusions reused, not repeated in D3q;568 cumulative distinct tests. Initial test expected one Merchant on a reused branch; fixed to assert every authorized member. Expanded multi-vendor fixture was correctly rejected409 for choosing consent-row order instead of the server first pickup; now prepares all siblings/funds the authoritative next branch, no guard relaxed; final full suite passes. No new browser verification after prior origin approval denial, actualWasm/native Android-Windows/LinuxCI/live APIs/real custody-financial operations unexecuted. No schema/dependency/client/provider/feature-default changes, manual CI reruns/check bypass/billing-spend/merge/deploy. Owner-last-confirmed Actions billing blocker remains separate from local passes; required CI before owner merge. No new credentials/business approval for this increment; launch/payment/refund-regulatory gates closed. Master remains incomplete: next historical custody discovery then delivery/returns/recovery/fees/settlement and C–G."
+    },
+    "d3r": {
+      "phase": "D3r historical custody discovery and read-only Rider picker",
+      "verified_on": "2026-11-30",
+      "api": 417,
+      "domain": 8,
+      "web": 51,
+      "tool_security": 2,
+      "root_total": 478,
+      "flutter_sdk": 69,
+      "flutter_customer": 22,
+      "flutter_rider": 7,
+      "fresh_total": 576,
+      "new_api_cases": 4,
+      "new_flutter_cases": 4,
+      "api_duration_ms": 1035758,
+      "running_public_next_api": 102,
+      "manual_widget_captures": 2,
+      "migrations": 34,
+      "new_scratch_schemas": 0,
+      "prior_interrupted_schemas_retained": 1,
+      "root_log": ".local/d3r-root-tests.log",
+      "evidence": "D3r2026-11-30: original-Rider recorded custody discovery uses a single current-role/owned/native event-assignment-acceptance-quote-region statement, scoped immutable declaration keyset20-row pages/no total cap, no-store minimal labels/no amounts-locations/command rights. Typed capability-gated Flutter historical picker/read-only book skips command prerequisites and cannot confirm/retry even when ordinary ACK availability is true; no stale route hint/late-logout labels.4 new API cases include30 actual canonical synthetic independent pickups paged20+10, declaration-only closed assignments, offline-suspended original readers, foreign cursors, strict input/gates/current query authority and read-only effects;4 new native cases.478 fresh Node tests (417API/PostgreSQL+8domain+51web+2tool) and98 Flutter tests (69SDK+22customer+7Rider),576 total,0fail/skip; API1035758ms. All3 analyzers/locked offline pub/format, workspace lint, API and both latest Flutter JS production builds pass (Wasm compile dry runs only).102 actual current API/unchanged D3p Next production checks pass including new history-discovery public503; no new Next source/build in D3r. Two inspected real-font390x844 local widget renders are separate manual evidence, not browser/device. Fresh audit0/OSV66 hostedPub clean with14SDK-path exclusions;34 migrations/all5 stored-index-worktree hashes unchanged. Fresh doctor confirms Android SDK and Visual Studio C++ toolchain absent; Android/Windows native builds unexecuted, actualWasm/browser/live provider/real custody-financial operations unexecuted. Prior browser origin approval denial respected, no workaround. Initial incorrect legacy funding-list test URL,1 SDK braces info and Rider6pass1 lazy-list visibility failure fixed by correct existing URL/braces/explicit scrolling while preserving GPS/acceptance/revocation checks. Overlapping task-only native launcher runs stopped and superseded with unique verified logs; ambiguous interim logs not counted. All new scopes/servers cleaned/public19 financial-control-custody tables zero eachDB; prior interrupted schema1 retained for ownership review, no global scratch0 claim. Fresh main fetch remains3ba1d55. No schema/dependency/default financial flags/provider/CI rerun/security bypass/billing-spend/merge/deploy changes. Owner-last-confirmed Actions billing block remains separate; required CI before owner merge. No new credential/business approval for this increment; existing live/provider/payment/refund-regulatory/launch gates closed. Next unused pure sandbox delivery contract before storage/API/effects, then delivery/returns/recovery/fees/settlement and remaining C–G; master incomplete."
     }
   },
   "schema_migrations_applied_local": 34,

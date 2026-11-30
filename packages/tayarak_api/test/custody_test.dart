@@ -151,6 +151,23 @@ Future<TayarakApi> client(
 
 Matcher status(int code) =>
     throwsA(isA<ApiException>().having((e) => e.status, 'status', code));
+Json recordedPage([Json extra = const {}]) => {
+  ...markers(),
+  'protocolVersion': 1,
+  'historyOnly': true,
+  'acknowledgementEnabled': false,
+  'paymentInstructions': false,
+  'items': [
+    {
+      'vendorOrderId': vendor,
+      'merchantName': 'محل قديم',
+      'branchLabel': 'فرع قديم',
+      'isSandbox': true,
+    },
+  ],
+  'nextBefore': null,
+  ...extra,
+};
 void main() {
   Widget app(Widget child) => MaterialApp(
     locale: const Locale('ar'),
@@ -168,6 +185,144 @@ void main() {
     addTearDown(t.view.resetPhysicalSize);
     addTearDown(t.view.resetDevicePixelRatio);
   }
+
+  test('recorded discovery strictly rejects action markers and parses only bounded historical target pages', () async {
+    Json extra = {};
+    final api = await client((r) {
+      expect(r.method, 'GET');
+      expect(r.url.path.endsWith('rider/custody-history-targets'), true);
+      return reply(recordedPage(extra));
+    });
+    for (final value in <Json>[
+      {'protocolVersion': 2},
+      {'historyOnly': false},
+      {'acknowledgementEnabled': true},
+      {'realCustodyEnabled': true},
+      {'financialMovement': true},
+      {'providerRequestSent': true},
+      {'paymentInstructions': true},
+    ]) {
+      extra = value;
+      await expectLater(api.recordedCustodyTargets(), status(502));
+    }
+    extra = {};
+    expect((await api.recordedCustodyTargets()).items.single.vendor, vendor);
+    await expectLater(
+      api.recordedCustodyTargets(before: '../foreign'),
+      status(502),
+    );
+  });
+  test('historical book cannot load command prerequisites or confirm or retry even when current capabilities permit ACK', () async {
+    final paths = <String>[];
+    final api = await client((r) {
+      paths.add(r.url.path);
+      expect(r.method, 'GET');
+      if (r.url.path.endsWith('custody-capabilities')) return reply(caps());
+      expect(r.url.path.endsWith('sandbox-custody'), true);
+      return reply(history());
+    });
+    final book = RiderCustodyBook(api, vendor, historyOnly: true);
+    addTearDown(book.dispose);
+    await book.load();
+    expect(book.history!.phase, 'DECLARED');
+    expect(book.canConfirm, false);
+    await expectLater(book.confirm(true), status(409));
+    await expectLater(book.retry(), status(409));
+    await book.refreshHistory();
+    expect(book.canConfirm, false);
+    expect(book.hasPending, false);
+    expect(
+      paths.any((p) => p.contains('sandbox-pickup-acknowledgement')),
+      false,
+    );
+  });
+  testWidgets(
+    'historical picker loads thirty branches and opens a strictly read-only detail without route hints',
+    (t) async {
+      viewport(t);
+      var pages = 0;
+      final api = await client((r) {
+        expect(r.method, 'GET');
+        if (r.url.path.endsWith('custody-capabilities')) return reply(caps());
+        if (r.url.path.endsWith('custody-history-targets')) {
+          pages++;
+          final more = r.url.queryParameters['before'];
+          return reply(
+            recordedPage({
+              'items': [
+                for (
+                  var i = more == null ? 0 : 20;
+                  i < (more == null ? 20 : 30);
+                  i++
+                )
+                  {
+                    'vendorOrderId': 'old-$i',
+                    'merchantName': 'سجل $i',
+                    'branchLabel': 'فرع $i',
+                    'isSandbox': true,
+                  },
+              ],
+              'nextBefore': more == null ? 'old-19' : null,
+            }),
+          );
+        }
+        expect(r.url.path.endsWith('sandbox-custody'), true);
+        return reply({
+          ...history(),
+          'vendorOrderId': r.url.pathSegments[r.url.pathSegments.length - 2],
+        });
+      });
+      await t.pumpWidget(
+        app(
+          RiderCustodyScreen(
+            api: api,
+            historyOnly: true,
+            preferredVendor: 'old-29',
+          ),
+        ),
+      );
+      await t.pumpAndSettle();
+      expect(pages, 1);
+      expect(find.textContaining('المحطة التالية'), findsNothing);
+      await t.scrollUntilVisible(find.text('تحميل فروع أكتر'), 600);
+      await t.tap(find.text('تحميل فروع أكتر'));
+      await t.pumpAndSettle();
+      expect(pages, 2);
+      await t.scrollUntilVisible(find.text('سجل 29'), 600);
+      await t.tap(find.text('سجل 29'));
+      await t.pumpAndSettle();
+      expect(find.text('سجل 29 • فرع 29'), findsOneWidget);
+      expect(find.byType(CheckboxListTile), findsNothing);
+      expect(find.text('تأكيد استلام الفرع • تجريبي'), findsNothing);
+      expect(find.textContaining('عرض تاريخي فقط'), findsOneWidget);
+      expect(t.takeException(), isNull);
+      await t.pumpWidget(const SizedBox());
+    },
+  );
+  testWidgets(
+    'late historical target response after logout cannot repopulate private labels',
+    (t) async {
+      viewport(t);
+      final pending = Completer<http.Response>();
+      var requested = false;
+      final api = await client((r) {
+        if (r.url.path.endsWith('custody-capabilities')) return reply(caps());
+        expect(r.url.path.endsWith('custody-history-targets'), true);
+        requested = true;
+        return pending.future;
+      });
+      await t.pumpWidget(app(RiderCustodyScreen(api: api, historyOnly: true)));
+      await t.pump();
+      await t.pump();
+      expect(requested, true);
+      await api.logout();
+      pending.complete(reply(recordedPage()));
+      await t.pumpAndSettle();
+      expect(find.text('محل قديم'), findsNothing);
+      expect(find.byType(ListTile), findsNothing);
+      await t.pumpWidget(const SizedBox());
+    },
+  );
 
   testWidgets(
     'recorded branch loses the stale next-stop hint and repeated branch names are not doubled',
