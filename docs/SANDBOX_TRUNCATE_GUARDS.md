@@ -1,4 +1,4 @@
-# Bulk truncation protection ط£آ¢أ¢â€ڑآ¬أ¢â‚¬â€Œ D3u
+# Bulk truncation protection - D3u
 
 Review before delivery-statement storage found a concrete integrity gap: PostgreSQL row-level UPDATE/DELETE protection does not run for `TRUNCATE`. In a fresh nonce-owned synthetic fixture, an ordinary truncate successfully removed the pickup history inside a rollback-only transaction. The probe then deliberately raised an error, rolled the entire transaction back and checked every original evidence count before reporting the failed protection assertion. No fixture evidence was durably erased and no public table was truncated.
 
@@ -8,11 +8,11 @@ Migration35, `20261130001000_sandbox_bulk_truncate_guards`, adds one always-reje
 
 The guard has no owned-schema, test, feature-flag or cleanup exception. It is security-invoker, grants no privileges and performs no data write before rejecting with SQLSTATE P0001. Ordinary INSERT/UPDATE/DELETE protocols, independent approvals, ledger arithmetic, cancellation, pickup, review and audit behavior remain governed by their existing guards. There is no new API, model, financial movement, operational effect, provider or default flag.
 
-The applied migrations1ط£آ¢أ¢â€ڑآ¬أ¢â‚¬إ“34 are unchanged. Migration35 is transactional, pinned to the existing LF attributes rule and has SHA256 `b0e1b9cd0ff6868486305d0b2119248046e8ee0765ff291f4bafaeedd6a4cd46`. Local dev/test databases now have35 applied migrations. The owned-fixture tests require35 successful/total migration rows, preserving their strict completeness check.
+The already-applied SQL bytes on disk and in the local databases for migrations1-34 are unchanged. Migration35 is transactional, pinned to the existing LF attributes rule and has SHA256 `b0e1b9cd0ff6868486305d0b2119248046e8ee0765ff291f4bafaeedd6a4cd46`. Local dev/test databases now have35 applied migrations. The owned-fixture tests require35 successful/total migration rows, preserving their strict completeness check.
 
 ## Historical checksum portability repair
 
-An expanded read-only audit of all35 migrations found20 earlier applied files whose working-tree CRLF bytes exactly matched both local databases, while Git stored LF variants. SQL content was identical after newline normalization, but a fresh checkout would have different checksums. The attributes now pin those20 files as `-text`, as already done for migrations30أ¢â‚¬â€œ31. Their Git blobs retain the exact already-applied working bytes; no applied file on disk or database metadata was rewritten. All35 checksums now match the Git index, working tree and both public migration tables. The diff for those20 historical files is newline-only, not new SQL. New migration35 remains LF.
+An expanded read-only audit of all35 migrations found20 earlier applied files whose working-tree CRLF bytes exactly matched both local databases, while Git stored LF variants. SQL content was identical after newline normalization, but a fresh checkout would have different checksums. The attributes now pin those20 files as `-text`, as already done for migrations30-31. Their Git blobs retain the exact already-applied working bytes; no applied file on disk or database metadata was rewritten. All35 checksums now match the Git index, working tree and both public migration tables. The diff for those20 historical files is newline-only, not new SQL. New migration35 remains LF.
 
 The owned-schema regression also compares all35 recorded checksums with repository file bytes in a fresh nonce-owned fixture and both public schemas. This makes future checkout drift a test failure rather than relying on migration deployment succeeding alone. Historical environments outside these local databases need a read-only checksum audit before any rollout; this PR does not rewrite their metadata or assert their byte provenance.
 
