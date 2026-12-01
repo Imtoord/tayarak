@@ -169,6 +169,17 @@ Json recordedPage([Json extra = const {}]) => {
   ...extra,
 };
 void main() {
+  test('completed vendor history retains pickup evidence without reopening acknowledgement', () async {
+    final api = await client(
+      (r) => reply(
+        history(2, {'vendorStatus': 'DELIVERED', 'masterStatus': 'DELIVERED'}),
+      ),
+    );
+    final value = await api.custodyHistory(vendor);
+    expect(value.vendorStatus, 'DELIVERED');
+    expect(value.masterStatus, 'DELIVERED');
+    expect(value.version, 2);
+  });
   Widget app(Widget child) => MaterialApp(
     locale: const Locale('ar'),
     supportedLocales: const [Locale('ar')],

@@ -9,14 +9,14 @@ import { AppModule } from '../dist/app.module.js';
 import { projectSandboxCustody } from '../dist/finance/custody.js';
 import { projectSandboxDelivery } from '../dist/finance/delivery.js';
 import { readOwnedDeliveryFacts } from '../dist/finance/delivery-native-facts.js';
-import { projectPickupRouteProgress } from '../dist/logistics/pickup-route-progress.js';
+import { projectPickupRouteProgress, projectDropoffRouteProgress } from '../dist/logistics/pickup-route-progress.js';
 import { OrdersService } from '../dist/commerce/orders.js';
 import { PrismaService } from '../dist/database/prisma.service.js';
 import { RoadRouting } from '../dist/logistics/routing.js';
 import { hashToken } from '../dist/identity/password.js';
 import { openOwnedFinanceSchema } from '../scripts/owned-finance-schema.mjs';
 
-const names = ['SANDBOX_DELIVERY_STATEMENTS_ENABLED','SANDBOX_DELIVERY_STATEMENTS_WRITES_ENABLED','DATABASE_URL','NODE_ENV','PHASE2_TEST_CHECKOUT','CUSTOMER_SANDBOX_JOURNEY_ENABLED','CUSTOMER_SANDBOX_CHECKOUT_ENABLED','FINANCE_SANDBOX_ENABLED','FINANCE_SANDBOX_WRITES_ENABLED','SANDBOX_CUSTODY_DECLARATIONS_ENABLED','SANDBOX_CUSTODY_HISTORY_ENABLED','SANDBOX_PICKUP_ACKNOWLEDGEMENTS_ENABLED','FINANCE_SANDBOX_MOCK_PROVIDER_ENABLED','FINANCE_SANDBOX_MOCK_HMAC_KEY','FINANCE_SANDBOX_OUTGOING_ENABLED','ROUTES_PROVIDER','DISPATCH_WORKER_ENABLED','LOGISTICS_DISPATCH_ENABLED'];
+const names = ['SANDBOX_DELIVERY_COMPLETION_ENABLED','SANDBOX_DELIVERY_COMPLETION_WRITES_ENABLED','SANDBOX_DELIVERY_STATEMENTS_ENABLED','SANDBOX_DELIVERY_STATEMENTS_WRITES_ENABLED','DATABASE_URL','NODE_ENV','PHASE2_TEST_CHECKOUT','CUSTOMER_SANDBOX_JOURNEY_ENABLED','CUSTOMER_SANDBOX_CHECKOUT_ENABLED','FINANCE_SANDBOX_ENABLED','FINANCE_SANDBOX_WRITES_ENABLED','SANDBOX_CUSTODY_DECLARATIONS_ENABLED','SANDBOX_CUSTODY_HISTORY_ENABLED','SANDBOX_PICKUP_ACKNOWLEDGEMENTS_ENABLED','FINANCE_SANDBOX_MOCK_PROVIDER_ENABLED','FINANCE_SANDBOX_MOCK_HMAC_KEY','FINANCE_SANDBOX_OUTGOING_ENABLED','ROUTES_PROVIDER','DISPATCH_WORKER_ENABLED','LOGISTICS_DISPATCH_ENABLED'];
 const saved = Object.fromEntries(names.map(k => [k, process.env[k]]));
 let lab, db, app, base, region, admin; const products = [], branches = [], tokens = new Map();
 async function user(role = 'CUSTOMER') {
@@ -40,7 +40,7 @@ async function fixture(n=1, vehicle='MOTORCYCLE') {
 const checkout=(f,key=randomUUID(),command=f.command)=>api(f.buyer,'/customer/sandbox-journey/checkout','POST',command,key);
 before(async()=>{
   lab=await openOwnedFinanceSchema({allow:true,developmentUrl:saved.DATABASE_URL,testUrl:process.env.TEST_DATABASE_URL,environment:'test'});
-  process.env.DATABASE_URL=lab.databaseUrl;process.env.NODE_ENV='test';process.env.ROUTES_PROVIDER='disabled';process.env.SANDBOX_CUSTODY_DECLARATIONS_ENABLED='false';process.env.SANDBOX_DELIVERY_STATEMENTS_ENABLED='false';process.env.SANDBOX_DELIVERY_STATEMENTS_WRITES_ENABLED='false';
+  process.env.SANDBOX_DELIVERY_COMPLETION_ENABLED='false';process.env.SANDBOX_DELIVERY_COMPLETION_WRITES_ENABLED='false';process.env.DATABASE_URL=lab.databaseUrl;process.env.NODE_ENV='test';process.env.ROUTES_PROVIDER='disabled';process.env.SANDBOX_CUSTODY_DECLARATIONS_ENABLED='false';process.env.SANDBOX_DELIVERY_STATEMENTS_ENABLED='false';process.env.SANDBOX_DELIVERY_STATEMENTS_WRITES_ENABLED='false';
   for(const k of ['PHASE2_TEST_CHECKOUT','CUSTOMER_SANDBOX_JOURNEY_ENABLED','CUSTOMER_SANDBOX_CHECKOUT_ENABLED','FINANCE_SANDBOX_ENABLED','FINANCE_SANDBOX_WRITES_ENABLED'])process.env[k]='true';
   for(const k of ['FINANCE_SANDBOX_MOCK_PROVIDER_ENABLED','FINANCE_SANDBOX_OUTGOING_ENABLED','DISPATCH_WORKER_ENABLED','LOGISTICS_DISPATCH_ENABLED'])process.env[k]='false';
   db=new PrismaClient();region=await db.region.create({data:{slug:'checkout-'+randomUUID(),name:'Synthetic owned checkout'}});admin=await user('ADMIN');await db.regionMembership.create({data:{userId:admin.id,regionId:region.id}});
@@ -165,14 +165,14 @@ it('keeps raw SQL and ORM operations inside the same interactive transaction aft
 // D3i exercises atomic Rider ACK storage directly; no ACK controller or live
 // payment sender is enabled.
 async function custodyFixture(paid=true,mode='CUSTOMER_DIRECT',options={}){
-  await db.rider.updateMany({where:{regionId:region.id},data:{online:false}});
+  if(!options.riderFixture)await db.rider.updateMany({where:{regionId:region.id},data:{online:false}});
   const f=await fixture(options.vendors??1,options.vehicle??'MOTORCYCLE');for(const choice of f.command.branches.slice(0,options.vendors??1)){choice.mode=mode;choice.rail=({RIDER_COD:'CASH_ON_DELIVERY',CUSTOMER_DIRECT:'SANDBOX_MANUAL',PLATFORM_MERCHANT:'SANDBOX_PSP',PLATFORM_RIDER:'SANDBOX_PSP'})[mode];}
   const created=await checkout(f);assert.equal(created.status,201,JSON.stringify(created.body));
   let link=created.body.fundingConsents[0];const merchant=await user('MERCHANT');
   await db.branchMembership.createMany({data:created.body.fundingConsents.map(child=>({userId:merchant.id,branchId:child.branchId}))});
   for(const child of created.body.fundingConsents){let version=0;for(const status of ['ACCEPTED','PREPARING','READY']){const r=await api(merchant,`/vendor-orders/${child.vendorOrderId}/status`,'PATCH',{status,expectedVersion:version,reason:'Synthetic custody preparation'});assert.equal(r.status,200,JSON.stringify(r.body));version=r.body.version;}}
-  const riderUser=await user('RIDER');
-  const profile=await api(admin,'/admin/riders','PUT',{userId:riderUser.id,regionId:region.id,vehicleType:options.vehicle??'MOTORCYCLE',status:'ACTIVE',capacityWeightGrams:100000,capacityVolumeCm3:100000,cargoClasses:['GENERAL'],maxOrdersOverride:null,cashLimitPiasters:1000000,expectedVersion:0,reason:'Synthetic custody Rider'});assert.equal(profile.status,200,JSON.stringify(profile.body));
+  const riderUser=options.riderFixture?.riderUser??await user('RIDER');
+  const profile=options.riderFixture?{status:200,body:await db.rider.findUniqueOrThrow({where:{id:options.riderFixture.riderId}})}:await api(admin,'/admin/riders','PUT',{userId:riderUser.id,regionId:region.id,vehicleType:options.vehicle??'MOTORCYCLE',status:'ACTIVE',capacityWeightGrams:100000,capacityVolumeCm3:100000,cargoClasses:['GENERAL'],maxOrdersOverride:null,cashLimitPiasters:1000000,expectedVersion:0,reason:'Synthetic custody Rider'});assert.equal(profile.status,200,JSON.stringify(profile.body));
   assert.equal((await api(riderUser,'/rider/availability','POST',{online:true,locationConsent:true})).status,201);assert.equal((await api(riderUser,'/rider/location','POST',{latitude:27,longitude:31})).status,201);
   const job=await api(admin,`/admin/dispatch/orders/${created.body.id}/match`,'POST',{reason:'Synthetic custody matching'});assert.equal(job.status,201,JSON.stringify(job.body));const offer=job.body.offers.find(o=>o.riderId===profile.body.id&&o.state==='OFFERED');assert.ok(offer,JSON.stringify(job.body));assert.equal((await api(riderUser,`/dispatch/offers/${offer.id}/accept`,'POST',{})).status,201);
   if(options.vendors>1){const assigned=await db.dispatchAssignment.findUniqueOrThrow({where:{orderId:created.body.id},include:{route:true}});link=created.body.fundingConsents.find(child=>child.vendorOrderId===assigned.route.plan.stops[0].vendorOrderId);assert.ok(link,'Fixture must use the server-selected first pickup');}
@@ -917,7 +917,8 @@ it('custody discovery paginates all thirty genuine picked branches with scoped c
   assert.equal((await api(f.buyer,deliveryReadPath(f,'CUSTOMER'))).body.phase,'ACKNOWLEDGED');
  });
  assert.equal((await db.order.findUniqueOrThrow({where:{id:f.orderId}})).status,'OUT_FOR_DELIVERY');
- assert.deepEqual(await db.dispatchRoute.findUniqueOrThrow({where:{id:f.data.routeId}}),before.route);assert.equal(await db.sandboxFundingTransfer.count(),before.money);
+ assert.deepEqual(await db.dispatchRoute.findUniqueOrThrow({where:{id:f.data.routeId}}),before.route);assert.equal(await db.sandboxFundingTransfer.count(),before.money); await withDeliveryCompletion(async()=>{const completed=await api(f.buyer,completionPath(f),'POST',await completionCommand(f));assert.equal(completed.status,201,JSON.stringify(completed.body));});
+ assert.equal((await db.order.findUniqueOrThrow({where:{id:f.orderId}})).status,'DELIVERED');assert.equal(await db.vendorOrder.count({where:{orderId:f.orderId,status:'DELIVERED'}}),30);assert.equal(await db.sandboxCustodyEvent.count({where:{orderId:f.orderId}}),60);assert.equal(await db.sandboxFundingTransfer.count(),before.money);
 }));
 it('custody discovery rejects foreign cursors, query aliases, disabled history and ordinary/public or production contexts',async()=>withHistoryDiscovery(async()=>{
  const {f}=await declaredPickup(),other=await custodyFixture();await db.sandboxCustodyEvent.create({data:other.data});
@@ -953,8 +954,8 @@ it('bulk truncation cannot erase owned custody or canonical financial evidence e
  }
 });
 
-const protectedSandboxTables=['SandboxFundingIntent','SandboxFundingConsent','SandboxFundingTransfer','SandboxFinancialJournal','SandboxFinancialLine','SandboxFundingClaim','SandboxFundingClaimEvent','SandboxFundingAcknowledgement','SandboxFundingConfirmation','SandboxFundingInstruction','SandboxFundingInstructionEvent','SandboxFundingExecutionAttempt','SandboxFundingOutgoingObservation','SandboxFundingOutgoingConflict','SandboxFundingBeneficiaryAcknowledgement','SandboxFinanceMutationFence','SandboxFundingOutgoingReceipt','SandboxFinanceReviewEvent','SandboxCustodyEvent','SandboxDeliveryDeclaration','SandboxDeliveryAcknowledgement'];
-it('bulk truncation guards protect all twenty-one evidence/control tables including empty tables without a cleanup exception',async()=>{
+const protectedSandboxTables=['SandboxFundingIntent','SandboxFundingConsent','SandboxFundingTransfer','SandboxFinancialJournal','SandboxFinancialLine','SandboxFundingClaim','SandboxFundingClaimEvent','SandboxFundingAcknowledgement','SandboxFundingConfirmation','SandboxFundingInstruction','SandboxFundingInstructionEvent','SandboxFundingExecutionAttempt','SandboxFundingOutgoingObservation','SandboxFundingOutgoingConflict','SandboxFundingBeneficiaryAcknowledgement','SandboxFinanceMutationFence','SandboxFundingOutgoingReceipt','SandboxFinanceReviewEvent','SandboxCustodyEvent','SandboxDeliveryDeclaration','SandboxDeliveryAcknowledgement','SandboxDeliveryCompletion'];
+it('bulk truncation guards protect all twenty-two evidence/control tables including empty tables without a cleanup exception',async()=>{
  const counts=()=>Promise.all(protectedSandboxTables.map(name=>db[name[0].toLowerCase()+name.slice(1)].count())),before=await counts();
  for(const name of protectedSandboxTables){
   assert.match(name,/^Sandbox[A-Za-z]+$/);const rollback=new Error('Rollback-only known owned-table probe');
@@ -1055,7 +1056,7 @@ function deliveryData(f,facts){return {id:randomUUID(),protocolVersion:1,version
  assignmentId:facts.binding.assignmentId,assignmentAcceptedAt:new Date(facts.binding.acceptedAt),routeId:facts.binding.routeId,
  orderVersion:facts.current.orderVersion,routeVersion:facts.current.routeVersion,
  actorId:f.riderUser.id,actorRole:'RIDER',pickups:structuredClone(facts.pickupCoverage.pickups)};}
-async function deliveryFixture(){const {f,data}=await declaredPickup();await db.sandboxCustodyEvent.create({data});
+async function deliveryFixture(mode='CUSTOMER_DIRECT'){const {f,data}=await declaredPickup(mode);await db.sandboxCustodyEvent.create({data});
  const facts=await readOwnedDeliveryFacts(db,f.orderId),rider=await db.rider.findUniqueOrThrow({where:{id:f.riderId}});
  return {f,facts,data:{...deliveryData(f,facts),riderOperationVersion:rider.operationVersion}};}
 it('owned delivery storage records only an immutable transaction-stamped Rider statement without completion or financial effects',async()=>{
@@ -1169,7 +1170,7 @@ async function customerDeliveryData(f,declaration){
  return {id:randomUUID(),protocolVersion:1,version:2,kind:'CUSTOMER_DELIVERY_ACKNOWLEDGED',declarationId:declaration.id,orderId:f.orderId,
   actorId:f.buyer.id,actorRole:'CUSTOMER',orderVersion:order.version,routeVersion:route.version,riderOperationVersion:rider.operationVersion};
 }
-async function customerDeliveryFixture(){const {f,facts,data}=await deliveryFixture(),declaration=await db.sandboxDeliveryDeclaration.create({data});
+async function customerDeliveryFixture(mode='CUSTOMER_DIRECT'){const {f,facts,data}=await deliveryFixture(mode),declaration=await db.sandboxDeliveryDeclaration.create({data});
  return {f,facts,declaration,data:await customerDeliveryData(f,declaration)};}
 it('independent customer delivery storage records the original customer acknowledgement with native clock and no completion or money',async()=>{
  const {f,facts,declaration,data}=await customerDeliveryFixture(),before={order:await db.order.findUniqueOrThrow({where:{id:f.orderId}}),route:await db.dispatchRoute.findUniqueOrThrow({where:{id:declaration.routeId}}),transfers:await db.sandboxFundingTransfer.count(),journals:await db.sandboxFinancialJournal.count(),audit:await db.auditLog.count()};
@@ -1198,7 +1199,7 @@ it('independent customer delivery storage serializes duplicate contenders and pr
  assert.equal(results.filter(r=>r.status==='fulfilled').length,1);const row=results.find(r=>r.status==='fulfilled').value;
  assert.equal(await db.sandboxDeliveryAcknowledgement.count({where:{orderId:f.orderId}}),1);assert.equal((await db.order.findUniqueOrThrow({where:{id:f.orderId}})).version,data.orderVersion+1);
  await assert.rejects(db.sandboxDeliveryAcknowledgement.update({where:{id:row.id},data:{actorId:f.riderUser.id}}));await assert.rejects(db.sandboxDeliveryAcknowledgement.delete({where:{id:row.id}}));
- const rollback=new Error('Rollback-only customer delivery ACK truncation');await assert.rejects(db.$transaction(async tx=>{assert.equal((await tx.$queryRaw`SELECT sandbox_custody_owned_schema() AS owned`)[0].owned,true);await tx.$executeRawUnsafe('TRUNCATE TABLE "SandboxDeliveryAcknowledgement"');throw rollback;}),e=>e!==rollback&&e.meta?.code==='P0001');
+ const rollback=new Error('Rollback-only customer delivery ACK truncation');await assert.rejects(db.$transaction(async tx=>{assert.equal((await tx.$queryRaw`SELECT sandbox_custody_owned_schema() AS owned`)[0].owned,true);await tx.$executeRawUnsafe('TRUNCATE TABLE "SandboxDeliveryAcknowledgement" CASCADE');throw rollback;}),e=>e!==rollback&&e.meta?.code==='P0001');
  assert.equal((await api(f.buyer,`/orders/${f.orderId}/cancellation-requests`,'POST',{reason:'Synthetic late cancellation preserves independent delivery statements'})).status,201);
  assert.deepEqual(await db.sandboxDeliveryAcknowledgement.findUniqueOrThrow({where:{id:row.id}}),row);assert.deepEqual(await db.sandboxDeliveryDeclaration.findUniqueOrThrow({where:{id:declaration.id}}),declaration);
  assert.equal((await db.order.findUniqueOrThrow({where:{id:f.orderId}})).status,'CANCELLATION_REQUESTED');assert.equal((await db.dispatchRoute.findUniqueOrThrow({where:{id:declaration.routeId}})).isFrozen,true);
@@ -1362,6 +1363,8 @@ it('delivery statement API executes complete four-branch independent statements 
   assert.equal((await api(f.buyer,deliveryReadPath(f,'CUSTOMER'))).body.phase,'ACKNOWLEDGED');
   const order=await db.order.findUniqueOrThrow({where:{id:f.orderId}});assert.equal(order.chosenVehicleType,vehicle);assert.equal(order.status,'OUT_FOR_DELIVERY');
   assert.deepEqual(await db.dispatchRoute.findUniqueOrThrow({where:{id:f.data.routeId}}),before.route);assert.equal(await db.sandboxFundingTransfer.count(),before.transfers);assert.equal(await db.sandboxFinancialJournal.count(),before.journal);
+  await withDeliveryCompletion(async()=>{const completed=await api(f.buyer,completionPath(f),'POST',await completionCommand(f));assert.equal(completed.status,201,JSON.stringify(completed.body));});
+  assert.equal(await db.vendorOrder.count({where:{orderId:f.orderId,status:'DELIVERED'}}),4);assert.equal((await db.order.findUniqueOrThrow({where:{id:f.orderId}})).status,'DELIVERED');assert.equal(await db.sandboxFundingTransfer.count(),before.transfers);assert.equal(await db.sandboxFinancialJournal.count(),before.journal);
  }
 })));
 
@@ -1421,3 +1424,163 @@ it('delivery statement API withholds a committed acknowledgement after logout an
  const retry=await api(f.buyer,deliveryWritePath(f,'CUSTOMER'),'POST',command,key);assert.equal(retry.status,201);assert.deepEqual(retry.body,(await db.mutationReceipt.findUniqueOrThrow({where:{actorId_key:{actorId:f.buyer.id,key}}})).result);
  assert.deepEqual(await db.order.findUniqueOrThrow({where:{id:f.orderId}}),before.order);assert.deepEqual(await db.rider.findUniqueOrThrow({where:{id:f.riderId}}),before.rider);assert.equal(await db.auditLog.count(),before.audit);
 }));
+
+
+async function prepareOwnedDeliveryCompletion(f,ack){
+ const assignment=await db.dispatchAssignment.findUniqueOrThrow({where:{id:f.data.assignmentId},include:{route:{include:{rider:true,assignments:{where:{active:true}}}}}}),route=assignment.route,rider=route.rider;
+ const orders=await db.order.findMany({where:{id:{in:route.assignments.map(a=>a.orderId)}},include:{vendorOrders:{include:{items:true}},cancellations:{select:{id:true}}}}),order=orders.find(o=>o.id===f.orderId);
+ const policy=await db.vehiclePolicy.findUniqueOrThrow({where:{regionId_vehicleType:{regionId:rider.regionId,vehicleType:rider.vehicleType}}}),plan=route.plan;
+ const [{projectedAt}]=await db.$queryRaw`SELECT clock_timestamp()::timestamptz(3) AS "projectedAt"`;
+ const matrix=plan.stops.length===1?{provider:plan.road.provider,profile:plan.road.profile,isMock:true,obtainedAt:projectedAt.valueOf(),meters:[[0]],seconds:[[0]]}:await app.get(RoadRouting).matrix(plan.stops.map(s=>({lat:s.lat,lng:s.lng})),rider.vehicleType);
+ const projected=projectDropoffRouteProgress({plan,routeFrozen:route.isFrozen,activeOrders:orders.map(o=>({id:o.id,status:o.status,hasCancellation:o.cancellations.length>0})),vendorOrders:orders.flatMap(o=>o.vendorOrders.map(v=>({id:v.id,orderId:o.id,status:v.status,weightGrams:v.items.reduce((n,i)=>n+i.qty*i.weightGramsSnapshot,0),volumeCm3:v.items.reduce((n,i)=>n+i.qty*i.volumeCm3Snapshot,0)}))),orderId:f.orderId,matrix,now:projectedAt.valueOf(),limits:{maxWeightGrams:Math.min(policy.maxWeightGrams,rider.capacityWeightGrams),maxVolumeCm3:Math.min(policy.maxVolumeCm3,rider.capacityVolumeCm3),maxReadyWaitSeconds:policy.maxReadyWaitSeconds}});
+ return {id:randomUUID(),protocolVersion:1,version:1,kind:'SYNTHETIC_DELIVERY_COMPLETED',acknowledgementId:ack.id,orderId:f.orderId,riderId:rider.id,riderUserId:rider.userId,assignmentId:assignment.id,assignmentAcceptedAt:assignment.acceptedAt,routeId:route.id,actorId:f.buyer.id,actorRole:'CUSTOMER',orderVersion:order.version,routeVersion:route.version,riderOperationVersion:rider.operationVersion,policyVersion:policy.version,vendorOrderIds:order.vendorOrders.map(v=>v.id).sort(),carriedWeightAfter:projected.projectedCarriedWeightGrams,carriedVolumeAfter:projected.projectedCarriedVolumeCm3,routeBefore:plan,routeAfter:JSON.parse(JSON.stringify(projected.remainingPlan)),roadMatrix:matrix,routeProjectedAt:projectedAt};
+}
+async function deliveryCompletionFixture(mode='CUSTOMER_DIRECT'){const {f,data}=await customerDeliveryFixture(mode),ack=await db.sandboxDeliveryAcknowledgement.create({data});return {f,ack,data:await prepareOwnedDeliveryCompletion(f,ack)};}
+it('native synthetic completion rejects forged actors clocks versions coverage cargo matrices and missing independent evidence without effects',async()=>{
+ const {f,data}=await deliveryCompletionFixture(),before={order:await db.order.findUniqueOrThrow({where:{id:f.orderId}}),route:await db.dispatchRoute.findUniqueOrThrow({where:{id:data.routeId}}),audit:await db.auditLog.count()};
+ for(const change of [{actorId:f.riderUser.id},{actorRole:'RIDER'},{acknowledgementId:'foreign'},{orderId:'foreign'},{riderUserId:f.buyer.id},{assignmentAcceptedAt:new Date(0)},{protocolVersion:2},{version:2},{kind:'DELIVERED'},{occurredAt:new Date(0)},{createdTransactionId:0n},{orderVersion:data.orderVersion+1},{routeVersion:data.routeVersion+1},{riderOperationVersion:data.riderOperationVersion+1},{policyVersion:data.policyVersion+1},{vendorOrderIds:[]},{vendorOrderIds:[...data.vendorOrderIds,...data.vendorOrderIds]},{carriedWeightAfter:1},{carriedVolumeAfter:1},{routeBefore:{...data.routeBefore,stops:[]}},{routeAfter:{...data.routeAfter,meters:1}},{roadMatrix:{...data.roadMatrix,isMock:false}},{roadMatrix:{...data.roadMatrix,seconds:[[1]]}},{roadMatrix:{...data.roadMatrix,obtainedAt:0}},{routeProjectedAt:new Date(0)}])await assert.rejects(db.sandboxDeliveryCompletion.create({data:{...data,...change,id:randomUUID()}}));
+ assert.equal(await db.sandboxDeliveryCompletion.count({where:{orderId:f.orderId}}),0);assert.equal(await db.auditLog.count(),before.audit);assert.deepEqual(await db.order.findUniqueOrThrow({where:{id:f.orderId}}),before.order);assert.deepEqual(await db.dispatchRoute.findUniqueOrThrow({where:{id:data.routeId}}),before.route);
+});
+it('native synthetic completion rolls every operational effect back on audit collision and concurrent duplicates close only once',async()=>{
+ const {f,data}=await deliveryCompletionFixture(),id='delivery-completion:'+data.id,before={order:await db.order.findUniqueOrThrow({where:{id:f.orderId}}),route:await db.dispatchRoute.findUniqueOrThrow({where:{id:data.routeId}}),rider:await db.rider.findUniqueOrThrow({where:{id:f.riderId}}),vendors:await db.vendorOrder.findMany({where:{orderId:f.orderId}})};
+ await db.auditLog.create({data:{id,actorId:admin.id,action:'SYNTHETIC_AUDIT_COLLISION',entityKind:'OwnedTest',entityId:data.id,detailJson:{synthetic:true}}});await assert.rejects(db.sandboxDeliveryCompletion.create({data}));
+ assert.deepEqual(await db.order.findUniqueOrThrow({where:{id:f.orderId}}),before.order);assert.deepEqual(await db.dispatchRoute.findUniqueOrThrow({where:{id:data.routeId}}),before.route);assert.deepEqual(await db.rider.findUniqueOrThrow({where:{id:f.riderId}}),before.rider);assert.deepEqual(await db.vendorOrder.findMany({where:{orderId:f.orderId}}),before.vendors);assert.equal((await db.dispatchAssignment.findUniqueOrThrow({where:{id:data.assignmentId}})).active,true);
+ await db.auditLog.delete({where:{id}});const results=await Promise.allSettled([db.sandboxDeliveryCompletion.create({data}),db.sandboxDeliveryCompletion.create({data:{...data,id:randomUUID()}})]);assert.equal(results.filter(r=>r.status==='fulfilled').length,1);assert.equal(await db.sandboxDeliveryCompletion.count({where:{orderId:f.orderId}}),1);assert.equal((await db.order.findUniqueOrThrow({where:{id:f.orderId}})).version,data.orderVersion+1);
+});
+it('native synthetic completion history cannot mutate truncate reactivate rebind rewind or add and delete completed branches',async()=>{
+ const {f,data}=await deliveryCompletionFixture();await db.sandboxDeliveryCompletion.create({data});
+ await assert.rejects(db.sandboxDeliveryCompletion.update({where:{id:data.id},data:{actorId:f.riderUser.id}}),/append only/);await assert.rejects(db.sandboxDeliveryCompletion.delete({where:{id:data.id}}),/append only/);
+ await assert.rejects(db.dispatchAssignment.update({where:{id:data.assignmentId},data:{active:true}}));await assert.rejects(db.dispatchAssignment.update({where:{id:data.assignmentId},data:{acceptedAt:new Date(0)}}));await assert.rejects(db.dispatchAssignment.delete({where:{id:data.assignmentId}}));
+ await assert.rejects(db.order.update({where:{id:f.orderId},data:{status:'OUT_FOR_DELIVERY'}}));await assert.rejects(db.vendorOrder.update({where:{id:f.link.vendorOrderId},data:{status:'PICKED_UP'}}));await assert.rejects(db.vendorOrder.delete({where:{id:f.link.vendorOrderId}}));
+ await assert.rejects(db.vendorOrder.create({data:{orderId:f.orderId,branchId:branches[1].id,itemTotalPiasters:0}}));
+ const rollback=new Error('Owned-only rollback truncate');await assert.rejects(db.$transaction(async tx=>{await tx.$executeRawUnsafe('TRUNCATE TABLE "SandboxDeliveryCompletion" CASCADE');throw rollback;}),e=>e!==rollback&&e.meta?.code==='P0001');assert.equal(await db.sandboxDeliveryCompletion.count({where:{orderId:f.orderId}}),1);
+});
+it('native synthetic completion cannot be bypassed by raw vendor master or assignment closure writes',async()=>{
+ const {f}=await deliveryCompletionFixture();await assert.rejects(db.order.update({where:{id:f.orderId},data:{status:'DELIVERED',version:{increment:1}}}));await assert.rejects(db.vendorOrder.update({where:{id:f.link.vendorOrderId},data:{status:'DELIVERED',version:{increment:1}}}));await assert.rejects(db.dispatchAssignment.update({where:{id:f.data.assignmentId},data:{active:false}}));assert.equal(await db.sandboxDeliveryCompletion.count({where:{orderId:f.orderId}}),0);
+});
+it('native synthetic completion atomically closes the complete master vendor assignment and terminal route without financial recognition',async()=>{
+ const {f,data}=await deliveryCompletionFixture(),before={transfers:await db.sandboxFundingTransfer.count(),journal:await db.sandboxFinancialJournal.count(),stock:await db.product.findMany({select:{id:true,stockQuantity:true},orderBy:{id:'asc'}}),audit:await db.auditLog.count(),job:await db.dispatchJob.findUniqueOrThrow({where:{orderId:f.orderId}})};
+ const row=await db.sandboxDeliveryCompletion.create({data});assert.equal(row.actorId,f.buyer.id);
+ const order=await db.order.findUniqueOrThrow({where:{id:f.orderId},include:{vendorOrders:true}}),route=await db.dispatchRoute.findUniqueOrThrow({where:{id:data.routeId}});
+ assert.equal(order.status,'DELIVERED');assert.equal(order.version,data.orderVersion+1);assert.ok(order.vendorOrders.every(v=>v.status==='DELIVERED'));assert.equal(order.vendorOrders.length,data.vendorOrderIds.length);
+ assert.equal(route.version,data.routeVersion+1);assert.deepEqual(route.plan,data.routeAfter);assert.deepEqual(route.plan.stops,[]);assert.equal((await db.dispatchAssignment.findUniqueOrThrow({where:{id:data.assignmentId}})).active,false);
+ assert.equal((await db.rider.findUniqueOrThrow({where:{id:f.riderId}})).operationVersion,data.riderOperationVersion+1);
+ const job=await db.dispatchJob.findUniqueOrThrow({where:{orderId:f.orderId}});assert.equal(job.state,'COMPLETED');assert.equal(job.version,before.job.version+1);
+ assert.equal(await db.dispatchEvent.count({where:{jobId:job.id,action:'SANDBOX_DELIVERY_COMPLETED'}}),1);assert.equal(await db.auditLog.count(),before.audit+1);
+ assert.equal(await db.sandboxFundingTransfer.count(),before.transfers);assert.equal(await db.sandboxFinancialJournal.count(),before.journal);assert.deepEqual(await db.product.findMany({select:{id:true,stockQuantity:true},orderBy:{id:'asc'}}),before.stock);
+});
+
+async function withDeliveryCompletion(work){return withDeliveryStatements(async()=>{const keys=['SANDBOX_DELIVERY_COMPLETION_ENABLED','SANDBOX_DELIVERY_COMPLETION_WRITES_ENABLED'],old=Object.fromEntries(keys.map(k=>[k,process.env[k]]));try{for(const k of keys)process.env[k]='true';return await work();}finally{for(const k of keys)if(old[k]===undefined)delete process.env[k];else process.env[k]=old[k];}});}
+const completionPath=(f,audience='CUSTOMER')=>`/${audience==='RIDER'?'rider':'customer'}/orders/${f.orderId}/sandbox-delivery-completion`;
+async function completionCommand(f){const r=await api(f.buyer,completionPath(f));assert.equal(r.status,200,JSON.stringify(r.body));return {protocolVersion:1,...r.body.snapshot,confirm:true};}
+it('synthetic completion API independently acknowledges and completes in one transaction with private retained Rider customer history and exact replay',async()=>withDeliveryCompletion(async()=>{
+ const {f}=await customerDeliveryFixture(),command=await completionCommand(f),key=randomUUID(),before={audit:await db.auditLog.count(),transfers:await db.sandboxFundingTransfer.count()};
+ const r=await api(f.buyer,completionPath(f),'POST',command,key);assert.equal(r.status,201,JSON.stringify(r.body));assert.equal(r.body.syntheticOperationallyComplete,true);assert.equal(r.body.physicalDeliveryVerified,false);assert.equal(r.body.financiallyComplete,false);
+ assert.equal((await db.order.findUniqueOrThrow({where:{id:f.orderId}})).status,'DELIVERED');assert.equal(await db.auditLog.count(),before.audit+2);assert.equal(await db.sandboxFundingTransfer.count(),before.transfers);
+ const merchantHistory=await api(f.merchant,'/vendor-orders?status=DELIVERED');assert.equal(merchantHistory.status,200,JSON.stringify(merchantHistory.body));assert.ok(merchantHistory.body.items.some(v=>v.id===f.link.vendorOrderId&&v.status==='DELIVERED'));assert.ok(merchantHistory.body.items.every(v=>v.branchId===f.link.branchId));
+ const replay=await api(f.buyer,completionPath(f),'POST',command,key);assert.equal(replay.status,201,JSON.stringify(replay.body));assert.deepEqual(replay.body,r.body);assert.equal(await db.auditLog.count(),before.audit+2);
+ for(const who of [f.buyer,f.riderUser]){const h=await api(who,completionPath(f,who.role));assert.equal(h.status,200,JSON.stringify(h.body));assert.equal(h.body.phase,'COMPLETED');assert.equal(h.body.canCompleteHint,false);assert.equal(h.body.completion.authoredByMe,who.id===f.buyer.id);assert.equal(h.body.snapshot,null);for(const privateValue of [f.buyer.id,f.riderUser.id,f.riderId,f.data.routeId])assert.equal(JSON.stringify(h.body).includes(privateValue),false);}
+ assert.equal((await api(f.buyer,deliveryReadPath(f,'CUSTOMER'))).body.phase,'ACKNOWLEDGED');
+}));
+it('synthetic completion API supports a previously recorded independent customer statement without duplicating it',async()=>withDeliveryCompletion(async()=>{
+ const {f}=await deliveryCompletionFixture(),command=await completionCommand(f),count=await db.sandboxDeliveryAcknowledgement.count();assert.equal(command.expectedDeliveryVersion,2);
+ const r=await api(f.buyer,completionPath(f),'POST',command);assert.equal(r.status,201,JSON.stringify(r.body));assert.equal(await db.sandboxDeliveryAcknowledgement.count(),count);
+}));
+it('synthetic completion API rejects foreign roles ownership malformed consent forged fields and conflicting exact retries',async()=>withDeliveryCompletion(async()=>{
+ const {f}=await customerDeliveryFixture(),command=await completionCommand(f),foreign=await user();
+ for(const who of [f.riderUser,f.merchant,admin])assert.equal((await api(who,completionPath(f),'POST',command)).status,403);
+ assert.equal((await api(foreign,completionPath(f),'POST',command)).status,404);assert.equal((await api(null,completionPath(f),'POST',command)).status,401);
+ for(const change of [{confirm:false},{confirm:'true'},{protocolVersion:2},{expectedCompletionVersion:1},{expectedDeliveryVersion:0},{actorId:f.buyer.id},{sessionId:'foreign'},{routeAfter:{}},{physicalDeliveryVerified:true},{amountPiasters:0},{expectedOrderVersion:1.5}])assert.equal((await api(f.buyer,completionPath(f),'POST',{...command,...change})).status,400);
+ assert.equal(await db.sandboxDeliveryAcknowledgement.count({where:{orderId:f.orderId}}),0);
+ const key=randomUUID(),r=await api(f.buyer,completionPath(f),'POST',command,key);assert.equal(r.status,201,JSON.stringify(r.body));assert.equal((await api(f.buyer,completionPath(f),'POST',{...command,expectedOrderVersion:command.expectedOrderVersion+1},key)).status,409);
+ assert.equal((await api(f.buyer,completionPath(f),'POST',command)).status,409);assert.equal((await api(foreign,completionPath(f))).status,404);
+}));
+it('synthetic completion API serializes competing independent confirmations into one ACK and completion',async()=>withDeliveryCompletion(async()=>{
+ const {f}=await customerDeliveryFixture(),command=await completionCommand(f),keys=[randomUUID(),randomUUID()],before=await db.auditLog.count();
+ const results=await Promise.all(keys.map(k=>api(f.buyer,completionPath(f),'POST',command,k)));assert.deepEqual(results.map(r=>r.status).sort(),[201,409]);assert.equal(await db.sandboxDeliveryAcknowledgement.count({where:{orderId:f.orderId}}),1);assert.equal(await db.sandboxDeliveryCompletion.count({where:{orderId:f.orderId}}),1);assert.equal(await db.auditLog.count(),before+2);
+ const winner=results.findIndex(r=>r.status===201);assert.deepEqual((await api(f.buyer,completionPath(f),'POST',command,keys[winner])).body,results[winner].body);
+}));
+it('synthetic completion API rechecks session before a new command and withholds a committed receipt after logout while preserving fresh-session recovery',async()=>withDeliveryCompletion(async()=>{
+ const {DeliveryCompletion}=await import('../dist/finance/delivery-completion.js'),mutations=app.get(DeliveryCompletion).mutations,original=mutations.run.bind(mutations);
+ const first=await customerDeliveryFixture(),command=await completionCommand(first.f),key=randomUUID();let once=true;
+ mutations.run=async(...args)=>{if(once){once=false;await revokeDeliverySession(first.f.buyer);}return original(...args);};
+ try{assert.equal((await api(first.f.buyer,completionPath(first.f),'POST',command,key)).status,404);}finally{mutations.run=original;}
+ assert.equal(await db.sandboxDeliveryAcknowledgement.count({where:{orderId:first.f.orderId}}),0);assert.equal(await db.sandboxDeliveryCompletion.count({where:{orderId:first.f.orderId}}),0);assert.equal(await db.mutationReceipt.count({where:{actorId:first.f.buyer.id,key}}),0);
+ const {f}=await customerDeliveryFixture(),body=await completionCommand(f),nextKey=randomUUID();once=true;
+ mutations.run=async(...args)=>{const value=await original(...args);if(once){once=false;await revokeDeliverySession(f.buyer);}return value;};
+ try{const r=await api(f.buyer,completionPath(f),'POST',body,nextKey);assert.equal(r.status,503);assert.equal(r.body.id,undefined);}finally{mutations.run=original;}
+ assert.equal(await db.sandboxDeliveryCompletion.count({where:{orderId:f.orderId}}),1);const receipt=await db.mutationReceipt.findUniqueOrThrow({where:{actorId_key:{actorId:f.buyer.id,key:nextKey}}});await renewSyntheticDeliverySession(f.buyer);
+ const recovered=await api(f.buyer,completionPath(f),'POST',body,nextKey);assert.equal(recovered.status,201);assert.deepEqual(recovered.body,receipt.result);
+}));
+it('synthetic completion preserves late whole cancellation and history without refund or freezing an inactive route',async()=>withDeliveryCompletion(async()=>{
+ const {f}=await customerDeliveryFixture(),body=await completionCommand(f),key=randomUUID(),result=await api(f.buyer,completionPath(f),'POST',body,key);assert.equal(result.status,201,JSON.stringify(result.body));const route=await db.dispatchRoute.findUniqueOrThrow({where:{id:f.data.routeId}}),money=await db.sandboxFundingTransfer.count();
+ const cancel=await api(f.buyer,`/orders/${f.orderId}/cancellation-requests`,'POST',{reason:'Synthetic late full-order cancellation review'});assert.equal(cancel.status,201,JSON.stringify(cancel.body));assert.equal((await db.order.findUniqueOrThrow({where:{id:f.orderId}})).status,'DELIVERED');assert.equal(await db.cancellationRequest.count({where:{orderId:f.orderId}}),1);assert.deepEqual(await db.dispatchRoute.findUniqueOrThrow({where:{id:f.data.routeId}}),route);assert.equal(await db.sandboxFundingTransfer.count(),money);assert.equal(await db.refundRecord.count({where:{returnCase:{vendorOrder:{orderId:f.orderId}}}}),0);
+ assert.deepEqual((await api(f.buyer,completionPath(f),'POST',body,key)).body,result.body);assert.equal((await api(f.riderUser,completionPath(f,'RIDER'))).body.phase,'COMPLETED');
+}));
+it('synthetic completion rejects cancellation before confirmation and rolls back a combined customer ACK on completion failure',async()=>withDeliveryCompletion(async()=>{
+ const {f}=await customerDeliveryFixture(),body=await completionCommand(f),before={order:await db.order.findUniqueOrThrow({where:{id:f.orderId}}),rider:await db.rider.findUniqueOrThrow({where:{id:f.riderId}})};
+ // A transaction-local trigger failure after ACK proves atomicity of both
+ // independent statement and all operational effects. Never alter public SQL.
+ await db.$executeRawUnsafe(`CREATE FUNCTION owned_completion_fail() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'P0001 owned deliberate completion rollback'; END; $$`);
+ await db.$executeRawUnsafe(`CREATE TRIGGER z_owned_completion_fail BEFORE INSERT ON "SandboxDeliveryCompletion" FOR EACH ROW EXECUTE FUNCTION owned_completion_fail()`);
+ try{const r=await api(f.buyer,completionPath(f),'POST',body);assert.equal(r.status,409,JSON.stringify(r.body));}finally{await db.$executeRawUnsafe('DROP TRIGGER z_owned_completion_fail ON "SandboxDeliveryCompletion"');await db.$executeRawUnsafe('DROP FUNCTION owned_completion_fail()');}
+ assert.equal(await db.sandboxDeliveryAcknowledgement.count({where:{orderId:f.orderId}}),0);assert.equal(await db.sandboxDeliveryCompletion.count({where:{orderId:f.orderId}}),0);assert.deepEqual(await db.order.findUniqueOrThrow({where:{id:f.orderId}}),before.order);assert.deepEqual(await db.rider.findUniqueOrThrow({where:{id:f.riderId}}),before.rider);
+ assert.equal((await api(f.buyer,`/orders/${f.orderId}/cancellation-requests`,'POST',{reason:'Synthetic cancel before completion'})).status,201);assert.equal((await api(f.buyer,completionPath(f),'POST',body)).status,409);assert.equal(await db.sandboxDeliveryAcknowledgement.count({where:{orderId:f.orderId}}),0);
+}));
+it('synthetic completion requires all default-off gates and never publishes action hints after write authority closes',async()=>withDeliveryCompletion(async()=>{
+ const {f}=await customerDeliveryFixture(),command=await completionCommand(f);
+ for(const key of ['SANDBOX_DELIVERY_COMPLETION_ENABLED','SANDBOX_DELIVERY_COMPLETION_WRITES_ENABLED','SANDBOX_DELIVERY_STATEMENTS_ENABLED','SANDBOX_DELIVERY_STATEMENTS_WRITES_ENABLED','FINANCE_SANDBOX_ENABLED','FINANCE_SANDBOX_WRITES_ENABLED','ROUTES_PROVIDER']){
+  const old=process.env[key];process.env[key]=key==='ROUTES_PROVIDER'?'graphhopper':'false';
+  try{assert.equal((await api(f.buyer,completionPath(f),'POST',command)).status,503);const r=await api(f.buyer,completionPath(f));if(key.includes('WRITES')){assert.equal(r.status,200);assert.equal(r.body.canCompleteHint,false);}else assert.equal(r.status,503);}finally{if(old===undefined)delete process.env[key];else process.env[key]=old;}
+ }
+ assert.equal(await db.sandboxDeliveryAcknowledgement.count({where:{orderId:f.orderId}}),0);assert.equal(await db.sandboxDeliveryCompletion.count({where:{orderId:f.orderId}}),0);
+}));
+it('synthetic completion final publication rejects a changed policy snapshot without issuing a stale command',async()=>withDeliveryCompletion(async()=>{
+ const {f}=await customerDeliveryFixture(),service=app.get(PrismaService),original=service.$transaction;
+ service.$transaction=async function(...args){const result=await original.apply(this,args);await db.vehiclePolicy.update({where:{regionId_vehicleType:{regionId:region.id,vehicleType:'MOTORCYCLE'}},data:{version:{increment:1}}});return result;};
+ try{assert.equal((await api(f.buyer,completionPath(f))).status,409);}finally{service.$transaction=original;}
+ assert.equal(await db.sandboxDeliveryAcknowledgement.count({where:{orderId:f.orderId}}),0);assert.equal(await db.sandboxDeliveryCompletion.count({where:{orderId:f.orderId}}),0);
+}));
+it('native synthetic completion requires a current original acceptance and refuses qualified public targets before foreign evidence lookup',async()=>{
+ const {f,data}=await deliveryCompletionFixture(),job=await db.dispatchJob.findUniqueOrThrow({where:{orderId:f.orderId}}),rollback=new Error('Rollback-only native acceptance proof');
+ await assert.rejects(db.$transaction(async tx=>{await tx.dispatchEvent.deleteMany({where:{jobId:job.id,action:'RIDER_ACCEPTED_ASSIGNMENT'}});await tx.sandboxDeliveryCompletion.create({data});throw rollback;}),e=>e!==rollback&&e.message.includes('Current original actors'));
+ const rejected=await assert.rejects(db.$transaction(async tx=>{assert.equal((await tx.$queryRaw`SELECT sandbox_custody_owned_schema() AS owned`)[0].owned,true);
+  await tx.$executeRaw`INSERT INTO public."SandboxDeliveryCompletion" (id,"protocolVersion",version,kind,"acknowledgementId","orderId","riderId","riderUserId","assignmentId","assignmentAcceptedAt","routeId","actorId","actorRole","orderVersion","routeVersion","riderOperationVersion","policyVersion","vendorOrderIds","carriedWeightAfter","carriedVolumeAfter","routeBefore","routeAfter","roadMatrix","routeProjectedAt")
+   VALUES (${data.id},1,1,${data.kind},${data.acknowledgementId},${data.orderId},${data.riderId},${data.riderUserId},${data.assignmentId},${data.assignmentAcceptedAt},${data.routeId},${data.actorId},'CUSTOMER',${data.orderVersion},${data.routeVersion},${data.riderOperationVersion},${data.policyVersion},${JSON.stringify(data.vendorOrderIds)}::jsonb,0,0,${JSON.stringify(data.routeBefore)}::jsonb,${JSON.stringify(data.routeAfter)}::jsonb,${JSON.stringify(data.roadMatrix)}::jsonb,${data.routeProjectedAt})`;throw rollback;
+ }),e=>e!==rollback&&e.meta?.code==='P0001'&&e.message.includes('Delivery declaration target must match the owned schema'));
+ assert.equal(rejected,undefined);assert.equal(await db.sandboxDeliveryCompletion.count({where:{orderId:f.orderId}}),0);
+});
+
+it('native synthetic completion preserves unrecovered Rider COD cash and separates all four funding arrangements from delivery',async()=>{
+ const {riderReservedCash}=await import('../dist/finance/rider-cash.js');
+ for(const mode of ['RIDER_COD','CUSTOMER_DIRECT','PLATFORM_MERCHANT','PLATFORM_RIDER']){
+  const {f,data}=await deliveryCompletionFixture(mode),order=await db.order.findUniqueOrThrow({where:{id:f.orderId}}),before={transfers:await db.sandboxFundingTransfer.count(),journal:await db.sandboxFinancialJournal.count()};
+  assert.equal(await riderReservedCash(db,f.riderId,[order]),order.productsTotalPiasters);await db.sandboxDeliveryCompletion.create({data});
+  assert.equal(await riderReservedCash(db,f.riderId,[]),['RIDER_COD','PLATFORM_RIDER'].includes(mode)?order.productsTotalPiasters:0);assert.equal(await db.sandboxFundingTransfer.count(),before.transfers);assert.equal(await db.sandboxFinancialJournal.count(),before.journal);
+ }
+});
+it('synthetic shared-route completion retains every sibling carried item and forward ETA rejects provider-wait logout and safely retires both masters',{timeout:120000},async()=>withDeliveryCompletion(async()=>withHistoryDiscovery(async()=>{
+ const first=await custodyFixture(),second=await custodyFixture(true,'CUSTOMER_DIRECT',{riderFixture:first}),fixtures=[first,second];
+ for(let i=0;i<2;i++){
+  const route=await db.dispatchRoute.findUniqueOrThrow({where:{id:first.data.routeId}}),target=fixtures.find(f=>f.orderId===route.plan.stops[0].orderId);assert.equal(route.plan.stops[0].kind,'PICKUP');assert.ok(target);
+  const read=await api(target.merchant,custodyPath(target));assert.equal(read.status,200,JSON.stringify(read.body));
+  const declaration=await api(target.merchant,custodyPath(target),'POST',{protocolVersion:1,expectedVendorVersion:read.body.snapshot.vendorOrderVersion,expectedRouteVersion:read.body.snapshot.routeVersion,confirm:true});assert.equal(declaration.status,201,JSON.stringify(declaration.body));
+  assert.equal((await api(target.riderUser,ackPath(target),'POST',await ackCommand(target))).status,201);
+ }
+ const before=await db.dispatchRoute.findUniqueOrThrow({where:{id:first.data.routeId}}),target=fixtures.find(f=>f.orderId===before.plan.stops[0].orderId),other=fixtures.find(f=>f!==target);assert.equal(before.plan.stops.length,2);
+ const declared=await api(target.riderUser,deliveryWritePath(target,'RIDER'),'POST',await deliveryCommand(target,target.riderUser,'RIDER'));assert.equal(declared.status,201,JSON.stringify(declared.body));
+ const body=await completionCommand(target),provider=app.get(RoadRouting).provider,original=provider.matrix;let entered,release,armed=true,calls=0;const arrived=new Promise(r=>entered=r),wait=new Promise(r=>release=r);
+ provider.matrix=async function(...args){calls++;const m=await original.apply(this,args);m.meters[0][1]=123;m.seconds[0][1]=3;m.meters[1][0]=999;m.seconds[1][0]=9;if(armed){armed=false;entered();await wait;}return m;};
+ try{
+  const pending=api(target.buyer,completionPath(target),'POST',body);await arrived;await revokeDeliverySession(target.buyer);release();const r=await pending;assert.equal(r.status,404,JSON.stringify(r.body));
+  assert.equal(await db.sandboxDeliveryAcknowledgement.count({where:{orderId:target.orderId}}),0);assert.deepEqual(await db.dispatchRoute.findUniqueOrThrow({where:{id:first.data.routeId}}),before);await renewSyntheticDeliverySession(target.buyer);
+  const sibling=await db.order.findUniqueOrThrow({where:{id:other.orderId},include:{vendorOrders:{include:{items:true}}}}),assignment=await db.dispatchAssignment.findUniqueOrThrow({where:{orderId:other.orderId}}),money=await db.sandboxFundingTransfer.count();
+  const r2=await api(target.buyer,completionPath(target),'POST',body);assert.equal(r2.status,201,JSON.stringify(r2.body));const stored=await db.sandboxDeliveryCompletion.findUniqueOrThrow({where:{orderId:target.orderId}}),route=await db.dispatchRoute.findUniqueOrThrow({where:{id:first.data.routeId}});
+  assert.deepEqual(route.plan.stops,before.plan.stops.slice(1));assert.equal(route.plan.meters,123);assert.equal(route.plan.seconds,3);assert.equal(route.plan.arrivals[other.orderId],stored.routeProjectedAt.valueOf()+3000);
+  assert.equal(stored.carriedWeightAfter,sibling.vendorOrders.flatMap(v=>v.items).reduce((n,i)=>n+i.qty*i.weightGramsSnapshot,0));assert.equal(stored.carriedVolumeAfter,sibling.vendorOrders.flatMap(v=>v.items).reduce((n,i)=>n+i.qty*i.volumeCm3Snapshot,0));
+  assert.deepEqual(await db.order.findUniqueOrThrow({where:{id:other.orderId},include:{vendorOrders:{include:{items:true}}}}),sibling);assert.deepEqual(await db.dispatchAssignment.findUniqueOrThrow({where:{orderId:other.orderId}}),assignment);
+  assert.equal((await api(target.buyer,`/orders/${target.orderId}/cancellation-requests`,'POST',{reason:'Synthetic completed history while sibling carried'})).status,201);assert.deepEqual(await db.dispatchRoute.findUniqueOrThrow({where:{id:first.data.routeId}}),route);
+  assert.equal((await api(other.riderUser,deliveryWritePath(other,'RIDER'),'POST',await deliveryCommand(other,other.riderUser,'RIDER'))).status,201);
+  const callCount=calls,final=await api(other.buyer,completionPath(other),'POST',await completionCommand(other));assert.equal(final.status,201,JSON.stringify(final.body));assert.equal(calls,callCount,'A terminal dropoff has no provider road leg');assert.equal(await db.sandboxFundingTransfer.count(),money);assert.deepEqual((await db.dispatchRoute.findUniqueOrThrow({where:{id:first.data.routeId}})).plan.stops,[]);
+ }finally{release();provider.matrix=original;}
+})));

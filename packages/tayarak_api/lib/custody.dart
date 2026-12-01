@@ -158,6 +158,7 @@ class CustodyHistory {
           'PREPARING',
           'READY',
           'PICKED_UP',
+          'DELIVERED',
           'RETURN_REQUESTED',
           'RETURNED',
           'CANCELLED',

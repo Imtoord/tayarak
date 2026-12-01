@@ -10,15 +10,15 @@ import { custodyCairo } from './custody-history';
 import { readOwnedDeliveryFacts } from './delivery-native-facts';
 
 type Db=Prisma.TransactionClient;
-type DeliveryActor=Principal & Readonly<{sessionId:string}>;
+export type DeliveryActor=Principal & Readonly<{sessionId:string}>;
 function deliveryActor(r:AuthRequest):DeliveryActor{return {...r.principal,sessionId:r.sessionId};}
 type Audience='RIDER'|'CUSTOMER';
 type Scope={orderId:string;customerId:string;riderId:string;riderUserId:string;assignmentId:string;acceptedAt:string;routeId:string;
- orderVersion:number;routeVersion:number;riderOperationVersion:number;declarationId:string|null;acknowledgementId:string|null;
+ orderVersion:number;routeVersion:number;riderOperationVersion:number;policyVersion:number;declarationId:string|null;acknowledgementId:string|null;
  masterStatus:string;assignmentActive:boolean;routeFrozen:boolean;wholeCancellationRequested:boolean;riderEligible:boolean;
  allPickupsAcknowledged:boolean;nextDropoff:boolean;financialHeld:boolean};
 const identityKeys=['orderId','customerId','riderId','riderUserId','assignmentId','acceptedAt','routeId'] as const;
-const stateKeys=['orderVersion','routeVersion','riderOperationVersion','declarationId','acknowledgementId','masterStatus','assignmentActive','routeFrozen','wholeCancellationRequested','riderEligible','allPickupsAcknowledged','nextDropoff','financialHeld'] as const;
+const stateKeys=['orderVersion','routeVersion','riderOperationVersion','policyVersion','declarationId','acknowledgementId','masterStatus','assignmentActive','routeFrozen','wholeCancellationRequested','riderEligible','allPickupsAcknowledged','nextDropoff','financialHeld'] as const;
 const flags={isSandbox:true,statementOnly:true,physicalDeliveryVerified:false,orderCompletionEnabled:false,realDeliveryEnabled:false,financialMovement:false,verifiedPayment:false,refundGranted:false,deliveryFeeRecognized:false,commissionRecognized:false,financiallyComplete:false,providerRequestSent:false} as const;
 type Event={id:string;orderId:string;actorId:string;version:number;kind:string;occurredAt:Date};
 const selection={id:true,orderId:true,actorId:true,version:true,kind:true,occurredAt:true} as const;
@@ -35,18 +35,19 @@ export class DeliveryStatements {
  }
  /** Final one-statement original actor/native identity and state fence. No
   * response publication follows it with another asynchronous operation. */
- private async scope(tx:Db,user:DeliveryActor,id:string,audience:Audience,write=false,expected?:Scope){
+ async assertScope(tx:Db,user:DeliveryActor,id:string,audience:Audience,write=false,expected?:Scope){
   const target=this.gate(write);if(user.role!==audience)throw new ForbiddenException();if(typeof user.sessionId!=='string'||!user.sessionId)throw new NotFoundException();
   const [row]=await tx.$queryRaw<{owned:boolean;binding:Scope|null}[]>`SELECT
    (sandbox_custody_owned_schema() AND current_schema()=${target.schema} AND current_database()=${target.database}) AS owned,
    (SELECT jsonb_build_object('orderId',o.id,'customerId',o."customerId",'riderId',r.id,'riderUserId',r."userId",'assignmentId',a.id,
     'acceptedAt',to_char(a."acceptedAt" AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),'routeId',rt.id,
     'orderVersion',o.version,'routeVersion',rt.version,'riderOperationVersion',r."operationVersion",'declarationId',d.id,'acknowledgementId',ack.id,
+    'policyVersion',COALESCE((SELECT version FROM "VehiclePolicy" WHERE "regionId"=r."regionId" AND "vehicleType"=r."vehicleType"),0),
     'masterStatus',o.status,'assignmentActive',a.active,'routeFrozen',rt."isFrozen",'wholeCancellationRequested',EXISTS(SELECT 1 FROM "CancellationRequest" WHERE "orderId"=o.id),
     'riderEligible',ru.role='RIDER' AND ru."isActive" AND r.status IN ('ACTIVE','INACTIVE') AND r."vehicleType"=o."chosenVehicleType" AND region."isActive",
     'allPickupsAcknowledged',EXISTS(SELECT 1 FROM "VendorOrder" WHERE "orderId"=o.id) AND NOT EXISTS(
      SELECT 1 FROM "VendorOrder" v JOIN "VendorBranch" b ON b.id=v."branchId" JOIN "Vendor" merchant ON merchant.id=b."vendorId"
-     WHERE v."orderId"=o.id AND (v.status<>'PICKED_UP' OR b."regionId"<>o."regionId" OR merchant.category='PHARMACY' OR NOT EXISTS(
+     WHERE v."orderId"=o.id AND (v.status::text NOT IN ('PICKED_UP','DELIVERED') OR b."regionId"<>o."regionId" OR merchant.category='PHARMACY' OR NOT EXISTS(
       SELECT 1 FROM "SandboxCustodyEvent" e JOIN "SandboxCustodyEvent" declaration ON declaration.id=e."declarationId"
       WHERE e."vendorOrderId"=v.id AND e.version=2 AND e.kind='RIDER_ACKNOWLEDGED' AND e."protocolVersion"=1
       AND e."orderId"=o.id AND e."merchantBranchId"=b.id AND e."riderId"=r.id AND e."riderUserId"=ru.id AND e."actorId"=ru.id AND e."actorRole"='RIDER'
@@ -78,7 +79,7 @@ export class DeliveryStatements {
   if(!row.binding||expected&&identityKeys.some(k=>row.binding![k]!==expected[k]))throw new NotFoundException();
   if(expected&&stateKeys.some(k=>row.binding![k]!==expected[k]))throw new ConflictException('Delivery statement snapshot changed; refresh');return row.binding;
  }
- private async lockSession(tx:Db,user:DeliveryActor){
+ async lockSession(tx:Db,user:DeliveryActor){
   // Order a new mutation before a concurrent logout. A stale Serializable
   // session snapshot must retry; final publication rechecks after commit.
   const sessions=await tx.$queryRaw<{id:string}[]>`SELECT id FROM "AuthSession"
@@ -95,26 +96,26 @@ export class DeliveryStatements {
  private writes(){return process.env.FINANCE_SANDBOX_WRITES_ENABLED==='true'&&process.env.SANDBOX_DELIVERY_STATEMENTS_WRITES_ENABLED==='true'&&process.env.ROUTES_PROVIDER==='disabled';}
  private conflict(e:unknown):never{if(e instanceof RangeError||e instanceof Prisma.PrismaClientKnownRequestError&&(['P2002','P2003','P2004'].includes(e.code)||e.code==='P2010'&&['P0001','22P02','22003'].includes(String(e.meta?.code))))throw new ConflictException('Delivery statements or prerequisites changed; refresh');throw e;}
  async read(user:DeliveryActor,rawId:string,audience:Audience,query:unknown={}){
-  const id=text(rawId,'orderId',64);object(query,[]);await this.scope(this.db,user,id,audience);
+  const id=text(rawId,'orderId',64);object(query,[]);await this.assertScope(this.db,user,id,audience);
   const {result,scope}=await this.db.$transaction(async tx=>{
-   const s=await this.scope(tx,user,id,audience),declaration=s.declarationId?await tx.sandboxDeliveryDeclaration.findUniqueOrThrow({where:{id:s.declarationId},select:selection}):null,
+   const s=await this.assertScope(tx,user,id,audience),declaration=s.declarationId?await tx.sandboxDeliveryDeclaration.findUniqueOrThrow({where:{id:s.declarationId},select:selection}):null,
     ack=s.acknowledgementId?await tx.sandboxDeliveryAcknowledgement.findUniqueOrThrow({where:{id:s.acknowledgementId},select:selection}):null,holds=this.holds(s,audience);
    return {scope:s,result:{protocolVersion:1,orderId:id,phase:ack?'ACKNOWLEDGED':declaration?'DECLARED':'EMPTY',version:ack?2:declaration?1:0,
     riderDeclaration:declaration?this.event(declaration,user):null,customerAcknowledgement:ack?this.event(ack,user):null,
     snapshot:{deliveryVersion:ack?2:declaration?1:0,orderVersion:s.orderVersion,routeVersion:s.routeVersion,riderOperationVersion:s.riderOperationVersion},
     holds,canDeclareHint:audience==='RIDER'&&holds.length===0&&this.writes(),canAcknowledgeHint:audience==='CUSTOMER'&&holds.length===0&&this.writes(),...flags}};
   },{isolationLevel:'RepeatableRead'}).catch(e=>this.conflict(e));
-  await this.scope(this.db,user,id,audience,false,scope);return {...result,canDeclareHint:result.canDeclareHint&&this.writes(),canAcknowledgeHint:result.canAcknowledgeHint&&this.writes()};
+  await this.assertScope(this.db,user,id,audience,false,scope);return {...result,canDeclareHint:result.canDeclareHint&&this.writes(),canAcknowledgeHint:result.canAcknowledgeHint&&this.writes()};
  }
  async append(user:DeliveryActor,rawId:string,audience:Audience,key:unknown,body:unknown,query:unknown={}){
-  const id=text(rawId,'orderId',64);object(query,[]);await this.scope(this.db,user,id,audience,true);
+  const id=text(rawId,'orderId',64);object(query,[]);await this.assertScope(this.db,user,id,audience,true);
   const input=object(body,['protocolVersion','expectedDeliveryVersion','expectedOrderVersion','expectedRouteVersion','expectedRiderOperationVersion','confirm']);
   if(input.protocolVersion!==1||input.confirm!==true)throw new BadRequestException('Explicit independent synthetic delivery statement confirmation required');
   const version=integer(input.expectedDeliveryVersion,'expectedDeliveryVersion'),orderVersion=integer(input.expectedOrderVersion,'expectedOrderVersion'),
    routeVersion=integer(input.expectedRouteVersion,'expectedRouteVersion'),riderOperationVersion=integer(input.expectedRiderOperationVersion,'expectedRiderOperationVersion');
   if(version!==(audience==='RIDER'?0:1))throw new BadRequestException('Exact next independent delivery statement version required');
   const result=await this.mutations.run(user,key,`delivery:${id}:${audience}`,body,async tx=>{
-   await this.lockSession(tx,user);const s=await this.scope(tx,user,id,audience,true);
+   await this.lockSession(tx,user);const s=await this.assertScope(tx,user,id,audience,true);
    if(this.holds(s,audience).length||s.orderVersion!==orderVersion||s.routeVersion!==routeVersion||s.riderOperationVersion!==riderOperationVersion)throw new ConflictException('Delivery statement prerequisites changed; refresh');
    this.gate(true);let row:Event;
    if(audience==='RIDER'){
@@ -128,7 +129,7 @@ export class DeliveryStatements {
    }
    if(!row)throw new NotFoundException();return this.event(row,user);
   }).catch(e=>this.conflict(e));
-  try{await this.scope(this.db,user,id,audience,true);}catch{throw new ServiceUnavailableException('Delivery result withheld; retain the exact command and key for an authorized retry');}return result;
+  try{await this.assertScope(this.db,user,id,audience,true);}catch{throw new ServiceUnavailableException('Delivery result withheld; retain the exact command and key for an authorized retry');}return result;
  }
 }
 @Controller('api/rider/orders')
@@ -143,5 +144,5 @@ export class CustomerDeliveryStatementController {
  @Get(':id/sandbox-delivery') @Header('Cache-Control','no-store') read(@Req() r:AuthRequest,@Param('id') id:string,@Query() q:unknown){return this.statements.read(deliveryActor(r),id,'CUSTOMER',q);}
  @Post(':id/sandbox-delivery-acknowledgement') @Header('Cache-Control','no-store') acknowledge(@Req() r:AuthRequest,@Param('id') id:string,@Body() body:unknown,@Query() q:unknown){return this.statements.append(deliveryActor(r),id,'CUSTOMER',r.headers['idempotency-key'],body,q);}
 }
-@Module({controllers:[RiderDeliveryStatementController,CustomerDeliveryStatementController],providers:[DeliveryStatements,Mutations]})
+@Module({controllers:[RiderDeliveryStatementController,CustomerDeliveryStatementController],providers:[DeliveryStatements,Mutations],exports:[DeliveryStatements]})
 export class DeliveryStatementModule{}

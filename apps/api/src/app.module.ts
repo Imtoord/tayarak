@@ -1,3 +1,4 @@
+import { DeliveryCompletionModule } from './finance/delivery-completion';
 import { DeliveryStatementModule } from './finance/delivery-statements';
 import { PickupReadModule } from './finance/pickup-reads';
 import { CustodyDeclarationModule } from './finance/custody-declarations';
@@ -15,5 +16,5 @@ import { FundingProposalModule } from './finance/funding-proposal';
 import { FinanceReadModule } from './finance/finance-read';
 import { ChatModule } from './chat/chat';
 
-@Module({ imports: [DeliveryStatementModule, PickupAcknowledgementModule, RiderCustodyHistoryModule, CustodyDeclarationModule, PickupReadModule, DatabaseModule, IdentityModule, ManagementModule, CommerceModule, ChatModule, FinanceReadModule, FundingProposalModule, FundingClaimsModule, FundingInstructionsModule], controllers: [HealthController] })
+@Module({ imports: [DeliveryCompletionModule, DeliveryStatementModule, PickupAcknowledgementModule, RiderCustodyHistoryModule, CustodyDeclarationModule, PickupReadModule, DatabaseModule, IdentityModule, ManagementModule, CommerceModule, ChatModule, FinanceReadModule, FundingProposalModule, FundingClaimsModule, FundingInstructionsModule], controllers: [HealthController] })
 export class AppModule {}

@@ -9,7 +9,7 @@ type Job = { id: string; orderId: string; regionId: string; state: string; versi
 type Notice = { id: string; title: string; resourceType: string; regionId?: string; channel: string; read: boolean };
 type NoticePage = { items: Notice[]; nextBefore: string | null };
 type Command = { key: string; jobId: string; body: { riderId: string; expectedVersion: number; reason: string } };
-const labels: Record<string, string> = { SINGLE: 'عرض لمندوب', GROUP: 'عروض لمجموعة', ADMIN: 'مساعدة الإدارة', ASSIGNED: 'قبله المندوب', FROZEN: 'متوقف للمراجعة', OFFERED: 'بانتظار الرد', ACCEPTED: 'مقبول', REJECTED: 'مرفوض', REVOKED: 'مسحوب', EXPIRED: 'انتهى', MOTORCYCLE: 'موتوسيكل', BICYCLE: 'عجلة', TUKTUK: 'توك توك', CAR: 'سيارة' };
+const labels: Record<string, string> = { SINGLE: 'عرض لمندوب', GROUP: 'عروض لمجموعة', ADMIN: 'مساعدة الإدارة', ASSIGNED: 'قبله المندوب', COMPLETED: 'اكتمل التوصيل التجريبي', FROZEN: 'متوقف للمراجعة', OFFERED: 'بانتظار الرد', ACCEPTED: 'مقبول', REJECTED: 'مرفوض', REVOKED: 'مسحوب', EXPIRED: 'انتهى', MOTORCYCLE: 'موتوسيكل', BICYCLE: 'عجلة', TUKTUK: 'توك توك', CAR: 'سيارة' };
 
 export default function DispatchDesk({ session, expired, regions }: { session: WebSession; expired: () => void; regions: Region[] }) {
   const { busy, error, run: baseRun } = usePortalTask(expired);

@@ -115,7 +115,7 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
   private async jobSummary(id: string) { return this.db.dispatchJob.findUniqueOrThrow({ where: { id }, include: { offers: { orderBy: { createdAt: 'asc' } }, events: { orderBy: { createdAt: 'asc' } } } }); }
   async advance(id: string) {
     const job = await this.db.dispatchJob.findUnique({ where: { id }, include: { offers: true, order: { include: orderInclude } } });
-    if (!job || ['ASSIGNED','FROZEN'].includes(job.state)) return;
+    if (!job || ['ASSIGNED','COMPLETED','FROZEN'].includes(job.state)) return;
     if (job.order.cancellations.length) { await this.db.$transaction(async tx => { await tx.$queryRaw`SELECT id FROM "Order" WHERE id=${job.orderId} FOR UPDATE`; await tx.dispatchJob.update({ where: { id }, data: { state: 'FROZEN', version: { increment: 1 } } }); await tx.dispatchOffer.updateMany({ where: { jobId: id, state: 'OFFERED' }, data: { state: 'REVOKED' } }); await emitDispatchNotices(tx,id); }); return; }
     const now = new Date();
     if (job.offers.some(o => o.state === 'OFFERED' && o.expiresAt > now)) return;
@@ -132,7 +132,7 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
       await tx.$queryRaw`SELECT id FROM "Order" WHERE id=${job.orderId} FOR UPDATE`;
       await tx.$queryRaw`SELECT id FROM "DispatchJob" WHERE id=${id} FOR UPDATE`;
       const current = await tx.dispatchJob.findUniqueOrThrow({ where: { id }, include: { order: { include: orderInclude } } });
-      if (current.version !== job.version || ['ASSIGNED','FROZEN'].includes(current.state) || current.order.cancellations.length) return;
+      if (current.version !== job.version || ['ASSIGNED','COMPLETED','FROZEN'].includes(current.state) || current.order.cancellations.length) return;
       const expiring = await tx.dispatchOffer.findMany({ where: { jobId: id, state: 'OFFERED', expiresAt: { lte: now } }, select: { id: true } });
       const expired = await tx.dispatchOffer.updateMany({ where: { jobId: id, state: 'OFFERED', expiresAt: { lte: now } }, data: { state: 'EXPIRED' } });
       if (expired.count) await event(tx,id,'OFFERS_EXPIRED',null,{ count: expired.count, offerIds: expiring.map(o => o.id) });
@@ -175,7 +175,7 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
       const rider = await tx.rider.findUniqueOrThrow({ where: { id: proposal.riderId }, include: { user: true } });
       const policy = await tx.vehiclePolicy.findUniqueOrThrow({ where: { regionId_vehicleType: { regionId: rider.regionId, vehicleType: rider.vehicleType } } });
       const route = await tx.dispatchRoute.findUnique({ where: { riderId: rider.id }, include: { assignments: { where: { active: true } } } });
-      if (offer.state !== 'OFFERED' || offer.expiresAt <= new Date() || ['FROZEN','ASSIGNED'].includes(offer.job.state) || rider.userId !== user.id || !rider.user.isActive || rider.user.role !== 'RIDER' || rider.status !== 'ACTIVE' || !rider.online || !rider.locationConsentAt || !rider.locationAt || Date.now()-rider.locationAt.valueOf() > policy.locationMaxAgeSeconds*1000 || rider.operationVersion !== proposal.riderVersion || policy.version !== proposal.policyVersion || (route?.version ?? 0) !== proposal.routeVersion || route?.isFrozen || (route?.assignments.length ?? 0) >= (rider.maxOrdersOverride ?? policy.maxOrders) || Date.now()-proposal.plan.road.obtainedAt > policy.routeMaxAgeSeconds*1000) throw new ConflictException('Offer, rider, route or policy changed; rematch');
+      if (offer.state !== 'OFFERED' || offer.expiresAt <= new Date() || ['FROZEN','ASSIGNED','COMPLETED'].includes(offer.job.state) || rider.userId !== user.id || !rider.user.isActive || rider.user.role !== 'RIDER' || rider.status !== 'ACTIVE' || !rider.online || !rider.locationConsentAt || !rider.locationAt || Date.now()-rider.locationAt.valueOf() > policy.locationMaxAgeSeconds*1000 || rider.operationVersion !== proposal.riderVersion || policy.version !== proposal.policyVersion || (route?.version ?? 0) !== proposal.routeVersion || route?.isFrozen || (route?.assignments.length ?? 0) >= (rider.maxOrdersOverride ?? policy.maxOrders) || Date.now()-proposal.plan.road.obtainedAt > policy.routeMaxAgeSeconds*1000) throw new ConflictException('Offer, rider, route or policy changed; rematch');
       const activeIds = [...(route?.assignments.map(a => a.orderId) ?? []),offer.job.orderId].sort();
       if (JSON.stringify(activeIds) !== JSON.stringify(Object.keys(proposal.orderVersions).sort())) throw new ConflictException('Batch changed');
       const orders: WorkOrder[] = [];
@@ -218,7 +218,7 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
       const current = await tx.dispatchJob.findUniqueOrThrow({ where: { id }, include: { order: { include: orderInclude } } }); operational(current.order);
       if (current.order.regionId !== job.regionId) throw new NotFoundException();
       if (current.version !== expectedVersion) throw new ConflictException('Job changed; refresh before offering');
-      if (['ASSIGNED','FROZEN'].includes(current.state)) throw new ConflictException('Job not available');
+      if (['ASSIGNED','COMPLETED','FROZEN'].includes(current.state)) throw new ConflictException('Job not available');
       const policy = await tx.vehiclePolicy.findUniqueOrThrow({ where: { regionId_vehicleType: { regionId: job.regionId, vehicleType: current.order.chosenVehicleType! } } });
       if (policy.version !== plan.policyVersion || !await tx.rider.findFirst({ where: { id: riderId, operationVersion: plan.riderVersion, status: 'ACTIVE', online: true, regionId: job.regionId, vehicleType: current.order.chosenVehicleType!, locationConsentAt: { not: null }, locationAt: { gte: new Date(Date.now() - policy.locationMaxAgeSeconds * 1000) }, user: { isActive: true, role: 'RIDER' } }, select: { id: true } })) throw new ConflictException('Candidate changed; refresh before offering');
       await tx.dispatchOffer.updateMany({ where: { jobId: id, state: 'OFFERED' }, data: { state: 'REVOKED' } });
@@ -230,7 +230,7 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
   async self(user: Principal) {
     const rider = await riderSelf(this.db,user);
     const route = await this.db.dispatchRoute.findUnique({ where: { riderId: rider.id }, include: { assignments: { where: { active: true }, select: { orderId: true, order: { select: { regionId: true, locationConsentAt: true } } } } } });
-    const offers = await this.db.dispatchOffer.findMany({ where: { riderId: rider.id, state: 'OFFERED', expiresAt: { gt: new Date() }, job: { state: { notIn: ['ASSIGNED','FROZEN'] }, order: { cancellations: { none: { status: { in: ['REQUESTED','PROCESSING','DISPUTED'] } } } } } }, select: { id: true, expiresAt: true, scoreSeconds: true, job: { select: { orderId: true } } } });
+    const offers = await this.db.dispatchOffer.findMany({ where: { riderId: rider.id, state: 'OFFERED', expiresAt: { gt: new Date() }, job: { state: { notIn: ['ASSIGNED','COMPLETED','FROZEN'] }, order: { cancellations: { none: { status: { in: ['REQUESTED','PROCESSING','DISPUTED'] } } } } } }, select: { id: true, expiresAt: true, scoreSeconds: true, job: { select: { orderId: true } } } });
     const plan = route?.plan as unknown as Plan | undefined;
     const activeIds = new Set(route?.assignments.map(a => a.orderId));
     const safePlan = !!plan && Array.isArray(plan.stops) && plan.stops.every(s => activeIds.has(s.orderId)) && !!route?.assignments.length && route.assignments.every(a => a.order.regionId === rider.regionId && a.order.locationConsentAt && plan.stops.some(s => s.orderId === a.orderId && s.kind === 'DROPOFF'));

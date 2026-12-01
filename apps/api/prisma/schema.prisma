@@ -63,6 +63,7 @@ enum VendorOrderStatus {
   PREPARING
   READY
   PICKED_UP
+  DELIVERED
   RETURN_REQUESTED
   RETURNED
   CANCELLED
@@ -145,6 +146,8 @@ model Region {
 }
 
 model User {
+ deliveryCompletionActors SandboxDeliveryCompletion[] @relation("DeliveryCompletionActor")
+ deliveryCompletionRiders SandboxDeliveryCompletion[] @relation("DeliveryCompletionRiderUser")
   deliveryAcknowledgements SandboxDeliveryAcknowledgement[]
   deliveryActorDeclarations SandboxDeliveryDeclaration[] @relation("DeliveryActor")
   deliveryCustomerDeclarations SandboxDeliveryDeclaration[] @relation("DeliveryCustomer")
@@ -232,6 +235,7 @@ model Product {
 }
 
 model Rider {
+ deliveryCompletions SandboxDeliveryCompletion[]
   deliveryDeclarations SandboxDeliveryDeclaration[]
   custodyEvents SandboxCustodyEvent[]
   id String @id @default(cuid())
@@ -282,6 +286,7 @@ model PricingRule {
 }
 
 model Order {
+ deliveryCompletion SandboxDeliveryCompletion?
   deliveryAcknowledgements SandboxDeliveryAcknowledgement[]
   deliveryDeclarations SandboxDeliveryDeclaration[]
   custodyEvents SandboxCustodyEvent[]
@@ -564,6 +569,7 @@ enum DispatchJobState {
   GROUP
   ADMIN
   ASSIGNED
+  COMPLETED
   FROZEN
 }
 
@@ -663,6 +669,7 @@ model DispatchOffer {
 }
 
 model DispatchRoute {
+ deliveryCompletions SandboxDeliveryCompletion[]
   deliveryDeclarations SandboxDeliveryDeclaration[]
   custodyEvents SandboxCustodyEvent[]
   id String @id @default(cuid())
@@ -676,6 +683,7 @@ model DispatchRoute {
 }
 
 model DispatchAssignment {
+ deliveryCompletion SandboxDeliveryCompletion?
   deliveryDeclarations SandboxDeliveryDeclaration[]
   custodyEvents SandboxCustodyEvent[]
   id String @id @default(cuid())
@@ -1127,6 +1135,7 @@ model SandboxDeliveryDeclaration {
 }
 
 model SandboxDeliveryAcknowledgement {
+ completion SandboxDeliveryCompletion?
  id String @id
  protocolVersion Int @default(1)
  version Int
@@ -1144,4 +1153,42 @@ model SandboxDeliveryAcknowledgement {
  occurredAt DateTime @default(dbgenerated("transaction_timestamp()")) @db.Timestamptz(3)
  createdTransactionId BigInt @default(dbgenerated("txid_current()"))
  @@index([orderId, occurredAt, id])
+}
+
+model SandboxDeliveryCompletion {
+ id String @id
+ protocolVersion Int @default(1)
+ version Int
+ kind String
+ acknowledgementId String @unique
+ acknowledgement SandboxDeliveryAcknowledgement @relation(fields: [acknowledgementId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+ orderId String @unique
+ order Order @relation(fields: [orderId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+ riderId String
+ rider Rider @relation(fields: [riderId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+ riderUserId String
+ riderUser User @relation("DeliveryCompletionRiderUser", fields: [riderUserId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+ assignmentId String @unique
+ assignment DispatchAssignment @relation(fields: [assignmentId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+ assignmentAcceptedAt DateTime @db.Timestamptz(3)
+ routeId String
+ route DispatchRoute @relation(fields: [routeId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+ actorId String
+ actor User @relation("DeliveryCompletionActor", fields: [actorId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+ actorRole String
+ orderVersion Int
+ routeVersion Int
+ riderOperationVersion Int
+ policyVersion Int
+ vendorOrderIds Json
+ carriedWeightAfter Int
+ carriedVolumeAfter Int
+ routeBefore Json
+ routeAfter Json
+ roadMatrix Json
+ routeProjectedAt DateTime @db.Timestamptz(3)
+ occurredAt DateTime @default(dbgenerated("transaction_timestamp()")) @db.Timestamptz(3)
+ createdTransactionId BigInt @default(dbgenerated("txid_current()"))
+ @@unique([routeId, routeVersion])
+ @@index([riderId, occurredAt, id])
 }

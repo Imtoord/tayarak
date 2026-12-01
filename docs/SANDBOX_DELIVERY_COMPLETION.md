@@ -1,0 +1,37 @@
+# Independent synthetic delivery completion — D3y
+
+This increment retires an entire synthetic master only after the original Rider's immutable declaration and the original customer's explicit independent acknowledgement. A separate version1 completion record preserves the existing two-statement protocol: its version2 customer acknowledgement remains a statement, never implicit operational completion. Neither protocol verifies physical delivery, customer payment, refunds, earnings or commissions.
+
+## Native transaction
+
+Forward migration39 `20261201004000_sandbox_delivery_completion` adds immutable `SandboxDeliveryCompletion`, vendor `DELIVERED` and dispatch job `COMPLETED`. Its frozen SHA256 is `9fb5a5a1c5621ec11550a42f091c683632e57bffc131b9b0caf161a9d26a3fb8`. Applied1–38 are unchanged. Existing bulk and actual-target-schema guards cover the new table, including empty-table and CASCADE truncation. Only a local original-nonce-owned schema can insert.
+
+The guard checks both exact original statements, genuine recorded Rider acceptance, current customer/Rider activation and roles, eligible vehicle/region, full native picked-vendor coverage, cancellation/financial holds, exact versions and database transaction time. Ordered locks and retained financial/assignment fences protect concurrent mutations. The full existing route/cargo validator checks every active sibling, current capacity/policy, deadlines and fresh asymmetric mock road legs. It removes exactly the first complete-master dropoff, preserving every remaining stop and recomputing forward ETAs.
+
+One atomic native insert marks every target vendor and its master `DELIVERED`, advances the route, closes the original assignment, advances the Rider exactly once through the retained assignment fence, marks the dispatch job `COMPLETED`, and appends a minimal dispatch event and audit entry. All failures roll back all effects. A terminal empty route requires an exact recorded completion and no active assignments. Completed assignments cannot reactivate/rebind/delete; completed vendor sets cannot grow/shrink/reparent or rewind status, and the master cannot rewind its delivery history. Existing whole-order cancellation remains available afterward as a review request, with no guaranteed refund and no freeze of an inactive assignment's shared route.
+
+No stock or financial writes occur. In particular, closing an assignment does not forgive unrecovered same-Rider COD advances: the existing historical canonical cash calculation retains that exposure. Merchant goods principal, customer payment, Rider recovery, delivery fees and commissions remain separate. The legacy `DeliveryTrip` financial/physical model is not populated with invented earnings or physical proof; this increment closes the native synthetic assignment and operational route.
+
+## Scoped API
+
+- Original customer/Rider GET `/api/{customer|rider}/orders/:id/sandbox-delivery-completion` reads private pending/completed history with `Cache-Control: no-store`.
+- Original customer POST `/api/customer/orders/:id/sandbox-delivery-completion` explicitly acknowledges and completes atomically from statement version1, or completes an already independently acknowledged version2 without duplicating it.
+- Existing Rider declaration and customer statement-only acknowledgement endpoints retain their original semantics.
+
+The command accepts only protocol1, `confirm: true`, expected completion0, expected delivery1 or2 and exact server order/route/Rider/policy versions. Actor/session/route/coverage/location/money fields reject. Authenticated server identity and session IDs are never accepted from the body. Both completion flags in `.env.example` default false; existing finance/statement gates and disabled live routing must also hold. Only an injected mock matrix can serve nonterminal work; one terminal point has a server-derived zero diagonal and no provider call or invented return leg.
+
+Provider work occurs before the Serializable mutation. Current session, full route/workload, snapshots and gates are rechecked afterward. Session locks and statement-time expiry checks prevent a logged-out session appending work. Exact actor/key/operation/body fingerprints replay the historical minimal receipt before requesting roads, including after completion/late cancellation. Final current-authority checks withhold a postcommit receipt if logout or authority closure occurred; retaining the exact command/key allows a freshly authenticated original customer to recover the existing receipt. Replay never repeats native, audit, money or route effects.
+
+Responses contain no actor IDs, precise locations, full vendor manifests, money or sibling route data. Completion is explicitly `syntheticOperationallyComplete: true` with `physicalDeliveryVerified`, `realDeliveryEnabled`, `financialMovement`, `verifiedPayment`, `refundGranted`, `deliveryFeeRecognized`, `commissionRecognized`, `financiallyComplete` and `providerRequestSent` false. Pending hints are advisory; transaction guards decide writes. Policy changes also invalidate final read publication.
+
+## Migration and rollback
+
+Migration39 was applied only to local development/test public schemas and newly owned fixtures. Ordinary public inserts remain disabled. The prior unknown-owner interrupted schema is retained without adoption or migration. Do not edit applied migration SQL/checksums. Application rollback disables completion flags and retains immutable completion/history, terminal statuses and constraints. Do not delete completed evidence, reopen assignments, remove enums or pretend rollback reverses custody/payment. Any future operational recovery needs a separately audited forward resolution.
+
+## Verification checkpoint
+
+Focused native, API/session/concurrency/rollback, all-four-funding-mode cash, shared-route asymmetric ETA, 30-vendor and four-vendor/all-four-vehicle journeys passed locally. Initial owned-only native testing found an ambiguous SQL variable/column; it was qualified before public application. A later new test had a missing template delimiter and was corrected before the full run. Final workspace counts, builds, security, cleanup and CI are recorded in the execution state after their actual completion.
+
+SDK compatibility accepts completed vendor history while preserving recorded pickup evidence; delivery clients and the explicit operator scenario remain the next increment. No claim of integrated Customer/Rider delivery UI, physical-device QA, live-provider verification, full master completion, merge or deployment.
+
+Final local verification:570 Node tests (509API+8domain+51web+2tool) and99 Flutter tests (70SDK+22customer+7Rider),669 fresh distinct,0 failures/skips. Initial full run had the old rejected DELIVERED vendor-filter assumption; corrected invalid enum coverage plus valid/actually completed scoped-filter assertions, focused8+1 passed, then full570 rerun passed.109 current built Next/API checks, API/Next and both JS releases, all analyzers/lint/34-file format/repo, all39 hashes/no drift, full Node audit0 and hosted Dart OSV66 versions0 findings (14 SDK/path exclusions), final22-table zero-count/owned-scope/server cleanup pass. One prior unowned interrupted test schema retained unchanged. The frozen migration39 final empty line has a narrow cosmetic Git whitespace attribute; all other checks remain. A Flutter wrapper exit-file path error and initial incorrect drift CLI path were corrected/independently verified; no failing check is reported as passed.
