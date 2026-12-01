@@ -6,14 +6,14 @@ Owner priority update received2026-12-01: finish the synthetic delivery lifecycl
 
 Fresh main remains `3ba1d55c3314c418be307af68eb17352b65b5c4c`. The connected GitHub snapshot contains exactly40 open PRs, #30 through #69; #30 targets main, and each subsequent PR targets the preceding PR's feature branch. All40 report mergeable at that snapshot. This checks dependency metadata/conflict status, not CI success, security approval or completion of the requested earliest-first code audit. PR69 head is `ecb11a1522e00f124d27081f9e82b0df85934581`.
 
-D3w continues on `codex/d3w-delivery-declaration-storage` above PR69. Migration36 adds owned immutable Rider-only declarations. The additional rollback-only qualified-public-target regression proved a missing target-schema fence before foreign-key inspection; forward37 repairs it without editing36. Both are applied only to local dev/test public schemas and newly created owned fixtures; the prior unknown-owner interrupted schema remains unchanged. Final post37 full529 tests/102 runtime checks/all37 hashes/20-table cleanup pass; publication is next. Exact results and limitations are in the execution state.
+D3w continues on `codex/d3w-delivery-declaration-storage` above PR69. Migration36 adds owned immutable Rider-only declarations. The additional rollback-only qualified-public-target regression proved a missing target-schema fence before foreign-key inspection; forward37 repairs it without editing36. Both are applied only to local dev/test public schemas and newly created owned fixtures; the prior unknown-owner interrupted schema remains unchanged. Final post37 full529 tests/102 runtime checks/all37 hashes/20-table cleanup pass; [PR70](https://github.com/Imtoord/tayarak/pull/70) publishes this increment above PR69 (source435ff0f). Exact results and limitations are in the execution state.
 
 ## Delivery acceptance checklist
 
 - [x] Existing synthetic quote/checkout, Merchant preparation, explicit Rider acceptance and independent per-branch pickup evidence.
 - [x] Pure full-master independent delivery statement contract and ordered dropoff route projection.
 - [x] Internal native full-master custody/assignment/route input snapshot, no vendor cap or caller-supplied money/route facts.
-- [ ] Publish fully verified native immutable Rider delivery declaration storage (D3w locally verified, publication next).
+- [x] Publish fully verified native immutable Rider delivery declaration storage (D3w PR70, unmerged).
 - [ ] Load scoped retained declaration history using real recorded storage; authenticate the current original Rider/customer separately from internal native facts.
 - [ ] Record independent original-customer acknowledgement with explicit consent, exact declaration/native pickup coverage, trusted transaction clock, current scope/cancellation guards and immutable audited history.
 - [ ] Connect strict default-off owned APIs with exact idempotency/body binding, uncertain retry replay, privacy, session/role revocation and final publication fences.
@@ -32,3 +32,5 @@ PR69 checkpoint `ecb11a1` was rechecked through connected GitHub tools. CI run46
 ## Reporting
 
 Each completed increment reports implemented scope/files, actual PR/branch/commit, fresh test counts, reused evidence, migration/security results, unexecuted checks/blockers and the next delivery task in Egyptian Arabic. Execution-state checkpoints must not present planned storage/APIs/clients/completion as implemented. The master remains incomplete.
+
+PR70 adds the next dependency above the40-PR metadata snapshot, for41 known open PRs30-70 at publication. Its creation does not imply successful CI or owner merge authorization.

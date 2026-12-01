@@ -1,6 +1,6 @@
 {
   "last_verified_main_sha": "3ba1d55c3314c418be307af68eb17352b65b5c4c",
-  "active_phase": "D3w immutable Rider delivery declarations locally verified; publication pending",
+  "active_phase": "D3w immutable Rider delivery declaration storage published PR70; next independent customer confirmation",
   "active_task": "D3w native immutable Rider-only full-master declaration storage with exact original actor/customer/assignment/route/clock/current version/native independent pickup ACK coverage; current whole-cancel/financial review holds, native audit and technical Order/Rider MVCC ticks only. No API/client/customer ACK/physical-proof/status/route/payment/refund/fee/commission/default effect.36 frozen a9034378 applied local bothDBs after11 focused pass; original full528 passed. Extra rollback-only qualified-public-target repro then found23503 rather than earlyP0001, no durable public insert/owned ticks retained. Forward37 frozen431136a9 closes actual TG_TABLE_SCHEMA/current_schema/nonce boundary before reads/fences/FK,36 untouched. Final3 focused scope/happy cases and529 fresh root tests468API+8domain+51web+2tool pass0fail/skip; API576191ms.11 new cases +expanded30 complete/4 partial native journeys cover malicious fields/coverage/time/customerACK, duplicate contenders, late cancellation/revocation/offline/nonce, audit rollback, genuine staleSerializable master and cancellation race, immutable UPDATE/DELETE/TRUNCATE, ordinary public/qualified target refusal; native-facts helper refuses stored history rather than projectingEMPTY. Initial incorrect post-cancel status expectation, isolated4-vendor gate dependency and ORM trigger-error meta expectation corrected without relaxing native guards. API build/final lint/repo/102 current Next-API runtime/37 stored-index-worktree hashes pass. Public20 evidence-control tables zero eachDB/new scopes and task servers closed; old interrupted test schema1 retained/unmigrated. D3v full dependency audit0 and unchanged D3r98 native/analyzers/JS builds/OSV reused, not rerun;627 cumulative distinct. Android/Windows toolchains absent/new browser/actualWasm/LinuxCI/live operations unexecuted; prior browser denial respected. Fresh main3ba1d55; connected snapshot40 openPR30-69 dependency errors0/mergeable40. PR69 latestCI/Flutter failure-cancelled jobs4/steps0; annotation endpoint unsupported/current text not read, billing last owner-confirmed cause. No manual rerun/settings/spend/security bypass/merge/deploy/real transaction. Owner delivery lifecycle/integration priority adopted; unrelated features deferred. Next coherent independent original-customer ACK/scoped history/API/retry/atomic synthetic effects/client increments and1/4/30 full cycle, then fresh joint QA/earliest-stack audit. Master incomplete.",
   "completed_tasks": [
     "Phases 1-3",
@@ -109,7 +109,7 @@
     "Real OTP/FCM/SMS/hosting/signing secrets and owner launch approval",
     "GitHub Actions jobs not started: account payment/spending-limit issue reconfirmed on PR54 headf4b0669/check138174906578; owner Billing & plans action required, no settings changed"
   ],
-  "last_completed_commit": "bf90ee57c6e2f726ea4e7209158409f71c02052e",
+  "last_completed_commit": "435ff0f5fd00cb45b2ef85560809e2ad2e22b994",
   "active_branch": "codex/d3w-delivery-declaration-storage",
   "open_pull_requests": [
     {
@@ -256,6 +256,12 @@
       "url": "https://github.com/Imtoord/tayarak/pull/69",
       "head": "codex/d3v-native-delivery-facts",
       "base": "codex/d3u-immutable-truncate-guards"
+    },
+    {
+      "number": 70,
+      "url": "https://github.com/Imtoord/tayarak/pull/70",
+      "head": "codex/d3w-delivery-declaration-storage",
+      "base": "codex/d3v-native-delivery-facts"
     }
   ],
   "pr_discovery_note": "Refetched main3ba1d55: explicit owner merge commits26–29 added since main1fadc00; AGENTS/master unchanged. PR30+ remain stacked. No automatic merge by this agent.",
@@ -978,10 +984,27 @@
       "prior_native98_and_public102_not_rerun": true,
       "full_dependency_audit": "no known vulnerabilities",
       "ci": "owner-last-confirmed billing block; no rerun; required before merge"
+    },
+    "d3w": {
+      "root": 529,
+      "api_postgresql": 468,
+      "domain": 8,
+      "web": 51,
+      "tool_security": 2,
+      "new_api_cases": 11,
+      "running_next_api": 102,
+      "migrations": 37,
+      "all_hashes_verified": 37,
+      "protected_public_tables": 20,
+      "new_scratch_schemas": 0,
+      "prior_interrupted_retained": 1,
+      "audit_and_native_evidence": "D3v audit0 and D3r native98/analyzers/JS/OSV reused, not fresh",
+      "ci": "Latest PR69 runs failure-cancelled/latest4jobs0steps; annotation endpoint unsupported; billing last owner-confirmed cause; no reruns",
+      "scope_fix": "36 unchanged; forward37 repairs demonstrated qualified-public-target early schema boundary"
     }
   },
-  "next_action": "Publish coherent D3w storage/target-fence above PR69, then continue directly through owner delivery milestone: independent original-customer ACK and scoped history/API exact retries, reviewed atomic synthetic completion/ordered route effects, branded clients,1/4/30 full opt-in scenario and joint QA. Defer unrelated roadmap. Preserve37 hashes and old orphan; no CI rerun/billing-spend/security bypass/merge/deploy/live operations.",
-  "last_checkpoint_utc": "2026-11-30T22:28:10.294995+00:00",
+  "next_action": "Continue directly into independent original-customer delivery confirmation with scoped real-storage history and explicit consent, exact native statement binding/current authority/idempotent retry/immutable audit/concurrency protection. Then reviewed atomic synthetic completion/ordered sibling-preserving route retirement, branded Rider/customer clients and1/4/30 complete opt-in cycle, joint local QA and earliest-unmerged stack audit/owner merge plan. Defer unrelated roadmap. PR70 abovePR69 unmerged; preserve37 hashes/old orphan, no CI rerun/billing-spend/security bypass/merge/deploy/live operations.",
+  "last_checkpoint_utc": "2026-12-01T01:09:25.667874+00:00",
   "failed_tests": [
     {
       "event": "first git push temporary github:443 connection failure",
@@ -1187,7 +1210,7 @@
   "production_deploy": false,
   "automatic_merge": false,
   "next_branch": "codex/d3x-independent-delivery-confirmation",
-  "updated_at": "2026-12-01T01:06:26.238109+00:00",
+  "updated_at": "2026-12-01T01:09:25.667874+00:00",
   "review_branch": "codex/d3w-delivery-declaration-storage",
   "merged_pull_requests_verified": [
     10,
