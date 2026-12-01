@@ -50,3 +50,5 @@ D3z local integration ready for stacked review above PR72:700 fresh tests/112 ru
 D3z final privacy follow-up:3 concrete parent-client cache revivals reproduced and repaired; complete updated Customer24/Rider8 suites and analyzers pass, unchanged Node578/SDK90 evidence totals700. Both final JS releases passed after this client-only repair before publication.
 
 Final post-privacy-fix verification: updated complete Customer24/Rider8 suites, both analyzers,39-file format and both rebuilt JS releases pass.700 distinct local tests have no unresolved failure/skip; unchanged578 Node/90 SDK suites were not needlessly rerun. Exact source publication/CI remains next.
+
+Delivery client/operator checkpoint published as [PR73](https://github.com/Imtoord/tayarak/pull/73), exact sourcee9974bf, above PR72.700 local tests/112 runtime checks/final rebuilt clients are verified; its CI is pending read-only verification.44 known open PRs30–73 at publication. Earliest-first stack code/security/conflict/migration audit now begins on an unpublished child, preserving the parent CI head. No merge, deployment or unrelated feature work.
