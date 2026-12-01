@@ -1,0 +1,448 @@
+{
+  "stage": "Read-only audit snapshot; not code/security approval",
+  "main": "3ba1d55c3314c418be307af68eb17352b65b5c4c",
+  "prs": [
+    {
+      "number": 30,
+      "title": "feat: retain outgoing observations with exact replay and unresolved-funds holds",
+      "url": "https://github.com/Imtoord/tayarak/pull/30",
+      "base": "main",
+      "base_sha": "3ba1d55c3314c418be307af68eb17352b65b5c4c",
+      "head": "codex/c3g6b-outgoing-reconciliation",
+      "head_sha": "134f95063d316cb514752aa863c32eea3eb6e74d",
+      "mergeable": true
+    },
+    {
+      "number": 31,
+      "title": "feat: derive atomic outgoing outcome states and release only definitive no-funds holds",
+      "url": "https://github.com/Imtoord/tayarak/pull/31",
+      "base": "codex/c3g6b-outgoing-reconciliation",
+      "base_sha": "134f95063d316cb514752aa863c32eea3eb6e74d",
+      "head": "codex/c3g6b2-outcome-transitions",
+      "head_sha": "3fb05aaa41600b357e14a0207d6d9d59dd55795b",
+      "mergeable": true
+    },
+    {
+      "number": 32,
+      "title": "feat: quarantine signed outgoing event collisions and protect every implicated attempt",
+      "url": "https://github.com/Imtoord/tayarak/pull/32",
+      "base": "codex/c3g6b2-outcome-transitions",
+      "base_sha": "3fb05aaa41600b357e14a0207d6d9d59dd55795b",
+      "head": "codex/c3g6b3-conflicting-event-quarantine",
+      "head_sha": "087c90881195b358392cb29d2cb84f51efa6b27a",
+      "mergeable": true
+    },
+    {
+      "number": 33,
+      "title": "feat: capture independent exact beneficiary receipts with historical scope and no-money guarantees",
+      "url": "https://github.com/Imtoord/tayarak/pull/33",
+      "base": "codex/c3g6b3-conflicting-event-quarantine",
+      "base_sha": "087c90881195b358392cb29d2cb84f51efa6b27a",
+      "head": "codex/c3g6c-beneficiary-acknowledgement",
+      "head_sha": "2eab1f75592c0053cc43d2e84bcb05da7c1a1b5d",
+      "mergeable": true
+    },
+    {
+      "number": 34,
+      "title": "fix: prevent stale financial writes and custody changes across isolation levels",
+      "url": "https://github.com/Imtoord/tayarak/pull/34",
+      "base": "codex/c3g6c-beneficiary-acknowledgement",
+      "base_sha": "2eab1f75592c0053cc43d2e84bcb05da7c1a1b5d",
+      "head": "codex/finance-serialization-fence",
+      "head_sha": "89a1dd751b482817304a40135c1ae2ceba48cbf3",
+      "mergeable": true
+    },
+    {
+      "number": 35,
+      "title": "feat: connect scoped beneficiary receipt history and exact retry for merchant and Rider clients",
+      "url": "https://github.com/Imtoord/tayarak/pull/35",
+      "base": "codex/finance-serialization-fence",
+      "base_sha": "89a1dd751b482817304a40135c1ae2ceba48cbf3",
+      "head": "codex/c3g6c2-beneficiary-clients",
+      "head_sha": "200deb59428ec99ea02a8e5dc0b890051cd575e9",
+      "mergeable": true
+    },
+    {
+      "number": 36,
+      "title": "C3g6c3a: inspect exact outgoing posting prerequisites without money writes",
+      "url": "https://github.com/Imtoord/tayarak/pull/36",
+      "base": "codex/c3g6c2-beneficiary-clients",
+      "base_sha": "200deb59428ec99ea02a8e5dc0b890051cd575e9",
+      "head": "codex/c3g6c3-posting-assessment",
+      "head_sha": "458eecde0945a7c2e61260c6e7262a93972429d2",
+      "mergeable": true
+    },
+    {
+      "number": 37,
+      "title": "C3g6c3b: atomically record sandbox outgoing goods and same-rider recovery",
+      "url": "https://github.com/Imtoord/tayarak/pull/37",
+      "base": "codex/c3g6c3-posting-assessment",
+      "base_sha": "458eecde0945a7c2e61260c6e7262a93972429d2",
+      "head": "codex/c3g6c3b-canonical-outgoing",
+      "head_sha": "70919e6f46a30ce8406eb5d21173812aed4c0486",
+      "mergeable": true
+    },
+    {
+      "number": 38,
+      "title": "C3g6c4: connect independent finance review and exact sandbox posting retries",
+      "url": "https://github.com/Imtoord/tayarak/pull/38",
+      "base": "codex/c3g6c3b-canonical-outgoing",
+      "base_sha": "70919e6f46a30ce8406eb5d21173812aed4c0486",
+      "head": "codex/c3g6c4-finance-completion-client",
+      "head_sha": "df743bae5d726f3a0192428ce45f9b8e8c50842b",
+      "mergeable": true
+    },
+    {
+      "number": 39,
+      "title": "C5a: audit sandbox finance exception reviews without releasing money holds",
+      "url": "https://github.com/Imtoord/tayarak/pull/39",
+      "base": "codex/c3g6c4-finance-completion-client",
+      "base_sha": "df743bae5d726f3a0192428ce45f9b8e8c50842b",
+      "head": "codex/c5a-finance-exception-review",
+      "head_sha": "3751f52e300ca7eddab1499a1a3080dcb81c3ede",
+      "mergeable": true
+    },
+    {
+      "number": 40,
+      "title": "C5b: connect category-bound finance reviews and preserve exact historical retries",
+      "url": "https://github.com/Imtoord/tayarak/pull/40",
+      "base": "codex/c5a-finance-exception-review",
+      "base_sha": "3751f52e300ca7eddab1499a1a3080dcb81c3ede",
+      "head": "codex/c5b-finance-review-client",
+      "head_sha": "420c11e909a4481ad50c07ffdd72616cb3cc9ddb",
+      "mergeable": true
+    },
+    {
+      "number": 41,
+      "title": "feat(customer): gated synthetic delivery quote preview and current-authority checks",
+      "url": "https://github.com/Imtoord/tayarak/pull/41",
+      "base": "codex/c5b-finance-review-client",
+      "base_sha": "420c11e909a4481ad50c07ffdd72616cb3cc9ddb",
+      "head": "codex/d1a-sandbox-quote-contract",
+      "head_sha": "880d38e930521f7669d5727551d3ab1c5007dbc1",
+      "mergeable": true
+    },
+    {
+      "number": 42,
+      "title": "feat(customer): branded RTL synthetic cart quote preview with private exact retries",
+      "url": "https://github.com/Imtoord/tayarak/pull/42",
+      "base": "codex/d1a-sandbox-quote-contract",
+      "base_sha": "880d38e930521f7669d5727551d3ab1c5007dbc1",
+      "head": "codex/d1b-customer-quote-preview",
+      "head_sha": "aab784bfca8d38a9affd690567e695d556b2eeb4",
+      "mergeable": true
+    },
+    {
+      "number": 43,
+      "title": "fix(checkout): current customer authority before stock writes and receipt publication",
+      "url": "https://github.com/Imtoord/tayarak/pull/43",
+      "base": "codex/d1b-customer-quote-preview",
+      "base_sha": "aab784bfca8d38a9affd690567e695d556b2eeb4",
+      "head": "codex/d2a-sandbox-checkout-authority",
+      "head_sha": "109880ff8906c9f6aab8c5a720dfc4c7a981b357",
+      "mergeable": true
+    },
+    {
+      "number": 44,
+      "title": "feat(sandbox): nonce-owned finance lab with immutable-safe concurrent cleanup",
+      "url": "https://github.com/Imtoord/tayarak/pull/44",
+      "base": "codex/d2a-sandbox-checkout-authority",
+      "base_sha": "109880ff8906c9f6aab8c5a720dfc4c7a981b357",
+      "head": "codex/d2b-owned-finance-lab",
+      "head_sha": "9f6128a00ba50cfa8cc5302854e2e8278fee1194",
+      "mergeable": true
+    },
+    {
+      "number": 45,
+      "title": "feat(checkout): atomic quote-bound synthetic order and upfront branch funding consent",
+      "url": "https://github.com/Imtoord/tayarak/pull/45",
+      "base": "codex/d2b-owned-finance-lab",
+      "base_sha": "9f6128a00ba50cfa8cc5302854e2e8278fee1194",
+      "head": "codex/d2c-quote-bound-funding-checkout",
+      "head_sha": "9ecf36b3192ce3e46ee4ebc83b285d07f243c874",
+      "mergeable": true
+    },
+    {
+      "number": 46,
+      "title": "feat(customer): RTL owned sandbox funding review and safe checkout",
+      "url": "https://github.com/Imtoord/tayarak/pull/46",
+      "base": "codex/d2c-quote-bound-funding-checkout",
+      "base_sha": "9ecf36b3192ce3e46ee4ebc83b285d07f243c874",
+      "head": "codex/d2d-customer-funding-checkout-client",
+      "head_sha": "d5f97b53c2bfa6f09c9e6626d3c1e3b1a4beef24",
+      "mergeable": true
+    },
+    {
+      "number": 47,
+      "title": "feat(domain): sandbox pickup prerequisite projection with no custody writes",
+      "url": "https://github.com/Imtoord/tayarak/pull/47",
+      "base": "codex/d2d-customer-funding-checkout-client",
+      "base_sha": "d5f97b53c2bfa6f09c9e6626d3c1e3b1a4beef24",
+      "head": "codex/d3a-sandbox-custody-readiness",
+      "head_sha": "890d963c1ceee0890e00d90f46ef77d8fa4179a1",
+      "mergeable": true
+    },
+    {
+      "number": 48,
+      "title": "feat(api): current-Rider canonical sandbox pickup snapshot",
+      "url": "https://github.com/Imtoord/tayarak/pull/48",
+      "base": "codex/d3a-sandbox-custody-readiness",
+      "base_sha": "890d963c1ceee0890e00d90f46ef77d8fa4179a1",
+      "head": "codex/d3b-scoped-pickup-snapshot",
+      "head_sha": "25dd8b06933b763ab57c9a9c47afe6a7b751b3f1",
+      "mergeable": true
+    },
+    {
+      "number": 49,
+      "title": "fix(dispatch): trust one database clock for explicit acceptance evidence",
+      "url": "https://github.com/Imtoord/tayarak/pull/49",
+      "base": "codex/d3b-scoped-pickup-snapshot",
+      "base_sha": "25dd8b06933b763ab57c9a9c47afe6a7b751b3f1",
+      "head": "codex/d3c-acceptance-time-provenance",
+      "head_sha": "d7db28120072866a8c04bf539153e1835643e9d8",
+      "mergeable": true
+    },
+    {
+      "number": 50,
+      "title": "feat(domain): independent sandbox custody contract and bounded lab snapshots",
+      "url": "https://github.com/Imtoord/tayarak/pull/50",
+      "base": "codex/d3c-acceptance-time-provenance",
+      "base_sha": "d7db28120072866a8c04bf539153e1835643e9d8",
+      "head": "codex/d3d-sandbox-custody-events",
+      "head_sha": "5e8c4f47832de004f43782ac8c3e9dc59d5423d3",
+      "mergeable": true
+    },
+    {
+      "number": 51,
+      "title": "feat(storage): owned immutable merchant custody declarations and all-mode fences",
+      "url": "https://github.com/Imtoord/tayarak/pull/51",
+      "base": "codex/d3d-sandbox-custody-events",
+      "base_sha": "5e8c4f47832de004f43782ac8c3e9dc59d5423d3",
+      "head": "codex/d3e-sandbox-custody-storage",
+      "head_sha": "bdf69e9c08d774d22af47e386bb7fdd734c3a006",
+      "mergeable": true
+    },
+    {
+      "number": 52,
+      "title": "D3f: scope owned merchant declarations with exact retry and fresh authority",
+      "url": "https://github.com/Imtoord/tayarak/pull/52",
+      "base": "codex/d3e-sandbox-custody-storage",
+      "base_sha": "bdf69e9c08d774d22af47e386bb7fdd734c3a006",
+      "head": "codex/d3f-scoped-custody-declarations",
+      "head_sha": "3ffe87420ed25544e4bd5587e4b7890b69e0cd5a",
+      "mergeable": true
+    },
+    {
+      "number": 53,
+      "title": "Security: patch Nest CLI glob cancellation and minimatch advisories",
+      "url": "https://github.com/Imtoord/tayarak/pull/53",
+      "base": "codex/d3f-scoped-custody-declarations",
+      "base_sha": "3ffe87420ed25544e4bd5587e4b7890b69e0cd5a",
+      "head": "codex/security-build-tool-globs",
+      "head_sha": "948b5b4763e42a7802bd71ed9e7060e7993094f0",
+      "mergeable": true
+    },
+    {
+      "number": 54,
+      "title": "D3g: prepare exact remaining routes before independent pickup acknowledgement",
+      "url": "https://github.com/Imtoord/tayarak/pull/54",
+      "base": "codex/security-build-tool-globs",
+      "base_sha": "948b5b4763e42a7802bd71ed9e7060e7993094f0",
+      "head": "codex/d3g-custody-route-progress",
+      "head_sha": "f4b06697d540cb17b0456e4be3193c495e475c4c",
+      "mergeable": true
+    },
+    {
+      "number": 55,
+      "title": "D3h: preserve remaining preparation during pickup with fresh scoped authority",
+      "url": "https://github.com/Imtoord/tayarak/pull/55",
+      "base": "codex/d3g-custody-route-progress",
+      "base_sha": "f4b06697d540cb17b0456e4be3193c495e475c4c",
+      "head": "codex/d3h-partial-pickup-preparation",
+      "head_sha": "8f830bf43c8f508d986234e658b386de5d60b58d",
+      "mergeable": true
+    },
+    {
+      "number": 56,
+      "title": "D3i: guard atomic original-Rider sandbox pickup storage",
+      "url": "https://github.com/Imtoord/tayarak/pull/56",
+      "base": "codex/d3h-partial-pickup-preparation",
+      "base_sha": "8f830bf43c8f508d986234e658b386de5d60b58d",
+      "head": "codex/d3i-independent-rider-custody",
+      "head_sha": "150466d0afb3d9ebff9f479db7bde2206d427e0c",
+      "mergeable": true
+    },
+    {
+      "number": 57,
+      "title": "D3j: scope original-Rider synthetic custody history",
+      "url": "https://github.com/Imtoord/tayarak/pull/57",
+      "base": "codex/d3i-independent-rider-custody",
+      "base_sha": "150466d0afb3d9ebff9f479db7bde2206d427e0c",
+      "head": "codex/d3j-scoped-rider-custody-history",
+      "head_sha": "de20ba7d447428d10db06d9a522371c068e56027",
+      "mergeable": true
+    },
+    {
+      "number": 58,
+      "title": "D3k: guard original-Rider pickup API and sealed cargo sets",
+      "url": "https://github.com/Imtoord/tayarak/pull/58",
+      "base": "codex/d3j-scoped-rider-custody-history",
+      "base_sha": "de20ba7d447428d10db06d9a522371c068e56027",
+      "head": "codex/d3k-scoped-rider-pickup-ack",
+      "head_sha": "add3c74263edd8dfc62355d983be5dac4043085a",
+      "mergeable": true
+    },
+    {
+      "number": 59,
+      "title": "D3l: scope Merchant custody history to current branch grants",
+      "url": "https://github.com/Imtoord/tayarak/pull/59",
+      "base": "codex/d3k-scoped-rider-pickup-ack",
+      "base_sha": "add3c74263edd8dfc62355d983be5dac4043085a",
+      "head": "codex/d3l-merchant-custody-history",
+      "head_sha": "28fbc750edaa63280edbe21568b906821fea43b5",
+      "mergeable": true
+    },
+    {
+      "number": 60,
+      "title": "D3m: Private Rider pickup history and exact sandbox acknowledgement",
+      "url": "https://github.com/Imtoord/tayarak/pull/60",
+      "base": "codex/d3l-merchant-custody-history",
+      "base_sha": "28fbc750edaa63280edbe21568b906821fea43b5",
+      "head": "codex/d3m-rider-pickup-client",
+      "head_sha": "52b715f07d00a7e77000aae08df136f6f81b33c4",
+      "mergeable": true
+    },
+    {
+      "number": 61,
+      "title": "D3n: Private Merchant custody declaration and historical branch panel",
+      "url": "https://github.com/Imtoord/tayarak/pull/61",
+      "base": "codex/d3m-rider-pickup-client",
+      "base_sha": "52b715f07d00a7e77000aae08df136f6f81b33c4",
+      "head": "codex/d3n-merchant-custody-client",
+      "head_sha": "ae313c94496836e7c232fd8b13d2ae7d2d1f3233",
+      "mergeable": true
+    },
+    {
+      "number": 62,
+      "title": "D3o: Opt-in owned pickup scenario and actual independent client verification",
+      "url": "https://github.com/Imtoord/tayarak/pull/62",
+      "base": "codex/d3n-merchant-custody-client",
+      "base_sha": "ae313c94496836e7c232fd8b13d2ae7d2d1f3233",
+      "head": "codex/d3o-owned-pickup-scenario",
+      "head_sha": "09a8bfbc4fdbe7097833a9ac17bb5896ce60d50a",
+      "mergeable": true
+    },
+    {
+      "number": 63,
+      "title": "D3p: synchronize custody views and refine accessible RTL UI",
+      "url": "https://github.com/Imtoord/tayarak/pull/63",
+      "base": "codex/d3o-owned-pickup-scenario",
+      "base_sha": "09a8bfbc4fdbe7097833a9ac17bb5896ce60d50a",
+      "head": "codex/d3p-custody-ui-polish",
+      "head_sha": "9a147630e34b73e86f19d82f74febd66b3144d27",
+      "mergeable": true
+    },
+    {
+      "number": 64,
+      "title": "D3q: persist redacted custody notices atomically",
+      "url": "https://github.com/Imtoord/tayarak/pull/64",
+      "base": "codex/d3p-custody-ui-polish",
+      "base_sha": "9a147630e34b73e86f19d82f74febd66b3144d27",
+      "head": "codex/d3q-redacted-custody-notices",
+      "head_sha": "97ee0a5a752291356dce34bd2210a8c6951745de",
+      "mergeable": true
+    },
+    {
+      "number": 65,
+      "title": "D3r: discover scoped custody history in a read-only Rider picker",
+      "url": "https://github.com/Imtoord/tayarak/pull/65",
+      "base": "codex/d3q-redacted-custody-notices",
+      "base_sha": "97ee0a5a752291356dce34bd2210a8c6951745de",
+      "head": "codex/d3r-custody-history-discovery",
+      "head_sha": "52c1350184f7df39e2e965214758e67c85cf3df0",
+      "mergeable": true
+    },
+    {
+      "number": 66,
+      "title": "D3s: define pure independent sandbox delivery statements",
+      "url": "https://github.com/Imtoord/tayarak/pull/66",
+      "base": "codex/d3r-custody-history-discovery",
+      "base_sha": "52c1350184f7df39e2e965214758e67c85cf3df0",
+      "head": "codex/d3s-sandbox-delivery-contract",
+      "head_sha": "7bd9c910001537cd531030582094bd716777d8e0",
+      "mergeable": true
+    },
+    {
+      "number": 67,
+      "title": "D3t: prepare ordered whole-master dropoff progression",
+      "url": "https://github.com/Imtoord/tayarak/pull/67",
+      "base": "codex/d3s-sandbox-delivery-contract",
+      "base_sha": "7bd9c910001537cd531030582094bd716777d8e0",
+      "head": "codex/d3t-delivery-route-progress",
+      "head_sha": "003d5d728d7112c4f3d221a0660424a7336b6899",
+      "mergeable": true
+    },
+    {
+      "number": 68,
+      "title": "fix(db): protect sandbox history from TRUNCATE and preserve applied checksums",
+      "url": "https://github.com/Imtoord/tayarak/pull/68",
+      "base": "codex/d3t-delivery-route-progress",
+      "base_sha": "003d5d728d7112c4f3d221a0660424a7336b6899",
+      "head": "codex/d3u-immutable-truncate-guards",
+      "head_sha": "e179c4dab0f950bca779103de650e8dd97e9a5b1",
+      "mergeable": true
+    },
+    {
+      "number": 69,
+      "title": "feat(api): read complete native sandbox delivery facts in one snapshot",
+      "url": "https://github.com/Imtoord/tayarak/pull/69",
+      "base": "codex/d3u-immutable-truncate-guards",
+      "base_sha": "e179c4dab0f950bca779103de650e8dd97e9a5b1",
+      "head": "codex/d3v-native-delivery-facts",
+      "head_sha": "ecb11a1522e00f124d27081f9e82b0df85934581",
+      "mergeable": true
+    },
+    {
+      "number": 70,
+      "title": "feat(api): store immutable owned Rider delivery declarations with schema isolation",
+      "url": "https://github.com/Imtoord/tayarak/pull/70",
+      "base": "codex/d3v-native-delivery-facts",
+      "base_sha": "ecb11a1522e00f124d27081f9e82b0df85934581",
+      "head": "codex/d3w-delivery-declaration-storage",
+      "head_sha": "037f55629f3eed781a99dbd99221de9a3ec9d3b1",
+      "mergeable": true
+    },
+    {
+      "number": 71,
+      "title": "feat(api): add independent customer delivery confirmation and scoped safe retries",
+      "url": "https://github.com/Imtoord/tayarak/pull/71",
+      "base": "codex/d3w-delivery-declaration-storage",
+      "base_sha": "037f55629f3eed781a99dbd99221de9a3ec9d3b1",
+      "head": "codex/d3x-independent-delivery-confirmation",
+      "head_sha": "3660c3e941d59e73663fe19c8e3b1f252f08fba8",
+      "mergeable": true
+    },
+    {
+      "number": 72,
+      "title": "feat: independently confirmed synthetic delivery completion",
+      "url": "https://github.com/Imtoord/tayarak/pull/72",
+      "base": "codex/d3x-independent-delivery-confirmation",
+      "base_sha": "3660c3e941d59e73663fe19c8e3b1f252f08fba8",
+      "head": "codex/d3y-synthetic-delivery-completion",
+      "head_sha": "7660c3f8d9d3707050a222241c2216c5b8855eb9",
+      "mergeable": true
+    },
+    {
+      "number": 73,
+      "title": "feat: connect private RTL delivery clients and owned lifecycle QA",
+      "url": "https://github.com/Imtoord/tayarak/pull/73",
+      "base": "codex/d3y-synthetic-delivery-completion",
+      "base_sha": "7660c3f8d9d3707050a222241c2216c5b8855eb9",
+      "head": "codex/d3z-delivery-clients",
+      "head_sha": "e9974bf06f0519a698a71657812ec93f582377d5",
+      "mergeable": true
+    }
+  ],
+  "observedAt": "2026-12-01",
+  "scope": "PR30-73 before publication of the audit child; branch metadata is a dated snapshot, not code approval."
+}

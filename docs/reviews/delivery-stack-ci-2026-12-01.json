@@ -1,0 +1,2888 @@
+{
+  "observedAt": "2026-12-01",
+  "main": "3ba1d55c3314c418be307af68eb17352b65b5c4c",
+  "runs": [
+    {
+      "pr": 30,
+      "id": 45066461923,
+      "name": "CI",
+      "status": "completed",
+      "conclusion": "success",
+      "jobs": [
+        {
+          "name": "checks",
+          "status": "completed",
+          "conclusion": "success",
+          "executedStepCount": 16,
+          "skippedSteps": [],
+          "verificationSteps": [
+            "Run pnpm install --frozen-lockfile",
+            "Run pnpm db:validate",
+            "Build",
+            "Run pnpm lint",
+            "Migrate isolated development DB for fail-closed finance guard tests",
+            "Domain, database and authenticated HTTP tests",
+            "Repo checks"
+          ]
+        }
+      ]
+    },
+    {
+      "pr": 30,
+      "id": 45066462017,
+      "name": "Flutter demo checks",
+      "status": "completed",
+      "conclusion": "success",
+      "jobs": [
+        {
+          "name": "flutter (apps/customer)",
+          "status": "completed",
+          "conclusion": "success",
+          "executedStepCount": 11,
+          "skippedSteps": [],
+          "verificationSteps": [
+            "Run flutter pub get --enforce-lockfile",
+            "Run dart format --output=none --set-exit-if-changed lib test",
+            "Run flutter analyze",
+            "Run flutter test",
+            "Run flutter build web"
+          ]
+        },
+        {
+          "name": "flutter (packages/tayarak_api)",
+          "status": "completed",
+          "conclusion": "success",
+          "executedStepCount": 10,
+          "skippedSteps": [
+            "Run flutter build web"
+          ],
+          "verificationSteps": [
+            "Run flutter pub get --enforce-lockfile",
+            "Run dart format --output=none --set-exit-if-changed lib test",
+            "Run flutter analyze",
+            "Run flutter test"
+          ]
+        },
+        {
+          "name": "flutter (apps/rider)",
+          "status": "completed",
+          "conclusion": "success",
+          "executedStepCount": 11,
+          "skippedSteps": [],
+          "verificationSteps": [
+            "Run flutter pub get --enforce-lockfile",
+            "Run dart format --output=none --set-exit-if-changed lib test",
+            "Run flutter analyze",
+            "Run flutter test",
+            "Run flutter build web"
+          ]
+        }
+      ]
+    },
+    {
+      "pr": 31,
+      "id": 45067819565,
+      "name": "Flutter demo checks",
+      "status": "completed",
+      "conclusion": "success",
+      "jobs": [
+        {
+          "name": "flutter (apps/rider)",
+          "status": "completed",
+          "conclusion": "success",
+          "executedStepCount": 11,
+          "skippedSteps": [],
+          "verificationSteps": [
+            "Run flutter pub get --enforce-lockfile",
+            "Run dart format --output=none --set-exit-if-changed lib test",
+            "Run flutter analyze",
+            "Run flutter test",
+            "Run flutter build web"
+          ]
+        },
+        {
+          "name": "flutter (packages/tayarak_api)",
+          "status": "completed",
+          "conclusion": "success",
+          "executedStepCount": 10,
+          "skippedSteps": [
+            "Run flutter build web"
+          ],
+          "verificationSteps": [
+            "Run flutter pub get --enforce-lockfile",
+            "Run dart format --output=none --set-exit-if-changed lib test",
+            "Run flutter analyze",
+            "Run flutter test"
+          ]
+        },
+        {
+          "name": "flutter (apps/customer)",
+          "status": "completed",
+          "conclusion": "success",
+          "executedStepCount": 11,
+          "skippedSteps": [],
+          "verificationSteps": [
+            "Run flutter pub get --enforce-lockfile",
+            "Run dart format --output=none --set-exit-if-changed lib test",
+            "Run flutter analyze",
+            "Run flutter test",
+            "Run flutter build web"
+          ]
+        }
+      ]
+    },
+    {
+      "pr": 31,
+      "id": 45067819568,
+      "name": "CI",
+      "status": "completed",
+      "conclusion": "success",
+      "jobs": [
+        {
+          "name": "checks",
+          "status": "completed",
+          "conclusion": "success",
+          "executedStepCount": 16,
+          "skippedSteps": [],
+          "verificationSteps": [
+            "Run pnpm install --frozen-lockfile",
+            "Run pnpm db:validate",
+            "Build",
+            "Run pnpm lint",
+            "Migrate isolated development DB for fail-closed finance guard tests",
+            "Domain, database and authenticated HTTP tests",
+            "Repo checks"
+          ]
+        }
+      ]
+    },
+    {
+      "pr": 32,
+      "id": 45069515085,
+      "name": "Flutter demo checks",
+      "status": "completed",
+      "conclusion": "success",
+      "jobs": [
+        {
+          "name": "flutter (packages/tayarak_api)",
+          "status": "completed",
+          "conclusion": "success",
+          "executedStepCount": 10,
+          "skippedSteps": [
+            "Run flutter build web"
+          ],
+          "verificationSteps": [
+            "Run flutter pub get --enforce-lockfile",
+            "Run dart format --output=none --set-exit-if-changed lib test",
+            "Run flutter analyze",
+            "Run flutter test"
+          ]
+        },
+        {
+          "name": "flutter (apps/customer)",
+          "status": "completed",
+          "conclusion": "success",
+          "executedStepCount": 11,
+          "skippedSteps": [],
+          "verificationSteps": [
+            "Run flutter pub get --enforce-lockfile",
+            "Run dart format --output=none --set-exit-if-changed lib test",
+            "Run flutter analyze",
+            "Run flutter test",
+            "Run flutter build web"
+          ]
+        },
+        {
+          "name": "flutter (apps/rider)",
+          "status": "completed",
+          "conclusion": "success",
+          "executedStepCount": 11,
+          "skippedSteps": [],
+          "verificationSteps": [
+            "Run flutter pub get --enforce-lockfile",
+            "Run dart format --output=none --set-exit-if-changed lib test",
+            "Run flutter analyze",
+            "Run flutter test",
+            "Run flutter build web"
+          ]
+        }
+      ]
+    },
+    {
+      "pr": 32,
+      "id": 45069515091,
+      "name": "CI",
+      "status": "completed",
+      "conclusion": "success",
+      "jobs": [
+        {
+          "name": "checks",
+          "status": "completed",
+          "conclusion": "success",
+          "executedStepCount": 16,
+          "skippedSteps": [],
+          "verificationSteps": [
+            "Run pnpm install --frozen-lockfile",
+            "Run pnpm db:validate",
+            "Build",
+            "Run pnpm lint",
+            "Migrate isolated development DB for fail-closed finance guard tests",
+            "Domain, database and authenticated HTTP tests",
+            "Repo checks"
+          ]
+        }
+      ]
+    },
+    {
+      "pr": 33,
+      "id": 45072062754,
+      "name": "Flutter demo checks",
+      "status": "completed",
+      "conclusion": "success",
+      "jobs": [
+        {
+          "name": "flutter (packages/tayarak_api)",
+          "status": "completed",
+          "conclusion": "success",
+          "executedStepCount": 10,
+          "skippedSteps": [
+            "Run flutter build web"
+          ],
+          "verificationSteps": [
+            "Run flutter pub get --enforce-lockfile",
+            "Run dart format --output=none --set-exit-if-changed lib test",
+            "Run flutter analyze",
+            "Run flutter test"
+          ]
+        },
+        {
+          "name": "flutter (apps/customer)",
+          "status": "completed",
+          "conclusion": "success",
+          "executedStepCount": 11,
+          "skippedSteps": [],
+          "verificationSteps": [
+            "Run flutter pub get --enforce-lockfile",
+            "Run dart format --output=none --set-exit-if-changed lib test",
+            "Run flutter analyze",
+            "Run flutter test",
+            "Run flutter build web"
+          ]
+        },
+        {
+          "name": "flutter (apps/rider)",
+          "status": "completed",
+          "conclusion": "success",
+          "executedStepCount": 11,
+          "skippedSteps": [],
+          "verificationSteps": [
+            "Run flutter pub get --enforce-lockfile",
+            "Run dart format --output=none --set-exit-if-changed lib test",
+            "Run flutter analyze",
+            "Run flutter test",
+            "Run flutter build web"
+          ]
+        }
+      ]
+    },
+    {
+      "pr": 33,
+      "id": 45072062763,
+      "name": "CI",
+      "status": "completed",
+      "conclusion": "success",
+      "jobs": [
+        {
+          "name": "checks",
+          "status": "completed",
+          "conclusion": "success",
+          "executedStepCount": 16,
+          "skippedSteps": [],
+          "verificationSteps": [
+            "Run pnpm install --frozen-lockfile",
+            "Run pnpm db:validate",
+            "Build",
+            "Run pnpm lint",
+            "Migrate isolated development DB for fail-closed finance guard tests",
+            "Domain, database and authenticated HTTP tests",
+            "Repo checks"
+          ]
+        }
+      ]
+    },
+    {
+      "pr": 34,
+      "id": 45076693518,
+      "name": "Flutter demo checks",
+      "status": "completed",
+      "conclusion": "success",
+      "jobs": [
+        {
+          "name": "flutter (apps/rider)",
+          "status": "completed",
+          "conclusion": "success",
+          "executedStepCount": 11,
+          "skippedSteps": [],
+          "verificationSteps": [
+            "Run flutter pub get --enforce-lockfile",
+            "Run dart format --output=none --set-exit-if-changed lib test",
+            "Run flutter analyze",
+            "Run flutter test",
+            "Run flutter build web"
+          ]
+        },
+        {
+          "name": "flutter (packages/tayarak_api)",
+          "status": "completed",
+          "conclusion": "success",
+          "executedStepCount": 10,
+          "skippedSteps": [
+            "Run flutter build web"
+          ],
+          "verificationSteps": [
+            "Run flutter pub get --enforce-lockfile",
+            "Run dart format --output=none --set-exit-if-changed lib test",
+            "Run flutter analyze",
+            "Run flutter test"
+          ]
+        },
+        {
+          "name": "flutter (apps/customer)",
+          "status": "completed",
+          "conclusion": "success",
+          "executedStepCount": 11,
+          "skippedSteps": [],
+          "verificationSteps": [
+            "Run flutter pub get --enforce-lockfile",
+            "Run dart format --output=none --set-exit-if-changed lib test",
+            "Run flutter analyze",
+            "Run flutter test",
+            "Run flutter build web"
+          ]
+        }
+      ]
+    },
+    {
+      "pr": 34,
+      "id": 45076693525,
+      "name": "CI",
+      "status": "completed",
+      "conclusion": "success",
+      "jobs": [
+        {
+          "name": "checks",
+          "status": "completed",
+          "conclusion": "success",
+          "executedStepCount": 16,
+          "skippedSteps": [],
+          "verificationSteps": [
+            "Run pnpm install --frozen-lockfile",
+            "Run pnpm db:validate",
+            "Build",
+            "Run pnpm lint",
+            "Migrate isolated development DB for fail-closed finance guard tests",
+            "Domain, database and authenticated HTTP tests",
+            "Repo checks"
+          ]
+        }
+      ]
+    },
+    {
+      "pr": 35,
+      "id": 45079497833,
+      "name": "CI",
+      "status": "completed",
+      "conclusion": "success",
+      "jobs": [
+        {
+          "name": "checks",
+          "status": "completed",
+          "conclusion": "success",
+          "executedStepCount": 16,
+          "skippedSteps": [],
+          "verificationSteps": [
+            "Run pnpm install --frozen-lockfile",
+            "Run pnpm db:validate",
+            "Build",
+            "Run pnpm lint",
+            "Migrate isolated development DB for fail-closed finance guard tests",
+            "Domain, database and authenticated HTTP tests",
+            "Repo checks"
+          ]
+        }
+      ]
+    },
+    {
+      "pr": 35,
+      "id": 45079497865,
+      "name": "Flutter demo checks",
+      "status": "completed",
+      "conclusion": "success",
+      "jobs": [
+        {
+          "name": "flutter (apps/customer)",
+          "status": "completed",
+          "conclusion": "success",
+          "executedStepCount": 11,
+          "skippedSteps": [],
+          "verificationSteps": [
+            "Run flutter pub get --enforce-lockfile",
+            "Run dart format --output=none --set-exit-if-changed lib test",
+            "Run flutter analyze",
+            "Run flutter test",
+            "Run flutter build web"
+          ]
+        },
+        {
+          "name": "flutter (packages/tayarak_api)",
+          "status": "completed",
+          "conclusion": "success",
+          "executedStepCount": 10,
+          "skippedSteps": [
+            "Run flutter build web"
+          ],
+          "verificationSteps": [
+            "Run flutter pub get --enforce-lockfile",
+            "Run dart format --output=none --set-exit-if-changed lib test",
+            "Run flutter analyze",
+            "Run flutter test"
+          ]
+        },
+        {
+          "name": "flutter (apps/rider)",
+          "status": "completed",
+          "conclusion": "success",
+          "executedStepCount": 11,
+          "skippedSteps": [],
+          "verificationSteps": [
+            "Run flutter pub get --enforce-lockfile",
+            "Run dart format --output=none --set-exit-if-changed lib test",
+            "Run flutter analyze",
+            "Run flutter test",
+            "Run flutter build web"
+          ]
+        }
+      ]
+    },
+    {
+      "pr": 36,
+      "id": 45080715287,
+      "name": "Flutter demo checks",
+      "status": "completed",
+      "conclusion": "success",
+      "jobs": [
+        {
+          "name": "flutter (apps/customer)",
+          "status": "completed",
+          "conclusion": "success",
+          "executedStepCount": 11,
+          "skippedSteps": [],
+          "verificationSteps": [
+            "Run flutter pub get --enforce-lockfile",
+            "Run dart format --output=none --set-exit-if-changed lib test",
+            "Run flutter analyze",
+            "Run flutter test",
+            "Run flutter build web"
+          ]
+        },
+        {
+          "name": "flutter (packages/tayarak_api)",
+          "status": "completed",
+          "conclusion": "success",
+          "executedStepCount": 10,
+          "skippedSteps": [
+            "Run flutter build web"
+          ],
+          "verificationSteps": [
+            "Run flutter pub get --enforce-lockfile",
+            "Run dart format --output=none --set-exit-if-changed lib test",
+            "Run flutter analyze",
+            "Run flutter test"
+          ]
+        },
+        {
+          "name": "flutter (apps/rider)",
+          "status": "completed",
+          "conclusion": "success",
+          "executedStepCount": 11,
+          "skippedSteps": [],
+          "verificationSteps": [
+            "Run flutter pub get --enforce-lockfile",
+            "Run dart format --output=none --set-exit-if-changed lib test",
+            "Run flutter analyze",
+            "Run flutter test",
+            "Run flutter build web"
+          ]
+        }
+      ]
+    },
+    {
+      "pr": 36,
+      "id": 45080715313,
+      "name": "CI",
+      "status": "completed",
+      "conclusion": "success",
+      "jobs": [
+        {
+          "name": "checks",
+          "status": "completed",
+          "conclusion": "success",
+          "executedStepCount": 16,
+          "skippedSteps": [],
+          "verificationSteps": [
+            "Run pnpm install --frozen-lockfile",
+            "Run pnpm db:validate",
+            "Build",
+            "Run pnpm lint",
+            "Migrate isolated development DB for fail-closed finance guard tests",
+            "Domain, database and authenticated HTTP tests",
+            "Repo checks"
+          ]
+        }
+      ]
+    },
+    {
+      "pr": 37,
+      "id": 45148435344,
+      "name": "Flutter demo checks",
+      "status": "completed",
+      "conclusion": "success",
+      "jobs": [
+        {
+          "name": "flutter (apps/rider)",
+          "status": "completed",
+          "conclusion": "success",
+          "executedStepCount": 11,
+          "skippedSteps": [],
+          "verificationSteps": [
+            "Run flutter pub get --enforce-lockfile",
+            "Run dart format --output=none --set-exit-if-changed lib test",
+            "Run flutter analyze",
+            "Run flutter test",
+            "Run flutter build web"
+          ]
+        },
+        {
+          "name": "flutter (apps/customer)",
+          "status": "completed",
+          "conclusion": "success",
+          "executedStepCount": 11,
+          "skippedSteps": [],
+          "verificationSteps": [
+            "Run flutter pub get --enforce-lockfile",
+            "Run dart format --output=none --set-exit-if-changed lib test",
+            "Run flutter analyze",
+            "Run flutter test",
+            "Run flutter build web"
+          ]
+        },
+        {
+          "name": "flutter (packages/tayarak_api)",
+          "status": "completed",
+          "conclusion": "success",
+          "executedStepCount": 10,
+          "skippedSteps": [
+            "Run flutter build web"
+          ],
+          "verificationSteps": [
+            "Run flutter pub get --enforce-lockfile",
+            "Run dart format --output=none --set-exit-if-changed lib test",
+            "Run flutter analyze",
+            "Run flutter test"
+          ]
+        }
+      ]
+    },
+    {
+      "pr": 37,
+      "id": 45148435451,
+      "name": "CI",
+      "status": "completed",
+      "conclusion": "success",
+      "jobs": [
+        {
+          "name": "checks",
+          "status": "completed",
+          "conclusion": "success",
+          "executedStepCount": 16,
+          "skippedSteps": [],
+          "verificationSteps": [
+            "Run pnpm install --frozen-lockfile",
+            "Run pnpm db:validate",
+            "Build",
+            "Run pnpm lint",
+            "Migrate isolated development DB for fail-closed finance guard tests",
+            "Domain, database and authenticated HTTP tests",
+            "Repo checks"
+          ]
+        }
+      ]
+    },
+    {
+      "pr": 38,
+      "id": 45150359727,
+      "name": "Flutter demo checks",
+      "status": "completed",
+      "conclusion": "success",
+      "jobs": [
+        {
+          "name": "flutter (packages/tayarak_api)",
+          "status": "completed",
+          "conclusion": "success",
+          "executedStepCount": 10,
+          "skippedSteps": [
+            "Run flutter build web"
+          ],
+          "verificationSteps": [
+            "Run flutter pub get --enforce-lockfile",
+            "Run dart format --output=none --set-exit-if-changed lib test",
+            "Run flutter analyze",
+            "Run flutter test"
+          ]
+        },
+        {
+          "name": "flutter (apps/customer)",
+          "status": "completed",
+          "conclusion": "success",
+          "executedStepCount": 11,
+          "skippedSteps": [],
+          "verificationSteps": [
+            "Run flutter pub get --enforce-lockfile",
+            "Run dart format --output=none --set-exit-if-changed lib test",
+            "Run flutter analyze",
+            "Run flutter test",
+            "Run flutter build web"
+          ]
+        },
+        {
+          "name": "flutter (apps/rider)",
+          "status": "completed",
+          "conclusion": "success",
+          "executedStepCount": 11,
+          "skippedSteps": [],
+          "verificationSteps": [
+            "Run flutter pub get --enforce-lockfile",
+            "Run dart format --output=none --set-exit-if-changed lib test",
+            "Run flutter analyze",
+            "Run flutter test",
+            "Run flutter build web"
+          ]
+        }
+      ]
+    },
+    {
+      "pr": 38,
+      "id": 45150359755,
+      "name": "CI",
+      "status": "completed",
+      "conclusion": "success",
+      "jobs": [
+        {
+          "name": "checks",
+          "status": "completed",
+          "conclusion": "success",
+          "executedStepCount": 16,
+          "skippedSteps": [],
+          "verificationSteps": [
+            "Run pnpm install --frozen-lockfile",
+            "Run pnpm db:validate",
+            "Build",
+            "Run pnpm lint",
+            "Migrate isolated development DB for fail-closed finance guard tests",
+            "Domain, database and authenticated HTTP tests",
+            "Repo checks"
+          ]
+        }
+      ]
+    },
+    {
+      "pr": 39,
+      "id": 45153001714,
+      "name": "CI",
+      "status": "completed",
+      "conclusion": "success",
+      "jobs": [
+        {
+          "name": "checks",
+          "status": "completed",
+          "conclusion": "success",
+          "executedStepCount": 16,
+          "skippedSteps": [],
+          "verificationSteps": [
+            "Run pnpm install --frozen-lockfile",
+            "Run pnpm db:validate",
+            "Build",
+            "Run pnpm lint",
+            "Migrate isolated development DB for fail-closed finance guard tests",
+            "Domain, database and authenticated HTTP tests",
+            "Repo checks"
+          ]
+        }
+      ]
+    },
+    {
+      "pr": 39,
+      "id": 45153001735,
+      "name": "Flutter demo checks",
+      "status": "completed",
+      "conclusion": "success",
+      "jobs": [
+        {
+          "name": "flutter (apps/customer)",
+          "status": "completed",
+          "conclusion": "success",
+          "executedStepCount": 11,
+          "skippedSteps": [],
+          "verificationSteps": [
+            "Run flutter pub get --enforce-lockfile",
+            "Run dart format --output=none --set-exit-if-changed lib test",
+            "Run flutter analyze",
+            "Run flutter test",
+            "Run flutter build web"
+          ]
+        },
+        {
+          "name": "flutter (packages/tayarak_api)",
+          "status": "completed",
+          "conclusion": "success",
+          "executedStepCount": 10,
+          "skippedSteps": [
+            "Run flutter build web"
+          ],
+          "verificationSteps": [
+            "Run flutter pub get --enforce-lockfile",
+            "Run dart format --output=none --set-exit-if-changed lib test",
+            "Run flutter analyze",
+            "Run flutter test"
+          ]
+        },
+        {
+          "name": "flutter (apps/rider)",
+          "status": "completed",
+          "conclusion": "success",
+          "executedStepCount": 11,
+          "skippedSteps": [],
+          "verificationSteps": [
+            "Run flutter pub get --enforce-lockfile",
+            "Run dart format --output=none --set-exit-if-changed lib test",
+            "Run flutter analyze",
+            "Run flutter test",
+            "Run flutter build web"
+          ]
+        }
+      ]
+    },
+    {
+      "pr": 40,
+      "id": 45157398793,
+      "name": "CI",
+      "status": "completed",
+      "conclusion": "success",
+      "jobs": [
+        {
+          "name": "checks",
+          "status": "completed",
+          "conclusion": "success",
+          "executedStepCount": 16,
+          "skippedSteps": [],
+          "verificationSteps": [
+            "Run pnpm install --frozen-lockfile",
+            "Run pnpm db:validate",
+            "Build",
+            "Run pnpm lint",
+            "Migrate isolated development DB for fail-closed finance guard tests",
+            "Domain, database and authenticated HTTP tests",
+            "Repo checks"
+          ]
+        }
+      ]
+    },
+    {
+      "pr": 40,
+      "id": 45157399243,
+      "name": "Flutter demo checks",
+      "status": "completed",
+      "conclusion": "success",
+      "jobs": [
+        {
+          "name": "flutter (apps/customer)",
+          "status": "completed",
+          "conclusion": "success",
+          "executedStepCount": 11,
+          "skippedSteps": [],
+          "verificationSteps": [
+            "Run flutter pub get --enforce-lockfile",
+            "Run dart format --output=none --set-exit-if-changed lib test",
+            "Run flutter analyze",
+            "Run flutter test",
+            "Run flutter build web"
+          ]
+        },
+        {
+          "name": "flutter (packages/tayarak_api)",
+          "status": "completed",
+          "conclusion": "success",
+          "executedStepCount": 10,
+          "skippedSteps": [
+            "Run flutter build web"
+          ],
+          "verificationSteps": [
+            "Run flutter pub get --enforce-lockfile",
+            "Run dart format --output=none --set-exit-if-changed lib test",
+            "Run flutter analyze",
+            "Run flutter test"
+          ]
+        },
+        {
+          "name": "flutter (apps/rider)",
+          "status": "completed",
+          "conclusion": "success",
+          "executedStepCount": 11,
+          "skippedSteps": [],
+          "verificationSteps": [
+            "Run flutter pub get --enforce-lockfile",
+            "Run dart format --output=none --set-exit-if-changed lib test",
+            "Run flutter analyze",
+            "Run flutter test",
+            "Run flutter build web"
+          ]
+        }
+      ]
+    },
+    {
+      "pr": 41,
+      "id": 45161068986,
+      "name": "CI",
+      "status": "completed",
+      "conclusion": "success",
+      "jobs": [
+        {
+          "name": "checks",
+          "status": "completed",
+          "conclusion": "success",
+          "executedStepCount": 16,
+          "skippedSteps": [],
+          "verificationSteps": [
+            "Run pnpm install --frozen-lockfile",
+            "Run pnpm db:validate",
+            "Build",
+            "Run pnpm lint",
+            "Migrate isolated development DB for fail-closed finance guard tests",
+            "Domain, database and authenticated HTTP tests",
+            "Repo checks"
+          ]
+        }
+      ]
+    },
+    {
+      "pr": 41,
+      "id": 45161069400,
+      "name": "Flutter demo checks",
+      "status": "completed",
+      "conclusion": "success",
+      "jobs": [
+        {
+          "name": "flutter (apps/customer)",
+          "status": "completed",
+          "conclusion": "success",
+          "executedStepCount": 11,
+          "skippedSteps": [],
+          "verificationSteps": [
+            "Run flutter pub get --enforce-lockfile",
+            "Run dart format --output=none --set-exit-if-changed lib test",
+            "Run flutter analyze",
+            "Run flutter test",
+            "Run flutter build web"
+          ]
+        },
+        {
+          "name": "flutter (packages/tayarak_api)",
+          "status": "completed",
+          "conclusion": "success",
+          "executedStepCount": 10,
+          "skippedSteps": [
+            "Run flutter build web"
+          ],
+          "verificationSteps": [
+            "Run flutter pub get --enforce-lockfile",
+            "Run dart format --output=none --set-exit-if-changed lib test",
+            "Run flutter analyze",
+            "Run flutter test"
+          ]
+        },
+        {
+          "name": "flutter (apps/rider)",
+          "status": "completed",
+          "conclusion": "success",
+          "executedStepCount": 11,
+          "skippedSteps": [],
+          "verificationSteps": [
+            "Run flutter pub get --enforce-lockfile",
+            "Run dart format --output=none --set-exit-if-changed lib test",
+            "Run flutter analyze",
+            "Run flutter test",
+            "Run flutter build web"
+          ]
+        }
+      ]
+    },
+    {
+      "pr": 42,
+      "id": 45163954487,
+      "name": "CI",
+      "status": "completed",
+      "conclusion": "success",
+      "jobs": [
+        {
+          "name": "checks",
+          "status": "completed",
+          "conclusion": "success",
+          "executedStepCount": 16,
+          "skippedSteps": [],
+          "verificationSteps": [
+            "Run pnpm install --frozen-lockfile",
+            "Run pnpm db:validate",
+            "Build",
+            "Run pnpm lint",
+            "Migrate isolated development DB for fail-closed finance guard tests",
+            "Domain, database and authenticated HTTP tests",
+            "Repo checks"
+          ]
+        }
+      ]
+    },
+    {
+      "pr": 42,
+      "id": 45163954596,
+      "name": "Flutter demo checks",
+      "status": "completed",
+      "conclusion": "success",
+      "jobs": [
+        {
+          "name": "flutter (packages/tayarak_api)",
+          "status": "completed",
+          "conclusion": "success",
+          "executedStepCount": 10,
+          "skippedSteps": [
+            "Run flutter build web"
+          ],
+          "verificationSteps": [
+            "Run flutter pub get --enforce-lockfile",
+            "Run dart format --output=none --set-exit-if-changed lib test",
+            "Run flutter analyze",
+            "Run flutter test"
+          ]
+        },
+        {
+          "name": "flutter (apps/rider)",
+          "status": "completed",
+          "conclusion": "success",
+          "executedStepCount": 11,
+          "skippedSteps": [],
+          "verificationSteps": [
+            "Run flutter pub get --enforce-lockfile",
+            "Run dart format --output=none --set-exit-if-changed lib test",
+            "Run flutter analyze",
+            "Run flutter test",
+            "Run flutter build web"
+          ]
+        },
+        {
+          "name": "flutter (apps/customer)",
+          "status": "completed",
+          "conclusion": "success",
+          "executedStepCount": 11,
+          "skippedSteps": [],
+          "verificationSteps": [
+            "Run flutter pub get --enforce-lockfile",
+            "Run dart format --output=none --set-exit-if-changed lib test",
+            "Run flutter analyze",
+            "Run flutter test",
+            "Run flutter build web"
+          ]
+        }
+      ]
+    },
+    {
+      "pr": 43,
+      "id": 45197170163,
+      "name": "CI",
+      "status": "completed",
+      "conclusion": "success",
+      "jobs": [
+        {
+          "name": "checks",
+          "status": "completed",
+          "conclusion": "success",
+          "executedStepCount": 16,
+          "skippedSteps": [],
+          "verificationSteps": [
+            "Run pnpm install --frozen-lockfile",
+            "Run pnpm db:validate",
+            "Build",
+            "Run pnpm lint",
+            "Migrate isolated development DB for fail-closed finance guard tests",
+            "Domain, database and authenticated HTTP tests",
+            "Repo checks"
+          ]
+        }
+      ]
+    },
+    {
+      "pr": 43,
+      "id": 45197170303,
+      "name": "Flutter demo checks",
+      "status": "completed",
+      "conclusion": "success",
+      "jobs": [
+        {
+          "name": "flutter (packages/tayarak_api)",
+          "status": "completed",
+          "conclusion": "success",
+          "executedStepCount": 10,
+          "skippedSteps": [
+            "Run flutter build web"
+          ],
+          "verificationSteps": [
+            "Run flutter pub get --enforce-lockfile",
+            "Run dart format --output=none --set-exit-if-changed lib test",
+            "Run flutter analyze",
+            "Run flutter test"
+          ]
+        },
+        {
+          "name": "flutter (apps/rider)",
+          "status": "completed",
+          "conclusion": "success",
+          "executedStepCount": 11,
+          "skippedSteps": [],
+          "verificationSteps": [
+            "Run flutter pub get --enforce-lockfile",
+            "Run dart format --output=none --set-exit-if-changed lib test",
+            "Run flutter analyze",
+            "Run flutter test",
+            "Run flutter build web"
+          ]
+        },
+        {
+          "name": "flutter (apps/customer)",
+          "status": "completed",
+          "conclusion": "success",
+          "executedStepCount": 11,
+          "skippedSteps": [],
+          "verificationSteps": [
+            "Run flutter pub get --enforce-lockfile",
+            "Run dart format --output=none --set-exit-if-changed lib test",
+            "Run flutter analyze",
+            "Run flutter test",
+            "Run flutter build web"
+          ]
+        }
+      ]
+    },
+    {
+      "pr": 44,
+      "id": 45200106695,
+      "name": "CI",
+      "status": "completed",
+      "conclusion": "success",
+      "jobs": [
+        {
+          "name": "checks",
+          "status": "completed",
+          "conclusion": "success",
+          "executedStepCount": 16,
+          "skippedSteps": [],
+          "verificationSteps": [
+            "Run pnpm install --frozen-lockfile",
+            "Run pnpm db:validate",
+            "Build",
+            "Run pnpm lint",
+            "Migrate isolated development DB for fail-closed finance guard tests",
+            "Domain, database and authenticated HTTP tests",
+            "Repo checks"
+          ]
+        }
+      ]
+    },
+    {
+      "pr": 44,
+      "id": 45200106853,
+      "name": "Flutter demo checks",
+      "status": "completed",
+      "conclusion": "success",
+      "jobs": [
+        {
+          "name": "flutter (packages/tayarak_api)",
+          "status": "completed",
+          "conclusion": "success",
+          "executedStepCount": 10,
+          "skippedSteps": [
+            "Run flutter build web"
+          ],
+          "verificationSteps": [
+            "Run flutter pub get --enforce-lockfile",
+            "Run dart format --output=none --set-exit-if-changed lib test",
+            "Run flutter analyze",
+            "Run flutter test"
+          ]
+        },
+        {
+          "name": "flutter (apps/customer)",
+          "status": "completed",
+          "conclusion": "success",
+          "executedStepCount": 11,
+          "skippedSteps": [],
+          "verificationSteps": [
+            "Run flutter pub get --enforce-lockfile",
+            "Run dart format --output=none --set-exit-if-changed lib test",
+            "Run flutter analyze",
+            "Run flutter test",
+            "Run flutter build web"
+          ]
+        },
+        {
+          "name": "flutter (apps/rider)",
+          "status": "completed",
+          "conclusion": "success",
+          "executedStepCount": 11,
+          "skippedSteps": [],
+          "verificationSteps": [
+            "Run flutter pub get --enforce-lockfile",
+            "Run dart format --output=none --set-exit-if-changed lib test",
+            "Run flutter analyze",
+            "Run flutter test",
+            "Run flutter build web"
+          ]
+        }
+      ]
+    },
+    {
+      "pr": 45,
+      "id": 45204848513,
+      "name": "CI",
+      "status": "completed",
+      "conclusion": "success",
+      "jobs": [
+        {
+          "name": "checks",
+          "status": "completed",
+          "conclusion": "success",
+          "executedStepCount": 16,
+          "skippedSteps": [],
+          "verificationSteps": [
+            "Run pnpm install --frozen-lockfile",
+            "Run pnpm db:validate",
+            "Build",
+            "Run pnpm lint",
+            "Migrate isolated development DB for fail-closed finance guard tests",
+            "Domain, database and authenticated HTTP tests",
+            "Repo checks"
+          ]
+        }
+      ]
+    },
+    {
+      "pr": 45,
+      "id": 45204848628,
+      "name": "Flutter demo checks",
+      "status": "completed",
+      "conclusion": "success",
+      "jobs": [
+        {
+          "name": "flutter (apps/customer)",
+          "status": "completed",
+          "conclusion": "success",
+          "executedStepCount": 11,
+          "skippedSteps": [],
+          "verificationSteps": [
+            "Run flutter pub get --enforce-lockfile",
+            "Run dart format --output=none --set-exit-if-changed lib test",
+            "Run flutter analyze",
+            "Run flutter test",
+            "Run flutter build web"
+          ]
+        },
+        {
+          "name": "flutter (packages/tayarak_api)",
+          "status": "completed",
+          "conclusion": "success",
+          "executedStepCount": 10,
+          "skippedSteps": [
+            "Run flutter build web"
+          ],
+          "verificationSteps": [
+            "Run flutter pub get --enforce-lockfile",
+            "Run dart format --output=none --set-exit-if-changed lib test",
+            "Run flutter analyze",
+            "Run flutter test"
+          ]
+        },
+        {
+          "name": "flutter (apps/rider)",
+          "status": "completed",
+          "conclusion": "success",
+          "executedStepCount": 11,
+          "skippedSteps": [],
+          "verificationSteps": [
+            "Run flutter pub get --enforce-lockfile",
+            "Run dart format --output=none --set-exit-if-changed lib test",
+            "Run flutter analyze",
+            "Run flutter test",
+            "Run flutter build web"
+          ]
+        }
+      ]
+    },
+    {
+      "pr": 46,
+      "id": 45262733283,
+      "name": "CI",
+      "status": "completed",
+      "conclusion": "success",
+      "jobs": [
+        {
+          "name": "checks",
+          "status": "completed",
+          "conclusion": "success",
+          "executedStepCount": 16,
+          "skippedSteps": [],
+          "verificationSteps": [
+            "Run pnpm install --frozen-lockfile",
+            "Run pnpm db:validate",
+            "Build",
+            "Run pnpm lint",
+            "Migrate isolated development DB for fail-closed finance guard tests",
+            "Domain, database and authenticated HTTP tests",
+            "Repo checks"
+          ]
+        }
+      ]
+    },
+    {
+      "pr": 46,
+      "id": 45262733649,
+      "name": "Flutter demo checks",
+      "status": "completed",
+      "conclusion": "success",
+      "jobs": [
+        {
+          "name": "flutter (apps/rider)",
+          "status": "completed",
+          "conclusion": "success",
+          "executedStepCount": 11,
+          "skippedSteps": [],
+          "verificationSteps": [
+            "Run flutter pub get --enforce-lockfile",
+            "Run dart format --output=none --set-exit-if-changed lib test",
+            "Run flutter analyze",
+            "Run flutter test",
+            "Run flutter build web"
+          ]
+        },
+        {
+          "name": "flutter (apps/customer)",
+          "status": "completed",
+          "conclusion": "success",
+          "executedStepCount": 11,
+          "skippedSteps": [],
+          "verificationSteps": [
+            "Run flutter pub get --enforce-lockfile",
+            "Run dart format --output=none --set-exit-if-changed lib test",
+            "Run flutter analyze",
+            "Run flutter test",
+            "Run flutter build web"
+          ]
+        },
+        {
+          "name": "flutter (packages/tayarak_api)",
+          "status": "completed",
+          "conclusion": "success",
+          "executedStepCount": 10,
+          "skippedSteps": [
+            "Run flutter build web"
+          ],
+          "verificationSteps": [
+            "Run flutter pub get --enforce-lockfile",
+            "Run dart format --output=none --set-exit-if-changed lib test",
+            "Run flutter analyze",
+            "Run flutter test"
+          ]
+        }
+      ]
+    },
+    {
+      "pr": 47,
+      "id": 45264663605,
+      "name": "Flutter demo checks",
+      "status": "completed",
+      "conclusion": "success",
+      "jobs": [
+        {
+          "name": "flutter (packages/tayarak_api)",
+          "status": "completed",
+          "conclusion": "success",
+          "executedStepCount": 10,
+          "skippedSteps": [
+            "Run flutter build web"
+          ],
+          "verificationSteps": [
+            "Run flutter pub get --enforce-lockfile",
+            "Run dart format --output=none --set-exit-if-changed lib test",
+            "Run flutter analyze",
+            "Run flutter test"
+          ]
+        },
+        {
+          "name": "flutter (apps/customer)",
+          "status": "completed",
+          "conclusion": "success",
+          "executedStepCount": 11,
+          "skippedSteps": [],
+          "verificationSteps": [
+            "Run flutter pub get --enforce-lockfile",
+            "Run dart format --output=none --set-exit-if-changed lib test",
+            "Run flutter analyze",
+            "Run flutter test",
+            "Run flutter build web"
+          ]
+        },
+        {
+          "name": "flutter (apps/rider)",
+          "status": "completed",
+          "conclusion": "success",
+          "executedStepCount": 11,
+          "skippedSteps": [],
+          "verificationSteps": [
+            "Run flutter pub get --enforce-lockfile",
+            "Run dart format --output=none --set-exit-if-changed lib test",
+            "Run flutter analyze",
+            "Run flutter test",
+            "Run flutter build web"
+          ]
+        }
+      ]
+    },
+    {
+      "pr": 47,
+      "id": 45264663614,
+      "name": "CI",
+      "status": "completed",
+      "conclusion": "success",
+      "jobs": [
+        {
+          "name": "checks",
+          "status": "completed",
+          "conclusion": "success",
+          "executedStepCount": 16,
+          "skippedSteps": [],
+          "verificationSteps": [
+            "Run pnpm install --frozen-lockfile",
+            "Run pnpm db:validate",
+            "Build",
+            "Run pnpm lint",
+            "Migrate isolated development DB for fail-closed finance guard tests",
+            "Domain, database and authenticated HTTP tests",
+            "Repo checks"
+          ]
+        }
+      ]
+    },
+    {
+      "pr": 48,
+      "id": 45267280889,
+      "name": "CI",
+      "status": "completed",
+      "conclusion": "failure",
+      "jobs": [
+        {
+          "name": "checks",
+          "status": "completed",
+          "conclusion": "failure",
+          "stepsReported": false,
+          "executedStepCount": 0,
+          "skippedSteps": [],
+          "verificationSteps": []
+        }
+      ]
+    },
+    {
+      "pr": 48,
+      "id": 45267280974,
+      "name": "Flutter demo checks",
+      "status": "completed",
+      "conclusion": "failure",
+      "jobs": [
+        {
+          "name": "flutter (apps/rider)",
+          "status": "completed",
+          "conclusion": "failure",
+          "stepsReported": false,
+          "executedStepCount": 0,
+          "skippedSteps": [],
+          "verificationSteps": []
+        },
+        {
+          "name": "flutter (packages/tayarak_api)",
+          "status": "completed",
+          "conclusion": "cancelled",
+          "stepsReported": false,
+          "executedStepCount": 0,
+          "skippedSteps": [],
+          "verificationSteps": []
+        },
+        {
+          "name": "flutter (apps/customer)",
+          "status": "completed",
+          "conclusion": "cancelled",
+          "stepsReported": false,
+          "executedStepCount": 0,
+          "skippedSteps": [],
+          "verificationSteps": []
+        }
+      ]
+    },
+    {
+      "pr": 49,
+      "id": 45269634636,
+      "name": "Flutter demo checks",
+      "status": "completed",
+      "conclusion": "failure",
+      "jobs": [
+        {
+          "name": "flutter (apps/rider)",
+          "status": "completed",
+          "conclusion": "failure",
+          "stepsReported": false,
+          "executedStepCount": 0,
+          "skippedSteps": [],
+          "verificationSteps": []
+        },
+        {
+          "name": "flutter (apps/customer)",
+          "status": "completed",
+          "conclusion": "failure",
+          "stepsReported": false,
+          "executedStepCount": 0,
+          "skippedSteps": [],
+          "verificationSteps": []
+        },
+        {
+          "name": "flutter (packages/tayarak_api)",
+          "status": "completed",
+          "conclusion": "failure",
+          "stepsReported": false,
+          "executedStepCount": 0,
+          "skippedSteps": [],
+          "verificationSteps": []
+        }
+      ]
+    },
+    {
+      "pr": 49,
+      "id": 45269634736,
+      "name": "CI",
+      "status": "completed",
+      "conclusion": "failure",
+      "jobs": [
+        {
+          "name": "checks",
+          "status": "completed",
+          "conclusion": "failure",
+          "stepsReported": false,
+          "executedStepCount": 0,
+          "skippedSteps": [],
+          "verificationSteps": []
+        }
+      ]
+    },
+    {
+      "pr": 50,
+      "id": 45273645428,
+      "name": "CI",
+      "status": "completed",
+      "conclusion": "failure",
+      "jobs": [
+        {
+          "name": "checks",
+          "status": "completed",
+          "conclusion": "failure",
+          "stepsReported": false,
+          "executedStepCount": 0,
+          "skippedSteps": [],
+          "verificationSteps": []
+        }
+      ]
+    },
+    {
+      "pr": 50,
+      "id": 45273645566,
+      "name": "Flutter demo checks",
+      "status": "completed",
+      "conclusion": "failure",
+      "jobs": [
+        {
+          "name": "flutter (apps/rider)",
+          "status": "completed",
+          "conclusion": "cancelled",
+          "stepsReported": false,
+          "executedStepCount": 0,
+          "skippedSteps": [],
+          "verificationSteps": []
+        },
+        {
+          "name": "flutter (apps/customer)",
+          "status": "completed",
+          "conclusion": "cancelled",
+          "stepsReported": false,
+          "executedStepCount": 0,
+          "skippedSteps": [],
+          "verificationSteps": []
+        },
+        {
+          "name": "flutter (packages/tayarak_api)",
+          "status": "completed",
+          "conclusion": "failure",
+          "stepsReported": false,
+          "executedStepCount": 0,
+          "skippedSteps": [],
+          "verificationSteps": []
+        }
+      ]
+    },
+    {
+      "pr": 51,
+      "id": 45284711145,
+      "name": "CI",
+      "status": "completed",
+      "conclusion": "failure",
+      "jobs": [
+        {
+          "name": "checks",
+          "status": "completed",
+          "conclusion": "failure",
+          "stepsReported": false,
+          "executedStepCount": 0,
+          "skippedSteps": [],
+          "verificationSteps": []
+        }
+      ]
+    },
+    {
+      "pr": 51,
+      "id": 45284711331,
+      "name": "Flutter demo checks",
+      "status": "completed",
+      "conclusion": "failure",
+      "jobs": [
+        {
+          "name": "flutter (apps/rider)",
+          "status": "completed",
+          "conclusion": "cancelled",
+          "stepsReported": false,
+          "executedStepCount": 0,
+          "skippedSteps": [],
+          "verificationSteps": []
+        },
+        {
+          "name": "flutter (apps/customer)",
+          "status": "completed",
+          "conclusion": "cancelled",
+          "stepsReported": false,
+          "executedStepCount": 0,
+          "skippedSteps": [],
+          "verificationSteps": []
+        },
+        {
+          "name": "flutter (packages/tayarak_api)",
+          "status": "completed",
+          "conclusion": "failure",
+          "stepsReported": false,
+          "executedStepCount": 0,
+          "skippedSteps": [],
+          "verificationSteps": []
+        }
+      ]
+    },
+    {
+      "pr": 52,
+      "id": 45309465280,
+      "name": "CI",
+      "status": "completed",
+      "conclusion": "failure",
+      "jobs": [
+        {
+          "name": "checks",
+          "status": "completed",
+          "conclusion": "failure",
+          "stepsReported": false,
+          "executedStepCount": 0,
+          "skippedSteps": [],
+          "verificationSteps": []
+        }
+      ]
+    },
+    {
+      "pr": 52,
+      "id": 45309465288,
+      "name": "Flutter demo checks",
+      "status": "completed",
+      "conclusion": "failure",
+      "jobs": [
+        {
+          "name": "flutter (apps/customer)",
+          "status": "completed",
+          "conclusion": "failure",
+          "stepsReported": false,
+          "executedStepCount": 0,
+          "skippedSteps": [],
+          "verificationSteps": []
+        },
+        {
+          "name": "flutter (packages/tayarak_api)",
+          "status": "completed",
+          "conclusion": "cancelled",
+          "stepsReported": false,
+          "executedStepCount": 0,
+          "skippedSteps": [],
+          "verificationSteps": []
+        },
+        {
+          "name": "flutter (apps/rider)",
+          "status": "completed",
+          "conclusion": "failure",
+          "stepsReported": false,
+          "executedStepCount": 0,
+          "skippedSteps": [],
+          "verificationSteps": []
+        }
+      ]
+    },
+    {
+      "pr": 53,
+      "id": 45310805562,
+      "name": "CI",
+      "status": "completed",
+      "conclusion": "failure",
+      "jobs": [
+        {
+          "name": "checks",
+          "status": "completed",
+          "conclusion": "failure",
+          "stepsReported": false,
+          "executedStepCount": 0,
+          "skippedSteps": [],
+          "verificationSteps": []
+        }
+      ]
+    },
+    {
+      "pr": 53,
+      "id": 45310805594,
+      "name": "Flutter demo checks",
+      "status": "completed",
+      "conclusion": "failure",
+      "jobs": [
+        {
+          "name": "flutter (packages/tayarak_api)",
+          "status": "completed",
+          "conclusion": "failure",
+          "stepsReported": false,
+          "executedStepCount": 0,
+          "skippedSteps": [],
+          "verificationSteps": []
+        },
+        {
+          "name": "flutter (apps/customer)",
+          "status": "completed",
+          "conclusion": "cancelled",
+          "stepsReported": false,
+          "executedStepCount": 0,
+          "skippedSteps": [],
+          "verificationSteps": []
+        },
+        {
+          "name": "flutter (apps/rider)",
+          "status": "completed",
+          "conclusion": "cancelled",
+          "stepsReported": false,
+          "executedStepCount": 0,
+          "skippedSteps": [],
+          "verificationSteps": []
+        }
+      ]
+    },
+    {
+      "pr": 54,
+      "id": 45313578219,
+      "name": "CI",
+      "status": "completed",
+      "conclusion": "failure",
+      "jobs": [
+        {
+          "name": "checks",
+          "status": "completed",
+          "conclusion": "failure",
+          "stepsReported": false,
+          "executedStepCount": 0,
+          "skippedSteps": [],
+          "verificationSteps": []
+        }
+      ]
+    },
+    {
+      "pr": 54,
+      "id": 45313578280,
+      "name": "Flutter demo checks",
+      "status": "completed",
+      "conclusion": "failure",
+      "jobs": [
+        {
+          "name": "flutter (apps/customer)",
+          "status": "completed",
+          "conclusion": "failure",
+          "stepsReported": false,
+          "executedStepCount": 0,
+          "skippedSteps": [],
+          "verificationSteps": []
+        },
+        {
+          "name": "flutter (apps/rider)",
+          "status": "completed",
+          "conclusion": "cancelled",
+          "stepsReported": false,
+          "executedStepCount": 0,
+          "skippedSteps": [],
+          "verificationSteps": []
+        },
+        {
+          "name": "flutter (packages/tayarak_api)",
+          "status": "completed",
+          "conclusion": "cancelled",
+          "stepsReported": false,
+          "executedStepCount": 0,
+          "skippedSteps": [],
+          "verificationSteps": []
+        }
+      ]
+    },
+    {
+      "pr": 55,
+      "id": 45316791170,
+      "name": "Flutter demo checks",
+      "status": "completed",
+      "conclusion": "failure",
+      "jobs": [
+        {
+          "name": "flutter (apps/customer)",
+          "status": "completed",
+          "conclusion": "failure",
+          "stepsReported": false,
+          "executedStepCount": 0,
+          "skippedSteps": [],
+          "verificationSteps": []
+        },
+        {
+          "name": "flutter (apps/rider)",
+          "status": "completed",
+          "conclusion": "cancelled",
+          "stepsReported": false,
+          "executedStepCount": 0,
+          "skippedSteps": [],
+          "verificationSteps": []
+        },
+        {
+          "name": "flutter (packages/tayarak_api)",
+          "status": "completed",
+          "conclusion": "cancelled",
+          "stepsReported": false,
+          "executedStepCount": 0,
+          "skippedSteps": [],
+          "verificationSteps": []
+        }
+      ]
+    },
+    {
+      "pr": 55,
+      "id": 45316791239,
+      "name": "CI",
+      "status": "completed",
+      "conclusion": "failure",
+      "jobs": [
+        {
+          "name": "checks",
+          "status": "completed",
+          "conclusion": "failure",
+          "stepsReported": false,
+          "executedStepCount": 0,
+          "skippedSteps": [],
+          "verificationSteps": []
+        }
+      ]
+    },
+    {
+      "pr": 56,
+      "id": 45346906743,
+      "name": "CI",
+      "status": "completed",
+      "conclusion": "failure",
+      "jobs": [
+        {
+          "name": "checks",
+          "status": "completed",
+          "conclusion": "failure",
+          "stepsReported": false,
+          "executedStepCount": 0,
+          "skippedSteps": [],
+          "verificationSteps": []
+        }
+      ]
+    },
+    {
+      "pr": 56,
+      "id": 45346906945,
+      "name": "Flutter demo checks",
+      "status": "completed",
+      "conclusion": "failure",
+      "jobs": [
+        {
+          "name": "flutter (packages/tayarak_api)",
+          "status": "completed",
+          "conclusion": "cancelled",
+          "stepsReported": false,
+          "executedStepCount": 0,
+          "skippedSteps": [],
+          "verificationSteps": []
+        },
+        {
+          "name": "flutter (apps/customer)",
+          "status": "completed",
+          "conclusion": "failure",
+          "stepsReported": false,
+          "executedStepCount": 0,
+          "skippedSteps": [],
+          "verificationSteps": []
+        },
+        {
+          "name": "flutter (apps/rider)",
+          "status": "completed",
+          "conclusion": "cancelled",
+          "stepsReported": false,
+          "executedStepCount": 0,
+          "skippedSteps": [],
+          "verificationSteps": []
+        }
+      ]
+    },
+    {
+      "pr": 57,
+      "id": 45348604864,
+      "name": "CI",
+      "status": "completed",
+      "conclusion": "failure",
+      "jobs": [
+        {
+          "name": "checks",
+          "status": "completed",
+          "conclusion": "failure",
+          "stepsReported": false,
+          "executedStepCount": 0,
+          "skippedSteps": [],
+          "verificationSteps": []
+        }
+      ]
+    },
+    {
+      "pr": 57,
+      "id": 45348604915,
+      "name": "Flutter demo checks",
+      "status": "completed",
+      "conclusion": "failure",
+      "jobs": [
+        {
+          "name": "flutter (packages/tayarak_api)",
+          "status": "completed",
+          "conclusion": "cancelled",
+          "stepsReported": false,
+          "executedStepCount": 0,
+          "skippedSteps": [],
+          "verificationSteps": []
+        },
+        {
+          "name": "flutter (apps/customer)",
+          "status": "completed",
+          "conclusion": "failure",
+          "stepsReported": false,
+          "executedStepCount": 0,
+          "skippedSteps": [],
+          "verificationSteps": []
+        },
+        {
+          "name": "flutter (apps/rider)",
+          "status": "completed",
+          "conclusion": "cancelled",
+          "stepsReported": false,
+          "executedStepCount": 0,
+          "skippedSteps": [],
+          "verificationSteps": []
+        }
+      ]
+    },
+    {
+      "pr": 58,
+      "id": 45357068693,
+      "name": "Flutter demo checks",
+      "status": "completed",
+      "conclusion": "failure",
+      "jobs": [
+        {
+          "name": "flutter (apps/customer)",
+          "status": "completed",
+          "conclusion": "failure",
+          "stepsReported": false,
+          "executedStepCount": 0,
+          "skippedSteps": [],
+          "verificationSteps": []
+        },
+        {
+          "name": "flutter (packages/tayarak_api)",
+          "status": "completed",
+          "conclusion": "cancelled",
+          "stepsReported": false,
+          "executedStepCount": 0,
+          "skippedSteps": [],
+          "verificationSteps": []
+        },
+        {
+          "name": "flutter (apps/rider)",
+          "status": "completed",
+          "conclusion": "cancelled",
+          "stepsReported": false,
+          "executedStepCount": 0,
+          "skippedSteps": [],
+          "verificationSteps": []
+        }
+      ]
+    },
+    {
+      "pr": 58,
+      "id": 45357068844,
+      "name": "CI",
+      "status": "completed",
+      "conclusion": "failure",
+      "jobs": [
+        {
+          "name": "checks",
+          "status": "completed",
+          "conclusion": "failure",
+          "stepsReported": false,
+          "executedStepCount": 0,
+          "skippedSteps": [],
+          "verificationSteps": []
+        }
+      ]
+    },
+    {
+      "pr": 59,
+      "id": 45360029181,
+      "name": "CI",
+      "status": "completed",
+      "conclusion": "failure",
+      "jobs": [
+        {
+          "name": "checks",
+          "status": "completed",
+          "conclusion": "failure",
+          "stepsReported": false,
+          "executedStepCount": 0,
+          "skippedSteps": [],
+          "verificationSteps": []
+        }
+      ]
+    },
+    {
+      "pr": 59,
+      "id": 45360029684,
+      "name": "Flutter demo checks",
+      "status": "completed",
+      "conclusion": "failure",
+      "jobs": [
+        {
+          "name": "flutter (apps/customer)",
+          "status": "completed",
+          "conclusion": "failure",
+          "stepsReported": false,
+          "executedStepCount": 0,
+          "skippedSteps": [],
+          "verificationSteps": []
+        },
+        {
+          "name": "flutter (packages/tayarak_api)",
+          "status": "completed",
+          "conclusion": "failure",
+          "stepsReported": false,
+          "executedStepCount": 0,
+          "skippedSteps": [],
+          "verificationSteps": []
+        },
+        {
+          "name": "flutter (apps/rider)",
+          "status": "completed",
+          "conclusion": "cancelled",
+          "stepsReported": false,
+          "executedStepCount": 0,
+          "skippedSteps": [],
+          "verificationSteps": []
+        }
+      ]
+    },
+    {
+      "pr": 60,
+      "id": 45398223758,
+      "name": "CI",
+      "status": "completed",
+      "conclusion": "failure",
+      "jobs": [
+        {
+          "name": "checks",
+          "status": "completed",
+          "conclusion": "failure",
+          "stepsReported": false,
+          "executedStepCount": 0,
+          "skippedSteps": [],
+          "verificationSteps": []
+        }
+      ]
+    },
+    {
+      "pr": 60,
+      "id": 45398223798,
+      "name": "Flutter demo checks",
+      "status": "completed",
+      "conclusion": "failure",
+      "jobs": [
+        {
+          "name": "flutter (apps/rider)",
+          "status": "completed",
+          "conclusion": "cancelled",
+          "stepsReported": false,
+          "executedStepCount": 0,
+          "skippedSteps": [],
+          "verificationSteps": []
+        },
+        {
+          "name": "flutter (apps/customer)",
+          "status": "completed",
+          "conclusion": "failure",
+          "stepsReported": false,
+          "executedStepCount": 0,
+          "skippedSteps": [],
+          "verificationSteps": []
+        },
+        {
+          "name": "flutter (packages/tayarak_api)",
+          "status": "completed",
+          "conclusion": "cancelled",
+          "stepsReported": false,
+          "executedStepCount": 0,
+          "skippedSteps": [],
+          "verificationSteps": []
+        }
+      ]
+    },
+    {
+      "pr": 61,
+      "id": 45401741110,
+      "name": "CI",
+      "status": "completed",
+      "conclusion": "failure",
+      "jobs": [
+        {
+          "name": "checks",
+          "status": "completed",
+          "conclusion": "failure",
+          "stepsReported": false,
+          "executedStepCount": 0,
+          "skippedSteps": [],
+          "verificationSteps": []
+        }
+      ]
+    },
+    {
+      "pr": 61,
+      "id": 45401741292,
+      "name": "Flutter demo checks",
+      "status": "completed",
+      "conclusion": "failure",
+      "jobs": [
+        {
+          "name": "flutter (packages/tayarak_api)",
+          "status": "completed",
+          "conclusion": "cancelled",
+          "stepsReported": false,
+          "executedStepCount": 0,
+          "skippedSteps": [],
+          "verificationSteps": []
+        },
+        {
+          "name": "flutter (apps/rider)",
+          "status": "completed",
+          "conclusion": "failure",
+          "stepsReported": false,
+          "executedStepCount": 0,
+          "skippedSteps": [],
+          "verificationSteps": []
+        },
+        {
+          "name": "flutter (apps/customer)",
+          "status": "completed",
+          "conclusion": "failure",
+          "stepsReported": false,
+          "executedStepCount": 0,
+          "skippedSteps": [],
+          "verificationSteps": []
+        }
+      ]
+    },
+    {
+      "pr": 62,
+      "id": 46419179672,
+      "name": "CI",
+      "status": "completed",
+      "conclusion": "failure",
+      "jobs": [
+        {
+          "name": "checks",
+          "status": "completed",
+          "conclusion": "failure",
+          "stepsReported": false,
+          "executedStepCount": 0,
+          "skippedSteps": [],
+          "verificationSteps": []
+        }
+      ]
+    },
+    {
+      "pr": 62,
+      "id": 46419179794,
+      "name": "Flutter demo checks",
+      "status": "completed",
+      "conclusion": "failure",
+      "jobs": [
+        {
+          "name": "flutter (packages/tayarak_api)",
+          "status": "completed",
+          "conclusion": "cancelled",
+          "stepsReported": false,
+          "executedStepCount": 0,
+          "skippedSteps": [],
+          "verificationSteps": []
+        },
+        {
+          "name": "flutter (apps/customer)",
+          "status": "completed",
+          "conclusion": "failure",
+          "stepsReported": false,
+          "executedStepCount": 0,
+          "skippedSteps": [],
+          "verificationSteps": []
+        },
+        {
+          "name": "flutter (apps/rider)",
+          "status": "completed",
+          "conclusion": "cancelled",
+          "stepsReported": false,
+          "executedStepCount": 0,
+          "skippedSteps": [],
+          "verificationSteps": []
+        }
+      ]
+    },
+    {
+      "pr": 63,
+      "id": 46424748171,
+      "name": "Flutter demo checks",
+      "status": "completed",
+      "conclusion": "failure",
+      "jobs": [
+        {
+          "name": "flutter (apps/rider)",
+          "status": "completed",
+          "conclusion": "failure",
+          "stepsReported": false,
+          "executedStepCount": 0,
+          "skippedSteps": [],
+          "verificationSteps": []
+        },
+        {
+          "name": "flutter (apps/customer)",
+          "status": "completed",
+          "conclusion": "cancelled",
+          "stepsReported": false,
+          "executedStepCount": 0,
+          "skippedSteps": [],
+          "verificationSteps": []
+        },
+        {
+          "name": "flutter (packages/tayarak_api)",
+          "status": "completed",
+          "conclusion": "cancelled",
+          "stepsReported": false,
+          "executedStepCount": 0,
+          "skippedSteps": [],
+          "verificationSteps": []
+        }
+      ]
+    },
+    {
+      "pr": 63,
+      "id": 46424748683,
+      "name": "CI",
+      "status": "completed",
+      "conclusion": "failure",
+      "jobs": [
+        {
+          "name": "checks",
+          "status": "completed",
+          "conclusion": "failure",
+          "stepsReported": false,
+          "executedStepCount": 0,
+          "skippedSteps": [],
+          "verificationSteps": []
+        }
+      ]
+    },
+    {
+      "pr": 64,
+      "id": 46483539304,
+      "name": "Flutter demo checks",
+      "status": "completed",
+      "conclusion": "failure",
+      "jobs": [
+        {
+          "name": "flutter (apps/rider)",
+          "status": "completed",
+          "conclusion": "failure",
+          "stepsReported": false,
+          "executedStepCount": 0,
+          "skippedSteps": [],
+          "verificationSteps": []
+        },
+        {
+          "name": "flutter (packages/tayarak_api)",
+          "status": "completed",
+          "conclusion": "cancelled",
+          "stepsReported": false,
+          "executedStepCount": 0,
+          "skippedSteps": [],
+          "verificationSteps": []
+        },
+        {
+          "name": "flutter (apps/customer)",
+          "status": "completed",
+          "conclusion": "failure",
+          "stepsReported": false,
+          "executedStepCount": 0,
+          "skippedSteps": [],
+          "verificationSteps": []
+        }
+      ]
+    },
+    {
+      "pr": 64,
+      "id": 46483539428,
+      "name": "CI",
+      "status": "completed",
+      "conclusion": "failure",
+      "jobs": [
+        {
+          "name": "checks",
+          "status": "completed",
+          "conclusion": "failure",
+          "stepsReported": false,
+          "executedStepCount": 0,
+          "skippedSteps": [],
+          "verificationSteps": []
+        }
+      ]
+    },
+    {
+      "pr": 65,
+      "id": 46489464284,
+      "name": "Flutter demo checks",
+      "status": "completed",
+      "conclusion": "failure",
+      "jobs": [
+        {
+          "name": "flutter (apps/customer)",
+          "status": "completed",
+          "conclusion": "failure",
+          "stepsReported": false,
+          "executedStepCount": 0,
+          "skippedSteps": [],
+          "verificationSteps": []
+        },
+        {
+          "name": "flutter (apps/rider)",
+          "status": "completed",
+          "conclusion": "failure",
+          "stepsReported": false,
+          "executedStepCount": 0,
+          "skippedSteps": [],
+          "verificationSteps": []
+        },
+        {
+          "name": "flutter (packages/tayarak_api)",
+          "status": "completed",
+          "conclusion": "failure",
+          "stepsReported": false,
+          "executedStepCount": 0,
+          "skippedSteps": [],
+          "verificationSteps": []
+        }
+      ]
+    },
+    {
+      "pr": 65,
+      "id": 46489464713,
+      "name": "CI",
+      "status": "completed",
+      "conclusion": "failure",
+      "jobs": [
+        {
+          "name": "checks",
+          "status": "completed",
+          "conclusion": "failure",
+          "stepsReported": false,
+          "executedStepCount": 0,
+          "skippedSteps": [],
+          "verificationSteps": []
+        }
+      ]
+    },
+    {
+      "pr": 66,
+      "id": 46511972468,
+      "name": "Flutter demo checks",
+      "status": "completed",
+      "conclusion": "failure",
+      "jobs": [
+        {
+          "name": "flutter (apps/rider)",
+          "status": "completed",
+          "conclusion": "failure",
+          "stepsReported": false,
+          "executedStepCount": 0,
+          "skippedSteps": [],
+          "verificationSteps": []
+        },
+        {
+          "name": "flutter (packages/tayarak_api)",
+          "status": "completed",
+          "conclusion": "failure",
+          "stepsReported": false,
+          "executedStepCount": 0,
+          "skippedSteps": [],
+          "verificationSteps": []
+        },
+        {
+          "name": "flutter (apps/customer)",
+          "status": "completed",
+          "conclusion": "cancelled",
+          "stepsReported": false,
+          "executedStepCount": 0,
+          "skippedSteps": [],
+          "verificationSteps": []
+        }
+      ]
+    },
+    {
+      "pr": 66,
+      "id": 46511972569,
+      "name": "CI",
+      "status": "completed",
+      "conclusion": "failure",
+      "jobs": [
+        {
+          "name": "checks",
+          "status": "completed",
+          "conclusion": "failure",
+          "stepsReported": false,
+          "executedStepCount": 0,
+          "skippedSteps": [],
+          "verificationSteps": []
+        }
+      ]
+    },
+    {
+      "pr": 67,
+      "id": 46517639097,
+      "name": "CI",
+      "status": "completed",
+      "conclusion": "failure",
+      "jobs": [
+        {
+          "name": "checks",
+          "status": "completed",
+          "conclusion": "failure",
+          "stepsReported": false,
+          "executedStepCount": 0,
+          "skippedSteps": [],
+          "verificationSteps": []
+        }
+      ]
+    },
+    {
+      "pr": 67,
+      "id": 46517639136,
+      "name": "Flutter demo checks",
+      "status": "completed",
+      "conclusion": "failure",
+      "jobs": [
+        {
+          "name": "flutter (apps/customer)",
+          "status": "completed",
+          "conclusion": "cancelled",
+          "stepsReported": false,
+          "executedStepCount": 0,
+          "skippedSteps": [],
+          "verificationSteps": []
+        },
+        {
+          "name": "flutter (packages/tayarak_api)",
+          "status": "completed",
+          "conclusion": "failure",
+          "stepsReported": false,
+          "executedStepCount": 0,
+          "skippedSteps": [],
+          "verificationSteps": []
+        },
+        {
+          "name": "flutter (apps/rider)",
+          "status": "completed",
+          "conclusion": "cancelled",
+          "stepsReported": false,
+          "executedStepCount": 0,
+          "skippedSteps": [],
+          "verificationSteps": []
+        }
+      ]
+    },
+    {
+      "pr": 68,
+      "id": 46524282091,
+      "name": "CI",
+      "status": "completed",
+      "conclusion": "failure",
+      "jobs": [
+        {
+          "name": "checks",
+          "status": "completed",
+          "conclusion": "failure",
+          "stepsReported": false,
+          "executedStepCount": 0,
+          "skippedSteps": [],
+          "verificationSteps": []
+        }
+      ]
+    },
+    {
+      "pr": 68,
+      "id": 46524282517,
+      "name": "Flutter demo checks",
+      "status": "completed",
+      "conclusion": "failure",
+      "jobs": [
+        {
+          "name": "flutter (apps/rider)",
+          "status": "completed",
+          "conclusion": "cancelled",
+          "stepsReported": false,
+          "executedStepCount": 0,
+          "skippedSteps": [],
+          "verificationSteps": []
+        },
+        {
+          "name": "flutter (apps/customer)",
+          "status": "completed",
+          "conclusion": "failure",
+          "stepsReported": false,
+          "executedStepCount": 0,
+          "skippedSteps": [],
+          "verificationSteps": []
+        },
+        {
+          "name": "flutter (packages/tayarak_api)",
+          "status": "completed",
+          "conclusion": "failure",
+          "stepsReported": false,
+          "executedStepCount": 0,
+          "skippedSteps": [],
+          "verificationSteps": []
+        }
+      ]
+    },
+    {
+      "pr": 69,
+      "id": 46527516346,
+      "name": "Flutter demo checks",
+      "status": "completed",
+      "conclusion": "failure",
+      "jobs": [
+        {
+          "name": "flutter (apps/customer)",
+          "status": "completed",
+          "conclusion": "cancelled",
+          "stepsReported": false,
+          "executedStepCount": 0,
+          "skippedSteps": [],
+          "verificationSteps": []
+        },
+        {
+          "name": "flutter (apps/rider)",
+          "status": "completed",
+          "conclusion": "failure",
+          "stepsReported": false,
+          "executedStepCount": 0,
+          "skippedSteps": [],
+          "verificationSteps": []
+        },
+        {
+          "name": "flutter (packages/tayarak_api)",
+          "status": "completed",
+          "conclusion": "cancelled",
+          "stepsReported": false,
+          "executedStepCount": 0,
+          "skippedSteps": [],
+          "verificationSteps": []
+        }
+      ]
+    },
+    {
+      "pr": 69,
+      "id": 46527516514,
+      "name": "CI",
+      "status": "completed",
+      "conclusion": "failure",
+      "jobs": [
+        {
+          "name": "checks",
+          "status": "completed",
+          "conclusion": "failure",
+          "stepsReported": false,
+          "executedStepCount": 0,
+          "skippedSteps": [],
+          "verificationSteps": []
+        }
+      ]
+    },
+    {
+      "pr": 70,
+      "id": 46551070247,
+      "name": "CI",
+      "status": "completed",
+      "conclusion": "success",
+      "jobs": [
+        {
+          "name": "checks",
+          "status": "completed",
+          "conclusion": "success",
+          "executedStepCount": 16,
+          "skippedSteps": [],
+          "verificationSteps": [
+            "Run pnpm install --frozen-lockfile",
+            "Run pnpm db:validate",
+            "Build",
+            "Run pnpm lint",
+            "Migrate isolated development DB for fail-closed finance guard tests",
+            "Domain, database and authenticated HTTP tests",
+            "Repo checks"
+          ]
+        }
+      ]
+    },
+    {
+      "pr": 70,
+      "id": 46551070254,
+      "name": "Flutter demo checks",
+      "status": "completed",
+      "conclusion": "success",
+      "jobs": [
+        {
+          "name": "flutter (packages/tayarak_api)",
+          "status": "completed",
+          "conclusion": "success",
+          "executedStepCount": 10,
+          "skippedSteps": [
+            "Run flutter build web"
+          ],
+          "verificationSteps": [
+            "Run flutter pub get --enforce-lockfile",
+            "Run dart format --output=none --set-exit-if-changed lib test",
+            "Run flutter analyze",
+            "Run flutter test"
+          ]
+        },
+        {
+          "name": "flutter (apps/customer)",
+          "status": "completed",
+          "conclusion": "success",
+          "executedStepCount": 11,
+          "skippedSteps": [],
+          "verificationSteps": [
+            "Run flutter pub get --enforce-lockfile",
+            "Run dart format --output=none --set-exit-if-changed lib test",
+            "Run flutter analyze",
+            "Run flutter test",
+            "Run flutter build web"
+          ]
+        },
+        {
+          "name": "flutter (apps/rider)",
+          "status": "completed",
+          "conclusion": "success",
+          "executedStepCount": 11,
+          "skippedSteps": [],
+          "verificationSteps": [
+            "Run flutter pub get --enforce-lockfile",
+            "Run dart format --output=none --set-exit-if-changed lib test",
+            "Run flutter analyze",
+            "Run flutter test",
+            "Run flutter build web"
+          ]
+        }
+      ]
+    },
+    {
+      "pr": 71,
+      "id": 46559547654,
+      "name": "Flutter demo checks",
+      "status": "completed",
+      "conclusion": "success",
+      "jobs": [
+        {
+          "name": "flutter (packages/tayarak_api)",
+          "status": "completed",
+          "conclusion": "success",
+          "executedStepCount": 10,
+          "skippedSteps": [
+            "Run flutter build web"
+          ],
+          "verificationSteps": [
+            "Run flutter pub get --enforce-lockfile",
+            "Run dart format --output=none --set-exit-if-changed lib test",
+            "Run flutter analyze",
+            "Run flutter test"
+          ]
+        },
+        {
+          "name": "flutter (apps/customer)",
+          "status": "completed",
+          "conclusion": "success",
+          "executedStepCount": 11,
+          "skippedSteps": [],
+          "verificationSteps": [
+            "Run flutter pub get --enforce-lockfile",
+            "Run dart format --output=none --set-exit-if-changed lib test",
+            "Run flutter analyze",
+            "Run flutter test",
+            "Run flutter build web"
+          ]
+        },
+        {
+          "name": "flutter (apps/rider)",
+          "status": "completed",
+          "conclusion": "success",
+          "executedStepCount": 11,
+          "skippedSteps": [],
+          "verificationSteps": [
+            "Run flutter pub get --enforce-lockfile",
+            "Run dart format --output=none --set-exit-if-changed lib test",
+            "Run flutter analyze",
+            "Run flutter test",
+            "Run flutter build web"
+          ]
+        }
+      ]
+    },
+    {
+      "pr": 71,
+      "id": 46559547756,
+      "name": "CI",
+      "status": "completed",
+      "conclusion": "success",
+      "jobs": [
+        {
+          "name": "checks",
+          "status": "completed",
+          "conclusion": "success",
+          "executedStepCount": 16,
+          "skippedSteps": [],
+          "verificationSteps": [
+            "Run pnpm install --frozen-lockfile",
+            "Run pnpm db:validate",
+            "Build",
+            "Run pnpm lint",
+            "Migrate isolated development DB for fail-closed finance guard tests",
+            "Domain, database and authenticated HTTP tests",
+            "Repo checks"
+          ]
+        }
+      ]
+    },
+    {
+      "pr": 72,
+      "id": 46639146096,
+      "name": "Flutter demo checks",
+      "status": "completed",
+      "conclusion": "success",
+      "jobs": [
+        {
+          "name": "flutter (apps/rider)",
+          "status": "completed",
+          "conclusion": "success",
+          "executedStepCount": 11,
+          "skippedSteps": [],
+          "verificationSteps": [
+            "Run flutter pub get --enforce-lockfile",
+            "Run dart format --output=none --set-exit-if-changed lib test",
+            "Run flutter analyze",
+            "Run flutter test",
+            "Run flutter build web"
+          ]
+        },
+        {
+          "name": "flutter (apps/customer)",
+          "status": "completed",
+          "conclusion": "success",
+          "executedStepCount": 11,
+          "skippedSteps": [],
+          "verificationSteps": [
+            "Run flutter pub get --enforce-lockfile",
+            "Run dart format --output=none --set-exit-if-changed lib test",
+            "Run flutter analyze",
+            "Run flutter test",
+            "Run flutter build web"
+          ]
+        },
+        {
+          "name": "flutter (packages/tayarak_api)",
+          "status": "completed",
+          "conclusion": "success",
+          "executedStepCount": 10,
+          "skippedSteps": [
+            "Run flutter build web"
+          ],
+          "verificationSteps": [
+            "Run flutter pub get --enforce-lockfile",
+            "Run dart format --output=none --set-exit-if-changed lib test",
+            "Run flutter analyze",
+            "Run flutter test"
+          ]
+        }
+      ]
+    },
+    {
+      "pr": 72,
+      "id": 46639146135,
+      "name": "CI",
+      "status": "completed",
+      "conclusion": "success",
+      "jobs": [
+        {
+          "name": "checks",
+          "status": "completed",
+          "conclusion": "success",
+          "executedStepCount": 16,
+          "skippedSteps": [],
+          "verificationSteps": [
+            "Run pnpm install --frozen-lockfile",
+            "Run pnpm db:validate",
+            "Build",
+            "Run pnpm lint",
+            "Migrate isolated development DB for fail-closed finance guard tests",
+            "Domain, database and authenticated HTTP tests",
+            "Repo checks"
+          ]
+        }
+      ]
+    },
+    {
+      "pr": 73,
+      "id": 46696136286,
+      "name": "CI",
+      "status": "completed",
+      "conclusion": "success",
+      "jobs": [
+        {
+          "name": "checks",
+          "status": "completed",
+          "conclusion": "success",
+          "executedStepCount": 16,
+          "skippedSteps": [],
+          "verificationSteps": [
+            "Run pnpm install --frozen-lockfile",
+            "Run pnpm db:validate",
+            "Build",
+            "Run pnpm lint",
+            "Migrate isolated development DB for fail-closed finance guard tests",
+            "Domain, database and authenticated HTTP tests",
+            "Repo checks"
+          ]
+        }
+      ]
+    },
+    {
+      "pr": 73,
+      "id": 46696136378,
+      "name": "Flutter demo checks",
+      "status": "completed",
+      "conclusion": "success",
+      "jobs": [
+        {
+          "name": "flutter (packages/tayarak_api)",
+          "status": "completed",
+          "conclusion": "success",
+          "executedStepCount": 10,
+          "skippedSteps": [
+            "Run flutter build web"
+          ],
+          "verificationSteps": [
+            "Run flutter pub get --enforce-lockfile",
+            "Run dart format --output=none --set-exit-if-changed lib test",
+            "Run flutter analyze",
+            "Run flutter test"
+          ]
+        },
+        {
+          "name": "flutter (apps/customer)",
+          "status": "completed",
+          "conclusion": "success",
+          "executedStepCount": 11,
+          "skippedSteps": [],
+          "verificationSteps": [
+            "Run flutter pub get --enforce-lockfile",
+            "Run dart format --output=none --set-exit-if-changed lib test",
+            "Run flutter analyze",
+            "Run flutter test",
+            "Run flutter build web"
+          ]
+        },
+        {
+          "name": "flutter (apps/rider)",
+          "status": "completed",
+          "conclusion": "success",
+          "executedStepCount": 11,
+          "skippedSteps": [],
+          "verificationSteps": [
+            "Run flutter pub get --enforce-lockfile",
+            "Run dart format --output=none --set-exit-if-changed lib test",
+            "Run flutter analyze",
+            "Run flutter test",
+            "Run flutter build web"
+          ]
+        }
+      ]
+    }
+  ]
+}
