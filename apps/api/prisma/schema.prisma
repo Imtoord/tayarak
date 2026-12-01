@@ -145,6 +145,9 @@ model Region {
 }
 
 model User {
+  deliveryActorDeclarations SandboxDeliveryDeclaration[] @relation("DeliveryActor")
+  deliveryCustomerDeclarations SandboxDeliveryDeclaration[] @relation("DeliveryCustomer")
+  deliveryRiderDeclarations SandboxDeliveryDeclaration[] @relation("DeliveryRiderUser")
   custodyActorEvents SandboxCustodyEvent[] @relation("CustodyActor")
   custodyRiderUserEvents SandboxCustodyEvent[] @relation("CustodyRiderUser")
   id String @id @default(cuid())
@@ -228,6 +231,7 @@ model Product {
 }
 
 model Rider {
+  deliveryDeclarations SandboxDeliveryDeclaration[]
   custodyEvents SandboxCustodyEvent[]
   id String @id @default(cuid())
   userId String @unique
@@ -277,6 +281,7 @@ model PricingRule {
 }
 
 model Order {
+  deliveryDeclarations SandboxDeliveryDeclaration[]
   custodyEvents SandboxCustodyEvent[]
   id String @id @default(cuid())
   customerId String
@@ -656,6 +661,7 @@ model DispatchOffer {
 }
 
 model DispatchRoute {
+  deliveryDeclarations SandboxDeliveryDeclaration[]
   custodyEvents SandboxCustodyEvent[]
   id String @id @default(cuid())
   riderId String @unique
@@ -668,6 +674,7 @@ model DispatchRoute {
 }
 
 model DispatchAssignment {
+  deliveryDeclarations SandboxDeliveryDeclaration[]
   custodyEvents SandboxCustodyEvent[]
   id String @id @default(cuid())
   orderId String @unique
@@ -1083,4 +1090,35 @@ model SandboxCustodyEvent {
  @@index([orderId, occurredAt, id])
  @@index([riderId, occurredAt, id])
  @@index([routeId, kind, routeVersion])
+}
+
+model SandboxDeliveryDeclaration {
+ id String @id
+ protocolVersion Int @default(1)
+ version Int
+ kind String
+ orderId String
+ order Order @relation(fields: [orderId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+ customerId String
+ customer User @relation("DeliveryCustomer", fields: [customerId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+ riderId String
+ rider Rider @relation(fields: [riderId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+ riderUserId String
+ riderUser User @relation("DeliveryRiderUser", fields: [riderUserId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+ assignmentId String
+ assignment DispatchAssignment @relation(fields: [assignmentId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+ assignmentAcceptedAt DateTime @db.Timestamptz(3)
+ routeId String
+ route DispatchRoute @relation(fields: [routeId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+ orderVersion Int
+ routeVersion Int
+ riderOperationVersion Int
+ actorId String
+ actor User @relation("DeliveryActor", fields: [actorId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+ actorRole String
+ pickups Json
+ occurredAt DateTime @default(dbgenerated("transaction_timestamp()")) @db.Timestamptz(3)
+ createdTransactionId BigInt @default(dbgenerated("txid_current()"))
+ @@unique([orderId, version])
+ @@index([riderId, occurredAt, id])
 }

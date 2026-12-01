@@ -1,0 +1,34 @@
+# Delivery lifecycle and integration milestone
+
+Owner priority update received2026-12-01: finish the synthetic delivery lifecycle, then its complete integrated QA milestone, then audit the pending stack from its earliest unmerged dependency. Unrelated returns/settlement/dashboard/provider features wait until this delivery milestone is complete, except necessary integrity prerequisites. No real operations, paid use, CI bypass, automatic merge or deployment.
+
+## Verified repository checkpoint
+
+Fresh main remains `3ba1d55c3314c418be307af68eb17352b65b5c4c`. The connected GitHub snapshot contains exactly40 open PRs, #30 through #69; #30 targets main, and each subsequent PR targets the preceding PR's feature branch. All40 report mergeable at that snapshot. This checks dependency metadata/conflict status, not CI success, security approval or completion of the requested earliest-first code audit. PR69 head is `ecb11a1522e00f124d27081f9e82b0df85934581`.
+
+D3w continues on `codex/d3w-delivery-declaration-storage` above PR69. Migration36 adds owned immutable Rider-only declarations. The additional rollback-only qualified-public-target regression proved a missing target-schema fence before foreign-key inspection; forward37 repairs it without editing36. Both are applied only to local dev/test public schemas and newly created owned fixtures; the prior unknown-owner interrupted schema remains unchanged. Final post37 full529 tests/102 runtime checks/all37 hashes/20-table cleanup pass; publication is next. Exact results and limitations are in the execution state.
+
+## Delivery acceptance checklist
+
+- [x] Existing synthetic quote/checkout, Merchant preparation, explicit Rider acceptance and independent per-branch pickup evidence.
+- [x] Pure full-master independent delivery statement contract and ordered dropoff route projection.
+- [x] Internal native full-master custody/assignment/route input snapshot, no vendor cap or caller-supplied money/route facts.
+- [ ] Publish fully verified native immutable Rider delivery declaration storage (D3w locally verified, publication next).
+- [ ] Load scoped retained declaration history using real recorded storage; authenticate the current original Rider/customer separately from internal native facts.
+- [ ] Record independent original-customer acknowledgement with explicit consent, exact declaration/native pickup coverage, trusted transaction clock, current scope/cancellation guards and immutable audited history.
+- [ ] Connect strict default-off owned APIs with exact idempotency/body binding, uncertain retry replay, privacy, session/role revocation and final publication fences.
+- [ ] Apply reviewed synthetic completion and route retirement atomically, preserving every sibling master/cargo/ETA, historical cancellation and financial separation. A Rider statement alone never completes an order.
+- [ ] Connect branded RTL Rider/customer clients without physical-proof claims; private history, frozen uncertain commands, loading/errors, accessibility and session disposal.
+- [ ] Extend the explicit opt-in original-nonce-owned scenario through the complete delivery cycle for1/4/30 branches and supported vehicles; malformed/duplicate/delayed/conflicting/retried confirmations, reassignment/cancellation/partial work, stale sessions, rollback and concurrent contenders.
+- [ ] Run fresh applicable backend/PostgreSQL/web/Flutter analysis/tests/build/security checks after integration; jointly inspect Customer/Rider/Merchant/Admin interactions within available tools and report unavailable device/browser/provider checks honestly.
+- [ ] Audit the open stack earliest-first, identify genuine conflicts/migration/security/test risks and publish an ordered owner-review merge plan. Never merge automatically.
+
+These are synthetic statements and completion semantics, not invented OTP/photo/location/recipient proof or real-world delivery verification. Customer COD/digital payment, goods principal, Rider recovery, refunds, delivery fees and commissions remain distinct. Production proof/delegation/disputes/legal/provider credentials and launch approvals remain external gates.
+
+## Actions read-only recheck
+
+PR69 checkpoint `ecb11a1` was rechecked through connected GitHub tools. CI run46527516514 completed with failure; Flutter run46527516346 completed with failure/cancelled jobs. The latest4 jobs have empty steps, so no test execution is evidenced. Combined commit statuses are empty and are not success. The checks API confirms failure/cancellation and one annotation per job, but the connector rejects the annotations endpoint as unsupported; its current annotation text could not be read. The owner-last-confirmed billing block remains the last verified cause, not a newly observed billing setting. No workflow rerun or billing/settings/spending operation was performed. Required CI must pass after the owner resolves infrastructure before owner-approved integration.
+
+## Reporting
+
+Each completed increment reports implemented scope/files, actual PR/branch/commit, fresh test counts, reused evidence, migration/security results, unexecuted checks/blockers and the next delivery task in Egyptian Arabic. Execution-state checkpoints must not present planned storage/APIs/clients/completion as implemented. The master remains incomplete.

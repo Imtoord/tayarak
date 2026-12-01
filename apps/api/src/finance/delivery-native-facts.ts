@@ -27,8 +27,9 @@ function freeze<T>(value:T):T{
 export async function readOwnedDeliveryFacts(tx:Prisma.TransactionClient,orderId:string){
  if(typeof orderId!=='string'||!orderId||orderId.trim()!==orderId||orderId.length>128)throw new RangeError('Exact native master identity required');
  const initial=target();
- const [row]=await tx.$queryRaw<{owned:boolean;snapshotAt:string;facts:Facts|null}[]>`SELECT
+ const [row]=await tx.$queryRaw<{owned:boolean;statementRecorded:boolean;snapshotAt:string;facts:Facts|null}[]>`SELECT
   (sandbox_custody_owned_schema() AND current_schema()=${initial.schema} AND current_database()=${initial.database}) AS owned,
+  EXISTS(SELECT 1 FROM "SandboxDeliveryDeclaration" WHERE "orderId"=${orderId}) AS "statementRecorded",
   to_char(statement_timestamp() AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS "snapshotAt",
   (SELECT jsonb_build_object(
    'binding',jsonb_build_object('orderId',o.id,'customerId',o."customerId",'riderId',r.id,'riderUserId',r."userId",
@@ -61,9 +62,10 @@ export async function readOwnedDeliveryFacts(tx:Prisma.TransactionClient,orderId
     AND accepted.detail->>'riderId'=r.id AND accepted.detail->>'routeId'=rt.id AND accepted."createdAt">=a."acceptedAt")) AS facts`;
  const current=target();
  if(!row?.owned||initial.schema!==current.schema||initial.database!==current.database)throw new ServiceUnavailableException('Owned synthetic delivery context changed');
+ if(row.statementRecorded)throw new RangeError('Recorded delivery declaration requires its history workflow');
  if(!row.facts?.nativeScopeValid)throw new RangeError('Complete exact native delivery scope required');
- // Empty statement history is explicit: storage has not been introduced. Do
- // not reinterpret missing storage as a recorded declaration or completion.
+ // No persisted declaration exists in this snapshot. Never reinterpret
+ // omitted statement history as a recorded declaration or completion.
  const pickupCoverage=projectSandboxDelivery(row.facts.binding,row.facts.vendors,[]);
  return freeze({binding:row.facts.binding,vendors:row.facts.vendors,current:row.facts.current,snapshotAt:row.snapshotAt,
   pickupCoverage,internalOnly:true as const,statementHistoryLoaded:false as const,statementStorageEnabled:false as const,

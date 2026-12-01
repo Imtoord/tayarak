@@ -909,6 +909,10 @@ it('custody discovery paginates all thirty genuine picked branches with scoped c
   const cached=await fetch(base+'/api'+custodyTargetsPath,{headers:{Authorization:`Bearer ${tokens.get(f.riderUser.id)}`}});assert.equal(cached.headers.get('cache-control'),'no-store');assert.equal(cached.status,200);await cached.json();assert.equal(calls,0);
  } finally {provider.matrix=original;}
  assert.deepEqual({events:await db.sandboxCustodyEvent.count(),receipts:await db.mutationReceipt.count(),money:await db.sandboxFundingTransfer.count(),route:await db.dispatchRoute.findUniqueOrThrow({where:{id:f.data.routeId}})},before);
+ const rider=await db.rider.findUniqueOrThrow({where:{id:f.riderId}}),statement=await db.sandboxDeliveryDeclaration.create({data:{...deliveryData(f,delivery),riderOperationVersion:rider.operationVersion}});
+ assert.equal(statement.pickups.length,30);assert.deepEqual(statement.pickups,delivery.pickupCoverage.pickups);
+ assert.equal((await db.order.findUniqueOrThrow({where:{id:f.orderId}})).status,'OUT_FOR_DELIVERY');
+ assert.deepEqual(await db.dispatchRoute.findUniqueOrThrow({where:{id:f.data.routeId}}),before.route);assert.equal(await db.sandboxFundingTransfer.count(),before.money);
 }));
 it('custody discovery rejects foreign cursors, query aliases, disabled history and ordinary/public or production contexts',async()=>withHistoryDiscovery(async()=>{
  const {f}=await declaredPickup(),other=await custodyFixture();await db.sandboxCustodyEvent.create({data:other.data});
@@ -944,8 +948,8 @@ it('bulk truncation cannot erase owned custody or canonical financial evidence e
  }
 });
 
-const protectedSandboxTables=['SandboxFundingIntent','SandboxFundingConsent','SandboxFundingTransfer','SandboxFinancialJournal','SandboxFinancialLine','SandboxFundingClaim','SandboxFundingClaimEvent','SandboxFundingAcknowledgement','SandboxFundingConfirmation','SandboxFundingInstruction','SandboxFundingInstructionEvent','SandboxFundingExecutionAttempt','SandboxFundingOutgoingObservation','SandboxFundingOutgoingConflict','SandboxFundingBeneficiaryAcknowledgement','SandboxFinanceMutationFence','SandboxFundingOutgoingReceipt','SandboxFinanceReviewEvent','SandboxCustodyEvent'];
-it('bulk truncation guards protect all nineteen evidence/control tables including empty tables without a cleanup exception',async()=>{
+const protectedSandboxTables=['SandboxFundingIntent','SandboxFundingConsent','SandboxFundingTransfer','SandboxFinancialJournal','SandboxFinancialLine','SandboxFundingClaim','SandboxFundingClaimEvent','SandboxFundingAcknowledgement','SandboxFundingConfirmation','SandboxFundingInstruction','SandboxFundingInstructionEvent','SandboxFundingExecutionAttempt','SandboxFundingOutgoingObservation','SandboxFundingOutgoingConflict','SandboxFundingBeneficiaryAcknowledgement','SandboxFinanceMutationFence','SandboxFundingOutgoingReceipt','SandboxFinanceReviewEvent','SandboxCustodyEvent','SandboxDeliveryDeclaration'];
+it('bulk truncation guards protect all twenty evidence/control tables including empty tables without a cleanup exception',async()=>{
  const counts=()=>Promise.all(protectedSandboxTables.map(name=>db[name[0].toLowerCase()+name.slice(1)].count())),before=await counts();
  for(const name of protectedSandboxTables){
   assert.match(name,/^Sandbox[A-Za-z]+$/);const rollback=new Error('Rollback-only known owned-table probe');
@@ -1025,7 +1029,7 @@ it('native delivery facts reject absence of genuine original Rider acceptance wi
  assert.equal((await readOwnedDeliveryFacts(db,f.orderId)).binding.orderId,f.orderId);
 });
 
-it('native delivery facts retain every branch of a four-vendor master after only its first acknowledged pickup',async()=>withPickupAck(async()=>{
+it('native delivery facts retain every branch of a four-vendor master after only its first acknowledged pickup',async()=>withHistoryDiscovery(async()=>{
  const f=await custodyFixture(true,'CUSTOMER_DIRECT',{vendors:4}),before=await readOwnedDeliveryFacts(db,f.orderId);
  assert.equal(before.binding.vendorOrderIds.length,4);assert.equal(before.vendors.length,4);assert.equal(before.pickupCoverage.pickups.length,0);
  const read=await api(f.merchant,custodyPath(f));assert.equal(read.status,200);assert.equal(read.body.canDeclareHint,true);
@@ -1036,4 +1040,120 @@ it('native delivery facts retain every branch of a four-vendor master after only
  assert.equal(after.pickupCoverage.allPickupsAcknowledged,false);assert.equal(after.current.allVendorsPickedUp,false);
  assert.equal(after.current.masterStatus,'PICKING_UP');assert.equal(after.current.nextPlannedDropoffMatches,false);
  assert.equal(after.deliveryWriteEnabled,false);assert.equal(after.orderCompletionEnabled,false);
+ const rider=await db.rider.findUniqueOrThrow({where:{id:f.riderId}});await assert.rejects(db.sandboxDeliveryDeclaration.create({data:{...deliveryData(f,after),riderOperationVersion:rider.operationVersion}}));
+ assert.equal(await db.sandboxDeliveryDeclaration.count({where:{orderId:f.orderId}}),0);
 }));
+
+
+function deliveryData(f,facts){return {id:randomUUID(),protocolVersion:1,version:1,kind:'RIDER_DELIVERY_DECLARED',
+ orderId:f.orderId,customerId:facts.binding.customerId,riderId:facts.binding.riderId,riderUserId:facts.binding.riderUserId,
+ assignmentId:facts.binding.assignmentId,assignmentAcceptedAt:new Date(facts.binding.acceptedAt),routeId:facts.binding.routeId,
+ orderVersion:facts.current.orderVersion,routeVersion:facts.current.routeVersion,
+ actorId:f.riderUser.id,actorRole:'RIDER',pickups:structuredClone(facts.pickupCoverage.pickups)};}
+async function deliveryFixture(){const {f,data}=await declaredPickup();await db.sandboxCustodyEvent.create({data});
+ const facts=await readOwnedDeliveryFacts(db,f.orderId),rider=await db.rider.findUniqueOrThrow({where:{id:f.riderId}});
+ return {f,facts,data:{...deliveryData(f,facts),riderOperationVersion:rider.operationVersion}};}
+it('owned delivery storage records only an immutable transaction-stamped Rider statement without completion or financial effects',async()=>{
+ const {f,data}=await deliveryFixture(),before={order:await db.order.findUniqueOrThrow({where:{id:f.orderId}}),route:await db.dispatchRoute.findUniqueOrThrow({where:{id:data.routeId}}),
+  transfers:await db.sandboxFundingTransfer.count(),journals:await db.sandboxFinancialJournal.count(),receipts:await db.mutationReceipt.count(),audits:await db.auditLog.count()};
+ const {row,clock}=await db.$transaction(async tx=>{const [clock]=await tx.$queryRaw`SELECT transaction_timestamp()::timestamptz(3) AS now,txid_current() AS id`;return {row:await tx.sandboxDeliveryDeclaration.create({data}),clock};});
+ assert.equal(row.kind,'RIDER_DELIVERY_DECLARED');assert.equal(row.version,1);assert.equal(row.occurredAt.toISOString(),clock.now.toISOString());assert.equal(row.createdTransactionId,clock.id);
+ assert.deepEqual(row.pickups,data.pickups);const after=await db.order.findUniqueOrThrow({where:{id:f.orderId}});
+ assert.deepEqual({...after,version:before.order.version,updatedAt:before.order.updatedAt},before.order);assert.equal(after.version,before.order.version+1);assert.equal(after.updatedAt.toISOString(),clock.now.toISOString());
+ assert.deepEqual(await db.dispatchRoute.findUniqueOrThrow({where:{id:data.routeId}}),before.route);assert.equal((await db.rider.findUniqueOrThrow({where:{id:f.riderId}})).operationVersion,data.riderOperationVersion+1);
+ assert.equal(await db.sandboxFundingTransfer.count(),before.transfers);assert.equal(await db.sandboxFinancialJournal.count(),before.journals);assert.equal(await db.mutationReceipt.count(),before.receipts);
+ assert.equal(await db.auditLog.count(),before.audits+1);const audit=await db.auditLog.findUniqueOrThrow({where:{id:'delivery-declaration:'+row.id}});assert.equal(audit.action,'SANDBOX_RIDER_DELIVERY_DECLARED');assert.equal(audit.actorId,f.riderUser.id);
+ await assert.rejects(readOwnedDeliveryFacts(db,f.orderId),/Recorded delivery declaration requires/);
+});
+it('owned delivery storage rejects forged binding, coverage, actor, clock and customer acknowledgement without consuming state',async()=>{
+ const {f,data}=await deliveryFixture(),before={order:await db.order.findUniqueOrThrow({where:{id:f.orderId}}),rider:await db.rider.findUniqueOrThrow({where:{id:f.riderId}}),audit:await db.auditLog.count()};
+ for(const change of [{customerId:f.riderUser.id},{actorId:f.buyer.id,actorRole:'CUSTOMER',kind:'CUSTOMER_DELIVERY_ACKNOWLEDGED',version:2},
+  {protocolVersion:2},{orderVersion:data.orderVersion+1},{routeVersion:data.routeVersion+1},{riderOperationVersion:data.riderOperationVersion+1},
+  {assignmentAcceptedAt:new Date(0)},{routeId:'foreign'},{pickups:[]},{pickups:[...data.pickups,...data.pickups]},
+  {pickups:[{...data.pickups[0],acknowledgementId:'foreign'}]},{pickups:[{...data.pickups[0],acknowledgedAt:new Date(0).toISOString()}]},
+  {pickups:[{...data.pickups[0],extra:true}]},{occurredAt:new Date(0)},{createdTransactionId:0n}]){
+  await assert.rejects(db.sandboxDeliveryDeclaration.create({data:{...data,id:randomUUID(),...change}}));
+ }
+ assert.equal(await db.sandboxDeliveryDeclaration.count({where:{orderId:f.orderId}}),0);assert.deepEqual(await db.order.findUniqueOrThrow({where:{id:f.orderId}}),before.order);
+ assert.deepEqual(await db.rider.findUniqueOrThrow({where:{id:f.riderId}}),before.rider);assert.equal(await db.auditLog.count(),before.audit);
+});
+it('owned delivery storage serializes two stale declarations into one original statement and one technical tick',async()=>{
+ const {f,data}=await deliveryFixture(),results=await Promise.allSettled([db.sandboxDeliveryDeclaration.create({data}),db.sandboxDeliveryDeclaration.create({data:{...data,id:randomUUID()}})]);
+ assert.equal(results.filter(r=>r.status==='fulfilled').length,1);assert.equal(results.filter(r=>r.status==='rejected').length,1);
+ assert.equal(await db.sandboxDeliveryDeclaration.count({where:{orderId:f.orderId}}),1);assert.equal((await db.order.findUniqueOrThrow({where:{id:f.orderId}})).version,data.orderVersion+1);
+ assert.equal((await db.rider.findUniqueOrThrow({where:{id:f.riderId}})).operationVersion,data.riderOperationVersion+1);
+});
+it('owned delivery storage preserves full cancellation and rejects UPDATE DELETE and rollback-only bulk erasure',async()=>{
+ const {f,data}=await deliveryFixture(),row=await db.sandboxDeliveryDeclaration.create({data});
+ await assert.rejects(db.sandboxDeliveryDeclaration.update({where:{id:row.id},data:{pickups:[]}}));await assert.rejects(db.sandboxDeliveryDeclaration.delete({where:{id:row.id}}));
+ const rollback=new Error('Rollback-only owned declaration truncation probe');await assert.rejects(db.$transaction(async tx=>{
+  assert.equal((await tx.$queryRaw`SELECT sandbox_custody_owned_schema() AS owned`)[0].owned,true);
+  await tx.$executeRawUnsafe('TRUNCATE TABLE "SandboxDeliveryDeclaration"');throw rollback;
+ }),e=>e!==rollback&&e.meta?.code==='P0001');
+ const cancelled=await api(f.buyer,`/orders/${f.orderId}/cancellation-requests`,'POST',{reason:'Synthetic cancellation after Rider delivery statement'});assert.equal(cancelled.status,201);
+ assert.deepEqual(await db.sandboxDeliveryDeclaration.findUniqueOrThrow({where:{id:row.id}}),row);assert.equal((await db.dispatchRoute.findUniqueOrThrow({where:{id:data.routeId}})).isFrozen,true);
+ assert.equal((await db.order.findUniqueOrThrow({where:{id:f.orderId}})).status,'CANCELLATION_REQUESTED');assert.equal(await db.sandboxCustodyEvent.count({where:{orderId:f.orderId}}),2);
+});
+it('owned delivery storage holds current cancellation and revoked original Rider eligibility before recording a statement',async()=>{
+ for(const change of ['cancel','role','inactive-user','suspended']){
+  const {f,data}=await deliveryFixture();
+  if(change==='cancel')assert.equal((await api(f.buyer,`/orders/${f.orderId}/cancellation-requests`,'POST',{reason:'Synthetic cancellation before delivery statement'})).status,201);
+  if(change==='role')await db.user.update({where:{id:f.riderUser.id},data:{role:'SUPPORT'}});
+  if(change==='inactive-user')await db.user.update({where:{id:f.riderUser.id},data:{isActive:false}});
+  if(change==='suspended')await db.rider.update({where:{id:f.riderId},data:{status:'SUSPENDED'}});
+  await assert.rejects(db.sandboxDeliveryDeclaration.create({data}));assert.equal(await db.sandboxDeliveryDeclaration.count({where:{orderId:f.orderId}}),0);
+ }
+});
+
+it('owned delivery storage accepts original inactive offline work but rejects changed nonce ownership',async()=>{
+ const {f,data}=await deliveryFixture(),nonce=(await db.$queryRaw`SELECT obj_description(oid,'pg_namespace') AS nonce FROM pg_namespace WHERE nspname=current_schema()`)[0].nonce;
+ assert.match(nonce,/^tayarak-owned-finance-lab:[a-f0-9]{64}$/);
+ try{await db.$executeRawUnsafe(`COMMENT ON SCHEMA "${lab.schema}" IS NULL`);await assert.rejects(db.sandboxDeliveryDeclaration.create({data}));}finally{await db.$executeRawUnsafe(`COMMENT ON SCHEMA "${lab.schema}" IS '${nonce}'`);}
+ assert.equal(await db.sandboxDeliveryDeclaration.count({where:{orderId:f.orderId}}),0);
+ await db.rider.update({where:{id:f.riderId},data:{status:'INACTIVE',online:false}});
+ const rider=await db.rider.findUniqueOrThrow({where:{id:f.riderId}}),row=await db.sandboxDeliveryDeclaration.create({data:{...data,riderOperationVersion:rider.operationVersion}});
+ assert.equal(row.riderId,f.riderId);assert.equal((await db.rider.findUniqueOrThrow({where:{id:f.riderId}})).online,false);
+});
+it('owned delivery storage rolls back the statement and technical fences if its native audit cannot be written',async()=>{
+ const {f,data}=await deliveryFixture(),id='delivery-declaration:'+data.id;
+ await db.auditLog.create({data:{id,actorId:admin.id,action:'SYNTHETIC_AUDIT_COLLISION',entityKind:'OwnedTest',entityId:data.id,detailJson:{synthetic:true}}});
+ const order=await db.order.findUniqueOrThrow({where:{id:f.orderId}}),rider=await db.rider.findUniqueOrThrow({where:{id:f.riderId}});
+ await assert.rejects(db.sandboxDeliveryDeclaration.create({data}));assert.equal(await db.sandboxDeliveryDeclaration.count({where:{orderId:f.orderId}}),0);
+ assert.deepEqual(await db.order.findUniqueOrThrow({where:{id:f.orderId}}),order);assert.deepEqual(await db.rider.findUniqueOrThrow({where:{id:f.riderId}}),rider);
+ await db.auditLog.delete({where:{id}});assert.equal((await db.sandboxDeliveryDeclaration.create({data})).id,data.id);
+});
+it('owned delivery storage forces a genuinely stale serializable master writer to retry',async()=>{
+ const {f,data}=await deliveryFixture();let entered,release;const arrived=new Promise(r=>entered=r),wait=new Promise(r=>release=r);
+ const stale=db.$transaction(async tx=>{const old=await tx.order.findUniqueOrThrow({where:{id:f.orderId}});entered();await wait;
+  await tx.order.update({where:{id:f.orderId},data:{version:old.version+1}});
+ },{isolationLevel:'Serializable',timeout:15000});const checked=assert.rejects(stale,e=>e.code==='P2034'||e.meta?.code==='40001');
+ await arrived;try{await db.sandboxDeliveryDeclaration.create({data});}finally{release();}await checked;
+ assert.equal(await db.sandboxDeliveryDeclaration.count({where:{orderId:f.orderId}}),1);assert.equal((await db.order.findUniqueOrThrow({where:{id:f.orderId}})).version,data.orderVersion+1);
+});
+it('owned delivery storage racing whole cancellation preserves every fact without completing or refunding the order',async()=>{
+ const {f,data}=await deliveryFixture(),money=await db.sandboxFundingTransfer.count();
+ const [declaration,cancel]=await Promise.allSettled([db.sandboxDeliveryDeclaration.create({data}),api(f.buyer,`/orders/${f.orderId}/cancellation-requests`,'POST',{reason:'Synthetic delivery declaration racing cancellation'})]);
+ assert.equal(cancel.status,'fulfilled');assert.equal(cancel.value.status,201);assert.equal(await db.sandboxDeliveryDeclaration.count({where:{orderId:f.orderId}}),declaration.status==='fulfilled'?1:0);
+ const order=await db.order.findUniqueOrThrow({where:{id:f.orderId}});assert.equal(order.status,'CANCELLATION_REQUESTED');assert.equal((await db.dispatchRoute.findUniqueOrThrow({where:{id:data.routeId}})).isFrozen,true);
+ assert.equal(await db.sandboxCustodyEvent.count({where:{orderId:f.orderId}}),2);assert.equal(await db.sandboxFundingTransfer.count(),money);
+});
+it('public delivery declaration storage rejects both ordinary schemas before supplied foreign identities are inspected',async()=>{
+ const {data}=await deliveryFixture();for(const url of [saved.DATABASE_URL,process.env.TEST_DATABASE_URL]){
+ const publicDb=new PrismaClient({datasourceUrl:url});try{await assert.rejects(publicDb.sandboxDeliveryDeclaration.create({data}),e=>e.message.includes('P0001')&&e.message.includes('Delivery declaration target must match the owned schema'));assert.equal(await publicDb.sandboxDeliveryDeclaration.count(),0);}finally{await publicDb.$disconnect();}}
+});
+
+it('owned delivery storage refuses a qualified public target even when the session search path owns valid native facts',async()=>{
+ const {f,data}=await deliveryFixture(),before={order:await db.order.findUniqueOrThrow({where:{id:f.orderId}}),rider:await db.rider.findUniqueOrThrow({where:{id:f.riderId}})},rollback=new Error('Rollback-only qualified target scope probe');
+ let inserted=false,rejection;
+ try{await db.$transaction(async tx=>{
+  assert.equal((await tx.$queryRaw`SELECT sandbox_custody_owned_schema() AS owned`)[0].owned,true);
+  await tx.$executeRaw`INSERT INTO public."SandboxDeliveryDeclaration" (id,"protocolVersion",version,kind,"orderId","customerId","riderId","riderUserId","assignmentId","assignmentAcceptedAt","routeId","orderVersion","routeVersion","riderOperationVersion","actorId","actorRole",pickups)
+  VALUES (${data.id},1,1,${data.kind},${data.orderId},${data.customerId},${data.riderId},${data.riderUserId},${data.assignmentId},${data.assignmentAcceptedAt},${data.routeId},${data.orderVersion},${data.routeVersion},${data.riderOperationVersion},${data.actorId},${data.actorRole},${JSON.stringify(data.pickups)}::jsonb)`;
+  inserted=true;throw rollback;
+ });}catch(e){if(e!==rollback)rejection=e;}
+ assert.equal(inserted,false,'The rollback-only probe must not reach a successful cross-schema insert');
+ assert.deepEqual(await db.order.findUniqueOrThrow({where:{id:f.orderId}}),before.order);assert.deepEqual(await db.rider.findUniqueOrThrow({where:{id:f.riderId}}),before.rider);
+ const publicDb=new PrismaClient({datasourceUrl:saved.TEST_DATABASE_URL??process.env.TEST_DATABASE_URL});try{assert.equal(await publicDb.sandboxDeliveryDeclaration.count(),0);}finally{await publicDb.$disconnect();}
+ assert.equal(rejection?.meta?.code,'P0001','Reject target schema before foreign-key inspection or native fences');
+ assert.match(rejection?.message??'',/Delivery declaration target must match the owned schema/);
+});
