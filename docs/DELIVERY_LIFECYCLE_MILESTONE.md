@@ -14,9 +14,9 @@ D3w continues on `codex/d3w-delivery-declaration-storage` above PR69. Migration3
 - [x] Pure full-master independent delivery statement contract and ordered dropoff route projection.
 - [x] Internal native full-master custody/assignment/route input snapshot, no vendor cap or caller-supplied money/route facts.
 - [x] Publish fully verified native immutable Rider delivery declaration storage (D3w PR70, unmerged).
-- [ ] Load scoped retained declaration history using real recorded storage; authenticate the current original Rider/customer separately from internal native facts.
-- [ ] Record independent original-customer acknowledgement with explicit consent, exact declaration/native pickup coverage, trusted transaction clock, current scope/cancellation guards and immutable audited history.
-- [ ] Connect strict default-off owned APIs with exact idempotency/body binding, uncertain retry replay, privacy, session/role revocation and final publication fences.
+- [x] Load scoped retained declaration history using real recorded storage and current original Rider/customer/session authority (D3x PR71).
+- [x] Record independent original-customer acknowledgement with explicit consent, exact declaration/native pickup coverage, trusted transaction clock, current scope/cancellation guards and immutable audited history (D3x38/PR71).
+- [x] Connect strict default-off owned statement APIs with exact idempotency/body binding, uncertain retry replay, privacy, session/role revocation and final publication fences (D3x PR71; completion API remains next).
 - [ ] Apply reviewed synthetic completion and route retirement atomically, preserving every sibling master/cargo/ETA, historical cancellation and financial separation. A Rider statement alone never completes an order.
 - [ ] Connect branded RTL Rider/customer clients without physical-proof claims; private history, frozen uncertain commands, loading/errors, accessibility and session disposal.
 - [ ] Extend the explicit opt-in original-nonce-owned scenario through the complete delivery cycle for1/4/30 branches and supported vehicles; malformed/duplicate/delayed/conflicting/retried confirmations, reassignment/cancellation/partial work, stale sessions, rollback and concurrent contenders.
@@ -36,3 +36,5 @@ Each completed increment reports implemented scope/files, actual PR/branch/commi
 PR70 adds the next dependency above the40-PR metadata snapshot, for41 known open PRs30-70 at publication. Its creation does not imply successful CI or owner merge authorization.
 
 Actions recovery follow-up on2026-12-01: PR70 checkpoint037f556 has successful CI46551070247 and Flutter46551070254. Actual backend build/lint/DB-test/repo and all3 native package locked-pub/format/analyze/test steps ran successfully; both app web builds succeeded (SDK web build skipped by design). Prior PR69 empty-step failures remain historical. Billing settings were neither read nor changed, no workflow manually rerun, and this does not establish D3x exact-head CI or authorize merging. D3x local553 tests/106 runtime checks/all38 hashes/21-table cleanup are verified; its independent ACK/history/Rider+customer statement APIs are ready for publication, with completion/clients still unfinished.
+
+D3x publication: [PR71](https://github.com/Imtoord/tayarak/pull/71), source3660c3e, targets PR70. Local553/root106 runtime checks are verified; exact-source CI46559547756 and Flutter46559547654 are in progress at this checkpoint. No final CI outcome assumed. State discovery is committed on the next unpublished child to keep the parent CI head stable. Synthetic operational completion and SDK/UI are still unfinished.

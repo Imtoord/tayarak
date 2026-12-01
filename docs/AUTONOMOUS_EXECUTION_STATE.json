@@ -1,6 +1,6 @@
 {
   "last_verified_main_sha": "3ba1d55c3314c418be307af68eb17352b65b5c4c",
-  "active_phase": "D3x independent customer confirmation/history APIs locally verified; publication pending",
+  "active_phase": "D3x published PR71; D3y synthetic completion design/implementation next; exact-head71 CI in progress",
   "active_task": "D3x native original-customer-only immutable version2 ACK references exact retained Rider/full native pickup coverage/current actor/clock/order-route-Rider versions and cancellation-finance holds. Coherent default-off fixed originalRider/customer GET private history +POST Rider declaration/customer ACK, explicit confirm/protocol/current snapshots, no bodyactor/session/money/route proof, Serializable exact fingerprints/frozen uncertain receipts and final one-query authority/state/gate checks. Security review reproduced200 read after session revoked; fixed locally to trusted AuthRequest.sessionId in final query/current DB expiry, Session FOR SHARE inside new mutation plus active-session INSERT SELECT, postcommit503 withheld with original receipt. Actual HTTP logout read/prework/postcommit/fresh-session recovery tests pass; no global auth refactor.38 frozen dc8259eb appliedbothDBs; no applied1-37 edits. First full550 had1 inherited truncate probe0A000 due newchild FK; strengthened toCASCADE retaining exactguard expectation, focusedpass. Final553 fresh root492API+8domain+51web+2tool,0fail/skip/API564210ms;24new cases+expanded30 true HTTP statement pair and4branch journeys all4vehicle classes. API build/final lint/repo/diff/secret/fresh full audit0/106 actual current NextAPI checks/all38 hashes/21 publictable zero counts/newscope-server cleanup pass; old interrupted test schema1 retained/unmigrated. Local unchanged D3r native98/analyzers/JS builds/OSV reused, not rerun;651 cumulative distinct. No SDK/UI/operational-completion effects yet: bothstatements leaveOrderOUT_FOR_DELIVERY/route/financials unchanged, physical/payment/refund/fees/commission/financialComplete/live flagsfalse. Fresh main3ba1d55. Observed CI recovery on PR70 exact037f556: CI46551070247/Flutter46551070254 success with actual backendbuild-lint-DBtests-repochecks and3Flutter lockedpub-format-analyze-test/bothappwebbuilds (SDKwebskip expected), no manual rerun/billingchanges/spend/merge/deploy. EarlierPR69 pre-step billing failures historical; current billingsettingsnotread. D3x ownCI notyetclaimed before publication. No new browser/actualWasm/nativeAndroid-Windows/live operations; old browser denial respected/native toolchains absent per prior doctor. Next audited synthetic completion and ordered sibling-preserving route retirement, clients/full1-4-30 integrated cycle then jointQA/earliest-stack audit; no unrelated features, master incomplete.",
   "completed_tasks": [
     "Phases 1-3",
@@ -109,8 +109,8 @@
     "Real messaging retention/privacy/moderation operations approval",
     "Real OTP/FCM/SMS/hosting/signing secrets and owner launch approval"
   ],
-  "last_completed_commit": "435ff0f5fd00cb45b2ef85560809e2ad2e22b994",
-  "active_branch": "codex/d3x-independent-delivery-confirmation",
+  "last_completed_commit": "3660c3e941d59e73663fe19c8e3b1f252f08fba8",
+  "active_branch": "codex/d3y-synthetic-delivery-completion",
   "open_pull_requests": [
     {
       "number": 30,
@@ -262,6 +262,12 @@
       "url": "https://github.com/Imtoord/tayarak/pull/70",
       "head": "codex/d3w-delivery-declaration-storage",
       "base": "codex/d3v-native-delivery-facts"
+    },
+    {
+      "number": 71,
+      "url": "https://github.com/Imtoord/tayarak/pull/71",
+      "head": "codex/d3x-independent-delivery-confirmation",
+      "base": "codex/d3w-delivery-declaration-storage"
     }
   ],
   "pr_discovery_note": "PR30-69 exact predecessor dependency metadata was freshly verified before PR70 creation; PR70 follows69 and its037f556 head has real successful CI/Flutter steps. D3x local branch follows70, pending publication/exact-head CI. Full earliest-first code/security integration audit is deferred until the owner delivery milestone, no merge authorized.",
@@ -1001,10 +1007,28 @@
       "audit_and_native_evidence": "D3v audit0 and D3r native98/analyzers/JS/OSV reused, not fresh",
       "ci": "Latest PR69 runs failure-cancelled/latest4jobs0steps; annotation endpoint unsupported; billing last owner-confirmed cause; no reruns",
       "scope_fix": "36 unchanged; forward37 repairs demonstrated qualified-public-target early schema boundary"
+    },
+    "d3x": {
+      "root": 553,
+      "api_postgresql": 492,
+      "domain": 8,
+      "web": 51,
+      "tool_security": 2,
+      "new_api_cases": 24,
+      "running_next_api": 106,
+      "migrations": 38,
+      "all_hashes_verified": 38,
+      "protected_public_tables": 21,
+      "new_scratch_schemas": 0,
+      "prior_interrupted_retained": 1,
+      "full_audit": "no known vulnerabilities",
+      "old_flutter98": "prior unchanged local evidence; remotePR70 all3 Flutter checks/appweb builds actually successful",
+      "ci": "PR71 exact3660c3e CI46559547756/Flutter46559547654 running; no success claimed",
+      "session_repair": "trusted current session final SQL, ordered session lock, active-session INSERT SELECT; actual logout replay recovery verified"
     }
   },
-  "next_action": "Publish coherent D3x storage/history/independent statement APIs abovePR70 and verify its exact-head automatic CI (Actions observed runnable again; no billingsettings/spend/manual repeated reruns). Then audited native synthetic completion/ordered route retirement preserving all sibling cargo/ETAs, clients and full1/4/30 integrated milestone, jointQA and earliest-stack review. Keep38 bytes and old orphan ownership; no unrelated features/merge/deploy/live operations.",
-  "last_checkpoint_utc": "2026-12-01T01:09:25.667874+00:00",
+  "next_action": "Monitor PR71 exact source3660c3e automatic CI without manual reruns/parent doc-only pushes. D3y: reviewed native audited synthetic completion and ordered route retirement after independent statements, all target vendors valid completed state, every sibling/cargo/ETA preserved, final session/current actor/cancellation/financial holds, no money/proof/live effects. Prefer coherent complete opt-in API supporting atomic ACK+completion while keeping v1 statement-only receipts unchanged, then branded clients/full1/4/30 cycle/jointQA/earliest-stack audit. Native38 already applied/frozen; do not edit. Keep old orphan/owner controls, no unrelated features/spend/merge/deploy/live operations.",
+  "last_checkpoint_utc": "2026-12-01T02:18:05.247295+00:00",
   "failed_tests": [
     {
       "event": "first git push temporary github:443 connection failure",
@@ -1214,8 +1238,8 @@
   "production_deploy": false,
   "automatic_merge": false,
   "next_branch": "codex/d3y-synthetic-delivery-completion",
-  "updated_at": "2026-12-01T02:09:12.782782+00:00",
-  "review_branch": "codex/d3x-independent-delivery-confirmation",
+  "updated_at": "2026-12-01T02:18:05.247295+00:00",
+  "review_branch": "codex/d3y-synthetic-delivery-completion",
   "merged_pull_requests_verified": [
     10,
     11,
@@ -1959,7 +1983,13 @@
     "flutter_steps": "3 packages locked pub/format/analyze/test success, both appweb builds success; SDK web skipped by workflow",
     "billing_settings": "not read or changed; previous billing block historical",
     "manual_reruns": 0,
-    "d3x_exact_head_ci": "not yet published/verified"
+    "d3x_exact_head_ci": {
+      "head": "3660c3e941d59e73663fe19c8e3b1f252f08fba8",
+      "ci_run": 46559547756,
+      "flutter_run": 46559547654,
+      "status": "in_progress; pending actual results",
+      "manual_reruns": 0
+    }
   },
   "migration_38_sha256": {
     "20261201003000_sandbox_delivery_customer_acknowledgements": "dc8259eb067e6ff404cc454d078382fea5b9219b77d7ffedf4bb91275e618c5d"
@@ -1972,5 +2002,6 @@
     "billing_settings_changed_by_agent": false,
     "manual_reruns": 0
   },
-  "failed_tests_note": "Historical failure/remediation ledger, not active failures. Latest D3x full553 passes0fail/skip; exact-head GitHub CI remains separately verified after publication."
+  "failed_tests_note": "Historical failure/remediation ledger, not active failures. Latest D3x full553 passes0fail/skip; exact-head GitHub CI remains separately verified after publication.",
+  "checkpoint_publication_note": "This post-PR71 discovery checkpoint is committed on the unpublished child feature branch, preserving PR71 exact code head for current CI and avoiding an unnecessary parent doc-only push/test retrigger. GitHub issue4/PR71 record the published source and evidence. Child will be pushed with its verified feature work."
 }
