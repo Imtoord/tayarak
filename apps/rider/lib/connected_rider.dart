@@ -1,3 +1,4 @@
+import 'package:tayarak_api/delivery_screen.dart';
 import 'package:tayarak_api/rider_funding_screen.dart';
 import 'package:tayarak_api/beneficiary_receipts_screen.dart';
 import 'package:tayarak_api/notifications_screen.dart';
@@ -31,12 +32,35 @@ class _ConnectedRiderState extends State<ConnectedRider>
   String? error;
   DateTime? lastRead;
   Timer? timer;
+  int? readerRevision;
+  String? readerActor;
+  bool get currentReader =>
+      api.authenticated &&
+      api.identity?.role == 'RIDER' &&
+      api.identity?.id == readerActor &&
+      api.sessionRevision == readerRevision;
+  void clearPrivate({bool sessionChanged = false}) {
+    rider = null;
+    route = null;
+    custody = null;
+    readerRevision = null;
+    readerActor = null;
+    if (sessionChanged) {
+      lastRead = null;
+      autoRefresh = false;
+    }
+  }
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     timer = Timer.periodic(const Duration(seconds: 1), (_) {
-      if (!mounted || !api.authenticated || !foreground) {
+      if (!mounted) return;
+      if (readerRevision != null && !currentReader) {
+        setState(() => clearPrivate(sessionChanged: true));
+      }
+      if (!api.authenticated || !foreground) {
         return;
       }
       setState(() {});
@@ -58,6 +82,7 @@ class _ConnectedRiderState extends State<ConnectedRider>
   @override
   void dispose() {
     timer?.cancel();
+    clearPrivate(sessionChanged: true);
     WidgetsBinding.instance.removeObserver(this);
     phone.dispose();
     password.dispose();
@@ -83,9 +108,9 @@ class _ConnectedRiderState extends State<ConnectedRider>
         setState(() {
           error = e.message;
           if ([401, 403, 404, 409, 503].contains(e.status)) {
-            rider = null;
-            route = null;
-            custody = null;
+            clearPrivate(
+              sessionChanged: readerRevision != null && !currentReader,
+            );
           }
         });
       }
@@ -106,6 +131,14 @@ class _ConnectedRiderState extends State<ConnectedRider>
   }
 
   Future<void> read() async {
+    if (!api.authenticated || api.identity?.role != 'RIDER') {
+      clearPrivate(sessionChanged: true);
+      throw const ApiException(401, 'سجّل الدخول بحساب المندوب الحالي.');
+    }
+    final revision = api.sessionRevision, actor = api.identity!.id;
+    if (readerRevision != null && !currentReader) {
+      clearPrivate(sessionChanged: true);
+    }
     CustodyCapabilities? available;
     try {
       available = await api.custodyCapabilities();
@@ -116,8 +149,21 @@ class _ConnectedRiderState extends State<ConnectedRider>
     }
     final self = await api.riderSelf();
     final current = await api.riderRoute();
+    if (!mounted ||
+        !api.authenticated ||
+        api.identity?.role != 'RIDER' ||
+        api.identity?.id != actor ||
+        api.sessionRevision != revision) {
+      clearPrivate(sessionChanged: true);
+      throw const ApiException(
+        401,
+        'جلسة المندوب اتغيّرت. حدّث الرحلة من جديد.',
+      );
+    }
     if (mounted) {
       setState(() {
+        readerRevision = revision;
+        readerActor = actor;
         rider = self;
         route = current;
         custody = available;
@@ -128,6 +174,10 @@ class _ConnectedRiderState extends State<ConnectedRider>
   LatLng point(Coordinate coordinate) =>
       LatLng(coordinate.latitude, coordinate.longitude);
   void fit() {
+    if (!currentReader) {
+      setState(() => clearPrivate(sessionChanged: true));
+      return;
+    }
     final points = route!.stops.map((s) => point(s.point)).toList();
     if (route!.location != null) {
       points.add(point(route!.location!));
@@ -162,7 +212,14 @@ class _ConnectedRiderState extends State<ConnectedRider>
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
+  Widget build(BuildContext context) {
+    if (readerRevision != null && !currentReader) {
+      clearPrivate(sessionChanged: true);
+    }
+    return buildPage(context);
+  }
+
+  Widget buildPage(BuildContext context) => Scaffold(
     appBar: AppBar(
       title: const Text('حساب المندوب والرحلة'),
       actions: [
@@ -173,10 +230,7 @@ class _ConnectedRiderState extends State<ConnectedRider>
                 ? null
                 : () => perform(() async {
                     await api.logout();
-                    rider = null;
-                    route = null;
-                    custody = null;
-                    autoRefresh = false;
+                    clearPrivate(sessionChanged: true);
                   }),
             icon: const Icon(Icons.logout),
           ),
@@ -261,6 +315,19 @@ class _ConnectedRiderState extends State<ConnectedRider>
             )
           else ...[
             const SizedBox(height: 16),
+            if (route?.stops.isNotEmpty == true &&
+                route!.stops.first.kind == 'DROPOFF')
+              DeliveryEntry(
+                api: api,
+                orderId: route!.stops.first.orderId,
+                refreshToken: lastRead?.microsecondsSinceEpoch ?? 0,
+                onReturned: () => perform(read),
+              ),
+            DeliveryEntry(
+              api: api,
+              historyOnly: true,
+              refreshToken: lastRead?.microsecondsSinceEpoch ?? 0,
+            ),
             if (custody?.historyEnabled == true)
               OutlinedButton.icon(
                 onPressed: busy

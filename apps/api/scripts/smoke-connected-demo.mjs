@@ -73,6 +73,8 @@ try {
   await request('rider',`rider/orders/${order.id}/sandbox-delivery-completion`,'GET',undefined,undefined,503);
   await request('customer',`customer/orders/${order.id}/sandbox-delivery-completion`,'GET',undefined,undefined,503);
   await request('customer',`customer/orders/${order.id}/sandbox-delivery-completion`,'POST',{},undefined,503);
+  for (const role of ['customer','rider']) { const caps=await request(role,'delivery-capabilities');assert.equal(caps.historyEnabled,false);assert.equal(caps.completionHistoryEnabled,false);assert.equal(caps.riderDeclarationEnabled,false);assert.equal(caps.customerCompletionEnabled,false);assert.equal(caps.physicalDeliveryVerified,false);assert.equal(caps.financialMovement,false); }
+  await request('rider','rider/delivery-history-targets','GET',undefined,undefined,503);
   const suborders = await request('merchant', 'vendor-orders?limit=20'); assert.equal(suborders.items.length, 1); const child = suborders.items[0];
   await request('rider',`rider/vendor-orders/${child.id}/sandbox-custody`,'GET',undefined,undefined,503);
   await request('merchant',`vendor-orders/${child.id}/sandbox-custody`,'GET',undefined,undefined,503);

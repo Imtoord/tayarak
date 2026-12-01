@@ -1,3 +1,7 @@
+import 'dart:async';
+
+import 'package:tayarak_api/delivery_screen.dart';
+
 import 'customer_quote_preview.dart';
 
 import 'package:tayarak_api/customer_funding_screen.dart';
@@ -969,22 +973,74 @@ class CustomerOrderDetail extends StatefulWidget {
 class _CustomerOrderDetailState extends State<CustomerOrderDetail>
     with ApiWork {
   Json? order;
+  int deliveryRefresh = 0, readEpoch = 0;
+  late final TayarakApi pageApi;
+  late final String? pageActor;
+  late final int pageRevision;
+  late final String pageOrder;
+  Timer? sessionTimer;
+  bool get currentPage =>
+      identical(widget.api, pageApi) &&
+      widget.orderId == pageOrder &&
+      widget.api.authenticated &&
+      widget.api.identity?.id == pageActor &&
+      widget.api.identity?.role == 'CUSTOMER' &&
+      widget.api.sessionRevision == pageRevision;
+  void clearPrivate() {
+    order = null;
+    deliveryRefresh = 0;
+    readEpoch++;
+  }
+
   @override
   void initState() {
     super.initState();
+    pageApi = widget.api;
+    pageActor = widget.api.identity?.id;
+    pageRevision = widget.api.sessionRevision;
+    pageOrder = widget.orderId;
+    sessionTimer = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (mounted && !currentPage) {
+        sessionTimer?.cancel();
+        setState(clearPrivate);
+      }
+    });
     WidgetsBinding.instance.addPostFrameCallback((_) => load());
   }
 
   Future<void> load() => work(() async {
-    final result = await widget.api.order(widget.orderId);
+    if (!currentPage) {
+      clearPrivate();
+      throw const ApiException(401, 'الجلسة أو صفحة الطلب اتغيّرت.');
+    }
+    // A failed current-authority read must not leave an older private view.
+    order = null;
+    final epoch = ++readEpoch, result = await widget.api.order(pageOrder);
+    if (!mounted || !currentPage || epoch != readEpoch) {
+      clearPrivate();
+      throw const ApiException(401, 'الجلسة أو صفحة الطلب اتغيّرت.');
+    }
     if (mounted) {
       setState(() {
         order = result;
+        deliveryRefresh++;
       });
     }
   });
   @override
-  Widget build(BuildContext context) => Scaffold(
+  void dispose() {
+    sessionTimer?.cancel();
+    clearPrivate();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!currentPage) clearPrivate();
+    return buildPage(context);
+  }
+
+  Widget buildPage(BuildContext context) => Scaffold(
     appBar: AppBar(
       title: const Text('تفاصيل الطلب'),
       actions: [
@@ -995,7 +1051,7 @@ class _CustomerOrderDetailState extends State<CustomerOrderDetail>
         ),
       ],
     ),
-    body: !widget.api.authenticated
+    body: !currentPage
         ? sessionLost(context)
         : ListView(
             padding: const EdgeInsets.all(20),
@@ -1011,6 +1067,13 @@ class _CustomerOrderDetailState extends State<CustomerOrderDetail>
                 ),
                 if (order!['isSandbox'] == true)
                   const Text('SANDBOX • طلب تجريبي'),
+                if (order!['isSandbox'] == true)
+                  DeliveryEntry(
+                    api: widget.api,
+                    orderId: widget.orderId,
+                    refreshToken: deliveryRefresh,
+                    onReturned: load,
+                  ),
                 if (order!['isSandbox'] == true)
                   TextButton(
                     onPressed: () => Navigator.push(

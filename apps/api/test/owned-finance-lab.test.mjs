@@ -10,7 +10,7 @@ import { financeLabTarget, openOwnedFinanceSchema } from '../scripts/owned-finan
 
 const options = { allow: true, developmentUrl: process.env.DATABASE_URL, testUrl: process.env.TEST_DATABASE_URL, environment: 'test' };
 financeLabTarget(options);
-const models = ['sandboxFundingIntent','sandboxFundingConsent','sandboxFundingTransfer','sandboxFinancialJournal','sandboxFinancialLine','sandboxFundingClaim','sandboxFundingClaimEvent','sandboxFundingAcknowledgement','sandboxFundingConfirmation','sandboxFundingInstruction','sandboxFundingInstructionEvent','sandboxFundingExecutionAttempt','sandboxFundingOutgoingObservation','sandboxFundingOutgoingConflict','sandboxFundingBeneficiaryAcknowledgement','sandboxFinanceMutationFence','sandboxFundingOutgoingReceipt','sandboxFinanceReviewEvent','sandboxCustodyEvent','sandboxDeliveryDeclaration','sandboxDeliveryAcknowledgement'];
+const models = ['sandboxFundingIntent','sandboxFundingConsent','sandboxFundingTransfer','sandboxFinancialJournal','sandboxFinancialLine','sandboxFundingClaim','sandboxFundingClaimEvent','sandboxFundingAcknowledgement','sandboxFundingConfirmation','sandboxFundingInstruction','sandboxFundingInstructionEvent','sandboxFundingExecutionAttempt','sandboxFundingOutgoingObservation','sandboxFundingOutgoingConflict','sandboxFundingBeneficiaryAcknowledgement','sandboxFinanceMutationFence','sandboxFundingOutgoingReceipt','sandboxFinanceReviewEvent','sandboxCustodyEvent','sandboxDeliveryDeclaration','sandboxDeliveryAcknowledgement','sandboxDeliveryCompletion'];
 async function counts() {
   const result = {};
   for (const [label, url] of [['dev', options.developmentUrl], ['test', options.testUrl]]) {

@@ -25,7 +25,7 @@ const selection={id:true,orderId:true,actorId:true,version:true,kind:true,occurr
 @Injectable()
 export class DeliveryStatements {
  constructor(private readonly db:PrismaService,private readonly mutations:Mutations){}
- private gate(write=false){
+ assertGate(write=false){
   assertSandboxFinance(write);
   if(process.env.SANDBOX_DELIVERY_STATEMENTS_ENABLED!=='true'||write&&(process.env.SANDBOX_DELIVERY_STATEMENTS_WRITES_ENABLED!=='true'||process.env.ROUTES_PROVIDER!=='disabled'))throw new ServiceUnavailableException('Owned synthetic delivery statements disabled');
   let u:URL;try{u=new URL(process.env.DATABASE_URL??'');}catch{throw new ServiceUnavailableException('Owned synthetic delivery context required');}
@@ -36,7 +36,7 @@ export class DeliveryStatements {
  /** Final one-statement original actor/native identity and state fence. No
   * response publication follows it with another asynchronous operation. */
  async assertScope(tx:Db,user:DeliveryActor,id:string,audience:Audience,write=false,expected?:Scope){
-  const target=this.gate(write);if(user.role!==audience)throw new ForbiddenException();if(typeof user.sessionId!=='string'||!user.sessionId)throw new NotFoundException();
+  const target=this.assertGate(write);if(user.role!==audience)throw new ForbiddenException();if(typeof user.sessionId!=='string'||!user.sessionId)throw new NotFoundException();
   const [row]=await tx.$queryRaw<{owned:boolean;binding:Scope|null}[]>`SELECT
    (sandbox_custody_owned_schema() AND current_schema()=${target.schema} AND current_database()=${target.database}) AS owned,
    (SELECT jsonb_build_object('orderId',o.id,'customerId',o."customerId",'riderId',r.id,'riderUserId',r."userId",'assignmentId',a.id,
@@ -75,7 +75,7 @@ export class DeliveryStatements {
     AND (ack.id IS NULL OR (ack."protocolVersion"=1 AND ack.version=2 AND ack.kind='CUSTOMER_DELIVERY_ACKNOWLEDGED' AND ack."actorRole"='CUSTOMER' AND ack."actorId"=o."customerId" AND ack."orderId"=o.id))
     AND EXISTS(SELECT 1 FROM "DispatchJob" job JOIN "DispatchEvent" accepted ON accepted."jobId"=job.id WHERE job."orderId"=o.id
      AND accepted.action='RIDER_ACCEPTED_ASSIGNMENT' AND accepted."actorId"=ru.id AND accepted.detail->>'riderId'=r.id AND accepted.detail->>'routeId'=rt.id AND accepted."createdAt">=a."acceptedAt")) AS binding`;
-  const current=this.gate(write);if(!row?.owned||current.schema!==target.schema||current.database!==target.database)throw new ServiceUnavailableException('Owned synthetic delivery context changed');
+  const current=this.assertGate(write);if(!row?.owned||current.schema!==target.schema||current.database!==target.database)throw new ServiceUnavailableException('Owned synthetic delivery context changed');
   if(!row.binding||expected&&identityKeys.some(k=>row.binding![k]!==expected[k]))throw new NotFoundException();
   if(expected&&stateKeys.some(k=>row.binding![k]!==expected[k]))throw new ConflictException('Delivery statement snapshot changed; refresh');return row.binding;
  }
@@ -117,9 +117,9 @@ export class DeliveryStatements {
   const result=await this.mutations.run(user,key,`delivery:${id}:${audience}`,body,async tx=>{
    await this.lockSession(tx,user);const s=await this.assertScope(tx,user,id,audience,true);
    if(this.holds(s,audience).length||s.orderVersion!==orderVersion||s.routeVersion!==routeVersion||s.riderOperationVersion!==riderOperationVersion)throw new ConflictException('Delivery statement prerequisites changed; refresh');
-   this.gate(true);let row:Event;
+   this.assertGate(true);let row:Event;
    if(audience==='RIDER'){
-    const facts=await readOwnedDeliveryFacts(tx,id);this.gate(true);
+    const facts=await readOwnedDeliveryFacts(tx,id);this.assertGate(true);
     [row]=await tx.$queryRaw<Event[]>`INSERT INTO "SandboxDeliveryDeclaration" (id,"protocolVersion",version,kind,"orderId","customerId","riderId","riderUserId","assignmentId","assignmentAcceptedAt","routeId","orderVersion","routeVersion","riderOperationVersion","actorId","actorRole",pickups)
     SELECT ${randomUUID()},1,1,'RIDER_DELIVERY_DECLARED',${id},${s.customerId},${s.riderId},${s.riderUserId},${s.assignmentId},${new Date(s.acceptedAt)},${s.routeId},${orderVersion},${routeVersion},${riderOperationVersion},${user.id},'RIDER',${JSON.stringify(facts.pickupCoverage.pickups)}::jsonb WHERE EXISTS(SELECT 1 FROM "AuthSession" auth WHERE auth.id=${user.sessionId} AND auth."userId"=${user.id} AND auth."expiresAt">statement_timestamp())
     RETURNING id,"orderId","actorId",version,kind,"occurredAt"`;

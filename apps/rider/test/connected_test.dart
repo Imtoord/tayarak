@@ -258,4 +258,79 @@ void main() {
       api.close();
     },
   );
+  testWidgets(
+    'Rider dashboard must discard previous-account private work after reauthentication',
+    (tester) async {
+      var generation = 0;
+      final api = TayarakApi(
+        base: Uri.parse('https://synthetic.example/api/'),
+        transport: MockClient((r) async {
+          if (r.url.path.endsWith('login')) {
+            generation++;
+            return response({
+              'accessToken': 'A' * 43,
+              'expiresAt': DateTime.now()
+                  .add(const Duration(hours: 1))
+                  .toIso8601String(),
+            });
+          }
+          if (r.url.path.endsWith('me')) {
+            return response({
+              'id': 'rider-$generation',
+              'displayName': 'مندوب تجريبي $generation',
+              'role': 'RIDER',
+            });
+          }
+          if (r.url.path.endsWith('logout')) return http.Response('', 204);
+          if (r.url.path.endsWith('custody-capabilities')) {
+            return response({
+              'protocolVersion': 1,
+              'isSandboxOnly': true,
+              'role': 'RIDER',
+              'historyEnabled': false,
+              'merchantDeclarationEnabled': false,
+              'riderAcknowledgementEnabled': false,
+              'realCustodyEnabled': false,
+              'financialMovement': false,
+              'providerRequestSent': false,
+            });
+          }
+          if (r.url.path.endsWith('delivery-capabilities')) {
+            return http.Response('{}', 404);
+          }
+          if (r.url.path.endsWith('self')) {
+            return response({
+              'activeMasterOrderCount': generation == 1 ? 2 : 0,
+              'rider': {'status': 'ACTIVE', 'online': false},
+              'offers': [],
+            });
+          }
+          return response({'route': null, 'geometryState': 'NO_ROUTE'});
+        }),
+      );
+      addTearDown(api.close);
+      await api.login(
+        '+19950000000000',
+        'synthetic test password',
+        requiredRole: 'RIDER',
+      );
+      await tester.pumpWidget(app(ConnectedRider(client: api)));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('تحديث الرحلة والعروض'));
+      await tester.tap(find.text('تحديث الرحلة والعروض'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('طلبات نشطة: 2'), findsOneWidget);
+      await api.logout();
+      await api.login(
+        '+19950000000001',
+        'synthetic test password',
+        requiredRole: 'RIDER',
+      );
+      await tester.pumpWidget(app(ConnectedRider(client: api)));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('طلبات نشطة: 2'), findsNothing);
+      expect(tester.takeException(), null);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
 }

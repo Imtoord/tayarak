@@ -1,7 +1,7 @@
 <!-- Verified baseline 2026-11-21: main f880d76 includes PRs 1–3 and 5–9. Historical sections below retain earlier evidence; current authority: docs/AUTONOMOUS_EXECUTION.md. -->
 # Implementation plan — source of truth for Codex
 
-## Current work: **D3y independent synthetic completion and remaining-route retirement** (stacked review increment)
+## Current work: **D3z delivery client integration verified; stacked publication, then earliest-first audit**
 
 Owner priority: complete the [synthetic delivery lifecycle and integration milestone](docs/DELIVERY_LIFECYCLE_MILESTONE.md) before unrelated roadmap work, then audit the open stack earliest-first. Current verified details and unfinished acceptance criteria are recorded there and in the execution-state JSON.
 
@@ -118,3 +118,9 @@ D3x connects [independent original-customer acknowledgement and scoped Rider/cus
 D3y adds [independent synthetic completion](docs/SANDBOX_DELIVERY_COMPLETION.md), separate from the immutable two-statement contract. Native full-master/vendor/assignment/job effects and exact sibling-preserving route retirement have focused local tests, including30 branches,4 branches/all4 vehicles, all funding modes and session/provider waits. Migration39 is applied locally with all39 checksums equal; full workspace/native/build/security checks are running. Branded delivery clients and explicit operator lifecycle scenario remain next, then joint QA/earliest-stack audit. No live operation, money/stock effect, merge, billing change or deployment.
 
 D3y final local checkpoint:669 fresh tests570Node+99Flutter,109 runtime checks, all39 hashes/no drift, builds/analyzers/security and owned cleanup pass. Complete final570 rerun follows a corrected pre-existing invalid-DELIVERED enum assumption. Ready for stacked review, not merged. Next delivery SDK/UI/history and explicit operator cycle, then joint QA/earliest-stack audit.
+
+D3z [delivery client/operator integration](docs/SANDBOX_DELIVERY_CLIENTS.md) is locally verified:700 fresh tests578Node+122Flutter,112 current builtNextAPI checks,12 actual nativeHTTP DTO SDK validations,2 inspected real-font offline widgetrenders, allbuilds/analyzers/format/security/39 original hashes/noDrift/ownedcleanup pass. No new schema/dependency/live/financial/provider effect. Source publication remains next, then earliest-first pending-stack code/security/conflict/migration audit and an actionable owner merge plan. Browser/device/actualWasm/production checks remain external and unexecuted; master not complete, no automatic merge.
+
+D3z final privacy follow-up:3 concrete parent-client cache revivals reproduced and repaired; complete updated Customer24/Rider8 suites and analyzers pass, unchanged Node578/SDK90 evidence totals700. Both final JS releases passed after this client-only repair before publication.
+
+Final post-privacy-fix verification: updated complete Customer24/Rider8 suites, both analyzers,39-file format and both rebuilt JS releases pass.700 distinct local tests have no unresolved failure/skip; unchanged578 Node/90 SDK suites were not needlessly rerun. Exact source publication/CI remains next.

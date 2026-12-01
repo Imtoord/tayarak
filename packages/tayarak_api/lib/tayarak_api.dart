@@ -7,6 +7,7 @@ import 'package:http/http.dart' as http;
 part 'customer_quote.dart';
 part 'customer_checkout.dart';
 part 'custody.dart';
+part 'delivery.dart';
 
 typedef Json = Map<String, dynamic>;
 

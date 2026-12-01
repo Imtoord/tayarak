@@ -140,4 +140,90 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+  testWidgets(
+    'order detail must not revive private cached rows after same-account reauthentication',
+    (tester) async {
+      final api = await logged((r) async {
+        if (r.url.path.endsWith('logout')) return http.Response('', 204);
+        if (r.url.path.endsWith('delivery-capabilities')) {
+          return response({}, 404);
+        }
+        return response({
+          'id': 'order-private',
+          'status': 'OUT_FOR_DELIVERY',
+          'isSandbox': true,
+          'productsTotalPiasters': 101,
+          'vendorOrders': [
+            {
+              'id': 'vendor-private',
+              'branchLabel': 'سجل خاص للجلسة السابقة',
+              'status': 'READY',
+              'itemTotalPiasters': 101,
+              'items': [],
+            },
+          ],
+          'cancellations': [],
+        });
+      });
+      addTearDown(api.close);
+      await tester.pumpWidget(
+        app(CustomerOrderDetail(api: api, orderId: 'order-private')),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('سجل خاص للجلسة السابقة'), findsOneWidget);
+      await api.logout();
+      await api.login(
+        '+10000000000000',
+        'synthetic test password',
+        requiredRole: 'CUSTOMER',
+      );
+      await tester.pumpWidget(
+        app(CustomerOrderDetail(api: api, orderId: 'order-private')),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('سجل خاص للجلسة السابقة'), findsNothing);
+      expect(tester.takeException(), null);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+  testWidgets(
+    'order authority failure must withhold previously rendered private rows',
+    (tester) async {
+      var revoked = false;
+      final api = await logged((r) async {
+        if (r.url.path.endsWith('delivery-capabilities')) {
+          return response({}, 404);
+        }
+        if (revoked) return response({}, 403);
+        return response({
+          'id': 'order-private',
+          'status': 'OUT_FOR_DELIVERY',
+          'isSandbox': true,
+          'productsTotalPiasters': 101,
+          'vendorOrders': [
+            {
+              'id': 'vendor-private',
+              'branchLabel': 'فرع خاص قبل سحب الصلاحية',
+              'status': 'READY',
+              'itemTotalPiasters': 101,
+              'items': [],
+            },
+          ],
+          'cancellations': [],
+        });
+      });
+      addTearDown(api.close);
+      await tester.pumpWidget(
+        app(CustomerOrderDetail(api: api, orderId: 'order-private')),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('فرع خاص قبل سحب الصلاحية'), findsOneWidget);
+      revoked = true;
+      await tester.tap(find.byTooltip('تحديث التفاصيل'));
+      await tester.pumpAndSettle();
+      expect(find.text('فرع خاص قبل سحب الصلاحية'), findsNothing);
+      expect(tester.takeException(), null);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
 }
