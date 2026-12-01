@@ -145,6 +145,7 @@ model Region {
 }
 
 model User {
+  deliveryAcknowledgements SandboxDeliveryAcknowledgement[]
   deliveryActorDeclarations SandboxDeliveryDeclaration[] @relation("DeliveryActor")
   deliveryCustomerDeclarations SandboxDeliveryDeclaration[] @relation("DeliveryCustomer")
   deliveryRiderDeclarations SandboxDeliveryDeclaration[] @relation("DeliveryRiderUser")
@@ -281,6 +282,7 @@ model PricingRule {
 }
 
 model Order {
+  deliveryAcknowledgements SandboxDeliveryAcknowledgement[]
   deliveryDeclarations SandboxDeliveryDeclaration[]
   custodyEvents SandboxCustodyEvent[]
   id String @id @default(cuid())
@@ -1093,6 +1095,7 @@ model SandboxCustodyEvent {
 }
 
 model SandboxDeliveryDeclaration {
+ acknowledgement SandboxDeliveryAcknowledgement?
  id String @id
  protocolVersion Int @default(1)
  version Int
@@ -1121,4 +1124,24 @@ model SandboxDeliveryDeclaration {
  createdTransactionId BigInt @default(dbgenerated("txid_current()"))
  @@unique([orderId, version])
  @@index([riderId, occurredAt, id])
+}
+
+model SandboxDeliveryAcknowledgement {
+ id String @id
+ protocolVersion Int @default(1)
+ version Int
+ kind String
+ declarationId String @unique
+ declaration SandboxDeliveryDeclaration @relation(fields: [declarationId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+ orderId String
+ order Order @relation(fields: [orderId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+ actorId String
+ actor User @relation(fields: [actorId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+ actorRole String
+ orderVersion Int
+ routeVersion Int
+ riderOperationVersion Int
+ occurredAt DateTime @default(dbgenerated("transaction_timestamp()")) @db.Timestamptz(3)
+ createdTransactionId BigInt @default(dbgenerated("txid_current()"))
+ @@index([orderId, occurredAt, id])
 }

@@ -66,6 +66,10 @@ try {
   await request('customer','finance/arrangements/disabled-claims/claims','POST',{},undefined,503);
   const orders = await request('customer', 'orders?limit=20'); assert.equal(orders.items.length, 1); const order = orders.items[0]; assert.equal(order.isSandbox, true);
   await request('rider',`rider/orders/${order.id}/sandbox-pickup-readiness`,'GET',undefined,undefined,503);
+  await request('rider',`rider/orders/${order.id}/sandbox-delivery`,'GET',undefined,undefined,503);
+  await request('customer',`customer/orders/${order.id}/sandbox-delivery`,'GET',undefined,undefined,503);
+  await request('rider',`rider/orders/${order.id}/sandbox-delivery-declaration`,'POST',{},undefined,503);
+  await request('customer',`customer/orders/${order.id}/sandbox-delivery-acknowledgement`,'POST',{},undefined,503);
   const suborders = await request('merchant', 'vendor-orders?limit=20'); assert.equal(suborders.items.length, 1); const child = suborders.items[0];
   await request('rider',`rider/vendor-orders/${child.id}/sandbox-custody`,'GET',undefined,undefined,503);
   await request('merchant',`vendor-orders/${child.id}/sandbox-custody`,'GET',undefined,undefined,503);
