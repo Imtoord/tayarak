@@ -1,22 +1,47 @@
 'use client';
 import { useCallback, useEffect, useState } from 'react';
 import FundingClaims from '../funding-claims';
+import MerchantCustody from '../merchant-custody-panel';
+import { merchantCustodyCapabilities } from '../merchant-custody.mjs';
+import BeneficiaryReceipts from '../beneficiary-receipts-panel';
 import SessionGate from '../session-gate';
 import MerchantChat from './chat';
 import Notifications from '../notifications';
-import { egp, WebSession } from '../web-session.mjs';
+import { ApiError, egp, WebSession } from '../web-session.mjs';
 import { usePortalTask } from '../portal-task';
+import { Badge, Empty, Icon, PageHead, Segments, Skeleton } from '../ui';
+import type { Tone } from '../recovery.mjs';
 type VendorOrder = { id: string; branchLabel: string; status: string; version: number; isSandbox: boolean; cancellationRequested: boolean; itemTotalPiasters: number; items: { id: string; productNameSnapshot: string; qty: number; totalPiasters: number }[] };
 type Page = { items: VendorOrder[]; pageInfo: { nextCursor: string | null } };
 const next: Record<string, string> = { PENDING: 'ACCEPTED', ACCEPTED: 'PREPARING', PREPARING: 'READY' };
-const labels: Record<string, string> = { PENDING: 'طلب جديد', ACCEPTED: 'تم قبول الطلب', PREPARING: 'جاري التجهيز', READY: 'جاهز للاستلام', PICKED_UP: 'تم الاستلام', RETURN_REQUESTED: 'طلب إرجاع', RETURNED: 'تم الإرجاع', CANCELLED: 'تم الإلغاء', DISPUTED: 'قيد حل نزاع' };
+const tones: Record<string, Tone> = { PENDING: 'danger', ACCEPTED: 'warning', PREPARING: 'warning', READY: 'info', PICKED_UP: 'success', DELIVERED: 'success', RETURN_REQUESTED: 'warning', DISPUTED: 'danger' };
+type Filter = 'ACTIVE' | 'REST' | 'ALL';
+const labels: Record<string, string> = { DELIVERED: 'اتسلم للعميل', PENDING: 'طلب جديد', ACCEPTED: 'تم قبول الطلب', PREPARING: 'جاري التجهيز', READY: 'جاهز للاستلام', PICKED_UP: 'تم الاستلام', RETURN_REQUESTED: 'طلب إرجاع', RETURNED: 'تم الإرجاع', CANCELLED: 'تم الإلغاء', DISPUTED: 'قيد حل نزاع' };
 const actions: Record<string, string> = { ACCEPTED: 'قبول الطلب', PREPARING: 'بدء التجهيز', READY: 'جاهز للاستلام' };
 function MerchantOrders({ session, expired }: { session: WebSession; expired: () => void }) {
   const { busy, error, run: baseRun } = usePortalTask(expired);
+  const [custody, setCustody] = useState(false), [filter, setFilter] = useState<Filter>('ACTIVE');
+  const [parentReadRevision,setParentReadRevision] = useState(0);
   const [orders, setOrders] = useState<VendorOrder[]>([]), [cursor, setCursor] = useState<string | null>(null);
-  const run = useCallback((action:()=>Promise<void>)=>baseRun(async()=>{try{await action();}catch(e){setOrders([]);setCursor(null);throw e;}}),[baseRun]);
-  const refresh = useCallback(async () => { const page = await session.request<Page>('vendor-orders?limit=20'); setOrders(page.items); setCursor(page.pageInfo.nextCursor); }, [session]);
+  const run = useCallback((action:()=>Promise<void>)=>baseRun(async()=>{try{await action();}catch(e){setOrders([]);setCursor(null);setCustody(false);throw e;}}),[baseRun]);
+  const refresh = useCallback(async () => { let enabled=false;try{enabled=merchantCustodyCapabilities(await session.request('custody-capabilities')).historyEnabled;}catch(e){if(!(e instanceof ApiError)||![404,503].includes(e.status))throw e;} const page = await session.request<Page>('vendor-orders?limit=20'); setOrders(page.items); setCursor(page.pageInfo.nextCursor);setCustody(enabled);setParentReadRevision(value=>value+1); }, [session]);
   useEffect(() => { void run(refresh); }, [run, refresh]);
-  return <><Notifications session={session} expired={expired}/><div className="portal-controls"><div><h2>طلبات الفروع المصرح ليك بيها</h2><p>كل محل بيشوف طلباته الفرعية بس. الإلغاء الكامل بيوقف التجهيز من الخدمة.</p></div><button disabled={busy} onClick={() => void run(refresh)}>تحديث الطلبات</button></div>{busy && <p role="status">جاري التحديث…</p>}{error && <p role="alert" className="portal-error">{error}</p>}{!orders.length && !busy && <section className="offer-card"><h3>مفيش طلبات ظاهرة للحساب</h3><p>لو متوقع طلب، حدّث البيانات أو راجع صلاحية الفرع مع مسؤول الخدمة.</p></section>}<section className="merchant-orders">{orders.map(order => <article className="stops-card" key={order.id}><div className="map-heading"><h3>{order.branchLabel}</h3><span className="notice">{order.isSandbox ? 'SANDBOX' : 'سجل طلب'}</span></div><p>{labels[order.status] ?? 'الحالة محتاجة تحديث'}</p>{order.cancellationRequested && <p className="portal-error">في طلب إلغاء للطلب بالكامل • التجهيز متوقف للمراجعة. ده مش تأكيد استرداد فلوس.</p>}<ul>{order.items.map(item => <li key={item.id}><span>{item.productNameSnapshot} × {item.qty}</span><bdi>{egp(item.totalPiasters)}</bdi></li>)}</ul><p>إجمالي منتجات الفرع: <bdi>{egp(order.itemTotalPiasters)}</bdi></p><p className="small-note">المبلغ ده مش إثبات دفع أو تحصيل. مفيش تحويلات أو إثباتات مالية من الشاشة دي.</p>{next[order.status] && <button className="primary" disabled={busy || !!error || order.cancellationRequested || !order.isSandbox} onClick={() => void run(async () => { await session.request(`vendor-orders/${encodeURIComponent(order.id)}/status`, { method: 'PATCH', key: crypto.randomUUID(), body: { status: next[order.status], expectedVersion: order.version, reason: 'Merchant preparation from authorized portal' } }); await refresh(); })}>{actions[next[order.status]]}</button>}{order.isSandbox && <><MerchantChat session={session} id={order.id} expired={expired} /><FundingClaims session={session} expired={expired} vendorOrderId={order.id}/></>}</article>)}</section>{cursor && <button disabled={busy} onClick={() => void run(async () => { const page = await session.request<Page>(`vendor-orders?limit=20&cursor=${encodeURIComponent(cursor)}`); setOrders(rows => [...rows, ...page.items]); setCursor(page.pageInfo.nextCursor); })}>طلبات أقدم</button>}</>;
+  const shown = orders.filter(order => filter === 'ALL' || (filter === 'ACTIVE') === Object.hasOwn(next, order.status));
+  return <><PageHead title="طلبات فروعك" actions={<button disabled={busy} onClick={() => void run(refresh)}><Icon name="refresh" />تحديث</button>}>كل فرع بيشوف طلباته بس. لو العميل لغى الطلب بالكامل، التجهيز بيقف لوحده.</PageHead>
+    <div className="filter-row"><Segments<Filter> label="عرض الطلبات" value={filter} onChange={setFilter} options={[{ value: 'ACTIVE', label: `محتاجة تجهيز (${orders.filter(order => Object.hasOwn(next, order.status)).length})` }, { value: 'REST', label: 'جاهزة أو خلصت' }, { value: 'ALL', label: 'كل المعروض' }]} /></div>
+    <div className="status-area"><p className="visually-hidden" role="status">{busy ? 'جاري التحديث…' : ''}</p>{busy && <div className="progress" aria-hidden="true" />}{error && <p role="alert" className="portal-error">{error}</p>}</div>
+    {busy && !orders.length && <Skeleton />}
+    {!busy && !error && !shown.length && <Empty title={orders.length ? 'مفيش طلبات في القسم ده' : 'لسه مفيش طلبات لفروعك'}>{orders.length ? undefined : 'لو متوقع طلب، حدّث الصفحة أو راجع صلاحية الفرع مع مسؤول الخدمة.'}</Empty>}
+    <section className="merchant-orders" aria-label="الطلبات">{shown.map(order => <article className="stops-card" key={order.id}>
+      <div className="map-heading"><h3>{order.branchLabel}</h3><Badge tone={tones[order.status]}>{labels[order.status] ?? 'الحالة محتاجة تحديث'}</Badge></div>
+      {order.cancellationRequested && <p className="portal-error">العميل طلب إلغاء الطلب بالكامل، فالتجهيز متوقف لحد ما الإدارة تراجعه. ده مش تأكيد استرداد فلوس.</p>}
+      <ul>{order.items.map(item => <li key={item.id}><span>{item.productNameSnapshot} <strong>× {item.qty}</strong></span><bdi>{egp(item.totalPiasters)}</bdi></li>)}</ul>
+      <p className="case-total"><span>إجمالي منتجات الفرع</span><bdi>{egp(order.itemTotalPiasters)}</bdi></p>
+      <p className="small-note">المبلغ ده مش إثبات دفع أو تحصيل.</p>
+      {next[order.status] && <button className="primary" disabled={busy || !!error || order.cancellationRequested || !order.isSandbox} onClick={() => void run(async () => { await session.request(`vendor-orders/${encodeURIComponent(order.id)}/status`, { method: 'PATCH', key: crypto.randomUUID(), body: { status: next[order.status], expectedVersion: order.version, reason: 'Merchant preparation from authorized portal' } }); await refresh(); })}>{actions[next[order.status]]}</button>}
+      {order.isSandbox && <details><summary>المحادثة والاستلام والتمويل</summary><div className="order-tools"><MerchantChat session={session} id={order.id} expired={expired} />{custody && <MerchantCustody session={session} vendorOrderId={order.id} orderVersion={order.version} parentReadRevision={parentReadRevision} cancellationRequested={order.cancellationRequested} expired={expired} />}<FundingClaims session={session} expired={expired} vendorOrderId={order.id} /><BeneficiaryReceipts session={session} expired={expired} vendorOrderId={order.id} /></div></details>}
+    </article>)}</section>
+    {cursor && <button disabled={busy} onClick={() => void run(async () => { const page = await session.request<Page>(`vendor-orders?limit=20&cursor=${encodeURIComponent(cursor)}`); setOrders(rows => [...rows, ...page.items]); setCursor(page.pageInfo.nextCursor); })}>طلبات أقدم</button>}
+    <Notifications session={session} expired={expired} /></>;
 }
 export default function Page() { return <SessionGate title="بوابة المحلات" roles={['MERCHANT']}>{(session, expired) => <MerchantOrders session={session} expired={expired} />}</SessionGate>; }

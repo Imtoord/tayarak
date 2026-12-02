@@ -180,7 +180,10 @@ describe('Scoped, paginated master/vendor order discovery', { concurrency: false
   });
   it('rejects invalid paging, enum, cursor and ownership-selection inputs', async () => {
     for (const query of ['limit=0', 'limit=-1', 'limit=101', 'limit=1.5', 'limit=01', 'limit=1&limit=2', 'status=unknown', 'status=READY', 'status=DELIVERED&status=DRAFT', 'customerId=anything', 'regionId=anything', 'cursor=bad!', 'cursor=']) assert.equal((await get(buyer, `/orders?${query}`)).status, 400, query);
-    assert.equal((await get(merchant, '/vendor-orders?status=DELIVERED')).status, 400);
+    assert.equal((await get(merchant, '/vendor-orders?status=OUT_FOR_DELIVERY')).status, 400);
+    const delivered = await get(merchant, '/vendor-orders?status=DELIVERED');
+    assert.equal(delivered.status, 200);
+    assert.deepEqual(delivered.body.items, []);
     assert.equal((await get(merchant, '/vendor-orders?branchId=anything')).status, 400);
     const cursor = (await get(buyer, '/orders?limit=1')).body.pageInfo.nextCursor;
     assert.equal((await get(merchant, `/vendor-orders?cursor=${cursor}`)).status, 400);

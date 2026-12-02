@@ -63,6 +63,7 @@ enum VendorOrderStatus {
   PREPARING
   READY
   PICKED_UP
+  DELIVERED
   RETURN_REQUESTED
   RETURNED
   CANCELLED
@@ -128,6 +129,9 @@ enum LedgerEntryKind {
 }
 
 model Region {
+ sandboxSettlements SandboxSettlement[]
+ returnPolicies SandboxReturnPolicy[]
+ returnCases SandboxReturnCase[]
   id String @id @default(cuid())
   name String
   slug String @unique
@@ -145,6 +149,23 @@ model Region {
 }
 
 model User {
+ settlementsAsRider SandboxSettlement[] @relation("SettlementRiderUser")
+ settlementsClosed SandboxSettlement[] @relation("SettlementCloser")
+ settlementEvents SandboxSettlementEvent[]
+ returnPolicies SandboxReturnPolicy[]
+ cancellationReleases SandboxCancellationRelease[]
+ returnsAsCustomer SandboxReturnCase[] @relation("ReturnCustomer")
+ returnsAsRider SandboxReturnCase[] @relation("ReturnRiderUser")
+ returnsOpened SandboxReturnCase[] @relation("ReturnOpener")
+ returnEvents SandboxReturnEvent[]
+ deliveryCompletionActors SandboxDeliveryCompletion[] @relation("DeliveryCompletionActor")
+ deliveryCompletionRiders SandboxDeliveryCompletion[] @relation("DeliveryCompletionRiderUser")
+  deliveryAcknowledgements SandboxDeliveryAcknowledgement[]
+  deliveryActorDeclarations SandboxDeliveryDeclaration[] @relation("DeliveryActor")
+  deliveryCustomerDeclarations SandboxDeliveryDeclaration[] @relation("DeliveryCustomer")
+  deliveryRiderDeclarations SandboxDeliveryDeclaration[] @relation("DeliveryRiderUser")
+  custodyActorEvents SandboxCustodyEvent[] @relation("CustodyActor")
+  custodyRiderUserEvents SandboxCustodyEvent[] @relation("CustodyRiderUser")
   id String @id @default(cuid())
   phone String @unique
   displayName String
@@ -154,9 +175,14 @@ model User {
   fundingClaimEvents SandboxFundingClaimEvent[]
   fundingAcknowledgements SandboxFundingAcknowledgement[]
   fundingConfirmations SandboxFundingConfirmation[]
+  outgoingReceipts SandboxFundingOutgoingReceipt[]
+  financeReviewEvents SandboxFinanceReviewEvent[]
   fundingInstructions SandboxFundingInstruction[]
   fundingInstructionEvents SandboxFundingInstructionEvent[]
   fundingExecutionAttempts SandboxFundingExecutionAttempt[]
+  fundingOutgoingObservations SandboxFundingOutgoingObservation[]
+  fundingOutgoingConflicts SandboxFundingOutgoingConflict[]
+  fundingBeneficiaryAcknowledgements SandboxFundingBeneficiaryAcknowledgement[]
   sandboxFundingIntents SandboxFundingIntent[]
   sandboxFundingTransfers SandboxFundingTransfer[]
   sandboxFundingConsents SandboxFundingConsent[]
@@ -183,6 +209,8 @@ model Vendor {
 }
 
 model VendorBranch {
+ returnCases SandboxReturnCase[]
+  custodyEvents SandboxCustodyEvent[]
   id String @id @default(cuid())
   vendorId String
   vendor Vendor @relation(fields: [vendorId], references: [id])
@@ -220,6 +248,11 @@ model Product {
 }
 
 model Rider {
+ sandboxSettlements SandboxSettlement[]
+ sandboxReturnCases SandboxReturnCase[]
+ deliveryCompletions SandboxDeliveryCompletion[]
+  deliveryDeclarations SandboxDeliveryDeclaration[]
+  custodyEvents SandboxCustodyEvent[]
   id String @id @default(cuid())
   userId String @unique
   user User @relation(fields: [userId], references: [id])
@@ -268,6 +301,13 @@ model PricingRule {
 }
 
 model Order {
+ settlementLine SandboxSettlementLine?
+ cancellationRelease SandboxCancellationRelease?
+ sandboxReturnCases SandboxReturnCase[]
+ deliveryCompletion SandboxDeliveryCompletion?
+  deliveryAcknowledgements SandboxDeliveryAcknowledgement[]
+  deliveryDeclarations SandboxDeliveryDeclaration[]
+  custodyEvents SandboxCustodyEvent[]
   id String @id @default(cuid())
   customerId String
   customer User @relation(fields: [customerId], references: [id])
@@ -311,6 +351,8 @@ model Order {
 }
 
 model VendorOrder {
+ sandboxReturnCase SandboxReturnCase?
+  custodyEvents SandboxCustodyEvent[]
   id String @id @default(cuid())
   orderId String
   order Order @relation(fields: [orderId], references: [id])
@@ -342,6 +384,7 @@ model OrderItem {
   weightGramsSnapshot Int?
   volumeCm3Snapshot Int?
   cargoClassSnapshot String?
+  @@index([vendorOrderId])
 }
 
 model DeliveryTrip {
@@ -396,6 +439,8 @@ model MerchantPayment {
 }
 
 model CancellationRequest {
+ release SandboxCancellationRelease?
+ returnCases SandboxReturnCase[]
   id String @id @default(cuid())
   orderId String
   order Order @relation(fields: [orderId], references: [id])
@@ -545,6 +590,7 @@ enum DispatchJobState {
   GROUP
   ADMIN
   ASSIGNED
+  COMPLETED
   FROZEN
 }
 
@@ -644,6 +690,10 @@ model DispatchOffer {
 }
 
 model DispatchRoute {
+ cancellationReleases SandboxCancellationRelease[]
+ deliveryCompletions SandboxDeliveryCompletion[]
+  deliveryDeclarations SandboxDeliveryDeclaration[]
+  custodyEvents SandboxCustodyEvent[]
   id String @id @default(cuid())
   riderId String @unique
   rider Rider @relation(fields: [riderId], references: [id], onDelete: Restrict)
@@ -655,6 +705,10 @@ model DispatchRoute {
 }
 
 model DispatchAssignment {
+ cancellationRelease SandboxCancellationRelease?
+ deliveryCompletion SandboxDeliveryCompletion?
+  deliveryDeclarations SandboxDeliveryDeclaration[]
+  custodyEvents SandboxCustodyEvent[]
   id String @id @default(cuid())
   orderId String @unique
   order Order @relation(fields: [orderId], references: [id], onDelete: Restrict)
@@ -742,6 +796,7 @@ model ChatNotice {
 
 // Sandbox-only foundations. No payment API/provider/production workflow enabled.
 model SandboxFundingIntent {
+  custodyEvents SandboxCustodyEvent[]
   id String @id @default(cuid())
   vendorOrderId String @unique
   vendorOrder VendorOrder @relation(fields: [vendorOrderId], references: [id], onDelete: Restrict)
@@ -758,6 +813,26 @@ model SandboxFundingIntent {
   claims SandboxFundingClaim[]
   journals SandboxFinancialJournal[]
   instructions SandboxFundingInstruction[]
+  mutationFence SandboxFinanceMutationFence?
+  reviewEvents SandboxFinanceReviewEvent[]
+}
+model SandboxFinanceReviewEvent {
+ intentId String
+ intent SandboxFundingIntent @relation(fields: [intentId], references: [id], onDelete: Restrict, map: "sandbox_finance_review_intent_fkey")
+ version Int
+ state String
+ reason String
+ actorId String
+ actor User @relation(fields: [actorId], references: [id], onDelete: Restrict, map: "sandbox_finance_review_actor_fkey")
+ createdTransactionId BigInt @default(dbgenerated("txid_current()"))
+ createdAt DateTime @default(now()) @db.Timestamptz(3)
+ @@id([intentId, version], map: "sandbox_finance_review_pkey")
+}
+// Mutable technical serialization metadata, never a ledger or money balance.
+model SandboxFinanceMutationFence {
+  intentId String @id
+  intent SandboxFundingIntent @relation(fields: [intentId], references: [id], onDelete: Restrict, map: "sandbox_finance_fence_intent_fkey")
+  revision BigInt @default(1)
 }
 model SandboxFundingTransfer {
   id String @id @default(cuid())
@@ -775,6 +850,7 @@ model SandboxFundingTransfer {
   recordedAt DateTime @default(now()) @db.Timestamptz(3)
   journal SandboxFinancialJournal?
   confirmation SandboxFundingConfirmation?
+  outgoingReceipt SandboxFundingOutgoingReceipt?
   @@index([intentId, recordedAt])
 }
 model SandboxFinancialJournal {
@@ -890,6 +966,7 @@ model SandboxFundingInstruction {
  attempt SandboxFundingExecutionAttempt?
  @@index([intentId, createdAt, id])
  @@index([intentId, expiresAt])
+ @@index([beneficiaryKind, beneficiaryId, createdAt, id], map: "sandbox_instruction_beneficiary_lookup")
 }
 model SandboxFundingInstructionEvent {
  id String @id @default(cuid())
@@ -900,6 +977,10 @@ model SandboxFundingInstructionEvent {
  actorId String
  actor User @relation(fields: [actorId], references: [id], onDelete: Restrict)
  createdAt DateTime @default(now()) @db.Timestamptz(3)
+ observationId String? @unique
+ observation SandboxFundingOutgoingObservation? @relation(fields: [observationId], references: [id], onDelete: Restrict)
+  outgoingReceiptAttemptId String? @unique(map: "sandbox_executed_event_receipt_key")
+  outgoingReceipt SandboxFundingOutgoingReceipt? @relation(fields: [outgoingReceiptAttemptId], references: [attemptId], onDelete: Restrict, map: "sandbox_executed_event_receipt_fkey")
  @@unique([instructionId, version])
 }
 
@@ -914,4 +995,377 @@ model SandboxFundingExecutionAttempt {
  provider String @default("TAYARAK_SIGNED_MOCK_OUTGOING_V1")
  createdTransactionId BigInt @default(dbgenerated("txid_current()"))
  createdAt DateTime @default(now()) @db.Timestamptz(3)
+ observations SandboxFundingOutgoingObservation[]
+ conflicts SandboxFundingOutgoingConflict[]
+ beneficiaryAcknowledgement SandboxFundingBeneficiaryAcknowledgement?
+  outgoingReceipt SandboxFundingOutgoingReceipt?
+}
+
+model SandboxFundingOutgoingObservation {
+ id String @id @default(cuid())
+ attemptId String
+ attempt SandboxFundingExecutionAttempt @relation(fields: [attemptId], references: [id], onDelete: Restrict)
+ eventId String @unique
+ payloadDigest String @unique
+ provider String
+ attemptNonce String
+ flow String
+ amountPiasters Int
+ currency String @default("EGP")
+ payeeKind String
+ payeeId String
+ outcome String
+ occurredAt DateTime @db.Timestamptz(3)
+ recordedById String
+ recordedBy User @relation(fields: [recordedById], references: [id], onDelete: Restrict)
+ createdTransactionId BigInt @default(dbgenerated("txid_current()"))
+ recordedAt DateTime @default(now()) @db.Timestamptz(3)
+ instructionEvent SandboxFundingInstructionEvent?
+ conflicts SandboxFundingOutgoingConflict[]
+ beneficiaryAcknowledgement SandboxFundingBeneficiaryAcknowledgement?
+ @@index([attemptId, recordedAt, id])
+}
+
+model SandboxFundingBeneficiaryAcknowledgement {
+ attemptId String @id
+ attempt SandboxFundingExecutionAttempt @relation(fields: [attemptId], references: [id], onDelete: Restrict)
+ actorId String
+ actor User @relation(fields: [actorId], references: [id], onDelete: Restrict)
+ instructionVersion Int
+ amountPiasters Int
+ currency String @default("EGP")
+ providerObservationId String @unique(map: "sandbox_beneficiary_ack_proof_key")
+ providerObservation SandboxFundingOutgoingObservation @relation(fields: [providerObservationId], references: [id], onDelete: Restrict, map: "sandbox_beneficiary_ack_proof_fkey")
+ createdTransactionId BigInt @default(dbgenerated("txid_current()"))
+ createdAt DateTime @default(now()) @db.Timestamptz(3)
+  outgoingReceipt SandboxFundingOutgoingReceipt?
+}
+
+model SandboxFundingOutgoingReceipt {
+ attemptId String @id
+ attempt SandboxFundingExecutionAttempt @relation(fields: [attemptId], references: [id], onDelete: Restrict, map: "sandbox_outgoing_receipt_attempt_fkey")
+ acknowledgement SandboxFundingBeneficiaryAcknowledgement @relation(fields: [attemptId], references: [attemptId], onDelete: Restrict, map: "sandbox_outgoing_receipt_ack_fkey")
+ transferId String @unique(map: "sandbox_outgoing_receipt_transfer_key")
+ transfer SandboxFundingTransfer @relation(fields: [transferId], references: [id], onDelete: Restrict, map: "sandbox_outgoing_receipt_transfer_fkey")
+ instructionVersion Int
+ recordedById String
+ recordedBy User @relation(fields: [recordedById], references: [id], onDelete: Restrict, map: "sandbox_outgoing_receipt_actor_fkey")
+ createdTransactionId BigInt @default(dbgenerated("txid_current()"))
+ createdAt DateTime @default(now()) @db.Timestamptz(3)
+ instructionEvent SandboxFundingInstructionEvent?
+}
+
+model SandboxFundingOutgoingConflict {
+ id String @id @default(cuid())
+ observationId String
+ observation SandboxFundingOutgoingObservation @relation(fields: [observationId], references: [id], onDelete: Restrict)
+ attemptId String
+ attempt SandboxFundingExecutionAttempt @relation(fields: [attemptId], references: [id], onDelete: Restrict)
+ payloadDigest String @unique
+ provider String
+ attemptNonce String
+ flow String
+ amountPiasters Int
+ currency String @default("EGP")
+ payeeKind String
+ payeeId String
+ outcome String
+ occurredAt DateTime @db.Timestamptz(3)
+ recordedById String
+ recordedBy User @relation(fields: [recordedById], references: [id], onDelete: Restrict)
+ createdTransactionId BigInt @default(dbgenerated("txid_current()"))
+ recordedAt DateTime @default(now()) @db.Timestamptz(3)
+ @@index([attemptId])
+ @@index([observationId])
+}
+
+// Owned synthetic handover history. D3i progress fields require a forward
+// atomic acknowledgement guard; API and real custody remain disabled.
+model SandboxCustodyEvent {
+ id String @id @default(cuid())
+ protocolVersion Int @default(1)
+ version Int
+ kind String
+ orderId String
+ order Order @relation(fields: [orderId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+ vendorOrderId String
+ vendorOrder VendorOrder @relation(fields: [vendorOrderId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+ merchantBranchId String
+ merchantBranch VendorBranch @relation(fields: [merchantBranchId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+ riderId String
+ rider Rider @relation(fields: [riderId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+ riderUserId String
+ riderUser User @relation("CustodyRiderUser", fields: [riderUserId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+ assignmentId String
+ assignment DispatchAssignment @relation(fields: [assignmentId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+ assignmentAcceptedAt DateTime @db.Timestamptz(3)
+ routeId String
+ route DispatchRoute @relation(fields: [routeId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+ routeVersion Int
+ vendorOrderVersion Int
+ intentId String
+ intent SandboxFundingIntent @relation(fields: [intentId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+ actorId String
+ actor User @relation("CustodyActor", fields: [actorId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+ actorRole String
+ declarationId String? @unique
+ declaration SandboxCustodyEvent? @relation("CustodyDeclaration", fields: [declarationId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+ acknowledgements SandboxCustodyEvent[] @relation("CustodyDeclaration")
+ routeBefore Json?
+ routeAfter Json?
+ roadMatrix Json?
+ routeProjectedAt DateTime? @db.Timestamptz(3)
+ policyVersion Int?
+ riderOperationVersion Int?
+ occurredAt DateTime @default(dbgenerated("transaction_timestamp()")) @db.Timestamptz(3)
+ createdTransactionId BigInt @default(dbgenerated("txid_current()"))
+ @@unique([vendorOrderId, version])
+ @@index([orderId, occurredAt, id])
+ @@index([riderId, occurredAt, id])
+ @@index([routeId, kind, routeVersion])
+}
+
+model SandboxDeliveryDeclaration {
+ acknowledgement SandboxDeliveryAcknowledgement?
+ id String @id
+ protocolVersion Int @default(1)
+ version Int
+ kind String
+ orderId String
+ order Order @relation(fields: [orderId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+ customerId String
+ customer User @relation("DeliveryCustomer", fields: [customerId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+ riderId String
+ rider Rider @relation(fields: [riderId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+ riderUserId String
+ riderUser User @relation("DeliveryRiderUser", fields: [riderUserId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+ assignmentId String
+ assignment DispatchAssignment @relation(fields: [assignmentId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+ assignmentAcceptedAt DateTime @db.Timestamptz(3)
+ routeId String
+ route DispatchRoute @relation(fields: [routeId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+ orderVersion Int
+ routeVersion Int
+ riderOperationVersion Int
+ actorId String
+ actor User @relation("DeliveryActor", fields: [actorId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+ actorRole String
+ pickups Json
+ occurredAt DateTime @default(dbgenerated("transaction_timestamp()")) @db.Timestamptz(3)
+ createdTransactionId BigInt @default(dbgenerated("txid_current()"))
+ @@unique([orderId, version])
+ @@index([riderId, occurredAt, id])
+}
+
+model SandboxDeliveryAcknowledgement {
+ completion SandboxDeliveryCompletion?
+ id String @id
+ protocolVersion Int @default(1)
+ version Int
+ kind String
+ declarationId String @unique
+ declaration SandboxDeliveryDeclaration @relation(fields: [declarationId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+ orderId String
+ order Order @relation(fields: [orderId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+ actorId String
+ actor User @relation(fields: [actorId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+ actorRole String
+ orderVersion Int
+ routeVersion Int
+ riderOperationVersion Int
+ occurredAt DateTime @default(dbgenerated("transaction_timestamp()")) @db.Timestamptz(3)
+ createdTransactionId BigInt @default(dbgenerated("txid_current()"))
+ @@index([orderId, occurredAt, id])
+}
+
+model SandboxDeliveryCompletion {
+ settlementLine SandboxSettlementLine?
+ id String @id
+ protocolVersion Int @default(1)
+ version Int
+ kind String
+ acknowledgementId String @unique
+ acknowledgement SandboxDeliveryAcknowledgement @relation(fields: [acknowledgementId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+ orderId String @unique
+ order Order @relation(fields: [orderId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+ riderId String
+ rider Rider @relation(fields: [riderId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+ riderUserId String
+ riderUser User @relation("DeliveryCompletionRiderUser", fields: [riderUserId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+ assignmentId String @unique
+ assignment DispatchAssignment @relation(fields: [assignmentId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+ assignmentAcceptedAt DateTime @db.Timestamptz(3)
+ routeId String
+ route DispatchRoute @relation(fields: [routeId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+ actorId String
+ actor User @relation("DeliveryCompletionActor", fields: [actorId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+ actorRole String
+ orderVersion Int
+ routeVersion Int
+ riderOperationVersion Int
+ policyVersion Int
+ vendorOrderIds Json
+ carriedWeightAfter Int
+ carriedVolumeAfter Int
+ routeBefore Json
+ routeAfter Json
+ roadMatrix Json
+ routeProjectedAt DateTime @db.Timestamptz(3)
+ occurredAt DateTime @default(dbgenerated("transaction_timestamp()")) @db.Timestamptz(3)
+ createdTransactionId BigInt @default(dbgenerated("txid_current()"))
+ @@unique([routeId, routeVersion])
+ @@index([riderId, occurredAt, id])
+}
+
+// Synthetic recovery: append-only, owned sandbox schema only. No refund,
+// payment, fee or commission is represented by any of these rows.
+model SandboxReturnPolicy {
+ id String @id
+ regionId String
+ region Region @relation(fields: [regionId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+ version Int
+ windowHours Int
+ changedMindCategories String[] @default([])
+ reason String
+ createdById String
+ createdBy User @relation(fields: [createdById], references: [id], onDelete: Restrict, onUpdate: Restrict)
+ createdAt DateTime @default(dbgenerated("transaction_timestamp()")) @db.Timestamptz(3)
+ @@unique([regionId, version])
+}
+model SandboxCancellationRelease {
+ id String @id
+ cancellationId String @unique
+ cancellation CancellationRequest @relation(fields: [cancellationId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+ orderId String @unique
+ order Order @relation(fields: [orderId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+ orderVersion Int
+ assignmentId String? @unique
+ assignment DispatchAssignment? @relation(fields: [assignmentId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+ routeId String?
+ route DispatchRoute? @relation(fields: [routeId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+ routeVersion Int?
+ routeBefore Json?
+ routeAfter Json?
+ actorId String
+ actor User @relation(fields: [actorId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+ actorRole String
+ note String
+ occurredAt DateTime @default(dbgenerated("transaction_timestamp()")) @db.Timestamptz(3)
+ createdTransactionId BigInt @default(dbgenerated("txid_current()"))
+ @@index([routeId, routeVersion])
+}
+model SandboxReturnCase {
+ id String @id
+ origin String
+ orderId String
+ order Order @relation(fields: [orderId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+ vendorOrderId String @unique
+ vendorOrder VendorOrder @relation(fields: [vendorOrderId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+ branchId String
+ branch VendorBranch @relation(fields: [branchId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+ regionId String
+ region Region @relation(fields: [regionId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+ customerId String
+ customer User @relation("ReturnCustomer", fields: [customerId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+ cancellationId String?
+ cancellation CancellationRequest? @relation(fields: [cancellationId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+ riderId String?
+ rider Rider? @relation(fields: [riderId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+ riderUserId String?
+ riderUser User? @relation("ReturnRiderUser", fields: [riderUserId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+ policyVersion Int?
+ reason String
+ items Json
+ goodsPiasters Int
+ openedById String
+ openedBy User @relation("ReturnOpener", fields: [openedById], references: [id], onDelete: Restrict, onUpdate: Restrict)
+ occurredAt DateTime @default(dbgenerated("transaction_timestamp()")) @db.Timestamptz(3)
+ createdTransactionId BigInt @default(dbgenerated("txid_current()"))
+ events SandboxReturnEvent[]
+ @@index([orderId])
+ @@index([regionId, occurredAt, id])
+ @@index([riderUserId, occurredAt, id])
+ @@index([branchId, occurredAt, id])
+}
+model SandboxReturnEvent {
+ id String @id
+ caseId String
+ case SandboxReturnCase @relation(fields: [caseId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+ version Int
+ kind String
+ state String
+ reason String?
+ note String?
+ actorId String
+ actor User @relation(fields: [actorId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+ actorRole String
+ occurredAt DateTime @default(dbgenerated("transaction_timestamp()")) @db.Timestamptz(3)
+ createdTransactionId BigInt @default(dbgenerated("txid_current()"))
+ @@unique([caseId, version])
+}
+
+// Synthetic commission statements: append-only, owned sandbox schema only.
+// Commission is counted on delivery fees; goods principal is informational.
+model SandboxSettlement {
+ id String @id
+ riderId String
+ rider Rider @relation(fields: [riderId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+ riderUserId String
+ riderUser User @relation("SettlementRiderUser", fields: [riderUserId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+ regionId String
+ region Region @relation(fields: [regionId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+ cycle String
+ closeKind String
+ periodStart DateTime @db.Timestamptz(3)
+ periodEnd DateTime @db.Timestamptz(3)
+ deliveries Int
+ deliveryFeePiasters BigInt
+ commissionPiasters BigInt
+ goodsPiasters BigInt
+ note String?
+ closedById String
+ closedBy User @relation("SettlementCloser", fields: [closedById], references: [id], onDelete: Restrict, onUpdate: Restrict)
+ closedByRole String
+ occurredAt DateTime @default(dbgenerated("transaction_timestamp()")) @db.Timestamptz(3)
+ createdTransactionId BigInt @default(dbgenerated("txid_current()"))
+ lines SandboxSettlementLine[]
+ events SandboxSettlementEvent[]
+ @@unique([riderId, periodStart])
+ @@index([regionId, occurredAt, id])
+ @@index([riderUserId, occurredAt, id])
+}
+model SandboxSettlementLine {
+ completionId String @id
+ completion SandboxDeliveryCompletion @relation(fields: [completionId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+ settlementId String
+ settlement SandboxSettlement @relation(fields: [settlementId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+ orderId String @unique
+ order Order @relation(fields: [orderId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+ vehicleType String
+ tariffVersion Int
+ commissionBps Int
+ deliveryFeePiasters Int
+ commissionPiasters Int
+ goodsPiasters Int
+ vendorCount Int
+ deliveredAt DateTime @db.Timestamptz(3)
+ @@index([settlementId, deliveredAt, completionId], map: "SandboxSettlementLine_settlementId_deliveredAt_idx")
+}
+model SandboxSettlementEvent {
+ id String @id
+ settlementId String
+ settlement SandboxSettlement @relation(fields: [settlementId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+ version Int
+ kind String
+ answersVersion Int?
+ amountPiasters Int?
+ reason String?
+ note String?
+ actorId String
+ actor User @relation(fields: [actorId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+ actorRole String
+ occurredAt DateTime @default(dbgenerated("transaction_timestamp()")) @db.Timestamptz(3)
+ createdTransactionId BigInt @default(dbgenerated("txid_current()"))
+ @@unique([settlementId, version])
+ @@unique([settlementId, answersVersion])
 }

@@ -1,2 +1,34 @@
 # Keep migration bytes stable across Windows checkouts and Linux CI.
 apps/api/prisma/migrations/** text eol=lf
+
+# Migration39 was applied with its final empty line before staging. Preserve
+# the frozen deployed bytes; retain every other whitespace check for this file.
+apps/api/prisma/migrations/20261201004000_sandbox_delivery_completion/migration.sql whitespace=-blank-at-eof
+
+# These migrations were applied as CRLF before staging. Retain their exact
+# database checksums on every platform; future migrations keep the LF rule above.
+apps/api/prisma/migrations/20261123004000_sandbox_custody_declarations/migration.sql -text whitespace=blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol
+apps/api/prisma/migrations/20261123005000_custody_transaction_time_default/migration.sql -text whitespace=blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol
+
+# Earlier sandbox migrations were also applied as CRLF. Preserve deployed bytes;
+# SQL and database migration metadata are unchanged (D3u checksum audit).
+apps/api/prisma/migrations/20261121195000_sandbox_finance_storage/migration.sql -text whitespace=blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol
+apps/api/prisma/migrations/20261121201000_sandbox_compensation_hold/migration.sql -text whitespace=blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol
+apps/api/prisma/migrations/20261121202500_sandbox_funding_consent/migration.sql -text whitespace=blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol
+apps/api/prisma/migrations/20261122010000_sandbox_funding_claims/migration.sql -text whitespace=blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol
+apps/api/prisma/migrations/20261122023000_funding_parent_identity/migration.sql -text whitespace=blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol
+apps/api/prisma/migrations/20261122040000_direct_funding_confirmation/migration.sql -text whitespace=blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol
+apps/api/prisma/migrations/20261122060000_rider_funding_confirmation/migration.sql -text whitespace=blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol
+apps/api/prisma/migrations/20261122061000_funded_assignment_serialization/migration.sql -text whitespace=blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol
+apps/api/prisma/migrations/20261122062000_rider_funding_lookup/migration.sql -text whitespace=blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol
+apps/api/prisma/migrations/20261122063000_platform_collection/migration.sql -text whitespace=blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol
+apps/api/prisma/migrations/20261122070000_outgoing_instructions/migration.sql -text whitespace=blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol
+apps/api/prisma/migrations/20261122071000_instruction_budget_view/migration.sql -text whitespace=blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol
+apps/api/prisma/migrations/20261122072000_instruction_reservation_lookup/migration.sql -text whitespace=blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol
+apps/api/prisma/migrations/20261122080000_mock_outgoing_attempts/migration.sql -text whitespace=blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol
+apps/api/prisma/migrations/20261122083000_outgoing_observations/migration.sql -text whitespace=blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol
+apps/api/prisma/migrations/20261122090000_outgoing_outcome_states/migration.sql -text whitespace=blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol
+apps/api/prisma/migrations/20261122093000_outgoing_conflict_quarantine/migration.sql -text whitespace=blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol
+apps/api/prisma/migrations/20261122100000_beneficiary_acknowledgements/migration.sql -text whitespace=blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol
+apps/api/prisma/migrations/20261122101000_beneficiary_constraint_names/migration.sql -text whitespace=blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol
+apps/api/prisma/migrations/20261123001000_canonical_outgoing_receipts/migration.sql -text whitespace=blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol

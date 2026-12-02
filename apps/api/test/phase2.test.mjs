@@ -6,6 +6,8 @@ import { randomUUID, randomBytes } from 'node:crypto';
 import { NestFactory } from '@nestjs/core';
 import { PrismaClient } from '@prisma/client';
 import { AppModule } from '../dist/app.module.js';
+import { OrdersService } from '../dist/commerce/orders.js';
+import { PrismaService } from '../dist/database/prisma.service.js';
 import { hashPassword, hashToken } from '../dist/identity/password.js';
 
 if (!process.env.TEST_DATABASE_URL || !new URL(process.env.TEST_DATABASE_URL).pathname.endsWith('_test')) throw new Error('A dedicated TEST_DATABASE_URL ending in _test is required');
@@ -172,6 +174,60 @@ describe('Phase 2 catalog, multi-vendor cart and transactional master orders', {
     assert.equal(await db.order.count({ where: { customerId: buyer.id } }), 1);
     assert.equal((await db.product.findUniqueOrThrow({ where: { id: item.id } })).stockQuantity, 99);
   });
+  it('rechecks current active customer before raw sandbox checkout after an in-flight authority change', async () => {
+    for (const revoked of [{ role: 'SUPPORT' }, { isActive: false }]) {
+      const buyer = await user(), item = await product(), cart = await fill(buyer, [[item, 1]]), key = randomUUID();
+      const mutations = app.get(OrdersService).mutations, original = mutations.run.bind(mutations);
+      let enter, release; const entered = new Promise(r => { enter = r; }), wait = new Promise(r => { release = r; });
+      mutations.run = async (...args) => { if (args[2] === 'order:create:sandbox') { enter(); await wait; } return original(...args); };
+      try {
+        const pending = checkout(buyer, cart, key); await entered;
+        await db.user.update({ where: { id: buyer.id }, data: revoked }); release();
+        const denied = await pending; assert.equal(denied.status, 403);
+        assert.equal(denied.body.vendorOrders, undefined);
+        assert.equal(await db.order.count({ where: { customerId: buyer.id } }), 0);
+        assert.equal(await db.mutationReceipt.count({ where: { actorId: buyer.id, key } }), 0);
+        assert.equal((await db.product.findUniqueOrThrow({ where: { id: item.id } })).stockQuantity, 100);
+        assert.equal((await db.cart.findUniqueOrThrow({ where: { customerId: buyer.id }, include: { items: true } })).items.length, 1);
+      } finally { release(); mutations.run = original; await db.user.update({ where: { id: buyer.id }, data: { role: 'CUSTOMER', isActive: true } }); }
+      assert.equal((await checkout(buyer, cart, key)).status, 201);
+    }
+  });
+  it('rechecks customer authority before publishing a committed historical raw-checkout replay', async () => {
+    const buyer = await user(), item = await product(), cart = await fill(buyer, [[item, 1]]), key = randomUUID();
+    const first = await checkout(buyer, cart, key); assert.equal(first.status, 201);
+    const mutations = app.get(OrdersService).mutations, original = mutations.run.bind(mutations);
+    let enter, release; const entered = new Promise(r => { enter = r; }), wait = new Promise(r => { release = r; });
+    mutations.run = async (...args) => { const result = await original(...args); if (args[2] === 'order:create:sandbox') { enter(); await wait; } return result; };
+    try {
+      const pending = checkout(buyer, cart, key); await entered;
+      await db.user.update({ where: { id: buyer.id }, data: { role: 'SUPPORT' } }); release();
+      const denied = await pending; assert.equal(denied.status, 403); assert.equal(denied.body.vendorOrders, undefined);
+      assert.equal(await db.order.count({ where: { customerId: buyer.id } }), 1);
+      assert.equal((await db.product.findUniqueOrThrow({ where: { id: item.id } })).stockQuantity, 99);
+    } finally { release(); mutations.run = original; await db.user.update({ where: { id: buyer.id }, data: { role: 'CUSTOMER' } }); }
+    assert.deepEqual(await checkout(buyer, cart, key), first);
+  });
+  it('withholds a newly committed checkout after revocation without erasing history or duplicating stock on authorized retry', async () => {
+    const buyer = await user(), item = await product(), cart = await fill(buyer, [[item, 1]]), key = randomUUID();
+    const mutations = app.get(OrdersService).mutations, original = mutations.run.bind(mutations);
+    let enter, release; const entered = new Promise(r => { enter = r; }), wait = new Promise(r => { release = r; });
+    mutations.run = async (...args) => { const result = await original(...args); if (args[2] === 'order:create:sandbox') { enter(); await wait; } return result; };
+    try {
+      const pending = checkout(buyer, cart, key); await entered;
+      await db.user.update({ where: { id: buyer.id }, data: { isActive: false } }); release();
+      const denied = await pending; assert.equal(denied.status, 403); assert.equal(denied.body.vendorOrders, undefined);
+      assert.equal(await db.order.count({ where: { customerId: buyer.id } }), 1);
+      assert.equal(await db.mutationReceipt.count({ where: { actorId: buyer.id, key } }), 1);
+      assert.equal((await db.product.findUniqueOrThrow({ where: { id: item.id } })).stockQuantity, 99);
+    } finally { release(); mutations.run = original; await db.user.update({ where: { id: buyer.id }, data: { isActive: true } }); }
+    const receipt = await db.mutationReceipt.findUniqueOrThrow({ where: { actorId_key: { actorId: buyer.id, key } } });
+    assert.deepEqual((await checkout(buyer, cart, key)).body, receipt.result);
+    assert.equal(await db.order.count({ where: { customerId: buyer.id } }), 1);
+    assert.equal((await db.product.findUniqueOrThrow({ where: { id: item.id } })).stockQuantity, 99);
+    const response = await fetch(base + '/api/orders', { method: 'POST', headers: { Authorization: `Bearer ${tokens.get(buyer.id)}`, 'Content-Type': 'application/json', 'Idempotency-Key': key }, body: JSON.stringify(destination(cart)) });
+    assert.equal(response.status, 201); assert.equal(response.headers.get('cache-control'), 'no-store');
+  });
   it('prevents overselling the final item across two customer checkouts', async () => {
     const a = await user(); const b = await user(); const item = await product({ stockQuantity: 1 });
     const ca = await fill(a, [[item, 1]]); const cb = await fill(b, [[item, 1]]);
@@ -274,6 +330,86 @@ describe('Phase 2 catalog, multi-vendor cart and transactional master orders', {
     const results = await Promise.all([call(merchant, `/vendor-orders/${child.id}/status`, 'PATCH', body), call(merchant, `/vendor-orders/${child.id}/status`, 'PATCH', body)]);
     assert.deepEqual(results.map(r => r.status).sort(), [200, 409]);
     assert.equal(await db.auditLog.count({ where: { entityId: child.id, action: 'VENDOR_ORDER_TRANSITIONED' } }), 1);
+  });
+  async function historicalPartialPreparation(preparing=false) {
+    const buyer=await user(),order=await oneOrder(buyer,2),a=order.vendorOrders.find(v=>v.branchId===branches[0].id),b=order.vendorOrders.find(v=>v.branchId===branches[1].id);
+    for(const child of [a,b])assert.equal((await call(merchant,`/vendor-orders/${child.id}/status`,'PATCH',{status:'ACCEPTED',expectedVersion:0,reason:'Synthetic partial-preparation fixture'})).status,200);
+    for(const [status,version]of [['PREPARING',1],['READY',2]])assert.equal((await call(merchant,`/vendor-orders/${a.id}/status`,'PATCH',{status,expectedVersion:version,reason:'Synthetic picked history fixture'})).status,200);
+    if(preparing)assert.equal((await call(merchant,`/vendor-orders/${b.id}/status`,'PATCH',{status:'PREPARING',expectedVersion:1,reason:'Synthetic preparing sibling'})).status,200);
+    // Historical synthetic state only, as in the existing late-cancellation
+    // cases. This fixture does not enable an actual pickup/ACK endpoint.
+    await db.vendorOrder.update({where:{id:a.id},data:{status:'PICKED_UP',version:{increment:1}}});await db.order.update({where:{id:order.id},data:{status:'PICKING_UP',version:{increment:1}}});
+    return {buyer,order,a,b};
+  }
+  it('partial-pickup preparation continues remaining vendor stages without regressing the master or picked sibling',async()=>{
+    const f=await historicalPartialPreparation(),key=randomUUID(),path=`/vendor-orders/${f.b.id}/status`,body={status:'PREPARING',expectedVersion:1,reason:'Continue remaining synthetic preparation'};
+    const stock=await db.product.findMany({where:{id:{in:products.slice(0,2).map(p=>p.id)}},select:{id:true,stockQuantity:true},orderBy:{id:'asc'}}),before=await db.order.findUniqueOrThrow({where:{id:f.order.id}});
+    const raw=await fetch(base+'/api'+path,{method:'PATCH',headers:{Authorization:'Bearer '+tokens.get(merchant.id),'Content-Type':'application/json','Idempotency-Key':key},body:JSON.stringify(body)});assert.equal(raw.headers.get('cache-control'),'no-store');const first={status:raw.status,body:await raw.json()};assert.equal(first.status,200,JSON.stringify(first.body));assert.equal((await call(merchant,path,'PATCH',{status:'READY',expectedVersion:2,reason:'Remaining synthetic branch ready'})).status,200);assert.deepEqual(await call(merchant,path,'PATCH',body,key),first);
+    const parent=await db.order.findUniqueOrThrow({where:{id:f.order.id}});assert.equal(parent.status,'PICKING_UP');assert.equal(parent.productsTotalPiasters,before.productsTotalPiasters);assert.equal(parent.version,before.version+2);assert.equal((await db.vendorOrder.findUniqueOrThrow({where:{id:f.a.id}})).status,'PICKED_UP');assert.equal((await db.vendorOrder.findUniqueOrThrow({where:{id:f.b.id}})).status,'READY');assert.equal(await db.vendorOrder.count({where:{orderId:f.order.id}}),2);
+    assert.deepEqual(await db.product.findMany({where:{id:{in:products.slice(0,2).map(p=>p.id)}},select:{id:true,stockQuantity:true},orderBy:{id:'asc'}}),stock);assert.equal(await db.sandboxCustodyEvent.count({where:{orderId:f.order.id}}),0);assert.equal(await db.sandboxFundingIntent.count({where:{vendorOrder:{orderId:f.order.id}}}),0);
+  });
+  it('partial-pickup preparation keeps cancellation and closed/disputed/delivery masters held',async()=>{
+    for(const status of ['CANCELLATION_REQUESTED','CANCELLED','DISPUTED','DELIVERED','OUT_FOR_DELIVERY']){
+      const f=await historicalPartialPreparation();await db.order.update({where:{id:f.order.id},data:{status}});const key=randomUUID();assert.equal((await call(merchant,`/vendor-orders/${f.b.id}/status`,'PATCH',{status:'PREPARING',expectedVersion:1,reason:'Held synthetic parent'},key)).status,409);assert.equal((await db.vendorOrder.findUniqueOrThrow({where:{id:f.b.id}})).status,'ACCEPTED');assert.equal(await db.mutationReceipt.count({where:{actorId:merchant.id,key}}),0);
+    }
+  });
+  it('partial-pickup preparation serializes remaining readiness with whole-master cancellation',async()=>{
+    const f=await historicalPartialPreparation(true),path=`/vendor-orders/${f.b.id}/status`,body={status:'READY',expectedVersion:2,reason:'Race remaining readiness'};
+    const [ready,cancel]=await Promise.all([call(merchant,path,'PATCH',body),call(f.buyer,`/orders/${f.order.id}/cancellation-requests`,'POST',{reason:'Synthetic partial pickup cancellation'})]);assert.ok([200,409].includes(ready.status));assert.equal(cancel.status,201);assert.equal((await db.order.findUniqueOrThrow({where:{id:f.order.id}})).status,'CANCELLATION_REQUESTED');assert.equal((await db.vendorOrder.findUniqueOrThrow({where:{id:f.a.id}})).status,'PICKED_UP');assert.equal(await db.vendorOrder.count({where:{orderId:f.order.id}}),2);assert.equal((await call(merchant,path,'PATCH',body)).status,409);assert.equal(await db.refundRecord.count({where:{returnCase:{vendorOrder:{orderId:f.order.id}}}}),0);
+  });
+  it('partial-pickup preparation preserves branch scope, transition limits and live-order closure',async()=>{
+    const f=await historicalPartialPreparation(),path=`/vendor-orders/${f.b.id}/status`,body={status:'PREPARING',expectedVersion:1,reason:'Synthetic partial scope'};
+    assert.equal((await call(stranger,path,'PATCH',body)).status,404);assert.equal((await call(f.buyer,path,'PATCH',body)).status,403);for(const status of ['PICKED_UP','DELIVERED'])assert.equal((await call(merchant,path,'PATCH',{...body,status})).status,409);await db.order.update({where:{id:f.order.id},data:{isSandbox:false}});assert.equal((await call(merchant,path,'PATCH',body)).status,503);
+  });
+  it('partial-pickup preparation rechecks current role, activation and branch grant before mutation',async()=>{
+    for(const kind of ['role','active','grant']){
+      const order=await oneOrder(await user()),child=order.vendorOrders[0],service=app.get(OrdersService).mutations,original=service.run,key=randomUUID();let entered,release;const arrived=new Promise(r=>entered=r),wait=new Promise(r=>release=r);
+      service.run=async function(...args){entered();await wait;return original.apply(this,args);};
+      try{const pending=call(merchant,`/vendor-orders/${child.id}/status`,'PATCH',{status:'ACCEPTED',expectedVersion:0,reason:'Revoke current preparation authority'},key);await arrived;if(kind==='role')await db.user.update({where:{id:merchant.id},data:{role:'SUPPORT'}});else if(kind==='active')await db.user.update({where:{id:merchant.id},data:{isActive:false}});else await db.branchMembership.delete({where:{userId_branchId:{userId:merchant.id,branchId:child.branchId}}});release();assert.equal((await pending).status,404);}
+      finally{release();service.run=original;await db.user.update({where:{id:merchant.id},data:{role:'MERCHANT',isActive:true}});await db.branchMembership.upsert({where:{userId_branchId:{userId:merchant.id,branchId:child.branchId}},create:{userId:merchant.id,branchId:child.branchId},update:{}});}
+      assert.equal((await db.vendorOrder.findUniqueOrThrow({where:{id:child.id}})).status,'PENDING');assert.equal(await db.mutationReceipt.count({where:{actorId:merchant.id,key}}),0);
+    }
+  });
+  it('partial-pickup preparation withholds a committed result after authority closure and replays the exact historical receipt',async()=>{
+    for(const kind of ['role','active','grant']){
+      const order=await oneOrder(await user()),child=order.vendorOrders[0],service=app.get(OrdersService).mutations,original=service.run,key=randomUUID(),path=`/vendor-orders/${child.id}/status`,body={status:'ACCEPTED',expectedVersion:0,reason:'Synthetic uncertain preparation receipt'};
+      service.run=async function(...args){const result=await original.apply(this,args);if(kind==='role')await db.user.update({where:{id:merchant.id},data:{role:'SUPPORT'}});else if(kind==='active')await db.user.update({where:{id:merchant.id},data:{isActive:false}});else await db.branchMembership.delete({where:{userId_branchId:{userId:merchant.id,branchId:child.branchId}}});return result;};
+      try{const response=await call(merchant,path,'PATCH',body,key);assert.equal(response.status,404);assert.equal(response.body.id,undefined);}
+      finally{service.run=original;await db.user.update({where:{id:merchant.id},data:{role:'MERCHANT',isActive:true}});await db.branchMembership.upsert({where:{userId_branchId:{userId:merchant.id,branchId:child.branchId}},create:{userId:merchant.id,branchId:child.branchId},update:{}});}
+      assert.equal(await db.mutationReceipt.count({where:{actorId:merchant.id,key}}),1);assert.equal((await call(merchant,path,'PATCH',body,key)).status,200);assert.equal((await db.vendorOrder.findUniqueOrThrow({where:{id:child.id}})).version,1);assert.equal(await db.auditLog.count({where:{entityId:child.id,action:'VENDOR_ORDER_TRANSITIONED'}}),1);
+    }
+  });
+  it('partial-pickup preparation locks current actor facts against a genuinely stale serializable snapshot',async()=>{
+    const order=await oneOrder(await user()),child=order.vendorOrders[0],service=app.get(PrismaService),original=service.$queryRaw,key=randomUUID();let entered,release,armed=true,serializations=0;const arrived=new Promise(r=>entered=r),wait=new Promise(r=>release=r);
+    service.$queryRaw=async function(...args){let result;try{result=await original.apply(this,args);}catch(error){if(error.code==='P2034'||error.code==='P2010'&&['40001','40P01'].includes(String(error.meta?.code)))serializations++;throw error;}const sql=Array.isArray(args[0])?args[0].join(' '):String(args[0]?.sql??'');if(armed&&sql.includes('FROM "Order"')&&sql.includes('FOR UPDATE')){armed=false;entered();await wait;}return result;};
+    try{const pending=call(merchant,`/vendor-orders/${child.id}/status`,'PATCH',{status:'ACCEPTED',expectedVersion:0,reason:'Revoke after transaction snapshot'},key);await arrived;await db.user.update({where:{id:merchant.id},data:{role:'SUPPORT'}});release();assert.equal((await pending).status,404);assert.ok(serializations>=1,'A stale actor lock must serialize before the authoritative retry');}
+    finally{release();service.$queryRaw=original;await db.user.update({where:{id:merchant.id},data:{role:'MERCHANT'}});}
+    assert.equal((await db.vendorOrder.findUniqueOrThrow({where:{id:child.id}})).status,'PENDING');assert.equal(await db.mutationReceipt.count({where:{actorId:merchant.id,key}}),0);
+  });
+  it('partial-pickup preparation preserves scoped admin and explicit global authority while fencing regional grant revocation',async()=>{
+    const f=await historicalPartialPreparation(),path=`/vendor-orders/${f.b.id}/status`,foreign=await user('ADMIN',{regions:{create:{regionId:otherRegion.id}}}),global=await user('SUPER_ADMIN');
+    assert.equal((await call(foreign,path,'PATCH',{status:'PREPARING',expectedVersion:1,reason:'Foreign synthetic region'})).status,404);assert.equal((await call(admin,path,'PATCH',{status:'PREPARING',expectedVersion:1,reason:'Scoped synthetic region'})).status,200);assert.equal((await call(global,path,'PATCH',{status:'READY',expectedVersion:2,reason:'Explicit global synthetic role'})).status,200);
+    const order=await oneOrder(await user()),child=order.vendorOrders[0],service=app.get(OrdersService).mutations,original=service.run;let entered,release;const arrived=new Promise(r=>entered=r),wait=new Promise(r=>release=r);
+    service.run=async function(...args){entered();await wait;return original.apply(this,args);};
+    try{const pending=call(admin,`/vendor-orders/${child.id}/status`,'PATCH',{status:'ACCEPTED',expectedVersion:0,reason:'Revoke regional preparation grant'});await arrived;await db.regionMembership.delete({where:{userId_regionId:{userId:admin.id,regionId:region.id}}});release();assert.equal((await pending).status,404);}
+    finally{release();service.run=original;await db.regionMembership.upsert({where:{userId_regionId:{userId:admin.id,regionId:region.id}},create:{userId:admin.id,regionId:region.id},update:{}});}
+    assert.equal((await db.vendorOrder.findUniqueOrThrow({where:{id:child.id}})).status,'PENDING');
+  });
+  it('partial-pickup preparation holds mismatched historical branch and master regions for every actor scope',async()=>{
+    const order=await oneOrder(await user()),child=order.vendorOrders[0],foreign=await user('ADMIN',{regions:{create:{regionId:otherRegion.id}}}),global=await user('SUPER_ADMIN');
+    try{await db.vendorBranch.update({where:{id:child.branchId},data:{regionId:otherRegion.id}});for(const actor of [merchant,foreign,global]){const key=randomUUID();assert.equal((await call(actor,`/vendor-orders/${child.id}/status`,'PATCH',{status:'ACCEPTED',expectedVersion:0,reason:'Hold inconsistent synthetic region'},key)).status,404);assert.equal(await db.mutationReceipt.count({where:{actorId:actor.id,key}}),0);}}
+    finally{await db.vendorBranch.update({where:{id:child.branchId},data:{regionId:region.id}});}
+    assert.equal((await db.vendorOrder.findUniqueOrThrow({where:{id:child.id}})).status,'PENDING');
+  });
+  it('partial-pickup preparation fences vendor parent and branch rebinding after the initial authorized read',async()=>{
+    for(const kind of ['parent','branch']){
+      const order=await oneOrder(await user()),child=order.vendorOrders[0],buyer=await user(),cart=await fill(buyer,[[products[2],1]]),other=await checkout(buyer,cart);assert.equal(other.status,201);
+      const service=app.get(OrdersService).mutations,original=service.run,key=randomUUID();let entered,release;const arrived=new Promise(r=>entered=r),wait=new Promise(r=>release=r);
+      service.run=async function(...args){entered();await wait;return original.apply(this,args);};
+      try{const pending=call(merchant,`/vendor-orders/${child.id}/status`,'PATCH',{status:'ACCEPTED',expectedVersion:0,reason:'Rebind synthetic vendor snapshot'},key);await arrived;await db.vendorOrder.update({where:{id:child.id},data:kind==='parent'?{orderId:other.body.id}:{branchId:branches[1].id}});release();assert.equal((await pending).status,404);}
+      finally{release();service.run=original;}
+      assert.equal((await db.vendorOrder.findUniqueOrThrow({where:{id:child.id}})).status,'PENDING');assert.equal(await db.mutationReceipt.count({where:{actorId:merchant.id,key}}),0);
+    }
   });
   it('does not confirm an order with a disputed sibling or prepare an unquoted live order', async () => {
     const order = await oneOrder(await user(), 2);

@@ -5,6 +5,10 @@ import { Principal } from '../identity/identity';
 export function customer(user: Principal): void {
   if (user.role !== UserRole.CUSTOMER) throw new ForbiddenException();
 }
+export async function currentCustomer(db:Prisma.TransactionClient,user:Principal):Promise<void> {
+  customer(user);
+  if(!await db.user.findFirst({where:{id:user.id,role:UserRole.CUSTOMER,isActive:true},select:{id:true}}))throw new ForbiddenException('Current customer authority required');
+}
 export function masterOrderScope(user: Principal): Prisma.OrderWhereInput {
   if (user.role === UserRole.CUSTOMER) return { customerId: user.id };
   if (user.role === UserRole.ADMIN) return { region: { members: { some: { userId: user.id } } } };

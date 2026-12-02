@@ -1,0 +1,35 @@
+'use client';
+import Link from 'next/link';
+import { useCallback, useEffect, useState } from 'react';
+import { type Activity, activityLabels, attention, type Overview, parseActivity, parseOverview } from '../management.mjs';
+import RecoveryStatus from '../recovery-status';
+import RegionScope from '../region-scope';
+import SessionGate from '../session-gate';
+import { Badge, Empty, Icon, PageHead, Skeleton } from '../ui';
+import { useRecovery } from '../use-recovery';
+import type { WebSession } from '../web-session.mjs';
+
+const cairo = new Intl.DateTimeFormat('ar-EG', { timeZone: 'Africa/Cairo', dateStyle: 'medium', timeStyle: 'short' });
+function Board({ session, expired, region }: { session: WebSession; expired: () => void; region: string }) {
+  const desk = useRecovery(session, expired), { read } = desk;
+  const [counts, setCounts] = useState<Overview | null>(null), [rows, setRows] = useState<Activity[] | null>(null), [before, setBefore] = useState<string | null>(null);
+  const path = `admin/regions/${encodeURIComponent(region)}`;
+  const older = useCallback(async (from?: string) => {
+    const page = parseActivity(await session.request(`${path}/activity${from ? `?before=${encodeURIComponent(from)}` : ''}`));
+    setRows(old => from && old ? [...old, ...page.items] : page.items); setBefore(page.nextBefore);
+  }, [session, path]);
+  const load = useCallback(async () => { setCounts(null); setRows(null); setBefore(null); setCounts(parseOverview(await session.request(`${path}/overview`))); await older(); }, [session, path, older]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => { read(load); }, [load]);
+  const open = counts ? attention.filter(row => counts[row.key] > 0) : [];
+  return <><PageHead title="المنطقة دلوقتي" actions={<button disabled={desk.busy} onClick={() => read(load)}><Icon name="refresh" />تحديث</button>}>الأرقام وقت آخر تحديث، واليوم بيبدأ 12 بالليل بتوقيت القاهرة.</PageHead>
+    <RecoveryStatus {...desk} />{!counts && desk.busy && <Skeleton />}
+    {counts && <><h3 className="section-title">محتاج تدخّل</h3>
+      {open.length ? <nav className="attention" aria-label="محتاج تدخّل">{open.map(row => <Link key={row.key} href={row.href}><span>{row.label}</span><Badge tone="warning">{counts[row.key]}</Badge></Link>)}</nav> : <Empty title="مفيش حاجة مستنياك" />}
+      <div className="metrics"><article><span>طلبات جديدة النهارده</span><strong>{counts.newToday}</strong></article><article><span>اتسلم النهارده</span><strong>{counts.deliveredToday}</strong></article><article><span>طلبات شغالة دلوقتي</span><strong>{counts.activeOrders}</strong></article>
+        <article><span>مندوبين متصلين</span><strong>{counts.ridersOnline} <small>من {counts.ridersActive}</small></strong></article><article><span>فروع مقفولة</span><strong>{counts.branchesClosed}</strong></article></div></>}
+    {rows && <><h3 className="section-title">سجل التعديلات</h3>{!rows.length && <Empty title="لسه مفيش تعديلات متسجلة" />}
+      <ol className="timeline">{rows.map(row => <li key={row.id}><strong>{activityLabels[row.action]}: {row.subject}</strong>{row.reason && <p>{row.reason}</p>}<span>{row.actorName ?? 'النظام'} • <time dateTime={row.createdAt}>{cairo.format(new Date(row.createdAt))}</time></span></li>)}</ol>
+      {before && <button disabled={desk.busy} onClick={() => read(() => older(before))}>تعديلات أقدم</button>}</>}</>;
+}
+export default function Page() { return <SessionGate title="نظرة عامة" roles={['ADMIN', 'SUPER_ADMIN']}>{(session, expired) => <RegionScope session={session} expired={expired}>{region => <Board session={session} expired={expired} region={region} />}</RegionScope>}</SessionGate>; }

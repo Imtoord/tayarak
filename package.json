@@ -7,16 +7,19 @@
     "overrides": {
       "postcss": "8.5.23",
       "deepmerge-ts": "8.0.0",
-      "effect": "3.22.1"
+      "effect": "3.22.1",
+      "@nestjs/cli>glob": "14.0.6",
+      "glob@14.0.6>minimatch": "11.0.9"
     }
   },
   "scripts": {
     "dev:api": "corepack pnpm --filter @tayarak/api dev",
     "dev:admin": "corepack pnpm --filter @tayarak/admin dev",
     "dev": "corepack pnpm --parallel --filter @tayarak/api --filter @tayarak/admin dev",
+    "demo": "node scripts/demo.mjs",
     "build": "corepack pnpm --recursive --if-present build",
     "lint": "corepack pnpm --recursive --if-present lint",
-    "test": "corepack pnpm --recursive --if-present test",
+    "test": "node --test scripts/build-tool-security.test.mjs scripts/demo.test.mjs && corepack pnpm --recursive --if-present test",
     "test:pricing": "node --test apps/api/src/domain/pricing.test.mjs apps/api/src/domain/settlement.test.mjs",
     "check:repo": "python scripts/check_repo.py",
     "db:validate": "corepack pnpm --filter @tayarak/api db:validate",

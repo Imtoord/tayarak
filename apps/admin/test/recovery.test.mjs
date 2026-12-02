@@ -1,0 +1,36 @@
+import assert from 'node:assert/strict';
+import { it } from 'node:test';
+import { ApiError, WebSession } from '../src/app/web-session.mjs';
+import { actionForms, cancellationPlan, caseStates, eventLabels, parseCase, parsePage, reasonLabels, RecoveryCommands } from '../src/app/recovery.mjs';
+
+const flags = { isSandbox: true, financialMovement: false, refundRecorded: false, refundPromised: false };
+const row = (change = {}) => ({ id: 'c1', orderId: 'o1', vendorOrderId: 'v1', origin: 'CANCELLATION', reason: 'ORDER_CANCELLED', state: 'WITH_RIDER', version: 1, items: [{ name: 'x', qty: 1 }], goodsPiasters: 5, events: [{ version: 1, kind: 'OPENED', state: 'WITH_RIDER' }], actions: [], ...flags, ...change });
+const fake = replies => { const calls = []; return { revision: 1, calls, request: async (path, options) => { calls.push({ path, ...options }); const next = replies.shift(); if (next instanceof Error) throw next; return next; } }; };
+
+it('refuses malformed history and any response that claims money moved', () => {
+  assert.equal(parseCase(row()).state, 'WITH_RIDER');
+  for (const bad of [{ refundRecorded: true }, { financialMovement: true }, { isSandbox: false }, { state: 'PAID' }, { version: 2 }, { events: [] }, { goodsPiasters: -1 }, { id: '../x' }, { events: [{ version: 2, kind: 'OPENED', state: 'WITH_RIDER' }] }]) assert.throws(() => parseCase(row(bad)), ApiError, JSON.stringify(bad));
+  assert.throws(() => parsePage({ items: [], nextBefore: null }, parseCase), ApiError);
+  assert.deepEqual(parsePage({ items: [], nextBefore: null, ...flags }, parseCase), { items: [], nextBefore: null });
+});
+it('has Arabic wording for every state, reason and step the portal can show', () => {
+  for (const map of [caseStates, reasonLabels, eventLabels, actionForms]) for (const value of Object.values(map)) assert.match(typeof value === 'string' ? value : value.label, /[؀-ۿ]/);
+  for (const action of Object.keys(actionForms)) assert.ok(eventLabels[action], action);
+  for (const form of Object.values(actionForms)) for (const reason of form.reasons ?? []) assert.ok(reasonLabels[reason]);
+});
+it('previews the exact branch effects before and after delivery', () => {
+  const branches = ['PENDING', 'READY', 'PICKED_UP'].map(status => ({ status, returnCaseId: null }));
+  assert.deepEqual(cancellationPlan({ orderStatus: 'CANCELLATION_REQUESTED', branches }), { delivered: false, collected: 1, stopped: 2, returns: 1 });
+  assert.equal(cancellationPlan({ orderStatus: 'DELIVERED', branches: [{ status: 'DELIVERED', returnCaseId: null }, { status: 'DELIVERED', returnCaseId: 'x' }] }).returns, 1);
+});
+it('keeps the same body and key while the outcome is unknown and never sends a second step', async () => {
+  let keys = 0; const session = fake([new ApiError(0, 'offline'), new ApiError(503, 'withheld'), { id: 'c1', ...flags }]), commands = new RecoveryCommands(session, () => `key-${++keys}`);
+  const body = { expectedVersion: 1 };
+  await assert.rejects(commands.send('a/b', body)); body.expectedVersion = 9; await assert.rejects(commands.send('a/c', {}), /مش مؤكدة/); await assert.rejects(commands.retry()); await commands.retry();
+  assert.equal(commands.pending, null); assert.equal(keys, 1); assert.equal(session.calls.length, 3); for (const call of session.calls) assert.deepEqual([call.path, call.key, call.body.expectedVersion], ['a/b', 'key-1', 1]);
+});
+it('drops a command only after a definite refusal or a changed session', async () => {
+  for (const status of [400, 401, 403, 404, 409]) { const commands = new RecoveryCommands(fake([new ApiError(status, 'no')])); await assert.rejects(commands.send('a', {})); assert.equal(commands.pending, null); }
+  const session = fake([new ApiError(0, 'offline')]), commands = new RecoveryCommands(session); await assert.rejects(commands.send('a', {})); session.revision++; await assert.rejects(commands.retry(), e => e.status === 401); assert.equal(commands.pending, null); assert.equal(session.calls.length, 1);
+  assert.ok(new WebSession(() => {}));
+});

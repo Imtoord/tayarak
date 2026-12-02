@@ -23,8 +23,10 @@ function operational(order: WorkOrder) {
   if (!order.quote || !order.locationConsentAt || !order.deliveryBy || !order.chosenVehicleType || (!order.isSandbox && process.env.LOGISTICS_DISPATCH_ENABLED !== 'true') || (order.isSandbox && !sandbox()) || (order.quote.isMock && !sandbox())) throw new ServiceUnavailableException('Verified quoted order and enabled dispatch boundary required');
   if (!order.region.isActive || order.cancellations.length || !['PENDING_CONFIRMATION','CONFIRMED','PICKING_UP','OUT_FOR_DELIVERY'].includes(order.status)) throw new ConflictException('Order region unavailable, cancelled, closed or disputed');
 }
-const event = async (tx: Tx, jobId: string, action: string, actorId: string | null, detail: Prisma.InputJsonValue) => {
-  const saved = await tx.dispatchEvent.create({ data: { jobId, action, actorId, detail } });
+/** Cancelled goods still on the vehicle use unplanned space, so no new master. */
+const ridersReturningGoods = async (db: Tx, riderId: string) => (await db.$queryRaw<{ cases: number }[]>`SELECT cases FROM sandbox_rider_held_returns(${riderId})`)[0].cases > 0;
+const event = async (tx: Tx, jobId: string, action: string, actorId: string | null, detail: Prisma.InputJsonValue, createdAt?: Date) => {
+  const saved = await tx.dispatchEvent.create({ data: { jobId, action, actorId, detail, createdAt } });
   await emitDispatchNotices(tx, jobId);
   return saved;
 };
@@ -50,7 +52,8 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
     const existing = active.map(a => a.order);
     if (active.length >= (rider.maxOrdersOverride ?? policy.maxOrders) || active.some(a => a.orderId === orderId) || await this.db.dispatchAssignment.count({ where: { orderId, active: true } })) throw new ConflictException('Rider/order assignment limit');
     const custody = await this.db.merchantPayment.count({ where: { vendorOrder: { orderId }, OR: [{ paidAt: { not: null } }, { status: { in: ['PAID','PARTIALLY_REFUNDED','REFUNDED','DISPUTED'] } }] } });
-    if (custody || await sandboxRiderGoodsPaid(this.db,orderId) || order.vendorOrders.some(v => ['PICKED_UP','RETURN_REQUESTED','RETURNED'].includes(v.status))) throw new ConflictException('Paid or collected goods require reviewed chain of custody');
+    if (custody || await sandboxRiderGoodsPaid(this.db,orderId) || await this.db.sandboxCustodyEvent.count({where:{orderId}}) || order.vendorOrders.some(v => ['PICKED_UP','RETURN_REQUESTED','RETURNED'].includes(v.status))) throw new ConflictException('Paid or collected goods require reviewed chain of custody');
+    if (await ridersReturningGoods(this.db,riderId)) throw new ConflictException('Rider still holds goods awaiting return');
     const cash = await riderReservedCash(this.db,riderId,[...existing,order]);
     if (cash > Math.min(policy.maxCashPiasters,rider.cashLimitPiasters)) throw new ConflictException('Cash exposure limit');
     let initialWeight = 0, initialVolume = 0;
@@ -115,7 +118,7 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
   private async jobSummary(id: string) { return this.db.dispatchJob.findUniqueOrThrow({ where: { id }, include: { offers: { orderBy: { createdAt: 'asc' } }, events: { orderBy: { createdAt: 'asc' } } } }); }
   async advance(id: string) {
     const job = await this.db.dispatchJob.findUnique({ where: { id }, include: { offers: true, order: { include: orderInclude } } });
-    if (!job || ['ASSIGNED','FROZEN'].includes(job.state)) return;
+    if (!job || ['ASSIGNED','COMPLETED','FROZEN'].includes(job.state)) return;
     if (job.order.cancellations.length) { await this.db.$transaction(async tx => { await tx.$queryRaw`SELECT id FROM "Order" WHERE id=${job.orderId} FOR UPDATE`; await tx.dispatchJob.update({ where: { id }, data: { state: 'FROZEN', version: { increment: 1 } } }); await tx.dispatchOffer.updateMany({ where: { jobId: id, state: 'OFFERED' }, data: { state: 'REVOKED' } }); await emitDispatchNotices(tx,id); }); return; }
     const now = new Date();
     if (job.offers.some(o => o.state === 'OFFERED' && o.expiresAt > now)) return;
@@ -132,7 +135,7 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
       await tx.$queryRaw`SELECT id FROM "Order" WHERE id=${job.orderId} FOR UPDATE`;
       await tx.$queryRaw`SELECT id FROM "DispatchJob" WHERE id=${id} FOR UPDATE`;
       const current = await tx.dispatchJob.findUniqueOrThrow({ where: { id }, include: { order: { include: orderInclude } } });
-      if (current.version !== job.version || ['ASSIGNED','FROZEN'].includes(current.state) || current.order.cancellations.length) return;
+      if (current.version !== job.version || ['ASSIGNED','COMPLETED','FROZEN'].includes(current.state) || current.order.cancellations.length) return;
       const expiring = await tx.dispatchOffer.findMany({ where: { jobId: id, state: 'OFFERED', expiresAt: { lte: now } }, select: { id: true } });
       const expired = await tx.dispatchOffer.updateMany({ where: { jobId: id, state: 'OFFERED', expiresAt: { lte: now } }, data: { state: 'EXPIRED' } });
       if (expired.count) await event(tx,id,'OFFERS_EXPIRED',null,{ count: expired.count, offerIds: expiring.map(o => o.id) });
@@ -166,13 +169,16 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
   }
   private async assign(user: Principal, key: unknown, operation: string, body: unknown, offerId: string, jobId: string, proposal: Candidate) {
     return this.mutations.run(user,key,operation,body,async tx => {
+      // Use one rounded trusted DB instant for assignment and acceptance proof;
+      // application clock skew must not invalidate a genuine explicit consent.
+      const [{ acceptedAt }] = await tx.$queryRaw<{acceptedAt:Date}[]>`SELECT transaction_timestamp()::timestamptz(3) AS "acceptedAt"`;
       for (const id of Object.keys(proposal.orderVersions).sort()) await tx.$queryRaw`SELECT id FROM "Order" WHERE id=${id} FOR UPDATE`;
       await tx.$queryRaw`SELECT id FROM "Rider" WHERE id=${proposal.riderId} FOR UPDATE`;
       const offer = await tx.dispatchOffer.findUniqueOrThrow({ where: { id: offerId }, include: { job: { include: { order: { include: orderInclude } } } } });
       const rider = await tx.rider.findUniqueOrThrow({ where: { id: proposal.riderId }, include: { user: true } });
       const policy = await tx.vehiclePolicy.findUniqueOrThrow({ where: { regionId_vehicleType: { regionId: rider.regionId, vehicleType: rider.vehicleType } } });
       const route = await tx.dispatchRoute.findUnique({ where: { riderId: rider.id }, include: { assignments: { where: { active: true } } } });
-      if (offer.state !== 'OFFERED' || offer.expiresAt <= new Date() || ['FROZEN','ASSIGNED'].includes(offer.job.state) || rider.userId !== user.id || !rider.user.isActive || rider.user.role !== 'RIDER' || rider.status !== 'ACTIVE' || !rider.online || !rider.locationConsentAt || !rider.locationAt || Date.now()-rider.locationAt.valueOf() > policy.locationMaxAgeSeconds*1000 || rider.operationVersion !== proposal.riderVersion || policy.version !== proposal.policyVersion || (route?.version ?? 0) !== proposal.routeVersion || route?.isFrozen || (route?.assignments.length ?? 0) >= (rider.maxOrdersOverride ?? policy.maxOrders) || Date.now()-proposal.plan.road.obtainedAt > policy.routeMaxAgeSeconds*1000) throw new ConflictException('Offer, rider, route or policy changed; rematch');
+      if (offer.state !== 'OFFERED' || offer.expiresAt <= new Date() || ['FROZEN','ASSIGNED','COMPLETED'].includes(offer.job.state) || rider.userId !== user.id || !rider.user.isActive || rider.user.role !== 'RIDER' || rider.status !== 'ACTIVE' || !rider.online || !rider.locationConsentAt || !rider.locationAt || Date.now()-rider.locationAt.valueOf() > policy.locationMaxAgeSeconds*1000 || rider.operationVersion !== proposal.riderVersion || policy.version !== proposal.policyVersion || (route?.version ?? 0) !== proposal.routeVersion || route?.isFrozen || (route?.assignments.length ?? 0) >= (rider.maxOrdersOverride ?? policy.maxOrders) || Date.now()-proposal.plan.road.obtainedAt > policy.routeMaxAgeSeconds*1000) throw new ConflictException('Offer, rider, route or policy changed; rematch');
       const activeIds = [...(route?.assignments.map(a => a.orderId) ?? []),offer.job.orderId].sort();
       if (JSON.stringify(activeIds) !== JSON.stringify(Object.keys(proposal.orderVersions).sort())) throw new ConflictException('Batch changed');
       const orders: WorkOrder[] = [];
@@ -186,17 +192,18 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
         }
         orders.push(o);
       }
+      if (await ridersReturningGoods(tx,rider.id)) throw new ConflictException('Rider still holds goods awaiting return');
       const cash = await riderReservedCash(tx,rider.id,orders);
       if (cash > Math.min(policy.maxCashPiasters,rider.cashLimitPiasters ?? 0)) throw new ConflictException('Cash exposure changed');
       if (await tx.dispatchAssignment.count({ where: { orderId: offer.job.orderId, active: true } })) throw new ConflictException('Order already assigned');
-      if (await sandboxRiderGoodsPaid(tx,offer.job.orderId) || await tx.merchantPayment.count({ where: { vendorOrder: { orderId: offer.job.orderId }, OR: [{ paidAt: { not: null } }, { status: { not: 'UNPAID' } }] } })) throw new ConflictException('Custody review required');
+      if (await sandboxRiderGoodsPaid(tx,offer.job.orderId) || await tx.sandboxCustodyEvent.count({where:{orderId:offer.job.orderId}}) || await tx.merchantPayment.count({ where: { vendorOrder: { orderId: offer.job.orderId }, OR: [{ paidAt: { not: null } }, { status: { not: 'UNPAID' } }] } })) throw new ConflictException('Custody review required');
       const saved = await tx.dispatchRoute.upsert({ where: { riderId: rider.id }, create: { riderId: rider.id, plan: JSON.parse(JSON.stringify(proposal.plan)) }, update: { plan: JSON.parse(JSON.stringify(proposal.plan)), version: { increment: 1 } } });
-      await tx.dispatchAssignment.upsert({ where: { orderId: offer.job.orderId }, create: { orderId: offer.job.orderId, routeId: saved.id }, update: { routeId: saved.id, active: true, acceptedAt: new Date() } });
+      await tx.dispatchAssignment.upsert({ where: { orderId: offer.job.orderId }, create: { orderId: offer.job.orderId, routeId: saved.id, acceptedAt }, update: { routeId: saved.id, active: true, acceptedAt } });
       await tx.dispatchOffer.update({ where: { id: offerId }, data: { state: 'ACCEPTED' } });
       await tx.dispatchOffer.updateMany({ where: { jobId, state: 'OFFERED', id: { not: offerId } }, data: { state: 'REVOKED' } });
       await tx.dispatchJob.update({ where: { id: jobId }, data: { state: 'ASSIGNED', version: { increment: 1 } } });
       await emitOrderNotice(tx, offer.job.orderId, 'ORDER_ASSIGNED', `assignment:${offerId}`);
-      await event(tx,jobId,'RIDER_ACCEPTED_ASSIGNMENT',user.id,{ routeId: saved.id, riderId: rider.id, additionalOrder: activeIds.length > 1 });
+      await event(tx,jobId,'RIDER_ACCEPTED_ASSIGNMENT',user.id,{ routeId: saved.id, riderId: rider.id, additionalOrder: activeIds.length > 1 },acceptedAt);
       return { routeId: saved.id, orderId: offer.job.orderId, activeMasterOrderCount: activeIds.length };
     });
   }
@@ -215,7 +222,7 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
       const current = await tx.dispatchJob.findUniqueOrThrow({ where: { id }, include: { order: { include: orderInclude } } }); operational(current.order);
       if (current.order.regionId !== job.regionId) throw new NotFoundException();
       if (current.version !== expectedVersion) throw new ConflictException('Job changed; refresh before offering');
-      if (['ASSIGNED','FROZEN'].includes(current.state)) throw new ConflictException('Job not available');
+      if (['ASSIGNED','COMPLETED','FROZEN'].includes(current.state)) throw new ConflictException('Job not available');
       const policy = await tx.vehiclePolicy.findUniqueOrThrow({ where: { regionId_vehicleType: { regionId: job.regionId, vehicleType: current.order.chosenVehicleType! } } });
       if (policy.version !== plan.policyVersion || !await tx.rider.findFirst({ where: { id: riderId, operationVersion: plan.riderVersion, status: 'ACTIVE', online: true, regionId: job.regionId, vehicleType: current.order.chosenVehicleType!, locationConsentAt: { not: null }, locationAt: { gte: new Date(Date.now() - policy.locationMaxAgeSeconds * 1000) }, user: { isActive: true, role: 'RIDER' } }, select: { id: true } })) throw new ConflictException('Candidate changed; refresh before offering');
       await tx.dispatchOffer.updateMany({ where: { jobId: id, state: 'OFFERED' }, data: { state: 'REVOKED' } });
@@ -227,7 +234,7 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
   async self(user: Principal) {
     const rider = await riderSelf(this.db,user);
     const route = await this.db.dispatchRoute.findUnique({ where: { riderId: rider.id }, include: { assignments: { where: { active: true }, select: { orderId: true, order: { select: { regionId: true, locationConsentAt: true } } } } } });
-    const offers = await this.db.dispatchOffer.findMany({ where: { riderId: rider.id, state: 'OFFERED', expiresAt: { gt: new Date() }, job: { state: { notIn: ['ASSIGNED','FROZEN'] }, order: { cancellations: { none: { status: { in: ['REQUESTED','PROCESSING','DISPUTED'] } } } } } }, select: { id: true, expiresAt: true, scoreSeconds: true, job: { select: { orderId: true } } } });
+    const offers = await this.db.dispatchOffer.findMany({ where: { riderId: rider.id, state: 'OFFERED', expiresAt: { gt: new Date() }, job: { state: { notIn: ['ASSIGNED','COMPLETED','FROZEN'] }, order: { cancellations: { none: { status: { in: ['REQUESTED','PROCESSING','DISPUTED'] } } } } } }, select: { id: true, expiresAt: true, scoreSeconds: true, job: { select: { orderId: true } } } });
     const plan = route?.plan as unknown as Plan | undefined;
     const activeIds = new Set(route?.assignments.map(a => a.orderId));
     const safePlan = !!plan && Array.isArray(plan.stops) && plan.stops.every(s => activeIds.has(s.orderId)) && !!route?.assignments.length && route.assignments.every(a => a.order.regionId === rider.regionId && a.order.locationConsentAt && plan.stops.some(s => s.orderId === a.orderId && s.kind === 'DROPOFF'));
@@ -247,12 +254,12 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
   }
   async riders(user: Principal, regionId: string) {
     await regionAdmin(this.db,user,regionId);
-    const rows = await this.db.rider.findMany({ where: { regionId }, take: 100, include: { dispatchRoute: { select: { isFrozen: true, _count: { select: { assignments: { where: { active: true } } } } } } } });
+    const rows = await this.db.rider.findMany({ where: { regionId }, orderBy: { id: 'asc' }, take: 100, include: { user: { select: { displayName: true } }, dispatchRoute: { select: { isFrozen: true, _count: { select: { assignments: { where: { active: true } } } } } } } });
     const policies = await this.db.vehiclePolicy.findMany({ where: { regionId } });
-    return rows.map(r => {
+    return rows.map(({ user: identity, ...r }) => {
       const age = policies.find(p => p.vehicleType === r.vehicleType)?.locationMaxAgeSeconds ?? 0;
       const locationFresh = !!r.locationConsentAt && !!r.locationAt && Date.now()-r.locationAt.valueOf() <= age*1000;
-      return { ...r, locationFresh, latitude: locationFresh ? r.latitude : null, longitude: locationFresh ? r.longitude : null, activeMasterOrderCount: r.dispatchRoute?._count.assignments ?? 0 };
+      return { ...r, displayName: identity.displayName, locationFresh, latitude: locationFresh ? r.latitude : null, longitude: locationFresh ? r.longitude : null, activeMasterOrderCount: r.dispatchRoute?._count.assignments ?? 0 };
     });
   }
   async tick(user: Principal, regionId: string) { await regionAdmin(this.db,user,regionId); await this.tickSystem(regionId); return { processed: true }; }

@@ -8,6 +8,7 @@ import { PrismaClient } from '@prisma/client';
 import { AppModule } from '../dist/app.module.js';
 import { RoadRouting, GraphHopperProvider } from '../dist/logistics/routing.js';
 import { DispatchService } from '../dist/logistics/dispatch.js';
+import { PrismaService } from '../dist/database/prisma.service.js';
 import { DirectionsRouting } from '../dist/logistics/directions.js';
 import { hashPassword, hashToken } from '../dist/identity/password.js';
 
@@ -99,6 +100,7 @@ describe('Phase 3 road quotes and hybrid multi-master dispatch (mock routing, re
     const o=await order(count);const stored=await db.order.findUniqueOrThrow({where:{id:o.id},include:{quote:true}});
     assert.equal(stored.quote.isMock,true);assert.equal(stored.quote.routeMeters,o.quote.routeMeters);
     assert.equal(stored.deliveryFeePiasters,1000+Math.ceil(o.quote.routeMeters/1000)*200+(count-1)*100);
+    assert.equal((await api(o.buyer,`/orders/${o.id}`)).body.deliveryFeePiasters,stored.deliveryFeePiasters);
     assert.equal(stored.commissionPiasters,Math.floor(stored.deliveryFeePiasters*0.2));assert.equal(stored.productsTotalPiasters,count*100);
     assert.equal((await db.vendorOrder.count({where:{orderId:o.id}})),count);assert.equal((await db.deliveryTrip.count({where:{orderId:o.id}})),0);
     await assert.rejects(db.deliveryQuote.update({where:{id:stored.quoteId},data:{feePiasters:1}}));await assert.rejects(db.order.update({where:{id:o.id},data:{deliveryFeePiasters:1}}));
@@ -129,6 +131,37 @@ describe('Phase 3 road quotes and hybrid multi-master dispatch (mock routing, re
     const updated=(await api(buyer,`/cart/items/${products[0].id}`,'PUT',{qty:2,expectedVersion:c.version})).body;
     assert.equal((await api(buyer,'/orders','POST',{cartVersion:updated.version,destinationText:input.destinationText,destinationLat:30.05,destinationLng:31,quoteId:first.body.id})).status,409);
     assert.equal(await db.order.count({where:{customerId:buyer.id}}),0);
+  });
+  it('rechecks current customer authority after an in-flight road quote before persisting or returning it',async()=>{
+    const buyer=await user(),c=await cart(buyer),key=randomUUID(),input={cartVersion:c.version,vehicleType:'MOTORCYCLE',destinationText:'Synthetic delayed quote',destinationLat:30.05,destinationLng:31,locationConsent:true},original=mock.matrix;let release,entered;const arrived=new Promise(r=>{entered=r;}),waiting=new Promise(r=>{release=r;});
+    mock.matrix=async(...args)=>{const result=await original.apply(mock,args);entered();await waiting;return result;};
+    try{const request=api(buyer,'/quotes','POST',input,key);await arrived;await db.user.update({where:{id:buyer.id},data:{role:'SUPPORT'}});release();const denied=await request;assert.equal(denied.status,403,JSON.stringify(denied.body));assert.equal(await db.deliveryQuote.count({where:{customerId:buyer.id}}),0);assert.equal(await db.mutationReceipt.count({where:{actorId:buyer.id,key}}),0);}
+    finally{release();mock.matrix=original;await db.user.update({where:{id:buyer.id},data:{role:'CUSTOMER'}});}
+  });
+  it('rejects quote grand-total overflow even when goods and delivery are separately supported integer piasters',async()=>{
+    const old=await db.product.findUniqueOrThrow({where:{id:products[0].id}});await policy('MOTORCYCLE',{maxCashPiasters:2147483647});await db.product.update({where:{id:old.id},data:{pricePiasters:2147483000}});
+    try{const buyer=await user(),c=await cart(buyer),key=randomUUID(),input={cartVersion:c.version,vehicleType:'MOTORCYCLE',destinationText:'Synthetic overflow boundary',destinationLat:30.05,destinationLng:31,locationConsent:true};assert.equal((await api(buyer,'/quotes','POST',input,key)).status,409);assert.equal(await db.deliveryQuote.count({where:{customerId:buyer.id}}),0);assert.equal(await db.mutationReceipt.count({where:{actorId:buyer.id,key}}),0);}
+    finally{await db.product.update({where:{id:old.id},data:{pricePiasters:old.pricePiasters}});await policy();}
+  });
+  it('keeps customer synthetic-journey gates closed outside explicit test and disabled-live-routing configuration',async()=>{
+    const buyer=await user(),c=await cart(buyer),input={cartVersion:c.version,vehicleType:'MOTORCYCLE',destinationText:'Synthetic gated preview',destinationLat:30.05,destinationLng:31,locationConsent:true},keys=['CUSTOMER_SANDBOX_JOURNEY_ENABLED','ROUTES_PROVIDER','NODE_ENV','DATABASE_URL'],saved=keys.map(k=>process.env[k]),original=mock.matrix;let calls=0;mock.matrix=async(...args)=>{calls++;return original.apply(mock,args);};
+    try{for(const change of [{CUSTOMER_SANDBOX_JOURNEY_ENABLED:'false'},{NODE_ENV:'production'},{ROUTES_PROVIDER:'graphhopper'},{DATABASE_URL:new URL(saved[3]).href.replace('_test','_dev')}]){Object.assign(process.env,{CUSTOMER_SANDBOX_JOURNEY_ENABLED:'true',ROUTES_PROVIDER:'disabled',NODE_ENV:'test',DATABASE_URL:saved[3]},change);const cap=await api(buyer,'/customer/sandbox-journey/capabilities');assert.equal(cap.status,200);assert.equal(cap.body.quoteEnabled,false);assert.equal(cap.body.checkoutEnabled,false);assert.deepEqual(cap.body.configuredVehicles,[]);assert.equal((await api(buyer,'/customer/sandbox-journey/quotes','POST',input)).status,503);}assert.equal(calls,0);assert.equal((await api(admin,'/customer/sandbox-journey/capabilities')).status,403);assert.equal((await api(null,'/customer/sandbox-journey/capabilities')).status,401);}
+    finally{keys.forEach((k,n)=>{if(saved[n]===undefined)delete process.env[k];else process.env[k]=saved[n];});mock.matrix=original;}
+  });
+  it('previews synthetic server quotes for four configured vehicles and1/4/30 merchants with exact totals and no checkout',async()=>{
+    const saved=[process.env.CUSTOMER_SANDBOX_JOURNEY_ENABLED,process.env.ROUTES_PROVIDER];process.env.CUSTOMER_SANDBOX_JOURNEY_ENABLED='true';process.env.ROUTES_PROVIDER='disabled';
+    try{for(const count of [1,4,30]){const buyer=await user(),c=await cart(buyer,count),cap=await api(buyer,'/customer/sandbox-journey/capabilities');assert.equal(cap.status,200);assert.equal(cap.body.quoteEnabled,true);assert.equal(cap.body.cartVersion,c.version);assert.deepEqual(cap.body.configuredVehicles,['BICYCLE','MOTORCYCLE','TUKTUK','CAR']);for(const vehicleType of cap.body.configuredVehicles){const input={cartVersion:c.version,vehicleType,destinationText:'Synthetic customer preview',destinationLat:30.05,destinationLng:31,locationConsent:true},r=await api(buyer,'/customer/sandbox-journey/quotes','POST',input);assert.equal(r.status,201,JSON.stringify(r));assert.equal(r.body.currency,'EGP');assert.equal(r.body.vendorCount,count);assert.equal(r.body.grandTotalPiasters,r.body.productsTotalPiasters+r.body.deliveryFeePiasters);assert.equal(r.body.isMock,true);assert.equal(r.body.isSandbox,true);assert.equal(r.body.checkoutEnabled,false);assert.equal(r.body.finalCheckoutAvailable,false);assert(!/destination|customerId|fingerprint|consentAt|tariffId|commission/.test(JSON.stringify(r.body)));}assert.equal(await db.order.count({where:{customerId:buyer.id}}),0);}}
+    finally{for(const [n,k]of ['CUSTOMER_SANDBOX_JOURNEY_ENABLED','ROUTES_PROVIDER'].entries()){if(saved[n]===undefined)delete process.env[k];else process.env[k]=saved[n];}}
+  });
+  it('separates synthetic quote commands from ordinary quote keys and refuses nonmock injected road results',async()=>{
+    const saved=[process.env.CUSTOMER_SANDBOX_JOURNEY_ENABLED,process.env.ROUTES_PROVIDER],original=mock.matrix;process.env.CUSTOMER_SANDBOX_JOURNEY_ENABLED='true';process.env.ROUTES_PROVIDER='disabled';
+    try{const buyer=await user(),c=await cart(buyer),input={cartVersion:c.version,vehicleType:'MOTORCYCLE',destinationText:'Synthetic exact quote',destinationLat:30.05,destinationLng:31,locationConsent:true},generalKey=randomUUID();assert.equal((await api(buyer,'/quotes','POST',input,generalKey)).status,201);assert.equal((await api(buyer,'/customer/sandbox-journey/quotes','POST',input,generalKey)).status,409);const key=randomUUID(),first=await api(buyer,'/customer/sandbox-journey/quotes','POST',input,key);assert.equal(first.status,201);mock.mode='fail';assert.deepEqual(await api(buyer,'/customer/sandbox-journey/quotes','POST',input,key),first);mock.mode='ok';mock.matrix=async(...args)=>({...await original.apply(mock,args),isMock:false});const count=await db.deliveryQuote.count({where:{customerId:buyer.id}});assert.equal((await api(buyer,'/customer/sandbox-journey/quotes','POST',input)).status,503);assert.equal(await db.deliveryQuote.count({where:{customerId:buyer.id}}),count);assert.equal((await api(buyer,'/customer/sandbox-journey/quotes','POST',{...input,grandTotalPiasters:1})).status,400);}
+    finally{mock.mode='ok';mock.matrix=original;for(const [n,k]of ['CUSTOMER_SANDBOX_JOURNEY_ENABLED','ROUTES_PROVIDER'].entries()){if(saved[n]===undefined)delete process.env[k];else process.env[k]=saved[n];}}
+  });
+  it('rechecks synthetic customer capability authority after a consistent snapshot',async()=>{
+    const buyer=await user();await cart(buyer);const saved=[process.env.CUSTOMER_SANDBOX_JOURNEY_ENABLED,process.env.ROUTES_PROVIDER];process.env.CUSTOMER_SANDBOX_JOURNEY_ENABLED='true';process.env.ROUTES_PROVIDER='disabled';const service=app.get(PrismaService),original=service.$transaction.bind(service);let release,entered;const arrived=new Promise(r=>{entered=r;}),waiting=new Promise(r=>{release=r;});service.$transaction=async(...args)=>{const v=await original(...args);entered();await waiting;return v;};
+    try{const request=api(buyer,'/customer/sandbox-journey/capabilities');await arrived;await db.user.update({where:{id:buyer.id},data:{role:'SUPPORT'}});release();const denied=await request;assert.equal(denied.status,403);assert.equal(denied.body.configuredVehicles,undefined);}
+    finally{release();service.$transaction=original;await db.user.update({where:{id:buyer.id},data:{role:'CUSTOMER'}});for(const [n,k]of ['CUSTOMER_SANDBOX_JOURNEY_ENABLED','ROUTES_PROVIDER'].entries()){if(saved[n]===undefined)delete process.env[k];else process.env[k]=saved[n];}}
   });
   it('fails safely on missing, stale, failed or production mock routing',async()=>{
     for(const mode of ['missing','stale','fail']) {mock.mode=mode;const result=await quoted(await user());assert.equal(result.q.status,503);}
@@ -273,6 +306,14 @@ describe('Phase 3 road quotes and hybrid multi-master dispatch (mock routing, re
     try {assert.equal((await api(foreignAdmin,`/admin/dispatch/jobs/${job.id}`)).status,404);assert.ok(!(await api(foreignAdmin,`/admin/dispatch/jobs?regionId=${foreignRegion.id}`)).body.some(row=>row.id===job.id));}
     finally{await db.dispatchJob.update({where:{id:job.id},data:{regionId:region.id}});}
   });
+  it('names Riders for region staff and changes the settlement cycle only when asked',async()=>{
+    const r=await rider(),profile=async()=>(await api(admin,`/admin/riders?regionId=${region.id}`)).body.find(row=>row.id===r.id);
+    let row=await profile();assert.equal(row.displayName,prefix);assert.equal(row.settlementCycle,'WEEKLY');assert.equal('user' in row,false);assert.ok(!JSON.stringify(row).includes(r.user.phone));
+    const save=change=>api(admin,'/admin/riders','PUT',{...r.body,...change,expectedVersion:row.operationVersion});
+    assert.equal((await save({settlementCycle:'DAILY'})).status,409);assert.equal((await save({settlementCycle:'MONTHLY'})).status,200);
+    assert.equal((await save({})).status,409);row=await profile();assert.equal(row.settlementCycle,'MONTHLY');assert.equal((await save({})).status,200);assert.equal((await profile()).settlementCycle,'MONTHLY');
+    assert.equal((await api(foreignAdmin,`/admin/riders?regionId=${region.id}`)).status,404);assert.equal((await api(r.user,`/admin/riders?regionId=${region.id}`)).status,403);
+  });
   it('batches multiple master orders only after explicit acceptance and preserves pickup precedence',async()=>{
     const r=await rider();const a=await order(4),b=await order(1,'MOTORCYCLE',30.06);
     assert.equal((await accept(r,await match(a))).status,201);
@@ -404,6 +445,29 @@ describe('Phase 3 road quotes and hybrid multi-master dispatch (mock routing, re
       const race=await Promise.all([accept(b,j2),api(b.user,`/dispatch/offers/${offer.id}/reject`,'POST',{reason:'Concurrent synthetic rejection'})]);
       assert.deepEqual(race.map(r=>r.status).sort(),[201,409]);assert.ok(await db.dispatchAssignment.count({where:{orderId:second.id,active:true}})<=1);
     } finally {if(prior===undefined)delete process.env.CHAT_SANDBOX_ENABLED;else process.env.CHAT_SANDBOX_ENABLED=prior;}
+  });
+
+  it('keeps initial accepted assignment and dispatch evidence on the same database transaction clock',async()=>{
+    const r=await rider(),o=await order(),job=await match(o);assert.equal((await accept(r,job)).status,201);
+    const a=await db.dispatchAssignment.findUniqueOrThrow({where:{orderId:o.id}}),e=await db.dispatchEvent.findFirstOrThrow({where:{jobId:job.id,action:'RIDER_ACCEPTED_ASSIGNMENT'},orderBy:{createdAt:'desc'}});
+    assert.equal(e.createdAt.getTime(),a.acceptedAt.getTime());assert.equal(e.actorId,r.user.id);assert.equal(e.detail.riderId,r.id);assert.equal(e.detail.routeId,a.routeId);
+  });
+  it('keeps reaccepted assignment timestamps bound to genuine evidence and exact replay without weakening custody reads',async()=>{
+    const r=await rider(),o=await order(),job=await match(o);assert.equal((await accept(r,job)).status,201);
+    // Only this unpaid synthetic fixture is closed/reoffered; no operational
+    // reassignment or paid-goods custody transfer endpoint is introduced.
+    await db.dispatchAssignment.update({where:{orderId:o.id},data:{active:false}});
+    const current=await db.dispatchJob.update({where:{id:job.id},data:{state:'ADMIN'}});
+    const offered=await api(admin,`/admin/dispatch/jobs/${job.id}/manual-assign`,'POST',{riderId:r.id,reason:'Synthetic genuine reacceptance',expectedVersion:current.version});assert.equal(offered.status,201,JSON.stringify(offered));
+    const RealDate=globalThis.Date,key=randomUUID(),path=`/dispatch/offers/${offered.body.offerId}/accept`;
+    // Simulate only application no-argument Date being ahead of the trusted DB/engine clock.
+    globalThis.Date=class extends RealDate{constructor(...args){if(args.length)super(...args);else super(RealDate.now()+2000);}};
+    let accepted;try{accepted=await api(r.user,path,'POST',{},key);assert.equal(accepted.status,201,JSON.stringify(accepted));}finally{globalThis.Date=RealDate;}
+    const a=await db.dispatchAssignment.findUniqueOrThrow({where:{orderId:o.id}}),events=await db.dispatchEvent.findMany({where:{jobId:job.id,action:'RIDER_ACCEPTED_ASSIGNMENT'},orderBy:{createdAt:'desc'}});
+    assert.equal(events.length,2);assert.ok(events[0].createdAt>=a.acceptedAt,'genuine reacceptance must not appear older than assignment under application clock skew');assert.equal(events[0].actorId,r.user.id);assert.equal(events[0].detail.routeId,a.routeId);
+    const replay=await api(r.user,path,'POST',{},key);assert.equal(replay.status,201);assert.deepEqual(replay.body,accepted.body);assert.equal((await db.dispatchAssignment.findUniqueOrThrow({where:{orderId:o.id}})).acceptedAt.getTime(),a.acceptedAt.getTime());assert.equal(await db.dispatchEvent.count({where:{jobId:job.id,action:'RIDER_ACCEPTED_ASSIGNMENT'}}),2);
+    const oldFinance=process.env.FINANCE_SANDBOX_ENABLED,oldPickup=process.env.SANDBOX_PICKUP_READS_ENABLED;process.env.FINANCE_SANDBOX_ENABLED='true';process.env.SANDBOX_PICKUP_READS_ENABLED='true';
+    try{const view=await api(r.user,`/rider/orders/${o.id}/sandbox-pickup-readiness`);assert.equal(view.status,200,JSON.stringify(view));assert.ok(view.body.branches.every(b=>!b.holds.includes('ASSIGNMENT_NOT_CURRENT_ACCEPTED')));assert.equal(view.body.pickupEnabled,false);}finally{if(oldFinance===undefined)delete process.env.FINANCE_SANDBOX_ENABLED;else process.env.FINANCE_SANDBOX_ENABLED=oldFinance;if(oldPickup===undefined)delete process.env.SANDBOX_PICKUP_READS_ENABLED;else process.env.SANDBOX_PICKUP_READS_ENABLED=oldPickup;}
   });
 
 });

@@ -7,6 +7,8 @@ export class WebSession {
   #generation = 0;
   actor = null;
   constructor(fetcher = (...args) => fetch(...args)) { this.fetcher = fetcher; }
+  get revision() { return this.#generation; }
+  get authenticated() { return !!this.#token && this.#expires > Date.now() && !!this.actor; }
   clear() { this.#token = null; this.#expires = 0; this.actor = null; this.#generation++; }
   async request(path, { method = 'GET', body, key, public: isPublic = false } = {}) {
     if (!/^[a-zA-Z0-9_/?=&%.-]+$/.test(path) || path.startsWith('/') || path.includes('..') || path.includes('://')) throw new ApiError(0, 'مسار خدمة غير صالح');

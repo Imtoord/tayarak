@@ -1,5 +1,15 @@
-import DispatchDemo from './dispatch-demo';
 import Link from 'next/link';
+import DispatchDemo from './dispatch-demo';
+import { Brand, Icon } from './ui';
+
+const entries = [
+  { href: '/overview', icon: 'overview', title: 'الإدارة والعمليات', text: 'المحتاج تدخّل، التوزيع، والمندوبين' },
+  { href: '/recovery', icon: 'returns', title: 'الإلغاءات والمرتجعات', text: 'البضاعة الراجعة والنزاعات' },
+  { href: '/merchant', icon: 'store', title: 'بوابة المحلات', text: 'تجهيز الطلبات ومرتجعات الفروع' },
+  { href: '/finance', icon: 'ledger', title: 'المراجعة المحاسبية', text: 'ترتيبات البضاعة والقيود التجريبية' },
+];
 export default function Page() {
-  return <main className="shell"><header className="header"><div><div className="eyebrow">TAYARAK / OPERATIONS</div><h1>طيارك<span>غرفة العمليات</span></h1></div><span className="notice">DEMO • بيانات مصطنعة بالكامل</span></header><section className="intro"><div><h2>كل رحلة، قدام عينيك.</h2><p>تابع تجربة مسار متعدد المحلات والعملاء. الحركة والعروض هنا محاكاة محلية، بدون اتصال بعملاء أو أموال.</p></div><div className="pilot">بيئة المعاينة<span>الطلبات الحقيقية غير مفعّلة</span></div></section><nav className="portal-links"><Link href="/operations">دخول الإدارة والعمليات</Link><Link href="/finance">المراجعة المحاسبية التجريبية</Link><Link href="/support">مراجعة البلاغات</Link><Link href="/merchant">دخول المحلات</Link></nav><DispatchDemo /><footer>لا يتم جمع موقع جهازك • لا توجد بيانات شخصية • لا دفع أو تعيينات حقيقية • الخريطة والشوارع مخترعة وليست مسارات طرق أو أسعارًا</footer></main>;
+  return <main className="landing"><header className="landing-hero"><div><Brand /><h1>كل رحلة، قدام عينيك.</h1><p>محلات كتير، مندوب واحد، ومسار واحد واضح من أول استلام لآخر تسليم.</p></div><span className="notice">عرض تجريبي • بيانات مصطنعة بالكامل</span></header>
+    <nav className="entry-grid" aria-label="أقسام البوابة">{entries.map(entry => <Link href={entry.href} key={entry.href}><Icon name={entry.icon} /><strong>{entry.title}</strong><span>{entry.text}</span></Link>)}</nav>
+    <DispatchDemo /><footer>لا يتم جمع موقع جهازك • لا دفع أو تعيينات حقيقية • الخريطة والشوارع مصطنعة وليست مسارات طرق أو أسعارًا</footer></main>;
 }

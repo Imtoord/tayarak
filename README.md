@@ -1,6 +1,6 @@
 # طيارك | Tayarak — Codex Starter Repository
 
-**Status:** main `f880d76` includes Phases 1–3, A1/A2, B1 and B2a/B2b: branded Flutter apps, demo/scoped maps, connected journeys and sandbox chat. Live checkout, transfers, real device GPS and production rollout remain disabled. Continue B2c onward using [durable autonomous tracker](docs/AUTONOMOUS_EXECUTION.md) and [machine state](docs/AUTONOMOUS_EXECUTION_STATE.json).
+**Status:** Latest verified main `3ba1d55` includes owner-merged PR10–29 after Phases1–3, A1/A2 and B1/B2. PR30 onward contain stacked review work for sandbox finance, custody, connected clients and local verification; see the [durable execution tracker](docs/AUTONOMOUS_EXECUTION.md) and [exact current machine state](docs/AUTONOMOUS_EXECUTION_STATE.json). These increments do not mean the master plan is complete. Live checkout, real transfers, real device GPS and production rollout remain disabled.
 
 An Egyptian hyperlocal platform starting in **one configurable markaz** (not hard-coded to a particular city), designed to expand to more centers. One customer checkout may include items from **any number of vendors**: restaurants, pharmacies, groceries, bakeries, and others.
 
@@ -23,6 +23,8 @@ An Egyptian hyperlocal platform starting in **one configurable markaz** (not har
 - Currency: EGP; store money as **integer piasters**, distance as **integer meters**.
 
 ## Quick start
+To see the whole offline demo with synthetic data, run `corepack pnpm demo` after the setup below. The Arabic guide is [docs/RUNBOOK_AR.md](docs/RUNBOOK_AR.md), and [docs/PRELAUNCH_ACCEPTANCE.md](docs/PRELAUNCH_ACCEPTANCE.md) lists what is complete, simulated, missing or reserved for launch.
+
 Requires Node.js 22+, pnpm 10 and PostgreSQL (an existing service or optional Docker). Follow `docs/DATABASE.md` to create the dedicated app login and separate development/test databases first.
 
 ```bash

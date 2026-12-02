@@ -2,12 +2,14 @@ import 'dart:ui' as ui;
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
+import 'package:tayarak_api/returns_screen.dart';
 import 'package:tayarak_api/tayarak_api.dart';
+import 'package:tayarak_api/ui.dart';
 
 import 'connected_customer.dart';
 
-const brandRed = Color(0xFFE60012);
-const ink = Color(0xFF2B2038);
+const brandRed = tayarakRed;
+const ink = tayarakInk;
 
 void main() => runApp(const TayarakCustomer());
 
@@ -20,13 +22,7 @@ class TayarakCustomer extends StatelessWidget {
     locale: const Locale('ar'),
     supportedLocales: const [Locale('ar')],
     localizationsDelegates: GlobalMaterialLocalizations.delegates,
-    theme: ThemeData(
-      useMaterial3: true,
-      fontFamily: 'Cairo',
-      scaffoldBackgroundColor: const Color(0xFFFFFCFA),
-      colorScheme: ColorScheme.fromSeed(seedColor: brandRed, primary: brandRed),
-      textTheme: const TextTheme(bodyMedium: TextStyle(color: ink)),
-    ),
+    theme: tayarakTheme(),
     home: const CustomerHome(),
   );
 }
@@ -34,9 +30,12 @@ class TayarakCustomer extends StatelessWidget {
 // Runtime source rectangles retain the owner's actual art; all actionable UI
 // and Arabic labels are native widgets with semantics, never screenshot buttons.
 class ReferenceArt extends StatefulWidget {
-  const ReferenceArt(this.source, this.rect, {super.key});
+  const ReferenceArt(this.source, this.rect, {super.key, this.fade = false});
   final int source;
   final Rect rect;
+
+  /// Softens the crop's edges into a surrounding colour it nearly matches.
+  final bool fade;
   @override
   State<ReferenceArt> createState() => _ReferenceArtState();
 }
@@ -56,7 +55,7 @@ class _ReferenceArtState extends State<ReferenceArt> {
       future: load(),
       builder: (context, snapshot) => snapshot.hasData
           ? CustomPaint(
-              painter: _ArtPainter(snapshot.data!, widget.rect),
+              painter: _ArtPainter(snapshot.data!, widget.rect, widget.fade),
               size: Size.infinite,
             )
           : const SizedBox.expand(),
@@ -65,165 +64,212 @@ class _ReferenceArtState extends State<ReferenceArt> {
 }
 
 class _ArtPainter extends CustomPainter {
-  _ArtPainter(this.image, this.source);
+  _ArtPainter(this.image, this.source, this.fade);
   final ui.Image image;
   final Rect source;
+  final bool fade;
   @override
   void paint(Canvas canvas, Size size) {
     final fitted = applyBoxFit(BoxFit.contain, source.size, size);
-    canvas.drawImageRect(
-      image,
-      source,
-      Alignment.center.inscribe(fitted.destination, Offset.zero & size),
-      Paint()..filterQuality = FilterQuality.high,
+    final target = Alignment.center.inscribe(
+      fitted.destination,
+      Offset.zero & size,
     );
+    final paint = Paint()..filterQuality = FilterQuality.high;
+    if (!fade) return canvas.drawImageRect(image, source, target, paint);
+    canvas
+      ..saveLayer(target, Paint())
+      ..drawImageRect(image, source, target, paint);
+    for (final (begin, end) in const [
+      (Alignment.centerLeft, Alignment.centerRight),
+      (Alignment.topCenter, Alignment.bottomCenter),
+    ]) {
+      canvas.drawRect(
+        target,
+        Paint()
+          ..blendMode = BlendMode.dstIn
+          ..shader = LinearGradient(
+            begin: begin,
+            end: end,
+            stops: const [0, .07, .93, 1],
+            colors: const [
+              Color(0x00000000),
+              Color(0xFF000000),
+              Color(0xFF000000),
+              Color(0x00000000),
+            ],
+          ).createShader(target),
+      );
+    }
+    canvas.restore();
   }
 
   @override
   bool shouldRepaint(_ArtPainter oldDelegate) =>
-      image != oldDelegate.image || source != oldDelegate.source;
+      image != oldDelegate.image ||
+      source != oldDelegate.source ||
+      fade != oldDelegate.fade;
 }
 
+/// Art, colour and the real vendor category. A null category has no shops yet.
 const categories = [
-  ('مخابز', Color(0xFFFFE5CE), Rect.fromLTWH(450, 686, 114, 92)),
-  ('خضار وفاكهة', Color(0xFFFFE5D8), Rect.fromLTWH(310, 688, 115, 89)),
-  ('سوبر ماركت', Color(0xFFF0F0ED), Rect.fromLTWH(169, 688, 113, 89)),
-  ('توصيل طرود', Color(0xFFFFE3D2), Rect.fromLTWH(26, 688, 115, 91)),
-  ('مطاعم', Color(0xFFFFDBD5), Rect.fromLTWH(311, 839, 113, 91)),
-  ('محلات متنوعة', Color(0xFFFFE3A9), Rect.fromLTWH(169, 838, 112, 92)),
-  ('صيدليات', Color(0xFFD9ECFF), Rect.fromLTWH(27, 838, 113, 91)),
-  ('المزيد', Color(0xFFFFEBEE), Rect.fromLTWH(459, 846, 96, 75)),
+  ('مخابز', Color(0xFFFFE5CE), Rect.fromLTWH(450, 686, 114, 92), 'BAKERY'),
+  (
+    'خضار وفاكهة',
+    Color(0xFFFFE5D8),
+    Rect.fromLTWH(310, 688, 115, 89),
+    'GROCERY',
+  ),
+  (
+    'سوبر ماركت',
+    Color(0xFFF0F0ED),
+    Rect.fromLTWH(169, 688, 113, 89),
+    'GROCERY',
+  ),
+  ('توصيل طرود', Color(0xFFFFE3D2), Rect.fromLTWH(26, 688, 115, 91), null),
+  ('مطاعم', Color(0xFFFFDBD5), Rect.fromLTWH(311, 839, 113, 91), 'RESTAURANT'),
+  (
+    'محلات متنوعة',
+    Color(0xFFFFE3A9),
+    Rect.fromLTWH(169, 838, 112, 92),
+    'OTHER',
+  ),
+  ('صيدليات', Color(0xFFD9ECFF), Rect.fromLTWH(27, 838, 113, 91), null),
+  ('المزيد', Color(0xFFFFEBEE), Rect.fromLTWH(459, 846, 96, 75), 'ALL'),
 ];
 
 class CustomerHome extends StatefulWidget {
-  const CustomerHome({super.key});
+  const CustomerHome({super.key, this.client});
+  final TayarakApi? client;
   @override
   State<CustomerHome> createState() => _CustomerHomeState();
 }
 
 class _CustomerHomeState extends State<CustomerHome> {
-  final api = TayarakApi.configured();
+  late final api = widget.client ?? TayarakApi.configured();
   @override
   void dispose() {
-    api.close();
+    if (widget.client == null) api.close();
     super.dispose();
   }
 
   int tab = 2;
   String query = '';
   String region = 'اختار منطقة التوصيل';
-  void details(String title, [String? message]) => showModalBottomSheet<void>(
-    context: context,
-    showDragHandle: true,
-    builder: (context) => SafeArea(
-      child: Padding(
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(
-              title,
-              style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w900),
-            ),
-            const SizedBox(height: 12),
-            Text(
-              message ?? 'دي معاينة للتصميم. الخدمة لسه مش متاحة للطلب، ومفيش دفع أو شراء حقيقي.',
-              style: const TextStyle(height: 1.9),
-            ),
-            const SizedBox(height: 20),
-            FilledButton(
-              onPressed: () => Navigator.pop(context),
-              child: const Text('تمام'),
-            ),
-          ],
-        ),
-      ),
-    ),
-  );
-  @override
-  Widget build(BuildContext context) => Scaffold(
-    body: SafeArea(
-      bottom: false,
-      child: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 720),
-          child: tab == 2 ? home() : destination(),
-        ),
-      ),
-    ),
-    bottomNavigationBar: SafeArea(
-      child: Container(
-        decoration: const BoxDecoration(
-          color: Colors.white,
-          boxShadow: [BoxShadow(color: Color(0x0F38202A), blurRadius: 24)],
-        ),
-        child: Row(
-          children: List.generate(5, (index) {
-            const labels = ['الأقسام', 'الدعم', 'الرئيسية', 'طلباتي', 'حسابي'];
-            const icons = [
-              Icons.grid_view_rounded,
-              Icons.headset_mic_outlined,
-              Icons.home_rounded,
-              Icons.receipt_long_outlined,
-              Icons.person_outline_rounded,
-            ];
-            final selected = tab == index;
-            return Expanded(
-              child: Semantics(
-                selected: selected,
-                child: InkWell(
-                  onTap: () => setState(() {
-                    tab = index;
-                  }),
-                  borderRadius: BorderRadius.circular(30),
-                  child: Container(
-                    constraints: const BoxConstraints(minHeight: 72),
-                    margin: const EdgeInsets.symmetric(
-                      vertical: 7,
-                      horizontal: 2,
-                    ),
-                    decoration: selected
-                        ? BoxDecoration(
-                            color: brandRed,
-                            borderRadius: BorderRadius.circular(32),
-                            boxShadow: const [
-                              BoxShadow(
-                                color: Color(0x30E60012),
-                                blurRadius: 12,
-                                offset: Offset(0, 4),
-                              ),
-                            ],
-                          )
-                        : null,
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Icon(
-                          icons[index],
-                          color: selected
-                              ? Colors.white
-                              : const Color(0xFF777080),
-                          size: index == 2 ? 32 : 25,
-                        ),
-                        Text(
-                          labels[index],
-                          style: TextStyle(
-                            fontSize: 11,
-                            fontWeight: FontWeight.w800,
-                            color: selected ? Colors.white : ink,
-                          ),
-                        ),
-                      ],
-                    ),
+  void setRegion(String name) {
+    if (mounted) setState(() => region = name);
+  }
+
+  void details(String title, String message, {bool login = false}) =>
+      showModalBottomSheet<void>(
+        context: context,
+        showDragHandle: true,
+        builder: (sheet) => SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  title,
+                  style: const TextStyle(
+                    fontSize: 23,
+                    fontWeight: FontWeight.w900,
                   ),
                 ),
+                const SizedBox(height: 8),
+                Text(message),
+                const SizedBox(height: 20),
+                FilledButton(
+                  onPressed: () {
+                    Navigator.pop(sheet);
+                    if (login) setState(() => tab = 4);
+                  },
+                  child: Text(login ? 'تسجيل الدخول' : 'تمام'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+
+  /// Opens real shops for a signed-in customer; never a pretend catalogue.
+  void openShops(String title, String? category) {
+    if (title == 'صيدليات') {
+      details(
+        title,
+        'شراء الأدوية غير مفعّل. لازم مراجعة صيدلي مرخّص والموافقات القانونية قبل إتاحته.',
+      );
+    } else if (category == null) {
+      details(title, 'الخدمة دي لسه مش متاحة. هتظهر هنا أول ما تتفعّل.');
+    } else if (!api.authenticated) {
+      details(
+        title,
+        'سجّل دخولك علشان تشوف المحلات المتاحة في منطقتك.',
+        login: true,
+      );
+    } else {
+      Navigator.push<void>(
+        context,
+        MaterialPageRoute(
+          builder: (_) => CustomerMarket(
+            api: api,
+            onRegionSelected: setRegion,
+            category: category == 'ALL' ? null : category,
+          ),
+        ),
+      );
+    }
+  }
+
+  Future<void> chooseRegion() async {
+    if (api.authenticated) return openShops('', 'ALL');
+    final selected = await showModalBottomSheet<String>(
+      context: context,
+      showDragHandle: true,
+      builder: (context) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Text(
+                'منطقة التوصيل',
+                style: TextStyle(fontSize: 22, fontWeight: FontWeight.w900),
               ),
-            );
-          }),
+              const Text('مناطق الخدمة الفعلية بتظهر بعد تسجيل الدخول.'),
+              ListTile(
+                leading: const Icon(Icons.science_outlined),
+                title: const Text('منطقة تجريبية'),
+                subtitle: const Text('للمعاينة فقط • مش نطاق خدمة حقيقي'),
+                onTap: () => Navigator.pop(context, 'منطقة تجريبية'),
+              ),
+            ],
+          ),
         ),
       ),
+    );
+    if (selected != null) setRegion(selected);
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    extendBody: true,
+    body: tab == 2
+        ? home()
+        : SafeArea(
+            bottom: false,
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 720),
+                child: destination(),
+              ),
+            ),
+          ),
+    bottomNavigationBar: _HomeBar(
+      selected: tab,
+      onSelected: (index) => setState(() => tab = index),
     ),
   );
 
@@ -231,396 +277,129 @@ class _CustomerHomeState extends State<CustomerHome> {
     final visible = categories
         .where((c) => c.$1.contains(query.trim()))
         .toList();
-    return CustomScrollView(
-      slivers: [
-        SliverToBoxAdapter(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Container(
-                height: 175,
-                decoration: const BoxDecoration(
-                  gradient: LinearGradient(
-                    colors: [Color(0xFFB60010), brandRed],
-                  ),
-                  borderRadius: BorderRadius.vertical(
-                    bottom: Radius.elliptical(300, 28),
-                  ),
+    return ListView(
+      padding: EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom),
+      children: [
+        _HomeHeader(
+          onNotifications: () => api.authenticated
+              ? openNotifications(context, api)
+              : details(
+                  'الإشعارات',
+                  'سجّل دخولك علشان تتابع تحديثات طلباتك.',
+                  login: true,
                 ),
-                child: Stack(
-                  children: [
-                    const Positioned(
-                      right: 50,
-                      left: 50,
-                      top: 21,
-                      height: 119,
-                      child: ReferenceArt(2, Rect.fromLTWH(55, 66, 513, 197)),
+        ),
+        Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 720),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Transform.translate(
+                    offset: const Offset(0, -22),
+                    child: regionPill(),
+                  ),
+                  Transform.translate(
+                    offset: const Offset(0, -10),
+                    child: searchField(),
+                  ),
+                  const SizedBox(height: 6),
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(22),
+                    child: const AspectRatio(
+                      aspectRatio: 555 / 291,
+                      child: ReferenceArt(1, Rect.fromLTWH(20, 364, 555, 291)),
                     ),
-                    Positioned(
-                      left: 6,
-                      top: 12,
-                      child: IconButton(
-                        tooltip: 'الإشعارات',
-                        onPressed: () => details(
-                          'الإشعارات',
-                          'مفيش إشعارات في المعاينة. الإشعارات الحقيقية هتظهر بعد ربط الحساب.',
-                        ),
-                        icon: const Icon(
-                          Icons.notifications_none_rounded,
-                          color: Colors.white,
-                        ),
-                      ),
-                    ),
-                    const Positioned(
-                      bottom: 10,
-                      left: 0,
-                      right: 0,
-                      child: Text(
-                        'معاينة تجريبية • الطلب والدفع غير مفعّلين',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(color: Colors.white, fontSize: 10),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    OutlinedButton(
-                      onPressed: () async {
-                        if (api.authenticated) {
-                          await Navigator.push(
-                            context,
-                            MaterialPageRoute<void>(
-                              builder: (_) => CustomerMarket(
-                                api: api,
-                                onRegionSelected: (name) {
-                                  if (mounted) {
-                                    setState(() {
-                                      region = name;
-                                    });
-                                  }
-                                },
-                              ),
-                            ),
-                          );
-                          return;
-                        }
-                        final selected = await showModalBottomSheet<String>(
-                          context: context,
-                          showDragHandle: true,
-                          builder: (context) => SafeArea(
-                            child: Padding(
-                              padding: const EdgeInsets.all(24),
-                              child: Column(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  const Text(
-                                    'منطقة التوصيل',
-                                    style: TextStyle(
-                                      fontSize: 22,
-                                      fontWeight: FontWeight.bold,
-                                    ),
-                                  ),
-                                  const Text(
-                                    'مناطق الخدمة الفعلية هتظهر بعد ربط الحساب.',
-                                  ),
-                                  ListTile(
-                                    leading: const Icon(Icons.science_outlined),
-                                    title: const Text('منطقة تجريبية'),
-                                    subtitle: const Text(
-                                      'للمعاينة فقط • مش نطاق خدمة حقيقي',
-                                    ),
-                                    onTap: () =>
-                                        Navigator.pop(context, 'منطقة تجريبية'),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                        );
-                        if (selected != null && mounted) {
-                          setState(() {
-                            region = selected;
-                          });
-                        }
-                      },
-                      style: OutlinedButton.styleFrom(
-                        backgroundColor: Colors.white,
-                        side: const BorderSide(color: Color(0xFFE5DFE4)),
-                        padding: const EdgeInsets.all(12),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(22),
-                        ),
-                      ),
-                      child: Row(
-                        children: [
-                          const Icon(Icons.location_on_rounded, size: 28),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: Text(
-                              region,
-                              style: const TextStyle(
-                                color: ink,
-                                fontSize: 14,
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
-                          ),
-                          const Icon(Icons.expand_more),
-                          const SizedBox(width: 18),
-                          const Icon(
-                            Icons.my_location,
-                            color: Color(0xFF6A5E74),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    TextField(
-                      onChanged: (value) => setState(() {
-                        query = value;
-                      }),
-                      decoration: InputDecoration(
-                        hintText: 'بتدور على إيه النهارده؟',
-                        prefixIcon: const Icon(Icons.search_rounded),
-                        filled: true,
-                        fillColor: const Color(0xFFF2EFF5),
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(22),
-                          borderSide: BorderSide.none,
-                        ),
-                        contentPadding: const EdgeInsets.all(14),
-                      ),
-                    ),
-                    const SizedBox(height: 18),
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(22),
-                      child: const AspectRatio(
-                        aspectRatio: 555 / 291,
-                        child: ReferenceArt(
-                          1,
-                          Rect.fromLTWH(20, 364, 555, 291),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 22),
-                    const Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            'يومك أسهل مع طيارك',
-                            style: TextStyle(
-                              fontSize: 19,
-                              fontWeight: FontWeight.w900,
-                            ),
-                          ),
-                        ),
-                        SizedBox(width: 8),
-                        Text(
-                          'خدماتنا',
-                          style: TextStyle(color: brandRed, fontSize: 11),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 10),
-                    LayoutBuilder(
-                      builder: (context, constraints) => Wrap(
-                        spacing: 10,
-                        runSpacing: 10,
+                  ),
+                  heading('يومك أسهل مع طيارك'),
+                  LayoutBuilder(
+                    builder: (context, box) {
+                      final width = (box.maxWidth - 12) / 2;
+                      return Wrap(
+                        spacing: 12,
+                        runSpacing: 12,
                         children: [
                           service(
                             'طلبات المطاعم',
-                            const Rect.fromLTWH(332, 475, 217, 164),
-                            'أكلك المفضل لحد بابك',
-                            constraints.maxWidth,
+                            const Rect.fromLTWH(332, 466, 217, 176),
+                            width,
+                            () => openShops('طلبات المطاعم', 'RESTAURANT'),
                           ),
                           service(
-                            'توصيل طرود',
-                            const Rect.fromLTWH(39, 485, 222, 158),
-                            'من مكان لمكان، بكل عناية',
-                            constraints.maxWidth,
+                            'توصيل طرد',
+                            const Rect.fromLTWH(34, 478, 222, 164),
+                            width,
+                            () => openShops('توصيل طرد', null),
                           ),
                           service(
                             'اطلب أي حاجة',
-                            const Rect.fromLTWH(44, 768, 216, 181),
-                            'احتياجاتك في مكان واحد',
-                            constraints.maxWidth,
+                            const Rect.fromLTWH(44, 762, 216, 187),
+                            width,
+                            () => openShops('اطلب أي حاجة', 'ALL'),
                           ),
                           service(
                             'مشوار شخصي',
-                            const Rect.fromLTWH(330, 766, 220, 185),
-                            'قريبًا • غير متاح حاليًا',
-                            constraints.maxWidth,
+                            const Rect.fromLTWH(334, 762, 222, 187),
+                            width,
+                            () => openShops('مشوار شخصي', null),
                           ),
                         ],
-                      ),
+                      );
+                    },
+                  ),
+                  heading('كل اللي محتاجه'),
+                  if (visible.isEmpty)
+                    Padding(
+                      padding: const EdgeInsets.all(24),
+                      child: Text('مفيش أقسام باسم «$query». جرّب كلمة تانية.'),
                     ),
-                    const SizedBox(height: 24),
-                    const Text(
-                      'كل اللي محتاجه',
-                      style: TextStyle(
-                        fontSize: 19,
-                        fontWeight: FontWeight.w900,
-                      ),
+                  categoryGrid(visible),
+                  const SizedBox(height: 22),
+                  Container(
+                    padding: const EdgeInsets.all(18),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFFFDFDC),
+                      borderRadius: BorderRadius.circular(22),
                     ),
-                    const SizedBox(height: 10),
-                    if (visible.isEmpty)
-                      Padding(
-                        padding: const EdgeInsets.all(24),
-                        child: Text(
-                          'مفيش أقسام باسم «$query». جرّب كلمة تانية.',
-                        ),
-                      ),
-                    LayoutBuilder(
-                      builder: (context, constraints) {
-                        final columns = constraints.maxWidth < 340 ? 3 : 4;
-                        final width =
-                            (constraints.maxWidth - (columns - 1) * 9) /
-                            columns;
-                        return Wrap(
-                          spacing: 9,
-                          runSpacing: 10,
-                          children: visible
-                              .map(
-                                (c) => SizedBox(
-                                  width: width,
-                                  child: Material(
-                                    color: c.$2,
-                                    borderRadius: BorderRadius.circular(19),
-                                    clipBehavior: Clip.antiAlias,
-                                    child: InkWell(
-                                      onTap: () => details(
-                                        c.$1,
-                                        c.$1 == 'صيدليات'
-                                            ? 'شراء الأدوية غير مفعّل. لازم مراجعة صيدلي مرخّص والموافقات القانونية قبل إتاحته.'
-                                            : null,
-                                      ),
-                                      child: Padding(
-                                        padding: const EdgeInsets.fromLTRB(
-                                          5,
-                                          7,
-                                          5,
-                                          10,
-                                        ),
-                                        child: Column(
-                                          children: [
-                                            SizedBox(
-                                              height: width * .77,
-                                              child: ReferenceArt(1, c.$3),
-                                            ),
-                                            const SizedBox(height: 5),
-                                            Text(
-                                              c.$1,
-                                              textAlign: TextAlign.center,
-                                              style: const TextStyle(
-                                                fontSize: 11,
-                                                fontWeight: FontWeight.w900,
-                                              ),
-                                            ),
-                                          ],
-                                        ),
-                                      ),
-                                    ),
-                                  ),
+                    child: const Row(
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'طلباتك، بكل عناية',
+                                style: TextStyle(
+                                  fontSize: 19,
+                                  fontWeight: FontWeight.w900,
                                 ),
-                              )
-                              .toList(),
-                        );
-                      },
-                    ),
-                    const SizedBox(height: 22),
-                    Container(
-                      padding: const EdgeInsets.all(18),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFFFECE7),
-                        borderRadius: BorderRadius.circular(21),
-                      ),
-                      child: const Row(
-                        children: [
-                          Icon(Icons.timer_outlined, color: brandRed, size: 38),
-                          SizedBox(width: 14),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  'طلباتك، بكل عناية',
-                                  style: TextStyle(
-                                    fontSize: 18,
-                                    fontWeight: FontWeight.w900,
-                                  ),
-                                ),
-                                Text(
-                                  'السعر ووقت الوصول هيظهروا قبل تأكيد الطلب.',
-                                  style: TextStyle(fontSize: 11),
-                                ),
-                              ],
-                            ),
+                              ),
+                              Text(
+                                'السعر ووقت الوصول بيظهروا قبل تأكيد الطلب.',
+                              ),
+                            ],
                           ),
-                        ],
-                      ),
-                    ),
-                    const Padding(
-                      padding: EdgeInsets.symmetric(vertical: 20),
-                      child: Text(
-                        'تصميم تجريبي • مفيش محلات أو أسعار حقيقية',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          fontSize: 10,
-                          color: Color(0xFF6D6273),
                         ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget service(String title, Rect artwork, String subtitle, double width) =>
-      SizedBox(
-        width: (width - 10) / 2,
-        child: Material(
-          color: Colors.white,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(19),
-            side: const BorderSide(color: Color(0xFFF1DCD9)),
-          ),
-          child: InkWell(
-            borderRadius: BorderRadius.circular(19),
-            onTap: () => details(title),
-            child: Padding(
-              padding: const EdgeInsets.all(13),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  SizedBox(
-                    height: 85,
-                    width: double.infinity,
-                    child: ReferenceArt(2, artwork),
-                  ),
-                  const SizedBox(height: 9),
-                  Text(
-                    title,
-                    style: const TextStyle(
-                      fontWeight: FontWeight.w900,
-                      fontSize: 14,
+                        SizedBox(width: 12),
+                        SizedBox(
+                          width: 96,
+                          height: 78,
+                          child: ReferenceArt(
+                            1,
+                            Rect.fromLTWH(58, 996, 150, 100),
+                          ),
+                        ),
+                      ],
                     ),
                   ),
-                  const SizedBox(height: 3),
-                  Text(
-                    subtitle,
-                    style: const TextStyle(
-                      color: Color(0xFF796B7B),
-                      fontSize: 10,
+                  const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 20),
+                    child: Text(
+                      'نسخة تجريبية • الطلب والدفع الحقيقي غير مفعّلين',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(color: tayarakMuted, fontSize: 13),
                     ),
                   ),
                 ],
@@ -628,60 +407,457 @@ class _CustomerHomeState extends State<CustomerHome> {
             ),
           ),
         ),
-      );
+      ],
+    );
+  }
 
-  Widget destination() {
-    if (tab == 4) {
-      return CustomerAccount(
-        api: api,
-        onRegionSelected: (name) {
-          if (mounted) {
-            setState(() {
-              region = name;
-            });
-          }
+  Widget heading(String title) => Padding(
+    padding: const EdgeInsets.only(top: 24, bottom: 12),
+    child: Semantics(
+      header: true,
+      child: Text(
+        title,
+        style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w900),
+      ),
+    ),
+  );
+
+  Widget regionPill() => Material(
+    color: Colors.white,
+    elevation: 3,
+    shadowColor: const Color(0x44503038),
+    shape: const StadiumBorder(),
+    clipBehavior: Clip.antiAlias,
+    child: InkWell(
+      onTap: chooseRegion,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+        child: Row(
+          children: [
+            const Icon(Icons.my_location, color: Color(0xFF6A5E74)),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.end,
+                children: [
+                  const Icon(Icons.expand_more, color: brandRed),
+                  const SizedBox(width: 6),
+                  Flexible(
+                    child: Text(
+                      region,
+                      style: const TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 10),
+            const Icon(Icons.location_on, color: brandRed, size: 28),
+          ],
+        ),
+      ),
+    ),
+  );
+
+  Widget searchField() => TextField(
+    onChanged: (value) => setState(() => query = value),
+    textInputAction: TextInputAction.search,
+    decoration: InputDecoration(
+      hintText: 'ابحث عن قسم…',
+      prefixIcon: const Icon(Icons.search_rounded, size: 28),
+      fillColor: const Color(0xFFF1EFF6),
+      enabledBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(30),
+        borderSide: BorderSide.none,
+      ),
+      border: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(30),
+        borderSide: BorderSide.none,
+      ),
+    ),
+  );
+
+  Widget categoryGrid(List<(String, Color, Rect, String?)> visible) =>
+      LayoutBuilder(
+        builder: (context, box) {
+          // Larger text needs fewer columns, not clipped labels.
+          final scale = MediaQuery.textScalerOf(context).scale(1);
+          final columns = scale > 1.4
+              ? 2
+              : box.maxWidth < 340
+              ? 3
+              : 4;
+          final width = (box.maxWidth - (columns - 1) * 10) / columns;
+          return Wrap(
+            spacing: 10,
+            runSpacing: 10,
+            children: [
+              for (final c in visible)
+                SizedBox(
+                  width: width,
+                  child: Material(
+                    color: c.$2,
+                    borderRadius: BorderRadius.circular(20),
+                    clipBehavior: Clip.antiAlias,
+                    child: InkWell(
+                      onTap: () => openShops(c.$1, c.$4),
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(5, 8, 5, 10),
+                        child: Column(
+                          children: [
+                            SizedBox(
+                              height: (width * .72).clamp(48.0, 110.0),
+                              child: ReferenceArt(1, c.$3, fade: true),
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              c.$1,
+                              textAlign: TextAlign.center,
+                              style: const TextStyle(
+                                fontSize: 12.5,
+                                height: 1.4,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          );
         },
       );
+
+  Widget service(
+    String title,
+    Rect artwork,
+    double width,
+    VoidCallback onTap,
+  ) => SizedBox(
+    width: width,
+    child: Material(
+      color: const Color(0xFFFFF8F7),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(22),
+        side: const BorderSide(color: brandRed, width: 1.4),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            SizedBox(
+              height: (width * .66).clamp(90.0, 190.0),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(10, 10, 10, 2),
+                child: ReferenceArt(2, artwork, fade: true),
+              ),
+            ),
+            ClipPath(
+              clipper: const _WaveTop(),
+              child: ColoredBox(
+                color: brandRed,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(8, 18, 8, 12),
+                  child: Text(
+                    title,
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 16.5,
+                      height: 1.4,
+                      fontWeight: FontWeight.w900,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+
+  Widget destination() {
+    final bottom = MediaQuery.paddingOf(context).bottom;
+    if (tab == 4) {
+      return CustomerAccount(api: api, onRegionSelected: setRegion);
     }
-    if (tab == 3 && api.authenticated) {
-      return CustomerOrders(api: api);
-    }
-    const titles = ['الأقسام', 'الدعم', '', 'طلباتي', 'حسابي'];
+    if (tab == 3 && api.authenticated) return CustomerOrders(api: api);
     return ListView(
-      padding: const EdgeInsets.all(24),
+      padding: EdgeInsets.fromLTRB(16, 22, 16, 16 + bottom),
       children: [
         Text(
-          titles[tab],
-          style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w900),
+          const ['كل الأقسام', 'إزاي نساعدك؟', '', 'متابعة الطلبات'][tab],
+          style: const TextStyle(fontSize: 25, fontWeight: FontWeight.w900),
         ),
-        const SizedBox(height: 24),
+        const SizedBox(height: 14),
         if (tab == 0)
-          ...categories.map(
-            (c) => ListTile(
-              title: Text(c.$1),
-              trailing: const Icon(Icons.chevron_left),
-              onTap: () => details(c.$1),
+          categoryGrid(categories)
+        else if (tab == 3)
+          EmptyState(
+            icon: Icons.receipt_long_outlined,
+            title: 'لسه مفيش طلبات',
+            message: 'سجّل دخولك علشان تتابع طلباتك خطوة بخطوة.',
+            action: FilledButton(
+              onPressed: () => setState(() => tab = 4),
+              child: const Text('تسجيل الدخول'),
             ),
           )
         else ...[
-          const Icon(Icons.hourglass_empty_rounded, color: brandRed, size: 64),
-          const SizedBox(height: 20),
-          Text(
-            tab == 3
-                ? 'لسه مفيش طلبات'
-                : tab == 4
-                ? 'أهلاً بيك في طيارك'
-                : 'إحنا هنا علشانك',
-            textAlign: TextAlign.center,
-            style: const TextStyle(fontSize: 21, fontWeight: FontWeight.bold),
-          ),
-          const SizedBox(height: 12),
-          const Text(
-            'دي معاينة. تسجيل الدخول والدعم والطلبات الفعلية هيتاحوا بعد ربط الخدمة.',
-            textAlign: TextAlign.center,
+          if (api.authenticated)
+            LinkTile(
+              icon: Icons.assignment_return_outlined,
+              title: 'المرتجعات والبلاغات',
+              subtitle: 'تابع رد المحل والإدارة',
+              onTap: () => Navigator.push(
+                context,
+                MaterialPageRoute<void>(
+                  builder: (_) => ReturnsScreen(api: api),
+                ),
+              ),
+            ),
+          for (final topic in _help)
+            Card(
+              clipBehavior: Clip.antiAlias,
+              child: ExpansionTile(
+                shape: const Border(),
+                title: Text(
+                  topic.$1,
+                  style: const TextStyle(
+                    fontSize: 15.5,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                children: [Text(topic.$2)],
+              ),
+            ),
+          const Notice(
+            'خدمة العملاء المباشرة لسه مش متاحة في النسخة التجريبية.',
+            tone: Tone.info,
           ),
         ],
       ],
     );
   }
+}
+
+const _help = [
+  (
+    'عايز ألغي طلبي',
+    'افتح «طلباتي» واختار «طلب إلغاء الطلب بالكامل». الإلغاء بيشمل كل المحلات، والإدارة بتراجع اللي اتجهز أو اتسلم للمندوب.',
+  ),
+  (
+    'المنتج وصل تالف أو ناقص',
+    'افتح تفاصيل الطلب بعد التسليم واختار «بلّغ عن مشكلة». هتختار المحل والمنتج، والفرع هيرد عليك. لو رفض تقدر تعترض للإدارة.',
+  ),
+  (
+    'إزاي أكلم المحل أو المندوب؟',
+    'من تفاصيل الطلب. محادثة المندوب بتفتح بعد ما يقبل الطلب.',
+  ),
+  (
+    'سعر التوصيل بيتحسب إزاي؟',
+    'السعر بيطلع من عنوانك والمحلات ووسيلة التوصيل، وبيظهر لك قبل أي تأكيد.',
+  ),
+];
+
+class _HomeHeader extends StatelessWidget {
+  const _HomeHeader({required this.onNotifications});
+  final VoidCallback onNotifications;
+  @override
+  Widget build(BuildContext context) {
+    final top = MediaQuery.paddingOf(context).top;
+    return SizedBox(
+      height: 166 + top,
+      child: CustomPaint(
+        painter: const _HeaderPainter(),
+        child: Padding(
+          padding: EdgeInsets.only(top: top),
+          child: Stack(
+            children: [
+              const Positioned(
+                left: 58,
+                right: 12,
+                top: 2,
+                height: 124,
+                child: ReferenceArt(
+                  2,
+                  Rect.fromLTWH(70, 62, 500, 172),
+                  fade: true,
+                ),
+              ),
+              Positioned(
+                left: 8,
+                top: 10,
+                child: IconButton(
+                  tooltip: 'الإشعارات',
+                  onPressed: onNotifications,
+                  icon: const Icon(
+                    Icons.notifications,
+                    color: Colors.white,
+                    size: 30,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _HeaderPainter extends CustomPainter {
+  const _HeaderPainter();
+  Path curve(Size size, double edge, double dip) => Path()
+    ..lineTo(0, size.height - edge)
+    ..quadraticBezierTo(
+      size.width / 2,
+      size.height + dip,
+      size.width,
+      size.height - edge,
+    )
+    ..lineTo(size.width, 0)
+    ..close();
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas
+      ..drawPath(curve(size, 22, 22), Paint()..color = const Color(0xFFFFC9C9))
+      ..drawPath(
+        curve(size, 36, 24),
+        Paint()
+          ..shader = const LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [Color(0xFFD9000F), brandRed],
+          ).createShader(Offset.zero & size),
+      );
+  }
+
+  @override
+  bool shouldRepaint(_HeaderPainter oldDelegate) => false;
+}
+
+class _WaveTop extends CustomClipper<Path> {
+  const _WaveTop();
+  @override
+  Path getClip(Size size) => Path()
+    ..moveTo(0, 8)
+    ..quadraticBezierTo(size.width * .25, -4, size.width * .52, 5)
+    ..quadraticBezierTo(size.width * .8, 13, size.width, 3)
+    ..lineTo(size.width, size.height)
+    ..lineTo(0, size.height)
+    ..close();
+  @override
+  bool shouldReclip(_WaveTop oldClipper) => false;
+}
+
+class _HomeBar extends StatelessWidget {
+  const _HomeBar({required this.selected, required this.onSelected});
+  final int selected;
+  final ValueChanged<int> onSelected;
+  static const items = [
+    ('الأقسام', Icons.grid_view_rounded),
+    ('الدعم', Icons.headset_mic_outlined),
+    ('الرئيسية', Icons.home_rounded),
+    ('طلباتي', Icons.receipt_long_outlined),
+    ('حسابي', Icons.person_outline_rounded),
+  ];
+  @override
+  Widget build(BuildContext context) => SizedBox(
+    height: 92 + MediaQuery.paddingOf(context).bottom,
+    child: Stack(
+      children: [
+        const Positioned.fill(
+          top: 20,
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              color: Colors.white,
+              boxShadow: [BoxShadow(color: Color(0x1F38202A), blurRadius: 20)],
+            ),
+          ),
+        ),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            for (final (index, item) in items.indexed)
+              Expanded(
+                child: Semantics(
+                  button: true,
+                  selected: selected == index,
+                  child: index == 2 ? home(item) : plain(index, item),
+                ),
+              ),
+          ],
+        ),
+      ],
+    ),
+  );
+  Widget home((String, IconData) item) => Center(
+    child: Material(
+      color: brandRed,
+      elevation: 5,
+      shadowColor: const Color(0x88E60012),
+      shape: const CircleBorder(
+        side: BorderSide(color: Colors.white, width: 4),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: () => onSelected(2),
+        child: SizedBox.square(
+          dimension: 84,
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(item.$2, color: Colors.white, size: 36),
+              label(item.$1, Colors.white),
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
+  Widget plain(int index, (String, IconData) item) {
+    final color = selected == index ? brandRed : const Color(0xFF655B6C);
+    return Padding(
+      padding: const EdgeInsets.only(top: 22),
+      child: InkWell(
+        onTap: () => onSelected(index),
+        borderRadius: BorderRadius.circular(20),
+        child: SizedBox(
+          height: 66,
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(item.$2, color: color, size: 27),
+              label(item.$1, selected == index ? brandRed : ink),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  // The bar has a fixed height, so labels shrink instead of overflowing it.
+  Widget label(String value, Color color) => SizedBox(
+    height: 22,
+    child: FittedBox(
+      fit: BoxFit.scaleDown,
+      child: Text(
+        value,
+        style: TextStyle(
+          color: color,
+          fontSize: 12.5,
+          fontWeight: FontWeight.w800,
+        ),
+      ),
+    ),
+  );
 }

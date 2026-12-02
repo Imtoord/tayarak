@@ -1,12 +1,15 @@
 import { Prisma } from '@prisma/client';
 
-export type OrderNoticeKind = 'ORDER_CREATED' | 'ORDER_CANCELLATION' | 'VENDOR_STATUS' | 'VENDOR_READY' | 'ORDER_ASSIGNED';
+export type OrderNoticeKind = 'ORDER_CREATED' | 'ORDER_CANCELLATION' | 'VENDOR_STATUS' | 'VENDOR_READY' | 'ORDER_ASSIGNED' | 'SANDBOX_MERCHANT_DECLARED' | 'SANDBOX_RIDER_ACKNOWLEDGED' | 'RETURN_UPDATED';
 export const orderNoticeTitles: Record<OrderNoticeKind, string> = {
   ORDER_CREATED: 'طلب تجريبي جديد اتسجل',
   ORDER_ASSIGNED: 'مندوب قبل طلب تجريبي',
   ORDER_CANCELLATION: 'في طلب إلغاء للطلب بالكامل • محتاج متابعة',
+  RETURN_UPDATED: 'في تحديث على مرتجع فرع • مش تأكيد استرداد فلوس',
   VENDOR_STATUS: 'في تحديث في تجهيز طلب',
   VENDOR_READY: 'في تحديث جاهزية لمحل في طلب',
+  SANDBOX_MERCHANT_DECLARED: 'اتسجل إعلان تسليم تجريبي من التاجر • راجع سجل الفرع',
+  SANDBOX_RIDER_ACKNOWLEDGED: 'اتسجل تأكيد استلام تجريبي من المندوب • مش تسليم للعميل',
 };
 
 export async function emitOrderNotice(tx: Prisma.TransactionClient, orderId: string, kind: OrderNoticeKind, event: string, vendorOrderId?: string) {
@@ -24,5 +27,11 @@ export async function emitOrderNotice(tx: Prisma.TransactionClient, orderId: str
   for (const child of order.vendorOrders) for (const recipientId of byBranch.get(child.branchId) ?? []) rows.push({ orderId, kind, channel: child.id, recipientId, messageId: `event:${event}:vendor:${child.id}` });
   const assignment = await tx.dispatchAssignment.findFirst({ where: { orderId, active: true, route: { rider: { user: { isActive: true, role: 'RIDER' } } } }, select: { route: { select: { rider: { select: { userId: true } } } } } });
   if (assignment) rows.push({ orderId, kind, channel: 'route', recipientId: assignment.route.rider.userId, messageId: `event:${event}:rider` });
+  // A released master has no active assignment, but its original Rider still
+  // holds the goods and needs the next step.
+  if (kind === 'RETURN_UPDATED' && vendorOrderId) {
+    const held = await tx.sandboxReturnCase.findFirst({ where: { orderId, vendorOrderId, riderUser: { isActive: true, role: 'RIDER' } }, select: { riderUserId: true } });
+    if (held?.riderUserId) rows.push({ orderId, kind, channel: 'return', recipientId: held.riderUserId, messageId: `event:${event}:return-rider` });
+  }
   for (let offset = 0; offset < rows.length; offset += 200) await tx.chatNotice.createMany({ data: rows.slice(offset, offset + 200), skipDuplicates: true });
 }

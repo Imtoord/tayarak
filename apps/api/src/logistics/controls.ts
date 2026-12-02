@@ -66,14 +66,16 @@ export class LogisticsControls {
     });
   }
   async rider(user: Principal, key: unknown, body: unknown) {
-    const input = object(body, ['userId','regionId','vehicleType','status','capacityWeightGrams','capacityVolumeCm3','cargoClasses','maxOrdersOverride','cashLimitPiasters','expectedVersion','reason']);
+    const input = object(body, ['userId','regionId','vehicleType','status','capacityWeightGrams','capacityVolumeCm3','cargoClasses','maxOrdersOverride','cashLimitPiasters','settlementCycle','expectedVersion','reason']);
     const userId = text(input.userId,'userId',64), regionId = text(input.regionId,'regionId',64), kind = vehicle(input.vehicleType);
     await regionAdmin(this.db, user, regionId);
     const old = await this.db.rider.findUnique({ where: { userId } });
     if (old) await regionAdmin(this.db, user, old.regionId);
     const version = integer(input.expectedVersion,'expectedVersion'); const reason = text(input.reason,'reason',500);
     if (!['ACTIVE','INACTIVE','SUSPENDED'].includes(String(input.status))) throw new ConflictException('Invalid rider status');
-    const data = { regionId, vehicleType: kind, status: input.status as 'ACTIVE'|'INACTIVE'|'SUSPENDED', capacityWeightGrams: integer(input.capacityWeightGrams,'capacityWeightGrams',1), capacityVolumeCm3: integer(input.capacityVolumeCm3,'capacityVolumeCm3',1), cargoClasses: tags(input.cargoClasses), maxOrdersOverride: input.maxOrdersOverride === null ? null : integer(input.maxOrdersOverride,'maxOrdersOverride',1), cashLimitPiasters: integer(input.cashLimitPiasters,'cashLimitPiasters') };
+    // Omitted keeps the current cycle. Closed statements are never recalculated.
+    if (input.settlementCycle !== undefined && input.settlementCycle !== 'WEEKLY' && input.settlementCycle !== 'MONTHLY') throw new ConflictException('Invalid settlement cycle');
+    const data = { regionId, vehicleType: kind, status: input.status as 'ACTIVE'|'INACTIVE'|'SUSPENDED', capacityWeightGrams: integer(input.capacityWeightGrams,'capacityWeightGrams',1), capacityVolumeCm3: integer(input.capacityVolumeCm3,'capacityVolumeCm3',1), cargoClasses: tags(input.cargoClasses), maxOrdersOverride: input.maxOrdersOverride === null ? null : integer(input.maxOrdersOverride,'maxOrdersOverride',1), cashLimitPiasters: integer(input.cashLimitPiasters,'cashLimitPiasters'), ...(input.settlementCycle === undefined ? {} : { settlementCycle: input.settlementCycle as 'WEEKLY'|'MONTHLY' }) };
     return this.mutations.run(user, key, `rider:${userId}:settings`, body, async tx => {
       await regionAdmin(tx,user,regionId);
       const current = await tx.rider.findUnique({ where: { userId } });

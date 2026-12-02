@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
+import 'package:tayarak_api/ui.dart';
 
 import 'simulation.dart';
 import 'connected_rider.dart';
@@ -20,14 +21,7 @@ class RiderApp extends StatelessWidget {
     locale: const Locale('ar'),
     supportedLocales: const [Locale('ar')],
     localizationsDelegates: GlobalMaterialLocalizations.delegates,
-    theme: ThemeData(
-      useMaterial3: true,
-      fontFamily: 'Cairo',
-      colorScheme: ColorScheme.fromSeed(
-        seedColor: const Color(0xFFE60012),
-        primary: const Color(0xFFE60012),
-      ),
-    ),
+    theme: tayarakTheme(),
     home: const RiderDemo(),
   );
 }
@@ -287,7 +281,7 @@ class _RiderDemoState extends State<RiderDemo> {
                       ),
                     ),
                   ),
-                  const SizedBox(height: 10),
+                  const SizedBox(height: 14),
                   Text(
                     model.frozen
                         ? 'المسار متوقف للمراجعة بعد طلب الإلغاء • باقي الطلبات محفوظة'
@@ -300,6 +294,7 @@ class _RiderDemoState extends State<RiderDemo> {
                   ),
                   Wrap(
                     spacing: 8,
+                    runSpacing: 8,
                     children: [
                       FilledButton.icon(
                         onPressed: model.frozen ? null : model.toggleRun,
@@ -376,6 +371,7 @@ class _RiderDemoState extends State<RiderDemo> {
                   ),
                   Wrap(
                     spacing: 8,
+                    runSpacing: 8,
                     children: [
                       OutlinedButton(
                         onPressed: model.toggleOffline,

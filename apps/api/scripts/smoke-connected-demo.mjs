@@ -35,8 +35,16 @@ try {
     const me = await request(role, 'auth/me'); assert.equal(me.role, role.toUpperCase());
   }
   await request('admin',`finance/arrangements?regionId=${meta.regionId}`,'GET',undefined,undefined,503);
+  for (const role of ['rider','merchant']) {
+    assert.deepEqual(await request(role,'custody-capabilities'), {
+      protocolVersion:1,isSandboxOnly:true,role:role.toUpperCase(),historyEnabled:false,
+      merchantDeclarationEnabled:false,riderAcknowledgementEnabled:false,
+      realCustodyEnabled:false,financialMovement:false,providerRequestSent:false,
+    });
+  }
   await request('customer','finance/arrangements/disabled-claims/claims','GET',undefined,undefined,503);
   await request('rider','finance/rider/arrangements','GET',undefined,undefined,503);
+  await request('rider','rider/custody-history-targets','GET',undefined,undefined,503);
   await request('merchant','finance/claims/disabled-claim/acknowledgement','POST',{},undefined,503);
   await request('rider','finance/claims/disabled-claim/acknowledgement','POST',{},undefined,503);
   await request('admin','finance/claims/disabled-claim/acknowledgement','POST',{},undefined,503);
@@ -44,10 +52,45 @@ try {
   await request('admin','finance/arrangements/disabled-intent/instructions','POST',{},undefined,503);
   await request('admin','finance/instructions/disabled-instruction/review','POST',{},undefined,503);
   await request('admin','finance/instructions/disabled-instruction/start-attempt','POST',{},undefined,503);
+  await request('admin','finance/attempts/disabled-attempt/observations','GET',undefined,undefined,503);
+  await request('admin','finance/attempts/disabled-attempt/observations','POST',{},undefined,503);
+  await request('admin','finance/attempts/disabled-attempt/posting-assessment','GET',undefined,undefined,503);
+  await request('admin','finance/attempts/disabled-attempt/sandbox-completion','POST',{},undefined,503);
+  await request('admin','finance/arrangements/disabled-intent/review-history','GET',undefined,undefined,503);
+  await request('admin','finance/arrangements/disabled-intent/review-history','POST',{},undefined,503);
+  await request('merchant','finance/beneficiary/attempts?vendorOrderId=disabled-vendor','GET',undefined,undefined,503);
+  await request('rider','finance/beneficiary/attempts','GET',undefined,undefined,503);
+  await request('merchant','finance/beneficiary/attempts/disabled-attempt','GET',undefined,undefined,503);
+  await request('rider','finance/beneficiary/attempts/disabled-attempt/acknowledgement','POST',{},undefined,503);
   await request('admin','finance/claims/disabled-claim/sandbox-confirmation','POST',{},undefined,503);
   await request('customer','finance/arrangements/disabled-claims/claims','POST',{},undefined,503);
   const orders = await request('customer', 'orders?limit=20'); assert.equal(orders.items.length, 1); const order = orders.items[0]; assert.equal(order.isSandbox, true);
+  await request('rider',`rider/orders/${order.id}/sandbox-pickup-readiness`,'GET',undefined,undefined,503);
+  await request('rider',`rider/orders/${order.id}/sandbox-delivery`,'GET',undefined,undefined,503);
+  await request('customer',`customer/orders/${order.id}/sandbox-delivery`,'GET',undefined,undefined,503);
+  await request('rider',`rider/orders/${order.id}/sandbox-delivery-declaration`,'POST',{},undefined,503);
+  await request('customer',`customer/orders/${order.id}/sandbox-delivery-acknowledgement`,'POST',{},undefined,503);
+  await request('rider',`rider/orders/${order.id}/sandbox-delivery-completion`,'GET',undefined,undefined,503);
+  await request('customer',`customer/orders/${order.id}/sandbox-delivery-completion`,'GET',undefined,undefined,503);
+  await request('customer',`customer/orders/${order.id}/sandbox-delivery-completion`,'POST',{},undefined,503);
+  for (const role of ['customer','rider']) { const caps=await request(role,'delivery-capabilities');assert.equal(caps.historyEnabled,false);assert.equal(caps.completionHistoryEnabled,false);assert.equal(caps.riderDeclarationEnabled,false);assert.equal(caps.customerCompletionEnabled,false);assert.equal(caps.physicalDeliveryVerified,false);assert.equal(caps.financialMovement,false); }
+  await request('rider','rider/delivery-history-targets','GET',undefined,undefined,503);
   const suborders = await request('merchant', 'vendor-orders?limit=20'); assert.equal(suborders.items.length, 1); const child = suborders.items[0];
+  await request('rider',`rider/vendor-orders/${child.id}/sandbox-custody`,'GET',undefined,undefined,503);
+  await request('merchant',`vendor-orders/${child.id}/sandbox-custody`,'GET',undefined,undefined,503);
+  await request('rider',`rider/vendor-orders/${child.id}/sandbox-pickup-acknowledgement`,'GET',undefined,undefined,503);
+  await request('rider',`rider/vendor-orders/${child.id}/sandbox-pickup-acknowledgement`,'POST',{},undefined,503);
+  await request('merchant',`vendor-orders/${child.id}/sandbox-custody-declaration`,'GET',undefined,undefined,503);
+  await request('merchant',`vendor-orders/${child.id}/sandbox-custody-declaration`,'POST',{},undefined,503);
+  let previewCart=await request('customer','cart');const previewProducts=await request('customer',`branches/${child.branchId}/products`);assert.ok(previewCart.id&&previewProducts.length);
+  previewCart=await request('customer',`cart/items/${previewProducts[0].id}`,'PUT',{qty:1,expectedVersion:previewCart.version});
+  const capabilities=await request('customer','customer/sandbox-journey/capabilities');assert.equal(capabilities.isSandbox,true);assert.equal(capabilities.quoteEnabled,true);assert.equal(capabilities.checkoutEnabled,false);assert.equal(capabilities.sandboxCheckoutEnabled,false);assert.equal(capabilities.cartVersion,previewCart.version);assert.deepEqual(capabilities.configuredVehicles,['MOTORCYCLE']);
+  const previewBody={cartVersion:previewCart.version,vehicleType:'MOTORCYCLE',destinationText:'نقطة مصطنعة لعرض السعر فقط',destinationLat:27.01,destinationLng:31.01,locationConsent:true},previewKey=randomUUID(),preview=await request('customer','customer/sandbox-journey/quotes','POST',previewBody,previewKey,201);
+  assert.equal(preview.isMock,true);assert.equal(preview.isSandbox,true);assert.equal(preview.currency,'EGP');assert.equal(preview.grandTotalPiasters,preview.productsTotalPiasters+preview.deliveryFeePiasters);assert.equal(preview.checkoutEnabled,false);assert.equal(preview.finalCheckoutAvailable,false);
+  assert.deepEqual(await request('customer','customer/sandbox-journey/quotes','POST',previewBody,previewKey,201),preview);
+  await request('customer',`customer/sandbox-journey/checkout-review?quoteId=${preview.id}`,'GET',undefined,undefined,503);
+  await request('customer','customer/sandbox-journey/checkout','POST',{},undefined,503);
+  await request('customer','customer/sandbox-journey/quotes','POST',{...previewBody,grandTotalPiasters:1},undefined,400);await request('merchant','customer/sandbox-journey/capabilities','GET',undefined,undefined,403);assert.equal((await request('customer','orders?limit=20')).items.length,1);
   await request('merchant',`vendor-orders/${child.id}/funding-claims`,'GET',undefined,undefined,503);
   await request('customer',`vendor-orders/${child.id}/funding-arrangement`,'GET',undefined,undefined,503);
   await request('customer',`vendor-orders/${child.id}/funding-arrangement`,'POST',{},undefined,503);
