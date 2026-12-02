@@ -5,6 +5,7 @@ import { PickupReadModule } from './finance/pickup-reads';
 import { CustodyDeclarationModule } from './finance/custody-declarations';
 import { RiderCustodyHistoryModule } from './finance/custody-history';
 import { PickupAcknowledgementModule } from './finance/pickup-acknowledgements';
+import { RecoveryModule } from './recovery/recovery.module';
 import { Module } from '@nestjs/common';
 import { HealthController } from './health.controller';
 import { DatabaseModule } from './database/prisma.service';
@@ -17,5 +18,5 @@ import { FundingProposalModule } from './finance/funding-proposal';
 import { FinanceReadModule } from './finance/finance-read';
 import { ChatModule } from './chat/chat';
 
-@Module({ imports: [DeliveryTargetsModule, DeliveryCompletionModule, DeliveryStatementModule, PickupAcknowledgementModule, RiderCustodyHistoryModule, CustodyDeclarationModule, PickupReadModule, DatabaseModule, IdentityModule, ManagementModule, CommerceModule, ChatModule, FinanceReadModule, FundingProposalModule, FundingClaimsModule, FundingInstructionsModule], controllers: [HealthController] })
+@Module({ imports: [RecoveryModule, DeliveryTargetsModule, DeliveryCompletionModule, DeliveryStatementModule, PickupAcknowledgementModule, RiderCustodyHistoryModule, CustodyDeclarationModule, PickupReadModule, DatabaseModule, IdentityModule, ManagementModule, CommerceModule, ChatModule, FinanceReadModule, FundingProposalModule, FundingClaimsModule, FundingInstructionsModule], controllers: [HealthController] })
 export class AppModule {}

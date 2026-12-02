@@ -194,6 +194,7 @@ export class ChatService {
     if (actor.role === 'CUSTOMER' && order.customerId === actor.id && row.channel === 'order') return { resourceType: 'ORDER' };
     if (actor.role === 'MERCHANT' && await tx.vendorOrder.findFirst({ where: { id: row.channel, orderId: row.orderId, branch: { vendor: { category: { not: 'PHARMACY' } }, members: { some: { userId: actor.id } } } } })) return { resourceType: 'VENDOR_ORDER' };
     if (actor.role === 'RIDER' && row.channel === 'route' && await tx.dispatchAssignment.findFirst({ where: { orderId: row.orderId, active: true, route: { rider: { userId: actor.id } } } })) return { resourceType: 'RIDER_ROUTE' };
+    if (actor.role === 'RIDER' && row.kind === 'RETURN_UPDATED' && row.channel === 'return' && await tx.sandboxReturnCase.findFirst({ where: { orderId: row.orderId, riderUserId: actor.id } })) return { resourceType: 'RIDER_RETURN' };
     throw new NotFoundException();
   }
 }

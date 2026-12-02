@@ -23,6 +23,8 @@ function operational(order: WorkOrder) {
   if (!order.quote || !order.locationConsentAt || !order.deliveryBy || !order.chosenVehicleType || (!order.isSandbox && process.env.LOGISTICS_DISPATCH_ENABLED !== 'true') || (order.isSandbox && !sandbox()) || (order.quote.isMock && !sandbox())) throw new ServiceUnavailableException('Verified quoted order and enabled dispatch boundary required');
   if (!order.region.isActive || order.cancellations.length || !['PENDING_CONFIRMATION','CONFIRMED','PICKING_UP','OUT_FOR_DELIVERY'].includes(order.status)) throw new ConflictException('Order region unavailable, cancelled, closed or disputed');
 }
+/** Cancelled goods still on the vehicle use unplanned space, so no new master. */
+const ridersReturningGoods = async (db: Tx, riderId: string) => (await db.$queryRaw<{ cases: number }[]>`SELECT cases FROM sandbox_rider_held_returns(${riderId})`)[0].cases > 0;
 const event = async (tx: Tx, jobId: string, action: string, actorId: string | null, detail: Prisma.InputJsonValue, createdAt?: Date) => {
   const saved = await tx.dispatchEvent.create({ data: { jobId, action, actorId, detail, createdAt } });
   await emitDispatchNotices(tx, jobId);
@@ -51,6 +53,7 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
     if (active.length >= (rider.maxOrdersOverride ?? policy.maxOrders) || active.some(a => a.orderId === orderId) || await this.db.dispatchAssignment.count({ where: { orderId, active: true } })) throw new ConflictException('Rider/order assignment limit');
     const custody = await this.db.merchantPayment.count({ where: { vendorOrder: { orderId }, OR: [{ paidAt: { not: null } }, { status: { in: ['PAID','PARTIALLY_REFUNDED','REFUNDED','DISPUTED'] } }] } });
     if (custody || await sandboxRiderGoodsPaid(this.db,orderId) || await this.db.sandboxCustodyEvent.count({where:{orderId}}) || order.vendorOrders.some(v => ['PICKED_UP','RETURN_REQUESTED','RETURNED'].includes(v.status))) throw new ConflictException('Paid or collected goods require reviewed chain of custody');
+    if (await ridersReturningGoods(this.db,riderId)) throw new ConflictException('Rider still holds goods awaiting return');
     const cash = await riderReservedCash(this.db,riderId,[...existing,order]);
     if (cash > Math.min(policy.maxCashPiasters,rider.cashLimitPiasters)) throw new ConflictException('Cash exposure limit');
     let initialWeight = 0, initialVolume = 0;
@@ -189,6 +192,7 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
         }
         orders.push(o);
       }
+      if (await ridersReturningGoods(tx,rider.id)) throw new ConflictException('Rider still holds goods awaiting return');
       const cash = await riderReservedCash(tx,rider.id,orders);
       if (cash > Math.min(policy.maxCashPiasters,rider.cashLimitPiasters ?? 0)) throw new ConflictException('Cash exposure changed');
       if (await tx.dispatchAssignment.count({ where: { orderId: offer.job.orderId, active: true } })) throw new ConflictException('Order already assigned');

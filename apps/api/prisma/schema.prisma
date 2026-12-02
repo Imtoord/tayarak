@@ -129,6 +129,8 @@ enum LedgerEntryKind {
 }
 
 model Region {
+ returnPolicies SandboxReturnPolicy[]
+ returnCases SandboxReturnCase[]
   id String @id @default(cuid())
   name String
   slug String @unique
@@ -146,6 +148,12 @@ model Region {
 }
 
 model User {
+ returnPolicies SandboxReturnPolicy[]
+ cancellationReleases SandboxCancellationRelease[]
+ returnsAsCustomer SandboxReturnCase[] @relation("ReturnCustomer")
+ returnsAsRider SandboxReturnCase[] @relation("ReturnRiderUser")
+ returnsOpened SandboxReturnCase[] @relation("ReturnOpener")
+ returnEvents SandboxReturnEvent[]
  deliveryCompletionActors SandboxDeliveryCompletion[] @relation("DeliveryCompletionActor")
  deliveryCompletionRiders SandboxDeliveryCompletion[] @relation("DeliveryCompletionRiderUser")
   deliveryAcknowledgements SandboxDeliveryAcknowledgement[]
@@ -197,6 +205,7 @@ model Vendor {
 }
 
 model VendorBranch {
+ returnCases SandboxReturnCase[]
   custodyEvents SandboxCustodyEvent[]
   id String @id @default(cuid())
   vendorId String
@@ -235,6 +244,7 @@ model Product {
 }
 
 model Rider {
+ sandboxReturnCases SandboxReturnCase[]
  deliveryCompletions SandboxDeliveryCompletion[]
   deliveryDeclarations SandboxDeliveryDeclaration[]
   custodyEvents SandboxCustodyEvent[]
@@ -286,6 +296,8 @@ model PricingRule {
 }
 
 model Order {
+ cancellationRelease SandboxCancellationRelease?
+ sandboxReturnCases SandboxReturnCase[]
  deliveryCompletion SandboxDeliveryCompletion?
   deliveryAcknowledgements SandboxDeliveryAcknowledgement[]
   deliveryDeclarations SandboxDeliveryDeclaration[]
@@ -333,6 +345,7 @@ model Order {
 }
 
 model VendorOrder {
+ sandboxReturnCase SandboxReturnCase?
   custodyEvents SandboxCustodyEvent[]
   id String @id @default(cuid())
   orderId String
@@ -420,6 +433,8 @@ model MerchantPayment {
 }
 
 model CancellationRequest {
+ release SandboxCancellationRelease?
+ returnCases SandboxReturnCase[]
   id String @id @default(cuid())
   orderId String
   order Order @relation(fields: [orderId], references: [id])
@@ -669,6 +684,7 @@ model DispatchOffer {
 }
 
 model DispatchRoute {
+ cancellationReleases SandboxCancellationRelease[]
  deliveryCompletions SandboxDeliveryCompletion[]
   deliveryDeclarations SandboxDeliveryDeclaration[]
   custodyEvents SandboxCustodyEvent[]
@@ -683,6 +699,7 @@ model DispatchRoute {
 }
 
 model DispatchAssignment {
+ cancellationRelease SandboxCancellationRelease?
  deliveryCompletion SandboxDeliveryCompletion?
   deliveryDeclarations SandboxDeliveryDeclaration[]
   custodyEvents SandboxCustodyEvent[]
@@ -1191,4 +1208,91 @@ model SandboxDeliveryCompletion {
  createdTransactionId BigInt @default(dbgenerated("txid_current()"))
  @@unique([routeId, routeVersion])
  @@index([riderId, occurredAt, id])
+}
+
+// Synthetic recovery: append-only, owned sandbox schema only. No refund,
+// payment, fee or commission is represented by any of these rows.
+model SandboxReturnPolicy {
+ id String @id
+ regionId String
+ region Region @relation(fields: [regionId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+ version Int
+ windowHours Int
+ changedMindCategories String[] @default([])
+ reason String
+ createdById String
+ createdBy User @relation(fields: [createdById], references: [id], onDelete: Restrict, onUpdate: Restrict)
+ createdAt DateTime @default(dbgenerated("transaction_timestamp()")) @db.Timestamptz(3)
+ @@unique([regionId, version])
+}
+model SandboxCancellationRelease {
+ id String @id
+ cancellationId String @unique
+ cancellation CancellationRequest @relation(fields: [cancellationId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+ orderId String @unique
+ order Order @relation(fields: [orderId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+ orderVersion Int
+ assignmentId String? @unique
+ assignment DispatchAssignment? @relation(fields: [assignmentId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+ routeId String?
+ route DispatchRoute? @relation(fields: [routeId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+ routeVersion Int?
+ routeBefore Json?
+ routeAfter Json?
+ actorId String
+ actor User @relation(fields: [actorId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+ actorRole String
+ note String
+ occurredAt DateTime @default(dbgenerated("transaction_timestamp()")) @db.Timestamptz(3)
+ createdTransactionId BigInt @default(dbgenerated("txid_current()"))
+ @@index([routeId, routeVersion])
+}
+model SandboxReturnCase {
+ id String @id
+ origin String
+ orderId String
+ order Order @relation(fields: [orderId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+ vendorOrderId String @unique
+ vendorOrder VendorOrder @relation(fields: [vendorOrderId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+ branchId String
+ branch VendorBranch @relation(fields: [branchId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+ regionId String
+ region Region @relation(fields: [regionId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+ customerId String
+ customer User @relation("ReturnCustomer", fields: [customerId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+ cancellationId String?
+ cancellation CancellationRequest? @relation(fields: [cancellationId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+ riderId String?
+ rider Rider? @relation(fields: [riderId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+ riderUserId String?
+ riderUser User? @relation("ReturnRiderUser", fields: [riderUserId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+ policyVersion Int?
+ reason String
+ items Json
+ goodsPiasters Int
+ openedById String
+ openedBy User @relation("ReturnOpener", fields: [openedById], references: [id], onDelete: Restrict, onUpdate: Restrict)
+ occurredAt DateTime @default(dbgenerated("transaction_timestamp()")) @db.Timestamptz(3)
+ createdTransactionId BigInt @default(dbgenerated("txid_current()"))
+ events SandboxReturnEvent[]
+ @@index([orderId])
+ @@index([regionId, occurredAt, id])
+ @@index([riderUserId, occurredAt, id])
+ @@index([branchId, occurredAt, id])
+}
+model SandboxReturnEvent {
+ id String @id
+ caseId String
+ case SandboxReturnCase @relation(fields: [caseId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+ version Int
+ kind String
+ state String
+ reason String?
+ note String?
+ actorId String
+ actor User @relation(fields: [actorId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+ actorRole String
+ occurredAt DateTime @default(dbgenerated("transaction_timestamp()")) @db.Timestamptz(3)
+ createdTransactionId BigInt @default(dbgenerated("txid_current()"))
+ @@unique([caseId, version])
 }

@@ -62,6 +62,7 @@ try {
   for (const name of ['FINANCE_SANDBOX_MOCK_PROVIDER_ENABLED', 'FINANCE_SANDBOX_OUTGOING_ENABLED', 'DISPATCH_WORKER_ENABLED', 'LOGISTICS_DISPATCH_ENABLED', 'ROUTE_GEOMETRY_ENABLED', 'CHAT_SANDBOX_ENABLED']) process.env[name] = 'false';
   for (const name of ['SANDBOX_CUSTODY_HISTORY_ENABLED','SANDBOX_CUSTODY_DECLARATIONS_ENABLED','SANDBOX_PICKUP_ACKNOWLEDGEMENTS_ENABLED']) process.env[name]=String(pickupScenario);
   for (const name of ['SANDBOX_DELIVERY_STATEMENTS_ENABLED','SANDBOX_DELIVERY_STATEMENTS_WRITES_ENABLED','SANDBOX_DELIVERY_COMPLETION_ENABLED','SANDBOX_DELIVERY_COMPLETION_WRITES_ENABLED'])process.env[name]=String(deliveryScenario);
+  for (const name of ['SANDBOX_RECOVERY_ENABLED','SANDBOX_RECOVERY_WRITES_ENABLED']) process.env[name]=String(pickupScenario);
   process.env.FINANCE_SANDBOX_MOCK_HMAC_KEY = '';
   process.env.GRAPHHOPPER_API_KEY = '';
   process.env.ROUTES_PROVIDER = 'disabled';
@@ -101,6 +102,7 @@ try {
     await api(admin, `/admin/regions/${region.id}/vehicles/${vehicle}/policy`, 'PUT', policy);
     await api(admin, `/admin/regions/${region.id}/vehicles/${vehicle}/tariffs`, 'POST', { basePiasters: 1000, perStartedKmPiasters: 100, extraPickupPiasters: 100, minPiasters: 1000, commissionBps: 2000, reason: 'Synthetic lab prices only' });
   }
+  if (pickupScenario) await api(admin, `/admin/regions/${region.id}/return-policy`, 'PUT', { expectedVersion: 0, windowHours: 48, changedMindCategories: ['GROCERY'], reason: 'Synthetic lab policy only' });
   let cart = await api(customer, '/cart', 'POST', { regionId: region.id });
   for (const p of products) cart = await api(customer, `/cart/items/${p.id}`, 'PUT', { qty: 1, expectedVersion: cart.version });
   const destination = { destinationText: 'نقطة تجريبية أ • عنوان مصطنع للتجربة فقط', destinationLat: 27.008, destinationLng: 31.008 };
