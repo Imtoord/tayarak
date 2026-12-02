@@ -14,7 +14,7 @@ export function parsePage<T>(page: unknown, parse: (row: unknown) => T): Recover
 export function cancellationPlan(row: Cancellation): { delivered: boolean; collected: number; stopped: number; returns: number };
 export class RecoveryCommands {
   readonly pending: { path: string } | null;
-  constructor(session: WebSession, newKey?: () => string);
+  constructor(session: WebSession, newKey?: () => string, check?: <T>(row: T) => T);
   send(path: string, body: Record<string, unknown>, method?: string): Promise<unknown>;
   retry(): Promise<unknown>;
 }

@@ -12,8 +12,10 @@ const screens = [
   { href: '/recovery', label: 'الإلغاءات والمرتجعات', icon: 'returns', roles: [...staff, 'SUPPORT'] },
   { href: '/support', label: 'بلاغات المحادثات', icon: 'chat', roles: [...staff, 'SUPPORT'] },
   { href: '/finance', label: 'المراجعة المحاسبية', icon: 'ledger', roles: [...staff, 'FINANCE'] },
+  { href: '/finance/settlements', label: 'تسويات المندوبين', icon: 'settle', roles: [...staff, 'FINANCE'] },
   { href: '/merchant', label: 'طلبات الفروع', icon: 'store', roles: ['MERCHANT'] },
   { href: '/merchant/returns', label: 'مرتجعات الفروع', icon: 'returns', roles: ['MERCHANT'] },
+  { href: '/merchant/statement', label: 'كشف البضاعة', icon: 'ledger', roles: ['MERCHANT'] },
 ];
 const roleLabels: Record<string, string> = { ADMIN: 'إدارة منطقة', SUPER_ADMIN: 'إدارة عامة', SUPPORT: 'خدمة العملاء', FINANCE: 'مراجعة مالية', MERCHANT: 'محل' };
 const portalRoles = Object.keys(roleLabels);

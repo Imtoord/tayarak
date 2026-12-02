@@ -182,31 +182,31 @@ class ReturnOptions {
 
 /// One frozen step. Retrying it sends the same body and key, so an unknown
 /// outcome can never turn into two recorded steps.
-class ReturnCommand {
-  ReturnCommand._(this.path, Json body)
+class StepCommand {
+  StepCommand._(this.path, Json body)
     : body = Map.unmodifiable(body),
       key = mutationKey();
-  factory ReturnCommand.step(
+  factory StepCommand.step(
     String audience,
     ReturnCase row,
     String action, {
     String? reason,
     String? note,
-  }) => ReturnCommand._('$audience/return-cases/${row.id}/events', {
+  }) => StepCommand._('$audience/return-cases/${row.id}/events', {
     'expectedVersion': row.version,
     'action': action,
     'reason': ?reason,
     'note': ?note,
     'confirm': true,
   });
-  factory ReturnCommand.request(
+  factory StepCommand.request(
     String orderId,
     ReturnOptions options,
     ReturnableBranch branch,
     String reason,
     Map<String, int> quantities, {
     String? note,
-  }) => ReturnCommand._(
+  }) => StepCommand._(
     'customer/orders/${Uri.encodeComponent(orderId)}/return-cases',
     {
       'vendorOrderId': branch.id,
@@ -249,7 +249,7 @@ extension ReturnsApi on TayarakApi {
           ),
         ),
       );
-  Future<ReturnCase> sendReturn(ReturnCommand command) async {
+  Future<ReturnCase> sendReturn(StepCommand command) async {
     if (!command.path.startsWith('$_returnAudience/')) _badReturn();
     return ReturnCase.fromJson(
       jsonObject(
@@ -263,12 +263,12 @@ extension ReturnsApi on TayarakApi {
     );
   }
 
-  ReturnCommand returnStep(
+  StepCommand returnStep(
     ReturnCase row,
     String action, {
     String? reason,
     String? note,
-  }) => ReturnCommand.step(
+  }) => StepCommand.step(
     _returnAudience,
     row,
     action,

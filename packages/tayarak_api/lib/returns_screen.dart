@@ -14,14 +14,14 @@ Tone returnTone(String state) => switch (state) {
 };
 
 /// Binds private rows to one session and keeps an unknown write retryable.
-mixin ReturnWork<T extends StatefulWidget> on State<T> {
+mixin StepWork<T extends StatefulWidget> on State<T> {
   TayarakApi get api;
   late final int _revision = api.sessionRevision;
   Timer? _sessionTimer;
   final scroll = ScrollController();
   bool busy = false;
   String? error, done;
-  ReturnCommand? pending;
+  StepCommand? pending;
   bool get current => api.authenticated && api.sessionRevision == _revision;
   void clearPrivate();
 
@@ -65,7 +65,7 @@ mixin ReturnWork<T extends StatefulWidget> on State<T> {
       }
     } catch (_) {
       if (mounted) {
-        setState(() => error = 'تعذّر تحميل المرتجعات. حاول تاني.');
+        setState(() => error = 'تعذّر تحميل البيانات. حاول تاني.');
       }
     } finally {
       if (mounted) {
@@ -79,10 +79,13 @@ mixin ReturnWork<T extends StatefulWidget> on State<T> {
   }
 
   /// Only an answer that proves nothing was recorded may drop the command.
-  Future<ReturnCase> deliver(ReturnCommand command) async {
+  Future<R> deliver<R>(
+    StepCommand command,
+    Future<R> Function(StepCommand) send,
+  ) async {
     pending = command;
     try {
-      final result = await api.sendReturn(command);
+      final result = await send(command);
       pending = null;
       return result;
     } on ApiException catch (e) {
@@ -105,7 +108,7 @@ class ReturnsScreen extends StatefulWidget {
   State<ReturnsScreen> createState() => _ReturnsScreenState();
 }
 
-class _ReturnsScreenState extends State<ReturnsScreen> with ReturnWork {
+class _ReturnsScreenState extends State<ReturnsScreen> with StepWork {
   @override
   TayarakApi get api => widget.api;
   bool closed = false;
@@ -138,9 +141,9 @@ class _ReturnsScreenState extends State<ReturnsScreen> with ReturnWork {
 
   Future<void> load({bool older = false}) => work(() => read(older: older));
 
-  Future<void> send(ReturnCommand command) => work(() async {
+  Future<void> send(StepCommand command) => work(() async {
     try {
-      await deliver(command);
+      await deliver(command, api.sendReturn);
     } on ApiException catch (e) {
       // The refusal means this list is stale, so show the current one.
       if (e.status == 409) await read();
@@ -499,7 +502,7 @@ class ReturnRequestScreen extends StatefulWidget {
 }
 
 class _ReturnRequestScreenState extends State<ReturnRequestScreen>
-    with ReturnWork {
+    with StepWork {
   @override
   TayarakApi get api => widget.api;
   ReturnOptions? options;
@@ -528,8 +531,8 @@ class _ReturnRequestScreenState extends State<ReturnRequestScreen>
     final value = await api.returnOptions(widget.orderId);
     if (mounted && current) setState(() => options = value);
   });
-  Future<void> send(ReturnCommand command) => work(() async {
-    await deliver(command);
+  Future<void> send(StepCommand command) => work(() async {
+    await deliver(command, api.sendReturn);
     if (!mounted) return;
     await Navigator.pushReplacement<void, void>(
       context,
@@ -674,7 +677,7 @@ class _ReturnRequestScreenState extends State<ReturnRequestScreen>
                       onPressed: busy || pending != null || !ready
                           ? null
                           : () => send(
-                              ReturnCommand.request(
+                              StepCommand.request(
                                 widget.orderId,
                                 options!,
                                 branch!,

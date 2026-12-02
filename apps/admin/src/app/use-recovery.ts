@@ -5,9 +5,9 @@ import { parseCase, parsePage, RecoveryCommands, type RecoveryPage, type ReturnC
 import { ApiError, type WebSession } from './web-session.mjs';
 
 /** A failed read hides the old rows; an unknown write keeps its exact command. */
-export function useRecovery(session: WebSession, expired: () => void) {
+export function useRecovery(session: WebSession, expired: () => void, check?: <T>(row: T) => T) {
   const { busy, error, run: task } = usePortalTask(expired);
-  const commands = useMemo(() => new RecoveryCommands(session), [session]);
+  const commands = useMemo(() => new RecoveryCommands(session, undefined, check), [session, check]);
   const [uncertain, setUncertain] = useState(false), [done, setDone] = useState(''), after = useRef<(() => Promise<void>) | null>(null), message = useRef('');
   const finish = useCallback(async (action: () => Promise<unknown>) => {
     setDone('');

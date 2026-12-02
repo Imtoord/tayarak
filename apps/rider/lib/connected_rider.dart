@@ -5,6 +5,7 @@ import 'package:tayarak_api/notifications_screen.dart';
 import 'package:tayarak_api/chat_screen.dart';
 import 'package:tayarak_api/rider_custody_screen.dart';
 import 'package:tayarak_api/returns_screen.dart';
+import 'package:tayarak_api/settlements_screen.dart';
 import 'package:tayarak_api/ui.dart';
 
 import 'dart:async';
@@ -352,6 +353,15 @@ class _ConnectedRiderState extends State<ConnectedRider>
                   style: TextStyle(color: tayarakMuted),
                 ),
               ),
+            heading('حسابي'),
+            LinkTile(
+              icon: Icons.payments_outlined,
+              title: 'حسابي مع طيارك',
+              subtitle: 'نصيبك من التوصيل، العمولة، والكشوف',
+              onTap: busy
+                  ? null
+                  : () => open(() => SettlementsScreen(api: api)),
+            ),
             heading('البضاعة والمستحقات'),
             LinkTile(
               icon: Icons.assignment_return_outlined,

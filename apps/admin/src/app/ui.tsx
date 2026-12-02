@@ -6,6 +6,7 @@ const paths: Record<string, string> = {
   returns: 'M4 9h11a5 5 0 0 1 0 10H8M4 9l4-4M4 9l4 4',
   chat: 'M4 5h16v11H9l-5 4V5Zm4 4h8m-8 3h5',
   ledger: 'M6 3h12v18l-3-2-3 2-3-2-3 2V3Zm3 5h6m-6 4h6',
+  settle: 'M4 7h13m0 0-3-3m3 3-3 3M20 17H7m0 0 3-3m-3 3 3 3',
   store: 'M4 10v10h16V10M3 10l2-6h14l2 6a3 3 0 0 1-6 0 3 3 0 0 1-6 0 3 3 0 0 1-6 0Zm6 10v-5h6v5',
   logout: 'M10 4H5v16h5m4-12 4 4-4 4m4-4H9',
   refresh: 'M20 11a8 8 0 1 0-2 6m2-11v5h-5',

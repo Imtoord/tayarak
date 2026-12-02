@@ -9,6 +9,7 @@ part 'customer_checkout.dart';
 part 'custody.dart';
 part 'delivery.dart';
 part 'returns.dart';
+part 'settlements.dart';
 
 typedef Json = Map<String, dynamic>;
 

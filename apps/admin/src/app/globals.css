@@ -166,6 +166,22 @@ summary { min-height: 40px; padding-block: 6px; font-weight: 600; cursor: pointe
 .finance-balances { display: grid; margin: 0; }
 .finance-balances > div { display: flex; justify-content: space-between; gap: 16px; padding-block: 8px; border-block-end: 1px solid var(--border); }
 .finance-balances dd { margin: 0; font-weight: 700; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.finance-balances > .grand { border-block-end: 0; font-size: 18px; font-weight: 700; color: var(--ink); }
+.period { font-size: 13px; color: var(--muted); }
+.event-amount { justify-self: start; font-variant-numeric: tabular-nums; }
+.back { margin-block-end: 16px; }
+.statement-layout { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: 20px; margin-block-end: 20px; }
+.report { display: grid; gap: 16px; }
+.period-form { align-items: end; margin-block: 0; }
+.period-form > label { flex: 0 1 200px; }
+.period-form > p { flex: 1 1 100%; }
+.table-scroll { overflow-x: auto; margin-block-end: 16px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); }
+.table-scroll table { inline-size: 100%; min-inline-size: 640px; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.table-scroll caption { padding: 16px 20px 8px; font-weight: 700; text-align: start; }
+.table-scroll :is(th, td) { padding: 10px 20px; text-align: start; white-space: nowrap; border-block-end: 1px solid var(--border); }
+.table-scroll thead th { font-size: 13px; color: var(--muted); }
+.table-scroll tbody tr:last-child > * { border-block-end: 0; }
+.table-scroll :is(th, td) small { display: block; font-weight: 400; color: var(--muted); }
 .finance-journal { display: grid; gap: 8px; padding-block: 16px; border-block-start: 1px solid var(--border); }
 .finance-journal ul { padding: 0; list-style: none; }
 .finance-journal li { display: grid; gap: 4px; padding-block: 8px; overflow-wrap: anywhere; }
@@ -231,6 +247,7 @@ footer { padding-block: 12px; font-size: 13px; text-align: center; color: var(--
   .entry-grid { grid-template-columns: 1fr 1fr; gap: 10px; }
   .entry-grid a { padding: 14px; }
   .metrics { grid-template-columns: 1fr; gap: 10px; }
+  .statement-layout { grid-template-columns: minmax(0, 1fr); }
   .metrics article { padding: 12px 16px; }
   .map { block-size: 380px; }
   .sidebar-user strong { display: none; }

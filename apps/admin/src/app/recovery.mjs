@@ -67,7 +67,7 @@ export function cancellationPlan(row) {
  * and key are kept, so a retry can never record a second step. */
 export class RecoveryCommands {
   pending = null;
-  constructor(session, newKey = () => crypto.randomUUID()) { this.session = session; this.newKey = newKey; this.revision = session.revision; }
+  constructor(session, newKey = () => crypto.randomUUID(), check = noMoney) { this.session = session; this.check = check; this.newKey = newKey; this.revision = session.revision; }
   async send(path, body, method = 'POST') {
     if (this.pending) throw new ApiError(409, 'في خطوة لسه نتيجتها مش مؤكدة. أكدها الأول.');
     this.pending = Object.freeze({ path, method, key: this.newKey(), body: Object.freeze({ ...body }) });
@@ -80,7 +80,7 @@ export class RecoveryCommands {
     try {
       const result = await this.session.request(command.path, { method: command.method, key: command.key, body: command.body });
       this.pending = null;
-      return noMoney(result);
+      return this.check(result);
     } catch (error) {
       // Only an answer that proves nothing was recorded may drop the command.
       if (error instanceof ApiError && [400, 401, 403, 404, 409].includes(error.status)) this.pending = null;

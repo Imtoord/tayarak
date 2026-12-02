@@ -129,6 +129,7 @@ enum LedgerEntryKind {
 }
 
 model Region {
+ sandboxSettlements SandboxSettlement[]
  returnPolicies SandboxReturnPolicy[]
  returnCases SandboxReturnCase[]
   id String @id @default(cuid())
@@ -148,6 +149,9 @@ model Region {
 }
 
 model User {
+ settlementsAsRider SandboxSettlement[] @relation("SettlementRiderUser")
+ settlementsClosed SandboxSettlement[] @relation("SettlementCloser")
+ settlementEvents SandboxSettlementEvent[]
  returnPolicies SandboxReturnPolicy[]
  cancellationReleases SandboxCancellationRelease[]
  returnsAsCustomer SandboxReturnCase[] @relation("ReturnCustomer")
@@ -244,6 +248,7 @@ model Product {
 }
 
 model Rider {
+ sandboxSettlements SandboxSettlement[]
  sandboxReturnCases SandboxReturnCase[]
  deliveryCompletions SandboxDeliveryCompletion[]
   deliveryDeclarations SandboxDeliveryDeclaration[]
@@ -296,6 +301,7 @@ model PricingRule {
 }
 
 model Order {
+ settlementLine SandboxSettlementLine?
  cancellationRelease SandboxCancellationRelease?
  sandboxReturnCases SandboxReturnCase[]
  deliveryCompletion SandboxDeliveryCompletion?
@@ -1173,6 +1179,7 @@ model SandboxDeliveryAcknowledgement {
 }
 
 model SandboxDeliveryCompletion {
+ settlementLine SandboxSettlementLine?
  id String @id
  protocolVersion Int @default(1)
  version Int
@@ -1295,4 +1302,70 @@ model SandboxReturnEvent {
  occurredAt DateTime @default(dbgenerated("transaction_timestamp()")) @db.Timestamptz(3)
  createdTransactionId BigInt @default(dbgenerated("txid_current()"))
  @@unique([caseId, version])
+}
+
+// Synthetic commission statements: append-only, owned sandbox schema only.
+// Commission is counted on delivery fees; goods principal is informational.
+model SandboxSettlement {
+ id String @id
+ riderId String
+ rider Rider @relation(fields: [riderId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+ riderUserId String
+ riderUser User @relation("SettlementRiderUser", fields: [riderUserId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+ regionId String
+ region Region @relation(fields: [regionId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+ cycle String
+ closeKind String
+ periodStart DateTime @db.Timestamptz(3)
+ periodEnd DateTime @db.Timestamptz(3)
+ deliveries Int
+ deliveryFeePiasters BigInt
+ commissionPiasters BigInt
+ goodsPiasters BigInt
+ note String?
+ closedById String
+ closedBy User @relation("SettlementCloser", fields: [closedById], references: [id], onDelete: Restrict, onUpdate: Restrict)
+ closedByRole String
+ occurredAt DateTime @default(dbgenerated("transaction_timestamp()")) @db.Timestamptz(3)
+ createdTransactionId BigInt @default(dbgenerated("txid_current()"))
+ lines SandboxSettlementLine[]
+ events SandboxSettlementEvent[]
+ @@unique([riderId, periodStart])
+ @@index([regionId, occurredAt, id])
+ @@index([riderUserId, occurredAt, id])
+}
+model SandboxSettlementLine {
+ completionId String @id
+ completion SandboxDeliveryCompletion @relation(fields: [completionId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+ settlementId String
+ settlement SandboxSettlement @relation(fields: [settlementId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+ orderId String @unique
+ order Order @relation(fields: [orderId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+ vehicleType String
+ tariffVersion Int
+ commissionBps Int
+ deliveryFeePiasters Int
+ commissionPiasters Int
+ goodsPiasters Int
+ vendorCount Int
+ deliveredAt DateTime @db.Timestamptz(3)
+ @@index([settlementId, deliveredAt, completionId], map: "SandboxSettlementLine_settlementId_deliveredAt_idx")
+}
+model SandboxSettlementEvent {
+ id String @id
+ settlementId String
+ settlement SandboxSettlement @relation(fields: [settlementId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+ version Int
+ kind String
+ answersVersion Int?
+ amountPiasters Int?
+ reason String?
+ note String?
+ actorId String
+ actor User @relation(fields: [actorId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+ actorRole String
+ occurredAt DateTime @default(dbgenerated("transaction_timestamp()")) @db.Timestamptz(3)
+ createdTransactionId BigInt @default(dbgenerated("txid_current()"))
+ @@unique([settlementId, version])
+ @@unique([settlementId, answersVersion])
 }
