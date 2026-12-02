@@ -1,0 +1,34 @@
+# Admin and merchant management screens
+
+Branch `claude/d6a-admin-management`, stacked on `claude/d5a-settlements`. The portal now covers the management API that already existed. No migration, provider or money movement.
+
+| Screen | Who | What it does |
+|---|---|---|
+| `/catalog` | merchant (own branches), regional admin | Add and edit products: price, stock, weight, volume, availability. Admin approves. |
+| `/vendors` | regional admin | Add a shop with its first branch, add branches, rename, open or close a branch. |
+| `/riders` | regional admin | Status, vehicle, load limits, cash limit, order limit, weekly or monthly commission statement. |
+| `/pricing` | regional admin | New tariff versions with worked examples, older versions, operating limits per vehicle. |
+| `/orders` | regional admin | Read-only list of whole orders by state, with each shop's items. |
+
+## Rules the screens follow
+
+- A merchant's price, stock and availability changes are immediate. Changing the name, weight or volume sends the product back for review, and the form says so.
+- Edits carry the version that was read. If someone else saved first, the server refuses and nothing is overwritten. Branch edits have no version in the existing API, so the last save wins there.
+- Every change needs a reason, which goes to the audit log.
+- If the connection drops after sending, the screen keeps the same command and key and blocks other edits until that one is resolved.
+- A tariff is never edited. A new version applies to new quotes only; existing orders keep their fee and commission. The examples use the server's formula, and a test compares the two.
+- A Rider's vehicle cannot change while they carry orders.
+- Pharmacy shops can be recorded but stay hidden from customers.
+- Quantities and money are typed as decimals, in Arabic or Latin digits, and sent as exact integers.
+
+## API changes
+
+- `GET admin/riders` returns the Rider's display name in a stable order. It does not return the phone number.
+- `PUT admin/riders` accepts an optional `settlementCycle` of `WEEKLY` or `MONTHLY`. Leaving it out keeps the current one. Closed statements are not recalculated.
+
+## Limits
+
+- Accounts are still created with the existing staff tool. These screens do not create logins.
+- Branch location cannot be moved after creation, and the Rider list shows the first 100 in a region.
+- The numbers in the lab are fixtures, not approved prices.
+- Product pictures are not built: they need storage and a content review decision.

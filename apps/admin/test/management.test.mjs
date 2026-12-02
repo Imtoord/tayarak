@@ -1,0 +1,45 @@
+import assert from 'node:assert/strict';
+import { it } from 'node:test';
+import { calculateDeliveryQuote } from '../../api/src/domain/pricing.mjs';
+import { accepted, needsReview, orderStates, parseLogistics, parseOrders, parseProducts, parseRiders, parseVendors, policyFields, policyFrom, productChanges, riderChanges, riderStates, scaled, tariffExample, tariffFrom, unscaled, vehicleKinds, vendorCategories } from '../src/app/management.mjs';
+import { ApiError } from '../src/app/web-session.mjs';
+
+const product = { id: 'p1', name: 'عيش', pricePiasters: 1050, stockQuantity: 5, isAvailable: true, isApproved: true, version: 3, weightGrams: 500, volumeCm3: 1200, cargoClass: 'GENERAL' };
+const form = { name: 'عيش', price: '10.50', stock: '5', weight: '0.5', volume: '1.2', cargoClass: 'GENERAL', isAvailable: true, isApproved: true };
+const rider = { id: 'r1', userId: 'u1', regionId: 'g1', status: 'ACTIVE', vehicleType: 'CAR', operationVersion: 2, activeMasterOrderCount: 0, capacityWeightGrams: 1, capacityVolumeCm3: 1, cashLimitPiasters: 0, maxOrdersOverride: null, cargoClasses: [], settlementCycle: 'WEEKLY' };
+
+it('turns typed decimals into exact integers without floating point', () => {
+  for (const [input, scale, expected] of [['٠٫٢٩', 100, 29], ['1.1', 1000, 1100], ['20', 100, 2000], ['0', 1, 0], ['21474836.47', 100, 2147483647]]) assert.equal(scaled(input, scale, 'x'), expected);
+  for (const [input, scale] of [['', 1], ['-1', 1], ['1.5', 1], ['1.001', 100], ['1,000', 100], ['1e3', 1], ['21474836.48', 100], [undefined, 1]]) assert.throws(() => scaled(input, scale, 'x'), ApiError, String(input));
+  assert.throws(() => scaled('0', 1000, 'x', { min: 1 }), ApiError);
+  assert.equal(unscaled(1050, 100), '10.5'); assert.equal(unscaled(null, 100), ''); assert.equal(unscaled(undefined, 1), '');
+});
+it('sends only changed product fields and never approves for a merchant', () => {
+  assert.throws(() => productChanges(product, form, 'x', true), /مفيش تغيير/);
+  assert.deepEqual(productChanges(product, { ...form, price: '11' }, 'x', false), { pricePiasters: 1100, expectedVersion: 3, reason: 'x' });
+  const renamed = productChanges(product, { ...form, name: 'عيش بلدي', isApproved: true }, 'x', false); assert.equal('isApproved' in renamed, false); assert.equal(needsReview(renamed), true); assert.equal(needsReview({ pricePiasters: 1 }), false);
+  assert.equal(productChanges({ ...product, isApproved: false }, form, 'x', true).isApproved, true);
+  const created = productChanges(null, form, 'x', false); assert.equal('expectedVersion' in created, false); assert.equal(created.weightGrams, 500);
+});
+it('shows the same fee the server charges for 1, 4 and 30 vendors on every vehicle', () => {
+  const tariff = tariffFrom({ base: '10', perKm: '3.25', extraPickup: '1.5', min: '14', commission: '12.5' }, 'x');
+  for (const vehicleType of Object.keys(vehicleKinds)) for (const [vendors, km] of [[1, 0], [1, 2.1], [4, 6], [30, 12.4]]) {
+    const server = calculateDeliveryQuote({ vehicleType, pickupStops: vendors, roadDistanceMeters: km * 1000, tariff: { ...tariff, vehicleType, version: 1 } });
+    assert.deepEqual(tariffExample(tariff, vendors, km), { fee: server.deliveryFeePiasters, commission: server.platformCommissionPiasters, rider: server.riderEarningsPiasters });
+  }
+  assert.throws(() => tariffFrom({ base: '1', perKm: '1', extraPickup: '1', min: '1', commission: '100.01' }, 'x'), ApiError);
+});
+it('builds complete Rider and policy commands from the version that was read', () => {
+  const values = { status: 'SUSPENDED', vehicleType: 'CAR', settlementCycle: 'MONTHLY', weight: '40', volume: '60', cash: '500', maxOrders: '' }, command = riderChanges(rider, values, 'سبب');
+  assert.deepEqual(command, { userId: 'u1', regionId: 'g1', expectedVersion: 2, vehicleType: 'CAR', status: 'SUSPENDED', settlementCycle: 'MONTHLY', capacityWeightGrams: 40000, capacityVolumeCm3: 60000, cashLimitPiasters: 50000, maxOrdersOverride: null, cargoClasses: ['GENERAL'], reason: 'سبب' });
+  assert.throws(() => riderChanges(rider, { ...values, maxOrders: '0' }, 'x'), ApiError);
+  const typed = Object.fromEntries(policyFields.map(field => [field.name, '1'])); assert.equal(policyFrom(null, typed, 'x').expectedVersion, 0); assert.equal(policyFrom({ version: 7, cargoClasses: ['COLD'], incompatibleCargoPairs: [] }, typed, 'x').cargoClasses[0], 'COLD');
+  for (const bad of [{ groupSize: '11' }, { quoteTtlSeconds: '301' }, { maxDeliverySeconds: '0' }, { maxDetourBps: '100.5' }]) assert.throws(() => policyFrom(null, { ...typed, ...bad }, 'x'), ApiError, JSON.stringify(bad));
+});
+it('refuses malformed rows instead of showing guesses', () => {
+  assert.equal(parseProducts([product]).length, 1); assert.equal(parseRiders([rider]).length, 1);
+  assert.equal(parseVendors([{ id: 'v1', category: 'BAKERY', branches: [{ id: 'b1', regionId: 'g1', isActive: true }] }]).length, 1);
+  assert.equal(parseOrders({ items: [{ id: 'o1', status: 'DELIVERED', vendorOrderCount: 30, productsTotalPiasters: 5 }], pageInfo: { nextCursor: null } }).nextCursor, null);
+  for (const bad of [() => parseProducts([{ ...product, pricePiasters: -1 }]), () => parseProducts([{ ...product, isApproved: 1 }]), () => parseRiders([{ ...rider, status: 'GONE' }]), () => parseRiders([{ ...rider, settlementCycle: 'DAILY' }]), () => parseVendors([{ id: 'v1', category: 'x', branches: [] }]), () => parseOrders({ items: [] }), () => parseLogistics({ policies: null, tariffs: [] }), () => accepted(null)]) assert.throws(bad, ApiError);
+});
+it('has Arabic wording for every value', () => { for (const map of [vehicleKinds, vendorCategories, riderStates, orderStates]) for (const value of Object.values(map)) assert.match(value.label ?? value, /[؀-ۿ]/); });

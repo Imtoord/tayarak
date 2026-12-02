@@ -1,0 +1,103 @@
+import { ApiError } from './web-session.mjs';
+
+export const vehicleKinds = { MOTORCYCLE: 'موتوسيكل', BICYCLE: 'عجلة', TUKTUK: 'توك توك', CAR: 'عربية' };
+export const vendorCategories = { RESTAURANT: 'مطعم', GROCERY: 'بقالة', BAKERY: 'مخبز', PHARMACY: 'صيدلية', OTHER: 'محل تاني' };
+export const riderStates = {
+  ACTIVE: { label: 'شغال', tone: 'success' },
+  INACTIVE: { label: 'متوقف', tone: 'neutral' },
+  SUSPENDED: { label: 'موقوف من الإدارة', tone: 'danger' },
+};
+export const orderStates = {
+  DRAFT: { label: 'مسودة', tone: 'neutral' },
+  PENDING_CONFIRMATION: { label: 'مستني تأكيد المحلات', tone: 'warning' },
+  CONFIRMED: { label: 'اتأكد', tone: 'info' },
+  PICKING_UP: { label: 'المندوب بيجمع', tone: 'info' },
+  OUT_FOR_DELIVERY: { label: 'في الطريق للعميل', tone: 'info' },
+  DELIVERED: { label: 'اتسلم', tone: 'success' },
+  CANCELLATION_REQUESTED: { label: 'العميل طلب إلغاء', tone: 'danger' },
+  CANCELLED: { label: 'اتلغى', tone: 'neutral' },
+  DISPUTED: { label: 'نزاع', tone: 'danger' },
+};
+export const paymentLabels = { CASH_ON_DELIVERY: 'كاش عند الاستلام', INSTAPAY: 'إنستا باي', VODAFONE_CASH: 'فودافون كاش' };
+
+const bad = () => { throw new ApiError(502, 'استجابة غير صالحة من الخدمة.'); };
+const id = value => typeof value === 'string' && /^[A-Za-z0-9_-]{1,64}$/.test(value) ? value : bad();
+const count = value => Number.isSafeInteger(value) && value >= 0 ? value : bad();
+const optional = value => value === null ? null : count(value);
+const list = (rows, parse) => Array.isArray(rows) ? rows.map(parse) : bad();
+const known = (value, labels) => Object.hasOwn(labels, value) ? value : bad();
+
+export const parseProducts = rows => list(rows, row => { id(row.id); count(row.pricePiasters); count(row.stockQuantity); count(row.version); optional(row.weightGrams); optional(row.volumeCm3); if (typeof row.name !== 'string' || typeof row.isAvailable !== 'boolean' || typeof row.isApproved !== 'boolean') bad(); return row; });
+export const parseVendors = rows => list(rows, row => { id(row.id); known(row.category, vendorCategories); list(row.branches, branch => { id(branch.id); id(branch.regionId); if (typeof branch.isActive !== 'boolean') bad(); return branch; }); return row; });
+export const parseRiders = rows => list(rows, row => { id(row.id); id(row.userId); id(row.regionId); known(row.status, riderStates); known(row.vehicleType, vehicleKinds); count(row.operationVersion); count(row.activeMasterOrderCount); for (const key of ['capacityWeightGrams', 'capacityVolumeCm3', 'cashLimitPiasters', 'maxOrdersOverride']) optional(row[key]); if (!Array.isArray(row.cargoClasses) || !['WEEKLY', 'MONTHLY'].includes(row.settlementCycle)) bad(); return row; });
+export function parseLogistics(value) {
+  if (!value) bad();
+  return { policies: list(value.policies, row => { known(row.vehicleType, vehicleKinds); count(row.version); for (const field of policyFields) count(row[field.name]); return row; }),
+    tariffs: list(value.tariffs, row => { known(row.vehicleType, vehicleKinds); for (const key of ['version', 'basePiasters', 'perStartedKmPiasters', 'extraPickupPiasters', 'minPiasters', 'commissionBps']) count(row[key]); return row; }) };
+}
+export function parseOrders(page) {
+  if (!page?.pageInfo) bad();
+  return { items: list(page.items, row => { id(row.id); known(row.status, orderStates); count(row.vendorOrderCount); count(row.productsTotalPiasters); return row; }), nextCursor: page.pageInfo.nextCursor ?? null };
+}
+
+/** Reads a typed decimal as an exact integer: 1.5 kg at scale 1000 is 1500. */
+export function scaled(input, scale, label, { min = 0, max = 2147483647 } = {}) {
+  const places = String(scale).length - 1;
+  const value = String(input ?? '').trim().replace(/[٠-٩]/g, d => String(d.charCodeAt(0) - 0x660)).replace(/[۰-۹]/g, d => String(d.charCodeAt(0) - 0x6f0)).replace('٫', '.');
+  const match = /^(\d{1,10})(?:\.(\d+))?$/.exec(value);
+  if (!match || (match[2] ?? '').length > places) throw new ApiError(400, `${label}: اكتب رقم صحيح${places ? ` أو كسر لحد ${places} خانات` : ''}.`);
+  const result = Number(BigInt(match[1]) * BigInt(scale) + BigInt((match[2] ?? '').padEnd(places, '0') || '0'));
+  if (result < min || result > max) throw new ApiError(400, `${label}: الرقم خارج الحدود المسموحة.`);
+  return result;
+}
+export const unscaled = (value, scale) => value === null || value === undefined ? '' : String(value / scale);
+
+/** Only what changed, so two people editing different fields still conflict on version. */
+export function productChanges(product, form, reason, canReview) {
+  const next = { name: String(form.name).trim(), pricePiasters: scaled(form.price, 100, 'السعر'), stockQuantity: scaled(form.stock, 1, 'الكمية'), isAvailable: form.isAvailable === true };
+  if (String(form.weight ?? '').trim()) next.weightGrams = scaled(form.weight, 1000, 'الوزن', { min: 1 });
+  if (String(form.volume ?? '').trim()) next.volumeCm3 = scaled(form.volume, 1000, 'الحجم', { min: 1 });
+  if (form.cargoClass) next.cargoClass = form.cargoClass;
+  if (canReview) next.isApproved = form.isApproved === true;
+  if (!product) return { ...next, reason };
+  const changed = Object.fromEntries(Object.entries(next).filter(([key, value]) => product[key] !== value));
+  if (!Object.keys(changed).length) throw new ApiError(400, 'مفيش تغيير علشان يتحفظ.');
+  return { ...changed, expectedVersion: product.version, reason };
+}
+/** A merchant edit to any of these sends the product back for review. */
+export const needsReview = changes => ['name', 'weightGrams', 'volumeCm3', 'cargoClass'].some(key => key in changes);
+
+export function riderChanges(rider, form, reason) {
+  return { userId: rider.userId, regionId: rider.regionId, expectedVersion: rider.operationVersion, vehicleType: form.vehicleType, status: form.status, settlementCycle: form.settlementCycle,
+    capacityWeightGrams: scaled(form.weight, 1000, 'أقصى وزن', { min: 1 }), capacityVolumeCm3: scaled(form.volume, 1000, 'أقصى حجم', { min: 1 }), cashLimitPiasters: scaled(form.cash, 100, 'حد الكاش'),
+    maxOrdersOverride: String(form.maxOrders ?? '').trim() ? scaled(form.maxOrders, 1, 'عدد الطلبات', { min: 1 }) : null, cargoClasses: rider.cargoClasses.length ? rider.cargoClasses : ['GENERAL'], reason };
+}
+export function tariffFrom(form, reason) {
+  return { basePiasters: scaled(form.base, 100, 'فتح العداد'), perStartedKmPiasters: scaled(form.perKm, 100, 'الكيلو'), extraPickupPiasters: scaled(form.extraPickup, 100, 'كل محل زيادة'), minPiasters: scaled(form.min, 100, 'أقل رسوم'), commissionBps: scaled(form.commission, 100, 'نسبة العمولة', { max: 10000 }), reason };
+}
+/** The same rule as the server's domain/pricing.mjs; a test compares both. */
+export function tariffExample(tariff, vendors, km) {
+  const fee = Math.max(tariff.minPiasters, tariff.basePiasters + Math.ceil(km) * tariff.perStartedKmPiasters + (vendors - 1) * tariff.extraPickupPiasters);
+  const commission = Number((BigInt(fee) * BigInt(tariff.commissionBps)) / 10000n);
+  return { fee, commission, rider: fee - commission };
+}
+export const policyFields = [
+  { name: 'maxOrders', label: 'أقصى طلبات مع المندوب', unit: 'طلب', scale: 1, min: 1 },
+  { name: 'maxWeightGrams', label: 'أقصى وزن', unit: 'كجم', scale: 1000, min: 1 },
+  { name: 'maxVolumeCm3', label: 'أقصى حجم', unit: 'لتر', scale: 1000, min: 1 },
+  { name: 'maxCashPiasters', label: 'أقصى كاش مع المندوب', unit: 'ج.م', scale: 100 },
+  { name: 'maxDetourSeconds', label: 'أقصى زيادة وقت لضم طلب', unit: 'ثانية', scale: 1 },
+  { name: 'maxDetourBps', label: 'أقصى زيادة مسار لضم طلب', unit: '%', scale: 100, max: 10000 },
+  { name: 'maxReadyWaitSeconds', label: 'أقصى انتظار عند المحل', unit: 'ثانية', scale: 1 },
+  { name: 'maxDeliverySeconds', label: 'أقصى وقت للتوصيل', unit: 'ثانية', scale: 1, min: 1, max: 86400 },
+  { name: 'offerTtlSeconds', label: 'مهلة قبول العرض', unit: 'ثانية', scale: 1, min: 1, max: 300 },
+  { name: 'groupSize', label: 'مندوبين في العرض الجماعي', unit: 'مندوب', scale: 1, min: 1, max: 10 },
+  { name: 'quoteTtlSeconds', label: 'صلاحية السعر للعميل', unit: 'ثانية', scale: 1, min: 1, max: 300 },
+  { name: 'locationMaxAgeSeconds', label: 'أقدم موقع مقبول', unit: 'ثانية', scale: 1, min: 1, max: 300 },
+  { name: 'routeMaxAgeSeconds', label: 'أقدم مسار مقبول', unit: 'ثانية', scale: 1, min: 1, max: 300 },
+];
+export function policyFrom(current, form, reason) {
+  return { expectedVersion: current?.version ?? 0, ...Object.fromEntries(policyFields.map(field => [field.name, scaled(form[field.name], field.scale, field.label, field)])), cargoClasses: current?.cargoClasses?.length ? current.cargoClasses : ['GENERAL'], incompatibleCargoPairs: current?.incompatibleCargoPairs ?? [], reason };
+}
+/** Management answers carry the saved row, not the finance safety flags. */
+export const accepted = row => row && typeof row === 'object' ? row : bad();

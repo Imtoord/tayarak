@@ -305,6 +305,14 @@ describe('Phase 3 road quotes and hybrid multi-master dispatch (mock routing, re
     try {assert.equal((await api(foreignAdmin,`/admin/dispatch/jobs/${job.id}`)).status,404);assert.ok(!(await api(foreignAdmin,`/admin/dispatch/jobs?regionId=${foreignRegion.id}`)).body.some(row=>row.id===job.id));}
     finally{await db.dispatchJob.update({where:{id:job.id},data:{regionId:region.id}});}
   });
+  it('names Riders for region staff and changes the settlement cycle only when asked',async()=>{
+    const r=await rider(),profile=async()=>(await api(admin,`/admin/riders?regionId=${region.id}`)).body.find(row=>row.id===r.id);
+    let row=await profile();assert.equal(row.displayName,prefix);assert.equal(row.settlementCycle,'WEEKLY');assert.equal('user' in row,false);assert.ok(!JSON.stringify(row).includes(r.user.phone));
+    const save=change=>api(admin,'/admin/riders','PUT',{...r.body,...change,expectedVersion:row.operationVersion});
+    assert.equal((await save({settlementCycle:'DAILY'})).status,409);assert.equal((await save({settlementCycle:'MONTHLY'})).status,200);
+    assert.equal((await save({})).status,409);row=await profile();assert.equal(row.settlementCycle,'MONTHLY');assert.equal((await save({})).status,200);assert.equal((await profile()).settlementCycle,'MONTHLY');
+    assert.equal((await api(foreignAdmin,`/admin/riders?regionId=${region.id}`)).status,404);assert.equal((await api(r.user,`/admin/riders?regionId=${region.id}`)).status,403);
+  });
   it('batches multiple master orders only after explicit acceptance and preserves pickup precedence',async()=>{
     const r=await rider();const a=await order(4),b=await order(1,'MOTORCYCLE',30.06);
     assert.equal((await accept(r,await match(a))).status,201);

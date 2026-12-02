@@ -171,6 +171,15 @@ summary { min-height: 40px; padding-block: 6px; font-weight: 600; cursor: pointe
 .event-amount { justify-self: start; font-variant-numeric: tabular-nums; }
 .back { margin-block-end: 16px; }
 .statement-layout { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: 20px; margin-block-end: 20px; }
+.edit-form { display: grid; gap: 14px; padding-block-start: 14px; border-block-start: 1px solid var(--border); }
+.field-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr)); align-items: start; gap: 14px; }
+.field-grid .check { grid-column: 1 / -1; }
+.field-grid small { display: block; font-size: 13px; font-weight: 400; color: var(--muted); }
+.branch-list { display: grid; gap: 12px; margin: 0; padding: 0; list-style: none; }
+.branch-list li { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px 12px; padding: 12px 14px; border: 1px solid var(--border); border-radius: 12px; }
+.branch-list li > div { display: grid; flex: 1 1 160px; min-width: 0; overflow-wrap: anywhere; }
+.branch-list li > div span { font-size: 14px; color: var(--muted); }
+.branch-list .edit-form { flex: 1 1 100%; }
 .report { display: grid; gap: 16px; }
 .period-form { align-items: end; margin-block: 0; }
 .period-form > label { flex: 0 1 200px; }
@@ -182,6 +191,8 @@ summary { min-height: 40px; padding-block: 6px; font-weight: 600; cursor: pointe
 .table-scroll thead th { font-size: 13px; color: var(--muted); }
 .table-scroll tbody tr:last-child > * { border-block-end: 0; }
 .table-scroll :is(th, td) small { display: block; font-weight: 400; color: var(--muted); }
+.case-card .table-scroll table { min-inline-size: 0; }
+.case-card .table-scroll :is(th, td) { padding-inline: 12px; }
 .finance-journal { display: grid; gap: 8px; padding-block: 16px; border-block-start: 1px solid var(--border); }
 .finance-journal ul { padding: 0; list-style: none; }
 .finance-journal li { display: grid; gap: 4px; padding-block: 8px; overflow-wrap: anywhere; }

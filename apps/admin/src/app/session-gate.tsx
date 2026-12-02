@@ -9,11 +9,16 @@ import { Brand, Empty, Icon } from './ui';
 const staff = ['ADMIN', 'SUPER_ADMIN'];
 const screens = [
   { href: '/operations', label: 'العمليات والتوزيع', icon: 'dispatch', roles: staff },
+  { href: '/orders', label: 'الطلبات', icon: 'orders', roles: staff },
   { href: '/recovery', label: 'الإلغاءات والمرتجعات', icon: 'returns', roles: [...staff, 'SUPPORT'] },
   { href: '/support', label: 'بلاغات المحادثات', icon: 'chat', roles: [...staff, 'SUPPORT'] },
   { href: '/finance', label: 'المراجعة المحاسبية', icon: 'ledger', roles: [...staff, 'FINANCE'] },
   { href: '/finance/settlements', label: 'تسويات المندوبين', icon: 'settle', roles: [...staff, 'FINANCE'] },
+  { href: '/riders', label: 'المندوبين', icon: 'rider', roles: staff },
+  { href: '/vendors', label: 'المحلات', icon: 'store', roles: staff },
+  { href: '/pricing', label: 'الأسعار والحدود', icon: 'price', roles: staff },
   { href: '/merchant', label: 'طلبات الفروع', icon: 'store', roles: ['MERCHANT'] },
+  { href: '/catalog', label: 'المنتجات', icon: 'box', roles: [...staff, 'MERCHANT'] },
   { href: '/merchant/returns', label: 'مرتجعات الفروع', icon: 'returns', roles: ['MERCHANT'] },
   { href: '/merchant/statement', label: 'كشف البضاعة', icon: 'ledger', roles: ['MERCHANT'] },
 ];

@@ -1,0 +1,36 @@
+'use client';
+import { useCallback, useEffect, useState } from 'react';
+import EditForm, { Field } from '../edit-form';
+import { accepted, type Branch, parseVendors, scaled, type Vendor, vendorCategories } from '../management.mjs';
+import RecoveryStatus from '../recovery-status';
+import RegionScope from '../region-scope';
+import SessionGate from '../session-gate';
+import { Badge, Empty, Icon, PageHead, Skeleton } from '../ui';
+import { useRecovery } from '../use-recovery';
+import type { WebSession } from '../web-session.mjs';
+
+const place = (region: string, values: Record<string, unknown>) => ({ regionId: region, label: String(values.label).trim(), addressText: String(values.address).trim(), latitude: scaled(values.latitude, 1e6, 'خط العرض', { max: 90e6 }) / 1e6, longitude: scaled(values.longitude, 1e6, 'خط الطول', { max: 180e6 }) / 1e6 });
+const PlaceFields = () => <><Field name="label" label="اسم الفرع" decimal={false} /><Field name="address" label="العنوان" decimal={false} /><Field name="latitude" label="خط العرض" hint="زي 30.0444" /><Field name="longitude" label="خط الطول" hint="زي 31.2357" /></>;
+function Vendors({ session, expired, region }: { session: WebSession; expired: () => void; region: string }) {
+  const desk = useRecovery(session, expired, accepted), { read } = desk, locked = desk.busy || desk.uncertain;
+  const [rows, setRows] = useState<Vendor[] | null>(null), [more, setMore] = useState(false), [open, setOpen] = useState('');
+  const load = useCallback(async (cursor?: string) => {
+    if (!cursor) { setRows(null); setOpen(''); }
+    const page = parseVendors(await session.request(`vendors?regionId=${encodeURIComponent(region)}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`));
+    setRows(old => cursor && old ? [...old, ...page] : page); setMore(page.length === 50);
+  }, [session, region]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => { read(() => load()); }, [load]);
+  const edit = (branch: Branch, values: Record<string, unknown>, reason: string) => desk.send(`branches/${branch.id}`, { label: String(values.label).trim(), addressText: String(values.address).trim(), isActive: values.isActive === true, reason }, 'بيانات الفرع اتحفظت.', () => load(), 'PATCH');
+  return <><PageHead title="المحلات وفروعها" actions={<><button disabled={desk.busy} onClick={() => read(() => load())}><Icon name="refresh" />تحديث</button><button className="primary" disabled={locked} aria-expanded={open === 'new'} onClick={() => setOpen(open === 'new' ? '' : 'new')}>إضافة محل</button></>}>الفرع المقفول مش بيظهر للعملاء، وطلباته الحالية بتكمل عادي.</PageHead>
+    <RecoveryStatus {...desk} />
+    {open === 'new' && <section className="panel"><h3>محل جديد بأول فرع</h3><EditForm submit="حفظ المحل" busy={locked} onCancel={() => setOpen('')} onSave={(values, reason) => desk.send('vendors', { name: String(values.name).trim(), category: values.category, branch: place(region, values), reason }, 'المحل اتضاف. ضيف منتجاته من صفحة المنتجات.', () => load())}>
+      <Field name="name" label="اسم المحل" decimal={false} /><label>النوع<select name="category" required defaultValue=""><option value="" disabled>اختار النوع</option>{Object.entries(vendorCategories).map(([value, label]) => <option key={value} value={value}>{label}{value === 'PHARMACY' && ' • مش بيظهر للعملاء'}</option>)}</select></label><PlaceFields /></EditForm></section>}
+    {!rows && desk.busy && <Skeleton />}{rows && !rows.length && <Empty title="المنطقة لسه مفيهاش محلات">ابدأ بإضافة أول محل.</Empty>}
+    <div className="case-grid">{rows?.map(vendor => <article className="case-card" key={vendor.id}><header><div><h3>{vendor.name}</h3><p>{vendorCategories[vendor.category]}{vendor.category === 'PHARMACY' && ' • مش بيظهر للعملاء لحد ما التراخيص تتراجع'}</p></div><Badge tone={vendor.isActive ? 'success' : 'neutral'}>{vendor.isActive ? 'شغال' : 'متوقف'}</Badge></header>
+      <ul className="branch-list">{vendor.branches.map(branch => <li key={branch.id}><div><strong>{branch.label}</strong><span>{branch.addressText}</span></div><Badge tone={branch.isActive ? 'success' : 'neutral'}>{branch.isActive ? 'فاتح' : 'مقفول'}</Badge>
+        {open === branch.id ? <EditForm submit="حفظ الفرع" busy={locked} onCancel={() => setOpen('')} onSave={(values, reason) => edit(branch, values, reason)}><Field name="label" label="اسم الفرع" value={branch.label} decimal={false} /><Field name="address" label="العنوان" value={branch.addressText} decimal={false} /><label className="check"><input type="checkbox" name="isActive" defaultChecked={branch.isActive} />الفرع فاتح وبيستقبل طلبات</label></EditForm> : <button disabled={locked} onClick={() => setOpen(branch.id)}>{`تعديل ${branch.label}`}</button>}</li>)}</ul>
+      {open === `add:${vendor.id}` ? <EditForm submit="حفظ الفرع الجديد" busy={locked} onCancel={() => setOpen('')} onSave={(values, reason) => desk.send(`vendors/${vendor.id}/branches`, { branch: place(region, values), reason }, 'الفرع اتضاف.', () => load())}><PlaceFields /></EditForm> : <button disabled={locked} onClick={() => setOpen(`add:${vendor.id}`)}>{`إضافة فرع لـ ${vendor.name}`}</button>}</article>)}</div>
+    {more && rows && <button disabled={desk.busy} onClick={() => read(() => load(rows[rows.length - 1].id))}>محلات أكتر</button>}</>;
+}
+export default function Page() { return <SessionGate title="المحلات" roles={['ADMIN', 'SUPER_ADMIN']}>{(session, expired) => <RegionScope session={session} expired={expired}>{region => <Vendors session={session} expired={expired} region={region} />}</RegionScope>}</SessionGate>; }
