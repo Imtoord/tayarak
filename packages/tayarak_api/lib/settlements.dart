@@ -87,7 +87,9 @@ class SettlementEvent {
   SettlementEvent.fromJson(Json v)
     : version = integer(v['version']),
       kind = _settlementKnown(v['kind'], settlementEventLabels),
-      amount = v['amountPiasters'] == null ? null : _signed(v['amountPiasters']),
+      amount = v['amountPiasters'] == null
+          ? null
+          : _signed(v['amountPiasters']),
       reason = v['reason'] == null
           ? null
           : _settlementKnown(v['reason'], settlementReasonLabels),
@@ -179,7 +181,10 @@ class SettlementDetail {
 }
 
 extension SettlementsApi on TayarakApi {
-  Future<Json> _settlementRead(String path, [Map<String, String>? query]) async {
+  Future<Json> _settlementRead(
+    String path, [
+    Map<String, String>? query,
+  ]) async {
     if (identity?.role != 'RIDER') {
       throw const ApiException(403, 'الحساب ده مش مسموح له بالخطوة دي.');
     }

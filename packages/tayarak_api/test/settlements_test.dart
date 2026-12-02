@@ -95,11 +95,19 @@ Future<TayarakApi> signedIn(
       return handler(request);
     }),
   );
-  await api.login('+10000000000', 'synthetic password only', requiredRole: role);
+  await api.login(
+    '+10000000000',
+    'synthetic password only',
+    requiredRole: role,
+  );
   return api;
 }
 
-Future<void> show(WidgetTester tester, Widget screen, {double scale = 1}) async {
+Future<void> show(
+  WidgetTester tester,
+  Widget screen, {
+  double scale = 1,
+}) async {
   tester.view
     ..physicalSize = const Size(360, 800)
     ..devicePixelRatio = 1;
@@ -208,7 +216,11 @@ void main() {
     final api = await signedIn(
       (request) async => request.url.path.endsWith('current')
           ? reply(accrual())
-          : reply({...markers, 'items': [statement()], 'nextBefore': null}),
+          : reply({
+              ...markers,
+              'items': [statement()],
+              'nextBefore': null,
+            }),
     );
     await show(tester, SettlementsScreen(api: api), scale: 2);
     expect(tester.takeException(), isNull);

@@ -47,10 +47,8 @@ Widget _card(List<Widget> children) => Card(
   ),
 );
 
-Widget _muted(String value) => Text(
-  value,
-  style: const TextStyle(color: tayarakMuted, fontSize: 13.5),
-);
+Widget _muted(String value) =>
+    Text(value, style: const TextStyle(color: tayarakMuted, fontSize: 13.5));
 
 Widget _title(String value) => Padding(
   padding: const EdgeInsets.only(top: 18, bottom: 8),
@@ -79,9 +77,7 @@ class _DeliveryRow extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         _amount('نصيبك', line.money.earnings),
-        _muted(
-          '${line.cairo} • ${shopsText(line.vendors)}',
-        ),
+        _muted('${line.cairo} • ${shopsText(line.vendors)}'),
         _muted(
           'رسوم ${egp(line.money.fee)} • عمولة ${egp(line.money.commission)} (${line.commissionBps / 100}%)',
         ),
@@ -419,7 +415,9 @@ class _SettlementScreenState extends State<SettlementScreen> with StepWork {
           style: const TextStyle(fontWeight: FontWeight.w700),
         ),
         if (event.amount != null)
-          Text('${event.amount! < 0 ? 'أقل بـ ' : ''}${egp(event.amount!.abs())}'),
+          Text(
+            '${event.amount! < 0 ? 'أقل بـ ' : ''}${egp(event.amount!.abs())}',
+          ),
         if (event.reason != null) Text(settlementReasonLabels[event.reason]!),
         if (event.note != null) Text('«${event.note}»'),
         _muted(event.cairo),
