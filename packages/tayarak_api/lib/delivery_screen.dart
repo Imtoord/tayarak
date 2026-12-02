@@ -283,7 +283,8 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
                               ),
                               _event(
                                 'إفادة المندوب الأصلي',
-                                declaration != null,
+                                // The server never completes without it.
+                                declaration != null || completed != null,
                                 cairo: declaration?.cairo,
                                 own: declaration?.authoredByMe ?? false,
                               ),
@@ -507,17 +508,20 @@ class _DeliveryEntryState extends State<DeliveryEntry> {
   @override
   Widget build(BuildContext context) => !active || !visible
       ? const SizedBox.shrink()
-      : OutlinedButton.icon(
-          onPressed: opening ? null : open,
-          icon: Icon(
-            widget.historyOnly ? Icons.history : Icons.fact_check_outlined,
-          ),
-          label: Text(
-            widget.historyOnly
-                ? 'سجلات التسليم السابقة • تجريبي'
-                : widget.api.identity?.role == 'RIDER'
-                ? 'تسليم الطلب التالي • تجريبي'
-                : 'سجل التسليم • تجريبي',
+      : Padding(
+          padding: const EdgeInsets.symmetric(vertical: 8),
+          child: OutlinedButton.icon(
+            onPressed: opening ? null : open,
+            icon: Icon(
+              widget.historyOnly ? Icons.history : Icons.fact_check_outlined,
+            ),
+            label: Text(
+              widget.historyOnly
+                  ? 'سجلات التسليم السابقة • تجريبي'
+                  : widget.api.identity?.role == 'RIDER'
+                  ? 'تسليم الطلب التالي • تجريبي'
+                  : 'سجل التسليم • تجريبي',
+            ),
           ),
         );
 }

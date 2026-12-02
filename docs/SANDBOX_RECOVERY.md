@@ -46,3 +46,14 @@ Forward migration 40 (`20261202001000_sandbox_cancellation_recovery`) adds four 
 ## Not covered
 
 Physical proof of condition or photos, pickup of an after-delivery return by a Rider, refunds, compensation, and liability between customer, merchant, Rider and platform.
+
+## Mobile clients
+
+- `packages/tayarak_api/lib/returns.dart` is the strict SDK. It refuses any payload that claims money moved, a refund was recorded or a refund was promised, and any unknown state, reason or event.
+- `returns_screen.dart` holds one `ReturnsScreen` for the Rider and the customer, and `ReturnRequestScreen` for a delivered order. Every step needs an explicit confirmation. An unknown outcome keeps the same body and idempotency key and blocks other steps until it is resolved; a refusal drops the command and reloads the list. Ending the session removes private rows.
+- `ui.dart` is the shared theme and components for both apps.
+- A `RIDER_RETURN` notification opens the returns list for a Rider account only.
+- In the owned lab, pickup and delivery scenarios now also enable in-app chat and notifications. They stay off everywhere else.
+- `web/index.html` must not set `dir="rtl"`: Flutter lays out RTL itself, and the attribute moved the web accessibility layer away from the controls it describes.
+
+Run both apps against the lab with Flutter 3.50 and `--dart-define=API_BASE_URL=http://127.0.0.1:3003/api/`, served from loopback port 3002 (customer) or 3100 (Rider).

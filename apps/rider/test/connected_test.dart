@@ -214,7 +214,6 @@ void main() {
       await tester.drag(find.byType(ListView), const Offset(0, 1800));
       await tester.pumpAndSettle();
       expect(find.text('سجل استلام الفروع • تجريبي'), findsOneWidget);
-      expect(find.text('سجلات الاستلام السابقة • عرض فقط'), findsOneWidget);
       await tester.scrollUntilVisible(
         find.text('SANDBOX • بيانات طلبات تجريبية على الخادم'),
         150,
@@ -229,10 +228,9 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.textContaining('طبقة الشوارع مش معدّة'), findsOneWidget);
-      revoked = true;
       // The map consumes drags over its center. Move the parent list, rather
-      // than panning that map while searching for a lazily built toolbar.
-      tester
+      // than panning that map while searching for a lazily built control.
+      final position = tester
           .state<ScrollableState>(
             find
                 .descendant(
@@ -241,8 +239,16 @@ void main() {
                 )
                 .first,
           )
-          .position
-          .jumpTo(0);
+          .position;
+      position.jumpTo(position.maxScrollExtent);
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(
+        find.text('سجلات الاستلام السابقة • عرض فقط'),
+        -120,
+      );
+      expect(find.text('سجلات الاستلام السابقة • عرض فقط'), findsOneWidget);
+      revoked = true;
+      position.jumpTo(0);
       await tester.pumpAndSettle();
       await tester.tap(find.text('تحديث الرحلة والعروض'));
       await tester.pumpAndSettle();
