@@ -1,0 +1,90 @@
+import { ApiError } from './web-session.mjs';
+
+export const caseStates = {
+  WITH_RIDER: { label: 'البضاعة مع المندوب', tone: 'warning' },
+  AWAITING_MERCHANT: { label: 'مستنية رد الفرع', tone: 'warning' },
+  AWAITING_GOODS: { label: 'الفرع وافق • مستني البضاعة', tone: 'info' },
+  REFUSED: { label: 'الفرع رفض • القرار للعميل', tone: 'danger' },
+  DISPUTED: { label: 'نزاع محتاج قرار الإدارة', tone: 'danger' },
+  CLOSED_RETURNED: { label: 'رجعت للفرع', tone: 'success' },
+  CLOSED_ACCEPTED: { label: 'الشكوى اتقبلت بدون رجوع بضاعة', tone: 'success' },
+  CLOSED_NOT_RETURNED: { label: 'اتقفلت من غير رجوع البضاعة', tone: 'neutral' },
+  CLOSED_WITHDRAWN: { label: 'العميل سحب الطلب', tone: 'neutral' },
+};
+export const reasonLabels = {
+  ORDER_CANCELLED: 'إلغاء الطلب بالكامل', DAMAGED_ITEM: 'منتج تالف', WRONG_ITEM: 'منتج غلط', MISSING_ITEM: 'منتج ناقص', CHANGED_MIND: 'العميل غيّر رأيه',
+  GOODS_LOST: 'البضاعة ضاعت', GOODS_DAMAGED: 'البضاعة اتضررت', BRANCH_CLOSED: 'الفرع مقفول', BRANCH_REFUSED: 'الفرع رفض الاستلام',
+  GOODS_INCOMPLETE: 'البضاعة ناقصة', NOT_RETURNABLE: 'منتج مينفعش يرجع', CLAIM_NOT_SUPPORTED: 'مفيش اللي يثبت الشكوى',
+};
+export const eventLabels = {
+  OPENED: 'اتفتح سجل المرتجع', RIDER_HANDED_BACK: 'المندوب سجّل تسليم البضاعة للفرع', RIDER_REPORTED_PROBLEM: 'المندوب بلّغ عن مشكلة',
+  MERCHANT_APPROVED: 'الفرع وافق على الشكوى', MERCHANT_RECEIVED: 'الفرع أكد استلام البضاعة', MERCHANT_REFUSED: 'الفرع رفض',
+  CUSTOMER_DISPUTED: 'العميل اعترض على الرفض', CUSTOMER_WITHDREW: 'العميل سحب الطلب', ADMIN_ESCALATED: 'الإدارة حولته لنزاع',
+  ADMIN_RETRY_RETURN: 'الإدارة طلبت محاولة إرجاع تانية', ADMIN_RESOLVED_RETURNED: 'قرار الإدارة: البضاعة رجعت',
+  ADMIN_RESOLVED_ACCEPTED: 'قرار الإدارة: الشكوى مقبولة', ADMIN_RESOLVED_NOT_RETURNED: 'قرار الإدارة: البضاعة مرجعتش',
+};
+export const actionForms = {
+  MERCHANT_RECEIVED: { label: 'أكدت استلام البضاعة', confirm: 'عدّيت البضاعة المكتوبة في السجل واستلمتها في الفرع.' },
+  MERCHANT_APPROVED: { label: 'الموافقة على الشكوى', confirm: 'راجعت شكوى العميل وموافق عليها. الموافقة مش استرداد فلوس.' },
+  MERCHANT_REFUSED: { label: 'رفض', danger: true, reasons: ['GOODS_DAMAGED', 'GOODS_INCOMPLETE', 'NOT_RETURNABLE', 'CLAIM_NOT_SUPPORTED'], confirm: 'راجعت السجل وعارف إن الرفض ممكن يتحول لنزاع.' },
+  ADMIN_ESCALATED: { label: 'تحويل لنزاع', danger: true, note: true, confirm: 'محتاج تدخل الإدارة لأن الأطراف مش هتقفله لوحدها.' },
+  ADMIN_RETRY_RETURN: { label: 'محاولة إرجاع تانية', note: true, confirm: 'البضاعة لسه مع المندوب وهيحاول يرجعها للفرع.' },
+  ADMIN_RESOLVED_RETURNED: { label: 'البضاعة رجعت', note: true, confirm: 'اتأكدت إن البضاعة رجعت للفرع.' },
+  ADMIN_RESOLVED_ACCEPTED: { label: 'قبول الشكوى', note: true, confirm: 'الشكوى مقبولة بدون رجوع بضاعة. القرار مش بيسجل استرداد.' },
+  ADMIN_RESOLVED_NOT_RETURNED: { label: 'البضاعة مرجعتش', danger: true, note: true, confirm: 'القرار بيسجل الواقعة بس ومش بيحدد مين يتحمل قيمتها.' },
+};
+
+const bad = () => { throw new ApiError(502, 'استجابة غير صالحة من الخدمة.'); };
+const id = value => typeof value === 'string' && /^[A-Za-z0-9_-]{1,64}$/.test(value) ? value : bad();
+const count = value => Number.isSafeInteger(value) && value >= 0 ? value : bad();
+/** A response that claims money moved is never rendered: this flow cannot move any. */
+const noMoney = row => { if (!row || row.isSandbox !== true || row.financialMovement !== false || row.refundRecorded !== false || row.refundPromised !== false) bad(); return row; };
+export function parseCase(row) {
+  noMoney(row); id(row.id); id(row.orderId); count(row.version);
+  if (!Object.hasOwn(caseStates, row.state) || !Object.hasOwn(reasonLabels, row.reason) || !Array.isArray(row.items) || !Array.isArray(row.events) || !row.events.length || !Array.isArray(row.actions)) bad();
+  if (row.events.some((event, index) => event.version !== index + 1 || !Object.hasOwn(eventLabels, event.kind)) || row.events.at(-1).state !== row.state || row.version !== row.events.length) bad();
+  count(row.goodsPiasters);
+  return row;
+}
+export function parsePage(page, parse) {
+  noMoney(page);
+  if (!Array.isArray(page.items) || (page.nextBefore !== null && typeof page.nextBefore !== 'string')) bad();
+  return { items: page.items.map(parse), nextBefore: page.nextBefore };
+}
+export function parseCancellation(row) {
+  noMoney(row); id(row.id); id(row.orderId); count(row.orderVersion); count(row.otherMastersWaiting); count(row.productsTotalPiasters);
+  if (!Array.isArray(row.branches) || !row.branches.length || typeof row.canProcess !== 'boolean') bad();
+  return row;
+}
+/** What processing will actually do, branch by branch, before anyone confirms it. */
+export function cancellationPlan(row) {
+  const collected = row.branches.filter(branch => branch.status === 'PICKED_UP').length;
+  const delivered = row.orderStatus === 'DELIVERED';
+  return { delivered, collected, stopped: delivered ? 0 : row.branches.filter(branch => ['PENDING', 'ACCEPTED', 'PREPARING', 'READY'].includes(branch.status)).length, returns: delivered ? row.branches.filter(branch => !branch.returnCaseId).length : collected };
+}
+
+/** Sends one command at a time. When the outcome is unknown the exact same body
+ * and key are kept, so a retry can never record a second step. */
+export class RecoveryCommands {
+  pending = null;
+  constructor(session, newKey = () => crypto.randomUUID()) { this.session = session; this.newKey = newKey; this.revision = session.revision; }
+  async send(path, body, method = 'POST') {
+    if (this.pending) throw new ApiError(409, 'في خطوة لسه نتيجتها مش مؤكدة. أكدها الأول.');
+    this.pending = Object.freeze({ path, method, key: this.newKey(), body: Object.freeze({ ...body }) });
+    return this.retry();
+  }
+  async retry() {
+    const command = this.pending;
+    if (!command) throw new ApiError(409, 'مفيش خطوة معلقة.');
+    if (this.session.revision !== this.revision) { this.pending = null; throw new ApiError(401, 'الجلسة اتغيّرت. سجّل دخولك من جديد.'); }
+    try {
+      const result = await this.session.request(command.path, { method: command.method, key: command.key, body: command.body });
+      this.pending = null;
+      return noMoney(result);
+    } catch (error) {
+      // Only an answer that proves nothing was recorded may drop the command.
+      if (error instanceof ApiError && [400, 401, 403, 404, 409].includes(error.status)) this.pending = null;
+      throw error;
+    }
+  }
+}

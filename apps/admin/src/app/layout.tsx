@@ -1,6 +1,8 @@
-import type { Metadata } from 'next';
+import type { Metadata, Viewport } from 'next';
+import SessionProvider from './session-provider';
 import './globals.css';
-export const metadata: Metadata = { title: 'طيارك | غرفة العمليات — معاينة', description: 'Synthetic dispatch simulation. No live orders or location tracking.' };
+export const metadata: Metadata = { title: 'طيارك | بوابة المحلات والإدارة', description: 'Synthetic prelaunch portal. No live orders, payments or location tracking.', robots: { index: false, follow: false } };
+export const viewport: Viewport = { themeColor: '#d40011' };
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
-  return <html lang="ar" dir="rtl"><body>{children}</body></html>;
+  return <html lang="ar" dir="rtl"><body><SessionProvider>{children}</SessionProvider></body></html>;
 }

@@ -954,8 +954,8 @@ it('bulk truncation cannot erase owned custody or canonical financial evidence e
  }
 });
 
-const protectedSandboxTables=['SandboxFundingIntent','SandboxFundingConsent','SandboxFundingTransfer','SandboxFinancialJournal','SandboxFinancialLine','SandboxFundingClaim','SandboxFundingClaimEvent','SandboxFundingAcknowledgement','SandboxFundingConfirmation','SandboxFundingInstruction','SandboxFundingInstructionEvent','SandboxFundingExecutionAttempt','SandboxFundingOutgoingObservation','SandboxFundingOutgoingConflict','SandboxFundingBeneficiaryAcknowledgement','SandboxFinanceMutationFence','SandboxFundingOutgoingReceipt','SandboxFinanceReviewEvent','SandboxCustodyEvent','SandboxDeliveryDeclaration','SandboxDeliveryAcknowledgement','SandboxDeliveryCompletion'];
-it('bulk truncation guards protect all twenty-two evidence/control tables including empty tables without a cleanup exception',async()=>{
+const protectedSandboxTables=['SandboxFundingIntent','SandboxFundingConsent','SandboxFundingTransfer','SandboxFinancialJournal','SandboxFinancialLine','SandboxFundingClaim','SandboxFundingClaimEvent','SandboxFundingAcknowledgement','SandboxFundingConfirmation','SandboxFundingInstruction','SandboxFundingInstructionEvent','SandboxFundingExecutionAttempt','SandboxFundingOutgoingObservation','SandboxFundingOutgoingConflict','SandboxFundingBeneficiaryAcknowledgement','SandboxFinanceMutationFence','SandboxFundingOutgoingReceipt','SandboxFinanceReviewEvent','SandboxCustodyEvent','SandboxDeliveryDeclaration','SandboxDeliveryAcknowledgement','SandboxDeliveryCompletion','SandboxReturnPolicy','SandboxCancellationRelease','SandboxReturnCase','SandboxReturnEvent'];
+it('bulk truncation guards protect all twenty-six evidence/control tables including empty tables without a cleanup exception',async()=>{
  const counts=()=>Promise.all(protectedSandboxTables.map(name=>db[name[0].toLowerCase()+name.slice(1)].count())),before=await counts();
  for(const name of protectedSandboxTables){
   assert.match(name,/^Sandbox[A-Za-z]+$/);const rollback=new Error('Rollback-only known owned-table probe');

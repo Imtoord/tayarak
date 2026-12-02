@@ -1,0 +1,27 @@
+'use client';
+import { useCallback, useMemo, useRef, useState } from 'react';
+import { usePortalTask } from './portal-task';
+import { parseCase, parsePage, RecoveryCommands, type RecoveryPage, type ReturnCase } from './recovery.mjs';
+import { ApiError, type WebSession } from './web-session.mjs';
+
+/** A failed read hides the old rows; an unknown write keeps its exact command. */
+export function useRecovery(session: WebSession, expired: () => void) {
+  const { busy, error, run: task } = usePortalTask(expired);
+  const commands = useMemo(() => new RecoveryCommands(session), [session]);
+  const [uncertain, setUncertain] = useState(false), [done, setDone] = useState(''), after = useRef<(() => Promise<void>) | null>(null), message = useRef('');
+  const finish = useCallback(async (action: () => Promise<unknown>) => {
+    setDone('');
+    try { await action(); } catch (e) {
+      setUncertain(!!commands.pending);
+      // The refusal means the screen is stale, so refresh it and still show why.
+      if (e instanceof ApiError && e.status === 409 && !commands.pending) await after.current?.().catch(() => {});
+      throw e;
+    }
+    setUncertain(false); setDone(message.current); await after.current?.();
+  }, [commands]);
+  const send = (path: string, body: Record<string, unknown>, success: string, reload: () => Promise<void>, method = 'POST') => { after.current = reload; message.current = success; void task(() => finish(() => commands.send(path, body, method))); };
+  return { busy, error, uncertain, done, send, retry: () => void task(() => finish(() => commands.retry())), read: (action: () => Promise<void>) => { setDone(''); void task(action); } };
+}
+export async function readCases(session: WebSession, path: string, view: string, before?: string | null): Promise<RecoveryPage<ReturnCase>> {
+  return parsePage(await session.request(`${path}?view=${view}${before ? `&before=${encodeURIComponent(before)}` : ''}`), parseCase);
+}

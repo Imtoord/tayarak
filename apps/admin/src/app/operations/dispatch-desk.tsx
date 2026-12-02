@@ -3,7 +3,6 @@ import { useEffect, useRef, useState } from 'react';
 import { ApiError, WebSession } from '../web-session.mjs';
 import { usePortalTask } from '../portal-task';
 
-type Region = { id: string; name: string };
 type Rider = { id: string; vehicleType: string; status: string; online: boolean; locationFresh: boolean };
 type Job = { id: string; orderId: string; regionId: string; state: string; version: number; order: { isSandbox: boolean; chosenVehicleType: string }; offers: { id: string; riderId: string; state: string; expiresAt: string }[] };
 type Notice = { id: string; title: string; resourceType: string; regionId?: string; channel: string; read: boolean };
@@ -11,9 +10,9 @@ type NoticePage = { items: Notice[]; nextBefore: string | null };
 type Command = { key: string; jobId: string; body: { riderId: string; expectedVersion: number; reason: string } };
 const labels: Record<string, string> = { SINGLE: 'عرض لمندوب', GROUP: 'عروض لمجموعة', ADMIN: 'مساعدة الإدارة', ASSIGNED: 'قبله المندوب', COMPLETED: 'اكتمل التوصيل التجريبي', FROZEN: 'متوقف للمراجعة', OFFERED: 'بانتظار الرد', ACCEPTED: 'مقبول', REJECTED: 'مرفوض', REVOKED: 'مسحوب', EXPIRED: 'انتهى', MOTORCYCLE: 'موتوسيكل', BICYCLE: 'عجلة', TUKTUK: 'توك توك', CAR: 'سيارة' };
 
-export default function DispatchDesk({ session, expired, regions }: { session: WebSession; expired: () => void; regions: Region[] }) {
+export default function DispatchDesk({ session, expired, region, onRegion }: { session: WebSession; expired: () => void; region: string; onRegion: (id: string) => void }) {
   const { busy, error, run: baseRun } = usePortalTask(expired);
-  const [region, setRegion] = useState(''), [jobs, setJobs] = useState<Job[]>([]), [riders, setRiders] = useState<Rider[]>([]), [job, setJob] = useState<Job | null>(null);
+  const [jobs, setJobs] = useState<Job[]>([]), [riders, setRiders] = useState<Rider[]>([]), [job, setJob] = useState<Job | null>(null);
   const [page, setPage] = useState<NoticePage | null>(null), [chosen, setChosen] = useState(''), [reason, setReason] = useState(''), [message, setMessage] = useState(''), [uncertain, setUncertain] = useState(false);
   const pending = useRef<Command | null>(null), alive = useRef(true);
   useEffect(() => { alive.current = true; return () => { alive.current = false; pending.current = null; }; }, []);
@@ -31,8 +30,16 @@ export default function DispatchDesk({ session, expired, regions }: { session: W
     const people = await session.request<Rider[]>(`admin/riders?regionId=${encodeURIComponent(id)}`);
     const focused = target ? await session.request<Job>(`admin/dispatch/jobs/${encodeURIComponent(target)}`) : null;
     if (focused && focused.regionId !== id) throw new ApiError(409, 'المنطقة اتغيرت. حدّث البيانات.');
-    if (alive.current) { setRegion(id); setJobs(list); setRiders(people); setJob(focused); }
+    if (alive.current) { setJobs(list); setRiders(people); setJob(focused); }
   };
+  // The page owns the region; a notice may jump to its own region and job.
+  const loaded = useRef('');
+  useEffect(() => {
+    if (busy || loaded.current === region) return;
+    loaded.current = region; clear();
+    if (region) void run(() => loadRegion(region));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [region, busy]);
   const notices = async (older = false) => {
     const data = await session.request<NoticePage>(`notifications${older && page?.nextBefore ? `?before=${encodeURIComponent(page.nextBefore)}` : ''}`);
     if (alive.current) setPage(previous => older && previous ? { ...data, items: [...previous.items, ...data.items] } : data);
@@ -60,12 +67,11 @@ export default function DispatchDesk({ session, expired, regions }: { session: W
   const canOffer = !!job?.order.isSandbox && !['ASSIGNED', 'FROZEN'].includes(job.state) && !openOffers;
   return <section className="dispatch-desk" aria-label="التوزيع التجريبي ومساعدة الإدارة">
     <div className="offer-card"><h2>مساعدة التوزيع • تجريبي</h2><p>العرض محتاج قبول صريح من المندوب. آخر ١٠٠ مهمة في المنطقة؛ الإشعار يفتح مهمته مباشرة حتى لو أقدم. مفيش تحويلات مالية هنا.</p>
-      <div className="portal-controls"><label>منطقة التوزيع<select value={region} disabled={busy || uncertain} onChange={e => { const id = e.target.value; clear(); setRegion(id); if (id) void run(() => loadRegion(id)); }}><option value="">اختار المنطقة</option>{regions.map(r => <option key={r.id} value={r.id}>{r.name}</option>)}</select></label>
-        <button disabled={busy || !region || uncertain} onClick={() => void run(async () => { const target = job?.id; clear(); await loadRegion(region, target); })}>تحديث مهام التوزيع</button>
+      <div className="button-row"><button disabled={busy || !region || uncertain} onClick={() => void run(async () => { const target = job?.id; clear(); await loadRegion(region, target); })}>تحديث مهام التوزيع</button>
         <button disabled={busy || uncertain} onClick={() => void run(async () => { setPage(null); await notices(); })}>إشعارات مساعدة الإدارة</button></div>
       {busy && <p role="status">جاري التحقق…</p>}{error && <p role="alert" className="portal-error">{error}</p>}{message && <p role="status">{message}</p>}
       {uncertain && <div className="portal-error"><p>نتيجة الإرسال مش مؤكدة. إعادة المحاولة تستخدم نفس البيانات والمفتاح علشان تمنع التكرار. لو قفلت الصفحة، راجع المهمة قبل إرسال عرض جديد.</p><button disabled={busy} onClick={() => void run(send)}>إعادة تأكيد نفس العرض</button></div>}
-      {page && <><p>غير مقروء في الصفحات المعروضة: {page.items.filter(n => !n.read).length}. الصفحات ممكن تحتوي إشعارات مخفية حسب الصلاحيات.</p><ul className="dispatch-notices">{page.items.filter(n => n.resourceType === 'ADMIN_DISPATCH').map(n => <li key={n.id}><strong>{n.title}</strong><span>{n.read ? 'مقروء' : 'غير مقروء'}</span><button disabled={busy || uncertain || !n.regionId} onClick={() => void run(async () => { clear(); await loadRegion(n.regionId!, n.channel); })}>فتح المهمة المصرح بيها</button>{!n.read && <button disabled={busy || uncertain} onClick={() => void run(async () => { await session.request(`notifications/${encodeURIComponent(n.id)}/read`, { method: 'POST' }); await notices(); })}>تعليم كمقروء</button>}</li>)}</ul>{!page.items.some(n => n.resourceType === 'ADMIN_DISPATCH') && <p>مفيش طلب مساعدة ظاهر في الصفحة دي.</p>}{page.nextBefore && <button disabled={busy || uncertain} onClick={() => void run(() => notices(true))}>إشعارات أقدم</button>}</>}
+      {page && <><p>غير مقروء في الصفحات المعروضة: {page.items.filter(n => !n.read).length}. الصفحات ممكن تحتوي إشعارات مخفية حسب الصلاحيات.</p><ul className="dispatch-notices">{page.items.filter(n => n.resourceType === 'ADMIN_DISPATCH').map(n => <li key={n.id}><strong>{n.title}</strong><span>{n.read ? 'مقروء' : 'غير مقروء'}</span><button disabled={busy || uncertain || !n.regionId} onClick={() => void run(async () => { clear(); loaded.current = n.regionId!; onRegion(n.regionId!); await loadRegion(n.regionId!, n.channel); })}>فتح المهمة المصرح بيها</button>{!n.read && <button disabled={busy || uncertain} onClick={() => void run(async () => { await session.request(`notifications/${encodeURIComponent(n.id)}/read`, { method: 'POST' }); await notices(); })}>تعليم كمقروء</button>}</li>)}</ul>{!page.items.some(n => n.resourceType === 'ADMIN_DISPATCH') && <p>مفيش طلب مساعدة ظاهر في الصفحة دي.</p>}{page.nextBefore && <button disabled={busy || uncertain} onClick={() => void run(() => notices(true))}>إشعارات أقدم</button>}</>}
     </div>
     <div className="merchant-orders">{jobs.map((item, index) => <article className="stops-card" key={item.id}><h3>مهمة {index + 1} • {labels[item.state] ?? item.state}</h3><p>{labels[item.order.chosenVehicleType] ?? item.order.chosenVehicleType} • {item.order.isSandbox ? 'تجريبي' : 'غير متاح للإرسال من الشاشة'}</p><p>نسخة {item.version} • {item.offers.length} عروض مسجلة</p><button disabled={busy || uncertain} onClick={() => void run(async () => { setJob(null); setChosen(''); setReason(''); setMessage(''); setJob(await session.request<Job>(`admin/dispatch/jobs/${encodeURIComponent(item.id)}`)); })}>مراجعة المهمة</button></article>)}</div>
     {job && <article className="offer-card"><h3>المهمة المحددة • {labels[job.state] ?? job.state}</h3><p>نسخة {job.version} • {labels[job.order.chosenVehicleType] ?? job.order.chosenVehicleType}</p><ul>{job.offers.map(offer => <li key={offer.id}>{labels[offer.state] ?? offer.state} • ينتهي بتوقيت القاهرة: {new Intl.DateTimeFormat('ar-EG', { timeZone: 'Africa/Cairo', dateStyle: 'short', timeStyle: 'short' }).format(new Date(offer.expiresAt))}</li>)}</ul>

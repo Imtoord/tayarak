@@ -127,7 +127,8 @@ export class OrdersService {
       const order = await this.ownedOrder(user, id, tx);
       const active = await tx.cancellationRequest.findFirst({ where: { orderId: id, status: { in: ['REQUESTED', 'PROCESSING', 'DISPUTED'] } } });
       if (active) return active;
-      if (order.status === 'CANCELLED') throw new ConflictException('Order is already cancelled');
+      // An order this workflow already released has nothing left to stop.
+      if (order.status === 'CANCELLED' && await tx.sandboxCancellationRelease.findUnique({ where: { orderId: id }, select: { id: true } })) throw new ConflictException('Order is already cancelled');
       const children = await tx.vendorOrder.findMany({ where: { orderId: id }, select: { id: true, status: true }, orderBy: { id: 'asc' } });
       const request = await tx.cancellationRequest.create({ data: { orderId: id, requestedById: user.id, reason, statusBefore: order.status, snapshot: { orderStatus: order.status, vendorOrders: children }, activeOrderId: id, idempotencyKey: randomUUID() } });
       // Preserve delivered/cancelled/disputed history; a request is not a refund.
