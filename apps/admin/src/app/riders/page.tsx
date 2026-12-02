@@ -17,7 +17,7 @@ function Riders({ session, expired, region }: { session: WebSession; expired: ()
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => { read(load); }, [load]);
   const shown = rows?.filter(row => filter === 'ALL' || row.status === filter);
-  return <><PageHead title="ملفات المندوبين" actions={<button disabled={desk.busy} onClick={() => read(load)}><Icon name="refresh" />تحديث</button>}>المندوب المتوقف أو الموقوف مش بياخد عروض جديدة، ورحلته الحالية بتفضل معاه لحد ما تخلص.</PageHead>
+  return <><PageHead title="ملفات المندوبين" actions={<button disabled={desk.busy} onClick={() => read(load)}><Icon name="refresh" />تحديث</button>}>المندوب المتوقف بيكمل رحلته ومش بياخد عروض جديدة. الموقوف من الإدارة بيقف فورًا، حتى لو معاه طلبات.</PageHead>
     <div className="filter-row"><Segments<Filter> label="حالة المندوب" value={filter} onChange={setFilter} options={[{ value: 'ALL', label: 'الكل' }, ...Object.entries(riderStates).map(([value, state]) => ({ value: value as Filter, label: state.label }))]} /></div>
     <RecoveryStatus {...desk} />{!rows && desk.busy && <Skeleton />}{shown && !shown.length && <Empty title={rows?.length ? 'مفيش مندوبين بالحالة دي' : 'المنطقة لسه مفيهاش مندوبين'}>{rows?.length ? undefined : 'حساب المندوب بيتعمل الأول من أداة إنشاء الحسابات.'}</Empty>}
     <div className="case-grid">{shown?.map(row => <article className="case-card" key={`${row.id}:${row.operationVersion}`}><header><div><h3>{row.displayName ?? 'مندوب'}</h3><p>{vehicleKinds[row.vehicleType]} • {row.online ? 'متصل' : 'مش متصل'}</p></div><Badge tone={riderStates[row.status].tone}>{riderStates[row.status].label}</Badge></header>
