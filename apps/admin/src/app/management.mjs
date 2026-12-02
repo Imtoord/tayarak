@@ -40,6 +40,24 @@ export function parseOrders(page) {
   return { items: list(page.items, row => { id(row.id); known(row.status, orderStates); count(row.vendorOrderCount); count(row.productsTotalPiasters); return row; }), nextCursor: page.pageInfo.nextCursor ?? null };
 }
 
+/** What each audited action means to the person reading the log. */
+export const activityLabels = { VENDOR_CREATED: 'ضاف محل', BRANCH_CREATED: 'ضاف فرع', BRANCH_UPDATED: 'عدّل فرع', PRODUCT_CREATED: 'ضاف منتج', PRODUCT_UPDATED: 'عدّل منتج', VEHICLE_POLICY_SET: 'غيّر حدود التشغيل', TARIFF_VERSION_CREATED: 'حط سعر جديد', RIDER_SETTINGS_SET: 'عدّل ملف مندوب', SANDBOX_RETURN_POLICY_SET: 'غيّر سياسة المرتجعات' };
+/** Each number opens the screen where somebody can act on it. */
+export const attention = [
+  { key: 'needsDispatch', label: 'طلبات محتاجة توزيع يدوي', href: '/operations' },
+  { key: 'waitingMerchant', label: 'طلبات فروع مستنية رد المحل', href: '/orders' },
+  { key: 'cancellations', label: 'إلغاءات مفتوحة', href: '/recovery' },
+  { key: 'returnCases', label: 'مرتجعات ماخلصتش', href: '/recovery' },
+  { key: 'chatReports', label: 'بلاغات محادثات جديدة', href: '/support' },
+  { key: 'productsToReview', label: 'منتجات مستنية المراجعة', href: '/catalog' },
+];
+const overviewKeys = ['newToday', 'deliveredToday', 'activeOrders', 'ridersOnline', 'ridersActive', 'branchesClosed', ...attention.map(row => row.key)];
+export function parseOverview(row) { if (!row) bad(); for (const key of overviewKeys) count(row[key]); return row; }
+export function parseActivity(page) {
+  if (!page) bad();
+  return { items: list(page.items, row => { id(row.id); known(row.action, activityLabels); if (typeof row.subject !== 'string' || !Number.isFinite(Date.parse(row.createdAt))) bad(); return { ...row, subject: vehicleKinds[row.subject] ?? row.subject }; }), nextBefore: page.nextBefore ?? null };
+}
+
 /** Reads a typed decimal as an exact integer: 1.5 kg at scale 1000 is 1500. */
 export function scaled(input, scale, label, { min = 0, max = 2147483647 } = {}) {
   const places = String(scale).length - 1;

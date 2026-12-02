@@ -7,6 +7,7 @@ const paths: Record<string, string> = {
   chat: 'M4 5h16v11H9l-5 4V5Zm4 4h8m-8 3h5',
   ledger: 'M6 3h12v18l-3-2-3 2-3-2-3 2V3Zm3 5h6m-6 4h6',
   settle: 'M4 7h13m0 0-3-3m3 3-3 3M20 17H7m0 0 3-3m-3 3 3 3',
+  overview: 'M4 4h7v9H4V4Zm9 0h7v5h-7V4Zm0 7h7v9h-7v-9Zm-9 4h7v5H4v-5Z',
   orders: 'M6 4h12v16H6V4Zm3 5h6m-6 4h6m-6 4h3',
   rider: 'M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm-7 10c0-4 3-7 7-7s7 3 7 7',
   price: 'M4 12V4h8l8 8-8 8-8-8Zm4-5v1',

@@ -100,6 +100,7 @@ describe('Phase 3 road quotes and hybrid multi-master dispatch (mock routing, re
     const o=await order(count);const stored=await db.order.findUniqueOrThrow({where:{id:o.id},include:{quote:true}});
     assert.equal(stored.quote.isMock,true);assert.equal(stored.quote.routeMeters,o.quote.routeMeters);
     assert.equal(stored.deliveryFeePiasters,1000+Math.ceil(o.quote.routeMeters/1000)*200+(count-1)*100);
+    assert.equal((await api(o.buyer,`/orders/${o.id}`)).body.deliveryFeePiasters,stored.deliveryFeePiasters);
     assert.equal(stored.commissionPiasters,Math.floor(stored.deliveryFeePiasters*0.2));assert.equal(stored.productsTotalPiasters,count*100);
     assert.equal((await db.vendorOrder.count({where:{orderId:o.id}})),count);assert.equal((await db.deliveryTrip.count({where:{orderId:o.id}})),0);
     await assert.rejects(db.deliveryQuote.update({where:{id:stored.quoteId},data:{feePiasters:1}}));await assert.rejects(db.order.update({where:{id:o.id},data:{deliveryFeePiasters:1}}));

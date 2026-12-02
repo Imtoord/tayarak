@@ -8,6 +8,7 @@ import { Brand, Empty, Icon } from './ui';
 
 const staff = ['ADMIN', 'SUPER_ADMIN'];
 const screens = [
+  { href: '/overview', label: 'نظرة عامة', icon: 'overview', roles: staff },
   { href: '/operations', label: 'العمليات والتوزيع', icon: 'dispatch', roles: staff },
   { href: '/orders', label: 'الطلبات', icon: 'orders', roles: staff },
   { href: '/recovery', label: 'الإلغاءات والمرتجعات', icon: 'returns', roles: [...staff, 'SUPPORT'] },

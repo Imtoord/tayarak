@@ -8,7 +8,7 @@ import { Badge, Empty, Icon, PageHead, Skeleton } from '../ui';
 import { useRecovery } from '../use-recovery';
 import { egp, type WebSession } from '../web-session.mjs';
 
-type Detail = { id: string; vendorOrders: { id: string; branchLabel: string; status: string; itemTotalPiasters: number; items: { productNameSnapshot: string; qty: number; totalPiasters: number }[] }[] };
+type Detail = { id: string; deliveryFeePiasters: number | null; vendorOrders: { id: string; branchLabel: string; status: string; itemTotalPiasters: number; items: { productNameSnapshot: string; qty: number; totalPiasters: number }[] }[] };
 const branchStates: Record<string, string> = { PENDING: 'جديد', ACCEPTED: 'اتقبل', PREPARING: 'بيتجهز', READY: 'جاهز', PICKED_UP: 'مع المندوب', DELIVERED: 'اتسلم', RETURN_REQUESTED: 'راجع للفرع', RETURNED: 'رجع', CANCELLED: 'اتلغى', DISPUTED: 'نزاع' };
 const cairo = new Intl.DateTimeFormat('ar-EG', { timeZone: 'Africa/Cairo', dateStyle: 'medium', timeStyle: 'short' });
 function Orders({ session, expired }: { session: WebSession; expired: () => void }) {
@@ -26,6 +26,7 @@ function Orders({ session, expired }: { session: WebSession; expired: () => void
     <RecoveryStatus {...desk} />{!rows && desk.busy && <Skeleton />}{rows && !rows.length && <Empty title="مفيش طلبات هنا" />}
     <div className="case-grid">{rows?.map(row => { const state = orderStates[row.status], opened = detail?.id === row.id ? detail : null; return <article className="case-card" key={row.id}><header><div><h3>طلب من {shopsText(row.vendorOrderCount)}</h3><p>{cairo.format(new Date(row.createdAt))}</p></div><Badge tone={state.tone}>{state.label}</Badge></header>
       <p className="case-total"><span>قيمة المنتجات</span><bdi>{egp(row.productsTotalPiasters)}</bdi></p><p className="small-note">{paymentLabels[row.paymentMethod] ?? 'طريقة دفع محتاجة مراجعة'}{row.chosenVehicleType && ` • ${vehicleKinds[row.chosenVehicleType]}`}</p>
+      {opened && opened.deliveryFeePiasters !== null && <p className="case-total"><span>رسوم التوصيل</span><bdi>{egp(opened.deliveryFeePiasters)}</bdi></p>}
       {opened && <ul className="branch-list">{opened.vendorOrders.map(child => <li key={child.id}><div><strong>{child.branchLabel}</strong><span>{child.items.map(item => `${item.productNameSnapshot} × ${item.qty}`).join('، ')}</span></div><Badge>{branchStates[child.status] ?? child.status}</Badge><bdi>{egp(child.itemTotalPiasters)}</bdi></li>)}</ul>}
       <button disabled={desk.busy} aria-expanded={!!opened} onClick={() => opened ? setDetail(null) : read(async () => { setDetail(null); setDetail(await session.request<Detail>(`orders/${encodeURIComponent(row.id)}`)); })}>{opened ? 'إخفاء المحلات' : 'عرض المحلات والمنتجات'}</button></article>; })}</div>
     {cursor && <button disabled={desk.busy} onClick={() => read(() => load(status, cursor))}>طلبات أقدم</button>}</>;

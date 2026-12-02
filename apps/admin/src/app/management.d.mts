@@ -7,6 +7,12 @@ export type Tariff = { basePiasters: number; perStartedKmPiasters: number; extra
 export type StoredTariff = Tariff & { id: string; vehicleType: string; version: number; effectiveFrom: string };
 export type Policy = { vehicleType: string; version: number; cargoClasses: string[]; incompatibleCargoPairs: string[] } & Record<string, unknown>;
 export type MasterOrder = { id: string; status: string; createdAt: string; productsTotalPiasters: number; paymentMethod: string; chosenVehicleType: string | null; vendorOrderCount: number; latestCancellation: { status: string } | null };
+export type Overview = Record<'newToday' | 'deliveredToday' | 'activeOrders' | 'waitingMerchant' | 'needsDispatch' | 'ridersOnline' | 'ridersActive' | 'cancellations' | 'returnCases' | 'chatReports' | 'productsToReview' | 'branchesClosed', number>;
+export type Activity = { id: string; action: string; subject: string; reason: string | null; actorName: string | null; actorRole: string | null; createdAt: string };
+export const activityLabels: Record<string, string>;
+export const attention: { key: keyof Overview; label: string; href: string }[];
+export function parseOverview(row: unknown): Overview;
+export function parseActivity(page: unknown): { items: Activity[]; nextBefore: string | null };
 export type FormValues = Record<string, unknown>;
 export type PolicyField = { name: string; label: string; unit: string; scale: number; min?: number; max?: number };
 export const vehicleKinds: Record<string, string>;

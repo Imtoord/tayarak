@@ -23,6 +23,8 @@ An Egyptian hyperlocal platform starting in **one configurable markaz** (not har
 - Currency: EGP; store money as **integer piasters**, distance as **integer meters**.
 
 ## Quick start
+To see the whole offline demo with synthetic data, run `corepack pnpm demo` after the setup below. The Arabic guide is [docs/RUNBOOK_AR.md](docs/RUNBOOK_AR.md), and [docs/PRELAUNCH_ACCEPTANCE.md](docs/PRELAUNCH_ACCEPTANCE.md) lists what is complete, simulated, missing or reserved for launch.
+
 Requires Node.js 22+, pnpm 10 and PostgreSQL (an existing service or optional Docker). Follow `docs/DATABASE.md` to create the dedicated app login and separate development/test databases first.
 
 ```bash

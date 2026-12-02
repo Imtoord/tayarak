@@ -3,7 +3,7 @@ import DispatchDemo from './dispatch-demo';
 import { Brand, Icon } from './ui';
 
 const entries = [
-  { href: '/operations', icon: 'dispatch', title: 'الإدارة والعمليات', text: 'المندوبين، التوزيع، والمسارات' },
+  { href: '/overview', icon: 'overview', title: 'الإدارة والعمليات', text: 'المحتاج تدخّل، التوزيع، والمندوبين' },
   { href: '/recovery', icon: 'returns', title: 'الإلغاءات والمرتجعات', text: 'البضاعة الراجعة والنزاعات' },
   { href: '/merchant', icon: 'store', title: 'بوابة المحلات', text: 'تجهيز الطلبات ومرتجعات الفروع' },
   { href: '/finance', icon: 'ledger', title: 'المراجعة المحاسبية', text: 'ترتيبات البضاعة والقيود التجريبية' },

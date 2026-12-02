@@ -1227,10 +1227,21 @@ class _CustomerOrderDetailState extends State<CustomerOrderDetail>
                   amountRow(
                     'كل المنتجات',
                     integer(value['productsTotalPiasters']),
-                    strong: true,
+                    strong: value['deliveryFeePiasters'] == null,
                   ),
+                  if (value['deliveryFeePiasters'] != null) ...[
+                    amountRow('التوصيل', integer(value['deliveryFeePiasters'])),
+                    amountRow(
+                      'إجمالي الطلب',
+                      integer(
+                        integer(value['productsTotalPiasters']) +
+                            integer(value['deliveryFeePiasters']),
+                      ),
+                      strong: true,
+                    ),
+                  ],
                   const Text(
-                    'إجمالي المنتجات المحفوظ في الطلب، ومش تأكيد دفع أو استرداد. التوصيل بيتراجع بشكل منفصل.',
+                    'الأرقام دي المحفوظة في الطلب، ومش تأكيد دفع أو استرداد.',
                     style: TextStyle(color: tayarakMuted),
                   ),
                 ],

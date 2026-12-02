@@ -6,6 +6,7 @@ import { coordinate, integer, object, text } from '../validation';
 import { Mutations } from './mutations';
 import { branchScope, masterOrderScope } from '../commerce/access';
 import { OrderDiscoveryController, OrderDiscoveryService } from './order-discovery';
+import { OverviewController, OverviewService } from './overview';
 
 const branchSelect = { id: true, vendorId: true, regionId: true, label: true, addressText: true, latitude: true, longitude: true, isActive: true } as const;
 type Db = Prisma.TransactionClient;
@@ -112,12 +113,14 @@ export class ManagementService {
   async order(user: Principal, id: string) {
     const scope = masterOrderScope(user);
     const order = await this.db.order.findFirst({ where: { AND: [{ id }, scope] }, select: {
-      id: true, regionId: true, status: true, version: true, isSandbox: true, paymentMethod: true, paymentVerification: true, currency: true, productsTotalPiasters: true, chosenVehicleType: true, createdAt: true,
+      id: true, regionId: true, status: true, version: true, isSandbox: true, paymentMethod: true, paymentVerification: true, currency: true, productsTotalPiasters: true, deliveryFeePiasters: true, quoteId: true, chosenVehicleType: true, createdAt: true,
       cancellations: { select: { id: true, status: true, statusBefore: true, createdAt: true } },
       vendorOrders: { select: { id: true, branchId: true, branch: { select: { label: true } }, status: true, itemTotalPiasters: true, items: { select: { productNameSnapshot: true, qty: true, unitPricePiasters: true, totalPiasters: true } } } },
     } });
     if (!order) throw new NotFoundException();
-    return { ...order, vendorOrders: order.vendorOrders.map(({ branch, ...child }) => ({ ...child, branchLabel: branch.label })), deliveryQuote: null, finalCheckoutAvailable: false };
+    // The fee is fixed on the order with its quote; without one there is no fee to show, not a free delivery.
+    const { quoteId, deliveryFeePiasters, ...view } = order;
+    return { ...view, deliveryFeePiasters: quoteId ? deliveryFeePiasters : null, vendorOrders: order.vendorOrders.map(({ branch, ...child }) => ({ ...child, branchLabel: branch.label })), deliveryQuote: null, finalCheckoutAvailable: false };
   }
   async vendorOrder(user: Principal, id: string) {
     const scope = this.branchWhere(user);
@@ -149,5 +152,5 @@ class ManagementController {
   @Get('vendor-orders/:id') vendorOrder(@Req() r: AuthRequest, @Param('id') id: string) { return this.service.vendorOrder(r.principal, id); }
 }
 
-@Module({ controllers: [ManagementController, OrderDiscoveryController], providers: [ManagementService, OrderDiscoveryService, Mutations] })
+@Module({ controllers: [ManagementController, OrderDiscoveryController, OverviewController], providers: [ManagementService, OrderDiscoveryService, OverviewService, Mutations] })
 export class ManagementModule {}

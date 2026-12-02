@@ -153,6 +153,7 @@ void main() {
           'status': 'OUT_FOR_DELIVERY',
           'isSandbox': true,
           'productsTotalPiasters': 101,
+          'deliveryFeePiasters': 1500,
           'vendorOrders': [
             {
               'id': 'vendor-private',
@@ -171,6 +172,8 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.text('سجل خاص للجلسة السابقة'), findsOneWidget);
+      expect(find.text('إجمالي الطلب'), findsOneWidget);
+      expect(find.textContaining('16.01'), findsOneWidget);
       await api.logout();
       await api.login(
         '+10000000000000',
@@ -218,6 +221,7 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.text('فرع خاص قبل سحب الصلاحية'), findsOneWidget);
+      expect(find.text('إجمالي الطلب'), findsNothing);
       revoked = true;
       await tester.tap(find.byTooltip('تحديث التفاصيل'));
       await tester.pumpAndSettle();

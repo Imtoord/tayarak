@@ -224,6 +224,11 @@ summary { min-height: 40px; padding-block: 6px; font-weight: 600; cursor: pointe
 .metrics strong { display: block; font-size: 30px; line-height: 1.6; }
 .metrics strong.state-word { font-size: 20px; line-height: 2.4; }
 .metrics small { font-size: 16px; font-weight: 400; color: var(--muted); }
+.attention { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: 12px; margin-block: 12px 28px; }
+.attention a { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-block-size: 56px; padding: 12px 20px; color: inherit; text-decoration: none; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); }
+.attention a:hover { border-color: var(--red); }
+.empty-state + .metrics { margin-block-start: 20px; }
+.section-title { margin-block: 28px 12px; font-size: 18px; }
 .scenarios { padding: 12px 20px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); }
 .scenarios > div { display: flex; flex-wrap: wrap; gap: 8px; margin-block: 10px; }
 footer { padding-block: 12px; font-size: 13px; text-align: center; color: var(--muted); }

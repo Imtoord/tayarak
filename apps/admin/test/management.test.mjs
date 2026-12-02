@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { it } from 'node:test';
 import { calculateDeliveryQuote } from '../../api/src/domain/pricing.mjs';
-import { accepted, needsReview, orderStates, parseLogistics, parseOrders, parseProducts, parseRiders, parseVendors, policyFields, policyFrom, productChanges, riderChanges, riderStates, scaled, tariffExample, tariffFrom, unscaled, vehicleKinds, vendorCategories } from '../src/app/management.mjs';
+import { accepted, attention, needsReview, orderStates, parseActivity, parseLogistics, parseOrders, parseOverview, parseProducts, parseRiders, parseVendors, policyFields, policyFrom, productChanges, riderChanges, riderStates, scaled, tariffExample, tariffFrom, unscaled, vehicleKinds, vendorCategories } from '../src/app/management.mjs';
 import { ApiError } from '../src/app/web-session.mjs';
 
 const product = { id: 'p1', name: 'عيش', pricePiasters: 1050, stockQuantity: 5, isAvailable: true, isApproved: true, version: 3, weightGrams: 500, volumeCm3: 1200, cargoClass: 'GENERAL' };
@@ -43,3 +43,10 @@ it('refuses malformed rows instead of showing guesses', () => {
   for (const bad of [() => parseProducts([{ ...product, pricePiasters: -1 }]), () => parseProducts([{ ...product, isApproved: 1 }]), () => parseRiders([{ ...rider, status: 'GONE' }]), () => parseRiders([{ ...rider, settlementCycle: 'DAILY' }]), () => parseVendors([{ id: 'v1', category: 'x', branches: [] }]), () => parseOrders({ items: [] }), () => parseLogistics({ policies: null, tariffs: [] }), () => accepted(null)]) assert.throws(bad, ApiError);
 });
 it('has Arabic wording for every value', () => { for (const map of [vehicleKinds, vendorCategories, riderStates, orderStates]) for (const value of Object.values(map)) assert.match(value.label ?? value, /[؀-ۿ]/); });
+it('links every waiting count to a screen and refuses unknown or missing overview data', () => {
+  const full = Object.fromEntries(['newToday', 'deliveredToday', 'activeOrders', 'ridersOnline', 'ridersActive', 'branchesClosed', ...attention.map(row => row.key)].map(key => [key, 0]));
+  assert.equal(parseOverview(full), full); for (const key of Object.keys(full)) assert.throws(() => parseOverview({ ...full, [key]: undefined }), ApiError, key);
+  const row = { id: 'a1', action: 'TARIFF_VERSION_CREATED', subject: 'CAR', reason: null, actorName: null, actorRole: null, createdAt: '2026-12-02T10:00:00.000Z' };
+  assert.equal(parseActivity({ items: [row], nextBefore: null }).items[0].subject, 'عربية');
+  for (const bad of [{ action: 'UNKNOWN' }, { createdAt: 'x' }, { subject: 1 }]) assert.throws(() => parseActivity({ items: [{ ...row, ...bad }] }), ApiError);
+});
