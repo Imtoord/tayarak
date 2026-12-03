@@ -99,14 +99,15 @@ export class ManagementService {
     if (input.addressText !== undefined) data.addressText = text(input.addressText, 'addressText', 500);
     if (input.isActive !== undefined) {
       if (typeof input.isActive !== 'boolean') throw new BadRequestException('Invalid isActive');
-      data.isActive = input.isActive; data.closedByStaff = !input.isActive;
     }
-    if (!Object.keys(data).length) throw new BadRequestException('No changes');
+    if (!Object.keys(data).length && input.isActive === undefined) throw new BadRequestException('No changes');
     const reason = text(input.reason, 'reason', 500);
     await this.branch(user, id);
     return this.mutations.run(user, key, `branch:${id}:update`, body, async tx => {
       const current = await tx.vendorBranch.findFirst({ where: { AND: [{ id }, this.branchWhere(user)] }, select: branchSelect });
       if (!current) throw new NotFoundException();
+      // Only a real change is a staff decision. A form that repeats the state must not lock a shop that closed itself.
+      if (input.isActive !== undefined && input.isActive !== current.isActive) { data.isActive = input.isActive as boolean; data.closedByStaff = !input.isActive; }
       const branch = await tx.vendorBranch.update({ where: { id }, data, select: branchSelect });
       await this.audit(tx, user, 'BRANCH_UPDATED', 'VendorBranch', id, reason);
       return branch;

@@ -1,4 +1,4 @@
-import { BadRequestException, ConflictException, ForbiddenException, Injectable } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, ServiceUnavailableException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { createHash } from 'node:crypto';
 import { PrismaService } from '../database/prisma.service';
@@ -10,17 +10,19 @@ function canonical(value: unknown): string {
   return JSON.stringify(value);
 }
 
-const attempts = 8, turns = new Map<string, Promise<void>>();
+const attempts = 8, longestQueue = 200, turns = new Map<string, Promise<void>>(), waiting = new Map<string, number>();
 /** Buyers of one product wait for each other here instead of colliding in the database. It only avoids
  * useless retries: with several servers the database still decides who gets the last piece. */
 async function inTurn<T>(keys: string[], work: () => Promise<T>): Promise<T> {
   const release: (() => void)[] = [];
+  if (keys.some(key => (waiting.get(key) ?? 0) >= longestQueue)) throw new ServiceUnavailableException('Too many people are ordering this now; retry shortly');
   try {
     // One order everywhere, so two carts with the same products never wait for each other forever.
     for (const key of [...new Set(keys)].sort()) {
       const before = turns.get(key); let done!: () => void;
       const mine = new Promise<void>(resolve => { done = resolve; });
-      turns.set(key, mine); release.push(() => { done(); if (turns.get(key) === mine) turns.delete(key); });
+      turns.set(key, mine); waiting.set(key, (waiting.get(key) ?? 0) + 1);
+      release.push(() => { done(); if (turns.get(key) === mine) turns.delete(key); const left = waiting.get(key)! - 1; if (left) waiting.set(key, left); else waiting.delete(key); });
       await before;
     }
     return await work();

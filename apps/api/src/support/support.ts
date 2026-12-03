@@ -72,18 +72,19 @@ export class SupportService {
     return { ...page, openCount: await this.db.supportTicket.count({ where: { regionId, status: 'OPEN' } }) };
   }
   private async page(user: Principal, where: Prisma.SupportTicketWhereInput, rawBefore: unknown, order: 'asc' | 'desc') {
-    const before = rawBefore === undefined ? undefined : text(rawBefore, 'before', 64), op = order === 'asc' ? 'gt' : 'lt';
-    const cursor = before ? await this.db.supportTicket.findFirst({ where: { AND: [{ id: before }, this.scope(user)] }, select: { id: true, lastMessageAt: true } }) : null;
-    if (before && !cursor) throw new NotFoundException();
+    // The place in the list, not the request: a new message moves a request, and everybody after it would be skipped.
+    const place = rawBefore === undefined ? null : /^(\d{13})_([A-Za-z0-9_-]{1,64})$/.exec(String(rawBefore)), op = order === 'asc' ? 'gt' : 'lt';
+    if (rawBefore !== undefined && !place) throw new BadRequestException('Invalid before');
+    const cursor = place && { id: place[2], lastMessageAt: new Date(Number(place[1])) };
     const rows = await this.db.supportTicket.findMany({ where: { AND: [where, this.scope(user), cursor ? { OR: [{ lastMessageAt: { [op]: cursor.lastMessageAt } }, { lastMessageAt: cursor.lastMessageAt, id: { [op]: cursor.id } }] } : {}] }, orderBy: [{ lastMessageAt: order }, { id: order }], take: pageSize + 1, select: summary });
-    return { items: rows.slice(0, pageSize).map(row => this.view(user, row)), nextBefore: rows.length > pageSize ? rows[pageSize - 1].id : null };
+    return { items: rows.slice(0, pageSize).map(row => this.view(user, row)), nextBefore: rows.length > pageSize ? `${rows[pageSize - 1].lastMessageAt.valueOf()}_${rows[pageSize - 1].id}` : null };
   }
   async read(user: Principal, rawId: string) {
     this.gate();
     const id = text(rawId, 'ticketId', 64), row = await this.db.supportTicket.findFirst({ where: { AND: [{ id }, this.scope(user)] }, select: summary });
     if (!row) throw new NotFoundException();
     const desk = isDesk(user), messages = await this.db.supportMessage.findMany({ where: { ticketId: id, ...(desk ? {} : { internal: false }) }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], take: 500, select: { id: true, body: true, fromStaff: true, internal: true, authorId: true, createdAt: true, author: { select: { displayName: true } } } });
-    if (!desk) await this.db.supportTicket.updateMany({ where: { id, openedById: user.id }, data: { openerReadAt: new Date() } });
+    if (!desk) await this.db.supportTicket.updateMany({ where: { id, openedById: user.id }, data: { openerReadAt: messages.at(-1)?.createdAt ?? new Date() } }); // Read means shown, so a reply that arrives now stays new.
     // People see "support", not the name of the colleague who answered.
     return { ...this.view(user, row), messages: messages.map(message => ({ id: message.id, body: message.body, fromStaff: message.fromStaff, mine: message.authorId === user.id, createdAt: message.createdAt, ...(desk ? { internal: message.internal, author: message.author.displayName } : {}) })) };
   }

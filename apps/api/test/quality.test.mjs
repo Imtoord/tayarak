@@ -40,6 +40,12 @@ describe('Busy days and shop hours', () => {
     await L.ok(L.admin, `/branches/${third.id}`, 'PATCH', { isActive: true, reason: 'Synthetic staff opening' }); assert.equal((await opening(L.merchants[2], third, { open: false })).status, 200); assert.equal((await opening(L.merchants[2], third, { open: true })).status, 200);
   });
 
+  it('does not turn a staff text correction into a staff closure', async () => {
+    const branch = L.branches[2], shop = L.merchants[2]; assert.equal((await opening(shop, branch, { open: false })).status, 200);
+    const fixed = await L.ok(L.admin, `/branches/${branch.id}`, 'PATCH', { addressText: 'Synthetic corrected address', isActive: false, reason: 'Synthetic correction' });
+    assert.equal(fixed.closedByStaff, false); assert.equal((await opening(shop, branch, { open: true })).status, 200);
+  });
+
   it('lists every Rider of a large region', async () => {
     await L.db.$executeRawUnsafe(`INSERT INTO "User"(id,phone,"displayName",role,"passwordHash","updatedAt") SELECT 'many-r'||i,'+1994'||lpad(i::text,10,'0'),'Synthetic rider '||i,'RIDER','NO_LOGIN_SYNTHETIC',now() FROM generate_series(1,130) i`);
     await L.db.$executeRawUnsafe(`INSERT INTO "Rider"(id,"userId","regionId","vehicleType",status) SELECT 'many-rider'||i,'many-r'||i,$1,'MOTORCYCLE','ACTIVE' FROM generate_series(1,130) i`, L.region.id);

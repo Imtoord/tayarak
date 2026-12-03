@@ -22,7 +22,7 @@ function Vendors({ session, expired, region }: { session: WebSession; expired: (
   }, [session, region]);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => { read(() => load()); }, [load]);
-  const edit = (branch: Branch, values: Record<string, unknown>, reason: string) => desk.send(`branches/${branch.id}`, { label: String(values.label).trim(), addressText: String(values.address).trim(), isActive: values.isActive === true, readyInSeconds: preparationSeconds(values.ready), reason }, 'بيانات الفرع اتحفظت.', () => load(), 'PATCH');
+  const edit = (branch: Branch, values: Record<string, unknown>, reason: string) => desk.send(`branches/${branch.id}`, { label: String(values.label).trim(), addressText: String(values.address).trim(), ...(values.isActive === branch.isActive ? {} : { isActive: values.isActive === true }), readyInSeconds: preparationSeconds(values.ready), reason }, 'بيانات الفرع اتحفظت.', () => load(), 'PATCH');
   return <><PageHead title="المحلات وفروعها" actions={<><button disabled={desk.busy} onClick={() => read(() => load())}><Icon name="refresh" />تحديث</button><button className="primary" disabled={locked} aria-expanded={open === 'new'} onClick={() => setOpen(open === 'new' ? '' : 'new')}>إضافة محل</button></>}>الفرع المقفول مش بيظهر للعملاء، وطلباته اللي المندوب لسه مااستلمهاش بتقف لحد ما يفتح.</PageHead>
     <RecoveryStatus {...desk} />
     {open === 'new' && <section className="panel"><h3>محل جديد بأول فرع</h3><EditForm submit="حفظ المحل" busy={locked} onCancel={() => setOpen('')} onSave={(values, reason) => desk.send('vendors', { name: String(values.name).trim(), category: values.category, branch: place(region, values), reason }, 'المحل اتضاف. ضيف منتجاته من صفحة المنتجات.', () => load())}>

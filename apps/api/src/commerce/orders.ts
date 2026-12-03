@@ -56,7 +56,8 @@ export class OrdersService {
     const cartVersion = integer(input.cartVersion, 'cartVersion');
     const legacyDestination = funded ? null : { destinationText: text(input.destinationText, 'destinationText', 500), destinationLat: coordinate(input.destinationLat, 'destinationLat', 90), destinationLng: coordinate(input.destinationLng, 'destinationLng', 180) };
     const choices = funded ? checkoutChoices(input) : null;
-    const goods = await this.db.cartItem.findMany({ where: { cart: { customerId: user.id } }, select: { productId: true } });
+    // An old cart is refused anyway, so it does not wait between real buyers.
+    const goods = await this.db.cartItem.findMany({ where: { cart: { customerId: user.id, version: cartVersion } }, select: { productId: true } });
     const result = await this.mutations.run(user, key, funded ? 'order:create:sandbox-funded' : 'order:create:sandbox', body, async tx => {
       await currentCustomer(tx, user);
       if (funded) await assertOwnedSandboxCheckout(tx);

@@ -13,6 +13,8 @@ Code: `apps/api/src/identity/`. Migration: `20261203002000_identity_accounts`. T
 | Super administrator | `pnpm user:create` on the server | chosen there | `pnpm user:create` for a new one |
 
 - Nobody types another person's password. Staff create the account, then ask for a **setup code**: ten characters, shown once, valid for 72 hours and for one use. A new code replaces the old one.
+- Wrong setup codes are limited by network address and do not cancel the code. It has 50 random bits, and otherwise anybody who knows the phone number could destroy it.
+- Whoever gave a person a setup code cannot also be the independent third person for that person's payments.
 - A region administrator can change an account only if all its regions and branches are theirs, and only for shops, Riders and support. Finance is above them, because finance approvals need two independent people.
 - Disabling an account ends its sessions at once. Enabling it does not bring them back.
 - A Rider still needs a vehicle and limits in `/riders` before they get offers. Their region changes there, not in the account.
