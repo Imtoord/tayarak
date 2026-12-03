@@ -42,6 +42,8 @@ If you already run local PostgreSQL on 5432, use it or explicitly remap Docker t
 
 ## Migrations, review and rollback
 
+Before migrating an existing database, run `node apps/api/scripts/check-migrations.mjs` (`--test` for the test database). It only reads. It compares each applied migration with its committed file, because `migrate deploy` continues even when an applied file differs. If it prints STOP, back up the database and review the difference; do not deploy, reset or edit `_prisma_migrations`.
+
 The initial migration materializes the existing proposed domain tables plus identity sessions, explicit region/branch membership grants and idempotency receipts. Its financial tables reserve relationships only: Phase 1 exposes no financial writes, checkout, quotes or dispatch. UTC instants use PostgreSQL `timestamptz(3)`; display and settlement boundaries use Africa/Cairo in later phases.
 
 `db:migrate` uses `prisma migrate deploy`, never schema push or an automatic reset. The local app role has no CREATEDB permission and cannot create shadow databases. To develop a later migration, provision a separate disposable shadow database and explicitly configure Prisma's datasource `shadowDatabaseUrl` to use its environment variable before running `prisma migrate dev --create-only`, or generate/review a schema diff explicitly. An environment variable alone does not configure Prisma's shadow connection. Review SQL and back up data before applying schema changes.

@@ -1,7 +1,7 @@
 # Codex repository instructions — Tayarak | طيارك
 
 ## Your mission
-Build a secure, production-oriented, Egyptian Arabic-first multi-vendor hyperlocal delivery system, starting in one configurable markaz. Read `docs/BRAND.md`, `README.md`, `docs/PRODUCT.md`, `docs/WORKFLOWS.md`, `docs/ARCHITECTURE.md`, `docs/DOMAIN_MODEL.md`, `PLANS.md` before changing domain behavior.
+Build a secure, production-oriented, Egyptian Arabic-first multi-vendor hyperlocal delivery system, starting in one configurable markaz. Read `docs/BRAND.md`, `README.md`, `docs/PRODUCT.md`, `docs/WORKFLOWS.md`, `docs/ARCHITECTURE.md`, `docs/DOMAIN_MODEL.md`, `docs/CURRENT_STATE.md` before changing domain behavior.
 
 ## Non-negotiable domain rules
 1. One master order can include **unlimited vendors** in the data model. Keep vendor suborders independently trackable. Never silently impose a 3-vendor cap.
@@ -16,7 +16,7 @@ Build a secure, production-oriented, Egyptian Arabic-first multi-vendor hyperloc
 10. Operational pricing and driver eligibility are computed on the **server**. Never accept a client-supplied distance as trusted for a final quote. Phase 3 implements a road-provider adapter with mock protocol tests; **live routing has not been verified and live checkout remains blocked**.
 
 ## Execution discipline
-- Follow the current phase in `PLANS.md`. Implement small reviewable changes, no wholesale scaffold rewrite.
+- Follow `docs/CURRENT_STATE.md`. Implement small reviewable changes, no wholesale scaffold rewrite.
 - For each task state what is implemented vs planned; don't assert tests passed if not run.
 - Add tests for arithmetic, cancellation/refund transitions, authorization, quote snapshots, and idempotency.
 - Use integer **piasters** and meters; commission basis points (0–10000). Avoid floating point money.

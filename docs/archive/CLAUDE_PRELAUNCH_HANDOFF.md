@@ -1,3 +1,5 @@
+> **Historical document, kept as evidence. It does not describe the current `main`. The current state is in [../CURRENT_STATE.md](../CURRENT_STATE.md).**
+
 # Tayarak — full prelaunch engineering handoff for Claude
 **Updated / source snapshot:** 2026-12-02. **Repo:** https://github.com/Imtoord/tayarak. **Working branch for this handoff:** `handoff/claude-prelaunch-completion`, based on `codex/delivery-stack-review` (PR #74). **Owner goal:** complete and integrate the product **as a safe, local/staging-like synthetic system FIRST**. Production launch, real money, external providers and app stores are a **later, separate owner-approved assignment**.
 

@@ -1,3 +1,5 @@
+> **Historical document, kept as evidence. It does not describe the current `main`. The current state is in [../CURRENT_STATE.md](../CURRENT_STATE.md).**
+
 # Autonomous execution checkpoint
 
 Verified main: `f880d76d9081862150c6743d1d4421e3fb1b8f99` (2026-11-21). Git clean before branch creation. PRs #1–#3 and #5–#9 merged, including B2b. Current branch: `codex/b2c-chat-safety-notifications`. Historical issue: https://github.com/Imtoord/tayarak/issues/4; its missing-reference statement is obsolete (both originals are committed).
