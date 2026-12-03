@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ApiError, WebSession } from '../web-session.mjs';
 import { usePortalTask } from '../portal-task';
 
-type Rider = { id: string; vehicleType: string; status: string; online: boolean; locationFresh: boolean };
+type Rider = { id: string; displayName?: string; vehicleType: string; status: string; online: boolean; locationFresh: boolean };
 type Job = { id: string; orderId: string; regionId: string; state: string; version: number; order: { isSandbox: boolean; chosenVehicleType: string }; offers: { id: string; riderId: string; state: string; expiresAt: string }[] };
 type Notice = { id: string; title: string; resourceType: string; regionId?: string; channel: string; read: boolean };
 type NoticePage = { items: Notice[]; nextBefore: string | null };
@@ -64,7 +64,7 @@ export default function DispatchDesk({ session, expired, region, onRegion }: { s
   };
   const openOffers = !!job?.offers.some(offer => offer.state === 'OFFERED' && Date.parse(offer.expiresAt) > Date.now());
   const eligible = riders.filter(rider => rider.status === 'ACTIVE' && rider.online && rider.locationFresh && rider.vehicleType === job?.order.chosenVehicleType);
-  const canOffer = !!job?.order.isSandbox && !['ASSIGNED', 'FROZEN'].includes(job.state) && !openOffers;
+  const canOffer = !!job?.order.isSandbox && !['ASSIGNED', 'FROZEN', 'COMPLETED'].includes(job.state) && !openOffers;
   return <section className="dispatch-desk" aria-label="التوزيع التجريبي ومساعدة الإدارة">
     <div className="offer-card"><h2>مساعدة التوزيع • تجريبي</h2><p>العرض محتاج قبول صريح من المندوب. آخر ١٠٠ مهمة في المنطقة؛ الإشعار يفتح مهمته مباشرة حتى لو أقدم. مفيش تحويلات مالية هنا.</p>
       <div className="button-row"><button disabled={busy || !region || uncertain} onClick={() => void run(async () => { const target = job?.id; clear(); await loadRegion(region, target); })}>تحديث مهام التوزيع</button>
@@ -76,7 +76,7 @@ export default function DispatchDesk({ session, expired, region, onRegion }: { s
     <div className="merchant-orders">{jobs.map((item, index) => <article className="stops-card" key={item.id}><h3>مهمة {index + 1} • {labels[item.state] ?? item.state}</h3><p>{labels[item.order.chosenVehicleType] ?? item.order.chosenVehicleType} • {item.order.isSandbox ? 'تجريبي' : 'غير متاح للإرسال من الشاشة'}</p><p>نسخة {item.version} • {item.offers.length} عروض مسجلة</p><button disabled={busy || uncertain} onClick={() => void run(async () => { setJob(null); setChosen(''); setReason(''); setMessage(''); setJob(await session.request<Job>(`admin/dispatch/jobs/${encodeURIComponent(item.id)}`)); })}>مراجعة المهمة</button></article>)}</div>
     {job && <article className="offer-card"><h3>المهمة المحددة • {labels[job.state] ?? job.state}</h3><p>نسخة {job.version} • {labels[job.order.chosenVehicleType] ?? job.order.chosenVehicleType}</p><ul>{job.offers.map(offer => <li key={offer.id}>{labels[offer.state] ?? offer.state} • ينتهي بتوقيت القاهرة: {new Intl.DateTimeFormat('ar-EG', { timeZone: 'Africa/Cairo', dateStyle: 'short', timeStyle: 'short' }).format(new Date(offer.expiresAt))}</li>)}</ul>
       {openOffers && <p>في عرض منتظر رد المندوب. حدّث المهمة بعد الرد أو انتهاء المدة.</p>}
-      {canOffer && <form className="dispatch-offer" onSubmit={e => { e.preventDefault(); void run(send); }}><label>مندوب متاح بنفس المركبة<select required value={chosen} disabled={busy || uncertain} onChange={e => setChosen(e.target.value)}><option value="">اختار مندوب</option>{eligible.map((rider, index) => <option key={rider.id} value={rider.id}>مندوب متاح {index + 1} • {labels[rider.vehicleType] ?? rider.vehicleType}</option>)}</select></label><label>سبب المساعدة<textarea required maxLength={500} disabled={busy || uncertain} value={reason} onChange={e => setReason(e.target.value)} /></label><p>القائمة للترشيح؛ السيرفر بيراجع الحمولة والسيولة والموقع والمسار والصلاحيات وقت الإرسال والقبول. بلاش بيانات شخصية في السبب.</p><button className="primary" disabled={busy || uncertain || !chosen || !reason.trim()}>إرسال عرض تجريبي للمندوب</button></form>}
+      {canOffer && <form className="dispatch-offer" onSubmit={e => { e.preventDefault(); void run(send); }}><label>مندوب متاح بنفس المركبة<select required value={chosen} disabled={busy || uncertain} onChange={e => setChosen(e.target.value)}><option value="">اختار مندوب</option>{eligible.map(rider => <option key={rider.id} value={rider.id}>{rider.displayName ?? 'مندوب'} • {labels[rider.vehicleType] ?? rider.vehicleType}</option>)}</select></label><label>سبب المساعدة<textarea required maxLength={500} disabled={busy || uncertain} value={reason} onChange={e => setReason(e.target.value)} /></label><p>القائمة للترشيح؛ السيرفر بيراجع الحمولة والسيولة والموقع والمسار والصلاحيات وقت الإرسال والقبول. بلاش بيانات شخصية في السبب.</p><button className="primary" disabled={busy || uncertain || !chosen || !reason.trim()}>إرسال عرض تجريبي للمندوب</button></form>}
     </article>}
   </section>;
 }

@@ -1,5 +1,7 @@
 # C3c: sandbox funding claims (unverified)
 
+> **Changed by `20261203001000_audit_repairs` (A2):** after a completed delivery, the customer can still record the repayment to the Rider who completed it. Every other claim stays closed.
+
 Claims are now distinct immutable records with append-only, versioned review events. They do **not** create a verified transfer, journal, merchant payment, refund, collection, delivery completion or payout. All APIs use the existing off-by-default read/write sandbox gates, NODE_ENV=test and a dedicated `_test` database. No external service/credential or real financial transaction is used.
 
 ## Contract and authority

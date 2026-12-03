@@ -11,7 +11,7 @@ import { ApiError, egp, WebSession } from '../web-session.mjs';
 import { usePortalTask } from '../portal-task';
 import { Badge, Empty, Icon, PageHead, Segments, Skeleton } from '../ui';
 import type { Tone } from '../recovery.mjs';
-type VendorOrder = { id: string; branchLabel: string; status: string; version: number; isSandbox: boolean; cancellationRequested: boolean; itemTotalPiasters: number; items: { id: string; productNameSnapshot: string; qty: number; totalPiasters: number }[] };
+type VendorOrder = { createdAt: string; id: string; branchLabel: string; status: string; version: number; isSandbox: boolean; cancellationRequested: boolean; itemTotalPiasters: number; items: { id: string; productNameSnapshot: string; qty: number; totalPiasters: number }[] };
 type Page = { items: VendorOrder[]; pageInfo: { nextCursor: string | null } };
 const next: Record<string, string> = { PENDING: 'ACCEPTED', ACCEPTED: 'PREPARING', PREPARING: 'READY' };
 const tones: Record<string, Tone> = { PENDING: 'danger', ACCEPTED: 'warning', PREPARING: 'warning', READY: 'info', PICKED_UP: 'success', DELIVERED: 'success', RETURN_REQUESTED: 'warning', DISPUTED: 'danger' };
@@ -24,14 +24,19 @@ function MerchantOrders({ session, expired }: { session: WebSession; expired: ()
   const [parentReadRevision,setParentReadRevision] = useState(0);
   const [orders, setOrders] = useState<VendorOrder[]>([]), [cursor, setCursor] = useState<string | null>(null);
   const run = useCallback((action:()=>Promise<void>)=>baseRun(async()=>{try{await action();}catch(e){setOrders([]);setCursor(null);setCustody(false);throw e;}}),[baseRun]);
-  const refresh = useCallback(async () => { let enabled=false;try{enabled=merchantCustodyCapabilities(await session.request('custody-capabilities')).historyEnabled;}catch(e){if(!(e instanceof ApiError)||![404,503].includes(e.status))throw e;} const page = await session.request<Page>('vendor-orders?limit=20'); setOrders(page.items); setCursor(page.pageInfo.nextCursor);setCustody(enabled);setParentReadRevision(value=>value+1); }, [session]);
-  useEffect(() => { void run(refresh); }, [run, refresh]);
+  const refresh = useCallback(async () => { let enabled=false;try{enabled=merchantCustodyCapabilities(await session.request('custody-capabilities')).historyEnabled;}catch(e){if(!(e instanceof ApiError)||![404,503].includes(e.status))throw e;} if (filter === 'ACTIVE') {
+      // Every waiting order, however many newer ones have already finished.
+      const pages = await Promise.all(Object.keys(next).map(status => session.request<Page>(`vendor-orders?limit=100&status=${status}`)));
+      setOrders(pages.flatMap(page => page.items).sort((a, b) => a.createdAt < b.createdAt ? -1 : 1)); setCursor(null);
+    } else { const page = await session.request<Page>('vendor-orders?limit=20'); setOrders(page.items); setCursor(page.pageInfo.nextCursor); }
+    setCustody(enabled);setParentReadRevision(value=>value+1); }, [session, filter]);
+  useEffect(() => { void run(refresh); const timer = setInterval(() => { if (document.visibilityState === 'visible' && !document.querySelector('.merchant-orders details[open]')) void run(refresh); }, 30000); return () => clearInterval(timer); }, [run, refresh]);
   const shown = orders.filter(order => filter === 'ALL' || (filter === 'ACTIVE') === Object.hasOwn(next, order.status));
   return <><PageHead title="طلبات فروعك" actions={<button disabled={busy} onClick={() => void run(refresh)}><Icon name="refresh" />تحديث</button>}>كل فرع بيشوف طلباته بس. لو العميل لغى الطلب بالكامل، التجهيز بيقف لوحده.</PageHead>
-    <div className="filter-row"><Segments<Filter> label="عرض الطلبات" value={filter} onChange={setFilter} options={[{ value: 'ACTIVE', label: `محتاجة تجهيز (${orders.filter(order => Object.hasOwn(next, order.status)).length})` }, { value: 'REST', label: 'جاهزة أو خلصت' }, { value: 'ALL', label: 'كل المعروض' }]} /></div>
+    <div className="filter-row"><Segments<Filter> label="عرض الطلبات" value={filter} disabled={busy} onChange={value => { setOrders([]); setCursor(null); setFilter(value); }} options={[{ value: 'ACTIVE', label: filter === 'ACTIVE' ? `محتاجة تجهيز (${orders.length})` : 'محتاجة تجهيز' }, { value: 'REST', label: 'جاهزة أو خلصت' }, { value: 'ALL', label: 'كل المعروض' }]} /></div>
     <div className="status-area"><p className="visually-hidden" role="status">{busy ? 'جاري التحديث…' : ''}</p>{busy && <div className="progress" aria-hidden="true" />}{error && <p role="alert" className="portal-error">{error}</p>}</div>
     {busy && !orders.length && <Skeleton />}
-    {!busy && !error && !shown.length && <Empty title={orders.length ? 'مفيش طلبات في القسم ده' : 'لسه مفيش طلبات لفروعك'}>{orders.length ? undefined : 'لو متوقع طلب، حدّث الصفحة أو راجع صلاحية الفرع مع مسؤول الخدمة.'}</Empty>}
+    {!busy && !error && !shown.length && <Empty title={filter === 'ACTIVE' ? 'مفيش طلبات محتاجة تجهيز' : 'مفيش طلبات في القسم ده'}>{filter === 'ACTIVE' ? 'الصفحة بتتحدث لوحدها كل نص دقيقة.' : undefined}</Empty>}
     <section className="merchant-orders" aria-label="الطلبات">{shown.map(order => <article className="stops-card" key={order.id}>
       <div className="map-heading"><h3>{order.branchLabel}</h3><Badge tone={tones[order.status]}>{labels[order.status] ?? 'الحالة محتاجة تحديث'}</Badge></div>
       {order.cancellationRequested && <p className="portal-error">العميل طلب إلغاء الطلب بالكامل، فالتجهيز متوقف لحد ما الإدارة تراجعه. ده مش تأكيد استرداد فلوس.</p>}

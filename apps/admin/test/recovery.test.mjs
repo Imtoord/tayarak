@@ -21,6 +21,7 @@ it('has Arabic wording for every state, reason and step the portal can show', ()
 it('previews the exact branch effects before and after delivery', () => {
   const branches = ['PENDING', 'READY', 'PICKED_UP'].map(status => ({ status, returnCaseId: null }));
   assert.deepEqual(cancellationPlan({ orderStatus: 'CANCELLATION_REQUESTED', branches }), { delivered: false, collected: 1, stopped: 2, returns: 1 });
+  assert.deepEqual(cancellationPlan({ orderStatus: 'CANCELLATION_REQUESTED', branches: [{ vendorOrderId: 'a', status: 'READY' }, { vendorOrderId: 'b', status: 'READY' }] }, { a: true, b: false }), { delivered: false, collected: 1, stopped: 1, returns: 1 });
   assert.equal(cancellationPlan({ orderStatus: 'DELIVERED', branches: [{ status: 'DELIVERED', returnCaseId: null }, { status: 'DELIVERED', returnCaseId: 'x' }] }).returns, 1);
 });
 it('keeps the same body and key while the outcome is unknown and never sends a second step', async () => {

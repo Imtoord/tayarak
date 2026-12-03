@@ -7,6 +7,8 @@ import { readFile, readdir } from 'node:fs/promises';
 import { createHash, randomUUID } from 'node:crypto';
 import { PrismaClient } from '@prisma/client';
 import { financeLabTarget, openOwnedFinanceSchema } from '../scripts/owned-finance-schema.mjs';
+import { committedMigrations } from '../scripts/check-migrations.mjs';
+const committed = committedMigrations().length;
 
 const options = { allow: true, developmentUrl: process.env.DATABASE_URL, testUrl: process.env.TEST_DATABASE_URL, environment: 'test' };
 financeLabTarget(options);
@@ -36,7 +38,7 @@ it('migrates a fresh nonce-owned schema and refuses changed ownership before dro
   let nonce;
   try {
     assert.match(lab.schema, /^tayarak_finance_demo_[a-f0-9]{24}$/);
-    assert.equal((await db.$queryRawUnsafe(`SELECT count(*)::int AS count FROM "${lab.schema}"._prisma_migrations WHERE finished_at IS NOT NULL`))[0].count, 41);
+    assert.equal((await db.$queryRawUnsafe(`SELECT count(*)::int AS count FROM "${lab.schema}"._prisma_migrations WHERE finished_at IS NOT NULL`))[0].count, committed);
     // Exact deployed bytes must survive both Windows and Linux checkouts.
     // A successful deploy alone can conceal CRLF/LF checksum drift.
     const directory = new URL('../prisma/migrations/', import.meta.url);
@@ -46,7 +48,7 @@ it('migrates a fresh nonce-owned schema and refuses changed ownership before dro
         checksum: createHash('sha256').update(await readFile(new URL(`${entry.name}/migration.sql`, directory))).digest('hex'),
       })));
     expected.sort((a, b) => a.migration_name.localeCompare(b.migration_name));
-    assert.equal(expected.length, 41);
+    assert.equal(expected.length, committed);
     const stored = await db.$queryRawUnsafe(`SELECT migration_name, checksum FROM "${lab.schema}"._prisma_migrations WHERE finished_at IS NOT NULL AND rolled_back_at IS NULL ORDER BY migration_name`);
     assert.deepEqual(stored, expected);
     for (const url of [options.developmentUrl, options.testUrl]) {
@@ -58,7 +60,7 @@ it('migrates a fresh nonce-owned schema and refuses changed ownership before dro
     nonce = (await db.$queryRawUnsafe("SELECT obj_description(oid, 'pg_namespace') AS nonce FROM pg_namespace WHERE nspname=$1", lab.schema))[0].nonce;
     await db.$executeRawUnsafe(`COMMENT ON SCHEMA "${lab.schema}" IS 'CHANGED_SYNTHETIC_OWNER'`);
     await assert.rejects(lab.close(), /ownership changed/);
-    assert.equal((await db.$queryRawUnsafe(`SELECT count(*)::int AS count FROM "${lab.schema}"._prisma_migrations`))[0].count, 41);
+    assert.equal((await db.$queryRawUnsafe(`SELECT count(*)::int AS count FROM "${lab.schema}"._prisma_migrations`))[0].count, committed);
     assert.deepEqual(await counts(), before);
   } finally {
     if (nonce) { assert.match(nonce, /^tayarak-owned-finance-lab:[a-f0-9]{64}$/); await db.$executeRawUnsafe(`COMMENT ON SCHEMA "${lab.schema}" IS '${nonce}'`); }

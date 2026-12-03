@@ -2,7 +2,7 @@ import { emitDispatchNotices } from './dispatch-notices';
 import { ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma, VehicleType } from '@prisma/client';
 import { PrismaService } from '../database/prisma.service';
-import { Principal } from '../identity/identity';
+import { AttemptLimit, Principal } from '../identity/identity';
 import { Mutations } from '../management/mutations';
 import { boolean, coordinate, integer, object, text } from '../validation';
 import { branchScope } from '../commerce/access';
@@ -29,6 +29,7 @@ export const audit = (tx: Tx, user: Principal, action: string, id: string, reaso
 
 @Injectable()
 export class LogisticsControls {
+  private readonly positions = new AttemptLimit(120, 'Too many location updates');
   constructor(private readonly db: PrismaService, private readonly mutations: Mutations) {}
   async settings(user: Principal, regionId: string) {
     await regionAdmin(this.db,user,regionId);
@@ -80,9 +81,20 @@ export class LogisticsControls {
       await regionAdmin(tx,user,regionId);
       const current = await tx.rider.findUnique({ where: { userId } });
       if (current) await regionAdmin(tx,user,current.regionId);
-      if ((current?.operationVersion ?? 0) !== version) throw new ConflictException('Rider changed');
+      if ((current?.operationVersion ?? 0) !== version) {
+        // Stopping a Rider must always work, even while their own app keeps changing the version. Other fields stay as they are.
+        if (!current || data.status === 'ACTIVE') throw new ConflictException('Rider changed');
+        const stopped = await tx.rider.update({ where: { userId }, data: { status: data.status, online: false, operationVersion: { increment: 1 } } });
+        await audit(tx,user,'RIDER_STOPPED',stopped.id,reason); return { id: stopped.id, operationVersion: stopped.operationVersion };
+      }
       if (!await tx.user.findFirst({ where: { id: userId, role: 'RIDER', isActive: true } })) throw new ConflictException('Eligible rider identity required');
       if (current && (current.regionId !== regionId || current.vehicleType !== kind) && await tx.dispatchAssignment.count({ where: { active: true, route: { riderId: current.id } } })) throw new ConflictException('Cannot change vehicle/region while carrying orders');
+      if (current && current.regionId !== regionId) {
+        // Commission belongs to the region where the delivery happened, and returned goods must be handed back there.
+        const [left] = await tx.$queryRaw<{ left: boolean }[]>`SELECT EXISTS(SELECT 1 FROM "SandboxDeliveryCompletion" c WHERE c."riderId"=${current.id} AND NOT EXISTS(SELECT 1 FROM "SandboxSettlementLine" l WHERE l."completionId"=c.id))
+          OR (SELECT cases FROM sandbox_rider_held_returns(${current.id}))>0 AS left`;
+        if (left.left) throw new ConflictException('Close the Rider statement and returns before changing region');
+      }
       const result = await tx.rider.upsert({ where: { userId }, create: { userId, ...data }, update: { ...data, operationVersion: { increment: 1 }, ...(data.status !== 'ACTIVE' ? { online: false } : {}) } });
       await audit(tx,user,'RIDER_SETTINGS_SET',result.id,reason); return { id: result.id, operationVersion: result.operationVersion };
     });
@@ -105,15 +117,15 @@ export class LogisticsControls {
       return { online, locationConsent: consent };
     });
   }
-  async location(user: Principal, key: unknown, body: unknown) {
+  async location(user: Principal, body: unknown) {
     await riderSelf(this.db,user); const input = object(body,['latitude','longitude']);
     const latitude = coordinate(input.latitude,'latitude',90), longitude = coordinate(input.longitude,'longitude',180);
-    return this.mutations.run(user,key,'rider:location',body,async tx => {
-      const r = await riderSelf(tx,user); if (!r.locationConsentAt) throw new ConflictException('Location consent required');
-      await tx.rider.update({ where: { id: r.id }, data: { latitude, longitude, locationAt: new Date(), operationVersion: { increment: 1 } } });
-      // No coordinates in receipts/audit. Only the latest location is retained.
-      return { recorded: true };
-    });
+    this.positions.hit(user.id);
+    // The newest position simply wins, so there is no stored receipt that could reveal older ones,
+    // and no version change that would compete with staff editing this Rider.
+    const { count } = await this.db.rider.updateMany({ where: { userId: user.id, locationConsentAt: { not: null }, user: { role: 'RIDER', isActive: true } }, data: { latitude, longitude, locationAt: new Date() } });
+    if (!count) throw new ConflictException('Location consent required');
+    return { recorded: true };
   }
   async readiness(user: Principal, id: string, key: unknown, body: unknown) {
     const scope = branchScope(user);

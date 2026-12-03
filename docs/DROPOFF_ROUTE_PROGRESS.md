@@ -1,5 +1,7 @@
 # Pure ordered dropoff progression — D3t
 
+> **Changed by `20261203001000_audit_repairs` (A1):** a late stop no longer refuses an accepted pickup or delivery, because the deadline never moves and a refusal would block the Rider's other orders. New offers are still planned within the deadline. A remaining route longer than 48 hours is refused as broken road data.
+
 The new unused `projectDropoffRouteProgress` prepares a route after a future independently recorded **whole-master** delivery. It performs no delivery statement, Order/VendorOrder/assignment/route update, financial posting or provider request. All operation/physical/financial/live flags remain false. A future owned, scoped and locked delivery transaction must first establish the independent statement/native authority contract and apply any approved effects atomically.
 
 The existing pickup projection and new dropoff projection share the same complete-route validation and fresh ordered-road calculation. The existing `projectPickupRouteProgress` signature, output keys, independent no-write markers and semantics are retained; its current owned pickup caller continues to use that wrapper. The new dropoff wrapper has no production caller.

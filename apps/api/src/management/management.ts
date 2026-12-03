@@ -8,7 +8,7 @@ import { branchScope, masterOrderScope } from '../commerce/access';
 import { OrderDiscoveryController, OrderDiscoveryService } from './order-discovery';
 import { OverviewController, OverviewService } from './overview';
 
-const branchSelect = { id: true, vendorId: true, regionId: true, label: true, addressText: true, latitude: true, longitude: true, isActive: true } as const;
+const branchSelect = { id: true, vendorId: true, regionId: true, label: true, addressText: true, latitude: true, longitude: true, isActive: true, readyInSeconds: true } as const;
 type Db = Prisma.TransactionClient;
 
 @Injectable()
@@ -63,9 +63,11 @@ export class ManagementService {
       return vendor;
     });
   }
+  private preparation(value: unknown) { const seconds = integer(value, 'readyInSeconds'); if (seconds > 86400) throw new BadRequestException('Invalid readyInSeconds'); return seconds; }
   private parseBranch(body: unknown) {
-    const input = object(body, ['regionId', 'label', 'addressText', 'latitude', 'longitude']);
-    return { regionId: text(input.regionId, 'regionId', 64), label: text(input.label, 'label'), addressText: text(input.addressText, 'addressText', 500), latitude: coordinate(input.latitude, 'latitude', 90), longitude: coordinate(input.longitude, 'longitude', 180) };
+    const input = object(body, ['regionId', 'label', 'addressText', 'latitude', 'longitude', 'readyInSeconds']);
+    // Without a preparation time no customer can get a delivery price from this branch.
+    return { ...(input.readyInSeconds === undefined ? {} : { readyInSeconds: this.preparation(input.readyInSeconds) }), regionId: text(input.regionId, 'regionId', 64), label: text(input.label, 'label'), addressText: text(input.addressText, 'addressText', 500), latitude: coordinate(input.latitude, 'latitude', 90), longitude: coordinate(input.longitude, 'longitude', 180) };
   }
   async addBranch(user: Principal, vendorId: string, key: unknown, body: unknown) {
     this.admin(user);
@@ -74,10 +76,10 @@ export class ManagementService {
     const reason = text(input.reason, 'reason', 500);
     await this.region(user, data.regionId);
     // A region admin cannot attach a branch to a vendor they cannot already manage.
-    const vendor = await this.db.vendor.findFirst({ where: { id: vendorId, ...(user.role === UserRole.SUPER_ADMIN ? {} : { branches: { some: this.branchWhere(user) } }) } });
-    if (!vendor) throw new NotFoundException();
+    const reachable = async (db: Db) => { if (!await db.vendor.findFirst({ where: { id: vendorId, ...(user.role === UserRole.SUPER_ADMIN ? {} : { branches: { some: this.branchWhere(user) } }) } })) throw new NotFoundException(); };
+    await reachable(this.db);
     return this.mutations.run(user, key, `vendor:${vendorId}:branch:create`, body, async tx => {
-      await this.region(user, data.regionId, tx);
+      await this.region(user, data.regionId, tx); await reachable(tx);
       const branch = await tx.vendorBranch.create({ data: { ...data, vendorId }, select: branchSelect });
       await this.audit(tx, user, 'BRANCH_CREATED', 'VendorBranch', branch.id, reason);
       return branch;
@@ -92,7 +94,7 @@ export class ManagementService {
     this.admin(user);
     const input = object(body, ['label', 'addressText', 'isActive', 'reason','readyInSeconds']);
     const data: Prisma.VendorBranchUpdateInput = {};
-    if (input.readyInSeconds !== undefined) data.readyInSeconds = integer(input.readyInSeconds,'readyInSeconds');
+    if (input.readyInSeconds !== undefined) data.readyInSeconds = this.preparation(input.readyInSeconds);
     if (input.label !== undefined) data.label = text(input.label, 'label');
     if (input.addressText !== undefined) data.addressText = text(input.addressText, 'addressText', 500);
     if (input.isActive !== undefined) {

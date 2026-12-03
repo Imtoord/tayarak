@@ -32,13 +32,16 @@ class FundingClaims {
   if (intent.consent.merchantBranchId !== v.branchId || intent.consent.customerId !== order.customerId) throw new NotFoundException();
   const assignment = await tx.dispatchAssignment.findFirst({ where: { orderId: order.id, active: true }, include: { route: { include: { rider: { include: { user: true } } } } } });
   const rider = assignment?.route.rider;
-  const accepted = rider && rider.regionId === order.regionId && rider.user.isActive && rider.user.role === 'RIDER' ? rider : null;
+  // After delivery the immutable completion names the Rider who may still be repaid.
+  const completion = assignment ? null : await tx.sandboxDeliveryCompletion.findUnique({ where: { orderId: order.id }, select: { rider: { include: { user: true } } } });
+  const delivered = completion?.rider.user.isActive && completion.rider.user.role === 'RIDER' ? completion.rider : null;
+  const accepted = rider && rider.regionId === order.regionId && rider.user.isActive && rider.user.role === 'RIDER' ? rider : delivered;
   let allowed = user.role === 'CUSTOMER' && order.customerId === user.id;
   if (user.role === 'RIDER') allowed = accepted?.userId === user.id;
   if (user.role === 'MERCHANT') allowed = !!await tx.branchMembership.findUnique({ where: { userId_branchId: { userId: user.id, branchId: v.branchId } } });
   if (['FINANCE','ADMIN','SUPER_ADMIN'].includes(user.role)) allowed = user.role === 'SUPER_ADMIN' || !!await tx.regionMembership.findUnique({ where: { userId_regionId: { userId: user.id, regionId: order.regionId } } });
   if (!allowed) throw new NotFoundException();
-  return { intent, rider: accepted };
+  return { intent, rider: accepted, delivered: !!delivered };
  }
  private visible(user: Principal, claim: { submittedById: string; riderId: string | null; flow: string }, riderId?: string) {
   if (user.role === 'MERCHANT') return ['RIDER_TO_MERCHANT','CUSTOMER_TO_MERCHANT'].includes(claim.flow);
@@ -58,10 +61,10 @@ class FundingClaims {
     branch: { regionId: rider.regionId, vendor: { category: { not: 'PHARMACY' } } },
     order: {
      isSandbox: true, regionId: rider.regionId,
-     dispatchAssignment: { is: { active: true, route: {
+     OR: [{ dispatchAssignment: { is: { active: true, route: {
       riderId: rider.id,
       rider: { regionId: rider.regionId, user: { role: 'RIDER', isActive: true } },
-     } } },
+     } } } }, { deliveryCompletion: { is: { riderId: rider.id } } }],
     },
    },
   });
@@ -79,8 +82,9 @@ class FundingClaims {
     JOIN "VendorOrder" v ON v.id=i."vendorOrderId" JOIN "Order" o ON o.id=v."orderId"
     JOIN "VendorBranch" b ON b.id=v."branchId" JOIN "Vendor" m ON m.id=b."vendorId"
     JOIN "DispatchAssignment" a ON a."orderId"=o.id JOIN "DispatchRoute" route ON route.id=a."routeId"
-    JOIN "Rider" r ON r.id=route."riderId" JOIN "User" u ON u.id=r."userId"
-    WHERE i.id IN (${Prisma.join(result.items.map(item=>item.id))}) AND i."isSandbox" AND o."isSandbox" AND a.active
+    LEFT JOIN "SandboxDeliveryCompletion" done ON done."orderId"=o.id
+    JOIN "Rider" r ON r.id=COALESCE(done."riderId",route."riderId") JOIN "User" u ON u.id=r."userId"
+    WHERE i.id IN (${Prisma.join(result.items.map(item=>item.id))}) AND i."isSandbox" AND o."isSandbox" AND (a.active OR done.id IS NOT NULL)
     AND r.id=${current.id} AND u.id=${user.id} AND u.role='RIDER' AND u."isActive"
     AND r."regionId"=${current.regionId} AND r."regionId"=o."regionId" AND b."regionId"=o."regionId"
     AND m.category<>'PHARMACY' AND c."customerId"=o."customerId" AND c."merchantBranchId"=v."branchId"`;
@@ -118,7 +122,7 @@ class FundingClaims {
    await tx.$queryRaw`SELECT id FROM "Order" WHERE id=${initial.intent.vendorOrder.orderId} FOR UPDATE`;
    const scope = await this.scope(tx,user,id), intent = scope.intent;
    const permitted = user.role === 'RIDER' ? flow === 'RIDER_TO_MERCHANT' && ['RIDER_COD','PLATFORM_RIDER'].includes(intent.mode) : flow === 'CUSTOMER_TO_RIDER' && intent.mode === 'RIDER_COD' || flow === 'CUSTOMER_TO_MERCHANT' && intent.mode === 'CUSTOMER_DIRECT' || flow === 'CUSTOMER_TO_PLATFORM' && ['PLATFORM_MERCHANT','PLATFORM_RIDER'].includes(intent.mode);
-   if (!permitted || amount > intent.expectedPiasters) throw new ConflictException('Claim conflicts with agreed funding');
+   if (!permitted || amount > intent.expectedPiasters || scope.delivered && flow !== 'CUSTOMER_TO_RIDER') throw new ConflictException('Claim conflicts with agreed funding');
    if (['RIDER_TO_MERCHANT','CUSTOMER_TO_RIDER'].includes(flow) && !scope.rider) throw new ConflictException('Accepted rider required');
    if (await tx.sandboxFundingClaim.count({ where: { submittedById: user.id, intentId: id, createdAt: { gt: new Date(Date.now()-3600000) } } }) >= 10) throw new HttpException('Sandbox claim rate limit for this arrangement',429);
    const claim = await tx.sandboxFundingClaim.create({ data: { intentId: id, submittedById: user.id, payerUserId: user.id, merchantBranchId: intent.vendorOrder.branchId, riderId: ['RIDER_TO_MERCHANT','CUSTOMER_TO_RIDER'].includes(flow) ? scope.rider!.id : null, flow, amountPiasters: amount, evidenceDigest: createHash('sha256').update(token).digest('hex'), events: { create: { version: 1, state: 'SUBMITTED', actorId: user.id } } }, select: claimSelect });
@@ -135,7 +139,7 @@ class FundingClaims {
   if(claim.merchantBranchId!==intent.consent!.merchantBranchId||!direct&&!platform&&(!riderFlow||!scope.rider||claim.riderId!==scope.rider.id||claim.flow==='RIDER_TO_MERCHANT'&&claim.payerUserId!==scope.rider.userId))throw new ConflictException('Exact supported claim and accepted rider required');
   if(!direct&&!platform)await tx.$queryRaw`SELECT id FROM "Rider" WHERE id=${claim.riderId} FOR UPDATE`;
 
-  if(!['SUBMITTED','VERIFICATION_PENDING'].includes(claim.events[0].state)||!['PENDING_CONFIRMATION','CONFIRMED','PICKING_UP','OUT_FOR_DELIVERY'].includes(order.status)||!['PENDING','ACCEPTED','PREPARING','READY','PICKED_UP'].includes(intent.vendorOrder.status)||await tx.cancellationRequest.count({where:{orderId:order.id}})||await tx.sandboxFinancialJournal.count({where:{intentId:intent.id,reversalOfId:{not:null}}})||await tx.merchantPayment.count({where:{vendorOrderId:intent.vendorOrderId,OR:[{status:{not:'UNPAID'}},{paidAt:{not:null}}]}})||!await tx.user.findFirst({where:{id:claim.payerUserId,role:claim.flow==='RIDER_TO_MERCHANT'?'RIDER':'CUSTOMER',isActive:true}}))throw new ConflictException('Financial context changed; reconciliation required');
+  if(!['SUBMITTED','VERIFICATION_PENDING'].includes(claim.events[0].state)||!(scope.delivered&&claim.flow==='CUSTOMER_TO_RIDER'&&order.status==='DELIVERED'&&intent.vendorOrder.status==='DELIVERED')&&(!['PENDING_CONFIRMATION','CONFIRMED','PICKING_UP','OUT_FOR_DELIVERY'].includes(order.status)||!['PENDING','ACCEPTED','PREPARING','READY','PICKED_UP'].includes(intent.vendorOrder.status))||await tx.cancellationRequest.count({where:{orderId:order.id}})||await tx.sandboxFinancialJournal.count({where:{intentId:intent.id,reversalOfId:{not:null}}})||await tx.merchantPayment.count({where:{vendorOrderId:intent.vendorOrderId,OR:[{status:{not:'UNPAID'}},{paidAt:{not:null}}]}})||!await tx.user.findFirst({where:{id:claim.payerUserId,role:claim.flow==='RIDER_TO_MERCHANT'?'RIDER':'CUSTOMER',isActive:true}}))throw new ConflictException('Financial context changed; reconciliation required');
   return {claim,intent,rider:scope.rider};
  }
  async acknowledge(user: Principal, id: string, key: unknown, body: unknown) {

@@ -52,9 +52,9 @@ it('does not allow any master dropoff before all of its still outstanding pickup
 it('rejects unknown/changed cargo and both weight and volume overflow including a later sibling pickup',()=>{
  for(const change of [f=>f.plan.stops[0].weightGrams++,f=>f.plan.stops.at(-1).volumeCm3--,f=>f.vendorOrders[1].weightGrams=0,f=>f.vendorOrders[1].volumeCm3=1.5,f=>f.vendorOrders[1].status='RETURNED',f=>f.limits.maxWeightGrams=199,f=>f.limits.maxVolumeCm3=399,f=>f.limits.maxWeightGrams=0]){const f=fixture(2);change(f);deny(f);}
 });
-it('computes bounded readiness waits and refuses deadlines missed along the unchanged sequence',()=>{
+it('computes bounded readiness waits and keeps late stops on the unchanged sequence',()=>{
  const f=fixture();f.vendorOrders[1].status='PREPARING';f.plan.stops[1].readyAt=now+25000;const p=projectPickupRouteProgress(f);assert.equal(p.remainingPlan.arrivals.vendor1,now+25000);assert.equal(p.remainingPlan.seconds,36);
- f.limits.maxReadyWaitSeconds=13;deny(f,/readiness/);f.limits.maxReadyWaitSeconds=60;f.plan.stops.at(-1).deadline=now+35000;deny(f,/deadline/);
+ f.limits.maxReadyWaitSeconds=13;deny(f,/readiness/);f.limits.maxReadyWaitSeconds=60;f.plan.stops.at(-1).deadline=now+35000;assert.equal(projectPickupRouteProgress(f).remainingPlan.arrivals.masterA,now+36000);
 });
 it('uses current READY facts to remove an obsolete predicted wait without mutating the old plan',()=>{
  const f=fixture();f.plan.stops[1].readyAt=now+90000;const before=structuredClone(f),p=projectPickupRouteProgress(f);
@@ -88,5 +88,5 @@ it('holds contradictory parent phases rather than inventing or forgetting carrie
  const starting=fixture();starting.activeOrders[0].status='PICKING_UP';assert.equal(projectPickupRouteProgress(starting).physicalPickupRecorded,false);
 });
 it('rejects malformed scope, invalid coordinates and unsafe times or limits before projecting a route',()=>{
- for(const change of [f=>f.activeOrders[0]=null,f=>f.vendorOrders[0]=null,f=>f.plan.stops[1]=null,f=>f.plan.stops[1].lat=91,f=>f.plan.stops[1].lng=NaN,f=>f.plan.stops[1].readyAt=now+3600001,f=>f.plan.stops[0].deadline=now-1,f=>f.now=Number.MAX_SAFE_INTEGER,f=>f.now=1.5,f=>f.limits.maxReadyWaitSeconds=-1,f=>f.plan.stops[1].key=' ',f=>f.matrix.profile=f.plan.road.profile=' ']){const f=fixture();change(f);deny(f);}
+ for(const change of [f=>f.activeOrders[0]=null,f=>f.vendorOrders[0]=null,f=>f.plan.stops[1]=null,f=>f.plan.stops[1].lat=91,f=>f.plan.stops[1].lng=NaN,f=>f.plan.stops[1].readyAt=now+3600001,f=>f.now=Number.MAX_SAFE_INTEGER,f=>f.now=1.5,f=>f.limits.maxReadyWaitSeconds=-1,f=>f.plan.stops[1].key=' ',f=>f.matrix.profile=f.plan.road.profile=' ']){const f=fixture();change(f);deny(f);}
 });

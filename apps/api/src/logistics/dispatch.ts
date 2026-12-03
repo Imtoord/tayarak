@@ -123,12 +123,16 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
     const now = new Date();
     if (job.offers.some(o => o.state === 'OFFERED' && o.expiresAt > now)) return;
     const policy = await this.db.vehiclePolicy.findUnique({ where: { regionId_vehicleType: { regionId: job.regionId, vehicleType: job.order.chosenVehicleType! } } });
-    if (!policy) return;
+    // Without limits the job can only wait. Touch it, so that it does not stay first in the queue forever.
+    if (!policy) { await this.db.dispatchJob.updateMany({ where: { id, version: job.version }, data: { updatedAt: now } }); return; }
     const stage = job.offers.length === 0 ? 'SINGLE' : job.state === 'SINGLE' ? 'GROUP' : 'ADMIN';
     const ranked: Candidate[] = [];
     if (stage !== 'ADMIN') {
       const riders = await this.db.rider.findMany({ where: { regionId: job.regionId, vehicleType: job.order.chosenVehicleType!, status: 'ACTIVE', online: true, id: { notIn: job.offers.map(o => o.riderId) } } });
-      for (const r of riders) try { ranked.push(await this.candidate(job.orderId,r.id)); } catch { /* fail closed; record no coordinates/provider errors */ }
+      // A full check asks the road provider, so only the nearest Riders get one.
+      const near = riders.filter(r => r.latitude !== null && r.longitude !== null && r.locationAt && now.valueOf() - r.locationAt.valueOf() <= policy.locationMaxAgeSeconds * 1000)
+        .map(r => ({ id: r.id, gap: Math.min(...job.order.vendorOrders.map(({ branch }) => Math.hypot(Number(r.latitude) - Number(branch.latitude), (Number(r.longitude) - Number(branch.longitude)) * Math.cos(Number(r.latitude) * Math.PI / 180)))) })).sort((a, b) => a.gap - b.gap).slice(0, 20);
+      for (const r of near) try { ranked.push(await this.candidate(job.orderId,r.id)); } catch { /* fail closed; record no coordinates/provider errors */ }
       ranked.sort((a,b) => a.score-b.score || a.plan.seconds-b.plan.seconds || a.riderId.localeCompare(b.riderId));
     }
     await this.db.$transaction(async tx => {
@@ -251,6 +255,11 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
   async monitor(user: Principal, regionId: string) {
     await regionAdmin(this.db,user,regionId);
     return this.db.dispatchJob.findMany({ where: { regionId, order: { regionId } }, take: 100, orderBy: [{ updatedAt: 'desc' }, { id: 'desc' }], select: jobView });
+  }
+  /** Accounts granted to the region that nobody gave a vehicle and limits yet. */
+  async ridersWithoutProfile(user: Principal, regionId: string) {
+    await regionAdmin(this.db,user,regionId);
+    return this.db.user.findMany({ where: { role: 'RIDER', isActive: true, rider: null, regions: { some: { regionId } } }, select: { id: true, displayName: true }, orderBy: { id: 'asc' }, take: 100 });
   }
   async riders(user: Principal, regionId: string) {
     await regionAdmin(this.db,user,regionId);

@@ -7,7 +7,7 @@ import { RiderCustodyHistoryModule } from './finance/custody-history';
 import { PickupAcknowledgementModule } from './finance/pickup-acknowledgements';
 import { RecoveryModule } from './recovery/recovery.module';
 import { SettlementModule } from './settlements/settlements.module';
-import { Module } from '@nestjs/common';
+import { MiddlewareConsumer, Module, NestModule } from '@nestjs/common';
 import { HealthController } from './health.controller';
 import { DatabaseModule } from './database/prisma.service';
 import { IdentityModule } from './identity/identity';
@@ -20,4 +20,12 @@ import { FinanceReadModule } from './finance/finance-read';
 import { ChatModule } from './chat/chat';
 
 @Module({ imports: [SettlementModule, RecoveryModule, DeliveryTargetsModule, DeliveryCompletionModule, DeliveryStatementModule, PickupAcknowledgementModule, RiderCustodyHistoryModule, CustodyDeclarationModule, PickupReadModule, DatabaseModule, IdentityModule, ManagementModule, CommerceModule, ChatModule, FinanceReadModule, FundingProposalModule, FundingClaimsModule, FundingInstructionsModule], controllers: [HealthController] })
-export class AppModule {}
+export class AppModule implements NestModule {
+  configure(consumer: MiddlewareConsumer): void {
+    consumer.apply((request: { originalUrl: string }, response: { setHeader(name: string, value: string): void; status(code: number): { json(body: unknown): void } }, next: () => void) => {
+      // Almost every answer holds personal or order data; nothing may stay in a shared browser's cache.
+      response.setHeader('Cache-Control', 'no-store');
+      if (/%00/.test(request.originalUrl)) response.status(400).json({ statusCode: 400, message: 'Invalid path', error: 'Bad Request' }); else next();
+    }).forRoutes('{*path}');
+  }
+}

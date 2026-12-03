@@ -1,16 +1,20 @@
 import 'reflect-metadata';
 import './env';
 import { NestFactory } from '@nestjs/core';
+import { NestExpressApplication } from '@nestjs/platform-express';
 import { AppModule } from './app.module';
 import { clientOrigins } from './client-origins';
 
 async function bootstrap(): Promise<void> {
-  const app = await NestFactory.create(AppModule, { bufferLogs: true });
+  const app = await NestFactory.create<NestExpressApplication>(AppModule, { bufferLogs: true });
+  // The portal reaches the API through its own server. Only a proxy on this machine may say who the caller is.
+  app.set('trust proxy', 'loopback');
   app.enableShutdownHooks();
   app.enableCors({
     origin: clientOrigins(process.env.CLIENT_ORIGINS ?? process.env.ADMIN_ORIGIN ?? 'http://localhost:3000'),
     credentials: false,
     allowedHeaders: ['Authorization', 'Content-Type', 'Idempotency-Key'],
+    exposedHeaders: ['Date'], // lets the apps correct a wrong phone clock
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'],
   });
   const port = Number(process.env.API_PORT ?? 3001);

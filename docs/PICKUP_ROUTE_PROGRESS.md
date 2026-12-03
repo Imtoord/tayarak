@@ -1,5 +1,7 @@
 # Remaining-route preparation before independent Rider acknowledgement — D3g
 
+> **Changed by `20261203001000_audit_repairs` (A1):** a late stop no longer refuses an accepted pickup or delivery, because the deadline never moves and a refusal would block the Rider's other orders. New offers are still planned within the deadline. A remaining route longer than 48 hours is refused as broken road data.
+
 The existing route view maps every stored stop. Enabling a custody acknowledgement while leaving its pickup at the front would misrepresent the next stop. D3g therefore adds a pure, unused preparation function before any physical action is enabled. It creates no event, HTTP route, status change or migration; the current database still rejects Rider acknowledgement. This increment does not complete physical custody or master Slice D.
 
 `projectPickupRouteProgress` takes a complete server snapshot of every active master/vendor and its immutable cargo, the current ordered plan, the exact next ready vendor, current vehicle capacity/wait policy, server time and a fresh road matrix requested in `[first pickup, ...remaining stops]` order. It requires an unfrozen route/open masters/no cancellation, exact stop/vendor/master coverage, unique keys, complete per-master dropoffs, pickup-before-own-dropoff and parent/carrying phase consistency. It includes already picked goods from all masters in initial load; it never invents capacity by forgetting other customers' cargo. There is no vendor-count cap.

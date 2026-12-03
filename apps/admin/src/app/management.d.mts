@@ -1,6 +1,6 @@
 import type { Tone } from './recovery.mjs';
 export type Product = { id: string; branchId: string; name: string; pricePiasters: number; stockQuantity: number; isAvailable: boolean; isApproved: boolean; version: number; weightGrams: number | null; volumeCm3: number | null; cargoClass: string | null };
-export type Branch = { id: string; vendorId: string; regionId: string; label: string; addressText: string; latitude: string; longitude: string; isActive: boolean };
+export type Branch = { id: string; vendorId: string; regionId: string; label: string; addressText: string; latitude: string; longitude: string; isActive: boolean; readyInSeconds: number | null };
 export type Vendor = { id: string; name: string; category: string; isActive: boolean; branches: Branch[] };
 export type RiderProfile = { id: string; userId: string; displayName?: string; regionId: string; status: string; vehicleType: string; online: boolean; operationVersion: number; activeMasterOrderCount: number; capacityWeightGrams: number | null; capacityVolumeCm3: number | null; cashLimitPiasters: number | null; maxOrdersOverride: number | null; cargoClasses: string[]; settlementCycle: string };
 export type Tariff = { basePiasters: number; perStartedKmPiasters: number; extraPickupPiasters: number; minPiasters: number; commissionBps: number };
@@ -30,7 +30,10 @@ export function scaled(input: unknown, scale: number, label: string, limits?: { 
 export function unscaled(value: unknown, scale: number): string;
 export function productChanges(product: Product | null, form: FormValues, reason: string, canReview: boolean): Record<string, unknown>;
 export function needsReview(changes: Record<string, unknown>): boolean;
-export function riderChanges(rider: RiderProfile, form: FormValues, reason: string): Record<string, unknown>;
+export function preparationSeconds(value: unknown): number;
+export function parseNewRiders(rows: unknown): { id: string; displayName: string }[];
+export function newRider(userId: string, regionId: string): Pick<RiderProfile, 'userId' | 'regionId' | 'operationVersion' | 'cargoClasses'>;
+export function riderChanges(rider: Pick<RiderProfile, 'userId' | 'regionId' | 'operationVersion' | 'cargoClasses'>, form: FormValues, reason: string): Record<string, unknown>;
 export function tariffFrom(form: FormValues, reason: string): Tariff & { reason: string };
 export function tariffExample(tariff: Tariff, vendors: number, km: number): { fee: number; commission: number; rider: number };
 export function policyFrom(current: Policy | null, form: FormValues, reason: string): Record<string, unknown>;

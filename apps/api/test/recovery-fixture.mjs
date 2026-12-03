@@ -37,8 +37,8 @@ export async function openRecoveryLab({ vendors = 4, policy: overrides = {} } = 
   };
   const ok = async (...args) => { const r = await api(...args); assert.ok([200, 201].includes(r.status), `${args[2] ?? 'GET'} ${args[1]} -> ${r.status} ${JSON.stringify(r.body)}`); return r.body; };
   const region = await db.region.create({ data: { slug: 'recovery-' + randomUUID(), name: 'Synthetic recovery region' } });
-  const admin = await user('ADMIN'), support = await user('SUPPORT');
-  for (const row of [admin, support]) await db.regionMembership.create({ data: { userId: row.id, regionId: region.id } });
+  const admin = await user('ADMIN'), support = await user('SUPPORT'), finance = await user('FINANCE');
+  for (const row of [admin, support, finance]) await db.regionMembership.create({ data: { userId: row.id, regionId: region.id } });
   const products = [], branches = [], merchants = [];
   for (let i = 0; i < vendors; i++) {
     const vendor = await db.vendor.create({ data: { name: `Synthetic vendor ${i}`, category: i % 2 ? 'RESTAURANT' : 'GROCERY' } });
@@ -62,15 +62,16 @@ export async function openRecoveryLab({ vendors = 4, policy: overrides = {} } = 
     await ok(row, '/rider/location', 'POST', { latitude: 27, longitude: 31 });
     return Object.assign(row, { profileId: profile.id });
   };
+  const rails = { RIDER_COD: 'CASH_ON_DELIVERY', CUSTOMER_DIRECT: 'SANDBOX_MANUAL', PLATFORM_RIDER: 'SANDBOX_PSP' };
   /** Checkout over the first n branches with directly funded merchants. */
-  const order = async (n = 2, { vehicle = 'MOTORCYCLE', qty = 1, from = 0 } = {}) => {
+  const order = async (n = 2, { vehicle = 'MOTORCYCLE', qty = 1, from = 0, mode = 'CUSTOMER_DIRECT' } = {}) => {
     const customer = await user('CUSTOMER');
     let cart = await ok(customer, '/cart', 'POST', { regionId: region.id });
     for (const p of products.slice(from, from + n)) cart = await ok(customer, `/cart/items/${p.id}`, 'PUT', { qty, expectedVersion: cart.version });
     const quote = await ok(customer, '/customer/sandbox-journey/quotes', 'POST', { cartVersion: cart.version, vehicleType: vehicle, destinationText: 'Synthetic destination', destinationLat: 27.008, destinationLng: 31.008, locationConsent: true });
     const review = await ok(customer, `/customer/sandbox-journey/checkout-review?quoteId=${quote.id}`);
-    const created = await ok(customer, '/customer/sandbox-journey/checkout', 'POST', { cartVersion: cart.version, quoteId: quote.id, reviewVersion: review.reviewVersion, termsVersion: review.termsVersion, consent: true, branches: review.branches.map(b => ({ branchId: b.branchId, mode: 'CUSTOMER_DIRECT', rail: 'SANDBOX_MANUAL', expectedGoodsPiasters: b.goodsPiasters })) });
-    return { id: created.id, customer, created };
+    const created = await ok(customer, '/customer/sandbox-journey/checkout', 'POST', { cartVersion: cart.version, quoteId: quote.id, reviewVersion: review.reviewVersion, termsVersion: review.termsVersion, consent: true, branches: review.branches.map(b => ({ branchId: b.branchId, mode, rail: rails[mode], expectedGoodsPiasters: b.goodsPiasters })) });
+    return { id: created.id, customer, created, mode };
   };
   const merchantOf = branchId => merchants[branches.findIndex(b => b.id === branchId)];
   const advance = async (o, target = 'READY') => {
@@ -85,14 +86,17 @@ export async function openRecoveryLab({ vendors = 4, policy: overrides = {} } = 
     if (!offer) offer = { id: (await ok(admin, `/admin/dispatch/jobs/${job.id}/manual-assign`, 'POST', { riderId: r.profileId, reason: 'Synthetic manual offer', expectedVersion: job.version })).offerId };
     return ok(r, `/dispatch/offers/${offer.id}/accept`, 'POST', {});
   };
-  const fund = async o => {
-    for (const link of o.created.fundingConsents) {
-      const claim = await ok(o.customer, `/finance/arrangements/${link.intentId}/claims`, 'POST', { flow: 'CUSTOMER_TO_MERCHANT', amountPiasters: link.goodsPiasters, evidenceToken: 'sandbox_' + randomUUID() });
-      await ok(merchantOf(link.branchId), `/finance/claims/${claim.id}/acknowledgement`, 'POST', { expectedVersion: claim.version, amountPiasters: link.goodsPiasters, acknowledge: true });
-      const eventBody = JSON.stringify({ version: 1, provider: 'TAYARAK_SIGNED_MOCK_V1', eventId: 'sandbox_event_' + randomBytes(12).toString('hex'), intentId: link.intentId, claimId: claim.id, purpose: 'GOODS_PRINCIPAL', flow: 'CUSTOMER_TO_MERCHANT', amountPiasters: link.goodsPiasters, currency: 'EGP', payerKind: 'CUSTOMER', payerId: o.customer.id, payeeKind: 'MERCHANT_BRANCH', payeeId: link.branchId, outcome: 'CONFIRMED', occurredAt: new Date().toISOString(), isSandbox: true });
-      await ok(admin, `/finance/claims/${claim.id}/sandbox-confirmation`, 'POST', { expectedVersion: claim.version, eventBody, signature: 'v1=' + createHmac('sha256', Buffer.from(hmac, 'hex')).update(eventBody).digest('hex') });
-    }
+  /** One simulated payment: the payer claims it, the payee confirms receiving it, and a third person confirms the signed event. */
+  const pay = async (o, link, flow, r) => {
+    const merchant = merchantOf(link.branchId), payer = flow === 'RIDER_TO_MERCHANT' ? r : o.customer, payee = { CUSTOMER_TO_RIDER: r, CUSTOMER_TO_PLATFORM: finance }[flow] ?? merchant;
+    const claim = await ok(payer, `/finance/arrangements/${link.intentId}/claims`, 'POST', { flow, amountPiasters: link.goodsPiasters, evidenceToken: 'sandbox_' + randomUUID() });
+    await ok(payee, `/finance/claims/${claim.id}/acknowledgement`, 'POST', { expectedVersion: claim.version, amountPiasters: link.goodsPiasters, acknowledge: true });
+    const party = { CUSTOMER_TO_RIDER: ['RIDER', r?.profileId], CUSTOMER_TO_PLATFORM: ['PLATFORM', 'TAYARAK_SANDBOX_PLATFORM'] }[flow] ?? ['MERCHANT_BRANCH', link.branchId];
+    const eventBody = JSON.stringify({ version: 1, provider: 'TAYARAK_SIGNED_MOCK_V1', eventId: 'sandbox_event_' + randomBytes(12).toString('hex'), intentId: link.intentId, claimId: claim.id, purpose: 'GOODS_PRINCIPAL', flow, amountPiasters: link.goodsPiasters, currency: 'EGP', payerKind: flow === 'RIDER_TO_MERCHANT' ? 'RIDER' : 'CUSTOMER', payerId: flow === 'RIDER_TO_MERCHANT' ? r.profileId : o.customer.id, payeeKind: party[0], payeeId: party[1], outcome: 'CONFIRMED', occurredAt: new Date().toISOString(), isSandbox: true });
+    await ok(admin, `/finance/claims/${claim.id}/sandbox-confirmation`, 'POST', { expectedVersion: claim.version, eventBody, signature: 'v1=' + createHmac('sha256', Buffer.from(hmac, 'hex')).update(eventBody).digest('hex') });
   };
+  const flows = { CUSTOMER_DIRECT: ['CUSTOMER_TO_MERCHANT'], RIDER_COD: ['RIDER_TO_MERCHANT'], PLATFORM_RIDER: ['CUSTOMER_TO_PLATFORM', 'RIDER_TO_MERCHANT'] };
+  const fund = async (o, r) => { for (const link of o.created.fundingConsents) for (const flow of flows[o.mode]) await pay(o, link, flow, r); };
   /** Collects the next `count` planned pickups, whatever master they belong to. */
   const collect = async (r, count) => {
     for (let i = 0; i < count; i++) {
@@ -118,5 +122,5 @@ export async function openRecoveryLab({ vendors = 4, policy: overrides = {} } = 
   const act = (actor, audience, row, action, extra = {}, key) => api(actor, `/${audience}/${audience === 'admin' ? 'recovery/cases' : 'return-cases'}/${row.id}/events`, 'POST', { expectedVersion: row.version, action, confirm: true, ...extra }, key);
   const money = async () => JSON.stringify(await Promise.all([db.sandboxFundingTransfer.count(), db.sandboxFinancialJournal.count(), db.sandboxFinancialLine.count(), db.refundRecord.count(), db.merchantPayment.count(), db.riderLedgerEntry.count()]));
   const close = async () => { if (app) await app.close(); await db.$disconnect(); await lab.close(); for (const [k, v] of Object.entries(saved)) { if (v === undefined) delete process.env[k]; else process.env[k] = v; } };
-  return { lab, db, app, api, ok, user, signIn, revoke, region, admin, support, products, branches, merchants, merchantOf, rider, order, advance, assign, fund, collect, deliver, cancel, process: process_, act, money, close };
+  return { lab, db, app, api, ok, user, signIn, revoke, region, admin, support, products, branches, merchants, merchantOf, rider, order, advance, assign, fund, pay, collect, deliver, cancel, process: process_, act, money, close };
 }

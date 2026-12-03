@@ -72,7 +72,8 @@ try {
     const seconds = points.map(a => points.map(b => a.lat === b.lat && a.lng === b.lng ? 0 : 60));
     return { seconds, meters: seconds.map(row => row.map(n => n * 5)), provider: 'SYNTHETIC_FINANCE_LAB_NOT_ROADS', profile: `lab-${vehicle}`, isMock: true, obtainedAt: Date.now() };
   } };
-  app.enableCors({ origin: clientOrigins('http://127.0.0.1:3000,http://localhost:3000,http://127.0.0.1:3002,http://localhost:3002,http://127.0.0.1:3100,http://localhost:3100'), credentials: false, allowedHeaders: ['Authorization', 'Content-Type', 'Idempotency-Key'] });
+  app.enableCors({ origin: clientOrigins('http://127.0.0.1:3000,http://localhost:3000,http://127.0.0.1:3002,http://localhost:3002,http://127.0.0.1:3100,http://localhost:3100'), credentials: false, allowedHeaders: ['Authorization', 'Content-Type', 'Idempotency-Key'], exposedHeaders: ['Date'] });
+  app.set('trust proxy', 'loopback');
   const server = app.getHttpAdapter().getInstance();
   server.get('/__owned-finance-lab/status', (request, response) => {
     if (request.headers['x-demo-control'] !== runId) return response.status(403).end();

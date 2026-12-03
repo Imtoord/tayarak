@@ -17,6 +17,9 @@ test('Merchant capability is synthetic, role-specific and public-off with no pri
  assert.deepEqual(merchantCustodyCapabilities(caps({historyEnabled:false,merchantDeclarationEnabled:false})),{historyEnabled:false,declarationEnabled:false});
  for(const patch of [{historyEnabled:false},{role:'RIDER'},{riderAcknowledgementEnabled:true},{financialMovement:true},{historyEnabled:'true'},{isSandboxOnly:false}])assert.throws(()=>merchantCustodyCapabilities(caps(patch)),denied(502));
 });
+test('Merchant history opens after the goods reached the customer',()=>{
+ assert.equal(merchantCustodyHistory(history(2,{vendorStatus:'DELIVERED',masterStatus:'DELIVERED'}),vendor).vendorStatus,'DELIVERED');
+});
 test('Merchant history preserves original colleague authorship and validates immutable synthetic chain',()=>{
  const value=merchantCustodyHistory({...history(2,{},false),rawProof:'private',actorId:'private'},vendor);assert.equal(value.events[0].authoredByMe,false);assert.equal(value.events[1].authoredByMe,false);assert(!JSON.stringify(value).includes('private'));assert(value.snapshotAtCairo.includes('نوفمبر'));assert(Object.isFrozen(value.events));
  // A former original Rider can now be a Merchant branch member. Historical

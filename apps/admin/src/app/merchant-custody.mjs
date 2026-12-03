@@ -22,7 +22,7 @@ export function merchantCustodyHistory(v,vendor){
   return Object.freeze({id:id(e.id),version:i+1,kind:e.kind,occurredAt:instant(e.occurredAt),occurredAtCairo:label(e.occurredAtCairo),authoredByMe});
  });
  if(new Set(events.map(e=>e.id)).size!==version||version===2&&(events[1].occurredAt<events[0].occurredAt||events[0].authoredByMe&&events[1].authoredByMe)||c.declarationId!==(version?events[0].id:null)||c.acknowledgementId!==(version===2?events[1].id:null))invalid();
- if(!['PENDING','ACCEPTED','PREPARING','READY','PICKED_UP','RETURN_REQUESTED','RETURNED','CANCELLED','DISPUTED'].includes(o.vendorStatus)||!['DRAFT','PENDING_CONFIRMATION','CONFIRMED','PICKING_UP','OUT_FOR_DELIVERY','DELIVERED','CANCELLATION_REQUESTED','CANCELLED','DISPUTED'].includes(o.masterStatus))invalid();
+ if(!['PENDING','ACCEPTED','PREPARING','READY','PICKED_UP','DELIVERED','RETURN_REQUESTED','RETURNED','CANCELLED','DISPUTED'].includes(o.vendorStatus)||!['DRAFT','PENDING_CONFIRMATION','CONFIRMED','PICKING_UP','OUT_FOR_DELIVERY','DELIVERED','CANCELLATION_REQUESTED','CANCELLED','DISPUTED'].includes(o.masterStatus))invalid();
  return Object.freeze({vendorOrderId:id(v.vendorOrderId),orderId:id(v.orderId),version,phase,declarationId:c.declarationId,acknowledgementId:c.acknowledgementId,events:Object.freeze(events),snapshotAt:instant(v.snapshotAt),snapshotAtCairo:label(v.snapshotAtCairo),vendorStatus:o.vendorStatus,masterStatus:o.masterStatus,wholeCancellationRequested:bool(o.wholeCancellationRequested),routeFrozen:bool(o.routeFrozen)});
 }
 export const declarationHolds=Object.freeze({

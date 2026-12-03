@@ -139,10 +139,10 @@ export class ChatService {
       await tx.$queryRaw`SELECT id FROM "Order" WHERE id = ${report.orderId} FOR UPDATE`;
       await this.moderator(tx, actor, report.orderId);
       if (body !== undefined) {
-        const input = object(body, ['status', 'expectedVersion', 'reason']); const status = text(input.status, 'status', 20), version = integer(input.expectedVersion, 'expectedVersion'); text(input.reason, 'reason', 500);
+        const input = object(body, ['status', 'expectedVersion', 'reason']); const status = text(input.status, 'status', 20), version = integer(input.expectedVersion, 'expectedVersion'); const reason = text(input.reason, 'reason', 500);
         if (!['PAUSED', 'DISMISSED'].includes(status)) throw new BadRequestException();
         const updated = await tx.chatReport.updateMany({ where: { id, version }, data: { status, version: { increment: 1 } } }); if (updated.count !== 1) throw new ConflictException('Report changed');
-        await tx.auditLog.create({ data: { actorId: actor.id, action: `CHAT_REPORT_${status}`, entityKind: 'ChatReport', entityId: id, detailJson: { previousVersion: version } } });
+        await tx.auditLog.create({ data: { actorId: actor.id, action: `CHAT_REPORT_${status}`, entityKind: 'ChatReport', entityId: id, detailJson: { previousVersion: version, reason } } });
         return { id, status, version: version + 1 };
       }
       const message = await tx.chatMessage.findFirst({ where: { id: report.messageId, orderId: report.orderId, channel: report.channel }, select: { body: true, createdAt: true, senderRole: true } });

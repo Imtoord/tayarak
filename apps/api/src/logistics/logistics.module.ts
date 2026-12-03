@@ -21,7 +21,7 @@ class LogisticsController {
   @Post('admin/regions/:id/vehicles/:vehicle/tariffs') tariff(@Req() r: AuthRequest,@Param('id') id: string,@Param('vehicle') v: string,@Body() b: unknown) { return this.controls.tariff(r.principal,id,vehicle(v),r.headers['idempotency-key'],b); }
   @Put('admin/riders') rider(@Req() r: AuthRequest,@Body() b: unknown) { return this.controls.rider(r.principal,r.headers['idempotency-key'],b); }
   @Post('rider/availability') availability(@Req() r: AuthRequest,@Body() b: unknown) { return this.controls.availability(r.principal,r.headers['idempotency-key'],b); }
-  @Post('rider/location') location(@Req() r: AuthRequest,@Body() b: unknown) { return this.controls.location(r.principal,r.headers['idempotency-key'],b); }
+  @Post('rider/location') location(@Req() r: AuthRequest,@Body() b: unknown) { return this.controls.location(r.principal,b); }
   @Get('rider/self') self(@Req() r: AuthRequest) { return this.dispatch.self(r.principal); }
   @Post('vendor-orders/:id/readiness') ready(@Req() r: AuthRequest,@Param('id') id: string,@Body() b: unknown) { return this.controls.readiness(r.principal,id,r.headers['idempotency-key'],b); }
   @Post('admin/dispatch/orders/:id/match') match(@Req() r: AuthRequest,@Param('id') id: string,@Body() b: unknown) { return this.dispatch.match(r.principal,id,r.headers['idempotency-key'],b); }
@@ -31,6 +31,7 @@ class LogisticsController {
   @Get('admin/dispatch/jobs/:id') @Header('Cache-Control', 'no-store') job(@Req() r: AuthRequest,@Param('id') id: string) { return this.dispatch.job(r.principal,text(id,'jobId',64)); }
   @Get('admin/dispatch/jobs') @Header('Cache-Control', 'no-store') monitor(@Req() r: AuthRequest,@Query('regionId') id: string) { return this.dispatch.monitor(r.principal,text(id,'regionId',64)); }
   @Get('admin/riders') riders(@Req() r: AuthRequest,@Query('regionId') id: string) { return this.dispatch.riders(r.principal,text(id,'regionId',64)); }
+  @Get('admin/riders/without-profile') ridersWithoutProfile(@Req() r: AuthRequest,@Query('regionId') id: string) { return this.dispatch.ridersWithoutProfile(r.principal,text(id,'regionId',64)); }
   @Post('admin/dispatch/tick/:regionId') tick(@Req() r: AuthRequest,@Param('regionId') id: string) { return this.dispatch.tick(r.principal,id); }
 }
 
