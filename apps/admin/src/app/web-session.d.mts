@@ -1,4 +1,4 @@
-export type Actor = { id: string; displayName: string; role: string };
+export type Actor = { id: string; displayName: string; role: string; mustEnroll?: boolean };
 export class ApiError extends Error { status: number; constructor(status: number, message: string); }
 export class WebSession {
   constructor(fetcher?: typeof fetch);
@@ -7,8 +7,12 @@ export class WebSession {
   readonly authenticated: boolean;
   clear(): void;
   request<T = unknown>(path: string, options?: { method?: string; body?: unknown; key?: string; public?: boolean }): Promise<T>;
-  login(phone: string, password: string, roles: string[]): Promise<Actor>;
+  login(phone: string, password: string, roles: string[]): Promise<Actor | null>;
+  finishLogin(code: string, roles: string[]): Promise<Actor>;
+  enrolled(): Actor | null;
+  renamed(displayName: string): Actor | null;
   logout(): Promise<void>;
 }
+export function phoneNumber(input: unknown): string;
 export function egp(piasters: number): string;
 export function parseEgpPiasters(input: string): number;

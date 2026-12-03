@@ -39,7 +39,7 @@ function cleanup() {
 async function actor(label, role, credentialName) {
   const password = randomBytes(24).toString('hex');
   const phone = '+1999' + String(BigInt('0x' + randomBytes(5).toString('hex'))).padStart(10, '0').slice(-10);
-  const row = await db.user.create({ data: { phone, passwordHash: await hashPassword(password), displayName: `${label} • تجريبي`, role } });
+  const row = await db.user.create({ data: { phone, passwordHash: await hashPassword(password), passwordSetAt: new Date(), displayName: `${label} • تجريبي`, role } });
   credentials[credentialName] = { phone, password };
   const token = randomBytes(32).toString('base64url'); tokens.set(row.id, token);
   await db.authSession.create({ data: { userId: row.id, tokenHash: hashToken(token), expiresAt: new Date(Date.now() + 3600000) } });
@@ -63,6 +63,8 @@ try {
   for (const name of ['SANDBOX_CUSTODY_HISTORY_ENABLED','SANDBOX_CUSTODY_DECLARATIONS_ENABLED','SANDBOX_PICKUP_ACKNOWLEDGEMENTS_ENABLED']) process.env[name]=String(pickupScenario);
   for (const name of ['SANDBOX_DELIVERY_STATEMENTS_ENABLED','SANDBOX_DELIVERY_STATEMENTS_WRITES_ENABLED','SANDBOX_DELIVERY_COMPLETION_ENABLED','SANDBOX_DELIVERY_COMPLETION_WRITES_ENABLED','SANDBOX_SETTLEMENTS_ENABLED','SANDBOX_SETTLEMENTS_WRITES_ENABLED'])process.env[name]=String(deliveryScenario);
   for (const name of ['SANDBOX_RECOVERY_ENABLED','SANDBOX_RECOVERY_WRITES_ENABLED','CHAT_SANDBOX_ENABLED']) process.env[name]=String(pickupScenario);
+  process.env.IDENTITY_SANDBOX_SMS_ENABLED = 'true';
+  process.env.IDENTITY_MFA_KEY = randomBytes(32).toString('hex');
   process.env.FINANCE_SANDBOX_MOCK_HMAC_KEY = '';
   process.env.GRAPHHOPPER_API_KEY = '';
   process.env.ROUTES_PROVIDER = 'disabled';
@@ -89,7 +91,8 @@ try {
   const admin = await actor('إدارة المختبر', 'ADMIN', 'admin'), customer = await actor('عميل المختبر', 'CUSTOMER', 'customer');
   const merchant = await actor('محل المختبر', 'MERCHANT', 'merchant');
   const finance = await actor('مراجع مالي', 'FINANCE', 'finance'), reviewer = await actor('مراجع مالي مستقل', 'FINANCE', 'independentFinance');
-  for (const row of [admin, finance, reviewer]) await db.regionMembership.create({ data: { userId: row.id, regionId: region.id } });
+  const support = await actor('خدمة عملاء المختبر', 'SUPPORT', 'support'); await actor('إدارة عامة', 'SUPER_ADMIN', 'superAdmin');
+  for (const row of [admin, finance, reviewer, support]) await db.regionMembership.create({ data: { userId: row.id, regionId: region.id } });
   setupStage='catalog-policy';
   const products = [];
   for (let i = 0; i < scenarioVendorCount; i++) {

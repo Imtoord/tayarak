@@ -108,7 +108,7 @@ it('freezes compensated intents and serializes collection correction versus depe
  else assert.match(race[0].reason.message,/Multi-transfer correction/);
 });
 
-async function tokenFor(user){if(tokens.has(user.id))return tokens.get(user.id);const token=randomBytes(32).toString('base64url');await db.authSession.create({data:{userId:user.id,tokenHash:hashToken(token),expiresAt:new Date(Date.now()+3600000)}});tokens.set(user.id,token);return token;}
+async function tokenFor(user){if(tokens.has(user.id))return tokens.get(user.id);const token=randomBytes(32).toString('base64url');await db.authSession.create({data:{mfaAt:new Date(),userId:user.id,tokenHash:hashToken(token),expiresAt:new Date(Date.now()+3600000)}});tokens.set(user.id,token);return token;}
 async function api(user,path,method='GET',body,key=randomUUID()){const response=await fetch(base+'/api'+path,{method,signal:AbortSignal.timeout(15000),headers:{...(user?{Authorization:`Bearer ${await tokenFor(user)}`}:{ }),'Content-Type':'application/json','Idempotency-Key':key},...(body===undefined?{}:{body:JSON.stringify(body)})});return {status:response.status,cache:response.headers.get('cache-control'),body:await response.json()};}
 async function viewer(role,regionId){return db.user.create({data:{phone:'+1995'+String(BigInt('0x'+randomBytes(5).toString('hex'))).padStart(13,'0').slice(-10),displayName:'Synthetic scoped finance viewer',role,passwordHash:'NO_LOGIN_SYNTHETIC_FIXTURE',...(regionId?{regions:{create:{regionId}}}:{})}});}
 it('serves scoped finance projections with bounded stable pages and private metadata excluded',async()=>{

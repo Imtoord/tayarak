@@ -1,0 +1,174 @@
+import assert from 'node:assert/strict';
+import { randomBytes, randomUUID } from 'node:crypto';
+import { after, before, describe, it } from 'node:test';
+import { openRecoveryLab } from './recovery-fixture.mjs';
+
+let L, S, P, base, address = 0, other;
+const names = ['IDENTITY_SANDBOX_SMS_ENABLED', 'IDENTITY_MFA_KEY', 'IDENTITY_STAFF_MFA_REQUIRED'], saved = {};
+const secret = () => randomBytes(12).toString('hex'), newPhone = () => '+201' + String(randomBytes(5).readUIntBE(0, 5) % 1e9).padStart(9, '0');
+/** Every call comes from a new address unless one is given, so each limit is tested on its own. */
+async function call(path, body, { token, method = 'POST', ip, key = randomUUID() } = {}) {
+  const r = await fetch(`${base}/api/${path}`, { method, headers: { 'Content-Type': 'application/json', 'Idempotency-Key': key, 'X-Forwarded-For': ip ?? `203.0.${address >> 8 & 255}.${address++ & 255}`, ...(token ? { Authorization: `Bearer ${token}` } : {}) }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
+  const raw = await r.text(); return { status: r.status, body: raw ? JSON.parse(raw) : null };
+}
+const yes = async promise => { const r = await promise; assert.ok([200, 201, 204].includes(r.status), JSON.stringify(r)); return r.body; };
+const later = (phone, minutes = 2) => L.db.$executeRaw`UPDATE "IdentityChallenge" SET "createdAt"="createdAt"-make_interval(mins=>${minutes}::int) WHERE phone=${phone}`;
+const verified = async (kind, phone, options) => { const sent = await yes(call(`${kind}/code`, { phone }, options)); return (await yes(call('auth/code/verify', { challengeId: sent.challengeId, code: sent.simulatedCode }))).ticket; };
+const signUp = async (phone = newPhone(), password = secret(), displayName = 'عميل جديد') => { const token = (await yes(call('auth/sign-up', { ticket: await verified('auth/sign-up', phone), displayName, password }))).accessToken; return { phone, password, token }; };
+const login = (phone, password, options) => call('auth/login', { phone, password }, options);
+const row = phone => L.db.user.findUniqueOrThrow({ where: { phone } });
+const base32 = text => { let bits = ''; for (const c of text) bits += 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'.indexOf(c).toString(2).padStart(5, '0'); return Buffer.from(bits.match(/.{8}/g).map(b => parseInt(b, 2))); };
+const codeAt = (key, offset = 0) => S.totp(base32(key), S.totpStep() + offset);
+/** A staff account with a real password, and optionally with its second step. */
+async function person(role, { mfa = false } = {}) {
+  const user = await L.user(role), password = secret(), phone = newPhone(); await L.db.user.update({ where: { id: user.id }, data: { phone, passwordHash: await P.hashPassword(password) } });
+  if (role !== 'MERCHANT') await L.db.regionMembership.create({ data: { userId: user.id, regionId: L.region.id } });
+  const token = (await yes(login(phone, password))).accessToken, result = { ...user, phone, password, token };
+  if (mfa) { const started = await yes(call('auth/mfa/start', { password }, { token })); Object.assign(result, { key: started.secret, uri: started.uri }, await yes(call('auth/mfa/confirm', { code: codeAt(started.secret) }, { token }))); await L.db.userMfa.update({ where: { userId: user.id }, data: { lastStep: 0 } }); }
+  return result;
+}
+
+describe('Accounts, phone codes, recovery and two-step sign-in', { concurrency: false }, () => {
+  before(async () => {
+    for (const name of names) saved[name] = process.env[name];
+    Object.assign(process.env, { IDENTITY_SANDBOX_SMS_ENABLED: 'true', IDENTITY_MFA_KEY: randomBytes(32).toString('hex'), IDENTITY_STAFF_MFA_REQUIRED: 'false' });
+    L = await openRecoveryLab({ vendors: 2 }); S = await import('../dist/identity/secrets.js'); P = await import('../dist/identity/password.js');
+    L.app.set('trust proxy', 'loopback'); base = await L.app.getUrl();
+    other = await L.db.region.create({ data: { slug: 'accounts-' + randomUUID(), name: 'Synthetic other region' } });
+  }, { timeout: 180_000 });
+  after(async () => { await L?.close(); for (const name of names) if (saved[name] === undefined) delete process.env[name]; else process.env[name] = saved[name]; });
+
+  it('computes the published RFC 6238 and RFC 4648 values and never accepts a step twice', () => {
+    const key = Buffer.from('12345678901234567890');
+    for (const [seconds, code] of [[59, '287082'], [1111111109, '081804'], [1234567890, '005924'], [20000000000, '353130']]) assert.equal(S.totp(key, S.totpStep(seconds * 1000)), code);
+    assert.equal(S.base32(Buffer.from('foobar')), 'MZXW6YTBOI'); assert.equal(S.base32(key), 'GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ');
+    const now = 1111111109000, step = S.totpStep(now); assert.equal(S.matchTotp(key, '081804', step - 1, now), step); assert.equal(S.matchTotp(key, '081804', step, now), null); assert.equal(S.matchTotp(key, '08180x', 0, now), null);
+    const box = S.seal(key, 'a'); assert.deepEqual(S.unseal(box, 'a'), key); assert.throws(() => S.unseal(box, 'b')); assert.ok(!box.includes(key.toString('base64url')));
+  });
+
+  it('signs up a customer with a verified phone and nothing else', async () => {
+    const phone = newPhone(), password = secret(), ticket = await verified('auth/sign-up', phone);
+    for (const extra of [{ role: 'ADMIN' }, { phone: newPhone() }]) assert.equal((await call('auth/sign-up', { ticket, displayName: 'x', password, ...extra })).status, 400);
+    assert.equal((await call('auth/sign-up', { ticket, displayName: 'x', password: 'short' })).status, 400);
+    const done = await yes(call('auth/sign-up', { ticket, displayName: ' نهى ', password })), me = await yes(call('auth/me', undefined, { method: 'GET', token: done.accessToken }));
+    assert.deepEqual([me.role, me.phone, me.displayName], ['CUSTOMER', phone, 'نهى']);
+    assert.equal((await call('auth/sign-up', { ticket, displayName: 'x', password })).status, 400, 'a ticket works once');
+    await later(phone); const again = await verified('auth/sign-up', phone); assert.equal((await call('auth/sign-up', { ticket: again, displayName: 'x', password })).status, 409);
+    assert.equal((await yes(login(phone, password))).tokenType, 'Bearer');
+    const stored = JSON.stringify([await L.db.identityChallenge.findMany({ where: { phone } }), await L.db.auditLog.findMany({ where: { actorId: me.id } })]);
+    assert.ok(!stored.includes(ticket) && !stored.includes(password));
+    await yes(call('cart', { regionId: L.region.id }, { token: done.accessToken }));
+  });
+
+  it('limits codes per phone and guesses per code, also in parallel', async () => {
+    const phone = newPhone(), sent = await yes(call('auth/sign-up/code', { phone })); assert.equal((await call('auth/sign-up/code', { phone })).status, 429);
+    const wrong = sent.simulatedCode === '000000' ? '111111' : '000000', guess = code => call('auth/code/verify', { challengeId: sent.challengeId, code });
+    assert.deepEqual((await Promise.all(Array.from({ length: 5 }, () => guess(wrong)))).map(r => r.status), Array(5).fill(400));
+    assert.equal((await guess(sent.simulatedCode)).status, 400, 'five wrong guesses end the code'); assert.equal((await L.db.identityChallenge.findUnique({ where: { id: sent.challengeId } })).attempts, 5);
+    for (let i = 0; i < 4; i++) { await later(phone); await yes(call('auth/sign-up/code', { phone })); } await later(phone); assert.equal((await call('auth/sign-up/code', { phone })).status, 429, 'five codes an hour');
+    const second = newPhone(), old = await yes(call('auth/sign-up/code', { phone: second })); await later(second); await yes(call('auth/sign-up/code', { phone: second })); assert.equal((await call('auth/code/verify', { challengeId: old.challengeId, code: old.simulatedCode })).status, 400, 'a new code replaces the old one');
+    const third = newPhone(), expired = await yes(call('auth/sign-up/code', { phone: third })); await L.db.$executeRaw`UPDATE "IdentityChallenge" SET "createdAt"=now()-interval '10 minutes',"expiresAt"=now()-interval '5 minutes' WHERE id=${expired.challengeId}`; assert.equal((await call('auth/code/verify', { challengeId: expired.challengeId, code: expired.simulatedCode })).status, 400);
+    const ip = '198.51.100.7', many = []; for (let i = 0; i < 22; i++) many.push((await call('auth/code/verify', { challengeId: 'x', code: '1' }, { ip })).status); assert.deepEqual([many[19], many[20]], [400, 429]);
+  });
+
+  it('answers the same for known and unknown phones, and keeps the simulator out of real environments', async () => {
+    const known = await signUp(), unknown = newPhone(); await later(known.phone);
+    const shape = async phone => { const r = await call('auth/recovery/code', { phone }); return [r.status, Object.keys(r.body)]; }; assert.deepEqual(await shape(known.phone), await shape(unknown));
+    for (const [name, value] of [['IDENTITY_SANDBOX_SMS_ENABLED', 'false'], ['NODE_ENV', 'production'], ['NODE_ENV', 'development'], ['DATABASE_URL', process.env.DATABASE_URL.replace('_test', '_dev')]]) {
+      const before = process.env[name]; process.env[name] = value;
+      try { const r = await call('auth/sign-up/code', { phone: newPhone() }); assert.equal(r.status, 503, name); assert.equal(r.body.simulatedCode, undefined); } finally { process.env[name] = before; }
+    }
+  });
+
+  it('recovers a password, ends every session, and refuses staff and unknown phones', async () => {
+    const p = await signUp(), next = secret(); await later(p.phone); const ticket = await verified('auth/recovery', p.phone);
+    assert.equal((await call('auth/sign-up', { ticket, displayName: 'x', password: next })).status, 400, 'a ticket has one purpose');
+    await yes(call('auth/recovery', { ticket, password: next }));
+    assert.equal((await call('auth/me', undefined, { method: 'GET', token: p.token })).status, 401); assert.equal((await login(p.phone, p.password)).status, 401); assert.equal((await login(p.phone, next)).status, 200);
+    const staff = await person('SUPPORT'); assert.equal((await call('auth/recovery', { ticket: await verified('auth/recovery', staff.phone), password: next })).status, 409); assert.equal((await login(staff.phone, staff.password)).status, 200);
+    assert.equal((await call('auth/recovery', { ticket: await verified('auth/recovery', newPhone()), password: next })).status, 409);
+  });
+
+  it('lets a person change their own name, password and phone, and end other sessions', async () => {
+    const p = await signUp(), second = (await yes(login(p.phone, p.password))).accessToken, own = { token: p.token };
+    assert.equal((await yes(call('auth/account', { displayName: 'اسم جديد' }, { ...own, method: 'PATCH' }))).displayName, 'اسم جديد'); assert.equal((await call('auth/account', { role: 'ADMIN' }, { ...own, method: 'PATCH' })).status, 400);
+    const view = await yes(call('auth/account', undefined, { ...own, method: 'GET' })); assert.deepEqual([view.sessions.length, view.sessions.filter(s => s.current).length, view.mfa.available], [2, 1, false]);
+    const next = secret(); assert.equal((await call('auth/password', { currentPassword: 'not my password', newPassword: next }, own)).status, 400); assert.equal((await call('auth/password', { currentPassword: p.password, newPassword: p.password }, own)).status, 400);
+    await yes(call('auth/password', { currentPassword: p.password, newPassword: next }, own)); assert.equal((await call('auth/me', undefined, { method: 'GET', token: second })).status, 401); assert.equal((await call('auth/me', undefined, { method: 'GET', ...own })).status, 200);
+    const phone = newPhone(); assert.equal((await call('auth/phone/code', { phone, password: p.password }, own)).status, 400);
+    const ticket = await verified('auth/phone', phone, own).catch(() => null); assert.equal(ticket, null, 'the password is needed');
+    const sent = await yes(call('auth/phone/code', { phone, password: next }, own)), change = (await yes(call('auth/code/verify', { challengeId: sent.challengeId, code: sent.simulatedCode }))).ticket;
+    const thief = await signUp(); assert.equal((await call('auth/phone', { ticket: change }, { token: thief.token })).status, 400, 'a ticket belongs to one account');
+    assert.equal((await yes(call('auth/phone', { ticket: change }, own))).phone, phone); assert.equal((await login(p.phone, next)).status, 401); const more = (await yes(login(phone, next))).accessToken;
+    await later(thief.phone); const taken = await yes(call('auth/phone/code', { phone: thief.phone, password: next }, own)), t2 = (await yes(call('auth/code/verify', { challengeId: taken.challengeId, code: taken.simulatedCode }))).ticket; assert.equal((await call('auth/phone', { ticket: t2 }, own)).status, 409);
+    await yes(call('auth/sessions/end-others', undefined, own)); assert.equal((await call('auth/me', undefined, { method: 'GET', token: more })).status, 401);
+  });
+
+  it('turns on the second step and needs it at every sign-in', async () => {
+    const p = await person('ADMIN', { mfa: true }); assert.match(p.uri, /^otpauth:\/\/totp\/Tayarak%3A%2B201\d{9}\?secret=[A-Z2-7]{32}&issuer=Tayarak/); assert.equal(p.recoveryCodes.length, 8); assert.equal((await call('auth/mfa/start', { password: p.password }, { token: p.token })).status, 409);
+    const first = await yes(login(p.phone, p.password)); assert.deepEqual([first.mfaRequired, first.accessToken], [true, undefined]); assert.equal((await call('auth/me', undefined, { method: 'GET', token: first.ticket })).status, 401);
+    const finish = (code, ticket = first.ticket) => call('auth/login/second-step', { ticket, code }), good = codeAt(p.key), wrong = good === '000000' ? '111111' : '000000';
+    assert.equal((await finish(wrong)).status, 400); const opened = await yes(finish(good)); assert.equal((await call('auth/me', undefined, { method: 'GET', token: opened.accessToken })).body.role, 'ADMIN'); assert.equal((await finish(good)).status, 400, 'the ticket is used');
+    const replay = await yes(login(p.phone, p.password)); assert.equal((await finish(good, replay.ticket)).status, 400, 'the same code is refused'); await yes(finish(p.recoveryCodes[0].toLowerCase(), replay.ticket));
+    const third = await yes(login(p.phone, p.password)); assert.equal((await finish(p.recoveryCodes[0], third.ticket)).status, 400, 'a recovery code works once');
+    const token = opened.accessToken; assert.equal((await yes(call('auth/account', undefined, { method: 'GET', token }))).mfa.recoveryCodesLeft, 7);
+    const renewed = await yes(call('auth/mfa/recovery-codes', { password: p.password, code: p.recoveryCodes[1] }, { token })); assert.equal((await finish(p.recoveryCodes[2], third.ticket)).status, 400); await yes(finish(renewed.recoveryCodes[0], third.ticket));
+    const stored = JSON.stringify([await L.db.userMfa.findMany(), await L.db.mfaRecoveryCode.findMany(), await L.db.auditLog.findMany({ where: { actorId: p.id } })]); for (const value of [p.key, ...p.recoveryCodes, ...renewed.recoveryCodes]) assert.ok(!stored.includes(value) && !stored.includes(value.replace('-', '')));
+    assert.equal((await call('auth/mfa/disable', { password: p.password, code: 'nothing' }, { token })).status, 400); await yes(call('auth/mfa/disable', { password: p.password, code: renewed.recoveryCodes[1] }, { token })); assert.equal((await yes(login(p.phone, p.password))).tokenType, 'Bearer');
+    const customer = await signUp(); assert.equal((await call('auth/mfa/start', { password: customer.password }, { token: customer.token })).status, 403);
+  });
+
+  it('stops second-step guessing across many sign-ins and addresses', async () => {
+    const p = await person('FINANCE', { mfa: true }), results = [];
+    for (let i = 0; i < 3; i++) { const { ticket } = await yes(login(p.phone, p.password)); for (let n = 0; n < 5; n++) results.push((await call('auth/login/second-step', { ticket, code: 'AAAAA-AAAAA' })).status); }
+    assert.deepEqual(results, [...Array(10).fill(400), ...Array(5).fill(429)]); const { ticket } = await yes(login(p.phone, p.password)); assert.equal((await call('auth/login/second-step', { ticket, code: codeAt(p.key) })).status, 429, 'the right code waits as well');
+    await L.db.$executeRaw`UPDATE "IdentityChallenge" SET "createdAt"="createdAt"-interval '16 minutes',"expiresAt"="expiresAt"-interval '4 minutes' WHERE "userId"=${p.id} AND attempts>0`; await yes(call('auth/login/second-step', { ticket, code: codeAt(p.key) }));
+  });
+
+  it('gives staff nothing but enrolment when the second step is required', async () => {
+    const admin = await person('ADMIN'), merchant = await person('MERCHANT'); process.env.IDENTITY_STAFF_MFA_REQUIRED = 'true';
+    try {
+      const opened = await yes(login(admin.phone, admin.password)), token = opened.accessToken; assert.equal(opened.mfaEnrollmentRequired, true);
+      for (const path of ['regions', 'orders', 'vendors', `admin/users?regionId=${L.region.id}`]) assert.equal((await call(path, undefined, { method: 'GET', token })).status, 403, path);
+      assert.equal((await call('auth/password', { currentPassword: admin.password, newPassword: secret() }, { token })).status, 403); assert.equal((await yes(call('auth/account', undefined, { method: 'GET', token }))).mfa.required, true);
+      const { secret: key } = await yes(call('auth/mfa/start', { password: admin.password }, { token })), { recoveryCodes } = await yes(call('auth/mfa/confirm', { code: codeAt(key) }, { token }));
+      assert.equal((await call('regions', undefined, { method: 'GET', token })).status, 200); assert.equal((await call('auth/mfa/disable', { password: admin.password, code: recoveryCodes[0] }, { token })).status, 409);
+      assert.equal((await yes(login(merchant.phone, merchant.password))).mfaEnrollmentRequired, undefined);
+    } finally { process.env.IDENTITY_STAFF_MFA_REQUIRED = 'false'; }
+  });
+
+  it('creates staff accounts that the person activates, without anyone knowing their password', async () => {
+    const admin = await person('ADMIN'), own = { token: admin.token }, phone = newPhone(), body = { phone, displayName: 'خدمة عملاء', role: 'SUPPORT', regionIds: [L.region.id], reason: 'Synthetic' }, key = randomUUID();
+    const made = await yes(call('admin/users', body, { ...own, key })); assert.deepEqual([made.activated, made.canManage, made.regions[0].id], [false, true, L.region.id]); assert.equal((await yes(call('admin/users', body, { ...own, key }))).id, made.id); assert.equal((await call('admin/users', body, own)).status, 409);
+    const first = await yes(call(`admin/users/${made.id}/setup-code`, { reason: 'New account' }, own)), { setupCode } = await yes(call(`admin/users/${made.id}/setup-code`, { reason: 'Sent again' }, own)), password = secret(); assert.match(setupCode, /^[A-Z2-9]{5}-[A-Z2-9]{5}$/);
+    assert.equal((await call('auth/activate', { phone, code: first.setupCode, password })).status, 400, 'only the newest code works'); assert.equal((await call('auth/activate', { phone: newPhone(), code: setupCode, password })).status, 400);
+    await yes(call('auth/activate', { phone, code: setupCode.toLowerCase().replace('-', ' '), password })); assert.equal((await call('auth/activate', { phone, code: setupCode, password })).status, 400); const opened = await yes(login(phone, password)); assert.equal((await call('admin/users', undefined, { method: 'GET', token: opened.accessToken })).status, 403);
+    const stored = JSON.stringify([await L.db.mutationReceipt.findMany({ where: { actorId: admin.id } }), await L.db.identityChallenge.findMany({ where: { phone } }), await L.db.auditLog.findMany({ where: { entityId: made.id } })]); assert.ok(!stored.includes(setupCode) && !stored.includes(setupCode.replace('-', '')));
+    const guessed = await yes(call('admin/users', { ...body, phone: newPhone() }, own)), real = await yes(call(`admin/users/${guessed.id}/setup-code`, { reason: 'x' }, own)); for (let i = 0; i < 5; i++) assert.equal((await call('auth/activate', { phone: guessed.phone, code: 'AAAAA-AAAAA', password })).status, 400); assert.equal((await call('auth/activate', { phone: guessed.phone, code: real.setupCode, password })).status, 400);
+    const entry = (await yes(call(`admin/regions/${L.region.id}/activity`, undefined, { ...own, method: 'GET' }))).items.find(item => item.action === 'ACCOUNT_CREATED'); assert.equal(entry.actorRole, 'ADMIN');
+  });
+
+  it('keeps each administrator inside their regions and below their own level', async () => {
+    const admin = await person('ADMIN'), top = await person('SUPER_ADMIN'), own = { token: admin.token }, above = { token: top.token }, branch = L.branches[0];
+    const body = extra => ({ phone: newPhone(), displayName: 'حساب', role: 'SUPPORT', regionIds: [L.region.id], reason: 'Synthetic', ...extra });
+    for (const role of ['ADMIN', 'FINANCE', 'SUPER_ADMIN', 'CUSTOMER']) assert.equal((await call('admin/users', body({ role }), own)).status, 403, role); for (const role of ['SUPER_ADMIN', 'CUSTOMER']) assert.equal((await call('admin/users', body({ role }), above)).status, 403, role);
+    assert.equal((await call('admin/users', body({ regionIds: [other.id] }), own)).status, 404); assert.equal((await call('admin/users', body({ regionIds: [] }), own)).status, 400); assert.equal((await call('admin/users', body({ role: 'RIDER', regionIds: [L.region.id, other.id] }), above)).status, 400); assert.equal((await call('admin/users', body({ role: 'MERCHANT' }), own)).status, 400);
+    const shop = await yes(call('admin/users', { ...body({ role: 'MERCHANT', branchIds: [branch.id] }), regionIds: undefined }, own)); assert.equal(shop.branches[0].id, branch.id);
+    const finance = await yes(call('admin/users', body({ role: 'FINANCE' }), above)); for (const path of ['setup-code', 'mfa-reset']) assert.equal((await call(`admin/users/${finance.id}/${path}`, { reason: 'x' }, own)).status, 403);
+    const shared = await yes(call('admin/users', body({ regionIds: [L.region.id, other.id] }), above)); assert.equal((await call(`admin/users/${shared.id}`, { expectedVersion: 0, isActive: false, reason: 'x' }, { ...own, method: 'PATCH' })).status, 403, 'it also works in a region this admin does not have');
+    const far = await yes(call('admin/users', body({ regionIds: [other.id] }), above)); assert.equal((await call(`admin/users/${far.id}`, { expectedVersion: 0, isActive: false, reason: 'x' }, { ...own, method: 'PATCH' })).status, 404); assert.equal((await call(`admin/users/${admin.id}`, { expectedVersion: 0, isActive: false, reason: 'x' }, { ...own, method: 'PATCH' })).status, 403, 'nobody disables themselves');
+    const list = async (query, options = own) => call(`admin/users?${query}`, undefined, { ...options, method: 'GET' }); assert.equal((await list('')).status, 400); assert.equal((await list(`regionId=${other.id}`)).status, 404); const rows = (await yes(list(`regionId=${L.region.id}`))).items; assert.ok(rows.some(r => r.id === shop.id) && !rows.some(r => r.id === far.id)); assert.equal(rows.find(r => r.id === finance.id).canManage, false);
+    const o = await L.order(1), buyer = await L.db.user.findUniqueOrThrow({ where: { id: o.customer.id } }), [found] = (await yes(list(`regionId=${L.region.id}&role=CUSTOMER&search=${encodeURIComponent(buyer.displayName)}`))).items; assert.match(found.phone, /^\+19•••\d{3}$/); assert.equal((await call(`admin/users/${o.customer.id}/setup-code`, { reason: 'x' }, above)).status, 403);
+    assert.equal((await list(`regionId=${L.region.id}`, { token: (await person('SUPPORT')).token })).status, 403);
+    const moved = await yes(call(`admin/users/${shop.id}`, { expectedVersion: shop.version, branchIds: [L.branches[1].id], reason: 'Moved' }, { ...own, method: 'PATCH' })); assert.deepEqual(moved.branches.map(b => b.id), [L.branches[1].id]); assert.equal((await call(`admin/users/${shop.id}`, { expectedVersion: shop.version, displayName: 'x', reason: 'Old screen' }, { ...own, method: 'PATCH' })).status, 409);
+  });
+
+  it('disabling an account ends its sessions at once and enabling it gives them back nothing', async () => {
+    const admin = await person('ADMIN'), own = { token: admin.token }, r = await person('RIDER'), profile = { userId: r.id, regionId: L.region.id, vehicleType: 'CAR', status: 'ACTIVE', capacityWeightGrams: 1, capacityVolumeCm3: 1, cargoClasses: ['GENERAL'], maxOrdersOverride: null, cashLimitPiasters: 1, expectedVersion: 0, reason: 'x' };
+    await L.ok(L.admin, '/admin/riders', 'PUT', profile); await yes(call('rider/availability', { online: true, locationConsent: true }, { token: r.token }));
+    const change = async body => yes(call(`admin/users/${r.id}`, { expectedVersion: (await row(r.phone)).version, reason: 'Synthetic', ...body }, { ...own, method: 'PATCH' })); await change({ isActive: false });
+    assert.equal((await call('auth/me', undefined, { method: 'GET', token: r.token })).status, 401); assert.equal((await login(r.phone, r.password)).status, 401); assert.equal((await L.db.rider.findUniqueOrThrow({ where: { userId: r.id } })).online, false); assert.equal((await call(`admin/users/${r.id}/setup-code`, { reason: 'x' }, own)).status, 409);
+    assert.equal((await call('auth/recovery', { ticket: await verified('auth/recovery', r.phone), password: secret() })).status, 409); await change({ isActive: true }); assert.equal((await call('auth/me', undefined, { method: 'GET', token: r.token })).status, 401); assert.equal((await login(r.phone, r.password)).status, 200);
+    const locked = await person('SUPPORT', { mfa: true }); await yes(call(`admin/users/${locked.id}/mfa-reset`, { reason: 'Lost phone, checked in person' }, own)); assert.equal((await call('auth/me', undefined, { method: 'GET', token: locked.token })).status, 401); assert.equal((await yes(login(locked.phone, locked.password))).tokenType, 'Bearer'); assert.equal((await call(`admin/users/${locked.id}/mfa-reset`, { reason: 'x' }, own)).status, 409);
+  });
+});

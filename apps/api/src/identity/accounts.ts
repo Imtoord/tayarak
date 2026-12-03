@@ -1,0 +1,287 @@
+import { BadRequestException, Body, ConflictException, Controller, ForbiddenException, Get, Header, HttpCode, HttpException, Injectable, Module, Patch, Post, Req, ServiceUnavailableException, UnauthorizedException } from '@nestjs/common';
+import { IdentityPurpose, Prisma, User, UserRole } from '@prisma/client';
+import { randomBytes } from 'node:crypto';
+import { PrismaService } from '../database/prisma.service';
+import { object, password, phone, text } from '../validation';
+import { AttemptLimit, AuthRequest, FirstStep, IdentityService, isStaff, mfaRequired, Public } from './identity';
+import { hashPassword, hashToken, verifyPassword } from './password';
+import { base32, codeHash, matchTotp, normalCode, sameHash, seal, smsCode, spokenCode, ticket, unseal } from './secrets';
+
+type Db = Prisma.TransactionClient;
+type Sms = 'SIGN_UP' | 'RECOVER' | 'CHANGE_PHONE';
+const smsPurposes: Sms[] = ['SIGN_UP', 'RECOVER', 'CHANGE_PHONE'];
+const minute = 60_000, maxAttempts = 5;
+const invalidCode = () => new BadRequestException('Invalid or expired code');
+const invalidTicket = () => new BadRequestException('This step expired; start again');
+const phoneTaken = (error: unknown) => error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002' ? new ConflictException('This phone already has an account') : error;
+
+/** No SMS provider is contracted. The simulator returns the code in its own answer, so it must never run outside the local test database. */
+export function simulatedSms(): boolean {
+  try { return process.env.IDENTITY_SANDBOX_SMS_ENABLED === 'true' && process.env.NODE_ENV === 'test' && new URL(process.env.DATABASE_URL ?? '').pathname.endsWith('_test'); } catch { return false; }
+}
+const ticketValue = (value: unknown): string => { if (typeof value !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(value)) throw invalidTicket(); return value; };
+
+@Injectable()
+export class AccountService {
+  private readonly attempts = new AttemptLimit(20, 'Too many attempts');
+  constructor(private readonly db: PrismaService, private readonly identity: IdentityService) {}
+  private audit(tx: Db, actorId: string, action: string) { return tx.auditLog.create({ data: { actorId, action, entityKind: 'User', entityId: actorId } }); }
+  private async challenge(tx: Db, data: { purpose: IdentityPurpose; phone: string; userId?: string; expiresAt: Date; createdAt: Date }, code: string) {
+    // The id is part of the stored hash, so the row exists before its hash is known.
+    const row = await tx.identityChallenge.create({ data: { ...data, codeHash: hashToken(ticket()) }, select: { id: true } });
+    await tx.identityChallenge.update({ where: { id: row.id }, data: { codeHash: codeHash(row.id, code) } });
+    return row.id;
+  }
+
+  /** The answer is the same whether or not the phone has an account. */
+  async sendCode(purpose: Sms, rawPhone: unknown, ip: string, userId?: string) {
+    this.attempts.hit(ip);
+    const number = phone(rawPhone);
+    if (!simulatedSms()) throw new ServiceUnavailableException('Phone messages are not enabled');
+    const code = smsCode(), now = new Date(), expiresAt = new Date(now.getTime() + 5 * minute);
+    // Phones that only asked for a code are not kept.
+    await this.db.identityChallenge.deleteMany({ where: { createdAt: { lt: new Date(now.getTime() - 7 * 24 * 60 * minute) } } });
+    const challengeId = await this.identity.transaction(async tx => {
+      await tx.$queryRaw`SELECT 1 AS locked FROM pg_advisory_xact_lock(hashtextextended(${'sms:' + number}, 0))`;
+      const recent = await tx.identityChallenge.findMany({ where: { phone: number, purpose: { in: smsPurposes }, createdAt: { gt: new Date(now.getTime() - 60 * minute) } }, select: { createdAt: true }, orderBy: { createdAt: 'desc' }, take: 5 });
+      if (recent.length >= 5 || (recent[0] && now.getTime() - recent[0].createdAt.getTime() < minute)) throw new HttpException('Wait before asking for another code', 429);
+      await tx.identityChallenge.updateMany({ where: { phone: number, purpose, consumedAt: null }, data: { consumedAt: now } });
+      return this.challenge(tx, { purpose, phone: number, userId, expiresAt, createdAt: now }, code);
+    });
+    return { challengeId, expiresAt, resendAt: new Date(now.getTime() + minute), delivery: 'SIMULATED', simulatedCode: code };
+  }
+  async verifyCode(body: unknown, ip: string) {
+    this.attempts.hit(ip);
+    const input = object(body, ['challengeId', 'code']), id = text(input.challengeId, 'challengeId', 64), code = text(input.code, 'code', 12);
+    const value = ticket(), expiresAt = new Date(Date.now() + 15 * minute);
+    // A wrong guess must stay counted, so it is committed rather than thrown inside the transaction.
+    const ok = await this.identity.transaction(async tx => {
+      await tx.$queryRaw`SELECT id FROM "IdentityChallenge" WHERE id = ${id} FOR UPDATE`;
+      const row = await tx.identityChallenge.findFirst({ where: { id, purpose: { in: smsPurposes }, verifiedAt: null, consumedAt: null, expiresAt: { gt: new Date() }, attempts: { lt: maxAttempts } } });
+      if (!row?.codeHash) return false;
+      const match = sameHash(row.codeHash, codeHash(id, code));
+      await tx.identityChallenge.update({ where: { id }, data: match ? { verifiedAt: new Date(), ticketHash: hashToken(value), expiresAt } : { attempts: { increment: 1 } } });
+      return match;
+    });
+    if (!ok) throw invalidCode();
+    return { ticket: value, expiresAt };
+  }
+  private async useTicket(tx: Db, value: string, purpose: Sms, userId: string | null = null) {
+    const row = await tx.identityChallenge.findFirst({ where: { ticketHash: hashToken(value), purpose, userId, verifiedAt: { not: null }, consumedAt: null, expiresAt: { gt: new Date() } }, select: { id: true, phone: true } });
+    if (!row || (await tx.identityChallenge.updateMany({ where: { id: row.id, consumedAt: null }, data: { consumedAt: new Date() } })).count !== 1) throw invalidTicket();
+    return row.phone;
+  }
+  private async setPassword(tx: Db, userId: string, passwordHash: string, keepSession?: string) {
+    await tx.user.update({ where: { id: userId }, data: { passwordHash, passwordSetAt: new Date(), version: { increment: 1 } } });
+    await tx.authSession.deleteMany({ where: { userId, ...(keepSession ? { id: { not: keepSession } } : {}) } });
+    await tx.identityChallenge.updateMany({ where: { userId, consumedAt: null }, data: { consumedAt: new Date() } });
+  }
+
+  /** Only a customer account can be made this way. Every other role is created by staff. */
+  async signUp(body: unknown, ip: string) {
+    this.attempts.hit(ip);
+    const input = object(body, ['ticket', 'displayName', 'password']), value = ticketValue(input.ticket), displayName = text(input.displayName, 'displayName', 80), passwordHash = await hashPassword(password(input.password));
+    try {
+      return await this.identity.transaction(async tx => {
+        const number = await this.useTicket(tx, value, 'SIGN_UP');
+        const user = await tx.user.create({ data: { phone: number, displayName, role: UserRole.CUSTOMER, passwordHash, passwordSetAt: new Date() }, select: { id: true, role: true } });
+        return this.identity.openSession(tx, user, false, 'CUSTOMER_SIGNED_UP');
+      });
+    } catch (error) { throw phoneTaken(error); }
+  }
+  /** Staff cannot recover by phone alone: an administrator verifies them and gives a new setup code. */
+  async recover(body: unknown, ip: string) {
+    this.attempts.hit(ip);
+    const input = object(body, ['ticket', 'password']), value = ticketValue(input.ticket), passwordHash = await hashPassword(password(input.password));
+    await this.identity.transaction(async tx => {
+      const number = await this.useTicket(tx, value, 'RECOVER');
+      const user = await tx.user.findFirst({ where: { phone: number, isActive: true }, select: { id: true, role: true } });
+      if (!user || isStaff(user.role)) throw new ConflictException('This account cannot be recovered by phone');
+      await this.setPassword(tx, user.id, passwordHash);
+      await this.audit(tx, user.id, 'PASSWORD_RECOVERED');
+    });
+  }
+  /** First password of an account made by staff, or a new one after staff verified the person. */
+  async activate(body: unknown, ip: string) {
+    this.attempts.hit(ip);
+    const input = object(body, ['phone', 'code', 'password']), number = phone(input.phone), code = text(input.code, 'code', 20), passwordHash = await hashPassword(password(input.password));
+    const ok = await this.identity.transaction(async tx => {
+      const found = await tx.identityChallenge.findFirst({ where: { purpose: 'SETUP', phone: number, consumedAt: null, expiresAt: { gt: new Date() }, attempts: { lt: maxAttempts }, user: { phone: number, isActive: true } }, orderBy: { createdAt: 'desc' } });
+      if (!found?.codeHash || !found.userId) return false;
+      if (!sameHash(found.codeHash, codeHash(found.id, code))) { await tx.identityChallenge.update({ where: { id: found.id }, data: { attempts: { increment: 1 } } }); return false; }
+      await this.setPassword(tx, found.userId, passwordHash);
+      await this.audit(tx, found.userId, 'ACCOUNT_ACTIVATED');
+      return true;
+    });
+    if (!ok) throw invalidCode();
+  }
+  /** For account administration. The code is returned once and never stored in clear. */
+  async issueSetupCode(tx: Db, user: Pick<User, 'id' | 'phone'>) {
+    const setupCode = spokenCode(), createdAt = new Date(), expiresAt = new Date(createdAt.getTime() + 72 * 60 * minute);
+    await tx.identityChallenge.updateMany({ where: { userId: user.id, consumedAt: null }, data: { consumedAt: createdAt } });
+    await this.challenge(tx, { purpose: 'SETUP', phone: user.phone, userId: user.id, expiresAt, createdAt }, setupCode);
+    return { setupCode, expiresAt };
+  }
+
+  async account(id: string, sessionId: string) {
+    const user = await this.db.user.findUniqueOrThrow({ where: { id }, select: { id: true, phone: true, displayName: true, role: true, createdAt: true,
+      mfa: { select: { enabledAt: true, _count: { select: { codes: { where: { usedAt: null } } } } } },
+      sessions: { where: { expiresAt: { gt: new Date() } }, select: { id: true, createdAt: true, expiresAt: true }, orderBy: { createdAt: 'desc' }, take: 20 } } });
+    const { mfa, sessions, ...view } = user;
+    return { ...view, mfa: { available: !this.appRole(view.role), required: mfaRequired(view.role), enabled: !!mfa?.enabledAt, recoveryCodesLeft: mfa?.enabledAt ? mfa._count.codes : 0 },
+      sessions: sessions.map(({ id: session, ...row }) => ({ ...row, current: session === sessionId })) };
+  }
+  /** The phone apps have no second step, so it is offered only to the roles of the web portal. */
+  private appRole(role: UserRole) { return role === 'CUSTOMER' || role === 'RIDER'; }
+  /** Proves that the person at the screen owns the account, not only an open session. */
+  private async owner(req: AuthRequest, raw: unknown) {
+    this.attempts.hit(req.principal.id);
+    const secret = password(raw), user = await this.db.user.findUniqueOrThrow({ where: { id: req.principal.id } });
+    if (!await verifyPassword(secret, user.passwordHash)) throw new BadRequestException('The current password is wrong');
+    return user;
+  }
+  private async lockOwner(tx: Db, user: User) {
+    await tx.$queryRaw`SELECT id FROM "User" WHERE id = ${user.id} FOR UPDATE`;
+    if (!await tx.user.findFirst({ where: { id: user.id, isActive: true, passwordHash: user.passwordHash }, select: { id: true } })) throw new UnauthorizedException();
+  }
+  async rename(req: AuthRequest, body: unknown) {
+    const displayName = text(object(body, ['displayName']).displayName, 'displayName', 80), id = req.principal.id;
+    await this.identity.transaction(async tx => { await tx.user.update({ where: { id }, data: { displayName, version: { increment: 1 } } }); await this.audit(tx, id, 'PROFILE_RENAMED'); });
+    return this.account(id, req.sessionId);
+  }
+  async changePassword(req: AuthRequest, body: unknown) {
+    const input = object(body, ['currentPassword', 'newPassword']), next = password(input.newPassword), user = await this.owner(req, input.currentPassword);
+    if (input.currentPassword === next) throw new BadRequestException('Choose a different password');
+    const passwordHash = await hashPassword(next);
+    await this.identity.transaction(async tx => { await this.lockOwner(tx, user); await this.setPassword(tx, user.id, passwordHash, req.sessionId); await this.audit(tx, user.id, 'PASSWORD_CHANGED'); });
+  }
+  async phoneCode(req: AuthRequest, body: unknown) {
+    const input = object(body, ['phone', 'password']);
+    await this.owner(req, input.password);
+    return this.sendCode('CHANGE_PHONE', input.phone, req.ip ?? 'unknown', req.principal.id);
+  }
+  async changePhone(req: AuthRequest, body: unknown) {
+    const value = ticketValue(object(body, ['ticket']).ticket), id = req.principal.id;
+    try {
+      await this.identity.transaction(async tx => {
+        const number = await this.useTicket(tx, value, 'CHANGE_PHONE', id);
+        await tx.user.update({ where: { id }, data: { phone: number, version: { increment: 1 } } });
+        await tx.authSession.deleteMany({ where: { userId: id, id: { not: req.sessionId } } });
+        await this.audit(tx, id, 'PHONE_CHANGED');
+      });
+    } catch (error) { throw phoneTaken(error); }
+    return this.account(id, req.sessionId);
+  }
+  async endOtherSessions(req: AuthRequest) {
+    const id = req.principal.id;
+    await this.identity.transaction(async tx => { await tx.authSession.deleteMany({ where: { userId: id, id: { not: req.sessionId } } }); await this.audit(tx, id, 'OTHER_SESSIONS_ENDED'); });
+  }
+
+  async startMfa(req: AuthRequest, body: unknown) {
+    if (this.appRole(req.principal.role)) throw new ForbiddenException();
+    const user = await this.owner(req, object(body, ['password']).password), secret = randomBytes(20), secretBox = seal(secret, user.id);
+    await this.identity.transaction(async tx => {
+      await this.lockOwner(tx, user);
+      if ((await tx.userMfa.findUnique({ where: { userId: user.id } }))?.enabledAt) throw new ConflictException('Two-step sign-in is already on');
+      await tx.userMfa.upsert({ where: { userId: user.id }, create: { userId: user.id, secretBox }, update: { secretBox, lastStep: 0, createdAt: new Date() } });
+    });
+    const encoded = base32(secret);
+    return { secret: encoded, uri: `otpauth://totp/${encodeURIComponent('Tayarak:' + user.phone)}?secret=${encoded}&issuer=Tayarak&algorithm=SHA1&digits=6&period=30` };
+  }
+  private async newRecoveryCodes(tx: Db, userId: string) {
+    const recoveryCodes = Array.from({ length: 8 }, spokenCode);
+    await tx.mfaRecoveryCode.deleteMany({ where: { userId } });
+    await tx.mfaRecoveryCode.createMany({ data: recoveryCodes.map(code => ({ userId, codeHash: codeHash(userId, code) })) });
+    return { recoveryCodes };
+  }
+  async confirmMfa(req: AuthRequest, body: unknown) {
+    this.attempts.hit(req.principal.id);
+    const code = text(object(body, ['code']).code, 'code', 12), id = req.principal.id;
+    return this.identity.transaction(async tx => {
+      await tx.$queryRaw`SELECT "userId" FROM "UserMfa" WHERE "userId" = ${id} FOR UPDATE`;
+      const row = await tx.userMfa.findFirst({ where: { userId: id, enabledAt: null, createdAt: { gt: new Date(Date.now() - 15 * minute) } } });
+      const step = row && matchTotp(unseal(row.secretBox, id), code, row.lastStep);
+      if (!step) throw invalidCode();
+      await tx.userMfa.update({ where: { userId: id }, data: { enabledAt: new Date(), lastStep: step } });
+      await tx.authSession.deleteMany({ where: { userId: id, id: { not: req.sessionId } } });
+      await tx.authSession.update({ where: { id: req.sessionId }, data: { mfaAt: new Date() } });
+      await this.audit(tx, id, 'MFA_ENABLED');
+      return this.newRecoveryCodes(tx, id);
+    });
+  }
+  private async secondStep(tx: Db, userId: string, code: string): Promise<boolean> {
+    await tx.$queryRaw`SELECT "userId" FROM "UserMfa" WHERE "userId" = ${userId} FOR UPDATE`;
+    const row = await tx.userMfa.findFirst({ where: { userId, enabledAt: { not: null } } });
+    if (!row) return false;
+    const step = matchTotp(unseal(row.secretBox, userId), code, row.lastStep);
+    if (step) { await tx.userMfa.update({ where: { userId }, data: { lastStep: step } }); return true; }
+    return normalCode(code).length === 10 && (await tx.mfaRecoveryCode.updateMany({ where: { userId, codeHash: codeHash(userId, code), usedAt: null }, data: { usedAt: new Date() } })).count === 1;
+  }
+  async finishLogin(body: unknown, ip: string) {
+    this.attempts.hit(ip);
+    const input = object(body, ['ticket', 'code']), value = ticketValue(input.ticket), code = text(input.code, 'code', 20);
+    const result = await this.identity.transaction(async tx => {
+      const row = await tx.identityChallenge.findFirst({ where: { ticketHash: hashToken(value), purpose: 'MFA_LOGIN', consumedAt: null, expiresAt: { gt: new Date() } }, include: { user: { select: { id: true, role: true, isActive: true } } } });
+      if (!row?.user?.isActive) return 'TICKET' as const;
+      await tx.$queryRaw`SELECT id FROM "User" WHERE id = ${row.user.id} FOR UPDATE`;
+      // At most ten wrong second steps per account in 15 minutes, whatever the address or number of sign-ins.
+      const { _sum } = await tx.identityChallenge.aggregate({ where: { userId: row.user.id, purpose: 'MFA_LOGIN', createdAt: { gt: new Date(Date.now() - 15 * minute) } }, _sum: { attempts: true } });
+      if (row.attempts >= maxAttempts || (_sum.attempts ?? 0) >= 10) return 'LIMIT' as const;
+      if (!await this.secondStep(tx, row.user.id, code)) { await tx.identityChallenge.update({ where: { id: row.id }, data: { attempts: { increment: 1 } } }); return 'CODE' as const; }
+      await tx.identityChallenge.update({ where: { id: row.id }, data: { consumedAt: new Date() } });
+      return this.identity.openSession(tx, row.user, true);
+    });
+    if (result === 'LIMIT') throw new HttpException('Too many wrong codes', 429);
+    if (result === 'TICKET') throw invalidTicket();
+    if (result === 'CODE') throw invalidCode();
+    return result;
+  }
+  async renewRecoveryCodes(req: AuthRequest, body: unknown) {
+    const input = object(body, ['password', 'code']), code = text(input.code, 'code', 20), user = await this.owner(req, input.password);
+    return this.identity.transaction(async tx => {
+      await this.lockOwner(tx, user);
+      if (!await this.secondStep(tx, user.id, code)) throw invalidCode();
+      await this.audit(tx, user.id, 'MFA_RECOVERY_CODES_RENEWED');
+      return this.newRecoveryCodes(tx, user.id);
+    });
+  }
+  async disableMfa(req: AuthRequest, body: unknown) {
+    const input = object(body, ['password', 'code']), code = text(input.code, 'code', 20), user = await this.owner(req, input.password);
+    if (mfaRequired(user.role)) throw new ConflictException('Two-step sign-in is required for this account');
+    await this.identity.transaction(async tx => {
+      await this.lockOwner(tx, user);
+      if (!await this.secondStep(tx, user.id, code)) throw invalidCode();
+      await tx.userMfa.delete({ where: { userId: user.id } });
+      await this.audit(tx, user.id, 'MFA_DISABLED');
+    });
+  }
+}
+
+const address = (req: AuthRequest) => req.ip ?? 'unknown';
+@Controller('api/auth')
+class AccountController {
+  constructor(private readonly identity: IdentityService, private readonly accounts: AccountService) {}
+  @Public() @Post('login') @HttpCode(200) @Header('Cache-Control', 'no-store') login(@Body() b: unknown, @Req() r: AuthRequest) { return this.identity.login(b, address(r)); }
+  @Public() @Post('login/second-step') @HttpCode(200) @Header('Cache-Control', 'no-store') finish(@Body() b: unknown, @Req() r: AuthRequest) { return this.accounts.finishLogin(b, address(r)); }
+  @Public() @Post('sign-up/code') @HttpCode(200) @Header('Cache-Control', 'no-store') signUpCode(@Body() b: unknown, @Req() r: AuthRequest) { return this.accounts.sendCode('SIGN_UP', object(b, ['phone']).phone, address(r)); }
+  @Public() @Post('recovery/code') @HttpCode(200) @Header('Cache-Control', 'no-store') recoveryCode(@Body() b: unknown, @Req() r: AuthRequest) { return this.accounts.sendCode('RECOVER', object(b, ['phone']).phone, address(r)); }
+  @Public() @Post('code/verify') @HttpCode(200) @Header('Cache-Control', 'no-store') verify(@Body() b: unknown, @Req() r: AuthRequest) { return this.accounts.verifyCode(b, address(r)); }
+  @Public() @Post('sign-up') @Header('Cache-Control', 'no-store') signUp(@Body() b: unknown, @Req() r: AuthRequest) { return this.accounts.signUp(b, address(r)); }
+  @Public() @Post('recovery') @HttpCode(204) recover(@Body() b: unknown, @Req() r: AuthRequest) { return this.accounts.recover(b, address(r)); }
+  @Public() @Post('activate') @HttpCode(204) activate(@Body() b: unknown, @Req() r: AuthRequest) { return this.accounts.activate(b, address(r)); }
+
+  @FirstStep() @Get('me') @Header('Cache-Control', 'no-store') me(@Req() r: AuthRequest) { return r.principal; }
+  @FirstStep() @Post('logout') @HttpCode(204) @Header('Cache-Control', 'no-store') logout(@Req() r: AuthRequest) { return this.identity.logout(r); }
+  @FirstStep() @Get('account') @Header('Cache-Control', 'no-store') account(@Req() r: AuthRequest) { return this.accounts.account(r.principal.id, r.sessionId); }
+  @Patch('account') @Header('Cache-Control', 'no-store') rename(@Req() r: AuthRequest, @Body() b: unknown) { return this.accounts.rename(r, b); }
+  @Post('password') @HttpCode(204) changePassword(@Req() r: AuthRequest, @Body() b: unknown) { return this.accounts.changePassword(r, b); }
+  @Post('phone/code') @HttpCode(200) @Header('Cache-Control', 'no-store') phoneCode(@Req() r: AuthRequest, @Body() b: unknown) { return this.accounts.phoneCode(r, b); }
+  @Post('phone') @HttpCode(200) @Header('Cache-Control', 'no-store') changePhone(@Req() r: AuthRequest, @Body() b: unknown) { return this.accounts.changePhone(r, b); }
+  @Post('sessions/end-others') @HttpCode(204) endOthers(@Req() r: AuthRequest) { return this.accounts.endOtherSessions(r); }
+  @FirstStep() @Post('mfa/start') @HttpCode(200) @Header('Cache-Control', 'no-store') startMfa(@Req() r: AuthRequest, @Body() b: unknown) { return this.accounts.startMfa(r, b); }
+  @FirstStep() @Post('mfa/confirm') @HttpCode(200) @Header('Cache-Control', 'no-store') confirmMfa(@Req() r: AuthRequest, @Body() b: unknown) { return this.accounts.confirmMfa(r, b); }
+  @Post('mfa/recovery-codes') @HttpCode(200) @Header('Cache-Control', 'no-store') renew(@Req() r: AuthRequest, @Body() b: unknown) { return this.accounts.renewRecoveryCodes(r, b); }
+  @Post('mfa/disable') @HttpCode(204) disable(@Req() r: AuthRequest, @Body() b: unknown) { return this.accounts.disableMfa(r, b); }
+}
+@Module({ controllers: [AccountController], providers: [AccountService], exports: [AccountService] })
+export class AccountModule {}
