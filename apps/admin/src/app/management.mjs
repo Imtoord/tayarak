@@ -50,7 +50,8 @@ export const attention = [
   { key: 'waitingMerchant', label: 'طلبات فروع مستنية رد المحل', href: '/orders' },
   { key: 'cancellations', label: 'إلغاءات مفتوحة', href: '/recovery' },
   { key: 'returnCases', label: 'مرتجعات ماخلصتش', href: '/recovery' },
-  { key: 'chatReports', label: 'بلاغات محادثات جديدة', href: '/support' },
+  { key: 'supportOpen', label: 'طلبات مساعدة مستنية رد', href: '/support' },
+  { key: 'chatReports', label: 'بلاغات محادثات جديدة', href: '/support/reports' },
   { key: 'productsToReview', label: 'منتجات مستنية المراجعة', href: '/catalog' },
 ];
 const overviewKeys = ['newToday', 'deliveredToday', 'activeOrders', 'ridersOnline', 'ridersActive', 'branchesClosed', ...attention.map(row => row.key)];

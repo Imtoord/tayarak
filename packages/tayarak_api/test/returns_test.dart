@@ -367,7 +367,7 @@ void main() {
       await show(tester, NotificationsScreen(api: api));
       final open = find.widgetWithText(
         TextButton,
-        'فتح تحديث الطلب المصرح بيه',
+        'افتح',
       );
       expect(
         tester.widget<TextButton>(open).onPressed,

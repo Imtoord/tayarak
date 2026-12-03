@@ -11,7 +11,7 @@ import { ApiError, egp, WebSession } from '../web-session.mjs';
 import { usePortalTask } from '../portal-task';
 import { Badge, Empty, Icon, PageHead, Segments, Skeleton } from '../ui';
 import type { Tone } from '../recovery.mjs';
-type VendorOrder = { createdAt: string; id: string; branchLabel: string; status: string; version: number; isSandbox: boolean; cancellationRequested: boolean; itemTotalPiasters: number; items: { id: string; productNameSnapshot: string; qty: number; totalPiasters: number }[] };
+type VendorOrder = { createdAt: string; id: string; orderCode: string; branchLabel: string; status: string; version: number; isSandbox: boolean; cancellationRequested: boolean; itemTotalPiasters: number; items: { id: string; productNameSnapshot: string; qty: number; totalPiasters: number }[] };
 type Page = { items: VendorOrder[]; pageInfo: { nextCursor: string | null } };
 const next: Record<string, string> = { PENDING: 'ACCEPTED', ACCEPTED: 'PREPARING', PREPARING: 'READY' };
 const tones: Record<string, Tone> = { PENDING: 'danger', ACCEPTED: 'warning', PREPARING: 'warning', READY: 'info', PICKED_UP: 'success', DELIVERED: 'success', RETURN_REQUESTED: 'warning', DISPUTED: 'danger' };
@@ -38,7 +38,7 @@ function MerchantOrders({ session, expired }: { session: WebSession; expired: ()
     {busy && !orders.length && <Skeleton />}
     {!busy && !error && !shown.length && <Empty title={filter === 'ACTIVE' ? 'مفيش طلبات محتاجة تجهيز' : 'مفيش طلبات في القسم ده'}>{filter === 'ACTIVE' ? 'الصفحة بتتحدث لوحدها كل نص دقيقة.' : undefined}</Empty>}
     <section className="merchant-orders" aria-label="الطلبات">{shown.map(order => <article className="stops-card" key={order.id}>
-      <div className="map-heading"><h3>{order.branchLabel}</h3><Badge tone={tones[order.status]}>{labels[order.status] ?? 'الحالة محتاجة تحديث'}</Badge></div>
+      <div className="map-heading"><div><h3>طلب {order.orderCode}</h3><p>{order.branchLabel}</p></div><Badge tone={tones[order.status]}>{labels[order.status] ?? 'الحالة محتاجة تحديث'}</Badge></div>
       {order.cancellationRequested && <p className="portal-error">العميل طلب إلغاء الطلب بالكامل، فالتجهيز متوقف لحد ما الإدارة تراجعه. ده مش تأكيد استرداد فلوس.</p>}
       <ul>{order.items.map(item => <li key={item.id}><span>{item.productNameSnapshot} <strong>× {item.qty}</strong></span><bdi>{egp(item.totalPiasters)}</bdi></li>)}</ul>
       <p className="case-total"><span>إجمالي منتجات الفرع</span><bdi>{egp(order.itemTotalPiasters)}</bdi></p>

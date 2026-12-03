@@ -9,6 +9,7 @@ import 'package:tayarak_api/customer_funding_screen.dart';
 import 'package:tayarak_api/notifications_screen.dart';
 import 'package:tayarak_api/chat_screen.dart';
 import 'package:tayarak_api/returns_screen.dart';
+import 'package:tayarak_api/support_screen.dart';
 import 'package:tayarak_api/ui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tayarak_api/tayarak_api.dart';
@@ -222,6 +223,17 @@ class _CustomerAccountState extends State<CustomerAccount> with ApiWork {
             context,
             MaterialPageRoute<void>(
               builder: (_) => ReturnsScreen(api: widget.api),
+            ),
+          ),
+        ),
+        LinkTile(
+          icon: Icons.support_agent,
+          title: 'المساعدة',
+          subtitle: 'اكتب لطيارك وتابع الرد',
+          onTap: () => Navigator.push(
+            context,
+            MaterialPageRoute<void>(
+              builder: (_) => SupportScreen(api: widget.api),
             ),
           ),
         ),
@@ -1400,6 +1412,20 @@ class _CustomerOrderDetailState extends State<CustomerOrderDetail>
                       subtitle: 'بعد ما مندوب يقبل الطلب',
                       onTap: () => chat('rider', 'محادثة المندوب'),
                     ),
+                  LinkTile(
+                    icon: Icons.support_agent,
+                    title: 'محتاج مساعدة في الطلب؟',
+                    subtitle: 'اكتب لطيارك والرد هيوصلك هنا',
+                    onTap: () => Navigator.push(
+                      context,
+                      MaterialPageRoute<void>(
+                        builder: (_) => SupportRequestScreen(
+                          api: widget.api,
+                          orderId: widget.orderId,
+                        ),
+                      ),
+                    ),
+                  ),
                   const SizedBox(height: 8),
                   for (final child in objects(value['vendorOrders']))
                     branchCard(child, sandbox),

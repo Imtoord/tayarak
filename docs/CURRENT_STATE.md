@@ -17,7 +17,9 @@ Each milestone is a separate PR and waits for the owner's approval.
 | E2 | Customer sign-up, simulated phone codes, password recovery, account administration, two-step sign-in |
 | E3 | Product pictures |
 | E4 | A complete order from the screens alone, and the missing screens of each role |
-| E5 | Load, concurrency, accessibility and final acceptance run |
+| E5 | Support desk for customers, Riders and shops |
+| E6 | Saved addresses, and search for shops and products |
+| E7 | Load, concurrency, accessibility and final acceptance run |
 
 ## Where to look
 
