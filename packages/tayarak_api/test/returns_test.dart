@@ -365,10 +365,7 @@ void main() {
             : reply(page([row()])),
       );
       await show(tester, NotificationsScreen(api: api));
-      final open = find.widgetWithText(
-        TextButton,
-        'افتح',
-      );
+      final open = find.widgetWithText(TextButton, 'افتح');
       expect(
         tester.widget<TextButton>(open).onPressed,
         role == 'RIDER' ? isNotNull : isNull,
