@@ -1,5 +1,7 @@
 import type { Tone } from './recovery.mjs';
-export type Product = { id: string; branchId: string; name: string; pricePiasters: number; stockQuantity: number; isAvailable: boolean; isApproved: boolean; version: number; weightGrams: number | null; volumeCm3: number | null; cargoClass: string | null };
+export type Product = { id: string; branchId: string; name: string; pricePiasters: number; stockQuantity: number; isAvailable: boolean; isApproved: boolean; version: number; weightGrams: number | null; volumeCm3: number | null; cargoClass: string | null; imageId?: string | null; pendingImageId?: string | null; imageRefusedBecause?: string | null };
+export type WaitingProduct = Product & { vendorName: string; branchLabel: string };
+export function parseWaiting(page: unknown): { items: WaitingProduct[]; nextAfter: string | null };
 export type Branch = { id: string; vendorId: string; regionId: string; label: string; addressText: string; latitude: string; longitude: string; isActive: boolean; readyInSeconds: number | null };
 export type Vendor = { id: string; name: string; category: string; isActive: boolean; branches: Branch[] };
 export type RiderProfile = { id: string; userId: string; displayName?: string; regionId: string; status: string; vehicleType: string; online: boolean; operationVersion: number; activeMasterOrderCount: number; capacityWeightGrams: number | null; capacityVolumeCm3: number | null; cashLimitPiasters: number | null; maxOrdersOverride: number | null; cargoClasses: string[]; settlementCycle: string };

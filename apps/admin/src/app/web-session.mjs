@@ -14,13 +14,13 @@ export class WebSession {
   enrolled() { if (this.actor) this.actor = { ...this.actor, mustEnroll: false }; return this.actor; }
   renamed(displayName) { if (this.actor) this.actor = { ...this.actor, displayName }; return this.actor; }
   clear() { this.#token = null; this.#expires = 0; this.actor = null; this.#generation++; }
-  async request(path, { method = 'GET', body, key, public: isPublic = false } = {}) {
+  async request(path, { method = 'GET', body, key, public: isPublic = false, picture, asPicture = false } = {}) {
     if (!/^[a-zA-Z0-9_/?=&%.-]+$/.test(path) || path.startsWith('/') || path.includes('..') || path.includes('://')) throw new ApiError(0, 'مسار خدمة غير صالح');
     if (!isPublic && (!this.#token || this.#expires <= Date.now())) { this.clear(); throw new ApiError(401, 'الجلسة انتهت. سجّل دخولك من جديد.'); }
     const epoch = this.#generation;
     let response;
     try {
-      response = await this.fetcher(`/api/${path}`, { method, cache: 'no-store', credentials: 'omit', redirect: 'error', signal: AbortSignal.timeout(12000), headers: { Accept: 'application/json', ...(body === undefined ? {} : { 'Content-Type': 'application/json' }), ...(isPublic ? {} : { Authorization: `Bearer ${this.#token}` }), ...(key ? { 'Idempotency-Key': key } : {}) }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
+      response = await this.fetcher(`/api/${path}`, { method, cache: 'no-store', credentials: 'omit', redirect: 'error', signal: AbortSignal.timeout(12000), headers: { Accept: 'application/json', ...(picture ? { 'Content-Type': 'image/jpeg' } : body === undefined ? {} : { 'Content-Type': 'application/json' }), ...(isPublic ? {} : { Authorization: `Bearer ${this.#token}` }), ...(key ? { 'Idempotency-Key': key } : {}) }, ...(picture ? { body: picture } : body === undefined ? {} : { body: JSON.stringify(body) }) });
     } catch { throw new ApiError(0, 'مفيش اتصال بالخدمة. حدّث البيانات قبل إعادة أي تعديل.'); }
     if (epoch !== this.#generation) throw new ApiError(401, 'الجلسة اتغيّرت.');
     if (response.status === 401 && isPublic) throw new ApiError(401, 'رقم الموبايل أو كلمة المرور غلط.');
@@ -28,7 +28,7 @@ export class WebSession {
     if (!response.ok) throw new ApiError(response.status, ({ 403: 'الحساب مش مسموح له بالخطوة دي.', 404: 'البيانات مش متاحة للحساب.', 409: 'البيانات اتغيّرت. حدّثها وراجعها قبل المحاولة.', 429: 'محاولات كتير. استنى شوية وجرب تاني.', 503: 'الخدمة دي غير مفعّلة حاليًا.' })[response.status] ?? 'تعذّر تنفيذ الخطوة.');
     if (response.status === 204) return null;
     let data;
-    try { data = await response.json(); } catch { throw new ApiError(502, 'استجابة غير صالحة من الخدمة.'); }
+    try { data = asPicture ? await response.blob() : await response.json(); } catch { throw new ApiError(502, 'استجابة غير صالحة من الخدمة.'); }
     if (epoch !== this.#generation) throw new ApiError(401, 'الجلسة اتغيّرت.');
     return data;
   }

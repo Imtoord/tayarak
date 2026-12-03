@@ -584,6 +584,124 @@ class _CustomerProductsState extends State<CustomerProducts> with ApiWork {
     }
   }
 
+  Future<void> showProduct(Product product) => showModalBottomSheet<void>(
+    context: context,
+    showDragHandle: true,
+    isScrollControlled: true,
+    builder: (sheet) => SafeArea(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 420),
+                child: AspectRatio(
+                  aspectRatio: 1.15,
+                  child: ProductPicture(
+                    api: widget.api,
+                    imageId: product.imageId,
+                    name: product.name,
+                    radius: 22,
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(height: 16),
+            Text(
+              product.name,
+              style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w900),
+            ),
+            Text(
+              'من ${widget.branch.vendorName}',
+              style: const TextStyle(color: tayarakMuted),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              egp(product.piasters),
+              style: const TextStyle(
+                color: tayarakDeepRed,
+                fontSize: 18,
+                fontWeight: FontWeight.w900,
+              ),
+            ),
+            const SizedBox(height: 16),
+            FilledButton.icon(
+              onPressed: busy || cart?.id == null
+                  ? null
+                  : () {
+                      Navigator.pop(sheet);
+                      add(product);
+                    },
+              icon: const Icon(Icons.add_shopping_cart),
+              label: const Text('ضيف للسلة'),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+
+  Widget productCard(Product product, int? count) => Card(
+    margin: EdgeInsets.zero,
+    clipBehavior: Clip.antiAlias,
+    child: InkWell(
+      onTap: () => showProduct(product),
+      child: Padding(
+        padding: const EdgeInsets.all(8),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            AspectRatio(
+              aspectRatio: 1.15,
+              child: ProductPicture(
+                api: widget.api,
+                imageId: product.imageId,
+                name: product.name,
+              ),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              product.name,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                fontSize: 14.5,
+                height: 1.5,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            if (count != null)
+              Text(
+                'في السلة: $count',
+                style: const TextStyle(color: tayarakMuted, fontSize: 13),
+              ),
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    egp(product.piasters),
+                    style: const TextStyle(
+                      color: tayarakDeepRed,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ),
+                IconButton.filled(
+                  tooltip: 'إضافة ${product.name} للسلة',
+                  onPressed: busy || cart?.id == null
+                      ? null
+                      : () => add(product),
+                  icon: const Icon(Icons.add),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
   @override
   Widget build(BuildContext context) {
     final inCart = {
@@ -615,57 +733,24 @@ class _CustomerProductsState extends State<CustomerProducts> with ApiWork {
                     icon: Icons.inventory_2_outlined,
                     title: 'مفيش منتجات متاحة دلوقتي.',
                   ),
-                for (final product in products)
-                  Card(
-                    child: Padding(
-                      padding: const EdgeInsetsDirectional.fromSTEB(
-                        16,
-                        10,
-                        8,
-                        10,
-                      ),
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  product.name,
-                                  style: const TextStyle(
-                                    fontSize: 15.5,
-                                    fontWeight: FontWeight.w700,
-                                  ),
-                                ),
-                                Text(
-                                  egp(product.piasters),
-                                  style: const TextStyle(
-                                    color: tayarakDeepRed,
-                                    fontWeight: FontWeight.w800,
-                                  ),
-                                ),
-                                if (inCart[product.id] != null)
-                                  Text(
-                                    'في السلة: ${inCart[product.id]}',
-                                    style: const TextStyle(
-                                      color: tayarakMuted,
-                                      fontSize: 13,
-                                    ),
-                                  ),
-                              ],
-                            ),
+                LayoutBuilder(
+                  builder: (context, box) {
+                    final columns = (box.maxWidth / 168).floor().clamp(1, 4);
+                    final width = (box.maxWidth - (columns - 1) * 12) / columns;
+                    return Wrap(
+                      spacing: 12,
+                      runSpacing: 12,
+                      children: [
+                        for (final product in products)
+                          SizedBox(
+                            width: width,
+                            child: productCard(product, inCart[product.id]),
                           ),
-                          IconButton.filled(
-                            tooltip: 'إضافة ${product.name} للسلة',
-                            onPressed: busy || cart?.id == null
-                                ? null
-                                : () => add(product),
-                            icon: const Icon(Icons.add),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
+                      ],
+                    );
+                  },
+                ),
+                const SizedBox(height: 12),
                 if (more)
                   OutlinedButton(
                     onPressed: busy
@@ -688,6 +773,47 @@ class _CustomerProductsState extends State<CustomerProducts> with ApiWork {
             ),
     );
   }
+}
+
+/// The shop's own approved picture, or a calm placeholder while there is none.
+class ProductPicture extends StatelessWidget {
+  const ProductPicture({
+    super.key,
+    required this.api,
+    required this.imageId,
+    required this.name,
+    this.radius = 14,
+  });
+  final TayarakApi api;
+  final String? imageId;
+  final String name;
+  final double radius;
+  static const _empty = ColoredBox(
+    color: Color(0xFFFFF1EA),
+    child: Center(
+      child: Icon(Icons.shopping_basket_outlined, color: tayarakRed, size: 34),
+    ),
+  );
+  @override
+  Widget build(BuildContext context) => ClipRRect(
+    borderRadius: BorderRadius.circular(radius),
+    child: imageId == null
+        ? const ExcludeSemantics(child: _empty)
+        : Image.network(
+            api.pictureUrl(imageId!).toString(),
+            fit: BoxFit.cover,
+            semanticLabel: 'صورة $name',
+            errorBuilder: (_, _, _) => const ExcludeSemantics(child: _empty),
+            frameBuilder: (_, child, frame, now) => ColoredBox(
+              color: const Color(0xFFFFF1EA),
+              child: AnimatedOpacity(
+                opacity: frame == null && !now ? 0 : 1,
+                duration: const Duration(milliseconds: 180),
+                child: SizedBox.expand(child: child),
+              ),
+            ),
+          ),
+  );
 }
 
 class CustomerCart extends StatefulWidget {
@@ -857,9 +983,28 @@ class _CustomerCartState extends State<CustomerCart> with ApiWork {
   Widget cartLine(CartLine line) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      Text(
-        line.name,
-        style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w700),
+      Row(
+        children: [
+          SizedBox(
+            width: 56,
+            height: 56,
+            child: ProductPicture(
+              api: widget.api,
+              imageId: line.imageId,
+              name: line.name,
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Text(
+              line.name,
+              style: const TextStyle(
+                fontSize: 15.5,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
+        ],
       ),
       if (!line.available)
         const Notice('المنتج مش متاح بالكمية دي. احذفه أو حدّث السلة.'),

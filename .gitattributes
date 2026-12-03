@@ -32,3 +32,7 @@ apps/api/prisma/migrations/20261122093000_outgoing_conflict_quarantine/migration
 apps/api/prisma/migrations/20261122100000_beneficiary_acknowledgements/migration.sql -text whitespace=blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol
 apps/api/prisma/migrations/20261122101000_beneficiary_constraint_names/migration.sql -text whitespace=blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol
 apps/api/prisma/migrations/20261123001000_canonical_outgoing_receipts/migration.sql -text whitespace=blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol
+
+# Pictures are never text.
+*.jpg binary
+*.png binary

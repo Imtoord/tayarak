@@ -68,9 +68,9 @@ export function cancellationPlan(row, holder = {}) {
 export class RecoveryCommands {
   pending = null;
   constructor(session, newKey = () => crypto.randomUUID(), check = noMoney) { this.session = session; this.check = check; this.newKey = newKey; this.revision = session.revision; }
-  async send(path, body, method = 'POST') {
+  async send(path, body, method = 'POST', picture) {
     if (this.pending) throw new ApiError(409, 'في خطوة لسه نتيجتها مش مؤكدة. أكدها الأول.');
-    this.pending = Object.freeze({ path, method, key: this.newKey(), body: Object.freeze({ ...body }) });
+    this.pending = Object.freeze({ path, method, key: this.newKey(), ...(picture ? { picture } : { body: Object.freeze({ ...body }) }) });
     return this.retry();
   }
   async retry() {
@@ -78,12 +78,12 @@ export class RecoveryCommands {
     if (!command) throw new ApiError(409, 'مفيش خطوة معلقة.');
     if (this.session.revision !== this.revision) { this.pending = null; throw new ApiError(401, 'الجلسة اتغيّرت. سجّل دخولك من جديد.'); }
     try {
-      const result = await this.session.request(command.path, { method: command.method, key: command.key, body: command.body });
+      const result = await this.session.request(command.path, { method: command.method, key: command.key, body: command.body, picture: command.picture });
       this.pending = null;
       return this.check(result);
     } catch (error) {
       // Only an answer that proves nothing was recorded may drop the command.
-      if (error instanceof ApiError && [400, 401, 403, 404, 409].includes(error.status)) this.pending = null;
+      if (error instanceof ApiError && [400, 401, 403, 404, 409, 413, 415].includes(error.status)) this.pending = null;
       throw error;
     }
   }

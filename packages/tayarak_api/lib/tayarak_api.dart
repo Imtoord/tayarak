@@ -111,8 +111,10 @@ class Product {
   Product.fromJson(Json value)
     : id = text(value['id']),
       name = text(value['name']),
-      piasters = integer(value['pricePiasters']);
+      piasters = integer(value['pricePiasters']),
+      imageId = value['imageId'] as String?;
   final String id, name;
+  final String? imageId;
   final int piasters;
 }
 
@@ -128,7 +130,9 @@ class CartLine {
       observedPiasters = integer(value['observedUnitPricePiasters']),
       currentPiasters = integer(value['currentUnitPricePiasters']),
       available = value['available'] == true,
-      priceChanged = value['priceChanged'] == true;
+      priceChanged = value['priceChanged'] == true,
+      imageId = value['imageId'] as String?;
+  final String? imageId;
   final String id, branchId, branchLabel, name;
   final int qty, observedPiasters, currentPiasters;
   final bool available, priceChanged;
@@ -634,6 +638,10 @@ class TayarakApi {
     _clear();
     _http.close();
   }
+
+  /// Approved pictures are public, like a shop window, so no token is sent.
+  Uri pictureUrl(String imageId) =>
+      base.resolve('product-images/${Uri.encodeComponent(imageId)}');
 
   Future<List<Region>> regions() async =>
       objects(await _request('GET', 'regions')).map(Region.fromJson).toList();

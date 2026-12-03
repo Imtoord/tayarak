@@ -41,7 +41,7 @@ button.primary:hover:enabled { background: var(--red-strong); border-color: var(
 button.danger { color: var(--red-strong); border-color: #e2a3a8; }
 :is(a, button, input, select, textarea, summary):focus-visible { outline: 3px solid #a66b00; outline-offset: 2px; }
 label { display: grid; gap: 6px; font-size: 14px; font-weight: 600; }
-:is(input, select, textarea):not([type=checkbox], [type=radio]) { width: 100%; min-height: 48px; padding: 10px 14px; font: 400 15px/1.6 Cairo, Tahoma, sans-serif; color: var(--ink); background: var(--surface); border: 1px solid var(--field); border-radius: 12px; }
+:is(input, select, textarea):not([type=checkbox], [type=radio], [type=file]) { width: 100%; min-height: 48px; padding: 10px 14px; font: 400 15px/1.6 Cairo, Tahoma, sans-serif; color: var(--ink); background: var(--surface); border: 1px solid var(--field); border-radius: 12px; }
 textarea { resize: vertical; }
 input:is([type=checkbox], [type=radio]) { flex: none; inline-size: 22px; block-size: 22px; margin: 2px 0 0; accent-color: var(--red); }
 fieldset { display: grid; gap: 8px; padding: 12px 16px; border: 1px solid var(--border); border-radius: 12px; }
@@ -211,6 +211,16 @@ summary { min-height: 40px; padding-block: 6px; font-weight: 600; cursor: pointe
 .login-brand h1 { max-inline-size: 14em; font-size: 32px; line-height: 1.5; }
 .login-brand p { max-inline-size: 48ch; color: #fff; }
 .login-brand a { color: #fff; }
+.product-picture, .pictures figure { position: relative; display: grid; gap: 10px; }
+.pictures { display: flex; flex-wrap: wrap; gap: 14px; }
+.pictures figure { gap: 4px; margin: 0; }
+.pictures img { inline-size: 96px; block-size: 96px; object-fit: cover; border: 1px solid var(--border); border-radius: 12px; }
+.pictures figcaption { font-size: 12.5px; color: var(--muted); }
+.no-picture { display: grid; place-items: center; place-content: center; gap: 4px; inline-size: 96px; block-size: 96px; font-size: 12.5px; color: var(--muted); background: var(--canvas); border: 1px dashed var(--field); border-radius: 12px; }
+.file-button { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 8px 16px; font: 600 14px/1.5 Cairo, Tahoma, sans-serif; background: var(--surface); border: 1px solid var(--field); border-radius: 12px; cursor: pointer; }
+.file-button:hover { border-color: var(--red); background: var(--red-soft); }
+.file-button[aria-disabled=true] { opacity: .55; cursor: not-allowed; }
+input[type=file]:focus-visible + .file-button { outline: 3px solid #a66b00; outline-offset: 2px; }
 form.filter-row { justify-content: flex-start; align-items: flex-end; }
 form.filter-row label:first-child { flex: 0 1 320px; }
 .login-links { display: flex; flex-wrap: wrap; gap: 8px; }

@@ -6,7 +6,7 @@ export class WebSession {
   readonly revision: number;
   readonly authenticated: boolean;
   clear(): void;
-  request<T = unknown>(path: string, options?: { method?: string; body?: unknown; key?: string; public?: boolean }): Promise<T>;
+  request<T = unknown>(path: string, options?: { method?: string; body?: unknown; key?: string; public?: boolean; picture?: Blob; asPicture?: boolean }): Promise<T>;
   login(phone: string, password: string, roles: string[]): Promise<Actor | null>;
   finishLogin(code: string, roles: string[]): Promise<Actor>;
   enrolled(): Actor | null;

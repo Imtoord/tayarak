@@ -19,8 +19,9 @@ export function useRecovery(session: WebSession, expired: () => void, check?: <T
     }
     setUncertain(false); setDone(message.current); await after.current?.();
   }, [commands]);
-  const send = (path: string, body: Record<string, unknown>, success: string, reload: () => Promise<void>, method = 'POST') => { after.current = reload; message.current = success; void task(() => finish(() => commands.send(path, body, method))); };
-  return { busy, error, uncertain, done, send, retry: () => void task(() => finish(() => commands.retry())), read: (action: () => Promise<void>) => { setDone(''); void task(action); } };
+  const send = (path: string, body: Record<string, unknown>, success: string, reload: () => Promise<void>, method = 'POST', picture?: Blob) => { after.current = reload; message.current = success; void task(() => finish(() => commands.send(path, body, method, picture))); };
+  const sendPicture = (path: string, picture: Blob, success: string, reload: () => Promise<void>) => send(path, {}, success, reload, 'POST', picture);
+  return { busy, error, uncertain, done, send, sendPicture, retry: () => void task(() => finish(() => commands.retry())), read: (action: () => Promise<void>) => { setDone(''); void task(action); } };
 }
 export async function readCases(session: WebSession, path: string, view: string, before?: string | null): Promise<RecoveryPage<ReturnCase>> {
   return parsePage(await session.request(`${path}?view=${view}${before ? `&before=${encodeURIComponent(before)}` : ''}`), parseCase);

@@ -15,6 +15,6 @@ export function cancellationPlan(row: Cancellation, holder?: Record<string, bool
 export class RecoveryCommands {
   readonly pending: { path: string } | null;
   constructor(session: WebSession, newKey?: () => string, check?: <T>(row: T) => T);
-  send(path: string, body: Record<string, unknown>, method?: string): Promise<unknown>;
+  send(path: string, body: Record<string, unknown>, method?: string, picture?: Blob): Promise<unknown>;
   retry(): Promise<unknown>;
 }
