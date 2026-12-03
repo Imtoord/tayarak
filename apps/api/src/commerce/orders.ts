@@ -56,6 +56,7 @@ export class OrdersService {
     const cartVersion = integer(input.cartVersion, 'cartVersion');
     const legacyDestination = funded ? null : { destinationText: text(input.destinationText, 'destinationText', 500), destinationLat: coordinate(input.destinationLat, 'destinationLat', 90), destinationLng: coordinate(input.destinationLng, 'destinationLng', 180) };
     const choices = funded ? checkoutChoices(input) : null;
+    const goods = await this.db.cartItem.findMany({ where: { cart: { customerId: user.id } }, select: { productId: true } });
     const result = await this.mutations.run(user, key, funded ? 'order:create:sandbox-funded' : 'order:create:sandbox', body, async tx => {
       await currentCustomer(tx, user);
       if (funded) await assertOwnedSandboxCheckout(tx);
@@ -105,7 +106,7 @@ export class OrdersService {
       await emitOrderNotice(tx, order.id, 'ORDER_CREATED', `created:${order.id}`);
       return { ...order, deliveryQuote: funded ? { id: bound!.quote.id, vehicleType: bound!.quote.vehicleType, currency: 'EGP', productsTotalPiasters: total, deliveryFeePiasters: bound!.quote.feePiasters, grandTotalPiasters: grandTotal } : null,
         ...(funded ? { sandboxOrderCreated: true, realCheckoutEnabled: false, providerRequestSent: false, verifiedFunds: false, reviewVersion: checkoutReviewVersion, termsVersion: fundingTermsVersion, fundingConsents } : {}), finalCheckoutAvailable: false };
-    });
+    }, { turn: goods.map(row => row.productId) });
     // A historical commit/replay is evidence, never renewed read authority.
     if (funded) await assertOwnedSandboxCheckout(this.db);
     await currentCustomer(this.db, user);

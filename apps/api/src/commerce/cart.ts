@@ -64,6 +64,6 @@ export class CartService {
       const updated = await tx.cart.updateMany({ where: { id: cart.id, customerId: user.id, version }, data: { version: { increment: 1 } } });
       if (updated.count !== 1) throw new ConflictException('Cart changed; reload it');
       return cartView(await tx.cart.findUniqueOrThrow({ where: { id: cart.id }, include: cartInclude }));
-    });
+    }, { ownRows: true }); // Stock and price are checked again when the order is made.
   }
 }

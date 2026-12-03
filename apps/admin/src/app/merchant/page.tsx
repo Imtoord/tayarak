@@ -6,6 +6,7 @@ import { merchantCustodyCapabilities } from '../merchant-custody.mjs';
 import BeneficiaryReceipts from '../beneficiary-receipts-panel';
 import SessionGate from '../session-gate';
 import MerchantChat from './chat';
+import Opening from './opening';
 import Notifications from '../notifications';
 import { ApiError, egp, WebSession } from '../web-session.mjs';
 import { usePortalTask } from '../portal-task';
@@ -33,6 +34,7 @@ function MerchantOrders({ session, expired }: { session: WebSession; expired: ()
   useEffect(() => { void run(refresh); const timer = setInterval(() => { if (document.visibilityState === 'visible' && !document.querySelector('.merchant-orders details[open]:focus-within')) void run(refresh); }, 30000); return () => clearInterval(timer); }, [run, refresh]);
   const shown = orders.filter(order => filter === 'ALL' || (filter === 'ACTIVE') === Object.hasOwn(next, order.status));
   return <><PageHead title="طلبات فروعك" actions={<button disabled={busy} onClick={() => void run(refresh)}><Icon name="refresh" />تحديث</button>}>كل فرع بيشوف طلباته بس. لو العميل لغى الطلب بالكامل، التجهيز بيقف لوحده.</PageHead>
+    <Opening session={session} expired={expired} />
     <div className="filter-row"><Segments<Filter> label="عرض الطلبات" value={filter} disabled={busy} onChange={value => { setOrders([]); setCursor(null); setFilter(value); }} options={[{ value: 'ACTIVE', label: filter === 'ACTIVE' ? `محتاجة تجهيز (${orders.length})` : 'محتاجة تجهيز' }, { value: 'REST', label: 'جاهزة أو خلصت' }, { value: 'ALL', label: 'كل المعروض' }]} /></div>
     <div className="status-area"><p className="visually-hidden" role="status">{busy ? 'جاري التحديث…' : ''}</p>{busy && <div className="progress" aria-hidden="true" />}{error && <p role="alert" className="portal-error">{error}</p>}</div>
     {busy && !orders.length && <Skeleton />}

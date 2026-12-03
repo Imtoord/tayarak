@@ -1,4 +1,4 @@
-import { BadRequestException, Body, Controller, ForbiddenException, Get, Injectable, Module, NotFoundException, Param, Patch, Post, Query, Req } from '@nestjs/common';
+import { BadRequestException, Body, ConflictException, Controller, ForbiddenException, Get, Injectable, Module, NotFoundException, Param, Patch, Post, Query, Req } from '@nestjs/common';
 import { Prisma, UserRole, VendorCategory } from '@prisma/client';
 import { PrismaService } from '../database/prisma.service';
 import { AuthRequest, isAdmin, Principal } from '../identity/identity';
@@ -8,7 +8,7 @@ import { branchScope, masterOrderScope } from '../commerce/access';
 import { OrderDiscoveryController, OrderDiscoveryService } from './order-discovery';
 import { OverviewController, OverviewService } from './overview';
 
-const branchSelect = { id: true, vendorId: true, regionId: true, label: true, addressText: true, latitude: true, longitude: true, isActive: true, readyInSeconds: true } as const;
+const branchSelect = { id: true, vendorId: true, regionId: true, label: true, addressText: true, latitude: true, longitude: true, isActive: true, closedByStaff: true, readyInSeconds: true } as const;
 type Db = Prisma.TransactionClient;
 
 @Injectable()
@@ -99,7 +99,7 @@ export class ManagementService {
     if (input.addressText !== undefined) data.addressText = text(input.addressText, 'addressText', 500);
     if (input.isActive !== undefined) {
       if (typeof input.isActive !== 'boolean') throw new BadRequestException('Invalid isActive');
-      data.isActive = input.isActive;
+      data.isActive = input.isActive; data.closedByStaff = !input.isActive;
     }
     if (!Object.keys(data).length) throw new BadRequestException('No changes');
     const reason = text(input.reason, 'reason', 500);
@@ -109,6 +109,24 @@ export class ManagementService {
       if (!current) throw new NotFoundException();
       const branch = await tx.vendorBranch.update({ where: { id }, data, select: branchSelect });
       await this.audit(tx, user, 'BRANCH_UPDATED', 'VendorBranch', id, reason);
+      return branch;
+    });
+  }
+  /** The shop's own switch: opening hours and preparation time, nothing else. */
+  async setOpening(user: Principal, id: string, key: unknown, body: unknown) {
+    if (user.role !== UserRole.MERCHANT) throw new ForbiddenException();
+    const input = object(body, ['open', 'readyInSeconds']);
+    if (typeof input.open !== 'boolean') throw new BadRequestException('Invalid open');
+    const readyInSeconds = input.readyInSeconds === undefined ? undefined : this.preparation(input.readyInSeconds);
+    await this.branch(user, id);
+    return this.mutations.run(user, key, `branch:${id}:opening`, body, async tx => {
+      const current = await tx.vendorBranch.findFirst({ where: { AND: [{ id }, this.branchWhere(user)] }, select: branchSelect });
+      if (!current) throw new NotFoundException();
+      if (input.open && current.closedByStaff) throw new ConflictException('Staff closed this branch');
+      // Closing would stop the orders that are still here, so they finish first.
+      if (!input.open && current.isActive && await tx.vendorOrder.count({ where: { branchId: id, status: { in: ['PENDING', 'ACCEPTED', 'PREPARING', 'READY'] }, order: { status: { notIn: ['CANCELLED', 'DELIVERED'] } } } })) throw new ConflictException('Finish the open orders first');
+      const branch = await tx.vendorBranch.update({ where: { id }, data: { isActive: input.open as boolean, ...(readyInSeconds === undefined ? {} : { readyInSeconds }) }, select: branchSelect });
+      if (current.isActive !== input.open) await this.audit(tx, user, input.open ? 'BRANCH_OPENED' : 'BRANCH_CLOSED', 'VendorBranch', id, 'Shop switch');
       return branch;
     });
   }
@@ -149,6 +167,7 @@ class ManagementController {
   @Post('vendors') createVendor(@Req() r: AuthRequest, @Body() body: unknown) { return this.service.createVendor(r.principal, r.headers['idempotency-key'], body); }
   @Post('vendors/:id/branches') addBranch(@Req() r: AuthRequest, @Param('id') id: string, @Body() body: unknown) { return this.service.addBranch(r.principal, id, r.headers['idempotency-key'], body); }
   @Get('branches/:id') branch(@Req() r: AuthRequest, @Param('id') id: string) { return this.service.branch(r.principal, id); }
+  @Patch('branches/:id/opening') setOpening(@Req() r: AuthRequest, @Param('id') id: string, @Body() body: unknown) { return this.service.setOpening(r.principal, id, r.headers['idempotency-key'], body); }
   @Patch('branches/:id') updateBranch(@Req() r: AuthRequest, @Param('id') id: string, @Body() body: unknown) { return this.service.updateBranch(r.principal, id, r.headers['idempotency-key'], body); }
   @Get('orders/:id') order(@Req() r: AuthRequest, @Param('id') id: string) { return this.service.order(r.principal, id); }
   @Get('vendor-orders/:id') vendorOrder(@Req() r: AuthRequest, @Param('id') id: string) { return this.service.vendorOrder(r.principal, id); }

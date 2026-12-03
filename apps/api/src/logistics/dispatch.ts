@@ -273,9 +273,9 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
     await regionAdmin(this.db,user,regionId);
     return this.db.user.findMany({ where: { role: 'RIDER', isActive: true, rider: null, regions: { some: { regionId } } }, select: { id: true, displayName: true }, orderBy: { id: 'asc' }, take: 100 });
   }
-  async riders(user: Principal, regionId: string) {
+  async riders(user: Principal, regionId: string, after?: string) {
     await regionAdmin(this.db,user,regionId);
-    const rows = await this.db.rider.findMany({ where: { regionId }, orderBy: { id: 'asc' }, take: 100, include: { user: { select: { displayName: true } }, dispatchRoute: { select: { isFrozen: true, _count: { select: { assignments: { where: { active: true } } } } } } } });
+    const rows = await this.db.rider.findMany({ where: { regionId, ...(after ? { id: { gt: after } } : {}) }, orderBy: { id: 'asc' }, take: 100, include: { user: { select: { displayName: true } }, dispatchRoute: { select: { isFrozen: true, _count: { select: { assignments: { where: { active: true } } } } } } } });
     const policies = await this.db.vehiclePolicy.findMany({ where: { regionId } });
     return rows.map(({ user: identity, ...r }) => {
       const age = policies.find(p => p.vehicleType === r.vehicleType)?.locationMaxAgeSeconds ?? 0;

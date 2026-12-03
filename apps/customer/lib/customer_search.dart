@@ -198,13 +198,18 @@ class _CustomerSearchState extends State<CustomerSearch> {
                         hit.product.name,
                         style: const TextStyle(fontWeight: FontWeight.w700),
                       ),
-                      subtitle: Text(hit.branch.vendorName),
-                      trailing: Text(
-                        egp(hit.product.piasters),
-                        style: const TextStyle(
-                          color: tayarakDeepRed,
-                          fontSize: 14,
-                          fontWeight: FontWeight.w800,
+                      subtitle: Text.rich(
+                        TextSpan(
+                          text: '${hit.branch.vendorName}\n',
+                          children: [
+                            TextSpan(
+                              text: egp(hit.product.piasters),
+                              style: const TextStyle(
+                                color: tayarakDeepRed,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                          ],
                         ),
                       ),
                       onTap: () => open(hit.branch, hit.product),

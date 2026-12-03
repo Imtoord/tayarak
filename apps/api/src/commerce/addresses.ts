@@ -63,8 +63,8 @@ export class CatalogSearch {
     const branchSelect = { id: true, regionId: true, label: true, vendor: { select: { id: true, name: true, category: true } } } satisfies Prisma.VendorBranchSelect;
     const shopIds = (await this.db.$queryRaw<{ id: string }[]>`SELECT b.id FROM "VendorBranch" b JOIN "Vendor" v ON v.id=b."vendorId" WHERE b."regionId"=${regionId} AND b."isActive" AND v."isActive" AND (tayarak_search_form(v.name) LIKE tayarak_search_form(${pattern}) OR tayarak_search_form(b.label) LIKE tayarak_search_form(${pattern})) ORDER BY b.id LIMIT 20`).map(row => row.id);
     const hits = await this.db.$queryRaw<Hit[]>`SELECT p.id,p."branchId",p.name,p."pricePiasters" FROM "Product" p JOIN "VendorBranch" b ON b.id=p."branchId" JOIN "Vendor" v ON v.id=b."vendorId" JOIN "Region" r ON r.id=b."regionId"
-      WHERE b."regionId"=${regionId} AND r."isActive" AND b."isActive" AND v."isActive" AND v.category<>'PHARMACY' AND p."isApproved" AND p."isAvailable" AND p."stockQuantity">0 AND tayarak_search_form(p.name) LIKE tayarak_search_form(${pattern})
-      ORDER BY tayarak_search_form(p.name) LIKE tayarak_search_form(${starts}) DESC, p."pricePiasters", p.id LIMIT 40`;
+      WHERE b."regionId"=${regionId} AND r."isActive" AND b."isActive" AND v."isActive" AND v.category<>'PHARMACY' AND p."isApproved" AND p."isAvailable" AND p."stockQuantity">0 AND p."searchName" LIKE tayarak_search_form(${pattern})
+      ORDER BY p."searchName" LIKE tayarak_search_form(${starts}) DESC, p."pricePiasters", p.id LIMIT 40`;
     const [shops, branches, pictures] = await Promise.all([
       this.db.vendorBranch.findMany({ where: { AND: [sellable, { id: { in: shopIds } }] }, select: branchSelect, orderBy: { id: 'asc' } }),
       this.db.vendorBranch.findMany({ where: { id: { in: hits.map(row => row.branchId) } }, select: branchSelect }),

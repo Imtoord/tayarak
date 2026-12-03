@@ -302,6 +302,8 @@ model VendorBranch {
   latitude Decimal @db.Decimal(10, 7)
   longitude Decimal @db.Decimal(10, 7)
   isActive Boolean @default(true)
+  /// The shop cannot reopen this one.
+  closedByStaff Boolean @default(false)
   products Product[]
   vendorOrders VendorOrder[]
   sandboxFundingConsents SandboxFundingConsent[]
@@ -456,6 +458,7 @@ model Order {
   supportTickets SupportTicket[]
   createdAt DateTime @default(now()) @db.Timestamptz(3)
   updatedAt DateTime @updatedAt @db.Timestamptz(3)
+  @@index([regionId, createdAt, id])
   @@index([regionId, status, createdAt])
   @@index([customerId, createdAt])
 }

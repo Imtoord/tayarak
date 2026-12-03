@@ -126,8 +126,8 @@ export class SupportService {
     else if (/^[A-Za-z0-9]{6}$/.test(search)) where = { id: { in: (await this.db.$queryRaw<{ id: string }[]>`SELECT id FROM "Order" WHERE upper(right(id,6))=${search.toUpperCase()} AND "regionId"=${regionId} LIMIT 20`).map(row => row.id) } };
     else throw new BadRequestException('Use the 6-character order number or the full phone');
     await this.db.auditLog.create({ data: { actorId: user.id, action: 'SUPPORT_ORDER_SEARCHED', entityKind: 'Region', entityId: regionId } });
-    const rows = await this.db.order.findMany({ where: { AND: [{ regionId, status: { not: 'DRAFT' } }, where] }, orderBy: { createdAt: 'desc' }, take: 20, select: { id: true, status: true, createdAt: true, customer: { select: { displayName: true } }, _count: { select: { vendorOrders: true } } } });
-    return { items: rows.map(row => ({ id: row.id, code: code(row.id), status: row.status, createdAt: row.createdAt, customerName: row.customer.displayName, shopCount: row._count.vendorOrders })) };
+    const rows = await this.db.order.findMany({ where: { AND: [{ regionId, status: { not: 'DRAFT' } }, where] }, orderBy: { createdAt: 'desc' }, take: 20, select: { id: true, status: true, createdAt: true, customer: { select: { displayName: true } }, vendorOrders: { select: { id: true } } } });
+    return { items: rows.map(row => ({ id: row.id, code: code(row.id), status: row.status, createdAt: row.createdAt, customerName: row.customer.displayName, shopCount: row.vendorOrders.length })) };
   }
   /** Enough to answer "where is my order?". No phone, address, position or payment evidence, and each look is recorded. */
   async order(user: Principal, rawId: string) {
