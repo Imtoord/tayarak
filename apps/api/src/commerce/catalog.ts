@@ -4,7 +4,8 @@ import { PrismaService } from '../database/prisma.service';
 import { Principal } from '../identity/identity';
 import { Mutations } from '../management/mutations';
 import { boolean, integer, object, text } from '../validation';
-import { activeBranch, branchScope, customer, managedBranch, productSelect } from './access';
+import { activeBranch, branchScope, customer, managedBranch, productSelect, shownImage } from './access';
+import { productView } from './images';
 
 /** Far above any real shelf, and far below the column limit that a returned quantity could overflow. */
 const stock = (value: unknown) => { const count = integer(value, 'stockQuantity'); if (count > 1_000_000) throw new BadRequestException('Invalid stockQuantity'); return count; };
@@ -21,11 +22,12 @@ export class CatalogService {
     if (user.role === UserRole.CUSTOMER) {
       const branch = await this.db.vendorBranch.findFirst({ where: { id: branchId, ...activeBranch }, select: { id: true } });
       if (!branch) throw new NotFoundException();
-      return this.db.product.findMany({ where: { branchId, branch: activeBranch, isAvailable: true, isApproved: true, stockQuantity: { gt: 0 }, ...(cursor ? { id: { gt: cursor } } : {}) },
-        select: { id: true, branchId: true, name: true, pricePiasters: true }, take: 50, orderBy: { id: 'asc' } });
+      const rows = await this.db.product.findMany({ where: { branchId, branch: activeBranch, isAvailable: true, isApproved: true, stockQuantity: { gt: 0 }, ...(cursor ? { id: { gt: cursor } } : {}) },
+        select: { id: true, branchId: true, name: true, pricePiasters: true, images: shownImage }, take: 50, orderBy: { id: 'asc' } });
+      return rows.map(({ images, ...row }) => ({ ...row, imageId: images[0]?.id ?? null }));
     }
     await managedBranch(this.db, user, branchId);
-    return this.db.product.findMany({ where: { branchId, branch: branchScope(user), ...(cursor ? { id: { gt: cursor } } : {}) }, select: productSelect, take: 50, orderBy: { id: 'asc' } });
+    return (await this.db.product.findMany({ where: { branchId, branch: branchScope(user), ...(cursor ? { id: { gt: cursor } } : {}) }, select: productSelect, take: 50, orderBy: { id: 'asc' } })).map(productView);
   }
   async create(user: Principal, branchId: string, key: unknown, body: unknown) {
     await managedBranch(this.db, user, branchId);
@@ -38,7 +40,7 @@ export class CatalogService {
       await managedBranch(tx, user, branchId);
       const product = await tx.product.create({ data: { ...data, branchId }, select: productSelect });
       await tx.auditLog.create({ data: { actorId: user.id, action: 'PRODUCT_CREATED', entityKind: 'Product', entityId: product.id, detailJson: { reason } } });
-      return product;
+      return productView(product);
     });
   }
   async update(user: Principal, id: string, key: unknown, body: unknown) {
@@ -70,7 +72,7 @@ export class CatalogService {
       const changed = await tx.product.updateMany({ where: { id, branch: branchScope(user), version: expectedVersion }, data });
       if (changed.count !== 1) throw new ConflictException('Product changed; reload before editing');
       await tx.auditLog.create({ data: { actorId: user.id, action: 'PRODUCT_UPDATED', entityKind: 'Product', entityId: id, detailJson: { reason, expectedVersion } } });
-      return tx.product.findUniqueOrThrow({ where: { id }, select: productSelect });
+      return productView(await tx.product.findUniqueOrThrow({ where: { id }, select: productSelect }));
     });
   }
 }

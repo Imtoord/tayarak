@@ -101,6 +101,12 @@ try {
     await db.branchMembership.create({ data: { userId: merchant.id, branchId: branch.id } });
     products.push(await db.product.create({ data: { branchId: branch.id, name: `منتج مصطنع ${i + 1} • مش للبيع`, pricePiasters: 101 + i * 100, stockQuantity: 100, isApproved: true, weightGrams: 100, volumeCm3: 100, cargoClass: 'GENERAL' } }));
   }
+  // Original drawings made for this demo, so that the shop windows look like shop windows.
+  for (const [i, product] of products.entries()) {
+    const picture = await readFile(resolve(root, 'apps/api/scripts/demo-pictures', `${['bread', 'milk', 'vegetables', 'box'][i % 4]}.jpg`));
+    const sent = await fetch(`http://127.0.0.1:${port}/api/products/${product.id}/image`, { method: 'POST', headers: { Authorization: `Bearer ${tokens.get(admin.id)}`, 'Content-Type': 'image/jpeg', 'Idempotency-Key': randomUUID() }, body: picture, signal: AbortSignal.timeout(12000) });
+    if (!sent.ok) throw new Error(`Owned finance lab seed rejected (${sent.status})`);
+  }
   const policy = { expectedVersion: 0, maxOrders: 3, maxWeightGrams: 10000, maxVolumeCm3: 10000, cargoClasses: ['GENERAL'], incompatibleCargoPairs: [], maxCashPiasters: 100000, maxDetourSeconds: 3600, maxDetourBps: 10000, maxReadyWaitSeconds: 300, maxDeliverySeconds: 7200, offerTtlSeconds: 300, groupSize: 2, quoteTtlSeconds: 300, locationMaxAgeSeconds: 300, routeMaxAgeSeconds: 300, reason: 'Synthetic lab policy only' };
   for (const vehicle of ['BICYCLE', 'MOTORCYCLE', 'TUKTUK', 'CAR']) {
     await api(admin, `/admin/regions/${region.id}/vehicles/${vehicle}/policy`, 'PUT', policy);

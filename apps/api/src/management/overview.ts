@@ -7,7 +7,7 @@ import { object } from '../validation';
 
 const pageSize = 20;
 /** Staff and merchant settings only. Customer text, chat and finance evidence have their own scoped screens. */
-const actions = ['VENDOR_CREATED', 'BRANCH_CREATED', 'BRANCH_UPDATED', 'PRODUCT_CREATED', 'PRODUCT_UPDATED', 'VEHICLE_POLICY_SET', 'TARIFF_VERSION_CREATED', 'RIDER_SETTINGS_SET', 'RIDER_STOPPED', 'ACCOUNT_CREATED', 'ACCOUNT_UPDATED', 'ACCOUNT_DISABLED', 'ACCOUNT_ENABLED', 'ACCOUNT_SETUP_CODE_ISSUED', 'ACCOUNT_MFA_RESET', 'SANDBOX_RETURN_POLICY_SET'];
+const actions = ['VENDOR_CREATED', 'BRANCH_CREATED', 'BRANCH_UPDATED', 'PRODUCT_CREATED', 'PRODUCT_UPDATED', 'PRODUCT_IMAGE_UPLOADED', 'PRODUCT_IMAGE_APPROVED', 'PRODUCT_IMAGE_REJECTED', 'PRODUCT_IMAGE_REMOVED', 'VEHICLE_POLICY_SET', 'TARIFF_VERSION_CREATED', 'RIDER_SETTINGS_SET', 'RIDER_STOPPED', 'ACCOUNT_CREATED', 'ACCOUNT_UPDATED', 'ACCOUNT_DISABLED', 'ACCOUNT_ENABLED', 'ACCOUNT_SETUP_CODE_ISSUED', 'ACCOUNT_MFA_RESET', 'SANDBOX_RETURN_POLICY_SET'];
 type Counts = Record<'newToday' | 'deliveredToday' | 'activeOrders' | 'waitingMerchant' | 'needsDispatch' | 'ridersOnline' | 'ridersActive' | 'cancellations' | 'returnCases' | 'chatReports' | 'productsToReview' | 'branchesClosed', number>;
 type Activity = { id: string; action: string; subject: string; reason: string | null; actorName: string | null; actorRole: string | null; createdAt: Date };
 
@@ -36,7 +36,7 @@ export class OverviewService {
         (SELECT count(*)::int FROM "CancellationRequest" c JOIN "Order" o ON o.id=c."orderId" WHERE o."regionId"=${region} AND c.status IN ('REQUESTED','PROCESSING','DISPUTED')) AS "cancellations",
         (SELECT count(*)::int FROM "SandboxReturnCase" r WHERE r."regionId"=${region} AND (SELECT e.state FROM "SandboxReturnEvent" e WHERE e."caseId"=r.id ORDER BY e.version DESC LIMIT 1) NOT LIKE 'CLOSED%') AS "returnCases",
         (SELECT count(*)::int FROM "ChatReport" r JOIN "Order" o ON o.id=r."orderId" WHERE o."regionId"=${region} AND r.status='OPEN' AND o."createdAt">now()-interval '24 hours') AS "chatReports",
-        (SELECT count(*)::int FROM "Product" p JOIN "VendorBranch" b ON b.id=p."branchId" WHERE b."regionId"=${region} AND NOT p."isApproved") AS "productsToReview",
+        (SELECT count(*)::int FROM "Product" p JOIN "VendorBranch" b ON b.id=p."branchId" WHERE b."regionId"=${region} AND (NOT p."isApproved" OR EXISTS (SELECT 1 FROM "ProductImage" i WHERE i."productId"=p.id AND i.status='PENDING'))) AS "productsToReview",
         (SELECT count(*)::int FROM "VendorBranch" b WHERE b."regionId"=${region} AND NOT b."isActive") AS "branchesClosed"`;
     return row;
   }

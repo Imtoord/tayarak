@@ -2,9 +2,12 @@
 import { useCallback, useEffect, useState } from 'react';
 import EditForm, { Field } from '../edit-form';
 import { accepted, needsReview, parseProducts, parseVendors, type Product, productChanges, unscaled, type Vendor } from '../management.mjs';
+import ProductPicture from '../product-picture';
 import RecoveryStatus from '../recovery-status';
+import RegionScope from '../region-scope';
+import ReviewQueue from './review';
 import SessionGate from '../session-gate';
-import { Badge, Empty, Icon, PageHead, Skeleton } from '../ui';
+import { Badge, Empty, Icon, PageHead, Segments, Skeleton } from '../ui';
 import { useRecovery } from '../use-recovery';
 import { egp, type WebSession } from '../web-session.mjs';
 
@@ -37,9 +40,15 @@ function Catalog({ session, expired }: { session: WebSession; expired: () => voi
     {editing === 'new' && <section className="panel"><h3>منتج جديد</h3><EditForm submit="حفظ المنتج" busy={desk.busy || desk.uncertain} onCancel={() => setEditing('')} onSave={(values, reason) => save(null, productChanges(null, values, reason, staff))}><ProductFields product={null} staff={staff} /></EditForm></section>}
     {!rows && desk.busy && <Skeleton />}{vendors && !vendors.some(vendor => vendor.branches.length) && <Empty title="مفيش فروع مربوطة بحسابك">كلّم مسؤول الخدمة علشان يربط حسابك بالفرع.</Empty>}
     {shown && !shown.length && <Empty title={rows?.length ? 'مفيش منتج بالاسم ده في المعروض' : 'الفرع لسه مفيهوش منتجات'}>{rows?.length ? undefined : 'ابدأ بإضافة أول منتج.'}</Empty>}
-    <div className="case-grid">{shown?.map(row => <article className="case-card" key={`${row.id}:${row.version}`}><header><div><h3>{row.name}</h3><p>{row.weightGrams ? `${unscaled(row.weightGrams, 1000)} كجم` : 'الوزن ناقص'} • {row.volumeCm3 ? `${unscaled(row.volumeCm3, 1000)} لتر` : 'الحجم ناقص'}</p></div><Badge tone={!row.isApproved ? 'warning' : !row.isAvailable || !row.stockQuantity ? 'neutral' : 'success'}>{!row.isApproved ? 'مستني مراجعة الإدارة' : !row.isAvailable ? 'متوقف' : row.stockQuantity ? 'ظاهر للعملاء' : 'الكمية خلصت'}</Badge></header>
+    <div className="case-grid">{shown?.map(row => <article className="case-card" key={`${row.id}:${row.version}:${row.pendingImageId}:${row.imageId}`}><header><div><h3>{row.name}</h3><p>{row.weightGrams ? `${unscaled(row.weightGrams, 1000)} كجم` : 'الوزن ناقص'} • {row.volumeCm3 ? `${unscaled(row.volumeCm3, 1000)} لتر` : 'الحجم ناقص'}</p></div><Badge tone={!row.isApproved ? 'warning' : !row.isAvailable || !row.stockQuantity ? 'neutral' : 'success'}>{!row.isApproved ? 'مستني مراجعة الإدارة' : !row.isAvailable ? 'متوقف' : row.stockQuantity ? 'ظاهر للعملاء' : 'الكمية خلصت'}</Badge></header>
       <p className="case-total"><span>السعر</span><bdi>{egp(row.pricePiasters)}</bdi></p><p className="case-total muted"><span>الكمية</span><bdi>{row.stockQuantity}</bdi></p>
+      <ProductPicture session={session} product={row} staff={staff} desk={desk} reload={() => load(branch)} />
       {editing === row.id ? <EditForm submit="حفظ التغيير" busy={desk.busy || desk.uncertain} onCancel={() => setEditing('')} onSave={(values, reason) => save(row, productChanges(row, values, reason, staff))}><ProductFields product={row} staff={staff} /></EditForm> : <button disabled={desk.busy || desk.uncertain} onClick={() => setEditing(row.id)}>{`تعديل ${row.name}`}</button>}</article>)}</div>
     {more && rows && <button disabled={desk.busy} onClick={() => read(() => load(branch, rows[rows.length - 1].id))}>منتجات أكتر</button>}</>;
 }
-export default function Page() { return <SessionGate title="المنتجات" roles={['MERCHANT', 'ADMIN', 'SUPER_ADMIN']}>{(session, expired) => <Catalog session={session} expired={expired} />}</SessionGate>; }
+function Products({ session, expired }: { session: WebSession; expired: () => void }) {
+  const staff = session.actor?.role !== 'MERCHANT', [view, setView] = useState<'REVIEW' | 'ALL'>(staff ? 'REVIEW' : 'ALL');
+  return <>{staff && <div className="filter-row"><Segments label="القسم" value={view} onChange={setView} options={[{ value: 'REVIEW', label: 'محتاج مراجعة' }, { value: 'ALL', label: 'منتجات كل فرع' }]} /></div>}
+    {view === 'ALL' ? <Catalog session={session} expired={expired} /> : <RegionScope session={session} expired={expired}>{region => <ReviewQueue session={session} expired={expired} region={region} />}</RegionScope>}</>;
+}
+export default function Page() { return <SessionGate title="المنتجات" roles={['MERCHANT', 'ADMIN', 'SUPER_ADMIN']}>{(session, expired) => <Products session={session} expired={expired} />}</SessionGate>; }

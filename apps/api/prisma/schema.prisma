@@ -175,6 +175,8 @@ model User {
   version Int @default(0)
   mfa UserMfa?
   identityChallenges IdentityChallenge[]
+  imagesUploaded ProductImage[] @relation("ImageUploader")
+  imagesReviewed ProductImage[] @relation("ImageReviewer")
   fundingClaims SandboxFundingClaim[] @relation("ClaimSubmitter")
   fundingClaimEvents SandboxFundingClaimEvent[]
   fundingAcknowledgements SandboxFundingAcknowledgement[]
@@ -249,7 +251,36 @@ model Product {
   cargoClass String?
   cartItems CartItem[]
   orderItems OrderItem[]
+  images ProductImage[]
   @@index([branchId, isAvailable])
+}
+
+enum ProductImageStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  REMOVED
+}
+
+/// One approved and one waiting picture per product; partial unique indexes in SQL enforce it.
+model ProductImage {
+  id String @id @default(cuid())
+  productId String
+  product Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+  status ProductImageStatus
+  bytes Bytes?
+  width Int
+  height Int
+  sha256 String
+  uploadedById String
+  uploadedBy User @relation("ImageUploader", fields: [uploadedById], references: [id])
+  uploadedAt DateTime @default(now()) @db.Timestamptz(3)
+  reviewedById String?
+  reviewedBy User? @relation("ImageReviewer", fields: [reviewedById], references: [id], onDelete: Restrict)
+  reviewedAt DateTime? @db.Timestamptz(3)
+  reviewNote String?
+  @@index([productId, uploadedAt])
+  @@index([uploadedById, uploadedAt])
 }
 
 model Rider {

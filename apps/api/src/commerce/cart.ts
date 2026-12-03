@@ -4,11 +4,11 @@ import { PrismaService } from '../database/prisma.service';
 import { Principal } from '../identity/identity';
 import { Mutations } from '../management/mutations';
 import { integer, object, text } from '../validation';
-import { customer } from './access';
+import { customer, shownImage } from './access';
 
-export const cartInclude = { items: { orderBy: { productId: 'asc' as const }, include: { product: { include: { branch: { include: { vendor: true, region: true } } } } } } } satisfies Prisma.CartInclude;
+export const cartInclude = { items: { orderBy: { productId: 'asc' as const }, include: { product: { include: { images: shownImage, branch: { include: { vendor: true, region: true } } } } } } } satisfies Prisma.CartInclude;
 type CartWithItems = Prisma.CartGetPayload<{ include: typeof cartInclude }>;
-export type CartProduct = CartWithItems['items'][number]['product'];
+export type CartProduct = Omit<CartWithItems['items'][number]['product'], 'images'>;
 export function available(product: CartProduct, qty: number, regionId: string): boolean {
   return product.isAvailable && product.isApproved && product.stockQuantity >= qty && product.branch.isActive && product.branch.vendor.isActive && product.branch.region.isActive && product.branch.regionId === regionId && product.branch.vendor.category !== 'PHARMACY';
 }
@@ -17,7 +17,7 @@ export function checkedMoney(amount: number): number {
   return amount;
 }
 export function cartView(cart: CartWithItems) {
-  const items = cart.items.map(item => ({ productId: item.productId, branchId: item.product.branchId, branchLabel: item.product.branch.label, vendorName: item.product.branch.vendor.name, name: item.product.name, qty: item.qty,
+  const items = cart.items.map(item => ({ productId: item.productId, branchId: item.product.branchId, branchLabel: item.product.branch.label, vendorName: item.product.branch.vendor.name, name: item.product.name, imageId: item.product.images[0]?.id ?? null, qty: item.qty,
     observedUnitPricePiasters: item.observedUnitPricePiasters, currentUnitPricePiasters: item.product.pricePiasters,
     priceChanged: item.product.pricePiasters !== item.observedUnitPricePiasters, available: available(item.product, item.qty, cart.regionId) }));
   return { id: cart.id, regionId: cart.regionId, version: cart.version, items, productsTotalPiasters: checkedMoney(cart.items.reduce((sum, item) => checkedMoney(sum + item.qty * item.observedUnitPricePiasters), 0)), currency: 'EGP', finalCheckoutAvailable: false, deliveryQuote: null };
