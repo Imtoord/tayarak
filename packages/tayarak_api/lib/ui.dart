@@ -101,6 +101,42 @@ ThemeData tayarakTheme() {
   );
 }
 
+/// A calendar day in Egypt, with its winter (+2) and summer (+3) time.
+String cairoDay(DateTime instant) {
+  final utc = instant.toUtc();
+  DateTime lastWeekday(int month, int weekday) {
+    var day = DateTime.utc(utc.year, month + 1, 0);
+    while (day.weekday != weekday) {
+      day = day.subtract(const Duration(days: 1));
+    }
+    return day;
+  }
+
+  // Summer time: last Friday of April 00:00 to the end of the last Thursday of October.
+  final start = lastWeekday(
+    4,
+    DateTime.friday,
+  ).subtract(const Duration(hours: 2));
+  final end = lastWeekday(10, DateTime.thursday).add(const Duration(hours: 21));
+  final summer = !utc.isBefore(start) && utc.isBefore(end);
+  final local = utc.add(Duration(hours: summer ? 3 : 2));
+  const months = [
+    'يناير',
+    'فبراير',
+    'مارس',
+    'أبريل',
+    'مايو',
+    'يونيو',
+    'يوليو',
+    'أغسطس',
+    'سبتمبر',
+    'أكتوبر',
+    'نوفمبر',
+    'ديسمبر',
+  ];
+  return '${local.day} ${months[local.month - 1]} ${local.year}';
+}
+
 enum Tone { neutral, info, success, warning, danger }
 
 class StatusChip extends StatelessWidget {

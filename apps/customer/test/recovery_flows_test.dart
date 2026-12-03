@@ -1,0 +1,135 @@
+import 'dart:convert';
+
+import 'package:material_ui/material_ui.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:tayarak_api/tayarak_api.dart';
+import 'package:tayarak_customer/connected_customer.dart';
+
+import 'connected_test.dart' show app, logged, response;
+
+Json cart({int qty = 0, int version = 1, String region = 'r1'}) => {
+  'id': 'cart',
+  'regionId': region,
+  'version': version,
+  'productsTotalPiasters': qty * 500,
+  'items': [
+    if (qty > 0)
+      {
+        'productId': 'p1',
+        'branchId': 'b1',
+        'branchLabel': 'فرع',
+        'name': 'عيش بلدي',
+        'qty': qty,
+        'observedUnitPricePiasters': 500,
+        'currentUnitPricePiasters': 500,
+        'available': true,
+        'priceChanged': false,
+      },
+  ],
+};
+
+void main() {
+  testWidgets('one tap adds one unit even when its reply gets lost', (
+    tester,
+  ) async {
+    final sent = <String>[];
+    var qty = 0, version = 1;
+    final api = await logged((request) async {
+      if (request.method == 'PUT') {
+        final key = request.headers['Idempotency-Key']!;
+        final body = jsonDecode(request.body) as Json;
+        // Like the service: the first copy is stored, a repeated key is answered.
+        if (!sent.any((line) => line.startsWith(key))) {
+          qty = body['qty'] as int;
+          version++;
+        }
+        sent.add('$key ${request.body}');
+        if (sent.length == 1) throw http.ClientException('lost reply');
+        return response(cart(qty: qty, version: version));
+      }
+      if (request.url.path.endsWith('products')) {
+        return response([
+          {'id': 'p1', 'name': 'عيش بلدي', 'pricePiasters': 500},
+        ]);
+      }
+      return response(cart(qty: qty, version: version));
+    });
+    addTearDown(api.close);
+    final branch = Branch.fromJson({
+      'id': 'b1',
+      'label': 'فرع',
+      'vendor': {'name': 'مخبز', 'category': 'BAKERY'},
+    });
+    await tester.pumpWidget(app(CustomerProducts(api: api, branch: branch)));
+    await tester.pumpAndSettle();
+    final add = find.byTooltip('إضافة عيش بلدي للسلة');
+    await tester.tap(add);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('مفيش اتصال'), findsOneWidget);
+    await tester.tap(add);
+    await tester.pumpAndSettle();
+    expect(sent, hasLength(2));
+    expect(sent[0], sent[1]);
+    expect(find.text('في السلة: 1'), findsOneWidget);
+    expect(qty, 1);
+    await tester.tap(add);
+    await tester.pumpAndSettle();
+    expect(qty, 2);
+  });
+
+  testWidgets('changing region asks before it empties the cart', (
+    tester,
+  ) async {
+    var qty = 2, version = 1, region = 'r1';
+    final api = await logged((request) async {
+      final path = request.url.path;
+      if (path.endsWith('regions')) {
+        return response([
+          {'id': 'r1', 'name': 'المنطقة الأولى'},
+          {'id': 'r2', 'name': 'المنطقة التانية'},
+        ]);
+      }
+      if (path.endsWith('catalog/branches')) return response([]);
+      if (request.method == 'PUT') qty = jsonDecode(request.body)['qty'] as int;
+      if (request.method == 'POST') {
+        expect(qty, 0);
+        region = jsonDecode(request.body)['regionId'] as String;
+      }
+      if (request.method != 'GET') version++;
+      return response(cart(qty: qty, version: version, region: region));
+    });
+    addTearDown(api.close);
+    await tester.pumpWidget(app(CustomerMarket(api: api)));
+    await tester.pumpAndSettle();
+    Future<void> pick(String answer) async {
+      await tester.tap(find.byType(DropdownButtonFormField<String>));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('المنطقة التانية').last);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(answer));
+      await tester.pumpAndSettle();
+    }
+
+    await pick('أفضل في منطقتي');
+    expect((qty, region), (2, 'r1'));
+    expect(find.text('المنطقة الأولى'), findsOneWidget);
+    await pick('فضّي السلة وغيّر');
+    expect((qty, region), (0, 'r2'));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('an ended session in the orders tab leads to sign-in', (
+    tester,
+  ) async {
+    final api = await logged((_) async => response({}, 401));
+    addTearDown(api.close);
+    var signIn = 0;
+    await tester.pumpWidget(
+      app(CustomerOrders(api: api, onSignIn: () => signIn++)),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('الرجوع للحساب'));
+    expect(signIn, 1);
+  });
+}

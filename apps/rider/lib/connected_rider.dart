@@ -28,11 +28,15 @@ class _ConnectedRiderState extends State<ConnectedRider>
   final phone = TextEditingController(), password = TextEditingController();
   final form = GlobalKey<FormState>();
   final map = MapController();
+
+  /// Offers above the map come and go. The key moves the same map down the
+  /// page instead of building a second one on the same controller.
+  final mapKey = GlobalKey();
   RiderSelf? rider;
   RouteSnapshot? route;
   CustodyCapabilities? custody;
   bool busy = false, autoRefresh = false, foreground = true, panMap = false;
-  String? error;
+  String? error, routeProblem;
   DateTime? lastRead;
   Timer? timer;
   int? readerRevision;
@@ -45,6 +49,7 @@ class _ConnectedRiderState extends State<ConnectedRider>
   void clearPrivate({bool sessionChanged = false}) {
     rider = null;
     route = null;
+    routeProblem = null;
     custody = null;
     readerRevision = null;
     readerActor = null;
@@ -110,7 +115,9 @@ class _ConnectedRiderState extends State<ConnectedRider>
       if (mounted) {
         setState(() {
           error = e.message;
-          if ([401, 403, 404, 409, 503].contains(e.status)) {
+          // 409 only means that one thing changed, such as an expired offer. The
+          // trip itself is still the Rider's own.
+          if ([401, 403, 404, 503].contains(e.status)) {
             clearPrivate(
               sessionChanged: readerRevision != null && !currentReader,
             );
@@ -151,7 +158,15 @@ class _ConnectedRiderState extends State<ConnectedRider>
       }
     }
     final self = await api.riderSelf();
-    final current = await api.riderRoute();
+    RouteSnapshot? current;
+    ApiException? routeError;
+    try {
+      current = await api.riderRoute();
+    } on ApiException catch (e) {
+      // Offers do not depend on the map. Keep them usable when only it fails.
+      if (![0, 409, 429, 502].contains(e.status)) rethrow;
+      routeError = e;
+    }
     if (!mounted ||
         !api.authenticated ||
         api.identity?.role != 'RIDER' ||
@@ -164,13 +179,20 @@ class _ConnectedRiderState extends State<ConnectedRider>
       );
     }
     if (mounted) {
+      final moved = current != null && route != null && current.id != route!.id;
       setState(() {
         readerRevision = revision;
         readerActor = actor;
         rider = self;
-        route = current;
+        route = current ?? route;
+        routeProblem = routeError?.message;
         custody = available;
       });
+      if (moved && current.stops.isNotEmpty) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted && mapKey.currentContext != null && currentReader) fit();
+        });
+      }
     }
   }
 
@@ -257,6 +279,7 @@ class _ConnectedRiderState extends State<ConnectedRider>
                 ? null
                 : () => perform(() async {
                     await api.logout();
+                    phone.clear();
                     clearPrivate(sessionChanged: true);
                   }),
             icon: const Icon(Icons.logout),
@@ -271,6 +294,11 @@ class _ConnectedRiderState extends State<ConnectedRider>
           if (busy)
             const LinearProgressIndicator(semanticsLabel: 'جاري التحديث'),
           if (error != null) Notice(error!),
+          if (routeProblem != null && api.authenticated)
+            Notice(
+              'المسار ماتحدثش: $routeProblem العروض شغالة عادي.',
+              tone: Tone.warning,
+            ),
           if (!api.authenticated)
             Form(
               key: form,
@@ -478,7 +506,7 @@ class _ConnectedRiderState extends State<ConnectedRider>
   );
 
   Widget offerCard(RiderOffer offer) {
-    final blocked = busy || error != null || offer.remainingSeconds == 0;
+    final blocked = busy || offer.remainingSeconds == 0;
     return Card(
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(20),
@@ -519,7 +547,13 @@ class _ConnectedRiderState extends State<ConnectedRider>
               onPressed: blocked
                   ? null
                   : () => perform(() async {
-                      await api.acceptOffer(offer.id, mutationKey());
+                      try {
+                        await api.acceptOffer(offer.id, mutationKey());
+                      } on ApiException catch (e) {
+                        // Show what is really open now, and still say why.
+                        if (e.status == 409) await read();
+                        rethrow;
+                      }
                       await read();
                     }),
               child: const Text('قبول العرض'),
@@ -635,6 +669,7 @@ class _ConnectedRiderState extends State<ConnectedRider>
         const Text('آخر بيانات محفوظة • ممكن تكون قديمة'),
       const SizedBox(height: 12),
       SizedBox(
+        key: mapKey,
         height: 360,
         child: ClipRRect(
           borderRadius: BorderRadius.circular(20),
@@ -642,7 +677,6 @@ class _ConnectedRiderState extends State<ConnectedRider>
           child: IgnorePointer(
             ignoring: !panMap,
             child: FlutterMap(
-              key: ValueKey(route!.id),
               mapController: map,
               options: MapOptions(
                 initialCenter: point(

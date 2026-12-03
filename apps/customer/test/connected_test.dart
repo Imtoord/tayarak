@@ -116,6 +116,7 @@ void main() {
             {
               'id': 'order-1',
               'status': 'DELIVERED',
+              'createdAt': '2026-12-01T10:00:00.000Z',
               'isSandbox': true,
               'productsTotalPiasters': 101,
               'vendorOrderCount': 30,
@@ -129,6 +130,7 @@ void main() {
       await tester.pumpWidget(app(CustomerOrders(api: api)));
       await tester.pumpAndSettle();
       expect(find.text('تم التسليم'), findsOneWidget);
+      expect(find.text('1 ديسمبر 2026 • طلب رقم RDER-1'), findsOneWidget);
       await tester.tap(find.text('طلب إلغاء الطلب بالكامل'));
       await tester.pumpAndSettle();
       expect(find.textContaining('مش تأكيد استرداد فلوس'), findsOneWidget);

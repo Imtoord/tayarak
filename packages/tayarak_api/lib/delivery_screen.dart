@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:tayarak_api/tayarak_api.dart';
+import 'package:tayarak_api/ui.dart';
 
 String _deliveryNumber(int value) => value.toString().replaceAllMapped(
   RegExp(r'[0-9]'),
@@ -416,7 +417,7 @@ class _DeliveryEntryState extends State<DeliveryEntry> {
   Timer? timer;
   String? actor;
   int revision = 0, epoch = 0;
-  bool visible = false, opening = false;
+  bool visible = false, opening = false, failed = false;
   bool get active =>
       widget.api.authenticated &&
       widget.api.identity?.id == actor &&
@@ -451,15 +452,24 @@ class _DeliveryEntryState extends State<DeliveryEntry> {
     try {
       final c = await widget.api.deliveryCapabilities();
       if (mounted && active && current == epoch) {
-        setState(
-          () => visible =
+        setState(() {
+          failed = false;
+          visible =
               c.historyEnabled &&
               c.completionHistoryEnabled &&
-              (!widget.historyOnly || widget.api.identity?.role == 'RIDER'),
-        );
+              (!widget.historyOnly || widget.api.identity?.role == 'RIDER');
+        });
       }
-    } catch (_) {
-      if (mounted && current == epoch) setState(() => visible = false);
+    } catch (e) {
+      // Switched off means nothing to show. A lost connection must not hide
+      // the only way to record a delivery.
+      final off = e is ApiException && [401, 403, 404, 503].contains(e.status);
+      if (mounted && current == epoch) {
+        setState(() {
+          visible = false;
+          failed = !off;
+        });
+      }
     }
   }
 
@@ -506,7 +516,15 @@ class _DeliveryEntryState extends State<DeliveryEntry> {
   }
 
   @override
-  Widget build(BuildContext context) => !active || !visible
+  Widget build(BuildContext context) => active && failed && !widget.historyOnly
+      ? Notice(
+          'ماقدرناش نفتح خطوة التسليم. اتأكد من النت وجرّب تاني.',
+          action: OutlinedButton(
+            onPressed: load,
+            child: const Text('إعادة المحاولة'),
+          ),
+        )
+      : !active || !visible
       ? const SizedBox.shrink()
       : Padding(
           padding: const EdgeInsets.symmetric(vertical: 8),

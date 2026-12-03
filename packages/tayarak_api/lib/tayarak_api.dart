@@ -49,6 +49,32 @@ List<Json> objects(dynamic value) {
   return value.map(jsonObject).toList();
 }
 
+/// Short offers and quotes expire by the service's clock, not the phone's.
+Duration _clockOffset = Duration.zero;
+DateTime serviceNow() => DateTime.now().toUtc().add(_clockOffset);
+void _readClock(String? header) {
+  final parts = RegExp(
+    r'^\w{3}, (\d{2}) (\w{3}) (\d{4}) (\d{2}):(\d{2}):(\d{2}) GMT$',
+  ).firstMatch(header ?? '');
+  if (parts == null) return;
+  const months = 'JanFebMarAprMayJunJulAugSepOctNovDec';
+  final at = DateTime.utc(
+    int.parse(parts[3]!),
+    months.indexOf(parts[2]!) ~/ 3 + 1,
+    int.parse(parts[1]!),
+    int.parse(parts[4]!),
+    int.parse(parts[5]!),
+    int.parse(parts[6]!),
+  );
+  final offset = at.difference(DateTime.now().toUtc());
+  // The header has whole seconds, so a small difference means nothing.
+  _clockOffset = offset.inSeconds.abs() < 3 ? Duration.zero : offset;
+}
+
+/// Invisible direction marks are refused by the service, and copied amounts carry them.
+String plainMessage(String value) =>
+    value.replaceAll(RegExp('[\u202a-\u202e\u2066-\u2069]'), '').trim();
+
 String egp(int piasters) =>
     '\u2066${piasters ~/ 100}.${(piasters % 100).toString().padLeft(2, '0')}\u2069 ج.م';
 String mutationKey() => base64Url
@@ -132,6 +158,9 @@ class Cart {
   final List<CartLine> lines;
 }
 
+String orderCode(String id) =>
+    id.substring(max(0, id.length - 6)).toUpperCase();
+
 class OrderSummary {
   OrderSummary.fromJson(Json value)
     : id = text(value['id']),
@@ -139,11 +168,16 @@ class OrderSummary {
       sandbox = value['isSandbox'] == true,
       productsPiasters = integer(value['productsTotalPiasters']),
       vendors = integer(value['vendorOrderCount']),
+      createdAt = DateTime.parse(text(value['createdAt'])),
       cancellation = value['latestCancellation'] == null
           ? null
           : text(jsonObject(value['latestCancellation'])['status']);
   final String id, status;
+  final DateTime createdAt;
   final bool sandbox;
+
+  /// Enough to tell two similar orders apart on the phone or with support.
+  String get code => orderCode(id);
   final int productsPiasters, vendors;
   final String? cancellation;
 }
@@ -262,7 +296,7 @@ class RiderOffer {
   final String id, orderId;
   final DateTime expiresAt;
   int get remainingSeconds =>
-      max(0, expiresAt.difference(DateTime.now()).inSeconds);
+      max(0, expiresAt.difference(serviceNow()).inSeconds);
 }
 
 class RiderSelf {
@@ -495,6 +529,10 @@ class TayarakApi {
     }
     if (epoch != _generation) {
       throw const ApiException(401, 'الجلسة اتغيّرت. سجّل دخولك من جديد.');
+    }
+    _readClock(response.headers['date']);
+    if (response.statusCode == 401 && public) {
+      throw const ApiException(401, 'رقم الموبايل أو كلمة المرور غلط.');
     }
     if (response.statusCode == 401) {
       _clear();
