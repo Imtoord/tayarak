@@ -299,3 +299,16 @@ footer { padding-block: 12px; font-size: 13px; text-align: center; color: var(--
   .page-actions, .page-actions button { inline-size: 100%; }
 }
 @media (prefers-reduced-motion: reduce) { *, ::before, ::after { scroll-behavior: auto !important; animation: none !important; transition: none !important; } }
+
+/* Help requests */
+.thread { max-inline-size: 820px; margin-block: 12px; }
+.messages { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.messages li { justify-self: start; max-inline-size: min(100%, 560px); padding: 10px 14px; background: #f7f3f4; border: 1px solid var(--border); border-radius: 14px; }
+.messages li[data-side=staff] { justify-self: end; background: var(--red-soft); }
+.messages li[data-internal] { background: var(--warning-soft); border-style: dashed; }
+.messages p { white-space: pre-wrap; overflow-wrap: anywhere; color: var(--ink); }
+.messages time { font-size: 13px; color: var(--muted); }
+.preview { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere; }
+.chat, .chat form { display: grid; gap: 12px; }
+.notices { margin-block-start: 24px; }
+.panel + .filter-row, .branch-list.panel { margin-block-start: 16px; }

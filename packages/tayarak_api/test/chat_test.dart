@@ -9,7 +9,7 @@ import 'package:tayarak_api/chat_screen.dart';
 
 void main() {
   testWidgets(
-    'uncertain send retries the same key/text; history is literal and acknowledgement explicit',
+    'uncertain send retries the same key/text; history is literal and shown messages count as read',
     (tester) async {
       final keys = <String>[], sent = <String>[];
       var acknowledgements = 0, reads = 0;
@@ -83,23 +83,25 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.text('<script>synthetic</script>'), findsOneWidget);
-      expect(acknowledgements, 0);
+      expect(acknowledgements, 1);
       await tester.enterText(find.byType(TextField), 'رسالة تجريبية');
       await tester.ensureVisible(find.text('إرسال'));
       await tester.tap(find.text('إرسال'));
       await tester.pumpAndSettle();
-      expect(find.text('إعادة تأكيد نفس الرسالة'), findsOneWidget);
-      await tester.ensureVisible(find.text('إعادة تأكيد نفس الرسالة'));
-      await tester.tap(find.text('إعادة تأكيد نفس الرسالة'));
+      expect(find.text('ابعت نفس الرسالة تاني'), findsOneWidget);
+      await tester.ensureVisible(find.text('ابعت نفس الرسالة تاني'));
+      await tester.tap(find.text('ابعت نفس الرسالة تاني'));
       await tester.pumpAndSettle();
       expect(keys.length, 2);
       expect(keys[0], keys[1]);
       expect(sent[0], sent[1]);
       expect(reads, 2);
-      await tester.ensureVisible(find.text('تأكيد قراءة الرسائل المعروضة'));
-      await tester.tap(find.text('تأكيد قراءة الرسائل المعروضة'));
+      // Waiting for the next refresh never blocks or clears what is being typed.
+      await tester.enterText(find.byType(TextField), 'مسودة');
+      await tester.pump(const Duration(seconds: 16));
       await tester.pumpAndSettle();
-      expect(acknowledgements, 1);
+      expect(reads, 3);
+      expect(find.text('مسودة'), findsOneWidget);
       await tester.pumpWidget(const SizedBox());
       api.close();
     },

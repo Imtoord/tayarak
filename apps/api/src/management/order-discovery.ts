@@ -76,7 +76,7 @@ export class OrderDiscoveryService {
       // creation instant, then the suborder ID to break ties deterministically.
       orderBy: [{ order: { createdAt: 'desc' } }, { id: 'desc' }], take: query.limit + 1,
       select: {
-        id: true, branchId: true, status: true, version: true, itemTotalPiasters: true,
+        id: true, orderId: true, branchId: true, status: true, version: true, itemTotalPiasters: true,
         branch: { select: { label: true } },
         items: { orderBy: { id: 'asc' }, select: { id: true, productNameSnapshot: true, qty: true, unitPricePiasters: true, totalPiasters: true } },
         order: { select: { createdAt: true, status: true, isSandbox: true, currency: true,
@@ -84,7 +84,9 @@ export class OrderDiscoveryService {
         } },
       },
     });
-    return pageResult(rows.map(({ order, branch, ...row }) => ({ ...row, branchLabel: branch.label, createdAt: order.createdAt,
+    return pageResult(rows.map(({ order, branch, orderId, ...row }) => ({ ...row,
+      // The short number that the Rider and the customer also see. The shop never gets the whole id.
+      orderCode: orderId.slice(-6).toUpperCase(), branchLabel: branch.label, createdAt: order.createdAt,
       masterStatus: order.status, isSandbox: order.isSandbox, currency: order.currency, cancellationRequested: order._count.cancellations > 0,
     })), query, 'vendor-orders');
   }

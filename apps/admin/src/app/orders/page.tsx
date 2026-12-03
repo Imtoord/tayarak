@@ -5,6 +5,7 @@ import RecoveryStatus from '../recovery-status';
 import SessionGate from '../session-gate';
 import { shopsText } from '../settlements.mjs';
 import { Badge, Empty, Icon, PageHead, Skeleton } from '../ui';
+import { orderCode } from '../payments.mjs';
 import { useRecovery } from '../use-recovery';
 import { egp, type WebSession } from '../web-session.mjs';
 
@@ -24,7 +25,7 @@ function Orders({ session, expired }: { session: WebSession; expired: () => void
   return <><PageHead title="كل طلبات مناطقك" actions={<button disabled={desk.busy} onClick={() => read(() => load(status))}><Icon name="refresh" />تحديث</button>}>الصفحة دي للمتابعة. التوزيع من العمليات، والإلغاء والمرتجعات من القسم بتاعهم.</PageHead>
     <div className="portal-controls"><label>حالة الطلب<select value={status} disabled={desk.busy} onChange={event => { const next = event.target.value; setStatus(next); read(() => load(next)); }}><option value="">كل الحالات</option>{Object.entries(orderStates).map(([value, state]) => <option key={value} value={value}>{state.label}</option>)}</select></label></div>
     <RecoveryStatus {...desk} />{!rows && desk.busy && <Skeleton />}{rows && !rows.length && <Empty title="مفيش طلبات هنا" />}
-    <div className="case-grid">{rows?.map(row => { const state = orderStates[row.status], opened = detail?.id === row.id ? detail : null; return <article className="case-card" key={row.id}><header><div><h3>طلب من {shopsText(row.vendorOrderCount)}</h3><p>{cairo.format(new Date(row.createdAt))}</p></div><Badge tone={state.tone}>{state.label}</Badge></header>
+    <div className="case-grid">{rows?.map(row => { const state = orderStates[row.status], opened = detail?.id === row.id ? detail : null; return <article className="case-card" key={row.id}><header><div><h3>طلب {orderCode(row.id)}</h3><p>{shopsText(row.vendorOrderCount)} • {cairo.format(new Date(row.createdAt))}</p></div><Badge tone={state.tone}>{state.label}</Badge></header>
       <p className="case-total"><span>قيمة المنتجات</span><bdi>{egp(row.productsTotalPiasters)}</bdi></p><p className="small-note">{paymentLabels[row.paymentMethod] ?? 'طريقة دفع محتاجة مراجعة'}{row.chosenVehicleType && ` • ${vehicleKinds[row.chosenVehicleType]}`}</p>
       {opened && opened.deliveryFeePiasters !== null && <p className="case-total"><span>رسوم التوصيل</span><bdi>{egp(opened.deliveryFeePiasters)}</bdi></p>}
       {opened && <ul className="branch-list">{opened.vendorOrders.map(child => <li key={child.id}><div><strong>{child.branchLabel}</strong><span>{child.items.map(item => `${item.productNameSnapshot} × ${item.qty}`).join('، ')}</span></div><Badge>{branchStates[child.status] ?? child.status}</Badge><bdi>{egp(child.itemTotalPiasters)}</bdi></li>)}</ul>}

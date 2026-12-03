@@ -6,6 +6,7 @@ import 'package:tayarak_api/notifications_screen.dart';
 import 'package:tayarak_api/chat_screen.dart';
 import 'package:tayarak_api/rider_custody_screen.dart';
 import 'package:tayarak_api/returns_screen.dart';
+import 'package:tayarak_api/support_screen.dart';
 import 'package:tayarak_api/settlements_screen.dart';
 import 'package:tayarak_api/ui.dart';
 
@@ -433,6 +434,12 @@ class _ConnectedRiderState extends State<ConnectedRider>
       title: api.identity!.name,
       subtitle: 'الاسم والموبايل وكلمة المرور',
       onTap: busy ? null : () => open(() => AccountScreen(api: api)),
+    ),
+    LinkTile(
+      icon: Icons.support_agent,
+      title: 'المساعدة',
+      subtitle: 'اكتب لطيارك وتابع الرد',
+      onTap: busy ? null : () => open(() => SupportScreen(api: api)),
     ),
     LinkTile(
       icon: Icons.assignment_return_outlined,
@@ -990,9 +997,12 @@ class _ConnectedRiderState extends State<ConnectedRider>
                 title: Text(
                   '${stop.kind == 'PICKUP' ? 'استلام' : 'تسليم'} • ${stop.title ?? 'محطة ${index + 1}'}',
                 ),
-                subtitle: stop.address?.isNotEmpty == true
-                    ? Text(stop.address!)
-                    : null,
+                subtitle: Text(
+                  [
+                    if (stop.address?.isNotEmpty == true) stop.address!,
+                    'طلب رقم ${orderCode(stop.orderId)}',
+                  ].join('\n'),
+                ),
                 trailing: Icon(
                   stop.kind == 'PICKUP'
                       ? Icons.storefront
@@ -1004,20 +1014,26 @@ class _ConnectedRiderState extends State<ConnectedRider>
         ),
       ),
       if (route!.sandbox)
-        for (final (index, id)
-            in stops.map((stop) => stop.orderId).toSet().indexed)
+        for (final id in stops.map((stop) => stop.orderId).toSet()) ...[
           LinkTile(
             icon: Icons.chat_bubble_outline,
-            title: 'محادثة العميل • طلب ${index + 1}',
+            title: 'محادثة العميل • طلب ${orderCode(id)}',
             onTap: () => open(
               () => ChatScreen(
                 api: api,
                 orderId: id,
                 channel: 'rider',
-                title: 'محادثة العميل • طلب ${index + 1}',
+                title: 'محادثة العميل • طلب ${orderCode(id)}',
               ),
             ),
           ),
+          LinkTile(
+            icon: Icons.support_agent,
+            title: 'مشكلة في طلب ${orderCode(id)}؟ كلّم طيارك',
+            onTap: () =>
+                open(() => SupportRequestScreen(api: api, orderId: id)),
+          ),
+        ],
     ];
   }
 

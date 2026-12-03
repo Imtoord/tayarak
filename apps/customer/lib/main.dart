@@ -3,6 +3,7 @@ import 'dart:ui' as ui;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:tayarak_api/returns_screen.dart';
+import 'package:tayarak_api/support_screen.dart';
 import 'package:tayarak_api/tayarak_api.dart';
 import 'package:tayarak_api/ui.dart';
 
@@ -620,6 +621,18 @@ class _CustomerHomeState extends State<CustomerHome> {
         else ...[
           if (api.authenticated)
             LinkTile(
+              icon: Icons.support_agent,
+              title: 'كلّم طيارك',
+              subtitle: 'اكتب مشكلتك وتابع الرد',
+              onTap: () => Navigator.push(
+                context,
+                MaterialPageRoute<void>(
+                  builder: (_) => SupportScreen(api: api),
+                ),
+              ),
+            ),
+          if (api.authenticated)
+            LinkTile(
               icon: Icons.assignment_return_outlined,
               title: 'المرتجعات والبلاغات',
               subtitle: 'تابع رد المحل والإدارة',
@@ -646,10 +659,11 @@ class _CustomerHomeState extends State<CustomerHome> {
                 children: [Text(topic.$2)],
               ),
             ),
-          const Notice(
-            'خدمة العملاء المباشرة لسه مش متاحة في النسخة التجريبية.',
-            tone: Tone.info,
-          ),
+          if (!api.authenticated)
+            const Notice(
+              'سجّل دخولك علشان تكتب لطيارك وتتابع الرد.',
+              tone: Tone.info,
+            ),
         ],
       ],
     );

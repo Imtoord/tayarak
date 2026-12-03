@@ -1,0 +1,58 @@
+import { orderStates } from './management.mjs';
+import { ApiError } from './web-session.mjs';
+
+export const topics = { LATE: 'الطلب متأخر', ITEMS: 'مشكلة في المنتجات', PAYMENT: 'الفلوس والدفع', DELIVERY: 'التوصيل أو المندوب', SHOP: 'مشكلة مع محل', ACCOUNT: 'الحساب', OTHER: 'حاجة تانية' };
+export const askers = { CUSTOMER: 'عميل', RIDER: 'مندوب', MERCHANT: 'محل' };
+export const shopStates = { PENDING: 'لسه ماردش', ACCEPTED: 'قبل الطلب', PREPARING: 'بيجهّز', READY: 'جاهز', PICKED_UP: 'مع المندوب', DELIVERED: 'اتسلم', RETURN_REQUESTED: 'راجع للمحل', RETURNED: 'رجع', CANCELLED: 'اتلغى', DISPUTED: 'نزاع' };
+const states = ['OPEN', 'WAITING', 'RESOLVED'];
+const bad = () => { throw new ApiError(502, 'استجابة غير صالحة من الخدمة.'); };
+const id = value => typeof value === 'string' && /^[A-Za-z0-9_-]{1,64}$/.test(value) ? value : bad();
+const day = value => Number.isFinite(Date.parse(value)) ? value : bad();
+const count = value => Number.isSafeInteger(value) && value >= 0 ? value : bad();
+const words = value => typeof value === 'string' ? value : bad();
+
+function ticket(row) {
+  if (!row) bad();
+  id(row.id); words(row.code); words(row.preview); count(row.version); day(row.lastMessageAt); day(row.createdAt);
+  if (!Object.hasOwn(topics, row.topic) || !states.includes(row.status)) bad();
+  return row;
+}
+export function parseTickets(page) {
+  if (!page || !Array.isArray(page.items)) bad();
+  return { items: page.items.map(ticket), nextBefore: page.nextBefore ?? null, openCount: page.openCount ?? 0 };
+}
+export function parseThread(row) {
+  ticket(row);
+  if (!Array.isArray(row.messages)) bad();
+  for (const message of row.messages) { id(message.id); words(message.body); day(message.createdAt); if (typeof message.fromStaff !== 'boolean' || typeof message.mine !== 'boolean') bad(); }
+  return row;
+}
+export function parseFound(page) {
+  if (!Array.isArray(page?.items)) bad();
+  for (const row of page.items) { id(row.id); words(row.code); words(row.customerName); count(row.shopCount); day(row.createdAt); if (!Object.hasOwn(orderStates, row.status)) bad(); }
+  return page.items;
+}
+export function parseOrderFacts(row) {
+  if (!row || !Array.isArray(row.shops) || !Array.isArray(row.tickets) || !Object.hasOwn(orderStates, row.status)) bad();
+  id(row.id); words(row.customerName); count(row.productsTotalPiasters); count(row.deliveryFeePiasters); day(row.createdAt);
+  for (const shop of row.shops) { id(shop.id); words(shop.name); count(shop.itemTotalPiasters); if (!Array.isArray(shop.items)) bad(); }
+  return row;
+}
+/** The same state reads differently for the team and for the person who asked. */
+export function ticketState(row, desk) {
+  if (row.status === 'RESOLVED') return { label: 'اتقفل', tone: 'neutral' };
+  if (desk) return row.status === 'OPEN' ? { label: 'مستني ردنا', tone: 'danger' } : { label: 'مستنيين رده', tone: 'info' };
+  return row.status === 'OPEN' ? { label: 'مستني رد طيارك', tone: 'info' } : { label: row.unread ? 'رد جديد' : 'طيارك رد عليك', tone: row.unread ? 'danger' : 'warning' };
+}
+/** One line an agent can read out to the caller. */
+export function orderAnswer(row) {
+  if (row.cancellation && row.status !== 'CANCELLED') return 'في طلب إلغاء بيتراجع. مفيش قرار لحد دلوقتي.';
+  const waiting = row.shops.filter(shop => ['PENDING', 'ACCEPTED', 'PREPARING'].includes(shop.status)).map(shop => shop.name).join('، ');
+  if (row.status === 'DELIVERED') return 'الطلب اتسلم.';
+  if (row.status === 'CANCELLED') return 'الطلب اتلغى.';
+  if (row.status === 'OUT_FOR_DELIVERY') return `الطلب في الطريق للعميل${row.riderName ? ` مع ${row.riderName}` : ''}.`;
+  if (row.riderName) return waiting ? `المندوب ${row.riderName} قبل الطلب. لسه بيجهّز: ${waiting}.` : `المندوب ${row.riderName} بيجمع الطلب من المحلات.`;
+  return waiting ? `لسه مفيش مندوب. مستنيين المحلات: ${waiting}.` : 'المحلات جاهزة، ولسه مفيش مندوب قبل الطلب.';
+}
+export const plain = value => value.replace(/[‪-‮⁦-⁩]/g, '').trim();
+export const moment = value => new Intl.DateTimeFormat('ar-EG', { timeZone: 'Africa/Cairo', dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value));

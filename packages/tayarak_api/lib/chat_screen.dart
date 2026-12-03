@@ -4,7 +4,8 @@ import 'package:material_ui/material_ui.dart';
 
 import 'tayarak_api.dart';
 
-/// Explicit sandbox conversation. No background work or persistent drafts.
+/// A conversation about one order. It refreshes only while it is open and in
+/// front, and keeps no drafts.
 class ChatScreen extends StatefulWidget {
   const ChatScreen({
     super.key,
@@ -26,11 +27,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   String? error, pendingKey, pendingText;
   int? before;
   int unread = 0;
-  bool busy = false,
-      closed = true,
-      allowed = false,
-      polling = false,
-      foreground = true;
+  bool busy = false, closed = true, allowed = false, foreground = true;
   @override
   void initState() {
     super.initState();
@@ -50,25 +47,28 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   void didChangeAppLifecycleState(AppLifecycleState state) {
     foreground = state == AppLifecycleState.resumed;
     timer?.cancel();
-    if (foreground && polling) unawaited(load());
+    if (foreground) unawaited(load(quiet: true));
   }
 
   void schedule() {
     timer?.cancel();
-    if (mounted && foreground && polling) {
+    if (mounted && foreground) {
       timer = Timer(
         Duration(seconds: error == null ? 15 : 60),
-        () => unawaited(load()),
+        () => unawaited(load(quiet: true)),
       );
     }
   }
 
-  Future<void> load({bool older = false}) async {
-    if (!mounted || busy) return;
-    setState(() {
-      busy = true;
-      error = null;
-    });
+  Future<void> load({bool older = false, bool quiet = false}) async {
+    if (!mounted || busy) return schedule();
+    // A background refresh must not disturb somebody who is typing.
+    if (!quiet) {
+      setState(() {
+        busy = true;
+        error = null;
+      });
+    }
     try {
       final page = await widget.api.chatHistory(
         widget.orderId,
@@ -83,7 +83,17 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         closed = page['closed'] == true;
         allowed = page['isSandbox'] == true;
         unread = integer(page['unreadCount']);
+        error = null;
       });
+      // What is on the screen has been seen.
+      if (unread > 0 && foreground && messages.isNotEmpty) {
+        await widget.api.readChat(
+          widget.orderId,
+          widget.channel,
+          integer(messages.last['sequence']),
+        );
+        unread = 0;
+      }
     } on ApiException catch (e) {
       if (mounted) {
         setState(() {
@@ -104,9 +114,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       }
     } finally {
       if (mounted) {
-        setState(() {
-          busy = false;
-        });
+        if (!quiet) setState(() => busy = false);
         schedule();
       }
     }
@@ -203,43 +211,6 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     if (mounted && pendingKey == null) await load();
   }
 
-  Future<void> acknowledge() async {
-    if (busy || messages.isEmpty || !allowed) return;
-    setState(() {
-      busy = true;
-      error = null;
-    });
-    try {
-      await widget.api.readChat(
-        widget.orderId,
-        widget.channel,
-        integer(messages.last['sequence']),
-      );
-      if (mounted) {
-        setState(() {
-          unread = 0;
-        });
-      }
-    } on ApiException catch (e) {
-      if (mounted) {
-        setState(() {
-          error = e.message;
-          if ([401, 403, 404, 503].contains(e.status)) {
-            messages = [];
-            allowed = false;
-            closed = true;
-          }
-        });
-      }
-    } finally {
-      if (mounted) {
-        setState(() {
-          busy = false;
-        });
-      }
-    }
-  }
-
   Future<void> safety(Future<void> Function() action) async {
     if (busy) {
       return;
@@ -298,18 +269,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         const Text(
           'متبعتش بيانات طبية أو أرقام بطاقات. الرسايل مش إثبات دفع أو تسليم.',
         ),
-        SwitchListTile(
-          title: const Text('تحديث كل ١٥ ثانية والشاشة مفتوحة'),
-          value: polling,
-          onChanged: (value) {
-            setState(() {
-              polling = value;
-            });
-            schedule();
-          },
-        ),
         if (busy) const LinearProgressIndicator(),
-        if (allowed) Text('رسائل غير مقروءة: $unread'),
         if (allowed)
           Wrap(
             children: [
@@ -323,7 +283,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                           true,
                         ),
                       ),
-                child: const Text('حظر الإرسال في المحادثة'),
+                child: const Text('وقّف الرسايل'),
               ),
               TextButton(
                 onPressed: busy
@@ -335,7 +295,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                           false,
                         ),
                       ),
-                child: const Text('إلغاء حظري للمحادثة'),
+                child: const Text('رجّع الرسايل'),
               ),
             ],
           ),
@@ -350,8 +310,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
             onPressed: busy ? null : () => load(older: true),
             child: const Text('رسائل أقدم'),
           ),
-        if (messages.isEmpty && !busy && allowed)
-          const Text('لسه مفيش رسائل في المحادثة.'),
+        if (messages.isEmpty && !busy && allowed) const Text('لسه مفيش رسايل.'),
         for (final row in messages)
           Card(
             color: row['mine'] == true ? const Color(0xffffeded) : null,
@@ -376,20 +335,15 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                       child: const Text('الإبلاغ عن الرسالة'),
                     ),
                   Text(
-                    'توقيت القاهرة: ${text(row['createdAtCairo'])}',
+                    text(row['createdAtCairo']),
                     style: const TextStyle(fontSize: 11),
                   ),
                 ],
               ),
             ),
           ),
-        if (allowed && messages.isNotEmpty)
-          TextButton(
-            onPressed: busy ? null : acknowledge,
-            child: const Text('تأكيد قراءة الرسائل المعروضة'),
-          ),
         if (allowed && closed)
-          const Text('المحادثة مقفولة للإرسال. ده مش قرار استرداد أو تسوية.'),
+          const Text('المحادثة مقفولة دلوقتي. لو محتاج حاجة، كلّم المساعدة.'),
         if (allowed && !closed) ...[
           TextField(
             controller: draft,
@@ -401,14 +355,10 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           ),
           FilledButton(
             onPressed: busy ? null : send,
-            child: Text(
-              pendingKey == null ? 'إرسال' : 'إعادة تأكيد نفس الرسالة',
-            ),
+            child: Text(pendingKey == null ? 'إرسال' : 'ابعت نفس الرسالة تاني'),
           ),
           if (pendingKey != null)
-            const Text(
-              'استنى نتيجة نفس الرسالة قبل كتابة رسالة جديدة. النص مش محفوظ بعد قفل الشاشة.',
-            ),
+            const Text('مش متأكدين إن الرسالة وصلت. ابعتها تاني ومش هتتكرر.'),
         ],
       ],
     ),

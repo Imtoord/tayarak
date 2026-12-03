@@ -14,8 +14,9 @@ const screens = [
   { href: '/overview', label: 'نظرة عامة', icon: 'overview', roles: staff },
   { href: '/operations', label: 'العمليات والتوزيع', icon: 'dispatch', roles: staff },
   { href: '/orders', label: 'الطلبات', icon: 'orders', roles: staff },
+  { href: '/support', label: 'خدمة العملاء', icon: 'chat', roles: [...staff, 'SUPPORT'] },
   { href: '/recovery', label: 'الإلغاءات والمرتجعات', icon: 'returns', roles: [...staff, 'SUPPORT'] },
-  { href: '/support', label: 'بلاغات المحادثات', icon: 'chat', roles: [...staff, 'SUPPORT'] },
+  { href: '/support/reports', label: 'بلاغات المحادثات', icon: 'shield', roles: [...staff, 'SUPPORT'] },
   { href: '/finance', label: 'المراجعة المحاسبية', icon: 'ledger', roles: [...staff, 'FINANCE'] },
   { href: '/finance/payments', label: 'تأكيد المدفوعات', icon: 'shield', roles: [...staff, 'FINANCE'] },
   { href: '/finance/settlements', label: 'تسويات المندوبين', icon: 'settle', roles: [...staff, 'FINANCE'] },
@@ -28,6 +29,7 @@ const screens = [
   { href: '/catalog', label: 'المنتجات', icon: 'box', roles: [...staff, 'MERCHANT'] },
   { href: '/merchant/returns', label: 'مرتجعات الفروع', icon: 'returns', roles: ['MERCHANT'] },
   { href: '/merchant/statement', label: 'كشف البضاعة', icon: 'ledger', roles: ['MERCHANT'] },
+  { href: '/merchant/help', label: 'المساعدة', icon: 'chat', roles: ['MERCHANT'] },
 ];
 const portalRoles = ['ADMIN', 'SUPER_ADMIN', 'SUPPORT', 'FINANCE', 'MERCHANT'];
 

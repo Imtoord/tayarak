@@ -87,6 +87,13 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
   };
   Future<void> open(Json row) async {
     final id = text(row['orderId']);
+    if (row['read'] != true) {
+      // Opening it is reading it. A failure here must not hide the order.
+      try {
+        await widget.api.readNotification(text(row['id']));
+      } on ApiException catch (_) {}
+      if (!mounted) return;
+    }
     switch (resource(row)) {
       case 'ORDER':
         await widget.onOrder!(context, id);
@@ -127,14 +134,14 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
         if (busy) const LinearProgressIndicator(semanticsLabel: 'جاري التحديث'),
         if (error != null) Notice(error!),
         if (rows.isNotEmpty)
-          Text(
-            'غير مقروء في الصفحات المعروضة: ${rows.where((row) => row['read'] != true).length}',
-            style: const TextStyle(color: tayarakMuted),
-          ),
+          Text(switch (rows.where((row) => row['read'] != true).length) {
+            0 => 'قريت كل الإشعارات',
+            final count => 'إشعارات جديدة: $count',
+          }, style: const TextStyle(color: tayarakMuted)),
         if (rows.isEmpty && !busy && error == null)
           const EmptyState(
             icon: Icons.notifications_none_rounded,
-            title: 'مفيش إشعارات ظاهرة ليك دلوقتي.',
+            title: 'مفيش إشعارات دلوقتي',
             message: 'أي تحديث على طلباتك هيظهر هنا.',
           ),
         for (final row in rows) card(row),
@@ -143,13 +150,6 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
             onPressed: busy ? null : () => load(older: true),
             child: const Text('إشعارات أقدم'),
           ),
-        const Padding(
-          padding: EdgeInsets.only(top: 12),
-          child: Text(
-            'تحديثات طلباتك جوه التطبيق.',
-            style: TextStyle(color: tayarakMuted, fontSize: 13),
-          ),
-        ),
       ],
     ),
   );
@@ -180,7 +180,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                 ),
                 const SizedBox(width: 8),
                 StatusChip(
-                  read ? 'مقروء' : 'غير مقروء',
+                  read ? 'اتقرا' : 'جديد',
                   tone: read ? Tone.neutral : Tone.danger,
                 ),
               ],
@@ -196,14 +196,12 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                             await widget.api.readNotification(text(row['id']));
                             if (mounted) setState(() => row['read'] = true);
                           }),
-                    child: const Text('تعليم الإشعار كمقروء'),
+                    child: const Text('قريته'),
                   ),
                 TextButton(
                   onPressed: busy || !canOpen(row) ? null : () => open(row),
                   child: Text(
-                    row['kind'] == 'CHAT_MESSAGE'
-                        ? 'فتح المحادثة المصرح بيها'
-                        : 'فتح تحديث الطلب المصرح بيه',
+                    row['kind'] == 'CHAT_MESSAGE' ? 'افتح المحادثة' : 'افتح',
                   ),
                 ),
               ],

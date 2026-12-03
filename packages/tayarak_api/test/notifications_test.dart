@@ -76,15 +76,15 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('تحديث تجريبي آمن'), findsOneWidget);
       expect(read, false);
-      await tester.tap(find.text('تعليم الإشعار كمقروء'));
+      await tester.tap(find.text('قريته'));
       await tester.pumpAndSettle();
       expect(read, true);
-      expect(find.text('مقروء'), findsOneWidget);
+      expect(find.text('اتقرا'), findsOneWidget);
       revoked = true;
       await tester.tap(find.byTooltip('تحديث الإشعارات'));
       await tester.pumpAndSettle();
       expect(find.text('تحديث تجريبي آمن'), findsNothing);
-      expect(find.text('فتح المحادثة المصرح بيها'), findsNothing);
+      expect(find.text('افتح المحادثة'), findsNothing);
       await tester.pumpWidget(const SizedBox());
       api.close();
     },
@@ -167,10 +167,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      final actions = find.widgetWithText(
-        TextButton,
-        'فتح تحديث الطلب المصرح بيه',
-      );
+      final actions = find.widgetWithText(TextButton, 'افتح');
       expect(actions, findsNWidgets(2));
       expect(tester.widget<TextButton>(actions.last).onPressed, isNull);
       await tester.tap(actions.first);
@@ -208,6 +205,9 @@ void main() {
               'role': 'RIDER',
             });
           }
+          if (request.url.path.endsWith('/offer-notice/read')) {
+            return json({'read': true});
+          }
           expect(request.url.path, '/api/notifications');
           return json({
             'items': [
@@ -244,7 +244,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      await tester.tap(find.text('فتح تحديث الطلب المصرح بيه'));
+      await tester.tap(find.text('افتح'));
       await tester.pumpAndSettle();
       expect(opened, 'opaque-order');
       expect(

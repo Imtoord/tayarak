@@ -101,8 +101,8 @@ ThemeData tayarakTheme() {
   );
 }
 
-/// A calendar day in Egypt, with its winter (+2) and summer (+3) time.
-String cairoDay(DateTime instant) {
+/// The clock in Egypt, with its winter (+2) and summer (+3) time.
+DateTime cairoClock(DateTime instant) {
   final utc = instant.toUtc();
   DateTime lastWeekday(int month, int weekday) {
     var day = DateTime.utc(utc.year, month + 1, 0);
@@ -119,7 +119,11 @@ String cairoDay(DateTime instant) {
   ).subtract(const Duration(hours: 2));
   final end = lastWeekday(10, DateTime.thursday).add(const Duration(hours: 21));
   final summer = !utc.isBefore(start) && utc.isBefore(end);
-  final local = utc.add(Duration(hours: summer ? 3 : 2));
+  return utc.add(Duration(hours: summer ? 3 : 2));
+}
+
+String cairoDay(DateTime instant) {
+  final local = cairoClock(instant);
   const months = [
     'يناير',
     'فبراير',
@@ -135,6 +139,13 @@ String cairoDay(DateTime instant) {
     'ديسمبر',
   ];
   return '${local.day} ${months[local.month - 1]} ${local.year}';
+}
+
+/// The day and the time, the way people say them.
+String cairoMoment(DateTime instant) {
+  final local = cairoClock(instant),
+      hour = local.hour % 12 == 0 ? 12 : local.hour % 12;
+  return '${cairoDay(instant)}، $hour:${local.minute.toString().padLeft(2, '0')} ${local.hour < 12 ? 'ص' : 'م'}';
 }
 
 enum Tone { neutral, info, success, warning, danger }
