@@ -1,0 +1,163 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:material_ui/material_ui.dart';
+import 'package:tayarak_api/tayarak_api.dart';
+import 'package:tayarak_customer/customer_addresses.dart';
+import 'package:tayarak_customer/customer_quote_preview.dart';
+import 'package:tayarak_customer/customer_search.dart';
+
+import 'customer_quote_preview_test.dart' show apiFor, quote, reply;
+
+Json address(String id, String label) => {
+  'id': id,
+  'label': label,
+  'details': 'شارع تجريبي 5',
+  'latitude': 27.01,
+  'longitude': 31.01,
+  'version': 2,
+};
+
+Future<void> show(WidgetTester t, Widget screen) async {
+  t.view.physicalSize = const Size(390, 2200);
+  t.view.devicePixelRatio = 1;
+  addTearDown(t.view.reset);
+  await t.pumpWidget(
+    MaterialApp(
+      locale: const Locale('ar'),
+      supportedLocales: const [Locale('ar')],
+      localizationsDelegates: GlobalMaterialLocalizations.delegates,
+      home: screen,
+    ),
+  );
+  await t.pumpAndSettle();
+}
+
+void main() {
+  testWidgets('a lost answer never saves the same address twice', (t) async {
+    final rows = <Json>[], keys = <String>[], sent = <Json>[];
+    final api = await apiFor((r) async {
+      if (r.method == 'DELETE') {
+        rows.clear();
+        return reply({'removed': true});
+      }
+      if (r.method == 'GET') return reply({'items': rows});
+      keys.add(r.headers['Idempotency-Key']!);
+      sent.add(jsonDecode(r.body) as Json);
+      if (keys.length == 1) return reply({}, 500);
+      rows.add(address('a1', 'البيت'));
+      return reply({'id': 'a1', 'version': 0}, 201);
+    }, preview: false);
+    await show(t, CustomerAddresses(api: api));
+    await t.tap(find.text('ضيف عنوان'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('حفظ العنوان'));
+    await t.pumpAndSettle();
+    expect(find.text('الخانة دي مطلوبة'), findsNWidgets(2));
+    await t.enterText(find.byType(TextFormField).first, ' البيت ');
+    await t.enterText(find.byType(TextFormField).last, 'شارع تجريبي 5');
+    await t.tap(find.text('نقطة تجريبية ب'));
+    for (var i = 0; i < 2; i++) {
+      await t.tap(find.text('حفظ العنوان'));
+      await t.pumpAndSettle();
+    }
+    expect(keys.toSet(), hasLength(1));
+    expect(sent.last, {
+      'label': 'البيت',
+      'details': 'شارع تجريبي 5',
+      'latitude': 27.01,
+      'longitude': 31.01,
+    });
+    expect(find.text('البيت'), findsOneWidget);
+    await t.tap(find.byTooltip('مسح البيت'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('امسح العنوان'));
+    await t.pumpAndSettle();
+    expect(find.text('لسه مفيش عناوين'), findsOneWidget);
+    await t.pumpWidget(const SizedBox());
+    api.close();
+  });
+
+  testWidgets(
+    'checkout uses the chosen address and asks again after a change',
+    (t) async {
+      Json? sent;
+      final api = await apiFor((r) async {
+        sent = jsonDecode(r.body) as Json;
+        return reply(quote());
+      }, addresses: [address('a1', 'الشغل'), address('a2', 'البيت')]);
+      await show(t, CustomerQuotePreview(api: api));
+      expect(find.text('نقطة تجريبية أ'), findsNothing);
+      await t.tap(find.byType(CheckboxListTile));
+      await t.pumpAndSettle();
+      await t.tap(find.text('البيت'));
+      await t.pumpAndSettle();
+      expect(
+        t.widget<CheckboxListTile>(find.byType(CheckboxListTile)).value,
+        false,
+      );
+      await t.tap(find.byType(CheckboxListTile));
+      await t.pumpAndSettle();
+      await t.tap(find.text('احسب سعر التوصيل'));
+      await t.pumpAndSettle();
+      expect(sent!['destinationText'], 'البيت • شارع تجريبي 5');
+      expect(sent!['destinationLat'], 27.01);
+      await t.pumpWidget(const SizedBox());
+      api.close();
+    },
+  );
+
+  testWidgets('search waits for typing to stop and ignores a late answer', (
+    t,
+  ) async {
+    final asked = <String>[], slow = Completer<http.Response>();
+    Json hit(String name) => {
+      'shops': <Json>[],
+      'products': [
+        {
+          'id': 'p-$name',
+          'name': name,
+          'pricePiasters': 1250,
+          'imageId': null,
+          'branch': {
+            'id': 'b1',
+            'label': 'الفرع',
+            'vendor': {'name': 'مخبز', 'category': 'BAKERY'},
+          },
+        },
+      ],
+    };
+    final api = await apiFor((r) async {
+      final words = r.url.queryParameters['q']!;
+      expect(r.url.queryParameters['regionId'], 'region-1');
+      asked.add(words);
+      if (words == 'عي') return slow.future;
+      return reply(
+        words == 'مفيش' ? {'shops': [], 'products': []} : hit('عيش بلدي'),
+      );
+    });
+    await show(t, CustomerSearch(api: api));
+    await t.enterText(find.byType(TextField), 'ع');
+    await t.pump(const Duration(milliseconds: 400));
+    expect(asked, isEmpty);
+    await t.enterText(find.byType(TextField), 'عي');
+    await t.pump(const Duration(milliseconds: 400));
+    await t.enterText(find.byType(TextField), 'عيش');
+    await t.pump(const Duration(milliseconds: 400));
+    await t.pumpAndSettle();
+    expect(asked, ['عي', 'عيش']);
+    expect(find.text('عيش بلدي'), findsOneWidget);
+    slow.complete(reply(hit('نتيجة قديمة')));
+    await t.pumpAndSettle();
+    expect(find.text('نتيجة قديمة'), findsNothing);
+    expect(find.text('عيش بلدي'), findsOneWidget);
+    await t.enterText(find.byType(TextField), 'مفيش');
+    await t.pump(const Duration(milliseconds: 400));
+    await t.pumpAndSettle();
+    expect(find.text('مالقيناش حاجة بالاسم ده'), findsOneWidget);
+    await t.pumpWidget(const SizedBox());
+    api.close();
+  });
+}
