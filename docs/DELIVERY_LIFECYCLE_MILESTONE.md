@@ -1,3 +1,5 @@
+> **Historical document, kept as evidence. It does not describe the current `main`. The current state is in [CURRENT_STATE.md](CURRENT_STATE.md).**
+
 # Delivery lifecycle and integration milestone
 
 Owner priority update received2026-12-01: finish the synthetic delivery lifecycle, then its complete integrated QA milestone, then audit the pending stack from its earliest unmerged dependency. Unrelated returns/settlement/dashboard/provider features wait until this delivery milestone is complete, except necessary integrity prerequisites. No real operations, paid use, CI bypass, automatic merge or deployment.

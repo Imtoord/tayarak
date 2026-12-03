@@ -1,3 +1,5 @@
+> **Historical snapshot from before PR #80. Every PR it lists is in `main` now, so its merge sequence no longer applies. The audit of the merged code is in [AUDIT_2026-12.md](AUDIT_2026-12.md) and the cleanup steps are in [PR_CLEANUP_PLAN.md](PR_CLEANUP_PLAN.md).**
+
 # Delivery stack review and conditional owner integration plan
 
 Dated snapshot: 2026-12-01. Main: `3ba1d55c3314c418be307af68eb17352b65b5c4c`. Scope: the 44 open PRs #30–#73 before publication of this audit child. This is an **in-progress audit**, not approval to merge, deploy or enable financial operations. The local synthetic delivery milestone is verified; the master assignment and per-file security review remain incomplete.

@@ -1,3 +1,5 @@
+> **Historical. Phase plans and first prompts are kept as a record only. Current work is in [docs/CURRENT_STATE.md](docs/CURRENT_STATE.md).**
+
 # Copy/paste first message to Codex
 
 ## First task (Phase 1)

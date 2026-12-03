@@ -1,6 +1,6 @@
-# طيارك | Tayarak — Codex Starter Repository
+# طيارك | Tayarak
 
-**Status:** Latest verified main `3ba1d55` includes owner-merged PR10–29 after Phases1–3, A1/A2 and B1/B2. PR30 onward contain stacked review work for sandbox finance, custody, connected clients and local verification; see the [durable execution tracker](docs/AUTONOMOUS_EXECUTION.md) and [exact current machine state](docs/AUTONOMOUS_EXECUTION_STATE.json). These increments do not mean the master plan is complete. Live checkout, real transfers, real device GPS and production rollout remain disabled.
+**Status:** a complete simulation, not a launched product. `main` has the customer and Rider apps and the Arabic portal for shops, support, finance and administration, all running offline with synthetic data. Real checkout, transfers, text messages, GPS and production hosting are off. [docs/CURRENT_STATE.md](docs/CURRENT_STATE.md) says what is merged and what is in progress.
 
 An Egyptian hyperlocal platform starting in **one configurable markaz** (not hard-coded to a particular city), designed to expand to more centers. One customer checkout may include items from **any number of vendors**: restaurants, pharmacies, groceries, bakeries, and others.
 
@@ -50,38 +50,14 @@ Windows PowerShell: `Copy-Item .env.example .env`; use `corepack pnpm` if PATH s
 Optional Docker: set `POSTGRES_PASSWORD` locally before `docker compose up -d postgres`; see the database guide for test database creation and existing-port conflicts. Never commit `.env`.
 
 ## Read these before coding
-1. `AGENTS.md` — Codex project rules.
-2. `docs/PRODUCT.md` — user-facing scope and business rules.
-3. `docs/ARCHITECTURE.md` and `docs/DOMAIN_MODEL.md` — module boundaries and proposed data model.
-4. `docs/WORKFLOWS.md` — delivery, COD settlement, cancellation, returns.
-5. `PLANS.md` and `PROMPTS.md` — the exact next Codex task and acceptance criteria.
+1. `CLAUDE.md`: how to work in this repository. `AGENTS.md`: the domain rules.
+2. `docs/CURRENT_STATE.md`: the current state, and which documents are history.
+3. `docs/PRODUCT.md`, `docs/ARCHITECTURE.md`, `docs/DOMAIN_MODEL.md`, `docs/WORKFLOWS.md`: scope, modules and flows.
 
 ## Validation
 `pnpm test` includes pricing/settlement unit tests and real PostgreSQL/HTTP integration suites for Phases 1–3. Tests cover 1/4/30 vendors, authentication/ownership, inventory races, immutable snapshots, order discovery, cancellation, all vehicle types, routing failures, shared routes, capacity/cash/detour limits, offer expiry and concurrent acceptance. Routing is explicitly mocked, not represented as live integration. Missing test database configuration is an error. Normal startup never enables sandbox checkout. See the phase results documents for commands actually run.
 
-## Publishing to GitHub (owner: Imtoord)
-1. Create a **private** empty GitHub repository, e.g. `tayarak` (avoid the "initialize README" option).
-2. Unzip this starter, open terminal inside its folder, run:
-
-```bash
-git init
-git add .
-git commit -m "chore: initialize multi-service delivery foundation"
-git branch -M main
-git remote add origin https://github.com/Imtoord/tayarak.git
-git push -u origin main
-```
-
-3. Open the repository in Codex. Paste the **first task** from `PROMPTS.md`.
-
 **Do not put real credentials or customer records in Git.**
 
 ## What is intentionally NOT ready
-- Authentication and server-side authorization exist; phone verification, recovery and MFA remain unimplemented. Separate [connected clients](docs/CONNECTED_CLIENTS.md) now read scoped operational APIs; the public map remains synthetic.
-- No merchant, rider or customer app ready for live orders.
-- Interactive synthetic maps exist; no real-client location tracking or payment integrations are enabled.
-- No refunds or direct merchant transfers are executable in this starter.
-- Example tariff prices are **not** real approved prices.
-
-## Resume the current master assignment
-Read `docs/AUTONOMOUS_EXECUTION_STATE.json`, verify actual Git/main/PR state, then follow `docs/AUTONOMOUS_EXECUTION.md`. Phases 1–3 and A1/A2/B1/B2a/B2b are merged; do not restart the historical Phase 1 prompt. Continue the first unfinished unblocked increment with tests and reviewable PRs.
+See [docs/PRELAUNCH_ACCEPTANCE.md](docs/PRELAUNCH_ACCEPTANCE.md). In short: no real orders, payments, refunds, text messages, push messages or GPS, no pharmacy orders, and example prices are **not** approved prices.

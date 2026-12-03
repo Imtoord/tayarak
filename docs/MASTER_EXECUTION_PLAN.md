@@ -1,6 +1,8 @@
+> **Historical document, kept as evidence. It does not describe the current `main`. The current state is in [CURRENT_STATE.md](CURRENT_STATE.md).**
+
 # Master execution status
 
-Current verified main: `3ba1d55` includes PRs #1–#3, #5–#9 and #10–#29. PR30 onward remain stacked review increments; continue remaining C–G through [autonomous tracker](AUTONOMOUS_EXECUTION.md); older base/test statements below are historical, not current pending-merge claims.
+Current verified main: `3ba1d55` includes PRs #1–#3, #5–#9 and #10–#29. PR30 onward remain stacked review increments; continue remaining C–G through [autonomous tracker](archive/AUTONOMOUS_EXECUTION_2026-12-01.md); older base/test statements below are historical, not current pending-merge claims.
 
 D3i adds [owned synthetic independent Rider pickup storage](SANDBOX_PICKUP_ACK_STORAGE.md) with immutable v2 event and atomic vendor/master/remaining-route/Rider effects. All canonical funding, exact original independent actors/accepted assignment, current versions, complete shared cargo and cancellation/history gates remain. Forward32/33 are additive; no ACK HTTP command or ordinary/public pickup is enabled. Legacy v1 Rider readiness returns409 after final current scope if ACK history exists, instead of false no-custody flags. Scoped command/history/client integration is next; actual returns/refunds/delivery/settlements and launch review remain pending.
 

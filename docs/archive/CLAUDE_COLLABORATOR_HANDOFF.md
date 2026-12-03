@@ -1,3 +1,5 @@
+> **Historical document, kept as evidence. It does not describe the current `main`. The current state is in [../CURRENT_STATE.md](../CURRENT_STATE.md).**
+
 # Tayarak — Claude Collaborator Handoff & Frontend Mission
 
 > Prepared 2026-12-02 for a new developer using Claude Code. **Read this together with root `CLAUDE.md`, `AGENTS.md`, `PLANS.md`, `README.md`, `docs/TAYARAK_CODEX_MASTER_PROMPT.md`, `docs/AUTONOMOUS_EXECUTION_STATE.json` and `docs/DELIVERY_STACK_REVIEW.md`.** This is an onboarding snapshot, **not** authorization to activate production features. Confirm live GitHub state before coding.
