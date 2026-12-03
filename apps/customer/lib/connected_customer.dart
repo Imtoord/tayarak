@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:tayarak_api/delivery_screen.dart';
 
+import 'customer_addresses.dart';
 import 'customer_quote_preview.dart';
 
 import 'package:tayarak_api/account_screens.dart';
@@ -241,6 +242,16 @@ class _CustomerAccountState extends State<CustomerAccount> with ApiWork {
           icon: Icons.notifications_outlined,
           title: 'إشعارات الطلبات',
           onTap: () => openNotifications(context, widget.api),
+        ),
+        LinkTile(
+          icon: Icons.place_outlined,
+          title: 'عناويني',
+          onTap: () => Navigator.push(
+            context,
+            MaterialPageRoute<void>(
+              builder: (_) => CustomerAddresses(api: widget.api),
+            ),
+          ),
         ),
         LinkTile(
           icon: Icons.manage_accounts_outlined,
@@ -518,7 +529,15 @@ class _CustomerMarketState extends State<CustomerMarket> with ApiWork {
 }
 
 class CustomerProducts extends StatefulWidget {
-  const CustomerProducts({super.key, required this.api, required this.branch});
+  const CustomerProducts({
+    super.key,
+    required this.api,
+    required this.branch,
+    this.product,
+  });
+
+  /// Opens on this product, when it was chosen in a search.
+  final Product? product;
   final TayarakApi api;
   final Branch branch;
   @override
@@ -532,7 +551,12 @@ class _CustomerProductsState extends State<CustomerProducts> with ApiWork {
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) => load());
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      await load();
+      if (mounted && error == null && widget.product != null) {
+        await showProduct(widget.product!);
+      }
+    });
   }
 
   Future<void> load() => work(() async {

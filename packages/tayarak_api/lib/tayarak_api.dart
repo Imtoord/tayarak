@@ -9,6 +9,7 @@ part 'customer_quote.dart';
 part 'customer_checkout.dart';
 part 'custody.dart';
 part 'delivery.dart';
+part 'discovery.dart';
 part 'returns.dart';
 part 'settlements.dart';
 part 'support.dart';

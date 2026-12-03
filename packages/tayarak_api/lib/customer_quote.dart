@@ -63,28 +63,31 @@ class SandboxQuoteCapabilities {
   late final List<QuoteVehicle> online;
 }
 
-// Explicit fixture choices. No GPS, address collection or real service coverage.
-enum SyntheticQuoteDestination {
+// Points on the demo map. No GPS or real service coverage.
+enum SyntheticQuoteDestination implements DeliveryPlace {
   first('نقطة تجريبية أ', 27.008, 31.008),
   second('نقطة تجريبية ب', 27.01, 31.01);
 
   const SyntheticQuoteDestination(this.label, this.latitude, this.longitude);
   final String label;
+  @override
   final double latitude, longitude;
+  @override
+  String get text => '$label • عنوان مصطنع للتجربة فقط';
 }
 
 class SandboxQuoteCommand {
   SandboxQuoteCommand({
     required int cartVersion,
     required this.vehicle,
-    required SyntheticQuoteDestination destination,
+    required DeliveryPlace destination,
     required this.goodsPiasters,
     required this.vendorCount,
   }) : key = mutationKey(),
        body = Map.unmodifiable({
          'cartVersion': integer(cartVersion),
          'vehicleType': vehicle.code,
-         'destinationText': '${destination.label} • عنوان مصطنع للتجربة فقط',
+         'destinationText': destination.text,
          'destinationLat': destination.latitude,
          'destinationLng': destination.longitude,
          'locationConsent': true,

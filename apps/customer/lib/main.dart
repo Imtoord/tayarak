@@ -8,6 +8,7 @@ import 'package:tayarak_api/tayarak_api.dart';
 import 'package:tayarak_api/ui.dart';
 
 import 'connected_customer.dart';
+import 'customer_search.dart';
 
 const brandRed = tayarakRed;
 const ink = tayarakInk;
@@ -162,6 +163,18 @@ class _CustomerHomeState extends State<CustomerHome> {
     if (mounted) setState(() => region = name);
   }
 
+  /// A returning customer sees their own region, not a request to choose one.
+  Future<void> loadRegion() async {
+    if (!api.authenticated || region != _noRegion) return;
+    try {
+      final id = (await api.cart()).regionId;
+      if (id == null) return;
+      final areas = await api.regions();
+      final name = areas.where((area) => area.id == id).firstOrNull?.name;
+      if (name != null && api.authenticated) setRegion(name);
+    } on ApiException catch (_) {}
+  }
+
   void details(String title, String message, {bool login = false}) =>
       showModalBottomSheet<void>(
         context: context,
@@ -271,7 +284,10 @@ class _CustomerHomeState extends State<CustomerHome> {
           ),
     bottomNavigationBar: _HomeBar(
       selected: tab,
-      onSelected: (index) => setState(() => tab = index),
+      onSelected: (index) {
+        setState(() => tab = index);
+        if (index == 2) loadRegion();
+      },
     ),
   );
 
@@ -465,10 +481,21 @@ class _CustomerHomeState extends State<CustomerHome> {
   );
 
   Widget searchField() => TextField(
+    // Signed-in customers search shops and products. Others filter the sections.
+    readOnly: api.authenticated,
+    onTap: api.authenticated
+        ? () => Navigator.push<void>(
+            context,
+            MaterialPageRoute(
+              builder: (_) =>
+                  CustomerSearch(api: api, onRegionSelected: setRegion),
+            ),
+          )
+        : null,
     onChanged: (value) => setState(() => query = value),
     textInputAction: TextInputAction.search,
     decoration: InputDecoration(
-      hintText: 'ابحث عن قسم…',
+      hintText: api.authenticated ? 'ابحث عن محل أو منتج…' : 'ابحث عن قسم…',
       prefixIcon: const Icon(Icons.search_rounded, size: 28),
       fillColor: const Color(0xFFF1EFF6),
       enabledBorder: OutlineInputBorder(

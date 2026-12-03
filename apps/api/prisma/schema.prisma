@@ -181,6 +181,7 @@ model User {
   supportOpened SupportTicket[] @relation("SupportOpener")
   supportAssigned SupportTicket[] @relation("SupportAssignee")
   supportMessages SupportMessage[]
+  addresses CustomerAddress[]
   fundingClaims SandboxFundingClaim[] @relation("ClaimSubmitter")
   fundingClaimEvents SandboxFundingClaimEvent[]
   fundingAcknowledgements SandboxFundingAcknowledgement[]
@@ -208,6 +209,21 @@ model User {
   createdAt DateTime @default(now()) @db.Timestamptz(3)
   updatedAt DateTime @updatedAt @db.Timestamptz(3)
   @@index([role, id])
+}
+
+/// Orders copy the text, so changing or removing an address never rewrites an order.
+model CustomerAddress {
+  id String @id @default(cuid())
+  customerId String
+  customer User @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  label String
+  details String
+  latitude Decimal @db.Decimal(10, 7)
+  longitude Decimal @db.Decimal(10, 7)
+  version Int @default(0)
+  lastUsedAt DateTime @default(now()) @db.Timestamptz(3)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  @@index([customerId, lastUsedAt, id])
 }
 
 enum SupportTopic {

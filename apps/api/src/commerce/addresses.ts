@@ -1,0 +1,86 @@
+import { BadRequestException, Body, ConflictException, Controller, Delete, Get, Injectable, NotFoundException, Param, Patch, Post, Query, Req } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
+import { PrismaService } from '../database/prisma.service';
+import { AuthRequest, Principal } from '../identity/identity';
+import { Mutations } from '../management/mutations';
+import { coordinate, integer, object, text } from '../validation';
+import { activeBranch, customer, shownImage } from './access';
+
+const limit = 10, view = { id: true, label: true, details: true, latitude: true, longitude: true, version: true } satisfies Prisma.CustomerAddressSelect;
+const show = (row: Prisma.CustomerAddressGetPayload<{ select: typeof view }>) => ({ ...row, latitude: Number(row.latitude), longitude: Number(row.longitude) });
+const fields = ['label', 'details', 'latitude', 'longitude'];
+const read = (input: Record<string, unknown>) => ({ label: text(input.label, 'label', 40), details: text(input.details, 'details', 400), latitude: coordinate(input.latitude, 'latitude', 90), longitude: coordinate(input.longitude, 'longitude', 180) });
+
+/** Only the customer reads these. An order keeps its own copy of the text, so a later change never rewrites history. */
+@Injectable()
+export class CustomerAddresses {
+  constructor(private readonly db: PrismaService, private readonly mutations: Mutations) {}
+  async list(user: Principal) {
+    customer(user);
+    return { items: (await this.db.customerAddress.findMany({ where: { customerId: user.id }, orderBy: [{ lastUsedAt: 'desc' }, { id: 'desc' }], take: limit, select: view })).map(show) };
+  }
+  async create(user: Principal, key: unknown, body: unknown) {
+    customer(user); const data = read(object(body, fields));
+    return this.mutations.run(user, key, 'address:create', body, async tx => {
+      if (await tx.customerAddress.count({ where: { customerId: user.id } }) >= limit) throw new ConflictException('Remove an address first');
+      // Only the id, so that a removed address leaves no copy in the stored answer.
+      return tx.customerAddress.create({ data: { ...data, customerId: user.id }, select: { id: true, version: true } });
+    });
+  }
+  async update(user: Principal, rawId: string, key: unknown, body: unknown) {
+    customer(user);
+    const id = text(rawId, 'addressId', 64), input = object(body, [...fields, 'expectedVersion']), version = integer(input.expectedVersion, 'expectedVersion'), data = read(input);
+    return this.mutations.run(user, key, `address:${id}:update`, body, async tx => {
+      const changed = await tx.customerAddress.updateMany({ where: { id, version, customerId: user.id }, data: { ...data, version: { increment: 1 } } });
+      if (!changed.count) { if (await tx.customerAddress.count({ where: { id, customerId: user.id } })) throw new ConflictException('Address changed; refresh'); throw new NotFoundException(); }
+      return { id, version: version + 1 };
+    });
+  }
+  /** The address of the last order comes first next time. */
+  async used(user: Principal, rawId: string) {
+    customer(user);
+    if (!(await this.db.customerAddress.updateMany({ where: { id: text(rawId, 'addressId', 64), customerId: user.id }, data: { lastUsedAt: new Date() } })).count) throw new NotFoundException();
+    return { used: true };
+  }
+  async remove(user: Principal, rawId: string) {
+    customer(user);
+    await this.db.customerAddress.deleteMany({ where: { id: text(rawId, 'addressId', 64), customerId: user.id } });
+    return { removed: true };
+  }
+}
+
+type Hit = { id: string; branchId: string; name: string; pricePiasters: number };
+@Injectable()
+export class CatalogSearch {
+  constructor(private readonly db: PrismaService) {}
+  /** Shops and products of one region that a customer could order now. */
+  async find(user: Principal, query: unknown) {
+    customer(user);
+    const input = object(query, ['regionId', 'q']), regionId = text(input.regionId, 'regionId', 64), q = text(input.q, 'q', 60);
+    if (q.length < 2) throw new BadRequestException('Type two letters or more');
+    const pattern = `%${q.replace(/[\\%_]/g, '\\$&')}%`, starts = pattern.slice(1);
+    const sellable = { ...activeBranch, regionId, products: { some: { isApproved: true, isAvailable: true, stockQuantity: { gt: 0 } } } } satisfies Prisma.VendorBranchWhereInput;
+    const branchSelect = { id: true, regionId: true, label: true, vendor: { select: { id: true, name: true, category: true } } } satisfies Prisma.VendorBranchSelect;
+    const shopIds = (await this.db.$queryRaw<{ id: string }[]>`SELECT b.id FROM "VendorBranch" b JOIN "Vendor" v ON v.id=b."vendorId" WHERE b."regionId"=${regionId} AND b."isActive" AND v."isActive" AND (tayarak_search_form(v.name) LIKE tayarak_search_form(${pattern}) OR tayarak_search_form(b.label) LIKE tayarak_search_form(${pattern})) ORDER BY b.id LIMIT 20`).map(row => row.id);
+    const hits = await this.db.$queryRaw<Hit[]>`SELECT p.id,p."branchId",p.name,p."pricePiasters" FROM "Product" p JOIN "VendorBranch" b ON b.id=p."branchId" JOIN "Vendor" v ON v.id=b."vendorId" JOIN "Region" r ON r.id=b."regionId"
+      WHERE b."regionId"=${regionId} AND r."isActive" AND b."isActive" AND v."isActive" AND v.category<>'PHARMACY' AND p."isApproved" AND p."isAvailable" AND p."stockQuantity">0 AND tayarak_search_form(p.name) LIKE tayarak_search_form(${pattern})
+      ORDER BY tayarak_search_form(p.name) LIKE tayarak_search_form(${starts}) DESC, p."pricePiasters", p.id LIMIT 40`;
+    const [shops, branches, pictures] = await Promise.all([
+      this.db.vendorBranch.findMany({ where: { AND: [sellable, { id: { in: shopIds } }] }, select: branchSelect, orderBy: { id: 'asc' } }),
+      this.db.vendorBranch.findMany({ where: { id: { in: hits.map(row => row.branchId) } }, select: branchSelect }),
+      this.db.product.findMany({ where: { id: { in: hits.map(row => row.id) } }, select: { id: true, images: shownImage } }),
+    ]);
+    return { shops, products: hits.map(row => ({ ...row, imageId: pictures.find(p => p.id === row.id)?.images[0]?.id ?? null, branch: branches.find(b => b.id === row.branchId) })) };
+  }
+}
+
+@Controller('api')
+export class AddressController {
+  constructor(private readonly addresses: CustomerAddresses, private readonly search: CatalogSearch) {}
+  @Get('customer/addresses') list(@Req() r: AuthRequest) { return this.addresses.list(r.principal); }
+  @Post('customer/addresses') create(@Req() r: AuthRequest, @Body() b: unknown) { return this.addresses.create(r.principal, r.headers['idempotency-key'], b); }
+  @Patch('customer/addresses/:id') update(@Req() r: AuthRequest, @Param('id') id: string, @Body() b: unknown) { return this.addresses.update(r.principal, id, r.headers['idempotency-key'], b); }
+  @Post('customer/addresses/:id/used') used(@Req() r: AuthRequest, @Param('id') id: string) { return this.addresses.used(r.principal, id); }
+  @Delete('customer/addresses/:id') remove(@Req() r: AuthRequest, @Param('id') id: string) { return this.addresses.remove(r.principal, id); }
+  @Get('catalog/search') find(@Req() r: AuthRequest, @Query() q: unknown) { return this.search.find(r.principal, q); }
+}

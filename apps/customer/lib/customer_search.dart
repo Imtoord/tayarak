@@ -1,0 +1,225 @@
+import 'dart:async';
+
+import 'package:material_ui/material_ui.dart';
+import 'package:tayarak_api/tayarak_api.dart';
+import 'package:tayarak_api/ui.dart';
+
+import 'connected_customer.dart';
+
+/// Shops and products of the customer's own region, as they type.
+class CustomerSearch extends StatefulWidget {
+  const CustomerSearch({super.key, required this.api, this.onRegionSelected});
+  final TayarakApi api;
+  final ValueChanged<String>? onRegionSelected;
+  @override
+  State<CustomerSearch> createState() => _CustomerSearchState();
+}
+
+class _CustomerSearchState extends State<CustomerSearch> {
+  final query = TextEditingController();
+  Timer? wait;
+  String? region, error;
+  CatalogResult? result;
+  bool busy = true;
+  int turn = 0;
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => prepare());
+  }
+
+  @override
+  void dispose() {
+    wait?.cancel();
+    query.dispose();
+    super.dispose();
+  }
+
+  /// Only the newest answer is shown, however slowly the older ones arrive.
+  Future<void> work(
+    Future<void> Function(bool Function() newest) action,
+  ) async {
+    final mine = ++turn;
+    bool newest() => mounted && mine == turn;
+    setState(() {
+      busy = true;
+      error = null;
+    });
+    try {
+      await action(newest);
+    } on ApiException catch (e) {
+      if (newest()) {
+        setState(() {
+          error = e.message;
+          result = null;
+        });
+      }
+    } catch (_) {
+      if (newest()) setState(() => error = 'حصلت مشكلة. جرّب تاني.');
+    } finally {
+      if (newest()) setState(() => busy = false);
+    }
+  }
+
+  Future<void> prepare() => work((newest) async {
+    final cart = await widget.api.cart();
+    if (newest()) setState(() => region = cart.regionId);
+  });
+  void typed(String _) {
+    wait?.cancel();
+    wait = Timer(const Duration(milliseconds: 350), search);
+  }
+
+  Future<void> search() async {
+    wait?.cancel();
+    final words = plainMessage(query.text);
+    if (region == null) return;
+    if (words.length < 2) {
+      turn++;
+      setState(() {
+        result = null;
+        busy = false;
+        error = null;
+      });
+      return;
+    }
+    await work((newest) async {
+      final next = await widget.api.searchCatalog(region!, words);
+      if (newest()) setState(() => result = next);
+    });
+  }
+
+  Future<void> open(Branch branch, [Product? product]) => Navigator.push<void>(
+    context,
+    MaterialPageRoute(
+      builder: (_) =>
+          CustomerProducts(api: widget.api, branch: branch, product: product),
+    ),
+  );
+  Future<void> chooseRegion() async {
+    await Navigator.push<void>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => CustomerMarket(
+          api: widget.api,
+          onRegionSelected: widget.onRegionSelected,
+        ),
+      ),
+    );
+    if (mounted) {
+      await prepare();
+      await search();
+    }
+  }
+
+  Widget title(String value) => Padding(
+    padding: const EdgeInsets.only(top: 18, bottom: 4),
+    child: Semantics(
+      header: true,
+      child: Text(
+        value,
+        style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w900),
+      ),
+    ),
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    final found = result;
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('البحث'),
+        actions: [cartButton(context, widget.api)],
+      ),
+      body: !widget.api.authenticated
+          ? sessionLost(context)
+          : PageBody(
+              children: [
+                if (region == null && !busy && error == null)
+                  EmptyState(
+                    icon: Icons.map_outlined,
+                    title: 'اختار منطقتك الأول',
+                    message: 'علشان نبحث في المحلات اللي بتوصل لحد عندك.',
+                    action: FilledButton(
+                      onPressed: chooseRegion,
+                      child: const Text('اختار المنطقة'),
+                    ),
+                  )
+                else
+                  TextField(
+                    controller: query,
+                    autofocus: true,
+                    maxLength: 60,
+                    onChanged: typed,
+                    onSubmitted: (_) => search(),
+                    textInputAction: TextInputAction.search,
+                    decoration: const InputDecoration(
+                      labelText: 'ابحث عن محل أو منتج',
+                      prefixIcon: Icon(Icons.search_rounded),
+                      counterText: '',
+                    ),
+                  ),
+                if (busy)
+                  const LinearProgressIndicator(semanticsLabel: 'جاري البحث'),
+                if (error != null)
+                  Notice(
+                    error!,
+                    action: OutlinedButton(
+                      onPressed: region == null ? prepare : search,
+                      child: const Text('جرّب تاني'),
+                    ),
+                  ),
+                if (found != null &&
+                    found.shops.isEmpty &&
+                    found.products.isEmpty)
+                  const EmptyState(
+                    icon: Icons.search_off_rounded,
+                    title: 'مالقيناش حاجة بالاسم ده',
+                    message: 'جرّب كلمة أقصر أو اسم تاني.',
+                  ),
+                if (found?.products.isNotEmpty ?? false) title('المنتجات'),
+                for (final hit in found?.products ?? <CatalogHit>[])
+                  Card(
+                    clipBehavior: Clip.antiAlias,
+                    child: ListTile(
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 6,
+                      ),
+                      leading: SizedBox.square(
+                        dimension: 56,
+                        child: ProductPicture(
+                          api: widget.api,
+                          imageId: hit.product.imageId,
+                          name: hit.product.name,
+                        ),
+                      ),
+                      title: Text(
+                        hit.product.name,
+                        style: const TextStyle(fontWeight: FontWeight.w700),
+                      ),
+                      subtitle: Text(hit.branch.vendorName),
+                      trailing: Text(
+                        egp(hit.product.piasters),
+                        style: const TextStyle(
+                          color: tayarakDeepRed,
+                          fontSize: 14,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                      onTap: () => open(hit.branch, hit.product),
+                    ),
+                  ),
+                if (found?.shops.isNotEmpty ?? false) title('المحلات'),
+                for (final shop in found?.shops ?? <Branch>[])
+                  LinkTile(
+                    icon: categoryIcon(shop.category),
+                    title: shop.vendorName,
+                    subtitle: shop.label == shop.vendorName ? null : shop.label,
+                    onTap: () => open(shop),
+                  ),
+              ],
+            ),
+    );
+  }
+}

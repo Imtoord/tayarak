@@ -36,6 +36,8 @@ Future<TayarakApi> apiFor(
   Future<http.Response> Function(http.Request) handler, {
   bool enabled = true,
   bool funded = false,
+  List<Json>? addresses,
+  bool preview = true,
 }) async {
   final api = TayarakApi(
     base: Uri.parse('https://synthetic.example/api/'),
@@ -75,6 +77,16 @@ Future<TayarakApi> apiFor(
             },
           ],
         });
+      }
+      // A problem with saved addresses never blocks an order.
+      if (addresses != null && r.url.path.endsWith('/addresses')) {
+        return reply({'items': addresses});
+      }
+      if (addresses == null &&
+          r.method == 'GET' &&
+          r.url.path.endsWith('/addresses') &&
+          preview) {
+        return reply({}, 503);
       }
       if (r.url.path.endsWith('capabilities')) {
         return reply({

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 import 'package:tayarak_api/tayarak_api.dart';
 
+import 'customer_addresses.dart';
 import 'customer_checkout_review.dart';
 
 class CustomerQuotePreview extends StatefulWidget {
@@ -18,7 +19,8 @@ class _CustomerQuotePreviewState extends State<CustomerQuotePreview> {
   SandboxQuoteCommand? pending;
   Cart? cart;
   QuoteVehicle? vehicle;
-  SyntheticQuoteDestination destination = SyntheticQuoteDestination.first;
+  List<CustomerAddress> addresses = [];
+  DeliveryPlace destination = SyntheticQuoteDestination.first;
   bool agreed = false, busy = false, openingFunding = false;
   String? error;
   late int revision;
@@ -113,13 +115,58 @@ class _CustomerQuotePreviewState extends State<CustomerQuotePreview> {
       if (next.enabled && next.cartVersion != nextCart.version) {
         throw const ApiException(409, 'السلة اتغيّرت. حدّثها الأول.');
       }
+      // Saved addresses are a convenience: the order can go on without them.
+      var saved = <CustomerAddress>[];
+      try {
+        saved = await api.addresses();
+      } on ApiException catch (_) {}
+      if (!mounted || widget.api != api || revision != epoch || !current) {
+        return;
+      }
       setState(() {
+        keepAddresses(saved);
         cart = nextCart;
         capabilities = next;
         vehicle = next.online.firstOrNull ?? next.vehicles.firstOrNull;
       });
     });
   }
+
+  /// Keeps the choice if it still exists; otherwise the last one used.
+  void keepAddresses(List<CustomerAddress> saved, [String? preferred]) {
+    final chosen =
+        preferred ??
+        switch (destination) {
+          CustomerAddress(:final id) => id,
+          _ => null,
+        };
+    addresses = saved;
+    destination =
+        saved.where((row) => row.id == chosen).firstOrNull ??
+        saved.firstOrNull ??
+        (destination is SyntheticQuoteDestination
+            ? destination
+            : SyntheticQuoteDestination.first);
+  }
+
+  Future<void> addAddress() async {
+    final id = await Navigator.push<String>(
+      context,
+      MaterialPageRoute(builder: (_) => AddressForm(api: widget.api)),
+    );
+    if (id == null || !mounted) return;
+    await work(() async {
+      final saved = await widget.api.addresses();
+      if (mounted) choose(() => keepAddresses(saved, id));
+    });
+  }
+
+  /// Another place needs another price and a new consent.
+  void choose(VoidCallback change) => setState(() {
+    change();
+    quote = null;
+    agreed = false;
+  });
 
   Future<void> request() async {
     if (pending == null &&
@@ -178,6 +225,10 @@ class _CustomerQuotePreviewState extends State<CustomerQuotePreview> {
       openingFunding = false;
     });
     if (created != null) {
+      if (destination case CustomerAddress(:final id)) {
+        // The order exists already, so a failure here changes nothing.
+        unawaited(api.addressUsed(id).catchError((Object _) {}));
+      }
       Navigator.of(context).pop(created);
     } else {
       await refresh();
@@ -291,26 +342,55 @@ class _CustomerQuotePreviewState extends State<CustomerQuotePreview> {
                           fontWeight: FontWeight.bold,
                         ),
                       ),
-                      const Text(
-                        'عناوين تجريبية. التطبيق مش بياخد موقع جهازك.',
-                      ),
-                      Wrap(
-                        spacing: 8,
-                        runSpacing: 8,
-                        children: [
-                          for (final point in SyntheticQuoteDestination.values)
-                            ChoiceChip(
-                              label: Text(point.label),
-                              selected: destination == point,
-                              onSelected: locked
-                                  ? null
-                                  : (_) => setState(() {
-                                      destination = point;
-                                      quote = null;
-                                      agreed = false;
-                                    }),
-                            ),
-                        ],
+                      if (addresses.isEmpty) ...[
+                        const Text('نقط تجريبية. التطبيق مش بياخد موقع جهازك.'),
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 8,
+                          children: [
+                            for (final point
+                                in SyntheticQuoteDestination.values)
+                              ChoiceChip(
+                                label: Text(point.label),
+                                selected: destination == point,
+                                onSelected: locked
+                                    ? null
+                                    : (_) => choose(() => destination = point),
+                              ),
+                          ],
+                        ),
+                      ] else
+                        RadioGroup<DeliveryPlace>(
+                          groupValue: destination,
+                          onChanged: (value) {
+                            if (!locked && value != null) {
+                              choose(() => destination = value);
+                            }
+                          },
+                          child: Column(
+                            children: [
+                              for (final address in addresses)
+                                Card(
+                                  clipBehavior: Clip.antiAlias,
+                                  child: RadioListTile<DeliveryPlace>(
+                                    value: address,
+                                    enabled: !locked,
+                                    title: Text(
+                                      address.label,
+                                      style: const TextStyle(
+                                        fontWeight: FontWeight.bold,
+                                      ),
+                                    ),
+                                    subtitle: Text(address.details),
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
+                      TextButton.icon(
+                        onPressed: locked ? null : addAddress,
+                        icon: const Icon(Icons.add_location_alt_outlined),
+                        label: const Text('ضيف عنوان'),
                       ),
                       const SizedBox(height: 20),
                       const Text(
