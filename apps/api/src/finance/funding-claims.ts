@@ -173,7 +173,7 @@ class FundingClaims {
    const {claim,intent,rider}=await this.fundingOpen(tx,user,id),ack=claim.acknowledgement;
    if(claim.events[0].version!==expected||!ack||event.occurredAt<intent.consent!.acceptedAt.toISOString())throw new ConflictException('Current exact merchant acknowledgement required');
    const payeeValid=claim.flow==='CUSTOMER_TO_PLATFORM'?!!await tx.user.findFirst({where:{id:ack.actorId,isActive:true,OR:[{role:'SUPER_ADMIN'},{role:{in:['FINANCE','ADMIN']},regions:{some:{regionId:intent.vendorOrder.order.regionId}}}]}}):claim.flow==='CUSTOMER_TO_RIDER'?ack.actorId===rider?.userId:!!await tx.user.findFirst({where:{id:ack.actorId,role:'MERCHANT',isActive:true,branches:{some:{branchId:claim.merchantBranchId}}}});
-   if(!payeeValid||[claim.payerUserId,ack.actorId].includes(user.id))throw new ConflictException('Independent current counterparties required');
+   if(!payeeValid||[claim.payerUserId,ack.actorId].includes(user.id)||(await this.activatedBy(tx,user,[claim.payerUserId,ack.actorId])).size)throw new ConflictException('Independent current counterparties required');
    if(claim.flow==='RIDER_TO_MERCHANT'){
     const policy=await tx.vehiclePolicy.findUnique({where:{regionId_vehicleType:{regionId:rider!.regionId,vehicleType:rider!.vehicleType}}});
     const active=await tx.dispatchAssignment.findMany({where:{active:true,route:{riderId:rider!.id}},select:{order:{select:{id:true,productsTotalPiasters:true}}}});
@@ -202,6 +202,11 @@ class FundingClaims {
    return response(transfer.id);
   }).catch(e=>{if(e instanceof Prisma.PrismaClientKnownRequestError&&(e.code==='P2004'||e.code==='P2010'&&e.meta?.code==='P0001'))throw new ConflictException('Financial context changed; refresh');throw e;});
  }
+ /** Whoever handed out an account's setup code could sign in as that person, so they cannot also be the independent one. */
+ private async activatedBy(db: Tx, user: Principal, ids: (string|null)[]) {
+  const rows = await db.auditLog.findMany({ where: { entityKind: 'User', entityId: { in: ids.filter(id => id !== null) }, action: 'ACCOUNT_SETUP_CODE_ISSUED', actorId: user.id }, select: { entityId: true }, distinct: ['entityId'] });
+  return new Set(rows.map(row => row.entityId));
+ }
  /** Every open payment of the region, so finance does not open orders one by one. */
  async waiting(user: Principal, rawRegion: unknown, rawBefore?: unknown) {
   assertSandboxFinance(); if (!['FINANCE','ADMIN','SUPER_ADMIN'].includes(user.role)) throw new ForbiddenException();
@@ -209,11 +214,12 @@ class FundingClaims {
   const allowed = async (db: Tx) => { if (!await db.region.findFirst({ where: { id: regionId, ...(user.role === 'SUPER_ADMIN' ? {} : { members: { some: { userId: user.id } } }) }, select: { id: true } })) throw new NotFoundException(); };
   await allowed(this.db);
   const where: Prisma.SandboxFundingClaimWhereInput = { events: { none: { state: { in: ['REJECTED','WITHDRAWN','CONFIRMED'] } } }, intent: { vendorOrder: { order: { regionId, isSandbox: true }, branch: { regionId } } } };
-  const cursor = before ? await this.db.sandboxFundingClaim.findFirst({ where: { AND: [where,{ id: before }] }, select: { id: true, createdAt: true } }) : null; if (before && !cursor) throw new NotFoundException();
+  const cursor = before ? await this.db.sandboxFundingClaim.findFirst({ where: { id: before, intent: where.intent }, select: { id: true, createdAt: true } }) : null; if (before && !cursor) throw new NotFoundException();
   const rows = await this.db.sandboxFundingClaim.findMany({ where: { AND: [where, cursor ? { OR: [{ createdAt: { gt: cursor.createdAt } },{ createdAt: cursor.createdAt, id: { gt: cursor.id } }] } : {}] }, orderBy: [{ createdAt: 'asc' },{ id: 'asc' }], take: 21,
    select: { ...claimSelect, payerUserId: true, acknowledgement: { select: { claimId: true, actorId: true } }, submittedBy: { select: { displayName: true } }, intent: { select: { vendorOrder: { select: { orderId: true, branch: { select: { label: true, vendor: { select: { name: true } } } } } } } } } });
+  const mine = await this.activatedBy(this.db,user,rows.flatMap(row => [row.payerUserId,row.acknowledgement?.actorId ?? null]));
   await allowed(this.db);
-  return { items: rows.slice(0,20).map(row => ({ ...dto(row,user), orderId: row.intent.vendorOrder.orderId, shop: row.intent.vendorOrder.branch.vendor.name === row.intent.vendorOrder.branch.label ? row.intent.vendorOrder.branch.label : `${row.intent.vendorOrder.branch.vendor.name} • ${row.intent.vendorOrder.branch.label}`, paidBy: row.submittedBy.displayName, canConfirm: !!row.acknowledgement && ![row.payerUserId,row.acknowledgement.actorId].includes(user.id) })), nextBefore: rows.length > 20 ? rows[19].id : null, simulatedProvider: this.simulator(), isSandbox: true };
+  return { items: rows.slice(0,20).map(row => ({ ...dto(row,user), orderId: row.intent.vendorOrder.orderId, shop: row.intent.vendorOrder.branch.vendor.name === row.intent.vendorOrder.branch.label ? row.intent.vendorOrder.branch.label : `${row.intent.vendorOrder.branch.vendor.name} • ${row.intent.vendorOrder.branch.label}`, paidBy: row.submittedBy.displayName, canConfirm: !!row.acknowledgement && ![row.payerUserId,row.acknowledgement.actorId].some(id => id === user.id || id !== null && mine.has(id)) })), nextBefore: rows.length > 20 ? rows[19].id : null, simulatedProvider: this.simulator(), isSandbox: true };
  }
  private simulator() { return process.env.FINANCE_SANDBOX_WRITES_ENABLED === 'true' && process.env.FINANCE_SANDBOX_MOCK_PROVIDER_ENABLED === 'true' && /^[a-f0-9]{64}$/.test(process.env.FINANCE_SANDBOX_MOCK_HMAC_KEY ?? ''); }
  /** Plays the missing payment company in the offline demo: it signs the event that `confirm` then checks like any other.

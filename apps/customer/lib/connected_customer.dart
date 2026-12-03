@@ -53,15 +53,17 @@ IconData categoryIcon(String category) => switch (category) {
   'PHARMACY' => Icons.local_pharmacy_outlined,
   _ => Icons.storefront_outlined,
 };
-Widget amountRow(String label, int piasters, {bool strong = false}) => Row(
+
+/// The amount moves to its own line when the text is large.
+Widget amountRow(String label, int piasters, {bool strong = false}) => Wrap(
+  alignment: WrapAlignment.spaceBetween,
+  spacing: 12,
   children: [
-    Expanded(
-      child: Text(
-        label,
-        style: TextStyle(
-          fontSize: strong ? 18 : 14.5,
-          fontWeight: strong ? FontWeight.w900 : FontWeight.w600,
-        ),
+    Text(
+      label,
+      style: TextStyle(
+        fontSize: strong ? 18 : 14.5,
+        fontWeight: strong ? FontWeight.w900 : FontWeight.w600,
       ),
     ),
     Text(

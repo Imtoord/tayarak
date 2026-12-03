@@ -31,6 +31,17 @@ export const parseProducts = rows => list(rows, row => { id(row.id); count(row.p
 const picture = value => value === null || value === undefined ? null : id(value);
 export const parseWaiting = page => ({ items: parseProducts(page?.items).map(row => typeof row.vendorName === 'string' && typeof row.branchLabel === 'string' ? row : bad()), nextAfter: page.nextAfter ?? null });
 export const parseVendors = rows => list(rows, row => { id(row.id); known(row.category, vendorCategories); list(row.branches, branch => { id(branch.id); id(branch.regionId); optional(branch.readyInSeconds); if (typeof branch.isActive !== 'boolean') bad(); return branch; }); return row; });
+/** Every rider of the region, read in pages of 100. */
+export async function readRiders(session, region) {
+  const rows = [];
+  for (let after = ''; ;) {
+    const page = await session.request(`admin/riders?regionId=${encodeURIComponent(region)}${after ? `&after=${encodeURIComponent(after)}` : ''}`);
+    if (!Array.isArray(page)) bad();
+    rows.push(...page);
+    if (page.length < 100 || rows.length >= 5000) return rows;
+    after = page[page.length - 1].id;
+  }
+}
 export const parseRiders = rows => list(rows, row => { id(row.id); id(row.userId); id(row.regionId); known(row.status, riderStates); known(row.vehicleType, vehicleKinds); count(row.operationVersion); count(row.activeMasterOrderCount); for (const key of ['capacityWeightGrams', 'capacityVolumeCm3', 'cashLimitPiasters', 'maxOrdersOverride']) optional(row[key]); if (!Array.isArray(row.cargoClasses) || !['WEEKLY', 'MONTHLY'].includes(row.settlementCycle)) bad(); return row; });
 export function parseLogistics(value) {
   if (!value) bad();
@@ -43,7 +54,7 @@ export function parseOrders(page) {
 }
 
 /** What each audited action means to the person reading the log. */
-export const activityLabels = { VENDOR_CREATED: 'ضاف محل', BRANCH_CREATED: 'ضاف فرع', BRANCH_UPDATED: 'عدّل فرع', PRODUCT_CREATED: 'ضاف منتج', PRODUCT_UPDATED: 'عدّل منتج', PRODUCT_IMAGE_UPLOADED: 'ضاف صورة لمنتج', PRODUCT_IMAGE_APPROVED: 'وافق على صورة منتج', PRODUCT_IMAGE_REJECTED: 'رفض صورة منتج', PRODUCT_IMAGE_REMOVED: 'شال صورة منتج', VEHICLE_POLICY_SET: 'غيّر حدود التشغيل', TARIFF_VERSION_CREATED: 'حط سعر جديد', RIDER_SETTINGS_SET: 'عدّل ملف مندوب', RIDER_STOPPED: 'وقف مندوب', ACCOUNT_CREATED: 'عمل حساب', ACCOUNT_UPDATED: 'عدّل حساب', ACCOUNT_DISABLED: 'قفل حساب', ACCOUNT_ENABLED: 'فتح حساب', ACCOUNT_SETUP_CODE_ISSUED: 'عمل كود تفعيل', ACCOUNT_MFA_RESET: 'لغى الخطوة التانية لحساب', SANDBOX_RETURN_POLICY_SET: 'غيّر سياسة المرتجعات' };
+export const activityLabels = { VENDOR_CREATED: 'ضاف محل', BRANCH_CREATED: 'ضاف فرع', BRANCH_UPDATED: 'عدّل فرع', BRANCH_OPENED: 'فتح فرع', BRANCH_CLOSED: 'قفل فرع', PRODUCT_CREATED: 'ضاف منتج', PRODUCT_UPDATED: 'عدّل منتج', PRODUCT_IMAGE_UPLOADED: 'ضاف صورة لمنتج', PRODUCT_IMAGE_APPROVED: 'وافق على صورة منتج', PRODUCT_IMAGE_REJECTED: 'رفض صورة منتج', PRODUCT_IMAGE_REMOVED: 'شال صورة منتج', VEHICLE_POLICY_SET: 'غيّر حدود التشغيل', TARIFF_VERSION_CREATED: 'حط سعر جديد', RIDER_SETTINGS_SET: 'عدّل ملف مندوب', RIDER_STOPPED: 'وقف مندوب', ACCOUNT_CREATED: 'عمل حساب', ACCOUNT_UPDATED: 'عدّل حساب', ACCOUNT_DISABLED: 'قفل حساب', ACCOUNT_ENABLED: 'فتح حساب', ACCOUNT_SETUP_CODE_ISSUED: 'عمل كود تفعيل', ACCOUNT_MFA_RESET: 'لغى الخطوة التانية لحساب', SANDBOX_RETURN_POLICY_SET: 'غيّر سياسة المرتجعات' };
 /** Each number opens the screen where somebody can act on it. */
 export const attention = [
   { key: 'needsDispatch', label: 'طلبات محتاجة توزيع يدوي', href: '/operations' },

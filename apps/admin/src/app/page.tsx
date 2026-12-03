@@ -4,9 +4,10 @@ import { Brand, Icon } from './ui';
 
 const entries = [
   { href: '/overview', icon: 'overview', title: 'الإدارة والعمليات', text: 'المحتاج تدخّل، التوزيع، والمندوبين' },
+  { href: '/support', icon: 'chat', title: 'خدمة العملاء', text: 'الرد على طلبات المساعدة والبحث عن طلب' },
   { href: '/recovery', icon: 'returns', title: 'الإلغاءات والمرتجعات', text: 'البضاعة الراجعة والنزاعات' },
   { href: '/merchant', icon: 'store', title: 'بوابة المحلات', text: 'تجهيز الطلبات ومرتجعات الفروع' },
-  { href: '/finance', icon: 'ledger', title: 'المراجعة المحاسبية', text: 'ترتيبات البضاعة والقيود التجريبية' },
+  { href: '/finance', icon: 'ledger', title: 'المراجعة المحاسبية', text: 'تأكيد المدفوعات وكشوف المندوبين' },
 ];
 export default function Page() {
   return <main className="landing"><header className="landing-hero"><div><Brand /><h1>كل رحلة، قدام عينيك.</h1><p>محلات كتير، مندوب واحد، ومسار واحد واضح من أول استلام لآخر تسليم.</p></div><span className="notice">عرض تجريبي • بيانات مصطنعة بالكامل</span></header>

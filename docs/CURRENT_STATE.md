@@ -10,16 +10,18 @@ Updated 3 December 2026. This file replaces the older execution trackers. Update
 
 Each milestone is a separate PR and waits for the owner's approval.
 
-| Milestone | Contents |
-|---|---|
-| E0 | One set of instructions, audit of the merged code, migration checker, PR cleanup plan |
-| E1 | Fixes for the audit findings |
-| E2 | Customer sign-up, simulated phone codes, password recovery, account administration, two-step sign-in |
-| E3 | Product pictures |
-| E4 | A complete order from the screens alone, and the missing screens of each role |
-| E5 | Support desk for customers, Riders and shops |
-| E6 | Saved addresses, and search for shops and products |
-| E7 | Load, concurrency, accessibility and final acceptance run |
+| Milestone | PR | Contents |
+|---|---|---|
+| E0 | #81 | One set of instructions, audit of the merged code, migration checker, PR cleanup plan |
+| E1 | #82, #83 | Fixes for the audit findings |
+| E2 | #84 | Customer sign-up, simulated phone codes, password recovery, account administration, two-step sign-in |
+| E3 | #85 | Product pictures |
+| E4 | #86 | A complete order from the screens alone, and the missing screens of each role |
+| E5 | #87 | Support desk for customers, Riders and shops |
+| E6 | #88 | Saved addresses, and search for shops and products |
+| E7 | #89 | Load, concurrency, accessibility and final acceptance run |
+
+Each PR is based on the one before it, so merge them in this order, one at a time, after the owner approves each. Use a merge commit. Before merging the next one, change its base to `main` with `gh pr edit <number> --base main` and wait for its checks; otherwise it only merges into the older branch. The migrations only go forward and were also applied to a database that stood at `3707bdb`.
 
 ## Where to look
 

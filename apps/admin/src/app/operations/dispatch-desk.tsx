@@ -1,4 +1,5 @@
 'use client';
+import { readRiders } from '../management.mjs';
 import { useEffect, useRef, useState } from 'react';
 import { ApiError, WebSession } from '../web-session.mjs';
 import { orderCode } from '../payments.mjs';
@@ -28,7 +29,7 @@ export default function DispatchDesk({ session, expired, region, onRegion }: { s
   });
   const loadRegion = async (id: string, target?: string) => {
     const list = await session.request<Job[]>(`admin/dispatch/jobs?regionId=${encodeURIComponent(id)}`);
-    const people = await session.request<Rider[]>(`admin/riders?regionId=${encodeURIComponent(id)}`);
+    const people = await readRiders<Rider>(session, id);
     const focused = target ? await session.request<Job>(`admin/dispatch/jobs/${encodeURIComponent(target)}`) : null;
     if (focused && focused.regionId !== id) throw new ApiError(409, 'المنطقة اتغيرت. حدّث البيانات.');
     if (alive.current) { setJobs(list); setRiders(people); setJob(focused); }

@@ -54,20 +54,23 @@ export class OrderDiscoveryService {
       select: {
         id: true, regionId: true, status: true, version: true, isSandbox: true, createdAt: true, updatedAt: true,
         currency: true, productsTotalPiasters: true, paymentMethod: true, paymentVerification: true, chosenVehicleType: true,
-        _count: { select: { vendorOrders: true } },
+        // Prisma's _count would group every suborder in the table for each page.
+        vendorOrders: { select: { id: true } },
         cancellations: { orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: 1, select: { id: true, status: true, statusBefore: true, createdAt: true } },
       },
     });
-    return pageResult(rows.map(({ _count, cancellations, ...row }) => ({ ...row, vendorOrderCount: _count.vendorOrders, latestCancellation: cancellations[0] ?? null, deliveryQuote: null, finalCheckoutAvailable: false })), query, 'orders');
+    return pageResult(rows.map(({ vendorOrders, cancellations, ...row }) => ({ ...row, vendorOrderCount: vendorOrders.length, latestCancellation: cancellations[0] ?? null, deliveryQuote: null, finalCheckoutAvailable: false })), query, 'orders');
   }
   async vendorOrders(user: Principal, raw: unknown) {
     const scope = branchScope(user);
     const query = pageQuery(raw, 'vendor-orders');
     const after = query.after;
     const boundary: Prisma.VendorOrderWhereInput = after ? { OR: [{ order: { createdAt: { lt: after.createdAt } } }, { order: { createdAt: after.createdAt }, id: { lt: after.id } }] } : {};
+    // The scope below still decides. The ids only let the database start from this shop's own rows.
+    const own = user.role === UserRole.MERCHANT ? (await this.db.branchMembership.findMany({ where: { userId: user.id }, select: { branchId: true } })).map(row => row.branchId) : null;
     const rows = await this.db.vendorOrder.findMany({
       where: { AND: [
-        { branch: scope },
+        { branch: scope }, own ? { branchId: { in: own } } : {},
         // Also guard the parent region for legacy/inconsistent cross-region rows.
         user.role === UserRole.ADMIN ? { order: masterOrderScope(user) } : {},
         boundary, query.status ? { status: query.status as VendorOrderStatus } : {},
@@ -80,14 +83,14 @@ export class OrderDiscoveryService {
         branch: { select: { label: true } },
         items: { orderBy: { id: 'asc' }, select: { id: true, productNameSnapshot: true, qty: true, unitPricePiasters: true, totalPiasters: true } },
         order: { select: { createdAt: true, status: true, isSandbox: true, currency: true,
-          _count: { select: { cancellations: { where: { status: { in: ['REQUESTED', 'PROCESSING', 'DISPUTED'] } } } } },
+          cancellations: { where: { status: { in: ['REQUESTED', 'PROCESSING', 'DISPUTED'] } }, take: 1, select: { id: true } },
         } },
       },
     });
     return pageResult(rows.map(({ order, branch, orderId, ...row }) => ({ ...row,
       // The short number that the Rider and the customer also see. The shop never gets the whole id.
       orderCode: orderId.slice(-6).toUpperCase(), branchLabel: branch.label, createdAt: order.createdAt,
-      masterStatus: order.status, isSandbox: order.isSandbox, currency: order.currency, cancellationRequested: order._count.cancellations > 0,
+      masterStatus: order.status, isSandbox: order.isSandbox, currency: order.currency, cancellationRequested: order.cancellations.length > 0,
     })), query, 'vendor-orders');
   }
 }

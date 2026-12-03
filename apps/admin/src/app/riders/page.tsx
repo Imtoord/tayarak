@@ -1,7 +1,7 @@
 'use client';
 import { useCallback, useEffect, useState } from 'react';
 import EditForm, { Field } from '../edit-form';
-import { accepted, newRider, parseNewRiders, parseRiders, riderChanges, type RiderProfile, riderStates, unscaled, vehicleKinds } from '../management.mjs';
+import { accepted, newRider, parseNewRiders, parseRiders, readRiders, riderChanges, type RiderProfile, riderStates, unscaled, vehicleKinds } from '../management.mjs';
 import RecoveryStatus from '../recovery-status';
 import RegionScope from '../region-scope';
 import SessionGate from '../session-gate';
@@ -13,7 +13,7 @@ type Filter = 'ALL' | 'ACTIVE' | 'INACTIVE' | 'SUSPENDED';
 function Riders({ session, expired, region }: { session: WebSession; expired: () => void; region: string }) {
   const desk = useRecovery(session, expired, accepted), { read } = desk, locked = desk.busy || desk.uncertain;
   const [fresh, setFresh] = useState<{ id: string; displayName: string }[]>([]), [rows, setRows] = useState<RiderProfile[] | null>(null), [open, setOpen] = useState(''), [filter, setFilter] = useState<Filter>('ALL');
-  const load = useCallback(async () => { setRows(null); setOpen(''); const scope = `regionId=${encodeURIComponent(region)}`; setFresh(parseNewRiders(await session.request(`admin/riders/without-profile?${scope}`))); setRows(parseRiders(await session.request(`admin/riders?${scope}`))); }, [session, region]);
+  const load = useCallback(async () => { setRows(null); setOpen(''); const scope = `regionId=${encodeURIComponent(region)}`; setFresh(parseNewRiders(await session.request(`admin/riders/without-profile?${scope}`))); setRows(parseRiders(await readRiders(session, region))); }, [session, region]);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => { read(load); }, [load]);
   const shown = rows?.filter(row => filter === 'ALL' || row.status === filter);
@@ -32,6 +32,6 @@ function Riders({ session, expired, region }: { session: WebSession; expired: ()
         <label>المركبة<select name="vehicleType" defaultValue={row.vehicleType}>{Object.entries(vehicleKinds).map(([value, label]) => <option key={value} value={value} disabled={row.activeMasterOrderCount > 0 && value !== row.vehicleType}>{label}</option>)}</select>{row.activeMasterOrderCount > 0 && <small>المركبة مش بتتغير ومعاه طلبات.</small>}</label>
         <label>كشف العمولة<select name="settlementCycle" defaultValue={row.settlementCycle}><option value="WEEKLY">أسبوعي</option><option value="MONTHLY">شهري</option></select></label>
         <Field name="weight" label="أقصى وزن بالكيلو" value={unscaled(row.capacityWeightGrams, 1000)} /><Field name="volume" label="أقصى حجم باللتر" value={unscaled(row.capacityVolumeCm3, 1000)} /><Field name="cash" label="حد الكاش بالجنيه" value={unscaled(row.cashLimitPiasters, 100)} hint="أقصى بضاعة يدفعها من معاه" /><Field name="maxOrders" label="أقصى طلبات (اختياري)" value={unscaled(row.maxOrdersOverride, 1)} required={false} hint="فاضي يعني حد المنطقة" /></EditForm> : <button disabled={locked} onClick={() => setOpen(row.id)}>{`تعديل ملف ${row.displayName ?? 'المندوب'}`}</button>}</article>)}</div>
-    {rows?.length === 100 && <p className="info-note">ظاهر أول 100 مندوب في المنطقة.</p>}</>;
+  </>;
 }
 export default function Page() { return <SessionGate title="المندوبين" roles={['ADMIN', 'SUPER_ADMIN']}>{(session, expired) => <RegionScope session={session} expired={expired}>{region => <Riders session={session} expired={expired} region={region} />}</RegionScope>}</SessionGate>; }

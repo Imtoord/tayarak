@@ -83,6 +83,9 @@ describe('Support desk', () => {
     const asker = await L.user('CUSTOMER', 'many requests'), now = Date.now();
     for (let i = 0; i < 45; i++) await L.db.supportTicket.create({ data: { regionId: L.region.id, openedById: asker.id, topic: 'OTHER', status: 'RESOLVED', lastMessageAt: new Date(now - Math.floor(i / 3) * 1000), messages: { create: { authorId: asker.id, fromStaff: false, body: `${i}` } } } });
     for (const [actor, path] of [[asker, '/support/tickets?'], [L.support, `/support/desk?regionId=${L.region.id}&view=RESOLVED&`]]) { const seen = []; for (let before = '', page = 0; page < 5; page++) { const result = await L.ok(actor, `${path}${before}`); seen.push(...result.items.map(row => row.id)); if (!result.nextBefore) break; before = `before=${result.nextBefore}`; } assert.equal(seen.length, 45); assert.equal(new Set(seen).size, 45); }
+    // A request that moves while staff read the list must not hide the ones behind it.
+    const first = await L.ok(L.support, `/support/desk?regionId=${L.region.id}&view=RESOLVED`); await L.db.supportTicket.update({ where: { id: first.items.at(-1).id }, data: { lastMessageAt: new Date(now - 3600_000) } });
+    assert.equal((await L.ok(L.support, `/support/desk?regionId=${L.region.id}&view=RESOLVED&before=${first.nextBefore}`)).items.length, 20); assert.equal((await L.api(asker, '/support/tickets?before=abc')).status, 400);
     process.env.SUPPORT_DESK_ENABLED = 'false';
     try { for (const path of ['/support/tickets', `/support/desk?regionId=${L.region.id}`, `/support/orders/${order.id}`]) assert.equal((await L.api(path === '/support/tickets' ? asker : L.support, path)).status, 503); assert.equal((await open(asker, {})).status, 503); } finally { process.env.SUPPORT_DESK_ENABLED = 'true'; }
   });

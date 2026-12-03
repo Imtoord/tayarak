@@ -106,9 +106,11 @@ export class AccountService {
     this.attempts.hit(ip);
     const input = object(body, ['phone', 'code', 'password']), number = phone(input.phone), code = text(input.code, 'code', 20), passwordHash = await hashPassword(password(input.password));
     const ok = await this.identity.transaction(async tx => {
-      const found = await tx.identityChallenge.findFirst({ where: { purpose: 'SETUP', phone: number, consumedAt: null, expiresAt: { gt: new Date() }, attempts: { lt: maxAttempts }, user: { phone: number, isActive: true } }, orderBy: { createdAt: 'desc' } });
+      const found = await tx.identityChallenge.findFirst({ where: { purpose: 'SETUP', phone: number, consumedAt: null, expiresAt: { gt: new Date() }, user: { phone: number, isActive: true } }, orderBy: { createdAt: 'desc' } });
       if (!found?.codeHash || !found.userId) return false;
-      if (!sameHash(found.codeHash, codeHash(found.id, code))) { await tx.identityChallenge.update({ where: { id: found.id }, data: { attempts: { increment: 1 } } }); return false; }
+      // Wrong guesses are limited by address, not counted on the code: it has 50 random bits, and counting
+      // would let anybody who knows the phone number destroy it.
+      if (!sameHash(found.codeHash, codeHash(found.id, code))) return false;
       await this.setPassword(tx, found.userId, passwordHash);
       await this.audit(tx, found.userId, 'ACCOUNT_ACTIVATED');
       return true;
@@ -224,9 +226,7 @@ export class AccountService {
       const row = await tx.identityChallenge.findFirst({ where: { ticketHash: hashToken(value), purpose: 'MFA_LOGIN', consumedAt: null, expiresAt: { gt: new Date() } }, include: { user: { select: { id: true, role: true, isActive: true } } } });
       if (!row?.user?.isActive) return 'TICKET' as const;
       await tx.$queryRaw`SELECT id FROM "User" WHERE id = ${row.user.id} FOR UPDATE`;
-      // At most ten wrong second steps per account in 15 minutes, whatever the address or number of sign-ins.
-      const { _sum } = await tx.identityChallenge.aggregate({ where: { userId: row.user.id, purpose: 'MFA_LOGIN', createdAt: { gt: new Date(Date.now() - 15 * minute) } }, _sum: { attempts: true } });
-      if (row.attempts >= maxAttempts || (_sum.attempts ?? 0) >= 10) return 'LIMIT' as const;
+      if (row.attempts >= maxAttempts || await this.tooManySteps(tx, row.user.id)) return 'LIMIT' as const;
       if (!await this.secondStep(tx, row.user.id, code)) { await tx.identityChallenge.update({ where: { id: row.id }, data: { attempts: { increment: 1 } } }); return 'CODE' as const; }
       await tx.identityChallenge.update({ where: { id: row.id }, data: { consumedAt: new Date() } });
       return this.identity.openSession(tx, row.user, true);
@@ -236,11 +236,27 @@ export class AccountService {
     if (result === 'CODE') throw invalidCode();
     return result;
   }
+  /** At most ten wrong second steps per account in 15 minutes, whatever the address, the number of sign-ins or the screen. */
+  private async tooManySteps(tx: Db, userId: string) {
+    const { _sum } = await tx.identityChallenge.aggregate({ where: { userId, purpose: 'MFA_LOGIN', createdAt: { gt: new Date(Date.now() - 15 * minute) } }, _sum: { attempts: true } });
+    return (_sum.attempts ?? 0) >= 10;
+  }
+  /** The second step of somebody who is already signed in. A wrong code must stay recorded, so it is answered after the transaction. */
+  private async confirmed<T>(user: User, code: string, work: (tx: Db) => Promise<T>): Promise<T> {
+    const result = await this.identity.transaction(async tx => {
+      await this.lockOwner(tx, user);
+      if (await this.tooManySteps(tx, user.id)) return { refused: 'LIMIT' as const };
+      if (await this.secondStep(tx, user.id, code)) return { value: await work(tx) };
+      const createdAt = new Date();
+      await tx.identityChallenge.create({ data: { purpose: 'MFA_LOGIN', phone: user.phone, userId: user.id, ticketHash: hashToken(randomBytes(32).toString('hex')), attempts: 1, createdAt, consumedAt: createdAt, expiresAt: new Date(createdAt.getTime() + 15 * minute) } });
+      return { refused: 'CODE' as const };
+    });
+    if ('value' in result) return result.value as T;
+    throw result.refused === 'LIMIT' ? new HttpException('Too many wrong codes', 429) : invalidCode();
+  }
   async renewRecoveryCodes(req: AuthRequest, body: unknown) {
     const input = object(body, ['password', 'code']), code = text(input.code, 'code', 20), user = await this.owner(req, input.password);
-    return this.identity.transaction(async tx => {
-      await this.lockOwner(tx, user);
-      if (!await this.secondStep(tx, user.id, code)) throw invalidCode();
+    return this.confirmed(user, code, async tx => {
       await this.audit(tx, user.id, 'MFA_RECOVERY_CODES_RENEWED');
       return this.newRecoveryCodes(tx, user.id);
     });
@@ -248,9 +264,7 @@ export class AccountService {
   async disableMfa(req: AuthRequest, body: unknown) {
     const input = object(body, ['password', 'code']), code = text(input.code, 'code', 20), user = await this.owner(req, input.password);
     if (mfaRequired(user.role)) throw new ConflictException('Two-step sign-in is required for this account');
-    await this.identity.transaction(async tx => {
-      await this.lockOwner(tx, user);
-      if (!await this.secondStep(tx, user.id, code)) throw invalidCode();
+    await this.confirmed(user, code, async tx => {
       await tx.userMfa.delete({ where: { userId: user.id } });
       await this.audit(tx, user.id, 'MFA_DISABLED');
     });
