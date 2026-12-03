@@ -146,7 +146,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
         const Padding(
           padding: EdgeInsets.only(top: 12),
           child: Text(
-            'إشعارات داخل التطبيق • SANDBOX. مش إشعارات دفع خارجية، ومفيش محتوى الرسالة أو عنوان العميل هنا.',
+            'تحديثات طلباتك جوه التطبيق.',
             style: TextStyle(color: tayarakMuted, fontSize: 13),
           ),
         ),

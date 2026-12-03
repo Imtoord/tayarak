@@ -156,7 +156,7 @@ class _BeneficiaryReceiptsScreenState extends State<BeneficiaryReceiptsScreen> {
   Widget build(BuildContext context) => Directionality(
     textDirection: TextDirection.rtl,
     child: Scaffold(
-      appBar: AppBar(title: const Text('استلام مستحقات البضاعة')),
+      appBar: AppBar(title: const Text('فلوس بضاعة راجعة لك')),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [

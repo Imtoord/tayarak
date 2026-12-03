@@ -31,7 +31,7 @@ enum CheckoutFundingMode {
   platformRider(
     'PLATFORM_RIDER',
     'SANDBOX_PSP',
-    'العميل للمنصة • المنصة تعوض المندوب',
+    'تدفع لطيارك، وطيارك ترد للمندوب',
     'PLATFORM',
     'RIDER',
     'PLATFORM',
@@ -169,7 +169,7 @@ class SandboxCheckoutCommand {
     if (review.quote.expired ||
         choices.length != review.branches.length ||
         review.branches.any((b) => !review.modes.contains(choices[b.id]))) {
-      throw const ApiException(409, 'راجع صلاحية السعر وطريقة تمويل كل محل.');
+      throw const ApiException(409, 'راجع السعر وطريقة الدفع لكل محل.');
     }
     body = Map.unmodifiable({
       'cartVersion': review.cartVersion,

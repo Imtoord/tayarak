@@ -111,4 +111,118 @@ void main() {
     await tester.pumpWidget(const SizedBox());
     api.close();
   });
+
+  testWidgets('going online needs consent and sends only the demo position', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1200, 3600);
+    addTearDown(tester.view.reset);
+    for (final simulated in [true, false]) {
+      var online = false;
+      final sent = <String>[];
+      final api = TayarakApi(
+        base: Uri.parse('https://synthetic.example/api/'),
+        transport: MockClient((request) async {
+          final path = request.url.path.replaceFirst('/api/', '');
+          if (path == 'auth/login') {
+            return response({
+              'accessToken': 'A' * 43,
+              'expiresAt': DateTime.now()
+                  .add(const Duration(hours: 1))
+                  .toIso8601String(),
+            });
+          }
+          if (path == 'auth/me') {
+            return response({
+              'id': 'rider',
+              'displayName': 'كريم',
+              'role': 'RIDER',
+            });
+          }
+          if (request.method == 'POST') {
+            sent.add('$path ${request.body}');
+            if (path == 'rider/availability') {
+              online = request.body.contains('"online":true');
+            }
+            return response({});
+          }
+          if (path == 'rider/self') {
+            return response({
+              'activeMasterOrderCount': 0,
+              'rider': {'status': 'ACTIVE', 'online': online},
+              'offers': [
+                if (online)
+                  {
+                    'id': 'offer',
+                    'job': {'orderId': 'order'},
+                    'expiresAt': DateTime.now()
+                        .add(const Duration(minutes: 4))
+                        .toIso8601String(),
+                    'shops': ['مخبز البركة', 'خضار الحاج علي'],
+                    'shopCount': 2,
+                    'routeMeters': 2450,
+                    'earningsPiasters': 2400,
+                    'cashNeededPiasters': 15050,
+                  },
+              ],
+            });
+          }
+          if (path == 'rider/route') {
+            return response({'route': null, 'geometryState': 'NO_ROUTE'});
+          }
+          return http.Response('{}', 404);
+        }),
+      );
+      await api.login('+10000000000', 'test password 1', requiredRole: 'RIDER');
+      await tester.pumpWidget(
+        app(
+          ConnectedRider(
+            key: ValueKey(simulated),
+            client: api,
+            simulatePosition: simulated,
+          ),
+        ),
+      );
+      await tester.tap(find.text('تحديث الرحلة والعروض'));
+      await tester.pumpAndSettle();
+      expect(sent, isEmpty);
+      await tester.tap(find.byType(Switch));
+      await tester.pumpAndSettle();
+      if (!simulated) {
+        expect(find.textContaining('لسه مش مفعّل'), findsOneWidget);
+        expect(sent, isEmpty);
+      } else {
+        await tester.tap(find.text('رجوع'));
+        await tester.pumpAndSettle();
+        expect(sent, isEmpty);
+        await tester.tap(find.byType(Switch));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('موافق، اتصل'));
+        await tester.pumpAndSettle();
+        expect(sent, [
+          'rider/availability {"online":true,"locationConsent":true}',
+          'rider/location {"latitude":27.0,"longitude":31.0}',
+        ]);
+        expect(find.text('طلب من 2 محلات'), findsOneWidget);
+        expect(find.textContaining('24.00'), findsOneWidget);
+        expect(find.textContaining('150.50'), findsOneWidget);
+        expect(find.text('2.5 كم'), findsOneWidget);
+        expect(
+          find.text('هتستلم من: مخبز البركة، خضار الحاج علي'),
+          findsOneWidget,
+        );
+        await tester.tap(find.byType(Switch));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('قفل الاستقبال'));
+        await tester.pumpAndSettle();
+        expect(
+          sent.last,
+          'rider/availability {"online":false,"locationConsent":false}',
+        );
+        expect(find.text('مش متصل'), findsOneWidget);
+      }
+      await tester.pumpWidget(const SizedBox());
+      api.close();
+    }
+  });
 }

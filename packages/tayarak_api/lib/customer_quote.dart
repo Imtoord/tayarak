@@ -43,6 +43,11 @@ class SandboxQuoteCapabilities {
     vehicles = List.unmodifiable(
       (value['configuredVehicles'] as List).map(QuoteVehicle.parse),
     );
+    online = List.unmodifiable(
+      (value['onlineVehicles'] as List? ?? [])
+          .map(QuoteVehicle.parse)
+          .where(vehicles.contains),
+    );
     if (vehicles.length > 4 ||
         vehicles.toSet().length != vehicles.length ||
         (enabled && (cartVersion == null || vehicles.isEmpty))) {
@@ -53,6 +58,9 @@ class SandboxQuoteCapabilities {
   late final bool sandboxCheckoutEnabled;
   late final int? cartVersion;
   late final List<QuoteVehicle> vehicles;
+
+  /// Vehicles with a Rider on the road right now.
+  late final List<QuoteVehicle> online;
 }
 
 // Explicit fixture choices. No GPS, address collection or real service coverage.

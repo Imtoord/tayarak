@@ -83,7 +83,7 @@ export class MerchantCustodyBook {
     // current history instead of turning it into a fresh declaration command.
     if(result?.declaration){await this.#read(epoch);this.#hold='السجل اتغيّر. راجع أحدث أحداث الفرع.';return;}
     this.#snapshot=merchantDeclarationSnapshot(result,this.#vendor);
-   }catch(e){if(e?.status!==409)throw e;await this.#read(epoch);this.#snapshot=null;this.#hold='الإعلان متوقف. راجع سجل الفرع مع مسؤول التجربة.';}
+   }catch(e){if(e?.status!==409)throw e;await this.#read(epoch);this.#snapshot=null;this.#hold='الإعلان متوقف. راجع لسه عندك مع مسؤول التجربة.';}
   });
  }
  async refreshHistory(){return this.#work(async epoch=>{const value=await this.#read(epoch);this.#snapshot=null;

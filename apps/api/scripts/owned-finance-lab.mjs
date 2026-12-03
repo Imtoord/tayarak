@@ -7,6 +7,7 @@ import { mkdir, readFile, unlink, writeFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { AppModule } from '../dist/app.module.js';
+import { DispatchService } from '../dist/logistics/dispatch.js';
 import { RoadRouting } from '../dist/logistics/routing.js';
 import { hashPassword, hashToken } from '../dist/identity/password.js';
 import { clientOrigins } from '../dist/client-origins.js';
@@ -163,11 +164,15 @@ try {
         const signature='v1='+createHmac('sha256',Buffer.from(mockKey,'hex')).update(eventBody).digest('hex');
         await api(admin,`/finance/claims/${claim.id}/sandbox-confirmation`,'POST',{expectedVersion:claim.version,eventBody,signature});
       }
-    }finally{process.env.FINANCE_SANDBOX_MOCK_PROVIDER_ENABLED='false';process.env.FINANCE_SANDBOX_MOCK_HMAC_KEY='';}
+    }finally{
+      // The full demo keeps its simulated payment company, so that new orders can be finished from the screens.
+      if(!deliveryScenario){process.env.FINANCE_SANDBOX_MOCK_PROVIDER_ENABLED='false';process.env.FINANCE_SANDBOX_MOCK_HMAC_KEY='';}
+    }
   }
   cart = await api(customer, '/cart');
   for (const p of products) cart = await api(customer, `/cart/items/${p.id}`, 'PUT', { qty: 1, expectedVersion: cart.version });
   await writeFile(file, JSON.stringify({ runId, schema: lab.schema, regionId: region.id, orderId: order.id, apiOrigin: `http://127.0.0.1:${port}`, mode: 'SYNTHETIC_OWNED_FINANCE_SCHEMA_ONLY', providerSending: false, pickupScenario, deliveryScenario, scenarioVendorCount, scenarioVehicle, credentials }, null, 2), { mode: 0o600 });
+  if (deliveryScenario) app.get(DispatchService).startWorker();
   ready = true;
   console.log(`OWNED SYNTHETIC FINANCE LAB ready on loopback port ${port}; fixture logins in .local/owned-finance-lab.json. ${deliveryScenario?'Explicit synthetic delivery scenario; authenticated independent custody/delivery still require consent.':pickupScenario?'Synthetic canonically funded ready branches and original accepted Rider; no handover seeded.':'Consent/unverified claims only.'} Bank proof, sending and real money disabled. Stop removes only this nonce-owned schema.`);
   for (const signal of ['SIGINT', 'SIGTERM']) process.once(signal, () => void cleanup().then(() => process.exit(0)).catch(() => { console.error('Finance lab cleanup requires ownership review; no broad reset attempted.'); process.exit(1); }));

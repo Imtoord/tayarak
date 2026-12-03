@@ -958,7 +958,7 @@ class _CustomerCartState extends State<CustomerCart> with ApiWork {
                     style: TextStyle(color: tayarakMuted),
                   ),
                   const SizedBox(height: 14),
-                  OutlinedButton.icon(
+                  FilledButton.icon(
                     onPressed:
                         busy ||
                             cart!.lines.any(
@@ -967,12 +967,12 @@ class _CustomerCartState extends State<CustomerCart> with ApiWork {
                         ? null
                         : reviewDelivery,
                     icon: const Icon(Icons.delivery_dining),
-                    label: const Text('مراجعة التوصيل التجريبي'),
+                    label: const Text('العنوان والتوصيل'),
                   ),
                   const SizedBox(height: 10),
                   const FilledButton(
                     onPressed: null,
-                    child: Text('تأكيد الطلب غير مفعّل حاليًا'),
+                    child: Text('الطلب والدفع الحقيقي لسه مقفولين'),
                   ),
                 ],
               ],
@@ -1504,7 +1504,7 @@ class _CustomerOrderDetailState extends State<CustomerOrderDetail>
                       ),
                     ),
                     icon: const Icon(Icons.receipt_outlined),
-                    label: const Text('تمويل البضاعة • تجريبي'),
+                    label: const Text('دفع منتجات المحل'),
                   ),
                 ],
               ),

@@ -16,8 +16,11 @@ class _RiderCommand {
 }
 
 class RiderFundingScreen extends StatefulWidget {
-  const RiderFundingScreen({super.key, required this.api});
+  const RiderFundingScreen({super.key, required this.api, this.vendorOrderId});
   final TayarakApi api;
+
+  /// Opens this shop's payment directly when the Rider stands in front of it.
+  final String? vendorOrderId;
   @override
   State<RiderFundingScreen> createState() => _RiderFundingScreenState();
 }
@@ -30,23 +33,29 @@ class _RiderFundingScreenState extends State<RiderFundingScreen> {
   _RiderCommand? pending;
   final amount = TextEditingController();
   static const modes = {
-    'RIDER_COD': 'مقدم من المندوب • تعويض من العميل',
-    'PLATFORM_RIDER': 'مقدم من المندوب • تعويض من المنصة',
-    'CUSTOMER_DIRECT': 'خطة دفع من العميل للمحل',
-    'PLATFORM_MERCHANT': 'خطة دفع من المنصة للمحل',
+    'RIDER_COD': 'إنت تدفع للمحل، والعميل يرد لك',
+    'PLATFORM_RIDER': 'إنت تدفع للمحل، وطيارك ترد لك',
+    'CUSTOMER_DIRECT': 'العميل بيدفع للمحل بنفسه',
+    'PLATFORM_MERCHANT': 'طيارك بتدفع للمحل',
   };
   static const states = {
-    'SUBMITTED': 'مطالبة غير متحققة',
-    'VERIFICATION_PENDING': 'بانتظار تحقق مستقل',
+    'SUBMITTED': 'مستنية تأكيد اللي استلم',
+    'VERIFICATION_PENDING': 'عند المراجعة المالية',
     'REJECTED': 'مرفوضة',
-    'WITHDRAWN': 'مسحوبة',
-    'CONFIRMED': 'مؤكدة تجريبيًا • مش دفع حقيقي',
+    'WITHDRAWN': 'اتسحبت',
+    'CONFIRMED': 'اتأكدت',
   };
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      work(() => load());
+      work(() async {
+        await load();
+        final here = rows
+            .where((row) => row['vendorOrderId'] == widget.vendorOrderId)
+            .firstOrNull;
+        if (here != null && mounted) await open(here);
+      });
     });
   }
 
@@ -87,7 +96,7 @@ class _RiderFundingScreenState extends State<RiderFundingScreen> {
     } catch (_) {
       if (mounted) {
         setState(() {
-          error = 'تعذّر التحديث. لو الإرسال مش مؤكد، أعد نفس الإجراء.';
+          error = 'التحديث مااشتغلش. جرّب تاني.';
           rows = [];
           claims = [];
           selected = null;
@@ -176,10 +185,14 @@ class _RiderFundingScreenState extends State<RiderFundingScreen> {
       return;
     }
     pending = null;
+    final shop = selected?['id'];
     await load();
+    final same = rows.where((row) => row['id'] == shop).firstOrNull;
+    // Stay on this shop, so the Rider sees what happens next.
+    if (same != null && mounted) await open(same);
     if (mounted) {
       setState(() {
-        notice = 'اتسجل الادعاء أو الإقرار أو السحب فقط. حدّث المهمة لمراجعة الحالة؛ مفيش تأكيد قبض أو صرف.';
+        notice = 'اتسجل.';
       });
     }
   }
@@ -214,33 +227,31 @@ class _RiderFundingScreenState extends State<RiderFundingScreen> {
   Widget build(BuildContext context) => Directionality(
     textDirection: TextDirection.rtl,
     child: Scaffold(
-      appBar: AppBar(title: const Text('بضاعة الطلبات المقبولة • تجريبي')),
+      appBar: AppBar(title: const Text('فلوس بضاعة طلباتك')),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
           const Text(
-            'خطط بضاعة تجريبية للطلبات المقبولة ليك فقط. الأرقام قيم أصلية وليست أرصدة مستحقة. الشاشة والمطالبة مش إذن شراء أو دليل قبض أو صرف.',
+            'سجّل اللي دفعته للمحل، وأكّد اللي استلمته من العميل. ده تمن البضاعة بس، وأجرتك في «حسابي مع طيارك».',
           ),
           OutlinedButton(
             onPressed: busy || pending != null
                 ? null
                 : () => work(() => load()),
-            child: const Text('تحديث مهام البضاعة'),
+            child: const Text('تحديث'),
           ),
           if (busy) const LinearProgressIndicator(),
           if (error != null) Text(error!),
           if (notice != null) Text(notice!),
           if (pending != null && !busy) ...[
-            const Text(
-              'الرد مش مؤكد. أعد نفس الإجراء بنفس المفتاح. لو قفلت الصفحة، حدّث الحالة قبل إجراء جديد.',
-            ),
+            const Text('الرد ماوصلش. أكّد نفس الخطوة تاني ومش هتتكرر.'),
             FilledButton(
               onPressed: () => work(execute),
-              child: const Text('إعادة تأكيد نفس الإجراء'),
+              child: const Text('أكّد نفس الخطوة تاني'),
             ),
           ],
           if (rows.isEmpty && !busy)
-            const Text('مفيش خطط بضاعة مصرح بيها في الصفحة الحالية.'),
+            const Text('مفيش طلبات معاك محتاجة دفع بضاعة.'),
           for (final row in rows)
             Card(
               child: Padding(
@@ -253,13 +264,13 @@ class _RiderFundingScreenState extends State<RiderFundingScreen> {
                     ),
                     Text(modes[row['mode']] ?? 'خطة محتاجة مراجعة'),
                     Text(
-                      'قيمة البضاعة الأصلية: ${egp(integer(row['expectedPiasters']))}',
+                      'تمن البضاعة: ${egp(integer(row['expectedPiasters']))}',
                     ),
                     OutlinedButton(
                       onPressed: busy || pending != null
                           ? null
                           : () => work(() => open(row)),
-                      child: const Text('عرض المطالبات المصرح بيها'),
+                      child: const Text('تسجيل الدفع ومتابعته'),
                     ),
                   ],
                 ),
@@ -270,10 +281,10 @@ class _RiderFundingScreenState extends State<RiderFundingScreen> {
               onPressed: busy || pending != null
                   ? null
                   : () => work(() => load(older: true)),
-              child: const Text('مهام أقدم'),
+              child: const Text('أقدم'),
             ),
           if (selected != null) ...[
-            Text('المهمة المحددة: ${text(selected!['merchantName'])}'),
+            Text(text(selected!['merchantName'])),
             if ([
               'RIDER_COD',
               'PLATFORM_RIDER',
@@ -286,17 +297,15 @@ class _RiderFundingScreenState extends State<RiderFundingScreen> {
                   decimal: true,
                 ),
                 decoration: const InputDecoration(
-                  labelText: 'المبلغ اللي بتدعي إنك دفعته • بالجنيه',
+                  labelText: 'المبلغ اللي دفعته بالجنيه',
                 ),
               ),
               FilledButton(
                 onPressed: busy || pending != null ? null : submit,
-                child: const Text('تسجيل مطالبة دفعت للمحل'),
+                child: const Text('دفعت للمحل'),
               ),
             ] else
-              const Text(
-                'الخطة مش مقدم من المندوب. وجودها مش إثبات إن المحل استلم فلوس.',
-              ),
+              const Text('مش مطلوب منك تدفع للمحل ده.'),
             for (final row in claims)
               Card(
                 child: Padding(
@@ -308,7 +317,7 @@ class _RiderFundingScreenState extends State<RiderFundingScreen> {
                       Text(states[row['state']] ?? 'حدّث الحالة'),
                       Text('القاهرة: ${text(row['createdAtCairo'])}'),
                       if (row['acknowledgedByPayee'] == true)
-                        const Text('إقرار المستلم مسجل • مش تأكيد دفع مستقل'),
+                        const Text('اللي استلم أكّد. فاضل المراجعة المالية.'),
                       if (row['canAcknowledge'] == true &&
                           row['flow'] == 'CUSTOMER_TO_RIDER' &&
                           [
@@ -325,7 +334,7 @@ class _RiderFundingScreenState extends State<RiderFundingScreen> {
                                       : null,
                                 ),
                           title: const Text(
-                            'أقر باستلام مبلغ البضاعة المعروض من العميل في التجربة فقط. مش أجرة توصيل أو عمولة.',
+                            'استلمت تمن البضاعة ده من العميل. رسوم التوصيل مش منه.',
                           ),
                         ),
                         OutlinedButton(
@@ -342,7 +351,7 @@ class _RiderFundingScreenState extends State<RiderFundingScreen> {
                                   }, acknowledge: true);
                                   await execute();
                                 }),
-                          child: const Text('تسجيل إقرار استلام تجريبي'),
+                          child: const Text('استلمت من العميل'),
                         ),
                       ],
                       if (row['canWithdraw'] == true &&
@@ -359,7 +368,7 @@ class _RiderFundingScreenState extends State<RiderFundingScreen> {
                                   }, withdraw: true);
                                   await execute();
                                 }),
-                          child: const Text('سحب مطالبتي • مش استرداد'),
+                          child: const Text('سجّلتها غلط، اسحبها'),
                         ),
                     ],
                   ),
@@ -370,7 +379,7 @@ class _RiderFundingScreenState extends State<RiderFundingScreen> {
                 onPressed: busy || pending != null
                     ? null
                     : () => work(() => open(selected!, older: true)),
-                child: const Text('مطالبات أقدم'),
+                child: const Text('أقدم'),
               ),
           ],
         ],

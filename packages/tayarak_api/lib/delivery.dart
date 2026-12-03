@@ -541,7 +541,7 @@ class DeliveryBook {
       final caps = await api.deliveryCapabilities();
       _current(epoch);
       if (!caps.historyEnabled || !caps.completionHistoryEnabled) {
-        throw const ApiException(503, 'سجل التسليم التجريبي غير متاح.');
+        throw const ApiException(503, 'تسجيل التسليم مش متاح دلوقتي.');
       }
       final s = await api.deliveryStatements(orderId);
       _current(epoch);

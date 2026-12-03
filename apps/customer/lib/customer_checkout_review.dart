@@ -103,7 +103,7 @@ class _CustomerCheckoutReviewState extends State<CustomerCheckoutReview> {
         choices.clear();
         agreed = false;
         receipt = null;
-        error = 'النتيجة مش مؤكدة. أعد نفس الطلب التجريبي قبل أي محاولة جديدة.';
+        error = 'الرد ماوصلش. أكّد نفس الطلب تاني.';
       }
     } finally {
       if (alive(api, epoch, turn, quote)) {
@@ -164,7 +164,7 @@ class _CustomerCheckoutReviewState extends State<CustomerCheckoutReview> {
     final locked = busy || pending != null || receipt != null;
     final expired = widget.quote.expired;
     return Scaffold(
-      appBar: AppBar(title: const Text('مراجعة تمويل الطلب التجريبي')),
+      appBar: AppBar(title: const Text('الدفع وتأكيد الطلب')),
       body: !current
           ? const Center(
               child: Text('الجلسة اتغيّرت. ارجع وسجّل دخولك من جديد.'),
@@ -185,7 +185,7 @@ class _CustomerCheckoutReviewState extends State<CustomerCheckoutReview> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            'طيارك • كل محل واضح قدامك',
+                            'راجع وأكّد',
                             style: TextStyle(
                               color: Colors.white,
                               fontSize: 23,
@@ -194,7 +194,7 @@ class _CustomerCheckoutReviewState extends State<CustomerCheckoutReview> {
                           ),
                           SizedBox(height: 8),
                           Text(
-                            'دي تجربة داخل المختبر فقط. إنشاء الطلب مش شراء أو دفع حقيقي، ومفيش فلوس هتتحول أو منتجات هتتسلّم.',
+                            'طلب تجريبي: المحلات والمندوب بيشوفوه في النظام، ومفيش فلوس أو بضاعة حقيقية.',
                             style: TextStyle(color: Colors.white),
                           ),
                         ],
@@ -202,8 +202,7 @@ class _CustomerCheckoutReviewState extends State<CustomerCheckoutReview> {
                     ),
                     const SizedBox(height: 16),
                     if (busy) const LinearProgressIndicator(),
-                    if (busy && pending != null)
-                      const Text('جاري تسجيل الطلب التجريبي…'),
+                    if (busy && pending != null) const Text('بنسجّل طلبك…'),
                     if (error != null)
                       Padding(
                         padding: const EdgeInsets.symmetric(vertical: 12),
@@ -217,11 +216,11 @@ class _CustomerCheckoutReviewState extends State<CustomerCheckoutReview> {
                       ),
                     if (pending != null && !busy) ...[
                       const Text(
-                        'النتيجة مش مؤكدة. ممكن الطلب اتسجّل بالفعل؛ أعد نفس الطلب من غير تغيير الاختيارات. لو خرجت، راجع طلباتك التجريبية قبل أي محاولة جديدة.',
+                        'الرد ماوصلش، وممكن الطلب اتسجّل. أكّد نفس الطلب تاني ومش هيتكرر. لو خرجت، بص على طلباتك الأول.',
                       ),
                       FilledButton(
                         onPressed: execute,
-                        child: const Text('إعادة نفس الطلب التجريبي'),
+                        child: const Text('أكّد نفس الطلب تاني'),
                       ),
                     ],
                     if (receipt case final done?) ...[
@@ -238,7 +237,7 @@ class _CustomerCheckoutReviewState extends State<CustomerCheckoutReview> {
                                 size: 44,
                               ),
                               const Text(
-                                'اتسجّل طلبك التجريبي',
+                                'طلبك وصل للمحلات',
                                 style: TextStyle(
                                   fontSize: 24,
                                   fontWeight: FontWeight.bold,
@@ -248,7 +247,7 @@ class _CustomerCheckoutReviewState extends State<CustomerCheckoutReview> {
                                 '${done.vendorCount} محل • ${egp(done.totalPiasters)}',
                               ),
                               const Text(
-                                'اتحفظت موافقة تمويل كل محل. ده مش إثبات دفع أو استلام، ومفيش تحويل مالي اتعمل.',
+                                'المحلات هتبدأ تجهّز، وإحنا بندوّر على مندوب. طلب تجريبي من غير فلوس حقيقية.',
                               ),
                             ],
                           ),
@@ -256,25 +255,25 @@ class _CustomerCheckoutReviewState extends State<CustomerCheckoutReview> {
                       ),
                       FilledButton(
                         onPressed: () => Navigator.of(context).pop(done),
-                        child: const Text('عرض الطلبات التجريبية'),
+                        child: const Text('تابع طلبك'),
                       ),
                     ],
                     if (review case final view?) ...[
                       Text(
-                        'نقطة مصطنعة: ${view.destination}',
+                        'التوصيل إلى: ${view.destination}',
                         style: const TextStyle(fontWeight: FontWeight.bold),
                       ),
                       Text('وسيلة التوصيل: ${view.quote.vehicle.label}'),
                       const SizedBox(height: 12),
                       const Text(
-                        'تمويل منتجات كل محل',
+                        'هتدفع لكل محل إزاي؟',
                         style: TextStyle(
                           fontSize: 22,
                           fontWeight: FontWeight.bold,
                         ),
                       ),
                       const Text(
-                        'الاختيار الافتراضي: المندوب يدفع للمحل والعميل يعوضه عند التسليم. باقي الاختيارات مسارات تجريبية فقط، والدفع الحقيقي مش متاح.',
+                        'الأسهل: المندوب يدفع للمحل، وإنت تدفع له كاش لما توصلك البضاعة. رسوم التوصيل لوحدها.',
                       ),
                       for (final branch in view.branches)
                         Card(
@@ -317,7 +316,7 @@ class _CustomerCheckoutReviewState extends State<CustomerCheckoutReview> {
                                       ),
                                   ],
                                   decoration: const InputDecoration(
-                                    labelText: 'طريقة تمويل منتجات المحل',
+                                    labelText: 'طريقة الدفع',
                                     border: OutlineInputBorder(),
                                   ),
                                   items: [
@@ -364,23 +363,23 @@ class _CustomerCheckoutReviewState extends State<CustomerCheckoutReview> {
                                 'المنتجات: ${egp(view.quote.goodsPiasters)}',
                               ),
                               Text(
-                                'التوصيل التجريبي: ${egp(view.quote.deliveryPiasters)}',
+                                'التوصيل: ${egp(view.quote.deliveryPiasters)}',
                               ),
                               const Divider(),
                               Text(
-                                'الإجمالي التجريبي: ${egp(view.quote.totalPiasters)}',
+                                'الإجمالي: ${egp(view.quote.totalPiasters)}',
                                 style: const TextStyle(
                                   fontSize: 23,
                                   fontWeight: FontWeight.bold,
                                 ),
                               ),
                               const Text(
-                                'التوصيل منفصل عن ثمن المنتجات. اختيار مسار التمويل مش تأكيد دفع أو تحقق بنكي.',
+                                'رسوم التوصيل للمندوب، وتمن المنتجات للمحلات.',
                               ),
                               Text(
                                 expired
-                                    ? 'انتهت صلاحية السعر. ارجع واطلب معاينة جديدة.'
-                                    : 'السعر والصلاحية بيتراجعوا على الخدمة قبل تسجيل الطلب.',
+                                    ? 'انتهت صلاحية السعر. ارجع واحسب التوصيل تاني.'
+                                    : 'هنراجع السعر والكميات تاني وقت التأكيد.',
                               ),
                             ],
                           ),
@@ -395,7 +394,7 @@ class _CustomerCheckoutReviewState extends State<CustomerCheckoutReview> {
                                 agreed = value == true;
                               }),
                         title: const Text(
-                          'راجعت طريقة تمويل ومبلغ منتجات كل محل، وموافق على تسجيل الموافقات وإنشاء طلب تجريبي فقط من غير دفع أو شراء حقيقي.',
+                          'راجعت المبالغ وطريقة الدفع لكل محل، وعارف إن ده طلب تجريبي.',
                         ),
                       ),
                       FilledButton.icon(
@@ -403,18 +402,18 @@ class _CustomerCheckoutReviewState extends State<CustomerCheckoutReview> {
                             ? null
                             : execute,
                         icon: const Icon(Icons.science_outlined),
-                        label: const Text('إنشاء الطلب التجريبي'),
+                        label: const Text('تأكيد الطلب التجريبي'),
                       ),
                     ],
                     if (receipt == null)
                       OutlinedButton(
                         onPressed: busy || pending != null ? null : refresh,
-                        child: const Text('تحديث مراجعة التمويل'),
+                        child: const Text('تحديث'),
                       ),
                     const SizedBox(height: 12),
                     const FilledButton(
                       onPressed: null,
-                      child: Text('تأكيد الشراء الحقيقي غير مفعّل'),
+                      child: Text('الطلب والدفع الحقيقي لسه مقفولين'),
                     ),
                     const SizedBox(height: 24),
                   ],

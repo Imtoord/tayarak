@@ -36,8 +36,11 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
   private timer?: ReturnType<typeof setInterval>;
   private ticking = false;
   constructor(private readonly db: PrismaService, private readonly routing: RoadRouting, private readonly mutations: Mutations) {}
-  onModuleInit() {
-    if (process.env.NODE_ENV !== 'test' && process.env.DISPATCH_WORKER_ENABLED === 'true') { this.timer = setInterval(() => { void this.tickSystem().catch(() => { /* durable jobs remain retryable; no URLs/GPS in logs */ }); }, 5000); this.timer.unref(); }
+  onModuleInit() { if (process.env.NODE_ENV !== 'test' && process.env.DISPATCH_WORKER_ENABLED === 'true') this.startWorker(); }
+  /** Also started by the offline demo, whose environment is always `test`. */
+  startWorker() {
+    if (this.timer) return;
+    this.timer = setInterval(() => { void this.tickSystem(undefined, true).catch(() => { /* durable jobs remain retryable; no URLs/GPS in logs */ }); }, 5000); this.timer.unref();
   }
   onModuleDestroy() { if (this.timer) clearInterval(this.timer); }
 
@@ -116,7 +119,8 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
     await this.advance(job.id); return this.jobSummary(job.id);
   }
   private async jobSummary(id: string) { return this.db.dispatchJob.findUniqueOrThrow({ where: { id }, include: { offers: { orderBy: { createdAt: 'asc' } }, events: { orderBy: { createdAt: 'asc' } } } }); }
-  async advance(id: string) {
+  /** `patient` keeps looking for a first Rider for a while before it asks staff to step in. */
+  async advance(id: string, patient = false) {
     const job = await this.db.dispatchJob.findUnique({ where: { id }, include: { offers: true, order: { include: orderInclude } } });
     if (!job || ['ASSIGNED','COMPLETED','FROZEN'].includes(job.state)) return;
     if (job.order.cancellations.length) { await this.db.$transaction(async tx => { await tx.$queryRaw`SELECT id FROM "Order" WHERE id=${job.orderId} FOR UPDATE`; await tx.dispatchJob.update({ where: { id }, data: { state: 'FROZEN', version: { increment: 1 } } }); await tx.dispatchOffer.updateMany({ where: { jobId: id, state: 'OFFERED' }, data: { state: 'REVOKED' } }); await emitDispatchNotices(tx,id); }); return; }
@@ -148,6 +152,7 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
       const chosen: Candidate[] = [];
       const currentPolicy = await tx.vehiclePolicy.findUnique({ where: { regionId_vehicleType: { regionId: job.regionId, vehicleType: job.order.chosenVehicleType! } } });
       for (const candidate of proposed) if (currentPolicy?.version === candidate.policyVersion && await tx.rider.findFirst({ where: { id: candidate.riderId, operationVersion: candidate.riderVersion, status: 'ACTIVE', online: true, regionId: job.regionId, vehicleType: job.order.chosenVehicleType!, locationConsentAt: { not: null }, locationAt: { gte: new Date(Date.now() - policy.locationMaxAgeSeconds * 1000) }, user: { isActive: true, role: 'RIDER' } }, select: { id: true } })) chosen.push(candidate);
+      if (patient && stage === 'SINGLE' && !chosen.length && now.valueOf() - job.createdAt.valueOf() < 10 * 60_000) { await tx.dispatchJob.update({ where: { id }, data: { updatedAt: now } }); return; }
       const state = stage === 'ADMIN' || !chosen.length ? 'ADMIN' : stage;
       await tx.dispatchJob.update({ where: { id }, data: { state, version: { increment: 1 } } });
       for (const r of chosen) await tx.dispatchOffer.create({ data: { jobId: id, riderId: r.riderId, expiresAt: new Date(Date.now()+policy.offerTtlSeconds*1000), scoreSeconds: r.score, routeVersion: r.routeVersion } });
@@ -238,14 +243,21 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
   async self(user: Principal) {
     const rider = await riderSelf(this.db,user);
     const route = await this.db.dispatchRoute.findUnique({ where: { riderId: rider.id }, include: { assignments: { where: { active: true }, select: { orderId: true, order: { select: { regionId: true, locationConsentAt: true } } } } } });
-    const offers = await this.db.dispatchOffer.findMany({ where: { riderId: rider.id, state: 'OFFERED', expiresAt: { gt: new Date() }, job: { state: { notIn: ['ASSIGNED','COMPLETED','FROZEN'] }, order: { cancellations: { none: { status: { in: ['REQUESTED','PROCESSING','DISPUTED'] } } } } } }, select: { id: true, expiresAt: true, scoreSeconds: true, job: { select: { orderId: true } } } });
+    const offers = await this.db.dispatchOffer.findMany({ where: { riderId: rider.id, state: 'OFFERED', expiresAt: { gt: new Date() }, job: { state: { notIn: ['ASSIGNED','COMPLETED','FROZEN'] }, order: { cancellations: { none: { status: { in: ['REQUESTED','PROCESSING','DISPUTED'] } } } } } }, select: { id: true, expiresAt: true, scoreSeconds: true, job: { select: { orderId: true, order: { select: { deliveryFeePiasters: true, commissionBpsSnapshot: true, routeMeters: true, vendorOrders: { select: { itemTotalPiasters: true, branch: { select: { label: true, vendor: { select: { name: true } } } }, sandboxFundingIntent: { select: { mode: true } } }, orderBy: { id: 'asc' } } } } } } } });
+    // What a Rider needs to decide: the shops, the road, their own share and the cash they must pay. Nothing about the customer.
+    const offered = offers.map(({ job: { order, orderId }, ...offer }) => {
+      const fee = order.deliveryFeePiasters ?? 0, shops = order.vendorOrders;
+      return { ...offer, job: { orderId }, shops: shops.slice(0, 5).map(shop => shop.branch.vendor.name === shop.branch.label ? shop.branch.label : `${shop.branch.vendor.name} • ${shop.branch.label}`), shopCount: shops.length, routeMeters: order.routeMeters,
+        earningsPiasters: fee - Number(BigInt(fee) * BigInt(order.commissionBpsSnapshot ?? 0) / 10000n),
+        cashNeededPiasters: shops.reduce((sum, shop) => sum + (!shop.sandboxFundingIntent || ['RIDER_COD', 'PLATFORM_RIDER'].includes(shop.sandboxFundingIntent.mode) ? shop.itemTotalPiasters : 0), 0) };
+    });
     const plan = route?.plan as unknown as Plan | undefined;
     const activeIds = new Set(route?.assignments.map(a => a.orderId));
     const safePlan = !!plan && Array.isArray(plan.stops) && plan.stops.every(s => activeIds.has(s.orderId)) && !!route?.assignments.length && route.assignments.every(a => a.order.regionId === rider.regionId && a.order.locationConsentAt && plan.stops.some(s => s.orderId === a.orderId && s.kind === 'DROPOFF'));
     // Do not retain past customer destinations after assignments close, or
     // expose a mixed snapshot when a route needs an authoritative replan.
     const visibleRoute = route?.assignments.length ? { ...route, plan: safePlan ? route.plan : null, requiresRouteRefresh: !safePlan, assignments: route.assignments.map(a => ({ orderId: a.orderId })) } : null;
-    return { rider, activeMasterOrderCount: route?.assignments.length ?? 0, route: visibleRoute, offers };
+    return { rider, activeMasterOrderCount: route?.assignments.length ?? 0, route: visibleRoute, offers: offered };
   }
   async job(user: Principal, id: string) {
     const job = await this.db.dispatchJob.findUnique({ where: { id }, select: jobView });
@@ -272,11 +284,11 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
     });
   }
   async tick(user: Principal, regionId: string) { await regionAdmin(this.db,user,regionId); await this.tickSystem(regionId); return { processed: true }; }
-  private async tickSystem(regionId?: string) {
+  private async tickSystem(regionId?: string, patient = false) {
     if (this.ticking) return; this.ticking = true;
     try {
       const jobs = await this.db.dispatchJob.findMany({ where: { ...(regionId ? { regionId } : {}), state: { in: ['SINGLE','GROUP'] }, offers: { none: { state: 'OFFERED', expiresAt: { gt: new Date() } } } }, take: 100, orderBy: { updatedAt: 'asc' } });
-      for (const job of jobs) try { await this.advance(job.id); } catch { /* retryable job, no unsafe assignment */ }
+      for (const job of jobs) try { await this.advance(job.id, patient); } catch { /* retryable job, no unsafe assignment */ }
       const expiredManual = await this.db.dispatchJob.findMany({ where: { ...(regionId ? { regionId } : {}), state: 'ADMIN', offers: { some: { state: 'OFFERED', expiresAt: { lte: new Date() } } } }, take: 100 });
       for (const job of expiredManual) await this.db.$transaction(async tx => {
         await tx.$queryRaw`SELECT id FROM "Order" WHERE id=${job.orderId} FOR UPDATE`;

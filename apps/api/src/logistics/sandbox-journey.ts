@@ -5,7 +5,7 @@ import { currentCustomer } from '../commerce/access';
 import { QuoteService } from './quotes';
 import { assertSandboxJourney, sandboxJourneyReady } from './sandbox-journey-gate';
 import { assertOwnedSandboxCheckout } from '../commerce/sandbox-checkout';
-const disabled=()=>({isSandbox:true,quoteEnabled:false,checkoutEnabled:false,sandboxCheckoutEnabled:false,cartVersion:null,configuredVehicles:[] as string[],providerMode:'SYNTHETIC_ONLY'});
+const disabled=()=>({isSandbox:true,quoteEnabled:false,checkoutEnabled:false,sandboxCheckoutEnabled:false,cartVersion:null,configuredVehicles:[] as string[],onlineVehicles:[] as string[],providerMode:'SYNTHETIC_ONLY'});
 @Injectable()
 export class SandboxCustomerJourney {
  constructor(private readonly db:PrismaService,private readonly quotes:QuoteService){}
@@ -16,7 +16,9 @@ export class SandboxCustomerJourney {
    const cart=await tx.cart.findUnique({where:{customerId:user.id},select:{version:true,regionId:true,items:{select:{productId:true}}}});if(!cart)return disabled();
    const now=new Date(),policies=await tx.vehiclePolicy.findMany({where:{regionId:cart.regionId,region:{isActive:true}},select:{vehicleType:true}}),tariffs=await tx.pricingRule.findMany({where:{regionId:cart.regionId,effectiveFrom:{lte:now},OR:[{effectiveUntil:null},{effectiveUntil:{gt:now}}]},select:{vehicleType:true}});
    const configured=['BICYCLE','MOTORCYCLE','TUKTUK','CAR'].filter(v=>policies.some(p=>p.vehicleType===v)&&tariffs.some(t=>t.vehicleType===v));
-   return {isSandbox:true,quoteEnabled:!!cart.items.length&&!!configured.length,checkoutEnabled:false,cartVersion:cart.version,configuredVehicles:configured,providerMode:'SYNTHETIC_ONLY'};
+   // Only whether somebody is on the road now, never who or where.
+   const online=await tx.rider.groupBy({by:['vehicleType'],where:{regionId:cart.regionId,status:'ACTIVE',online:true,user:{isActive:true}}});
+   return {isSandbox:true,onlineVehicles:configured.filter(v=>online.some(o=>o.vehicleType===v)),quoteEnabled:!!cart.items.length&&!!configured.length,checkoutEnabled:false,cartVersion:cart.version,configuredVehicles:configured,providerMode:'SYNTHETIC_ONLY'};
   },{isolationLevel:'RepeatableRead'});
   let sandboxCheckoutEnabled=false;
   if(result.quoteEnabled)try{await assertOwnedSandboxCheckout(this.db);sandboxCheckoutEnabled=true;}catch(error){if(!(error instanceof ServiceUnavailableException))throw error;}

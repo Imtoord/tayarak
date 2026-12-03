@@ -12,6 +12,9 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
     await tester.pumpWidget(const RiderApp());
     await tester.pumpAndSettle();
+    expect(find.text('أهلاً بيك يا كابتن'), findsOneWidget);
+    await tester.tap(find.text('جرّب محاكاة'));
+    await tester.pumpAndSettle();
     expect(find.textContaining('DEMO • محاكاة فقط'), findsOneWidget);
     await tester.scrollUntilVisible(find.textContaining('قبول صريح'), 200);
     await tester.pumpAndSettle();
