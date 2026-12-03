@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { it } from 'node:test';
 import { calculateDeliveryQuote } from '../../api/src/domain/pricing.mjs';
-import { accepted, attention, needsReview, orderStates, parseActivity, parseLogistics, parseOrders, parseOverview, parseProducts, parseRiders, parseVendors, policyFields, policyFrom, productChanges, riderChanges, riderStates, scaled, tariffExample, tariffFrom, unscaled, vehicleKinds, vendorCategories } from '../src/app/management.mjs';
+import { accepted, attention, needsReview, orderStates, parseActivity, parseLogistics, parseOrders, parseOverview, parseProducts, parseRiders, parseVendors, policyFields, policyFrom, productChanges, riderChanges, riderStates, scaled, tariffExample, tariffFrom, unscaled, vehicleKinds, vendorCategories, newRider, preparationSeconds } from '../src/app/management.mjs';
 import { ApiError } from '../src/app/web-session.mjs';
 
 const product = { id: 'p1', name: 'عيش', pricePiasters: 1050, stockQuantity: 5, isAvailable: true, isApproved: true, version: 3, weightGrams: 500, volumeCm3: 1200, cargoClass: 'GENERAL' };
@@ -38,7 +38,9 @@ it('builds complete Rider and policy commands from the version that was read', (
 });
 it('refuses malformed rows instead of showing guesses', () => {
   assert.equal(parseProducts([product]).length, 1); assert.equal(parseRiders([rider]).length, 1);
-  assert.equal(parseVendors([{ id: 'v1', category: 'BAKERY', branches: [{ id: 'b1', regionId: 'g1', isActive: true }] }]).length, 1);
+  assert.equal(parseVendors([{ id: 'v1', category: 'BAKERY', branches: [{ id: 'b1', regionId: 'g1', isActive: true, readyInSeconds: null }] }]).length, 1);
+  assert.equal(preparationSeconds('١٥'), 900); assert.throws(() => preparationSeconds('')); assert.throws(() => preparationSeconds('1441'));
+  assert.deepEqual(riderChanges(newRider('u1', 'g1'), { vehicleType: 'CAR', status: 'ACTIVE', settlementCycle: 'WEEKLY', weight: '20', volume: '30', cash: '500', maxOrders: '' }, 'first profile'), { userId: 'u1', regionId: 'g1', expectedVersion: 0, vehicleType: 'CAR', status: 'ACTIVE', settlementCycle: 'WEEKLY', capacityWeightGrams: 20000, capacityVolumeCm3: 30000, cashLimitPiasters: 50000, maxOrdersOverride: null, cargoClasses: ['GENERAL'], reason: 'first profile' });
   assert.equal(parseOrders({ items: [{ id: 'o1', status: 'DELIVERED', vendorOrderCount: 30, productsTotalPiasters: 5 }], pageInfo: { nextCursor: null } }).nextCursor, null);
   for (const bad of [() => parseProducts([{ ...product, pricePiasters: -1 }]), () => parseProducts([{ ...product, isApproved: 1 }]), () => parseRiders([{ ...rider, status: 'GONE' }]), () => parseRiders([{ ...rider, settlementCycle: 'DAILY' }]), () => parseVendors([{ id: 'v1', category: 'x', branches: [] }]), () => parseOrders({ items: [] }), () => parseLogistics({ policies: null, tariffs: [] }), () => accepted(null)]) assert.throws(bad, ApiError);
 });

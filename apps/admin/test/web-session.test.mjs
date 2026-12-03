@@ -52,3 +52,8 @@ test('instruction EGP input preserves Arabic/Persian piasters exactly and reject
  for(const [input,expected] of [['١٢٫٥٠',1250],['۱۲.۵۰',1250],['0.01',1],['21474836.47',2147483647]])assert.equal(parseEgpPiasters(input),expected);
  for(const input of ['0','-1','1.005','1e3','1,000','NaN','','21474836.48','9'.repeat(33),null,10])assert.throws(()=>parseEgpPiasters(input),e=>e.status===400);
 });
+test('a refused sign-in names the real problem and leaves the portal signed out', async () => {
+  const session = new WebSession(async () => json({}, 401));
+  await assert.rejects(session.login('+10000000000', 'wrong synthetic password', ['ADMIN']), error => error.status === 401 && error.message === 'رقم الموبايل أو كلمة المرور غلط.');
+  assert.equal(session.authenticated, false);
+});

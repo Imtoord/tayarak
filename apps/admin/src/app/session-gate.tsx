@@ -1,7 +1,7 @@
 'use client';
-import { type ReactNode, useState } from 'react';
+import { type ReactNode, useEffect, useState } from 'react';
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import { ApiError, type WebSession } from './web-session.mjs';
 import { useSharedSession } from './session-provider';
 import { Brand, Empty, Icon } from './ui';
@@ -28,7 +28,8 @@ const portalRoles = Object.keys(roleLabels);
 
 export default function SessionGate({ title, roles, children }: { title: string; roles: string[]; children: (session: WebSession, expired: () => void) => ReactNode }) {
   const { session, actor, setActor } = useSharedSession();
-  const pathname = usePathname();
+  const pathname = usePathname(), router = useRouter();
+  useEffect(() => { document.title = `${title} | طيارك`; }, [title]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   if (!actor) return <main className="login">
@@ -36,7 +37,7 @@ export default function SessionGate({ title, roles, children }: { title: string;
     <form className="login-card" onSubmit={async event => {
       event.preventDefault(); if (busy) return;
       const form = event.currentTarget, values = new FormData(form); setBusy(true); setError('');
-      try { const current = await session.login(String(values.get('phone')).trim(), String(values.get('password')), portalRoles); form.reset(); setActor(current); } catch (e) { setError(e instanceof ApiError ? e.message : 'تعذّر تسجيل الدخول.'); } finally { setBusy(false); }
+      try { const current = await session.login(String(values.get('phone')).trim(), String(values.get('password')), portalRoles); form.reset(); setActor(current); if (!roles.includes(current.role)) router.replace(screens.find(screen => screen.roles.includes(current.role))!.href); } catch (e) { setError(e instanceof ApiError ? e.message : 'تعذّر تسجيل الدخول.'); } finally { setBusy(false); }
     }}>
       <p className="eyebrow">{title}</p><h2>تسجيل الدخول</h2><p>استخدم الحساب اللي جهّزه لك مسؤول الخدمة.</p>
       <label>رقم الموبايل بكود الدولة<input name="phone" type="tel" dir="ltr" placeholder="+20…" autoComplete="username" pattern="\+[1-9][0-9]{7,14}" required /></label>

@@ -54,8 +54,9 @@ it('dropoff does not wait for obsolete readiness of a currently READY sibling bu
  const ready=fixture(),p=project(ready);assert.equal(p.remainingPlan.stops[0].readyAt,now);assert.ok(p.remainingPlan.seconds<120);
  const waiting=fixture();waiting.vendorOrders[2].status='PREPARING';const w=project(waiting);assert.equal(w.remainingPlan.arrivals['vendor-b-ready'],now+120000);assert.equal(w.remainingPlan.stops[0].readyAt,now+120000);waiting.limits.maxReadyWaitSeconds=30;deny(waiting);
 });
-it('dropoff respects the current target readiness/deadline and every remaining delivery deadline',()=>{
- for(const change of [f=>f.plan.stops[0].readyAt=now+1,f=>f.plan.stops[0].deadline=now-1,f=>f.plan.stops[2].deadline=now+1,f=>f.plan.stops[1].readyAt=f.plan.stops[1].deadline+1]){const f=fixture();change(f);deny(f);}
+it('dropoff respects readiness, and a late stop never blocks the rest of the route',()=>{
+ for(const change of [f=>f.plan.stops[0].readyAt=now+1,f=>f.plan.stops[1].readyAt=f.plan.stops[1].deadline+1]){const f=fixture();change(f);deny(f);}
+ for(const change of [f=>{f.plan.stops[0].readyAt=now-2;f.plan.stops[0].deadline=now-1;},f=>f.plan.stops[2].deadline=now+1]){const f=fixture();change(f);assert.equal(project(f).remainingPlan.stops.length,f.plan.stops.length-1);}
 });
 it('dropoff accepts exact shared-coordinate zero legs but never substitutes proximity for a road leg',()=>{
  const f=fixture();for(const s of f.plan.stops){s.lat=27;s.lng=31;}f.matrix.meters=f.plan.stops.map(()=>f.plan.stops.map(()=>0));f.matrix.seconds=structuredClone(f.matrix.meters);assert.equal(project(f).remainingPlan.meters,0);assert.equal(project(f).remainingPlan.seconds,0);f.plan.stops[1].lat+=.000001;deny(f);

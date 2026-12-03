@@ -436,6 +436,7 @@ model MerchantPayment {
   idempotencyKey String @unique
   returns ReturnCase[]
   @@index([riderId, paidAt])
+  @@index([vendorOrderId])
 }
 
 model CancellationRequest {
@@ -727,6 +728,7 @@ model DispatchEvent {
   action String
   detail Json
   createdAt DateTime @default(now()) @db.Timestamptz(3)
+  @@index([jobId, action])
 }
 
 model ChatMessage {
@@ -1123,6 +1125,7 @@ model SandboxCustodyEvent {
  @@index([orderId, occurredAt, id])
  @@index([riderId, occurredAt, id])
  @@index([routeId, kind, routeVersion])
+ @@index([assignmentId])
 }
 
 model SandboxDeliveryDeclaration {
@@ -1286,6 +1289,8 @@ model SandboxReturnCase {
  @@index([regionId, occurredAt, id])
  @@index([riderUserId, occurredAt, id])
  @@index([branchId, occurredAt, id])
+ @@index([riderId])
+ @@index([customerId, occurredAt, id])
 }
 model SandboxReturnEvent {
  id String @id

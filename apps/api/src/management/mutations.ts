@@ -1,4 +1,4 @@
-import { BadRequestException, ConflictException, Injectable } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { createHash } from 'node:crypto';
 import { PrismaService } from '../database/prisma.service';
@@ -36,6 +36,9 @@ export class Mutations {
             return receipt.result;
           }
           const result = JSON.parse(JSON.stringify(await work(tx))) as Prisma.InputJsonValue;
+          // The session was read before this transaction. A disabled or changed account must not finish a waiting write.
+          const [current] = await tx.$queryRaw<{ allowed: boolean }[]>`SELECT "isActive" AND role::text=${actor.role} AS allowed FROM "User" WHERE id=${actor.id} FOR SHARE`;
+          if (!current?.allowed) throw new ForbiddenException('Current account authority required');
           await tx.mutationReceipt.create({ data: { actorId: actor.id, key, fingerprint, result } });
           return result;
         }, { isolationLevel: 'Serializable', maxWait: 5000, timeout: 15000 });

@@ -158,7 +158,7 @@ export class RecoveryService {
         orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: pageSize + 1,
         select: { id: true, status: true, reason: true, createdAt: true, resolvedAt: true,
           order: { select: { id: true, regionId: true, status: true, version: true, productsTotalPiasters: true, deliveryFeePiasters: true,
-            vendorOrders: { orderBy: { id: 'asc' }, select: { id: true, status: true, itemTotalPiasters: true, branch: { select: { label: true } }, sandboxReturnCase: { select: { id: true } } } },
+            vendorOrders: { orderBy: { id: 'asc' }, select: { id: true, status: true, itemTotalPiasters: true, branch: { select: { label: true } }, sandboxReturnCase: { select: { id: true } }, custodyEvents: { select: { kind: true }, orderBy: { version: 'desc' }, take: 1 } } },
             dispatchAssignment: { select: { active: true, route: { select: { isFrozen: true, rider: { select: { user: { select: { displayName: true } } } }, _count: { select: { assignments: { where: { active: true } } } } } } } },
             cancellationRelease: { select: { route: { select: { id: true, isFrozen: true } } } } } } },
       });
@@ -166,7 +166,7 @@ export class RecoveryService {
         items: rows.slice(0, pageSize).map(({ order, ...row }) => ({
           id: row.id, status: row.status, customerReason: row.reason, requestedAt: row.createdAt.toISOString(), requestedAtCairo: custodyCairo(row.createdAt), resolvedAtCairo: row.resolvedAt ? custodyCairo(row.resolvedAt) : null,
           orderId: order.id, regionId: order.regionId, orderStatus: order.status, orderVersion: order.version, productsTotalPiasters: order.productsTotalPiasters, deliveryFeePiasters: order.deliveryFeePiasters, currency: 'EGP',
-          branches: order.vendorOrders.map(child => ({ vendorOrderId: child.id, label: child.branch.label, status: child.status, itemTotalPiasters: child.itemTotalPiasters, returnCaseId: child.sandboxReturnCase?.id ?? null })),
+          branches: order.vendorOrders.map(child => ({ vendorOrderId: child.id, label: child.branch.label, status: child.status, itemTotalPiasters: child.itemTotalPiasters, returnCaseId: child.sandboxReturnCase?.id ?? null, handoverUnclear: child.status === 'READY' && child.custodyEvents[0]?.kind === 'MERCHANT_DECLARED' })),
           riderName: order.dispatchAssignment?.active ? order.dispatchAssignment.route.rider.user.displayName : null,
           otherMastersWaiting: order.dispatchAssignment?.active && order.dispatchAssignment.route.isFrozen ? order.dispatchAssignment.route._count.assignments - 1 : 0,
           routeStillFrozen: order.cancellationRelease?.route?.isFrozen ?? false,
@@ -184,9 +184,12 @@ export class RecoveryService {
   async process(user: RecoveryActor, rawId: string, key: unknown, body: unknown) {
     const id = text(rawId, 'cancellationId', 64);
     await this.authority(this.db, user, 'ADMIN', true);
-    const input = object(body, ['expectedOrderVersion', 'note', 'confirm']);
+    const input = object(body, ['expectedOrderVersion', 'note', 'confirm', 'goodsWithRider']);
     const expectedVersion = integer(input.expectedOrderVersion, 'expectedOrderVersion'), note = text(input.note, 'note', 500);
     if (input.confirm !== true) throw new BadRequestException('Explicit confirmation required');
+    // Branches whose handover only one side recorded. Staff ask both and say where the goods are.
+    const stated = input.goodsWithRider === undefined ? {} : object(input.goodsWithRider, Object.keys(input.goodsWithRider ?? {}));
+    if (Object.keys(stated).length > 500 || Object.values(stated).some(value => typeof value !== 'boolean')) throw new BadRequestException('Invalid goodsWithRider');
     const operation = `recovery:${id}:process`;
     const replay = await this.mutations.replay(user, key, operation, body);
     if (replay) { await this.authority(this.db, user, 'ADMIN', true); return replay; }
@@ -203,7 +206,7 @@ export class RecoveryService {
     }
     return this.write(user, 'ADMIN', key, operation, body, async tx => {
       await tx.$queryRaw`SELECT id FROM "Order" WHERE id=${request.orderId} FOR UPDATE`;
-      const order = await tx.order.findUniqueOrThrow({ where: { id: request.orderId }, include: { cancellations: { where: { id } }, vendorOrders: { orderBy: { id: 'asc' }, include: { items: { orderBy: { id: 'asc' } }, sandboxReturnCase: true, custodyEvents: { where: { kind: 'RIDER_ACKNOWLEDGED' } } } }, dispatchAssignment: { include: { route: true } } } });
+      const order = await tx.order.findUniqueOrThrow({ where: { id: request.orderId }, include: { cancellations: { where: { id } }, vendorOrders: { orderBy: { id: 'asc' }, include: { items: { orderBy: { id: 'asc' } }, sandboxReturnCase: true, custodyEvents: { orderBy: { version: 'desc' } } } }, dispatchAssignment: { include: { route: true } } } });
       const current = order.cancellations[0];
       if (current?.status !== 'REQUESTED' || order.version !== expectedVersion || (order.status === 'DELIVERED') !== delivered) throw new ConflictException('Cancellation changed; refresh');
       const open = async (child: typeof order.vendorOrders[number], origin: 'CANCELLATION' | 'AFTER_DELIVERY') => {
@@ -215,6 +218,9 @@ export class RecoveryService {
         await emitOrderNotice(tx, order.id, 'RETURN_UPDATED', `returns-opened:${id}`, child.id);
       };
       let restocked = 0;
+      const shelf = new Map<string, number>();
+      const unclear = order.vendorOrders.filter(child => child.status === 'READY' && child.custodyEvents[0]?.kind === 'MERCHANT_DECLARED');
+      if (!delivered && (unclear.length !== Object.keys(stated).length || unclear.some(child => !Object.hasOwn(stated, child.id)))) throw new ConflictException('Say who holds the goods of each branch with a one-sided handover');
       if (delivered) {
         for (const child of order.vendorOrders) if (!child.sandboxReturnCase) await open(child, 'AFTER_DELIVERY');
       } else {
@@ -223,13 +229,15 @@ export class RecoveryService {
         await tx.sandboxCancellationRelease.create({ data: { id: randomUUID(), cancellationId: id, orderId: order.id, orderVersion: order.version, actorId: user.id, actorRole: user.role, note,
           ...(held ? { assignmentId: held.id, routeId: held.routeId, routeVersion: held.route.version, routeBefore: held.route.plan as Prisma.InputJsonValue, routeAfter: after as unknown as Prisma.InputJsonValue } : {}) } });
         for (const child of order.vendorOrders) {
-          if (child.status === 'PICKED_UP') { await open(child, 'CANCELLATION'); continue; }
+          if (child.status === 'PICKED_UP' || stated[child.id]) { await open(child, 'CANCELLATION'); continue; }
           if (!['PENDING', 'ACCEPTED', 'PREPARING', 'READY'].includes(child.status)) throw new ConflictException('Branch state needs a separate review');
           await tx.vendorOrder.update({ where: { id: child.id }, data: { status: 'CANCELLED', version: { increment: 1 } } });
           // Goods that were never prepared never left the shelf. Anything already
           // prepared is recounted by the branch, not assumed sellable.
-          if (['PENDING', 'ACCEPTED'].includes(child.status)) for (const item of child.items) if (item.productId) { await tx.product.update({ where: { id: item.productId }, data: { stockQuantity: { increment: item.qty }, version: { increment: 1 } } }); restocked++; }
+          if (['PENDING', 'ACCEPTED'].includes(child.status)) for (const item of child.items) if (item.productId) { shelf.set(item.productId, (shelf.get(item.productId) ?? 0) + item.qty); restocked++; }
         }
+        // Same product order as checkout, so the two cannot wait for each other.
+        for (const [productId, qty] of [...shelf].sort(([a], [b]) => a < b ? -1 : 1)) await tx.product.update({ where: { id: productId }, data: { stockQuantity: { increment: qty }, version: { increment: 1 } } });
         if (held) {
           await tx.dispatchAssignment.update({ where: { id: held.id }, data: { active: false } });
           await tx.dispatchRoute.update({ where: { id: held.routeId }, data: { plan: after as unknown as Prisma.InputJsonValue, version: { increment: 1 } } });
@@ -363,10 +371,11 @@ export class RecoveryService {
       const [{ state }] = await tx.$queryRaw<{ state: string | null }[]>`SELECT sandbox_return_next_state(${row.origin},${row.reason},${last.state},${kind}) AS state`;
       if (!state) throw new ConflictException('Return case changed; refresh');
       await tx.sandboxReturnEvent.create({ data: { id: randomUUID(), caseId: id, version: version + 1, kind, state, reason, note, actorId: user.id, actorRole: user.role } });
-      // Goods left the vehicle or a dispute took over: siblings may move again.
-      if (row.riderId && last.state === 'WITH_RIDER') {
-        const route = await tx.dispatchRoute.findUnique({ where: { riderId: row.riderId } });
-        if (route?.isFrozen) await this.resume(tx, route.id);
+      // Goods left the vehicle, or staff sent them back onto it: check the other orders' space again.
+      if (row.riderId && (last.state === 'WITH_RIDER' || kind === 'ADMIN_RETRY_RETURN' || state.startsWith('CLOSED_'))) {
+        const route = await tx.dispatchRoute.findUnique({ where: { riderId: row.riderId }, include: { assignments: { where: { active: true }, select: { id: true }, take: 1 } } });
+        if (route && kind === 'ADMIN_RETRY_RETURN' && !route.isFrozen && route.assignments.length) await tx.dispatchRoute.update({ where: { id: route.id }, data: { isFrozen: true } });
+        if (route && (route.isFrozen || kind === 'ADMIN_RETRY_RETURN' && route.assignments.length)) await this.resume(tx, route.id);
       }
       await this.finishCancellation(tx, row.orderId);
       await emitOrderNotice(tx, row.orderId, 'RETURN_UPDATED', `return:${id}:${version + 1}`, row.vendorOrderId);

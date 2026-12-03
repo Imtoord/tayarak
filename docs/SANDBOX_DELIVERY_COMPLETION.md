@@ -1,5 +1,7 @@
 # Independent synthetic delivery completion — D3y
 
+> **Changed by `20261203001000_audit_repairs` (A1):** a late stop no longer refuses an accepted pickup or delivery, because the deadline never moves and a refusal would block the Rider's other orders. New offers are still planned within the deadline. A remaining route longer than 48 hours is refused as broken road data.
+
 This increment retires an entire synthetic master only after the original Rider's immutable declaration and the original customer's explicit independent acknowledgement. A separate version1 completion record preserves the existing two-statement protocol: its version2 customer acknowledgement remains a statement, never implicit operational completion. Neither protocol verifies physical delivery, customer payment, refunds, earnings or commissions.
 
 ## Native transaction

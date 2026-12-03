@@ -19,6 +19,7 @@ export class WebSession {
       response = await this.fetcher(`/api/${path}`, { method, cache: 'no-store', credentials: 'omit', redirect: 'error', signal: AbortSignal.timeout(12000), headers: { Accept: 'application/json', ...(body === undefined ? {} : { 'Content-Type': 'application/json' }), ...(isPublic ? {} : { Authorization: `Bearer ${this.#token}` }), ...(key ? { 'Idempotency-Key': key } : {}) }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
     } catch { throw new ApiError(0, 'مفيش اتصال بالخدمة. حدّث البيانات قبل إعادة أي تعديل.'); }
     if (epoch !== this.#generation) throw new ApiError(401, 'الجلسة اتغيّرت.');
+    if (response.status === 401 && isPublic) throw new ApiError(401, 'رقم الموبايل أو كلمة المرور غلط.');
     if (response.status === 401) { this.clear(); throw new ApiError(401, 'الجلسة انتهت. سجّل دخولك من جديد.'); }
     if (!response.ok) throw new ApiError(response.status, ({ 403: 'الحساب مش مسموح له بالخطوة دي.', 404: 'البيانات مش متاحة للحساب.', 409: 'البيانات اتغيّرت. حدّثها وراجعها قبل المحاولة.', 429: 'محاولات كتير. استنى شوية وجرب تاني.', 503: 'الخدمة دي غير مفعّلة حاليًا.' })[response.status] ?? 'تعذّر تنفيذ الخطوة.');
     if (response.status === 204) return null;

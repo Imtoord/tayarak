@@ -7,7 +7,7 @@ import { object } from '../validation';
 
 const pageSize = 20;
 /** Staff and merchant settings only. Customer text, chat and finance evidence have their own scoped screens. */
-const actions = ['VENDOR_CREATED', 'BRANCH_CREATED', 'BRANCH_UPDATED', 'PRODUCT_CREATED', 'PRODUCT_UPDATED', 'VEHICLE_POLICY_SET', 'TARIFF_VERSION_CREATED', 'RIDER_SETTINGS_SET', 'SANDBOX_RETURN_POLICY_SET'];
+const actions = ['VENDOR_CREATED', 'BRANCH_CREATED', 'BRANCH_UPDATED', 'PRODUCT_CREATED', 'PRODUCT_UPDATED', 'VEHICLE_POLICY_SET', 'TARIFF_VERSION_CREATED', 'RIDER_SETTINGS_SET', 'RIDER_STOPPED', 'SANDBOX_RETURN_POLICY_SET'];
 type Counts = Record<'newToday' | 'deliveredToday' | 'activeOrders' | 'waitingMerchant' | 'needsDispatch' | 'ridersOnline' | 'ridersActive' | 'cancellations' | 'returnCases' | 'chatReports' | 'productsToReview' | 'branchesClosed', number>;
 type Activity = { id: string; action: string; subject: string; reason: string | null; actorName: string | null; actorRole: string | null; createdAt: Date };
 
@@ -30,12 +30,12 @@ export class OverviewService {
         (SELECT count(*)::int FROM "SandboxDeliveryCompletion" c JOIN "Order" o ON o.id=c."orderId", today WHERE o."regionId"=${region} AND c."occurredAt">=today.start) AS "deliveredToday",
         (SELECT count(*)::int FROM "Order" o WHERE o."regionId"=${region} AND o.status NOT IN ('DRAFT','DELIVERED','CANCELLED')) AS "activeOrders",
         (SELECT count(*)::int FROM "VendorOrder" v JOIN "Order" o ON o.id=v."orderId" WHERE o."regionId"=${region} AND v.status='PENDING' AND o.status='PENDING_CONFIRMATION') AS "waitingMerchant",
-        (SELECT count(*)::int FROM "DispatchJob" j WHERE j."regionId"=${region} AND j.state IN ('ADMIN','FROZEN')) AS "needsDispatch",
+        (SELECT count(*)::int FROM "DispatchJob" j JOIN "Order" o ON o.id=j."orderId" WHERE j."regionId"=${region} AND j.state IN ('ADMIN','FROZEN') AND o.status NOT IN ('CANCELLATION_REQUESTED','CANCELLED','DELIVERED')) AS "needsDispatch",
         (SELECT count(*)::int FROM "Rider" r WHERE r."regionId"=${region} AND r.status='ACTIVE' AND r.online) AS "ridersOnline",
         (SELECT count(*)::int FROM "Rider" r WHERE r."regionId"=${region} AND r.status='ACTIVE') AS "ridersActive",
         (SELECT count(*)::int FROM "CancellationRequest" c JOIN "Order" o ON o.id=c."orderId" WHERE o."regionId"=${region} AND c.status IN ('REQUESTED','PROCESSING','DISPUTED')) AS "cancellations",
         (SELECT count(*)::int FROM "SandboxReturnCase" r WHERE r."regionId"=${region} AND (SELECT e.state FROM "SandboxReturnEvent" e WHERE e."caseId"=r.id ORDER BY e.version DESC LIMIT 1) NOT LIKE 'CLOSED%') AS "returnCases",
-        (SELECT count(*)::int FROM "ChatReport" r JOIN "Order" o ON o.id=r."orderId" WHERE o."regionId"=${region} AND r.status='OPEN') AS "chatReports",
+        (SELECT count(*)::int FROM "ChatReport" r JOIN "Order" o ON o.id=r."orderId" WHERE o."regionId"=${region} AND r.status='OPEN' AND o."createdAt">now()-interval '24 hours') AS "chatReports",
         (SELECT count(*)::int FROM "Product" p JOIN "VendorBranch" b ON b.id=p."branchId" WHERE b."regionId"=${region} AND NOT p."isApproved") AS "productsToReview",
         (SELECT count(*)::int FROM "VendorBranch" b WHERE b."regionId"=${region} AND NOT b."isActive") AS "branchesClosed"`;
     return row;

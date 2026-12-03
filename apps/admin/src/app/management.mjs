@@ -28,7 +28,7 @@ const list = (rows, parse) => Array.isArray(rows) ? rows.map(parse) : bad();
 const known = (value, labels) => Object.hasOwn(labels, value) ? value : bad();
 
 export const parseProducts = rows => list(rows, row => { id(row.id); count(row.pricePiasters); count(row.stockQuantity); count(row.version); optional(row.weightGrams); optional(row.volumeCm3); if (typeof row.name !== 'string' || typeof row.isAvailable !== 'boolean' || typeof row.isApproved !== 'boolean') bad(); return row; });
-export const parseVendors = rows => list(rows, row => { id(row.id); known(row.category, vendorCategories); list(row.branches, branch => { id(branch.id); id(branch.regionId); if (typeof branch.isActive !== 'boolean') bad(); return branch; }); return row; });
+export const parseVendors = rows => list(rows, row => { id(row.id); known(row.category, vendorCategories); list(row.branches, branch => { id(branch.id); id(branch.regionId); optional(branch.readyInSeconds); if (typeof branch.isActive !== 'boolean') bad(); return branch; }); return row; });
 export const parseRiders = rows => list(rows, row => { id(row.id); id(row.userId); id(row.regionId); known(row.status, riderStates); known(row.vehicleType, vehicleKinds); count(row.operationVersion); count(row.activeMasterOrderCount); for (const key of ['capacityWeightGrams', 'capacityVolumeCm3', 'cashLimitPiasters', 'maxOrdersOverride']) optional(row[key]); if (!Array.isArray(row.cargoClasses) || !['WEEKLY', 'MONTHLY'].includes(row.settlementCycle)) bad(); return row; });
 export function parseLogistics(value) {
   if (!value) bad();
@@ -41,7 +41,7 @@ export function parseOrders(page) {
 }
 
 /** What each audited action means to the person reading the log. */
-export const activityLabels = { VENDOR_CREATED: 'ضاف محل', BRANCH_CREATED: 'ضاف فرع', BRANCH_UPDATED: 'عدّل فرع', PRODUCT_CREATED: 'ضاف منتج', PRODUCT_UPDATED: 'عدّل منتج', VEHICLE_POLICY_SET: 'غيّر حدود التشغيل', TARIFF_VERSION_CREATED: 'حط سعر جديد', RIDER_SETTINGS_SET: 'عدّل ملف مندوب', SANDBOX_RETURN_POLICY_SET: 'غيّر سياسة المرتجعات' };
+export const activityLabels = { VENDOR_CREATED: 'ضاف محل', BRANCH_CREATED: 'ضاف فرع', BRANCH_UPDATED: 'عدّل فرع', PRODUCT_CREATED: 'ضاف منتج', PRODUCT_UPDATED: 'عدّل منتج', VEHICLE_POLICY_SET: 'غيّر حدود التشغيل', TARIFF_VERSION_CREATED: 'حط سعر جديد', RIDER_SETTINGS_SET: 'عدّل ملف مندوب', RIDER_STOPPED: 'وقف مندوب', SANDBOX_RETURN_POLICY_SET: 'غيّر سياسة المرتجعات' };
 /** Each number opens the screen where somebody can act on it. */
 export const attention = [
   { key: 'needsDispatch', label: 'طلبات محتاجة توزيع يدوي', href: '/operations' },
@@ -84,6 +84,11 @@ export function productChanges(product, form, reason, canReview) {
 }
 /** A merchant edit to any of these sends the product back for review. */
 export const needsReview = changes => ['name', 'weightGrams', 'volumeCm3', 'cargoClass'].some(key => key in changes);
+
+/** The server needs a preparation time before any customer can get a delivery price. */
+export const preparationSeconds = value => scaled(value, 1, 'وقت التجهيز', { max: 1440 }) * 60;
+export const parseNewRiders = rows => list(rows, row => { id(row.id); if (typeof row.displayName !== 'string') bad(); return row; });
+export const newRider = (userId, regionId) => ({ userId, regionId, operationVersion: 0, cargoClasses: [] });
 
 export function riderChanges(rider, form, reason) {
   return { userId: rider.userId, regionId: rider.regionId, expectedVersion: rider.operationVersion, vehicleType: form.vehicleType, status: form.status, settlementCycle: form.settlementCycle,

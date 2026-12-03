@@ -57,10 +57,10 @@ export function parseCancellation(row) {
   return row;
 }
 /** What processing will actually do, branch by branch, before anyone confirms it. */
-export function cancellationPlan(row) {
-  const collected = row.branches.filter(branch => branch.status === 'PICKED_UP').length;
+export function cancellationPlan(row, holder = {}) {
+  const collected = row.branches.filter(branch => branch.status === 'PICKED_UP' || holder[branch.vendorOrderId]).length;
   const delivered = row.orderStatus === 'DELIVERED';
-  return { delivered, collected, stopped: delivered ? 0 : row.branches.filter(branch => ['PENDING', 'ACCEPTED', 'PREPARING', 'READY'].includes(branch.status)).length, returns: delivered ? row.branches.filter(branch => !branch.returnCaseId).length : collected };
+  return { delivered, collected, stopped: delivered ? 0 : row.branches.filter(branch => ['PENDING', 'ACCEPTED', 'PREPARING', 'READY'].includes(branch.status) && !holder[branch.vendorOrderId]).length, returns: delivered ? row.branches.filter(branch => !branch.returnCaseId).length : collected };
 }
 
 /** Sends one command at a time. When the outcome is unknown the exact same body

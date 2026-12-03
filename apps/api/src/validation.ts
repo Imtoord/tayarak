@@ -7,7 +7,8 @@ export function object(value: unknown, allowed: string[]): Record<string, unknow
   return result;
 }
 export function text(value: unknown, name: string, max = 200): string {
-  if (typeof value !== 'string' || !value.trim() || value.length > max) throw new BadRequestException(`Invalid ${name}`);
+  // PostgreSQL text cannot hold a NUL character.
+  if (typeof value !== 'string' || !value.trim() || value.length > max || value.includes('\0')) throw new BadRequestException(`Invalid ${name}`);
   return value.trim();
 }
 export function phone(value: unknown): string {

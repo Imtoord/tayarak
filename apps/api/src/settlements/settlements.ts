@@ -94,7 +94,7 @@ export class SettlementService {
         const open = event.kind in { RIDER_DECLARED_PAYMENT: 1, ADJUSTMENT_PROPOSED: 1, RIDER_DISPUTED: 1 } && !answered.has(event.version);
         // Two people are needed before commission can change.
         const own = event.actorId === user.id;
-        return { version: event.version, kind: event.kind, answersVersion: event.answersVersion, amountPiasters: event.amountPiasters, reason: event.reason, note: event.note, byMe: own, open,
+        return { version: event.version, kind: event.kind, answersVersion: event.answersVersion, amountPiasters: event.amountPiasters, reason: event.reason, note: staff || event.kind !== 'CLOSED' ? event.note : null, byMe: own, open,
           actions: staff && writes && open ? Object.keys(answers).filter(kind => answers[kind] === event.kind && !(kind === 'ADJUSTMENT_APPROVED' && own) && !(kind === 'PAYMENT_CONFIRMED' && (event.amountPiasters ?? 0) > money.balancePiasters)) : [],
           occurredAt: event.occurredAt.toISOString(), occurredAtCairo: custodyCairo(event.occurredAt) };
       }), ...flags,
@@ -232,7 +232,7 @@ export class SettlementService {
 
   /** Cairo calendar days, both included. */
   private async window(tx: Db, input: Record<string, unknown>) {
-    const day = (value: unknown, name: string) => { const raw = text(value, name, 10); if (!/^\d{4}-\d{2}-\d{2}$/.test(raw) || Number.isNaN(Date.parse(raw)) || new Date(raw).toISOString().slice(0, 10) !== raw) throw new BadRequestException(`Invalid ${name}`); return raw; };
+    const day = (value: unknown, name: string) => { const raw = text(value, name, 10); if (!/^20\d{2}-\d{2}-\d{2}$/.test(raw) || Number.isNaN(Date.parse(raw)) || new Date(raw).toISOString().slice(0, 10) !== raw) throw new BadRequestException(`Invalid ${name}`); return raw; };
     const from = day(input.from, 'from'), to = day(input.to, 'to'), days = (Date.parse(to) - Date.parse(from)) / 86400000 + 1;
     if (days < 1 || days > 92) throw new BadRequestException('Choose between 1 and 92 days');
     const [row] = await tx.$queryRaw<{ start: Date; end: Date }[]>`SELECT ${from}::date::timestamp AT TIME ZONE 'Africa/Cairo' AS start,(${to}::date+1)::timestamp AT TIME ZONE 'Africa/Cairo' AS end`;

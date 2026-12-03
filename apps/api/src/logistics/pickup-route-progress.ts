@@ -8,7 +8,8 @@ type RouteProgressFacts = Readonly<{
 }>;
 export type PickupRouteProgressInput = RouteProgressFacts & Readonly<{vendorOrderId:string}>;
 export type DropoffRouteProgressInput = RouteProgressFacts & Readonly<{orderId:string}>;
-const maxInt = 2147483647, maxTime = 8640000000000000;
+/** No accepted route lasts two days; a longer one is broken provider data. */
+const maxInt = 2147483647, maxTime = 8640000000000000, maxRouteSeconds = 172800;
 function identifier(value: string) {
   if (typeof value !== 'string' || !value.length || value.length > 128 || value.trim() !== value) throw new RangeError('Exact route identifier required');
 }
@@ -78,7 +79,7 @@ function projectFirstStopProgress(input: RouteProgressFacts, kind:'PICKUP'|'DROP
     if (!stop || typeof stop !== 'object') throw new RangeError('Complete route stop required');
     identifier(stop.key); identifier(stop.orderId); point(stop);
     integer(stop.readyAt, maxTime); integer(stop.deadline, maxTime);
-    if (stop.readyAt > stop.deadline || stop === first && stop.deadline < now) throw new RangeError('Valid pickup/readiness deadline required');
+    if (stop.readyAt > stop.deadline) throw new RangeError('Valid pickup/readiness deadline required');
     integer(stop.weightGrams, maxInt, 1); integer(stop.volumeCm3, maxInt, 1);
     if (seenKeys.has(stop.key) || !masters.has(stop.orderId)) throw new RangeError('Ambiguous or foreign route stop');
     seenKeys.add(stop.key);
@@ -119,7 +120,8 @@ function projectFirstStopProgress(input: RouteProgressFacts, kind:'PICKUP'|'DROP
     if (wait > limits.maxReadyWaitSeconds) throw new RangeError('Remaining readiness wait exceeds policy');
     meters = sum(meters, matrix.meters[i - 1][i]); seconds = sum(seconds, sum(travel, wait));
     const arrival = integer(now + seconds * 1000, maxTime);
-    if (arrival > stop.deadline) throw new RangeError('Remaining delivery deadline exceeded');
+    // A late stop stays on the route: refusing here would strand every other order.
+    if (seconds > maxRouteSeconds) throw new RangeError('Reliable road duration required');
     arrivals[stop.key] = arrival;
   }
   return Object.freeze({projectedKey:first.key,

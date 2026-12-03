@@ -6,6 +6,9 @@ import { Mutations } from '../management/mutations';
 import { boolean, integer, object, text } from '../validation';
 import { activeBranch, branchScope, customer, managedBranch, productSelect } from './access';
 
+/** Far above any real shelf, and far below the column limit that a returned quantity could overflow. */
+const stock = (value: unknown) => { const count = integer(value, 'stockQuantity'); if (count > 1_000_000) throw new BadRequestException('Invalid stockQuantity'); return count; };
+
 @Injectable()
 export class CatalogService {
   constructor(private readonly db: PrismaService, private readonly mutations: Mutations) {}
@@ -28,7 +31,7 @@ export class CatalogService {
     await managedBranch(this.db, user, branchId);
     const input = object(body, ['name', 'pricePiasters', 'stockQuantity', 'isAvailable', 'isApproved', 'reason','weightGrams','volumeCm3','cargoClass']);
     if (user.role === UserRole.MERCHANT && input.isApproved !== undefined) throw new ForbiddenException('Product approval requires a region administrator');
-    const data = { name: text(input.name, 'name'), pricePiasters: integer(input.pricePiasters, 'pricePiasters'), stockQuantity: integer(input.stockQuantity, 'stockQuantity'),
+    const data = { name: text(input.name, 'name'), pricePiasters: integer(input.pricePiasters, 'pricePiasters'), stockQuantity: stock(input.stockQuantity),
       isAvailable: input.isAvailable === undefined ? true : boolean(input.isAvailable, 'isAvailable'), isApproved: input.isApproved === undefined ? false : boolean(input.isApproved, 'isApproved'), weightGrams: input.weightGrams === undefined ? null : integer(input.weightGrams,'weightGrams',1), volumeCm3: input.volumeCm3 === undefined ? null : integer(input.volumeCm3,'volumeCm3',1), cargoClass: input.cargoClass === undefined ? null : text(input.cargoClass,'cargoClass',40) };
     const reason = text(input.reason, 'reason', 500);
     return this.mutations.run(user, key, `product:create:${branchId}`, body, async tx => {
@@ -57,7 +60,7 @@ export class CatalogService {
       if (user.role === UserRole.MERCHANT) data.isApproved = false;
     }
     if (input.pricePiasters !== undefined) data.pricePiasters = integer(input.pricePiasters, 'pricePiasters');
-    if (input.stockQuantity !== undefined) data.stockQuantity = integer(input.stockQuantity, 'stockQuantity');
+    if (input.stockQuantity !== undefined) data.stockQuantity = stock(input.stockQuantity);
     if (input.isAvailable !== undefined) data.isAvailable = boolean(input.isAvailable, 'isAvailable');
     if (input.isApproved !== undefined) data.isApproved = boolean(input.isApproved, 'isApproved');
     if (Object.keys(data).length === 1) throw new BadRequestException('No changes');

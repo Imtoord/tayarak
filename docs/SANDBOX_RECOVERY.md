@@ -1,5 +1,7 @@
 # Cancelled orders, returned goods and disputes (owned synthetic only)
 
+> **Changed by `20261203001000_audit_repairs`:** returned goods count as on the vehicle until the Rider hands them over or reports them lost, even during a dispute (A8). When a shop recorded a handover that the Rider did not confirm, `process` needs `goodsWithRider: { <vendorOrderId>: true | false }` for that branch (A9); `true` opens a normal return case.
+
 Branch `claude/d4a-returns-baseline`, built on `handoff/claude-prelaunch-completion`. Nothing here moves, refunds, charges or promises money. It records **who holds the goods and who said so**.
 
 ## The gap this closes
