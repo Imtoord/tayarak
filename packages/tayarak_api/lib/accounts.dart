@@ -1,0 +1,171 @@
+part of 'tayarak_api.dart';
+
+/// Accepts the way people write Egyptian numbers: 010…, ٠١٠…, +20 10…
+String? phoneNumber(String input) {
+  final digits = StringBuffer();
+  for (final rune in input.runes) {
+    if (rune >= 0x660 && rune <= 0x669) {
+      digits.write(rune - 0x660);
+    } else if (rune >= 0x6f0 && rune <= 0x6f9) {
+      digits.write(rune - 0x6f0);
+    } else if (!' \t().-\u2066\u2069\u200e\u200f'.contains(
+      String.fromCharCode(rune),
+    )) {
+      digits.writeCharCode(rune);
+    }
+  }
+  var value = digits.toString();
+  if (RegExp(r'^01\d{9}$').hasMatch(value)) value = '+2$value';
+  if (value.startsWith('00')) value = '+${value.substring(2)}';
+  return RegExp(r'^\+[1-9]\d{7,14}$').hasMatch(value) ? value : null;
+}
+
+class PhoneCode {
+  PhoneCode.fromJson(Json value)
+    : id = text(value['challengeId']),
+      simulatedCode = value['simulatedCode'] as String?,
+      resendAt = DateTime.parse(text(value['resendAt']));
+  final String id;
+
+  /// Present only in the offline demo, where no message is really sent.
+  final String? simulatedCode;
+  final DateTime resendAt;
+}
+
+class AccountView {
+  AccountView.fromJson(Json value)
+    : phone = text(value['phone']),
+      name = text(value['displayName']),
+      sessions = objects(value['sessions']).length;
+  final String phone, name;
+  final int sessions;
+}
+
+enum CodePurpose {
+  signUp('auth/sign-up/code'),
+  recovery('auth/recovery/code'),
+  phone('auth/phone/code');
+
+  const CodePurpose(this.path);
+  final String path;
+}
+
+extension AccountCalls on TayarakApi {
+  /// Says what a refusal means for this step instead of the general text.
+  Future<T> _explain<T>(Future<T> call, Map<int, String> texts) async {
+    try {
+      return await call;
+    } on ApiException catch (e) {
+      final known = texts[e.status];
+      if (known == null) rethrow;
+      throw ApiException(e.status, known);
+    }
+  }
+
+  Future<PhoneCode> sendPhoneCode(
+    CodePurpose purpose,
+    String phone, {
+    String? password,
+  }) => _explain(
+    _request(
+      'POST',
+      purpose.path,
+      public: purpose != CodePurpose.phone,
+      body: {'phone': phone, 'password': ?password},
+    ).then((value) => PhoneCode.fromJson(jsonObject(value))),
+    {
+      400: 'كلمة المرور الحالية غلط.',
+      429: 'اتبعت كود قريب. استنى دقيقة وجرّب تاني.',
+      503: 'رسايل الموبايل مش مفعّلة حاليًا.',
+    },
+  );
+
+  /// Returns a ticket that proves the phone for one next step.
+  Future<String> verifyPhoneCode(PhoneCode sent, String code) => _explain(
+    _request(
+      'POST',
+      'auth/code/verify',
+      public: true,
+      body: {'challengeId': sent.id, 'code': code},
+    ).then((value) => text(jsonObject(value)['ticket'])),
+    {400: 'الكود غلط أو خلص وقته.'},
+  );
+
+  Future<Identity> signUp(String ticket, String name, String password) async {
+    _clear();
+    final login = await _explain(
+      _request(
+        'POST',
+        'auth/sign-up',
+        public: true,
+        body: {'ticket': ticket, 'displayName': name, 'password': password},
+      ),
+      {
+        400: 'الخطوة خلص وقتها. ابدأ من الأول.',
+        409: 'الرقم ده عليه حساب. سجّل دخولك أو استرجع كلمة المرور.',
+      },
+    );
+    return _open(jsonObject(login), 'CUSTOMER');
+  }
+
+  Future<void> recoverPassword(String ticket, String password) => _explain(
+    _request(
+      'POST',
+      'auth/recovery',
+      public: true,
+      body: {'ticket': ticket, 'password': password},
+    ),
+    {
+      400: 'الخطوة خلص وقتها. ابدأ من الأول.',
+      409: 'مفيش حساب بالرقم ده يترجع من هنا.',
+    },
+  );
+
+  Future<void> activateAccount(
+    String phone,
+    String code,
+    String password,
+  ) => _explain(
+    _request(
+      'POST',
+      'auth/activate',
+      public: true,
+      body: {'phone': phone, 'code': code, 'password': password},
+    ),
+    {400: 'الكود أو الرقم غلط، أو الكود خلص وقته. اطلب كود جديد من الإدارة.'},
+  );
+
+  Future<AccountView> account() async =>
+      AccountView.fromJson(jsonObject(await _request('GET', 'auth/account')));
+  Future<AccountView> rename(String name) async {
+    final view = AccountView.fromJson(
+      jsonObject(
+        await _request('PATCH', 'auth/account', body: {'displayName': name}),
+      ),
+    );
+    identity = Identity(
+      id: identity!.id,
+      name: view.name,
+      role: identity!.role,
+    );
+    return view;
+  }
+
+  Future<void> changePassword(String current, String next) => _explain(
+    _request(
+      'POST',
+      'auth/password',
+      body: {'currentPassword': current, 'newPassword': next},
+    ),
+    {400: 'كلمة المرور الحالية غلط، أو الجديدة زي القديمة.'},
+  );
+  Future<AccountView> changePhone(String ticket) async => AccountView.fromJson(
+    jsonObject(
+      await _explain(_request('POST', 'auth/phone', body: {'ticket': ticket}), {
+        409: 'الرقم ده عليه حساب تاني.',
+      }),
+    ),
+  );
+  Future<void> endOtherSessions() =>
+      _request('POST', 'auth/sessions/end-others');
+}

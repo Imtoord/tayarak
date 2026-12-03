@@ -72,6 +72,8 @@ blockquote { padding: 10px 14px; border-inline-start: 3px solid var(--gold); bac
 .sidebar nav a[aria-current=page] { color: var(--red-strong); background: #fff; }
 .sidebar :is(a, button):focus-visible { outline-color: #ffd668; }
 .sidebar-user { display: grid; margin-block-start: auto; padding-block-start: 16px; border-block-start: 1px solid #ffffff40; }
+.sidebar-user a { display: grid; color: #fff; text-decoration: none; border-radius: 8px; }
+.sidebar-user a:hover strong { text-decoration: underline; }
 .sidebar-user strong { overflow-wrap: anywhere; }
 .warn-text { color: var(--red-strong); font-weight: 700; }
 .sidebar-user span { font-size: 13px; }
@@ -209,6 +211,21 @@ summary { min-height: 40px; padding-block: 6px; font-weight: 600; cursor: pointe
 .login-brand h1 { max-inline-size: 14em; font-size: 32px; line-height: 1.5; }
 .login-brand p { max-inline-size: 48ch; color: #fff; }
 .login-brand a { color: #fff; }
+form.filter-row { justify-content: flex-start; align-items: flex-end; }
+form.filter-row label:first-child { flex: 0 1 320px; }
+.login-links { display: flex; flex-wrap: wrap; gap: 8px; }
+.login-links button { color: var(--red-strong); background: none; border-color: transparent; }
+label small { font-weight: 400; color: var(--muted); }
+.enrol { display: grid; justify-items: start; gap: 20px; max-inline-size: 640px; margin-inline: auto; padding: 32px 20px; }
+.enrol h1 { font-size: 24px; line-height: 1.6; }
+.setup-steps { display: grid; gap: 6px; margin: 0; padding-inline-start: 20px; }
+.qr { inline-size: min(100%, 260px); border: 1px solid var(--border); border-radius: 12px; }
+.secret { display: block; padding: 10px 12px; background: var(--canvas); border-radius: 8px; overflow-wrap: anywhere; }
+.recovery-codes { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; margin: 0; padding: 0; list-style: none; }
+.recovery-codes code { display: block; padding: 8px; text-align: center; background: var(--canvas); border-radius: 8px; }
+.invitation { margin: 0; padding: 14px; font: inherit; white-space: pre-wrap; overflow-wrap: anywhere; background: var(--canvas); border-radius: 12px; }
+.account-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr)); align-items: start; gap: 20px; }
+.field-grid .wide { grid-column: 1 / -1; }
 .login-card { display: grid; align-content: center; justify-self: center; gap: 16px; inline-size: min(100%, 440px); padding: 32px 24px; }
 .landing { display: grid; gap: 24px; max-inline-size: 1320px; margin: auto; padding: 24px 32px; }
 .landing-hero { display: flex; align-items: flex-end; justify-content: space-between; flex-wrap: wrap; gap: 20px; padding: 36px 40px 48px; color: #fff; background: radial-gradient(80% 120% at 100% 0, #ef2a35 0, transparent 70%), var(--red); border-radius: 28px 28px 28px 28px / 28px 28px 64px 64px; }

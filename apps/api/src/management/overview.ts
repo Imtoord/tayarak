@@ -7,7 +7,7 @@ import { object } from '../validation';
 
 const pageSize = 20;
 /** Staff and merchant settings only. Customer text, chat and finance evidence have their own scoped screens. */
-const actions = ['VENDOR_CREATED', 'BRANCH_CREATED', 'BRANCH_UPDATED', 'PRODUCT_CREATED', 'PRODUCT_UPDATED', 'VEHICLE_POLICY_SET', 'TARIFF_VERSION_CREATED', 'RIDER_SETTINGS_SET', 'RIDER_STOPPED', 'SANDBOX_RETURN_POLICY_SET'];
+const actions = ['VENDOR_CREATED', 'BRANCH_CREATED', 'BRANCH_UPDATED', 'PRODUCT_CREATED', 'PRODUCT_UPDATED', 'VEHICLE_POLICY_SET', 'TARIFF_VERSION_CREATED', 'RIDER_SETTINGS_SET', 'RIDER_STOPPED', 'ACCOUNT_CREATED', 'ACCOUNT_UPDATED', 'ACCOUNT_DISABLED', 'ACCOUNT_ENABLED', 'ACCOUNT_SETUP_CODE_ISSUED', 'ACCOUNT_MFA_RESET', 'SANDBOX_RETURN_POLICY_SET'];
 type Counts = Record<'newToday' | 'deliveredToday' | 'activeOrders' | 'waitingMerchant' | 'needsDispatch' | 'ridersOnline' | 'ridersActive' | 'cancellations' | 'returnCases' | 'chatReports' | 'productsToReview' | 'branchesClosed', number>;
 type Activity = { id: string; action: string; subject: string; reason: string | null; actorName: string | null; actorRole: string | null; createdAt: Date };
 
@@ -52,6 +52,7 @@ export class OverviewService {
         UNION ALL SELECT 'Logistics', r.id, u."displayName" FROM "Rider" r JOIN "User" u ON u.id=r."userId" WHERE r."regionId"=${region}
         UNION ALL SELECT 'Logistics', p.id, p."vehicleType"::text FROM "VehiclePolicy" p WHERE p."regionId"=${region}
         UNION ALL SELECT 'Logistics', t.id, t."vehicleType"::text FROM "PricingRule" t WHERE t."regionId"=${region}
+        UNION ALL SELECT 'User', u.id, u."displayName" FROM "User" u WHERE EXISTS (SELECT 1 FROM "RegionMembership" m WHERE m."userId"=u.id AND m."regionId"=${region}) OR EXISTS (SELECT 1 FROM "BranchMembership" m JOIN "VendorBranch" b ON b.id=m."branchId" WHERE m."userId"=u.id AND b."regionId"=${region})
         UNION ALL SELECT 'Region', g.id, g.name FROM "Region" g WHERE g.id=${region})
       SELECT a.id, a.action, s.label AS subject, a."detailJson"->>'reason' AS reason, u."displayName" AS "actorName", u.role::text AS "actorRole", a."createdAt"
       FROM subject s JOIN "AuditLog" a ON a."entityKind"=s.kind AND a."entityId"=s.id LEFT JOIN "User" u ON u.id=a."actorId"

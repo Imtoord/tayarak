@@ -69,7 +69,7 @@ void main() {
       await tester.pumpWidget(app(ConnectedRider(client: api)));
       await tester.pumpAndSettle();
       final link = find.text('استلام مستحقات البضاعة • تجريبي');
-      await tester.ensureVisible(link);
+      await tester.scrollUntilVisible(link, 200);
       await tester.tap(link);
       await tester.pumpAndSettle();
       expect(find.text('استلام مستحقات البضاعة'), findsOneWidget);

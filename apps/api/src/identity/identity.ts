@@ -1,13 +1,16 @@
-import { CanActivate, Controller, ExecutionContext, Get, Header, Injectable, Module, Post, Req, Body, SetMetadata, UnauthorizedException, HttpCode, HttpException, ServiceUnavailableException } from '@nestjs/common';
+import { CanActivate, ExecutionContext, ForbiddenException, Global, HttpException, Injectable, Module, ServiceUnavailableException, SetMetadata, UnauthorizedException } from '@nestjs/common';
 import { APP_GUARD, Reflector } from '@nestjs/core';
 import { randomBytes } from 'node:crypto';
 import { Prisma, User, UserRole } from '@prisma/client';
 import { PrismaService } from '../database/prisma.service';
 import { hashPassword, hashToken, verifyPassword } from './password';
+import { ticket } from './secrets';
 import { object, password, phone } from '../validation';
 
-const PUBLIC = 'tayarak:public';
+const PUBLIC = 'tayarak:public', FIRST_STEP = 'tayarak:first-step';
 export const Public = () => SetMetadata(PUBLIC, true);
+/** Reachable by staff who still have to turn on two-step sign-in. Everything else is refused. */
+export const FirstStep = () => SetMetadata(FIRST_STEP, true);
 export type Principal = Pick<User, 'id' | 'phone' | 'displayName' | 'role'>;
 export interface AuthRequest {
   headers: Record<string, string | string[] | undefined>;
@@ -16,6 +19,10 @@ export interface AuthRequest {
   sessionId: string;
 }
 export const principalSelect = { id: true, phone: true, displayName: true, role: true } as const;
+const staff: readonly UserRole[] = ['SUPPORT', 'FINANCE', 'ADMIN', 'SUPER_ADMIN'];
+export const isStaff = (role: UserRole): boolean => staff.includes(role);
+/** Always on in production. Elsewhere it is opt-in, so local fixtures stay usable. */
+export const mfaRequired = (role: UserRole): boolean => isStaff(role) && (process.env.NODE_ENV === 'production' || process.env.IDENTITY_STAFF_MFA_REQUIRED === 'true');
 
 /** Counts in this process only. A deployment with several instances also needs a limit at its proxy. */
 export class AttemptLimit {
@@ -59,17 +66,23 @@ export class IdentityService {
     const user = await this.db.user.findUnique({ where: { phone: number } });
     const valid = await verifyPassword(secret, user?.passwordHash ?? await this.dummyHash);
     if (!user || !valid || !user.isActive) throw new UnauthorizedException('Invalid credentials');
-    const token = randomBytes(32).toString('base64url');
-    const expiresAt = new Date(Date.now() + 8 * 60 * 60 * 1000);
-    await this.transaction(async tx => {
+    return this.transaction(async tx => {
       // Recheck after the expensive password verification so a concurrent disable/reset wins.
-      const current = await tx.user.findFirst({ where: { id: user.id, isActive: true, passwordHash: user.passwordHash } });
+      const current = await tx.user.findFirst({ where: { id: user.id, isActive: true, passwordHash: user.passwordHash }, select: { id: true, role: true, phone: true, mfa: { select: { enabledAt: true } } } });
       if (!current) throw new UnauthorizedException('Invalid credentials');
-      await tx.authSession.deleteMany({ where: { userId: user.id, expiresAt: { lte: new Date() } } });
-      await tx.authSession.create({ data: { userId: user.id, tokenHash: hashToken(token), expiresAt } });
-      await tx.auditLog.create({ data: { actorId: user.id, action: 'AUTH_LOGIN', entityKind: 'User', entityId: user.id } });
+      if (!current.mfa?.enabledAt) return this.openSession(tx, current, false);
+      // The password alone opens nothing: this ticket is only good for the second step.
+      const value = ticket(), expiresAt = new Date(Date.now() + 5 * 60_000);
+      await tx.identityChallenge.create({ data: { purpose: 'MFA_LOGIN', userId: current.id, phone: current.phone, ticketHash: hashToken(value), expiresAt } });
+      return { mfaRequired: true, ticket: value, expiresAt };
     });
-    return { accessToken: token, tokenType: 'Bearer', expiresAt };
+  }
+  async openSession(tx: Prisma.TransactionClient, user: Pick<User, 'id' | 'role'>, mfa: boolean, action = 'AUTH_LOGIN') {
+    const token = ticket(), now = new Date(), expiresAt = new Date(now.getTime() + 8 * 60 * 60 * 1000);
+    await tx.authSession.deleteMany({ where: { userId: user.id, expiresAt: { lte: now } } });
+    await tx.authSession.create({ data: { userId: user.id, tokenHash: hashToken(token), expiresAt, mfaAt: mfa ? now : null } });
+    await tx.auditLog.create({ data: { actorId: user.id, action, entityKind: 'User', entityId: user.id } });
+    return { accessToken: token, tokenType: 'Bearer', expiresAt, ...(mfaRequired(user.role) && !mfa ? { mfaEnrollmentRequired: true } : {}) };
   }
 
   async authenticate(header: string | string[] | undefined) {
@@ -77,7 +90,7 @@ export class IdentityService {
     const session = await this.db.authSession.findUnique({ where: { tokenHash: hashToken(header.slice(7)) }, include: { user: { select: { ...principalSelect, isActive: true } } } });
     if (!session || session.expiresAt <= new Date() || !session.user.isActive) throw new UnauthorizedException();
     const { isActive: _, ...principal } = session.user;
-    return { principal, sessionId: session.id };
+    return { principal, sessionId: session.id, firstStepOnly: mfaRequired(principal.role) && !session.mfaAt };
   }
 
   async logout(request: AuthRequest): Promise<void> {
@@ -92,27 +105,18 @@ export class IdentityService {
 class SessionGuard implements CanActivate {
   constructor(private readonly identity: IdentityService, private readonly reflector: Reflector) {}
   async canActivate(context: ExecutionContext): Promise<boolean> {
-    if (this.reflector.getAllAndOverride<boolean>(PUBLIC, [context.getHandler(), context.getClass()])) return true;
+    const marked = (key: string) => this.reflector.getAllAndOverride<boolean>(key, [context.getHandler(), context.getClass()]);
+    if (marked(PUBLIC)) return true;
     const req = context.switchToHttp().getRequest<AuthRequest>();
-    Object.assign(req, await this.identity.authenticate(req.headers.authorization));
+    const { firstStepOnly, ...session } = await this.identity.authenticate(req.headers.authorization);
+    if (firstStepOnly && !marked(FIRST_STEP)) throw new ForbiddenException('Turn on two-step sign-in first');
+    Object.assign(req, session);
     return true;
   }
 }
 
-@Controller('api/auth')
-class IdentityController {
-  constructor(private readonly identity: IdentityService) {}
-  @Public() @Post('login') @HttpCode(200)
-  @Header('Cache-Control', 'no-store')
-  login(@Body() body: unknown, @Req() req: AuthRequest) { return this.identity.login(body, req.ip ?? 'unknown'); }
-  @Get('me') @Header('Cache-Control', 'no-store')
-  me(@Req() req: AuthRequest) { return req.principal; }
-  @Post('logout') @HttpCode(204)
-  @Header('Cache-Control', 'no-store')
-  logout(@Req() req: AuthRequest) { return this.identity.logout(req); }
-}
-
-@Module({ controllers: [IdentityController], providers: [IdentityService, { provide: APP_GUARD, useClass: SessionGuard }] })
+@Global()
+@Module({ providers: [IdentityService, { provide: APP_GUARD, useClass: SessionGuard }], exports: [IdentityService] })
 export class IdentityModule {}
 
 export const isAdmin = (user: Principal): boolean => user.role === UserRole.ADMIN || user.role === UserRole.SUPER_ADMIN;

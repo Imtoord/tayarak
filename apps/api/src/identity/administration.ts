@@ -1,0 +1,156 @@
+import { BadRequestException, Body, ConflictException, Controller, ForbiddenException, Get, Header, HttpCode, Injectable, Module, NotFoundException, Param, Patch, Post, Query, Req } from '@nestjs/common';
+import { Prisma, UserRole } from '@prisma/client';
+import { randomBytes } from 'node:crypto';
+import { PrismaService } from '../database/prisma.service';
+import { Mutations } from '../management/mutations';
+import { boolean, integer, object, phone, text } from '../validation';
+import { AccountModule, AccountService } from './accounts';
+import { AuthRequest, IdentityService, isAdmin, Principal } from './identity';
+import { hashPassword } from './password';
+
+type Db = Prisma.TransactionClient;
+const pageSize = 50;
+/** Finance is created above the region so that a regional admin cannot supply their own second approver. */
+const managedBy: Partial<Record<UserRole, readonly UserRole[]>> = { ADMIN: ['MERCHANT', 'RIDER', 'SUPPORT'], SUPER_ADMIN: ['MERCHANT', 'RIDER', 'SUPPORT', 'FINANCE', 'ADMIN', 'CUSTOMER'] };
+const select = { id: true, phone: true, displayName: true, role: true, isActive: true, version: true, createdAt: true, passwordSetAt: true, mfa: { select: { enabledAt: true } }, rider: { select: { status: true } },
+  regions: { select: { region: { select: { id: true, name: true } } } }, branches: { select: { branch: { select: { id: true, label: true, regionId: true, vendor: { select: { name: true } } } } } } } satisfies Prisma.UserSelect;
+type Row = Prisma.UserGetPayload<{ select: typeof select }>;
+const ids = (value: unknown, name: string): string[] => {
+  if (!Array.isArray(value) || !value.length || value.length > 50) throw new BadRequestException(`Invalid ${name}`);
+  const list = value.map(item => text(item, name, 64));
+  if (new Set(list).size !== list.length) throw new BadRequestException(`Invalid ${name}`);
+  return list;
+};
+
+@Injectable()
+export class AccountAdministration {
+  constructor(private readonly db: PrismaService, private readonly mutations: Mutations, private readonly identity: IdentityService, private readonly accounts: AccountService) {}
+  private admin(user: Principal) { if (!isAdmin(user)) throw new ForbiddenException(); }
+  private async ownRegions(db: Db, user: Principal): Promise<Set<string> | null> { return user.role === 'SUPER_ADMIN' ? null : new Set((await db.regionMembership.findMany({ where: { userId: user.id }, select: { regionId: true } })).map(row => row.regionId)); }
+  /** A regional admin needs every region the account reaches, not only one of them. */
+  private manages(user: Principal, own: Set<string> | null, row: Row) {
+    return row.id !== user.id && !!managedBy[user.role]?.includes(row.role) && (!own || (row.regions.length + row.branches.length > 0 && [...row.regions.map(r => r.region.id), ...row.branches.map(b => b.branch.regionId)].every(id => own.has(id))));
+  }
+  private view(user: Principal, own: Set<string> | null, row: Row) {
+    const { mfa, rider, regions, branches, passwordSetAt, phone: number, ...rest } = row;
+    // Customer phones are for finding an account, not for a contact list.
+    return { ...rest, phone: row.role === 'CUSTOMER' ? `${number.slice(0, 3)}•••${number.slice(-3)}` : number, activated: !!passwordSetAt, mfaEnabled: !!mfa?.enabledAt, riderStatus: rider?.status ?? null, regions: regions.map(r => r.region),
+      branches: branches.map(({ branch }) => ({ id: branch.id, label: branch.label, vendorName: branch.vendor.name })), canManage: this.manages(user, own, row) };
+  }
+  async list(user: Principal, query: unknown) {
+    this.admin(user);
+    const input = object(query, ['regionId', 'role', 'search', 'after']), regionId = input.regionId === undefined ? undefined : text(input.regionId, 'regionId', 64), after = input.after === undefined ? undefined : text(input.after, 'after', 64);
+    const role = input.role === undefined ? undefined : input.role as UserRole, search = input.search === undefined ? undefined : text(input.search, 'search', 80);
+    if (role !== undefined && !Object.values(UserRole).includes(role)) throw new BadRequestException('Invalid role');
+    const own = await this.ownRegions(this.db, user);
+    if (!regionId && own) throw new BadRequestException('Choose a region');
+    if (regionId && own && !own.has(regionId)) throw new NotFoundException();
+    const inRegion: Prisma.UserWhereInput = regionId ? { OR: [{ regions: { some: { regionId } } }, { branches: { some: { branch: { regionId } } } }, { role: 'CUSTOMER', orders: { some: { regionId } } }] } : {};
+    const number = search?.replace(/[\s-]/g, '');
+    const found: Prisma.UserWhereInput = !search ? {} : /^\+?\d{8,15}$/.test(number!) ? { phone: number!.startsWith('+') ? number : number!.startsWith('0') ? '+2' + number : '+' + number } : { displayName: { contains: search, mode: 'insensitive' } };
+    const rows = await this.db.user.findMany({ where: { AND: [inRegion, found, role ? { role } : {}, after ? { id: { gt: after } } : {}] }, select, orderBy: { id: 'asc' }, take: pageSize + 1 });
+    return { items: rows.slice(0, pageSize).map(row => this.view(user, own, row)), nextAfter: rows.length > pageSize ? rows[pageSize - 1].id : null, creatableRoles: managedBy[user.role]!.filter(value => value !== 'CUSTOMER') };
+  }
+  private async target(db: Db, user: Principal, id: string) {
+    const own = await this.ownRegions(db, user), row = await db.user.findUnique({ where: { id }, select });
+    if (!row || (own && ![...row.regions.map(r => r.region.id), ...row.branches.map(b => b.branch.regionId)].some(region => own.has(region)))) throw new NotFoundException();
+    if (!this.manages(user, own, row)) throw new ForbiddenException('This account is managed at a higher level');
+    return { own, row };
+  }
+  /** Shops get branches, everybody else gets regions. A Rider works in one region. */
+  private async grants(db: Db, own: Set<string> | null, role: UserRole, input: Record<string, unknown>) {
+    if (role === 'MERCHANT') {
+      if (input.regionIds !== undefined) throw new BadRequestException('A shop account gets branches');
+      const branchIds = ids(input.branchIds, 'branchIds'), found = await db.vendorBranch.findMany({ where: { id: { in: branchIds } }, select: { regionId: true } });
+      if (found.length !== branchIds.length || found.some(branch => own && !own.has(branch.regionId))) throw new NotFoundException();
+      return { regionIds: [], branchIds };
+    }
+    if (input.branchIds !== undefined) throw new BadRequestException('Only a shop account gets branches');
+    const regionIds = ids(input.regionIds, 'regionIds');
+    if (role === 'RIDER' && regionIds.length !== 1) throw new BadRequestException('A Rider works in one region');
+    if (await db.region.count({ where: { id: { in: regionIds } } }) !== regionIds.length || regionIds.some(region => own && !own.has(region))) throw new NotFoundException();
+    return { regionIds, branchIds: [] };
+  }
+  private audit(tx: Db, user: Principal, action: string, id: string, detail: Prisma.InputJsonObject) { return tx.auditLog.create({ data: { actorId: user.id, action, entityKind: 'User', entityId: id, detailJson: detail } }); }
+
+  async create(user: Principal, key: unknown, body: unknown) {
+    this.admin(user);
+    const input = object(body, ['phone', 'displayName', 'role', 'regionIds', 'branchIds', 'reason']), number = phone(input.phone), displayName = text(input.displayName, 'displayName', 80), reason = text(input.reason, 'reason', 500), role = input.role as UserRole;
+    if (!managedBy[user.role]!.includes(role) || role === 'CUSTOMER') throw new ForbiddenException('This role is created at a higher level');
+    // Nobody knows this password. The person chooses their own with the setup code.
+    const passwordHash = await hashPassword(randomBytes(48).toString('hex'));
+    return this.mutations.run(user, key, 'account:create', body, async tx => {
+      const own = await this.ownRegions(tx, user), { regionIds, branchIds } = await this.grants(tx, own, role, input);
+      const row = await tx.user.create({ data: { phone: number, displayName, role, passwordHash, regions: { create: regionIds.map(regionId => ({ regionId })) }, branches: { create: branchIds.map(branchId => ({ branchId })) } }, select });
+      await this.audit(tx, user, 'ACCOUNT_CREATED', row.id, { role, reason });
+      return this.view(user, own, row);
+    });
+  }
+  async update(user: Principal, rawId: string, key: unknown, body: unknown) {
+    this.admin(user);
+    const id = text(rawId, 'userId', 64), input = object(body, ['expectedVersion', 'displayName', 'isActive', 'regionIds', 'branchIds', 'reason']), version = integer(input.expectedVersion, 'expectedVersion'), reason = text(input.reason, 'reason', 500);
+    const displayName = input.displayName === undefined ? undefined : text(input.displayName, 'displayName', 80), isActive = input.isActive === undefined ? undefined : boolean(input.isActive, 'isActive'), moving = input.regionIds !== undefined || input.branchIds !== undefined;
+    if (displayName === undefined && isActive === undefined && !moving) throw new BadRequestException('No changes');
+    await this.target(this.db, user, id);
+    return this.mutations.run(user, key, `account:${id}:update`, body, async tx => {
+      await tx.$queryRaw`SELECT id FROM "User" WHERE id=${id} FOR UPDATE`;
+      const { own, row } = await this.target(tx, user, id);
+      if (row.version !== version) throw new ConflictException('Account changed; refresh');
+      if (moving) {
+        if (row.role === 'CUSTOMER') throw new BadRequestException('A customer has no regions');
+        const { regionIds, branchIds } = await this.grants(tx, own, row.role, input);
+        // The Rider profile owns vehicle, limits and statements, so the region moves there first.
+        if (row.rider && regionIds[0] !== row.regions[0]?.region.id) throw new ConflictException('Change the region in the Rider profile');
+        await tx.regionMembership.deleteMany({ where: { userId: id } }); await tx.branchMembership.deleteMany({ where: { userId: id } });
+        await tx.regionMembership.createMany({ data: regionIds.map(regionId => ({ userId: id, regionId })) }); await tx.branchMembership.createMany({ data: branchIds.map(branchId => ({ userId: id, branchId })) });
+      }
+      const saved = await tx.user.update({ where: { id }, data: { version: { increment: 1 }, ...(displayName === undefined ? {} : { displayName }), ...(isActive === undefined ? {} : { isActive }) }, select });
+      if (isActive === false) {
+        await tx.authSession.deleteMany({ where: { userId: id } });
+        await tx.identityChallenge.updateMany({ where: { userId: id, consumedAt: null }, data: { consumedAt: new Date() } });
+        await tx.rider.updateMany({ where: { userId: id }, data: { online: false, operationVersion: { increment: 1 } } });
+      }
+      await this.audit(tx, user, isActive === false ? 'ACCOUNT_DISABLED' : isActive === true && !row.isActive ? 'ACCOUNT_ENABLED' : 'ACCOUNT_UPDATED', id, { reason, grantsChanged: moving });
+      return this.view(user, await this.ownRegions(tx, user), saved);
+    });
+  }
+  /** Not stored as a receipt: the answer contains the code. Asking again replaces the earlier one. */
+  private async sensitive<T>(user: Principal, rawId: string, body: unknown, work: (tx: Db, row: Row, reason: string) => Promise<T>): Promise<T> {
+    this.admin(user);
+    const id = text(rawId, 'userId', 64), reason = text(object(body, ['reason']).reason, 'reason', 500);
+    return this.identity.transaction(async tx => {
+      await tx.$queryRaw`SELECT id FROM "User" WHERE id=${id} FOR UPDATE`;
+      const { row } = await this.target(tx, user, id);
+      if (!await tx.user.findFirst({ where: { id: user.id, role: user.role, isActive: true }, select: { id: true } })) throw new ForbiddenException();
+      return work(tx, row, reason);
+    });
+  }
+  setupCode(user: Principal, id: string, body: unknown) {
+    return this.sensitive(user, id, body, async (tx, row, reason) => {
+      if (row.role === 'CUSTOMER') throw new ForbiddenException('Customers recover with their own phone');
+      if (!row.isActive) throw new ConflictException('Enable the account first');
+      await this.audit(tx, user, 'ACCOUNT_SETUP_CODE_ISSUED', row.id, { reason });
+      return this.accounts.issueSetupCode(tx, row);
+    });
+  }
+  resetMfa(user: Principal, id: string, body: unknown) {
+    return this.sensitive(user, id, body, async (tx, row, reason) => {
+      if (!row.mfa) throw new ConflictException('Two-step sign-in is not on');
+      await tx.userMfa.delete({ where: { userId: row.id } }); await tx.authSession.deleteMany({ where: { userId: row.id } });
+      await this.audit(tx, user, 'ACCOUNT_MFA_RESET', row.id, { reason });
+      return { id: row.id, mfaEnabled: false };
+    });
+  }
+}
+
+@Controller('api/admin/users')
+class AccountAdministrationController {
+  constructor(private readonly service: AccountAdministration) {}
+  @Get() @Header('Cache-Control', 'no-store') list(@Req() r: AuthRequest, @Query() q: unknown) { return this.service.list(r.principal, q); }
+  @Post() @Header('Cache-Control', 'no-store') create(@Req() r: AuthRequest, @Body() b: unknown) { return this.service.create(r.principal, r.headers['idempotency-key'], b); }
+  @Patch(':id') @Header('Cache-Control', 'no-store') update(@Req() r: AuthRequest, @Param('id') id: string, @Body() b: unknown) { return this.service.update(r.principal, id, r.headers['idempotency-key'], b); }
+  @Post(':id/setup-code') @HttpCode(200) @Header('Cache-Control', 'no-store') setupCode(@Req() r: AuthRequest, @Param('id') id: string, @Body() b: unknown) { return this.service.setupCode(r.principal, id, b); }
+  @Post(':id/mfa-reset') @HttpCode(200) resetMfa(@Req() r: AuthRequest, @Param('id') id: string, @Body() b: unknown) { return this.service.resetMfa(r.principal, id, b); }
+}
+@Module({ imports: [AccountModule], controllers: [AccountAdministrationController], providers: [AccountAdministration, Mutations] })
+export class AccountAdministrationModule {}

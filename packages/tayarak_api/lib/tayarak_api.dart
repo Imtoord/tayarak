@@ -4,6 +4,7 @@ import 'dart:math';
 
 import 'package:http/http.dart' as http;
 
+part 'accounts.dart';
 part 'customer_quote.dart';
 part 'customer_checkout.dart';
 part 'custody.dart';
@@ -82,6 +83,7 @@ String mutationKey() => base64Url
     .replaceAll('=', '');
 
 class Identity {
+  const Identity({required this.id, required this.name, required this.role});
   Identity.fromJson(Json value)
     : id = text(value['id']),
       name = text(value['displayName']),
@@ -580,6 +582,10 @@ class TayarakApi {
         body: {'phone': phone, 'password': password},
       ),
     );
+    return _open(login, requiredRole);
+  }
+
+  Future<Identity> _open(Json login, String requiredRole) async {
     final token = text(login['accessToken']);
     final expiry = DateTime.tryParse(text(login['expiresAt']));
     if (!RegExp(r'^[A-Za-z0-9_-]{43}$').hasMatch(token) ||

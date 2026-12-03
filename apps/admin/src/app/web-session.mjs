@@ -5,10 +5,14 @@ export class WebSession {
   #token = null;
   #expires = 0;
   #generation = 0;
+  #ticket = null;
   actor = null;
   constructor(fetcher = (...args) => fetch(...args)) { this.fetcher = fetcher; }
   get revision() { return this.#generation; }
   get authenticated() { return !!this.#token && this.#expires > Date.now() && !!this.actor; }
+  /** After the person turned on their second step, the same session opens everything. */
+  enrolled() { if (this.actor) this.actor = { ...this.actor, mustEnroll: false }; return this.actor; }
+  renamed(displayName) { if (this.actor) this.actor = { ...this.actor, displayName }; return this.actor; }
   clear() { this.#token = null; this.#expires = 0; this.actor = null; this.#generation++; }
   async request(path, { method = 'GET', body, key, public: isPublic = false } = {}) {
     if (!/^[a-zA-Z0-9_/?=&%.-]+$/.test(path) || path.startsWith('/') || path.includes('..') || path.includes('://')) throw new ApiError(0, 'مسار خدمة غير صالح');
@@ -28,21 +32,40 @@ export class WebSession {
     if (epoch !== this.#generation) throw new ApiError(401, 'الجلسة اتغيّرت.');
     return data;
   }
+  /** Returns null when the account still needs its second step; then call finishLogin. */
   async login(phone, password, roles) {
-    this.clear();
+    this.clear(); this.#ticket = null;
     const login = await this.request('auth/login', { method: 'POST', body: { phone, password }, public: true });
+    if (login.mfaRequired) { if (!/^[A-Za-z0-9_-]{43}$/.test(login.ticket)) throw new ApiError(502, 'جلسة غير صالحة'); this.#ticket = login.ticket; return null; }
+    return this.#open(login, roles);
+  }
+  async finishLogin(code, roles) {
+    let login;
+    try { login = await this.request('auth/login/second-step', { method: 'POST', body: { ticket: this.#ticket, code }, public: true }); }
+    catch (error) { throw error instanceof ApiError && error.status === 400 ? new ApiError(400, 'الكود غلط أو خلص وقته. لو اتكرر، ابدأ الدخول من الأول.') : error; }
+    this.#ticket = null;
+    return this.#open(login, roles);
+  }
+  async #open(login, roles) {
     if (!/^[A-Za-z0-9_-]{43}$/.test(login.accessToken) || !Number.isFinite(Date.parse(login.expiresAt)) || Date.parse(login.expiresAt) <= Date.now()) throw new ApiError(502, 'جلسة غير صالحة');
     this.#token = login.accessToken; this.#expires = Date.parse(login.expiresAt);
     try {
       const actor = await this.request('auth/me');
       if (!actor.id || !actor.displayName || !roles.includes(actor.role)) { await this.logout(); throw new ApiError(403, 'استخدم حساب مناسب للبوابة دي.'); }
-      this.actor = actor; return actor;
+      this.actor = { ...actor, mustEnroll: login.mfaEnrollmentRequired === true }; return this.actor;
     } catch (error) { this.clear(); throw error; }
   }
   async logout() {
     const token = this.#token; this.clear();
     if (token) try { await this.fetcher('/api/auth/logout', { method: 'POST', headers: { Authorization: `Bearer ${token}` }, cache: 'no-store', credentials: 'omit', redirect: 'error', signal: AbortSignal.timeout(5000) }); } catch { /* Local session cleared. Server expiry still applies if offline. */ }
   }
+}
+/** Accepts the way people write Egyptian numbers: 010…, ٠١٠…, +20 10… */
+export function phoneNumber(input) {
+  const digits = String(input ?? '').replace(/[٠-٩]/g, d => String(d.charCodeAt(0) - 0x660)).replace(/[۰-۹]/g, d => String(d.charCodeAt(0) - 0x6f0)).replace(/[\s().-]/g, '');
+  const value = /^01\d{9}$/.test(digits) ? `+2${digits}` : digits.startsWith('00') ? `+${digits.slice(2)}` : digits;
+  if (!/^\+[1-9]\d{7,14}$/.test(value)) throw new ApiError(400, 'رقم الموبايل مش مظبوط. اكتبه زي 01012345678.');
+  return value;
 }
 export function egp(piasters) {
   if (!Number.isSafeInteger(piasters) || piasters < 0 || piasters > 2147483647) throw new ApiError(502, 'قيمة مالية غير صالحة من الخدمة');

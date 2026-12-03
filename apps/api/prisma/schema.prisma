@@ -171,6 +171,10 @@ model User {
   displayName String
   role UserRole
   passwordHash String
+  passwordSetAt DateTime? @db.Timestamptz(3)
+  version Int @default(0)
+  mfa UserMfa?
+  identityChallenges IdentityChallenge[]
   fundingClaims SandboxFundingClaim[] @relation("ClaimSubmitter")
   fundingClaimEvents SandboxFundingClaimEvent[]
   fundingAcknowledgements SandboxFundingAcknowledgement[]
@@ -197,6 +201,7 @@ model User {
   deliveryQuotes DeliveryQuote[]
   createdAt DateTime @default(now()) @db.Timestamptz(3)
   updatedAt DateTime @updatedAt @db.Timestamptz(3)
+  @@index([role, id])
 }
 
 model Vendor {
@@ -530,8 +535,52 @@ model AuthSession {
   userId String
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
   expiresAt DateTime @db.Timestamptz(3)
+  mfaAt DateTime? @db.Timestamptz(3)
   createdAt DateTime @default(now()) @db.Timestamptz(3)
   @@index([userId, expiresAt])
+}
+
+enum IdentityPurpose {
+  SIGN_UP
+  RECOVER
+  CHANGE_PHONE
+  SETUP
+  MFA_LOGIN
+}
+
+model IdentityChallenge {
+  id String @id @default(cuid())
+  purpose IdentityPurpose
+  phone String
+  userId String?
+  user User? @relation(fields: [userId], references: [id], onDelete: Cascade)
+  codeHash String?
+  ticketHash String? @unique
+  attempts Int @default(0)
+  expiresAt DateTime @db.Timestamptz(3)
+  verifiedAt DateTime? @db.Timestamptz(3)
+  consumedAt DateTime? @db.Timestamptz(3)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  @@index([phone, createdAt])
+  @@index([userId, purpose, createdAt])
+}
+
+model UserMfa {
+  userId String @id
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  secretBox String
+  enabledAt DateTime? @db.Timestamptz(3)
+  lastStep Int @default(0)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  codes MfaRecoveryCode[]
+}
+
+model MfaRecoveryCode {
+  codeHash String @id
+  userId String
+  mfa UserMfa @relation(fields: [userId], references: [userId], onDelete: Cascade)
+  usedAt DateTime? @db.Timestamptz(3)
+  @@index([userId])
 }
 
 model RegionMembership {

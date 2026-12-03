@@ -17,7 +17,7 @@ const db = new PrismaClient();
 try {
   await db.$transaction(async tx => {
     const user = await tx.user.create({ data: {
-      phone: phone(number), displayName: text(name, 'displayName'), role, passwordHash,
+      phone: phone(number), displayName: text(name, 'displayName'), role, passwordHash, passwordSetAt: new Date(),
       ...(regionId && regionId !== '-' ? { regions: { create: { regionId } } } : {}),
       ...(branchId && branchId !== '-' ? { branches: { create: { branchId } } } : {}),
     } });

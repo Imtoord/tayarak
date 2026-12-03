@@ -4,6 +4,7 @@ import 'package:tayarak_api/delivery_screen.dart';
 
 import 'customer_quote_preview.dart';
 
+import 'package:tayarak_api/account_screens.dart';
 import 'package:tayarak_api/customer_funding_screen.dart';
 import 'package:tayarak_api/notifications_screen.dart';
 import 'package:tayarak_api/chat_screen.dart';
@@ -158,15 +159,6 @@ class CustomerAccount extends StatefulWidget {
 }
 
 class _CustomerAccountState extends State<CustomerAccount> with ApiWork {
-  final phone = TextEditingController(), password = TextEditingController();
-  final form = GlobalKey<FormState>();
-  @override
-  void dispose() {
-    phone.dispose();
-    password.dispose();
-    super.dispose();
-  }
-
   @override
   Widget build(BuildContext context) => ListView(
     // The navigation bar floats over the page.
@@ -191,73 +183,10 @@ class _CustomerAccountState extends State<CustomerAccount> with ApiWork {
       ),
       stateNotice(),
       if (!widget.api.authenticated)
-        Card(
-          child: Padding(
-            padding: const EdgeInsets.all(18),
-            child: AutofillGroup(
-              child: Form(
-                key: form,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    TextFormField(
-                      controller: phone,
-                      textDirection: TextDirection.ltr,
-                      keyboardType: TextInputType.phone,
-                      textInputAction: TextInputAction.next,
-                      autofillHints: const [AutofillHints.telephoneNumber],
-                      decoration: const InputDecoration(
-                        labelText: 'رقم الموبايل بكود الدولة',
-                        hintText: '+20…',
-                      ),
-                      validator: (value) =>
-                          RegExp(r'^\+[1-9]\d{7,14}$').hasMatch(value ?? '')
-                          ? null
-                          : 'اكتب رقم صحيح بكود الدولة',
-                    ),
-                    const SizedBox(height: 14),
-                    TextFormField(
-                      controller: password,
-                      obscureText: true,
-                      enableSuggestions: false,
-                      autocorrect: false,
-                      autofillHints: const [AutofillHints.password],
-                      decoration: const InputDecoration(
-                        labelText: 'كلمة المرور',
-                      ),
-                      validator: (value) => (value?.length ?? 0) >= 15
-                          ? null
-                          : 'كلمة المرور لازم تكون ١٥ حرف على الأقل',
-                    ),
-                    const SizedBox(height: 18),
-                    FilledButton(
-                      onPressed: busy
-                          ? null
-                          : () {
-                              if (form.currentState!.validate()) {
-                                work(() async {
-                                  await widget.api.login(
-                                    phone.text.trim(),
-                                    password.text,
-                                    requiredRole: 'CUSTOMER',
-                                  );
-                                  password.clear();
-                                });
-                              }
-                            },
-                      child: const Text('تسجيل الدخول'),
-                    ),
-                    const SizedBox(height: 10),
-                    const Text(
-                      'الحسابات بيجهزها مسؤول الخدمة في المرحلة التجريبية.',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(color: tayarakMuted, fontSize: 13),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
+        SignInCard(
+          api: widget.api,
+          role: 'CUSTOMER',
+          onSignedIn: () async => setState(() {}),
         )
       else ...[
         const SizedBox(height: 10),
@@ -301,14 +230,26 @@ class _CustomerAccountState extends State<CustomerAccount> with ApiWork {
           title: 'إشعارات الطلبات',
           onTap: () => openNotifications(context, widget.api),
         ),
+        LinkTile(
+          icon: Icons.manage_accounts_outlined,
+          title: 'بيانات حسابي',
+          subtitle: 'الاسم والموبايل وكلمة المرور',
+          onTap: () async {
+            await Navigator.push(
+              context,
+              MaterialPageRoute<void>(
+                builder: (_) => AccountScreen(api: widget.api),
+              ),
+            );
+            if (mounted) setState(() {});
+          },
+        ),
         const SizedBox(height: 8),
         TextButton.icon(
           onPressed: busy
               ? null
               : () => work(() async {
                   await widget.api.logout();
-                  // The next person on this phone starts empty.
-                  phone.clear();
                   widget.onSignedOut?.call();
                 }),
           icon: const Icon(Icons.logout),

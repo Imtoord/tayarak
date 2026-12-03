@@ -1,3 +1,4 @@
+import 'package:tayarak_api/account_screens.dart';
 import 'package:tayarak_api/delivery_screen.dart';
 import 'package:tayarak_api/rider_funding_screen.dart';
 import 'package:tayarak_api/beneficiary_receipts_screen.dart';
@@ -25,8 +26,6 @@ class ConnectedRider extends StatefulWidget {
 class _ConnectedRiderState extends State<ConnectedRider>
     with WidgetsBindingObserver {
   late final api = widget.client ?? TayarakApi.configured();
-  final phone = TextEditingController(), password = TextEditingController();
-  final form = GlobalKey<FormState>();
   final map = MapController();
 
   /// Offers above the map come and go. The key moves the same map down the
@@ -92,8 +91,6 @@ class _ConnectedRiderState extends State<ConnectedRider>
     timer?.cancel();
     clearPrivate(sessionChanged: true);
     WidgetsBinding.instance.removeObserver(this);
-    phone.dispose();
-    password.dispose();
     map.dispose();
     if (widget.client == null) {
       api.close();
@@ -279,7 +276,6 @@ class _ConnectedRiderState extends State<ConnectedRider>
                 ? null
                 : () => perform(() async {
                     await api.logout();
-                    phone.clear();
                     clearPrivate(sessionChanged: true);
                   }),
             icon: const Icon(Icons.logout),
@@ -300,70 +296,29 @@ class _ConnectedRiderState extends State<ConnectedRider>
               tone: Tone.warning,
             ),
           if (!api.authenticated)
-            Form(
-              key: form,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  const SizedBox(height: 12),
-                  const Text(
-                    'أهلاً بيك يا كابتن',
-                    style: TextStyle(fontSize: 25, fontWeight: FontWeight.w900),
-                  ),
-                  const Text(
-                    'سجّل دخولك علشان تشوف رحلتك والعروض المتاحة.',
-                    style: TextStyle(color: tayarakMuted),
-                  ),
-                  const SizedBox(height: 20),
-                  TextFormField(
-                    controller: phone,
-                    textDirection: TextDirection.ltr,
-                    keyboardType: TextInputType.phone,
-                    decoration: const InputDecoration(
-                      labelText: 'رقم الموبايل بكود الدولة',
-                    ),
-                    validator: (value) =>
-                        RegExp(r'^\+[1-9]\d{7,14}$').hasMatch(value ?? '')
-                        ? null
-                        : 'اكتب رقم صحيح بكود الدولة',
-                  ),
-                  const SizedBox(height: 14),
-                  TextFormField(
-                    controller: password,
-                    obscureText: true,
-                    autocorrect: false,
-                    enableSuggestions: false,
-                    decoration: const InputDecoration(labelText: 'كلمة المرور'),
-                    validator: (value) => (value?.length ?? 0) >= 15
-                        ? null
-                        : 'كلمة المرور لازم تكون ١٥ حرف على الأقل',
-                  ),
-                  const SizedBox(height: 18),
-                  FilledButton(
-                    onPressed: busy
-                        ? null
-                        : () {
-                            if (form.currentState!.validate()) {
-                              perform(() async {
-                                await api.login(
-                                  phone.text.trim(),
-                                  password.text,
-                                  requiredRole: 'RIDER',
-                                );
-                                password.clear();
-                                await read();
-                              });
-                            }
-                          },
-                    child: const Text('تسجيل الدخول'),
-                  ),
-                  const SizedBox(height: 14),
-                  const Text(
-                    'الحساب بيجهزه مسؤول الخدمة. التطبيق مش بيطلب موقع جهازك أو بيشارك GPS في المرحلة دي.',
-                    style: TextStyle(fontSize: 13, color: tayarakMuted),
-                  ),
-                ],
-              ),
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const SizedBox(height: 12),
+                const Text(
+                  'أهلاً بيك يا كابتن',
+                  style: TextStyle(fontSize: 25, fontWeight: FontWeight.w900),
+                ),
+                const Text(
+                  'سجّل دخولك علشان تشوف رحلتك والعروض المتاحة.',
+                  style: TextStyle(color: tayarakMuted),
+                ),
+                const SizedBox(height: 12),
+                SignInCard(
+                  api: api,
+                  role: 'RIDER',
+                  onSignedIn: () => perform(read),
+                ),
+                const Text(
+                  'الحساب بتجهزه الإدارة. التطبيق مش بيطلب موقع جهازك في المرحلة دي.',
+                  style: TextStyle(fontSize: 13, color: tayarakMuted),
+                ),
+              ],
             )
           else ...[
             summary(),
@@ -389,6 +344,12 @@ class _ConnectedRiderState extends State<ConnectedRider>
               onTap: busy
                   ? null
                   : () => open(() => SettlementsScreen(api: api)),
+            ),
+            LinkTile(
+              icon: Icons.manage_accounts_outlined,
+              title: 'بيانات حسابي',
+              subtitle: 'الاسم والموبايل وكلمة المرور',
+              onTap: busy ? null : () => open(() => AccountScreen(api: api)),
             ),
             heading('البضاعة والمستحقات'),
             LinkTile(

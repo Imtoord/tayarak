@@ -96,6 +96,7 @@ export class LogisticsControls {
         if (left.left) throw new ConflictException('Close the Rider statement and returns before changing region');
       }
       const result = await tx.rider.upsert({ where: { userId }, create: { userId, ...data }, update: { ...data, operationVersion: { increment: 1 }, ...(data.status !== 'ACTIVE' ? { online: false } : {}) } });
+      if (current && current.regionId !== regionId) { await tx.regionMembership.deleteMany({ where: { userId } }); await tx.regionMembership.create({ data: { userId, regionId } }); }
       await audit(tx,user,'RIDER_SETTINGS_SET',result.id,reason); return { id: result.id, operationVersion: result.operationVersion };
     });
   }
