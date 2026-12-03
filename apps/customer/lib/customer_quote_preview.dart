@@ -393,7 +393,7 @@ class _CustomerQuotePreviewState extends State<CustomerQuotePreview> {
                               Text(
                                 q.expired
                                     ? 'حدّث السلة واطلب معاينة جديدة.'
-                                    : 'متبقي تقريبًا ${(q.expiresAt.difference(DateTime.now().toUtc()).inSeconds / 60).ceil()} دقيقة. السعر والصلاحية بيتراجعوا على الخدمة.',
+                                    : 'متبقي تقريبًا ${(q.expiresAt.difference(serviceNow()).inSeconds / 60).ceil()} دقيقة. السعر والصلاحية بيتراجعوا على الخدمة.',
                               ),
                             ],
                           ),

@@ -155,7 +155,8 @@ class _CustomerHomeState extends State<CustomerHome> {
 
   int tab = 2;
   String query = '';
-  String region = 'اختار منطقة التوصيل';
+  static const _noRegion = 'اختار منطقة التوصيل';
+  String region = _noRegion;
   void setRegion(String name) {
     if (mounted) setState(() => region = name);
   }
@@ -587,9 +588,15 @@ class _CustomerHomeState extends State<CustomerHome> {
   Widget destination() {
     final bottom = MediaQuery.paddingOf(context).bottom;
     if (tab == 4) {
-      return CustomerAccount(api: api, onRegionSelected: setRegion);
+      return CustomerAccount(
+        api: api,
+        onRegionSelected: setRegion,
+        onSignedOut: () => setRegion(_noRegion),
+      );
     }
-    if (tab == 3 && api.authenticated) return CustomerOrders(api: api);
+    if (tab == 3 && api.authenticated) {
+      return CustomerOrders(api: api, onSignIn: () => setState(() => tab = 4));
+    }
     return ListView(
       padding: EdgeInsets.fromLTRB(16, 22, 16, 16 + bottom),
       children: [

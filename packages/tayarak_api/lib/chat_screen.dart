@@ -112,9 +112,46 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     }
   }
 
+  Future<void> report(String message) async {
+    final reason = await showModalBottomSheet<String>(
+      context: context,
+      showDragHandle: true,
+      builder: (context) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Text(
+              'إيه المشكلة في الرسالة؟',
+              style: TextStyle(fontSize: 20, fontWeight: FontWeight.w900),
+            ),
+            for (final option in const [
+              'كلام مسيء أو تهديد',
+              'طلب فلوس أو بيانات خاصة',
+              'إزعاج أو رسايل مكررة',
+              'سبب تاني',
+            ])
+              ListTile(
+                title: Text(option),
+                onTap: () => Navigator.pop(context, option),
+              ),
+          ],
+        ),
+      ),
+    );
+    if (reason == null || !mounted) return;
+    await safety(
+      () => widget.api.reportChat(
+        widget.orderId,
+        widget.channel,
+        message,
+        reason,
+      ),
+    );
+  }
+
   Future<void> send() async {
     if (busy || !allowed || closed) return;
-    final message = pendingText ?? draft.text.trim();
+    final message = pendingText ?? plainMessage(draft.text);
     if (message.isEmpty) return;
     pendingText = message;
     pendingKey ??= mutationKey();
@@ -137,6 +174,11 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       if (mounted) {
         setState(() {
           error = e.message;
+          // A refused message was never stored, so it can be edited and sent again.
+          if ([400, 409].contains(e.status)) {
+            pendingText = null;
+            pendingKey = null;
+          }
           if ([401, 403, 404, 503].contains(e.status)) {
             messages = [];
             allowed = false;
@@ -330,16 +372,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                   Text(text(row['body'])),
                   if (row['mine'] != true)
                     TextButton(
-                      onPressed: busy
-                          ? null
-                          : () => safety(
-                              () => widget.api.reportChat(
-                                widget.orderId,
-                                widget.channel,
-                                text(row['id']),
-                                'بلاغ عن إساءة في رسالة • مراجعة مطلوبة',
-                              ),
-                            ),
+                      onPressed: busy ? null : () => report(text(row['id'])),
                       child: const Text('الإبلاغ عن الرسالة'),
                     ),
                   Text(

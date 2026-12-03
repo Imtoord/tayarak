@@ -128,5 +128,5 @@ class SandboxCustomerQuote {
   late final QuoteVehicle vehicle;
   late final int vendors, goodsPiasters, deliveryPiasters, totalPiasters;
   late final DateTime expiresAt;
-  bool get expired => !expiresAt.isAfter(DateTime.now().toUtc());
+  bool get expired => !expiresAt.isAfter(serviceNow());
 }

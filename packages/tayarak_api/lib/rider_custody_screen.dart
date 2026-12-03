@@ -223,7 +223,7 @@ class _RiderCustodyScreenState extends State<RiderCustodyScreen> {
                               ].join(' • '),
                             )
                           : null,
-                      trailing: const Icon(Icons.chevron_left),
+                      trailing: const Icon(Icons.chevron_right),
                       onTap: busy
                           ? null
                           : () async {

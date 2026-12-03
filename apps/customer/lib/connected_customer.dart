@@ -144,8 +144,14 @@ mixin ApiWork<T extends StatefulWidget> on State<T> {
 }
 
 class CustomerAccount extends StatefulWidget {
-  const CustomerAccount({super.key, required this.api, this.onRegionSelected});
+  const CustomerAccount({
+    super.key,
+    required this.api,
+    this.onRegionSelected,
+    this.onSignedOut,
+  });
   final TayarakApi api;
+  final VoidCallback? onSignedOut;
   final ValueChanged<String>? onRegionSelected;
   @override
   State<CustomerAccount> createState() => _CustomerAccountState();
@@ -163,7 +169,13 @@ class _CustomerAccountState extends State<CustomerAccount> with ApiWork {
 
   @override
   Widget build(BuildContext context) => ListView(
-    padding: const EdgeInsets.fromLTRB(16, 22, 16, 24),
+    // The navigation bar floats over the page.
+    padding: EdgeInsets.fromLTRB(
+      16,
+      22,
+      16,
+      24 + MediaQuery.paddingOf(context).bottom,
+    ),
     children: [
       Text(
         widget.api.authenticated
@@ -295,6 +307,9 @@ class _CustomerAccountState extends State<CustomerAccount> with ApiWork {
               ? null
               : () => work(() async {
                   await widget.api.logout();
+                  // The next person on this phone starts empty.
+                  phone.clear();
+                  widget.onSignedOut?.call();
                 }),
           icon: const Icon(Icons.logout),
           label: const Text('تسجيل الخروج'),
@@ -312,13 +327,15 @@ class _CustomerAccountState extends State<CustomerAccount> with ApiWork {
   );
 }
 
-Widget sessionLost(BuildContext context) => Center(
+Widget sessionLost(BuildContext context, {VoidCallback? onSignIn}) => Center(
   child: EmptyState(
     icon: Icons.lock_outline,
     title: 'الجلسة انتهت',
     message: 'ارجع لحسابك وسجّل دخولك من جديد.',
     action: OutlinedButton(
-      onPressed: () => Navigator.popUntil(context, (route) => route.isFirst),
+      onPressed:
+          onSignIn ??
+          () => Navigator.popUntil(context, (route) => route.isFirst),
       child: const Text('الرجوع للحساب'),
     ),
   ),
@@ -344,6 +361,7 @@ class _CustomerMarketState extends State<CustomerMarket> with ApiWork {
   String? regionId, cursor;
   late String? category = widget.category;
   bool more = false;
+  int regionPick = 0;
   @override
   void initState() {
     super.initState();
@@ -374,7 +392,44 @@ class _CustomerMarketState extends State<CustomerMarket> with ApiWork {
       }
     }
   });
-  Future<void> select(String id) => work(() async {
+  Future<void> select(String id) async {
+    if (busy || id == regionId) return;
+    Cart? current;
+    await work(() async => current = await widget.api.cart());
+    if (current == null || !mounted) return;
+    if (current!.lines.isNotEmpty) {
+      final agreed = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('نفضّي السلة؟'),
+          content: const Text(
+            'محلات السلة الحالية مش بتوصل للمنطقة الجديدة، فلازم تبدأ سلة جديدة.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('أفضل في منطقتي'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('فضّي السلة وغيّر'),
+            ),
+          ],
+        ),
+      );
+      if (agreed != true || !mounted) {
+        if (mounted) setState(() => regionPick++);
+        return;
+      }
+    }
+    await change(id, current!);
+  }
+
+  Future<void> change(String id, Cart current) => work(() async {
+    var cart = current;
+    for (final line in current.lines) {
+      cart = await widget.api.setLine(line.id, 0, cart.version, mutationKey());
+    }
     await widget.api.createCart(id, mutationKey());
     final shops = await widget.api.branches(id);
     if (mounted) {
@@ -405,7 +460,7 @@ class _CustomerMarketState extends State<CustomerMarket> with ApiWork {
               onRefresh: load,
               children: [
                 DropdownButtonFormField<String>(
-                  key: ValueKey('$regionId-$busy'),
+                  key: ValueKey('$regionId-$busy-$regionPick'),
                   initialValue: regionId,
                   isExpanded: true,
                   decoration: const InputDecoration(
@@ -538,7 +593,12 @@ class _CustomerProductsState extends State<CustomerProducts> with ApiWork {
       });
     }
   });
+
+  /// What was sent when the reply got lost. The next tap on the same product
+  /// repeats exactly this, so one tap can never add two.
+  ({String product, int qty, int version, String key})? pending;
   Future<void> add(Product product) => work(() async {
+    if (pending?.product == product.id) return send(product, pending!);
     final fresh = await widget.api.cart();
     final existing = fresh.lines.where((line) => line.id == product.id);
     final qty = existing.isEmpty ? 1 : existing.first.qty + 1;
@@ -548,12 +608,31 @@ class _CustomerProductsState extends State<CustomerProducts> with ApiWork {
         'السعر اتغيّر. افتح السلة وراجع السعر الجديد الأول.',
       );
     }
-    final updated = await widget.api.setLine(
-      product.id,
-      qty,
-      fresh.version,
-      mutationKey(),
-    );
+    await send(product, (
+      product: product.id,
+      qty: qty,
+      version: fresh.version,
+      key: mutationKey(),
+    ));
+  });
+  Future<void> send(
+    Product product,
+    ({String product, int qty, int version, String key}) command,
+  ) async {
+    pending = command;
+    Cart updated;
+    try {
+      updated = await widget.api.setLine(
+        command.product,
+        command.qty,
+        command.version,
+        command.key,
+      );
+    } on ApiException catch (e) {
+      if ([400, 401, 403, 404, 409].contains(e.status)) pending = null;
+      rethrow;
+    }
+    pending = null;
     if (mounted) {
       setState(() {
         cart = updated;
@@ -562,7 +641,8 @@ class _CustomerProductsState extends State<CustomerProducts> with ApiWork {
         ..hideCurrentSnackBar()
         ..showSnackBar(SnackBar(content: Text('اتضاف ${product.name} للسلة')));
     }
-  });
+  }
+
   @override
   Widget build(BuildContext context) {
     final inCart = {
@@ -893,8 +973,11 @@ class _CustomerCartState extends State<CustomerCart> with ApiWork {
 }
 
 class CustomerOrders extends StatefulWidget {
-  const CustomerOrders({super.key, required this.api});
+  const CustomerOrders({super.key, required this.api, this.onSignIn});
   final TayarakApi api;
+
+  /// Set when this is a tab, where there is no earlier page to go back to.
+  final VoidCallback? onSignIn;
   @override
   State<CustomerOrders> createState() => _CustomerOrdersState();
 }
@@ -989,7 +1072,7 @@ class _CustomerOrdersState extends State<CustomerOrders> with ApiWork {
       ],
     ),
     body: !widget.api.authenticated
-        ? sessionLost(context)
+        ? sessionLost(context, onSignIn: widget.onSignIn)
         : PageBody(
             onRefresh: load,
             children: [
@@ -1026,6 +1109,10 @@ class _CustomerOrdersState extends State<CustomerOrders> with ApiWork {
                               tone: statusTone(order.status),
                             ),
                           ],
+                        ),
+                        Text(
+                          '${cairoDay(order.createdAt)} • طلب رقم ${order.code}',
+                          style: const TextStyle(color: tayarakMuted),
                         ),
                         Text(
                           'منتجات ${egp(order.productsPiasters)}${order.sandbox ? ' • تجريبي' : ''}',
@@ -1176,6 +1263,13 @@ class _CustomerOrderDetailState extends State<CustomerOrderDetail>
                 stateNotice(),
                 if (value != null && status != null) ...[
                   OrderProgress(status: status),
+                  Padding(
+                    padding: const EdgeInsets.only(top: 10),
+                    child: Text(
+                      'طلب رقم ${orderCode(widget.orderId)}',
+                      style: const TextStyle(color: tayarakMuted),
+                    ),
+                  ),
                   for (final cancellation in objects(
                     value['cancellations'] ?? [],
                   ))
