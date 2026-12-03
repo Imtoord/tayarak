@@ -1,14 +1,12 @@
 # Current state
 
-Updated 3 December 2026. This file replaces the older execution trackers. Update it when a milestone PR opens or merges.
+Updated 4 December 2026. This file replaces the older execution trackers. Update it when a milestone PR opens or merges.
 
 ## On `main`
 
-`main` is at `3707bdb`. PR #80 merged the whole earlier stack (#30–#79) with the owner's approval. It contains the ordering, dispatch, custody, delivery, returns, dispute, finance and settlement simulations, the Arabic portal, and the customer and Rider apps. It runs offline with synthetic data through `corepack pnpm demo`. Nothing is deployed, and no real payment, message or location service is connected.
+PR #80 merged the whole earlier stack (#30–#79), and PRs #81–#89 merged the prelaunch milestones below, all with approval. `main` was at `ec03823` after #89. It contains the ordering, dispatch, custody, delivery, returns, dispute, finance and settlement simulations, the Arabic portal, and the customer and Rider apps. It runs offline with synthetic data through `corepack pnpm demo`. Nothing is deployed, and no real payment, message or location service is connected.
 
-## In progress
-
-Each milestone is a separate PR and waits for the owner's approval.
+## Merged prelaunch milestones
 
 | Milestone | PR | Contents |
 |---|---|---|
@@ -21,7 +19,9 @@ Each milestone is a separate PR and waits for the owner's approval.
 | E6 | #88 | Saved addresses, and search for shops and products |
 | E7 | #89 | Load, concurrency, accessibility and final acceptance run |
 
-Each PR is based on the one before it, so merge them in this order, one at a time, after the owner approves each. Use a merge commit. Before merging the next one, change its base to `main` with `gh pr edit <number> --base main` and wait for its checks; otherwise it only merges into the older branch. The migrations only go forward and were also applied to a database that stood at `3707bdb`.
+No milestone is in progress. What remains are the open owner decisions and the launch work listed in [PRELAUNCH_ACCEPTANCE.md](PRELAUNCH_ACCEPTANCE.md). The old pull requests #31–#79 are still open although their commits are in `main`.
+
+When pull requests are stacked, merge them in order with a merge commit, after approval. Change the base of the next one to `main` with `gh pr edit <number> --base main` first; otherwise it only merges into the older branch. Wait for the checks on `main` between merges. Migrations only go forward.
 
 ## Where to look
 
