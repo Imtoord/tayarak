@@ -296,7 +296,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       padding: const EdgeInsets.all(16),
       children: [
         const Text(
-          'SANDBOX • محادثة طلب تجريبي. متبعتش بيانات طبية أو أسرار دفع. الرسائل مش إثبات دفع أو تسليم.',
+          'متبعتش بيانات طبية أو أرقام بطاقات. الرسايل مش إثبات دفع أو تسليم.',
         ),
         SwitchListTile(
           title: const Text('تحديث كل ١٥ ثانية والشاشة مفتوحة'),

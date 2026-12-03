@@ -59,24 +59,24 @@ void main() {
       await t.pumpWidget(shell(DeliveryScreen(api: api, orderId: data.order)));
       await t.pumpAndSettle();
       expect(
-        Directionality.of(t.element(find.text('طيارك • تسليم تجريبي'))),
+        Directionality.of(t.element(find.text('تسليم الطلب'))),
         TextDirection.rtl,
       );
       expect(posts, isEmpty);
-      await t.ensureVisible(find.text('تسجيل إفادة التسليم التجريبية'));
-      await t.tap(find.text('تسجيل إفادة التسليم التجريبية'));
+      await t.ensureVisible(find.text('سلّمت الطلب للعميل'));
+      await t.tap(find.text('سلّمت الطلب للعميل'));
       await t.pumpAndSettle();
       expect(posts, isEmpty);
       await t.ensureVisible(find.byType(CheckboxListTile));
       await t.tap(find.byType(CheckboxListTile));
       await t.pumpAndSettle();
-      await t.ensureVisible(find.text('تسجيل إفادة التسليم التجريبية'));
-      await t.tap(find.text('تسجيل إفادة التسليم التجريبية'));
+      await t.ensureVisible(find.text('سلّمت الطلب للعميل'));
+      await t.tap(find.text('سلّمت الطلب للعميل'));
       await t.pumpAndSettle();
       expect(posts.length, 1);
       expect(posts.single.url.path, contains('/rider/orders/'));
       expect(
-        find.text('إفادتك اتسجلت. مستنيين تأكيد صاحب الطلب بشكل مستقل.'),
+        find.text('اتسجل. مستنيين العميل يأكد إنه استلم.'),
         findsOneWidget,
       );
       expect(t.takeException(), null);
@@ -109,14 +109,14 @@ void main() {
       await t.ensureVisible(find.byType(CheckboxListTile));
       await t.tap(find.byType(CheckboxListTile));
       await t.pumpAndSettle();
-      await t.ensureVisible(find.text('تأكيد وإتمام الطلب التجريبي'));
-      await t.tap(find.text('تأكيد وإتمام الطلب التجريبي'));
+      await t.ensureVisible(find.text('استلمت طلبي كله'));
+      await t.tap(find.text('استلمت طلبي كله'));
       await t.pumpAndSettle();
       expect(posts.length, 1);
       expect(find.byType(CheckboxListTile), findsNothing);
-      expect(find.text('الاستعلام بنفس المحاولة'), findsOneWidget);
-      await t.ensureVisible(find.text('الاستعلام بنفس المحاولة'));
-      await t.tap(find.text('الاستعلام بنفس المحاولة'));
+      expect(find.text('اعرف النتيجة'), findsOneWidget);
+      await t.ensureVisible(find.text('اعرف النتيجة'));
+      await t.tap(find.text('اعرف النتيجة'));
       await t.pumpAndSettle();
       expect(posts.length, 2);
       expect(posts[0].body, posts[1].body);
@@ -124,12 +124,7 @@ void main() {
         posts[0].headers['idempotency-key'],
         posts[1].headers['idempotency-key'],
       );
-      expect(
-        find.text(
-          'إتمام الطلب التجريبي اتسجّل. مفيش إثبات دفع أو توصيل حقيقي.',
-        ),
-        findsOneWidget,
-      );
+      expect(find.text('الطلب خلص. بالهنا والشفا!'), findsOneWidget);
       expect(t.takeException(), null);
       await disposePage(t);
     },
@@ -155,7 +150,7 @@ void main() {
       await t.scrollUntilVisible(find.byType(CheckboxListTile), 400);
       await t.pumpAndSettle();
       expect(t.takeException(), null);
-      expect(find.text('تأكيد وإتمام الطلب التجريبي'), findsOneWidget);
+      expect(find.text('استلمت طلبي كله'), findsOneWidget);
       await disposePage(t);
     },
   );
@@ -183,23 +178,18 @@ void main() {
       await t.ensureVisible(find.byType(CheckboxListTile));
       await t.tap(find.byType(CheckboxListTile));
       await t.pumpAndSettle();
-      await t.ensureVisible(find.text('تأكيد وإتمام الطلب التجريبي'));
-      await t.tap(find.text('تأكيد وإتمام الطلب التجريبي'));
+      await t.ensureVisible(find.text('استلمت طلبي كله'));
+      await t.tap(find.text('استلمت طلبي كله'));
       await t.pump();
       await entered.future;
       await api.logout();
       await t.pump(const Duration(milliseconds: 1100));
       release.complete(data.reply(data.receipt('CUSTOMER')));
       await t.pumpAndSettle();
-      expect(
-        find.text(
-          'إتمام الطلب التجريبي اتسجّل. مفيش إثبات دفع أو توصيل حقيقي.',
-        ),
-        findsNothing,
-      );
+      expect(find.text('الطلب خلص. بالهنا والشفا!'), findsNothing);
       expect(find.byType(CheckboxListTile), findsNothing);
       expect(
-        find.text('سجّل دخولك بحساب صاحب الطلب أو المندوب الأصلي لعرض السجل.'),
+        find.text('سجّل الدخول بحساب العميل أو مندوب الطلب.'),
         findsOneWidget,
       );
       expect(t.takeException(), null);
@@ -215,7 +205,7 @@ void main() {
       await t.pumpWidget(shell(DeliveryScreen(api: api, orderId: data.order)));
       await t.pumpAndSettle();
       expect(
-        find.text('سجّل الدخول بحساب صاحب الطلب أو المندوب الأصلي لعرض السجل.'),
+        find.text('سجّل الدخول بحساب العميل أو مندوب الطلب.'),
         findsOneWidget,
       );
       expect(t.takeException(), null);
@@ -233,13 +223,13 @@ void main() {
       });
       await t.pumpWidget(shell(DeliveryEntry(api: api, orderId: data.order)));
       await t.pumpAndSettle();
-      expect(find.text('سجل التسليم • تجريبي'), findsNothing);
+      expect(find.text('متابعة التسليم'), findsNothing);
       enabled = true;
       await t.pumpWidget(
         shell(DeliveryEntry(api: api, orderId: data.order, refreshToken: 1)),
       );
       await t.pumpAndSettle();
-      expect(find.text('سجل التسليم • تجريبي'), findsOneWidget);
+      expect(find.text('متابعة التسليم'), findsOneWidget);
       expect(posts, 0);
       await disposePage(t);
     },
@@ -265,9 +255,9 @@ void main() {
       });
       await t.pumpWidget(shell(RiderDeliveryHistoryScreen(api: api)));
       await t.pumpAndSettle();
-      expect(find.text('السجلات المعروضة: ٢٠'), findsOneWidget);
-      await t.scrollUntilVisible(find.text('تحميل سجلات أقدم'), 500);
-      await t.tap(find.text('تحميل سجلات أقدم'));
+      expect(find.text('المعروض: ٢٠'), findsOneWidget);
+      await t.scrollUntilVisible(find.text('أقدم'), 500);
+      await t.tap(find.text('أقدم'));
       await t.pumpAndSettle();
       expect(reads.length, 2);
       expect(reads.last.url.queryParameters, {'before': 'order-19'});
@@ -275,15 +265,12 @@ void main() {
         find.byKey(const ValueKey('delivery-loaded-count')),
         -500,
       );
-      expect(find.text('السجلات المعروضة: ٣٠'), findsOneWidget);
+      expect(find.text('المعروض: ٣٠'), findsOneWidget);
       await api.logout();
       await t.pump(const Duration(milliseconds: 1100));
       await t.pumpAndSettle();
-      expect(find.text('السجلات المعروضة: ٣٠'), findsNothing);
-      expect(
-        find.text('ارجع وسجّل دخولك بحساب المندوب الأصلي.'),
-        findsOneWidget,
-      );
+      expect(find.text('المعروض: ٣٠'), findsNothing);
+      expect(find.text('ارجع وسجّل دخولك بحساب المندوب.'), findsOneWidget);
       expect(t.takeException(), null);
       await disposePage(t);
     },
@@ -306,14 +293,11 @@ void main() {
       );
       await t.pumpWidget(shell(RiderDeliveryHistoryScreen(api: a)));
       await t.pumpAndSettle();
-      expect(find.text('السجلات المعروضة: ١'), findsOneWidget);
+      expect(find.text('المعروض: ١'), findsOneWidget);
       await t.pumpWidget(shell(RiderDeliveryHistoryScreen(api: b)));
       await t.pumpAndSettle();
-      expect(find.text('السجلات المعروضة: ١'), findsNothing);
-      expect(
-        find.text('ارجع وسجّل دخولك بحساب المندوب الأصلي.'),
-        findsOneWidget,
-      );
+      expect(find.text('المعروض: ١'), findsNothing);
+      expect(find.text('ارجع وسجّل دخولك بحساب المندوب.'), findsOneWidget);
       expect(t.takeException(), null);
       await disposePage(t);
     },

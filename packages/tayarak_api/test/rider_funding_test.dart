@@ -116,12 +116,9 @@ void main() {
       await login(api);
       await tester.pumpWidget(screen(api));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('عرض المطالبات المصرح بيها'));
+      await tester.tap(find.text('تسجيل الدفع ومتابعته'));
       await tester.pumpAndSettle();
-      final button = find.widgetWithText(
-        OutlinedButton,
-        'تسجيل إقرار استلام تجريبي',
-      );
+      final button = find.widgetWithText(OutlinedButton, 'استلمت من العميل');
       expect(tester.widget<OutlinedButton>(button).onPressed, isNull);
       await tester.ensureVisible(find.byType(CheckboxListTile));
       await tester.tap(find.byType(CheckboxListTile));
@@ -131,7 +128,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(attempts, 1);
       expect(find.textContaining('محل المندوب'), findsNothing);
-      await tester.tap(find.text('إعادة تأكيد نفس الإجراء'));
+      await tester.tap(find.text('أكّد نفس الخطوة تاني'));
       await tester.pumpAndSettle();
       expect(attempts, 2);
     },
@@ -208,23 +205,23 @@ void main() {
       await login(api);
       await tester.pumpWidget(screen(api));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('عرض المطالبات المصرح بيها'));
+      await tester.tap(find.text('تسجيل الدفع ومتابعته'));
       await tester.pumpAndSettle();
-      expect(find.text('سحب مطالبتي • مش استرداد'), findsNothing);
+      expect(find.text('سجّلتها غلط، اسحبها'), findsNothing);
       await tester.ensureVisible(find.byType(TextField));
       await tester.enterText(find.byType(TextField), '١٢٫٥٠');
-      await tester.ensureVisible(find.text('تسجيل مطالبة دفعت للمحل'));
-      await tester.tap(find.text('تسجيل مطالبة دفعت للمحل'));
+      await tester.ensureVisible(find.text('دفعت للمحل'));
+      await tester.tap(find.text('دفعت للمحل'));
       await tester.pumpAndSettle();
       expect(attempts, 1);
       expect(find.textContaining('محل المندوب'), findsNothing);
-      await tester.tap(find.text('إعادة تأكيد نفس الإجراء'));
+      await tester.tap(find.text('أكّد نفس الخطوة تاني'));
       await tester.pumpAndSettle();
       expect(attempts, 2);
-      await tester.ensureVisible(find.text('عرض المطالبات المصرح بيها'));
-      await tester.tap(find.text('عرض المطالبات المصرح بيها'));
+      await tester.ensureVisible(find.text('تسجيل الدفع ومتابعته'));
+      await tester.tap(find.text('تسجيل الدفع ومتابعته'));
       await tester.pumpAndSettle();
-      final withdraw = find.text('سحب مطالبتي • مش استرداد');
+      final withdraw = find.text('سجّلتها غلط، اسحبها');
       expect(withdraw, findsOneWidget);
       await tester.ensureVisible(withdraw);
       await tester.tap(withdraw);
@@ -255,13 +252,13 @@ void main() {
       await login(api);
       await tester.pumpWidget(screen(api));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('عرض المطالبات المصرح بيها'));
+      await tester.tap(find.text('تسجيل الدفع ومتابعته'));
       await tester.pumpAndSettle();
-      expect(find.text('تسجيل مطالبة دفعت للمحل'), findsNothing);
+      expect(find.text('دفعت للمحل'), findsNothing);
       expect(find.byType(TextField), findsNothing);
       revoked = true;
-      await tester.ensureVisible(find.text('تحديث مهام البضاعة'));
-      await tester.tap(find.text('تحديث مهام البضاعة'));
+      await tester.ensureVisible(find.text('تحديث'));
+      await tester.tap(find.text('تحديث'));
       await tester.pumpAndSettle();
       expect(find.textContaining('محل المندوب'), findsNothing);
       await tester.pumpWidget(const SizedBox());

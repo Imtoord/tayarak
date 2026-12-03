@@ -11,10 +11,11 @@ class RiderCustodyScreen extends StatefulWidget {
     required this.api,
     this.preferredVendor,
     this.historyOnly = false,
+    this.openPreferred = false,
   });
   final TayarakApi api;
   final String? preferredVendor;
-  final bool historyOnly;
+  final bool historyOnly, openPreferred;
   @override
   State<RiderCustodyScreen> createState() => _RiderCustodyScreenState();
 }
@@ -42,7 +43,36 @@ class _RiderCustodyScreenState extends State<RiderCustodyScreen> {
         setState(clear);
       }
     });
-    WidgetsBinding.instance.addPostFrameCallback((_) => load());
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      await load();
+      final here = rows
+          .where((item) => item.vendor == widget.preferredVendor)
+          .firstOrNull;
+      // The Rider came from this shop's own stop, so its page opens directly.
+      if (widget.openPreferred && here != null && mounted && active) {
+        await openDetail(here);
+      }
+    });
+  }
+
+  Future<void> openDetail(CustodyTarget item) async {
+    await Navigator.push(
+      context,
+      MaterialPageRoute<void>(
+        builder: (_) => RiderPickupDetail(
+          api: widget.api,
+          vendor: item.vendor,
+          label: item.label,
+          historyOnly: widget.historyOnly,
+          onRecorded: (vendor) {
+            if (mounted && active && preferredVendor == vendor) {
+              setState(() => preferredVendor = null);
+            }
+          },
+        ),
+      ),
+    );
+    if (mounted && active) await load();
   }
 
   void clear() {
@@ -147,9 +177,7 @@ class _RiderCustodyScreenState extends State<RiderCustodyScreen> {
     textDirection: TextDirection.rtl,
     child: Scaffold(
       appBar: AppBar(
-        title: Text(
-          widget.historyOnly ? 'سجلات الاستلام السابقة' : 'سجل استلام الفروع',
-        ),
+        title: Text(widget.historyOnly ? 'استلامات سابقة' : 'استلام البضاعة'),
       ),
       body: Center(
         child: ConstrainedBox(
@@ -158,7 +186,7 @@ class _RiderCustodyScreenState extends State<RiderCustodyScreen> {
             padding: const EdgeInsets.all(20),
             children: [
               const Text(
-                'تجربة فقط • سجل مستقل لكل فرع',
+                'كل محل لوحده',
                 style: TextStyle(
                   color: Color(0xFFB60018),
                   fontWeight: FontWeight.bold,
@@ -167,8 +195,8 @@ class _RiderCustodyScreenState extends State<RiderCustodyScreen> {
               const SizedBox(height: 8),
               Text(
                 widget.historyOnly
-                    ? 'فروع فيها أحداث استلام مسجلة باسم تكليفك الأصلي، حتى بعد إغلاقه. عرض فقط • مش دليل على الحيازة الحالية أو استرداد فلوس.'
-                    : 'الفروع من الطلبات المقبولة حاليًا. التسجيل التجريبي مش تحويل فلوس أو تأكيد تسليم للعميل.',
+                    ? 'البضاعة اللي استلمتها من المحلات قبل كده.'
+                    : 'المحل بيسجّل إنه سلّمك، وإنت بتأكد إنك استلمت.',
                 style: const TextStyle(height: 1.7),
               ),
               if (busy) const LinearProgressIndicator(),
@@ -185,24 +213,20 @@ class _RiderCustodyScreenState extends State<RiderCustodyScreen> {
                 OutlinedButton.icon(
                   onPressed: busy ? null : () => load(),
                   icon: const Icon(Icons.refresh),
-                  label: const Text('تحديث قائمة الفروع'),
+                  label: const Text('تحديث'),
                 ),
                 if (!busy && error == null && !enabled)
-                  const Text(
-                    'سجل الاستلام التجريبي غير متاح للحساب ده حاليًا.',
-                  ),
+                  const Text('تسجيل الاستلام مش متاح لحسابك دلوقتي.'),
                 if (!busy && enabled && rows.isEmpty)
                   Text(
                     widget.historyOnly
-                        ? 'مفيش سجلات استلام سابقة ظاهرة للحساب ده.'
-                        : 'مفيش فروع تجريبية مقبولة للعرض حاليًا.',
+                        ? 'لسه مفيش استلامات سابقة.'
+                        : 'مفيش محلات مستنية استلام دلوقتي.',
                   ),
                 if (preferredVendor != null &&
                     enabled &&
                     !rows.any((item) => item.vendor == preferredVendor))
-                  const Text(
-                    'فرع المحطة التالية مش ظاهر في الصفحة دي. حمّل باقي الفروع وراجع اختياره.',
-                  ),
+                  const Text('المحل الجاي مش ظاهر هنا. حمّل باقي المحلات.'),
                 for (final item in rows)
                   Card(
                     child: ListTile(
@@ -219,44 +243,18 @@ class _RiderCustodyScreenState extends State<RiderCustodyScreen> {
                               [
                                 ?item.branchDescription,
                                 if (item.vendor == preferredVendor)
-                                  'المحطة التالية حسب آخر مسار',
+                                  'ده المحل الجاي',
                               ].join(' • '),
                             )
                           : null,
                       trailing: const Icon(Icons.chevron_right),
-                      onTap: busy
-                          ? null
-                          : () async {
-                              await Navigator.push(
-                                context,
-                                MaterialPageRoute<void>(
-                                  builder: (_) => RiderPickupDetail(
-                                    api: widget.api,
-                                    vendor: item.vendor,
-                                    label: item.label,
-                                    historyOnly: widget.historyOnly,
-                                    onRecorded: (vendor) {
-                                      if (mounted &&
-                                          active &&
-                                          preferredVendor == vendor) {
-                                        setState(() {
-                                          preferredVendor = null;
-                                        });
-                                      }
-                                    },
-                                  ),
-                                ),
-                              );
-                              if (mounted && active) {
-                                await load();
-                              }
-                            },
+                      onTap: busy ? null : () => openDetail(item),
                     ),
                   ),
                 if (before != null)
                   OutlinedButton(
                     onPressed: busy ? null : () => load(more: true),
-                    child: const Text('تحميل فروع أكتر'),
+                    child: const Text('محلات أكتر'),
                   ),
               ],
             ],
@@ -378,7 +376,7 @@ class _RiderPickupDetailState extends State<RiderPickupDetail> {
     return Directionality(
       textDirection: TextDirection.rtl,
       child: Scaffold(
-        appBar: AppBar(title: const Text('سجل استلام الفرع')),
+        appBar: AppBar(title: const Text('استلام البضاعة من المحل')),
         body: Center(
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 680),
@@ -397,14 +395,14 @@ class _RiderPickupDetailState extends State<RiderPickupDetail> {
                   ),
                   const SizedBox(height: 12),
                   const Text(
-                    'تجربة فقط • مفيش استلام حقيقي أو حركة فلوس',
+                    'نسخة تجريبية: الخطوات بتتسجل بس.',
                     style: TextStyle(
                       color: Color(0xFFB60018),
                       fontWeight: FontWeight.bold,
                     ),
                   ),
                   const Text(
-                    'التاجر يعلن أولًا والمندوب المقبول يؤكد بشكل مستقل. السجل يثبت أحداث التجربة السابقة، ومش دليل على حيازة حالية أو تسليم أو استرداد فلوس.',
+                    'المحل بيسجّل الأول إنه سلّمك، وبعده إنت بتعدّ البضاعة وتأكد.',
                     style: TextStyle(height: 1.8),
                   ),
                   if (busy) const LinearProgressIndicator(),
@@ -422,18 +420,15 @@ class _RiderPickupDetailState extends State<RiderPickupDetail> {
                   if (history != null) ...[
                     const SizedBox(height: 16),
                     Text(switch (history.phase) {
-                      'EMPTY' => 'مفيش إعلان استلام مسجل للفرع',
-                      'DECLARED' =>
-                        'إعلان التاجر اتسجّل • تأكيد المندوب لسه مش مسجل',
-                      _ => 'تأكيد استلام المندوب اتسجّل تجريبيًا',
+                      'EMPTY' => 'المحل لسه ماسجّلش إنه سلّمك',
+                      'DECLARED' => 'المحل سجّل إنه سلّمك. عدّ البضاعة وأكّد.',
+                      _ => 'استلامك اتسجّل',
                     }, style: const TextStyle(fontWeight: FontWeight.bold)),
-                    Text(
-                      'آخر قراءة • ${history.snapshotAtCairo} • توقيت القاهرة',
-                    ),
+                    Text('آخر تحديث ${history.snapshotAtCairo}'),
                     if (history.wholeCancellationRequested ||
                         history.routeFrozen)
                       const Text(
-                        'طلب الإلغاء أو تجميد المسار تحت المراجعة. السجل السابق محفوظ، ومفيش وعد باسترداد فلوس.',
+                        'العميل طلب الإلغاء أو المسار متوقف. استنى الإدارة.',
                       ),
                     for (final event in history.events)
                       Card(
@@ -445,42 +440,36 @@ class _RiderPickupDetailState extends State<RiderPickupDetail> {
                           ),
                           title: Text(
                             event.version == 1
-                                ? 'التاجر أعلن تسليم الفرع تجريبيًا'
-                                : 'المندوب أكد الاستلام تجريبيًا',
+                                ? 'المحل سجّل إنه سلّم'
+                                : 'المندوب أكّد الاستلام',
                           ),
-                          subtitle: Text(
-                            '${event.occurredAtCairo} • توقيت القاهرة',
-                          ),
+                          subtitle: Text(event.occurredAtCairo),
                         ),
                       ),
                   ],
                   if (current.receipt != null)
-                    Text(
-                      'التأكيد اتسجّل في ${current.receipt!.occurredAtCairo} • توقيت القاهرة',
-                    ),
+                    Text('اتأكد في ${current.receipt!.occurredAtCairo}'),
                   if (current.hasPending) ...[
-                    const Text(
-                      'نتيجة الطلب لسه مش مؤكدة. إعادة المحاولة تبعت نفس الطلب المحفوظ؛ متبدأش تأكيد جديد.',
-                    ),
+                    const Text('الرد ماوصلش. أكّد نفس الخطوة تاني ومش هتتكرر.'),
                     FilledButton(
                       onPressed: busy
                           ? null
                           : () => work(() async {
                               await current.retry();
                             }),
-                      child: const Text('إعادة نفس الطلب المحفوظ'),
+                      child: const Text('أكّد نفس الخطوة تاني'),
                     ),
                     OutlinedButton(
                       onPressed: busy
                           ? null
                           : () => work(current.refreshHistory),
-                      child: const Text('مراجعة السجل بدون تأكيد جديد'),
+                      child: const Text('مراجعة من غير تأكيد جديد'),
                     ),
                   ] else ...[
                     OutlinedButton.icon(
                       onPressed: busy ? null : () => work(current.load),
                       icon: const Icon(Icons.refresh),
-                      label: const Text('تحديث السجل وحالة الفرع'),
+                      label: const Text('تحديث'),
                     ),
                     if (current.canConfirm) ...[
                       CheckboxListTile(
@@ -491,7 +480,7 @@ class _RiderPickupDetailState extends State<RiderPickupDetail> {
                                 consent = v == true;
                               }),
                         title: const Text(
-                          'راجعت الفرع وأوافق على تسجيل استلام تجريبي مستقل',
+                          'عدّيت البضاعة واستلمتها من المحل ده.',
                         ),
                       ),
                       FilledButton.icon(
@@ -501,16 +490,16 @@ class _RiderPickupDetailState extends State<RiderPickupDetail> {
                                 await current.confirm(true);
                               }),
                         icon: const Icon(Icons.fact_check_outlined),
-                        label: const Text('تأكيد استلام الفرع • تجريبي'),
+                        label: const Text('استلمت البضاعة من المحل'),
                       ),
                     ] else if (!busy &&
                         !widget.historyOnly &&
                         history?.phase == 'DECLARED')
                       const Text(
-                        'التأكيد غير متاح حاليًا. راجع جاهزية الفرع وخطوة المسار مع مسؤول التجربة.',
+                        'لسه مش وقت التأكيد. المحل لازم يجهّز ويسجّل إنه سلّمك، وتمن البضاعة يتأكد.',
                       ),
                     if (!busy && current.capabilities?.historyEnabled == false)
-                      const Text('السجل التجريبي غير متاح حاليًا.'),
+                      const Text('التسجيل مش متاح دلوقتي.'),
                   ],
                 ],
               ],

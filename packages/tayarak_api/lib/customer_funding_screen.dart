@@ -31,10 +31,10 @@ class _CustomerFundingScreenState extends State<CustomerFundingScreen> {
   _Command? pending;
   final amount = TextEditingController();
   static const labels = {
-    'RIDER_COD': 'المندوب يدفع للمحل • العميل يعوضه',
+    'RIDER_COD': 'المندوب يدفع للمحل، وإنت تدفع له عند الاستلام',
     'CUSTOMER_DIRECT': 'العميل يدفع للمحل مباشرة',
-    'PLATFORM_MERCHANT': 'العميل للمنصة • المنصة للمحل',
-    'PLATFORM_RIDER': 'العميل للمنصة • المنصة تعوض المندوب',
+    'PLATFORM_MERCHANT': 'تدفع لطيارك، وطيارك تدفع للمحل',
+    'PLATFORM_RIDER': 'تدفع لطيارك، وطيارك ترد للمندوب',
   };
   static const parties = {
     'RIDER': 'المندوب',
@@ -43,11 +43,11 @@ class _CustomerFundingScreenState extends State<CustomerFundingScreen> {
     'PLATFORM': 'المنصة',
   };
   static const states = {
-    'SUBMITTED': 'مطالبة غير متحققة',
-    'VERIFICATION_PENDING': 'بانتظار تحقق مستقل',
+    'SUBMITTED': 'مستنية تأكيد اللي استلم',
+    'VERIFICATION_PENDING': 'عند المراجعة المالية',
     'REJECTED': 'مرفوضة',
-    'WITHDRAWN': 'مسحوبة',
-    'CONFIRMED': 'مؤكدة تجريبيًا • مش دفع حقيقي',
+    'WITHDRAWN': 'اتسحبت',
+    'CONFIRMED': 'اتأكدت',
   };
   @override
   void initState() {
@@ -89,7 +89,7 @@ class _CustomerFundingScreenState extends State<CustomerFundingScreen> {
     } catch (_) {
       if (mounted) {
         setState(() {
-          error = 'تعذّر التحديث. أعد نفس الإجراء لو النتيجة مش مؤكدة.';
+          error = 'التحديث مااشتغلش. جرّب تاني.';
           amount.clear();
           view = null;
           claims = [];
@@ -109,7 +109,7 @@ class _CustomerFundingScreenState extends State<CustomerFundingScreen> {
   Future<void> refresh() async {
     final data = await widget.api.fundingSnapshot(widget.vendorOrderId);
     if (data['isSandbox'] != true) {
-      throw const ApiException(503, 'شاشة تمويل تجريبية فقط.');
+      throw const ApiException(503, 'الدفع التجريبي مش متاح.');
     }
     final snap = jsonObject(data['snapshot']);
     if (snap['currency'] != 'EGP') {
@@ -165,7 +165,7 @@ class _CustomerFundingScreenState extends State<CustomerFundingScreen> {
     await refresh();
     if (mounted) {
       setState(() {
-        notice = 'اتسجل الإجراء التجريبي. ده مش إثبات دفع أو استرداد.';
+        notice = 'اتسجل. ده مش إثبات دفع لحد ما اللي استلم يأكد.';
       });
     }
   }
@@ -193,7 +193,7 @@ class _CustomerFundingScreenState extends State<CustomerFundingScreen> {
     }
     try {
       if (parseFundingEgp(amount.text) <= 0) {
-        throw const ApiException(400, 'المطالبة لازم تكون بمبلغ موجب.');
+        throw const ApiException(400, 'اكتب مبلغ أكبر من صفر.');
       }
     } on ApiException catch (e) {
       setState(() {
@@ -218,7 +218,7 @@ class _CustomerFundingScreenState extends State<CustomerFundingScreen> {
     if (flow == null) throw const ApiException(502, 'المستفيد محتاج تحديث.');
     final value = parseFundingEgp(amount.text);
     if (value <= 0) {
-      throw const ApiException(400, 'المطالبة لازم تكون بمبلغ موجب.');
+      throw const ApiException(400, 'اكتب مبلغ أكبر من صفر.');
     }
     pending = _Command('claim', text(intent['id']), {
       'flow': flow,
@@ -241,27 +241,25 @@ class _CustomerFundingScreenState extends State<CustomerFundingScreen> {
     return Directionality(
       textDirection: TextDirection.rtl,
       child: Scaffold(
-        appBar: AppBar(title: const Text('تمويل البضاعة • تجريبي')),
+        appBar: AppBar(title: const Text('دفع منتجات المحل')),
         body: ListView(
           padding: const EdgeInsets.all(16),
           children: [
             const Text(
-              'تسجيل خيار أو مطالبة مش إثبات دفع. رسوم التوصيل منفصلة، ومفيش تحويلات حقيقية من الشاشة.',
+              'سجّل لما تدفع، واللي استلم هيأكد. رسوم التوصيل لوحدها. كله تجريبي ومفيش فلوس بتتحرك من هنا.',
             ),
             OutlinedButton(
               onPressed: busy || pending != null ? null : () => work(refresh),
-              child: const Text('تحديث التمويل والمطالبات'),
+              child: const Text('تحديث'),
             ),
             if (busy) const LinearProgressIndicator(),
             if (error != null) Text(error!),
             if (notice != null) Text(notice!),
             if (pending != null && !busy) ...[
-              const Text(
-                'النتيجة مش مؤكدة. أعد نفس الإجراء. لو قفلت الصفحة، حدّث الحالة قبل إجراء جديد.',
-              ),
+              const Text('الرد ماوصلش. أكّد نفس الخطوة تاني ومش هتتكرر.'),
               FilledButton(
                 onPressed: busy ? null : () => work(execute),
-                child: const Text('إعادة تأكيد نفس الإجراء'),
+                child: const Text('أكّد نفس الخطوة تاني'),
               ),
             ],
             if (data != null) ...[
@@ -295,10 +293,10 @@ class _CustomerFundingScreenState extends State<CustomerFundingScreen> {
                 ),
                 if (selected != null) ...[
                   Text(
-                    'مستفيد دفع العميل: ${parties[selected['customerGoodsPayee']] ?? 'غير متاح'}',
+                    'هتدفع لـ: ${parties[selected['customerGoodsPayee']] ?? 'غير متاح'}',
                   ),
                   Text(
-                    'اللي بيدفع للمحل أولًا: ${parties[selected['merchantInitialPayer']] ?? 'غير متاح'}',
+                    'اللي بيدفع للمحل: ${parties[selected['merchantInitialPayer']] ?? 'غير متاح'}',
                   ),
                 ],
                 CheckboxListTile(
@@ -306,20 +304,18 @@ class _CustomerFundingScreenState extends State<CustomerFundingScreen> {
                   onChanged: busy || pending != null
                       ? null
                       : (v) => setState(() => agreed = v ?? false),
-                  title: const Text(
-                    'راجعت المبلغ والمستفيد، وموافق على اتجاه التمويل التجريبي',
-                  ),
+                  title: const Text('راجعت المبلغ وهدفع لمين، وموافق.'),
                 ),
                 FilledButton(
                   onPressed: busy || !agreed || pending != null
                       ? null
                       : () => work(propose),
-                  child: const Text('تسجيل موافقة التمويل'),
+                  child: const Text('حفظ طريقة الدفع'),
                 ),
               ] else ...[
                 Text(labels[intent['mode']] ?? 'اتجاه محتاج مراجعة'),
                 const Text(
-                  'المطالبة مجرد ادعاء تجريبي بدون رفع إيصال أو تأكيد بنك.',
+                  'بعد ما تسجّل، اللي استلم منك هيأكد، وبعده المراجعة المالية.',
                 ),
                 if (intent['consent'] != null) ...[
                   TextField(
@@ -330,14 +326,14 @@ class _CustomerFundingScreenState extends State<CustomerFundingScreen> {
                     ),
                     maxLength: 12,
                     decoration: const InputDecoration(
-                      labelText: 'مبلغ المطالبة بالجنيه • لحد رقمين قروش',
+                      labelText: 'المبلغ بالجنيه',
                     ),
                   ),
                   OutlinedButton(
                     onPressed: busy || pending != null
                         ? null
                         : validateAndClaim,
-                    child: const Text('تسجيل مطالبة غير متحققة'),
+                    child: const Text('أنا دفعت المبلغ ده'),
                   ),
                 ],
                 for (final row in claims)
@@ -370,7 +366,7 @@ class _CustomerFundingScreenState extends State<CustomerFundingScreen> {
                                       );
                                       await execute();
                                     }),
-                              child: const Text('سحب المطالبة • مش استرداد'),
+                              child: const Text('سجّلتها غلط، اسحبها'),
                             ),
                         ],
                       ),
@@ -392,7 +388,7 @@ class _CustomerFundingScreenState extends State<CustomerFundingScreen> {
                               });
                             }
                           }),
-                    child: const Text('مطالبات أقدم'),
+                    child: const Text('أقدم'),
                   ),
               ],
             ],

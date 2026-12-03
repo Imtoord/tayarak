@@ -244,8 +244,8 @@ Future<void> agree(WidgetTester t) async {
 
 Future<void> submit(WidgetTester t) async {
   await agree(t);
-  await t.scrollUntilVisible(find.text('إنشاء الطلب التجريبي'), 180);
-  await t.tap(find.text('إنشاء الطلب التجريبي'));
+  await t.scrollUntilVisible(find.text('تأكيد الطلب التجريبي'), 180);
+  await t.tap(find.text('تأكيد الطلب التجريبي'));
   await t.pumpAndSettle();
 }
 
@@ -261,14 +261,14 @@ void main() {
       addTearDown(api.close);
       await open(t, api, quote);
       expect(
-        Directionality.of(t.element(find.text('تمويل منتجات كل محل'))),
+        Directionality.of(t.element(find.text('هتدفع لكل محل إزاي؟'))),
         TextDirection.rtl,
       );
       expect(posts, isEmpty);
       expect(
         t
             .widget<FilledButton>(
-              find.widgetWithText(FilledButton, 'إنشاء الطلب التجريبي'),
+              find.widgetWithText(FilledButton, 'تأكيد الطلب التجريبي'),
             )
             .onPressed,
         isNull,
@@ -279,15 +279,15 @@ void main() {
       final body = jsonDecode(posts.single.body) as Json;
       expect(body['consent'], true);
       expect((body['branches'] as List).length, 2);
-      expect(find.text('اتسجّل طلبك التجريبي'), findsOneWidget);
-      expect(find.textContaining('ده مش إثبات دفع'), findsOneWidget);
-      expect(find.text('إنشاء الطلب التجريبي'), findsNothing);
+      expect(find.text('طلبك وصل للمحلات'), findsOneWidget);
+      expect(find.textContaining('من غير فلوس حقيقية'), findsOneWidget);
+      expect(find.text('تأكيد الطلب التجريبي'), findsNothing);
       expect(
         t
             .widget<FilledButton>(
               find.widgetWithText(
                 FilledButton,
-                'تأكيد الشراء الحقيقي غير مفعّل',
+                'الطلب والدفع الحقيقي لسه مقفولين',
               ),
             )
             .onPressed,
@@ -353,22 +353,22 @@ void main() {
       expect(
         t
             .widget<OutlinedButton>(
-              find.widgetWithText(OutlinedButton, 'تحديث مراجعة التمويل'),
+              find.widgetWithText(OutlinedButton, 'تحديث'),
             )
             .onPressed,
         isNull,
       );
-      await t.tap(find.text('إعادة نفس الطلب التجريبي'));
+      await t.tap(find.text('أكّد نفس الطلب تاني'));
       await t.pumpAndSettle();
       expect(posts.length, 2);
-      expect(find.text('إعادة نفس الطلب التجريبي'), findsOneWidget);
-      await t.tap(find.text('إعادة نفس الطلب التجريبي'));
+      expect(find.text('أكّد نفس الطلب تاني'), findsOneWidget);
+      await t.tap(find.text('أكّد نفس الطلب تاني'));
       await t.pumpAndSettle();
       expect(posts.length, 3);
       expect(posts.map((r) => r.body).toSet().length, 1);
       expect(posts.map((r) => r.headers['Idempotency-Key']).toSet().length, 1);
-      expect(find.text('اتسجّل طلبك التجريبي'), findsOneWidget);
-      expect(find.text('إعادة نفس الطلب التجريبي'), findsNothing);
+      expect(find.text('طلبك وصل للمحلات'), findsOneWidget);
+      expect(find.text('أكّد نفس الطلب تاني'), findsNothing);
       await t.pumpWidget(const SizedBox());
     },
   );
@@ -390,17 +390,17 @@ void main() {
       addTearDown(api.close);
       await open(t, api, quote);
       await submit(t);
-      expect(find.text('اتسجّل طلبك التجريبي'), findsNothing);
-      expect(find.text('إعادة نفس الطلب التجريبي'), findsOneWidget);
-      await t.tap(find.text('إعادة نفس الطلب التجريبي'));
+      expect(find.text('طلبك وصل للمحلات'), findsNothing);
+      expect(find.text('أكّد نفس الطلب تاني'), findsOneWidget);
+      await t.tap(find.text('أكّد نفس الطلب تاني'));
       await t.pumpAndSettle();
       expect(posts, 2);
-      expect(find.text('إعادة نفس الطلب التجريبي'), findsNothing);
+      expect(find.text('أكّد نفس الطلب تاني'), findsNothing);
       expect(find.textContaining('14.02'), findsNothing);
       expect(
         t
             .widget<OutlinedButton>(
-              find.widgetWithText(OutlinedButton, 'تحديث مراجعة التمويل'),
+              find.widgetWithText(OutlinedButton, 'تحديث'),
             )
             .onPressed,
         isNotNull,
@@ -420,7 +420,7 @@ void main() {
       addTearDown(api.close);
       await open(t, api, quote);
       await agree(t);
-      await t.tap(find.text('إنشاء الطلب التجريبي'));
+      await t.tap(find.text('تأكيد الطلب التجريبي'));
       await t.pump();
       await api.login(
         '+19950000000000',
@@ -431,8 +431,8 @@ void main() {
       await t.pumpAndSettle();
       expect(find.textContaining('الجلسة اتغيّرت'), findsOneWidget);
       expect(find.textContaining('14.02'), findsNothing);
-      expect(find.text('اتسجّل طلبك التجريبي'), findsNothing);
-      expect(find.text('إعادة نفس الطلب التجريبي'), findsNothing);
+      expect(find.text('طلبك وصل للمحلات'), findsNothing);
+      expect(find.text('أكّد نفس الطلب تاني'), findsNothing);
       await t.pumpWidget(const SizedBox());
     },
   );
@@ -448,13 +448,13 @@ void main() {
       addTearDown(api.close);
       await open(t, api, quote);
       await agree(t);
-      await t.tap(find.text('إنشاء الطلب التجريبي'));
+      await t.tap(find.text('تأكيد الطلب التجريبي'));
       await t.pump();
       await t.pumpWidget(const SizedBox());
       waiting.complete(reply(receiptOf(body!, quote), 201));
       await t.pumpAndSettle();
       expect(t.takeException(), isNull);
-      expect(find.text('اتسجّل طلبك التجريبي'), findsNothing);
+      expect(find.text('طلبك وصل للمحلات'), findsNothing);
     },
   );
   testWidgets(
@@ -477,7 +477,7 @@ void main() {
       addTearDown(newApi.close);
       await open(t, oldApi, oldQuote);
       await agree(t);
-      await t.tap(find.text('إنشاء الطلب التجريبي'));
+      await t.tap(find.text('تأكيد الطلب التجريبي'));
       await t.pump();
       await t.pumpWidget(screen(newApi, newQuote));
       await t.pumpAndSettle();
@@ -485,7 +485,7 @@ void main() {
       await t.pumpAndSettle();
       expect(find.textContaining('17.03'), findsOneWidget);
       expect(find.textContaining('14.02'), findsNothing);
-      expect(find.text('اتسجّل طلبك التجريبي'), findsNothing);
+      expect(find.text('طلبك وصل للمحلات'), findsNothing);
       expect(newPosts, 0);
       expect(
         t.widget<CheckboxListTile>(find.byType(CheckboxListTile)).value,
@@ -514,7 +514,7 @@ void main() {
       expect(
         t
             .widget<FilledButton>(
-              find.widgetWithText(FilledButton, 'إنشاء الطلب التجريبي'),
+              find.widgetWithText(FilledButton, 'تأكيد الطلب التجريبي'),
             )
             .onPressed,
         isNull,
@@ -536,7 +536,7 @@ void main() {
       await open(t, api, quote, size: const Size(320, 640), scale: 1.8);
       await submit(t);
       expect((body!['branches'] as List).length, 30);
-      expect(find.text('اتسجّل طلبك التجريبي'), findsOneWidget);
+      expect(find.text('طلبك وصل للمحلات'), findsOneWidget);
       expect(t.takeException(), isNull);
       await t.pumpWidget(const SizedBox());
     },

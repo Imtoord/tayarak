@@ -220,12 +220,15 @@ class RouteStop {
     : id = text(value['key']),
       kind = text(value['kind']),
       orderId = text(value['orderId']),
+      title = value['title'] as String?,
+      address = value['address'] as String?,
       point = Coordinate.fromObject(value) {
     if (!['PICKUP', 'DROPOFF'].contains(kind)) {
       throw const ApiException(502, 'محطة غير صالحة من الخدمة.');
     }
   }
   final String id, kind, orderId;
+  final String? title, address;
   final Coordinate point;
 }
 
@@ -298,7 +301,17 @@ class RiderOffer {
   RiderOffer.fromJson(Json value)
     : id = text(value['id']),
       orderId = text(jsonObject(value['job'])['orderId']),
+      shops = (value['shops'] as List? ?? []).whereType<String>().toList(),
+      shopCount = integer(value['shopCount'] ?? 0),
+      routeMeters = value['routeMeters'] as int?,
+      earningsPiasters = integer(value['earningsPiasters'] ?? 0),
+      cashPiasters = integer(value['cashNeededPiasters'] ?? 0),
       expiresAt = DateTime.parse(text(value['expiresAt']));
+
+  /// Shop names only. The customer stays unknown until the offer is accepted.
+  final List<String> shops;
+  final int shopCount, earningsPiasters, cashPiasters;
+  final int? routeMeters;
   final String id, orderId;
   final DateTime expiresAt;
   int get remainingSeconds =>
@@ -934,6 +947,24 @@ class TayarakApi {
 
   Future<RouteSnapshot> riderRoute() async =>
       RouteSnapshot.fromJson(jsonObject(await _request('GET', 'rider/route')));
+  Future<void> goOnline(String key) async {
+    await _request(
+      'POST',
+      'rider/availability',
+      key: key,
+      body: {'online': true, 'locationConsent': true},
+    );
+  }
+
+  /// The caller decides where this comes from. No app reads the device's GPS.
+  Future<void> sendPosition(Coordinate at) async {
+    await _request(
+      'POST',
+      'rider/location',
+      body: {'latitude': at.latitude, 'longitude': at.longitude},
+    );
+  }
+
   Future<void> stopTracking(String key) async {
     await _request(
       'POST',

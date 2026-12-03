@@ -68,11 +68,12 @@ void main() {
       );
       await tester.pumpWidget(app(ConnectedRider(client: api)));
       await tester.pumpAndSettle();
-      final link = find.text('استلام مستحقات البضاعة • تجريبي');
-      await tester.scrollUntilVisible(link, 200);
+      await tester.tap(find.text('فلوسي'));
+      await tester.pumpAndSettle();
+      final link = find.text('فلوس بضاعة راجعة لك من طيارك');
       await tester.tap(link);
       await tester.pumpAndSettle();
-      expect(find.text('استلام مستحقات البضاعة'), findsOneWidget);
+      expect(find.text('فلوس بضاعة راجعة لك'), findsOneWidget);
       expect(
         find.text('مفيش مستحقات ظاهرة في الصفحة الحالية.'),
         findsOneWidget,
@@ -211,54 +212,34 @@ void main() {
       await tester.pumpAndSettle();
       expect(accepted, true);
       expect(calls.where((path) => path.endsWith('rider/location')), isEmpty);
-      await tester.drag(find.byType(ListView), const Offset(0, 1800));
+      // One more button now stands before the custody entry.
+      await tester.drag(find.byType(ListView), const Offset(0, 3000));
       await tester.pumpAndSettle();
-      expect(find.text('سجل استلام الفروع • تجريبي'), findsOneWidget);
-      await tester.scrollUntilVisible(
-        find.text('SANDBOX • بيانات طلبات تجريبية على الخادم'),
-        150,
-      );
-      expect(
-        find.text('SANDBOX • بيانات طلبات تجريبية على الخادم'),
-        findsOneWidget,
-      );
-      await tester.scrollUntilVisible(
-        find.textContaining('طبقة الشوارع مش معدّة'),
-        150,
-      );
+      for (final shown in [
+        find.text('دفع تمن البضاعة للمحل'),
+        find.text('استلام البضاعة من المحل'),
+        find.text('طلبات تجريبية'),
+        find.textContaining('الخريطة من غير شوارع'),
+      ]) {
+        await tester.scrollUntilVisible(
+          shown,
+          120,
+          scrollable: find.byType(Scrollable).first,
+        );
+        expect(shown, findsOneWidget);
+      }
+      await tester.tap(find.text('حسابي'));
       await tester.pumpAndSettle();
-      expect(find.textContaining('طبقة الشوارع مش معدّة'), findsOneWidget);
-      // The map consumes drags over its center. Move the parent list, rather
-      // than panning that map while searching for a lazily built control.
-      final position = tester
-          .state<ScrollableState>(
-            find
-                .descendant(
-                  of: find.byType(ListView),
-                  matching: find.byType(Scrollable),
-                )
-                .first,
-          )
-          .position;
-      position.jumpTo(position.maxScrollExtent);
-      await tester.pumpAndSettle();
-      await tester.scrollUntilVisible(
-        find.text('سجلات الاستلام السابقة • عرض فقط'),
-        -120,
-      );
-      expect(find.text('سجلات الاستلام السابقة • عرض فقط'), findsOneWidget);
+      expect(find.text('استلامات سابقة'), findsOneWidget);
       revoked = true;
-      position.jumpTo(0);
+      await tester.tap(find.text('رحلتي'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('تحديث الرحلة والعروض'));
       await tester.pumpAndSettle();
-      expect(find.textContaining('طبقة الشوارع مش معدّة'), findsNothing);
-      expect(find.text('سجل استلام الفروع • تجريبي'), findsNothing);
-      expect(find.text('سجلات الاستلام السابقة • عرض فقط'), findsNothing);
-      expect(
-        find.text('SANDBOX • بيانات طلبات تجريبية على الخادم'),
-        findsNothing,
-      );
+      expect(find.textContaining('الخريطة من غير شوارع'), findsNothing);
+      expect(find.text('استلام البضاعة من المحل'), findsNothing);
+      expect(find.text('استلامات سابقة'), findsNothing);
+      expect(find.text('طلبات تجريبية'), findsNothing);
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox());
       api.close();
@@ -325,7 +306,7 @@ void main() {
       await tester.ensureVisible(find.text('تحديث الرحلة والعروض'));
       await tester.tap(find.text('تحديث الرحلة والعروض'));
       await tester.pumpAndSettle();
-      expect(find.textContaining('طلبات نشطة: 2'), findsOneWidget);
+      expect(find.textContaining('طلبات معاك: 2'), findsOneWidget);
       await api.logout();
       await api.login(
         '+19950000000001',
@@ -334,7 +315,7 @@ void main() {
       );
       await tester.pumpWidget(app(ConnectedRider(client: api)));
       await tester.pumpAndSettle();
-      expect(find.textContaining('طلبات نشطة: 2'), findsNothing);
+      expect(find.textContaining('طلبات معاك: 2'), findsNothing);
       expect(tester.takeException(), null);
       await tester.pumpWidget(const SizedBox());
     },

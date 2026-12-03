@@ -176,13 +176,15 @@ describe('Phase 3 road quotes and hybrid multi-master dispatch (mock routing, re
     const key=randomUUID();const accepted=await accept(near,job,key);assert.equal(accepted.status,201);assert.deepEqual(await accept(near,job,key),accepted);
     assert.equal((await api(near.user,'/rider/self')).body.activeMasterOrderCount,1);
   });
+  // Names and addresses are for the Rider who carries the goods, not for the region map.
+  const withoutPlaces=body=>({...body,route:{...body.route,stops:body.route.stops.map(({title:_title,address:_address,...stop})=>stop)}});
   it('exposes accepted route only to its rider or scoped admin, with geometry disabled by default',async()=>{
     const assigned=await rider(), outsider=await rider(30.1), o=await order(4);const job=await match(o);
     assert.equal((await api(assigned.user,'/rider/route')).body.geometryState,'NO_ROUTE');
     assert.equal((await accept(assigned,job)).status,201);
     const result=await api(assigned.user,'/rider/route');assert.equal(result.status,200);assert.equal(result.body.route.stops.length,5);assert.equal(result.body.route.geometry,null);assert.equal(result.body.geometryState,'DISABLED');
     assert.equal(result.body.route.mode,'SANDBOX');assert.equal(result.body.finalCheckoutAvailable,false);
-    const scoped=await api(admin,`/admin/riders/${assigned.id}/route`);assert.deepEqual(scoped.body,result.body);
+    const scoped=await api(admin,`/admin/riders/${assigned.id}/route`);assert.deepEqual(scoped.body,withoutPlaces(result.body));assert.ok(result.body.route.stops.every(stop=>stop.title&&stop.address));assert.ok(scoped.body.route.stops.every(stop=>!('title' in stop)&&!('address' in stop)));
     assert.equal((await api(foreignAdmin,`/admin/riders/${assigned.id}/route`)).status,404);
     for(const actor of [o.buyer,merchant,outsider.user]) assert.equal((await api(actor,`/admin/riders/${assigned.id}/route`)).status,403);
     assert.equal((await api(null,`/admin/riders/${assigned.id}/route`)).status,401);
@@ -196,7 +198,7 @@ describe('Phase 3 road quotes and hybrid multi-master dispatch (mock routing, re
     process.env.ROUTE_GEOMETRY_ENABLED='true';
     try{
       const view=await api(assigned.user,'/rider/route');assert.equal(view.status,200);assert.equal(view.body.geometryState,'AVAILABLE');assert.equal(view.body.route.geometry.coordinates.length,6);assert.equal(view.body.route.geometry.isMock,true);
-      assert.deepEqual((await api(admin,`/admin/riders/${assigned.id}/route`)).body,view.body);assert.equal(calls,1);
+      assert.deepEqual((await api(admin,`/admin/riders/${assigned.id}/route`)).body,withoutPlaces(view.body));assert.equal(calls,1);
       await db.rider.update({where:{id:assigned.id},data:{locationAt:new Date(Date.now()-120000),operationVersion:{increment:1}}});
       const stale=await api(assigned.user,'/rider/route');assert.equal(stale.body.geometryState,'STALE');assert.equal(stale.body.route.geometry,null);assert.equal(stale.body.route.riderLocation,null);assert.equal(calls,1);
       assert.equal((await api(assigned.user,'/rider/availability','POST',{online:false,locationConsent:false})).status,201);

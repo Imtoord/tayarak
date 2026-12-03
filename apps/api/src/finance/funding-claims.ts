@@ -1,6 +1,6 @@
-import { BadRequestException, Body, ConflictException, Controller, ForbiddenException, Get, Header, HttpException, Injectable, Module, NotFoundException, Param, Post, Query, Req } from '@nestjs/common';
+import { BadRequestException, Body, ConflictException, Controller, ForbiddenException, Get, Header, HttpException, Injectable, Module, NotFoundException, Param, Post, Query, Req, ServiceUnavailableException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
-import { createHash } from 'node:crypto';
+import { createHash, createHmac } from 'node:crypto';
 import { PrismaService } from '../database/prisma.service';
 import { AuthRequest, Principal } from '../identity/identity';
 import { Mutations } from '../management/mutations';
@@ -202,6 +202,37 @@ class FundingClaims {
    return response(transfer.id);
   }).catch(e=>{if(e instanceof Prisma.PrismaClientKnownRequestError&&(e.code==='P2004'||e.code==='P2010'&&e.meta?.code==='P0001'))throw new ConflictException('Financial context changed; refresh');throw e;});
  }
+ /** Every open payment of the region, so finance does not open orders one by one. */
+ async waiting(user: Principal, rawRegion: unknown, rawBefore?: unknown) {
+  assertSandboxFinance(); if (!['FINANCE','ADMIN','SUPER_ADMIN'].includes(user.role)) throw new ForbiddenException();
+  const regionId = text(rawRegion,'regionId',64), before = rawBefore === undefined ? undefined : text(rawBefore,'before',64);
+  const allowed = async (db: Tx) => { if (!await db.region.findFirst({ where: { id: regionId, ...(user.role === 'SUPER_ADMIN' ? {} : { members: { some: { userId: user.id } } }) }, select: { id: true } })) throw new NotFoundException(); };
+  await allowed(this.db);
+  const where: Prisma.SandboxFundingClaimWhereInput = { events: { none: { state: { in: ['REJECTED','WITHDRAWN','CONFIRMED'] } } }, intent: { vendorOrder: { order: { regionId, isSandbox: true }, branch: { regionId } } } };
+  const cursor = before ? await this.db.sandboxFundingClaim.findFirst({ where: { AND: [where,{ id: before }] }, select: { id: true, createdAt: true } }) : null; if (before && !cursor) throw new NotFoundException();
+  const rows = await this.db.sandboxFundingClaim.findMany({ where: { AND: [where, cursor ? { OR: [{ createdAt: { gt: cursor.createdAt } },{ createdAt: cursor.createdAt, id: { gt: cursor.id } }] } : {}] }, orderBy: [{ createdAt: 'asc' },{ id: 'asc' }], take: 21,
+   select: { ...claimSelect, payerUserId: true, acknowledgement: { select: { claimId: true, actorId: true } }, submittedBy: { select: { displayName: true } }, intent: { select: { vendorOrder: { select: { orderId: true, branch: { select: { label: true, vendor: { select: { name: true } } } } } } } } } });
+  await allowed(this.db);
+  return { items: rows.slice(0,20).map(row => ({ ...dto(row,user), orderId: row.intent.vendorOrder.orderId, shop: row.intent.vendorOrder.branch.vendor.name === row.intent.vendorOrder.branch.label ? row.intent.vendorOrder.branch.label : `${row.intent.vendorOrder.branch.vendor.name} • ${row.intent.vendorOrder.branch.label}`, paidBy: row.submittedBy.displayName, canConfirm: !!row.acknowledgement && ![row.payerUserId,row.acknowledgement.actorId].includes(user.id) })), nextBefore: rows.length > 20 ? rows[19].id : null, simulatedProvider: this.simulator(), isSandbox: true };
+ }
+ private simulator() { return process.env.FINANCE_SANDBOX_WRITES_ENABLED === 'true' && process.env.FINANCE_SANDBOX_MOCK_PROVIDER_ENABLED === 'true' && /^[a-f0-9]{64}$/.test(process.env.FINANCE_SANDBOX_MOCK_HMAC_KEY ?? ''); }
+ /** Plays the missing payment company in the offline demo: it signs the event that `confirm` then checks like any other.
+  * The claim, the receiver's acknowledgement and an independent person are all still needed. */
+ async simulateConfirmation(user: Principal, id: string, key: unknown, body: unknown) {
+  assertSandboxFinance(true); if (!['FINANCE','ADMIN','SUPER_ADMIN'].includes(user.role)) throw new ForbiddenException(); text(id,'claimId',64);
+  const input = object(body,['expectedVersion','confirm']), expectedVersion = integer(input.expectedVersion,'expectedVersion',1); if (input.confirm !== true) throw new BadRequestException('Explicit confirmation required');
+  if (!this.simulator()) throw new ServiceUnavailableException('Simulated payment company disabled');
+  if (typeof key !== 'string' || !/^[A-Za-z0-9_-]{8,128}$/.test(key)) throw new BadRequestException('Invalid Idempotency-Key');
+  const claim = await this.db.sandboxFundingClaim.findUnique({ where: { id }, include: { confirmation: true } }); if (!claim) throw new NotFoundException();
+  const { intent } = await this.scope(this.db,user,claim.intentId);
+  // The event belongs to this exact command, so a repeated command finds its own result.
+  const eventId = 'sandbox_event_' + createHash('sha256').update(`${user.id}:${key}:${id}:${expectedVersion}`).digest('hex').slice(0,40);
+  if (claim.confirmation?.eventId === eventId) return { id, transferId: claim.confirmation.transferId, state: 'CONFIRMED', version: expectedVersion + 1, verifiedFunds: true, isSandbox: true };
+  const rider = claim.flow === 'RIDER_TO_MERCHANT', payee = claim.flow === 'CUSTOMER_TO_PLATFORM' ? ['PLATFORM','TAYARAK_SANDBOX_PLATFORM'] : claim.flow === 'CUSTOMER_TO_RIDER' ? ['RIDER',claim.riderId] : ['MERCHANT_BRANCH',intent.vendorOrder.branchId];
+  const eventBody = JSON.stringify({ version: 1, provider: 'TAYARAK_SIGNED_MOCK_V1', eventId, intentId: claim.intentId, claimId: id, purpose: 'GOODS_PRINCIPAL', flow: claim.flow, amountPiasters: claim.amountPiasters, currency: 'EGP', payerKind: rider ? 'RIDER' : 'CUSTOMER', payerId: rider ? claim.riderId : claim.payerUserId, payeeKind: payee[0], payeeId: payee[1], outcome: 'CONFIRMED', occurredAt: new Date().toISOString(), isSandbox: true });
+  const signature = 'v1=' + createHmac('sha256',Buffer.from(process.env.FINANCE_SANDBOX_MOCK_HMAC_KEY!,'hex')).update(eventBody).digest('hex');
+  return this.confirm(user,id,`simulated-${createHash('sha256').update(key).digest('hex')}`,{ expectedVersion, eventBody, signature });
+ }
  async review(user: Principal, id: string, key: unknown, body: unknown) {
   assertSandboxFinance(true); text(id,'claimId',64); const input = object(body,['expectedVersion','state']); const expected = integer(input.expectedVersion,'expectedVersion',1), state = text(input.state,'state',40);
   if (!['WITHDRAWN','VERIFICATION_PENDING','REJECTED'].includes(state)) throw new ConflictException('Claims cannot verify or settle money');
@@ -227,6 +258,8 @@ class ClaimController {
  @Post('arrangements/:id/claims') @Header('Cache-Control','no-store') submit(@Req() r: AuthRequest,@Param('id') id: string,@Body() body: unknown) { return this.claims.submit(r.principal,id,r.headers['idempotency-key'],body); }
  @Post('claims/:id/acknowledgement') @Header('Cache-Control','no-store') acknowledge(@Req() r: AuthRequest,@Param('id') id: string,@Body() body: unknown) { return this.claims.acknowledge(r.principal,id,r.headers['idempotency-key'],body); }
  @Post('claims/:id/sandbox-confirmation') @Header('Cache-Control','no-store') confirm(@Req() r: AuthRequest,@Param('id') id: string,@Body() body: unknown) { return this.claims.confirm(r.principal,id,r.headers['idempotency-key'],body); }
+ @Get('claims') @Header('Cache-Control','no-store') waiting(@Req() r: AuthRequest,@Query() q: unknown) { const input = object(q,['regionId','before']); return this.claims.waiting(r.principal,input.regionId,input.before); }
+ @Post('claims/:id/simulated-confirmation') @Header('Cache-Control','no-store') simulate(@Req() r: AuthRequest,@Param('id') id: string,@Body() body: unknown) { return this.claims.simulateConfirmation(r.principal,id,r.headers['idempotency-key'],body); }
  @Post('claims/:id/review') @Header('Cache-Control','no-store') review(@Req() r: AuthRequest,@Param('id') id: string,@Body() body: unknown) { return this.claims.review(r.principal,id,r.headers['idempotency-key'],body); }
 }
 @Controller('api/vendor-orders/:id/funding-claims')

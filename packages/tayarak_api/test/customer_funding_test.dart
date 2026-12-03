@@ -107,7 +107,7 @@ void main() {
     await login(api);
     await tester.pumpWidget(screen(api));
     await tester.pumpAndSettle();
-    expect(find.text('مؤكدة تجريبيًا • مش دفع حقيقي'), findsOneWidget);
+    expect(find.text('اتأكدت'), findsOneWidget);
     expect(find.textContaining('سحب المطالبة •'), findsNothing);
   });
 
@@ -203,7 +203,7 @@ void main() {
       await tester.pumpAndSettle();
       final consentButton = find.widgetWithText(
         FilledButton,
-        'تسجيل موافقة التمويل',
+        'حفظ طريقة الدفع',
       );
       expect(tester.widget<FilledButton>(consentButton).onPressed, isNull);
       await tester.tap(find.byType(CheckboxListTile));
@@ -213,25 +213,25 @@ void main() {
       await tester.pumpAndSettle();
       expect(attempts, 1);
       expect(find.textContaining('محل الاختبار'), findsNothing);
-      await tester.tap(find.text('إعادة تأكيد نفس الإجراء'));
+      await tester.tap(find.text('أكّد نفس الخطوة تاني'));
       await tester.pumpAndSettle();
       expect(attempts, 2);
       await tester.ensureVisible(find.byType(TextField));
       await tester.enterText(find.byType(TextField), '1.005');
-      await tester.tap(find.text('تسجيل مطالبة غير متحققة'));
+      await tester.tap(find.text('أنا دفعت المبلغ ده'));
       await tester.pumpAndSettle();
       expect(posted, false);
       expect(find.byType(TextField), findsOneWidget);
       await tester.enterText(find.byType(TextField), '١٢٫٥٠');
-      await tester.tap(find.text('تسجيل مطالبة غير متحققة'));
+      await tester.tap(find.text('أنا دفعت المبلغ ده'));
       await tester.pumpAndSettle();
       expect(posted, true);
-      final withdraw = find.text('سحب المطالبة • مش استرداد');
+      final withdraw = find.text('سجّلتها غلط، اسحبها');
       await tester.ensureVisible(withdraw);
       await tester.tap(withdraw);
       await tester.pumpAndSettle();
       expect(withdrawn, true);
-      expect(find.text('مسحوبة'), findsOneWidget);
+      expect(find.text('اتسحبت'), findsOneWidget);
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox());
       api.close();
@@ -275,11 +275,11 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.textContaining('محل الاختبار'), findsOneWidget);
       revoked = true;
-      await tester.tap(find.text('تحديث التمويل والمطالبات'));
+      await tester.tap(find.text('تحديث'));
       await tester.pumpAndSettle();
       expect(find.textContaining('محل الاختبار'), findsNothing);
       expect(find.byType(TextField), findsNothing);
-      expect(find.text('سحب المطالبة • مش استرداد'), findsNothing);
+      expect(find.text('سجّلتها غلط، اسحبها'), findsNothing);
       await tester.pumpWidget(const SizedBox());
       api.close();
     },
@@ -302,7 +302,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.textContaining('محل الاختبار'), findsNothing);
       expect(find.byType(CheckboxListTile), findsNothing);
-      expect(find.text('شاشة تمويل تجريبية فقط.'), findsOneWidget);
+      expect(find.text('الدفع التجريبي مش متاح.'), findsOneWidget);
       await tester.pumpWidget(const SizedBox());
       api.close();
     },

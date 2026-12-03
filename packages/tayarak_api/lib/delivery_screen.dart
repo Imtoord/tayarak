@@ -11,17 +11,17 @@ String _deliveryNumber(int value) => value.toString().replaceAllMapped(
 
 const _deliveryRed = Color(0xFFE60012), _deliveryInk = Color(0xFF2B2038);
 const _deliveryHoldLabels = {
-  'WHOLE_ORDER_FROZEN': 'طلب الإلغاء قيد المراجعة؛ السجل محفوظ.',
+  'WHOLE_ORDER_FROZEN': 'العميل طلب الإلغاء، والإدارة بتراجعه.',
   'MASTER_NOT_DELIVERY_OPEN': 'الطلب مش في مرحلة التسليم.',
-  'ORIGINAL_RIDER_NOT_ELIGIBLE': 'صلاحية المندوب الأصلي محتاجة مراجعة.',
+  'ORIGINAL_RIDER_NOT_ELIGIBLE': 'حساب المندوب محتاج مراجعة من الإدارة.',
   'ROUTE_FROZEN': 'المسار متوقف للمراجعة.',
-  'ALL_MASTER_PICKUPS_REQUIRED': 'لازم يتسجّل استلام كل فروع الطلب الأول.',
-  'NOT_NEXT_PLANNED_DROPOFF': 'ده مش طلب التسليم التالي في المسار.',
-  'FINANCIAL_REVIEW_HOLD': 'في مراجعة معلّقة؛ تأكيد التسليم غير متاح.',
-  'ALREADY_ACKNOWLEDGED': 'تأكيد صاحب الطلب متسجّل.',
-  'ALREADY_DECLARED': 'إفادة المندوب متسجلة؛ مستنيين التأكيد المستقل.',
-  'RIDER_DECLARATION_REQUIRED': 'إفادة المندوب الأصلي لسه مش متسجلة.',
-  'ALREADY_COMPLETED': 'الطلب التجريبي مكتمل والسجل محفوظ.',
+  'ALL_MASTER_PICKUPS_REQUIRED': 'لسه فيه محلات في الطلب ماستلمتش منها.',
+  'NOT_NEXT_PLANNED_DROPOFF': 'في محطة قبل الطلب ده في مسارك.',
+  'FINANCIAL_REVIEW_HOLD': 'فلوس الطلب محتاجة مراجعة قبل التسليم.',
+  'ALREADY_ACKNOWLEDGED': 'العميل أكّد إنه استلم.',
+  'ALREADY_DECLARED': 'المندوب سجّل إنه سلّم. مستنيين العميل يأكد.',
+  'RIDER_DECLARATION_REQUIRED': 'المندوب لسه ماسجّلش إنه سلّم.',
+  'ALREADY_COMPLETED': 'الطلب خلص والسجل محفوظ.',
   'CURRENT_POLICY_REQUIRED': 'إعدادات الخدمة محتاجة مراجعة.',
 };
 
@@ -101,13 +101,13 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
       if (mounted && identical(current, book)) {
         setState(() {
           error = current.hasPending
-              ? 'النتيجة لسه غير مؤكدة. الاستعلام هيستخدم نفس المحاولة؛ متعملش تأكيد جديد.'
+              ? 'الرد ماوصلش. اسأل عن النتيجة ومتأكدش من جديد.'
               : switch (e.status) {
                   401 => 'الجلسة اتغيّرت. ارجع وسجّل دخولك.',
                   403 || 404 => 'السجل مش متاح للحساب الحالي.',
                   409 => 'حالة الطلب اتغيّرت. حدّث السجل.',
-                  503 => 'السجل التجريبي غير متاح حاليًا.',
-                  _ => 'تعذّر تحميل بيانات سليمة. حاول تحديث السجل.',
+                  503 => 'التسجيل مش متاح دلوقتي.',
+                  _ => 'تعذّر تحميل بيانات سليمة. حاول تحديث.',
                 };
         });
       }
@@ -156,7 +156,7 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
               if (cairo != null) Text(cairo),
               if (recorded)
                 Text(
-                  own ? 'إفادتك بحسابك' : 'إفادة الطرف الآخر المستقلة',
+                  own ? 'إنت اللي سجّلتها' : 'الطرف التاني سجّلها',
                   style: const TextStyle(fontSize: 12, color: _deliveryInk),
                 ),
             ],
@@ -171,13 +171,11 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
       return Directionality(
         textDirection: TextDirection.rtl,
         child: Scaffold(
-          appBar: AppBar(title: const Text('سجل التسليم')),
+          appBar: AppBar(title: const Text('متابعة التسليم')),
           body: const SafeArea(
             child: Padding(
               padding: EdgeInsets.all(20),
-              child: Text(
-                'سجّل الدخول بحساب صاحب الطلب أو المندوب الأصلي لعرض السجل.',
-              ),
+              child: Text('سجّل الدخول بحساب العميل أو مندوب الطلب.'),
             ),
           ),
         ),
@@ -198,7 +196,7 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
       child: Scaffold(
         backgroundColor: const Color(0xFFFFFCFA),
         appBar: AppBar(
-          title: const Text('سجل التسليم'),
+          title: const Text('متابعة التسليم'),
           foregroundColor: _deliveryInk,
         ),
         body: SafeArea(
@@ -222,7 +220,7 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              'طيارك • تسليم تجريبي',
+                              'تسليم الطلب',
                               style: TextStyle(
                                 color: Colors.white,
                                 fontSize: 24,
@@ -231,7 +229,7 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
                             ),
                             SizedBox(height: 8),
                             Text(
-                              'إفادتين مستقلتين من المندوب وصاحب الطلب، وبعدهم إتمام الطلب كله في المحاكاة.',
+                              'المندوب بيسجّل إنه سلّم، والعميل بيأكد إنه استلم.',
                               style: TextStyle(
                                 color: Colors.white,
                                 fontSize: 16,
@@ -243,13 +241,13 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
                     ),
                     const SizedBox(height: 12),
                     const Text(
-                      'السجل ده لمحاكاة محلية. مش إثبات توصيل حقيقي أو دفع، ومش موافقة تلقائية على أي استرداد.',
+                      'نسخة تجريبية. التأكيد هنا مالوش علاقة بالدفع، وتقدر تبلّغ عن مشكلة بعده.',
                       style: TextStyle(color: _deliveryInk),
                     ),
                     if (working) ...[
                       const SizedBox(height: 16),
                       const LinearProgressIndicator(
-                        semanticsLabel: 'جاري تحديث سجل التسليم',
+                        semanticsLabel: 'جاري تحديث متابعة التسليم',
                       ),
                     ],
                     if (error != null) ...[
@@ -264,9 +262,7 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
                     ],
                     if (!active) ...[
                       const SizedBox(height: 16),
-                      const Text(
-                        'سجّل دخولك بحساب صاحب الطلب أو المندوب الأصلي لعرض السجل.',
-                      ),
+                      const Text('سجّل الدخول بحساب العميل أو مندوب الطلب.'),
                     ] else ...[
                       const SizedBox(height: 16),
                       Card(
@@ -283,14 +279,14 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
                                 ),
                               ),
                               _event(
-                                'إفادة المندوب الأصلي',
+                                'المندوب سلّم',
                                 // The server never completes without it.
                                 declaration != null || completed != null,
                                 cairo: declaration?.cairo,
                                 own: declaration?.authoredByMe ?? false,
                               ),
                               _event(
-                                'تأكيد صاحب الطلب المستقل',
+                                'العميل استلم',
                                 ack != null || completed != null,
                                 cairo: ack?.cairo,
                                 own:
@@ -298,7 +294,7 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
                                     book.role == 'CUSTOMER',
                               ),
                               _event(
-                                'إتمام الطلب التجريبي بكل فروعه',
+                                'الطلب خلص',
                                 completed != null,
                                 cairo: completed?.cairo,
                                 own: completed?.authoredByMe ?? false,
@@ -314,8 +310,8 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
                             padding: const EdgeInsets.symmetric(vertical: 12),
                             child: Text(
                               completed != null
-                                  ? 'إتمام الطلب التجريبي اتسجّل. مفيش إثبات دفع أو توصيل حقيقي.'
-                                  : 'إفادتك اتسجلت. مستنيين تأكيد صاحب الطلب بشكل مستقل.',
+                                  ? 'الطلب خلص. بالهنا والشفا!'
+                                  : 'اتسجل. مستنيين العميل يأكد إنه استلم.',
                               style: const TextStyle(
                                 fontWeight: FontWeight.bold,
                               ),
@@ -325,9 +321,7 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
                       if (book.readOnly)
                         const Padding(
                           padding: EdgeInsets.symmetric(vertical: 12),
-                          child: Text(
-                            'عرض السجل فقط؛ التأكيد غير متاح حاليًا.',
-                          ),
+                          child: Text('التأكيد مش متاح دلوقتي.'),
                         ),
                       if (!book.hasPending && completed == null)
                         for (final hold in holds)
@@ -335,19 +329,17 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
                             padding: const EdgeInsets.only(top: 8),
                             child: Text(
                               _deliveryHoldLabels[hold] ??
-                                  'التأكيد غير متاح في الحالة الحالية.',
+                                  'لسه مش وقت التأكيد.',
                             ),
                           ),
                       if (book.hasPending) ...[
                         const SizedBox(height: 16),
-                        const Text(
-                          'في محاولة نتيجتها غير مؤكدة. المدخلات ثابتة لحد ما النتيجة تتأكد.',
-                        ),
+                        const Text('الرد ماوصلش. لازم نعرف النتيجة الأول.'),
                         const SizedBox(height: 8),
                         FilledButton.icon(
                           onPressed: working ? null : _retry,
                           icon: const Icon(Icons.refresh),
-                          label: const Text('الاستعلام بنفس المحاولة'),
+                          label: const Text('اعرف النتيجة'),
                         ),
                       ] else if (book.canConfirm) ...[
                         const SizedBox(height: 16),
@@ -361,8 +353,8 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
                           controlAffinity: ListTileControlAffinity.leading,
                           title: Text(
                             book.role == 'RIDER'
-                                ? 'بسجّل إفادة التسليم في المحاكاة بحسابي فقط. صاحب الطلب هيأكد بشكل مستقل.'
-                                : 'أنا صاحب الطلب الأصلي، وبأكد الاستلام التجريبي لإتمام الطلب كله بدون إثبات دفع أو توصيل حقيقي.',
+                                ? 'سلّمت الطلب كله للعميل في إيده.'
+                                : 'استلمت الطلب كله من المندوب.',
                           ),
                         ),
                         FilledButton.icon(
@@ -370,8 +362,8 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
                           icon: const Icon(Icons.fact_check_outlined),
                           label: Text(
                             book.role == 'RIDER'
-                                ? 'تسجيل إفادة التسليم التجريبية'
-                                : 'تأكيد وإتمام الطلب التجريبي',
+                                ? 'سلّمت الطلب للعميل'
+                                : 'استلمت طلبي كله',
                           ),
                         ),
                       ],
@@ -379,7 +371,7 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
                         OutlinedButton.icon(
                           onPressed: working ? null : _load,
                           icon: const Icon(Icons.refresh),
-                          label: const Text('تحديث السجل'),
+                          label: const Text('تحديث'),
                         ),
                     ],
                   ],
@@ -535,10 +527,10 @@ class _DeliveryEntryState extends State<DeliveryEntry> {
             ),
             label: Text(
               widget.historyOnly
-                  ? 'سجلات التسليم السابقة • تجريبي'
+                  ? 'توصيلات سابقة'
                   : widget.api.identity?.role == 'RIDER'
-                  ? 'تسليم الطلب التالي • تجريبي'
-                  : 'سجل التسليم • تجريبي',
+                  ? 'سلّم الطلب للعميل'
+                  : 'متابعة التسليم',
             ),
           ),
         );
@@ -609,7 +601,7 @@ class _RiderDeliveryHistoryScreenState
       final caps = await widget.api.deliveryCapabilities();
       check();
       if (!caps.historyEnabled || !caps.completionHistoryEnabled) {
-        throw const ApiException(503, 'سجل التسليم التجريبي غير متاح.');
+        throw const ApiException(503, 'تسجيل التسليم مش متاح دلوقتي.');
       }
       final page = await widget.api.deliveryHistoryTargets(
         before: more ? before : null,
@@ -634,7 +626,7 @@ class _RiderDeliveryHistoryScreenState
           clear();
           error = [401, 403, 404].contains(e.status)
               ? 'السجل مش متاح للجلسة الحالية.'
-              : 'تعذّر تحميل سجل التسليم التجريبي. حدّث السجل.';
+              : 'تعذّر تحميل متابعة التسليم التجريبي. حدّث السجل.';
         });
       }
     } catch (_) {
@@ -672,10 +664,10 @@ class _RiderDeliveryHistoryScreenState
     child: Scaffold(
       backgroundColor: const Color(0xFFFFFCFA),
       appBar: AppBar(
-        title: const Text('سجلات التسليم السابقة'),
+        title: const Text('توصيلات سابقة'),
         actions: [
           IconButton(
-            tooltip: 'تحديث السجل',
+            tooltip: 'تحديث',
             onPressed: busy || !active ? null : () => load(),
             icon: const Icon(Icons.refresh),
           ),
@@ -689,9 +681,7 @@ class _RiderDeliveryHistoryScreenState
             child: ListView(
               padding: const EdgeInsets.all(16),
               children: [
-                const Text(
-                  'سجلات الطلبات اللي سجّلت إفادتها بحسابك كمندوب أصلي. عرض السجل مش إثبات توصيل حقيقي أو دفع.',
-                ),
+                const Text('الطلبات اللي وصّلتها.'),
                 if (busy)
                   const LinearProgressIndicator(
                     semanticsLabel: 'جاري تحميل سجلات التسليم',
@@ -705,15 +695,15 @@ class _RiderDeliveryHistoryScreenState
                     ),
                   ),
                 if (!active)
-                  const Text('ارجع وسجّل دخولك بحساب المندوب الأصلي.')
+                  const Text('ارجع وسجّل دخولك بحساب المندوب.')
                 else ...[
                   if (!busy && error == null && rows.isEmpty)
                     const Padding(
                       padding: EdgeInsets.all(20),
-                      child: Text('مفيش إفادات تسليم سابقة متسجلة للحساب ده.'),
+                      child: Text('لسه مفيش توصيلات سابقة.'),
                     ),
                   Text(
-                    'السجلات المعروضة: ${_deliveryNumber(rows.length)}',
+                    'المعروض: ${_deliveryNumber(rows.length)}',
                     key: const ValueKey('delivery-loaded-count'),
                   ),
                   for (final item in rows)
@@ -733,10 +723,10 @@ class _RiderDeliveryHistoryScreenState
                             Text(item.cairo),
                             Text(
                               item.phase == 'COMPLETED'
-                                  ? 'اكتمل في المحاكاة'
+                                  ? 'خلص'
                                   : item.phase == 'ACKNOWLEDGED'
-                                  ? 'تأكيد صاحب الطلب متسجّل'
-                                  : 'إفادتك متسجّلة؛ مستنيين صاحب الطلب',
+                                  ? 'العميل أكّد'
+                                  : 'مستنيين العميل يأكد',
                             ),
                             OutlinedButton(
                               onPressed: busy
@@ -754,7 +744,7 @@ class _RiderDeliveryHistoryScreenState
                                       );
                                       if (mounted && active) await load();
                                     },
-                              child: const Text('عرض سجل الطلب'),
+                              child: const Text('تفاصيل'),
                             ),
                           ],
                         ),
@@ -763,7 +753,7 @@ class _RiderDeliveryHistoryScreenState
                   if (before != null)
                     OutlinedButton(
                       onPressed: busy ? null : () => load(more: true),
-                      child: const Text('تحميل سجلات أقدم'),
+                      child: const Text('أقدم'),
                     ),
                 ],
               ],

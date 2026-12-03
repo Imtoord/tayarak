@@ -295,8 +295,8 @@ void main() {
       await t.pumpAndSettle();
       expect(pages, 1);
       expect(find.textContaining('المحطة التالية'), findsNothing);
-      await t.scrollUntilVisible(find.text('تحميل فروع أكتر'), 600);
-      await t.tap(find.text('تحميل فروع أكتر'));
+      await t.scrollUntilVisible(find.text('محلات أكتر'), 600);
+      await t.tap(find.text('محلات أكتر'));
       await t.pumpAndSettle();
       expect(pages, 2);
       await t.scrollUntilVisible(find.text('سجل 29'), 600);
@@ -304,7 +304,7 @@ void main() {
       await t.pumpAndSettle();
       expect(find.text('سجل 29 • فرع 29'), findsOneWidget);
       expect(find.byType(CheckboxListTile), findsNothing);
-      expect(find.text('تأكيد استلام الفرع • تجريبي'), findsNothing);
+      expect(find.text('استلمت البضاعة من المحل'), findsNothing);
       expect(find.textContaining('عرض تاريخي فقط'), findsOneWidget);
       expect(t.takeException(), isNull);
       await t.pumpWidget(const SizedBox());
@@ -374,14 +374,14 @@ void main() {
         app(RiderCustodyScreen(api: api, preferredVendor: vendor)),
       );
       await t.pumpAndSettle();
-      expect(find.text('المحطة التالية حسب آخر مسار'), findsOneWidget);
+      expect(find.text('ده المحل الجاي'), findsOneWidget);
       await t.tap(find.text('محل تجربة'));
       await t.pumpAndSettle();
       expect(find.text('محل تجربة • محل تجربة'), findsNothing);
       await t.ensureVisible(find.byType(CheckboxListTile));
       await t.tap(find.byType(CheckboxListTile));
       await t.pumpAndSettle();
-      final submit = find.text('تأكيد استلام الفرع • تجريبي');
+      final submit = find.text('استلمت البضاعة من المحل');
       await t.ensureVisible(submit);
       await t.tap(submit);
       await t.pumpAndSettle();
@@ -389,7 +389,7 @@ void main() {
       await t.tap(find.byTooltip('رجوع'));
       await t.pumpAndSettle();
       expect(find.text('محل تجربة'), findsOneWidget);
-      expect(find.textContaining('المحطة التالية حسب آخر مسار'), findsNothing);
+      expect(find.textContaining('ده المحل الجاي'), findsNothing);
       expect(t.takeException(), isNull);
       await t.pumpWidget(const SizedBox());
     },
@@ -427,7 +427,7 @@ void main() {
       await t.pumpAndSettle();
       final button = find.widgetWithText(
         FilledButton,
-        'تأكيد استلام الفرع • تجريبي',
+        'استلمت البضاعة من المحل',
       );
       await t.ensureVisible(button);
       expect(t.widget<FilledButton>(button).onPressed, isNull);
@@ -438,8 +438,8 @@ void main() {
       await t.tap(button);
       await t.pumpAndSettle();
       expect(writes, 1);
-      expect(find.text('تأكيد استلام المندوب اتسجّل تجريبيًا'), findsOneWidget);
-      expect(find.textContaining('توقيت القاهرة'), findsWidgets);
+      expect(find.text('استلامك اتسجّل'), findsOneWidget);
+      expect(find.textContaining('اتأكد في'), findsWidgets);
       expect(button, findsNothing);
       expect(
         Directionality.of(t.element(find.text('المحل • فرع ديروط'))),
@@ -476,18 +476,18 @@ void main() {
       await t.ensureVisible(find.byType(CheckboxListTile));
       await t.tap(find.byType(CheckboxListTile));
       await t.pumpAndSettle();
-      final button = find.text('تأكيد استلام الفرع • تجريبي');
+      final button = find.text('استلمت البضاعة من المحل');
       await t.ensureVisible(button);
       await t.tap(button);
       await t.pumpAndSettle();
-      expect(find.text('إعادة نفس الطلب المحفوظ'), findsOneWidget);
-      final read = find.text('مراجعة السجل بدون تأكيد جديد');
+      expect(find.text('أكّد نفس الخطوة تاني'), findsOneWidget);
+      final read = find.text('مراجعة من غير تأكيد جديد');
       await t.ensureVisible(read);
       await t.tap(read);
       await t.pumpAndSettle();
       expect(writes, 1);
-      expect(find.text('إعادة نفس الطلب المحفوظ'), findsNothing);
-      expect(find.text('تأكيد استلام المندوب اتسجّل تجريبيًا'), findsOneWidget);
+      expect(find.text('أكّد نفس الخطوة تاني'), findsNothing);
+      expect(find.text('استلامك اتسجّل'), findsOneWidget);
       await t.pumpWidget(const SizedBox());
     },
   );
@@ -511,7 +511,7 @@ void main() {
       await t.pumpAndSettle();
       expect(find.byType(CheckboxListTile), findsNothing);
       expect(
-        find.textContaining('طلب الإلغاء أو تجميد المسار'),
+        find.textContaining('العميل طلب الإلغاء أو المسار'),
         findsOneWidget,
       );
       await login(api);
@@ -538,7 +538,7 @@ void main() {
       await t.pumpAndSettle();
       expect(calls, 1);
       expect(
-        find.text('سجل الاستلام التجريبي غير متاح للحساب ده حاليًا.'),
+        find.text('تسجيل الاستلام مش متاح لحسابك دلوقتي.'),
         findsOneWidget,
       );
       expect(find.byType(ListTile), findsNothing);
@@ -581,14 +581,14 @@ void main() {
       );
       await t.pumpAndSettle();
       expect(pages, 1);
-      expect(find.textContaining('فرع المحطة التالية مش ظاهر'), findsOneWidget);
-      await t.scrollUntilVisible(find.text('تحميل فروع أكتر'), 600);
-      await t.tap(find.text('تحميل فروع أكتر'));
+      expect(find.textContaining('المحل الجاي مش ظاهر'), findsOneWidget);
+      await t.scrollUntilVisible(find.text('محلات أكتر'), 600);
+      await t.tap(find.text('محلات أكتر'));
       await t.pumpAndSettle();
       expect(pages, 2);
       await t.scrollUntilVisible(find.text('محل 29'), 600);
-      expect(find.text('فرع 29 • المحطة التالية حسب آخر مسار'), findsOneWidget);
-      expect(find.text('تحميل فروع أكتر'), findsNothing);
+      expect(find.text('فرع 29 • ده المحل الجاي'), findsOneWidget);
+      expect(find.text('محلات أكتر'), findsNothing);
       expect(t.takeException(), isNull);
       await t.pumpWidget(const SizedBox());
     },

@@ -1,0 +1,22 @@
+'use client';
+import { useCallback, useEffect, useState } from 'react';
+import EditForm, { Field } from '../edit-form';
+import { accepted } from '../management.mjs';
+import RecoveryStatus from '../recovery-status';
+import SessionGate from '../session-gate';
+import { Badge, Empty, PageHead, Skeleton } from '../ui';
+import { useRecovery } from '../use-recovery';
+import { ApiError, type WebSession } from '../web-session.mjs';
+
+type Region = { id: string; name: string; slug: string; isActive: boolean };
+function Regions({ session, expired }: { session: WebSession; expired: () => void }) {
+  const desk = useRecovery(session, expired, accepted), { read } = desk, [rows, setRows] = useState<Region[] | null>(null), [open, setOpen] = useState(false);
+  const load = useCallback(async () => { setRows(await session.request<Region[]>('regions')); setOpen(false); }, [session]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => { read(load); }, [load]);
+  return <><PageHead title="مناطق الخدمة" actions={<button className="primary" aria-expanded={open} disabled={desk.busy || desk.uncertain} onClick={() => setOpen(!open)}>منطقة جديدة</button>}>كل منطقة ليها محلاتها ومندوبينها وأسعارها. بعد إضافتها، حدد أسعارها وحدودها، واعمل حساب لمديرها.</PageHead>
+    <RecoveryStatus {...desk} />{open && <section className="panel"><EditForm submit="إضافة المنطقة" busy={desk.busy || desk.uncertain} onCancel={() => setOpen(false)} onSave={(values, reason) => { const slug = String(values.slug).trim().toLowerCase(); if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)) throw new ApiError(400, 'الاسم المختصر حروف إنجليزي صغيرة وأرقام، وبينهم شرطة.'); desk.send('regions', { name: String(values.name).trim(), slug, reason }, 'المنطقة اتضافت.', load); }}><Field name="name" label="اسم المنطقة" decimal={false} /><Field name="slug" label="اسم مختصر بالإنجليزي" hint="زي minya-center" decimal={false} /></EditForm></section>}
+    {!rows && desk.busy && <Skeleton />}{rows && !rows.length && <Empty title="لسه مفيش مناطق">ابدأ بإضافة أول منطقة.</Empty>}
+    <div className="case-grid">{rows?.map(row => <article className="case-card" key={row.id}><header><div><h3>{row.name}</h3><p><bdi dir="ltr">{row.slug}</bdi></p></div><Badge tone={row.isActive ? 'success' : 'neutral'}>{row.isActive ? 'شغالة' : 'مقفولة'}</Badge></header></article>)}</div></>;
+}
+export default function Page() { return <SessionGate title="المناطق" roles={['SUPER_ADMIN']}>{(session, expired) => <Regions session={session} expired={expired} />}</SessionGate>; }

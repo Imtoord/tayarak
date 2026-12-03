@@ -88,7 +88,7 @@ class _CustomerQuotePreviewState extends State<CustomerQuotePreview> {
       if (mounted && widget.api == api && revision == epoch) {
         quote = null;
         agreed = false;
-        error = 'النتيجة مش مؤكدة. أعد نفس طلب المعاينة.';
+        error = 'الرد ماوصلش. احسب تاني.';
       }
     } finally {
       if (mounted && widget.api == api && revision == epoch) {
@@ -111,12 +111,12 @@ class _CustomerQuotePreviewState extends State<CustomerQuotePreview> {
         return;
       }
       if (next.enabled && next.cartVersion != nextCart.version) {
-        throw const ApiException(409, 'السلة اتغيّرت. حدّثها قبل المعاينة.');
+        throw const ApiException(409, 'السلة اتغيّرت. حدّثها الأول.');
       }
       setState(() {
         cart = nextCart;
         capabilities = next;
-        vehicle = next.vehicles.isEmpty ? null : next.vehicles.first;
+        vehicle = next.online.firstOrNull ?? next.vehicles.firstOrNull;
       });
     });
   }
@@ -195,7 +195,7 @@ class _CustomerQuotePreviewState extends State<CustomerQuotePreview> {
       (groups[line.branchId] ??= []).add(line);
     }
     return Scaffold(
-      appBar: AppBar(title: const Text('مراجعة التوصيل التجريبي')),
+      appBar: AppBar(title: const Text('العنوان والتوصيل')),
       body: !current
           ? const Center(
               child: Text('الجلسة اتغيّرت. ارجع وسجّل دخولك من جديد.'),
@@ -216,7 +216,7 @@ class _CustomerQuotePreviewState extends State<CustomerQuotePreview> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            'طيارك • راجعها براحتك',
+                            'فاضل خطوتين',
                             style: TextStyle(
                               color: Colors.white,
                               fontSize: 24,
@@ -225,7 +225,7 @@ class _CustomerQuotePreviewState extends State<CustomerQuotePreview> {
                           ),
                           SizedBox(height: 8),
                           Text(
-                            'معاينة تجريبية فقط. مفيش شراء أو دفع أو حجز منتجات. المسار مصطنع ومش تقدير لتوصيل حقيقي.',
+                            'اختار هتستلم فين وبإيه، وهنقولك سعر التوصيل قبل ما تأكد. نسخة تجريبية، والمسافات مش حقيقية.',
                             style: TextStyle(color: Colors.white),
                           ),
                         ],
@@ -244,22 +244,21 @@ class _CustomerQuotePreviewState extends State<CustomerQuotePreview> {
                           ),
                         ),
                       ),
-                    if (busy && pending != null)
-                      const Text('جاري حساب معاينة التوصيل…'),
+                    if (busy && pending != null) const Text('بنحسب التوصيل…'),
                     if (pending != null && !busy) ...[
                       const Text(
-                        'نتيجة المعاينة مش مؤكدة. الاختيارات مقفولة لحد إعادة نفس الطلب؛ مفيش طلب شراء اتعمل.',
+                        'الرد ماوصلش. احسب تاني بنفس الاختيارات، ومفيش طلب اتعمل لسه.',
                       ),
                       FilledButton(
                         onPressed: busy ? null : request,
-                        child: const Text('إعادة نفس طلب المعاينة'),
+                        child: const Text('احسب تاني'),
                       ),
                     ],
                     if (capabilities != null && !ready)
                       const Padding(
                         padding: EdgeInsets.symmetric(vertical: 16),
                         child: Text(
-                          'المعاينة مش متاحة للسلة دي حاليًا. راجع المنتجات وإعدادات الخدمة التجريبية.',
+                          'التوصيل مش متاح للسلة دي دلوقتي. راجع المنتجات أو جرّب بعد شوية.',
                         ),
                       ),
                     for (final group in groups.values)
@@ -286,14 +285,14 @@ class _CustomerQuotePreviewState extends State<CustomerQuotePreview> {
                     if (ready) ...[
                       const SizedBox(height: 16),
                       const Text(
-                        'نقطة التسليم التجريبية',
+                        'هتستلم فين؟',
                         style: TextStyle(
                           fontSize: 19,
                           fontWeight: FontWeight.bold,
                         ),
                       ),
                       const Text(
-                        'اختيار نقطة مصطنعة للتجربة. مش عنوانك ومش موقع جهازك.',
+                        'عناوين تجريبية. التطبيق مش بياخد موقع جهازك.',
                       ),
                       Wrap(
                         spacing: 8,
@@ -321,9 +320,7 @@ class _CustomerQuotePreviewState extends State<CustomerQuotePreview> {
                           fontWeight: FontWeight.bold,
                         ),
                       ),
-                      const Text(
-                        'الوسائل مُعدّة للخدمة؛ ملاءمة السلة والمسار تتراجع وقت حساب المعاينة.',
-                      ),
+                      const Text('السعر والحمولة بيختلفوا حسب الوسيلة.'),
                       Wrap(
                         spacing: 8,
                         runSpacing: 8,
@@ -342,6 +339,15 @@ class _CustomerQuotePreviewState extends State<CustomerQuotePreview> {
                             ),
                         ],
                       ),
+                      if (vehicle != null &&
+                          !capabilities!.online.contains(vehicle))
+                        Padding(
+                          padding: const EdgeInsets.only(top: 10),
+                          child: Text(
+                            'مفيش ${vehicle!.label} متصل دلوقتي. ممكن تستنى أكتر، أو اختار وسيلة تانية.',
+                            style: const TextStyle(color: Color(0xFF7A4B00)),
+                          ),
+                        ),
                       CheckboxListTile(
                         contentPadding: EdgeInsets.zero,
                         value: agreed,
@@ -351,13 +357,13 @@ class _CustomerQuotePreviewState extends State<CustomerQuotePreview> {
                                 agreed = v == true;
                               }),
                         title: const Text(
-                          'موافق أبعت النقطة المصطنعة لحساب معاينة تجريبية فقط.',
+                          'موافق إن العنوان يتبعت لحساب التوصيل، وللمندوب اللي هيوصّل.',
                         ),
                       ),
                       FilledButton.icon(
                         onPressed: locked || !agreed ? null : request,
                         icon: const Icon(Icons.delivery_dining),
-                        label: const Text('احسب معاينة التوصيل'),
+                        label: const Text('احسب سعر التوصيل'),
                       ),
                     ],
                     if (quote case final q?)
@@ -369,9 +375,7 @@ class _CustomerQuotePreviewState extends State<CustomerQuotePreview> {
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
                               Text(
-                                q.expired
-                                    ? 'انتهت صلاحية المعاينة'
-                                    : 'معاينة السعر • مش فاتورة شراء',
+                                q.expired ? 'السعر خلص وقته' : 'سعر طلبك',
                                 style: const TextStyle(
                                   fontSize: 21,
                                   fontWeight: FontWeight.bold,
@@ -379,12 +383,10 @@ class _CustomerQuotePreviewState extends State<CustomerQuotePreview> {
                               ),
                               Text('${q.vendors} محل • ${q.vehicle.label}'),
                               Text('المنتجات: ${egp(q.goodsPiasters)}'),
-                              Text(
-                                'التوصيل التجريبي: ${egp(q.deliveryPiasters)}',
-                              ),
+                              Text('التوصيل: ${egp(q.deliveryPiasters)}'),
                               const Divider(),
                               Text(
-                                'الإجمالي التجريبي: ${egp(q.totalPiasters)}',
+                                'الإجمالي: ${egp(q.totalPiasters)}',
                                 style: const TextStyle(
                                   fontSize: 22,
                                   fontWeight: FontWeight.bold,
@@ -392,8 +394,8 @@ class _CustomerQuotePreviewState extends State<CustomerQuotePreview> {
                               ),
                               Text(
                                 q.expired
-                                    ? 'حدّث السلة واطلب معاينة جديدة.'
-                                    : 'متبقي تقريبًا ${(q.expiresAt.difference(serviceNow()).inSeconds / 60).ceil()} دقيقة. السعر والصلاحية بيتراجعوا على الخدمة.',
+                                    ? 'احسب التوصيل تاني علشان تاخد سعر جديد.'
+                                    : 'متبقي تقريبًا ${(q.expiresAt.difference(serviceNow()).inSeconds / 60).ceil()} دقيقة. السعر ثابت لحد ما الوقت يخلص.',
                               ),
                             ],
                           ),
@@ -405,16 +407,16 @@ class _CustomerQuotePreviewState extends State<CustomerQuotePreview> {
                       FilledButton.icon(
                         onPressed: locked ? null : openFundingReview,
                         icon: const Icon(Icons.science_outlined),
-                        label: const Text('مراجعة تمويل طلب تجريبي'),
+                        label: const Text('كمّل لطريقة الدفع'),
                       ),
                     const SizedBox(height: 16),
                     OutlinedButton(
                       onPressed: locked ? null : refresh,
-                      child: const Text('تحديث السلة والمعاينة'),
+                      child: const Text('تحديث السلة'),
                     ),
                     const FilledButton(
                       onPressed: null,
-                      child: Text('تأكيد الطلب غير مفعّل حاليًا'),
+                      child: Text('الطلب والدفع الحقيقي لسه مقفولين'),
                     ),
                     const SizedBox(height: 24),
                   ],

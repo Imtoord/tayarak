@@ -83,10 +83,16 @@ export class RouteViews {
     const current = await this.load(user, riderId);
     const versions = (value: typeof snapshot) => JSON.stringify({ route: value.route?.id, version: value.route?.version, frozen: value.route?.isFrozen, rider: value.rider.operationVersion, policy: value.policy?.version, assignments: value.route?.assignments.map(a => [a.orderId, a.order.version, a.order.cancellations.length]).sort() });
     if (versions(current) !== versions(snapshot)) throw new ConflictException('Route or permissions changed; reload');
+    // Names and addresses are for the Rider who carries the goods, not for the region map.
+    const labels = new Map<string, { title: string; address: string }>();
+    if (!riderId) for (const order of await this.db.order.findMany({ where: { id: { in: [...activeIds] } }, select: { id: true, destinationText: true, vendorOrders: { select: { id: true, branch: { select: { label: true, addressText: true, vendor: { select: { name: true } } } } } } } })) {
+      labels.set(order.id, { title: 'العميل', address: order.destinationText ?? '' });
+      for (const { id, branch } of order.vendorOrders) labels.set(id, { title: branch.vendor.name === branch.label ? branch.label : `${branch.vendor.name} • ${branch.label}`, address: branch.addressText });
+    }
     const locationFreshAtReturn = !!location && !!policy && Date.now() - rider.locationAt!.valueOf() <= policy.locationMaxAgeSeconds * 1000;
     if (geometry && (!locationFreshAtReturn || Date.now() - plan.road.obtainedAt > policy!.routeMaxAgeSeconds * 1000 || Date.now() - geometry.obtainedAt > 15000)) { geometry = null; geometryState = 'STALE'; }
     return {
-      route: { id: route.id, version: route.version, isFrozen: frozen, updatedAt: route.updatedAt, vehicleType: rider.vehicleType, mode: route.assignments.every(a => a.order.isSandbox) ? 'SANDBOX' : 'LIVE', activeMasterOrderCount: activeIds.size, maxOrders: rider.maxOrdersOverride ?? policy?.maxOrders ?? null, riderLocation: locationFreshAtReturn ? location : null, stops: plan.stops.map(s => ({ key: s.key, orderId: s.orderId, kind: s.kind, lat: s.lat, lng: s.lng })), geometry },
+      route: { id: route.id, version: route.version, isFrozen: frozen, updatedAt: route.updatedAt, vehicleType: rider.vehicleType, mode: route.assignments.every(a => a.order.isSandbox) ? 'SANDBOX' : 'LIVE', activeMasterOrderCount: activeIds.size, maxOrders: rider.maxOrdersOverride ?? policy?.maxOrders ?? null, riderLocation: locationFreshAtReturn ? location : null, stops: plan.stops.map(s => ({ key: s.key, orderId: s.orderId, kind: s.kind, lat: s.lat, lng: s.lng, ...(labels.get(s.key) ?? {}) })), geometry },
       geometryState, finalCheckoutAvailable: false,
     };
   }

@@ -92,9 +92,9 @@ void main() {
       expect(mutations, 1);
       expect(find.textContaining('البيانات اتغيّرت'), findsOneWidget);
       expect(find.text('2'), findsNothing);
-      expect(find.text('تأكيد الطلب غير مفعّل حاليًا'), findsOneWidget);
+      expect(find.text('الطلب والدفع الحقيقي لسه مقفولين'), findsOneWidget);
       final disabled = tester.widget<FilledButton>(
-        find.widgetWithText(FilledButton, 'تأكيد الطلب غير مفعّل حاليًا'),
+        find.widgetWithText(FilledButton, 'الطلب والدفع الحقيقي لسه مقفولين'),
       );
       expect(disabled.onPressed, isNull);
     },
