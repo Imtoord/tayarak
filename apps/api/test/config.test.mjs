@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { ConfigError, isSandboxSetting, loadConfig, mayLoadEnvFile, staffMfaRequired } from '../dist/config.js';
+import { ConfigError, isSandboxSetting, loadConfig, mayLoadEnvFile, parseTrustProxy, staffMfaRequired } from '../dist/config.js';
 
 // Synthetic values only. The password is a marker that must never appear in any message.
 const key = 'ab'.repeat(32);
@@ -137,4 +137,18 @@ test('the built server refuses to start with unsafe settings, before touching th
   assert.match(run.stderr, /CUSTOMER_SANDBOX_CHECKOUT_ENABLED/);
   assert.match(run.stderr, /_test database/);
   assert.ok(!run.stderr.includes(secret) && !run.stdout.includes(secret) && !run.stderr.includes(key));
+});
+
+test('TRUST_PROXY: loopback by default, else a small hop count or exact proxy addresses and ranges', () => {
+  for (const value of [undefined, '', ' ', 'loopback']) assert.equal(parseTrustProxy(value), 'loopback');
+  assert.equal(parseTrustProxy('1'), 1);
+  assert.equal(parseTrustProxy('5'), 5);
+  assert.deepEqual(parseTrustProxy('172.30.0.2'), ['172.30.0.2']);
+  assert.deepEqual(parseTrustProxy('loopback, 172.30.0.0/24,172.30.0.0/24, fd00::/64, 10.0.0.0/8'), ['loopback', '172.30.0.0/24', 'fd00::/64', '10.0.0.0/8']);
+  for (const value of ['true', 'false', '*', '0', '6', '-1', '1.5', 'all', 'uniquelocal', 'linklocal', '0.0.0.0', '::', '0.0.0.0/0', '10.0.0.0/7', '::/0', 'fd00::/16',
+    '10.0.0.1/33', '10.0.0.1/', '10.0.0.1/8/8', '300.1.1.1', 'proxy.example.test', '10.0.0.1,,10.0.0.2', Array(11).fill('10.0.0.1').join(',')])
+    assert.throws(() => parseTrustProxy(value), Error, String(value));
+  assert.deepEqual(loadConfig({ ...base.production, TRUST_PROXY: '172.30.0.2' }).trustProxy, ['172.30.0.2']);
+  assert.equal(loadConfig(base.production).trustProxy, 'loopback');
+  assert.match(refused({ ...base.production, TRUST_PROXY: 'true' }), /TRUST_PROXY must be/);
 });
