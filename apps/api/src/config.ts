@@ -1,0 +1,99 @@
+import { clientOrigins } from './client-origins';
+
+/**
+ * Startup configuration, read once in main.ts before Nest starts.
+ *
+ * The sandbox gates already fail closed one by one in the code that uses them. This is a second layer: outside
+ * NODE_ENV=test the API refuses to start at all while any sandbox switch is on, while it points at a `_test`
+ * database, or while staff two-step sign-in is required but has no key. Problems name the setting, never its value.
+ */
+export const environments = ['development', 'test', 'staging', 'production'] as const;
+export type Environment = (typeof environments)[number];
+
+export interface ApiConfig {
+  environment: Environment;
+  host: string;
+  port: number;
+  clientOrigins: string[];
+  staffMfaRequired: boolean;
+}
+
+export class ConfigError extends Error {
+  constructor(readonly problems: string[]) {
+    super(`API configuration refused:\n${problems.map(p => `- ${p}`).join('\n')}`);
+    this.name = 'ConfigError';
+  }
+}
+
+type Env = Record<string, string | undefined>;
+
+/** Switches that only the isolated test harness may turn on. New sandbox switches are caught by name. */
+export function isSandboxSetting(name: string): boolean {
+  return /(^|_)SANDBOX(_|$)/.test(name) || name.startsWith('ALLOW_SYNTHETIC_') || name === 'PHASE2_TEST_CHECKOUT';
+}
+
+const off = (value: string | undefined) => value === undefined || value.trim() === '' || value.trim().toLowerCase() === 'false';
+const production = (environment: string | undefined) => environment === 'staging' || environment === 'production';
+
+/**
+ * Staff (SUPPORT, FINANCE, ADMIN, SUPER_ADMIN) must use two-step sign-in unless an opt-out is allowed:
+ * - staging, production and any unknown NODE_ENV: always required; the switch is ignored.
+ * - development: required unless IDENTITY_STAFF_MFA_REQUIRED=false.
+ * - test: off unless IDENTITY_STAFF_MFA_REQUIRED=true, so each test suite opts in explicitly.
+ */
+export function staffMfaRequired(env: Env = process.env): boolean {
+  const flag = env.IDENTITY_STAFF_MFA_REQUIRED?.trim().toLowerCase();
+  if (env.NODE_ENV === 'test') return flag === 'true';
+  if (env.NODE_ENV === 'development') return flag !== 'false';
+  return true;
+}
+
+/** Whether `.env` may be read. A deployed server takes its settings from its own environment only. */
+export const mayLoadEnvFile = (env: Env = process.env): boolean => !production(env.NODE_ENV);
+
+export function loadConfig(env: Env = process.env): ApiConfig {
+  const problems: string[] = [];
+  const environment = env.NODE_ENV as Environment;
+  if (!environments.includes(environment)) problems.push(`NODE_ENV must be one of ${environments.join(', ')}`);
+  const isTest = environment === 'test';
+
+  let databaseName = '';
+  try {
+    const url = new URL(env.DATABASE_URL ?? '');
+    if (!['postgresql:', 'postgres:'].includes(url.protocol)) throw new Error();
+    databaseName = decodeURIComponent(url.pathname.replace(/^\//, ''));
+  } catch {
+    problems.push('DATABASE_URL must be a postgresql:// URL');
+  }
+
+  if (!isTest) {
+    const sandbox = Object.keys(env).filter(name => isSandboxSetting(name) && !off(env[name])).sort();
+    if (sandbox.length) problems.push(`sandbox settings must be off outside NODE_ENV=test: ${sandbox.join(', ')}`);
+    if (databaseName.endsWith('_test')) problems.push('DATABASE_URL names a _test database; those are for NODE_ENV=test only');
+    const routes = env.ROUTES_PROVIDER?.trim();
+    if (routes && !['disabled', 'graphhopper'].includes(routes)) problems.push('ROUTES_PROVIDER must be disabled or graphhopper');
+  }
+
+  const mfa = staffMfaRequired(env);
+  if (production(environment) && env.IDENTITY_STAFF_MFA_REQUIRED?.trim().toLowerCase() === 'false')
+    problems.push('IDENTITY_STAFF_MFA_REQUIRED=false is allowed only in development and test');
+  if (mfa && !/^[a-f0-9]{64}$/.test(env.IDENTITY_MFA_KEY ?? ''))
+    problems.push('IDENTITY_MFA_KEY must be 64 lowercase hex characters (32 random bytes) while staff two-step sign-in is required');
+
+  let origins: string[] = [];
+  const originSetting = env.CLIENT_ORIGINS ?? env.ADMIN_ORIGIN;
+  if (production(environment) && !env.CLIENT_ORIGINS) problems.push('CLIENT_ORIGINS must be set in staging and production');
+  try {
+    origins = clientOrigins(originSetting ?? 'http://localhost:3000');
+    if (production(environment) && origins.some(origin => !origin.startsWith('https://'))) problems.push('CLIENT_ORIGINS must all be https:// in staging and production');
+  } catch {
+    problems.push('CLIENT_ORIGINS must be a comma-separated list of exact origins (https, or http on loopback)');
+  }
+
+  const port = Number(env.API_PORT ?? 3001);
+  if (!Number.isInteger(port) || port < 1 || port > 65535) problems.push('API_PORT must be a port number');
+  const host = env.API_HOST?.trim() || '127.0.0.1';
+
+  if (problems.length) throw new ConfigError(problems);
+  return { environment, host, port, clientOrigins: origins, staffMfaRequired: mfa };
+}

@@ -60,5 +60,6 @@ corepack pnpm demo
 | `A lab is already recorded` | شغّل `node apps/api/scripts/stop-owned-finance-lab.mjs` |
 | `EPERM` وقت البناء | فيه API شغال من قبل. اقفله الأول |
 | تطبيق العميل أو المندوب `is not built` | Flutter مش متلاقي. راجع `TAYARAK_FLUTTER` فوق |
+| `API configuration refused` لما تشغّل `pnpm dev` | الرسالة بتقول أنهي إعداد غلط. لو `IDENTITY_MFA_KEY`: ضيف `IDENTITY_STAFF_MFA_REQUIRED=false` في `.env` للشغل المحلي بس، أو حط مفتاح. لو إعداد `SANDBOX`: رجّعه `false`، لأنه بيشتغل في الاختبارات بس |
 
 ماتشغّلش نسخة العرض والاختبارات الكاملة في نفس الوقت.
