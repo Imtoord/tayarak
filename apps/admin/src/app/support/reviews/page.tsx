@@ -1,0 +1,41 @@
+'use client';
+import { accepted } from '../../management.mjs';
+import { useCallback, useEffect, useState } from 'react';
+import RecoveryStatus from '../../recovery-status';
+import RegionScope from '../../region-scope';
+import { appealStates, moderationChoices, parseQueue, type QueueItem, reasonOf, reportReasons, reviewKinds, reviewStates, starsLabel, starsText } from '../../reviews.mjs';
+import SessionGate from '../../session-gate';
+import { moment } from '../../support.mjs';
+import { Badge, Empty, Icon, PageHead, Skeleton } from '../../ui';
+import { useRecovery } from '../../use-recovery';
+import type { WebSession } from '../../web-session.mjs';
+
+type Step = { id: string; kind: 'HIDE' | 'RESTORE' | 'KEEP' | 'DROP' };
+const labels: Record<Step['kind'], string> = { HIDE: 'إخفاء التقييم', RESTORE: 'إرجاع التقييم', KEEP: 'إبقاء التقييم (رفض الاعتراض)', DROP: 'إخفاء التقييم (قبول الاعتراض)' };
+
+function Queue({ session, expired, region }: { session: WebSession; expired: () => void; region: string }) {
+  const desk = useRecovery(session, expired, accepted), { read } = desk, locked = desk.busy || desk.uncertain;
+  const [rows, setRows] = useState<QueueItem[] | null>(null), [step, setStep] = useState<Step | null>(null), [problem, setProblem] = useState('');
+  const load = useCallback(async () => { setRows(parseQueue(await session.request(`moderation/reviews?regionId=${encodeURIComponent(region)}`))); }, [session, region]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => { setRows(null); setStep(null); read(load); }, [load]);
+  const submit = (row: QueueItem, event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault(); if (!step) return; setProblem('');
+    let reason: string; try { reason = reasonOf(new FormData(event.currentTarget).get('reason')); } catch (e) { setProblem((e as Error).message); return; }
+    const decision = step.kind === 'KEEP' || step.kind === 'DROP';
+    desk.send(decision ? `reviews/${encodeURIComponent(row.id)}/appeal/decision` : `reviews/${encodeURIComponent(row.id)}/moderation`,
+      decision ? { outcome: step.kind === 'DROP' ? 'HIDE' : 'KEEP', reason, expectedVersion: row.version } : { action: step.kind, reason, expectedVersion: row.version }, 'القرار اتسجل.', async () => { setStep(null); await load(); });
+  };
+  return <><PageHead title="مراجعة التقييمات" actions={<button disabled={desk.busy} onClick={() => read(load)}><Icon name="refresh" />تحديث</button>}>التقييمات اللي حد بلّغ عنها واعتراضات المحلات. بتشوف النص بس، من غير اسم الكاتب. القرار بيحتاج سبب وبيتسجل، ومبنغيّرش نص التقييم أو نجومه.</PageHead>
+    <RecoveryStatus {...desk} error={problem || desk.error} />
+    {!rows && desk.busy && <Skeleton />}{rows && !rows.length && <Empty title="مفيش تقييمات محتاجة مراجعة" />}
+    <div className="case-grid">{rows?.map(row => { const state = reviewStates[row.status], choices = moderationChoices(row), mine = step?.id === row.id ? step : null; return <article className="case-card" key={row.id}>
+      <header><div><h3><span role="img" aria-label={starsLabel(row.rating)}>{starsText(row.rating)}</span> • {reviewKinds[row.kind]}</h3><p>{moment(row.createdAt)}{row.synthetic && ' • تجريبي'}</p></div><Badge tone={state.tone}>{state.label}</Badge></header>
+      <blockquote>{row.comment ?? 'من غير تعليق'}</blockquote>
+      {row.reports.length > 0 && <p><strong>بلاغات ({row.reports.length}):</strong> {row.reports.map(report => reportReasons[report.reasonCode] + (report.note ? ` — ${report.note}` : '')).join('، ')}</p>}
+      {row.appeal && <p><strong>{appealStates[row.appeal.status]}:</strong> {row.appeal.note}</p>}
+      {mine ? <form onSubmit={event => submit(row, event)}><label>{labels[mine.kind]} — السبب<textarea name="reason" rows={2} maxLength={300} required /></label><div className="button-row"><button className="primary" disabled={locked}>تأكيد</button><button type="button" disabled={locked} onClick={() => setStep(null)}>إلغاء</button></div></form>
+        : <div className="button-row">{choices.hide && <button disabled={locked} onClick={() => { setProblem(''); setStep({ id: row.id, kind: 'HIDE' }); }}>إخفاء</button>}{choices.restore && <button disabled={locked} onClick={() => { setProblem(''); setStep({ id: row.id, kind: 'RESTORE' }); }}>إرجاع</button>}
+          {choices.decide && <><button disabled={locked} onClick={() => { setProblem(''); setStep({ id: row.id, kind: 'KEEP' }); }}>رفض الاعتراض</button><button disabled={locked} onClick={() => { setProblem(''); setStep({ id: row.id, kind: 'DROP' }); }}>قبول الاعتراض</button></>}</div>}</article>; })}</div></>;
+}
+export default function Page() { return <SessionGate title="مراجعة التقييمات" roles={['SUPPORT', 'ADMIN', 'SUPER_ADMIN']}>{(session, expired) => <RegionScope session={session} expired={expired}>{region => <Queue session={session} expired={expired} region={region} />}</RegionScope>}</SessionGate>; }
