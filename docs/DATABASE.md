@@ -75,6 +75,19 @@ Order, for a new database and after every release:
 
 **Running the test suite with the API as `tayarak_app`.** `DB_SESSION_ROLE=tayarak_app` makes the API switch role as it connects, while the test fixtures keep their own login. The synthetic finance lab gives its temporary schema the same rights. CI does this. Locally, once, as the administrator: run `roles.sql` (it creates the roles), then `GRANT tayarak_app TO tayarak_dev`. After that, as `tayarak_dev`, run `grants.sql` on `tayarak_test` after each test migration.
 
+## Database rules on orders and sandbox rows
+
+Migrations `20261206001000` and `20261206002000` add rules that hold whatever the API or its login does:
+
+- **Sandbox rows only in a test database.** An `Order` with `isSandbox = true`, or any row in a `Sandbox*` table, can be written only in a database whose name ends in `_test` (`tayarak_sandbox_database()`). A production database therefore cannot hold synthetic orders or synthetic money, even if a gate in the code were wrong. Every `Sandbox*` table carries the `sandbox_row_database_guard` trigger, and `db-integrity.test.mjs` fails if a new one does not.
+- **Synthetic rules stay on synthetic orders.** Before this, no real shop order could ever become `DELIVERED`, because only a sandbox completion row satisfied the check. The completion rule now applies to sandbox orders only. No order, real or synthetic, can leave `DELIVERED`.
+- **Order money:**
+  - Goods total, delivery fee and commission are never negative, and the commission is never above the delivery fee (`Order_money_valid`).
+  - The commission rate is 0–100% and the distance is never negative.
+  - A shop's goods total is never negative (`VendorOrder_money_valid`).
+  - Both checks are validated against existing rows when those comply, which is always true for a new database.
+- **Goods total = sum of the shops' totals,** checked when the transaction commits, so an order and its shop orders are written together. Deleting shop orders is not checked: the API's login cannot delete them.
+
 ## Migrations, review and rollback
 
 Before migrating an existing database, run `node apps/api/scripts/check-migrations.mjs` (`--test` for the test database). It only reads. It compares each applied migration with its committed file, because `migrate deploy` continues even when an applied file differs. If it prints STOP, back up the database and review the difference; do not deploy, reset or edit `_prisma_migrations`.

@@ -47,7 +47,7 @@ it('keeps the overview and the change log to the staff of that region', async ()
 it('counts only this region and only today in Cairo', async () => {
   const start = await counts(); assert.equal(start.branchesClosed, 0); assert.equal(start.activeOrders, 0);
   const today = new Date(), old = new Date(Date.now() - 3 * 86400000);
-  const waiting = await order(region.id, 'PENDING_CONFIRMATION', today); await db.vendorOrder.create({ data: { orderId: waiting.id, branchId: branch.id, itemTotalPiasters: 1 } });
+  const waiting = await order(region.id, 'PENDING_CONFIRMATION', today); await db.$transaction([db.vendorOrder.create({ data: { orderId: waiting.id, branchId: branch.id, itemTotalPiasters: 1 } }), db.order.update({ where: { id: waiting.id }, data: { productsTotalPiasters: 1 } })]);
   await order(region.id, 'DELIVERED', old); await order(region.id, 'DISPUTED', old); await order(region.id, 'DRAFT', today); await order(other.id, 'CONFIRMED', today);
   await db.product.create({ data: { branchId: branch.id, name: 'Waiting', pricePiasters: 1 } });
   const now = await counts();
