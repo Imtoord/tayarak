@@ -51,10 +51,19 @@ void main() {
       );
     }
     expect(
-      TayarakApi.validateBase(Uri.parse('https://api.example.test/api'), release: true).toString(),
+      TayarakApi.validateBase(
+        Uri.parse('https://api.example.test/api'),
+        release: true,
+      ).toString(),
       'https://api.example.test/api/',
     );
-    expect(TayarakApi.validateBase(Uri.parse('http://127.0.0.1:3001/api/'), release: false).host, '127.0.0.1');
+    expect(
+      TayarakApi.validateBase(
+        Uri.parse('http://127.0.0.1:3001/api/'),
+        release: false,
+      ).host,
+      '127.0.0.1',
+    );
   });
   test('login verifies server identity and sends no role claim, with no redirect token leakage', () async {
     final requests = <http.Request>[];
