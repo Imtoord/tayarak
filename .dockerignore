@@ -1,0 +1,22 @@
+# Docker build context. Secrets, local data and build outputs never enter an image.
+.git
+.github
+**/node_modules
+**/.env
+**/.env.*
+!.env.example
+.local
+.claude
+**/dist
+**/.next
+**/*.log
+docs
+design-references
+deploy/.env*
+deploy/backups
+apps/customer
+apps/rider
+packages
+apps/admin/public/vendor
+**/build
+**/.dart_tool
