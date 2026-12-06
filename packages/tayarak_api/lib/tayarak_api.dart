@@ -458,11 +458,39 @@ class BeneficiaryPage {
   late final String? before;
 }
 
+/// Where a phone app keeps its refresh token between launches (roadmap F5d). Without one, nothing is kept and closing
+/// the app signs out, as before. The apps use [KeystoreSessionStore] (see session_store.dart).
+abstract class SessionStore {
+  Future<String?> read();
+  Future<void> write(String refreshToken);
+  Future<void> clear();
+}
+
+/// Keeps the refresh token for this run only. For tests.
+class MemorySessionStore implements SessionStore {
+  String? value;
+  @override
+  Future<String?> read() async => value;
+  @override
+  Future<void> write(String refreshToken) async => value = refreshToken;
+  @override
+  Future<void> clear() async => value = null;
+}
+
+final _opaque = RegExp(r'^[A-Za-z0-9_-]{43}$');
+
 class TayarakApi {
-  TayarakApi({required Uri base, http.Client? transport})
+  TayarakApi({required Uri base, http.Client? transport, this.store})
     : base = validateBase(base),
       _http = transport ?? http.Client();
-  factory TayarakApi.configured() => TayarakApi(
+
+  /// With a store, sign-in asks to stay signed in: a 15-minute access token that is renewed with a refresh token kept
+  /// in the store. The refresh token changes on every use; a stolen copy that is used ends the session for both.
+  final SessionStore? store;
+  String? _refresh;
+  Future<bool>? _renewing;
+  factory TayarakApi.configured({SessionStore? store}) => TayarakApi(
+    store: store,
     base: Uri.parse(
       const String.fromEnvironment(
         'API_BASE_URL',
@@ -478,11 +506,13 @@ class TayarakApi {
   int _generation = 0;
   // Opaque local session revision, never a credential. Binds private views to login.
   int get sessionRevision => _generation;
-  bool get authenticated =>
-      identity != null &&
+  bool get _fresh =>
       _token != null &&
       _expires != null &&
-      _expires!.isAfter(DateTime.now());
+      _expires!.isAfter(DateTime.now().add(const Duration(seconds: 30)));
+
+  /// Signed in: with a valid access token, or with a refresh token that renews it on the next request.
+  bool get authenticated => identity != null && (_fresh || _refresh != null);
 
   /// A release build may talk only to a real HTTPS service: never plain HTTP, and never this machine or the
   /// emulator's host (the loopback default). Debug and profile builds may also use local HTTP.
@@ -521,18 +551,25 @@ class TayarakApi {
     String? key,
     bool public = false,
     Map<String, String>? query,
+    bool renewed = false,
   }) async {
     if (path.startsWith('/') ||
         path.contains('..') ||
         Uri.parse(path).hasScheme) {
       throw const ApiException(0, 'مسار خدمة غير صالح.');
     }
-    if (!public &&
-        (_token == null ||
-            _expires == null ||
-            !_expires!.isAfter(DateTime.now()))) {
-      _clear();
-      throw const ApiException(401, 'سجّل دخولك من جديد.');
+    if (!public && !_fresh) {
+      if (_refresh == null) {
+        _clear();
+        throw const ApiException(401, 'سجّل دخولك من جديد.');
+      }
+      if (!await _renew()) {
+        // Still holding the refresh token means the service could not be reached, not that the session ended.
+        if (_refresh != null) {
+          throw const ApiException(0, 'مفيش اتصال بالخدمة. جرّب تاني.');
+        }
+        throw const ApiException(401, 'الجلسة انتهت. سجّل دخولك من جديد.');
+      }
     }
     final epoch = _generation;
     final url = base.resolve(path).replace(queryParameters: query);
@@ -568,8 +605,23 @@ class TayarakApi {
       throw const ApiException(401, 'رقم الموبايل أو كلمة المرور غلط.');
     }
     if (response.statusCode == 401) {
-      _clear();
-      throw const ApiException(401, 'الجلسة انتهت. سجّل دخولك من جديد.');
+      // The guard refuses before any work is done, so one retry with a renewed token is safe.
+      if (!renewed && _refresh != null && await _renew()) {
+        return _request(
+          method,
+          path,
+          body: body,
+          key: key,
+          query: query,
+          renewed: true,
+        );
+      }
+      if (renewed || _refresh == null) {
+        _forget();
+        throw const ApiException(401, 'الجلسة انتهت. سجّل دخولك من جديد.');
+      }
+      // The renewal could not reach the service: keep the refresh token for the next try.
+      throw const ApiException(0, 'مفيش اتصال بالخدمة. جرّب تاني.');
     }
     if (response.statusCode >= 400) {
       final message = switch (response.statusCode) {
@@ -595,8 +647,93 @@ class TayarakApi {
   void _clear() {
     _token = null;
     _expires = null;
+    _refresh = null;
     identity = null;
     _generation++;
+  }
+
+  /// Ends this session here and drops the stored refresh token.
+  void _forget() {
+    _clear();
+    unawaited(store?.clear());
+  }
+
+  /// One renewal at a time: two at once would present the same refresh token twice, which ends the session.
+  Future<bool> _renew() =>
+      _renewing ??= _renewOnce().whenComplete(() => _renewing = null);
+  Future<bool> _renewOnce() async {
+    final value = _refresh, epoch = _generation;
+    if (value == null) return false;
+    http.Response response;
+    try {
+      response = await _http
+          .send(
+            http.Request('POST', base.resolve('auth/refresh'))
+              ..followRedirects = false
+              ..headers.addAll({
+                'Accept': 'application/json',
+                'Content-Type': 'application/json',
+              })
+              ..body = jsonEncode({'refreshToken': value}),
+          )
+          .then(http.Response.fromStream)
+          .timeout(const Duration(seconds: 12));
+    } on Exception {
+      return false; // Offline: keep the refresh token and try again later.
+    }
+    if (epoch != _generation) return false;
+    if (response.statusCode == 400 || response.statusCode == 401) {
+      _forget();
+      return false;
+    }
+    if (response.statusCode != 200) return false;
+    try {
+      final next = jsonObject(jsonDecode(response.body));
+      final token = text(next['accessToken']),
+          refresh = text(next['refreshToken']);
+      final expiry = DateTime.tryParse(text(next['expiresAt']));
+      if (!_opaque.hasMatch(token) ||
+          !_opaque.hasMatch(refresh) ||
+          expiry == null) {
+        return false;
+      }
+      _token = token;
+      _expires = expiry;
+      _refresh = refresh;
+      await store?.write(refresh);
+      return true;
+    } on Object {
+      return false;
+    }
+  }
+
+  /// Signs in again from the refresh token kept in [store], if there is one and it still works.
+  Future<Identity?> restore({required String requiredRole}) async {
+    final stored = await store?.read();
+    if (stored == null || !_opaque.hasMatch(stored)) return null;
+    _clear();
+    _refresh = stored;
+    if (!await _renew()) {
+      // Offline: the stored token stays for the next launch.
+      if (_refresh != null) {
+        _clear();
+      }
+      return null;
+    }
+    try {
+      final me = Identity.fromJson(
+        jsonObject(await _request('GET', 'auth/me')),
+      );
+      if (me.role != requiredRole) {
+        await logout();
+        return null;
+      }
+      identity = me;
+      return me;
+    } on ApiException {
+      if (identity == null && _refresh != null) _clear();
+      return null;
+    }
   }
 
   Future<Identity> login(
@@ -610,7 +747,11 @@ class TayarakApi {
         'POST',
         'auth/login',
         public: true,
-        body: {'phone': phone, 'password': password},
+        body: {
+          'phone': phone,
+          'password': password,
+          if (store != null) 'keepSignedIn': true,
+        },
       ),
     );
     return _open(login, requiredRole);
@@ -626,6 +767,11 @@ class TayarakApi {
     }
     _token = token;
     _expires = expiry;
+    final refresh = login['refreshToken'];
+    if (store != null && refresh is String && _opaque.hasMatch(refresh)) {
+      _refresh = refresh;
+      await store!.write(refresh);
+    }
     try {
       final me = Identity.fromJson(
         jsonObject(await _request('GET', 'auth/me')),
@@ -637,14 +783,17 @@ class TayarakApi {
       identity = me;
       return me;
     } catch (_) {
-      _clear();
+      _forget();
       rethrow;
     }
   }
 
   Future<void> logout() async {
+    // An expired access token cannot end the session on the service, so renew it first when that is still possible.
+    if (!_fresh && _refresh != null) await _renew();
     final previousToken = _token;
     _clear();
+    await store?.clear();
     if (previousToken != null) {
       try {
         await _http

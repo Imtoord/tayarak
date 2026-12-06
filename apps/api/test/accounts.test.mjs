@@ -108,6 +108,45 @@ describe('Accounts, phone codes, recovery and two-step sign-in', { concurrency: 
     assert.equal(await L.db.authSession.count({ where: { expiresAt: { lte: new Date() } } }), 0);
   });
 
+  it('lets the phone apps stay signed in with a refresh token that changes on every use and ends the session if reused', async () => {
+    const me = token => call('auth/me', undefined, { method: 'GET', token }), refresh = refreshToken => call('auth/refresh', { refreshToken });
+    const customer = await signUp(), id = (await row(customer.phone)).id;
+    assert.equal((await call('auth/login', { phone: customer.phone, password: customer.password, keepSignedIn: 'yes' })).status, 400);
+    const first = await yes(call('auth/login', { phone: customer.phone, password: customer.password, keepSignedIn: true }));
+    const minutes = at => (new Date(at).getTime() - Date.now()) / 60_000;
+    assert.ok(minutes(first.expiresAt) > 14 && minutes(first.expiresAt) <= 15, 'a 15-minute access token');
+    assert.ok(minutes(first.refreshExpiresAt) > 30 * 24 * 60 - 2, 'a 30-day refresh token');
+    await yes(me(first.accessToken));
+    const plain = await yes(login(customer.phone, customer.password)); assert.equal(plain.refreshToken, undefined, 'only when asked');
+    const support = await person('SUPPORT'), staff = await yes(call('auth/login', { phone: support.phone, password: support.password, keepSignedIn: true }));
+    assert.equal(staff.refreshToken, undefined, 'never for staff'); assert.ok(minutes(staff.expiresAt) > 7 * 60);
+
+    // Each use swaps both tokens; the old access token stops working.
+    const second = await yes(refresh(first.refreshToken));
+    assert.notEqual(second.refreshToken, first.refreshToken); assert.equal((await me(first.accessToken)).status, 401); await yes(me(second.accessToken));
+    const third = await yes(refresh(second.refreshToken));
+    // A reused refresh token means a copy exists somewhere: the whole session ends.
+    assert.equal((await refresh(second.refreshToken)).status, 401);
+    assert.equal((await me(third.accessToken)).status, 401); assert.equal((await refresh(third.refreshToken)).status, 401);
+    assert.equal(await L.db.auditLog.count({ where: { actorId: id, action: 'AUTH_REFRESH_REUSED' } }), 1);
+    const stored = JSON.stringify(await L.db.authSession.findMany({ where: { userId: id } }));
+    assert.ok(![first, second, third].some(t => stored.includes(t.refreshToken) || stored.includes(t.accessToken)), 'only hashes are stored');
+
+    // An expired access token with a live refresh token survives the sign-in purge and can be renewed.
+    const kept = await yes(call('auth/login', { phone: customer.phone, password: customer.password, keepSignedIn: true }));
+    await L.db.authSession.updateMany({ where: { tokenHash: P.hashToken(kept.accessToken) }, data: { expiresAt: new Date(Date.now() - 1000) } });
+    assert.equal((await me(kept.accessToken)).status, 401); await yes(login(support.phone, support.password));
+    const renewed = await yes(refresh(kept.refreshToken)); await yes(me(renewed.accessToken));
+    // Not after the refresh token's end, not for a disabled account, and not for garbage.
+    await L.db.authSession.updateMany({ where: { refreshHash: P.hashToken(renewed.refreshToken) }, data: { refreshExpiresAt: new Date(Date.now() - 1000) } });
+    assert.equal((await refresh(renewed.refreshToken)).status, 401);
+    const last = await yes(call('auth/login', { phone: customer.phone, password: customer.password, keepSignedIn: true }));
+    await L.db.user.update({ where: { id }, data: { isActive: false } });
+    try { assert.equal((await refresh(last.refreshToken)).status, 401); } finally { await L.db.user.update({ where: { id }, data: { isActive: true } }); }
+    for (const bad of ['short', 42, null]) assert.equal((await refresh(bad)).status, 401);
+    assert.equal((await call('auth/refresh', { refreshToken: last.refreshToken, extra: 1 })).status, 400);
+  });
+
   it('guards against SMS pumping: Egyptian mobiles only, per address, per number block and a daily cap, all shared in PostgreSQL', async () => {
     for (const foreign of ['+447700900123', '+2021234567', '+20212345678901']) assert.equal((await call('auth/sign-up/code', { phone: foreign })).status, 400, foreign);
     // Ten numbers from one block of 10,000, each from its own address: the eleventh is refused, and other blocks are not.

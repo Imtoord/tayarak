@@ -1,5 +1,5 @@
 name: tayarak_api
-description: Typed, memory-only authenticated clients for Tayarak guarded APIs.
+description: Typed authenticated clients for Tayarak guarded APIs. Only the Android apps keep a refresh token (Keystore-backed).
 publish_to: none
 version: 0.1.0
 environment:
@@ -9,6 +9,7 @@ dependencies:
     sdk: flutter
   material_ui: 1.11.1
   http: 1.6.0
+  flutter_secure_storage: 11.2.0
 dev_dependencies:
   flutter_test:
     sdk: flutter

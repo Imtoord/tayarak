@@ -1,4 +1,4 @@
-import { CanActivate, ExecutionContext, ForbiddenException, Global, HttpException, Injectable, Module, ServiceUnavailableException, SetMetadata, UnauthorizedException } from '@nestjs/common';
+import { BadRequestException, CanActivate, ExecutionContext, ForbiddenException, Global, HttpException, Injectable, Module, ServiceUnavailableException, SetMetadata, UnauthorizedException } from '@nestjs/common';
 import { APP_GUARD, Reflector } from '@nestjs/core';
 import { createHash, randomBytes } from 'node:crypto';
 import { Prisma, User, UserRole } from '@prisma/client';
@@ -27,6 +27,12 @@ export const mfaRequired = (role: UserRole): boolean => isStaff(role) && staffMf
 /** Session rules (roadmap F5d): every session lasts at most 8 hours; staff are signed out after 30 minutes without a
  *  request; one account keeps its 5 newest sessions. */
 export const sessionHours = 8, staffIdleMinutes = 30, sessionsPerUser = 5;
+/** The phone apps may ask to stay signed in: a 15-minute access token and a refresh token that lasts 30 days from its
+ *  last use and changes every time it is used. Staff and shops sign in through the portal and never get one. */
+export const appRoles: readonly UserRole[] = ['CUSTOMER', 'RIDER'];
+export const accessMinutes = 15, refreshDays = 30;
+/** A session is over when its access token has expired and it has no refresh token still valid. */
+export const endedSession = (now: Date): Prisma.AuthSessionWhereInput => ({ expiresAt: { lte: now }, OR: [{ refreshExpiresAt: null }, { refreshExpiresAt: { lte: now } }] });
 
 /**
  * A per-key request limit shared by every API instance: the counters live in PostgreSQL ("AttemptCounter"), so a
@@ -57,6 +63,7 @@ export class IdentityService {
   private readonly dummyHash = hashPassword(randomBytes(32).toString('hex'));
   private readonly addresses = new AttemptLimit('login:address', 10, 'Too many login attempts');
   private readonly phones = new AttemptLimit('login:phone', 10, 'Too many login attempts');
+  private readonly refreshes = new AttemptLimit('refresh:address', 30, 'Too many attempts');
   constructor(private readonly db: PrismaService) {}
 
   /** Repeats a lost serialization race, such as a double tap on the sign-in button. */
@@ -74,12 +81,13 @@ export class IdentityService {
 
   async login(body: unknown, ip: string) {
     await this.addresses.hit(this.db, ip);
-    const input = object(body, ['phone', 'password']);
+    const input = object(body, ['phone', 'password', 'keepSignedIn']);
+    if (input.keepSignedIn !== undefined && typeof input.keepSignedIn !== 'boolean') throw new BadRequestException('Invalid keepSignedIn');
     const number = phone(input.phone);
     await this.phones.hit(this.db, number);
     const secret = password(input.password);
     // Expired sessions of every account are removed here, so none outlive their end even without the dispatch worker.
-    await this.db.authSession.deleteMany({ where: { expiresAt: { lte: new Date() } } });
+    await this.db.authSession.deleteMany({ where: endedSession(new Date()) });
     const user = await this.db.user.findUnique({ where: { phone: number } });
     const valid = await verifyPassword(secret, user?.passwordHash ?? await this.dummyHash);
     if (!user || !valid || !user.isActive) throw new UnauthorizedException('Invalid credentials');
@@ -87,22 +95,51 @@ export class IdentityService {
       // Recheck after the expensive password verification so a concurrent disable/reset wins.
       const current = await tx.user.findFirst({ where: { id: user.id, isActive: true, passwordHash: user.passwordHash }, select: { id: true, role: true, phone: true, mfa: { select: { enabledAt: true } } } });
       if (!current) throw new UnauthorizedException('Invalid credentials');
-      if (!current.mfa?.enabledAt) return this.openSession(tx, current, false);
+      if (!current.mfa?.enabledAt) return this.openSession(tx, current, false, 'AUTH_LOGIN', input.keepSignedIn === true);
       // The password alone opens nothing: this ticket is only good for the second step.
       const value = ticket(), expiresAt = new Date(Date.now() + 5 * 60_000);
       await tx.identityChallenge.create({ data: { purpose: 'MFA_LOGIN', userId: current.id, phone: current.phone, ticketHash: hashToken(value), expiresAt } });
       return { mfaRequired: true, ticket: value, expiresAt };
     });
   }
-  async openSession(tx: Prisma.TransactionClient, user: Pick<User, 'id' | 'role'>, mfa: boolean, action = 'AUTH_LOGIN') {
-    const token = ticket(), now = new Date(), expiresAt = new Date(now.getTime() + sessionHours * 60 * 60 * 1000);
-    await tx.authSession.deleteMany({ where: { userId: user.id, expiresAt: { lte: now } } });
-    await tx.authSession.create({ data: { userId: user.id, tokenHash: hashToken(token), expiresAt, mfaAt: mfa ? now : null, lastSeenAt: now } });
+  async openSession(tx: Prisma.TransactionClient, user: Pick<User, 'id' | 'role'>, mfa: boolean, action = 'AUTH_LOGIN', keepSignedIn = false) {
+    const token = ticket(), now = new Date(), refresh = keepSignedIn && appRoles.includes(user.role) ? ticket() : null;
+    const expiresAt = new Date(now.getTime() + (refresh ? accessMinutes * 60_000 : sessionHours * 60 * 60 * 1000));
+    const refreshExpiresAt = refresh ? new Date(now.getTime() + refreshDays * 86_400_000) : null;
+    await tx.authSession.deleteMany({ where: { userId: user.id, ...endedSession(now) } });
+    await tx.authSession.create({ data: { userId: user.id, tokenHash: hashToken(token), expiresAt, mfaAt: mfa ? now : null, lastSeenAt: now, refreshHash: refresh ? hashToken(refresh) : null, refreshExpiresAt } });
     // The oldest sessions beyond the newest few end, so a lost or forgotten device does not stay signed in for ever.
     const kept = await tx.authSession.findMany({ where: { userId: user.id }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: sessionsPerUser, select: { id: true } });
     await tx.authSession.deleteMany({ where: { userId: user.id, id: { notIn: kept.map(row => row.id) } } });
     await tx.auditLog.create({ data: { actorId: user.id, action, entityKind: 'User', entityId: user.id } });
-    return { accessToken: token, tokenType: 'Bearer', expiresAt, ...(mfaRequired(user.role) && !mfa ? { mfaEnrollmentRequired: true } : {}) };
+    return { accessToken: token, tokenType: 'Bearer', expiresAt, ...(refresh ? { refreshToken: refresh, refreshExpiresAt } : {}), ...(mfaRequired(user.role) && !mfa ? { mfaEnrollmentRequired: true } : {}) };
+  }
+
+  /**
+   * Swaps a refresh token for a new access token and a new refresh token. The old refresh token stops working. If it
+   * is presented again, someone else may hold a copy, so the whole session ends and its owner signs in again.
+   */
+  async refresh(body: unknown, ip: string) {
+    await this.refreshes.hit(this.db, ip);
+    const value = object(body, ['refreshToken']).refreshToken;
+    if (typeof value !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(value)) throw new UnauthorizedException('Sign in again');
+    const hash = hashToken(value);
+    const result = await this.transaction(async tx => {
+      const now = new Date();
+      const reused = await tx.authSession.findUnique({ where: { previousRefreshHash: hash }, select: { id: true, userId: true } });
+      if (reused) {
+        await tx.authSession.delete({ where: { id: reused.id } });
+        await tx.auditLog.create({ data: { actorId: reused.userId, action: 'AUTH_REFRESH_REUSED', entityKind: 'User', entityId: reused.userId } });
+        return null;
+      }
+      const session = await tx.authSession.findUnique({ where: { refreshHash: hash }, include: { user: { select: { role: true, isActive: true } } } });
+      if (!session?.refreshExpiresAt || session.refreshExpiresAt <= now || !session.user.isActive || !appRoles.includes(session.user.role)) return null;
+      const token = ticket(), next = ticket(), expiresAt = new Date(now.getTime() + accessMinutes * 60_000), refreshExpiresAt = new Date(now.getTime() + refreshDays * 86_400_000);
+      await tx.authSession.update({ where: { id: session.id }, data: { tokenHash: hashToken(token), expiresAt, refreshHash: hashToken(next), previousRefreshHash: hash, refreshExpiresAt, lastSeenAt: now } });
+      return { accessToken: token, tokenType: 'Bearer', expiresAt, refreshToken: next, refreshExpiresAt };
+    });
+    if (!result) throw new UnauthorizedException('Sign in again');
+    return result;
   }
 
   async authenticate(header: string | string[] | undefined) {
