@@ -1,4 +1,4 @@
-import { ConflictException, Injectable, NotFoundException, OnModuleDestroy, OnModuleInit, ServiceUnavailableException } from '@nestjs/common';
+import { ConflictException, HttpException, Injectable, Logger, NotFoundException, OnModuleDestroy, OnModuleInit, ServiceUnavailableException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../database/prisma.service';
 import { Principal } from '../identity/identity';
@@ -10,6 +10,7 @@ import { Plan, roadPlan, RoadRouting, Stop } from './routing';
 import { emitDispatchNotices } from './dispatch-notices';
 import { emitOrderNotice } from '../commerce/order-notices';
 import { riderReservedCash, sandboxRiderGoodsPaid } from '../finance/rider-cash';
+import { errorSummary } from '../logger';
 
 const orderInclude = { region: true, vendorOrders: { include: { items: true, branch: { include: { vendor: true } } } }, cancellations: { where: { status: { in: ['REQUESTED','PROCESSING','DISPUTED'] as const } } }, quote: true } satisfies Prisma.OrderInclude;
 const jobView = { id: true, orderId: true, regionId: true, state: true, version: true, updatedAt: true,
@@ -35,12 +36,13 @@ const event = async (tx: Tx, jobId: string, action: string, actorId: string | nu
 export class DispatchService implements OnModuleInit, OnModuleDestroy {
   private timer?: ReturnType<typeof setInterval>;
   private ticking = false;
+  private readonly logger = new Logger('Dispatch');
   constructor(private readonly db: PrismaService, private readonly routing: RoadRouting, private readonly mutations: Mutations) {}
   onModuleInit() { if (process.env.NODE_ENV !== 'test' && process.env.DISPATCH_WORKER_ENABLED === 'true') this.startWorker(); }
   /** Also started by the offline demo, whose environment is always `test`. */
   startWorker() {
     if (this.timer) return;
-    this.timer = setInterval(() => { void this.tickSystem(undefined, true).catch(() => { /* durable jobs remain retryable; no URLs/GPS in logs */ }); }, 5000); this.timer.unref();
+    this.timer = setInterval(() => { void this.tickSystem(undefined, true).catch(error => this.logger.warn({ event: 'dispatch.tick.failed', ...errorSummary(error) })); /* jobs stay retryable */ }, 5000); this.timer.unref();
   }
   onModuleDestroy() { if (this.timer) clearInterval(this.timer); }
 
@@ -136,7 +138,7 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
       // A full check asks the road provider, so only the nearest Riders get one.
       const near = riders.filter(r => r.latitude !== null && r.longitude !== null && r.locationAt && now.valueOf() - r.locationAt.valueOf() <= policy.locationMaxAgeSeconds * 1000)
         .map(r => ({ id: r.id, gap: Math.min(...job.order.vendorOrders.map(({ branch }) => Math.hypot(Number(r.latitude) - Number(branch.latitude), (Number(r.longitude) - Number(branch.longitude)) * Math.cos(Number(r.latitude) * Math.PI / 180)))) })).sort((a, b) => a.gap - b.gap).slice(0, 20);
-      for (const r of near) try { ranked.push(await this.candidate(job.orderId,r.id)); } catch { /* fail closed; record no coordinates/provider errors */ }
+      for (const r of near) try { ranked.push(await this.candidate(job.orderId,r.id)); } catch (error) { this.logger.debug({ event: 'dispatch.candidate.skipped', jobId: job.id, ...errorSummary(error) }); } /* fail closed; no coordinates or provider text */
       ranked.sort((a,b) => a.score-b.score || a.plan.seconds-b.plan.seconds || a.riderId.localeCompare(b.riderId));
     }
     await this.db.$transaction(async tx => {
@@ -288,7 +290,7 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
     if (this.ticking) return; this.ticking = true;
     try {
       const jobs = await this.db.dispatchJob.findMany({ where: { ...(regionId ? { regionId } : {}), state: { in: ['SINGLE','GROUP'] }, offers: { none: { state: 'OFFERED', expiresAt: { gt: new Date() } } } }, take: 100, orderBy: { updatedAt: 'asc' } });
-      for (const job of jobs) try { await this.advance(job.id, patient); } catch { /* retryable job, no unsafe assignment */ }
+      for (const job of jobs) try { await this.advance(job.id, patient); } catch (error) { const entry = { event: 'dispatch.job.failed', jobId: job.id, ...errorSummary(error) }; if (error instanceof HttpException) this.logger.debug(entry); else this.logger.warn(entry); } /* retryable; nothing assigned. Expected refusals (no rider, no road provider) only at debug */
       const expiredManual = await this.db.dispatchJob.findMany({ where: { ...(regionId ? { regionId } : {}), state: 'ADMIN', offers: { some: { state: 'OFFERED', expiresAt: { lte: new Date() } } } }, take: 100 });
       for (const job of expiredManual) await this.db.$transaction(async tx => {
         await tx.$queryRaw`SELECT id FROM "Order" WHERE id=${job.orderId} FOR UPDATE`;
