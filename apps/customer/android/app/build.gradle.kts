@@ -1,6 +1,14 @@
 import java.net.URI
 import java.util.Base64
 
+// Release signing (roadmap F6b). The owner creates and keeps the upload key; it is never committed (android/.gitignore
+// ignores key.properties, *.jks and *.keystore). With android/key.properties holding storeFile, storePassword, keyAlias
+// and keyPassword, a release is signed with that key. Without the file the release is unsigned, as in pull requests.
+val keyProperties = java.util.Properties().apply {
+    val file = rootProject.file("key.properties")
+    if (file.exists()) file.inputStream().use { load(it) }
+}
+
 plugins {
     id("com.android.application")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
@@ -9,7 +17,8 @@ plugins {
 
 android {
     namespace = "com.example.tayarak_customer"
-    compileSdk = flutter.compileSdkVersion
+    // Explicit levels (roadmap F6c), equal to the pinned Flutter 3.50.0 defaults, so an SDK upgrade cannot move them silently.
+    compileSdk = 36
     ndkVersion = flutter.ndkVersion
 
     compileOptions {
@@ -18,25 +27,33 @@ android {
     }
 
     defaultConfig {
-        // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
+        // The final application ID is owner decision D6 (roadmap F6a).
         applicationId = "com.example.tayarak_customer"
-        // You can update the following values to match your application needs.
-        // For more information, see: https://flutter.dev/to/review-gradle-config.
-        minSdk = flutter.minSdkVersion
-        targetSdk = flutter.targetSdkVersion
-        // Uses the version code from pubspec.yaml. When using split APKs, 1000 * ABI_VERSION
-        // is added automatically by Flutter. (https://developer.android.com/studio/build/configure-apk-splits#configure-APK-versions)
-        // You can force using the value of versionCode by specifying the `-P force-version-code-ignoring-abi=true`
-        // flag during build.
+        minSdk = 24
+        targetSdk = 36
+        // From pubspec.yaml `version: <name>+<code>`. Every upload to Play raises the code by one (docs/production/ANDROID_RELEASE.md).
         versionCode = flutter.versionCode
         versionName = flutter.versionName
     }
 
+    signingConfigs {
+        if (!keyProperties.isEmpty()) {
+            create("upload") {
+                storeFile = rootProject.file(keyProperties.getProperty("storeFile"))
+                storePassword = keyProperties.getProperty("storePassword")
+                keyAlias = keyProperties.getProperty("keyAlias")
+                keyPassword = keyProperties.getProperty("keyPassword")
+            }
+        }
+    }
+
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            // Never the debug key: a release is signed with the owner's upload key, or not at all.
+            signingConfig = if (keyProperties.isEmpty()) null else signingConfigs.getByName("upload")
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
     }
 }
