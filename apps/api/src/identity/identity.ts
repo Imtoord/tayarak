@@ -53,7 +53,8 @@ export class IdentityService {
       catch (error) {
         if (!(error instanceof Prisma.PrismaClientKnownRequestError) || !(error.code === 'P2034' || (error.code === 'P2010' && ['40001', '40P01'].includes(String(error.meta?.code))))) throw error;
         if (attempt === 4) throw new ServiceUnavailableException('Busy; try again');
-        await new Promise(resolve => setTimeout(resolve, 20 * 2 ** attempt));
+        // Random pauses, so two callers that collided do not collide again at the same moment.
+        await new Promise(resolve => setTimeout(resolve, (0.5 + Math.random()) * 20 * 2 ** attempt));
       }
     }
   }
