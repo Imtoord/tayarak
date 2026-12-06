@@ -1,8 +1,13 @@
+import 'package:flutter/foundation.dart';
+import 'package:flutter_map/flutter_map.dart';
+import 'package:geolocator/geolocator.dart';
+import 'package:latlong2/latlong.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tayarak_api/tayarak_api.dart';
 import 'package:tayarak_api/ui.dart';
 
 import 'connected_customer.dart' show ApiWork, sessionLost;
+import 'map_tiles.dart';
 
 class CustomerAddresses extends StatefulWidget {
   const CustomerAddresses({super.key, required this.api});
@@ -142,6 +147,45 @@ class _AddressFormState extends State<AddressForm> with ApiWork {
             place.longitude == widget.current?.longitude,
         orElse: () => SyntheticQuoteDestination.first,
       );
+
+  /// A real point (roadmap F4d): the phone's position once, or a pin on the map. It replaces the sample points.
+  late LatLng? real =
+      widget.current == null ||
+          SyntheticQuoteDestination.values.any(
+            (p) =>
+                p.latitude == widget.current!.latitude &&
+                p.longitude == widget.current!.longitude,
+          )
+      ? null
+      : LatLng(widget.current!.latitude, widget.current!.longitude);
+  static bool get gpsSupported =>
+      !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+
+  /// One position, once, when the customer asks. The app never tracks the customer.
+  Future<void> here() => work(() async {
+    if (!await Geolocator.isLocationServiceEnabled()) {
+      throw const ApiException(0, 'شغّل الـ GPS من إعدادات الموبايل.');
+    }
+    var permission = await Geolocator.checkPermission();
+    if (permission == LocationPermission.denied) {
+      permission = await Geolocator.requestPermission();
+    }
+    if (permission == LocationPermission.denied ||
+        permission == LocationPermission.deniedForever) {
+      throw const ApiException(
+        0,
+        'من غير إذن الموقع، حط الدبوس على الخريطة أو اكتب علامة مميزة.',
+      );
+    }
+    final p = await Geolocator.getCurrentPosition(
+      locationSettings: const LocationSettings(
+        accuracy: LocationAccuracy.high,
+        timeLimit: Duration(seconds: 20),
+      ),
+    );
+    if (p.isMocked) throw const ApiException(0, 'الموقع ده مش حقيقي.');
+    if (mounted) setState(() => real = LatLng(p.latitude, p.longitude));
+  });
   String? key, sent;
   @override
   void dispose() {
@@ -154,7 +198,7 @@ class _AddressFormState extends State<AddressForm> with ApiWork {
     if (!form.currentState!.validate()) return;
     await work(() async {
       final values = (plainMessage(label.text), plainMessage(details.text));
-      final body = '$values$point';
+      final body = '$values$point$real';
       // The same words keep their key, so a lost answer never saves two.
       if (body != sent) key = mutationKey();
       sent = body;
@@ -162,8 +206,8 @@ class _AddressFormState extends State<AddressForm> with ApiWork {
         current: widget.current,
         label: values.$1,
         details: values.$2,
-        latitude: point.latitude,
-        longitude: point.longitude,
+        latitude: real?.latitude ?? point.latitude,
+        longitude: real?.longitude ?? point.longitude,
         key: key!,
       );
       if (mounted) Navigator.pop(context, id);
@@ -209,24 +253,79 @@ class _AddressFormState extends State<AddressForm> with ApiWork {
             'المكان على الخريطة',
             style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
           ),
-          const Text(
-            'نقط تجريبية لحد ما الخريطة الحقيقية تتفعّل. التطبيق مش بياخد موقع جهازك.',
-            style: TextStyle(color: tayarakMuted),
-          ),
-          const SizedBox(height: 8),
-          Wrap(
-            spacing: 8,
-            children: [
-              for (final place in SyntheticQuoteDestination.values)
-                ChoiceChip(
-                  label: Text(place.label),
-                  selected: point == place,
-                  onSelected: busy
-                      ? null
-                      : (_) => setState(() => point = place),
+          if (gpsSupported)
+            OutlinedButton.icon(
+              onPressed: busy ? null : here,
+              icon: const Icon(Icons.my_location),
+              label: const Text('استخدم مكاني دلوقتي'),
+            ),
+          if (gpsSupported)
+            const Text(
+              'بناخد موقعك مرة واحدة بس لما تدوس، ومش بنتابعه بعد كده.',
+              style: TextStyle(color: tayarakMuted),
+            ),
+          if (basemapEnabled)
+            SizedBox(
+              height: 260,
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(16),
+                child: FlutterMap(
+                  options: MapOptions(
+                    initialCenter: real ?? const LatLng(30.0444, 31.2357),
+                    initialZoom: real == null ? 11 : 17,
+                    onTap: busy ? null : (_, p) => setState(() => real = p),
+                  ),
+                  children: [
+                    ...basemap(),
+                    if (real != null)
+                      MarkerLayer(
+                        markers: [
+                          Marker(
+                            point: real!,
+                            width: 40,
+                            height: 40,
+                            child: const Icon(
+                              Icons.location_on,
+                              size: 40,
+                              color: Color(0xFFD6001C),
+                              semanticLabel: 'مكان العنوان',
+                            ),
+                          ),
+                        ],
+                      ),
+                  ],
                 ),
-            ],
-          ),
+              ),
+            ),
+          if (real != null)
+            Notice(
+              'المكان متحدد بإحداثيات حقيقية.',
+              tone: Tone.success,
+              action: TextButton(
+                onPressed: busy ? null : () => setState(() => real = null),
+                child: const Text('امسح'),
+              ),
+            ),
+          if (real == null) ...[
+            const Text(
+              'لو مفيش GPS أو خريطة: نقط تجريبية للمعاينة بس، مش لطلب حقيقي.',
+              style: TextStyle(color: tayarakMuted),
+            ),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              children: [
+                for (final place in SyntheticQuoteDestination.values)
+                  ChoiceChip(
+                    label: Text(place.label),
+                    selected: point == place,
+                    onSelected: busy
+                        ? null
+                        : (_) => setState(() => point = place),
+                  ),
+              ],
+            ),
+          ],
           stateNotice(),
           const SizedBox(height: 12),
           FilledButton(
