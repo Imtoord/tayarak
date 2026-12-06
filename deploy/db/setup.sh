@@ -21,11 +21,14 @@ SET log_statement = 'none';
 \getenv migrator_password MIGRATOR_DB_PASSWORD
 \getenv app_password APP_DB_PASSWORD
 \getenv backup_password BACKUP_DB_PASSWORD
+\getenv retention_password RETENTION_DB_PASSWORD
 ALTER ROLE tayarak_migrator PASSWORD :'migrator_password';
 ALTER ROLE tayarak_app PASSWORD :'app_password';
 -- The backup service (deploy/backup/backup.sh): physical replication only. It may not connect to the database itself.
 SELECT 'CREATE ROLE tayarak_backup' WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'tayarak_backup') \gexec
 ALTER ROLE tayarak_backup LOGIN REPLICATION NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS NOINHERIT PASSWORD :'backup_password';
+-- Scheduled purges (roadmap F8): its rights are in grants.sql.
+ALTER ROLE tayarak_retention PASSWORD :'retention_password';
 SQL
     echo "database roles ready"
     ;;

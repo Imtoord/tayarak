@@ -7,6 +7,7 @@ import BeneficiaryReceipts from '../beneficiary-receipts-panel';
 import SessionGate from '../session-gate';
 import MerchantChat from './chat';
 import Opening from './opening';
+import LiveCash from './live-cash';
 import Notifications from '../notifications';
 import { ApiError, egp, WebSession } from '../web-session.mjs';
 import { usePortalTask } from '../portal-task';
@@ -44,7 +45,11 @@ function MerchantOrders({ session, expired }: { session: WebSession; expired: ()
       {order.cancellationRequested && <p className="portal-error">العميل طلب إلغاء الطلب بالكامل، فالتجهيز متوقف لحد ما الإدارة تراجعه. ده مش تأكيد استرداد فلوس.</p>}
       <ul>{order.items.map(item => <li key={item.id}><span>{item.productNameSnapshot} <strong>× {item.qty}</strong></span><bdi>{egp(item.totalPiasters)}</bdi></li>)}</ul>
       <p className="case-total"><span>إجمالي منتجات الفرع</span><bdi>{egp(order.itemTotalPiasters)}</bdi></p>
-            {next[order.status] && <button className="primary" disabled={busy || !!error || order.cancellationRequested || !order.isSandbox} onClick={() => void run(async () => { await session.request(`vendor-orders/${encodeURIComponent(order.id)}/status`, { method: 'PATCH', key: crypto.randomUUID(), body: { status: next[order.status], expectedVersion: order.version, reason: 'Merchant preparation from authorized portal' } }); await refresh(); })}>{actions[next[order.status]]}</button>}
+            {next[order.status] && <button className="primary" disabled={busy || !!error || order.cancellationRequested} onClick={() => void run(async () => { await session.request(`vendor-orders/${encodeURIComponent(order.id)}/status`, { method: 'PATCH', key: crypto.randomUUID(), body: { status: next[order.status], expectedVersion: order.version, reason: 'Merchant preparation from authorized portal' } }); await refresh(); })}>{actions[next[order.status]]}</button>}
+      {!order.isSandbox && <>
+        {['PENDING', 'ACCEPTED', 'PREPARING', 'READY'].includes(order.status) && <button disabled={busy || !!error} onClick={() => { const reason = window.prompt('ليه مش هتقدر تجهّز الطلب ده؟ البضاعة هترجع للمخزون.'); if (reason) void run(async () => { await session.request(`vendor-orders/${encodeURIComponent(order.id)}/status`, { method: 'PATCH', key: crypto.randomUUID(), body: { status: 'CANCELLED', expectedVersion: order.version, reason } }); await refresh(); }); }}>مش هقدر أجهّزه</button>}
+        <LiveCash session={session} vendorOrderId={order.id} expired={expired} changed={refresh} />
+      </>}
       {order.isSandbox && <details open={order.status === 'READY'}><summary>المحادثة والفلوس وتسليم المندوب</summary><div className="order-tools"><MerchantChat session={session} id={order.id} expired={expired} />{custody && <MerchantCustody session={session} vendorOrderId={order.id} orderVersion={order.version} parentReadRevision={parentReadRevision} cancellationRequested={order.cancellationRequested} expired={expired} />}<FundingClaims session={session} expired={expired} vendorOrderId={order.id} /><BeneficiaryReceipts session={session} expired={expired} vendorOrderId={order.id} /></div></details>}
     </article>)}</section>
     {cursor && <button disabled={busy} onClick={() => void run(async () => { const page = await session.request<Page>(`vendor-orders?limit=20&cursor=${encodeURIComponent(cursor)}`); setOrders(rows => [...rows, ...page.items]); setCursor(page.pageInfo.nextCursor); })}>طلبات أقدم</button>}

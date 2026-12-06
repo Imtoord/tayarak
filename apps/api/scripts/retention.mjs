@@ -1,0 +1,62 @@
+// Scheduled deletion of personal data past its retention period (roadmap F8, docs/production/PRIVACY.md).
+// Runs as the tayarak_retention login, which may only delete or clear what is listed in deploy/db/grants.sql.
+//
+// The periods are owner decision D7, so none has a default: a category whose setting is missing is skipped and named
+// in the output, never guessed. Each run prints counts only, never personal data.
+//   RETENTION_RIDER_LOCATION_HOURS  clear a Rider's last position this long after it was taken
+//   RETENTION_CHAT_DAYS             delete chat on orders finished (delivered or cancelled) this long ago
+//   RETENTION_SUPPORT_DAYS          delete support requests resolved this long ago, with their messages
+//   RETENTION_RECEIPTS_DAYS         delete idempotency receipts (they hold request answers) older than this
+//   RETENTION_CHALLENGES_DAYS       delete phone codes and setup codes older than this
+// Kept on purpose, whatever the settings: orders, the cash ledger and the audit log (accounting and legal records).
+//
+//   node scripts/retention.mjs [--dry-run]
+import '../dist/env.js';
+import { PrismaClient } from '@prisma/client';
+
+const dry = process.argv.includes('--dry-run');
+const setting = (name, max) => {
+  const raw = process.env[name]?.trim();
+  if (!raw) return null;
+  const n = Number(raw);
+  if (!/^\d+$/.test(raw) || n < 1 || n > max) throw new Error(`${name} must be a whole number from 1 to ${max}`);
+  return n;
+};
+const rules = [
+  ['RETENTION_RIDER_LOCATION_HOURS', 24 * 30, 'hours', db => n => db.$executeRaw`UPDATE "Rider" SET latitude = NULL, longitude = NULL, "locationAt" = NULL WHERE "locationAt" < now() - make_interval(hours => ${n}::int) AND NOT online`],
+  ['RETENTION_CHAT_DAYS', 3650, 'days', db => async n => {
+    const finished = db.$queryRaw`SELECT id FROM "Order" WHERE status IN ('DELIVERED', 'CANCELLED') AND "updatedAt" < now() - make_interval(days => ${n}::int)`;
+    const ids = (await finished).map(r => r.id);
+    let total = 0;
+    for (let i = 0; i < ids.length; i += 500) {
+      const part = ids.slice(i, i + 500);
+      total += await db.chatNotice.deleteMany({ where: { orderId: { in: part } } }).then(r => r.count);
+      total += await db.chatRead.deleteMany({ where: { orderId: { in: part } } }).then(r => r.count);
+      total += await db.chatMessage.deleteMany({ where: { orderId: { in: part } } }).then(r => r.count);
+    }
+    return total;
+  }],
+  ['RETENTION_SUPPORT_DAYS', 3650, 'days', db => async n => {
+    const old = await db.supportTicket.findMany({ where: { status: 'RESOLVED', lastMessageAt: { lt: new Date(Date.now() - n * 86_400_000) } }, select: { id: true }, take: 5000 });
+    const ids = old.map(t => t.id);
+    const messages = await db.supportMessage.deleteMany({ where: { ticketId: { in: ids } } });
+    const tickets = await db.supportTicket.deleteMany({ where: { id: { in: ids } } });
+    return messages.count + tickets.count;
+  }],
+  ['RETENTION_RECEIPTS_DAYS', 3650, 'days', db => n => db.mutationReceipt.deleteMany({ where: { createdAt: { lt: new Date(Date.now() - n * 86_400_000) } } }).then(r => r.count)],
+  ['RETENTION_CHALLENGES_DAYS', 365, 'days', db => n => db.identityChallenge.deleteMany({ where: { createdAt: { lt: new Date(Date.now() - n * 86_400_000) } } }).then(r => r.count)],
+];
+
+const db = new PrismaClient({ log: [] });
+let failed = false;
+try {
+  for (const [name, max, unit, make] of rules) {
+    let n;
+    try { n = setting(name, max); } catch (error) { console.error(error.message); failed = true; continue; }
+    if (n === null) { console.log(`${name}: not set, nothing deleted`); continue; }
+    if (dry) { console.log(`${name}=${n} ${unit}: dry run, nothing deleted`); continue; }
+    try { console.log(`${name}=${n} ${unit}: ${await make(db)(n)} rows`); }
+    catch { console.error(`${name}: failed (check the tayarak_retention grants)`); failed = true; }
+  }
+} finally { await db.$disconnect(); }
+process.exitCode = failed ? 1 : 0;

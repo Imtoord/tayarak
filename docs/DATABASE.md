@@ -88,6 +88,12 @@ Migrations `20261206001000` and `20261206002000` add rules that hold whatever th
   - Both checks are validated against existing rows when those comply, which is always true for a new database.
 - **Goods total = sum of the shops' totals,** checked when the transaction commits, so an order and its shop orders are written together. Deleting shop orders is not checked: the API's login cannot delete them.
 
+## Production cash ledger
+
+Migration `20261206003000_production_cash_ledger` adds `CashLedgerEntry` and `CashLedgerAcknowledgement`, the append-only record of real cash on real orders. Nothing writes to them yet. The rules PostgreSQL enforces are listed in [production/LEDGER.md](production/LEDGER.md): positive whole piasters, parties by kind and matching the order, real orders only, no UPDATE/DELETE/TRUNCATE, one live row per subject, and exact reversals.
+
+Tests that write ledger rows must roll back their transaction (`cash-ledger.test.mjs` shows how), because the rows cannot be deleted afterwards.
+
 ## Migrations, review and rollback
 
 Before migrating an existing database, run `node apps/api/scripts/check-migrations.mjs` (`--test` for the test database). It only reads. It compares each applied migration with its committed file, because `migrate deploy` continues even when an applied file differs. If it prints STOP, back up the database and review the difference; do not deploy, reset or edit `_prisma_migrations`.

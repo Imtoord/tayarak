@@ -71,6 +71,51 @@ describe('Accounts, phone codes, recovery and two-step sign-in', { concurrency: 
     const ip = '198.51.100.7', many = []; for (let i = 0; i < 22; i++) many.push((await call('auth/code/verify', { challengeId: 'x', code: '1' }, { ip })).status); assert.deepEqual([many[19], many[20]], [400, 429]);
   });
 
+  it('lets an administrator make a customer account with a one-time setup code, only when switched on (F5b)', async () => {
+    const admin = await person('ADMIN'), phone = newPhone(), body = { phone, displayName: 'عميل التجربة', reason: 'Pilot customer checked by phone call' };
+    assert.equal((await call('admin/users/customers', body, { token: admin.token })).status, 503, 'off by default');
+    process.env.CUSTOMER_STAFF_ONBOARDING = 'true';
+    try {
+      const support = await person('SUPPORT');
+      assert.equal((await call('admin/users/customers', body, { token: support.token })).status, 403);
+      const made = await yes(call('admin/users/customers', body, { token: admin.token }));
+      assert.ok(typeof made.setupCode === 'string' && made.setupCode.length >= 8);
+      assert.equal((await call('admin/users/customers', body, { token: admin.token })).status, 409);
+      const password = secret();
+      await yes(call('auth/activate', { phone, code: made.setupCode, password }));
+      const me = await yes(call('auth/me', undefined, { method: 'GET', token: (await yes(login(phone, password))).accessToken }));
+      assert.equal(me.role, 'CUSTOMER');
+      assert.equal(await L.db.auditLog.count({ where: { entityId: made.id, action: 'CUSTOMER_CREATED_BY_STAFF', actorId: admin.id } }), 1);
+      assert.ok(!JSON.stringify(await L.db.mutationReceipt.findMany({ where: { actorId: admin.id } })).includes(made.setupCode));
+    } finally { delete process.env.CUSTOMER_STAFF_ONBOARDING; }
+  });
+
+  it('deletes an account in the app and on the web, keeping orders under a pseudonym (F5e)', async () => {
+    const customer = await signUp(), id = (await row(customer.phone)).id;
+    await yes(call('customer/addresses', { label: 'البيت', details: 'شارع ١', latitude: 27.001, longitude: 31.001 }, { token: customer.token }));
+    assert.equal((await call('auth/account/deletion', { password: customer.password }, { token: customer.token })).status, 400, 'needs DELETE');
+    assert.equal((await call('auth/account/deletion', { password: 'a wrong long password', confirm: 'DELETE' }, { token: customer.token })).status, 400);
+    assert.equal((await call('auth/account/deletion', { password: customer.password, confirm: 'DELETE' }, { token: customer.token })).status, 204);
+    const gone = await L.db.user.findUniqueOrThrow({ where: { id } });
+    assert.deepEqual([gone.phone, gone.displayName, gone.isActive, !!gone.deletedAt], [`deleted:${id}`, 'حساب محذوف', false, true]);
+    assert.equal(await L.db.customerAddress.count({ where: { customerId: id } }), 0);
+    assert.equal(await L.db.authSession.count({ where: { userId: id } }), 0);
+    assert.equal((await login(customer.phone, customer.password)).status, 401);
+    await later(customer.phone, 120); await signUp(customer.phone); // the number is free again
+    await assert.rejects(L.db.user.update({ where: { id }, data: { displayName: 'back' } }), /User_deleted_anonymous/);
+
+    // On the web, with the phone and password; and refused while an order is open.
+    const web = await signUp();
+    assert.equal((await call('auth/account/deletion-by-password', { phone: web.phone, password: 'a wrong long password', confirm: 'DELETE' })).status, 401);
+    assert.equal((await call('auth/account/deletion-by-password', { phone: web.phone, password: web.password, confirm: 'DELETE' })).status, 204);
+    const shopper = await L.order(1), password = secret(), shopperPhone = newPhone();
+    await L.db.user.update({ where: { id: shopper.customer.id }, data: { phone: shopperPhone, passwordHash: await P.hashPassword(password) } });
+    assert.equal((await call('auth/account/deletion-by-password', { phone: shopperPhone, password, confirm: 'DELETE' })).status, 409, 'an open order keeps the account');
+    await L.db.user.update({ where: { id: shopper.customer.id }, data: { phone: shopper.customer.phone } }); // as the other tests expect lab customers
+    const staff = await person('SUPPORT');
+    assert.equal((await call('auth/account/deletion', { password: staff.password, confirm: 'DELETE' }, { token: staff.token })).status, 403);
+  });
+
   it('answers the same for known and unknown phones, and keeps the simulator out of real environments', async () => {
     const known = await signUp(), unknown = newPhone(); await later(known.phone);
     const shape = async phone => { const r = await call('auth/recovery/code', { phone }); return [r.status, Object.keys(r.body)]; }; assert.deepEqual(await shape(known.phone), await shape(unknown));

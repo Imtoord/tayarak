@@ -18,8 +18,9 @@ const root = fileURLToPath(new URL('../../..', import.meta.url));
 const api = fileURLToPath(new URL('..', import.meta.url));
 const psql = process.env.PSQL ?? 'psql';
 
-const DELETABLE = ['AuthSession', 'BranchMembership', 'CartItem', 'CustomerAddress', 'DeliveryQuote', 'IdentityChallenge', 'MfaRecoveryCode', 'RegionMembership', 'UserMfa'];
-const APPEND_ONLY = ['AuditLog', 'DispatchEvent', 'MutationReceipt'];
+const DELETABLE = ['AuthSession', 'ClientErrorReport', 'BranchMembership', 'CartItem', 'CustomerAddress', 'DeliveryQuote', 'IdentityChallenge', 'MfaRecoveryCode', 'RegionMembership', 'UserMfa'];
+const APPEND_ONLY = ['AuditLog', 'CashLedgerAcknowledgement', 'CashLedgerEntry', 'DispatchEvent', 'MutationReceipt'];
+const RETIRED = ['MerchantPayment', 'RefundRecord', 'ReturnCase', 'RiderLedgerEntry', 'RiderSettlement'];
 
 const asRole = (url, role) => { const u = new URL(url); u.searchParams.set('options', `-c role=${role}`); return u.href; };
 function runPsql(url, file, role) {
@@ -53,7 +54,7 @@ test('the app login can do only what grants.sql allows, on every table', { skip:
     assert.ok(tables.length >= 70, `found ${tables.length} tables`);
     const notOwned = await owner.$queryRawUnsafe(`SELECT tablename FROM pg_tables WHERE schemaname = 'public' AND tableowner <> 'tayarak_owner'`);
     assert.deepEqual(notOwned, [], 'every table belongs to tayarak_owner');
-    for (const t of [...DELETABLE, ...APPEND_ONLY]) assert.ok(tables.includes(t), `grants.sql names ${t}, which must exist`);
+    for (const t of [...DELETABLE, ...APPEND_ONLY, ...RETIRED]) assert.ok(tables.includes(t), `grants.sql names ${t}, which must exist`);
 
     // The privilege matrix, table by table.
     const rows = await app.$queryRawUnsafe(`SELECT c.relname AS t,
@@ -63,7 +64,7 @@ test('the app login can do only what grants.sql allows, on every table', { skip:
     for (const r of rows) {
       if (r.t === '_prisma_migrations') { assert.deepEqual([r.s, r.i, r.u, r.d], [false, false, false, false], r.t); continue; }
       assert.deepEqual({ t: r.t, s: r.s, i: r.i, u: r.u, d: r.d, tr: r.tr, tg: r.tg, rf: r.rf },
-        { t: r.t, s: true, i: true, u: !APPEND_ONLY.includes(r.t), d: DELETABLE.includes(r.t), tr: false, tg: false, rf: false });
+        { t: r.t, s: true, i: !RETIRED.includes(r.t), u: !APPEND_ONLY.includes(r.t) && !RETIRED.includes(r.t), d: DELETABLE.includes(r.t), tr: false, tg: false, rf: false });
     }
 
     // And the real thing: PostgreSQL refuses each destructive statement.
@@ -77,6 +78,7 @@ test('the app login can do only what grants.sql allows, on every table', { skip:
       if (triggerOf[t]) await denied(app.$executeRawUnsafe(`DROP TRIGGER "${triggerOf[t]}" ON "${t}"`), `DROP TRIGGER ${t}`);
     }
     for (const t of APPEND_ONLY) await denied(app.$executeRawUnsafe(`UPDATE "${t}" SET id = id WHERE false`), `UPDATE ${t}`);
+    for (const t of RETIRED) await denied(app.$executeRawUnsafe(`INSERT INTO "${t}" DEFAULT VALUES`), `INSERT ${t}`);
     await denied(app.$executeRawUnsafe('CREATE TABLE "Intruder" (id int)'), 'CREATE TABLE');
     await denied(app.$executeRawUnsafe('CREATE FUNCTION intruder() RETURNS int LANGUAGE sql AS $$ SELECT 1 $$'), 'CREATE FUNCTION');
     await denied(app.$queryRawUnsafe('SELECT * FROM "_prisma_migrations"'), 'read migration history');

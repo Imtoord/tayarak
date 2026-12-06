@@ -51,3 +51,6 @@
 		reverse_proxy portal:3000
 	}
 }
+
+# Optional extra sites from overlays, for example the map tiles (deploy/maps). None by default.
+import /etc/caddy/sites/*.caddy
