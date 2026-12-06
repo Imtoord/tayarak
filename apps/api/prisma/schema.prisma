@@ -203,6 +203,8 @@ model User {
   sandboxFundingTransfers SandboxFundingTransfer[]
   sandboxFundingConsents SandboxFundingConsent[]
   isActive Boolean @default(true)
+  /// Set when the person deleted their account (roadmap F5e): personal fields are replaced, the ID stays as a pseudonym.
+  deletedAt DateTime? @db.Timestamptz(3)
   sessions AuthSession[]
   regions RegionMembership[]
   branches BranchMembership[]

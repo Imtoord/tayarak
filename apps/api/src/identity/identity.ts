@@ -23,7 +23,8 @@ export const principalSelect = { id: true, phone: true, displayName: true, role:
 const staff: readonly UserRole[] = ['SUPPORT', 'FINANCE', 'ADMIN', 'SUPER_ADMIN'];
 export const isStaff = (role: UserRole): boolean => staff.includes(role);
 /** Staff two-step sign-in: always in staging and production, by default in development, opt-in in tests. See config.ts. */
-export const mfaRequired = (role: UserRole): boolean => isStaff(role) && staffMfaRequired();
+/** Shops too when SHOP_MFA_REQUIRED=true (roadmap F5f, SEC-16; owner choice). Until they enrol, a shop session opens only enrolment. */
+export const mfaRequired = (role: UserRole): boolean => (isStaff(role) && staffMfaRequired()) || (role === 'MERCHANT' && process.env.SHOP_MFA_REQUIRED === 'true');
 
 /** Counts in this process only. A deployment with several instances also needs a limit at its proxy. */
 export class AttemptLimit {
