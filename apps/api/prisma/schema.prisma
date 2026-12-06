@@ -146,6 +146,7 @@ model Region {
   vehiclePolicies VehiclePolicy[]
   deliveryQuotes DeliveryQuote[]
   dispatchJobs DispatchJob[]
+  scheduledSlots ScheduledSlot[]
   createdAt DateTime @default(now()) @db.Timestamptz(3)
 }
 
@@ -496,11 +497,35 @@ model Order {
   chatReports ChatReport[]
   chatNotices ChatNotice[]
   supportTickets SupportTicket[]
+  /// Scheduled orders (F10.7): the slot start; null for an order delivered now.
+  scheduledFor DateTime? @db.Timestamptz(3)
+  /// Slot start minus the dispatch lead, fixed at checkout: the shops' answer clock and dispatch start here.
+  dispatchAt DateTime? @db.Timestamptz(3)
+  /// Whether this order still counts against its slot's capacity. Cleared exactly once when it is cancelled.
+  slotHeld Boolean @default(false)
+  /// False only for a scheduled order whose goods are taken at dispatch start (SCHEDULED_HOLD_STOCK=false).
+  stockReserved Boolean @default(true)
+  /// Set when a scheduled order could not start, e.g. STOCK_UNAVAILABLE.
+  scheduleIssue String?
   createdAt DateTime @default(now()) @db.Timestamptz(3)
   updatedAt DateTime @updatedAt @db.Timestamptz(3)
+  @@index([dispatchAt])
+  @@index([regionId, scheduledFor])
   @@index([regionId, createdAt, id])
   @@index([regionId, status, createdAt])
   @@index([customerId, createdAt])
+}
+
+/// Capacity counter of one delivery slot in one region (F10.7). `taken` only moves by conditional increments and by
+/// the release of a cancelled or rescheduled order.
+model ScheduledSlot {
+  id String @id @default(cuid())
+  regionId String
+  region Region @relation(fields: [regionId], references: [id], onDelete: Restrict)
+  startsAt DateTime @db.Timestamptz(3)
+  taken Int @default(0)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+  @@unique([regionId, startsAt])
 }
 
 model VendorOrder {

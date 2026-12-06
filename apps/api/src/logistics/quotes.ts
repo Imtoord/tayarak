@@ -5,7 +5,7 @@ import { PrismaService } from '../database/prisma.service';
 import { AttemptLimit, Principal } from '../identity/identity';
 import { currentCustomer } from '../commerce/access';
 import { available, cartInclude, checkedMoney } from '../commerce/cart';
-import { assertBranchOpen } from '../commerce/hours';
+import { assertBranchOrderable } from '../commerce/hours';
 import { Mutations } from '../management/mutations';
 import { coordinate, integer, object, text } from '../validation';
 import { vehicle } from './controls';
@@ -39,7 +39,7 @@ export class QuoteService {
     const groups = new Map<string, Stop>(); let weight = 0, volume = 0, principal = 0; const cargo = new Set<string>();
     for (const line of cart.items) {
       const p = line.product;
-      assertBranchOpen(p.branch);
+      assertBranchOrderable(p.branch);
       if (!available(p,line.qty,cart.regionId) || p.pricePiasters !== line.observedUnitPricePiasters || p.weightGrams === null || p.volumeCm3 === null || !p.cargoClass || p.branch.readyInSeconds === null) throw new ConflictException('Approved cargo, inventory, acknowledged prices and readiness required');
       if (!policy.cargoClasses.includes(p.cargoClass)) throw new ConflictException('Vehicle cannot carry this cargo');
       cargo.add(p.cargoClass); principal = checkedMoney(principal + p.pricePiasters * line.qty);

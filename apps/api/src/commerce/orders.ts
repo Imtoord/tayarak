@@ -14,8 +14,9 @@ import { emitOrderNotice } from './order-notices';
 import { assertOwnedSandboxCheckout, checkoutBranches, checkoutChoices, checkoutFundingOptions, checkoutReviewVersion, matchCheckoutChoices, sandboxQuoteDestination, sandboxQuoteId } from './sandbox-checkout';
 import { fundingTermsVersion } from '../finance/funding-terms';
 import { assertLiveRegion } from '../cod/live-config';
+import { assertSlotOffered, requireRules, scheduledInput, shiftedFromQuote, takeSlot } from './scheduled';
 
-const orderView = { id: true, status: true, version: true, isSandbox: true, regionId: true, currency: true, productsTotalPiasters: true,
+const orderView = { id: true, status: true, version: true, isSandbox: true, regionId: true, currency: true, productsTotalPiasters: true, scheduledFor: true, dispatchAt: true,
   vendorOrders: { select: { id: true, branchId: true, status: true, version: true, itemTotalPiasters: true,
     items: { select: { id: true, productId: true, productNameSnapshot: true, qty: true, unitPricePiasters: true, totalPiasters: true } } } } } as const;
 
@@ -63,7 +64,9 @@ export class OrdersService {
       const open = await this.db.order.count({ where: { customerId: user.id, isSandbox: false, status: { notIn: ['DELIVERED', 'CANCELLED'] } } });
       if (open >= rules.maxOpenOrders) throw new ConflictException('Finish your open orders first');
     } else if (process.env.NODE_ENV !== 'test' || process.env.PHASE2_TEST_CHECKOUT !== 'true' || !testDatabase) throw new ServiceUnavailableException('Live checkout remains blocked pending verified routing and operational safeguards');
-    const input = object(body, live ? ['cartVersion', 'quoteId'] : funded ? ['cartVersion','quoteId','reviewVersion','termsVersion','consent','branches'] : ['cartVersion', 'destinationText', 'destinationLat', 'destinationLng','quoteId']);
+    const input = object(body, live ? ['cartVersion', 'quoteId', 'scheduledFor'] : funded ? ['cartVersion','quoteId','reviewVersion','termsVersion','consent','branches','scheduledFor'] : ['cartVersion', 'destinationText', 'destinationLat', 'destinationLng','quoteId','scheduledFor']);
+    // A scheduled order (F10.7) names the start of a slot; while the owner has not set D15 it is refused.
+    const scheduledFor = scheduledInput(input.scheduledFor), schedule = scheduledFor ? requireRules() : null;
     if (live && (typeof input.quoteId !== 'string')) throw new BadRequestException('A delivery price (quoteId) is required');
     if (funded) sandboxQuoteId(input.quoteId);
     if (input.quoteId !== undefined && (typeof input.quoteId !== 'string' || !/^[a-z0-9]{20,40}$/.test(input.quoteId))) throw new BadRequestException('Invalid quoteId');
@@ -81,19 +84,30 @@ export class OrdersService {
       const destination = funded ? await sandboxQuoteDestination(tx, user, input.quoteId as string) : live ? await liveQuoteDestination(tx, user, input.quoteId as string) : legacyDestination!;
       const bound = input.quoteId ? await this.quotes.bind(tx,user,cart,input.quoteId as string,destination) : null;
       if (choices) matchCheckoutChoices(cart, choices);
+      // The slot is checked again here, against the branches' hours and closures as they are now, and a place in it is
+      // taken atomically: a full slot refuses the whole order.
+      const dispatchAt = scheduledFor && schedule ? new Date(scheduledFor.getTime() - schedule.dispatchLeadMinutes * 60_000) : null;
+      if (scheduledFor && schedule) {
+        if (!bound) throw new ConflictException('A scheduled order needs a delivery price (quoteId)');
+        assertSlotOffered(schedule, [...new Map(cart.items.map(i => [i.product.branch.id, i.product.branch])).values()], scheduledFor);
+        await takeSlot(tx, cart.regionId, scheduledFor, schedule.slotCapacity);
+      }
+      // Without SCHEDULED_HOLD_STOCK the goods are only checked now and taken when dispatch starts.
+      const reserveNow = !schedule || schedule.holdStock;
       const groups = new Map<string, Prisma.VendorOrderCreateWithoutOrderInput>();
       let total = 0;
       for (const line of cart.items) {
         const product = line.product;
-        assertBranchOpen(product.branch);
-        if (!available(product, line.qty, cart.regionId)) throw new ConflictException('Product unavailable or insufficient stock');
+        // A scheduled basket was checked against the slot time above.
+        if (!scheduledFor) assertBranchOpen(product.branch);
+        if (!available(product, line.qty, cart.regionId, scheduledFor ?? undefined)) throw new ConflictException('Product unavailable or insufficient stock');
         if (product.pricePiasters !== line.observedUnitPricePiasters) throw new ConflictException('Product price changed; update the cart to acknowledge it');
         const amount = checkedMoney(product.pricePiasters * line.qty);
         total = checkedMoney(total + amount);
-        const changed = await tx.product.updateMany({ where: { id: product.id, version: product.version, stockQuantity: { gte: line.qty }, isAvailable: true, isApproved: true }, data: { stockQuantity: { decrement: line.qty }, version: { increment: 1 } } });
+        const changed = reserveNow ? await tx.product.updateMany({ where: { id: product.id, version: product.version, stockQuantity: { gte: line.qty }, isAvailable: true, isApproved: true }, data: { stockQuantity: { decrement: line.qty }, version: { increment: 1 } } }) : { count: 1 };
         if (changed.count !== 1) throw new ConflictException('Stock changed; reload the cart');
         let group = groups.get(product.branchId);
-        if (!group) { const ready = bound?.snapshot.plan.stops.find(s => s.kind === 'PICKUP' && s.key === product.branchId)?.readyAt; group = { branch: { connect: { id: product.branchId } }, itemTotalPiasters: 0, items: { create: [] }, ...(ready ? { expectedReadyAt: new Date(ready) } : {}) }; groups.set(product.branchId, group); }
+        if (!group) { const ready = bound?.snapshot.plan.stops.find(s => s.kind === 'PICKUP' && s.key === product.branchId)?.readyAt; group = { branch: { connect: { id: product.branchId } }, itemTotalPiasters: 0, items: { create: [] }, ...(ready ? { expectedReadyAt: dispatchAt ? shiftedFromQuote(bound!.snapshot.consentAt, dispatchAt, ready) : new Date(ready) } : {}) }; groups.set(product.branchId, group); }
         group.itemTotalPiasters = checkedMoney(group.itemTotalPiasters + amount);
         (group.items!.create as Prisma.OrderItemCreateWithoutVendorOrderInput[]).push({ product: { connect: { id: product.id } }, productNameSnapshot: product.name, qty: line.qty, unitPricePiasters: product.pricePiasters, totalPiasters: amount, weightGramsSnapshot: product.weightGrams, volumeCm3Snapshot: product.volumeCm3, cargoClassSnapshot: product.cargoClass });
       }
@@ -103,7 +117,7 @@ export class OrdersService {
       if (live && (!bound || bound.quote.isMock || total !== bound.quote.productsPiasters)) throw new ConflictException('A current real delivery price is required; requote');
       if (live && grandTotal! > rules!.maxOrderPiasters) throw new ConflictException('Order total is above the cash-on-delivery limit');
       const idempotencyKey = createHash('sha256').update(`${user.id}:${key}`).digest('hex');
-      const order = await tx.order.create({ data: { ...destination, ...(bound ? { quoteId: bound.quote.id, deliveryBy: new Date(bound.snapshot.deliveryBy), locationConsentAt: new Date(bound.snapshot.consentAt), chosenVehicleType: bound.quote.vehicleType, routeMeters: bound.quote.routeMeters, pricingRuleVersion: bound.quote.tariffVersion, deliveryFeePiasters: bound.quote.feePiasters, commissionBpsSnapshot: bound.quote.commissionBps, commissionPiasters: bound.quote.commissionPiasters } : {}), customerId: user.id, regionId: cart.regionId, status: 'PENDING_CONFIRMATION', isSandbox: !live, productsTotalPiasters: total, idempotencyKey, vendorOrders: { create: [...groups.values()] } }, select: orderView });
+      const order = await tx.order.create({ data: { ...destination, ...(bound ? { quoteId: bound.quote.id, deliveryBy: dispatchAt ? shiftedFromQuote(bound.snapshot.consentAt, dispatchAt, bound.snapshot.deliveryBy) : new Date(bound.snapshot.deliveryBy), locationConsentAt: new Date(bound.snapshot.consentAt), chosenVehicleType: bound.quote.vehicleType, routeMeters: bound.quote.routeMeters, pricingRuleVersion: bound.quote.tariffVersion, deliveryFeePiasters: bound.quote.feePiasters, commissionBpsSnapshot: bound.quote.commissionBps, commissionPiasters: bound.quote.commissionPiasters } : {}), customerId: user.id, regionId: cart.regionId, status: 'PENDING_CONFIRMATION', isSandbox: !live, productsTotalPiasters: total, idempotencyKey, ...(scheduledFor ? { scheduledFor, dispatchAt, slotHeld: true, stockReserved: reserveNow } : {}), vendorOrders: { create: [...groups.values()] } }, select: orderView });
       const fundingConsents = [];
       if (choices) for (const vendor of order.vendorOrders) {
         const choice = choices.find(c => c.branchId === vendor.branchId)!;
@@ -114,14 +128,15 @@ export class OrdersService {
           detailJson: { mode: choice.mode, rail: choice.rail, termsVersion: fundingTermsVersion, expectedPiasters: vendor.itemTotalPiasters, orderVersion: order.version, quoteId: bound!.quote.id, reviewVersion: checkoutReviewVersion } } });
         fundingConsents.push({ intentId: intent.id, vendorOrderId: vendor.id, branchId: vendor.branchId, mode: choice.mode, rail: choice.rail, goodsPiasters: vendor.itemTotalPiasters, acceptedAt: intent.consent!.acceptedAt });
       }
-      if (bound) {
+      // A scheduled order is dispatched by the worker at its dispatch start (activateScheduledOrders), never now.
+      if (bound && !scheduledFor) {
         const job = await tx.dispatchJob.create({ data: { orderId: order.id, regionId: cart.regionId, reason: 'Quoted order queued for dispatch' } });
         await tx.dispatchEvent.create({ data: { jobId: job.id, actorId: user.id, action: 'ORDER_QUEUED', detail: { orderId: order.id } } });
       }
       await tx.cartItem.deleteMany({ where: { cartId: cart.id } });
       const consumed = await tx.cart.updateMany({ where: { id: cart.id, version: cartVersion }, data: { version: { increment: 1 } } });
       if (consumed.count !== 1) throw new ConflictException('Cart already consumed');
-      await tx.auditLog.create({ data: { actorId: user.id, action: live ? 'LIVE_ORDER_CREATED' : 'SANDBOX_ORDER_CREATED', entityKind: 'Order', entityId: order.id, detailJson: { cartId: cart.id, cartVersion, productsTotalPiasters: total } } });
+      await tx.auditLog.create({ data: { actorId: user.id, action: live ? 'LIVE_ORDER_CREATED' : 'SANDBOX_ORDER_CREATED', entityKind: 'Order', entityId: order.id, detailJson: { cartId: cart.id, cartVersion, productsTotalPiasters: total, ...(scheduledFor ? { scheduledFor: scheduledFor.toISOString(), stockHeld: reserveNow } : {}) } } });
       await emitOrderNotice(tx, order.id, 'ORDER_CREATED', `created:${order.id}`);
       return { ...order, deliveryQuote: funded ? { id: bound!.quote.id, vehicleType: bound!.quote.vehicleType, currency: 'EGP', productsTotalPiasters: total, deliveryFeePiasters: bound!.quote.feePiasters, grandTotalPiasters: grandTotal } : null,
         ...(live ? { paymentMethod: 'CASH_ON_DELIVERY', grandTotalPiasters: grandTotal, deliveryFeePiasters: bound!.quote.feePiasters } : {}),
@@ -243,7 +258,9 @@ export async function refuseVendorOrder(tx: Prisma.TransactionClient, user: Prin
   if (['CANCELLED', 'RETURNED', 'DELIVERED'].includes(child.status)) return;
   const changed = await tx.vendorOrder.updateMany({ where: { id: vendorOrderId, version: child.version }, data: { status: 'CANCELLED', version: { increment: 1 } } });
   if (changed.count !== 1) throw new ConflictException('Shop order changed');
-  for (const item of child.items) if (item.productId) await tx.product.update({ where: { id: item.productId }, data: { stockQuantity: { increment: item.qty }, version: { increment: 1 } } });
+  // A scheduled order whose goods were never taken (SCHEDULED_HOLD_STOCK=false) has nothing to put back.
+  const { stockReserved } = await tx.order.findUniqueOrThrow({ where: { id: orderId }, select: { stockReserved: true } });
+  if (stockReserved) for (const item of child.items) if (item.productId) await tx.product.update({ where: { id: item.productId }, data: { stockQuantity: { increment: item.qty }, version: { increment: 1 } } });
   const left = await tx.vendorOrder.count({ where: { orderId, status: { notIn: ['CANCELLED', 'RETURNED'] } } });
   if (!left) await closeLiveOrder(tx, orderId, 'CANCELLED');
   else await tx.order.update({ where: { id: orderId }, data: { version: { increment: 1 } } });
