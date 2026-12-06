@@ -47,7 +47,7 @@ jobs:
           for image in tayarak-api:ci tayarak-portal:ci; do
             uid=$(docker run --rm --entrypoint id "$image" -u)
             test "$uid" != 0 || { echo "$image runs as root"; exit 1; }
-            found=$(docker run --rm --entrypoint sh "$image" -c 'find / -xdev -name ".env*" -not -name ".env.example" 2>/dev/null')
+            found=$(docker run --rm --entrypoint sh "$image" -c 'find / -xdev -name ".env*" -not -name ".env.example" 2>/dev/null; true')
             test -z "$found" || { echo "$image contains: $found"; exit 1; }
             echo "$image: uid $uid, no .env files"
           done
