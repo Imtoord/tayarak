@@ -230,11 +230,17 @@ Future<void> open(
   await t.pumpAndSettle();
 }
 
+/// The page's own list: the promotion code field holds a scrollable of its own.
+Finder get page => find
+    .descendant(of: find.byType(ListView), matching: find.byType(Scrollable))
+    .first;
+
 Future<void> agree(WidgetTester t) async {
   await t.scrollUntilVisible(
     find.byType(CheckboxListTile),
     300,
     maxScrolls: 100,
+    scrollable: page,
   );
   await t.ensureVisible(find.byType(CheckboxListTile));
   await t.pumpAndSettle();
@@ -244,7 +250,11 @@ Future<void> agree(WidgetTester t) async {
 
 Future<void> submit(WidgetTester t) async {
   await agree(t);
-  await t.scrollUntilVisible(find.text('تأكيد الطلب التجريبي'), 180);
+  await t.scrollUntilVisible(
+    find.text('تأكيد الطلب التجريبي'),
+    180,
+    scrollable: page,
+  );
   await t.tap(find.text('تأكيد الطلب التجريبي'));
   await t.pumpAndSettle();
 }
@@ -293,6 +303,64 @@ void main() {
             .onPressed,
         isNull,
       );
+      await t.pumpWidget(const SizedBox());
+    },
+  );
+  testWidgets(
+    'a promotion code shows its discount on its own line and is sent with the order',
+    (t) async {
+      final quote = quoteOf(), orders = <Json>[];
+      final api = await apiFor(quote, (r) async {
+        final body = jsonDecode(r.body) as Json;
+        if (r.url.path.endsWith('promotion-preview')) {
+          expect(body, {'code': 'save-5', 'quoteId': quote.id});
+          return reply({
+            'code': 'SAVE-5',
+            'eligible': true,
+            'reason': null,
+            'goodsDiscountPiasters': 0,
+            'deliveryDiscountPiasters': 500,
+            'discountPiasters': 500,
+            'deliveryNeedsQuote': false,
+            'realOrdersEnabled': false,
+          }, 201);
+        }
+        orders.add(body);
+        return reply({
+          ...receiptOf(body, quote),
+          'promotion': {
+            'code': 'SAVE-5',
+            'kind': 'DELIVERY_FEE',
+            'goodsDiscountPiasters': 0,
+            'deliveryDiscountPiasters': 500,
+            'discountPiasters': 500,
+            'payablePiasters': quote.totalPiasters - 500,
+            'rounding': 'FLOOR',
+          },
+        }, 201);
+      });
+      addTearDown(api.close);
+      await open(t, api, quote);
+      await t.ensureVisible(find.text('كود الخصم'));
+      await t.enterText(find.byType(TextField), 'save-5');
+      await t.tap(find.text('تطبيق'));
+      await t.pumpAndSettle();
+      expect(find.byKey(const ValueKey('promotion-discount')), findsOneWidget);
+      expect(find.textContaining('خصم الكود SAVE-5'), findsOneWidget);
+      expect(
+        find.text('التوصيل: ${egp(1100)}'),
+        findsOneWidget,
+        reason: 'the fee line itself is unchanged',
+      );
+      expect(
+        find.textContaining('9.02'),
+        findsOneWidget,
+        reason: 'total less the discount',
+      );
+      await submit(t);
+      expect(orders.single['promotionCode'], 'SAVE-5');
+      expect(find.text('طلبك وصل للمحلات'), findsOneWidget);
+      expect(find.textContaining('9.02'), findsOneWidget);
       await t.pumpWidget(const SizedBox());
     },
   );

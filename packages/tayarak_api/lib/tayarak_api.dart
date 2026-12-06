@@ -14,6 +14,7 @@ part 'returns.dart';
 part 'settlements.dart';
 part 'support.dart';
 part 'live.dart';
+part 'promotions.dart';
 
 typedef Json = Map<String, dynamic>;
 
@@ -881,6 +882,20 @@ class TayarakApi {
       ),
     ),
     command,
+  );
+
+  /// What a promotion code takes off the current cart. With [quoteId], a delivery discount is priced too.
+  Future<PromotionPreview> promotionPreview(
+    String code, {
+    String? quoteId,
+  }) async => PromotionPreview.fromJson(
+    jsonObject(
+      await _request(
+        'POST',
+        'customer/cart/promotion-preview',
+        body: {'code': code.trim(), 'quoteId': ?quoteId},
+      ),
+    ),
   );
   Future<Cart> cart() async =>
       Cart.fromJson(jsonObject(await _request('GET', 'cart')));
