@@ -1,0 +1,72 @@
+name: Security checks
+# Free, self-contained checks. CodeQL is not used: on a private repository it needs GitHub Advanced Security (paid).
+#   secrets       gitleaks on the commits being added (blocks; findings are redacted in the log)
+#   dependencies  pnpm audit on production packages (blocks on high or critical); full audit and OSV-Scanner over
+#                 the pnpm and Dart lock files (reported in the job summary, not blocking yet)
+# Scanner binaries are pinned release files checked against SHA-256 values written here.
+on:
+  pull_request:
+  push:
+    branches: [main]
+  schedule:
+    - cron: '17 4 * * 1' # Mondays 04:17 UTC: new advisories against unchanged lock files
+  workflow_dispatch:
+permissions:
+  contents: read
+env:
+  GITLEAKS_VERSION: 8.30.1
+  GITLEAKS_SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+  OSV_SCANNER_VERSION: 2.7.1
+  OSV_SCANNER_SHA256: fb7dab19a8bd9bbe5c3189f09d4b7ee1820c9553a23bac202648a56efd2f6ee8
+jobs:
+  secrets:
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+      - name: Install gitleaks (pinned release, checksum verified)
+        run: |
+          curl -fsSL -o gitleaks.tar.gz "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          echo "${GITLEAKS_SHA256}  gitleaks.tar.gz" | sha256sum -c -
+          tar -xzf gitleaks.tar.gz gitleaks && rm gitleaks.tar.gz
+      - name: Scan the new commits for secrets
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          # A new branch has no "before": scan just its tip commit.
+          if [ -z "$BASE" ] || [ "$BASE" = 0000000000000000000000000000000000000000 ]; then range="-1 $HEAD"; else range="$BASE..$HEAD"; fi
+          ./gitleaks git --redact --no-banner --log-opts="$range" .
+
+  dependencies:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '22'
+      - run: corepack enable
+      - name: Production packages have no high or critical advisories
+        run: pnpm audit --prod --audit-level high
+      - name: Full audit, including build tools (report only)
+        run: |
+          { echo '### pnpm audit (all packages)'; echo '```'; pnpm audit || true; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Install OSV-Scanner (pinned release, checksum verified)
+        run: |
+          curl -fsSL -o osv-scanner "https://github.com/google/osv-scanner/releases/download/v${OSV_SCANNER_VERSION}/osv-scanner_linux_amd64"
+          echo "${OSV_SCANNER_SHA256}  osv-scanner" | sha256sum -c -
+          chmod +x osv-scanner
+      - name: OSV-Scanner over the pnpm and Dart lock files (report only)
+        run: |
+          set +e
+          ./osv-scanner scan source --format markdown \
+            -L pnpm-lock.yaml -L apps/customer/pubspec.lock -L apps/rider/pubspec.lock -L packages/tayarak_api/pubspec.lock > osv.md
+          status=$?
+          { echo '### OSV-Scanner'; cat osv.md; } >> "$GITHUB_STEP_SUMMARY"
+          cat osv.md
+          # 0: nothing found, 1: findings (reported above). Anything else is a scanner failure.
+          [ "$status" -le 1 ]

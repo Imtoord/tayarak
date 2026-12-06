@@ -19,6 +19,7 @@ Phase F0, 5 December 2026. This is a design, not an approval. **No server, domai
 | CI | GitHub Actions: API build, lint and tests against PostgreSQL 18; Flutter format, analyze, test, **web** build. No Android build, no deploy job | `.github/workflows/*.yml` |
 | Backups | `backup` service: continuous WAL streaming (`pg_receivewal`, replication slot, synchronous flush) plus a daily base backup, 7 kept, on the same host. Restore drill in CI proves WAL replay. **No off-site copy yet** (owner's storage account) | F7c, `runbooks/restore.md` |
 | Monitoring, alerts | None | — |
+| CI security checks | `security.yml`: gitleaks on new commits (blocking, redacted); `pnpm audit --prod` at high (blocking); full `pnpm audit` and OSV-Scanner over pnpm and Dart lock files (reported, not blocking yet); weekly re-run. Trivy on images (`images.yml`). Dependabot update PRs, grouped. Every action pinned to a commit SHA. **No CodeQL:** a private repository needs paid GitHub Advanced Security | F7d |
 
 ## Target topology for the pilot (lowest cost)
 
