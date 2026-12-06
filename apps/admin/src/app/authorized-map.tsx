@@ -2,6 +2,10 @@
 import { useEffect, useRef, useState } from 'react';
 import * as libre from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
+import { mapTileUrl } from '../security-headers.mjs';
+
+/** The owner's tile server, if the build names one (roadmap F4e). Without it the map shows stops on a plain background. */
+const tiles = mapTileUrl();
 
 export type RouteData = { id: string; version: number; isFrozen: boolean; mode: string; activeMasterOrderCount: number; maxOrders: number | null; riderLocation: { lat: number; lng: number } | null; stops: { key: string; orderId: string; kind: string; lat: number; lng: number }[]; geometry: { coordinates: [number, number][]; meters: number; seconds: number; isMock: boolean } | null };
 export type RouteView = { route: RouteData | null; geometryState: string };
@@ -18,7 +22,8 @@ export default function AuthorizedMap({ view }: { view: RouteView }) {
     try {
       libre.setWorkerUrl('/vendor/maplibre/maplibre-gl-worker.mjs');
       const first = route.stops[0];
-      map = new libre.Map({ container: container.current, center: [first.lng, first.lat], zoom: 14, attributionControl: false, style: { version: 8, sources: {}, layers: [{ id: 'background', type: 'background', paint: { 'background-color': '#efede4' } }] } });
+      map = new libre.Map({ container: container.current, center: [first.lng, first.lat], zoom: 14, attributionControl: false, style: { version: 8, sources: tiles ? { osm: { type: 'raster', tiles: [tiles], tileSize: 256, maxzoom: 19, attribution: '© OpenStreetMap contributors' } } : {}, layers: [{ id: 'background', type: 'background', paint: { 'background-color': '#efede4' } }, ...(tiles ? [{ id: 'osm', type: 'raster' as const, source: 'osm' }] : [])] } });
+      if (tiles) map.addControl(new libre.AttributionControl({ compact: false }), 'bottom-left');
       map.addControl(new libre.NavigationControl(), 'top-left');
       map.on('error', () => setError('تعذّر عرض الخريطة. المحطات مكتوبة تحت.'));
       map.on('load', () => {

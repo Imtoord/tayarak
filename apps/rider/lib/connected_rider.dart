@@ -13,7 +13,10 @@ import 'package:tayarak_api/ui.dart';
 
 import 'dart:async';
 
+import 'package:url_launcher/url_launcher.dart';
+
 import 'device_position.dart';
+import 'map_tiles.dart';
 import 'main.dart' show RiderDemo;
 
 import 'package:material_ui/material_ui.dart';
@@ -803,6 +806,19 @@ class _ConnectedRiderState extends State<ConnectedRider>
     );
   }
 
+  /// Roadmap F4f, off unless the build allows it (owner privacy decision): the stop's coordinates leave the app and
+  /// go to whatever maps app the Rider has, so it is never automatic, and only the stop's point is sent.
+  static const openInMapsAllowed = bool.fromEnvironment('ALLOW_OPEN_IN_MAPS');
+  Future<void> openInMaps(Coordinate p, String? label) async {
+    final at =
+        '${p.latitude.toStringAsFixed(6)},${p.longitude.toStringAsFixed(6)}';
+    final uri = Uri.parse('geo:$at?q=$at');
+    if (!await launchUrl(uri, mode: LaunchMode.externalApplication) &&
+        mounted) {
+      setState(() => error = 'مفيش تطبيق خرايط على الموبايل.');
+    }
+  }
+
   /// The next action comes first; the map and later stops support it.
   List<Widget> trip() {
     final stops = route!.stops, next = stops.firstOrNull;
@@ -870,6 +886,12 @@ class _ConnectedRiderState extends State<ConnectedRider>
                 ],
               ),
               const SizedBox(height: 12),
+              if (openInMapsAllowed)
+                OutlinedButton.icon(
+                  onPressed: () => openInMaps(next.point, next.title),
+                  icon: const Icon(Icons.directions_outlined),
+                  label: const Text('افتح الطريق في تطبيق الخرايط'),
+                ),
               if (!pickup)
                 DeliveryEntry(
                   api: api,
@@ -945,6 +967,7 @@ class _ConnectedRiderState extends State<ConnectedRider>
                   color: Color(0xFFF0EEE5),
                   child: SizedBox.expand(),
                 ),
+                ...basemap(),
                 if (route!.geometry.isNotEmpty)
                   PolylineLayer(
                     polylines: [
@@ -998,19 +1021,20 @@ class _ConnectedRiderState extends State<ConnectedRider>
                       ),
                   ],
                 ),
-                const Positioned(
-                  left: 8,
-                  bottom: 8,
-                  right: 8,
-                  child: Text(
-                    'الخريطة من غير شوارع في النسخة التجريبية',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      fontSize: 11,
-                      backgroundColor: Colors.white,
+                if (!basemapEnabled)
+                  const Positioned(
+                    left: 8,
+                    bottom: 8,
+                    right: 8,
+                    child: Text(
+                      'الخريطة من غير شوارع لحد ما خادم الخرايط يتفعّل',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontSize: 11,
+                        backgroundColor: Colors.white,
+                      ),
                     ),
                   ),
-                ),
               ],
             ),
           ),
