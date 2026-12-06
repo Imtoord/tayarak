@@ -10,6 +10,7 @@ import 'package:tayarak_api/customer_funding_screen.dart';
 import 'package:tayarak_api/notifications_screen.dart';
 import 'package:tayarak_api/chat_screen.dart';
 import 'package:tayarak_api/returns_screen.dart';
+import 'package:tayarak_api/reviews_screen.dart';
 import 'package:tayarak_api/support_screen.dart';
 import 'package:tayarak_api/ui.dart';
 import 'package:material_ui/material_ui.dart';
@@ -510,9 +511,11 @@ class _CustomerMarketState extends State<CustomerMarket> with ApiWork {
                   LinkTile(
                     icon: categoryIcon(branch.category),
                     title: branch.vendorName,
-                    subtitle: branch.label == branch.vendorName
-                        ? null
-                        : branch.label,
+                    subtitle: [
+                      if (branch.label != branch.vendorName) branch.label,
+                      if (branch.rating != null && branch.rating!.count > 0)
+                        '★ ${branch.rating!.label}',
+                    ].join(' • ').nullIfEmpty,
                     onTap: () => Navigator.push(
                       context,
                       MaterialPageRoute<void>(
@@ -776,6 +779,21 @@ class _CustomerProductsState extends State<CustomerProducts> with ApiWork {
                     widget.branch.label,
                     style: const TextStyle(color: tayarakMuted),
                   ),
+                LinkTile(
+                  icon: Icons.star_rate_rounded,
+                  title: 'تقييمات المحل',
+                  subtitle: widget.branch.rating?.label ?? 'شوف آراء العملاء',
+                  onTap: () => Navigator.push(
+                    context,
+                    MaterialPageRoute<void>(
+                      builder: (_) => ShopReviewsScreen(
+                        api: widget.api,
+                        branchId: widget.branch.id,
+                        title: widget.branch.vendorName,
+                      ),
+                    ),
+                  ),
+                ),
                 stateNotice(),
                 if (error != null)
                   OutlinedButton(
@@ -1444,6 +1462,21 @@ class _CustomerOrderDetailState extends State<CustomerOrderDetail>
                       refreshToken: deliveryRefresh,
                       onReturned: load,
                     ),
+                  if (status == 'DELIVERED')
+                    LinkTile(
+                      icon: Icons.star_rate_rounded,
+                      title: 'قيّم الطلب',
+                      subtitle: 'قيّم المحلات والمندوب',
+                      onTap: () => Navigator.push(
+                        context,
+                        MaterialPageRoute<void>(
+                          builder: (_) => ReviewOrderScreen(
+                            api: widget.api,
+                            orderId: widget.orderId,
+                          ),
+                        ),
+                      ),
+                    ),
                   if (sandbox && status == 'DELIVERED')
                     LinkTile(
                       icon: Icons.report_problem_outlined,
@@ -1675,4 +1708,8 @@ class OrderProgress extends StatelessWidget {
       ),
     );
   }
+}
+
+extension on String {
+  String? get nullIfEmpty => isEmpty ? null : this;
 }
