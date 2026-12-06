@@ -483,6 +483,7 @@ class TayarakApi {
       _token != null &&
       _expires != null &&
       _expires!.isAfter(DateTime.now());
+
   /// A release build may talk only to a real HTTPS service: never plain HTTP, and never this machine or the
   /// emulator's host (the loopback default). Debug and profile builds may also use local HTTP.
   static const bool releaseBuild = bool.fromEnvironment('dart.vm.product');
