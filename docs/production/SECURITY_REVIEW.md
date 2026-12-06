@@ -215,7 +215,7 @@ Fix: Dependabot, CodeQL, gitleaks or secret scanning, `pnpm audit --audit-level=
 - Each account keeps its 5 newest sessions.
 - Any sign-in removes expired sessions of every account, so purging no longer depends on the dispatch worker.
 
-Still open: the short access token with a rotated refresh token in Keystore-backed storage. It needs the apps, and comes in its own pull request.
+**Phone apps (roadmap F5d):** the apps now get a 15-minute access token and a rotated 30-day refresh token. The refresh token is kept in Android Keystore-backed storage, and a reused refresh token ends the session. See `docs/ACCOUNTS.md`. Verified with Dart unit tests and API tests only; it has not been run on an Android device.
 
 **SEC-15. Password hashing can be used to exhaust CPU and memory.** CONFIRMED parameters (32 MB per hash); impact is an ASSUMPTION.
 - Many parallel logins from different IPs can fill the four libuv threads and stall all sign-ins.

@@ -8,6 +8,7 @@ import 'package:tayarak_api/rider_custody_screen.dart';
 import 'package:tayarak_api/returns_screen.dart';
 import 'package:tayarak_api/support_screen.dart';
 import 'package:tayarak_api/live_screen.dart';
+import 'package:tayarak_api/session_store.dart';
 import 'package:tayarak_api/settlements_screen.dart';
 import 'package:tayarak_api/ui.dart';
 
@@ -41,7 +42,9 @@ class ConnectedRider extends StatefulWidget {
 
 class _ConnectedRiderState extends State<ConnectedRider>
     with WidgetsBindingObserver {
-  late final api = widget.client ?? TayarakApi.configured();
+  late final api =
+      widget.client ??
+      TayarakApi.configured(store: KeystoreSessionStore.forThisDevice('rider'));
   final map = MapController();
 
   /// Offers above the map come and go. The key moves the same map down the
@@ -79,6 +82,14 @@ class _ConnectedRiderState extends State<ConnectedRider>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    // On Android the Rider stays signed in when the system closes the app mid-delivery (roadmap F5d).
+    if (widget.client == null) {
+      unawaited(
+        api.restore(requiredRole: 'RIDER').then((me) {
+          if (me != null && mounted) unawaited(perform(read));
+        }),
+      );
+    }
     timer = Timer.periodic(const Duration(seconds: 1), (_) {
       if (!mounted) return;
       if (readerRevision != null && !currentReader) {

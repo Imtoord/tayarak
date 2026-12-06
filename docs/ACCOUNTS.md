@@ -45,6 +45,15 @@ A provider adapter (owner decision D5) implements the same interface and never p
 - **Staff** (support, finance, both administrator roles) are signed out after **30 minutes without a request**. The session row is then removed.
 - **Number of sessions:** one account keeps its **5 newest sessions**. A sixth sign-in ends the oldest.
 - **Clean-up:** every sign-in removes expired sessions of all accounts.
+- **Phone apps stay signed in** (customer and Rider, Android only):
+  - Signing in with `keepSignedIn: true` gives a **15-minute access token** and a **refresh token** that lasts 30 days from its last use.
+  - `POST /api/auth/refresh` swaps the refresh token for a new pair. The old refresh token stops working.
+  - If an old refresh token is presented again, someone may hold a copy. The whole session then ends, and `AUTH_REFRESH_REUSED` is written to the audit log.
+  - Staff and shops never get a refresh token, because they use the portal.
+  - The apps keep the refresh token in Android's Keystore-backed storage (`flutter_secure_storage` 11.2.0, BSD-3-Clause). On the web nothing is kept.
+  - The apps renew one request at a time, so they never present the same refresh token twice.
+  - If the phone is offline, the token is kept. If the service refuses it, the token is deleted.
+  - A refresh token issued while the phone lost its connection is lost with it, so that person signs in again.
 - **Signing everyone out:** see `docs/production/runbooks/revoke-sessions.md`.
 
 ## Two-step sign-in

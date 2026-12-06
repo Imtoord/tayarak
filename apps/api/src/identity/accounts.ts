@@ -328,6 +328,7 @@ const address = (req: AuthRequest) => req.ip ?? 'unknown';
 class AccountController {
   constructor(private readonly identity: IdentityService, private readonly accounts: AccountService) {}
   @Public() @Post('login') @HttpCode(200) @Header('Cache-Control', 'no-store') login(@Body() b: unknown, @Req() r: AuthRequest) { return this.identity.login(b, address(r)); }
+  @Public() @Post('refresh') @HttpCode(200) @Header('Cache-Control', 'no-store') refresh(@Body() b: unknown, @Req() r: AuthRequest) { return this.identity.refresh(b, address(r)); }
   @Public() @Post('login/second-step') @HttpCode(200) @Header('Cache-Control', 'no-store') finish(@Body() b: unknown, @Req() r: AuthRequest) { return this.accounts.finishLogin(b, address(r)); }
   @Public() @Post('sign-up/code') @HttpCode(200) @Header('Cache-Control', 'no-store') signUpCode(@Body() b: unknown, @Req() r: AuthRequest) { return this.accounts.sendCode('SIGN_UP', object(b, ['phone']).phone, address(r)); }
   @Public() @Post('recovery/code') @HttpCode(200) @Header('Cache-Control', 'no-store') recoveryCode(@Body() b: unknown, @Req() r: AuthRequest) { return this.accounts.sendCode('RECOVER', object(b, ['phone']).phone, address(r)); }
