@@ -118,7 +118,7 @@ export function loadConfig(env: Env = process.env): ApiConfig {
   const mfa = staffMfaRequired(env);
   if (production(environment) && env.IDENTITY_STAFF_MFA_REQUIRED?.trim().toLowerCase() === 'false')
     problems.push('IDENTITY_STAFF_MFA_REQUIRED=false is allowed only in development and test');
-  if (mfa && !/^[a-f0-9]{64}$/.test(env.IDENTITY_MFA_KEY ?? ''))
+  if ((mfa || env.SHOP_MFA_REQUIRED === 'true') && !/^[a-f0-9]{64}$/.test(env.IDENTITY_MFA_KEY ?? ''))
     problems.push('IDENTITY_MFA_KEY must be 64 lowercase hex characters (32 random bytes) while staff two-step sign-in is required');
 
   let origins: string[] = [];
