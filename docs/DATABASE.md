@@ -104,7 +104,7 @@ To reset **only a disposable test database**, verify the full target host/databa
 
 Phase 3 adds the third migration, `20261121000200_pricing_hybrid_dispatch`, for vehicle policies, immutable delivery quotes and dispatch jobs/offers/shared routes/assignments/events. New rider GPS/capacity and product cargo/readiness fields intentionally leave legacy data operationally ineligible until configured. See [Phase 3 setup and rollback](PHASE3.md) and [verification results](PHASE3_RESULTS.md). Apply to both separate databases using the existing deploy commands; never reset development data or edit an applied migration.
 
-There are no default accounts or demo seed users. Use this command only for the first super administrator; make the others in the portal ([ACCOUNTS.md](ACCOUNTS.md)). Build the API, then supply a unique password of 15–128 characters temporarily through `TAYARAK_BOOTSTRAP_PASSWORD`. In PowerShell, read it without echoing:
+There are no default accounts or demo seed users. Use this command only for the first super administrator; make the others in the portal ([ACCOUNTS.md](ACCOUNTS.md)). Build the API, then run `corepack pnpm user:create '<E.164-phone>' '<display-name>' SUPER_ADMIN` in a terminal. It asks twice for a unique password of 15–128 characters and does not show it. A script can supply it temporarily through `TAYARAK_BOOTSTRAP_PASSWORD` instead. In PowerShell, read it without echoing:
 
 ```powershell
 $credential = Get-Credential -UserName 'operator' -Message 'Enter the new Tayarak account password'
