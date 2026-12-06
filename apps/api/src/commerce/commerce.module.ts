@@ -7,6 +7,7 @@ import { CartService } from './cart';
 import { AddressController, CatalogSearch, CustomerAddresses } from './addresses';
 import { ProductImageController, ProductImages } from './images';
 import { OrdersService } from './orders';
+import { SubstitutionsController, SubstitutionsService } from './substitutions';
 import { LogisticsModule } from '../logistics/logistics.module';
 
 @Controller('api')
@@ -34,5 +35,5 @@ class CommerceController {
   @Patch('vendor-orders/:id/status') @Header('Cache-Control', 'no-store') transition(@Req() r: AuthRequest, @Param('id') id: string, @Body() body: unknown) { return this.orders.transition(r.principal, id, r.headers['idempotency-key'], body); }
 }
 
-@Module({ imports: [LogisticsModule], controllers: [AddressController, CommerceController, ProductImageController], providers: [CustomerAddresses, CatalogSearch, ProductImages, CatalogService, CartService, OrdersService, Mutations] })
+@Module({ imports: [LogisticsModule], controllers: [AddressController, CommerceController, ProductImageController, SubstitutionsController], providers: [CustomerAddresses, CatalogSearch, ProductImages, CatalogService, CartService, OrdersService, SubstitutionsService, Mutations] })
 export class CommerceModule {}

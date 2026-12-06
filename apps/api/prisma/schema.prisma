@@ -209,6 +209,9 @@ model User {
   regions RegionMembership[]
   branches BranchMembership[]
   orders Order[]
+  substitutionsProposed SubstitutionProposal[] @relation("SubstitutionProposer")
+  substitutionsDecided SubstitutionProposal[] @relation("SubstitutionDecider")
+  substitutionEvents SubstitutionEvent[]
   rider Rider?
   cart Cart?
   cancellationRequests CancellationRequest[]
@@ -334,6 +337,7 @@ model Product {
   cargoClass String?
   cartItems CartItem[]
   orderItems OrderItem[]
+  substitutionOffers SubstitutionProposal[]
   images ProductImage[]
   @@index([branchId, isAvailable])
 }
@@ -456,6 +460,9 @@ model Order {
   pricingRuleVersion Int?
   commissionBpsSnapshot Int?
   commissionPiasters Int @default(0)
+  /// What the customer chose at checkout for a missing item (F10.9). Fixed when the order is placed.
+  substitutionPreference SubstitutionPreference @default(CONTACT_ME)
+  substitutions SubstitutionProposal[]
   idempotencyKey String @unique
   vendorOrders VendorOrder[]
   deliveryTrips DeliveryTrip[]
@@ -487,6 +494,7 @@ model VendorOrder {
   expectedReadyAt DateTime? @db.Timestamptz(3)
   itemTotalPiasters Int
   items OrderItem[]
+  substitutions SubstitutionProposal[]
   pickupStops DeliveryStop[]
   merchantPayments MerchantPayment[]
   sandboxFundingIntent SandboxFundingIntent?
@@ -508,6 +516,15 @@ model OrderItem {
   weightGramsSnapshot Int?
   volumeCm3Snapshot Int?
   cargoClassSnapshot String?
+  /// Units the shop could not supply (F10.9). The line itself is never edited; it stays as history.
+  removedQty Int @default(0)
+  /// A replacement line names the line it replaces and the proposal that added it.
+  replacesItemId String?
+  replacesItem OrderItem? @relation("ItemReplacement", fields: [replacesItemId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  replacements OrderItem[] @relation("ItemReplacement")
+  substitutionId String? @unique
+  substitution SubstitutionProposal? @relation("ReplacementLine", fields: [substitutionId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  proposals SubstitutionProposal[] @relation("ProposalLine")
   @@index([vendorOrderId])
 }
 
@@ -1666,4 +1683,86 @@ model ClientErrorReport {
   createdAt DateTime @default(now()) @db.Timestamptz(3)
   @@index([createdAt])
   @@index([app, createdAt])
+}
+
+/// Missing items and substitutions (F10.9, docs/production/SUBSTITUTIONS.md).
+enum SubstitutionPreference {
+  ACCEPT_ALTERNATIVES
+  CONTACT_ME
+  REMOVE_MISSING
+}
+
+enum SubstitutionKind {
+  REMOVE
+  REPLACE
+}
+
+enum SubstitutionStatus {
+  PENDING
+  APPLIED
+  REJECTED
+  EXPIRED
+  CANCELLED
+}
+
+enum SubstitutionAction {
+  PROPOSED
+  APPLIED
+  APPROVED
+  REJECTED
+  EXPIRED
+  CANCELLED
+}
+
+/// A shop's proposal for one order line, with the amounts it was shown with. Decided once; never edited after.
+model SubstitutionProposal {
+  id String @id @default(cuid())
+  orderId String
+  order Order @relation(fields: [orderId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  vendorOrderId String
+  vendorOrder VendorOrder @relation(fields: [vendorOrderId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  orderItemId String
+  orderItem OrderItem @relation("ProposalLine", fields: [orderItemId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  kind SubstitutionKind
+  status SubstitutionStatus @default(PENDING)
+  version Int @default(0)
+  preference SubstitutionPreference
+  oldNameSnapshot String
+  oldUnitPricePiasters Int
+  oldQty Int
+  oldLineTotalPiasters Int
+  keptQty Int
+  replacementProductId String?
+  replacementProduct Product? @relation(fields: [replacementProductId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  newNameSnapshot String?
+  newUnitPricePiasters Int?
+  replacementQty Int?
+  newLineTotalPiasters Int
+  differencePiasters Int
+  reason String?
+  proposedById String
+  proposedBy User @relation("SubstitutionProposer", fields: [proposedById], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  expiresAt DateTime? @db.Timestamptz(3)
+  decidedById String?
+  decidedBy User? @relation("SubstitutionDecider", fields: [decidedById], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  decidedAt DateTime? @db.Timestamptz(3)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  replacementLine OrderItem? @relation("ReplacementLine")
+  events SubstitutionEvent[]
+  @@index([vendorOrderId, status])
+  @@index([orderId, createdAt])
+  @@index([orderItemId])
+}
+
+/// Append-only history of every proposal: who did what, and when.
+model SubstitutionEvent {
+  id String @id @default(cuid())
+  proposalId String
+  proposal SubstitutionProposal @relation(fields: [proposalId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  action SubstitutionAction
+  actorId String?
+  actor User? @relation(fields: [actorId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  actorRole String?
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  @@index([proposalId, createdAt])
 }

@@ -315,3 +315,9 @@ footer { padding-block: 12px; font-size: 13px; text-align: center; color: var(--
 .panel + .filter-row, .branch-list.panel { margin-block-start: 16px; }
 .opening { margin-block-end: 20px; max-inline-size: 820px; }
 .opening form { align-items: flex-end; }
+/* F10.9: removed and replacement lines */
+.line-removed, .merchant-orders .stops-card > ul > li.line-removed { color: var(--muted); }
+.substitutions { display: grid; gap: 10px; }
+.substitution-form { display: grid; gap: 8px; border: 1px solid var(--border); border-radius: var(--radius); padding: 12px; margin: 0; min-width: 0; }
+.substitution-form label { display: grid; gap: 4px; }
+.substitution-history { display: grid; gap: 6px; padding-inline-start: 20px; margin: 0; }

@@ -9,6 +9,7 @@ import { branchScope, currentCustomer } from '../commerce/access';
 import { closeLiveOrder, refuseVendorOrder } from '../commerce/orders';
 import { integer, object, text } from '../validation';
 import { assertLiveRegion, liveCodRules } from './live-config';
+import { proposalView, shownProposal } from '../commerce/substitution-rules';
 
 /**
  * The real cash-on-delivery lifecycle after an order is placed (roadmap F3c–F3h). Every money movement is one row in
@@ -93,7 +94,9 @@ export class LiveCodService {
     const rider = await riderSelf(this.db, user);
     const orders = await this.db.order.findMany({ where: { isSandbox: false, dispatchAssignment: { active: true, route: { riderId: rider.id } } }, orderBy: { createdAt: 'asc' },
       select: { id: true, status: true, version: true, regionId: true, destinationText: true, destinationLat: true, destinationLng: true, deliveryFeePiasters: true, productsTotalPiasters: true,
-        vendorOrders: { select: { id: true, status: true, version: true, itemTotalPiasters: true, branch: { select: { id: true, label: true, addressText: true, latitude: true, longitude: true, vendor: { select: { name: true } } } } } },
+        vendorOrders: { select: { id: true, status: true, version: true, itemTotalPiasters: true, branch: { select: { id: true, label: true, addressText: true, latitude: true, longitude: true, vendor: { select: { name: true } } } },
+          // What to pick up: every line with what is left on it after a substitution (F10.9).
+          items: { orderBy: { id: 'asc' }, select: { id: true, productNameSnapshot: true, qty: true, removedQty: true, unitPricePiasters: true, replacesItemId: true } } } },
         cashLedgerEntries: { where: live, select: { id: true, kind: true, vendorOrderId: true, amountPiasters: true, recordedAt: true, acknowledgement: { select: { answer: true } } } } } });
     return orders.map(o => ({ ...o, toCollectPiasters: o.vendorOrders.filter(v => v.status === 'PICKED_UP').reduce((sum, v) => sum + v.itemTotalPiasters, 0) + o.deliveryFeePiasters }));
   }
@@ -207,7 +210,7 @@ export class LiveCodService {
         const refund = await this.latest(tx, 'MERCHANT_GOODS_REFUND', vendorOrderId);
         if (!refund || refund.acknowledgement?.answer !== 'CONFIRMED') throw new ConflictException('Give the Rider the money back and confirm it first');
       }
-      for (const item of vendor.items) if (item.productId) await tx.product.update({ where: { id: item.productId }, data: { stockQuantity: { increment: item.qty }, version: { increment: 1 } } });
+      for (const item of vendor.items) if (item.productId && item.qty > item.removedQty) await tx.product.update({ where: { id: item.productId }, data: { stockQuantity: { increment: item.qty - item.removedQty }, version: { increment: 1 } } });
       await tx.vendorOrder.update({ where: { id: vendorOrderId }, data: { status: 'RETURNED', version: { increment: 1 } } });
       await this.dropStops(tx, vendor.orderId, stop => stop.vendorOrderId === vendorOrderId || stop.key === vendor.branchId);
       const left = await tx.vendorOrder.count({ where: { orderId: vendor.orderId, status: { notIn: ['CANCELLED', 'RETURNED', 'DELIVERED'] } } });
@@ -237,9 +240,12 @@ export class LiveCodService {
   async customerOrders(user: Principal) {
     await currentCustomer(this.db, user);
     const rows = await this.db.order.findMany({ where: { customerId: user.id, isSandbox: false }, orderBy: { createdAt: 'desc' }, take: 50,
-      select: { id: true, status: true, version: true, createdAt: true, destinationText: true, productsTotalPiasters: true, deliveryFeePiasters: true,
-        vendorOrders: { select: { id: true, status: true, version: true, itemTotalPiasters: true, branch: { select: { label: true, addressText: true, vendor: { select: { name: true } } } } } } } });
-    return rows.map(o => ({ ...o, toPayPiasters: o.vendorOrders.filter(v => !['CANCELLED', 'RETURNED'].includes(v.status)).reduce((sum, v) => sum + v.itemTotalPiasters, 0) + o.deliveryFeePiasters }));
+      select: { id: true, status: true, version: true, createdAt: true, destinationText: true, productsTotalPiasters: true, deliveryFeePiasters: true, substitutionPreference: true,
+        vendorOrders: { select: { id: true, status: true, version: true, itemTotalPiasters: true, branch: { select: { label: true, addressText: true, vendor: { select: { name: true } } } },
+          items: { orderBy: { id: 'asc' }, select: { id: true, productNameSnapshot: true, qty: true, removedQty: true, unitPricePiasters: true, totalPiasters: true, replacesItemId: true } } } },
+        substitutions: { orderBy: { createdAt: 'desc' }, select: proposalView } } });
+    const now = new Date();
+    return rows.map(o => ({ ...o, substitutions: o.substitutions.map(row => shownProposal(row, now)), toPayPiasters: o.vendorOrders.filter(v => !['CANCELLED', 'RETURNED'].includes(v.status)).reduce((sum, v) => sum + v.itemTotalPiasters, 0) + o.deliveryFeePiasters }));
   }
 
 

@@ -1,11 +1,12 @@
 import { Prisma } from '@prisma/client';
 
-export type OrderNoticeKind = 'ORDER_CREATED' | 'ORDER_CANCELLATION' | 'VENDOR_STATUS' | 'VENDOR_READY' | 'ORDER_ASSIGNED' | 'SANDBOX_MERCHANT_DECLARED' | 'SANDBOX_RIDER_ACKNOWLEDGED' | 'RETURN_UPDATED';
+export type OrderNoticeKind = 'ORDER_CREATED' | 'ORDER_CANCELLATION' | 'VENDOR_STATUS' | 'VENDOR_READY' | 'ORDER_ASSIGNED' | 'SANDBOX_MERCHANT_DECLARED' | 'SANDBOX_RIDER_ACKNOWLEDGED' | 'RETURN_UPDATED' | 'ORDER_SUBSTITUTION';
 export const orderNoticeTitles: Record<OrderNoticeKind, string> = {
   ORDER_CREATED: 'طلب تجريبي جديد اتسجل',
   ORDER_ASSIGNED: 'مندوب قبل طلب تجريبي',
   ORDER_CANCELLATION: 'في طلب إلغاء للطلب بالكامل • محتاج متابعة',
   RETURN_UPDATED: 'في تحديث على مرتجع فرع • مش تأكيد استرداد فلوس',
+  ORDER_SUBSTITUTION: 'في تغيير في منتجات طلب • راجع الطلب',
   VENDOR_STATUS: 'في تحديث في تجهيز طلب',
   VENDOR_READY: 'في تحديث جاهزية لمحل في طلب',
   SANDBOX_MERCHANT_DECLARED: 'اتسجل إعلان تسليم تجريبي من التاجر • راجع سجل الفرع',

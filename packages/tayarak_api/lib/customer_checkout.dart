@@ -164,8 +164,15 @@ class SandboxCheckoutReview {
 }
 
 class SandboxCheckoutCommand {
-  SandboxCheckoutCommand(this.review, Map<String, CheckoutFundingMode> choices)
-    : key = mutationKey() {
+  SandboxCheckoutCommand(
+    this.review,
+    Map<String, CheckoutFundingMode> choices, {
+    String? substitutionPreference,
+  }) : key = mutationKey() {
+    if (substitutionPreference != null &&
+        !substitutionPreferenceLabels.containsKey(substitutionPreference)) {
+      throw const ApiException(400, 'اختار هنعمل إيه لو منتج ناقص.');
+    }
     if (review.quote.expired ||
         choices.length != review.branches.length ||
         review.branches.any((b) => !review.modes.contains(choices[b.id]))) {
@@ -177,6 +184,7 @@ class SandboxCheckoutCommand {
       'reviewVersion': 'SANDBOX_CHECKOUT_REVIEW_V1',
       'termsVersion': 'SANDBOX_GOODS_V1',
       'consent': true,
+      'substitutionPreference': ?substitutionPreference,
       'branches': List.unmodifiable(
         review.branches.map(
           (b) => Map<String, dynamic>.unmodifiable({

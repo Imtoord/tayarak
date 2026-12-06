@@ -27,6 +27,7 @@ The region also needs:
 |---|---|---|---|
 | Place the order | customer | `POST /api/live/orders` (cart version and a real quote) | none |
 | Accept, prepare, ready, or refuse the part | shop | `PATCH /api/vendor-orders/:id/status` (`CANCELLED` refuses; goods restocked) | none |
+| Missing item or replacement, before READY (SUBSTITUTIONS.md) | shop, then customer | `POST /api/vendor-orders/:id/substitutions`, `POST /api/substitutions/:id/decision` | none; the shop's goods total changes before any cash row |
 | Dispatch | the service | as for sandbox orders | none |
 | Pay the shop the exact goods total | Rider | `POST /api/live/rider/vendor-orders/:id/payment` | `MERCHANT_GOODS_PAYMENT` |
 | Confirm or dispute the payment | shop | `POST /api/live/vendor-orders/:id/answer` | acknowledgement |

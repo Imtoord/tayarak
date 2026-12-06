@@ -14,6 +14,7 @@ part 'returns.dart';
 part 'settlements.dart';
 part 'support.dart';
 part 'live.dart';
+part 'substitutions.dart';
 
 typedef Json = Map<String, dynamic>;
 

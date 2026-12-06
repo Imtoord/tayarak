@@ -234,7 +234,7 @@ export class RecoveryService {
           await tx.vendorOrder.update({ where: { id: child.id }, data: { status: 'CANCELLED', version: { increment: 1 } } });
           // Goods that were never prepared never left the shelf. Anything already
           // prepared is recounted by the branch, not assumed sellable.
-          if (['PENDING', 'ACCEPTED'].includes(child.status)) for (const item of child.items) if (item.productId) { shelf.set(item.productId, (shelf.get(item.productId) ?? 0) + item.qty); restocked++; }
+          if (['PENDING', 'ACCEPTED'].includes(child.status)) for (const item of child.items) if (item.productId && item.qty > item.removedQty) { shelf.set(item.productId, (shelf.get(item.productId) ?? 0) + item.qty - item.removedQty); restocked++; }
         }
         // Same product order as checkout, so the two cannot wait for each other.
         for (const [productId, qty] of [...shelf].sort(([a], [b]) => a < b ? -1 : 1)) await tx.product.update({ where: { id: productId }, data: { stockQuantity: { increment: qty }, version: { increment: 1 } } });
