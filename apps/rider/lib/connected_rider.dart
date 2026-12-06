@@ -13,6 +13,7 @@ import 'package:tayarak_api/ui.dart';
 
 import 'dart:async';
 
+import 'device_position.dart';
 import 'main.dart' show RiderDemo;
 
 import 'package:material_ui/material_ui.dart';
@@ -58,6 +59,7 @@ class _ConnectedRiderState extends State<ConnectedRider>
       api.identity?.id == readerActor &&
       api.sessionRevision == readerRevision;
   void clearPrivate({bool sessionChanged = false}) {
+    if (sessionChanged) unawaited(device.stop());
     rider = null;
     route = null;
     routeProblem = null;
@@ -98,6 +100,7 @@ class _ConnectedRiderState extends State<ConnectedRider>
 
   @override
   void dispose() {
+    unawaited(device.stop());
     timer?.cancel();
     clearPrivate(sessionChanged: true);
     WidgetsBinding.instance.removeObserver(this);
@@ -383,6 +386,7 @@ class _ConnectedRiderState extends State<ConnectedRider>
         tone: Tone.warning,
       ),
     summary(),
+    ?resumeSharing(),
     if (rider?.offers.isNotEmpty == true) ...[
       heading('العروض المتاحة'),
       ...rider!.offers.map(offerCard),
@@ -515,12 +519,31 @@ class _ConnectedRiderState extends State<ConnectedRider>
         return;
       }
       return perform(() async {
+        await device.stop();
         await api.stopTracking(mutationKey());
         await read();
       });
     }
     if (!widget.simulatePosition) {
-      setState(() => error = 'تحديد الموقع الحقيقي لسه مش مفعّل في النسخة دي.');
+      // Prominent disclosure before Android's own permission prompt (Google Play policy).
+      if (!await agree(
+        'نشارك موقعك وانت بتستقبل عروض؟',
+        'علشان نرشّحلك الطلبات القريبة ونحسب الطريق، طيارك هياخد موقع موبايلك الدقيق طول ما الاستقبال شغّال بس، '
+            'وهتشوف إشعار طول الوقت ده. أول ما تقفل الاستقبال أو تخرج من حسابك، بنبطّل ناخد الموقع. '
+            'مش بناخد موقعك وانت قافل الاستقبال، ولا بنبيعه لحد.',
+        'موافق، اتصل',
+      )) {
+        return;
+      }
+      await perform(() async {
+        await api.goOnline(mutationKey());
+        final problem = await device.start();
+        if (problem != null) {
+          await api.stopTracking(mutationKey());
+          throw ApiException(0, problem);
+        }
+        await read();
+      });
       return;
     }
     if (!await agree(
@@ -536,6 +559,16 @@ class _ConnectedRiderState extends State<ConnectedRider>
       await read();
     });
   }
+
+  /// A real build's position: Android GPS, only while online (roadmap F4c).
+  late final DevicePosition device = DevicePosition((lat, lng) async {
+    if (!api.authenticated || rider?.online != true) {
+      await device.stop();
+      return;
+    }
+    await api.sendPosition(Coordinate(lat, lng));
+    positionSent = DateTime.now();
+  });
 
   /// In the demo the Rider "stands" at the last stop they finished.
   Coordinate position = Coordinate(27, 31);
@@ -554,6 +587,29 @@ class _ConnectedRiderState extends State<ConnectedRider>
       },
     ),
   );
+
+  /// Online on the service but not sharing a position here (for example after Android closed the app).
+  Widget? resumeSharing() {
+    if (widget.simulatePosition ||
+        rider?.online != true ||
+        device.running ||
+        !DevicePosition.supported) {
+      return null;
+    }
+    return Notice(
+      'الاستقبال شغّال بس موقعك مش بيتبعت، فمش هتجيلك عروض.',
+      tone: Tone.warning,
+      action: TextButton(
+        onPressed: busy
+            ? null
+            : () => perform(() async {
+                final problem = await device.start();
+                if (problem != null) throw ApiException(0, problem);
+              }),
+        child: const Text('ابعت موقعي'),
+      ),
+    );
+  }
 
   Widget summary() {
     final online = rider?.online == true, count = rider?.activeOrders ?? 0;
