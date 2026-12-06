@@ -20,7 +20,7 @@ test('sandbox chat enforces scope, replay, unread, pagination, revocation, reten
   region=await db.region.create({data:{name,slug:name}});
   vendor=await db.vendor.create({data:{name,category:'GROCERY',branches:{create:{regionId:region.id,label:name,addressText:'Synthetic',latitude:27,longitude:31}}},include:{branches:true}});
   const branch=vendor.branches[0]; await db.branchMembership.create({data:{userId:merchant.id,branchId:branch.id}});
-  order=await db.order.create({data:{customerId:customer.id,regionId:region.id,isSandbox:true,idempotencyKey:name,destinationText:'Synthetic',destinationLat:27,destinationLng:31,vendorOrders:{create:{branchId:branch.id,itemTotalPiasters:100}}},include:{vendorOrders:true}});
+  order=await db.order.create({data:{customerId:customer.id,regionId:region.id,isSandbox:true,idempotencyKey:name,destinationText:'Synthetic',destinationLat:27,destinationLng:31,productsTotalPiasters:100,vendorOrders:{create:{branchId:branch.id,itemTotalPiasters:100}}},include:{vendorOrders:true}});
   const profile=await db.rider.create({data:{userId:rider.id,regionId:region.id,vehicleType:'MOTORCYCLE',status:'ACTIVE'}});
   route=await db.dispatchRoute.create({data:{riderId:profile.id,plan:{},assignments:{create:{orderId:order.id}}}});
   app=await NestFactory.create(AppModule,{logger:false}); await app.listen(0,'127.0.0.1'); const base=await app.getUrl();
