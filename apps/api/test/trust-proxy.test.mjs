@@ -15,7 +15,7 @@ process.env.NODE_ENV = 'test';
 // Each request has an empty body, so it is counted and then refused as invalid: no account or row is touched.
 async function withApp(trustProxy, run) {
   const app = await NestFactory.create(AppModule, { logger: false });
-  configureHttp(app, { clientOrigins: ['http://localhost:3000'], trustProxy: parseTrustProxy(trustProxy) });
+  configureHttp(app, { clientOrigins: ['http://localhost:3000'], trustProxy: parseTrustProxy(trustProxy), environment: 'test' });
   await app.listen(0, '127.0.0.1');
   try { await run(await app.getUrl()); } finally { await app.close(); }
 }
