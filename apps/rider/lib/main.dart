@@ -2,6 +2,8 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:tayarak_api/crash_reports.dart';
+import 'package:tayarak_api/tayarak_api.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
@@ -10,7 +12,16 @@ import 'package:tayarak_api/ui.dart';
 import 'simulation.dart';
 import 'connected_rider.dart';
 
-void main() => runApp(const RiderApp());
+void main() {
+  WidgetsFlutterBinding.ensureInitialized();
+  // Off unless the build sets CRASH_REPORTS=true (roadmap F6e).
+  installCrashReports(
+    base: TayarakApi.configured().base,
+    app: 'rider',
+    version: const String.fromEnvironment('APP_VERSION', defaultValue: 'dev'),
+  );
+  runApp(const RiderApp());
+}
 
 class RiderApp extends StatelessWidget {
   const RiderApp({super.key});

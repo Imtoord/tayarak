@@ -98,6 +98,7 @@ jobs:
           MIGRATOR_DB_PASSWORD=$(openssl rand -hex 24)
           APP_DB_PASSWORD=$(openssl rand -hex 24)
           BACKUP_DB_PASSWORD=$(openssl rand -hex 24)
+          RETENTION_DB_PASSWORD=$(openssl rand -hex 24)
           IDENTITY_MFA_KEY=$(openssl rand -hex 32)
           TAYARAK_VERSION=ci
           EOF

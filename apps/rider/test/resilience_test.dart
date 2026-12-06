@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -189,8 +190,28 @@ void main() {
       await tester.tap(find.byType(Switch));
       await tester.pumpAndSettle();
       if (!simulated) {
-        expect(find.textContaining('لسه مش مفعّل'), findsOneWidget);
+        // A real build explains location sharing first; nothing is sent until the Rider agrees.
+        expect(find.text('نشارك موقعك وانت بتستقبل عروض؟'), findsOneWidget);
         expect(sent, isEmpty);
+        // The phone's location service is off.
+        for (final name in [
+          'flutter.baseflow.com/geolocator',
+          'flutter.baseflow.com/geolocator_android',
+        ]) {
+          tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+            MethodChannel(name),
+            (call) async =>
+                call.method == 'isLocationServiceEnabled' ? false : null,
+          );
+        }
+        await tester.tap(find.text('موافق، اتصل'));
+        await tester.pumpAndSettle();
+        // No GPS in a widget test: the app turns receiving straight off rather than stay online without a position.
+        expect(sent, [
+          'rider/availability {"online":true,"locationConsent":true}',
+          'rider/availability {"online":false,"locationConsent":false}',
+        ]);
+        expect(find.textContaining('GPS'), findsOneWidget);
       } else {
         await tester.tap(find.text('رجوع'));
         await tester.pumpAndSettle();

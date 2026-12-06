@@ -23,7 +23,10 @@ class DevicePosition {
   /// Asks Android for precise location while the app is in use. Returns a message to show when it cannot start.
   Future<String?> start() async {
     if (!supported) return 'تحديد الموقع متاح على أندرويد بس.';
-    if (!await Geolocator.isLocationServiceEnabled()) {
+    if (!await Geolocator.isLocationServiceEnabled().timeout(
+      const Duration(seconds: 15),
+      onTimeout: () => false,
+    )) {
       return 'شغّل الـ GPS من إعدادات الموبايل الأول.';
     }
     var permission = await Geolocator.checkPermission();
