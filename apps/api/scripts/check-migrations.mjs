@@ -33,7 +33,8 @@ export function compareMigrations(files, rows) {
 async function main() {
   const env = resolve(api, '../../.env'), test = process.argv.includes('--test');
   if (existsSync(env)) process.loadEnvFile(env);
-  const url = test ? process.env.TEST_DATABASE_URL : process.env.DATABASE_URL;
+  // The migration history is closed to the API login (deploy/db/grants.sql), so read it as the migrator when one is set.
+  const url = test ? process.env.TEST_DATABASE_URL : (process.env.MIGRATION_DATABASE_URL ?? process.env.DATABASE_URL);
   if (!url) throw new Error(`${test ? 'TEST_DATABASE_URL' : 'DATABASE_URL'} is required`);
   const { PrismaClient } = await import('@prisma/client');
   const db = new PrismaClient({ datasourceUrl: url, log: [] });

@@ -1,0 +1,48 @@
+-- What the API's login (tayarak_app) may do to each table. Run after every migration, as the owner or migrator:
+--
+--   psql -v ON_ERROR_STOP=1 -d <database> -v app_role=tayarak_app -f deploy/db/grants.sql
+--
+-- `app_role` defaults to tayarak_app. Safe to run again: it first takes everything away, then gives back exactly this.
+--
+-- Rules:
+--   * SELECT, INSERT and UPDATE on every table, and the sequences.
+--   * DELETE only on the tables the code deletes from (sessions, memberships, cart lines, sign-in challenges,
+--     two-step records, saved addresses, unused expired quotes). Nothing else, so a bug or a stolen login cannot
+--     erase orders, money, custody or audit records.
+--   * No UPDATE on the append-only evidence tables.
+--   * Never TRUNCATE, TRIGGER or REFERENCES, and nothing on Prisma's migration history.
+-- apps/api/test/db-roles.test.mjs checks every table against these rules.
+
+\set ON_ERROR_STOP on
+\if :{?app_role}
+\else
+  \set app_role tayarak_app
+\endif
+
+SELECT set_config('tayarak.app_role', :'app_role', false);
+
+-- The block below works on the current schema (public in a deployment). The synthetic finance lab runs it on its own
+-- schema when the tests use DB_SESSION_ROLE (apps/api/scripts/owned-finance-schema.mjs).
+
+DO $$
+DECLARE
+  app text := coalesce(nullif(current_setting('tayarak.app_role', true), ''), 'tayarak_app');
+  s text := current_schema();
+  deletable text[] := ARRAY['AuthSession', 'BranchMembership', 'CartItem', 'CustomerAddress', 'DeliveryQuote', 'IdentityChallenge', 'MfaRecoveryCode', 'RegionMembership', 'UserMfa'];
+  append_only text[] := ARRAY['AuditLog', 'DispatchEvent', 'MutationReceipt'];
+  name text;
+BEGIN
+  EXECUTE format('REVOKE ALL ON ALL TABLES IN SCHEMA %I FROM %I', s, app);
+  EXECUTE format('REVOKE ALL ON ALL SEQUENCES IN SCHEMA %I FROM %I', s, app);
+  EXECUTE format('GRANT SELECT, INSERT, UPDATE ON ALL TABLES IN SCHEMA %I TO %I', s, app);
+  EXECUTE format('GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA %I TO %I', s, app);
+  IF to_regclass(format('%I."_prisma_migrations"', s)) IS NOT NULL THEN
+    EXECUTE format('REVOKE ALL ON %I."_prisma_migrations" FROM %I', s, app);
+  END IF;
+  FOREACH name IN ARRAY append_only LOOP
+    IF to_regclass(format('%I.%I', s, name)) IS NOT NULL THEN EXECUTE format('REVOKE UPDATE ON %I.%I FROM %I', s, name, app); END IF;
+  END LOOP;
+  FOREACH name IN ARRAY deletable LOOP
+    IF to_regclass(format('%I.%I', s, name)) IS NOT NULL THEN EXECUTE format('GRANT DELETE ON %I.%I TO %I', s, name, app); END IF;
+  END LOOP;
+END $$;

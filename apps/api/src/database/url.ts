@@ -9,7 +9,12 @@
  *   stuck query or lock wait cannot hold a connection forever. It matches the 15 s interactive transaction limit.
  * - DB_IDLE_TRANSACTION_TIMEOUT_MS (1000–600000, default 60000): ends a transaction left open by a crashed caller.
  *
- * A value already written in DATABASE_URL wins, so an operator can still tune one connection by hand.
+ * - DB_SESSION_ROLE: a PostgreSQL role the API switches to as it connects (`-c role=…`). For running the test
+ *   suite with the app as tayarak_app while the test fixtures keep the owner login. A deployment logs in as
+ *   tayarak_app directly instead.
+ *
+ * A value already written in DATABASE_URL wins, so an operator can still tune one connection by hand. If the URL
+ * has its own `options`, none of the statement, idle or role settings are added.
  */
 type Env = Record<string, string | undefined>;
 
@@ -30,6 +35,8 @@ export function databaseUrl(env: Env = process.env): string {
   const params = url.searchParams;
   if (pool !== undefined && !params.has('connection_limit')) params.set('connection_limit', String(pool));
   if (!params.has('pool_timeout')) params.set('pool_timeout', String(wait));
-  if (!params.has('options')) params.set('options', `-c statement_timeout=${statement} -c idle_in_transaction_session_timeout=${idle}`);
+  const role = env.DB_SESSION_ROLE?.trim();
+  if (role && !/^[a-z_][a-z0-9_]{0,62}$/.test(role)) throw new Error('DB_SESSION_ROLE must be a lowercase PostgreSQL role name');
+  if (!params.has('options')) params.set('options', `-c statement_timeout=${statement} -c idle_in_transaction_session_timeout=${idle}${role ? ` -c role=${role}` : ''}`);
   return url.href;
 }
