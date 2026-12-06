@@ -35,6 +35,8 @@ describe('Accounts, phone codes, recovery and two-step sign-in', { concurrency: 
     L = await openRecoveryLab({ vendors: 2 }); S = await import('../dist/identity/secrets.js'); P = await import('../dist/identity/password.js');
     L.app.set('trust proxy', 'loopback'); base = await L.app.getUrl();
     other = await L.db.region.create({ data: { slug: 'accounts-' + randomUUID(), name: 'Synthetic other region' } });
+    // Earlier runs on this test database may have used up the shared SMS limits; they are counted per hour and per day.
+    await L.db.attemptCounter.deleteMany({ where: { scope: { startsWith: 'sms:' } } });
   }, { timeout: 180_000 });
   after(async () => { await L?.close(); for (const name of names) if (saved[name] === undefined) delete process.env[name]; else process.env[name] = saved[name]; });
 
@@ -78,6 +80,32 @@ describe('Accounts, phone codes, recovery and two-step sign-in', { concurrency: 
       const before = process.env[name]; process.env[name] = value;
       try { const r = await call('auth/sign-up/code', { phone: newPhone() }); assert.equal(r.status, 503, name); assert.equal(r.body.simulatedCode, undefined); } finally { process.env[name] = before; }
     }
+  });
+
+  it('guards against SMS pumping: Egyptian mobiles only, per address, per number block and a daily cap, all shared in PostgreSQL', async () => {
+    for (const foreign of ['+447700900123', '+2021234567', '+20212345678901']) assert.equal((await call('auth/sign-up/code', { phone: foreign })).status, 400, foreign);
+    // Ten numbers from one block of 10,000, each from its own address: the eleventh is refused, and other blocks are not.
+    const block = '+2010' + String(randomBytes(3).readUIntBE(0, 3) % 1e4).padStart(4, '0'), inBlock = n => block + String(n).padStart(4, '0');
+    for (let n = 0; n < 10; n++) await yes(call('auth/sign-up/code', { phone: inBlock(n) }));
+    assert.equal((await call('auth/sign-up/code', { phone: inBlock(10) })).status, 429);
+    await yes(call('auth/sign-up/code', { phone: newPhone() }));
+    // Ten codes from one address, each to another block: the eleventh is refused.
+    const ip = '198.51.100.' + (20 + Number(randomBytes(1)[0] % 200));
+    for (let n = 0; n < 10; n++) await yes(call('auth/recovery/code', { phone: newPhone() }, { ip }));
+    assert.equal((await call('auth/recovery/code', { phone: newPhone() }, { ip })).status, 429);
+    // Counters hold hashes only.
+    const rows = JSON.stringify(await L.db.attemptCounter.findMany({ where: { scope: { startsWith: 'sms:' } } }));
+    assert.ok(!rows.includes(block) && !rows.includes(ip));
+    // The daily cap for the whole service, and a broken setting turns sending off rather than lifting the cap.
+    const before = process.env.SMS_DAILY_LIMIT;
+    try {
+      const used = (await L.db.attemptCounter.findMany({ where: { scope: 'sms:all' } }))[0]?.count ?? 0;
+      process.env.SMS_DAILY_LIMIT = String(used + 2);
+      await yes(call('auth/sign-up/code', { phone: newPhone() })); await yes(call('auth/sign-up/code', { phone: newPhone() }));
+      const paused = await call('auth/sign-up/code', { phone: newPhone() }); assert.equal(paused.status, 503); assert.equal(paused.body.simulatedCode, undefined);
+      for (const broken of ['0', 'abc', '1e3', '-5', '99999999']) { process.env.SMS_DAILY_LIMIT = broken; assert.equal((await call('auth/sign-up/code', { phone: newPhone() })).status, 503, broken); }
+    } finally { if (before === undefined) delete process.env.SMS_DAILY_LIMIT; else process.env.SMS_DAILY_LIMIT = before; await L.db.attemptCounter.deleteMany({ where: { scope: 'sms:all' } }); }
+    assert.equal((await yes(call('auth/sign-up/code', { phone: newPhone() }))).delivery, 'SIMULATED');
   });
 
   it('recovers a password, ends every session, and refuses staff and unknown phones', async () => {
