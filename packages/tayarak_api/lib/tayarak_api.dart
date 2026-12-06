@@ -460,7 +460,7 @@ class BeneficiaryPage {
 
 class TayarakApi {
   TayarakApi({required Uri base, http.Client? transport})
-    : base = _validateBase(base),
+    : base = validateBase(base),
       _http = transport ?? http.Client();
   factory TayarakApi.configured() => TayarakApi(
     base: Uri.parse(
@@ -483,7 +483,18 @@ class TayarakApi {
       _token != null &&
       _expires != null &&
       _expires!.isAfter(DateTime.now());
-  static Uri _validateBase(Uri base) {
+
+  /// A release build may talk only to a real HTTPS service: never plain HTTP, and never this machine or the
+  /// emulator's host (the loopback default). Debug and profile builds may also use local HTTP.
+  static const bool releaseBuild = bool.fromEnvironment('dart.vm.product');
+
+  /// Only the offline demo sets this (`--dart-define=ALLOW_LOCAL_API=true`): its release web builds talk to a
+  /// local API. Android release builds refuse it in Gradle.
+  static const bool allowLocalApi = bool.fromEnvironment('ALLOW_LOCAL_API');
+  static Uri validateBase(
+    Uri base, {
+    bool release = releaseBuild && !allowLocalApi,
+  }) {
     final local = [
       '127.0.0.1',
       'localhost',
@@ -494,7 +505,8 @@ class TayarakApi {
         base.userInfo.isNotEmpty ||
         base.hasQuery ||
         base.hasFragment ||
-        (base.scheme != 'https' && !(base.scheme == 'http' && local))) {
+        (base.scheme != 'https' && !(base.scheme == 'http' && local)) ||
+        (release && (base.scheme != 'https' || local))) {
       throw const ApiException(0, 'عنوان الخدمة لازم يكون آمن.');
     }
     return base.replace(

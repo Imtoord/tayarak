@@ -35,7 +35,7 @@ cp .env.example .env
 pnpm db:validate
 pnpm db:migrate
 pnpm db:migrate:test
-pnpm build
+TAYARAK_API_ORIGIN=http://127.0.0.1:3001 pnpm build   # the portal's production build needs its API origin
 pnpm lint
 pnpm test
 pnpm dev:api             # API at http://localhost:3001/api/health

@@ -3,6 +3,9 @@
   "version": "0.1.0",
   "private": true,
   "packageManager": "pnpm@10.16.1",
+  "engines": {
+    "node": ">=22"
+  },
   "pnpm": {
     "overrides": {
       "postcss": "8.5.23",

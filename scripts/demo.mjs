@@ -44,7 +44,7 @@ async function main() {
   if (options.build) {
     run('Building the API', 'corepack', ['pnpm', '--filter', '@tayarak/api', 'build']);
     run('Building the portal', 'corepack', ['pnpm', '--filter', '@tayarak/admin', 'build'], root, { TAYARAK_API_ORIGIN: origin });
-    if (hasFlutter) for (const app of ['customer', 'rider']) run(`Building the ${app} app`, quoted, ['build', 'web', '--no-web-resources-cdn', '--no-wasm-dry-run', `--dart-define=API_BASE_URL=${origin}/api/`, '--dart-define=SIMULATED_POSITION=true'], join(root, 'apps', app));
+    if (hasFlutter) for (const app of ['customer', 'rider']) run(`Building the ${app} app`, quoted, ['build', 'web', '--no-web-resources-cdn', '--no-wasm-dry-run', `--dart-define=API_BASE_URL=${origin}/api/`, '--dart-define=ALLOW_LOCAL_API=true', '--dart-define=SIMULATED_POSITION=true'], join(root, 'apps', app));
   }
   const children = [], servers = []; let stopping = false;
   const stop = async code => {

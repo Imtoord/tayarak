@@ -34,6 +34,9 @@ jobs:
       - run: pnpm db:validate
       - name: Build
         run: pnpm build
+        env:
+          # A production portal build must name its API explicitly (next.config.mjs); CI builds against loopback.
+          TAYARAK_API_ORIGIN: http://127.0.0.1:3001
       - run: pnpm lint
       - name: Migrate isolated development DB for fail-closed finance guard tests
         run: pnpm db:migrate

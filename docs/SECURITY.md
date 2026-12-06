@@ -25,6 +25,11 @@ Phase 1 implements server-owned roles, explicit region/branch grants, object own
 - The dispatch worker no longer swallows failures in silence. It logs the event, the job ID and the error class: unexpected failures at `warn`, expected refusals and skipped candidates at `debug`.
 - Not done yet: shipping logs off the server, error tracking (GlitchTip), and logging from the portal and the phone apps. These are in F7.
 
+**Release builds name their API.** A release build may not fall back to this machine's address.
+- **Android:** a release build of either app (`flutter build apk|appbundle --release`) fails in Gradle (`preReleaseBuild`) unless `--dart-define=API_BASE_URL=` is an `https://` address that is not local and has no credentials. The shared package also refuses plain HTTP and local addresses at run time in release mode (`TayarakApi.validateBase`), which covers the web and iOS builds as well.
+- **Portal:** `next build` in production fails without `TAYARAK_API_ORIGIN`. CI passes a loopback origin, and the demo passes its own.
+- **Node:** `.nvmrc` and `engines` pin Node 22 or later. CI uses 22.
+
 Phase 2 catalog writes enforce branch/region scope and explicit administrative product approval. Unapproved products and pharmacy flows are blocked from customer cart/order creation. Cart ownership is derived exclusively from the authenticated identity. Server prices, inventory and versions are rechecked transactionally; client prices, roles and quote flags are rejected. Live order creation is closed unless Phase 3 adds validated quotes; the sandbox requires test environment, explicit flag and a dedicated test database. Snapshot immutability is enforced in PostgreSQL. Customer cancellation requests are whole-order, ownership-checked and cannot execute refunds or erase pickup/delivery history. See `PHASE2.md` for all boundaries.
 
 - Do not ship open admin endpoints; enforce authenticated role- and object-level authorization everywhere, with audit log for finance, suspension and price changes.
