@@ -37,6 +37,17 @@ x-api-environment: &api-environment
   IDENTITY_MFA_KEY: ${IDENTITY_MFA_KEY:?set IDENTITY_MFA_KEY}
   DB_POOL_SIZE: ${DB_POOL_SIZE:-10}
   LOG_LEVEL: ${LOG_LEVEL:-log}
+  # Off unless set in deploy/.env.prod (docs/production/LIVE_COD.md, docs/production/ROUTING.md).
+  ROUTES_PROVIDER: ${ROUTES_PROVIDER:-disabled}
+  LOGISTICS_DISPATCH_ENABLED: ${LOGISTICS_DISPATCH_ENABLED:-false}
+  DISPATCH_WORKER_ENABLED: ${DISPATCH_WORKER_ENABLED:-false}
+  CUSTOMER_STAFF_ONBOARDING: ${CUSTOMER_STAFF_ONBOARDING:-false}
+  SHOP_MFA_REQUIRED: ${SHOP_MFA_REQUIRED:-false}
+  LIVE_COD_REGIONS: ${LIVE_COD_REGIONS:-}
+  LIVE_COD_MAX_ORDER_PIASTERS: ${LIVE_COD_MAX_ORDER_PIASTERS:-}
+  LIVE_COD_MAX_OPEN_ORDERS: ${LIVE_COD_MAX_OPEN_ORDERS:-}
+  LIVE_COD_SHOP_ACCEPT_MINUTES: ${LIVE_COD_SHOP_ACCEPT_MINUTES:-}
+  LIVE_COD_WEEK_START: ${LIVE_COD_WEEK_START:-}
 
 services:
   postgres:
@@ -66,6 +77,7 @@ services:
       MIGRATOR_DB_PASSWORD: ${MIGRATOR_DB_PASSWORD:?set MIGRATOR_DB_PASSWORD}
       APP_DB_PASSWORD: ${APP_DB_PASSWORD:?set APP_DB_PASSWORD}
       BACKUP_DB_PASSWORD: ${BACKUP_DB_PASSWORD:?set BACKUP_DB_PASSWORD}
+      RETENTION_DB_PASSWORD: ${RETENTION_DB_PASSWORD:?set RETENTION_DB_PASSWORD}
     volumes:
       - ./db:/deploy/db:ro
     networks: [db]
@@ -90,6 +102,26 @@ services:
     stop_grace_period: 30s
     depends_on:
       db-roles: { condition: service_completed_successfully }
+    logging: *logging
+
+  # Deletes personal data past its retention period once a day (roadmap F8, docs/production/PRIVACY.md). Every period
+  # is the owner's decision; a missing one deletes nothing in that category.
+  retention:
+    image: tayarak-api:${TAYARAK_VERSION:-local}
+    <<: *hardening
+    command: ["sh", "-c", "while true; do node scripts/retention.mjs; sleep 86400; done"]
+    restart: unless-stopped
+    environment:
+      NODE_ENV: ${TAYARAK_ENVIRONMENT:-production}
+      DATABASE_URL: postgresql://tayarak_retention:${RETENTION_DB_PASSWORD:?set RETENTION_DB_PASSWORD}@postgres:5432/tayarak
+      RETENTION_RIDER_LOCATION_HOURS: ${RETENTION_RIDER_LOCATION_HOURS:-}
+      RETENTION_CHAT_DAYS: ${RETENTION_CHAT_DAYS:-}
+      RETENTION_SUPPORT_DAYS: ${RETENTION_SUPPORT_DAYS:-}
+      RETENTION_RECEIPTS_DAYS: ${RETENTION_RECEIPTS_DAYS:-}
+      RETENTION_CHALLENGES_DAYS: ${RETENTION_CHALLENGES_DAYS:-}
+    networks: [db]
+    depends_on:
+      db-grants: { condition: service_completed_successfully }
     logging: *logging
 
   # Restore the newest backup into a throw-away copy and report it (docs/production/runbooks/restore.md):
@@ -169,6 +201,7 @@ services:
       dockerfile: apps/admin/Dockerfile
       args:
         TAYARAK_API_ORIGIN: https://${API_DOMAIN:?set API_DOMAIN}
+        NEXT_PUBLIC_MAP_TILE_URL: ${MAP_TILE_URL:-}
     <<: *hardening
     # Next may write its cache; keep it in memory, like /tmp.
     tmpfs: ["/tmp", "/app/apps/admin/.next/cache"]

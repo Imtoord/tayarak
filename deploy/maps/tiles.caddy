@@ -1,0 +1,15 @@
+# Map tiles for the apps and the portal (roadmap F4e, docs/production/MAPS.md). Only raster tile paths are served.
+{$TILES_DOMAIN} {
+	import common
+	@tile path_regexp ^/styles/basic-preview/256/[0-9]+/[0-9]+/[0-9]+\.png$
+	handle @tile {
+		reverse_proxy tiles:8080 {
+			header_down Cache-Control "public, max-age=86400"
+			header_down -Access-Control-Allow-Origin
+		}
+		header Access-Control-Allow-Origin "https://{$PORTAL_DOMAIN}"
+	}
+	handle {
+		respond 404
+	}
+}

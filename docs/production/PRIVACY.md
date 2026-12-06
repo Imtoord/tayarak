@@ -1,0 +1,49 @@
+# Privacy, retention and deletion (roadmap F8)
+
+**Status:** the mechanisms are built. The periods and the legal text are the owner's decisions (D7) and need legal review. Nothing below is legal advice.
+
+## What is collected, and where it lives
+
+| Data | Who | Table | Kept until |
+|---|---|---|---|
+| Name, phone, password hash | everyone | `User` | Account deletion (F5e) replaces name and phone, scrambles the password, and keeps the ID as a pseudonym |
+| Saved addresses with coordinates | customers | `CustomerAddress` | Removed by the customer, or by account deletion |
+| Rider position | Riders, only while online | `Rider.latitude/longitude/locationAt` | `RETENTION_RIDER_LOCATION_HOURS` after it was taken (only when the Rider is offline); account deletion |
+| Orders, items, destination text and point | customers, shops, Riders | `Order`, `VendorOrder`, `OrderItem` | **Kept** (accounting). After account deletion they name only a pseudonymous ID |
+| Cash movements | Riders, shops, customers | `CashLedgerEntry`, acknowledgements, reversal requests | **Kept** (accounting; append-only) |
+| Chat | order participants | `ChatMessage`, `ChatRead`, `ChatNotice` | `RETENTION_CHAT_DAYS` after the order finished |
+| Support requests | customers, Riders | `SupportTicket`, `SupportMessage` | `RETENTION_SUPPORT_DAYS` after resolution |
+| Request receipts (idempotency) | everyone | `MutationReceipt` | `RETENTION_RECEIPTS_DAYS` |
+| Phone and setup codes (hashed) | everyone | `IdentityChallenge` | `RETENTION_CHALLENGES_DAYS`; phone-only requests already go after 7 days |
+| Sessions | everyone | `AuthSession` | Deleted as they end (F5d) |
+| Request limits (hashed keys) | everyone | `AttemptCounter` | Minutes (F5c) |
+| Crash reports (no personal data) | apps | `ClientErrorReport` | `CLIENT_ERROR_RETENTION_DAYS`, default 30 |
+| Audit log (who did what, no message text) | staff and users | `AuditLog` | **Kept** (accountability) |
+| Server logs (route patterns, no query strings, phones or tokens) | — | container logs | Rotated at 3 × 10 MB per service |
+| Backups | — | `backups` volume | `BACKUP_KEEP` base backups. Deleted data stays in older backups until they rotate out; restore runbook says to re-run deletion after a restore |
+
+## The daily purge
+
+- **Where it runs:** the `retention` service in `deploy/compose.prod.yml` runs `apps/api/scripts/retention.mjs` once a day.
+- **As whom:** the `tayarak_retention` login. `deploy/db/grants.sql` lets it delete only from the purge tables and clear only the Rider position columns. It cannot touch orders, the ledger or the audit log.
+- **What it prints:** counts only.
+- **Missing periods:** a period that is not set deletes nothing, and the run says so.
+- **Before using it:** run it once with `--dry-run`.
+
+## Deleting an account
+
+- **Where:**
+  - in the app: «حسابي» ← «امسح حسابي»;
+  - on the web: `/delete-account`, with phone and password.
+
+  Google Play needs both.
+- **Who:** customers and Riders. Shops and staff ask an administrator, who disables the account.
+- **When it is refused:** while an order is open, or while a Rider still holds cash or owes commission.
+- **What is removed and what stays:** see F5e in `docs/ACCOUNTS.md`.
+
+## Owner decisions still needed (D7)
+
+- **Retention periods:** a value for each `RETENTION_*` setting.
+- **Legal texts:** the controller's legal name and address, a contact email, and legal review of `/privacy` and `/terms` (drafts).
+- **Accounting retention:** how long orders and the ledger must be kept (accountant), after which they could be anonymised further.
+- **Rider location in backups:** whether the position should also be excluded from backups (it is cleared in the live database by the purge).
