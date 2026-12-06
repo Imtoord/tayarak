@@ -12,7 +12,8 @@
       "deepmerge-ts": "8.0.0",
       "effect": "3.22.1",
       "@nestjs/cli>glob": "14.0.6",
-      "glob@14.0.6>minimatch": "11.0.9"
+      "glob@14.0.6>minimatch": "11.0.10",
+      "terser-webpack-plugin>terser": "5.51.3"
     }
   },
   "scripts": {

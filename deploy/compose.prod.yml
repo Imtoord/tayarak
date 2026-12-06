@@ -1,0 +1,210 @@
+# Tayarak on one host: Caddy (HTTPS) → API and portal → PostgreSQL 18. See docs/production/DEPLOYMENT_PLAN.md.
+#
+#   cp deploy/.env.prod.example deploy/.env.prod   # fill it in; chmod 600; never commit it
+#   docker compose -f deploy/compose.prod.yml --env-file deploy/.env.prod up -d --build
+#
+# Start order, each step waiting for the previous one:
+#   postgres → db-roles (roles.sql + passwords) → migrate (check-migrations, then migrate deploy as the migrator)
+#   → db-grants (grants.sql) → api (as tayarak_app) → portal → caddy
+# Only Caddy publishes ports (80 and 443). PostgreSQL is on an internal network with no route out.
+# Nothing here enables sandbox features, real payments or the dispatch worker.
+
+name: tayarak
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "5"
+
+x-hardening: &hardening
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  tmpfs: ["/tmp"]
+
+x-database: &database
+  POSTGRES_DB: tayarak
+  POSTGRES_USER: ${POSTGRES_ADMIN_USER:?set POSTGRES_ADMIN_USER in deploy/.env.prod}
+  POSTGRES_PASSWORD: ${POSTGRES_ADMIN_PASSWORD:?set POSTGRES_ADMIN_PASSWORD}
+
+x-api-environment: &api-environment
+  NODE_ENV: ${TAYARAK_ENVIRONMENT:-production}
+  DATABASE_URL: postgresql://tayarak_app:${APP_DB_PASSWORD:?set APP_DB_PASSWORD}@postgres:5432/tayarak
+  CLIENT_ORIGINS: https://${PORTAL_DOMAIN:?set PORTAL_DOMAIN}
+  # Only Caddy can reach the API, and it replaces any X-Forwarded-For the caller sent: trust exactly one hop.
+  TRUST_PROXY: "1"
+  IDENTITY_MFA_KEY: ${IDENTITY_MFA_KEY:?set IDENTITY_MFA_KEY}
+  DB_POOL_SIZE: ${DB_POOL_SIZE:-10}
+  LOG_LEVEL: ${LOG_LEVEL:-log}
+
+services:
+  postgres:
+    image: postgres:18-bookworm@sha256:e742a2668255221388004f3a42b6150a2103f5054ab3a4a93ae9e4f01e551c35
+    restart: unless-stopped
+    environment: *database
+    # Only the backup login may replicate (deploy/db/pg_hba.conf). If the backup service stops, the server keeps at
+    # most 4 GB of unsent WAL for it, so a dead backup cannot fill the disk.
+    command: ["postgres", "-c", "hba_file=/etc/tayarak/pg_hba.conf", "-c", "max_slot_wal_keep_size=4GB"]
+    volumes:
+      - pgdata:/var/lib/postgresql
+      - ./db/pg_hba.conf:/etc/tayarak/pg_hba.conf:ro
+    networks: [db]
+    shm_size: 256mb
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d tayarak"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+    logging: *logging
+
+  db-roles:
+    image: postgres:18-bookworm@sha256:e742a2668255221388004f3a42b6150a2103f5054ab3a4a93ae9e4f01e551c35
+    command: ["sh", "/deploy/db/setup.sh", "roles"]
+    environment:
+      <<: *database
+      MIGRATOR_DB_PASSWORD: ${MIGRATOR_DB_PASSWORD:?set MIGRATOR_DB_PASSWORD}
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD:?set APP_DB_PASSWORD}
+      BACKUP_DB_PASSWORD: ${BACKUP_DB_PASSWORD:?set BACKUP_DB_PASSWORD}
+    volumes:
+      - ./db:/deploy/db:ro
+    networks: [db]
+    depends_on:
+      postgres: { condition: service_healthy }
+    restart: "no"
+    logging: *logging
+
+  # Continuous WAL streaming plus a daily base backup into the `backups` volume (deploy/backup/backup.sh).
+  backup:
+    image: postgres:18-bookworm@sha256:e742a2668255221388004f3a42b6150a2103f5054ab3a4a93ae9e4f01e551c35
+    command: ["sh", "/deploy/backup/backup.sh"]
+    restart: unless-stopped
+    environment:
+      BACKUP_DB_PASSWORD: ${BACKUP_DB_PASSWORD:?set BACKUP_DB_PASSWORD}
+      BACKUP_INTERVAL_HOURS: ${BACKUP_INTERVAL_HOURS:-24}
+      BACKUP_KEEP: ${BACKUP_KEEP:-7}
+    volumes:
+      - ./backup:/deploy/backup:ro
+      - backups:/backups
+    networks: [db]
+    stop_grace_period: 30s
+    depends_on:
+      db-roles: { condition: service_completed_successfully }
+    logging: *logging
+
+  # Restore the newest backup into a throw-away copy and report it (docs/production/runbooks/restore.md):
+  #   docker compose -f deploy/compose.prod.yml --env-file deploy/.env.prod --profile drill run --rm restore-drill
+  restore-drill:
+    image: postgres:18-bookworm@sha256:e742a2668255221388004f3a42b6150a2103f5054ab3a4a93ae9e4f01e551c35
+    profiles: [drill]
+    command: ["sh", "/deploy/backup/restore-drill.sh"]
+    environment:
+      POSTGRES_DB: tayarak
+      # Signs in to the restored copy through its local socket only (no password, no network).
+      POSTGRES_USER: ${POSTGRES_ADMIN_USER:?set POSTGRES_ADMIN_USER}
+      DRILL_EXPECT_SQL: ${DRILL_EXPECT_SQL:-}
+    volumes:
+      - ./backup:/deploy/backup:ro
+      - backups:/backups:ro
+    network_mode: none
+    restart: "no"
+    logging: *logging
+
+  migrate:
+    image: tayarak-api-migrate:${TAYARAK_VERSION:-local}
+    build: { context: .., dockerfile: apps/api/Dockerfile, target: migrate }
+    <<: *hardening
+    environment:
+      MIGRATION_DATABASE_URL: postgresql://tayarak_migrator:${MIGRATOR_DB_PASSWORD:?set MIGRATOR_DB_PASSWORD}@postgres:5432/tayarak
+    networks: [db]
+    depends_on:
+      db-roles: { condition: service_completed_successfully }
+    restart: "no"
+    logging: *logging
+
+  db-grants:
+    image: postgres:18-bookworm@sha256:e742a2668255221388004f3a42b6150a2103f5054ab3a4a93ae9e4f01e551c35
+    command: ["sh", "/deploy/db/setup.sh", "grants"]
+    environment:
+      POSTGRES_DB: tayarak
+      MIGRATOR_DB_PASSWORD: ${MIGRATOR_DB_PASSWORD:?set MIGRATOR_DB_PASSWORD}
+    volumes:
+      - ./db:/deploy/db:ro
+    networks: [db]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+    restart: "no"
+    logging: *logging
+
+  api:
+    image: tayarak-api:${TAYARAK_VERSION:-local}
+    build: { context: .., dockerfile: apps/api/Dockerfile, target: runtime }
+    <<: *hardening
+    restart: unless-stopped
+    environment: *api-environment
+    networks: [db, web]
+    depends_on:
+      db-grants: { condition: service_completed_successfully }
+    logging: *logging
+
+  # The dispatch worker stays off until roadmap phase F3 is accepted:
+  #   docker compose -f deploy/compose.prod.yml --env-file deploy/.env.prod --profile worker up -d worker
+  worker:
+    image: tayarak-api:${TAYARAK_VERSION:-local}
+    profiles: [worker]
+    <<: *hardening
+    restart: unless-stopped
+    environment:
+      <<: *api-environment
+      DISPATCH_WORKER_ENABLED: "true"
+    networks: [db]
+    depends_on:
+      db-grants: { condition: service_completed_successfully }
+    logging: *logging
+
+  portal:
+    image: tayarak-portal:${TAYARAK_VERSION:-local}
+    build:
+      context: ..
+      dockerfile: apps/admin/Dockerfile
+      args:
+        TAYARAK_API_ORIGIN: https://${API_DOMAIN:?set API_DOMAIN}
+    <<: *hardening
+    # Next may write its cache; keep it in memory, like /tmp.
+    tmpfs: ["/tmp", "/app/apps/admin/.next/cache"]
+    restart: unless-stopped
+    networks: [web]
+    logging: *logging
+
+  caddy:
+    image: caddy:2@sha256:4851e54a46b206517c574821bb5cc67f170d2156041e9fbc4c9193b45e84a75b
+    restart: unless-stopped
+    environment:
+      API_DOMAIN: ${API_DOMAIN:?set API_DOMAIN}
+      PORTAL_DOMAIN: ${PORTAL_DOMAIN:?set PORTAL_DOMAIN}
+      TLS_MODE: ${TLS_MODE:?set TLS_MODE (an email address for Let's Encrypt, or internal for a local rehearsal)}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    networks: [web]
+    depends_on:
+      api: { condition: service_healthy }
+      portal: { condition: service_healthy }
+    logging: *logging
+
+networks:
+  db:
+    internal: true
+  web: {}
+
+volumes:
+  pgdata:
+  # Same host as the database. Bind it to a separate disk if there is one, and copy it off-site (owner's account).
+  backups:
+  caddy_data:
+  caddy_config:

@@ -6,7 +6,8 @@ Phase F0, 5 December 2026. This is a design, not an approval. **No server, domai
 
 | Item | State | Evidence |
 |---|---|---|
-| Dockerfiles, `.dockerignore`, proxy config | None in the repository | glob found none |
+| Dockerfiles, `.dockerignore` | `apps/api/Dockerfile` (targets `runtime` and `migrate`), `apps/admin/Dockerfile` (Next standalone), root `.dockerignore`. Built, started and scanned by `.github/workflows/images.yml`; nothing is pushed or deployed | F7a |
+| Compose stack and proxy | `deploy/compose.prod.yml`, `deploy/Caddyfile`, `deploy/db/setup.sh`, `deploy/.env.prod.example`. Rehearsed in CI with HTTPS from Caddy's local CA; nothing is deployed | F7b |
 | `docker-compose.yml` | Local development only: PostgreSQL 16 and Redis 7 on 127.0.0.1; Redis unused | `docker-compose.yml`, grep of `apps/api/src` |
 | API process | `node dist/main.js`, binds `API_HOST` (default 127.0.0.1) and `API_PORT` (3001) | `apps/api/package.json`, `main.ts:20-21` |
 | Portal process | `next start --hostname 127.0.0.1 --port 3000`; no `output: 'standalone'` | `apps/admin/package.json:7-8`, `next.config.mjs` |
@@ -16,7 +17,9 @@ Phase F0, 5 December 2026. This is a design, not an approval. **No server, domai
 | Background work | Dispatch tick (`setInterval`, 5 s) inside the API process when `DISPATCH_WORKER_ENABLED=true`. GPS and quote retention also run in that tick | `dispatch.ts:39-45,298-299` |
 | Files on disk | None: product images are stored in PostgreSQL | `images.ts:47` |
 | CI | GitHub Actions: API build, lint and tests against PostgreSQL 18; Flutter format, analyze, test, **web** build. No Android build, no deploy job | `.github/workflows/*.yml` |
-| Backups, monitoring, alerts | None | — |
+| Backups | `backup` service: continuous WAL streaming (`pg_receivewal`, replication slot, synchronous flush) plus a daily base backup, 7 kept, on the same host. Restore drill in CI proves WAL replay. **No off-site copy yet** (owner's storage account) | F7c, `runbooks/restore.md` |
+| Monitoring, alerts | None | — |
+| CI security checks | `security.yml`: gitleaks on new commits (blocking, redacted); `pnpm audit --prod` at high (blocking); full `pnpm audit` and OSV-Scanner over pnpm and Dart lock files (reported, not blocking yet); weekly re-run. Trivy on images (`images.yml`). Dependabot update PRs, grouped. Every action pinned to a commit SHA. **No CodeQL:** a private repository needs paid GitHub Advanced Security | F7d |
 
 ## Target topology for the pilot (lowest cost)
 
@@ -81,7 +84,32 @@ Keep `api` at **one replica** until the shared rate limits (SEC-06) and the disp
    - Grants: no TRUNCATE, DDL or DELETE on evidence and ledger tables for the application role.
    - A retention role.
    - A CI test that applies it to a scratch database and proves the denials (SEC-01).
-7. **Runbooks** in `docs/production/runbooks/`: deploy, roll back, restore, rotate a secret, revoke all sessions, disable a region, incident checklist.
+7. **Runbooks** in [`docs/production/runbooks/`](runbooks/README.md): deploy, roll back, restore, rotate a secret, revoke all sessions, disable a region, incident checklist (F7c).
+
+## Running the stack (F7b)
+
+`deploy/compose.prod.yml` starts, in order, each step waiting for the one before:
+
+1. `postgres` (PostgreSQL 18, internal network only, no published port).
+2. `db-roles`: `roles.sql` as the administrator, then the `tayarak_migrator` and `tayarak_app` passwords from the env file. psql reads them with `\getenv`, so they are never on a command line, and the session turns statement logging off.
+3. `migrate`: `check-migrations` (stops on a changed history), then `prisma migrate deploy` as `tayarak_migrator`.
+4. `db-grants`: `grants.sql` as `tayarak_migrator`.
+5. `api` as `tayarak_app`, `NODE_ENV=production`, `TRUST_PROXY=1`. Production refuses to start with any other kind of login.
+6. `portal`, then `caddy`: the only service that publishes ports (80, 443). `/api/*` on both sites goes straight to the API; HTTP redirects to HTTPS.
+
+The application containers are read-only, drop all Linux capabilities and cannot gain new privileges. Docker rotates the logs (5 × 10 MB per container). The dispatch `worker` is behind the `worker` profile and does not start until phase F3 is accepted. Starting the stack again is safe: roles, migrations and grants run again and change nothing.
+
+Local rehearsal (any machine with Docker; CI does exactly this in `.github/workflows/images.yml`):
+
+```sh
+cp deploy/.env.prod.example deploy/.env.prod     # set TLS_MODE=internal, *.example.test names, random hex passwords
+chmod 600 deploy/.env.prod
+docker compose -f deploy/compose.prod.yml --env-file deploy/.env.prod up -d --build
+docker compose -f deploy/compose.prod.yml --env-file deploy/.env.prod cp caddy:/data/caddy/pki/authorities/local/root.crt ca.crt
+curl --cacert ca.crt --resolve api.example.test:443:127.0.0.1 https://api.example.test/api/ready
+```
+
+Not in the official Caddy image, so not configured: per-address request limits at the proxy. The API's own sign-in limits apply, and count the real caller address. Adding a rate-limit plugin means building Caddy with third-party code; that needs a review first.
 
 ## Environment configuration (production)
 

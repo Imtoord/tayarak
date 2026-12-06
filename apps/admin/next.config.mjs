@@ -1,4 +1,5 @@
 /** @type {import('next').NextConfig} */
+import { fileURLToPath } from 'node:url';
 import { staticSecurityHeaders } from './src/security-headers.mjs';
 
 // A production build bakes the API address into its routes, so it must be given, never defaulted to this machine.
@@ -10,6 +11,8 @@ if (apiUrl.origin !== apiOrigin || apiUrl.username || apiUrl.password || (apiUrl
 const nextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
+  // The container image (apps/admin/Dockerfile) asks for a self-contained server; the demo keeps `next start`.
+  ...(process.env.NEXT_OUTPUT_STANDALONE === 'true' ? { output: 'standalone', outputFileTracingRoot: fileURLToPath(new URL('../..', import.meta.url)) } : {}),
   async headers() { return [{ source: '/:path*', headers: staticSecurityHeaders }]; },
   async rewrites() { return [{ source: '/api/:path*', destination: `${apiOrigin}/api/:path*` }]; },
 };

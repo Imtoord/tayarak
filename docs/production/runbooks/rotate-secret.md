@@ -1,0 +1,12 @@
+# Rotate a secret
+
+Generate every new value with `openssl rand -hex 32` (passwords) and keep it only in `deploy/.env.prod` (mode 600) and the owner's offline store.
+
+| Secret | Steps | Effect |
+|---|---|---|
+| `APP_DB_PASSWORD`, `MIGRATOR_DB_PASSWORD`, `BACKUP_DB_PASSWORD` | Edit `deploy/.env.prod`, then `$compose up -d`. `db-roles` sets the new passwords before the API and backup restart | A few seconds of API restart |
+| `POSTGRES_ADMIN_PASSWORD` | `$compose exec -T postgres psql -U tayarak_admin -d tayarak -c '\password tayarak_admin'`, then update `deploy/.env.prod` | None |
+| `IDENTITY_MFA_KEY` | **Not a simple swap.** Two-step secrets are encrypted with it, so a new key makes every staff member enrol two-step sign-in again. Only rotate if it leaked: set the new key, restart `api`, then reset each staff member's two-step enrolment | Staff re-enrol |
+| TLS certificates | Automatic (Caddy). To force renewal, stop `caddy`, delete its `caddy_data` volume, start it again | Brief HTTPS outage |
+
+After any leak, also [revoke-sessions.md](revoke-sessions.md).

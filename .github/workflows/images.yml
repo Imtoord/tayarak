@@ -1,0 +1,169 @@
+name: Container images
+# Builds the API and portal images, proves they start, and scans them. Nothing is pushed to a registry and nothing
+# is deployed. Runs only when something that goes into an image changes, to keep Actions minutes low.
+on:
+  pull_request:
+    paths:
+      - 'apps/api/**'
+      - 'apps/admin/**'
+      - 'package.json'
+      - 'pnpm-lock.yaml'
+      - 'pnpm-workspace.yaml'
+      - '.dockerignore'
+      - 'deploy/**'
+      - '.github/workflows/images.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'apps/api/**'
+      - 'apps/admin/**'
+      - 'package.json'
+      - 'pnpm-lock.yaml'
+      - 'pnpm-workspace.yaml'
+      - '.dockerignore'
+      - 'deploy/**'
+      - '.github/workflows/images.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+env:
+  POSTGRES_IMAGE: postgres:18-bookworm@sha256:e742a2668255221388004f3a42b6150a2103f5054ab3a4a93ae9e4f01e551c35
+  TRIVY_VERSION: 0.76.2
+  TRIVY_SHA256: bc0fc726e017b8927a62b2d3531d7a84ee01769daf5c99ed866dced54089fdbf
+jobs:
+  images:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Build the API, migration and portal images
+        run: |
+          docker build -f apps/api/Dockerfile --target runtime -t tayarak-api:ci .
+          docker build -f apps/api/Dockerfile --target migrate -t tayarak-api-migrate:ci .
+          docker build -f apps/admin/Dockerfile --build-arg TAYARAK_API_ORIGIN=https://api.example.test -t tayarak-portal:ci .
+          docker image ls --format '{{.Repository}}:{{.Tag}} {{.Size}}' | grep tayarak
+      - name: Images run as a non-root user and carry no environment files
+        run: |
+          for image in tayarak-api:ci tayarak-portal:ci; do
+            uid=$(docker run --rm --entrypoint id "$image" -u)
+            test "$uid" != 0 || { echo "$image runs as root"; exit 1; }
+            found=$(docker run --rm --entrypoint sh "$image" -c 'find / -xdev -name ".env*" -not -name ".env.example" 2>/dev/null; true')
+            test -z "$found" || { echo "$image contains: $found"; exit 1; }
+            echo "$image: uid $uid, no .env files"
+          done
+      - name: Migrate a fresh database and start the API from its image
+        run: |
+          docker network create tayarak-ci
+          docker run -d --name db --network tayarak-ci -e POSTGRES_PASSWORD=ci_only_password -e POSTGRES_DB=tayarak "$POSTGRES_IMAGE"
+          for i in $(seq 1 30); do docker exec db pg_isready -U postgres -d tayarak && break; sleep 2; done
+          url=postgresql://postgres:ci_only_password@db:5432/tayarak
+          docker run --rm --network tayarak-ci -e MIGRATION_DATABASE_URL=$url tayarak-api-migrate:ci
+          # Production refuses this login: it is a superuser and owns the tables (deploy/db/roles.sql fixes that).
+          if docker run --rm --network tayarak-ci -e NODE_ENV=production -e DATABASE_URL=$url \
+              -e IDENTITY_MFA_KEY=$(openssl rand -hex 32) -e CLIENT_ORIGINS=https://portal.example.test tayarak-api:ci > refused.log 2>&1; then
+            echo "The API started in production as a superuser"; exit 1
+          fi
+          grep -q "superuser" refused.log || { cat refused.log; exit 1; }
+          echo "Production refused the superuser login, as expected"
+          docker run -d --name api --network tayarak-ci -p 127.0.0.1:3001:3001 -e NODE_ENV=development -e DATABASE_URL=$url \
+            -e IDENTITY_MFA_KEY=$(openssl rand -hex 32) tayarak-api:ci
+          for i in $(seq 1 30); do curl -fsS http://127.0.0.1:3001/api/ready && break; sleep 2; done
+          curl -fsS http://127.0.0.1:3001/api/ready
+          test "$(docker inspect -f '{{.State.Health.Status}}' api)" != unhealthy
+      - name: Start the portal from its image
+        run: |
+          docker run -d --name portal -p 127.0.0.1:3000:3000 tayarak-portal:ci
+          for i in $(seq 1 30); do curl -fsS -o /dev/null http://127.0.0.1:3000/ && break; sleep 2; done
+          curl -fsS -D headers.txt -o page.html http://127.0.0.1:3000/
+          grep -qi '^content-security-policy:.*nonce-' headers.txt
+          script=$(grep -o '/_next/static/[^"]*\.js' page.html | head -1)
+          curl -fsS -o /dev/null "http://127.0.0.1:3000$script"
+          curl -fsS -o /dev/null http://127.0.0.1:3000/vendor/maplibre/maplibre-gl-worker.mjs
+          echo "Portal page, nonce policy, built script and map worker served"
+      - name: Container logs
+        if: always()
+        run: |
+          docker logs api 2>&1 | tail -n 40 || true
+          docker logs portal 2>&1 | tail -n 20 || true
+          docker rm -f api portal db > /dev/null 2>&1 || true
+      - name: Rehearse the production stack with HTTPS from a local certificate authority
+        run: |
+          # Throw-away settings for this run only. TAYARAK_VERSION=ci reuses the images built above.
+          cat > deploy/.env.prod <<EOF
+          API_DOMAIN=api.example.test
+          PORTAL_DOMAIN=portal.example.test
+          TLS_MODE=internal
+          POSTGRES_ADMIN_USER=tayarak_admin
+          POSTGRES_ADMIN_PASSWORD=$(openssl rand -hex 24)
+          MIGRATOR_DB_PASSWORD=$(openssl rand -hex 24)
+          APP_DB_PASSWORD=$(openssl rand -hex 24)
+          BACKUP_DB_PASSWORD=$(openssl rand -hex 24)
+          IDENTITY_MFA_KEY=$(openssl rand -hex 32)
+          TAYARAK_VERSION=ci
+          EOF
+          chmod 600 deploy/.env.prod
+          compose="docker compose -f deploy/compose.prod.yml --env-file deploy/.env.prod"
+          $compose config --quiet
+          $compose up -d
+          for i in $(seq 1 60); do $compose cp caddy:/data/caddy/pki/authorities/local/root.crt ca.crt 2>/dev/null && break; sleep 2; done
+          api="curl -fsS --cacert ca.crt --resolve api.example.test:443:127.0.0.1"
+          portal="curl -fsS --cacert ca.crt --resolve portal.example.test:443:127.0.0.1"
+          for i in $(seq 1 30); do $api https://api.example.test/api/ready && break; sleep 2; done
+          echo
+          $api -D api-headers.txt -o /dev/null https://api.example.test/api/ready
+          grep -qi '^strict-transport-security: max-age=31536000' api-headers.txt
+          if grep -qi '^server:' api-headers.txt; then echo 'Server header present'; exit 1; fi
+          test "$(curl -s -o /dev/null -w '%{http_code}' --cacert ca.crt --resolve api.example.test:443:127.0.0.1 https://api.example.test/)" = 404
+          test "$(curl -s -o /dev/null -w '%{http_code}' --resolve api.example.test:80:127.0.0.1 http://api.example.test/api/health)" = 308
+          $portal -D portal-headers.txt -o /dev/null https://portal.example.test/
+          grep -qi '^content-security-policy:.*nonce-' portal-headers.txt
+          $portal https://portal.example.test/api/health
+          echo
+          # The API runs in production mode as tayarak_app (production refuses any other kind of login).
+          test "$($compose exec -T api node -p process.env.NODE_ENV)" = production
+          logins=$($compose exec -T postgres psql -U tayarak_admin -d tayarak -Atc "SELECT string_agg(DISTINCT usename, ',') FROM pg_stat_activity WHERE datname = 'tayarak' AND usename <> 'tayarak_admin'")
+          test "$logins" = tayarak_app || { echo "API logins: $logins"; exit 1; }
+          # Only Caddy publishes ports.
+          published=$(docker ps --filter label=com.docker.compose.project=tayarak --format '{{.Names}} {{.Ports}}' | grep -- '->' | cut -d' ' -f1 | sort -u)
+          test "$published" = tayarak-caddy-1 || { echo "published: $published"; exit 1; }
+          # A second start is safe: roles, migrations and grants run again and change nothing.
+          $compose up -d
+          for i in $(seq 1 30); do $api -o /dev/null https://api.example.test/api/ready && break; sleep 2; done
+          # The second migration check found every migration already applied and nothing pending.
+          $compose logs migrate | grep -q '^.*pending: 0$'
+          echo "Stack rehearsal passed"
+      - name: Back up, change the data, then restore into a throw-away copy (timed drill)
+        run: |
+          compose="docker compose -f deploy/compose.prod.yml --env-file deploy/.env.prod"
+          for i in $(seq 1 60); do $compose exec -T backup sh -c 'ls /backups/base/*Z/base.tar.gz' 2>/dev/null && break; sleep 3; done
+          $compose logs backup | grep base_backup.done
+          # The on-demand backup a release takes first (runbooks/deploy.md).
+          $compose exec -T -u postgres backup sh /deploy/backup/backup.sh now | grep base_backup.done
+          # A change made after the base backup: only the streamed WAL can bring it back.
+          psql="$compose exec -T postgres psql -U tayarak_admin -d tayarak -X -At -v ON_ERROR_STOP=1"
+          $psql -c "CREATE SCHEMA drill" -c "CREATE TABLE drill.marker (v text)" -c "INSERT INTO drill.marker VALUES ('after the base backup')"
+          lsn=$($psql -c "SELECT pg_current_wal_insert_lsn()")
+          for i in $(seq 1 30); do
+            test "$($psql -c "SELECT coalesce(bool_or(flush_lsn >= '$lsn'), false) FROM pg_stat_replication WHERE usename = 'tayarak_backup' AND application_name = 'pg_receivewal'")" = t && break; sleep 1
+          done
+          DRILL_EXPECT_SQL="SELECT EXISTS (SELECT 1 FROM drill.marker WHERE v = 'after the base backup')"             $compose --profile drill run --rm restore-drill | tee drill.log
+          grep -q restore_drill.expectation_met drill.log
+          echo "Restore drill passed"
+      - name: Stack logs
+        if: always()
+        run: |
+          docker compose -f deploy/compose.prod.yml --env-file deploy/.env.prod ps -a || true
+          docker compose -f deploy/compose.prod.yml --env-file deploy/.env.prod logs --no-color --tail 40 || true
+          docker compose -f deploy/compose.prod.yml --env-file deploy/.env.prod down -v || true
+          rm -f deploy/.env.prod
+      - name: Install Trivy (pinned release, checksum verified)
+        run: |
+          curl -fsSL -o trivy.tar.gz "https://github.com/aquasecurity/trivy/releases/download/v${TRIVY_VERSION}/trivy_${TRIVY_VERSION}_Linux-64bit.tar.gz"
+          echo "${TRIVY_SHA256}  trivy.tar.gz" | sha256sum -c -
+          tar -xzf trivy.tar.gz trivy && ./trivy --version
+      - name: Scan the images (fail on fixable critical vulnerabilities)
+        run: |
+          for image in tayarak-api:ci tayarak-portal:ci; do
+            ./trivy image --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed --no-progress "$image"
+            ./trivy image --scanners vuln --severity CRITICAL --ignore-unfixed --exit-code 1 --quiet "$image"
+          done
