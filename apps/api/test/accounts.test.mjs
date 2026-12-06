@@ -35,6 +35,8 @@ describe('Accounts, phone codes, recovery and two-step sign-in', { concurrency: 
     L = await openRecoveryLab({ vendors: 2 }); S = await import('../dist/identity/secrets.js'); P = await import('../dist/identity/password.js');
     L.app.set('trust proxy', 'loopback'); base = await L.app.getUrl();
     other = await L.db.region.create({ data: { slug: 'accounts-' + randomUUID(), name: 'Synthetic other region' } });
+    // Earlier runs on this test database may have used up the shared SMS limits; they are counted per hour and per day.
+    await L.db.attemptCounter.deleteMany({ where: { scope: { startsWith: 'sms:' } } });
   }, { timeout: 180_000 });
   after(async () => { await L?.close(); for (const name of names) if (saved[name] === undefined) delete process.env[name]; else process.env[name] = saved[name]; });
 
@@ -123,6 +125,97 @@ describe('Accounts, phone codes, recovery and two-step sign-in', { concurrency: 
       const before = process.env[name]; process.env[name] = value;
       try { const r = await call('auth/sign-up/code', { phone: newPhone() }); assert.equal(r.status, 503, name); assert.equal(r.body.simulatedCode, undefined); } finally { process.env[name] = before; }
     }
+  });
+
+  it('keeps five sessions per account, signs staff out after 30 idle minutes, and purges expired sessions', async () => {
+    const me = token => call('auth/me', undefined, { method: 'GET', token });
+    const customer = await signUp(), tokens = [customer.token];
+    for (let i = 0; i < 5; i++) tokens.push((await yes(login(customer.phone, customer.password))).accessToken);
+    const id = (await row(customer.phone)).id;
+    assert.equal(await L.db.authSession.count({ where: { userId: id } }), 5, 'the sixth sign-in ends the oldest session');
+    assert.equal((await me(tokens[0])).status, 401); for (const token of tokens.slice(1)) await yes(me(token));
+
+    // A customer is not timed out for being idle; staff are, and their session row is removed.
+    const idle = () => new Date(Date.now() - 31 * 60_000);
+    await L.db.authSession.updateMany({ where: { userId: id }, data: { lastSeenAt: idle() } });
+    await yes(me(tokens[5])); const seen = await L.db.authSession.findFirst({ where: { userId: id }, orderBy: { lastSeenAt: 'desc' } });
+    assert.ok(Date.now() - seen.lastSeenAt.getTime() < 60_000, 'a request moves lastSeenAt forward');
+    const support = await person('SUPPORT'); await yes(me(support.token));
+    await L.db.authSession.updateMany({ where: { userId: support.id }, data: { lastSeenAt: new Date(Date.now() - 29 * 60_000) } }); await yes(me(support.token));
+    await L.db.authSession.updateMany({ where: { userId: support.id }, data: { lastSeenAt: idle() } });
+    assert.equal((await me(support.token)).status, 401); assert.equal(await L.db.authSession.count({ where: { tokenHash: P.hashToken(support.token) } }), 0, 'the idle session row is removed');
+    assert.equal((await me(support.token)).status, 401, 'and stays signed out');
+
+    // Any sign-in removes expired sessions of every account.
+    await L.db.authSession.updateMany({ where: { userId: id }, data: { expiresAt: new Date(Date.now() - 1000) } });
+    await yes(login(support.phone, support.password));
+    assert.equal(await L.db.authSession.count({ where: { userId: id } }), 0);
+    assert.equal(await L.db.authSession.count({ where: { expiresAt: { lte: new Date() } } }), 0);
+  });
+
+  it('lets the phone apps stay signed in with a refresh token that changes on every use and ends the session if reused', async () => {
+    const me = token => call('auth/me', undefined, { method: 'GET', token }), refresh = refreshToken => call('auth/refresh', { refreshToken });
+    const customer = await signUp(), id = (await row(customer.phone)).id;
+    assert.equal((await call('auth/login', { phone: customer.phone, password: customer.password, keepSignedIn: 'yes' })).status, 400);
+    const first = await yes(call('auth/login', { phone: customer.phone, password: customer.password, keepSignedIn: true }));
+    const minutes = at => (new Date(at).getTime() - Date.now()) / 60_000;
+    assert.ok(minutes(first.expiresAt) > 14 && minutes(first.expiresAt) <= 15, 'a 15-minute access token');
+    assert.ok(minutes(first.refreshExpiresAt) > 30 * 24 * 60 - 2, 'a 30-day refresh token');
+    await yes(me(first.accessToken));
+    const plain = await yes(login(customer.phone, customer.password)); assert.equal(plain.refreshToken, undefined, 'only when asked');
+    const support = await person('SUPPORT'), staff = await yes(call('auth/login', { phone: support.phone, password: support.password, keepSignedIn: true }));
+    assert.equal(staff.refreshToken, undefined, 'never for staff'); assert.ok(minutes(staff.expiresAt) > 7 * 60);
+
+    // Each use swaps both tokens; the old access token stops working.
+    const second = await yes(refresh(first.refreshToken));
+    assert.notEqual(second.refreshToken, first.refreshToken); assert.equal((await me(first.accessToken)).status, 401); await yes(me(second.accessToken));
+    const third = await yes(refresh(second.refreshToken));
+    // A reused refresh token means a copy exists somewhere: the whole session ends.
+    assert.equal((await refresh(second.refreshToken)).status, 401);
+    assert.equal((await me(third.accessToken)).status, 401); assert.equal((await refresh(third.refreshToken)).status, 401);
+    assert.equal(await L.db.auditLog.count({ where: { actorId: id, action: 'AUTH_REFRESH_REUSED' } }), 1);
+    const stored = JSON.stringify(await L.db.authSession.findMany({ where: { userId: id } }));
+    assert.ok(![first, second, third].some(t => stored.includes(t.refreshToken) || stored.includes(t.accessToken)), 'only hashes are stored');
+
+    // An expired access token with a live refresh token survives the sign-in purge and can be renewed.
+    const kept = await yes(call('auth/login', { phone: customer.phone, password: customer.password, keepSignedIn: true }));
+    await L.db.authSession.updateMany({ where: { tokenHash: P.hashToken(kept.accessToken) }, data: { expiresAt: new Date(Date.now() - 1000) } });
+    assert.equal((await me(kept.accessToken)).status, 401); await yes(login(support.phone, support.password));
+    const renewed = await yes(refresh(kept.refreshToken)); await yes(me(renewed.accessToken));
+    // Not after the refresh token's end, not for a disabled account, and not for garbage.
+    await L.db.authSession.updateMany({ where: { refreshHash: P.hashToken(renewed.refreshToken) }, data: { refreshExpiresAt: new Date(Date.now() - 1000) } });
+    assert.equal((await refresh(renewed.refreshToken)).status, 401);
+    const last = await yes(call('auth/login', { phone: customer.phone, password: customer.password, keepSignedIn: true }));
+    await L.db.user.update({ where: { id }, data: { isActive: false } });
+    try { assert.equal((await refresh(last.refreshToken)).status, 401); } finally { await L.db.user.update({ where: { id }, data: { isActive: true } }); }
+    for (const bad of ['short', 42, null]) assert.equal((await refresh(bad)).status, 401);
+    assert.equal((await call('auth/refresh', { refreshToken: last.refreshToken, extra: 1 })).status, 400);
+  });
+
+  it('guards against SMS pumping: Egyptian mobiles only, per address, per number block and a daily cap, all shared in PostgreSQL', async () => {
+    for (const foreign of ['+447700900123', '+2021234567', '+20212345678901']) assert.equal((await call('auth/sign-up/code', { phone: foreign })).status, 400, foreign);
+    // Ten numbers from one block of 10,000, each from its own address: the eleventh is refused, and other blocks are not.
+    const block = '+2010' + String(randomBytes(3).readUIntBE(0, 3) % 1e4).padStart(4, '0'), inBlock = n => block + String(n).padStart(4, '0');
+    for (let n = 0; n < 10; n++) await yes(call('auth/sign-up/code', { phone: inBlock(n) }));
+    assert.equal((await call('auth/sign-up/code', { phone: inBlock(10) })).status, 429);
+    await yes(call('auth/sign-up/code', { phone: newPhone() }));
+    // Ten codes from one address, each to another block: the eleventh is refused.
+    const ip = '198.51.100.' + (20 + Number(randomBytes(1)[0] % 200));
+    for (let n = 0; n < 10; n++) await yes(call('auth/recovery/code', { phone: newPhone() }, { ip }));
+    assert.equal((await call('auth/recovery/code', { phone: newPhone() }, { ip })).status, 429);
+    // Counters hold hashes only.
+    const rows = JSON.stringify(await L.db.attemptCounter.findMany({ where: { scope: { startsWith: 'sms:' } } }));
+    assert.ok(!rows.includes(block) && !rows.includes(ip));
+    // The daily cap for the whole service, and a broken setting turns sending off rather than lifting the cap.
+    const before = process.env.SMS_DAILY_LIMIT;
+    try {
+      const used = (await L.db.attemptCounter.findMany({ where: { scope: 'sms:all' } }))[0]?.count ?? 0;
+      process.env.SMS_DAILY_LIMIT = String(used + 2);
+      await yes(call('auth/sign-up/code', { phone: newPhone() })); await yes(call('auth/sign-up/code', { phone: newPhone() }));
+      const paused = await call('auth/sign-up/code', { phone: newPhone() }); assert.equal(paused.status, 503); assert.equal(paused.body.simulatedCode, undefined);
+      for (const broken of ['0', 'abc', '1e3', '-5', '99999999']) { process.env.SMS_DAILY_LIMIT = broken; assert.equal((await call('auth/sign-up/code', { phone: newPhone() })).status, 503, broken); }
+    } finally { if (before === undefined) delete process.env.SMS_DAILY_LIMIT; else process.env.SMS_DAILY_LIMIT = before; await L.db.attemptCounter.deleteMany({ where: { scope: 'sms:all' } }); }
+    assert.equal((await yes(call('auth/sign-up/code', { phone: newPhone() }))).delivery, 'SIMULATED');
   });
 
   it('recovers a password, ends every session, and refuses staff and unknown phones', async () => {

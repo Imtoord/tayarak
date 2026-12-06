@@ -5,6 +5,7 @@ import { PrismaService } from '../database/prisma.service';
 import { object, password, phone, text } from '../validation';
 import { AttemptLimit, AuthRequest, FirstStep, IdentityService, isStaff, mfaRequired, Public } from './identity';
 import { hashPassword, hashToken, verifyPassword } from './password';
+import { smsAllowance, smsReachable, smsSender } from './sms';
 import { base32, codeHash, matchTotp, normalCode, sameHash, seal, smsCode, spokenCode, ticket, unseal } from './secrets';
 
 type Db = Prisma.TransactionClient;
@@ -15,15 +16,11 @@ const invalidCode = () => new BadRequestException('Invalid or expired code');
 const invalidTicket = () => new BadRequestException('This step expired; start again');
 const phoneTaken = (error: unknown) => error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002' ? new ConflictException('This phone already has an account') : error;
 
-/** No SMS provider is contracted. The simulator returns the code in its own answer, so it must never run outside the local test database. */
-export function simulatedSms(): boolean {
-  try { return process.env.IDENTITY_SANDBOX_SMS_ENABLED === 'true' && process.env.NODE_ENV === 'test' && new URL(process.env.DATABASE_URL ?? '').pathname.endsWith('_test'); } catch { return false; }
-}
 const ticketValue = (value: unknown): string => { if (typeof value !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(value)) throw invalidTicket(); return value; };
 
 @Injectable()
 export class AccountService {
-  private readonly attempts = new AttemptLimit(20, 'Too many attempts');
+  private readonly attempts = new AttemptLimit('account', 20, 'Too many attempts');
   constructor(private readonly db: PrismaService, private readonly identity: IdentityService) {}
   private audit(tx: Db, actorId: string, action: string) { return tx.auditLog.create({ data: { actorId, action, entityKind: 'User', entityId: actorId } }); }
   private async challenge(tx: Db, data: { purpose: IdentityPurpose; phone: string; userId?: string; expiresAt: Date; createdAt: Date }, code: string) {
@@ -35,9 +32,12 @@ export class AccountService {
 
   /** The answer is the same whether or not the phone has an account. */
   async sendCode(purpose: Sms, rawPhone: unknown, ip: string, userId?: string) {
-    this.attempts.hit(ip);
+    await this.attempts.hit(this.db, ip);
     const number = phone(rawPhone);
-    if (!simulatedSms()) throw new ServiceUnavailableException('Phone messages are not enabled');
+    const sender = smsSender();
+    if (!sender) throw new ServiceUnavailableException('Phone messages are not enabled');
+    if (!smsReachable(number)) throw new BadRequestException('Codes go to Egyptian mobile numbers only');
+    await smsAllowance(this.db, number, ip);
     const code = smsCode(), now = new Date(), expiresAt = new Date(now.getTime() + 5 * minute);
     // Phones that only asked for a code are not kept.
     await this.db.identityChallenge.deleteMany({ where: { createdAt: { lt: new Date(now.getTime() - 7 * 24 * 60 * minute) } } });
@@ -48,10 +48,12 @@ export class AccountService {
       await tx.identityChallenge.updateMany({ where: { phone: number, purpose, consumedAt: null }, data: { consumedAt: now } });
       return this.challenge(tx, { purpose, phone: number, userId, expiresAt, createdAt: now }, code);
     });
-    return { challengeId, expiresAt, resendAt: new Date(now.getTime() + minute), delivery: 'SIMULATED', simulatedCode: code };
+    await sender.send(number, `كود طيارك: ${code}. ماتقولهوش لحد.`);
+    // Only the simulator, which runs only against the local test database, puts the code in the answer.
+    return { challengeId, expiresAt, resendAt: new Date(now.getTime() + minute), delivery: sender.delivery, ...(sender.delivery === 'SIMULATED' ? { simulatedCode: code } : {}) };
   }
   async verifyCode(body: unknown, ip: string) {
-    this.attempts.hit(ip);
+    await this.attempts.hit(this.db, ip);
     const input = object(body, ['challengeId', 'code']), id = text(input.challengeId, 'challengeId', 64), code = text(input.code, 'code', 12);
     const value = ticket(), expiresAt = new Date(Date.now() + 15 * minute);
     // A wrong guess must stay counted, so it is committed rather than thrown inside the transaction.
@@ -79,7 +81,7 @@ export class AccountService {
 
   /** Only a customer account can be made this way. Every other role is created by staff. */
   async signUp(body: unknown, ip: string) {
-    this.attempts.hit(ip);
+    await this.attempts.hit(this.db, ip);
     const input = object(body, ['ticket', 'displayName', 'password']), value = ticketValue(input.ticket), displayName = text(input.displayName, 'displayName', 80), passwordHash = await hashPassword(password(input.password));
     try {
       return await this.identity.transaction(async tx => {
@@ -91,7 +93,7 @@ export class AccountService {
   }
   /** Staff cannot recover by phone alone: an administrator verifies them and gives a new setup code. */
   async recover(body: unknown, ip: string) {
-    this.attempts.hit(ip);
+    await this.attempts.hit(this.db, ip);
     const input = object(body, ['ticket', 'password']), value = ticketValue(input.ticket), passwordHash = await hashPassword(password(input.password));
     await this.identity.transaction(async tx => {
       const number = await this.useTicket(tx, value, 'RECOVER');
@@ -103,7 +105,7 @@ export class AccountService {
   }
   /** First password of an account made by staff, or a new one after staff verified the person. */
   async activate(body: unknown, ip: string) {
-    this.attempts.hit(ip);
+    await this.attempts.hit(this.db, ip);
     const input = object(body, ['phone', 'code', 'password']), number = phone(input.phone), code = text(input.code, 'code', 20), passwordHash = await hashPassword(password(input.password));
     const ok = await this.identity.transaction(async tx => {
       const found = await tx.identityChallenge.findFirst({ where: { purpose: 'SETUP', phone: number, consumedAt: null, expiresAt: { gt: new Date() }, user: { phone: number, isActive: true } }, orderBy: { createdAt: 'desc' } });
@@ -137,7 +139,7 @@ export class AccountService {
   private appRole(role: UserRole) { return role === 'CUSTOMER' || role === 'RIDER'; }
   /** Proves that the person at the screen owns the account, not only an open session. */
   private async owner(req: AuthRequest, raw: unknown) {
-    this.attempts.hit(req.principal.id);
+    await this.attempts.hit(this.db, req.principal.id);
     const secret = password(raw), user = await this.db.user.findUniqueOrThrow({ where: { id: req.principal.id } });
     if (!await verifyPassword(secret, user.passwordHash)) throw new BadRequestException('The current password is wrong');
     return user;
@@ -247,7 +249,7 @@ export class AccountService {
     return { recoveryCodes };
   }
   async confirmMfa(req: AuthRequest, body: unknown) {
-    this.attempts.hit(req.principal.id);
+    await this.attempts.hit(this.db, req.principal.id);
     const code = text(object(body, ['code']).code, 'code', 12), id = req.principal.id;
     return this.identity.transaction(async tx => {
       await tx.$queryRaw`SELECT "userId" FROM "UserMfa" WHERE "userId" = ${id} FOR UPDATE`;
@@ -270,7 +272,7 @@ export class AccountService {
     return normalCode(code).length === 10 && (await tx.mfaRecoveryCode.updateMany({ where: { userId, codeHash: codeHash(userId, code), usedAt: null }, data: { usedAt: new Date() } })).count === 1;
   }
   async finishLogin(body: unknown, ip: string) {
-    this.attempts.hit(ip);
+    await this.attempts.hit(this.db, ip);
     const input = object(body, ['ticket', 'code']), value = ticketValue(input.ticket), code = text(input.code, 'code', 20);
     const result = await this.identity.transaction(async tx => {
       const row = await tx.identityChallenge.findFirst({ where: { ticketHash: hashToken(value), purpose: 'MFA_LOGIN', consumedAt: null, expiresAt: { gt: new Date() } }, include: { user: { select: { id: true, role: true, isActive: true } } } });
@@ -326,6 +328,7 @@ const address = (req: AuthRequest) => req.ip ?? 'unknown';
 class AccountController {
   constructor(private readonly identity: IdentityService, private readonly accounts: AccountService) {}
   @Public() @Post('login') @HttpCode(200) @Header('Cache-Control', 'no-store') login(@Body() b: unknown, @Req() r: AuthRequest) { return this.identity.login(b, address(r)); }
+  @Public() @Post('refresh') @HttpCode(200) @Header('Cache-Control', 'no-store') refresh(@Body() b: unknown, @Req() r: AuthRequest) { return this.identity.refresh(b, address(r)); }
   @Public() @Post('login/second-step') @HttpCode(200) @Header('Cache-Control', 'no-store') finish(@Body() b: unknown, @Req() r: AuthRequest) { return this.accounts.finishLogin(b, address(r)); }
   @Public() @Post('sign-up/code') @HttpCode(200) @Header('Cache-Control', 'no-store') signUpCode(@Body() b: unknown, @Req() r: AuthRequest) { return this.accounts.sendCode('SIGN_UP', object(b, ['phone']).phone, address(r)); }
   @Public() @Post('recovery/code') @HttpCode(200) @Header('Cache-Control', 'no-store') recoveryCode(@Body() b: unknown, @Req() r: AuthRequest) { return this.accounts.sendCode('RECOVER', object(b, ['phone']).phone, address(r)); }

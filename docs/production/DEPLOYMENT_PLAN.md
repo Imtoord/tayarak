@@ -57,7 +57,7 @@ Why one host:
 - A pilot in one region does not need high availability.
 - The weak points of a single host are hardware failure and the time to restore it. They are covered by off-site backups and a written, rehearsed restore, with a target restore time agreed with the owner.
 
-Keep `api` at **one replica** until the shared rate limits (SEC-06) and the dispatch leader lock (SEC-19) are done.
+Keep `api` at **one replica** until the dispatch leader lock (SEC-19) is done. The shared rate limits (SEC-06) are done in F5c.
 
 ## Artifacts to add (roadmap phase F7)
 

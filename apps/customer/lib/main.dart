@@ -1,9 +1,11 @@
+import 'dart:async';
 import 'dart:ui' as ui;
 
 import 'package:material_ui/material_ui.dart';
 import 'package:tayarak_api/crash_reports.dart';
 import 'package:flutter/services.dart';
 import 'package:tayarak_api/returns_screen.dart';
+import 'package:tayarak_api/session_store.dart';
 import 'package:tayarak_api/support_screen.dart';
 import 'package:tayarak_api/tayarak_api.dart';
 import 'package:tayarak_api/ui.dart';
@@ -158,7 +160,24 @@ class CustomerHome extends StatefulWidget {
 }
 
 class _CustomerHomeState extends State<CustomerHome> {
-  late final api = widget.client ?? TayarakApi.configured();
+  late final api =
+      widget.client ??
+      TayarakApi.configured(
+        store: KeystoreSessionStore.forThisDevice('customer'),
+      );
+  @override
+  void initState() {
+    super.initState();
+    // On Android the customer stays signed in between launches (roadmap F5d).
+    if (widget.client == null) {
+      unawaited(
+        api.restore(requiredRole: 'CUSTOMER').then((me) {
+          if (me != null && mounted) setState(() {});
+        }),
+      );
+    }
+  }
+
   @override
   void dispose() {
     if (widget.client == null) api.close();

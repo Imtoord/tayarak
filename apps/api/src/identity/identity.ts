@@ -1,6 +1,6 @@
-import { CanActivate, ExecutionContext, ForbiddenException, Global, HttpException, Injectable, Module, ServiceUnavailableException, SetMetadata, UnauthorizedException } from '@nestjs/common';
+import { BadRequestException, CanActivate, ExecutionContext, ForbiddenException, Global, HttpException, Injectable, Module, ServiceUnavailableException, SetMetadata, UnauthorizedException } from '@nestjs/common';
 import { APP_GUARD, Reflector } from '@nestjs/core';
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { Prisma, User, UserRole } from '@prisma/client';
 import { PrismaService } from '../database/prisma.service';
 import { hashPassword, hashToken, verifyPassword } from './password';
@@ -25,26 +25,46 @@ export const isStaff = (role: UserRole): boolean => staff.includes(role);
 /** Staff two-step sign-in: always in staging and production, by default in development, opt-in in tests. See config.ts. */
 /** Shops too when SHOP_MFA_REQUIRED=true (roadmap F5f, SEC-16; owner choice). Until they enrol, a shop session opens only enrolment. */
 export const mfaRequired = (role: UserRole): boolean => (isStaff(role) && staffMfaRequired()) || (role === 'MERCHANT' && process.env.SHOP_MFA_REQUIRED === 'true');
+/** Session rules (roadmap F5d): every session lasts at most 8 hours; staff are signed out after 30 minutes without a
+ *  request; one account keeps its 5 newest sessions. */
+export const sessionHours = 8, staffIdleMinutes = 30, sessionsPerUser = 5;
+/** The phone apps may ask to stay signed in: a 15-minute access token and a refresh token that lasts 30 days from its
+ *  last use and changes every time it is used. Staff and shops sign in through the portal and never get one. */
+export const appRoles: readonly UserRole[] = ['CUSTOMER', 'RIDER'];
+export const accessMinutes = 15, refreshDays = 30;
+/** A session is over when its access token has expired and it has no refresh token still valid. */
+export const endedSession = (now: Date): Prisma.AuthSessionWhereInput => ({ expiresAt: { lte: now }, OR: [{ refreshExpiresAt: null }, { refreshExpiresAt: { lte: now } }] });
 
-/** Counts in this process only. A deployment with several instances also needs a limit at its proxy. */
+/**
+ * A per-key request limit shared by every API instance: the counters live in PostgreSQL ("AttemptCounter"), so a
+ * second instance, or a restart, does not reset them. Each key gets `max` requests per window (a minute unless given)
+ * from its first request, by the database clock. Keys (IP addresses, phone numbers, user IDs) are stored only as SHA-256 hashes, and expired
+ * rows are purged as the limit is used. A count is committed on its own, outside the caller's transaction, so a
+ * refused or failed attempt still counts.
+ */
 export class AttemptLimit {
-  private readonly seen = new Map<string, { count: number; until: number }>();
-  constructor(private readonly max: number, private readonly message: string) {}
-  hit(key: string): void {
-    const now = Date.now();
-    for (const [old, value] of this.seen) if (value.until <= now) this.seen.delete(old);
-    const entry = this.seen.get(key) ?? { count: 0, until: now + 60_000 };
-    if (this.seen.size >= 10_000 && !this.seen.has(key)) throw new ServiceUnavailableException();
-    this.seen.set(key, entry);
-    if (++entry.count > this.max) throw new HttpException(this.message, 429);
+  private static calls = 0;
+  constructor(private readonly scope: string, private readonly max: number, private readonly message: string, private readonly status = 429, private readonly windowSeconds = 60) {}
+  async hit(db: PrismaService, key: string): Promise<void> {
+    const keyHash = createHash('sha256').update(`${this.scope}\u0000${key}`).digest('hex');
+    const [row] = await db.$queryRaw<{ count: number }[]>`
+      INSERT INTO "AttemptCounter" ("scope", "keyHash", "count", "until")
+      VALUES (${this.scope}, ${keyHash}, 1, clock_timestamp() + ${this.windowSeconds} * interval '1 second')
+      ON CONFLICT ("scope", "keyHash") DO UPDATE SET
+        "count" = CASE WHEN "AttemptCounter"."until" <= clock_timestamp() THEN 1 ELSE least("AttemptCounter"."count", 1000000) + 1 END,
+        "until" = CASE WHEN "AttemptCounter"."until" <= clock_timestamp() THEN clock_timestamp() + ${this.windowSeconds} * interval '1 second' ELSE "AttemptCounter"."until" END
+      RETURNING "count"`;
+    if (++AttemptLimit.calls % 200 === 0) await db.$executeRaw`DELETE FROM "AttemptCounter" WHERE "until" < clock_timestamp() - interval '1 minute'`;
+    if (row.count > this.max) throw this.status === 503 ? new ServiceUnavailableException(this.message) : new HttpException(this.message, this.status);
   }
 }
 
 @Injectable()
 export class IdentityService {
   private readonly dummyHash = hashPassword(randomBytes(32).toString('hex'));
-  private readonly addresses = new AttemptLimit(10, 'Too many login attempts');
-  private readonly phones = new AttemptLimit(10, 'Too many login attempts');
+  private readonly addresses = new AttemptLimit('login:address', 10, 'Too many login attempts');
+  private readonly phones = new AttemptLimit('login:phone', 10, 'Too many login attempts');
+  private readonly refreshes = new AttemptLimit('refresh:address', 30, 'Too many attempts');
   constructor(private readonly db: PrismaService) {}
 
   /** Repeats a lost serialization race, such as a double tap on the sign-in button. */
@@ -61,11 +81,14 @@ export class IdentityService {
   }
 
   async login(body: unknown, ip: string) {
-    this.addresses.hit(ip);
-    const input = object(body, ['phone', 'password']);
+    await this.addresses.hit(this.db, ip);
+    const input = object(body, ['phone', 'password', 'keepSignedIn']);
+    if (input.keepSignedIn !== undefined && typeof input.keepSignedIn !== 'boolean') throw new BadRequestException('Invalid keepSignedIn');
     const number = phone(input.phone);
-    this.phones.hit(number);
+    await this.phones.hit(this.db, number);
     const secret = password(input.password);
+    // Expired sessions of every account are removed here, so none outlive their end even without the dispatch worker.
+    await this.db.authSession.deleteMany({ where: endedSession(new Date()) });
     const user = await this.db.user.findUnique({ where: { phone: number } });
     const valid = await verifyPassword(secret, user?.passwordHash ?? await this.dummyHash);
     if (!user || !valid || !user.isActive) throw new UnauthorizedException('Invalid credentials');
@@ -73,25 +96,64 @@ export class IdentityService {
       // Recheck after the expensive password verification so a concurrent disable/reset wins.
       const current = await tx.user.findFirst({ where: { id: user.id, isActive: true, passwordHash: user.passwordHash }, select: { id: true, role: true, phone: true, mfa: { select: { enabledAt: true } } } });
       if (!current) throw new UnauthorizedException('Invalid credentials');
-      if (!current.mfa?.enabledAt) return this.openSession(tx, current, false);
+      if (!current.mfa?.enabledAt) return this.openSession(tx, current, false, 'AUTH_LOGIN', input.keepSignedIn === true);
       // The password alone opens nothing: this ticket is only good for the second step.
       const value = ticket(), expiresAt = new Date(Date.now() + 5 * 60_000);
       await tx.identityChallenge.create({ data: { purpose: 'MFA_LOGIN', userId: current.id, phone: current.phone, ticketHash: hashToken(value), expiresAt } });
       return { mfaRequired: true, ticket: value, expiresAt };
     });
   }
-  async openSession(tx: Prisma.TransactionClient, user: Pick<User, 'id' | 'role'>, mfa: boolean, action = 'AUTH_LOGIN') {
-    const token = ticket(), now = new Date(), expiresAt = new Date(now.getTime() + 8 * 60 * 60 * 1000);
-    await tx.authSession.deleteMany({ where: { userId: user.id, expiresAt: { lte: now } } });
-    await tx.authSession.create({ data: { userId: user.id, tokenHash: hashToken(token), expiresAt, mfaAt: mfa ? now : null } });
+  async openSession(tx: Prisma.TransactionClient, user: Pick<User, 'id' | 'role'>, mfa: boolean, action = 'AUTH_LOGIN', keepSignedIn = false) {
+    const token = ticket(), now = new Date(), refresh = keepSignedIn && appRoles.includes(user.role) ? ticket() : null;
+    const expiresAt = new Date(now.getTime() + (refresh ? accessMinutes * 60_000 : sessionHours * 60 * 60 * 1000));
+    const refreshExpiresAt = refresh ? new Date(now.getTime() + refreshDays * 86_400_000) : null;
+    await tx.authSession.deleteMany({ where: { userId: user.id, ...endedSession(now) } });
+    await tx.authSession.create({ data: { userId: user.id, tokenHash: hashToken(token), expiresAt, mfaAt: mfa ? now : null, lastSeenAt: now, refreshHash: refresh ? hashToken(refresh) : null, refreshExpiresAt } });
+    // The oldest sessions beyond the newest few end, so a lost or forgotten device does not stay signed in for ever.
+    const kept = await tx.authSession.findMany({ where: { userId: user.id }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: sessionsPerUser, select: { id: true } });
+    await tx.authSession.deleteMany({ where: { userId: user.id, id: { notIn: kept.map(row => row.id) } } });
     await tx.auditLog.create({ data: { actorId: user.id, action, entityKind: 'User', entityId: user.id } });
-    return { accessToken: token, tokenType: 'Bearer', expiresAt, ...(mfaRequired(user.role) && !mfa ? { mfaEnrollmentRequired: true } : {}) };
+    return { accessToken: token, tokenType: 'Bearer', expiresAt, ...(refresh ? { refreshToken: refresh, refreshExpiresAt } : {}), ...(mfaRequired(user.role) && !mfa ? { mfaEnrollmentRequired: true } : {}) };
+  }
+
+  /**
+   * Swaps a refresh token for a new access token and a new refresh token. The old refresh token stops working. If it
+   * is presented again, someone else may hold a copy, so the whole session ends and its owner signs in again.
+   */
+  async refresh(body: unknown, ip: string) {
+    await this.refreshes.hit(this.db, ip);
+    const value = object(body, ['refreshToken']).refreshToken;
+    if (typeof value !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(value)) throw new UnauthorizedException('Sign in again');
+    const hash = hashToken(value);
+    const result = await this.transaction(async tx => {
+      const now = new Date();
+      const reused = await tx.authSession.findUnique({ where: { previousRefreshHash: hash }, select: { id: true, userId: true } });
+      if (reused) {
+        await tx.authSession.delete({ where: { id: reused.id } });
+        await tx.auditLog.create({ data: { actorId: reused.userId, action: 'AUTH_REFRESH_REUSED', entityKind: 'User', entityId: reused.userId } });
+        return null;
+      }
+      const session = await tx.authSession.findUnique({ where: { refreshHash: hash }, include: { user: { select: { role: true, isActive: true } } } });
+      if (!session?.refreshExpiresAt || session.refreshExpiresAt <= now || !session.user.isActive || !appRoles.includes(session.user.role)) return null;
+      const token = ticket(), next = ticket(), expiresAt = new Date(now.getTime() + accessMinutes * 60_000), refreshExpiresAt = new Date(now.getTime() + refreshDays * 86_400_000);
+      await tx.authSession.update({ where: { id: session.id }, data: { tokenHash: hashToken(token), expiresAt, refreshHash: hashToken(next), previousRefreshHash: hash, refreshExpiresAt, lastSeenAt: now } });
+      return { accessToken: token, tokenType: 'Bearer', expiresAt, refreshToken: next, refreshExpiresAt };
+    });
+    if (!result) throw new UnauthorizedException('Sign in again');
+    return result;
   }
 
   async authenticate(header: string | string[] | undefined) {
     if (typeof header !== 'string' || !/^Bearer [A-Za-z0-9_-]{43}$/.test(header)) throw new UnauthorizedException();
     const session = await this.db.authSession.findUnique({ where: { tokenHash: hashToken(header.slice(7)) }, include: { user: { select: { ...principalSelect, isActive: true } } } });
-    if (!session || session.expiresAt <= new Date() || !session.user.isActive) throw new UnauthorizedException();
+    const now = Date.now();
+    if (!session || session.expiresAt.getTime() <= now || !session.user.isActive) throw new UnauthorizedException();
+    if (isStaff(session.user.role) && session.lastSeenAt.getTime() <= now - staffIdleMinutes * 60_000) {
+      await this.db.authSession.deleteMany({ where: { id: session.id } });
+      throw new UnauthorizedException('Signed out after 30 minutes without activity');
+    }
+    // One write a minute at most per session, not one per request.
+    if (session.lastSeenAt.getTime() <= now - 60_000) await this.db.authSession.updateMany({ where: { id: session.id }, data: { lastSeenAt: new Date(now) } });
     const { isActive: _, ...principal } = session.user;
     return { principal, sessionId: session.id, firstStepOnly: mfaRequired(principal.role) && !session.mfaAt };
   }

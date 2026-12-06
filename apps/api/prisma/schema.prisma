@@ -656,7 +656,15 @@ model AuthSession {
   expiresAt DateTime @db.Timestamptz(3)
   mfaAt DateTime? @db.Timestamptz(3)
   createdAt DateTime @default(now()) @db.Timestamptz(3)
+  // Last request on this session, kept to the minute. Staff sessions end after 30 minutes without one (roadmap F5d).
+  lastSeenAt DateTime @default(now()) @db.Timestamptz(3)
+  // Phone apps only (roadmap F5d): SHA-256 of the current refresh token, and of the one it replaced, so a reused old
+  // token ends the session. Both are null for portal sessions.
+  refreshHash String? @unique
+  previousRefreshHash String? @unique
+  refreshExpiresAt DateTime? @db.Timestamptz(3)
   @@index([userId, expiresAt])
+  @@index([expiresAt])
 }
 
 enum IdentityPurpose {
@@ -1645,4 +1653,16 @@ model ClientErrorReport {
   createdAt DateTime @default(now()) @db.Timestamptz(3)
   @@index([createdAt])
   @@index([app, createdAt])
+
+// Request limits shared by every API instance (roadmap F5c; AttemptLimit in src/identity/identity.ts). One row per
+// limit and key; the key is a SHA-256 hash, never the IP address, phone number or user ID itself. Rows expire a minute
+// after their window and are purged as the limits are used.
+model AttemptCounter {
+  scope String
+  keyHash String
+  count Int
+  until DateTime @db.Timestamptz(3)
+
+  @@id([scope, keyHash])
+  @@index([until])
 }

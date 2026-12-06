@@ -29,7 +29,7 @@ export const audit = (tx: Tx, user: Principal, action: string, id: string, reaso
 
 @Injectable()
 export class LogisticsControls {
-  private readonly positions = new AttemptLimit(120, 'Too many location updates');
+  private readonly positions = new AttemptLimit('rider:location', 120, 'Too many location updates');
   constructor(private readonly db: PrismaService, private readonly mutations: Mutations) {}
   async settings(user: Principal, regionId: string) {
     await regionAdmin(this.db,user,regionId);
@@ -121,7 +121,7 @@ export class LogisticsControls {
   async location(user: Principal, body: unknown) {
     await riderSelf(this.db,user); const input = object(body,['latitude','longitude']);
     const latitude = coordinate(input.latitude,'latitude',90), longitude = coordinate(input.longitude,'longitude',180);
-    this.positions.hit(user.id);
+    await this.positions.hit(this.db, user.id);
     // The newest position simply wins, so there is no stored receipt that could reveal older ones,
     // and no version change that would compete with staff editing this Rider.
     const { count } = await this.db.rider.updateMany({ where: { userId: user.id, locationConsentAt: { not: null }, user: { role: 'RIDER', isActive: true } }, data: { latitude, longitude, locationAt: new Date() } });

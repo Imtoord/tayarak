@@ -130,6 +130,16 @@ Fix:
 
 Fix: keep counters in PostgreSQL, as the SMS and two-step counters already are. Add a per-IP limit at the proxy (Caddy rate-limit module or nginx `limit_req`).
 
+**Status (roadmap F5c): fixed for production routes.**
+- `AttemptLimit` now counts in the PostgreSQL table `AttemptCounter` (migration `20261207000000_shared_attempt_limits`).
+- It covers sign-in by address and by phone, the account and two-step routes, Rider location updates, quotes and route geometry.
+- Keys are stored as SHA-256 hashes, and expired rows are purged as the limits are used.
+- `test/attempt-limits.test.mjs` proves that two instances, and a restart, share one count.
+
+Still open:
+- The sandbox finance limits (`funding-claims.ts`, `outgoing-observations.ts`) stay per process. They serve only the isolated test environment.
+- There is no per-IP limit at the proxy yet.
+
 **SEC-07. No security headers.** CONFIRMED.
 - API: no `helmet`, `X-Powered-By: Express` is still sent, no HSTS. Only image routes set `nosniff` (`images.ts:113-115`).
 - Portal: `next.config.mjs` has no `headers()`, so there is no CSP, no `frame-ancestors` and no Referrer-Policy.
@@ -199,6 +209,13 @@ Fix: Dependabot, CodeQL, gitleaks or secret scanning, `pnpm audit --audit-level=
 **SEC-14. Sessions have a fixed 8-hour life, with no idle timeout, no cap per user and no refresh.** CONFIRMED (`identity.ts:81-82`).
 - Staff: add an idle timeout.
 - Apps: a short access token plus a rotated refresh token in Android Keystore-backed storage, so a Rider is not logged out mid-delivery when Android kills the app.
+
+**Status (roadmap F5d, server part): partly fixed.** Migration `20261207001000_session_limits`.
+- Staff sessions end after 30 minutes without a request.
+- Each account keeps its 5 newest sessions.
+- Any sign-in removes expired sessions of every account, so purging no longer depends on the dispatch worker.
+
+**Phone apps (roadmap F5d):** the apps now get a 15-minute access token and a rotated 30-day refresh token. The refresh token is kept in Android Keystore-backed storage, and a reused refresh token ends the session. See `docs/ACCOUNTS.md`. Verified with Dart unit tests and API tests only; it has not been run on an Android device.
 
 **SEC-15. Password hashing can be used to exhaust CPU and memory.** CONFIRMED parameters (32 MB per hash); impact is an ASSUMPTION.
 - Many parallel logins from different IPs can fill the four libuv threads and stall all sign-ins.

@@ -75,6 +75,13 @@ Order, for a new database and after every release:
 
 **Running the test suite with the API as `tayarak_app`.** `DB_SESSION_ROLE=tayarak_app` makes the API switch role as it connects, while the test fixtures keep their own login. The synthetic finance lab gives its temporary schema the same rights. CI does this. Locally, once, as the administrator: run `roles.sql` (it creates the roles), then `GRANT tayarak_app TO tayarak_dev`. After that, as `tayarak_dev`, run `grants.sql` on `tayarak_test` after each test migration.
 
+## Shared request limits
+
+`AttemptCounter` holds the request limits (sign-in, account codes, Rider locations, quotes, route geometry), so every API instance and every restart shares them (roadmap F5c).
+- There is one row per limit and key, valid for a minute from its first request, by the database clock.
+- The key is a SHA-256 hash, never the address, phone number or user ID itself.
+- The API's login may delete rows, to purge expired ones (`deploy/db/grants.sql`).
+
 ## Database rules on orders and sandbox rows
 
 Migrations `20261206001000` and `20261206002000` add rules that hold whatever the API or its login does:
