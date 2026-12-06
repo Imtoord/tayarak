@@ -3,6 +3,7 @@ import { clientOrigins } from './client-origins';
 import { logLevels } from './logger';
 import { databaseUrl } from './database/url';
 import { liveCodProblems } from './cod/live-config';
+import { osrmProblems } from './logistics/osrm';
 
 /**
  * Startup configuration, read once in main.ts before Nest starts.
@@ -110,7 +111,8 @@ export function loadConfig(env: Env = process.env): ApiConfig {
     if (sandbox.length) problems.push(`sandbox settings must be off outside NODE_ENV=test: ${sandbox.join(', ')}`);
     if (databaseName.endsWith('_test')) problems.push('DATABASE_URL names a _test database; those are for NODE_ENV=test only');
     const routes = env.ROUTES_PROVIDER?.trim();
-    if (routes && !['disabled', 'graphhopper'].includes(routes)) problems.push('ROUTES_PROVIDER must be disabled or graphhopper');
+    if (routes && !['disabled', 'graphhopper', 'osrm'].includes(routes)) problems.push('ROUTES_PROVIDER must be disabled, graphhopper or osrm');
+    problems.push(...osrmProblems(env));
   }
 
   const mfa = staffMfaRequired(env);
