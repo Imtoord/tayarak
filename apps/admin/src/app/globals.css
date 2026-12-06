@@ -315,3 +315,4 @@ footer { padding-block: 12px; font-size: 13px; text-align: center; color: var(--
 .panel + .filter-row, .branch-list.panel { margin-block-start: 16px; }
 .opening { margin-block-end: 20px; max-inline-size: 820px; }
 .opening form { align-items: flex-end; }
+.badge-row { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
