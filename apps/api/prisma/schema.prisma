@@ -1543,6 +1543,19 @@ model SandboxSettlementEvent {
  @@unique([settlementId, answersVersion])
 }
 
+// Request limits shared by every API instance (roadmap F5c; AttemptLimit in src/identity/identity.ts). One row per
+// limit and key; the key is a SHA-256 hash, never the IP address, phone number or user ID itself. Rows expire a minute
+// after their window and are purged as the limits are used.
+model AttemptCounter {
+  scope String
+  keyHash String
+  count Int
+  until DateTime @db.Timestamptz(3)
+
+  @@id([scope, keyHash])
+  @@index([until])
+}
+
 // Production cash-on-delivery ledger (roadmap F3a; docs/production/LEDGER.md). Append-only: rows are never updated or
 // deleted; a mistake is undone by a REVERSAL row and then recorded again. Every row is one real movement of cash, or one
 // obligation, between named parties, in whole piasters. The rules the database enforces are in migration

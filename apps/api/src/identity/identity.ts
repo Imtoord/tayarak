@@ -1,6 +1,6 @@
 import { CanActivate, ExecutionContext, ForbiddenException, Global, HttpException, Injectable, Module, ServiceUnavailableException, SetMetadata, UnauthorizedException } from '@nestjs/common';
 import { APP_GUARD, Reflector } from '@nestjs/core';
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { Prisma, User, UserRole } from '@prisma/client';
 import { PrismaService } from '../database/prisma.service';
 import { hashPassword, hashToken, verifyPassword } from './password';
@@ -26,25 +26,35 @@ export const isStaff = (role: UserRole): boolean => staff.includes(role);
 /** Shops too when SHOP_MFA_REQUIRED=true (roadmap F5f, SEC-16; owner choice). Until they enrol, a shop session opens only enrolment. */
 export const mfaRequired = (role: UserRole): boolean => (isStaff(role) && staffMfaRequired()) || (role === 'MERCHANT' && process.env.SHOP_MFA_REQUIRED === 'true');
 
-/** Counts in this process only. A deployment with several instances also needs a limit at its proxy. */
+/**
+ * A per-key request limit shared by every API instance: the counters live in PostgreSQL ("AttemptCounter"), so a
+ * second instance, or a restart, does not reset them. Each key gets `max` requests per minute from its first request,
+ * by the database clock. Keys (IP addresses, phone numbers, user IDs) are stored only as SHA-256 hashes, and expired
+ * rows are purged as the limit is used. A count is committed on its own, outside the caller's transaction, so a
+ * refused or failed attempt still counts.
+ */
 export class AttemptLimit {
-  private readonly seen = new Map<string, { count: number; until: number }>();
-  constructor(private readonly max: number, private readonly message: string) {}
-  hit(key: string): void {
-    const now = Date.now();
-    for (const [old, value] of this.seen) if (value.until <= now) this.seen.delete(old);
-    const entry = this.seen.get(key) ?? { count: 0, until: now + 60_000 };
-    if (this.seen.size >= 10_000 && !this.seen.has(key)) throw new ServiceUnavailableException();
-    this.seen.set(key, entry);
-    if (++entry.count > this.max) throw new HttpException(this.message, 429);
+  private static calls = 0;
+  constructor(private readonly scope: string, private readonly max: number, private readonly message: string, private readonly status = 429) {}
+  async hit(db: PrismaService, key: string): Promise<void> {
+    const keyHash = createHash('sha256').update(`${this.scope}\u0000${key}`).digest('hex');
+    const [row] = await db.$queryRaw<{ count: number }[]>`
+      INSERT INTO "AttemptCounter" ("scope", "keyHash", "count", "until")
+      VALUES (${this.scope}, ${keyHash}, 1, clock_timestamp() + interval '1 minute')
+      ON CONFLICT ("scope", "keyHash") DO UPDATE SET
+        "count" = CASE WHEN "AttemptCounter"."until" <= clock_timestamp() THEN 1 ELSE least("AttemptCounter"."count", 1000000) + 1 END,
+        "until" = CASE WHEN "AttemptCounter"."until" <= clock_timestamp() THEN clock_timestamp() + interval '1 minute' ELSE "AttemptCounter"."until" END
+      RETURNING "count"`;
+    if (++AttemptLimit.calls % 200 === 0) await db.$executeRaw`DELETE FROM "AttemptCounter" WHERE "until" < clock_timestamp() - interval '1 minute'`;
+    if (row.count > this.max) throw this.status === 503 ? new ServiceUnavailableException(this.message) : new HttpException(this.message, this.status);
   }
 }
 
 @Injectable()
 export class IdentityService {
   private readonly dummyHash = hashPassword(randomBytes(32).toString('hex'));
-  private readonly addresses = new AttemptLimit(10, 'Too many login attempts');
-  private readonly phones = new AttemptLimit(10, 'Too many login attempts');
+  private readonly addresses = new AttemptLimit('login:address', 10, 'Too many login attempts');
+  private readonly phones = new AttemptLimit('login:phone', 10, 'Too many login attempts');
   constructor(private readonly db: PrismaService) {}
 
   /** Repeats a lost serialization race, such as a double tap on the sign-in button. */
@@ -61,10 +71,10 @@ export class IdentityService {
   }
 
   async login(body: unknown, ip: string) {
-    this.addresses.hit(ip);
+    await this.addresses.hit(this.db, ip);
     const input = object(body, ['phone', 'password']);
     const number = phone(input.phone);
-    this.phones.hit(number);
+    await this.phones.hit(this.db, number);
     const secret = password(input.password);
     const user = await this.db.user.findUnique({ where: { phone: number } });
     const valid = await verifyPassword(secret, user?.passwordHash ?? await this.dummyHash);

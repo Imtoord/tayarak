@@ -130,6 +130,16 @@ Fix:
 
 Fix: keep counters in PostgreSQL, as the SMS and two-step counters already are. Add a per-IP limit at the proxy (Caddy rate-limit module or nginx `limit_req`).
 
+**Status (roadmap F5c): fixed for production routes.**
+- `AttemptLimit` now counts in the PostgreSQL table `AttemptCounter` (migration `20261207000000_shared_attempt_limits`).
+- It covers sign-in by address and by phone, the account and two-step routes, Rider location updates, quotes and route geometry.
+- Keys are stored as SHA-256 hashes, and expired rows are purged as the limits are used.
+- `test/attempt-limits.test.mjs` proves that two instances, and a restart, share one count.
+
+Still open:
+- The sandbox finance limits (`funding-claims.ts`, `outgoing-observations.ts`) stay per process. They serve only the isolated test environment.
+- There is no per-IP limit at the proxy yet.
+
 **SEC-07. No security headers.** CONFIRMED.
 - API: no `helmet`, `X-Powered-By: Express` is still sent, no HSTS. Only image routes set `nosniff` (`images.ts:113-115`).
 - Portal: `next.config.mjs` has no `headers()`, so there is no CSP, no `frame-ancestors` and no Referrer-Policy.
