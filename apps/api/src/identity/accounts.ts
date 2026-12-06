@@ -5,6 +5,7 @@ import { PrismaService } from '../database/prisma.service';
 import { object, password, phone, text } from '../validation';
 import { AttemptLimit, AuthRequest, FirstStep, IdentityService, isStaff, mfaRequired, Public } from './identity';
 import { hashPassword, hashToken, verifyPassword } from './password';
+import { smsAllowance, smsReachable, smsSender } from './sms';
 import { base32, codeHash, matchTotp, normalCode, sameHash, seal, smsCode, spokenCode, ticket, unseal } from './secrets';
 
 type Db = Prisma.TransactionClient;
@@ -15,10 +16,6 @@ const invalidCode = () => new BadRequestException('Invalid or expired code');
 const invalidTicket = () => new BadRequestException('This step expired; start again');
 const phoneTaken = (error: unknown) => error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002' ? new ConflictException('This phone already has an account') : error;
 
-/** No SMS provider is contracted. The simulator returns the code in its own answer, so it must never run outside the local test database. */
-export function simulatedSms(): boolean {
-  try { return process.env.IDENTITY_SANDBOX_SMS_ENABLED === 'true' && process.env.NODE_ENV === 'test' && new URL(process.env.DATABASE_URL ?? '').pathname.endsWith('_test'); } catch { return false; }
-}
 const ticketValue = (value: unknown): string => { if (typeof value !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(value)) throw invalidTicket(); return value; };
 
 @Injectable()
@@ -37,7 +34,10 @@ export class AccountService {
   async sendCode(purpose: Sms, rawPhone: unknown, ip: string, userId?: string) {
     await this.attempts.hit(this.db, ip);
     const number = phone(rawPhone);
-    if (!simulatedSms()) throw new ServiceUnavailableException('Phone messages are not enabled');
+    const sender = smsSender();
+    if (!sender) throw new ServiceUnavailableException('Phone messages are not enabled');
+    if (!smsReachable(number)) throw new BadRequestException('Codes go to Egyptian mobile numbers only');
+    await smsAllowance(this.db, number, ip);
     const code = smsCode(), now = new Date(), expiresAt = new Date(now.getTime() + 5 * minute);
     // Phones that only asked for a code are not kept.
     await this.db.identityChallenge.deleteMany({ where: { createdAt: { lt: new Date(now.getTime() - 7 * 24 * 60 * minute) } } });
@@ -48,7 +48,9 @@ export class AccountService {
       await tx.identityChallenge.updateMany({ where: { phone: number, purpose, consumedAt: null }, data: { consumedAt: now } });
       return this.challenge(tx, { purpose, phone: number, userId, expiresAt, createdAt: now }, code);
     });
-    return { challengeId, expiresAt, resendAt: new Date(now.getTime() + minute), delivery: 'SIMULATED', simulatedCode: code };
+    await sender.send(number, `كود طيارك: ${code}. ماتقولهوش لحد.`);
+    // Only the simulator, which runs only against the local test database, puts the code in the answer.
+    return { challengeId, expiresAt, resendAt: new Date(now.getTime() + minute), delivery: sender.delivery, ...(sender.delivery === 'SIMULATED' ? { simulatedCode: code } : {}) };
   }
   async verifyCode(body: unknown, ip: string) {
     await this.attempts.hit(this.db, ip);

@@ -28,22 +28,22 @@ export const mfaRequired = (role: UserRole): boolean => (isStaff(role) && staffM
 
 /**
  * A per-key request limit shared by every API instance: the counters live in PostgreSQL ("AttemptCounter"), so a
- * second instance, or a restart, does not reset them. Each key gets `max` requests per minute from its first request,
- * by the database clock. Keys (IP addresses, phone numbers, user IDs) are stored only as SHA-256 hashes, and expired
+ * second instance, or a restart, does not reset them. Each key gets `max` requests per window (a minute unless given)
+ * from its first request, by the database clock. Keys (IP addresses, phone numbers, user IDs) are stored only as SHA-256 hashes, and expired
  * rows are purged as the limit is used. A count is committed on its own, outside the caller's transaction, so a
  * refused or failed attempt still counts.
  */
 export class AttemptLimit {
   private static calls = 0;
-  constructor(private readonly scope: string, private readonly max: number, private readonly message: string, private readonly status = 429) {}
+  constructor(private readonly scope: string, private readonly max: number, private readonly message: string, private readonly status = 429, private readonly windowSeconds = 60) {}
   async hit(db: PrismaService, key: string): Promise<void> {
     const keyHash = createHash('sha256').update(`${this.scope}\u0000${key}`).digest('hex');
     const [row] = await db.$queryRaw<{ count: number }[]>`
       INSERT INTO "AttemptCounter" ("scope", "keyHash", "count", "until")
-      VALUES (${this.scope}, ${keyHash}, 1, clock_timestamp() + interval '1 minute')
+      VALUES (${this.scope}, ${keyHash}, 1, clock_timestamp() + ${this.windowSeconds} * interval '1 second')
       ON CONFLICT ("scope", "keyHash") DO UPDATE SET
         "count" = CASE WHEN "AttemptCounter"."until" <= clock_timestamp() THEN 1 ELSE least("AttemptCounter"."count", 1000000) + 1 END,
-        "until" = CASE WHEN "AttemptCounter"."until" <= clock_timestamp() THEN clock_timestamp() + interval '1 minute' ELSE "AttemptCounter"."until" END
+        "until" = CASE WHEN "AttemptCounter"."until" <= clock_timestamp() THEN clock_timestamp() + ${this.windowSeconds} * interval '1 second' ELSE "AttemptCounter"."until" END
       RETURNING "count"`;
     if (++AttemptLimit.calls % 200 === 0) await db.$executeRaw`DELETE FROM "AttemptCounter" WHERE "until" < clock_timestamp() - interval '1 minute'`;
     if (row.count > this.max) throw this.status === 503 ? new ServiceUnavailableException(this.message) : new HttpException(this.message, this.status);
