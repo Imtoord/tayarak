@@ -1,7 +1,7 @@
-import { ConflictException, ForbiddenException, HttpException, Injectable, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
+import { ConflictException, ForbiddenException, Injectable, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 import { createHash } from 'node:crypto';
 import { PrismaService } from '../database/prisma.service';
-import { Principal } from '../identity/identity';
+import { AttemptLimit, Principal } from '../identity/identity';
 import { regionAdmin } from './controls';
 import { DirectionsRouting, RoadGeometry } from './directions';
 import { Plan, Point } from './routing';
@@ -9,7 +9,7 @@ import { Plan, Point } from './routing';
 @Injectable()
 export class RouteViews {
   private readonly cache = new Map<string, { expires: number; result: Promise<RoadGeometry> }>();
-  private readonly budgets = new Map<string, { until: number; count: number }>();
+  private readonly budgets = new AttemptLimit('route:geometry', 6, 'Geometry refresh budget reached; retry later');
   constructor(private readonly db: PrismaService, private readonly directions: DirectionsRouting) {}
 
   private async load(user: Principal, riderId?: string) {
@@ -66,11 +66,7 @@ export class RouteViews {
       for (const [key, entry] of this.cache) if (entry.expires <= now) this.cache.delete(key);
       if (!this.cache.has(fingerprint)) {
         if (this.cache.size >= 100) throw new ServiceUnavailableException('Geometry request budget reached; retry later');
-        for (const [actor, budget] of this.budgets) if (budget.until <= now) this.budgets.delete(actor);
-        const budget = this.budgets.get(user.id) ?? { until: now + 60000, count: 0 };
-        if (budget.count >= 6) throw new HttpException('Geometry refresh budget reached; retry later', 429);
-        if (!this.budgets.has(user.id) && this.budgets.size >= 10000) throw new ServiceUnavailableException('Geometry request budget reached; retry later');
-        budget.count++; this.budgets.set(user.id, budget);
+        await this.budgets.hit(this.db, user.id);
         const result = this.directions.directions(points, rider.vehicleType, plan.road.profile, plan.road.isMock);
         this.cache.set(fingerprint, { expires: now + 10000, result });
         void result.catch(() => this.cache.delete(fingerprint));

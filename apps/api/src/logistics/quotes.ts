@@ -2,7 +2,7 @@ import { ConflictException, Injectable, NotFoundException, ServiceUnavailableExc
 import { createHash } from 'node:crypto';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../database/prisma.service';
-import { Principal } from '../identity/identity';
+import { AttemptLimit, Principal } from '../identity/identity';
 import { currentCustomer } from '../commerce/access';
 import { available, cartInclude, checkedMoney } from '../commerce/cart';
 import { Mutations } from '../management/mutations';
@@ -18,7 +18,7 @@ export function cartFingerprint(cart: CartData): string {
 
 @Injectable()
 export class QuoteService {
-  private readonly attempts = new Map<string, { count: number; until: number }>();
+  private readonly attempts = new AttemptLimit('quote:create', 10, 'Quote rate limit; retry later', 503);
   constructor(private readonly db: PrismaService, private readonly routing: RoadRouting, private readonly mutations: Mutations) {}
   async create(user: Principal, key: unknown, body: unknown, syntheticOnly=false) {
     await currentCustomer(this.db,user);if(syntheticOnly)assertSandboxJourney();
@@ -28,11 +28,7 @@ export class QuoteService {
     const destination = { destinationText: text(input.destinationText,'destinationText',500), lat: coordinate(input.destinationLat,'destinationLat',90), lng: coordinate(input.destinationLng,'destinationLng',180) };
     const operation=syntheticOnly?'quote:create:sandbox-journey':'quote:create';
     const replay = await this.mutations.replay(user,key,operation,body); if (replay) {await currentCustomer(this.db,user);if(syntheticOnly){assertSandboxJourney();if(typeof replay!=='object'||Array.isArray(replay)||(replay as Record<string,unknown>).isMock!==true)throw new ServiceUnavailableException('Synthetic quote required');}return replay;}
-    const clock = Date.now();
-    for (const [id,entry] of this.attempts) if (entry.until <= clock) this.attempts.delete(id);
-    const attempt = this.attempts.get(user.id) ?? { count: 0, until: clock+60000 };
-    if (++attempt.count > 10 || this.attempts.size > 10000) throw new ServiceUnavailableException('Quote rate limit; retry later');
-    this.attempts.set(user.id,attempt);
+    await this.attempts.hit(this.db, user.id);
     const cart = await this.db.cart.findUnique({ where: { customerId: user.id }, include: cartInclude });
     if (!cart || cart.version !== version || !cart.items.length) throw new ConflictException('Cart empty or changed');
     const policy = await this.db.vehiclePolicy.findUnique({ where: { regionId_vehicleType: { regionId: cart.regionId, vehicleType: kind } } });
