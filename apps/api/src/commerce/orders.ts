@@ -12,6 +12,7 @@ import { available, cartInclude, checkedMoney } from './cart';
 import { emitOrderNotice } from './order-notices';
 import { assertOwnedSandboxCheckout, checkoutBranches, checkoutChoices, checkoutFundingOptions, checkoutReviewVersion, matchCheckoutChoices, sandboxQuoteDestination, sandboxQuoteId } from './sandbox-checkout';
 import { fundingTermsVersion } from '../finance/funding-terms';
+import { assertLiveRegion } from '../cod/live-config';
 
 const orderView = { id: true, status: true, version: true, isSandbox: true, regionId: true, currency: true, productsTotalPiasters: true,
   vendorOrders: { select: { id: true, branchId: true, status: true, version: true, itemTotalPiasters: true,
@@ -44,26 +45,39 @@ export class OrdersService {
     await assertOwnedSandboxCheckout(this.db); await currentCustomer(this.db, user);
     return result;
   }
-  async create(user: Principal, key: unknown, body: unknown, funded = false) {
+  /**
+   * `live`: a real cash-on-delivery order (roadmap F3b). Only in a region named in LIVE_COD_REGIONS, only with a real
+   * (non-mock) quote, and only within the owner's limits. Otherwise the same stock, price and cart rules as the sandbox.
+   */
+  async create(user: Principal, key: unknown, body: unknown, funded = false, live = false) {
     await currentCustomer(this.db, user);
     if (funded) await assertOwnedSandboxCheckout(this.db);
     let testDatabase = false;
     try { testDatabase = new URL(process.env.DATABASE_URL ?? '').pathname.endsWith('_test'); } catch { /* closed by default */ }
-    if (process.env.NODE_ENV !== 'test' || process.env.PHASE2_TEST_CHECKOUT !== 'true' || !testDatabase) throw new ServiceUnavailableException('Live checkout remains blocked pending verified routing and operational safeguards');
-    const input = object(body, funded ? ['cartVersion','quoteId','reviewVersion','termsVersion','consent','branches'] : ['cartVersion', 'destinationText', 'destinationLat', 'destinationLng','quoteId']);
+    let rules: ReturnType<typeof assertLiveRegion> | null = null;
+    if (live) {
+      const cart = await this.db.cart.findUnique({ where: { customerId: user.id }, select: { regionId: true } });
+      if (!cart) throw new ConflictException('Cart empty or changed; reload it');
+      rules = assertLiveRegion(cart.regionId);
+      const open = await this.db.order.count({ where: { customerId: user.id, isSandbox: false, status: { notIn: ['DELIVERED', 'CANCELLED'] } } });
+      if (open >= rules.maxOpenOrders) throw new ConflictException('Finish your open orders first');
+    } else if (process.env.NODE_ENV !== 'test' || process.env.PHASE2_TEST_CHECKOUT !== 'true' || !testDatabase) throw new ServiceUnavailableException('Live checkout remains blocked pending verified routing and operational safeguards');
+    const input = object(body, live ? ['cartVersion', 'quoteId'] : funded ? ['cartVersion','quoteId','reviewVersion','termsVersion','consent','branches'] : ['cartVersion', 'destinationText', 'destinationLat', 'destinationLng','quoteId']);
+    if (live && (typeof input.quoteId !== 'string')) throw new BadRequestException('A delivery price (quoteId) is required');
     if (funded) sandboxQuoteId(input.quoteId);
     if (input.quoteId !== undefined && (typeof input.quoteId !== 'string' || !/^[a-z0-9]{20,40}$/.test(input.quoteId))) throw new BadRequestException('Invalid quoteId');
     const cartVersion = integer(input.cartVersion, 'cartVersion');
-    const legacyDestination = funded ? null : { destinationText: text(input.destinationText, 'destinationText', 500), destinationLat: coordinate(input.destinationLat, 'destinationLat', 90), destinationLng: coordinate(input.destinationLng, 'destinationLng', 180) };
+    const legacyDestination = funded || live ? null : { destinationText: text(input.destinationText, 'destinationText', 500), destinationLat: coordinate(input.destinationLat, 'destinationLat', 90), destinationLng: coordinate(input.destinationLng, 'destinationLng', 180) };
     const choices = funded ? checkoutChoices(input) : null;
     // An old cart is refused anyway, so it does not wait between real buyers.
     const goods = await this.db.cartItem.findMany({ where: { cart: { customerId: user.id, version: cartVersion } }, select: { productId: true } });
-    const result = await this.mutations.run(user, key, funded ? 'order:create:sandbox-funded' : 'order:create:sandbox', body, async tx => {
+    const result = await this.mutations.run(user, key, live ? 'order:create:live' : funded ? 'order:create:sandbox-funded' : 'order:create:sandbox', body, async tx => {
       await currentCustomer(tx, user);
       if (funded) await assertOwnedSandboxCheckout(tx);
       const cart = await tx.cart.findUnique({ where: { customerId: user.id }, include: cartInclude });
       if (!cart || cart.version !== cartVersion || !cart.items.length) throw new ConflictException('Cart empty or changed; reload it');
-      const destination = funded ? await sandboxQuoteDestination(tx, user, input.quoteId as string) : legacyDestination!;
+      if (live) assertLiveRegion(cart.regionId);
+      const destination = funded ? await sandboxQuoteDestination(tx, user, input.quoteId as string) : live ? await liveQuoteDestination(tx, user, input.quoteId as string) : legacyDestination!;
       const bound = input.quoteId ? await this.quotes.bind(tx,user,cart,input.quoteId as string,destination) : null;
       if (choices) matchCheckoutChoices(cart, choices);
       const groups = new Map<string, Prisma.VendorOrderCreateWithoutOrderInput>();
@@ -84,8 +98,10 @@ export class OrdersService {
       // Actor-scoped hash respects the baseline's globally unique storage key.
       if (funded && (!bound || total !== bound.quote.productsPiasters)) throw new ConflictException('Exact synthetic quote goods required');
       const grandTotal = bound ? checkedMoney(total + bound.quote.feePiasters) : null;
+      if (live && (!bound || bound.quote.isMock || total !== bound.quote.productsPiasters)) throw new ConflictException('A current real delivery price is required; requote');
+      if (live && grandTotal! > rules!.maxOrderPiasters) throw new ConflictException('Order total is above the cash-on-delivery limit');
       const idempotencyKey = createHash('sha256').update(`${user.id}:${key}`).digest('hex');
-      const order = await tx.order.create({ data: { ...destination, ...(bound ? { quoteId: bound.quote.id, deliveryBy: new Date(bound.snapshot.deliveryBy), locationConsentAt: new Date(bound.snapshot.consentAt), chosenVehicleType: bound.quote.vehicleType, routeMeters: bound.quote.routeMeters, pricingRuleVersion: bound.quote.tariffVersion, deliveryFeePiasters: bound.quote.feePiasters, commissionBpsSnapshot: bound.quote.commissionBps, commissionPiasters: bound.quote.commissionPiasters } : {}), customerId: user.id, regionId: cart.regionId, status: 'PENDING_CONFIRMATION', isSandbox: true, productsTotalPiasters: total, idempotencyKey, vendorOrders: { create: [...groups.values()] } }, select: orderView });
+      const order = await tx.order.create({ data: { ...destination, ...(bound ? { quoteId: bound.quote.id, deliveryBy: new Date(bound.snapshot.deliveryBy), locationConsentAt: new Date(bound.snapshot.consentAt), chosenVehicleType: bound.quote.vehicleType, routeMeters: bound.quote.routeMeters, pricingRuleVersion: bound.quote.tariffVersion, deliveryFeePiasters: bound.quote.feePiasters, commissionBpsSnapshot: bound.quote.commissionBps, commissionPiasters: bound.quote.commissionPiasters } : {}), customerId: user.id, regionId: cart.regionId, status: 'PENDING_CONFIRMATION', isSandbox: !live, productsTotalPiasters: total, idempotencyKey, vendorOrders: { create: [...groups.values()] } }, select: orderView });
       const fundingConsents = [];
       if (choices) for (const vendor of order.vendorOrders) {
         const choice = choices.find(c => c.branchId === vendor.branchId)!;
@@ -103,9 +119,10 @@ export class OrdersService {
       await tx.cartItem.deleteMany({ where: { cartId: cart.id } });
       const consumed = await tx.cart.updateMany({ where: { id: cart.id, version: cartVersion }, data: { version: { increment: 1 } } });
       if (consumed.count !== 1) throw new ConflictException('Cart already consumed');
-      await tx.auditLog.create({ data: { actorId: user.id, action: 'SANDBOX_ORDER_CREATED', entityKind: 'Order', entityId: order.id, detailJson: { cartId: cart.id, cartVersion, productsTotalPiasters: total } } });
+      await tx.auditLog.create({ data: { actorId: user.id, action: live ? 'LIVE_ORDER_CREATED' : 'SANDBOX_ORDER_CREATED', entityKind: 'Order', entityId: order.id, detailJson: { cartId: cart.id, cartVersion, productsTotalPiasters: total } } });
       await emitOrderNotice(tx, order.id, 'ORDER_CREATED', `created:${order.id}`);
       return { ...order, deliveryQuote: funded ? { id: bound!.quote.id, vehicleType: bound!.quote.vehicleType, currency: 'EGP', productsTotalPiasters: total, deliveryFeePiasters: bound!.quote.feePiasters, grandTotalPiasters: grandTotal } : null,
+        ...(live ? { paymentMethod: 'CASH_ON_DELIVERY', grandTotalPiasters: grandTotal, deliveryFeePiasters: bound!.quote.feePiasters } : {}),
         ...(funded ? { sandboxOrderCreated: true, realCheckoutEnabled: false, providerRequestSent: false, verifiedFunds: false, reviewVersion: checkoutReviewVersion, termsVersion: fundingTermsVersion, fundingConsents } : {}), finalCheckoutAvailable: false };
     }, { turn: goods.map(row => row.productId) });
     // A historical commit/replay is evidence, never renewed read authority.
@@ -172,14 +189,22 @@ export class OrdersService {
     const target = text(input.status, 'status', 30) as VendorOrderStatus;
     const expectedVersion = integer(input.expectedVersion, 'expectedVersion');
     const reason = text(input.reason, 'reason', 500);
-    if (!['ACCEPTED', 'PREPARING', 'READY'].includes(target)) throw new ConflictException('Transition is outside Phase 2');
+    if (!['ACCEPTED', 'PREPARING', 'READY', 'CANCELLED'].includes(target)) throw new ConflictException('Transition is outside Phase 2');
     const result = await this.mutations.run(user, key, `vendor-order:${id}:transition`, body, async tx => {
       await tx.$queryRaw`SELECT "id" FROM "Order" WHERE "id" = ${accessible.orderId} FOR UPDATE`;
       await this.preparationScope(tx, user, accessible, true);
       const child = await tx.vendorOrder.findFirst({ where: { id, orderId: accessible.orderId, branchId: accessible.branchId, branch: branchScope(user) }, include: { order: true, branch: { include: { vendor: true, region: true } } } });
       if (!child) throw new NotFoundException();
       const parent = child.order;
-      if (!parent.isSandbox) throw new ServiceUnavailableException('Live order preparation requires the Phase 3 validated-quote integration');
+      if (!parent.isSandbox) assertLiveRegion(parent.regionId);
+      if (target === 'CANCELLED') {
+        // A shop that cannot fill its part refuses it (roadmap F3c): only a real order, before the Rider pays for it.
+        if (parent.isSandbox) throw new ConflictException('Sandbox shops use the cancellation workflow');
+        if (child.version !== expectedVersion || !['PENDING', 'ACCEPTED', 'PREPARING', 'READY'].includes(child.status)) throw new ConflictException('Invalid or stale transition');
+        if (await tx.cashLedgerEntry.count({ where: { vendorOrderId: id, kind: 'MERCHANT_GOODS_PAYMENT', reversedBy: null } })) throw new ConflictException('The Rider already paid for these goods; record a refund first');
+        await refuseVendorOrder(tx, user, parent.id, id, reason);
+        return tx.vendorOrder.findUniqueOrThrow({ where: { id }, select: { id: true, branchId: true, status: true, version: true } });
+      }
       if (!['PENDING_CONFIRMATION', 'CONFIRMED', 'PICKING_UP'].includes(parent.status) || await tx.cancellationRequest.count({ where: { orderId: parent.id, status: { in: ['REQUESTED', 'PROCESSING', 'DISPUTED'] } } })) throw new ConflictException('Order is frozen or not ready for merchant preparation');
       if (!child.branch.isActive || !child.branch.vendor.isActive || !child.branch.region.isActive) throw new ConflictException('Branch unavailable');
       if (child.version !== expectedVersion || nextVendorState[child.status] !== target) throw new ConflictException('Invalid or stale transition');
@@ -193,5 +218,51 @@ export class OrdersService {
     });
     await this.preparationScope(this.db, user, accessible);
     return result;
+  }
+}
+
+/** The destination a real quote was priced for. A mock quote never prices a real order. */
+export async function liveQuoteDestination(db: Prisma.TransactionClient, user: Principal, quoteId: string) {
+  if (!/^[a-z0-9]{20,40}$/.test(quoteId)) throw new BadRequestException('Invalid quoteId');
+  const quote = await db.deliveryQuote.findFirst({ where: { id: quoteId, customerId: user.id } });
+  if (!quote) throw new NotFoundException();
+  if (quote.isMock) throw new ConflictException('A real delivery price is required; requote');
+  const d = (quote.snapshot as unknown as { destination?: { destinationText?: unknown; lat?: unknown; lng?: unknown } } | null)?.destination;
+  if (!d || typeof d.destinationText !== 'string' || typeof d.lat !== 'number' || typeof d.lng !== 'number') throw new ConflictException('Quote destination unavailable; requote');
+  return { destinationText: d.destinationText, destinationLat: d.lat, destinationLng: d.lng };
+}
+
+/**
+ * Takes one shop's part out of a real order: its goods go back on the shelf, and if no shop is left the whole order is
+ * cancelled and taken off dispatch. Idempotent through the status check: a part is restocked once.
+ */
+export async function refuseVendorOrder(tx: Prisma.TransactionClient, user: Principal, orderId: string, vendorOrderId: string, reason: string) {
+  const child = await tx.vendorOrder.findUniqueOrThrow({ where: { id: vendorOrderId }, include: { items: true } });
+  if (['CANCELLED', 'RETURNED', 'DELIVERED'].includes(child.status)) return;
+  const changed = await tx.vendorOrder.updateMany({ where: { id: vendorOrderId, version: child.version }, data: { status: 'CANCELLED', version: { increment: 1 } } });
+  if (changed.count !== 1) throw new ConflictException('Shop order changed');
+  for (const item of child.items) if (item.productId) await tx.product.update({ where: { id: item.productId }, data: { stockQuantity: { increment: item.qty }, version: { increment: 1 } } });
+  const left = await tx.vendorOrder.count({ where: { orderId, status: { notIn: ['CANCELLED', 'RETURNED'] } } });
+  if (!left) await closeLiveOrder(tx, orderId, 'CANCELLED');
+  else await tx.order.update({ where: { id: orderId }, data: { version: { increment: 1 } } });
+  await emitOrderNotice(tx, orderId, 'VENDOR_STATUS', `vendor:${vendorOrderId}:refused`, vendorOrderId);
+  await tx.auditLog.create({ data: { actorId: user.id, action: 'LIVE_VENDOR_ORDER_REFUSED', entityKind: 'VendorOrder', entityId: vendorOrderId, detailJson: { reason, restockedItems: child.items.length, orderClosed: !left } } });
+}
+
+/** Ends a real order's dispatch: the assignment stops, its stops leave the Rider's route, and the job is closed. */
+export async function closeLiveOrder(tx: Prisma.TransactionClient, orderId: string, status: OrderStatus) {
+  await tx.order.update({ where: { id: orderId }, data: { status, version: { increment: 1 } } });
+  const assignment = await tx.dispatchAssignment.findUnique({ where: { orderId }, include: { route: true } });
+  if (assignment?.active) {
+    await tx.dispatchAssignment.update({ where: { orderId }, data: { active: false } });
+    const plan = assignment.route.plan as unknown as { stops?: { orderId?: string }[] } & Record<string, unknown>;
+    const stops = Array.isArray(plan?.stops) ? plan.stops.filter(stop => stop.orderId !== orderId) : plan?.stops;
+    await tx.dispatchRoute.update({ where: { id: assignment.routeId }, data: { plan: JSON.parse(JSON.stringify({ ...plan, stops })), version: { increment: 1 } } });
+  }
+  const job = await tx.dispatchJob.findUnique({ where: { orderId } });
+  if (job && job.state !== 'COMPLETED') {
+    await tx.dispatchOffer.updateMany({ where: { jobId: job.id, state: 'OFFERED' }, data: { state: 'REVOKED' } });
+    await tx.dispatchJob.update({ where: { id: job.id }, data: { state: 'COMPLETED', version: { increment: 1 } } });
+    await tx.dispatchEvent.create({ data: { jobId: job.id, action: status === 'DELIVERED' ? 'LIVE_ORDER_DELIVERED' : 'LIVE_ORDER_CLOSED', detail: { status } } });
   }
 }

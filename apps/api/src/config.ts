@@ -2,6 +2,7 @@ import { isIP } from 'node:net';
 import { clientOrigins } from './client-origins';
 import { logLevels } from './logger';
 import { databaseUrl } from './database/url';
+import { liveCodProblems } from './cod/live-config';
 
 /**
  * Startup configuration, read once in main.ts before Nest starts.
@@ -136,6 +137,7 @@ export function loadConfig(env: Env = process.env): ApiConfig {
     problems.push('TRUST_PROXY must be loopback, a hop count from 1 to 5, or a list of proxy addresses or ranges (IPv4 /8 or narrower, IPv6 /32 or narrower)');
   }
 
+  problems.push(...liveCodProblems(env));
   if (databaseName) try { databaseUrl(env); } catch (error) { problems.push((error as Error).message); }
 
   const logLevel = (env.LOG_LEVEL?.trim() || 'log') as ApiConfig['logLevel'];
