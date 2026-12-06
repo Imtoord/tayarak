@@ -97,6 +97,7 @@ jobs:
           POSTGRES_ADMIN_PASSWORD=$(openssl rand -hex 24)
           MIGRATOR_DB_PASSWORD=$(openssl rand -hex 24)
           APP_DB_PASSWORD=$(openssl rand -hex 24)
+          BACKUP_DB_PASSWORD=$(openssl rand -hex 24)
           IDENTITY_MFA_KEY=$(openssl rand -hex 32)
           TAYARAK_VERSION=ci
           EOF
@@ -131,6 +132,23 @@ jobs:
           # The second migration check found every migration already applied and nothing pending.
           $compose logs migrate | grep -q '^.*pending: 0$'
           echo "Stack rehearsal passed"
+      - name: Back up, change the data, then restore into a throw-away copy (timed drill)
+        run: |
+          compose="docker compose -f deploy/compose.prod.yml --env-file deploy/.env.prod"
+          for i in $(seq 1 60); do $compose exec -T backup sh -c 'ls /backups/base/*Z/base.tar.gz' 2>/dev/null && break; sleep 3; done
+          $compose logs backup | grep base_backup.done
+          # The on-demand backup a release takes first (runbooks/deploy.md).
+          $compose exec -T -u postgres backup sh /deploy/backup/backup.sh now | grep base_backup.done
+          # A change made after the base backup: only the streamed WAL can bring it back.
+          psql="$compose exec -T postgres psql -U tayarak_admin -d tayarak -X -At -v ON_ERROR_STOP=1"
+          $psql -c "CREATE SCHEMA drill" -c "CREATE TABLE drill.marker (v text)" -c "INSERT INTO drill.marker VALUES ('after the base backup')"
+          lsn=$($psql -c "SELECT pg_current_wal_insert_lsn()")
+          for i in $(seq 1 30); do
+            test "$($psql -c "SELECT coalesce(bool_or(flush_lsn >= '$lsn'), false) FROM pg_stat_replication WHERE usename = 'tayarak_backup' AND application_name = 'pg_receivewal'")" = t && break; sleep 1
+          done
+          DRILL_EXPECT_SQL="SELECT EXISTS (SELECT 1 FROM drill.marker WHERE v = 'after the base backup')"             $compose --profile drill run --rm restore-drill | tee drill.log
+          grep -q restore_drill.expectation_met drill.log
+          echo "Restore drill passed"
       - name: Stack logs
         if: always()
         run: |
