@@ -16,6 +16,7 @@ import 'dart:async';
 import 'package:url_launcher/url_launcher.dart';
 
 import 'device_position.dart';
+import 'legal_links.dart';
 import 'map_tiles.dart';
 import 'main.dart' show RiderDemo;
 
@@ -407,6 +408,7 @@ class _ConnectedRiderState extends State<ConnectedRider>
   ];
 
   List<Widget> money() => [
+    ...legalLinks(),
     LinkTile(
       icon: Icons.local_atm_outlined,
       title: 'الطلبات الحقيقية',

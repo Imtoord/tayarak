@@ -1632,3 +1632,17 @@ model CashLedgerReversalRequest {
   reversal CashLedgerEntry? @relation("ReversalRecorded", fields: [reversalId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   @@index([entryId])
 }
+
+// App crash reports (roadmap F6e). No personal data: no user, session or address, and the text is scrubbed of numbers,
+// emails, tokens and coordinates. Deleted after CLIENT_ERROR_RETENTION_DAYS.
+model ClientErrorReport {
+  id String @id @default(cuid())
+  app String
+  version String
+  platform String
+  message String
+  stack String?
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  @@index([createdAt])
+  @@index([app, createdAt])
+}

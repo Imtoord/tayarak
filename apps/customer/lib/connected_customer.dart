@@ -14,6 +14,9 @@ import 'package:tayarak_api/support_screen.dart';
 import 'package:tayarak_api/ui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tayarak_api/live_screen.dart';
+
+import 'legal_links.dart';
+
 import 'package:tayarak_api/tayarak_api.dart';
 
 String statusLabel(String status) =>
@@ -209,6 +212,7 @@ class _CustomerAccountState extends State<CustomerAccount> with ApiWork {
             ),
           ),
         ),
+        ...legalLinks(),
         LinkTile(
           icon: Icons.payments_outlined,
           title: 'طلباتي بالدفع عند الاستلام',

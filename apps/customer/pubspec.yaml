@@ -16,6 +16,7 @@ dependencies:
   material_ui: 1.11.1
   tayarak_api:
     path: ../../packages/tayarak_api
+  url_launcher: 6.3.3
 dev_dependencies:
   http: 1.6.0
   flutter_test:
