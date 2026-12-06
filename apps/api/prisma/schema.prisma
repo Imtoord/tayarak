@@ -653,6 +653,7 @@ model AuditLog {
   detailJson Json?
   createdAt DateTime @default(now()) @db.Timestamptz(3)
   @@index([entityKind, entityId, createdAt])
+  @@index([action, actorId, createdAt])
 }
 
 model AuthSession {
@@ -871,6 +872,7 @@ model DispatchOffer {
   createdAt DateTime @default(now()) @db.Timestamptz(3)
   @@unique([jobId, riderId])
   @@index([riderId, state])
+  @@index([riderId, createdAt])
 }
 
 model DispatchRoute {
