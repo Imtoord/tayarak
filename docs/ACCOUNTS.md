@@ -39,6 +39,14 @@ A provider adapter (owner decision D5) implements the same interface and never p
 - A correct code gives a ticket for 15 minutes, for one purpose and one use.
 - Answers are the same for phones with and without an account.
 
+## Sessions
+
+- **Length:** a session lasts at most 8 hours.
+- **Staff** (support, finance, both administrator roles) are signed out after **30 minutes without a request**. The session row is then removed.
+- **Number of sessions:** one account keeps its **5 newest sessions**. A sixth sign-in ends the oldest.
+- **Clean-up:** every sign-in removes expired sessions of all accounts.
+- **Signing everyone out:** see `docs/production/runbooks/revoke-sessions.md`.
+
 ## Two-step sign-in
 
 It uses an authenticator app (TOTP: SHA-1, 6 digits, 30 seconds). The portal draws the QR code itself.

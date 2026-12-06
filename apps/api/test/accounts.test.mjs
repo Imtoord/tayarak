@@ -127,6 +127,32 @@ describe('Accounts, phone codes, recovery and two-step sign-in', { concurrency: 
     }
   });
 
+  it('keeps five sessions per account, signs staff out after 30 idle minutes, and purges expired sessions', async () => {
+    const me = token => call('auth/me', undefined, { method: 'GET', token });
+    const customer = await signUp(), tokens = [customer.token];
+    for (let i = 0; i < 5; i++) tokens.push((await yes(login(customer.phone, customer.password))).accessToken);
+    const id = (await row(customer.phone)).id;
+    assert.equal(await L.db.authSession.count({ where: { userId: id } }), 5, 'the sixth sign-in ends the oldest session');
+    assert.equal((await me(tokens[0])).status, 401); for (const token of tokens.slice(1)) await yes(me(token));
+
+    // A customer is not timed out for being idle; staff are, and their session row is removed.
+    const idle = () => new Date(Date.now() - 31 * 60_000);
+    await L.db.authSession.updateMany({ where: { userId: id }, data: { lastSeenAt: idle() } });
+    await yes(me(tokens[5])); const seen = await L.db.authSession.findFirst({ where: { userId: id }, orderBy: { lastSeenAt: 'desc' } });
+    assert.ok(Date.now() - seen.lastSeenAt.getTime() < 60_000, 'a request moves lastSeenAt forward');
+    const support = await person('SUPPORT'); await yes(me(support.token));
+    await L.db.authSession.updateMany({ where: { userId: support.id }, data: { lastSeenAt: new Date(Date.now() - 29 * 60_000) } }); await yes(me(support.token));
+    await L.db.authSession.updateMany({ where: { userId: support.id }, data: { lastSeenAt: idle() } });
+    assert.equal((await me(support.token)).status, 401); assert.equal(await L.db.authSession.count({ where: { tokenHash: P.hashToken(support.token) } }), 0, 'the idle session row is removed');
+    assert.equal((await me(support.token)).status, 401, 'and stays signed out');
+
+    // Any sign-in removes expired sessions of every account.
+    await L.db.authSession.updateMany({ where: { userId: id }, data: { expiresAt: new Date(Date.now() - 1000) } });
+    await yes(login(support.phone, support.password));
+    assert.equal(await L.db.authSession.count({ where: { userId: id } }), 0);
+    assert.equal(await L.db.authSession.count({ where: { expiresAt: { lte: new Date() } } }), 0);
+  });
+
   it('guards against SMS pumping: Egyptian mobiles only, per address, per number block and a daily cap, all shared in PostgreSQL', async () => {
     for (const foreign of ['+447700900123', '+2021234567', '+20212345678901']) assert.equal((await call('auth/sign-up/code', { phone: foreign })).status, 400, foreign);
     // Ten numbers from one block of 10,000, each from its own address: the eleventh is refused, and other blocks are not.
