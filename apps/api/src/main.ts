@@ -6,6 +6,8 @@ import { AppModule } from './app.module';
 import { ConfigError, loadConfig } from './config';
 import { configureHttp } from './http';
 import { JsonLogger } from './logger';
+import { PrismaService } from './database/prisma.service';
+import { databasePrivilegeProblems } from './database/privileges';
 
 async function bootstrap(): Promise<void> {
   // Refuse unsafe settings before anything connects to the database or listens.
@@ -13,6 +15,15 @@ async function bootstrap(): Promise<void> {
   const logger = new JsonLogger(config.logLevel);
   const app = await NestFactory.create<NestExpressApplication>(AppModule, { bufferLogs: true });
   app.useLogger(logger);
+  // A deployment must not run as the owner of its tables (deploy/db/roles.sql). Development usually does: warn only.
+  if (config.environment !== 'test') {
+    const problems = await databasePrivilegeProblems(app.get(PrismaService));
+    if (problems.length && (config.environment === 'staging' || config.environment === 'production')) {
+      await app.close();
+      throw new ConfigError(problems.map(problem => `DATABASE_URL: ${problem}; use the tayarak_app login (deploy/db/roles.sql)`));
+    }
+    for (const problem of problems) logger.warn({ event: 'database.privileges', problem }, 'Database');
+  }
   app.enableShutdownHooks();
   configureHttp(app, config, logger);
   await app.listen(config.port, config.host);

@@ -40,7 +40,18 @@ jobs:
       - run: pnpm lint
       - name: Migrate isolated development DB for fail-closed finance guard tests
         run: pnpm db:migrate
-      - name: Domain, database and authenticated HTTP tests
+      - name: Give the test database the deployment's roles and table rights
+        # The runner's psql client applies the same files a deployment uses (deploy/db, DATABASE.md).
+        run: |
+          pnpm db:migrate:test
+          psql "postgresql://tayarak_ci:ci_only_password@127.0.0.1:5432/tayarak_test" -X -q -v ON_ERROR_STOP=1 -f deploy/db/roles.sql
+          psql "postgresql://tayarak_ci:ci_only_password@127.0.0.1:5432/tayarak_test" -X -q -v ON_ERROR_STOP=1 -f deploy/db/grants.sql
+      - name: Domain, database and authenticated HTTP tests, with the API as tayarak_app
         run: pnpm test
+        env:
+          # The API switches to the restricted role; test fixtures keep the service login.
+          DB_SESSION_ROLE: tayarak_app
+          # Lets db-roles.test.mjs build a fresh database with roles.sql and grants.sql and probe every table.
+          ROLES_ADMIN_DATABASE_URL: postgresql://tayarak_ci:ci_only_password@127.0.0.1:5432/postgres
       - name: Repo checks
         run: python3 scripts/check_repo.py

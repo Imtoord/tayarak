@@ -53,6 +53,28 @@ The API adds limits to `DATABASE_URL` when it connects (`apps/api/src/database/u
 
 Values outside their range stop the API at startup. Migrations and operator scripts use their own connections and are not limited.
 
+## Roles and table rights (deployment)
+
+The API must not log in as the owner of its tables: an owner can drop triggers, truncate ledgers and rewrite the audit log. `deploy/db/` holds the two files a deployment applies with `psql`.
+
+| Role | Login | What it is for |
+|---|---|---|
+| `tayarak_owner` | no | Owns the schema and every object in it |
+| `tayarak_migrator` | yes | Runs migrations. Each of its sessions switches to `tayarak_owner` automatically |
+| `tayarak_app` | yes | The API. Read, insert and update; DELETE only on the tables the code deletes from; no UPDATE on `AuditLog`, `DispatchEvent`, `MutationReceipt`; never TRUNCATE, triggers, DDL or the migration history |
+| `tayarak_retention` | yes | Reserved for scheduled purges (roadmap F8); nothing yet |
+
+Order, for a new database and after every release:
+
+1. Once, as a PostgreSQL administrator: `psql -d <db> -f deploy/db/roles.sql`. Then set the login passwords from the secret store (`ALTER ROLE tayarak_app PASSWORD …`), never in a file.
+2. Migrate as the migrator: `MIGRATION_DATABASE_URL=postgresql://tayarak_migrator:…@host/db corepack pnpm db:migrate`. `db:migrate` and `check-migrations` use `MIGRATION_DATABASE_URL` when it is set.
+3. After every migration, as the migrator: `psql -d <db> -f deploy/db/grants.sql`. It is safe to repeat.
+4. The API's `DATABASE_URL` uses `tayarak_app`. In staging and production the API refuses to start if its login is a superuser, owns a table, may create objects or may truncate a table.
+
+`apps/api/test/db-roles.test.mjs` builds a fresh database this way and proves, table by table, what `tayarak_app` can and cannot do. That includes the PostgreSQL errors for DELETE, TRUNCATE, `DISABLE TRIGGER`, `DROP TRIGGER`, `CREATE` and reading the migration history. It needs `ROLES_ADMIN_DATABASE_URL`, a login that may create roles and databases, and `psql` on the path (or `PSQL`). CI provides both.
+
+**Running the test suite with the API as `tayarak_app`.** `DB_SESSION_ROLE=tayarak_app` makes the API switch role as it connects, while the test fixtures keep their own login. The synthetic finance lab gives its temporary schema the same rights. CI does this. Locally, once, as the administrator: run `roles.sql` (it creates the roles), then `GRANT tayarak_app TO tayarak_dev`. After that, as `tayarak_dev`, run `grants.sql` on `tayarak_test` after each test migration.
+
 ## Migrations, review and rollback
 
 Before migrating an existing database, run `node apps/api/scripts/check-migrations.mjs` (`--test` for the test database). It only reads. It compares each applied migration with its committed file, because `migrate deploy` continues even when an applied file differs. If it prints STOP, back up the database and review the difference; do not deploy, reset or edit `_prisma_migrations`.

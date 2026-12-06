@@ -1,0 +1,117 @@
+import 'reflect-metadata';
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { spawnSync } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
+import { fileURLToPath } from 'node:url';
+import { PrismaClient } from '@prisma/client';
+import { databasePrivilegeProblems } from '../dist/database/privileges.js';
+
+/**
+ * deploy/db/roles.sql and grants.sql on a fresh, disposable database: migrate as tayarak_owner, then prove what
+ * tayarak_app can and cannot do to every table. Needs ROLES_ADMIN_DATABASE_URL, a login that may create roles and
+ * databases (CI's service superuser; locally the cluster administrator). The administrator switches role with
+ * `-c role=…`, which drops its own superuser rights, so every check runs with exactly that role's privileges.
+ */
+const adminUrl = process.env.ROLES_ADMIN_DATABASE_URL;
+const root = fileURLToPath(new URL('../../..', import.meta.url));
+const api = fileURLToPath(new URL('..', import.meta.url));
+const psql = process.env.PSQL ?? 'psql';
+
+const DELETABLE = ['AuthSession', 'BranchMembership', 'CartItem', 'CustomerAddress', 'DeliveryQuote', 'IdentityChallenge', 'MfaRecoveryCode', 'RegionMembership', 'UserMfa'];
+const APPEND_ONLY = ['AuditLog', 'DispatchEvent', 'MutationReceipt'];
+
+const asRole = (url, role) => { const u = new URL(url); u.searchParams.set('options', `-c role=${role}`); return u.href; };
+function runPsql(url, file, role) {
+  const u = new URL(url);
+  const result = spawnSync(psql, ['-X', '-q', '-v', 'ON_ERROR_STOP=1', '-h', u.hostname, '-p', u.port || '5432', '-U', decodeURIComponent(u.username), '-d', u.pathname.slice(1), '-f', file],
+    { env: { ...process.env, PGPASSWORD: decodeURIComponent(u.password), ...(role ? { PGOPTIONS: `-c role=${role}` } : {}) }, encoding: 'utf8', windowsHide: true });
+  assert.equal(result.status, 0, `psql ${file} failed: ${result.stderr}`);
+}
+const denied = async (promise, label) => {
+  await assert.rejects(promise, error => String(error?.meta?.code) === '42501' || /permission denied|must be owner/i.test(String(error?.meta?.message ?? error?.message)), label);
+};
+
+test('the app login can do only what grants.sql allows, on every table', { skip: !adminUrl && !process.env.CI && 'set ROLES_ADMIN_DATABASE_URL to run (CI always does)' }, async () => {
+  assert.ok(adminUrl, 'ROLES_ADMIN_DATABASE_URL is required in CI');
+  const name = `tayarak_roles_${randomBytes(4).toString('hex')}_test`;
+  const admin = new PrismaClient({ datasources: { db: { url: adminUrl } } });
+  const target = new URL(adminUrl); target.pathname = `/${name}`; target.search = '';
+  await admin.$executeRawUnsafe(`CREATE DATABASE "${name}"`);
+  let app, owner;
+  try {
+    runPsql(target.href, `${root}/deploy/db/roles.sql`);
+    runPsql(target.href, `${root}/deploy/db/roles.sql`); // safe to run again
+    const migrate = spawnSync(process.execPath, [`${api}/node_modules/prisma/build/index.js`, 'migrate', 'deploy'], { cwd: api, env: { ...process.env, DATABASE_URL: asRole(target.href, 'tayarak_owner') }, encoding: 'utf8', windowsHide: true });
+    assert.equal(migrate.status, 0, migrate.stderr);
+    runPsql(target.href, `${root}/deploy/db/grants.sql`, 'tayarak_owner');
+    runPsql(target.href, `${root}/deploy/db/grants.sql`, 'tayarak_owner'); // safe to run again
+
+    owner = new PrismaClient({ datasources: { db: { url: asRole(target.href, 'tayarak_owner') } } });
+    app = new PrismaClient({ datasources: { db: { url: asRole(target.href, 'tayarak_app') } } });
+    const tables = (await owner.$queryRawUnsafe(`SELECT tablename FROM pg_tables WHERE schemaname = 'public' AND tablename <> '_prisma_migrations' ORDER BY 1`)).map(r => r.tablename);
+    assert.ok(tables.length >= 70, `found ${tables.length} tables`);
+    const notOwned = await owner.$queryRawUnsafe(`SELECT tablename FROM pg_tables WHERE schemaname = 'public' AND tableowner <> 'tayarak_owner'`);
+    assert.deepEqual(notOwned, [], 'every table belongs to tayarak_owner');
+    for (const t of [...DELETABLE, ...APPEND_ONLY]) assert.ok(tables.includes(t), `grants.sql names ${t}, which must exist`);
+
+    // The privilege matrix, table by table.
+    const rows = await app.$queryRawUnsafe(`SELECT c.relname AS t,
+      has_table_privilege(c.oid, 'SELECT') s, has_table_privilege(c.oid, 'INSERT') i, has_table_privilege(c.oid, 'UPDATE') u, has_table_privilege(c.oid, 'DELETE') d,
+      has_table_privilege(c.oid, 'TRUNCATE') tr, has_table_privilege(c.oid, 'TRIGGER') tg, has_table_privilege(c.oid, 'REFERENCES') rf
+      FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = 'public' AND c.relkind = 'r' ORDER BY 1`);
+    for (const r of rows) {
+      if (r.t === '_prisma_migrations') { assert.deepEqual([r.s, r.i, r.u, r.d], [false, false, false, false], r.t); continue; }
+      assert.deepEqual({ t: r.t, s: r.s, i: r.i, u: r.u, d: r.d, tr: r.tr, tg: r.tg, rf: r.rf },
+        { t: r.t, s: true, i: true, u: !APPEND_ONLY.includes(r.t), d: DELETABLE.includes(r.t), tr: false, tg: false, rf: false });
+    }
+
+    // And the real thing: PostgreSQL refuses each destructive statement.
+    const triggers = await owner.$queryRawUnsafe(`SELECT c.relname AS t, min(tg.tgname) AS name FROM pg_trigger tg JOIN pg_class c ON c.oid = tg.tgrelid JOIN pg_namespace n ON n.oid = c.relnamespace
+      WHERE n.nspname = 'public' AND NOT tg.tgisinternal GROUP BY c.relname`);
+    const triggerOf = Object.fromEntries(triggers.map(r => [r.t, r.name]));
+    for (const t of tables) {
+      if (!DELETABLE.includes(t)) await denied(app.$executeRawUnsafe(`DELETE FROM "${t}" WHERE false`), `DELETE ${t}`);
+      await denied(app.$executeRawUnsafe(`TRUNCATE "${t}"`), `TRUNCATE ${t}`);
+      await denied(app.$executeRawUnsafe(`ALTER TABLE "${t}" DISABLE TRIGGER ALL`), `DISABLE TRIGGER ${t}`);
+      if (triggerOf[t]) await denied(app.$executeRawUnsafe(`DROP TRIGGER "${triggerOf[t]}" ON "${t}"`), `DROP TRIGGER ${t}`);
+    }
+    for (const t of APPEND_ONLY) await denied(app.$executeRawUnsafe(`UPDATE "${t}" SET id = id WHERE false`), `UPDATE ${t}`);
+    await denied(app.$executeRawUnsafe('CREATE TABLE "Intruder" (id int)'), 'CREATE TABLE');
+    await denied(app.$executeRawUnsafe('CREATE FUNCTION intruder() RETURNS int LANGUAGE sql AS $$ SELECT 1 $$'), 'CREATE FUNCTION');
+    await denied(app.$queryRawUnsafe('SELECT * FROM "_prisma_migrations"'), 'read migration history');
+    assert.ok(triggers.length > 0);
+    assert.equal((await owner.$queryRawUnsafe(`SELECT count(*)::int n FROM pg_trigger tg JOIN pg_class c ON c.oid = tg.tgrelid WHERE NOT tg.tgisinternal AND tg.tgenabled = 'D'`))[0].n, 0, 'no trigger was disabled');
+
+    const [setting] = await admin.$queryRawUnsafe(`SELECT array_to_string(s.setconfig, ',') AS config FROM pg_db_role_setting s JOIN pg_roles r ON r.oid = s.setrole WHERE r.rolname = 'tayarak_migrator' AND s.setdatabase = 0`);
+    assert.match(setting?.config ?? '', /role=tayarak_owner/, 'migrator sessions act as the owner');
+    const [attributes] = await admin.$queryRawUnsafe(`SELECT bool_or(rolsuper OR rolcreaterole OR rolcreatedb OR rolbypassrls) AS strong, bool_and(NOT rolinherit) FILTER (WHERE rolname IN ('tayarak_app', 'tayarak_retention')) AS noinherit, bool_or(rolcanlogin) FILTER (WHERE rolname = 'tayarak_owner') AS ownerlogin FROM pg_roles WHERE rolname IN ('tayarak_owner', 'tayarak_migrator', 'tayarak_app', 'tayarak_retention')`);
+    assert.deepEqual(attributes, { strong: false, noinherit: true, ownerlogin: false });
+
+    // The startup check accepts the app login and refuses the owner.
+    assert.deepEqual(await databasePrivilegeProblems(app), []);
+    const ownerProblems = await databasePrivilegeProblems(owner);
+    assert.ok(ownerProblems.some(p => /owns \d+ table/.test(p)) && ownerProblems.some(p => /create objects/.test(p)), ownerProblems.join('; '));
+    assert.ok((await databasePrivilegeProblems(admin)).some(p => /superuser/.test(p)));
+  } finally {
+    await app?.$disconnect(); await owner?.$disconnect();
+    await admin.$executeRawUnsafe(`DROP DATABASE IF EXISTS "${name}" WITH (FORCE)`);
+    await admin.$disconnect();
+  }
+});
+
+test('a production API refuses to start when its database login owns the tables', async () => {
+  // The development database is migrated by its owner login, which is exactly what a deployment must not use.
+  const { loadEnvFile } = process; try { loadEnvFile(fileURLToPath(new URL('../../../.env', import.meta.url))); } catch { /* CI sets the variables */ }
+  const owner = process.env.DATABASE_URL;
+  assert.ok(owner && !new URL(owner).pathname.endsWith('_test'), 'DATABASE_URL must be the development database');
+  const run = spawnSync(process.execPath, [`${api}/dist/main.js`], {
+    env: { PATH: process.env.PATH ?? '', ...(process.env.SystemRoot ? { SystemRoot: process.env.SystemRoot } : {}), NODE_ENV: 'production', DATABASE_URL: owner,
+      IDENTITY_MFA_KEY: 'ab'.repeat(32), CLIENT_ORIGINS: 'https://portal.example.test', API_PORT: '1' },
+    encoding: 'utf8', timeout: 60000, windowsHide: true,
+  });
+  assert.equal(run.status, 1, run.stderr);
+  assert.match(run.stderr, /API configuration refused/);
+  assert.match(run.stderr, /DATABASE_URL: the database login (is a superuser|owns \d+ table)/);
+  assert.ok(!run.stderr.includes(new URL(owner).password || '\u0000'), 'no password in the message');
+});

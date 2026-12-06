@@ -1,3 +1,4 @@
+import { grantSessionRole } from '../scripts/owned-finance-schema.mjs';
 import 'reflect-metadata';
 import '../dist/env.js';
 import assert from 'node:assert/strict';
@@ -24,6 +25,7 @@ const db=new PrismaClient({datasources:{db:{url:target.href}}});let actor,custom
 before(async()=>{
  await admin.$executeRawUnsafe(`CREATE SCHEMA "${schema}"`);created=true;
  execFileSync(process.execPath,['scripts/prisma.mjs','--test','migrate','deploy'],{cwd:new URL('..',import.meta.url),env:{...process.env,TEST_DATABASE_URL:target.href},stdio:'pipe',windowsHide:true,timeout:90000});
+ await grantSessionRole(admin,schema); // the API's deployment rights when DB_SESSION_ROLE is set
  actor=await db.user.create({data:{phone:'+19950000000001',displayName:'Synthetic finance storage test',role:'FINANCE',passwordHash:'NO_LOGIN_SYNTHETIC_FIXTURE'}});
  customer=await db.user.create({data:{phone:'+19950000000002',displayName:'Synthetic funding consent customer',role:'CUSTOMER',passwordHash:'NO_LOGIN_SYNTHETIC_FIXTURE'}});
  region=await db.region.create({data:{slug:schema,name:'Synthetic finance schema'}});
