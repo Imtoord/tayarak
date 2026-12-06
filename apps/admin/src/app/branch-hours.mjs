@@ -1,0 +1,82 @@
+import { ApiError } from './web-session.mjs';
+
+/** Weekly hours and closures of a branch (roadmap F11). Times are Africa/Cairo wall-clock, whatever the browser's zone. */
+export const weekdayNames = ['الأحد', 'الاتنين', 'التلات', 'الأربع', 'الخميس', 'الجمعة', 'السبت'];
+/** The week in Egypt starts on Saturday; the server counts Sunday as 0. */
+export const weekdayOrder = [6, 0, 1, 2, 3, 4, 5];
+export const maxPerDay = 3;
+
+const fail = message => { throw new ApiError(400, message); };
+const bad = () => { throw new ApiError(502, 'استجابة غير صالحة من الخدمة.'); };
+const digits = value => String(value ?? '').replace(/[٠-٩]/g, d => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d))).trim();
+
+/** "10:30" (or Arabic digits, or "24:00" for midnight at the end of the day) to minutes after midnight. */
+export function minutesOf(value, name = 'الوقت') {
+  const match = /^(\d{1,2}):(\d{2})$/.exec(digits(value));
+  if (!match) fail(`${name} لازم يكون بالشكل 10:30.`);
+  const h = Number(match[1]), m = Number(match[2]), total = h * 60 + m;
+  if (m > 59 || total > 1440) fail(`${name} لازم يكون جوه اليوم.`);
+  return total;
+}
+export const timeOf = minutes => `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`;
+
+/** The editor's rows, { [weekday]: [{ open, close }] }, to the list the server takes. Every refusal says why, in Arabic. */
+export function scheduleBody(form, expectedVersion) {
+  const intervals = [];
+  for (const weekday of weekdayOrder) {
+    const rows = (form[weekday] ?? []).filter(row => String(row.open ?? '').trim() || String(row.close ?? '').trim());
+    if (rows.length > maxPerDay) fail(`${weekdayNames[weekday]}: أقصى حاجة ${maxPerDay} فترات في اليوم.`);
+    const day = rows.map(row => {
+      const openMinute = minutesOf(row.open, `${weekdayNames[weekday]}: وقت الفتح`), closeMinute = minutesOf(row.close, `${weekdayNames[weekday]}: وقت القفل`);
+      if (openMinute >= 1440) fail(`${weekdayNames[weekday]}: وقت الفتح لازم يكون قبل نهاية اليوم.`);
+      if (closeMinute <= openMinute) fail(`${weekdayNames[weekday]}: وقت القفل لازم يكون بعد وقت الفتح. للشغل بعد نص الليل ضيف فترة في اليوم اللي بعده.`);
+      return { weekday, openMinute, closeMinute };
+    }).sort((a, b) => a.openMinute - b.openMinute);
+    for (let i = 1; i < day.length; i++) if (day[i].openMinute < day[i - 1].closeMinute) fail(`${weekdayNames[weekday]}: الفترات متداخلة.`);
+    intervals.push(...day);
+  }
+  return { expectedVersion, intervals };
+}
+/** The server's list back to editor rows. */
+export function scheduleForm(intervals) {
+  const form = Object.fromEntries(weekdayNames.map((_, day) => [day, []]));
+  for (const row of intervals) form[row.weekday].push({ open: timeOf(row.openMinute), close: timeOf(row.closeMinute) });
+  return form;
+}
+
+const cairo = new Intl.DateTimeFormat('en-US', { timeZone: 'Africa/Cairo', hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric', second: 'numeric' });
+const wall = ms => { const p = {}; for (const part of cairo.formatToParts(new Date(ms))) if (part.type !== 'literal') p[part.type] = Number(part.value); return Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second); };
+const offsetAt = ms => wall(ms) - Math.floor(ms / 1000) * 1000;
+/** "2026-04-24T09:30" read as Cairo time, to the exact instant (ISO, UTC). Daylight saving comes from the zone database. */
+export function cairoIso(value, name = 'الوقت') {
+  const match = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/.exec(String(value ?? '').trim());
+  if (!match) fail(`${name} مش مكتوب صح.`);
+  const [y, mo, d, h, mi] = match.slice(1).map(Number), local = Date.UTC(y, mo - 1, d, h, mi);
+  if (new Date(local).getUTCMonth() !== mo - 1 || h > 23 || mi > 59) fail(`${name} مش مكتوب صح.`);
+  const offsets = [offsetAt(local - 86_400_000), offsetAt(local + 86_400_000)], valid = offsets.map(o => local - o).filter(t => wall(t) === local);
+  return new Date(valid.length ? Math.min(...valid) : local - Math.min(...offsets)).toISOString();
+}
+/** An instant as Cairo time for the people who read it: "2026-04-24 09:30". */
+export function cairoText(iso) { const d = new Date(wall(new Date(iso).getTime())); return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}-${String(d.getUTCDate()).padStart(2, '0')} ${String(d.getUTCHours()).padStart(2, '0')}:${String(d.getUTCMinutes()).padStart(2, '0')}`; }
+
+export function closureBody(form, now = new Date()) {
+  const startsAt = cairoIso(form.startsAt, 'بداية القفل'), endsAt = cairoIso(form.endsAt, 'نهاية القفل'), reason = String(form.reason ?? '').trim();
+  if (new Date(endsAt) <= new Date(startsAt)) fail('نهاية القفل لازم تكون بعد البداية.');
+  if (new Date(endsAt) <= now) fail('نهاية القفل لازم تكون في المستقبل.');
+  if (!reason) fail('اكتب سبب القفل.');
+  if (reason.length > 200) fail('السبب أقصاه 200 حرف.');
+  return { startsAt, endsAt, reason };
+}
+
+export function parseHours(view) {
+  if (!view || typeof view !== 'object' || !Number.isSafeInteger(view.version) || !Array.isArray(view.intervals) || !Array.isArray(view.closures) || typeof view.openNow !== 'boolean') bad();
+  for (const row of view.intervals) if (![row.weekday, row.openMinute, row.closeMinute].every(Number.isSafeInteger)) bad();
+  for (const row of view.closures) if (typeof row.id !== 'string' || typeof row.startsAt !== 'string' || typeof row.endsAt !== 'string' || typeof row.reason !== 'string') bad();
+  return view;
+}
+/** One line for the state of a branch: "فاتح دلوقتي" or "مقفول دلوقتي – بيفتح …". */
+export function openLine(view) {
+  if (view.openNow) return 'فاتح دلوقتي';
+  const because = view.closedBecause === 'CLOSURE' ? ' (قفل مؤقت)' : '';
+  return view.nextOpensAt ? `مقفول دلوقتي${because} – بيفتح ${cairoText(view.nextOpensAt)}` : `مقفول دلوقتي${because}`;
+}

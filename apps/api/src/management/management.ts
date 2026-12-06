@@ -6,6 +6,7 @@ import { coordinate, integer, object, text } from '../validation';
 import { Mutations } from './mutations';
 import { branchScope, masterOrderScope } from '../commerce/access';
 import { OrderDiscoveryController, OrderDiscoveryService } from './order-discovery';
+import { BranchHoursController, BranchHoursService } from './branch-hours';
 import { OverviewController, OverviewService } from './overview';
 
 const branchSelect = { id: true, vendorId: true, regionId: true, label: true, addressText: true, latitude: true, longitude: true, isActive: true, closedByStaff: true, readyInSeconds: true } as const;
@@ -174,5 +175,5 @@ class ManagementController {
   @Get('vendor-orders/:id') vendorOrder(@Req() r: AuthRequest, @Param('id') id: string) { return this.service.vendorOrder(r.principal, id); }
 }
 
-@Module({ controllers: [ManagementController, OrderDiscoveryController, OverviewController], providers: [ManagementService, OrderDiscoveryService, OverviewService, Mutations] })
+@Module({ controllers: [ManagementController, OrderDiscoveryController, OverviewController, BranchHoursController], providers: [ManagementService, BranchHoursService, OrderDiscoveryService, OverviewService, Mutations] })
 export class ManagementModule {}

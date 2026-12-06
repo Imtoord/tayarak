@@ -5,6 +5,7 @@ import { AuthRequest, Principal } from '../identity/identity';
 import { Mutations } from '../management/mutations';
 import { coordinate, integer, object, text } from '../validation';
 import { activeBranch, customer, shownImage } from './access';
+import { hoursInclude, withOpen } from './hours';
 
 const limit = 10, view = { id: true, label: true, details: true, latitude: true, longitude: true, version: true } satisfies Prisma.CustomerAddressSelect;
 const show = (row: Prisma.CustomerAddressGetPayload<{ select: typeof view }>) => ({ ...row, latitude: Number(row.latitude), longitude: Number(row.longitude) });
@@ -60,7 +61,7 @@ export class CatalogSearch {
     if (q.length < 2) throw new BadRequestException('Type two letters or more');
     const pattern = `%${q.replace(/[\\%_]/g, '\\$&')}%`, starts = pattern.slice(1);
     const sellable = { ...activeBranch, regionId, products: { some: { isApproved: true, isAvailable: true, stockQuantity: { gt: 0 } } } } satisfies Prisma.VendorBranchWhereInput;
-    const branchSelect = { id: true, regionId: true, label: true, vendor: { select: { id: true, name: true, category: true } } } satisfies Prisma.VendorBranchSelect;
+    const branchSelect = { id: true, regionId: true, isActive: true, label: true, vendor: { select: { id: true, name: true, category: true } }, ...hoursInclude } satisfies Prisma.VendorBranchSelect;
     const shopIds = (await this.db.$queryRaw<{ id: string }[]>`SELECT b.id FROM "VendorBranch" b JOIN "Vendor" v ON v.id=b."vendorId" WHERE b."regionId"=${regionId} AND b."isActive" AND v."isActive" AND (tayarak_search_form(v.name) LIKE tayarak_search_form(${pattern}) OR tayarak_search_form(b.label) LIKE tayarak_search_form(${pattern})) ORDER BY b.id LIMIT 20`).map(row => row.id);
     const hits = await this.db.$queryRaw<Hit[]>`SELECT p.id,p."branchId",p.name,p."pricePiasters" FROM "Product" p JOIN "VendorBranch" b ON b.id=p."branchId" JOIN "Vendor" v ON v.id=b."vendorId" JOIN "Region" r ON r.id=b."regionId"
       WHERE b."regionId"=${regionId} AND r."isActive" AND b."isActive" AND v."isActive" AND v.category<>'PHARMACY' AND p."isApproved" AND p."isAvailable" AND p."stockQuantity">0 AND p."searchName" LIKE tayarak_search_form(${pattern})
@@ -70,7 +71,9 @@ export class CatalogSearch {
       this.db.vendorBranch.findMany({ where: { id: { in: hits.map(row => row.branchId) } }, select: branchSelect }),
       this.db.product.findMany({ where: { id: { in: hits.map(row => row.id) } }, select: { id: true, images: shownImage } }),
     ]);
-    return { shops, products: hits.map(row => ({ ...row, imageId: pictures.find(p => p.id === row.id)?.images[0]?.id ?? null, branch: branches.find(b => b.id === row.branchId) })) };
+    // A shop that is shut now is marked (openNow false, nextOpensAt) instead of hidden, so that nobody adds from it.
+    const now = new Date(), mark = (b: (typeof branches)[number] | undefined) => { if (!b) return undefined; const { isActive, ...row } = withOpen(b, now); return row; };
+    return { shops: shops.map(mark), products: hits.map(row => ({ ...row, imageId: pictures.find(p => p.id === row.id)?.images[0]?.id ?? null, branch: mark(branches.find(b => b.id === row.branchId)) })) };
   }
 }
 

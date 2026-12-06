@@ -6,6 +6,7 @@ import { fundingDirections, fundingRails, fundingTermsVersion } from '../finance
 import { assertSandboxJourney } from '../logistics/sandbox-journey-gate';
 import { integer, object, text } from '../validation';
 import { available, cartInclude, checkedMoney } from './cart';
+import { assertBranchOpen } from './hours';
 
 export const checkoutReviewVersion = 'SANDBOX_CHECKOUT_REVIEW_V1';
 export async function assertOwnedSandboxCheckout(db: Prisma.TransactionClient) {
@@ -38,6 +39,7 @@ export function checkoutBranches(cart: CartData) {
   const groups = new Map<string, { branchId: string; branchLabel: string; vendorName: string; goodsPiasters: number }>();
   for (const line of cart.items) {
     const p = line.product;
+    assertBranchOpen(p.branch);
     if (!available(p, line.qty, cart.regionId) || p.pricePiasters !== line.observedUnitPricePiasters) throw new ConflictException('Cart products changed; review again');
     const branch = groups.get(p.branchId) ?? { branchId: p.branchId, branchLabel: p.branch.label, vendorName: p.branch.vendor.name, goodsPiasters: 0 };
     branch.goodsPiasters = checkedMoney(branch.goodsPiasters + checkedMoney(p.pricePiasters * line.qty)); groups.set(p.branchId, branch);

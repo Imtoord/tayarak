@@ -220,7 +220,7 @@ class _CustomerSearchState extends State<CustomerSearch> {
                   LinkTile(
                     icon: categoryIcon(shop.category),
                     title: shop.vendorName,
-                    subtitle: shop.label == shop.vendorName ? null : shop.label,
+                    subtitle: shopSubtitle(shop),
                     onTap: () => open(shop),
                   ),
               ],
