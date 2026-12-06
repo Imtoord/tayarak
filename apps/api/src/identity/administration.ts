@@ -1,4 +1,4 @@
-import { BadRequestException, Body, ConflictException, Controller, ForbiddenException, Get, Header, HttpCode, Injectable, Module, NotFoundException, Param, Patch, Post, Query, Req } from '@nestjs/common';
+import { BadRequestException, Body, ConflictException, Controller, ForbiddenException, Get, Header, HttpCode, Injectable, Module, NotFoundException, Param, Patch, Post, Query, Req, ServiceUnavailableException } from '@nestjs/common';
 import { Prisma, UserRole } from '@prisma/client';
 import { randomBytes } from 'node:crypto';
 import { PrismaService } from '../database/prisma.service';
@@ -125,6 +125,25 @@ export class AccountAdministration {
       return work(tx, row, reason);
     });
   }
+  /**
+   * Pilot onboarding without SMS (roadmap F5b, owner decision D5). Only with CUSTOMER_STAFF_ONBOARDING=true: an
+   * administrator who has checked the person's phone number (in person or by calling it) creates a customer account,
+   * and the answer carries the one setup code the customer activates with. The code is not stored as a receipt, and
+   * nobody but the customer ever knows the password.
+   */
+  async createCustomer(user: Principal, body: unknown) {
+    this.admin(user);
+    if (process.env.CUSTOMER_STAFF_ONBOARDING !== 'true') throw new ServiceUnavailableException('Staff-created customer accounts are off');
+    const input = object(body, ['phone', 'displayName', 'reason']), number = phone(input.phone), displayName = text(input.displayName, 'displayName', 80), reason = text(input.reason, 'reason', 500);
+    const passwordHash = await hashPassword(randomBytes(48).toString('hex'));
+    return this.identity.transaction(async tx => {
+      if (!await tx.user.findFirst({ where: { id: user.id, role: user.role, isActive: true }, select: { id: true } })) throw new ForbiddenException();
+      if (await tx.user.findUnique({ where: { phone: number }, select: { id: true } })) throw new ConflictException('This phone already has an account');
+      const row = await tx.user.create({ data: { phone: number, displayName, role: 'CUSTOMER', passwordHash }, select: { id: true, phone: true } });
+      await this.audit(tx, user, 'CUSTOMER_CREATED_BY_STAFF', row.id, { reason });
+      return { id: row.id, ...await this.accounts.issueSetupCode(tx, row) };
+    });
+  }
   setupCode(user: Principal, id: string, body: unknown) {
     return this.sensitive(user, id, body, async (tx, row, reason) => {
       if (row.role === 'CUSTOMER') throw new ForbiddenException('Customers recover with their own phone');
@@ -149,6 +168,7 @@ class AccountAdministrationController {
   @Get() @Header('Cache-Control', 'no-store') list(@Req() r: AuthRequest, @Query() q: unknown) { return this.service.list(r.principal, q); }
   @Post() @Header('Cache-Control', 'no-store') create(@Req() r: AuthRequest, @Body() b: unknown) { return this.service.create(r.principal, r.headers['idempotency-key'], b); }
   @Patch(':id') @Header('Cache-Control', 'no-store') update(@Req() r: AuthRequest, @Param('id') id: string, @Body() b: unknown) { return this.service.update(r.principal, id, r.headers['idempotency-key'], b); }
+  @Post('customers') @HttpCode(200) @Header('Cache-Control', 'no-store') createCustomer(@Req() r: AuthRequest, @Body() b: unknown) { return this.service.createCustomer(r.principal, b); }
   @Post(':id/setup-code') @HttpCode(200) @Header('Cache-Control', 'no-store') setupCode(@Req() r: AuthRequest, @Param('id') id: string, @Body() b: unknown) { return this.service.setupCode(r.principal, id, b); }
   @Post(':id/mfa-reset') @HttpCode(200) resetMfa(@Req() r: AuthRequest, @Param('id') id: string, @Body() b: unknown) { return this.service.resetMfa(r.principal, id, b); }
 }
