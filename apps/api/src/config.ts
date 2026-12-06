@@ -1,5 +1,6 @@
 import { isIP } from 'node:net';
 import { clientOrigins } from './client-origins';
+import { logLevels } from './logger';
 
 /**
  * Startup configuration, read once in main.ts before Nest starts.
@@ -19,6 +20,8 @@ export interface ApiConfig {
   staffMfaRequired: boolean;
   /** Express `trust proxy`: who may say, through X-Forwarded-For, which address a request came from. */
   trustProxy: string | number | string[];
+  /** error, warn, log (default) or debug. */
+  logLevel: (typeof logLevels)[number];
 }
 
 export class ConfigError extends Error {
@@ -132,6 +135,9 @@ export function loadConfig(env: Env = process.env): ApiConfig {
     problems.push('TRUST_PROXY must be loopback, a hop count from 1 to 5, or a list of proxy addresses or ranges (IPv4 /8 or narrower, IPv6 /32 or narrower)');
   }
 
+  const logLevel = (env.LOG_LEVEL?.trim() || 'log') as ApiConfig['logLevel'];
+  if (!logLevels.includes(logLevel)) problems.push(`LOG_LEVEL must be one of ${logLevels.join(', ')}`);
+
   if (problems.length) throw new ConfigError(problems);
-  return { environment, host, port, clientOrigins: origins, staffMfaRequired: mfa, trustProxy };
+  return { environment, host, port, clientOrigins: origins, staffMfaRequired: mfa, trustProxy, logLevel };
 }

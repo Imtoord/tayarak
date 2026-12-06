@@ -6,6 +6,7 @@ import { NestFactory } from '@nestjs/core';
 import { AppModule } from '../dist/app.module.js';
 import { configureHttp } from '../dist/http.js';
 import { parseTrustProxy } from '../dist/config.js';
+import { JsonLogger } from '../dist/logger.js';
 
 if (!process.env.TEST_DATABASE_URL || !new URL(process.env.TEST_DATABASE_URL).pathname.endsWith('_test')) throw new Error('Dedicated TEST_DATABASE_URL required');
 process.env.DATABASE_URL = process.env.TEST_DATABASE_URL;
@@ -15,7 +16,7 @@ process.env.NODE_ENV = 'test';
 // Each request has an empty body, so it is counted and then refused as invalid: no account or row is touched.
 async function withApp(trustProxy, run) {
   const app = await NestFactory.create(AppModule, { logger: false });
-  configureHttp(app, { clientOrigins: ['http://localhost:3000'], trustProxy: parseTrustProxy(trustProxy), environment: 'test' });
+  configureHttp(app, { clientOrigins: ['http://localhost:3000'], trustProxy: parseTrustProxy(trustProxy), environment: 'test' }, new JsonLogger('error', () => {}));
   await app.listen(0, '127.0.0.1');
   try { await run(await app.getUrl()); } finally { await app.close(); }
 }
