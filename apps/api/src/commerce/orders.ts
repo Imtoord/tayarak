@@ -8,6 +8,7 @@ import { coordinate, integer, object, text } from '../validation';
 import { QuoteService } from '../logistics/quotes';
 import { freezeForCancellation } from '../logistics/safety';
 import { branchScope, currentCustomer, customer } from './access';
+import { assertInsideRegion } from './service-area';
 import { available, cartInclude, checkedMoney } from './cart';
 import { emitOrderNotice } from './order-notices';
 import { assertOwnedSandboxCheckout, checkoutBranches, checkoutChoices, checkoutFundingOptions, checkoutReviewVersion, matchCheckoutChoices, sandboxQuoteDestination, sandboxQuoteId } from './sandbox-checkout';
@@ -78,6 +79,7 @@ export class OrdersService {
       if (!cart || cart.version !== cartVersion || !cart.items.length) throw new ConflictException('Cart empty or changed; reload it');
       if (live) assertLiveRegion(cart.regionId);
       const destination = funded ? await sandboxQuoteDestination(tx, user, input.quoteId as string) : live ? await liveQuoteDestination(tx, user, input.quoteId as string) : legacyDestination!;
+      await assertInsideRegion(tx, cart.regionId, destination.destinationLat, destination.destinationLng);
       const bound = input.quoteId ? await this.quotes.bind(tx,user,cart,input.quoteId as string,destination) : null;
       if (choices) matchCheckoutChoices(cart, choices);
       const groups = new Map<string, Prisma.VendorOrderCreateWithoutOrderInput>();

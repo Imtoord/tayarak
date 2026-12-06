@@ -5,6 +5,7 @@ import { PrismaService } from '../database/prisma.service';
 import { AttemptLimit, Principal } from '../identity/identity';
 import { currentCustomer } from '../commerce/access';
 import { available, cartInclude, checkedMoney } from '../commerce/cart';
+import { assertInsideRegion } from '../commerce/service-area';
 import { Mutations } from '../management/mutations';
 import { coordinate, integer, object, text } from '../validation';
 import { vehicle } from './controls';
@@ -31,6 +32,7 @@ export class QuoteService {
     await this.attempts.hit(this.db, user.id);
     const cart = await this.db.cart.findUnique({ where: { customerId: user.id }, include: cartInclude });
     if (!cart || cart.version !== version || !cart.items.length) throw new ConflictException('Cart empty or changed');
+    await assertInsideRegion(this.db, cart.regionId, destination.lat, destination.lng);
     const policy = await this.db.vehiclePolicy.findUnique({ where: { regionId_vehicleType: { regionId: cart.regionId, vehicleType: kind } } });
     const now = Date.now();
     const tariff = await this.db.pricingRule.findFirst({ where: { regionId: cart.regionId, vehicleType: kind, effectiveFrom: { lte: new Date(now) }, OR: [{ effectiveUntil: null }, { effectiveUntil: { gt: new Date(now) } }] }, orderBy: { version: 'desc' } });

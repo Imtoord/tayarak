@@ -6,7 +6,7 @@ import { Mutations } from '../management/mutations';
 import { integer, object, text } from '../validation';
 import { customer, shownImage } from './access';
 
-export const cartInclude = { items: { orderBy: { productId: 'asc' as const }, include: { product: { include: { images: shownImage, branch: { include: { vendor: true, region: true } } } } } } } satisfies Prisma.CartInclude;
+export const cartInclude = { items: { orderBy: { productId: 'asc' as const }, include: { product: { include: { images: shownImage, branch: { include: { vendor: true, region: { select: { id: true, name: true, slug: true, isActive: true, createdAt: true } } } } } } } } } satisfies Prisma.CartInclude;
 type CartWithItems = Prisma.CartGetPayload<{ include: typeof cartInclude }>;
 export type CartProduct = Omit<CartWithItems['items'][number]['product'], 'images'>;
 export function available(product: CartProduct, qty: number, regionId: string): boolean {

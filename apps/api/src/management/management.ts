@@ -7,6 +7,8 @@ import { Mutations } from './mutations';
 import { branchScope, masterOrderScope } from '../commerce/access';
 import { OrderDiscoveryController, OrderDiscoveryService } from './order-discovery';
 import { OverviewController, OverviewService } from './overview';
+import { insideRegion } from '../commerce/service-area';
+import { RegionBoundaryController, RegionBoundaryService } from './region-boundary';
 
 const branchSelect = { id: true, vendorId: true, regionId: true, label: true, addressText: true, latitude: true, longitude: true, isActive: true, closedByStaff: true, readyInSeconds: true } as const;
 type Db = Prisma.TransactionClient;
@@ -19,6 +21,10 @@ export class ManagementService {
     this.admin(user);
     const found = await db.region.findFirst({ where: { id: regionId, ...(user.role === UserRole.SUPER_ADMIN ? {} : { members: { some: { userId: user.id } } }) } });
     if (!found) throw new NotFoundException();
+  }
+  /** Once a region has a boundary, a branch can only be placed inside it. */
+  private async withinBoundary(db: Db, branch: { regionId: string; latitude: number; longitude: number }) {
+    if (!await insideRegion(db, branch.regionId, branch.latitude, branch.longitude)) throw new ConflictException('Branch location is outside the region boundary');
   }
   private branchWhere(user: Principal): Prisma.VendorBranchWhereInput {
     return branchScope(user);
@@ -57,7 +63,7 @@ export class ManagementService {
     const reason = text(input.reason, 'reason', 500);
     await this.region(user, branch.regionId);
     return this.mutations.run(user, key, 'vendor:create', body, async tx => {
-      await this.region(user, branch.regionId, tx);
+      await this.region(user, branch.regionId, tx); await this.withinBoundary(tx, branch);
       const vendor = await tx.vendor.create({ data: { name, category: input.category as VendorCategory, branches: { create: branch } }, include: { branches: { select: branchSelect } } });
       await this.audit(tx, user, 'VENDOR_CREATED', 'Vendor', vendor.id, reason);
       return vendor;
@@ -79,7 +85,7 @@ export class ManagementService {
     const reachable = async (db: Db) => { if (!await db.vendor.findFirst({ where: { id: vendorId, ...(user.role === UserRole.SUPER_ADMIN ? {} : { branches: { some: this.branchWhere(user) } }) } })) throw new NotFoundException(); };
     await reachable(this.db);
     return this.mutations.run(user, key, `vendor:${vendorId}:branch:create`, body, async tx => {
-      await this.region(user, data.regionId, tx); await reachable(tx);
+      await this.region(user, data.regionId, tx); await reachable(tx); await this.withinBoundary(tx, data);
       const branch = await tx.vendorBranch.create({ data: { ...data, vendorId }, select: branchSelect });
       await this.audit(tx, user, 'BRANCH_CREATED', 'VendorBranch', branch.id, reason);
       return branch;
@@ -174,5 +180,5 @@ class ManagementController {
   @Get('vendor-orders/:id') vendorOrder(@Req() r: AuthRequest, @Param('id') id: string) { return this.service.vendorOrder(r.principal, id); }
 }
 
-@Module({ controllers: [ManagementController, OrderDiscoveryController, OverviewController], providers: [ManagementService, OrderDiscoveryService, OverviewService, Mutations] })
+@Module({ controllers: [ManagementController, OrderDiscoveryController, OverviewController, RegionBoundaryController], providers: [ManagementService, OrderDiscoveryService, OverviewService, RegionBoundaryService, Mutations] })
 export class ManagementModule {}
