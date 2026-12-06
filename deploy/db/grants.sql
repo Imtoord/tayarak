@@ -52,3 +52,22 @@ BEGIN
     IF to_regclass(format('%I.%I', s, name)) IS NOT NULL THEN EXECUTE format('GRANT DELETE ON %I.%I TO %I', s, name, app); END IF;
   END LOOP;
 END $$;
+
+-- Scheduled purges (roadmap F8, apps/api/scripts/retention.mjs). tayarak_retention reads and deletes only what its
+-- purges need, and clears only the Rider's position columns. It never touches orders, the cash ledger or the audit log.
+DO $$
+DECLARE
+  s text := current_schema();
+  name text;
+BEGIN
+  IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'tayarak_retention') THEN RETURN; END IF;
+  EXECUTE format('REVOKE ALL ON ALL TABLES IN SCHEMA %I FROM tayarak_retention', s);
+  FOREACH name IN ARRAY ARRAY['ChatMessage', 'ChatRead', 'ChatNotice', 'SupportMessage', 'SupportTicket', 'MutationReceipt', 'IdentityChallenge'] LOOP
+    IF to_regclass(format('%I.%I', s, name)) IS NOT NULL THEN EXECUTE format('GRANT SELECT, DELETE ON %I.%I TO tayarak_retention', s, name); END IF;
+  END LOOP;
+  IF to_regclass(format('%I."Order"', s)) IS NOT NULL THEN EXECUTE format('GRANT SELECT (id, status, "updatedAt") ON %I."Order" TO tayarak_retention', s); END IF;
+  IF to_regclass(format('%I."Rider"', s)) IS NOT NULL THEN
+    EXECUTE format('GRANT SELECT (id, online, "locationAt") ON %I."Rider" TO tayarak_retention', s);
+    EXECUTE format('GRANT UPDATE (latitude, longitude, "locationAt") ON %I."Rider" TO tayarak_retention', s);
+  END IF;
+END $$;

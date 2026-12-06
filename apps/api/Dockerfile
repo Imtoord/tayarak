@@ -51,6 +51,8 @@ WORKDIR /app
 COPY --from=deploy /out/package.json ./package.json
 COPY --from=deploy /out/node_modules ./node_modules
 COPY --from=build /src/apps/api/dist ./dist
+# The scheduled purge (roadmap F8) runs from this image as the retention service.
+COPY --from=build /src/apps/api/scripts/retention.mjs ./scripts/retention.mjs
 USER node
 EXPOSE 3001
 HEALTHCHECK --interval=15s --timeout=5s --start-period=20s --retries=3 \
