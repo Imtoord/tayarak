@@ -1,12 +1,15 @@
-import { BadRequestException, ConflictException, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
-import { Prisma, ReferralAlertKind, ReferralCampaign, ReferralRewardRole } from '@prisma/client';
+import { BadRequestException, ConflictException, Logger, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
+import { Prisma, PrismaClient, ReferralAlertKind, ReferralCampaign, ReferralRewardRole } from '@prisma/client';
+import { errorSummary } from '../logger';
 import { randomInt, randomUUID } from 'node:crypto';
 import { referralLimits, referralRewardsApproved } from './gate';
 
 /**
- * Referral rules that run inside other transactions: attaching a code (sign-up or the customer's own request), and
- * deciding or reversing a referral when the referee's order is delivered, cancelled or returned. Nothing here imports
- * the order code, so the order, delivery and recovery paths can call it without a cycle.
+ * Referral rules: attaching a code (inside the sign-up or attach transaction), and deciding or reversing a referral
+ * when the referee's order is delivered, cancelled or returned. The decision never runs inside a delivery, cancellation
+ * or return transaction: those commit first, then `settleAfterCommit` runs in its own transaction, and the worker's
+ * `sweepReferrals` retries anything a failure or a crash left behind. A referral can never block or undo a delivery.
+ * Nothing here imports the order code, so those paths can call it without a cycle.
  */
 type Tx = Prisma.TransactionClient;
 
@@ -90,8 +93,8 @@ async function grant(tx: Tx, referralId: string, campaign: ReferralCampaign, cus
 }
 
 /**
- * Decides or reverses the referral of this order's customer. Safe to call from every delivery, cancellation and return
- * path, and more than once: the referral row is locked, a decision is taken only while it is PENDING, a reversal only
+ * Decides or reverses the referral of this order's customer, in the caller's own transaction. Safe to call more than
+ * once: the referral row is locked, a decision is taken only while it is PENDING, a reversal only
  * once, and every reward is unique per referral and role.
  *
  * - The referee's first delivered order decides: the active campaign of the order's region at that moment, the goods
@@ -142,4 +145,41 @@ export async function settleReferral(tx: Tx, orderId: string, now = new Date()):
   }
   await tx.referral.update({ where: { id: referral.id }, data: { outcome: 'REVERSED', reversedAt: now } });
   await tx.referralEvent.create({ data: { kind: 'REVERSED', referralId: referral.id, campaignId: referral.campaignId, orderId: order.id, note: order.status === 'CANCELLED' ? 'ORDER_CANCELLED' : 'GOODS_RETURNED' } });
+}
+
+const logger = new Logger('Referrals');
+type Db = Pick<PrismaClient, '$transaction' | '$queryRaw'>;
+
+/**
+ * Settles the referral of an order whose delivery, cancellation or return has already committed. Never throws: a
+ * failure is logged without personal data (only the error class and code) and the sweep retries it.
+ */
+export async function settleAfterCommit(db: Db, orderId: string): Promise<boolean> {
+  try {
+    await db.$transaction(tx => settleReferral(tx, orderId), { maxWait: 5000, timeout: 15000 });
+    return true;
+  } catch (error) {
+    logger.warn({ event: 'referral.settle.failed', ...errorSummary(error) });
+    return false;
+  }
+}
+
+/**
+ * The reconciliation sweep (run by the leader-locked worker tick): referrals still PENDING whose referee has a
+ * delivered order (the earliest one decides), and decided referrals whose order was since cancelled or returned.
+ * Each is settled in its own transaction, idempotently. Returns how many orders were looked at.
+ */
+export async function sweepReferrals(db: Db, limit = 100): Promise<number> {
+  const pending = await db.$queryRaw<{ orderId: string }[]>`SELECT DISTINCT ON (r.id) o.id AS "orderId"
+    FROM "Referral" r JOIN "Order" o ON o."customerId" = r."refereeId" AND o.status = 'DELIVERED'
+    WHERE r.outcome = 'PENDING' ORDER BY r.id, o."updatedAt" ASC, o.id ASC LIMIT ${limit}`;
+  const undone = await db.$queryRaw<{ orderId: string }[]>`SELECT o.id AS "orderId"
+    FROM "Referral" r JOIN "Order" o ON o.id = r."orderId"
+    WHERE r.outcome IN ('REWARDED', 'WOULD_QUALIFY') AND (o.status = 'CANCELLED'
+      OR EXISTS (SELECT 1 FROM "VendorOrder" v WHERE v."orderId" = o.id AND v.status = 'RETURNED')
+      OR EXISTS (SELECT 1 FROM "SandboxReturnCase" c WHERE c."orderId" = o.id AND sandbox_return_state(c.id) = 'CLOSED_RETURNED'))
+    ORDER BY o.id LIMIT ${limit}`;
+  const ids = [...new Set([...pending, ...undone].map(row => row.orderId))];
+  for (const id of ids) await settleAfterCommit(db, id);
+  return ids.length;
 }

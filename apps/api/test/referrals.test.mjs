@@ -2,7 +2,9 @@ import assert from 'node:assert/strict';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { after, before, describe, it } from 'node:test';
 import { referralProblems } from '../dist/referrals/gate.js';
-import { metersBetween, settleReferral } from '../dist/referrals/engine.js';
+import { metersBetween, settleReferral, sweepReferrals } from '../dist/referrals/engine.js';
+import { RoadRouting } from '../dist/logistics/routing.js';
+import { DispatchService } from '../dist/logistics/dispatch.js';
 import { ConfigError, loadConfig } from '../dist/config.js';
 import { openRecoveryLab } from './recovery-fixture.mjs';
 
@@ -310,5 +312,118 @@ describe('Referrals and loyalty credits', { concurrency: false }, () => {
     const customer = await L.user('CUSTOMER');
     for (let i = 0; i < 10; i++) assert.equal((await attach(customer, 'ABCDEFGHJK')).status, 404);
     assert.equal((await attach(customer, 'ABCDEFGHJK')).status, 429);
+  });
+
+  it('never lets a failed settlement block a delivery or a return; the sweep settles it exactly once', { timeout: 180_000 }, async () => {
+    process.env.REFERRAL_REWARDS_APPROVED = 'true';
+    // A forced failure: any referral history write raises, exactly like a bug or a constraint error would.
+    const breakIt = async () => {
+      await L.db.$executeRawUnsafe(`CREATE OR REPLACE FUNCTION referral_test_failure() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'forced referral failure'; END $$`);
+      await L.db.$executeRawUnsafe('CREATE TRIGGER referral_test_failure BEFORE INSERT ON "ReferralEvent" FOR EACH ROW EXECUTE FUNCTION referral_test_failure()');
+    };
+    const fixIt = () => L.db.$executeRawUnsafe('DROP TRIGGER IF EXISTS referral_test_failure ON "ReferralEvent"');
+    try {
+      const referrer = await L.user('CUSTOMER'), customer = await referee(referrer);
+      await breakIt();
+      let o;
+      try { o = await delivered(customer, 2); } finally { await fixIt(); }
+      assert.equal((await L.db.order.findUniqueOrThrow({ where: { id: o.id } })).status, 'DELIVERED', 'the delivery committed');
+      const row = await referralOf(customer.id);
+      assert.equal(row.outcome, 'PENDING', 'the failed settlement left nothing half done');
+      assert.equal(await L.db.referralReward.count({ where: { referralId: row.id } }), 0);
+      // The leader-locked worker tick runs the sweep.
+      assert.equal(await L.app.get(DispatchService).leaderTick(), true);
+      assert.equal((await referralOf(customer.id)).outcome, 'REWARDED');
+      await Promise.all([sweepReferrals(L.db), sweepReferrals(L.db)]);
+      assert.equal(await L.db.referralReward.count({ where: { referralId: row.id } }), 2, 'exactly once');
+      assert.equal(await L.db.referralEvent.count({ where: { referralId: row.id, kind: 'REWARDED' } }), 1);
+
+      // The same for a return: it commits, and the sweep reverses the referral once.
+      await L.cancel(o); assert.equal((await L.process(o)).status, 201);
+      const cases = await L.db.sandboxReturnCase.findMany({ where: { orderId: o.id } });
+      await breakIt();
+      try {
+        for (const c of cases) {
+          const merchant = L.merchantOf(c.branchId);
+          let current = (await L.ok(merchant, '/merchant/return-cases?view=ALL')).items.find(x => x.id === c.id);
+          current = (await L.act(merchant, 'merchant', current, 'MERCHANT_APPROVED')).body;
+          const closed = await L.act(merchant, 'merchant', current, 'MERCHANT_RECEIVED');
+          assert.equal(closed.status, 201); assert.equal(closed.body.state, 'CLOSED_RETURNED', 'the return committed');
+        }
+      } finally { await fixIt(); }
+      assert.equal((await referralOf(customer.id)).outcome, 'REWARDED', 'not reversed yet');
+      assert.ok(await sweepReferrals(L.db) >= 1);
+      assert.equal((await referralOf(customer.id)).outcome, 'REVERSED');
+      await sweepReferrals(L.db);
+      assert.equal(await L.db.referralEvent.count({ where: { referralId: row.id, kind: 'REVERSED' } }), 1);
+      assert.equal(await L.db.referralReward.count({ where: { referralId: row.id, status: 'REVOKED' } }), 2);
+    } finally { await fixIt(); delete process.env.REFERRAL_REWARDS_APPROVED; }
+  });
+
+  it('decides on a real cash-on-delivery order: would-qualify while D13 is open, granted once when approved, replay included', { timeout: 180_000 }, async () => {
+    const env = { LIVE_COD_REGIONS: L.region.id, LIVE_COD_MAX_ORDER_PIASTERS: '1000000', LIVE_COD_MAX_OPEN_ORDERS: '5', LIVE_COD_SHOP_ACCEPT_MINUTES: '10', LIVE_COD_WEEK_START: '6', LOGISTICS_DISPATCH_ENABLED: 'true' };
+    const saved = Object.fromEntries(Object.keys(env).map(k => [k, process.env[k]]));
+    const routing = L.app.get(RoadRouting), mock = routing.provider;
+    routing.provider = { matrix: async (points, vehicle) => { const seconds = points.map(a => points.map(b => a.lat === b.lat && a.lng === b.lng ? 0 : 120)); return { seconds, meters: seconds.map(r => r.map(x => x * 8)), provider: 'test-roads', profile: `osrm-${vehicle.toLowerCase()}`, isMock: false, obtainedAt: Date.now() }; } };
+    Object.assign(process.env, env);
+    /** The real path of test/live-cod.test.mjs: place, prepare, assign, pay each shop, hand over, deliver. */
+    const liveOrder = async customer => {
+      const c = await cartOf(customer, L.products.slice(0, 2));
+      const quote = await L.ok(customer, '/quotes', 'POST', { cartVersion: c.version, vehicleType: 'MOTORCYCLE', destinationText: 'Synthetic real destination', destinationLat: 27.009, destinationLng: 31.009, locationConsent: true });
+      return L.ok(customer, '/live/orders', 'POST', { cartVersion: c.version, quoteId: quote.id });
+    };
+    const liveDeliver = async (o, key = randomUUID()) => {
+      const r = await L.rider();
+      for (const v of await L.db.vendorOrder.findMany({ where: { orderId: o.id }, orderBy: { id: 'asc' } })) {
+        let version = v.version;
+        for (const status of ['ACCEPTED', 'PREPARING', 'READY']) version = (await L.ok(L.merchantOf(v.branchId), `/vendor-orders/${v.id}/status`, 'PATCH', { status, expectedVersion: version, reason: 'Synthetic real preparation' })).version;
+      }
+      await L.assign(o, r);
+      for (const v of await L.db.vendorOrder.findMany({ where: { orderId: o.id }, orderBy: { id: 'asc' } })) {
+        const paid = await L.ok(r, `/live/rider/vendor-orders/${v.id}/payment`, 'POST', { amountPiasters: v.itemTotalPiasters, evidenceReference: 'receipt-1' });
+        await L.ok(L.merchantOf(v.branchId), `/live/vendor-orders/${v.id}/answer`, 'POST', { entryId: paid.entryId, answer: 'CONFIRMED' });
+        await L.ok(L.merchantOf(v.branchId), `/live/vendor-orders/${v.id}/handover`, 'POST', { expectedVersion: (await L.db.vendorOrder.findUniqueOrThrow({ where: { id: v.id } })).version });
+      }
+      const order = await L.db.order.findUniqueOrThrow({ where: { id: o.id }, include: { vendorOrders: true } });
+      const body = { goodsPiasters: order.vendorOrders.reduce((s, v) => s + v.itemTotalPiasters, 0), feePiasters: order.deliveryFeePiasters };
+      const first = await L.ok(r, `/live/rider/orders/${o.id}/delivery`, 'POST', body, key);
+      return { r, body, key, first };
+    };
+    try {
+      delete process.env.REFERRAL_REWARDS_APPROVED;
+      const closedReferrer = await L.user('CUSTOMER'), closed = await referee(closedReferrer);
+      const off = await liveOrder(closed); assert.equal(off.isSandbox, false);
+      await liveDeliver(off);
+      const decided = await referralOf(closed.id);
+      assert.deepEqual([decided.outcome, decided.orderId, decided.qualifiedGoodsPiasters], ['WOULD_QUALIFY', off.id, 2001]);
+      assert.equal(await L.db.referralReward.count({ where: { referralId: decided.id } }), 0, 'no credit while D13 is open');
+
+      process.env.REFERRAL_REWARDS_APPROVED = 'true';
+      const referrer = await L.user('CUSTOMER'), customer = await referee(referrer);
+      const on = await liveOrder(customer), { r, body, key, first } = await liveDeliver(on);
+      const again = await L.ok(r, `/live/rider/orders/${on.id}/delivery`, 'POST', body, key);
+      assert.deepEqual(again, first, 'the delivery replays');
+      await Promise.all([L.api(r, `/live/rider/orders/${on.id}/delivery`, 'POST', body, key), L.api(r, `/live/rider/orders/${on.id}/delivery`, 'POST', body, key), sweepReferrals(L.db)]);
+      const row = await referralOf(customer.id);
+      assert.equal(row.outcome, 'REWARDED');
+      const rewards = await L.db.referralReward.findMany({ where: { referralId: row.id }, include: { promotion: true } });
+      assert.deepEqual(rewards.map(x => [x.role, x.customerId, x.amountPiasters]).sort(), [['REFEREE', customer.id, 1500], ['REFERRER', referrer.id, 2500]], 'granted exactly once');
+      assert.equal(await L.db.cashLedgerEntry.count({ where: { orderId: on.id, kind: 'CUSTOMER_GOODS_COLLECTION' } }), 2, 'the cash rows are the delivery\'s own, written once');
+      // The customer's next real order is refused a credit until D12, and cancelling it touches nothing of the referral.
+      delete process.env.PROMOTIONS_ACCOUNTING_APPROVED;
+      const credit = rewards.find(x => x.role === 'REFEREE').promotion;
+      const next = await cartOf(customer), quote = await L.ok(customer, '/quotes', 'POST', { cartVersion: next.version, vehicleType: 'MOTORCYCLE', destinationText: 'Synthetic real destination', destinationLat: 27.009, destinationLng: 31.009, locationConsent: true });
+      assert.equal((await L.api(customer, '/live/orders', 'POST', { cartVersion: next.version, quoteId: quote.id, promotionCode: credit.code })).body.message, 'Promotions are not enabled for real orders');
+      const plain = await L.ok(customer, '/live/orders', 'POST', { cartVersion: next.version, quoteId: quote.id });
+      const part = await L.db.vendorOrder.findFirstOrThrow({ where: { orderId: plain.id } });
+      await L.ok(L.merchantOf(part.branchId), `/vendor-orders/${part.id}/status`, 'PATCH', { status: 'CANCELLED', expectedVersion: part.version, reason: 'Synthetic: out of stock' });
+      assert.equal((await L.db.order.findUniqueOrThrow({ where: { id: plain.id } })).status, 'CANCELLED');
+      await sweepReferrals(L.db);
+      assert.equal((await referralOf(customer.id)).outcome, 'REWARDED', 'another order\'s cancellation reverses nothing');
+      assert.equal(await L.db.referralReward.count({ where: { referralId: row.id, status: 'GRANTED' } }), 2);
+    } finally {
+      routing.provider = mock; delete process.env.REFERRAL_REWARDS_APPROVED;
+      for (const [k, v] of Object.entries(saved)) if (v === undefined) delete process.env[k]; else process.env[k] = v;
+    }
   });
 });

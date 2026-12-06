@@ -10,7 +10,7 @@ import { Plan, RoadRouting } from '../logistics/routing';
 import { projectDropoffRouteProgress } from '../logistics/pickup-route-progress';
 import { custodyCairo } from './custody-history';
 import { DeliveryActor, DeliveryStatementModule, DeliveryStatements } from './delivery-statements';
-import { settleReferral } from '../referrals/engine';
+import { settleAfterCommit } from '../referrals/engine';
 
 type Db=Prisma.TransactionClient;
 type Binding=Awaited<ReturnType<DeliveryStatements['assertScope']>>;
@@ -81,11 +81,10 @@ export class DeliveryCompletion {
     (id,"protocolVersion",version,kind,"acknowledgementId","orderId","riderId","riderUserId","assignmentId","assignmentAcceptedAt","routeId","actorId","actorRole","orderVersion","routeVersion","riderOperationVersion","policyVersion","vendorOrderIds","carriedWeightAfter","carriedVolumeAfter","routeBefore","routeAfter","roadMatrix","routeProjectedAt")
     SELECT ${randomUUID()},1,1,'SYNTHETIC_DELIVERY_COMPLETED',${s.acknowledgementId},${id},${s.riderId},${s.riderUserId},${s.assignmentId},${new Date(s.acceptedAt)},${s.routeId},${user.id},'CUSTOMER',${s.orderVersion},${s.routeVersion},${s.riderOperationVersion},${c.facts.policyVersion},${JSON.stringify(Object.entries(c.facts.vendors).filter(([,v])=>v.orderId===id).map(([vendorId])=>vendorId).sort())}::jsonb,${projection.projectedCarriedWeightGrams},${projection.projectedCarriedVolumeCm3},${JSON.stringify(c.plan)}::jsonb,${JSON.stringify(projection.remainingPlan)}::jsonb,${JSON.stringify(matrix)}::jsonb,${clock.now}
     WHERE EXISTS(SELECT 1 FROM "AuthSession" WHERE id=${user.sessionId} AND "userId"=${user.id} AND "expiresAt">statement_timestamp()) RETURNING id,"orderId","acknowledgementId","actorId",version,kind,"occurredAt"`;
-   if(!row)throw new NotFoundException();
-   // The order is now DELIVERED (database trigger): it may decide the customer's referral, in this transaction.
-   await settleReferral(tx,id);
-   return this.dto(row,user);
+   if(!row)throw new NotFoundException();return this.dto(row,user);
   }).catch(e=>this.conflict(e));
+  // The delivery has committed; the referral is decided in its own transaction and can never undo it.
+  await settleAfterCommit(this.db,id);
   try{await this.scope(this.db,user,id,'CUSTOMER',true);}catch{throw new ServiceUnavailableException('Completion result withheld; retain exact command and key for an authorized retry');}return result;
  }
 }

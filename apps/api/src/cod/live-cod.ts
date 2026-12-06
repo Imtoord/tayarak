@@ -7,6 +7,7 @@ import { Mutations } from '../management/mutations';
 import { riderSelf } from '../logistics/controls';
 import { branchScope, currentCustomer } from '../commerce/access';
 import { closeLiveOrder, refuseVendorOrder } from '../commerce/orders';
+import { settleAfterCommit } from '../referrals/engine';
 import { integer, object, text } from '../validation';
 import { assertLiveRegion, liveCodRules } from './live-config';
 
@@ -135,7 +136,7 @@ export class LiveCodService {
     const input = object(body, ['goodsPiasters', 'feePiasters', 'evidenceReference']), evidence = optionalText(input.evidenceReference, 'evidenceReference', 120);
     const goods = integer(input.goodsPiasters, 'goodsPiasters'), fee = integer(input.feePiasters, 'feePiasters');
     const operation = `live:order:${orderId}:delivery`;
-    return this.mutations.run(user, key, operation, body, async tx => {
+    const result = await this.mutations.run(user, key, operation, body, async tx => {
       const { rider, order } = await this.riderOrder(tx, user, orderId);
       if (order.status === 'CANCELLATION_REQUESTED' || order.status === 'DISPUTED') throw new ConflictException('This order is being cancelled or disputed');
       const open = order.vendorOrders.filter(v => !['CANCELLED', 'RETURNED'].includes(v.status));
@@ -159,6 +160,10 @@ export class LiveCodService {
       await tx.auditLog.create({ data: { actorId: user.id, action: 'LIVE_ORDER_DELIVERED', entityKind: 'Order', entityId: order.id, detailJson: { goodsPiasters: goods, feePiasters: fee, commissionPiasters: order.commissionPiasters, entries: rows } } });
       return { orderId: order.id, status: 'DELIVERED', goodsPiasters: goods, feePiasters: fee, commissionPiasters: order.commissionPiasters, entries: rows };
     });
+    // The delivery and its cash rows have committed; the referral is decided in its own transaction and can never
+    // undo them. A replay settles again, which changes nothing once decided.
+    await settleAfterCommit(this.db, orderId);
+    return result;
   }
 
   // ---- Shop --------------------------------------------------------------------------------------------------------

@@ -45,7 +45,7 @@ The referee's **first delivered order** decides the referral, once (the referral
 
 A credit is a **personal promotion**: `FIXED_GOODS`, `PLATFORM` funded, `perCustomerLimit = totalLimit = 1`, `ownerCustomerId` set, `minGoodsPiasters = rewardMinGoodsPiasters`, ending after `rewardValidDays`. Anyone but its owner gets `NOT_FOUND`; it is redeemed with the normal promotion code flow and its limits. The campaign's author and activator stand behind it, so the promotions' two-person rule holds. Rewards are unique per referral and role (`REFERRER`, `REFEREE`); a referrer whose account was closed gets nothing.
 
-**Where it runs (hooks, in the same transaction).** `settleReferral(tx, orderId)` is called where an order is delivered or undone: `closeLiveOrder` (live COD delivery, and every live cancellation), the sandbox delivery completion (`finance/delivery-completion.ts`, after the completion row makes the order `DELIVERED`), and the recovery desk after every cancellation and return-case step. A hook was chosen over a reconciliation job because the decision must see the order exactly as it was delivered (the campaign active at that moment), and because every call is idempotent under the row lock and unique keys: replays and concurrent deliveries grant exactly once (tested). A failure rolls the delivery back rather than leaving a delivered order undecided.
+**Where it runs: after the commit, never inside it.** A referral can never block or undo a delivery, a cancellation or a return. Those transactions commit first; then `settleAfterCommit(orderId)` decides or reverses the referral in its own transaction: after the live COD delivery (`POST /api/live/rider/orders/:id/delivery`, also on a replay), the sandbox delivery completion, and every recovery-desk cancellation and return-case step. It never throws: a failure is logged as `referral.settle.failed` with only the error class and Prisma code. The leader-locked worker tick (`DispatchService.leaderTick`, `DISPATCH_WORKER_ENABLED`) then runs `sweepReferrals`: referrals still `PENDING` whose referee has a delivered order (the earliest decides), and decided referrals whose order was since cancelled or returned. Every settlement is idempotent under the referral row lock and the unique keys, so replays, concurrent deliveries, and the sweep running beside a request grant or reverse exactly once (tested, including a forced failure). A settlement delayed until the sweep uses the campaign active at that moment.
 
 ## Reversal
 
@@ -74,6 +74,8 @@ If the qualifying order is later cancelled, a live shop part is `RETURNED`, or a
 | `REFERRAL_BURST_PER_DAY` | 1–1000 | none | Referees per referrer per 24 h before referrals are flagged. Unset: attaching is refused (503). |
 
 ## Not built
+
+- A post-delivery cancellation or return for **real** (live COD) orders does not exist in the product (live returns happen only before delivery; a delivered real order can only be confirmed or disputed). Reversal is therefore exercised on synthetic orders; the sweep would apply the same rule to a real order once such a path exists.
 
 - A staff override to clear a flag or grant a reward by hand.
 - Notifications (credit granted, about to expire).

@@ -14,7 +14,6 @@ import { assertOwnedSandboxCheckout, checkoutBranches, checkoutChoices, checkout
 import { fundingTermsVersion } from '../finance/funding-terms';
 import { assertLiveRegion } from '../cod/live-config';
 import { CartGoods, claimPromotion, codeAttempts, promotionSnapshot, recordRedemption, releasePromotion } from '../promotions/promotions';
-import { settleReferral } from '../referrals/engine';
 import { promotionsApproved } from '../promotions/gate';
 
 const orderView = { id: true, status: true, version: true, isSandbox: true, regionId: true, currency: true, productsTotalPiasters: true,
@@ -270,8 +269,6 @@ export async function closeLiveOrder(tx: Prisma.TransactionClient, orderId: stri
   await tx.order.update({ where: { id: orderId }, data: { status, version: { increment: 1 } } });
   // A whole-order cancellation gives the promotion's use back, once (a partial refusal or return keeps it).
   if (status === 'CANCELLED') await releasePromotion(tx, orderId, null, 'ORDER_CANCELLED');
-  // A delivery may decide the customer's referral; a cancellation may reverse it (both idempotent).
-  await settleReferral(tx, orderId);
   const assignment = await tx.dispatchAssignment.findUnique({ where: { orderId }, include: { route: true } });
   if (assignment?.active) {
     await tx.dispatchAssignment.update({ where: { orderId }, data: { active: false } });
