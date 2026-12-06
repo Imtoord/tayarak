@@ -9,20 +9,40 @@ describe('Busy days and shop hours', () => {
   after(async () => { await L?.close(); });
   const opening = (actor, branch, body, key) => L.api(actor, `/branches/${branch.id}/opening`, 'PATCH', body, key);
 
+  // What the apps do (TayarakApi): a lost serialization race answers 409 "Concurrent change", and the app sends the
+  // same request again with the same idempotency key. Twenty people at once in one region can meet that race.
+  const asApp = async (actor, path, method, body) => {
+    const key = randomUUID();
+    for (let attempt = 0; ; attempt++) {
+      const answer = await L.api(actor, path, method, body, key);
+      if (answer.status !== 409 || !/Concurrent change/.test(answer.body?.message) || attempt === 5) return answer;
+      await new Promise(resolve => setTimeout(resolve, 20 + Math.random() * 80));
+    }
+  };
+  const okAsApp = async (...args) => { const answer = await asApp(...args); assert.ok([200, 201].includes(answer.status), `${args[2]} ${args[1]} -> ${answer.status} ${JSON.stringify(answer.body)}`); return answer.body; };
+
   it('sells every last piece exactly once when many people buy together', async () => {
     const product = L.products[0], pieces = 8; await L.db.product.update({ where: { id: product.id }, data: { stockQuantity: pieces } });
-    const before = await L.db.order.count(), people = []; for (let i = 0; i < 20; i++) people.push(await L.user('CUSTOMER', `buyer ${i}`));
-    const place = { destinationText: 'Synthetic place', destinationLat: 27.008, destinationLng: 31.008 };
-    const answers = await Promise.all(people.map(async person => {
-      const cart = await L.ok(person, '/cart', 'POST', { regionId: L.region.id }), filled = await L.ok(person, `/cart/items/${product.id}`, 'PUT', { qty: 1, expectedVersion: cart.version });
-      const quote = await L.ok(person, '/quotes', 'POST', { cartVersion: filled.version, vehicleType: 'MOTORCYCLE', ...place, locationConsent: true });
-      return L.api(person, '/orders', 'POST', { cartVersion: filled.version, quoteId: quote.id, ...place });
-    }));
-    assert.equal(answers.filter(row => row.status === 201).length, pieces);
-    // The others learn the real reason, not "somebody else changed something, try again".
-    assert.ok(answers.filter(row => row.status !== 201).every(row => row.status === 409 && /insufficient stock/.test(row.body.message)));
-    assert.equal((await L.db.product.findUniqueOrThrow({ where: { id: product.id } })).stockQuantity, 0); assert.equal(await L.db.order.count() - before, pieces);
-    await L.db.product.update({ where: { id: product.id }, data: { stockQuantity: 100 } });
+    try {
+      const before = await L.db.order.count(), people = []; for (let i = 0; i < 20; i++) people.push(await L.user('CUSTOMER', `buyer ${i}`));
+      const place = { destinationText: 'Synthetic place', destinationLat: 27.008, destinationLng: 31.008 };
+      // Everyone fills a cart and gets a quote while there is still stock. Filling in the same race as ordering let a
+      // late buyer's cart be refused once others had sold out, which tested the cart, not the sale (P2-12).
+      const ready = await Promise.all(people.map(async person => {
+        const cart = await okAsApp(person, '/cart', 'POST', { regionId: L.region.id }), filled = await okAsApp(person, `/cart/items/${product.id}`, 'PUT', { qty: 1, expectedVersion: cart.version });
+        const quote = await okAsApp(person, '/quotes', 'POST', { cartVersion: filled.version, vehicleType: 'MOTORCYCLE', ...place, locationConsent: true });
+        return { person, version: filled.version, quoteId: quote.id };
+      }));
+      // Then all twenty order at the same moment, for eight pieces.
+      const answers = await Promise.all(ready.map(({ person, version, quoteId }) => asApp(person, '/orders', 'POST', { cartVersion: version, quoteId, ...place })));
+      assert.equal(answers.filter(row => row.status === 201).length, pieces);
+      // The others learn the real reason, not "somebody else changed something, try again".
+      assert.ok(answers.filter(row => row.status !== 201).every(row => row.status === 409 && /insufficient stock/.test(row.body.message)), JSON.stringify(answers.filter(row => row.status !== 201).map(row => [row.status, row.body?.message])));
+      assert.equal((await L.db.product.findUniqueOrThrow({ where: { id: product.id } })).stockQuantity, 0); assert.equal(await L.db.order.count() - before, pieces);
+    } finally {
+      // Always give the product its stock back, so a failure here cannot fail the tests after it.
+      await L.db.product.update({ where: { id: product.id }, data: { stockQuantity: 100 } });
+    }
   });
 
   it('lets a shop open and close its own branch, after its open orders and never against staff', async () => {
