@@ -13,6 +13,10 @@ import 'package:tayarak_api/returns_screen.dart';
 import 'package:tayarak_api/support_screen.dart';
 import 'package:tayarak_api/ui.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:tayarak_api/live_screen.dart';
+
+import 'legal_links.dart';
+
 import 'package:tayarak_api/tayarak_api.dart';
 
 String statusLabel(String status) =>
@@ -205,6 +209,18 @@ class _CustomerAccountState extends State<CustomerAccount> with ApiWork {
                 api: widget.api,
                 onRegionSelected: widget.onRegionSelected,
               ),
+            ),
+          ),
+        ),
+        ...legalLinks(),
+        LinkTile(
+          icon: Icons.payments_outlined,
+          title: 'طلباتي بالدفع عند الاستلام',
+          subtitle: 'هتدفع كام، وفين الطلب، وتأكيد الاستلام',
+          onTap: () => Navigator.push(
+            context,
+            MaterialPageRoute<void>(
+              builder: (_) => CustomerLiveOrdersScreen(api: widget.api),
             ),
           ),
         ),
@@ -869,11 +885,16 @@ class _CustomerCartState extends State<CustomerCart> with ApiWork {
     WidgetsBinding.instance.addPostFrameCallback((_) => load());
   }
 
+  /// Real cash-on-delivery orders are open in the cart's region (roadmap F3i).
+  bool live = false;
   Future<void> load() => work(() async {
     final value = await widget.api.cart();
+    final region = value.regionId;
+    final open = region != null && await widget.api.liveRegion(region);
     if (mounted) {
       setState(() {
         cart = value;
+        live = open;
       });
     }
   });
@@ -892,6 +913,21 @@ class _CustomerCartState extends State<CustomerCart> with ApiWork {
   });
   Future<void> reviewDelivery() async {
     final api = widget.api, epoch = widget.api.sessionRevision;
+    if (live && cart != null) {
+      final placed = await Navigator.of(context).push<String>(
+        MaterialPageRoute(
+          builder: (_) => LiveCheckoutScreen(api: api, cart: cart!),
+        ),
+      );
+      if (!mounted) return;
+      await load();
+      if (placed != null && mounted && api.sessionRevision == epoch) {
+        await Navigator.of(context).push<void>(
+          MaterialPageRoute(builder: (_) => CustomerLiveOrdersScreen(api: api)),
+        );
+      }
+      return;
+    }
     final created = await Navigator.of(context).push<SandboxCheckoutReceipt>(
       MaterialPageRoute(builder: (_) => CustomerQuotePreview(api: api)),
     );

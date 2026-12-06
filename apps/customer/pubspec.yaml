@@ -10,9 +10,13 @@ dependencies:
     sdk: flutter
   flutter_localizations:
     sdk: flutter
+  flutter_map: 8.3.2
+  geolocator: 14.1.2
+  latlong2: 0.9.1
   material_ui: 1.11.1
   tayarak_api:
     path: ../../packages/tayarak_api
+  url_launcher: 6.3.3
 dev_dependencies:
   http: 1.6.0
   flutter_test:

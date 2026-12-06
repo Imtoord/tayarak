@@ -174,6 +174,56 @@ export class AccountService {
     } catch (error) { throw phoneTaken(error); }
     return this.account(id, req.sessionId);
   }
+  /**
+   * Account deletion (roadmap F5e; Google Play requires it in the app and on the web). Customers and Riders delete
+   * their own account; shops and staff ask an administrator, who disables it.
+   * - Refused while something is still open: a customer's undelivered order, or a Rider's active order or unsettled cash.
+   * - Personal fields are replaced (name, phone), and saved addresses, the cart, sessions, codes and two-step sign-in
+   *   are removed. The Rider stops sharing a position, and their last position is cleared.
+   * - Orders, the cash ledger, the audit log and support threads keep the account's ID only, as a pseudonym, for the
+   *   retention period (owner decision D7, docs/production/PRIVACY.md). The phone number can sign up again.
+   */
+  async deleteAccount(req: AuthRequest, body: unknown) {
+    const input = object(body, ['password', 'confirm']);
+    if (input.confirm !== 'DELETE') throw new BadRequestException('Confirm with DELETE');
+    const user = await this.owner(req, input.password);
+    await this.erase(user);
+  }
+  /** The same, from the public web page (phone and password instead of a session). */
+  async deleteWithPassword(body: unknown, ip: string) {
+    await this.attempts.hit(this.db, ip);
+    const input = object(body, ['phone', 'password', 'confirm']);
+    if (input.confirm !== 'DELETE') throw new BadRequestException('Confirm with DELETE');
+    const number = phone(input.phone), secret = password(input.password);
+    const user = await this.db.user.findUnique({ where: { phone: number } });
+    const valid = await verifyPassword(secret, user?.passwordHash ?? await hashPassword(randomBytes(32).toString('hex')));
+    if (!user || !valid || !user.isActive) throw new UnauthorizedException('Invalid credentials');
+    await this.erase(user);
+  }
+  private async erase(user: User) {
+    if (!['CUSTOMER', 'RIDER'].includes(user.role)) throw new ForbiddenException('Ask an administrator to close this account');
+    const scrambled = await hashPassword(randomBytes(48).toString('hex'));
+    await this.identity.transaction(async tx => {
+      await this.lockOwner(tx, user);
+      if (user.role === 'CUSTOMER' && await tx.order.count({ where: { customerId: user.id, status: { notIn: ['DELIVERED', 'CANCELLED'] } } })) throw new ConflictException('Wait until your open orders are delivered or cancelled');
+      if (user.role === 'RIDER') {
+        const rider = await tx.rider.findUnique({ where: { userId: user.id } });
+        if (rider) {
+          if (await tx.dispatchAssignment.count({ where: { active: true, route: { riderId: rider.id } } })) throw new ConflictException('Finish or hand back your orders first');
+          const [position] = await tx.$queryRaw<{ net: bigint; owed: bigint }[]>`SELECT net_cash_piasters AS net, commission_outstanding_piasters AS owed FROM tayarak_cash_ledger_rider_position(${rider.id})`;
+          if (position && (position.net !== 0n || position.owed !== 0n)) throw new ConflictException('Settle your cash with Tayarak first');
+          await tx.rider.update({ where: { id: rider.id }, data: { online: false, latitude: null, longitude: null, locationAt: null, locationConsentAt: null, operationVersion: { increment: 1 } } });
+        }
+      }
+      await tx.authSession.deleteMany({ where: { userId: user.id } });
+      await tx.identityChallenge.deleteMany({ where: { OR: [{ userId: user.id }, { phone: user.phone }] } });
+      await tx.customerAddress.deleteMany({ where: { customerId: user.id } });
+      await tx.cartItem.deleteMany({ where: { cart: { customerId: user.id } } });
+      await tx.userMfa.deleteMany({ where: { userId: user.id } });
+      await tx.user.update({ where: { id: user.id }, data: { phone: `deleted:${user.id}`, displayName: 'حساب محذوف', passwordHash: scrambled, isActive: false, deletedAt: new Date(), version: { increment: 1 } } });
+      await this.audit(tx, user.id, 'ACCOUNT_DELETED');
+    });
+  }
   async endOtherSessions(req: AuthRequest) {
     const id = req.principal.id;
     await this.identity.transaction(async tx => { await tx.authSession.deleteMany({ where: { userId: id, id: { not: req.sessionId } } }); await this.audit(tx, id, 'OTHER_SESSIONS_ENDED'); });
@@ -291,6 +341,8 @@ class AccountController {
   @Post('password') @HttpCode(204) changePassword(@Req() r: AuthRequest, @Body() b: unknown) { return this.accounts.changePassword(r, b); }
   @Post('phone/code') @HttpCode(200) @Header('Cache-Control', 'no-store') phoneCode(@Req() r: AuthRequest, @Body() b: unknown) { return this.accounts.phoneCode(r, b); }
   @Post('phone') @HttpCode(200) @Header('Cache-Control', 'no-store') changePhone(@Req() r: AuthRequest, @Body() b: unknown) { return this.accounts.changePhone(r, b); }
+  @FirstStep() @Post('account/deletion') @HttpCode(204) deleteAccount(@Req() r: AuthRequest, @Body() b: unknown) { return this.accounts.deleteAccount(r, b); }
+  @Public() @Post('account/deletion-by-password') @HttpCode(204) @Header('Cache-Control', 'no-store') deleteByPassword(@Body() b: unknown, @Req() r: AuthRequest) { return this.accounts.deleteWithPassword(b, address(r)); }
   @Post('sessions/end-others') @HttpCode(204) endOthers(@Req() r: AuthRequest) { return this.accounts.endOtherSessions(r); }
   @FirstStep() @Post('mfa/start') @HttpCode(200) @Header('Cache-Control', 'no-store') startMfa(@Req() r: AuthRequest, @Body() b: unknown) { return this.accounts.startMfa(r, b); }
   @FirstStep() @Post('mfa/confirm') @HttpCode(200) @Header('Cache-Control', 'no-store') confirmMfa(@Req() r: AuthRequest, @Body() b: unknown) { return this.accounts.confirmMfa(r, b); }
