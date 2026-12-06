@@ -203,6 +203,8 @@ Fix: Dependabot, CodeQL, gitleaks or secret scanning, `pnpm audit --audit-level=
 **SEC-15. Password hashing can be used to exhaust CPU and memory.** CONFIRMED parameters (32 MB per hash); impact is an ASSUMPTION.
 - Many parallel logins from different IPs can fill the four libuv threads and stall all sign-ins.
 
+**Status (F1h): fixed.** `password.ts` runs at most two hashes at a time, with up to 64 waiting; beyond that the caller gets 503 at once. `test/runtime-limits.test.mjs` checks it.
+
 Fix: limit concurrent hashes, and add an edge rate limit.
 
 **SEC-16. Shops are not required to use two-step sign-in.** CONFIRMED (`identity.ts:22,25`; `accounts.ts:137`).
@@ -219,11 +221,15 @@ Fix: `connection_limit`, `statement_timeout`, and retry with jitter.
 
 **SEC-19. The dispatch tick runs in every API instance.** CONFIRMED (`dispatch.ts:43`). Correctness holds through row locks and version checks. Fix: `pg_try_advisory_lock` leader, or exactly one worker instance.
 
+**Status (F1h): fixed.** Each worker round holds `pg_try_advisory_xact_lock`, and an instance that cannot take the lock skips the round (`DispatchService.leaderTick`). Tested with the lock held by a second connection.
+
 ### P3
 
 **SEC-20.** The GraphHopper key goes in the URL query (`routing.ts:24`, `directions.ts:60`). Keep proxy and egress logs free of query strings, or use a self-hosted engine (no key).
 
 **SEC-21.** The bootstrap super-admin password is read from an environment variable (`scripts/provision.mjs:14`). Read it from a hidden prompt instead.
+
+**Status (F1h): fixed.** `provision.mjs` asks for the password twice on a terminal without showing it. The variable still works for scripts, and the script refuses to read from a pipe.
 
 **SEC-22.** Password policy is length only, 15–128 characters (`validation.ts:20-23`). Add a breached-password list and Unicode normalisation. The customer minimum is owner decision 9.
 
