@@ -11,6 +11,7 @@ import { emitOrderNotice } from '../commerce/order-notices';
 import { Plan, RoadRouting } from '../logistics/routing';
 import { releaseMasterFromRoute } from './release-route';
 import { releasePromotion } from '../promotions/promotions';
+import { settleReferral } from '../referrals/engine';
 
 type Db = Prisma.TransactionClient;
 export type RecoveryActor = Principal & Readonly<{ sessionId: string }>;
@@ -257,6 +258,11 @@ export class RecoveryService {
   private async resume(tx: Db, routeId: string) { const [row] = await tx.$queryRaw<{ resumed: boolean }[]>`SELECT sandbox_try_resume_route(${routeId}) AS resumed`; return row.resumed; }
   /** Closes the request only when no branch return is still open. */
   private async finishCancellation(tx: Db, orderId: string) {
+    await this.closeCancellation(tx, orderId);
+    // A cancelled order or a returned shop part reverses the referral this order decided (idempotent).
+    await settleReferral(tx, orderId);
+  }
+  private async closeCancellation(tx: Db, orderId: string) {
     const request = await tx.cancellationRequest.findFirst({ where: { orderId, status: 'PROCESSING' } });
     if (!request || await tx.sandboxReturnCase.count({ where: { orderId, NOT: { events: { some: { state: { startsWith: 'CLOSED_' } } } } } })) return;
     const order = await tx.order.findUniqueOrThrow({ where: { id: orderId }, select: { status: true } });

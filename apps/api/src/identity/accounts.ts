@@ -6,6 +6,7 @@ import { object, password, phone, text } from '../validation';
 import { AttemptLimit, AuthRequest, FirstStep, IdentityService, isStaff, mfaRequired, Public } from './identity';
 import { hashPassword, hashToken, verifyPassword } from './password';
 import { smsAllowance, smsReachable, smsSender } from './sms';
+import { attachReferral } from '../referrals/engine';
 import { base32, codeHash, matchTotp, normalCode, sameHash, seal, smsCode, spokenCode, ticket, unseal } from './secrets';
 
 type Db = Prisma.TransactionClient;
@@ -82,11 +83,15 @@ export class AccountService {
   /** Only a customer account can be made this way. Every other role is created by staff. */
   async signUp(body: unknown, ip: string) {
     await this.attempts.hit(this.db, ip);
-    const input = object(body, ['ticket', 'displayName', 'password']), value = ticketValue(input.ticket), displayName = text(input.displayName, 'displayName', 80), passwordHash = await hashPassword(password(input.password));
+    const input = object(body, ['ticket', 'displayName', 'password', 'referralCode']), value = ticketValue(input.ticket), displayName = text(input.displayName, 'displayName', 80), passwordHash = await hashPassword(password(input.password));
+    // An optional friend's code (F10.8). A wrong code refuses the whole sign-up, so the ticket stays usable.
+    const referralCode = input.referralCode === undefined || input.referralCode === null || input.referralCode === '' ? null : input.referralCode;
+    if (referralCode !== null && (typeof referralCode !== 'string' || referralCode.length > 40)) throw new BadRequestException('Invalid referral code');
     try {
       return await this.identity.transaction(async tx => {
         const number = await this.useTicket(tx, value, 'SIGN_UP');
         const user = await tx.user.create({ data: { phone: number, displayName, role: UserRole.CUSTOMER, passwordHash, passwordSetAt: new Date() }, select: { id: true, role: true } });
+        if (referralCode !== null) await attachReferral(tx, user.id, referralCode, 'SIGN_UP');
         return this.identity.openSession(tx, user, false, 'CUSTOMER_SIGNED_UP');
       });
     } catch (error) { throw phoneTaken(error); }
