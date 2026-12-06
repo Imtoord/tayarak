@@ -40,6 +40,19 @@ On Windows, stop running project API processes before `db:generate`, `build` or 
 
 If you already run local PostgreSQL on 5432, use it or explicitly remap Docker to another free loopback port. Set a local `POSTGRES_PASSWORD` in `.env` before `docker compose up -d postgres`; use the same password in the connection URLs. Compose creates `tayarak_dev` only. Create `tayarak_test` with `docker compose exec postgres createdb -U tayarak_dev tayarak_test`. This local Docker role is the image's bootstrap administrator; deploy with separate migration and restricted runtime credentials before production. Redis is optional and unused by Phase 1.
 
+## Connection limits
+
+The API adds limits to `DATABASE_URL` when it connects (`apps/api/src/database/url.ts`). A value already written in the URL wins.
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `DB_POOL_SIZE` | Prisma's (2 × processors + 1) | Connections per API process. Keep processes × size well below PostgreSQL's `max_connections`, with room for migrations, backups and an operator. |
+| `DB_POOL_TIMEOUT_SECONDS` | 10 | How long a request waits for a free connection |
+| `DB_STATEMENT_TIMEOUT_MS` | 15000 | PostgreSQL cancels a single statement after this, including a lock wait. Same as the 15 s transaction limit. |
+| `DB_IDLE_TRANSACTION_TIMEOUT_MS` | 60000 | Ends a transaction left open by a crashed caller |
+
+Values outside their range stop the API at startup. Migrations and operator scripts use their own connections and are not limited.
+
 ## Migrations, review and rollback
 
 Before migrating an existing database, run `node apps/api/scripts/check-migrations.mjs` (`--test` for the test database). It only reads. It compares each applied migration with its committed file, because `migrate deploy` continues even when an applied file differs. If it prints STOP, back up the database and review the difference; do not deploy, reset or edit `_prisma_migrations`.

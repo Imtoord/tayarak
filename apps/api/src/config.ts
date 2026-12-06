@@ -1,6 +1,7 @@
 import { isIP } from 'node:net';
 import { clientOrigins } from './client-origins';
 import { logLevels } from './logger';
+import { databaseUrl } from './database/url';
 
 /**
  * Startup configuration, read once in main.ts before Nest starts.
@@ -134,6 +135,8 @@ export function loadConfig(env: Env = process.env): ApiConfig {
   try { trustProxy = parseTrustProxy(env.TRUST_PROXY); } catch {
     problems.push('TRUST_PROXY must be loopback, a hop count from 1 to 5, or a list of proxy addresses or ranges (IPv4 /8 or narrower, IPv6 /32 or narrower)');
   }
+
+  if (databaseName) try { databaseUrl(env); } catch (error) { problems.push((error as Error).message); }
 
   const logLevel = (env.LOG_LEVEL?.trim() || 'log') as ApiConfig['logLevel'];
   if (!logLevels.includes(logLevel)) problems.push(`LOG_LEVEL must be one of ${logLevels.join(', ')}`);
