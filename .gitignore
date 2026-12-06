@@ -19,3 +19,6 @@ __pycache__/
 .local/
 /apps/admin/public/vendor/
 *.tsbuildinfo
+
+# The production settings example is committed; the filled-in file never is.
+!deploy/.env.prod.example
