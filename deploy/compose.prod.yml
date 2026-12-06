@@ -178,6 +178,7 @@ services:
       dockerfile: apps/admin/Dockerfile
       args:
         TAYARAK_API_ORIGIN: https://${API_DOMAIN:?set API_DOMAIN}
+        NEXT_PUBLIC_MAP_TILE_URL: ${MAP_TILE_URL:-}
     <<: *hardening
     # Next may write its cache; keep it in memory, like /tmp.
     tmpfs: ["/tmp", "/app/apps/admin/.next/cache"]
