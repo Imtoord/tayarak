@@ -17,7 +17,8 @@ Phase F0, 5 December 2026. This is a design, not an approval. **No server, domai
 | Background work | Dispatch tick (`setInterval`, 5 s) inside the API process when `DISPATCH_WORKER_ENABLED=true`. GPS and quote retention also run in that tick | `dispatch.ts:39-45,298-299` |
 | Files on disk | None: product images are stored in PostgreSQL | `images.ts:47` |
 | CI | GitHub Actions: API build, lint and tests against PostgreSQL 18; Flutter format, analyze, test, **web** build. No Android build, no deploy job | `.github/workflows/*.yml` |
-| Backups, monitoring, alerts | None | — |
+| Backups | `backup` service: continuous WAL streaming (`pg_receivewal`, replication slot, synchronous flush) plus a daily base backup, 7 kept, on the same host. Restore drill in CI proves WAL replay. **No off-site copy yet** (owner's storage account) | F7c, `runbooks/restore.md` |
+| Monitoring, alerts | None | — |
 
 ## Target topology for the pilot (lowest cost)
 
@@ -82,7 +83,7 @@ Keep `api` at **one replica** until the shared rate limits (SEC-06) and the disp
    - Grants: no TRUNCATE, DDL or DELETE on evidence and ledger tables for the application role.
    - A retention role.
    - A CI test that applies it to a scratch database and proves the denials (SEC-01).
-7. **Runbooks** in `docs/production/runbooks/`: deploy, roll back, restore, rotate a secret, revoke all sessions, disable a region, incident checklist.
+7. **Runbooks** in [`docs/production/runbooks/`](runbooks/README.md): deploy, roll back, restore, rotate a secret, revoke all sessions, disable a region, incident checklist (F7c).
 
 ## Running the stack (F7b)
 

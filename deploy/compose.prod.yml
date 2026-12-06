@@ -43,8 +43,12 @@ services:
     image: postgres:18-bookworm@sha256:e742a2668255221388004f3a42b6150a2103f5054ab3a4a93ae9e4f01e551c35
     restart: unless-stopped
     environment: *database
+    # Only the backup login may replicate (deploy/db/pg_hba.conf). If the backup service stops, the server keeps at
+    # most 4 GB of unsent WAL for it, so a dead backup cannot fill the disk.
+    command: ["postgres", "-c", "hba_file=/etc/tayarak/pg_hba.conf", "-c", "max_slot_wal_keep_size=4GB"]
     volumes:
       - pgdata:/var/lib/postgresql
+      - ./db/pg_hba.conf:/etc/tayarak/pg_hba.conf:ro
     networks: [db]
     shm_size: 256mb
     healthcheck:
@@ -61,11 +65,48 @@ services:
       <<: *database
       MIGRATOR_DB_PASSWORD: ${MIGRATOR_DB_PASSWORD:?set MIGRATOR_DB_PASSWORD}
       APP_DB_PASSWORD: ${APP_DB_PASSWORD:?set APP_DB_PASSWORD}
+      BACKUP_DB_PASSWORD: ${BACKUP_DB_PASSWORD:?set BACKUP_DB_PASSWORD}
     volumes:
       - ./db:/deploy/db:ro
     networks: [db]
     depends_on:
       postgres: { condition: service_healthy }
+    restart: "no"
+    logging: *logging
+
+  # Continuous WAL streaming plus a daily base backup into the `backups` volume (deploy/backup/backup.sh).
+  backup:
+    image: postgres:18-bookworm@sha256:e742a2668255221388004f3a42b6150a2103f5054ab3a4a93ae9e4f01e551c35
+    command: ["sh", "/deploy/backup/backup.sh"]
+    restart: unless-stopped
+    environment:
+      BACKUP_DB_PASSWORD: ${BACKUP_DB_PASSWORD:?set BACKUP_DB_PASSWORD}
+      BACKUP_INTERVAL_HOURS: ${BACKUP_INTERVAL_HOURS:-24}
+      BACKUP_KEEP: ${BACKUP_KEEP:-7}
+    volumes:
+      - ./backup:/deploy/backup:ro
+      - backups:/backups
+    networks: [db]
+    stop_grace_period: 30s
+    depends_on:
+      db-roles: { condition: service_completed_successfully }
+    logging: *logging
+
+  # Restore the newest backup into a throw-away copy and report it (docs/production/runbooks/restore.md):
+  #   docker compose -f deploy/compose.prod.yml --env-file deploy/.env.prod --profile drill run --rm restore-drill
+  restore-drill:
+    image: postgres:18-bookworm@sha256:e742a2668255221388004f3a42b6150a2103f5054ab3a4a93ae9e4f01e551c35
+    profiles: [drill]
+    command: ["sh", "/deploy/backup/restore-drill.sh"]
+    environment:
+      POSTGRES_DB: tayarak
+      # Signs in to the restored copy through its local socket only (no password, no network).
+      POSTGRES_USER: ${POSTGRES_ADMIN_USER:?set POSTGRES_ADMIN_USER}
+      DRILL_EXPECT_SQL: ${DRILL_EXPECT_SQL:-}
+    volumes:
+      - ./backup:/deploy/backup:ro
+      - backups:/backups:ro
+    network_mode: none
     restart: "no"
     logging: *logging
 
@@ -163,5 +204,7 @@ networks:
 
 volumes:
   pgdata:
+  # Same host as the database. Bind it to a separate disk if there is one, and copy it off-site (owner's account).
+  backups:
   caddy_data:
   caddy_config:
