@@ -20,6 +20,10 @@ ENV NODE_ENV=production NEXT_OUTPUT_STANDALONE=true TAYARAK_API_ORIGIN=${TAYARAK
 RUN pnpm --filter @tayarak/admin build
 
 FROM ${NODE_IMAGE} AS runtime
+RUN apt-get update && apt-get upgrade -y && rm -rf /var/lib/apt/lists/*
+# npm and corepack are build tools: the service never runs them, so they are not shipped (fewer findings, less to attack).
+RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack \
+  /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack /usr/local/bin/yarn /usr/local/bin/yarnpkg /usr/local/bin/pnpm /usr/local/bin/pnpx
 ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 HOSTNAME=0.0.0.0 PORT=3000
 WORKDIR /app
 # The standalone output keeps the monorepo layout; static files and public/ are copied beside the server.

@@ -40,8 +40,11 @@ RUN pnpm --filter @tayarak/api deploy --legacy --prod /out \
   && rm -rf /out/src /out/test /out/scripts
 
 FROM ${NODE_IMAGE} AS runtime
-RUN apt-get update && apt-get install -y --no-install-recommends openssl ca-certificates \
+RUN apt-get update && apt-get upgrade -y && apt-get install -y --no-install-recommends openssl ca-certificates \
   && rm -rf /var/lib/apt/lists/*
+# npm and corepack are build tools: the service never runs them, so they are not shipped (fewer findings, less to attack).
+RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack \
+  /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack /usr/local/bin/yarn /usr/local/bin/yarnpkg /usr/local/bin/pnpm /usr/local/bin/pnpx
 ENV NODE_ENV=production API_HOST=0.0.0.0 API_PORT=3001
 WORKDIR /app
 # Owned by root and read-only to the service user: the process cannot change its own code.
