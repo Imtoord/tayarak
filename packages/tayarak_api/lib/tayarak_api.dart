@@ -487,7 +487,14 @@ class TayarakApi {
   /// A release build may talk only to a real HTTPS service: never plain HTTP, and never this machine or the
   /// emulator's host (the loopback default). Debug and profile builds may also use local HTTP.
   static const bool releaseBuild = bool.fromEnvironment('dart.vm.product');
-  static Uri validateBase(Uri base, {bool release = releaseBuild}) {
+
+  /// Only the offline demo sets this (`--dart-define=ALLOW_LOCAL_API=true`): its release web builds talk to a
+  /// local API. Android release builds refuse it in Gradle.
+  static const bool allowLocalApi = bool.fromEnvironment('ALLOW_LOCAL_API');
+  static Uri validateBase(
+    Uri base, {
+    bool release = releaseBuild && !allowLocalApi,
+  }) {
     final local = [
       '127.0.0.1',
       'localhost',
