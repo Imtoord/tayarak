@@ -5,6 +5,7 @@ import { Prisma, User, UserRole } from '@prisma/client';
 import { PrismaService } from '../database/prisma.service';
 import { hashPassword, hashToken, verifyPassword } from './password';
 import { ticket } from './secrets';
+import { staffMfaRequired } from '../config';
 import { object, password, phone } from '../validation';
 
 const PUBLIC = 'tayarak:public', FIRST_STEP = 'tayarak:first-step';
@@ -21,8 +22,8 @@ export interface AuthRequest {
 export const principalSelect = { id: true, phone: true, displayName: true, role: true } as const;
 const staff: readonly UserRole[] = ['SUPPORT', 'FINANCE', 'ADMIN', 'SUPER_ADMIN'];
 export const isStaff = (role: UserRole): boolean => staff.includes(role);
-/** Always on in production. Elsewhere it is opt-in, so local fixtures stay usable. */
-export const mfaRequired = (role: UserRole): boolean => isStaff(role) && (process.env.NODE_ENV === 'production' || process.env.IDENTITY_STAFF_MFA_REQUIRED === 'true');
+/** Staff two-step sign-in: always in staging and production, by default in development, opt-in in tests. See config.ts. */
+export const mfaRequired = (role: UserRole): boolean => isStaff(role) && staffMfaRequired();
 
 /** Counts in this process only. A deployment with several instances also needs a limit at its proxy. */
 export class AttemptLimit {

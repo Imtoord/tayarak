@@ -31,8 +31,8 @@ No SMS company is contracted, and no message is ever sent. With `IDENTITY_SANDBO
 
 It uses an authenticator app (TOTP: SHA-1, 6 digits, 30 seconds). The portal draws the QR code itself.
 
-- **Required in production** for support, finance and both administrator roles, and locally with `IDENTITY_STAFF_MFA_REQUIRED=true`. Until they enrol, their session opens only the enrolment screen. Shops can turn it on. The phone apps do not have it.
-- `IDENTITY_MFA_KEY` (64 hex characters) encrypts the secrets. Without it, enrolment and second steps answer 503. If it is lost, everybody enrols again.
+- **Required** for support, finance and both administrator roles. In staging and production it cannot be turned off: the API refuses to start with `IDENTITY_STAFF_MFA_REQUIRED=false`. In development it is on unless `.env` says `IDENTITY_STAFF_MFA_REQUIRED=false`. In tests it is off unless a test sets it to `true`. Until they enrol, their session opens only the enrolment screen. Shops can turn it on. The phone apps do not have it.
+- `IDENTITY_MFA_KEY` (64 lowercase hex characters) encrypts the secrets. While two-step sign-in is required, the API refuses to start without a valid key. If it is lost, everybody enrols again.
 - A code is never accepted twice. Ten wrong codes in 15 minutes stop the second step for that account, also from other addresses.
 - Eight recovery codes are shown once and stored as hashes. If someone loses the phone and the codes, the person who manages the account checks them in person and resets the second step.
 

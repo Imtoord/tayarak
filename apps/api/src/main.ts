@@ -3,26 +3,26 @@ import './env';
 import { NestFactory } from '@nestjs/core';
 import { NestExpressApplication } from '@nestjs/platform-express';
 import { AppModule } from './app.module';
-import { clientOrigins } from './client-origins';
+import { ConfigError, loadConfig } from './config';
 
 async function bootstrap(): Promise<void> {
+  // Refuse unsafe settings before anything connects to the database or listens.
+  const config = loadConfig();
   const app = await NestFactory.create<NestExpressApplication>(AppModule, { bufferLogs: true });
   // The portal reaches the API through its own server. Only a proxy on this machine may say who the caller is.
   app.set('trust proxy', 'loopback');
   app.enableShutdownHooks();
   app.enableCors({
-    origin: clientOrigins(process.env.CLIENT_ORIGINS ?? process.env.ADMIN_ORIGIN ?? 'http://localhost:3000'),
+    origin: config.clientOrigins,
     credentials: false,
     allowedHeaders: ['Authorization', 'Content-Type', 'Idempotency-Key'],
     exposedHeaders: ['Date'], // lets the apps correct a wrong phone clock
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'],
   });
-  const port = Number(process.env.API_PORT ?? 3001);
-  const host = process.env.API_HOST ?? '127.0.0.1';
-  await app.listen(port, host);
+  await app.listen(config.port, config.host);
 }
-void bootstrap().catch(() => {
-  // Do not log connection URLs or credentials on startup errors.
-  console.error('API startup failed. Check database connectivity and configuration.');
+void bootstrap().catch((error: unknown) => {
+  // Configuration problems name settings, never their values. Other errors may carry connection URLs, so stay generic.
+  console.error(error instanceof ConfigError ? error.message : 'API startup failed. Check database connectivity and configuration.');
   process.exitCode = 1;
 });

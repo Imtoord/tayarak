@@ -11,6 +11,8 @@ import { hashPassword, hashToken } from '../dist/identity/password.js';
 if (!process.env.TEST_DATABASE_URL || !new URL(process.env.TEST_DATABASE_URL).pathname.endsWith('_test')) throw new Error('Dedicated TEST_DATABASE_URL required');
 if (process.env.DATABASE_URL && new URL(process.env.DATABASE_URL).pathname === new URL(process.env.TEST_DATABASE_URL).pathname) throw new Error('Test/development databases must differ');
 process.env.DATABASE_URL = process.env.TEST_DATABASE_URL;
+// Staff two-step sign-in is required outside NODE_ENV=test (config.ts); this suite signs staff in with a password only.
+process.env.NODE_ENV = 'test';
 // This suite never enables sandbox checkout; fixtures are persisted privately.
 delete process.env.PHASE2_TEST_CHECKOUT;
 const db = new PrismaClient();

@@ -17,6 +17,8 @@ const testUrl = new URL(process.env.TEST_DATABASE_URL);
 if (!testUrl.pathname.endsWith('_test')) throw new Error('Test database name must end with _test');
 if (process.env.DATABASE_URL && new URL(process.env.DATABASE_URL).pathname === testUrl.pathname) throw new Error('Use a separate test database');
 process.env.DATABASE_URL = process.env.TEST_DATABASE_URL;
+// Staff two-step sign-in is required outside NODE_ENV=test (config.ts); this suite signs staff in with a password only.
+process.env.NODE_ENV = 'test';
 const db = new PrismaClient();
 const prefix = `test-${randomUUID()}`;
 const secret = randomBytes(24).toString('base64url');
