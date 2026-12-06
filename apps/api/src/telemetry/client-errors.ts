@@ -24,10 +24,10 @@ const retentionDays = () => { const n = Number(process.env.CLIENT_ERROR_RETENTIO
 
 @Injectable()
 export class ClientErrors {
-  private readonly addresses = new AttemptLimit(20, 'Too many reports');
+  private readonly addresses = new AttemptLimit('client-errors:address', 20, 'Too many reports');
   constructor(private readonly db: PrismaService) {}
   async record(body: unknown, ip: string) {
-    this.addresses.hit(ip);
+    await this.addresses.hit(this.db, ip);
     const input = object(body, ['app', 'version', 'platform', 'message', 'stack']);
     const app = text(input.app, 'app', 20), platform = text(input.platform, 'platform', 20), version = text(input.version, 'version', 40);
     if (!apps.includes(app) || !platforms.includes(platform) || !/^[0-9A-Za-z.+_-]{1,40}$/.test(version)) throw new BadRequestException('Invalid report');

@@ -1653,6 +1653,7 @@ model ClientErrorReport {
   createdAt DateTime @default(now()) @db.Timestamptz(3)
   @@index([createdAt])
   @@index([app, createdAt])
+}
 
 // Request limits shared by every API instance (roadmap F5c; AttemptLimit in src/identity/identity.ts). One row per
 // limit and key; the key is a SHA-256 hash, never the IP address, phone number or user ID itself. Rows expire a minute

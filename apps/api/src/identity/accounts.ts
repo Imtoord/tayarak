@@ -193,7 +193,7 @@ export class AccountService {
   }
   /** The same, from the public web page (phone and password instead of a session). */
   async deleteWithPassword(body: unknown, ip: string) {
-    this.attempts.hit(ip);
+    await this.attempts.hit(this.db, ip);
     const input = object(body, ['phone', 'password', 'confirm']);
     if (input.confirm !== 'DELETE') throw new BadRequestException('Confirm with DELETE');
     const number = phone(input.phone), secret = password(input.password);
