@@ -15,6 +15,7 @@ The owner signs the decision. "Built" in the repository is not the same as "veri
 | D7 | Retention periods, legal texts | `RETENTION_*`, PRIVACY.md |
 | D9 | Push notifications now or later | — (polling every 15 s while the app is open) |
 | D12 | Who funds a discount; how it is booked against goods, delivery fee and commission; stacking; partial refunds | `PROMOTIONS_ACCOUNTING_APPROVED`, PROMOTIONS.md |
+| D13 | Referral reward value, qualifying order, expiry, reversal; anti-abuse limits | `REFERRAL_REWARDS_APPROVED`, `REFERRAL_ATTACH_DAYS`, `REFERRAL_BURST_PER_DAY`, REFERRALS.md |
 
 ## Must be true before the first real order
 

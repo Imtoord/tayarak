@@ -81,4 +81,5 @@ Until then: real orders refuse codes (409); `POST /api/live/rider/orders/:id/del
 - Ledger postings for discounts (D12).
 - Pro-rata reduction on partial returns (D12).
 - A shop withdrawing from an active promotion it funds: it asks staff, who pause or end it.
-- Automatic (code-less) promotions, stacking, referral codes.
+- Automatic (code-less) promotions, stacking.
+- Referral credits are personal promotions (`ownerCustomerId`): see [REFERRALS.md](REFERRALS.md) and owner decision D13. A personal credit answers `NOT_FOUND` to anyone but its owner and never appears in the staff promotion list.
