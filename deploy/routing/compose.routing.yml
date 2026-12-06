@@ -1,0 +1,50 @@
+# Self-hosted road routing (roadmap F4a, docs/production/ROUTING.md). Used together with compose.prod.yml:
+#   docker compose -f deploy/compose.prod.yml -f deploy/routing/compose.routing.yml --env-file deploy/.env.prod ...
+# The API reaches the OSRM servers on the internal `db` network; nothing here is published to the internet.
+# OSRM (BSD-2-Clause) and OpenStreetMap data (ODbL: attribute "© OpenStreetMap contributors" wherever routes are shown).
+
+x-osrm-image: &osrm-image ghcr.io/project-osrm/osrm-backend:v26.6.1-amd64-alpine@sha256:ef49d1a83c0aa0707aad2338127f96f39af78374bb6c1b3ffa07cf13b92ac572
+
+x-osrm: &osrm
+  image: *osrm-image
+  restart: unless-stopped
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  networks: [db]
+  volumes: ["osrm:/data:ro"]
+  healthcheck:
+    test: ["CMD-SHELL", "wget -q -O /dev/null 'http://127.0.0.1:5000/nearest/v1/driving/31.2357,30.0444' || exit 1"]
+    interval: 30s
+    retries: 5
+  logging: { driver: json-file, options: { max-size: 10m, max-file: "3" } }
+
+services:
+  # One-shot: downloads the Egypt extract, checks it, and builds the road graphs. Run it before the first start and
+  # again to refresh the map (for example monthly): docker compose ... run --rm osrm-prepare
+  osrm-prepare:
+    image: *osrm-image
+    profiles: [prepare]
+    networks: [web]
+    volumes: ["osrm:/data", "./routing/prepare.sh:/prepare.sh:ro"]
+    entrypoint: ["sh", "/prepare.sh"]
+
+  # Cars, tuk-tuks and motorcycles use the car profile until F4b checks real distances in the launch region.
+  osrm-car:
+    <<: *osrm
+    command: ["osrm-routed", "--algorithm", "mld", "--max-table-size", "100", "/data/car/egypt.osrm"]
+
+  osrm-bicycle:
+    <<: *osrm
+    command: ["osrm-routed", "--algorithm", "mld", "--max-table-size", "100", "/data/bicycle/egypt.osrm"]
+
+  api:
+    environment:
+      ROUTES_PROVIDER: osrm
+      OSRM_ENDPOINTS: '{"CAR":"http://osrm-car:5000","TUKTUK":"http://osrm-car:5000","MOTORCYCLE":"http://osrm-car:5000","BICYCLE":"http://osrm-bicycle:5000"}'
+    depends_on:
+      osrm-car: { condition: service_healthy }
+      osrm-bicycle: { condition: service_healthy }
+
+volumes:
+  osrm:

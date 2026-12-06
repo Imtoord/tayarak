@@ -1,0 +1,437 @@
+import { BadRequestException, Body, ConflictException, Controller, ForbiddenException, Get, Header, Injectable, Module, NotFoundException, Param, Post, Query, Req } from '@nestjs/common';
+import { CashLedgerAnswer, CashLedgerKind, Prisma, UserRole } from '@prisma/client';
+import { createHash } from 'node:crypto';
+import { PrismaService } from '../database/prisma.service';
+import { AuthRequest, Principal } from '../identity/identity';
+import { Mutations } from '../management/mutations';
+import { riderSelf } from '../logistics/controls';
+import { branchScope, currentCustomer } from '../commerce/access';
+import { closeLiveOrder, refuseVendorOrder } from '../commerce/orders';
+import { integer, object, text } from '../validation';
+import { assertLiveRegion, liveCodRules } from './live-config';
+
+/**
+ * The real cash-on-delivery lifecycle after an order is placed (roadmap F3c–F3h). Every money movement is one row in
+ * the append-only CashLedgerEntry (docs/production/LEDGER.md); PostgreSQL checks the parties, the amounts and the
+ * one-live-row rule. Every route answers 503 outside LIVE_COD_REGIONS. Nothing here touches a sandbox table, and the
+ * ledger refuses a sandbox order.
+ *
+ * 1. Pickup (two statements): the Rider records paying the shop the exact goods amount; the shop confirms or disputes;
+ *    the shop then hands the goods over.
+ * 2. Delivery: the Rider records collecting the goods (one row per shop) and the delivery fee (its own row); the
+ *    commission on the fee is accrued. The customer may confirm or dispute receipt.
+ * 3. Cancellation and returns: a shop part not yet paid for is restocked at once; a paid part waits until the shop has
+ *    given the Rider's money back (a refund row the shop confirms) and has its goods again. No refund goes to the
+ *    customer: under cash on delivery the customer has paid nothing before delivery.
+ * 4. Commission: finance records a Rider's payment, and a second staff member confirms it. Any correction is a
+ *    reversal that one staff member requests and another approves.
+ */
+
+type Tx = Prisma.TransactionClient;
+const staffRoles: UserRole[] = ['SUPPORT', 'FINANCE', 'ADMIN', 'SUPER_ADMIN'];
+const moneyRoles: UserRole[] = ['FINANCE', 'ADMIN', 'SUPER_ADMIN'];
+const answers: CashLedgerAnswer[] = ['CONFIRMED', 'DISPUTED'];
+const piasters = (value: unknown, name: string) => { const n = integer(value, name); if (n < 1 || n > 100_000_000) throw new BadRequestException(`Invalid ${name}`); return n; };
+const optionalText = (value: unknown, name: string, max: number) => value === undefined || value === null ? null : text(value, name, max);
+const ledgerKey = (user: Principal, key: unknown, operation: string) => createHash('sha256').update(`${user.id}:${String(key)}:${operation}`).digest('hex');
+const live = { reversedBy: null } as const;
+
+async function staffRegion(tx: Tx, user: Principal, regionId: string, roles: UserRole[] = staffRoles) {
+  if (!roles.includes(user.role)) throw new ForbiddenException();
+  if (user.role === 'SUPER_ADMIN') return;
+  if (!await tx.regionMembership.findFirst({ where: { userId: user.id, regionId, user: { isActive: true, role: user.role } } })) throw new NotFoundException();
+}
+
+@Injectable()
+export class LiveCodService {
+  constructor(private readonly db: PrismaService, private readonly mutations: Mutations) {}
+
+  /** The Rider's own active real order, locked, with its shop parts. */
+  private async riderOrder(tx: Tx, user: Principal, orderId: string) {
+    const rider = await riderSelf(tx, user);
+    await tx.$queryRaw`SELECT id FROM "Order" WHERE id = ${orderId} FOR UPDATE`;
+    const order = await tx.order.findFirst({ where: { id: orderId, isSandbox: false, dispatchAssignment: { active: true, route: { riderId: rider.id } } }, include: { vendorOrders: { include: { items: true } } } });
+    if (!order) throw new NotFoundException();
+    assertLiveRegion(order.regionId);
+    return { rider, order };
+  }
+  private async riderVendorOrder(tx: Tx, user: Principal, vendorOrderId: string) {
+    const child = await tx.vendorOrder.findUnique({ where: { id: vendorOrderId }, select: { orderId: true } });
+    if (!child) throw new NotFoundException();
+    const { rider, order } = await this.riderOrder(tx, user, child.orderId);
+    return { rider, order, vendor: order.vendorOrders.find(v => v.id === vendorOrderId)! };
+  }
+  /** The shop's own real shop order, with its parent locked. */
+  private async shopVendorOrder(tx: Tx, user: Principal, vendorOrderId: string) {
+    const found = await tx.vendorOrder.findFirst({ where: { id: vendorOrderId, branch: branchScope(user), order: { isSandbox: false } }, select: { orderId: true } });
+    if (!found) throw new NotFoundException();
+    await tx.$queryRaw`SELECT id FROM "Order" WHERE id = ${found.orderId} FOR UPDATE`;
+    const vendor = await tx.vendorOrder.findUniqueOrThrow({ where: { id: vendorOrderId }, include: { order: true, items: true } });
+    assertLiveRegion(vendor.order.regionId);
+    return vendor;
+  }
+  private async latest(tx: Tx, kind: CashLedgerKind, vendorOrderId: string) {
+    return tx.cashLedgerEntry.findFirst({ where: { kind, vendorOrderId, ...live }, orderBy: { revision: 'desc' }, include: { acknowledgement: true } });
+  }
+  private async nextRevision(tx: Tx, kind: CashLedgerKind, orderId: string, vendorOrderId: string | null) {
+    const last = await tx.cashLedgerEntry.findFirst({ where: { kind, orderId, vendorOrderId }, orderBy: { revision: 'desc' }, select: { revision: true } });
+    return (last?.revision ?? 0) + 1;
+  }
+  /** Removes stops from the Rider's route once they are done, so the next stop is the right one. */
+  private async dropStops(tx: Tx, orderId: string, match: (stop: { kind?: string; vendorOrderId?: string; key?: string }) => boolean) {
+    const assignment = await tx.dispatchAssignment.findUnique({ where: { orderId }, include: { route: true } });
+    if (!assignment?.active) return;
+    const plan = assignment.route.plan as unknown as { stops?: { orderId?: string; kind?: string; vendorOrderId?: string; key?: string }[] } & Record<string, unknown>;
+    if (!Array.isArray(plan?.stops)) return;
+    const stops = plan.stops.filter(stop => !(stop.orderId === orderId && match(stop)));
+    if (stops.length !== plan.stops.length) await tx.dispatchRoute.update({ where: { id: assignment.routeId }, data: { plan: JSON.parse(JSON.stringify({ ...plan, stops })), version: { increment: 1 } } });
+  }
+
+  // ---- Rider -------------------------------------------------------------------------------------------------------
+
+  async riderOrders(user: Principal) {
+    const rider = await riderSelf(this.db, user);
+    const orders = await this.db.order.findMany({ where: { isSandbox: false, dispatchAssignment: { active: true, route: { riderId: rider.id } } }, orderBy: { createdAt: 'asc' },
+      select: { id: true, status: true, version: true, regionId: true, destinationText: true, destinationLat: true, destinationLng: true, deliveryFeePiasters: true, productsTotalPiasters: true,
+        vendorOrders: { select: { id: true, status: true, version: true, itemTotalPiasters: true, branch: { select: { id: true, label: true, addressText: true, latitude: true, longitude: true, vendor: { select: { name: true } } } } } },
+        cashLedgerEntries: { where: live, select: { id: true, kind: true, vendorOrderId: true, amountPiasters: true, recordedAt: true, acknowledgement: { select: { answer: true } } } } } });
+    return orders.map(o => ({ ...o, toCollectPiasters: o.vendorOrders.filter(v => v.status === 'PICKED_UP').reduce((sum, v) => sum + v.itemTotalPiasters, 0) + o.deliveryFeePiasters }));
+  }
+
+  async payShop(user: Principal, vendorOrderId: string, key: unknown, body: unknown) {
+    const input = object(body, ['amountPiasters', 'evidenceReference']), amount = piasters(input.amountPiasters, 'amountPiasters'), evidence = optionalText(input.evidenceReference, 'evidenceReference', 120);
+    const operation = `live:vendor-order:${vendorOrderId}:payment`;
+    return this.mutations.run(user, key, operation, body, async tx => {
+      const { rider, order, vendor } = await this.riderVendorOrder(tx, user, vendorOrderId);
+      if (vendor.status !== 'READY') throw new ConflictException('The shop has not marked these goods ready');
+      if (amount !== vendor.itemTotalPiasters) throw new ConflictException('Pay the shop exactly the goods total of this order');
+      if (await this.latest(tx, 'MERCHANT_GOODS_PAYMENT', vendorOrderId)) throw new ConflictException('This payment is already recorded');
+      const row = await tx.cashLedgerEntry.create({ data: { kind: 'MERCHANT_GOODS_PAYMENT', revision: await this.nextRevision(tx, 'MERCHANT_GOODS_PAYMENT', order.id, vendorOrderId), amountPiasters: amount, riderId: rider.id, orderId: order.id, vendorOrderId, branchId: vendor.branchId,
+        actorId: user.id, actorRole: user.role, evidenceReference: evidence, occurredAt: new Date(), idempotencyKey: ledgerKey(user, key, operation) } });
+      if (order.status === 'CONFIRMED' || order.status === 'PENDING_CONFIRMATION') await tx.order.update({ where: { id: order.id }, data: { status: 'PICKING_UP', version: { increment: 1 } } });
+      await tx.auditLog.create({ data: { actorId: user.id, action: 'LIVE_SHOP_PAID', entityKind: 'VendorOrder', entityId: vendorOrderId, detailJson: { entryId: row.id, amountPiasters: amount } } });
+      return { entryId: row.id, amountPiasters: amount, awaiting: 'SHOP_CONFIRMATION' };
+    });
+  }
+
+  /** The shop gives the Rider back the money for goods that will not be delivered (cancellation or return). */
+  async shopRefund(user: Principal, vendorOrderId: string, key: unknown, body: unknown) {
+    const input = object(body, ['evidenceReference']), evidence = optionalText(input.evidenceReference, 'evidenceReference', 120);
+    const operation = `live:vendor-order:${vendorOrderId}:refund`;
+    return this.mutations.run(user, key, operation, body, async tx => {
+      const { rider, order, vendor } = await this.riderVendorOrder(tx, user, vendorOrderId);
+      if (order.status !== 'CANCELLATION_REQUESTED' && vendor.status !== 'RETURN_REQUESTED') throw new ConflictException('Only a cancelled or returned shop part is refunded');
+      const paid = await this.latest(tx, 'MERCHANT_GOODS_PAYMENT', vendorOrderId);
+      if (!paid) throw new ConflictException('Nothing was paid to this shop');
+      if (await this.latest(tx, 'MERCHANT_GOODS_REFUND', vendorOrderId)) throw new ConflictException('This refund is already recorded');
+      const row = await tx.cashLedgerEntry.create({ data: { kind: 'MERCHANT_GOODS_REFUND', revision: await this.nextRevision(tx, 'MERCHANT_GOODS_REFUND', order.id, vendorOrderId), amountPiasters: paid.amountPiasters, riderId: rider.id, orderId: order.id, vendorOrderId, branchId: vendor.branchId,
+        actorId: user.id, actorRole: user.role, evidenceReference: evidence, occurredAt: new Date(), idempotencyKey: ledgerKey(user, key, operation) } });
+      await tx.auditLog.create({ data: { actorId: user.id, action: 'LIVE_SHOP_REFUND_RECORDED', entityKind: 'VendorOrder', entityId: vendorOrderId, detailJson: { entryId: row.id, amountPiasters: paid.amountPiasters } } });
+      return { entryId: row.id, amountPiasters: paid.amountPiasters, awaiting: 'SHOP_CONFIRMATION' };
+    });
+  }
+
+  async deliver(user: Principal, orderId: string, key: unknown, body: unknown) {
+    const input = object(body, ['goodsPiasters', 'feePiasters', 'evidenceReference']), evidence = optionalText(input.evidenceReference, 'evidenceReference', 120);
+    const goods = integer(input.goodsPiasters, 'goodsPiasters'), fee = integer(input.feePiasters, 'feePiasters');
+    const operation = `live:order:${orderId}:delivery`;
+    return this.mutations.run(user, key, operation, body, async tx => {
+      const { rider, order } = await this.riderOrder(tx, user, orderId);
+      if (order.status === 'CANCELLATION_REQUESTED' || order.status === 'DISPUTED') throw new ConflictException('This order is being cancelled or disputed');
+      const open = order.vendorOrders.filter(v => !['CANCELLED', 'RETURNED'].includes(v.status));
+      if (!open.length || open.some(v => v.status !== 'PICKED_UP')) throw new ConflictException('Pick up every shop part first');
+      const expected = open.reduce((sum, v) => sum + v.itemTotalPiasters, 0);
+      if (goods !== expected || fee !== order.deliveryFeePiasters) throw new ConflictException('Collect exactly the goods total and the delivery fee shown');
+      const at = new Date(), rows: string[] = [];
+      for (const v of open) {
+        const row = await tx.cashLedgerEntry.create({ data: { kind: 'CUSTOMER_GOODS_COLLECTION', revision: await this.nextRevision(tx, 'CUSTOMER_GOODS_COLLECTION', order.id, v.id), amountPiasters: v.itemTotalPiasters, riderId: rider.id, orderId: order.id, vendorOrderId: v.id, customerId: order.customerId,
+          actorId: user.id, actorRole: user.role, evidenceReference: evidence, occurredAt: at, idempotencyKey: ledgerKey(user, key, `${operation}:goods:${v.id}`) } });
+        rows.push(row.id);
+        await tx.vendorOrder.update({ where: { id: v.id }, data: { status: 'DELIVERED', version: { increment: 1 } } });
+      }
+      if (fee > 0) rows.push((await tx.cashLedgerEntry.create({ data: { kind: 'CUSTOMER_FEE_COLLECTION', revision: await this.nextRevision(tx, 'CUSTOMER_FEE_COLLECTION', order.id, null), amountPiasters: fee, riderId: rider.id, orderId: order.id, customerId: order.customerId,
+        actorId: user.id, actorRole: user.role, evidenceReference: evidence, occurredAt: at, idempotencyKey: ledgerKey(user, key, `${operation}:fee`) } })).id);
+      if (order.commissionPiasters > 0) rows.push((await tx.cashLedgerEntry.create({ data: { kind: 'RIDER_COMMISSION_ACCRUAL', revision: await this.nextRevision(tx, 'RIDER_COMMISSION_ACCRUAL', order.id, null), amountPiasters: order.commissionPiasters, riderId: rider.id, orderId: order.id,
+        actorId: user.id, actorRole: user.role, note: `Commission at ${order.commissionBpsSnapshot ?? 0} bps of the fee, tariff version ${order.pricingRuleVersion ?? 0}`, occurredAt: at, idempotencyKey: ledgerKey(user, key, `${operation}:commission`) } })).id);
+      await closeLiveOrder(tx, order.id, 'DELIVERED');
+      await tx.auditLog.create({ data: { actorId: user.id, action: 'LIVE_ORDER_DELIVERED', entityKind: 'Order', entityId: order.id, detailJson: { goodsPiasters: goods, feePiasters: fee, commissionPiasters: order.commissionPiasters, entries: rows } } });
+      return { orderId: order.id, status: 'DELIVERED', goodsPiasters: goods, feePiasters: fee, commissionPiasters: order.commissionPiasters, entries: rows };
+    });
+  }
+
+  // ---- Shop --------------------------------------------------------------------------------------------------------
+
+  /** The shop answers the Rider's payment or refund for its part. */
+  async shopAnswer(user: Principal, vendorOrderId: string, key: unknown, body: unknown) {
+    const input = object(body, ['entryId', 'answer', 'note']), entryId = text(input.entryId, 'entryId', 64), answer = input.answer as CashLedgerAnswer, note = optionalText(input.note, 'note', 500);
+    if (!answers.includes(answer)) throw new BadRequestException('Invalid answer');
+    const operation = `live:vendor-order:${vendorOrderId}:answer:${entryId}`;
+    return this.mutations.run(user, key, operation, body, async tx => {
+      const vendor = await this.shopVendorOrder(tx, user, vendorOrderId);
+      const entry = await tx.cashLedgerEntry.findFirst({ where: { id: entryId, vendorOrderId: vendor.id, kind: { in: ['MERCHANT_GOODS_PAYMENT', 'MERCHANT_GOODS_REFUND'] }, ...live }, include: { acknowledgement: true } });
+      if (!entry) throw new NotFoundException();
+      if (entry.acknowledgement) throw new ConflictException('Already answered');
+      await tx.cashLedgerAcknowledgement.create({ data: { entryId, answer, actorId: user.id, actorRole: user.role, note, idempotencyKey: ledgerKey(user, key, operation) } });
+      await tx.auditLog.create({ data: { actorId: user.id, action: answer === 'CONFIRMED' ? 'LIVE_SHOP_CONFIRMED_CASH' : 'LIVE_SHOP_DISPUTED_CASH', entityKind: 'CashLedgerEntry', entityId: entryId, detailJson: { kind: entry.kind, amountPiasters: entry.amountPiasters } } });
+      return { entryId, answer };
+    });
+  }
+
+  /** The shop hands the goods to the Rider, after it confirmed being paid for them. */
+  async handover(user: Principal, vendorOrderId: string, key: unknown, body: unknown) {
+    const input = object(body, ['expectedVersion']), expectedVersion = integer(input.expectedVersion, 'expectedVersion');
+    return this.mutations.run(user, key, `live:vendor-order:${vendorOrderId}:handover`, body, async tx => {
+      const vendor = await this.shopVendorOrder(tx, user, vendorOrderId);
+      if (vendor.version !== expectedVersion || vendor.status !== 'READY') throw new ConflictException('Invalid or stale handover');
+      if (['CANCELLATION_REQUESTED', 'CANCELLED', 'DISPUTED'].includes(vendor.order.status)) throw new ConflictException('This order is being cancelled or disputed');
+      const paid = await this.latest(tx, 'MERCHANT_GOODS_PAYMENT', vendorOrderId);
+      if (!paid || paid.acknowledgement?.answer !== 'CONFIRMED') throw new ConflictException('Confirm the Rider\'s payment first');
+      await tx.vendorOrder.update({ where: { id: vendorOrderId }, data: { status: 'PICKED_UP', version: { increment: 1 } } });
+      await this.dropStops(tx, vendor.orderId, stop => stop.kind === 'PICKUP' && (stop.vendorOrderId === vendorOrderId || stop.key === vendor.branchId));
+      const waiting = await tx.vendorOrder.count({ where: { orderId: vendor.orderId, status: { notIn: ['PICKED_UP', 'CANCELLED', 'RETURNED'] } } });
+      await tx.order.update({ where: { id: vendor.orderId }, data: { ...(waiting ? { status: 'PICKING_UP' } : { status: 'OUT_FOR_DELIVERY' }), version: { increment: 1 } } });
+      await tx.auditLog.create({ data: { actorId: user.id, action: 'LIVE_GOODS_HANDED_OVER', entityKind: 'VendorOrder', entityId: vendorOrderId, detailJson: { paymentEntryId: paid.id } } });
+      return { vendorOrderId, status: 'PICKED_UP', orderStatus: waiting ? 'PICKING_UP' : 'OUT_FOR_DELIVERY' };
+    });
+  }
+
+  /** The shop has its goods back (and, if it was paid, has refunded the Rider): restock and close the part. */
+  async returned(user: Principal, vendorOrderId: string, key: unknown, body: unknown) {
+    const input = object(body, ['expectedVersion', 'note']), expectedVersion = integer(input.expectedVersion, 'expectedVersion'), note = optionalText(input.note, 'note', 500);
+    return this.mutations.run(user, key, `live:vendor-order:${vendorOrderId}:returned`, body, async tx => {
+      const vendor = await this.shopVendorOrder(tx, user, vendorOrderId);
+      if (vendor.version !== expectedVersion || !['READY', 'PICKED_UP', 'RETURN_REQUESTED', 'PREPARING', 'ACCEPTED'].includes(vendor.status)) throw new ConflictException('Invalid or stale return');
+      if (vendor.order.status !== 'CANCELLATION_REQUESTED' && vendor.status !== 'RETURN_REQUESTED') throw new ConflictException('Only a cancelled or returned shop part comes back');
+      const paid = await this.latest(tx, 'MERCHANT_GOODS_PAYMENT', vendorOrderId);
+      if (paid) {
+        const refund = await this.latest(tx, 'MERCHANT_GOODS_REFUND', vendorOrderId);
+        if (!refund || refund.acknowledgement?.answer !== 'CONFIRMED') throw new ConflictException('Give the Rider the money back and confirm it first');
+      }
+      for (const item of vendor.items) if (item.productId) await tx.product.update({ where: { id: item.productId }, data: { stockQuantity: { increment: item.qty }, version: { increment: 1 } } });
+      await tx.vendorOrder.update({ where: { id: vendorOrderId }, data: { status: 'RETURNED', version: { increment: 1 } } });
+      await this.dropStops(tx, vendor.orderId, stop => stop.vendorOrderId === vendorOrderId || stop.key === vendor.branchId);
+      const left = await tx.vendorOrder.count({ where: { orderId: vendor.orderId, status: { notIn: ['CANCELLED', 'RETURNED', 'DELIVERED'] } } });
+      if (!left) await closeLiveOrder(tx, vendor.orderId, 'CANCELLED');
+      await tx.auditLog.create({ data: { actorId: user.id, action: 'LIVE_GOODS_RETURNED', entityKind: 'VendorOrder', entityId: vendorOrderId, detailJson: { note, restockedItems: vendor.items.length, orderClosed: !left } } });
+      return { vendorOrderId, status: 'RETURNED', orderClosed: !left };
+    });
+  }
+
+  /** What the shop needs on its order card: the Rider's payment or refund, and whether each was answered. */
+  async shopView(user: Principal, vendorOrderId: string) {
+    const vendor = await this.db.vendorOrder.findFirst({ where: { id: vendorOrderId, branch: branchScope(user), order: { isSandbox: false } }, select: { id: true, status: true, version: true, itemTotalPiasters: true, order: { select: { id: true, status: true, regionId: true } } } });
+    if (!vendor) throw new NotFoundException();
+    assertLiveRegion(vendor.order.regionId);
+    const entry = async (kind: CashLedgerKind) => { const e = await this.latest(this.db, kind, vendorOrderId); return e ? { id: e.id, amountPiasters: e.amountPiasters, evidenceReference: e.evidenceReference, recordedAt: e.recordedAt, answer: e.acknowledgement?.answer ?? null } : null; };
+    return { vendorOrderId, status: vendor.status, version: vendor.version, goodsPiasters: vendor.itemTotalPiasters, orderStatus: vendor.order.status, payment: await entry('MERCHANT_GOODS_PAYMENT'), refund: await entry('MERCHANT_GOODS_REFUND') };
+  }
+
+  // ---- Customer and staff ------------------------------------------------------------------------------------------
+
+  /** Whether real orders are open in a region, for the apps and the portal to pick the real or the sandbox screens. */
+  regionStatus(regionId: string) {
+    try { assertLiveRegion(text(regionId, 'regionId', 64)); return { regionId, liveCashOnDelivery: true }; } catch { return { regionId, liveCashOnDelivery: false }; }
+  }
+
+  /** The customer's real orders, newest first, with what they will pay the Rider. */
+  async customerOrders(user: Principal) {
+    await currentCustomer(this.db, user);
+    const rows = await this.db.order.findMany({ where: { customerId: user.id, isSandbox: false }, orderBy: { createdAt: 'desc' }, take: 50,
+      select: { id: true, status: true, version: true, createdAt: true, destinationText: true, productsTotalPiasters: true, deliveryFeePiasters: true,
+        vendorOrders: { select: { id: true, status: true, version: true, itemTotalPiasters: true, branch: { select: { label: true, addressText: true, vendor: { select: { name: true } } } } } } } });
+    return rows.map(o => ({ ...o, toPayPiasters: o.vendorOrders.filter(v => !['CANCELLED', 'RETURNED'].includes(v.status)).reduce((sum, v) => sum + v.itemTotalPiasters, 0) + o.deliveryFeePiasters }));
+  }
+
+
+  /** Customer or regional staff. Unpaid shop parts are restocked now; paid ones wait for the shop's refund and return. */
+  async cancel(user: Principal, orderId: string, key: unknown, body: unknown) {
+    const input = object(body, ['reason']), reason = text(input.reason, 'reason', 500);
+    return this.mutations.run(user, key, `live:order:${orderId}:cancel`, body, async tx => {
+      await tx.$queryRaw`SELECT id FROM "Order" WHERE id = ${orderId} FOR UPDATE`;
+      const order = await tx.order.findFirst({ where: { id: orderId, isSandbox: false }, include: { vendorOrders: true } });
+      if (!order) throw new NotFoundException();
+      if (user.role === 'CUSTOMER') { await currentCustomer(tx, user); if (order.customerId !== user.id) throw new NotFoundException(); }
+      else await staffRegion(tx, user, order.regionId);
+      assertLiveRegion(order.regionId);
+      if (['DELIVERED', 'CANCELLED'].includes(order.status)) throw new ConflictException('This order is already finished');
+      if (user.role === 'CUSTOMER' && order.vendorOrders.some(v => v.status === 'PICKED_UP')) throw new ConflictException('The Rider already has goods; ask support to cancel');
+      await tx.order.update({ where: { id: orderId }, data: { status: 'CANCELLATION_REQUESTED', version: { increment: 1 } } });
+      const waiting: string[] = [];
+      for (const v of order.vendorOrders) {
+        if (['CANCELLED', 'RETURNED', 'DELIVERED'].includes(v.status)) continue;
+        const paid = await tx.cashLedgerEntry.count({ where: { vendorOrderId: v.id, kind: 'MERCHANT_GOODS_PAYMENT', ...live } });
+        if (!paid && v.status !== 'PICKED_UP') await refuseVendorOrder(tx, user, orderId, v.id, `Order cancelled: ${reason}`);
+        else waiting.push(v.id);
+      }
+      await tx.auditLog.create({ data: { actorId: user.id, action: 'LIVE_ORDER_CANCELLATION', entityKind: 'Order', entityId: orderId, detailJson: { reason, awaitingReturn: waiting } } });
+      const current = await tx.order.findUniqueOrThrow({ where: { id: orderId }, select: { status: true } });
+      return { orderId, status: current.status, awaitingReturn: waiting };
+    });
+  }
+
+  /** The customer confirms receiving the whole order, or disputes it; a dispute opens a support request. */
+  async receipt(user: Principal, orderId: string, key: unknown, body: unknown) {
+    const input = object(body, ['answer', 'note']), answer = input.answer as CashLedgerAnswer, note = optionalText(input.note, 'note', 2000);
+    if (!answers.includes(answer)) throw new BadRequestException('Invalid answer');
+    if (answer === 'DISPUTED' && !note) throw new BadRequestException('Say what went wrong');
+    return this.mutations.run(user, key, `live:order:${orderId}:receipt`, body, async tx => {
+      await currentCustomer(tx, user);
+      await tx.$queryRaw`SELECT id FROM "Order" WHERE id = ${orderId} FOR UPDATE`;
+      const order = await tx.order.findFirst({ where: { id: orderId, customerId: user.id, isSandbox: false } });
+      if (!order) throw new NotFoundException();
+      if (order.status !== 'DELIVERED') throw new ConflictException('Only a delivered order is confirmed or disputed');
+      if (await tx.auditLog.count({ where: { entityKind: 'Order', entityId: orderId, action: { in: ['LIVE_RECEIPT_CONFIRMED', 'LIVE_RECEIPT_DISPUTED'] } } })) throw new ConflictException('Already answered');
+      let ticketId: string | null = null;
+      if (answer === 'DISPUTED') {
+        await tx.order.update({ where: { id: orderId }, data: { status: 'DISPUTED', version: { increment: 1 } } });
+        const now = new Date();
+        ticketId = (await tx.supportTicket.create({ data: { regionId: order.regionId, openedById: user.id, orderId, topic: 'ITEMS', createdAt: now, lastMessageAt: now, openerReadAt: now, messages: { create: { authorId: user.id, fromStaff: false, body: note!, createdAt: now } } } })).id;
+      }
+      await tx.auditLog.create({ data: { actorId: user.id, action: answer === 'CONFIRMED' ? 'LIVE_RECEIPT_CONFIRMED' : 'LIVE_RECEIPT_DISPUTED', entityKind: 'Order', entityId: orderId, detailJson: { note, ticketId } } });
+      return { orderId, answer, ticketId };
+    });
+  }
+
+  /** Shop parts still waiting for the shop to accept past the owner's time limit, for support to chase. */
+  async overdue(user: Principal, regionId: string) {
+    await staffRegion(this.db, user, regionId);
+    const rules = assertLiveRegion(regionId);
+    const before = new Date(Date.now() - rules.shopAcceptMinutes * 60_000);
+    return this.db.vendorOrder.findMany({ where: { status: 'PENDING', order: { regionId, isSandbox: false, createdAt: { lte: before }, status: { notIn: ['CANCELLED', 'CANCELLATION_REQUESTED'] } } },
+      orderBy: { order: { createdAt: 'asc' } }, take: 200, select: { id: true, orderId: true, order: { select: { createdAt: true } }, branch: { select: { id: true, label: true, vendor: { select: { name: true } } } } } });
+  }
+
+  // ---- Commission (F3h) --------------------------------------------------------------------------------------------
+
+  /** A Rider's statement for one week (Africa/Cairo), with the running position from every row ever recorded. */
+  async statement(user: Principal, riderId: string | null, query: unknown) {
+    const input = object(query ?? {}, ['weekOf']);
+    const rider = riderId === null ? await riderSelf(this.db, user) : await this.db.rider.findUnique({ where: { id: riderId } });
+    if (!rider) throw new NotFoundException();
+    if (riderId !== null) await staffRegion(this.db, user, rider.regionId, ['FINANCE', 'ADMIN', 'SUPER_ADMIN', 'SUPPORT']);
+    const { rules } = liveCodRules();
+    if (!rules) throw new BadRequestException('Statements need LIVE_COD_WEEK_START');
+    const weekOf = input.weekOf === undefined ? new Date().toLocaleDateString('en-CA', { timeZone: 'Africa/Cairo' }) : text(input.weekOf, 'weekOf', 10);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(weekOf) || Number.isNaN(Date.parse(weekOf))) throw new BadRequestException('weekOf must be YYYY-MM-DD');
+    const [period] = await this.db.$queryRaw<{ start: Date; end: Date }[]>`
+      SELECT (d::timestamp AT TIME ZONE 'Africa/Cairo') AS start, ((d + 7)::timestamp AT TIME ZONE 'Africa/Cairo') AS "end"
+      FROM (SELECT ${weekOf}::date - ((extract(dow FROM ${weekOf}::date)::int - ${rules.weekStart} + 7) % 7) AS d) s`;
+    const rows = await this.db.cashLedgerEntry.findMany({ where: { riderId: rider.id, recordedAt: { gte: period.start, lt: period.end } }, orderBy: [{ recordedAt: 'asc' }, { id: 'asc' }],
+      select: { id: true, kind: true, amountPiasters: true, orderId: true, vendorOrderId: true, reversalOfId: true, evidenceReference: true, occurredAt: true, recordedAt: true, acknowledgement: { select: { answer: true } } } });
+    const [position] = await this.db.$queryRaw<Record<string, bigint>[]>`SELECT * FROM tayarak_cash_ledger_rider_position(${rider.id})`;
+    const sum = (kind: CashLedgerKind) => rows.filter(r => r.kind === kind).reduce((s, r) => s + r.amountPiasters, 0);
+    return { riderId: rider.id, currency: 'EGP', weekStartsOn: rules.weekStart, periodStart: period.start, periodEnd: period.end, rows,
+      week: { feesCollectedPiasters: sum('CUSTOMER_FEE_COLLECTION'), commissionAccruedPiasters: sum('RIDER_COMMISSION_ACCRUAL'), commissionPaidPiasters: sum('RIDER_COMMISSION_PAYMENT'), reversalsPiasters: sum('REVERSAL') },
+      position: Object.fromEntries(Object.entries(position ?? {}).map(([k, v]) => [k, Number(v)])) };
+  }
+
+  /** Finance records cash a Rider paid towards commission; a second staff member must confirm it. */
+  async commissionPayment(user: Principal, riderId: string, key: unknown, body: unknown) {
+    const input = object(body, ['amountPiasters', 'evidenceReference', 'note']), amount = piasters(input.amountPiasters, 'amountPiasters');
+    const evidence = text(input.evidenceReference, 'evidenceReference', 120), note = optionalText(input.note, 'note', 500);
+    const operation = `live:rider:${riderId}:commission-payment`;
+    return this.mutations.run(user, key, operation, body, async tx => {
+      const rider = await tx.rider.findUnique({ where: { id: riderId } });
+      if (!rider) throw new NotFoundException();
+      await staffRegion(tx, user, rider.regionId, moneyRoles);
+      assertLiveRegion(rider.regionId);
+      const row = await tx.cashLedgerEntry.create({ data: { kind: 'RIDER_COMMISSION_PAYMENT', amountPiasters: amount, riderId, actorId: user.id, actorRole: user.role, evidenceReference: evidence, note, occurredAt: new Date(), idempotencyKey: ledgerKey(user, key, operation) } });
+      await tx.auditLog.create({ data: { actorId: user.id, action: 'LIVE_COMMISSION_PAYMENT_RECORDED', entityKind: 'Rider', entityId: riderId, detailJson: { entryId: row.id, amountPiasters: amount } } });
+      return { entryId: row.id, amountPiasters: amount, awaiting: 'SECOND_STAFF_CONFIRMATION' };
+    });
+  }
+
+  async staffAnswer(user: Principal, entryId: string, key: unknown, body: unknown) {
+    const input = object(body, ['answer', 'note']), answer = input.answer as CashLedgerAnswer, note = optionalText(input.note, 'note', 500);
+    if (!answers.includes(answer)) throw new BadRequestException('Invalid answer');
+    const operation = `live:entry:${entryId}:staff-answer`;
+    return this.mutations.run(user, key, operation, body, async tx => {
+      const entry = await tx.cashLedgerEntry.findFirst({ where: { id: entryId, kind: 'RIDER_COMMISSION_PAYMENT', ...live }, include: { rider: true, acknowledgement: true } });
+      if (!entry) throw new NotFoundException();
+      await staffRegion(tx, user, entry.rider.regionId, moneyRoles);
+      if (entry.acknowledgement) throw new ConflictException('Already answered');
+      if (entry.actorId === user.id) throw new ForbiddenException('A second staff member confirms this payment');
+      await tx.cashLedgerAcknowledgement.create({ data: { entryId, answer, actorId: user.id, actorRole: user.role, note, idempotencyKey: ledgerKey(user, key, operation) } });
+      await tx.auditLog.create({ data: { actorId: user.id, action: answer === 'CONFIRMED' ? 'LIVE_COMMISSION_PAYMENT_CONFIRMED' : 'LIVE_COMMISSION_PAYMENT_DISPUTED', entityKind: 'CashLedgerEntry', entityId: entryId } });
+      return { entryId, answer };
+    });
+  }
+
+  /** One staff member asks to cancel a wrong row; a different one approves, and only then is the reversal recorded. */
+  async requestReversal(user: Principal, entryId: string, key: unknown, body: unknown) {
+    const input = object(body, ['reason']), reason = text(input.reason, 'reason', 500);
+    return this.mutations.run(user, key, `live:entry:${entryId}:reversal-request`, body, async tx => {
+      const entry = await tx.cashLedgerEntry.findFirst({ where: { id: entryId, kind: { not: 'REVERSAL' }, ...live }, include: { rider: true } });
+      if (!entry) throw new NotFoundException();
+      await staffRegion(tx, user, entry.rider.regionId, moneyRoles);
+      if (await tx.cashLedgerReversalRequest.count({ where: { entryId, decidedAt: null } })) throw new ConflictException('A request for this row is already open');
+      const request = await tx.cashLedgerReversalRequest.create({ data: { entryId, requestedById: user.id, reason } });
+      await tx.auditLog.create({ data: { actorId: user.id, action: 'LIVE_REVERSAL_REQUESTED', entityKind: 'CashLedgerEntry', entityId: entryId, detailJson: { requestId: request.id, reason } } });
+      return { requestId: request.id, awaiting: 'SECOND_STAFF_DECISION' };
+    });
+  }
+
+  async decideReversal(user: Principal, requestId: string, key: unknown, body: unknown) {
+    const input = object(body, ['approve', 'note']), note = optionalText(input.note, 'note', 500);
+    if (typeof input.approve !== 'boolean') throw new BadRequestException('approve must be true or false');
+    const operation = `live:reversal-request:${requestId}:decision`;
+    return this.mutations.run(user, key, operation, body, async tx => {
+      await tx.$queryRaw`SELECT id FROM "CashLedgerReversalRequest" WHERE id = ${requestId} FOR UPDATE`;
+      const request = await tx.cashLedgerReversalRequest.findUnique({ where: { id: requestId }, include: { entry: { include: { rider: true } } } });
+      if (!request) throw new NotFoundException();
+      await staffRegion(tx, user, request.entry.rider.regionId, moneyRoles);
+      if (request.decidedAt) throw new ConflictException('Already decided');
+      if (request.requestedById === user.id) throw new ForbiddenException('A second staff member decides');
+      const e = request.entry;
+      let reversalId: string | null = null;
+      if (input.approve) reversalId = (await tx.cashLedgerEntry.create({ data: { kind: 'REVERSAL', amountPiasters: e.amountPiasters, riderId: e.riderId, orderId: e.orderId, vendorOrderId: e.vendorOrderId, branchId: e.branchId, customerId: e.customerId, reversalOfId: e.id,
+        actorId: user.id, actorRole: user.role, note: `${request.reason}${note ? ` — ${note}` : ''}`, occurredAt: new Date(), idempotencyKey: ledgerKey(user, key, operation) } })).id;
+      await tx.cashLedgerReversalRequest.update({ where: { id: requestId }, data: { decidedById: user.id, decidedAt: new Date(), approved: input.approve as boolean, reversalId } });
+      await tx.auditLog.create({ data: { actorId: user.id, action: input.approve ? 'LIVE_REVERSAL_APPROVED' : 'LIVE_REVERSAL_REFUSED', entityKind: 'CashLedgerEntry', entityId: e.id, detailJson: { requestId, reversalId, note } } });
+      return { requestId, approved: input.approve as boolean, reversalId };
+    });
+  }
+
+  /** Open reversal requests and unconfirmed commission payments in the staff member's regions. */
+  async financeQueue(user: Principal, regionId: string) {
+    await staffRegion(this.db, user, regionId, moneyRoles);
+    const [reversals, payments] = await Promise.all([
+      this.db.cashLedgerReversalRequest.findMany({ where: { decidedAt: null, entry: { rider: { regionId } } }, orderBy: { createdAt: 'asc' }, take: 200, include: { entry: { select: { id: true, kind: true, amountPiasters: true, riderId: true, orderId: true } } } }),
+      this.db.cashLedgerEntry.findMany({ where: { kind: 'RIDER_COMMISSION_PAYMENT', acknowledgement: null, ...live, rider: { regionId } }, orderBy: { recordedAt: 'asc' }, take: 200, select: { id: true, riderId: true, amountPiasters: true, evidenceReference: true, actorId: true, recordedAt: true } }),
+    ]);
+    return { reversals, unconfirmedCommissionPayments: payments };
+  }
+}
+
+const key = (r: AuthRequest) => r.headers['idempotency-key'];
+
+@Controller('api/live')
+class LiveCodController {
+  constructor(private readonly live: LiveCodService) {}
+  @Get('rider/orders') @Header('Cache-Control', 'no-store') riderOrders(@Req() r: AuthRequest) { return this.live.riderOrders(r.principal); }
+  @Post('rider/vendor-orders/:id/payment') @Header('Cache-Control', 'no-store') payShop(@Req() r: AuthRequest, @Param('id') id: string, @Body() b: unknown) { return this.live.payShop(r.principal, id, key(r), b); }
+  @Post('rider/vendor-orders/:id/refund') @Header('Cache-Control', 'no-store') refund(@Req() r: AuthRequest, @Param('id') id: string, @Body() b: unknown) { return this.live.shopRefund(r.principal, id, key(r), b); }
+  @Post('rider/orders/:id/delivery') @Header('Cache-Control', 'no-store') deliver(@Req() r: AuthRequest, @Param('id') id: string, @Body() b: unknown) { return this.live.deliver(r.principal, id, key(r), b); }
+  @Get('rider/statement') @Header('Cache-Control', 'no-store') myStatement(@Req() r: AuthRequest, @Query() q: unknown) { return this.live.statement(r.principal, null, q); }
+
+  @Get('regions/:id/status') @Header('Cache-Control', 'no-store') regionStatus(@Param('id') id: string) { return this.live.regionStatus(id); }
+  @Get('customer/orders') @Header('Cache-Control', 'no-store') customerOrders(@Req() r: AuthRequest) { return this.live.customerOrders(r.principal); }
+  @Get('vendor-orders/:id') @Header('Cache-Control', 'no-store') shopView(@Req() r: AuthRequest, @Param('id') id: string) { return this.live.shopView(r.principal, id); }
+  @Post('vendor-orders/:id/answer') @Header('Cache-Control', 'no-store') shopAnswer(@Req() r: AuthRequest, @Param('id') id: string, @Body() b: unknown) { return this.live.shopAnswer(r.principal, id, key(r), b); }
+  @Post('vendor-orders/:id/handover') @Header('Cache-Control', 'no-store') handover(@Req() r: AuthRequest, @Param('id') id: string, @Body() b: unknown) { return this.live.handover(r.principal, id, key(r), b); }
+  @Post('vendor-orders/:id/returned') @Header('Cache-Control', 'no-store') returned(@Req() r: AuthRequest, @Param('id') id: string, @Body() b: unknown) { return this.live.returned(r.principal, id, key(r), b); }
+
+  @Post('orders/:id/cancel') @Header('Cache-Control', 'no-store') cancel(@Req() r: AuthRequest, @Param('id') id: string, @Body() b: unknown) { return this.live.cancel(r.principal, id, key(r), b); }
+  @Post('orders/:id/receipt') @Header('Cache-Control', 'no-store') receipt(@Req() r: AuthRequest, @Param('id') id: string, @Body() b: unknown) { return this.live.receipt(r.principal, id, key(r), b); }
+
+  @Get('regions/:id/overdue') @Header('Cache-Control', 'no-store') overdue(@Req() r: AuthRequest, @Param('id') id: string) { return this.live.overdue(r.principal, id); }
+  @Get('regions/:id/finance-queue') @Header('Cache-Control', 'no-store') queue(@Req() r: AuthRequest, @Param('id') id: string) { return this.live.financeQueue(r.principal, id); }
+  @Get('riders/:id/statement') @Header('Cache-Control', 'no-store') statement(@Req() r: AuthRequest, @Param('id') id: string, @Query() q: unknown) { return this.live.statement(r.principal, id, q); }
+  @Post('riders/:id/commission-payments') @Header('Cache-Control', 'no-store') payment(@Req() r: AuthRequest, @Param('id') id: string, @Body() b: unknown) { return this.live.commissionPayment(r.principal, id, key(r), b); }
+  @Post('ledger/:id/answer') @Header('Cache-Control', 'no-store') staffAnswer(@Req() r: AuthRequest, @Param('id') id: string, @Body() b: unknown) { return this.live.staffAnswer(r.principal, id, key(r), b); }
+  @Post('ledger/:id/reversal-requests') @Header('Cache-Control', 'no-store') reverse(@Req() r: AuthRequest, @Param('id') id: string, @Body() b: unknown) { return this.live.requestReversal(r.principal, id, key(r), b); }
+  @Post('reversal-requests/:id/decision') @Header('Cache-Control', 'no-store') decide(@Req() r: AuthRequest, @Param('id') id: string, @Body() b: unknown) { return this.live.decideReversal(r.principal, id, key(r), b); }
+}
+
+@Module({ controllers: [LiveCodController], providers: [LiveCodService, Mutations] })
+export class LiveCodModule {}

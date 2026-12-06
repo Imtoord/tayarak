@@ -7,6 +7,7 @@ import 'package:tayarak_api/chat_screen.dart';
 import 'package:tayarak_api/rider_custody_screen.dart';
 import 'package:tayarak_api/returns_screen.dart';
 import 'package:tayarak_api/support_screen.dart';
+import 'package:tayarak_api/live_screen.dart';
 import 'package:tayarak_api/settlements_screen.dart';
 import 'package:tayarak_api/ui.dart';
 
@@ -399,6 +400,12 @@ class _ConnectedRiderState extends State<ConnectedRider>
   ];
 
   List<Widget> money() => [
+    LinkTile(
+      icon: Icons.local_atm_outlined,
+      title: 'الطلبات الحقيقية',
+      subtitle: 'ادفع للمحل، وحصّل من العميل، وشوف عمولتك',
+      onTap: busy ? null : () => open(() => RiderLiveScreen(api: api)),
+    ),
     LinkTile(
       icon: Icons.payments_outlined,
       title: 'حسابي مع طيارك',

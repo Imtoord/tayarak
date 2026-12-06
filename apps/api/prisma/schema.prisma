@@ -150,6 +150,8 @@ model Region {
 }
 
 model User {
+ cashLedgerReversalsRequested CashLedgerReversalRequest[] @relation("ReversalRequester")
+ cashLedgerReversalsDecided CashLedgerReversalRequest[] @relation("ReversalDecider")
  cashLedgerEntriesAsCustomer CashLedgerEntry[] @relation("CashLedgerCustomer")
  cashLedgerEntriesRecorded CashLedgerEntry[] @relation("CashLedgerActor")
  cashLedgerAcknowledgements CashLedgerAcknowledgement[]
@@ -1587,6 +1589,8 @@ model CashLedgerEntry {
   createdTransactionId BigInt @default(dbgenerated("txid_current()"))
   idempotencyKey String @unique
   acknowledgement CashLedgerAcknowledgement?
+  reversalRequests CashLedgerReversalRequest[] @relation("ReversalTarget")
+  approvedReversal CashLedgerReversalRequest? @relation("ReversalRecorded")
   @@index([riderId, recordedAt, id])
   @@index([orderId, recordedAt, id])
   @@index([vendorOrderId])
@@ -1606,4 +1610,23 @@ model CashLedgerAcknowledgement {
   recordedAt DateTime @default(dbgenerated("transaction_timestamp()")) @db.Timestamptz(3)
   createdTransactionId BigInt @default(dbgenerated("txid_current()"))
   idempotencyKey String @unique
+}
+
+// Two-person correction of the cash ledger (roadmap F3h): one staff member asks, a different one decides, and only an
+// approval records the REVERSAL row. Rules in migration 20261207003000_live_cod.
+model CashLedgerReversalRequest {
+  id String @id @default(cuid())
+  entryId String
+  entry CashLedgerEntry @relation("ReversalTarget", fields: [entryId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  requestedById String
+  requestedBy User @relation("ReversalRequester", fields: [requestedById], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  reason String
+  createdAt DateTime @default(dbgenerated("transaction_timestamp()")) @db.Timestamptz(3)
+  decidedById String?
+  decidedBy User? @relation("ReversalDecider", fields: [decidedById], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  decidedAt DateTime? @db.Timestamptz(3)
+  approved Boolean?
+  reversalId String? @unique
+  reversal CashLedgerEntry? @relation("ReversalRecorded", fields: [reversalId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  @@index([entryId])
 }
