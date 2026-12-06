@@ -646,6 +646,8 @@ model AuditLog {
   detailJson Json?
   createdAt DateTime @default(now()) @db.Timestamptz(3)
   @@index([entityKind, entityId, createdAt])
+  @@index([action, createdAt, id])
+  @@index([createdAt, id])
 }
 
 model AuthSession {
@@ -1618,6 +1620,7 @@ model CashLedgerEntry {
   @@index([orderId, recordedAt, id])
   @@index([vendorOrderId])
   @@index([branchId, recordedAt, id])
+  @@index([kind, occurredAt])
 }
 
 // The other party's answer to one ledger row: the shop for a payment or refund, staff for a commission payment.
