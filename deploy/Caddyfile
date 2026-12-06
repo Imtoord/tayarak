@@ -1,0 +1,53 @@
+# Tayarak public entry point (deploy/compose.prod.yml). Two sites, HTTPS only:
+#   {$API_DOMAIN}     the Android apps: /api/* → API. Anything else is 404.
+#   {$PORTAL_DOMAIN}  the portal: /api/* → API directly (not through Next), everything else → portal.
+# TLS_MODE is an email address for automatic Let's Encrypt certificates, or `internal` for a local rehearsal with
+# Caddy's own certificate authority.
+#
+# Caddy trusts no proxy in front of it, so it replaces any X-Forwarded-For a caller sends with the real address, and
+# the API (TRUST_PROXY=1) counts sign-in attempts per real address. Access logs are off: the API logs each request
+# by route pattern, without query strings, phone numbers or tokens.
+# Per-address request limits beyond the API's own sign-in limits need a Caddy plugin (not in the official image);
+# see docs/production/DEPLOYMENT_PLAN.md.
+
+{
+	admin off
+	servers {
+		protocols h1 h2 h3
+	}
+}
+
+(common) {
+	tls {$TLS_MODE}
+	encode zstd gzip
+	# Product pictures are limited to 400 kB by the API; nothing legitimate is larger than this.
+	request_body {
+		max_size 1MB
+	}
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		-Server
+		-Via
+	}
+}
+
+{$API_DOMAIN} {
+	import common
+	handle /api/* {
+		reverse_proxy api:3001
+	}
+	handle {
+		respond 404
+	}
+}
+
+{$PORTAL_DOMAIN} {
+	import common
+	handle /api/* {
+		reverse_proxy api:3001
+	}
+	handle {
+		reverse_proxy portal:3000
+	}
+}

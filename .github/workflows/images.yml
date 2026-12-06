@@ -86,6 +86,58 @@ jobs:
           docker logs api 2>&1 | tail -n 40 || true
           docker logs portal 2>&1 | tail -n 20 || true
           docker rm -f api portal db > /dev/null 2>&1 || true
+      - name: Rehearse the production stack with HTTPS from a local certificate authority
+        run: |
+          # Throw-away settings for this run only. TAYARAK_VERSION=ci reuses the images built above.
+          cat > deploy/.env.prod <<EOF
+          API_DOMAIN=api.example.test
+          PORTAL_DOMAIN=portal.example.test
+          TLS_MODE=internal
+          POSTGRES_ADMIN_USER=tayarak_admin
+          POSTGRES_ADMIN_PASSWORD=$(openssl rand -hex 24)
+          MIGRATOR_DB_PASSWORD=$(openssl rand -hex 24)
+          APP_DB_PASSWORD=$(openssl rand -hex 24)
+          IDENTITY_MFA_KEY=$(openssl rand -hex 32)
+          TAYARAK_VERSION=ci
+          EOF
+          chmod 600 deploy/.env.prod
+          compose="docker compose -f deploy/compose.prod.yml --env-file deploy/.env.prod"
+          $compose config --quiet
+          $compose up -d
+          for i in $(seq 1 60); do $compose cp caddy:/data/caddy/pki/authorities/local/root.crt ca.crt 2>/dev/null && break; sleep 2; done
+          api="curl -fsS --cacert ca.crt --resolve api.example.test:443:127.0.0.1"
+          portal="curl -fsS --cacert ca.crt --resolve portal.example.test:443:127.0.0.1"
+          for i in $(seq 1 30); do $api https://api.example.test/api/ready && break; sleep 2; done
+          echo
+          $api -D api-headers.txt -o /dev/null https://api.example.test/api/ready
+          grep -qi '^strict-transport-security: max-age=31536000' api-headers.txt
+          if grep -qi '^server:' api-headers.txt; then echo 'Server header present'; exit 1; fi
+          test "$(curl -s -o /dev/null -w '%{http_code}' --cacert ca.crt --resolve api.example.test:443:127.0.0.1 https://api.example.test/)" = 404
+          test "$(curl -s -o /dev/null -w '%{http_code}' --resolve api.example.test:80:127.0.0.1 http://api.example.test/api/health)" = 308
+          $portal -D portal-headers.txt -o /dev/null https://portal.example.test/
+          grep -qi '^content-security-policy:.*nonce-' portal-headers.txt
+          $portal https://portal.example.test/api/health
+          echo
+          # The API runs in production mode as tayarak_app (production refuses any other kind of login).
+          test "$($compose exec -T api node -p process.env.NODE_ENV)" = production
+          logins=$($compose exec -T postgres psql -U tayarak_admin -d tayarak -Atc "SELECT string_agg(DISTINCT usename, ',') FROM pg_stat_activity WHERE datname = 'tayarak' AND usename <> 'tayarak_admin'")
+          test "$logins" = tayarak_app || { echo "API logins: $logins"; exit 1; }
+          # Only Caddy publishes ports.
+          published=$(docker ps --filter label=com.docker.compose.project=tayarak --format '{{.Names}} {{.Ports}}' | grep -- '->' | cut -d' ' -f1 | sort -u)
+          test "$published" = tayarak-caddy-1 || { echo "published: $published"; exit 1; }
+          # A second start is safe: roles, migrations and grants run again and change nothing.
+          $compose up -d
+          for i in $(seq 1 30); do $api -o /dev/null https://api.example.test/api/ready && break; sleep 2; done
+          # The second migration check found every migration already applied and nothing pending.
+          $compose logs migrate | grep -q '^.*pending: 0$'
+          echo "Stack rehearsal passed"
+      - name: Stack logs
+        if: always()
+        run: |
+          docker compose -f deploy/compose.prod.yml --env-file deploy/.env.prod ps -a || true
+          docker compose -f deploy/compose.prod.yml --env-file deploy/.env.prod logs --no-color --tail 40 || true
+          docker compose -f deploy/compose.prod.yml --env-file deploy/.env.prod down -v || true
+          rm -f deploy/.env.prod
       - name: Install Trivy (pinned release, checksum verified)
         run: |
           curl -fsSL -o trivy.tar.gz "https://github.com/aquasecurity/trivy/releases/download/v${TRIVY_VERSION}/trivy_${TRIVY_VERSION}_Linux-64bit.tar.gz"
