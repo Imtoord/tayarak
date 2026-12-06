@@ -150,6 +150,11 @@ model Region {
 }
 
 model User {
+ cashLedgerReversalsRequested CashLedgerReversalRequest[] @relation("ReversalRequester")
+ cashLedgerReversalsDecided CashLedgerReversalRequest[] @relation("ReversalDecider")
+ cashLedgerEntriesAsCustomer CashLedgerEntry[] @relation("CashLedgerCustomer")
+ cashLedgerEntriesRecorded CashLedgerEntry[] @relation("CashLedgerActor")
+ cashLedgerAcknowledgements CashLedgerAcknowledgement[]
  settlementsAsRider SandboxSettlement[] @relation("SettlementRiderUser")
  settlementsClosed SandboxSettlement[] @relation("SettlementCloser")
  settlementEvents SandboxSettlementEvent[]
@@ -198,6 +203,8 @@ model User {
   sandboxFundingTransfers SandboxFundingTransfer[]
   sandboxFundingConsents SandboxFundingConsent[]
   isActive Boolean @default(true)
+  /// Set when the person deleted their account (roadmap F5e): personal fields are replaced, the ID stays as a pseudonym.
+  deletedAt DateTime? @db.Timestamptz(3)
   sessions AuthSession[]
   regions RegionMembership[]
   branches BranchMembership[]
@@ -289,6 +296,7 @@ model Vendor {
 }
 
 model VendorBranch {
+ cashLedgerEntries CashLedgerEntry[]
  returnCases SandboxReturnCase[]
   custodyEvents SandboxCustodyEvent[]
   id String @id @default(cuid())
@@ -359,6 +367,7 @@ model ProductImage {
 }
 
 model Rider {
+ cashLedgerEntries CashLedgerEntry[]
  sandboxSettlements SandboxSettlement[]
  sandboxReturnCases SandboxReturnCase[]
  deliveryCompletions SandboxDeliveryCompletion[]
@@ -412,6 +421,7 @@ model PricingRule {
 }
 
 model Order {
+ cashLedgerEntries CashLedgerEntry[]
  settlementLine SandboxSettlementLine?
  cancellationRelease SandboxCancellationRelease?
  sandboxReturnCases SandboxReturnCase[]
@@ -464,6 +474,7 @@ model Order {
 }
 
 model VendorOrder {
+ cashLedgerEntries CashLedgerEntry[]
  sandboxReturnCase SandboxReturnCase?
   custodyEvents SandboxCustodyEvent[]
   id String @id @default(cuid())
@@ -1551,4 +1562,108 @@ model AttemptCounter {
 
   @@id([scope, keyHash])
   @@index([until])
+}
+
+// Production cash-on-delivery ledger (roadmap F3a; docs/production/LEDGER.md). Append-only: rows are never updated or
+// deleted; a mistake is undone by a REVERSAL row and then recorded again. Every row is one real movement of cash, or one
+// obligation, between named parties, in whole piasters. The rules the database enforces are in migration
+// 20261206003000_production_cash_ledger. No code writes here yet; phase F3 adds the writers behind LIVE_COD_REGIONS.
+enum CashLedgerKind {
+  MERCHANT_GOODS_PAYMENT // Rider pays the shop for the goods at pickup
+  MERCHANT_GOODS_REFUND // The shop gives the Rider money back for goods returned to it
+  CUSTOMER_GOODS_COLLECTION // Customer pays the Rider for one shop's goods at delivery
+  CUSTOMER_FEE_COLLECTION // Customer pays the Rider the delivery fee
+  RIDER_COMMISSION_ACCRUAL // The Rider owes the platform its commission on one order's delivery fee (no cash moves)
+  RIDER_COMMISSION_PAYMENT // The Rider pays the platform commission
+  REVERSAL // Cancels one earlier row in full
+}
+
+enum CashLedgerAnswer {
+  CONFIRMED
+  DISPUTED
+}
+
+model CashLedgerEntry {
+  id String @id @default(cuid())
+  kind CashLedgerKind
+  revision Int @default(1)
+  currency String @default("EGP")
+  amountPiasters Int
+  riderId String
+  rider Rider @relation(fields: [riderId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  orderId String?
+  order Order? @relation(fields: [orderId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  vendorOrderId String?
+  vendorOrder VendorOrder? @relation(fields: [vendorOrderId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  branchId String?
+  branch VendorBranch? @relation(fields: [branchId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  customerId String?
+  customer User? @relation("CashLedgerCustomer", fields: [customerId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  reversalOfId String? @unique
+  reversalOf CashLedgerEntry? @relation("CashLedgerReversal", fields: [reversalOfId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  reversedBy CashLedgerEntry? @relation("CashLedgerReversal")
+  actorId String
+  actor User @relation("CashLedgerActor", fields: [actorId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  actorRole String
+  evidenceReference String?
+  note String?
+  occurredAt DateTime @db.Timestamptz(3)
+  recordedAt DateTime @default(dbgenerated("transaction_timestamp()")) @db.Timestamptz(3)
+  createdTransactionId BigInt @default(dbgenerated("txid_current()"))
+  idempotencyKey String @unique
+  acknowledgement CashLedgerAcknowledgement?
+  reversalRequests CashLedgerReversalRequest[] @relation("ReversalTarget")
+  approvedReversal CashLedgerReversalRequest? @relation("ReversalRecorded")
+  @@index([riderId, recordedAt, id])
+  @@index([orderId, recordedAt, id])
+  @@index([vendorOrderId])
+  @@index([branchId, recordedAt, id])
+}
+
+// The other party's answer to one ledger row: the shop for a payment or refund, staff for a commission payment.
+model CashLedgerAcknowledgement {
+  id String @id @default(cuid())
+  entryId String @unique
+  entry CashLedgerEntry @relation(fields: [entryId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  answer CashLedgerAnswer
+  actorId String
+  actor User @relation(fields: [actorId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  actorRole String
+  note String?
+  recordedAt DateTime @default(dbgenerated("transaction_timestamp()")) @db.Timestamptz(3)
+  createdTransactionId BigInt @default(dbgenerated("txid_current()"))
+  idempotencyKey String @unique
+}
+
+// Two-person correction of the cash ledger (roadmap F3h): one staff member asks, a different one decides, and only an
+// approval records the REVERSAL row. Rules in migration 20261207003000_live_cod.
+model CashLedgerReversalRequest {
+  id String @id @default(cuid())
+  entryId String
+  entry CashLedgerEntry @relation("ReversalTarget", fields: [entryId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  requestedById String
+  requestedBy User @relation("ReversalRequester", fields: [requestedById], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  reason String
+  createdAt DateTime @default(dbgenerated("transaction_timestamp()")) @db.Timestamptz(3)
+  decidedById String?
+  decidedBy User? @relation("ReversalDecider", fields: [decidedById], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  decidedAt DateTime? @db.Timestamptz(3)
+  approved Boolean?
+  reversalId String? @unique
+  reversal CashLedgerEntry? @relation("ReversalRecorded", fields: [reversalId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  @@index([entryId])
+}
+
+// App crash reports (roadmap F6e). No personal data: no user, session or address, and the text is scrubbed of numbers,
+// emails, tokens and coordinates. Deleted after CLIENT_ERROR_RETENTION_DAYS.
+model ClientErrorReport {
+  id String @id @default(cuid())
+  app String
+  version String
+  platform String
+  message String
+  stack String?
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  @@index([createdAt])
+  @@index([app, createdAt])
 }

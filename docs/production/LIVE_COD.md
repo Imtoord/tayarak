@@ -1,0 +1,59 @@
+# Real cash-on-delivery orders (roadmap F3)
+
+**Status:** built and off. Real orders open only in the regions named in `LIVE_COD_REGIONS`, which is empty by default. With it empty:
+- every `/api/live/*` write answers 503;
+- the apps and the portal show the sandbox screens, as before.
+
+## Turning a region on (owner)
+
+The money rules have **no defaults**. While a region is listed but a rule is missing, real orders answer 503, and the API refuses to start in staging or production.
+
+| Setting | Meaning | Decision |
+|---|---|---|
+| `LIVE_COD_REGIONS` | Region IDs, comma-separated | D3 |
+| `LIVE_COD_MAX_ORDER_PIASTERS` | The most one customer may owe the Rider for one order (goods plus fee) | D4 / decision 6 |
+| `LIVE_COD_MAX_OPEN_ORDERS` | Real orders one customer may have open at once | D4 |
+| `LIVE_COD_SHOP_ACCEPT_MINUTES` | After this, an unaccepted shop order appears on `/operations` for staff to call the shop | Product rule |
+| `LIVE_COD_WEEK_START` | First day of the commission week, 0 = Sunday … 6 = Saturday, Africa/Cairo | Decision 2 |
+
+The region also needs:
+- **Fees and commission:** the region's tariffs and commission rate, per vehicle, in `/pricing` (decision 1). The commission is stored on each order when it is placed.
+- **Real routing:** `ROUTES_PROVIDER` set to a provider that gives real quotes. Mock quotes are refused for real orders.
+- **Dispatch:** `LOGISTICS_DISPATCH_ENABLED=true`, and the worker (`DISPATCH_WORKER_ENABLED=true`) on one or more instances. The leader lock from F1h makes several instances safe.
+
+## The lifecycle
+
+| Step | Who | Route | Ledger row |
+|---|---|---|---|
+| Place the order | customer | `POST /api/live/orders` (cart version and a real quote) | none |
+| Accept, prepare, ready, or refuse the part | shop | `PATCH /api/vendor-orders/:id/status` (`CANCELLED` refuses; goods restocked) | none |
+| Dispatch | the service | as for sandbox orders | none |
+| Pay the shop the exact goods total | Rider | `POST /api/live/rider/vendor-orders/:id/payment` | `MERCHANT_GOODS_PAYMENT` |
+| Confirm or dispute the payment | shop | `POST /api/live/vendor-orders/:id/answer` | acknowledgement |
+| Hand the goods over (only after confirming) | shop | `POST /api/live/vendor-orders/:id/handover` | none |
+| Deliver and collect | Rider | `POST /api/live/rider/orders/:id/delivery` | one `CUSTOMER_GOODS_COLLECTION` per shop, `CUSTOMER_FEE_COLLECTION`, `RIDER_COMMISSION_ACCRUAL` |
+| Confirm receipt, or report a problem (opens a support request) | customer | `POST /api/live/orders/:id/receipt` | none |
+
+**Cancellation and returns** (`POST /api/live/orders/:id/cancel`, by the customer before any pickup, or by staff at any time before delivery):
+- **A shop part not yet paid for:** restocked at once.
+- **A paid part:**
+  1. The Rider records the shop's refund (`…/refund` → `MERCHANT_GOODS_REFUND`).
+  2. The shop confirms it.
+  3. The shop marks the goods returned (`…/returned`). The goods are then restocked.
+- **The whole order:** closes when no part is left.
+- **No refund goes to the customer.** Under cash on delivery they paid nothing before delivery.
+- **After delivery:** refunds and returns are not built. They need owner decision 4 on liability and a support procedure.
+
+## Commission (`/finance/live`)
+
+- **Statements:** a Rider's weekly statement, `GET /api/live/riders/:id/statement?weekOf=YYYY-MM-DD` (the Rider's own is `/api/live/rider/statement`). It shows that week's rows and the overall position, computed from every row.
+- **Payments:** finance records a Rider's commission payment with a receipt reference. A **second** staff member confirms it, and the database refuses a confirmation by the recorder.
+- **Corrections:** one staff member asks to reverse a row, and **another** approves (`CashLedgerReversalRequest`). Only then is the `REVERSAL` row written. Record the right row again afterwards.
+
+## Not decided here
+
+- **Unpaid commission (decision 5):** the statement shows it, and nothing blocks the Rider.
+- **Lost goods (decision 4):** handled as a dispute through support.
+- **Customer confirmation timeout:** delivery is final when the Rider records it. The customer can still report a problem.
+
+Tests: `apps/api/test/live-cod.test.mjs`.

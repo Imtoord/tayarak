@@ -42,7 +42,20 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
   /** Also started by the offline demo, whose environment is always `test`. */
   startWorker() {
     if (this.timer) return;
-    this.timer = setInterval(() => { void this.tickSystem(undefined, true).catch(error => this.logger.warn({ event: 'dispatch.tick.failed', ...errorSummary(error) })); /* jobs stay retryable */ }, 5000); this.timer.unref();
+    this.timer = setInterval(() => { void this.leaderTick().catch(error => this.logger.warn({ event: 'dispatch.tick.failed', ...errorSummary(error) })); /* jobs stay retryable */ }, 5000); this.timer.unref();
+  }
+  /**
+   * SEC-19: with several API instances, only one runs each worker round. The round holds a PostgreSQL advisory lock
+   * for its whole length, and an instance that cannot take it skips the round. Correctness already rested on row locks
+   * and version checks; this stops duplicate work and duplicate notices. Returns whether this instance ran the round.
+   */
+  async leaderTick(): Promise<boolean> {
+    return this.db.$transaction(async tx => {
+      const [row] = await tx.$queryRaw<{ leader: boolean }[]>`SELECT pg_try_advisory_xact_lock(hashtextextended('tayarak:dispatch-worker', 0)) AS leader`;
+      if (!row?.leader) return false;
+      await this.tickSystem(undefined, true);
+      return true;
+    }, { maxWait: 5000, timeout: 55_000 });
   }
   onModuleDestroy() { if (this.timer) clearInterval(this.timer); }
 

@@ -36,8 +36,9 @@ class AccountView {
   AccountView.fromJson(Json value)
     : phone = text(value['phone']),
       name = text(value['displayName']),
+      role = value['role'] as String? ?? '',
       sessions = objects(value['sessions']).length;
-  final String phone, name;
+  final String phone, name, role;
   final int sessions;
 }
 
@@ -168,4 +169,22 @@ extension AccountCalls on TayarakApi {
   );
   Future<void> endOtherSessions() =>
       _request('POST', 'auth/sessions/end-others');
+
+  /// Roadmap F5e. Personal details are removed; orders and money records keep only a pseudonymous ID.
+  Future<void> deleteAccount(String password) async {
+    await _explain(
+      _request(
+        'POST',
+        'auth/account/deletion',
+        body: {'password': password, 'confirm': 'DELETE'},
+      ),
+      {
+        400: 'كلمة المرور غلط.',
+        403: 'الحساب ده بيتقفل من الإدارة. كلّم الدعم.',
+        409: 'لسه عندك طلبات مفتوحة أو فلوس مع طيارك. خلّصها الأول.',
+      },
+    );
+    // The service already ended every session; this forgets this one here, and any stored sign-in.
+    await logout();
+  }
 }

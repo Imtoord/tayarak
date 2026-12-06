@@ -9,7 +9,8 @@
 --   * DELETE only on the tables the code deletes from (sessions, memberships, cart lines, sign-in challenges,
 --     two-step records, saved addresses, unused expired quotes). Nothing else, so a bug or a stolen login cannot
 --     erase orders, money, custody or audit records.
---   * No UPDATE on the append-only evidence tables.
+--   * No UPDATE on the append-only evidence and cash ledger tables.
+--   * Only SELECT on the retired placeholder tables (MerchantPayment, RiderSettlement, ...).
 --   * Never TRUNCATE, TRIGGER or REFERENCES, and nothing on Prisma's migration history.
 -- apps/api/test/db-roles.test.mjs checks every table against these rules.
 
@@ -28,8 +29,10 @@ DO $$
 DECLARE
   app text := coalesce(nullif(current_setting('tayarak.app_role', true), ''), 'tayarak_app');
   s text := current_schema();
-  deletable text[] := ARRAY['AttemptCounter', 'AuthSession', 'BranchMembership', 'CartItem', 'CustomerAddress', 'DeliveryQuote', 'IdentityChallenge', 'MfaRecoveryCode', 'RegionMembership', 'UserMfa'];
-  append_only text[] := ARRAY['AuditLog', 'DispatchEvent', 'MutationReceipt'];
+  deletable text[] := ARRAY['AttemptCounter', 'AuthSession', 'ClientErrorReport', 'BranchMembership', 'CartItem', 'CustomerAddress', 'DeliveryQuote', 'IdentityChallenge', 'MfaRecoveryCode', 'RegionMembership', 'UserMfa'];
+  append_only text[] := ARRAY['AuditLog', 'CashLedgerAcknowledgement', 'CashLedgerEntry', 'DispatchEvent', 'MutationReceipt'];
+  -- Early placeholders that no code writes; replaced by the cash ledger (docs/production/LEDGER.md). Read-only until removed.
+  retired text[] := ARRAY['MerchantPayment', 'RefundRecord', 'ReturnCase', 'RiderLedgerEntry', 'RiderSettlement'];
   name text;
 BEGIN
   EXECUTE format('REVOKE ALL ON ALL TABLES IN SCHEMA %I FROM %I', s, app);
@@ -42,7 +45,29 @@ BEGIN
   FOREACH name IN ARRAY append_only LOOP
     IF to_regclass(format('%I.%I', s, name)) IS NOT NULL THEN EXECUTE format('REVOKE UPDATE ON %I.%I FROM %I', s, name, app); END IF;
   END LOOP;
+  FOREACH name IN ARRAY retired LOOP
+    IF to_regclass(format('%I.%I', s, name)) IS NOT NULL THEN EXECUTE format('REVOKE INSERT, UPDATE ON %I.%I FROM %I', s, name, app); END IF;
+  END LOOP;
   FOREACH name IN ARRAY deletable LOOP
     IF to_regclass(format('%I.%I', s, name)) IS NOT NULL THEN EXECUTE format('GRANT DELETE ON %I.%I TO %I', s, name, app); END IF;
   END LOOP;
+END $$;
+
+-- Scheduled purges (roadmap F8, apps/api/scripts/retention.mjs). tayarak_retention reads and deletes only what its
+-- purges need, and clears only the Rider's position columns. It never touches orders, the cash ledger or the audit log.
+DO $$
+DECLARE
+  s text := current_schema();
+  name text;
+BEGIN
+  IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'tayarak_retention') THEN RETURN; END IF;
+  EXECUTE format('REVOKE ALL ON ALL TABLES IN SCHEMA %I FROM tayarak_retention', s);
+  FOREACH name IN ARRAY ARRAY['ChatMessage', 'ChatRead', 'ChatNotice', 'SupportMessage', 'SupportTicket', 'MutationReceipt', 'IdentityChallenge'] LOOP
+    IF to_regclass(format('%I.%I', s, name)) IS NOT NULL THEN EXECUTE format('GRANT SELECT, DELETE ON %I.%I TO tayarak_retention', s, name); END IF;
+  END LOOP;
+  IF to_regclass(format('%I."Order"', s)) IS NOT NULL THEN EXECUTE format('GRANT SELECT (id, status, "updatedAt") ON %I."Order" TO tayarak_retention', s); END IF;
+  IF to_regclass(format('%I."Rider"', s)) IS NOT NULL THEN
+    EXECUTE format('GRANT SELECT (id, online, "locationAt") ON %I."Rider" TO tayarak_retention', s);
+    EXECUTE format('GRANT UPDATE (latitude, longitude, "locationAt") ON %I."Rider" TO tayarak_retention', s);
+  END IF;
 END $$;

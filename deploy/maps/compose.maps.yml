@@ -1,0 +1,35 @@
+# Self-hosted map tiles (roadmap F4e, docs/production/MAPS.md). Used together with compose.prod.yml:
+#   docker compose -f deploy/compose.prod.yml -f deploy/maps/compose.maps.yml --env-file deploy/.env.prod ...
+# Planetiler (Apache-2.0) builds OpenMapTiles-schema vector tiles from the Egypt OpenStreetMap extract; TileServer GL
+# (BSD-2-Clause) draws them as images. Map data: © OpenStreetMap contributors (ODbL), shown on every map.
+
+services:
+  # One-shot: downloads the Egypt extract and the coastline/landcover data Planetiler needs, and builds the tiles.
+  #   docker compose ... --profile prepare run --rm tiles-prepare      (stop `tiles` first when rebuilding)
+  tiles-prepare:
+    image: ghcr.io/onthegomap/planetiler:0.11.1@sha256:3f5f8bcac4bee091706ad1cbeb7d8cbd52632f507433e42b9dee7fcbbeca211b
+    profiles: [prepare]
+    networks: [web]
+    volumes: ["tiles:/data"]
+    command: ["--download", "--area=egypt", "--output=/data/egypt.mbtiles", "--force", "--maxzoom=14"]
+
+  tiles:
+    image: maptiler/tileserver-gl:v5.7.0@sha256:24d0364e1d40da0ae3fb3269f617c26e36a883ad4b7454e5c4064a8795bfc807
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    tmpfs: ["/tmp"]
+    networks: [web]
+    volumes: ["tiles:/data:ro"]
+    command: ["--file", "/data/egypt.mbtiles", "--port", "8080"]
+    logging: { driver: json-file, options: { max-size: 10m, max-file: "3" } }
+
+  caddy:
+    environment:
+      TILES_DOMAIN: ${TILES_DOMAIN:?set TILES_DOMAIN to use the map tiles}
+    volumes:
+      - ./maps/tiles.caddy:/etc/caddy/sites/tiles.caddy:ro
+
+volumes:
+  tiles:

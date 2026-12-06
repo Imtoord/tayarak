@@ -26,3 +26,39 @@ jobs:
       - run: flutter test
       - if: matrix.directory != 'packages/tayarak_api'
         run: flutter build web
+
+  # Roadmap F6d: the Android release bundle builds in every pull request, unsigned (no android/key.properties here),
+  # with R8 and the release settings checked. Signing happens only in an owner-approved workflow, never here.
+  android-bundle:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        app: [customer, rider]
+    defaults:
+      run:
+        working-directory: apps/${{ matrix.app }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+        with:
+          flutter-version: '3.50.0'
+          channel: stable
+          cache: true
+      - name: Use the runner's JDK 17
+        run: echo "JAVA_HOME=$JAVA_HOME_17_X64" >> "$GITHUB_ENV"
+      - run: flutter pub get --enforce-lockfile
+      - name: Build the release bundle (a placeholder HTTPS address; the build refuses a local one)
+        run: flutter build appbundle --release --dart-define=API_BASE_URL=https://api.example.invalid/api/
+      - name: Check the bundle is unsigned and carries the release settings
+        run: |
+          bundle=build/app/outputs/bundle/release/app-release.aab
+          test -s "$bundle"
+          if unzip -l "$bundle" | grep -Eq 'META-INF/[^/]+\.(RSA|EC|DSA)$'; then echo "::error::the bundle is signed"; exit 1; fi
+          manifest=$(find build/app/intermediates -path '*release*' -name AndroidManifest.xml -exec grep -l 'android:allowBackup="false"' {} + | head -1)
+          test -n "$manifest" || { echo "::error::no merged release manifest with allowBackup=false"; exit 1; }
+          grep -q 'android:dataExtractionRules="@xml/data_extraction_rules"' "$manifest"
+          grep -q 'android:targetSdkVersion="36"' "$manifest"
+          grep -q 'android:minSdkVersion="24"' "$manifest"
+          if grep -q 'android:debuggable="true"' "$manifest"; then echo "::error::debuggable release"; exit 1; fi
+          test -s build/app/outputs/mapping/release/mapping.txt # R8 ran
+          ls -l "$bundle"

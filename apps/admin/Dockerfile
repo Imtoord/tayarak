@@ -16,7 +16,9 @@ COPY apps/admin/package.json apps/admin/
 RUN pnpm install --frozen-lockfile --filter @tayarak/admin
 COPY apps/admin apps/admin
 ARG TAYARAK_API_ORIGIN
-ENV NODE_ENV=production NEXT_OUTPUT_STANDALONE=true TAYARAK_API_ORIGIN=${TAYARAK_API_ORIGIN}
+# Optional basemap (docs/production/MAPS.md): https://<TILES_DOMAIN>/styles/basic-preview/256/{z}/{x}/{y}.png
+ARG NEXT_PUBLIC_MAP_TILE_URL=
+ENV NODE_ENV=production NEXT_OUTPUT_STANDALONE=true TAYARAK_API_ORIGIN=${TAYARAK_API_ORIGIN} NEXT_PUBLIC_MAP_TILE_URL=${NEXT_PUBLIC_MAP_TILE_URL}
 RUN pnpm --filter @tayarak/admin build
 
 FROM ${NODE_IMAGE} AS runtime

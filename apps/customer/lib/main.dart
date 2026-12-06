@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:ui' as ui;
 
 import 'package:material_ui/material_ui.dart';
+import 'package:tayarak_api/crash_reports.dart';
 import 'package:flutter/services.dart';
 import 'package:tayarak_api/returns_screen.dart';
 import 'package:tayarak_api/session_store.dart';
@@ -15,7 +16,16 @@ import 'customer_search.dart';
 const brandRed = tayarakRed;
 const ink = tayarakInk;
 
-void main() => runApp(const TayarakCustomer());
+void main() {
+  WidgetsFlutterBinding.ensureInitialized();
+  // Off unless the build sets CRASH_REPORTS=true (roadmap F6e).
+  installCrashReports(
+    base: TayarakApi.configured().base,
+    app: 'customer',
+    version: const String.fromEnvironment('APP_VERSION', defaultValue: 'dev'),
+  );
+  runApp(const TayarakCustomer());
+}
 
 class TayarakCustomer extends StatelessWidget {
   const TayarakCustomer({super.key});

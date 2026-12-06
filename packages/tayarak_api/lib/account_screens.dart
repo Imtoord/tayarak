@@ -179,12 +179,12 @@ class _SignInCardState extends State<SignInCard> with _Step {
                 OutlinedButton(
                   onPressed: busy ? null : () => open(AccountTask.signUp),
                   child: const Text('حساب جديد'),
-                )
-              else
-                OutlinedButton(
-                  onPressed: busy ? null : () => open(AccountTask.activate),
-                  child: const Text('معايا كود تفعيل'),
                 ),
+              // Staff, shops and Riders always; customers when support made the account for them (roadmap F5b).
+              OutlinedButton(
+                onPressed: busy ? null : () => open(AccountTask.activate),
+                child: const Text('معايا كود تفعيل'),
+              ),
               TextButton(
                 onPressed: busy ? null : () => open(AccountTask.recover),
                 child: const Text('نسيت كلمة المرور'),
@@ -473,10 +473,61 @@ class _AccountScreenState extends State<AccountScreen> with _Step {
                       }, check: false);
                     },
             ),
+          if (const ['CUSTOMER', 'RIDER'].contains(view!.role))
+            LinkTile(
+              icon: Icons.delete_forever_outlined,
+              title: 'امسح حسابي',
+              subtitle: 'اسمك ورقمك وعناوينك بيتمسحوا',
+              onTap: busy ? null : () => deleteAccount(context),
+            ),
         ],
       ],
     ),
   );
+}
+
+extension on _AccountScreenState {
+  Future<void> deleteAccount(BuildContext context) async {
+    final password = TextEditingController();
+    final agreed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('تمسح حسابك؟'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Text(
+              'اسمك ورقمك وعناوينك وسلتك هيتمسحوا ومش هتقدر تدخل تاني. الطلبات القديمة وحساباتها المالية بتفضل من غير اسمك علشان القانون والمحاسبة.',
+            ),
+            const SizedBox(height: 10),
+            TextField(
+              controller: password,
+              obscureText: true,
+              decoration: const InputDecoration(labelText: 'كلمة المرور'),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('رجوع'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: tayarakRed),
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('امسح الحساب نهائي'),
+          ),
+        ],
+      ),
+    );
+    final secret = password.text;
+    password.dispose();
+    if (agreed != true || secret.isEmpty || !context.mounted) return;
+    await run(() async {
+      await widget.api.deleteAccount(secret);
+      if (context.mounted) Navigator.of(context).popUntil((r) => r.isFirst);
+    }, check: false);
+  }
 }
 
 enum _Edit { name, phone, password }

@@ -1,0 +1,183 @@
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { after, before, describe, it } from 'node:test';
+import { RoadRouting } from '../dist/logistics/routing.js';
+import { openRecoveryLab } from './recovery-fixture.mjs';
+
+// Roadmap F3: real cash-on-delivery orders, end to end through the public API, with every money row in the
+// append-only cash ledger and no sandbox row written.
+const rules = { LIVE_COD_MAX_ORDER_PIASTERS: '1000000', LIVE_COD_MAX_OPEN_ORDERS: '5', LIVE_COD_SHOP_ACCEPT_MINUTES: '10', LIVE_COD_WEEK_START: '6' };
+const names = ['LIVE_COD_REGIONS', 'LOGISTICS_DISPATCH_ENABLED', ...Object.keys(rules)];
+let L, saved = {};
+const roads = mock => { L.app.get(RoadRouting).provider = { matrix: async (points, vehicle) => { const seconds = points.map(a => points.map(b => a.lat === b.lat && a.lng === b.lng ? 0 : 120)); return { seconds, meters: seconds.map(r => r.map(n => n * 8)), provider: mock ? 'SYNTHETIC_NOT_ROADS' : 'test-roads', profile: `osrm-${vehicle.toLowerCase()}`, isMock: mock, obtainedAt: Date.now() }; } }; };
+
+describe('Real cash-on-delivery orders', { concurrency: false }, () => {
+  before(async () => {
+    for (const n of names) saved[n] = process.env[n];
+    L = await openRecoveryLab({ vendors: 3 });
+    // Real roads are not available in tests: a provider that is not marked mock stands in for them, as OSRM would.
+    roads(false);
+    Object.assign(process.env, { LOGISTICS_DISPATCH_ENABLED: 'true', LIVE_COD_REGIONS: '' });
+  }, { timeout: 180_000 });
+  after(async () => { await L?.close(); for (const n of names) if (saved[n] === undefined) delete process.env[n]; else process.env[n] = saved[n]; });
+
+  const open = () => Object.assign(process.env, { LIVE_COD_REGIONS: L.region.id }, rules);
+  async function cart(n = 2, qty = 1, from = 0) {
+    const customer = await L.user('CUSTOMER');
+    let c = await L.ok(customer, '/cart', 'POST', { regionId: L.region.id });
+    for (const p of L.products.slice(from, from + n)) c = await L.ok(customer, `/cart/items/${p.id}`, 'PUT', { qty, expectedVersion: c.version });
+    const quote = await L.ok(customer, '/quotes', 'POST', { cartVersion: c.version, vehicleType: 'MOTORCYCLE', destinationText: 'Synthetic real destination', destinationLat: 27.009, destinationLng: 31.009, locationConsent: true });
+    return { customer, cart: c, quote };
+  }
+  async function place(n = 2, from = 0) {
+    const { customer, cart: c, quote } = await cart(n, 1, from);
+    const order = await L.ok(customer, '/live/orders', 'POST', { cartVersion: c.version, quoteId: quote.id });
+    return { ...order, customer, quote };
+  }
+  const prepare = async (o, until = 'READY') => {
+    for (const v of await L.db.vendorOrder.findMany({ where: { orderId: o.id }, orderBy: { id: 'asc' } })) {
+      let version = v.version;
+      for (const status of ['ACCEPTED', 'PREPARING', 'READY']) { version = (await L.ok(L.merchantOf(v.branchId), `/vendor-orders/${v.id}/status`, 'PATCH', { status, expectedVersion: version, reason: 'Synthetic real preparation' })).version; if (status === until) break; }
+    }
+  };
+  const parts = o => L.db.vendorOrder.findMany({ where: { orderId: o.id }, orderBy: { id: 'asc' } });
+  const position = async rider => Object.fromEntries(Object.entries((await L.db.$queryRaw`SELECT * FROM tayarak_cash_ledger_rider_position(${rider.profileId})`)[0]).map(([k, v]) => [k, Number(v)]));
+  const payAndHand = async (o, r, v) => {
+    const paid = await L.ok(r, `/live/rider/vendor-orders/${v.id}/payment`, 'POST', { amountPiasters: v.itemTotalPiasters, evidenceReference: 'receipt-1' });
+    await L.ok(L.merchantOf(v.branchId), `/live/vendor-orders/${v.id}/answer`, 'POST', { entryId: paid.entryId, answer: 'CONFIRMED' });
+    const now = await L.db.vendorOrder.findUniqueOrThrow({ where: { id: v.id } });
+    await L.ok(L.merchantOf(v.branchId), `/live/vendor-orders/${v.id}/handover`, 'POST', { expectedVersion: now.version });
+    return paid;
+  };
+
+  it('is closed by default, and with a region but no money rules', async () => {
+    const { customer, cart: c, quote } = await cart(1);
+    assert.equal((await L.api(customer, '/live/orders', 'POST', { cartVersion: c.version, quoteId: quote.id })).status, 503);
+    assert.equal((await L.ok(customer, `/live/regions/${L.region.id}/status`)).liveCashOnDelivery, false);
+    process.env.LIVE_COD_REGIONS = L.region.id;
+    for (const k of Object.keys(rules)) delete process.env[k];
+    assert.equal((await L.api(customer, '/live/orders', 'POST', { cartVersion: c.version, quoteId: quote.id })).status, 503, 'a region without its rules stays closed');
+    process.env.LIVE_COD_REGIONS = '';
+    assert.equal((await L.db.order.count({ where: { customerId: customer.id } })), 0);
+  });
+
+  it('runs a real two-shop order from cart to commission, with every amount in the ledger and nothing in the sandbox tables', async () => {
+    open();
+    const o = await place(2), r = await L.rider();
+    assert.equal(o.isSandbox, false);
+    assert.equal((await L.db.order.findUniqueOrThrow({ where: { id: o.id } })).isSandbox, false);
+    await prepare(o);
+    await L.assign(o, r);
+    const [a, b] = await parts(o);
+    assert.equal((await L.api(r, `/live/rider/vendor-orders/${a.id}/payment`, 'POST', { amountPiasters: a.itemTotalPiasters - 1 })).status, 409, 'only the exact goods total');
+    const key = randomUUID();
+    const first = await L.ok(r, `/live/rider/vendor-orders/${a.id}/payment`, 'POST', { amountPiasters: a.itemTotalPiasters }, key);
+    assert.deepEqual(await L.ok(r, `/live/rider/vendor-orders/${a.id}/payment`, 'POST', { amountPiasters: a.itemTotalPiasters }, key), first, 'a double tap replays');
+    assert.equal(await L.db.cashLedgerEntry.count({ where: { vendorOrderId: a.id } }), 1);
+    const shop = L.merchantOf(a.branchId);
+    assert.equal((await L.api(shop, `/live/vendor-orders/${a.id}/handover`, 'POST', { expectedVersion: (await L.db.vendorOrder.findUniqueOrThrow({ where: { id: a.id } })).version })).status, 409, 'no handover before the shop confirms the money');
+    assert.equal((await L.api(L.merchantOf(b.branchId), `/live/vendor-orders/${a.id}/answer`, 'POST', { entryId: first.entryId, answer: 'CONFIRMED' })).status, 404, 'another shop cannot answer');
+    const view = await L.ok(shop, `/live/vendor-orders/${a.id}`);
+    assert.equal(view.payment.amountPiasters, a.itemTotalPiasters);
+    await L.ok(shop, `/live/vendor-orders/${a.id}/answer`, 'POST', { entryId: first.entryId, answer: 'CONFIRMED' });
+    await L.ok(shop, `/live/vendor-orders/${a.id}/handover`, 'POST', { expectedVersion: (await L.db.vendorOrder.findUniqueOrThrow({ where: { id: a.id } })).version });
+    assert.equal((await L.db.order.findUniqueOrThrow({ where: { id: o.id } })).status, 'PICKING_UP');
+    assert.equal((await L.api(r, `/live/rider/orders/${o.id}/delivery`, 'POST', { goodsPiasters: a.itemTotalPiasters, feePiasters: o.deliveryFeePiasters })).status, 409, 'every shop first');
+    await payAndHand(o, r, b);
+    assert.equal((await L.db.order.findUniqueOrThrow({ where: { id: o.id } })).status, 'OUT_FOR_DELIVERY');
+    const goods = a.itemTotalPiasters + b.itemTotalPiasters, order = await L.db.order.findUniqueOrThrow({ where: { id: o.id } });
+    assert.equal((await L.api(r, `/live/rider/orders/${o.id}/delivery`, 'POST', { goodsPiasters: goods + 1, feePiasters: order.deliveryFeePiasters })).status, 409);
+    const done = await L.ok(r, `/live/rider/orders/${o.id}/delivery`, 'POST', { goodsPiasters: goods, feePiasters: order.deliveryFeePiasters });
+    assert.equal(done.status, 'DELIVERED');
+    const rows = await L.db.cashLedgerEntry.findMany({ where: { orderId: o.id } });
+    const sum = kind => rows.filter(x => x.kind === kind).reduce((s, x) => s + x.amountPiasters, 0);
+    assert.equal(sum('MERCHANT_GOODS_PAYMENT'), goods, 'goods paid to the shops');
+    assert.equal(sum('CUSTOMER_GOODS_COLLECTION'), goods, '= goods collected from the customer');
+    assert.equal(sum('CUSTOMER_FEE_COLLECTION'), order.deliveryFeePiasters);
+    assert.equal(sum('RIDER_COMMISSION_ACCRUAL'), order.commissionPiasters);
+    assert.ok(order.commissionPiasters > 0 && order.commissionPiasters < order.deliveryFeePiasters);
+    let p = await position(r);
+    assert.equal(p.net_cash_piasters, order.deliveryFeePiasters, 'fee = Rider share + commission still owed');
+    assert.equal(p.commission_outstanding_piasters, order.commissionPiasters);
+    assert.equal(await L.db.dispatchAssignment.count({ where: { orderId: o.id, active: true } }), 0);
+    assert.equal(await L.db.sandboxCustodyEvent.count({ where: { orderId: o.id } }), 0);
+    assert.equal(await L.db.sandboxFundingIntent.count({ where: { vendorOrder: { orderId: o.id } } }), 0);
+    await L.ok(o.customer, `/live/orders/${o.id}/receipt`, 'POST', { answer: 'CONFIRMED' });
+    assert.equal((await L.api(o.customer, `/live/orders/${o.id}/receipt`, 'POST', { answer: 'CONFIRMED' })).status, 409);
+
+    // Commission: one staff member records, another confirms; a correction needs two people as well.
+    const finance = await L.user('FINANCE'); await L.db.regionMembership.create({ data: { userId: finance.id, regionId: L.region.id } });
+    const payment = await L.ok(finance, `/live/riders/${r.profileId}/commission-payments`, 'POST', { amountPiasters: order.commissionPiasters, evidenceReference: 'cash-box-7' });
+    assert.equal((await L.api(finance, `/live/ledger/${payment.entryId}/answer`, 'POST', { answer: 'CONFIRMED' })).status, 403);
+    assert.equal((await L.ok(L.admin, `/live/regions/${L.region.id}/finance-queue`)).unconfirmedCommissionPayments.length, 1);
+    await L.ok(L.admin, `/live/ledger/${payment.entryId}/answer`, 'POST', { answer: 'CONFIRMED' });
+    p = await position(r);
+    assert.equal(p.commission_outstanding_piasters, 0);
+    const week = await L.ok(r, '/live/rider/statement');
+    assert.ok(week.rows.length >= 6 && week.position.commission_outstanding_piasters === 0);
+    const request = await L.ok(finance, `/live/ledger/${payment.entryId}/reversal-requests`, 'POST', { reason: 'Recorded on the wrong Rider' });
+    assert.equal((await L.api(finance, `/live/reversal-requests/${request.requestId}/decision`, 'POST', { approve: true })).status, 403, 'not by the requester');
+    await L.ok(L.admin, `/live/reversal-requests/${request.requestId}/decision`, 'POST', { approve: true });
+    assert.equal((await position(r)).commission_outstanding_piasters, order.commissionPiasters, 'the reversed payment no longer counts');
+    assert.equal((await L.api(L.admin, `/live/reversal-requests/${request.requestId}/decision`, 'POST', { approve: true })).status, 409);
+    await assert.rejects(L.db.cashLedgerReversalRequest.update({ where: { id: request.requestId }, data: { reason: 'edited' } }), /never edited/);
+  });
+
+  it('cancels: an unpaid shop part is restocked at once; a paid one only after the shop refunds the Rider and has its goods back', async () => {
+    open();
+    const o = await place(2), r = await L.rider();
+    await prepare(o); await L.assign(o, r);
+    const [a, b] = await parts(o);
+    const stock = async v => (await L.db.product.findFirstOrThrow({ where: { branchId: v.branchId } })).stockQuantity;
+    const before = [await stock(a), await stock(b)];
+    const paid = await L.ok(r, `/live/rider/vendor-orders/${a.id}/payment`, 'POST', { amountPiasters: a.itemTotalPiasters });
+    await L.ok(L.merchantOf(a.branchId), `/live/vendor-orders/${a.id}/answer`, 'POST', { entryId: paid.entryId, answer: 'CONFIRMED' });
+    const cancelled = await L.ok(o.customer, `/live/orders/${o.id}/cancel`, 'POST', { reason: 'Changed my mind' });
+    assert.deepEqual(cancelled.awaitingReturn, [a.id]);
+    assert.equal((await L.db.vendorOrder.findUniqueOrThrow({ where: { id: b.id } })).status, 'CANCELLED');
+    assert.equal(await stock(b), before[1] + 1);
+    assert.equal(await stock(a), before[0], 'the paid part is not restocked yet');
+    const shop = L.merchantOf(a.branchId), version = () => L.db.vendorOrder.findUniqueOrThrow({ where: { id: a.id } }).then(v => v.version);
+    assert.equal((await L.api(shop, `/live/vendor-orders/${a.id}/returned`, 'POST', { expectedVersion: await version() })).status, 409, 'refund first');
+    const refund = await L.ok(r, `/live/rider/vendor-orders/${a.id}/refund`, 'POST', {});
+    assert.equal(refund.amountPiasters, a.itemTotalPiasters);
+    await L.ok(shop, `/live/vendor-orders/${a.id}/answer`, 'POST', { entryId: refund.entryId, answer: 'CONFIRMED' });
+    const back = await L.ok(shop, `/live/vendor-orders/${a.id}/returned`, 'POST', { expectedVersion: await version() });
+    assert.equal(back.orderClosed, true);
+    assert.equal(await stock(a), before[0] + 1);
+    assert.equal((await L.db.order.findUniqueOrThrow({ where: { id: o.id } })).status, 'CANCELLED');
+    const p = await position(r);
+    assert.equal(p.goods_paid_to_shops_piasters - p.goods_refunded_by_shops_piasters, 0, 'the Rider got the money back');
+  });
+
+  it('lets a shop refuse its part, and stops sandbox orders and other Riders at the door', async () => {
+    open();
+    const o = await place(1, 2), [v] = await parts(o);
+    const before = (await L.db.product.findFirstOrThrow({ where: { branchId: v.branchId } })).stockQuantity;
+    await L.ok(L.merchantOf(v.branchId), `/vendor-orders/${v.id}/status`, 'PATCH', { status: 'CANCELLED', expectedVersion: v.version, reason: 'Out of stock' });
+    assert.equal((await L.db.order.findUniqueOrThrow({ where: { id: o.id } })).status, 'CANCELLED');
+    assert.equal((await L.db.product.findFirstOrThrow({ where: { branchId: v.branchId } })).stockQuantity, before + 1);
+    roads(true); const sandbox = await L.order(1); roads(false);
+    const other = await L.rider();
+    const [s] = await parts(sandbox);
+    assert.equal((await L.api(other, `/live/rider/vendor-orders/${s.id}/payment`, 'POST', { amountPiasters: s.itemTotalPiasters })).status, 404);
+    const real = await place(1), [w] = await parts(real);
+    assert.equal((await L.api(other, `/live/rider/vendor-orders/${w.id}/payment`, 'POST', { amountPiasters: w.itemTotalPiasters })).status, 404, 'not this Rider\'s order');
+    await assert.rejects(L.db.cashLedgerEntry.create({ data: { kind: 'CUSTOMER_FEE_COLLECTION', amountPiasters: 100, riderId: other.profileId, orderId: sandbox.id, customerId: sandbox.customer.id, actorId: other.id, actorRole: 'RIDER', occurredAt: new Date(), idempotencyKey: randomUUID() } }), /real orders only/);
+    const late = await L.ok(L.admin, `/live/regions/${L.region.id}/overdue`);
+    assert.ok(Array.isArray(late));
+  });
+
+  it('refuses an order above the cash limit or beyond the open-order count', async () => {
+    open();
+    process.env.LIVE_COD_MAX_ORDER_PIASTERS = '100';
+    const { customer, cart: c, quote } = await cart(1);
+    assert.equal((await L.api(customer, '/live/orders', 'POST', { cartVersion: c.version, quoteId: quote.id })).status, 409);
+    open(); process.env.LIVE_COD_MAX_OPEN_ORDERS = '1';
+    await L.ok(customer, '/live/orders', 'POST', { cartVersion: c.version, quoteId: quote.id });
+    const again = await L.ok(customer, '/cart', 'POST', { regionId: L.region.id });
+    const next = await L.ok(customer, `/cart/items/${L.products[0].id}`, 'PUT', { qty: 1, expectedVersion: again.version });
+    const q2 = await L.ok(customer, '/quotes', 'POST', { cartVersion: next.version, vehicleType: 'MOTORCYCLE', destinationText: 'Synthetic real destination', destinationLat: 27.009, destinationLng: 31.009, locationConsent: true });
+    assert.equal((await L.api(customer, '/live/orders', 'POST', { cartVersion: next.version, quoteId: q2.id })).status, 409);
+  });
+});

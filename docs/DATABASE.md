@@ -95,6 +95,12 @@ Migrations `20261206001000` and `20261206002000` add rules that hold whatever th
   - Both checks are validated against existing rows when those comply, which is always true for a new database.
 - **Goods total = sum of the shops' totals,** checked when the transaction commits, so an order and its shop orders are written together. Deleting shop orders is not checked: the API's login cannot delete them.
 
+## Production cash ledger
+
+Migration `20261206003000_production_cash_ledger` adds `CashLedgerEntry` and `CashLedgerAcknowledgement`, the append-only record of real cash on real orders. Nothing writes to them yet. The rules PostgreSQL enforces are listed in [production/LEDGER.md](production/LEDGER.md): positive whole piasters, parties by kind and matching the order, real orders only, no UPDATE/DELETE/TRUNCATE, one live row per subject, and exact reversals.
+
+Tests that write ledger rows must roll back their transaction (`cash-ledger.test.mjs` shows how), because the rows cannot be deleted afterwards.
+
 ## Migrations, review and rollback
 
 Before migrating an existing database, run `node apps/api/scripts/check-migrations.mjs` (`--test` for the test database). It only reads. It compares each applied migration with its committed file, because `migrate deploy` continues even when an applied file differs. If it prints STOP, back up the database and review the difference; do not deploy, reset or edit `_prisma_migrations`.
@@ -111,7 +117,7 @@ To reset **only a disposable test database**, verify the full target host/databa
 
 Phase 3 adds the third migration, `20261121000200_pricing_hybrid_dispatch`, for vehicle policies, immutable delivery quotes and dispatch jobs/offers/shared routes/assignments/events. New rider GPS/capacity and product cargo/readiness fields intentionally leave legacy data operationally ineligible until configured. See [Phase 3 setup and rollback](PHASE3.md) and [verification results](PHASE3_RESULTS.md). Apply to both separate databases using the existing deploy commands; never reset development data or edit an applied migration.
 
-There are no default accounts or demo seed users. Use this command only for the first super administrator; make the others in the portal ([ACCOUNTS.md](ACCOUNTS.md)). Build the API, then supply a unique password of 15–128 characters temporarily through `TAYARAK_BOOTSTRAP_PASSWORD`. In PowerShell, read it without echoing:
+There are no default accounts or demo seed users. Use this command only for the first super administrator; make the others in the portal ([ACCOUNTS.md](ACCOUNTS.md)). Build the API, then run `corepack pnpm user:create '<E.164-phone>' '<display-name>' SUPER_ADMIN` in a terminal. It asks twice for a unique password of 15–128 characters and does not show it. A script can supply it temporarily through `TAYARAK_BOOTSTRAP_PASSWORD` instead. In PowerShell, read it without echoing:
 
 ```powershell
 $credential = Get-Credential -UserName 'operator' -Message 'Enter the new Tayarak account password'
