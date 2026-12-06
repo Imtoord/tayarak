@@ -33,6 +33,29 @@ void main() {
     expect(api.base.path, '/api/');
     api.close();
   });
+
+  test('a release build refuses plain HTTP and local addresses, including the default', () {
+    expect(TayarakApi.releaseBuild, isFalse); // tests run in debug mode
+    for (final url in [
+      'http://127.0.0.1:3001/api/',
+      'http://10.0.2.2:3001/api/',
+      'http://localhost:3001/api/',
+      'https://localhost/api/',
+      'https://127.0.0.1/api/',
+      'http://api.example.test/api/',
+    ]) {
+      expect(
+        () => TayarakApi.validateBase(Uri.parse(url), release: true),
+        throwsA(isA<ApiException>()),
+        reason: url,
+      );
+    }
+    expect(
+      TayarakApi.validateBase(Uri.parse('https://api.example.test/api'), release: true).toString(),
+      'https://api.example.test/api/',
+    );
+    expect(TayarakApi.validateBase(Uri.parse('http://127.0.0.1:3001/api/'), release: false).host, '127.0.0.1');
+  });
   test('login verifies server identity and sends no role claim, with no redirect token leakage', () async {
     final requests = <http.Request>[];
     final api = TayarakApi(

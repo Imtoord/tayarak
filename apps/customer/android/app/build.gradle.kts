@@ -1,3 +1,6 @@
+import java.net.URI
+import java.util.Base64
+
 plugins {
     id("com.android.application")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
@@ -46,4 +49,23 @@ kotlin {
 
 flutter {
     source = "../.."
+}
+
+// A release build must name the real HTTPS API. Without API_BASE_URL the app talks to this machine (the debug
+// default), which no customer's or Rider's phone can reach. Flutter passes --dart-define values here as base64.
+val releaseApiBase: String? = (project.findProperty("dart-defines") as String?)
+    ?.split(",")
+    ?.filter { it.isNotBlank() }
+    ?.map { encoded -> Base64.getDecoder().decode(encoded).toString(Charsets.UTF_8) }
+    ?.firstOrNull { it.startsWith("API_BASE_URL=") }
+    ?.removePrefix("API_BASE_URL=")
+tasks.matching { it.name == "preReleaseBuild" }.configureEach {
+    doFirst {
+        val uri: URI? = releaseApiBase?.let { value -> runCatching { URI(value) }.getOrNull() }
+        val host = uri?.host?.lowercase()
+        val local = setOf("localhost", "127.0.0.1", "10.0.2.2", "::1", "[::1]")
+        if (uri == null || uri.scheme != "https" || host == null || host in local || uri.userInfo != null || uri.query != null || uri.fragment != null) {
+            throw GradleException("Release builds need --dart-define=API_BASE_URL=https://<reviewed API host>/api/ (HTTPS, not a local address, no credentials).")
+        }
+    }
 }
