@@ -217,7 +217,31 @@ export class LiveCodService {
     });
   }
 
+  /** What the shop needs on its order card: the Rider's payment or refund, and whether each was answered. */
+  async shopView(user: Principal, vendorOrderId: string) {
+    const vendor = await this.db.vendorOrder.findFirst({ where: { id: vendorOrderId, branch: branchScope(user), order: { isSandbox: false } }, select: { id: true, status: true, version: true, itemTotalPiasters: true, order: { select: { id: true, status: true, regionId: true } } } });
+    if (!vendor) throw new NotFoundException();
+    assertLiveRegion(vendor.order.regionId);
+    const entry = async (kind: CashLedgerKind) => { const e = await this.latest(this.db, kind, vendorOrderId); return e ? { id: e.id, amountPiasters: e.amountPiasters, evidenceReference: e.evidenceReference, recordedAt: e.recordedAt, answer: e.acknowledgement?.answer ?? null } : null; };
+    return { vendorOrderId, status: vendor.status, version: vendor.version, goodsPiasters: vendor.itemTotalPiasters, orderStatus: vendor.order.status, payment: await entry('MERCHANT_GOODS_PAYMENT'), refund: await entry('MERCHANT_GOODS_REFUND') };
+  }
+
   // ---- Customer and staff ------------------------------------------------------------------------------------------
+
+  /** Whether real orders are open in a region, for the apps and the portal to pick the real or the sandbox screens. */
+  regionStatus(regionId: string) {
+    try { assertLiveRegion(text(regionId, 'regionId', 64)); return { regionId, liveCashOnDelivery: true }; } catch { return { regionId, liveCashOnDelivery: false }; }
+  }
+
+  /** The customer's real orders, newest first, with what they will pay the Rider. */
+  async customerOrders(user: Principal) {
+    await currentCustomer(this.db, user);
+    const rows = await this.db.order.findMany({ where: { customerId: user.id, isSandbox: false }, orderBy: { createdAt: 'desc' }, take: 50,
+      select: { id: true, status: true, version: true, createdAt: true, destinationText: true, productsTotalPiasters: true, deliveryFeePiasters: true,
+        vendorOrders: { select: { id: true, status: true, version: true, itemTotalPiasters: true, branch: { select: { label: true, addressText: true, vendor: { select: { name: true } } } } } } } });
+    return rows.map(o => ({ ...o, toPayPiasters: o.vendorOrders.filter(v => !['CANCELLED', 'RETURNED'].includes(v.status)).reduce((sum, v) => sum + v.itemTotalPiasters, 0) + o.deliveryFeePiasters }));
+  }
+
 
   /** Customer or regional staff. Unpaid shop parts are restocked now; paid ones wait for the shop's refund and return. */
   async cancel(user: Principal, orderId: string, key: unknown, body: unknown) {
@@ -390,6 +414,9 @@ class LiveCodController {
   @Post('rider/orders/:id/delivery') @Header('Cache-Control', 'no-store') deliver(@Req() r: AuthRequest, @Param('id') id: string, @Body() b: unknown) { return this.live.deliver(r.principal, id, key(r), b); }
   @Get('rider/statement') @Header('Cache-Control', 'no-store') myStatement(@Req() r: AuthRequest, @Query() q: unknown) { return this.live.statement(r.principal, null, q); }
 
+  @Get('regions/:id/status') @Header('Cache-Control', 'no-store') regionStatus(@Param('id') id: string) { return this.live.regionStatus(id); }
+  @Get('customer/orders') @Header('Cache-Control', 'no-store') customerOrders(@Req() r: AuthRequest) { return this.live.customerOrders(r.principal); }
+  @Get('vendor-orders/:id') @Header('Cache-Control', 'no-store') shopView(@Req() r: AuthRequest, @Param('id') id: string) { return this.live.shopView(r.principal, id); }
   @Post('vendor-orders/:id/answer') @Header('Cache-Control', 'no-store') shopAnswer(@Req() r: AuthRequest, @Param('id') id: string, @Body() b: unknown) { return this.live.shopAnswer(r.principal, id, key(r), b); }
   @Post('vendor-orders/:id/handover') @Header('Cache-Control', 'no-store') handover(@Req() r: AuthRequest, @Param('id') id: string, @Body() b: unknown) { return this.live.handover(r.principal, id, key(r), b); }
   @Post('vendor-orders/:id/returned') @Header('Cache-Control', 'no-store') returned(@Req() r: AuthRequest, @Param('id') id: string, @Body() b: unknown) { return this.live.returned(r.principal, id, key(r), b); }
