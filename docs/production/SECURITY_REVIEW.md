@@ -1,0 +1,259 @@
+# Security review (Phase F0)
+
+5 December 2026, `main` at `1f5e1be`. This was a read-only review of the code, the SQL migrations, the CI workflows and the client configuration. It followed the earlier review recorded in [AUDIT_2026-12.md](../AUDIT_2026-12.md), whose findings A1–A32 are fixed and not repeated here. No attack was run against a live system, no dependency source was audited, and about 30 of the 182 API route handlers (counted by `@Get`/`@Post`/`@Put`/`@Patch`/`@Delete` decorators) were spot-checked for authorization rather than all of them.
+
+**Labels.** **CONFIRMED**: seen in the code at the cited place. **ASSUMPTION**: likely, but not proven by running it.
+
+Priority:
+- **P0**: blocks a safe launch, or puts money or data at risk on day one.
+- **P1**: must be fixed before real users.
+- **P2**: fix soon after launch.
+- **P3**: improvement.
+
+## Threat model in one paragraph
+
+The valuable things are customer phone numbers, delivery addresses and coordinates, the Riders' live positions, the cash records between Rider, shop and customer, and the staff accounts that can change prices, regions, suspensions and settlements. The likely attackers are:
+- outsiders guessing passwords or abusing sign-up;
+- a dishonest Rider or shop trying to fake a handover or a payment;
+- a curious staff member looking beyond their region;
+- a compromised server or database credential.
+
+The launch is cash on delivery, so there is no card data. The money risk is fake custody or cash records and quiet edits to the ledger.
+
+## What is already strong (CONFIRMED)
+
+**Accounts and sign-in**
+- Passwords use scrypt (N=32768, r=8, 16-byte salt, versioned format) with a constant-time compare (`apps/api/src/identity/password.ts`).
+- Login checks a dummy hash for unknown phone numbers and returns the same failure either way, so timing does not reveal which phones have accounts.
+- Session tokens are 256-bit random values stored only as SHA-256 hashes (`identity/secrets.ts:5`, `identity.ts:83,90`). Each request re-checks that the account is still active.
+- Changing the password or phone number, turning on two-step sign-in, or an admin disabling an account revokes the user's other sessions (`accounts.ts:76,171,208`, `administration.ts:109`).
+- Staff two-step sign-in follows the TOTP standard (RFC 6238) with replay protection:
+  - The secret is sealed with AES-256-GCM, bound to the user id.
+  - 8 recovery codes are stored as hashes.
+  - A limit of 10 wrong codes per 15 minutes is kept in the database.
+  - Staff who have not set up two-step can reach only first-step routes.
+- Simulated SMS codes are 6 digits, stored as hashes:
+  - 5 tries per code, 5 codes per phone per hour, 60 s between resends, under an advisory lock.
+  - The code is returned to the caller only behind the triple test gate.
+  - The answer is the same whether or not the phone has an account.
+
+**Access control**
+- Authentication is a global guard (`APP_GUARD`, `identity.ts:119`). Only health, readiness, 8 auth routes and approved product images are public.
+- Region, branch, ownership and Rider-self scoping are consistent (`commerce/access.ts`, `logistics/controls.ts:19-25`). An out-of-scope record returns 404, not 403, so its existence is not revealed.
+- Admin roles are tiered: a regional ADMIN cannot create FINANCE accounts. Customer phone numbers are masked in admin lists.
+
+**API boundary**
+- CORS allows an exact list of origins, plain HTTP only for localhost, and no credentials.
+- `Cache-Control: no-store` is sent on every API route.
+- Request bodies are validated against an allowlist of fields.
+- Every write carries an idempotency key, fingerprinted, under an advisory lock and a SERIALIZABLE transaction (`management/mutations.ts:44-75`).
+
+**Product images**
+- JPEG only, at most 400 KB checked while streaming, 200–1600 px.
+- Each image is decoded and rebuilt, which removes EXIF and GPS metadata.
+- Images are stored in the database, so there are no file paths to traverse. Uploads are rate limited, and staff review images before customers see them (`commerce/jpeg.ts`, `images.ts`).
+
+**Sandbox safety**
+- Every sandbox gate fails closed. It needs its own flag set to `true`, `NODE_ENV=test` and a database whose name ends in `_test`. The finance lab also needs a nonce-marked schema (`finance/gate.ts`, `commerce/sandbox-checkout.ts:11-18`).
+- Responses state `verifiedFunds:false` and `providerRequestSent:false`.
+- No secret is in Git, and startup errors do not print connection URLs (`main.ts:24-27`).
+
+**Clients**
+- The apps and the portal refuse non-HTTPS API origins outside loopback, do not follow redirects, and guard against path traversal (`packages/tayarak_api/lib/tayarak_api.dart:486-516`, `apps/admin/next.config.mjs:4`).
+- Release Android builds block cleartext traffic. The debug-only network config allows loopback only.
+- Tokens are never written to disk or to cookies. The apps keep them in memory, and the portal keeps them in a private JS field with `credentials:'omit'`. Classic CSRF therefore has nothing to ride on.
+
+**Privacy**
+- Only the Rider's latest position is stored, never a history. It is cleared when consent is withdrawn and after 24 hours (`controls.ts:112`, `dispatch.ts:298`).
+- The customer's address is shown only to the Rider who accepted the order.
+
+## Findings
+
+### P0
+
+**SEC-01. The API connects to PostgreSQL as the owner of every table, so every database guard can be switched off by the application's own login.** CONFIRMED.
+- No migration contains `GRANT`, `REVOKE` or `OWNER` (0 files).
+- Migrations and the running API use the same `DATABASE_URL` (`.env.example`, `prisma/schema.prisma:7-10`), and `docs/DATABASE.md:12-15` makes that user the database owner.
+
+Impact:
+- An owner can `ALTER TABLE … DISABLE TRIGGER` or `DROP TRIGGER`. So the append-only and immutability triggers (audit log, dispatch events, quotes, settlement and custody evidence), the truncate guards and A12's unfinished DELETE protection on `AuditLog`/`DispatchEvent` (`migrations/20261203001000_audit_repairs/migration.sql:312-322`) only protect against honest mistakes.
+- They do not protect against a stolen credential or a SQL-injection-like bug.
+
+Fix:
+- Three roles: a `NOLOGIN` owner, a migration login, and an application login.
+- The application login is not the owner. It gets no TRUNCATE, no DDL, and no DELETE on evidence, ledger, audit or receipt tables.
+- A separate login or job does retention deletes.
+- At startup, check that `current_user` owns no table, and refuse to start otherwise.
+
+Test: as the application role, attempting DELETE, TRUNCATE, ALTER or DISABLE TRIGGER on each protected table must fail.
+
+**SEC-02. Production money tables have no writer and no protection.** CONFIRMED.
+- `MerchantPayment`, `ReturnCase`, `RefundRecord`, `RiderSettlement`, `RiderLedgerEntry`, `DeliveryTrip` and `DeliveryStop` (`schema.prisma:503-627`) have 0 writes in `src` or `scripts`.
+- They have no CHECK constraints (amount > 0, currency) and no append-only triggers.
+- `Order` money columns have no CHECK. Nothing enforces that the order's goods total equals the sum of its vendor orders.
+
+If these tables are wired up as they are, the ledger becomes editable.
+
+Fix: when production COD flows are built (roadmap phase F3), make every money record an append-only event with CHECKs and correction-only entries, as the sandbox tables already are.
+
+**SEC-03. Customer sign-up and password recovery cannot work outside the test database.** CONFIRMED (`accounts.ts:19-21,40`).
+
+This is a launch blocker, not a vulnerability. The security requirements for its replacement are:
+- the code is never returned in a response;
+- limits per phone, per prefix, per IP, plus a global daily cap, all shared across instances (SMS-pumping fraud);
+- the same answer for existing and new phones.
+
+### P1
+
+**SEC-04. Staff two-step sign-in depends on `NODE_ENV` being spelled exactly `production`.** CONFIRMED.
+- `identity.ts:25` requires it only when `NODE_ENV==='production'` or `IDENTITY_STAFF_MFA_REQUIRED==='true'`. A deployment with `NODE_ENV` unset or `staging` lets ADMIN, SUPER_ADMIN and FINANCE sign in with a password only.
+- `IDENTITY_MFA_KEY` is checked only when used (`secrets.ts:33-36`) and is not in `.env.example`.
+
+Fix:
+- Validate configuration at startup and refuse to boot.
+- Require `NODE_ENV` to be one of an allowed list.
+- In any non-test environment: two-step required, a valid 64-hex `IDENTITY_MFA_KEY`, a `DATABASE_URL` not ending in `_test`, HTTPS `CLIENT_ORIGINS`, and **no sandbox flag set to `true`**.
+
+**SEC-05. Client IP address behind a proxy.** CONFIRMED.
+- `trust proxy` is fixed to `loopback` (`main.ts:11`). That is correct only when the proxy runs on the same host network namespace.
+- In Docker, or behind a load balancer, every request appears to come from the proxy's address. The per-IP limits (10 logins per minute, 20 account attempts per minute; `identity.ts:44,61`, `accounts.ts:26`) then become one global limit, so one attacker locks everyone out.
+
+Fix:
+- Set `TRUST_PROXY` from configuration to the exact proxy address or hop count.
+- Have the proxy overwrite, not append, `X-Forwarded-For`.
+- Add a test for the client-IP calculation.
+
+**SEC-06. Rate limits live in process memory.** CONFIRMED.
+- `AttemptLimit` (`identity.ts:27-39`) and the limits in `accounts.ts:26`, `controls.ts:32`, `quotes.ts:21`, `route-views.ts:11-12`, `funding-claims.ts:19` and `outgoing-observations.ts:27` are all per process.
+- With N instances, each limit is N times looser, and every limit resets on restart.
+- The quote and route-view limits protect a paid routing quota, if one is chosen.
+
+Fix: keep counters in PostgreSQL, as the SMS and two-step counters already are. Add a per-IP limit at the proxy (Caddy rate-limit module or nginx `limit_req`).
+
+**SEC-07. No security headers.** CONFIRMED.
+- API: no `helmet`, `X-Powered-By: Express` is still sent, no HSTS. Only image routes set `nosniff` (`images.ts:113-115`).
+- Portal: `next.config.mjs` has no `headers()`, so there is no CSP, no `frame-ancestors` and no Referrer-Policy.
+
+Impact:
+- The finance and admin screens can be framed (clickjacking).
+- An XSS could read the in-memory bearer token unchecked.
+
+Fix:
+- Strict CSP for the portal (`default-src 'self'`, `frame-ancestors 'none'`, worker source for the self-hosted MapLibre).
+- HSTS at the proxy.
+- `helmet` defaults on the API.
+
+**SEC-08. No operational logging, no correlation IDs, no error tracking.** CONFIRMED.
+- The API logs only a startup failure (`main.ts:26`).
+- The dispatch worker swallows every error (`dispatch.ts:43,291`).
+- `AuditLog` records no IP address or user agent (`schema.prisma:629-638`).
+
+ASSUMPTION: Nest's default handler logs unhandled Prisma errors with their message. Those messages can contain query arguments, such as phone numbers or coordinates.
+
+Fix:
+- JSON logs with field redaction (phone, coordinates, tokens, `Authorization`).
+- A request ID echoed in responses.
+- A global exception filter that logs code plus request ID only.
+- Prisma `errorFormat: 'minimal'`.
+- IP and user agent on `AUTH_*` audit rows.
+
+**SEC-09. Retention runs only if an optional worker is on, and some personal data has no retention at all.** CONFIRMED.
+- Rider GPS expiry runs inside the dispatch tick, which needs `DISPATCH_WORKER_ENABLED` (`dispatch.ts:39,298`).
+- Chat expiry is only a read filter (`chat.ts:26,124`).
+- `MutationReceipt` stores full response JSON forever, including addresses (`schema.prisma:712-720`).
+- Expired sessions are deleted only for the user who signs in (`identity.ts:82`).
+- There is no account deletion or anonymisation flow, which Google Play requires for apps with account sign-up.
+
+Fix:
+- An always-on retention job, separate from dispatch, with an advisory-lock leader.
+- A deletion and anonymisation procedure that keeps financial records.
+- Retention periods decided with counsel.
+
+**SEC-10. Sandbox triggers are attached to production tables.** CONFIRMED.
+- The single migration chain creates about 30 `Sandbox*` tables. It also attaches sandbox triggers to `Order`, `Rider`, `VendorOrder`, `OrderItem`, `DispatchAssignment` and `DispatchRoute`.
+- Every real write will run sandbox trigger code.
+
+Fix:
+- Review each trigger's behaviour when `isSandbox=false`, with a test for each.
+- In a forward migration, add `WHEN` conditions so the sandbox triggers never fire on real rows.
+- Add a production guard that refuses `isSandbox=true` rows outside test.
+
+**SEC-11. Android release signing and identity.** CONFIRMED.
+- Both apps sign release builds with the debug key (`apps/*/android/app/build.gradle.kts:32-37`) and use `com.example.*` application IDs (lines 8, 19).
+
+Anyone with the public Flutter debug key could sign an "update". Fix: an owner-held upload key loaded from an ignored `key.properties` or a CI secret, plus Play App Signing.
+
+**SEC-12. The API address compiled into the apps defaults to loopback.** CONFIRMED.
+- `API_BASE_URL` defaults to `http://127.0.0.1:3001/api/` (`tayarak_api.dart:467-470`), and the portal's `TAYARAK_API_ORIGIN` defaults to `http://127.0.0.1:3001`.
+
+A forgotten build flag produces an app that talks to the phone itself. Fix: release builds fail when the value is missing or not HTTPS.
+
+**SEC-13. No dependency, secret or static-analysis scanning in CI.** CONFIRMED.
+- `.github/` has only `workflows/`.
+- Actions are pinned by tag, not by commit SHA (`ci.yml:28-29`, `mobile.yml:17-18`).
+
+Fix: Dependabot, CodeQL, gitleaks or secret scanning, `pnpm audit --audit-level=high`, OSV-Scanner for the pub lockfiles, and SHA-pinned actions.
+
+### P2
+
+**SEC-14. Sessions have a fixed 8-hour life, with no idle timeout, no cap per user and no refresh.** CONFIRMED (`identity.ts:81-82`).
+- Staff: add an idle timeout.
+- Apps: a short access token plus a rotated refresh token in Android Keystore-backed storage, so a Rider is not logged out mid-delivery when Android kills the app.
+
+**SEC-15. Password hashing can be used to exhaust CPU and memory.** CONFIRMED parameters (32 MB per hash); impact is an ASSUMPTION.
+- Many parallel logins from different IPs can fill the four libuv threads and stall all sign-ins.
+
+Fix: limit concurrent hashes, and add an edge rate limit.
+
+**SEC-16. Shops are not required to use two-step sign-in.** CONFIRMED (`identity.ts:22,25`; `accounts.ts:137`).
+- Shop accounts change prices, stock and handover records.
+
+Fix: require it at least for shop owners, after the owner decides.
+
+**SEC-17. Connection pool and statement timeouts are not set.** CONFIRMED (`prisma.service.ts`).
+- SERIALIZABLE retries up to 8 times without backoff (`mutations.ts:13,65`).
+
+Fix: `connection_limit`, `statement_timeout`, and retry with jitter.
+
+**SEC-18. The portal logs out on reload and in each new tab.** CONFIRMED (in-memory token). This is a usability problem, not a vulnerability. If it changes, prefer an HttpOnly, Secure, SameSite=Strict cookie with a CSRF token over storing the token in `localStorage`.
+
+**SEC-19. The dispatch tick runs in every API instance.** CONFIRMED (`dispatch.ts:43`). Correctness holds through row locks and version checks. Fix: `pg_try_advisory_lock` leader, or exactly one worker instance.
+
+### P3
+
+**SEC-20.** The GraphHopper key goes in the URL query (`routing.ts:24`, `directions.ts:60`). Keep proxy and egress logs free of query strings, or use a self-hosted engine (no key).
+
+**SEC-21.** The bootstrap super-admin password is read from an environment variable (`scripts/provision.mjs:14`). Read it from a hidden prompt instead.
+
+**SEC-22.** Password policy is length only, 15–128 characters (`validation.ts:20-23`). Add a breached-password list and Unicode normalisation. The customer minimum is owner decision 9.
+
+**SEC-23.** No certificate pinning in the apps. Acceptable for launch.
+
+**SEC-24.** `env.ts` loads the repository-root `.env` whenever it exists, including in production. Prefer environment variables injected by the process manager, and refuse to load `.env` when `NODE_ENV=production`.
+
+**SEC-25.** No Node version pin (`engines`, `.nvmrc`). Docs say Node 22+; local runs used Node 24.
+
+## Money-integrity review summary
+
+Already correct (CONFIRMED):
+- Integer piasters everywhere, and BigInt basis-point arithmetic.
+- Goods, delivery fee and commission are snapshotted separately on the quote and the order (`orders.ts:88`).
+- Commission is floored consistently in all three places (`quotes.ts:57-59`, `pricing.mjs:30-41`, `settlement.mjs:12-18`). Rule: floor, the Rider keeps the remainder. It is duplicated, so the quote path should call the tested helper (P3).
+- `SandboxSettlementLine.orderId` is unique, so an order cannot be settled twice.
+- Stock decrement is optimistic, with a `stockQuantity>=qty` guard.
+- Product locks are taken in a fixed order, Order → DispatchJob → Rider by id.
+- All timestamps are `timestamptz`. Settlement weeks are computed in Africa/Cairo wall time, starting Saturday; that start day is owner decision 2.
+- Money columns are `int4`, capped at about 21.47 M EGP per value, with aggregates cast to bigint. That is acceptable for COD.
+
+The gaps are SEC-01, SEC-02 and SEC-10 above, plus restocking on cancellation, which exists only in the sandbox recovery path (`recovery.ts:240`).
+
+## Not covered by this review
+
+- Live penetration testing.
+- Fuzzing.
+- Dependency source review.
+- Full route-by-route authorization testing of all 182 route handlers.
+- Android device behaviour.
+- Any real provider.
+
+These belong in the pre-pilot security test (roadmap phase F9).
