@@ -18,7 +18,7 @@ const root = fileURLToPath(new URL('../../..', import.meta.url));
 const api = fileURLToPath(new URL('..', import.meta.url));
 const psql = process.env.PSQL ?? 'psql';
 
-const DELETABLE = ['AuthSession', 'BranchMembership', 'CartItem', 'CustomerAddress', 'DeliveryQuote', 'IdentityChallenge', 'MfaRecoveryCode', 'RegionMembership', 'UserMfa'];
+const DELETABLE = ['AuthSession', 'ClientErrorReport', 'BranchMembership', 'CartItem', 'CustomerAddress', 'DeliveryQuote', 'IdentityChallenge', 'MfaRecoveryCode', 'RegionMembership', 'UserMfa'];
 const APPEND_ONLY = ['AuditLog', 'CashLedgerAcknowledgement', 'CashLedgerEntry', 'DispatchEvent', 'MutationReceipt'];
 const RETIRED = ['MerchantPayment', 'RefundRecord', 'ReturnCase', 'RiderLedgerEntry', 'RiderSettlement'];
 

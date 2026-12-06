@@ -31,7 +31,8 @@ export async function grantSessionRole(admin, schema) {
   if (!role) return;
   if (!/^[a-z_][a-z0-9_]{0,62}$/.test(role) || !/^[a-z_][a-z0-9_]{0,62}$/.test(schema)) throw new Error('Invalid DB_SESSION_ROLE or schema');
   const grants = readFileSync(resolve(api, '../../deploy/db/grants.sql'), 'utf8');
-  const block = grants.slice(grants.indexOf('DO $$'), grants.lastIndexOf('$$;') + 2);
+  // The first block is the API's rights; later blocks (for example the retention login's) do not apply to a lab.
+  const start = grants.indexOf('DO $$'), block = grants.slice(start, grants.indexOf('END $$;', start) + 'END $$'.length);
   await admin.$transaction(async tx => {
     await tx.$executeRawUnsafe(`GRANT USAGE ON SCHEMA "${schema}" TO "${role}"`);
     await tx.$executeRawUnsafe(`SET LOCAL search_path TO "${schema}"`);

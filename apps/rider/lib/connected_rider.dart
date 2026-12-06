@@ -542,8 +542,14 @@ class _ConnectedRiderState extends State<ConnectedRider>
       }
       await perform(() async {
         await api.goOnline(mutationKey());
-        final problem = await device.start();
+        String? problem;
+        try {
+          problem = await device.start();
+        } on Object {
+          problem = 'مش قادرين نوصل لموقع الموبايل. جرّب تاني.';
+        }
         if (problem != null) {
+          // Never online on the service without a position from this phone.
           await api.stopTracking(mutationKey());
           throw ApiException(0, problem);
         }

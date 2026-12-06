@@ -86,7 +86,8 @@ void main() {
     );
     addTearDown(api.close);
     await open(tester, api, 'CUSTOMER');
-    expect(find.text('معايا كود تفعيل'), findsNothing);
+    // Customers can activate an account support made for them (roadmap F5b).
+    expect(find.text('معايا كود تفعيل'), findsOneWidget);
     await tester.tap(find.text('حساب جديد'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('إرسال الكود'));
