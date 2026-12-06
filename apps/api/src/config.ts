@@ -1,3 +1,4 @@
+import { isIP } from 'node:net';
 import { clientOrigins } from './client-origins';
 
 /**
@@ -16,6 +17,8 @@ export interface ApiConfig {
   port: number;
   clientOrigins: string[];
   staffMfaRequired: boolean;
+  /** Express `trust proxy`: who may say, through X-Forwarded-For, which address a request came from. */
+  trustProxy: string | number | string[];
 }
 
 export class ConfigError extends Error {
@@ -46,6 +49,37 @@ export function staffMfaRequired(env: Env = process.env): boolean {
   if (env.NODE_ENV === 'test') return flag === 'true';
   if (env.NODE_ENV === 'development') return flag !== 'false';
   return true;
+}
+
+/**
+ * TRUST_PROXY decides which X-Forwarded-For entries are believed, and so which address the per-address
+ * sign-in limits count. Unset means `loopback`: a proxy on this machine (the portal's server, or Caddy on the host).
+ * Otherwise a hop count from 1 to 5 (exactly that many proxies in front), or a comma-separated list of exact
+ * addresses or CIDR ranges of the proxies, which may include `loopback`. `true`, `*` and catch-all ranges are refused:
+ * they let any caller choose its own address and escape the limits.
+ */
+export function parseTrustProxy(value: string | undefined): string | number | string[] {
+  const text = value?.trim() ?? '';
+  if (text === '' || text === 'loopback') return 'loopback';
+  if (/^\d+$/.test(text)) {
+    const hops = Number(text);
+    if (hops >= 1 && hops <= 5) return hops;
+    throw new Error();
+  }
+  const entries = text.split(',').map(entry => entry.trim());
+  if (!entries.length || entries.length > 10) throw new Error();
+  for (const entry of entries) {
+    if (entry === 'loopback') continue;
+    const [address, prefix, extra] = entry.split('/');
+    const family = isIP(address);
+    if (!family || extra !== undefined) throw new Error();
+    if (prefix !== undefined) {
+      if (!/^\d{1,3}$/.test(prefix)) throw new Error();
+      const bits = Number(prefix), max = family === 4 ? 32 : 128, min = family === 4 ? 8 : 32;
+      if (bits < min || bits > max) throw new Error();
+    } else if (address === '0.0.0.0' || address === '::') throw new Error();
+  }
+  return [...new Set(entries)];
 }
 
 /** Whether `.env` may be read. A deployed server takes its settings from its own environment only. */
@@ -93,7 +127,11 @@ export function loadConfig(env: Env = process.env): ApiConfig {
   const port = Number(env.API_PORT ?? 3001);
   if (!Number.isInteger(port) || port < 1 || port > 65535) problems.push('API_PORT must be a port number');
   const host = env.API_HOST?.trim() || '127.0.0.1';
+  let trustProxy: ApiConfig['trustProxy'] = 'loopback';
+  try { trustProxy = parseTrustProxy(env.TRUST_PROXY); } catch {
+    problems.push('TRUST_PROXY must be loopback, a hop count from 1 to 5, or a list of proxy addresses or ranges (IPv4 /8 or narrower, IPv6 /32 or narrower)');
+  }
 
   if (problems.length) throw new ConfigError(problems);
-  return { environment, host, port, clientOrigins: origins, staffMfaRequired: mfa };
+  return { environment, host, port, clientOrigins: origins, staffMfaRequired: mfa, trustProxy };
 }
