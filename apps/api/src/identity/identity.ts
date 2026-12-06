@@ -24,6 +24,9 @@ const staff: readonly UserRole[] = ['SUPPORT', 'FINANCE', 'ADMIN', 'SUPER_ADMIN'
 export const isStaff = (role: UserRole): boolean => staff.includes(role);
 /** Staff two-step sign-in: always in staging and production, by default in development, opt-in in tests. See config.ts. */
 export const mfaRequired = (role: UserRole): boolean => isStaff(role) && staffMfaRequired();
+/** Session rules (roadmap F5d): every session lasts at most 8 hours; staff are signed out after 30 minutes without a
+ *  request; one account keeps its 5 newest sessions. */
+export const sessionHours = 8, staffIdleMinutes = 30, sessionsPerUser = 5;
 
 /**
  * A per-key request limit shared by every API instance: the counters live in PostgreSQL ("AttemptCounter"), so a
@@ -75,6 +78,8 @@ export class IdentityService {
     const number = phone(input.phone);
     await this.phones.hit(this.db, number);
     const secret = password(input.password);
+    // Expired sessions of every account are removed here, so none outlive their end even without the dispatch worker.
+    await this.db.authSession.deleteMany({ where: { expiresAt: { lte: new Date() } } });
     const user = await this.db.user.findUnique({ where: { phone: number } });
     const valid = await verifyPassword(secret, user?.passwordHash ?? await this.dummyHash);
     if (!user || !valid || !user.isActive) throw new UnauthorizedException('Invalid credentials');
@@ -90,9 +95,12 @@ export class IdentityService {
     });
   }
   async openSession(tx: Prisma.TransactionClient, user: Pick<User, 'id' | 'role'>, mfa: boolean, action = 'AUTH_LOGIN') {
-    const token = ticket(), now = new Date(), expiresAt = new Date(now.getTime() + 8 * 60 * 60 * 1000);
+    const token = ticket(), now = new Date(), expiresAt = new Date(now.getTime() + sessionHours * 60 * 60 * 1000);
     await tx.authSession.deleteMany({ where: { userId: user.id, expiresAt: { lte: now } } });
-    await tx.authSession.create({ data: { userId: user.id, tokenHash: hashToken(token), expiresAt, mfaAt: mfa ? now : null } });
+    await tx.authSession.create({ data: { userId: user.id, tokenHash: hashToken(token), expiresAt, mfaAt: mfa ? now : null, lastSeenAt: now } });
+    // The oldest sessions beyond the newest few end, so a lost or forgotten device does not stay signed in for ever.
+    const kept = await tx.authSession.findMany({ where: { userId: user.id }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: sessionsPerUser, select: { id: true } });
+    await tx.authSession.deleteMany({ where: { userId: user.id, id: { notIn: kept.map(row => row.id) } } });
     await tx.auditLog.create({ data: { actorId: user.id, action, entityKind: 'User', entityId: user.id } });
     return { accessToken: token, tokenType: 'Bearer', expiresAt, ...(mfaRequired(user.role) && !mfa ? { mfaEnrollmentRequired: true } : {}) };
   }
@@ -100,7 +108,14 @@ export class IdentityService {
   async authenticate(header: string | string[] | undefined) {
     if (typeof header !== 'string' || !/^Bearer [A-Za-z0-9_-]{43}$/.test(header)) throw new UnauthorizedException();
     const session = await this.db.authSession.findUnique({ where: { tokenHash: hashToken(header.slice(7)) }, include: { user: { select: { ...principalSelect, isActive: true } } } });
-    if (!session || session.expiresAt <= new Date() || !session.user.isActive) throw new UnauthorizedException();
+    const now = Date.now();
+    if (!session || session.expiresAt.getTime() <= now || !session.user.isActive) throw new UnauthorizedException();
+    if (isStaff(session.user.role) && session.lastSeenAt.getTime() <= now - staffIdleMinutes * 60_000) {
+      await this.db.authSession.deleteMany({ where: { id: session.id } });
+      throw new UnauthorizedException('Signed out after 30 minutes without activity');
+    }
+    // One write a minute at most per session, not one per request.
+    if (session.lastSeenAt.getTime() <= now - 60_000) await this.db.authSession.updateMany({ where: { id: session.id }, data: { lastSeenAt: new Date(now) } });
     const { isActive: _, ...principal } = session.user;
     return { principal, sessionId: session.id, firstStepOnly: mfaRequired(principal.role) && !session.mfaAt };
   }

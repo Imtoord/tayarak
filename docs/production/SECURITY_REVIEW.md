@@ -210,6 +210,13 @@ Fix: Dependabot, CodeQL, gitleaks or secret scanning, `pnpm audit --audit-level=
 - Staff: add an idle timeout.
 - Apps: a short access token plus a rotated refresh token in Android Keystore-backed storage, so a Rider is not logged out mid-delivery when Android kills the app.
 
+**Status (roadmap F5d, server part): partly fixed.** Migration `20261207001000_session_limits`.
+- Staff sessions end after 30 minutes without a request.
+- Each account keeps its 5 newest sessions.
+- Any sign-in removes expired sessions of every account, so purging no longer depends on the dispatch worker.
+
+Still open: the short access token with a rotated refresh token in Keystore-backed storage. It needs the apps, and comes in its own pull request.
+
 **SEC-15. Password hashing can be used to exhaust CPU and memory.** CONFIRMED parameters (32 MB per hash); impact is an ASSUMPTION.
 - Many parallel logins from different IPs can fill the four libuv threads and stall all sign-ins.
 

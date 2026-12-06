@@ -645,7 +645,10 @@ model AuthSession {
   expiresAt DateTime @db.Timestamptz(3)
   mfaAt DateTime? @db.Timestamptz(3)
   createdAt DateTime @default(now()) @db.Timestamptz(3)
+  // Last request on this session, kept to the minute. Staff sessions end after 30 minutes without one (roadmap F5d).
+  lastSeenAt DateTime @default(now()) @db.Timestamptz(3)
   @@index([userId, expiresAt])
+  @@index([expiresAt])
 }
 
 enum IdentityPurpose {
