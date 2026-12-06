@@ -13,6 +13,8 @@ import { emitOrderNotice } from './order-notices';
 import { assertOwnedSandboxCheckout, checkoutBranches, checkoutChoices, checkoutFundingOptions, checkoutReviewVersion, matchCheckoutChoices, sandboxQuoteDestination, sandboxQuoteId } from './sandbox-checkout';
 import { fundingTermsVersion } from '../finance/funding-terms';
 import { assertLiveRegion } from '../cod/live-config';
+import { CartGoods, claimPromotion, codeAttempts, promotionSnapshot, recordRedemption, releasePromotion } from '../promotions/promotions';
+import { promotionsApproved } from '../promotions/gate';
 
 const orderView = { id: true, status: true, version: true, isSandbox: true, regionId: true, currency: true, productsTotalPiasters: true,
   vendorOrders: { select: { id: true, branchId: true, status: true, version: true, itemTotalPiasters: true,
@@ -62,7 +64,12 @@ export class OrdersService {
       const open = await this.db.order.count({ where: { customerId: user.id, isSandbox: false, status: { notIn: ['DELIVERED', 'CANCELLED'] } } });
       if (open >= rules.maxOpenOrders) throw new ConflictException('Finish your open orders first');
     } else if (process.env.NODE_ENV !== 'test' || process.env.PHASE2_TEST_CHECKOUT !== 'true' || !testDatabase) throw new ServiceUnavailableException('Live checkout remains blocked pending verified routing and operational safeguards');
-    const input = object(body, live ? ['cartVersion', 'quoteId'] : funded ? ['cartVersion','quoteId','reviewVersion','termsVersion','consent','branches'] : ['cartVersion', 'destinationText', 'destinationLat', 'destinationLng','quoteId']);
+    const input = object(body, [...(live ? ['cartVersion', 'quoteId'] : funded ? ['cartVersion','quoteId','reviewVersion','termsVersion','consent','branches'] : ['cartVersion', 'destinationText', 'destinationLat', 'destinationLng','quoteId']), 'promotionCode']);
+    // One promotion per order (no stacking until owner decision D12). Real orders refuse codes until D12 is approved.
+    if (input.promotionCode !== undefined && (typeof input.promotionCode !== 'string' || !input.promotionCode.trim() || input.promotionCode.length > 64)) throw new BadRequestException('Invalid promotionCode');
+    const promotionCode = input.promotionCode as string | undefined;
+    if (promotionCode !== undefined && live && !promotionsApproved()) throw new ConflictException('Promotions are not enabled for real orders');
+    if (promotionCode !== undefined) await codeAttempts.hit(this.db, user.id);
     if (live && (typeof input.quoteId !== 'string')) throw new BadRequestException('A delivery price (quoteId) is required');
     if (funded) sandboxQuoteId(input.quoteId);
     if (input.quoteId !== undefined && (typeof input.quoteId !== 'string' || !/^[a-z0-9]{20,40}$/.test(input.quoteId))) throw new BadRequestException('Invalid quoteId');
@@ -100,8 +107,15 @@ export class OrdersService {
       const grandTotal = bound ? checkedMoney(total + bound.quote.feePiasters) : null;
       if (live && (!bound || bound.quote.isMock || total !== bound.quote.productsPiasters)) throw new ConflictException('A current real delivery price is required; requote');
       if (live && grandTotal! > rules!.maxOrderPiasters) throw new ConflictException('Order total is above the cash-on-delivery limit');
+      // The discount is its own amount: goods, shop totals, fee and commission stay exactly as quoted.
+      if (promotionCode !== undefined && live && !promotionsApproved()) throw new ConflictException('Promotions are not enabled for real orders');
+      const goodsByBranch: CartGoods = { total, byBranch: new Map([...groups].map(([branchId, group]) => [branchId, group.itemTotalPiasters as number])) };
+      const claim = promotionCode === undefined ? null : await claimPromotion(tx, user.id, cart.regionId, promotionCode, goodsByBranch, bound?.quote.feePiasters ?? 0, new Date());
       const idempotencyKey = createHash('sha256').update(`${user.id}:${key}`).digest('hex');
-      const order = await tx.order.create({ data: { ...destination, ...(bound ? { quoteId: bound.quote.id, deliveryBy: new Date(bound.snapshot.deliveryBy), locationConsentAt: new Date(bound.snapshot.consentAt), chosenVehicleType: bound.quote.vehicleType, routeMeters: bound.quote.routeMeters, pricingRuleVersion: bound.quote.tariffVersion, deliveryFeePiasters: bound.quote.feePiasters, commissionBpsSnapshot: bound.quote.commissionBps, commissionPiasters: bound.quote.commissionPiasters } : {}), customerId: user.id, regionId: cart.regionId, status: 'PENDING_CONFIRMATION', isSandbox: !live, productsTotalPiasters: total, idempotencyKey, vendorOrders: { create: [...groups.values()] } }, select: orderView });
+      const order = await tx.order.create({ data: { ...destination, ...promotionSnapshot(claim), ...(bound ? { quoteId: bound.quote.id, deliveryBy: new Date(bound.snapshot.deliveryBy), locationConsentAt: new Date(bound.snapshot.consentAt), chosenVehicleType: bound.quote.vehicleType, routeMeters: bound.quote.routeMeters, pricingRuleVersion: bound.quote.tariffVersion, deliveryFeePiasters: bound.quote.feePiasters, commissionBpsSnapshot: bound.quote.commissionBps, commissionPiasters: bound.quote.commissionPiasters } : {}), customerId: user.id, regionId: cart.regionId, status: 'PENDING_CONFIRMATION', isSandbox: !live, productsTotalPiasters: total, idempotencyKey, vendorOrders: { create: [...groups.values()] } }, select: orderView });
+      if (claim) await recordRedemption(tx, claim, order.id, user.id, !live);
+      const discount = claim ? claim.discount.goodsDiscountPiasters + claim.discount.deliveryDiscountPiasters : 0;
+      const promotion = claim ? { code: claim.promotion.code, kind: claim.promotion.kind, ...claim.discount, discountPiasters: discount, payablePiasters: checkedMoney((grandTotal ?? total) - discount), rounding: 'FLOOR' } : null;
       const fundingConsents = [];
       if (choices) for (const vendor of order.vendorOrders) {
         const choice = choices.find(c => c.branchId === vendor.branchId)!;
@@ -119,12 +133,13 @@ export class OrdersService {
       await tx.cartItem.deleteMany({ where: { cartId: cart.id } });
       const consumed = await tx.cart.updateMany({ where: { id: cart.id, version: cartVersion }, data: { version: { increment: 1 } } });
       if (consumed.count !== 1) throw new ConflictException('Cart already consumed');
-      await tx.auditLog.create({ data: { actorId: user.id, action: live ? 'LIVE_ORDER_CREATED' : 'SANDBOX_ORDER_CREATED', entityKind: 'Order', entityId: order.id, detailJson: { cartId: cart.id, cartVersion, productsTotalPiasters: total } } });
+      await tx.auditLog.create({ data: { actorId: user.id, action: live ? 'LIVE_ORDER_CREATED' : 'SANDBOX_ORDER_CREATED', entityKind: 'Order', entityId: order.id, detailJson: { cartId: cart.id, cartVersion, productsTotalPiasters: total, ...(claim ? { promotionCode: claim.promotion.code, discountPiasters: discount } : {}) } } });
       await emitOrderNotice(tx, order.id, 'ORDER_CREATED', `created:${order.id}`);
       return { ...order, deliveryQuote: funded ? { id: bound!.quote.id, vehicleType: bound!.quote.vehicleType, currency: 'EGP', productsTotalPiasters: total, deliveryFeePiasters: bound!.quote.feePiasters, grandTotalPiasters: grandTotal } : null,
         ...(live ? { paymentMethod: 'CASH_ON_DELIVERY', grandTotalPiasters: grandTotal, deliveryFeePiasters: bound!.quote.feePiasters } : {}),
+        ...(promotion ? { promotion } : {}),
         ...(funded ? { sandboxOrderCreated: true, realCheckoutEnabled: false, providerRequestSent: false, verifiedFunds: false, reviewVersion: checkoutReviewVersion, termsVersion: fundingTermsVersion, fundingConsents } : {}), finalCheckoutAvailable: false };
-    }, { turn: goods.map(row => row.productId) });
+    }, { turn: [...goods.map(row => row.productId), ...(promotionCode === undefined ? [] : [`promotion:${promotionCode.trim().toUpperCase()}`])] });
     // A historical commit/replay is evidence, never renewed read authority.
     if (funded) await assertOwnedSandboxCheckout(this.db);
     await currentCustomer(this.db, user);
@@ -252,6 +267,8 @@ export async function refuseVendorOrder(tx: Prisma.TransactionClient, user: Prin
 /** Ends a real order's dispatch: the assignment stops, its stops leave the Rider's route, and the job is closed. */
 export async function closeLiveOrder(tx: Prisma.TransactionClient, orderId: string, status: OrderStatus) {
   await tx.order.update({ where: { id: orderId }, data: { status, version: { increment: 1 } } });
+  // A whole-order cancellation gives the promotion's use back, once (a partial refusal or return keeps it).
+  if (status === 'CANCELLED') await releasePromotion(tx, orderId, null, 'ORDER_CANCELLED');
   const assignment = await tx.dispatchAssignment.findUnique({ where: { orderId }, include: { route: true } });
   if (assignment?.active) {
     await tx.dispatchAssignment.update({ where: { orderId }, data: { active: false } });

@@ -10,6 +10,7 @@ import { assertSandboxFinance } from '../finance/gate';
 import { emitOrderNotice } from '../commerce/order-notices';
 import { Plan, RoadRouting } from '../logistics/routing';
 import { releaseMasterFromRoute } from './release-route';
+import { releasePromotion } from '../promotions/promotions';
 
 type Db = Prisma.TransactionClient;
 export type RecoveryActor = Principal & Readonly<{ sessionId: string }>;
@@ -259,7 +260,11 @@ export class RecoveryService {
     const request = await tx.cancellationRequest.findFirst({ where: { orderId, status: 'PROCESSING' } });
     if (!request || await tx.sandboxReturnCase.count({ where: { orderId, NOT: { events: { some: { state: { startsWith: 'CLOSED_' } } } } } })) return;
     const order = await tx.order.findUniqueOrThrow({ where: { id: orderId }, select: { status: true } });
-    if (order.status === 'CANCELLATION_REQUESTED') await tx.order.update({ where: { id: orderId }, data: { status: 'CANCELLED', version: { increment: 1 } } });
+    if (order.status === 'CANCELLATION_REQUESTED') {
+      await tx.order.update({ where: { id: orderId }, data: { status: 'CANCELLED', version: { increment: 1 } } });
+      // The whole order is cancelled: its promotion use is released, exactly once.
+      await releasePromotion(tx, orderId, null, 'ORDER_CANCELLED');
+    }
     await tx.cancellationRequest.update({ where: { id: request.id }, data: { status: 'RESOLVED', activeOrderId: null, resolvedAt: new Date() } });
     await tx.auditLog.create({ data: { actorId: null, action: 'SANDBOX_CANCELLATION_RESOLVED', entityKind: 'CancellationRequest', entityId: request.id, detailJson: { orderId, financialMovement: false } } });
   }

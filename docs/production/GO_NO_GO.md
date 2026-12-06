@@ -14,6 +14,7 @@ The owner signs the decision. "Built" in the repository is not the same as "veri
 | D6 | Android application IDs, upload key, Play account | ANDROID_RELEASE.md |
 | D7 | Retention periods, legal texts | `RETENTION_*`, PRIVACY.md |
 | D9 | Push notifications now or later | — (polling every 15 s while the app is open) |
+| D12 | Who funds a discount; how it is booked against goods, delivery fee and commission; stacking; partial refunds | `PROMOTIONS_ACCOUNTING_APPROVED`, PROMOTIONS.md |
 
 ## Must be true before the first real order
 

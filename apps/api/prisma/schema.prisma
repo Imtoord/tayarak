@@ -129,6 +129,7 @@ enum LedgerEntryKind {
 }
 
 model Region {
+ promotions Promotion[]
  sandboxSettlements SandboxSettlement[]
  returnPolicies SandboxReturnPolicy[]
  returnCases SandboxReturnCase[]
@@ -150,6 +151,13 @@ model Region {
 }
 
 model User {
+ promotionsCreated Promotion[] @relation("PromotionCreator")
+ promotionsEdited Promotion[] @relation("PromotionEditor")
+ promotionsActivated Promotion[] @relation("PromotionActivator")
+ promotionsAnswered Promotion[] @relation("PromotionMerchantAnswer")
+ promotionUsage PromotionCustomerUsage[]
+ promotionRedemptions PromotionRedemption[]
+ promotionEvents PromotionEvent[]
  cashLedgerReversalsRequested CashLedgerReversalRequest[] @relation("ReversalRequester")
  cashLedgerReversalsDecided CashLedgerReversalRequest[] @relation("ReversalDecider")
  cashLedgerEntriesAsCustomer CashLedgerEntry[] @relation("CashLedgerCustomer")
@@ -296,6 +304,7 @@ model Vendor {
 }
 
 model VendorBranch {
+ promotions Promotion[]
  cashLedgerEntries CashLedgerEntry[]
  returnCases SandboxReturnCase[]
   custodyEvents SandboxCustodyEvent[]
@@ -421,6 +430,14 @@ model PricingRule {
 }
 
 model Order {
+ /// The promotion this order used, copied when it was placed (F10.6). Discounts never change the goods principal,
+ /// the shop totals or the delivery fee; they are kept apart. See docs/production/PROMOTIONS.md.
+ promotionCode String?
+ promotionKind PromotionKind?
+ promotionFunding PromotionFunding?
+ goodsDiscountPiasters Int @default(0)
+ deliveryDiscountPiasters Int @default(0)
+ promotionRedemption PromotionRedemption?
  cashLedgerEntries CashLedgerEntry[]
  settlementLine SandboxSettlementLine?
  cancellationRelease SandboxCancellationRelease?
@@ -1666,4 +1683,139 @@ model ClientErrorReport {
   createdAt DateTime @default(now()) @db.Timestamptz(3)
   @@index([createdAt])
   @@index([app, createdAt])
+}
+
+// Coupons and promotions (directive F10.6, F11, F13.12). Real cash-on-delivery orders may not use one until owner
+// decision D12 settles who funds a discount and how it is booked (docs/production/PROMOTIONS.md).
+enum PromotionKind {
+  FIXED_GOODS
+  PERCENT_GOODS
+  DELIVERY_FEE
+}
+
+enum PromotionFunding {
+  PLATFORM
+  MERCHANT
+}
+
+enum PromotionStatus {
+  DRAFT
+  ACTIVE
+  PAUSED
+  ENDED
+}
+
+enum PromotionMerchantAnswer {
+  ACCEPTED
+  DECLINED
+}
+
+enum PromotionEventKind {
+  CREATED
+  EDITED
+  MERCHANT_ACCEPTED
+  MERCHANT_DECLINED
+  ACTIVATED
+  PAUSED
+  ENDED
+  REDEEMED
+  RELEASED
+}
+
+/// One code in one region. The definition changes only while DRAFT (a database trigger refuses the rest); the counters
+/// move with each redemption and release. A second staff member activates it; a shop accepts a promotion it funds.
+model Promotion {
+  id                   String                   @id @default(cuid())
+  regionId             String
+  region               Region                   @relation(fields: [regionId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  /// Upper case; unique in its region.
+  code                 String
+  branchId             String?
+  branch               VendorBranch?            @relation(fields: [branchId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  kind                 PromotionKind
+  amountPiasters       Int?
+  percentBps           Int?
+  maxDiscountPiasters  Int?
+  minGoodsPiasters     Int                      @default(0)
+  startsAt             DateTime                 @db.Timestamptz(3)
+  endsAt               DateTime                 @db.Timestamptz(3)
+  perCustomerLimit     Int
+  totalLimit           Int
+  funding              PromotionFunding
+  budgetPiasters       Int?
+  status               PromotionStatus          @default(DRAFT)
+  version              Int                      @default(0)
+  redeemedCount        Int                      @default(0)
+  spentPiasters        Int                      @default(0)
+  createdById          String
+  createdBy            User                     @relation("PromotionCreator", fields: [createdById], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  updatedById          String
+  updatedBy            User                     @relation("PromotionEditor", fields: [updatedById], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  merchantAnswer       PromotionMerchantAnswer?
+  merchantAnsweredById String?
+  merchantAnsweredBy   User?                    @relation("PromotionMerchantAnswer", fields: [merchantAnsweredById], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  merchantAnsweredAt   DateTime?                @db.Timestamptz(3)
+  activatedById        String?
+  activatedBy          User?                    @relation("PromotionActivator", fields: [activatedById], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  activatedAt          DateTime?                @db.Timestamptz(3)
+  createdAt            DateTime                 @default(now()) @db.Timestamptz(3)
+  updatedAt            DateTime                 @updatedAt @db.Timestamptz(3)
+  usage                PromotionCustomerUsage[]
+  redemptions          PromotionRedemption[]
+  events               PromotionEvent[]
+
+  @@unique([regionId, code])
+  @@index([branchId])
+}
+
+/// How many live (not released) redemptions one customer holds on one promotion.
+model PromotionCustomerUsage {
+  promotionId String
+  promotion   Promotion @relation(fields: [promotionId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  customerId  String
+  customer    User      @relation(fields: [customerId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  count       Int       @default(0)
+
+  @@id([promotionId, customerId])
+}
+
+/// One per order. A whole-order cancellation releases it once; only the release columns ever change.
+model PromotionRedemption {
+  id                       String           @id @default(cuid())
+  promotionId              String
+  promotion                Promotion        @relation(fields: [promotionId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  orderId                  String           @unique
+  order                    Order            @relation(fields: [orderId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  customerId               String
+  customer                 User             @relation(fields: [customerId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  code                     String
+  kind                     PromotionKind
+  funding                  PromotionFunding
+  goodsDiscountPiasters    Int
+  deliveryDiscountPiasters Int
+  isSandbox                Boolean
+  createdAt                DateTime         @default(dbgenerated("transaction_timestamp()")) @db.Timestamptz(3)
+  releasedAt               DateTime?        @db.Timestamptz(3)
+  releaseReason            String?
+  events                   PromotionEvent[]
+
+  @@index([promotionId, releasedAt])
+}
+
+/// Append-only history: every staff and shop decision, and each redemption and release (at most one each).
+model PromotionEvent {
+  id               String               @id @default(cuid())
+  promotionId      String
+  promotion        Promotion            @relation(fields: [promotionId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  kind             PromotionEventKind
+  actorId          String?
+  actor            User?                @relation(fields: [actorId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  redemptionId     String?
+  redemption       PromotionRedemption? @relation(fields: [redemptionId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  promotionVersion Int
+  note             String?
+  createdAt        DateTime             @default(dbgenerated("transaction_timestamp()")) @db.Timestamptz(3)
+
+  @@unique([redemptionId, kind])
+  @@index([promotionId, createdAt])
 }

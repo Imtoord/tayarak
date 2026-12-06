@@ -9,7 +9,7 @@
 --   * DELETE only on the tables the code deletes from (sessions, memberships, cart lines, sign-in challenges,
 --     two-step records, saved addresses, unused expired quotes). Nothing else, so a bug or a stolen login cannot
 --     erase orders, money, custody or audit records.
---   * No UPDATE on the append-only evidence and cash ledger tables.
+--   * No UPDATE on the append-only evidence, cash ledger and promotion history tables.
 --   * Only SELECT on the retired placeholder tables (MerchantPayment, RiderSettlement, ...).
 --   * Never TRUNCATE, TRIGGER or REFERENCES, and nothing on Prisma's migration history.
 -- apps/api/test/db-roles.test.mjs checks every table against these rules.
@@ -30,7 +30,7 @@ DECLARE
   app text := coalesce(nullif(current_setting('tayarak.app_role', true), ''), 'tayarak_app');
   s text := current_schema();
   deletable text[] := ARRAY['AttemptCounter', 'AuthSession', 'ClientErrorReport', 'BranchMembership', 'CartItem', 'CustomerAddress', 'DeliveryQuote', 'IdentityChallenge', 'MfaRecoveryCode', 'RegionMembership', 'UserMfa'];
-  append_only text[] := ARRAY['AuditLog', 'CashLedgerAcknowledgement', 'CashLedgerEntry', 'DispatchEvent', 'MutationReceipt'];
+  append_only text[] := ARRAY['AuditLog', 'CashLedgerAcknowledgement', 'CashLedgerEntry', 'DispatchEvent', 'MutationReceipt', 'PromotionEvent'];
   -- Early placeholders that no code writes; replaced by the cash ledger (docs/production/LEDGER.md). Read-only until removed.
   retired text[] := ARRAY['MerchantPayment', 'RefundRecord', 'ReturnCase', 'RiderLedgerEntry', 'RiderSettlement'];
   name text;
