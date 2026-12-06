@@ -7,11 +7,17 @@ import 'package:tayarak_api/chat_screen.dart';
 import 'package:tayarak_api/rider_custody_screen.dart';
 import 'package:tayarak_api/returns_screen.dart';
 import 'package:tayarak_api/support_screen.dart';
+import 'package:tayarak_api/live_screen.dart';
 import 'package:tayarak_api/settlements_screen.dart';
 import 'package:tayarak_api/ui.dart';
 
 import 'dart:async';
 
+import 'package:url_launcher/url_launcher.dart';
+
+import 'device_position.dart';
+import 'legal_links.dart';
+import 'map_tiles.dart';
 import 'main.dart' show RiderDemo;
 
 import 'package:material_ui/material_ui.dart';
@@ -57,6 +63,7 @@ class _ConnectedRiderState extends State<ConnectedRider>
       api.identity?.id == readerActor &&
       api.sessionRevision == readerRevision;
   void clearPrivate({bool sessionChanged = false}) {
+    if (sessionChanged) unawaited(device.stop());
     rider = null;
     route = null;
     routeProblem = null;
@@ -97,6 +104,7 @@ class _ConnectedRiderState extends State<ConnectedRider>
 
   @override
   void dispose() {
+    unawaited(device.stop());
     timer?.cancel();
     clearPrivate(sessionChanged: true);
     WidgetsBinding.instance.removeObserver(this);
@@ -382,6 +390,7 @@ class _ConnectedRiderState extends State<ConnectedRider>
         tone: Tone.warning,
       ),
     summary(),
+    ?resumeSharing(),
     if (rider?.offers.isNotEmpty == true) ...[
       heading('العروض المتاحة'),
       ...rider!.offers.map(offerCard),
@@ -399,6 +408,13 @@ class _ConnectedRiderState extends State<ConnectedRider>
   ];
 
   List<Widget> money() => [
+    ...legalLinks(),
+    LinkTile(
+      icon: Icons.local_atm_outlined,
+      title: 'الطلبات الحقيقية',
+      subtitle: 'ادفع للمحل، وحصّل من العميل، وشوف عمولتك',
+      onTap: busy ? null : () => open(() => RiderLiveScreen(api: api)),
+    ),
     LinkTile(
       icon: Icons.payments_outlined,
       title: 'حسابي مع طيارك',
@@ -508,12 +524,37 @@ class _ConnectedRiderState extends State<ConnectedRider>
         return;
       }
       return perform(() async {
+        await device.stop();
         await api.stopTracking(mutationKey());
         await read();
       });
     }
     if (!widget.simulatePosition) {
-      setState(() => error = 'تحديد الموقع الحقيقي لسه مش مفعّل في النسخة دي.');
+      // Prominent disclosure before Android's own permission prompt (Google Play policy).
+      if (!await agree(
+        'نشارك موقعك وانت بتستقبل عروض؟',
+        'علشان نرشّحلك الطلبات القريبة ونحسب الطريق، طيارك هياخد موقع موبايلك الدقيق طول ما الاستقبال شغّال بس، '
+            'وهتشوف إشعار طول الوقت ده. أول ما تقفل الاستقبال أو تخرج من حسابك، بنبطّل ناخد الموقع. '
+            'مش بناخد موقعك وانت قافل الاستقبال، ولا بنبيعه لحد.',
+        'موافق، اتصل',
+      )) {
+        return;
+      }
+      await perform(() async {
+        await api.goOnline(mutationKey());
+        String? problem;
+        try {
+          problem = await device.start();
+        } on Object {
+          problem = 'مش قادرين نوصل لموقع الموبايل. جرّب تاني.';
+        }
+        if (problem != null) {
+          // Never online on the service without a position from this phone.
+          await api.stopTracking(mutationKey());
+          throw ApiException(0, problem);
+        }
+        await read();
+      });
       return;
     }
     if (!await agree(
@@ -529,6 +570,16 @@ class _ConnectedRiderState extends State<ConnectedRider>
       await read();
     });
   }
+
+  /// A real build's position: Android GPS, only while online (roadmap F4c).
+  late final DevicePosition device = DevicePosition((lat, lng) async {
+    if (!api.authenticated || rider?.online != true) {
+      await device.stop();
+      return;
+    }
+    await api.sendPosition(Coordinate(lat, lng));
+    positionSent = DateTime.now();
+  });
 
   /// In the demo the Rider "stands" at the last stop they finished.
   Coordinate position = Coordinate(27, 31);
@@ -547,6 +598,29 @@ class _ConnectedRiderState extends State<ConnectedRider>
       },
     ),
   );
+
+  /// Online on the service but not sharing a position here (for example after Android closed the app).
+  Widget? resumeSharing() {
+    if (widget.simulatePosition ||
+        rider?.online != true ||
+        device.running ||
+        !DevicePosition.supported) {
+      return null;
+    }
+    return Notice(
+      'الاستقبال شغّال بس موقعك مش بيتبعت، فمش هتجيلك عروض.',
+      tone: Tone.warning,
+      action: TextButton(
+        onPressed: busy
+            ? null
+            : () => perform(() async {
+                final problem = await device.start();
+                if (problem != null) throw ApiException(0, problem);
+              }),
+        child: const Text('ابعت موقعي'),
+      ),
+    );
+  }
 
   Widget summary() {
     final online = rider?.online == true, count = rider?.activeOrders ?? 0;
@@ -740,6 +814,19 @@ class _ConnectedRiderState extends State<ConnectedRider>
     );
   }
 
+  /// Roadmap F4f, off unless the build allows it (owner privacy decision): the stop's coordinates leave the app and
+  /// go to whatever maps app the Rider has, so it is never automatic, and only the stop's point is sent.
+  static const openInMapsAllowed = bool.fromEnvironment('ALLOW_OPEN_IN_MAPS');
+  Future<void> openInMaps(Coordinate p, String? label) async {
+    final at =
+        '${p.latitude.toStringAsFixed(6)},${p.longitude.toStringAsFixed(6)}';
+    final uri = Uri.parse('geo:$at?q=$at');
+    if (!await launchUrl(uri, mode: LaunchMode.externalApplication) &&
+        mounted) {
+      setState(() => error = 'مفيش تطبيق خرايط على الموبايل.');
+    }
+  }
+
   /// The next action comes first; the map and later stops support it.
   List<Widget> trip() {
     final stops = route!.stops, next = stops.firstOrNull;
@@ -807,6 +894,12 @@ class _ConnectedRiderState extends State<ConnectedRider>
                 ],
               ),
               const SizedBox(height: 12),
+              if (openInMapsAllowed)
+                OutlinedButton.icon(
+                  onPressed: () => openInMaps(next.point, next.title),
+                  icon: const Icon(Icons.directions_outlined),
+                  label: const Text('افتح الطريق في تطبيق الخرايط'),
+                ),
               if (!pickup)
                 DeliveryEntry(
                   api: api,
@@ -882,6 +975,7 @@ class _ConnectedRiderState extends State<ConnectedRider>
                   color: Color(0xFFF0EEE5),
                   child: SizedBox.expand(),
                 ),
+                ...basemap(),
                 if (route!.geometry.isNotEmpty)
                   PolylineLayer(
                     polylines: [
@@ -935,19 +1029,20 @@ class _ConnectedRiderState extends State<ConnectedRider>
                       ),
                   ],
                 ),
-                const Positioned(
-                  left: 8,
-                  bottom: 8,
-                  right: 8,
-                  child: Text(
-                    'الخريطة من غير شوارع في النسخة التجريبية',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      fontSize: 11,
-                      backgroundColor: Colors.white,
+                if (!basemapEnabled)
+                  const Positioned(
+                    left: 8,
+                    bottom: 8,
+                    right: 8,
+                    child: Text(
+                      'الخريطة من غير شوارع لحد ما خادم الخرايط يتفعّل',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontSize: 11,
+                        backgroundColor: Colors.white,
+                      ),
                     ),
                   ),
-                ),
               ],
             ),
           ),

@@ -20,6 +20,7 @@ const screens = [
   { href: '/finance', label: 'المراجعة المحاسبية', icon: 'ledger', roles: [...staff, 'FINANCE'] },
   { href: '/finance/payments', label: 'تأكيد المدفوعات', icon: 'shield', roles: [...staff, 'FINANCE'] },
   { href: '/finance/settlements', label: 'تسويات المندوبين', icon: 'settle', roles: [...staff, 'FINANCE'] },
+  { href: '/finance/live', label: 'عمولات الطلبات الحقيقية', icon: 'ledger', roles: [...staff, 'FINANCE'] },
   { href: '/regions', label: 'المناطق', icon: 'dispatch', roles: ['SUPER_ADMIN'] },
   { href: '/accounts', label: 'الحسابات', icon: 'people', roles: staff },
   { href: '/riders', label: 'المندوبين', icon: 'rider', roles: staff },

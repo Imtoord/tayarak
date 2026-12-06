@@ -2,6 +2,8 @@ import { isIP } from 'node:net';
 import { clientOrigins } from './client-origins';
 import { logLevels } from './logger';
 import { databaseUrl } from './database/url';
+import { liveCodProblems } from './cod/live-config';
+import { osrmProblems } from './logistics/osrm';
 
 /**
  * Startup configuration, read once in main.ts before Nest starts.
@@ -109,13 +111,14 @@ export function loadConfig(env: Env = process.env): ApiConfig {
     if (sandbox.length) problems.push(`sandbox settings must be off outside NODE_ENV=test: ${sandbox.join(', ')}`);
     if (databaseName.endsWith('_test')) problems.push('DATABASE_URL names a _test database; those are for NODE_ENV=test only');
     const routes = env.ROUTES_PROVIDER?.trim();
-    if (routes && !['disabled', 'graphhopper'].includes(routes)) problems.push('ROUTES_PROVIDER must be disabled or graphhopper');
+    if (routes && !['disabled', 'graphhopper', 'osrm'].includes(routes)) problems.push('ROUTES_PROVIDER must be disabled, graphhopper or osrm');
+    problems.push(...osrmProblems(env));
   }
 
   const mfa = staffMfaRequired(env);
   if (production(environment) && env.IDENTITY_STAFF_MFA_REQUIRED?.trim().toLowerCase() === 'false')
     problems.push('IDENTITY_STAFF_MFA_REQUIRED=false is allowed only in development and test');
-  if (mfa && !/^[a-f0-9]{64}$/.test(env.IDENTITY_MFA_KEY ?? ''))
+  if ((mfa || env.SHOP_MFA_REQUIRED === 'true') && !/^[a-f0-9]{64}$/.test(env.IDENTITY_MFA_KEY ?? ''))
     problems.push('IDENTITY_MFA_KEY must be 64 lowercase hex characters (32 random bytes) while staff two-step sign-in is required');
 
   let origins: string[] = [];
@@ -136,6 +139,7 @@ export function loadConfig(env: Env = process.env): ApiConfig {
     problems.push('TRUST_PROXY must be loopback, a hop count from 1 to 5, or a list of proxy addresses or ranges (IPv4 /8 or narrower, IPv6 /32 or narrower)');
   }
 
+  problems.push(...liveCodProblems(env));
   if (databaseName) try { databaseUrl(env); } catch (error) { problems.push((error as Error).message); }
 
   const logLevel = (env.LOG_LEVEL?.trim() || 'log') as ApiConfig['logLevel'];

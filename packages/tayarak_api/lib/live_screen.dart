@@ -1,0 +1,564 @@
+/// Real cash-on-delivery screens (roadmap F3i). They appear only where the service has opened real orders.
+library;
+
+import 'package:material_ui/material_ui.dart';
+
+import 'tayarak_api.dart';
+import 'ui.dart';
+
+mixin _LiveWork<T extends StatefulWidget> on State<T> {
+  bool busy = false;
+  String? error;
+
+  /// One key per pending action: a retry after an unknown result is the same request, never a second payment.
+  final Map<String, String> _keys = {};
+  String keyFor(String action) => _keys[action] ??= mutationKey();
+  void done(String action) => _keys.remove(action);
+
+  Future<void> work(Future<void> Function() action) async {
+    if (!mounted || busy) return;
+    setState(() {
+      busy = true;
+      error = null;
+    });
+    try {
+      await action();
+    } on ApiException catch (e) {
+      if (mounted) setState(() => error = e.message);
+    } catch (_) {
+      if (mounted) setState(() => error = 'حصلت مشكلة. جرّب تاني.');
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  List<Widget> notices() => [
+    if (busy) const LinearProgressIndicator(semanticsLabel: 'جاري التحديث'),
+    if (error != null) Notice(error!),
+  ];
+}
+
+Future<String?> _ask(BuildContext context, String title, String hint) {
+  final field = TextEditingController();
+  return showDialog<String>(
+    context: context,
+    builder: (context) => AlertDialog(
+      title: Text(title),
+      content: TextField(
+        controller: field,
+        autofocus: true,
+        maxLength: 500,
+        decoration: InputDecoration(hintText: hint),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('رجوع'),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.pop(context, field.text.trim()),
+          child: const Text('إرسال'),
+        ),
+      ],
+    ),
+  );
+}
+
+Future<bool> _sure(BuildContext context, String title, String body) async =>
+    await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(title),
+        content: Text(body),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('لأ'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('أيوه'),
+          ),
+        ],
+      ),
+    ) ==
+    true;
+
+/// The Rider's real orders: pay each shop, collect the cash, and get refunds back on a cancellation.
+class RiderLiveScreen extends StatefulWidget {
+  const RiderLiveScreen({super.key, required this.api});
+  final TayarakApi api;
+  @override
+  State<RiderLiveScreen> createState() => _RiderLiveScreenState();
+}
+
+class _RiderLiveScreenState extends State<RiderLiveScreen> with _LiveWork {
+  List<LiveRiderOrder>? orders;
+  LiveStatement? statement;
+
+  @override
+  void initState() {
+    super.initState();
+    load();
+  }
+
+  Future<void> load() => work(() async {
+    final rows = await widget.api.liveRiderOrders();
+    LiveStatement? week;
+    try {
+      week = await widget.api.liveStatement();
+    } on ApiException {
+      week = null;
+    }
+    if (mounted) {
+      setState(() {
+        orders = rows;
+        statement = week;
+      });
+    }
+  });
+
+  Widget shop(LiveRiderOrder order, LiveShop s) {
+    final paid = order.paymentFor(s.id), refund = order.refundFor(s.id);
+    final cancelling = order.status == 'CANCELLATION_REQUESTED';
+    final answer = paid?.answer;
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    s.name,
+                    style: const TextStyle(fontWeight: FontWeight.w800),
+                  ),
+                ),
+                StatusChip(
+                  liveShopStatusLabels[s.status] ?? s.status,
+                  tone: s.status == 'PICKED_UP' ? Tone.success : Tone.info,
+                ),
+              ],
+            ),
+            if (s.address.isNotEmpty) Text(s.address),
+            Text('قيمة البضاعة ${egp(s.goodsPiasters)}'),
+            if (paid == null && s.status == 'READY' && !cancelling)
+              FilledButton(
+                onPressed: busy
+                    ? null
+                    : () async {
+                        if (!await _sure(
+                          context,
+                          'دفعت ${egp(s.goodsPiasters)} للمحل؟',
+                          'سجّل بس بعد ما تدفع فعلًا. المحل هيأكد إنه استلم.',
+                        )) {
+                          return;
+                        }
+                        await work(() async {
+                          await widget.api.livePayShop(
+                            s.id,
+                            s.goodsPiasters,
+                            key: keyFor('pay:${s.id}'),
+                          );
+                          done('pay:${s.id}');
+                        });
+                        await load();
+                      },
+                child: Text('دفعت للمحل ${egp(s.goodsPiasters)}'),
+              ),
+            if (paid != null && answer == null && !cancelling)
+              const Notice(
+                'مستنيين المحل يأكد إنه استلم الفلوس، وبعدها يسلّمك البضاعة.',
+                tone: Tone.info,
+              ),
+            if (answer == 'DISPUTED')
+              const Notice('المحل اعترض على المبلغ. كلّم الدعم.'),
+            if (cancelling && paid != null && refund == null)
+              FilledButton.tonal(
+                onPressed: busy
+                    ? null
+                    : () async {
+                        await work(() async {
+                          await widget.api.liveShopRefund(
+                            s.id,
+                            key: keyFor('refund:${s.id}'),
+                          );
+                          done('refund:${s.id}');
+                        });
+                        await load();
+                      },
+                child: Text('المحل رجّعلي ${egp(paid.amountPiasters)}'),
+              ),
+            if (cancelling && paid == null)
+              const Text('الطلب اتلغى. متدفعش للمحل ده.'),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget order(LiveRiderOrder o) => Card(
+    color: const Color(0xFFFFFBF8),
+    child: Padding(
+      padding: const EdgeInsets.all(14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              const Expanded(
+                child: Text(
+                  'طلب حقيقي • كاش عند الاستلام',
+                  style: TextStyle(fontWeight: FontWeight.w900, fontSize: 17),
+                ),
+              ),
+              StatusChip(liveStatusLabels[o.status] ?? o.status),
+            ],
+          ),
+          if (o.destination.isNotEmpty) Text('التسليم: ${o.destination}'),
+          const SizedBox(height: 8),
+          for (final s in o.shops) shop(o, s),
+          if (o.readyToDeliver && o.status != 'CANCELLATION_REQUESTED') ...[
+            const SizedBox(height: 8),
+            Text(
+              'حصّل من العميل: بضاعة ${egp(o.goodsToCollect)} + توصيل ${egp(o.feePiasters)} = ${egp(o.goodsToCollect + o.feePiasters)}',
+              style: const TextStyle(fontWeight: FontWeight.w800),
+            ),
+            FilledButton(
+              onPressed: busy
+                  ? null
+                  : () async {
+                      if (!await _sure(
+                        context,
+                        'سلّمت الطلب وحصّلت ${egp(o.goodsToCollect + o.feePiasters)}؟',
+                        'سجّل بس بعد ما العميل يستلم ويدفع فعلًا.',
+                      )) {
+                        return;
+                      }
+                      await work(() async {
+                        await widget.api.liveDeliver(
+                          o.id,
+                          goodsPiasters: o.goodsToCollect,
+                          feePiasters: o.feePiasters,
+                          key: keyFor('deliver:${o.id}'),
+                        );
+                        done('deliver:${o.id}');
+                      });
+                      await load();
+                    },
+              child: const Text('سلّمت وحصّلت الفلوس'),
+            ),
+          ],
+        ],
+      ),
+    ),
+  );
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('الطلبات الحقيقية')),
+    body: PageBody(
+      onRefresh: load,
+      children: [
+        ...notices(),
+        if (statement != null)
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(14),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'حسابك',
+                    style: TextStyle(fontWeight: FontWeight.w800),
+                  ),
+                  Text(
+                    'الكاش اللي معاك من التوصيل: ${egp(statement!.netCash)}',
+                  ),
+                  Text(
+                    'عمولة عليك لطيارك: ${egp(statement!.commissionOutstanding)}',
+                  ),
+                ],
+              ),
+            ),
+          ),
+        if (orders != null && orders!.isEmpty)
+          const EmptyState(
+            icon: Icons.delivery_dining_outlined,
+            title: 'مفيش طلبات حقيقية معاك',
+            message: 'لما تقبل طلب حقيقي هيظهر هنا.',
+          ),
+        for (final o in orders ?? <LiveRiderOrder>[]) order(o),
+      ],
+    ),
+  );
+}
+
+/// The customer's real orders: what they will pay at the door, cancel before pickup, confirm or report a problem.
+class CustomerLiveOrdersScreen extends StatefulWidget {
+  const CustomerLiveOrdersScreen({super.key, required this.api});
+  final TayarakApi api;
+  @override
+  State<CustomerLiveOrdersScreen> createState() =>
+      _CustomerLiveOrdersScreenState();
+}
+
+class _CustomerLiveOrdersScreenState extends State<CustomerLiveOrdersScreen>
+    with _LiveWork {
+  List<LiveCustomerOrder>? orders;
+  final answered = <String>{};
+
+  @override
+  void initState() {
+    super.initState();
+    load();
+  }
+
+  Future<void> load() => work(() async {
+    final rows = await widget.api.liveCustomerOrders();
+    if (mounted) setState(() => orders = rows);
+  });
+
+  Widget card(LiveCustomerOrder o) {
+    final pickedUp = o.shops.any((s) => s.status == 'PICKED_UP');
+    final open = ![
+      'DELIVERED',
+      'CANCELLED',
+      'CANCELLATION_REQUESTED',
+      'DISPUTED',
+    ].contains(o.status);
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    'هتدفع عند الاستلام ${egp(o.toPayPiasters)}',
+                    style: const TextStyle(fontWeight: FontWeight.w900),
+                  ),
+                ),
+                StatusChip(liveStatusLabels[o.status] ?? o.status),
+              ],
+            ),
+            Text('منها توصيل ${egp(o.feePiasters)}'),
+            for (final s in o.shops)
+              Text(
+                '${s.name}: ${egp(s.goodsPiasters)} • ${liveShopStatusLabels[s.status] ?? s.status}',
+              ),
+            if (open && !pickedUp)
+              TextButton(
+                onPressed: busy
+                    ? null
+                    : () async {
+                        final reason = await _ask(
+                          context,
+                          'إلغاء الطلب',
+                          'ليه عايز تلغي؟',
+                        );
+                        if (reason == null || reason.isEmpty) return;
+                        await work(() async {
+                          await widget.api.liveCancel(
+                            o.id,
+                            reason: reason,
+                            key: keyFor('cancel:${o.id}'),
+                          );
+                          done('cancel:${o.id}');
+                        });
+                        await load();
+                      },
+                child: const Text('إلغاء الطلب'),
+              ),
+            if (o.status == 'DELIVERED' && !answered.contains(o.id))
+              Wrap(
+                spacing: 8,
+                children: [
+                  FilledButton(
+                    onPressed: busy
+                        ? null
+                        : () => work(() async {
+                            await widget.api.liveReceipt(
+                              o.id,
+                              confirmed: true,
+                              key: keyFor('receipt:${o.id}'),
+                            );
+                            done('receipt:${o.id}');
+                            if (mounted) setState(() => answered.add(o.id));
+                          }),
+                    child: const Text('استلمت طلبي كله'),
+                  ),
+                  OutlinedButton(
+                    onPressed: busy
+                        ? null
+                        : () async {
+                            final note = await _ask(
+                              context,
+                              'في مشكلة في الطلب',
+                              'إيه اللي ناقص أو غلط؟',
+                            );
+                            if (note == null || note.isEmpty) return;
+                            await work(() async {
+                              await widget.api.liveReceipt(
+                                o.id,
+                                confirmed: false,
+                                note: note,
+                                key: keyFor('receipt:${o.id}'),
+                              );
+                              done('receipt:${o.id}');
+                            });
+                            await load();
+                          },
+                    child: const Text('في مشكلة'),
+                  ),
+                ],
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('طلباتك')),
+    body: PageBody(
+      onRefresh: load,
+      children: [
+        ...notices(),
+        if (orders != null && orders!.isEmpty)
+          const EmptyState(
+            icon: Icons.receipt_long_outlined,
+            title: 'مفيش طلبات لسه',
+            message: 'طلباتك بالدفع عند الاستلام هتظهر هنا.',
+          ),
+        for (final o in orders ?? <LiveCustomerOrder>[]) card(o),
+      ],
+    ),
+  );
+}
+
+/// Places a real cash-on-delivery order: a saved address, a vehicle, a real price, then one confirmation.
+class LiveCheckoutScreen extends StatefulWidget {
+  const LiveCheckoutScreen({super.key, required this.api, required this.cart});
+  final TayarakApi api;
+  final Cart cart;
+  @override
+  State<LiveCheckoutScreen> createState() => _LiveCheckoutScreenState();
+}
+
+class _LiveCheckoutScreenState extends State<LiveCheckoutScreen>
+    with _LiveWork {
+  List<CustomerAddress>? places;
+  CustomerAddress? place;
+  String vehicle = liveVehicles.keys.first;
+  LiveQuote? quote;
+
+  @override
+  void initState() {
+    super.initState();
+    work(() async {
+      final rows = await widget.api.addresses();
+      if (mounted) {
+        setState(() {
+          places = rows;
+          place = rows.isEmpty ? null : rows.first;
+        });
+      }
+    });
+  }
+
+  Future<void> price() => work(() async {
+    final value = await widget.api.liveQuote(
+      cartVersion: widget.cart.version,
+      vehicle: vehicle,
+      destination: place!,
+      key: keyFor('quote:${place!.id}:$vehicle'),
+    );
+    done('quote:${place!.id}:$vehicle');
+    if (mounted) setState(() => quote = value);
+  });
+
+  Future<void> order() => work(() async {
+    final id = await widget.api.liveCheckout(
+      cartVersion: widget.cart.version,
+      quoteId: quote!.id,
+      key: keyFor('order:${quote!.id}'),
+    );
+    done('order:${quote!.id}');
+    if (mounted) Navigator.pop(context, id);
+  });
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('تأكيد الطلب')),
+    body: PageBody(
+      children: [
+        ...notices(),
+        const Notice(
+          'هتدفع كاش للمندوب لما الطلب يوصلك: البضاعة والتوصيل. مفيش دفع دلوقتي.',
+          tone: Tone.info,
+        ),
+        if (places != null && places!.isEmpty)
+          const Notice('ضيف عنوان الأول من «عناويني».', tone: Tone.warning),
+        if (places != null && places!.isNotEmpty) ...[
+          const Text(
+            'هنوصّل فين؟',
+            style: TextStyle(fontWeight: FontWeight.w800),
+          ),
+          RadioGroup<String>(
+            groupValue: place?.id,
+            onChanged: (id) => setState(() {
+              place = places!.firstWhere((p) => p.id == id);
+              quote = null;
+            }),
+            child: Column(
+              children: [
+                for (final p in places!)
+                  RadioListTile<String>(value: p.id, title: Text(p.text)),
+              ],
+            ),
+          ),
+          const Text(
+            'نوصّل بإيه؟',
+            style: TextStyle(fontWeight: FontWeight.w800),
+          ),
+          RadioGroup<String>(
+            groupValue: vehicle,
+            onChanged: (v) => setState(() {
+              vehicle = v ?? vehicle;
+              quote = null;
+            }),
+            child: Column(
+              children: [
+                for (final v in liveVehicles.entries)
+                  RadioListTile<String>(value: v.key, title: Text(v.value)),
+              ],
+            ),
+          ),
+          if (quote == null)
+            FilledButton(
+              onPressed: busy || place == null ? null : price,
+              child: const Text('احسب سعر التوصيل'),
+            )
+          else ...[
+            Text('المنتجات ${egp(quote!.goodsPiasters)}'),
+            Text('التوصيل ${egp(quote!.feePiasters)}'),
+            Text(
+              'هتدفع عند الاستلام ${egp(quote!.totalPiasters)}',
+              style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 18),
+            ),
+            FilledButton(
+              onPressed: busy ? null : order,
+              child: const Text('أكّد الطلب'),
+            ),
+          ],
+        ],
+      ],
+    ),
+  );
+}
