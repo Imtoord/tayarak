@@ -4,6 +4,8 @@ import 'dart:math';
 
 import 'package:http/http.dart' as http;
 
+import 'l10n.dart';
+
 part 'accounts.dart';
 part 'customer_quote.dart';
 part 'customer_checkout.dart';
@@ -25,7 +27,7 @@ part 'referrals.dart';
 typedef Json = Map<String, dynamic>;
 
 /// Shown when the service refuses an address, quote or order because the point is outside the delivery area.
-const outsideDeliveryAreaMessage = 'العنوان ده برّه منطقة التوصيل';
+String get outsideDeliveryAreaMessage => tr('العنوان ده برّه منطقة التوصيل');
 
 /// The service says so with a 409 (or 400) whose message names the delivery area. Nothing else is read from the body.
 bool _outsideDeliveryArea(http.Response response) {
@@ -50,28 +52,28 @@ class ApiException implements Exception {
 
 Json jsonObject(dynamic value) {
   if (value is! Map<String, dynamic>) {
-    throw const ApiException(502, 'استجابة غير صالحة من الخدمة.');
+    throw ApiException(502, tr('استجابة غير صالحة من الخدمة.'));
   }
   return value;
 }
 
 int integer(dynamic value) {
   if (value is! int || value < 0 || value > 2147483647) {
-    throw const ApiException(502, 'قيمة غير صالحة من الخدمة.');
+    throw ApiException(502, tr('قيمة غير صالحة من الخدمة.'));
   }
   return value;
 }
 
 String text(dynamic value) {
   if (value is! String || value.isEmpty) {
-    throw const ApiException(502, 'استجابة غير صالحة من الخدمة.');
+    throw ApiException(502, tr('استجابة غير صالحة من الخدمة.'));
   }
   return value;
 }
 
 List<Json> objects(dynamic value) {
   if (value is! List) {
-    throw const ApiException(502, 'استجابة غير صالحة من الخدمة.');
+    throw ApiException(502, tr('استجابة غير صالحة من الخدمة.'));
   }
   return value.map(jsonObject).toList();
 }
@@ -102,8 +104,10 @@ void _readClock(String? header) {
 String plainMessage(String value) =>
     value.replaceAll(RegExp('[\u202a-\u202e\u2066-\u2069]'), '').trim();
 
-String egp(int piasters) =>
-    '\u2066${piasters ~/ 100}.${(piasters % 100).toString().padLeft(2, '0')}\u2069 ج.م';
+String egp(int piasters) => tr('{amount} ج.م', {
+  'amount':
+      '\u2066${piasters ~/ 100}.${(piasters % 100).toString().padLeft(2, '0')}\u2069',
+});
 String mutationKey() => base64Url
     .encode(List.generate(24, (_) => Random.secure().nextInt(256)))
     .replaceAll('=', '');
@@ -149,18 +153,20 @@ class Branch {
   String? closedLine([DateTime? now]) => openNow
       ? null
       : nextOpensAt == null
-      ? 'مقفول دلوقتي'
-      : 'مقفول دلوقتي – ${opensText(nextOpensAt!, now ?? DateTime.now())}';
+      ? tr('مقفول دلوقتي')
+      : tr('مقفول دلوقتي – {opens}', {
+          'opens': opensText(nextOpensAt!, now ?? DateTime.now()),
+        });
 }
 
-const _weekdays = [
-  'الاتنين',
-  'التلات',
-  'الأربع',
-  'الخميس',
-  'الجمعة',
-  'السبت',
-  'الأحد',
+List<String> get _weekdays => [
+  tr('الاتنين'),
+  tr('التلات'),
+  tr('الأربع'),
+  tr('الخميس'),
+  tr('الجمعة'),
+  tr('السبت'),
+  tr('الأحد'),
 ];
 
 /// "بيفتح النهاردة 18:00", "بيفتح بكرة 10:00" or "بيفتح الجمعة 10:00", in the phone's own clock.
@@ -174,11 +180,11 @@ String opensText(DateTime opensAt, DateTime now) {
   final time =
       '${at.hour.toString().padLeft(2, '0')}:${at.minute.toString().padLeft(2, '0')}';
   final day = days <= 0
-      ? 'النهاردة'
+      ? tr('النهاردة')
       : days == 1
-      ? 'بكرة'
+      ? tr('بكرة')
       : _weekdays[at.weekday - 1];
-  return 'بيفتح $day $time';
+  return tr('بيفتح {day} {time}', {'day': day, 'time': time});
 }
 
 class Product {
@@ -198,7 +204,7 @@ class CartLine {
       branchId = text(value['branchId']),
       branchLabel = value['branchLabel'] is String
           ? text(value['branchLabel'])
-          : 'محل',
+          : tr('محل'),
       name = text(value['name']),
       qty = integer(value['qty']),
       observedPiasters = integer(value['observedUnitPricePiasters']),
@@ -229,12 +235,12 @@ class Cart {
     final seen = <String>{};
     for (final line in lines) {
       if (line.qty < 1 || !seen.add(line.id)) {
-        throw const ApiException(502, 'بيانات سلة غير صالحة من الخدمة.');
+        throw ApiException(502, tr('بيانات سلة غير صالحة من الخدمة.'));
       }
       sum = integer(sum + integer(line.qty * line.observedPiasters));
     }
     if (sum != totalPiasters) {
-      throw const ApiException(502, 'إجمالي السلة غير مطابق للمنتجات.');
+      throw ApiException(502, tr('إجمالي السلة غير مطابق للمنتجات.'));
     }
   }
   final String? id, regionId;
@@ -278,13 +284,13 @@ class Coordinate {
         !longitude.isFinite ||
         latitude.abs() > 90 ||
         longitude.abs() > 180) {
-      throw const ApiException(502, 'إحداثيات غير صالحة من الخدمة.');
+      throw ApiException(502, tr('إحداثيات غير صالحة من الخدمة.'));
     }
   }
   final double latitude, longitude;
   factory Coordinate.fromObject(Json value) {
     if (value['lat'] is! num || value['lng'] is! num) {
-      throw const ApiException(502, 'إحداثيات غير صالحة من الخدمة.');
+      throw ApiException(502, tr('إحداثيات غير صالحة من الخدمة.'));
     }
     return Coordinate(
       (value['lat'] as num).toDouble(),
@@ -302,7 +308,7 @@ class RouteStop {
       address = value['address'] as String?,
       point = Coordinate.fromObject(value) {
     if (!['PICKUP', 'DROPOFF'].contains(kind)) {
-      throw const ApiException(502, 'محطة غير صالحة من الخدمة.');
+      throw ApiException(502, tr('محطة غير صالحة من الخدمة.'));
     }
   }
   final String id, kind, orderId;
@@ -321,7 +327,7 @@ class RouteSnapshot {
       'FROZEN',
       'UNAVAILABLE',
     ].contains(state)) {
-      throw const ApiException(502, 'حالة مسار غير صالحة من الخدمة.');
+      throw ApiException(502, tr('حالة مسار غير صالحة من الخدمة.'));
     }
     if (response['route'] == null) {
       return;
@@ -335,7 +341,7 @@ class RouteSnapshot {
     if (!['SANDBOX', 'LIVE'].contains(route['mode']) ||
         route['isFrozen'] is! bool ||
         (state == 'AVAILABLE' && route['geometry'] == null)) {
-      throw const ApiException(502, 'حالة مسار غير صالحة من الخدمة.');
+      throw ApiException(502, tr('حالة مسار غير صالحة من الخدمة.'));
     }
     sandbox = route['mode'] == 'SANDBOX';
     stops = objects(route['stops']).map(RouteStop.fromJson).toList();
@@ -345,18 +351,18 @@ class RouteSnapshot {
     if (route['geometry'] != null) {
       final road = jsonObject(route['geometry']);
       if (road['isMock'] is! bool) {
-        throw const ApiException(502, 'مصدر مسار غير صالح من الخدمة.');
+        throw ApiException(502, tr('مصدر مسار غير صالح من الخدمة.'));
       }
       final raw = road['coordinates'];
       if (state != 'AVAILABLE' ||
           raw is! List ||
           raw.length < 2 ||
           raw.length > 100000) {
-        throw const ApiException(502, 'مسار غير صالح من الخدمة.');
+        throw ApiException(502, tr('مسار غير صالح من الخدمة.'));
       }
       geometry = raw.map((point) {
         if (point is! List || point.length != 2) {
-          throw const ApiException(502, 'مسار غير صالح من الخدمة.');
+          throw ApiException(502, tr('مسار غير صالح من الخدمة.'));
         }
         return Coordinate.fromObject({'lat': point[1], 'lng': point[0]});
       }).toList();
@@ -412,14 +418,14 @@ class RiderSelf {
 /// There are no automatic mutation retries: retain a command's key on retry.
 String _receiptId(dynamic value) {
   if (value is! String || !RegExp(r'^[A-Za-z0-9_-]{1,64}$').hasMatch(value)) {
-    throw const ApiException(502, 'بيانات استلام المستحقات غير صالحة.');
+    throw ApiException(502, tr('بيانات استلام المستحقات غير صالحة.'));
   }
   return value;
 }
 
 String _receiptLabel(dynamic value) {
   if (value is! String || value.trim().isEmpty || value.length > 500) {
-    throw const ApiException(502, 'بيانات استلام المستحقات غير صالحة.');
+    throw ApiException(502, tr('بيانات استلام المستحقات غير صالحة.'));
   }
   return value;
 }
@@ -427,7 +433,7 @@ String _receiptLabel(dynamic value) {
 DateTime _receiptTime(dynamic value) {
   final date = value is String ? DateTime.tryParse(value) : null;
   if (date == null || !date.isUtc || date.toIso8601String() != value) {
-    throw const ApiException(502, 'وقت الاستلام غير صالح.');
+    throw ApiException(502, tr('وقت الاستلام غير صالح.'));
   }
   return date;
 }
@@ -436,7 +442,7 @@ void _receiptMarkers(Json value) {
   if (value['isSandbox'] != true ||
       value['verifiedFunds'] != false ||
       value['financialPosting'] != false) {
-    throw const ApiException(502, 'عرض استلام تجريبي فقط.');
+    throw ApiException(502, tr('عرض استلام تجريبي فقط.'));
   }
 }
 
@@ -474,7 +480,7 @@ class BeneficiaryAttempt {
         !states.contains(value['state']) ||
         value['canAcknowledge'] is! bool ||
         value['acknowledgedByBeneficiary'] is! bool) {
-      throw const ApiException(502, 'بيانات استلام المستحقات غير صالحة.');
+      throw ApiException(502, tr('بيانات استلام المستحقات غير صالحة.'));
     }
     final acknowledged = value['acknowledgedByBeneficiary'] as bool,
         canAck = value['canAcknowledge'] as bool;
@@ -486,7 +492,7 @@ class BeneficiaryAttempt {
         !acknowledged &&
             (value['acknowledgedAt'] != null ||
                 value['acknowledgedAtCairo'] != null)) {
-      throw const ApiException(502, 'حالة الاستلام غير صالحة.');
+      throw ApiException(502, tr('حالة الاستلام غير صالحة.'));
     }
     return BeneficiaryAttempt._(
       id: _receiptId(value['id']),
@@ -520,11 +526,11 @@ class BeneficiaryPage {
     _receiptMarkers(value);
     final raw = objects(value['items']);
     if (raw.length > 20) {
-      throw const ApiException(502, 'صفحة استلام غير صالحة.');
+      throw ApiException(502, tr('صفحة استلام غير صالحة.'));
     }
     items = List.unmodifiable(raw.map(BeneficiaryAttempt.fromJson));
     if (items.map((row) => row.id).toSet().length != items.length) {
-      throw const ApiException(502, 'سجل استلام مكرر.');
+      throw ApiException(502, tr('سجل استلام مكرر.'));
     }
     before = value['nextBefore'] == null
         ? null
@@ -613,7 +619,7 @@ class TayarakApi {
         base.hasFragment ||
         (base.scheme != 'https' && !(base.scheme == 'http' && local)) ||
         (release && (base.scheme != 'https' || local))) {
-      throw const ApiException(0, 'عنوان الخدمة لازم يكون آمن.');
+      throw ApiException(0, tr('عنوان الخدمة لازم يكون آمن.'));
     }
     return base.replace(
       path: base.path.endsWith('/') ? base.path : '${base.path}/',
@@ -632,19 +638,19 @@ class TayarakApi {
     if (path.startsWith('/') ||
         path.contains('..') ||
         Uri.parse(path).hasScheme) {
-      throw const ApiException(0, 'مسار خدمة غير صالح.');
+      throw ApiException(0, tr('مسار خدمة غير صالح.'));
     }
     if (!public && !_fresh) {
       if (_refresh == null) {
         _clear();
-        throw const ApiException(401, 'سجّل دخولك من جديد.');
+        throw ApiException(401, tr('سجّل دخولك من جديد.'));
       }
       if (!await _renew()) {
         // Still holding the refresh token means the service could not be reached, not that the session ended.
         if (_refresh != null) {
-          throw const ApiException(0, 'مفيش اتصال بالخدمة. جرّب تاني.');
+          throw ApiException(0, tr('مفيش اتصال بالخدمة. جرّب تاني.'));
         }
-        throw const ApiException(401, 'الجلسة انتهت. سجّل دخولك من جديد.');
+        throw ApiException(401, tr('الجلسة انتهت. سجّل دخولك من جديد.'));
       }
     }
     final epoch = _generation;
@@ -666,19 +672,21 @@ class TayarakApi {
           .then(http.Response.fromStream)
           .timeout(const Duration(seconds: 12));
     } on TimeoutException {
-      throw const ApiException(
+      throw ApiException(
         0,
-        'الاتصال أخد وقت طويل. لو عدّلت حاجة، حدّث البيانات قبل المحاولة تاني.',
+        tr(
+          'الاتصال أخد وقت طويل. لو عدّلت حاجة، حدّث البيانات قبل المحاولة تاني.',
+        ),
       );
     } on http.ClientException {
-      throw const ApiException(0, 'مفيش اتصال بالخدمة. جرّب تاني.');
+      throw ApiException(0, tr('مفيش اتصال بالخدمة. جرّب تاني.'));
     }
     if (epoch != _generation) {
-      throw const ApiException(401, 'الجلسة اتغيّرت. سجّل دخولك من جديد.');
+      throw ApiException(401, tr('الجلسة اتغيّرت. سجّل دخولك من جديد.'));
     }
     _readClock(response.headers['date']);
     if (response.statusCode == 401 && public) {
-      throw const ApiException(401, 'رقم الموبايل أو كلمة المرور غلط.');
+      throw ApiException(401, tr('رقم الموبايل أو كلمة المرور غلط.'));
     }
     if (response.statusCode == 401) {
       // The guard refuses before any work is done, so one retry with a renewed token is safe.
@@ -694,22 +702,22 @@ class TayarakApi {
       }
       if (renewed || _refresh == null) {
         _forget();
-        throw const ApiException(401, 'الجلسة انتهت. سجّل دخولك من جديد.');
+        throw ApiException(401, tr('الجلسة انتهت. سجّل دخولك من جديد.'));
       }
       // The renewal could not reach the service: keep the refresh token for the next try.
-      throw const ApiException(0, 'مفيش اتصال بالخدمة. جرّب تاني.');
+      throw ApiException(0, tr('مفيش اتصال بالخدمة. جرّب تاني.'));
     }
     if (response.statusCode >= 400) {
       if (_outsideDeliveryArea(response)) {
         throw ApiException(response.statusCode, outsideDeliveryAreaMessage);
       }
       final message = switch (response.statusCode) {
-        403 => 'الحساب ده مش مسموح له بالخطوة دي.',
-        404 => 'البيانات مش موجودة أو مش متاحة للحساب.',
-        409 => 'البيانات اتغيّرت. حدّث الصفحة وراجعها قبل المحاولة.',
-        429 => 'محاولات كتير. استنى شوية وجرب تاني.',
-        503 => 'الخدمة دي مش مفعّلة حاليًا.',
-        _ => 'تعذّر تنفيذ الخطوة. جرّب تاني.',
+        403 => tr('الحساب ده مش مسموح له بالخطوة دي.'),
+        404 => tr('البيانات مش موجودة أو مش متاحة للحساب.'),
+        409 => tr('البيانات اتغيّرت. حدّث الصفحة وراجعها قبل المحاولة.'),
+        429 => tr('محاولات كتير. استنى شوية وجرب تاني.'),
+        503 => tr('الخدمة دي مش مفعّلة حاليًا.'),
+        _ => tr('تعذّر تنفيذ الخطوة. جرّب تاني.'),
       };
       throw ApiException(response.statusCode, message);
     }
@@ -719,7 +727,7 @@ class TayarakApi {
     try {
       return jsonDecode(response.body);
     } on FormatException {
-      throw const ApiException(502, 'استجابة غير صالحة من الخدمة.');
+      throw ApiException(502, tr('استجابة غير صالحة من الخدمة.'));
     }
   }
 
@@ -842,7 +850,7 @@ class TayarakApi {
     if (!RegExp(r'^[A-Za-z0-9_-]{43}$').hasMatch(token) ||
         expiry == null ||
         !expiry.isAfter(DateTime.now())) {
-      throw const ApiException(502, 'جلسة غير صالحة من الخدمة.');
+      throw ApiException(502, tr('جلسة غير صالحة من الخدمة.'));
     }
     _token = token;
     _expires = expiry;
@@ -857,7 +865,7 @@ class TayarakApi {
       );
       if (me.role != requiredRole) {
         await logout();
-        throw const ApiException(403, 'استخدم حساب مناسب للتطبيق ده.');
+        throw ApiException(403, tr('استخدم حساب مناسب للتطبيق ده.'));
       }
       identity = me;
       return me;
@@ -1031,10 +1039,10 @@ class TayarakApi {
   void _receiptRole() {
     if (!authenticated) {
       _clear();
-      throw const ApiException(401, 'سجّل دخولك من جديد.');
+      throw ApiException(401, tr('سجّل دخولك من جديد.'));
     }
     if (identity!.role != 'RIDER') {
-      throw const ApiException(403, 'استخدم حساب المندوب صاحب المستحقات.');
+      throw ApiException(403, tr('استخدم حساب المندوب صاحب المستحقات.'));
     }
   }
 
@@ -1062,7 +1070,7 @@ class TayarakApi {
     if (!row.canAcknowledge ||
         row.acknowledged ||
         row.state != 'PROVIDER_CONFIRMED') {
-      throw const ApiException(409, 'حدّث الحالة وراجع مبلغ الاستلام.');
+      throw ApiException(409, tr('حدّث الحالة وراجع مبلغ الاستلام.'));
     }
     final result = jsonObject(
       await _request(
@@ -1078,7 +1086,7 @@ class TayarakApi {
     );
     _receiptMarkers(result);
     if (result['id'] != row.id || result['acknowledgedByBeneficiary'] != true) {
-      throw const ApiException(502, 'رد الاستلام غير مؤكد.');
+      throw ApiException(502, tr('رد الاستلام غير مؤكد.'));
     }
     _receiptTime(result['acknowledgedAt']);
     _receiptLabel(result['acknowledgedAtCairo']);

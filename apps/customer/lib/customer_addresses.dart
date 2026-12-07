@@ -3,6 +3,7 @@ import 'package:flutter_map/flutter_map.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:tayarak_api/l10n.dart';
 import 'package:tayarak_api/tayarak_api.dart';
 import 'package:tayarak_api/ui.dart';
 
@@ -42,16 +43,16 @@ class _CustomerAddressesState extends State<CustomerAddresses> with ApiWork {
     final agreed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: Text('نمسح «${address.label}»؟'),
-        content: const Text('طلباتك القديمة هتفضل زي ما هي.'),
+        title: Text(tr('نمسح «{address}»؟', {'address': address.label})),
+        content: Text(tr('طلباتك القديمة هتفضل زي ما هي.')),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
-            child: const Text('رجوع'),
+            child: Text(tr('رجوع')),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(context, true),
-            child: const Text('امسح العنوان'),
+            child: Text(tr('امسح العنوان')),
           ),
         ],
       ),
@@ -69,7 +70,7 @@ class _CustomerAddressesState extends State<CustomerAddresses> with ApiWork {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('عناويني')),
+    appBar: AppBar(title: Text(tr('عناويني'))),
     body: !widget.api.authenticated
         ? sessionLost(context)
         : PageBody(
@@ -78,14 +79,14 @@ class _CustomerAddressesState extends State<CustomerAddresses> with ApiWork {
               FilledButton.icon(
                 onPressed: busy ? null : edit,
                 icon: const Icon(Icons.add_location_alt_outlined),
-                label: const Text('ضيف عنوان'),
+                label: Text(tr('ضيف عنوان')),
               ),
               stateNotice(),
               if (rows?.isEmpty ?? false)
-                const EmptyState(
+                EmptyState(
                   icon: Icons.home_outlined,
-                  title: 'لسه مفيش عناوين',
-                  message: 'ضيف عنوانك مرة واحدة واختاره في كل طلب.',
+                  title: tr('لسه مفيش عناوين'),
+                  message: tr('ضيف عنوانك مرة واحدة واختاره في كل طلب.'),
                 ),
               for (final address in rows ?? <CustomerAddress>[])
                 Card(
@@ -109,12 +110,16 @@ class _CustomerAddressesState extends State<CustomerAddresses> with ApiWork {
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         IconButton(
-                          tooltip: 'تعديل ${address.label}',
+                          tooltip: tr('تعديل {address}', {
+                            'address': address.label,
+                          }),
                           onPressed: busy ? null : () => edit(address),
                           icon: const Icon(Icons.edit_outlined),
                         ),
                         IconButton(
-                          tooltip: 'مسح ${address.label}',
+                          tooltip: tr('مسح {address}', {
+                            'address': address.label,
+                          }),
                           onPressed: busy ? null : () => remove(address),
                           icon: const Icon(Icons.delete_outline),
                         ),
@@ -164,7 +169,7 @@ class _AddressFormState extends State<AddressForm> with ApiWork {
   /// One position, once, when the customer asks. The app never tracks the customer.
   Future<void> here() => work(() async {
     if (!await Geolocator.isLocationServiceEnabled()) {
-      throw const ApiException(0, 'شغّل الـ GPS من إعدادات الموبايل.');
+      throw ApiException(0, tr('شغّل الـ GPS من إعدادات الموبايل.'));
     }
     var permission = await Geolocator.checkPermission();
     if (permission == LocationPermission.denied) {
@@ -172,9 +177,9 @@ class _AddressFormState extends State<AddressForm> with ApiWork {
     }
     if (permission == LocationPermission.denied ||
         permission == LocationPermission.deniedForever) {
-      throw const ApiException(
+      throw ApiException(
         0,
-        'من غير إذن الموقع، حط الدبوس على الخريطة أو اكتب علامة مميزة.',
+        tr('من غير إذن الموقع، حط الدبوس على الخريطة أو اكتب علامة مميزة.'),
       );
     }
     final p = await Geolocator.getCurrentPosition(
@@ -183,7 +188,7 @@ class _AddressFormState extends State<AddressForm> with ApiWork {
         timeLimit: Duration(seconds: 20),
       ),
     );
-    if (p.isMocked) throw const ApiException(0, 'الموقع ده مش حقيقي.');
+    if (p.isMocked) throw ApiException(0, tr('الموقع ده مش حقيقي.'));
     if (mounted) setState(() => real = LatLng(p.latitude, p.longitude));
   });
   String? key, sent;
@@ -215,11 +220,13 @@ class _AddressFormState extends State<AddressForm> with ApiWork {
   }
 
   static String? required(String? value) =>
-      plainMessage(value ?? '').isEmpty ? 'الخانة دي مطلوبة' : null;
+      plainMessage(value ?? '').isEmpty ? tr('الخانة دي مطلوبة') : null;
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
-      title: Text(widget.current == null ? 'عنوان جديد' : 'تعديل العنوان'),
+      title: Text(
+        widget.current == null ? tr('عنوان جديد') : tr('تعديل العنوان'),
+      ),
     ),
     body: Form(
       key: form,
@@ -229,9 +236,9 @@ class _AddressFormState extends State<AddressForm> with ApiWork {
             controller: label,
             maxLength: 40,
             textInputAction: TextInputAction.next,
-            decoration: const InputDecoration(
-              labelText: 'اسم العنوان',
-              hintText: 'البيت، الشغل…',
+            decoration: InputDecoration(
+              labelText: tr('اسم العنوان'),
+              hintText: tr('البيت، الشغل…'),
             ),
             validator: required,
           ),
@@ -241,27 +248,27 @@ class _AddressFormState extends State<AddressForm> with ApiWork {
             maxLength: 400,
             minLines: 3,
             maxLines: 6,
-            decoration: const InputDecoration(
-              labelText: 'الشارع والعمارة والدور والشقة',
-              helperText: 'المندوب بيشوفه بعد ما يقبل الطلب بس.',
-              hintText: 'وعلامة مميزة لو في',
+            decoration: InputDecoration(
+              labelText: tr('الشارع والعمارة والدور والشقة'),
+              helperText: tr('المندوب بيشوفه بعد ما يقبل الطلب بس.'),
+              hintText: tr('وعلامة مميزة لو في'),
             ),
             validator: required,
           ),
           const SizedBox(height: 14),
-          const Text(
-            'المكان على الخريطة',
+          Text(
+            tr('المكان على الخريطة'),
             style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
           ),
           if (gpsSupported)
             OutlinedButton.icon(
               onPressed: busy ? null : here,
               icon: const Icon(Icons.my_location),
-              label: const Text('استخدم مكاني دلوقتي'),
+              label: Text(tr('استخدم مكاني دلوقتي')),
             ),
           if (gpsSupported)
-            const Text(
-              'بناخد موقعك مرة واحدة بس لما تدوس، ومش بنتابعه بعد كده.',
+            Text(
+              tr('بناخد موقعك مرة واحدة بس لما تدوس، ومش بنتابعه بعد كده.'),
               style: TextStyle(color: tayarakMuted),
             ),
           if (basemapEnabled)
@@ -284,11 +291,11 @@ class _AddressFormState extends State<AddressForm> with ApiWork {
                             point: real!,
                             width: 40,
                             height: 40,
-                            child: const Icon(
+                            child: Icon(
                               Icons.location_on,
                               size: 40,
                               color: Color(0xFFD6001C),
-                              semanticLabel: 'مكان العنوان',
+                              semanticLabel: tr('مكان العنوان'),
                             ),
                           ),
                         ],
@@ -299,16 +306,18 @@ class _AddressFormState extends State<AddressForm> with ApiWork {
             ),
           if (real != null)
             Notice(
-              'المكان متحدد بإحداثيات حقيقية.',
+              tr('المكان متحدد بإحداثيات حقيقية.'),
               tone: Tone.success,
               action: TextButton(
                 onPressed: busy ? null : () => setState(() => real = null),
-                child: const Text('امسح'),
+                child: Text(tr('امسح')),
               ),
             ),
           if (real == null) ...[
-            const Text(
-              'لو مفيش GPS أو خريطة: نقط تجريبية للمعاينة بس، مش لطلب حقيقي.',
+            Text(
+              tr(
+                'لو مفيش GPS أو خريطة: نقط تجريبية للمعاينة بس، مش لطلب حقيقي.',
+              ),
               style: TextStyle(color: tayarakMuted),
             ),
             const SizedBox(height: 8),
@@ -330,7 +339,7 @@ class _AddressFormState extends State<AddressForm> with ApiWork {
           const SizedBox(height: 12),
           FilledButton(
             onPressed: busy ? null : save,
-            child: const Text('حفظ العنوان'),
+            child: Text(tr('حفظ العنوان')),
           ),
         ],
       ),

@@ -76,9 +76,9 @@ extension AccountCalls on TayarakApi {
       body: {'phone': phone, 'password': ?password},
     ).then((value) => PhoneCode.fromJson(jsonObject(value))),
     {
-      400: 'كلمة المرور الحالية غلط.',
-      429: 'اتبعت كود قريب. استنى دقيقة وجرّب تاني.',
-      503: 'رسايل الموبايل مش مفعّلة حاليًا.',
+      400: tr('كلمة المرور الحالية غلط.'),
+      429: tr('اتبعت كود قريب. استنى دقيقة وجرّب تاني.'),
+      503: tr('رسايل الموبايل مش مفعّلة حاليًا.'),
     },
   );
 
@@ -90,7 +90,7 @@ extension AccountCalls on TayarakApi {
       public: true,
       body: {'challengeId': sent.id, 'code': code},
     ).then((value) => text(jsonObject(value)['ticket'])),
-    {400: 'الكود غلط أو خلص وقته.'},
+    {400: tr('الكود غلط أو خلص وقته.')},
   );
 
   Future<Identity> signUp(String ticket, String name, String password) async {
@@ -103,8 +103,8 @@ extension AccountCalls on TayarakApi {
         body: {'ticket': ticket, 'displayName': name, 'password': password},
       ),
       {
-        400: 'الخطوة خلص وقتها. ابدأ من الأول.',
-        409: 'الرقم ده عليه حساب. سجّل دخولك أو استرجع كلمة المرور.',
+        400: tr('الخطوة خلص وقتها. ابدأ من الأول.'),
+        409: tr('الرقم ده عليه حساب. سجّل دخولك أو استرجع كلمة المرور.'),
       },
     );
     return _open(jsonObject(login), 'CUSTOMER');
@@ -118,24 +118,25 @@ extension AccountCalls on TayarakApi {
       body: {'ticket': ticket, 'password': password},
     ),
     {
-      400: 'الخطوة خلص وقتها. ابدأ من الأول.',
-      409: 'مفيش حساب بالرقم ده يترجع من هنا.',
+      400: tr('الخطوة خلص وقتها. ابدأ من الأول.'),
+      409: tr('مفيش حساب بالرقم ده يترجع من هنا.'),
     },
   );
 
-  Future<void> activateAccount(
-    String phone,
-    String code,
-    String password,
-  ) => _explain(
-    _request(
-      'POST',
-      'auth/activate',
-      public: true,
-      body: {'phone': phone, 'code': code, 'password': password},
-    ),
-    {400: 'الكود أو الرقم غلط، أو الكود خلص وقته. اطلب كود جديد من الإدارة.'},
-  );
+  Future<void> activateAccount(String phone, String code, String password) =>
+      _explain(
+        _request(
+          'POST',
+          'auth/activate',
+          public: true,
+          body: {'phone': phone, 'code': code, 'password': password},
+        ),
+        {
+          400: tr(
+            'الكود أو الرقم غلط، أو الكود خلص وقته. اطلب كود جديد من الإدارة.',
+          ),
+        },
+      );
 
   Future<AccountView> account() async =>
       AccountView.fromJson(jsonObject(await _request('GET', 'auth/account')));
@@ -159,12 +160,12 @@ extension AccountCalls on TayarakApi {
       'auth/password',
       body: {'currentPassword': current, 'newPassword': next},
     ),
-    {400: 'كلمة المرور الحالية غلط، أو الجديدة زي القديمة.'},
+    {400: tr('كلمة المرور الحالية غلط، أو الجديدة زي القديمة.')},
   );
   Future<AccountView> changePhone(String ticket) async => AccountView.fromJson(
     jsonObject(
       await _explain(_request('POST', 'auth/phone', body: {'ticket': ticket}), {
-        409: 'الرقم ده عليه حساب تاني.',
+        409: tr('الرقم ده عليه حساب تاني.'),
       }),
     ),
   );
@@ -180,9 +181,9 @@ extension AccountCalls on TayarakApi {
         body: {'password': password, 'confirm': 'DELETE'},
       ),
       {
-        400: 'كلمة المرور غلط.',
-        403: 'الحساب ده بيتقفل من الإدارة. كلّم الدعم.',
-        409: 'لسه عندك طلبات مفتوحة أو فلوس مع طيارك. خلّصها الأول.',
+        400: tr('كلمة المرور غلط.'),
+        403: tr('الحساب ده بيتقفل من الإدارة. كلّم الدعم.'),
+        409: tr('لسه عندك طلبات مفتوحة أو فلوس مع طيارك. خلّصها الأول.'),
       },
     );
     // The service already ended every session; this forgets this one here, and any stored sign-in.

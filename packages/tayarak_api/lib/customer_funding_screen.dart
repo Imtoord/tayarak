@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'tayarak_api.dart';
 
 import 'funding_money.dart';
+import 'l10n.dart';
 export 'funding_money.dart' show parseFundingEgp;
 
 class _Command {
@@ -30,24 +31,24 @@ class _CustomerFundingScreenState extends State<CustomerFundingScreen> {
   bool busy = false, agreed = false;
   _Command? pending;
   final amount = TextEditingController();
-  static const labels = {
-    'RIDER_COD': 'المندوب يدفع للمحل، وإنت تدفع له عند الاستلام',
-    'CUSTOMER_DIRECT': 'العميل يدفع للمحل مباشرة',
-    'PLATFORM_MERCHANT': 'تدفع لطيارك، وطيارك تدفع للمحل',
-    'PLATFORM_RIDER': 'تدفع لطيارك، وطيارك ترد للمندوب',
+  static Map<String, String> get labels => {
+    'RIDER_COD': tr('المندوب يدفع للمحل، وإنت تدفع له عند الاستلام'),
+    'CUSTOMER_DIRECT': tr('العميل يدفع للمحل مباشرة'),
+    'PLATFORM_MERCHANT': tr('تدفع لطيارك، وطيارك تدفع للمحل'),
+    'PLATFORM_RIDER': tr('تدفع لطيارك، وطيارك ترد للمندوب'),
   };
-  static const parties = {
-    'RIDER': 'المندوب',
-    'CUSTOMER': 'العميل',
-    'MERCHANT': 'المحل',
-    'PLATFORM': 'المنصة',
+  static Map<String, String> get parties => {
+    'RIDER': tr('المندوب'),
+    'CUSTOMER': tr('العميل'),
+    'MERCHANT': tr('المحل'),
+    'PLATFORM': tr('المنصة'),
   };
-  static const states = {
-    'SUBMITTED': 'مستنية تأكيد اللي استلم',
-    'VERIFICATION_PENDING': 'عند المراجعة المالية',
-    'REJECTED': 'مرفوضة',
-    'WITHDRAWN': 'اتسحبت',
-    'CONFIRMED': 'اتأكدت',
+  static Map<String, String> get states => {
+    'SUBMITTED': tr('مستنية تأكيد اللي استلم'),
+    'VERIFICATION_PENDING': tr('عند المراجعة المالية'),
+    'REJECTED': tr('مرفوضة'),
+    'WITHDRAWN': tr('اتسحبت'),
+    'CONFIRMED': tr('اتأكدت'),
   };
   @override
   void initState() {
@@ -89,7 +90,7 @@ class _CustomerFundingScreenState extends State<CustomerFundingScreen> {
     } catch (_) {
       if (mounted) {
         setState(() {
-          error = 'التحديث مااشتغلش. جرّب تاني.';
+          error = tr('التحديث مااشتغلش. جرّب تاني.');
           amount.clear();
           view = null;
           claims = [];
@@ -109,11 +110,11 @@ class _CustomerFundingScreenState extends State<CustomerFundingScreen> {
   Future<void> refresh() async {
     final data = await widget.api.fundingSnapshot(widget.vendorOrderId);
     if (data['isSandbox'] != true) {
-      throw const ApiException(503, 'الدفع التجريبي مش متاح.');
+      throw ApiException(503, tr('الدفع التجريبي مش متاح.'));
     }
     final snap = jsonObject(data['snapshot']);
     if (snap['currency'] != 'EGP') {
-      throw const ApiException(502, 'عملة التمويل غير مدعومة.');
+      throw ApiException(502, tr('عملة التمويل غير مدعومة.'));
     }
     final total = integer(snap['goodsPiasters']);
     integer(snap['orderVersion']);
@@ -122,11 +123,11 @@ class _CustomerFundingScreenState extends State<CustomerFundingScreen> {
         .where((o) => labels.containsKey(o['mode']))
         .toList();
     if (options.isEmpty) {
-      throw const ApiException(502, 'اتجاهات التمويل غير متاحة.');
+      throw ApiException(502, tr('اتجاهات التمويل غير متاحة.'));
     }
     final intent = data['intent'] == null ? null : jsonObject(data['intent']);
     if (intent != null && intent['currency'] != 'EGP') {
-      throw const ApiException(502, 'عملة التمويل غير مدعومة.');
+      throw ApiException(502, tr('عملة التمويل غير مدعومة.'));
     }
     final page = intent != null && intent['consent'] != null
         ? await widget.api.fundingClaims(text(intent['id']))
@@ -165,7 +166,7 @@ class _CustomerFundingScreenState extends State<CustomerFundingScreen> {
     await refresh();
     if (mounted) {
       setState(() {
-        notice = 'اتسجل. ده مش إثبات دفع لحد ما اللي استلم يأكد.';
+        notice = tr('اتسجل. ده مش إثبات دفع لحد ما اللي استلم يأكد.');
       });
     }
   }
@@ -193,7 +194,7 @@ class _CustomerFundingScreenState extends State<CustomerFundingScreen> {
     }
     try {
       if (parseFundingEgp(amount.text) <= 0) {
-        throw const ApiException(400, 'اكتب مبلغ أكبر من صفر.');
+        throw ApiException(400, tr('اكتب مبلغ أكبر من صفر.'));
       }
     } on ApiException catch (e) {
       setState(() {
@@ -215,10 +216,10 @@ class _CustomerFundingScreenState extends State<CustomerFundingScreen> {
       'PLATFORM': 'CUSTOMER_TO_PLATFORM',
       'RIDER': 'CUSTOMER_TO_RIDER',
     }[option['customerGoodsPayee']];
-    if (flow == null) throw const ApiException(502, 'المستفيد محتاج تحديث.');
+    if (flow == null) throw ApiException(502, tr('المستفيد محتاج تحديث.'));
     final value = parseFundingEgp(amount.text);
     if (value <= 0) {
-      throw const ApiException(400, 'اكتب مبلغ أكبر من صفر.');
+      throw ApiException(400, tr('اكتب مبلغ أكبر من صفر.'));
     }
     pending = _Command('claim', text(intent['id']), {
       'flow': flow,
@@ -239,35 +240,44 @@ class _CustomerFundingScreenState extends State<CustomerFundingScreen> {
               .toList();
     final selected = options.where((o) => o['mode'] == mode).firstOrNull;
     return Directionality(
-      textDirection: TextDirection.rtl,
+      textDirection: appTextDirection,
       child: Scaffold(
-        appBar: AppBar(title: const Text('دفع منتجات المحل')),
+        appBar: AppBar(title: Text(tr('دفع منتجات المحل'))),
         body: ListView(
           padding: const EdgeInsets.all(16),
           children: [
-            const Text(
-              'سجّل لما تدفع، واللي استلم هيأكد. رسوم التوصيل لوحدها. كله تجريبي ومفيش فلوس بتتحرك من هنا.',
+            Text(
+              tr(
+                'سجّل لما تدفع، واللي استلم هيأكد. رسوم التوصيل لوحدها. كله تجريبي ومفيش فلوس بتتحرك من هنا.',
+              ),
             ),
             OutlinedButton(
               onPressed: busy || pending != null ? null : () => work(refresh),
-              child: const Text('تحديث'),
+              child: Text(tr('تحديث')),
             ),
             if (busy) const LinearProgressIndicator(),
             if (error != null) Text(error!),
             if (notice != null) Text(notice!),
             if (pending != null && !busy) ...[
-              const Text('الرد ماوصلش. أكّد نفس الخطوة تاني ومش هتتكرر.'),
+              Text(tr('الرد ماوصلش. أكّد نفس الخطوة تاني ومش هتتكرر.')),
               FilledButton(
                 onPressed: busy ? null : () => work(execute),
-                child: const Text('أكّد نفس الخطوة تاني'),
+                child: Text(tr('أكّد نفس الخطوة تاني')),
               ),
             ],
             if (data != null) ...[
               Text(
-                'المحل: ${text(jsonObject(data['merchant'])['vendorName'])} • ${text(jsonObject(data['merchant'])['label'])}',
+                tr('المحل: {shop} • {branch}', {
+                  'shop': text(jsonObject(data['merchant'])['vendorName']),
+                  'branch': text(jsonObject(data['merchant'])['label']),
+                }),
               ),
               Text(
-                'قيمة البضاعة: ${egp(integer(jsonObject(data['snapshot'])['goodsPiasters']))}',
+                tr('قيمة البضاعة: {amount}', {
+                  'amount': egp(
+                    integer(jsonObject(data['snapshot'])['goodsPiasters']),
+                  ),
+                }),
               ),
               if (intent == null) ...[
                 DropdownButton<String>(
@@ -293,10 +303,18 @@ class _CustomerFundingScreenState extends State<CustomerFundingScreen> {
                 ),
                 if (selected != null) ...[
                   Text(
-                    'هتدفع لـ: ${parties[selected['customerGoodsPayee']] ?? 'غير متاح'}',
+                    tr('هتدفع لـ: {party}', {
+                      'party':
+                          parties[selected['customerGoodsPayee']] ??
+                          tr('غير متاح'),
+                    }),
                   ),
                   Text(
-                    'اللي بيدفع للمحل: ${parties[selected['merchantInitialPayer']] ?? 'غير متاح'}',
+                    tr('اللي بيدفع للمحل: {party}', {
+                      'party':
+                          parties[selected['merchantInitialPayer']] ??
+                          tr('غير متاح'),
+                    }),
                   ),
                 ],
                 CheckboxListTile(
@@ -304,18 +322,20 @@ class _CustomerFundingScreenState extends State<CustomerFundingScreen> {
                   onChanged: busy || pending != null
                       ? null
                       : (v) => setState(() => agreed = v ?? false),
-                  title: const Text('راجعت المبلغ وهدفع لمين، وموافق.'),
+                  title: Text(tr('راجعت المبلغ وهدفع لمين، وموافق.')),
                 ),
                 FilledButton(
                   onPressed: busy || !agreed || pending != null
                       ? null
                       : () => work(propose),
-                  child: const Text('حفظ طريقة الدفع'),
+                  child: Text(tr('حفظ طريقة الدفع')),
                 ),
               ] else ...[
-                Text(labels[intent['mode']] ?? 'اتجاه محتاج مراجعة'),
-                const Text(
-                  'بعد ما تسجّل، اللي استلم منك هيأكد، وبعده المراجعة المالية.',
+                Text(labels[intent['mode']] ?? tr('اتجاه محتاج مراجعة')),
+                Text(
+                  tr(
+                    'بعد ما تسجّل، اللي استلم منك هيأكد، وبعده المراجعة المالية.',
+                  ),
                 ),
                 if (intent['consent'] != null) ...[
                   TextField(
@@ -325,15 +345,15 @@ class _CustomerFundingScreenState extends State<CustomerFundingScreen> {
                       decimal: true,
                     ),
                     maxLength: 12,
-                    decoration: const InputDecoration(
-                      labelText: 'المبلغ بالجنيه',
+                    decoration: InputDecoration(
+                      labelText: tr('المبلغ بالجنيه'),
                     ),
                   ),
                   OutlinedButton(
                     onPressed: busy || pending != null
                         ? null
                         : validateAndClaim,
-                    child: const Text('أنا دفعت المبلغ ده'),
+                    child: Text(tr('أنا دفعت المبلغ ده')),
                   ),
                 ],
                 for (final row in claims)
@@ -344,8 +364,12 @@ class _CustomerFundingScreenState extends State<CustomerFundingScreen> {
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
                           Text(egp(integer(row['amountPiasters']))),
-                          Text(states[row['state']] ?? 'حدّث الحالة'),
-                          Text('القاهرة: ${text(row['createdAtCairo'])}'),
+                          Text(states[row['state']] ?? tr('حدّث الحالة')),
+                          Text(
+                            tr('القاهرة: {time}', {
+                              'time': text(row['createdAtCairo']),
+                            }),
+                          ),
                           if (row['canWithdraw'] == true &&
                               [
                                 'SUBMITTED',
@@ -366,7 +390,7 @@ class _CustomerFundingScreenState extends State<CustomerFundingScreen> {
                                       );
                                       await execute();
                                     }),
-                              child: const Text('سجّلتها غلط، اسحبها'),
+                              child: Text(tr('سجّلتها غلط، اسحبها')),
                             ),
                         ],
                       ),
@@ -388,7 +412,7 @@ class _CustomerFundingScreenState extends State<CustomerFundingScreen> {
                               });
                             }
                           }),
-                    child: const Text('أقدم'),
+                    child: Text(tr('أقدم')),
                   ),
               ],
             ],

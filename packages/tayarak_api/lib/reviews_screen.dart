@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'tayarak_api.dart';
 import 'ui.dart';
+import 'l10n.dart';
 
 /// Five stars that a thumb and a screen reader can both use. Each star says what it means ("3 من 5 نجوم").
 class StarRating extends StatelessWidget {
@@ -28,7 +29,7 @@ class StarRating extends StatelessWidget {
           Semantics(
             button: onChanged != null,
             selected: star == value,
-            label: '$star من 5 نجوم',
+            label: tr('{star} من 5 نجوم', {'star': star}),
             excludeSemantics: true,
             onTap: onChanged == null ? null : () => onChanged!(star),
             child: InkResponse(
@@ -61,7 +62,7 @@ class RatingLine extends StatelessWidget {
     final value = rating;
     if (value == null || value.count == 0) return const SizedBox.shrink();
     return Semantics(
-      label: 'تقييم المحل ${value.label}',
+      label: tr('تقييم المحل {rating}', {'rating': value.label}),
       excludeSemantics: true,
       child: Text(
         '★ ${value.label}',
@@ -88,14 +89,14 @@ mixin _ReviewWork<T extends StatefulWidget> on State<T> {
     } on ApiException catch (e) {
       if (mounted) setState(() => error = e.message);
     } catch (_) {
-      if (mounted) setState(() => error = 'حصلت مشكلة. جرّب تاني.');
+      if (mounted) setState(() => error = tr('حصلت مشكلة. جرّب تاني.'));
     } finally {
       if (mounted) setState(() => busy = false);
     }
   }
 
   List<Widget> notices() => [
-    if (busy) const LinearProgressIndicator(semanticsLabel: 'جاري التحديث'),
+    if (busy) LinearProgressIndicator(semanticsLabel: tr('جاري التحديث')),
     if (error != null) Notice(error!),
   ];
 }
@@ -132,19 +133,19 @@ class _ReviewOrderScreenState extends State<ReviewOrderScreen>
   Widget build(BuildContext context) {
     final value = reviews;
     return Scaffold(
-      appBar: AppBar(title: const Text('قيّم الطلب')),
+      appBar: AppBar(title: Text(tr('قيّم الطلب'))),
       body: PageBody(
         onRefresh: load,
         children: [
           ...notices(),
           if (saved != null) Notice(saved!, tone: Tone.success),
           if (value != null && !value.open)
-            const Notice('التقييم مش متاح للطلب ده دلوقتي.', tone: Tone.info),
+            Notice(tr('التقييم مش متاح للطلب ده دلوقتي.'), tone: Tone.info),
           if (value != null && value.items.isEmpty && !busy)
-            const EmptyState(
+            EmptyState(
               icon: Icons.star_border_rounded,
-              title: 'مفيش حاجة تتقيّم',
-              message: 'التقييم بيفتح بعد ما الطلب يتسلم.',
+              title: tr('مفيش حاجة تتقيّم'),
+              message: tr('التقييم بيفتح بعد ما الطلب يتسلم.'),
             ),
           for (final target in value?.items ?? <ReviewTarget>[])
             _TargetCard(
@@ -206,13 +207,13 @@ class _TargetCardState extends State<_TargetCard> with _ReviewWork {
       words,
       key ??= mutationKey(),
     );
-    if (mounted) await widget.onSaved('التقييم اتسجل. شكرًا ليك.');
+    if (mounted) await widget.onSaved(tr('التقييم اتسجل. شكرًا ليك.'));
   });
 
   @override
   Widget build(BuildContext context) {
     final target = widget.target, editable = widget.open && target.canReview;
-    final title = target.isRider ? 'المندوب' : target.name;
+    final title = target.isRider ? tr('المندوب') : target.name;
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(16),
@@ -226,7 +227,12 @@ class _TargetCardState extends State<_TargetCard> with _ReviewWork {
             const SizedBox(height: 4),
             StarRating(
               value: stars,
-              label: 'تقييم $title: ${stars == 0 ? 'لسه' : '$stars من 5'}',
+              label: tr('تقييم {title}: {stars}', {
+                'title': title,
+                'stars': stars == 0
+                    ? tr('لسه')
+                    : tr('{stars} من 5', {'stars': stars}),
+              }),
               onChanged: editable && !busy
                   ? (value) => setState(() => stars = value)
                   : null,
@@ -237,14 +243,16 @@ class _TargetCardState extends State<_TargetCard> with _ReviewWork {
                 maxLength: 500,
                 maxLines: 3,
                 decoration: InputDecoration(
-                  labelText: 'تعليق (اختياري) على $title',
+                  labelText: tr('تعليق (اختياري) على {title}', {
+                    'title': title,
+                  }),
                 ),
               )
             else if ((target.comment ?? '').isNotEmpty)
               Text(target.comment!),
             if (target.rating != null && !target.canReview)
-              const Text(
-                'اتسجل. التقييم بيتعدّل مرة واحدة بس.',
+              Text(
+                tr('اتسجل. التقييم بيتعدّل مرة واحدة بس.'),
                 style: TextStyle(color: tayarakMuted),
               ),
             ...notices(),
@@ -252,12 +260,14 @@ class _TargetCardState extends State<_TargetCard> with _ReviewWork {
               FilledButton(
                 onPressed: busy || stars == 0 ? null : submit,
                 child: Text(
-                  target.rating == null ? 'ابعت التقييم' : 'عدّل التقييم',
+                  target.rating == null
+                      ? tr('ابعت التقييم')
+                      : tr('عدّل التقييم'),
                 ),
               ),
             if (editable && target.rating != null)
-              const Text(
-                'تقدر تعدّل مرة واحدة بس.',
+              Text(
+                tr('تقدر تعدّل مرة واحدة بس.'),
                 style: TextStyle(color: tayarakMuted),
               ),
           ],
@@ -299,7 +309,9 @@ class _ShopReviewsScreenState extends State<ShopReviewsScreen>
   Widget build(BuildContext context) {
     final value = data;
     return Scaffold(
-      appBar: AppBar(title: Text('تقييمات ${widget.title}')),
+      appBar: AppBar(
+        title: Text(tr('تقييمات {title}', {'title': widget.title})),
+      ),
       body: PageBody(
         onRefresh: load,
         children: [
@@ -310,16 +322,16 @@ class _ShopReviewsScreenState extends State<ShopReviewsScreen>
               style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
             ),
             if (value.recent.isEmpty && !busy)
-              const EmptyState(
+              EmptyState(
                 icon: Icons.rate_review_outlined,
-                title: 'لسه مفيش تعليقات',
+                title: tr('لسه مفيش تعليقات'),
               ),
             for (final line in value.recent)
               Card(
                 child: ListTile(
                   title: StarRating(
                     value: line.rating,
-                    label: 'تقييم ${line.rating} من 5',
+                    label: tr('تقييم {rating} من 5', {'rating': line.rating}),
                   ),
                   subtitle: Text(line.comment),
                   trailing: Text(line.month),
@@ -361,15 +373,15 @@ class _RiderRatingTileState extends State<RiderRatingTile> {
     if (value == null) return const SizedBox.shrink();
     return Semantics(
       container: true,
-      label: 'تقييمك عند العملاء: ${value.label}',
+      label: tr('تقييمك عند العملاء: {rating}', {'rating': value.label}),
       excludeSemantics: true,
       child: Card(
         child: ListTile(
           leading: const Icon(Icons.star_rounded, color: Color(0xFFB27A00)),
-          title: const Text('تقييمك'),
+          title: Text(tr('تقييمك')),
           subtitle: Text(
             value.count == 0
-                ? 'لسه مفيش تقييمات. بتظهر بعد ما العملاء يقيّموا.'
+                ? tr('لسه مفيش تقييمات. بتظهر بعد ما العملاء يقيّموا.')
                 : value.label,
           ),
         ),

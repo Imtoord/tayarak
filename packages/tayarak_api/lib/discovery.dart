@@ -84,7 +84,10 @@ extension DiscoveryCalls on TayarakApi {
         'expectedVersion': ?current?.version,
       },
     ).then((value) => text(jsonObject(value)['id'])),
-    {if (current == null) 409: 'عندك 10 عناوين. امسح عنوان مش محتاجه الأول.'},
+    {
+      if (current == null)
+        409: tr('عندك 10 عناوين. امسح عنوان مش محتاجه الأول.'),
+    },
   );
 
   Future<void> removeAddress(String id) async =>

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
 import 'tayarak_api.dart';
+import 'l10n.dart';
 
 /// Explicitly paginated accepted branches or recorded history; no auto pickup.
 class RiderCustodyScreen extends StatefulWidget {
@@ -88,10 +89,7 @@ class _RiderCustodyScreenState extends State<RiderCustodyScreen> {
   void check() {
     if (!mounted || !active) {
       clear();
-      throw const ApiException(
-        401,
-        'الجلسة اتغيّرت. ارجع وسجّل دخولك من جديد.',
-      );
+      throw ApiException(401, tr('الجلسة اتغيّرت. ارجع وسجّل دخولك من جديد.'));
     }
   }
 
@@ -121,9 +119,9 @@ class _RiderCustodyScreenState extends State<RiderCustodyScreen> {
         final seen = rows.map((item) => item.vendor).toSet();
         if (page.items.any((item) => seen.contains(item.vendor)) ||
             page.nextBefore != null && cursors.contains(page.nextBefore)) {
-          throw const ApiException(
+          throw ApiException(
             502,
-            'قائمة الفروع اتغيّرت. حدّث القائمة من البداية.',
+            tr('قائمة الفروع اتغيّرت. حدّث القائمة من البداية.'),
           );
         }
         rows.addAll(page.items);
@@ -139,7 +137,7 @@ class _RiderCustodyScreenState extends State<RiderCustodyScreen> {
       error = e.message;
     } catch (_) {
       clear();
-      error = 'تعذّر تحميل الفروع. جرّب التحديث.';
+      error = tr('تعذّر تحميل الفروع. جرّب التحديث.');
     } finally {
       if (mounted) {
         setState(() {
@@ -174,10 +172,12 @@ class _RiderCustodyScreenState extends State<RiderCustodyScreen> {
 
   @override
   Widget build(BuildContext context) => Directionality(
-    textDirection: TextDirection.rtl,
+    textDirection: appTextDirection,
     child: Scaffold(
       appBar: AppBar(
-        title: Text(widget.historyOnly ? 'استلامات سابقة' : 'استلام البضاعة'),
+        title: Text(
+          widget.historyOnly ? tr('استلامات سابقة') : tr('استلام البضاعة'),
+        ),
       ),
       body: Center(
         child: ConstrainedBox(
@@ -185,8 +185,8 @@ class _RiderCustodyScreenState extends State<RiderCustodyScreen> {
           child: ListView(
             padding: const EdgeInsets.all(20),
             children: [
-              const Text(
-                'كل محل لوحده',
+              Text(
+                tr('كل محل لوحده'),
                 style: TextStyle(
                   color: Color(0xFFB60018),
                   fontWeight: FontWeight.bold,
@@ -195,13 +195,13 @@ class _RiderCustodyScreenState extends State<RiderCustodyScreen> {
               const SizedBox(height: 8),
               Text(
                 widget.historyOnly
-                    ? 'البضاعة اللي استلمتها من المحلات قبل كده.'
-                    : 'المحل بيسجّل إنه سلّمك، وإنت بتأكد إنك استلمت.',
+                    ? tr('البضاعة اللي استلمتها من المحلات قبل كده.')
+                    : tr('المحل بيسجّل إنه سلّمك، وإنت بتأكد إنك استلمت.'),
                 style: const TextStyle(height: 1.7),
               ),
               if (busy) const LinearProgressIndicator(),
               if (!active)
-                const Text('الجلسة اتغيّرت. ارجع وسجّل دخولك من جديد.')
+                Text(tr('الجلسة اتغيّرت. ارجع وسجّل دخولك من جديد.'))
               else ...[
                 if (error != null)
                   Text(
@@ -213,20 +213,20 @@ class _RiderCustodyScreenState extends State<RiderCustodyScreen> {
                 OutlinedButton.icon(
                   onPressed: busy ? null : () => load(),
                   icon: const Icon(Icons.refresh),
-                  label: const Text('تحديث'),
+                  label: Text(tr('تحديث')),
                 ),
                 if (!busy && error == null && !enabled)
-                  const Text('تسجيل الاستلام مش متاح لحسابك دلوقتي.'),
+                  Text(tr('تسجيل الاستلام مش متاح لحسابك دلوقتي.')),
                 if (!busy && enabled && rows.isEmpty)
                   Text(
                     widget.historyOnly
-                        ? 'لسه مفيش استلامات سابقة.'
-                        : 'مفيش محلات مستنية استلام دلوقتي.',
+                        ? tr('لسه مفيش استلامات سابقة.')
+                        : tr('مفيش محلات مستنية استلام دلوقتي.'),
                   ),
                 if (preferredVendor != null &&
                     enabled &&
                     !rows.any((item) => item.vendor == preferredVendor))
-                  const Text('المحل الجاي مش ظاهر هنا. حمّل باقي المحلات.'),
+                  Text(tr('المحل الجاي مش ظاهر هنا. حمّل باقي المحلات.')),
                 for (final item in rows)
                   Card(
                     child: ListTile(
@@ -243,7 +243,7 @@ class _RiderCustodyScreenState extends State<RiderCustodyScreen> {
                               [
                                 ?item.branchDescription,
                                 if (item.vendor == preferredVendor)
-                                  'ده المحل الجاي',
+                                  tr('ده المحل الجاي'),
                               ].join(' • '),
                             )
                           : null,
@@ -254,7 +254,7 @@ class _RiderCustodyScreenState extends State<RiderCustodyScreen> {
                 if (before != null)
                   OutlinedButton(
                     onPressed: busy ? null : () => load(more: true),
-                    child: const Text('محلات أكتر'),
+                    child: Text(tr('محلات أكتر')),
                   ),
               ],
             ],
@@ -351,7 +351,7 @@ class _RiderPickupDetailState extends State<RiderPickupDetail> {
       }
     } catch (_) {
       if (mounted) {
-        error = 'النتيجة مش واضحة. راجع السجل قبل أي خطوة جديدة.';
+        error = tr('النتيجة مش واضحة. راجع السجل قبل أي خطوة جديدة.');
       }
     } finally {
       if (mounted) {
@@ -374,9 +374,9 @@ class _RiderPickupDetailState extends State<RiderPickupDetail> {
     final current = book, active = !replaced && current?.active == true;
     final history = active ? current!.history : null;
     return Directionality(
-      textDirection: TextDirection.rtl,
+      textDirection: appTextDirection,
       child: Scaffold(
-        appBar: AppBar(title: const Text('استلام البضاعة من المحل')),
+        appBar: AppBar(title: Text(tr('استلام البضاعة من المحل'))),
         body: Center(
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 680),
@@ -384,7 +384,7 @@ class _RiderPickupDetailState extends State<RiderPickupDetail> {
               padding: const EdgeInsets.all(20),
               children: [
                 if (!active)
-                  const Text('الجلسة اتغيّرت. ارجع وسجّل دخولك من جديد.')
+                  Text(tr('الجلسة اتغيّرت. ارجع وسجّل دخولك من جديد.'))
                 else ...[
                   Text(
                     widget.label,
@@ -394,15 +394,17 @@ class _RiderPickupDetailState extends State<RiderPickupDetail> {
                     ),
                   ),
                   const SizedBox(height: 12),
-                  const Text(
-                    'نسخة تجريبية: الخطوات بتتسجل بس.',
+                  Text(
+                    tr('نسخة تجريبية: الخطوات بتتسجل بس.'),
                     style: TextStyle(
                       color: Color(0xFFB60018),
                       fontWeight: FontWeight.bold,
                     ),
                   ),
-                  const Text(
-                    'المحل بيسجّل الأول إنه سلّمك، وبعده إنت بتعدّ البضاعة وتأكد.',
+                  Text(
+                    tr(
+                      'المحل بيسجّل الأول إنه سلّمك، وبعده إنت بتعدّ البضاعة وتأكد.',
+                    ),
                     style: TextStyle(height: 1.8),
                   ),
                   if (busy) const LinearProgressIndicator(),
@@ -420,15 +422,21 @@ class _RiderPickupDetailState extends State<RiderPickupDetail> {
                   if (history != null) ...[
                     const SizedBox(height: 16),
                     Text(switch (history.phase) {
-                      'EMPTY' => 'المحل لسه ماسجّلش إنه سلّمك',
-                      'DECLARED' => 'المحل سجّل إنه سلّمك. عدّ البضاعة وأكّد.',
-                      _ => 'استلامك اتسجّل',
+                      'EMPTY' => tr('المحل لسه ماسجّلش إنه سلّمك'),
+                      'DECLARED' => tr(
+                        'المحل سجّل إنه سلّمك. عدّ البضاعة وأكّد.',
+                      ),
+                      _ => tr('استلامك اتسجّل'),
                     }, style: const TextStyle(fontWeight: FontWeight.bold)),
-                    Text('آخر تحديث ${history.snapshotAtCairo}'),
+                    Text(
+                      tr('آخر تحديث {time}', {'time': history.snapshotAtCairo}),
+                    ),
                     if (history.wholeCancellationRequested ||
                         history.routeFrozen)
-                      const Text(
-                        'العميل طلب الإلغاء أو المسار متوقف. استنى الإدارة.',
+                      Text(
+                        tr(
+                          'العميل طلب الإلغاء أو المسار متوقف. استنى الإدارة.',
+                        ),
                       ),
                     for (final event in history.events)
                       Card(
@@ -440,36 +448,40 @@ class _RiderPickupDetailState extends State<RiderPickupDetail> {
                           ),
                           title: Text(
                             event.version == 1
-                                ? 'المحل سجّل إنه سلّم'
-                                : 'المندوب أكّد الاستلام',
+                                ? tr('المحل سجّل إنه سلّم')
+                                : tr('المندوب أكّد الاستلام'),
                           ),
                           subtitle: Text(event.occurredAtCairo),
                         ),
                       ),
                   ],
                   if (current.receipt != null)
-                    Text('اتأكد في ${current.receipt!.occurredAtCairo}'),
+                    Text(
+                      tr('اتأكد في {time}', {
+                        'time': current.receipt!.occurredAtCairo,
+                      }),
+                    ),
                   if (current.hasPending) ...[
-                    const Text('الرد ماوصلش. أكّد نفس الخطوة تاني ومش هتتكرر.'),
+                    Text(tr('الرد ماوصلش. أكّد نفس الخطوة تاني ومش هتتكرر.')),
                     FilledButton(
                       onPressed: busy
                           ? null
                           : () => work(() async {
                               await current.retry();
                             }),
-                      child: const Text('أكّد نفس الخطوة تاني'),
+                      child: Text(tr('أكّد نفس الخطوة تاني')),
                     ),
                     OutlinedButton(
                       onPressed: busy
                           ? null
                           : () => work(current.refreshHistory),
-                      child: const Text('مراجعة من غير تأكيد جديد'),
+                      child: Text(tr('مراجعة من غير تأكيد جديد')),
                     ),
                   ] else ...[
                     OutlinedButton.icon(
                       onPressed: busy ? null : () => work(current.load),
                       icon: const Icon(Icons.refresh),
-                      label: const Text('تحديث'),
+                      label: Text(tr('تحديث')),
                     ),
                     if (current.canConfirm) ...[
                       CheckboxListTile(
@@ -479,9 +491,7 @@ class _RiderPickupDetailState extends State<RiderPickupDetail> {
                             : (v) => setState(() {
                                 consent = v == true;
                               }),
-                        title: const Text(
-                          'عدّيت البضاعة واستلمتها من المحل ده.',
-                        ),
+                        title: Text(tr('عدّيت البضاعة واستلمتها من المحل ده.')),
                       ),
                       FilledButton.icon(
                         onPressed: busy || !consent
@@ -490,16 +500,18 @@ class _RiderPickupDetailState extends State<RiderPickupDetail> {
                                 await current.confirm(true);
                               }),
                         icon: const Icon(Icons.fact_check_outlined),
-                        label: const Text('استلمت البضاعة من المحل'),
+                        label: Text(tr('استلمت البضاعة من المحل')),
                       ),
                     ] else if (!busy &&
                         !widget.historyOnly &&
                         history?.phase == 'DECLARED')
-                      const Text(
-                        'لسه مش وقت التأكيد. المحل لازم يجهّز ويسجّل إنه سلّمك، وتمن البضاعة يتأكد.',
+                      Text(
+                        tr(
+                          'لسه مش وقت التأكيد. المحل لازم يجهّز ويسجّل إنه سلّمك، وتمن البضاعة يتأكد.',
+                        ),
                       ),
                     if (!busy && current.capabilities?.historyEnabled == false)
-                      const Text('التسجيل مش متاح دلوقتي.'),
+                      Text(tr('التسجيل مش متاح دلوقتي.')),
                   ],
                 ],
               ],

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import 'l10n.dart';
 import 'tayarak_api.dart';
 
 /// A conversation about one order. It refreshes only while it is open and in
@@ -108,7 +109,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     } catch (_) {
       if (mounted) {
         setState(() {
-          error = 'تعذّر تحميل الرسائل. جرّب التحديث.';
+          error = tr('تعذّر تحميل الرسائل. جرّب التحديث.');
           allowed = false;
         });
       }
@@ -128,19 +129,24 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Text(
-              'إيه المشكلة في الرسالة؟',
+            Text(
+              tr('إيه المشكلة في الرسالة؟'),
               style: TextStyle(fontSize: 20, fontWeight: FontWeight.w900),
             ),
-            for (final option in const [
-              'كلام مسيء أو تهديد',
-              'طلب فلوس أو بيانات خاصة',
-              'إزعاج أو رسايل مكررة',
-              'سبب تاني',
+            // The reason is sent in Arabic, as the support team reads it;
+            // only the list is shown translated.
+            for (final (sent, shown) in [
+              (keepArabic('كلام مسيء أو تهديد'), tr('كلام مسيء أو تهديد')),
+              (
+                keepArabic('طلب فلوس أو بيانات خاصة'),
+                tr('طلب فلوس أو بيانات خاصة'),
+              ),
+              (keepArabic('إزعاج أو رسايل مكررة'), tr('إزعاج أو رسايل مكررة')),
+              (keepArabic('سبب تاني'), tr('سبب تاني')),
             ])
               ListTile(
-                title: Text(option),
-                onTap: () => Navigator.pop(context, option),
+                title: Text(shown),
+                onTap: () => Navigator.pop(context, sent),
               ),
           ],
         ),
@@ -197,8 +203,9 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     } catch (_) {
       if (mounted) {
         setState(() {
-          error =
-              'تعذّر تأكيد الإرسال. إعادة المحاولة بنفس الرسالة مش هتكررها.';
+          error = tr(
+            'تعذّر تأكيد الإرسال. إعادة المحاولة بنفس الرسالة مش هتكررها.',
+          );
         });
       }
     } finally {
@@ -236,7 +243,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     } catch (_) {
       if (mounted) {
         setState(() {
-          error = 'تعذّر تأكيد الخطوة. حدّث البيانات قبل المحاولة.';
+          error = tr('تعذّر تأكيد الخطوة. حدّث البيانات قبل المحاولة.');
         });
       }
     } finally {
@@ -257,7 +264,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       title: Text(widget.title),
       actions: [
         IconButton(
-          tooltip: 'تحديث الرسائل',
+          tooltip: tr('تحديث الرسائل'),
           onPressed: busy ? null : load,
           icon: const Icon(Icons.refresh),
         ),
@@ -266,8 +273,10 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     body: ListView(
       padding: const EdgeInsets.all(16),
       children: [
-        const Text(
-          'متبعتش بيانات طبية أو أرقام بطاقات. الرسايل مش إثبات دفع أو تسليم.',
+        Text(
+          tr(
+            'متبعتش بيانات طبية أو أرقام بطاقات. الرسايل مش إثبات دفع أو تسليم.',
+          ),
         ),
         if (busy) const LinearProgressIndicator(),
         if (allowed)
@@ -283,7 +292,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                           true,
                         ),
                       ),
-                child: const Text('وقّف الرسايل'),
+                child: Text(tr('وقّف الرسايل')),
               ),
               TextButton(
                 onPressed: busy
@@ -295,7 +304,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                           false,
                         ),
                       ),
-                child: const Text('رجّع الرسايل'),
+                child: Text(tr('رجّع الرسايل')),
               ),
             ],
           ),
@@ -308,9 +317,9 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         if (before != null)
           TextButton(
             onPressed: busy ? null : () => load(older: true),
-            child: const Text('رسائل أقدم'),
+            child: Text(tr('رسائل أقدم')),
           ),
-        if (messages.isEmpty && !busy && allowed) const Text('لسه مفيش رسايل.'),
+        if (messages.isEmpty && !busy && allowed) Text(tr('لسه مفيش رسايل.')),
         for (final row in messages)
           Card(
             color: row['mine'] == true ? const Color(0xffffeded) : null,
@@ -321,18 +330,18 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                 children: [
                   Text(
                     row['mine'] == true
-                        ? 'أنت'
+                        ? tr('أنت')
                         : row['senderRole'] == 'MERCHANT'
-                        ? 'المحل'
+                        ? tr('المحل')
                         : row['senderRole'] == 'RIDER'
-                        ? 'المندوب'
-                        : 'العميل',
+                        ? tr('المندوب')
+                        : tr('العميل'),
                   ),
                   Text(text(row['body'])),
                   if (row['mine'] != true)
                     TextButton(
                       onPressed: busy ? null : () => report(text(row['id'])),
-                      child: const Text('الإبلاغ عن الرسالة'),
+                      child: Text(tr('الإبلاغ عن الرسالة')),
                     ),
                   Text(
                     text(row['createdAtCairo']),
@@ -343,7 +352,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
             ),
           ),
         if (allowed && closed)
-          const Text('المحادثة مقفولة دلوقتي. لو محتاج حاجة، كلّم المساعدة.'),
+          Text(tr('المحادثة مقفولة دلوقتي. لو محتاج حاجة، كلّم المساعدة.')),
         if (allowed && !closed) ...[
           TextField(
             controller: draft,
@@ -351,14 +360,16 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
             maxLength: 1000,
             minLines: 1,
             maxLines: 4,
-            decoration: const InputDecoration(labelText: 'رسالتك'),
+            decoration: InputDecoration(labelText: tr('رسالتك')),
           ),
           FilledButton(
             onPressed: busy ? null : send,
-            child: Text(pendingKey == null ? 'إرسال' : 'ابعت نفس الرسالة تاني'),
+            child: Text(
+              pendingKey == null ? tr('إرسال') : tr('ابعت نفس الرسالة تاني'),
+            ),
           ),
           if (pendingKey != null)
-            const Text('مش متأكدين إن الرسالة وصلت. ابعتها تاني ومش هتتكرر.'),
+            Text(tr('مش متأكدين إن الرسالة وصلت. ابعتها تاني ومش هتتكرر.')),
         ],
       ],
     ),

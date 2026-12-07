@@ -4,40 +4,40 @@ part of 'tayarak_api.dart';
 // else these calls answer 503 and the apps keep showing the sandbox screens.
 
 Never _badLive() =>
-    throw const ApiException(502, 'بيانات الطلب غير صالحة من الخدمة.');
+    throw ApiException(502, tr('بيانات الطلب غير صالحة من الخدمة.'));
 int _piasters(dynamic v) =>
     v is int && v >= 0 && v <= 9007199254740991 ? v : _badLive();
 
-const liveKindLabels = {
-  'MERCHANT_GOODS_PAYMENT': 'دفعت للمحل',
-  'MERCHANT_GOODS_REFUND': 'المحل رجّعلك',
-  'CUSTOMER_GOODS_COLLECTION': 'حصّلت البضاعة',
-  'CUSTOMER_FEE_COLLECTION': 'حصّلت التوصيل',
-  'RIDER_COMMISSION_ACCRUAL': 'عمولة مستحقة',
-  'RIDER_COMMISSION_PAYMENT': 'سددت عمولة',
-  'REVERSAL': 'قيد اتلغى',
+Map<String, String> get liveKindLabels => {
+  'MERCHANT_GOODS_PAYMENT': tr('دفعت للمحل'),
+  'MERCHANT_GOODS_REFUND': tr('المحل رجّعلك'),
+  'CUSTOMER_GOODS_COLLECTION': tr('حصّلت البضاعة'),
+  'CUSTOMER_FEE_COLLECTION': tr('حصّلت التوصيل'),
+  'RIDER_COMMISSION_ACCRUAL': tr('عمولة مستحقة'),
+  'RIDER_COMMISSION_PAYMENT': tr('سددت عمولة'),
+  'REVERSAL': tr('قيد اتلغى'),
 };
-const liveStatusLabels = {
-  'PENDING_CONFIRMATION': 'مستني المحلات',
-  'CONFIRMED': 'المحلات قبلت',
-  'PICKING_UP': 'المندوب بيستلم',
-  'OUT_FOR_DELIVERY': 'في الطريق ليك',
-  'DELIVERED': 'اتسلم',
-  'CANCELLATION_REQUESTED': 'بيتلغى',
-  'CANCELLED': 'اتلغى',
-  'DISPUTED': 'فيه مشكلة بتتراجع',
+Map<String, String> get liveStatusLabels => {
+  'PENDING_CONFIRMATION': tr('مستني المحلات'),
+  'CONFIRMED': tr('المحلات قبلت'),
+  'PICKING_UP': tr('المندوب بيستلم'),
+  'OUT_FOR_DELIVERY': tr('في الطريق ليك'),
+  'DELIVERED': tr('اتسلم'),
+  'CANCELLATION_REQUESTED': tr('بيتلغى'),
+  'CANCELLED': tr('اتلغى'),
+  'DISPUTED': tr('فيه مشكلة بتتراجع'),
 };
-const liveShopStatusLabels = {
-  'PENDING': 'مستني المحل',
-  'ACCEPTED': 'المحل قبل',
-  'PREPARING': 'بيتجهز',
-  'READY': 'جاهز',
-  'PICKED_UP': 'استلمته',
-  'DELIVERED': 'اتسلم',
-  'RETURN_REQUESTED': 'هيرجع للمحل',
-  'RETURNED': 'رجع للمحل',
-  'CANCELLED': 'اتلغى',
-  'DISPUTED': 'فيه مشكلة',
+Map<String, String> get liveShopStatusLabels => {
+  'PENDING': tr('مستني المحل'),
+  'ACCEPTED': tr('المحل قبل'),
+  'PREPARING': tr('بيتجهز'),
+  'READY': tr('جاهز'),
+  'PICKED_UP': tr('استلمته'),
+  'DELIVERED': tr('اتسلم'),
+  'RETURN_REQUESTED': tr('هيرجع للمحل'),
+  'RETURNED': tr('رجع للمحل'),
+  'CANCELLED': tr('اتلغى'),
+  'DISPUTED': tr('فيه مشكلة'),
 };
 
 class LiveEntry {
@@ -189,11 +189,11 @@ class LiveQuote {
   int get totalPiasters => goodsPiasters + feePiasters;
 }
 
-const liveVehicles = {
-  'MOTORCYCLE': 'موتوسيكل',
-  'TUKTUK': 'توك توك',
-  'CAR': 'عربية',
-  'BICYCLE': 'عجلة',
+Map<String, String> get liveVehicles => {
+  'MOTORCYCLE': tr('موتوسيكل'),
+  'TUKTUK': tr('توك توك'),
+  'CAR': tr('عربية'),
+  'BICYCLE': tr('عجلة'),
 };
 
 extension LiveCalls on TayarakApi {

@@ -1,16 +1,16 @@
 part of 'tayarak_api.dart';
 
 /// Why a code cannot be used, in the customer's words. A code of another region reads exactly like an unknown one.
-const promotionReasonText = {
-  'NOT_FOUND': 'الكود ده مش موجود.',
-  'NOT_STARTED': 'العرض لسه مابدأش.',
-  'EXPIRED': 'العرض خلص.',
-  'MIN_TOTAL': 'الطلب أقل من الحد الأدنى للعرض.',
-  'LIMIT_REACHED': 'العرض خلص عدده.',
-  'CUSTOMER_LIMIT': 'إنت استخدمت العرض ده قبل كده.',
-  'OTHER_REGION': 'الكود ده مش موجود.',
-  'OTHER_BRANCH': 'العرض ده لمحل مش في سلتك.',
-  'PAUSED': 'العرض متوقف دلوقتي.',
+Map<String, String> get promotionReasonText => {
+  'NOT_FOUND': tr('الكود ده مش موجود.'),
+  'NOT_STARTED': tr('العرض لسه مابدأش.'),
+  'EXPIRED': tr('العرض خلص.'),
+  'MIN_TOTAL': tr('الطلب أقل من الحد الأدنى للعرض.'),
+  'LIMIT_REACHED': tr('العرض خلص عدده.'),
+  'CUSTOMER_LIMIT': tr('إنت استخدمت العرض ده قبل كده.'),
+  'OTHER_REGION': tr('الكود ده مش موجود.'),
+  'OTHER_BRANCH': tr('العرض ده لمحل مش في سلتك.'),
+  'PAUSED': tr('العرض متوقف دلوقتي.'),
 };
 
 /// What a code takes off the current cart (POST customer/cart/promotion-preview). Integer piasters, rounded down.
@@ -33,7 +33,7 @@ class PromotionPreview {
         (eligible &&
             integer(value['discountPiasters']) !=
                 goodsDiscountPiasters + deliveryDiscountPiasters)) {
-      throw const ApiException(502, 'رد الخصم مش مظبوط.');
+      throw ApiException(502, tr('رد الخصم مش مظبوط.'));
     }
   }
   final bool eligible, deliveryNeedsQuote, realOrdersEnabled;
@@ -43,5 +43,5 @@ class PromotionPreview {
 
   /// The Arabic line for a refused code.
   String get message =>
-      promotionReasonText[reason] ?? 'الكود ده مينفعش دلوقتي.';
+      promotionReasonText[reason] ?? tr('الكود ده مينفعش دلوقتي.');
 }

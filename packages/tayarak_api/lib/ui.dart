@@ -3,6 +3,8 @@ library;
 
 import 'package:material_ui/material_ui.dart';
 
+import 'l10n.dart';
+
 const tayarakRed = Color(0xFFE60012), tayarakDeepRed = Color(0xFFB00010);
 const tayarakGold = Color(0xFFFFC20E), tayarakInk = Color(0xFF2B2038);
 const tayarakMuted = Color(0xFF655B6C), tayarakCanvas = Color(0xFFFFFBF9);
@@ -124,19 +126,19 @@ DateTime cairoClock(DateTime instant) {
 
 String cairoDay(DateTime instant) {
   final local = cairoClock(instant);
-  const months = [
-    'يناير',
-    'فبراير',
-    'مارس',
-    'أبريل',
-    'مايو',
-    'يونيو',
-    'يوليو',
-    'أغسطس',
-    'سبتمبر',
-    'أكتوبر',
-    'نوفمبر',
-    'ديسمبر',
+  final months = [
+    tr('يناير'),
+    tr('فبراير'),
+    tr('مارس'),
+    tr('أبريل'),
+    tr('مايو'),
+    tr('يونيو'),
+    tr('يوليو'),
+    tr('أغسطس'),
+    tr('سبتمبر'),
+    tr('أكتوبر'),
+    tr('نوفمبر'),
+    tr('ديسمبر'),
   ];
   return '${local.day} ${months[local.month - 1]} ${local.year}';
 }
@@ -145,7 +147,11 @@ String cairoDay(DateTime instant) {
 String cairoMoment(DateTime instant) {
   final local = cairoClock(instant),
       hour = local.hour % 12 == 0 ? 12 : local.hour % 12;
-  return '${cairoDay(instant)}، $hour:${local.minute.toString().padLeft(2, '0')} ${local.hour < 12 ? 'ص' : 'م'}';
+  return tr('{day}، {time} {period}', {
+    'day': cairoDay(instant),
+    'time': '$hour:${local.minute.toString().padLeft(2, '0')}',
+    'period': local.hour < 12 ? tr('ص') : tr('م'),
+  });
 }
 
 enum Tone { neutral, info, success, warning, danger }

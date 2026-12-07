@@ -7,10 +7,10 @@ class RatingSummary {
     final average = value['average'];
     final count = integer(value['count']);
     if (average != null && (average is! num || average < 1 || average > 5)) {
-      throw const ApiException(502, 'استجابة غير صالحة من الخدمة.');
+      throw ApiException(502, tr('استجابة غير صالحة من الخدمة.'));
     }
     if ((average == null) != (count == 0)) {
-      throw const ApiException(502, 'استجابة غير صالحة من الخدمة.');
+      throw ApiException(502, tr('استجابة غير صالحة من الخدمة.'));
     }
     return RatingSummary(average?.toDouble(), count);
   }
@@ -19,14 +19,24 @@ class RatingSummary {
 
   /// "٤٫٥ • ١٢ تقييم", or nothing to say yet.
   String get label => count == 0
-      ? 'لسه مفيش تقييمات'
-      : '${arabicDigits(average!.toStringAsFixed(1).replaceAll('.', '٫'))} • ${arabicDigits('$count')} تقييم';
+      ? tr('لسه مفيش تقييمات')
+      : tr('{average} • {count} تقييم', {
+          'average': arabicDigits(
+            average!
+                .toStringAsFixed(1)
+                .replaceAll('.', isEnglish ? '.' : '\u066b'),
+          ),
+          'count': arabicDigits('$count'),
+        });
 }
 
-String arabicDigits(String value) => value.replaceAllMapped(
-  RegExp(r'\d'),
-  (m) => String.fromCharCode(0x0660 + int.parse(m[0]!)),
-);
+/// Arabic-Indic digits in Arabic; in English the digits stay as they are.
+String arabicDigits(String value) => isEnglish
+    ? value
+    : value.replaceAllMapped(
+        RegExp(r'\d'),
+        (m) => String.fromCharCode(0x0660 + int.parse(m[0]!)),
+      );
 
 /// What anybody browsing a shop sees: the stars, the words and the month.
 class ShopReviews {
@@ -50,7 +60,7 @@ class ShopReviewLine {
 
 int _stars(dynamic value) {
   if (value is! int || value < 1 || value > 5) {
-    throw const ApiException(502, 'استجابة غير صالحة من الخدمة.');
+    throw ApiException(502, tr('استجابة غير صالحة من الخدمة.'));
   }
   return value;
 }
@@ -83,7 +93,7 @@ class ReviewTarget {
 
 String _kind(dynamic value) {
   if (value != 'SHOP' && value != 'RIDER') {
-    throw const ApiException(502, 'استجابة غير صالحة من الخدمة.');
+    throw ApiException(502, tr('استجابة غير صالحة من الخدمة.'));
   }
   return value as String;
 }
@@ -128,9 +138,11 @@ extension ReviewCalls on TayarakApi {
       },
     ),
     {
-      404: 'مش قادرين نلاقي الحاجة دي في طلبك.',
-      409: 'التقييم مش متاح دلوقتي: يا إما الوقت خلص، يا إما اتعدّل قبل كده. حدّث الصفحة.',
-      429: 'حاولت كتير. استنى دقيقة وجرّب تاني.',
+      404: tr('مش قادرين نلاقي الحاجة دي في طلبك.'),
+      409: tr(
+        'التقييم مش متاح دلوقتي: يا إما الوقت خلص، يا إما اتعدّل قبل كده. حدّث الصفحة.',
+      ),
+      429: tr('حاولت كتير. استنى دقيقة وجرّب تاني.'),
     },
   );
 

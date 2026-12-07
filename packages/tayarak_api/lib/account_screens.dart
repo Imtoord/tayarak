@@ -8,19 +8,20 @@ import 'package:material_ui/material_ui.dart';
 
 import 'package:tayarak_api/tayarak_api.dart';
 import 'package:tayarak_api/ui.dart';
+import 'package:tayarak_api/l10n.dart';
 
 String? _checkPhone(String? value) =>
-    phoneNumber(value ?? '') == null ? 'اكتب رقم زي 01012345678' : null;
+    phoneNumber(value ?? '') == null ? tr('اكتب رقم زي 01012345678') : null;
 String? _checkPassword(String? value) => (value?.length ?? 0) >= 15
     ? null
-    : 'كلمة المرور لازم تكون 15 حرف على الأقل';
+    : tr('كلمة المرور لازم تكون 15 حرف على الأقل');
 String? _checkText(String? value) =>
-    (value?.trim().isNotEmpty ?? false) ? null : 'الخانة دي مطلوبة';
+    (value?.trim().isNotEmpty ?? false) ? null : tr('الخانة دي مطلوبة');
 
 class PhoneField extends StatelessWidget {
-  const PhoneField(this.controller, {super.key, this.label = 'رقم الموبايل'});
+  const PhoneField(this.controller, {super.key, this.label});
   final TextEditingController controller;
-  final String label;
+  final String? label;
   @override
   Widget build(BuildContext context) => TextFormField(
     controller: controller,
@@ -28,7 +29,10 @@ class PhoneField extends StatelessWidget {
     keyboardType: TextInputType.phone,
     textInputAction: TextInputAction.next,
     autofillHints: const [AutofillHints.telephoneNumber],
-    decoration: InputDecoration(labelText: label, hintText: '01…'),
+    decoration: InputDecoration(
+      labelText: label ?? tr('رقم الموبايل'),
+      hintText: '01…',
+    ),
     validator: _checkPhone,
   );
 }
@@ -37,11 +41,11 @@ class PasswordField extends StatefulWidget {
   const PasswordField(
     this.controller, {
     super.key,
-    this.label = 'كلمة المرور',
+    this.label,
     this.fresh = false,
   });
   final TextEditingController controller;
-  final String label;
+  final String? label;
 
   /// A password being chosen now, rather than one typed to sign in.
   final bool fresh;
@@ -61,13 +65,13 @@ class _PasswordFieldState extends State<PasswordField> {
       widget.fresh ? AutofillHints.newPassword : AutofillHints.password,
     ],
     decoration: InputDecoration(
-      labelText: widget.label,
+      labelText: widget.label ?? tr('كلمة المرور'),
       helperText: widget.fresh
-          ? '15 حرف أو أكتر. جملة من كام كلمة أسهل في الحفظ.'
+          ? tr('15 حرف أو أكتر. جملة من كام كلمة أسهل في الحفظ.')
           : null,
       helperMaxLines: 2,
       suffixIcon: IconButton(
-        tooltip: hidden ? 'إظهار كلمة المرور' : 'إخفاء كلمة المرور',
+        tooltip: hidden ? tr('إظهار كلمة المرور') : tr('إخفاء كلمة المرور'),
         onPressed: () => setState(() => hidden = !hidden),
         icon: Icon(
           hidden ? Icons.visibility_outlined : Icons.visibility_off_outlined,
@@ -94,7 +98,7 @@ mixin _Step<T extends StatefulWidget> on State<T> {
     } on ApiException catch (e) {
       if (mounted) setState(() => error = e.message);
     } catch (_) {
-      if (mounted) setState(() => error = 'حصلت مشكلة. جرّب تاني.');
+      if (mounted) setState(() => error = tr('حصلت مشكلة. جرّب تاني.'));
     } finally {
       if (mounted) setState(() => busy = false);
     }
@@ -105,7 +109,7 @@ mixin _Step<T extends StatefulWidget> on State<T> {
   Widget action(String label, Future<void> Function() onPressed) =>
       FilledButton(
         onPressed: busy ? null : () => run(onPressed),
-        child: Text(busy ? 'ثواني…' : label),
+        child: Text(busy ? tr('ثواني…') : label),
       );
 }
 
@@ -146,7 +150,7 @@ class _SignInCardState extends State<SignInCard> with _Step {
     phone.text = done;
     password.clear();
     ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('تمام. سجّل دخولك بكلمة المرور الجديدة.')),
+      SnackBar(content: Text(tr('تمام. سجّل دخولك بكلمة المرور الجديدة.'))),
     );
   }
 
@@ -164,7 +168,7 @@ class _SignInCardState extends State<SignInCard> with _Step {
               const SizedBox(height: 14),
               PasswordField(password),
               problem(),
-              action('تسجيل الدخول', () async {
+              action(tr('تسجيل الدخول'), () async {
                 await widget.api.login(
                   phoneNumber(phone.text)!,
                   password.text,
@@ -178,16 +182,16 @@ class _SignInCardState extends State<SignInCard> with _Step {
               if (widget.role == 'CUSTOMER')
                 OutlinedButton(
                   onPressed: busy ? null : () => open(AccountTask.signUp),
-                  child: const Text('حساب جديد'),
+                  child: Text(tr('حساب جديد')),
                 ),
               // Staff, shops and Riders always; customers when support made the account for them (roadmap F5b).
               OutlinedButton(
                 onPressed: busy ? null : () => open(AccountTask.activate),
-                child: const Text('معايا كود تفعيل'),
+                child: Text(tr('معايا كود تفعيل')),
               ),
               TextButton(
                 onPressed: busy ? null : () => open(AccountTask.recover),
-                child: const Text('نسيت كلمة المرور'),
+                child: Text(tr('نسيت كلمة المرور')),
               ),
             ],
           ),
@@ -198,12 +202,20 @@ class _SignInCardState extends State<SignInCard> with _Step {
 }
 
 enum AccountTask {
-  signUp('حساب جديد', 'هنبعت لك كود على رقمك علشان نتأكد إنه بتاعك.'),
-  recover('نسيت كلمة المرور', 'هنبعت لك كود على الرقم المسجل في حسابك.'),
-  activate('تفعيل الحساب', 'اكتب الكود اللي أخدته من الإدارة.');
+  signUp,
+  recover,
+  activate;
 
-  const AccountTask(this.title, this.intro);
-  final String title, intro;
+  String get title => switch (this) {
+    signUp => tr('حساب جديد'),
+    recover => tr('نسيت كلمة المرور'),
+    activate => tr('تفعيل الحساب'),
+  };
+  String get intro => switch (this) {
+    signUp => tr('هنبعت لك كود على رقمك علشان نتأكد إنه بتاعك.'),
+    recover => tr('هنبعت لك كود على الرقم المسجل في حسابك.'),
+    activate => tr('اكتب الكود اللي أخدته من الإدارة.'),
+  };
 }
 
 /// Phone, then code, then the last details. Pops with the phone when it is done.
@@ -295,16 +307,16 @@ class _AccountTaskScreenState extends State<AccountTaskScreen> with _Step {
       textCapitalization: TextCapitalization.characters,
       autocorrect: false,
       maxLength: 20,
-      decoration: const InputDecoration(
-        labelText: 'كود التفعيل',
+      decoration: InputDecoration(
+        labelText: tr('كود التفعيل'),
         counterText: '',
       ),
       validator: _checkText,
     ),
     const SizedBox(height: 14),
-    PasswordField(password, label: 'كلمة المرور الجديدة', fresh: true),
+    PasswordField(password, label: tr('كلمة المرور الجديدة'), fresh: true),
     problem(),
-    action('تفعيل الحساب', () async {
+    action(tr('تفعيل الحساب'), () async {
       await widget.api.activateAccount(
         phoneNumber(phone.text)!,
         code.text.trim(),
@@ -317,13 +329,15 @@ class _AccountTaskScreenState extends State<AccountTaskScreen> with _Step {
     intro(widget.task.intro),
     PhoneField(phone),
     problem(),
-    action('إرسال الكود', sendCode),
+    action(tr('إرسال الكود'), sendCode),
   ];
   List<Widget> codeStep() => [
-    intro('الكود 6 أرقام وصالح 5 دقايق.'),
+    intro(tr('الكود 6 أرقام وصالح 5 دقايق.')),
     if (sent!.simulatedCode != null)
       Notice(
-        'رسالة تجريبية: الكود \u2066${sent!.simulatedCode}\u2069. مفيش SMS اتبعتت.',
+        tr('رسالة تجريبية: الكود {code}. مفيش SMS اتبعتت.', {
+          'code': '\u2066${sent!.simulatedCode}\u2069',
+        }),
         tone: Tone.info,
       ),
     TextFormField(
@@ -334,29 +348,33 @@ class _AccountTaskScreenState extends State<AccountTaskScreen> with _Step {
       keyboardType: TextInputType.number,
       autofillHints: const [AutofillHints.oneTimeCode],
       maxLength: 6,
-      decoration: const InputDecoration(labelText: 'الكود', counterText: ''),
+      decoration: InputDecoration(labelText: tr('الكود'), counterText: ''),
       validator: (value) =>
-          RegExp(r'^\d{6}$').hasMatch(value ?? '') ? null : 'الكود 6 أرقام',
+          RegExp(r'^\d{6}$').hasMatch(value ?? '') ? null : tr('الكود 6 أرقام'),
     ),
     problem(),
-    action('تأكيد الكود', () async {
+    action(tr('تأكيد الكود'), () async {
       final value = await widget.api.verifyPhoneCode(sent!, code.text);
       if (mounted) setState(() => ticket = value);
     }),
     TextButton(
       onPressed: busy || wait > 0 ? null : () => run(sendCode, check: false),
-      child: Text(wait > 0 ? 'كود جديد بعد $wait ثانية' : 'ابعت كود جديد'),
+      child: Text(
+        wait > 0
+            ? tr('كود جديد بعد {seconds} ثانية', {'seconds': wait})
+            : tr('ابعت كود جديد'),
+      ),
     ),
     TextButton(
       onPressed: busy ? null : () => setState(() => sent = null),
-      child: const Text('تغيير الرقم'),
+      child: Text(tr('تغيير الرقم')),
     ),
   ];
   List<Widget> lastStep() => [
     intro(
       widget.task == AccountTask.signUp
-          ? 'رقمك اتأكد. باقي اسمك وكلمة المرور.'
-          : 'رقمك اتأكد. بعد الحفظ هتخرج من كل الأجهزة.',
+          ? tr('رقمك اتأكد. باقي اسمك وكلمة المرور.')
+          : tr('رقمك اتأكد. بعد الحفظ هتخرج من كل الأجهزة.'),
     ),
     if (widget.task == AccountTask.signUp) ...[
       TextFormField(
@@ -364,19 +382,21 @@ class _AccountTaskScreenState extends State<AccountTaskScreen> with _Step {
         textInputAction: TextInputAction.next,
         autofillHints: const [AutofillHints.name],
         maxLength: 80,
-        decoration: const InputDecoration(
-          labelText: 'اسمك',
-          helperText: 'المحل والمندوب مش بيشوفوا رقمك.',
+        decoration: InputDecoration(
+          labelText: tr('اسمك'),
+          helperText: tr('المحل والمندوب مش بيشوفوا رقمك.'),
           counterText: '',
         ),
         validator: _checkText,
       ),
       const SizedBox(height: 14),
     ],
-    PasswordField(password, label: 'كلمة المرور الجديدة', fresh: true),
+    PasswordField(password, label: tr('كلمة المرور الجديدة'), fresh: true),
     problem(),
     action(
-      widget.task == AccountTask.signUp ? 'إنشاء الحساب' : 'حفظ كلمة المرور',
+      widget.task == AccountTask.signUp
+          ? tr('إنشاء الحساب')
+          : tr('حفظ كلمة المرور'),
       () async {
         if (widget.task == AccountTask.signUp) {
           await widget.api.signUp(ticket!, name.text.trim(), password.text);
@@ -427,43 +447,45 @@ class _AccountScreenState extends State<AccountScreen> with _Step {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('بيانات حسابي')),
+    appBar: AppBar(title: Text(tr('بيانات حسابي'))),
     body: PageBody(
       onRefresh: load,
       children: [
-        if (busy) const LinearProgressIndicator(semanticsLabel: 'جاري التحديث'),
+        if (busy) LinearProgressIndicator(semanticsLabel: tr('جاري التحديث')),
         if (error != null)
           Notice(
             error!,
             action: OutlinedButton(
               onPressed: load,
-              child: const Text('إعادة المحاولة'),
+              child: Text(tr('إعادة المحاولة')),
             ),
           ),
         if (view != null && current) ...[
           LinkTile(
             icon: Icons.person_outline,
             title: view!.name,
-            subtitle: 'تغيير الاسم',
+            subtitle: tr('تغيير الاسم'),
             onTap: busy ? null : () => edit(_Edit.name),
           ),
           LinkTile(
             icon: Icons.phone_outlined,
             title: '\u2066${view!.phone}\u2069',
-            subtitle: 'تغيير رقم الموبايل',
+            subtitle: tr('تغيير رقم الموبايل'),
             onTap: busy ? null : () => edit(_Edit.phone),
           ),
           LinkTile(
             icon: Icons.lock_outline,
-            title: 'كلمة المرور',
-            subtitle: 'تغيير كلمة المرور',
+            title: tr('كلمة المرور'),
+            subtitle: tr('تغيير كلمة المرور'),
             onTap: busy ? null : () => edit(_Edit.password),
           ),
           if (view!.sessions > 1)
             LinkTile(
               icon: Icons.devices_outlined,
-              title: 'حسابك مفتوح على ${view!.sessions} أجهزة',
-              subtitle: 'خروج من الأجهزة التانية',
+              title: tr('حسابك مفتوح على {count} أجهزة', {
+                'count': view!.sessions,
+              }),
+              subtitle: tr('خروج من الأجهزة التانية'),
               onTap: busy
                   ? null
                   : () async {
@@ -476,8 +498,8 @@ class _AccountScreenState extends State<AccountScreen> with _Step {
           if (const ['CUSTOMER', 'RIDER'].contains(view!.role))
             LinkTile(
               icon: Icons.delete_forever_outlined,
-              title: 'امسح حسابي',
-              subtitle: 'اسمك ورقمك وعناوينك بيتمسحوا',
+              title: tr('امسح حسابي'),
+              subtitle: tr('اسمك ورقمك وعناوينك بيتمسحوا'),
               onTap: busy ? null : () => deleteAccount(context),
             ),
         ],
@@ -492,30 +514,32 @@ extension on _AccountScreenState {
     final agreed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('تمسح حسابك؟'),
+        title: Text(tr('تمسح حسابك؟')),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Text(
-              'اسمك ورقمك وعناوينك وسلتك هيتمسحوا ومش هتقدر تدخل تاني. الطلبات القديمة وحساباتها المالية بتفضل من غير اسمك علشان القانون والمحاسبة.',
+            Text(
+              tr(
+                'اسمك ورقمك وعناوينك وسلتك هيتمسحوا ومش هتقدر تدخل تاني. الطلبات القديمة وحساباتها المالية بتفضل من غير اسمك علشان القانون والمحاسبة.',
+              ),
             ),
             const SizedBox(height: 10),
             TextField(
               controller: password,
               obscureText: true,
-              decoration: const InputDecoration(labelText: 'كلمة المرور'),
+              decoration: InputDecoration(labelText: tr('كلمة المرور')),
             ),
           ],
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
-            child: const Text('رجوع'),
+            child: Text(tr('رجوع')),
           ),
           FilledButton(
             style: FilledButton.styleFrom(backgroundColor: tayarakRed),
             onPressed: () => Navigator.pop(context, true),
-            child: const Text('امسح الحساب نهائي'),
+            child: Text(tr('امسح الحساب نهائي')),
           ),
         ],
       ),
@@ -568,10 +592,10 @@ class _EditScreenState extends State<_EditScreen> with _Step {
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
       title: Text(
-        const {
-          _Edit.name: 'تغيير الاسم',
-          _Edit.phone: 'تغيير رقم الموبايل',
-          _Edit.password: 'تغيير كلمة المرور',
+        {
+          _Edit.name: tr('تغيير الاسم'),
+          _Edit.phone: tr('تغيير رقم الموبايل'),
+          _Edit.password: tr('تغيير كلمة المرور'),
         }[widget.edit]!,
       ),
     ),
@@ -586,34 +610,38 @@ class _EditScreenState extends State<_EditScreen> with _Step {
                 TextFormField(
                   controller: name,
                   maxLength: 80,
-                  decoration: const InputDecoration(
-                    labelText: 'اسمك',
+                  decoration: InputDecoration(
+                    labelText: tr('اسمك'),
                     counterText: '',
                   ),
                   validator: _checkText,
                 ),
                 problem(),
-                action('حفظ', () async {
+                action(tr('حفظ'), () async {
                   await widget.api.rename(name.text.trim());
-                  finish('الاسم اتغير.');
+                  finish(tr('الاسم اتغير.'));
                 }),
               ],
               _Edit.password => [
-                PasswordField(password, label: 'كلمة المرور الحالية'),
+                PasswordField(password, label: tr('كلمة المرور الحالية')),
                 const SizedBox(height: 14),
-                PasswordField(next, label: 'كلمة المرور الجديدة', fresh: true),
+                PasswordField(
+                  next,
+                  label: tr('كلمة المرور الجديدة'),
+                  fresh: true,
+                ),
                 problem(),
-                action('حفظ', () async {
+                action(tr('حفظ'), () async {
                   await widget.api.changePassword(password.text, next.text);
-                  finish('كلمة المرور اتغيرت، والأجهزة التانية خرجت.');
+                  finish(tr('كلمة المرور اتغيرت، والأجهزة التانية خرجت.'));
                 }),
               ],
               _Edit.phone when sent == null => [
-                PhoneField(phone, label: 'الرقم الجديد'),
+                PhoneField(phone, label: tr('الرقم الجديد')),
                 const SizedBox(height: 14),
-                PasswordField(password, label: 'كلمة المرور الحالية'),
+                PasswordField(password, label: tr('كلمة المرور الحالية')),
                 problem(),
-                action('إرسال الكود', () async {
+                action(tr('إرسال الكود'), () async {
                   final value = await widget.api.sendPhoneCode(
                     CodePurpose.phone,
                     phoneNumber(phone.text)!,
@@ -625,7 +653,9 @@ class _EditScreenState extends State<_EditScreen> with _Step {
               _Edit.phone => [
                 if (sent!.simulatedCode != null)
                   Notice(
-                    'رسالة تجريبية: الكود \u2066${sent!.simulatedCode}\u2069. مفيش SMS اتبعتت.',
+                    tr('رسالة تجريبية: الكود {code}. مفيش SMS اتبعتت.', {
+                      'code': '\u2066${sent!.simulatedCode}\u2069',
+                    }),
                     tone: Tone.info,
                   ),
                 TextFormField(
@@ -635,20 +665,20 @@ class _EditScreenState extends State<_EditScreen> with _Step {
                   textDirection: TextDirection.ltr,
                   keyboardType: TextInputType.number,
                   maxLength: 6,
-                  decoration: const InputDecoration(
-                    labelText: 'الكود',
+                  decoration: InputDecoration(
+                    labelText: tr('الكود'),
                     counterText: '',
                   ),
                   validator: (value) => RegExp(r'^\d{6}$').hasMatch(value ?? '')
                       ? null
-                      : 'الكود 6 أرقام',
+                      : tr('الكود 6 أرقام'),
                 ),
                 problem(),
-                action('تأكيد الرقم الجديد', () async {
+                action(tr('تأكيد الرقم الجديد'), () async {
                   await widget.api.changePhone(
                     await widget.api.verifyPhoneCode(sent!, code.text),
                   );
-                  finish('الرقم اتغير. ادخل بيه المرة الجاية.');
+                  finish(tr('الرقم اتغير. ادخل بيه المرة الجاية.'));
                 }),
               ],
             },

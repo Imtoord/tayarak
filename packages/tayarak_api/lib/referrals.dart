@@ -12,7 +12,7 @@ class ReferralCredit {
       state = text(value['state']) {
     if (!const {'YOU_INVITED', 'YOU_JOINED'}.contains(reason) ||
         !const {'AVAILABLE', 'USED', 'EXPIRED', 'REVOKED'}.contains(state)) {
-      throw const ApiException(502, 'رد الرصيد مش مظبوط.');
+      throw ApiException(502, tr('رد الرصيد مش مظبوط.'));
     }
   }
   final String id, code, reason, state;
@@ -35,7 +35,7 @@ class ReferralSummary {
           .map(ReferralCredit.fromJson)
           .toList() {
     if (!RegExp(r'^[A-HJKMNP-Z2-9]{10}$').hasMatch(code)) {
-      throw const ApiException(502, 'كود الدعوة مش مظبوط.');
+      throw ApiException(502, tr('كود الدعوة مش مظبوط.'));
     }
   }
   final String code;
@@ -58,10 +58,12 @@ extension ReferralCalls on TayarakApi {
       body: {'code': code.trim()},
     ),
     {
-      400: 'الكود ده مش مظبوط. هو 10 حروف وأرقام.',
-      404: 'الكود ده مش موجود.',
-      409: 'مينفعش تستخدم الكود ده: يمكن ده كودك، أو حسابك عليه كود قبل كده، أو عملت أول طلب.',
-      503: 'أكواد الدعوة مش متاحة دلوقتي.',
+      400: tr('الكود ده مش مظبوط. هو 10 حروف وأرقام.'),
+      404: tr('الكود ده مش موجود.'),
+      409: tr(
+        'مينفعش تستخدم الكود ده: يمكن ده كودك، أو حسابك عليه كود قبل كده، أو عملت أول طلب.',
+      ),
+      503: tr('أكواد الدعوة مش متاحة دلوقتي.'),
     },
   );
 }

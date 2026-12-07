@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'tayarak_api.dart';
+import 'l10n.dart';
 
 class _ReceiptCommand {
   _ReceiptCommand(this.row) : key = mutationKey();
@@ -22,13 +23,13 @@ class _BeneficiaryReceiptsScreenState extends State<BeneficiaryReceiptsScreen> {
   bool busy = false;
   int epoch = 0;
   _ReceiptCommand? pending;
-  static const states = {
-    'EXECUTED': 'قيد صرف تجريبي مسجل • مش تحويل بنك حقيقي',
-    'EXECUTION_PENDING': 'النتيجة لسه مش محسومة',
-    'OUTCOME_UNKNOWN': 'النتيجة غير معروفة • المستحقات تحت المراجعة',
-    'PROVIDER_CONFIRMED': 'نتيجة تجريبية متحققة • راجع استلام المبلغ',
-    'REJECTED_NO_FUNDS_MOVED': 'لم تتحرك فلوس حسب النتيجة التجريبية',
-    'HELD_PROVIDER_CONFLICT': 'نتائج متعارضة • الاستلام تحت المراجعة',
+  static Map<String, String> get states => {
+    'EXECUTED': tr('قيد صرف تجريبي مسجل • مش تحويل بنك حقيقي'),
+    'EXECUTION_PENDING': tr('النتيجة لسه مش محسومة'),
+    'OUTCOME_UNKNOWN': tr('النتيجة غير معروفة • المستحقات تحت المراجعة'),
+    'PROVIDER_CONFIRMED': tr('نتيجة تجريبية متحققة • راجع استلام المبلغ'),
+    'REJECTED_NO_FUNDS_MOVED': tr('لم تتحرك فلوس حسب النتيجة التجريبية'),
+    'HELD_PROVIDER_CONFLICT': tr('نتائج متعارضة • الاستلام تحت المراجعة'),
   };
   bool get sameActor =>
       widget.api.authenticated &&
@@ -65,7 +66,7 @@ class _BeneficiaryReceiptsScreenState extends State<BeneficiaryReceiptsScreen> {
 
   void check(int ticket) {
     if (!mounted || ticket != epoch || !sameActor) {
-      throw const ApiException(401, 'الجلسة اتغيّرت. سجّل دخولك من جديد.');
+      throw ApiException(401, tr('الجلسة اتغيّرت. سجّل دخولك من جديد.'));
     }
   }
 
@@ -98,7 +99,7 @@ class _BeneficiaryReceiptsScreenState extends State<BeneficiaryReceiptsScreen> {
         setState(() {
           rows = [];
           before = consent = notice = null;
-          error = 'تعذّر التحديث. لو رد الاستلام مش مؤكد، أعد نفس الإجراء.';
+          error = tr('تعذّر التحديث. لو رد الاستلام مش مؤكد، أعد نفس الإجراء.');
         });
       }
     } finally {
@@ -116,7 +117,7 @@ class _BeneficiaryReceiptsScreenState extends State<BeneficiaryReceiptsScreen> {
     check(ticket);
     final combined = older ? [...rows, ...page.items] : page.items;
     if (combined.map((r) => r.id).toSet().length != combined.length) {
-      throw const ApiException(502, 'سجل استلام مكرر. حدّث البيانات.');
+      throw ApiException(502, tr('سجل استلام مكرر. حدّث البيانات.'));
     }
     setState(() {
       rows = combined;
@@ -137,8 +138,9 @@ class _BeneficiaryReceiptsScreenState extends State<BeneficiaryReceiptsScreen> {
     await load();
     check(ticket);
     setState(() {
-      notice =
-          'تأكيد الاستلام اتسجل. مفيش صرف جديد أو تسوية توصيل من الخطوة دي.';
+      notice = tr(
+        'تأكيد الاستلام اتسجل. مفيش صرف جديد أو تسوية توصيل من الخطوة دي.',
+      );
     });
   }
 
@@ -154,38 +156,42 @@ class _BeneficiaryReceiptsScreenState extends State<BeneficiaryReceiptsScreen> {
 
   @override
   Widget build(BuildContext context) => Directionality(
-    textDirection: TextDirection.rtl,
+    textDirection: appTextDirection,
     child: Scaffold(
-      appBar: AppBar(title: const Text('فلوس بضاعة راجعة لك')),
+      appBar: AppBar(title: Text(tr('فلوس بضاعة راجعة لك'))),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          const Text(
-            'راجع مستحقات البضاعة وأكد الاستلام بعد مراجعة المبلغ. الأجرة والعمولة منفصلين. العرض تجريبي؛ التأكيد مش تحويل جديد.',
+          Text(
+            tr(
+              'راجع مستحقات البضاعة وأكد الاستلام بعد مراجعة المبلغ. الأجرة والعمولة منفصلين. العرض تجريبي؛ التأكيد مش تحويل جديد.',
+            ),
           ),
           if (!sameActor)
-            const Text('سجّل دخولك بحساب المندوب صاحب المستحقات.')
+            Text(tr('سجّل دخولك بحساب المندوب صاحب المستحقات.'))
           else ...[
             OutlinedButton(
               onPressed: busy || pending != null
                   ? null
                   : () => work(() => load()),
-              child: const Text('تحديث سجل الاستلام'),
+              child: Text(tr('تحديث سجل الاستلام')),
             ),
             if (busy) const LinearProgressIndicator(),
             if (error != null) Text(error!),
             if (notice != null) Text(notice!),
             if (pending != null && !busy) ...[
-              const Text(
-                'رد الاستلام مش مؤكد. أعد نفس الإجراء. لو قفلت الصفحة، حدّث السجل قبل أي تأكيد جديد.',
+              Text(
+                tr(
+                  'رد الاستلام مش مؤكد. أعد نفس الإجراء. لو قفلت الصفحة، حدّث السجل قبل أي تأكيد جديد.',
+                ),
               ),
               FilledButton(
                 onPressed: () => work(send),
-                child: const Text('إعادة تأكيد نفس الاستلام'),
+                child: Text(tr('إعادة تأكيد نفس الاستلام')),
               ),
             ],
             if (rows.isEmpty && !busy)
-              const Text('مفيش مستحقات ظاهرة في الصفحة الحالية.'),
+              Text(tr('مفيش مستحقات ظاهرة في الصفحة الحالية.')),
             for (final row in rows)
               Card(
                 child: Padding(
@@ -194,17 +200,22 @@ class _BeneficiaryReceiptsScreenState extends State<BeneficiaryReceiptsScreen> {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       Text(row.merchantLabel),
-                      Text('المستفيد: ${row.beneficiaryLabel}'),
+                      Text(
+                        tr('المستفيد: {name}', {'name': row.beneficiaryLabel}),
+                      ),
                       Text(egp(row.piasters)),
                       Text(
                         row.acknowledged && row.state == 'PROVIDER_CONFIRMED'
-                            ? 'تأكيد المستفيد مسجل • في انتظار المصالحة'
+                            ? tr('تأكيد المستفيد مسجل • في انتظار المصالحة')
                             : states[row.state]!,
                       ),
-                      Text('القاهرة: ${row.createdAtCairo}'),
+                      Text(tr('القاهرة: {time}', {'time': row.createdAtCairo})),
                       if (row.acknowledged)
                         Text(
-                          'تأكيد الاستلام مسجل • ${row.acknowledgedAtCairo}. التأكيد وحده مش قيد صرف.',
+                          tr(
+                            'تأكيد الاستلام مسجل • {time}. التأكيد وحده مش قيد صرف.',
+                            {'time': row.acknowledgedAtCairo},
+                          ),
                         ),
                       if (row.canAcknowledge) ...[
                         CheckboxListTile(
@@ -214,8 +225,10 @@ class _BeneficiaryReceiptsScreenState extends State<BeneficiaryReceiptsScreen> {
                               : (v) => setState(
                                   () => consent = v == true ? row.id : null,
                                 ),
-                          title: const Text(
-                            'أقر باستلام مبلغ البضاعة المعروض من المنصة في التجربة بعد مراجعته. مش أجرة توصيل أو عمولة.',
+                          title: Text(
+                            tr(
+                              'أقر باستلام مبلغ البضاعة المعروض من المنصة في التجربة بعد مراجعته. مش أجرة توصيل أو عمولة.',
+                            ),
                           ),
                         ),
                         FilledButton(
@@ -223,7 +236,7 @@ class _BeneficiaryReceiptsScreenState extends State<BeneficiaryReceiptsScreen> {
                               busy || pending != null || consent != row.id
                               ? null
                               : () => acknowledge(row),
-                          child: const Text('تأكيد استلام المستحقات التجريبي'),
+                          child: Text(tr('تأكيد استلام المستحقات التجريبي')),
                         ),
                       ],
                     ],
@@ -235,7 +248,7 @@ class _BeneficiaryReceiptsScreenState extends State<BeneficiaryReceiptsScreen> {
                 onPressed: busy || pending != null
                     ? null
                     : () => work(() => load(older: true)),
-                child: const Text('سجلات استلام أقدم'),
+                child: Text(tr('سجلات استلام أقدم')),
               ),
           ],
         ],

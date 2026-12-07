@@ -8,16 +8,20 @@ import 'package:tayarak_api/returns_screen.dart';
 import 'package:tayarak_api/session_store.dart';
 import 'package:tayarak_api/support_screen.dart';
 import 'package:tayarak_api/tayarak_api.dart';
+import 'package:tayarak_api/l10n.dart';
 import 'package:tayarak_api/ui.dart';
 
 import 'connected_customer.dart';
+import 'l10n_en.dart';
 import 'customer_search.dart';
 
 const brandRed = tayarakRed;
 const ink = tayarakInk;
 
-void main() {
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  addEnglish(customerEnglish);
+  await LanguageStore.load();
   // Off unless the build sets CRASH_REPORTS=true (roadmap F6e).
   installCrashReports(
     base: TayarakApi.configured().base,
@@ -30,14 +34,16 @@ void main() {
 class TayarakCustomer extends StatelessWidget {
   const TayarakCustomer({super.key});
   @override
-  Widget build(BuildContext context) => MaterialApp(
-    debugShowCheckedModeBanner: false,
-    title: 'طيارك',
-    locale: const Locale('ar'),
-    supportedLocales: const [Locale('ar')],
-    localizationsDelegates: GlobalMaterialLocalizations.delegates,
-    theme: tayarakTheme(),
-    home: const CustomerHome(),
+  Widget build(BuildContext context) => LanguageScope(
+    builder: (context, language) => MaterialApp(
+      debugShowCheckedModeBanner: false,
+      title: tr('طيارك'),
+      locale: appLocale,
+      supportedLocales: supportedAppLocales,
+      localizationsDelegates: GlobalMaterialLocalizations.delegates,
+      theme: tayarakTheme(),
+      home: const CustomerHome(),
+    ),
   );
 }
 
@@ -126,30 +132,35 @@ class _ArtPainter extends CustomPainter {
 }
 
 /// Art, colour and the real vendor category. A null category has no shops yet.
-const categories = [
-  ('مخابز', Color(0xFFFFE5CE), Rect.fromLTWH(450, 686, 114, 92), 'BAKERY'),
+List<(String, Color, Rect, String?)> get categories => [
+  (tr('مخابز'), Color(0xFFFFE5CE), Rect.fromLTWH(450, 686, 114, 92), 'BAKERY'),
   (
-    'خضار وفاكهة',
+    tr('خضار وفاكهة'),
     Color(0xFFFFE5D8),
     Rect.fromLTWH(310, 688, 115, 89),
     'GROCERY',
   ),
   (
-    'سوبر ماركت',
+    tr('سوبر ماركت'),
     Color(0xFFF0F0ED),
     Rect.fromLTWH(169, 688, 113, 89),
     'GROCERY',
   ),
-  ('توصيل طرود', Color(0xFFFFE3D2), Rect.fromLTWH(26, 688, 115, 91), null),
-  ('مطاعم', Color(0xFFFFDBD5), Rect.fromLTWH(311, 839, 113, 91), 'RESTAURANT'),
+  (tr('توصيل طرود'), Color(0xFFFFE3D2), Rect.fromLTWH(26, 688, 115, 91), null),
   (
-    'محلات متنوعة',
+    tr('مطاعم'),
+    Color(0xFFFFDBD5),
+    Rect.fromLTWH(311, 839, 113, 91),
+    'RESTAURANT',
+  ),
+  (
+    tr('محلات متنوعة'),
     Color(0xFFFFE3A9),
     Rect.fromLTWH(169, 838, 112, 92),
     'OTHER',
   ),
-  ('صيدليات', Color(0xFFD9ECFF), Rect.fromLTWH(27, 838, 113, 91), null),
-  ('المزيد', Color(0xFFFFEBEE), Rect.fromLTWH(459, 846, 96, 75), 'ALL'),
+  (tr('صيدليات'), Color(0xFFD9ECFF), Rect.fromLTWH(27, 838, 113, 91), null),
+  (tr('المزيد'), Color(0xFFFFEBEE), Rect.fromLTWH(459, 846, 96, 75), 'ALL'),
 ];
 
 class CustomerHome extends StatefulWidget {
@@ -186,15 +197,16 @@ class _CustomerHomeState extends State<CustomerHome> {
 
   int tab = 2;
   String query = '';
-  static const _noRegion = 'اختار منطقة التوصيل';
-  String region = _noRegion;
-  void setRegion(String name) {
+
+  /// Null until a region is chosen.
+  String? region;
+  void setRegion(String? name) {
     if (mounted) setState(() => region = name);
   }
 
   /// A returning customer sees their own region, not a request to choose one.
   Future<void> loadRegion() async {
-    if (!api.authenticated || region != _noRegion) return;
+    if (!api.authenticated || region != null) return;
     try {
       final id = (await api.cart()).regionId;
       if (id == null) return;
@@ -230,7 +242,7 @@ class _CustomerHomeState extends State<CustomerHome> {
                     Navigator.pop(sheet);
                     if (login) setState(() => tab = 4);
                   },
-                  child: Text(login ? 'تسجيل الدخول' : 'تمام'),
+                  child: Text(login ? tr('تسجيل الدخول') : tr('تمام')),
                 ),
               ],
             ),
@@ -240,17 +252,19 @@ class _CustomerHomeState extends State<CustomerHome> {
 
   /// Opens real shops for a signed-in customer; never a pretend catalogue.
   void openShops(String title, String? category) {
-    if (title == 'صيدليات') {
+    if (title == tr('صيدليات')) {
       details(
         title,
-        'شراء الأدوية غير مفعّل. لازم مراجعة صيدلي مرخّص والموافقات القانونية قبل إتاحته.',
+        tr(
+          'شراء الأدوية غير مفعّل. لازم مراجعة صيدلي مرخّص والموافقات القانونية قبل إتاحته.',
+        ),
       );
     } else if (category == null) {
-      details(title, 'الخدمة دي لسه مش متاحة. هتظهر هنا أول ما تتفعّل.');
+      details(title, tr('الخدمة دي لسه مش متاحة. هتظهر هنا أول ما تتفعّل.'));
     } else if (!api.authenticated) {
       details(
         title,
-        'سجّل دخولك علشان تشوف المحلات المتاحة في منطقتك.',
+        tr('سجّل دخولك علشان تشوف المحلات المتاحة في منطقتك.'),
         login: true,
       );
     } else {
@@ -278,16 +292,16 @@ class _CustomerHomeState extends State<CustomerHome> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Text(
-                'منطقة التوصيل',
+              Text(
+                tr('منطقة التوصيل'),
                 style: TextStyle(fontSize: 22, fontWeight: FontWeight.w900),
               ),
-              const Text('مناطق الخدمة الفعلية بتظهر بعد تسجيل الدخول.'),
+              Text(tr('مناطق الخدمة الفعلية بتظهر بعد تسجيل الدخول.')),
               ListTile(
                 leading: const Icon(Icons.science_outlined),
-                title: const Text('منطقة تجريبية'),
-                subtitle: const Text('للمعاينة فقط • مش نطاق خدمة حقيقي'),
-                onTap: () => Navigator.pop(context, 'منطقة تجريبية'),
+                title: Text(tr('منطقة تجريبية')),
+                subtitle: Text(tr('للمعاينة فقط • مش نطاق خدمة حقيقي')),
+                onTap: () => Navigator.pop(context, tr('منطقة تجريبية')),
               ),
             ],
           ),
@@ -331,8 +345,8 @@ class _CustomerHomeState extends State<CustomerHome> {
           onNotifications: () => api.authenticated
               ? openNotifications(context, api)
               : details(
-                  'الإشعارات',
-                  'سجّل دخولك علشان تتابع تحديثات طلباتك.',
+                  tr('الإشعارات'),
+                  tr('سجّل دخولك علشان تتابع تحديثات طلباتك.'),
                   login: true,
                 ),
         ),
@@ -360,7 +374,7 @@ class _CustomerHomeState extends State<CustomerHome> {
                       child: ReferenceArt(1, Rect.fromLTWH(20, 364, 555, 291)),
                     ),
                   ),
-                  heading('يومك أسهل مع طيارك'),
+                  heading(tr('يومك أسهل مع طيارك')),
                   LayoutBuilder(
                     builder: (context, box) {
                       final width = (box.maxWidth - 12) / 2;
@@ -369,38 +383,42 @@ class _CustomerHomeState extends State<CustomerHome> {
                         runSpacing: 12,
                         children: [
                           service(
-                            'طلبات المطاعم',
+                            tr('طلبات المطاعم'),
                             const Rect.fromLTWH(332, 466, 217, 176),
                             width,
-                            () => openShops('طلبات المطاعم', 'RESTAURANT'),
+                            () => openShops(tr('طلبات المطاعم'), 'RESTAURANT'),
                           ),
                           service(
-                            'توصيل طرد',
+                            tr('توصيل طرد'),
                             const Rect.fromLTWH(34, 478, 222, 164),
                             width,
-                            () => openShops('توصيل طرد', null),
+                            () => openShops(tr('توصيل طرد'), null),
                           ),
                           service(
-                            'اطلب أي حاجة',
+                            tr('اطلب أي حاجة'),
                             const Rect.fromLTWH(44, 762, 216, 187),
                             width,
-                            () => openShops('اطلب أي حاجة', 'ALL'),
+                            () => openShops(tr('اطلب أي حاجة'), 'ALL'),
                           ),
                           service(
-                            'مشوار شخصي',
+                            tr('مشوار شخصي'),
                             const Rect.fromLTWH(334, 762, 222, 187),
                             width,
-                            () => openShops('مشوار شخصي', null),
+                            () => openShops(tr('مشوار شخصي'), null),
                           ),
                         ],
                       );
                     },
                   ),
-                  heading('كل اللي محتاجه'),
+                  heading(tr('كل اللي محتاجه')),
                   if (visible.isEmpty)
                     Padding(
                       padding: const EdgeInsets.all(24),
-                      child: Text('مفيش أقسام باسم «$query». جرّب كلمة تانية.'),
+                      child: Text(
+                        tr('مفيش أقسام باسم «{query}». جرّب كلمة تانية.', {
+                          'query': query,
+                        }),
+                      ),
                     ),
                   categoryGrid(visible),
                   const SizedBox(height: 22),
@@ -410,21 +428,23 @@ class _CustomerHomeState extends State<CustomerHome> {
                       color: const Color(0xFFFFDFDC),
                       borderRadius: BorderRadius.circular(22),
                     ),
-                    child: const Row(
+                    child: Row(
                       children: [
                         Expanded(
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(
-                                'طلباتك، بكل عناية',
+                                tr('طلباتك، بكل عناية'),
                                 style: TextStyle(
                                   fontSize: 19,
                                   fontWeight: FontWeight.w900,
                                 ),
                               ),
                               Text(
-                                'السعر ووقت الوصول بيظهروا قبل تأكيد الطلب.',
+                                tr(
+                                  'السعر ووقت الوصول بيظهروا قبل تأكيد الطلب.',
+                                ),
                               ),
                             ],
                           ),
@@ -441,10 +461,10 @@ class _CustomerHomeState extends State<CustomerHome> {
                       ],
                     ),
                   ),
-                  const Padding(
+                  Padding(
                     padding: EdgeInsets.symmetric(vertical: 20),
                     child: Text(
-                      'نسخة تجريبية • الطلب والدفع الحقيقي غير مفعّلين',
+                      tr('نسخة تجريبية • الطلب والدفع الحقيقي غير مفعّلين'),
                       textAlign: TextAlign.center,
                       style: TextStyle(color: tayarakMuted, fontSize: 13),
                     ),
@@ -491,7 +511,7 @@ class _CustomerHomeState extends State<CustomerHome> {
                   const SizedBox(width: 6),
                   Flexible(
                     child: Text(
-                      region,
+                      region ?? tr('اختار منطقة التوصيل'),
                       style: const TextStyle(
                         fontSize: 16,
                         fontWeight: FontWeight.w800,
@@ -524,7 +544,9 @@ class _CustomerHomeState extends State<CustomerHome> {
     onChanged: (value) => setState(() => query = value),
     textInputAction: TextInputAction.search,
     decoration: InputDecoration(
-      hintText: api.authenticated ? 'ابحث عن محل أو منتج…' : 'ابحث عن قسم…',
+      hintText: api.authenticated
+          ? tr('ابحث عن محل أو منتج…')
+          : tr('ابحث عن قسم…'),
       prefixIcon: const Icon(Icons.search_rounded, size: 28),
       fillColor: const Color(0xFFF1EFF6),
       enabledBorder: OutlineInputBorder(
@@ -648,7 +670,7 @@ class _CustomerHomeState extends State<CustomerHome> {
       return CustomerAccount(
         api: api,
         onRegionSelected: setRegion,
-        onSignedOut: () => setRegion(_noRegion),
+        onSignedOut: () => setRegion(null),
       );
     }
     if (tab == 3 && api.authenticated) {
@@ -658,7 +680,7 @@ class _CustomerHomeState extends State<CustomerHome> {
       padding: EdgeInsets.fromLTRB(16, 22, 16, 16 + bottom),
       children: [
         Text(
-          const ['كل الأقسام', 'إزاي نساعدك؟', '', 'متابعة الطلبات'][tab],
+          [tr('كل الأقسام'), tr('إزاي نساعدك؟'), '', tr('متابعة الطلبات')][tab],
           style: const TextStyle(fontSize: 25, fontWeight: FontWeight.w900),
         ),
         const SizedBox(height: 14),
@@ -667,19 +689,19 @@ class _CustomerHomeState extends State<CustomerHome> {
         else if (tab == 3)
           EmptyState(
             icon: Icons.receipt_long_outlined,
-            title: 'لسه مفيش طلبات',
-            message: 'سجّل دخولك علشان تتابع طلباتك خطوة بخطوة.',
+            title: tr('لسه مفيش طلبات'),
+            message: tr('سجّل دخولك علشان تتابع طلباتك خطوة بخطوة.'),
             action: FilledButton(
               onPressed: () => setState(() => tab = 4),
-              child: const Text('تسجيل الدخول'),
+              child: Text(tr('تسجيل الدخول')),
             ),
           )
         else ...[
           if (api.authenticated)
             LinkTile(
               icon: Icons.support_agent,
-              title: 'كلّم طيارك',
-              subtitle: 'اكتب مشكلتك وتابع الرد',
+              title: tr('كلّم طيارك'),
+              subtitle: tr('اكتب مشكلتك وتابع الرد'),
               onTap: () => Navigator.push(
                 context,
                 MaterialPageRoute<void>(
@@ -690,8 +712,8 @@ class _CustomerHomeState extends State<CustomerHome> {
           if (api.authenticated)
             LinkTile(
               icon: Icons.assignment_return_outlined,
-              title: 'المرتجعات والبلاغات',
-              subtitle: 'تابع رد المحل والإدارة',
+              title: tr('المرتجعات والبلاغات'),
+              subtitle: tr('تابع رد المحل والإدارة'),
               onTap: () => Navigator.push(
                 context,
                 MaterialPageRoute<void>(
@@ -716,8 +738,8 @@ class _CustomerHomeState extends State<CustomerHome> {
               ),
             ),
           if (!api.authenticated)
-            const Notice(
-              'سجّل دخولك علشان تكتب لطيارك وتتابع الرد.',
+            Notice(
+              tr('سجّل دخولك علشان تكتب لطيارك وتتابع الرد.'),
               tone: Tone.info,
             ),
         ],
@@ -726,22 +748,28 @@ class _CustomerHomeState extends State<CustomerHome> {
   }
 }
 
-const _help = [
+List<(String, String)> get _help => [
   (
-    'عايز ألغي طلبي',
-    'افتح «طلباتي» واختار «طلب إلغاء الطلب بالكامل». الإلغاء بيشمل كل المحلات، والإدارة بتراجع اللي اتجهز أو اتسلم للمندوب.',
+    tr('عايز ألغي طلبي'),
+    tr(
+      'افتح «طلباتي» واختار «طلب إلغاء الطلب بالكامل». الإلغاء بيشمل كل المحلات، والإدارة بتراجع اللي اتجهز أو اتسلم للمندوب.',
+    ),
   ),
   (
-    'المنتج وصل تالف أو ناقص',
-    'افتح تفاصيل الطلب بعد التسليم واختار «بلّغ عن مشكلة». هتختار المحل والمنتج، والفرع هيرد عليك. لو رفض تقدر تعترض للإدارة.',
+    tr('المنتج وصل تالف أو ناقص'),
+    tr(
+      'افتح تفاصيل الطلب بعد التسليم واختار «بلّغ عن مشكلة». هتختار المحل والمنتج، والفرع هيرد عليك. لو رفض تقدر تعترض للإدارة.',
+    ),
   ),
   (
-    'إزاي أكلم المحل أو المندوب؟',
-    'من تفاصيل الطلب. محادثة المندوب بتفتح بعد ما يقبل الطلب.',
+    tr('إزاي أكلم المحل أو المندوب؟'),
+    tr('من تفاصيل الطلب. محادثة المندوب بتفتح بعد ما يقبل الطلب.'),
   ),
   (
-    'سعر التوصيل بيتحسب إزاي؟',
-    'السعر بيطلع من عنوانك والمحلات ووسيلة التوصيل، وبيظهر لك قبل أي تأكيد.',
+    tr('سعر التوصيل بيتحسب إزاي؟'),
+    tr(
+      'السعر بيطلع من عنوانك والمحلات ووسيلة التوصيل، وبيظهر لك قبل أي تأكيد.',
+    ),
   ),
 ];
 
@@ -774,13 +802,32 @@ class _HomeHeader extends StatelessWidget {
                 left: 8,
                 top: 10,
                 child: IconButton(
-                  tooltip: 'الإشعارات',
+                  tooltip: tr('الإشعارات'),
                   onPressed: onNotifications,
                   icon: const Icon(
                     Icons.notifications,
                     color: Colors.white,
                     size: 30,
                   ),
+                ),
+              ),
+              // Under the bell, outside the brand art; white so it reads on the red header.
+              Positioned(
+                left: 4,
+                top: 62,
+                child: TextButtonTheme(
+                  data: TextButtonThemeData(
+                    style: TextButton.styleFrom(
+                      foregroundColor: Colors.white,
+                      padding: const EdgeInsets.symmetric(horizontal: 8),
+                      minimumSize: const Size(48, 48),
+                      textStyle: const TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ),
+                  child: const LanguageSwitch(),
                 ),
               ),
             ],
@@ -840,12 +887,12 @@ class _HomeBar extends StatelessWidget {
   const _HomeBar({required this.selected, required this.onSelected});
   final int selected;
   final ValueChanged<int> onSelected;
-  static const items = [
-    ('الأقسام', Icons.grid_view_rounded),
-    ('الدعم', Icons.headset_mic_outlined),
-    ('الرئيسية', Icons.home_rounded),
-    ('طلباتي', Icons.receipt_long_outlined),
-    ('حسابي', Icons.person_outline_rounded),
+  static List<(String, IconData)> get items => [
+    (tr('الأقسام'), Icons.grid_view_rounded),
+    (tr('الدعم'), Icons.headset_mic_outlined),
+    (tr('الرئيسية'), Icons.home_rounded),
+    (tr('طلباتي'), Icons.receipt_long_outlined),
+    (tr('حسابي'), Icons.person_outline_rounded),
   ];
   @override
   Widget build(BuildContext context) => SizedBox(

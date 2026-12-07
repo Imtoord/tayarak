@@ -5,27 +5,28 @@ part of 'tayarak_api.dart';
 // waits for the customer here.
 
 /// The checkout choice. Absent means CONTACT_ME: nothing changes without asking.
-const substitutionPreferenceLabels = {
-  'CONTACT_ME': 'اسألني الأول',
-  'ACCEPT_ALTERNATIVES': 'موافق على بديل مش أغلى',
-  'REMOVE_MISSING': 'شيل الناقص من الطلب',
+Map<String, String> get substitutionPreferenceLabels => {
+  'CONTACT_ME': tr('اسألني الأول'),
+  'ACCEPT_ALTERNATIVES': tr('موافق على بديل مش أغلى'),
+  'REMOVE_MISSING': tr('شيل الناقص من الطلب'),
 };
-const substitutionPreferenceHints = {
-  'CONTACT_ME': 'أي تغيير في طلبك هيستنى موافقتك.',
-  'ACCEPT_ALTERNATIVES':
-      'المحل يقدر يحط بديل بنفس السعر أو أرخص على طول. لو أغلى هيسألك.',
-  'REMOVE_MISSING': 'الناقص يتشال وتدفع أقل. أي بديل هيستنى موافقتك.',
+Map<String, String> get substitutionPreferenceHints => {
+  'CONTACT_ME': tr('أي تغيير في طلبك هيستنى موافقتك.'),
+  'ACCEPT_ALTERNATIVES': tr(
+    'المحل يقدر يحط بديل بنفس السعر أو أرخص على طول. لو أغلى هيسألك.',
+  ),
+  'REMOVE_MISSING': tr('الناقص يتشال وتدفع أقل. أي بديل هيستنى موافقتك.'),
 };
-const substitutionStatusLabels = {
-  'PENDING': 'مستني ردك',
-  'APPLIED': 'اتطبق',
-  'REJECTED': 'رفضت البديل',
-  'EXPIRED': 'الوقت خلص',
-  'CANCELLED': 'اتقفل مع الطلب',
+Map<String, String> get substitutionStatusLabels => {
+  'PENDING': tr('مستني ردك'),
+  'APPLIED': tr('اتطبق'),
+  'REJECTED': tr('رفضت البديل'),
+  'EXPIRED': tr('الوقت خلص'),
+  'CANCELLED': tr('اتقفل مع الطلب'),
 };
 
 Never _badSubstitution() =>
-    throw const ApiException(502, 'بيانات التغيير غير صالحة من الخدمة.');
+    throw ApiException(502, tr('بيانات التغيير غير صالحة من الخدمة.'));
 int _count(dynamic v, [int min = 0]) =>
     v is int && v >= min && v <= 2147483647 ? v : _badSubstitution();
 int _signedPiasters(dynamic v) =>
