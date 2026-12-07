@@ -6,6 +6,27 @@ The status words are the ones in FEATURE_MATRIX.md:
 - "locally verified" is never "CI verified";
 - nothing is production ready or deployed.
 
+## 2026-12-07 — Resume checkpoint and V4 index records (V4 sections 7, 19, 22), branch `claude/v4-checkpoint`
+
+**Before this:** #144 (live ETA) was merged after its full local CI; `main` = 65074ad.
+
+**What changed:**
+- `docs/CURRENT_STATE.md` is now the resume checkpoint. It covers:
+  - the PRs merged in this period;
+  - the last passing checks;
+  - a verified / unavailable / owner-decision table;
+  - pending decisions;
+  - the next three tasks;
+  - the exact commands to resume.
+- Short index pages, which point to the canonical records instead of copying them: `PROJECT_CONTEXT`, `PROJECT_AUDIT`, `FEATURE_MATRIX`, `SECURITY_AUDIT`, `UI_UX_AUDIT` (which says plainly that phase 8 is not done), `SKILLS_REGISTRY`, `IMPLEMENTATION_ROADMAP`, `TESTING_STRATEGY` and `PRODUCTION_READINESS`.
+- `docs/qa/PROGRESS.json`: the same state in machine-readable form.
+
+**Checks that ran:** full local CI (`scripts/local-ci.sh --skip-install api portal flutter repo`, with the db-roles probe), every step PASS:
+- API: 789/789;
+- portal: 144/144;
+- Flutter: 192, 66 and 26;
+- repo checks.
+
 ## 2026-12-07 — Live arrival time for the customer (V4 ETA-01), branch `claude/v4-live-eta`
 
 **Before this:** #143 (settings registry) was merged after its full local CI; `main` = bb1168f.
