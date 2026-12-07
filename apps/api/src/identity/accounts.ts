@@ -220,6 +220,7 @@ export class AccountService {
       await tx.authSession.deleteMany({ where: { userId: user.id } });
       await tx.identityChallenge.deleteMany({ where: { OR: [{ userId: user.id }, { phone: user.phone }] } });
       await tx.customerAddress.deleteMany({ where: { customerId: user.id } });
+      await tx.favorite.deleteMany({ where: { customerId: user.id } });
       await tx.cartItem.deleteMany({ where: { cart: { customerId: user.id } } });
       await tx.userMfa.deleteMany({ where: { userId: user.id } });
       // Ratings stay, so a shop's average does not change; the words of the person do not.

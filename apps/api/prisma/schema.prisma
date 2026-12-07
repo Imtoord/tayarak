@@ -193,6 +193,7 @@ model User {
   reviewAppeals ReviewAppeal[] @relation("ReviewAppellant")
   reviewDecisions ReviewAppeal[] @relation("ReviewDecider")
   addresses CustomerAddress[]
+  favorites Favorite[]
   fundingClaims SandboxFundingClaim[] @relation("ClaimSubmitter")
   fundingClaimEvents SandboxFundingClaimEvent[]
   fundingAcknowledgements SandboxFundingAcknowledgement[]
@@ -237,6 +238,21 @@ model CustomerAddress {
   lastUsedAt DateTime @default(now()) @db.Timestamptz(3)
   createdAt DateTime @default(now()) @db.Timestamptz(3)
   @@index([customerId, lastUsedAt, id])
+}
+
+/// A customer's saved product or shop branch. Exactly one of the two is set (CHECK and partial unique indexes in SQL).
+model Favorite {
+  id String @id @default(cuid())
+  customerId String
+  customer User @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  productId String?
+  product Product? @relation(fields: [productId], references: [id], onDelete: Cascade)
+  branchId String?
+  branch VendorBranch? @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  @@index([customerId, createdAt, id])
+  @@index([productId])
+  @@index([branchId])
 }
 
 enum SupportTopic {
@@ -319,6 +335,7 @@ model VendorBranch {
   /// The shop cannot reopen this one.
   closedByStaff Boolean @default(false)
   products Product[]
+  favorites Favorite[]
   vendorOrders VendorOrder[]
   sandboxFundingConsents SandboxFundingConsent[]
   members BranchMembership[]
@@ -340,6 +357,7 @@ model Product {
   cargoClass String?
   cartItems CartItem[]
   orderItems OrderItem[]
+  favorites Favorite[]
   images ProductImage[]
   @@index([branchId, isAvailable])
 }
