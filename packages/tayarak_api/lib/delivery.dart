@@ -1,7 +1,7 @@
 part of 'tayarak_api.dart';
 
 Never _badDelivery() =>
-    throw const ApiException(502, 'بيانات التسليم التجريبي غير صالحة.');
+    throw ApiException(502, tr('بيانات التسليم التجريبي غير صالحة.'));
 
 class DeliveryCapabilities {
   DeliveryCapabilities.fromJson(Json v, String role) {
@@ -339,7 +339,7 @@ extension DeliveryClient on TayarakApi {
 
   Future<DeliveryTargets> deliveryHistoryTargets({String? before}) async {
     if (_deliveryRole() != 'RIDER') {
-      throw const ApiException(403, 'السجل خاص بالمندوب الأصلي.');
+      throw ApiException(403, tr('السجل خاص بالمندوب الأصلي.'));
     }
     if (before != null) _custodyId(before, 64);
     return DeliveryTargets.fromJson(
@@ -354,11 +354,11 @@ extension DeliveryClient on TayarakApi {
 
   String _deliveryRole() {
     if (!authenticated || identity == null) {
-      throw const ApiException(401, 'سجّل الدخول من جديد.');
+      throw ApiException(401, tr('سجّل الدخول من جديد.'));
     }
     final role = identity!.role;
     if (!['RIDER', 'CUSTOMER'].contains(role)) {
-      throw const ApiException(403, 'السجل خاص بصاحب الطلب والمندوب الأصلي.');
+      throw ApiException(403, tr('السجل خاص بصاحب الطلب والمندوب الأصلي.'));
     }
     return role;
   }
@@ -392,7 +392,7 @@ extension DeliveryClient on TayarakApi {
         identity!.id != c.actor ||
         sessionRevision != c.revision ||
         c.completes != (c.role == 'CUSTOMER')) {
-      throw const ApiException(401, 'الجلسة اتغيّرت.');
+      throw ApiException(401, tr('الجلسة اتغيّرت.'));
     }
     final path = c.completes
         ? _deliveryPath(c.order, true)
@@ -464,13 +464,13 @@ class DeliveryBook {
   void _guard() {
     if (!_matches) {
       clear();
-      throw const ApiException(401, 'الجلسة أو صفحة التسليم اتغيّرت.');
+      throw ApiException(401, tr('الجلسة أو صفحة التسليم اتغيّرت.'));
     }
   }
 
   void _current(int epoch) {
     _guard();
-    if (epoch != _epoch) throw const ApiException(401, 'صفحة التسليم اتغيّرت.');
+    if (epoch != _epoch) throw ApiException(401, tr('صفحة التسليم اتغيّرت.'));
   }
 
   bool get busy => _busy;
@@ -517,7 +517,7 @@ class DeliveryBook {
           a['orderVersion'] != b['expectedOrderVersion'] ||
           a['routeVersion'] != b['expectedRouteVersion'] ||
           a['riderOperationVersion'] != b['expectedRiderOperationVersion']) {
-        throw const ApiException(409, 'حالة الطلب اتغيّرت. حدّث السجل.');
+        throw ApiException(409, tr('حالة الطلب اتغيّرت. حدّث السجل.'));
       }
     }
     _seenVersion = s.version;
@@ -530,9 +530,9 @@ class DeliveryBook {
 
   Future<void> load() async {
     _guard();
-    if (_busy) throw const ApiException(409, 'استنى العملية الحالية.');
+    if (_busy) throw ApiException(409, tr('استنى العملية الحالية.'));
     if (_pending != null) {
-      throw const ApiException(409, 'استعلم بنفس المحاولة قبل تحديث الطلب.');
+      throw ApiException(409, tr('استعلم بنفس المحاولة قبل تحديث الطلب.'));
     }
     _busy = true;
     final epoch = ++_epoch;
@@ -541,7 +541,7 @@ class DeliveryBook {
       final caps = await api.deliveryCapabilities();
       _current(epoch);
       if (!caps.historyEnabled || !caps.completionHistoryEnabled) {
-        throw const ApiException(503, 'تسجيل التسليم مش متاح دلوقتي.');
+        throw ApiException(503, tr('تسجيل التسليم مش متاح دلوقتي.'));
       }
       final s = await api.deliveryStatements(orderId);
       _current(epoch);
@@ -560,9 +560,9 @@ class DeliveryBook {
   Future<Object> confirm(bool consent) async {
     _guard();
     if (consent != true) {
-      throw const ApiException(400, 'الموافقة الصريحة مطلوبة.');
+      throw ApiException(400, tr('الموافقة الصريحة مطلوبة.'));
     }
-    if (!canConfirm) throw const ApiException(409, 'حدّث السجل قبل التأكيد.');
+    if (!canConfirm) throw ApiException(409, tr('حدّث السجل قبل التأكيد.'));
     final input = role == 'RIDER'
         ? <String, dynamic>{
             'protocolVersion': 1,
@@ -592,14 +592,14 @@ class DeliveryBook {
   Future<Object> retry() async {
     _guard();
     if (_pending == null || _busy) {
-      throw const ApiException(409, 'مفيش محاولة معلّقة جاهزة.');
+      throw ApiException(409, tr('مفيش محاولة معلّقة جاهزة.'));
     }
     return _send();
   }
 
   Future<Object> _send() async {
     _guard();
-    if (_busy) throw const ApiException(409, 'استنى العملية الحالية.');
+    if (_busy) throw ApiException(409, tr('استنى العملية الحالية.'));
     _busy = true;
     final epoch = ++_epoch;
     _dropReads();
@@ -638,9 +638,9 @@ class DeliveryBook {
       rethrow;
     } catch (_) {
       if (!_matches) clear();
-      throw const ApiException(
+      throw ApiException(
         503,
-        'النتيجة غير مؤكدة. احتفظ بنفس المحاولة للاستعلام.',
+        tr('النتيجة غير مؤكدة. احتفظ بنفس المحاولة للاستعلام.'),
       );
     } finally {
       _busy = false;

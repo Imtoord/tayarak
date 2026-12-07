@@ -1,14 +1,14 @@
 part of 'tayarak_api.dart';
 
 /// What people usually ask about. The service knows the same names.
-const supportTopics = {
-  'LATE': 'الطلب متأخر',
-  'ITEMS': 'مشكلة في المنتجات',
-  'PAYMENT': 'الفلوس والدفع',
-  'DELIVERY': 'التوصيل أو المندوب',
-  'SHOP': 'مشكلة مع محل',
-  'ACCOUNT': 'حسابي',
-  'OTHER': 'حاجة تانية',
+Map<String, String> get supportTopics => {
+  'LATE': tr('الطلب متأخر'),
+  'ITEMS': tr('مشكلة في المنتجات'),
+  'PAYMENT': tr('الفلوس والدفع'),
+  'DELIVERY': tr('التوصيل أو المندوب'),
+  'SHOP': tr('مشكلة مع محل'),
+  'ACCOUNT': tr('حسابي'),
+  'OTHER': tr('حاجة تانية'),
 };
 
 class SupportTicket {
@@ -24,7 +24,7 @@ class SupportTicket {
       lastMessageAt = DateTime.parse(text(value['lastMessageAt'])) {
     if (!supportTopics.containsKey(topic) ||
         !const ['OPEN', 'WAITING', 'RESOLVED'].contains(status)) {
-      throw const ApiException(502, 'استجابة غير صالحة من الخدمة.');
+      throw ApiException(502, tr('استجابة غير صالحة من الخدمة.'));
     }
   }
   final String id, code, topic, status, preview;
@@ -34,7 +34,10 @@ class SupportTicket {
   final DateTime lastMessageAt;
   String get title => orderCode == null
       ? supportTopics[topic]!
-      : '${supportTopics[topic]} • طلب $orderCode';
+      : tr('{topic} • طلب {order}', {
+          'topic': supportTopics[topic],
+          'order': orderCode,
+        });
 }
 
 class SupportMessage {
@@ -94,7 +97,7 @@ extension SupportCalls on TayarakApi {
         'regionId': ?regionId,
       },
     ).then((value) => SupportTicket.fromJson(jsonObject(value))),
-    {409: 'عندك 5 طلبات مساعدة مفتوحة. كمّل في واحد منهم أو اقفله الأول.'},
+    {409: tr('عندك 5 طلبات مساعدة مفتوحة. كمّل في واحد منهم أو اقفله الأول.')},
   );
 
   Future<void> replySupport(String id, String message, String key) async =>
@@ -105,7 +108,7 @@ extension SupportCalls on TayarakApi {
           key: key,
           body: {'message': message},
         ),
-        {409: 'طلب المساعدة ده قديم. افتح طلب جديد.'},
+        {409: tr('طلب المساعدة ده قديم. افتح طلب جديد.')},
       );
 
   Future<void> resolveSupport(SupportTicket ticket) async => _request(

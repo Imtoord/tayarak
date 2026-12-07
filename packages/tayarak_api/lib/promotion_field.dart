@@ -5,6 +5,7 @@ library;
 import 'package:material_ui/material_ui.dart';
 
 import 'tayarak_api.dart';
+import 'l10n.dart';
 
 class PromotionCodeField extends StatefulWidget {
   const PromotionCodeField({
@@ -43,7 +44,7 @@ class _PromotionCodeFieldState extends State<PromotionCodeField> {
     final code = controller.text.trim();
     if (busy || !widget.enabled) return;
     if (code.isEmpty) {
-      setState(() => error = 'اكتب الكود الأول.');
+      setState(() => error = tr('اكتب الكود الأول.'));
       return;
     }
     final mine = ++turn;
@@ -62,7 +63,7 @@ class _PromotionCodeFieldState extends State<PromotionCodeField> {
       if (mounted && mine == turn) setState(() => error = e.message);
     } catch (_) {
       if (mounted && mine == turn) {
-        setState(() => error = 'الرد ماوصلش. جرّب تاني.');
+        setState(() => error = tr('الرد ماوصلش. جرّب تاني.'));
       }
     } finally {
       if (mounted && mine == turn) setState(() => busy = false);
@@ -100,9 +101,9 @@ class _PromotionCodeFieldState extends State<PromotionCodeField> {
                 autocorrect: false,
                 enableSuggestions: false,
                 onSubmitted: (_) => apply(),
-                decoration: const InputDecoration(
-                  labelText: 'كود الخصم',
-                  hintText: 'لو معاك كود اكتبه هنا',
+                decoration: InputDecoration(
+                  labelText: tr('كود الخصم'),
+                  hintText: tr('لو معاك كود اكتبه هنا'),
                   border: OutlineInputBorder(),
                   counterText: '',
                 ),
@@ -114,11 +115,11 @@ class _PromotionCodeFieldState extends State<PromotionCodeField> {
               child: applied
                   ? OutlinedButton(
                       onPressed: widget.enabled ? remove : null,
-                      child: const Text('شيل الكود'),
+                      child: Text(tr('شيل الكود')),
                     )
                   : FilledButton(
                       onPressed: widget.enabled && !busy ? apply : null,
-                      child: const Text('تطبيق'),
+                      child: Text(tr('تطبيق')),
                     ),
             ),
           ],
@@ -131,8 +132,14 @@ class _PromotionCodeFieldState extends State<PromotionCodeField> {
               padding: const EdgeInsets.only(top: 8),
               child: Text(
                 done.deliveryNeedsQuote
-                    ? 'الكود ${done.code} اتطبّق. الخصم على التوصيل هيتحسب مع سعر التوصيل.'
-                    : 'الكود ${done.code} اتطبّق: خصم ${egp(done.discountPiasters)}.',
+                    ? tr(
+                        'الكود {code} اتطبّق. الخصم على التوصيل هيتحسب مع سعر التوصيل.',
+                        {'code': done.code},
+                      )
+                    : tr('الكود {code} اتطبّق: خصم {amount}.', {
+                        'code': done.code,
+                        'amount': egp(done.discountPiasters),
+                      }),
               ),
             ),
           ),

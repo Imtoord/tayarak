@@ -7,6 +7,7 @@ import 'substitutions_screen.dart';
 import 'slot_picker.dart';
 import 'tayarak_api.dart';
 import 'ui.dart';
+import 'l10n.dart';
 
 mixin _LiveWork<T extends StatefulWidget> on State<T> {
   bool busy = false;
@@ -28,14 +29,14 @@ mixin _LiveWork<T extends StatefulWidget> on State<T> {
     } on ApiException catch (e) {
       if (mounted) setState(() => error = e.message);
     } catch (_) {
-      if (mounted) setState(() => error = 'حصلت مشكلة. جرّب تاني.');
+      if (mounted) setState(() => error = tr('حصلت مشكلة. جرّب تاني.'));
     } finally {
       if (mounted) setState(() => busy = false);
     }
   }
 
   List<Widget> notices() => [
-    if (busy) const LinearProgressIndicator(semanticsLabel: 'جاري التحديث'),
+    if (busy) LinearProgressIndicator(semanticsLabel: tr('جاري التحديث')),
     if (error != null) Notice(error!),
   ];
 }
@@ -55,11 +56,11 @@ Future<String?> _ask(BuildContext context, String title, String hint) {
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(context),
-          child: const Text('رجوع'),
+          child: Text(tr('رجوع')),
         ),
         FilledButton(
           onPressed: () => Navigator.pop(context, field.text.trim()),
-          child: const Text('إرسال'),
+          child: Text(tr('إرسال')),
         ),
       ],
     ),
@@ -75,11 +76,11 @@ Future<bool> _sure(BuildContext context, String title, String body) async =>
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
-            child: const Text('لأ'),
+            child: Text(tr('لأ')),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(context, true),
-            child: const Text('أيوه'),
+            child: Text(tr('أيوه')),
           ),
         ],
       ),
@@ -147,7 +148,7 @@ class _RiderLiveScreenState extends State<RiderLiveScreen> with _LiveWork {
             if (s.address.isNotEmpty) Text(s.address),
             // The lines to pick up, after any missing item or replacement (F10.9).
             if (s.lines.isNotEmpty) OrderLinesList(lines: s.lines),
-            Text('قيمة البضاعة ${egp(s.goodsPiasters)}'),
+            Text(tr('قيمة البضاعة {amount}', {'amount': egp(s.goodsPiasters)})),
             if (paid == null && s.status == 'READY' && !cancelling)
               FilledButton(
                 onPressed: busy
@@ -155,8 +156,12 @@ class _RiderLiveScreenState extends State<RiderLiveScreen> with _LiveWork {
                     : () async {
                         if (!await _sure(
                           context,
-                          'دفعت ${egp(s.goodsPiasters)} للمحل؟',
-                          'سجّل بس بعد ما تدفع فعلًا. المحل هيأكد إنه استلم.',
+                          tr('دفعت {amount} للمحل؟', {
+                            'amount': egp(s.goodsPiasters),
+                          }),
+                          tr(
+                            'سجّل بس بعد ما تدفع فعلًا. المحل هيأكد إنه استلم.',
+                          ),
                         )) {
                           return;
                         }
@@ -170,15 +175,19 @@ class _RiderLiveScreenState extends State<RiderLiveScreen> with _LiveWork {
                         });
                         await load();
                       },
-                child: Text('دفعت للمحل ${egp(s.goodsPiasters)}'),
+                child: Text(
+                  tr('دفعت للمحل {amount}', {'amount': egp(s.goodsPiasters)}),
+                ),
               ),
             if (paid != null && answer == null && !cancelling)
-              const Notice(
-                'مستنيين المحل يأكد إنه استلم الفلوس، وبعدها يسلّمك البضاعة.',
+              Notice(
+                tr(
+                  'مستنيين المحل يأكد إنه استلم الفلوس، وبعدها يسلّمك البضاعة.',
+                ),
                 tone: Tone.info,
               ),
             if (answer == 'DISPUTED')
-              const Notice('المحل اعترض على المبلغ. كلّم الدعم.'),
+              Notice(tr('المحل اعترض على المبلغ. كلّم الدعم.')),
             if (cancelling && paid != null && refund == null)
               FilledButton.tonal(
                 onPressed: busy
@@ -193,10 +202,14 @@ class _RiderLiveScreenState extends State<RiderLiveScreen> with _LiveWork {
                         });
                         await load();
                       },
-                child: Text('المحل رجّعلي ${egp(paid.amountPiasters)}'),
+                child: Text(
+                  tr('المحل رجّعلي {amount}', {
+                    'amount': egp(paid.amountPiasters),
+                  }),
+                ),
               ),
             if (cancelling && paid == null)
-              const Text('الطلب اتلغى. متدفعش للمحل ده.'),
+              Text(tr('الطلب اتلغى. متدفعش للمحل ده.')),
           ],
         ),
       ),
@@ -212,22 +225,27 @@ class _RiderLiveScreenState extends State<RiderLiveScreen> with _LiveWork {
         children: [
           Row(
             children: [
-              const Expanded(
+              Expanded(
                 child: Text(
-                  'طلب حقيقي • كاش عند الاستلام',
+                  tr('طلب حقيقي • كاش عند الاستلام'),
                   style: TextStyle(fontWeight: FontWeight.w900, fontSize: 17),
                 ),
               ),
               StatusChip(liveStatusLabels[o.status] ?? o.status),
             ],
           ),
-          if (o.destination.isNotEmpty) Text('التسليم: ${o.destination}'),
+          if (o.destination.isNotEmpty)
+            Text(tr('التسليم: {place}', {'place': o.destination})),
           const SizedBox(height: 8),
           for (final s in o.shops) shop(o, s),
           if (o.readyToDeliver && o.status != 'CANCELLATION_REQUESTED') ...[
             const SizedBox(height: 8),
             Text(
-              'حصّل من العميل: بضاعة ${egp(o.goodsToCollect)} + توصيل ${egp(o.feePiasters)} = ${egp(o.goodsToCollect + o.feePiasters)}',
+              tr('حصّل من العميل: بضاعة {goods} + توصيل {fee} = {total}', {
+                'goods': egp(o.goodsToCollect),
+                'fee': egp(o.feePiasters),
+                'total': egp(o.goodsToCollect + o.feePiasters),
+              }),
               style: const TextStyle(fontWeight: FontWeight.w800),
             ),
             FilledButton(
@@ -236,8 +254,10 @@ class _RiderLiveScreenState extends State<RiderLiveScreen> with _LiveWork {
                   : () async {
                       if (!await _sure(
                         context,
-                        'سلّمت الطلب وحصّلت ${egp(o.goodsToCollect + o.feePiasters)}؟',
-                        'سجّل بس بعد ما العميل يستلم ويدفع فعلًا.',
+                        tr('سلّمت الطلب وحصّلت {amount}؟', {
+                          'amount': egp(o.goodsToCollect + o.feePiasters),
+                        }),
+                        tr('سجّل بس بعد ما العميل يستلم ويدفع فعلًا.'),
                       )) {
                         return;
                       }
@@ -252,7 +272,7 @@ class _RiderLiveScreenState extends State<RiderLiveScreen> with _LiveWork {
                       });
                       await load();
                     },
-              child: const Text('سلّمت وحصّلت الفلوس'),
+              child: Text(tr('سلّمت وحصّلت الفلوس')),
             ),
           ],
         ],
@@ -262,7 +282,7 @@ class _RiderLiveScreenState extends State<RiderLiveScreen> with _LiveWork {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('الطلبات الحقيقية')),
+    appBar: AppBar(title: Text(tr('الطلبات الحقيقية'))),
     body: PageBody(
       onRefresh: load,
       children: [
@@ -274,25 +294,29 @@ class _RiderLiveScreenState extends State<RiderLiveScreen> with _LiveWork {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text(
-                    'حسابك',
+                  Text(
+                    tr('حسابك'),
                     style: TextStyle(fontWeight: FontWeight.w800),
                   ),
                   Text(
-                    'الكاش اللي معاك من التوصيل: ${egp(statement!.netCash)}',
+                    tr('الكاش اللي معاك من التوصيل: {amount}', {
+                      'amount': egp(statement!.netCash),
+                    }),
                   ),
                   Text(
-                    'عمولة عليك لطيارك: ${egp(statement!.commissionOutstanding)}',
+                    tr('عمولة عليك لطيارك: {amount}', {
+                      'amount': egp(statement!.commissionOutstanding),
+                    }),
                   ),
                 ],
               ),
             ),
           ),
         if (orders != null && orders!.isEmpty)
-          const EmptyState(
+          EmptyState(
             icon: Icons.delivery_dining_outlined,
-            title: 'مفيش طلبات حقيقية معاك',
-            message: 'لما تقبل طلب حقيقي هيظهر هنا.',
+            title: tr('مفيش طلبات حقيقية معاك'),
+            message: tr('لما تقبل طلب حقيقي هيظهر هنا.'),
           ),
         for (final o in orders ?? <LiveRiderOrder>[]) order(o),
       ],
@@ -363,14 +387,16 @@ class _CustomerLiveOrdersScreenState extends State<CustomerLiveOrdersScreen>
               children: [
                 Expanded(
                   child: Text(
-                    'هتدفع عند الاستلام ${egp(o.toPayPiasters)}',
+                    tr('هتدفع عند الاستلام {amount}', {
+                      'amount': egp(o.toPayPiasters),
+                    }),
                     style: const TextStyle(fontWeight: FontWeight.w900),
                   ),
                 ),
                 StatusChip(liveStatusLabels[o.status] ?? o.status),
               ],
             ),
-            Text('منها توصيل ${egp(o.feePiasters)}'),
+            Text(tr('منها توصيل {amount}', {'amount': egp(o.feePiasters)})),
             if (o.isScheduled)
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: 4),
@@ -388,8 +414,10 @@ class _CustomerLiveOrdersScreenState extends State<CustomerLiveOrdersScreen>
                 ),
               ),
             if (o.scheduleIssue == 'STOCK_UNAVAILABLE')
-              const Notice(
-                'منتج في طلبك خلص قبل الميعاد، فالطلب واقف. خدمة العملاء هتكلمك، وتقدر تلغيه.',
+              Notice(
+                tr(
+                  'منتج في طلبك خلص قبل الميعاد، فالطلب واقف. خدمة العملاء هتكلمك، وتقدر تلغيه.',
+                ),
                 tone: Tone.warning,
               ),
             for (final s in o.shops) ...[
@@ -424,7 +452,7 @@ class _CustomerLiveOrdersScreenState extends State<CustomerLiveOrdersScreen>
             if (open && o.canReschedule)
               TextButton(
                 onPressed: busy ? null : () => reschedule(o),
-                child: const Text('غيّر الميعاد'),
+                child: Text(tr('غيّر الميعاد')),
               ),
             if (open && !pickedUp)
               TextButton(
@@ -433,8 +461,8 @@ class _CustomerLiveOrdersScreenState extends State<CustomerLiveOrdersScreen>
                     : () async {
                         final reason = await _ask(
                           context,
-                          'إلغاء الطلب',
-                          'ليه عايز تلغي؟',
+                          tr('إلغاء الطلب'),
+                          tr('ليه عايز تلغي؟'),
                         );
                         if (reason == null || reason.isEmpty) return;
                         await work(() async {
@@ -447,7 +475,7 @@ class _CustomerLiveOrdersScreenState extends State<CustomerLiveOrdersScreen>
                         });
                         await load();
                       },
-                child: const Text('إلغاء الطلب'),
+                child: Text(tr('إلغاء الطلب')),
               ),
             if (o.status == 'DELIVERED' && !answered.contains(o.id))
               Wrap(
@@ -465,7 +493,7 @@ class _CustomerLiveOrdersScreenState extends State<CustomerLiveOrdersScreen>
                             done('receipt:${o.id}');
                             if (mounted) setState(() => answered.add(o.id));
                           }),
-                    child: const Text('استلمت طلبي كله'),
+                    child: Text(tr('استلمت طلبي كله')),
                   ),
                   OutlinedButton(
                     onPressed: busy
@@ -473,8 +501,8 @@ class _CustomerLiveOrdersScreenState extends State<CustomerLiveOrdersScreen>
                         : () async {
                             final note = await _ask(
                               context,
-                              'في مشكلة في الطلب',
-                              'إيه اللي ناقص أو غلط؟',
+                              tr('في مشكلة في الطلب'),
+                              tr('إيه اللي ناقص أو غلط؟'),
                             );
                             if (note == null || note.isEmpty) return;
                             await work(() async {
@@ -488,7 +516,7 @@ class _CustomerLiveOrdersScreenState extends State<CustomerLiveOrdersScreen>
                             });
                             await load();
                           },
-                    child: const Text('في مشكلة'),
+                    child: Text(tr('في مشكلة')),
                   ),
                 ],
               ),
@@ -500,16 +528,16 @@ class _CustomerLiveOrdersScreenState extends State<CustomerLiveOrdersScreen>
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('طلباتك')),
+    appBar: AppBar(title: Text(tr('طلباتك'))),
     body: PageBody(
       onRefresh: load,
       children: [
         ...notices(),
         if (orders != null && orders!.isEmpty)
-          const EmptyState(
+          EmptyState(
             icon: Icons.receipt_long_outlined,
-            title: 'مفيش طلبات لسه',
-            message: 'طلباتك بالدفع عند الاستلام هتظهر هنا.',
+            title: tr('مفيش طلبات لسه'),
+            message: tr('طلباتك بالدفع عند الاستلام هتظهر هنا.'),
           ),
         for (final o in orders ?? <LiveCustomerOrder>[]) card(o),
       ],
@@ -578,19 +606,21 @@ class _LiveCheckoutScreenState extends State<LiveCheckoutScreen>
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('تأكيد الطلب')),
+    appBar: AppBar(title: Text(tr('تأكيد الطلب'))),
     body: PageBody(
       children: [
         ...notices(),
-        const Notice(
-          'هتدفع كاش للمندوب لما الطلب يوصلك: البضاعة والتوصيل. مفيش دفع دلوقتي.',
+        Notice(
+          tr(
+            'هتدفع كاش للمندوب لما الطلب يوصلك: البضاعة والتوصيل. مفيش دفع دلوقتي.',
+          ),
           tone: Tone.info,
         ),
         if (places != null && places!.isEmpty)
-          const Notice('ضيف عنوان الأول من «عناويني».', tone: Tone.warning),
+          Notice(tr('ضيف عنوان الأول من «عناويني».'), tone: Tone.warning),
         if (places != null && places!.isNotEmpty) ...[
-          const Text(
-            'هنوصّل فين؟',
+          Text(
+            tr('هنوصّل فين؟'),
             style: TextStyle(fontWeight: FontWeight.w800),
           ),
           RadioGroup<String>(
@@ -606,8 +636,8 @@ class _LiveCheckoutScreenState extends State<LiveCheckoutScreen>
               ],
             ),
           ),
-          const Text(
-            'نوصّل بإيه؟',
+          Text(
+            tr('نوصّل بإيه؟'),
             style: TextStyle(fontWeight: FontWeight.w800),
           ),
           RadioGroup<String>(
@@ -626,13 +656,17 @@ class _LiveCheckoutScreenState extends State<LiveCheckoutScreen>
           if (quote == null)
             FilledButton(
               onPressed: busy || place == null ? null : price,
-              child: const Text('احسب سعر التوصيل'),
+              child: Text(tr('احسب سعر التوصيل')),
             )
           else ...[
-            Text('المنتجات ${egp(quote!.goodsPiasters)}'),
-            Text('التوصيل ${egp(quote!.feePiasters)}'),
             Text(
-              'هتدفع عند الاستلام ${egp(quote!.totalPiasters)}',
+              tr('المنتجات {amount}', {'amount': egp(quote!.goodsPiasters)}),
+            ),
+            Text(tr('التوصيل {amount}', {'amount': egp(quote!.feePiasters)})),
+            Text(
+              tr('هتدفع عند الاستلام {amount}', {
+                'amount': egp(quote!.totalPiasters),
+              }),
               style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 18),
             ),
             SubstitutionPreferencePicker(
@@ -652,7 +686,9 @@ class _LiveCheckoutScreenState extends State<LiveCheckoutScreen>
             const SizedBox(height: 12),
             FilledButton(
               onPressed: busy || (later && slot == null) ? null : order,
-              child: Text(later ? 'أكّد الطلب في الميعاد ده' : 'أكّد الطلب'),
+              child: Text(
+                later ? tr('أكّد الطلب في الميعاد ده') : tr('أكّد الطلب'),
+              ),
             ),
           ],
         ],
@@ -686,7 +722,7 @@ class _RescheduleSheetState extends State<_RescheduleSheet> {
             setState(
               () => error = e is ApiException
                   ? e.message
-                  : 'حصلت مشكلة. جرّب تاني.',
+                  : tr('حصلت مشكلة. جرّب تاني.'),
             );
           }
         });
@@ -700,15 +736,15 @@ class _RescheduleSheetState extends State<_RescheduleSheet> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            const Text(
-              'اختار ميعاد تاني',
+            Text(
+              tr('اختار ميعاد تاني'),
               style: TextStyle(fontWeight: FontWeight.w900, fontSize: 18),
             ),
             if (error != null) Notice(error!),
             if (list == null && error == null)
-              const LinearProgressIndicator(semanticsLabel: 'بنجيب المواعيد'),
+              LinearProgressIndicator(semanticsLabel: tr('بنجيب المواعيد')),
             if (list != null && !list!.enabled)
-              const Notice('تغيير الميعاد مش متاح دلوقتي.', tone: Tone.info),
+              Notice(tr('تغيير الميعاد مش متاح دلوقتي.'), tone: Tone.info),
             if (list != null && list!.enabled)
               SlotPicker(
                 slots: list!.slots,
@@ -720,11 +756,11 @@ class _RescheduleSheetState extends State<_RescheduleSheet> {
               onPressed: selected == null
                   ? null
                   : () => Navigator.pop(context, selected),
-              child: const Text('غيّر للميعاد ده'),
+              child: Text(tr('غيّر للميعاد ده')),
             ),
             TextButton(
               onPressed: () => Navigator.pop(context),
-              child: const Text('رجوع'),
+              child: Text(tr('رجوع')),
             ),
           ],
         ),

@@ -41,14 +41,14 @@ class SlotList {
   final int? orderVersion;
 }
 
-const _arabicWeekdays = [
-  'الإتنين',
-  'التلات',
-  'الأربع',
-  'الخميس',
-  'الجمعة',
-  'السبت',
-  'الحد',
+List<String> get _slotWeekdays => [
+  tr('الإتنين'),
+  tr('التلات'),
+  tr('الأربع'),
+  tr('الخميس'),
+  tr('الجمعة'),
+  tr('السبت'),
+  tr('الحد'),
 ];
 
 /// "الخميس 10/12" for a Cairo date YYYY-MM-DD.
@@ -56,12 +56,14 @@ String slotDayLabel(String day) {
   final parts = day.split('-').map(int.tryParse).toList();
   if (parts.length != 3 || parts.contains(null)) return day;
   final date = DateTime.utc(parts[0]!, parts[1]!, parts[2]!);
-  return '${_arabicWeekdays[date.weekday - 1]} ${date.day}/${date.month}';
+  return '${_slotWeekdays[date.weekday - 1]} ${date.day}/${date.month}';
 }
 
 /// "مجدول لـ الخميس 10/12 الساعة 14:00".
-String scheduledLabel(String day, String time) =>
-    'مجدول لـ ${slotDayLabel(day)} الساعة $time';
+String scheduledLabel(String day, String time) => tr(
+  'مجدول لـ {day} الساعة {time}',
+  {'day': slotDayLabel(day), 'time': time},
+);
 
 extension ScheduledCalls on TayarakApi {
   /// Slots for the current basket.

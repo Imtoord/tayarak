@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'tayarak_api.dart';
 import 'ui.dart';
+import 'l10n.dart';
 
 /// What the customer has saved, kept on the server so it follows them across devices.
 class FavoriteSet extends ChangeNotifier {
@@ -27,7 +28,7 @@ class FavoriteSet extends ChangeNotifier {
     } on ApiException catch (e) {
       error = e.message;
     } catch (_) {
-      error = 'حصلت مشكلة. جرّب تاني.';
+      error = tr('حصلت مشكلة. جرّب تاني.');
     }
     notifyListeners();
   }
@@ -49,12 +50,12 @@ class FavoriteSet extends ChangeNotifier {
       on ? _keys.add(_k(product, id)) : _keys.remove(_k(product, id));
     } on ApiException catch (e) {
       error = switch (e.status) {
-        409 => 'وصلت للحد الأقصى من المفضلة. شيل حاجة الأول.',
-        404 => 'العنصر ده مش متاح دلوقتي.',
+        409 => tr('وصلت للحد الأقصى من المفضلة. شيل حاجة الأول.'),
+        404 => tr('العنصر ده مش متاح دلوقتي.'),
         _ => e.message,
       };
     } catch (_) {
-      error = 'حصلت مشكلة. جرّب تاني.';
+      error = tr('حصلت مشكلة. جرّب تاني.');
     } finally {
       busy = false;
       notifyListeners();
@@ -79,7 +80,9 @@ class FavoriteHeart extends StatelessWidget {
     builder: (context, _) {
       final on = set.has(product, id);
       return IconButton(
-        tooltip: on ? 'شيل $name من المفضلة' : 'ضيف $name للمفضلة',
+        tooltip: on
+            ? tr('شيل {name} من المفضلة', {'name': name})
+            : tr('ضيف {name} للمفضلة', {'name': name}),
         isSelected: on,
         onPressed: set.loaded && !set.busy
             ? () async {
@@ -143,7 +146,7 @@ class _FavoritesScreenState extends State<FavoritesScreen> {
         });
       }
     } catch (_) {
-      if (mounted) setState(() => error = 'حصلت مشكلة. جرّب تاني.');
+      if (mounted) setState(() => error = tr('حصلت مشكلة. جرّب تاني.'));
     } finally {
       if (mounted) setState(() => busy = false);
     }
@@ -178,11 +181,11 @@ class _FavoritesScreenState extends State<FavoritesScreen> {
         ? [
             if (item.vendorName != null) item.vendorName!,
             if (!ok)
-              'مش متاح دلوقتي'
+              tr('مش متاح دلوقتي')
             else if (item.piasters != null)
               egp(item.piasters!),
           ].join(' • ')
-        : (ok ? 'مفتوح' : 'مقفول دلوقتي');
+        : (ok ? tr('مفتوح') : tr('مقفول دلوقتي'));
     return Card(
       child: ListTile(
         minTileHeight: 64,
@@ -201,9 +204,9 @@ class _FavoritesScreenState extends State<FavoritesScreen> {
             color: ok ? null : tayarakMuted,
           ),
         ),
-        subtitle: Text(subtitle.isEmpty ? 'مش متاح دلوقتي' : subtitle),
+        subtitle: Text(subtitle.isEmpty ? tr('مش متاح دلوقتي') : subtitle),
         trailing: IconButton(
-          tooltip: 'شيل ${item.title} من المفضلة',
+          tooltip: tr('شيل {name} من المفضلة', {'name': item.title}),
           icon: const Icon(Icons.favorite_rounded, color: tayarakRed),
           onPressed: () => remove(item),
         ),
@@ -214,25 +217,27 @@ class _FavoritesScreenState extends State<FavoritesScreen> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('المفضلة')),
+    appBar: AppBar(title: Text(tr('المفضلة'))),
     body: PageBody(
       onRefresh: load,
       children: [
-        if (busy) const LinearProgressIndicator(semanticsLabel: 'جاري التحميل'),
+        if (busy) LinearProgressIndicator(semanticsLabel: tr('جاري التحميل')),
         if (error != null)
           Notice(
-            offline ? 'مفيش اتصال بالخدمة. اتأكد من النت وجرّب تاني.' : error!,
+            offline
+                ? tr('مفيش اتصال بالخدمة. اتأكد من النت وجرّب تاني.')
+                : error!,
             tone: offline ? Tone.warning : Tone.danger,
             action: OutlinedButton(
               onPressed: busy ? null : load,
-              child: const Text('جرّب تاني'),
+              child: Text(tr('جرّب تاني')),
             ),
           ),
         if (items != null && items!.isEmpty && error == null)
-          const EmptyState(
+          EmptyState(
             icon: Icons.favorite_border_rounded,
-            title: 'لسه مفيش مفضلة',
-            message: 'دوس على القلب جنب أي منتج أو محل علشان يظهر هنا.',
+            title: tr('لسه مفيش مفضلة'),
+            message: tr('دوس على القلب جنب أي منتج أو محل علشان يظهر هنا.'),
           ),
         for (final item in items ?? <FavoriteItem>[]) row(item),
       ],
@@ -277,7 +282,7 @@ class _ReorderScreenState extends State<ReorderScreen> {
         });
       }
     } catch (_) {
-      if (mounted) setState(() => error = 'حصلت مشكلة. جرّب تاني.');
+      if (mounted) setState(() => error = tr('حصلت مشكلة. جرّب تاني.'));
     } finally {
       if (mounted) setState(() => busy = false);
     }
@@ -290,19 +295,21 @@ class _ReorderScreenState extends State<ReorderScreen> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('تضيف للسلة؟'),
+        title: Text(tr('تضيف للسلة؟')),
         content: Text(
-          'هنضيف ${lines.length} منتج للسلة بالأسعار الحالية (${egp(p.totalPiasters)}). '
-          'ده مش طلب؛ التوصيل بيتحسب وانت بتكمّل الطلب.',
+          tr(
+            'هنضيف {count} منتج للسلة بالأسعار الحالية ({amount}). ده مش طلب؛ التوصيل بيتحسب وانت بتكمّل الطلب.',
+            {'count': lines.length, 'amount': egp(p.totalPiasters)},
+          ),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
-            child: const Text('رجوع'),
+            child: Text(tr('رجوع')),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(context, true),
-            child: const Text('ضيف للسلة'),
+            child: Text(tr('ضيف للسلة')),
           ),
         ],
       ),
@@ -327,15 +334,18 @@ class _ReorderScreenState extends State<ReorderScreen> {
       if (mounted) {
         setState(
           () => done = result.skipped == 0
-              ? 'اتضاف ${result.added} منتج للسلة.'
-              : 'اتضاف ${result.added} منتج للسلة، و${result.skipped} مش متاح دلوقتي.',
+              ? tr('اتضاف {added} منتج للسلة.', {'added': result.added})
+              : tr('اتضاف {added} منتج للسلة، و{skipped} مش متاح دلوقتي.', {
+                  'added': result.added,
+                  'skipped': result.skipped,
+                }),
         );
       }
     } on ApiException catch (e) {
       if (mounted) {
         setState(() {
           error = e.status == 409
-              ? 'السلة اتغيّرت. راجع الأسعار تاني وبعدين كمّل.'
+              ? tr('السلة اتغيّرت. راجع الأسعار تاني وبعدين كمّل.')
               : e.message;
           offline = e.status == 0;
         });
@@ -343,7 +353,7 @@ class _ReorderScreenState extends State<ReorderScreen> {
         if (e.status == 409) await load();
       }
     } catch (_) {
-      if (mounted) setState(() => error = 'حصلت مشكلة. جرّب تاني.');
+      if (mounted) setState(() => error = tr('حصلت مشكلة. جرّب تاني.'));
     } finally {
       if (mounted) setState(() => busy = false);
     }
@@ -354,8 +364,8 @@ class _ReorderScreenState extends State<ReorderScreen> {
         ? (l.priceChanged || l.cappedByStock ? Tone.warning : Tone.success)
         : Tone.danger;
     final reason = l.reason == null
-        ? 'متاح'
-        : (reorderReasons[l.reason] ?? 'مش متاح');
+        ? tr('متاح')
+        : (reorderReasons[l.reason] ?? tr('مش متاح'));
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(14),
@@ -379,17 +389,26 @@ class _ReorderScreenState extends State<ReorderScreen> {
             ),
             const SizedBox(height: 4),
             Text(
-              'المرة اللي فاتت: ${l.oldQty} × ${egp(l.oldPiasters)}',
+              tr('المرة اللي فاتت: {qty} × {amount}', {
+                'qty': l.oldQty,
+                'amount': egp(l.oldPiasters),
+              }),
               style: const TextStyle(color: tayarakMuted),
             ),
             if (l.orderable) ...[
               Text(
-                'دلوقتي: ${l.addableQty} × ${egp(l.currentPiasters!)}',
+                tr('دلوقتي: {qty} × {amount}', {
+                  'qty': l.addableQty,
+                  'amount': egp(l.currentPiasters!),
+                }),
                 style: const TextStyle(fontWeight: FontWeight.w700),
               ),
               if (l.cappedByStock)
                 Text(
-                  'المتاح ${l.addableQty} بس من ${l.oldQty}.',
+                  tr('المتاح {available} بس من {wanted}.', {
+                    'available': l.addableQty,
+                    'wanted': l.oldQty,
+                  }),
                   style: const TextStyle(color: Color(0xFF7A4B00)),
                 ),
             ],
@@ -404,38 +423,41 @@ class _ReorderScreenState extends State<ReorderScreen> {
     final p = preview;
     final ready = p?.lines.where((l) => l.orderable).length ?? 0;
     return Scaffold(
-      appBar: AppBar(title: const Text('اطلب تاني')),
+      appBar: AppBar(title: Text(tr('اطلب تاني'))),
       body: PageBody(
         onRefresh: done == null ? load : null,
         children: [
-          if (busy)
-            const LinearProgressIndicator(semanticsLabel: 'جاري التحميل'),
+          if (busy) LinearProgressIndicator(semanticsLabel: tr('جاري التحميل')),
           if (error != null)
             Notice(
               offline
-                  ? 'مفيش اتصال بالخدمة. اتأكد من النت وجرّب تاني.'
+                  ? tr('مفيش اتصال بالخدمة. اتأكد من النت وجرّب تاني.')
                   : error!,
               tone: offline ? Tone.warning : Tone.danger,
               action: OutlinedButton(
                 onPressed: busy ? null : load,
-                child: const Text('جرّب تاني'),
+                child: Text(tr('جرّب تاني')),
               ),
             ),
           if (done != null) Notice(done!, tone: Tone.success),
           if (p != null && p.lines.isEmpty)
-            const EmptyState(
+            EmptyState(
               icon: Icons.receipt_long_outlined,
-              title: 'الطلب ده مفيهوش منتجات',
+              title: tr('الطلب ده مفيهوش منتجات'),
             ),
           if (p != null && done == null) ...[
-            const Notice(
-              'الأسعار دي الحالية، مش أسعار الطلب القديم. التوصيل بيتحسب بعدين.',
+            Notice(
+              tr(
+                'الأسعار دي الحالية، مش أسعار الطلب القديم. التوصيل بيتحسب بعدين.',
+              ),
               tone: Tone.info,
             ),
             for (final l in p.lines) line(l),
             if (ready > 0) ...[
               Text(
-                'الإجمالي بالأسعار الحالية: ${egp(p.totalPiasters)}',
+                tr('الإجمالي بالأسعار الحالية: {amount}', {
+                  'amount': egp(p.totalPiasters),
+                }),
                 style: const TextStyle(
                   fontSize: 17,
                   fontWeight: FontWeight.w900,
@@ -445,19 +467,19 @@ class _ReorderScreenState extends State<ReorderScreen> {
               FilledButton.icon(
                 onPressed: busy ? null : confirm,
                 icon: const Icon(Icons.add_shopping_cart),
-                label: Text('ضيف $ready للسلة'),
+                label: Text(tr('ضيف {count} للسلة', {'count': ready})),
               ),
             ] else if (p.lines.isNotEmpty)
-              const EmptyState(
+              EmptyState(
                 icon: Icons.remove_shopping_cart_outlined,
-                title: 'مفيش حاجة متاحة دلوقتي',
-                message: 'كل منتجات الطلب ده مش متاحة حاليًا.',
+                title: tr('مفيش حاجة متاحة دلوقتي'),
+                message: tr('كل منتجات الطلب ده مش متاحة حاليًا.'),
               ),
           ],
           if (done != null)
             FilledButton(
               onPressed: () => Navigator.pop(context, true),
-              child: const Text('تمام'),
+              child: Text(tr('تمام')),
             ),
         ],
       ),

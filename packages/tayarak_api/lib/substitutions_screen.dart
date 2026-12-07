@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'tayarak_api.dart';
 import 'ui.dart';
+import 'l10n.dart';
 
 /// What to do if a shop is missing an item. Shown at checkout; the default is to ask.
 class SubstitutionPreferencePicker extends StatelessWidget {
@@ -23,8 +24,8 @@ class SubstitutionPreferencePicker extends StatelessWidget {
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      const Text(
-        'لو منتج ناقص عند المحل؟',
+      Text(
+        tr('لو منتج ناقص عند المحل؟'),
         style: TextStyle(fontWeight: FontWeight.w800),
       ),
       RadioGroup<String>(
@@ -68,10 +69,10 @@ class SubstitutionCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = change, replace = c.kind == 'REPLACE';
     final difference = c.differencePiasters == 0
-        ? 'من غير فرق في السعر'
+        ? tr('من غير فرق في السعر')
         : c.isIncrease
-        ? 'هتدفع ${egp(c.differencePiasters)} زيادة'
-        : 'هتدفع ${egp(-c.differencePiasters)} أقل';
+        ? tr('هتدفع {amount} زيادة', {'amount': egp(c.differencePiasters)})
+        : tr('هتدفع {amount} أقل', {'amount': egp(-c.differencePiasters)});
     return Card(
       color: const Color(0xFFFFF7E8),
       child: Padding(
@@ -83,7 +84,9 @@ class SubstitutionCard extends StatelessWidget {
               children: [
                 Expanded(
                   child: Text(
-                    replace ? 'المحل بيقترح بديل' : 'منتج ناقص عند المحل',
+                    replace
+                        ? tr('المحل بيقترح بديل')
+                        : tr('منتج ناقص عند المحل'),
                     style: const TextStyle(fontWeight: FontWeight.w900),
                   ),
                 ),
@@ -95,27 +98,48 @@ class SubstitutionCard extends StatelessWidget {
             ),
             const SizedBox(height: 6),
             Text(
-              'كان: ${c.oldName} × ${c.oldQty} • ${egp(c.oldLinePiasters)}',
+              tr('كان: {name} × {qty} • {amount}', {
+                'name': c.oldName,
+                'qty': c.oldQty,
+                'amount': egp(c.oldLinePiasters),
+              }),
               style: const TextStyle(decoration: TextDecoration.lineThrough),
-              semanticsLabel:
-                  'كان ${c.oldName} عدد ${c.oldQty} بسعر ${egp(c.oldLinePiasters)}',
+              semanticsLabel: tr('كان {name} عدد {qty} بسعر {amount}', {
+                'name': c.oldName,
+                'qty': c.oldQty,
+                'amount': egp(c.oldLinePiasters),
+              }),
             ),
-            if (c.keptQty > 0) Text('هيفضل: ${c.oldName} × ${c.keptQty}'),
+            if (c.keptQty > 0)
+              Text(
+                tr('هيفضل: {name} × {qty}', {
+                  'name': c.oldName,
+                  'qty': c.keptQty,
+                }),
+              ),
             if (replace)
               Text(
-                'البديل: ${c.newName} × ${c.replacementQty} • ${egp(c.replacementQty! * c.newUnitPiasters!)}',
+                tr('البديل: {name} × {qty} • {amount}', {
+                  'name': c.newName,
+                  'qty': c.replacementQty,
+                  'amount': egp(c.replacementQty! * c.newUnitPiasters!),
+                }),
                 style: const TextStyle(fontWeight: FontWeight.w700),
               )
             else
-              Text('مش موجود: ${c.missingQty}'),
+              Text(tr('مش موجود: {qty}', {'qty': c.missingQty})),
             Text(difference),
             Text(
-              'الإجمالي الجديد عند الاستلام ${egp(newTotalPiasters)}',
+              tr('الإجمالي الجديد عند الاستلام {amount}', {
+                'amount': egp(newTotalPiasters),
+              }),
               style: const TextStyle(fontWeight: FontWeight.w900),
             ),
             if (!replace)
-              const Text(
-                'المنتج مش موجود، فمش هتدفع تمنه. أكّد إنك شفت التغيير عشان المحل يكمل.',
+              Text(
+                tr(
+                  'المنتج مش موجود، فمش هتدفع تمنه. أكّد إنك شفت التغيير عشان المحل يكمل.',
+                ),
               ),
             const SizedBox(height: 8),
             Wrap(
@@ -124,12 +148,14 @@ class SubstitutionCard extends StatelessWidget {
               children: [
                 FilledButton(
                   onPressed: busy ? null : () => onAnswer(true),
-                  child: Text(replace ? 'موافق على البديل' : 'تمام، شفته'),
+                  child: Text(
+                    replace ? tr('موافق على البديل') : tr('تمام، شفته'),
+                  ),
                 ),
                 if (c.canReject)
                   OutlinedButton(
                     onPressed: busy ? null : () => onAnswer(false),
-                    child: const Text('لأ، شيله من الطلب'),
+                    child: Text(tr('لأ، شيله من الطلب')),
                   ),
               ],
             ),
@@ -162,7 +188,9 @@ class OrderLinesList extends StatelessWidget {
                       children: [
                         if (l.replacesItemId != null)
                           TextSpan(
-                            text: 'بديل ${names[l.replacesItemId] ?? ''}: ',
+                            text: tr('بديل {name}: ', {
+                              'name': names[l.replacesItemId] ?? '',
+                            }),
                             style: const TextStyle(fontWeight: FontWeight.w700),
                           ),
                         if (l.gone)
@@ -182,14 +210,21 @@ class OrderLinesList extends StatelessWidget {
                               ),
                             ),
                         ],
-                        if (l.gone) const TextSpan(text: ' • اتشال'),
+                        if (l.gone) TextSpan(text: tr(' • اتشال')),
                       ],
                     ),
                     semanticsLabel: l.gone
-                        ? '${l.name} اتشال'
+                        ? tr('{name} اتشال', {'name': l.name})
                         : l.removedQty > 0
-                        ? '${l.name} عدد ${l.remaining} بدل ${l.qty}'
-                        : '${l.name} عدد ${l.remaining}',
+                        ? tr('{name} عدد {left} بدل {qty}', {
+                            'name': l.name,
+                            'left': l.remaining,
+                            'qty': l.qty,
+                          })
+                        : tr('{name} عدد {left}', {
+                            'name': l.name,
+                            'left': l.remaining,
+                          }),
                   ),
                 ),
                 Text(egp(l.totalPiasters)),

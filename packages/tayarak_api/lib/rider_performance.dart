@@ -43,7 +43,7 @@ class RiderPerformance {
         (result.averageSeconds == null) == (result.durationReason == null) ||
         (result.acceptanceRateBps ?? 0) > 10000 ||
         (result.onTimeRateBps ?? 0) > 10000) {
-      throw const ApiException(502, 'استجابة غير صالحة من الخدمة.');
+      throw ApiException(502, tr('استجابة غير صالحة من الخدمة.'));
     }
     return result;
   }
