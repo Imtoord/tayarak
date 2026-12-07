@@ -24,7 +24,9 @@ for (const line of rows) {
   const [name, fromLat, fromLng, toLat, toLng, vehicle, measured] = line.split(',').map(v => v.trim());
   const coords = [fromLat, fromLng, toLat, toLng, measured].map(Number);
   if (!name || coords.some(n => !Number.isFinite(n)) || coords[4] <= 0) { console.log(`${name || '?'} | bad row`); failed++; continue; }
-  const base = endpoints[vehicle];
+  // A plain URL, or {url, graph} for a vehicle on another vehicle's graph (LOG-01): the check names the graph it used.
+  const entry = endpoints[vehicle], base = typeof entry === 'string' ? entry : entry?.url;
+  if (entry && typeof entry === 'object' && entry.graph !== vehicle) console.log(`${name} | ${vehicle} | checked on the ${entry.graph} graph`);
   if (!base) { console.log(`${name} | ${vehicle} | no OSRM server for this vehicle`); failed++; continue; }
   try {
     const response = await fetch(`${base.replace(/\/$/, '')}/route/v1/driving/${coords[1]},${coords[0]};${coords[3]},${coords[2]}?overview=false`, { signal: AbortSignal.timeout(10000) });

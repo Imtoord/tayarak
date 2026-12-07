@@ -6,6 +6,35 @@ The status words are the ones in FEATURE_MATRIX.md:
 - "locally verified" is never "CI verified";
 - nothing is production ready or deployed.
 
+## 2026-12-07 — Routing: no silent car graph for motorcycles and tuk-tuks (V4 LOG-01, phase 4), branch `claude/v4-rider`
+
+**Before this:** the owner approved merging #139; `main` = 918240e. This branch starts there.
+
+**Found:** the production routing file (`deploy/routing/compose.routing.yml`) sent MOTORCYCLE and TUKTUK to the car graph. The API then labelled those routes `osrm-motorcycle` and `osrm-tuktuk`, so quotes and route snapshots named a profile that was never used. The V4 directive forbids this silent mapping until there is profile evidence and an approval.
+
+**What changed:**
+- `OSRM_ENDPOINTS` takes, per vehicle, either a URL (a graph built for that vehicle) or `{"url":…,"graph":<vehicle>}` (another vehicle's graph).
+- The API refuses to start if one server is given two different graphs, so the old silent form can no longer be configured.
+- New `OSRM_SHARED_GRAPH_APPROVED`, empty by default:
+  - a vehicle on another vehicle's graph gets no price and no map line (503) until it is listed;
+  - once listed, it is labelled with the graph it really used (`osrm-car-graph-for-motorcycle`).
+- The compose file now says the motorcycle and tuk-tuk graph is the car's, and passes the approval through, empty unless the owner sets it.
+- `verify-routes.mjs` reads the new form and reports which graph a trip was checked on.
+- Docs: ROUTING.md and `.env.example`.
+- Checked: nothing falls back to another vehicle or provider when a route is refused; the provider is chosen by setting only.
+
+**Owner decision:** listing MOTORCYCLE or TUKTUK in `OSRM_SHARED_GRAPH_APPROVED` is part of D2, after the real-trip check. Until then real orders for those vehicles get no road price.
+
+**Not verified:** the compose file was checked as YAML only. Docker is not on this machine (ENV-01), so no real OSRM server ran.
+
+**Checks that ran:**
+- `test/production-extras.test.mjs` 9/9 (2 new: settings, and refusal then approval against the stand-in server).
+- Full local CI (`scripts/local-ci.sh --skip-install api portal flutter repo`, with the db-roles probe), every step PASS:
+  - API: 785/785, plus 8/8 and 19/19 domain tests;
+  - portal: 140/140;
+  - Flutter: 192, 66 and 20, with format and analyze;
+  - build, lint, migrations and repo checks.
+
 ## 2026-12-07 — Customer app: open a favorite (V4 phase 3), branch `claude/v4-customer`
 
 **Before this:** the owner approved merging #138; `main` = 3671bcf. This branch starts there.

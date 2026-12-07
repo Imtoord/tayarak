@@ -39,13 +39,23 @@ describe('Startup refuses half-configured real orders and routing (F3, F4a)', ()
     assert.ok(!problems({ ...base, ROUTES_PROVIDER: 'osrm', OSRM_ENDPOINTS: '{"CAR":"http://osrm-car:5000"}' }).some(p => /ROUTES_PROVIDER|OSRM/.test(p)));
     assert.ok(problems({ ...base, SHOP_MFA_REQUIRED: 'true', IDENTITY_MFA_KEY: '' }).some(p => p.startsWith('IDENTITY_MFA_KEY')));
   });
+  it('LOG-01: a vehicle on the graph of another vehicle must say so, and is refused until approved', () => {
+    const osrm = (endpoints, extra = {}) => osrmProblems({ ROUTES_PROVIDER: 'osrm', OSRM_ENDPOINTS: JSON.stringify(endpoints), ...extra });
+    const hidden = 'http://secret-host:5000';
+    const silent = osrm({ CAR: hidden, MOTORCYCLE: hidden, TUKTUK: hidden });
+    assert.match(silent[0], /two different graphs/); assert.ok(!JSON.stringify(silent).includes('secret-host'), 'never echoes the address');
+    assert.deepEqual(osrm({ CAR: hidden, MOTORCYCLE: { url: hidden, graph: 'CAR' }, TUKTUK: { url: hidden, graph: 'CAR' } }), []);
+    for (const bad of [{ CAR: { url: hidden, graph: 'PLANE' } }, { CAR: { url: hidden } }, { CAR: { url: hidden, graph: 'CAR', extra: 1 } }, { CAR: { url: 'http://u:p@x', graph: 'CAR' } }]) assert.match(osrm(bad)[0], /OSRM_ENDPOINTS must be/, JSON.stringify(bad));
+    assert.match(osrm({ CAR: hidden }, { OSRM_SHARED_GRAPH_APPROVED: 'MOTORCYCLE,PLANE' })[0], /OSRM_SHARED_GRAPH_APPROVED/);
+    assert.deepEqual(osrm({ CAR: hidden }, { OSRM_SHARED_GRAPH_APPROVED: ' MOTORCYCLE , TUKTUK ' }), []);
+  });
 });
 
 describe('OSRM adapter against a stand-in server (F4a)', () => {
-  let server, url, requests = [];
+  let server, second, url, motorcycle, requests = [];
   const saved = {};
   before(async () => {
-    for (const k of ['ROUTES_PROVIDER', 'OSRM_ENDPOINTS', 'OSRM_MATRIX_BLOCK', 'ROUTE_GEOMETRY_ENABLED']) saved[k] = process.env[k];
+    for (const k of ['ROUTES_PROVIDER', 'OSRM_ENDPOINTS', 'OSRM_MATRIX_BLOCK', 'ROUTE_GEOMETRY_ENABLED', 'OSRM_SHARED_GRAPH_APPROVED']) saved[k] = process.env[k];
     server = createServer((req, res) => {
       requests.push(req.url);
       const [, service, , , coords] = req.url.split('?')[0].split('/');
@@ -64,9 +74,13 @@ describe('OSRM adapter against a stand-in server (F4a)', () => {
     });
     await new Promise(r => server.listen(0, '127.0.0.1', r));
     url = `http://127.0.0.1:${server.address().port}`;
-    Object.assign(process.env, { ROUTES_PROVIDER: 'osrm', OSRM_ENDPOINTS: JSON.stringify({ CAR: url, MOTORCYCLE: url }), OSRM_MATRIX_BLOCK: '4', ROUTE_GEOMETRY_ENABLED: 'true' });
+    // A second address of the same stand-in, as a separate motorcycle graph would be.
+    second = createServer((req, res) => server.emit('request', req, res));
+    await new Promise(r => second.listen(0, '127.0.0.1', r));
+    motorcycle = `http://127.0.0.1:${second.address().port}`;
+    Object.assign(process.env, { ROUTES_PROVIDER: 'osrm', OSRM_ENDPOINTS: JSON.stringify({ CAR: url, MOTORCYCLE: motorcycle }), OSRM_MATRIX_BLOCK: '4', ROUTE_GEOMETRY_ENABLED: 'true' });
   });
-  after(async () => { await new Promise(r => server.close(r)); for (const [k, v] of Object.entries(saved)) if (v === undefined) delete process.env[k]; else process.env[k] = v; });
+  after(async () => { await new Promise(r => server.close(r)); await new Promise(r => second.close(r)); for (const [k, v] of Object.entries(saved)) if (v === undefined) delete process.env[k]; else process.env[k] = v; });
 
   it('builds a full matrix in blocks, labels it real, and refuses a vehicle without a server or a missing road', async () => {
     const points = [{ lat: 30.04, lng: 31.23 }, { lat: 30.05, lng: 31.24 }, { lat: 30.06, lng: 31.25 }, { lat: 30.07, lng: 31.26 }, { lat: 30.08, lng: 31.27 }];
@@ -78,6 +92,22 @@ describe('OSRM adapter against a stand-in server (F4a)', () => {
     await assert.rejects(new OsrmProvider().matrix(points, 'BICYCLE'), /unavailable/);
     const noRoad = await new OsrmProvider().matrix([{ lat: 30.04, lng: 31.23 }, { lat: 1, lng: 31.3 }], 'CAR');
     assert.ok(noRoad.meters.flat().some(Number.isNaN), 'a missing road is left unusable for RoadRouting to refuse');
+  });
+  it('LOG-01: refuses a motorcycle or tuk-tuk on the car graph until approved, then labels the graph it used', async () => {
+    const points = [{ lat: 30.04, lng: 31.23 }, { lat: 30.05, lng: 31.24 }], own = process.env.OSRM_ENDPOINTS;
+    process.env.OSRM_ENDPOINTS = JSON.stringify({ CAR: url, MOTORCYCLE: { url, graph: 'CAR' }, TUKTUK: { url, graph: 'CAR' } });
+    try {
+      delete process.env.OSRM_SHARED_GRAPH_APPROVED;
+      for (const vehicle of ['MOTORCYCLE', 'TUKTUK']) {
+        await assert.rejects(new OsrmProvider().matrix(points, vehicle), /unavailable/, vehicle);
+        await assert.rejects(new OsrmDirections().directions(points, vehicle), /unavailable/, vehicle);
+      }
+      assert.equal((await new OsrmProvider().matrix(points, 'CAR')).profile, 'osrm-car', 'the car keeps its own graph');
+      process.env.OSRM_SHARED_GRAPH_APPROVED = 'MOTORCYCLE';
+      assert.equal((await new OsrmProvider().matrix(points, 'MOTORCYCLE')).profile, 'osrm-car-graph-for-motorcycle');
+      assert.equal((await new OsrmDirections().directions(points, 'MOTORCYCLE')).profile, 'osrm-car-graph-for-motorcycle');
+      await assert.rejects(new OsrmProvider().matrix(points, 'TUKTUK'), /unavailable/, 'approval is per vehicle');
+    } finally { process.env.OSRM_ENDPOINTS = own; delete process.env.OSRM_SHARED_GRAPH_APPROVED; }
   });
   it('draws an ordered road line, and refuses when geometry is off or the server answers no route', async () => {
     const points = [{ lat: 30.04, lng: 31.23 }, { lat: 30.05, lng: 31.24 }];
