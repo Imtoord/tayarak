@@ -21,6 +21,13 @@ Prices, delivery times and Rider offers use road distances and durations from a 
 **Settings:**
 - `ROUTES_PROVIDER=osrm`.
 - `OSRM_ENDPOINTS`: JSON mapping each vehicle to its server. A vehicle that is not listed cannot be quoted.
+  - A plain URL means a graph built for that vehicle's own profile.
+  - A vehicle that uses another vehicle's graph says so: `{"MOTORCYCLE":{"url":"http://osrm-car:5000","graph":"CAR"}}`.
+  - The API refuses to start if one server is given two different graphs, so a silent mapping cannot be configured.
+- `OSRM_SHARED_GRAPH_APPROVED` (LOG-01): comma-separated vehicles allowed to route on another vehicle's graph.
+  - Empty by default. Until a vehicle is listed, it gets no road price and no map line (503), never a quietly different profile.
+  - An approved vehicle is labelled with the graph it really used, for example `osrm-car-graph-for-motorcycle`, in quotes and route snapshots.
+  - Listing a vehicle is an owner decision (D2), made after the real-trip check below has passed for it.
 - `OSRM_MATRIX_BLOCK`: 2–100, default 50.
 - `ROUTE_GEOMETRY_ENABLED=true` for map lines.
 

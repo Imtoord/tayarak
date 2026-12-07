@@ -29,7 +29,8 @@ services:
     volumes: ["osrm:/data", "./routing/prepare.sh:/prepare.sh:ro"]
     entrypoint: ["sh", "/prepare.sh"]
 
-  # Cars, tuk-tuks and motorcycles use the car profile until F4b checks real distances in the launch region.
+  # Tuk-tuks and motorcycles are mapped to the car graph, but stay refused until OSRM_SHARED_GRAPH_APPROVED names them
+  # (LOG-01): there is no motorcycle or tuk-tuk profile yet, and F4b must first check real distances in the launch region.
   osrm-car:
     <<: *osrm
     command: ["osrm-routed", "--algorithm", "mld", "--max-table-size", "100", "/data/car/egypt.osrm"]
@@ -41,7 +42,9 @@ services:
   api:
     environment:
       ROUTES_PROVIDER: osrm
-      OSRM_ENDPOINTS: '{"CAR":"http://osrm-car:5000","TUKTUK":"http://osrm-car:5000","MOTORCYCLE":"http://osrm-car:5000","BICYCLE":"http://osrm-bicycle:5000"}'
+      OSRM_ENDPOINTS: '{"CAR":"http://osrm-car:5000","TUKTUK":{"url":"http://osrm-car:5000","graph":"CAR"},"MOTORCYCLE":{"url":"http://osrm-car:5000","graph":"CAR"},"BICYCLE":"http://osrm-bicycle:5000"}'
+      # Owner decision (D2): which vehicles may route on the car graph. Empty means none.
+      OSRM_SHARED_GRAPH_APPROVED: ${OSRM_SHARED_GRAPH_APPROVED:-}
     depends_on:
       osrm-car: { condition: service_healthy }
       osrm-bicycle: { condition: service_healthy }
