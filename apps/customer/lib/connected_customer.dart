@@ -535,11 +535,7 @@ class _CustomerMarketState extends State<CustomerMarket> with ApiWork {
                   LinkTile(
                     icon: categoryIcon(branch.category),
                     title: branch.vendorName,
-                    subtitle: [
-                      if (branch.label != branch.vendorName) branch.label,
-                      if (branch.rating != null && branch.rating!.count > 0)
-                        '★ ${branch.rating!.label}',
-                    ].join(' • ').nullIfEmpty,
+                    subtitle: shopSubtitle(branch),
                     onTap: () => Navigator.push(
                       context,
                       MaterialPageRoute<void>(
@@ -717,14 +713,16 @@ class _CustomerProductsState extends State<CustomerProducts> with ApiWork {
             ),
             const SizedBox(height: 16),
             FilledButton.icon(
-              onPressed: busy || cart?.id == null
+              onPressed: busy || cart?.id == null || !widget.branch.openNow
                   ? null
                   : () {
                       Navigator.pop(sheet);
                       add(product);
                     },
               icon: const Icon(Icons.add_shopping_cart),
-              label: const Text('ضيف للسلة'),
+              label: Text(
+                widget.branch.openNow ? 'ضيف للسلة' : 'المحل مقفول دلوقتي',
+              ),
             ),
           ],
         ),
@@ -785,7 +783,7 @@ class _CustomerProductsState extends State<CustomerProducts> with ApiWork {
                 ),
                 IconButton.filled(
                   tooltip: 'إضافة ${product.name} للسلة',
-                  onPressed: busy || cart?.id == null
+                  onPressed: busy || cart?.id == null || !widget.branch.openNow
                       ? null
                       : () => add(product),
                   icon: const Icon(Icons.add),
@@ -825,6 +823,8 @@ class _CustomerProductsState extends State<CustomerProducts> with ApiWork {
                     widget.branch.label,
                     style: const TextStyle(color: tayarakMuted),
                   ),
+                if (widget.branch.closedLine() != null)
+                  Notice(widget.branch.closedLine()!),
                 LinkTile(
                   icon: Icons.star_rate_rounded,
                   title: 'تقييمات المحل',
@@ -1773,4 +1773,16 @@ class OrderProgress extends StatelessWidget {
 
 extension on String {
   String? get nullIfEmpty => isEmpty ? null : this;
+}
+
+/// The line under a shop's name: its branch and rating, and when it opens if it is shut now.
+String? shopSubtitle(Branch branch) {
+  final label = [
+    if (branch.label != branch.vendorName) branch.label,
+    if (branch.rating != null && branch.rating!.count > 0)
+      '★ ${branch.rating!.label}',
+  ].join(' • ').nullIfEmpty;
+  final closed = branch.closedLine();
+  if (closed == null) return label;
+  return label == null ? closed : '$label\n$closed';
 }

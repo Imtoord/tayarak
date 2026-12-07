@@ -334,12 +334,42 @@ model VendorBranch {
   isActive Boolean @default(true)
   /// The shop cannot reopen this one.
   closedByStaff Boolean @default(false)
+  /// Version of the weekly schedule (roadmap F11); it changes with every replacement.
+  hoursVersion Int @default(0)
+  hours BranchHours[]
+  closures BranchClosure[]
   products Product[]
   favorites Favorite[]
   vendorOrders VendorOrder[]
   sandboxFundingConsents SandboxFundingConsent[]
   members BranchMembership[]
   @@index([regionId, isActive])
+}
+
+/// One opening interval of a branch, in Africa/Cairo wall-clock minutes; weekday 0 = Sunday. No rows: no weekly limit.
+model BranchHours {
+  id String @id @default(cuid())
+  branchId String
+  branch VendorBranch @relation(fields: [branchId], references: [id])
+  weekday Int
+  openMinute Int
+  closeMinute Int
+  @@unique([branchId, weekday, openMinute])
+}
+
+/// A holiday or temporary closure of one branch. A removed closure stays as evidence.
+model BranchClosure {
+  id String @id @default(cuid())
+  branchId String
+  branch VendorBranch @relation(fields: [branchId], references: [id])
+  startsAt DateTime @db.Timestamptz(3)
+  endsAt DateTime @db.Timestamptz(3)
+  reason String
+  createdById String
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  removedAt DateTime? @db.Timestamptz(3)
+  removedById String?
+  @@index([branchId, endsAt])
 }
 
 model Product {

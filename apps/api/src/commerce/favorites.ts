@@ -6,12 +6,13 @@ import { Mutations } from '../management/mutations';
 import { text } from '../validation';
 import { activeBranch, customer, shownImage } from './access';
 import { available, CartProduct } from './cart';
+import { hoursInclude, openState } from './hours';
 
 /** Not money: a generous bound so that one account cannot grow without limit. */
 export const favoriteLimit = 100;
 
-const productInclude = { images: shownImage, branch: { include: { vendor: true, region: true } } } satisfies Prisma.ProductInclude;
-const branchInclude = { vendor: true, region: true } satisfies Prisma.VendorBranchInclude;
+const productInclude = { images: shownImage, branch: { include: { vendor: true, region: true, ...hoursInclude } } } satisfies Prisma.ProductInclude;
+const branchInclude = { vendor: true, region: true, ...hoursInclude } satisfies Prisma.VendorBranchInclude;
 type Kind = 'product' | 'branch';
 
 /** What the customer may see of a favorite. An item that is gone, unapproved or a pharmacy shows no name and no price. */
@@ -33,7 +34,7 @@ export class Favorites {
     return { limit: favoriteLimit, items: rows.map(row => {
       if (row.branchId) {
         const b = row.branch, visible = !!b && b.vendor.category !== 'PHARMACY';
-        return { kind: 'BRANCH', id: row.branchId, favoritedAt: row.createdAt, label: visible ? b.label : null, vendorName: visible ? b.vendor.name : null, open: visible && b.isActive && b.vendor.isActive && b.region.isActive, available: visible && b.isActive && b.vendor.isActive && b.region.isActive };
+        return { kind: 'BRANCH', id: row.branchId, favoritedAt: row.createdAt, label: visible ? b.label : null, vendorName: visible ? b.vendor.name : null, open: visible && b.isActive && b.vendor.isActive && b.region.isActive && openState(b).open, available: visible && b.isActive && b.vendor.isActive && b.region.isActive };
       }
       return { kind: 'PRODUCT', id: row.productId, favoritedAt: row.createdAt, ...productState(row.product), orderable: productState(row.product).available };
     }) };
