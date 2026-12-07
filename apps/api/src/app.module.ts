@@ -1,5 +1,6 @@
 import { ClientErrorModule } from './telemetry/client-errors';
 import { LiveCodModule } from './cod/live-cod';
+import { PromotionsModule } from './promotions/promotions';
 import { DeliveryTargetsModule } from './finance/delivery-targets';
 import { DeliveryCompletionModule } from './finance/delivery-completion';
 import { DeliveryStatementModule } from './finance/delivery-statements';
@@ -22,8 +23,9 @@ import { FundingProposalModule } from './finance/funding-proposal';
 import { FinanceReadModule } from './finance/finance-read';
 import { ChatModule } from './chat/chat';
 import { SupportModule } from './support/support';
+import { ReviewModule } from './reviews/reviews';
 
-@Module({ imports: [ClientErrorModule, LiveCodModule, SettlementModule, RecoveryModule, DeliveryTargetsModule, DeliveryCompletionModule, DeliveryStatementModule, PickupAcknowledgementModule, RiderCustodyHistoryModule, CustodyDeclarationModule, PickupReadModule, DatabaseModule, IdentityModule, AccountAdministrationModule, ManagementModule, CommerceModule, ChatModule, SupportModule, FinanceReadModule, FundingProposalModule, FundingClaimsModule, FundingInstructionsModule], controllers: [HealthController] })
+@Module({ imports: [ReviewModule, ClientErrorModule, LiveCodModule, PromotionsModule, SettlementModule, RecoveryModule, DeliveryTargetsModule, DeliveryCompletionModule, DeliveryStatementModule, PickupAcknowledgementModule, RiderCustodyHistoryModule, CustodyDeclarationModule, PickupReadModule, DatabaseModule, IdentityModule, AccountAdministrationModule, ManagementModule, CommerceModule, ChatModule, SupportModule, FinanceReadModule, FundingProposalModule, FundingClaimsModule, FundingInstructionsModule], controllers: [HealthController] })
 export class AppModule implements NestModule {
   configure(consumer: MiddlewareConsumer): void {
     consumer.apply((request: { originalUrl: string }, response: { setHeader(name: string, value: string): void; status(code: number): { json(body: unknown): void } }, next: () => void) => {

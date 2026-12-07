@@ -132,4 +132,57 @@ void main() {
     await tester.tap(find.text('الرجوع للحساب'));
     expect(signIn, 1);
   });
+
+  testWidgets(
+    'a previous order offers "اطلب تاني" with a preview and no order is placed',
+    (tester) async {
+      tester.view.physicalSize = const Size(900, 2400);
+      addTearDown(tester.view.reset);
+      final posted = <String>[];
+      final api = await logged((request) async {
+        if (request.url.path.endsWith('reorder-preview')) {
+          return response({
+            'orderId': 'order-9',
+            'cartVersion': 2,
+            'totalAtCurrentPricesPiasters': 0,
+            'lines': [
+              {
+                'productId': null,
+                'name': 'شاي',
+                'oldQty': 1,
+                'oldUnitPricePiasters': 700,
+                'currentUnitPricePiasters': null,
+                'orderable': false,
+                'reason': 'GONE',
+                'addableQty': 0,
+              },
+            ],
+          });
+        }
+        if (request.method == 'POST') posted.add(request.url.path);
+        return response({
+          'items': [
+            {
+              'id': 'order-9',
+              'status': 'DELIVERED',
+              'isSandbox': false,
+              'productsTotalPiasters': 700,
+              'vendorOrderCount': 1,
+              'createdAt': '2026-12-01T10:00:00.000Z',
+            },
+          ],
+          'pageInfo': {'nextCursor': null},
+        });
+      });
+      addTearDown(api.close);
+      await tester.pumpWidget(app(CustomerOrders(api: api)));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('اطلب تاني'));
+      await tester.pumpAndSettle();
+      expect(find.text('المنتج ده اتشال'), findsOneWidget);
+      expect(find.text('مفيش حاجة متاحة دلوقتي'), findsOneWidget);
+      expect(posted.where((path) => !path.endsWith('preview')), isEmpty);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
 }

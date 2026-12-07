@@ -5,7 +5,9 @@ import { Principal } from '../identity/identity';
 import { Mutations } from '../management/mutations';
 import { boolean, integer, object, text } from '../validation';
 import { activeBranch, branchScope, customer, managedBranch, productSelect, shownImage } from './access';
+import { hoursInclude, withOpen } from './hours';
 import { productView } from './images';
+import { ratings } from '../reviews/reviews';
 
 /** Far above any real shelf, and far below the column limit that a returned quantity could overflow. */
 const stock = (value: unknown) => { const count = integer(value, 'stockQuantity'); if (count > 1_000_000) throw new BadRequestException('Invalid stockQuantity'); return count; };
@@ -15,8 +17,12 @@ export class CatalogService {
   constructor(private readonly db: PrismaService, private readonly mutations: Mutations) {}
   async branches(user: Principal, regionId: string, cursor?: string) {
     customer(user);
-    return this.db.vendorBranch.findMany({ where: { ...activeBranch, regionId, products: { some: { isApproved: true, isAvailable: true, stockQuantity: { gt: 0 } } }, ...(cursor ? { id: { gt: cursor } } : {}) },
-      select: { id: true, regionId: true, label: true, addressText: true, vendor: { select: { id: true, name: true, category: true } } }, take: 50, orderBy: { id: 'asc' } });
+    const now = new Date();
+    // A shop that is shut by its hours or a closure stays in the list, marked, so that the customer sees when it opens.
+    const rows = await this.db.vendorBranch.findMany({ where: { ...activeBranch, regionId, products: { some: { isApproved: true, isAvailable: true, stockQuantity: { gt: 0 } } }, ...(cursor ? { id: { gt: cursor } } : {}) },
+      select: { id: true, regionId: true, isActive: true, label: true, addressText: true, vendor: { select: { id: true, name: true, category: true } }, ...hoursInclude }, take: 50, orderBy: { id: 'asc' } });
+    const stars = await ratings(this.db, 'SHOP', rows.map(row => row.id));
+    return rows.map(row => { const { isActive, ...rest } = withOpen(row, now); return { ...rest, rating: stars.get(row.id) }; });
   }
   async list(user: Principal, branchId: string, cursor?: string) {
     if (user.role === UserRole.CUSTOMER) {

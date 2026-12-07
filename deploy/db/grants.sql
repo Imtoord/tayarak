@@ -7,9 +7,9 @@
 -- Rules:
 --   * SELECT, INSERT and UPDATE on every table, and the sequences.
 --   * DELETE only on the tables the code deletes from (sessions, memberships, cart lines, sign-in challenges,
---     two-step records, saved addresses, unused expired quotes). Nothing else, so a bug or a stolen login cannot
+--     two-step records, saved addresses, favorites, unused expired quotes). Nothing else, so a bug or a stolen login cannot
 --     erase orders, money, custody or audit records.
---   * No UPDATE on the append-only evidence, cash ledger and substitution history tables.
+--   * No UPDATE on the append-only evidence, cash ledger and promotion and substitution history tables.
 --   * Only SELECT on the retired placeholder tables (MerchantPayment, RiderSettlement, ...).
 --   * Never TRUNCATE, TRIGGER or REFERENCES, and nothing on Prisma's migration history.
 -- apps/api/test/db-roles.test.mjs checks every table against these rules.
@@ -29,8 +29,8 @@ DO $$
 DECLARE
   app text := coalesce(nullif(current_setting('tayarak.app_role', true), ''), 'tayarak_app');
   s text := current_schema();
-  deletable text[] := ARRAY['AttemptCounter', 'AuthSession', 'ClientErrorReport', 'BranchMembership', 'CartItem', 'CustomerAddress', 'DeliveryQuote', 'IdentityChallenge', 'MfaRecoveryCode', 'RegionMembership', 'UserMfa'];
-  append_only text[] := ARRAY['AuditLog', 'CashLedgerAcknowledgement', 'CashLedgerEntry', 'DispatchEvent', 'MutationReceipt', 'SubstitutionEvent'];
+  deletable text[] := ARRAY['AttemptCounter', 'AuthSession', 'BranchHours', 'ClientErrorReport', 'BranchMembership', 'CartItem', 'CustomerAddress', 'DeliveryQuote', 'Favorite', 'IdentityChallenge', 'MfaRecoveryCode', 'RegionMembership', 'UserMfa'];
+  append_only text[] := ARRAY['AuditLog', 'CashLedgerAcknowledgement', 'CashLedgerEntry', 'DispatchEvent', 'MutationReceipt', 'SubstitutionEvent', 'PromotionEvent', 'ReviewModerationEvent', 'ReviewReport'];
   -- Early placeholders that no code writes; replaced by the cash ledger (docs/production/LEDGER.md). Read-only until removed.
   retired text[] := ARRAY['MerchantPayment', 'RefundRecord', 'ReturnCase', 'RiderLedgerEntry', 'RiderSettlement'];
   name text;

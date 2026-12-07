@@ -167,6 +167,7 @@ class SandboxCheckoutCommand {
   SandboxCheckoutCommand(
     this.review,
     Map<String, CheckoutFundingMode> choices, {
+    this.promotion,
     String? substitutionPreference,
   }) : key = mutationKey() {
     if (substitutionPreference != null &&
@@ -184,6 +185,7 @@ class SandboxCheckoutCommand {
       'reviewVersion': 'SANDBOX_CHECKOUT_REVIEW_V1',
       'termsVersion': 'SANDBOX_GOODS_V1',
       'consent': true,
+      'promotionCode': ?promotion?.code,
       'substitutionPreference': ?substitutionPreference,
       'branches': List.unmodifiable(
         review.branches.map(
@@ -198,6 +200,9 @@ class SandboxCheckoutCommand {
     });
   }
   final SandboxCheckoutReview review;
+
+  /// The code the customer applied, if any. One per order.
+  final PromotionPreview? promotion;
   final String key;
   late final Json body;
 }
@@ -265,8 +270,30 @@ class SandboxCheckoutReceipt {
       _checkoutUtc(consent['acceptedAt']);
     }
     vendorCount = vendors.length;
-    totalPiasters = quote.totalPiasters;
+    final applied = command.promotion;
+    if (applied == null) {
+      if (value['promotion'] != null) {
+        throw const ApiException(502, 'خصم مش مطلوب في الإيصال.');
+      }
+      discountPiasters = 0;
+    } else {
+      // The service prices the code again at the moment of the order; the receipt must add up exactly.
+      final p = jsonObject(value['promotion']);
+      discountPiasters = integer(p['discountPiasters']);
+      if (p['code'] != applied.code ||
+          integer(p['goodsDiscountPiasters']) +
+                  integer(p['deliveryDiscountPiasters']) !=
+              discountPiasters ||
+          discountPiasters > quote.totalPiasters ||
+          integer(p['payablePiasters']) !=
+              quote.totalPiasters - discountPiasters) {
+        throw const ApiException(502, 'خصم الإيصال مش مظبوط.');
+      }
+    }
+    totalPiasters = quote.totalPiasters - discountPiasters;
   }
   late final String id;
-  late final int vendorCount, totalPiasters;
+
+  /// [totalPiasters] is what the customer pays: goods and delivery, less the discount.
+  late final int vendorCount, totalPiasters, discountPiasters;
 }

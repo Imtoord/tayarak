@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:tayarak_api/promotion_field.dart';
 import 'package:tayarak_api/substitutions_screen.dart';
 import 'package:tayarak_api/tayarak_api.dart';
 
@@ -20,6 +21,7 @@ class _CustomerCheckoutReviewState extends State<CustomerCheckoutReview> {
   SandboxCheckoutReview? review;
   SandboxCheckoutCommand? pending;
   SandboxCheckoutReceipt? receipt;
+  PromotionPreview? promotion;
   final choices = <String, CheckoutFundingMode>{};
 
   /// F10.9: what to do if a shop is missing an item. Asking first is the default.
@@ -64,6 +66,7 @@ class _CustomerCheckoutReviewState extends State<CustomerCheckoutReview> {
       generation++;
       revision = widget.api.sessionRevision;
       clear();
+      promotion = null;
       busy = false;
       error = null;
       WidgetsBinding.instance.addPostFrameCallback((_) => refresh());
@@ -152,6 +155,7 @@ class _CustomerCheckoutReviewState extends State<CustomerCheckoutReview> {
       pending ??= SandboxCheckoutCommand(
         review!,
         choices,
+        promotion: promotion,
         substitutionPreference: preference,
       );
       final result = await api.sandboxCheckout(pending!);
@@ -360,6 +364,19 @@ class _CustomerCheckoutReviewState extends State<CustomerCheckoutReview> {
                             ),
                           ),
                         ),
+                      PromotionCodeField(
+                        key: ValueKey('promotion-${widget.quote.id}'),
+                        enabled: !locked && !expired,
+                        preview: (code) => widget.api.promotionPreview(
+                          code,
+                          quoteId: widget.quote.id,
+                        ),
+                        onChanged: (value) => setState(() {
+                          promotion = value;
+                          agreed = false;
+                        }),
+                      ),
+                      const SizedBox(height: 12),
                       Card(
                         color: const Color(0xFFFFEED3),
                         child: Padding(
@@ -373,9 +390,18 @@ class _CustomerCheckoutReviewState extends State<CustomerCheckoutReview> {
                               Text(
                                 'التوصيل: ${egp(view.quote.deliveryPiasters)}',
                               ),
+                              if (promotion case final p?)
+                                Text(
+                                  'خصم الكود ${p.code}: − ${egp(p.discountPiasters)}',
+                                  key: const ValueKey('promotion-discount'),
+                                  style: const TextStyle(
+                                    color: Color(0xFF1B7F3B),
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                ),
                               const Divider(),
                               Text(
-                                'الإجمالي: ${egp(view.quote.totalPiasters)}',
+                                'الإجمالي: ${egp(view.quote.totalPiasters - (promotion?.discountPiasters ?? 0))}',
                                 style: const TextStyle(
                                   fontSize: 23,
                                   fontWeight: FontWeight.bold,
