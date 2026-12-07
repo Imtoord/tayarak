@@ -1014,6 +1014,11 @@ class TayarakApi {
 
   Future<Json> order(String id) async =>
       jsonObject(await _request('GET', 'orders/${Uri.encodeComponent(id)}'));
+
+  /// The Rider's position and this order's own stops while a Rider carries it (TRACK-01). Customer only.
+  Future<Json> orderTracking(String id) async => jsonObject(
+    await _request('GET', 'orders/${Uri.encodeComponent(id)}/tracking'),
+  );
   Future<Json> requestCancellation(
     String order,
     String reason,

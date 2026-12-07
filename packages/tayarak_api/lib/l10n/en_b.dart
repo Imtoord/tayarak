@@ -536,4 +536,34 @@ const enB = <String, String>{
   '{day}، {time} {period}': '{day}, {time} {period}',
   'ص': 'AM',
   'م': 'PM',
+  '{time} {period}': '{time} {period}',
+  'من أقل من دقيقة': 'less than a minute ago',
+  'من {n} دقيقة': '{n} min ago',
+  'الساعة {time}': 'at {time}',
+  'الجلسة اتغيّرت. افتح الطلب تاني.':
+      'Your session changed. Open the order again.',
+  'مفيش اتصال. هنحاول تاني لوحدنا.':
+      'No connection. We will try again by ourselves.',
+  'تتبع المندوب': 'Track the Rider',
+  'طلب تجريبي: المكان والمواعيد بيانات تجريبية.':
+      'Test order: the position and times are test data.',
+  'المندوب في الطريق.': 'The Rider is on the way.',
+  'المندوب في الطريق • آخر مكان {ago}':
+      'The Rider is on the way • last position {ago}',
+  'مكان المندوب مش متاح دلوقتي. الطلب لسه معاه.': "The Rider's position is not available now. The order is still with them.",
+  'مكان المندوب مش متحدّث (آخر مرة {ago}). مش هنعرض مكان قديم كأنه الحالي.': "The Rider's position is out of date (last {ago}). We will not show an old position as the current one.",
+  'لسه بندوّر على مندوب لطلبك.':
+      'We are still looking for a Rider for your order.',
+  'التتبع خلص. مفيش مكان بيتعرض بعد ما الطلب يخلص أو يتلغي.': 'Tracking has ended. No position is shown after an order is finished or cancelled.',
+  'التتبع واقف دلوقتي لأن الطلب عليه مراجعة أو طلب إلغاء.': 'Tracking is paused because the order is under review or has a cancellation request.',
+  'عنوانك': 'Your address',
+  'لسه هيستلم من: {shops}': 'Still to collect from: {shops}',
+  '، ': ', ',
+  'قبلك {n} وقفة لطلبات تانية': '{n} stops for other orders before yours',
+  'وقت الوصول مش معروف دلوقتي.': 'The arrival time is not known yet.',
+  'الوصول المتوقع حوالي {time} (تقدير من خطة المشوار، مش وعد)':
+      'Expected around {time} (an estimate from the trip plan, not a promise)',
+  'تابع المندوب': 'Track the Rider',
+  'شوف مكان المندوب وإمتى هيوصل':
+      'See where the Rider is and when they will arrive',
 };

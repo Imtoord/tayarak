@@ -6,6 +6,37 @@ The status words are the ones in FEATURE_MATRIX.md:
 - "locally verified" is never "CI verified";
 - nothing is production ready or deployed.
 
+## 2026-12-07 — Customer follows the Rider (TRACK-01), branch `claude/v4-tracking` (stacked on PR #135)
+
+**Before this:** the owner approved pushing `claude/v4-maps` and opening PR #135, and asked to keep going. This branch builds on it because the tracking map uses the same basemap.
+
+**What changed:**
+- API `apps/api/src/logistics/order-tracking.ts`: `GET /api/orders/:id/tracking`.
+  - Only the order's own active customer can read it; others get 404, and staff, merchants and Riders get 403.
+  - Rate limit: 30 requests a minute per customer.
+  - States: `WAITING_FOR_RIDER`, `ON_THE_WAY`, `LOCATION_STALE`, `PAUSED`, `ENDED`.
+  - The Rider's position is returned only while fresh and only during the carrying stages. It is rounded to about 11 m.
+  - Only this order's own pickups and door are returned, plus a count of other stops before it. No route line, no Rider identity.
+  - The planned arrival is labelled an estimate from the route plan.
+- Apps: `packages/tayarak_api/lib/tracking_screen.dart`, opened from the order screen ("تابع المندوب") while the order is confirmed, picking up or out for delivery.
+  - Polls every 15 s, and stops when the order ends, the session changes, the screen closes or the server refuses.
+  - Map markers when the build has a basemap, and always a text timeline.
+  - Arabic and English.
+- Docs: new `docs/production/TRACKING.md`; new FEATURE_MATRIX row F4.5b.
+
+**Checks that ran:**
+- Full local CI (`scripts/local-ci.sh --skip-install api portal flutter repo`, with the db-roles probe).
+  - API: 777/777 integration tests (772 before plus 5 new in `test/order-tracking.test.mjs`), plus 8/8 and 19/19 domain tests.
+  - Portal: 140/140.
+  - Flutter tayarak_api: 189 (181 plus 8 new in `test/tracking_test.dart`).
+  - Flutter rider: 20.
+  - Format and analyze, build, lint, migrations and repo checks.
+- One failure in that run: the customer test `order detail must not revive private cached rows…` failed because the new tracking entry pushed the order total below its 600-pixel test screen.
+  - Fix: the test now uses a taller screen.
+  - After the fix, customer: 65/65 with format and analyze. The whole run was not repeated for this one test change.
+
+**Not done:** no route line for the customer (needs OSRM, ENV-01); no live ETA recalculation (ETA-01); no phone or emulator check; all positions synthetic.
+
 ## 2026-12-07 — Protomaps basemap through the API (MAP-01), branch `claude/v4-maps`
 
 **Before this:** the owner approved merging #134 (English in the apps) and #133 (this log's previous entry). Both were merged; `main` = 2806066. This branch starts there.

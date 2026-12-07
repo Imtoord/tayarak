@@ -18,6 +18,7 @@ import 'package:tayarak_api/ui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tayarak_api/l10n.dart';
 import 'package:tayarak_api/live_screen.dart';
+import 'package:tayarak_api/tracking_screen.dart';
 
 import 'legal_links.dart';
 
@@ -1577,6 +1578,25 @@ class _CustomerOrderDetailState extends State<CustomerOrderDetail>
                         {'status': statusLabel(text(cancellation['status']))},
                       ),
                       tone: Tone.warning,
+                    ),
+                  if (const [
+                    'CONFIRMED',
+                    'PICKING_UP',
+                    'OUT_FOR_DELIVERY',
+                  ].contains(status))
+                    LinkTile(
+                      icon: Icons.delivery_dining,
+                      title: tr('تابع المندوب'),
+                      subtitle: tr('شوف مكان المندوب وإمتى هيوصل'),
+                      onTap: () => Navigator.push(
+                        context,
+                        MaterialPageRoute<void>(
+                          builder: (_) => OrderTrackingScreen(
+                            api: widget.api,
+                            orderId: widget.orderId,
+                          ),
+                        ),
+                      ),
                     ),
                   if (sandbox)
                     DeliveryEntry(
