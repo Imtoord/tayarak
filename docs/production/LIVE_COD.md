@@ -35,6 +35,15 @@ The region also needs:
 | Deliver and collect | Rider | `POST /api/live/rider/orders/:id/delivery` | one `CUSTOMER_GOODS_COLLECTION` per shop, `CUSTOMER_FEE_COLLECTION`, `RIDER_COMMISSION_ACCRUAL` |
 | Confirm receipt, or report a problem (opens a support request) | customer | `POST /api/live/orders/:id/receipt` | none |
 
+**What the customer can do at each stage (FIN-01):**
+
+| Stage | Customer action | Result |
+|---|---|---|
+| Waiting for shops, preparing, Rider assigned, no goods picked up | "إلغاء الطلب" (`…/cancel`) | Cancelled as below |
+| The Rider picked up goods from any shop, until delivery | "اطلب إلغاء من الدعم" (the same `…/cancel`) | One open support request on the order (topic `DELIVERY`, audit `LIVE_CANCELLATION_AFTER_PICKUP_REQUESTED`). The order goes on: no status change, no refund, no money row. Asking again returns the same request. Staff cancel with the same endpoint if they decide to |
+| Delivered | "في مشكلة" (`…/receipt`, `DISPUTED`) | The order becomes `DISPUTED` and a support request opens. No refund is recorded |
+| Cancelled | none | Finished |
+
 **Cancellation and returns** (`POST /api/live/orders/:id/cancel`, by the customer before any pickup, or by staff at any time before delivery):
 - **A shop part not yet paid for:** restocked at once.
 - **A paid part:**
@@ -47,7 +56,12 @@ The region also needs:
 
 ## Commission (`/finance/live`)
 
-- **Statements:** a Rider's weekly statement, `GET /api/live/riders/:id/statement?weekOf=YYYY-MM-DD` (the Rider's own is `/api/live/rider/statement`). It shows that week's rows and the overall position, computed from every row.
+- **Statements:** a Rider's statement for one week, `GET /api/live/riders/:id/statement?weekOf=YYYY-MM-DD`, or for one calendar month, `?monthOf=YYYY-MM` (FIN-02). The Rider's own is `/api/live/rider/statement`.
+  - Both use Cairo time. The week starts on `LIVE_COD_WEEK_START`; the month runs from the 1st at 00:00.
+  - A request may name a week or a month, not both.
+  - Each shows that period's rows and `totals`, plus the overall position computed from every row ever recorded. Weekly answers also keep the older `week` field.
+  - The finance portal (`/finance/live`) offers both.
+- **Overdue commission:** not built. When commission falls due, and what happens if it is unpaid, are part of owner decision D4. Until then the statement shows only the outstanding amount, with no due date.
 - **Payments:** finance records a Rider's commission payment with a receipt reference. A **second** staff member confirms it, and the database refuses a confirmation by the recorder.
 - **Corrections:** one staff member asks to reverse a row, and **another** approves (`CashLedgerReversalRequest`). Only then is the `REVERSAL` row written. Record the right row again afterwards.
 

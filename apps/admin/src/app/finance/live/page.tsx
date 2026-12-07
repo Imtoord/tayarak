@@ -14,7 +14,7 @@ type Payment = { id: string; riderId: string; amountPiasters: number; evidenceRe
 type Reversal = { id: string; reason: string; requestedById: string; createdAt: string; entry: { id: string; kind: string; amountPiasters: number; riderId: string; orderId: string | null } };
 type Queue = { reversals: Reversal[]; unconfirmedCommissionPayments: Payment[] };
 type Row = { id: string; kind: string; amountPiasters: number; orderId: string | null; reversalOfId: string | null; evidenceReference: string | null; recordedAt: string; acknowledgement: { answer: string } | null };
-type Statement = { riderId: string; periodStart: string; periodEnd: string; rows: Row[]; week: Record<string, number>; position: Record<string, number> };
+type Statement = { riderId: string; period?: 'WEEK' | 'MONTH'; periodStart: string; periodEnd: string; rows: Row[]; totals?: Record<string, number>; week?: Record<string, number>; position: Record<string, number> };
 const kinds: Record<string, string> = { MERCHANT_GOODS_PAYMENT: 'دفع للمحل', MERCHANT_GOODS_REFUND: 'المحل رجّع فلوس', CUSTOMER_GOODS_COLLECTION: 'تحصيل بضاعة من العميل', CUSTOMER_FEE_COLLECTION: 'تحصيل رسوم توصيل', RIDER_COMMISSION_ACCRUAL: 'عمولة مستحقة', RIDER_COMMISSION_PAYMENT: 'دفع عمولة', REVERSAL: 'إلغاء قيد' };
 const cairo = (at: string) => new Intl.DateTimeFormat('ar-EG', { timeZone: 'Africa/Cairo', dateStyle: 'short', timeStyle: 'short' }).format(new Date(at));
 const positions: [string, string][] = [['net_cash_piasters', 'صافي الكاش مع المندوب'], ['commission_outstanding_piasters', 'عمولة لسه مستحقة'], ['goods_paid_to_shops_piasters', 'دفعه للمحلات'], ['goods_collected_piasters', 'حصّله بضاعة'], ['fees_collected_piasters', 'حصّله رسوم توصيل']];
@@ -22,7 +22,7 @@ const positions: [string, string][] = [['net_cash_piasters', 'صافي الكا�
 function LiveFinance({ session, expired, regionId }: { session: WebSession; expired: () => void; regionId: string }) {
   const { busy, error, run } = usePortalTask(expired);
   const [queue, setQueue] = useState<Queue | null>(null), [off, setOff] = useState(false);
-  const [rider, setRider] = useState(''), [weekOf, setWeekOf] = useState(''), [statement, setStatement] = useState<Statement | null>(null);
+  const [rider, setRider] = useState(''), [weekOf, setWeekOf] = useState(''), [monthOf, setMonthOf] = useState(''), [statement, setStatement] = useState<Statement | null>(null);
   const [amount, setAmount] = useState(''), [evidence, setEvidence] = useState('');
   const load = useCallback(async () => {
     try { setQueue(await session.request<Queue>(`live/regions/${encodeURIComponent(regionId)}/finance-queue`)); }
@@ -30,7 +30,7 @@ function LiveFinance({ session, expired, regionId }: { session: WebSession; expi
   }, [session, regionId]);
   useEffect(() => { void run(load); }, [run, load]);
   const post = (path: string, body: object) => run(async () => { await session.request(`live/${path}`, { method: 'POST', key: crypto.randomUUID(), body }); await load(); if (statement) await openStatement(); });
-  const openStatement = async () => setStatement(await session.request<Statement>(`live/riders/${encodeURIComponent(rider.trim())}/statement${weekOf ? `?weekOf=${weekOf}` : ''}`));
+  const openStatement = async () => setStatement(await session.request<Statement>(`live/riders/${encodeURIComponent(rider.trim())}/statement${monthOf ? `?monthOf=${monthOf}` : weekOf ? `?weekOf=${weekOf}` : ''}`));
   if (off) return <Empty title="الطلبات الحقيقية مش مفتوحة في المنطقة دي">المنطقة لازم تكون في LIVE_COD_REGIONS، وقواعد الفلوس كلها متحددة.</Empty>;
   return <>
     {error && <p role="alert" className="portal-error">{error}</p>}
@@ -49,10 +49,10 @@ function LiveFinance({ session, expired, regionId }: { session: WebSession; expi
         <p className="hint">شخص تاني غير اللي طلب هو اللي يقرر.</p></article>)}
     </section>
     <section className="stops-card"><h2>كشف حساب مندوب</h2>
-      <div className="portal-controls"><label>رقم المندوب<input value={rider} onChange={e => setRider(e.target.value)} dir="ltr" /></label><label>أسبوع يوم<input type="date" value={weekOf} onChange={e => setWeekOf(e.target.value)} /></label>
+      <div className="portal-controls"><label>رقم المندوب<input value={rider} onChange={e => setRider(e.target.value)} dir="ltr" /></label><label>أسبوع يوم<input type="date" value={weekOf} onChange={e => { setWeekOf(e.target.value); setMonthOf(''); }} /></label><label>أو شهر<input type="month" value={monthOf} onChange={e => { setMonthOf(e.target.value); setWeekOf(''); }} /></label>
         <button disabled={busy || !rider.trim()} onClick={() => void run(openStatement)}>اعرض الكشف</button></div>
       {statement && <>
-        <p>من {cairo(statement.periodStart)} لـ {cairo(statement.periodEnd)} (توقيت القاهرة)</p>
+        <p>{statement.period === 'MONTH' ? 'كشف الشهر' : 'كشف الأسبوع'}: من {cairo(statement.periodStart)} لـ {cairo(statement.periodEnd)} (توقيت القاهرة)</p>
         <dl className="finance-balances">{positions.map(([k, label]) => <div key={k}><dt>{label}</dt><dd><bdi>{egp(statement.position[k] ?? 0)}</bdi></dd></div>)}</dl>
         <ul>{statement.rows.map(row => <li key={row.id}><span>{kinds[row.kind] ?? row.kind}{row.acknowledgement ? <> <Badge tone={row.acknowledgement.answer === 'CONFIRMED' ? 'success' : 'danger'}>{row.acknowledgement.answer === 'CONFIRMED' ? 'متأكد' : 'معترض عليه'}</Badge></> : null} • {cairo(row.recordedAt)}</span><bdi>{egp(row.amountPiasters)}</bdi>
           {row.kind !== 'REVERSAL' && <button disabled={busy} onClick={() => { const reason = window.prompt('ليه القيد ده غلط؟ شخص تاني لازم يوافق.'); if (reason) void post(`ledger/${row.id}/reversal-requests`, { reason }); }}>اطلب إلغاء</button>}</li>)}</ul>

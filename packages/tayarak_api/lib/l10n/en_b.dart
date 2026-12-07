@@ -566,4 +566,8 @@ const enB = <String, String>{
   'تابع المندوب': 'Track the Rider',
   'شوف مكان المندوب وإمتى هيوصل':
       'See where the Rider is and when they will arrive',
+  'طلب الإلغاء اتبعت للدعم. الطلب مكمّل لحد ما الدعم يرد عليك، ومفيش فلوس اتحركت.': 'Your cancellation request went to support. The order goes on until support answers you, and no money moved.',
+  'طلب إلغاء بعد الاستلام': 'Cancel after pickup',
+  'المندوب استلم حاجات من المحل، فالإلغاء محتاج الدعم. ليه عايز تلغي؟': 'The Rider already collected goods from a shop, so cancelling needs support. Why do you want to cancel?',
+  'اطلب إلغاء من الدعم': 'Ask support to cancel',
 };

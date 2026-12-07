@@ -6,6 +6,48 @@ The status words are the ones in FEATURE_MATRIX.md:
 - "locally verified" is never "CI verified";
 - nothing is production ready or deployed.
 
+## 2026-12-07 — Money review (V4 FIN-01, FIN-02), branch `claude/v4-finance`
+
+**Before this:** the owner approved merging #137; `main` = fa2832e. This branch starts there.
+
+**FIN-01 — what the customer can do at each stage:**
+- **Found:**
+  - On a real cash-on-delivery order the customer had no way to ask for cancellation after the Rider picked up goods. The API answered 409 "ask support", and the app only hid the button.
+  - Before pickup, cancellation was already supported.
+  - After delivery, the "problem" answer already sets the order to `DISPUTED` and opens a support request.
+  - Sandbox orders already accept a cancellation request at every stage.
+- **Fixed:**
+  - After a pickup, `POST /api/live/orders/:id/cancel` from the customer opens one support request on the order (topic `DELIVERY`, with an audit row). It does not change the order status, cancel anything, refund anything or write a money row. Asking again returns the same request, and staff decide with the same endpoint.
+  - The customer app shows "اطلب إلغاء من الدعم" after a pickup, and a notice that the order continues and no money moved.
+  - LIVE_COD.md now has a stage-by-stage table.
+- **Already covered, no change:**
+  - Returned goods are restocked exactly once.
+  - Refunds go only to the Rider, from the shop, with two-sided confirmation; the customer never receives one under cash on delivery.
+
+**FIN-02 — weekly and monthly:**
+- Sandbox settlements already supported both weekly and monthly cycles, with tested boundaries across the clock change.
+- The real cash statement was weekly only.
+  - It now also accepts `monthOf=YYYY-MM` (Cairo calendar month).
+  - Both answers return `totals`; the weekly answer also keeps `week`.
+  - The finance portal can choose a month; the Dart client has a `monthOf` option.
+- Already covered, no change:
+  - two-person commission confirmation and reversal (`live-cod.test.mjs`);
+  - duplicate requests (idempotency keys);
+  - Rider cash limits (`riderReservedCash`).
+- Overdue commission is not built: its due date and rules are owner decision D4.
+
+**Checks that ran:**
+- The new tests failed first: the post-pickup request got 409.
+- After the fixes:
+  - `test/live-cod.test.mjs` 6/6;
+  - Flutter `substitutions_test.dart` (new FIN-01 widget test) and `live_statement_test.dart` (new);
+  - full local CI (`scripts/local-ci.sh --skip-install api portal flutter repo`, with the db-roles probe): every step PASS except the API tests, which had 781/782. The failure was in `test/scheduled-orders.test.mjs` "measures the shop's answer time from the slot…", a pre-existing flaky test unrelated to this change:
+    - on unchanged `main` it passed once; on this branch it passed and failed on successive runs with the same code;
+    - cause: the test picked the first waiting scheduled shop order at branch 3, and earlier tests leave others there;
+    - fix: the test now finds the shop order of its own order;
+    - after the fix it passed 4 runs in a row, and the API step was run again alone: 782/782, plus 8/8 and 19/19 domain tests;
+  - the rest of that full run: portal 140/140; Flutter 191 (tayarak_api, 2 new), 65 (customer), 20 (rider) with format and analyze; build, lint, migrations and repo checks.
+
 ## 2026-12-07 — Security recheck (V4 SEC-01), branch `claude/v4-security`
 
 **Before this:** the owner approved merging #135 (maps) and #136 (tracking); `main` = 26737ec. This branch starts there.

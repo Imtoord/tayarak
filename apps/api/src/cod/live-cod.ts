@@ -269,7 +269,15 @@ export class LiveCodService {
       else await staffRegion(tx, user, order.regionId);
       assertLiveRegion(order.regionId);
       if (['DELIVERED', 'CANCELLED'].includes(order.status)) throw new ConflictException('This order is already finished');
-      if (user.role === 'CUSTOMER' && order.vendorOrders.some(v => v.status === 'PICKED_UP')) throw new ConflictException('The Rider already has goods; ask support to cancel');
+      // FIN-01: once the Rider carries goods, the customer cannot stop the order alone. The request becomes one open
+      // support request on the order: no status change, no refund, no money row. Staff decide with this same endpoint.
+      if (user.role === 'CUSTOMER' && order.vendorOrders.some(v => v.status === 'PICKED_UP')) {
+        const open = await tx.supportTicket.findFirst({ where: { orderId, openedById: user.id, topic: 'DELIVERY', status: { not: 'RESOLVED' } }, select: { id: true } });
+        const now = new Date();
+        const supportTicketId = open?.id ?? (await tx.supportTicket.create({ data: { regionId: order.regionId, openedById: user.id, orderId, topic: 'DELIVERY', createdAt: now, lastMessageAt: now, openerReadAt: now, messages: { create: { authorId: user.id, fromStaff: false, body: `Cancellation requested after pickup: ${reason}` } } }, select: { id: true } })).id;
+        await tx.auditLog.create({ data: { actorId: user.id, action: 'LIVE_CANCELLATION_AFTER_PICKUP_REQUESTED', entityKind: 'Order', entityId: orderId, detailJson: { reason, supportTicketId } } });
+        return { orderId, status: order.status, awaitingReturn: [] as string[], needsSupport: true, supportTicketId };
+      }
       await tx.order.update({ where: { id: orderId }, data: { status: 'CANCELLATION_REQUESTED', version: { increment: 1 } } });
       const waiting: string[] = [];
       for (const v of order.vendorOrders) {
@@ -321,25 +329,40 @@ export class LiveCodService {
 
   // ---- Commission (F3h) --------------------------------------------------------------------------------------------
 
-  /** A Rider's statement for one week (Africa/Cairo), with the running position from every row ever recorded. */
+  /**
+   * A Rider's statement for one week or one calendar month (Africa/Cairo), with the running position from every row
+   * ever recorded. `weekOf=YYYY-MM-DD` (default this week) or `monthOf=YYYY-MM` (FIN-02); never both.
+   */
   async statement(user: Principal, riderId: string | null, query: unknown) {
-    const input = object(query ?? {}, ['weekOf']);
+    const input = object(query ?? {}, ['weekOf', 'monthOf']);
     const rider = riderId === null ? await riderSelf(this.db, user) : await this.db.rider.findUnique({ where: { id: riderId } });
     if (!rider) throw new NotFoundException();
     if (riderId !== null) await staffRegion(this.db, user, rider.regionId, ['FINANCE', 'ADMIN', 'SUPER_ADMIN', 'SUPPORT']);
     const { rules } = liveCodRules();
     if (!rules) throw new BadRequestException('Statements need LIVE_COD_WEEK_START');
-    const weekOf = input.weekOf === undefined ? new Date().toLocaleDateString('en-CA', { timeZone: 'Africa/Cairo' }) : text(input.weekOf, 'weekOf', 10);
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(weekOf) || Number.isNaN(Date.parse(weekOf))) throw new BadRequestException('weekOf must be YYYY-MM-DD');
-    const [period] = await this.db.$queryRaw<{ start: Date; end: Date }[]>`
-      SELECT (d::timestamp AT TIME ZONE 'Africa/Cairo') AS start, ((d + 7)::timestamp AT TIME ZONE 'Africa/Cairo') AS "end"
-      FROM (SELECT ${weekOf}::date - ((extract(dow FROM ${weekOf}::date)::int - ${rules.weekStart}::int + 7) % 7) AS d) s`;
+    if (input.weekOf !== undefined && input.monthOf !== undefined) throw new BadRequestException('Ask for a week or a month, not both');
+    let period: { start: Date; end: Date };
+    if (input.monthOf !== undefined) {
+      const monthOf = text(input.monthOf, 'monthOf', 7);
+      if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(monthOf)) throw new BadRequestException('monthOf must be YYYY-MM');
+      [period] = await this.db.$queryRaw<{ start: Date; end: Date }[]>`
+        SELECT (d::timestamp AT TIME ZONE 'Africa/Cairo') AS start, ((d + interval '1 month')::timestamp AT TIME ZONE 'Africa/Cairo') AS "end"
+        FROM (SELECT (${monthOf} || '-01')::date AS d) s`;
+    } else {
+      const weekOf = input.weekOf === undefined ? new Date().toLocaleDateString('en-CA', { timeZone: 'Africa/Cairo' }) : text(input.weekOf, 'weekOf', 10);
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(weekOf) || Number.isNaN(Date.parse(weekOf))) throw new BadRequestException('weekOf must be YYYY-MM-DD');
+      [period] = await this.db.$queryRaw<{ start: Date; end: Date }[]>`
+        SELECT (d::timestamp AT TIME ZONE 'Africa/Cairo') AS start, ((d + 7)::timestamp AT TIME ZONE 'Africa/Cairo') AS "end"
+        FROM (SELECT ${weekOf}::date - ((extract(dow FROM ${weekOf}::date)::int - ${rules.weekStart}::int + 7) % 7) AS d) s`;
+    }
     const rows = await this.db.cashLedgerEntry.findMany({ where: { riderId: rider.id, recordedAt: { gte: period.start, lt: period.end } }, orderBy: [{ recordedAt: 'asc' }, { id: 'asc' }],
       select: { id: true, kind: true, amountPiasters: true, orderId: true, vendorOrderId: true, reversalOfId: true, evidenceReference: true, occurredAt: true, recordedAt: true, acknowledgement: { select: { answer: true } } } });
     const [position] = await this.db.$queryRaw<Record<string, bigint>[]>`SELECT * FROM tayarak_cash_ledger_rider_position(${rider.id})`;
     const sum = (kind: CashLedgerKind) => rows.filter(r => r.kind === kind).reduce((s, r) => s + r.amountPiasters, 0);
-    return { riderId: rider.id, currency: 'EGP', weekStartsOn: rules.weekStart, periodStart: period.start, periodEnd: period.end, rows,
-      week: { feesCollectedPiasters: sum('CUSTOMER_FEE_COLLECTION'), commissionAccruedPiasters: sum('RIDER_COMMISSION_ACCRUAL'), commissionPaidPiasters: sum('RIDER_COMMISSION_PAYMENT'), reversalsPiasters: sum('REVERSAL') },
+    const totals = { feesCollectedPiasters: sum('CUSTOMER_FEE_COLLECTION'), commissionAccruedPiasters: sum('RIDER_COMMISSION_ACCRUAL'), commissionPaidPiasters: sum('RIDER_COMMISSION_PAYMENT'), reversalsPiasters: sum('REVERSAL') };
+    const monthly = input.monthOf !== undefined;
+    return { riderId: rider.id, currency: 'EGP', period: monthly ? 'MONTH' : 'WEEK', weekStartsOn: rules.weekStart, periodStart: period.start, periodEnd: period.end, rows,
+      totals, ...(monthly ? {} : { week: totals }),
       position: Object.fromEntries(Object.entries(position ?? {}).map(([k, v]) => [k, Number(v)])) };
   }
 

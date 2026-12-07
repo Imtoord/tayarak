@@ -338,6 +338,9 @@ class _CustomerLiveOrdersScreenState extends State<CustomerLiveOrdersScreen>
   List<LiveCustomerOrder>? orders;
   final answered = <String>{};
 
+  /// Orders whose after-pickup cancellation went to support in this visit.
+  final askedSupport = <String>{};
+
   @override
   void initState() {
     super.initState();
@@ -476,6 +479,41 @@ class _CustomerLiveOrdersScreenState extends State<CustomerLiveOrdersScreen>
                         await load();
                       },
                 child: Text(tr('إلغاء الطلب')),
+              ),
+            if (open && pickedUp && askedSupport.contains(o.id))
+              Notice(
+                tr(
+                  'طلب الإلغاء اتبعت للدعم. الطلب مكمّل لحد ما الدعم يرد عليك، ومفيش فلوس اتحركت.',
+                ),
+                tone: Tone.info,
+              ),
+            if (open && pickedUp && !askedSupport.contains(o.id))
+              TextButton(
+                onPressed: busy
+                    ? null
+                    : () async {
+                        final reason = await _ask(
+                          context,
+                          tr('طلب إلغاء بعد الاستلام'),
+                          tr(
+                            'المندوب استلم حاجات من المحل، فالإلغاء محتاج الدعم. ليه عايز تلغي؟',
+                          ),
+                        );
+                        if (reason == null || reason.isEmpty) return;
+                        await work(() async {
+                          final answer = await widget.api.liveCancel(
+                            o.id,
+                            reason: reason,
+                            key: keyFor('cancel:${o.id}'),
+                          );
+                          done('cancel:${o.id}');
+                          if (answer['needsSupport'] == true && mounted) {
+                            setState(() => askedSupport.add(o.id));
+                          }
+                        });
+                        await load();
+                      },
+                child: Text(tr('اطلب إلغاء من الدعم')),
               ),
             if (o.status == 'DELIVERED' && !answered.contains(o.id))
               Wrap(

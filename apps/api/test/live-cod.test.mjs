@@ -115,6 +115,21 @@ describe('Real cash-on-delivery orders', { concurrency: false }, () => {
     assert.equal(p.commission_outstanding_piasters, 0);
     const week = await L.ok(r, '/live/rider/statement');
     assert.ok(week.rows.length >= 6 && week.position.commission_outstanding_piasters === 0);
+    // FIN-02: the same statement by Cairo calendar month, for the Rider and for finance.
+    const cairo = (d, o) => new Date(d).toLocaleString('en-CA', { timeZone: 'Africa/Cairo', hourCycle: 'h23', ...o });
+    const thisMonth = cairo(Date.now(), { year: 'numeric', month: '2-digit' }).slice(0, 7);
+    const month = await L.ok(r, '/live/rider/statement'.concat('?monthOf=', thisMonth)), staffMonth = await L.ok(finance, `/live/riders/${r.profileId}/statement?monthOf=${thisMonth}`);
+    assert.equal(month.period, 'MONTH'); assert.equal(week.period, 'WEEK');
+    assert.match(cairo(month.periodStart), new RegExp(`^${thisMonth}-01, 00:00:00`)); assert.match(cairo(month.periodEnd), /-01, 00:00:00$/);
+    assert.deepEqual(staffMonth.rows.map(row => row.id), month.rows.map(row => row.id));
+    const inMonth = week.rows.filter(row => cairo(row.recordedAt).startsWith(thisMonth)).map(row => row.id);
+    assert.ok(inMonth.every(id => month.rows.some(row => row.id === id)), 'every row of this week in this month is on the month statement');
+    const kindSum = (rows, kind) => rows.filter(row => row.kind === kind).reduce((s, row) => s + row.amountPiasters, 0);
+    assert.deepEqual(month.totals, { feesCollectedPiasters: kindSum(month.rows, 'CUSTOMER_FEE_COLLECTION'), commissionAccruedPiasters: kindSum(month.rows, 'RIDER_COMMISSION_ACCRUAL'), commissionPaidPiasters: kindSum(month.rows, 'RIDER_COMMISSION_PAYMENT'), reversalsPiasters: kindSum(month.rows, 'REVERSAL') });
+    assert.deepEqual(week.week, week.totals, 'the weekly answer keeps its old field');
+    const old = await L.ok(r, '/live/rider/statement?monthOf=2000-01');
+    assert.deepEqual([old.rows.length, old.position], [0, month.position], 'the position always counts every row');
+    for (const bad of ['monthOf=2026-13', 'monthOf=2026-1', 'monthOf=x', `monthOf=${thisMonth}&weekOf=2026-12-07`]) assert.equal((await L.api(r, `/live/rider/statement?${bad}`)).status, 400, bad);
     const request = await L.ok(finance, `/live/ledger/${payment.entryId}/reversal-requests`, 'POST', { reason: 'Recorded on the wrong Rider' });
     assert.equal((await L.api(finance, `/live/reversal-requests/${request.requestId}/decision`, 'POST', { approve: true })).status, 403, 'not by the requester');
     await L.ok(L.admin, `/live/reversal-requests/${request.requestId}/decision`, 'POST', { approve: true });
@@ -148,6 +163,29 @@ describe('Real cash-on-delivery orders', { concurrency: false }, () => {
     assert.equal((await L.db.order.findUniqueOrThrow({ where: { id: o.id } })).status, 'CANCELLED');
     const p = await position(r);
     assert.equal(p.goods_paid_to_shops_piasters - p.goods_refunded_by_shops_piasters, 0, 'the Rider got the money back');
+  });
+
+  it('FIN-01: after a pickup a customer cancellation becomes a support request; it cancels, refunds and moves nothing', async () => {
+    open();
+    const o = await place(2, 1), r = await L.rider();
+    await prepare(o); await L.assign(o, r);
+    const [a] = await parts(o); await payAndHand(o, r, a);
+    const rows = () => L.db.cashLedgerEntry.count({ where: { orderId: o.id } }), before = { rows: await rows(), order: await L.db.order.findUniqueOrThrow({ where: { id: o.id } }) };
+    const asked = await L.ok(o.customer, `/live/orders/${o.id}/cancel`, 'POST', { reason: 'Synthetic: I will not be home' });
+    assert.equal(asked.needsSupport, true); assert.equal(asked.status, before.order.status, 'the order goes on');
+    assert.deepEqual(asked.awaitingReturn, []);
+    const ticket = await L.db.supportTicket.findUniqueOrThrow({ where: { id: asked.supportTicketId }, include: { messages: true } });
+    assert.deepEqual([ticket.orderId, ticket.openedById, ticket.topic, ticket.status], [o.id, o.customer.id, 'DELIVERY', 'OPEN']);
+    assert.match(ticket.messages[0].body, /Synthetic: I will not be home/);
+    const after = await L.db.order.findUniqueOrThrow({ where: { id: o.id } });
+    assert.deepEqual([after.status, await rows()], [before.order.status, before.rows], 'no status change and no money row');
+    assert.equal(await L.db.cancellationRequest.count({ where: { orderId: o.id } }), 0);
+    const again = await L.ok(o.customer, `/live/orders/${o.id}/cancel`, 'POST', { reason: 'Synthetic: asking again' });
+    assert.equal(again.supportTicketId, asked.supportTicketId, 'one open request per order');
+    assert.equal(await L.db.supportTicket.count({ where: { orderId: o.id } }), 1);
+    const stranger = await L.user('CUSTOMER'); assert.equal((await L.api(stranger, `/live/orders/${o.id}/cancel`, 'POST', { reason: 'x' })).status, 404);
+    const staff = await L.ok(L.admin, `/live/orders/${o.id}/cancel`, 'POST', { reason: 'Synthetic: staff decided after the request' });
+    assert.equal(staff.needsSupport, undefined); assert.deepEqual(staff.awaitingReturn, [a.id]);
   });
 
   it('lets a shop refuse its part, and stops sandbox orders and other Riders at the door', async () => {
