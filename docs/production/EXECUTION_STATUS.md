@@ -6,6 +6,25 @@ The status words are the ones in FEATURE_MATRIX.md:
 - "locally verified" is never "CI verified";
 - nothing is production ready or deployed.
 
+## 2026-12-07 — Settings registry (V4 section 15), branch `claude/v4-env-registry`
+
+**Before this:** #142 (merchant sales report) was merged after its full local CI; `main` = cac47fc.
+
+**What changed:**
+- New `docs/SERVICES_AND_ENV.md`, built from the code. It lists 92 settings: API, API scripts, portal and app build defines. For each it gives where it is read, whether `.env.example` lists it, and what it does.
+- `scripts/check_repo.py` now fails when the code reads a setting the registry does not name. It was checked both ways: removing one name made it fail, restoring it passed.
+- `.env.example`:
+  - added the two real settings it was missing, `OSRM_MATRIX_BLOCK` and `CLIENT_ERROR_RETENTION_DAYS`;
+  - marked `REDIS_URL` and `PAYMENT_PROVIDER_SECRET`, which no code reads.
+
+**Checks that ran:**
+- `python scripts/check_repo.py` PASS.
+- Full local CI (`scripts/local-ci.sh --skip-install api portal flutter repo`, with the db-roles probe), every step PASS:
+  - API: 788/788;
+  - portal: 144/144;
+  - Flutter: 192, 66 and 26;
+  - repo checks, including the new settings check.
+
 ## 2026-12-07 — Merchant sales report (V4 phase 5), branch `claude/v4-merchant-sales`
 
 **Before this:** #141 (Rider GPS loss) was merged after its full local CI, under the owner's standing instruction; `main` = 0c1ff71.
