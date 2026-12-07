@@ -9,6 +9,7 @@ import { QuoteService } from '../logistics/quotes';
 import { freezeForCancellation } from '../logistics/safety';
 import { branchScope, currentCustomer, customer } from './access';
 import { available, cartInclude, checkedMoney } from './cart';
+import { assertBranchOpen } from './hours';
 import { emitOrderNotice } from './order-notices';
 import { assertOwnedSandboxCheckout, checkoutBranches, checkoutChoices, checkoutFundingOptions, checkoutReviewVersion, matchCheckoutChoices, sandboxQuoteDestination, sandboxQuoteId } from './sandbox-checkout';
 import { fundingTermsVersion } from '../finance/funding-terms';
@@ -91,6 +92,7 @@ export class OrdersService {
       let total = 0;
       for (const line of cart.items) {
         const product = line.product;
+        assertBranchOpen(product.branch);
         if (!available(product, line.qty, cart.regionId)) throw new ConflictException('Product unavailable or insufficient stock');
         if (product.pricePiasters !== line.observedUnitPricePiasters) throw new ConflictException('Product price changed; update the cart to acknowledge it');
         const amount = checkedMoney(product.pricePiasters * line.qty);
