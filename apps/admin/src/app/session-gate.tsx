@@ -34,6 +34,7 @@ const screens = [
   { href: '/catalog', label: 'المنتجات', icon: 'box', roles: [...staff, 'MERCHANT'] },
   { href: '/merchant/returns', label: 'مرتجعات الفروع', icon: 'returns', roles: ['MERCHANT'] },
   { href: '/merchant/statement', label: 'كشف البضاعة', icon: 'ledger', roles: ['MERCHANT'] },
+  { href: '/merchant/sales', label: 'مبيعات الفروع', icon: 'ledger', roles: ['MERCHANT'] },
   { href: '/merchant/reviews', label: 'تقييمات الفروع', icon: 'overview', roles: ['MERCHANT'] },
   { href: '/merchant/promotions', label: 'عروض فروعك', icon: 'price', roles: ['MERCHANT'] },
   { href: '/merchant/help', label: 'المساعدة', icon: 'chat', roles: ['MERCHANT'] },
