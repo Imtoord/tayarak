@@ -169,6 +169,11 @@ void main() {
         });
       });
       addTearDown(api.close);
+      // Tall enough for the whole detail, including the Rider tracking entry.
+      tester.view
+        ..physicalSize = const Size(800, 2400)
+        ..devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
       await tester.pumpWidget(
         app(CustomerOrderDetail(api: api, orderId: 'order-private')),
       );

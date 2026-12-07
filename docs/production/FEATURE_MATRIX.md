@@ -37,7 +37,8 @@ Column legend: API = backend; DB = schema/migrations; Cust = customer app; Rider
 | F4.3 | Customer address: GPS fix or map pin, saved addresses | Merged-L | Landmarks are a free-text field. |
 | F4.4 | Rider GPS only while online, foreground notification, consent | Merged-L | Not verified on a device. |
 | F4.5 | Map tiles (self-hosted Planetiler + TileServer GL) | Merged-L | MAPS.md. Not built (needs Docker). Kept as the fallback to Protomaps. |
-| F4.5a | Protomaps basemap through the API (MAP-01): key on the server, vector tiles in portal (MapLibre) and both apps (vector_map_tiles), Arabic and English labels | Branch (`claude/v4-maps`) | Real tiles drawn from the real key on the development PC (headless Edge: portal style and Flutter web, synthetic points). Not on a phone. Commercial use of the hosted API is an owner decision (MAPS.md). |
+| F4.5a | Protomaps basemap through the API (MAP-01): key on the server, vector tiles in portal (MapLibre) and both apps (vector_map_tiles), Arabic and English labels | PR #135 (`claude/v4-maps`) | Real tiles drawn from the real key on the development PC (headless Edge: portal style and Flutter web, synthetic points). Not on a phone. Commercial use of the hosted API is an owner decision (MAPS.md). |
+| F4.5b | Customer follows the Rider carrying their order (TRACK-01): `GET /api/orders/:id/tracking`, polled every 15 s; position only while fresh and only to the order's customer; own stops only; planned arrival labelled an estimate | Branch (`claude/v4-tracking`, stacked on #135) | Locally verified with synthetic positions: API 5 tests, Flutter 8 tests. No route line for the customer and no live ETA recalculation (ETA-01). TRACKING.md. |
 | F4.6 | Open-in-maps navigation | Merged-L | |
 | F4.7 | Live customer tracking on a map | Partial | There is a status timeline. A live Rider position for the customer is missing. |
 

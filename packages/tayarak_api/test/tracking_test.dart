@@ -1,0 +1,315 @@
+import 'dart:convert';
+
+import 'package:flutter_map/flutter_map.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:tayarak_api/tayarak_api.dart';
+import 'package:tayarak_api/tracking_screen.dart';
+import 'package:tayarak_api/ui.dart';
+
+import 'english_check.dart';
+
+http.Response json(Object body, [int status = 200]) => http.Response(
+  jsonEncode(body),
+  status,
+  headers: {'content-type': 'application/json; charset=utf-8'},
+);
+
+final now = DateTime.utc(2026, 12, 7, 10);
+
+Json answer([Json change = const {}]) => {
+  'orderId': 'order-1',
+  'mode': 'SANDBOX',
+  'state': 'ON_THE_WAY',
+  'vehicleType': 'MOTORCYCLE',
+  'rider': {
+    'lat': 30.0444,
+    'lng': 31.2357,
+    'obtainedAt': now.subtract(const Duration(minutes: 2)).toIso8601String(),
+  },
+  'lastLocationAt': now.subtract(const Duration(minutes: 2)).toIso8601String(),
+  'destination': {'lat': 30.05, 'lng': 31.24},
+  'pickups': [
+    {'lat': 30.04, 'lng': 31.23, 'title': 'مخبز النور'},
+  ],
+  'stopsBeforeYou': 2,
+  'eta': {
+    'arrivesAt': now.add(const Duration(minutes: 20)).toIso8601String(),
+    'basis': 'ROUTE_PLAN',
+    'plannedAt': now.toIso8601String(),
+  },
+  'etaState': 'PLANNED',
+  'pollAfterSeconds': 15,
+  'checkedAt': now.toIso8601String(),
+  ...change,
+};
+
+class Server {
+  Server(this.reply);
+  http.Response Function() reply;
+  int calls = 0;
+}
+
+Future<TayarakApi> signedIn(Server server) async {
+  final api = TayarakApi(
+    base: Uri.parse('https://synthetic.example/api/'),
+    transport: MockClient((request) async {
+      if (request.url.path.endsWith('login')) {
+        return json({
+          'accessToken': 'A' * 43,
+          'expiresAt': DateTime.now()
+              .add(const Duration(hours: 1))
+              .toIso8601String(),
+        });
+      }
+      if (request.url.path.endsWith('auth/me')) {
+        return json({'id': 'me', 'role': 'CUSTOMER', 'displayName': 'تجريبي'});
+      }
+      expect(request.url.path, '/api/orders/order-1/tracking');
+      expect(request.method, 'GET');
+      server.calls++;
+      return server.reply();
+    }),
+  );
+  await api.login(
+    '+10000000000',
+    'synthetic password',
+    requiredRole: 'CUSTOMER',
+  );
+  return api;
+}
+
+Widget app(Widget screen) => MaterialApp(
+  theme: tayarakTheme(),
+  builder: (context, child) =>
+      Directionality(textDirection: TextDirection.rtl, child: child!),
+  home: screen,
+);
+
+Future<void> close(WidgetTester tester) async {
+  await tester.pumpWidget(const SizedBox());
+  await tester.pump(const Duration(minutes: 1));
+}
+
+void main() {
+  test('reads the answer and drops what is malformed', () {
+    final view = OrderTrackingView.fromJson(
+      answer({
+        'pickups': [
+          {'lat': 91, 'lng': 31},
+          {'lat': '30', 'lng': 31},
+          {'lat': 30.04, 'lng': 31.23},
+        ],
+        'pollAfterSeconds': 1,
+      }),
+    );
+    expect(view.pickups.length, 1);
+    expect(view.pickups.single.title, isNull);
+    expect(view.pollAfter, const Duration(seconds: 10), reason: 'never faster');
+    expect(
+      OrderTrackingView.fromJson(answer({'etaState': 'UNKNOWN', 'eta': null}))
+          .arrivesAt,
+      isNull,
+    );
+    expect(OrderTrackingView.fromJson({}).state, 'PAUSED');
+  });
+
+  testWidgets(
+    'shows the Rider, the own shop, the stops first and the estimate, '
+    'and asks again after the interval',
+    (tester) async {
+      final server = Server(() => json(answer()));
+      final api = await signedIn(server);
+      await tester.pumpWidget(
+        app(
+          OrderTrackingScreen(api: api, orderId: 'order-1', clock: () => now),
+        ),
+      );
+      await tester.pump();
+      await tester.pump();
+      expect(
+        find.text('المندوب في الطريق • آخر مكان من 2 دقيقة'),
+        findsOneWidget,
+      );
+      expect(find.text('لسه هيستلم من: مخبز النور'), findsOneWidget);
+      expect(find.text('قبلك 2 وقفة لطلبات تانية'), findsOneWidget);
+      expect(
+        find.textContaining('الوصول المتوقع حوالي 12:20 م'),
+        findsOneWidget,
+      );
+      expect(find.textContaining('طلب تجريبي'), findsOneWidget);
+      expect(server.calls, 1);
+      await tester.pump(const Duration(seconds: 15));
+      await tester.pump();
+      expect(server.calls, 2);
+      await close(tester);
+      expect(server.calls, 2, reason: 'no request after the screen closes');
+    },
+  );
+
+  testWidgets(
+    'never shows an old position as current, and says the time is unknown',
+    (tester) async {
+      final server = Server(
+        () => json(
+          answer({
+            'state': 'LOCATION_STALE',
+            'rider': null,
+            'lastLocationAt': now
+                .subtract(const Duration(minutes: 9))
+                .toIso8601String(),
+            'eta': null,
+            'etaState': 'UNKNOWN',
+          }),
+        ),
+      );
+      final api = await signedIn(server);
+      await tester.pumpWidget(
+        app(
+          OrderTrackingScreen(api: api, orderId: 'order-1', clock: () => now),
+        ),
+      );
+      await tester.pump();
+      await tester.pump();
+      expect(
+        find.textContaining('مش متحدّث (آخر مرة من 9 دقيقة)'),
+        findsOneWidget,
+      );
+      expect(find.text('وقت الوصول مش معروف دلوقتي.'), findsOneWidget);
+      expect(find.textContaining('في الطريق'), findsNothing);
+      await close(tester);
+    },
+  );
+
+  testWidgets('stops asking once the order ends', (tester) async {
+    final server = Server(
+      () => json(
+        answer({
+          'state': 'ENDED',
+          'rider': null,
+          'lastLocationAt': null,
+          'pickups': [],
+          'stopsBeforeYou': null,
+          'eta': null,
+          'etaState': 'UNKNOWN',
+        }),
+      ),
+    );
+    final api = await signedIn(server);
+    await tester.pumpWidget(
+      app(OrderTrackingScreen(api: api, orderId: 'order-1')),
+    );
+    await tester.pump();
+    await tester.pump();
+    expect(find.textContaining('التتبع خلص'), findsOneWidget);
+    await tester.pump(const Duration(minutes: 2));
+    expect(server.calls, 1);
+    await close(tester);
+  });
+
+  testWidgets(
+    'forgets the position when the order is no longer this customer\'s',
+    (tester) async {
+      var gone = false;
+      final server = Server(
+        () => gone ? json({'message': 'Not Found'}, 404) : json(answer()),
+      );
+      final api = await signedIn(server);
+      await tester.pumpWidget(
+        app(
+          OrderTrackingScreen(api: api, orderId: 'order-1', clock: () => now),
+        ),
+      );
+      await tester.pump();
+      await tester.pump();
+      expect(find.textContaining('مخبز النور'), findsOneWidget);
+      gone = true;
+      await tester.pump(const Duration(seconds: 15));
+      await tester.pump();
+      expect(find.textContaining('مخبز النور'), findsNothing);
+      expect(find.textContaining('في الطريق'), findsNothing);
+      await tester.pump(const Duration(minutes: 2));
+      expect(server.calls, 2, reason: 'no retry after a refusal');
+      await close(tester);
+    },
+  );
+
+  testWidgets('keeps the last answer and retries after a network failure', (
+    tester,
+  ) async {
+    var down = false;
+    final server = Server(() {
+      if (down) throw http.ClientException('offline');
+      return json(answer());
+    });
+    final api = await signedIn(server);
+    await tester.pumpWidget(
+      app(OrderTrackingScreen(api: api, orderId: 'order-1', clock: () => now)),
+    );
+    await tester.pump();
+    await tester.pump();
+    down = true;
+    await tester.pump(const Duration(seconds: 15));
+    await tester.pump();
+    expect(find.byType(Notice), findsWidgets);
+    final calls = server.calls;
+    await tester.pump(const Duration(seconds: 31));
+    await tester.pump();
+    expect(server.calls, greaterThan(calls));
+    await close(tester);
+  });
+
+  testWidgets('marks the Rider on the map only while the position is fresh', (
+    tester,
+  ) async {
+    var stale = false;
+    final server = Server(
+      () => json(
+        stale ? answer({'state': 'LOCATION_STALE', 'rider': null}) : answer(),
+      ),
+    );
+    final api = await signedIn(server);
+    await tester.pumpWidget(
+      app(
+        OrderTrackingScreen(
+          api: api,
+          orderId: 'order-1',
+          clock: () => now,
+          showMap: true,
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump();
+    expect(find.byType(FlutterMap), findsOneWidget);
+    expect(find.byIcon(Icons.delivery_dining), findsOneWidget);
+    expect(find.byIcon(Icons.home_rounded), findsOneWidget);
+    expect(find.byIcon(Icons.storefront), findsWidgets);
+    stale = true;
+    await tester.pump(const Duration(seconds: 15));
+    await tester.pump();
+    expect(find.byIcon(Icons.delivery_dining), findsNothing);
+    expect(find.byIcon(Icons.home_rounded), findsOneWidget);
+    await close(tester);
+  });
+
+  testWidgets('reads fully in English', (tester) async {
+    useEnglish();
+    final server = Server(() => json(answer()));
+    final api = await signedIn(server);
+    await showEnglish(
+      tester,
+      OrderTrackingScreen(api: api, orderId: 'order-1', clock: () => now),
+    );
+    expect(find.text('Track the Rider'), findsOneWidget);
+    expect(find.text('Still to collect from: مخبز النور'), findsOneWidget);
+    expectEnglish(
+      tester,
+      find.byType(OrderTrackingScreen),
+      fromServer: {'مخبز النور'},
+    );
+    await close(tester);
+  });
+}
