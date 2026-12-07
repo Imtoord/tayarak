@@ -6,6 +6,7 @@ import { coordinate, integer, object, text } from '../validation';
 import { Mutations } from './mutations';
 import { branchScope, masterOrderScope } from '../commerce/access';
 import { OrderDiscoveryController, OrderDiscoveryService } from './order-discovery';
+import { BranchHoursController, BranchHoursService } from './branch-hours';
 import { AuditExplorerController, AuditExplorerService } from './audit-explorer';
 import { MetricsController, MetricsService } from './metrics';
 import { OverviewController, OverviewService } from './overview';
@@ -176,5 +177,5 @@ class ManagementController {
   @Get('vendor-orders/:id') vendorOrder(@Req() r: AuthRequest, @Param('id') id: string) { return this.service.vendorOrder(r.principal, id); }
 }
 
-@Module({ controllers: [ManagementController, OrderDiscoveryController, OverviewController, MetricsController, AuditExplorerController], providers: [ManagementService, OrderDiscoveryService, OverviewService, MetricsService, AuditExplorerService, Mutations] })
+@Module({ controllers: [ManagementController, OrderDiscoveryController, OverviewController, MetricsController, AuditExplorerController, BranchHoursController], providers: [ManagementService, BranchHoursService, OrderDiscoveryService, OverviewService, MetricsService, AuditExplorerService, Mutations] })
 export class ManagementModule {}
