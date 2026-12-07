@@ -6,6 +6,28 @@ The status words are the ones in FEATURE_MATRIX.md:
 - "locally verified" is never "CI verified";
 - nothing is production ready or deployed.
 
+## 2026-12-07 — Live arrival time for the customer (V4 ETA-01), branch `claude/v4-live-eta`
+
+**Before this:** #143 (settings registry) was merged after its full local CI; `main` = bb1168f.
+
+**Found:** the customer's arrival time came only from the route plan made at assignment. It did not follow the Rider's real movement.
+
+**What changed:**
+- **Live estimate:** while the Rider's position is fresh, `GET /api/orders/:id/tracking` asks the road provider (OSRM in production) for the remaining legs, from the Rider through the stops ahead to this customer's door. It waits at a pickup until the shop's ready time. This is `etaState: LIVE`, `basis: LIVE_ROUTE`.
+- **Request limits:** one answer per route version and per ~100 m of movement, kept for a minute, and a budget of 6 road requests a minute per route.
+- **Fallback:** without a fresh position, or when the provider fails or refuses the vehicle, the answer falls back to the planned time (`PLANNED`) or `UNKNOWN`. Nothing is guessed, and the price never changes.
+- **App:** shows which estimate it is ("محسوب من مكان المندوب دلوقتي" or "تقدير من خطة المشوار"), in Arabic and English.
+- **Docs:** TRACKING.md.
+
+**Checks that ran:**
+- API `test/order-tracking.test.mjs` 6/6. The new test covers the exact sum of legs, one road request reused by a second poll, the fallback on provider failure, and no road request with a stale position.
+- Flutter `tracking_test.dart` (live estimate parsing) and the l10n check.
+- Full local CI (`scripts/local-ci.sh --skip-install api portal flutter repo`, with the db-roles probe), every step PASS:
+  - API: 789/789, plus 8/8 and 19/19 domain tests;
+  - portal: 144/144;
+  - Flutter: 192, 66 and 26, with format and analyze;
+  - migrations and repo checks.
+
 ## 2026-12-07 — Settings registry (V4 section 15), branch `claude/v4-env-registry`
 
 **Before this:** #142 (merchant sales report) was merged after its full local CI; `main` = cac47fc.

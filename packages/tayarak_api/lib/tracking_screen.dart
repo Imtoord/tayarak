@@ -51,9 +51,10 @@ class OrderTrackingView {
       stopsBeforeYou = json['stopsBeforeYou'] is int
           ? json['stopsBeforeYou'] as int
           : null,
-      arrivesAt = json['etaState'] == 'PLANNED'
+      arrivesAt = const ['PLANNED', 'LIVE'].contains(json['etaState'])
           ? _time((json['eta'] as Map?)?['arrivesAt'])
           : null,
+      liveEta = json['etaState'] == 'LIVE',
       pollAfter = Duration(
         seconds:
             (json['pollAfterSeconds'] is int
@@ -73,6 +74,9 @@ class OrderTrackingView {
   final List<TrackingPoint> pickups;
   final int? stopsBeforeYou;
   final Duration pollAfter;
+
+  /// The estimate comes from the Rider's current position (ETA-01), not only from the plan made at assignment.
+  final bool liveEta;
   bool get ended => state == 'ENDED';
 }
 
@@ -353,6 +357,11 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
           Icons.schedule,
           value.arrivesAt == null
               ? tr('وقت الوصول مش معروف دلوقتي.')
+              : value.liveEta
+              ? tr(
+                  'الوصول المتوقع حوالي {time} (محسوب من مكان المندوب دلوقتي، مش وعد)',
+                  {'time': _clock(value.arrivesAt!)},
+                )
               : tr(
                   'الوصول المتوقع حوالي {time} (تقدير من خطة المشوار، مش وعد)',
                   {'time': _clock(value.arrivesAt!)},

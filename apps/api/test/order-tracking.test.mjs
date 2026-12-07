@@ -36,11 +36,36 @@ describe('Order tracking for the customer', { concurrency: false }, () => {
     const plan = (await L.db.dispatchRoute.findUniqueOrThrow({ where: { riderId: r.profileId } })).plan;
     const before = plan.stops.slice(0, plan.stops.findIndex(s => s.orderId === mine.id && s.kind === 'DROPOFF')).filter(s => s.orderId !== mine.id).length;
     assert.ok(plan.stops.some(s => s.orderId === first.id), 'both orders share the route'); assert.equal(body.stopsBeforeYou, before);
-    assert.equal(body.etaState, 'PLANNED', 'the synthetic plan has an arrival estimate');
+    assert.equal(body.etaState, 'LIVE', 'a fresh position gives a live arrival'); assert.equal(body.eta.basis, 'LIVE_ROUTE');
     const json = JSON.stringify(body);
     for (const leak of [first.id, 'Synthetic vendor 0', 'Synthetic vendor 1', 'Synthetic destination', 'Synthetic address', r.profileId, r.id]) assert.ok(!json.includes(leak), `leaks ${leak}`);
-    if (body.eta) { assert.equal(body.etaState, 'PLANNED'); assert.equal(body.eta.basis, 'ROUTE_PLAN'); assert.ok(Date.parse(body.eta.arrivesAt) > Date.now()); } else assert.equal(body.etaState, 'UNKNOWN');
+    assert.ok(Date.parse(body.eta.arrivesAt) > Date.now());
     assert.equal((await track(first.customer, mine)).status, 404, 'the other customer on the route');
+  });
+
+  it('ETA-01: counts the remaining road legs from the Rider, caches them, and falls back to the plan', async () => {
+    const { RoadRouting } = await import('../dist/logistics/routing.js'), routing = L.app.get(RoadRouting), real = routing.provider;
+    let calls = 0, failing = false;
+    routing.provider = { matrix: async (points, vehicle) => { calls++; if (failing) throw new Error('down'); return real.matrix(points, vehicle); } };
+    try {
+      const r = await L.rider(), o = await L.order(2, { from: 1 }); await L.advance(o); await L.assign(o, r);
+      await L.ok(r, '/rider/location', 'POST', { latitude: 26.9, longitude: 30.9 });
+      const plan = (await L.db.dispatchRoute.findUniqueOrThrow({ where: { riderId: r.profileId } })).plan;
+      const legs = plan.stops.findIndex(s => s.orderId === o.id && s.kind === 'DROPOFF') + 1, before = Date.now(), first = calls;
+      const body = await read(o.customer, o), at = Date.parse(body.eta.arrivesAt);
+      assert.equal(body.etaState, 'LIVE');
+      // The stand-in road provider answers 60 s for every leg between different points.
+      assert.ok(at >= before + legs * 60_000 && at <= Date.now() + legs * 60_000, `${legs} legs of 60 s`);
+      const again = await read(o.customer, o);
+      assert.equal(again.eta.arrivesAt, body.eta.arrivesAt); assert.equal(calls, first + 1, 'one road request, and a second poll reuses its answer');
+      await L.ok(r, '/rider/location', 'POST', { latitude: 27.2, longitude: 31.2 }); failing = true;
+      const down = await read(o.customer, o);
+      assert.equal(down.state, 'ON_THE_WAY'); assert.ok(['PLANNED', 'UNKNOWN'].includes(down.etaState), 'a routing failure falls back, never guesses');
+      if (down.eta) assert.equal(down.eta.basis, 'ROUTE_PLAN');
+      failing = false; await ageRider(r, 301); const callsBefore = calls;
+      const stale = await read(o.customer, o);
+      assert.notEqual(stale.etaState, 'LIVE'); assert.equal(calls, callsBefore, 'no road request without a fresh position');
+    } finally { routing.provider = real; }
   });
 
   it('hides an old position and says when it was last seen', async () => {
