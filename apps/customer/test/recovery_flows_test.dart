@@ -30,6 +30,57 @@ Json cart({int qty = 0, int version = 1, String region = 'r1'}) => {
 };
 
 void main() {
+  testWidgets('a saved product opens on its own sheet in its shop', (
+    tester,
+  ) async {
+    final api = await logged((request) async {
+      if (request.url.path.endsWith('products')) {
+        return response([
+          {'id': 'p1', 'name': 'عيش بلدي', 'pricePiasters': 500},
+          {'id': 'p2', 'name': 'جبنة بيضا', 'pricePiasters': 900},
+        ]);
+      }
+      return response(cart());
+    });
+    addTearDown(api.close);
+    final branch = Branch.fromJson({
+      'id': 'b1',
+      'label': 'فرع',
+      'vendor': {'name': 'مخبز', 'category': 'BAKERY'},
+    });
+    await tester.pumpWidget(
+      app(CustomerProducts(api: api, branch: branch, productId: 'p2')),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byType(BottomSheet), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byType(BottomSheet),
+        matching: find.text('جبنة بيضا'),
+      ),
+      findsWidgets,
+    );
+    Navigator.of(tester.element(find.byType(BottomSheet))).pop();
+    await tester.pumpAndSettle();
+    await tester.pumpWidget(
+      app(
+        CustomerProducts(
+          key: UniqueKey(),
+          api: api,
+          branch: branch,
+          productId: 'gone',
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(
+      find.byType(BottomSheet),
+      findsNothing,
+      reason: 'a gone product just opens the shop',
+    );
+    expect(find.text('عيش بلدي'), findsOneWidget);
+  });
+
   testWidgets('one tap adds one unit even when its reply gets lost', (
     tester,
   ) async {

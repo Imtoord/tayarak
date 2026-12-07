@@ -14,7 +14,10 @@ class FavoriteItem {
           ? null
           : integer(value['pricePiasters']),
       available = value['available'] == true,
-      open = value['open'] == true {
+      open = value['open'] == true,
+      shop = value['shop'] is Map
+          ? Branch.fromJson(jsonObject(value['shop']))
+          : null {
     if (value['kind'] != 'PRODUCT' && value['kind'] != 'BRANCH') {
       throw ApiException(502, tr('استجابة غير صالحة من الخدمة.'));
     }
@@ -23,6 +26,9 @@ class FavoriteItem {
   final String id;
   final String? name, label, vendorName, branchLabel, imageId;
   final int? piasters;
+
+  /// The shop this favorite opens: the saved shop itself, or the product's shop. Null once it is hidden or switched off.
+  final Branch? shop;
   String get title =>
       (isProduct ? name : (vendorName ?? label)) ?? tr('عنصر مش متاح');
 }

@@ -62,11 +62,26 @@ describe('Favorites and reorder', { concurrency: false }, () => {
     assert.equal((await fav(shopper, 'products', visible.id)).status, 200);
     await L.db.product.update({ where: { id: visible.id }, data: { isApproved: false } });
     const row = (await list(shopper)).items.find(i => i.id === visible.id);
-    assert.deepEqual([row.available, row.name, row.pricePiasters, row.imageId], [false, null, null, null]);
+    assert.deepEqual([row.available, row.name, row.pricePiasters, row.imageId, row.shop], [false, null, null, null, null], 'a hidden product links to no shop');
     assert.doesNotMatch(JSON.stringify(await list(shopper)), /Soon hidden|555/);
     await L.db.product.delete({ where: { id: visible.id } });
     assert.ok(!(await list(shopper)).items.some(i => i.id === visible.id), 'a deleted product leaves the list without an error');
     assert.equal((await L.api(shopper, '/customer/favorites')).status, 200);
+  });
+
+  it('links each favorite to the shop it opens, and to none once the shop is gone', async () => {
+    const customer = await L.user('CUSTOMER'), b = L.branches[2], p = L.products[2];
+    for (const [kind, id] of [['products', p.id], ['branches', b.id]]) assert.equal((await fav(customer, kind, id)).status, 200);
+    let items = (await list(customer)).items;
+    const expected = { id: b.id, regionId: L.region.id, label: b.label, vendor: { name: 'Synthetic vendor 2', category: 'GROCERY' } };
+    for (const item of items) { const { openNow, nextOpensAt, ...shop } = item.shop; assert.deepEqual(shop, expected, item.kind); assert.equal(typeof openNow, 'boolean'); }
+    const catalog = (await L.ok(customer, `/catalog/branches?regionId=${L.region.id}`)).find?.(row => row.id === b.id) ?? null;
+    if (catalog) assert.deepEqual(Object.keys(catalog).filter(k => k in items[0].shop).sort(), Object.keys(items[0].shop).filter(k => k in catalog).sort());
+    await L.db.vendorBranch.update({ where: { id: b.id }, data: { isActive: false } });
+    try {
+      items = (await list(customer)).items;
+      assert.ok(items.every(item => item.shop === null), 'a switched-off shop is not opened from favorites');
+    } finally { await L.db.vendorBranch.update({ where: { id: b.id }, data: { isActive: true } }); }
   });
 
   it('refuses beyond the cap with 409 and keeps the table honest', async () => {

@@ -15,6 +15,14 @@ const productInclude = { images: shownImage, branch: { include: { vendor: true, 
 const branchInclude = { vendor: true, region: true, ...hoursInclude } satisfies Prisma.VendorBranchInclude;
 type Kind = 'product' | 'branch';
 
+type ShopRow = Prisma.VendorBranchGetPayload<{ include: typeof branchInclude }>;
+/** The shop to open from a favorite, in the shape of `GET /api/catalog/branches`; none for a hidden or closed-down shop. */
+function shopLink(b: ShopRow | null | undefined) {
+  if (!b || b.vendor.category === 'PHARMACY' || !b.isActive || !b.vendor.isActive || !b.region.isActive) return null;
+  const state = openState(b);
+  return { id: b.id, regionId: b.regionId, label: b.label, vendor: { name: b.vendor.name, category: b.vendor.category }, openNow: state.open, nextOpensAt: state.nextOpensAt ?? null };
+}
+
 /** What the customer may see of a favorite. An item that is gone, unapproved or a pharmacy shows no name and no price. */
 export function productState(product: Prisma.ProductGetPayload<{ include: typeof productInclude }> | null) {
   const visible = !!product && product.isApproved && product.branch.vendor.category !== 'PHARMACY';
@@ -34,9 +42,10 @@ export class Favorites {
     return { limit: favoriteLimit, items: rows.map(row => {
       if (row.branchId) {
         const b = row.branch, visible = !!b && b.vendor.category !== 'PHARMACY';
-        return { kind: 'BRANCH', id: row.branchId, favoritedAt: row.createdAt, label: visible ? b.label : null, vendorName: visible ? b.vendor.name : null, open: visible && b.isActive && b.vendor.isActive && b.region.isActive && openState(b).open, available: visible && b.isActive && b.vendor.isActive && b.region.isActive };
+        return { kind: 'BRANCH', id: row.branchId, favoritedAt: row.createdAt, label: visible ? b.label : null, vendorName: visible ? b.vendor.name : null, open: visible && b.isActive && b.vendor.isActive && b.region.isActive && openState(b).open, available: visible && b.isActive && b.vendor.isActive && b.region.isActive, shop: shopLink(b) };
       }
-      return { kind: 'PRODUCT', id: row.productId, favoritedAt: row.createdAt, ...productState(row.product), orderable: productState(row.product).available };
+      const shown = productState(row.product);
+      return { kind: 'PRODUCT', id: row.productId, favoritedAt: row.createdAt, ...shown, orderable: shown.available, shop: shown.name === null ? null : shopLink(row.product?.branch) };
     }) };
   }
   async add(user: Principal, kind: Kind, rawId: string, key: unknown) {

@@ -6,6 +6,34 @@ The status words are the ones in FEATURE_MATRIX.md:
 - "locally verified" is never "CI verified";
 - nothing is production ready or deployed.
 
+## 2026-12-07 — Customer app: open a favorite (V4 phase 3), branch `claude/v4-customer`
+
+**Before this:** the owner approved merging #138; `main` = 3671bcf. This branch starts there.
+
+**Found:** tapping a saved shop or product did nothing. The favorites screen had an `onOpen` hook, but the customer app never set it, and the API did not say which shop a saved product belongs to.
+
+**What changed:**
+- `GET /api/customer/favorites`: each item now has `shop`, in the shape of `GET /api/catalog/branches`.
+  - It is the saved shop itself, or the shop of the saved product.
+  - It is `null` for a hidden, pharmacy or switched-off shop, and for a hidden product.
+- `FavoriteItem.shop` in the Dart client.
+- The customer app opens that shop.
+  - A saved product opens on its own sheet, if the shop still lists it.
+  - An out-of-stock product still opens its shop.
+
+**Checked, no change:** Arabic search already normalises letter forms (`tayarak_search_form`).
+
+**Not done in this slice:** the push-notification abstraction. FCM is owner decision D9, and the apps poll in-app notices.
+
+**Checks that ran:**
+- API `test/favorites-reorder.test.mjs` 9/9 (1 new).
+- Flutter: `favorites_test.dart` 6/6 (1 new); customer `recovery_flows_test.dart` (1 new); customer app 66/66.
+- Full local CI (`scripts/local-ci.sh --skip-install api portal flutter repo`, with the db-roles probe), every step PASS:
+  - API: 783/783, plus 8/8 and 19/19 domain tests;
+  - portal: 140/140;
+  - Flutter: 192 (tayarak_api), 66 (customer), 20 (rider), with format and analyze;
+  - build, lint, migrations and repo checks.
+
 ## 2026-12-07 — Money review (V4 FIN-01, FIN-02), branch `claude/v4-finance`
 
 **Before this:** the owner approved merging #137; `main` = fa2832e. This branch starts there.
