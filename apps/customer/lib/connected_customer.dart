@@ -9,7 +9,9 @@ import 'package:tayarak_api/account_screens.dart';
 import 'package:tayarak_api/customer_funding_screen.dart';
 import 'package:tayarak_api/notifications_screen.dart';
 import 'package:tayarak_api/chat_screen.dart';
+import 'package:tayarak_api/favorites_screen.dart';
 import 'package:tayarak_api/returns_screen.dart';
+import 'package:tayarak_api/reviews_screen.dart';
 import 'package:tayarak_api/support_screen.dart';
 import 'package:tayarak_api/ui.dart';
 import 'package:material_ui/material_ui.dart';
@@ -221,6 +223,29 @@ class _CustomerAccountState extends State<CustomerAccount> with ApiWork {
             context,
             MaterialPageRoute<void>(
               builder: (_) => CustomerLiveOrdersScreen(api: widget.api),
+            ),
+          ),
+        ),
+        LinkTile(
+          icon: Icons.favorite_border_rounded,
+          title: 'المفضلة',
+          subtitle: 'المنتجات والمحلات اللي حفظتها',
+          onTap: () => Navigator.push(
+            context,
+            MaterialPageRoute<void>(
+              builder: (_) => FavoritesScreen(
+                api: widget.api,
+                picture: (item) => item.isProduct
+                    ? SizedBox.square(
+                        dimension: 48,
+                        child: ProductPicture(
+                          api: widget.api,
+                          imageId: item.imageId,
+                          name: item.title,
+                        ),
+                      )
+                    : const Icon(Icons.storefront_outlined, color: tayarakRed),
+              ),
             ),
           ),
         ),
@@ -564,9 +589,17 @@ class _CustomerProductsState extends State<CustomerProducts> with ApiWork {
   List<Product> products = [];
   Cart? cart;
   bool more = false;
+  late final favorites = FavoriteSet(widget.api);
+  @override
+  void dispose() {
+    favorites.dispose();
+    super.dispose();
+  }
+
   @override
   void initState() {
     super.initState();
+    favorites.load();
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       await load();
       if (mounted && error == null && widget.product != null) {
@@ -742,6 +775,12 @@ class _CustomerProductsState extends State<CustomerProducts> with ApiWork {
                     ),
                   ),
                 ),
+                FavoriteHeart(
+                  set: favorites,
+                  product: true,
+                  id: product.id,
+                  name: product.name,
+                ),
                 IconButton.filled(
                   tooltip: 'إضافة ${product.name} للسلة',
                   onPressed: busy || cart?.id == null || !widget.branch.openNow
@@ -764,7 +803,15 @@ class _CustomerProductsState extends State<CustomerProducts> with ApiWork {
     return Scaffold(
       appBar: AppBar(
         title: Text(widget.branch.vendorName),
-        actions: [cartButton(context, widget.api, onReturn: load)],
+        actions: [
+          FavoriteHeart(
+            set: favorites,
+            product: false,
+            id: widget.branch.id,
+            name: widget.branch.vendorName,
+          ),
+          cartButton(context, widget.api, onReturn: load),
+        ],
       ),
       body: !widget.api.authenticated
           ? sessionLost(context)
@@ -778,6 +825,21 @@ class _CustomerProductsState extends State<CustomerProducts> with ApiWork {
                   ),
                 if (widget.branch.closedLine() != null)
                   Notice(widget.branch.closedLine()!),
+                LinkTile(
+                  icon: Icons.star_rate_rounded,
+                  title: 'تقييمات المحل',
+                  subtitle: widget.branch.rating?.label ?? 'شوف آراء العملاء',
+                  onTap: () => Navigator.push(
+                    context,
+                    MaterialPageRoute<void>(
+                      builder: (_) => ShopReviewsScreen(
+                        api: widget.api,
+                        branchId: widget.branch.id,
+                        title: widget.branch.vendorName,
+                      ),
+                    ),
+                  ),
+                ),
                 stateNotice(),
                 if (error != null)
                   OutlinedButton(
@@ -1297,6 +1359,21 @@ class _CustomerOrdersState extends State<CustomerOrders> with ApiWork {
                           ),
                           child: const Text('تفاصيل الطلب وكل المحلات'),
                         ),
+                        OutlinedButton.icon(
+                          onPressed: busy
+                              ? null
+                              : () => Navigator.push(
+                                  context,
+                                  MaterialPageRoute<void>(
+                                    builder: (_) => ReorderScreen(
+                                      api: widget.api,
+                                      orderId: order.id,
+                                    ),
+                                  ),
+                                ),
+                          icon: const Icon(Icons.replay_rounded),
+                          label: const Text('اطلب تاني'),
+                        ),
                         if (order.status != 'CANCELLED' &&
                             !const [
                               'REQUESTED',
@@ -1445,6 +1522,21 @@ class _CustomerOrderDetailState extends State<CustomerOrderDetail>
                       orderId: widget.orderId,
                       refreshToken: deliveryRefresh,
                       onReturned: load,
+                    ),
+                  if (status == 'DELIVERED')
+                    LinkTile(
+                      icon: Icons.star_rate_rounded,
+                      title: 'قيّم الطلب',
+                      subtitle: 'قيّم المحلات والمندوب',
+                      onTap: () => Navigator.push(
+                        context,
+                        MaterialPageRoute<void>(
+                          builder: (_) => ReviewOrderScreen(
+                            api: widget.api,
+                            orderId: widget.orderId,
+                          ),
+                        ),
+                      ),
                     ),
                   if (sandbox && status == 'DELIVERED')
                     LinkTile(
@@ -1679,9 +1771,17 @@ class OrderProgress extends StatelessWidget {
   }
 }
 
-/// The line under a shop's name: its branch, and when it opens if it is shut now.
+extension on String {
+  String? get nullIfEmpty => isEmpty ? null : this;
+}
+
+/// The line under a shop's name: its branch and rating, and when it opens if it is shut now.
 String? shopSubtitle(Branch branch) {
-  final label = branch.label == branch.vendorName ? null : branch.label;
+  final label = [
+    if (branch.label != branch.vendorName) branch.label,
+    if (branch.rating != null && branch.rating!.count > 0)
+      '★ ${branch.rating!.label}',
+  ].join(' • ').nullIfEmpty;
   final closed = branch.closedLine();
   if (closed == null) return label;
   return label == null ? closed : '$label\n$closed';

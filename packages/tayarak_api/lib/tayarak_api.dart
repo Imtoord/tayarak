@@ -10,10 +10,12 @@ part 'customer_checkout.dart';
 part 'custody.dart';
 part 'delivery.dart';
 part 'discovery.dart';
+part 'favorites.dart';
 part 'returns.dart';
 part 'settlements.dart';
 part 'support.dart';
 part 'live.dart';
+part 'reviews.dart';
 
 typedef Json = Map<String, dynamic>;
 
@@ -107,12 +109,16 @@ class Branch {
       label = text(value['label']),
       vendorName = text(jsonObject(value['vendor'])['name']),
       category = text(jsonObject(value['vendor'])['category']),
+      rating = value['rating'] == null
+          ? null
+          : RatingSummary.fromJson(jsonObject(value['rating'])),
       // A server without opening hours says nothing: the shop is open as before.
       openNow = value['openNow'] != false,
       nextOpensAt = value['nextOpensAt'] is String
           ? DateTime.tryParse(value['nextOpensAt'] as String)
           : null;
   final String id, label, vendorName, category;
+  final RatingSummary? rating;
 
   /// False while the shop's weekly hours or a closure keep it shut.
   final bool openNow;
