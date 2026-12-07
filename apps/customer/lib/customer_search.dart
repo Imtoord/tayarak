@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:tayarak_api/l10n.dart';
 import 'package:tayarak_api/favorites_screen.dart';
 import 'package:tayarak_api/tayarak_api.dart';
 import 'package:tayarak_api/ui.dart';
@@ -59,7 +60,7 @@ class _CustomerSearchState extends State<CustomerSearch> {
         });
       }
     } catch (_) {
-      if (newest()) setState(() => error = 'حصلت مشكلة. جرّب تاني.');
+      if (newest()) setState(() => error = tr('حصلت مشكلة. جرّب تاني.'));
     } finally {
       if (newest()) setState(() => busy = false);
     }
@@ -132,7 +133,7 @@ class _CustomerSearchState extends State<CustomerSearch> {
     final found = result;
     return Scaffold(
       appBar: AppBar(
-        title: const Text('البحث'),
+        title: Text(tr('البحث')),
         actions: [cartButton(context, widget.api)],
       ),
       body: !widget.api.authenticated
@@ -142,11 +143,11 @@ class _CustomerSearchState extends State<CustomerSearch> {
                 if (region == null && !busy && error == null)
                   EmptyState(
                     icon: Icons.map_outlined,
-                    title: 'اختار منطقتك الأول',
-                    message: 'علشان نبحث في المحلات اللي بتوصل لحد عندك.',
+                    title: tr('اختار منطقتك الأول'),
+                    message: tr('علشان نبحث في المحلات اللي بتوصل لحد عندك.'),
                     action: FilledButton(
                       onPressed: chooseRegion,
-                      child: const Text('اختار المنطقة'),
+                      child: Text(tr('اختار المنطقة')),
                     ),
                   )
                 else
@@ -157,31 +158,31 @@ class _CustomerSearchState extends State<CustomerSearch> {
                     onChanged: typed,
                     onSubmitted: (_) => search(),
                     textInputAction: TextInputAction.search,
-                    decoration: const InputDecoration(
-                      labelText: 'ابحث عن محل أو منتج',
+                    decoration: InputDecoration(
+                      labelText: tr('ابحث عن محل أو منتج'),
                       prefixIcon: Icon(Icons.search_rounded),
                       counterText: '',
                     ),
                   ),
                 if (busy)
-                  const LinearProgressIndicator(semanticsLabel: 'جاري البحث'),
+                  LinearProgressIndicator(semanticsLabel: tr('جاري البحث')),
                 if (error != null)
                   Notice(
                     error!,
                     action: OutlinedButton(
                       onPressed: region == null ? prepare : search,
-                      child: const Text('جرّب تاني'),
+                      child: Text(tr('جرّب تاني')),
                     ),
                   ),
                 if (found != null &&
                     found.shops.isEmpty &&
                     found.products.isEmpty)
-                  const EmptyState(
+                  EmptyState(
                     icon: Icons.search_off_rounded,
-                    title: 'مالقيناش حاجة بالاسم ده',
-                    message: 'جرّب كلمة أقصر أو اسم تاني.',
+                    title: tr('مالقيناش حاجة بالاسم ده'),
+                    message: tr('جرّب كلمة أقصر أو اسم تاني.'),
                   ),
-                if (found?.products.isNotEmpty ?? false) title('المنتجات'),
+                if (found?.products.isNotEmpty ?? false) title(tr('المنتجات')),
                 for (final hit in found?.products ?? <CatalogHit>[])
                   Card(
                     clipBehavior: Clip.antiAlias,
@@ -225,7 +226,7 @@ class _CustomerSearchState extends State<CustomerSearch> {
                       onTap: () => open(hit.branch, hit.product),
                     ),
                   ),
-                if (found?.shops.isNotEmpty ?? false) title('المحلات'),
+                if (found?.shops.isNotEmpty ?? false) title(tr('المحلات')),
                 for (final shop in found?.shops ?? <Branch>[])
                   LinkTile(
                     icon: categoryIcon(shop.category),

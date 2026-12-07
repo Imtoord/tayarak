@@ -87,7 +87,7 @@ class _RiderDemoState extends State<RiderDemo> {
     } catch (_) {
       if (mounted) {
         setState(() {
-          error = 'تعذّر تحميل السيناريو. اقفل وافتح المعاينة.';
+          error = tr('تعذّر تحميل السيناريو. اقفل وافتح المعاينة.');
         });
       }
     }
@@ -121,10 +121,10 @@ class _RiderDemoState extends State<RiderDemo> {
     final model = simulation;
     return Scaffold(
       appBar: AppBar(
-        title: const Text('طيارك • رحلة تجريبية'),
+        title: Text(tr('طيارك • رحلة تجريبية')),
         actions: [
           IconButton(
-            tooltip: 'إعادة التجربة',
+            tooltip: tr('إعادة التجربة'),
             onPressed: model?.reset,
             icon: const Icon(Icons.restart_alt),
           ),
@@ -140,16 +140,18 @@ class _RiderDemoState extends State<RiderDemo> {
               child: ListView(
                 padding: const EdgeInsets.all(16),
                 children: [
-                  const Text(
-                    'DEMO • محاكاة فقط — مفيش تتبع GPS أو طلبات حقيقية',
-                    style: TextStyle(
+                  Text(
+                    tr('DEMO • محاكاة فقط — مفيش تتبع GPS أو طلبات حقيقية'),
+                    style: const TextStyle(
                       color: Color(0xFFB30010),
                       fontWeight: FontWeight.bold,
                     ),
                   ),
                   const SizedBox(height: 8),
                   Text(
-                    '\u2066${model.accepted ? 3 : 2} / 3\u2069 طلبات تجريبية • دراجة نارية • بدون أموال',
+                    tr('{count} طلبات تجريبية • دراجة نارية • بدون أموال', {
+                      'count': '\u2066${model.accepted ? 3 : 2} / 3\u2069',
+                    }),
                   ),
                   const SizedBox(height: 12),
                   SizedBox(
@@ -275,12 +277,14 @@ class _RiderDemoState extends State<RiderDemo> {
                               ),
                             ],
                           ),
-                          const Positioned(
+                          PositionedDirectional(
                             bottom: 6,
-                            left: 8,
+                            start: 8,
                             child: Text(
-                              'Tayarak synthetic map • CC0 • ليست طرقًا حقيقية',
-                              style: TextStyle(
+                              tr(
+                                'Tayarak synthetic map • CC0 • ليست طرقًا حقيقية',
+                              ),
+                              style: const TextStyle(
                                 fontSize: 10,
                                 backgroundColor: Colors.white,
                               ),
@@ -293,12 +297,18 @@ class _RiderDemoState extends State<RiderDemo> {
                   const SizedBox(height: 14),
                   Text(
                     model.frozen
-                        ? 'المسار متوقف للمراجعة بعد طلب الإلغاء • باقي الطلبات محفوظة'
+                        ? tr(
+                            'المسار متوقف للمراجعة بعد طلب الإلغاء • باقي الطلبات محفوظة',
+                          )
                         : model.offline
-                        ? 'غير متصل • آخر موقع تجريبي من ${model.ageSeconds} ث'
+                        ? tr('غير متصل • آخر موقع تجريبي من {seconds} ث', {
+                            'seconds': model.ageSeconds,
+                          })
                         : model.stale
-                        ? 'الموقع قديم • الحركة متوقفة (${model.ageSeconds} ث)'
-                        : 'موقع تجريبي • لا يتم جمع موقع جهازك',
+                        ? tr('الموقع قديم • الحركة متوقفة ({seconds} ث)', {
+                            'seconds': model.ageSeconds,
+                          })
+                        : tr('موقع تجريبي • لا يتم جمع موقع جهازك'),
                     style: const TextStyle(fontWeight: FontWeight.bold),
                   ),
                   Wrap(
@@ -311,7 +321,9 @@ class _RiderDemoState extends State<RiderDemo> {
                           model.running ? Icons.pause : Icons.play_arrow,
                         ),
                         label: Text(
-                          model.running ? 'إيقاف الحركة' : 'تشغيل المحاكاة',
+                          model.running
+                              ? tr('إيقاف الحركة')
+                              : tr('تشغيل المحاكاة'),
                         ),
                       ),
                       OutlinedButton(
@@ -321,11 +333,13 @@ class _RiderDemoState extends State<RiderDemo> {
                           });
                           controller.move(point(model.position), 16);
                         },
-                        child: Text(follow ? 'إيقاف المتابعة' : 'تابع المندوب'),
+                        child: Text(
+                          follow ? tr('إيقاف المتابعة') : tr('تابع المندوب'),
+                        ),
                       ),
                       OutlinedButton(
                         onPressed: fit,
-                        child: const Text('كل المحطات'),
+                        child: Text(tr('كل المحطات')),
                       ),
                     ],
                   ),
@@ -335,12 +349,14 @@ class _RiderDemoState extends State<RiderDemo> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          const Text(
-                            'عرض طلب إضافي • DEMO-C',
-                            style: TextStyle(fontWeight: FontWeight.bold),
+                          Text(
+                            tr('عرض طلب إضافي • DEMO-C'),
+                            style: const TextStyle(fontWeight: FontWeight.bold),
                           ),
-                          const Text(
-                            'قبول محلي للتجربة فقط. فحص السعة والمسار والنقد الفعلي مسؤولية الخادم.',
+                          Text(
+                            tr(
+                              'قبول محلي للتجربة فقط. فحص السعة والمسار والنقد الفعلي مسؤولية الخادم.',
+                            ),
                           ),
                           FilledButton(
                             onPressed: model.canAccept
@@ -351,10 +367,12 @@ class _RiderDemoState extends State<RiderDemo> {
                                 : null,
                             child: Text(
                               model.accepted
-                                  ? 'تم القبول التجريبي وإضافة المحطات'
+                                  ? tr('تم القبول التجريبي وإضافة المحطات')
                                   : model.offerSeconds == 0
-                                  ? 'انتهى العرض • أعد التجربة'
-                                  : 'قبول صريح (${model.offerSeconds} ث)',
+                                  ? tr('انتهى العرض • أعد التجربة')
+                                  : tr('قبول صريح ({seconds} ث)', {
+                                      'seconds': model.offerSeconds,
+                                    }),
                             ),
                           ),
                         ],
@@ -362,7 +380,7 @@ class _RiderDemoState extends State<RiderDemo> {
                     ),
                   ),
                   ExpansionTile(
-                    title: const Text('محطات الرحلة'),
+                    title: Text(tr('محطات الرحلة')),
                     children: [
                       for (final stop in model.fixture['stops'] as List)
                         ListTile(
@@ -375,7 +393,7 @@ class _RiderDemoState extends State<RiderDemo> {
                           subtitle: Text(stop['order']),
                         ),
                       if (model.accepted)
-                        const ListTile(title: Text('استلام وتسليم • DEMO-C')),
+                        ListTile(title: Text(tr('استلام وتسليم • DEMO-C'))),
                     ],
                   ),
                   Wrap(
@@ -386,27 +404,29 @@ class _RiderDemoState extends State<RiderDemo> {
                         onPressed: model.toggleOffline,
                         child: Text(
                           model.offline
-                              ? 'استعادة الاتصال'
-                              : 'اختبار انقطاع الاتصال',
+                              ? tr('استعادة الاتصال')
+                              : tr('اختبار انقطاع الاتصال'),
                         ),
                       ),
                       OutlinedButton(
                         onPressed: model.toggleStale,
                         child: Text(
                           model.stale
-                              ? 'تحديث الموقع التجريبي'
-                              : 'اختبار موقع قديم',
+                              ? tr('تحديث الموقع التجريبي')
+                              : tr('اختبار موقع قديم'),
                         ),
                       ),
                       OutlinedButton(
                         onPressed: model.frozen ? null : model.freeze,
-                        child: const Text('محاكاة طلب إلغاء أ'),
+                        child: Text(tr('محاكاة طلب إلغاء أ')),
                       ),
                     ],
                   ),
-                  const Text(
-                    'لا سعر أو ETA حقيقي. الخط مسار مخترع داخل شبكة مخترعة، وليس ناتج مزوّد طرق. المتبقي هو خطوات محاكاة فقط.',
-                    style: TextStyle(fontSize: 12),
+                  Text(
+                    tr(
+                      'لا سعر أو ETA حقيقي. الخط مسار مخترع داخل شبكة مخترعة، وليس ناتج مزوّد طرق. المتبقي هو خطوات محاكاة فقط.',
+                    ),
+                    style: const TextStyle(fontSize: 12),
                   ),
                 ],
               ),

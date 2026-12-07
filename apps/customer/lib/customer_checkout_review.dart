@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:tayarak_api/l10n.dart';
 import 'package:tayarak_api/promotion_field.dart';
 import 'package:tayarak_api/substitutions_screen.dart';
 import 'package:tayarak_api/tayarak_api.dart';
@@ -110,7 +111,7 @@ class _CustomerCheckoutReviewState extends State<CustomerCheckoutReview> {
         choices.clear();
         agreed = false;
         receipt = null;
-        error = 'الرد ماوصلش. أكّد نفس الطلب تاني.';
+        error = tr('الرد ماوصلش. أكّد نفس الطلب تاني.');
       }
     } finally {
       if (alive(api, epoch, turn, quote)) {
@@ -176,11 +177,9 @@ class _CustomerCheckoutReviewState extends State<CustomerCheckoutReview> {
     final locked = busy || pending != null || receipt != null;
     final expired = widget.quote.expired;
     return Scaffold(
-      appBar: AppBar(title: const Text('الدفع وتأكيد الطلب')),
+      appBar: AppBar(title: Text(tr('الدفع وتأكيد الطلب'))),
       body: !current
-          ? const Center(
-              child: Text('الجلسة اتغيّرت. ارجع وسجّل دخولك من جديد.'),
-            )
+          ? Center(child: Text(tr('الجلسة اتغيّرت. ارجع وسجّل دخولك من جديد.')))
           : Center(
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 680),
@@ -193,11 +192,11 @@ class _CustomerCheckoutReviewState extends State<CustomerCheckoutReview> {
                         color: const Color(0xFFE60012),
                         borderRadius: BorderRadius.circular(24),
                       ),
-                      child: const Column(
+                      child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            'راجع وأكّد',
+                            tr('راجع وأكّد'),
                             style: TextStyle(
                               color: Colors.white,
                               fontSize: 23,
@@ -206,7 +205,9 @@ class _CustomerCheckoutReviewState extends State<CustomerCheckoutReview> {
                           ),
                           SizedBox(height: 8),
                           Text(
-                            'طلب تجريبي: المحلات والمندوب بيشوفوه في النظام، ومفيش فلوس أو بضاعة حقيقية.',
+                            tr(
+                              'طلب تجريبي: المحلات والمندوب بيشوفوه في النظام، ومفيش فلوس أو بضاعة حقيقية.',
+                            ),
                             style: TextStyle(color: Colors.white),
                           ),
                         ],
@@ -214,7 +215,7 @@ class _CustomerCheckoutReviewState extends State<CustomerCheckoutReview> {
                     ),
                     const SizedBox(height: 16),
                     if (busy) const LinearProgressIndicator(),
-                    if (busy && pending != null) const Text('بنسجّل طلبك…'),
+                    if (busy && pending != null) Text(tr('بنسجّل طلبك…')),
                     if (error != null)
                       Padding(
                         padding: const EdgeInsets.symmetric(vertical: 12),
@@ -227,12 +228,14 @@ class _CustomerCheckoutReviewState extends State<CustomerCheckoutReview> {
                         ),
                       ),
                     if (pending != null && !busy) ...[
-                      const Text(
-                        'الرد ماوصلش، وممكن الطلب اتسجّل. أكّد نفس الطلب تاني ومش هيتكرر. لو خرجت، بص على طلباتك الأول.',
+                      Text(
+                        tr(
+                          'الرد ماوصلش، وممكن الطلب اتسجّل. أكّد نفس الطلب تاني ومش هيتكرر. لو خرجت، بص على طلباتك الأول.',
+                        ),
                       ),
                       FilledButton(
                         onPressed: execute,
-                        child: const Text('أكّد نفس الطلب تاني'),
+                        child: Text(tr('أكّد نفس الطلب تاني')),
                       ),
                     ],
                     if (receipt case final done?) ...[
@@ -248,18 +251,23 @@ class _CustomerCheckoutReviewState extends State<CustomerCheckoutReview> {
                                 color: Color(0xFFE60012),
                                 size: 44,
                               ),
-                              const Text(
-                                'طلبك وصل للمحلات',
+                              Text(
+                                tr('طلبك وصل للمحلات'),
                                 style: TextStyle(
                                   fontSize: 24,
                                   fontWeight: FontWeight.bold,
                                 ),
                               ),
                               Text(
-                                '${done.vendorCount} محل • ${egp(done.totalPiasters)}',
+                                tr('{count} محل • {amount}', {
+                                  'count': done.vendorCount,
+                                  'amount': egp(done.totalPiasters),
+                                }),
                               ),
-                              const Text(
-                                'المحلات هتبدأ تجهّز، وإحنا بندوّر على مندوب. طلب تجريبي من غير فلوس حقيقية.',
+                              Text(
+                                tr(
+                                  'المحلات هتبدأ تجهّز، وإحنا بندوّر على مندوب. طلب تجريبي من غير فلوس حقيقية.',
+                                ),
                               ),
                             ],
                           ),
@@ -267,25 +275,33 @@ class _CustomerCheckoutReviewState extends State<CustomerCheckoutReview> {
                       ),
                       FilledButton(
                         onPressed: () => Navigator.of(context).pop(done),
-                        child: const Text('تابع طلبك'),
+                        child: Text(tr('تابع طلبك')),
                       ),
                     ],
                     if (review case final view?) ...[
                       Text(
-                        'التوصيل إلى: ${view.destination}',
+                        tr('التوصيل إلى: {destination}', {
+                          'destination': view.destination,
+                        }),
                         style: const TextStyle(fontWeight: FontWeight.bold),
                       ),
-                      Text('وسيلة التوصيل: ${view.quote.vehicle.label}'),
+                      Text(
+                        tr('وسيلة التوصيل: {vehicle}', {
+                          'vehicle': view.quote.vehicle.label,
+                        }),
+                      ),
                       const SizedBox(height: 12),
-                      const Text(
-                        'هتدفع لكل محل إزاي؟',
+                      Text(
+                        tr('هتدفع لكل محل إزاي؟'),
                         style: TextStyle(
                           fontSize: 22,
                           fontWeight: FontWeight.bold,
                         ),
                       ),
-                      const Text(
-                        'الأسهل: المندوب يدفع للمحل، وإنت تدفع له كاش لما توصلك البضاعة. رسوم التوصيل لوحدها.',
+                      Text(
+                        tr(
+                          'الأسهل: المندوب يدفع للمحل، وإنت تدفع له كاش لما توصلك البضاعة. رسوم التوصيل لوحدها.',
+                        ),
                       ),
                       for (final branch in view.branches)
                         Card(
@@ -304,7 +320,9 @@ class _CustomerCheckoutReviewState extends State<CustomerCheckoutReview> {
                                 if (branch.vendorName != branch.label)
                                   Text(branch.vendorName),
                                 Text(
-                                  'منتجات المحل: ${egp(branch.goodsPiasters)}',
+                                  tr('منتجات المحل: {amount}', {
+                                    'amount': egp(branch.goodsPiasters),
+                                  }),
                                 ),
                                 const SizedBox(height: 12),
                                 DropdownButtonFormField<CheckoutFundingMode>(
@@ -327,8 +345,8 @@ class _CustomerCheckoutReviewState extends State<CustomerCheckoutReview> {
                                         ),
                                       ),
                                   ],
-                                  decoration: const InputDecoration(
-                                    labelText: 'طريقة الدفع',
+                                  decoration: InputDecoration(
+                                    labelText: tr('طريقة الدفع'),
                                     border: OutlineInputBorder(),
                                   ),
                                   items: [
@@ -385,14 +403,21 @@ class _CustomerCheckoutReviewState extends State<CustomerCheckoutReview> {
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
                               Text(
-                                'المنتجات: ${egp(view.quote.goodsPiasters)}',
+                                tr('المنتجات: {amount}', {
+                                  'amount': egp(view.quote.goodsPiasters),
+                                }),
                               ),
                               Text(
-                                'التوصيل: ${egp(view.quote.deliveryPiasters)}',
+                                tr('التوصيل: {amount}', {
+                                  'amount': egp(view.quote.deliveryPiasters),
+                                }),
                               ),
                               if (promotion case final p?)
                                 Text(
-                                  'خصم الكود ${p.code}: − ${egp(p.discountPiasters)}',
+                                  tr('خصم الكود {code}: − {amount}', {
+                                    'code': p.code,
+                                    'amount': egp(p.discountPiasters),
+                                  }),
                                   key: const ValueKey('promotion-discount'),
                                   style: const TextStyle(
                                     color: Color(0xFF1B7F3B),
@@ -401,19 +426,30 @@ class _CustomerCheckoutReviewState extends State<CustomerCheckoutReview> {
                                 ),
                               const Divider(),
                               Text(
-                                'الإجمالي: ${egp(view.quote.totalPiasters - (promotion?.discountPiasters ?? 0))}',
+                                tr('الإجمالي: {amount}', {
+                                  'amount': egp(
+                                    view.quote.totalPiasters -
+                                        (promotion?.discountPiasters ?? 0),
+                                  ),
+                                }),
                                 style: const TextStyle(
                                   fontSize: 23,
                                   fontWeight: FontWeight.bold,
                                 ),
                               ),
-                              const Text(
-                                'رسوم التوصيل للمندوب، وتمن المنتجات للمحلات.',
+                              Text(
+                                tr(
+                                  'رسوم التوصيل للمندوب، وتمن المنتجات للمحلات.',
+                                ),
                               ),
                               Text(
                                 expired
-                                    ? 'انتهت صلاحية السعر. ارجع واحسب التوصيل تاني.'
-                                    : 'هنراجع السعر والكميات تاني وقت التأكيد.',
+                                    ? tr(
+                                        'انتهت صلاحية السعر. ارجع واحسب التوصيل تاني.',
+                                      )
+                                    : tr(
+                                        'هنراجع السعر والكميات تاني وقت التأكيد.',
+                                      ),
                               ),
                             ],
                           ),
@@ -435,8 +471,10 @@ class _CustomerCheckoutReviewState extends State<CustomerCheckoutReview> {
                             : (value) => setState(() {
                                 agreed = value == true;
                               }),
-                        title: const Text(
-                          'راجعت المبالغ وطريقة الدفع لكل محل، وعارف إن ده طلب تجريبي.',
+                        title: Text(
+                          tr(
+                            'راجعت المبالغ وطريقة الدفع لكل محل، وعارف إن ده طلب تجريبي.',
+                          ),
                         ),
                       ),
                       FilledButton.icon(
@@ -444,18 +482,18 @@ class _CustomerCheckoutReviewState extends State<CustomerCheckoutReview> {
                             ? null
                             : execute,
                         icon: const Icon(Icons.science_outlined),
-                        label: const Text('تأكيد الطلب التجريبي'),
+                        label: Text(tr('تأكيد الطلب التجريبي')),
                       ),
                     ],
                     if (receipt == null)
                       OutlinedButton(
                         onPressed: busy || pending != null ? null : refresh,
-                        child: const Text('تحديث'),
+                        child: Text(tr('تحديث')),
                       ),
                     const SizedBox(height: 12),
-                    const FilledButton(
+                    FilledButton(
                       onPressed: null,
-                      child: Text('الطلب والدفع الحقيقي لسه مقفولين'),
+                      child: Text(tr('الطلب والدفع الحقيقي لسه مقفولين')),
                     ),
                     const SizedBox(height: 24),
                   ],

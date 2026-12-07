@@ -12,6 +12,7 @@ import 'package:tayarak_api/support_screen.dart';
 import 'package:tayarak_api/live_screen.dart';
 import 'package:tayarak_api/session_store.dart';
 import 'package:tayarak_api/settlements_screen.dart';
+import 'package:tayarak_api/l10n.dart';
 import 'package:tayarak_api/ui.dart';
 
 import 'dart:async';
@@ -154,7 +155,7 @@ class _ConnectedRiderState extends State<ConnectedRider>
     } catch (_) {
       if (mounted) {
         setState(() {
-          error = 'تعذّر تحديث الرحلة. البيانات الظاهرة ممكن تكون قديمة.';
+          error = tr('تعذّر تحديث الرحلة. البيانات الظاهرة ممكن تكون قديمة.');
         });
       }
     } finally {
@@ -178,7 +179,7 @@ class _ConnectedRiderState extends State<ConnectedRider>
     }
     if (!api.authenticated || api.identity?.role != 'RIDER') {
       clearPrivate(sessionChanged: true);
-      throw const ApiException(401, 'سجّل الدخول بحساب المندوب الحالي.');
+      throw ApiException(401, tr('سجّل الدخول بحساب المندوب الحالي.'));
     }
     final revision = api.sessionRevision, actor = api.identity!.id;
     if (readerRevision != null && !currentReader) {
@@ -208,10 +209,7 @@ class _ConnectedRiderState extends State<ConnectedRider>
         api.identity?.id != actor ||
         api.sessionRevision != revision) {
       clearPrivate(sessionChanged: true);
-      throw const ApiException(
-        401,
-        'جلسة المندوب اتغيّرت. حدّث الرحلة من جديد.',
-      );
+      throw ApiException(401, tr('جلسة المندوب اتغيّرت. حدّث الرحلة من جديد.'));
     }
     if (mounted) {
       final moved = current != null && route != null && current.id != route!.id;
@@ -260,12 +258,12 @@ class _ConnectedRiderState extends State<ConnectedRider>
   }
 
   String routeState(String state) => switch (state) {
-    'NO_ROUTE' => 'مفيش رحلة مقبولة حاليًا',
-    'FROZEN' => 'المسار متوقف للمراجعة • متبدأش استلام جديد',
-    'STALE' => 'الموقع أو خطة المسار قديمة • محتاجة تحديث من الخدمة',
-    'DISABLED' => 'عرض خط الطرق لسه غير مفعّل',
-    'UNAVAILABLE' => 'مزوّد الطرق مش متاح • مفيش مسافة أو وقت تقديري بديل',
-    _ => 'خط الطرق من الخدمة • السعر الأصلي محفوظ',
+    'NO_ROUTE' => tr('مفيش رحلة مقبولة حاليًا'),
+    'FROZEN' => tr('المسار متوقف للمراجعة • متبدأش استلام جديد'),
+    'STALE' => tr('الموقع أو خطة المسار قديمة • محتاجة تحديث من الخدمة'),
+    'DISABLED' => tr('عرض خط الطرق لسه غير مفعّل'),
+    'UNAVAILABLE' => tr('مزوّد الطرق مش متاح • مفيش مسافة أو وقت تقديري بديل'),
+    _ => tr('خط الطرق من الخدمة • السعر الأصلي محفوظ'),
   };
   EdgeInsets responsiveBodyPadding(BuildContext context) {
     final width =
@@ -311,13 +309,14 @@ class _ConnectedRiderState extends State<ConnectedRider>
       appBar: AppBar(
         title: Text(
           !signedIn
-              ? 'طيارك • المندوب'
-              : const ['رحلتك', 'فلوسك', 'حسابك'][tab],
+              ? tr('طيارك • المندوب')
+              : [tr('رحلتك'), tr('فلوسك'), tr('حسابك')][tab],
         ),
         actions: [
+          const LanguageSwitch(),
           if (signedIn)
             IconButton(
-              tooltip: 'إشعارات الطلبات',
+              tooltip: tr('إشعارات الطلبات'),
               onPressed: busy ? null : openNotifications,
               icon: const Icon(Icons.notifications_outlined),
             )
@@ -327,7 +326,7 @@ class _ConnectedRiderState extends State<ConnectedRider>
                 context,
                 MaterialPageRoute<void>(builder: (_) => const RiderDemo()),
               ),
-              child: const Text('جرّب محاكاة'),
+              child: Text(tr('جرّب محاكاة')),
             ),
         ],
       ),
@@ -337,21 +336,24 @@ class _ConnectedRiderState extends State<ConnectedRider>
               onDestinationSelected: (value) => setState(() => tab = value),
               backgroundColor: Colors.white,
               indicatorColor: const Color(0xFFFFE1DC),
-              destinations: const [
+              destinations: [
                 NavigationDestination(
-                  icon: Icon(Icons.delivery_dining_outlined),
-                  selectedIcon: Icon(Icons.delivery_dining, color: tayarakRed),
-                  label: 'رحلتي',
+                  icon: const Icon(Icons.delivery_dining_outlined),
+                  selectedIcon: const Icon(
+                    Icons.delivery_dining,
+                    color: tayarakRed,
+                  ),
+                  label: tr('رحلتي'),
                 ),
                 NavigationDestination(
-                  icon: Icon(Icons.payments_outlined),
-                  selectedIcon: Icon(Icons.payments, color: tayarakRed),
-                  label: 'فلوسي',
+                  icon: const Icon(Icons.payments_outlined),
+                  selectedIcon: const Icon(Icons.payments, color: tayarakRed),
+                  label: tr('فلوسي'),
                 ),
                 NavigationDestination(
-                  icon: Icon(Icons.person_outline),
-                  selectedIcon: Icon(Icons.person, color: tayarakRed),
-                  label: 'حسابي',
+                  icon: const Icon(Icons.person_outline),
+                  selectedIcon: const Icon(Icons.person, color: tayarakRed),
+                  label: tr('حسابي'),
                 ),
               ],
             )
@@ -362,7 +364,7 @@ class _ConnectedRiderState extends State<ConnectedRider>
           padding: responsiveBodyPadding(context),
           children: [
             if (busy)
-              const LinearProgressIndicator(semanticsLabel: 'جاري التحديث'),
+              LinearProgressIndicator(semanticsLabel: tr('جاري التحديث')),
             if (error != null) Notice(error!),
             if (!signedIn)
               ...signIn()
@@ -380,33 +382,35 @@ class _ConnectedRiderState extends State<ConnectedRider>
 
   List<Widget> signIn() => [
     const SizedBox(height: 12),
-    const Text(
-      'أهلاً بيك يا كابتن',
-      style: TextStyle(fontSize: 25, fontWeight: FontWeight.w900),
+    Text(
+      tr('أهلاً بيك يا كابتن'),
+      style: const TextStyle(fontSize: 25, fontWeight: FontWeight.w900),
     ),
-    const Text(
-      'سجّل دخولك علشان تشوف رحلتك والعروض المتاحة.',
-      style: TextStyle(color: tayarakMuted),
+    Text(
+      tr('سجّل دخولك علشان تشوف رحلتك والعروض المتاحة.'),
+      style: const TextStyle(color: tayarakMuted),
     ),
     const SizedBox(height: 12),
     SignInCard(api: api, role: 'RIDER', onSignedIn: () => perform(read)),
-    const Text(
-      'الحساب بتجهزه الإدارة. التطبيق مش بيطلب موقع جهازك في المرحلة دي.',
-      style: TextStyle(fontSize: 13, color: tayarakMuted),
+    Text(
+      tr('الحساب بتجهزه الإدارة. التطبيق مش بيطلب موقع جهازك في المرحلة دي.'),
+      style: const TextStyle(fontSize: 13, color: tayarakMuted),
     ),
   ];
 
   List<Widget> journey() => [
     if (routeProblem != null)
       Notice(
-        'المسار ماتحدثش: $routeProblem العروض شغالة عادي.',
+        tr('المسار ماتحدثش: {problem} العروض شغالة عادي.', {
+          'problem': routeProblem,
+        }),
         tone: Tone.warning,
       ),
     summary(),
     RiderRatingTile(api: api),
     ?resumeSharing(),
     if (rider?.offers.isNotEmpty == true) ...[
-      heading('العروض المتاحة'),
+      heading(tr('العروض المتاحة')),
       ...rider!.offers.map(offerCard),
     ],
     if (route != null) ...trip(),
@@ -414,7 +418,9 @@ class _ConnectedRiderState extends State<ConnectedRider>
       Padding(
         padding: const EdgeInsets.symmetric(vertical: 14),
         child: Text(
-          rider!.online ? 'مفيش عروض متاحة دلوقتي.' : 'اتصل علشان تستقبل عروض.',
+          rider!.online
+              ? tr('مفيش عروض متاحة دلوقتي.')
+              : tr('اتصل علشان تستقبل عروض.'),
           textAlign: TextAlign.center,
           style: const TextStyle(color: tayarakMuted),
         ),
@@ -425,35 +431,35 @@ class _ConnectedRiderState extends State<ConnectedRider>
     ...legalLinks(),
     LinkTile(
       icon: Icons.local_atm_outlined,
-      title: 'الطلبات الحقيقية',
-      subtitle: 'ادفع للمحل، وحصّل من العميل، وشوف عمولتك',
+      title: tr('الطلبات الحقيقية'),
+      subtitle: tr('ادفع للمحل، وحصّل من العميل، وشوف عمولتك'),
       onTap: busy ? null : () => open(() => RiderLiveScreen(api: api)),
     ),
     LinkTile(
       icon: Icons.payments_outlined,
-      title: 'حسابي مع طيارك',
-      subtitle: 'نصيبك من التوصيل، العمولة، والكشوف',
+      title: tr('حسابي مع طيارك'),
+      subtitle: tr('نصيبك من التوصيل، العمولة، والكشوف'),
       onTap: busy ? null : () => open(() => SettlementsScreen(api: api)),
     ),
     LinkTile(
       icon: Icons.receipt_long_outlined,
-      title: 'فلوس بضاعة طلباتك',
-      subtitle: 'اللي دفعته للمحلات واستلمته من العملاء',
+      title: tr('فلوس بضاعة طلباتك'),
+      subtitle: tr('اللي دفعته للمحلات واستلمته من العملاء'),
       onTap: busy ? null : () => open(() => RiderFundingScreen(api: api)),
     ),
     LinkTile(
       icon: Icons.account_balance_wallet_outlined,
-      title: 'فلوس بضاعة راجعة لك من طيارك',
+      title: tr('فلوس بضاعة راجعة لك من طيارك'),
       onTap: busy
           ? null
           : () => open(() => BeneficiaryReceiptsScreen(api: api)),
     ),
-    const Padding(
-      padding: EdgeInsets.only(top: 16),
+    Padding(
+      padding: const EdgeInsets.only(top: 16),
       child: Text(
-        'نسخة تجريبية • التطبيق بيسجّل بس، ومش بيحوّل فلوس',
+        tr('نسخة تجريبية • التطبيق بيسجّل بس، ومش بيحوّل فلوس'),
         textAlign: TextAlign.center,
-        style: TextStyle(color: tayarakMuted, fontSize: 13),
+        style: const TextStyle(color: tayarakMuted, fontSize: 13),
       ),
     ),
   ];
@@ -462,13 +468,13 @@ class _ConnectedRiderState extends State<ConnectedRider>
     LinkTile(
       icon: Icons.manage_accounts_outlined,
       title: api.identity!.name,
-      subtitle: 'الاسم والموبايل وكلمة المرور',
+      subtitle: tr('الاسم والموبايل وكلمة المرور'),
       onTap: busy ? null : () => open(() => AccountScreen(api: api)),
     ),
     LinkTile(
       icon: Icons.support_agent,
-      title: 'المساعدة',
-      subtitle: 'اكتب لطيارك وتابع الرد',
+      title: tr('المساعدة'),
+      subtitle: tr('اكتب لطيارك وتابع الرد'),
       onTap: busy ? null : () => open(() => SupportScreen(api: api)),
     ),
     RiderPerformanceTile(
@@ -476,8 +482,8 @@ class _ConnectedRiderState extends State<ConnectedRider>
     ),
     LinkTile(
       icon: Icons.assignment_return_outlined,
-      title: 'مرتجعات معاك',
-      subtitle: 'بضاعة لازم ترجع للمحل بعد إلغاء الطلب',
+      title: tr('مرتجعات معاك'),
+      subtitle: tr('بضاعة لازم ترجع للمحل بعد إلغاء الطلب'),
       onTap: busy
           ? null
           : () => open(() => ReturnsScreen(api: api), reload: true),
@@ -485,7 +491,7 @@ class _ConnectedRiderState extends State<ConnectedRider>
     if (custody?.historyEnabled == true)
       LinkTile(
         icon: Icons.history,
-        title: 'استلامات سابقة',
+        title: tr('استلامات سابقة'),
         onTap: busy
             ? null
             : () => open(() => RiderCustodyScreen(api: api, historyOnly: true)),
@@ -505,7 +511,7 @@ class _ConnectedRiderState extends State<ConnectedRider>
               clearPrivate(sessionChanged: true);
             }),
       icon: const Icon(Icons.logout),
-      label: const Text('تسجيل الخروج'),
+      label: Text(tr('تسجيل الخروج')),
     ),
   ];
 
@@ -518,7 +524,7 @@ class _ConnectedRiderState extends State<ConnectedRider>
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(context, false),
-              child: const Text('رجوع'),
+              child: Text(tr('رجوع')),
             ),
             FilledButton(
               onPressed: () => Navigator.pop(context, true),
@@ -532,11 +538,13 @@ class _ConnectedRiderState extends State<ConnectedRider>
     if (!online) {
       final carrying = (rider?.activeOrders ?? 0) > 0;
       if (!await agree(
-        'تقفل استقبال العروض؟',
+        tr('تقفل استقبال العروض؟'),
         carrying
-            ? 'الطلبات اللي معاك هتفضل معاك لحد ما تسلّمها. مش هتجيلك عروض جديدة.'
-            : 'مش هتجيلك عروض لحد ما تتصل تاني.',
-        'قفل الاستقبال',
+            ? tr(
+                'الطلبات اللي معاك هتفضل معاك لحد ما تسلّمها. مش هتجيلك عروض جديدة.',
+              )
+            : tr('مش هتجيلك عروض لحد ما تتصل تاني.'),
+        tr('قفل الاستقبال'),
       )) {
         return;
       }
@@ -549,11 +557,11 @@ class _ConnectedRiderState extends State<ConnectedRider>
     if (!widget.simulatePosition) {
       // Prominent disclosure before Android's own permission prompt (Google Play policy).
       if (!await agree(
-        'نشارك موقعك وانت بتستقبل عروض؟',
-        'علشان نرشّحلك الطلبات القريبة ونحسب الطريق، طيارك هياخد موقع موبايلك الدقيق طول ما الاستقبال شغّال بس، '
-            'وهتشوف إشعار طول الوقت ده. أول ما تقفل الاستقبال أو تخرج من حسابك، بنبطّل ناخد الموقع. '
-            'مش بناخد موقعك وانت قافل الاستقبال، ولا بنبيعه لحد.',
-        'موافق، اتصل',
+        tr('نشارك موقعك وانت بتستقبل عروض؟'),
+        tr(
+          'علشان نرشّحلك الطلبات القريبة ونحسب الطريق، طيارك هياخد موقع موبايلك الدقيق طول ما الاستقبال شغّال بس، وهتشوف إشعار طول الوقت ده. أول ما تقفل الاستقبال أو تخرج من حسابك، بنبطّل ناخد الموقع. مش بناخد موقعك وانت قافل الاستقبال، ولا بنبيعه لحد.',
+        ),
+        tr('موافق، اتصل'),
       )) {
         return;
       }
@@ -563,7 +571,7 @@ class _ConnectedRiderState extends State<ConnectedRider>
         try {
           problem = await device.start();
         } on Object {
-          problem = 'مش قادرين نوصل لموقع الموبايل. جرّب تاني.';
+          problem = tr('مش قادرين نوصل لموقع الموبايل. جرّب تاني.');
         }
         if (problem != null) {
           // Never online on the service without a position from this phone.
@@ -575,9 +583,11 @@ class _ConnectedRiderState extends State<ConnectedRider>
       return;
     }
     if (!await agree(
-      'تستقبل عروض؟',
-      'علشان نرشّحلك الطلبات القريبة، التطبيق هيبعت موقع تجريبي ثابت، مش موقع موبايلك. بيقف أول ما تقفل الاستقبال.',
-      'موافق، اتصل',
+      tr('تستقبل عروض؟'),
+      tr(
+        'علشان نرشّحلك الطلبات القريبة، التطبيق هيبعت موقع تجريبي ثابت، مش موقع موبايلك. بيقف أول ما تقفل الاستقبال.',
+      ),
+      tr('موافق، اتصل'),
     )) {
       return;
     }
@@ -625,7 +635,7 @@ class _ConnectedRiderState extends State<ConnectedRider>
       return null;
     }
     return Notice(
-      'الاستقبال شغّال بس موقعك مش بيتبعت، فمش هتجيلك عروض.',
+      tr('الاستقبال شغّال بس موقعك مش بيتبعت، فمش هتجيلك عروض.'),
       tone: Tone.warning,
       action: TextButton(
         onPressed: busy
@@ -634,7 +644,7 @@ class _ConnectedRiderState extends State<ConnectedRider>
                 final problem = await device.start();
                 if (problem != null) throw ApiException(0, problem);
               }),
-        child: const Text('ابعت موقعي'),
+        child: Text(tr('ابعت موقعي')),
       ),
     );
   }
@@ -651,7 +661,7 @@ class _ConnectedRiderState extends State<ConnectedRider>
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Text(
-            'أهلاً ${api.identity!.name}',
+            tr('أهلاً {name}', {'name': api.identity!.name}),
             style: const TextStyle(
               color: Colors.white,
               fontSize: 21,
@@ -660,7 +670,9 @@ class _ConnectedRiderState extends State<ConnectedRider>
           ),
           if (rider != null) ...[
             Text(
-              count == 0 ? 'مفيش طلبات معاك' : 'طلبات معاك: $count',
+              count == 0
+                  ? tr('مفيش طلبات معاك')
+                  : tr('طلبات معاك: {count}', {'count': count}),
               style: const TextStyle(color: Color(0xFFE9E1EE)),
             ),
             const SizedBox(height: 8),
@@ -669,7 +681,7 @@ class _ConnectedRiderState extends State<ConnectedRider>
                 children: [
                   Expanded(
                     child: Text(
-                      online ? 'متصل وبتستقبل عروض' : 'مش متصل',
+                      online ? tr('متصل وبتستقبل عروض') : tr('مش متصل'),
                       style: TextStyle(
                         color: online
                             ? const Color(0xFF8BE3B4)
@@ -691,16 +703,16 @@ class _ConnectedRiderState extends State<ConnectedRider>
               ),
             ),
             if (rider!.status != 'ACTIVE')
-              const Text(
-                'الإدارة موقفة حسابك عن استقبال العروض. كلّمهم.',
-                style: TextStyle(color: tayarakGold),
+              Text(
+                tr('الإدارة موقفة حسابك عن استقبال العروض. كلّمهم.'),
+                style: const TextStyle(color: tayarakGold),
               ),
           ],
           const SizedBox(height: 10),
           FilledButton.icon(
             onPressed: busy ? null : () => perform(read),
             icon: const Icon(Icons.refresh),
-            label: const Text('تحديث الرحلة والعروض'),
+            label: Text(tr('تحديث الرحلة والعروض')),
           ),
         ],
       ),
@@ -745,8 +757,8 @@ class _ConnectedRiderState extends State<ConnectedRider>
               children: [
                 Text(
                   offer.shopCount > 1
-                      ? 'طلب من ${offer.shopCount} محلات'
-                      : 'عرض طلب جديد',
+                      ? tr('طلب من {count} محلات', {'count': offer.shopCount})
+                      : tr('عرض طلب جديد'),
                   style: const TextStyle(
                     fontSize: 17,
                     fontWeight: FontWeight.w800,
@@ -754,8 +766,10 @@ class _ConnectedRiderState extends State<ConnectedRider>
                 ),
                 StatusChip(
                   offer.remainingSeconds > 0
-                      ? 'متبقي ${offer.remainingSeconds} ثانية'
-                      : 'العرض انتهى • حدّث القائمة',
+                      ? tr('متبقي {seconds} ثانية', {
+                          'seconds': offer.remainingSeconds,
+                        })
+                      : tr('العرض انتهى • حدّث القائمة'),
                   tone: offer.remainingSeconds > 0
                       ? Tone.warning
                       : Tone.neutral,
@@ -769,31 +783,41 @@ class _ConnectedRiderState extends State<ConnectedRider>
                 children: [
                   fact(
                     Icons.payments_outlined,
-                    'نصيبك',
+                    tr('نصيبك'),
                     egp(offer.earningsPiasters),
                   ),
                   if (offer.routeMeters != null)
                     fact(
                       Icons.route_outlined,
-                      'من أول محل للعميل',
-                      '${(offer.routeMeters! / 1000).toStringAsFixed(1)} كم',
+                      tr('من أول محل للعميل'),
+                      tr('{km} كم', {
+                        'km': (offer.routeMeters! / 1000).toStringAsFixed(1),
+                      }),
                     ),
                   fact(
                     Icons.account_balance_wallet_outlined,
-                    'كاش تدفعه للمحلات',
-                    offer.cashPiasters == 0 ? 'مفيش' : egp(offer.cashPiasters),
+                    tr('كاش تدفعه للمحلات'),
+                    offer.cashPiasters == 0
+                        ? tr('مفيش')
+                        : egp(offer.cashPiasters),
                   ),
                 ],
               ),
               const SizedBox(height: 10),
               Text(
-                'هتستلم من: ${offer.shops.join('، ')}${offer.shopCount > offer.shops.length ? ' وغيرهم' : ''}',
+                offer.shopCount > offer.shops.length
+                    ? tr('هتستلم من: {shops} وغيرهم', {
+                        'shops': offer.shops.join(tr('، ')),
+                      })
+                    : tr('هتستلم من: {shops}', {
+                        'shops': offer.shops.join(tr('، ')),
+                      }),
               ),
             ],
             const SizedBox(height: 6),
-            const Text(
-              'عنوان العميل بيظهر بعد القبول.',
-              style: TextStyle(color: tayarakMuted, fontSize: 13.5),
+            Text(
+              tr('عنوان العميل بيظهر بعد القبول.'),
+              style: const TextStyle(color: tayarakMuted, fontSize: 13.5),
             ),
             const SizedBox(height: 12),
             FilledButton(
@@ -809,7 +833,7 @@ class _ConnectedRiderState extends State<ConnectedRider>
                       }
                       await read();
                     }),
-              child: const Text('قبول العرض'),
+              child: Text(tr('قبول العرض')),
             ),
             const SizedBox(height: 8),
             OutlinedButton(
@@ -823,7 +847,7 @@ class _ConnectedRiderState extends State<ConnectedRider>
                       );
                       await read();
                     }),
-              child: const Text('رفض العرض'),
+              child: Text(tr('رفض العرض')),
             ),
           ],
         ),
@@ -840,7 +864,7 @@ class _ConnectedRiderState extends State<ConnectedRider>
     final uri = Uri.parse('geo:$at?q=$at');
     if (!await launchUrl(uri, mode: LaunchMode.externalApplication) &&
         mounted) {
-      setState(() => error = 'مفيش تطبيق خرايط على الموبايل.');
+      setState(() => error = tr('مفيش تطبيق خرايط على الموبايل.'));
     }
   }
 
@@ -852,12 +876,12 @@ class _ConnectedRiderState extends State<ConnectedRider>
         EmptyState(
           icon: Icons.delivery_dining,
           title: routeState(route!.state),
-          message: 'لما تقبل عرض، محطاتك هتظهر هنا بالترتيب.',
+          message: tr('لما تقبل عرض، محطاتك هتظهر هنا بالترتيب.'),
         ),
         if (custody?.historyEnabled == true)
           LinkTile(
             icon: Icons.fact_check_outlined,
-            title: 'استلام البضاعة من المحل',
+            title: tr('استلام البضاعة من المحل'),
             onTap: busy
                 ? null
                 : () => open(() => RiderCustodyScreen(api: api), reload: true),
@@ -866,7 +890,7 @@ class _ConnectedRiderState extends State<ConnectedRider>
     }
     final pickup = next.kind == 'PICKUP';
     return [
-      heading('الخطوة الجاية'),
+      heading(tr('الخطوة الجاية')),
       Card(
         child: Padding(
           padding: const EdgeInsets.all(16),
@@ -890,8 +914,10 @@ class _ConnectedRiderState extends State<ConnectedRider>
                       children: [
                         Text(
                           pickup
-                              ? 'استلم من ${next.title ?? 'المحل'}'
-                              : 'سلّم للعميل',
+                              ? tr('استلم من {shop}', {
+                                  'shop': next.title ?? tr('المحل'),
+                                })
+                              : tr('سلّم للعميل'),
                           style: const TextStyle(
                             fontSize: 18,
                             fontWeight: FontWeight.w900,
@@ -900,10 +926,14 @@ class _ConnectedRiderState extends State<ConnectedRider>
                         if (next.address?.isNotEmpty == true)
                           Text(next.address!),
                         Text(switch (stops.length) {
-                          1 => 'دي آخر محطة في الرحلة',
-                          2 => 'باقي محطتين في الرحلة',
-                          <= 10 => 'باقي ${stops.length} محطات في الرحلة',
-                          _ => 'باقي ${stops.length} محطة في الرحلة',
+                          1 => tr('دي آخر محطة في الرحلة'),
+                          2 => tr('باقي محطتين في الرحلة'),
+                          <= 10 => tr('باقي {count} محطات في الرحلة', {
+                            'count': stops.length,
+                          }),
+                          _ => tr('باقي {count} محطة في الرحلة', {
+                            'count': stops.length,
+                          }),
                         }, style: const TextStyle(color: tayarakMuted)),
                       ],
                     ),
@@ -915,7 +945,7 @@ class _ConnectedRiderState extends State<ConnectedRider>
                 OutlinedButton.icon(
                   onPressed: () => openInMaps(next.point, next.title),
                   icon: const Icon(Icons.directions_outlined),
-                  label: const Text('افتح الطريق في تطبيق الخرايط'),
+                  label: Text(tr('افتح الطريق في تطبيق الخرايط')),
                 ),
               if (!pickup)
                 DeliveryEntry(
@@ -936,7 +966,7 @@ class _ConnectedRiderState extends State<ConnectedRider>
                           reload: true,
                         ),
                   icon: const Icon(Icons.payments_outlined),
-                  label: const Text('دفع تمن البضاعة للمحل'),
+                  label: Text(tr('دفع تمن البضاعة للمحل')),
                 ),
                 const SizedBox(height: 8),
               ],
@@ -953,12 +983,15 @@ class _ConnectedRiderState extends State<ConnectedRider>
             : Tone.info,
       ),
       if (route!.sandbox)
-        const Text(
-          'طلبات تجريبية',
-          style: TextStyle(color: tayarakDeepRed, fontWeight: FontWeight.w700),
+        Text(
+          tr('طلبات تجريبية'),
+          style: const TextStyle(
+            color: tayarakDeepRed,
+            fontWeight: FontWeight.w700,
+          ),
         ),
       if (error != null && route!.id != null)
-        const Text('آخر بيانات محفوظة • ممكن تكون قديمة'),
+        Text(tr('آخر بيانات محفوظة • ممكن تكون قديمة')),
       const SizedBox(height: 12),
       SizedBox(
         key: mapKey,
@@ -1014,8 +1047,8 @@ class _ConnectedRiderState extends State<ConnectedRider>
                         height: 40,
                         child: Tooltip(
                           message: entry.value.kind == 'PICKUP'
-                              ? 'استلام ${entry.key + 1}'
-                              : 'تسليم ${entry.key + 1}',
+                              ? tr('استلام {number}', {'number': entry.key + 1})
+                              : tr('تسليم {number}', {'number': entry.key + 1}),
                           child: CircleAvatar(
                             backgroundColor: entry.value.kind == 'PICKUP'
                                 ? const Color(0xFFFFC845)
@@ -1047,14 +1080,14 @@ class _ConnectedRiderState extends State<ConnectedRider>
                   ],
                 ),
                 if (!basemapEnabled)
-                  const Positioned(
+                  Positioned(
                     left: 8,
                     bottom: 8,
                     right: 8,
                     child: Text(
-                      'الخريطة من غير شوارع لحد ما خادم الخرايط يتفعّل',
+                      tr('الخريطة من غير شوارع لحد ما خادم الخرايط يتفعّل'),
                       textAlign: TextAlign.center,
-                      style: TextStyle(
+                      style: const TextStyle(
                         fontSize: 11,
                         backgroundColor: Colors.white,
                       ),
@@ -1073,12 +1106,12 @@ class _ConnectedRiderState extends State<ConnectedRider>
           OutlinedButton.icon(
             onPressed: fit,
             icon: const Icon(Icons.zoom_out_map),
-            label: const Text('كل محطات المسار'),
+            label: Text(tr('كل محطات المسار')),
           ),
           OutlinedButton.icon(
             onPressed: () => setState(() => panMap = !panMap),
             icon: Icon(panMap ? Icons.lock_outline : Icons.open_with),
-            label: Text(panMap ? 'تثبيت الخريطة' : 'تحريك الخريطة'),
+            label: Text(panMap ? tr('تثبيت الخريطة') : tr('تحريك الخريطة')),
           ),
         ],
       ),
@@ -1086,11 +1119,14 @@ class _ConnectedRiderState extends State<ConnectedRider>
         Padding(
           padding: const EdgeInsets.only(top: 8),
           child: Text(
-            'مسافة الطريق: ${route!.roadMeters} متر • زمن الحركة فقط: ${route!.roadSeconds} ثانية، من غير انتظار المحلات.',
+            tr(
+              'مسافة الطريق: {meters} متر • زمن الحركة فقط: {seconds} ثانية، من غير انتظار المحلات.',
+              {'meters': route!.roadMeters, 'seconds': route!.roadSeconds},
+            ),
           ),
         ),
-      if (route!.mockGeometry) const Text('الخط تقريبي، مش طريق حقيقي'),
-      heading('محطات الرحلة'),
+      if (route!.mockGeometry) Text(tr('الخط تقريبي، مش طريق حقيقي')),
+      heading(tr('محطات الرحلة')),
       Card(
         child: Column(
           children: [
@@ -1107,12 +1143,17 @@ class _ConnectedRiderState extends State<ConnectedRider>
                   child: Text('${index + 1}'),
                 ),
                 title: Text(
-                  '${stop.kind == 'PICKUP' ? 'استلام' : 'تسليم'} • ${stop.title ?? 'محطة ${index + 1}'}',
+                  tr('{kind} • {title}', {
+                    'kind': stop.kind == 'PICKUP' ? tr('استلام') : tr('تسليم'),
+                    'title':
+                        stop.title ??
+                        tr('محطة {number}', {'number': index + 1}),
+                  }),
                 ),
                 subtitle: Text(
                   [
                     if (stop.address?.isNotEmpty == true) stop.address!,
-                    'طلب رقم ${orderCode(stop.orderId)}',
+                    tr('طلب رقم {code}', {'code': orderCode(stop.orderId)}),
                   ].join('\n'),
                 ),
                 trailing: Icon(
@@ -1129,19 +1170,23 @@ class _ConnectedRiderState extends State<ConnectedRider>
         for (final id in stops.map((stop) => stop.orderId).toSet()) ...[
           LinkTile(
             icon: Icons.chat_bubble_outline,
-            title: 'محادثة العميل • طلب ${orderCode(id)}',
+            title: tr('محادثة العميل • طلب {code}', {'code': orderCode(id)}),
             onTap: () => open(
               () => ChatScreen(
                 api: api,
                 orderId: id,
                 channel: 'rider',
-                title: 'محادثة العميل • طلب ${orderCode(id)}',
+                title: tr('محادثة العميل • طلب {code}', {
+                  'code': orderCode(id),
+                }),
               ),
             ),
           ),
           LinkTile(
             icon: Icons.support_agent,
-            title: 'مشكلة في طلب ${orderCode(id)}؟ كلّم طيارك',
+            title: tr('مشكلة في طلب {code}؟ كلّم طيارك', {
+              'code': orderCode(id),
+            }),
             onTap: () =>
                 open(() => SupportRequestScreen(api: api, orderId: id)),
           ),
@@ -1161,6 +1206,6 @@ class _ConnectedRiderState extends State<ConnectedRider>
             reload: true,
           ),
     icon: const Icon(Icons.fact_check_outlined),
-    label: const Text('استلام البضاعة من المحل'),
+    label: Text(tr('استلام البضاعة من المحل')),
   );
 }

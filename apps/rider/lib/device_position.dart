@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:geolocator/geolocator.dart';
+import 'package:tayarak_api/l10n.dart';
 
 /// The Rider's real position (roadmap F4c), only while they are online and only after they agreed.
 ///
@@ -22,12 +23,12 @@ class DevicePosition {
 
   /// Asks Android for precise location while the app is in use. Returns a message to show when it cannot start.
   Future<String?> start() async {
-    if (!supported) return 'تحديد الموقع متاح على أندرويد بس.';
+    if (!supported) return tr('تحديد الموقع متاح على أندرويد بس.');
     if (!await Geolocator.isLocationServiceEnabled().timeout(
       const Duration(seconds: 15),
       onTimeout: () => false,
     )) {
-      return 'شغّل الـ GPS من إعدادات الموبايل الأول.';
+      return tr('شغّل الـ GPS من إعدادات الموبايل الأول.');
     }
     var permission = await Geolocator.checkPermission();
     if (permission == LocationPermission.denied) {
@@ -36,17 +37,19 @@ class DevicePosition {
     if (permission == LocationPermission.denied ||
         permission == LocationPermission.deniedForever ||
         permission == LocationPermission.unableToDetermine) {
-      return 'من غير إذن الموقع مش هتجيلك عروض. تقدر تديه من إعدادات التطبيق.';
+      return tr(
+        'من غير إذن الموقع مش هتجيلك عروض. تقدر تديه من إعدادات التطبيق.',
+      );
     }
     await stop();
     final settings = AndroidSettings(
       accuracy: LocationAccuracy.high,
       distanceFilter: 25,
       intervalDuration: const Duration(seconds: 15),
-      foregroundNotificationConfig: const ForegroundNotificationConfig(
-        notificationTitle: 'طيارك المندوب • بتستقبل عروض',
-        notificationText: 'بنشارك موقعك لحد ما تقفل الاستقبال.',
-        notificationChannelName: 'مشاركة الموقع',
+      foregroundNotificationConfig: ForegroundNotificationConfig(
+        notificationTitle: tr('طيارك المندوب • بتستقبل عروض'),
+        notificationText: tr('بنشارك موقعك لحد ما تقفل الاستقبال.'),
+        notificationChannelName: tr('مشاركة الموقع'),
         enableWakeLock: false,
         setOngoing: true,
       ),

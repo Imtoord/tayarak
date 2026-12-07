@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:tayarak_api/l10n.dart';
 import 'package:tayarak_api/ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -16,7 +17,7 @@ List<Widget> legalLinks() {
         launchUrl(base.resolve(path), mode: LaunchMode.externalApplication),
   );
   return [
-    link(Icons.privacy_tip_outlined, 'سياسة الخصوصية', 'privacy'),
-    link(Icons.gavel_outlined, 'الشروط', 'terms'),
+    link(Icons.privacy_tip_outlined, tr('سياسة الخصوصية'), 'privacy'),
+    link(Icons.gavel_outlined, tr('الشروط'), 'terms'),
   ];
 }

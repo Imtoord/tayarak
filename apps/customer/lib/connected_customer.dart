@@ -16,6 +16,7 @@ import 'package:tayarak_api/referral_screen.dart';
 import 'package:tayarak_api/support_screen.dart';
 import 'package:tayarak_api/ui.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:tayarak_api/l10n.dart';
 import 'package:tayarak_api/live_screen.dart';
 
 import 'legal_links.dart';
@@ -23,28 +24,28 @@ import 'legal_links.dart';
 import 'package:tayarak_api/tayarak_api.dart';
 
 String statusLabel(String status) =>
-    const {
-      'DRAFT': 'مسودة',
-      'PENDING_CONFIRMATION': 'بانتظار تأكيد المحلات',
-      'CONFIRMED': 'الطلب اتأكد',
-      'PICKING_UP': 'جاري الاستلام من المحلات',
-      'OUT_FOR_DELIVERY': 'في الطريق ليك',
-      'DELIVERED': 'تم التسليم',
-      'CANCELLATION_REQUESTED': 'طلب الإلغاء قيد المتابعة',
-      'CANCELLED': 'تم الإلغاء',
-      'DISPUTED': 'قيد حل نزاع',
-      'REQUESTED': 'اتسجل الطلب',
-      'PROCESSING': 'قيد المراجعة',
-      'RESOLVED': 'تمت المراجعة',
-      'PENDING': 'بانتظار المحل',
-      'ACCEPTED': 'المحل وافق',
-      'PREPARING': 'جاري التجهيز',
-      'READY': 'جاهز للاستلام',
-      'PICKED_UP': 'تم الاستلام',
-      'RETURN_REQUESTED': 'طلب إرجاع',
-      'RETURNED': 'تم إرجاع المنتجات',
+    {
+      'DRAFT': tr('مسودة'),
+      'PENDING_CONFIRMATION': tr('بانتظار تأكيد المحلات'),
+      'CONFIRMED': tr('الطلب اتأكد'),
+      'PICKING_UP': tr('جاري الاستلام من المحلات'),
+      'OUT_FOR_DELIVERY': tr('في الطريق ليك'),
+      'DELIVERED': tr('تم التسليم'),
+      'CANCELLATION_REQUESTED': tr('طلب الإلغاء قيد المتابعة'),
+      'CANCELLED': tr('تم الإلغاء'),
+      'DISPUTED': tr('قيد حل نزاع'),
+      'REQUESTED': tr('اتسجل الطلب'),
+      'PROCESSING': tr('قيد المراجعة'),
+      'RESOLVED': tr('تمت المراجعة'),
+      'PENDING': tr('بانتظار المحل'),
+      'ACCEPTED': tr('المحل وافق'),
+      'PREPARING': tr('جاري التجهيز'),
+      'READY': tr('جاهز للاستلام'),
+      'PICKED_UP': tr('تم الاستلام'),
+      'RETURN_REQUESTED': tr('طلب إرجاع'),
+      'RETURNED': tr('تم إرجاع المنتجات'),
     }[status] ??
-    'الحالة محتاجة تحديث';
+    tr('الحالة محتاجة تحديث');
 
 Tone statusTone(String status) => switch (status) {
   'DELIVERED' || 'RETURNED' || 'RESOLVED' => Tone.success,
@@ -87,7 +88,7 @@ Widget cartButton(
   TayarakApi api, {
   VoidCallback? onReturn,
 }) => IconButton(
-  tooltip: 'السلة',
+  tooltip: tr('السلة'),
   icon: const Icon(Icons.shopping_bag_outlined),
   onPressed: () async {
     await Navigator.push(
@@ -135,7 +136,7 @@ mixin ApiWork<T extends StatefulWidget> on State<T> {
     } catch (_) {
       if (mounted) {
         setState(() {
-          error = 'حصلت مشكلة. حدّث البيانات وجرب تاني.';
+          error = tr('حصلت مشكلة. حدّث البيانات وجرب تاني.');
         });
       }
     } finally {
@@ -149,7 +150,7 @@ mixin ApiWork<T extends StatefulWidget> on State<T> {
 
   Widget stateNotice() => Column(
     children: [
-      if (busy) const LinearProgressIndicator(semanticsLabel: 'جاري التحديث'),
+      if (busy) LinearProgressIndicator(semanticsLabel: tr('جاري التحديث')),
       if (error != null) Notice(error!),
     ],
   );
@@ -180,16 +181,23 @@ class _CustomerAccountState extends State<CustomerAccount> with ApiWork {
       24 + MediaQuery.paddingOf(context).bottom,
     ),
     children: [
-      Text(
-        widget.api.authenticated
-            ? 'أهلاً ${widget.api.identity!.name}'
-            : 'أهلاً بيك في طيارك',
-        style: const TextStyle(fontSize: 25, fontWeight: FontWeight.w900),
+      Row(
+        children: [
+          Expanded(
+            child: Text(
+              widget.api.authenticated
+                  ? tr('أهلاً {name}', {'name': widget.api.identity!.name})
+                  : tr('أهلاً بيك في طيارك'),
+              style: const TextStyle(fontSize: 25, fontWeight: FontWeight.w900),
+            ),
+          ),
+          const LanguageSwitch(),
+        ],
       ),
       Text(
         widget.api.authenticated
-            ? 'طلباتك ومحلاتك وبلاغاتك في مكان واحد.'
-            : 'سجّل دخولك علشان تتصفح المحلات وتتابع طلباتك.',
+            ? tr('طلباتك ومحلاتك وبلاغاتك في مكان واحد.')
+            : tr('سجّل دخولك علشان تتصفح المحلات وتتابع طلباتك.'),
         style: const TextStyle(color: tayarakMuted),
       ),
       stateNotice(),
@@ -203,8 +211,8 @@ class _CustomerAccountState extends State<CustomerAccount> with ApiWork {
         const SizedBox(height: 10),
         LinkTile(
           icon: Icons.storefront_outlined,
-          title: 'المحلات والسلة',
-          subtitle: 'اطلب من أكتر من محل في مرة واحدة',
+          title: tr('المحلات والسلة'),
+          subtitle: tr('اطلب من أكتر من محل في مرة واحدة'),
           onTap: () => Navigator.push(
             context,
             MaterialPageRoute<void>(
@@ -218,8 +226,8 @@ class _CustomerAccountState extends State<CustomerAccount> with ApiWork {
         ...legalLinks(),
         LinkTile(
           icon: Icons.payments_outlined,
-          title: 'طلباتي بالدفع عند الاستلام',
-          subtitle: 'هتدفع كام، وفين الطلب، وتأكيد الاستلام',
+          title: tr('طلباتي بالدفع عند الاستلام'),
+          subtitle: tr('هتدفع كام، وفين الطلب، وتأكيد الاستلام'),
           onTap: () => Navigator.push(
             context,
             MaterialPageRoute<void>(
@@ -229,8 +237,8 @@ class _CustomerAccountState extends State<CustomerAccount> with ApiWork {
         ),
         LinkTile(
           icon: Icons.favorite_border_rounded,
-          title: 'المفضلة',
-          subtitle: 'المنتجات والمحلات اللي حفظتها',
+          title: tr('المفضلة'),
+          subtitle: tr('المنتجات والمحلات اللي حفظتها'),
           onTap: () => Navigator.push(
             context,
             MaterialPageRoute<void>(
@@ -252,7 +260,7 @@ class _CustomerAccountState extends State<CustomerAccount> with ApiWork {
         ),
         LinkTile(
           icon: Icons.receipt_long_outlined,
-          title: 'طلباتي وحالة الإلغاء',
+          title: tr('طلباتي وحالة الإلغاء'),
           onTap: () => Navigator.push(
             context,
             MaterialPageRoute<void>(
@@ -262,8 +270,8 @@ class _CustomerAccountState extends State<CustomerAccount> with ApiWork {
         ),
         LinkTile(
           icon: Icons.assignment_return_outlined,
-          title: 'المرتجعات والبلاغات',
-          subtitle: 'تابع رد المحل والإدارة',
+          title: tr('المرتجعات والبلاغات'),
+          subtitle: tr('تابع رد المحل والإدارة'),
           onTap: () => Navigator.push(
             context,
             MaterialPageRoute<void>(
@@ -273,8 +281,8 @@ class _CustomerAccountState extends State<CustomerAccount> with ApiWork {
         ),
         LinkTile(
           icon: Icons.card_giftcard_outlined,
-          title: 'ادعي صحابك',
-          subtitle: 'كودك، وكود صاحبك قبل أول طلب',
+          title: tr('ادعي صحابك'),
+          subtitle: tr('كودك، وكود صاحبك قبل أول طلب'),
           onTap: () => Navigator.push(
             context,
             MaterialPageRoute<void>(
@@ -284,8 +292,8 @@ class _CustomerAccountState extends State<CustomerAccount> with ApiWork {
         ),
         LinkTile(
           icon: Icons.account_balance_wallet_outlined,
-          title: 'رصيدي',
-          subtitle: 'رصيد الخصم من الدعوات وصلاحيته',
+          title: tr('رصيدي'),
+          subtitle: tr('رصيد الخصم من الدعوات وصلاحيته'),
           onTap: () => Navigator.push(
             context,
             MaterialPageRoute<void>(
@@ -295,8 +303,8 @@ class _CustomerAccountState extends State<CustomerAccount> with ApiWork {
         ),
         LinkTile(
           icon: Icons.support_agent,
-          title: 'المساعدة',
-          subtitle: 'اكتب لطيارك وتابع الرد',
+          title: tr('المساعدة'),
+          subtitle: tr('اكتب لطيارك وتابع الرد'),
           onTap: () => Navigator.push(
             context,
             MaterialPageRoute<void>(
@@ -306,12 +314,12 @@ class _CustomerAccountState extends State<CustomerAccount> with ApiWork {
         ),
         LinkTile(
           icon: Icons.notifications_outlined,
-          title: 'إشعارات الطلبات',
+          title: tr('إشعارات الطلبات'),
           onTap: () => openNotifications(context, widget.api),
         ),
         LinkTile(
           icon: Icons.place_outlined,
-          title: 'عناويني',
+          title: tr('عناويني'),
           onTap: () => Navigator.push(
             context,
             MaterialPageRoute<void>(
@@ -321,8 +329,8 @@ class _CustomerAccountState extends State<CustomerAccount> with ApiWork {
         ),
         LinkTile(
           icon: Icons.manage_accounts_outlined,
-          title: 'بيانات حسابي',
-          subtitle: 'الاسم والموبايل وكلمة المرور',
+          title: tr('بيانات حسابي'),
+          subtitle: tr('الاسم والموبايل وكلمة المرور'),
           onTap: () async {
             await Navigator.push(
               context,
@@ -342,13 +350,13 @@ class _CustomerAccountState extends State<CustomerAccount> with ApiWork {
                   widget.onSignedOut?.call();
                 }),
           icon: const Icon(Icons.logout),
-          label: const Text('تسجيل الخروج'),
+          label: Text(tr('تسجيل الخروج')),
         ),
       ],
-      const Padding(
+      Padding(
         padding: EdgeInsets.only(top: 16),
         child: Text(
-          'نسخة تجريبية • الشراء والدفع الحقيقي غير مفعّلين',
+          tr('نسخة تجريبية • الشراء والدفع الحقيقي غير مفعّلين'),
           textAlign: TextAlign.center,
           style: TextStyle(color: tayarakMuted, fontSize: 13),
         ),
@@ -360,13 +368,13 @@ class _CustomerAccountState extends State<CustomerAccount> with ApiWork {
 Widget sessionLost(BuildContext context, {VoidCallback? onSignIn}) => Center(
   child: EmptyState(
     icon: Icons.lock_outline,
-    title: 'الجلسة انتهت',
-    message: 'ارجع لحسابك وسجّل دخولك من جديد.',
+    title: tr('الجلسة انتهت'),
+    message: tr('ارجع لحسابك وسجّل دخولك من جديد.'),
     action: OutlinedButton(
       onPressed:
           onSignIn ??
           () => Navigator.popUntil(context, (route) => route.isFirst),
-      child: const Text('الرجوع للحساب'),
+      child: Text(tr('الرجوع للحساب')),
     ),
   ),
 );
@@ -431,18 +439,20 @@ class _CustomerMarketState extends State<CustomerMarket> with ApiWork {
       final agreed = await showDialog<bool>(
         context: context,
         builder: (context) => AlertDialog(
-          title: const Text('نفضّي السلة؟'),
-          content: const Text(
-            'محلات السلة الحالية مش بتوصل للمنطقة الجديدة، فلازم تبدأ سلة جديدة.',
+          title: Text(tr('نفضّي السلة؟')),
+          content: Text(
+            tr(
+              'محلات السلة الحالية مش بتوصل للمنطقة الجديدة، فلازم تبدأ سلة جديدة.',
+            ),
           ),
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(context, false),
-              child: const Text('أفضل في منطقتي'),
+              child: Text(tr('أفضل في منطقتي')),
             ),
             FilledButton(
               onPressed: () => Navigator.pop(context, true),
-              child: const Text('فضّي السلة وغيّر'),
+              child: Text(tr('فضّي السلة وغيّر')),
             ),
           ],
         ),
@@ -481,7 +491,7 @@ class _CustomerMarketState extends State<CustomerMarket> with ApiWork {
         : branches.where((b) => b.category == category).toList();
     return Scaffold(
       appBar: AppBar(
-        title: const Text('محلات طيارك'),
+        title: Text(tr('محلات طيارك')),
         actions: [cartButton(context, widget.api)],
       ),
       body: !widget.api.authenticated
@@ -493,8 +503,8 @@ class _CustomerMarketState extends State<CustomerMarket> with ApiWork {
                   key: ValueKey('$regionId-$busy-$regionPick'),
                   initialValue: regionId,
                   isExpanded: true,
-                  decoration: const InputDecoration(
-                    labelText: 'منطقة الخدمة',
+                  decoration: InputDecoration(
+                    labelText: tr('منطقة الخدمة'),
                     prefixIcon: Icon(Icons.location_on, color: tayarakRed),
                   ),
                   items: regions
@@ -517,12 +527,12 @@ class _CustomerMarketState extends State<CustomerMarket> with ApiWork {
                   Wrap(
                     spacing: 8,
                     children: [
-                      for (final option in const [
-                        (null, 'الكل'),
-                        ('RESTAURANT', 'مطاعم'),
-                        ('GROCERY', 'بقالة'),
-                        ('BAKERY', 'مخابز'),
-                        ('OTHER', 'متنوع'),
+                      for (final option in [
+                        (null, tr('الكل')),
+                        ('RESTAURANT', tr('مطاعم')),
+                        ('GROCERY', tr('بقالة')),
+                        ('BAKERY', tr('مخابز')),
+                        ('OTHER', tr('متنوع')),
                       ])
                         ChoiceChip(
                           label: Text(option.$2),
@@ -535,24 +545,24 @@ class _CustomerMarketState extends State<CustomerMarket> with ApiWork {
                 if (regions.isEmpty && !busy)
                   EmptyState(
                     icon: Icons.location_off_outlined,
-                    title: 'لسه مفيش مناطق خدمة متاحة للحساب.',
+                    title: tr('لسه مفيش مناطق خدمة متاحة للحساب.'),
                     action: OutlinedButton(
                       onPressed: load,
-                      child: const Text('إعادة المحاولة'),
+                      child: Text(tr('إعادة المحاولة')),
                     ),
                   )
                 else if (regionId == null && !busy)
-                  const EmptyState(
+                  EmptyState(
                     icon: Icons.map_outlined,
-                    title: 'اختار منطقتك الأول',
-                    message: 'هنعرضلك المحلات اللي بتوصل لحد عندك.',
+                    title: tr('اختار منطقتك الأول'),
+                    message: tr('هنعرضلك المحلات اللي بتوصل لحد عندك.'),
                   )
                 else if (shown.isEmpty && !busy)
                   EmptyState(
                     icon: Icons.storefront_outlined,
                     title: branches.isEmpty
-                        ? 'لسه مفيش محلات بمنتجات متاحة في المنطقة دي.'
-                        : 'مفيش محلات في القسم ده',
+                        ? tr('لسه مفيش محلات بمنتجات متاحة في المنطقة دي.')
+                        : tr('مفيش محلات في القسم ده'),
                   ),
                 for (final branch in shown)
                   LinkTile(
@@ -584,7 +594,7 @@ class _CustomerMarketState extends State<CustomerMarket> with ApiWork {
                               });
                             }
                           }),
-                    child: const Text('محلات أكتر'),
+                    child: Text(tr('محلات أكتر')),
                   ),
               ],
             ),
@@ -652,9 +662,9 @@ class _CustomerProductsState extends State<CustomerProducts> with ApiWork {
     final existing = fresh.lines.where((line) => line.id == product.id);
     final qty = existing.isEmpty ? 1 : existing.first.qty + 1;
     if (existing.isNotEmpty && existing.first.priceChanged) {
-      throw const ApiException(
+      throw ApiException(
         409,
-        'السعر اتغيّر. افتح السلة وراجع السعر الجديد الأول.',
+        tr('السعر اتغيّر. افتح السلة وراجع السعر الجديد الأول.'),
       );
     }
     await send(product, (
@@ -688,7 +698,11 @@ class _CustomerProductsState extends State<CustomerProducts> with ApiWork {
       });
       ScaffoldMessenger.of(context)
         ..hideCurrentSnackBar()
-        ..showSnackBar(SnackBar(content: Text('اتضاف ${product.name} للسلة')));
+        ..showSnackBar(
+          SnackBar(
+            content: Text(tr('اتضاف {name} للسلة', {'name': product.name})),
+          ),
+        );
     }
   }
 
@@ -722,7 +736,7 @@ class _CustomerProductsState extends State<CustomerProducts> with ApiWork {
               style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w900),
             ),
             Text(
-              'من ${widget.branch.vendorName}',
+              tr('من {vendorName}', {'vendorName': widget.branch.vendorName}),
               style: const TextStyle(color: tayarakMuted),
             ),
             const SizedBox(height: 4),
@@ -744,7 +758,9 @@ class _CustomerProductsState extends State<CustomerProducts> with ApiWork {
                     },
               icon: const Icon(Icons.add_shopping_cart),
               label: Text(
-                widget.branch.openNow ? 'ضيف للسلة' : 'المحل مقفول دلوقتي',
+                widget.branch.openNow
+                    ? tr('ضيف للسلة')
+                    : tr('المحل مقفول دلوقتي'),
               ),
             ),
           ],
@@ -784,7 +800,7 @@ class _CustomerProductsState extends State<CustomerProducts> with ApiWork {
             ),
             if (count != null)
               Text(
-                'في السلة: $count',
+                tr('في السلة: {count}', {'count': count}),
                 style: const TextStyle(color: tayarakMuted, fontSize: 13),
               ),
             Row(
@@ -805,7 +821,7 @@ class _CustomerProductsState extends State<CustomerProducts> with ApiWork {
                   name: product.name,
                 ),
                 IconButton.filled(
-                  tooltip: 'إضافة ${product.name} للسلة',
+                  tooltip: tr('إضافة {name} للسلة', {'name': product.name}),
                   onPressed: busy || cart?.id == null || !widget.branch.openNow
                       ? null
                       : () => add(product),
@@ -850,8 +866,9 @@ class _CustomerProductsState extends State<CustomerProducts> with ApiWork {
                   Notice(widget.branch.closedLine()!),
                 LinkTile(
                   icon: Icons.star_rate_rounded,
-                  title: 'تقييمات المحل',
-                  subtitle: widget.branch.rating?.label ?? 'شوف آراء العملاء',
+                  title: tr('تقييمات المحل'),
+                  subtitle:
+                      widget.branch.rating?.label ?? tr('شوف آراء العملاء'),
                   onTap: () => Navigator.push(
                     context,
                     MaterialPageRoute<void>(
@@ -867,12 +884,12 @@ class _CustomerProductsState extends State<CustomerProducts> with ApiWork {
                 if (error != null)
                   OutlinedButton(
                     onPressed: busy ? null : load,
-                    child: const Text('تحديث المنتجات'),
+                    child: Text(tr('تحديث المنتجات')),
                   ),
                 if (products.isEmpty && !busy)
-                  const EmptyState(
+                  EmptyState(
                     icon: Icons.inventory_2_outlined,
-                    title: 'مفيش منتجات متاحة دلوقتي.',
+                    title: tr('مفيش منتجات متاحة دلوقتي.'),
                   ),
                 LayoutBuilder(
                   builder: (context, box) {
@@ -908,7 +925,7 @@ class _CustomerProductsState extends State<CustomerProducts> with ApiWork {
                               });
                             }
                           }),
-                    child: const Text('منتجات أكتر'),
+                    child: Text(tr('منتجات أكتر')),
                   ),
               ],
             ),
@@ -943,7 +960,7 @@ class ProductPicture extends StatelessWidget {
         : Image.network(
             api.pictureUrl(imageId!).toString(),
             fit: BoxFit.cover,
-            semanticLabel: 'صورة $name',
+            semanticLabel: tr('صورة {name}', {'name': name}),
             errorBuilder: (_, _, _) => const ExcludeSemantics(child: _empty),
             frameBuilder: (_, child, frame, now) => ColoredBox(
               color: const Color(0xFFFFF1EA),
@@ -1046,10 +1063,10 @@ class _CustomerCartState extends State<CustomerCart> with ApiWork {
     }
     return Scaffold(
       appBar: AppBar(
-        title: const Text('سلتك'),
+        title: Text(tr('سلتك')),
         actions: [
           IconButton(
-            tooltip: 'تحديث السلة',
+            tooltip: tr('تحديث السلة'),
             onPressed: busy ? null : load,
             icon: const Icon(Icons.refresh),
           ),
@@ -1063,17 +1080,19 @@ class _CustomerCartState extends State<CustomerCart> with ApiWork {
                 if (error != null)
                   OutlinedButton(
                     onPressed: busy ? null : load,
-                    child: const Text('تحديث السلة قبل المحاولة'),
+                    child: Text(tr('تحديث السلة قبل المحاولة')),
                   ),
                 if (groups.isEmpty && !busy && error == null)
-                  const EmptyState(
+                  EmptyState(
                     icon: Icons.shopping_bag_outlined,
-                    title: 'السلة لسه فاضية',
-                    message: 'ضيف احتياجاتك من أي عدد محلات في منطقتك.',
+                    title: tr('السلة لسه فاضية'),
+                    message: tr('ضيف احتياجاتك من أي عدد محلات في منطقتك.'),
                   ),
                 if (groups.length > 1)
                   Text(
-                    '${groups.length} محلات في طلب واحد ومندوب واحد',
+                    tr('{count} محلات في طلب واحد ومندوب واحد', {
+                      'count': groups.length,
+                    }),
                     style: const TextStyle(color: tayarakMuted),
                   ),
                 for (final group in groups.entries)
@@ -1096,7 +1115,7 @@ class _CustomerCartState extends State<CustomerCart> with ApiWork {
                           ],
                           const Divider(),
                           amountRow(
-                            'منتجات المحل',
+                            tr('منتجات المحل'),
                             group.value.fold<int>(
                               0,
                               (sum, line) =>
@@ -1110,12 +1129,14 @@ class _CustomerCartState extends State<CustomerCart> with ApiWork {
                 if (cart != null && groups.isNotEmpty) ...[
                   const SizedBox(height: 10),
                   amountRow(
-                    'إجمالي المنتجات',
+                    tr('إجمالي المنتجات'),
                     cart!.totalPiasters,
                     strong: true,
                   ),
-                  const Text(
-                    'التوصيل بيتحسب حسب العنوان ووسيلة التوصيل، وهتشوفه قبل أي تأكيد.',
+                  Text(
+                    tr(
+                      'التوصيل بيتحسب حسب العنوان ووسيلة التوصيل، وهتشوفه قبل أي تأكيد.',
+                    ),
                     style: TextStyle(color: tayarakMuted),
                   ),
                   const SizedBox(height: 14),
@@ -1128,12 +1149,12 @@ class _CustomerCartState extends State<CustomerCart> with ApiWork {
                         ? null
                         : reviewDelivery,
                     icon: const Icon(Icons.delivery_dining),
-                    label: const Text('العنوان والتوصيل'),
+                    label: Text(tr('العنوان والتوصيل')),
                   ),
                   const SizedBox(height: 10),
-                  const FilledButton(
+                  FilledButton(
                     onPressed: null,
-                    child: Text('الطلب والدفع الحقيقي لسه مقفولين'),
+                    child: Text(tr('الطلب والدفع الحقيقي لسه مقفولين')),
                   ),
                 ],
               ],
@@ -1168,14 +1189,16 @@ class _CustomerCartState extends State<CustomerCart> with ApiWork {
         ],
       ),
       if (!line.available)
-        const Notice('المنتج مش متاح بالكمية دي. احذفه أو حدّث السلة.'),
+        Notice(tr('المنتج مش متاح بالكمية دي. احذفه أو حدّث السلة.')),
       if (line.priceChanged)
         Notice(
-          'السعر اتغيّر إلى ${egp(line.currentPiasters)}. راجعه قبل تحديث الكمية.',
+          tr('السعر اتغيّر إلى {amount}. راجعه قبل تحديث الكمية.', {
+            'amount': egp(line.currentPiasters),
+          }),
           tone: Tone.warning,
           action: OutlinedButton(
             onPressed: busy ? null : () => change(line, line.qty),
-            child: const Text('الموافقة على السعر الجديد'),
+            child: Text(tr('الموافقة على السعر الجديد')),
           ),
         ),
       Row(
@@ -1190,7 +1213,7 @@ class _CustomerCartState extends State<CustomerCart> with ApiWork {
             ),
           ),
           IconButton(
-            tooltip: 'تقليل ${line.name}',
+            tooltip: tr('تقليل {name}', {'name': line.name}),
             onPressed: busy || line.priceChanged
                 ? null
                 : () => change(line, line.qty - 1),
@@ -1198,18 +1221,18 @@ class _CustomerCartState extends State<CustomerCart> with ApiWork {
           ),
           Text(
             '${line.qty}',
-            semanticsLabel: 'الكمية ${line.qty}',
+            semanticsLabel: tr('الكمية {qty}', {'qty': line.qty}),
             style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
           ),
           IconButton(
-            tooltip: 'زيادة ${line.name}',
+            tooltip: tr('زيادة {name}', {'name': line.name}),
             onPressed: busy || line.priceChanged
                 ? null
                 : () => change(line, line.qty + 1),
             icon: const Icon(Icons.add_circle_outline),
           ),
           IconButton(
-            tooltip: 'حذف ${line.name}',
+            tooltip: tr('حذف {name}', {'name': line.name}),
             onPressed: busy ? null : () => change(line, 0),
             icon: const Icon(Icons.delete_outline),
           ),
@@ -1253,14 +1276,16 @@ class _CustomerOrdersState extends State<CustomerOrders> with ApiWork {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('طلب إلغاء الطلب بالكامل'),
+        title: Text(tr('طلب إلغاء الطلب بالكامل')),
         content: Form(
           key: form,
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Text(
-                'الطلب ده يشمل كل المحلات. طلب الإلغاء مش تأكيد استرداد فلوس؛ المرتجعات والمبالغ بتتراجع بشكل منفصل.',
+              Text(
+                tr(
+                  'الطلب ده يشمل كل المحلات. طلب الإلغاء مش تأكيد استرداد فلوس؛ المرتجعات والمبالغ بتتراجع بشكل منفصل.',
+                ),
               ),
               const SizedBox(height: 14),
               TextFormField(
@@ -1268,9 +1293,10 @@ class _CustomerOrdersState extends State<CustomerOrders> with ApiWork {
                   reason = value;
                 },
                 maxLength: 500,
-                decoration: const InputDecoration(labelText: 'سبب الإلغاء'),
-                validator: (value) =>
-                    (value?.trim().isNotEmpty ?? false) ? null : 'اكتب السبب',
+                decoration: InputDecoration(labelText: tr('سبب الإلغاء')),
+                validator: (value) => (value?.trim().isNotEmpty ?? false)
+                    ? null
+                    : tr('اكتب السبب'),
               ),
             ],
           ),
@@ -1278,7 +1304,7 @@ class _CustomerOrdersState extends State<CustomerOrders> with ApiWork {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
-            child: const Text('رجوع'),
+            child: Text(tr('رجوع')),
           ),
           FilledButton(
             onPressed: () {
@@ -1286,7 +1312,7 @@ class _CustomerOrdersState extends State<CustomerOrders> with ApiWork {
                 Navigator.pop(context, true);
               }
             },
-            child: const Text('إرسال طلب الإلغاء'),
+            child: Text(tr('إرسال طلب الإلغاء')),
           ),
         ],
       ),
@@ -1309,10 +1335,10 @@ class _CustomerOrdersState extends State<CustomerOrders> with ApiWork {
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
-      title: const Text('طلباتي'),
+      title: Text(tr('طلباتي')),
       actions: [
         IconButton(
-          tooltip: 'تحديث الطلبات',
+          tooltip: tr('تحديث الطلبات'),
           onPressed: busy ? null : load,
           icon: const Icon(Icons.refresh),
         ),
@@ -1325,9 +1351,9 @@ class _CustomerOrdersState extends State<CustomerOrders> with ApiWork {
             children: [
               stateNotice(),
               if (orders.isEmpty && !busy && error == null)
-                const EmptyState(
+                EmptyState(
                   icon: Icons.receipt_long_outlined,
-                  title: 'لسه مفيش طلبات في حسابك.',
+                  title: tr('لسه مفيش طلبات في حسابك.'),
                 ),
               for (final order in orders)
                 Card(
@@ -1344,8 +1370,10 @@ class _CustomerOrdersState extends State<CustomerOrders> with ApiWork {
                           children: [
                             Text(
                               order.vendors == 1
-                                  ? 'طلب من محل واحد'
-                                  : 'طلب من ${order.vendors} محلات',
+                                  ? tr('طلب من محل واحد')
+                                  : tr('طلب من {count} محلات', {
+                                      'count': order.vendors,
+                                    }),
                               style: const TextStyle(
                                 fontSize: 17,
                                 fontWeight: FontWeight.w800,
@@ -1358,16 +1386,24 @@ class _CustomerOrdersState extends State<CustomerOrders> with ApiWork {
                           ],
                         ),
                         Text(
-                          '${cairoDay(order.createdAt)} • طلب رقم ${order.code}',
+                          tr('{day} • طلب رقم {code}', {
+                            'day': cairoDay(order.createdAt),
+                            'code': order.code,
+                          }),
                           style: const TextStyle(color: tayarakMuted),
                         ),
                         Text(
-                          'منتجات ${egp(order.productsPiasters)}${order.sandbox ? ' • تجريبي' : ''}',
+                          tr('منتجات {amount}', {
+                                'amount': egp(order.productsPiasters),
+                              }) +
+                              (order.sandbox ? tr(' • تجريبي') : ''),
                           style: const TextStyle(color: tayarakMuted),
                         ),
                         if (order.cancellation != null)
                           Text(
-                            'طلب الإلغاء: ${statusLabel(order.cancellation!)} • مش تأكيد استرداد',
+                            tr('طلب الإلغاء: {status} • مش تأكيد استرداد', {
+                              'status': statusLabel(order.cancellation!),
+                            }),
                           ),
                         const SizedBox(height: 10),
                         FilledButton.tonal(
@@ -1380,7 +1416,7 @@ class _CustomerOrdersState extends State<CustomerOrders> with ApiWork {
                               ),
                             ),
                           ),
-                          child: const Text('تفاصيل الطلب وكل المحلات'),
+                          child: Text(tr('تفاصيل الطلب وكل المحلات')),
                         ),
                         OutlinedButton.icon(
                           onPressed: busy
@@ -1395,7 +1431,7 @@ class _CustomerOrdersState extends State<CustomerOrders> with ApiWork {
                                   ),
                                 ),
                           icon: const Icon(Icons.replay_rounded),
-                          label: const Text('اطلب تاني'),
+                          label: Text(tr('اطلب تاني')),
                         ),
                         if (order.status != 'CANCELLED' &&
                             !const [
@@ -1405,7 +1441,7 @@ class _CustomerOrdersState extends State<CustomerOrders> with ApiWork {
                             ].contains(order.cancellation))
                           TextButton(
                             onPressed: busy ? null : () => cancel(order),
-                            child: const Text('طلب إلغاء الطلب بالكامل'),
+                            child: Text(tr('طلب إلغاء الطلب بالكامل')),
                           ),
                       ],
                     ),
@@ -1414,7 +1450,7 @@ class _CustomerOrdersState extends State<CustomerOrders> with ApiWork {
               if (cursor != null)
                 OutlinedButton(
                   onPressed: busy ? null : () => load(true),
-                  child: const Text('طلبات أقدم'),
+                  child: Text(tr('طلبات أقدم')),
                 ),
             ],
           ),
@@ -1474,14 +1510,14 @@ class _CustomerOrderDetailState extends State<CustomerOrderDetail>
   Future<void> load() => work(() async {
     if (!currentPage) {
       clearPrivate();
-      throw const ApiException(401, 'الجلسة أو صفحة الطلب اتغيّرت.');
+      throw ApiException(401, tr('الجلسة أو صفحة الطلب اتغيّرت.'));
     }
     // A failed current-authority read must not leave an older private view.
     order = null;
     final epoch = ++readEpoch, result = await widget.api.order(pageOrder);
     if (!mounted || !currentPage || epoch != readEpoch) {
       clearPrivate();
-      throw const ApiException(401, 'الجلسة أو صفحة الطلب اتغيّرت.');
+      throw ApiException(401, tr('الجلسة أو صفحة الطلب اتغيّرت.'));
     }
     if (mounted) {
       setState(() {
@@ -1508,10 +1544,10 @@ class _CustomerOrderDetailState extends State<CustomerOrderDetail>
     final status = value == null ? null : text(value['status']);
     return Scaffold(
       appBar: AppBar(
-        title: const Text('تفاصيل الطلب'),
+        title: Text(tr('تفاصيل الطلب')),
         actions: [
           IconButton(
-            tooltip: 'تحديث التفاصيل',
+            tooltip: tr('تحديث التفاصيل'),
             onPressed: busy ? null : load,
             icon: const Icon(Icons.refresh),
           ),
@@ -1528,7 +1564,7 @@ class _CustomerOrderDetailState extends State<CustomerOrderDetail>
                   Padding(
                     padding: const EdgeInsets.only(top: 10),
                     child: Text(
-                      'طلب رقم ${orderCode(widget.orderId)}',
+                      tr('طلب رقم {code}', {'code': orderCode(widget.orderId)}),
                       style: const TextStyle(color: tayarakMuted),
                     ),
                   ),
@@ -1536,7 +1572,10 @@ class _CustomerOrderDetailState extends State<CustomerOrderDetail>
                     value['cancellations'] ?? [],
                   ))
                     Notice(
-                      'متابعة الإلغاء: ${statusLabel(text(cancellation['status']))} • مفيش وعد باسترداد تلقائي',
+                      tr(
+                        'متابعة الإلغاء: {status} • مفيش وعد باسترداد تلقائي',
+                        {'status': statusLabel(text(cancellation['status']))},
+                      ),
                       tone: Tone.warning,
                     ),
                   if (sandbox)
@@ -1549,8 +1588,8 @@ class _CustomerOrderDetailState extends State<CustomerOrderDetail>
                   if (status == 'DELIVERED')
                     LinkTile(
                       icon: Icons.star_rate_rounded,
-                      title: 'قيّم الطلب',
-                      subtitle: 'قيّم المحلات والمندوب',
+                      title: tr('قيّم الطلب'),
+                      subtitle: tr('قيّم المحلات والمندوب'),
                       onTap: () => Navigator.push(
                         context,
                         MaterialPageRoute<void>(
@@ -1564,8 +1603,8 @@ class _CustomerOrderDetailState extends State<CustomerOrderDetail>
                   if (sandbox && status == 'DELIVERED')
                     LinkTile(
                       icon: Icons.report_problem_outlined,
-                      title: 'بلّغ عن مشكلة',
-                      subtitle: 'منتج تالف أو ناقص أو غلط',
+                      title: tr('بلّغ عن مشكلة'),
+                      subtitle: tr('منتج تالف أو ناقص أو غلط'),
                       onTap: () async {
                         await Navigator.push(
                           context,
@@ -1587,14 +1626,14 @@ class _CustomerOrderDetailState extends State<CustomerOrderDetail>
                       ].contains(status))
                     LinkTile(
                       icon: Icons.chat_bubble_outline,
-                      title: 'محادثة المندوب',
-                      subtitle: 'بعد ما مندوب يقبل الطلب',
-                      onTap: () => chat('rider', 'محادثة المندوب'),
+                      title: tr('محادثة المندوب'),
+                      subtitle: tr('بعد ما مندوب يقبل الطلب'),
+                      onTap: () => chat('rider', tr('محادثة المندوب')),
                     ),
                   LinkTile(
                     icon: Icons.support_agent,
-                    title: 'محتاج مساعدة في الطلب؟',
-                    subtitle: 'اكتب لطيارك والرد هيوصلك هنا',
+                    title: tr('محتاج مساعدة في الطلب؟'),
+                    subtitle: tr('اكتب لطيارك والرد هيوصلك هنا'),
                     onTap: () => Navigator.push(
                       context,
                       MaterialPageRoute<void>(
@@ -1610,14 +1649,17 @@ class _CustomerOrderDetailState extends State<CustomerOrderDetail>
                     branchCard(child, sandbox),
                   const SizedBox(height: 8),
                   amountRow(
-                    'كل المنتجات',
+                    tr('كل المنتجات'),
                     integer(value['productsTotalPiasters']),
                     strong: value['deliveryFeePiasters'] == null,
                   ),
                   if (value['deliveryFeePiasters'] != null) ...[
-                    amountRow('التوصيل', integer(value['deliveryFeePiasters'])),
                     amountRow(
-                      'إجمالي الطلب',
+                      tr('التوصيل'),
+                      integer(value['deliveryFeePiasters']),
+                    ),
+                    amountRow(
+                      tr('إجمالي الطلب'),
                       integer(
                         integer(value['productsTotalPiasters']) +
                             integer(value['deliveryFeePiasters']),
@@ -1625,8 +1667,10 @@ class _CustomerOrderDetailState extends State<CustomerOrderDetail>
                       strong: true,
                     ),
                   ],
-                  const Text(
-                    'الأرقام دي المحفوظة في الطلب، ومش تأكيد دفع أو استرداد.',
+                  Text(
+                    tr(
+                      'الأرقام دي المحفوظة في الطلب، ومش تأكيد دفع أو استرداد.',
+                    ),
                     style: TextStyle(color: tayarakMuted),
                   ),
                 ],
@@ -1663,7 +1707,7 @@ class _CustomerOrderDetailState extends State<CustomerOrderDetail>
                 Text(
                   child['branchLabel'] is String
                       ? child['branchLabel'] as String
-                      : 'محل',
+                      : tr('محل'),
                   style: const TextStyle(
                     fontSize: 17,
                     fontWeight: FontWeight.w800,
@@ -1688,15 +1732,16 @@ class _CustomerOrderDetailState extends State<CustomerOrderDetail>
                 ),
               ),
             const Divider(),
-            amountRow('منتجات المحل', integer(child['itemTotalPiasters'])),
+            amountRow(tr('منتجات المحل'), integer(child['itemTotalPiasters'])),
             if (sandbox)
               Wrap(
                 spacing: 8,
                 children: [
                   TextButton.icon(
-                    onPressed: () => chat(text(child['id']), 'محادثة المحل'),
+                    onPressed: () =>
+                        chat(text(child['id']), tr('محادثة المحل')),
                     icon: const Icon(Icons.chat_bubble_outline),
-                    label: const Text('محادثة المحل'),
+                    label: Text(tr('محادثة المحل')),
                   ),
                   TextButton.icon(
                     onPressed: () => Navigator.push(
@@ -1709,7 +1754,7 @@ class _CustomerOrderDetailState extends State<CustomerOrderDetail>
                       ),
                     ),
                     icon: const Icon(Icons.receipt_outlined),
-                    label: const Text('دفع منتجات المحل'),
+                    label: Text(tr('دفع منتجات المحل')),
                   ),
                 ],
               ),
@@ -1725,11 +1770,11 @@ class _CustomerOrderDetailState extends State<CustomerOrderDetail>
 class OrderProgress extends StatelessWidget {
   const OrderProgress({super.key, required this.status});
   final String status;
-  static const steps = [
-    ('CONFIRMED', 'المحلات'),
-    ('PICKING_UP', 'الاستلام'),
-    ('OUT_FOR_DELIVERY', 'في الطريق'),
-    ('DELIVERED', 'وصل'),
+  static List<(String, String)> get steps => [
+    ('CONFIRMED', tr('المحلات')),
+    ('PICKING_UP', tr('الاستلام')),
+    ('OUT_FOR_DELIVERY', tr('في الطريق')),
+    ('DELIVERED', tr('وصل')),
   ];
   @override
   Widget build(BuildContext context) {
