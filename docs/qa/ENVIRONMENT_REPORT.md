@@ -23,8 +23,8 @@ Checked on 2026-12-07 on the development PC the owner authorised for this work. 
 | PostgreSQL | 18.6, local cluster on 127.0.0.1:55432 | Started by hand with `pg_ctl`; it was stopped at the start of this session |
 | psql | in `D:/tayarak-toolchain/pgsql/bin`, not on PATH | Added to PATH for the db-roles check |
 | Python | 3.14.3 | |
-| Android SDK | present (`%LOCALAPPDATA%/Android/Sdk`, with an emulator) | No Android build was run in this session |
-| Java | not on PATH | |
+| Android SDK | present (`%LOCALAPPDATA%/Android/Sdk`, with an emulator) | Debug APKs and release bundles of both apps built on 2026-12-07 (ANDROID_RELEASE.md). The emulator cannot run: virtualisation is off |
+| Java | JDK 17.0.13 at `C:/Program Files/Java/jdk-17.0.13+11`, not on PATH | Set `JAVA_HOME` for Android builds |
 | Docker | **not installed** | Blocks the OSRM graph build and the self-hosted tile build (LOG-01, F4.5) |
 | WSL | not installed | |
 | Microsoft Edge | installed | Used headless for map screenshots |

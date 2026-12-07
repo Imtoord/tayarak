@@ -6,6 +6,25 @@ The status words are the ones in FEATURE_MATRIX.md:
 - "locally verified" is never "CI verified";
 - nothing is production ready or deployed.
 
+## 2026-12-07 — First Android build: a script defect fixed in both apps, branch `claude/v4-android-build`
+
+**Before this:** #146 (cross-feature test) was merged after its full local CI; `main` = 78e9bd1.
+
+**Found:** the Android build had never actually run, because GitHub CI does not run and no local build had been made. The first local build failed in both apps: `android/app/build.gradle.kts` used `java.util.Properties()` inline in the signing block. In a Gradle Kotlin script, `java` there resolves to the project's `java` extension, so the script did not compile. The defect came in with F6b.
+
+**Fix:** `import java.util.Properties` in both files.
+
+**Checks that ran (JDK 17, Android SDK 36):**
+- `flutter build apk --debug`: PASS for both apps.
+- `flutter build appbundle --release --dart-define=API_BASE_URL=https://api.example.invalid/api/`, as `.github/workflows/mobile.yml` does: PASS for both apps, unsigned, 55.7 MB and 55.3 MB.
+- A release build without `API_BASE_URL` is refused by the release guard, as intended.
+- Full local CI (`scripts/local-ci.sh --skip-install api portal flutter repo`, with the db-roles probe), every step PASS:
+  - API: 790/790;
+  - portal: 144/144;
+  - Flutter: 192, 66 and 26.
+
+**Not done:** no emulator or phone run. The emulator needs virtualisation, which is off (ENV-01).
+
 ## 2026-12-07 — Cross-feature test: scheduled order, substitution, cancellation (V4 phase 2), branch `claude/v4-cross-feature`
 
 **Before this:** #145 (checkpoint) was merged after its full local CI; `main` = 9d92005.
