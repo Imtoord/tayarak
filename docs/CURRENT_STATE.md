@@ -1,41 +1,101 @@
-# Current state
+# Current state (resume checkpoint)
 
-Updated 5 December 2026. This file replaces the older execution trackers. Update it when a milestone PR opens or merges.
+Updated 7 December 2026, at `main` 65074ad plus the branch that adds this file. This is the checkpoint section 7 of the V4 directive (`docs/CLAUDE_MASTER_PROMPT.md`) asks for. The authoritative running log, with each slice's exact checks, is [production/EXECUTION_STATUS.md](production/EXECUTION_STATUS.md). Feature status words are in [production/FEATURE_MATRIX.md](production/FEATURE_MATRIX.md).
 
-## On `main`
+Nothing is deployed. No real payment, SMS, push, GPS collection or real order has happened. Every check below used synthetic data on the development PC.
 
-PR #80 merged the whole earlier stack (#30–#79), and PRs #81–#89 merged the prelaunch milestones below, all with approval. `main` was at `ec03823` after #89. It contains the ordering, dispatch, custody, delivery, returns, dispute, finance and settlement simulations, the Arabic portal, and the customer and Rider apps. It runs offline with synthetic data through `corepack pnpm demo`. Nothing is deployed, and no real payment, message or location service is connected.
+## Where things stand
 
-## Merged prelaunch milestones
+- **Branch:** `main`. No uncommitted work in the worktree `D:/Apps/tayarak-maps`.
+- **Owner's own checkout:** `D:/Apps/tayarak` is untouched, apart from its ignored `.env`, which holds the Protomaps key.
+- **Merged in this period (7 December 2026):** all of these were merged with the owner's approval. From #141 on, the owner's standing instruction was to merge each slice after its full local CI passed.
 
-| Milestone | PR | Contents |
+| PR | What |
+|---|---|
+| #133, #134 | Execution record after F10; English in both apps |
+| #135 | Protomaps basemap through the API (MAP-01); the key stays on the server |
+| #136 | The customer follows the Rider carrying their order (TRACK-01) |
+| #137 | Security recheck (SEC-01): substitution request caps and an order-isolation test |
+| #138 | Cancellation after pickup goes to support (FIN-01); monthly Rider statement (FIN-02) |
+| #139 | Opening a favorite goes to its shop |
+| #140 | No silent car graph for motorcycles and tuk-tuks (LOG-01) |
+| #141 | Rider app: GPS loss and stale position are shown |
+| #142 | Merchant sales report with a CSV that cannot run formulas |
+| #143 | Settings registry (`docs/SERVICES_AND_ENV.md`), kept complete by the repo check |
+| #144 | Live arrival time from the Rider's position (ETA-01) |
+
+- **Last passing checks (on #144):**
+  - command: `bash scripts/local-ci.sh --skip-install api portal flutter repo`, with `ROLES_ADMIN_DATABASE_URL` set so the database-roles probe runs;
+  - every step PASS;
+  - API 789/789 integration tests, plus 8/8 and 19/19 domain tests;
+  - portal 144/144;
+  - Flutter 192 (shared package), 66 (customer), 26 (Rider), with format and analyze;
+  - build, lint, migration checks and repo checks.
+- **Current failure:** none known. One flaky test was found and fixed in #138 (`scheduled-orders.test.mjs`).
+- **GitHub CI:** has not run on this repository (billing). "Locally verified" is never "CI verified".
+
+## Verified, reported, inferred, unavailable
+
+| Area | Status | Evidence |
 |---|---|---|
-| E0 | #81 | One set of instructions, audit of the merged code, migration checker, PR cleanup plan |
-| E1 | #82, #83 | Fixes for the audit findings |
-| E2 | #84 | Customer sign-up, simulated phone codes, password recovery, account administration, two-step sign-in |
-| E3 | #85 | Product pictures |
-| E4 | #86 | A complete order from the screens alone, and the missing screens of each role |
-| E5 | #87 | Support desk for customers, Riders and shops |
-| E6 | #88 | Saved addresses, and search for shops and products |
-| E7 | #89 | Load, concurrency, accessibility and final acceptance run |
+| Protomaps basemap | **Verified locally**, with the real key: a real Cairo tile through the local API; portal and Flutter web screenshots in Arabic and English | production/MAPS.md; `.local/qa/maps/` (ignored) |
+| Customer tracking, live ETA | **Verified locally** with synthetic positions and a stand-in road provider | production/TRACKING.md, `test/order-tracking.test.mjs` |
+| Security items named by V4 | **Verified locally**: order isolation, substitution caps, referral settlement after commit, account enumeration | production/SECURITY_REVIEW.md, "V4 SEC-01 check" |
+| Money: stage-by-stage cancellation, weekly and monthly | **Verified locally** | production/LIVE_COD.md, `test/live-cod.test.mjs` |
+| Real OSRM engine (LOG-01) | **Unavailable.** No Docker, and virtualisation is off (ENV-01). Only protocol stand-ins were tested | qa/ENVIRONMENT_REPORT.md |
+| Android build, phone or emulator | **Unavailable** in this period. Not run | — |
+| Real GPS on a device | **Unavailable**, and not allowed in development | — |
+| Hosted Protomaps for commercial use | **Owner decision.** The free tier is non-commercial | production/MAPS.md |
+| Motorcycle and tuk-tuk routing | **Owner decision D2.** Refused until `OSRM_SHARED_GRAPH_APPROVED` lists them | production/ROUTING.md |
+| Overdue commission | **Owner decision D4.** Not built | production/LIVE_COD.md |
+| UI/brand review (phase 8) | **Not done** in this period | — |
 
-PR #90 recorded these milestones (`main` at `1f5e1be`). On 5 December 2026 `gh pr list --state open` returned no open pull requests.
+## Pending owner decisions
 
-## In progress: production readiness
+[production/OWNER_DECISIONS.md](production/OWNER_DECISIONS.md), D1–D16. The ones this period touched:
+- **D2:** routing. Approve OSRM, and decide whether motorcycles and tuk-tuks may use the car graph.
+- **D4:** money rules, including when commission falls due.
+- **D9:** push notifications.
+- **D16:** tax invoices.
 
-Phase F0, a production readiness audit, is on branch `claude/f0-production-audit`. Its documents in [production/](production/PRODUCTION_AUDIT.md) say plainly that the product is **not** production ready: every money-bearing step of a real cash-on-delivery order exists only in the sandbox. The plan of phases F1–F9 and the owner decisions are in [production/PRODUCTION_ROADMAP.md](production/PRODUCTION_ROADMAP.md). The next phase is F1 (runtime hardening), starting with startup configuration validation. The demo owner decisions are still listed in [PRELAUNCH_ACCEPTANCE.md](PRELAUNCH_ACCEPTANCE.md).
+Also:
+- **Protomaps commercial terms:** sponsor Protomaps or self-host the tiles.
+- **Rotate the Protomaps key.** It was shared in chat.
+- **Docker Desktop:** whether it may be installed (licence) on this PC, or another Linux machine used, for the real OSRM build.
 
-When pull requests are stacked, merge them in order with a merge commit, after approval. Change the base of the next one to `main` with `gh pr edit <number> --base main` first; otherwise it only merges into the older branch. Wait for the checks on `main` between merges. Migrations only go forward.
+## Next three tasks
+
+1. **LOG-01:** build and run the real OSRM graph (Egypt extract) once Docker or a Linux machine is approved. Then run `apps/api/scripts/verify-routes.mjs` against real trips (production/ROUTING.md).
+2. **Phase 8:** a UI, brand and accessibility review of both apps and the portal, with screenshots per screen in Arabic and English.
+3. **Phase 2:** a cross-feature integration test: a scheduled order, then a substitution, then a cancellation, checking stock and money once each. Then a phone or emulator run of both apps.
+
+## Exact commands to resume
+
+```bash
+# Database (stopped after a reboot)
+D:/tayarak-toolchain/pgsql/bin/pg_ctl.exe start -D D:/tayarak-toolchain/pgdata -l D:/tayarak-toolchain/pg.log -w -o "-p 55432"
+
+# A new slice
+cd D:/Apps/tayarak-maps && git fetch origin && git switch -c claude/<slice> origin/main
+
+# Pinned Flutter for every Flutter command
+export PATH=/d/tayarak-toolchain/flutter/bin:$PATH FLUTTER_ROOT='D:\tayarak-toolchain\flutter' PUB_CACHE='D:\tayarak-toolchain\pub-cache' CI=true
+
+# Full local CI (ROLES_ADMIN_DATABASE_URL from D:/tayarak-toolchain/secrets/pg_admin, URL-encoded; never printed)
+PATH=/d/tayarak-toolchain/pgsql/bin:$PATH bash scripts/local-ci.sh --skip-install api portal flutter repo
+```
 
 ## Where to look
 
 | Need | Document |
 |---|---|
-| Feature status | [PRELAUNCH_ACCEPTANCE.md](PRELAUNCH_ACCEPTANCE.md) |
+| Feature status | [production/FEATURE_MATRIX.md](production/FEATURE_MATRIX.md) (older: [PRELAUNCH_ACCEPTANCE.md](PRELAUNCH_ACCEPTANCE.md)) |
 | Known defects | [AUDIT_2026-12.md](AUDIT_2026-12.md) |
 | Run the demo | [RUNBOOK_AR.md](RUNBOOK_AR.md) |
 | Databases and accounts | [DATABASE.md](DATABASE.md) |
-| Open owner decisions | [PRELAUNCH_ACCEPTANCE.md](PRELAUNCH_ACCEPTANCE.md), last section |
+| Open owner decisions | [production/OWNER_DECISIONS.md](production/OWNER_DECISIONS.md) |
+| Every setting | [SERVICES_AND_ENV.md](SERVICES_AND_ENV.md) |
+| Running log with exact checks | [production/EXECUTION_STATUS.md](production/EXECUTION_STATUS.md) |
 | Old pull requests | [PR_CLEANUP_PLAN.md](PR_CLEANUP_PLAN.md) |
 | Production readiness: audit, roadmap, security, deployment, services, matrix | [production/PRODUCTION_AUDIT.md](production/PRODUCTION_AUDIT.md) |
 

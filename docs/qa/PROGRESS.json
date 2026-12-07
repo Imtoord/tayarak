@@ -1,0 +1,52 @@
+{
+  "updated": "2026-12-07",
+  "main": "65074ad",
+  "source": "docs/CURRENT_STATE.md",
+  "log": "docs/production/EXECUTION_STATUS.md",
+  "lastLocalCi": {
+    "command": "bash scripts/local-ci.sh --skip-install api portal flutter repo",
+    "result": "PASS",
+    "api": "789/789",
+    "apiDomain": [
+      "8/8",
+      "19/19"
+    ],
+    "portal": "144/144",
+    "flutter": {
+      "tayarak_api": 192,
+      "customer": 66,
+      "rider": 26
+    },
+    "dbRolesProbe": true,
+    "githubCi": "not run (billing)"
+  },
+  "tasks": {
+    "QA-01": "locally verified",
+    "SEC-01": "locally verified (#137)",
+    "FIN-01": "locally verified (#138)",
+    "FIN-02": "locally verified (#138); overdue commission = owner decision D4",
+    "MAP-01": "locally verified with the real key (#135); commercial terms = owner decision",
+    "TRACK-01": "locally verified with synthetic positions (#136)",
+    "ETA-01": "locally verified with a stand-in road provider (#144)",
+    "LOG-01": "BLOCKED: no Docker (ENV-01); shared-graph gate merged (#140)",
+    "GPS-01": "locally verified with a stand-in position source (#141); no device run",
+    "PHASE-3": "partly: favorites open their shop (#139)",
+    "PHASE-4": "partly: GPS loss and stale position (#141)",
+    "PHASE-5": "partly: sales report and safe CSV (#142)",
+    "PHASE-8": "not started",
+    "SERVICES_AND_ENV": "done (#143)"
+  },
+  "blockers": [
+    "ENV-01 no Docker / virtualisation off",
+    "no phone or emulator run",
+    "GitHub CI not running (billing)"
+  ],
+  "ownerDecisions": [
+    "D2 routing incl. OSRM_SHARED_GRAPH_APPROVED",
+    "D4 money rules incl. commission due date",
+    "D9 push",
+    "D16 tax invoices",
+    "Protomaps commercial use",
+    "rotate the Protomaps key"
+  ]
+}
