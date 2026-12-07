@@ -18,8 +18,8 @@ const root = fileURLToPath(new URL('../../..', import.meta.url));
 const api = fileURLToPath(new URL('..', import.meta.url));
 const psql = process.env.PSQL ?? 'psql';
 
-const DELETABLE = ['AttemptCounter', 'AuthSession', 'ClientErrorReport', 'BranchMembership', 'CartItem', 'CustomerAddress', 'DeliveryQuote', 'IdentityChallenge', 'MfaRecoveryCode', 'RegionMembership', 'UserMfa'];
-const APPEND_ONLY = ['AuditLog', 'CashLedgerAcknowledgement', 'CashLedgerEntry', 'DispatchEvent', 'MutationReceipt', 'RegionBoundaryVersion'];
+const DELETABLE = ['AttemptCounter', 'AuthSession', 'BranchHours', 'ClientErrorReport', 'BranchMembership', 'CartItem', 'CustomerAddress', 'DeliveryQuote', 'Favorite', 'IdentityChallenge', 'MfaRecoveryCode', 'RegionMembership', 'UserMfa'];
+const APPEND_ONLY = ['AuditLog', 'CashLedgerAcknowledgement', 'CashLedgerEntry', 'DispatchEvent', 'MutationReceipt', 'RegionBoundaryVersion', 'SubstitutionEvent', 'PromotionEvent', 'ReviewModerationEvent', 'ReviewReport'];
 const RETIRED = ['MerchantPayment', 'RefundRecord', 'ReturnCase', 'RiderLedgerEntry', 'RiderSettlement'];
 
 const asRole = (url, role) => { const u = new URL(url); u.searchParams.set('options', `-c role=${role}`); return u.href; };

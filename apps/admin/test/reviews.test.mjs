@@ -1,0 +1,36 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { moderationChoices, monthText, noteOf, parseQueue, parseShopReviews, ratingText, reasonOf, starsLabel, starsText } from '../src/app/reviews.mjs';
+import { ApiError } from '../src/app/web-session.mjs';
+
+const at = '2026-12-03T10:00:00.000Z';
+const mine = (change = {}) => ({ id: 'r1', rating: 4, comment: 'كويس', month: '2026-11', synthetic: false, appeal: null, ...change });
+const queued = (change = {}) => ({ id: 'r1', kind: 'SHOP', rating: 1, comment: 'وحش', status: 'PUBLISHED', version: 0, synthetic: false, createdAt: at, reports: [{ reasonCode: 'ABUSIVE', note: null }], appeal: null, ...change });
+
+test('reads a shop\'s ratings strictly and never needs a writer', () => {
+  assert.equal(parseShopReviews({ average: 4.5, count: 2, items: [mine(), mine({ id: 'r2', comment: null, appeal: { status: 'OPEN', outcome: null } })] }).items.length, 2);
+  assert.equal(parseShopReviews({ average: null, count: 0, items: [] }).count, 0);
+  for (const bad of [null, { average: 6, count: 1, items: [] }, { average: 4, count: -1, items: [] }, { average: 4, count: 1, items: [mine({ rating: 0 })] }, { average: 4, count: 1, items: [mine({ rating: 4.5 })] }, { average: 4, count: 1, items: [mine({ month: '2026-13' })] },
+    { average: 4, count: 1, items: [mine({ id: '../x' })] }, { average: 4, count: 1, items: [mine({ synthetic: 'no' })] }, { average: 4, count: 1, items: [mine({ appeal: { status: 'GONE' } })] }, { average: 4, count: 1, items: [mine({ comment: 5 })] }]) assert.throws(() => parseShopReviews(bad), ApiError);
+});
+test('reads the moderation queue strictly', () => {
+  assert.equal(parseQueue({ items: [queued(), queued({ id: 'r2', kind: 'RIDER', status: 'HIDDEN', appeal: { status: 'DECIDED', outcome: 'KEEP' } })] }).length, 2);
+  for (const bad of [null, { items: [queued({ kind: 'toString' })] }, { items: [queued({ status: 'GONE' })] }, { items: [queued({ reports: [{ reasonCode: 'NOPE' }] })] }, { items: [queued({ createdAt: 'x' })] }, { items: [queued({ version: -1 })] }]) assert.throws(() => parseQueue(bad), ApiError);
+});
+test('says the stars and the average in Arabic', () => {
+  assert.equal(starsText(3), '★★★☆☆'); assert.equal(starsLabel(3), '3 من 5');
+  assert.equal(ratingText({ average: null, count: 0 }), 'لسه مفيش تقييمات'); assert.match(ratingText({ average: 4.5, count: 12 }), /٤٫٥ من ٥ • ١٢ تقييم/);
+  assert.match(monthText('2026-11'), /٢٠٢٦/); assert.throws(() => monthText('nope'), ApiError);
+});
+test('requires a plain reason for every step', () => {
+  assert.equal(reasonOf('  ألفاظ مسيئة  '), 'ألفاظ مسيئة'); assert.equal(reasonOf('⁦سبب⁩'), 'سبب');
+  for (const empty of ['', '   ', null, undefined, '⁦⁩']) assert.throws(() => reasonOf(empty), ApiError);
+  assert.throws(() => reasonOf('ا'.repeat(301)), ApiError); assert.equal(reasonOf('ا'.repeat(300)).length, 300);
+  assert.throws(() => noteOf(''), /سبب الاعتراض/);
+});
+test('offers only the steps that fit the state', () => {
+  assert.deepEqual(moderationChoices(queued()), { hide: true, restore: false, decide: false });
+  assert.deepEqual(moderationChoices(queued({ status: 'HIDDEN' })), { hide: false, restore: true, decide: false });
+  assert.deepEqual(moderationChoices(queued({ appeal: { status: 'OPEN' } })), { hide: true, restore: false, decide: true });
+  assert.deepEqual(moderationChoices(queued({ appeal: { status: 'DECIDED' } })).decide, false);
+});

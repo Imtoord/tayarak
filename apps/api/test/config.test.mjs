@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { ConfigError, isSandboxSetting, loadConfig, mayLoadEnvFile, parseTrustProxy, staffMfaRequired } from '../dist/config.js';
+import { reviewWindowDays } from '../dist/reviews/review-config.js';
 
 // Synthetic values only. The password is a marker that must never appear in any message.
 const key = 'ab'.repeat(32);
@@ -151,4 +152,11 @@ test('TRUST_PROXY: loopback by default, else a small hop count or exact proxy ad
   assert.deepEqual(loadConfig({ ...base.production, TRUST_PROXY: '172.30.0.2' }).trustProxy, ['172.30.0.2']);
   assert.equal(loadConfig(base.production).trustProxy, 'loopback');
   assert.match(refused({ ...base.production, TRUST_PROXY: 'true' }), /TRUST_PROXY must be/);
+});
+
+test('REVIEW_WINDOW_DAYS may stay unset, but a value that is set must be a number of days', () => {
+  assert.doesNotThrow(() => loadConfig(base.production));
+  assert.equal(loadConfig({ ...base.production, REVIEW_WINDOW_DAYS: '30' }).environment, 'production');
+  for (const value of ['0', '366', '-1', '1.5', 'soon', '3 0']) assert.match(refused({ ...base.production, REVIEW_WINDOW_DAYS: value }), /REVIEW_WINDOW_DAYS must be/, value);
+  assert.equal(reviewWindowDays({}), null); assert.equal(reviewWindowDays({ REVIEW_WINDOW_DAYS: '' }), null); assert.equal(reviewWindowDays({ REVIEW_WINDOW_DAYS: ' 14 ' }), 14);
 });

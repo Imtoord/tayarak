@@ -1,0 +1,16 @@
+import type { Tone } from './recovery.mjs';
+export type OrderItemRow = { id: string; productId?: string | null; productNameSnapshot: string; qty: number; removedQty?: number; unitPricePiasters: number; totalPiasters?: number; replacesItemId?: string | null };
+export type Line = { id: string; productId: string | null; name: string; qty: number; removedQty: number; remaining: number; unitPricePiasters: number; lineTotalPiasters: number; gone: boolean; replaces: string | null };
+export type Preference = 'ACCEPT_ALTERNATIVES' | 'CONTACT_ME' | 'REMOVE_MISSING';
+export type Proposal = { id: string; kind: 'REMOVE' | 'REPLACE'; status: 'PENDING' | 'APPLIED' | 'REJECTED' | 'EXPIRED' | 'CANCELLED'; version: number; oldNameSnapshot: string; oldQty: number; keptQty: number;
+  newNameSnapshot: string | null; replacementQty: number | null; oldLineTotalPiasters: number; newLineTotalPiasters: number; differencePiasters: number; expiresAt: string | null; createdAt: string; needsCustomer: boolean };
+export type Alternative = { id: string; name: string; pricePiasters: number; stockQuantity: number };
+export const proposalStatusLabels: Record<Proposal['status'], string>;
+export const proposalStatusTones: Record<Proposal['status'], Tone>;
+export const preferenceLabels: Record<Preference, string>;
+export function orderLines(items: OrderItemRow[]): Line[];
+export function linesTotal(lines: Line[]): number;
+export function proposalSummary(p: Pick<Proposal, 'kind' | 'oldNameSnapshot' | 'oldQty' | 'keptQty' | 'newNameSnapshot' | 'replacementQty' | 'differencePiasters'>): string;
+export function appliesAtOnce(preference: Preference, kind: 'REMOVE' | 'REPLACE', differencePiasters: number): boolean;
+export function proposalBody(input: { line: Line; kind: 'REMOVE' | 'REPLACE'; keptQty: number | string; product?: Alternative | null; replacementQty?: number | string; version: number; reason?: string }): Record<string, unknown>;
+export function proposedDifference(line: Line, keptQty: number | string, product: Alternative | null | undefined, replacementQty: number | string): number;

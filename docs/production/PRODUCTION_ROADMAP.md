@@ -244,6 +244,7 @@ See [DEPLOYMENT_PLAN.md](DEPLOYMENT_PLAN.md).
 | D8 | Counsel: data-protection licence, transfer permits, terms and policies | F9 launch |
 | D9 | Push notifications: FCM now or after the pilot | F6f |
 | D10 | Customer password minimum (currently 15) | F5f |
+| D12 | Promotions (owner and accountant): who funds each discount (platform or shop); how it is booked against goods principal, delivery fee and commission; stacking; partial refunds | Real orders using codes (F10.6, PROMOTIONS.md) |
 
 ## Exact next phase
 

@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:tayarak_api/favorites_screen.dart';
 import 'package:tayarak_api/tayarak_api.dart';
 import 'package:tayarak_api/ui.dart';
 
@@ -22,9 +23,11 @@ class _CustomerSearchState extends State<CustomerSearch> {
   CatalogResult? result;
   bool busy = true;
   int turn = 0;
+  late final favorites = FavoriteSet(widget.api);
   @override
   void initState() {
     super.initState();
+    favorites.load();
     WidgetsBinding.instance.addPostFrameCallback((_) => prepare());
   }
 
@@ -32,6 +35,7 @@ class _CustomerSearchState extends State<CustomerSearch> {
   void dispose() {
     wait?.cancel();
     query.dispose();
+    favorites.dispose();
     super.dispose();
   }
 
@@ -212,6 +216,12 @@ class _CustomerSearchState extends State<CustomerSearch> {
                           ],
                         ),
                       ),
+                      trailing: FavoriteHeart(
+                        set: favorites,
+                        product: true,
+                        id: hit.product.id,
+                        name: hit.product.name,
+                      ),
                       onTap: () => open(hit.branch, hit.product),
                     ),
                   ),
@@ -220,7 +230,13 @@ class _CustomerSearchState extends State<CustomerSearch> {
                   LinkTile(
                     icon: categoryIcon(shop.category),
                     title: shop.vendorName,
-                    subtitle: shop.label == shop.vendorName ? null : shop.label,
+                    subtitle: shopSubtitle(shop),
+                    trailing: FavoriteHeart(
+                      set: favorites,
+                      product: false,
+                      id: shop.id,
+                      name: shop.vendorName,
+                    ),
                     onTap: () => open(shop),
                   ),
               ],
