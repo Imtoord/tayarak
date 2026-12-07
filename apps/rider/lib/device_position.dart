@@ -4,6 +4,23 @@ import 'package:flutter/foundation.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:tayarak_api/l10n.dart';
 
+/// Where positions come from: Android's GPS through Geolocator, or a stand-in in tests. Production never uses a
+/// stand-in, and a faked (mocked) position is still refused below.
+class PositionSource {
+  const PositionSource();
+  bool get supported =>
+      !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+  Future<bool> serviceEnabled() => Geolocator.isLocationServiceEnabled();
+  Future<LocationPermission> checkPermission() => Geolocator.checkPermission();
+  Future<LocationPermission> requestPermission() =>
+      Geolocator.requestPermission();
+  Stream<Position> positions(LocationSettings settings) =>
+      Geolocator.getPositionStream(locationSettings: settings);
+  Future<Position> current(LocationSettings settings) =>
+      Geolocator.getCurrentPosition(locationSettings: settings);
+  Stream<ServiceStatus> serviceStatus() => Geolocator.getServiceStatusStream();
+}
+
 /// The Rider's real position (roadmap F4c), only while they are online and only after they agreed.
 ///
 /// - Android only. Geolocator 14.1.2 (MIT) runs a foreground service with a visible notification while it tracks, so
@@ -11,28 +28,41 @@ import 'package:tayarak_api/l10n.dart';
 /// - It stops the moment the Rider goes offline, signs out or closes the app. There is no tracking while offline, and
 ///   no background permission is asked for.
 /// - At most one position every 30 seconds, and only after moving 25 metres, is passed on.
+/// - If the GPS is switched off or the position stream fails while sharing, sharing stops and [onLost] is called, so
+///   the screen says that no position is being sent instead of still showing the Rider as reachable (phase 4).
 class DevicePosition {
-  DevicePosition(this.send);
+  DevicePosition(
+    this.send, {
+    this.onLost,
+    this.source = const PositionSource(),
+    DateTime Function()? clock,
+  }) : clock = clock ?? DateTime.now;
   final Future<void> Function(double latitude, double longitude) send;
+  final void Function()? onLost;
+  final PositionSource source;
+  final DateTime Function() clock;
   StreamSubscription<Position>? _subscription;
+  StreamSubscription<ServiceStatus>? _service;
   DateTime? _last;
 
-  static bool get supported =>
-      !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+  /// When the last position was accepted by the service, for the "last sent" line.
+  DateTime? get lastSent => _last;
+
+  static bool get supported => const PositionSource().supported;
   bool get running => _subscription != null;
 
   /// Asks Android for precise location while the app is in use. Returns a message to show when it cannot start.
   Future<String?> start() async {
-    if (!supported) return tr('تحديد الموقع متاح على أندرويد بس.');
-    if (!await Geolocator.isLocationServiceEnabled().timeout(
+    if (!source.supported) return tr('تحديد الموقع متاح على أندرويد بس.');
+    if (!await source.serviceEnabled().timeout(
       const Duration(seconds: 15),
       onTimeout: () => false,
     )) {
       return tr('شغّل الـ GPS من إعدادات الموبايل الأول.');
     }
-    var permission = await Geolocator.checkPermission();
+    var permission = await source.checkPermission();
     if (permission == LocationPermission.denied) {
-      permission = await Geolocator.requestPermission();
+      permission = await source.requestPermission();
     }
     if (permission == LocationPermission.denied ||
         permission == LocationPermission.deniedForever ||
@@ -54,12 +84,16 @@ class DevicePosition {
         setOngoing: true,
       ),
     );
-    _subscription = Geolocator.getPositionStream(locationSettings: settings)
-        .listen(_pass, onError: (_) {});
+    _subscription = source
+        .positions(settings)
+        .listen(_pass, onError: (Object _) => _lose(), onDone: _lose);
+    _service = source.serviceStatus().listen((status) {
+      if (status == ServiceStatus.disabled) _lose();
+    }, onError: (Object _) {});
     try {
-      final first = await Geolocator.getCurrentPosition(
-        locationSettings: settings,
-      ).timeout(const Duration(seconds: 20));
+      final first = await source
+          .current(settings)
+          .timeout(const Duration(seconds: 20));
       await _pass(first, force: true);
     } on Exception {
       /* The stream sends the first fix when it comes. */
@@ -68,7 +102,8 @@ class DevicePosition {
   }
 
   Future<void> _pass(Position p, {bool force = false}) async {
-    final now = DateTime.now();
+    if (!running) return;
+    final now = clock();
     if (!force && _last != null && now.difference(_last!).inSeconds < 30) {
       return;
     }
@@ -81,9 +116,30 @@ class DevicePosition {
     }
   }
 
+  /// The GPS went away while sharing: stop, and let the screen say so.
+  Future<void> _lose() async {
+    if (!running) return;
+    await stop();
+    onLost?.call();
+  }
+
   Future<void> stop() async {
     await _subscription?.cancel();
+    await _service?.cancel();
     _subscription = null;
+    _service = null;
     _last = null;
   }
+}
+
+/// A warning when sharing runs but nothing reached the service for over two minutes (weak signal, no network, the
+/// phone holding back fixes). Dispatch stops offering after the region's limit, so the Rider should know first.
+String? staleSharingNote(DateTime? lastSent, DateTime now) {
+  if (lastSent == null) return null;
+  final minutes = now.difference(lastSent).inMinutes;
+  if (minutes < 2) return null;
+  return tr(
+    'آخر موقع وصل من {n} دقيقة. لو فضل كده مش هتجيلك عروض: اتأكد من النت والـ GPS.',
+    {'n': minutes},
+  );
 }

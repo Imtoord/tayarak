@@ -599,14 +599,20 @@ class _ConnectedRiderState extends State<ConnectedRider>
   }
 
   /// A real build's position: Android GPS, only while online (roadmap F4c).
-  late final DevicePosition device = DevicePosition((lat, lng) async {
-    if (!api.authenticated || rider?.online != true) {
-      await device.stop();
-      return;
-    }
-    await api.sendPosition(Coordinate(lat, lng));
-    positionSent = DateTime.now();
-  });
+  late final DevicePosition device = DevicePosition(
+    (lat, lng) async {
+      if (!api.authenticated || rider?.online != true) {
+        await device.stop();
+        return;
+      }
+      await api.sendPosition(Coordinate(lat, lng));
+      positionSent = DateTime.now();
+    },
+    // The GPS was switched off or failed: show the "position not sent" notice at once.
+    onLost: () {
+      if (mounted) setState(() {});
+    },
+  );
 
   /// In the demo the Rider "stands" at the last stop they finished.
   Coordinate position = Coordinate(27, 31);
@@ -630,9 +636,12 @@ class _ConnectedRiderState extends State<ConnectedRider>
   Widget? resumeSharing() {
     if (widget.simulatePosition ||
         rider?.online != true ||
-        device.running ||
         !DevicePosition.supported) {
       return null;
+    }
+    if (device.running) {
+      final stale = staleSharingNote(positionSent, DateTime.now());
+      return stale == null ? null : Notice(stale, tone: Tone.warning);
     }
     return Notice(
       tr('الاستقبال شغّال بس موقعك مش بيتبعت، فمش هتجيلك عروض.'),
