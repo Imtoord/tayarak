@@ -7,6 +7,7 @@ import 'package:tayarak_api/chat_screen.dart';
 import 'package:tayarak_api/rider_custody_screen.dart';
 import 'package:tayarak_api/returns_screen.dart';
 import 'package:tayarak_api/reviews_screen.dart';
+import 'package:tayarak_api/rider_performance_screen.dart';
 import 'package:tayarak_api/support_screen.dart';
 import 'package:tayarak_api/live_screen.dart';
 import 'package:tayarak_api/session_store.dart';
@@ -469,6 +470,9 @@ class _ConnectedRiderState extends State<ConnectedRider>
       title: 'المساعدة',
       subtitle: 'اكتب لطيارك وتابع الرد',
       onTap: busy ? null : () => open(() => SupportScreen(api: api)),
+    ),
+    RiderPerformanceTile(
+      onTap: busy ? null : () => open(() => RiderPerformanceScreen(api: api)),
     ),
     LinkTile(
       icon: Icons.assignment_return_outlined,

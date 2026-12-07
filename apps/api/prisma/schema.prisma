@@ -760,6 +760,7 @@ model AuditLog {
   @@index([entityKind, entityId, createdAt])
   @@index([action, createdAt, id])
   @@index([createdAt, id])
+  @@index([action, actorId, createdAt])
 }
 
 model AuthSession {
@@ -978,6 +979,7 @@ model DispatchOffer {
   createdAt DateTime @default(now()) @db.Timestamptz(3)
   @@unique([jobId, riderId])
   @@index([riderId, state])
+  @@index([riderId, createdAt])
 }
 
 model DispatchRoute {
