@@ -40,3 +40,21 @@ for name in ["package.json", "apps/api/package.json", "apps/admin/package.json",
     if any(x in text for x in ("@markaz/", "markaz_dev", "markaz-multiservice")):
         print("OLD BRAND TOKEN:", name); sys.exit(1)
 print("PASS: Tayarak package namespaces and local configuration")
+
+# Every setting the code reads is named in docs/SERVICES_AND_ENV.md (V4 section 15), so the registry cannot fall behind.
+import re
+key_re = re.compile(r"(?:process\.env\.|env\.|env\[['\"]|[a-zA-Z]+\(env, *')([A-Z][A-Z0-9_]{2,})")
+dart_re = re.compile(r"(?:String|bool|int)\.fromEnvironment\(\s*'([A-Z][A-Z0-9_]+)'")
+found = set()
+for pattern, rx in [('apps/api/src/**/*.ts', key_re), ('apps/api/scripts/*.mjs', key_re), ('apps/admin/src/**/*.ts', key_re),
+                    ('apps/admin/src/**/*.tsx', key_re), ('apps/admin/src/**/*.mjs', key_re), ('apps/admin/next.config.mjs', key_re),
+                    ('apps/**/*.dart', dart_re), ('packages/**/*.dart', dart_re)]:
+    for f in root.glob(pattern):
+        if any(part in ('node_modules', '.next', 'dist', '.dart_tool', 'build') for part in f.parts): continue
+        found.update(rx.findall(f.read_text(encoding='utf-8', errors='ignore')))
+registry = (root / 'docs/SERVICES_AND_ENV.md').read_text(encoding='utf-8')
+unnamed = sorted(k for k in found - {'NODE_ENV', 'PHASE', 'PORT'} if f'`{k}`' not in registry)
+if unnamed:
+    print('SETTINGS MISSING FROM docs/SERVICES_AND_ENV.md:', ', '.join(unnamed)); sys.exit(1)
+print(f'PASS: all {len(found)} settings read by the code are in docs/SERVICES_AND_ENV.md')
+
