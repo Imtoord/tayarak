@@ -67,7 +67,7 @@ Also:
 
 1. **LOG-01:** build and run the real OSRM graph (Egypt extract) once Docker or a Linux machine is approved. Then run `apps/api/scripts/verify-routes.mjs` against real trips (production/ROUTING.md).
 2. **Phase 8:** a UI, brand and accessibility review of both apps and the portal, with screenshots per screen in Arabic and English.
-3. **Phase 2:** a cross-feature integration test: a scheduled order, then a substitution, then a cancellation, checking stock and money once each. Then a phone or emulator run of both apps.
+3. A phone or emulator run of both apps. The phase 2 cross-feature test (scheduled order, then substitution, then cancellation) was added after this checkpoint: `test/cross-feature.test.mjs`.
 
 ## Exact commands to resume
 

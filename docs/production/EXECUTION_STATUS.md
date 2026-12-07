@@ -6,6 +6,32 @@ The status words are the ones in FEATURE_MATRIX.md:
 - "locally verified" is never "CI verified";
 - nothing is production ready or deployed.
 
+## 2026-12-07 — Cross-feature test: scheduled order, substitution, cancellation (V4 phase 2), branch `claude/v4-cross-feature`
+
+**Before this:** #145 (checkpoint) was merged after its full local CI; `main` = 9d92005.
+
+**What changed:** new `apps/api/test/cross-feature.test.mjs`. It runs one real cash-on-delivery order through three features at once, with synthetic data:
+1. **Scheduled order.** A slot is chosen, stock is held for it, and the order is set to "remove what is missing".
+2. **Substitution.** The shop removes two of the three units. The removal applies at once, and a replay of the same request changes nothing.
+3. **Cancellation.** The customer cancels before any pickup. A replay is answered, and a new request on the finished order is refused.
+
+At every step the test checks that:
+- stock comes back exactly once;
+- the shop and order totals agree;
+- the customer's amount to pay is the new goods total plus the unchanged fee;
+- the slot is freed;
+- no money row is written.
+
+**Result:** it passed on the first run. These three features already work together correctly, and this test now guards that.
+
+**Checks that ran:**
+- `test/cross-feature.test.mjs` 1/1.
+- Full local CI (`scripts/local-ci.sh --skip-install api portal flutter repo`, with the db-roles probe), every step PASS:
+  - API: 790/790;
+  - portal: 144/144;
+  - Flutter: 192, 66 and 26;
+  - repo checks.
+
 ## 2026-12-07 — Resume checkpoint and V4 index records (V4 sections 7, 19, 22), branch `claude/v4-checkpoint`
 
 **Before this:** #144 (live ETA) was merged after its full local CI; `main` = 65074ad.
