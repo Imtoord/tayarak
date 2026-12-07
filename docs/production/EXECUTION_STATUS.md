@@ -6,6 +6,28 @@ The status words are the ones in FEATURE_MATRIX.md:
 - "locally verified" is never "CI verified";
 - nothing is production ready or deployed.
 
+## 2026-12-07 — Security recheck (V4 SEC-01), branch `claude/v4-security`
+
+**Before this:** the owner approved merging #135 (maps) and #136 (tracking); `main` = 26737ec. This branch starts there.
+
+**What changed:**
+- **Fix:** substitution proposals are capped at 5 per line and 30 per shop order.
+  - Before, a shop could re-propose on a line without end, because an expired proposal changes nothing and every proposal notifies the customer.
+  - Also new: rate limits of 60 proposals a minute per shop user and 30 answers a minute per customer.
+  - Documented in `SUBSTITUTIONS.md`.
+- **New test:** `test/order-isolation.test.mjs`. It covers 23 order read paths against 4 kinds of outsider (an unrelated customer, a shop outside the order, an unassigned Rider, an admin of another region), plus their order lists.
+- **Docs:** a "V4 SEC-01 check" section in `SECURITY_REVIEW.md` with each area, its result and evidence. Areas that held: isolation, after-commit referral settlement, account enumeration, repeated cancellations and returns, location disclosure, chat and support abuse.
+
+**Checks that ran:**
+- The new substitution test failed first (the 6th proposal got 201) and passed after the fix.
+- Full local CI (`scripts/local-ci.sh --skip-install api portal flutter repo`, with the db-roles probe), every step PASS:
+  - API 781/781 (777 before, plus 1 substitution test and 3 isolation tests), and 8/8 + 19/19 domain tests;
+  - portal 140/140;
+  - Flutter 189 (tayarak_api), 65 (customer), 20 (rider), with format and analyze;
+  - build, lint, migrations and repo checks.
+
+**Not done:** the other V4 phases. OSRM is still blocked (ENV-01). The substitution caps are engineering defaults the owner may change.
+
 ## 2026-12-07 — Customer follows the Rider (TRACK-01), branch `claude/v4-tracking` (stacked on PR #135)
 
 **Before this:** the owner approved pushing `claude/v4-maps` and opening PR #135, and asked to keep going. This branch builds on it because the tracking map uses the same basemap.

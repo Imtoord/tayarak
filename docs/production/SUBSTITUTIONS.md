@@ -31,6 +31,12 @@ A shop may be missing an item, fully or partly. The customer chose in advance wh
 - **A replacement needs no Rider yet.** Once a Rider is assigned, only removals are allowed. The existing item-set seal (migration `20261124003000_accepted_item_set_fences`) protects the Rider's planned load; it was kept, not loosened.
 - **Snapshots:** the proposal stores the old and new names, unit prices, quantities and line totals, and the difference.
 - **One open proposal per line.** A partial unique index enforces it.
+- **At most 5 proposals per line and 30 per shop order (SEC-01).**
+  - Each proposal notifies the customer, and an expired one changes nothing, so without a cap a shop could ask about the same line forever.
+  - The count includes applied, rejected, expired and cancelled proposals.
+  - Past the cap the request is refused with 409, and the shop prepares what is left or refuses its part.
+  - The values are code constants (`maxProposalsPerLine`, `maxProposalsPerShopOrder`), not a business policy; the owner may change them.
+- **Rate limits:** 60 proposals a minute per shop user (`substitution:propose`) and 30 answers a minute per customer (`substitution:decide`).
 
 `GET /api/vendor-orders/:id/substitutions` (the shop; regional admins read) returns the lines, the proposals, and the branch's sellable products for the picker.
 

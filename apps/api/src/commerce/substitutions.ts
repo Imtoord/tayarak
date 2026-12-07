@@ -1,7 +1,7 @@
 import { BadRequestException, Body, ConflictException, Controller, ForbiddenException, Get, Header, Injectable, NotFoundException, Param, Post, Req } from '@nestjs/common';
 import { Prisma, SubstitutionAction, SubstitutionKind, SubstitutionPreference, UserRole } from '@prisma/client';
 import { PrismaService } from '../database/prisma.service';
-import { AuthRequest, Principal } from '../identity/identity';
+import { AttemptLimit, AuthRequest, Principal } from '../identity/identity';
 import { Mutations } from '../management/mutations';
 import { integer, object, text } from '../validation';
 import { assertLiveRegion } from '../cod/live-config';
@@ -10,6 +10,11 @@ import { checkedMoney } from './cart';
 import { emitOrderNotice } from './order-notices';
 import { refuseVendorOrder } from './orders';
 import { expireDueSubstitutions, ProposalRow, proposalView, shownProposal } from './substitution-rules';
+
+/** SEC-01 bounds: proposals per line and per shop order, and requests per user per minute. */
+export const maxProposalsPerLine = 5, maxProposalsPerShopOrder = 30;
+const proposeLimit = new AttemptLimit('substitution:propose', 60, 'Too many changes; wait a minute');
+const decideLimit = new AttemptLimit('substitution:decide', 30, 'Too many answers; wait a minute');
 
 /**
  * Missing items and substitutions (F10.9, docs/production/SUBSTITUTIONS.md).
@@ -119,6 +124,7 @@ export class SubstitutionsService {
   }
 
   async propose(user: Principal, vendorOrderId: string, key: unknown, body: unknown) {
+    await proposeLimit.hit(this.db, user.id);
     const input = object(body, ['orderItemId', 'kind', 'keptQty', 'replacementProductId', 'replacementQty', 'expectedVersion', 'reason']);
     const orderItemId = text(input.orderItemId, 'orderItemId', 64), kind = input.kind as SubstitutionKind, expectedVersion = integer(input.expectedVersion, 'expectedVersion');
     if (!['REMOVE', 'REPLACE'].includes(kind)) throw new BadRequestException('Invalid kind');
@@ -139,6 +145,10 @@ export class SubstitutionsService {
       if (remaining < 1) throw new ConflictException('Nothing is left on this line');
       if (keptQty >= remaining) throw new BadRequestException('keptQty must be below the quantity still on the line');
       if (await tx.substitutionProposal.count({ where: { orderItemId, status: 'PENDING' } })) throw new ConflictException('This line already has a change waiting for the customer');
+      // SEC-01: each proposal notifies the customer, and an expired one changes nothing, so without a cap a shop
+      // could ask about the same line forever. Past the cap the shop prepares what it has or refuses its part.
+      if (await tx.substitutionProposal.count({ where: { orderItemId } }) >= maxProposalsPerLine) throw new ConflictException(`This line already had ${maxProposalsPerLine} changes; prepare what is left or refuse the shop order`);
+      if (await tx.substitutionProposal.count({ where: { vendorOrderId } }) >= maxProposalsPerShopOrder) throw new ConflictException(`This shop order already had ${maxProposalsPerShopOrder} changes; prepare what is left or refuse it`);
       let replacement: { id: string; name: string; pricePiasters: number } | null = null;
       if (kind === 'REPLACE') {
         if (await tx.dispatchAssignment.count({ where: { orderId } })) throw new ConflictException('A Rider is already assigned: the shop can only remove items now');
@@ -179,6 +189,7 @@ export class SubstitutionsService {
     if (typeof input.approve !== 'boolean') throw new BadRequestException('approve must be true or false');
     const approve = input.approve, expectedVersion = integer(input.expectedVersion, 'expectedVersion');
     await currentCustomer(this.db, user);
+    await decideLimit.hit(this.db, user.id);
     return this.mutations.run(user, key, `substitution:${proposalId}:decision`, body, async tx => {
       await currentCustomer(tx, user);
       const found = await tx.substitutionProposal.findFirst({ where: { id: proposalId, order: { customerId: user.id } }, select: { orderId: true } });

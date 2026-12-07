@@ -336,6 +336,21 @@ describe('Substitutions and missing items', { concurrency: false }, () => {
     assert.equal(await stock(L.products[0].id), before + 2);
   });
 
+  it('SEC-01: stops a shop from asking the customer about the same line again and again', async () => {
+    const o = await place('CONTACT_ME', [[0, 8]]);
+    for (let round = 0; round < 5; round++) {
+      const v = await shopOf(o), line = v.items[0], left = line.qty - line.removedQty;
+      const r = await propose(o, { kind: 'REPLACE', keptQty: left - 1, replacementProductId: cheap.id, replacementQty: 1 });
+      assert.equal(r.status, 201, JSON.stringify(r.body));
+      const p = await pending(o); await L.ok(o.customer, `/substitutions/${p.id}/decision`, 'POST', { approve: false, expectedVersion: p.version });
+    }
+    const v = await shopOf(o), line = v.items[0];
+    const sixth = await propose(o, { kind: 'REPLACE', keptQty: line.qty - line.removedQty - 1, replacementProductId: cheap.id, replacementQty: 1 });
+    assert.equal(sixth.status, 409); assert.match(sixth.body.message, /5 changes/);
+    assert.equal(await L.db.substitutionProposal.count({ where: { orderItemId: line.id } }), 5);
+    await consistent(o);
+  });
+
   it('records the preference on sandbox checkout too, and keeps sandbox funded amounts fixed', async () => {
     roads(true);
     try {

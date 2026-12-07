@@ -270,6 +270,29 @@ Already correct (CONFIRMED):
 
 The gaps are SEC-01, SEC-02 and SEC-10 above, plus restocking on cancellation, which exists only in the sandbox recovery path (`recovery.ts:240`).
 
+## V4 SEC-01 check (2026-12-07, branch `claude/v4-security`)
+
+A focused recheck of the items the V4 directive names, on `main` 26737ec, with synthetic data only.
+
+| Area | Result | Evidence |
+|---|---|---|
+| Substitution request limits | **Fixed.** A shop could re-propose on a line without end: each expiry changes nothing, and each proposal notifies the customer. Now at most 5 proposals per line and 30 per shop order, plus 60 proposals a minute per shop user and 30 answers a minute per customer | `test/substitutions.test.mjs` "SEC-01: stops a shop…", which failed before the fix (the 6th proposal returned 201) and passes after it. The suite passes 19/19 |
+| Order-access isolation | **Holds, no change.** For each of 23 order and shop-order read paths, an unrelated customer, a shop outside the order, an unassigned Rider and an admin of another region are all refused and receive no order data. Their own order lists do not contain the order either | New `test/order-isolation.test.mjs` (3 tests). Each path is first confirmed to answer its own party, so a wrong path cannot pass by returning 404 for everyone |
+| After-commit referral settlement | **Holds, no change.** Delivery, cancellation and return commit first. The referral is then settled in its own transaction (`settleAfterCommit`) and a failure there never undoes or blocks the delivery. The leader-locked worker sweep settles what was missed, exactly once | Existing `test/referrals.test.mjs` "never lets a failed settlement block a delivery or a return…" and its concurrent-replay case |
+| Account enumeration | **Holds, no change.** Login compares against a dummy hash for unknown phones and gives one message. Code requests answer the same whether or not the phone has an account. "Already has an account" and "cannot be recovered" appear only after a code sent to that phone was verified | Code reading: `identity/identity.ts` (login), `identity/accounts.ts` (`sendCode`, `recover`, sign-up) |
+| Repeated cancellation and return requests | **Bounded, no change.** One open cancellation per order and one return case per shop order | `commerce/orders.ts`, `recovery/recovery.ts` |
+| Location disclosure | **Holds.** The customer sees the Rider only for their own order, while it is carried, rounded to about 11 m, with no other customer's stops | TRACKING.md, `test/order-tracking.test.mjs` |
+| Chat and support abuse | **Bounded, no change.** Chat allows 20 messages a minute and 10 reports an hour per user. Support allows 5 open tickets, 20 messages a minute and 500 messages per ticket | `chat/chat.ts`, `support/support.ts` |
+
+**Not rechecked here (covered by earlier work and its tests):**
+- uploads and content type (`product-images`);
+- log redaction (`logger.test.mjs`);
+- CORS and proxy handling (`client-origins`, `trust-proxy`);
+- database roles (`db-roles.test.mjs`);
+- financial immutability (`db-integrity`, `cash-ledger`, settlements).
+
+**Residual:** the substitution caps are engineering defaults; the owner may choose different values.
+
 ## Not covered by this review
 
 - Live penetration testing.
