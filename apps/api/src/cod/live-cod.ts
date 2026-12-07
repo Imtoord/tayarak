@@ -141,6 +141,8 @@ export class LiveCodService {
       const open = order.vendorOrders.filter(v => !['CANCELLED', 'RETURNED'].includes(v.status));
       if (!open.length || open.some(v => v.status !== 'PICKED_UP')) throw new ConflictException('Pick up every shop part first');
       const expected = open.reduce((sum, v) => sum + v.itemTotalPiasters, 0);
+      // The cash ledger has no discount rows until owner decision D12 (docs/production/PROMOTIONS.md).
+      if (order.goodsDiscountPiasters > 0 || order.deliveryDiscountPiasters > 0) throw new ConflictException('A discounted real order waits for the D12 accounting rules');
       if (goods !== expected || fee !== order.deliveryFeePiasters) throw new ConflictException('Collect exactly the goods total and the delivery fee shown');
       const at = new Date(), rows: string[] = [];
       for (const v of open) {

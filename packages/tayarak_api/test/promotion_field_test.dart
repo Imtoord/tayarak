@@ -1,0 +1,138 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:tayarak_api/promotion_field.dart';
+import 'package:tayarak_api/tayarak_api.dart';
+
+Json eligible(String code, {int goods = 125, int delivery = 0}) => {
+  'code': code,
+  'eligible': true,
+  'reason': null,
+  'kind': 'PERCENT_GOODS',
+  'goodsDiscountPiasters': goods,
+  'deliveryDiscountPiasters': delivery,
+  'discountPiasters': goods + delivery,
+  'deliveryNeedsQuote': false,
+  'realOrdersEnabled': false,
+};
+
+Widget host(
+  Future<PromotionPreview> Function(String) preview,
+  List<PromotionPreview?> seen,
+) => MaterialApp(
+  locale: const Locale('ar'),
+  supportedLocales: const [Locale('ar')],
+  localizationsDelegates: GlobalMaterialLocalizations.delegates,
+  home: Scaffold(
+    body: Padding(
+      padding: const EdgeInsets.all(16),
+      child: PromotionCodeField(preview: preview, onChanged: seen.add),
+    ),
+  ),
+);
+
+void main() {
+  testWidgets('applies a code, shows its discount, and removes it', (t) async {
+    final asked = <String>[], seen = <PromotionPreview?>[];
+    await t.pumpWidget(
+      host((code) async {
+        asked.add(code);
+        return PromotionPreview.fromJson(eligible('SAVE-10'));
+      }, seen),
+    );
+    expect(
+      Directionality.of(t.element(find.text('كود الخصم'))),
+      TextDirection.rtl,
+    );
+    await t.enterText(find.byType(TextField), ' save-10 ');
+    await t.tap(find.text('تطبيق'));
+    await t.pumpAndSettle();
+    expect(asked, ['save-10']);
+    expect(find.textContaining('الكود SAVE-10 اتطبّق: خصم'), findsOneWidget);
+    expect(find.textContaining('1.25'), findsOneWidget);
+    expect(seen.last?.discountPiasters, 125);
+    expect(t.widget<TextField>(find.byType(TextField)).enabled, isFalse);
+    await t.tap(find.text('شيل الكود'));
+    await t.pumpAndSettle();
+    expect(seen.last, isNull);
+    expect(find.textContaining('اتطبّق'), findsNothing);
+    expect(find.text('تطبيق'), findsOneWidget);
+  });
+
+  testWidgets('shows each refusal in Arabic and keeps nothing applied', (
+    t,
+  ) async {
+    for (final entry in {
+      'MIN_TOTAL': 'الطلب أقل من الحد الأدنى للعرض.',
+      'NOT_FOUND': 'الكود ده مش موجود.',
+      'CUSTOMER_LIMIT': 'إنت استخدمت العرض ده قبل كده.',
+      'EXPIRED': 'العرض خلص.',
+    }.entries) {
+      final seen = <PromotionPreview?>[];
+      await t.pumpWidget(
+        host(
+          (code) async => PromotionPreview.fromJson({
+            'code': 'X1Y',
+            'eligible': false,
+            'reason': entry.key,
+          }),
+          seen,
+        ),
+      );
+      await t.enterText(find.byType(TextField), 'x1y');
+      await t.tap(find.text('تطبيق'));
+      await t.pumpAndSettle();
+      expect(find.text(entry.value), findsOneWidget, reason: entry.key);
+      expect(seen.last, isNull);
+      expect(find.text('تطبيق'), findsOneWidget);
+    }
+  });
+
+  testWidgets('asks for a code first and shows a rate-limit refusal', (
+    t,
+  ) async {
+    final seen = <PromotionPreview?>[];
+    var calls = 0;
+    await t.pumpWidget(
+      host((code) async {
+        calls++;
+        throw const ApiException(429, 'محاولات كتير. استنى شوية وجرب تاني.');
+      }, seen),
+    );
+    await t.tap(find.text('تطبيق'));
+    await t.pumpAndSettle();
+    expect(find.text('اكتب الكود الأول.'), findsOneWidget);
+    expect(calls, 0);
+    await t.enterText(find.byType(TextField), 'GUESS-1');
+    await t.tap(find.text('تطبيق'));
+    await t.pumpAndSettle();
+    expect(find.text('محاولات كتير. استنى شوية وجرب تاني.'), findsOneWidget);
+    expect(seen.last, isNull);
+  });
+
+  test('refuses a preview whose amounts do not add up', () {
+    expect(
+      () => PromotionPreview.fromJson({
+        ...eligible('A12'),
+        'discountPiasters': 999,
+      }),
+      throwsA(isA<ApiException>()),
+    );
+    expect(
+      () => PromotionPreview.fromJson({'eligible': false, 'reason': 'BOGUS'}),
+      throwsA(isA<ApiException>()),
+    );
+    expect(
+      PromotionPreview.fromJson({
+        'code': 'FAR',
+        'eligible': false,
+        'reason': 'OTHER_REGION',
+      }).message,
+      PromotionPreview.fromJson({
+        'code': 'NO',
+        'eligible': false,
+        'reason': 'NOT_FOUND',
+      }).message,
+      reason: 'another region reads like an unknown code',
+    );
+  });
+}
