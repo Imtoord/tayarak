@@ -5,13 +5,13 @@ import { Principal } from '../identity/identity';
 import { Mutations } from '../management/mutations';
 import { integer, object, text } from '../validation';
 import { customer, shownImage } from './access';
-import { assertBranchOpen, hoursInclude, openState } from './hours';
+import { assertBranchOrderable, hoursInclude, openState, orderable } from './hours';
 
 export const cartInclude = { items: { orderBy: { productId: 'asc' as const }, include: { product: { include: { images: shownImage, branch: { include: { vendor: true, region: { select: { id: true, name: true, slug: true, isActive: true, createdAt: true } }, ...hoursInclude } } } } } } } satisfies Prisma.CartInclude;
 type CartWithItems = Prisma.CartGetPayload<{ include: typeof cartInclude }>;
 export type CartProduct = Omit<CartWithItems['items'][number]['product'], 'images'>;
 export function available(product: CartProduct, qty: number, regionId: string, now = new Date()): boolean {
-  return openState(product.branch, now).open && product.isAvailable && product.isApproved && product.stockQuantity >= qty && product.branch.isActive && product.branch.vendor.isActive && product.branch.region.isActive && product.branch.regionId === regionId && product.branch.vendor.category !== 'PHARMACY';
+  return orderable(product.branch, now) && product.isAvailable && product.isApproved && product.stockQuantity >= qty && product.branch.isActive && product.branch.vendor.isActive && product.branch.region.isActive && product.branch.regionId === regionId && product.branch.vendor.category !== 'PHARMACY';
 }
 export function checkedMoney(amount: number): number {
   if (!Number.isSafeInteger(amount) || amount < 0 || amount > 2147483647) throw new ConflictException('Amount exceeds supported integer piaster range');
@@ -58,7 +58,7 @@ export class CartService {
       if (qty === 0) await tx.cartItem.deleteMany({ where: { cartId: cart.id, productId } });
       else {
         const product = await tx.product.findUnique({ where: { id: productId }, include: { branch: { include: { vendor: true, region: true, ...hoursInclude } } } });
-        if (product) assertBranchOpen(product.branch);
+        if (product) assertBranchOrderable(product.branch);
         if (!product || !available(product, qty, cart.regionId)) throw new ConflictException('Product unavailable in this region or insufficient stock');
         checkedMoney(product.pricePiasters * qty);
         await tx.cartItem.upsert({ where: { cartId_productId: { cartId: cart.id, productId } }, create: { cartId: cart.id, productId, qty, observedUnitPricePiasters: product.pricePiasters }, update: { qty, observedUnitPricePiasters: product.pricePiasters } });

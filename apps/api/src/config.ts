@@ -6,6 +6,7 @@ import { liveCodProblems } from './cod/live-config';
 import { osrmProblems } from './logistics/osrm';
 import { reviewWindowProblems } from './reviews/review-config';
 import { promotionsProblems } from './promotions/gate';
+import { scheduledProblems } from './commerce/scheduled-config';
 
 /**
  * Startup configuration, read once in main.ts before Nest starts.
@@ -144,6 +145,7 @@ export function loadConfig(env: Env = process.env): ApiConfig {
   problems.push(...liveCodProblems(env));
   problems.push(...reviewWindowProblems(env));
   problems.push(...promotionsProblems(env));
+  problems.push(...scheduledProblems(env));
   if (databaseName) try { databaseUrl(env); } catch (error) { problems.push((error as Error).message); }
 
   const logLevel = (env.LOG_LEVEL?.trim() || 'log') as ApiConfig['logLevel'];

@@ -362,3 +362,5 @@ footer { padding-block: 12px; font-size: 13px; text-align: center; color: var(--
 .boundary-outline.current { color: #1d6b3a; }
 .boundary-outline.draft { color: #a66b00; }
 .boundary-history { margin: 0; padding-inline-start: 20px; display: grid; gap: 8px; }
+
+.badge-row { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }

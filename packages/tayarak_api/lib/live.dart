@@ -115,6 +115,17 @@ class LiveCustomerOrder {
   LiveCustomerOrder.fromJson(Json v)
     : id = text(v['id']),
       status = text(v['status']),
+      version = v['version'] is int ? v['version'] as int : 0,
+      scheduledDay = v['scheduledLocal'] is Map
+          ? (v['scheduledLocal'] as Map)['day'] as String?
+          : null,
+      scheduledTime = v['scheduledLocal'] is Map
+          ? (v['scheduledLocal'] as Map)['time'] as String?
+          : null,
+      dispatchAt = v['dispatchAt'] is String
+          ? DateTime.tryParse(v['dispatchAt'] as String)
+          : null,
+      scheduleIssue = v['scheduleIssue'] as String?,
       createdAt = DateTime.parse(text(v['createdAt'])),
       destination = v['destinationText'] as String? ?? '',
       feePiasters = _piasters(v['deliveryFeePiasters']),
@@ -126,11 +137,24 @@ class LiveCustomerOrder {
           : objects(v['substitutions']).map(Substitution.fromJson).toList();
   final String id, status, destination, preference;
   final DateTime createdAt;
-  final int feePiasters, toPayPiasters;
+  final int feePiasters, toPayPiasters, version;
   final List<LiveShop> shops;
   final List<Substitution> substitutions;
   List<Substitution> get waiting =>
       substitutions.where((s) => s.needsCustomer).toList();
+
+  /// Scheduled orders (F10.7): the slot in Cairo time, or null for an order delivered now.
+  final String? scheduledDay, scheduledTime, scheduleIssue;
+  final DateTime? dispatchAt;
+  bool get isScheduled => scheduledDay != null && scheduledTime != null;
+
+  /// The time can change until a shop accepts or the preparation starts.
+  bool get canReschedule =>
+      isScheduled &&
+      status == 'PENDING_CONFIRMATION' &&
+      shops.every((s) => s.status == 'PENDING') &&
+      dispatchAt != null &&
+      dispatchAt!.isAfter(serviceNow());
 }
 
 class LiveStatement {
@@ -211,11 +235,13 @@ extension LiveCalls on TayarakApi {
     }
   }
 
+  /// [scheduledFor] is the start of a slot from [ScheduledCalls.cartSlots]; null delivers now.
   Future<String> liveCheckout({
     required int cartVersion,
     required String quoteId,
     required String key,
     String? substitutionPreference,
+    String? scheduledFor,
   }) async => text(
     jsonObject(
       await _request(
@@ -226,6 +252,7 @@ extension LiveCalls on TayarakApi {
           'cartVersion': cartVersion,
           'quoteId': quoteId,
           'substitutionPreference': ?substitutionPreference,
+          'scheduledFor': ?scheduledFor,
         },
       ),
     )['id'],
