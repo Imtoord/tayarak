@@ -1,8 +1,9 @@
-/// "أدائي": a Rider's own figures for the last 7 or 30 days, each with a plain explanation. Informational only.
+/// tr("أدائي"): a Rider's own figures for the last 7 or 30 days, each with a plain explanation. Informational only.
 library;
 
 import 'package:material_ui/material_ui.dart';
 
+import 'l10n.dart';
 import 'tayarak_api.dart';
 import 'ui.dart';
 
@@ -13,18 +14,29 @@ String _day(DateTime d) =>
 String percentLabel(int bps) {
   final whole = bps % 100 == 0
       ? '${bps ~/ 100}'
-      : (bps / 100).toStringAsFixed(1).replaceAll('.', '٫');
-  return '${arabicDigits(whole)}٪';
+      : (bps / 100)
+            .toStringAsFixed(1)
+            .replaceAll('.', isEnglish ? '.' : '\u066b');
+  return '${arabicDigits(whole)}${isEnglish ? '%' : '\u066a'}';
 }
 
 /// "٢٠ دقيقة" or "ساعة و٥ دقايق", from whole seconds.
 String durationLabel(int seconds) {
   final minutes = (seconds / 60).round();
-  if (minutes < 1) return 'أقل من دقيقة';
-  if (minutes < 60) return '${arabicDigits('$minutes')} دقيقة';
+  if (minutes < 1) return tr('أقل من دقيقة');
+  if (minutes < 60) {
+    return tr('{n} دقيقة', {'n': arabicDigits('$minutes')});
+  }
   final hours = minutes ~/ 60, rest = minutes % 60;
-  final h = hours == 1 ? 'ساعة' : '${arabicDigits('$hours')} ساعات';
-  return rest == 0 ? h : '$h و${arabicDigits('$rest')} دقيقة';
+  final h = hours == 1
+      ? tr('ساعة')
+      : tr('{n} ساعات', {'n': arabicDigits('$hours')});
+  return rest == 0
+      ? h
+      : tr('{hours} و{minutes} دقيقة', {
+          'hours': h,
+          'minutes': arabicDigits('$rest'),
+        });
 }
 
 class RiderPerformanceScreen extends StatefulWidget {
@@ -65,7 +77,7 @@ class _RiderPerformanceScreenState extends State<RiderPerformanceScreen> {
       if (mounted && mine == token) setState(() => error = e.message);
     } catch (_) {
       if (mounted && mine == token) {
-        setState(() => error = 'حصلت مشكلة. جرّب تاني.');
+        setState(() => error = tr('حصلت مشكلة. جرّب تاني.'));
       }
     } finally {
       if (mounted && mine == token) setState(() => busy = false);
@@ -98,7 +110,7 @@ class _RiderPerformanceScreenState extends State<RiderPerformanceScreen> {
         subtitle: Text(reason == null ? explanation : '$explanation\n$reason'),
         trailing: Text(
           value,
-          style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+          style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
         ),
         isThreeLine: true,
       ),
@@ -113,60 +125,81 @@ class _RiderPerformanceScreenState extends State<RiderPerformanceScreen> {
     return [
       figure(
         Icons.check_circle_outline,
-        'طلبات اتسلّمت',
+        tr('طلبات اتسلّمت'),
         n(d.completed),
-        'عدد الطلبات الحقيقية اللي سلّمتها للعميل في الفترة دي.',
+        tr('عدد الطلبات الحقيقية اللي سلّمتها للعميل في الفترة دي.'),
       ),
       figure(
         Icons.notifications_active_outlined,
-        'العروض اللي جاتلك',
+        tr('العروض اللي جاتلك'),
         n(d.received),
-        'اتقبل ${n(d.accepted)} • اترفض ${n(d.rejected)} • خلص وقتها ${n(d.expired)}. اتلغى من النظام ${n(d.revoked)} (زي لما مندوب تاني يقبل الطلب).',
+        tr(
+          'اتقبل {accepted} • اترفض {rejected} • خلص وقتها {expired}. اتلغى من النظام {revoked} (زي لما مندوب تاني يقبل الطلب).',
+          {
+            'accepted': n(d.accepted),
+            'rejected': n(d.rejected),
+            'expired': n(d.expired),
+            'revoked': n(d.revoked),
+          },
+        ),
       ),
       figure(
         Icons.thumb_up_alt_outlined,
-        'نسبة قبول العروض',
-        acceptance == null ? 'مش متاح' : percentLabel(acceptance),
-        'العروض المقبولة ÷ (المقبولة + المرفوضة + اللي خلص وقتها). العروض اللي النظام لغاها مش محسوبة.',
+        tr('نسبة قبول العروض'),
+        acceptance == null ? tr('مش متاح') : percentLabel(acceptance),
+        tr(
+          'العروض المقبولة ÷ (المقبولة + المرفوضة + اللي خلص وقتها). العروض اللي النظام لغاها مش محسوبة.',
+        ),
         reason: d.acceptanceReason == null
             ? null
-            : 'مفيش عروض اتردّ عليها في الفترة دي.',
+            : tr('مفيش عروض اتردّ عليها في الفترة دي.'),
       ),
       figure(
         Icons.schedule,
-        'التسليم في الميعاد',
-        onTime == null ? 'مش متاح' : percentLabel(onTime),
-        'الطلبات اللي اتسلّمت في ميعاد التسليم اللي اتعرض على العميل أو قبله. محسوبة على الطلبات اللي ليها ميعاد بس.',
+        tr('التسليم في الميعاد'),
+        onTime == null ? tr('مش متاح') : percentLabel(onTime),
+        tr(
+          'الطلبات اللي اتسلّمت في ميعاد التسليم اللي اتعرض على العميل أو قبله. محسوبة على الطلبات اللي ليها ميعاد بس.',
+        ),
         reason: d.onTimeReason == null
             ? null
-            : 'مفيش طلب في الفترة دي ليه ميعاد تسليم متسجّل.',
+            : tr('مفيش طلب في الفترة دي ليه ميعاد تسليم متسجّل.'),
       ),
       figure(
         Icons.timer_outlined,
-        'متوسط وقت التوصيل',
-        avg == null ? 'مش متاح' : durationLabel(avg),
-        'من آخر استلام من المحل لحد تسليم العميل، على الطلبات اللي الوقتين متسجّلين فيها.',
+        tr('متوسط وقت التوصيل'),
+        avg == null ? tr('مش متاح') : durationLabel(avg),
+        tr(
+          'من آخر استلام من المحل لحد تسليم العميل، على الطلبات اللي الوقتين متسجّلين فيها.',
+        ),
         reason: d.durationReason == null
             ? null
-            : 'مفيش طلب في الفترة دي وقت الاستلام والتسليم متسجّلين فيه.',
+            : tr('مفيش طلب في الفترة دي وقت الاستلام والتسليم متسجّلين فيه.'),
       ),
       figure(
         Icons.report_gmailerrorred_outlined,
-        'التسليمات الفاشلة',
-        'مش متاح',
-        'النظام مش بيسجّل التسليم الفاشل، فمفيش نسبة. إلغاء الطلب غالبًا من العميل أو المحل، ومش بيتحسب عليك.',
+        tr('التسليمات الفاشلة'),
+        tr('مش متاح'),
+        tr(
+          'النظام مش بيسجّل التسليم الفاشل، فمفيش نسبة. إلغاء الطلب غالبًا من العميل أو المحل، ومش بيتحسب عليك.',
+        ),
       ),
       figure(
         Icons.star_rounded,
-        'تقييمك',
+        tr('تقييمك'),
         d.rating.count == 0
-            ? 'مش متاح'
+            ? tr('مش متاح')
             : arabicDigits(
-                d.rating.average!.toStringAsFixed(1).replaceAll('.', '٫'),
+                d.rating.average!
+                    .toStringAsFixed(1)
+                    .replaceAll('.', isEnglish ? '.' : '\u066b'),
               ),
         d.rating.count == 0
-            ? 'لسه مفيش تقييمات. بتظهر بعد ما العملاء يقيّموا.'
-            : 'متوسط ${n(d.rating.count)} تقييم من العملاء على كل الفترات، مش الفترة دي بس.',
+            ? tr('لسه مفيش تقييمات. بتظهر بعد ما العملاء يقيّموا.')
+            : tr(
+                'متوسط {count} تقييم من العملاء على كل الفترات، مش الفترة دي بس.',
+                {'count': n(d.rating.count)},
+              ),
       ),
     ];
   }
@@ -175,45 +208,51 @@ class _RiderPerformanceScreenState extends State<RiderPerformanceScreen> {
   Widget build(BuildContext context) {
     final d = data;
     return Scaffold(
-      appBar: AppBar(title: const Text('أدائي')),
+      appBar: AppBar(title: Text(tr('أدائي'))),
       body: PageBody(
         onRefresh: load,
         children: [
-          const Notice(
-            'الأرقام دي للعلم بس. مش بتغيّر العروض اللي بتوصلك ولا فلوسك ولا حسابك، ومش بتتقارن بمناديب تانيين.',
+          Notice(
+            tr(
+              'الأرقام دي للعلم بس. مش بتغيّر العروض اللي بتوصلك ولا فلوسك ولا حسابك، ومش بتتقارن بمناديب تانيين.',
+            ),
             tone: Tone.info,
           ),
           Align(
             alignment: AlignmentDirectional.centerStart,
             child: SegmentedButton<int>(
-              segments: const [
-                ButtonSegment(value: 7, label: Text('آخر ٧ أيام')),
-                ButtonSegment(value: 30, label: Text('آخر ٣٠ يوم')),
+              segments: [
+                ButtonSegment(value: 7, label: Text(tr('آخر ٧ أيام'))),
+                ButtonSegment(value: 30, label: Text(tr('آخر ٣٠ يوم'))),
               ],
               selected: {days},
               onSelectionChanged: (s) => pick(s.first),
             ),
           ),
-          if (busy)
-            const LinearProgressIndicator(semanticsLabel: 'جاري التحميل'),
+          if (busy) LinearProgressIndicator(semanticsLabel: tr('جاري التحميل')),
           if (error != null)
             Notice(
               error!,
               action: TextButton(
                 onPressed: busy ? null : load,
-                child: const Text('جرّب تاني'),
+                child: Text(tr('جرّب تاني')),
               ),
             ),
           if (d != null) ...[
             Text(
-              'من ${cairoDay(DateTime.parse('${d.from}T12:00:00Z'))} إلى ${cairoDay(DateTime.parse('${d.to}T12:00:00Z'))} (بتوقيت القاهرة)',
+              tr('من {from} إلى {to} (بتوقيت القاهرة)', {
+                'from': cairoDay(DateTime.parse('${d.from}T12:00:00Z')),
+                'to': cairoDay(DateTime.parse('${d.to}T12:00:00Z')),
+              }),
               style: const TextStyle(fontWeight: FontWeight.w700),
             ),
             if (d.completed == 0 && d.received == 0)
-              const EmptyState(
+              EmptyState(
                 icon: Icons.insights_outlined,
-                title: 'مفيش نشاط في الفترة دي',
-                message: 'أول ما تستلم عروض وتسلّم طلبات هتلاقي أرقامك هنا.',
+                title: tr('مفيش نشاط في الفترة دي'),
+                message: tr(
+                  'أول ما تستلم عروض وتسلّم طلبات هتلاقي أرقامك هنا.',
+                ),
               ),
             ...figures(d),
           ],
@@ -230,8 +269,8 @@ class RiderPerformanceTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) => LinkTile(
     icon: Icons.insights_outlined,
-    title: 'أدائي',
-    subtitle: 'طلباتك وعروضك وتقييمك في آخر أيام',
+    title: tr('أدائي'),
+    subtitle: tr('طلباتك وعروضك وتقييمك في آخر أيام'),
     onTap: onTap,
   );
 }

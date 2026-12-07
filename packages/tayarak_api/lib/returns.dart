@@ -1,7 +1,7 @@
 part of 'tayarak_api.dart';
 
 Never _badReturn() =>
-    throw const ApiException(502, 'بيانات المرتجع غير صالحة من الخدمة.');
+    throw ApiException(502, tr('بيانات المرتجع غير صالحة من الخدمة.'));
 
 /// Refuses any payload that claims money moved: this flow cannot move any.
 void _returnMarkers(Json v) {
@@ -18,45 +18,45 @@ String _returnKnown(dynamic v, Map<String, String> labels) {
   return v;
 }
 
-const returnStateLabels = {
-  'WITH_RIDER': 'البضاعة مع المندوب',
-  'AWAITING_MERCHANT': 'مستنية رد الفرع',
-  'AWAITING_GOODS': 'الفرع وافق • رجّع المنتج',
-  'REFUSED': 'الفرع رفض',
-  'DISPUTED': 'نزاع عند الإدارة',
-  'CLOSED_RETURNED': 'رجعت للفرع',
-  'CLOSED_ACCEPTED': 'الشكوى اتقبلت',
-  'CLOSED_NOT_RETURNED': 'اتقفلت من غير رجوع البضاعة',
-  'CLOSED_WITHDRAWN': 'الطلب اتسحب',
+Map<String, String> get returnStateLabels => {
+  'WITH_RIDER': tr('البضاعة مع المندوب'),
+  'AWAITING_MERCHANT': tr('مستنية رد الفرع'),
+  'AWAITING_GOODS': tr('الفرع وافق • رجّع المنتج'),
+  'REFUSED': tr('الفرع رفض'),
+  'DISPUTED': tr('نزاع عند الإدارة'),
+  'CLOSED_RETURNED': tr('رجعت للفرع'),
+  'CLOSED_ACCEPTED': tr('الشكوى اتقبلت'),
+  'CLOSED_NOT_RETURNED': tr('اتقفلت من غير رجوع البضاعة'),
+  'CLOSED_WITHDRAWN': tr('الطلب اتسحب'),
 };
-const returnReasonLabels = {
-  'ORDER_CANCELLED': 'إلغاء الطلب بالكامل',
-  'DAMAGED_ITEM': 'منتج تالف',
-  'WRONG_ITEM': 'منتج غلط',
-  'MISSING_ITEM': 'منتج ناقص',
-  'CHANGED_MIND': 'غيّرت رأيي',
-  'GOODS_LOST': 'البضاعة ضاعت',
-  'GOODS_DAMAGED': 'البضاعة اتضررت',
-  'BRANCH_CLOSED': 'الفرع مقفول',
-  'BRANCH_REFUSED': 'الفرع رفض الاستلام',
-  'GOODS_INCOMPLETE': 'البضاعة ناقصة',
-  'NOT_RETURNABLE': 'منتج مينفعش يرجع',
-  'CLAIM_NOT_SUPPORTED': 'مفيش اللي يثبت الشكوى',
+Map<String, String> get returnReasonLabels => {
+  'ORDER_CANCELLED': tr('إلغاء الطلب بالكامل'),
+  'DAMAGED_ITEM': tr('منتج تالف'),
+  'WRONG_ITEM': tr('منتج غلط'),
+  'MISSING_ITEM': tr('منتج ناقص'),
+  'CHANGED_MIND': tr('غيّرت رأيي'),
+  'GOODS_LOST': tr('البضاعة ضاعت'),
+  'GOODS_DAMAGED': tr('البضاعة اتضررت'),
+  'BRANCH_CLOSED': tr('الفرع مقفول'),
+  'BRANCH_REFUSED': tr('الفرع رفض الاستلام'),
+  'GOODS_INCOMPLETE': tr('البضاعة ناقصة'),
+  'NOT_RETURNABLE': tr('منتج مينفعش يرجع'),
+  'CLAIM_NOT_SUPPORTED': tr('مفيش اللي يثبت الشكوى'),
 };
-const returnEventLabels = {
-  'OPENED': 'اتفتح سجل المرتجع',
-  'RIDER_HANDED_BACK': 'المندوب سجّل تسليم البضاعة للفرع',
-  'RIDER_REPORTED_PROBLEM': 'المندوب بلّغ عن مشكلة',
-  'MERCHANT_APPROVED': 'الفرع وافق على الشكوى',
-  'MERCHANT_RECEIVED': 'الفرع أكد استلام البضاعة',
-  'MERCHANT_REFUSED': 'الفرع رفض',
-  'CUSTOMER_DISPUTED': 'العميل اعترض على الرفض',
-  'CUSTOMER_WITHDREW': 'العميل سحب الطلب',
-  'ADMIN_ESCALATED': 'الإدارة حولته لنزاع',
-  'ADMIN_RETRY_RETURN': 'الإدارة طلبت محاولة إرجاع تانية',
-  'ADMIN_RESOLVED_RETURNED': 'قرار الإدارة: البضاعة رجعت',
-  'ADMIN_RESOLVED_ACCEPTED': 'قرار الإدارة: الشكوى مقبولة',
-  'ADMIN_RESOLVED_NOT_RETURNED': 'قرار الإدارة: البضاعة مرجعتش',
+Map<String, String> get returnEventLabels => {
+  'OPENED': tr('اتفتح سجل المرتجع'),
+  'RIDER_HANDED_BACK': tr('المندوب سجّل تسليم البضاعة للفرع'),
+  'RIDER_REPORTED_PROBLEM': tr('المندوب بلّغ عن مشكلة'),
+  'MERCHANT_APPROVED': tr('الفرع وافق على الشكوى'),
+  'MERCHANT_RECEIVED': tr('الفرع أكد استلام البضاعة'),
+  'MERCHANT_REFUSED': tr('الفرع رفض'),
+  'CUSTOMER_DISPUTED': tr('العميل اعترض على الرفض'),
+  'CUSTOMER_WITHDREW': tr('العميل سحب الطلب'),
+  'ADMIN_ESCALATED': tr('الإدارة حولته لنزاع'),
+  'ADMIN_RETRY_RETURN': tr('الإدارة طلبت محاولة إرجاع تانية'),
+  'ADMIN_RESOLVED_RETURNED': tr('قرار الإدارة: البضاعة رجعت'),
+  'ADMIN_RESOLVED_ACCEPTED': tr('قرار الإدارة: الشكوى مقبولة'),
+  'ADMIN_RESOLVED_NOT_RETURNED': tr('قرار الإدارة: البضاعة مرجعتش'),
 };
 const riderReturnProblems = [
   'GOODS_LOST',
@@ -228,7 +228,7 @@ extension ReturnsApi on TayarakApi {
   String get _returnAudience => switch (identity?.role) {
     'RIDER' => 'rider',
     'CUSTOMER' => 'customer',
-    _ => throw const ApiException(403, 'الحساب ده مش مسموح له بالخطوة دي.'),
+    _ => throw ApiException(403, tr('الحساب ده مش مسموح له بالخطوة دي.')),
   };
   Future<ReturnPage> returnCases({bool closed = false, String? before}) async =>
       ReturnPage.fromJson(

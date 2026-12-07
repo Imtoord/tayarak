@@ -3,6 +3,7 @@ library;
 
 import 'package:material_ui/material_ui.dart';
 
+import 'l10n.dart';
 import 'tayarak_api.dart';
 import 'ui.dart';
 
@@ -25,8 +26,8 @@ class SlotPicker extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (slots.isEmpty) {
-      return const Notice(
-        'مفيش مواعيد متاحة للمحلات دي في الأيام الجاية.',
+      return Notice(
+        tr('مفيش مواعيد متاحة للمحلات دي في الأيام الجاية.'),
         tone: Tone.warning,
       );
     }
@@ -55,8 +56,16 @@ class SlotPicker extends StatelessWidget {
               for (final slot in day.value)
                 Semantics(
                   label: slot.available
-                      ? '${slotDayLabel(slot.day)} من ${slot.from} لـ ${slot.to}'
-                      : '${slotDayLabel(slot.day)} من ${slot.from} لـ ${slot.to}، مليان',
+                      ? tr('{day} من {from} لـ {to}', {
+                          'day': slotDayLabel(slot.day),
+                          'from': slot.from,
+                          'to': slot.to,
+                        })
+                      : tr('{day} من {from} لـ {to}، مليان', {
+                          'day': slotDayLabel(slot.day),
+                          'from': slot.from,
+                          'to': slot.to,
+                        }),
                   excludeSemantics: true,
                   selected: selected == slot.startsAt,
                   button: true,
@@ -66,7 +75,7 @@ class SlotPicker extends StatelessWidget {
                     label: Text(
                       slot.available
                           ? '${slot.from} – ${slot.to}'
-                          : '${slot.from} • مليان',
+                          : tr('{from} • مليان', {'from': slot.from}),
                     ),
                     selected: selected == slot.startsAt,
                     onSelected: enabled && slot.available
@@ -82,7 +91,7 @@ class SlotPicker extends StatelessWidget {
   }
 }
 
-/// "دلوقتي" or "حدد ميعاد", with the picker under the second. Loads the slots itself when it is chosen.
+/// tr("دلوقتي") or tr("حدد ميعاد"), with the picker under the second. Loads the slots itself when it is chosen.
 class DeliveryTimeChoice extends StatefulWidget {
   const DeliveryTimeChoice({
     super.key,
@@ -128,15 +137,15 @@ class _DeliveryTimeChoiceState extends State<DeliveryTimeChoice> {
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      const Text(
-        'عايزه يوصل إمتى؟',
+      Text(
+        tr('عايزه يوصل إمتى؟'),
         style: TextStyle(fontWeight: FontWeight.w800),
       ),
-      const SizedBox(height: 8),
+      SizedBox(height: 8),
       SegmentedButton<bool>(
-        segments: const [
-          ButtonSegment(value: false, label: Text('دلوقتي')),
-          ButtonSegment(value: true, label: Text('حدد ميعاد')),
+        segments: [
+          ButtonSegment(value: false, label: Text(tr('دلوقتي'))),
+          ButtonSegment(value: true, label: Text(tr('حدد ميعاد'))),
         ],
         selected: {later},
         onSelectionChanged: widget.enabled
@@ -154,11 +163,11 @@ class _DeliveryTimeChoiceState extends State<DeliveryTimeChoice> {
             : null,
       ),
       if (later && loading)
-        const LinearProgressIndicator(semanticsLabel: 'بنجيب المواعيد'),
+        LinearProgressIndicator(semanticsLabel: tr('بنجيب المواعيد')),
       if (later && error != null) Notice(error!),
       if (later && list != null && !list!.enabled)
-        const Notice(
-          'تحديد ميعاد مش متاح دلوقتي. تقدر تطلب للتوصيل دلوقتي.',
+        Notice(
+          tr('تحديد ميعاد مش متاح دلوقتي. تقدر تطلب للتوصيل دلوقتي.'),
           tone: Tone.info,
         ),
       if (later && list != null && list!.enabled)

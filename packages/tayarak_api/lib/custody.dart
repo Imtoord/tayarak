@@ -1,7 +1,7 @@
 part of 'tayarak_api.dart';
 
 Never _badCustody() =>
-    throw const ApiException(502, 'بيانات الاستلام غير صالحة من الخدمة.');
+    throw ApiException(502, tr('بيانات الاستلام غير صالحة من الخدمة.'));
 String _custodyId(dynamic v, [int max = 128]) {
   if (v is! String ||
       v.isEmpty ||
@@ -346,10 +346,10 @@ extension CustodyApi on TayarakApi {
   String _custodyRole() {
     if (!authenticated) {
       _clear();
-      throw const ApiException(401, 'سجّل دخولك من جديد.');
+      throw ApiException(401, tr('سجّل دخولك من جديد.'));
     }
     if (identity!.role != 'RIDER') {
-      throw const ApiException(403, 'استخدم حساب المندوب صاحب الطلب المقبول.');
+      throw ApiException(403, tr('استخدم حساب المندوب صاحب الطلب المقبول.'));
     }
     return 'RIDER';
   }
@@ -394,7 +394,7 @@ extension CustodyApi on TayarakApi {
   Future<CustodyWriteReceipt> _submitCustody(_CustodyCommand c) async {
     _custodyRole();
     if (identity!.id != c.actor || sessionRevision != c.revision) {
-      throw const ApiException(401, 'الجلسة اتغيّرت.');
+      throw ApiException(401, tr('الجلسة اتغيّرت.'));
     }
     return CustodyWriteReceipt._fromJson(
       jsonObject(
@@ -470,14 +470,14 @@ class RiderCustodyBook {
   void _guard() {
     if (!_matches) {
       clear();
-      throw const ApiException(401, 'الجلسة أو صفحة الاستلام اتغيّرت.');
+      throw ApiException(401, tr('الجلسة أو صفحة الاستلام اتغيّرت.'));
     }
   }
 
   void _current(int epoch) {
     _guard();
     if (epoch != _epoch) {
-      throw const ApiException(401, 'صفحة الاستلام اتغيّرت.');
+      throw ApiException(401, tr('صفحة الاستلام اتغيّرت.'));
     }
   }
 
@@ -524,7 +524,7 @@ class RiderCustodyBook {
   Future<T> _work<T>(Future<T> Function(int) action) async {
     _guard();
     if (_busy) {
-      throw const ApiException(409, 'استنى نتيجة الخطوة الحالية.');
+      throw ApiException(409, tr('استنى نتيجة الخطوة الحالية.'));
     }
     _busy = true;
     final epoch = _epoch;
@@ -547,9 +547,9 @@ class RiderCustodyBook {
   Future<void> load() async {
     _guard();
     if (_pending != null) {
-      throw const ApiException(
+      throw ApiException(
         409,
-        'النتيجة لسه مش مؤكدة. راجع السجل أو أعد نفس الطلب.',
+        tr('النتيجة لسه مش مؤكدة. راجع السجل أو أعد نفس الطلب.'),
       );
     }
     await _work((epoch) async {
@@ -564,13 +564,15 @@ class RiderCustodyBook {
       _current(epoch);
       _acceptHistory(value);
       if (historyOnly) {
-        _hold = 'عرض تاريخي فقط • أي إجراء جديد له مراجعة منفصلة.';
+        _hold = tr('عرض تاريخي فقط • أي إجراء جديد له مراجعة منفصلة.');
         return;
       }
       if (value.phase == 'DECLARED' &&
           caps.riderAcknowledgementEnabled &&
           !_openHistory) {
-        _hold = 'التأكيد متوقف لحين مراجعة الإلغاء أو المسار أو تجهيز الفرع.';
+        _hold = tr(
+          'التأكيد متوقف لحين مراجعة الإلغاء أو المسار أو تجهيز الفرع.',
+        );
       }
       if (value.phase == 'DECLARED' &&
           caps.riderAcknowledgementEnabled &&
@@ -586,7 +588,7 @@ class RiderCustodyBook {
           _current(epoch);
           _acceptHistory(fresh);
           _rider = null;
-          _hold = 'التأكيد متوقف. راجع السجل وحالة التجهيز مع الفرع.';
+          _hold = tr('التأكيد متوقف. راجع السجل وحالة التجهيز مع الفرع.');
         }
       }
     });
@@ -607,9 +609,9 @@ class RiderCustodyBook {
   Future<CustodyWriteReceipt> confirm(bool consent) async {
     _guard();
     if (consent != true || !canConfirm) {
-      throw const ApiException(
+      throw ApiException(
         409,
-        'حدّث البيانات وراجع خطوة الفرع ووافق عليها أولًا.',
+        tr('حدّث البيانات وراجع خطوة الفرع ووافق عليها أولًا.'),
       );
     }
     _pending = _CustodyCommand(
@@ -625,7 +627,7 @@ class RiderCustodyBook {
   Future<CustodyWriteReceipt> retry() async {
     _guard();
     if (historyOnly || _pending == null) {
-      throw const ApiException(409, 'مفيش طلب معلّق. حدّث السجل.');
+      throw ApiException(409, tr('مفيش طلب معلّق. حدّث السجل.'));
     }
     return _work(_send);
   }
@@ -647,7 +649,7 @@ class RiderCustodyBook {
       if ([401, 403, 404].contains(e.status)) {
         rethrow;
       }
-      _hold = 'التأكيد اتسجّل. حدّث السجل لما الخدمة ترجع.';
+      _hold = tr('التأكيد اتسجّل. حدّث السجل لما الخدمة ترجع.');
     }
     return value;
   }

@@ -1,7 +1,7 @@
 part of 'tayarak_api.dart';
 
 Never _badSettlement() =>
-    throw const ApiException(502, 'بيانات الحساب غير صالحة من الخدمة.');
+    throw ApiException(502, tr('بيانات الحساب غير صالحة من الخدمة.'));
 
 /// Statements only record money. A payload that claims a payout is refused.
 void _settlementMarkers(Json v) {
@@ -19,45 +19,55 @@ int _total(dynamic v) => _signed(v) < 0 ? _badSettlement() : v as int;
 String _settlementKnown(dynamic v, Map<String, String> labels) =>
     v is String && labels.containsKey(v) ? v : _badSettlement();
 
-const settlementStateLabels = {
-  'DUE': 'عليك عمولة',
-  'PARTIALLY_PAID': 'سددت جزء',
-  'IN_REVIEW': 'تحت المراجعة',
-  'DISPUTED': 'اعتراضك بيتراجع',
-  'RIDER_CREDIT': 'ليك رصيد',
-  'SETTLED': 'متسوي',
+Map<String, String> get settlementStateLabels => {
+  'DUE': tr('عليك عمولة'),
+  'PARTIALLY_PAID': tr('سددت جزء'),
+  'IN_REVIEW': tr('تحت المراجعة'),
+  'DISPUTED': tr('اعتراضك بيتراجع'),
+  'RIDER_CREDIT': tr('ليك رصيد'),
+  'SETTLED': tr('متسوي'),
 };
-const settlementReasonLabels = {
-  'CASH': 'كاش',
-  'INSTAPAY': 'إنستا باي',
-  'VODAFONE_CASH': 'فودافون كاش',
-  'CANCELLED_AFTER_DELIVERY': 'طلب اتلغى بعد التسليم',
-  'DELIVERY_PROBLEM': 'مشكلة في التوصيل',
-  'WRONG_FEE': 'رسوم محسوبة غلط',
-  'COMPENSATION': 'تعويض',
-  'OTHER': 'سبب تاني',
+Map<String, String> get settlementReasonLabels => {
+  'CASH': tr('كاش'),
+  'INSTAPAY': tr('إنستا باي'),
+  'VODAFONE_CASH': tr('فودافون كاش'),
+  'CANCELLED_AFTER_DELIVERY': tr('طلب اتلغى بعد التسليم'),
+  'DELIVERY_PROBLEM': tr('مشكلة في التوصيل'),
+  'WRONG_FEE': tr('رسوم محسوبة غلط'),
+  'COMPENSATION': tr('تعويض'),
+  'OTHER': tr('سبب تاني'),
 };
 const settlementPaymentMethods = ['CASH', 'INSTAPAY', 'VODAFONE_CASH'];
-const settlementEventLabels = {
-  'CLOSED': 'الكشف اتقفل',
-  'RIDER_DECLARED_PAYMENT': 'سجّلت إنك سددت',
-  'PAYMENT_CONFIRMED': 'السداد اتأكد',
-  'PAYMENT_REJECTED': 'السداد اترفض',
-  'ADJUSTMENT_PROPOSED': 'اقتراح تعديل على العمولة',
-  'ADJUSTMENT_APPROVED': 'التعديل اتوافق عليه',
-  'ADJUSTMENT_REJECTED': 'التعديل اترفض',
-  'RIDER_DISPUTED': 'اعترضت على الكشف',
-  'DISPUTE_ANSWERED': 'الرد على اعتراضك',
+Map<String, String> get settlementEventLabels => {
+  'CLOSED': tr('الكشف اتقفل'),
+  'RIDER_DECLARED_PAYMENT': tr('سجّلت إنك سددت'),
+  'PAYMENT_CONFIRMED': tr('السداد اتأكد'),
+  'PAYMENT_REJECTED': tr('السداد اترفض'),
+  'ADJUSTMENT_PROPOSED': tr('اقتراح تعديل على العمولة'),
+  'ADJUSTMENT_APPROVED': tr('التعديل اتوافق عليه'),
+  'ADJUSTMENT_REJECTED': tr('التعديل اترفض'),
+  'RIDER_DISPUTED': tr('اعترضت على الكشف'),
+  'DISPUTE_ANSWERED': tr('الرد على اعتراضك'),
 };
-String ordersText(int n) => _counted(n, 'طلب واحد', 'طلبين', 'طلبات', 'طلب');
-String shopsText(int n) => _counted(n, 'محل واحد', 'محلين', 'محلات', 'محل');
-String _counted(int n, String one, String two, String few, String many) =>
-    switch (n) {
-      1 => one,
-      2 => two,
-      _ => '$n ${n % 100 >= 3 && n % 100 <= 10 ? few : many}',
-    };
-const settlementCycleLabels = {'WEEKLY': 'أسبوعي', 'MONTHLY': 'شهري'};
+String ordersText(int n) => switch (n) {
+  1 => tr('طلب واحد'),
+  2 => tr('طلبين'),
+  _ when _few(n) => tr('{n} طلبات', {'n': n}),
+  _ => tr('{n} طلب', {'n': n}),
+};
+String shopsText(int n) => switch (n) {
+  1 => tr('محل واحد'),
+  2 => tr('محلين'),
+  _ when _few(n) => tr('{n} محلات', {'n': n}),
+  _ => tr('{n} محل', {'n': n}),
+};
+
+/// Arabic counts 3 to 10 (and 103 to 110 …) take the plural form.
+bool _few(int n) => n % 100 >= 3 && n % 100 <= 10;
+Map<String, String> get settlementCycleLabels => {
+  'WEEKLY': tr('أسبوعي'),
+  'MONTHLY': tr('شهري'),
+};
 
 /// The Rider's share of delivery fees. Goods money is never part of it.
 class RiderEarnings {
@@ -186,7 +196,7 @@ extension SettlementsApi on TayarakApi {
     Map<String, String>? query,
   ]) async {
     if (identity?.role != 'RIDER') {
-      throw const ApiException(403, 'الحساب ده مش مسموح له بالخطوة دي.');
+      throw ApiException(403, tr('الحساب ده مش مسموح له بالخطوة دي.'));
     }
     return jsonObject(
       await _request('GET', 'rider/settlements$path', query: query ?? const {}),
@@ -217,7 +227,7 @@ extension SettlementsApi on TayarakApi {
     if (piasters < 1 ||
         piasters > row.payable ||
         !settlementPaymentMethods.contains(method)) {
-      throw const ApiException(400, 'راجع المبلغ وطريقة السداد.');
+      throw ApiException(400, tr('راجع المبلغ وطريقة السداد.'));
     }
     return StepCommand._('rider/settlements/${row.id}/events', {
       'expectedVersion': row.version,

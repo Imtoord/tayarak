@@ -5,13 +5,14 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import 'l10n.dart';
 import 'tayarak_api.dart';
 import 'ui.dart';
 
 (String, Tone) _state(SupportTicket ticket) => switch (ticket.status) {
-  'OPEN' => ('مستني رد طيارك', Tone.info),
-  'WAITING' => ('طيارك رد عليك', Tone.warning),
-  _ => ('اتقفل', Tone.neutral),
+  'OPEN' => (tr('مستني رد طيارك'), Tone.info),
+  'WAITING' => (tr('طيارك رد عليك'), Tone.warning),
+  _ => (tr('اتقفل'), Tone.neutral),
 };
 
 mixin _Work<T extends StatefulWidget> on State<T> {
@@ -28,14 +29,14 @@ mixin _Work<T extends StatefulWidget> on State<T> {
     } on ApiException catch (e) {
       if (mounted) setState(() => error = e.message);
     } catch (_) {
-      if (mounted) setState(() => error = 'حصلت مشكلة. جرّب تاني.');
+      if (mounted) setState(() => error = tr('حصلت مشكلة. جرّب تاني.'));
     } finally {
       if (mounted) setState(() => busy = false);
     }
   }
 
   List<Widget> notices() => [
-    if (busy) const LinearProgressIndicator(semanticsLabel: 'جاري التحديث'),
+    if (busy) LinearProgressIndicator(semanticsLabel: tr('جاري التحديث')),
     if (error != null) Notice(error!),
   ];
 }
@@ -84,28 +85,28 @@ class _SupportScreenState extends State<SupportScreen> with _Work {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('المساعدة')),
+    appBar: AppBar(title: Text(tr('المساعدة'))),
     body: PageBody(
       onRefresh: load,
       children: [
         FilledButton.icon(
           onPressed: () => open(SupportRequestScreen(api: widget.api)),
           icon: const Icon(Icons.support_agent),
-          label: const Text('اطلب مساعدة'),
+          label: Text(tr('اطلب مساعدة')),
         ),
         const SizedBox(height: 8),
         ...notices(),
         if (rows?.isEmpty ?? false)
-          const EmptyState(
+          EmptyState(
             icon: Icons.support_agent,
-            title: 'لسه ماطلبتش مساعدة',
-            message: 'لو في مشكلة اكتبها، ورد طيارك هيظهر هنا.',
+            title: tr('لسه ماطلبتش مساعدة'),
+            message: tr('لو في مشكلة اكتبها، ورد طيارك هيظهر هنا.'),
           ),
         for (final ticket in rows ?? <SupportTicket>[]) tile(ticket),
         if (before != null)
           TextButton(
             onPressed: busy ? null : () => load(older: true),
-            child: const Text('طلبات أقدم'),
+            child: Text(tr('طلبات أقدم')),
           ),
       ],
     ),
@@ -143,7 +144,7 @@ class _SupportScreenState extends State<SupportScreen> with _Work {
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
                   StatusChip(
-                    ticket.unread ? 'رد جديد' : label,
+                    ticket.unread ? tr('رد جديد') : label,
                     tone: ticket.unread ? Tone.danger : tone,
                   ),
                   Text(
@@ -228,18 +229,18 @@ class _SupportRequestScreenState extends State<SupportRequestScreen>
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('اطلب مساعدة')),
+    appBar: AppBar(title: Text(tr('اطلب مساعدة'))),
     body: Form(
       key: form,
       child: PageBody(
         children: [
           if (widget.orderId != null)
             Text(
-              'عن طلب رقم ${orderCode(widget.orderId!)}',
+              tr('عن طلب رقم {code}', {'code': orderCode(widget.orderId!)}),
               style: const TextStyle(color: tayarakMuted),
             ),
-          const Text(
-            'المشكلة في إيه؟',
+          Text(
+            tr('المشكلة في إيه؟'),
             style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
           ),
           const SizedBox(height: 8),
@@ -262,7 +263,7 @@ class _SupportRequestScreenState extends State<SupportRequestScreen>
             DropdownButtonFormField<String>(
               initialValue: region,
               isExpanded: true,
-              decoration: const InputDecoration(labelText: 'منطقتك'),
+              decoration: InputDecoration(labelText: tr('منطقتك')),
               items: [
                 for (final row in regions)
                   DropdownMenuItem(value: row.id, child: Text(row.name)),
@@ -270,7 +271,7 @@ class _SupportRequestScreenState extends State<SupportRequestScreen>
               onChanged: busy
                   ? null
                   : (value) => setState(() => region = value),
-              validator: (value) => value == null ? 'اختار منطقتك' : null,
+              validator: (value) => value == null ? tr('اختار منطقتك') : null,
             ),
             const SizedBox(height: 14),
           ],
@@ -279,19 +280,19 @@ class _SupportRequestScreenState extends State<SupportRequestScreen>
             minLines: 4,
             maxLines: 10,
             maxLength: 2000,
-            decoration: const InputDecoration(
-              labelText: 'احكيلنا اللي حصل',
-              helperText: 'متكتبش كلمة مرور أو رقم بطاقة.',
+            decoration: InputDecoration(
+              labelText: tr('احكيلنا اللي حصل'),
+              helperText: tr('متكتبش كلمة مرور أو رقم بطاقة.'),
             ),
             validator: (value) => plainMessage(value ?? '').isEmpty
-                ? 'اكتب المشكلة في سطر على الأقل'
+                ? tr('اكتب المشكلة في سطر على الأقل')
                 : null,
           ),
           ...notices(),
           const SizedBox(height: 8),
           FilledButton(
             onPressed: busy ? null : send,
-            child: Text(busy ? 'ثواني…' : 'إرسال'),
+            child: Text(busy ? tr('ثواني…') : tr('إرسال')),
           ),
         ],
       ),
@@ -382,10 +383,14 @@ class _SupportThreadScreenState extends State<SupportThreadScreen>
     final ticket = thread?.ticket;
     return Scaffold(
       appBar: AppBar(
-        title: Text(ticket == null ? 'المساعدة' : 'طلب مساعدة ${ticket.code}'),
+        title: Text(
+          ticket == null
+              ? tr('المساعدة')
+              : tr('طلب مساعدة {code}', {'code': ticket.code}),
+        ),
         actions: [
           IconButton(
-            tooltip: 'تحديث الرسايل',
+            tooltip: tr('تحديث الرسايل'),
             onPressed: busy ? null : load,
             icon: const Icon(Icons.refresh),
           ),
@@ -420,8 +425,8 @@ class _SupportThreadScreenState extends State<SupportThreadScreen>
               maxLength: 2000,
               decoration: InputDecoration(
                 labelText: ticket.status == 'RESOLVED'
-                    ? 'لسه في مشكلة؟ اكتب هنا'
-                    : 'ردك',
+                    ? tr('لسه في مشكلة؟ اكتب هنا')
+                    : tr('ردك'),
               ),
             ),
           ],
@@ -429,12 +434,12 @@ class _SupportThreadScreenState extends State<SupportThreadScreen>
           if (ticket != null) ...[
             FilledButton(
               onPressed: busy ? null : send,
-              child: const Text('إرسال'),
+              child: Text(tr('إرسال')),
             ),
             if (ticket.status != 'RESOLVED')
               TextButton(
                 onPressed: busy ? null : close,
-                child: const Text('المشكلة اتحلت، اقفل الطلب'),
+                child: Text(tr('المشكلة اتحلت، اقفل الطلب')),
               ),
           ],
         ],
@@ -459,7 +464,7 @@ class _SupportThreadScreenState extends State<SupportThreadScreen>
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            message.fromStaff ? 'طيارك' : 'أنت',
+            message.fromStaff ? tr('طيارك') : tr('أنت'),
             style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13),
           ),
           Text(message.body),

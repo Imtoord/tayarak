@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import 'l10n.dart';
 import 'tayarak_api.dart';
 import 'ui.dart';
 
@@ -65,7 +66,7 @@ mixin StepWork<T extends StatefulWidget> on State<T> {
       }
     } catch (_) {
       if (mounted) {
-        setState(() => error = 'تعذّر تحميل البيانات. حاول تاني.');
+        setState(() => error = tr('تعذّر تحميل البيانات. حاول تاني.'));
       }
     } finally {
       if (mounted) {
@@ -94,10 +95,10 @@ mixin StepWork<T extends StatefulWidget> on State<T> {
     }
   }
 
-  Widget get lostSession => const EmptyState(
+  Widget get lostSession => EmptyState(
     icon: Icons.lock_outline,
-    title: 'الجلسة انتهت',
-    message: 'ارجع لحسابك وسجّل دخولك من جديد.',
+    title: tr('الجلسة انتهت'),
+    message: tr('ارجع لحسابك وسجّل دخولك من جديد.'),
   );
 }
 
@@ -150,7 +151,7 @@ class _ReturnsScreenState extends State<ReturnsScreen> with StepWork {
       rethrow;
     }
     await read();
-    if (mounted) setState(() => done = 'الخطوة اتسجلت في سجل المرتجع.');
+    if (mounted) setState(() => done = tr('الخطوة اتسجلت في سجل المرتجع.'));
   });
 
   Future<void> choose(ReturnCase row, String action) async {
@@ -168,12 +169,12 @@ class _ReturnsScreenState extends State<ReturnsScreen> with StepWork {
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
-      title: Text(rider ? 'بضاعة لازم ترجع' : 'المرتجعات والبلاغات'),
+      title: Text(rider ? tr('بضاعة لازم ترجع') : tr('المرتجعات والبلاغات')),
       actions: [
         IconButton(
-          tooltip: 'تحديث المرتجعات',
+          tooltip: tr('تحديث المرتجعات'),
           onPressed: busy ? null : load,
-          icon: const Icon(Icons.refresh),
+          icon: Icon(Icons.refresh),
         ),
       ],
     ),
@@ -184,9 +185,9 @@ class _ReturnsScreenState extends State<ReturnsScreen> with StepWork {
             onRefresh: load,
             children: [
               SegmentedButton<bool>(
-                segments: const [
-                  ButtonSegment(value: false, label: Text('مفتوحة')),
-                  ButtonSegment(value: true, label: Text('مقفولة')),
+                segments: [
+                  ButtonSegment(value: false, label: Text(tr('مفتوحة'))),
+                  ButtonSegment(value: true, label: Text(tr('مقفولة'))),
                 ],
                 selected: {closed},
                 onSelectionChanged: busy
@@ -201,35 +202,41 @@ class _ReturnsScreenState extends State<ReturnsScreen> with StepWork {
               ),
               const SizedBox(height: 10),
               if (busy)
-                const LinearProgressIndicator(
-                  semanticsLabel: 'جاري تحديث المرتجعات',
+                LinearProgressIndicator(
+                  semanticsLabel: tr('جاري تحديث المرتجعات'),
                 ),
               if (error != null) Notice(error!),
               if (pending != null)
                 Notice(
-                  'مش متأكدين إن الخطوة الأخيرة اتسجلت. التأكيد بيبعت نفس الخطوة ومش بيكررها.',
+                  tr(
+                    'مش متأكدين إن الخطوة الأخيرة اتسجلت. التأكيد بيبعت نفس الخطوة ومش بيكررها.',
+                  ),
                   tone: Tone.warning,
                   action: FilledButton(
                     onPressed: busy ? null : () => send(pending!),
-                    child: const Text('تأكيد نفس الخطوة'),
+                    child: Text(tr('تأكيد نفس الخطوة')),
                   ),
                 ),
               if (done != null) Notice(done!, tone: Tone.success),
               if (rider && rows?.any((r) => r.state == 'WITH_RIDER') == true)
-                const Notice(
-                  'العميل لغى الطلب. رجّع البضاعة للفرع وسجّلها هنا، وبعدها تقدر تستلم طلبات جديدة.',
+                Notice(
+                  tr(
+                    'العميل لغى الطلب. رجّع البضاعة للفرع وسجّلها هنا، وبعدها تقدر تستلم طلبات جديدة.',
+                  ),
                   tone: Tone.info,
                 ),
               if (rows != null && rows!.isEmpty && !busy)
                 EmptyState(
                   icon: Icons.assignment_return_outlined,
                   title: closed
-                      ? 'مفيش مرتجعات مقفولة'
+                      ? tr('مفيش مرتجعات مقفولة')
                       : rider
-                      ? 'مفيش بضاعة معاك محتاجة ترجع'
-                      : 'مفيش بلاغات مفتوحة',
+                      ? tr('مفيش بضاعة معاك محتاجة ترجع')
+                      : tr('مفيش بلاغات مفتوحة'),
                   message: !closed && !rider
-                      ? 'لو في مشكلة في طلب اتسلم، افتح الطلب واختار «بلّغ عن مشكلة».'
+                      ? tr(
+                          'لو في مشكلة في طلب اتسلم، افتح الطلب واختار «بلّغ عن مشكلة».',
+                        )
                       : null,
                 ),
               for (final row in rows ?? const <ReturnCase>[])
@@ -243,24 +250,28 @@ class _ReturnsScreenState extends State<ReturnsScreen> with StepWork {
               if (before != null)
                 OutlinedButton(
                   onPressed: busy ? null : () => load(older: true),
-                  child: const Text('مرتجعات أقدم'),
+                  child: Text(tr('مرتجعات أقدم')),
                 ),
             ],
           ),
   );
 }
 
-const _stepLabels = {
-  'RIDER_HANDED_BACK': 'سلّمت البضاعة للفرع',
-  'RIDER_REPORTED_PROBLEM': 'في مشكلة',
-  'CUSTOMER_DISPUTED': 'الاعتراض على الرد',
-  'CUSTOMER_WITHDREW': 'سحب البلاغ',
+Map<String, String> get _stepLabels => {
+  'RIDER_HANDED_BACK': tr('سلّمت البضاعة للفرع'),
+  'RIDER_REPORTED_PROBLEM': tr('في مشكلة'),
+  'CUSTOMER_DISPUTED': tr('الاعتراض على الرد'),
+  'CUSTOMER_WITHDREW': tr('سحب البلاغ'),
 };
-const _stepMeaning = {
-  'RIDER_HANDED_BACK': 'أكد بس لو البضاعة المكتوبة في السجل بقت في الفرع فعلًا. الفرع هيأكد استلامها من ناحيته.',
-  'RIDER_REPORTED_PROBLEM': 'الإدارة هتراجع البلاغ وتقرر الخطوة الجاية. البلاغ مش بيحدد مين يتحمل قيمة البضاعة.',
-  'CUSTOMER_DISPUTED': 'الإدارة هتراجع السجل وتاخد قرار.',
-  'CUSTOMER_WITHDREW': 'البلاغ هيتقفل ومش هتقدر تفتحه تاني لنفس المحل.',
+Map<String, String> get _stepMeaning => {
+  'RIDER_HANDED_BACK': tr(
+    'أكد بس لو البضاعة المكتوبة في السجل بقت في الفرع فعلًا. الفرع هيأكد استلامها من ناحيته.',
+  ),
+  'RIDER_REPORTED_PROBLEM': tr(
+    'الإدارة هتراجع البلاغ وتقرر الخطوة الجاية. البلاغ مش بيحدد مين يتحمل قيمة البضاعة.',
+  ),
+  'CUSTOMER_DISPUTED': tr('الإدارة هتراجع السجل وتاخد قرار.'),
+  'CUSTOMER_WITHDREW': tr('البلاغ هيتقفل ومش هتقدر تفتحه تاني لنفس المحل.'),
 };
 
 class _ReturnCard extends StatelessWidget {
@@ -319,11 +330,13 @@ class _ReturnCard extends StatelessWidget {
           if (row.goodsPiasters != null) ...[
             const SizedBox(height: 6),
             Text(
-              'قيمة المنتجات: ${egp(row.goodsPiasters!)}',
+              tr('قيمة المنتجات: {amount}', {
+                'amount': egp(row.goodsPiasters!),
+              }),
               style: const TextStyle(fontWeight: FontWeight.w700),
             ),
-            const Text(
-              'القيمة للتعريف بس، ومش وعد باسترداد.',
+            Text(
+              tr('القيمة للتعريف بس، ومش وعد باسترداد.'),
               style: TextStyle(color: tayarakMuted, fontSize: 13),
             ),
           ],
@@ -331,8 +344,8 @@ class _ReturnCard extends StatelessWidget {
             initiallyExpanded: !row.closed,
             tilePadding: EdgeInsets.zero,
             shape: const Border(),
-            title: const Text(
-              'سجل الخطوات',
+            title: Text(
+              tr('سجل الخطوات'),
               style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
             ),
             children: [for (final event in row.events) _EventRow(event)],
@@ -384,7 +397,11 @@ class _EventRow extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                '${returnEventLabels[event.kind]!}${event.byMe ? ' • أنت' : ''}',
+                event.byMe
+                    ? tr('{event} • أنت', {
+                        'event': returnEventLabels[event.kind]!,
+                      })
+                    : returnEventLabels[event.kind]!,
                 style: const TextStyle(fontWeight: FontWeight.w700),
               ),
               if (event.reason != null) Text(returnReasonLabels[event.reason]!),
@@ -453,16 +470,16 @@ class _StepSheetState extends State<_StepSheet> {
             minLines: 2,
             maxLines: 4,
             onChanged: (value) => note = value,
-            decoration: const InputDecoration(
-              labelText: 'ملاحظة (اختياري)',
-              helperText: 'من غير أرقام أو بيانات شخصية',
+            decoration: InputDecoration(
+              labelText: tr('ملاحظة (اختياري)'),
+              helperText: tr('من غير أرقام أو بيانات شخصية'),
             ),
           ),
           CheckboxListTile(
             value: agreed,
             contentPadding: EdgeInsets.zero,
             controlAffinity: ListTileControlAffinity.leading,
-            title: const Text('راجعت السجل وموافق أسجّل الخطوة دي باسمي.'),
+            title: Text(tr('راجعت السجل وموافق أسجّل الخطوة دي باسمي.')),
             onChanged: (value) => setState(() => agreed = value ?? false),
           ),
           const SizedBox(height: 8),
@@ -473,7 +490,7 @@ class _StepSheetState extends State<_StepSheet> {
                     reason,
                     note.trim().isEmpty ? null : note.trim(),
                   )),
-            child: const Text('تسجيل الخطوة'),
+            child: Text(tr('تسجيل الخطوة')),
           ),
         ],
       ),
@@ -481,11 +498,11 @@ class _StepSheetState extends State<_StepSheet> {
   );
 }
 
-const _holds = {
-  'NOT_DELIVERED': 'البلاغ بيتفتح بعد ما الطلب يتسلم كله.',
-  'NO_POLICY': 'البلاغات بعد التسليم لسه مش متاحة في منطقتك.',
-  'WINDOW_CLOSED': 'مدة البلاغ بعد التسليم خلصت.',
-  'READ_ONLY': 'البلاغات متوقفة مؤقتًا.',
+Map<String, String> get _holds => {
+  'NOT_DELIVERED': tr('البلاغ بيتفتح بعد ما الطلب يتسلم كله.'),
+  'NO_POLICY': tr('البلاغات بعد التسليم لسه مش متاحة في منطقتك.'),
+  'WINDOW_CLOSED': tr('مدة البلاغ بعد التسليم خلصت.'),
+  'READ_ONLY': tr('البلاغات متوقفة مؤقتًا.'),
 };
 
 /// The original customer reports items from one branch of a delivered order.
@@ -546,15 +563,15 @@ class _ReturnRequestScreenState extends State<ReturnRequestScreen>
   Widget build(BuildContext context) {
     final open = options?.branches.where((b) => b.canRequest).toList() ?? [];
     return Scaffold(
-      appBar: AppBar(title: const Text('بلّغ عن مشكلة')),
+      appBar: AppBar(title: Text(tr('بلّغ عن مشكلة'))),
       body: !current
           ? lostSession
           : PageBody(
               controller: scroll,
               children: [
                 if (busy)
-                  const LinearProgressIndicator(
-                    semanticsLabel: 'جاري مراجعة الطلب',
+                  LinearProgressIndicator(
+                    semanticsLabel: tr('جاري مراجعة الطلب'),
                   ),
                 if (error != null)
                   Notice(
@@ -563,41 +580,45 @@ class _ReturnRequestScreenState extends State<ReturnRequestScreen>
                         ? null
                         : OutlinedButton(
                             onPressed: busy ? null : load,
-                            child: const Text('تحديث'),
+                            child: Text(tr('تحديث')),
                           ),
                   ),
                 if (pending != null)
                   Notice(
-                    'مش متأكدين إن البلاغ اتسجل. التأكيد بيبعت نفس البلاغ ومش بيكرره.',
+                    tr(
+                      'مش متأكدين إن البلاغ اتسجل. التأكيد بيبعت نفس البلاغ ومش بيكرره.',
+                    ),
                     tone: Tone.warning,
                     action: FilledButton(
                       onPressed: busy ? null : () => send(pending!),
-                      child: const Text('تأكيد نفس البلاغ'),
+                      child: Text(tr('تأكيد نفس البلاغ')),
                     ),
                   ),
                 if (options?.hold != null)
                   EmptyState(
                     icon: Icons.event_busy_outlined,
-                    title: 'مش متاح دلوقتي',
+                    title: tr('مش متاح دلوقتي'),
                     message:
-                        _holds[options!.hold] ?? 'البلاغ مش متاح للطلب ده.',
+                        _holds[options!.hold] ?? tr('البلاغ مش متاح للطلب ده.'),
                   )
                 else if (options != null && open.isEmpty)
-                  const EmptyState(
+                  EmptyState(
                     icon: Icons.assignment_turned_in_outlined,
-                    title: 'كل محلات الطلب ليها بلاغ بالفعل',
+                    title: tr('كل محلات الطلب ليها بلاغ بالفعل'),
                   )
                 else if (options != null) ...[
                   Text(
-                    'تقدر تبلّغ لحد ${options!.openUntilCairo}',
+                    tr('تقدر تبلّغ لحد {time}', {
+                      'time': options!.openUntilCairo,
+                    }),
                     style: const TextStyle(color: tayarakMuted),
                   ),
                   const SizedBox(height: 12),
                   DropdownButtonFormField<ReturnableBranch>(
                     initialValue: branch,
                     isExpanded: true,
-                    decoration: const InputDecoration(
-                      labelText: 'المشكلة من أنهي محل؟',
+                    decoration: InputDecoration(
+                      labelText: tr('المشكلة من أنهي محل؟'),
                     ),
                     items: [
                       for (final value in open)
@@ -619,8 +640,8 @@ class _ReturnRequestScreenState extends State<ReturnRequestScreen>
                   ),
                   if (branch != null) ...[
                     const SizedBox(height: 18),
-                    const Text(
-                      'اختار المنتجات والكمية',
+                    Text(
+                      tr('اختار المنتجات والكمية'),
                       style: TextStyle(
                         fontSize: 17,
                         fontWeight: FontWeight.w800,
@@ -628,8 +649,8 @@ class _ReturnRequestScreenState extends State<ReturnRequestScreen>
                     ),
                     for (final item in branch!.items) quantityRow(item),
                     const SizedBox(height: 14),
-                    const Text(
-                      'إيه المشكلة؟',
+                    Text(
+                      tr('إيه المشكلة؟'),
                       style: TextStyle(
                         fontSize: 17,
                         fontWeight: FontWeight.w800,
@@ -657,16 +678,18 @@ class _ReturnRequestScreenState extends State<ReturnRequestScreen>
                       minLines: 2,
                       maxLines: 4,
                       onChanged: (value) => note = value,
-                      decoration: const InputDecoration(
-                        labelText: 'تفاصيل تساعد المراجعة (اختياري)',
+                      decoration: InputDecoration(
+                        labelText: tr('تفاصيل تساعد المراجعة (اختياري)'),
                       ),
                     ),
                     CheckboxListTile(
                       value: agreed,
                       contentPadding: EdgeInsets.zero,
                       controlAffinity: ListTileControlAffinity.leading,
-                      title: const Text(
-                        'فاهم إن البلاغ بيوصل للفرع للمراجعة، ومش وعد باسترداد فلوس.',
+                      title: Text(
+                        tr(
+                          'فاهم إن البلاغ بيوصل للفرع للمراجعة، ومش وعد باسترداد فلوس.',
+                        ),
                       ),
                       onChanged: pending != null
                           ? null
@@ -686,7 +709,7 @@ class _ReturnRequestScreenState extends State<ReturnRequestScreen>
                                 note: note.trim().isEmpty ? null : note.trim(),
                               ),
                             ),
-                      child: const Text('إرسال البلاغ للفرع'),
+                      child: Text(tr('إرسال البلاغ للفرع')),
                     ),
                   ],
                 ],
@@ -699,9 +722,13 @@ class _ReturnRequestScreenState extends State<ReturnRequestScreen>
     final qty = quantities[item.id] ?? 0, locked = busy || pending != null;
     return Row(
       children: [
-        Expanded(child: Text('${item.name} (من ${item.qty})')),
+        Expanded(
+          child: Text(
+            tr('{name} (من {qty})', {'name': item.name, 'qty': item.qty}),
+          ),
+        ),
         IconButton(
-          tooltip: 'تقليل ${item.name}',
+          tooltip: tr('تقليل {name}', {'name': item.name}),
           onPressed: locked || qty == 0
               ? null
               : () => setState(() => quantities[item.id] = qty - 1),
@@ -709,11 +736,11 @@ class _ReturnRequestScreenState extends State<ReturnRequestScreen>
         ),
         Text(
           '$qty',
-          semanticsLabel: 'الكمية $qty',
+          semanticsLabel: tr('الكمية {qty}', {'qty': qty}),
           style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
         ),
         IconButton(
-          tooltip: 'زيادة ${item.name}',
+          tooltip: tr('زيادة {name}', {'name': item.name}),
           onPressed: locked || qty >= item.qty
               ? null
               : () => setState(() => quantities[item.id] = qty + 1),
