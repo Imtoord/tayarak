@@ -356,3 +356,9 @@ footer { padding-block: 12px; font-size: 13px; text-align: center; color: var(--
 .substitution-form { display: grid; gap: 8px; border: 1px solid var(--border); border-radius: var(--radius); padding: 12px; margin: 0; min-width: 0; }
 .substitution-form label { display: grid; gap: 4px; }
 .substitution-history { display: grid; gap: 6px; padding-inline-start: 20px; margin: 0; }
+
+.boundary-editor { display: grid; gap: 12px; }
+.boundary-outline { inline-size: 100%; max-inline-size: 360px; block-size: auto; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; }
+.boundary-outline.current { color: #1d6b3a; }
+.boundary-outline.draft { color: #a66b00; }
+.boundary-history { margin: 0; padding-inline-start: 20px; display: grid; gap: 8px; }

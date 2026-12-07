@@ -21,6 +21,22 @@ part 'substitutions.dart';
 
 typedef Json = Map<String, dynamic>;
 
+/// Shown when the service refuses an address, quote or order because the point is outside the delivery area.
+const outsideDeliveryAreaMessage = 'العنوان ده برّه منطقة التوصيل';
+
+/// The service says so with a 409 (or 400) whose message names the delivery area. Nothing else is read from the body.
+bool _outsideDeliveryArea(http.Response response) {
+  if (response.statusCode != 409 && response.statusCode != 400) return false;
+  try {
+    final body = jsonDecode(utf8.decode(response.bodyBytes));
+    final message = body is Map ? body['message'] : null;
+    return message is String &&
+        message.toLowerCase().contains('outside the delivery area');
+  } catch (_) {
+    return false;
+  }
+}
+
 class ApiException implements Exception {
   const ApiException(this.status, this.message);
   final int status;
@@ -681,6 +697,9 @@ class TayarakApi {
       throw const ApiException(0, 'مفيش اتصال بالخدمة. جرّب تاني.');
     }
     if (response.statusCode >= 400) {
+      if (_outsideDeliveryArea(response)) {
+        throw ApiException(response.statusCode, outsideDeliveryAreaMessage);
+      }
       final message = switch (response.statusCode) {
         403 => 'الحساب ده مش مسموح له بالخطوة دي.',
         404 => 'البيانات مش موجودة أو مش متاحة للحساب.',

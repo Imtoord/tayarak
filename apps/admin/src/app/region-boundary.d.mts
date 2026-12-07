@@ -1,0 +1,13 @@
+export type Position = [number, number];
+export type Boundary = { type: 'Polygon'; coordinates: Position[][] } | { type: 'MultiPolygon'; coordinates: Position[][][] };
+export type BoundaryBox = { minLng: number; minLat: number; maxLng: number; maxLat: number };
+export type BoundaryHistory = { version: number; removed: boolean; vertices: number; reason: string; at: string; by: string };
+export type BoundaryView = { regionId: string; version: number; boundary: Boundary | null; history: BoundaryHistory[] };
+export const MAX_VERTICES: number;
+export const MAX_JSON_CHARS: number;
+export function segmentsIntersect(a: Position, b: Position, c: Position, d: Position): boolean;
+export function validateBoundary(input: unknown): { boundary: Boundary; box: BoundaryBox; vertices: number };
+export function parseBoundaryText(text: string): { boundary: Boundary; box: BoundaryBox; vertices: number };
+export function outline(boundary: Boundary, width?: number, height?: number, pad?: number): { viewBox: string; path: string };
+export function parseBoundaryView(row: unknown): BoundaryView;
+export function boundaryChange(current: number, boundary: Boundary | null, reason: string): { expectedVersion: number; boundary: Boundary | null; reason: string };

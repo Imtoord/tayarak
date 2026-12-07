@@ -148,7 +148,29 @@ model Region {
   vehiclePolicies VehiclePolicy[]
   deliveryQuotes DeliveryQuote[]
   dispatchJobs DispatchJob[]
+  /// GeoJSON Polygon or MultiPolygon, validated on write (src/domain/region-geometry.ts). Null: no boundary, nothing is refused.
+  boundary Json?
+  boundaryMinLng Float?
+  boundaryMinLat Float?
+  boundaryMaxLng Float?
+  boundaryMaxLat Float?
+  boundaryVersion Int @default(0)
+  boundaryVersions RegionBoundaryVersion[]
   createdAt DateTime @default(now()) @db.Timestamptz(3)
+}
+
+/// Append-only history of every boundary change. A null boundary records that it was removed.
+model RegionBoundaryVersion {
+  id String @id @default(cuid())
+  regionId String
+  region Region @relation(fields: [regionId], references: [id])
+  version Int
+  boundary Json?
+  actorId String
+  actor User @relation(fields: [actorId], references: [id])
+  reason String
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  @@unique([regionId, version])
 }
 
 model User {
@@ -159,6 +181,7 @@ model User {
  promotionUsage PromotionCustomerUsage[]
  promotionRedemptions PromotionRedemption[]
  promotionEvents PromotionEvent[]
+  regionBoundaryVersions RegionBoundaryVersion[]
  cashLedgerReversalsRequested CashLedgerReversalRequest[] @relation("ReversalRequester")
  cashLedgerReversalsDecided CashLedgerReversalRequest[] @relation("ReversalDecider")
  cashLedgerEntriesAsCustomer CashLedgerEntry[] @relation("CashLedgerCustomer")
