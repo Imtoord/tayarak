@@ -3,6 +3,7 @@ library;
 
 import 'package:material_ui/material_ui.dart';
 
+import 'substitutions_screen.dart';
 import 'tayarak_api.dart';
 import 'ui.dart';
 
@@ -143,6 +144,8 @@ class _RiderLiveScreenState extends State<RiderLiveScreen> with _LiveWork {
               ],
             ),
             if (s.address.isNotEmpty) Text(s.address),
+            // The lines to pick up, after any missing item or replacement (F10.9).
+            if (s.lines.isNotEmpty) OrderLinesList(lines: s.lines),
             Text('قيمة البضاعة ${egp(s.goodsPiasters)}'),
             if (paid == null && s.status == 'READY' && !cancelling)
               FilledButton(
@@ -347,9 +350,34 @@ class _CustomerLiveOrdersScreenState extends State<CustomerLiveOrdersScreen>
               ],
             ),
             Text('منها توصيل ${egp(o.feePiasters)}'),
-            for (final s in o.shops)
+            for (final s in o.shops) ...[
               Text(
                 '${s.name}: ${egp(s.goodsPiasters)} • ${liveShopStatusLabels[s.status] ?? s.status}',
+              ),
+              if (s.lines.isNotEmpty) OrderLinesList(lines: s.lines),
+            ],
+            for (final change in o.waiting)
+              SubstitutionCard(
+                change: change,
+                newTotalPiasters: o.toPayPiasters + change.differencePiasters,
+                busy: busy,
+                onAnswer: (approve) async {
+                  final action = 'substitution:${change.id}:$approve';
+                  await work(() async {
+                    await widget.api.decideSubstitution(
+                      change,
+                      approve: approve,
+                      key: keyFor(action),
+                    );
+                    done(action);
+                  });
+                  await load();
+                },
+              ),
+            for (final change in o.substitutions.where((c) => !c.needsCustomer))
+              Text(
+                '${change.kind == 'REPLACE' ? '${change.oldName} ← ${change.newName}' : '${change.oldName}: ناقص ${change.missingQty}'} • ${substitutionStatusLabels[change.status]}',
+                style: const TextStyle(color: tayarakMuted),
               ),
             if (open && !pickedUp)
               TextButton(
@@ -456,6 +484,7 @@ class _LiveCheckoutScreenState extends State<LiveCheckoutScreen>
   List<CustomerAddress>? places;
   CustomerAddress? place;
   String vehicle = liveVehicles.keys.first;
+  String preference = 'CONTACT_ME';
   LiveQuote? quote;
 
   @override
@@ -488,6 +517,7 @@ class _LiveCheckoutScreenState extends State<LiveCheckoutScreen>
       cartVersion: widget.cart.version,
       quoteId: quote!.id,
       key: keyFor('order:${quote!.id}'),
+      substitutionPreference: preference,
     );
     done('order:${quote!.id}');
     if (mounted) Navigator.pop(context, id);
@@ -551,6 +581,11 @@ class _LiveCheckoutScreenState extends State<LiveCheckoutScreen>
             Text(
               'هتدفع عند الاستلام ${egp(quote!.totalPiasters)}',
               style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 18),
+            ),
+            SubstitutionPreferencePicker(
+              value: preference,
+              enabled: !busy,
+              onChanged: (v) => setState(() => preference = v),
             ),
             FilledButton(
               onPressed: busy ? null : order,

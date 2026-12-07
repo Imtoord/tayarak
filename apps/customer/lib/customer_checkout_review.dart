@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:tayarak_api/promotion_field.dart';
+import 'package:tayarak_api/substitutions_screen.dart';
 import 'package:tayarak_api/tayarak_api.dart';
 
 class CustomerCheckoutReview extends StatefulWidget {
@@ -22,6 +23,9 @@ class _CustomerCheckoutReviewState extends State<CustomerCheckoutReview> {
   SandboxCheckoutReceipt? receipt;
   PromotionPreview? promotion;
   final choices = <String, CheckoutFundingMode>{};
+
+  /// F10.9: what to do if a shop is missing an item. Asking first is the default.
+  String preference = 'CONTACT_ME';
   String? error;
   bool busy = false, agreed = false;
   int generation = 0;
@@ -152,6 +156,7 @@ class _CustomerCheckoutReviewState extends State<CustomerCheckoutReview> {
         review!,
         choices,
         promotion: promotion,
+        substitutionPreference: preference,
       );
       final result = await api.sandboxCheckout(pending!);
       if (!alive(api, epoch, turn, quote) || !current) return;
@@ -413,6 +418,14 @@ class _CustomerCheckoutReviewState extends State<CustomerCheckoutReview> {
                             ],
                           ),
                         ),
+                      ),
+                      SubstitutionPreferencePicker(
+                        value: preference,
+                        enabled: !locked,
+                        onChanged: (value) => setState(() {
+                          preference = value;
+                          agreed = false;
+                        }),
                       ),
                       CheckboxListTile(
                         value: agreed,

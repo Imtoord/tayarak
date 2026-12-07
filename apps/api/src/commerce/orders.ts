@@ -16,8 +16,10 @@ import { fundingTermsVersion } from '../finance/funding-terms';
 import { assertLiveRegion } from '../cod/live-config';
 import { CartGoods, claimPromotion, codeAttempts, promotionSnapshot, recordRedemption, releasePromotion } from '../promotions/promotions';
 import { promotionsApproved } from '../promotions/gate';
+import { assertNoPendingSubstitution, closeOpenSubstitutions } from './substitution-rules';
+import { substitutionPreference } from './substitutions';
 
-const orderView = { id: true, status: true, version: true, isSandbox: true, regionId: true, currency: true, productsTotalPiasters: true,
+const orderView = { id: true, status: true, version: true, isSandbox: true, regionId: true, currency: true, productsTotalPiasters: true, substitutionPreference: true,
   vendorOrders: { select: { id: true, branchId: true, status: true, version: true, itemTotalPiasters: true,
     items: { select: { id: true, productId: true, productNameSnapshot: true, qty: true, unitPricePiasters: true, totalPiasters: true } } } } } as const;
 
@@ -65,12 +67,14 @@ export class OrdersService {
       const open = await this.db.order.count({ where: { customerId: user.id, isSandbox: false, status: { notIn: ['DELIVERED', 'CANCELLED'] } } });
       if (open >= rules.maxOpenOrders) throw new ConflictException('Finish your open orders first');
     } else if (process.env.NODE_ENV !== 'test' || process.env.PHASE2_TEST_CHECKOUT !== 'true' || !testDatabase) throw new ServiceUnavailableException('Live checkout remains blocked pending verified routing and operational safeguards');
-    const input = object(body, [...(live ? ['cartVersion', 'quoteId'] : funded ? ['cartVersion','quoteId','reviewVersion','termsVersion','consent','branches'] : ['cartVersion', 'destinationText', 'destinationLat', 'destinationLng','quoteId']), 'promotionCode']);
+    const input = object(body, [...(live ? ['cartVersion', 'quoteId'] : funded ? ['cartVersion','quoteId','reviewVersion','termsVersion','consent','branches'] : ['cartVersion', 'destinationText', 'destinationLat', 'destinationLng','quoteId']), 'promotionCode', 'substitutionPreference']);
     // One promotion per order (no stacking until owner decision D12). Real orders refuse codes until D12 is approved.
     if (input.promotionCode !== undefined && (typeof input.promotionCode !== 'string' || !input.promotionCode.trim() || input.promotionCode.length > 64)) throw new BadRequestException('Invalid promotionCode');
     const promotionCode = input.promotionCode as string | undefined;
     if (promotionCode !== undefined && live && !promotionsApproved()) throw new ConflictException('Promotions are not enabled for real orders');
     if (promotionCode !== undefined) await codeAttempts.hit(this.db, user.id);
+    // F10.9: what to do about a missing item. Optional; absent means CONTACT_ME.
+    const preference = substitutionPreference(input.substitutionPreference);
     if (live && (typeof input.quoteId !== 'string')) throw new BadRequestException('A delivery price (quoteId) is required');
     if (funded) sandboxQuoteId(input.quoteId);
     if (input.quoteId !== undefined && (typeof input.quoteId !== 'string' || !/^[a-z0-9]{20,40}$/.test(input.quoteId))) throw new BadRequestException('Invalid quoteId');
@@ -114,7 +118,7 @@ export class OrdersService {
       const goodsByBranch: CartGoods = { total, byBranch: new Map([...groups].map(([branchId, group]) => [branchId, group.itemTotalPiasters as number])) };
       const claim = promotionCode === undefined ? null : await claimPromotion(tx, user.id, cart.regionId, promotionCode, goodsByBranch, bound?.quote.feePiasters ?? 0, new Date());
       const idempotencyKey = createHash('sha256').update(`${user.id}:${key}`).digest('hex');
-      const order = await tx.order.create({ data: { ...destination, ...promotionSnapshot(claim), ...(bound ? { quoteId: bound.quote.id, deliveryBy: new Date(bound.snapshot.deliveryBy), locationConsentAt: new Date(bound.snapshot.consentAt), chosenVehicleType: bound.quote.vehicleType, routeMeters: bound.quote.routeMeters, pricingRuleVersion: bound.quote.tariffVersion, deliveryFeePiasters: bound.quote.feePiasters, commissionBpsSnapshot: bound.quote.commissionBps, commissionPiasters: bound.quote.commissionPiasters } : {}), customerId: user.id, regionId: cart.regionId, status: 'PENDING_CONFIRMATION', isSandbox: !live, productsTotalPiasters: total, idempotencyKey, vendorOrders: { create: [...groups.values()] } }, select: orderView });
+      const order = await tx.order.create({ data: { ...destination, ...promotionSnapshot(claim), ...(bound ? { quoteId: bound.quote.id, deliveryBy: new Date(bound.snapshot.deliveryBy), locationConsentAt: new Date(bound.snapshot.consentAt), chosenVehicleType: bound.quote.vehicleType, routeMeters: bound.quote.routeMeters, pricingRuleVersion: bound.quote.tariffVersion, deliveryFeePiasters: bound.quote.feePiasters, commissionBpsSnapshot: bound.quote.commissionBps, commissionPiasters: bound.quote.commissionPiasters } : {}), customerId: user.id, regionId: cart.regionId, status: 'PENDING_CONFIRMATION', isSandbox: !live, productsTotalPiasters: total, substitutionPreference: preference, idempotencyKey, vendorOrders: { create: [...groups.values()] } }, select: orderView });
       if (claim) await recordRedemption(tx, claim, order.id, user.id, !live);
       const discount = claim ? claim.discount.goodsDiscountPiasters + claim.discount.deliveryDiscountPiasters : 0;
       const promotion = claim ? { code: claim.promotion.code, kind: claim.promotion.kind, ...claim.discount, discountPiasters: discount, payablePiasters: checkedMoney((grandTotal ?? total) - discount), rounding: 'FLOOR' } : null;
@@ -225,6 +229,8 @@ export class OrdersService {
       if (!['PENDING_CONFIRMATION', 'CONFIRMED', 'PICKING_UP'].includes(parent.status) || await tx.cancellationRequest.count({ where: { orderId: parent.id, status: { in: ['REQUESTED', 'PROCESSING', 'DISPUTED'] } } })) throw new ConflictException('Order is frozen or not ready for merchant preparation');
       if (!child.branch.isActive || !child.branch.vendor.isActive || !child.branch.region.isActive) throw new ConflictException('Branch unavailable');
       if (child.version !== expectedVersion || nextVendorState[child.status] !== target) throw new ConflictException('Invalid or stale transition');
+      // F10.9: the goods handed to the Rider are final at READY, so a product change waiting for the customer blocks it.
+      if (target === 'READY') await assertNoPendingSubstitution(tx, id);
       const changed = await tx.vendorOrder.updateMany({ where: { id, status: child.status, version: expectedVersion }, data: { status: target, version: { increment: 1 } } });
       if (changed.count !== 1) throw new ConflictException('Vendor order changed');
       const unaccepted = await tx.vendorOrder.count({ where: { orderId: parent.id, status: { notIn: ['ACCEPTED', 'PREPARING', 'READY'] } } });
@@ -258,7 +264,9 @@ export async function refuseVendorOrder(tx: Prisma.TransactionClient, user: Prin
   if (['CANCELLED', 'RETURNED', 'DELIVERED'].includes(child.status)) return;
   const changed = await tx.vendorOrder.updateMany({ where: { id: vendorOrderId, version: child.version }, data: { status: 'CANCELLED', version: { increment: 1 } } });
   if (changed.count !== 1) throw new ConflictException('Shop order changed');
-  for (const item of child.items) if (item.productId) await tx.product.update({ where: { id: item.productId }, data: { stockQuantity: { increment: item.qty }, version: { increment: 1 } } });
+  // Only what the line still holds: units removed by a substitution were restocked when it was applied.
+  for (const item of child.items) if (item.productId && item.qty > item.removedQty) await tx.product.update({ where: { id: item.productId }, data: { stockQuantity: { increment: item.qty - item.removedQty }, version: { increment: 1 } } });
+  await closeOpenSubstitutions(tx, user, vendorOrderId);
   const left = await tx.vendorOrder.count({ where: { orderId, status: { notIn: ['CANCELLED', 'RETURNED'] } } });
   if (!left) await closeLiveOrder(tx, orderId, 'CANCELLED');
   else await tx.order.update({ where: { id: orderId }, data: { version: { increment: 1 } } });

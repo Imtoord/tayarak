@@ -9,12 +9,14 @@ import MerchantChat from './chat';
 import Hours from './hours';
 import Opening from './opening';
 import LiveCash from './live-cash';
+import Substitutions from './substitutions';
+import { orderLines } from '../substitutions.mjs';
 import Notifications from '../notifications';
 import { ApiError, egp, WebSession } from '../web-session.mjs';
 import { usePortalTask } from '../portal-task';
 import { Badge, Empty, Icon, PageHead, Segments, Skeleton } from '../ui';
 import type { Tone } from '../recovery.mjs';
-type VendorOrder = { createdAt: string; id: string; orderCode: string; branchLabel: string; status: string; version: number; isSandbox: boolean; cancellationRequested: boolean; itemTotalPiasters: number; items: { id: string; productNameSnapshot: string; qty: number; totalPiasters: number }[] };
+type VendorOrder = { createdAt: string; id: string; orderCode: string; branchLabel: string; status: string; version: number; isSandbox: boolean; cancellationRequested: boolean; itemTotalPiasters: number; items: { id: string; productNameSnapshot: string; qty: number; removedQty?: number; unitPricePiasters: number; totalPiasters: number; replacesItemId?: string | null }[] };
 type Page = { items: VendorOrder[]; pageInfo: { nextCursor: string | null } };
 const next: Record<string, string> = { PENDING: 'ACCEPTED', ACCEPTED: 'PREPARING', PREPARING: 'READY' };
 const tones: Record<string, Tone> = { PENDING: 'danger', ACCEPTED: 'warning', PREPARING: 'warning', READY: 'info', PICKED_UP: 'success', DELIVERED: 'success', RETURN_REQUESTED: 'warning', DISPUTED: 'danger' };
@@ -45,9 +47,10 @@ function MerchantOrders({ session, expired }: { session: WebSession; expired: ()
     <section className="merchant-orders" aria-label="الطلبات">{shown.map(order => <article className="stops-card" key={order.id}>
       <div className="map-heading"><div><h3>طلب {order.orderCode}</h3><p>{order.branchLabel}</p></div><Badge tone={tones[order.status]}>{labels[order.status] ?? 'الحالة محتاجة تحديث'}</Badge></div>
       {order.cancellationRequested && <p className="portal-error">العميل طلب إلغاء الطلب بالكامل، فالتجهيز متوقف لحد ما الإدارة تراجعه. ده مش تأكيد استرداد فلوس.</p>}
-      <ul>{order.items.map(item => <li key={item.id}><span>{item.productNameSnapshot} <strong>× {item.qty}</strong></span><bdi>{egp(item.totalPiasters)}</bdi></li>)}</ul>
+      <ul>{orderLines(order.items).map(line => <li key={line.id} className={line.gone ? 'line-removed' : undefined}><span>{line.replaces !== null && <Badge tone="info">بديل{line.replaces ? ` «${line.replaces}»` : ''}</Badge>} {line.gone ? <del>{line.name} × {line.qty}</del> : <>{line.name} <strong>× {line.remaining}</strong>{line.removedQty > 0 && <> <del aria-label={`اتشال ${line.removedQty}`}>× {line.qty}</del></>}</>}{line.gone && ' • اتشال'}</span><bdi>{egp(line.lineTotalPiasters)}</bdi></li>)}</ul>
       <p className="case-total"><span>إجمالي منتجات الفرع</span><bdi>{egp(order.itemTotalPiasters)}</bdi></p>
             {next[order.status] && <button className="primary" disabled={busy || !!error || order.cancellationRequested} onClick={() => void run(async () => { await session.request(`vendor-orders/${encodeURIComponent(order.id)}/status`, { method: 'PATCH', key: crypto.randomUUID(), body: { status: next[order.status], expectedVersion: order.version, reason: 'Merchant preparation from authorized portal' } }); await refresh(); })}>{actions[next[order.status]]}</button>}
+      {['PENDING', 'ACCEPTED', 'PREPARING'].includes(order.status) && !order.cancellationRequested && <details open={false}><summary>منتج ناقص أو محتاج بديل</summary><Substitutions session={session} vendorOrderId={order.id} expired={expired} changed={refresh} /></details>}
       {!order.isSandbox && <>
         {['PENDING', 'ACCEPTED', 'PREPARING', 'READY'].includes(order.status) && <button disabled={busy || !!error} onClick={() => { const reason = window.prompt('ليه مش هتقدر تجهّز الطلب ده؟ البضاعة هترجع للمخزون.'); if (reason) void run(async () => { await session.request(`vendor-orders/${encodeURIComponent(order.id)}/status`, { method: 'PATCH', key: crypto.randomUUID(), body: { status: 'CANCELLED', expectedVersion: order.version, reason } }); await refresh(); }); }}>مش هقدر أجهّزه</button>}
         <LiveCash session={session} vendorOrderId={order.id} expired={expired} changed={refresh} />
