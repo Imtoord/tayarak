@@ -65,9 +65,15 @@ class LiveShop {
           : '',
       address = v['branch'] is Map
           ? ((v['branch'] as Map)['addressText'] as String? ?? '')
-          : '';
+          : '',
+      lines = v['items'] == null
+          ? const []
+          : objects(v['items']).map(OrderLine.fromJson).toList();
   final String id, status, name, address;
   final int version, goodsPiasters;
+
+  /// The lines with what is left on each after a substitution (F10.9). Empty from an older service.
+  final List<OrderLine> lines;
 }
 
 class LiveRiderOrder {
@@ -124,11 +130,18 @@ class LiveCustomerOrder {
       destination = v['destinationText'] as String? ?? '',
       feePiasters = _piasters(v['deliveryFeePiasters']),
       toPayPiasters = _piasters(v['toPayPiasters']),
-      shops = objects(v['vendorOrders']).map(LiveShop.fromJson).toList();
-  final String id, status, destination;
+      shops = objects(v['vendorOrders']).map(LiveShop.fromJson).toList(),
+      preference = v['substitutionPreference'] as String? ?? 'CONTACT_ME',
+      substitutions = v['substitutions'] == null
+          ? const []
+          : objects(v['substitutions']).map(Substitution.fromJson).toList();
+  final String id, status, destination, preference;
   final DateTime createdAt;
   final int feePiasters, toPayPiasters, version;
   final List<LiveShop> shops;
+  final List<Substitution> substitutions;
+  List<Substitution> get waiting =>
+      substitutions.where((s) => s.needsCustomer).toList();
 
   /// Scheduled orders (F10.7): the slot in Cairo time, or null for an order delivered now.
   final String? scheduledDay, scheduledTime, scheduleIssue;
@@ -227,6 +240,7 @@ extension LiveCalls on TayarakApi {
     required int cartVersion,
     required String quoteId,
     required String key,
+    String? substitutionPreference,
     String? scheduledFor,
   }) async => text(
     jsonObject(
@@ -237,6 +251,7 @@ extension LiveCalls on TayarakApi {
         body: {
           'cartVersion': cartVersion,
           'quoteId': quoteId,
+          'substitutionPreference': ?substitutionPreference,
           'scheduledFor': ?scheduledFor,
         },
       ),

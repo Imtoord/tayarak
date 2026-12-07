@@ -58,7 +58,8 @@ extension AccountCalls on TayarakApi {
       return await call;
     } on ApiException catch (e) {
       final known = texts[e.status];
-      if (known == null) rethrow;
+      // The delivery-area refusal is a 409 too, but it has its own clear text.
+      if (known == null || e.message == outsideDeliveryAreaMessage) rethrow;
       throw ApiException(e.status, known);
     }
   }

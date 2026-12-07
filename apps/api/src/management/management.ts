@@ -7,7 +7,11 @@ import { Mutations } from './mutations';
 import { branchScope, masterOrderScope } from '../commerce/access';
 import { OrderDiscoveryController, OrderDiscoveryService } from './order-discovery';
 import { BranchHoursController, BranchHoursService } from './branch-hours';
+import { AuditExplorerController, AuditExplorerService } from './audit-explorer';
+import { MetricsController, MetricsService } from './metrics';
 import { OverviewController, OverviewService } from './overview';
+import { insideRegion } from '../commerce/service-area';
+import { RegionBoundaryController, RegionBoundaryService } from './region-boundary';
 
 const branchSelect = { id: true, vendorId: true, regionId: true, label: true, addressText: true, latitude: true, longitude: true, isActive: true, closedByStaff: true, readyInSeconds: true } as const;
 type Db = Prisma.TransactionClient;
@@ -20,6 +24,10 @@ export class ManagementService {
     this.admin(user);
     const found = await db.region.findFirst({ where: { id: regionId, ...(user.role === UserRole.SUPER_ADMIN ? {} : { members: { some: { userId: user.id } } }) } });
     if (!found) throw new NotFoundException();
+  }
+  /** Once a region has a boundary, a branch can only be placed inside it. */
+  private async withinBoundary(db: Db, branch: { regionId: string; latitude: number; longitude: number }) {
+    if (!await insideRegion(db, branch.regionId, branch.latitude, branch.longitude)) throw new ConflictException('Branch location is outside the region boundary');
   }
   private branchWhere(user: Principal): Prisma.VendorBranchWhereInput {
     return branchScope(user);
@@ -58,7 +66,7 @@ export class ManagementService {
     const reason = text(input.reason, 'reason', 500);
     await this.region(user, branch.regionId);
     return this.mutations.run(user, key, 'vendor:create', body, async tx => {
-      await this.region(user, branch.regionId, tx);
+      await this.region(user, branch.regionId, tx); await this.withinBoundary(tx, branch);
       const vendor = await tx.vendor.create({ data: { name, category: input.category as VendorCategory, branches: { create: branch } }, include: { branches: { select: branchSelect } } });
       await this.audit(tx, user, 'VENDOR_CREATED', 'Vendor', vendor.id, reason);
       return vendor;
@@ -80,7 +88,7 @@ export class ManagementService {
     const reachable = async (db: Db) => { if (!await db.vendor.findFirst({ where: { id: vendorId, ...(user.role === UserRole.SUPER_ADMIN ? {} : { branches: { some: this.branchWhere(user) } }) } })) throw new NotFoundException(); };
     await reachable(this.db);
     return this.mutations.run(user, key, `vendor:${vendorId}:branch:create`, body, async tx => {
-      await this.region(user, data.regionId, tx); await reachable(tx);
+      await this.region(user, data.regionId, tx); await reachable(tx); await this.withinBoundary(tx, data);
       const branch = await tx.vendorBranch.create({ data: { ...data, vendorId }, select: branchSelect });
       await this.audit(tx, user, 'BRANCH_CREATED', 'VendorBranch', branch.id, reason);
       return branch;
@@ -137,7 +145,7 @@ export class ManagementService {
     const order = await this.db.order.findFirst({ where: { AND: [{ id }, scope] }, select: {
       id: true, regionId: true, status: true, version: true, isSandbox: true, paymentMethod: true, paymentVerification: true, currency: true, productsTotalPiasters: true, deliveryFeePiasters: true, quoteId: true, chosenVehicleType: true, createdAt: true,
       cancellations: { select: { id: true, status: true, statusBefore: true, createdAt: true } },
-      vendorOrders: { select: { id: true, branchId: true, branch: { select: { label: true } }, status: true, itemTotalPiasters: true, items: { select: { productNameSnapshot: true, qty: true, unitPricePiasters: true, totalPiasters: true } } } },
+      vendorOrders: { select: { id: true, branchId: true, branch: { select: { label: true } }, status: true, itemTotalPiasters: true, items: { select: { productNameSnapshot: true, qty: true, removedQty: true, unitPricePiasters: true, totalPiasters: true, replacesItemId: true } } } },
     } });
     if (!order) throw new NotFoundException();
     // The fee is fixed on the order with its quote; without one there is no fee to show, not a free delivery.
@@ -146,7 +154,7 @@ export class ManagementService {
   }
   async vendorOrder(user: Principal, id: string) {
     const scope = this.branchWhere(user);
-    const order = await this.db.vendorOrder.findFirst({ where: { AND: [{ id, branch: scope }, user.role === 'ADMIN' ? { order: masterOrderScope(user) } : {}] }, select: { id: true, branchId: true, status: true, version: true, itemTotalPiasters: true, items: { select: { productNameSnapshot: true, qty: true, unitPricePiasters: true, totalPiasters: true } }, order: { select: { status: true, isSandbox: true, _count: { select: { cancellations: { where: { status: { in: ['REQUESTED', 'PROCESSING', 'DISPUTED'] } } } } } } } } });
+    const order = await this.db.vendorOrder.findFirst({ where: { AND: [{ id, branch: scope }, user.role === 'ADMIN' ? { order: masterOrderScope(user) } : {}] }, select: { id: true, branchId: true, status: true, version: true, itemTotalPiasters: true, items: { select: { productNameSnapshot: true, qty: true, removedQty: true, unitPricePiasters: true, totalPiasters: true, replacesItemId: true } }, order: { select: { status: true, isSandbox: true, _count: { select: { cancellations: { where: { status: { in: ['REQUESTED', 'PROCESSING', 'DISPUTED'] } } } } } } } } });
     if (!order) throw new NotFoundException();
     const { order: parent, ...child } = order;
     return { ...child, masterStatus: parent.status, isSandbox: parent.isSandbox, cancellationRequested: parent._count.cancellations > 0 };
@@ -175,5 +183,5 @@ class ManagementController {
   @Get('vendor-orders/:id') vendorOrder(@Req() r: AuthRequest, @Param('id') id: string) { return this.service.vendorOrder(r.principal, id); }
 }
 
-@Module({ controllers: [ManagementController, OrderDiscoveryController, OverviewController, BranchHoursController], providers: [ManagementService, BranchHoursService, OrderDiscoveryService, OverviewService, Mutations] })
+@Module({ controllers: [ManagementController, OrderDiscoveryController, OverviewController, RegionBoundaryController, MetricsController, AuditExplorerController, BranchHoursController], providers: [ManagementService, BranchHoursService, OrderDiscoveryService, OverviewService, RegionBoundaryService, MetricsService, AuditExplorerService, Mutations] })
 export class ManagementModule {}

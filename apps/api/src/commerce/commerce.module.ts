@@ -6,7 +6,10 @@ import { CatalogService } from './catalog';
 import { CartService } from './cart';
 import { AddressController, CatalogSearch, CustomerAddresses } from './addresses';
 import { ProductImageController, ProductImages } from './images';
+import { Favorites, FavoritesController } from './favorites';
+import { Reorder, ReorderController } from './reorder';
 import { OrdersService } from './orders';
+import { SubstitutionsController, SubstitutionsService } from './substitutions';
 import { ScheduledController, ScheduledOrders } from './scheduled';
 import { LogisticsModule } from '../logistics/logistics.module';
 
@@ -35,5 +38,5 @@ class CommerceController {
   @Patch('vendor-orders/:id/status') @Header('Cache-Control', 'no-store') transition(@Req() r: AuthRequest, @Param('id') id: string, @Body() body: unknown) { return this.orders.transition(r.principal, id, r.headers['idempotency-key'], body); }
 }
 
-@Module({ imports: [LogisticsModule], controllers: [AddressController, CommerceController, ProductImageController, ScheduledController], providers: [ScheduledOrders, CustomerAddresses, CatalogSearch, ProductImages, CatalogService, CartService, OrdersService, Mutations] })
+@Module({ imports: [LogisticsModule], controllers: [AddressController, FavoritesController, ReorderController, CommerceController, ProductImageController, SubstitutionsController, ScheduledController], providers: [ScheduledOrders, Favorites, Reorder, CustomerAddresses, CatalogSearch, ProductImages, CatalogService, CartService, OrdersService, SubstitutionsService, Mutations] })
 export class CommerceModule {}

@@ -10,13 +10,34 @@ part 'customer_checkout.dart';
 part 'custody.dart';
 part 'delivery.dart';
 part 'discovery.dart';
+part 'favorites.dart';
 part 'returns.dart';
 part 'settlements.dart';
 part 'support.dart';
 part 'live.dart';
+part 'reviews.dart';
+part 'promotions.dart';
+part 'substitutions.dart';
+part 'rider_performance.dart';
 part 'scheduled.dart';
 
 typedef Json = Map<String, dynamic>;
+
+/// Shown when the service refuses an address, quote or order because the point is outside the delivery area.
+const outsideDeliveryAreaMessage = 'العنوان ده برّه منطقة التوصيل';
+
+/// The service says so with a 409 (or 400) whose message names the delivery area. Nothing else is read from the body.
+bool _outsideDeliveryArea(http.Response response) {
+  if (response.statusCode != 409 && response.statusCode != 400) return false;
+  try {
+    final body = jsonDecode(utf8.decode(response.bodyBytes));
+    final message = body is Map ? body['message'] : null;
+    return message is String &&
+        message.toLowerCase().contains('outside the delivery area');
+  } catch (_) {
+    return false;
+  }
+}
 
 class ApiException implements Exception {
   const ApiException(this.status, this.message);
@@ -108,12 +129,16 @@ class Branch {
       label = text(value['label']),
       vendorName = text(jsonObject(value['vendor'])['name']),
       category = text(jsonObject(value['vendor'])['category']),
+      rating = value['rating'] == null
+          ? null
+          : RatingSummary.fromJson(jsonObject(value['rating'])),
       // A server without opening hours says nothing: the shop is open as before.
       openNow = value['openNow'] != false,
       nextOpensAt = value['nextOpensAt'] is String
           ? DateTime.tryParse(value['nextOpensAt'] as String)
           : null;
   final String id, label, vendorName, category;
+  final RatingSummary? rating;
 
   /// False while the shop's weekly hours or a closure keep it shut.
   final bool openNow;
@@ -674,6 +699,9 @@ class TayarakApi {
       throw const ApiException(0, 'مفيش اتصال بالخدمة. جرّب تاني.');
     }
     if (response.statusCode >= 400) {
+      if (_outsideDeliveryArea(response)) {
+        throw ApiException(response.statusCode, outsideDeliveryAreaMessage);
+      }
       final message = switch (response.statusCode) {
         403 => 'الحساب ده مش مسموح له بالخطوة دي.',
         404 => 'البيانات مش موجودة أو مش متاحة للحساب.',
@@ -930,6 +958,20 @@ class TayarakApi {
       ),
     ),
     command,
+  );
+
+  /// What a promotion code takes off the current cart. With [quoteId], a delivery discount is priced too.
+  Future<PromotionPreview> promotionPreview(
+    String code, {
+    String? quoteId,
+  }) async => PromotionPreview.fromJson(
+    jsonObject(
+      await _request(
+        'POST',
+        'customer/cart/promotion-preview',
+        body: {'code': code.trim(), 'quoteId': ?quoteId},
+      ),
+    ),
   );
   Future<Cart> cart() async =>
       Cart.fromJson(jsonObject(await _request('GET', 'cart')));

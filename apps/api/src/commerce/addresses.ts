@@ -1,11 +1,12 @@
 import { BadRequestException, Body, ConflictException, Controller, Delete, Get, Injectable, NotFoundException, Param, Patch, Post, Query, Req } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../database/prisma.service';
-import { AuthRequest, Principal } from '../identity/identity';
+import { AttemptLimit, AuthRequest, Principal } from '../identity/identity';
 import { Mutations } from '../management/mutations';
 import { coordinate, integer, object, text } from '../validation';
 import { activeBranch, customer, shownImage } from './access';
 import { hoursInclude, withOpen } from './hours';
+import { assertInsideAnyRegion, insideRegion } from './service-area';
 
 const limit = 10, view = { id: true, label: true, details: true, latitude: true, longitude: true, version: true } satisfies Prisma.CustomerAddressSelect;
 const show = (row: Prisma.CustomerAddressGetPayload<{ select: typeof view }>) => ({ ...row, latitude: Number(row.latitude), longitude: Number(row.longitude) });
@@ -23,6 +24,7 @@ export class CustomerAddresses {
   async create(user: Principal, key: unknown, body: unknown) {
     customer(user); const data = read(object(body, fields));
     return this.mutations.run(user, key, 'address:create', body, async tx => {
+      await assertInsideAnyRegion(tx, data.latitude, data.longitude);
       if (await tx.customerAddress.count({ where: { customerId: user.id } }) >= limit) throw new ConflictException('Remove an address first');
       // Only the id, so that a removed address leaves no copy in the stored answer.
       return tx.customerAddress.create({ data: { ...data, customerId: user.id }, select: { id: true, version: true } });
@@ -32,6 +34,7 @@ export class CustomerAddresses {
     customer(user);
     const id = text(rawId, 'addressId', 64), input = object(body, [...fields, 'expectedVersion']), version = integer(input.expectedVersion, 'expectedVersion'), data = read(input);
     return this.mutations.run(user, key, `address:${id}:update`, body, async tx => {
+      await assertInsideAnyRegion(tx, data.latitude, data.longitude);
       const changed = await tx.customerAddress.updateMany({ where: { id, version, customerId: user.id }, data: { ...data, version: { increment: 1 } } });
       if (!changed.count) { if (await tx.customerAddress.count({ where: { id, customerId: user.id } })) throw new ConflictException('Address changed; refresh'); throw new NotFoundException(); }
       return { id, version: version + 1 };
@@ -53,7 +56,19 @@ export class CustomerAddresses {
 type Hit = { id: string; branchId: string; name: string; pricePiasters: number };
 @Injectable()
 export class CatalogSearch {
+  private readonly serviceable = new AttemptLimit('region:serviceable', 60, 'Too many checks; retry shortly');
   constructor(private readonly db: PrismaService) {}
+  /** Only whether the point is inside the delivery area of the region; the boundary itself is never sent. */
+  async inside(user: Principal, rawId: string, query: unknown) {
+    customer(user);
+    const input = object(query, ['lat', 'lng']), id = text(rawId, 'regionId', 64);
+    const lat = Number(input.lat), lng = Number(input.lng);
+    if (typeof input.lat !== 'string' || typeof input.lng !== 'string' || !input.lat.trim() || !input.lng.trim()) throw new BadRequestException('Invalid coordinates');
+    coordinate(lat, 'lat', 90); coordinate(lng, 'lng', 180);
+    await this.serviceable.hit(this.db, user.id);
+    if (!await this.db.region.count({ where: { id, isActive: true } })) throw new NotFoundException();
+    return { inside: await insideRegion(this.db, id, lat, lng) };
+  }
   /** Shops and products of one region that a customer could order now. */
   async find(user: Principal, query: unknown) {
     customer(user);
@@ -85,5 +100,6 @@ export class AddressController {
   @Patch('customer/addresses/:id') update(@Req() r: AuthRequest, @Param('id') id: string, @Body() b: unknown) { return this.addresses.update(r.principal, id, r.headers['idempotency-key'], b); }
   @Post('customer/addresses/:id/used') used(@Req() r: AuthRequest, @Param('id') id: string) { return this.addresses.used(r.principal, id); }
   @Delete('customer/addresses/:id') remove(@Req() r: AuthRequest, @Param('id') id: string) { return this.addresses.remove(r.principal, id); }
+  @Get('catalog/regions/:id/serviceable') inside(@Req() r: AuthRequest, @Param('id') id: string, @Query() q: unknown) { return this.search.inside(r.principal, id, q); }
   @Get('catalog/search') find(@Req() r: AuthRequest, @Query() q: unknown) { return this.search.find(r.principal, q); }
 }
