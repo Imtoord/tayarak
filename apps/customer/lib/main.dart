@@ -8,16 +8,20 @@ import 'package:tayarak_api/returns_screen.dart';
 import 'package:tayarak_api/session_store.dart';
 import 'package:tayarak_api/support_screen.dart';
 import 'package:tayarak_api/tayarak_api.dart';
+import 'package:tayarak_api/l10n.dart';
 import 'package:tayarak_api/ui.dart';
 
 import 'connected_customer.dart';
+import 'l10n_en.dart';
 import 'customer_search.dart';
 
 const brandRed = tayarakRed;
 const ink = tayarakInk;
 
-void main() {
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  addEnglish(customerEnglish);
+  await LanguageStore.load();
   // Off unless the build sets CRASH_REPORTS=true (roadmap F6e).
   installCrashReports(
     base: TayarakApi.configured().base,
@@ -30,14 +34,16 @@ void main() {
 class TayarakCustomer extends StatelessWidget {
   const TayarakCustomer({super.key});
   @override
-  Widget build(BuildContext context) => MaterialApp(
-    debugShowCheckedModeBanner: false,
-    title: 'طيارك',
-    locale: const Locale('ar'),
-    supportedLocales: const [Locale('ar')],
-    localizationsDelegates: GlobalMaterialLocalizations.delegates,
-    theme: tayarakTheme(),
-    home: const CustomerHome(),
+  Widget build(BuildContext context) => LanguageScope(
+    builder: (context, language) => MaterialApp(
+      debugShowCheckedModeBanner: false,
+      title: tr('طيارك'),
+      locale: appLocale,
+      supportedLocales: supportedAppLocales,
+      localizationsDelegates: GlobalMaterialLocalizations.delegates,
+      theme: tayarakTheme(),
+      home: const CustomerHome(),
+    ),
   );
 }
 

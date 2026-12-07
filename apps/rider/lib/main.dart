@@ -7,13 +7,17 @@ import 'package:tayarak_api/tayarak_api.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
+import 'package:tayarak_api/l10n.dart';
 import 'package:tayarak_api/ui.dart';
 
 import 'simulation.dart';
+import 'l10n_en.dart';
 import 'connected_rider.dart';
 
-void main() {
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  addEnglish(riderEnglish);
+  await LanguageStore.load();
   // Off unless the build sets CRASH_REPORTS=true (roadmap F6e).
   installCrashReports(
     base: TayarakApi.configured().base,
@@ -26,14 +30,16 @@ void main() {
 class RiderApp extends StatelessWidget {
   const RiderApp({super.key});
   @override
-  Widget build(BuildContext context) => MaterialApp(
-    debugShowCheckedModeBanner: false,
-    title: 'طيارك • المندوب',
-    locale: const Locale('ar'),
-    supportedLocales: const [Locale('ar')],
-    localizationsDelegates: GlobalMaterialLocalizations.delegates,
-    theme: tayarakTheme(),
-    home: const ConnectedRider(),
+  Widget build(BuildContext context) => LanguageScope(
+    builder: (context, language) => MaterialApp(
+      debugShowCheckedModeBanner: false,
+      title: tr('طيارك • المندوب'),
+      locale: appLocale,
+      supportedLocales: supportedAppLocales,
+      localizationsDelegates: GlobalMaterialLocalizations.delegates,
+      theme: tayarakTheme(),
+      home: const ConnectedRider(),
+    ),
   );
 }
 
