@@ -159,13 +159,15 @@ class LiveCustomerOrder {
 
 class LiveStatement {
   LiveStatement.fromJson(Json v)
-    : periodStart = DateTime.parse(text(v['periodStart'])),
+    : monthly = v['period'] == 'MONTH',
+      periodStart = DateTime.parse(text(v['periodStart'])),
       periodEnd = DateTime.parse(text(v['periodEnd'])),
       rows = objects(v['rows']).map(LiveEntry.fromJson).toList(),
       position = {
         for (final e in jsonObject(v['position']).entries)
           e.key: e.value is int ? e.value as int : _badLive(),
       };
+  final bool monthly;
   final DateTime periodStart, periodEnd;
   final List<LiveEntry> rows;
   final Map<String, int> position;
@@ -295,31 +297,41 @@ extension LiveCalls on TayarakApi {
     body: {'goodsPiasters': goodsPiasters, 'feePiasters': feePiasters},
   );
 
-  Future<LiveStatement> liveStatement({String? weekOf}) async =>
-      LiveStatement.fromJson(
-        jsonObject(
-          await _request(
-            'GET',
-            'live/rider/statement',
-            query: {'weekOf': ?weekOf},
-          ),
+  /// The Rider's own statement for the week of [weekOf] (default this week), or for the calendar month [monthOf]
+  /// (`YYYY-MM`, FIN-02). Not both.
+  Future<LiveStatement> liveStatement({String? weekOf, String? monthOf}) async {
+    if (weekOf != null && monthOf != null) {
+      throw ArgumentError('Ask for a week or a month, not both');
+    }
+    return LiveStatement.fromJson(
+      jsonObject(
+        await _request(
+          'GET',
+          'live/rider/statement',
+          query: {'weekOf': ?weekOf, 'monthOf': ?monthOf},
         ),
-      );
+      ),
+    );
+  }
 
   Future<List<LiveCustomerOrder>> liveCustomerOrders() async =>
       objects(await _request('GET', 'live/customer/orders'))
           .map(LiveCustomerOrder.fromJson)
           .toList();
 
-  Future<void> liveCancel(
+  /// Cancels before any pickup. Once the Rider carries goods it opens one support request instead
+  /// (`needsSupport`), and nothing is cancelled, refunded or paid (FIN-01).
+  Future<Json> liveCancel(
     String orderId, {
     required String reason,
     required String key,
-  }) => _request(
-    'POST',
-    'live/orders/${Uri.encodeComponent(orderId)}/cancel',
-    key: key,
-    body: {'reason': reason},
+  }) async => jsonObject(
+    await _request(
+      'POST',
+      'live/orders/${Uri.encodeComponent(orderId)}/cancel',
+      key: key,
+      body: {'reason': reason},
+    ),
   );
 
   Future<void> liveReceipt(

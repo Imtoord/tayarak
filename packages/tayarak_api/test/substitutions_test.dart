@@ -314,6 +314,65 @@ void main() {
   );
 
   testWidgets(
+    'FIN-01: after a pickup the customer asks support to cancel; the order stays and nothing is promised',
+    (tester) async {
+      final asks = <String>[];
+      final api = await signedIn((request) async {
+        if (request.url.path.endsWith('live/customer/orders')) {
+          return json([
+            {
+              'id': 'o1',
+              'status': 'PICKING_UP',
+              'createdAt': '2026-12-06T10:00:00.000Z',
+              'destinationText': 'عنوان تجريبي',
+              'deliveryFeePiasters': 2000,
+              'toPayPiasters': 4000,
+              'substitutionPreference': 'CONTACT_ME',
+              'vendorOrders': [
+                {
+                  'id': 'v1',
+                  'status': 'PICKED_UP',
+                  'version': 3,
+                  'itemTotalPiasters': 2000,
+                  'branch': {
+                    'label': 'فرع تجريبي',
+                    'vendor': {'name': 'محل'},
+                  },
+                  'items': [],
+                },
+              ],
+              'substitutions': [],
+            },
+          ]);
+        }
+        if (request.url.path.endsWith('live/orders/o1/cancel')) {
+          asks.add(request.body);
+          return json({
+            'orderId': 'o1',
+            'status': 'PICKING_UP',
+            'awaitingReturn': [],
+            'needsSupport': true,
+            'supportTicketId': 't1',
+          }, 201);
+        }
+        return json({'message': 'unexpected'}, 404);
+      });
+      await tester.pumpWidget(app(CustomerLiveOrdersScreen(api: api)));
+      await tester.pumpAndSettle();
+      expect(find.text('إلغاء الطلب'), findsNothing);
+      await tester.tap(find.text('اطلب إلغاء من الدعم'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), 'مش هكون في البيت');
+      await tester.tap(find.text('إرسال'));
+      await tester.pumpAndSettle();
+      expect(asks.single, contains('مش هكون في البيت'));
+      expect(find.textContaining('طلب الإلغاء اتبعت للدعم'), findsOneWidget);
+      expect(find.textContaining('مفيش فلوس اتحركت'), findsOneWidget);
+      expect(find.text('اطلب إلغاء من الدعم'), findsNothing);
+    },
+  );
+
+  testWidgets(
     'the Rider sees the changed lines and pays the shop the new goods total',
     (tester) async {
       final api = await signedIn((request) async {

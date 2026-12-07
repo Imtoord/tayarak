@@ -172,7 +172,8 @@ describe('Scheduled orders', { concurrency: false }, () => {
       let list = await overdue();
       assert.ok(list.includes(now.order.id)); assert.ok(!list.includes(later.order.id), 'the clock has not started');
       // The shop already sees it, marked as scheduled.
-      const shop = L.merchantOf(L.branches[3].id), seen = (await L.ok(shop, '/vendor-orders?limit=20')).items.find(v => v.status === 'PENDING' && v.scheduledFor);
+      const shop = L.merchantOf(L.branches[3].id), seen = (await L.ok(shop, '/vendor-orders?limit=20')).items.find(v => v.orderCode === later.order.id.slice(-6).toUpperCase());
+      // Found by its own order: earlier tests leave other scheduled orders waiting at this shop.
       assert.equal(seen.scheduledFor, later.order.scheduledFor);
       await L.db.order.update({ where: { id: later.order.id }, data: { dispatchAt: new Date(Date.now() - 5 * MIN) } });
       assert.ok(!(await overdue()).includes(later.order.id), 'five of ten minutes gone');
