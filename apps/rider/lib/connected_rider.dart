@@ -178,7 +178,9 @@ class _ConnectedRiderState extends State<ConnectedRider>
 
   Future<void> read() async {
     // Dispatch forgets a Rider whose position is older than a few minutes.
+    // Local demo video: an outside script drives the synthetic position, so this build does not send its own.
     if (widget.simulatePosition &&
+        !const bool.fromEnvironment('DEMO_EXTERNAL_POSITION') &&
         rider?.online == true &&
         currentReader &&
         (positionSent == null ||
@@ -624,7 +626,7 @@ class _ConnectedRiderState extends State<ConnectedRider>
   );
 
   /// In the demo the Rider "stands" at the last stop they finished.
-  Coordinate position = Coordinate(27, 31);
+  Coordinate position = Coordinate(demoOrigin[0], demoOrigin[1]);
   DateTime? positionSent;
   Future<void> sendPosition() async {
     await api.sendPosition(position);

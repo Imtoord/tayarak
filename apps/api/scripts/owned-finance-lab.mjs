@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { AppModule } from '../dist/app.module.js';
 import { DispatchService } from '../dist/logistics/dispatch.js';
 import { RoadRouting } from '../dist/logistics/routing.js';
+import { DirectionsRouting } from '../dist/logistics/directions.js';
 import { hashPassword, hashToken } from '../dist/identity/password.js';
 import { clientOrigins } from '../dist/client-origins.js';
 import { financeLabTarget, openOwnedFinanceSchema } from './owned-finance-schema.mjs';
@@ -19,6 +20,12 @@ const options = { allow: process.env.ALLOW_SYNTHETIC_FINANCE_LAB === 'true', dev
 financeLabTarget(options); // No filesystem/database side effect before explicit gates.
 const port = Number(process.env.FINANCE_LAB_PORT ?? 3003);
 if (!Number.isInteger(port) || port < 1024 || port > 65535) throw new Error('Invalid finance lab port');
+// Local demo video only. DEMO_MAP_ORIGIN="lat,lng" moves every synthetic point (default 27,31 as before).
+// DEMO_OSRM_URL uses that OSRM server for real road times and the drawn road line instead of the synthetic matrix.
+const [originLat, originLng] = (process.env.DEMO_MAP_ORIGIN ?? '27,31').split(',').map(Number);
+if (![originLat, originLng].every(Number.isFinite) || Math.abs(originLat) > 90 || Math.abs(originLng) > 180) throw new Error('Invalid DEMO_MAP_ORIGIN');
+const at = (dLat, dLng) => ({ lat: Math.round((originLat + dLat) * 1e6) / 1e6, lng: Math.round((originLng + dLng) * 1e6) / 1e6 });
+const demoOsrm = process.env.DEMO_OSRM_URL ? new URL(process.env.DEMO_OSRM_URL).origin : null;
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
 const file = resolve(root, '.local/owned-finance-lab.json'), runId = randomUUID();
 let lab, db, app, cleanupPromise, markerOwned = false, ready = false, setupStage='owned-context';
@@ -76,6 +83,19 @@ try {
     const seconds = points.map(a => points.map(b => a.lat === b.lat && a.lng === b.lng ? 0 : 60));
     return { seconds, meters: seconds.map(row => row.map(n => n * 5)), provider: 'SYNTHETIC_FINANCE_LAB_NOT_ROADS', profile: `lab-${vehicle}`, isMock: true, obtainedAt: Date.now() };
   } };
+  if (demoOsrm) {
+    // Local demo video only: the drawn line follows real streets from OSRM between the synthetic points.
+    // Times, prices and dispatch stay on the synthetic matrix above (ROUTES_PROVIDER stays disabled), so it is still marked mock.
+    process.env.ROUTE_GEOMETRY_ENABLED = 'true';
+    app.get(DirectionsRouting).provider = { directions: async (points, vehicle) => {
+      const path = points.map(p => `${p.lng},${p.lat}`).join(';');
+      const response = await fetch(`${demoOsrm}/route/v1/driving/${path}?overview=full&geometries=geojson&steps=false`, { signal: AbortSignal.timeout(10000), redirect: 'error' });
+      const data = response.ok ? await response.json() : null;
+      const route = data?.code === 'Ok' ? data.routes?.[0] : null;
+      if (!route) throw new Error('demo line unavailable');
+      return { coordinates: route.geometry.coordinates, snappedWaypoints: data.waypoints.map(w => w.location), meters: Math.max(1, Math.round(route.distance)), seconds: Math.max(1, Math.round(route.duration)), provider: 'OSRM_DEMO_LINE_SYNTHETIC_TIMES', profile: `lab-${vehicle}`, isMock: true, obtainedAt: Date.now() };
+    } };
+  }
   app.enableCors({ origin: clientOrigins('http://127.0.0.1:3000,http://localhost:3000,http://127.0.0.1:3002,http://localhost:3002,http://127.0.0.1:3100,http://localhost:3100'), credentials: false, allowedHeaders: ['Authorization', 'Content-Type', 'Idempotency-Key'], exposedHeaders: ['Date'] });
   app.set('trust proxy', 'loopback');
   const server = app.getHttpAdapter().getInstance();
@@ -99,7 +119,7 @@ try {
   const products = [];
   for (let i = 0; i < scenarioVendorCount; i++) {
     const vendor = await db.vendor.create({ data: { name: `محل مصطنع ${i + 1}`, category: 'GROCERY' } });
-    const branch = await db.vendorBranch.create({ data: { vendorId: vendor.id, regionId: region.id, label: vendor.name, addressText: 'عنوان مصطنع فقط', latitude: 27.002 + i * .002, longitude: 31.002 + i * .002, readyInSeconds: 0 } });
+    const branch = await db.vendorBranch.create({ data: { vendorId: vendor.id, regionId: region.id, label: vendor.name, addressText: 'عنوان مصطنع فقط', latitude: at(.002 + i * .002, 0).lat, longitude: at(0, .002 + i * .002).lng, readyInSeconds: 0 } });
     await db.branchMembership.create({ data: { userId: merchant.id, branchId: branch.id } });
     products.push(await db.product.create({ data: { branchId: branch.id, name: `منتج مصطنع ${i + 1} • مش للبيع`, pricePiasters: 101 + i * 100, stockQuantity: 100, isApproved: true, weightGrams: 100, volumeCm3: 100, cargoClass: 'GENERAL' } }));
   }
@@ -117,7 +137,7 @@ try {
   if (pickupScenario) await api(admin, `/admin/regions/${region.id}/return-policy`, 'PUT', { expectedVersion: 0, windowHours: 48, changedMindCategories: ['GROCERY'], reason: 'Synthetic lab policy only' });
   let cart = await api(customer, '/cart', 'POST', { regionId: region.id });
   for (const p of products) cart = await api(customer, `/cart/items/${p.id}`, 'PUT', { qty: 1, expectedVersion: cart.version });
-  const destination = { destinationText: 'نقطة تجريبية أ • عنوان مصطنع للتجربة فقط', destinationLat: 27.008, destinationLng: 31.008 };
+  const destination = { destinationText: 'نقطة تجريبية أ • عنوان مصطنع للتجربة فقط', destinationLat: at(.008, 0).lat, destinationLng: at(0, .008).lng };
   setupStage='quote';
   const quote = await api(customer, '/customer/sandbox-journey/quotes', 'POST', { cartVersion: cart.version, vehicleType: scenarioVehicle, ...destination, locationConsent: true });
   let order;
@@ -150,7 +170,7 @@ try {
     }
     setupStage='dispatch';
     await api(rider,'/rider/availability','POST',{online:true,locationConsent:true});
-    await api(rider,'/rider/location','POST',{latitude:27,longitude:31}); // fictional fixture, never device GPS
+    await api(rider,'/rider/location','POST',{latitude:at(0,0).lat,longitude:at(0,0).lng}); // fictional fixture, never device GPS
     const job=await api(admin,`/admin/dispatch/orders/${order.id}/match`,'POST',{reason:'Synthetic owned pickup matching'});
     const offer=job.offers.find(value=>value.riderId===profile.id&&value.state==='OFFERED');if(!offer)throw new Error('Synthetic original Rider offer required');
     await api(rider,`/dispatch/offers/${offer.id}/accept`,'POST',{});
