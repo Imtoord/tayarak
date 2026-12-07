@@ -6,7 +6,34 @@ The status words are the ones in FEATURE_MATRIX.md:
 - "locally verified" is never "CI verified";
 - nothing is production ready or deployed.
 
-## 2026-12-06 — Waves D1–D3 implemented as separate PRs (none merged)
+## 2026-12-07 — PRs #122–#132 merged to `main` (1669bc2) with owner approval
+
+**How it was merged:**
+- First rehearsed locally: all eleven branches merged in order on one branch, then the full local CI run on that result.
+- Each PR branch then got `main` merged in, with conflict resolutions taken from the tested rehearsal, and was merged with a merge commit.
+- The tree of `main` at 1669bc2 is byte-identical to the tested rehearsal tree.
+
+**Full local CI on that tree (`scripts/local-ci.sh --skip-install api portal flutter repo`), every step PASS:**
+- API: 764/764 integration tests, plus 8/8 and 19/19 domain tests;
+- portal: 135/135;
+- Flutter: 157 (tayarak_api), 61 (customer), 16 (rider), with format and analyze;
+- also passed: build, lint, `check-migrations`, migrate (dev and test), repo checks;
+- `db-roles` ran for real, with a roles database.
+
+**Defects the combined run found and fixed before merging:**
+1. The scheduled-orders migration rewrote `protect_quoted_order()` from the pre-F10 version. That froze the goods total again, so every substitution answered 500. New forward migration `20261208005500_quoted_order_guard_merge` (in #131) keeps both rules. No applied migration was edited.
+2. Favorites called `available()` without the branch hours it needs since F11, so the endpoint answered 500. Fixed in #125.
+3. A portal label in #129 was saved in Windows-1256, and `next build` refused the file. It is now UTF-8.
+4. A metrics test in #126 failed on Windows checkouts that use CRLF line endings.
+5. A customer checkout test had to scroll to the consent box, because the coupon field and the missing-item choice together made the page longer.
+
+**Still not done:**
+- GitHub CI (billing);
+- browser and device checks;
+- English localization (F6.5);
+- owner decisions D3 and D11–D15, which keep their features off.
+
+## 2026-12-06 — Waves D1–D3 implemented as separate PRs (merged 2026-12-07, see above)
 
 Every PR was pushed only after the orchestrator reviewed it and ran `db-roles` itself with a real roles database (`ROLES_ADMIN_DATABASE_URL`). Before this, that test had been skipping itself silently on local runs. The orchestrator also ran each PR's own tests and the Flutter suites it touched.
 

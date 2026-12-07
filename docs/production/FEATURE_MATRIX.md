@@ -1,6 +1,6 @@
 # Feature matrix
 
-This is the status of each feature the master directive names. It was checked against the code on `main` at 3b78306 (2026-12-06).
+This is the status of each feature the master directive names. It was checked against the code on `main` at 3b78306 (2026-12-06) and updated after PRs #122–#132 merged (1669bc2, 2026-12-07).
 
 Status words follow the directive (§25). Never move a feature up a step without the evidence for that step.
 
@@ -9,7 +9,7 @@ Status words follow the directive (§25). Never move a feature up a step without
 | **Missing** | There is no code. |
 | **Partial** | Some layers exist. The gaps are named. |
 | **Branch** | Implemented on a feature branch that is not merged yet. |
-| **Merged-L** | On `main` and verified locally (latest full run: API 659/659 + 8/8, portal 90/90, Flutter 123/54/16). **Not CI verified**: GitHub Actions has never run on these commits because of billing. |
+| **Merged-L** | On `main` and verified locally (latest full run, 2026-12-07: API 764/764 + 8/8 + 19/19, portal 135/135, Flutter 157/61/16). **Not CI verified**: GitHub Actions has never run on these commits because of billing. |
 | **Gated** | Built, but kept off until an owner decision (OWNER_DECISIONS.md). |
 
 No feature is **Production ready** or **Deployed**.
@@ -20,8 +20,8 @@ Column legend: API = backend; DB = schema/migrations; Cust = customer app; Rider
 
 | ID | Feature | API | DB | Cust | Rider | Merch | Admin | Status | Notes |
 |---|---|---|---|---|---|---|---|---|---|
-| F3.1 | Multi-vendor checkout, idempotent order, price/policy snapshots | ✓ | ✓ | ✓ | – | – | ✓ | Merged-L, Gated (D3, D4) | `LIVE_COD_REGIONS` empty means no real order. Promotions are not part of checkout yet (F10.6). |
-| F3.2 | Merchant accept/refuse, preparation time, timeout | ✓ | ✓ | – | – | ✓ | ✓ | Merged-L | Partial fulfilment and substitution are missing (F10.9). |
+| F3.1 | Multi-vendor checkout, idempotent order, price/policy snapshots | ✓ | ✓ | ✓ | – | – | ✓ | Merged-L, Gated (D3, D4) | `LIVE_COD_REGIONS` empty means no real order. Promotion codes are part of checkout (F10.6); real orders refuse them until D12. |
+| F3.2 | Merchant accept/refuse, preparation time, timeout | ✓ | ✓ | – | – | ✓ | ✓ | Merged-L | Missing items and substitutions exist (F10.9). |
 | F3.3 | Dispatch: eligibility, capacity, cash exposure, offers, expiry, reassignment, manual dispatch with audit | ✓ | ✓ | – | ✓ | – | ✓ | Merged-L | |
 | F3.4 | Pickup, merchant payment, per-shop custody | ✓ | ✓ | – | ✓ | ✓ | ✓ | Merged-L | |
 | F3.5 | Delivery, cash collection, goods and fee kept apart, commission accrual | ✓ | ✓ | ✓ | ✓ | – | ✓ | Merged-L | |
@@ -33,7 +33,7 @@ Column legend: API = backend; DB = schema/migrations; Cust = customer app; Rider
 | ID | Feature | Status | Notes |
 |---|---|---|---|
 | F4.1 | Self-hosted OSRM adapter (per-vehicle servers, blocked matrix, no car fallback) | Merged-L, Gated (D2) | ROUTING.md. The stand-in server is tested. A real OSRM build has not been run (needs Docker). |
-| F4.2 | Regions | Branch (#129), Gated (D3) | Regions and their scoping exist. **Polygon boundaries are missing**: serviceability is region membership plus routing limits. |
+| F4.2 | Regions | Merged-L (#129), Gated (D3) | Regions, their scoping and polygon boundaries exist; an address outside the boundary is refused. Boundaries are drawn by staff; the launch area is D3. |
 | F4.3 | Customer address: GPS fix or map pin, saved addresses | Merged-L | Landmarks are a free-text field. |
 | F4.4 | Rider GPS only while online, foreground notification, consent | Merged-L | Not verified on a device. |
 | F4.5 | Map tiles (self-hosted Planetiler + TileServer GL) | Merged-L | MAPS.md. Not built (needs Docker). |
@@ -67,13 +67,13 @@ Column legend: API = backend; DB = schema/migrations; Cust = customer app; Rider
 |---|---|---|---|---|
 | F10.1 | Home: region discovery, categories, shops | Partial | | Shop categories (VendorCategory) exist. Product categories, featured shops, offers and recently viewed are missing. |
 | F10.2 | Search with Arabic normalization | Merged-L | | `tayarak_search_form`. Price, rating and delivery-time filters and suggestions are missing. |
-| F10.3 | Favorites | Branch (#123) | `claude/f10-favorites-reorder` | |
-| F10.4 | Reorder with revalidation | Branch (#123) | `claude/f10-favorites-reorder` | There are no approved-alternative data, so no alternatives are offered. |
-| F10.5 | Ratings and reviews with moderation | Branch (#124), Gated (D11) | `claude/f10-reviews` | |
-| F10.6 | Coupons and promotions | Branch (#127), Gated (D12) | `claude/f10-promotions` | Real orders refuse codes until D12. |
-| F10.7 | Scheduled orders | Branch (#131, on #125), Gated (D15) | `claude/f10-scheduled-orders` | |
-| F10.8 | Referrals and loyalty | Branch (#132, on #127), Gated (D13) | `claude/f10-referrals` | |
-| F10.9 | Product substitutions | Branch (#128) | `claude/f10-substitutions` | Any increase needs the customer; D14 would pre-approve small ones. |
+| F10.3 | Favorites | Merged-L (#123) | `claude/f10-favorites-reorder` | |
+| F10.4 | Reorder with revalidation | Merged-L (#123) | `claude/f10-favorites-reorder` | There are no approved-alternative data, so no alternatives are offered. |
+| F10.5 | Ratings and reviews with moderation | Merged-L (#124), Gated (D11) | `claude/f10-reviews` | |
+| F10.6 | Coupons and promotions | Merged-L (#127), Gated (D12) | `claude/f10-promotions` | Real orders refuse codes until D12. |
+| F10.7 | Scheduled orders | Merged-L (#131), Gated (D15) | `claude/f10-scheduled-orders` | |
+| F10.8 | Referrals and loyalty | Merged-L (#132), Gated (D13) | `claude/f10-referrals` | |
+| F10.9 | Product substitutions | Merged-L (#128) | `claude/f10-substitutions` | Any increase needs the customer; D14 would pre-approve small ones. |
 | F10.10 | Live tracking | Partial | | See F4.7. |
 | F10.11 | Order chat, support, report and block | Merged-L | | |
 | F10.12 | Arabic and English | Partial | | Arabic only. |
@@ -85,8 +85,8 @@ Column legend: API = backend; DB = schema/migrations; Cust = customer app; Rider
 | F11.1 | Orders: accept, refuse, prepare, ready, returns, live cash | Merged-L | |
 | F11.2 | Catalog: products, pictures with moderation, stock | Merged-L | Variants, descriptions, CSV import/export and bulk updates are missing. |
 | F11.3 | Branch open/close toggle and preparation time | Merged-L | |
-| F11.4 | Weekly hours, holidays, temporary closures | Branch (#125) | `claude/f11-branch-hours` |
-| F11.5 | Merchant promotions | Branch (#127), Gated (D12) | The merchant accepts merchant-funded promotions. |
+| F11.4 | Weekly hours, holidays, temporary closures | Merged-L (#125) | `claude/f11-branch-hours` |
+| F11.5 | Merchant promotions | Merged-L (#127), Gated (D12) | The merchant accepts merchant-funded promotions. |
 | F11.6 | Statements and reports | Partial | The statement exists. Sales by category, product and branch, and downloadable reports, are missing. |
 
 ## F12 — Rider app
@@ -95,24 +95,24 @@ Column legend: API = backend; DB = schema/migrations; Cust = customer app; Rider
 |---|---|---|---|
 | F12.1 | Online/offline, offers, active orders, pickup/delivery steps, failure reporting | Merged-L | |
 | F12.2 | Earnings, commission owed, statement, payment acknowledgements | Merged-L | |
-| F12.3 | Performance indicators (acceptance, on-time, ratings) | Branch (#130, on #124) | Informational only. |
+| F12.3 | Performance indicators (acceptance, on-time, ratings) | Merged-L (#130) | Informational only. |
 
 ## F13 — Admin dashboard
 
 | ID | Feature | Status | Notes |
 |---|---|---|---|
 | F13.1 | Global layout: role-aware navigation, region selector | Partial | Breadcrumbs, global search, language and theme selectors are missing. |
-| F13.2 | Overview metrics | Branch (#126) | `/overview` exists, with real data. Charts, period comparison and the metric-definition catalogue are missing. |
+| F13.2 | Overview metrics | Merged-L (#126) | `/overview` exists, with real data. Charts, period comparison and the metric-definition catalogue are missing. |
 | F13.3 | Live operations: dispatch desk, overdue orders, manual assignment | Merged-L | |
 | F13.4 | Order management with timeline and audit | Merged-L | |
 | F13.5–7 | Merchant, Rider, customer management | Partial | Approval and suspension exist. Document verification and complaint views are missing. |
-| F13.8 | Region management | Partial; polygons in #129 | Polygons and per-region feature rollout are missing. |
+| F13.8 | Region management | Partial | Polygons exist (#129). Per-region feature rollout is missing. |
 | F13.9 | Versioned pricing and commission center | Partial | Versions exist. Simulation, approval workflow and change previews are missing. |
 | F13.10 | Finance dashboard | Merged-L | Accountant export is missing. |
 | F13.11 | Support desk | Merged-L | SLA tracking is missing. |
 | F13.12 | Marketing and growth | Missing | Depends on D12 and D13. |
 | F13.13 | Analytics | Partial (#126) | Period metrics with definitions (METRICS.md). Funnel and retention are missing. |
-| F13.14 | Security admin: sessions, MFA, audit log | Partial; audit explorer in #126 | Audit log explorer, service health and backup-status pages are missing. |
+| F13.14 | Security admin: sessions, MFA, audit log | Partial | The audit log explorer exists (#126). Service health and backup-status pages are missing. |
 
 ## F7, F8 — Infrastructure and privacy
 
@@ -120,4 +120,4 @@ Column legend: API = backend; DB = schema/migrations; Cust = customer app; Rider
 |---|---|---|---|
 | F7 | Non-root images, compose, Caddy, backups, restore drill, scanning, leader lock | Merged-L | Images and compose have never been built here (needs Docker). There is no server yet (D1). |
 | F8 | Retention purge, deletion, privacy and terms pages, data inventory | Merged-L, Gated (D7, D8) | PRIVACY.md |
-| CI | Local CI scripts | Branch (#122) | `claude/stage-a-local-ci`. LOCAL_CI_GUIDE.md |
+| CI | Local CI scripts | Merged-L (#122) | `claude/stage-a-local-ci`. LOCAL_CI_GUIDE.md |
