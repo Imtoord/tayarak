@@ -18,6 +18,7 @@ import { IdentityModule } from './identity/identity';
 import { AccountAdministrationModule } from './identity/administration';
 import { ManagementModule } from './management/management';
 import { CommerceModule } from './commerce/commerce.module';
+import { SalesReportModule } from './commerce/sales-report';
 import { FundingInstructionsModule } from './finance/funding-instructions';
 import { FundingClaimsModule } from './finance/funding-claims';
 import { FundingProposalModule } from './finance/funding-proposal';
@@ -28,7 +29,7 @@ import { ReviewModule } from './reviews/reviews';
 import { RiderPerformanceModule } from './performance/rider-performance';
 import { MapTilesModule } from './maps/map-tiles';
 
-@Module({ imports: [MapTilesModule, RiderPerformanceModule, ReviewModule, ClientErrorModule, LiveCodModule, PromotionsModule, ReferralsModule, SettlementModule, RecoveryModule, DeliveryTargetsModule, DeliveryCompletionModule, DeliveryStatementModule, PickupAcknowledgementModule, RiderCustodyHistoryModule, CustodyDeclarationModule, PickupReadModule, DatabaseModule, IdentityModule, AccountAdministrationModule, ManagementModule, CommerceModule, ChatModule, SupportModule, FinanceReadModule, FundingProposalModule, FundingClaimsModule, FundingInstructionsModule], controllers: [HealthController] })
+@Module({ imports: [MapTilesModule, SalesReportModule, RiderPerformanceModule, ReviewModule, ClientErrorModule, LiveCodModule, PromotionsModule, ReferralsModule, SettlementModule, RecoveryModule, DeliveryTargetsModule, DeliveryCompletionModule, DeliveryStatementModule, PickupAcknowledgementModule, RiderCustodyHistoryModule, CustodyDeclarationModule, PickupReadModule, DatabaseModule, IdentityModule, AccountAdministrationModule, ManagementModule, CommerceModule, ChatModule, SupportModule, FinanceReadModule, FundingProposalModule, FundingClaimsModule, FundingInstructionsModule], controllers: [HealthController] })
 export class AppModule implements NestModule {
   configure(consumer: MiddlewareConsumer): void {
     consumer.apply((request: { originalUrl: string }, response: { setHeader(name: string, value: string): void; status(code: number): { json(body: unknown): void } }, next: () => void) => {

@@ -6,6 +6,33 @@ The status words are the ones in FEATURE_MATRIX.md:
 - "locally verified" is never "CI verified";
 - nothing is production ready or deployed.
 
+## 2026-12-07 — Merchant sales report (V4 phase 5), branch `claude/v4-merchant-sales`
+
+**Before this:** #141 (Rider GPS loss) was merged after its full local CI, under the owner's standing instruction; `main` = 0c1ff71.
+
+**Found:**
+- Merchants had a goods statement (money per branch), but no sales by product or day, and no download.
+- There was no CSV export anywhere, so there was nothing to fix for formula injection; new exports must protect against it.
+
+**What changed:**
+- `GET /api/merchant/sales-report`: delivered goods by branch, day (Cairo) and product.
+  - Only the merchant's own branches.
+  - Real and test orders kept apart.
+  - At most 500 products.
+  - Limited to 30 reports a minute.
+- Portal `/merchant/sales` ("مبيعات الفروع"), with a CSV download protected against formula injection. It is in the merchant navigation.
+- New doc: `docs/production/MERCHANT_REPORTS.md`.
+- Products have no category in the data model, so there is no category grouping.
+
+**Checks that ran:**
+- API `test/sales-report.test.mjs` 3/3.
+- Portal `test/sales-report.test.mjs` 4/4.
+- Full local CI (`scripts/local-ci.sh --skip-install api portal flutter repo`, with the db-roles probe), every step PASS:
+  - API: 788/788, plus 8/8 and 19/19 domain tests;
+  - portal: 144/144, including the Next.js build and lint of the new page;
+  - Flutter: 192, 66 and 26;
+  - migrations and repo checks.
+
 ## 2026-12-07 — Rider app: GPS lost while sharing (V4 phase 4), branch `claude/v4-rider-app`
 
 **Before this:** the owner approved merging #140 and asked to continue without check-ins until everything is done, merging each slice after its full local CI. `main` = f62c405.
