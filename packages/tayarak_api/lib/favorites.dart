@@ -16,7 +16,7 @@ class FavoriteItem {
       available = value['available'] == true,
       open = value['open'] == true {
     if (value['kind'] != 'PRODUCT' && value['kind'] != 'BRANCH') {
-      throw const ApiException(502, 'استجابة غير صالحة من الخدمة.');
+      throw ApiException(502, tr('استجابة غير صالحة من الخدمة.'));
     }
   }
   final bool isProduct, available, open;
@@ -24,7 +24,7 @@ class FavoriteItem {
   final String? name, label, vendorName, branchLabel, imageId;
   final int? piasters;
   String get title =>
-      (isProduct ? name : (vendorName ?? label)) ?? 'عنصر مش متاح';
+      (isProduct ? name : (vendorName ?? label)) ?? tr('عنصر مش متاح');
 }
 
 class ReorderLine {
@@ -68,13 +68,13 @@ class ReorderResult {
   final int added, skipped, cartVersion;
 }
 
-const reorderReasons = {
-  'GONE': 'المنتج ده اتشال',
-  'UNAVAILABLE': 'المنتج ده مش متاح دلوقتي',
-  'OUT_OF_STOCK': 'خلص من المحل',
-  'BRANCH_CLOSED': 'المحل مقفول دلوقتي',
-  'OTHER_REGION': 'مش بيوصل لمنطقة السلة',
-  'PRICE_CHANGED': 'السعر اتغيّر',
+Map<String, String> get reorderReasons => {
+  'GONE': tr('المنتج ده اتشال'),
+  'UNAVAILABLE': tr('المنتج ده مش متاح دلوقتي'),
+  'OUT_OF_STOCK': tr('خلص من المحل'),
+  'BRANCH_CLOSED': tr('المحل مقفول دلوقتي'),
+  'OTHER_REGION': tr('مش بيوصل لمنطقة السلة'),
+  'PRICE_CHANGED': tr('السعر اتغيّر'),
 };
 
 extension FavoriteCalls on TayarakApi {

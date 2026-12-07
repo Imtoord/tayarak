@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'l10n.dart';
 import 'tayarak_api.dart';
 import 'funding_money.dart';
 
@@ -32,18 +33,18 @@ class _RiderFundingScreenState extends State<RiderFundingScreen> {
   bool busy = false;
   _RiderCommand? pending;
   final amount = TextEditingController();
-  static const modes = {
-    'RIDER_COD': 'إنت تدفع للمحل، والعميل يرد لك',
-    'PLATFORM_RIDER': 'إنت تدفع للمحل، وطيارك ترد لك',
-    'CUSTOMER_DIRECT': 'العميل بيدفع للمحل بنفسه',
-    'PLATFORM_MERCHANT': 'طيارك بتدفع للمحل',
+  static Map<String, String> get modes => {
+    'RIDER_COD': tr('إنت تدفع للمحل، والعميل يرد لك'),
+    'PLATFORM_RIDER': tr('إنت تدفع للمحل، وطيارك ترد لك'),
+    'CUSTOMER_DIRECT': tr('العميل بيدفع للمحل بنفسه'),
+    'PLATFORM_MERCHANT': tr('طيارك بتدفع للمحل'),
   };
-  static const states = {
-    'SUBMITTED': 'مستنية تأكيد اللي استلم',
-    'VERIFICATION_PENDING': 'عند المراجعة المالية',
-    'REJECTED': 'مرفوضة',
-    'WITHDRAWN': 'اتسحبت',
-    'CONFIRMED': 'اتأكدت',
+  static Map<String, String> get states => {
+    'SUBMITTED': tr('مستنية تأكيد اللي استلم'),
+    'VERIFICATION_PENDING': tr('عند المراجعة المالية'),
+    'REJECTED': tr('مرفوضة'),
+    'WITHDRAWN': tr('اتسحبت'),
+    'CONFIRMED': tr('اتأكدت'),
   };
   @override
   void initState() {
@@ -96,7 +97,7 @@ class _RiderFundingScreenState extends State<RiderFundingScreen> {
     } catch (_) {
       if (mounted) {
         setState(() {
-          error = 'التحديث مااشتغلش. جرّب تاني.';
+          error = tr('التحديث مااشتغلش. جرّب تاني.');
           rows = [];
           claims = [];
           selected = null;
@@ -119,12 +120,12 @@ class _RiderFundingScreenState extends State<RiderFundingScreen> {
   Future<void> load({bool older = false}) async {
     final data = await widget.api.riderFunding(before: older ? before : null);
     if (data['isSandbox'] != true || data['paymentInstructions'] != false) {
-      throw const ApiException(503, 'عرض تجريبي فقط، مش تعليمات دفع.');
+      throw ApiException(503, tr('عرض تجريبي فقط، مش تعليمات دفع.'));
     }
     final items = objects(data['items']);
     for (final row in items) {
       if (row['isSandbox'] != true || row['currency'] != 'EGP') {
-        throw const ApiException(502, 'بيانات تمويل غير صالحة.');
+        throw ApiException(502, tr('بيانات تمويل غير صالحة.'));
       }
       integer(row['expectedPiasters']);
       text(row['id']);
@@ -192,7 +193,7 @@ class _RiderFundingScreenState extends State<RiderFundingScreen> {
     if (same != null && mounted) await open(same);
     if (mounted) {
       setState(() {
-        notice = 'اتسجل.';
+        notice = tr('اتسجل.');
       });
     }
   }
@@ -205,7 +206,7 @@ class _RiderFundingScreenState extends State<RiderFundingScreen> {
     try {
       value = parseFundingEgp(amount.text);
       if (value <= 0) {
-        throw const ApiException(400, 'المبلغ لازم يكون موجب.');
+        throw ApiException(400, tr('المبلغ لازم يكون موجب.'));
       }
     } on ApiException catch (e) {
       setState(() {
@@ -225,33 +226,35 @@ class _RiderFundingScreenState extends State<RiderFundingScreen> {
 
   @override
   Widget build(BuildContext context) => Directionality(
-    textDirection: TextDirection.rtl,
+    textDirection: appTextDirection,
     child: Scaffold(
-      appBar: AppBar(title: const Text('فلوس بضاعة طلباتك')),
+      appBar: AppBar(title: Text(tr('فلوس بضاعة طلباتك'))),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          const Text(
-            'سجّل اللي دفعته للمحل، وأكّد اللي استلمته من العميل. ده تمن البضاعة بس، وأجرتك في «حسابي مع طيارك».',
+          Text(
+            tr(
+              'سجّل اللي دفعته للمحل، وأكّد اللي استلمته من العميل. ده تمن البضاعة بس، وأجرتك في «حسابي مع طيارك».',
+            ),
           ),
           OutlinedButton(
             onPressed: busy || pending != null
                 ? null
                 : () => work(() => load()),
-            child: const Text('تحديث'),
+            child: Text(tr('تحديث')),
           ),
           if (busy) const LinearProgressIndicator(),
           if (error != null) Text(error!),
           if (notice != null) Text(notice!),
           if (pending != null && !busy) ...[
-            const Text('الرد ماوصلش. أكّد نفس الخطوة تاني ومش هتتكرر.'),
+            Text(tr('الرد ماوصلش. أكّد نفس الخطوة تاني ومش هتتكرر.')),
             FilledButton(
               onPressed: () => work(execute),
-              child: const Text('أكّد نفس الخطوة تاني'),
+              child: Text(tr('أكّد نفس الخطوة تاني')),
             ),
           ],
           if (rows.isEmpty && !busy)
-            const Text('مفيش طلبات معاك محتاجة دفع بضاعة.'),
+            Text(tr('مفيش طلبات معاك محتاجة دفع بضاعة.')),
           for (final row in rows)
             Card(
               child: Padding(
@@ -262,15 +265,17 @@ class _RiderFundingScreenState extends State<RiderFundingScreen> {
                     Text(
                       '${text(row['merchantName'])} • ${text(row['branchLabel'])}',
                     ),
-                    Text(modes[row['mode']] ?? 'خطة محتاجة مراجعة'),
+                    Text(modes[row['mode']] ?? tr('خطة محتاجة مراجعة')),
                     Text(
-                      'تمن البضاعة: ${egp(integer(row['expectedPiasters']))}',
+                      tr('تمن البضاعة: {amount}', {
+                        'amount': egp(integer(row['expectedPiasters'])),
+                      }),
                     ),
                     OutlinedButton(
                       onPressed: busy || pending != null
                           ? null
                           : () => work(() => open(row)),
-                      child: const Text('تسجيل الدفع ومتابعته'),
+                      child: Text(tr('تسجيل الدفع ومتابعته')),
                     ),
                   ],
                 ),
@@ -281,7 +286,7 @@ class _RiderFundingScreenState extends State<RiderFundingScreen> {
               onPressed: busy || pending != null
                   ? null
                   : () => work(() => load(older: true)),
-              child: const Text('أقدم'),
+              child: Text(tr('أقدم')),
             ),
           if (selected != null) ...[
             Text(text(selected!['merchantName'])),
@@ -296,16 +301,16 @@ class _RiderFundingScreenState extends State<RiderFundingScreen> {
                 keyboardType: const TextInputType.numberWithOptions(
                   decimal: true,
                 ),
-                decoration: const InputDecoration(
-                  labelText: 'المبلغ اللي دفعته بالجنيه',
+                decoration: InputDecoration(
+                  labelText: tr('المبلغ اللي دفعته بالجنيه'),
                 ),
               ),
               FilledButton(
                 onPressed: busy || pending != null ? null : submit,
-                child: const Text('دفعت للمحل'),
+                child: Text(tr('دفعت للمحل')),
               ),
             ] else
-              const Text('مش مطلوب منك تدفع للمحل ده.'),
+              Text(tr('مش مطلوب منك تدفع للمحل ده.')),
             for (final row in claims)
               Card(
                 child: Padding(
@@ -314,10 +319,14 @@ class _RiderFundingScreenState extends State<RiderFundingScreen> {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       Text(egp(integer(row['amountPiasters']))),
-                      Text(states[row['state']] ?? 'حدّث الحالة'),
-                      Text('القاهرة: ${text(row['createdAtCairo'])}'),
+                      Text(states[row['state']] ?? tr('حدّث الحالة')),
+                      Text(
+                        tr('القاهرة: {time}', {
+                          'time': text(row['createdAtCairo']),
+                        }),
+                      ),
                       if (row['acknowledgedByPayee'] == true)
-                        const Text('اللي استلم أكّد. فاضل المراجعة المالية.'),
+                        Text(tr('اللي استلم أكّد. فاضل المراجعة المالية.')),
                       if (row['canAcknowledge'] == true &&
                           row['flow'] == 'CUSTOMER_TO_RIDER' &&
                           [
@@ -333,8 +342,10 @@ class _RiderFundingScreenState extends State<RiderFundingScreen> {
                                       ? text(row['id'])
                                       : null,
                                 ),
-                          title: const Text(
-                            'استلمت تمن البضاعة ده من العميل. رسوم التوصيل مش منه.',
+                          title: Text(
+                            tr(
+                              'استلمت تمن البضاعة ده من العميل. رسوم التوصيل مش منه.',
+                            ),
                           ),
                         ),
                         OutlinedButton(
@@ -351,7 +362,7 @@ class _RiderFundingScreenState extends State<RiderFundingScreen> {
                                   }, acknowledge: true);
                                   await execute();
                                 }),
-                          child: const Text('استلمت من العميل'),
+                          child: Text(tr('استلمت من العميل')),
                         ),
                       ],
                       if (row['canWithdraw'] == true &&
@@ -368,7 +379,7 @@ class _RiderFundingScreenState extends State<RiderFundingScreen> {
                                   }, withdraw: true);
                                   await execute();
                                 }),
-                          child: const Text('سجّلتها غلط، اسحبها'),
+                          child: Text(tr('سجّلتها غلط، اسحبها')),
                         ),
                     ],
                   ),
@@ -379,7 +390,7 @@ class _RiderFundingScreenState extends State<RiderFundingScreen> {
                 onPressed: busy || pending != null
                     ? null
                     : () => work(() => open(selected!, older: true)),
-                child: const Text('أقدم'),
+                child: Text(tr('أقدم')),
               ),
           ],
         ],

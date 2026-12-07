@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'l10n.dart';
 import 'tayarak_api.dart';
 import 'chat_screen.dart';
 import 'returns_screen.dart';
@@ -51,7 +52,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
     } catch (_) {
       if (mounted) {
         setState(() {
-          error = 'تعذّر تحديث الإشعارات. حاول تاني.';
+          error = tr('تعذّر تحديث الإشعارات. حاول تاني.');
         });
       }
     } finally {
@@ -109,7 +110,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                     api: widget.api,
                     orderId: id,
                     channel: text(row['channel']),
-                    title: 'محادثة الإشعار',
+                    title: tr('محادثة الإشعار'),
                   ),
           ),
         );
@@ -120,10 +121,10 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
-      title: const Text('إشعارات الطلبات'),
+      title: Text(tr('إشعارات الطلبات')),
       actions: [
         IconButton(
-          tooltip: 'تحديث الإشعارات',
+          tooltip: tr('تحديث الإشعارات'),
           onPressed: busy ? null : load,
           icon: const Icon(Icons.refresh),
         ),
@@ -131,24 +132,24 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
     ),
     body: PageBody(
       children: [
-        if (busy) const LinearProgressIndicator(semanticsLabel: 'جاري التحديث'),
+        if (busy) LinearProgressIndicator(semanticsLabel: tr('جاري التحديث')),
         if (error != null) Notice(error!),
         if (rows.isNotEmpty)
           Text(switch (rows.where((row) => row['read'] != true).length) {
-            0 => 'قريت كل الإشعارات',
-            final count => 'إشعارات جديدة: $count',
+            0 => tr('قريت كل الإشعارات'),
+            final count => tr('إشعارات جديدة: {count}', {'count': count}),
           }, style: const TextStyle(color: tayarakMuted)),
         if (rows.isEmpty && !busy && error == null)
-          const EmptyState(
+          EmptyState(
             icon: Icons.notifications_none_rounded,
-            title: 'مفيش إشعارات دلوقتي',
-            message: 'أي تحديث على طلباتك هيظهر هنا.',
+            title: tr('مفيش إشعارات دلوقتي'),
+            message: tr('أي تحديث على طلباتك هيظهر هنا.'),
           ),
         for (final row in rows) card(row),
         if (before != null)
           TextButton(
             onPressed: busy ? null : () => load(older: true),
-            child: const Text('إشعارات أقدم'),
+            child: Text(tr('إشعارات أقدم')),
           ),
       ],
     ),
@@ -180,7 +181,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                 ),
                 const SizedBox(width: 8),
                 StatusChip(
-                  read ? 'اتقرا' : 'جديد',
+                  read ? tr('اتقرا') : tr('جديد'),
                   tone: read ? Tone.neutral : Tone.danger,
                 ),
               ],
@@ -196,12 +197,14 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                             await widget.api.readNotification(text(row['id']));
                             if (mounted) setState(() => row['read'] = true);
                           }),
-                    child: const Text('قريته'),
+                    child: Text(tr('قريته')),
                   ),
                 TextButton(
                   onPressed: busy || !canOpen(row) ? null : () => open(row),
                   child: Text(
-                    row['kind'] == 'CHAT_MESSAGE' ? 'افتح المحادثة' : 'افتح',
+                    row['kind'] == 'CHAT_MESSAGE'
+                        ? tr('افتح المحادثة')
+                        : tr('افتح'),
                   ),
                 ),
               ],

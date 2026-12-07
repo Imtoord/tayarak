@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'funding_money.dart';
+import 'l10n.dart';
 import 'returns_screen.dart';
 import 'tayarak_api.dart';
 import 'ui.dart';
@@ -62,7 +63,7 @@ Widget _title(String value) => Padding(
 );
 
 Widget _balance(Settlement row) => _amount(
-  row.balance < 0 ? 'رصيدك عند طيارك' : 'باقي عليك',
+  row.balance < 0 ? tr('رصيدك عند طيارك') : tr('باقي عليك'),
   row.balance.abs(),
   strong: true,
 );
@@ -76,10 +77,14 @@ class _DeliveryRow extends StatelessWidget {
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _amount('نصيبك', line.money.earnings),
+        _amount(tr('نصيبك'), line.money.earnings),
         _muted('${line.cairo} • ${shopsText(line.vendors)}'),
         _muted(
-          'رسوم ${egp(line.money.fee)} • عمولة ${egp(line.money.commission)} (${line.commissionBps / 100}%)',
+          tr('رسوم {fee} • عمولة {commission} ({rate}%)', {
+            'fee': egp(line.money.fee),
+            'commission': egp(line.money.commission),
+            'rate': line.commissionBps / 100,
+          }),
         ),
       ],
     ),
@@ -127,10 +132,10 @@ class _SettlementsScreenState extends State<SettlementsScreen> with StepWork {
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
-      title: const Text('حسابي مع طيارك'),
+      title: Text(tr('حسابي مع طيارك')),
       actions: [
         IconButton(
-          tooltip: 'تحديث الحساب',
+          tooltip: tr('تحديث الحساب'),
           onPressed: busy ? null : load,
           icon: const Icon(Icons.refresh),
         ),
@@ -142,37 +147,41 @@ class _SettlementsScreenState extends State<SettlementsScreen> with StepWork {
             controller: scroll,
             onRefresh: load,
             children: [
-              const Notice(
-                'حساب تجريبي. التطبيق بيسجل بس، ومش بيحوّل ولا بيستلم فلوس.',
+              Notice(
+                tr(
+                  'حساب تجريبي. التطبيق بيسجل بس، ومش بيحوّل ولا بيستلم فلوس.',
+                ),
                 tone: Tone.info,
               ),
               if (busy)
-                const LinearProgressIndicator(
-                  semanticsLabel: 'جاري تحديث الحساب',
+                LinearProgressIndicator(
+                  semanticsLabel: tr('جاري تحديث الحساب'),
                 ),
               if (error != null) Notice(error!),
               if (rows != null) ...[
-                _title('الحساب الجاري'),
+                _title(tr('الحساب الجاري')),
                 if (accrual == null)
-                  const EmptyState(
+                  EmptyState(
                     icon: Icons.account_balance_wallet_outlined,
-                    title: 'مفيش توصيلات جديدة في الحساب',
-                    message: 'أول ما العميل يأكد الاستلام، نصيبك هيظهر هنا.',
+                    title: tr('مفيش توصيلات جديدة في الحساب'),
+                    message: tr(
+                      'أول ما العميل يأكد الاستلام، نصيبك هيظهر هنا.',
+                    ),
                   )
                 else
                   _running(accrual!),
-                _title('الكشوف المقفولة'),
+                _title(tr('الكشوف المقفولة')),
                 if (rows!.isEmpty)
-                  const EmptyState(
+                  EmptyState(
                     icon: Icons.receipt_long_outlined,
-                    title: 'لسه مفيش كشوف',
-                    message: 'المالية بتقفل الكشف في آخر كل فترة.',
+                    title: tr('لسه مفيش كشوف'),
+                    message: tr('المالية بتقفل الكشف في آخر كل فترة.'),
                   ),
                 for (final row in rows!) _statement(row),
                 if (before != null)
                   OutlinedButton(
                     onPressed: busy ? null : () => load(older: true),
-                    child: const Text('كشوف أقدم'),
+                    child: Text(tr('كشوف أقدم')),
                   ),
               ],
             ],
@@ -180,28 +189,35 @@ class _SettlementsScreenState extends State<SettlementsScreen> with StepWork {
   );
 
   Widget _running(SettlementAccrual value) => _card([
-    const Text('نصيبك من رسوم التوصيل'),
+    Text(tr('نصيبك من رسوم التوصيل')),
     Text(
       egp(value.money.earnings),
       style: const TextStyle(fontSize: 30, fontWeight: FontWeight.w900),
     ),
     _muted(
-      'حساب ${settlementCycleLabels[value.cycle]} • من ${value.fromCairo} لحد ${value.toCairo}',
+      tr('حساب {cycle} • من {from} لحد {to}', {
+        'cycle': settlementCycleLabels[value.cycle],
+        'from': value.fromCairo,
+        'to': value.toCairo,
+      }),
     ),
     const Divider(),
-    _amount('رسوم توصيل ${ordersText(value.deliveries)}', value.money.fee),
-    _amount('عمولة طيارك', value.money.commission),
+    _amount(
+      tr('رسوم توصيل {orders}', {'orders': ordersText(value.deliveries)}),
+      value.money.fee,
+    ),
+    _amount(tr('عمولة طيارك'), value.money.commission),
     _muted(
       value.ended
-          ? 'الفترة خلصت، والكشف مستني الإقفال.'
-          : 'الأرقام بتزيد مع كل تسليم لحد ما الفترة تخلص.',
+          ? tr('الفترة خلصت، والكشف مستني الإقفال.')
+          : tr('الأرقام بتزيد مع كل تسليم لحد ما الفترة تخلص.'),
     ),
     if (value.lines.isNotEmpty)
       ExpansionTile(
         tilePadding: EdgeInsets.zero,
         shape: const Border(),
-        title: const Text(
-          'آخر التوصيلات',
+        title: Text(
+          tr('آخر التوصيلات'),
           style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
         ),
         children: [for (final line in value.lines) _DeliveryRow(line)],
@@ -216,7 +232,10 @@ class _SettlementsScreenState extends State<SettlementsScreen> with StepWork {
       crossAxisAlignment: WrapCrossAlignment.center,
       children: [
         Text(
-          'كشف ${settlementCycleLabels[row.cycle]} • ${ordersText(row.deliveries)}',
+          tr('كشف {cycle} • {orders}', {
+            'cycle': settlementCycleLabels[row.cycle],
+            'orders': ordersText(row.deliveries),
+          }),
           style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
         ),
         StatusChip(
@@ -225,9 +244,11 @@ class _SettlementsScreenState extends State<SettlementsScreen> with StepWork {
         ),
       ],
     ),
-    _muted('من ${row.fromCairo} لحد ${row.toCairo}'),
+    _muted(
+      tr('من {from} لحد {to}', {'from': row.fromCairo, 'to': row.toCairo}),
+    ),
     const Divider(),
-    _amount('نصيبك', row.money.earnings),
+    _amount(tr('نصيبك'), row.money.earnings),
     _balance(row),
     const SizedBox(height: 8),
     OutlinedButton(
@@ -242,7 +263,7 @@ class _SettlementsScreenState extends State<SettlementsScreen> with StepWork {
               );
               if (mounted && current) await load();
             },
-      child: const Text('تفاصيل الكشف'),
+      child: Text(tr('تفاصيل الكشف')),
     ),
   ]);
 }
@@ -295,7 +316,7 @@ class _SettlementScreenState extends State<SettlementScreen> with StepWork {
       rethrow;
     }
     await read();
-    if (mounted) setState(() => done = 'الخطوة اتسجلت في الكشف.');
+    if (mounted) setState(() => done = tr('الخطوة اتسجلت في الكشف.'));
   });
 
   Future<void> choose(Widget sheet) async {
@@ -311,10 +332,10 @@ class _SettlementScreenState extends State<SettlementScreen> with StepWork {
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
-      title: const Text('تفاصيل الكشف'),
+      title: Text(tr('تفاصيل الكشف')),
       actions: [
         IconButton(
-          tooltip: 'تحديث الكشف',
+          tooltip: tr('تحديث الكشف'),
           onPressed: busy ? null : load,
           icon: const Icon(Icons.refresh),
         ),
@@ -327,17 +348,17 @@ class _SettlementScreenState extends State<SettlementScreen> with StepWork {
             onRefresh: load,
             children: [
               if (busy)
-                const LinearProgressIndicator(
-                  semanticsLabel: 'جاري تحديث الكشف',
-                ),
+                LinearProgressIndicator(semanticsLabel: tr('جاري تحديث الكشف')),
               if (error != null) Notice(error!),
               if (pending != null)
                 Notice(
-                  'مش متأكدين إن الخطوة الأخيرة اتسجلت. التأكيد بيبعت نفس الخطوة ومش بيكررها.',
+                  tr(
+                    'مش متأكدين إن الخطوة الأخيرة اتسجلت. التأكيد بيبعت نفس الخطوة ومش بيكررها.',
+                  ),
                   tone: Tone.warning,
                   action: FilledButton(
                     onPressed: busy ? null : () => send(pending!),
-                    child: const Text('تأكيد نفس الخطوة'),
+                    child: Text(tr('تأكيد نفس الخطوة')),
                   ),
                 ),
               if (done != null) Notice(done!, tone: Tone.success),
@@ -358,30 +379,41 @@ class _SettlementScreenState extends State<SettlementScreen> with StepWork {
           ),
         ),
         const SizedBox(height: 8),
-        _muted('من ${row.fromCairo} لحد ${row.toCairo}'),
+        _muted(
+          tr('من {from} لحد {to}', {'from': row.fromCairo, 'to': row.toCairo}),
+        ),
         const Divider(),
-        _amount('رسوم توصيل ${ordersText(row.deliveries)}', row.money.fee),
-        _amount('نصيبك', row.money.earnings),
-        _amount('عمولة طيارك', row.money.commission),
+        _amount(
+          tr('رسوم توصيل {orders}', {'orders': ordersText(row.deliveries)}),
+          row.money.fee,
+        ),
+        _amount(tr('نصيبك'), row.money.earnings),
+        _amount(tr('عمولة طيارك'), row.money.commission),
         if (row.adjustments != 0)
           _amount(
-            row.adjustments < 0 ? 'تعديل قلل العمولة' : 'تعديل زوّد العمولة',
+            row.adjustments < 0
+                ? tr('تعديل قلل العمولة')
+                : tr('تعديل زوّد العمولة'),
             row.adjustments.abs(),
           ),
-        _amount('سداد اتأكد', row.paid),
+        _amount(tr('سداد اتأكد'), row.paid),
         const Divider(),
         _balance(row),
         if (row.waiting > 0)
-          _muted('منهم ${egp(row.waiting)} قلت إنك سددتهم ومستنيين التأكيد.'),
+          _muted(
+            tr('منهم {amount} قلت إنك سددتهم ومستنيين التأكيد.', {
+              'amount': egp(row.waiting),
+            }),
+          ),
         if (row.balance < 0)
-          _muted('الرصيد مسجل بس. مفيش تحويل بيتعمل من التطبيق.'),
+          _muted(tr('الرصيد مسجل بس. مفيش تحويل بيتعمل من التطبيق.')),
         const SizedBox(height: 10),
         if (row.actions.contains('RIDER_DECLARED_PAYMENT'))
           FilledButton(
             onPressed: locked
                 ? null
                 : () => choose(_PaymentSheet(api: api, row: row)),
-            child: const Text('سجّل إنك سددت'),
+            child: Text(tr('سجّل إنك سددت')),
           ),
         if (row.actions.contains('RIDER_DISPUTED')) ...[
           const SizedBox(height: 8),
@@ -389,18 +421,18 @@ class _SettlementScreenState extends State<SettlementScreen> with StepWork {
             onPressed: locked
                 ? null
                 : () => choose(_DisputeSheet(api: api, row: row)),
-            child: const Text('في رقم غلط؟ اعترض'),
+            child: Text(tr('في رقم غلط؟ اعترض')),
           ),
         ],
       ]),
-      _title('سجل الكشف'),
+      _title(tr('سجل الكشف')),
       _card([for (final event in row.events) _event(event)]),
-      _title('توصيلات الكشف'),
+      _title(tr('توصيلات الكشف')),
       _card([for (final line in lines) _DeliveryRow(line)]),
       if (after != null)
         OutlinedButton(
           onPressed: busy ? null : () => load(more: true),
-          child: const Text('باقي التوصيلات'),
+          child: Text(tr('باقي التوصيلات')),
         ),
     ];
   }
@@ -416,7 +448,9 @@ class _SettlementScreenState extends State<SettlementScreen> with StepWork {
         ),
         if (event.amount != null)
           Text(
-            '${event.amount! < 0 ? 'أقل بـ ' : ''}${egp(event.amount!.abs())}',
+            event.amount! < 0
+                ? tr('أقل بـ {amount}', {'amount': egp(event.amount!.abs())})
+                : egp(event.amount!.abs()),
           ),
         if (event.reason != null) Text(settlementReasonLabels[event.reason]!),
         if (event.note != null) Text('«${event.note}»'),
@@ -479,13 +513,16 @@ class _PaymentSheetState extends State<_PaymentSheet> {
 
   @override
   Widget build(BuildContext context) => _sheet(context, [
-    const Text(
-      'سجّل إنك سددت',
+    Text(
+      tr('سجّل إنك سددت'),
       style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800),
     ),
     const SizedBox(height: 6),
     Text(
-      'أقصى مبلغ ${egp(widget.row.payable)}. التسجيل مش تحويل، والمالية هتأكد لما المبلغ يوصل.',
+      tr(
+        'أقصى مبلغ {amount}. التسجيل مش تحويل، والمالية هتأكد لما المبلغ يوصل.',
+        {'amount': egp(widget.row.payable)},
+      ),
     ),
     const SizedBox(height: 14),
     TextField(
@@ -494,7 +531,7 @@ class _PaymentSheetState extends State<_PaymentSheet> {
       textDirection: TextDirection.ltr,
       maxLength: 12,
       decoration: InputDecoration(
-        labelText: 'المبلغ بالجنيه',
+        labelText: tr('المبلغ بالجنيه'),
         counterText: '',
         errorText: problem,
         errorMaxLines: 3,
@@ -520,12 +557,12 @@ class _PaymentSheetState extends State<_PaymentSheet> {
       controlAffinity: ListTileControlAffinity.leading,
       value: agreed,
       onChanged: (value) => setState(() => agreed = value == true),
-      title: const Text('سددت المبلغ ده فعلًا بره التطبيق.'),
+      title: Text(tr('سددت المبلغ ده فعلًا بره التطبيق.')),
     ),
     const SizedBox(height: 10),
     FilledButton(
       onPressed: agreed && method != null ? submit : null,
-      child: const Text('تسجيل السداد'),
+      child: Text(tr('تسجيل السداد')),
     ),
   ]);
 }
@@ -542,21 +579,21 @@ class _DisputeSheetState extends State<_DisputeSheet> {
   String note = '';
   @override
   Widget build(BuildContext context) => _sheet(context, [
-    const Text(
-      'الاعتراض على الكشف',
+    Text(
+      tr('الاعتراض على الكشف'),
       style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800),
     ),
     const SizedBox(height: 6),
-    const Text('اكتب أنهي توصيلة أو رقم غلط. المالية هترد عليك في سجل الكشف.'),
+    Text(tr('اكتب أنهي توصيلة أو رقم غلط. المالية هترد عليك في سجل الكشف.')),
     const SizedBox(height: 14),
     TextField(
       minLines: 3,
       maxLines: 6,
       maxLength: 500,
       onChanged: (value) => setState(() => note = value.trim()),
-      decoration: const InputDecoration(
-        labelText: 'إيه الغلط؟',
-        helperText: 'من غير أرقام حسابات أو بيانات شخصية',
+      decoration: InputDecoration(
+        labelText: tr('إيه الغلط؟'),
+        helperText: tr('من غير أرقام حسابات أو بيانات شخصية'),
       ),
     ),
     const SizedBox(height: 10),
@@ -567,7 +604,7 @@ class _DisputeSheetState extends State<_DisputeSheet> {
               context,
               widget.api.disputeSettlement(widget.row, note),
             ),
-      child: const Text('إرسال الاعتراض'),
+      child: Text(tr('إرسال الاعتراض')),
     ),
   ]);
 }

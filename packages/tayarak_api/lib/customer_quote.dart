@@ -1,22 +1,28 @@
 part of 'tayarak_api.dart';
 
 enum QuoteVehicle {
-  bicycle('BICYCLE', 'عجلة'),
-  motorcycle('MOTORCYCLE', 'موتوسيكل'),
-  tuktuk('TUKTUK', 'توك توك'),
-  car('CAR', 'عربية');
+  bicycle('BICYCLE'),
+  motorcycle('MOTORCYCLE'),
+  tuktuk('TUKTUK'),
+  car('CAR');
 
-  const QuoteVehicle(this.code, this.label);
-  final String code, label;
+  const QuoteVehicle(this.code);
+  final String code;
+  String get label => switch (this) {
+    QuoteVehicle.bicycle => tr('عجلة'),
+    QuoteVehicle.motorcycle => tr('موتوسيكل'),
+    QuoteVehicle.tuktuk => tr('توك توك'),
+    QuoteVehicle.car => tr('عربية'),
+  };
   static QuoteVehicle parse(dynamic value) => values.firstWhere(
     (v) => v.code == value,
-    orElse: () => throw const ApiException(502, 'وسيلة توصيل غير صالحة.'),
+    orElse: () => throw ApiException(502, tr('وسيلة توصيل غير صالحة.')),
   );
 }
 
 void _previewMarkers(Json value) {
   if (value['isSandbox'] != true || value['checkoutEnabled'] != false) {
-    throw const ApiException(502, 'المعاينة التجريبية غير متاحة.');
+    throw ApiException(502, tr('المعاينة التجريبية غير متاحة.'));
   }
 }
 
@@ -26,16 +32,16 @@ class SandboxQuoteCapabilities {
     if (value['providerMode'] != 'SYNTHETIC_ONLY' ||
         value['quoteEnabled'] is! bool ||
         value['configuredVehicles'] is! List) {
-      throw const ApiException(502, 'إعدادات معاينة غير صالحة.');
+      throw ApiException(502, tr('إعدادات معاينة غير صالحة.'));
     }
     enabled = value['quoteEnabled'] as bool;
     if (value.containsKey('sandboxCheckoutEnabled') &&
         value['sandboxCheckoutEnabled'] is! bool) {
-      throw const ApiException(502, 'إعدادات الطلب التجريبي غير صالحة.');
+      throw ApiException(502, tr('إعدادات الطلب التجريبي غير صالحة.'));
     }
     sandboxCheckoutEnabled = value['sandboxCheckoutEnabled'] == true;
     if (sandboxCheckoutEnabled && !enabled) {
-      throw const ApiException(502, 'إعدادات الطلب التجريبي غير صالحة.');
+      throw ApiException(502, tr('إعدادات الطلب التجريبي غير صالحة.'));
     }
     cartVersion = value['cartVersion'] == null
         ? null
@@ -51,7 +57,7 @@ class SandboxQuoteCapabilities {
     if (vehicles.length > 4 ||
         vehicles.toSet().length != vehicles.length ||
         (enabled && (cartVersion == null || vehicles.isEmpty))) {
-      throw const ApiException(502, 'إعدادات معاينة غير صالحة.');
+      throw ApiException(502, tr('إعدادات معاينة غير صالحة.'));
     }
   }
   late final bool enabled;
@@ -65,15 +71,18 @@ class SandboxQuoteCapabilities {
 
 // Points on the demo map. No GPS or real service coverage.
 enum SyntheticQuoteDestination implements DeliveryPlace {
-  first('نقطة تجريبية أ', 27.008, 31.008),
-  second('نقطة تجريبية ب', 27.01, 31.01);
+  first(27.008, 31.008),
+  second(27.01, 31.01);
 
-  const SyntheticQuoteDestination(this.label, this.latitude, this.longitude);
-  final String label;
+  const SyntheticQuoteDestination(this.latitude, this.longitude);
+  String get label => switch (this) {
+    SyntheticQuoteDestination.first => tr('نقطة تجريبية أ'),
+    SyntheticQuoteDestination.second => tr('نقطة تجريبية ب'),
+  };
   @override
   final double latitude, longitude;
   @override
-  String get text => '$label • عنوان مصطنع للتجربة فقط';
+  String get text => tr('{label} • عنوان مصطنع للتجربة فقط', {'label': label});
 }
 
 class SandboxQuoteCommand {
@@ -93,7 +102,7 @@ class SandboxQuoteCommand {
          'locationConsent': true,
        }) {
     integer(goodsPiasters);
-    if (vendorCount < 1) throw const ApiException(400, 'السلة فاضية.');
+    if (vendorCount < 1) throw ApiException(400, tr('السلة فاضية.'));
   }
   final String key;
   final Json body;
@@ -107,11 +116,11 @@ class SandboxCustomerQuote {
     if (value['isMock'] != true ||
         value['finalCheckoutAvailable'] != false ||
         value['currency'] != 'EGP') {
-      throw const ApiException(502, 'عرض السعر مش معاينة تجريبية صالحة.');
+      throw ApiException(502, tr('عرض السعر مش معاينة تجريبية صالحة.'));
     }
     id = text(value['id']);
     if (!RegExp(r'^[A-Za-z0-9_-]{1,128}$').hasMatch(id)) {
-      throw const ApiException(502, 'معرّف معاينة غير صالح.');
+      throw ApiException(502, tr('معرّف معاينة غير صالح.'));
     }
     vehicle = QuoteVehicle.parse(value['vehicleType']);
     vendors = integer(value['vendorCount']);
@@ -124,14 +133,14 @@ class SandboxCustomerQuote {
         goodsPiasters != command.goodsPiasters ||
         vehicle != command.vehicle ||
         totalPiasters != integer(goodsPiasters + deliveryPiasters)) {
-      throw const ApiException(502, 'عرض السعر مش مطابق للسلة والاختيار.');
+      throw ApiException(502, tr('عرض السعر مش مطابق للسلة والاختيار.'));
     }
     final raw = text(value['expiresAt']);
     final date = DateTime.tryParse(raw);
     if (!RegExp(r'^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$').hasMatch(raw) ||
         date == null ||
         date.toUtc().toIso8601String() != raw) {
-      throw const ApiException(502, 'وقت صلاحية غير صالح.');
+      throw ApiException(502, tr('وقت صلاحية غير صالح.'));
     }
     expiresAt = date;
   }
