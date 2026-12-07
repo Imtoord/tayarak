@@ -6,6 +6,29 @@ The status words are the ones in FEATURE_MATRIX.md:
 - "locally verified" is never "CI verified";
 - nothing is production ready or deployed.
 
+## 2026-12-07 — Rider app: GPS lost while sharing (V4 phase 4), branch `claude/v4-rider-app`
+
+**Before this:** the owner approved merging #140 and asked to continue without check-ins until everything is done, merging each slice after its full local CI. `main` = f62c405.
+
+**Found:**
+- If the GPS was switched off, or the position stream failed while the Rider was online, the error was swallowed (`onError: (_) {}`). The app still showed "متصل وبتستقبل عروض", while no position was sent and dispatch quietly stopped offering.
+- The time of the last sent position was never shown.
+
+**What changed:**
+- `DevicePosition` stops and calls `onLost` when the GPS is switched off (service status stream) or the position stream fails or ends. The Rider screen then shows the existing "position not sent" notice with "ابعت موقعي".
+- A warning appears when no position has reached the service for two minutes while sharing runs.
+- Geolocator now sits behind `PositionSource`, so a stand-in can be used in tests. The app uses the real one only.
+- TRACKING.md has a "Rider's side" section.
+
+**Checks that ran:**
+- New `apps/rider/test/device_position_test.dart` 6/6.
+- Rider app 26/26 with analyze.
+- Full local CI (`scripts/local-ci.sh --skip-install api portal flutter repo`, with the db-roles probe), every step PASS:
+  - API: 785/785, plus 8/8 and 19/19 domain tests;
+  - portal: 140/140;
+  - Flutter: 192 (tayarak_api), 66 (customer), 26 (rider), with format and analyze;
+  - build, lint, migrations and repo checks.
+
 ## 2026-12-07 — Routing: no silent car graph for motorcycles and tuk-tuks (V4 LOG-01, phase 4), branch `claude/v4-rider`
 
 **Before this:** the owner approved merging #139; `main` = 918240e. This branch starts there.
