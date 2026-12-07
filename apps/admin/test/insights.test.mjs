@@ -49,9 +49,7 @@ it('checks the metrics response shape and keeps unavailable reasons', () => {
   assert.throws(() => parseMetrics(null), ApiError);
 });
 it('keeps the definition texts identical to docs/production/METRICS.md', () => {
-  const doc = readFileSync(new URL('../../../docs/production/METRICS.md', import.meta.url), 'utf8').replace(/
-/g, '
-');
+  const doc = readFileSync(new URL('../../../docs/production/METRICS.md', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
   for (const [key, info] of Object.entries(metricInfo)) { const section = doc.split(`### ${key}\n`)[1]?.split('\n### ')[0]; assert.ok(section, key); assert.ok(section.includes(`Portal text (Arabic): ${info.definition}`), key); }
   for (const [code, text] of Object.entries(unavailableReasons)) assert.ok(doc.includes(`| \`${code}\` | ${text} |`), code);
 });
