@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:tayarak_api/l10n.dart';
 import 'package:tayarak_api/tayarak_api.dart';
 
 import 'customer_addresses.dart';
@@ -90,7 +91,7 @@ class _CustomerQuotePreviewState extends State<CustomerQuotePreview> {
       if (mounted && widget.api == api && revision == epoch) {
         quote = null;
         agreed = false;
-        error = 'الرد ماوصلش. احسب تاني.';
+        error = tr('الرد ماوصلش. احسب تاني.');
       }
     } finally {
       if (mounted && widget.api == api && revision == epoch) {
@@ -113,7 +114,7 @@ class _CustomerQuotePreviewState extends State<CustomerQuotePreview> {
         return;
       }
       if (next.enabled && next.cartVersion != nextCart.version) {
-        throw const ApiException(409, 'السلة اتغيّرت. حدّثها الأول.');
+        throw ApiException(409, tr('السلة اتغيّرت. حدّثها الأول.'));
       }
       // Saved addresses are a convenience: the order can go on without them.
       var saved = <CustomerAddress>[];
@@ -246,11 +247,9 @@ class _CustomerQuotePreviewState extends State<CustomerQuotePreview> {
       (groups[line.branchId] ??= []).add(line);
     }
     return Scaffold(
-      appBar: AppBar(title: const Text('العنوان والتوصيل')),
+      appBar: AppBar(title: Text(tr('العنوان والتوصيل'))),
       body: !current
-          ? const Center(
-              child: Text('الجلسة اتغيّرت. ارجع وسجّل دخولك من جديد.'),
-            )
+          ? Center(child: Text(tr('الجلسة اتغيّرت. ارجع وسجّل دخولك من جديد.')))
           : Center(
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 680),
@@ -263,11 +262,11 @@ class _CustomerQuotePreviewState extends State<CustomerQuotePreview> {
                         color: const Color(0xFFE60012),
                         borderRadius: BorderRadius.circular(24),
                       ),
-                      child: const Column(
+                      child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            'فاضل خطوتين',
+                            tr('فاضل خطوتين'),
                             style: TextStyle(
                               color: Colors.white,
                               fontSize: 24,
@@ -276,7 +275,9 @@ class _CustomerQuotePreviewState extends State<CustomerQuotePreview> {
                           ),
                           SizedBox(height: 8),
                           Text(
-                            'اختار هتستلم فين وبإيه، وهنقولك سعر التوصيل قبل ما تأكد. نسخة تجريبية، والمسافات مش حقيقية.',
+                            tr(
+                              'اختار هتستلم فين وبإيه، وهنقولك سعر التوصيل قبل ما تأكد. نسخة تجريبية، والمسافات مش حقيقية.',
+                            ),
                             style: TextStyle(color: Colors.white),
                           ),
                         ],
@@ -295,21 +296,25 @@ class _CustomerQuotePreviewState extends State<CustomerQuotePreview> {
                           ),
                         ),
                       ),
-                    if (busy && pending != null) const Text('بنحسب التوصيل…'),
+                    if (busy && pending != null) Text(tr('بنحسب التوصيل…')),
                     if (pending != null && !busy) ...[
-                      const Text(
-                        'الرد ماوصلش. احسب تاني بنفس الاختيارات، ومفيش طلب اتعمل لسه.',
+                      Text(
+                        tr(
+                          'الرد ماوصلش. احسب تاني بنفس الاختيارات، ومفيش طلب اتعمل لسه.',
+                        ),
                       ),
                       FilledButton(
                         onPressed: busy ? null : request,
-                        child: const Text('احسب تاني'),
+                        child: Text(tr('احسب تاني')),
                       ),
                     ],
                     if (capabilities != null && !ready)
-                      const Padding(
+                      Padding(
                         padding: EdgeInsets.symmetric(vertical: 16),
                         child: Text(
-                          'التوصيل مش متاح للسلة دي دلوقتي. راجع المنتجات أو جرّب بعد شوية.',
+                          tr(
+                            'التوصيل مش متاح للسلة دي دلوقتي. راجع المنتجات أو جرّب بعد شوية.',
+                          ),
                         ),
                       ),
                     for (final group in groups.values)
@@ -335,15 +340,15 @@ class _CustomerQuotePreviewState extends State<CustomerQuotePreview> {
                       ),
                     if (ready) ...[
                       const SizedBox(height: 16),
-                      const Text(
-                        'هتستلم فين؟',
+                      Text(
+                        tr('هتستلم فين؟'),
                         style: TextStyle(
                           fontSize: 19,
                           fontWeight: FontWeight.bold,
                         ),
                       ),
                       if (addresses.isEmpty) ...[
-                        const Text('نقط تجريبية. التطبيق مش بياخد موقع جهازك.'),
+                        Text(tr('نقط تجريبية. التطبيق مش بياخد موقع جهازك.')),
                         Wrap(
                           spacing: 8,
                           runSpacing: 8,
@@ -390,17 +395,17 @@ class _CustomerQuotePreviewState extends State<CustomerQuotePreview> {
                       TextButton.icon(
                         onPressed: locked ? null : addAddress,
                         icon: const Icon(Icons.add_location_alt_outlined),
-                        label: const Text('ضيف عنوان'),
+                        label: Text(tr('ضيف عنوان')),
                       ),
                       const SizedBox(height: 20),
-                      const Text(
-                        'وسيلة التوصيل',
+                      Text(
+                        tr('وسيلة التوصيل'),
                         style: TextStyle(
                           fontSize: 19,
                           fontWeight: FontWeight.bold,
                         ),
                       ),
-                      const Text('السعر والحمولة بيختلفوا حسب الوسيلة.'),
+                      Text(tr('السعر والحمولة بيختلفوا حسب الوسيلة.')),
                       Wrap(
                         spacing: 8,
                         runSpacing: 8,
@@ -424,7 +429,10 @@ class _CustomerQuotePreviewState extends State<CustomerQuotePreview> {
                         Padding(
                           padding: const EdgeInsets.only(top: 10),
                           child: Text(
-                            'مفيش ${vehicle!.label} متصل دلوقتي. ممكن تستنى أكتر، أو اختار وسيلة تانية.',
+                            tr(
+                              'مفيش {vehicle} متصل دلوقتي. ممكن تستنى أكتر، أو اختار وسيلة تانية.',
+                              {'vehicle': vehicle!.label},
+                            ),
                             style: const TextStyle(color: Color(0xFF7A4B00)),
                           ),
                         ),
@@ -436,14 +444,16 @@ class _CustomerQuotePreviewState extends State<CustomerQuotePreview> {
                             : (v) => setState(() {
                                 agreed = v == true;
                               }),
-                        title: const Text(
-                          'موافق إن العنوان يتبعت لحساب التوصيل، وللمندوب اللي هيوصّل.',
+                        title: Text(
+                          tr(
+                            'موافق إن العنوان يتبعت لحساب التوصيل، وللمندوب اللي هيوصّل.',
+                          ),
                         ),
                       ),
                       FilledButton.icon(
                         onPressed: locked || !agreed ? null : request,
                         icon: const Icon(Icons.delivery_dining),
-                        label: const Text('احسب سعر التوصيل'),
+                        label: Text(tr('احسب سعر التوصيل')),
                       ),
                     ],
                     if (quote case final q?)
@@ -455,18 +465,35 @@ class _CustomerQuotePreviewState extends State<CustomerQuotePreview> {
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
                               Text(
-                                q.expired ? 'السعر خلص وقته' : 'سعر طلبك',
+                                q.expired
+                                    ? tr('السعر خلص وقته')
+                                    : tr('سعر طلبك'),
                                 style: const TextStyle(
                                   fontSize: 21,
                                   fontWeight: FontWeight.bold,
                                 ),
                               ),
-                              Text('${q.vendors} محل • ${q.vehicle.label}'),
-                              Text('المنتجات: ${egp(q.goodsPiasters)}'),
-                              Text('التوصيل: ${egp(q.deliveryPiasters)}'),
+                              Text(
+                                tr('{count} محل • {vehicle}', {
+                                  'count': q.vendors,
+                                  'vehicle': q.vehicle.label,
+                                }),
+                              ),
+                              Text(
+                                tr('المنتجات: {amount}', {
+                                  'amount': egp(q.goodsPiasters),
+                                }),
+                              ),
+                              Text(
+                                tr('التوصيل: {amount}', {
+                                  'amount': egp(q.deliveryPiasters),
+                                }),
+                              ),
                               const Divider(),
                               Text(
-                                'الإجمالي: ${egp(q.totalPiasters)}',
+                                tr('الإجمالي: {amount}', {
+                                  'amount': egp(q.totalPiasters),
+                                }),
                                 style: const TextStyle(
                                   fontSize: 22,
                                   fontWeight: FontWeight.bold,
@@ -474,8 +501,22 @@ class _CustomerQuotePreviewState extends State<CustomerQuotePreview> {
                               ),
                               Text(
                                 q.expired
-                                    ? 'احسب التوصيل تاني علشان تاخد سعر جديد.'
-                                    : 'متبقي تقريبًا ${(q.expiresAt.difference(serviceNow()).inSeconds / 60).ceil()} دقيقة. السعر ثابت لحد ما الوقت يخلص.',
+                                    ? tr(
+                                        'احسب التوصيل تاني علشان تاخد سعر جديد.',
+                                      )
+                                    : tr(
+                                        'متبقي تقريبًا {minutes} دقيقة. السعر ثابت لحد ما الوقت يخلص.',
+                                        {
+                                          'minutes':
+                                              (q.expiresAt
+                                                          .difference(
+                                                            serviceNow(),
+                                                          )
+                                                          .inSeconds /
+                                                      60)
+                                                  .ceil(),
+                                        },
+                                      ),
                               ),
                             ],
                           ),
@@ -487,16 +528,16 @@ class _CustomerQuotePreviewState extends State<CustomerQuotePreview> {
                       FilledButton.icon(
                         onPressed: locked ? null : openFundingReview,
                         icon: const Icon(Icons.science_outlined),
-                        label: const Text('كمّل لطريقة الدفع'),
+                        label: Text(tr('كمّل لطريقة الدفع')),
                       ),
                     const SizedBox(height: 16),
                     OutlinedButton(
                       onPressed: locked ? null : refresh,
-                      child: const Text('تحديث السلة'),
+                      child: Text(tr('تحديث السلة')),
                     ),
-                    const FilledButton(
+                    FilledButton(
                       onPressed: null,
-                      child: Text('الطلب والدفع الحقيقي لسه مقفولين'),
+                      child: Text(tr('الطلب والدفع الحقيقي لسه مقفولين')),
                     ),
                     const SizedBox(height: 24),
                   ],
