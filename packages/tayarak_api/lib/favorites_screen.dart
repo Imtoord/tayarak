@@ -210,7 +210,10 @@ class _FavoritesScreenState extends State<FavoritesScreen> {
           icon: const Icon(Icons.favorite_rounded, color: tayarakRed),
           onPressed: () => remove(item),
         ),
-        onTap: ok && widget.onOpen != null ? () => widget.onOpen!(item) : null,
+        // An item that is out of stock still opens its shop, as long as the shop itself can be shown.
+        onTap: item.shop != null && widget.onOpen != null
+            ? () => widget.onOpen!(item)
+            : null,
       ),
     );
   }

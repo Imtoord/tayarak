@@ -120,6 +120,42 @@ void main() {
     api.close();
   });
 
+  testWidgets(
+    'opens the shop of a favorite, and nothing for one without a shop',
+    (tester) async {
+      final shop = {
+        'id': 'b1',
+        'regionId': 'r1',
+        'label': 'فرع المعادي',
+        'vendor': {'name': 'مخبز النور', 'category': 'GROCERY'},
+        'openNow': true,
+        'nextOpensAt': null,
+      };
+      final api = await signedIn(
+        (request) async => json({
+          'items': [
+            product('p1', {'available': false, 'shop': shop}),
+            {'kind': 'PRODUCT', 'id': 'p2', 'available': false, 'shop': null},
+          ],
+        }),
+      );
+      final opened = <FavoriteItem>[];
+      await tester.pumpWidget(
+        app(FavoritesScreen(api: api, onOpen: opened.add)),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('عيش بلدي'));
+      await tester.tap(find.text('عنصر مش متاح'));
+      await tester.pumpAndSettle();
+      expect(opened, hasLength(1), reason: 'out of stock still opens its shop');
+      expect(opened.single.id, 'p1');
+      expect(opened.single.shop!.id, 'b1');
+      expect(opened.single.shop!.vendorName, 'مخبز النور');
+      await tester.pumpWidget(const SizedBox());
+      api.close();
+    },
+  );
+
   testWidgets('shows empty, error and offline states with a retry', (
     tester,
   ) async {

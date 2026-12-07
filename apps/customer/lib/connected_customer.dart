@@ -245,6 +245,20 @@ class _CustomerAccountState extends State<CustomerAccount> with ApiWork {
             MaterialPageRoute<void>(
               builder: (_) => FavoritesScreen(
                 api: widget.api,
+                onOpen: (item) {
+                  final shop = item.shop;
+                  if (shop == null) return;
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute<void>(
+                      builder: (_) => CustomerProducts(
+                        api: widget.api,
+                        branch: shop,
+                        productId: item.isProduct ? item.id : null,
+                      ),
+                    ),
+                  );
+                },
                 picture: (item) => item.isProduct
                     ? SizedBox.square(
                         dimension: 48,
@@ -609,10 +623,14 @@ class CustomerProducts extends StatefulWidget {
     required this.api,
     required this.branch,
     this.product,
+    this.productId,
   });
 
   /// Opens on this product, when it was chosen in a search.
   final Product? product;
+
+  /// Opens on the product with this id once the shop's list has it (a saved favorite).
+  final String? productId;
   final TayarakApi api;
   final Branch branch;
   @override
@@ -636,7 +654,12 @@ class _CustomerProductsState extends State<CustomerProducts> with ApiWork {
     favorites.load();
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       await load();
-      if (mounted && error == null && widget.product != null) {
+      final saved = widget.productId == null
+          ? null
+          : products.where((p) => p.id == widget.productId).firstOrNull;
+      if (mounted && error == null && saved != null) {
+        await showProduct(saved);
+      } else if (mounted && error == null && widget.product != null) {
         await showProduct(widget.product!);
       }
     });
