@@ -4,8 +4,35 @@
 |---|---|---|
 | Rider position while online (F4c) | Android, after a prominent disclosure, with a foreground-service notification. At most every 30 s and after 25 m. Mocked positions are dropped. Stops when going offline, signing out or closing the app. No background permission | `apps/rider/lib/device_position.dart` |
 | Customer address point (F4d) | One GPS fix only when the customer taps «استخدم مكاني دلوقتي», or a pin on the map when a basemap is configured. Landmark text as before. The sample points remain only for the demo | `apps/customer/lib/customer_addresses.dart` |
-| Basemap (F4e) | Off unless a tile server is configured. With it, the Rider trip map, the customer address map and the portal route map show streets, with "© OpenStreetMap contributors" | `map_tiles.dart` (both apps), `apps/admin/src/app/authorized-map.tsx` |
+| Basemap (F4e, MAP-01) | Off unless a provider is configured: Protomaps through the API, or the owner's raster tile server. With one, the Rider trip map, the customer address map and the portal route map show streets with the OpenStreetMap credit | `packages/tayarak_api/lib/basemap.dart` (both apps), `apps/admin/src/app/basemap.mjs`, `apps/api/src/maps/map-tiles.ts` |
 | "Open in maps" (F4f) | Off unless the Rider build has `--dart-define=ALLOW_OPEN_IN_MAPS=true` (owner privacy decision). It sends only the stop's coordinates to the phone's maps app, and only on tap | `connected_rider.dart` |
+
+## Protomaps basemap (MAP-01)
+
+Protomaps is the preferred basemap. It only draws streets: routes, distances and durations come from OSRM on the server, prices from the backend tariff, positions from the authorised tracking endpoints.
+
+**How it works.** Protomaps' hosted API serves vector tiles (MVT) up to zoom 15, and the key travels in the URL. Anyone with an app or a browser that holds the key can read it and spend its quota. So the key stays on the API server (`PROTOMAPS_API_KEY`) and the clients ask the API:
+
+| Path | Upstream | Limits |
+|---|---|---|
+| `GET /api/map/tiles/{z}/{x}/{y}.mvt` | `api.protomaps.com/tiles/v4`, with the key | zoom 0–15; from zoom 6 only tiles over Egypt (with about 50 km of margin); counts against `MAP_TILES_DAILY_LIMIT` per 24 hours across all instances |
+| `GET /api/map/glyphs/{font}/{range}.pbf` | `protomaps.github.io/basemaps-assets/fonts`, no key | the four fonts the style uses, whole 256-character ranges |
+| `GET /api/map/sprites/v4/light{,@2x}.{json,png}` | `protomaps.github.io/basemaps-assets/sprites`, no key | those four files |
+
+All three are public (the tiles are public OpenStreetMap data). Each outside request also counts against a per-address limit (900 in 10 minutes). Answers are cached in memory (96 MB) and by clients for a day, and simultaneous requests for the same tile share one outside request. An unconfigured key gives 503; a key Protomaps refuses gives 503 and a log line with the status only. The key never appears in an answer or a log.
+
+**Clients.**
+- Portal: build with `NEXT_PUBLIC_MAP_PROVIDER=protomaps`. MapLibre (already in the portal) draws the style from `@protomaps/basemaps` 5.7.2 with Arabic labels. MapLibre 6 shapes Arabic itself; no RTL plugin. Every request goes to the portal's own origin, so the Content-Security-Policy is unchanged.
+- Apps: build with `--dart-define=MAP_PROVIDER=protomaps`; tiles come from `API_BASE_URL`. `vector_map_tiles` 9.0.0-beta.13 (a pre-release; the only line that supports flutter_map 8) draws them. The style is generated from the same `@protomaps/basemaps` by `apps/admin/scripts/protomaps-flutter-style.mjs`, in Arabic and English (following the app language), with these changes for the Flutter renderer: `in` written as `match`, multi-line names shortened to the main name, labels in the bundled Cairo font, and no one-way arrows (the apps load no icon sprite). A portal test fails if the generated file is out of date.
+- Without `MAP_PROVIDER`/`NEXT_PUBLIC_MAP_PROVIDER`, the raster tile server below is used if configured; without either, no basemap, as before.
+
+**Key restrictions.** Checked on 2026-12-07: the current key is accepted with no Origin, with a loopback Origin and with an unrelated Origin. Protomaps restricts a key by an allowed-origins list in its account page, and "Requests must include an Origin header, unless the CORS setting includes *". The API's requests carry no Origin, so do not restrict this server-side key to browser origins (that would refuse the API). Keep it secret instead, and rotate it from the Protomaps account page if it leaks; the key used for development was shared in a chat on 2026-12-07.
+
+**Terms.** "The Protomaps Tile API is free for non-commercial use. For commercial use, become a GitHub Sponsor." There is a soft limit of about 1,000,000 tile requests a month. Using it for the launched commercial service is an owner decision (cost); until then use it for development and demos, or self-host (the Protomaps basemap can also be downloaded as a PMTiles file, or use the self-hosted raster option below).
+
+**Licences:** `@protomaps/basemaps` BSD-3-Clause; `vector_map_tiles` and `vector_tile_renderer` BSD-3-Clause; Protomaps basemap data ODbL with OpenStreetMap attribution, shown on every map ("Protomaps © OpenStreetMap").
+
+**Verified on 2026-12-07 (development PC, synthetic points only):** the API fetched a real Cairo tile with the real key and served the second request from its cache; a headless Edge drew the portal style and the Flutter web build (Arabic and English) with real tiles from the local API. Screenshots are in the ignored `.local/qa/maps/`. **Not verified:** a phone or emulator build, the API behind Caddy, and behaviour when the daily limit is reached in production.
 
 ## Self-hosted tiles (F4e)
 
