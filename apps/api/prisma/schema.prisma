@@ -130,6 +130,7 @@ enum LedgerEntryKind {
 
 model Region {
  promotions Promotion[]
+ referralCampaigns ReferralCampaign[]
  sandboxSettlements SandboxSettlement[]
  returnPolicies SandboxReturnPolicy[]
  returnCases SandboxReturnCase[]
@@ -176,6 +177,15 @@ model RegionBoundaryVersion {
 
 model User {
  promotionsCreated Promotion[] @relation("PromotionCreator")
+ personalPromotions Promotion[] @relation("PromotionOwner")
+ referralCode ReferralCode?
+ referralsMade Referral[] @relation("Referrer")
+ referredBy Referral? @relation("Referee")
+ referralRewards ReferralReward[]
+ referralCampaignsCreated ReferralCampaign[] @relation("ReferralCampaignCreator")
+ referralCampaignsActivated ReferralCampaign[] @relation("ReferralCampaignActivator")
+ referralEvents ReferralEvent[]
+ referralAlerts ReferralAlert[]
  promotionsEdited Promotion[] @relation("PromotionEditor")
  promotionsActivated Promotion[] @relation("PromotionActivator")
  promotionsAnswered Promotion[] @relation("PromotionMerchantAnswer")
@@ -520,6 +530,7 @@ model Order {
  goodsDiscountPiasters Int @default(0)
  deliveryDiscountPiasters Int @default(0)
  promotionRedemption PromotionRedemption?
+ referral Referral?
  cashLedgerEntries CashLedgerEntry[]
  settlementLine SandboxSettlementLine?
  cancellationRelease SandboxCancellationRelease?
@@ -1975,6 +1986,10 @@ model Promotion {
   activatedById        String?
   activatedBy          User?                    @relation("PromotionActivator", fields: [activatedById], references: [id], onDelete: Restrict, onUpdate: Restrict)
   activatedAt          DateTime?                @db.Timestamptz(3)
+  /// A personal credit (a referral reward): only this customer may use it, once. Null for an ordinary code.
+  ownerCustomerId      String?
+  ownerCustomer        User?                    @relation("PromotionOwner", fields: [ownerCustomerId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  referralReward       ReferralReward?
   createdAt            DateTime                 @default(now()) @db.Timestamptz(3)
   updatedAt            DateTime                 @updatedAt @db.Timestamptz(3)
   usage                PromotionCustomerUsage[]
@@ -1983,6 +1998,7 @@ model Promotion {
 
   @@unique([regionId, code])
   @@index([branchId])
+  @@index([ownerCustomerId])
 }
 
 /// How many live (not released) redemptions one customer holds on one promotion.
@@ -2117,4 +2133,176 @@ model SubstitutionEvent {
   actorRole String?
   createdAt DateTime @default(now()) @db.Timestamptz(3)
   @@index([proposalId, createdAt])
+}
+
+// ---- Referrals and loyalty credits (F10.8, F13.12; docs/production/REFERRALS.md) ---------------------------------
+
+enum ReferralCampaignStatus {
+  DRAFT
+  ACTIVE
+  PAUSED
+  ENDED
+}
+
+enum ReferralOutcome {
+  PENDING
+  REWARDED
+  WOULD_QUALIFY
+  NOT_QUALIFIED
+  REVERSED
+}
+
+enum ReferralEventKind {
+  ATTACHED
+  REWARDED
+  WOULD_QUALIFY
+  NOT_QUALIFIED
+  REWARD_GRANTED
+  REWARD_REVOKED
+  USED_REWARD_REVERSED
+  REVERSED
+  CAMPAIGN_CREATED
+  CAMPAIGN_ACTIVATED
+  CAMPAIGN_PAUSED
+  CAMPAIGN_ENDED
+}
+
+enum ReferralAlertKind {
+  SHARED_ADDRESS
+  BURST
+}
+
+enum ReferralRewardRole {
+  REFERRER
+  REFEREE
+}
+
+enum ReferralRewardStatus {
+  GRANTED
+  REVOKED
+  REVERSED_USED
+}
+
+/// One stable, random code per customer, made the first time they ask for it.
+model ReferralCode {
+  customerId String   @id
+  customer   User     @relation(fields: [customerId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  code       String   @unique
+  createdAt  DateTime @default(dbgenerated("transaction_timestamp()")) @db.Timestamptz(3)
+}
+
+/// The rewards of one region for a period. Terms never change; a second staff member activates it.
+model ReferralCampaign {
+  id                     String                 @id @default(cuid())
+  regionId               String
+  region                 Region                 @relation(fields: [regionId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  status                 ReferralCampaignStatus @default(DRAFT)
+  startsAt               DateTime               @db.Timestamptz(3)
+  endsAt                 DateTime               @db.Timestamptz(3)
+  referrerRewardPiasters Int
+  refereeRewardPiasters  Int
+  minOrderGoodsPiasters  Int
+  rewardMinGoodsPiasters Int
+  rewardValidDays        Int
+  version                Int                    @default(0)
+  createdById            String
+  createdBy              User                   @relation("ReferralCampaignCreator", fields: [createdById], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  activatedById          String?
+  activatedBy            User?                  @relation("ReferralCampaignActivator", fields: [activatedById], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  activatedAt            DateTime?              @db.Timestamptz(3)
+  createdAt              DateTime               @default(now()) @db.Timestamptz(3)
+  updatedAt              DateTime               @updatedAt @db.Timestamptz(3)
+  referrals              Referral[]
+  rewards                ReferralReward[]
+  events                 ReferralEvent[]
+
+  @@index([regionId, status])
+}
+
+/// Who brought whom: one per referee, decided once on the referee's first delivered order.
+model Referral {
+  id                     String            @id @default(cuid())
+  referrerId             String
+  referrer               User              @relation("Referrer", fields: [referrerId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  refereeId              String            @unique
+  referee                User              @relation("Referee", fields: [refereeId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  code                   String
+  attachedAt             DateTime          @default(dbgenerated("transaction_timestamp()")) @db.Timestamptz(3)
+  flagged                Boolean           @default(false)
+  outcome                ReferralOutcome   @default(PENDING)
+  orderId                String?           @unique
+  order                  Order?            @relation(fields: [orderId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  campaignId             String?
+  campaign               ReferralCampaign? @relation(fields: [campaignId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  qualifiedGoodsPiasters Int?
+  decisionNote           String?
+  decidedAt              DateTime?         @db.Timestamptz(3)
+  reversedAt             DateTime?         @db.Timestamptz(3)
+  rewards                ReferralReward[]
+  events                 ReferralEvent[]
+  alerts                 ReferralAlert[]
+
+  @@index([referrerId, attachedAt])
+  @@index([campaignId, outcome])
+}
+
+/// A credit granted for a referral: a personal promotion (single use, this customer only, with an expiry).
+model ReferralReward {
+  id             String               @id @default(cuid())
+  referralId     String
+  referral       Referral             @relation(fields: [referralId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  campaignId     String
+  campaign       ReferralCampaign     @relation(fields: [campaignId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  customerId     String
+  customer       User                 @relation(fields: [customerId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  role           ReferralRewardRole
+  promotionId    String               @unique
+  promotion      Promotion            @relation(fields: [promotionId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  amountPiasters Int
+  expiresAt      DateTime             @db.Timestamptz(3)
+  status         ReferralRewardStatus @default(GRANTED)
+  createdAt      DateTime             @default(dbgenerated("transaction_timestamp()")) @db.Timestamptz(3)
+  revokedAt      DateTime?            @db.Timestamptz(3)
+  events         ReferralEvent[]
+
+  @@unique([referralId, role])
+  @@index([customerId])
+  @@index([campaignId])
+}
+
+/// Append-only history of referrals and campaigns, including what would have been granted while D13 is open.
+model ReferralEvent {
+  id             String            @id @default(cuid())
+  kind           ReferralEventKind
+  referralId     String?
+  referral       Referral?         @relation(fields: [referralId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  campaignId     String?
+  campaign       ReferralCampaign? @relation(fields: [campaignId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  rewardId       String?
+  reward         ReferralReward?   @relation(fields: [rewardId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  orderId        String?
+  actorId        String?
+  actor          User?             @relation(fields: [actorId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  amountPiasters Int?
+  note           String?
+  createdAt      DateTime          @default(dbgenerated("transaction_timestamp()")) @db.Timestamptz(3)
+
+  @@unique([rewardId, kind])
+  @@index([referralId, createdAt])
+  @@index([campaignId, kind])
+}
+
+/// Append-only reward-abuse alerts for staff. A flagged referral is never rewarded.
+model ReferralAlert {
+  id         String            @id @default(cuid())
+  referralId String
+  referral   Referral          @relation(fields: [referralId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  referrerId String
+  referrer   User              @relation(fields: [referrerId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  kind       ReferralAlertKind
+  detail     String?
+  createdAt  DateTime          @default(dbgenerated("transaction_timestamp()")) @db.Timestamptz(3)
+
+  @@unique([referralId, kind])
+  @@index([createdAt])
 }

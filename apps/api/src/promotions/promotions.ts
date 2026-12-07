@@ -46,7 +46,8 @@ export async function evaluatePromotion(db: Tx, customerId: string, regionId: st
   const code = normalizeCode(rawCode);
   if (!code) return { reason: 'NOT_FOUND' };
   const promotion = await db.promotion.findUnique({ where: { regionId_code: { regionId, code } } });
-  if (!promotion || promotion.status === 'DRAFT') return { reason: 'NOT_FOUND' };
+  // A personal credit (a referral reward) exists only for its owner: anyone else is told NOT_FOUND.
+  if (!promotion || promotion.status === 'DRAFT' || (promotion.ownerCustomerId !== null && promotion.ownerCustomerId !== customerId)) return { reason: 'NOT_FOUND' };
   if (promotion.status === 'PAUSED') return { reason: 'PAUSED' };
   if (promotion.status === 'ENDED' || now >= promotion.endsAt) return { reason: 'EXPIRED' };
   if (now < promotion.startsAt) return { reason: 'NOT_STARTED' };
@@ -146,7 +147,7 @@ function definition(input: Record<string, unknown>): Definition {
   return result;
 }
 
-async function staffRegion(tx: Tx, user: Principal, regionId: string, roles: UserRole[]) {
+export async function staffRegion(tx: Tx, user: Principal, regionId: string, roles: UserRole[]) {
   if (!roles.includes(user.role)) throw new ForbiddenException();
   if (user.role === 'SUPER_ADMIN') return;
   if (!await tx.regionMembership.findFirst({ where: { userId: user.id, regionId, user: { isActive: true, role: user.role } } })) throw new NotFoundException();
@@ -226,7 +227,7 @@ export class PromotionService {
   async list(user: Principal, query: unknown) {
     const input = object(query ?? {}, ['regionId']), regionId = text(input.regionId, 'regionId', 64);
     await staffRegion(this.db, user, regionId, readers);
-    const rows = await this.db.promotion.findMany({ where: { regionId }, include: branchLabel, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: 200 });
+    const rows = await this.db.promotion.findMany({ where: { regionId, ownerCustomerId: null }, include: branchLabel, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: 200 });
     const usage = await usageOf(this.db, rows.map(r => r.id));
     const items = rows.map(r => view(r, usage.get(r.id)!, user));
     const totals = Object.fromEntries(fundings.map(f => [f, items.filter(i => i.funding === f).reduce((sum, i) => ({ redemptions: sum.redemptions + i.usage.redemptions, goodsDiscountPiasters: sum.goodsDiscountPiasters + i.usage.goodsDiscountPiasters, deliveryDiscountPiasters: sum.deliveryDiscountPiasters + i.usage.deliveryDiscountPiasters }), { redemptions: 0, goodsDiscountPiasters: 0, deliveryDiscountPiasters: 0 })]));

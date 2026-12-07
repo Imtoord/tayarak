@@ -10,6 +10,7 @@ import { Plan, RoadRouting } from '../logistics/routing';
 import { projectDropoffRouteProgress } from '../logistics/pickup-route-progress';
 import { custodyCairo } from './custody-history';
 import { DeliveryActor, DeliveryStatementModule, DeliveryStatements } from './delivery-statements';
+import { settleAfterCommit } from '../referrals/engine';
 
 type Db=Prisma.TransactionClient;
 type Binding=Awaited<ReturnType<DeliveryStatements['assertScope']>>;
@@ -82,6 +83,8 @@ export class DeliveryCompletion {
     WHERE EXISTS(SELECT 1 FROM "AuthSession" WHERE id=${user.sessionId} AND "userId"=${user.id} AND "expiresAt">statement_timestamp()) RETURNING id,"orderId","acknowledgementId","actorId",version,kind,"occurredAt"`;
    if(!row)throw new NotFoundException();return this.dto(row,user);
   }).catch(e=>this.conflict(e));
+  // The delivery has committed; the referral is decided in its own transaction and can never undo it.
+  await settleAfterCommit(this.db,id);
   try{await this.scope(this.db,user,id,'CUSTOMER',true);}catch{throw new ServiceUnavailableException('Completion result withheld; retain exact command and key for an authorized retry');}return result;
  }
 }

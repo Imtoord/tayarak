@@ -12,6 +12,7 @@ import { emitOrderNotice } from '../commerce/order-notices';
 import { riderReservedCash, sandboxRiderGoodsPaid } from '../finance/rider-cash';
 import { errorSummary } from '../logger';
 import { activateScheduledOrders } from '../commerce/scheduled';
+import { sweepReferrals } from '../referrals/engine';
 
 const orderInclude = { region: true, vendorOrders: { include: { items: true, branch: { include: { vendor: true } } } }, cancellations: { where: { status: { in: ['REQUESTED','PROCESSING','DISPUTED'] as const } } }, quote: true } satisfies Prisma.OrderInclude;
 const jobView = { id: true, orderId: true, regionId: true, state: true, version: true, updatedAt: true,
@@ -55,6 +56,8 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
       const [row] = await tx.$queryRaw<{ leader: boolean }[]>`SELECT pg_try_advisory_xact_lock(hashtextextended('tayarak:dispatch-worker', 0)) AS leader`;
       if (!row?.leader) return false;
       await this.tickSystem(undefined, true);
+      // Referral decisions and reversals that a failure or a crash left behind (each in its own transaction; never throws).
+      await sweepReferrals(this.db).catch(error => this.logger.warn({ event: 'referral.sweep.failed', ...errorSummary(error) }));
       return true;
     }, { maxWait: 5000, timeout: 55_000 });
   }

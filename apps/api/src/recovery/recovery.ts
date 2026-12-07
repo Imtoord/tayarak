@@ -11,6 +11,7 @@ import { emitOrderNotice } from '../commerce/order-notices';
 import { Plan, RoadRouting } from '../logistics/routing';
 import { releaseMasterFromRoute } from './release-route';
 import { releasePromotion } from '../promotions/promotions';
+import { settleAfterCommit } from '../referrals/engine';
 
 type Db = Prisma.TransactionClient;
 export type RecoveryActor = Principal & Readonly<{ sessionId: string }>;
@@ -205,7 +206,7 @@ export class RecoveryService {
       const matrix = left.length > 1 ? await this.routing.matrix(left, assignment.route.rider.vehicleType) : null;
       try { after = releaseMasterFromRoute(plan, request.orderId, Date.now(), matrix); } catch (error) { this.refused(error); }
     }
-    return this.write(user, 'ADMIN', key, operation, body, async tx => {
+    const result = await this.write(user, 'ADMIN', key, operation, body, async tx => {
       await tx.$queryRaw`SELECT id FROM "Order" WHERE id=${request.orderId} FOR UPDATE`;
       const order = await tx.order.findUniqueOrThrow({ where: { id: request.orderId }, include: { cancellations: { where: { id } }, vendorOrders: { orderBy: { id: 'asc' }, include: { items: { orderBy: { id: 'asc' } }, sandboxReturnCase: true, custodyEvents: { orderBy: { version: 'desc' } } } }, dispatchAssignment: { include: { route: true } } } });
       const current = order.cancellations[0];
@@ -254,6 +255,9 @@ export class RecoveryService {
       return { id, status: saved.status, orderId: order.id, orderStatus: saved.order.status, orderVersion: saved.order.version, returnCases: await tx.sandboxReturnCase.count({ where: { orderId: order.id } }), restockedLines: restocked,
         routeResumed: assignment && !delivered ? !(await tx.dispatchRoute.findUniqueOrThrow({ where: { id: assignment.routeId } })).isFrozen : null, ...flags };
     });
+    // Committed first; a cancelled order reverses the referral it decided, in its own transaction (never blocking).
+    await settleAfterCommit(this.db, request.orderId);
+    return result;
   }
   private async resume(tx: Db, routeId: string) { const [row] = await tx.$queryRaw<{ resumed: boolean }[]>`SELECT sandbox_try_resume_route(${routeId}) AS resumed`; return row.resumed; }
   /** Closes the request only when no branch return is still open. */
@@ -368,7 +372,7 @@ export class RecoveryService {
     const scope = this.scope(user, audience);
     const target = await this.db.sandboxReturnCase.findFirst({ where: { AND: [{ id }, scope] }, select: { orderId: true, vendorOrderId: true } });
     if (!target) throw new NotFoundException();
-    return this.write(user, audience, key, `recovery:case:${id}:${kind}`, body, async tx => {
+    const result = await this.write(user, audience, key, `recovery:case:${id}:${kind}`, body, async tx => {
       await tx.$queryRaw`SELECT id FROM "Order" WHERE id=${target.orderId} FOR UPDATE`;
       const row = await tx.sandboxReturnCase.findFirst({ where: { AND: [{ id }, scope] }, include: { events: { orderBy: { version: 'desc' }, take: 1 } } });
       if (!row) throw new NotFoundException();
@@ -387,5 +391,8 @@ export class RecoveryService {
       await emitOrderNotice(tx, row.orderId, 'RETURN_UPDATED', `return:${id}:${version + 1}`, row.vendorOrderId);
       return this.one(tx, user, audience, id);
     });
+    // Committed first; goods returned reverse the referral the order decided, in its own transaction (never blocking).
+    await settleAfterCommit(this.db, target.orderId);
+    return result;
   }
 }

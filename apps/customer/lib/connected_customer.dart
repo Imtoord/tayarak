@@ -12,6 +12,7 @@ import 'package:tayarak_api/chat_screen.dart';
 import 'package:tayarak_api/favorites_screen.dart';
 import 'package:tayarak_api/returns_screen.dart';
 import 'package:tayarak_api/reviews_screen.dart';
+import 'package:tayarak_api/referral_screen.dart';
 import 'package:tayarak_api/support_screen.dart';
 import 'package:tayarak_api/ui.dart';
 import 'package:material_ui/material_ui.dart';
@@ -267,6 +268,28 @@ class _CustomerAccountState extends State<CustomerAccount> with ApiWork {
             context,
             MaterialPageRoute<void>(
               builder: (_) => ReturnsScreen(api: widget.api),
+            ),
+          ),
+        ),
+        LinkTile(
+          icon: Icons.card_giftcard_outlined,
+          title: 'ادعي صحابك',
+          subtitle: 'كودك، وكود صاحبك قبل أول طلب',
+          onTap: () => Navigator.push(
+            context,
+            MaterialPageRoute<void>(
+              builder: (_) => ReferralScreen(api: widget.api),
+            ),
+          ),
+        ),
+        LinkTile(
+          icon: Icons.account_balance_wallet_outlined,
+          title: 'رصيدي',
+          subtitle: 'رصيد الخصم من الدعوات وصلاحيته',
+          onTap: () => Navigator.push(
+            context,
+            MaterialPageRoute<void>(
+              builder: (_) => CreditsScreen(api: widget.api),
             ),
           ),
         ),
