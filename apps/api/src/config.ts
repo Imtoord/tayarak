@@ -4,6 +4,7 @@ import { logLevels } from './logger';
 import { databaseUrl } from './database/url';
 import { liveCodProblems } from './cod/live-config';
 import { osrmProblems } from './logistics/osrm';
+import { mapTileProblems } from './maps/map-config';
 import { reviewWindowProblems } from './reviews/review-config';
 import { promotionsProblems } from './promotions/gate';
 import { scheduledProblems } from './commerce/scheduled-config';
@@ -148,6 +149,7 @@ export function loadConfig(env: Env = process.env): ApiConfig {
   problems.push(...promotionsProblems(env));
   problems.push(...scheduledProblems(env));
   problems.push(...referralProblems(env));
+  problems.push(...mapTileProblems(env));
   if (databaseName) try { databaseUrl(env); } catch (error) { problems.push((error as Error).message); }
 
   const logLevel = (env.LOG_LEVEL?.trim() || 'log') as ApiConfig['logLevel'];

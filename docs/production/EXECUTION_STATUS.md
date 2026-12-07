@@ -6,6 +6,24 @@ The status words are the ones in FEATURE_MATRIX.md:
 - "locally verified" is never "CI verified";
 - nothing is production ready or deployed.
 
+## 2026-12-07 — Protomaps basemap through the API (MAP-01), branch `claude/v4-maps`
+
+**Before this:** the owner approved merging #134 (English in the apps) and #133 (this log's previous entry). Both were merged; `main` = 2806066. This branch starts there.
+
+**What changed:**
+- API `apps/api/src/maps/map-tiles.ts`: `/api/map/tiles`, `/api/map/glyphs`, `/api/map/sprites`. The Protomaps key (`PROTOMAPS_API_KEY`) stays on the server; zoom 0–15, Egypt only from zoom 6, per-address and daily limits, memory cache, shared in-flight requests, startup checks that never print the key.
+- Portal: `basemap.mjs` builds the MapLibre style from `@protomaps/basemaps` 5.7.2 with Arabic labels when built with `NEXT_PUBLIC_MAP_PROVIDER=protomaps`; the raster server stays the fallback.
+- Apps: the basemap moved to `packages/tayarak_api/lib/basemap.dart` (both apps re-export it). `--dart-define=MAP_PROVIDER=protomaps` draws vector tiles with `vector_map_tiles` 9.0.0-beta.13; labels follow the app language; latlong2 0.9.1 → 0.10.1 (required by vector_map_tiles).
+- Docs: MAPS.md (how, limits, key exposure, terms, licences), `.env.example`, FEATURE_MATRIX, `docs/qa/ENVIRONMENT_REPORT.md`, and the V4 directive copied to `docs/CLAUDE_MASTER_PROMPT.md`.
+
+**Checks that ran:**
+- `test/map-tiles.test.mjs` 8/8 against a local stand-in for Protomaps (first run found simultaneous requests each going out; fixed).
+- Portal `test/basemap.test.mjs` 5/5; Flutter `test/basemap_test.dart` 6/6 (the first run found two style expressions and a one-line attribution the Flutter renderer could not handle; fixed).
+- Live, with the real key, synthetic points only: a real Cairo tile through the local API (second request from cache), and headless Edge screenshots of the portal style and of a Flutter web preview in Arabic and English (`.local/qa/maps/`, ignored).
+- Full local CI (`scripts/local-ci.sh --skip-install api portal flutter repo`, with the db-roles probe), every step PASS: API 772/772 integration tests (764 before plus 8 new) and 8/8 + 19/19 domain tests; portal 140/140; Flutter 181 (tayarak_api), 65 (customer), 20 (rider) with format and analyze; build, lint, check-migrations, migrate, repo checks. The first full run had found a circular import (config.ts → map-tiles → identity → config) that broke loading in one test file; the settings checks moved to the Nest-free `map-config.ts`.
+
+**Not done or blocked:** no phone or emulator check; OSRM graph build blocked (no Docker, ENV-01); commercial use of the hosted Protomaps API needs an owner decision; the rest of the V4 directive is not started.
+
 ## 2026-12-07 — PRs #122–#132 merged to `main` (1669bc2) with owner approval
 
 **How it was merged:**

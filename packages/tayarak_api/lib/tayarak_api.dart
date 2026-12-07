@@ -4,6 +4,7 @@ import 'dart:math';
 
 import 'package:http/http.dart' as http;
 
+import 'basemap.dart' show configuredApiBase;
 import 'l10n.dart';
 
 part 'accounts.dart';
@@ -571,15 +572,8 @@ class TayarakApi {
   final SessionStore? store;
   String? _refresh;
   Future<bool>? _renewing;
-  factory TayarakApi.configured({SessionStore? store}) => TayarakApi(
-    store: store,
-    base: Uri.parse(
-      const String.fromEnvironment(
-        'API_BASE_URL',
-        defaultValue: 'http://127.0.0.1:3001/api/',
-      ),
-    ),
-  );
+  factory TayarakApi.configured({SessionStore? store}) =>
+      TayarakApi(store: store, base: Uri.parse(configuredApiBase));
   final Uri base;
   final http.Client _http;
   String? _token;

@@ -36,7 +36,8 @@ Column legend: API = backend; DB = schema/migrations; Cust = customer app; Rider
 | F4.2 | Regions | Merged-L (#129), Gated (D3) | Regions, their scoping and polygon boundaries exist; an address outside the boundary is refused. Boundaries are drawn by staff; the launch area is D3. |
 | F4.3 | Customer address: GPS fix or map pin, saved addresses | Merged-L | Landmarks are a free-text field. |
 | F4.4 | Rider GPS only while online, foreground notification, consent | Merged-L | Not verified on a device. |
-| F4.5 | Map tiles (self-hosted Planetiler + TileServer GL) | Merged-L | MAPS.md. Not built (needs Docker). |
+| F4.5 | Map tiles (self-hosted Planetiler + TileServer GL) | Merged-L | MAPS.md. Not built (needs Docker). Kept as the fallback to Protomaps. |
+| F4.5a | Protomaps basemap through the API (MAP-01): key on the server, vector tiles in portal (MapLibre) and both apps (vector_map_tiles), Arabic and English labels | Branch (`claude/v4-maps`) | Real tiles drawn from the real key on the development PC (headless Edge: portal style and Flutter web, synthetic points). Not on a phone. Commercial use of the hosted API is an owner decision (MAPS.md). |
 | F4.6 | Open-in-maps navigation | Merged-L | |
 | F4.7 | Live customer tracking on a map | Partial | There is a status timeline. A live Rider position for the customer is missing. |
 
@@ -59,7 +60,7 @@ Column legend: API = backend; DB = schema/migrations; Cust = customer app; Rider
 | F6.2 | Crash reports with redaction (self-hosted, off by default) | Merged-L | |
 | F6.3 | Adaptive icons and splash | Missing | Needs brand artwork. BRAND.md forbids inventing a logo. |
 | F6.4 | Push notifications (FCM) | Gated (D9) | The apps poll while open. |
-| F6.5 | English LTR localization | Missing | The apps are Arabic-only today. |
+| F6.5 | English LTR localization | Merged (#134) | Customer and Rider apps, with a language switch. Flutter and repo checks passed locally on the branch. The portal is Arabic only. Not checked on a device. |
 
 ## F10 — Customer features
 
@@ -76,7 +77,7 @@ Column legend: API = backend; DB = schema/migrations; Cust = customer app; Rider
 | F10.9 | Product substitutions | Merged-L (#128) | `claude/f10-substitutions` | Any increase needs the customer; D14 would pre-approve small ones. |
 | F10.10 | Live tracking | Partial | | See F4.7. |
 | F10.11 | Order chat, support, report and block | Merged-L | | |
-| F10.12 | Arabic and English | Partial | | Arabic only. |
+| F10.12 | Arabic and English | Partial | | Apps: both (#134). Portal: Arabic only. |
 
 ## F11 — Merchant portal
 

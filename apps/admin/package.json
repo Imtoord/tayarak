@@ -10,6 +10,7 @@
     "test": "node --test test/*.test.mjs"
   },
   "dependencies": {
+    "@protomaps/basemaps": "5.7.2",
     "maplibre-gl": "6.19.0",
     "next": "^15.0.0",
     "react": "^19.0.0",
