@@ -1,10 +1,11 @@
 import java.net.URI
 import java.util.Base64
+import java.util.Properties
 
 // Release signing (roadmap F6b). The owner creates and keeps the upload key; it is never committed (android/.gitignore
 // ignores key.properties, *.jks and *.keystore). With android/key.properties holding storeFile, storePassword, keyAlias
 // and keyPassword, a release is signed with that key. Without the file the release is unsigned, as in pull requests.
-val keyProperties = java.util.Properties().apply {
+val keyProperties = Properties().apply {
     val file = rootProject.file("key.properties")
     if (file.exists()) file.inputStream().use { load(it) }
 }

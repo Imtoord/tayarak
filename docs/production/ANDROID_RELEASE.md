@@ -49,6 +49,22 @@ Play App Signing is recommended. Google keeps the app signing key, and the owner
 
 Signing in CI (key as a repository secret, in a workflow that only the owner can start) is a later step. It is not in pull requests.
 
+## Local build check (7 December 2026)
+
+The Android build had never actually run: GitHub CI does not run on this repository, and no local build had been made. The first local build found a defect in both apps' `android/app/build.gradle.kts`, and it is fixed:
+- **Defect:** the signing block used `java.util.Properties()` inline. In a Gradle Kotlin script, `java` there means the project's `java` extension, not the Java package, so the script did not compile.
+- **Fix:** the file now imports `java.util.Properties`.
+
+After the fix, on the development PC (JDK 17, Android SDK 36), at `main` 78e9bd1 plus this fix:
+
+| Build | Customer | Rider |
+|---|---|---|
+| `flutter build apk --debug` | PASS (customer built with `--dart-define=MAP_PROVIDER=protomaps`) | PASS |
+| `flutter build appbundle --release --dart-define=API_BASE_URL=https://api.example.invalid/api/` (as `.github/workflows/mobile.yml`) | PASS, 55.7 MB, unsigned | PASS, 55.3 MB, unsigned |
+| Release without `API_BASE_URL` | Refused by the release guard, as intended | — |
+
+**Not done:** installing on an emulator or a phone. The emulator needs hardware virtualisation, which is off on this PC (ENV-01).
+
 ## Still needed before Play
 
 | Item | Roadmap | Needs |
