@@ -4,7 +4,7 @@ library;
 
 import 'dart:io';
 
-final _arabic = RegExp(r'[؀-ۿ]');
+final _arabic = RegExp(r'[\u0600-\u06FF]');
 final _placeholder = RegExp(r'\{(\w+)\}');
 
 class L10nProblem {

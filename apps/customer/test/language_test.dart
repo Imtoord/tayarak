@@ -11,7 +11,7 @@ import 'package:tayarak_customer/connected_customer.dart';
 import 'package:tayarak_customer/l10n_en.dart';
 import 'package:tayarak_customer/main.dart';
 
-final _arabic = RegExp(r'[؀-ۿ]');
+final _arabic = RegExp(r'[\u0600-\u06FF]');
 
 /// Visible Arabic outside the shared package's widgets (translated separately) and the switch's own label.
 List<String> arabicOnScreen(WidgetTester tester) => [

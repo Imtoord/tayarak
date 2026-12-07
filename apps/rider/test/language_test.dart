@@ -13,7 +13,7 @@ import 'package:tayarak_rider/l10n_en.dart';
 import 'connected_test.dart' show response;
 import 'resilience_test.dart' show trip;
 
-final arabic = RegExp(r'[؀-ۿ]');
+final arabic = RegExp(r'[\u0600-\u06FF]');
 
 /// The Rider app as main.dart builds it, with a test client.
 Widget riderApp(TayarakApi api) => LanguageScope(

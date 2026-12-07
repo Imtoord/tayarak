@@ -16,7 +16,7 @@ import 'package:tayarak_api/rider_custody_screen.dart';
 import 'package:tayarak_api/tayarak_api.dart';
 import 'package:tayarak_api/ui.dart';
 
-final _arabic = RegExp(r'[؀-ۿ]');
+final _arabic = RegExp(r'[\u0600-\u06FF]');
 
 http.Response json(Object body, [int status = 200]) => http.Response(
   jsonEncode(body),

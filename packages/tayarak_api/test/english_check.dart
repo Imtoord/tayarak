@@ -6,7 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:tayarak_api/l10n.dart';
 import 'package:tayarak_api/ui.dart';
 
-final _arabic = RegExp(r'[؀-ۿ]');
+final _arabic = RegExp(r'[\u0600-\u06FF]');
 
 /// Switches to English for one test; Arabic comes back after it.
 void useEnglish() {
