@@ -1,0 +1,44 @@
+import { ConflictException } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
+import { Principal } from '../identity/identity';
+
+/** Shared rules of F10.9 substitutions, used by the shop's preparation (orders.ts) without a circular import. */
+type Tx = Prisma.TransactionClient;
+export const proposalView = {
+  id: true, orderId: true, vendorOrderId: true, orderItemId: true, kind: true, status: true, version: true, preference: true,
+  oldNameSnapshot: true, oldUnitPricePiasters: true, oldQty: true, oldLineTotalPiasters: true, keptQty: true,
+  replacementProductId: true, newNameSnapshot: true, newUnitPricePiasters: true, replacementQty: true, newLineTotalPiasters: true, differencePiasters: true,
+  reason: true, expiresAt: true, decidedAt: true, createdAt: true,
+  events: { orderBy: { createdAt: 'asc' as const }, select: { action: true, actorRole: true, createdAt: true } },
+} satisfies Prisma.SubstitutionProposalSelect;
+export type ProposalRow = Prisma.SubstitutionProposalGetPayload<{ select: typeof proposalView }>;
+/** A pending proposal past its window reads as EXPIRED everywhere, even before a write records it. */
+export function shownProposal(row: ProposalRow, now = new Date()) {
+  const expired = row.status === 'PENDING' && row.expiresAt !== null && row.expiresAt <= now;
+  return { ...row, status: expired ? 'EXPIRED' : row.status, needsCustomer: !expired && row.status === 'PENDING', canReject: !expired && row.status === 'PENDING' && row.kind === 'REPLACE' };
+}
+
+/** Records the expiry of the pending proposals of one shop order whose window has passed. */
+export async function expireDueSubstitutions(tx: Tx, vendorOrderId: string, now = new Date()) {
+  const due = await tx.substitutionProposal.findMany({ where: { vendorOrderId, status: 'PENDING', expiresAt: { lte: now } }, select: { id: true, version: true } });
+  for (const row of due) {
+    const changed = await tx.substitutionProposal.updateMany({ where: { id: row.id, status: 'PENDING', version: row.version }, data: { status: 'EXPIRED', decidedAt: now, version: { increment: 1 } } });
+    if (changed.count === 1) await tx.substitutionEvent.create({ data: { proposalId: row.id, action: 'EXPIRED' } });
+  }
+}
+
+/** When a shop order ends (refused, cancelled), its open proposals close with it. */
+export async function closeOpenSubstitutions(tx: Tx, user: Principal, vendorOrderId: string) {
+  const open = await tx.substitutionProposal.findMany({ where: { vendorOrderId, status: 'PENDING' }, select: { id: true, version: true } });
+  for (const row of open) {
+    const changed = await tx.substitutionProposal.updateMany({ where: { id: row.id, status: 'PENDING', version: row.version }, data: { status: 'CANCELLED', decidedAt: new Date(), decidedById: user.id, version: { increment: 1 } } });
+    if (changed.count === 1) await tx.substitutionEvent.create({ data: { proposalId: row.id, action: 'CANCELLED', actorId: user.id, actorRole: user.role } });
+  }
+}
+
+/** Blocks READY while a proposal waits for the customer. */
+export async function assertNoPendingSubstitution(tx: Tx, vendorOrderId: string) {
+  await expireDueSubstitutions(tx, vendorOrderId);
+  if (await tx.substitutionProposal.count({ where: { vendorOrderId, status: 'PENDING' } })) throw new ConflictException('A product change is waiting for the customer; it must be answered first');
+}
+

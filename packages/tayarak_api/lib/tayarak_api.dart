@@ -10,14 +10,33 @@ part 'customer_checkout.dart';
 part 'custody.dart';
 part 'delivery.dart';
 part 'discovery.dart';
+part 'favorites.dart';
 part 'returns.dart';
 part 'settlements.dart';
 part 'support.dart';
 part 'live.dart';
 part 'reviews.dart';
+part 'promotions.dart';
+part 'substitutions.dart';
 part 'rider_performance.dart';
 
 typedef Json = Map<String, dynamic>;
+
+/// Shown when the service refuses an address, quote or order because the point is outside the delivery area.
+const outsideDeliveryAreaMessage = 'العنوان ده برّه منطقة التوصيل';
+
+/// The service says so with a 409 (or 400) whose message names the delivery area. Nothing else is read from the body.
+bool _outsideDeliveryArea(http.Response response) {
+  if (response.statusCode != 409 && response.statusCode != 400) return false;
+  try {
+    final body = jsonDecode(utf8.decode(response.bodyBytes));
+    final message = body is Map ? body['message'] : null;
+    return message is String &&
+        message.toLowerCase().contains('outside the delivery area');
+  } catch (_) {
+    return false;
+  }
+}
 
 class ApiException implements Exception {
   const ApiException(this.status, this.message);
@@ -111,9 +130,53 @@ class Branch {
       category = text(jsonObject(value['vendor'])['category']),
       rating = value['rating'] == null
           ? null
-          : RatingSummary.fromJson(jsonObject(value['rating']));
+          : RatingSummary.fromJson(jsonObject(value['rating'])),
+      // A server without opening hours says nothing: the shop is open as before.
+      openNow = value['openNow'] != false,
+      nextOpensAt = value['nextOpensAt'] is String
+          ? DateTime.tryParse(value['nextOpensAt'] as String)
+          : null;
   final String id, label, vendorName, category;
   final RatingSummary? rating;
+
+  /// False while the shop's weekly hours or a closure keep it shut.
+  final bool openNow;
+  final DateTime? nextOpensAt;
+
+  /// "مقفول دلوقتي – بيفتح بكرة 10:00" for a shut shop, nothing for an open one.
+  String? closedLine([DateTime? now]) => openNow
+      ? null
+      : nextOpensAt == null
+      ? 'مقفول دلوقتي'
+      : 'مقفول دلوقتي – ${opensText(nextOpensAt!, now ?? DateTime.now())}';
+}
+
+const _weekdays = [
+  'الاتنين',
+  'التلات',
+  'الأربع',
+  'الخميس',
+  'الجمعة',
+  'السبت',
+  'الأحد',
+];
+
+/// "بيفتح النهاردة 18:00", "بيفتح بكرة 10:00" or "بيفتح الجمعة 10:00", in the phone's own clock.
+String opensText(DateTime opensAt, DateTime now) {
+  final at = opensAt.toLocal(), today = now.toLocal();
+  final days = DateTime(
+    at.year,
+    at.month,
+    at.day,
+  ).difference(DateTime(today.year, today.month, today.day)).inDays;
+  final time =
+      '${at.hour.toString().padLeft(2, '0')}:${at.minute.toString().padLeft(2, '0')}';
+  final day = days <= 0
+      ? 'النهاردة'
+      : days == 1
+      ? 'بكرة'
+      : _weekdays[at.weekday - 1];
+  return 'بيفتح $day $time';
 }
 
 class Product {
@@ -140,11 +203,15 @@ class CartLine {
       currentPiasters = integer(value['currentUnitPricePiasters']),
       available = value['available'] == true,
       priceChanged = value['priceChanged'] == true,
+      branchOpenNow = value['branchOpenNow'] != false,
       imageId = value['imageId'] as String?;
   final String? imageId;
   final String id, branchId, branchLabel, name;
   final int qty, observedPiasters, currentPiasters;
   final bool available, priceChanged;
+
+  /// False when the shop is shut now; the line cannot be ordered until it opens.
+  final bool branchOpenNow;
 }
 
 class Cart {
@@ -631,6 +698,9 @@ class TayarakApi {
       throw const ApiException(0, 'مفيش اتصال بالخدمة. جرّب تاني.');
     }
     if (response.statusCode >= 400) {
+      if (_outsideDeliveryArea(response)) {
+        throw ApiException(response.statusCode, outsideDeliveryAreaMessage);
+      }
       final message = switch (response.statusCode) {
         403 => 'الحساب ده مش مسموح له بالخطوة دي.',
         404 => 'البيانات مش موجودة أو مش متاحة للحساب.',
@@ -887,6 +957,20 @@ class TayarakApi {
       ),
     ),
     command,
+  );
+
+  /// What a promotion code takes off the current cart. With [quoteId], a delivery discount is priced too.
+  Future<PromotionPreview> promotionPreview(
+    String code, {
+    String? quoteId,
+  }) async => PromotionPreview.fromJson(
+    jsonObject(
+      await _request(
+        'POST',
+        'customer/cart/promotion-preview',
+        body: {'code': code.trim(), 'quoteId': ?quoteId},
+      ),
+    ),
   );
   Future<Cart> cart() async =>
       Cart.fromJson(jsonObject(await _request('GET', 'cart')));

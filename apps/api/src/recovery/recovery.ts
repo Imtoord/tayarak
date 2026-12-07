@@ -10,6 +10,7 @@ import { assertSandboxFinance } from '../finance/gate';
 import { emitOrderNotice } from '../commerce/order-notices';
 import { Plan, RoadRouting } from '../logistics/routing';
 import { releaseMasterFromRoute } from './release-route';
+import { releasePromotion } from '../promotions/promotions';
 
 type Db = Prisma.TransactionClient;
 export type RecoveryActor = Principal & Readonly<{ sessionId: string }>;
@@ -234,7 +235,7 @@ export class RecoveryService {
           await tx.vendorOrder.update({ where: { id: child.id }, data: { status: 'CANCELLED', version: { increment: 1 } } });
           // Goods that were never prepared never left the shelf. Anything already
           // prepared is recounted by the branch, not assumed sellable.
-          if (['PENDING', 'ACCEPTED'].includes(child.status)) for (const item of child.items) if (item.productId) { shelf.set(item.productId, (shelf.get(item.productId) ?? 0) + item.qty); restocked++; }
+          if (['PENDING', 'ACCEPTED'].includes(child.status)) for (const item of child.items) if (item.productId && item.qty > item.removedQty) { shelf.set(item.productId, (shelf.get(item.productId) ?? 0) + item.qty - item.removedQty); restocked++; }
         }
         // Same product order as checkout, so the two cannot wait for each other.
         for (const [productId, qty] of [...shelf].sort(([a], [b]) => a < b ? -1 : 1)) await tx.product.update({ where: { id: productId }, data: { stockQuantity: { increment: qty }, version: { increment: 1 } } });
@@ -259,7 +260,11 @@ export class RecoveryService {
     const request = await tx.cancellationRequest.findFirst({ where: { orderId, status: 'PROCESSING' } });
     if (!request || await tx.sandboxReturnCase.count({ where: { orderId, NOT: { events: { some: { state: { startsWith: 'CLOSED_' } } } } } })) return;
     const order = await tx.order.findUniqueOrThrow({ where: { id: orderId }, select: { status: true } });
-    if (order.status === 'CANCELLATION_REQUESTED') await tx.order.update({ where: { id: orderId }, data: { status: 'CANCELLED', version: { increment: 1 } } });
+    if (order.status === 'CANCELLATION_REQUESTED') {
+      await tx.order.update({ where: { id: orderId }, data: { status: 'CANCELLED', version: { increment: 1 } } });
+      // The whole order is cancelled: its promotion use is released, exactly once.
+      await releasePromotion(tx, orderId, null, 'ORDER_CANCELLED');
+    }
     await tx.cancellationRequest.update({ where: { id: request.id }, data: { status: 'RESOLVED', activeOrderId: null, resolvedAt: new Date() } });
     await tx.auditLog.create({ data: { actorId: null, action: 'SANDBOX_CANCELLATION_RESOLVED', entityKind: 'CancellationRequest', entityId: request.id, detailJson: { orderId, financialMovement: false } } });
   }

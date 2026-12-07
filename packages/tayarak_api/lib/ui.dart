@@ -298,11 +298,15 @@ class LinkTile extends StatelessWidget {
     required this.title,
     this.subtitle,
     required this.onTap,
+    this.trailing,
   });
   final IconData icon;
   final String title;
   final String? subtitle;
   final VoidCallback? onTap;
+
+  /// Replaces the arrow, for example a heart.
+  final Widget? trailing;
   @override
   Widget build(BuildContext context) => Card(
     clipBehavior: Clip.antiAlias,
@@ -330,7 +334,8 @@ class LinkTile extends StatelessWidget {
               subtitle!,
               style: const TextStyle(color: tayarakMuted, fontSize: 13),
             ),
-      trailing: const Icon(Icons.chevron_right, color: tayarakMuted),
+      trailing:
+          trailing ?? const Icon(Icons.chevron_right, color: tayarakMuted),
       onTap: onTap,
     ),
   );

@@ -129,6 +129,7 @@ enum LedgerEntryKind {
 }
 
 model Region {
+ promotions Promotion[]
  sandboxSettlements SandboxSettlement[]
  returnPolicies SandboxReturnPolicy[]
  returnCases SandboxReturnCase[]
@@ -147,10 +148,40 @@ model Region {
   vehiclePolicies VehiclePolicy[]
   deliveryQuotes DeliveryQuote[]
   dispatchJobs DispatchJob[]
+  /// GeoJSON Polygon or MultiPolygon, validated on write (src/domain/region-geometry.ts). Null: no boundary, nothing is refused.
+  boundary Json?
+  boundaryMinLng Float?
+  boundaryMinLat Float?
+  boundaryMaxLng Float?
+  boundaryMaxLat Float?
+  boundaryVersion Int @default(0)
+  boundaryVersions RegionBoundaryVersion[]
   createdAt DateTime @default(now()) @db.Timestamptz(3)
 }
 
+/// Append-only history of every boundary change. A null boundary records that it was removed.
+model RegionBoundaryVersion {
+  id String @id @default(cuid())
+  regionId String
+  region Region @relation(fields: [regionId], references: [id])
+  version Int
+  boundary Json?
+  actorId String
+  actor User @relation(fields: [actorId], references: [id])
+  reason String
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  @@unique([regionId, version])
+}
+
 model User {
+ promotionsCreated Promotion[] @relation("PromotionCreator")
+ promotionsEdited Promotion[] @relation("PromotionEditor")
+ promotionsActivated Promotion[] @relation("PromotionActivator")
+ promotionsAnswered Promotion[] @relation("PromotionMerchantAnswer")
+ promotionUsage PromotionCustomerUsage[]
+ promotionRedemptions PromotionRedemption[]
+ promotionEvents PromotionEvent[]
+  regionBoundaryVersions RegionBoundaryVersion[]
  cashLedgerReversalsRequested CashLedgerReversalRequest[] @relation("ReversalRequester")
  cashLedgerReversalsDecided CashLedgerReversalRequest[] @relation("ReversalDecider")
  cashLedgerEntriesAsCustomer CashLedgerEntry[] @relation("CashLedgerCustomer")
@@ -193,6 +224,7 @@ model User {
   reviewAppeals ReviewAppeal[] @relation("ReviewAppellant")
   reviewDecisions ReviewAppeal[] @relation("ReviewDecider")
   addresses CustomerAddress[]
+  favorites Favorite[]
   fundingClaims SandboxFundingClaim[] @relation("ClaimSubmitter")
   fundingClaimEvents SandboxFundingClaimEvent[]
   fundingAcknowledgements SandboxFundingAcknowledgement[]
@@ -215,6 +247,9 @@ model User {
   regions RegionMembership[]
   branches BranchMembership[]
   orders Order[]
+  substitutionsProposed SubstitutionProposal[] @relation("SubstitutionProposer")
+  substitutionsDecided SubstitutionProposal[] @relation("SubstitutionDecider")
+  substitutionEvents SubstitutionEvent[]
   rider Rider?
   cart Cart?
   cancellationRequests CancellationRequest[]
@@ -237,6 +272,21 @@ model CustomerAddress {
   lastUsedAt DateTime @default(now()) @db.Timestamptz(3)
   createdAt DateTime @default(now()) @db.Timestamptz(3)
   @@index([customerId, lastUsedAt, id])
+}
+
+/// A customer's saved product or shop branch. Exactly one of the two is set (CHECK and partial unique indexes in SQL).
+model Favorite {
+  id String @id @default(cuid())
+  customerId String
+  customer User @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  productId String?
+  product Product? @relation(fields: [productId], references: [id], onDelete: Cascade)
+  branchId String?
+  branch VendorBranch? @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  @@index([customerId, createdAt, id])
+  @@index([productId])
+  @@index([branchId])
 }
 
 enum SupportTopic {
@@ -302,6 +352,7 @@ model Vendor {
 }
 
 model VendorBranch {
+ promotions Promotion[]
  cashLedgerEntries CashLedgerEntry[]
  returnCases SandboxReturnCase[]
   custodyEvents SandboxCustodyEvent[]
@@ -318,11 +369,42 @@ model VendorBranch {
   isActive Boolean @default(true)
   /// The shop cannot reopen this one.
   closedByStaff Boolean @default(false)
+  /// Version of the weekly schedule (roadmap F11); it changes with every replacement.
+  hoursVersion Int @default(0)
+  hours BranchHours[]
+  closures BranchClosure[]
   products Product[]
+  favorites Favorite[]
   vendorOrders VendorOrder[]
   sandboxFundingConsents SandboxFundingConsent[]
   members BranchMembership[]
   @@index([regionId, isActive])
+}
+
+/// One opening interval of a branch, in Africa/Cairo wall-clock minutes; weekday 0 = Sunday. No rows: no weekly limit.
+model BranchHours {
+  id String @id @default(cuid())
+  branchId String
+  branch VendorBranch @relation(fields: [branchId], references: [id])
+  weekday Int
+  openMinute Int
+  closeMinute Int
+  @@unique([branchId, weekday, openMinute])
+}
+
+/// A holiday or temporary closure of one branch. A removed closure stays as evidence.
+model BranchClosure {
+  id String @id @default(cuid())
+  branchId String
+  branch VendorBranch @relation(fields: [branchId], references: [id])
+  startsAt DateTime @db.Timestamptz(3)
+  endsAt DateTime @db.Timestamptz(3)
+  reason String
+  createdById String
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  removedAt DateTime? @db.Timestamptz(3)
+  removedById String?
+  @@index([branchId, endsAt])
 }
 
 model Product {
@@ -340,6 +422,8 @@ model Product {
   cargoClass String?
   cartItems CartItem[]
   orderItems OrderItem[]
+  favorites Favorite[]
+  substitutionOffers SubstitutionProposal[]
   images ProductImage[]
   @@index([branchId, isAvailable])
 }
@@ -427,6 +511,14 @@ model PricingRule {
 }
 
 model Order {
+ /// The promotion this order used, copied when it was placed (F10.6). Discounts never change the goods principal,
+ /// the shop totals or the delivery fee; they are kept apart. See docs/production/PROMOTIONS.md.
+ promotionCode String?
+ promotionKind PromotionKind?
+ promotionFunding PromotionFunding?
+ goodsDiscountPiasters Int @default(0)
+ deliveryDiscountPiasters Int @default(0)
+ promotionRedemption PromotionRedemption?
  cashLedgerEntries CashLedgerEntry[]
  settlementLine SandboxSettlementLine?
  cancellationRelease SandboxCancellationRelease?
@@ -462,6 +554,9 @@ model Order {
   pricingRuleVersion Int?
   commissionBpsSnapshot Int?
   commissionPiasters Int @default(0)
+  /// What the customer chose at checkout for a missing item (F10.9). Fixed when the order is placed.
+  substitutionPreference SubstitutionPreference @default(CONTACT_ME)
+  substitutions SubstitutionProposal[]
   idempotencyKey String @unique
   vendorOrders VendorOrder[]
   deliveryTrips DeliveryTrip[]
@@ -494,6 +589,7 @@ model VendorOrder {
   expectedReadyAt DateTime? @db.Timestamptz(3)
   itemTotalPiasters Int
   items OrderItem[]
+  substitutions SubstitutionProposal[]
   pickupStops DeliveryStop[]
   merchantPayments MerchantPayment[]
   sandboxFundingIntent SandboxFundingIntent?
@@ -515,6 +611,15 @@ model OrderItem {
   weightGramsSnapshot Int?
   volumeCm3Snapshot Int?
   cargoClassSnapshot String?
+  /// Units the shop could not supply (F10.9). The line itself is never edited; it stays as history.
+  removedQty Int @default(0)
+  /// A replacement line names the line it replaces and the proposal that added it.
+  replacesItemId String?
+  replacesItem OrderItem? @relation("ItemReplacement", fields: [replacesItemId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  replacements OrderItem[] @relation("ItemReplacement")
+  substitutionId String? @unique
+  substitution SubstitutionProposal? @relation("ReplacementLine", fields: [substitutionId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  proposals SubstitutionProposal[] @relation("ProposalLine")
   @@index([vendorOrderId])
 }
 
@@ -653,6 +758,8 @@ model AuditLog {
   detailJson Json?
   createdAt DateTime @default(now()) @db.Timestamptz(3)
   @@index([entityKind, entityId, createdAt])
+  @@index([action, createdAt, id])
+  @@index([createdAt, id])
   @@index([action, actorId, createdAt])
 }
 
@@ -1627,6 +1734,7 @@ model CashLedgerEntry {
   @@index([orderId, recordedAt, id])
   @@index([vendorOrderId])
   @@index([branchId, recordedAt, id])
+  @@index([kind, occurredAt])
 }
 
 // The other party's answer to one ledger row: the shop for a payment or refund, staff for a commission payment.
@@ -1767,4 +1875,221 @@ model ReviewAppeal {
   decidedAt DateTime? @db.Timestamptz(3)
   createdAt DateTime @default(now()) @db.Timestamptz(3)
   @@index([status, createdAt])
+}
+
+// Coupons and promotions (directive F10.6, F11, F13.12). Real cash-on-delivery orders may not use one until owner
+// decision D12 settles who funds a discount and how it is booked (docs/production/PROMOTIONS.md).
+enum PromotionKind {
+  FIXED_GOODS
+  PERCENT_GOODS
+  DELIVERY_FEE
+}
+
+enum PromotionFunding {
+  PLATFORM
+  MERCHANT
+}
+
+enum PromotionStatus {
+  DRAFT
+  ACTIVE
+  PAUSED
+  ENDED
+}
+
+enum PromotionMerchantAnswer {
+  ACCEPTED
+  DECLINED
+}
+
+enum PromotionEventKind {
+  CREATED
+  EDITED
+  MERCHANT_ACCEPTED
+  MERCHANT_DECLINED
+  ACTIVATED
+  PAUSED
+  ENDED
+  REDEEMED
+  RELEASED
+}
+
+/// One code in one region. The definition changes only while DRAFT (a database trigger refuses the rest); the counters
+/// move with each redemption and release. A second staff member activates it; a shop accepts a promotion it funds.
+model Promotion {
+  id                   String                   @id @default(cuid())
+  regionId             String
+  region               Region                   @relation(fields: [regionId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  /// Upper case; unique in its region.
+  code                 String
+  branchId             String?
+  branch               VendorBranch?            @relation(fields: [branchId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  kind                 PromotionKind
+  amountPiasters       Int?
+  percentBps           Int?
+  maxDiscountPiasters  Int?
+  minGoodsPiasters     Int                      @default(0)
+  startsAt             DateTime                 @db.Timestamptz(3)
+  endsAt               DateTime                 @db.Timestamptz(3)
+  perCustomerLimit     Int
+  totalLimit           Int
+  funding              PromotionFunding
+  budgetPiasters       Int?
+  status               PromotionStatus          @default(DRAFT)
+  version              Int                      @default(0)
+  redeemedCount        Int                      @default(0)
+  spentPiasters        Int                      @default(0)
+  createdById          String
+  createdBy            User                     @relation("PromotionCreator", fields: [createdById], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  updatedById          String
+  updatedBy            User                     @relation("PromotionEditor", fields: [updatedById], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  merchantAnswer       PromotionMerchantAnswer?
+  merchantAnsweredById String?
+  merchantAnsweredBy   User?                    @relation("PromotionMerchantAnswer", fields: [merchantAnsweredById], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  merchantAnsweredAt   DateTime?                @db.Timestamptz(3)
+  activatedById        String?
+  activatedBy          User?                    @relation("PromotionActivator", fields: [activatedById], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  activatedAt          DateTime?                @db.Timestamptz(3)
+  createdAt            DateTime                 @default(now()) @db.Timestamptz(3)
+  updatedAt            DateTime                 @updatedAt @db.Timestamptz(3)
+  usage                PromotionCustomerUsage[]
+  redemptions          PromotionRedemption[]
+  events               PromotionEvent[]
+
+  @@unique([regionId, code])
+  @@index([branchId])
+}
+
+/// How many live (not released) redemptions one customer holds on one promotion.
+model PromotionCustomerUsage {
+  promotionId String
+  promotion   Promotion @relation(fields: [promotionId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  customerId  String
+  customer    User      @relation(fields: [customerId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  count       Int       @default(0)
+
+  @@id([promotionId, customerId])
+}
+
+/// One per order. A whole-order cancellation releases it once; only the release columns ever change.
+model PromotionRedemption {
+  id                       String           @id @default(cuid())
+  promotionId              String
+  promotion                Promotion        @relation(fields: [promotionId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  orderId                  String           @unique
+  order                    Order            @relation(fields: [orderId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  customerId               String
+  customer                 User             @relation(fields: [customerId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  code                     String
+  kind                     PromotionKind
+  funding                  PromotionFunding
+  goodsDiscountPiasters    Int
+  deliveryDiscountPiasters Int
+  isSandbox                Boolean
+  createdAt                DateTime         @default(dbgenerated("transaction_timestamp()")) @db.Timestamptz(3)
+  releasedAt               DateTime?        @db.Timestamptz(3)
+  releaseReason            String?
+  events                   PromotionEvent[]
+
+  @@index([promotionId, releasedAt])
+}
+
+/// Append-only history: every staff and shop decision, and each redemption and release (at most one each).
+model PromotionEvent {
+  id               String               @id @default(cuid())
+  promotionId      String
+  promotion        Promotion            @relation(fields: [promotionId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  kind             PromotionEventKind
+  actorId          String?
+  actor            User?                @relation(fields: [actorId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  redemptionId     String?
+  redemption       PromotionRedemption? @relation(fields: [redemptionId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  promotionVersion Int
+  note             String?
+  createdAt        DateTime             @default(dbgenerated("transaction_timestamp()")) @db.Timestamptz(3)
+
+  @@unique([redemptionId, kind])
+  @@index([promotionId, createdAt])
+}
+
+/// Missing items and substitutions (F10.9, docs/production/SUBSTITUTIONS.md).
+enum SubstitutionPreference {
+  ACCEPT_ALTERNATIVES
+  CONTACT_ME
+  REMOVE_MISSING
+}
+
+enum SubstitutionKind {
+  REMOVE
+  REPLACE
+}
+
+enum SubstitutionStatus {
+  PENDING
+  APPLIED
+  REJECTED
+  EXPIRED
+  CANCELLED
+}
+
+enum SubstitutionAction {
+  PROPOSED
+  APPLIED
+  APPROVED
+  REJECTED
+  EXPIRED
+  CANCELLED
+}
+
+/// A shop's proposal for one order line, with the amounts it was shown with. Decided once; never edited after.
+model SubstitutionProposal {
+  id String @id @default(cuid())
+  orderId String
+  order Order @relation(fields: [orderId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  vendorOrderId String
+  vendorOrder VendorOrder @relation(fields: [vendorOrderId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  orderItemId String
+  orderItem OrderItem @relation("ProposalLine", fields: [orderItemId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  kind SubstitutionKind
+  status SubstitutionStatus @default(PENDING)
+  version Int @default(0)
+  preference SubstitutionPreference
+  oldNameSnapshot String
+  oldUnitPricePiasters Int
+  oldQty Int
+  oldLineTotalPiasters Int
+  keptQty Int
+  replacementProductId String?
+  replacementProduct Product? @relation(fields: [replacementProductId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  newNameSnapshot String?
+  newUnitPricePiasters Int?
+  replacementQty Int?
+  newLineTotalPiasters Int
+  differencePiasters Int
+  reason String?
+  proposedById String
+  proposedBy User @relation("SubstitutionProposer", fields: [proposedById], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  expiresAt DateTime? @db.Timestamptz(3)
+  decidedById String?
+  decidedBy User? @relation("SubstitutionDecider", fields: [decidedById], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  decidedAt DateTime? @db.Timestamptz(3)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  replacementLine OrderItem? @relation("ReplacementLine")
+  events SubstitutionEvent[]
+  @@index([vendorOrderId, status])
+  @@index([orderId, createdAt])
+  @@index([orderItemId])
+}
+
+/// Append-only history of every proposal: who did what, and when.
+model SubstitutionEvent {
+  id String @id @default(cuid())
+  proposalId String
+  proposal SubstitutionProposal @relation(fields: [proposalId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  action SubstitutionAction
+  actorId String?
+  actor User? @relation(fields: [actorId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  actorRole String?
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  @@index([proposalId, createdAt])
 }
