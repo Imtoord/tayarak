@@ -114,6 +114,19 @@ void main() {
       isNull,
     );
     expect(OrderTrackingView.fromJson({}).state, 'PAUSED');
+    final live = OrderTrackingView.fromJson(
+      answer({
+        'etaState': 'LIVE',
+        'eta': {
+          'arrivesAt': now.add(const Duration(minutes: 9)).toIso8601String(),
+          'basis': 'LIVE_ROUTE',
+          'computedAt': now.toIso8601String(),
+        },
+      }),
+    );
+    expect(live.liveEta, isTrue);
+    expect(live.arrivesAt, now.add(const Duration(minutes: 9)));
+    expect(OrderTrackingView.fromJson(answer()).liveEta, isFalse);
   });
 
   testWidgets(

@@ -570,4 +570,5 @@ const enB = <String, String>{
   'طلب إلغاء بعد الاستلام': 'Cancel after pickup',
   'المندوب استلم حاجات من المحل، فالإلغاء محتاج الدعم. ليه عايز تلغي؟': 'The Rider already collected goods from a shop, so cancelling needs support. Why do you want to cancel?',
   'اطلب إلغاء من الدعم': 'Ask support to cancel',
+  'الوصول المتوقع حوالي {time} (محسوب من مكان المندوب دلوقتي، مش وعد)': "Expected around {time} (worked out from the Rider's position now, not a promise)",
 };

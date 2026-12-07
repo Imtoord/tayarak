@@ -62,23 +62,32 @@ This is not continuous realtime, and the screens do not claim it is.
 - `stopsBeforeYou` gives only how many stops for other orders come before this customer's door.
 - No route geometry is returned. The road line runs through other customers' stops, so drawing it would reveal them.
 
-## Arrival estimate
+## Arrival estimate (ETA-01)
 
-- **What it is:** `eta.arrivesAt` is the planned arrival at this customer's door from the Rider's current route plan (`Plan.arrivals`, `basis: ROUTE_PLAN`). `plannedAt` says when that plan was made.
-- **When it is not given:** if the planned time has passed or is missing, `etaState` is `UNKNOWN`.
-- **What it is not:**
-  - It is not recalculated from the live position.
-  - It does not include live traffic.
-  - It does not change the price.
-- **On screen:** the app calls it an estimate from the trip plan, not a promise.
+The answer's `etaState` says which estimate it is. All of them are computed on the server only.
 
-The full ETA design (ETA-01) is still open: recalculating from readiness, waiting time and position updates.
+**`LIVE` (`basis: LIVE_ROUTE`)** — while the Rider's position is fresh.
+- The server asks the road provider for the remaining legs: from the Rider, through the stops still ahead on the route, to this customer's door. That is OSRM in production, and a stand-in in tests.
+- At a pickup it waits until the shop's ready time if that is later. `computedAt` says when this was worked out.
+- One road request serves every poll for a minute, until the Rider moves about 100 m or the route changes. Each route also has a budget of 6 road requests a minute, so many customers polling cannot multiply requests.
+
+**`PLANNED` (`basis: ROUTE_PLAN`)** — when the position is stale, or the road provider fails or refuses the vehicle (for example a motorcycle on the car graph before approval, ROUTING.md).
+- Shows the arrival from the route plan made at assignment. `plannedAt` says when that was.
+
+**`UNKNOWN`** — when neither estimate exists or the time has passed.
+
+**Limits, for every estimate:**
+- There is no live traffic and no handover time, and nothing is guessed when the provider fails.
+- The price never changes.
+- The app says "not a promise", and names which estimate it is.
+
+**Still open:** a separate handover-time allowance per stop, and recalculating when stops change mid-route. The second is covered today because the route version is part of the cache key.
 
 ## Tests
 
 | Check | Command | Count | Covers |
 |---|---|---|---|
-| API | `node --test test/order-tracking.test.mjs` | 5 | each state; a stranger, staff and the Rider are refused; a route shared by two orders leaks nothing of the other order; rounding; old position hidden; consent withdrawn; cancellation request; delivery; rate limit |
+| API | `node --test test/order-tracking.test.mjs` | 6 | each state; a stranger, staff and the Rider are refused; a route shared by two orders leaks nothing of the other order; rounding; old position hidden; consent withdrawn; cancellation request; delivery; rate limit |
 | Flutter | `flutter test test/tracking_test.dart` | 8 | answer parsing; polling interval; no requests after the screen closes, after the order ends or after a refusal; old position never shown as current; position cleared on 404; retry after a network failure; map markers only while the position is fresh; English |
 
 All positions are synthetic. No real device, GPS or road trip was used.
