@@ -24,8 +24,10 @@ import { FundingProposalModule } from './finance/funding-proposal';
 import { FinanceReadModule } from './finance/finance-read';
 import { ChatModule } from './chat/chat';
 import { SupportModule } from './support/support';
+import { ReviewModule } from './reviews/reviews';
+import { RiderPerformanceModule } from './performance/rider-performance';
 
-@Module({ imports: [ClientErrorModule, LiveCodModule, PromotionsModule, ReferralsModule, SettlementModule, RecoveryModule, DeliveryTargetsModule, DeliveryCompletionModule, DeliveryStatementModule, PickupAcknowledgementModule, RiderCustodyHistoryModule, CustodyDeclarationModule, PickupReadModule, DatabaseModule, IdentityModule, AccountAdministrationModule, ManagementModule, CommerceModule, ChatModule, SupportModule, FinanceReadModule, FundingProposalModule, FundingClaimsModule, FundingInstructionsModule], controllers: [HealthController] })
+@Module({ imports: [RiderPerformanceModule, ReviewModule, ClientErrorModule, LiveCodModule, PromotionsModule, ReferralsModule, SettlementModule, RecoveryModule, DeliveryTargetsModule, DeliveryCompletionModule, DeliveryStatementModule, PickupAcknowledgementModule, RiderCustodyHistoryModule, CustodyDeclarationModule, PickupReadModule, DatabaseModule, IdentityModule, AccountAdministrationModule, ManagementModule, CommerceModule, ChatModule, SupportModule, FinanceReadModule, FundingProposalModule, FundingClaimsModule, FundingInstructionsModule], controllers: [HealthController] })
 export class AppModule implements NestModule {
   configure(consumer: MiddlewareConsumer): void {
     consumer.apply((request: { originalUrl: string }, response: { setHeader(name: string, value: string): void; status(code: number): { json(body: unknown): void } }, next: () => void) => {

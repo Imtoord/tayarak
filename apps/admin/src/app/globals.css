@@ -315,3 +315,52 @@ footer { padding-block: 12px; font-size: 13px; text-align: center; color: var(--
 .panel + .filter-row, .branch-list.panel { margin-block-start: 16px; }
 .opening { margin-block-end: 20px; max-inline-size: 820px; }
 .opening form { align-items: flex-end; }
+
+/* Period metrics, charts and the audit explorer (roadmap F13) */
+.insight-controls { display: grid; gap: 12px; margin-block: 8px 12px; }
+.insight-range { display: flex; align-items: flex-end; flex-wrap: wrap; gap: 12px; }
+.insight-range label { flex: 1 1 160px; }
+.insight-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr)); gap: 16px; margin-block: 16px; }
+.insight-card { display: grid; align-content: start; gap: 4px; min-inline-size: 0; padding: 16px 18px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); overflow-wrap: anywhere; }
+.insight-card h4 { font-size: 15px; color: var(--muted); }
+.insight-card strong { font-size: 26px; line-height: 1.5; }
+.insight-card > p { margin: 0; font-size: 14px; color: var(--muted); }
+.insight-card .insight-change { font-weight: 700; }
+.insight-card[data-change=up] .insight-change { color: var(--success-ink); }
+.insight-card[data-change=down] .insight-change { color: var(--warning-ink); }
+.insight-card details { margin-block-start: 6px; font-size: 14px; }
+.insight-card summary { cursor: pointer; color: var(--info-ink); }
+.insight-card details p { margin-block-start: 6px; color: var(--ink); }
+.chart-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); gap: 16px; }
+.chart { display: grid; gap: 8px; min-inline-size: 0; margin: 0; padding: 16px 18px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); }
+.chart figcaption { font-weight: 700; }
+.chart svg { display: block; inline-size: 100%; block-size: 200px; overflow: hidden; }
+.chart-base { stroke: var(--field); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.chart-bar[data-k="0"], .chart-swatch[data-k="0"] { fill: var(--red); background: var(--red); }
+.chart-bar[data-k="1"], .chart-swatch[data-k="1"] { fill: var(--info-ink); background: var(--info-ink); }
+.chart-bar[data-k="2"], .chart-swatch[data-k="2"] { fill: var(--gold); background: var(--gold); }
+.chart-axis { display: flex; justify-content: space-between; gap: 8px; font-size: 13px; color: var(--muted); }
+.chart-key { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 0; padding: 0; list-style: none; font-size: 14px; }
+.chart-swatch { display: inline-block; inline-size: 12px; block-size: 12px; margin-inline-end: 6px; border-radius: 3px; }
+.chart details summary { cursor: pointer; color: var(--info-ink); }
+.chart .table-scroll { margin-block: 8px 0; }
+.chart .table-scroll table { min-inline-size: 0; }
+.chart .table-scroll :is(th, td) { padding-inline: 12px; white-space: normal; }
+.audit-filters > * { min-inline-size: 0; }
+.audit-code { font-size: 12px; overflow-wrap: anywhere; }
+@media (max-width: 740px) { .insight-card strong { font-size: 22px; } .chart { padding: 12px; } }
+
+/* F10.9: removed and replacement lines */
+.line-removed, .merchant-orders .stops-card > ul > li.line-removed { color: var(--muted); }
+.substitutions { display: grid; gap: 10px; }
+.substitution-form { display: grid; gap: 8px; border: 1px solid var(--border); border-radius: var(--radius); padding: 12px; margin: 0; min-width: 0; }
+.substitution-form label { display: grid; gap: 4px; }
+.substitution-history { display: grid; gap: 6px; padding-inline-start: 20px; margin: 0; }
+
+.boundary-editor { display: grid; gap: 12px; }
+.boundary-outline { inline-size: 100%; max-inline-size: 360px; block-size: auto; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; }
+.boundary-outline.current { color: #1d6b3a; }
+.boundary-outline.draft { color: #a66b00; }
+.boundary-history { margin: 0; padding-inline-start: 20px; display: grid; gap: 8px; }
+
+.badge-row { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }

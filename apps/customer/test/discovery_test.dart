@@ -160,4 +160,91 @@ void main() {
     await t.pumpWidget(const SizedBox());
     api.close();
   });
+
+  testWidgets(
+    'a shut shop says when it opens, and nothing can be added from it',
+    (t) async {
+      final today = DateTime.now(),
+          opens = DateTime(today.year, today.month, today.day + 1, 10),
+          time = '10:00';
+      Json shop(String id, String name, {bool? open}) => {
+        'id': id,
+        'label': name,
+        'vendor': {'name': name, 'category': 'BAKERY'},
+        'openNow': ?open,
+        if (open == false) 'nextOpensAt': opens.toUtc().toIso8601String(),
+      };
+      final api = await apiFor((r) async {
+        if (r.url.path.endsWith('catalog/search')) {
+          return reply({
+            'shops': [
+              shop('b1', 'مخبز مقفول', open: false),
+              shop('b2', 'مخبز فاتح', open: true),
+            ],
+            'products': <Json>[],
+          });
+        }
+        if (r.url.path.endsWith('branches/b1/products')) {
+          return reply([
+            {
+              'id': 'p1',
+              'branchId': 'b1',
+              'name': 'عيش',
+              'pricePiasters': 500,
+              'imageId': null,
+            },
+          ]);
+        }
+        return reply({}, 404);
+      });
+      await show(t, CustomerSearch(api: api));
+      await t.enterText(find.byType(TextField), 'مخبز');
+      await t.pump(const Duration(milliseconds: 400));
+      await t.pumpAndSettle();
+      expect(find.text('مقفول دلوقتي – بيفتح بكرة $time'), findsOneWidget);
+      expect(
+        find.textContaining('مقفول دلوقتي'),
+        findsOneWidget,
+        reason: 'the open shop says nothing',
+      );
+      await t.tap(find.text('مخبز مقفول'));
+      await t.pumpAndSettle();
+      expect(find.text('مقفول دلوقتي – بيفتح بكرة $time'), findsOneWidget);
+      final add = find.widgetWithIcon(IconButton, Icons.add);
+      expect(add, findsOneWidget);
+      expect(t.widget<IconButton>(add).onPressed, isNull);
+      await t.tap(find.text('عيش'));
+      await t.pumpAndSettle();
+      expect(find.text('المحل مقفول دلوقتي'), findsOneWidget);
+      expect(
+        find.ancestor(
+          of: find.text('المحل مقفول دلوقتي'),
+          matching: find.byType(FilledButton),
+        ),
+        findsOneWidget,
+      );
+      await t.pumpWidget(const SizedBox());
+      api.close();
+    },
+  );
+  test('opening time reads as today, tomorrow or a weekday', () {
+    final now = DateTime(2026, 12, 6, 12);
+    expect(
+      opensText(DateTime(2026, 12, 6, 18, 5), now),
+      'بيفتح النهاردة 18:05',
+    );
+    expect(opensText(DateTime(2026, 12, 7, 10), now), 'بيفتح بكرة 10:00');
+    expect(opensText(DateTime(2026, 12, 11, 9), now), 'بيفتح الجمعة 09:00');
+    expect(
+      Branch.fromJson(shopJson()).closedLine(),
+      isNull,
+      reason: 'an old server says nothing',
+    );
+  });
 }
+
+Json shopJson() => {
+  'id': 'b',
+  'label': 'ف',
+  'vendor': {'name': 'م', 'category': 'BAKERY'},
+};

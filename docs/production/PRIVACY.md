@@ -47,3 +47,10 @@
 - **Legal texts:** the controller's legal name and address, a contact email, and legal review of `/privacy` and `/terms` (drafts).
 - **Accounting retention:** how long orders and the ledger must be kept (accountant), after which they could be anonymised further.
 - **Rider location in backups:** whether the position should also be excluded from backups (it is cleared in the live database by the purge).
+
+## Ratings and reviews (F10.5)
+
+- A review keeps the order, the subject (shop branch or rider), the stars, an optional comment of up to 500 characters and the writer's user id. The writer is never shown to shops, riders or other customers; staff of the region see the text, not the writer.
+- Shops and customers see only published reviews of real orders (synthetic orders never count). Rider ratings are private: the rider and staff see an average and a count.
+- When an account is deleted the comment is erased in the same transaction; the stars stay so that averages do not change.
+- `REVIEW_WINDOW_DAYS` (owner decision, no default) sets how long after delivery a customer may rate or edit. Unset keeps reviews closed.

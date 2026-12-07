@@ -1,0 +1,18 @@
+import type { Tone } from './recovery.mjs';
+export type Appeal = { status: 'OPEN' | 'DECIDED'; outcome?: 'HIDE' | 'KEEP' | null; note?: string } | null;
+export type ShopReview = { id: string; rating: number; comment: string | null; month: string; synthetic: boolean; appeal: Appeal };
+export type ShopReviews = { average: number | null; count: number; items: ShopReview[] };
+export type QueueItem = { id: string; kind: 'SHOP' | 'RIDER'; rating: number; comment: string | null; status: 'PUBLISHED' | 'HIDDEN'; version: number; synthetic: boolean; createdAt: string; reports: { reasonCode: string; note?: string | null }[]; appeal: Appeal };
+export const reportReasons: Record<string, string>;
+export const reviewKinds: Record<string, string>;
+export const reviewStates: Record<string, { label: string; tone: Tone }>;
+export const appealStates: Record<string, string>;
+export function parseShopReviews(row: unknown): ShopReviews;
+export function parseQueue(page: unknown): QueueItem[];
+export function starsLabel(value: number): string;
+export function starsText(value: number): string;
+export function ratingText(row: { average: number | null; count: number }): string;
+export function monthText(value: string): string;
+export function reasonOf(value: unknown): string;
+export function noteOf(value: unknown): string;
+export function moderationChoices(item: Pick<QueueItem, 'status' | 'appeal'>): { hide: boolean; restore: boolean; decide: boolean };

@@ -289,6 +289,11 @@ void main() {
       final body = jsonDecode(posts.single.body) as Json;
       expect(body['consent'], true);
       expect((body['branches'] as List).length, 2);
+      expect(
+        body['substitutionPreference'],
+        'CONTACT_ME',
+        reason: 'asking first is the default',
+      );
       expect(find.text('طلبك وصل للمحلات'), findsOneWidget);
       expect(find.textContaining('من غير فلوس حقيقية'), findsOneWidget);
       expect(find.text('تأكيد الطلب التجريبي'), findsNothing);
@@ -361,6 +366,31 @@ void main() {
       expect(orders.single['promotionCode'], 'SAVE-5');
       expect(find.text('طلبك وصل للمحلات'), findsOneWidget);
       expect(find.textContaining('9.02'), findsOneWidget);
+      await t.pumpWidget(const SizedBox());
+    },
+  );
+  testWidgets(
+    'the missing-item choice clears consent and is sent with the order',
+    (t) async {
+      final quote = quoteOf(), posts = <Json>[];
+      final api = await apiFor(quote, (r) async {
+        final body = jsonDecode(r.body) as Json;
+        posts.add(body);
+        return reply(receiptOf(body, quote), 201);
+      });
+      addTearDown(api.close);
+      await open(t, api, quote);
+      await agree(t);
+      final choice = find.text('شيل الناقص من الطلب');
+      await t.ensureVisible(choice);
+      await t.tap(choice);
+      await t.pumpAndSettle();
+      expect(
+        t.widget<CheckboxListTile>(find.byType(CheckboxListTile)).value,
+        isFalse,
+      );
+      await submit(t);
+      expect(posts.single['substitutionPreference'], 'REMOVE_MISSING');
       await t.pumpWidget(const SizedBox());
     },
   );
@@ -555,6 +585,13 @@ void main() {
       expect(find.textContaining('14.02'), findsNothing);
       expect(find.text('طلبك وصل للمحلات'), findsNothing);
       expect(newPosts, 0);
+      // The new screen starts at the top; the consent box is built only once scrolled to.
+      await t.scrollUntilVisible(
+        find.byType(CheckboxListTile),
+        300,
+        maxScrolls: 100,
+        scrollable: page,
+      );
       expect(
         t.widget<CheckboxListTile>(find.byType(CheckboxListTile)).value,
         isFalse,

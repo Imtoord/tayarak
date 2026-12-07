@@ -3,6 +3,8 @@ library;
 
 import 'package:material_ui/material_ui.dart';
 
+import 'substitutions_screen.dart';
+import 'slot_picker.dart';
 import 'tayarak_api.dart';
 import 'ui.dart';
 
@@ -143,6 +145,8 @@ class _RiderLiveScreenState extends State<RiderLiveScreen> with _LiveWork {
               ],
             ),
             if (s.address.isNotEmpty) Text(s.address),
+            // The lines to pick up, after any missing item or replacement (F10.9).
+            if (s.lines.isNotEmpty) OrderLinesList(lines: s.lines),
             Text('قيمة البضاعة ${egp(s.goodsPiasters)}'),
             if (paid == null && s.status == 'READY' && !cancelling)
               FilledButton(
@@ -321,6 +325,26 @@ class _CustomerLiveOrdersScreenState extends State<CustomerLiveOrdersScreen>
     if (mounted) setState(() => orders = rows);
   });
 
+  /// Moves a scheduled order to another free slot, before a shop accepts it or its preparation starts.
+  Future<void> reschedule(LiveCustomerOrder o) async {
+    final chosen = await showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      builder: (context) => _RescheduleSheet(api: widget.api, order: o),
+    );
+    if (chosen == null) return;
+    await work(() async {
+      await widget.api.reschedule(
+        o.id,
+        scheduledFor: chosen,
+        expectedVersion: o.version,
+        key: keyFor('reschedule:${o.id}:$chosen'),
+      );
+      done('reschedule:${o.id}:$chosen');
+    });
+    await load();
+  }
+
   Widget card(LiveCustomerOrder o) {
     final pickedUp = o.shops.any((s) => s.status == 'PICKED_UP');
     final open = ![
@@ -347,9 +371,60 @@ class _CustomerLiveOrdersScreenState extends State<CustomerLiveOrdersScreen>
               ],
             ),
             Text('منها توصيل ${egp(o.feePiasters)}'),
-            for (final s in o.shops)
+            if (o.isScheduled)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 4),
+                child: Row(
+                  children: [
+                    const Icon(Icons.schedule, size: 18),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Text(
+                        scheduledLabel(o.scheduledDay!, o.scheduledTime!),
+                        style: const TextStyle(fontWeight: FontWeight.w700),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            if (o.scheduleIssue == 'STOCK_UNAVAILABLE')
+              const Notice(
+                'منتج في طلبك خلص قبل الميعاد، فالطلب واقف. خدمة العملاء هتكلمك، وتقدر تلغيه.',
+                tone: Tone.warning,
+              ),
+            for (final s in o.shops) ...[
               Text(
                 '${s.name}: ${egp(s.goodsPiasters)} • ${liveShopStatusLabels[s.status] ?? s.status}',
+              ),
+              if (s.lines.isNotEmpty) OrderLinesList(lines: s.lines),
+            ],
+            for (final change in o.waiting)
+              SubstitutionCard(
+                change: change,
+                newTotalPiasters: o.toPayPiasters + change.differencePiasters,
+                busy: busy,
+                onAnswer: (approve) async {
+                  final action = 'substitution:${change.id}:$approve';
+                  await work(() async {
+                    await widget.api.decideSubstitution(
+                      change,
+                      approve: approve,
+                      key: keyFor(action),
+                    );
+                    done(action);
+                  });
+                  await load();
+                },
+              ),
+            for (final change in o.substitutions.where((c) => !c.needsCustomer))
+              Text(
+                '${change.kind == 'REPLACE' ? '${change.oldName} ← ${change.newName}' : '${change.oldName}: ناقص ${change.missingQty}'} • ${substitutionStatusLabels[change.status]}',
+                style: const TextStyle(color: tayarakMuted),
+              ),
+            if (open && o.canReschedule)
+              TextButton(
+                onPressed: busy ? null : () => reschedule(o),
+                child: const Text('غيّر الميعاد'),
               ),
             if (open && !pickedUp)
               TextButton(
@@ -456,7 +531,12 @@ class _LiveCheckoutScreenState extends State<LiveCheckoutScreen>
   List<CustomerAddress>? places;
   CustomerAddress? place;
   String vehicle = liveVehicles.keys.first;
+  String preference = 'CONTACT_ME';
   LiveQuote? quote;
+
+  /// Scheduled orders (F10.7): "pick a time" chosen, and the slot.
+  bool later = false;
+  String? slot;
 
   @override
   void initState() {
@@ -484,12 +564,15 @@ class _LiveCheckoutScreenState extends State<LiveCheckoutScreen>
   });
 
   Future<void> order() => work(() async {
+    final action = 'order:${quote!.id}:${slot ?? 'now'}:$preference';
     final id = await widget.api.liveCheckout(
       cartVersion: widget.cart.version,
       quoteId: quote!.id,
-      key: keyFor('order:${quote!.id}'),
+      scheduledFor: later ? slot : null,
+      key: keyFor(action),
+      substitutionPreference: preference,
     );
-    done('order:${quote!.id}');
+    done(action);
     if (mounted) Navigator.pop(context, id);
   });
 
@@ -552,13 +635,100 @@ class _LiveCheckoutScreenState extends State<LiveCheckoutScreen>
               'هتدفع عند الاستلام ${egp(quote!.totalPiasters)}',
               style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 18),
             ),
+            SubstitutionPreferencePicker(
+              value: preference,
+              enabled: !busy,
+              onChanged: (v) => setState(() => preference = v),
+            ),
+            const SizedBox(height: 12),
+            DeliveryTimeChoice(
+              enabled: !busy,
+              load: widget.api.cartSlots,
+              onChanged: (choice) => setState(() {
+                later = choice.later;
+                slot = choice.slot;
+              }),
+            ),
+            const SizedBox(height: 12),
             FilledButton(
-              onPressed: busy ? null : order,
-              child: const Text('أكّد الطلب'),
+              onPressed: busy || (later && slot == null) ? null : order,
+              child: Text(later ? 'أكّد الطلب في الميعاد ده' : 'أكّد الطلب'),
             ),
           ],
         ],
       ],
+    ),
+  );
+}
+
+class _RescheduleSheet extends StatefulWidget {
+  const _RescheduleSheet({required this.api, required this.order});
+  final TayarakApi api;
+  final LiveCustomerOrder order;
+  @override
+  State<_RescheduleSheet> createState() => _RescheduleSheetState();
+}
+
+class _RescheduleSheetState extends State<_RescheduleSheet> {
+  SlotList? list;
+  String? selected, error;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.api
+        .orderSlots(widget.order.id)
+        .then((value) {
+          if (mounted) setState(() => list = value);
+        })
+        .catchError((Object e) {
+          if (mounted) {
+            setState(
+              () => error = e is ApiException
+                  ? e.message
+                  : 'حصلت مشكلة. جرّب تاني.',
+            );
+          }
+        });
+  }
+
+  @override
+  Widget build(BuildContext context) => SafeArea(
+    child: Padding(
+      padding: const EdgeInsets.all(16),
+      child: SingleChildScrollView(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const Text(
+              'اختار ميعاد تاني',
+              style: TextStyle(fontWeight: FontWeight.w900, fontSize: 18),
+            ),
+            if (error != null) Notice(error!),
+            if (list == null && error == null)
+              const LinearProgressIndicator(semanticsLabel: 'بنجيب المواعيد'),
+            if (list != null && !list!.enabled)
+              const Notice('تغيير الميعاد مش متاح دلوقتي.', tone: Tone.info),
+            if (list != null && list!.enabled)
+              SlotPicker(
+                slots: list!.slots,
+                selected: selected,
+                onChanged: (slot) => setState(() => selected = slot.startsAt),
+              ),
+            const SizedBox(height: 12),
+            FilledButton(
+              onPressed: selected == null
+                  ? null
+                  : () => Navigator.pop(context, selected),
+              child: const Text('غيّر للميعاد ده'),
+            ),
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('رجوع'),
+            ),
+          ],
+        ),
+      ),
     ),
   );
 }

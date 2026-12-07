@@ -1,0 +1,17 @@
+export type HoursRow = { weekday: number; openMinute: number; closeMinute: number };
+export type ClosureRow = { id: string; startsAt: string; endsAt: string; reason: string };
+export type HoursView = { branchId: string; version: number; timeZone: string; intervals: HoursRow[]; closures: ClosureRow[]; openNow: boolean; closedBecause: 'MANUAL' | 'CLOSURE' | 'HOURS' | null; nextOpensAt: string | null; nextClosesAt: string | null };
+export type EditorRow = { open: string; close: string };
+export type ScheduleForm = Record<number, EditorRow[]>;
+export const weekdayNames: string[];
+export const weekdayOrder: number[];
+export const maxPerDay: number;
+export function minutesOf(value: unknown, name?: string): number;
+export function timeOf(minutes: number): string;
+export function scheduleBody(form: ScheduleForm, expectedVersion: number): { expectedVersion: number; intervals: HoursRow[] };
+export function scheduleForm(intervals: HoursRow[]): ScheduleForm;
+export function cairoIso(value: unknown, name?: string): string;
+export function cairoText(iso: string): string;
+export function closureBody(form: { startsAt: string; endsAt: string; reason: string }, now?: Date): { startsAt: string; endsAt: string; reason: string };
+export function parseHours(view: unknown): HoursView;
+export function openLine(view: HoursView): string;

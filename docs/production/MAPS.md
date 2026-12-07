@@ -31,3 +31,23 @@ Public OpenStreetMap tile servers do not allow app traffic, so the tiles are sel
 - Data: ODbL.
 
 **Not verified here:** the tile build and the tile server have not been run, because there is no Docker on the development machine. The first deployment rehearsal should build the tiles and look at a map.
+
+## Service-area boundary (F4, F13.8)
+
+A region may carry a boundary: a GeoJSON `Polygon` or `MultiPolygon` (longitude, latitude order). **The real launch boundary is owner decision D3. It is not in the code, the migrations or the seeds, and tests use synthetic squares.** A region without a boundary behaves exactly as before: nothing is refused.
+
+**Load it once D3 is decided** (as a region administrator or a super administrator):
+1. Portal: *المناطق*, the region's *حدود المنطقة* section. Upload or paste the GeoJSON. The page checks it with the same rules as the server and draws the outline (a plain SVG, no tiles) before anything is saved. Give a reason; it is audited.
+2. Or the API: `PUT /api/admin/regions/:id/boundary` with `{ "expectedVersion": <current boundaryVersion>, "boundary": <GeoJSON or a Feature holding it>, "reason": "..." }` and an `Idempotency-Key`. `GET` of the same path returns the boundary, its box and the history. `"boundary": null` removes it.
+3. Rules the server enforces (400 if broken): closed rings of at least 4 positions, longitude -180..180, latitude -90..90, no self-intersection, no touching rings or polygons, holes inside their outer ring, at most 2000 positions and 200,000 characters. A boundary that crosses the antimeridian is refused (Egypt never needs it).
+4. A stale `expectedVersion` gives 409. Every change adds a row to the append-only `RegionBoundaryVersion` table (who, when, why) and an `AuditLog` entry (`REGION_BOUNDARY_SET` or `REGION_BOUNDARY_REMOVED`). The answer says how many active branches now lie outside; they are not moved or closed.
+
+**Edge behaviour:** a point exactly on an edge or vertex is inside; a point inside a hole is outside.
+
+**What is enforced once a region has a boundary:**
+- Branches can only be created inside it (vendor creation and adding a branch: 409).
+- A quote (live and sandbox) and the order that follows refuse a destination outside the cart's region: 409 "This address is outside the delivery area". The order checks again, so a boundary moved after the quote still applies.
+- A customer's saved address (create and update) must be inside some active region's boundary. While any active region has no boundary, nothing is refused. The customer app shows "العنوان ده برّه منطقة التوصيل" and does not save it.
+- `GET /api/catalog/regions/:id/serviceable?lat=&lng=` (customers, 60 a minute) returns only `{ "inside": true|false }`; the polygon is never sent to apps.
+
+**Not verified here:** nothing has been run against a real boundary or real addresses, only synthetic shapes.

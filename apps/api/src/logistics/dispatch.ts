@@ -11,6 +11,7 @@ import { emitDispatchNotices } from './dispatch-notices';
 import { emitOrderNotice } from '../commerce/order-notices';
 import { riderReservedCash, sandboxRiderGoodsPaid } from '../finance/rider-cash';
 import { errorSummary } from '../logger';
+import { activateScheduledOrders } from '../commerce/scheduled';
 import { sweepReferrals } from '../referrals/engine';
 
 const orderInclude = { region: true, vendorOrders: { include: { items: true, branch: { include: { vendor: true } } } }, cancellations: { where: { status: { in: ['REQUESTED','PROCESSING','DISPUTED'] as const } } }, quote: true } satisfies Prisma.OrderInclude;
@@ -131,6 +132,8 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
       if (await tx.dispatchAssignment.count({ where: { orderId, active: true } })) throw new ConflictException('Already assigned; automatic transfers prohibited');
       const existing = await tx.dispatchJob.findUnique({ where: { orderId } });
       if (existing) { await event(tx,existing.id,'MATCH_REQUESTED',user.id,{ reason }); return existing; }
+      // A scheduled order is dispatched from its dispatch start, never early (F10.7).
+      if (target.dispatchAt && target.dispatchAt > new Date()) throw new ConflictException(`Scheduled order: dispatch starts at ${target.dispatchAt.toISOString()}`);
       const created = await tx.dispatchJob.create({ data: { orderId, regionId: order.regionId, reason } });
       await event(tx,created.id,'MATCH_REQUESTED',user.id,{ reason }); return created;
     }) as { id: string };
@@ -305,6 +308,8 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
   private async tickSystem(regionId?: string, patient = false) {
     if (this.ticking) return; this.ticking = true;
     try {
+      // Scheduled orders whose dispatch start has come get their job first, once each (F10.7).
+      try { await activateScheduledOrders(this.db, regionId); } catch (error) { this.logger.warn({ event: 'dispatch.scheduled.failed', ...errorSummary(error) }); }
       const jobs = await this.db.dispatchJob.findMany({ where: { ...(regionId ? { regionId } : {}), state: { in: ['SINGLE','GROUP'] }, offers: { none: { state: 'OFFERED', expiresAt: { gt: new Date() } } } }, take: 100, orderBy: { updatedAt: 'asc' } });
       for (const job of jobs) try { await this.advance(job.id, patient); } catch (error) { const entry = { event: 'dispatch.job.failed', jobId: job.id, ...errorSummary(error) }; if (error instanceof HttpException) this.logger.debug(entry); else this.logger.warn(entry); } /* retryable; nothing assigned. Expected refusals (no rider, no road provider) only at debug */
       const expiredManual = await this.db.dispatchJob.findMany({ where: { ...(regionId ? { regionId } : {}), state: 'ADMIN', offers: { some: { state: 'OFFERED', expiresAt: { lte: new Date() } } } }, take: 100 });

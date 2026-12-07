@@ -81,8 +81,8 @@ export class OrderDiscoveryService {
       select: {
         id: true, orderId: true, branchId: true, status: true, version: true, itemTotalPiasters: true,
         branch: { select: { label: true } },
-        items: { orderBy: { id: 'asc' }, select: { id: true, productNameSnapshot: true, qty: true, unitPricePiasters: true, totalPiasters: true } },
-        order: { select: { createdAt: true, status: true, isSandbox: true, currency: true,
+        items: { orderBy: { id: 'asc' }, select: { id: true, productNameSnapshot: true, qty: true, removedQty: true, unitPricePiasters: true, totalPiasters: true, replacesItemId: true } },
+        order: { select: { createdAt: true, status: true, isSandbox: true, currency: true, scheduledFor: true, dispatchAt: true,
           cancellations: { where: { status: { in: ['REQUESTED', 'PROCESSING', 'DISPUTED'] } }, take: 1, select: { id: true } },
         } },
       },
@@ -91,6 +91,8 @@ export class OrderDiscoveryService {
       // The short number that the Rider and the customer also see. The shop never gets the whole id.
       orderCode: orderId.slice(-6).toUpperCase(), branchLabel: branch.label, createdAt: order.createdAt,
       masterStatus: order.status, isSandbox: order.isSandbox, currency: order.currency, cancellationRequested: order.cancellations.length > 0,
+      // Scheduled orders (F10.7): shown at once, prepared for the slot; the answer clock starts at dispatchAt.
+      scheduledFor: order.scheduledFor, dispatchAt: order.dispatchAt,
     })), query, 'vendor-orders');
   }
 }
