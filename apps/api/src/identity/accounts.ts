@@ -223,6 +223,8 @@ export class AccountService {
       await tx.favorite.deleteMany({ where: { customerId: user.id } });
       await tx.cartItem.deleteMany({ where: { cart: { customerId: user.id } } });
       await tx.userMfa.deleteMany({ where: { userId: user.id } });
+      // Ratings stay, so a shop's average does not change; the words of the person do not.
+      await tx.review.updateMany({ where: { authorId: user.id }, data: { comment: null } });
       await tx.user.update({ where: { id: user.id }, data: { phone: `deleted:${user.id}`, displayName: 'حساب محذوف', passwordHash: scrambled, isActive: false, deletedAt: new Date(), version: { increment: 1 } } });
       await this.audit(tx, user.id, 'ACCOUNT_DELETED');
     });

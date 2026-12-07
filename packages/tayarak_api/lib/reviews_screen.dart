@@ -1,0 +1,379 @@
+/// Ratings: stars for a shop or a Rider after delivery, what a shop looks like to other customers, and a Rider's own average.
+library;
+
+import 'package:material_ui/material_ui.dart';
+
+import 'tayarak_api.dart';
+import 'ui.dart';
+
+/// Five stars that a thumb and a screen reader can both use. Each star says what it means ("3 من 5 نجوم").
+class StarRating extends StatelessWidget {
+  const StarRating({
+    super.key,
+    required this.value,
+    required this.label,
+    this.onChanged,
+  });
+  final int value;
+  final String label;
+  final ValueChanged<int>? onChanged;
+  @override
+  Widget build(BuildContext context) => Semantics(
+    container: true,
+    label: label,
+    child: Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        for (var star = 1; star <= 5; star++)
+          Semantics(
+            button: onChanged != null,
+            selected: star == value,
+            label: '$star من 5 نجوم',
+            excludeSemantics: true,
+            onTap: onChanged == null ? null : () => onChanged!(star),
+            child: InkResponse(
+              onTap: onChanged == null ? null : () => onChanged!(star),
+              radius: 28,
+              child: SizedBox(
+                width: 48,
+                height: 48,
+                child: Icon(
+                  star <= value
+                      ? Icons.star_rounded
+                      : Icons.star_border_rounded,
+                  size: 34,
+                  color: star <= value ? const Color(0xFFB27A00) : tayarakMuted,
+                ),
+              ),
+            ),
+          ),
+      ],
+    ),
+  );
+}
+
+/// "★ ٤٫٥ • ١٢ تقييم" for a shop row. Nothing at all while nobody has rated.
+class RatingLine extends StatelessWidget {
+  const RatingLine(this.rating, {super.key});
+  final RatingSummary? rating;
+  @override
+  Widget build(BuildContext context) {
+    final value = rating;
+    if (value == null || value.count == 0) return const SizedBox.shrink();
+    return Semantics(
+      label: 'تقييم المحل ${value.label}',
+      excludeSemantics: true,
+      child: Text(
+        '★ ${value.label}',
+        style: const TextStyle(
+          color: Color(0xFF7A4B00),
+          fontWeight: FontWeight.w700,
+        ),
+      ),
+    );
+  }
+}
+
+mixin _ReviewWork<T extends StatefulWidget> on State<T> {
+  bool busy = false;
+  String? error;
+  Future<void> work(Future<void> Function() action) async {
+    if (!mounted || busy) return;
+    setState(() {
+      busy = true;
+      error = null;
+    });
+    try {
+      await action();
+    } on ApiException catch (e) {
+      if (mounted) setState(() => error = e.message);
+    } catch (_) {
+      if (mounted) setState(() => error = 'حصلت مشكلة. جرّب تاني.');
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  List<Widget> notices() => [
+    if (busy) const LinearProgressIndicator(semanticsLabel: 'جاري التحديث'),
+    if (error != null) Notice(error!),
+  ];
+}
+
+/// "قيّم الطلب": one card for each shop of the delivered order and one for the Rider.
+class ReviewOrderScreen extends StatefulWidget {
+  const ReviewOrderScreen({
+    super.key,
+    required this.api,
+    required this.orderId,
+  });
+  final TayarakApi api;
+  final String orderId;
+  @override
+  State<ReviewOrderScreen> createState() => _ReviewOrderScreenState();
+}
+
+class _ReviewOrderScreenState extends State<ReviewOrderScreen>
+    with _ReviewWork {
+  OrderReviews? reviews;
+  String? saved;
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => load());
+  }
+
+  Future<void> load() => work(() async {
+    final result = await widget.api.orderReviews(widget.orderId);
+    if (mounted) setState(() => reviews = result);
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final value = reviews;
+    return Scaffold(
+      appBar: AppBar(title: const Text('قيّم الطلب')),
+      body: PageBody(
+        onRefresh: load,
+        children: [
+          ...notices(),
+          if (saved != null) Notice(saved!, tone: Tone.success),
+          if (value != null && !value.open)
+            const Notice('التقييم مش متاح للطلب ده دلوقتي.', tone: Tone.info),
+          if (value != null && value.items.isEmpty && !busy)
+            const EmptyState(
+              icon: Icons.star_border_rounded,
+              title: 'مفيش حاجة تتقيّم',
+              message: 'التقييم بيفتح بعد ما الطلب يتسلم.',
+            ),
+          for (final target in value?.items ?? <ReviewTarget>[])
+            _TargetCard(
+              key: ValueKey(
+                '${target.kind}:${target.subjectId}:${target.version}',
+              ),
+              api: widget.api,
+              orderId: widget.orderId,
+              target: target,
+              open: value!.open,
+              onSaved: (message) async {
+                setState(() => saved = message);
+                await load();
+              },
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _TargetCard extends StatefulWidget {
+  const _TargetCard({
+    super.key,
+    required this.api,
+    required this.orderId,
+    required this.target,
+    required this.open,
+    required this.onSaved,
+  });
+  final TayarakApi api;
+  final String orderId;
+  final ReviewTarget target;
+  final bool open;
+  final Future<void> Function(String) onSaved;
+  @override
+  State<_TargetCard> createState() => _TargetCardState();
+}
+
+class _TargetCardState extends State<_TargetCard> with _ReviewWork {
+  late int stars = widget.target.rating ?? 0;
+  late final comment = TextEditingController(text: widget.target.comment ?? '');
+  // An unknown result keeps its key and its words, so a second tap never writes twice.
+  String? key, sent;
+  @override
+  void dispose() {
+    comment.dispose();
+    super.dispose();
+  }
+
+  Future<void> submit() => work(() async {
+    final words = comment.text.trim(), body = '$stars|$words';
+    if (body != sent) key = null;
+    sent = body;
+    await widget.api.rate(
+      widget.orderId,
+      widget.target,
+      stars,
+      words,
+      key ??= mutationKey(),
+    );
+    if (mounted) await widget.onSaved('التقييم اتسجل. شكرًا ليك.');
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final target = widget.target, editable = widget.open && target.canReview;
+    final title = target.isRider ? 'المندوب' : target.name;
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              title,
+              style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
+            ),
+            const SizedBox(height: 4),
+            StarRating(
+              value: stars,
+              label: 'تقييم $title: ${stars == 0 ? 'لسه' : '$stars من 5'}',
+              onChanged: editable && !busy
+                  ? (value) => setState(() => stars = value)
+                  : null,
+            ),
+            if (editable)
+              TextField(
+                controller: comment,
+                maxLength: 500,
+                maxLines: 3,
+                decoration: InputDecoration(
+                  labelText: 'تعليق (اختياري) على $title',
+                ),
+              )
+            else if ((target.comment ?? '').isNotEmpty)
+              Text(target.comment!),
+            if (target.rating != null && !target.canReview)
+              const Text(
+                'اتسجل. التقييم بيتعدّل مرة واحدة بس.',
+                style: TextStyle(color: tayarakMuted),
+              ),
+            ...notices(),
+            if (editable)
+              FilledButton(
+                onPressed: busy || stars == 0 ? null : submit,
+                child: Text(
+                  target.rating == null ? 'ابعت التقييم' : 'عدّل التقييم',
+                ),
+              ),
+            if (editable && target.rating != null)
+              const Text(
+                'تقدر تعدّل مرة واحدة بس.',
+                style: TextStyle(color: tayarakMuted),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// What other customers wrote about a shop: stars, words and the month, never who wrote it.
+class ShopReviewsScreen extends StatefulWidget {
+  const ShopReviewsScreen({
+    super.key,
+    required this.api,
+    required this.branchId,
+    required this.title,
+  });
+  final TayarakApi api;
+  final String branchId, title;
+  @override
+  State<ShopReviewsScreen> createState() => _ShopReviewsScreenState();
+}
+
+class _ShopReviewsScreenState extends State<ShopReviewsScreen>
+    with _ReviewWork {
+  ShopReviews? data;
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => load());
+  }
+
+  Future<void> load() => work(() async {
+    final result = await widget.api.shopReviews(widget.branchId);
+    if (mounted) setState(() => data = result);
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final value = data;
+    return Scaffold(
+      appBar: AppBar(title: Text('تقييمات ${widget.title}')),
+      body: PageBody(
+        onRefresh: load,
+        children: [
+          ...notices(),
+          if (value != null) ...[
+            Text(
+              value.summary.label,
+              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+            ),
+            if (value.recent.isEmpty && !busy)
+              const EmptyState(
+                icon: Icons.rate_review_outlined,
+                title: 'لسه مفيش تعليقات',
+              ),
+            for (final line in value.recent)
+              Card(
+                child: ListTile(
+                  title: StarRating(
+                    value: line.rating,
+                    label: 'تقييم ${line.rating} من 5',
+                  ),
+                  subtitle: Text(line.comment),
+                  trailing: Text(line.month),
+                ),
+              ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+/// A Rider's own average, on the home screen. It is private to the Rider.
+class RiderRatingTile extends StatefulWidget {
+  const RiderRatingTile({super.key, required this.api});
+  final TayarakApi api;
+  @override
+  State<RiderRatingTile> createState() => _RiderRatingTileState();
+}
+
+class _RiderRatingTileState extends State<RiderRatingTile> {
+  RatingSummary? rating;
+  @override
+  void initState() {
+    super.initState();
+    () async {
+      try {
+        final value = await widget.api.myRating();
+        if (mounted) setState(() => rating = value);
+      } catch (_) {
+        // The rating is a courtesy; the work screen never waits for it.
+      }
+    }();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final value = rating;
+    if (value == null) return const SizedBox.shrink();
+    return Semantics(
+      container: true,
+      label: 'تقييمك عند العملاء: ${value.label}',
+      excludeSemantics: true,
+      child: Card(
+        child: ListTile(
+          leading: const Icon(Icons.star_rounded, color: Color(0xFFB27A00)),
+          title: const Text('تقييمك'),
+          subtitle: Text(
+            value.count == 0
+                ? 'لسه مفيش تقييمات. بتظهر بعد ما العملاء يقيّموا.'
+                : value.label,
+          ),
+        ),
+      ),
+    );
+  }
+}

@@ -15,6 +15,7 @@ part 'returns.dart';
 part 'settlements.dart';
 part 'support.dart';
 part 'live.dart';
+part 'reviews.dart';
 
 typedef Json = Map<String, dynamic>;
 
@@ -107,8 +108,12 @@ class Branch {
     : id = text(value['id']),
       label = text(value['label']),
       vendorName = text(jsonObject(value['vendor'])['name']),
-      category = text(jsonObject(value['vendor'])['category']);
+      category = text(jsonObject(value['vendor'])['category']),
+      rating = value['rating'] == null
+          ? null
+          : RatingSummary.fromJson(jsonObject(value['rating']));
   final String id, label, vendorName, category;
+  final RatingSummary? rating;
 }
 
 class Product {

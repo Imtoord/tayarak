@@ -141,6 +141,7 @@ model Region {
   orders Order[]
   tariffs PricingRule[]
   supportTickets SupportTicket[]
+  reviews Review[]
   members RegionMembership[]
   carts Cart[]
   vehiclePolicies VehiclePolicy[]
@@ -186,6 +187,11 @@ model User {
   supportOpened SupportTicket[] @relation("SupportOpener")
   supportAssigned SupportTicket[] @relation("SupportAssignee")
   supportMessages SupportMessage[]
+  reviewsWritten Review[] @relation("ReviewAuthor")
+  reviewReports ReviewReport[] @relation("ReviewReporter")
+  reviewEvents ReviewModerationEvent[] @relation("ReviewModerator")
+  reviewAppeals ReviewAppeal[] @relation("ReviewAppellant")
+  reviewDecisions ReviewAppeal[] @relation("ReviewDecider")
   addresses CustomerAddress[]
   favorites Favorite[]
   fundingClaims SandboxFundingClaim[] @relation("ClaimSubmitter")
@@ -484,6 +490,7 @@ model Order {
   chatReports ChatReport[]
   chatNotices ChatNotice[]
   supportTickets SupportTicket[]
+  reviews Review[]
   createdAt DateTime @default(now()) @db.Timestamptz(3)
   updatedAt DateTime @updatedAt @db.Timestamptz(3)
   @@index([regionId, createdAt, id])
@@ -1684,4 +1691,96 @@ model ClientErrorReport {
   createdAt DateTime @default(now()) @db.Timestamptz(3)
   @@index([createdAt])
   @@index([app, createdAt])
+}
+
+enum ReviewSubjectKind {
+  SHOP
+  RIDER
+}
+
+enum ReviewStatus {
+  PUBLISHED
+  HIDDEN
+}
+
+enum ReviewModerationAction {
+  HIDE
+  RESTORE
+  APPEAL_DECIDED
+}
+
+enum ReviewAppealStatus {
+  OPEN
+  DECIDED
+}
+
+/// One customer's rating of one shop (subjectId = VendorBranch.id) or of the delivering rider (subjectId = Rider.id) for one delivered order.
+model Review {
+  id String @id @default(cuid())
+  orderId String
+  order Order @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  regionId String
+  region Region @relation(fields: [regionId], references: [id], onDelete: Restrict)
+  kind ReviewSubjectKind
+  subjectId String
+  authorId String
+  author User @relation("ReviewAuthor", fields: [authorId], references: [id], onDelete: Restrict)
+  rating Int
+  comment String?
+  status ReviewStatus @default(PUBLISHED)
+  isSandbox Boolean @default(false)
+  edited Boolean @default(false)
+  version Int @default(0)
+  reports ReviewReport[]
+  events ReviewModerationEvent[]
+  appeal ReviewAppeal?
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+  @@unique([orderId, kind, subjectId])
+  @@index([kind, subjectId, status, isSandbox])
+  @@index([regionId, status])
+  @@index([authorId])
+}
+
+model ReviewReport {
+  id String @id @default(cuid())
+  reviewId String
+  review Review @relation(fields: [reviewId], references: [id], onDelete: Restrict)
+  reporterId String
+  reporter User @relation("ReviewReporter", fields: [reporterId], references: [id], onDelete: Restrict)
+  reasonCode String
+  note String?
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  @@unique([reviewId, reporterId])
+}
+
+/// Append-only: who hid, restored or decided what, and why.
+model ReviewModerationEvent {
+  id String @id @default(cuid())
+  reviewId String
+  review Review @relation(fields: [reviewId], references: [id], onDelete: Restrict)
+  actorId String
+  actor User @relation("ReviewModerator", fields: [actorId], references: [id], onDelete: Restrict)
+  action ReviewModerationAction
+  outcome String?
+  reason String
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  @@index([reviewId, createdAt])
+}
+
+model ReviewAppeal {
+  id String @id @default(cuid())
+  reviewId String @unique
+  review Review @relation(fields: [reviewId], references: [id], onDelete: Restrict)
+  appellantId String
+  appellant User @relation("ReviewAppellant", fields: [appellantId], references: [id], onDelete: Restrict)
+  note String
+  status ReviewAppealStatus @default(OPEN)
+  outcome String?
+  decidedById String?
+  decidedBy User? @relation("ReviewDecider", fields: [decidedById], references: [id], onDelete: Restrict)
+  decisionReason String?
+  decidedAt DateTime? @db.Timestamptz(3)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  @@index([status, createdAt])
 }
