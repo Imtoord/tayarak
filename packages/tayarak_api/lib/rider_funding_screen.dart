@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'l10n.dart';
 import 'tayarak_api.dart';
 import 'funding_money.dart';
+import 'ui.dart' show serverMoment;
 
 class _RiderCommand {
   _RiderCommand(
@@ -322,7 +323,10 @@ class _RiderFundingScreenState extends State<RiderFundingScreen> {
                       Text(states[row['state']] ?? tr('حدّث الحالة')),
                       Text(
                         tr('القاهرة: {time}', {
-                          'time': text(row['createdAtCairo']),
+                          'time': serverMoment(
+                            row['createdAt'],
+                            text(row['createdAtCairo']),
+                          ),
                         }),
                       ),
                       if (row['acknowledgedByPayee'] == true)

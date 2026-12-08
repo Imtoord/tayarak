@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'l10n.dart';
 import 'tayarak_api.dart';
+import 'ui.dart' show serverMoment;
 
 /// A conversation about one order. It refreshes only while it is open and in
 /// front, and keeps no drafts.
@@ -344,7 +345,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                       child: Text(tr('الإبلاغ عن الرسالة')),
                     ),
                   Text(
-                    text(row['createdAtCairo']),
+                    serverMoment(row['createdAt'], text(row['createdAtCairo'])),
                     style: const TextStyle(fontSize: 11),
                   ),
                 ],

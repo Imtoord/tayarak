@@ -106,6 +106,23 @@ void main() {
     expect(egp(1250), contains('ج.م'));
   });
 
+  test('times from the server are written in the app language, not the server label', () {
+    const label = '٧/١٢/٢٠٢٦ ١٠:٠٠ ص';
+    expect(
+      serverMoment('2026-12-07T08:00:00.000Z', label),
+      '7 December 2026, 10:00 AM',
+    );
+    // Without a readable instant the server's own label is all there is.
+    expect(serverMoment(null, label), label);
+    expect(serverMoment('not a time', label), label);
+    appLanguage.value = AppLanguage.ar;
+    expect(
+      serverMoment('2026-12-07T08:00:00.000Z', label),
+      cairoMoment(DateTime.utc(2026, 12, 7, 8)),
+    );
+    expect(cairoMoment(DateTime.utc(2026, 12, 7, 8)), isNot(contains('٧')));
+  });
+
   testWidgets('sign in card', (tester) async {
     tall(tester);
     final api = TayarakApi(

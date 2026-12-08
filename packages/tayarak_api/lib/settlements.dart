@@ -87,7 +87,7 @@ class SettlementLine {
       money = RiderEarnings.fromJson(v),
       vendors = integer(v['vendorCount']),
       commissionBps = integer(v['commissionBps']),
-      cairo = text(v['deliveredAtCairo']);
+      cairo = serverMoment(v['deliveredAt'], text(v['deliveredAtCairo']));
   final String id, cairo;
   final RiderEarnings money;
   final int vendors, commissionBps;
@@ -104,7 +104,7 @@ class SettlementEvent {
           ? null
           : _settlementKnown(v['reason'], settlementReasonLabels),
       note = v['note'] is String ? v['note'] as String : null,
-      cairo = text(v['occurredAtCairo']);
+      cairo = serverMoment(v['occurredAt'], text(v['occurredAtCairo']));
   final int version;
   final String kind, cairo;
   final int? amount;

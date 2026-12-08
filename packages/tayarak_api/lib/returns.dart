@@ -75,7 +75,7 @@ class ReturnEvent {
           : _returnKnown(v['reason'], returnReasonLabels),
       note = v['note'] is String ? v['note'] as String : null,
       byMe = v['byMe'] == true,
-      cairo = text(v['occurredAtCairo']);
+      cairo = serverMoment(v['occurredAt'], text(v['occurredAtCairo']));
   final int version;
   final String kind, state, cairo;
   final String? reason, note;

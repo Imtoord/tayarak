@@ -46,7 +46,7 @@ class DeliveryTarget {
     }
     phase = v['phase'] as String;
     recordedAt = _custodyTime(v['recordedAt']);
-    cairo = _custodyLabel(v['recordedAtCairo']);
+    cairo = serverMoment(v['recordedAt'], _custodyLabel(v['recordedAtCairo']));
   }
   late final String orderId, phase, cairo;
   late final int vendorCount;
@@ -148,7 +148,7 @@ class DeliveryStatementEvent {
     id = _custodyId(v['id']);
     version = integer(v['version']);
     occurredAt = _custodyTime(v['occurredAt']);
-    cairo = _custodyLabel(v['occurredAtCairo']);
+    cairo = serverMoment(v['occurredAt'], _custodyLabel(v['occurredAtCairo']));
     authoredByMe = _custodyBool(v['authoredByMe']);
     if (authoredByMe !=
         (expectedVersion == 1 ? role == 'RIDER' : role == 'CUSTOMER')) {
@@ -244,7 +244,7 @@ class DeliveryCompletionReceipt {
     acknowledgementId = _custodyId(v['acknowledgementId']);
     if (id == acknowledgementId) _badDelivery();
     occurredAt = _custodyTime(v['occurredAt']);
-    cairo = _custodyLabel(v['occurredAtCairo']);
+    cairo = serverMoment(v['occurredAt'], _custodyLabel(v['occurredAtCairo']));
     authoredByMe = _custodyBool(v['authoredByMe']);
     if (authoredByMe != (role == 'CUSTOMER')) _badDelivery();
   }

@@ -154,6 +154,14 @@ String cairoMoment(DateTime instant) {
   });
 }
 
+/// A time the API sends twice: the instant ([raw], ISO 8601) and a label it wrote itself in Cairo time (in Arabic,
+/// with Arabic-Indic digits). The app writes the instant in its own language and digits; the server's [label] is
+/// kept only when the instant is missing or unreadable.
+String serverMoment(Object? raw, String label) {
+  final at = raw is String ? DateTime.tryParse(raw) : null;
+  return at == null ? label : cairoMoment(at);
+}
+
 enum Tone { neutral, info, success, warning, danger }
 
 class StatusChip extends StatelessWidget {

@@ -87,6 +87,7 @@ The shared screens are checked in `packages/tayarak_api/test/tour_test.dart` (sl
 | UI-04 | Customer tracking timeline | The same joined-names problem for the shops still to collect from | New `joinNames()` / `isolate()` in `l10n.dart`: each name inside a first-strong isolate (U+2068…U+2069) | `l10n_test.dart`, `tracking_test.dart` |
 | UI-05 | Rider performance, ratings, delivery counts | Arabic-Indic digits (١٢, ٩٠٪, ٤٫٥) on the same screens as Western-digit dates and amounts ("من 4 يناير 2026" beside "١٢") | One numeral system in the apps: Western digits, as every amount, date and time already used. `arabicDigits()` removed. Typing Arabic-Indic digits in phone and amount fields is still accepted | `rider_performance_test.dart`, `reviews_test.dart`, `delivery_screen_test.dart` |
 | UI-06 | Customer live order, a decided substitution | The text "ناقص" was written in the code without `tr()`, so it appeared in Arabic in the English app. The arrow "←" pointed backwards in English | `tr('{name}: ناقص {qty}')`, which reads "Bread: 2 missing" in English; the arrow is → in English. The shop and product names are isolated | `l10n_b_screens_test.dart` |
+| UI-07 | Every time the API sends ready-written, in both apps: returns, settlements, custody, receipts, delivery history, chat, funding claims | These labels are written by the server with `ar-EG`, in Arabic with Arabic-Indic digits, so they stayed Arabic in the English app. They also did not match the app's own times (`cairoMoment`) | New `serverMoment()` in `ui.dart`: the app writes the instant the API sends with each label (`occurredAt`, `createdAt`, …) in its own language and digits; the server's label is used only when no instant is readable. The API and the Arabic-only portal are unchanged | `l10n_b_screens_test.dart` (15 call sites) |
 
 **Checked and found correct:**
 - "Hi" followed by an Arabic name in English.
@@ -109,7 +110,6 @@ The shared screens are checked in `packages/tayarak_api/test/tour_test.dart` (sl
 ## Not covered yet (next slices)
 
 - **Shared-package screens:** slice 2 added 8. Still outside the tour: shop reviews, settlements, notifications, chat, the Rider custody and funding screens, and the substitution and live checkout screens.
-- **Server-made dates (open, UI-07):** the sandbox chat, custody and funding answers carry `…AtCairo` texts made with `Intl.DateTimeFormat('ar-EG')`. These texts are in Arabic-Indic digits, and stay Arabic in the English app. The fix is in the API: send the instant and let the app format it, as tracking already does.
   - Each has its own widget tests, including English (`l10n_b_screens_test.dart`).
   - None is in the tour or has pictures yet.
 - **The portal (Next.js):** no browser screenshots in this slice. Its existing tests cover logic, not rendering.

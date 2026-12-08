@@ -4,6 +4,7 @@ import 'tayarak_api.dart';
 
 import 'funding_money.dart';
 import 'l10n.dart';
+import 'ui.dart' show serverMoment;
 export 'funding_money.dart' show parseFundingEgp;
 
 class _Command {
@@ -367,7 +368,10 @@ class _CustomerFundingScreenState extends State<CustomerFundingScreen> {
                           Text(states[row['state']] ?? tr('حدّث الحالة')),
                           Text(
                             tr('القاهرة: {time}', {
-                              'time': text(row['createdAtCairo']),
+                              'time': serverMoment(
+                                row['createdAt'],
+                                text(row['createdAtCairo']),
+                              ),
                             }),
                           ),
                           if (row['canWithdraw'] == true &&
