@@ -6,6 +6,22 @@ The status words are the ones in FEATURE_MATRIX.md:
 - "locally verified" is never "CI verified";
 - nothing is production ready or deployed.
 
+## 2026-12-08 — UI review, fourth slice (V4 phase 8), branch `claude/v4-ui-review-4`
+
+**Before this:** #150 was merged after its full local CI; `main` = 0de67ba.
+
+**Added:**
+- Shop reviews, notifications and Rider settlements are now in `packages/tayarak_api/test/tour_test.dart`. Each is checked in Arabic and English.
+- 6 more pictures, which makes 26 screens in all.
+
+**Fixed, UI-08:** on the shop reviews screen, the read-only stars beside each comment overflowed by 19 px at wide text, because each star had a 48 × 48 tap box. Shown stars are now small; stars that can be tapped stay 48 × 48.
+
+**Checked, not a problem:** the "اتقرا" chip and the disabled "افتح" button, at full size.
+
+**Checks that ran:**
+- tayarak_api: 217/217.
+- Full local CI: see the PR.
+
 ## 2026-12-08 — UI review, third slice: times from the server (V4 phase 8, UI-07), branch `claude/v4-ui-dates`
 
 **Before this:** #149 was merged after its full local CI; `main` = aad4c1b.

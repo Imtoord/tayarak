@@ -9,14 +9,18 @@ import 'package:material_ui/material_ui.dart';
 import 'package:tayarak_api/favorites_screen.dart';
 import 'package:tayarak_api/l10n.dart';
 import 'package:tayarak_api/live_screen.dart';
+import 'package:tayarak_api/notifications_screen.dart';
 import 'package:tayarak_api/referral_screen.dart';
 import 'package:tayarak_api/returns_screen.dart';
+import 'package:tayarak_api/reviews_screen.dart';
 import 'package:tayarak_api/rider_performance_screen.dart';
+import 'package:tayarak_api/settlements_screen.dart';
 import 'package:tayarak_api/tayarak_api.dart';
 import 'package:tayarak_api/tracking_screen.dart';
 
 import 'returns_test.dart' show page, row;
 import 'rider_performance_test.dart' show figures;
+import 'settlements_test.dart' as settlements;
 import 'tour.dart';
 import 'tracking_test.dart' as tracking;
 
@@ -130,6 +134,53 @@ Future<http.Response> _answer(http.Request request) async {
   if (path.endsWith('/tracking')) return _json(tracking.answer());
   if (path.endsWith('rider/performance')) return _json(figures());
   if (path.endsWith('return-cases')) return _json(page([row()]));
+  if (path.endsWith('rider/settlements/current')) {
+    return _json(settlements.accrual());
+  }
+  if (path.contains('rider/settlements')) {
+    return _json({
+      ...settlements.markers,
+      'items': [settlements.statement()],
+      'nextBefore': null,
+    });
+  }
+  if (path.endsWith('/reviews')) {
+    return _json({
+      'average': 4.5,
+      'count': 12,
+      'recent': [
+        {
+          'rating': 5,
+          'comment': 'العيش كان سخن ووصل بسرعة، والمندوب كان محترم جدًا',
+          'month': '2026-11',
+        },
+        {'rating': 3, 'comment': 'كويس', 'month': '2026-10'},
+      ],
+    });
+  }
+  if (path.endsWith('notifications')) {
+    return _json({
+      'items': [
+        {
+          'id': 'n1',
+          'kind': 'CHAT_MESSAGE',
+          'title': 'رسالة جديدة من $_shop عن طلبك',
+          'orderId': 'order-1',
+          'channel': 'shop',
+          'read': false,
+        },
+        {
+          'id': 'n2',
+          'kind': 'ORDER_STATUS',
+          'title': 'طلبك اتسلّم للمندوب',
+          'orderId': 'order-1',
+          'read': true,
+        },
+      ],
+      'nextBefore': null,
+      'unreadOnPage': 1,
+    });
+  }
   return _json({'message': 'off'}, 503);
 }
 
@@ -175,6 +226,12 @@ void main() {
     'rider-live': ('RIDER', (api) => RiderLiveScreen(api: api)),
     'rider-performance': ('RIDER', (api) => RiderPerformanceScreen(api: api)),
     'rider-returns': ('RIDER', (api) => ReturnsScreen(api: api)),
+    'shop-reviews': (
+      'CUSTOMER',
+      (api) => ShopReviewsScreen(api: api, branchId: 'b1', title: _shop),
+    ),
+    'notifications': ('CUSTOMER', (api) => NotificationsScreen(api: api)),
+    'rider-settlements': ('RIDER', (api) => SettlementsScreen(api: api)),
   };
   for (final MapEntry(key: name, value: (role, build)) in screens.entries) {
     for (final language in AppLanguage.values) {
