@@ -15,6 +15,7 @@
 | Support requests | customers, Riders | `SupportTicket`, `SupportMessage` | `RETENTION_SUPPORT_DAYS` after resolution |
 | Request receipts (idempotency) | everyone | `MutationReceipt` | `RETENTION_RECEIPTS_DAYS` |
 | Phone and setup codes (hashed) | everyone | `IdentityChallenge` | `RETENTION_CHALLENGES_DAYS`; phone-only requests already go after 7 days |
+| Requests to join (name, phone, shop or vehicle, note) | people who ask to become a shop or a Rider | `JoinRequest` | `RETENTION_JOIN_REQUESTS_DAYS` after the request is closed (accepted or declined) |
 | Pictures of rejected or removed product images | shops | `ProductImage.bytes` | Deleted at the decision: the database refuses picture bytes on a rejected or removed image (`ProductImage_content`); the record (who uploaded, who decided, why) stays |
 | Sessions | everyone | `AuthSession` | Deleted as they end (F5d) |
 | Request limits (hashed keys) | everyone | `AttemptCounter` | Minutes (F5c) |
