@@ -93,7 +93,10 @@ export class OrdersService {
       if (funded) await assertOwnedSandboxCheckout(tx);
       const cart = await tx.cart.findUnique({ where: { customerId: user.id }, include: cartInclude });
       if (!cart || cart.version !== cartVersion || !cart.items.length) throw new ConflictException('Cart empty or changed; reload it');
-      if (live) assertLiveRegion(cart.regionId);
+      if (live) {
+        assertLiveRegion(cart.regionId);
+        if ((await tx.region.findUnique({ where: { id: cart.regionId }, select: { livePausedAt: true } }))?.livePausedAt) throw new ServiceUnavailableException('New real orders are paused in this region');
+      }
       const destination = funded ? await sandboxQuoteDestination(tx, user, input.quoteId as string) : live ? await liveQuoteDestination(tx, user, input.quoteId as string) : legacyDestination!;
       await assertInsideRegion(tx, cart.regionId, destination.destinationLat, destination.destinationLng);
       const bound = input.quoteId ? await this.quotes.bind(tx,user,cart,input.quoteId as string,destination) : null;

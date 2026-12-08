@@ -138,6 +138,9 @@ model Region {
   name String
   slug String @unique
   isActive Boolean @default(true)
+  /// Staff paused new real orders here (an incident). Open orders continue. Set and cleared through /live/regions/:id/pause.
+  livePausedAt DateTime? @db.Timestamptz(3)
+  livePausedReason String?
   branches VendorBranch[]
   riders Rider[]
   orders Order[]

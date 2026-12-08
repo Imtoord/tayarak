@@ -251,8 +251,24 @@ export class LiveCodService {
   // ---- Customer and staff ------------------------------------------------------------------------------------------
 
   /** Whether real orders are open in a region, for the apps and the portal to pick the real or the sandbox screens. */
-  regionStatus(regionId: string) {
-    try { assertLiveRegion(text(regionId, 'regionId', 64)); return { regionId, liveCashOnDelivery: true }; } catch { return { regionId, liveCashOnDelivery: false }; }
+  async regionStatus(regionId: string) {
+    try { assertLiveRegion(text(regionId, 'regionId', 64)); } catch { return { regionId, liveCashOnDelivery: false, paused: false }; }
+    const row = await this.db.region.findUnique({ where: { id: regionId }, select: { livePausedAt: true } });
+    return { regionId, liveCashOnDelivery: true, paused: !!row?.livePausedAt };
+  }
+
+  /** Pauses or resumes new real orders in a region (an incident). Open orders continue either way. Audited. */
+  async pause(user: Principal, rawRegionId: string, body: unknown) {
+    const regionId = text(rawRegionId, 'regionId', 64), input = object(body, ['paused', 'reason']);
+    if (typeof input.paused !== 'boolean') throw new BadRequestException('paused must be true or false');
+    const reason = text(input.reason, 'reason', 500);
+    return this.db.$transaction(async tx => {
+      await staffRegion(tx, user, regionId, ['ADMIN', 'SUPER_ADMIN']);
+      if (!await tx.user.findFirst({ where: { id: user.id, role: user.role, isActive: true } })) throw new ForbiddenException();
+      const row = await tx.region.update({ where: { id: regionId }, data: input.paused ? { livePausedAt: new Date(), livePausedReason: reason } : { livePausedAt: null, livePausedReason: null }, select: { id: true, livePausedAt: true } });
+      await tx.auditLog.create({ data: { ...requestOrigin(), actorId: user.id, action: input.paused ? 'LIVE_REGION_PAUSED' : 'LIVE_REGION_RESUMED', entityKind: 'Region', entityId: regionId, detailJson: { reason } } });
+      return { regionId, paused: !!row.livePausedAt };
+    });
   }
 
   /** The customer's real orders, newest first, with what they will pay the Rider. */
@@ -469,6 +485,7 @@ class LiveCodController {
   @Get('rider/statement') @Header('Cache-Control', 'no-store') myStatement(@Req() r: AuthRequest, @Query() q: unknown) { return this.live.statement(r.principal, null, q); }
 
   @Get('regions/:id/status') @Header('Cache-Control', 'no-store') regionStatus(@Param('id') id: string) { return this.live.regionStatus(id); }
+  @Post('regions/:id/pause') @Header('Cache-Control', 'no-store') pause(@Req() r: AuthRequest, @Param('id') id: string, @Body() b: unknown) { return this.live.pause(r.principal, id, b); }
   @Get('customer/orders') @Header('Cache-Control', 'no-store') customerOrders(@Req() r: AuthRequest) { return this.live.customerOrders(r.principal); }
   @Get('vendor-orders/:id') @Header('Cache-Control', 'no-store') shopView(@Req() r: AuthRequest, @Param('id') id: string) { return this.live.shopView(r.principal, id); }
   @Post('vendor-orders/:id/answer') @Header('Cache-Control', 'no-store') shopAnswer(@Req() r: AuthRequest, @Param('id') id: string, @Body() b: unknown) { return this.live.shopAnswer(r.principal, id, key(r), b); }
