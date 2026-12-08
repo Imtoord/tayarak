@@ -10,6 +10,8 @@ type Db = Prisma.TransactionClient;
 const pageSize = 20, staffRoles = ['SUPPORT', 'ADMIN', 'SUPER_ADMIN'], openerRoles = ['CUSTOMER', 'MERCHANT', 'RIDER'];
 const isDesk = (user: Principal) => staffRoles.includes(user.role);
 const code = (id: string) => id.slice(-6).toUpperCase();
+/** SUPPORT_REPLY_MINUTES (1–1440, default 60): how long a request may wait for staff before the desk marks it late. */
+export const replyMinutes = () => { const n = Number(process.env.SUPPORT_REPLY_MINUTES?.trim() || 60); return Number.isInteger(n) && n >= 1 && n <= 1440 ? n : 60; };
 const summary = { id: true, regionId: true, orderId: true, topic: true, status: true, version: true, createdAt: true, lastMessageAt: true, openerReadAt: true, openedById: true, openedBy: { select: { displayName: true, role: true } }, assignedTo: { select: { id: true, displayName: true } },
   messages: { where: { internal: false }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: 1, select: { body: true, fromStaff: true, createdAt: true } } } satisfies Prisma.SupportTicketSelect;
 type Row = Prisma.SupportTicketGetPayload<{ select: typeof summary }>;
@@ -29,9 +31,16 @@ export class SupportService {
   /** The person who asked, or staff of that region. Nobody else learns that the request exists. */
   private scope(user: Principal): Prisma.SupportTicketWhereInput { return isDesk(user) ? { region: this.regions(user) } : openerRoles.includes(user.role) ? { openedById: user.id } : { id: '' }; }
   private view(user: Principal, row: Row) {
+    // The desk sees how long a request has waited for staff since its last word from the person (SLA, Phase 6).
+    function waiting(r: Row) {
+      const last = r.messages[0];
+      if (r.status === 'RESOLVED' || !last || last.fromStaff) return { waitingSince: null, waitingMinutes: null, late: false };
+      const minutes = Math.floor((Date.now() - last.createdAt.valueOf()) / 60_000);
+      return { waitingSince: last.createdAt, waitingMinutes: minutes, late: minutes > replyMinutes() };
+    }
     const last = row.messages[0], desk = isDesk(user);
     return { id: row.id, code: code(row.id), topic: row.topic, status: row.status, version: row.version, orderId: user.role === 'MERCHANT' ? null : row.orderId, orderCode: row.orderId && code(row.orderId), createdAt: row.createdAt, lastMessageAt: row.lastMessageAt, preview: last?.body.slice(0, 120) ?? '', lastFromStaff: last?.fromStaff ?? false,
-      ...(desk ? { openedBy: row.openedBy.displayName, openerRole: row.openedBy.role, regionId: row.regionId, assignedTo: row.assignedTo?.displayName ?? null, mine: row.assignedTo?.id === user.id } : { unread: !!last?.fromStaff && (!row.openerReadAt || row.openerReadAt < last.createdAt) }) };
+      ...(desk ? { openedBy: row.openedBy.displayName, openerRole: row.openedBy.role, regionId: row.regionId, assignedTo: row.assignedTo?.displayName ?? null, mine: row.assignedTo?.id === user.id, ...waiting(row) } : { unread: !!last?.fromStaff && (!row.openerReadAt || row.openerReadAt < last.createdAt) }) };
   }
   private async orderFor(db: Db, user: Principal, id: string) {
     // A shop knows only its own part of the order, so it names that part.

@@ -57,6 +57,7 @@ x-api-environment: &api-environment
   # Each of these is off or uses its documented default while empty (docs/SERVICES_AND_ENV.md). They must be listed here:
   # a value set only in deploy/.env.prod never reaches the API. scripts/check_repo.py fails when one is missing.
   SUPPORT_DESK_ENABLED: ${SUPPORT_DESK_ENABLED:-false}
+  SUPPORT_REPLY_MINUTES: ${SUPPORT_REPLY_MINUTES:-}
   REVIEW_WINDOW_DAYS: ${REVIEW_WINDOW_DAYS:-}
   SCHEDULED_SLOT_MINUTES: ${SCHEDULED_SLOT_MINUTES:-}
   SCHEDULED_MAX_DAYS_AHEAD: ${SCHEDULED_MAX_DAYS_AHEAD:-}
