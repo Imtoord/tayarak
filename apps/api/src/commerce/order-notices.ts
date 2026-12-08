@@ -1,6 +1,7 @@
 import { Prisma } from '@prisma/client';
 
-export type OrderNoticeKind = 'ORDER_CREATED' | 'ORDER_CANCELLATION' | 'VENDOR_STATUS' | 'VENDOR_READY' | 'ORDER_ASSIGNED' | 'SANDBOX_MERCHANT_DECLARED' | 'SANDBOX_RIDER_ACKNOWLEDGED' | 'RETURN_UPDATED' | 'ORDER_SUBSTITUTION' | 'SCHEDULE_CHANGED' | 'SCHEDULED_STOCK_UNAVAILABLE';
+export type OrderNoticeKind = 'ORDER_CREATED' | 'ORDER_CANCELLATION' | 'VENDOR_STATUS' | 'VENDOR_READY' | 'ORDER_ASSIGNED' | 'SANDBOX_MERCHANT_DECLARED' | 'SANDBOX_RIDER_ACKNOWLEDGED' | 'RETURN_UPDATED' | 'ORDER_SUBSTITUTION' | 'SCHEDULE_CHANGED' | 'SCHEDULED_STOCK_UNAVAILABLE'
+  | 'LIVE_SHOP_PAID' | 'LIVE_SHOP_REFUND' | 'LIVE_PICKED_UP' | 'LIVE_DELIVERED';
 export const orderNoticeTitles: Record<OrderNoticeKind, string> = {
   ORDER_CREATED: 'طلب تجريبي جديد اتسجل',
   ORDER_ASSIGNED: 'مندوب قبل طلب تجريبي',
@@ -13,23 +14,39 @@ export const orderNoticeTitles: Record<OrderNoticeKind, string> = {
   SANDBOX_RIDER_ACKNOWLEDGED: 'اتسجل تأكيد استلام تجريبي من المندوب • مش تسليم للعميل',
   SCHEDULE_CHANGED: 'ميعاد الطلب المجدول اتغير',
   SCHEDULED_STOCK_UNAVAILABLE: 'منتج في طلبك المجدول خلص • خدمة العملاء هتكلمك',
+  LIVE_SHOP_PAID: 'المندوب سجّل إنه دفع تمن البضاعة • أكّد أو اعترض',
+  LIVE_SHOP_REFUND: 'المندوب سجّل إنك رجّعتله فلوس بضاعة ملغية • أكّد أو اعترض',
+  LIVE_PICKED_UP: 'المندوب استلم الطلب من المحل',
+  LIVE_DELIVERED: 'طلبك اتسلّم • أكّد الاستلام أو قول لو في مشكلة',
+};
+/** A real order's wording, where the sandbox one says "تجريبي" (test). */
+export const liveOrderNoticeTitles: Partial<Record<OrderNoticeKind, string>> = {
+  ORDER_CREATED: 'طلب جديد اتسجل',
+  ORDER_ASSIGNED: 'مندوب قبل الطلب',
+};
+/** Who hears a notice. A kind not listed reaches the customer, every shop of the order and the assigned Rider. */
+const audience: Partial<Record<OrderNoticeKind, ('customer' | 'vendor' | 'rider')[]>> = {
+  LIVE_SHOP_PAID: ['vendor'], LIVE_SHOP_REFUND: ['vendor'], LIVE_PICKED_UP: ['customer'], LIVE_DELIVERED: ['customer'],
 };
 
+/** Sandbox notices need the chat sandbox (test only); real-order notices are always written. */
+export function sandboxMessagingEnabled() {
+  try { return process.env.CHAT_SANDBOX_ENABLED === 'true' && process.env.NODE_ENV === 'test' && new URL(process.env.DATABASE_URL ?? '').pathname.endsWith('_test'); } catch { return false; }
+}
+
 export async function emitOrderNotice(tx: Prisma.TransactionClient, orderId: string, kind: OrderNoticeKind, event: string, vendorOrderId?: string) {
-  let enabled = false;
-  try { enabled = process.env.CHAT_SANDBOX_ENABLED === 'true' && process.env.NODE_ENV === 'test' && new URL(process.env.DATABASE_URL ?? '').pathname.endsWith('_test'); } catch { /* fail closed */ }
-  if (!enabled) return;
-  const order = await tx.order.findFirst({ where: { id: orderId, isSandbox: true }, select: { customerId: true, vendorOrders: { where: { ...(vendorOrderId ? { id: vendorOrderId } : {}), branch: { vendor: { category: { not: 'PHARMACY' } } } }, select: { id: true, branchId: true } } } });
+  const order = await tx.order.findFirst({ where: { id: orderId, ...(sandboxMessagingEnabled() ? {} : { isSandbox: false }) }, select: { customerId: true, vendorOrders: { where: { ...(vendorOrderId ? { id: vendorOrderId } : {}), branch: { vendor: { category: { not: 'PHARMACY' } } } }, select: { id: true, branchId: true } } } });
   if (!order) return;
-  const rows: Prisma.ChatNoticeCreateManyInput[] = [{ orderId, kind, channel: 'order', recipientId: order.customerId, messageId: `event:${event}:customer` }];
+  const to = audience[kind] ?? ['customer', 'vendor', 'rider'];
+  const rows: Prisma.ChatNoticeCreateManyInput[] = to.includes('customer') ? [{ orderId, kind, channel: 'order', recipientId: order.customerId, messageId: `event:${event}:customer` }] : [];
   const byBranch = new Map<string, string[]>();
-  for (let offset = 0; offset < order.vendorOrders.length; offset += 500) {
+  for (let offset = 0; to.includes('vendor') && offset < order.vendorOrders.length; offset += 500) {
     const members = await tx.branchMembership.findMany({ where: { branchId: { in: order.vendorOrders.slice(offset, offset + 500).map(child => child.branchId) }, user: { isActive: true, role: 'MERCHANT' } }, select: { branchId: true, userId: true } });
     for (const member of members) { const ids = byBranch.get(member.branchId) ?? []; ids.push(member.userId); byBranch.set(member.branchId, ids); }
   }
   for (const child of order.vendorOrders) for (const recipientId of byBranch.get(child.branchId) ?? []) rows.push({ orderId, kind, channel: child.id, recipientId, messageId: `event:${event}:vendor:${child.id}` });
   const assignment = await tx.dispatchAssignment.findFirst({ where: { orderId, active: true, route: { rider: { user: { isActive: true, role: 'RIDER' } } } }, select: { route: { select: { rider: { select: { userId: true } } } } } });
-  if (assignment) rows.push({ orderId, kind, channel: 'route', recipientId: assignment.route.rider.userId, messageId: `event:${event}:rider` });
+  if (assignment && to.includes('rider')) rows.push({ orderId, kind, channel: 'route', recipientId: assignment.route.rider.userId, messageId: `event:${event}:rider` });
   // A released master has no active assignment, but its original Rider still
   // holds the goods and needs the next step.
   if (kind === 'RETURN_UPDATED' && vendorOrderId) {

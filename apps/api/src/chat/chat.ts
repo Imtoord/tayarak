@@ -3,8 +3,8 @@ import { Prisma } from '@prisma/client';
 import { PrismaService } from '../database/prisma.service';
 import { AuthRequest, Principal } from '../identity/identity';
 import { boolean, integer, object, text } from '../validation';
-import { orderNoticeTitles, OrderNoticeKind } from '../commerce/order-notices';
-import { dispatchNoticeTitles } from '../logistics/dispatch-notices';
+import { liveOrderNoticeTitles, orderNoticeTitles, OrderNoticeKind, sandboxMessagingEnabled } from '../commerce/order-notices';
+import { dispatchNoticeTitles, liveDispatchNoticeTitles } from '../logistics/dispatch-notices';
 
 // Sandbox-only pending an approved production messaging/retention policy.
 @Injectable()
@@ -150,18 +150,21 @@ export class ChatService {
       return { id, status: report.status, version: report.version, reason: report.reason, message };
     });
   }
+  /** Notices of real orders always; notices of sandbox orders only while the chat sandbox is on (test databases). */
   async notifications(actor: Principal, before?: string) {
-    this.gate(); if (before !== undefined) text(before, 'before', 64);
+    if (before !== undefined) text(before, 'before', 64);
     return this.db.$transaction(async tx => {
       const cursor = before ? await tx.chatNotice.findFirst({ where: { id: before, recipientId: actor.id } }) : null;
       if (before && !cursor) throw new NotFoundException();
       const rows = await tx.chatNotice.findMany({ where: { recipientId: actor.id, createdAt: { gt: new Date(Date.now() - 24 * 3600000) }, ...(cursor ? { OR: [{ createdAt: { lt: cursor.createdAt } }, { createdAt: cursor.createdAt, id: { lt: cursor.id } }] } : {}) }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: 21 });
       const items = [];
       for (const row of rows.slice(0, 20)) {
-        let resource: { resourceType: string; regionId?: string };
+        let resource: { resourceType: string; regionId?: string; isSandbox: boolean };
         try { resource = await this.noticeAccess(tx, actor, row); } catch (e) { if (e instanceof NotFoundException) continue; throw e; }
         if (!row.deliveredAt) await tx.chatNotice.updateMany({ where: { id: row.id, recipientId: actor.id, deliveredAt: null }, data: { deliveredAt: new Date() } });
-        items.push({ id: row.id, kind: row.kind, ...resource, title: row.kind === 'CHAT_MESSAGE' ? 'عندك تحديث في محادثة طلب' : orderNoticeTitles[row.kind as OrderNoticeKind] ?? dispatchNoticeTitles[row.kind as keyof typeof dispatchNoticeTitles], orderId: row.orderId, channel: row.channel, read: !!row.readAt, createdAt: row.createdAt, isSandbox: true });
+        const orderTitle = (resource.isSandbox ? undefined : liveOrderNoticeTitles[row.kind as OrderNoticeKind]) ?? orderNoticeTitles[row.kind as OrderNoticeKind];
+        const dispatchTitle = (resource.isSandbox ? dispatchNoticeTitles : liveDispatchNoticeTitles)[row.kind as keyof typeof dispatchNoticeTitles];
+        items.push({ id: row.id, kind: row.kind, ...resource, title: row.kind === 'CHAT_MESSAGE' ? 'عندك تحديث في محادثة طلب' : orderTitle ?? dispatchTitle, orderId: row.orderId, channel: row.channel, read: !!row.readAt, createdAt: row.createdAt });
       }
       return { items, nextBefore: rows.length > 20 ? rows[19].id : null, unreadOnPage: items.filter(item => !item.read).length };
     });
@@ -175,26 +178,26 @@ export class ChatService {
     });
   }
   private async noticeAccess(tx: Prisma.TransactionClient, actor: Principal, row: { orderId: string; channel: string; kind: string; createdAt: Date }) {
-    this.gate();
     if (row.createdAt.getTime() <= Date.now() - 24 * 3600000) throw new NotFoundException();
-    if (row.kind === 'CHAT_MESSAGE') { await this.access(tx, actor, row.orderId, row.channel); return { resourceType: 'CHAT' }; }
-    if ((!Object.hasOwn(orderNoticeTitles, row.kind) && !Object.hasOwn(dispatchNoticeTitles, row.kind)) || !await tx.user.findFirst({ where: { id: actor.id, role: actor.role, isActive: true } })) throw new NotFoundException();
-    const order = await tx.order.findFirst({ where: { id: row.orderId, isSandbox: true }, select: { customerId: true } });
+    const order = await tx.order.findFirst({ where: { id: row.orderId, ...(sandboxMessagingEnabled() ? {} : { isSandbox: false }) }, select: { customerId: true, isSandbox: true } });
     if (!order) throw new NotFoundException();
+    const isSandbox = order.isSandbox;
+    if (row.kind === 'CHAT_MESSAGE') { await this.access(tx, actor, row.orderId, row.channel); return { resourceType: 'CHAT', isSandbox }; }
+    if ((!Object.hasOwn(orderNoticeTitles, row.kind) && !Object.hasOwn(dispatchNoticeTitles, row.kind)) || !await tx.user.findFirst({ where: { id: actor.id, role: actor.role, isActive: true } })) throw new NotFoundException();
     if (row.kind === 'ADMIN_ASSISTANCE') {
       if (!['ADMIN', 'SUPER_ADMIN'].includes(actor.role)) throw new NotFoundException();
       const job = await tx.dispatchJob.findFirst({ where: { id: row.channel, orderId: row.orderId }, select: { regionId: true, order: { select: { regionId: true } } } });
       if (!job || job.regionId !== job.order.regionId || (actor.role !== 'SUPER_ADMIN' && !await tx.regionMembership.findUnique({ where: { userId_regionId: { userId: actor.id, regionId: job.regionId } } }))) throw new NotFoundException();
-      return { resourceType: 'ADMIN_DISPATCH', regionId: job.regionId };
+      return { resourceType: 'ADMIN_DISPATCH', regionId: job.regionId, isSandbox };
     }
     if (Object.hasOwn(dispatchNoticeTitles, row.kind)) {
-      if (actor.role === 'RIDER' && row.channel === 'offers' && await tx.dispatchOffer.findFirst({ where: { job: { orderId: row.orderId }, rider: { userId: actor.id } } })) return { resourceType: 'RIDER_WORK' };
+      if (actor.role === 'RIDER' && row.channel === 'offers' && await tx.dispatchOffer.findFirst({ where: { job: { orderId: row.orderId }, rider: { userId: actor.id } } })) return { resourceType: 'RIDER_WORK', isSandbox };
       throw new NotFoundException();
     }
-    if (actor.role === 'CUSTOMER' && order.customerId === actor.id && row.channel === 'order') return { resourceType: 'ORDER' };
-    if (actor.role === 'MERCHANT' && await tx.vendorOrder.findFirst({ where: { id: row.channel, orderId: row.orderId, branch: { vendor: { category: { not: 'PHARMACY' } }, members: { some: { userId: actor.id } } } } })) return { resourceType: 'VENDOR_ORDER' };
-    if (actor.role === 'RIDER' && row.channel === 'route' && await tx.dispatchAssignment.findFirst({ where: { orderId: row.orderId, active: true, route: { rider: { userId: actor.id } } } })) return { resourceType: 'RIDER_ROUTE' };
-    if (actor.role === 'RIDER' && row.kind === 'RETURN_UPDATED' && row.channel === 'return' && await tx.sandboxReturnCase.findFirst({ where: { orderId: row.orderId, riderUserId: actor.id } })) return { resourceType: 'RIDER_RETURN' };
+    if (actor.role === 'CUSTOMER' && order.customerId === actor.id && row.channel === 'order') return { resourceType: 'ORDER', isSandbox };
+    if (actor.role === 'MERCHANT' && await tx.vendorOrder.findFirst({ where: { id: row.channel, orderId: row.orderId, branch: { vendor: { category: { not: 'PHARMACY' } }, members: { some: { userId: actor.id } } } } })) return { resourceType: 'VENDOR_ORDER', isSandbox };
+    if (actor.role === 'RIDER' && row.channel === 'route' && await tx.dispatchAssignment.findFirst({ where: { orderId: row.orderId, active: true, route: { rider: { userId: actor.id } } } })) return { resourceType: 'RIDER_ROUTE', isSandbox };
+    if (actor.role === 'RIDER' && row.kind === 'RETURN_UPDATED' && row.channel === 'return' && await tx.sandboxReturnCase.findFirst({ where: { orderId: row.orderId, riderUserId: actor.id } })) return { resourceType: 'RIDER_RETURN', isSandbox };
     throw new NotFoundException();
   }
 }

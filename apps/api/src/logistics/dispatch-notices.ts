@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { DispatchOfferState, Prisma } from '@prisma/client';
+import { sandboxMessagingEnabled } from '../commerce/order-notices';
 
 export const dispatchNoticeTitles = {
   ADMIN_ASSISTANCE: 'طلب تجريبي محتاج مساعدة الإدارة في التوزيع',
@@ -9,14 +10,20 @@ export const dispatchNoticeTitles = {
   DISPATCH_EXPIRED: 'انتهت مدة عرض تجريبي',
   DISPATCH_REVOKED: 'عرض تجريبي اتقفل أو اتسحب',
 };
+/** A real order's wording. */
+export const liveDispatchNoticeTitles: Record<keyof typeof dispatchNoticeTitles, string> = {
+  ADMIN_ASSISTANCE: 'طلب محتاج مساعدة الإدارة في التوزيع',
+  DISPATCH_OFFERED: 'عندك عرض طلب جديد • راجعه قبل ما يخلص وقته',
+  DISPATCH_ACCEPTED: 'اتسجل قبولك للعرض',
+  DISPATCH_REJECTED: 'اتسجل رفضك للعرض',
+  DISPATCH_EXPIRED: 'وقت العرض خلص',
+  DISPATCH_REVOKED: 'العرض اتقفل أو اتسحب',
+};
 const kinds: Record<DispatchOfferState, keyof typeof dispatchNoticeTitles> = {
   OFFERED: 'DISPATCH_OFFERED', ACCEPTED: 'DISPATCH_ACCEPTED', REJECTED: 'DISPATCH_REJECTED', EXPIRED: 'DISPATCH_EXPIRED', REVOKED: 'DISPATCH_REVOKED',
 };
 export async function emitDispatchNotices(tx: Prisma.TransactionClient, jobId: string) {
-  let enabled = false;
-  try { enabled = process.env.CHAT_SANDBOX_ENABLED === 'true' && process.env.NODE_ENV === 'test' && new URL(process.env.DATABASE_URL ?? '').pathname.endsWith('_test'); } catch { /* closed */ }
-  if (!enabled) return;
-  const job = await tx.dispatchJob.findFirst({ where: { id: jobId, order: { isSandbox: true } }, select: { orderId: true, regionId: true, state: true } });
+  const job = await tx.dispatchJob.findFirst({ where: { id: jobId, ...(sandboxMessagingEnabled() ? {} : { order: { isSandbox: false } }) }, select: { orderId: true, regionId: true, state: true } });
   if (!job) return;
   const now = Date.now();
   const offers = await tx.dispatchOffer.findMany({ where: { jobId, expiresAt: { gt: new Date(now - 24 * 3600000) }, rider: { user: { isActive: true, role: 'RIDER' } } }, select: { id: true, state: true, expiresAt: true, rider: { select: { userId: true } } } });

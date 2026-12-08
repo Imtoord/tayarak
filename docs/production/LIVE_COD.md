@@ -54,6 +54,22 @@ The region also needs:
 - **No refund goes to the customer.** Under cash on delivery they paid nothing before delivery.
 - **After delivery:** refunds and returns are not built. They need owner decision 4 on liability and a support procedure.
 
+## In-app notices
+
+Real orders write in-app notices (`ChatNotice`) at each step, read through `GET /api/notifications` by the apps and the portal. They need no sandbox flag; sandbox orders still need the chat sandbox (test databases only).
+
+| Step | Notice | Who hears it |
+|---|---|---|
+| Order placed, shop status change, substitution, schedule change | `ORDER_CREATED`, `VENDOR_STATUS`/`VENDOR_READY`, `ORDER_SUBSTITUTION`, `SCHEDULE_CHANGED` | customer, the shops of the order, the assigned Rider |
+| Offer to a Rider, its answer or expiry | `DISPATCH_*` | that Rider |
+| Rider records paying a shop | `LIVE_SHOP_PAID` | that shop only |
+| Rider records a shop's refund | `LIVE_SHOP_REFUND` | that shop only |
+| Shop hands the goods over | `LIVE_PICKED_UP` | customer |
+| Delivered | `LIVE_DELIVERED` | customer |
+| Cancellation, return to the shop | `ORDER_CANCELLATION`, `RETURN_UPDATED` | every party |
+
+A notice carries only its kind and the order; no message text, amount or position. Notices are shown for 24 hours and purged by `RETENTION_CHAT_DAYS` (D7). A notice of an order the reader no longer has access to (for example a Rider after delivery) is hidden. There is no push to a closed app yet (D9).
+
 ## Commission (`/finance/live`)
 
 - **Statements:** a Rider's statement for one week, `GET /api/live/riders/:id/statement?weekOf=YYYY-MM-DD`, or for one calendar month, `?monthOf=YYYY-MM` (FIN-02). The Rider's own is `/api/live/rider/statement`.

@@ -12,6 +12,7 @@ import { integer, object, text } from '../validation';
 import { assertLiveRegion, liveCodRules } from './live-config';
 import { proposalView, shownProposal } from '../commerce/substitution-rules';
 import { cairoLocal } from '../commerce/scheduled';
+import { emitOrderNotice } from '../commerce/order-notices';
 
 /**
  * The real cash-on-delivery lifecycle after an order is placed (roadmap F3c–F3h). Every money movement is one row in
@@ -114,6 +115,7 @@ export class LiveCodService {
       const row = await tx.cashLedgerEntry.create({ data: { kind: 'MERCHANT_GOODS_PAYMENT', revision: await this.nextRevision(tx, 'MERCHANT_GOODS_PAYMENT', order.id, vendorOrderId), amountPiasters: amount, riderId: rider.id, orderId: order.id, vendorOrderId, branchId: vendor.branchId,
         actorId: user.id, actorRole: user.role, evidenceReference: evidence, occurredAt: new Date(), idempotencyKey: ledgerKey(user, key, operation) } });
       if (order.status === 'CONFIRMED' || order.status === 'PENDING_CONFIRMATION') await tx.order.update({ where: { id: order.id }, data: { status: 'PICKING_UP', version: { increment: 1 } } });
+      await emitOrderNotice(tx, order.id, 'LIVE_SHOP_PAID', `live-paid:${row.id}`, vendorOrderId);
       await tx.auditLog.create({ data: { actorId: user.id, action: 'LIVE_SHOP_PAID', entityKind: 'VendorOrder', entityId: vendorOrderId, detailJson: { entryId: row.id, amountPiasters: amount } } });
       return { entryId: row.id, amountPiasters: amount, awaiting: 'SHOP_CONFIRMATION' };
     });
@@ -131,6 +133,7 @@ export class LiveCodService {
       if (await this.latest(tx, 'MERCHANT_GOODS_REFUND', vendorOrderId)) throw new ConflictException('This refund is already recorded');
       const row = await tx.cashLedgerEntry.create({ data: { kind: 'MERCHANT_GOODS_REFUND', revision: await this.nextRevision(tx, 'MERCHANT_GOODS_REFUND', order.id, vendorOrderId), amountPiasters: paid.amountPiasters, riderId: rider.id, orderId: order.id, vendorOrderId, branchId: vendor.branchId,
         actorId: user.id, actorRole: user.role, evidenceReference: evidence, occurredAt: new Date(), idempotencyKey: ledgerKey(user, key, operation) } });
+      await emitOrderNotice(tx, order.id, 'LIVE_SHOP_REFUND', `live-refund:${row.id}`, vendorOrderId);
       await tx.auditLog.create({ data: { actorId: user.id, action: 'LIVE_SHOP_REFUND_RECORDED', entityKind: 'VendorOrder', entityId: vendorOrderId, detailJson: { entryId: row.id, amountPiasters: paid.amountPiasters } } });
       return { entryId: row.id, amountPiasters: paid.amountPiasters, awaiting: 'SHOP_CONFIRMATION' };
     });
@@ -161,6 +164,7 @@ export class LiveCodService {
       if (order.commissionPiasters > 0) rows.push((await tx.cashLedgerEntry.create({ data: { kind: 'RIDER_COMMISSION_ACCRUAL', revision: await this.nextRevision(tx, 'RIDER_COMMISSION_ACCRUAL', order.id, null), amountPiasters: order.commissionPiasters, riderId: rider.id, orderId: order.id,
         actorId: user.id, actorRole: user.role, note: `Commission at ${order.commissionBpsSnapshot ?? 0} bps of the fee, tariff version ${order.pricingRuleVersion ?? 0}`, occurredAt: at, idempotencyKey: ledgerKey(user, key, `${operation}:commission`) } })).id);
       await closeLiveOrder(tx, order.id, 'DELIVERED');
+      await emitOrderNotice(tx, order.id, 'LIVE_DELIVERED', `live-delivered:${order.id}`);
       await tx.auditLog.create({ data: { actorId: user.id, action: 'LIVE_ORDER_DELIVERED', entityKind: 'Order', entityId: order.id, detailJson: { goodsPiasters: goods, feePiasters: fee, commissionPiasters: order.commissionPiasters, entries: rows } } });
       return { orderId: order.id, status: 'DELIVERED', goodsPiasters: goods, feePiasters: fee, commissionPiasters: order.commissionPiasters, entries: rows };
     });
@@ -201,6 +205,7 @@ export class LiveCodService {
       await this.dropStops(tx, vendor.orderId, stop => stop.kind === 'PICKUP' && (stop.vendorOrderId === vendorOrderId || stop.key === vendor.branchId));
       const waiting = await tx.vendorOrder.count({ where: { orderId: vendor.orderId, status: { notIn: ['PICKED_UP', 'CANCELLED', 'RETURNED'] } } });
       await tx.order.update({ where: { id: vendor.orderId }, data: { ...(waiting ? { status: 'PICKING_UP' } : { status: 'OUT_FOR_DELIVERY' }), version: { increment: 1 } } });
+      await emitOrderNotice(tx, vendor.orderId, 'LIVE_PICKED_UP', `live-picked-up:${vendorOrderId}`, vendorOrderId);
       await tx.auditLog.create({ data: { actorId: user.id, action: 'LIVE_GOODS_HANDED_OVER', entityKind: 'VendorOrder', entityId: vendorOrderId, detailJson: { paymentEntryId: paid.id } } });
       return { vendorOrderId, status: 'PICKED_UP', orderStatus: waiting ? 'PICKING_UP' : 'OUT_FOR_DELIVERY' };
     });
@@ -224,6 +229,7 @@ export class LiveCodService {
       await this.dropStops(tx, vendor.orderId, stop => stop.vendorOrderId === vendorOrderId || stop.key === vendor.branchId);
       const left = await tx.vendorOrder.count({ where: { orderId: vendor.orderId, status: { notIn: ['CANCELLED', 'RETURNED', 'DELIVERED'] } } });
       if (!left) await closeLiveOrder(tx, vendor.orderId, 'CANCELLED');
+      await emitOrderNotice(tx, vendor.orderId, 'RETURN_UPDATED', `live-returned:${vendorOrderId}`, vendorOrderId);
       await tx.auditLog.create({ data: { actorId: user.id, action: 'LIVE_GOODS_RETURNED', entityKind: 'VendorOrder', entityId: vendorOrderId, detailJson: { note, restockedItems: vendor.items.length, orderClosed: !left } } });
       return { vendorOrderId, status: 'RETURNED', orderClosed: !left };
     });
@@ -286,6 +292,7 @@ export class LiveCodService {
         if (!paid && v.status !== 'PICKED_UP') await refuseVendorOrder(tx, user, orderId, v.id, `Order cancelled: ${reason}`);
         else waiting.push(v.id);
       }
+      await emitOrderNotice(tx, orderId, 'ORDER_CANCELLATION', `live-cancel:${orderId}`);
       await tx.auditLog.create({ data: { actorId: user.id, action: 'LIVE_ORDER_CANCELLATION', entityKind: 'Order', entityId: orderId, detailJson: { reason, awaitingReturn: waiting } } });
       const current = await tx.order.findUniqueOrThrow({ where: { id: orderId }, select: { status: true } });
       return { orderId, status: current.status, awaitingReturn: waiting };
