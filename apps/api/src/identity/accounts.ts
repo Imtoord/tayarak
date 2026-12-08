@@ -9,6 +9,7 @@ import { smsAllowance, smsReachable, smsSender } from './sms';
 import { attachReferral } from '../referrals/engine';
 import { base32, codeHash, matchTotp, normalCode, sameHash, seal, smsCode, spokenCode, ticket, unseal } from './secrets';
 import { requestOrigin } from '../request-context';
+import { newPassword } from './password-policy';
 
 type Db = Prisma.TransactionClient;
 type Sms = 'SIGN_UP' | 'RECOVER' | 'CHANGE_PHONE';
@@ -84,7 +85,7 @@ export class AccountService {
   /** Only a customer account can be made this way. Every other role is created by staff. */
   async signUp(body: unknown, ip: string) {
     await this.attempts.hit(this.db, ip);
-    const input = object(body, ['ticket', 'displayName', 'password', 'referralCode']), value = ticketValue(input.ticket), displayName = text(input.displayName, 'displayName', 80), passwordHash = await hashPassword(password(input.password));
+    const input = object(body, ['ticket', 'displayName', 'password', 'referralCode']), value = ticketValue(input.ticket), displayName = text(input.displayName, 'displayName', 80), passwordHash = await hashPassword(newPassword(input.password));
     // An optional friend's code (F10.8). A wrong code refuses the whole sign-up, so the ticket stays usable.
     const referralCode = input.referralCode === undefined || input.referralCode === null || input.referralCode === '' ? null : input.referralCode;
     if (referralCode !== null && (typeof referralCode !== 'string' || referralCode.length > 40)) throw new BadRequestException('Invalid referral code');
@@ -100,7 +101,7 @@ export class AccountService {
   /** Staff cannot recover by phone alone: an administrator verifies them and gives a new setup code. */
   async recover(body: unknown, ip: string) {
     await this.attempts.hit(this.db, ip);
-    const input = object(body, ['ticket', 'password']), value = ticketValue(input.ticket), passwordHash = await hashPassword(password(input.password));
+    const input = object(body, ['ticket', 'password']), value = ticketValue(input.ticket), passwordHash = await hashPassword(newPassword(input.password));
     await this.identity.transaction(async tx => {
       const number = await this.useTicket(tx, value, 'RECOVER');
       const user = await tx.user.findFirst({ where: { phone: number, isActive: true }, select: { id: true, role: true } });
@@ -112,7 +113,7 @@ export class AccountService {
   /** First password of an account made by staff, or a new one after staff verified the person. */
   async activate(body: unknown, ip: string) {
     await this.attempts.hit(this.db, ip);
-    const input = object(body, ['phone', 'code', 'password']), number = phone(input.phone), code = text(input.code, 'code', 20), passwordHash = await hashPassword(password(input.password));
+    const input = object(body, ['phone', 'code', 'password']), number = phone(input.phone), code = text(input.code, 'code', 20), passwordHash = await hashPassword(newPassword(input.password, number));
     const ok = await this.identity.transaction(async tx => {
       const found = await tx.identityChallenge.findFirst({ where: { purpose: 'SETUP', phone: number, consumedAt: null, expiresAt: { gt: new Date() }, user: { phone: number, isActive: true } }, orderBy: { createdAt: 'desc' } });
       if (!found?.codeHash || !found.userId) return false;
@@ -160,7 +161,7 @@ export class AccountService {
     return this.account(id, req.sessionId);
   }
   async changePassword(req: AuthRequest, body: unknown) {
-    const input = object(body, ['currentPassword', 'newPassword']), next = password(input.newPassword), user = await this.owner(req, input.currentPassword);
+    const input = object(body, ['currentPassword', 'newPassword']), next = newPassword(input.newPassword), user = await this.owner(req, input.currentPassword);
     if (input.currentPassword === next) throw new BadRequestException('Choose a different password');
     const passwordHash = await hashPassword(next);
     await this.identity.transaction(async tx => { await this.lockOwner(tx, user); await this.setPassword(tx, user.id, passwordHash, req.sessionId); await this.audit(tx, user.id, 'PASSWORD_CHANGED'); });
