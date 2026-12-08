@@ -5,6 +5,7 @@ import { PrismaService } from '../database/prisma.service';
 import { AttemptLimit, Principal } from '../identity/identity';
 import { currentCustomer } from '../commerce/access';
 import { available, cartInclude, checkedMoney } from '../commerce/cart';
+import { tariffPrice } from './tariff-math';
 import { assertBranchOrderable } from '../commerce/hours';
 import { assertInsideRegion } from '../commerce/service-area';
 import { Mutations } from '../management/mutations';
@@ -55,9 +56,8 @@ export class QuoteService {
     const stops: Stop[] = [...groups.values(), { key: 'destination', orderId: 'quote', kind: 'DROPOFF', lat: destination.lat, lng: destination.lng, weightGrams: weight, volumeCm3: volume, readyAt: now, deadline: now + policy.maxDeliverySeconds * 1000 }];
     const plan = await roadPlan(this.routing,stops,kind,policy,now);
     if(syntheticOnly&&!plan.road.isMock)throw new ServiceUnavailableException('Synthetic road quote required');
-    const fee = checkedMoney(Math.max(tariff.minPiasters,tariff.basePiasters + Math.ceil(plan.meters/1000) * tariff.perStartedKmPiasters + (groups.size-1) * tariff.extraPickupPiasters));
+    const { fee, commission } = tariffPrice(tariff, plan.meters, groups.size);
     const grandTotal=checkedMoney(principal+fee);
-    const commission = Number(BigInt(fee) * BigInt(tariff.commissionBps) / 10000n);
     const fingerprint = cartFingerprint(cart);
     const expiresAt = new Date(now + Math.min(policy.quoteTtlSeconds,policy.routeMaxAgeSeconds) * 1000);
     const result=await this.mutations.run(user,key,operation,body,async tx => {

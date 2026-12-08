@@ -8,6 +8,7 @@ import SessionGate from '../session-gate';
 import { Badge, Empty, Icon, PageHead, Segments, Skeleton } from '../ui';
 import { useRecovery } from '../use-recovery';
 import { egp, type WebSession } from '../web-session.mjs';
+import HistoryPreview from './history-preview';
 
 const trips = [{ vendors: 1, km: 3 }, { vendors: 4, km: 6 }, { vendors: 30, km: 12 }];
 const cairo = new Intl.DateTimeFormat('ar-EG-u-nu-latn', { timeZone: 'Africa/Cairo', dateStyle: 'medium', timeStyle: 'short' });
@@ -32,6 +33,7 @@ function Pricing({ session, expired, region }: { session: WebSession; expired: (
       {open === 'tariff' ? <EditForm submit="حفظ نسخة جديدة" busy={locked} onCancel={() => { setOpen(''); setDraft(null); }} onChange={preview} onSave={(values, reason) => desk.send(`${path}/vehicles/${kind}/tariffs`, tariffFrom(values, reason), 'السعر الجديد اشتغل على العروض الجديدة.', load)}>
         <Field name="base" label="فتح العداد بالجنيه" value={unscaled(current?.basePiasters, 100)} /><Field name="perKm" label="الكيلو بالجنيه" value={unscaled(current?.perStartedKmPiasters, 100)} /><Field name="extraPickup" label="كل محل بعد الأول" value={unscaled(current?.extraPickupPiasters, 100)} /><Field name="min" label="أقل رسوم بالجنيه" value={unscaled(current?.minPiasters, 100)} /><Field name="commission" label="عمولة طيارك %" value={unscaled(current?.commissionBps, 100)} /></EditForm> : <button className="primary" disabled={locked} onClick={() => setOpen('tariff')}>{current ? 'تغيير السعر' : 'إضافة سعر'}</button>}
       {(draft ?? current) && <Examples tariff={(draft ?? current)!} />}
+      {open === 'tariff' && <HistoryPreview session={session} expired={expired} path={path} kind={kind} draft={draft} />}
       {history.length > 1 && <details><summary>النسخ القديمة ({history.length - 1})</summary><ul className="line-items">{history.slice(1).map(row => <li key={row.id}><span>نسخة {row.version} • {cairo.format(new Date(row.effectiveFrom))}</span><bdi>{egp(row.basePiasters)} + {egp(row.perStartedKmPiasters)}/كم • {row.commissionBps / 100}%</bdi></li>)}</ul></details>}</article>
       <article className="case-card"><header><div><h3>حدود التشغيل</h3><p>{policy ? `نسخة ${policy.version}` : 'من غير حدود محفوظة، المركبة مش بتاخد طلبات'}</p></div></header>
         {open === 'policy' ? <EditForm submit="حفظ الحدود" busy={locked} onCancel={() => setOpen('')} onSave={(values, reason) => desk.send(`${path}/vehicles/${kind}/policy`, policyFrom(policy, values, reason), 'حدود التشغيل اتحفظت.', load, 'PUT')}>{policyFields.map(field => <Field key={field.name} name={field.name} label={`${field.label} (${field.unit})`} value={unscaled(policy?.[field.name], field.scale)} />)}</EditForm>
