@@ -6,7 +6,7 @@ import { usePortalTask } from '../../portal-task';
 import { Badge, Empty, Icon, PageHead } from '../../ui';
 const labels:Record<string,string>={OPEN:'بانتظار المراجعة',PAUSED:'الإرسال موقوف للمراجعة',DISMISSED:'تم رفض البلاغ'};
 type Report={id:string;status:string;version:number;createdAt:string};
-const when=(value:string)=>new Intl.DateTimeFormat('ar-EG',{timeZone:'Africa/Cairo',dateStyle:'short',timeStyle:'short'}).format(new Date(value));
+const when=(value:string)=>new Intl.DateTimeFormat('ar-EG-u-nu-latn',{timeZone:'Africa/Cairo',dateStyle:'short',timeStyle:'short'}).format(new Date(value));
 type Review=Report&{reason:string;message:{body:string;senderRole:string}|null};
 function Reports({session,expired}:{session:WebSession;expired:()=>void}) {
  const {busy,error,run}=usePortalTask(expired);const [regions,setRegions]=useState<{id:string;name:string}[]>([]),[region,setRegion]=useState(''),[rows,setRows]=useState<Report[]>([]),[before,setBefore]=useState<string|null>(null),[view,setView]=useState<Review|null>(null);

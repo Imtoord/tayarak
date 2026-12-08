@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { FinanceReviewBook, reviewReasons, reviewStates } from './finance-reviews.mjs';
 import { WebSession } from './web-session.mjs';
 import { usePortalTask } from './portal-task';
-const cairo=(v:string)=>new Intl.DateTimeFormat('ar-EG',{timeZone:'Africa/Cairo',dateStyle:'short',timeStyle:'short'}).format(new Date(v));
+const cairo=(v:string)=>new Intl.DateTimeFormat('ar-EG-u-nu-latn',{timeZone:'Africa/Cairo',dateStyle:'short',timeStyle:'short'}).format(new Date(v));
 export default function FinanceReviews({session,expired,intentId}:{session:WebSession;expired:()=>void;intentId:string}){
  const book=useMemo(()=>new FinanceReviewBook(session,intentId),[session,intentId,session.actor?.id,session.actor?.role]);
  const current=useRef(book),alive=useRef(true);current.current=book;

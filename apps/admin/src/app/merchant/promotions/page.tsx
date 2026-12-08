@@ -8,7 +8,7 @@ import { Badge, Empty, Icon, PageHead, Skeleton } from '../../ui';
 import { useRecovery } from '../../use-recovery';
 import type { WebSession } from '../../web-session.mjs';
 
-const cairo = new Intl.DateTimeFormat('ar-EG', { timeZone: 'Africa/Cairo', dateStyle: 'medium', timeStyle: 'short' });
+const cairo = new Intl.DateTimeFormat('ar-EG-u-nu-latn', { timeZone: 'Africa/Cairo', dateStyle: 'medium', timeStyle: 'short' });
 
 /** The promotions a shop pays for: it accepts or declines a draft, and sees what it has given so far. */
 function ShopPromotions({ session, expired }: { session: WebSession; expired: () => void }) {

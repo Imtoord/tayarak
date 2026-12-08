@@ -5,7 +5,7 @@ import { WebSession, egp } from './web-session.mjs';
 import { usePortalTask } from './portal-task';
 
 const states:Record<string,string>={EXECUTED:'قيد صرف تجريبي مسجل • مش تحويل بنك حقيقي',EXECUTION_PENDING:'النتيجة لسه مش محسومة',OUTCOME_UNKNOWN:'النتيجة غير معروفة • مستحقات تحت المراجعة',PROVIDER_CONFIRMED:'نتيجة تجريبية متحققة • راجع استلام المبلغ',REJECTED_NO_FUNDS_MOVED:'لم تتحرك فلوس حسب النتيجة التجريبية',HELD_PROVIDER_CONFLICT:'في نتائج متعارضة • الاستلام تحت المراجعة'};
-const cairo=(value:string)=>new Intl.DateTimeFormat('ar-EG',{timeZone:'Africa/Cairo',dateStyle:'short',timeStyle:'short'}).format(new Date(value));
+const cairo=(value:string)=>new Intl.DateTimeFormat('ar-EG-u-nu-latn',{timeZone:'Africa/Cairo',dateStyle:'short',timeStyle:'short'}).format(new Date(value));
 export default function BeneficiaryReceipts({session,expired,vendorOrderId}:{session:WebSession;expired:()=>void;vendorOrderId:string}){
  const book=useMemo(()=>new BeneficiaryReceiptBook(session,vendorOrderId),[session,vendorOrderId,session.actor?.id]);
  const current=useRef(book),alive=useRef(true);current.current=book;

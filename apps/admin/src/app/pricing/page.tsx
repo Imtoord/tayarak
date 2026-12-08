@@ -10,7 +10,7 @@ import { useRecovery } from '../use-recovery';
 import { egp, type WebSession } from '../web-session.mjs';
 
 const trips = [{ vendors: 1, km: 3 }, { vendors: 4, km: 6 }, { vendors: 30, km: 12 }];
-const cairo = new Intl.DateTimeFormat('ar-EG', { timeZone: 'Africa/Cairo', dateStyle: 'medium', timeStyle: 'short' });
+const cairo = new Intl.DateTimeFormat('ar-EG-u-nu-latn', { timeZone: 'Africa/Cairo', dateStyle: 'medium', timeStyle: 'short' });
 function Examples({ tariff }: { tariff: Tariff }) {
   return <div className="table-scroll" role="region" aria-label="أمثلة على الرسوم" tabIndex={0}><table><caption>رسوم توصيل محسوبة بالسعر ده</caption><thead><tr><th scope="col">الرحلة</th><th scope="col">العميل يدفع</th><th scope="col">للمندوب</th><th scope="col">لطيارك</th></tr></thead>
     <tbody>{trips.map(trip => { const result = tariffExample(tariff, trip.vendors, trip.km); return <tr key={trip.vendors}><th scope="row">{trip.vendors === 1 ? 'محل واحد' : trip.vendors === 4 ? '4 محلات' : '30 محل'} • {trip.km} كم</th><td>{egp(result.fee)}</td><td>{egp(result.rider)}</td><td>{egp(result.commission)}</td></tr>; })}</tbody></table></div>;

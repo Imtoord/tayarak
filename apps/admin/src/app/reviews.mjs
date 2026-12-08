@@ -41,19 +41,19 @@ export const starsLabel = value => `${value} من 5`;
 export const starsText = value => '★'.repeat(value) + '☆'.repeat(5 - value);
 export function ratingText(row) {
   if (!row.count) return 'لسه مفيش تقييمات';
-  return `${new Intl.NumberFormat('ar-EG', { maximumFractionDigits: 1 }).format(row.average)} من ٥ • ${new Intl.NumberFormat('ar-EG').format(row.count)} تقييم`;
+  return `${new Intl.NumberFormat('ar-EG-u-nu-latn', { maximumFractionDigits: 1 }).format(row.average)} من 5 • ${new Intl.NumberFormat('ar-EG-u-nu-latn').format(row.count)} تقييم`;
 }
 /** "2026-11" as a month people read. */
-export const monthText = value => new Intl.DateTimeFormat('ar-EG', { timeZone: 'UTC', year: 'numeric', month: 'long' }).format(new Date(`${month(value)}-01T00:00:00Z`));
+export const monthText = value => new Intl.DateTimeFormat('ar-EG-u-nu-latn', { timeZone: 'UTC', year: 'numeric', month: 'long' }).format(new Date(`${month(value)}-01T00:00:00Z`));
 /** The reason is required for every moderation step, and is never only spaces. */
 export function reasonOf(value) {
   const reason = String(value ?? '').replace(/[‪-‮⁦-⁩]/g, '').trim();
   if (!reason) throw new ApiError(400, 'اكتب السبب الأول.');
-  if (reason.length > 300) throw new ApiError(400, 'السبب طويل. اختصره في ٣٠٠ حرف.');
+  if (reason.length > 300) throw new ApiError(400, 'السبب طويل. اختصره في 300 حرف.');
   return reason;
 }
 /** The appeal note of a shop: required, short. */
-export const noteOf = value => { try { return reasonOf(value); } catch { throw new ApiError(400, 'اكتب سبب الاعتراض في ٣٠٠ حرف أو أقل.'); } };
+export const noteOf = value => { try { return reasonOf(value); } catch { throw new ApiError(400, 'اكتب سبب الاعتراض في 300 حرف أو أقل.'); } };
 /** What the team may do with a review now. */
 export function moderationChoices(item) {
   return { hide: item.status === 'PUBLISHED', restore: item.status === 'HIDDEN', decide: item.appeal?.status === 'OPEN' };

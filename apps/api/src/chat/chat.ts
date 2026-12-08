@@ -45,7 +45,7 @@ export class ChatService {
       const ownRead = await tx.chatRead.findUnique({ where: { orderId_channel_actorId: { orderId, channel, actorId: actor.id } } });
       const unreadCount = await tx.chatMessage.count({ where: { orderId, channel, senderId: { not: actor.id }, sequence: { gt: ownRead?.lastSequence ?? 0 } } });
       // Reading history does not claim delivery/read until the client acknowledges it.
-      return { ...state, items: page.reverse().map(row => ({ ...row, senderId: undefined, mine: row.senderId === actor.id, createdAtCairo: new Intl.DateTimeFormat('ar-EG', { timeZone: 'Africa/Cairo', dateStyle: 'short', timeStyle: 'short' }).format(row.createdAt) })), unreadCount, nextBefore: rows.length > 20 ? page[0].sequence : null, retentionHours: 24, isSandbox: true };
+      return { ...state, items: page.reverse().map(row => ({ ...row, senderId: undefined, mine: row.senderId === actor.id, createdAtCairo: new Intl.DateTimeFormat('ar-EG-u-nu-latn', { timeZone: 'Africa/Cairo', dateStyle: 'short', timeStyle: 'short' }).format(row.createdAt) })), unreadCount, nextBefore: rows.length > 20 ? page[0].sequence : null, retentionHours: 24, isSandbox: true };
     }, { isolationLevel: 'Serializable' });
   }
   async send(actor: Principal, orderId: string, channel: string, key: unknown, body: unknown) {

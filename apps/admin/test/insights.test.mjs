@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { it } from 'node:test';
-import { arabicDigits, auditLabels, cairoDay, changePercent, changeText, chartScale, formatCount, formatEgp, metricInfo, metricOrder, niceMax, parseAudit, parseDay, parseMetrics, presetRange, rangeProblem, unavailableReasons } from '../src/app/insights.mjs';
+import { auditLabels, cairoDay, changePercent, changeText, chartScale, formatCount, formatEgp, metricInfo, metricOrder, niceMax, parseAudit, parseDay, parseMetrics, presetRange, rangeProblem, unavailableReasons } from '../src/app/insights.mjs';
 import { ApiError } from '../src/app/web-session.mjs';
 
 it('finds the Cairo calendar day, also just after Cairo midnight in summer and winter', () => {
@@ -19,17 +19,17 @@ it('builds preset ranges ending today and validates custom ranges', () => {
   assert.ok(rangeProblem('2026-03-02', '2026-03-01')); assert.ok(rangeProblem('', '2026-03-01')); assert.ok(rangeProblem('2026-13-01', '2026-03-01'));
 });
 it('formats piasters as pounds exactly, including strings beyond the safe integer range', () => {
-  assert.equal(formatEgp(0), '٠ ج.م'); assert.equal(formatEgp(5), '٠٫٠٥ ج.م'); assert.equal(formatEgp(12345), '١٢٣٫٤٥ ج.م'); assert.equal(formatEgp(100000000), '١٬٠٠٠٬٠٠٠ ج.م');
-  assert.equal(formatEgp('900719925474099312345'), '٩٬٠٠٧٬١٩٩٬٢٥٤٬٧٤٠٬٩٩٣٬١٢٣٫٤٥ ج.م');
+  assert.equal(formatEgp(0), '0 ج.م'); assert.equal(formatEgp(5), '0.05 ج.م'); assert.equal(formatEgp(12345), '123.45 ج.م'); assert.equal(formatEgp(100000000), '1,000,000 ج.م');
+  assert.equal(formatEgp('900719925474099312345'), '9,007,199,254,740,993,123.45 ج.م');
   for (const value of [1.5, 'x', null, 2 ** 60]) assert.throws(() => formatEgp(value), ApiError);
-  assert.equal(formatCount(1234567), '١٬٢٣٤٬٥٦٧'); assert.equal(arabicDigits('a1'), 'a١');
+  assert.equal(formatCount(1234567), '1,234,567');
 });
 it('describes the change against the previous period', () => {
   assert.deepEqual(changePercent(150, 100), { kind: 'up', pct: 50 }); assert.deepEqual(changePercent(1, 3), { kind: 'down', pct: 66.7 });
   assert.deepEqual(changePercent(5, 5), { kind: 'flat', pct: 0 }); assert.deepEqual(changePercent(0, 0), { kind: 'flat', pct: 0 });
   assert.deepEqual(changePercent(4, 0), { kind: 'new', pct: null }); assert.deepEqual(changePercent(0, 4), { kind: 'down', pct: 100 });
   assert.deepEqual(changePercent(null, 4), { kind: 'none', pct: null });
-  assert.equal(changeText(changePercent(150, 100)), 'زيادة ٥٠٪'); assert.equal(changeText(changePercent(1, 3)), 'نقص ٦٦٫٧٪'); assert.equal(changeText({ kind: 'new', pct: null }), 'مفيش رقم قبل كده للمقارنة');
+  assert.equal(changeText(changePercent(150, 100)), 'زيادة 50%'); assert.equal(changeText(changePercent(1, 3)), 'نقص 66.7%'); assert.equal(changeText({ kind: 'new', pct: null }), 'مفيش رقم قبل كده للمقارنة');
 });
 it('scales bars to a rounded maximum, flat for zero, side by side per day', () => {
   assert.deepEqual([0, 0.3, 1, 1.5, 7, 80, 1234].map(niceMax), [1, 0.5, 1, 2, 10, 100, 2000]);

@@ -7,7 +7,7 @@ import RecoveryStatus from './recovery-status';
 import { useRecovery } from './use-recovery';
 import { ApiError, type WebSession } from './web-session.mjs';
 
-const cairo = new Intl.DateTimeFormat('ar-EG', { timeZone: 'Africa/Cairo', dateStyle: 'medium', timeStyle: 'short' });
+const cairo = new Intl.DateTimeFormat('ar-EG-u-nu-latn', { timeZone: 'Africa/Cairo', dateStyle: 'medium', timeStyle: 'short' });
 function Outline({ boundary, label, tone }: { boundary: Parameters<typeof outline>[0]; label: string; tone: string }) {
   const shape = useMemo(() => outline(boundary), [boundary]);
   return <svg className={`boundary-outline ${tone}`} viewBox={shape.viewBox} role="img" aria-label={label} width="320" height="220"><path d={shape.path} fillRule="evenodd" fill="currentColor" fillOpacity="0.15" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" /></svg>;

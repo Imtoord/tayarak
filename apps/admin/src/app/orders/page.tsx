@@ -11,7 +11,7 @@ import { egp, type WebSession } from '../web-session.mjs';
 
 type Detail = { id: string; deliveryFeePiasters: number | null; vendorOrders: { id: string; branchLabel: string; status: string; itemTotalPiasters: number; items: { productNameSnapshot: string; qty: number; totalPiasters: number }[] }[] };
 const branchStates: Record<string, string> = { PENDING: 'جديد', ACCEPTED: 'اتقبل', PREPARING: 'بيتجهز', READY: 'جاهز', PICKED_UP: 'مع المندوب', DELIVERED: 'اتسلم', RETURN_REQUESTED: 'راجع للفرع', RETURNED: 'رجع', CANCELLED: 'اتلغى', DISPUTED: 'نزاع' };
-const cairo = new Intl.DateTimeFormat('ar-EG', { timeZone: 'Africa/Cairo', dateStyle: 'medium', timeStyle: 'short' });
+const cairo = new Intl.DateTimeFormat('ar-EG-u-nu-latn', { timeZone: 'Africa/Cairo', dateStyle: 'medium', timeStyle: 'short' });
 function Orders({ session, expired }: { session: WebSession; expired: () => void }) {
   const desk = useRecovery(session, expired), { read } = desk;
   const [status, setStatus] = useState(''), [rows, setRows] = useState<MasterOrder[] | null>(null), [cursor, setCursor] = useState<string | null>(null), [detail, setDetail] = useState<Detail | null>(null);

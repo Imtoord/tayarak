@@ -11,7 +11,7 @@ import { Badge, Empty, Icon, PageHead, Segments, Skeleton } from '../ui';
 import { useRecovery } from '../use-recovery';
 import { egp, type WebSession } from '../web-session.mjs';
 
-const cairo = new Intl.DateTimeFormat('ar-EG', { timeZone: 'Africa/Cairo', dateStyle: 'medium', timeStyle: 'short' });
+const cairo = new Intl.DateTimeFormat('ar-EG-u-nu-latn', { timeZone: 'Africa/Cairo', dateStyle: 'medium', timeStyle: 'short' });
 type Action = 'activate' | 'pause' | 'end';
 const actionLabels: Record<Action, string> = { activate: 'تشغيل الحملة', pause: 'إيقاف مؤقت', end: 'إنهاء الحملة' };
 

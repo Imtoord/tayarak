@@ -10,7 +10,7 @@ type Db=Prisma.TransactionClient;
 type Binding={orderId:string;vendorOrderId:string;merchantBranchId:string;riderId:string;riderUserId:string;assignmentId:string;acceptedAt:string;routeId:string;masterVersion:number;vendorVersion:number;routeVersion:number;custodyVersion:number;masterStatus:string;vendorStatus:string;routeFrozen:boolean;wholeCancellationRequested:boolean;riderOperationVersion:number;policyVersion:number|null};
 const identityKeys=['orderId','vendorOrderId','merchantBranchId','riderId','riderUserId','assignmentId','acceptedAt','routeId'] as const;
 const stateKeys=['masterVersion','vendorVersion','routeVersion','custodyVersion','masterStatus','vendorStatus','routeFrozen','wholeCancellationRequested'] as const;
-const cairoFormat=new Intl.DateTimeFormat('ar-EG',{timeZone:'Africa/Cairo',dateStyle:'short',timeStyle:'short'});
+const cairoFormat=new Intl.DateTimeFormat('ar-EG-u-nu-latn',{timeZone:'Africa/Cairo',dateStyle:'short',timeStyle:'short'});
 export const custodyCairo=(date:Date)=>cairoFormat.format(date);
 const selection={id:true,version:true,status:true,orderId:true,branchId:true,
  custodyEvents:{orderBy:{version:'asc' as const},take:3,select:{id:true,version:true,kind:true,actorId:true,actorRole:true,occurredAt:true,declarationId:true,orderId:true,vendorOrderId:true,merchantBranchId:true,riderId:true,riderUserId:true,assignmentId:true,assignmentAcceptedAt:true,routeId:true}},

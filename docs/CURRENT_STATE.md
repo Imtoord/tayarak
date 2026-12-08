@@ -49,7 +49,10 @@ Nothing is deployed. No real payment, SMS, push, GPS collection or real order ha
 | Hosted Protomaps for commercial use | **Owner decision.** The free tier is non-commercial | production/MAPS.md |
 | Motorcycle and tuk-tuk routing | **Owner decision D2.** Refused until `OSRM_SHARED_GRAPH_APPROVED` lists them | production/ROUTING.md |
 | Overdue commission | **Owner decision D4.** Not built | production/LIVE_COD.md |
-| UI/brand review (phase 8) | **Four slices done:** 26 screens in Arabic and English, with pictures and automated checks. 8 problems fixed, including UI-07: times sent by the server are now written in the app's language. The launcher icon is still Flutter's default: the owner must supply the logo | UI_SCREEN_INVENTORY.md |
+| UI/brand review (phase 8) | **Five slices done:**
+- **Apps:** 26 screens in Arabic and English, with pictures and automated checks.
+- **Portal:** 26 pages plus sign-in, with pictures and page checks.
+- **Fixes:** 9 problems fixed, including UI-07: times sent by the server are now written in the app's language. The launcher icon is still Flutter's default: the owner must supply the logo | UI_SCREEN_INVENTORY.md |
 
 ## Pending owner decisions
 

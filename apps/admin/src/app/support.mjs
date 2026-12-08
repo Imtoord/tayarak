@@ -55,4 +55,4 @@ export function orderAnswer(row) {
   return waiting ? `لسه مفيش مندوب. مستنيين المحلات: ${waiting}.` : 'المحلات جاهزة، ولسه مفيش مندوب قبل الطلب.';
 }
 export const plain = value => value.replace(/[‪-‮⁦-⁩]/g, '').trim();
-export const moment = value => new Intl.DateTimeFormat('ar-EG', { timeZone: 'Africa/Cairo', dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value));
+export const moment = value => new Intl.DateTimeFormat('ar-EG-u-nu-latn', { timeZone: 'Africa/Cairo', dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value));
