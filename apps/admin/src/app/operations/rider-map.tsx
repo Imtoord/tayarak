@@ -1,0 +1,55 @@
+'use client';
+import { useEffect, useRef, useState } from 'react';
+import * as libre from 'maplibre-gl';
+import 'maplibre-gl/dist/maplibre-gl.css';
+import { basemapStyle, mapProvider } from '../basemap.mjs';
+import type { WebSession } from '../web-session.mjs';
+import { ApiError } from '../web-session.mjs';
+
+/** Every online Rider of the region with a fresh position (Phase 6). Refreshes every 30 s while the page is visible. */
+type Live = { riderId: string; name: string; vehicleType: string; lat: number; lng: number; ageSeconds: number; activeOrders: number; frozen: boolean };
+type Answer = { riders: Live[]; hiddenStaleOrNoConsent: number };
+const provider = mapProvider();
+const vehicles: Record<string, string> = { BICYCLE: 'عجلة', MOTORCYCLE: 'موتوسيكل', TUKTUK: 'توك توك', CAR: 'عربية' };
+
+export default function RiderMap({ session, expired, regionId }: { session: WebSession; expired: () => void; regionId: string }) {
+  const container = useRef<HTMLDivElement>(null), map = useRef<libre.Map | null>(null), markers = useRef<libre.Marker[]>([]);
+  const [data, setData] = useState<Answer | null>(null), [error, setError] = useState('');
+  useEffect(() => {
+    let alive = true;
+    const load = async () => {
+      if (document.visibilityState !== 'visible') return;
+      try { const next = await session.request<Answer>(`admin/regions/${encodeURIComponent(regionId)}/riders/map`); if (alive) { setData(next); setError(''); } }
+      catch (e) { if (e instanceof ApiError && e.status === 401) expired(); else if (alive) setError('تعذّر تحديث مواقع المندوبين.'); }
+    };
+    void load(); const timer = setInterval(() => void load(), 30_000);
+    return () => { alive = false; clearInterval(timer); };
+  }, [session, expired, regionId]);
+  useEffect(() => {
+    if (!container.current || !data?.riders.length) return;
+    try {
+      libre.setWorkerUrl('/vendor/maplibre/maplibre-gl-worker.mjs');
+      if (!map.current) {
+        map.current = new libre.Map({ container: container.current, center: [data.riders[0].lng, data.riders[0].lat], zoom: 13, attributionControl: false, style: basemapStyle(window.location.origin, provider) });
+        if (provider !== 'none') map.current.addControl(new libre.AttributionControl({ compact: false }), 'bottom-left');
+        map.current.addControl(new libre.NavigationControl(), 'top-left');
+      }
+      markers.current.forEach(m => m.remove()); markers.current = [];
+      const bounds = new libre.LngLatBounds();
+      for (const r of data.riders) {
+        bounds.extend([r.lng, r.lat]);
+        const popup = new libre.Popup({ offset: 20 }).setText(`${r.name} • ${vehicles[r.vehicleType] ?? r.vehicleType} • ${r.activeOrders} طلب • من ${r.ageSeconds} ثانية`);
+        markers.current.push(new libre.Marker({ color: r.activeOrders ? '#e60012' : '#2b2038' }).setLngLat([r.lng, r.lat]).setPopup(popup).addTo(map.current));
+      }
+      map.current.fitBounds(bounds, { padding: 60, maxZoom: 15, duration: 0 });
+    } catch { setError('تعذّر تشغيل الخريطة. القايمة تحت.'); }
+  }, [data]);
+  useEffect(() => () => { markers.current.forEach(m => m.remove()); map.current?.remove(); map.current = null; }, []);
+  return <section className="map-card" aria-labelledby="rider-map-title"><div className="map-heading"><h3 id="rider-map-title">المندوبين المتصلين دلوقتي</h3><span className="notice">بيتحدث كل 30 ثانية</span></div>
+    {error && <p role="alert" className="portal-error">{error}</p>}
+    {data && !data.riders.length && <p className="route-status">مفيش مندوب متصل بموقع حديث في المنطقة.</p>}
+    {!!data?.riders.length && <div ref={container} className="map-frame" style={{ height: 360 }} />}
+    {!!data?.riders.length && <ul className="line-items">{data.riders.map(r => <li key={r.riderId}><span>{r.name} • {vehicles[r.vehicleType] ?? r.vehicleType}{r.frozen ? ' • متوقف' : ''}</span><span>{r.activeOrders} طلب • من {r.ageSeconds} ثانية</span></li>)}</ul>}
+    {data && data.hiddenStaleOrNoConsent > 0 && <p className="hint">{data.hiddenStaleOrNoConsent} مندوب متصل من غير موقع حديث مش ظاهرين على الخريطة.</p>}
+    <p className="hint">المواقع مقرّبة لحوالي 11 متر، وكل فتح للخريطة بيتسجل.</p></section>;
+}
