@@ -32,7 +32,7 @@ DECLARE
   deletable text[] := ARRAY['AttemptCounter', 'AuthSession', 'BranchHours', 'ClientErrorReport', 'BranchMembership', 'CartItem', 'CustomerAddress', 'DeliveryQuote', 'Favorite', 'IdentityChallenge', 'MfaRecoveryCode', 'RegionMembership', 'UserMfa'];
   append_only text[] := ARRAY['AuditLog', 'CashLedgerAcknowledgement', 'CashLedgerEntry', 'DispatchEvent', 'MutationReceipt', 'RegionBoundaryVersion', 'SubstitutionEvent', 'PromotionEvent', 'ReviewModerationEvent', 'ReviewReport', 'ReferralAlert', 'ReferralEvent'];
   -- Early placeholders that no code writes; replaced by the cash ledger (docs/production/LEDGER.md). Read-only until removed.
-  retired text[] := ARRAY['MerchantPayment', 'RefundRecord', 'ReturnCase', 'RiderLedgerEntry', 'RiderSettlement'];
+  retired text[] := ARRAY['DeliveryStop', 'DeliveryTrip', 'MerchantPayment', 'RefundRecord', 'ReturnCase', 'RiderLedgerEntry', 'RiderSettlement'];
   name text;
 BEGIN
   EXECUTE format('REVOKE ALL ON ALL TABLES IN SCHEMA %I FROM %I', s, app);

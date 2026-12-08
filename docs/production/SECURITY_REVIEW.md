@@ -67,6 +67,38 @@ The launch is cash on delivery, so there is no card data. The money risk is fake
 - Only the Rider's latest position is stored, never a history. It is cleared when consent is withdrawn and after 24 hours (`controls.ts:112`, `dispatch.ts:298`).
 - The customer's address is shown only to the Rider who accepted the order.
 
+## Finding status (rechecked against the code on 2026-12-08, `main` cd60ee7)
+
+The findings below keep their original text as evidence. This table is the current state. "Fixed" means fixed in the code and covered by a local test; nothing here is verified on a server or by GitHub CI.
+
+| ID | State | Evidence or what is left |
+|---|---|---|
+| SEC-01 | Fixed | `deploy/db/roles.sql`, `grants.sql`; `test/db-roles.test.mjs` probes every grant with a real roles database |
+| SEC-02 | Mitigated | Live money uses the append-only `CashLedgerEntry`. The seven old tables (`MerchantPayment`, `ReturnCase`, `RefundRecord`, `RiderSettlement`, `RiderLedgerEntry`, `DeliveryTrip`, `DeliveryStop`) have no writer and are read-only for the app login (`grants.sql` `retired`, checked by `test/db-roles.test.mjs`). Dropping them is a later forward migration |
+| SEC-03 | **Open (D5)** | `SmsSender` interface, simulator and shared SMS limits exist (`identity/sms.ts`). No provider is implemented |
+| SEC-04 | Fixed | `config.ts`: staff two-step required by default; production refuses `false` |
+| SEC-05 | Fixed | `TRUST_PROXY`, validated at startup; compose trusts one hop |
+| SEC-06 | Partly fixed | Production limits are in PostgreSQL (`AttemptLimit`). Sandbox finance limits are still per process. The proxy per-address limit (Caddy) is not built |
+| SEC-07 | Fixed | API headers (`http.ts`); portal `headers()` in `next.config.mjs` |
+| SEC-08 | Partly fixed | Redacted JSON logs, `X-Request-Id`, safe exception filter. `AuditLog` has no IP or user agent; no server error tracking |
+| SEC-09 | Partly fixed | `scripts/retention.mjs` runs daily in compose. Every period is unset until D7. Rejected product-image bytes are not covered |
+| SEC-10 | Partly fixed | `sandbox_row_database_guard` (migration `20261206001000`). Not every sandbox trigger on core tables was rechecked |
+| SEC-11 | Partly fixed | Release signing from `key.properties`, never the debug key. Application IDs wait for D6 |
+| SEC-12 | Fixed | Release builds fail without an HTTPS, non-local `API_BASE_URL` |
+| SEC-13 | Fixed in files, never run | `.github/dependabot.yml`, `security.yml` (gitleaks, audit, OSV), Trivy in `images.yml`. Hosted CI has not run (billing) |
+| SEC-14 | Fixed in code | 15-minute access token, rotating refresh token with reuse detection, session cap. Not run on a device |
+| SEC-15 | Fixed | F1h |
+| SEC-16 | Owner choice | `SHOP_MFA_REQUIRED` exists, off by default |
+| SEC-17 | Fixed | `database/url.ts` pool, statement and idle-transaction limits |
+| SEC-18 | Accepted | Memory-only portal session by design (no token in storage) |
+| SEC-19 | Fixed | Leader lock in `DispatchService.leaderTick` |
+| SEC-20 | **Open** | The GraphHopper key is still sent in the URL (`routing.ts`). GraphHopper is only the D2 alternative; OSRM needs no key |
+| SEC-21 | Fixed | F1h |
+| SEC-22 | **Open** | Password check is length only, no breached-password list, no Unicode normalisation |
+| SEC-23 | Open, accepted for the pilot | No certificate pinning in the apps |
+| SEC-24 | Fixed | `env.ts` does not load `.env` in production |
+| SEC-25 | Fixed | `.nvmrc` and `engines` |
+
 ## Findings
 
 ### P0
