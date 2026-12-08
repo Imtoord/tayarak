@@ -1,5 +1,6 @@
 import { ClientErrorModule } from './telemetry/client-errors';
 import { LiveCodModule } from './cod/live-cod';
+import { LiveReturnModule } from './cod/live-returns';
 import { PromotionsModule } from './promotions/promotions';
 import { ReferralsModule } from './referrals/referrals';
 import { DeliveryTargetsModule } from './finance/delivery-targets';
@@ -29,7 +30,7 @@ import { ReviewModule } from './reviews/reviews';
 import { RiderPerformanceModule } from './performance/rider-performance';
 import { MapTilesModule } from './maps/map-tiles';
 
-@Module({ imports: [MapTilesModule, SalesReportModule, RiderPerformanceModule, ReviewModule, ClientErrorModule, LiveCodModule, PromotionsModule, ReferralsModule, SettlementModule, RecoveryModule, DeliveryTargetsModule, DeliveryCompletionModule, DeliveryStatementModule, PickupAcknowledgementModule, RiderCustodyHistoryModule, CustodyDeclarationModule, PickupReadModule, DatabaseModule, IdentityModule, AccountAdministrationModule, ManagementModule, CommerceModule, ChatModule, SupportModule, FinanceReadModule, FundingProposalModule, FundingClaimsModule, FundingInstructionsModule], controllers: [HealthController] })
+@Module({ imports: [MapTilesModule, SalesReportModule, RiderPerformanceModule, ReviewModule, ClientErrorModule, LiveCodModule, LiveReturnModule, PromotionsModule, ReferralsModule, SettlementModule, RecoveryModule, DeliveryTargetsModule, DeliveryCompletionModule, DeliveryStatementModule, PickupAcknowledgementModule, RiderCustodyHistoryModule, CustodyDeclarationModule, PickupReadModule, DatabaseModule, IdentityModule, AccountAdministrationModule, ManagementModule, CommerceModule, ChatModule, SupportModule, FinanceReadModule, FundingProposalModule, FundingClaimsModule, FundingInstructionsModule], controllers: [HealthController] })
 export class AppModule implements NestModule {
   configure(consumer: MiddlewareConsumer): void {
     consumer.apply((request: { originalUrl: string }, response: { setHeader(name: string, value: string): void; status(code: number): { json(body: unknown): void } }, next: () => void) => {

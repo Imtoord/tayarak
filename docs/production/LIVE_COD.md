@@ -72,6 +72,16 @@ Real orders write in-app notices (`ChatNotice`) at each step, read through `GET 
 
 A notice carries only its kind and the order; no message text, amount or position. Notices are shown for 24 hours and purged by `RETENTION_CHAT_DAYS` (D7). A notice of an order the reader no longer has access to (for example a Rider after delivery) is hidden. There is no push to a closed app yet (D9).
 
+## Returns after delivery
+
+A customer may ask to return some products of one shop part of a delivered real order (`/api/live/orders/:id/returns`), within `LIVE_RETURN_WINDOW_HOURS` of the moment the Rider recorded collecting that shop's goods. The window is the owner's decision and has no default: while it is unset, the app shows no return button and a problem goes to support (the existing "في مشكلة").
+
+1. **Customer asks:** some lines and quantities (a partial return), a reason (`DAMAGED`, `WRONG_ITEM`, `EXPIRED`, `NOT_AS_DESCRIBED`, `OTHER` with a note). One open return per shop part; never more units than were delivered and not already returned. Pharmacy goods are never returned through the app. 20 requests a day per customer.
+2. **Staff decide** (support or admin of the region, `/recovery`): approve or refuse, with a written note.
+3. **Shop confirms** it has the goods back (`/merchant/returns`) and whether they go back on sale. Only then is stock raised, once; damaged or expired goods are not restocked.
+
+Every step is a row in the append-only `LiveReturnEvent`; the database refuses a skipped step or a changed case (`live_return_case_guard`). **No money row is written.** Who pays the customer back, from whose cash, and whether the delivery fee is returned is owner decision D4; the case shows only the value of the goods asked back. Support tells the customer the outcome.
+
 ## Commission (`/finance/live`)
 
 - **Statements:** a Rider's statement for one week, `GET /api/live/riders/:id/statement?weekOf=YYYY-MM-DD`, or for one calendar month, `?monthOf=YYYY-MM` (FIN-02). The Rider's own is `/api/live/rider/statement`.

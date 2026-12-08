@@ -4,6 +4,7 @@ library;
 import 'package:material_ui/material_ui.dart';
 
 import 'chat_screen.dart';
+import 'live_return_screen.dart';
 import 'substitutions_screen.dart';
 import 'slot_picker.dart';
 import 'tayarak_api.dart';
@@ -566,6 +567,21 @@ class _CustomerLiveOrdersScreenState extends State<CustomerLiveOrdersScreen>
                     child: Text(tr('في مشكلة')),
                   ),
                 ],
+              ),
+            if (o.returnsOpen)
+              LinkTile(
+                icon: Icons.assignment_return_outlined,
+                title: tr('رجّع منتجات'),
+                onTap: () async {
+                  await Navigator.push<void>(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) =>
+                          LiveReturnScreen(api: widget.api, orderId: o.id),
+                    ),
+                  );
+                  await load();
+                },
               ),
             if (o.chatAvailable && o.riderAssigned)
               _chatLink(

@@ -267,6 +267,8 @@ model User {
   deliveryQuotes DeliveryQuote[]
   createdAt DateTime @default(now()) @db.Timestamptz(3)
   updatedAt DateTime @updatedAt @db.Timestamptz(3)
+  liveReturnsAsCustomer LiveReturnCase[] @relation("LiveReturnCustomer")
+  liveReturnEvents LiveReturnEvent[] @relation("LiveReturnActor")
   @@index([role, id])
 }
 
@@ -592,6 +594,7 @@ model Order {
   scheduleIssue String?
   createdAt DateTime @default(now()) @db.Timestamptz(3)
   updatedAt DateTime @updatedAt @db.Timestamptz(3)
+  liveReturns LiveReturnCase[]
   @@index([dispatchAt])
   @@index([regionId, scheduledFor])
   @@index([regionId, createdAt, id])
@@ -630,6 +633,7 @@ model VendorOrder {
   merchantPayments MerchantPayment[]
   sandboxFundingIntent SandboxFundingIntent?
   returnCases ReturnCase[]
+  liveReturns LiveReturnCase[]
   @@unique([orderId, branchId])
   @@index([branchId, status])
 }
@@ -2306,3 +2310,48 @@ model ReferralAlert {
   @@unique([referralId, kind])
   @@index([createdAt])
 }
+
+/// A real order's return after delivery (docs/production/LIVE_COD.md). One shop part, some of its lines. Staff approve or
+/// refuse; the shop confirms it has the goods back, and only then are they restocked, once. No money row is written:
+/// who refunds the customer is owner decision D4.
+model LiveReturnCase {
+  id String @id @default(cuid())
+  orderId String
+  order Order @relation(fields: [orderId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  vendorOrderId String
+  vendorOrder VendorOrder @relation(fields: [vendorOrderId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  regionId String
+  customerId String
+  customer User @relation("LiveReturnCustomer", fields: [customerId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  reason String
+  note String?
+  /// [{ orderItemId, qty }], sorted by orderItemId.
+  items Json
+  goodsPiasters Int
+  windowHours Int
+  state String
+  version Int @default(1)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+  events LiveReturnEvent[]
+  @@index([orderId])
+  @@index([vendorOrderId, state])
+  @@index([regionId, state, createdAt])
+}
+
+/// Append-only history of a LiveReturnCase.
+model LiveReturnEvent {
+  id String @id @default(cuid())
+  caseId String
+  case LiveReturnCase @relation(fields: [caseId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  version Int
+  kind String
+  state String
+  note String?
+  actorId String
+  actor User @relation("LiveReturnActor", fields: [actorId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  actorRole String
+  occurredAt DateTime @default(now()) @db.Timestamptz(3)
+  @@unique([caseId, version])
+}
+

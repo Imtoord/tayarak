@@ -264,6 +264,32 @@ const enB = <String, String>{
   'سلّمت وحصّلت الفلوس': 'Delivered and collected the money',
   'الطلبات الحقيقية': 'Real orders',
   'كلّم العميل': 'Message the customer',
+  'رجّع منتجات': 'Return products',
+  'تالف': 'Damaged',
+  'منتهي الصلاحية': 'Expired',
+  'مش زي الوصف': 'Not as described',
+  'مستني قرار خدمة العملاء': 'Waiting for customer support',
+  'اتوافق عليه • رجّع البضاعة للمحل':
+      'Approved • take the goods back to the shop',
+  'اترفض': 'Refused',
+  'المحل استلم البضاعة': 'The shop has the goods back',
+  'الإرجاع من التطبيق مش متاح دلوقتي. كلّم خدمة العملاء.':
+      'Returns in the app are not available now. Contact customer support.',
+  'الإرجاع بعد ما الطلب يتسلّم.': 'Returns open after the order is delivered.',
+  'المنتجات دي مش بترجع من التطبيق.':
+      'These products are not returned through the app.',
+  'مدة الإرجاع خلصت. كلّم خدمة العملاء.':
+      'The return period has ended. Contact customer support.',
+  'في طلب إرجاع مفتوح للمحل ده.':
+      'There is already an open return for this shop.',
+  'كل المنتجات اتطلب رجوعها.': 'Every product has already been asked back.',
+  'اكتب المشكلة.': 'Describe the problem.',
+  'اختار المنتجات اللي عايز ترجّعها. خدمة العملاء هتراجع الطلب وتقولك إزاي البضاعة ترجع وإزاي فلوسك ترجعلك.': 'Choose the products to return. Customer support will review it and tell you how the goods go back and how your money comes back.',
+  'السبب': 'Reason',
+  'تفاصيل (اختياري)': 'Details (optional)',
+  'ابعت طلب الإرجاع': 'Send the return request',
+  'أقل': 'Fewer',
+  'أكتر': 'More',
   'كلّم المندوب': 'Message the Rider',
   'كلّم المحل • {shop}': 'Message the shop • {shop}',
   'حسابك': 'Your account',

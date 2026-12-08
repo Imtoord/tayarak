@@ -14,7 +14,7 @@ Engineers must not fill these in. D1–D10 come from PRODUCTION_ROADMAP.md, and 
 | D1 | Hosting provider, country and monthly budget | Owner | Staging and production servers | DEPLOYMENT_PLAN.md |
 | D2 | Routing engine: self-hosted OSRM (built and documented) or a hosted API | Owner | Real road quotes (`ROUTES_PROVIDER` unset means no quote) | `ROUTES_PROVIDER`, `OSRM_ENDPOINTS`, ROUTING.md |
 | D3 | Launch region and its exact boundary | Owner | Real orders (`LIVE_COD_REGIONS` empty) | `/regions`, `LIVE_COD_REGIONS` |
-| D4 | Delivery fees and commission per vehicle; order cash limit; open orders per customer; shop answer time; accounting week; lost-goods and unpaid-commission rules | Owner + accountant | Real orders | `/pricing`, `LIVE_COD_*`, LIVE_COD.md |
+| D4 | Return window after delivery (`LIVE_RETURN_WINDOW_HOURS`) and who refunds a returned product; delivery fees and commission per vehicle; order cash limit; open orders per customer; shop answer time; accounting week; lost-goods and unpaid-commission rules | Owner + accountant | Real orders | `/pricing`, `LIVE_COD_*`, LIVE_COD.md |
 | D5 | Pilot customer onboarding: SMS provider, or staff-made accounts | Owner | Self sign-up by SMS | `SMS_*`, `CUSTOMER_STAFF_ONBOARDING` |
 | D6 | Final Android application IDs, who holds the upload key, Play account type | Owner | Signed release builds | ANDROID_RELEASE.md, `key.properties` (never in Git) |
 | D7 | Retention periods (GPS, chat, support, receipts, challenges, logs) and account-deletion rules | Owner + counsel | Purging (each unset period deletes nothing) | `RETENTION_*`, PRIVACY.md |

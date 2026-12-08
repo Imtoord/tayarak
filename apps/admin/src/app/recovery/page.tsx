@@ -4,6 +4,8 @@ import RecoveryStatus from '../recovery-status';
 import { type Cancellation, cancellationPlan, parseCancellation, parsePage, type RecoveryPage, type ReturnCase } from '../recovery.mjs';
 import ReturnCaseCard from '../return-case';
 import SessionGate from '../session-gate';
+import LiveReturns from '../live-returns';
+import RegionScope from '../region-scope';
 import { Badge, Empty, Icon, PageHead, Segments, Skeleton } from '../ui';
 import { readCases, useRecovery } from '../use-recovery';
 import { egp, type WebSession } from '../web-session.mjs';
@@ -57,6 +59,7 @@ function Recovery({ session, expired }: { session: WebSession; expired: () => vo
       <div className="case-grid">{tab === 'CASES'
         ? cases?.items.map(row => <ReturnCaseCard key={`${row.id}:${row.version}`} row={row} busy={desk.busy} locked={desk.uncertain} onStep={(item, step) => desk.send(`admin/recovery/cases/${item.id}/events`, { expectedVersion: item.version, ...step, confirm: true }, 'القرار اتسجل.', reload)} />)
         : requests?.items.map(row => <CancellationCard key={`${row.id}:${row.orderVersion}`} row={row} busy={desk.busy} locked={desk.uncertain} onProcess={(note, goodsWithRider) => desk.send(`admin/recovery/cancellations/${row.id}/process`, { expectedOrderVersion: row.orderVersion, note, confirm: true, ...(Object.keys(goodsWithRider).length ? { goodsWithRider } : {}) }, 'الإلغاء اتنفذ. تابع البضاعة الراجعة من قسم المرتجعات.', reload)} onRecheck={() => desk.send(`admin/recovery/cancellations/${row.id}/recheck-route`, {}, 'المسار اتفحص تاني.', reload)} />)}</div>
-      {page?.nextBefore && <button disabled={desk.busy} onClick={() => read(() => load(tab, view, page.nextBefore))}>سجلات أقدم</button>}</>}</>;
+      {page?.nextBefore && <button disabled={desk.busy} onClick={() => read(() => load(tab, view, page.nextBefore))}>سجلات أقدم</button>}</>}
+    <RegionScope session={session} expired={expired}>{regionId => <LiveReturns session={session} expired={expired} audience="STAFF" regionId={regionId} />}</RegionScope></>;
 }
 export default function Page() { return <SessionGate title="الإلغاءات والمرتجعات" roles={['ADMIN', 'SUPER_ADMIN', 'SUPPORT']}>{(session, expired) => <Recovery session={session} expired={expired} />}</SessionGate>; }
