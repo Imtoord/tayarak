@@ -92,6 +92,22 @@ describe('Accounts, phone codes, recovery and two-step sign-in', { concurrency: 
     } finally { delete process.env.CUSTOMER_STAFF_ONBOARDING; }
   });
 
+  it('lets an administrator of the region list and end every session of an account, with a reason', async () => {
+    const admin = await person('ADMIN'), rider = await person('RIDER');
+    const second = (await yes(login(rider.phone, rider.password))).accessToken;
+    const list = await yes(call(`admin/users/${rider.id}/sessions`, undefined, { method: 'GET', token: admin.token }));
+    assert.equal(list.length, 2);
+    assert.ok(list.every(row => !('tokenHash' in row) && !('refreshHash' in row)), 'never a token');
+    const support = await person('SUPPORT');
+    assert.equal((await call(`admin/users/${rider.id}/sessions`, undefined, { method: 'GET', token: support.token })).status, 403);
+    assert.equal((await call(`admin/users/${rider.id}/sessions/revoke`, {}, { token: admin.token })).status, 400, 'a reason is required');
+    assert.equal((await call(`admin/users/${admin.id}/sessions/revoke`, { reason: 'self' }, { token: admin.token })).status, 403, 'not on one's own account');
+    const done = await yes(call(`admin/users/${rider.id}/sessions/revoke`, { reason: 'Synthetic: phone reported lost' }, { token: admin.token }));
+    assert.equal(done.ended, 2);
+    for (const token of [rider.token, second]) assert.equal((await call('auth/me', undefined, { method: 'GET', token })).status, 401);
+    assert.equal(await L.db.auditLog.count({ where: { entityId: rider.id, action: 'ACCOUNT_SESSIONS_REVOKED', actorId: admin.id } }), 1);
+  });
+
   it('deletes an account in the app and on the web, keeping orders under a pseudonym (F5e)', async () => {
     const customer = await signUp(), id = (await row(customer.phone)).id;
     await yes(call('customer/addresses', { label: 'البيت', details: 'شارع ١', latitude: 27.001, longitude: 31.001 }, { token: customer.token }));
