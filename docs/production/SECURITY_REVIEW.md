@@ -74,7 +74,7 @@ The findings below keep their original text as evidence. This table is the curre
 | ID | State | Evidence or what is left |
 |---|---|---|
 | SEC-01 | Fixed | `deploy/db/roles.sql`, `grants.sql`; `test/db-roles.test.mjs` probes every grant with a real roles database |
-| SEC-02 | **Open** | Live money uses the append-only `CashLedgerEntry`. The old tables (`MerchantPayment`, `ReturnCase`, `RefundRecord`, `RiderSettlement`, `RiderLedgerEntry`, `DeliveryTrip`, `DeliveryStop`) still exist with no writer and should be removed or guarded |
+| SEC-02 | Mitigated | Live money uses the append-only `CashLedgerEntry`. The seven old tables (`MerchantPayment`, `ReturnCase`, `RefundRecord`, `RiderSettlement`, `RiderLedgerEntry`, `DeliveryTrip`, `DeliveryStop`) have no writer and are read-only for the app login (`grants.sql` `retired`, checked by `test/db-roles.test.mjs`). Dropping them is a later forward migration |
 | SEC-03 | **Open (D5)** | `SmsSender` interface, simulator and shared SMS limits exist (`identity/sms.ts`). No provider is implemented |
 | SEC-04 | Fixed | `config.ts`: staff two-step required by default; production refuses `false` |
 | SEC-05 | Fixed | `TRUST_PROXY`, validated at startup; compose trusts one hop |
