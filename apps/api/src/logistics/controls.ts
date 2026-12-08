@@ -6,6 +6,7 @@ import { AttemptLimit, Principal } from '../identity/identity';
 import { Mutations } from '../management/mutations';
 import { boolean, coordinate, integer, object, text } from '../validation';
 import { branchScope } from '../commerce/access';
+import { requestOrigin } from '../request-context';
 
 export type Tx = Prisma.TransactionClient;
 export function vehicle(value: unknown): VehicleType {
@@ -25,7 +26,7 @@ export async function riderSelf(tx: Tx, user: Principal) {
   const rider = await tx.rider.findUnique({ where: { userId: user.id } });
   if (!rider) throw new NotFoundException(); return rider;
 }
-export const audit = (tx: Tx, user: Principal, action: string, id: string, reason: string) => tx.auditLog.create({ data: { actorId: user.id, action, entityKind: 'Logistics', entityId: id, detailJson: { reason } } });
+export const audit = (tx: Tx, user: Principal, action: string, id: string, reason: string) => tx.auditLog.create({ data: { ...requestOrigin(), actorId: user.id, action, entityKind: 'Logistics', entityId: id, detailJson: { reason } } });
 
 @Injectable()
 export class LogisticsControls {

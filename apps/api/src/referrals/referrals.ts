@@ -9,6 +9,7 @@ import { promotionsApproved } from '../promotions/gate';
 import { integer, object, text } from '../validation';
 import { attachReferral, newReferralCode, REFERRAL_ADDRESS_RADIUS_METERS } from './engine';
 import { referralLimits, referralRewardsApproved } from './gate';
+import { requestOrigin } from '../request-context';
 
 /**
  * Referrals and loyalty credits (directive F10.8, F13.12; docs/production/REFERRALS.md).
@@ -208,7 +209,7 @@ export class ReferralService {
   }
   private async history(tx: Tx, user: Principal, row: ReferralCampaign, kind: 'CREATED' | 'ACTIVATED' | 'PAUSED' | 'ENDED', note: string | null) {
     await tx.referralEvent.create({ data: { kind: `CAMPAIGN_${kind}`, campaignId: row.id, actorId: user.id, note } });
-    await tx.auditLog.create({ data: { actorId: user.id, action: `REFERRAL_CAMPAIGN_${kind}`, entityKind: 'ReferralCampaign', entityId: row.id, detailJson: { regionId: row.regionId, status: row.status, version: row.version, note } } });
+    await tx.auditLog.create({ data: { ...requestOrigin(), actorId: user.id, action: `REFERRAL_CAMPAIGN_${kind}`, entityKind: 'ReferralCampaign', entityId: row.id, detailJson: { regionId: row.regionId, status: row.status, version: row.version, note } } });
   }
 }
 

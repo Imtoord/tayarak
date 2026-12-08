@@ -12,6 +12,7 @@ import { MetricsController, MetricsService } from './metrics';
 import { OverviewController, OverviewService } from './overview';
 import { insideRegion } from '../commerce/service-area';
 import { RegionBoundaryController, RegionBoundaryService } from './region-boundary';
+import { requestOrigin } from '../request-context';
 
 const branchSelect = { id: true, vendorId: true, regionId: true, label: true, addressText: true, latitude: true, longitude: true, isActive: true, closedByStaff: true, readyInSeconds: true } as const;
 type Db = Prisma.TransactionClient;
@@ -160,7 +161,7 @@ export class ManagementService {
     return { ...child, masterStatus: parent.status, isSandbox: parent.isSandbox, cancellationRequested: parent._count.cancellations > 0 };
   }
   private audit(tx: Db, user: Principal, action: string, entityKind: string, entityId: string, reason: string) {
-    return tx.auditLog.create({ data: { actorId: user.id, action, entityKind, entityId, detailJson: { reason } } });
+    return tx.auditLog.create({ data: { ...requestOrigin(), actorId: user.id, action, entityKind, entityId, detailJson: { reason } } });
   }
 }
 

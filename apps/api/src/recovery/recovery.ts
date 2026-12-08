@@ -12,6 +12,7 @@ import { Plan, RoadRouting } from '../logistics/routing';
 import { releaseMasterFromRoute } from './release-route';
 import { releasePromotion } from '../promotions/promotions';
 import { settleAfterCommit } from '../referrals/engine';
+import { requestOrigin } from '../request-context';
 
 type Db = Prisma.TransactionClient;
 export type RecoveryActor = Principal & Readonly<{ sessionId: string }>;
@@ -271,7 +272,7 @@ export class RecoveryService {
       await releasePromotion(tx, orderId, null, 'ORDER_CANCELLED');
     }
     await tx.cancellationRequest.update({ where: { id: request.id }, data: { status: 'RESOLVED', activeOrderId: null, resolvedAt: new Date() } });
-    await tx.auditLog.create({ data: { actorId: null, action: 'SANDBOX_CANCELLATION_RESOLVED', entityKind: 'CancellationRequest', entityId: request.id, detailJson: { orderId, financialMovement: false } } });
+    await tx.auditLog.create({ data: { ...requestOrigin(), actorId: null, action: 'SANDBOX_CANCELLATION_RESOLVED', entityKind: 'CancellationRequest', entityId: request.id, detailJson: { orderId, financialMovement: false } } });
   }
 
   async recheckRoute(user: RecoveryActor, rawId: string, key: unknown, body: unknown) {
@@ -284,7 +285,7 @@ export class RecoveryService {
       const masters = await tx.dispatchAssignment.findMany({ where: { routeId: release.routeId!, active: true }, select: { orderId: true }, orderBy: { orderId: 'asc' } });
       for (const master of masters) await tx.$queryRaw`SELECT id FROM "Order" WHERE id=${master.orderId} FOR UPDATE`;
       const resumed = await this.resume(tx, release.routeId!);
-      await tx.auditLog.create({ data: { actorId: user.id, action: 'SANDBOX_ROUTE_RECHECKED', entityKind: 'DispatchRoute', entityId: release.routeId!, detailJson: { resumed } } });
+      await tx.auditLog.create({ data: { ...requestOrigin(), actorId: user.id, action: 'SANDBOX_ROUTE_RECHECKED', entityKind: 'DispatchRoute', entityId: release.routeId!, detailJson: { resumed } } });
       return { resumed, ...flags };
     });
   }
@@ -306,7 +307,7 @@ export class RecoveryService {
     if (!await this.db.region.findFirst({ where: { id, ...(user.role === 'SUPER_ADMIN' ? {} : { members: { some: { userId: user.id } } }) } })) throw new NotFoundException();
     return this.write(user, 'ADMIN', key, `recovery:policy:${id}`, body, async tx => {
       const row = await tx.sandboxReturnPolicy.create({ data: { id: randomUUID(), regionId: id, version: version + 1, windowHours, changedMindCategories: categories as string[], reason, createdById: user.id } });
-      await tx.auditLog.create({ data: { actorId: user.id, action: 'SANDBOX_RETURN_POLICY_SET', entityKind: 'Region', entityId: id, detailJson: { version: row.version, windowHours, reason } } });
+      await tx.auditLog.create({ data: { ...requestOrigin(), actorId: user.id, action: 'SANDBOX_RETURN_POLICY_SET', entityKind: 'Region', entityId: id, detailJson: { version: row.version, windowHours, reason } } });
       return { regionId: id, policy: { version: row.version, windowHours: row.windowHours, changedMindCategories: row.changedMindCategories }, ...flags };
     });
   }

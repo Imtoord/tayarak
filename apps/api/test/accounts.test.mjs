@@ -92,6 +92,32 @@ describe('Accounts, phone codes, recovery and two-step sign-in', { concurrency: 
     } finally { delete process.env.CUSTOMER_STAFF_ONBOARDING; }
   });
 
+  it('lets an administrator of the region list and end every session of an account, with a reason', async () => {
+    const admin = await person('ADMIN'), rider = await person('RIDER');
+    const second = (await yes(login(rider.phone, rider.password))).accessToken;
+    const list = await yes(call(`admin/users/${rider.id}/sessions`, undefined, { method: 'GET', token: admin.token }));
+    assert.ok(list.length >= 2, 'at least the two sign-ins of this test');
+    assert.ok(list.every(row => !('tokenHash' in row) && !('refreshHash' in row)), 'never a token');
+    const support = await person('SUPPORT');
+    assert.equal((await call(`admin/users/${rider.id}/sessions`, undefined, { method: 'GET', token: support.token })).status, 403);
+    assert.equal((await call(`admin/users/${rider.id}/sessions/revoke`, {}, { token: admin.token })).status, 400, 'a reason is required');
+    assert.equal((await call(`admin/users/${admin.id}/sessions/revoke`, { reason: 'self' }, { token: admin.token })).status, 403, 'not on the own account of the admin');
+    const done = await yes(call(`admin/users/${rider.id}/sessions/revoke`, { reason: 'Synthetic: phone reported lost' }, { token: admin.token }));
+    assert.equal(done.ended, list.length);
+    for (const token of [rider.token, second]) assert.equal((await call('auth/me', undefined, { method: 'GET', token })).status, 401);
+    assert.equal(await L.db.auditLog.count({ where: { entityId: rider.id, action: 'ACCOUNT_SESSIONS_REVOKED', actorId: admin.id } }), 1);
+  });
+
+  it('refuses an easy new password, while an existing one still signs in (SEC-22)', async () => {
+    const { newPassword } = await import('../dist/identity/password-policy.js');
+    for (const weak of ['aaaaaaaaaaaaaaa', '123456789012345', 'qwertyuiopasdfgh', 'PasswordPassword', 'zero' + String.fromCharCode(0x200b) + 'width-password']) assert.throws(() => newPassword(weak), /easy|invisible|different/, weak);
+    assert.throws(() => newPassword('mine-201001234567-x', '+201001234567'), /phone/);
+    assert.equal(newPassword('correct horse battery staple'), 'correct horse battery staple');
+    const user = await person('RIDER');
+    assert.equal((await call('auth/password', { currentPassword: user.password, newPassword: '111111111111111' }, { token: user.token })).status, 400);
+    await yes(login(user.phone, user.password));
+  });
+
   it('deletes an account in the app and on the web, keeping orders under a pseudonym (F5e)', async () => {
     const customer = await signUp(), id = (await row(customer.phone)).id;
     await yes(call('customer/addresses', { label: 'البيت', details: 'شارع ١', latitude: 27.001, longitude: 31.001 }, { token: customer.token }));

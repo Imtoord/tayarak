@@ -6,6 +6,7 @@ import { Mutations } from '../management/mutations';
 import { integer, object, text } from '../validation';
 import { assertSandboxFinance } from './gate';
 import { assertSandboxOutgoing, sandboxOutgoingReady } from './sandbox-outgoing-provider';
+import { requestOrigin } from '../request-context';
 
 type Tx=Prisma.TransactionClient;
 const select={id:true,createdAt:true,beneficiaryAcknowledgement:{select:{createdAt:true}},instruction:{select:{id:true,flow:true,amountPiasters:true,currency:true,beneficiaryLabel:true,intent:{select:{vendorOrderId:true,vendorOrder:{select:{orderId:true,branch:{select:{label:true,vendor:{select:{name:true}}}}}}}},events:{take:1,orderBy:{version:'desc' as const},select:{state:true,version:true}}}}} satisfies Prisma.SandboxFundingExecutionAttemptSelect;
@@ -60,7 +61,7 @@ export class BeneficiaryAcknowledgements {
    if(row.beneficiaryAcknowledgement||row.instruction.events[0].version!==version||row.instruction.events[0].state!=='PROVIDER_CONFIRMED'||authority.state!=='PROVIDER_CONFIRMED'||row.instruction.amountPiasters!==amount)throw new ConflictException('Current exact unconflicted provider result required');
    const proof=await tx.sandboxFundingOutgoingObservation.findFirst({where:{attemptId:id,outcome:'CONFIRMED'},orderBy:[{recordedAt:'asc'},{id:'asc'}],select:{id:true}});if(!proof)throw new ConflictException('Canonical provider success required');
    const ack=await tx.sandboxFundingBeneficiaryAcknowledgement.create({data:{attemptId:id,actorId:user.id,instructionVersion:version,amountPiasters:amount,providerObservationId:proof.id},select:{createdAt:true}});
-   await tx.auditLog.create({data:{actorId:user.id,action:'SANDBOX_OUTGOING_BENEFICIARY_ACKNOWLEDGED',entityKind:'SandboxFundingExecutionAttempt',entityId:id}});
+   await tx.auditLog.create({data:{...requestOrigin(),actorId:user.id,action:'SANDBOX_OUTGOING_BENEFICIARY_ACKNOWLEDGED',entityKind:'SandboxFundingExecutionAttempt',entityId:id}});
    return {id,acknowledgedByBeneficiary:true,acknowledgedAt:ack.createdAt,acknowledgedAtCairo:cairo(ack.createdAt),isSandbox:true,verifiedFunds:false,financialPosting:false};
   }).catch(e=>{if(e instanceof Prisma.PrismaClientKnownRequestError&&(e.code==='P2004'||e.code==='P2010'&&e.meta?.code==='P0001'))throw new ConflictException('Beneficiary authority or provider outcome changed; refresh');throw e;});
   await this.scope(this.db,user,id);return result;

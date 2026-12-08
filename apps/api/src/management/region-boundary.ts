@@ -5,6 +5,7 @@ import { AuthRequest, isAdmin, Principal } from '../identity/identity';
 import { Boundary, BoundaryError, pointInBoundary, validateBoundary } from '../domain/region-geometry';
 import { integer, object, text } from '../validation';
 import { Mutations } from './mutations';
+import { requestOrigin } from '../request-context';
 
 const vertices = (boundary: unknown): number => {
   const b = boundary as Boundary | null; if (!b) return 0;
@@ -49,7 +50,7 @@ export class RegionBoundaryService {
       if (!changed.count) throw new ConflictException('Boundary changed; refresh');
       const version = expected + 1;
       await tx.regionBoundaryVersion.create({ data: { regionId, version, boundary: parsed ? parsed.boundary as unknown as Prisma.InputJsonValue : Prisma.DbNull, actorId: user.id, reason } });
-      await tx.auditLog.create({ data: { actorId: user.id, action: parsed ? 'REGION_BOUNDARY_SET' : 'REGION_BOUNDARY_REMOVED', entityKind: 'Region', entityId: regionId, detailJson: { reason, version, vertices: vertices(parsed?.boundary ?? null) } } });
+      await tx.auditLog.create({ data: { ...requestOrigin(), actorId: user.id, action: parsed ? 'REGION_BOUNDARY_SET' : 'REGION_BOUNDARY_REMOVED', entityKind: 'Region', entityId: regionId, detailJson: { reason, version, vertices: vertices(parsed?.boundary ?? null) } } });
       // Existing branches are never moved or closed by this; the portal shows how many now lie outside.
       const branches = parsed ? await tx.vendorBranch.findMany({ where: { regionId, isActive: true }, select: { latitude: true, longitude: true }, take: 5000 }) : [];
       const branchesOutside = parsed ? branches.filter(b => !pointInBoundary(parsed!.boundary, Number(b.longitude), Number(b.latitude))).length : 0;

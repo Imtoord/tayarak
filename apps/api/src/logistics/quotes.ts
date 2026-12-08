@@ -12,6 +12,7 @@ import { coordinate, integer, object, text } from '../validation';
 import { vehicle } from './controls';
 import { RoadRouting, roadPlan, Stop } from './routing';
 import { assertSandboxJourney } from './sandbox-journey-gate';
+import { requestOrigin } from '../request-context';
 
 type CartData = Prisma.CartGetPayload<{ include: typeof cartInclude }>;
 export function cartFingerprint(cart: CartData): string {
@@ -65,7 +66,7 @@ export class QuoteService {
       const currentPolicy = await tx.vehiclePolicy.findUnique({ where: { id: policy.id } });
       if (cartFingerprint(current) !== fingerprint || currentPolicy?.version !== policy.version || expiresAt.valueOf() <= Date.now()) throw new ConflictException('Quote inputs changed; requote');
       const quote = await tx.deliveryQuote.create({ data: { customerId: user.id, cartId: cart.id, cartVersion: version, regionId: cart.regionId, vehicleType: kind, fingerprint, tariffId: tariff.id, tariffVersion: tariff.version, policyVersion: policy.version, routeMeters: plan.meters, routeSeconds: plan.seconds, feePiasters: fee, commissionBps: tariff.commissionBps, commissionPiasters: commission, productsPiasters: principal, snapshot: JSON.parse(JSON.stringify({ destination, plan, weightGrams: weight, volumeCm3: volume, cargoClasses: [...cargo], consentAt: now, deliveryBy: stops[stops.length-1].deadline, tariff })), provider: plan.road.provider, profile: plan.road.profile, isMock: plan.road.isMock, expiresAt } });
-      await tx.auditLog.create({ data: { actorId: user.id, action: 'QUOTE_CREATED', entityKind: 'DeliveryQuote', entityId: quote.id, detailJson: { vehicleType: kind, provider: quote.provider, isMock: quote.isMock } } });
+      await tx.auditLog.create({ data: { ...requestOrigin(), actorId: user.id, action: 'QUOTE_CREATED', entityKind: 'DeliveryQuote', entityId: quote.id, detailJson: { vehicleType: kind, provider: quote.provider, isMock: quote.isMock } } });
       return { id: quote.id, expiresAt, vehicleType: kind, currency:'EGP',vendorCount:groups.size,productsTotalPiasters: principal, deliveryFeePiasters: fee,grandTotalPiasters:grandTotal, routeMeters: plan.meters, routeSeconds: plan.seconds, provider: quote.provider, profile: quote.profile, isMock: quote.isMock,isSandbox:quote.isMock,checkoutEnabled:false, finalCheckoutAvailable: false };
     }, { ownRows: true }); // The order checks the quote, the policy and the goods again.
     await currentCustomer(this.db,user);if(syntheticOnly)assertSandboxJourney();return result;

@@ -73,12 +73,23 @@ export class SalesReports {
       };
     }, { isolationLevel: 'RepeatableRead' });
   }
+
+  /** The shop's products that are on sale and about to run out (stock at or below `threshold`, default 5). */
+  async lowStock(user: Principal, query: unknown) {
+    if (user.role !== 'MERCHANT') throw new ForbiddenException();
+    const input = object(query ?? {}, ['threshold']);
+    const threshold = input.threshold === undefined ? 5 : Number(text(input.threshold, 'threshold', 4));
+    if (!Number.isSafeInteger(threshold) || threshold < 0 || threshold > 1000) throw new BadRequestException('threshold must be 0 to 1000');
+    return this.db.product.findMany({ where: { isAvailable: true, stockQuantity: { lte: threshold }, branch: { members: { some: { userId: user.id } } } }, orderBy: [{ stockQuantity: 'asc' }, { name: 'asc' }], take: 50,
+      select: { id: true, name: true, stockQuantity: true, isApproved: true, branchId: true, branch: { select: { label: true } } } });
+  }
 }
 
 @Controller('api')
 class SalesReportController {
   constructor(private readonly reports: SalesReports) {}
   @Get('merchant/sales-report') @Header('Cache-Control', 'no-store') read(@Req() r: AuthRequest, @Query() q: unknown) { return this.reports.read(r.principal, q); }
+  @Get('merchant/low-stock') @Header('Cache-Control', 'no-store') lowStock(@Req() r: AuthRequest, @Query() q: unknown) { return this.reports.lowStock(r.principal, q); }
 }
 
 @Module({ controllers: [SalesReportController], providers: [SalesReports] })

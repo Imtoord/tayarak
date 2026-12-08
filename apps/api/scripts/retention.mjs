@@ -8,6 +8,7 @@
 //   RETENTION_SUPPORT_DAYS          delete support requests resolved this long ago, with their messages
 //   RETENTION_RECEIPTS_DAYS         delete idempotency receipts (they hold request answers) older than this
 //   RETENTION_CHALLENGES_DAYS       delete phone codes and setup codes older than this
+// Only one run works at a time: a second one, started while the first holds the lock, exits without deleting anything.
 // Kept on purpose, whatever the settings: orders, the cash ledger and the audit log (accounting and legal records).
 //
 //   node scripts/retention.mjs [--dry-run]
@@ -50,6 +51,9 @@ const rules = [
 const db = new PrismaClient({ log: [] });
 let failed = false;
 try {
+  // A session lock: released when this run disconnects, even after a crash.
+  const [{ locked }] = await db.$queryRaw`SELECT pg_try_advisory_lock(hashtextextended('tayarak:retention', 0)) AS locked`;
+  if (!locked) { console.log('Another retention run holds the lock; nothing deleted'); rules.length = 0; }
   for (const [name, max, unit, make] of rules) {
     let n;
     try { n = setting(name, max); } catch (error) { console.error(error.message); failed = true; continue; }
@@ -58,5 +62,7 @@ try {
     try { console.log(`${name}=${n} ${unit}: ${await make(db)(n)} rows`); }
     catch { console.error(`${name}: failed (check the tayarak_retention grants)`); failed = true; }
   }
+  // For the staff health page: when the purge last finished (counts are in the log, not here).
+  if (rules.length) await db.$executeRaw`INSERT INTO "ServiceHeartbeat" (name, at) VALUES ('retention', now()) ON CONFLICT (name) DO UPDATE SET at = now()`.catch(() => { console.error('retention: could not record the heartbeat'); });
 } finally { await db.$disconnect(); }
 process.exitCode = failed ? 1 : 0;

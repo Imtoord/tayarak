@@ -4,6 +4,7 @@ import { PrismaService } from '../database/prisma.service';
 import { AttemptLimit, AuthRequest, Principal } from '../identity/identity';
 import { branchScope } from '../commerce/access';
 import { object, text } from '../validation';
+import { requestOrigin } from '../request-context';
 
 /**
  * Reports over the real cash ledger (docs/production/LEDGER.md). Everything is read from CashLedgerEntry; nothing here
@@ -92,7 +93,7 @@ export class LiveReportService {
     const rows = await this.db.cashLedgerEntry.findMany({ where: { rider: { regionId }, occurredAt: { gte: p.start, lt: p.end } }, orderBy: [{ occurredAt: 'asc' }, { id: 'asc' }], take: 5001,
       select: { id: true, kind: true, amountPiasters: true, currency: true, riderId: true, orderId: true, vendorOrderId: true, branchId: true, reversalOfId: true, actorRole: true, evidenceReference: true, note: true, occurredAt: true, recordedAt: true,
         acknowledgement: { select: { answer: true } }, reversedBy: { select: { id: true } } } });
-    await this.db.auditLog.create({ data: { actorId: user.id, action: 'LIVE_LEDGER_EXPORTED', entityKind: 'Region', entityId: regionId, detailJson: { from: p.from, to: p.to, rows: Math.min(rows.length, 5000) } } });
+    await this.db.auditLog.create({ data: { ...requestOrigin(), actorId: user.id, action: 'LIVE_LEDGER_EXPORTED', entityKind: 'Region', entityId: regionId, detailJson: { from: p.from, to: p.to, rows: Math.min(rows.length, 5000) } } });
     return { regionId, from: p.from, to: p.to, truncated: rows.length > 5000,
       rows: rows.slice(0, 5000).map(({ acknowledgement, reversedBy, ...r }) => ({ ...r, answer: acknowledgement?.answer ?? null, reversedById: reversedBy?.id ?? null })) };
   }

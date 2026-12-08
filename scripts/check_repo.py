@@ -103,3 +103,14 @@ for f in sorted((root / 'apps/api/prisma/migrations').glob('*/migration.sql')):
 if dropped:
     print('MIGRATIONS DROP SOMETHING WITHOUT "-- DROP reviewed:":', ', '.join(dropped)); sys.exit(1)
 print('PASS: no unreviewed drop in new migrations')
+# Every JavaScript test and script parses (a broken quote once hid a whole test file until the full run).
+import shutil, subprocess
+node = shutil.which('node')
+if node:
+    unparsed = [str(f.relative_to(root)) for pattern in ('apps/api/test/*.mjs', 'apps/api/scripts/*.mjs', 'apps/admin/test/*.mjs', 'scripts/*.mjs')
+                for f in sorted(root.glob(pattern)) if subprocess.run([node, '--check', str(f)], capture_output=True).returncode != 0]
+    if unparsed:
+        print('JAVASCRIPT FILES THAT DO NOT PARSE:', ', '.join(unparsed)); sys.exit(1)
+    print('PASS: every test and script file parses')
+else:
+    print('SKIP: node not found, script syntax not checked')

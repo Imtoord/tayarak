@@ -30,6 +30,7 @@ x-database: &database
 
 x-api-environment: &api-environment
   NODE_ENV: ${TAYARAK_ENVIRONMENT:-production}
+  TAYARAK_VERSION: ${TAYARAK_VERSION:-local}
   DATABASE_URL: postgresql://tayarak_app:${APP_DB_PASSWORD:?set APP_DB_PASSWORD}@postgres:5432/tayarak
   CLIENT_ORIGINS: https://${PORTAL_DOMAIN:?set PORTAL_DOMAIN}
   # Only Caddy can reach the API, and it replaces any X-Forwarded-For the caller sent: trust exactly one hop.

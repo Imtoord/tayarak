@@ -8,6 +8,7 @@ import { Mutations } from '../management/mutations';
 import { object, text } from '../validation';
 import { branchScope, managedBranch, productSelect } from './access';
 import { cleanJpeg, maxImageBytes } from './jpeg';
+import { requestOrigin } from '../request-context';
 
 type Db = Prisma.TransactionClient;
 const imageView = { id: true, status: true, width: true, height: true, uploadedAt: true, reviewNote: true } as const;
@@ -29,7 +30,7 @@ export class ProductImages {
     if (!row) throw new NotFoundException();
     return row;
   }
-  private audit(tx: Db, user: Principal, action: string, productId: string, detail: Prisma.InputJsonObject) { return tx.auditLog.create({ data: { actorId: user.id, action, entityKind: 'Product', entityId: productId, detailJson: detail } }); }
+  private audit(tx: Db, user: Principal, action: string, productId: string, detail: Prisma.InputJsonObject) { return tx.auditLog.create({ data: { ...requestOrigin(), actorId: user.id, action, entityKind: 'Product', entityId: productId, detailJson: detail } }); }
   /** A picture that is no longer used keeps its record but not its content. */
   private retire(tx: Db, where: Prisma.ProductImageWhereInput, status: 'REJECTED' | 'REMOVED', extra: Prisma.ProductImageUncheckedUpdateManyInput = {}) { return tx.productImage.updateMany({ where, data: { status, bytes: null, ...extra } }); }
 

@@ -272,4 +272,21 @@ describe('Real cash-on-delivery orders', { concurrency: false }, () => {
       if (saved.live === undefined) delete process.env.LIVE_CHAT_ENABLED; else process.env.LIVE_CHAT_ENABLED = saved.live;
     }
   });
+  it('lets a region administrator pause new real orders from the portal, while open orders carry on', async () => {
+    open();
+    const o = await place(1), r = await L.rider();
+    await prepare(o); await L.assign(o, r);
+    const pause = (actor, paused) => L.api(actor, `/live/regions/${L.region.id}/pause`, 'POST', { paused, reason: 'Synthetic incident drill' });
+    assert.equal((await pause(o.customer, true)).status, 403);
+    assert.equal((await pause(L.support, true)).status, 403);
+    assert.equal((await pause(L.admin, true)).status, 201);
+    assert.equal((await L.ok(o.customer, `/live/regions/${L.region.id}/status`)).paused, true);
+    const { customer, cart: c, quote } = await cart(1);
+    assert.equal((await L.api(customer, '/live/orders', 'POST', { cartVersion: c.version, quoteId: quote.id })).status, 503, 'no new real order');
+    const [a] = await parts(o);
+    await L.ok(r, `/live/rider/vendor-orders/${a.id}/payment`, 'POST', { amountPiasters: a.itemTotalPiasters }), 'the open order carries on';
+    await pause(L.admin, false);
+    await L.ok(customer, '/live/orders', 'POST', { cartVersion: c.version, quoteId: quote.id });
+    assert.deepEqual((await L.db.auditLog.findMany({ where: { entityId: L.region.id, action: { in: ['LIVE_REGION_PAUSED', 'LIVE_REGION_RESUMED'] } }, orderBy: { createdAt: 'asc' } })).map(a => a.action), ['LIVE_REGION_PAUSED', 'LIVE_REGION_RESUMED']);
+  });
 });

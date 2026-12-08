@@ -16,6 +16,7 @@ import { emitOrderNotice } from '../commerce/order-notices';
 import { liveChatEnabled } from '../chat/chat';
 import { liveReturnWindowHours } from './live-return-config';
 import { commissionDue } from './commission-due';
+import { requestOrigin } from '../request-context';
 
 /**
  * The real cash-on-delivery lifecycle after an order is placed (roadmap F3c–F3h). Every money movement is one row in
@@ -119,7 +120,7 @@ export class LiveCodService {
         actorId: user.id, actorRole: user.role, evidenceReference: evidence, occurredAt: new Date(), idempotencyKey: ledgerKey(user, key, operation) } });
       if (order.status === 'CONFIRMED' || order.status === 'PENDING_CONFIRMATION') await tx.order.update({ where: { id: order.id }, data: { status: 'PICKING_UP', version: { increment: 1 } } });
       await emitOrderNotice(tx, order.id, 'LIVE_SHOP_PAID', `live-paid:${row.id}`, vendorOrderId);
-      await tx.auditLog.create({ data: { actorId: user.id, action: 'LIVE_SHOP_PAID', entityKind: 'VendorOrder', entityId: vendorOrderId, detailJson: { entryId: row.id, amountPiasters: amount } } });
+      await tx.auditLog.create({ data: { ...requestOrigin(), actorId: user.id, action: 'LIVE_SHOP_PAID', entityKind: 'VendorOrder', entityId: vendorOrderId, detailJson: { entryId: row.id, amountPiasters: amount } } });
       return { entryId: row.id, amountPiasters: amount, awaiting: 'SHOP_CONFIRMATION' };
     });
   }
@@ -137,7 +138,7 @@ export class LiveCodService {
       const row = await tx.cashLedgerEntry.create({ data: { kind: 'MERCHANT_GOODS_REFUND', revision: await this.nextRevision(tx, 'MERCHANT_GOODS_REFUND', order.id, vendorOrderId), amountPiasters: paid.amountPiasters, riderId: rider.id, orderId: order.id, vendorOrderId, branchId: vendor.branchId,
         actorId: user.id, actorRole: user.role, evidenceReference: evidence, occurredAt: new Date(), idempotencyKey: ledgerKey(user, key, operation) } });
       await emitOrderNotice(tx, order.id, 'LIVE_SHOP_REFUND', `live-refund:${row.id}`, vendorOrderId);
-      await tx.auditLog.create({ data: { actorId: user.id, action: 'LIVE_SHOP_REFUND_RECORDED', entityKind: 'VendorOrder', entityId: vendorOrderId, detailJson: { entryId: row.id, amountPiasters: paid.amountPiasters } } });
+      await tx.auditLog.create({ data: { ...requestOrigin(), actorId: user.id, action: 'LIVE_SHOP_REFUND_RECORDED', entityKind: 'VendorOrder', entityId: vendorOrderId, detailJson: { entryId: row.id, amountPiasters: paid.amountPiasters } } });
       return { entryId: row.id, amountPiasters: paid.amountPiasters, awaiting: 'SHOP_CONFIRMATION' };
     });
   }
@@ -168,7 +169,7 @@ export class LiveCodService {
         actorId: user.id, actorRole: user.role, note: `Commission at ${order.commissionBpsSnapshot ?? 0} bps of the fee, tariff version ${order.pricingRuleVersion ?? 0}`, occurredAt: at, idempotencyKey: ledgerKey(user, key, `${operation}:commission`) } })).id);
       await closeLiveOrder(tx, order.id, 'DELIVERED');
       await emitOrderNotice(tx, order.id, 'LIVE_DELIVERED', `live-delivered:${order.id}`);
-      await tx.auditLog.create({ data: { actorId: user.id, action: 'LIVE_ORDER_DELIVERED', entityKind: 'Order', entityId: order.id, detailJson: { goodsPiasters: goods, feePiasters: fee, commissionPiasters: order.commissionPiasters, entries: rows } } });
+      await tx.auditLog.create({ data: { ...requestOrigin(), actorId: user.id, action: 'LIVE_ORDER_DELIVERED', entityKind: 'Order', entityId: order.id, detailJson: { goodsPiasters: goods, feePiasters: fee, commissionPiasters: order.commissionPiasters, entries: rows } } });
       return { orderId: order.id, status: 'DELIVERED', goodsPiasters: goods, feePiasters: fee, commissionPiasters: order.commissionPiasters, entries: rows };
     });
     // The delivery and its cash rows have committed; the referral is decided in its own transaction and can never
@@ -190,7 +191,7 @@ export class LiveCodService {
       if (!entry) throw new NotFoundException();
       if (entry.acknowledgement) throw new ConflictException('Already answered');
       await tx.cashLedgerAcknowledgement.create({ data: { entryId, answer, actorId: user.id, actorRole: user.role, note, idempotencyKey: ledgerKey(user, key, operation) } });
-      await tx.auditLog.create({ data: { actorId: user.id, action: answer === 'CONFIRMED' ? 'LIVE_SHOP_CONFIRMED_CASH' : 'LIVE_SHOP_DISPUTED_CASH', entityKind: 'CashLedgerEntry', entityId: entryId, detailJson: { kind: entry.kind, amountPiasters: entry.amountPiasters } } });
+      await tx.auditLog.create({ data: { ...requestOrigin(), actorId: user.id, action: answer === 'CONFIRMED' ? 'LIVE_SHOP_CONFIRMED_CASH' : 'LIVE_SHOP_DISPUTED_CASH', entityKind: 'CashLedgerEntry', entityId: entryId, detailJson: { kind: entry.kind, amountPiasters: entry.amountPiasters } } });
       return { entryId, answer };
     });
   }
@@ -209,7 +210,7 @@ export class LiveCodService {
       const waiting = await tx.vendorOrder.count({ where: { orderId: vendor.orderId, status: { notIn: ['PICKED_UP', 'CANCELLED', 'RETURNED'] } } });
       await tx.order.update({ where: { id: vendor.orderId }, data: { ...(waiting ? { status: 'PICKING_UP' } : { status: 'OUT_FOR_DELIVERY' }), version: { increment: 1 } } });
       await emitOrderNotice(tx, vendor.orderId, 'LIVE_PICKED_UP', `live-picked-up:${vendorOrderId}`, vendorOrderId);
-      await tx.auditLog.create({ data: { actorId: user.id, action: 'LIVE_GOODS_HANDED_OVER', entityKind: 'VendorOrder', entityId: vendorOrderId, detailJson: { paymentEntryId: paid.id } } });
+      await tx.auditLog.create({ data: { ...requestOrigin(), actorId: user.id, action: 'LIVE_GOODS_HANDED_OVER', entityKind: 'VendorOrder', entityId: vendorOrderId, detailJson: { paymentEntryId: paid.id } } });
       return { vendorOrderId, status: 'PICKED_UP', orderStatus: waiting ? 'PICKING_UP' : 'OUT_FOR_DELIVERY' };
     });
   }
@@ -233,7 +234,7 @@ export class LiveCodService {
       const left = await tx.vendorOrder.count({ where: { orderId: vendor.orderId, status: { notIn: ['CANCELLED', 'RETURNED', 'DELIVERED'] } } });
       if (!left) await closeLiveOrder(tx, vendor.orderId, 'CANCELLED');
       await emitOrderNotice(tx, vendor.orderId, 'RETURN_UPDATED', `live-returned:${vendorOrderId}`, vendorOrderId);
-      await tx.auditLog.create({ data: { actorId: user.id, action: 'LIVE_GOODS_RETURNED', entityKind: 'VendorOrder', entityId: vendorOrderId, detailJson: { note, restockedItems: vendor.items.length, orderClosed: !left } } });
+      await tx.auditLog.create({ data: { ...requestOrigin(), actorId: user.id, action: 'LIVE_GOODS_RETURNED', entityKind: 'VendorOrder', entityId: vendorOrderId, detailJson: { note, restockedItems: vendor.items.length, orderClosed: !left } } });
       return { vendorOrderId, status: 'RETURNED', orderClosed: !left };
     });
   }
@@ -250,8 +251,24 @@ export class LiveCodService {
   // ---- Customer and staff ------------------------------------------------------------------------------------------
 
   /** Whether real orders are open in a region, for the apps and the portal to pick the real or the sandbox screens. */
-  regionStatus(regionId: string) {
-    try { assertLiveRegion(text(regionId, 'regionId', 64)); return { regionId, liveCashOnDelivery: true }; } catch { return { regionId, liveCashOnDelivery: false }; }
+  async regionStatus(regionId: string) {
+    try { assertLiveRegion(text(regionId, 'regionId', 64)); } catch { return { regionId, liveCashOnDelivery: false, paused: false }; }
+    const row = await this.db.region.findUnique({ where: { id: regionId }, select: { livePausedAt: true } });
+    return { regionId, liveCashOnDelivery: true, paused: !!row?.livePausedAt };
+  }
+
+  /** Pauses or resumes new real orders in a region (an incident). Open orders continue either way. Audited. */
+  async pause(user: Principal, rawRegionId: string, body: unknown) {
+    const regionId = text(rawRegionId, 'regionId', 64), input = object(body, ['paused', 'reason']);
+    if (typeof input.paused !== 'boolean') throw new BadRequestException('paused must be true or false');
+    const reason = text(input.reason, 'reason', 500);
+    return this.db.$transaction(async tx => {
+      await staffRegion(tx, user, regionId, ['ADMIN', 'SUPER_ADMIN']);
+      if (!await tx.user.findFirst({ where: { id: user.id, role: user.role, isActive: true } })) throw new ForbiddenException();
+      const row = await tx.region.update({ where: { id: regionId }, data: input.paused ? { livePausedAt: new Date(), livePausedReason: reason } : { livePausedAt: null, livePausedReason: null }, select: { id: true, livePausedAt: true } });
+      await tx.auditLog.create({ data: { ...requestOrigin(), actorId: user.id, action: input.paused ? 'LIVE_REGION_PAUSED' : 'LIVE_REGION_RESUMED', entityKind: 'Region', entityId: regionId, detailJson: { reason } } });
+      return { regionId, paused: !!row.livePausedAt };
+    });
   }
 
   /** The customer's real orders, newest first, with what they will pay the Rider. */
@@ -285,7 +302,7 @@ export class LiveCodService {
         const open = await tx.supportTicket.findFirst({ where: { orderId, openedById: user.id, topic: 'DELIVERY', status: { not: 'RESOLVED' } }, select: { id: true } });
         const now = new Date();
         const supportTicketId = open?.id ?? (await tx.supportTicket.create({ data: { regionId: order.regionId, openedById: user.id, orderId, topic: 'DELIVERY', createdAt: now, lastMessageAt: now, openerReadAt: now, messages: { create: { authorId: user.id, fromStaff: false, body: `Cancellation requested after pickup: ${reason}` } } }, select: { id: true } })).id;
-        await tx.auditLog.create({ data: { actorId: user.id, action: 'LIVE_CANCELLATION_AFTER_PICKUP_REQUESTED', entityKind: 'Order', entityId: orderId, detailJson: { reason, supportTicketId } } });
+        await tx.auditLog.create({ data: { ...requestOrigin(), actorId: user.id, action: 'LIVE_CANCELLATION_AFTER_PICKUP_REQUESTED', entityKind: 'Order', entityId: orderId, detailJson: { reason, supportTicketId } } });
         return { orderId, status: order.status, awaitingReturn: [] as string[], needsSupport: true, supportTicketId };
       }
       await tx.order.update({ where: { id: orderId }, data: { status: 'CANCELLATION_REQUESTED', version: { increment: 1 } } });
@@ -297,7 +314,7 @@ export class LiveCodService {
         else waiting.push(v.id);
       }
       await emitOrderNotice(tx, orderId, 'ORDER_CANCELLATION', `live-cancel:${orderId}`);
-      await tx.auditLog.create({ data: { actorId: user.id, action: 'LIVE_ORDER_CANCELLATION', entityKind: 'Order', entityId: orderId, detailJson: { reason, awaitingReturn: waiting } } });
+      await tx.auditLog.create({ data: { ...requestOrigin(), actorId: user.id, action: 'LIVE_ORDER_CANCELLATION', entityKind: 'Order', entityId: orderId, detailJson: { reason, awaitingReturn: waiting } } });
       const current = await tx.order.findUniqueOrThrow({ where: { id: orderId }, select: { status: true } });
       return { orderId, status: current.status, awaitingReturn: waiting };
     });
@@ -321,7 +338,7 @@ export class LiveCodService {
         const now = new Date();
         ticketId = (await tx.supportTicket.create({ data: { regionId: order.regionId, openedById: user.id, orderId, topic: 'ITEMS', createdAt: now, lastMessageAt: now, openerReadAt: now, messages: { create: { authorId: user.id, fromStaff: false, body: note!, createdAt: now } } } })).id;
       }
-      await tx.auditLog.create({ data: { actorId: user.id, action: answer === 'CONFIRMED' ? 'LIVE_RECEIPT_CONFIRMED' : 'LIVE_RECEIPT_DISPUTED', entityKind: 'Order', entityId: orderId, detailJson: { note, ticketId } } });
+      await tx.auditLog.create({ data: { ...requestOrigin(), actorId: user.id, action: answer === 'CONFIRMED' ? 'LIVE_RECEIPT_CONFIRMED' : 'LIVE_RECEIPT_DISPUTED', entityKind: 'Order', entityId: orderId, detailJson: { note, ticketId } } });
       return { orderId, answer, ticketId };
     });
   }
@@ -389,7 +406,7 @@ export class LiveCodService {
       await staffRegion(tx, user, rider.regionId, moneyRoles);
       assertLiveRegion(rider.regionId);
       const row = await tx.cashLedgerEntry.create({ data: { kind: 'RIDER_COMMISSION_PAYMENT', amountPiasters: amount, riderId, actorId: user.id, actorRole: user.role, evidenceReference: evidence, note, occurredAt: new Date(), idempotencyKey: ledgerKey(user, key, operation) } });
-      await tx.auditLog.create({ data: { actorId: user.id, action: 'LIVE_COMMISSION_PAYMENT_RECORDED', entityKind: 'Rider', entityId: riderId, detailJson: { entryId: row.id, amountPiasters: amount } } });
+      await tx.auditLog.create({ data: { ...requestOrigin(), actorId: user.id, action: 'LIVE_COMMISSION_PAYMENT_RECORDED', entityKind: 'Rider', entityId: riderId, detailJson: { entryId: row.id, amountPiasters: amount } } });
       return { entryId: row.id, amountPiasters: amount, awaiting: 'SECOND_STAFF_CONFIRMATION' };
     });
   }
@@ -405,7 +422,7 @@ export class LiveCodService {
       if (entry.acknowledgement) throw new ConflictException('Already answered');
       if (entry.actorId === user.id) throw new ForbiddenException('A second staff member confirms this payment');
       await tx.cashLedgerAcknowledgement.create({ data: { entryId, answer, actorId: user.id, actorRole: user.role, note, idempotencyKey: ledgerKey(user, key, operation) } });
-      await tx.auditLog.create({ data: { actorId: user.id, action: answer === 'CONFIRMED' ? 'LIVE_COMMISSION_PAYMENT_CONFIRMED' : 'LIVE_COMMISSION_PAYMENT_DISPUTED', entityKind: 'CashLedgerEntry', entityId: entryId } });
+      await tx.auditLog.create({ data: { ...requestOrigin(), actorId: user.id, action: answer === 'CONFIRMED' ? 'LIVE_COMMISSION_PAYMENT_CONFIRMED' : 'LIVE_COMMISSION_PAYMENT_DISPUTED', entityKind: 'CashLedgerEntry', entityId: entryId } });
       return { entryId, answer };
     });
   }
@@ -419,7 +436,7 @@ export class LiveCodService {
       await staffRegion(tx, user, entry.rider.regionId, moneyRoles);
       if (await tx.cashLedgerReversalRequest.count({ where: { entryId, decidedAt: null } })) throw new ConflictException('A request for this row is already open');
       const request = await tx.cashLedgerReversalRequest.create({ data: { entryId, requestedById: user.id, reason } });
-      await tx.auditLog.create({ data: { actorId: user.id, action: 'LIVE_REVERSAL_REQUESTED', entityKind: 'CashLedgerEntry', entityId: entryId, detailJson: { requestId: request.id, reason } } });
+      await tx.auditLog.create({ data: { ...requestOrigin(), actorId: user.id, action: 'LIVE_REVERSAL_REQUESTED', entityKind: 'CashLedgerEntry', entityId: entryId, detailJson: { requestId: request.id, reason } } });
       return { requestId: request.id, awaiting: 'SECOND_STAFF_DECISION' };
     });
   }
@@ -440,7 +457,7 @@ export class LiveCodService {
       if (input.approve) reversalId = (await tx.cashLedgerEntry.create({ data: { kind: 'REVERSAL', amountPiasters: e.amountPiasters, riderId: e.riderId, orderId: e.orderId, vendorOrderId: e.vendorOrderId, branchId: e.branchId, customerId: e.customerId, reversalOfId: e.id,
         actorId: user.id, actorRole: user.role, note: `${request.reason}${note ? ` — ${note}` : ''}`, occurredAt: new Date(), idempotencyKey: ledgerKey(user, key, operation) } })).id;
       await tx.cashLedgerReversalRequest.update({ where: { id: requestId }, data: { decidedById: user.id, decidedAt: new Date(), approved: input.approve as boolean, reversalId } });
-      await tx.auditLog.create({ data: { actorId: user.id, action: input.approve ? 'LIVE_REVERSAL_APPROVED' : 'LIVE_REVERSAL_REFUSED', entityKind: 'CashLedgerEntry', entityId: e.id, detailJson: { requestId, reversalId, note } } });
+      await tx.auditLog.create({ data: { ...requestOrigin(), actorId: user.id, action: input.approve ? 'LIVE_REVERSAL_APPROVED' : 'LIVE_REVERSAL_REFUSED', entityKind: 'CashLedgerEntry', entityId: e.id, detailJson: { requestId, reversalId, note } } });
       return { requestId, approved: input.approve as boolean, reversalId };
     });
   }
@@ -468,6 +485,7 @@ class LiveCodController {
   @Get('rider/statement') @Header('Cache-Control', 'no-store') myStatement(@Req() r: AuthRequest, @Query() q: unknown) { return this.live.statement(r.principal, null, q); }
 
   @Get('regions/:id/status') @Header('Cache-Control', 'no-store') regionStatus(@Param('id') id: string) { return this.live.regionStatus(id); }
+  @Post('regions/:id/pause') @Header('Cache-Control', 'no-store') pause(@Req() r: AuthRequest, @Param('id') id: string, @Body() b: unknown) { return this.live.pause(r.principal, id, b); }
   @Get('customer/orders') @Header('Cache-Control', 'no-store') customerOrders(@Req() r: AuthRequest) { return this.live.customerOrders(r.principal); }
   @Get('vendor-orders/:id') @Header('Cache-Control', 'no-store') shopView(@Req() r: AuthRequest, @Param('id') id: string) { return this.live.shopView(r.principal, id); }
   @Post('vendor-orders/:id/answer') @Header('Cache-Control', 'no-store') shopAnswer(@Req() r: AuthRequest, @Param('id') id: string, @Body() b: unknown) { return this.live.shopAnswer(r.principal, id, key(r), b); }

@@ -10,6 +10,7 @@ import { checkedMoney } from './cart';
 import { emitOrderNotice } from './order-notices';
 import { refuseVendorOrder } from './orders';
 import { expireDueSubstitutions, ProposalRow, proposalView, shownProposal } from './substitution-rules';
+import { requestOrigin } from '../request-context';
 
 /** SEC-01 bounds: proposals per line and per shop order, and requests per user per minute. */
 export const maxProposalsPerLine = 5, maxProposalsPerShopOrder = 30;
@@ -177,7 +178,7 @@ export class SubstitutionsService {
       let emptied = false;
       if (automatic) emptied = (await this.apply(tx, user, proposal.id, true, 'APPLIED')).emptied;
       else await tx.vendorOrder.update({ where: { id: vendorOrderId }, data: { version: { increment: 1 } } });
-      await tx.auditLog.create({ data: { actorId: user.id, action: automatic ? 'SUBSTITUTION_APPLIED' : 'SUBSTITUTION_PROPOSED', entityKind: 'VendorOrder', entityId: vendorOrderId,
+      await tx.auditLog.create({ data: { ...requestOrigin(), actorId: user.id, action: automatic ? 'SUBSTITUTION_APPLIED' : 'SUBSTITUTION_PROPOSED', entityKind: 'VendorOrder', entityId: vendorOrderId,
         detailJson: { proposalId: proposal.id, kind, preference, orderItemId, keptQty, replacementProductId: replacement?.id ?? null, replacementQty, oldLineTotalPiasters: oldLine, newLineTotalPiasters: newLine, differencePiasters: difference, emptied } } });
       await emitOrderNotice(tx, orderId, 'ORDER_SUBSTITUTION', `substitution:${proposal.id}:${automatic ? 'applied' : 'proposed'}`, vendorOrderId);
       return this.shopRead(tx, vendorOrderId);
@@ -202,7 +203,7 @@ export class SubstitutionsService {
       if (!approve && p.kind === 'REMOVE') throw new ConflictException('A missing item cannot be refused: the shop does not have it');
       await this.editable(tx, p.vendorOrderId);
       const { emptied } = await this.apply(tx, user, p.id, approve, approve ? 'APPROVED' : 'REJECTED');
-      await tx.auditLog.create({ data: { actorId: user.id, action: approve ? 'SUBSTITUTION_APPROVED' : 'SUBSTITUTION_REJECTED', entityKind: 'SubstitutionProposal', entityId: p.id, detailJson: { orderId: p.orderId, vendorOrderId: p.vendorOrderId, kind: p.kind, differencePiasters: p.differencePiasters, emptied } } });
+      await tx.auditLog.create({ data: { ...requestOrigin(), actorId: user.id, action: approve ? 'SUBSTITUTION_APPROVED' : 'SUBSTITUTION_REJECTED', entityKind: 'SubstitutionProposal', entityId: p.id, detailJson: { orderId: p.orderId, vendorOrderId: p.vendorOrderId, kind: p.kind, differencePiasters: p.differencePiasters, emptied } } });
       await emitOrderNotice(tx, p.orderId, 'ORDER_SUBSTITUTION', `substitution:${p.id}:${approve ? 'approved' : 'rejected'}`, p.vendorOrderId);
       return this.customerRead(tx, p.orderId);
     });

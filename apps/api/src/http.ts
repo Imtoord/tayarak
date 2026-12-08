@@ -5,6 +5,7 @@ import { BaseExceptionFilter } from '@nestjs/core';
 import { NestExpressApplication } from '@nestjs/platform-express';
 import { ApiConfig } from './config';
 import { errorSummary, JsonLogger } from './logger';
+import { requestContext } from './request-context';
 
 type TracedRequest = IncomingMessage & { requestId?: string; route?: { path?: string } };
 const REQUEST_ID = /^[A-Za-z0-9-]{8,64}$/;
@@ -56,7 +57,8 @@ export function configureHttp(app: NestExpressApplication, config: Pick<ApiConfi
       const entry = { event: 'request', requestId: req.requestId, method: req.method, route: routeOf(req), status: res.statusCode, durationMs: Number((process.hrtime.bigint() - started) / 1_000_000n) };
       if (entry.route === '/api/health') logger.debug?.(entry, 'Http'); else logger.log(entry, 'Http');
     });
-    next();
+    // The audit log reads the caller's network prefix and user agent from here (request-context.ts).
+    requestContext.run({ req }, next);
   });
   app.useGlobalFilters(new SafeExceptionFilter(app.getHttpAdapter(), logger));
   // Only the configured proxies may say who the caller is (TRUST_PROXY; loopback by default).

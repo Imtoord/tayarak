@@ -203,10 +203,34 @@ class Product {
     : id = text(value['id']),
       name = text(value['name']),
       piasters = integer(value['pricePiasters']),
-      imageId = value['imageId'] as String?;
+      imageId = value['imageId'] as String?,
+      section = (value['section'] as String?)?.trim().isEmpty ?? true
+          ? null
+          : (value['section'] as String).trim(),
+      description = (value['description'] as String?)?.trim().isEmpty ?? true
+          ? null
+          : (value['description'] as String).trim();
   final String id, name;
   final String? imageId;
   final int piasters;
+
+  /// The shop's own menu section and description (Phase 3); null from an older service or when the shop left them out.
+  final String? section, description;
+}
+
+/// Products in the shop's sections, in the order each section first appears; products without one come last.
+List<({String? section, List<Product> products})> productSections(
+  List<Product> products,
+) {
+  final groups = <String?, List<Product>>{};
+  for (final p in products.where((p) => p.section != null)) {
+    (groups[p.section] ??= []).add(p);
+  }
+  final rest = products.where((p) => p.section == null).toList();
+  return [
+    for (final e in groups.entries) (section: e.key, products: e.value),
+    if (rest.isNotEmpty) (section: null, products: rest),
+  ];
 }
 
 class CartLine {
@@ -613,6 +637,10 @@ class TayarakApi {
   /// Only the offline demo sets this (`--dart-define=ALLOW_LOCAL_API=true`): its release web builds talk to a
   /// local API. Android release builds refuse it in Gradle.
   static const bool allowLocalApi = bool.fromEnvironment('ALLOW_LOCAL_API');
+
+  /// Notes such as "test version" and the simulator: in debug and test builds and the offline demo, never in a real
+  /// release build.
+  static const bool showDemoNotes = !releaseBuild || allowLocalApi;
   static Uri validateBase(
     Uri base, {
     bool release = releaseBuild && !allowLocalApi,

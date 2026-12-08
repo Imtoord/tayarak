@@ -5,6 +5,7 @@ import { Mutations } from '../management/mutations';
 import { boolean, integer, object, text } from '../validation';
 import { assertSandboxFinance } from './gate';
 import { fundingTermsVersion, fundingRails, fundingDirections as directions } from './funding-terms';
+import { requestOrigin } from '../request-context';
 export { fundingTermsVersion, fundingRails } from './funding-terms';
 @Injectable()
 class FundingProposals {
@@ -39,7 +40,7 @@ class FundingProposals {
    if (await tx.dispatchAssignment.count({ where: { orderId: target.orderId } }) || await tx.merchantPayment.count({ where: { vendorOrderId: id, OR: [{ paidAt: { not: null } }, { status: { not: 'UNPAID' } }] } })) throw new ConflictException('Existing assignment/payment requires reviewed reconciliation');
    if (await tx.sandboxFundingIntent.count({ where: { vendorOrderId: id } })) throw new ConflictException('An immutable arrangement already exists; review it before changing funding');
    const intent = await tx.sandboxFundingIntent.create({ data: { vendorOrderId: id, orderVersion: version, expectedPiasters: expected, mode, createdById: user.id, consent: { create: { customerId: user.id, merchantBranchId: vendor.branchId, rail, termsVersion: fundingTermsVersion } } }, include: { consent: { select: { rail: true, termsVersion: true, acceptedAt: true } } } });
-   await tx.auditLog.create({ data: { actorId: user.id, action: 'SANDBOX_FUNDING_CONSENT_RECORDED', entityKind: 'SandboxFundingIntent', entityId: intent.id, detailJson: { mode,rail,termsVersion: fundingTermsVersion,expectedPiasters: expected,orderVersion: version } } });
+   await tx.auditLog.create({ data: { ...requestOrigin(), actorId: user.id, action: 'SANDBOX_FUNDING_CONSENT_RECORDED', entityKind: 'SandboxFundingIntent', entityId: intent.id, detailJson: { mode,rail,termsVersion: fundingTermsVersion,expectedPiasters: expected,orderVersion: version } } });
    return { id: intent.id, vendorOrderId: id, mode, rail, directions: directions[mode], merchant: { id: vendor.branchId, label: vendor.branch.label }, currency: 'EGP', expectedPiasters: expected, orderVersion: version, consent: intent.consent, status: 'CONSENT_RECORDED', isSandbox: true, verifiedFunds: false, transfersEnabled: false, requiresPaymentVerification: true };
   });
  }

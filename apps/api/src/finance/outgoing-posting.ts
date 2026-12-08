@@ -7,6 +7,7 @@ import { integer, object, text } from '../validation';
 import { authorizeInstructionIntent } from './instruction-scope';
 import { Flow, FundingMode, Transfer, transferJournal } from './funding';
 import { assertSandboxOutgoing } from './sandbox-outgoing-provider';
+import { requestOrigin } from '../request-context';
 
 /** Records a logical signed-mock movement only. There is no sender/provider
  * request here. All live/custody/refund/fee workflows remain separate. */
@@ -37,7 +38,7 @@ export class OutgoingPostings {
    await tx.sandboxFinancialJournal.create({data:{intentId:intent.id,transferId:transfer.id,lines:{create:plan.lines.map(({book,account,side,amountPiasters})=>({book,account,side,amountPiasters}))}}});
    const receipt=await tx.sandboxFundingOutgoingReceipt.create({data:{attemptId:id,transferId:transfer.id,instructionVersion:version,recordedById:user.id}});
    await tx.sandboxFundingInstructionEvent.create({data:{instructionId:h.id,version:version+1,state:'EXECUTED',actorId:user.id,outgoingReceiptAttemptId:id}});
-   await tx.auditLog.create({data:{actorId:user.id,action:'SANDBOX_OUTGOING_POSTED',entityKind:'SandboxFundingExecutionAttempt',entityId:id}});
+   await tx.auditLog.create({data:{...requestOrigin(),actorId:user.id,action:'SANDBOX_OUTGOING_POSTED',entityKind:'SandboxFundingExecutionAttempt',entityId:id}});
    return {id,transferId:transfer.id,version:version+1,state:'EXECUTED',postedAt:receipt.createdAt,isSandbox:true,verifiedFunds:true,financialPosting:true,providerRequestSent:false};
   }).catch(e=>{if(e instanceof Prisma.PrismaClientKnownRequestError&&(e.code==='P2004'||e.code==='P2010'&&e.meta?.code==='P0001'))throw new ConflictException('Outgoing evidence, authority, principal or reservations changed; refresh');throw e;});
   // A committed command receipt is historical evidence, not live permission.

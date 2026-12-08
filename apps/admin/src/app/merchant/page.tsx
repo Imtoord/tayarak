@@ -12,6 +12,7 @@ import LiveCash from './live-cash';
 import Substitutions from './substitutions';
 import { orderLines } from '../substitutions.mjs';
 import Notifications from '../notifications';
+import MerchantSummary from './summary';
 import { ApiError, egp, WebSession } from '../web-session.mjs';
 import { usePortalTask } from '../portal-task';
 import { Badge, Empty, Icon, PageHead, Segments, Skeleton } from '../ui';
@@ -61,6 +62,7 @@ function MerchantOrders({ session, expired }: { session: WebSession; expired: ()
       {order.isSandbox && <details open={order.status === 'READY'}><summary>المحادثة والفلوس وتسليم المندوب</summary><div className="order-tools"><MerchantChat session={session} id={order.id} expired={expired} />{custody && <MerchantCustody session={session} vendorOrderId={order.id} orderVersion={order.version} parentReadRevision={parentReadRevision} cancellationRequested={order.cancellationRequested} expired={expired} />}<FundingClaims session={session} expired={expired} vendorOrderId={order.id} /><BeneficiaryReceipts session={session} expired={expired} vendorOrderId={order.id} /></div></details>}
     </article>)}</section>
     {cursor && <button disabled={busy} onClick={() => void run(async () => { const page = await session.request<Page>(`vendor-orders?limit=20&cursor=${encodeURIComponent(cursor)}`); setOrders(rows => [...rows, ...page.items]); setCursor(page.pageInfo.nextCursor); })}>طلبات أقدم</button>}
+    <MerchantSummary session={session} expired={expired} />
     <Notifications session={session} expired={expired} /></>;
 }
 export default function Page() { return <SessionGate title="بوابة المحلات" roles={['MERCHANT']}>{(session, expired) => <MerchantOrders session={session} expired={expired} />}</SessionGate>; }

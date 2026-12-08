@@ -109,6 +109,37 @@ void main() {
     },
   );
 
+  testWidgets(
+    'search sends the open-now and cheapest filters, and a suggestion fills the box',
+    (t) async {
+      final searched = <Map<String, String>>[];
+      final api = await apiFor((r) async {
+        if (r.url.path.endsWith('catalog/suggest')) {
+          return reply({
+            'suggestions': ['عيش بلدي', 'عيش فينو'],
+          });
+        }
+        searched.add(r.url.queryParameters);
+        return reply({'shops': [], 'products': []});
+      });
+      await show(t, CustomerSearch(api: api));
+      await t.enterText(find.byType(TextField), 'عيش');
+      await t.pump(const Duration(milliseconds: 400));
+      await t.pumpAndSettle();
+      expect(searched.last['openNow'], isNull);
+      await t.tap(find.text('مفتوح دلوقتي'));
+      await t.pumpAndSettle();
+      expect(searched.last['openNow'], 'true');
+      await t.tap(find.text('الأرخص الأول'));
+      await t.pumpAndSettle();
+      expect(searched.last['sort'], 'price');
+      await t.tap(find.text('عيش فينو'));
+      await t.pumpAndSettle();
+      expect(searched.last['q'], 'عيش فينو');
+      expect(find.widgetWithText(TextField, 'عيش فينو'), findsOneWidget);
+    },
+  );
+
   testWidgets('search waits for typing to stop and ignores a late answer', (
     t,
   ) async {
@@ -130,6 +161,9 @@ void main() {
       ],
     };
     final api = await apiFor((r) async {
+      if (r.url.path.endsWith('catalog/suggest')) {
+        return reply({'suggestions': <String>[]});
+      }
       final words = r.url.queryParameters['q']!;
       expect(r.url.queryParameters['regionId'], 'region-1');
       asked.add(words);

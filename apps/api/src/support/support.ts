@@ -4,6 +4,7 @@ import { PrismaService } from '../database/prisma.service';
 import { AuthRequest, Principal } from '../identity/identity';
 import { Mutations } from '../management/mutations';
 import { boolean, integer, object, text } from '../validation';
+import { requestOrigin } from '../request-context';
 
 type Db = Prisma.TransactionClient;
 const pageSize = 20, staffRoles = ['SUPPORT', 'ADMIN', 'SUPER_ADMIN'], openerRoles = ['CUSTOMER', 'MERCHANT', 'RIDER'];
@@ -113,7 +114,7 @@ export class SupportService {
     return this.mutations.run(user, key, `support:${id}:change`, body, async tx => {
       const changed = await tx.supportTicket.updateMany({ where: { AND: [{ id, version }, this.scope(user)] }, data: { version: { increment: 1 }, ...(status ? { status } : {}), ...(input.assign ? { assignedToId: input.assign === 'ME' ? user.id : null } : {}) } });
       if (!changed.count) { if (await tx.supportTicket.findFirst({ where: { AND: [{ id }, this.scope(user)] }, select: { id: true } })) throw new ConflictException('Request changed; refresh'); throw new NotFoundException(); }
-      if (desk) await tx.auditLog.create({ data: { actorId: user.id, action: status === 'RESOLVED' ? 'SUPPORT_RESOLVED' : 'SUPPORT_CHANGED', entityKind: 'SupportTicket', entityId: id } });
+      if (desk) await tx.auditLog.create({ data: { ...requestOrigin(), actorId: user.id, action: status === 'RESOLVED' ? 'SUPPORT_RESOLVED' : 'SUPPORT_CHANGED', entityKind: 'SupportTicket', entityId: id } });
       return this.view(user, await tx.supportTicket.findUniqueOrThrow({ where: { id }, select: summary }));
     });
   }
@@ -126,7 +127,7 @@ export class SupportService {
     if (/^\+?\d{10,15}$/.test(search)) where = { customer: { phone: search.startsWith('+') ? search : search.startsWith('0') ? `+2${search}` : `+${search}` } };
     else if (/^[A-Za-z0-9]{6}$/.test(search)) where = { id: { in: (await this.db.$queryRaw<{ id: string }[]>`SELECT id FROM "Order" WHERE upper(right(id,6))=${search.toUpperCase()} AND "regionId"=${regionId} LIMIT 20`).map(row => row.id) } };
     else throw new BadRequestException('Use the 6-character order number or the full phone');
-    await this.db.auditLog.create({ data: { actorId: user.id, action: 'SUPPORT_ORDER_SEARCHED', entityKind: 'Region', entityId: regionId } });
+    await this.db.auditLog.create({ data: { ...requestOrigin(), actorId: user.id, action: 'SUPPORT_ORDER_SEARCHED', entityKind: 'Region', entityId: regionId } });
     const rows = await this.db.order.findMany({ where: { AND: [{ regionId, status: { not: 'DRAFT' } }, where] }, orderBy: { createdAt: 'desc' }, take: 20, select: { id: true, status: true, createdAt: true, customer: { select: { displayName: true } }, vendorOrders: { select: { id: true } } } });
     return { items: rows.map(row => ({ id: row.id, code: code(row.id), status: row.status, createdAt: row.createdAt, customerName: row.customer.displayName, shopCount: row.vendorOrders.length })) };
   }
@@ -138,7 +139,7 @@ export class SupportService {
       dispatchJob: { select: { state: true } }, dispatchAssignment: { select: { active: true, acceptedAt: true, route: { select: { rider: { select: { user: { select: { displayName: true } } } } } } } }, deliveryCompletion: { select: { occurredAt: true } },
       cancellations: { orderBy: { createdAt: 'desc' }, take: 1, select: { status: true, createdAt: true } }, supportTickets: { orderBy: { lastMessageAt: 'desc' }, take: 5, select: { id: true, status: true, topic: true } } } });
     if (!row) throw new NotFoundException();
-    await this.db.auditLog.create({ data: { actorId: user.id, action: 'SUPPORT_ORDER_VIEWED', entityKind: 'Order', entityId: id } });
+    await this.db.auditLog.create({ data: { ...requestOrigin(), actorId: user.id, action: 'SUPPORT_ORDER_VIEWED', entityKind: 'Order', entityId: id } });
     return { id, code: code(id), status: row.status, createdAt: row.createdAt, deliveryBy: row.deliveryBy, deliveredAt: row.deliveryCompletion?.occurredAt ?? null, vehicleType: row.chosenVehicleType, productsTotalPiasters: row.productsTotalPiasters, deliveryFeePiasters: row.deliveryFeePiasters, customerName: row.customer.displayName,
       riderName: row.dispatchAssignment?.route.rider.user.displayName ?? null, acceptedAt: row.dispatchAssignment?.acceptedAt ?? null, dispatchState: row.dispatchJob?.state ?? null, cancellation: row.cancellations[0] ?? null, tickets: row.supportTickets.map(ticket => ({ ...ticket, code: code(ticket.id) })),
       shops: row.vendorOrders.map(shop => ({ id: shop.id, name: shop.branch.vendor.name === shop.branch.label ? shop.branch.label : `${shop.branch.vendor.name} • ${shop.branch.label}`, status: shop.status, itemTotalPiasters: shop.itemTotalPiasters, readyAt: shop.expectedReadyAt, items: shop.items.map(item => `${item.productNameSnapshot} × ${item.qty}`) })) };

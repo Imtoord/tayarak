@@ -46,4 +46,16 @@ describe('Merchant sales report', { concurrency: false }, () => {
     assert.equal((await report(L.merchants[1], `from=${day}&to=${day}&branchId=${L.branches[1].id}&mode=SANDBOX`)).body.totals.orders, 1);
     for (const bad of ['from=2026-02-30&to=2026-03-01', 'from=2026-03-02&to=2026-03-01', 'from=2026-01-01&to=2026-12-31', `from=${day}&to=${day}&mode=REAL`, `from=${day}`]) assert.equal((await report(L.merchants[0], bad)).status, 400, bad);
   });
+  it('lists the products of the shop that are about to run out, lowest first', async () => {
+    const [a, b] = L.branches, shop = L.merchantOf(a.id);
+    const mine = L.products.find(p => p.branchId === a.id), theirs = L.products.find(p => p.branchId === b.id);
+    await L.db.product.update({ where: { id: mine.id }, data: { stockQuantity: 2, isAvailable: true } });
+    await L.db.product.update({ where: { id: theirs.id }, data: { stockQuantity: 1, isAvailable: true } });
+    const low = await L.ok(shop, '/merchant/low-stock');
+    assert.ok(low.some(p => p.id === mine.id && p.stockQuantity === 2));
+    assert.ok(!low.some(p => p.id === theirs.id), 'never a product of another shop');
+    assert.equal((await L.ok(shop, '/merchant/low-stock?threshold=1')).some(p => p.id === mine.id), false);
+    assert.equal((await L.api(shop, '/merchant/low-stock?threshold=-1')).status, 400);
+    assert.equal((await L.api(L.admin, '/merchant/low-stock')).status, 403);
+  });
 });

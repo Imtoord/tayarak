@@ -7,6 +7,7 @@ import { branchScope, currentCustomer } from '../commerce/access';
 import { emitOrderNotice } from '../commerce/order-notices';
 import { integer, object, text } from '../validation';
 import { liveReturnWindowHours } from './live-return-config';
+import { requestOrigin } from '../request-context';
 export { liveReturnWindowHours } from './live-return-config';
 
 /**
@@ -119,7 +120,7 @@ export class LiveReturnService {
       const row = await tx.liveReturnCase.create({ data: { orderId, vendorOrderId, regionId: order.regionId, customerId: user.id, reason: input.reason as string, note, items: lines, goodsPiasters: goods, windowHours: window, state: 'REQUESTED' } });
       await tx.liveReturnEvent.create({ data: { caseId: row.id, version: 1, kind: 'REQUESTED', state: 'REQUESTED', note, actorId: user.id, actorRole: user.role } });
       await emitOrderNotice(tx, orderId, 'RETURN_UPDATED', `live-return:${row.id}:1`, vendorOrderId);
-      await tx.auditLog.create({ data: { actorId: user.id, action: 'LIVE_RETURN_REQUESTED', entityKind: 'LiveReturnCase', entityId: row.id, detailJson: { orderId, vendorOrderId, goodsPiasters: goods, reason: input.reason as string } } });
+      await tx.auditLog.create({ data: { ...requestOrigin(), actorId: user.id, action: 'LIVE_RETURN_REQUESTED', entityKind: 'LiveReturnCase', entityId: row.id, detailJson: { orderId, vendorOrderId, goodsPiasters: goods, reason: input.reason as string } } });
       return shown(await tx.liveReturnCase.findUniqueOrThrow({ where: { id: row.id }, select: caseView }));
     });
   }
@@ -154,7 +155,7 @@ export class LiveReturnService {
       await tx.liveReturnCase.update({ where: { id }, data: { state, version: expectedVersion + 1 } });
       await tx.liveReturnEvent.create({ data: { caseId: id, version: expectedVersion + 1, kind: input.approve ? 'STAFF_APPROVED' : 'STAFF_REFUSED', state, note, actorId: user.id, actorRole: user.role } });
       await emitOrderNotice(tx, current.orderId, 'RETURN_UPDATED', `live-return:${id}:${expectedVersion + 1}`, current.vendorOrderId);
-      await tx.auditLog.create({ data: { actorId: user.id, action: input.approve ? 'LIVE_RETURN_APPROVED' : 'LIVE_RETURN_REFUSED', entityKind: 'LiveReturnCase', entityId: id, detailJson: { note } } });
+      await tx.auditLog.create({ data: { ...requestOrigin(), actorId: user.id, action: input.approve ? 'LIVE_RETURN_APPROVED' : 'LIVE_RETURN_REFUSED', entityKind: 'LiveReturnCase', entityId: id, detailJson: { note } } });
       return shown(await tx.liveReturnCase.findUniqueOrThrow({ where: { id }, select: caseView }));
     });
   }
@@ -186,7 +187,7 @@ export class LiveReturnService {
       await tx.liveReturnCase.update({ where: { id }, data: { state: 'RECEIVED', version: expectedVersion + 1 } });
       await tx.liveReturnEvent.create({ data: { caseId: id, version: expectedVersion + 1, kind: input.restock ? 'SHOP_RECEIVED_RESTOCKED' : 'SHOP_RECEIVED_NOT_RESTOCKED', state: 'RECEIVED', note, actorId: user.id, actorRole: user.role } });
       await emitOrderNotice(tx, current.orderId, 'RETURN_UPDATED', `live-return:${id}:${expectedVersion + 1}`, current.vendorOrderId);
-      await tx.auditLog.create({ data: { actorId: user.id, action: 'LIVE_RETURN_RECEIVED', entityKind: 'LiveReturnCase', entityId: id, detailJson: { restocked, note } } });
+      await tx.auditLog.create({ data: { ...requestOrigin(), actorId: user.id, action: 'LIVE_RETURN_RECEIVED', entityKind: 'LiveReturnCase', entityId: id, detailJson: { restocked, note } } });
       return shown(await tx.liveReturnCase.findUniqueOrThrow({ where: { id }, select: caseView }));
     });
   }

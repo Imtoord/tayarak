@@ -86,18 +86,19 @@ export const unscaled = (value, scale) => value === null || value === undefined 
 
 /** Only what changed, so two people editing different fields still conflict on version. */
 export function productChanges(product, form, reason, canReview) {
-  const next = { name: String(form.name).trim(), pricePiasters: scaled(form.price, 100, 'السعر'), stockQuantity: scaled(form.stock, 1, 'الكمية'), isAvailable: form.isAvailable === true };
+  const next = { name: String(form.name).trim(), section: String(form.section ?? '').trim() || null, description: String(form.description ?? '').trim() || null, pricePiasters: scaled(form.price, 100, 'السعر'), stockQuantity: scaled(form.stock, 1, 'الكمية'), isAvailable: form.isAvailable === true };
   if (String(form.weight ?? '').trim()) next.weightGrams = scaled(form.weight, 1000, 'الوزن', { min: 1 });
   if (String(form.volume ?? '').trim()) next.volumeCm3 = scaled(form.volume, 1000, 'الحجم', { min: 1 });
   if (form.cargoClass) next.cargoClass = form.cargoClass;
   if (canReview) next.isApproved = form.isApproved === true;
   if (!product) return { ...next, reason };
-  const changed = Object.fromEntries(Object.entries(next).filter(([key, value]) => product[key] !== value));
+  // An older answer without a field means it is empty (null).
+  const changed = Object.fromEntries(Object.entries(next).filter(([key, value]) => (product[key] ?? null) !== value));
   if (!Object.keys(changed).length) throw new ApiError(400, 'مفيش تغيير علشان يتحفظ.');
   return { ...changed, expectedVersion: product.version, reason };
 }
 /** A merchant edit to any of these sends the product back for review. */
-export const needsReview = changes => ['name', 'weightGrams', 'volumeCm3', 'cargoClass'].some(key => key in changes);
+export const needsReview = changes => ['name', 'section', 'description', 'weightGrams', 'volumeCm3', 'cargoClass'].some(key => key in changes);
 
 /** The server needs a preparation time before any customer can get a delivery price. */
 export const preparationSeconds = value => scaled(value, 1, 'وقت التجهيز', { max: 1440 }) * 60;

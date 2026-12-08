@@ -138,6 +138,9 @@ model Region {
   name String
   slug String @unique
   isActive Boolean @default(true)
+  /// Staff paused new real orders here (an incident). Open orders continue. Set and cleared through /live/regions/:id/pause.
+  livePausedAt DateTime? @db.Timestamptz(3)
+  livePausedReason String?
   branches VendorBranch[]
   riders Rider[]
   orders Order[]
@@ -426,6 +429,10 @@ model Product {
   branchId String
   branch VendorBranch @relation(fields: [branchId], references: [id])
   name String
+  /// The shop's own menu section ("مشروبات", "ألبان"), shown to customers to group products. Free text, reviewed with the name.
+  section String?
+  /// Shown to customers on the product sheet. Reviewed like the name.
+  description String?
   pricePiasters Int
   isAvailable Boolean @default(true)
   stockQuantity Int @default(0)
@@ -440,6 +447,7 @@ model Product {
   substitutionOffers SubstitutionProposal[]
   images ProductImage[]
   @@index([branchId, isAvailable])
+  @@index([branchId, section, name])
 }
 
 enum ProductImageStatus {
@@ -797,6 +805,9 @@ model AuditLog {
   entityKind String
   entityId String
   detailJson Json?
+  /// The caller's network (IPv4 /24 or IPv6 /48) and user agent, when the action came through HTTP (SEC-08).
+  ipPrefix String?
+  userAgent String?
   createdAt DateTime @default(now()) @db.Timestamptz(3)
   @@index([entityKind, entityId, createdAt])
   @@index([action, createdAt, id])
@@ -2369,5 +2380,12 @@ model DeviceToken {
   createdAt DateTime @default(now()) @db.Timestamptz(3)
   lastSeenAt DateTime @default(now()) @db.Timestamptz(3)
   @@index([userId, lastSeenAt])
+}
+
+/// The last time a background job finished a round (the dispatch worker, the retention purge). Read by /admin/health.
+model ServiceHeartbeat {
+  name String @id
+  at DateTime @db.Timestamptz(3)
+  detail Json?
 }
 

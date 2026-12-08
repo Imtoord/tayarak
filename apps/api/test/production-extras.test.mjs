@@ -150,6 +150,14 @@ describe('Retention purge (F8)', () => {
     assert.equal(await db.identityChallenge.findUnique({ where: { id: old.id } }), null);
     assert.ok(!stdout.includes('+2010'), 'no personal data in the output');
   });
+  it('runs one purge at a time: a second run, while the first holds the lock, deletes nothing', async () => {
+    const lock = new PrismaClient({ datasourceUrl: process.env.TEST_DATABASE_URL, log: [] });
+    try {
+      await lock.$queryRaw`SELECT pg_advisory_lock(hashtextextended('tayarak:retention', 0))::text AS locked`;
+      assert.match((await run({ RETENTION_CHALLENGES_DAYS: '30' })).stdout, /holds the lock; nothing deleted/);
+    } finally { await lock.$disconnect(); }
+    assert.match((await run({ RETENTION_CHALLENGES_DAYS: '30' })).stdout, /RETENTION_CHALLENGES_DAYS=30 days/);
+  });
 });
 
 describe('settings left empty by compose', () => {

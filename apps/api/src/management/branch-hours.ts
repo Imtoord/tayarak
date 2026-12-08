@@ -7,6 +7,7 @@ import { BRANCH_TIME_ZONE, normalizeSchedule, ScheduleError } from '../domain/br
 import { hoursInclude, MAX_ACTIVE_CLOSURES, openState } from '../commerce/hours';
 import { integer, object, text } from '../validation';
 import { Mutations } from './mutations';
+import { requestOrigin } from '../request-context';
 
 const instant = (value: unknown, name: string): Date => {
   if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d{1,3})?)?(Z|[+-]\d{2}:\d{2})$/.test(value)) throw new BadRequestException(`Invalid ${name}`);
@@ -48,7 +49,7 @@ export class BranchHoursService {
       if (changed.count !== 1) throw new ConflictException('Opening hours changed; reload them');
       await tx.branchHours.deleteMany({ where: { branchId: id } });
       if (intervals.length) await tx.branchHours.createMany({ data: intervals.map(row => ({ ...row, branchId: id })) });
-      await tx.auditLog.create({ data: { actorId: user.id, action: 'BRANCH_HOURS_REPLACED', entityKind: 'VendorBranch', entityId: id, detailJson: { version: expectedVersion + 1, intervals: intervals.length } } });
+      await tx.auditLog.create({ data: { ...requestOrigin(), actorId: user.id, action: 'BRANCH_HOURS_REPLACED', entityKind: 'VendorBranch', entityId: id, detailJson: { version: expectedVersion + 1, intervals: intervals.length } } });
       return this.view(tx, user, id);
     });
   }
@@ -63,7 +64,7 @@ export class BranchHoursService {
       if (endsAt <= new Date()) throw new ConflictException('A closure must end in the future');
       if (await tx.branchClosure.count({ where: { branchId: id, removedAt: null, endsAt: { gt: new Date() } } }) >= MAX_ACTIVE_CLOSURES) throw new ConflictException('Too many closures; remove one first');
       const closure = await tx.branchClosure.create({ data: { branchId: id, startsAt, endsAt, reason, createdById: user.id }, select: { id: true, startsAt: true, endsAt: true, reason: true } });
-      await tx.auditLog.create({ data: { actorId: user.id, action: 'BRANCH_CLOSURE_ADDED', entityKind: 'VendorBranch', entityId: id, detailJson: { closureId: closure.id, startsAt: startsAt.toISOString(), endsAt: endsAt.toISOString() } } });
+      await tx.auditLog.create({ data: { ...requestOrigin(), actorId: user.id, action: 'BRANCH_CLOSURE_ADDED', entityKind: 'VendorBranch', entityId: id, detailJson: { closureId: closure.id, startsAt: startsAt.toISOString(), endsAt: endsAt.toISOString() } } });
       return closure;
     });
   }
@@ -74,7 +75,7 @@ export class BranchHoursService {
       await this.branch(tx, user, id);
       const changed = await tx.branchClosure.updateMany({ where: { id: target, branchId: id, removedAt: null }, data: { removedAt: new Date(), removedById: user.id } });
       if (changed.count !== 1) throw new NotFoundException();
-      await tx.auditLog.create({ data: { actorId: user.id, action: 'BRANCH_CLOSURE_REMOVED', entityKind: 'VendorBranch', entityId: id, detailJson: { closureId: target } } });
+      await tx.auditLog.create({ data: { ...requestOrigin(), actorId: user.id, action: 'BRANCH_CLOSURE_REMOVED', entityKind: 'VendorBranch', entityId: id, detailJson: { closureId: target } } });
       return { id: target, removed: true };
     });
   }

@@ -13,6 +13,7 @@ import { AuthRequest, Principal } from '../identity/identity';
 import { Mutations } from '../management/mutations';
 import { integer, object, text } from '../validation';
 import { assertSandboxFinance } from './gate';
+import { requestOrigin } from '../request-context';
 type Tx=Prisma.TransactionClient;
 const select={id:true,intentId:true,flow:true,amountPiasters:true,currency:true,beneficiaryKind:true,beneficiaryLabel:true,createdById:true,createdAt:true,expiresAt:true,attempt:{select:{id:true,beneficiaryAcknowledgement:{select:{createdAt:true}}}},events:{take:1,orderBy:{version:'desc' as const},select:{version:true,state:true}}} satisfies Prisma.SandboxFundingInstructionSelect;
 type Row=Prisma.SandboxFundingInstructionGetPayload<{select:typeof select}>;
@@ -42,7 +43,7 @@ class FundingInstructions {
    if(flow!==budget.flow||count!==budget.transfer_count||amount>budget.funds||amount>budget.payable)throw new ConflictException('Current exact funded beneficiary budget required');
    const now=await this.now(tx);if(await tx.sandboxFundingInstruction.count({where:{intentId:id,createdById:user.id,createdAt:{gt:new Date(now.valueOf()-3600000)}}})>=20)throw new HttpException('Instruction rate limit for this arrangement',429);
    const row=await tx.sandboxFundingInstruction.create({data:{intentId:id,flow,amountPiasters:amount,beneficiaryKind:budget.kind,beneficiaryId:budget.party_id,beneficiaryLabel:budget.label,fundsAvailableSnapshotPiasters:Number(budget.funds),expectedTransferCount:count,createdById:user.id,events:{create:{version:1,state:'PROPOSED',actorId:user.id}}},select});
-   await tx.auditLog.create({data:{actorId:user.id,action:'SANDBOX_INSTRUCTION_PROPOSED',entityKind:'SandboxFundingInstruction',entityId:row.id}});return view(row,user.id,now);
+   await tx.auditLog.create({data:{...requestOrigin(),actorId:user.id,action:'SANDBOX_INSTRUCTION_PROPOSED',entityKind:'SandboxFundingInstruction',entityId:row.id}});return view(row,user.id,now);
   }).catch(e=>this.conflict(e));
  }
  async startAttempt(user:Principal,id:string,key:unknown,body:unknown){
@@ -58,7 +59,7 @@ class FundingInstructions {
    if(row.flow!==budget.flow||row.amountPiasters>budget.funds||row.amountPiasters>budget.payable)throw new ConflictException('Current exact funded attempt budget required');
    const attempt=await tx.sandboxFundingExecutionAttempt.create({data:{instructionId:id,initiatedById:user.id,approvedVersion:version,nonce:randomBytes(32).toString('hex')}});
    await tx.sandboxFundingInstructionEvent.create({data:{instructionId:id,version:version+1,state:'EXECUTION_PENDING',actorId:user.id}});
-   await tx.auditLog.create({data:{actorId:user.id,action:'SANDBOX_MOCK_ATTEMPT_STARTED',entityKind:'SandboxFundingInstruction',entityId:id}});
+   await tx.auditLog.create({data:{...requestOrigin(),actorId:user.id,action:'SANDBOX_MOCK_ATTEMPT_STARTED',entityKind:'SandboxFundingInstruction',entityId:id}});
    return view({...row,attempt:{id:attempt.id,beneficiaryAcknowledgement:null},events:[{state:'EXECUTION_PENDING',version:version+1}]},user.id,now);
   }).catch(e=>this.conflict(e));
  }
@@ -76,7 +77,7 @@ class FundingInstructions {
     if(row.flow!==budget.flow||row.amountPiasters>budget.funds||row.amountPiasters>budget.payable)throw new ConflictException('Funded beneficiary context changed');
    }
    await tx.sandboxFundingInstructionEvent.create({data:{instructionId:id,version:version+1,state,actorId:user.id}});
-   await tx.auditLog.create({data:{actorId:user.id,action:'SANDBOX_INSTRUCTION_'+state,entityKind:'SandboxFundingInstruction',entityId:id}});return view({...row,events:[{state,version:version+1}]},user.id,now);
+   await tx.auditLog.create({data:{...requestOrigin(),actorId:user.id,action:'SANDBOX_INSTRUCTION_'+state,entityKind:'SandboxFundingInstruction',entityId:id}});return view({...row,events:[{state,version:version+1}]},user.id,now);
   }).catch(e=>this.conflict(e));
  }
 }

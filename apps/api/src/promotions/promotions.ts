@@ -8,6 +8,7 @@ import { cartInclude, checkedMoney } from '../commerce/cart';
 import { integer, object, text } from '../validation';
 import { Discount, discountFor, normalizeCode, PromotionReason } from './math';
 import { promotionsApproved } from './gate';
+import { requestOrigin } from '../request-context';
 
 /**
  * Coupons and promotions (directive F10.6, F11, F13.12; docs/production/PROMOTIONS.md).
@@ -346,7 +347,7 @@ export class PromotionService {
   }
   private async history(tx: Tx, user: Principal, row: Promotion, kind: 'CREATED' | 'EDITED' | 'ACTIVATED' | 'PAUSED' | 'ENDED' | 'MERCHANT_ACCEPTED' | 'MERCHANT_DECLINED', note: string | null) {
     await tx.promotionEvent.create({ data: { promotionId: row.id, kind, actorId: user.id, promotionVersion: row.version, note } });
-    await tx.auditLog.create({ data: { actorId: user.id, action: `PROMOTION_${kind}`, entityKind: 'Promotion', entityId: row.id, detailJson: { code: row.code, regionId: row.regionId, status: row.status, version: row.version, funding: row.funding, note } } });
+    await tx.auditLog.create({ data: { ...requestOrigin(), actorId: user.id, action: `PROMOTION_${kind}`, entityKind: 'Promotion', entityId: row.id, detailJson: { code: row.code, regionId: row.regionId, status: row.status, version: row.version, funding: row.funding, note } } });
   }
 }
 

@@ -8,8 +8,11 @@ import { activeBranch, branchScope, customer, managedBranch, productSelect, show
 import { hoursInclude, withOpen } from './hours';
 import { productView } from './images';
 import { ratings } from '../reviews/reviews';
+import { requestOrigin } from '../request-context';
 
 /** Far above any real shelf, and far below the column limit that a returned quantity could overflow. */
+/** Optional shop text: empty clears it. */
+export const optionalText = (value: unknown, name: string, max: number) => value === null || value === undefined || (typeof value === 'string' && !value.trim()) ? null : text(value, name, max);
 const stock = (value: unknown) => { const count = integer(value, 'stockQuantity'); if (count > 1_000_000) throw new BadRequestException('Invalid stockQuantity'); return count; };
 
 @Injectable()
@@ -29,7 +32,7 @@ export class CatalogService {
       const branch = await this.db.vendorBranch.findFirst({ where: { id: branchId, ...activeBranch }, select: { id: true } });
       if (!branch) throw new NotFoundException();
       const rows = await this.db.product.findMany({ where: { branchId, branch: activeBranch, isAvailable: true, isApproved: true, stockQuantity: { gt: 0 }, ...(cursor ? { id: { gt: cursor } } : {}) },
-        select: { id: true, branchId: true, name: true, pricePiasters: true, images: shownImage }, take: 50, orderBy: { id: 'asc' } });
+        select: { id: true, branchId: true, name: true, section: true, description: true, pricePiasters: true, images: shownImage }, take: 50, orderBy: { id: 'asc' } });
       return rows.map(({ images, ...row }) => ({ ...row, imageId: images[0]?.id ?? null }));
     }
     await managedBranch(this.db, user, branchId);
@@ -37,15 +40,15 @@ export class CatalogService {
   }
   async create(user: Principal, branchId: string, key: unknown, body: unknown) {
     await managedBranch(this.db, user, branchId);
-    const input = object(body, ['name', 'pricePiasters', 'stockQuantity', 'isAvailable', 'isApproved', 'reason','weightGrams','volumeCm3','cargoClass']);
+    const input = object(body, ['name', 'section', 'description', 'pricePiasters', 'stockQuantity', 'isAvailable', 'isApproved', 'reason','weightGrams','volumeCm3','cargoClass']);
     if (user.role === UserRole.MERCHANT && input.isApproved !== undefined) throw new ForbiddenException('Product approval requires a region administrator');
-    const data = { name: text(input.name, 'name'), pricePiasters: integer(input.pricePiasters, 'pricePiasters'), stockQuantity: stock(input.stockQuantity),
+    const data = { name: text(input.name, 'name'), section: optionalText(input.section, 'section', 60), description: optionalText(input.description, 'description', 1000), pricePiasters: integer(input.pricePiasters, 'pricePiasters'), stockQuantity: stock(input.stockQuantity),
       isAvailable: input.isAvailable === undefined ? true : boolean(input.isAvailable, 'isAvailable'), isApproved: input.isApproved === undefined ? false : boolean(input.isApproved, 'isApproved'), weightGrams: input.weightGrams === undefined ? null : integer(input.weightGrams,'weightGrams',1), volumeCm3: input.volumeCm3 === undefined ? null : integer(input.volumeCm3,'volumeCm3',1), cargoClass: input.cargoClass === undefined ? null : text(input.cargoClass,'cargoClass',40) };
     const reason = text(input.reason, 'reason', 500);
     return this.mutations.run(user, key, `product:create:${branchId}`, body, async tx => {
       await managedBranch(tx, user, branchId);
       const product = await tx.product.create({ data: { ...data, branchId }, select: productSelect });
-      await tx.auditLog.create({ data: { actorId: user.id, action: 'PRODUCT_CREATED', entityKind: 'Product', entityId: product.id, detailJson: { reason } } });
+      await tx.auditLog.create({ data: { ...requestOrigin(), actorId: user.id, action: 'PRODUCT_CREATED', entityKind: 'Product', entityId: product.id, detailJson: { reason } } });
       return productView(product);
     });
   }
@@ -53,7 +56,7 @@ export class CatalogService {
     const scope = branchScope(user);
     const product = await this.db.product.findFirst({ where: { id, branch: scope }, select: { branchId: true } });
     if (!product) throw new NotFoundException();
-    const input = object(body, ['name', 'pricePiasters', 'stockQuantity', 'isAvailable', 'isApproved', 'expectedVersion', 'reason','weightGrams','volumeCm3','cargoClass']);
+    const input = object(body, ['name', 'section', 'description', 'pricePiasters', 'stockQuantity', 'isAvailable', 'isApproved', 'expectedVersion', 'reason','weightGrams','volumeCm3','cargoClass']);
     const expectedVersion = integer(input.expectedVersion, 'expectedVersion');
     const reason = text(input.reason, 'reason', 500);
     if (user.role === UserRole.MERCHANT && input.isApproved !== undefined) throw new ForbiddenException();
@@ -67,6 +70,10 @@ export class CatalogService {
       // Merchant content changes require review again; merchants cannot self-approve.
       if (user.role === UserRole.MERCHANT) data.isApproved = false;
     }
+    for (const [field, max] of [['section', 60], ['description', 1000]] as const) if (input[field] !== undefined) {
+      data[field] = optionalText(input[field], field, max);
+      if (user.role === UserRole.MERCHANT) data.isApproved = false;
+    }
     if (input.pricePiasters !== undefined) data.pricePiasters = integer(input.pricePiasters, 'pricePiasters');
     if (input.stockQuantity !== undefined) data.stockQuantity = stock(input.stockQuantity);
     if (input.isAvailable !== undefined) data.isAvailable = boolean(input.isAvailable, 'isAvailable');
@@ -77,7 +84,7 @@ export class CatalogService {
       await managedBranch(tx, user, product.branchId);
       const changed = await tx.product.updateMany({ where: { id, branch: branchScope(user), version: expectedVersion }, data });
       if (changed.count !== 1) throw new ConflictException('Product changed; reload before editing');
-      await tx.auditLog.create({ data: { actorId: user.id, action: 'PRODUCT_UPDATED', entityKind: 'Product', entityId: id, detailJson: { reason, expectedVersion } } });
+      await tx.auditLog.create({ data: { ...requestOrigin(), actorId: user.id, action: 'PRODUCT_UPDATED', entityKind: 'Product', entityId: id, detailJson: { reason, expectedVersion } } });
       return productView(await tx.product.findUniqueOrThrow({ where: { id }, select: productSelect }));
     });
   }

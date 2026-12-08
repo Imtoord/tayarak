@@ -123,3 +123,11 @@ Column legend: API = backend; DB = schema/migrations; Cust = customer app; Rider
 | F7 | Non-root images, compose, Caddy, backups, restore drill, scanning, leader lock | Merged-L | Images and compose have never been built here (needs Docker). There is no server yet (D1). |
 | F8 | Retention purge, deletion, privacy and terms pages, data inventory | Merged-L, Gated (D7, D8) | PRIVACY.md |
 | CI | Local CI scripts | Merged-L (#122) | `claude/stage-a-local-ci`. LOCAL_CI_GUIDE.md |
+
+## Catalog (Phase 3, 2026-12-09)
+
+| ID | Feature | Status | Notes |
+|---|---|---|---|
+| F11.2a | Product sections and descriptions | Branch (`claude/p3-catalog`) | Shop's own sections ("مشروبات"), shown grouped to customers; descriptions on the product sheet; reviewed like the name. |
+| F11.2b | CSV import with row-by-row preview, export, bulk price and stock update | Branch (`claude/p3-catalog`) | At most 500 rows; only a clean preview applies, in one transaction; duplicates by name refused; price and stock changes keep the approval. |
+| F11.2c | Variants, sizes and add-ons | **Owner decision** | Not built: the V4 directive says to confirm the menu rules first (which products have sizes or extras, how they are priced, how a cart line and a substitution treat them). |

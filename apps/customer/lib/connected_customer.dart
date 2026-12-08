@@ -374,14 +374,15 @@ class _CustomerAccountState extends State<CustomerAccount> with ApiWork {
           label: Text(tr('تسجيل الخروج')),
         ),
       ],
-      Padding(
-        padding: EdgeInsets.only(top: 16),
-        child: Text(
-          tr('نسخة تجريبية • الشراء والدفع الحقيقي غير مفعّلين'),
-          textAlign: TextAlign.center,
-          style: TextStyle(color: tayarakMuted, fontSize: 13),
+      if (TayarakApi.showDemoNotes)
+        Padding(
+          padding: EdgeInsets.only(top: 16),
+          child: Text(
+            tr('نسخة تجريبية • الشراء والدفع الحقيقي غير مفعّلين'),
+            textAlign: TextAlign.center,
+            style: TextStyle(color: tayarakMuted, fontSize: 13),
+          ),
         ),
-      ),
     ],
   );
 }
@@ -778,6 +779,10 @@ class _CustomerProductsState extends State<CustomerProducts> with ApiWork {
                 fontWeight: FontWeight.w900,
               ),
             ),
+            if (product.description != null) ...[
+              const SizedBox(height: 8),
+              Text(product.description!),
+            ],
             const SizedBox(height: 16),
             FilledButton.icon(
               onPressed: busy || cart?.id == null || !widget.branch.openNow
@@ -925,15 +930,41 @@ class _CustomerProductsState extends State<CustomerProducts> with ApiWork {
                   builder: (context, box) {
                     final columns = (box.maxWidth / 168).floor().clamp(1, 4);
                     final width = (box.maxWidth - (columns - 1) * 12) / columns;
-                    return Wrap(
-                      spacing: 12,
-                      runSpacing: 12,
+                    final groups = productSections(products);
+                    final headed = groups.any((g) => g.section != null);
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        for (final product in products)
-                          SizedBox(
-                            width: width,
-                            child: productCard(product, inCart[product.id]),
+                        for (final group in groups) ...[
+                          if (headed)
+                            Padding(
+                              padding: const EdgeInsets.only(top: 8, bottom: 8),
+                              child: Semantics(
+                                header: true,
+                                child: Text(
+                                  group.section ?? tr('منتجات تانية'),
+                                  style: const TextStyle(
+                                    fontSize: 17,
+                                    fontWeight: FontWeight.w900,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          Wrap(
+                            spacing: 12,
+                            runSpacing: 12,
+                            children: [
+                              for (final product in group.products)
+                                SizedBox(
+                                  width: width,
+                                  child: productCard(
+                                    product,
+                                    inCart[product.id],
+                                  ),
+                                ),
+                            ],
                           ),
+                        ],
                       ],
                     );
                   },

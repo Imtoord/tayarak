@@ -7,6 +7,7 @@ import { boolean, integer, object, phone, text } from '../validation';
 import { AccountModule, AccountService } from './accounts';
 import { AuthRequest, IdentityService, isAdmin, Principal } from './identity';
 import { hashPassword } from './password';
+import { requestOrigin } from '../request-context';
 
 type Db = Prisma.TransactionClient;
 const pageSize = 50;
@@ -71,7 +72,7 @@ export class AccountAdministration {
     if (await db.region.count({ where: { id: { in: regionIds } } }) !== regionIds.length || regionIds.some(region => own && !own.has(region))) throw new NotFoundException();
     return { regionIds, branchIds: [] };
   }
-  private audit(tx: Db, user: Principal, action: string, id: string, detail: Prisma.InputJsonObject) { return tx.auditLog.create({ data: { actorId: user.id, action, entityKind: 'User', entityId: id, detailJson: detail } }); }
+  private audit(tx: Db, user: Principal, action: string, id: string, detail: Prisma.InputJsonObject) { return tx.auditLog.create({ data: { ...requestOrigin(), actorId: user.id, action, entityKind: 'User', entityId: id, detailJson: detail } }); }
 
   async create(user: Principal, key: unknown, body: unknown) {
     this.admin(user);
@@ -160,6 +161,23 @@ export class AccountAdministration {
       return { id: row.id, mfaEnabled: false };
     });
   }
+  /** The account's open sessions: when each started and was last used, and whether it is a phone app. Never a token. */
+  async sessions(user: Principal, rawId: string) {
+    this.admin(user);
+    const id = text(rawId, 'userId', 64);
+    await this.target(this.db, user, id);
+    const rows = await this.db.authSession.findMany({ where: { userId: id, expiresAt: { gt: new Date() } }, orderBy: { lastSeenAt: 'desc' }, take: 50, select: { id: true, createdAt: true, lastSeenAt: true, expiresAt: true, mfaAt: true, refreshHash: true } });
+    return rows.map(({ refreshHash, ...r }) => ({ ...r, app: refreshHash !== null }));
+  }
+  /** Ends every session of the account at once (a lost phone, a suspected takeover). Audited with the reason. */
+  revokeSessions(user: Principal, id: string, body: unknown) {
+    return this.sensitive(user, id, body, async (tx, row, reason) => {
+      if (row.id === user.id) throw new ForbiddenException('Use "sign out other devices" on your own account');
+      const { count } = await tx.authSession.deleteMany({ where: { userId: row.id } });
+      await this.audit(tx, user, 'ACCOUNT_SESSIONS_REVOKED', row.id, { reason, sessions: count });
+      return { id: row.id, ended: count };
+    });
+  }
 }
 
 @Controller('api/admin/users')
@@ -170,6 +188,8 @@ class AccountAdministrationController {
   @Patch(':id') @Header('Cache-Control', 'no-store') update(@Req() r: AuthRequest, @Param('id') id: string, @Body() b: unknown) { return this.service.update(r.principal, id, r.headers['idempotency-key'], b); }
   @Post('customers') @HttpCode(200) @Header('Cache-Control', 'no-store') createCustomer(@Req() r: AuthRequest, @Body() b: unknown) { return this.service.createCustomer(r.principal, b); }
   @Post(':id/setup-code') @HttpCode(200) @Header('Cache-Control', 'no-store') setupCode(@Req() r: AuthRequest, @Param('id') id: string, @Body() b: unknown) { return this.service.setupCode(r.principal, id, b); }
+  @Get(':id/sessions') @Header('Cache-Control', 'no-store') sessions(@Req() r: AuthRequest, @Param('id') id: string) { return this.service.sessions(r.principal, id); }
+  @Post(':id/sessions/revoke') @HttpCode(200) @Header('Cache-Control', 'no-store') revokeSessions(@Req() r: AuthRequest, @Param('id') id: string, @Body() b: unknown) { return this.service.revokeSessions(r.principal, id, b); }
   @Post(':id/mfa-reset') @HttpCode(200) resetMfa(@Req() r: AuthRequest, @Param('id') id: string, @Body() b: unknown) { return this.service.resetMfa(r.principal, id, b); }
 }
 @Module({ imports: [AccountModule], controllers: [AccountAdministrationController], providers: [AccountAdministration, Mutations] })

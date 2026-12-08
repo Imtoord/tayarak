@@ -80,7 +80,7 @@ The findings below keep their original text as evidence. This table is the curre
 | SEC-05 | Fixed | `TRUST_PROXY`, validated at startup; compose trusts one hop |
 | SEC-06 | Partly fixed | Production limits are in PostgreSQL (`AttemptLimit`). Sandbox finance limits are still per process. The proxy per-address limit (Caddy) is not built |
 | SEC-07 | Fixed | API headers (`http.ts`); portal `headers()` in `next.config.mjs` |
-| SEC-08 | Partly fixed | Redacted JSON logs, `X-Request-Id`, safe exception filter. `AuditLog` has no IP or user agent; no server error tracking |
+| SEC-08 | Partly fixed | Redacted JSON logs, `X-Request-Id`, safe exception filter. Every `AuditLog` row written through HTTP carries the caller's network prefix (IPv4 /24, IPv6 /48) and user agent (`request-context.ts`, `test/audit-origin.test.mjs`). No server error tracking |
 | SEC-09 | Partly fixed | `scripts/retention.mjs` runs daily in compose. Every period is unset until D7. Rejected product-image bytes are not covered |
 | SEC-10 | Partly fixed | `sandbox_row_database_guard` (migration `20261206001000`). Not every sandbox trigger on core tables was rechecked |
 | SEC-11 | Partly fixed | Release signing from `key.properties`, never the debug key. Application IDs wait for D6 |
@@ -94,7 +94,7 @@ The findings below keep their original text as evidence. This table is the curre
 | SEC-19 | Fixed | Leader lock in `DispatchService.leaderTick` |
 | SEC-20 | **Open** | The GraphHopper key is still sent in the URL (`routing.ts`). GraphHopper is only the D2 alternative; OSRM needs no key |
 | SEC-21 | Fixed | F1h |
-| SEC-22 | **Open** | Password check is length only, no breached-password list, no Unicode normalisation |
+| SEC-22 | Partly fixed | A new password also refuses invisible characters, fewer than 5 different characters, keyboard and alphabet runs, the most common long passwords and the person's own phone number (`identity/password-policy.ts`). A breached-password service is an owner decision (it sends a hash prefix outside) |
 | SEC-23 | Open, accepted for the pilot | No certificate pinning in the apps |
 | SEC-24 | Fixed | `env.ts` does not load `.env` in production |
 | SEC-25 | Fixed | `.nvmrc` and `engines` |
