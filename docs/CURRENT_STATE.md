@@ -18,7 +18,7 @@ The owner approved a plan of phases 0–11 and asked for every phase engineering
 | 6 | Service health page, region pause for new real orders | #155 |
 | 6 (cont.) | Admin search, support SLA, join requests, tariff preview, live Rider map, QA reports, owner-decision recommendations | #156 |
 | 8 (part) | Chat and return screens in the tour; two contrast and layout fixes | #156 |
-| 6 (insights) | Returning customers (retention) | #157 |
+| 6 (insights) | Returning customers (retention) | #156 |
 
 ## What is left, and who it needs
 
