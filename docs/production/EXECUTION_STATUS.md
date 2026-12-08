@@ -6,6 +6,27 @@ The status words are the ones in FEATURE_MATRIX.md:
 - "locally verified" is never "CI verified";
 - nothing is production ready or deployed.
 
+## 2026-12-08 — UI review, fifth slice: the portal (V4 phase 8), branch `claude/v4-portal-captures`
+
+**Before this:** #151 was merged after its full local CI; `main` = cd60ee7.
+
+**Added:** `scripts/capture-portal.mjs`. It drives headless Edge over the DevTools protocol, with no new package, against the synthetic lab (3013) and the built portal (3010).
+- **Coverage:** 4 roles and 26 pages, plus sign-in. Pictures were taken at desktop size, and at phone size for 5 pages.
+- **Page checks, all clean:**
+  - no horizontal scroll;
+  - no buttons, links or fields without a name;
+  - no images without `alt`;
+  - `rtl`;
+  - one `h1`.
+
+**Fixed, UI-09:** the portal mixed digit systems, and so did the API's labels. It now uses `ar-EG-u-nu-latn` everywhere: Arabic words with Western digits, as in the apps.
+
+**Note:** another demo, from an earlier session, was running on 3000–3100 and was left alone. This slice used its own ports.
+
+**Checks that ran:**
+- Portal: 144/144.
+- Full local CI: see the PR.
+
 ## 2026-12-08 — UI review, fourth slice (V4 phase 8), branch `claude/v4-ui-review-4`
 
 **Before this:** #150 was merged after its full local CI; `main` = 0de67ba.

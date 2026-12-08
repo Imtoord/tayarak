@@ -9,7 +9,7 @@ const dayText = value => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test
 /** A figure is either a number or a reason it is missing, never both and never neither. */
 const either = (figure, reason) => { if ((figure === null) === (reason === null)) bad(); };
 
-export const performancePresets = [{ days: 7, label: 'آخر ٧ أيام' }, { days: 30, label: 'آخر ٣٠ يوم' }, { days: 92, label: 'آخر ٩٢ يوم' }];
+export const performancePresets = [{ days: 7, label: 'آخر 7 أيام' }, { days: 30, label: 'آخر 30 يوم' }, { days: 92, label: 'آخر 92 يوم' }];
 
 /** `from` and `to` as Cairo days, ending today, for the query string. */
 export function performanceQuery(days, now = new Date()) {
@@ -36,9 +36,9 @@ export function parsePerformance(row) {
   return row;
 }
 
-const number = new Intl.NumberFormat('ar-EG', { maximumFractionDigits: 1 });
-/** Basis points as a percentage: 6667 -> "٦٦٫٧٪". */
-export const percentText = bps => `${number.format(count(bps) / 100)}٪`;
+const number = new Intl.NumberFormat('ar-EG-u-nu-latn', { maximumFractionDigits: 1 });
+/** Basis points as a percentage: 6667 -> "66.7%". */
+export const percentText = bps => `${number.format(count(bps) / 100)}%`;
 /** Whole seconds as minutes or hours. */
 export function durationText(seconds) {
   const minutes = Math.round(count(seconds) / 60);
@@ -57,6 +57,6 @@ export function performanceRows(row) {
     { key: 'onTime', label: 'التسليم في الميعاد', value: onTime.rateBps === null ? missing : percentText(onTime.rateBps), note: onTime.rateBps === null ? 'مفيش طلب ليه ميعاد تسليم متسجّل.' : `${number.format(onTime.onTime)} من ${number.format(onTime.eligible)} طلب ليه ميعاد تسليم.` },
     { key: 'duration', label: 'متوسط وقت التوصيل', value: duration.averageSeconds === null ? missing : durationText(duration.averageSeconds), note: duration.averageSeconds === null ? 'مفيش طلب وقت الاستلام والتسليم متسجّلين فيه.' : `من آخر استلام من المحل لحد التسليم، على ${number.format(duration.samples)} طلب.` },
     { key: 'failed', label: 'التسليمات الفاشلة', value: missing, note: 'النظام مش بيسجّل التسليم الفاشل، فمفيش نسبة. إلغاء الطلب مش بيتحسب على المندوب.' },
-    { key: 'rating', label: 'التقييم', value: rating.count === 0 ? missing : `${number.format(rating.average)} من ٥`, note: rating.count === 0 ? 'لسه مفيش تقييمات منشورة.' : `${number.format(rating.count)} تقييم منشور من عملاء حقيقيين، على كل الفترات.` }
+    { key: 'rating', label: 'التقييم', value: rating.count === 0 ? missing : `${number.format(rating.average)} من 5`, note: rating.count === 0 ? 'لسه مفيش تقييمات منشورة.' : `${number.format(rating.count)} تقييم منشور من عملاء حقيقيين، على كل الفترات.` }
   ];
 }

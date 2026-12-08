@@ -80,7 +80,55 @@ The shared screens are checked in `packages/tayarak_api/test/tour_test.dart` (sl
 | shared-notifications | Customer, Rider | [ar](captures/ui-review/shared-notifications-ar.jpg) | [en](captures/ui-review/shared-notifications-en.jpg) |
 | shared-rider-settlements | Rider | [ar](captures/ui-review/shared-rider-settlements-ar.jpg) | [en](captures/ui-review/shared-rider-settlements-en.jpg) |
 
-## Problems found and fixed in this slice
+### Portal (Next.js), slice 5
+
+`scripts/capture-portal.mjs` drives headless Edge over the DevTools protocol, so no new package is needed.
+- **Data:** the synthetic lab on port 3013 and the built portal on port 3010, from `main` at cd60ee7 plus this branch.
+- **Sign-in:** each role signs in with the lab's per-run logins.
+- **Navigation:** the script moves between pages with the sidebar's links, because the session lives in memory only and a reload signs out.
+- **Captured:** 1440 × 900 for every page, and 390 × 844 for five pages.
+
+**Checks on every page:**
+- **Horizontal scroll:** none on any page. The −15 px reported is the vertical scrollbar.
+- **Buttons and links without a name:** 0 on every page.
+- **Fields without a label:** 0 on every page.
+- **Images without `alt`:** 0 on every page.
+- **Structure:** every page has `dir=rtl` and one `h1`.
+
+These are simple page checks, not an accessibility audit. Keyboard order and screen readers were not tested.
+
+Sign-in: [desktop](captures/ui-review/portal-sign-in-desktop.jpg), [phone](captures/ui-review/portal-sign-in-mobile.jpg).
+
+| Role | Page | Desktop | Phone |
+|---|---|---|---|
+| admin | `/overview` | [desktop](captures/ui-review/portal-admin-overview-desktop.jpg) | [phone](captures/ui-review/portal-admin-overview-mobile.jpg) |
+| admin | `/operations` | [desktop](captures/ui-review/portal-admin-operations-desktop.jpg) | — |
+| admin | `/orders` | [desktop](captures/ui-review/portal-admin-orders-desktop.jpg) | [phone](captures/ui-review/portal-admin-orders-mobile.jpg) |
+| admin | `/recovery` | [desktop](captures/ui-review/portal-admin-recovery-desktop.jpg) | — |
+| admin | `/accounts` | [desktop](captures/ui-review/portal-admin-accounts-desktop.jpg) | — |
+| admin | `/riders` | [desktop](captures/ui-review/portal-admin-riders-desktop.jpg) | — |
+| admin | `/vendors` | [desktop](captures/ui-review/portal-admin-vendors-desktop.jpg) | — |
+| admin | `/pricing` | [desktop](captures/ui-review/portal-admin-pricing-desktop.jpg) | — |
+| admin | `/promotions` | [desktop](captures/ui-review/portal-admin-promotions-desktop.jpg) | — |
+| admin | `/referrals` | [desktop](captures/ui-review/portal-admin-referrals-desktop.jpg) | — |
+| admin | `/audit` | [desktop](captures/ui-review/portal-admin-audit-desktop.jpg) | — |
+| admin | `/catalog` | [desktop](captures/ui-review/portal-admin-catalog-desktop.jpg) | — |
+| finance | `/finance` | [desktop](captures/ui-review/portal-finance-finance-desktop.jpg) | — |
+| finance | `/finance/payments` | [desktop](captures/ui-review/portal-finance-finance-payments-desktop.jpg) | — |
+| finance | `/finance/settlements` | [desktop](captures/ui-review/portal-finance-finance-settlements-desktop.jpg) | [phone](captures/ui-review/portal-finance-finance-settlements-mobile.jpg) |
+| finance | `/finance/live` | [desktop](captures/ui-review/portal-finance-finance-live-desktop.jpg) | — |
+| support | `/support` | [desktop](captures/ui-review/portal-support-support-desktop.jpg) | — |
+| support | `/support/reports` | [desktop](captures/ui-review/portal-support-support-reports-desktop.jpg) | — |
+| support | `/support/reviews` | [desktop](captures/ui-review/portal-support-support-reviews-desktop.jpg) | — |
+| merchant | `/merchant` | [desktop](captures/ui-review/portal-merchant-merchant-desktop.jpg) | [phone](captures/ui-review/portal-merchant-merchant-mobile.jpg) |
+| merchant | `/merchant/returns` | [desktop](captures/ui-review/portal-merchant-merchant-returns-desktop.jpg) | — |
+| merchant | `/merchant/statement` | [desktop](captures/ui-review/portal-merchant-merchant-statement-desktop.jpg) | — |
+| merchant | `/merchant/sales` | [desktop](captures/ui-review/portal-merchant-merchant-sales-desktop.jpg) | [phone](captures/ui-review/portal-merchant-merchant-sales-mobile.jpg) |
+| merchant | `/merchant/reviews` | [desktop](captures/ui-review/portal-merchant-merchant-reviews-desktop.jpg) | — |
+| merchant | `/merchant/promotions` | [desktop](captures/ui-review/portal-merchant-merchant-promotions-desktop.jpg) | — |
+| merchant | `/merchant/help` | [desktop](captures/ui-review/portal-merchant-merchant-help-desktop.jpg) | — |
+
+## Problems found and fixed
 
 | # | Where | Problem | Fix | Evidence |
 |---|---|---|---|---|
@@ -92,6 +140,7 @@ The shared screens are checked in `packages/tayarak_api/test/tour_test.dart` (sl
 | UI-06 | Customer live order, a decided substitution | The text "ناقص" was written in the code without `tr()`, so it appeared in Arabic in the English app. The arrow "←" pointed backwards in English | `tr('{name}: ناقص {qty}')`, which reads "Bread: 2 missing" in English; the arrow is → in English. The shop and product names are isolated | `l10n_b_screens_test.dart` |
 | UI-07 | Every time the API sends ready-written, in both apps: returns, settlements, custody, receipts, delivery history, chat, funding claims | These labels are written by the server with `ar-EG`, in Arabic with Arabic-Indic digits, so they stayed Arabic in the English app. They also did not match the app's own times (`cairoMoment`) | New `serverMoment()` in `ui.dart`: the app writes the instant the API sends with each label (`occurredAt`, `createdAt`, …) in its own language and digits; the server's label is used only when no instant is readable. The API and the Arabic-only portal are unchanged | `l10n_b_screens_test.dart` (15 call sites) |
 | UI-08 | Shop reviews, every comment row | The read-only stars took 48 × 48 each, a tap target's size, so five stars beside the month overflowed by 19 px. The test font is as wide as large text on a phone | Shown stars are 26 px; stars that can be tapped (writing a review) stay 48 × 48 | `tour_test.dart` (`shared-shop-reviews`) |
+| UI-09 | Portal and API labels | The portal mixed two digit systems on one page: amounts (`pounds()`) in Western digits; dates, counts, ratings and percentages (`Intl` `ar-EG`, `formatEgp`, literal ٥ and ٪) in Arabic-Indic. The API's `…AtCairo` labels, which the portal shows, were Arabic-Indic too | `ar-EG-u-nu-latn` everywhere (30 formatters, in the portal and the API): Arabic words with Western digits, like the apps (UI-05). `formatEgp`, `formatCount` and percentages also use Western digits and separators. Arabic-Indic digits typed into fields are still read. A browser's own date picker still follows its own locale | portal tests (`insights`, `reviews`, `rider-performance`), `finance-storage.test.mjs`, the portal pictures |
 
 **Checked and found correct:**
 - "Hi" followed by an Arabic name in English.
@@ -120,7 +169,7 @@ The shared screens are checked in `packages/tayarak_api/test/tour_test.dart` (sl
   - the live checkout screen.
   - Each has its own widget tests, including English (`l10n_b_screens_test.dart`).
   - None is in the tour or has pictures yet.
-- **The portal (Next.js):** no browser screenshots in this slice. Its existing tests cover logic, not rendering.
+- **The portal (Next.js):** pictures and page checks were added in slice 5. Not checked: keyboard order, screen readers, and other locales of the browser's date picker.
 - **Other conditions:**
   - Reduced motion.
   - A slow network shown on screen.

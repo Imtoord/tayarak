@@ -10,7 +10,7 @@ import { Badge, Skeleton } from '../ui';
 import { ApiError, type WebSession } from '../web-session.mjs';
 
 type Account = { phone: string; displayName: string; role: string; mfa: Mfa; sessions: { createdAt: string; current: boolean }[] };
-const cairo = new Intl.DateTimeFormat('ar-EG', { timeZone: 'Africa/Cairo', dateStyle: 'medium', timeStyle: 'short' });
+const cairo = new Intl.DateTimeFormat('ar-EG-u-nu-latn', { timeZone: 'Africa/Cairo', dateStyle: 'medium', timeStyle: 'short' });
 function MyAccount({ session, expired }: { session: WebSession; expired: () => void }) {
   const { busy, error, run } = usePortalTask(expired), { setActor } = useSharedSession();
   const [view, setView] = useState<Account | null>(null), [done, setDone] = useState('');

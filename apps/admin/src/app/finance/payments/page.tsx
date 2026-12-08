@@ -9,7 +9,7 @@ import { Badge, Empty, Icon, PageHead, Segments, Skeleton } from '../../ui';
 import { useRecovery } from '../../use-recovery';
 import { egp, type WebSession } from '../../web-session.mjs';
 
-const cairo = new Intl.DateTimeFormat('ar-EG', { timeZone: 'Africa/Cairo', dateStyle: 'medium', timeStyle: 'short' });
+const cairo = new Intl.DateTimeFormat('ar-EG-u-nu-latn', { timeZone: 'Africa/Cairo', dateStyle: 'medium', timeStyle: 'short' });
 function Card({ row, locked, simulated, onReceive, onConfirm, onReject }: { row: Payment; locked: boolean; simulated: boolean; onReceive: () => void; onConfirm: () => void; onReject: () => void }) {
   const [agreed, setAgreed] = useState(false), step = paymentStep(row);
   return <article className="case-card"><header><div><h3>{flows[row.flow][0]}</h3><p>{row.shop}</p></div><Badge tone={step.tone}>{step.label}</Badge></header>

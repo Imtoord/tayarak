@@ -37,9 +37,8 @@ export function rangeProblem(from, to) {
   return null;
 }
 
-const digits = '٠١٢٣٤٥٦٧٨٩';
-export const arabicDigits = text => String(text).replace(/\d/g, d => digits[+d]);
-const group = text => text.replace(/\B(?=(\d{3})+(?!\d))/g, '٬');
+// Western digits, like every amount the portal and the apps show (one numeral system, UI-09).
+const group = text => text.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
 /** Whole piasters (a number, or a decimal string from the API for very large sums) as Egyptian pounds. */
 export function formatEgp(piasters) {
   if (typeof piasters === 'number' && !Number.isSafeInteger(piasters)) return bad();
@@ -47,9 +46,9 @@ export function formatEgp(piasters) {
   if (typeof piasters !== 'number' && typeof piasters !== 'string') return bad();
   const value = BigInt(piasters), negative = value < 0n, abs = negative ? -value : value;
   const whole = group(String(abs / 100n)), cents = abs % 100n;
-  return arabicDigits(`${negative ? '-' : ''}${whole}${cents ? `٫${String(cents).padStart(2, '0')}` : ''}`) + ' ج.م';
+  return `${negative ? '-' : ''}${whole}${cents ? `.${String(cents).padStart(2, '0')}` : ''} ج.م`;
 }
-export const formatCount = value => arabicDigits(group(String(value)));
+export const formatCount = value => group(String(value));
 /** A metric value as text, by its unit. */
 export const formatValue = (unit, value) => unit === 'piasters' ? formatEgp(value) : formatCount(value);
 
@@ -66,7 +65,7 @@ export function changeText(change) {
   if (change.kind === 'flat') return 'زي الفترة اللي قبلها';
   if (change.kind === 'new') return 'مفيش رقم قبل كده للمقارنة';
   if (change.kind === 'none') return '';
-  return `${change.kind === 'up' ? 'زيادة' : 'نقص'} ${arabicDigits(String(change.pct).replace('.', '٫'))}٪`;
+  return `${change.kind === 'up' ? 'زيادة' : 'نقص'} ${change.pct}%`;
 }
 
 /** Labels and the exact definition text of docs/production/METRICS.md (the test compares them). */
@@ -131,7 +130,7 @@ export function chartScale(series, { width = 640, height = 220, left = 8, right 
 /** Short day label for chart ticks and table rows, in Cairo terms (the dates are already Cairo days). */
 export function dayLabel(date) {
   const time = parseDay(date);
-  return time === null ? '' : new Intl.DateTimeFormat('ar-EG', { timeZone: 'UTC', day: 'numeric', month: 'short' }).format(new Date(time));
+  return time === null ? '' : new Intl.DateTimeFormat('ar-EG-u-nu-latn', { timeZone: 'UTC', day: 'numeric', month: 'short' }).format(new Date(time));
 }
 
 export const auditLabels = {

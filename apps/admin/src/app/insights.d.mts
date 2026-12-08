@@ -7,7 +7,6 @@ export function parseDay(value: unknown): number | null;
 export function cairoDay(now?: Date): string;
 export function presetRange(preset: Preset, today: string, custom?: Range): Range;
 export function rangeProblem(from: string, to: string): string | null;
-export const arabicDigits: (text: string | number) => string;
 export function formatEgp(piasters: Money): string;
 export const formatCount: (value: number) => string;
 export const formatValue: (unit: 'count' | 'piasters', value: Money) => string;

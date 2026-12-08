@@ -33,15 +33,15 @@ test('asks for Cairo days ending today', () => {
   for (const days of [0, 8, 93, '7']) assert.throws(() => performanceQuery(days), ApiError);
 });
 test('writes percentages and durations in Arabic', () => {
-  assert.equal(percentText(9000), '٩٠٪'); assert.equal(percentText(6667), '٦٦٫٧٪'); assert.equal(percentText(0), '٠٪');
-  assert.equal(durationText(20), 'أقل من دقيقة'); assert.equal(durationText(1500), '٢٥ دقيقة'); assert.equal(durationText(3600), 'ساعة'); assert.equal(durationText(5400), 'ساعة و٣٠ دقيقة'); assert.equal(durationText(7200), '٢ ساعات');
+  assert.equal(percentText(9000), '90%'); assert.equal(percentText(6667), '66.7%'); assert.equal(percentText(0), '0%');
+  assert.equal(durationText(20), 'أقل من دقيقة'); assert.equal(durationText(1500), '25 دقيقة'); assert.equal(durationText(3600), 'ساعة'); assert.equal(durationText(5400), 'ساعة و30 دقيقة'); assert.equal(durationText(7200), '2 ساعات');
   assert.throws(() => durationText(-1), ApiError);
 });
 test('shows "مش متاح" with a reason instead of a figure that is not recorded', () => {
   const rows = Object.fromEntries(performanceRows(parsePerformance(full())).map(r => [r.key, r]));
-  assert.equal(rows.completed.value, '١٢'); assert.equal(rows.acceptance.value, '٦٦٫٧٪'); assert.equal(rows.onTime.value, '٩٠٪'); assert.match(rows.onTime.note, /٩ من ١٠/);
-  assert.equal(rows.duration.value, '٢٥ دقيقة'); assert.equal(rows.rating.value, '٤٫٥ من ٥'); assert.equal(rows.failed.value, 'مش متاح');
+  assert.equal(rows.completed.value, '12'); assert.equal(rows.acceptance.value, '66.7%'); assert.equal(rows.onTime.value, '90%'); assert.match(rows.onTime.note, /9 من 10/);
+  assert.equal(rows.duration.value, '25 دقيقة'); assert.equal(rows.rating.value, '4.5 من 5'); assert.equal(rows.failed.value, 'مش متاح');
   const none = Object.fromEntries(performanceRows(parsePerformance(empty())).map(r => [r.key, r]));
   for (const key of ['acceptance', 'onTime', 'duration', 'failed', 'rating']) assert.equal(none[key].value, 'مش متاح', key);
-  assert.equal(none.completed.value, '٠'); assert.match(none.rating.note, /لسه مفيش/);
+  assert.equal(none.completed.value, '0'); assert.match(none.rating.note, /لسه مفيش/);
 });

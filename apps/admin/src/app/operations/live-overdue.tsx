@@ -18,7 +18,7 @@ export default function LiveOverdue({ session, expired, regionId }: { session: W
     <h2>محلات متأخرة في قبول طلبات حقيقية</h2>
     {error && <p role="alert" className="portal-error">{error}</p>}
     {rows && !rows.length && <p>مفيش.</p>}
-    <ul>{rows?.map(r => <li key={r.id}><span>{r.branch.vendor.name} • {r.branch.label}</span><span>من {new Intl.DateTimeFormat('ar-EG', { timeZone: 'Africa/Cairo', timeStyle: 'short' }).format(new Date(r.order.createdAt))}</span></li>)}</ul>
+    <ul>{rows?.map(r => <li key={r.id}><span>{r.branch.vendor.name} • {r.branch.label}</span><span>من {new Intl.DateTimeFormat('ar-EG-u-nu-latn', { timeZone: 'Africa/Cairo', timeStyle: 'short' }).format(new Date(r.order.createdAt))}</span></li>)}</ul>
     <button disabled={busy} onClick={() => void run(load)}>تحديث</button>
   </section>;
 }

@@ -19,8 +19,8 @@ test('reads the moderation queue strictly', () => {
 });
 test('says the stars and the average in Arabic', () => {
   assert.equal(starsText(3), '★★★☆☆'); assert.equal(starsLabel(3), '3 من 5');
-  assert.equal(ratingText({ average: null, count: 0 }), 'لسه مفيش تقييمات'); assert.match(ratingText({ average: 4.5, count: 12 }), /٤٫٥ من ٥ • ١٢ تقييم/);
-  assert.match(monthText('2026-11'), /٢٠٢٦/); assert.throws(() => monthText('nope'), ApiError);
+  assert.equal(ratingText({ average: null, count: 0 }), 'لسه مفيش تقييمات'); assert.match(ratingText({ average: 4.5, count: 12 }), /4.5 من 5 • 12 تقييم/);
+  assert.match(monthText('2026-11'), /2026/); assert.throws(() => monthText('nope'), ApiError);
 });
 test('requires a plain reason for every step', () => {
   assert.equal(reasonOf('  ألفاظ مسيئة  '), 'ألفاظ مسيئة'); assert.equal(reasonOf('⁦سبب⁩'), 'سبب');

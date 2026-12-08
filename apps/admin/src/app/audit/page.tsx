@@ -8,7 +8,7 @@ import { Empty, Icon, PageHead, Skeleton } from '../ui';
 import { useRecovery } from '../use-recovery';
 import type { WebSession } from '../web-session.mjs';
 
-const cairo = new Intl.DateTimeFormat('ar-EG', { timeZone: 'Africa/Cairo', dateStyle: 'medium', timeStyle: 'medium' });
+const cairo = new Intl.DateTimeFormat('ar-EG-u-nu-latn', { timeZone: 'Africa/Cairo', dateStyle: 'medium', timeStyle: 'medium' });
 type Filters = { regionId: string; action: string; entity: string; actorId: string };
 const none: Filters = { regionId: '', action: '', entity: '', actorId: '' };
 const query = (filters: Filters, before?: string) => { const q = new URLSearchParams(); for (const [key, value] of Object.entries(filters)) if (value.trim()) q.set(key, value.trim()); if (before) q.set('before', before); const text = q.toString(); return `admin/audit${text ? `?${text}` : ''}`; };
