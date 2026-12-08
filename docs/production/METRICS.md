@@ -66,6 +66,10 @@ Portal text (Arabic): العمولة اللي المندوبين دفعوها و
 Distinct `Order.customerId` over the orders counted in `ordersPlaced`.
 Portal text (Arabic): عدد العملاء المختلفين اللي عملوا طلب حقيقي في الفترة.
 
+### returningCustomers
+Of the distinct customers counted in `activeCustomers`, those who also placed a counted order in the previous period of the same length (simple retention). The previous value compares the previous period with the one before it.
+Portal text (Arabic): عملاء طلبوا في الفترة دي وكانوا طلبوا كمان في الفترة اللي قبلها.
+
 ### activeMerchants
 Distinct `VendorOrder.branchId` over the orders counted in `ordersPlaced`. A branch counts once however many orders it received; this counts branches, not vendors.
 Portal text (Arabic): عدد الفروع المختلفة اللي جالها طلب حقيقي في الفترة.

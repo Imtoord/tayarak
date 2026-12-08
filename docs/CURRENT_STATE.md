@@ -16,7 +16,9 @@ The owner approved a plan of phases 0–11 and asked for every phase engineering
 | 3 | Product sections and descriptions, CSV import with preview and export, low stock and best sellers | #155 |
 | 4 | Search filters and suggestions; no demo notes in release builds | #155 |
 | 6 | Service health page, region pause for new real orders | #155 |
-| 6 (cont.) | Admin search, support SLA, join requests, tariff preview, QA reports, owner-decision recommendations | the pull request after #155 |
+| 6 (cont.) | Admin search, support SLA, join requests, tariff preview, live Rider map, QA reports, owner-decision recommendations | #156 |
+| 8 (part) | Chat and return screens in the tour; two contrast and layout fixes | #156 |
+| 6 (insights) | Returning customers (retention) | #157 |
 
 ## What is left, and who it needs
 
@@ -34,7 +36,7 @@ The owner approved a plan of phases 0–11 and asked for every phase engineering
 | Load test on the real server, TalkBack on phones, browser end-to-end | Server (D1), phones |
 | GitHub CI green and branch protection | Billing (owner) |
 
-Engineering items not done yet, which need no owner input: portal English and dark mode; funnel and retention analytics; document-verification screens (storing ID photos waits for D8); Rider statement download; a live map of all Riders for operations; Playwright for the portal; integration tests on the emulator.
+Engineering items not done yet, which need no owner input: portal English and dark mode (the portal is Arabic only; the apps have both); an order funnel (needs view and cart events that are not recorded today); document-verification screens (storing ID photos waits for D8); a Rider statement download; Playwright for the portal; integration tests on the emulator.
 
 ## Exact commands to resume
 
