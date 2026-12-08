@@ -34,7 +34,7 @@ const perPrefix = new AttemptLimit('sms:prefix', 10, 'Too many codes for these n
 export function smsDailyLimit(): number {
   const raw = process.env.SMS_DAILY_LIMIT?.trim();
   const value = raw ? Number(raw) : 1000;
-  if (!/^\d{1,7}$/.test(raw ?? '1000') || !Number.isSafeInteger(value) || value < 1 || value > 1_000_000) throw new ServiceUnavailableException('Phone messages are not configured correctly');
+  if (!/^\d{1,7}$/.test(raw || '1000') || !Number.isSafeInteger(value) || value < 1 || value > 1_000_000) throw new ServiceUnavailableException('Phone messages are not configured correctly');
   return value;
 }
 

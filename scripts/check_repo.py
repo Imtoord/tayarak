@@ -58,3 +58,26 @@ if unnamed:
     print('SETTINGS MISSING FROM docs/SERVICES_AND_ENV.md:', ', '.join(unnamed)); sys.exit(1)
 print(f'PASS: all {len(found)} settings read by the code are in docs/SERVICES_AND_ENV.md')
 
+
+# Every setting the API reads reaches it in production: deploy/compose.prod.yml must pass it, or it must be named below
+# with the reason it is never set there. A value that is only in deploy/.env.prod is otherwise silently ignored.
+api_found = set()
+for f in list(root.glob('apps/api/src/**/*.ts')):
+    if any(part in ('node_modules', 'dist') for part in f.parts): continue
+    api_found.update(key_re.findall(f.read_text(encoding='utf-8', errors='ignore')))
+compose_text = ''.join((root / p).read_text(encoding='utf-8') for p in ('deploy/compose.prod.yml', 'deploy/routing/compose.routing.yml', 'apps/api/Dockerfile'))
+not_in_production = {
+    'ADMIN_ORIGIN': 'older name of CLIENT_ORIGINS, which compose sets',
+    'DB_SESSION_ROLE': 'test harness only: compose signs in as tayarak_app directly',
+    'IDENTITY_STAFF_MFA_REQUIRED': 'production refuses false; required is the default',
+    'IDENTITY_SANDBOX_SMS_ENABLED': 'sandbox', 'CHAT_SANDBOX_ENABLED': 'sandbox', 'PHASE2_TEST_CHECKOUT': 'test only',
+    'PROTOMAPS_TEST_ORIGIN': 'test only',
+    'GRAPHHOPPER_API_KEY': 'D2 alternative; the deployed provider is self-hosted OSRM (deploy/routing)',
+    'GRAPHHOPPER_MATRIX_BLOCK': 'as above', 'GRAPHHOPPER_ROUTE_BLOCK': 'as above', 'GRAPHHOPPER_VERIFIED_PROFILES': 'as above',
+}
+missing_in_compose = sorted(k for k in api_found - {'NODE_ENV', 'PHASE', 'PORT'}
+                            if f'{k}:' not in compose_text and f'{k}=' not in compose_text and k not in not_in_production
+                            and not k.startswith(('SANDBOX_', 'FINANCE_SANDBOX_', 'CUSTOMER_SANDBOX_')))
+if missing_in_compose:
+    print('API SETTINGS NOT PASSED BY deploy/compose.prod.yml:', ', '.join(missing_in_compose)); sys.exit(1)
+print(f'PASS: every production setting the API reads is passed by deploy/compose.prod.yml')
