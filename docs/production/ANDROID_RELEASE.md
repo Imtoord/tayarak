@@ -63,7 +63,7 @@ After the fix, on the development PC (JDK 17, Android SDK 36), at `main` 78e9bd1
 | `flutter build appbundle --release --dart-define=API_BASE_URL=https://api.example.invalid/api/` (as `.github/workflows/mobile.yml`) | PASS, 55.7 MB, unsigned | PASS, 55.3 MB, unsigned |
 | Release without `API_BASE_URL` | Refused by the release guard, as intended | — |
 
-**Not done:** installing on an emulator or a phone. The emulator needs hardware virtualisation, which is off on this PC (ENV-01).
+**Not done:** installing these builds on a phone. The emulator works: WHPX is usable, checked on 2026-12-08. The earlier note that virtualisation was off was wrong.
 
 ## Still needed before Play
 

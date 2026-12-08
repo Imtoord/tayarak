@@ -6,7 +6,7 @@ Rendered on this PC by the Flutter test renderer, with the apps' real fonts: Cai
 - long shop and product names;
 - amounts of 123,456.75 EGP.
 
-**These are not phone screenshots.** No phone or emulator run was possible (ENV-01). An automated check does not establish WCAG conformance. A person still has to review the result with a screen reader, on a real phone.
+**These are not phone screenshots.** The emulator works (WHPX), but this slice did not use it, and there is no phone. An automated check does not establish WCAG conformance. A person still has to review the result with a screen reader, on a real phone.
 
 ## How to run it
 

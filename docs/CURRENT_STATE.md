@@ -42,9 +42,9 @@ Nothing is deployed. No real payment, SMS, push, GPS collection or real order ha
 | Customer tracking, live ETA | **Verified locally** with synthetic positions and a stand-in road provider | production/TRACKING.md, `test/order-tracking.test.mjs` |
 | Security items named by V4 | **Verified locally**: order isolation, substitution caps, referral settlement after commit, account enumeration | production/SECURITY_REVIEW.md, "V4 SEC-01 check" |
 | Money: stage-by-stage cancellation, weekly and monthly | **Verified locally** | production/LIVE_COD.md, `test/live-cod.test.mjs` |
-| Real OSRM engine (LOG-01) | **Unavailable.** No Docker, and virtualisation is off (ENV-01). Only protocol stand-ins were tested | qa/ENVIRONMENT_REPORT.md |
+| Real OSRM engine (LOG-01) | **Unavailable.** No Docker (ENV-01). Only protocol stand-ins were tested | qa/ENVIRONMENT_REPORT.md |
 | Android build | **Verified locally** after a fix (#147): debug APKs and unsigned release bundles of both apps | production/ANDROID_RELEASE.md |
-| Phone or emulator run | **Unavailable**: the emulator needs virtualisation, which is off (ENV-01) | — |
+| Phone or emulator run | **The emulator works.** Checked on 2026-12-08: `emulator -accel-check` reports WHPX installed and usable, and AVD `Medium_Phone` exists. The demo videos of 2026-12-07 were recorded on it. The earlier note "virtualisation is off" was wrong. No phase 8 check has run on it yet. No phone | qa/ENVIRONMENT_REPORT.md |
 | Real GPS on a device | **Unavailable**, and not allowed in development | — |
 | Hosted Protomaps for commercial use | **Owner decision.** The free tier is non-commercial | production/MAPS.md |
 | Motorcycle and tuk-tuk routing | **Owner decision D2.** Refused until `OSRM_SHARED_GRAPH_APPROVED` lists them | production/ROUTING.md |

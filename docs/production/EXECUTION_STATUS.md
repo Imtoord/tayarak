@@ -39,7 +39,9 @@ The status words are the ones in FEATURE_MATRIX.md:
 **Not done:**
 - **Shared-package screens:** not in the tour yet.
 - **Portal:** no screenshots.
-- **Devices:** no phone and no TalkBack. The emulator needs virtualisation, which is off (ENV-01).
+- **Devices:** no phone, and no TalkBack run.
+
+**Correction:** the emulator does work. `emulator -accel-check` reports WHPX installed and usable; AVD `Medium_Phone` exists. The note "virtualisation is off" in earlier entries and in ENVIRONMENT_REPORT.md was wrong, and is corrected there. ENV-01 is now only "no Docker".
 
 ## 2026-12-07 — First Android build: a script defect fixed in both apps, branch `claude/v4-android-build`
 
