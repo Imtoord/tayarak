@@ -14,12 +14,12 @@ Engineers must not fill these in. D1–D10 come from PRODUCTION_ROADMAP.md, and 
 | D1 | Hosting provider, country and monthly budget | Owner | Staging and production servers | DEPLOYMENT_PLAN.md |
 | D2 | Routing engine: self-hosted OSRM (built and documented) or a hosted API | Owner | Real road quotes (`ROUTES_PROVIDER` unset means no quote) | `ROUTES_PROVIDER`, `OSRM_ENDPOINTS`, ROUTING.md |
 | D3 | Launch region and its exact boundary | Owner | Real orders (`LIVE_COD_REGIONS` empty) | `/regions`, `LIVE_COD_REGIONS` |
-| D4 | Return window after delivery (`LIVE_RETURN_WINDOW_HOURS`) and who refunds a returned product; delivery fees and commission per vehicle; order cash limit; open orders per customer; shop answer time; accounting week; lost-goods and unpaid-commission rules | Owner + accountant | Real orders | `/pricing`, `LIVE_COD_*`, LIVE_COD.md |
+| D4 | Return window after delivery and who refunds a returned product; when commission falls due (overdue Riders get no new offers); delivery fees and commission per vehicle; order cash limit; open orders per customer; shop answer time; accounting week; lost-goods and unpaid-commission rules | Owner + accountant | Real orders | `/pricing`, `LIVE_COD_*`, LIVE_COD.md, `LIVE_RETURN_WINDOW_HOURS`, `LIVE_COD_COMMISSION_DUE_DAYS` |
 | D5 | Pilot customer onboarding: SMS provider, or staff-made accounts | Owner | Self sign-up by SMS | `SMS_*`, `CUSTOMER_STAFF_ONBOARDING` |
 | D6 | Final Android application IDs, who holds the upload key, Play account type | Owner | Signed release builds | ANDROID_RELEASE.md, `key.properties` (never in Git) |
-| D7 | Retention periods (GPS, chat, support, receipts, challenges, logs) and account-deletion rules | Owner + counsel | Purging (each unset period deletes nothing) | `RETENTION_*`, PRIVACY.md |
+| D7 | Retention periods (GPS, chat, support, receipts, challenges, logs) and account-deletion rules | Owner + counsel | Purging (each unset period deletes nothing); real-order chat (`LIVE_CHAT_ENABLED`) and the support desk (`SUPPORT_DESK_ENABLED`) stay off until chat and support retention is set | `RETENTION_*`, PRIVACY.md |
 | D8 | Data-protection licence, transfer permits, terms and privacy texts | Counsel | Public launch | `/privacy`, `/terms` |
-| D9 | Push notifications (FCM) now or after the pilot | Owner | FCM (the apps poll while open) | — |
+| D9 | Push notifications (FCM) now or after the pilot | Owner | Push (`PUSH_PROVIDER` unset). The server side is built and tested against a stand-in (PUSH.md); the apps need the Firebase project to register | `PUSH_PROVIDER`, `FCM_PROJECT_ID`, `FCM_CREDENTIALS_FILE`, PUSH.md |
 | D10 | Customer password minimum (now 15 characters) | Owner | — (the current value stays) | identity |
 | D11 | How long after delivery a customer may rate a shop or Rider | Owner | Reviews (refused while unset) | `REVIEW_WINDOW_DAYS` |
 | D12 | Coupons and promotions: who funds each discount (platform or merchant); accounting treatment of a discount against goods principal, delivery fee and commission; stacking rules | Owner + accountant | Applying any discount to a real order | to be added with the promotions slice |
@@ -33,3 +33,28 @@ Engineers must not fill these in. D1–D10 come from PRODUCTION_ROADMAP.md, and 
 1. Write the decision and its date in this table, or in the doc it points to.
 2. Set the named settings on the server (never in Git), and restart the API. Startup refuses a half-filled setting.
 3. Note it in EXECUTION_STATUS.md.
+
+## Recommended answers (engineering, 2026-12-08)
+
+These are recommendations only. Nothing here is decided until the owner writes it in the table above.
+
+| # | Recommendation |
+|---|---|
+| D1 | One EC2 instance (t3.medium, 40 GB) for staging, the same shape for the pilot; data location to be checked with counsel (D8). |
+| D2 | Self-hosted OSRM. Motorcycle on the car graph only after the real-trip check; tuk-tuk off for the pilot. |
+| D3 | One small first area, drawn on `/regions`. |
+| D4 | Week from Saturday; commission due 3 days after the weekly statement (`LIVE_COD_COMMISSION_DUE_DAYS=3`); returns within 48 hours of delivery (`LIVE_RETURN_WINDOW_HOURS=48`) with the shop refunding the goods principal and the delivery fee kept unless the Rider was at fault. Amounts with the accountant. |
+| D5 | Staff-made customer accounts for the pilot (`CUSTOMER_STAFF_ONBOARDING=true`); an Egyptian SMS provider before a public launch. |
+| D6 | `com.tayarak.customer` and `com.tayarak.rider`; a company Play account; the upload key kept only by the owner. |
+| D7 | Rider position 30 days, chat 90 days, support one year, receipts 90 days, codes 30 days; then `LIVE_CHAT_ENABLED` and `SUPPORT_DESK_ENABLED` can be turned on. Counsel to confirm. |
+| D8 | Counsel completes the drafts at `/privacy` and `/terms`, the Rider and shop agreements and the return policy. |
+| D9 | FCM now: real orders otherwise depend on the app being open. |
+| D10 | 8 characters for customers, with the new easy-password checks. |
+| D11 | 7 days after delivery. |
+| D12 | No discounts on real orders in the pilot. |
+| D13 | No referral rewards in the pilot. |
+| D14 | Every price increase asks the customer (as built). |
+| D15 | 30-minute slots, up to 2 days ahead, no stock held; open after the pilot. |
+| D16 | Receipts only; the accountant says whether e-invoicing is required. |
+| Variants | Sizes and add-ons only for restaurants, priced per option, decided per shop; until decided, each size is its own product. |
+
