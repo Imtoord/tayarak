@@ -60,7 +60,7 @@ export function osrmProblems(env: Env = process.env): string[] {
   for (const entry of Object.values(endpoints)) graphs.set(entry!.url, (graphs.get(entry!.url) ?? new Set()).add(entry!.graph));
   if ([...graphs.values()].some(set => set.size > 1)) problems.push('OSRM_ENDPOINTS gives one server two different graphs; name the shared graph with {"url":…,"graph":<vehicle>}');
   try { sharedGraphApproved(env); } catch { problems.push('OSRM_SHARED_GRAPH_APPROVED must list only BICYCLE, MOTORCYCLE, TUKTUK or CAR, comma-separated'); }
-  const block = Number(env.OSRM_MATRIX_BLOCK ?? 50);
+  const block = Number(env.OSRM_MATRIX_BLOCK?.trim() || 50);
   if (!(Number.isInteger(block) && block >= 2 && block <= 100)) problems.push('OSRM_MATRIX_BLOCK must be a whole number from 2 to 100');
   return problems;
 }

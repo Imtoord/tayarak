@@ -88,6 +88,7 @@ Every setting the code reads, where it is read, and whether `.env.example` lists
 | `FCM_PROJECT_ID` | `apps/api/src/notifications/push-config.ts` | when `PUSH_PROVIDER=fcm` | The Firebase project id. |
 | `FCM_CREDENTIALS_FILE` | `apps/api/src/notifications/push-config.ts` | when `PUSH_PROVIDER=fcm` | Path of the service-account key file on the server (a secret file, never in Git or env text). |
 | `FCM_TEST_ORIGIN` | `apps/api/src/notifications/push-config.ts` | test only | Local stand-in for FCM in tests; refused outside `NODE_ENV=test`. |
+| `TAYARAK_VERSION` | `apps/api/src/management/service-health.ts`, `deploy/compose.prod.yml` | no | The image tag of the deployment; shown on `/health`. |
 | `LIVE_CHAT_ENABLED` | `apps/api/src/chat/chat.ts` | yes | `true` opens order chat on real orders (customer ↔ Rider, customer ↔ shop). Off until the owner decides chat retention (D7, `RETENTION_CHAT_DAYS`). |
 | `TRUST_PROXY` | `apps/api/src/config.ts` | yes | Which proxies may name the caller through X-Forwarded-For; the sign-in limits count that address. loopback (default): a proxy on this machine. Otherwise a hop count 1-5, or exact proxy addresses or ranges, e.g. 172.30.0.2 or 172.30.0.0/24. true, * and catch-all ranges are refused at startup. |
 

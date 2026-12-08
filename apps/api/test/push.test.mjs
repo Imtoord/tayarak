@@ -58,7 +58,10 @@ describe('Push notifications', { concurrency: false }, () => {
     await sendPendingPushes(db);
     assert.equal(fakePushOutbox.filter(m => m.token === phone).length, 1, 'once');
     // A sandbox order's notice is never pushed.
-    const sandbox = await L.order(1);
+    const real = L.app.get(RoadRouting).provider;
+    L.app.get(RoadRouting).provider = { ...real, matrix: async (points, vehicle) => ({ ...await real.matrix(points, vehicle), provider: 'SYNTHETIC_NOT_ROADS', isMock: true }) };
+    let sandbox;
+    try { sandbox = await L.order(1); } finally { L.app.get(RoadRouting).provider = real; }
     await sendPendingPushes(db);
     assert.ok(!fakePushOutbox.some(m => m.data.orderId === sandbox.id));
   });

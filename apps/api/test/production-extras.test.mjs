@@ -10,6 +10,7 @@ import { loadConfig } from '../dist/config.js';
 import { liveCodProblems, liveCodRegions } from '../dist/cod/live-config.js';
 import { OsrmDirections, OsrmProvider, osrmProblems } from '../dist/logistics/osrm.js';
 import { scrub } from '../dist/telemetry/client-errors.js';
+import { smsDailyLimit } from '../dist/identity/sms.js';
 
 if (!process.env.TEST_DATABASE_URL || !new URL(process.env.TEST_DATABASE_URL).pathname.endsWith('_test')) throw new Error('Dedicated TEST_DATABASE_URL required');
 
@@ -36,6 +37,8 @@ describe('Startup refuses half-configured real orders and routing (F3, F4a)', ()
     for (const bad of ['{"PLANE":"http://x:5000"}', '{"CAR":"ftp://x"}', '{"CAR":"http://user:pw@x:5000"}', '{"CAR":"http://x:5000?key=1"}', 'nope']) assert.match(osrmProblems({ ROUTES_PROVIDER: 'osrm', OSRM_ENDPOINTS: bad })[0], /OSRM_ENDPOINTS must be/, bad);
     assert.deepEqual(osrmProblems({ ROUTES_PROVIDER: 'osrm', OSRM_ENDPOINTS: '{"CAR":"http://osrm-car:5000"}' }), []);
     assert.match(osrmProblems({ ROUTES_PROVIDER: 'osrm', OSRM_ENDPOINTS: '{"CAR":"http://osrm-car:5000"}', OSRM_MATRIX_BLOCK: '1' })[0], /OSRM_MATRIX_BLOCK/);
+    // Compose passes every setting, empty when the operator left it out: empty must mean "use the default".
+    assert.deepEqual(osrmProblems({ ROUTES_PROVIDER: 'osrm', OSRM_ENDPOINTS: '{"CAR":"http://osrm-car:5000"}', OSRM_MATRIX_BLOCK: '' }), []);
     assert.ok(!problems({ ...base, ROUTES_PROVIDER: 'osrm', OSRM_ENDPOINTS: '{"CAR":"http://osrm-car:5000"}' }).some(p => /ROUTES_PROVIDER|OSRM/.test(p)));
     assert.ok(problems({ ...base, SHOP_MFA_REQUIRED: 'true', IDENTITY_MFA_KEY: '' }).some(p => p.startsWith('IDENTITY_MFA_KEY')));
   });
@@ -167,5 +170,16 @@ describe('Retention purge (F8)', () => {
     assert.equal(byId[oldRejected.id].bytes, null, 'old rejected picture cleared');
     assert.equal(byId[oldRejected.id].status, 'REJECTED', 'the record stays');
     assert.ok(byId[recentRejected.id].bytes && byId[approved.id].bytes);
+  });
+});
+
+describe('settings left empty by compose', () => {
+  it('SMS_DAILY_LIMIT empty is the default, not "sending off"', () => {
+    const saved = process.env.SMS_DAILY_LIMIT;
+    try {
+      process.env.SMS_DAILY_LIMIT = ''; assert.equal(smsDailyLimit(), 1000);
+      process.env.SMS_DAILY_LIMIT = '25'; assert.equal(smsDailyLimit(), 25);
+      process.env.SMS_DAILY_LIMIT = 'x'; assert.throws(() => smsDailyLimit());
+    } finally { if (saved === undefined) delete process.env.SMS_DAILY_LIMIT; else process.env.SMS_DAILY_LIMIT = saved; }
   });
 });

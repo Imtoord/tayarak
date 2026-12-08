@@ -13,7 +13,7 @@ The launch scope is Android, cash on delivery and one region.
 
 | Need | Required for first launch? | Why |
 |---|---|---|
-| Hosting for API, portal, PostgreSQL | **Yes** | Nothing is deployed. No Dockerfile exists yet (see [DEPLOYMENT_PLAN.md](DEPLOYMENT_PLAN.md)) |
+| Hosting for API, portal, PostgreSQL | **Yes** | Nothing is deployed. Dockerfiles and `deploy/compose.prod.yml` exist but have never been run (see [DEPLOYMENT_PLAN.md](DEPLOYMENT_PLAN.md)) |
 | TLS certificates | **Yes** | API and portal must be HTTPS; the apps refuse plain HTTP outside loopback (`packages/tayarak_api/lib/tayarak_api.dart:486-503`) |
 | Road routing (distance matrix and ordered route) | **Yes** | Delivery fee must use road distance (AGENTS.md rule 10). Mock roads are refused outside test (`apps/api/src/logistics/routing.ts:47-48`) |
 | Rider device GPS | **Yes** | Dispatch refuses a Rider without a recent position (`apps/api/src/logistics/dispatch.ts:53,137`). Uses the phone's own location service; no paid API |
@@ -23,7 +23,7 @@ The launch scope is Android, cash on delivery and one region.
 | Push notifications | Recommended | Riders cannot hear a new offer while the app is in the background. Polling in the foreground can cover a small pilot |
 | Error and crash tracking | **Yes (before real users)** | The API logs nothing except a startup failure (`apps/api/src/main.ts:26`) |
 | Uptime monitoring and alerts | **Yes** | None exists |
-| Off-site backup storage | **Yes** | No backup exists |
+| Off-site backup storage | **Yes** | Backups exist on the same host only (`deploy/backup`, WAL streaming and a daily base backup). No off-site copy |
 | Payment provider (PSP) | **No** | Launch is cash on delivery only. Real payments stay blocked |
 | Object storage for images | No | Images are stored in PostgreSQL (`apps/api/src/commerce/images.ts:47`) and fit a pilot |
 | Email | No | No flow sends email |
@@ -140,7 +140,7 @@ Plan for this time in the schedule.
 
 Other points:
 - Registration has a one-time fee (Assumption: about USD 25). That is an owner purchase.
-- Apps that let users create an account must also let them **delete the account in the app and from a web link** (Google Play policy; Assumption: confirm current wording). No account-deletion flow exists today. See [PRODUCTION_AUDIT.md](PRODUCTION_AUDIT.md) item P0-12.
+- Apps that let users create an account must also let them **delete the account in the app and from a web link** (Google Play policy; Assumption: confirm current wording). Both exist: in the apps (account screen) and on the web at `/delete-account` (portal).
 - The Rider app could be distributed outside Play (signed APK) for a closed pilot. Assumption: Google's planned developer-verification rules for sideloaded apps may apply by country; check before relying on it.
 
 ### 11. CI and supply chain (free)

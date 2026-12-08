@@ -2,13 +2,15 @@
 Local CI for Windows PowerShell 5.1 and PowerShell 7. It runs the same checks as scripts/local-ci.sh.
 See docs/production/LOCAL_CI_GUIDE.md.
 
-  powershell -ExecutionPolicy Bypass -File scripts/local-ci.ps1 [-Groups api,portal,flutter,repo,audit] [-SkipInstall]
+  powershell -ExecutionPolicy Bypass -File scripts/local-ci.ps1 [-Groups api,portal,flutter,repo,audit] [-SkipInstall] [-Strict]
+
+-Strict: a mandatory step that could not run fails the run with exit status 3 (see scripts/local-ci.sh).
 
 The default groups are api, portal, flutter and repo. `audit` needs the network, so it runs only when you name it.
 Each step's output goes to .local/ci-logs/<step>.log. A step that cannot run is reported as SKIP, never as a pass.
 The exit status is 1 when any step failed.
 #>
-param([string[]]$Groups = @('api', 'portal', 'flutter', 'repo'), [switch]$SkipInstall)
+param([string[]]$Groups = @('api', 'portal', 'flutter', 'repo'), [switch]$SkipInstall, [switch]$Strict)
 $ErrorActionPreference = 'Continue'
 $root = Split-Path -Parent $PSScriptRoot
 Set-Location $root
@@ -20,6 +22,7 @@ if ($Groups -contains 'all') { $Groups = @('api', 'portal', 'flutter', 'repo', '
 foreach ($g in $Groups) { if (@('api', 'portal', 'flutter', 'repo', 'audit') -notcontains $g) { Write-Error "unknown group: $g"; exit 2 } }
 $script:results = New-Object System.Collections.Generic.List[string]
 $script:failed = $false
+$script:missing = $false
 
 function Invoke-Step([string]$Name, [string]$Directory, [string]$Command, [hashtable]$Environment = @{}) {
   $log = Join-Path $logs "$Name.log"
@@ -40,14 +43,17 @@ function Invoke-Step([string]$Name, [string]$Directory, [string]$Command, [hasht
   if ($code -eq 0) { $script:results.Add("PASS  $Name (${seconds}s)"); Write-Host 'PASS'; return $true }
   $script:results.Add("FAIL  $Name (${seconds}s) -> .local/ci-logs/$Name.log"); $script:failed = $true; Write-Host "FAIL (see .local/ci-logs/$Name.log)"; return $false
 }
-function Skip-Step([string]$Name, [string]$Why) { $script:results.Add("SKIP  ${Name}: $Why"); Write-Host ('{0,-34} SKIP ({1})' -f $Name, $Why) }
+function Skip-Step([string]$Name, [string]$Why, [switch]$Optional) {
+  if ($Strict -and -not $Optional) { $script:missing = $true; $script:results.Add("SKIP! ${Name}: $Why (mandatory in -Strict)") } else { $script:results.Add("SKIP  ${Name}: $Why") }
+  Write-Host ('{0,-34} SKIP ({1})' -f $Name, $Why)
+}
 
 & node -e 'process.exit(parseInt(process.versions.node) >= 22 ? 0 : 1)'
 if ($LASTEXITCODE -ne 0) { Write-Error 'Node 22 or newer is required'; exit 2 }
 $api = $Groups -contains 'api'; $portal = $Groups -contains 'portal'
 
 if ($api -or $portal -or ($Groups -contains 'audit')) {
-  if ($SkipInstall) { Skip-Step 'install' '-SkipInstall' } else { $null = Invoke-Step 'install' $root 'corepack pnpm install --frozen-lockfile' }
+  if ($SkipInstall) { Skip-Step 'install' '-SkipInstall' -Optional } else { $null = Invoke-Step 'install' $root 'corepack pnpm install --frozen-lockfile' }
 }
 if ($api -or $portal) {
   $null = Invoke-Step 'prisma-validate' $root 'corepack pnpm db:validate'
@@ -87,7 +93,7 @@ if ($Groups -contains 'flutter') {
   }
 }
 if ($Groups -contains 'repo') {
-  $py = (Get-Command python -ErrorAction SilentlyContinue).Source
+  $py = if ($env:PYTHON) { (Get-Command $env:PYTHON -ErrorAction SilentlyContinue).Source } else { (Get-Command python -ErrorAction SilentlyContinue).Source }
   if ($py) { $null = Invoke-Step 'repo-checks' $root "`"$py`" scripts/check_repo.py" } else { Skip-Step 'repo-checks' 'python not found' }
 }
 if ($Groups -contains 'audit') { $null = Invoke-Step 'audit-prod' $root 'corepack pnpm audit --prod --audit-level high' }
@@ -96,5 +102,10 @@ $head = (& git rev-parse --short HEAD 2>$null)
 Write-Host ''
 Write-Host ("Local CI summary ({0}, {1}):" -f (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ'), $head)
 foreach ($r in $script:results) { Write-Host "  $r" }
-Write-Host 'Not covered here: Android bundle build, container images and gitleaks. See docs/production/LOCAL_CI_GUIDE.md.'
-if ($script:failed) { exit 1 } else { exit 0 }
+if ($Strict) {
+  foreach ($g in @('android-bundle: not run here (mobile.yml)', 'container-images: not run here (images.yml)', 'gitleaks-osv-trivy: not run here (security.yml)')) { Write-Host "  BLOCKED $g" }
+  Write-Host 'BLOCKED gates are release gates this script does not run. A strict PASS is local evidence, not GitHub CI.'
+} else { Write-Host 'Not covered here: Android bundle build, container images and gitleaks. See docs/production/LOCAL_CI_GUIDE.md.' }
+if ($script:failed) { exit 1 }
+if ($script:missing) { Write-Host 'STRICT: a mandatory step was skipped'; exit 3 }
+exit 0

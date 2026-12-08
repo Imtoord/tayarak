@@ -2,7 +2,7 @@
 # Local CI for Linux, macOS and Git Bash on Windows. It runs the same checks as .github/workflows/ci.yml,
 # mobile.yml (format, analyze, test) and the dependency audit from security.yml, on this machine.
 #
-#   scripts/local-ci.sh [all|api|portal|flutter|repo|audit]... [--skip-install]
+#   scripts/local-ci.sh [all|api|portal|flutter|repo|audit]... [--skip-install] [--strict]
 #
 # - The default is `api portal flutter repo`. `audit` needs the network, so it runs only when you name it.
 # - The API steps need DATABASE_URL and TEST_DATABASE_URL, from the environment or the root .env.
@@ -17,27 +17,34 @@
 #   - FLUTTER: the flutter executable (default: `flutter` on PATH).
 # - Each step's full output goes to .local/ci-logs/<step>.log, and a summary table ends the run.
 # - The exit status is non-zero when any step failed. A skipped step is listed as SKIP, never as a pass.
+# - --strict (V4 section 4): a mandatory step that could not run (no database, no roles probe, no Flutter, no Python)
+#   fails the run with exit status 3, and the gates this machine cannot run are listed as BLOCKED. --skip-install is
+#   the one optional skip. Use --strict before an integration milestone; it is still not GitHub CI.
+# - PYTHON: the python executable for the repo checks (default: python3, then python).
 set -u
 root=$(cd "$(dirname "$0")/.." && pwd); cd "$root"
 logs="$root/.local/ci-logs"; mkdir -p "$logs"
-groups=(); install=1
-for a in "$@"; do case $a in --skip-install) install=0;; all) groups+=(api portal flutter repo audit);; api|portal|flutter|repo|audit) groups+=("$a");; *) echo "unknown argument: $a" >&2; exit 2;; esac; done
+groups=(); install=1; strict=0
+for a in "$@"; do case $a in --skip-install) install=0;; --strict) strict=1;; all) groups+=(api portal flutter repo audit);; api|portal|flutter|repo|audit) groups+=("$a");; *) echo "unknown argument: $a" >&2; exit 2;; esac; done
 [ ${#groups[@]} -eq 0 ] && groups=(api portal flutter repo)
 want() { local g; for g in "${groups[@]}"; do [ "$g" = "$1" ] && return 0; done; return 1; }
 
-results=(); failed=0
+results=(); failed=0; missing=0
 step() { # step <name> <command...>
   local name=$1; shift; local started=$SECONDS
   printf '%-34s ' "$name"
   if "$@" >"$logs/$name.log" 2>&1; then results+=("PASS  $name ($((SECONDS - started))s)"); echo PASS
   else results+=("FAIL  $name ($((SECONDS - started))s) -> .local/ci-logs/$name.log"); failed=1; echo "FAIL (see .local/ci-logs/$name.log)"; return 1; fi
 }
-skip() { results+=("SKIP  $1: $2"); printf '%-34s SKIP (%s)\n' "$1" "$2"; }
+skip() { # skip <name> <why> [optional]
+  if [ $strict = 1 ] && [ "${3:-}" != optional ]; then missing=1; results+=("SKIP! $1: $2 (mandatory in --strict)"); else results+=("SKIP  $1: $2"); fi
+  printf '%-34s SKIP (%s)\n' "$1" "$2"
+}
 
 node -e 'process.exit(parseInt(process.versions.node) >= 22 ? 0 : 1)' || { echo "Node 22 or newer is required" >&2; exit 2; }
 pnpm=(corepack pnpm)
 if want api || want portal || want audit; then
-  if [ $install = 1 ]; then step install "${pnpm[@]}" install --frozen-lockfile; else skip install "--skip-install"; fi
+  if [ $install = 1 ]; then step install "${pnpm[@]}" install --frozen-lockfile; else skip install "--skip-install" optional; fi
 fi
 
 if want api || want portal; then
@@ -81,13 +88,21 @@ if want flutter; then
 fi
 
 if want repo; then
-  py=$(command -v python3 || command -v python)
+  if [ -n "${PYTHON:-}" ]; then py=$(command -v "$PYTHON" || true); else py=$(command -v python3 || command -v python || true); fi
   if [ -n "$py" ]; then step repo-checks "$py" scripts/check_repo.py; else skip repo-checks "python not found"; fi
 fi
 
 want audit && step audit-prod "${pnpm[@]}" audit --prod --audit-level high
 
-echo; echo "Local CI summary ($(date -u +%Y-%m-%dT%H:%M:%SZ), $(git rev-parse --short HEAD 2>/dev/null)):"
+dirty=$(git status --porcelain 2>/dev/null | wc -l | tr -d ' ')
+echo; echo "Local CI summary ($(date -u +%Y-%m-%dT%H:%M:%SZ), $(git rev-parse --short HEAD 2>/dev/null), $dirty uncommitted paths$([ $strict = 1 ] && echo ', strict')):"
 printf '  %s\n' "${results[@]}"
-echo "Not covered here: Android bundle build, container images and gitleaks. See docs/production/LOCAL_CI_GUIDE.md."
-exit $failed
+if [ $strict = 1 ]; then
+  for g in "android-bundle: not run here (mobile.yml)" "container-images: not run here (images.yml)" "gitleaks-osv-trivy: not run here (security.yml)"; do echo "  BLOCKED $g"; done
+  echo "BLOCKED gates are release gates this script does not run. A strict PASS is local evidence, not GitHub CI."
+else
+  echo "Not covered here: Android bundle build, container images and gitleaks. See docs/production/LOCAL_CI_GUIDE.md."
+fi
+[ $failed = 1 ] && exit 1
+[ $missing = 1 ] && { echo "STRICT: a mandatory step was skipped" >&2; exit 3; }
+exit 0

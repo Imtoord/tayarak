@@ -30,6 +30,7 @@ x-database: &database
 
 x-api-environment: &api-environment
   NODE_ENV: ${TAYARAK_ENVIRONMENT:-production}
+  TAYARAK_VERSION: ${TAYARAK_VERSION:-local}
   DATABASE_URL: postgresql://tayarak_app:${APP_DB_PASSWORD:?set APP_DB_PASSWORD}@postgres:5432/tayarak
   CLIENT_ORIGINS: https://${PORTAL_DOMAIN:?set PORTAL_DOMAIN}
   # Only Caddy can reach the API, and it replaces any X-Forwarded-For the caller sent: trust exactly one hop.
@@ -53,6 +54,24 @@ x-api-environment: &api-environment
   REFERRAL_REWARDS_APPROVED: ${REFERRAL_REWARDS_APPROVED:-}
   REFERRAL_ATTACH_DAYS: ${REFERRAL_ATTACH_DAYS:-}
   REFERRAL_BURST_PER_DAY: ${REFERRAL_BURST_PER_DAY:-}
+  # Each of these is off or uses its documented default while empty (docs/SERVICES_AND_ENV.md). They must be listed here:
+  # a value set only in deploy/.env.prod never reaches the API. scripts/check_repo.py fails when one is missing.
+  SUPPORT_DESK_ENABLED: ${SUPPORT_DESK_ENABLED:-false}
+  REVIEW_WINDOW_DAYS: ${REVIEW_WINDOW_DAYS:-}
+  SCHEDULED_SLOT_MINUTES: ${SCHEDULED_SLOT_MINUTES:-}
+  SCHEDULED_MAX_DAYS_AHEAD: ${SCHEDULED_MAX_DAYS_AHEAD:-}
+  SCHEDULED_SLOT_CAPACITY: ${SCHEDULED_SLOT_CAPACITY:-}
+  SCHEDULED_HOLD_STOCK: ${SCHEDULED_HOLD_STOCK:-}
+  SCHEDULED_DISPATCH_LEAD_MINUTES: ${SCHEDULED_DISPATCH_LEAD_MINUTES:-}
+  SMS_DAILY_LIMIT: ${SMS_DAILY_LIMIT:-}
+  ROUTE_GEOMETRY_ENABLED: ${ROUTE_GEOMETRY_ENABLED:-false}
+  OSRM_MATRIX_BLOCK: ${OSRM_MATRIX_BLOCK:-}
+  PROTOMAPS_API_KEY: ${PROTOMAPS_API_KEY:-}
+  MAP_TILES_DAILY_LIMIT: ${MAP_TILES_DAILY_LIMIT:-}
+  CLIENT_ERROR_RETENTION_DAYS: ${CLIENT_ERROR_RETENTION_DAYS:-}
+  DB_POOL_TIMEOUT_SECONDS: ${DB_POOL_TIMEOUT_SECONDS:-}
+  DB_STATEMENT_TIMEOUT_MS: ${DB_STATEMENT_TIMEOUT_MS:-}
+  DB_IDLE_TRANSACTION_TIMEOUT_MS: ${DB_IDLE_TRANSACTION_TIMEOUT_MS:-}
   LIVE_CHAT_ENABLED: ${LIVE_CHAT_ENABLED:-false}
   PUSH_PROVIDER: ${PUSH_PROVIDER:-disabled}
   FCM_PROJECT_ID: ${FCM_PROJECT_ID:-}
@@ -213,6 +232,7 @@ services:
       args:
         TAYARAK_API_ORIGIN: https://${API_DOMAIN:?set API_DOMAIN}
         NEXT_PUBLIC_MAP_TILE_URL: ${MAP_TILE_URL:-}
+        NEXT_PUBLIC_MAP_PROVIDER: ${MAP_PROVIDER:-}
     <<: *hardening
     # Next may write its cache; keep it in memory, like /tmp.
     tmpfs: ["/tmp", "/app/apps/admin/.next/cache"]

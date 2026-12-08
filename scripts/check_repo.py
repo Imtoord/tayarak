@@ -59,6 +59,50 @@ if unnamed:
 print(f'PASS: all {len(found)} settings read by the code are in docs/SERVICES_AND_ENV.md')
 
 
+# Every setting the API reads reaches it in production: deploy/compose.prod.yml must pass it, or it must be named below
+# with the reason it is never set there. A value that is only in deploy/.env.prod is otherwise silently ignored.
+api_found = set()
+for f in list(root.glob('apps/api/src/**/*.ts')):
+    if any(part in ('node_modules', 'dist') for part in f.parts): continue
+    api_found.update(key_re.findall(f.read_text(encoding='utf-8', errors='ignore')))
+compose_text = ''.join((root / p).read_text(encoding='utf-8') for p in ('deploy/compose.prod.yml', 'deploy/routing/compose.routing.yml', 'apps/api/Dockerfile'))
+not_in_production = {
+    'ADMIN_ORIGIN': 'older name of CLIENT_ORIGINS, which compose sets',
+    'DB_SESSION_ROLE': 'test harness only: compose signs in as tayarak_app directly',
+    'IDENTITY_STAFF_MFA_REQUIRED': 'production refuses false; required is the default',
+    'IDENTITY_SANDBOX_SMS_ENABLED': 'sandbox', 'CHAT_SANDBOX_ENABLED': 'sandbox', 'PHASE2_TEST_CHECKOUT': 'test only',
+    'PROTOMAPS_TEST_ORIGIN': 'test only',
+    'FCM_TEST_ORIGIN': 'test only',
+    'GRAPHHOPPER_API_KEY': 'D2 alternative; the deployed provider is self-hosted OSRM (deploy/routing)',
+    'GRAPHHOPPER_MATRIX_BLOCK': 'as above', 'GRAPHHOPPER_ROUTE_BLOCK': 'as above', 'GRAPHHOPPER_VERIFIED_PROFILES': 'as above',
+}
+missing_in_compose = sorted(k for k in api_found - {'NODE_ENV', 'PHASE', 'PORT'}
+                            if f'{k}:' not in compose_text and f'{k}=' not in compose_text and k not in not_in_production
+                            and not k.startswith(('SANDBOX_', 'FINANCE_SANDBOX_', 'CUSTOMER_SANDBOX_')))
+if missing_in_compose:
+    print('API SETTINGS NOT PASSED BY deploy/compose.prod.yml:', ', '.join(missing_in_compose)); sys.exit(1)
+print(f'PASS: every production setting the API reads is passed by deploy/compose.prod.yml')
+
+# A merge conflict left in a tracked text file (seen once in a test file that then failed to load).
+import subprocess
+marked = subprocess.run(['git', 'grep', '-l', '-E', '^(<<<<<<<|>>>>>>>) ', '--', '.', ':!*.png', ':!*.jpg'], cwd=root, capture_output=True, text=True).stdout.split()
+if marked:
+    print('MERGE CONFLICT MARKERS IN:', ', '.join(marked)); sys.exit(1)
+print('PASS: no merge conflict markers')
+
+# `prisma migrate diff` drops what schema.prisma does not describe (a generated column, a partial index, a trigger
+# table). That once removed Product.searchName in a new migration. A migration newer than this check that drops
+# anything must say why, on a line starting with "-- DROP reviewed:".
+import re as _re
+dropped = []
+for f in sorted((root / 'apps/api/prisma/migrations').glob('*/migration.sql')):
+    if f.parent.name < '20261209': continue
+    sql = f.read_text(encoding='utf-8')
+    if _re.search(r'\bDROP\s+(COLUMN|TABLE|INDEX|CONSTRAINT|TRIGGER|FUNCTION|TYPE)\b', sql, _re.I) and '-- DROP reviewed:' not in sql:
+        dropped.append(f.parent.name)
+if dropped:
+    print('MIGRATIONS DROP SOMETHING WITHOUT "-- DROP reviewed:":', ', '.join(dropped)); sys.exit(1)
+print('PASS: no unreviewed drop in new migrations')
 # Every JavaScript test and script parses (a broken quote once hid a whole test file until the full run).
 import shutil, subprocess
 node = shutil.which('node')
