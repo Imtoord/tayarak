@@ -129,6 +129,7 @@ services:
       RETENTION_SUPPORT_DAYS: ${RETENTION_SUPPORT_DAYS:-}
       RETENTION_RECEIPTS_DAYS: ${RETENTION_RECEIPTS_DAYS:-}
       RETENTION_CHALLENGES_DAYS: ${RETENTION_CHALLENGES_DAYS:-}
+      RETENTION_REJECTED_IMAGE_DAYS: ${RETENTION_REJECTED_IMAGE_DAYS:-}
     networks: [db]
     depends_on:
       db-grants: { condition: service_completed_successfully }

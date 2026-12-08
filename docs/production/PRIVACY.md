@@ -15,6 +15,7 @@
 | Support requests | customers, Riders | `SupportTicket`, `SupportMessage` | `RETENTION_SUPPORT_DAYS` after resolution |
 | Request receipts (idempotency) | everyone | `MutationReceipt` | `RETENTION_RECEIPTS_DAYS` |
 | Phone and setup codes (hashed) | everyone | `IdentityChallenge` | `RETENTION_CHALLENGES_DAYS`; phone-only requests already go after 7 days |
+| Pictures of rejected or removed product images | shops | `ProductImage.bytes` | `RETENTION_REJECTED_IMAGE_DAYS` after the decision; the record (who uploaded, who decided, why) stays |
 | Sessions | everyone | `AuthSession` | Deleted as they end (F5d) |
 | Request limits (hashed keys) | everyone | `AttemptCounter` | Minutes (F5c) |
 | Crash reports (no personal data) | apps | `ClientErrorReport` | `CLIENT_ERROR_RETENTION_DAYS`, default 30 |

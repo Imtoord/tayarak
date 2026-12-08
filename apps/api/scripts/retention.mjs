@@ -8,6 +8,8 @@
 //   RETENTION_SUPPORT_DAYS          delete support requests resolved this long ago, with their messages
 //   RETENTION_RECEIPTS_DAYS         delete idempotency receipts (they hold request answers) older than this
 //   RETENTION_CHALLENGES_DAYS       delete phone codes and setup codes older than this
+//   RETENTION_REJECTED_IMAGE_DAYS   clear the picture of a product image rejected or removed this long ago (the record stays)
+// Only one run works at a time: a second one, started while the first holds the lock, exits without deleting anything.
 // Kept on purpose, whatever the settings: orders, the cash ledger and the audit log (accounting and legal records).
 //
 //   node scripts/retention.mjs [--dry-run]
@@ -45,11 +47,15 @@ const rules = [
   }],
   ['RETENTION_RECEIPTS_DAYS', 3650, 'days', db => n => db.mutationReceipt.deleteMany({ where: { createdAt: { lt: new Date(Date.now() - n * 86_400_000) } } }).then(r => r.count)],
   ['RETENTION_CHALLENGES_DAYS', 365, 'days', db => n => db.identityChallenge.deleteMany({ where: { createdAt: { lt: new Date(Date.now() - n * 86_400_000) } } }).then(r => r.count)],
+  ['RETENTION_REJECTED_IMAGE_DAYS', 3650, 'days', db => n => db.$executeRaw`UPDATE "ProductImage" SET bytes = NULL WHERE status IN ('REJECTED', 'REMOVED') AND bytes IS NOT NULL AND "reviewedAt" < now() - make_interval(days => ${n}::int)`],
 ];
 
 const db = new PrismaClient({ log: [] });
 let failed = false;
 try {
+  // A session lock: released when this run disconnects, even after a crash.
+  const [{ locked }] = await db.$queryRaw`SELECT pg_try_advisory_lock(hashtextextended('tayarak:retention', 0)) AS locked`;
+  if (!locked) { console.log('Another retention run holds the lock; nothing deleted'); rules.length = 0; }
   for (const [name, max, unit, make] of rules) {
     let n;
     try { n = setting(name, max); } catch (error) { console.error(error.message); failed = true; continue; }
