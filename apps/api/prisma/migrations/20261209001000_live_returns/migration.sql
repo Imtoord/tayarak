@@ -1,8 +1,5 @@
 -- Real-order returns after delivery (docs/production/LIVE_COD.md, "Returns after delivery").
 -- New tables only; no existing row changes. No money row is written by this feature (owner decision D4).
--- AlterTable
-ALTER TABLE "Product" DROP COLUMN "searchName";
-
 -- CreateTable
 CREATE TABLE "LiveReturnCase" (
     "id" TEXT NOT NULL,

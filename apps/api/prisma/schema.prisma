@@ -426,6 +426,10 @@ model Product {
   branchId String
   branch VendorBranch @relation(fields: [branchId], references: [id])
   name String
+  /// The shop's own menu section ("مشروبات", "ألبان"), shown to customers to group products. Free text, reviewed with the name.
+  section String?
+  /// Shown to customers on the product sheet. Reviewed like the name.
+  description String?
   pricePiasters Int
   isAvailable Boolean @default(true)
   stockQuantity Int @default(0)
@@ -440,6 +444,7 @@ model Product {
   substitutionOffers SubstitutionProposal[]
   images ProductImage[]
   @@index([branchId, isAvailable])
+  @@index([branchId, section, name])
 }
 
 enum ProductImageStatus {

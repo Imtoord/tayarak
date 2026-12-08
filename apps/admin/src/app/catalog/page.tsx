@@ -6,13 +6,15 @@ import ProductPicture from '../product-picture';
 import RecoveryStatus from '../recovery-status';
 import RegionScope from '../region-scope';
 import ReviewQueue from './review';
+import ImportPanel from './import-panel';
 import SessionGate from '../session-gate';
 import { Badge, Empty, Icon, PageHead, Segments, Skeleton } from '../ui';
 import { useRecovery } from '../use-recovery';
 import { egp, type WebSession } from '../web-session.mjs';
 
 function ProductFields({ product, staff }: { product: Product | null; staff: boolean }) {
-  return <><Field name="name" label="اسم المنتج" value={product?.name} decimal={false} /><Field name="price" label="السعر بالجنيه" value={product ? unscaled(product.pricePiasters, 100) : undefined} /><Field name="stock" label="الكمية المتاحة" value={product ? String(product.stockQuantity) : undefined} />
+  return <><Field name="name" label="اسم المنتج" value={product?.name} decimal={false} /><Field name="section" label="القسم (مثلًا: مشروبات)" value={product?.section ?? ''} decimal={false} required={false} hint="العميل بيشوف المنتجات متقسمة بالأقسام" />
+    <label>وصف للعميل (اختياري)<textarea name="description" defaultValue={product?.description ?? ''} maxLength={1000} rows={3} /></label><Field name="price" label="السعر بالجنيه" value={product ? unscaled(product.pricePiasters, 100) : undefined} /><Field name="stock" label="الكمية المتاحة" value={product ? String(product.stockQuantity) : undefined} />
     <Field name="weight" label="الوزن بالكيلو" value={unscaled(product?.weightGrams, 1000)} required={!product} hint="بيحدد المركبة المناسبة" /><Field name="volume" label="الحجم باللتر" value={unscaled(product?.volumeCm3, 1000)} required={!product} />
     <input type="hidden" name="cargoClass" value={product?.cargoClass ?? 'GENERAL'} />
     <label className="check"><input type="checkbox" name="isAvailable" defaultChecked={product?.isAvailable ?? true} />متاح للطلب دلوقتي</label>{staff && <label className="check"><input type="checkbox" name="isApproved" defaultChecked={product?.isApproved ?? false} />اتراجع ويظهر للعملاء</label>}</>;
@@ -36,6 +38,7 @@ function Catalog({ session, expired }: { session: WebSession; expired: () => voi
   return <><PageHead title="منتجات كل فرع" actions={<><button disabled={desk.busy || !branch} onClick={() => read(() => load(branch))}><Icon name="refresh" />تحديث</button><button className="primary" disabled={desk.busy || desk.uncertain || !branch} aria-expanded={editing === 'new'} onClick={() => setEditing(editing === 'new' ? '' : 'new')}>إضافة منتج</button></>}>{staff ? 'راجع المنتجات الجديدة قبل ما العملاء يشوفوها.' : 'السعر والكمية بيتغيروا فورًا. الاسم والوزن والحجم بيرجعوا لمراجعة الإدارة.'}</PageHead>
     {vendors && vendors.some(vendor => vendor.branches.length) && <div className="portal-controls"><label>الفرع<select value={branch} disabled={desk.busy || desk.uncertain} onChange={event => { const id = event.target.value; setBranch(id); read(() => load(id)); }}>{vendors.map(vendor => <optgroup key={vendor.id} label={vendor.name}>{vendor.branches.map(item => <option key={item.id} value={item.id}>{item.label}{!item.isActive && ' • مقفول'}</option>)}</optgroup>)}</select></label>
       <label>بحث في المعروض<input type="search" value={find} onChange={event => setFind(event.target.value)} /></label></div>}
+    {branch && <ImportPanel session={session} expired={expired} branch={branch} onDone={() => read(() => load(branch))} />}
     <RecoveryStatus {...desk} />
     {editing === 'new' && <section className="panel"><h3>منتج جديد</h3><EditForm submit="حفظ المنتج" busy={desk.busy || desk.uncertain} onCancel={() => setEditing('')} onSave={(values, reason) => save(null, productChanges(null, values, reason, staff))}><ProductFields product={null} staff={staff} /></EditForm></section>}
     {!rows && desk.busy && <Skeleton />}{vendors && !vendors.some(vendor => vendor.branches.length) && <Empty title="مفيش فروع مربوطة بحسابك">كلّم مسؤول الخدمة علشان يربط حسابك بالفرع.</Empty>}

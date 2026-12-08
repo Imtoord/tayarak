@@ -97,6 +97,7 @@ const customerEnglish = <String, String>{
   'تحديث المنتجات': "Refresh products",
   'مفيش منتجات متاحة دلوقتي.': "No products available right now.",
   'منتجات أكتر': "More products",
+  'منتجات تانية': "Other products",
   'صورة {name}': "Picture of {name}",
   // Basket.
   'سلتك': "Your basket",
