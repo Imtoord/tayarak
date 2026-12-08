@@ -20,6 +20,7 @@
 | Request limits (hashed keys) | everyone | `AttemptCounter` | Minutes (F5c) |
 | Crash reports (no personal data) | apps | `ClientErrorReport` | `CLIENT_ERROR_RETENTION_DAYS`, default 30 |
 | Audit log (who did what, no message text) | staff and users | `AuditLog` | **Kept** (accountability) |
+| Audit log: the network prefix (IPv4 /24, IPv6 /48, never the full address) and browser or app name of each audited action | staff, shops, Riders, customers | `AuditLog.ipPrefix`, `AuditLog.userAgent` | **Kept** with the audit log |
 | Server logs (route patterns, no query strings, phones or tokens) | — | container logs | Rotated at 5 × 10 MB per service (`x-logging` in `deploy/compose.prod.yml`) |
 | Backups | — | `backups` volume | `BACKUP_KEEP` base backups. Deleted data stays in older backups until they rotate out; restore runbook says to re-run deletion after a restore |
 
