@@ -136,9 +136,9 @@ describe('Retention purge (F8)', () => {
   after(() => db.$disconnect());
   const run = env => promisify(execFile)(process.execPath, ['scripts/retention.mjs', ...(env.DRY ? ['--dry-run'] : [])], { env: { ...process.env, DATABASE_URL: process.env.TEST_DATABASE_URL, ...env }, windowsHide: true });
   it('deletes nothing for an unset period, says so, and only counts in its output', async () => {
-    const env = Object.fromEntries(['RETENTION_RIDER_LOCATION_HOURS', 'RETENTION_CHAT_DAYS', 'RETENTION_SUPPORT_DAYS', 'RETENTION_RECEIPTS_DAYS', 'RETENTION_CHALLENGES_DAYS', 'RETENTION_REJECTED_IMAGE_DAYS'].map(k => [k, '']));
+    const env = Object.fromEntries(['RETENTION_RIDER_LOCATION_HOURS', 'RETENTION_CHAT_DAYS', 'RETENTION_SUPPORT_DAYS', 'RETENTION_RECEIPTS_DAYS', 'RETENTION_CHALLENGES_DAYS'].map(k => [k, '']));
     const { stdout } = await run(env);
-    assert.equal(stdout.match(/not set, nothing deleted/g).length, 6);
+    assert.equal(stdout.match(/not set, nothing deleted/g).length, 5);
   });
   it('refuses a malformed period, and clears old challenges when asked', async () => {
     await assert.rejects(run({ RETENTION_CHAT_DAYS: 'forever' }), e => /RETENTION_CHAT_DAYS must be/.test(e.stderr));
@@ -150,26 +150,13 @@ describe('Retention purge (F8)', () => {
     assert.equal(await db.identityChallenge.findUnique({ where: { id: old.id } }), null);
     assert.ok(!stdout.includes('+2010'), 'no personal data in the output');
   });
-  it('clears the picture of an image rejected long ago and keeps its record; a second run waits for the lock', async () => {
-    const uploader = await db.user.create({ data: { phone: '+1996' + String(Date.now()).slice(-10), displayName: 'Synthetic uploader', role: 'MERCHANT', passwordHash: 'NO_LOGIN' } });
-    const vendor = await db.vendor.create({ data: { name: 'Synthetic retention vendor', category: 'GROCERY' } });
-    const region = await db.region.create({ data: { slug: 'retention-' + Date.now(), name: 'Synthetic retention region' } });
-    const branch = await db.vendorBranch.create({ data: { vendorId: vendor.id, regionId: region.id, label: 'b', addressText: 'a', latitude: 27, longitude: 31 } });
-    const product = await db.product.create({ data: { branchId: branch.id, name: 'p', pricePiasters: 100, stockQuantity: 1 } });
-    const image = (status, days) => db.productImage.create({ data: { productId: product.id, status, bytes: Buffer.from([1, 2, 3]), width: 1, height: 1, sha256: 'b'.repeat(64), uploadedById: uploader.id, reviewedAt: new Date(Date.now() - days * 86_400_000) } });
-    const [oldRejected, recentRejected, approved] = [await image('REJECTED', 40), await image('REJECTED', 2), await image('APPROVED', 40)];
+  it('runs one purge at a time: a second run, while the first holds the lock, deletes nothing', async () => {
     const lock = new PrismaClient({ datasourceUrl: process.env.TEST_DATABASE_URL, log: [] });
     try {
-      await lock.$queryRaw`SELECT pg_advisory_lock(hashtextextended('tayarak:retention', 0))`;
-      assert.match((await run({ RETENTION_REJECTED_IMAGE_DAYS: '30' })).stdout, /holds the lock; nothing deleted/);
-      assert.ok((await db.productImage.findUniqueOrThrow({ where: { id: oldRejected.id } })).bytes);
+      await lock.$queryRaw`SELECT pg_advisory_lock(hashtextextended('tayarak:retention', 0))::text AS locked`;
+      assert.match((await run({ RETENTION_CHALLENGES_DAYS: '30' })).stdout, /holds the lock; nothing deleted/);
     } finally { await lock.$disconnect(); }
-    await run({ RETENTION_REJECTED_IMAGE_DAYS: '30' });
-    const rows = await db.productImage.findMany({ where: { id: { in: [oldRejected.id, recentRejected.id, approved.id] } } });
-    const byId = Object.fromEntries(rows.map(r => [r.id, r]));
-    assert.equal(byId[oldRejected.id].bytes, null, 'old rejected picture cleared');
-    assert.equal(byId[oldRejected.id].status, 'REJECTED', 'the record stays');
-    assert.ok(byId[recentRejected.id].bytes && byId[approved.id].bytes);
+    assert.match((await run({ RETENTION_CHALLENGES_DAYS: '30' })).stdout, /RETENTION_CHALLENGES_DAYS=30 days/);
   });
 });
 

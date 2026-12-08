@@ -8,7 +8,6 @@
 //   RETENTION_SUPPORT_DAYS          delete support requests resolved this long ago, with their messages
 //   RETENTION_RECEIPTS_DAYS         delete idempotency receipts (they hold request answers) older than this
 //   RETENTION_CHALLENGES_DAYS       delete phone codes and setup codes older than this
-//   RETENTION_REJECTED_IMAGE_DAYS   clear the picture of a product image rejected or removed this long ago (the record stays)
 // Only one run works at a time: a second one, started while the first holds the lock, exits without deleting anything.
 // Kept on purpose, whatever the settings: orders, the cash ledger and the audit log (accounting and legal records).
 //
@@ -47,7 +46,6 @@ const rules = [
   }],
   ['RETENTION_RECEIPTS_DAYS', 3650, 'days', db => n => db.mutationReceipt.deleteMany({ where: { createdAt: { lt: new Date(Date.now() - n * 86_400_000) } } }).then(r => r.count)],
   ['RETENTION_CHALLENGES_DAYS', 365, 'days', db => n => db.identityChallenge.deleteMany({ where: { createdAt: { lt: new Date(Date.now() - n * 86_400_000) } } }).then(r => r.count)],
-  ['RETENTION_REJECTED_IMAGE_DAYS', 3650, 'days', db => n => db.$executeRaw`UPDATE "ProductImage" SET bytes = NULL WHERE status IN ('REJECTED', 'REMOVED') AND bytes IS NOT NULL AND "reviewedAt" < now() - make_interval(days => ${n}::int)`],
 ];
 
 const db = new PrismaClient({ log: [] });

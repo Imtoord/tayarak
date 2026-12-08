@@ -19,7 +19,9 @@ describe('Audit origin', { concurrency: false }, () => {
   });
 
   it('stamps an audited action with the caller prefix and user agent, from behind a trusted local proxy', async () => {
-    const rider = await L.rider();
+    // A staff account of the same region: an administrator may end its sessions.
+    const rider = await L.user('SUPPORT');
+    await L.db.regionMembership.create({ data: { userId: rider.id, regionId: L.region.id } });
     const res = await fetch(`${await L.app.getUrl()}/api/admin/users/${rider.id}/sessions/revoke`, { method: 'POST',
       headers: { 'content-type': 'application/json', authorization: `Bearer ${L.tokenOf(L.admin)}`, 'user-agent': 'SyntheticBrowser/1.0', 'x-forwarded-for': '203.0.113.77' },
       body: JSON.stringify({ reason: 'Synthetic: audit origin check' }) });
