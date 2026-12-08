@@ -111,6 +111,12 @@ Future<void> openNotifications(BuildContext context, TayarakApi api) =>
               builder: (_) => CustomerOrderDetail(api: api, orderId: id),
             ),
           ),
+          onLiveOrder: (context, _) => Navigator.push<void>(
+            context,
+            MaterialPageRoute(
+              builder: (_) => CustomerLiveOrdersScreen(api: api),
+            ),
+          ),
         ),
       ),
     );
