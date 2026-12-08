@@ -245,7 +245,7 @@ describe('Real cash-on-delivery orders', { concurrency: false }, () => {
       assert.equal((await kinds(o.customer)).find(n => n.id === mine[0].id).read, true);
     } finally { if (saved === undefined) delete process.env.CHAT_SANDBOX_ENABLED; else process.env.CHAT_SANDBOX_ENABLED = saved; }
   });
-  it('opens chat on a real order only with LIVE_CHAT_ENABLED, and only to the order's own parties', async () => {
+  it('opens chat on a real order only with LIVE_CHAT_ENABLED, and only to the parties of the order', async () => {
     open();
     const saved = { chat: process.env.CHAT_SANDBOX_ENABLED, live: process.env.LIVE_CHAT_ENABLED };
     process.env.CHAT_SANDBOX_ENABLED = 'false'; delete process.env.LIVE_CHAT_ENABLED;
