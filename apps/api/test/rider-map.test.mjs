@@ -12,7 +12,7 @@ describe('Operations rider map', { concurrency: false }, () => {
     const fresh = await L.rider(), stale = await L.rider(), offline = await L.rider();
     await L.ok(fresh, '/rider/location', 'POST', { latitude: 27.0123456, longitude: 31.0123456 });
     await L.db.rider.update({ where: { id: stale.profileId }, data: { locationAt: new Date(Date.now() - 3_600_000) } });
-    await L.ok(offline, '/rider/availability', 'POST', { online: false });
+    await L.ok(offline, '/rider/availability', 'POST', { online: false, locationConsent: true });
     const map = await L.ok(L.admin, `/admin/regions/${L.region.id}/riders/map`);
     const ids = map.riders.map(r => r.riderId);
     assert.ok(ids.includes(fresh.profileId)); assert.ok(!ids.includes(stale.profileId)); assert.ok(!ids.includes(offline.profileId));
