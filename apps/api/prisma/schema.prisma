@@ -162,6 +162,7 @@ model Region {
   boundaryVersions RegionBoundaryVersion[]
   scheduledSlots ScheduledSlot[]
   createdAt DateTime @default(now()) @db.Timestamptz(3)
+  joinRequests JoinRequest[]
 }
 
 /// Append-only history of every boundary change. A null boundary records that it was removed.
@@ -2387,5 +2388,26 @@ model ServiceHeartbeat {
   name String @id
   at DateTime @db.Timestamptz(3)
   detail Json?
+}
+
+/// A shop or a Rider asking to join, from the public /join page (Phase 6). Staff call back and record the outcome.
+/// No identity documents are taken here (D8).
+model JoinRequest {
+  id String @id @default(cuid())
+  kind String
+  regionId String
+  region Region @relation(fields: [regionId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  name String
+  phone String
+  /// The shop's name, or the Rider's vehicle.
+  detail String?
+  note String?
+  status String @default("NEW")
+  staffNote String?
+  decidedById String?
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+  @@index([regionId, status, createdAt])
+  @@index([phone, createdAt])
 }
 

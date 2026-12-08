@@ -5,7 +5,7 @@ import { regionAdmin } from '../logistics/controls';
 import { object } from '../validation';
 
 /** Definitions live in docs/production/METRICS.md under the same ids. Change them together. */
-export const metricIds = ['ordersPlaced', 'ordersDelivered', 'ordersCancelled', 'averageOrderValue', 'grossMerchandiseValue', 'deliveryFees', 'platformCommissionAccrued', 'commissionCollected', 'activeCustomers', 'activeMerchants', 'cancellationReasons'] as const;
+export const metricIds = ['ordersPlaced', 'ordersDelivered', 'ordersCancelled', 'averageOrderValue', 'grossMerchandiseValue', 'deliveryFees', 'platformCommissionAccrued', 'commissionCollected', 'activeCustomers', 'returningCustomers', 'activeMerchants', 'cancellationReasons'] as const;
 export const maxDays = 92;
 const day = 86400000;
 type Row = { d: string; m: string; n: bigint; s: bigint; s2: bigint };
@@ -64,6 +64,14 @@ export class MetricsService {
         count(DISTINCT v."branchId") FILTER (WHERE o."createdAt" >= b.cs) AS merchants, count(DISTINCT v."branchId") FILTER (WHERE o."createdAt" < b.cs) AS "merchantsPrev"
       FROM "Order" o LEFT JOIN "VendorOrder" v ON v."orderId" = o.id, b
       WHERE o."regionId" = ${region} AND NOT o."isSandbox" AND o.status <> 'DRAFT' AND o."createdAt" >= b.ps AND o."createdAt" < b.e`;
+    // Returning customers (retention): of this period's customers, those who also ordered in the period before it.
+    const prePrev = iso(prevFrom - length * day);
+    const [returning] = await this.db.$queryRaw<{ cur: bigint; prev: bigint }[]>`
+      WITH b AS (SELECT (${prePrev}::date)::timestamp AT TIME ZONE 'Africa/Cairo' AS pps, (${prevStart}::date)::timestamp AT TIME ZONE 'Africa/Cairo' AS ps,
+                        (${start}::date)::timestamp AT TIME ZONE 'Africa/Cairo' AS cs, (${end}::date)::timestamp AT TIME ZONE 'Africa/Cairo' AS e),
+      c AS (SELECT DISTINCT o."customerId" AS id, CASE WHEN o."createdAt" >= b.cs THEN 2 WHEN o."createdAt" >= b.ps THEN 1 ELSE 0 END AS w
+            FROM "Order" o, b WHERE o."regionId" = ${region} AND NOT o."isSandbox" AND o.status <> 'DRAFT' AND o."createdAt" >= b.pps AND o."createdAt" < b.e)
+      SELECT count(*) FILTER (WHERE w = 2 AND id IN (SELECT id FROM c WHERE w = 1)) AS cur, count(*) FILTER (WHERE w = 1 AND id IN (SELECT id FROM c WHERE w = 0)) AS prev FROM c`;
     const byDay = new Map<string, Daily>();
     for (const date of [...days(prevFrom, prevTo), ...days(from, to)]) byDay.set(date, empty(date));
     for (const row of rows) {
@@ -95,6 +103,7 @@ export class MetricsService {
         platformCommissionAccrued: metric('platformCommissionAccrued', 'piasters', accrued[0], accrued[1]),
         commissionCollected: metric('commissionCollected', 'piasters', collected[0], collected[1]),
         activeCustomers: metric('activeCustomers', 'count', Number(distinct.customers), Number(distinct.customersPrev)),
+        returningCustomers: metric('returningCustomers', 'count', Number(returning.cur), Number(returning.prev)),
         activeMerchants: metric('activeMerchants', 'count', Number(distinct.merchants), Number(distinct.merchantsPrev)),
         cancellationReasons: metric('cancellationReasons', 'count', null, null, 'FREE_TEXT_ONLY'),
       },

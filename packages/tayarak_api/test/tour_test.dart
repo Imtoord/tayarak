@@ -6,8 +6,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:tayarak_api/chat_screen.dart';
 import 'package:tayarak_api/favorites_screen.dart';
 import 'package:tayarak_api/l10n.dart';
+import 'package:tayarak_api/live_return_screen.dart';
 import 'package:tayarak_api/live_screen.dart';
 import 'package:tayarak_api/notifications_screen.dart';
 import 'package:tayarak_api/referral_screen.dart';
@@ -158,6 +160,70 @@ Future<http.Response> _answer(http.Request request) async {
       ],
     });
   }
+  if (path.endsWith('orders/order-1/chat/rider') && request.method == 'GET') {
+    return _json({
+      'items': [
+        {
+          'id': 'm1',
+          'sequence': 1,
+          'body': 'أنا عند البوابة الرئيسية، العمارة اللي جنب الصيدلية',
+          'mine': false,
+          'senderRole': 'RIDER',
+          'createdAt': '2026-12-08T10:00:00.000Z',
+          'createdAtCairo': '12:00',
+        },
+        {
+          'id': 'm2',
+          'sequence': 2,
+          'body': 'نازل حالًا، دقيقتين',
+          'mine': true,
+          'senderRole': 'CUSTOMER',
+          'createdAt': '2026-12-08T10:01:00.000Z',
+          'createdAtCairo': '12:01',
+        },
+      ],
+      'isSandbox': false,
+      'closed': false,
+      'unreadCount': 0,
+      'nextBefore': null,
+      'retentionHours': null,
+    });
+  }
+  if (path.endsWith('live/orders/order-1/returns')) {
+    return _json({
+      'orderId': 'order-1',
+      'windowHours': 48,
+      'shops': [
+        {
+          'vendorOrderId': 'v1',
+          'shop': '$_shop • $_branch',
+          'hold': null,
+          'items': [
+            {
+              'orderItemId': 'i1',
+              'name': _product,
+              'unitPricePiasters': 1234567,
+              'returnableQty': 2,
+            },
+          ],
+        },
+        {
+          'vendorOrderId': 'v2',
+          'shop': 'صيدلية',
+          'hold': 'NOT_RETURNABLE',
+          'items': [],
+        },
+      ],
+      'cases': [
+        {
+          'id': 'c1',
+          'shop': '$_shop • $_branch',
+          'state': 'APPROVED',
+          'goodsPiasters': 1234567,
+        },
+      ],
+    });
+  }
   if (path.endsWith('notifications')) {
     return _json({
       'items': [
@@ -232,6 +298,19 @@ void main() {
     ),
     'notifications': ('CUSTOMER', (api) => NotificationsScreen(api: api)),
     'rider-settlements': ('RIDER', (api) => SettlementsScreen(api: api)),
+    'live-chat': (
+      'CUSTOMER',
+      (api) => ChatScreen(
+        api: api,
+        orderId: 'order-1',
+        channel: 'rider',
+        title: tr('كلّم المندوب'),
+      ),
+    ),
+    'live-return': (
+      'CUSTOMER',
+      (api) => LiveReturnScreen(api: api, orderId: 'order-1'),
+    ),
   };
   for (final MapEntry(key: name, value: (role, build)) in screens.entries) {
     for (final language in AppLanguage.values) {
@@ -243,6 +322,8 @@ void main() {
         t.view.devicePixelRatio = 3;
         addTearDown(t.view.reset);
         final api = await _signedIn(role);
+        // Texts a screen is given (a title) are written in the language of the run, as the app does.
+        appLanguage.value = language;
         await t.pumpWidget(tourApp(build(api), language: language));
         await t.pumpAndSettle();
         await checkScreen(t, id);

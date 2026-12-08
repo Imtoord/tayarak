@@ -8,6 +8,7 @@
 //   RETENTION_SUPPORT_DAYS          delete support requests resolved this long ago, with their messages
 //   RETENTION_RECEIPTS_DAYS         delete idempotency receipts (they hold request answers) older than this
 //   RETENTION_CHALLENGES_DAYS       delete phone codes and setup codes older than this
+//   RETENTION_JOIN_REQUESTS_DAYS    delete join requests (name, phone) closed this long ago
 // Only one run works at a time: a second one, started while the first holds the lock, exits without deleting anything.
 // Kept on purpose, whatever the settings: orders, the cash ledger and the audit log (accounting and legal records).
 //
@@ -46,6 +47,7 @@ const rules = [
   }],
   ['RETENTION_RECEIPTS_DAYS', 3650, 'days', db => n => db.mutationReceipt.deleteMany({ where: { createdAt: { lt: new Date(Date.now() - n * 86_400_000) } } }).then(r => r.count)],
   ['RETENTION_CHALLENGES_DAYS', 365, 'days', db => n => db.identityChallenge.deleteMany({ where: { createdAt: { lt: new Date(Date.now() - n * 86_400_000) } } }).then(r => r.count)],
+  ['RETENTION_JOIN_REQUESTS_DAYS', 3650, 'days', db => n => db.joinRequest.deleteMany({ where: { status: { in: ['ACCEPTED', 'DECLINED'] }, updatedAt: { lt: new Date(Date.now() - n * 86_400_000) } } }).then(r => r.count)],
 ];
 
 const db = new PrismaClient({ log: [] });

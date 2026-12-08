@@ -1,23 +1,25 @@
 {
-  "updated": "2026-12-07",
-  "main": "65074ad",
+  "updated": "2026-12-09",
+  "main": "aeee90f",
   "source": "docs/CURRENT_STATE.md",
   "log": "docs/production/EXECUTION_STATUS.md",
   "lastLocalCi": {
-    "command": "bash scripts/local-ci.sh --skip-install api portal flutter repo",
+    "command": "bash scripts/local-ci.sh --skip-install --strict api portal flutter repo",
     "result": "PASS",
-    "api": "789/789",
-    "apiDomain": [
-      "8/8",
-      "19/19"
-    ],
-    "portal": "144/144",
+    "commit": "e2af596",
+    "api": "813/813",
+    "portal": "included in the API run",
     "flutter": {
-      "tayarak_api": 192,
-      "customer": 66,
-      "rider": 26
+      "tayarak_api": 223,
+      "customer": 92,
+      "rider": 32
     },
     "dbRolesProbe": true,
+    "blocked": [
+      "android-bundle",
+      "container-images",
+      "gitleaks-osv-trivy"
+    ],
     "githubCi": "not run (billing)"
   },
   "tasks": {
@@ -33,20 +35,25 @@
     "PHASE-3": "partly: favorites open their shop (#139)",
     "PHASE-4": "partly: GPS loss and stale position (#141)",
     "PHASE-5": "partly: sales report and safe CSV (#142)",
-    "PHASE-8": "not started",
-    "SERVICES_AND_ENV": "done (#143)"
+    "PHASE-8": "six slices; TalkBack and logo pending",
+    "SERVICES_AND_ENV": "done (#143)",
+    "GAP-P0": "merged #153",
+    "GAP-P1": "merged #154",
+    "GAP-P2": "merged #155",
+    "GAP-P3": "merged #155 (variants: owner decision)",
+    "GAP-P4": "partly merged #155",
+    "GAP-P6": "partly merged #155; search, SLA, join requests, tariff preview in the next PR"
   },
   "blockers": [
-    "ENV-01 no Docker / virtualisation off",
-    "no phone or emulator run",
-    "GitHub CI not running (billing)"
+    "No Docker or Linux server (OSRM, tiles, compose, restore drill)",
+    "No phone run (TalkBack, GPS)",
+    "GitHub CI not running (billing)",
+    "No approved logo file"
   ],
   "ownerDecisions": [
-    "D2 routing incl. OSRM_SHARED_GRAPH_APPROVED",
-    "D4 money rules incl. commission due date",
-    "D9 push",
-    "D16 tax invoices",
-    "Protomaps commercial use",
-    "rotate the Protomaps key"
+    "D1-D16 open; recommendations in OWNER_DECISIONS.md",
+    "Protomaps commercial terms",
+    "rotate the Protomaps key",
+    "variants and add-ons rules"
   ]
 }

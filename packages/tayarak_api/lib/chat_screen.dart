@@ -30,6 +30,9 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   int? before;
   int unread = 0;
   bool busy = false, closed = true, allowed = false, foreground = true;
+
+  /// This person stopped messages in this conversation (only the matching button is shown).
+  bool blocked = false;
   @override
   void initState() {
     super.initState();
@@ -83,6 +86,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         messages = older ? [...rows, ...messages] : rows;
         before = page['nextBefore'] as int?;
         closed = page['closed'] == true;
+        blocked = page['blocked'] == true;
         // The server answered, so this person may use this conversation (sandbox or real order).
         allowed = true;
         unread = integer(page['unreadCount']);
@@ -284,30 +288,32 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         if (allowed)
           Wrap(
             children: [
-              TextButton(
-                onPressed: busy
-                    ? null
-                    : () => safety(
-                        () => widget.api.blockChat(
-                          widget.orderId,
-                          widget.channel,
-                          true,
+              if (!blocked)
+                TextButton(
+                  onPressed: busy
+                      ? null
+                      : () => safety(
+                          () => widget.api.blockChat(
+                            widget.orderId,
+                            widget.channel,
+                            true,
+                          ),
                         ),
-                      ),
-                child: Text(tr('وقّف الرسايل')),
-              ),
-              TextButton(
-                onPressed: busy
-                    ? null
-                    : () => safety(
-                        () => widget.api.blockChat(
-                          widget.orderId,
-                          widget.channel,
-                          false,
+                  child: Text(tr('وقّف الرسايل')),
+                ),
+              if (blocked)
+                TextButton(
+                  onPressed: busy
+                      ? null
+                      : () => safety(
+                          () => widget.api.blockChat(
+                            widget.orderId,
+                            widget.channel,
+                            false,
+                          ),
                         ),
-                      ),
-                child: Text(tr('رجّع الرسايل')),
-              ),
+                  child: Text(tr('رجّع الرسايل')),
+                ),
             ],
           ),
         if (error != null)

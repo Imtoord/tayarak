@@ -12,6 +12,7 @@ import { Brand, Empty, Icon } from './ui';
 const staff = ['ADMIN', 'SUPER_ADMIN'];
 const screens = [
   { href: '/overview', label: 'نظرة عامة', icon: 'overview', roles: staff },
+  { href: '/search', label: 'بحث', icon: 'orders', roles: staff },
   { href: '/audit', label: 'سجل المراجعة', icon: 'shield', roles: staff },
   { href: '/operations', label: 'العمليات والتوزيع', icon: 'dispatch', roles: staff },
   { href: '/orders', label: 'الطلبات', icon: 'orders', roles: staff },
@@ -26,6 +27,7 @@ const screens = [
   { href: '/regions', label: 'المناطق', icon: 'dispatch', roles: staff },
   { href: '/health', label: 'صحة النظام', icon: 'shield', roles: staff },
   { href: '/accounts', label: 'الحسابات', icon: 'people', roles: staff },
+  { href: '/join-requests', label: 'طلبات الانضمام', icon: 'people', roles: [...staff, 'SUPPORT'] },
   { href: '/riders', label: 'المندوبين', icon: 'rider', roles: staff },
   { href: '/vendors', label: 'المحلات', icon: 'store', roles: staff },
   { href: '/pricing', label: 'الأسعار والحدود', icon: 'price', roles: staff },

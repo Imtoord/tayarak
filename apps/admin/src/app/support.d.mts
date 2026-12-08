@@ -1,5 +1,5 @@
 import type { Tone } from './recovery.mjs';
-export type Ticket = { id: string; code: string; topic: string; status: 'OPEN' | 'WAITING' | 'RESOLVED'; version: number; orderId: string | null; orderCode: string | null; createdAt: string; lastMessageAt: string; preview: string; lastFromStaff: boolean; unread?: boolean; openedBy?: string; openerRole?: string; assignedTo?: string | null; mine?: boolean };
+export type Ticket = { id: string; code: string; topic: string; status: 'OPEN' | 'WAITING' | 'RESOLVED'; version: number; orderId: string | null; orderCode: string | null; createdAt: string; lastMessageAt: string; preview: string; lastFromStaff: boolean; unread?: boolean; openedBy?: string; openerRole?: string; assignedTo?: string | null; mine?: boolean; waitingMinutes?: number | null; late?: boolean };
 export type Message = { id: string; body: string; fromStaff: boolean; mine: boolean; createdAt: string; internal?: boolean; author?: string };
 export type Thread = Ticket & { messages: Message[] };
 export type Found = { id: string; code: string; status: string; createdAt: string; customerName: string; shopCount: number };

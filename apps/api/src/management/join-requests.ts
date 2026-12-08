@@ -1,0 +1,84 @@
+import { BadRequestException, Body, ConflictException, Controller, ForbiddenException, Get, Header, Injectable, Module, NotFoundException, Param, Patch, Post, Query, Req } from '@nestjs/common';
+import { PrismaService } from '../database/prisma.service';
+import { AttemptLimit, AuthRequest, Principal, Public } from '../identity/identity';
+import { object, text } from '../validation';
+import { requestOrigin } from '../request-context';
+
+/**
+ * "Join Tayarak" for shops and Riders (Phase 6). Anyone may send a request from the public /join page; staff of the
+ * region call back and record what happened. No identity documents, no account is made here: an accepted shop or
+ * Rider gets an account from /accounts as today. Closed requests are purged after RETENTION_JOIN_REQUESTS_DAYS (D7).
+ * The same answer whether or not the phone has asked before, so the form tells nobody who applied.
+ */
+const perAddress = new AttemptLimit('join:address', 5, 'Too many requests from here; try again later', 429, 3600);
+const perPhone = new AttemptLimit('join:phone', 3, 'This number has sent enough requests today', 429, 86_400);
+const statuses = ['NEW', 'CONTACTED', 'ACCEPTED', 'DECLINED'];
+const optional = (value: unknown, name: string, max: number) => value === undefined || value === null || (typeof value === 'string' && !value.trim()) ? null : text(value, name, max);
+/** Egyptian mobiles as people write them (01…, +20…, Arabic digits) into +20…; other countries only with a +. */
+export function joinPhone(raw: unknown): string {
+  const value = text(raw, 'phone', 20).replace(/[٠-٩]/g, d => String(d.charCodeAt(0) - 0x660)).replace(/[\s-]/g, '');
+  const phone = /^01[0125]\d{8}$/.test(value) ? `+2${value}` : value;
+  if (!/^\+[1-9]\d{7,14}$/.test(phone)) throw new BadRequestException('Write a mobile number like 01012345678');
+  return phone;
+}
+
+@Injectable()
+export class JoinRequests {
+  constructor(private readonly db: PrismaService) {}
+
+  /** The regions people may choose on the public page: names only. */
+  regions() { return this.db.region.findMany({ where: { isActive: true }, orderBy: { name: 'asc' }, select: { id: true, name: true } }); }
+
+  async submit(body: unknown, ip: string) {
+    const input = object(body, ['kind', 'regionId', 'name', 'phone', 'detail', 'note', 'website']);
+    // A field people never see: a form that fills it is a robot, and is answered as if it worked.
+    if (input.website) return { received: true };
+    if (input.kind !== 'SHOP' && input.kind !== 'RIDER') throw new BadRequestException('kind must be SHOP or RIDER');
+    const regionId = text(input.regionId, 'regionId', 64), name = text(input.name, 'name', 80), phone = joinPhone(input.phone);
+    const detail = optional(input.detail, 'detail', 120), note = optional(input.note, 'note', 500);
+    await perAddress.hit(this.db, ip);
+    await perPhone.hit(this.db, phone);
+    if (!await this.db.region.findFirst({ where: { id: regionId, isActive: true }, select: { id: true } })) throw new NotFoundException();
+    await this.db.joinRequest.create({ data: { kind: input.kind, regionId, name, phone, detail, note } });
+    return { received: true };
+  }
+
+  private async staff(user: Principal, regionId: string) {
+    if (!['ADMIN', 'SUPER_ADMIN', 'SUPPORT'].includes(user.role)) throw new ForbiddenException();
+    if (!await this.db.user.findFirst({ where: { id: user.id, role: user.role, isActive: true } })) throw new ForbiddenException();
+    if (user.role !== 'SUPER_ADMIN' && !await this.db.regionMembership.findFirst({ where: { userId: user.id, regionId } })) throw new NotFoundException();
+  }
+
+  async list(user: Principal, query: unknown) {
+    const input = object(query ?? {}, ['regionId', 'status']), regionId = text(input.regionId, 'regionId', 64);
+    const status = input.status === undefined ? undefined : text(input.status, 'status', 12);
+    if (status && !statuses.includes(status)) throw new BadRequestException('Invalid status');
+    await this.staff(user, regionId);
+    return this.db.joinRequest.findMany({ where: { regionId, ...(status ? { status } : { status: { in: ['NEW', 'CONTACTED'] } }) }, orderBy: { createdAt: 'asc' }, take: 200,
+      select: { id: true, kind: true, name: true, phone: true, detail: true, note: true, status: true, staffNote: true, createdAt: true, updatedAt: true } });
+  }
+
+  async update(user: Principal, rawId: string, body: unknown) {
+    const id = text(rawId, 'id', 64), input = object(body, ['status', 'staffNote']), status = text(input.status, 'status', 12), staffNote = optional(input.staffNote, 'staffNote', 500);
+    if (!statuses.includes(status) || status === 'NEW') throw new BadRequestException('Invalid status');
+    const row = await this.db.joinRequest.findUnique({ where: { id }, select: { regionId: true, status: true } });
+    if (!row) throw new NotFoundException();
+    await this.staff(user, row.regionId);
+    if (['ACCEPTED', 'DECLINED'].includes(row.status)) throw new ConflictException('This request is already closed');
+    const updated = await this.db.joinRequest.update({ where: { id }, data: { status, staffNote, decidedById: user.id }, select: { id: true, status: true, staffNote: true } });
+    await this.db.auditLog.create({ data: { ...requestOrigin(), actorId: user.id, action: `JOIN_REQUEST_${status}`, entityKind: 'JoinRequest', entityId: id } });
+    return updated;
+  }
+}
+
+@Controller('api')
+class JoinRequestController {
+  constructor(private readonly join: JoinRequests) {}
+  @Public() @Get('join/regions') @Header('Cache-Control', 'no-store') regions() { return this.join.regions(); }
+  @Public() @Post('join') @Header('Cache-Control', 'no-store') submit(@Body() b: unknown, @Req() r: AuthRequest) { return this.join.submit(b, r.ip ?? 'unknown'); }
+  @Get('admin/join-requests') @Header('Cache-Control', 'no-store') list(@Req() r: AuthRequest, @Query() q: unknown) { return this.join.list(r.principal, q); }
+  @Patch('admin/join-requests/:id') @Header('Cache-Control', 'no-store') update(@Req() r: AuthRequest, @Param('id') id: string, @Body() b: unknown) { return this.join.update(r.principal, id, b); }
+}
+
+@Module({ controllers: [JoinRequestController], providers: [JoinRequests] })
+export class JoinRequestModule {}

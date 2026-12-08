@@ -81,6 +81,7 @@ Every setting the code reads, where it is read, and whether `.env.example` lists
 | `SCHEDULED_SLOT_MINUTES` | `apps/api/src/commerce/scheduled-config.ts` | yes | Scheduled orders (docs/production/SCHEDULED_ORDERS.md, owner decision D15). All five or none; none = off. |
 | `SHOP_MFA_REQUIRED` | `apps/api/src/config.ts`, `apps/api/src/identity/identity.ts` | yes | Require two-step sign-in for shop accounts too (roadmap F5f, SEC-16). Needs IDENTITY_MFA_KEY. |
 | `SMS_DAILY_LIMIT` | `apps/api/src/identity/sms.ts` | yes | Most phone codes sent in 24 hours across the service (SMS-pumping cap). Invalid values turn sending off. |
+| `SUPPORT_REPLY_MINUTES` | `apps/api/src/support/support.ts` | no | Minutes a help request may wait for staff before the desk marks it late (1–1440, default 60). Display only. |
 | `SUPPORT_DESK_ENABLED` | `apps/api/src/support/support.ts` | yes | Help requests with replies. Off until the owner approves how long they are kept. |
 | `LIVE_RETURN_WINDOW_HOURS` | `apps/api/src/cod/live-return-config.ts` | yes | Hours after delivery in which a customer may ask to return products of a real order (1–720). Owner decision, no default: unset keeps returns to support only. |
 | `LIVE_COD_COMMISSION_DUE_DAYS` | `apps/api/src/cod/commission-due.ts` | yes | Days a Rider has to pay commission (1–60). Owner decision D4, no default: unset means nothing is ever overdue. When set, a Rider with older unpaid commission gets no new offers. |

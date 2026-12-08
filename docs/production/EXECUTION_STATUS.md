@@ -6,6 +6,22 @@ The status words are the ones in FEATURE_MATRIX.md:
 - "locally verified" is never "CI verified";
 - nothing is production ready or deployed.
 
+## 2026-12-08 and 09 — The gap plan, phases 0–6 (#153, #154, #155 and the next pull request)
+
+**Before this:** the owner approved the full gap plan on 8 December 2026 and asked for every phase engineering can do alone, without check-ins. `main` was cd60ee7 (then 74d1f5b with #152, merged earlier).
+
+**Merged, each after a full strict local CI on its exact commit** (`bash scripts/local-ci.sh --skip-install --strict api portal flutter repo`, db-roles probe on):
+
+| PR | What | API | Flutter (shared / customer / Rider) |
+|---|---|---|---|
+| #153 | Phase 0: compose passes every setting; strict CI; safe dependency updates; eight project skills; security status table; SEC-02 | 791/791 | 217 / 91 / 32 |
+| #154 | Phase 1: real-order notices, chat (`LIVE_CHAT_ENABLED`), returns after delivery (`LIVE_RETURN_WINDOW_HOURS`), shop statement, finance report, accountant export, overdue commission (`LIVE_COD_COMMISSION_DUE_DAYS`), push server side (`PUSH_PROVIDER`) | 802/802 | 221 / 91 / 32 |
+| #155 | Phases 2–4, 6 (part): sessions admin, audit origin, password rules, retention lock; product sections, CSV import/export, low stock; search filters and suggestions; release builds without demo notes; health page; region pause | 813/813 | 223 / 92 / 32 |
+
+**Found and fixed on the way** (docs/qa/BUG_REPORT.md): 18 settings compose did not pass; real orders wrote no notices; a generated migration that dropped `Product.searchName` (never pushed); conflict markers that hid a test file. The repo check now refuses each of these.
+
+**Not done:** everything that needs the owner, counsel, the accountant, a server, phones or GitHub billing (CURRENT_STATE.md, "What is left").
+
 ## 2026-12-08 — UI review, fifth slice: the portal (V4 phase 8), branch `claude/v4-portal-captures`
 
 **Before this:** #151 was merged after its full local CI; `main` = cd60ee7.

@@ -76,6 +76,8 @@ describe('region metrics', () => {
     assert.deepEqual(pair('averageOrderValue'), [6667, 4000]); assert.deepEqual(pair('grossMerchandiseValue'), [8000, 4000]); assert.deepEqual(pair('deliveryFees'), [1500, 1000]);
     assert.deepEqual(pair('platformCommissionAccrued'), [300, 200]); assert.deepEqual(pair('commissionCollected'), [500, 250]);
     assert.deepEqual(pair('activeCustomers'), [2, 1]); assert.deepEqual(pair('activeMerchants'), [2, 1]);
+    // Customer 0 ordered in both periods, customer 1 only now; nobody ordered in the period before the previous one.
+    assert.deepEqual(pair('returningCustomers'), [1, 0]);
     assert.equal(m.cancellationReasons.current, null); assert.equal(m.cancellationReasons.unavailable, 'FREE_TEXT_ONLY');
     for (const [key, value] of Object.entries(m)) assert.equal(value.definition, key);
     const day = date => body.series.current.find(row => row.date === date);

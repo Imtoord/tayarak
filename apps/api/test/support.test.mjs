@@ -23,6 +23,11 @@ describe('Support desk', () => {
     assert.equal((await open(order.customer, { orderId: order.id }, key)).body.id, opened.body.id); assert.equal(await L.db.supportTicket.count({ where: { openedById: order.customer.id } }), 1);
     const id = opened.body.id, desk = await L.ok(L.support, `/support/desk?regionId=${L.region.id}`);
     assert.ok(desk.items.some(row => row.id === id)); assert.ok(desk.openCount >= 1);
+    // SLA (Phase 6): the desk sees the wait since the last word from the person, and a late mark past SUPPORT_REPLY_MINUTES.
+    const fresh = desk.items.find(row => row.id === id); assert.equal(fresh.waitingMinutes, 0); assert.equal(fresh.late, false);
+    await L.db.supportMessage.updateMany({ where: { ticketId: id }, data: { createdAt: new Date(Date.now() - 2 * 3600_000) } });
+    const aged = (await L.ok(L.support, `/support/desk?regionId=${L.region.id}`)).items.find(row => row.id === id);
+    assert.ok(aged.waitingMinutes >= 119); assert.equal(aged.late, true);
     assert.equal((await say(L.support, id, { message: 'راجعت المحل، هيخلص بعد ربع ساعة', internal: true })).status, 201);
     assert.equal((await read(L.support, id)).body.status, 'OPEN', 'a note does not answer the customer');
     assert.equal((await say(L.support, id, { message: 'طلبك بيتجهز دلوقتي' })).status, 201);
