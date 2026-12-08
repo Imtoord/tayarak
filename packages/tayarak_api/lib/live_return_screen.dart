@@ -128,6 +128,7 @@ class _LiveReturnScreenState extends State<LiveReturnScreen> {
           tr(
             'اختار المنتجات اللي عايز ترجّعها. خدمة العملاء هتراجع الطلب وتقولك إزاي البضاعة ترجع وإزاي فلوسك ترجعلك.',
           ),
+          tone: Tone.info,
         ),
         for (final c in cases)
           Card(
@@ -156,14 +157,21 @@ class _LiveReturnScreenState extends State<LiveReturnScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        RadioListTile<String>(
-                          value: text(s['vendorOrderId']),
-                          enabled: s['hold'] == null,
-                          title: Text(isolate(text(s['shop']))),
-                          subtitle: s['hold'] == null
-                              ? null
-                              : Text(holdText(text(s['hold']))),
-                        ),
+                        // A shop that cannot be chosen is a plain row (a disabled radio greys its text below AA).
+                        if (s['hold'] == null)
+                          RadioListTile<String>(
+                            value: text(s['vendorOrderId']),
+                            title: Text(isolate(text(s['shop']))),
+                          )
+                        else
+                          ListTile(
+                            leading: const Icon(
+                              Icons.block,
+                              color: tayarakMuted,
+                            ),
+                            title: Text(isolate(text(s['shop']))),
+                            subtitle: Text(holdText(text(s['hold']))),
+                          ),
                         if (vendorOrderId == s['vendorOrderId'])
                           for (final item in objects(s['items']))
                             if (integer(item['returnableQty']) > 0)

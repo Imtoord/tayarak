@@ -79,6 +79,8 @@ The shared screens are checked in `packages/tayarak_api/test/tour_test.dart` (sl
 | shared-shop-reviews | Customer | [ar](captures/ui-review/shared-shop-reviews-ar.jpg) | [en](captures/ui-review/shared-shop-reviews-en.jpg) |
 | shared-notifications | Customer, Rider | [ar](captures/ui-review/shared-notifications-ar.jpg) | [en](captures/ui-review/shared-notifications-en.jpg) |
 | shared-rider-settlements | Rider | [ar](captures/ui-review/shared-rider-settlements-ar.jpg) | [en](captures/ui-review/shared-rider-settlements-en.jpg) |
+| shared-live-chat | Customer, Rider (real orders) | [ar](captures/ui-review/shared-live-chat-ar.jpg) | [en](captures/ui-review/shared-live-chat-en.jpg) |
+| shared-live-return | Customer (real orders) | [ar](captures/ui-review/shared-live-return-ar.jpg) | [en](captures/ui-review/shared-live-return-en.jpg) |
 
 ### Portal (Next.js), slice 5
 
@@ -141,6 +143,8 @@ Sign-in: [desktop](captures/ui-review/portal-sign-in-desktop.jpg), [phone](captu
 | UI-07 | Every time the API sends ready-written, in both apps: returns, settlements, custody, receipts, delivery history, chat, funding claims | These labels are written by the server with `ar-EG`, in Arabic with Arabic-Indic digits, so they stayed Arabic in the English app. They also did not match the app's own times (`cairoMoment`) | New `serverMoment()` in `ui.dart`: the app writes the instant the API sends with each label (`occurredAt`, `createdAt`, …) in its own language and digits; the server's label is used only when no instant is readable. The API and the Arabic-only portal are unchanged | `l10n_b_screens_test.dart` (15 call sites) |
 | UI-08 | Shop reviews, every comment row | The read-only stars took 48 × 48 each, a tap target's size, so five stars beside the month overflowed by 19 px. The test font is as wide as large text on a phone | Shown stars are 26 px; stars that can be tapped (writing a review) stay 48 × 48 | `tour_test.dart` (`shared-shop-reviews`) |
 | UI-09 | Portal and API labels | The portal mixed two digit systems on one page: amounts (`pounds()`) in Western digits; dates, counts, ratings and percentages (`Intl` `ar-EG`, `formatEgp`, literal ٥ and ٪) in Arabic-Indic. The API's `…AtCairo` labels, which the portal shows, were Arabic-Indic too | `ar-EG-u-nu-latn` everywhere (30 formatters, in the portal and the API): Arabic words with Western digits, like the apps (UI-05). `formatEgp`, `formatCount` and percentages also use Western digits and separators. Arabic-Indic digits typed into fields are still read. A browser's own date picker still follows its own locale | portal tests (`insights`, `reviews`, `rider-performance`), `finance-storage.test.mjs`, the portal pictures |
+| UI-10 | Return screen, a shop that cannot be chosen | A disabled radio greyed the shop name and the reason to 2.68:1 | A plain row with a block icon, full contrast | `shared-live-return` |
+| UI-11 | Chat, every conversation | "Stop messages" and "allow messages" were both shown | Only the one that applies | `shared-live-chat` |
 
 **Checked and found correct:**
 - "Hi" followed by an Arabic name in English.
