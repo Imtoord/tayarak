@@ -637,6 +637,10 @@ class TayarakApi {
   /// Only the offline demo sets this (`--dart-define=ALLOW_LOCAL_API=true`): its release web builds talk to a
   /// local API. Android release builds refuse it in Gradle.
   static const bool allowLocalApi = bool.fromEnvironment('ALLOW_LOCAL_API');
+
+  /// Notes such as "test version" and the simulator: in debug and test builds and the offline demo, never in a real
+  /// release build.
+  static const bool showDemoNotes = !releaseBuild || allowLocalApi;
   static Uri validateBase(
     Uri base, {
     bool release = releaseBuild && !allowLocalApi,

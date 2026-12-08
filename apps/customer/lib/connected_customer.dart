@@ -374,14 +374,15 @@ class _CustomerAccountState extends State<CustomerAccount> with ApiWork {
           label: Text(tr('تسجيل الخروج')),
         ),
       ],
-      Padding(
-        padding: EdgeInsets.only(top: 16),
-        child: Text(
-          tr('نسخة تجريبية • الشراء والدفع الحقيقي غير مفعّلين'),
-          textAlign: TextAlign.center,
-          style: TextStyle(color: tayarakMuted, fontSize: 13),
+      if (TayarakApi.showDemoNotes)
+        Padding(
+          padding: EdgeInsets.only(top: 16),
+          child: Text(
+            tr('نسخة تجريبية • الشراء والدفع الحقيقي غير مفعّلين'),
+            textAlign: TextAlign.center,
+            style: TextStyle(color: tayarakMuted, fontSize: 13),
+          ),
         ),
-      ),
     ],
   );
 }

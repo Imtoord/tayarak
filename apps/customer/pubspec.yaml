@@ -1,5 +1,5 @@
 name: tayarak_customer
-description: Arabic-first Tayarak customer demo. Live ordering disabled.
+description: Tayarak customer app (Arabic first). Real cash-on-delivery orders only in regions the service opens.
 publish_to: none
 version: 0.1.0+1
 environment:

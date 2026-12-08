@@ -320,7 +320,7 @@ class _ConnectedRiderState extends State<ConnectedRider>
               onPressed: busy ? null : openNotifications,
               icon: const Icon(Icons.notifications_outlined),
             )
-          else
+          else if (TayarakApi.showDemoNotes)
             TextButton(
               onPressed: () => Navigator.push(
                 context,
@@ -454,14 +454,15 @@ class _ConnectedRiderState extends State<ConnectedRider>
           ? null
           : () => open(() => BeneficiaryReceiptsScreen(api: api)),
     ),
-    Padding(
-      padding: const EdgeInsets.only(top: 16),
-      child: Text(
-        tr('نسخة تجريبية • التطبيق بيسجّل بس، ومش بيحوّل فلوس'),
-        textAlign: TextAlign.center,
-        style: const TextStyle(color: tayarakMuted, fontSize: 13),
+    if (TayarakApi.showDemoNotes)
+      Padding(
+        padding: const EdgeInsets.only(top: 16),
+        child: Text(
+          tr('نسخة تجريبية • التطبيق بيسجّل بس، ومش بيحوّل فلوس'),
+          textAlign: TextAlign.center,
+          style: const TextStyle(color: tayarakMuted, fontSize: 13),
+        ),
       ),
-    ),
   ];
 
   List<Widget> account() => [

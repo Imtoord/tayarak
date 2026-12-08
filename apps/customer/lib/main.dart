@@ -297,12 +297,13 @@ class _CustomerHomeState extends State<CustomerHome> {
                 style: TextStyle(fontSize: 22, fontWeight: FontWeight.w900),
               ),
               Text(tr('مناطق الخدمة الفعلية بتظهر بعد تسجيل الدخول.')),
-              ListTile(
-                leading: const Icon(Icons.science_outlined),
-                title: Text(tr('منطقة تجريبية')),
-                subtitle: Text(tr('للمعاينة فقط • مش نطاق خدمة حقيقي')),
-                onTap: () => Navigator.pop(context, tr('منطقة تجريبية')),
-              ),
+              if (TayarakApi.showDemoNotes)
+                ListTile(
+                  leading: const Icon(Icons.science_outlined),
+                  title: Text(tr('منطقة تجريبية')),
+                  subtitle: Text(tr('للمعاينة فقط • مش نطاق خدمة حقيقي')),
+                  onTap: () => Navigator.pop(context, tr('منطقة تجريبية')),
+                ),
             ],
           ),
         ),
@@ -461,14 +462,15 @@ class _CustomerHomeState extends State<CustomerHome> {
                       ],
                     ),
                   ),
-                  Padding(
-                    padding: EdgeInsets.symmetric(vertical: 20),
-                    child: Text(
-                      tr('نسخة تجريبية • الطلب والدفع الحقيقي غير مفعّلين'),
-                      textAlign: TextAlign.center,
-                      style: TextStyle(color: tayarakMuted, fontSize: 13),
+                  if (TayarakApi.showDemoNotes)
+                    Padding(
+                      padding: EdgeInsets.symmetric(vertical: 20),
+                      child: Text(
+                        tr('نسخة تجريبية • الطلب والدفع الحقيقي غير مفعّلين'),
+                        textAlign: TextAlign.center,
+                        style: TextStyle(color: tayarakMuted, fontSize: 13),
+                      ),
                     ),
-                  ),
                 ],
               ),
             ),
