@@ -797,6 +797,9 @@ model AuditLog {
   entityKind String
   entityId String
   detailJson Json?
+  /// The caller's network (IPv4 /24 or IPv6 /48) and user agent, when the action came through HTTP (SEC-08).
+  ipPrefix String?
+  userAgent String?
   createdAt DateTime @default(now()) @db.Timestamptz(3)
   @@index([entityKind, entityId, createdAt])
   @@index([action, createdAt, id])

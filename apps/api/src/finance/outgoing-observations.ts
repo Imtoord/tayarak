@@ -8,6 +8,7 @@ import { object, text } from '../validation';
 import { assertSandboxFinance } from './gate';
 import { authorizeInstructionIntent } from './instruction-scope';
 import { assertSandboxOutgoing, InvalidSandboxOutgoingEvent, verifySandboxOutgoingEvent } from './sandbox-outgoing-provider';
+import { requestOrigin } from '../request-context';
 
 const publicSelect={id:true,outcome:true,occurredAt:true,recordedAt:true} satisfies Prisma.SandboxFundingOutgoingObservationSelect;
 const view=(row:Prisma.SandboxFundingOutgoingObservationGetPayload<{select:typeof publicSelect}>)=>({id:row.id,outcome:row.outcome,occurredAt:row.occurredAt,recordedAt:row.recordedAt,isSandbox:true,verifiedFunds:false,financialPosting:false,accepted:true,quarantined:false});
@@ -64,13 +65,13 @@ export class OutgoingObservations {
     if(existing.attemptId===id&&existing.payloadDigest===digest)return view(existing);
     const prior=await tx.sandboxFundingOutgoingConflict.findUnique({where:{payloadDigest:digest},select:{id:true,recordedAt:true}});if(prior)return conflictView(prior);
     const conflict=await tx.sandboxFundingOutgoingConflict.create({data:{...evidence,observationId:existing.id},select:{id:true,recordedAt:true}});
-    await tx.auditLog.create({data:{actorId:user.id,action:'SANDBOX_OUTGOING_EVIDENCE_QUARANTINED',entityKind:'SandboxFundingOutgoingConflict',entityId:conflict.id}});return conflictView(conflict);
+    await tx.auditLog.create({data:{...requestOrigin(),actorId:user.id,action:'SANDBOX_OUTGOING_EVIDENCE_QUARANTINED',entityKind:'SandboxFundingOutgoingConflict',entityId:conflict.id}});return conflictView(conflict);
    }
    const row=await tx.sandboxFundingOutgoingObservation.create({data:{...evidence,eventId:event.eventId},select:publicSelect});
    const latest=await tx.sandboxFundingInstructionEvent.findFirstOrThrow({where:{instructionId:h.id},orderBy:{version:'desc'}});
    const state=(await tx.$queryRaw<{state:string}[]>`SELECT sandbox_outgoing_expected_state(${id}) AS state`)[0].state;
    await tx.sandboxFundingInstructionEvent.create({data:{instructionId:h.id,version:latest.version+1,state,actorId:user.id,observationId:row.id}});
-   await tx.auditLog.create({data:{actorId:user.id,action:'SANDBOX_OUTGOING_OBSERVATION_RECORDED',entityKind:'SandboxFundingOutgoingObservation',entityId:row.id}});return view(row);
+   await tx.auditLog.create({data:{...requestOrigin(),actorId:user.id,action:'SANDBOX_OUTGOING_OBSERVATION_RECORDED',entityKind:'SandboxFundingOutgoingObservation',entityId:row.id}});return view(row);
   }).catch(e=>{if(e instanceof Prisma.PrismaClientKnownRequestError&&(e.code==='P2004'||e.code==='P2010'&&e.meta?.code==='P0001'))throw new ConflictException('Outgoing observation context changed; refresh');throw e;});
  }
 }

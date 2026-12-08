@@ -9,6 +9,7 @@ import { assertSandboxFinance } from './gate';
 import { InvalidSandboxProviderEvent, verifySandboxProviderEvent } from './sandbox-provider';
 import { Flow, FundingMode, Transfer, transferJournal } from './funding';
 import { riderReservedCash } from './rider-cash';
+import { requestOrigin } from '../request-context';
 const include = { vendorOrder: { include: { branch: { include: { vendor: true } }, order: true } }, consent: true } satisfies Prisma.SandboxFundingIntentInclude;
 type Tx = Prisma.TransactionClient;
 const claimSelect = { id: true, intentId: true, submittedById: true, riderId: true, flow: true, amountPiasters: true, createdAt: true, acknowledgement: { select: { claimId: true } }, events: { take: 1, orderBy: { version: 'desc' as const }, select: { state: true, version: true } } };
@@ -126,7 +127,7 @@ class FundingClaims {
    if (['RIDER_TO_MERCHANT','CUSTOMER_TO_RIDER'].includes(flow) && !scope.rider) throw new ConflictException('Accepted rider required');
    if (await tx.sandboxFundingClaim.count({ where: { submittedById: user.id, intentId: id, createdAt: { gt: new Date(Date.now()-3600000) } } }) >= 10) throw new HttpException('Sandbox claim rate limit for this arrangement',429);
    const claim = await tx.sandboxFundingClaim.create({ data: { intentId: id, submittedById: user.id, payerUserId: user.id, merchantBranchId: intent.vendorOrder.branchId, riderId: ['RIDER_TO_MERCHANT','CUSTOMER_TO_RIDER'].includes(flow) ? scope.rider!.id : null, flow, amountPiasters: amount, evidenceDigest: createHash('sha256').update(token).digest('hex'), events: { create: { version: 1, state: 'SUBMITTED', actorId: user.id } } }, select: claimSelect });
-   await tx.auditLog.create({ data: { actorId: user.id, action: 'SANDBOX_CLAIM_SUBMITTED', entityKind: 'SandboxFundingClaim', entityId: claim.id } }); return dto(claim,user);
+   await tx.auditLog.create({ data: { ...requestOrigin(), actorId: user.id, action: 'SANDBOX_CLAIM_SUBMITTED', entityKind: 'SandboxFundingClaim', entityId: claim.id } }); return dto(claim,user);
   });
  }
  private async fundingOpen(tx: Tx, user: Principal, claimId: string) {
@@ -152,7 +153,7 @@ class FundingClaims {
    if(claim.flow==='CUSTOMER_TO_PLATFORM'?!['FINANCE','ADMIN','SUPER_ADMIN'].includes(user.role):claim.flow==='CUSTOMER_TO_RIDER'?user.role!=='RIDER'||rider?.userId!==user.id:user.role!=='MERCHANT')throw new ForbiddenException();
    if(claim.events[0].version!==expected||claim.amountPiasters!==amount||claim.payerUserId===user.id||claim.acknowledgement)throw new ConflictException('Claim acknowledgement changed; refresh');
    await tx.sandboxFundingAcknowledgement.create({data:{claimId:id,actorId:user.id,claimVersion:expected}});
-   await tx.auditLog.create({data:{actorId:user.id,action:'SANDBOX_PAYEE_ACKNOWLEDGED',entityKind:'SandboxFundingClaim',entityId:id}});
+   await tx.auditLog.create({data:{...requestOrigin(),actorId:user.id,action:'SANDBOX_PAYEE_ACKNOWLEDGED',entityKind:'SandboxFundingClaim',entityId:id}});
    return {id,acknowledgedByPayee:true,acknowledgedByMerchant:['CUSTOMER_TO_MERCHANT','RIDER_TO_MERCHANT'].includes(claim.flow),verifiedFunds:false,isSandbox:true};
   });
  }
@@ -198,7 +199,7 @@ class FundingClaims {
    await tx.sandboxFinancialJournal.create({data:{intentId:intent.id,transferId:transfer.id,lines:{create:lines.map(({book,account,side,amountPiasters})=>({book,account,side,amountPiasters}))}}});
    await tx.sandboxFundingConfirmation.create({data:{claimId:id,transferId:transfer.id,provider:event.provider,eventId:event.eventId,payloadDigest:digest,claimVersion:expected,recordedById:user.id,eventOccurredAt:new Date(event.occurredAt)}});
    await tx.sandboxFundingClaimEvent.create({data:{claimId:id,version:expected+1,state:'CONFIRMED',actorId:user.id}});
-   await tx.auditLog.create({data:{actorId:user.id,action:'SANDBOX_CLAIM_CONFIRMED',entityKind:'SandboxFundingClaim',entityId:id}});
+   await tx.auditLog.create({data:{...requestOrigin(),actorId:user.id,action:'SANDBOX_CLAIM_CONFIRMED',entityKind:'SandboxFundingClaim',entityId:id}});
    return response(transfer.id);
   }).catch(e=>{if(e instanceof Prisma.PrismaClientKnownRequestError&&(e.code==='P2004'||e.code==='P2010'&&e.meta?.code==='P0001'))throw new ConflictException('Financial context changed; refresh');throw e;});
  }
@@ -251,7 +252,7 @@ class FundingClaims {
    const current = await tx.sandboxFundingClaimEvent.findFirstOrThrow({ where: { claimId: id }, orderBy: { version: 'desc' } });
    if (current.version !== expected || ['REJECTED','WITHDRAWN','CONFIRMED'].includes(current.state) || current.state === state) throw new ConflictException('Claim state changed; refresh');
    await tx.sandboxFundingClaimEvent.create({ data: { claimId: id, version: expected+1, state, actorId: user.id } });
-   await tx.auditLog.create({ data: { actorId: user.id, action: `SANDBOX_CLAIM_${state}`, entityKind: 'SandboxFundingClaim', entityId: id } });
+   await tx.auditLog.create({ data: { ...requestOrigin(), actorId: user.id, action: `SANDBOX_CLAIM_${state}`, entityKind: 'SandboxFundingClaim', entityId: id } });
    return { id, state, version: expected+1, verifiedFunds: false, isSandbox: true };
   });
  }

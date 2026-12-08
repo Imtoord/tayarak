@@ -5,6 +5,7 @@ import { AuthRequest, Principal } from '../identity/identity';
 import { boolean, integer, object, text } from '../validation';
 import { liveOrderNoticeTitles, orderNoticeTitles, OrderNoticeKind, sandboxMessagingEnabled } from '../commerce/order-notices';
 import { dispatchNoticeTitles, liveDispatchNoticeTitles } from '../logistics/dispatch-notices';
+import { requestOrigin } from '../request-context';
 
 /**
  * Order chat. Sandbox orders: only with the chat sandbox (test databases). Real orders: only when
@@ -95,7 +96,7 @@ export class ChatService {
       }
       recipients = [...new Set(recipients)].filter(id => id !== actor.id);
       if (recipients.length) await tx.chatNotice.createMany({ data: recipients.map(recipientId => ({ orderId, channel, messageId: created.id, recipientId })) });
-      await tx.auditLog.create({ data: { actorId: actor.id, action: state.isSandbox ? 'SANDBOX_CHAT_SENT' : 'CHAT_SENT', entityKind: 'Order', entityId: orderId } });
+      await tx.auditLog.create({ data: { ...requestOrigin(), actorId: actor.id, action: state.isSandbox ? 'SANDBOX_CHAT_SENT' : 'CHAT_SENT', entityKind: 'Order', entityId: orderId } });
       return { ...created, isSandbox: state.isSandbox };
     });
   }
@@ -116,7 +117,7 @@ export class ChatService {
       await tx.$queryRaw`SELECT id FROM "Order" WHERE id = ${orderId} FOR UPDATE`;
       await this.access(tx, actor, orderId, channel);
       await tx.chatBlock.upsert({ where: { orderId_channel_actorId: { orderId, channel, actorId: actor.id } }, create: { orderId, channel, actorId: actor.id, blocked }, update: { blocked } });
-      await tx.auditLog.create({ data: { actorId: actor.id, action: blocked ? 'CHAT_BLOCKED' : 'CHAT_UNBLOCKED', entityKind: 'Order', entityId: orderId } });
+      await tx.auditLog.create({ data: { ...requestOrigin(), actorId: actor.id, action: blocked ? 'CHAT_BLOCKED' : 'CHAT_UNBLOCKED', entityKind: 'Order', entityId: orderId } });
       return { blocked };
     });
   }
@@ -131,7 +132,7 @@ export class ChatService {
       if (prior) return { id: prior.id, status: prior.status, version: prior.version };
       if (await tx.chatReport.count({ where: { reporterId: actor.id, createdAt: { gt: new Date(Date.now() - 3600000) } } }) >= 10) throw new HttpException('Report rate exceeded', 429);
       const report = await tx.chatReport.create({ data: { orderId, channel, messageId, reporterId: actor.id, reason }, select: { id: true, status: true, version: true } });
-      await tx.auditLog.create({ data: { actorId: actor.id, action: 'CHAT_REPORTED', entityKind: 'ChatReport', entityId: report.id } });
+      await tx.auditLog.create({ data: { ...requestOrigin(), actorId: actor.id, action: 'CHAT_REPORTED', entityKind: 'ChatReport', entityId: report.id } });
       return report;
     });
   }
@@ -165,11 +166,11 @@ export class ChatService {
         const input = object(body, ['status', 'expectedVersion', 'reason']); const status = text(input.status, 'status', 20), version = integer(input.expectedVersion, 'expectedVersion'); const reason = text(input.reason, 'reason', 500);
         if (!['PAUSED', 'DISMISSED'].includes(status)) throw new BadRequestException();
         const updated = await tx.chatReport.updateMany({ where: { id, version }, data: { status, version: { increment: 1 } } }); if (updated.count !== 1) throw new ConflictException('Report changed');
-        await tx.auditLog.create({ data: { actorId: actor.id, action: `CHAT_REPORT_${status}`, entityKind: 'ChatReport', entityId: id, detailJson: { previousVersion: version, reason } } });
+        await tx.auditLog.create({ data: { ...requestOrigin(), actorId: actor.id, action: `CHAT_REPORT_${status}`, entityKind: 'ChatReport', entityId: id, detailJson: { previousVersion: version, reason } } });
         return { id, status, version: version + 1 };
       }
       const message = await tx.chatMessage.findFirst({ where: { id: report.messageId, orderId: report.orderId, channel: report.channel }, select: { body: true, createdAt: true, senderRole: true } });
-      await tx.auditLog.create({ data: { actorId: actor.id, action: 'CHAT_REPORT_REVIEWED', entityKind: 'ChatReport', entityId: id } });
+      await tx.auditLog.create({ data: { ...requestOrigin(), actorId: actor.id, action: 'CHAT_REPORT_REVIEWED', entityKind: 'ChatReport', entityId: id } });
       return { id, status: report.status, version: report.version, reason: report.reason, message };
     });
   }

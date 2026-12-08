@@ -12,6 +12,7 @@ import { hoursInclude, openState } from './hours';
 import { emitOrderNotice } from './order-notices';
 import { assertLiveRegion } from '../cod/live-config';
 import { ScheduledRules, scheduledRules } from './scheduled-config';
+import { requestOrigin } from '../request-context';
 
 /**
  * Scheduled orders (directive F10.7, docs/production/SCHEDULED_ORDERS.md). Times are stored in UTC; slots are laid out
@@ -192,7 +193,7 @@ export class ScheduledOrders {
       const updated = await tx.order.update({ where: { id: orderId }, data: { scheduledFor: at, dispatchAt, ...(order.deliveryBy ? { deliveryBy: new Date(order.deliveryBy.getTime() + delta) } : {}), version: { increment: 1 } }, select: { id: true, version: true, status: true, scheduledFor: true } });
       for (const v of order.vendorOrders) if (v.expectedReadyAt) await tx.vendorOrder.update({ where: { id: v.id }, data: { expectedReadyAt: new Date(v.expectedReadyAt.getTime() + delta) } });
       await emitOrderNotice(tx, orderId, 'SCHEDULE_CHANGED', `rescheduled:${orderId}:${updated.version}`);
-      await tx.auditLog.create({ data: { actorId: user.id, action: 'SCHEDULED_ORDER_RESCHEDULED', entityKind: 'Order', entityId: orderId, detailJson: { from: order.scheduledFor.toISOString(), to: at.toISOString() } } });
+      await tx.auditLog.create({ data: { ...requestOrigin(), actorId: user.id, action: 'SCHEDULED_ORDER_RESCHEDULED', entityKind: 'Order', entityId: orderId, detailJson: { from: order.scheduledFor.toISOString(), to: at.toISOString() } } });
       return updated;
     });
   }
@@ -250,7 +251,7 @@ async function activateOne(tx: Tx, id: string): Promise<boolean> {
       const job = await tx.dispatchJob.create({ data: { orderId: id, regionId: order.regionId, state: 'FROZEN', reason: 'Scheduled order: goods no longer in stock' } });
       await tx.dispatchEvent.create({ data: { jobId: job.id, action: 'SCHEDULED_STOCK_UNAVAILABLE', detail: { orderId: id, products: short.length } } });
       await emitOrderNotice(tx, id, 'SCHEDULED_STOCK_UNAVAILABLE', `scheduled-stock:${id}`);
-      await tx.auditLog.create({ data: { action: 'SCHEDULED_ORDER_STOCK_UNAVAILABLE', entityKind: 'Order', entityId: id, detailJson: { products: short.length } } });
+      await tx.auditLog.create({ data: { ...requestOrigin(), action: 'SCHEDULED_ORDER_STOCK_UNAVAILABLE', entityKind: 'Order', entityId: id, detailJson: { products: short.length } } });
       return false;
     }
     for (const productId of ids) await tx.product.update({ where: { id: productId }, data: { stockQuantity: { decrement: need.get(productId)! }, version: { increment: 1 } } });
@@ -258,7 +259,7 @@ async function activateOne(tx: Tx, id: string): Promise<boolean> {
   }
   const job = await tx.dispatchJob.create({ data: { orderId: id, regionId: order.regionId, reason: 'Scheduled order: dispatch starts' } });
   await tx.dispatchEvent.create({ data: { jobId: job.id, action: 'SCHEDULED_DISPATCH_STARTED', detail: { orderId: id, scheduledFor: order.scheduledFor!.toISOString() } } });
-  await tx.auditLog.create({ data: { action: 'SCHEDULED_ORDER_DISPATCH_STARTED', entityKind: 'Order', entityId: id, detailJson: { scheduledFor: order.scheduledFor!.toISOString() } } });
+  await tx.auditLog.create({ data: { ...requestOrigin(), action: 'SCHEDULED_ORDER_DISPATCH_STARTED', entityKind: 'Order', entityId: id, detailJson: { scheduledFor: order.scheduledFor!.toISOString() } } });
   return true;
 }
 

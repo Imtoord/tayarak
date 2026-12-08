@@ -8,6 +8,7 @@ import { hashPassword, hashToken, verifyPassword } from './password';
 import { smsAllowance, smsReachable, smsSender } from './sms';
 import { attachReferral } from '../referrals/engine';
 import { base32, codeHash, matchTotp, normalCode, sameHash, seal, smsCode, spokenCode, ticket, unseal } from './secrets';
+import { requestOrigin } from '../request-context';
 
 type Db = Prisma.TransactionClient;
 type Sms = 'SIGN_UP' | 'RECOVER' | 'CHANGE_PHONE';
@@ -23,7 +24,7 @@ const ticketValue = (value: unknown): string => { if (typeof value !== 'string' 
 export class AccountService {
   private readonly attempts = new AttemptLimit('account', 20, 'Too many attempts');
   constructor(private readonly db: PrismaService, private readonly identity: IdentityService) {}
-  private audit(tx: Db, actorId: string, action: string) { return tx.auditLog.create({ data: { actorId, action, entityKind: 'User', entityId: actorId } }); }
+  private audit(tx: Db, actorId: string, action: string) { return tx.auditLog.create({ data: { ...requestOrigin(), actorId, action, entityKind: 'User', entityId: actorId } }); }
   private async challenge(tx: Db, data: { purpose: IdentityPurpose; phone: string; userId?: string; expiresAt: Date; createdAt: Date }, code: string) {
     // The id is part of the stored hash, so the row exists before its hash is known.
     const row = await tx.identityChallenge.create({ data: { ...data, codeHash: hashToken(ticket()) }, select: { id: true } });

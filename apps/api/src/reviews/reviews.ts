@@ -6,6 +6,7 @@ import { Mutations } from '../management/mutations';
 import { activeBranch, customer, managedBranch } from '../commerce/access';
 import { integer, object, text } from '../validation';
 import { reviewWindowDays } from './review-config';
+import { requestOrigin } from '../request-context';
 
 type Db = Prisma.TransactionClient | PrismaService;
 const kinds: ReviewSubjectKind[] = ['SHOP', 'RIDER'], reasons = ['ABUSIVE', 'SPAM', 'FAKE', 'PRIVACY', 'OTHER'], staffRoles = ['SUPPORT', 'ADMIN', 'SUPER_ADMIN'], day = 86_400_000;
@@ -208,7 +209,7 @@ export class ReviewService {
       const changed = await tx.review.updateMany({ where: { id, version, status: from }, data: { status: to, version: { increment: 1 } } });
       if (!changed.count) throw new ConflictException('Review changed; refresh');
       await tx.reviewModerationEvent.create({ data: { reviewId: id, actorId: user.id, action, reason } });
-      await tx.auditLog.create({ data: { actorId: user.id, action: action === 'HIDE' ? 'REVIEW_HIDDEN' : 'REVIEW_RESTORED', entityKind: 'Review', entityId: id, detailJson: { reason } } });
+      await tx.auditLog.create({ data: { ...requestOrigin(), actorId: user.id, action: action === 'HIDE' ? 'REVIEW_HIDDEN' : 'REVIEW_RESTORED', entityKind: 'Review', entityId: id, detailJson: { reason } } });
       return { id, status: to, version: version + 1 };
     });
   }
@@ -226,7 +227,7 @@ export class ReviewService {
       const changed = await tx.review.updateMany({ where: { id, version }, data: { status, version: { increment: 1 } } });
       if (!changed.count) throw new ConflictException('Review changed; refresh');
       await tx.reviewModerationEvent.create({ data: { reviewId: id, actorId: user.id, action: 'APPEAL_DECIDED', outcome, reason } });
-      await tx.auditLog.create({ data: { actorId: user.id, action: 'REVIEW_APPEAL_DECIDED', entityKind: 'Review', entityId: id, detailJson: { outcome, reason } } });
+      await tx.auditLog.create({ data: { ...requestOrigin(), actorId: user.id, action: 'REVIEW_APPEAL_DECIDED', entityKind: 'Review', entityId: id, detailJson: { outcome, reason } } });
       return { id, status, version: version + 1, appeal: 'DECIDED' };
     });
   }

@@ -7,6 +7,7 @@ import { boolean, integer, object, phone, text } from '../validation';
 import { AccountModule, AccountService } from './accounts';
 import { AuthRequest, IdentityService, isAdmin, Principal } from './identity';
 import { hashPassword } from './password';
+import { requestOrigin } from '../request-context';
 
 type Db = Prisma.TransactionClient;
 const pageSize = 50;
@@ -71,7 +72,7 @@ export class AccountAdministration {
     if (await db.region.count({ where: { id: { in: regionIds } } }) !== regionIds.length || regionIds.some(region => own && !own.has(region))) throw new NotFoundException();
     return { regionIds, branchIds: [] };
   }
-  private audit(tx: Db, user: Principal, action: string, id: string, detail: Prisma.InputJsonObject) { return tx.auditLog.create({ data: { actorId: user.id, action, entityKind: 'User', entityId: id, detailJson: detail } }); }
+  private audit(tx: Db, user: Principal, action: string, id: string, detail: Prisma.InputJsonObject) { return tx.auditLog.create({ data: { ...requestOrigin(), actorId: user.id, action, entityKind: 'User', entityId: id, detailJson: detail } }); }
 
   async create(user: Principal, key: unknown, body: unknown) {
     this.admin(user);

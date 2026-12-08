@@ -14,7 +14,7 @@ const off = ['FINANCE_SANDBOX_OUTGOING_ENABLED', 'DISPATCH_WORKER_ENABLED', 'LOG
 
 /** One nonce-owned schema, one API and real authenticated actors. Every state
  * below is reached through the public API; nothing is seeded behind it. */
-export async function openRecoveryLab({ vendors = 4, policy: overrides = {} } = {}) {
+export async function openRecoveryLab({ vendors = 4, policy: overrides = {}, http = false } = {}) {
   const names = [...on, ...off, 'DATABASE_URL', 'NODE_ENV', 'ROUTES_PROVIDER', 'FINANCE_SANDBOX_MOCK_HMAC_KEY'], saved = Object.fromEntries(names.map(k => [k, process.env[k]]));
   const lab = await openOwnedFinanceSchema({ allow: true, developmentUrl: saved.DATABASE_URL, testUrl: process.env.TEST_DATABASE_URL, environment: 'test' });
   const hmac = randomBytes(32).toString('hex');
@@ -50,6 +50,8 @@ export async function openRecoveryLab({ vendors = 4, policy: overrides = {} } = 
   }
   app = await NestFactory.create(AppModule, { logger: false });
   app.get(RoadRouting).provider = { matrix: async (points, vehicle) => { const seconds = points.map(a => points.map(b => a.lat === b.lat && a.lng === b.lng ? 0 : 60)); return { seconds, meters: seconds.map(r => r.map(n => n * 5)), provider: 'SYNTHETIC_RECOVERY_NOT_ROADS', profile: `test-${vehicle}`, isMock: true, obtainedAt: Date.now() }; } };
+  // `http: true` runs the production HTTP setup (request IDs, headers, trust proxy, the audit request context).
+  if (http) { const { configureHttp } = await import('../dist/http.js'), { JsonLogger } = await import('../dist/logger.js'); configureHttp(app, { clientOrigins: ['http://localhost:3000'], trustProxy: 'loopback', environment: 'test' }, new JsonLogger('error', () => {})); }
   await app.listen(0, '127.0.0.1'); base = await app.getUrl();
   for (const kind of ['BICYCLE', 'MOTORCYCLE', 'TUKTUK', 'CAR']) {
     await ok(admin, `/admin/regions/${region.id}/vehicles/${kind}/policy`, 'PUT', { expectedVersion: 0, maxOrders: 3, maxWeightGrams: 100000, maxVolumeCm3: 100000, cargoClasses: ['GENERAL'], incompatibleCargoPairs: [], maxCashPiasters: 10000000, maxDetourSeconds: 7200, maxDetourBps: 10000, maxReadyWaitSeconds: 300, maxDeliverySeconds: 14400, offerTtlSeconds: 300, groupSize: 2, quoteTtlSeconds: 300, locationMaxAgeSeconds: 300, routeMaxAgeSeconds: 300, reason: 'Synthetic recovery policy', ...overrides });
@@ -122,5 +124,5 @@ export async function openRecoveryLab({ vendors = 4, policy: overrides = {} } = 
   const act = (actor, audience, row, action, extra = {}, key) => api(actor, `/${audience}/${audience === 'admin' ? 'recovery/cases' : 'return-cases'}/${row.id}/events`, 'POST', { expectedVersion: row.version, action, confirm: true, ...extra }, key);
   const money = async () => JSON.stringify(await Promise.all([db.sandboxFundingTransfer.count(), db.sandboxFinancialJournal.count(), db.sandboxFinancialLine.count(), db.refundRecord.count(), db.merchantPayment.count(), db.riderLedgerEntry.count()]));
   const close = async () => { if (app) await app.close(); await db.$disconnect(); await lab.close(); for (const [k, v] of Object.entries(saved)) { if (v === undefined) delete process.env[k]; else process.env[k] = v; } };
-  return { lab, db, app, api, ok, user, signIn, revoke, region, admin, support, products, branches, merchants, merchantOf, rider, order, advance, assign, fund, pay, collect, deliver, cancel, process: process_, act, money, close };
+  return { lab, db, app, api, ok, tokenOf: row => tokens.get(row.id), user, signIn, revoke, region, admin, support, products, branches, merchants, merchantOf, rider, order, advance, assign, fund, pay, collect, deliver, cancel, process: process_, act, money, close };
 }

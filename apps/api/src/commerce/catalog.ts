@@ -8,6 +8,7 @@ import { activeBranch, branchScope, customer, managedBranch, productSelect, show
 import { hoursInclude, withOpen } from './hours';
 import { productView } from './images';
 import { ratings } from '../reviews/reviews';
+import { requestOrigin } from '../request-context';
 
 /** Far above any real shelf, and far below the column limit that a returned quantity could overflow. */
 const stock = (value: unknown) => { const count = integer(value, 'stockQuantity'); if (count > 1_000_000) throw new BadRequestException('Invalid stockQuantity'); return count; };
@@ -45,7 +46,7 @@ export class CatalogService {
     return this.mutations.run(user, key, `product:create:${branchId}`, body, async tx => {
       await managedBranch(tx, user, branchId);
       const product = await tx.product.create({ data: { ...data, branchId }, select: productSelect });
-      await tx.auditLog.create({ data: { actorId: user.id, action: 'PRODUCT_CREATED', entityKind: 'Product', entityId: product.id, detailJson: { reason } } });
+      await tx.auditLog.create({ data: { ...requestOrigin(), actorId: user.id, action: 'PRODUCT_CREATED', entityKind: 'Product', entityId: product.id, detailJson: { reason } } });
       return productView(product);
     });
   }
@@ -77,7 +78,7 @@ export class CatalogService {
       await managedBranch(tx, user, product.branchId);
       const changed = await tx.product.updateMany({ where: { id, branch: branchScope(user), version: expectedVersion }, data });
       if (changed.count !== 1) throw new ConflictException('Product changed; reload before editing');
-      await tx.auditLog.create({ data: { actorId: user.id, action: 'PRODUCT_UPDATED', entityKind: 'Product', entityId: id, detailJson: { reason, expectedVersion } } });
+      await tx.auditLog.create({ data: { ...requestOrigin(), actorId: user.id, action: 'PRODUCT_UPDATED', entityKind: 'Product', entityId: id, detailJson: { reason, expectedVersion } } });
       return productView(await tx.product.findUniqueOrThrow({ where: { id }, select: productSelect }));
     });
   }

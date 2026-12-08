@@ -5,6 +5,7 @@ import { AuthRequest, Principal } from '../identity/identity';
 import { regionAdmin } from '../logistics/controls';
 import { object } from '../validation';
 import { actions as staffActions, boundary, subjectSql } from './overview';
+import { requestOrigin } from '../request-context';
 
 const pageSize = 50;
 /** Events whose free text is written by staff. Everything else is returned without any detail text. */
@@ -45,7 +46,7 @@ export class AuditExplorerService {
       ? await this.db.$queryRaw<Item[]>`${subjectSql(regions, true)} SELECT ${columns} FROM subject s JOIN "AuditLog" a ON a."entityKind"=s.kind AND a."entityId"=s.id LEFT JOIN "User" u ON u.id=a."actorId" ${where} ${tail}`
       : await this.db.$queryRaw<Item[]>`SELECT ${columns} FROM "AuditLog" a LEFT JOIN "User" u ON u.id=a."actorId" ${where} ${tail}`;
     // Reading the log is itself recorded, after a successful read. A single-region read is visible to that region's admins.
-    await this.db.auditLog.create({ data: { actorId: user.id, action: 'AUDIT_LOG_VIEWED', entityKind: regionId ? 'Region' : 'AuditLog', entityId: regionId ?? 'all', detailJson: { regionId, action, actorId, entity, older: before !== null } } });
+    await this.db.auditLog.create({ data: { ...requestOrigin(), actorId: user.id, action: 'AUDIT_LOG_VIEWED', entityKind: regionId ? 'Region' : 'AuditLog', entityId: regionId ?? 'all', detailJson: { regionId, action, actorId, entity, older: before !== null } } });
     const items = rows.slice(0, pageSize), last = items[items.length - 1];
     return { items, nextBefore: rows.length > pageSize ? `${last.createdAt.valueOf()}_${last.id}` : null, actions: explorerActions, entities: explorerEntities };
   }

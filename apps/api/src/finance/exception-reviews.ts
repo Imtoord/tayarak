@@ -6,6 +6,7 @@ import { Mutations } from '../management/mutations';
 import { integer, object, text } from '../validation';
 import { assertSandboxFinance } from './gate';
 import { authorizeInstructionIntent } from './instruction-scope';
+import { requestOrigin } from '../request-context';
 
 const select={version:true,state:true,reason:true,createdAt:true} satisfies Prisma.SandboxFinanceReviewEventSelect;
 @Injectable()
@@ -46,7 +47,7 @@ export class FinanceExceptionReviews {
    }
    if(await tx.sandboxFinanceReviewEvent.count({where:{intentId:id,actorId:user.id,createdAt:{gt:new Date(Date.now()-3600000)}}})>=20)throw new HttpException('Finance review rate limit for this arrangement',429);
    const row=await tx.sandboxFinanceReviewEvent.create({data:{intentId:id,version:version+1,state,reason,actorId:user.id},select});
-   await tx.auditLog.create({data:{actorId:user.id,action:'SANDBOX_FINANCE_EXCEPTION_REVIEWED',entityKind:'SandboxFundingIntent',entityId:id}});
+   await tx.auditLog.create({data:{...requestOrigin(),actorId:user.id,action:'SANDBOX_FINANCE_EXCEPTION_REVIEWED',entityKind:'SandboxFundingIntent',entityId:id}});
    return {id,...row,isSandbox:true,financialEffect:false,holdReleased:false};
   }).catch(e=>{if(e instanceof Prisma.PrismaClientKnownRequestError&&(e.code==='P2004'||e.code==='P2010'&&e.meta?.code==='P0001'))throw new ConflictException('Financial exception or review authority changed; refresh');throw e;});
   await authorizeInstructionIntent(this.db,user,id);return result;

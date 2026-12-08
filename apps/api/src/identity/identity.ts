@@ -7,6 +7,7 @@ import { hashPassword, hashToken, verifyPassword } from './password';
 import { ticket } from './secrets';
 import { staffMfaRequired } from '../config';
 import { object, password, phone } from '../validation';
+import { requestOrigin } from '../request-context';
 
 const PUBLIC = 'tayarak:public', FIRST_STEP = 'tayarak:first-step';
 export const Public = () => SetMetadata(PUBLIC, true);
@@ -112,7 +113,7 @@ export class IdentityService {
     // The oldest sessions beyond the newest few end, so a lost or forgotten device does not stay signed in for ever.
     const kept = await tx.authSession.findMany({ where: { userId: user.id }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: sessionsPerUser, select: { id: true } });
     await tx.authSession.deleteMany({ where: { userId: user.id, id: { notIn: kept.map(row => row.id) } } });
-    await tx.auditLog.create({ data: { actorId: user.id, action, entityKind: 'User', entityId: user.id } });
+    await tx.auditLog.create({ data: { ...requestOrigin(), actorId: user.id, action, entityKind: 'User', entityId: user.id } });
     return { accessToken: token, tokenType: 'Bearer', expiresAt, ...(refresh ? { refreshToken: refresh, refreshExpiresAt } : {}), ...(mfaRequired(user.role) && !mfa ? { mfaEnrollmentRequired: true } : {}) };
   }
 
@@ -130,7 +131,7 @@ export class IdentityService {
       const reused = await tx.authSession.findUnique({ where: { previousRefreshHash: hash }, select: { id: true, userId: true } });
       if (reused) {
         await tx.authSession.delete({ where: { id: reused.id } });
-        await tx.auditLog.create({ data: { actorId: reused.userId, action: 'AUTH_REFRESH_REUSED', entityKind: 'User', entityId: reused.userId } });
+        await tx.auditLog.create({ data: { ...requestOrigin(), actorId: reused.userId, action: 'AUTH_REFRESH_REUSED', entityKind: 'User', entityId: reused.userId } });
         return null;
       }
       const session = await tx.authSession.findUnique({ where: { refreshHash: hash }, include: { user: { select: { role: true, isActive: true } } } });
@@ -161,7 +162,7 @@ export class IdentityService {
   async logout(request: AuthRequest): Promise<void> {
     await this.db.$transaction(async tx => {
       await tx.authSession.deleteMany({ where: { id: request.sessionId, userId: request.principal.id } });
-      await tx.auditLog.create({ data: { actorId: request.principal.id, action: 'AUTH_LOGOUT', entityKind: 'User', entityId: request.principal.id } });
+      await tx.auditLog.create({ data: { ...requestOrigin(), actorId: request.principal.id, action: 'AUTH_LOGOUT', entityKind: 'User', entityId: request.principal.id } });
     });
   }
 }

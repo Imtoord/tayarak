@@ -20,6 +20,7 @@ import { promotionsApproved } from '../promotions/gate';
 import { assertNoPendingSubstitution, closeOpenSubstitutions } from './substitution-rules';
 import { substitutionPreference } from './substitutions';
 import { assertSlotOffered, requireRules, scheduledInput, shiftedFromQuote, takeSlot } from './scheduled';
+import { requestOrigin } from '../request-context';
 
 const orderView = { id: true, status: true, version: true, isSandbox: true, regionId: true, currency: true, productsTotalPiasters: true, substitutionPreference: true, scheduledFor: true, dispatchAt: true,
   vendorOrders: { select: { id: true, branchId: true, status: true, version: true, itemTotalPiasters: true,
@@ -144,7 +145,7 @@ export class OrdersService {
         const intent = await tx.sandboxFundingIntent.create({ data: { vendorOrderId: vendor.id, orderVersion: order.version, expectedPiasters: vendor.itemTotalPiasters,
           mode: choice.mode, createdById: user.id, consent: { create: { customerId: user.id, merchantBranchId: vendor.branchId, rail: choice.rail, termsVersion: fundingTermsVersion } } },
           select: { id: true, consent: { select: { acceptedAt: true } } } });
-        await tx.auditLog.create({ data: { actorId: user.id, action: 'SANDBOX_FUNDING_CONSENT_RECORDED', entityKind: 'SandboxFundingIntent', entityId: intent.id,
+        await tx.auditLog.create({ data: { ...requestOrigin(), actorId: user.id, action: 'SANDBOX_FUNDING_CONSENT_RECORDED', entityKind: 'SandboxFundingIntent', entityId: intent.id,
           detailJson: { mode: choice.mode, rail: choice.rail, termsVersion: fundingTermsVersion, expectedPiasters: vendor.itemTotalPiasters, orderVersion: order.version, quoteId: bound!.quote.id, reviewVersion: checkoutReviewVersion } } });
         fundingConsents.push({ intentId: intent.id, vendorOrderId: vendor.id, branchId: vendor.branchId, mode: choice.mode, rail: choice.rail, goodsPiasters: vendor.itemTotalPiasters, acceptedAt: intent.consent!.acceptedAt });
       }
@@ -156,7 +157,7 @@ export class OrdersService {
       await tx.cartItem.deleteMany({ where: { cartId: cart.id } });
       const consumed = await tx.cart.updateMany({ where: { id: cart.id, version: cartVersion }, data: { version: { increment: 1 } } });
       if (consumed.count !== 1) throw new ConflictException('Cart already consumed');
-      await tx.auditLog.create({ data: { actorId: user.id, action: live ? 'LIVE_ORDER_CREATED' : 'SANDBOX_ORDER_CREATED', entityKind: 'Order', entityId: order.id, detailJson: { cartId: cart.id, cartVersion, productsTotalPiasters: total, ...(claim ? { promotionCode: claim.promotion.code, discountPiasters: discount } : {}), ...(scheduledFor ? { scheduledFor: scheduledFor.toISOString(), stockHeld: reserveNow } : {}) } } });
+      await tx.auditLog.create({ data: { ...requestOrigin(), actorId: user.id, action: live ? 'LIVE_ORDER_CREATED' : 'SANDBOX_ORDER_CREATED', entityKind: 'Order', entityId: order.id, detailJson: { cartId: cart.id, cartVersion, productsTotalPiasters: total, ...(claim ? { promotionCode: claim.promotion.code, discountPiasters: discount } : {}), ...(scheduledFor ? { scheduledFor: scheduledFor.toISOString(), stockHeld: reserveNow } : {}) } } });
       await emitOrderNotice(tx, order.id, 'ORDER_CREATED', `created:${order.id}`);
       return { ...order, deliveryQuote: funded ? { id: bound!.quote.id, vehicleType: bound!.quote.vehicleType, currency: 'EGP', productsTotalPiasters: total, deliveryFeePiasters: bound!.quote.feePiasters, grandTotalPiasters: grandTotal } : null,
         ...(live ? { paymentMethod: 'CASH_ON_DELIVERY', grandTotalPiasters: grandTotal, deliveryFeePiasters: bound!.quote.feePiasters } : {}),
@@ -193,7 +194,7 @@ export class OrdersService {
       await tx.order.update({ where: { id }, data: { status, version: { increment: 1 } } });
       await freezeForCancellation(tx,id,user.id);
       await emitOrderNotice(tx, id, 'ORDER_CANCELLATION', `cancellation:${request.id}`);
-      await tx.auditLog.create({ data: { actorId: user.id, action: 'ORDER_CANCELLATION_REQUESTED', entityKind: 'Order', entityId: id, detailJson: { requestId: request.id, statusBefore: order.status } } });
+      await tx.auditLog.create({ data: { ...requestOrigin(), actorId: user.id, action: 'ORDER_CANCELLATION_REQUESTED', entityKind: 'Order', entityId: id, detailJson: { requestId: request.id, statusBefore: order.status } } });
       return request;
     });
   }
@@ -253,7 +254,7 @@ export class OrdersService {
       const unaccepted = await tx.vendorOrder.count({ where: { orderId: parent.id, status: { notIn: ['ACCEPTED', 'PREPARING', 'READY'] } } });
       await tx.order.update({ where: { id: parent.id }, data: { ...(parent.status === 'PENDING_CONFIRMATION' && unaccepted === 0 ? { status: 'CONFIRMED' } : {}), version: { increment: 1 } } });
       await emitOrderNotice(tx, parent.id, target === 'READY' ? 'VENDOR_READY' : 'VENDOR_STATUS', `vendor:${id}:${expectedVersion + 1}`, id);
-      await tx.auditLog.create({ data: { actorId: user.id, action: 'VENDOR_ORDER_TRANSITIONED', entityKind: 'VendorOrder', entityId: id, detailJson: { from: child.status, to: target, reason } } });
+      await tx.auditLog.create({ data: { ...requestOrigin(), actorId: user.id, action: 'VENDOR_ORDER_TRANSITIONED', entityKind: 'VendorOrder', entityId: id, detailJson: { from: child.status, to: target, reason } } });
       return tx.vendorOrder.findUniqueOrThrow({ where: { id }, select: { id: true, branchId: true, status: true, version: true } });
     });
     await this.preparationScope(this.db, user, accessible);
@@ -290,7 +291,7 @@ export async function refuseVendorOrder(tx: Prisma.TransactionClient, user: Prin
   if (!left) await closeLiveOrder(tx, orderId, 'CANCELLED');
   else await tx.order.update({ where: { id: orderId }, data: { version: { increment: 1 } } });
   await emitOrderNotice(tx, orderId, 'VENDOR_STATUS', `vendor:${vendorOrderId}:refused`, vendorOrderId);
-  await tx.auditLog.create({ data: { actorId: user.id, action: 'LIVE_VENDOR_ORDER_REFUSED', entityKind: 'VendorOrder', entityId: vendorOrderId, detailJson: { reason, restockedItems: child.items.length, orderClosed: !left } } });
+  await tx.auditLog.create({ data: { ...requestOrigin(), actorId: user.id, action: 'LIVE_VENDOR_ORDER_REFUSED', entityKind: 'VendorOrder', entityId: vendorOrderId, detailJson: { reason, restockedItems: child.items.length, orderClosed: !left } } });
 }
 
 /** Ends a real order's dispatch: the assignment stops, its stops leave the Rider's route, and the job is closed. */
