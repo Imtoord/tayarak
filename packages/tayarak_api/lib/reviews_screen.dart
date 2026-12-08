@@ -53,7 +53,7 @@ class StarRating extends StatelessWidget {
   );
 }
 
-/// "★ ٤٫٥ • ١٢ تقييم" for a shop row. Nothing at all while nobody has rated.
+/// "★ 4.5 • 12 تقييم" for a shop row. Nothing at all while nobody has rated.
 class RatingLine extends StatelessWidget {
   const RatingLine(this.rating, {super.key});
   final RatingSummary? rating;

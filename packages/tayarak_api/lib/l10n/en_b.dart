@@ -228,6 +228,9 @@ const enB = <String, String>{
   'مستني المحل': 'Waiting for the shop',
   'المحل قبل': 'Shop accepted',
   'بيتجهز': 'Preparing',
+  // The arrow points from the old product to its substitute in the reading direction.
+  '{old} ← {new}': '{old} → {new}',
+  '{name}: ناقص {qty}': '{name}: {qty} missing',
   'جاهز': 'Ready',
   'استلمته': 'Picked up',
   'هيرجع للمحل': 'Returning to the shop',

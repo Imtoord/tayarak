@@ -255,7 +255,7 @@ void main() {
       });
       await t.pumpWidget(shell(RiderDeliveryHistoryScreen(api: api)));
       await t.pumpAndSettle();
-      expect(find.text('المعروض: ٢٠'), findsOneWidget);
+      expect(find.text('المعروض: 20'), findsOneWidget);
       await t.scrollUntilVisible(find.text('أقدم'), 500);
       await t.tap(find.text('أقدم'));
       await t.pumpAndSettle();
@@ -265,11 +265,11 @@ void main() {
         find.byKey(const ValueKey('delivery-loaded-count')),
         -500,
       );
-      expect(find.text('المعروض: ٣٠'), findsOneWidget);
+      expect(find.text('المعروض: 30'), findsOneWidget);
       await api.logout();
       await t.pump(const Duration(milliseconds: 1100));
       await t.pumpAndSettle();
-      expect(find.text('المعروض: ٣٠'), findsNothing);
+      expect(find.text('المعروض: 30'), findsNothing);
       expect(find.text('ارجع وسجّل دخولك بحساب المندوب.'), findsOneWidget);
       expect(t.takeException(), null);
       await disposePage(t);
@@ -293,10 +293,10 @@ void main() {
       );
       await t.pumpWidget(shell(RiderDeliveryHistoryScreen(api: a)));
       await t.pumpAndSettle();
-      expect(find.text('المعروض: ١'), findsOneWidget);
+      expect(find.text('المعروض: 1'), findsOneWidget);
       await t.pumpWidget(shell(RiderDeliveryHistoryScreen(api: b)));
       await t.pumpAndSettle();
-      expect(find.text('المعروض: ١'), findsNothing);
+      expect(find.text('المعروض: 1'), findsNothing);
       expect(find.text('ارجع وسجّل دخولك بحساب المندوب.'), findsOneWidget);
       expect(t.takeException(), null);
       await disposePage(t);

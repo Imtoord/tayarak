@@ -5,7 +5,7 @@ import 'package:tayarak_api/l10n.dart';
 import 'package:tayarak_api/tayarak_api.dart';
 import 'package:tayarak_api/ui.dart';
 
-String _deliveryNumber(int value) => arabicDigits('$value');
+String _deliveryNumber(int value) => '$value';
 
 const _deliveryRed = Color(0xFFE60012), _deliveryInk = Color(0xFF2B2038);
 Map<String, String> get _deliveryHoldLabels => {
