@@ -71,7 +71,10 @@ class CustodyHistoryEvent {
     version = integer(v['version']);
     kind = text(v['kind']);
     occurredAt = _custodyTime(v['occurredAt']);
-    occurredAtCairo = _custodyLabel(v['occurredAtCairo']);
+    occurredAtCairo = serverMoment(
+      v['occurredAt'],
+      _custodyLabel(v['occurredAtCairo']),
+    );
     authoredByMe = _custodyBool(v['authoredByMe']);
     if (version != expectedVersion ||
         kind != (version == 1 ? 'MERCHANT_DECLARED' : 'RIDER_ACKNOWLEDGED')) {
@@ -98,7 +101,10 @@ class CustodyHistory {
     vendorOrderId = _custodyId(v['vendorOrderId'], 64);
     orderId = _custodyId(v['orderId'], 64);
     snapshotAt = _custodyTime(v['snapshotAt']);
-    snapshotAtCairo = _custodyLabel(v['snapshotAtCairo']);
+    snapshotAtCairo = serverMoment(
+      v['snapshotAt'],
+      _custodyLabel(v['snapshotAtCairo']),
+    );
     final c = jsonObject(v['custody']), ops = jsonObject(v['operations']);
     version = integer(c['version']);
     phase = text(c['phase']);
@@ -279,7 +285,10 @@ class CustodyWriteReceipt {
     kind = text(v['kind']);
     version = integer(v['version']);
     occurredAt = _custodyTime(v['occurredAt']);
-    occurredAtCairo = _custodyLabel(v['occurredAtCairo']);
+    occurredAtCairo = serverMoment(
+      v['occurredAt'],
+      _custodyLabel(v['occurredAtCairo']),
+    );
     if (v['protocolVersion'] != 1 ||
         kind != 'RIDER_ACKNOWLEDGED' ||
         version != 2 ||

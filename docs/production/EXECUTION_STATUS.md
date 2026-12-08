@@ -6,6 +6,25 @@ The status words are the ones in FEATURE_MATRIX.md:
 - "locally verified" is never "CI verified";
 - nothing is production ready or deployed.
 
+## 2026-12-08 — UI review, third slice: times from the server (V4 phase 8, UI-07), branch `claude/v4-ui-dates`
+
+**Before this:** #149 was merged after its full local CI; `main` = aad4c1b.
+
+**Found:** the problem is wider than recorded in #149.
+- `custodyCairo()` and three inline formatters in the API write every `…AtCairo` label with `ar-EG`. That covers returns, settlements, custody, delivery history, receipts, chat and funding claims.
+- The apps showed those labels as they came. They were Arabic with Arabic-Indic digits, also in English.
+
+**Fix, in the apps only:**
+- `serverMoment(raw, label)` writes the instant that comes with each label (`occurredAt`, `createdAt`, …) with the app's own `cairoMoment()`.
+- It keeps the server's label only when there is no readable instant. That changes 15 call sites.
+- The API is unchanged, so the Arabic-only portal, which shows the same labels, is unchanged too.
+
+**Checks that ran:**
+- Flutter format and analyze: clean.
+- Tests: tayarak_api 211/211, customer 91/91, rider 32/32.
+- Repo checks: PASS.
+- Full local CI: see the PR.
+
 ## 2026-12-08 — UI review, second slice (V4 phase 8), branch `claude/v4-ui-review-2`
 
 **Before this:** #148 (first slice) was merged after its full local CI; `main` = e2a772e.

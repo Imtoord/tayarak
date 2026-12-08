@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 
 import 'basemap.dart' show configuredApiBase;
 import 'l10n.dart';
+import 'ui.dart' show serverMoment;
 
 part 'accounts.dart';
 part 'customer_quote.dart';
@@ -509,7 +510,10 @@ class BeneficiaryAttempt {
       beneficiaryLabel: _receiptLabel(value['beneficiaryLabel']),
       merchantLabel: _receiptLabel(value['merchantLabel']),
       state: text(value['state']),
-      createdAtCairo: _receiptLabel(value['createdAtCairo']),
+      createdAtCairo: serverMoment(
+        value['createdAt'],
+        _receiptLabel(value['createdAtCairo']),
+      ),
       createdAt: _receiptTime(value['createdAt']),
       piasters: money,
       version: version,
@@ -519,7 +523,10 @@ class BeneficiaryAttempt {
           ? _receiptTime(value['acknowledgedAt'])
           : null,
       acknowledgedAtCairo: acknowledged
-          ? _receiptLabel(value['acknowledgedAtCairo'])
+          ? serverMoment(
+              value['acknowledgedAt'],
+              _receiptLabel(value['acknowledgedAtCairo']),
+            )
           : null,
     );
   }
@@ -1097,7 +1104,10 @@ class TayarakApi {
       throw ApiException(502, tr('رد الاستلام غير مؤكد.'));
     }
     _receiptTime(result['acknowledgedAt']);
-    _receiptLabel(result['acknowledgedAtCairo']);
+    serverMoment(
+      result['acknowledgedAt'],
+      _receiptLabel(result['acknowledgedAtCairo']),
+    );
   }
 
   Future<Json> riderFunding({String? before}) async => jsonObject(
