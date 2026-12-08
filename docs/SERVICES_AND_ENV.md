@@ -118,6 +118,7 @@ Fixed when the app is built, and readable by anyone who has the app.
 | `ALLOW_OPEN_IN_MAPS` | `apps/rider/lib/connected_rider.dart` | **no** | Dart define: shows "open in maps" for the Rider's next stop. |
 | `API_BASE_URL` | `packages/tayarak_api/lib/basemap.dart` | **no** | Dart define: the API the apps talk to (default `http://127.0.0.1:3001/api/`). |
 | `APP_VERSION` | `apps/customer/lib/main.dart`, `apps/rider/lib/main.dart` | **no** | Dart define: the version shown in the apps and sent with crash reports. |
+| `CAPTURE_DIR` | `apps/customer/test/tour.dart`, `apps/rider/test/tour.dart` | **no** | Test define only: the screen tour writes one picture per screen into this folder (UI_SCREEN_INVENTORY.md). Never in an app build. |
 | `CRASH_REPORTS` | `packages/tayarak_api/lib/crash_reports.dart` | **no** | Dart define: `true` sends scrubbed crash reports to the API (`/api/client-errors`). |
 | `LEGAL_BASE_URL` | `apps/customer/lib/legal_links.dart`, `apps/rider/lib/legal_links.dart` | **no** | Dart define: where the terms and privacy pages are opened from. |
 | `MAP_PROVIDER` | `packages/tayarak_api/lib/basemap.dart` | **no** | Dart define: `protomaps` draws the Protomaps basemap through the API (MAPS.md). |
