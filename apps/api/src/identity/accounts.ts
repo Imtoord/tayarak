@@ -223,6 +223,7 @@ export class AccountService {
         }
       }
       await tx.authSession.deleteMany({ where: { userId: user.id } });
+      await tx.deviceToken.deleteMany({ where: { userId: user.id } });
       await tx.identityChallenge.deleteMany({ where: { OR: [{ userId: user.id }, { phone: user.phone }] } });
       await tx.customerAddress.deleteMany({ where: { customerId: user.id } });
       await tx.favorite.deleteMany({ where: { customerId: user.id } });

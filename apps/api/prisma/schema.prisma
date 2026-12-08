@@ -269,6 +269,7 @@ model User {
   updatedAt DateTime @updatedAt @db.Timestamptz(3)
   liveReturnsAsCustomer LiveReturnCase[] @relation("LiveReturnCustomer")
   liveReturnEvents LiveReturnEvent[] @relation("LiveReturnActor")
+  devices DeviceToken[]
   @@index([role, id])
 }
 
@@ -1123,6 +1124,8 @@ model ChatNotice {
   kind String @default("CHAT_MESSAGE")
   deliveredAt DateTime? @db.Timestamptz(3)
   readAt DateTime? @db.Timestamptz(3)
+  /// When the push worker handled it (sent, or nobody had a device). Null: not yet. Sandbox notices are never pushed.
+  pushedAt DateTime? @db.Timestamptz(3)
   createdAt DateTime @default(now()) @db.Timestamptz(3)
   @@unique([recipientId, messageId])
   @@index([recipientId, createdAt, id])
@@ -2353,5 +2356,18 @@ model LiveReturnEvent {
   actorRole String
   occurredAt DateTime @default(now()) @db.Timestamptz(3)
   @@unique([caseId, version])
+}
+
+/// A phone that may receive push notifications (D9). One token belongs to one signed-in user at a time.
+model DeviceToken {
+  id String @id @default(cuid())
+  userId String
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  token String @unique
+  platform String
+  appVersion String?
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  lastSeenAt DateTime @default(now()) @db.Timestamptz(3)
+  @@index([userId, lastSeenAt])
 }
 

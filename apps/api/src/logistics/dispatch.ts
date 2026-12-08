@@ -11,6 +11,7 @@ import { emitDispatchNotices } from './dispatch-notices';
 import { emitOrderNotice } from '../commerce/order-notices';
 import { riderReservedCash, sandboxRiderGoodsPaid } from '../finance/rider-cash';
 import { commissionDue } from '../cod/commission-due';
+import { sendPendingPushes } from '../notifications/push';
 import { errorSummary } from '../logger';
 import { activateScheduledOrders } from '../commerce/scheduled';
 import { sweepReferrals } from '../referrals/engine';
@@ -59,6 +60,8 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
       await this.tickSystem(undefined, true);
       // Referral decisions and reversals that a failure or a crash left behind (each in its own transaction; never throws).
       await sweepReferrals(this.db).catch(error => this.logger.warn({ event: 'referral.sweep.failed', ...errorSummary(error) }));
+      // Push for real-order notices (D9); off unless PUSH_PROVIDER is set. Never throws.
+      await sendPendingPushes(this.db);
       return true;
     }, { maxWait: 5000, timeout: 55_000 });
   }

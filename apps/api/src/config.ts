@@ -8,6 +8,7 @@ import { mapTileProblems } from './maps/map-config';
 import { reviewWindowProblems } from './reviews/review-config';
 import { liveReturnProblems } from './cod/live-return-config';
 import { commissionDueProblems } from './cod/commission-due';
+import { pushProblems } from './notifications/push-config';
 import { promotionsProblems } from './promotions/gate';
 import { scheduledProblems } from './commerce/scheduled-config';
 import { referralProblems } from './referrals/gate';
@@ -150,6 +151,7 @@ export function loadConfig(env: Env = process.env): ApiConfig {
   problems.push(...reviewWindowProblems(env));
   problems.push(...liveReturnProblems(env));
   problems.push(...commissionDueProblems(env));
+  problems.push(...pushProblems(env));
   problems.push(...promotionsProblems(env));
   problems.push(...scheduledProblems(env));
   problems.push(...referralProblems(env));
