@@ -7,7 +7,7 @@ Phase F0, 5 December 2026. This is a design, not an approval. **No server, domai
 | Item | State | Evidence |
 |---|---|---|
 | Dockerfiles, `.dockerignore` | `apps/api/Dockerfile` (targets `runtime` and `migrate`), `apps/admin/Dockerfile` (Next standalone), root `.dockerignore`. Built, started and scanned by `.github/workflows/images.yml`; nothing is pushed or deployed | F7a |
-| Compose stack and proxy | `deploy/compose.prod.yml`, `deploy/Caddyfile`, `deploy/db/setup.sh`, `deploy/.env.prod.example`. Rehearsed in CI with HTTPS from Caddy's local CA; nothing is deployed | F7b |
+| Compose stack and proxy | `deploy/compose.prod.yml`, `deploy/Caddyfile`, `deploy/db/setup.sh`, `deploy/.env.prod.example`. Written to be rehearsed by `.github/workflows/images.yml` with HTTPS from Caddy's local CA, but that workflow has never run (GitHub billing) and Docker is not installed on the development PC, so **the stack has never been started anywhere**; nothing is deployed | F7b |
 | `docker-compose.yml` | Local development only: PostgreSQL 16 and Redis 7 on 127.0.0.1; Redis unused | `docker-compose.yml`, grep of `apps/api/src` |
 | API process | `node dist/main.js`, binds `API_HOST` (default 127.0.0.1) and `API_PORT` (3001) | `apps/api/package.json`, `main.ts:20-21` |
 | Portal process | `next start --hostname 127.0.0.1 --port 3000`; no `output: 'standalone'` | `apps/admin/package.json:7-8`, `next.config.mjs` |
