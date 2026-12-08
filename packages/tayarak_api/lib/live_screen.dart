@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'chat_screen.dart';
 import 'live_return_screen.dart';
+import 'support_screen.dart';
 import 'substitutions_screen.dart';
 import 'slot_picker.dart';
 import 'tayarak_api.dart';
@@ -248,6 +249,13 @@ class _RiderLiveScreenState extends State<RiderLiveScreen> with _LiveWork {
               channel: 'rider',
               title: tr('كلّم العميل'),
             ),
+          // The customer does not answer, the address is wrong, goods are damaged: support decides, never the app.
+          _supportLink(
+            context,
+            widget.api,
+            orderId: o.id,
+            title: tr('في مشكلة في التوصيل؟ بلّغ خدمة العملاء'),
+          ),
           if (o.readyToDeliver && o.status != 'CANCELLATION_REQUESTED') ...[
             const SizedBox(height: 8),
             Text(
@@ -583,6 +591,12 @@ class _CustomerLiveOrdersScreenState extends State<CustomerLiveOrdersScreen>
                   await load();
                 },
               ),
+            _supportLink(
+              context,
+              widget.api,
+              orderId: o.id,
+              title: tr('اسأل خدمة العملاء عن الطلب ده'),
+            ),
             if (o.chatAvailable && o.riderAssigned)
               _chatLink(
                 context,
@@ -872,6 +886,23 @@ Widget _chatLink(
         channel: channel,
         title: title,
       ),
+    ),
+  ),
+);
+
+/// A support request about one order (the support desk links it to the order for staff).
+Widget _supportLink(
+  BuildContext context,
+  TayarakApi api, {
+  required String orderId,
+  required String title,
+}) => LinkTile(
+  icon: Icons.support_agent,
+  title: title,
+  onTap: () => Navigator.push<void>(
+    context,
+    MaterialPageRoute(
+      builder: (_) => SupportRequestScreen(api: api, orderId: orderId),
     ),
   ),
 );

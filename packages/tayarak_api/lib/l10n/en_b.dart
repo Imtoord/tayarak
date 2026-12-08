@@ -264,6 +264,9 @@ const enB = <String, String>{
   'سلّمت وحصّلت الفلوس': 'Delivered and collected the money',
   'الطلبات الحقيقية': 'Real orders',
   'كلّم العميل': 'Message the customer',
+  'في مشكلة في التوصيل؟ بلّغ خدمة العملاء':
+      'A problem with this delivery? Tell customer support',
+  'اسأل خدمة العملاء عن الطلب ده': 'Ask customer support about this order',
   'رجّع منتجات': 'Return products',
   'تالف': 'Damaged',
   'منتهي الصلاحية': 'Expired',
