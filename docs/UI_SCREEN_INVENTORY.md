@@ -76,6 +76,9 @@ The shared screens are checked in `packages/tayarak_api/test/tour_test.dart` (sl
 | shared-rider-live | Rider | [ar](captures/ui-review/shared-rider-live-ar.jpg) | [en](captures/ui-review/shared-rider-live-en.jpg) |
 | shared-rider-performance | Rider | [ar](captures/ui-review/shared-rider-performance-ar.jpg) | [en](captures/ui-review/shared-rider-performance-en.jpg) |
 | shared-rider-returns | Rider | [ar](captures/ui-review/shared-rider-returns-ar.jpg) | [en](captures/ui-review/shared-rider-returns-en.jpg) |
+| shared-shop-reviews | Customer | [ar](captures/ui-review/shared-shop-reviews-ar.jpg) | [en](captures/ui-review/shared-shop-reviews-en.jpg) |
+| shared-notifications | Customer, Rider | [ar](captures/ui-review/shared-notifications-ar.jpg) | [en](captures/ui-review/shared-notifications-en.jpg) |
+| shared-rider-settlements | Rider | [ar](captures/ui-review/shared-rider-settlements-ar.jpg) | [en](captures/ui-review/shared-rider-settlements-en.jpg) |
 
 ## Problems found and fixed in this slice
 
@@ -88,6 +91,7 @@ The shared screens are checked in `packages/tayarak_api/test/tour_test.dart` (sl
 | UI-05 | Rider performance, ratings, delivery counts | Arabic-Indic digits (١٢, ٩٠٪, ٤٫٥) on the same screens as Western-digit dates and amounts ("من 4 يناير 2026" beside "١٢") | One numeral system in the apps: Western digits, as every amount, date and time already used. `arabicDigits()` removed. Typing Arabic-Indic digits in phone and amount fields is still accepted | `rider_performance_test.dart`, `reviews_test.dart`, `delivery_screen_test.dart` |
 | UI-06 | Customer live order, a decided substitution | The text "ناقص" was written in the code without `tr()`, so it appeared in Arabic in the English app. The arrow "←" pointed backwards in English | `tr('{name}: ناقص {qty}')`, which reads "Bread: 2 missing" in English; the arrow is → in English. The shop and product names are isolated | `l10n_b_screens_test.dart` |
 | UI-07 | Every time the API sends ready-written, in both apps: returns, settlements, custody, receipts, delivery history, chat, funding claims | These labels are written by the server with `ar-EG`, in Arabic with Arabic-Indic digits, so they stayed Arabic in the English app. They also did not match the app's own times (`cairoMoment`) | New `serverMoment()` in `ui.dart`: the app writes the instant the API sends with each label (`occurredAt`, `createdAt`, …) in its own language and digits; the server's label is used only when no instant is readable. The API and the Arabic-only portal are unchanged | `l10n_b_screens_test.dart` (15 call sites) |
+| UI-08 | Shop reviews, every comment row | The read-only stars took 48 × 48 each, a tap target's size, so five stars beside the month overflowed by 19 px. The test font is as wide as large text on a phone | Shown stars are 26 px; stars that can be tapped (writing a review) stay 48 × 48 | `tour_test.dart` (`shared-shop-reviews`) |
 
 **Checked and found correct:**
 - "Hi" followed by an Arabic name in English.
@@ -109,7 +113,11 @@ The shared screens are checked in `packages/tayarak_api/test/tour_test.dart` (sl
 
 ## Not covered yet (next slices)
 
-- **Shared-package screens:** slice 2 added 8. Still outside the tour: shop reviews, settlements, notifications, chat, the Rider custody and funding screens, and the substitution and live checkout screens.
+- **Shared-package screens:** slice 2 added 8 and slice 4 added 3: shop reviews, notifications and Rider settlements. Still outside the tour: the following screens. Each has its own widget tests:
+  - chat;
+  - the Rider custody and funding screens;
+  - the substitution screens;
+  - the live checkout screen.
   - Each has its own widget tests, including English (`l10n_b_screens_test.dart`).
   - None is in the tour or has pictures yet.
 - **The portal (Next.js):** no browser screenshots in this slice. Its existing tests cover logic, not rendering.

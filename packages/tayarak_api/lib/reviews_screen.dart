@@ -35,14 +35,16 @@ class StarRating extends StatelessWidget {
             child: InkResponse(
               onTap: onChanged == null ? null : () => onChanged!(star),
               radius: 28,
+              // 48 × 48 only where a thumb taps it; shown stars stay small, so five fit beside a date on a narrow
+              // phone at large text.
               child: SizedBox(
-                width: 48,
-                height: 48,
+                width: onChanged == null ? 26 : 48,
+                height: onChanged == null ? 26 : 48,
                 child: Icon(
                   star <= value
                       ? Icons.star_rounded
                       : Icons.star_border_rounded,
-                  size: 34,
+                  size: onChanged == null ? 22 : 34,
                   color: star <= value ? const Color(0xFFB27A00) : tayarakMuted,
                 ),
               ),
