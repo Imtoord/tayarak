@@ -79,12 +79,13 @@ export const metricInfo = {
   platformCommissionAccrued: { label: 'عمولة مستحقة للمنصة', definition: 'العمولة المستحقة للمنصة على الطلبات اللي اتسلمت في الفترة. دي مستحقة مش اتحصّلت.' },
   commissionCollected: { label: 'عمولة اتحصّلت', definition: 'العمولة اللي المندوبين دفعوها واتأكدت من موظف في الفترة. اللي لسه مستني تأكيد أو متنازع عليه مش محسوب.' },
   activeCustomers: { label: 'عملاء نشطين', definition: 'عدد العملاء المختلفين اللي عملوا طلب حقيقي في الفترة.' },
+  returningCustomers: { label: 'عملاء رجعوا تاني', definition: 'عملاء طلبوا في الفترة دي وكانوا طلبوا كمان في الفترة اللي قبلها.' },
   activeMerchants: { label: 'فروع نشطة', definition: 'عدد الفروع المختلفة اللي جالها طلب حقيقي في الفترة.' },
   cancellationReasons: { label: 'أسباب الإلغاء', definition: 'أسباب الإلغاء بتتكتب بنص حر ومفيش تصنيفات، فمش ممكن نحسب توزيع صح.' },
 };
 export const metricOrder = Object.keys(metricInfo);
 export const unavailableReasons = { NO_ORDERS_IN_PERIOD: 'مفيش طلبات في الفترة دي', FREE_TEXT_ONLY: 'الأسباب بتتكتب بنص حر ومفيش تصنيفات' };
-const units = { ordersPlaced: 'count', ordersDelivered: 'count', ordersCancelled: 'count', averageOrderValue: 'piasters', grossMerchandiseValue: 'piasters', deliveryFees: 'piasters', platformCommissionAccrued: 'piasters', commissionCollected: 'piasters', activeCustomers: 'count', activeMerchants: 'count', cancellationReasons: 'count' };
+const units = { ordersPlaced: 'count', ordersDelivered: 'count', ordersCancelled: 'count', averageOrderValue: 'piasters', grossMerchandiseValue: 'piasters', deliveryFees: 'piasters', platformCommissionAccrued: 'piasters', commissionCollected: 'piasters', activeCustomers: 'count', returningCustomers: 'count', activeMerchants: 'count', cancellationReasons: 'count' };
 
 export const seriesFields = ['ordersPlaced', 'ordersDelivered', 'ordersCancelled', 'grossMerchandiseValuePiasters', 'deliveryFeesPiasters', 'commissionAccruedPiasters', 'commissionCollectedPiasters'];
 const amount = value => typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 || typeof value === 'string' && /^\d{1,30}$/.test(value) ? value : bad();
