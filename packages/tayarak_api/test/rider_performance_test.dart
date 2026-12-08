@@ -108,11 +108,11 @@ void main() {
         'to': '2026-01-10',
       });
       expect(find.textContaining('للعلم بس'), findsOneWidget);
-      expect(find.text('١٢'), findsOneWidget);
-      expect(find.text('٦٦٫٧٪'), findsOneWidget);
-      expect(find.text('٩٠٪'), findsOneWidget);
-      expect(find.text('٢٥ دقيقة'), findsOneWidget);
-      expect(find.text('٤٫٥'), findsOneWidget);
+      expect(find.text('12'), findsOneWidget);
+      expect(find.text('66.7%'), findsOneWidget);
+      expect(find.text('90%'), findsOneWidget);
+      expect(find.text('25 دقيقة'), findsOneWidget);
+      expect(find.text('4.5'), findsOneWidget);
       expect(find.text('التسليمات الفاشلة'), findsOneWidget);
       expect(find.textContaining('مش بيسجّل التسليم الفاشل'), findsOneWidget);
     },
@@ -136,7 +136,7 @@ void main() {
     await tester.pumpAndSettle();
     // 23:00 UTC is already the next Cairo day.
     expect(asked.last, {'from': '2026-01-05', 'to': '2026-01-11'});
-    await tester.tap(find.text('آخر ٣٠ يوم'));
+    await tester.tap(find.text('آخر 30 يوم'));
     await tester.pumpAndSettle();
     expect(asked.last, {'from': '2025-12-13', 'to': '2026-01-11'});
   });
@@ -180,7 +180,7 @@ void main() {
     await tester.tap(find.text('جرّب تاني'));
     await tester.pumpAndSettle();
     expect(find.text('جرّب تاني'), findsNothing);
-    expect(find.text('١٢'), findsOneWidget);
+    expect(find.text('12'), findsOneWidget);
   });
 
   testWidgets('refuses a reply that gives a rate with a reason, or neither', (
@@ -197,7 +197,7 @@ void main() {
     final api = await rider((_) async => json(bad));
     await tester.pumpWidget(app(RiderPerformanceScreen(api: api)));
     await tester.pumpAndSettle();
-    expect(find.text('٩٠٪'), findsNothing);
+    expect(find.text('90%'), findsNothing);
     expect(find.textContaining('استجابة غير صالحة'), findsOneWidget);
   });
 }

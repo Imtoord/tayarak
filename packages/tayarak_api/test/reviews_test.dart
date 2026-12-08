@@ -58,7 +58,7 @@ void main() {
   test('reads ratings strictly and says them in Arabic', () {
     expect(
       RatingSummary.fromJson({'average': 4.5, 'count': 12}).label,
-      '٤٫٥ • ١٢ تقييم',
+      '4.5 • 12 تقييم',
     );
     expect(
       RatingSummary.fromJson({'average': null, 'count': 0}).label,
@@ -217,7 +217,7 @@ void main() {
       );
       await tester.pumpWidget(app(Scaffold(body: RiderRatingTile(api: rider))));
       await tester.pumpAndSettle();
-      expect(find.text('٤٫٥ • ٢ تقييم'), findsOneWidget);
+      expect(find.text('4.5 • 2 تقييم'), findsOneWidget);
       final shop = await signedIn(
         'CUSTOMER',
         (r) async => json({

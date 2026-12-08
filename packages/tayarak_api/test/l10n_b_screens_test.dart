@@ -282,6 +282,69 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  testWidgets('decided substitutions read in English, arrow in reading order', (
+    tester,
+  ) async {
+    tall(tester);
+    Map<String, Object?> change(String id, String kind) => {
+      'id': id,
+      'orderId': 'o1',
+      'vendorOrderId': 'v1',
+      'orderItemId': 'i$id',
+      'kind': kind,
+      'status': 'APPLIED',
+      'version': 1,
+      'preference': 'CONTACT_ME',
+      'oldNameSnapshot': kind == 'REPLACE' ? 'Full cream milk' : 'Bread',
+      'oldUnitPricePiasters': 1000,
+      'oldQty': 2,
+      'oldLineTotalPiasters': 2000,
+      'keptQty': 0,
+      'replacementProductId': kind == 'REPLACE' ? 'p2' : null,
+      'newNameSnapshot': kind == 'REPLACE' ? 'Skimmed milk' : null,
+      'newUnitPricePiasters': kind == 'REPLACE' ? 1250 : null,
+      'replacementQty': kind == 'REPLACE' ? 2 : 0,
+      'newLineTotalPiasters': kind == 'REPLACE' ? 2500 : 0,
+      'differencePiasters': kind == 'REPLACE' ? 500 : -2000,
+      'expiresAt': '2026-12-08T10:00:00.000Z',
+      'needsCustomer': false,
+      'canReject': false,
+    };
+    final api = await signedIn((request) async {
+      if (request.url.path.endsWith('live/customer/orders')) {
+        return json([
+          {
+            'id': 'o1',
+            'status': 'CONFIRMED',
+            'createdAt': '2026-12-06T10:00:00.000Z',
+            'destinationText': 'Test address',
+            'deliveryFeePiasters': 2000,
+            'toPayPiasters': 4000,
+            'substitutionPreference': 'CONTACT_ME',
+            'vendorOrders': [],
+            'substitutions': [change('1', 'REPLACE'), change('2', 'REMOVE')],
+          },
+        ]);
+      }
+      return json({'message': 'off'}, 503);
+    });
+    addTearDown(api.close);
+    await tester.pumpWidget(app(CustomerLiveOrdersScreen(api: api)));
+    await tester.pumpAndSettle();
+    expect(
+      find.text(
+        '${isolate('Full cream milk')} → ${isolate('Skimmed milk')} • Applied',
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.text('${isolate('Bread')}: 2 missing • Applied'),
+      findsOneWidget,
+    );
+    expectEnglishOnly(tester);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('Rider live orders', (tester) async {
     tall(tester);
     final api = await signedIn((request) async {

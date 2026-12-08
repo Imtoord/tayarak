@@ -425,7 +425,7 @@ class _CustomerLiveOrdersScreenState extends State<CustomerLiveOrdersScreen>
               ),
             for (final s in o.shops) ...[
               Text(
-                '${s.name}: ${egp(s.goodsPiasters)} • ${liveShopStatusLabels[s.status] ?? s.status}',
+                '${isolate(s.name)}: ${egp(s.goodsPiasters)} • ${liveShopStatusLabels[s.status] ?? s.status}',
               ),
               if (s.lines.isNotEmpty) OrderLinesList(lines: s.lines),
             ],
@@ -449,7 +449,7 @@ class _CustomerLiveOrdersScreenState extends State<CustomerLiveOrdersScreen>
               ),
             for (final change in o.substitutions.where((c) => !c.needsCustomer))
               Text(
-                '${change.kind == 'REPLACE' ? '${change.oldName} ← ${change.newName}' : '${change.oldName}: ناقص ${change.missingQty}'} • ${substitutionStatusLabels[change.status]}',
+                '${change.kind == 'REPLACE' ? tr('{old} ← {new}', {'old': isolate(change.oldName), 'new': isolate(change.newName ?? '')}) : tr('{name}: ناقص {qty}', {'name': isolate(change.oldName), 'qty': change.missingQty})} • ${substitutionStatusLabels[change.status]}',
                 style: const TextStyle(color: tayarakMuted),
               ),
             if (open && o.canReschedule)

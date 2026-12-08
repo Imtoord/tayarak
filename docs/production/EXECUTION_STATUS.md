@@ -6,6 +6,23 @@ The status words are the ones in FEATURE_MATRIX.md:
 - "locally verified" is never "CI verified";
 - nothing is production ready or deployed.
 
+## 2026-12-08 — UI review, second slice (V4 phase 8), branch `claude/v4-ui-review-2`
+
+**Before this:** #148 (first slice) was merged after its full local CI; `main` = e2a772e.
+
+**Added:** `packages/tayarak_api/test/tour_test.dart`. It covers 8 shared screens: favorites, referral, credits, customer live orders, tracking, Rider live orders, Rider performance and Rider returns. Each is checked in Arabic and English with the same checks as slice 1. 16 more pictures are in `docs/captures/ui-review/`.
+
+**Fixed:**
+- **UI-05:** Arabic-Indic digits are no longer mixed with Western ones; the apps use Western digits throughout.
+- **UI-06:** an untranslated "ناقص", and a backwards arrow in English, in the decided substitutions of the customer's live order.
+
+**Open:** UI-07. The API formats the sandbox `…AtCairo` dates in Arabic.
+
+**Checks that ran:**
+- Flutter format, analyze: clean.
+- Tests: tayarak_api 210/210, customer 91/91, rider 32/32.
+- Full local CI: see the PR.
+
 ## 2026-12-08 — UI review, first slice (V4 phase 8), branch `claude/v4-ui-review`
 
 **Before this:** #147 (Android build) was merged after its full local CI; `main` = bf4f496.

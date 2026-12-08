@@ -10,33 +10,26 @@ import 'ui.dart';
 String _day(DateTime d) =>
     '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
 
-/// "٥٠٪" or "٣٣٫٣٪" from basis points.
+/// "50%" or "33.3%" from basis points.
 String percentLabel(int bps) {
   final whole = bps % 100 == 0
       ? '${bps ~/ 100}'
-      : (bps / 100)
-            .toStringAsFixed(1)
-            .replaceAll('.', isEnglish ? '.' : '\u066b');
-  return '${arabicDigits(whole)}${isEnglish ? '%' : '\u066a'}';
+      : (bps / 100).toStringAsFixed(1);
+  return '$whole%';
 }
 
-/// "٢٠ دقيقة" or "ساعة و٥ دقايق", from whole seconds.
+/// "20 دقيقة" or "ساعة و5 دقايق", from whole seconds.
 String durationLabel(int seconds) {
   final minutes = (seconds / 60).round();
   if (minutes < 1) return tr('أقل من دقيقة');
   if (minutes < 60) {
-    return tr('{n} دقيقة', {'n': arabicDigits('$minutes')});
+    return tr('{n} دقيقة', {'n': '$minutes'});
   }
   final hours = minutes ~/ 60, rest = minutes % 60;
-  final h = hours == 1
-      ? tr('ساعة')
-      : tr('{n} ساعات', {'n': arabicDigits('$hours')});
+  final h = hours == 1 ? tr('ساعة') : tr('{n} ساعات', {'n': '$hours'});
   return rest == 0
       ? h
-      : tr('{hours} و{minutes} دقيقة', {
-          'hours': h,
-          'minutes': arabicDigits('$rest'),
-        });
+      : tr('{hours} و{minutes} دقيقة', {'hours': h, 'minutes': '$rest'});
 }
 
 class RiderPerformanceScreen extends StatefulWidget {
@@ -118,7 +111,7 @@ class _RiderPerformanceScreenState extends State<RiderPerformanceScreen> {
   );
 
   List<Widget> figures(RiderPerformance d) {
-    String n(int v) => arabicDigits('$v');
+    String n(int v) => '$v';
     final acceptance = d.acceptanceRateBps;
     final onTime = d.onTimeRateBps;
     final avg = d.averageSeconds;
@@ -189,11 +182,7 @@ class _RiderPerformanceScreenState extends State<RiderPerformanceScreen> {
         tr('تقييمك'),
         d.rating.count == 0
             ? tr('مش متاح')
-            : arabicDigits(
-                d.rating.average!
-                    .toStringAsFixed(1)
-                    .replaceAll('.', isEnglish ? '.' : '\u066b'),
-              ),
+            : d.rating.average!.toStringAsFixed(1),
         d.rating.count == 0
             ? tr('لسه مفيش تقييمات. بتظهر بعد ما العملاء يقيّموا.')
             : tr(
@@ -222,8 +211,8 @@ class _RiderPerformanceScreenState extends State<RiderPerformanceScreen> {
             alignment: AlignmentDirectional.centerStart,
             child: SegmentedButton<int>(
               segments: [
-                ButtonSegment(value: 7, label: Text(tr('آخر ٧ أيام'))),
-                ButtonSegment(value: 30, label: Text(tr('آخر ٣٠ يوم'))),
+                ButtonSegment(value: 7, label: Text(tr('آخر 7 أيام'))),
+                ButtonSegment(value: 30, label: Text(tr('آخر 30 يوم'))),
               ],
               selected: {days},
               onSelectionChanged: (s) => pick(s.first),

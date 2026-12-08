@@ -17,26 +17,14 @@ class RatingSummary {
   final double? average;
   final int count;
 
-  /// "٤٫٥ • ١٢ تقييم", or nothing to say yet.
+  /// "4.5 • 12 تقييم", or nothing to say yet. Digits are Western in both languages, like every amount and date.
   String get label => count == 0
       ? tr('لسه مفيش تقييمات')
       : tr('{average} • {count} تقييم', {
-          'average': arabicDigits(
-            average!
-                .toStringAsFixed(1)
-                .replaceAll('.', isEnglish ? '.' : '\u066b'),
-          ),
-          'count': arabicDigits('$count'),
+          'average': average!.toStringAsFixed(1),
+          'count': '$count',
         });
 }
-
-/// Arabic-Indic digits in Arabic; in English the digits stay as they are.
-String arabicDigits(String value) => isEnglish
-    ? value
-    : value.replaceAllMapped(
-        RegExp(r'\d'),
-        (m) => String.fromCharCode(0x0660 + int.parse(m[0]!)),
-      );
 
 /// What anybody browsing a shop sees: the stars, the words and the month.
 class ShopReviews {

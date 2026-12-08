@@ -1,6 +1,8 @@
-# UI screen inventory and accessibility review (V4 phase 8, first slice)
+# UI screen inventory and accessibility review (V4 phase 8)
 
-Date: 2026-12-08. Source: `main` at bf4f496 plus this branch, `claude/v4-ui-review`.
+Date: 2026-12-08.
+- Slice 1, #148: from `main` at bf4f496.
+- Slice 2, `claude/v4-ui-review-2`: from `main` at e2a772e.
 
 Rendered on this PC by the Flutter test renderer, with the apps' real fonts: Cairo, and Material Icons from the pinned SDK. The data is synthetic and deliberately long:
 - long shop and product names;
@@ -11,7 +13,7 @@ Rendered on this PC by the Flutter test renderer, with the apps' real fonts: Cai
 ## How to run it
 
 ```sh
-cd apps/customer   # or apps/rider
+cd apps/customer   # or apps/rider, or packages/tayarak_api for the shared screens
 flutter test test/tour_test.dart                                         # checks only, part of normal CI
 flutter test test/tour_test.dart --dart-define=CAPTURE_DIR=<folder>      # also writes one PNG per screen
 ```
@@ -62,6 +64,19 @@ Every screen in both tables passes all four checks above, in Arabic and in Engli
 | rider-money | Rider | [ar](captures/ui-review/rider-money-ar.jpg) | [en](captures/ui-review/rider-money-en.jpg) |
 | rider-account | Rider | [ar](captures/ui-review/rider-account-ar.jpg) | [en](captures/ui-review/rider-account-en.jpg) |
 
+The shared screens are checked in `packages/tayarak_api/test/tour_test.dart` (slice 2):
+
+| Screen ID | Used by | Arabic | English |
+|---|---|---|---|
+| shared-favorites | Customer | [ar](captures/ui-review/shared-favorites-ar.jpg) | [en](captures/ui-review/shared-favorites-en.jpg) |
+| shared-referral | Customer | [ar](captures/ui-review/shared-referral-ar.jpg) | [en](captures/ui-review/shared-referral-en.jpg) |
+| shared-credits | Customer | [ar](captures/ui-review/shared-credits-ar.jpg) | [en](captures/ui-review/shared-credits-en.jpg) |
+| shared-live-orders | Customer | [ar](captures/ui-review/shared-live-orders-ar.jpg) | [en](captures/ui-review/shared-live-orders-en.jpg) |
+| shared-tracking | Customer | [ar](captures/ui-review/shared-tracking-ar.jpg) | [en](captures/ui-review/shared-tracking-en.jpg) |
+| shared-rider-live | Rider | [ar](captures/ui-review/shared-rider-live-ar.jpg) | [en](captures/ui-review/shared-rider-live-en.jpg) |
+| shared-rider-performance | Rider | [ar](captures/ui-review/shared-rider-performance-ar.jpg) | [en](captures/ui-review/shared-rider-performance-en.jpg) |
+| shared-rider-returns | Rider | [ar](captures/ui-review/shared-rider-returns-ar.jpg) | [en](captures/ui-review/shared-rider-returns-en.jpg) |
+
 ## Problems found and fixed in this slice
 
 | # | Where | Problem | Fix | Evidence |
@@ -70,6 +85,8 @@ Every screen in both tables passes all four checks above, in Arabic and in Engli
 | UI-02 | Customer product card | A long price was split across two lines ("123,456." / "75 EGP") by the heart and add buttons beside it | The price has its own full-width line; the buttons sit under it | `customer-products-en` |
 | UI-03 | Rider offer card, English | The Arabic shop names were joined into one English sentence. When the line wrapped, the names and commas appeared in a confusing order | "You'll pick up from:" followed by one shop per line with an icon, and "and N more shops" when shortened | `rider-trip-en`, `resilience_test.dart` |
 | UI-04 | Customer tracking timeline | The same joined-names problem for the shops still to collect from | New `joinNames()` / `isolate()` in `l10n.dart`: each name inside a first-strong isolate (U+2068…U+2069) | `l10n_test.dart`, `tracking_test.dart` |
+| UI-05 | Rider performance, ratings, delivery counts | Arabic-Indic digits (١٢, ٩٠٪, ٤٫٥) on the same screens as Western-digit dates and amounts ("من 4 يناير 2026" beside "١٢") | One numeral system in the apps: Western digits, as every amount, date and time already used. `arabicDigits()` removed. Typing Arabic-Indic digits in phone and amount fields is still accepted | `rider_performance_test.dart`, `reviews_test.dart`, `delivery_screen_test.dart` |
+| UI-06 | Customer live order, a decided substitution | The text "ناقص" was written in the code without `tr()`, so it appeared in Arabic in the English app. The arrow "←" pointed backwards in English | `tr('{name}: ناقص {qty}')`, which reads "Bread: 2 missing" in English; the arrow is → in English. The shop and product names are isolated | `l10n_b_screens_test.dart` |
 
 **Checked and found correct:**
 - "Hi" followed by an Arabic name in English.
@@ -91,7 +108,8 @@ Every screen in both tables passes all four checks above, in Arabic and in Engli
 
 ## Not covered yet (next slices)
 
-- **Shared-package screens:** tracking, live orders, favorites, returns, reviews, settlements, referrals, notifications, chat, the Rider custody and funding screens, and the substitution screens.
+- **Shared-package screens:** slice 2 added 8. Still outside the tour: shop reviews, settlements, notifications, chat, the Rider custody and funding screens, and the substitution and live checkout screens.
+- **Server-made dates (open, UI-07):** the sandbox chat, custody and funding answers carry `…AtCairo` texts made with `Intl.DateTimeFormat('ar-EG')`. These texts are in Arabic-Indic digits, and stay Arabic in the English app. The fix is in the API: send the instant and let the app format it, as tracking already does.
   - Each has its own widget tests, including English (`l10n_b_screens_test.dart`).
   - None is in the tour or has pictures yet.
 - **The portal (Next.js):** no browser screenshots in this slice. Its existing tests cover logic, not rendering.
