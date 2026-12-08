@@ -82,3 +82,10 @@ missing_in_compose = sorted(k for k in api_found - {'NODE_ENV', 'PHASE', 'PORT'}
 if missing_in_compose:
     print('API SETTINGS NOT PASSED BY deploy/compose.prod.yml:', ', '.join(missing_in_compose)); sys.exit(1)
 print(f'PASS: every production setting the API reads is passed by deploy/compose.prod.yml')
+
+# A merge conflict left in a tracked text file (seen once in a test file that then failed to load).
+import subprocess
+marked = subprocess.run(['git', 'grep', '-l', '-E', '^(<<<<<<<|>>>>>>>) ', '--', '.', ':!*.png', ':!*.jpg'], cwd=root, capture_output=True, text=True).stdout.split()
+if marked:
+    print('MERGE CONFLICT MARKERS IN:', ', '.join(marked)); sys.exit(1)
+print('PASS: no merge conflict markers')
