@@ -326,6 +326,13 @@ class _RiderLiveScreenState extends State<RiderLiveScreen> with _LiveWork {
                       'amount': egp(statement!.commissionOutstanding),
                     }),
                   ),
+                  if (statement!.commissionOverdue)
+                    Notice(
+                      tr(
+                        'عليك عمولة عدّى عليها أكتر من {days} يوم. مش هتوصلك عروض جديدة لحد ما تسدد للمالية. الطلبات اللي معاك كمّلها عادي.',
+                        {'days': '${statement!.commissionDueDays ?? ''}'},
+                      ),
+                    ),
                 ],
               ),
             ),

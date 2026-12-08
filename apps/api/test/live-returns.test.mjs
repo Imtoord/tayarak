@@ -6,10 +6,10 @@ import { openRecoveryLab } from './recovery-fixture.mjs';
 // Returns after delivery on real orders: some lines of one shop part, approved by staff, received by the shop, restocked
 // once and only when the shop says so. No money row is ever written (owner decision D4).
 const rules = { LIVE_COD_MAX_ORDER_PIASTERS: '1000000', LIVE_COD_MAX_OPEN_ORDERS: '5', LIVE_COD_SHOP_ACCEPT_MINUTES: '10', LIVE_COD_WEEK_START: '6' };
-const names = ['LIVE_COD_REGIONS', 'LOGISTICS_DISPATCH_ENABLED', 'LIVE_RETURN_WINDOW_HOURS', ...Object.keys(rules)];
+const names = ['LIVE_COD_REGIONS', 'LOGISTICS_DISPATCH_ENABLED', 'LIVE_RETURN_WINDOW_HOURS', 'LIVE_COD_COMMISSION_DUE_DAYS', ...Object.keys(rules)];
 let L; const saved = {};
 
-describe('Real-order returns after delivery', { concurrency: false }, () => {
+describe('Real orders after delivery: returns, reports, overdue commission', { concurrency: false }, () => {
   before(async () => {
     for (const n of names) saved[n] = process.env[n];
     L = await openRecoveryLab({ vendors: 2 });
@@ -20,17 +20,21 @@ describe('Real-order returns after delivery', { concurrency: false }, () => {
   after(async () => { await L?.close(); for (const n of names) if (saved[n] === undefined) delete process.env[n]; else process.env[n] = saved[n]; });
 
   /** A real two-shop order, delivered, with two units of each product. */
-  async function delivered() {
+  async function placed() {
     const customer = await L.user('CUSTOMER');
     let c = await L.ok(customer, '/cart', 'POST', { regionId: L.region.id });
     for (const p of L.products.slice(0, 2)) c = await L.ok(customer, `/cart/items/${p.id}`, 'PUT', { qty: 2, expectedVersion: c.version });
     const quote = await L.ok(customer, '/quotes', 'POST', { cartVersion: c.version, vehicleType: 'MOTORCYCLE', destinationText: 'Synthetic real destination', destinationLat: 27.009, destinationLng: 31.009, locationConsent: true });
     const o = await L.ok(customer, '/live/orders', 'POST', { cartVersion: c.version, quoteId: quote.id });
-    const r = await L.rider();
     for (const v of await L.db.vendorOrder.findMany({ where: { orderId: o.id }, orderBy: { id: 'asc' } })) {
       let version = v.version;
       for (const status of ['ACCEPTED', 'PREPARING', 'READY']) version = (await L.ok(L.merchantOf(v.branchId), `/vendor-orders/${v.id}/status`, 'PATCH', { status, expectedVersion: version, reason: 'Synthetic preparation' })).version;
     }
+    return { ...o, customer };
+  }
+  async function delivered(r = null) {
+    const o = await placed(), customer = o.customer;
+    r ??= await L.rider();
     await L.assign(o, r);
     for (const v of await L.db.vendorOrder.findMany({ where: { orderId: o.id }, orderBy: { id: 'asc' } })) {
       const paid = await L.ok(r, `/live/rider/vendor-orders/${v.id}/payment`, 'POST', { amountPiasters: v.itemTotalPiasters });
@@ -125,5 +129,26 @@ describe('Real-order returns after delivery', { concurrency: false }, () => {
     assert.ok(ledger.rows.some(r => r.orderId === o.id && r.kind === 'CUSTOMER_FEE_COLLECTION'));
     assert.equal(ledger.truncated, false);
     assert.ok(await L.db.auditLog.count({ where: { actorId: L.admin.id, action: 'LIVE_LEDGER_EXPORTED' } }) >= 1, 'every export is audited');
+  });
+  it('stops new offers to a Rider whose commission is overdue, only when the owner set the due days', async () => {
+    const r = await L.rider(), first = await delivered(r);
+    const owed = (await L.db.order.findUniqueOrThrow({ where: { id: first.id } })).commissionPiasters;
+    assert.ok(owed > 0, 'the synthetic tariff charges commission');
+    await L.db.$transaction([L.db.$executeRawUnsafe('ALTER TABLE "CashLedgerEntry" DISABLE TRIGGER USER'), L.db.$executeRaw`UPDATE "CashLedgerEntry" SET "occurredAt" = now() - interval '3 days' WHERE "orderId" = ${first.id}`, L.db.$executeRawUnsafe('ALTER TABLE "CashLedgerEntry" ENABLE TRIGGER USER')]);
+    const statement = async () => (await L.ok(r, '/live/rider/statement')).commissionDue;
+    delete process.env.LIVE_COD_COMMISSION_DUE_DAYS;
+    assert.equal((await statement()).overdue, false, 'unset: nothing is ever overdue');
+    process.env.LIVE_COD_COMMISSION_DUE_DAYS = '1';
+    assert.equal((await statement()).overdue, true);
+    const next = await placed();
+    const job = await L.ok(L.admin, `/admin/dispatch/orders/${next.id}/match`, 'POST', { reason: 'Synthetic matching' });
+    assert.ok(!job.offers.some(v => v.riderId === r.profileId && v.state === 'OFFERED'), 'no automatic offer');
+    const manual = await L.api(L.admin, `/admin/dispatch/jobs/${job.id}/manual-assign`, 'POST', { riderId: r.profileId, reason: 'Synthetic manual offer', expectedVersion: job.version });
+    assert.equal(manual.status, 409); assert.match(manual.body.message, /Commission overdue/);
+    // Finance records the payment: the Rider gets offers again, before the second confirmation.
+    await L.ok(L.admin, `/live/riders/${r.profileId}/commission-payments`, 'POST', { amountPiasters: owed, evidenceReference: 'synthetic-receipt' });
+    assert.equal((await statement()).overdue, false);
+    await L.assign(next, r);
+    delete process.env.LIVE_COD_COMMISSION_DUE_DAYS;
   });
 });

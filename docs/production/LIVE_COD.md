@@ -72,6 +72,10 @@ Real orders write in-app notices (`ChatNotice`) at each step, read through `GET 
 
 A notice carries only its kind and the order; no message text, amount or position. Notices are shown for 24 hours and purged by `RETENTION_CHAT_DAYS` (D7). A notice of an order the reader no longer has access to (for example a Rider after delivery) is hidden. There is no push to a closed app yet (D9).
 
+## Overdue commission (D4)
+
+`LIVE_COD_COMMISSION_DUE_DAYS` (1–60) is how many days a Rider has to pay the commission accrued on a delivery. It has no default: while it is unset, nothing is ever overdue. When it is set, a Rider whose oldest unpaid commission is older than that gets **no new offers** (automatic or manual) until finance records a payment; orders already accepted continue, and nothing is charged, fined or deducted. Payments cover the oldest commission first; a recorded payment counts unless the second staff member disputes it. The Rider's statement says `commissionDue.overdue`, and the Rider app explains it.
+
 ## Returns after delivery
 
 A customer may ask to return some products of one shop part of a delivered real order (`/api/live/orders/:id/returns`), within `LIVE_RETURN_WINDOW_HOURS` of the moment the Rider recorded collecting that shop's goods. The window is the owner's decision and has no default: while it is unset, the app shows no return button and a problem goes to support (the existing "في مشكلة").

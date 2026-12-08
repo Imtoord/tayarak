@@ -15,6 +15,7 @@ import { cairoLocal } from '../commerce/scheduled';
 import { emitOrderNotice } from '../commerce/order-notices';
 import { liveChatEnabled } from '../chat/chat';
 import { liveReturnWindowHours } from './live-return-config';
+import { commissionDue } from './commission-due';
 
 /**
  * The real cash-on-delivery lifecycle after an order is placed (roadmap F3c–F3h). Every money movement is one row in
@@ -371,7 +372,8 @@ export class LiveCodService {
     const sum = (kind: CashLedgerKind) => rows.filter(r => r.kind === kind).reduce((s, r) => s + r.amountPiasters, 0);
     const totals = { feesCollectedPiasters: sum('CUSTOMER_FEE_COLLECTION'), commissionAccruedPiasters: sum('RIDER_COMMISSION_ACCRUAL'), commissionPaidPiasters: sum('RIDER_COMMISSION_PAYMENT'), reversalsPiasters: sum('REVERSAL') };
     const monthly = input.monthOf !== undefined;
-    return { riderId: rider.id, currency: 'EGP', period: monthly ? 'MONTH' : 'WEEK', weekStartsOn: rules.weekStart, periodStart: period.start, periodEnd: period.end, rows,
+    const due = await commissionDue(this.db, rider.id);
+    return { riderId: rider.id, currency: 'EGP', commissionDue: due, period: monthly ? 'MONTH' : 'WEEK', weekStartsOn: rules.weekStart, periodStart: period.start, periodEnd: period.end, rows,
       totals, ...(monthly ? {} : { week: totals }),
       position: Object.fromEntries(Object.entries(position ?? {}).map(([k, v]) => [k, Number(v)])) };
   }

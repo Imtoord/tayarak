@@ -176,11 +176,21 @@ class LiveStatement {
       periodStart = DateTime.parse(text(v['periodStart'])),
       periodEnd = DateTime.parse(text(v['periodEnd'])),
       rows = objects(v['rows']).map(LiveEntry.fromJson).toList(),
+      commissionOverdue =
+          v['commissionDue'] is Map &&
+          (v['commissionDue'] as Map)['overdue'] == true,
+      commissionDueDays = v['commissionDue'] is Map
+          ? (v['commissionDue'] as Map)['dueDays'] as int?
+          : null,
       position = {
         for (final e in jsonObject(v['position']).entries)
           e.key: e.value is int ? e.value as int : _badLive(),
       };
   final bool monthly;
+
+  /// Commission older than the owner's due days is unpaid: no new offers until finance records a payment (D4).
+  final bool commissionOverdue;
+  final int? commissionDueDays;
   final DateTime periodStart, periodEnd;
   final List<LiveEntry> rows;
   final Map<String, int> position;

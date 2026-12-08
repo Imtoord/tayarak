@@ -10,6 +10,7 @@ import { Plan, roadPlan, RoadRouting, Stop } from './routing';
 import { emitDispatchNotices } from './dispatch-notices';
 import { emitOrderNotice } from '../commerce/order-notices';
 import { riderReservedCash, sandboxRiderGoodsPaid } from '../finance/rider-cash';
+import { commissionDue } from '../cod/commission-due';
 import { errorSummary } from '../logger';
 import { activateScheduledOrders } from '../commerce/scheduled';
 import { sweepReferrals } from '../referrals/engine';
@@ -76,6 +77,7 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
     const custody = await this.db.merchantPayment.count({ where: { vendorOrder: { orderId }, OR: [{ paidAt: { not: null } }, { status: { in: ['PAID','PARTIALLY_REFUNDED','REFUNDED','DISPUTED'] } }] } });
     if (custody || await sandboxRiderGoodsPaid(this.db,orderId) || await this.db.sandboxCustodyEvent.count({where:{orderId}}) || order.vendorOrders.some(v => ['PICKED_UP','RETURN_REQUESTED','RETURNED'].includes(v.status))) throw new ConflictException('Paid or collected goods require reviewed chain of custody');
     if (await ridersReturningGoods(this.db,riderId)) throw new ConflictException('Rider still holds goods awaiting return');
+    if ((await commissionDue(this.db,riderId)).overdue) throw new ConflictException('Commission overdue');
     const cash = await riderReservedCash(this.db,riderId,[...existing,order]);
     if (cash > Math.min(policy.maxCashPiasters,rider.cashLimitPiasters)) throw new ConflictException('Cash exposure limit');
     let initialWeight = 0, initialVolume = 0;
@@ -223,6 +225,7 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
         orders.push(o);
       }
       if (await ridersReturningGoods(tx,rider.id)) throw new ConflictException('Rider still holds goods awaiting return');
+      if ((await commissionDue(tx,rider.id)).overdue) throw new ConflictException('Commission overdue');
       const cash = await riderReservedCash(tx,rider.id,orders);
       if (cash > Math.min(policy.maxCashPiasters,rider.cashLimitPiasters ?? 0)) throw new ConflictException('Cash exposure changed');
       if (await tx.dispatchAssignment.count({ where: { orderId: offer.job.orderId, active: true } })) throw new ConflictException('Order already assigned');

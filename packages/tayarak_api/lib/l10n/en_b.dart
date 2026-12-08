@@ -264,6 +264,7 @@ const enB = <String, String>{
   'سلّمت وحصّلت الفلوس': 'Delivered and collected the money',
   'الطلبات الحقيقية': 'Real orders',
   'كلّم العميل': 'Message the customer',
+  'عليك عمولة عدّى عليها أكتر من {days} يوم. مش هتوصلك عروض جديدة لحد ما تسدد للمالية. الطلبات اللي معاك كمّلها عادي.': 'Some of your commission is more than {days} days old. You will get no new offers until you pay finance. Finish the orders you already have as usual.',
   'في مشكلة في التوصيل؟ بلّغ خدمة العملاء':
       'A problem with this delivery? Tell customer support',
   'اسأل خدمة العملاء عن الطلب ده': 'Ask customer support about this order',
