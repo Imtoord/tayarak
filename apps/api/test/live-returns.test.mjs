@@ -107,4 +107,23 @@ describe('Real-order returns after delivery', { concurrency: false }, () => {
     assert.equal((await L.ok(o.customer, `/live/orders/${o.id}/returns`)).shops[0].hold, 'WINDOW_CLOSED');
     assert.equal((await L.api(o.customer, `/live/orders/${o.id}/returns`, 'POST', { vendorOrderId: a.id, items: [{ orderItemId: a.items[0].id, qty: 1 }], reason: 'DAMAGED' })).status, 409);
   });
+  it('reports the real ledger: the shop statement, the region totals and the accountant rows, each in its own scope', async () => {
+    const o = await delivered(), [a, b] = o.parts;
+    const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Africa/Cairo' }), q = `?from=${today}&to=${today}`;
+    const shop = await L.ok(L.merchantOf(a.branchId), `/live/merchant/statement${q}`);
+    assert.ok(shop.rows.every(r => r.branchId === a.branchId), 'only its own branch');
+    assert.ok(shop.rows.some(r => r.vendorOrderId === a.id && r.kind === 'MERCHANT_GOODS_PAYMENT' && r.answer === 'CONFIRMED'));
+    assert.ok(shop.branches.find(x => x.branchId === a.branchId).paidPiasters >= a.itemTotalPiasters);
+    assert.equal((await L.api(L.merchantOf(a.branchId), `/live/regions/${L.region.id}/report${q}`)).status, 403, 'a shop is not finance');
+    const finance = await L.user('FINANCE');
+    assert.equal((await L.api(finance, `/live/regions/${L.region.id}/report${q}`)).status, 404, 'finance of another region');
+    const report = await L.ok(L.admin, `/live/regions/${L.region.id}/report${q}`);
+    assert.ok(report.totals.CUSTOMER_GOODS_COLLECTION >= a.itemTotalPiasters + b.itemTotalPiasters);
+    assert.ok(report.days.every(d => d.day === today));
+    assert.equal((await L.api(L.admin, `/live/regions/${L.region.id}/report?from=2026-01-01&to=2026-12-31`)).status, 400, 'at most 92 days');
+    const ledger = await L.ok(L.admin, `/live/regions/${L.region.id}/ledger${q}`);
+    assert.ok(ledger.rows.some(r => r.orderId === o.id && r.kind === 'CUSTOMER_FEE_COLLECTION'));
+    assert.equal(ledger.truncated, false);
+    assert.ok(await L.db.auditLog.count({ where: { actorId: L.admin.id, action: 'LIVE_LEDGER_EXPORTED' } }) >= 1, 'every export is audited');
+  });
 });
