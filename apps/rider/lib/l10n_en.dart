@@ -88,9 +88,8 @@ const riderEnglish = <String, String>{
   '{km} كم': "{km} km",
   'كاش تدفعه للمحلات': "Cash you pay the shops",
   'مفيش': "None",
-  'هتستلم من: {shops} وغيرهم': "You'll pick up from: {shops} and others",
-  '، ': ", ",
-  'هتستلم من: {shops}': "You'll pick up from: {shops}",
+  'هتستلم من:': "You'll pick up from:",
+  'و{count} محلات تانية': "and {count} more shops",
   'عنوان العميل بيظهر بعد القبول.':
       "The customer's address shows after you accept.",
   'قبول العرض': "Accept offer",

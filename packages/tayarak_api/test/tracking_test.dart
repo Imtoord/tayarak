@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:tayarak_api/l10n.dart';
 import 'package:tayarak_api/tayarak_api.dart';
 import 'package:tayarak_api/tracking_screen.dart';
 import 'package:tayarak_api/ui.dart';
@@ -146,7 +147,10 @@ void main() {
         find.text('المندوب في الطريق • آخر مكان من 2 دقيقة'),
         findsOneWidget,
       );
-      expect(find.text('لسه هيستلم من: مخبز النور'), findsOneWidget);
+      expect(
+        find.text('لسه هيستلم من: ${isolate('مخبز النور')}'),
+        findsOneWidget,
+      );
       expect(find.text('قبلك 2 وقفة لطلبات تانية'), findsOneWidget);
       expect(
         find.textContaining('الوصول المتوقع حوالي 12:20 م'),
@@ -317,7 +321,10 @@ void main() {
       OrderTrackingScreen(api: api, orderId: 'order-1', clock: () => now),
     );
     expect(find.text('Track the Rider'), findsOneWidget);
-    expect(find.text('Still to collect from: مخبز النور'), findsOneWidget);
+    expect(
+      find.text('Still to collect from: ${isolate('مخبز النور')}'),
+      findsOneWidget,
+    );
     expectEnglish(
       tester,
       find.byType(OrderTrackingScreen),

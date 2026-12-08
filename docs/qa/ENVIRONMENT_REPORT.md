@@ -23,7 +23,7 @@ Checked on 2026-12-07 on the development PC the owner authorised for this work. 
 | PostgreSQL | 18.6, local cluster on 127.0.0.1:55432 | Started by hand with `pg_ctl`; it was stopped at the start of this session |
 | psql | in `D:/tayarak-toolchain/pgsql/bin`, not on PATH | Added to PATH for the db-roles check |
 | Python | 3.14.3 | |
-| Android SDK | present (`%LOCALAPPDATA%/Android/Sdk`, with an emulator) | Debug APKs and release bundles of both apps built on 2026-12-07 (ANDROID_RELEASE.md). The emulator cannot run: virtualisation is off |
+| Android SDK | present (`%LOCALAPPDATA%/Android/Sdk`, with an emulator) | Debug APKs and release bundles of both apps built on 2026-12-07 (ANDROID_RELEASE.md). The emulator works: `emulator -accel-check` reports WHPX installed and usable (2026-12-08); AVD `Medium_Phone` |
 | Java | JDK 17.0.13 at `C:/Program Files/Java/jdk-17.0.13+11`, not on PATH | Set `JAVA_HOME` for Android builds |
 | Docker | **not installed** | Blocks the OSRM graph build and the self-hosted tile build (LOG-01, F4.5) |
 | WSL | not installed | |
@@ -45,6 +45,6 @@ Checked on 2026-12-07 on the development PC the owner authorised for this work. 
 
 | ID | Blocker | Effect | Next step |
 |---|---|---|---|
-| ENV-01 | No Docker, and firmware virtualisation reported off | No real OSRM graph (LOG-01) and no self-hosted tile build. OSRM stays tested with protocol fixtures only | The owner decides whether Docker Desktop (licence terms) or another Linux machine may be used |
+| ENV-01 | No Docker. The earlier "virtualisation off" was wrong: WHPX is usable | No real OSRM graph (LOG-01) and no self-hosted tile build. OSRM stays tested with protocol fixtures only | The owner decides whether Docker Desktop (licence terms) or another Linux machine may be used |
 | ENV-02 | Little free memory (1.4–3 GB) | Heavy builds and test runs run one at a time | Close other apps before full runs |
 | ENV-03 | The development `.env` has no `IDENTITY_MFA_KEY` | The API refuses to start in development unless `IDENTITY_STAFF_MFA_REQUIRED=false` is passed for that run | Generate a local key for the development `.env` |

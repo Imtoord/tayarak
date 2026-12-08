@@ -813,15 +813,37 @@ class _ConnectedRiderState extends State<ConnectedRider>
                 ],
               ),
               const SizedBox(height: 10),
+              // One shop a line: a shop's name keeps its own direction and is never split by the sentence around it.
               Text(
-                offer.shopCount > offer.shops.length
-                    ? tr('هتستلم من: {shops} وغيرهم', {
-                        'shops': offer.shops.join(tr('، ')),
-                      })
-                    : tr('هتستلم من: {shops}', {
-                        'shops': offer.shops.join(tr('، ')),
-                      }),
+                tr('هتستلم من:'),
+                style: const TextStyle(fontWeight: FontWeight.w700),
               ),
+              for (final shop in offer.shops)
+                Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Padding(
+                        padding: EdgeInsets.only(top: 4),
+                        child: Icon(
+                          Icons.storefront_outlined,
+                          size: 18,
+                          color: tayarakMuted,
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(child: Text(shop)),
+                    ],
+                  ),
+                ),
+              if (offer.shopCount > offer.shops.length)
+                Text(
+                  tr('و{count} محلات تانية', {
+                    'count': offer.shopCount - offer.shops.length,
+                  }),
+                  style: const TextStyle(color: tayarakMuted),
+                ),
             ],
             const SizedBox(height: 6),
             Text(

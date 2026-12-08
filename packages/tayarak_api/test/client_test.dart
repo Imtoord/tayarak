@@ -198,6 +198,13 @@ void main() {
       expect(cart.lines.map((line) => line.branchId).toSet().length, 30);
       expect(cart.totalPiasters, 3030);
       expect(egp(101), contains('1.01'));
+      // A negative amount under one pound keeps its sign; thousands are separated.
+      expect(plainMessage(egp(-50)), '-0.50 ج.م');
+      expect(plainMessage(egp(-123456)), '-1,234.56 ج.م');
+      expect(plainMessage(egp(0)), '0.00 ج.م');
+      expect(plainMessage(egp(99999)), '999.99 ج.م');
+      expect(plainMessage(egp(12345675)), '123,456.75 ج.م');
+      expect(plainMessage(egp(100000000)), '1,000,000.00 ج.م');
     },
   );
   test(

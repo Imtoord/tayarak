@@ -22,6 +22,25 @@ void main() {
     expect(appLocale, const Locale('en'));
   });
 
+  test(
+    'names from the data keep their own direction inside the other language',
+    () {
+      const fsi = '\u2068', pdi = '\u2069';
+      expect(isolate('مخبز'), [fsi, 'مخبز', pdi].join());
+      // Arabic comma in Arabic, an English comma in English, and every name isolated.
+      expect(
+        joinNames(['أ', 'ب']),
+        [fsi, 'أ', pdi, '، ', fsi, 'ب', pdi].join(),
+      );
+      addEnglish({'، ': ', '});
+      appLanguage.value = AppLanguage.en;
+      expect(
+        joinNames(['أ', 'B']),
+        [fsi, 'أ', pdi, ', ', fsi, 'B', pdi].join(),
+      );
+    },
+  );
+
   test('every Arabic text in this package is wrapped and translated', () {
     final problems = auditArabicText(['lib'], englishTexts);
     expect(

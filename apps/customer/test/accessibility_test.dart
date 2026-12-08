@@ -137,22 +137,25 @@ Future<http.Response> answer(http.Request request) async {
   return response({'items': [], 'nextBefore': null});
 }
 
+/// Every customer screen the checks cover; the screen tour (tour_test.dart) uses the same list.
+final customerScreens = <String, Widget Function(TayarakApi)>{
+  'home': (api) => CustomerHome(client: api),
+  'account': (api) => Scaffold(body: CustomerAccount(api: api)),
+  'shops': (api) => CustomerMarket(api: api),
+  'products': (api) =>
+      CustomerProducts(api: api, branch: Branch.fromJson(_branch)),
+  'cart': (api) => CustomerCart(api: api),
+  'search': (api) => CustomerSearch(api: api),
+  'addresses': (api) => CustomerAddresses(api: api),
+  'address form': (api) => AddressForm(api: api),
+  'checkout': (api) => CustomerQuotePreview(api: api),
+  'help list': (api) => SupportScreen(api: api),
+  'ask for help': (api) => SupportRequestScreen(api: api, orderId: 'order-1'),
+  'help thread': (api) => SupportThreadScreen(api: api, ticketId: 't1'),
+};
+
 void main() {
-  final screens = <String, Widget Function(TayarakApi)>{
-    'home': (api) => CustomerHome(client: api),
-    'account': (api) => Scaffold(body: CustomerAccount(api: api)),
-    'shops': (api) => CustomerMarket(api: api),
-    'products': (api) =>
-        CustomerProducts(api: api, branch: Branch.fromJson(_branch)),
-    'cart': (api) => CustomerCart(api: api),
-    'search': (api) => CustomerSearch(api: api),
-    'addresses': (api) => CustomerAddresses(api: api),
-    'address form': (api) => AddressForm(api: api),
-    'checkout': (api) => CustomerQuotePreview(api: api),
-    'help list': (api) => SupportScreen(api: api),
-    'ask for help': (api) => SupportRequestScreen(api: api, orderId: 'order-1'),
-    'help thread': (api) => SupportThreadScreen(api: api, ticketId: 't1'),
-  };
+  final screens = customerScreens;
   for (final MapEntry(key: name, value: build) in screens.entries) {
     // A narrow phone with the largest common text size, then the normal size.
     for (final scale in [2.0, 1.0]) {

@@ -119,7 +119,7 @@ void main() {
         for (var i = 0; i < 14; i++) {
           await expectLater(t, meetsGuideline(labeledTapTargetGuideline));
           await expectLater(t, meetsGuideline(androidTapTargetGuideline));
-          offerSeen |= find.textContaining('123456.75').evaluate().isNotEmpty;
+          offerSeen |= find.textContaining('123,456.75').evaluate().isNotEmpty;
           await t.drag(page, const Offset(0, -500), warnIfMissed: false);
           await t.pumpAndSettle();
         }

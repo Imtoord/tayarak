@@ -6,6 +6,43 @@ The status words are the ones in FEATURE_MATRIX.md:
 - "locally verified" is never "CI verified";
 - nothing is production ready or deployed.
 
+## 2026-12-08 — UI review, first slice (V4 phase 8), branch `claude/v4-ui-review`
+
+**Before this:** #147 (Android build) was merged after its full local CI; `main` = bf4f496.
+
+**Added: a screen tour.**
+- **Files:**
+  - `apps/customer/test/tour_test.dart` covers 12 screens;
+  - `apps/rider/test/tour_test.dart` covers 3 tabs;
+  - the helpers are in `test/tour.dart`.
+- **Checks on each screen, in Arabic and in English:**
+  - direction;
+  - layout errors;
+  - tap targets;
+  - text contrast, from the colour values against WCAG AA thresholds.
+- **Pictures:** with `CAPTURE_DIR`, the tour writes one picture per screen with the real fonts. 30 of them are in `docs/captures/ui-review/`.
+- **Inventory:** [UI_SCREEN_INVENTORY.md](../UI_SCREEN_INVENTORY.md).
+
+**Fixed:**
+- **UI-01:** `egp()` lost the minus sign of a negative amount under one pound, and had no thousands separator.
+- **UI-02:** a long price was split across two lines on the customer product card.
+- **UI-03:** the rider offer showed shop names joined into one sentence, which read in a confusing order in English. It now shows one shop per line.
+- **UI-04:** the customer tracking timeline had the same problem. It now uses the new `joinNames()`/`isolate()` from `l10n.dart`.
+
+**Found, not changed:** the launcher icon of both apps is still Flutter's default. No logo source file exists. This is an owner action: supply the approved logo.
+
+**Checks that ran:**
+- Flutter format and analyze: no issues.
+- Tests: tayarak_api 193/193, customer 91/91, rider 32/32.
+- Full local CI: see the PR.
+
+**Not done:**
+- **Shared-package screens:** not in the tour yet.
+- **Portal:** no screenshots.
+- **Devices:** no phone, and no TalkBack run.
+
+**Correction:** the emulator does work. `emulator -accel-check` reports WHPX installed and usable; AVD `Medium_Phone` exists. The note "virtualisation is off" in earlier entries and in ENVIRONMENT_REPORT.md was wrong, and is corrected there. ENV-01 is now only "no Docker".
+
 ## 2026-12-07 — First Android build: a script defect fixed in both apps, branch `claude/v4-android-build`
 
 **Before this:** #146 (cross-feature test) was merged after its full local CI; `main` = 78e9bd1.
