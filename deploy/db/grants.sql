@@ -70,6 +70,7 @@ BEGIN
     EXECUTE format('GRANT SELECT (id, online, "locationAt") ON %I."Rider" TO tayarak_retention', s);
     EXECUTE format('GRANT UPDATE (latitude, longitude, "locationAt") ON %I."Rider" TO tayarak_retention', s);
   END IF;
+  IF to_regclass(format('%I."ServiceHeartbeat"', s)) IS NOT NULL THEN EXECUTE format('GRANT SELECT, INSERT, UPDATE ON %I."ServiceHeartbeat" TO tayarak_retention', s); END IF;
   -- Only the picture bytes of rejected or removed product images; the row (who uploaded, who decided) stays.
   IF to_regclass(format('%I."ProductImage"', s)) IS NOT NULL THEN
     EXECUTE format('GRANT SELECT (id, status, "reviewedAt", bytes) ON %I."ProductImage" TO tayarak_retention', s);

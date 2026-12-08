@@ -64,5 +64,7 @@ try {
     try { console.log(`${name}=${n} ${unit}: ${await make(db)(n)} rows`); }
     catch { console.error(`${name}: failed (check the tayarak_retention grants)`); failed = true; }
   }
+  // For the staff health page: when the purge last finished (counts are in the log, not here).
+  if (rules.length) await db.$executeRaw`INSERT INTO "ServiceHeartbeat" (name, at) VALUES ('retention', now()) ON CONFLICT (name) DO UPDATE SET at = now()`.catch(() => { console.error('retention: could not record the heartbeat'); });
 } finally { await db.$disconnect(); }
 process.exitCode = failed ? 1 : 0;
