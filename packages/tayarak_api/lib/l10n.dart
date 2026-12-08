@@ -43,6 +43,13 @@ String tr(String arabic, [Map<String, Object?> args = const {}]) {
   return text;
 }
 
+/// Wraps a name or other text from the data (shop, product, person) in a first-strong isolate, so it keeps its own
+/// direction inside a sentence of the other language and does not reorder the punctuation around it.
+String isolate(String text) => '\u2068$text\u2069';
+
+/// Joins names from the data with the language's comma, each one isolated (see [isolate]).
+String joinNames(Iterable<String> names) => names.map(isolate).join(tr('، '));
+
 /// Marks text that is the same in both languages on purpose, such as the name of the other language on the switch.
 String keepArabic(String text) => text;
 

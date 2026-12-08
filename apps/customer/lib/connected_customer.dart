@@ -827,17 +827,17 @@ class _CustomerProductsState extends State<CustomerProducts> with ApiWork {
                 tr('في السلة: {count}', {'count': count}),
                 style: const TextStyle(color: tayarakMuted, fontSize: 13),
               ),
+            // The price has the card's whole width, so a long amount is not split across lines by the buttons.
+            Text(
+              egp(product.piasters),
+              style: const TextStyle(
+                color: tayarakDeepRed,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
             Row(
+              mainAxisAlignment: MainAxisAlignment.end,
               children: [
-                Expanded(
-                  child: Text(
-                    egp(product.piasters),
-                    style: const TextStyle(
-                      color: tayarakDeepRed,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                ),
                 FavoriteHeart(
                   set: favorites,
                   product: true,

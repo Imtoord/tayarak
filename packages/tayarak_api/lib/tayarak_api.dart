@@ -105,10 +105,19 @@ void _readClock(String? header) {
 String plainMessage(String value) =>
     value.replaceAll(RegExp('[\u202a-\u202e\u2066-\u2069]'), '').trim();
 
-String egp(int piasters) => tr('{amount} ج.م', {
-  'amount':
-      '\u2066${piasters ~/ 100}.${(piasters % 100).toString().padLeft(2, '0')}\u2069',
-});
+/// Pounds and piasters with thousands separators, kept left-to-right inside Arabic text: `-1,234.50 ج.م`.
+String egp(int piasters) =>
+    tr('{amount} ج.م', {'amount': '\u2066${_pounds(piasters)}\u2069'});
+
+String _pounds(int piasters) {
+  final whole = (piasters.abs() ~/ 100).toString().replaceAllMapped(
+    RegExp(r'\B(?=(\d{3})+$)'),
+    (_) => ',',
+  );
+  final cents = (piasters.abs() % 100).toString().padLeft(2, '0');
+  return '${piasters < 0 ? '-' : ''}$whole.$cents';
+}
+
 String mutationKey() => base64Url
     .encode(List.generate(24, (_) => Random.secure().nextInt(256)))
     .replaceAll('=', '');

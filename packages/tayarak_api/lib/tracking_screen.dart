@@ -342,9 +342,7 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
         (
           Icons.storefront,
           tr('لسه هيستلم من: {shops}', {
-            'shops': value.pickups
-                .map((p) => p.title ?? tr('محل'))
-                .join(tr('، ')),
+            'shops': joinNames(value.pickups.map((p) => p.title ?? tr('محل'))),
           }),
         ),
       if (value.stopsBeforeYou != null && value.stopsBeforeYou! > 0)

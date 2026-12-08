@@ -49,7 +49,7 @@ Nothing is deployed. No real payment, SMS, push, GPS collection or real order ha
 | Hosted Protomaps for commercial use | **Owner decision.** The free tier is non-commercial | production/MAPS.md |
 | Motorcycle and tuk-tuk routing | **Owner decision D2.** Refused until `OSRM_SHARED_GRAPH_APPROVED` lists them | production/ROUTING.md |
 | Overdue commission | **Owner decision D4.** Not built | production/LIVE_COD.md |
-| UI/brand review (phase 8) | **Not done** in this period | — |
+| UI/brand review (phase 8) | **First slice done:** 15 app screens in Arabic and English, with pictures and automated checks. 4 problems fixed. The launcher icon is still Flutter's default: the owner must supply the logo | UI_SCREEN_INVENTORY.md |
 
 ## Pending owner decisions
 
@@ -67,7 +67,12 @@ Also:
 ## Next three tasks
 
 1. **LOG-01:** build and run the real OSRM graph (Egypt extract) once Docker or a Linux machine is approved. Then run `apps/api/scripts/verify-routes.mjs` against real trips (production/ROUTING.md).
-2. **Phase 8:** a UI, brand and accessibility review of both apps and the portal, with screenshots per screen in Arabic and English.
+2. **Phase 8, remaining:**
+   - put the shared-package screens in the tour;
+   - portal screenshots;
+   - TalkBack on a phone, once one is available.
+
+   See UI_SCREEN_INVENTORY.md, "Not covered yet".
 3. A phone or emulator run of both apps. The phase 2 cross-feature test (scheduled order, then substitution, then cancellation) was added after this checkpoint: `test/cross-feature.test.mjs`.
 
 ## Exact commands to resume

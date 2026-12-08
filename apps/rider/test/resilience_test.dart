@@ -228,10 +228,9 @@ void main() {
         expect(find.textContaining('24.00'), findsOneWidget);
         expect(find.textContaining('150.50'), findsOneWidget);
         expect(find.text('2.5 كم'), findsOneWidget);
-        expect(
-          find.text('هتستلم من: مخبز البركة، خضار الحاج علي'),
-          findsOneWidget,
-        );
+        expect(find.text('هتستلم من:'), findsOneWidget);
+        expect(find.text('مخبز البركة'), findsOneWidget);
+        expect(find.text('خضار الحاج علي'), findsOneWidget);
         await tester.tap(find.byType(Switch));
         await tester.pumpAndSettle();
         await tester.tap(find.text('قفل الاستقبال'));
