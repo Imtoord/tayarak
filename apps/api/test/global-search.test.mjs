@@ -12,7 +12,9 @@ describe('Administrator search', { concurrency: false }, () => {
     const o = await L.order(1), find = (q, actor = L.admin, region = L.region.id) => L.api(actor, `/admin/search?regionId=${region}&q=${encodeURIComponent(q)}`);
     const byCode = (await find(o.id.slice(-6).toLowerCase())).body;
     assert.deepEqual(byCode.orders.map(x => x.id), [o.id]); assert.equal(byCode.orders[0].code, o.id.slice(-6).toUpperCase());
-    const phone = (await L.db.user.findUniqueOrThrow({ where: { id: o.customer.id } })).phone;
+    // The fixture numbers are longer than any real one (E.164 allows 15 digits): give this customer a realistic one.
+    const phone = '+2010' + String(Date.now()).slice(-8);
+    await L.db.user.update({ where: { id: o.customer.id }, data: { phone } });
     const byPhone = (await find(phone)).body;
     assert.ok(byPhone.orders.some(x => x.id === o.id)); assert.ok(byPhone.accounts.some(a => a.id === o.customer.id));
     assert.ok((await find('synthetic vendor')).body.shops.length >= 2);
