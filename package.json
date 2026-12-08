@@ -23,7 +23,7 @@
     "demo": "node scripts/demo.mjs",
     "build": "corepack pnpm --recursive --if-present build",
     "lint": "corepack pnpm --recursive --if-present lint",
-    "test": "node --test scripts/build-tool-security.test.mjs scripts/demo.test.mjs scripts/check-migrations.test.mjs && corepack pnpm --recursive --if-present test",
+    "test": "node --test scripts/build-tool-security.test.mjs scripts/demo.test.mjs scripts/check-migrations.test.mjs scripts/local-ci.test.mjs && corepack pnpm --recursive --if-present test",
     "test:pricing": "node --test apps/api/src/domain/pricing.test.mjs apps/api/src/domain/settlement.test.mjs",
     "check:repo": "python scripts/check_repo.py",
     "db:validate": "corepack pnpm --filter @tayarak/api db:validate",

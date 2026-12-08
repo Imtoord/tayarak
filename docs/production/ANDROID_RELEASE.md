@@ -5,7 +5,7 @@ How the customer and Rider apps are built for Google Play, and what the owner st
 **Status:**
 - The settings below are in the repository.
 - The CI job `android-bundle` (`.github/workflows/mobile.yml`) builds both bundles in every pull request and checks them.
-- No bundle has been built on the development machine, because its Android SDK licenses are not accepted (an owner decision).
+- Bundles and debug APKs of both apps were built on the development machine on 2026-12-07 (see the table below).
 - No app has been installed on a phone yet.
 
 ## What a release build is

@@ -13,6 +13,7 @@ A local pass is **locally verified**, not **CI verified**. Full GitHub CI must r
 scripts/local-ci.sh                      # api portal flutter repo
 scripts/local-ci.sh api --skip-install   # one group, reusing node_modules
 scripts/local-ci.sh all                  # adds `audit` (needs the network)
+scripts/local-ci.sh --skip-install --strict   # before merging: a mandatory SKIP fails
 ```
 
 ```powershell
@@ -23,6 +24,8 @@ Each step writes its full output to `.local/ci-logs/<step>.log` (ignored by Git)
 
 - The exit status is 1 when any step failed.
 - A step that could not run is listed as **SKIP**, with the reason. It is never counted as a pass.
+- **Strict mode** (`--strict`, `-Strict`): a mandatory step that could not run is listed as `SKIP!` and the run exits with status **3**. Mandatory: the database steps, the db-roles probe, Flutter and the repo checks of the groups you chose. `--skip-install` is the only optional skip. Strict mode also lists as **BLOCKED** the release gates it never runs (Android bundle, container images, gitleaks/OSV/Trivy). `scripts/local-ci.test.mjs` checks these exit codes.
+- `PYTHON` picks the Python for the repo checks.
 
 ## What each group runs
 
