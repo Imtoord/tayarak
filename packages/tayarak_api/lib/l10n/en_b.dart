@@ -263,6 +263,9 @@ const enB = <String, String>{
       'Record it only after the customer has actually received and paid.',
   'سلّمت وحصّلت الفلوس': 'Delivered and collected the money',
   'الطلبات الحقيقية': 'Real orders',
+  'كلّم العميل': 'Message the customer',
+  'كلّم المندوب': 'Message the Rider',
+  'كلّم المحل • {shop}': 'Message the shop • {shop}',
   'حسابك': 'Your account',
   'الكاش اللي معاك من التوصيل: {amount}':
       'Cash you hold from deliveries: {amount}',

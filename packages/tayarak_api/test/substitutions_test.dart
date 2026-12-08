@@ -418,4 +418,56 @@ void main() {
       expect(find.text('دفعت للمحل ${egp(1000)}'), findsOneWidget);
     },
   );
+
+  testWidgets(
+    'real-order chat links appear only when the server says chat is on',
+    (tester) async {
+      tester.view.physicalSize = const Size(400, 1400);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      var chat = false;
+      final api = await signedIn((request) async {
+        if (request.url.path.endsWith('live/customer/orders')) {
+          return json([
+            {
+              'id': 'o1',
+              'status': 'PICKING_UP',
+              'createdAt': '2026-12-06T10:00:00.000Z',
+              'destinationText': 'عنوان تجريبي',
+              'deliveryFeePiasters': 2000,
+              'toPayPiasters': 4000,
+              'substitutionPreference': 'CONTACT_ME',
+              'chatAvailable': chat,
+              'riderAssigned': true,
+              'vendorOrders': [
+                {
+                  'id': 'v1',
+                  'status': 'READY',
+                  'version': 3,
+                  'itemTotalPiasters': 2000,
+                  'branch': {
+                    'label': 'فرع تجريبي',
+                    'vendor': {'name': 'محل'},
+                  },
+                  'items': [],
+                },
+              ],
+              'substitutions': [],
+            },
+          ]);
+        }
+        return json({'message': 'unexpected'}, 404);
+      });
+      await tester.pumpWidget(app(CustomerLiveOrdersScreen(api: api)));
+      await tester.pumpAndSettle();
+      expect(find.text('كلّم المندوب'), findsNothing);
+      chat = true;
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(app(CustomerLiveOrdersScreen(api: api)));
+      await tester.pumpAndSettle();
+      expect(find.text('كلّم المندوب'), findsOneWidget);
+      expect(find.textContaining('كلّم المحل'), findsOneWidget);
+    },
+  );
 }

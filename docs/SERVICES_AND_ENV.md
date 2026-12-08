@@ -82,6 +82,7 @@ Every setting the code reads, where it is read, and whether `.env.example` lists
 | `SHOP_MFA_REQUIRED` | `apps/api/src/config.ts`, `apps/api/src/identity/identity.ts` | yes | Require two-step sign-in for shop accounts too (roadmap F5f, SEC-16). Needs IDENTITY_MFA_KEY. |
 | `SMS_DAILY_LIMIT` | `apps/api/src/identity/sms.ts` | yes | Most phone codes sent in 24 hours across the service (SMS-pumping cap). Invalid values turn sending off. |
 | `SUPPORT_DESK_ENABLED` | `apps/api/src/support/support.ts` | yes | Help requests with replies. Off until the owner approves how long they are kept. |
+| `LIVE_CHAT_ENABLED` | `apps/api/src/chat/chat.ts` | yes | `true` opens order chat on real orders (customer ↔ Rider, customer ↔ shop). Off until the owner decides chat retention (D7, `RETENTION_CHAT_DAYS`). |
 | `TRUST_PROXY` | `apps/api/src/config.ts` | yes | Which proxies may name the caller through X-Forwarded-For; the sign-in limits count that address. loopback (default): a proxy on this machine. Otherwise a hop count 1-5, or exact proxy addresses or ranges, e.g. 172.30.0.2 or 172.30.0.0/24. true, * and catch-all ranges are refused at startup. |
 
 ## API scripts (run by an operator or in tests)

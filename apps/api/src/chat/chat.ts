@@ -6,24 +6,41 @@ import { boolean, integer, object, text } from '../validation';
 import { liveOrderNoticeTitles, orderNoticeTitles, OrderNoticeKind, sandboxMessagingEnabled } from '../commerce/order-notices';
 import { dispatchNoticeTitles, liveDispatchNoticeTitles } from '../logistics/dispatch-notices';
 
-// Sandbox-only pending an approved production messaging/retention policy.
+/**
+ * Order chat. Sandbox orders: only with the chat sandbox (test databases). Real orders: only when
+ * LIVE_CHAT_ENABLED=true, which the owner sets after deciding chat retention (D7, RETENTION_CHAT_DAYS).
+ * A real order's conversation stays readable for 24 hours after its last change, then closes.
+ */
+export const liveChatEnabled = () => process.env.LIVE_CHAT_ENABLED === 'true';
+const finished = ['DELIVERED', 'CANCELLED', 'DISPUTED'];
 @Injectable()
 export class ChatService {
   constructor(private readonly db: PrismaService) {}
   async vendorOrder(id: string) {
-    this.gate();
+    this.gate(); text(id, 'id', 64);
     const child = await this.db.vendorOrder.findUnique({ where: { id }, select: { orderId: true } });
     if (!child) throw new NotFoundException();
     return child.orderId;
   }
+  /** Some chat is on: the chat sandbox (test only) or real-order chat. */
   private gate() {
-    if (process.env.CHAT_SANDBOX_ENABLED !== 'true' || process.env.NODE_ENV !== 'test' || !new URL(process.env.DATABASE_URL ?? 'file:///').pathname.endsWith('_test')) throw new ServiceUnavailableException('Chat is not enabled');
+    if (!sandboxMessagingEnabled() && !liveChatEnabled()) throw new ServiceUnavailableException('Chat is not enabled');
+  }
+  /** This order's chat is on: sandbox orders with the chat sandbox, real orders with LIVE_CHAT_ENABLED. */
+  private orderGate(isSandbox: boolean) {
+    if (isSandbox ? !sandboxMessagingEnabled() : !liveChatEnabled()) throw new ServiceUnavailableException('Chat is not enabled');
+  }
+  private open(order: { isSandbox: boolean; createdAt: Date; updatedAt: Date; status: string }) {
+    const day = Date.now() - 24 * 3600000;
+    return order.isSandbox ? order.createdAt.getTime() >= day : !finished.includes(order.status) || order.updatedAt.getTime() >= day;
   }
   private async access(tx: Prisma.TransactionClient, actor: Principal, orderId: string, channel: string) {
     this.gate(); text(orderId, 'orderId', 64); text(channel, 'channel', 64);
     const current = await tx.user.findFirst({ where: { id: actor.id, isActive: true, role: actor.role }, select: { id: true } });
-    const order = await tx.order.findUnique({ where: { id: orderId }, select: { customerId: true, isSandbox: true, createdAt: true, status: true } });
-    if (!current || !order?.isSandbox || order.createdAt.getTime() < Date.now() - 24 * 3600000) throw new NotFoundException();
+    const order = await tx.order.findUnique({ where: { id: orderId }, select: { customerId: true, isSandbox: true, createdAt: true, updatedAt: true, status: true } });
+    if (!current || !order) throw new NotFoundException();
+    this.orderGate(order.isSandbox);
+    if (!this.open(order)) throw new NotFoundException();
     if (channel === 'rider') {
       const assignment = await tx.dispatchAssignment.findFirst({ where: { orderId, active: true }, include: { route: { include: { rider: { select: { userId: true, status: true } } } } } });
       if (!assignment || assignment.route.rider.status !== 'ACTIVE' || !(actor.role === 'CUSTOMER' && order.customerId === actor.id || actor.role === 'RIDER' && assignment.route.rider.userId === actor.id)) throw new NotFoundException();
@@ -34,7 +51,7 @@ export class ChatService {
     }
     const blocked = !!await tx.chatBlock.findFirst({ where: { orderId, channel, blocked: true } });
     const moderated = !!await tx.chatReport.findFirst({ where: { orderId, channel, status: 'PAUSED' } });
-    return { closed: blocked || moderated || ['DELIVERED', 'CANCELLED', 'DISPUTED'].includes(order.status), blocked, moderated };
+    return { closed: blocked || moderated || finished.includes(order.status), blocked, moderated, isSandbox: order.isSandbox };
   }
   async history(actor: Principal, orderId: string, channel: string, before?: string) {
     const cursor = before === undefined ? undefined : integer(Number(before), 'before', 1);
@@ -45,7 +62,7 @@ export class ChatService {
       const ownRead = await tx.chatRead.findUnique({ where: { orderId_channel_actorId: { orderId, channel, actorId: actor.id } } });
       const unreadCount = await tx.chatMessage.count({ where: { orderId, channel, senderId: { not: actor.id }, sequence: { gt: ownRead?.lastSequence ?? 0 } } });
       // Reading history does not claim delivery/read until the client acknowledges it.
-      return { ...state, items: page.reverse().map(row => ({ ...row, senderId: undefined, mine: row.senderId === actor.id, createdAtCairo: new Intl.DateTimeFormat('ar-EG-u-nu-latn', { timeZone: 'Africa/Cairo', dateStyle: 'short', timeStyle: 'short' }).format(row.createdAt) })), unreadCount, nextBefore: rows.length > 20 ? page[0].sequence : null, retentionHours: 24, isSandbox: true };
+      return { ...state, items: page.reverse().map(row => ({ ...row, senderId: undefined, mine: row.senderId === actor.id, createdAtCairo: new Intl.DateTimeFormat('ar-EG-u-nu-latn', { timeZone: 'Africa/Cairo', dateStyle: 'short', timeStyle: 'short' }).format(row.createdAt) })), unreadCount, nextBefore: rows.length > 20 ? page[0].sequence : null, retentionHours: state.isSandbox ? 24 : null };
     }, { isolationLevel: 'Serializable' });
   }
   async send(actor: Principal, orderId: string, channel: string, key: unknown, body: unknown) {
@@ -61,7 +78,7 @@ export class ChatService {
       const existing = await tx.chatMessage.findUnique({ where: { senderId_clientKey: { senderId: actor.id, clientKey: key } } });
       if (existing) {
         if (existing.orderId !== orderId || existing.channel !== channel || existing.body !== message) throw new ConflictException('Key reused');
-        return { id: existing.id, sequence: existing.sequence, createdAt: existing.createdAt, isSandbox: true };
+        return { id: existing.id, sequence: existing.sequence, createdAt: existing.createdAt, isSandbox: state.isSandbox };
       }
       if (state.closed) throw new ConflictException('Conversation closed');
       const recent = await tx.chatMessage.count({ where: { senderId: actor.id, createdAt: { gt: new Date(Date.now() - 60000) } } });
@@ -78,8 +95,8 @@ export class ChatService {
       }
       recipients = [...new Set(recipients)].filter(id => id !== actor.id);
       if (recipients.length) await tx.chatNotice.createMany({ data: recipients.map(recipientId => ({ orderId, channel, messageId: created.id, recipientId })) });
-      await tx.auditLog.create({ data: { actorId: actor.id, action: 'SANDBOX_CHAT_SENT', entityKind: 'Order', entityId: orderId } });
-      return { ...created, isSandbox: true };
+      await tx.auditLog.create({ data: { actorId: actor.id, action: state.isSandbox ? 'SANDBOX_CHAT_SENT' : 'CHAT_SENT', entityKind: 'Order', entityId: orderId } });
+      return { ...created, isSandbox: state.isSandbox };
     });
   }
   async read(actor: Principal, orderId: string, channel: string, body: unknown) {
@@ -121,15 +138,21 @@ export class ChatService {
   private async moderator(tx: Prisma.TransactionClient, actor: Principal, orderId: string) {
     this.gate();
     if (!['SUPPORT', 'ADMIN', 'SUPER_ADMIN'].includes(actor.role) || !await tx.user.findFirst({ where: { id: actor.id, role: actor.role, isActive: true } })) throw new NotFoundException();
-    const order = await tx.order.findFirst({ where: { id: orderId, isSandbox: true, createdAt: { gt: new Date(Date.now() - 24 * 3600000) }, ...(actor.role === 'SUPER_ADMIN' ? {} : { region: { members: { some: { userId: actor.id } } } }) }, select: { id: true } });
+    const order = await tx.order.findFirst({ where: { id: orderId, ...(actor.role === 'SUPER_ADMIN' ? {} : { region: { members: { some: { userId: actor.id } } } }) }, select: { isSandbox: true, createdAt: true, updatedAt: true, status: true } });
     if (!order) throw new NotFoundException();
+    try { this.orderGate(order.isSandbox); } catch { throw new NotFoundException(); }
+    if (!this.open(order)) throw new NotFoundException();
   }
   async reports(actor: Principal, regionId: string, before?: string) {
     this.gate(); text(regionId, 'regionId', 64); if (before) text(before, 'before', 64);
     return this.db.$transaction(async tx => {
       if (!['SUPPORT', 'ADMIN', 'SUPER_ADMIN'].includes(actor.role) || !await tx.user.findFirst({ where: { id: actor.id, role: actor.role, isActive: true } })) throw new NotFoundException();
       if (actor.role !== 'SUPER_ADMIN' && !await tx.regionMembership.findUnique({ where: { userId_regionId: { userId: actor.id, regionId } } })) throw new NotFoundException();
-      const rows = await tx.chatReport.findMany({ where: { ...(before ? { id: { lt: before } } : {}), order: { regionId, isSandbox: true, createdAt: { gt: new Date(Date.now() - 24 * 3600000) } } }, orderBy: { id: 'desc' }, take: 21, select: { id: true, status: true, version: true, createdAt: true } });
+      const day = new Date(Date.now() - 24 * 3600000);
+      const kinds: Prisma.OrderWhereInput[] = [];
+      if (sandboxMessagingEnabled()) kinds.push({ isSandbox: true, createdAt: { gt: day } });
+      if (liveChatEnabled()) kinds.push({ isSandbox: false, OR: [{ status: { notIn: ['DELIVERED', 'CANCELLED', 'DISPUTED'] } }, { updatedAt: { gt: day } }] });
+      const rows = await tx.chatReport.findMany({ where: { ...(before ? { id: { lt: before } } : {}), order: { regionId, OR: kinds } }, orderBy: { id: 'desc' }, take: 21, select: { id: true, status: true, version: true, createdAt: true } });
       return { items: rows.slice(0, 20), nextBefore: rows.length > 20 ? rows[19].id : null };
     });
   }
@@ -182,7 +205,11 @@ export class ChatService {
     const order = await tx.order.findFirst({ where: { id: row.orderId, ...(sandboxMessagingEnabled() ? {} : { isSandbox: false }) }, select: { customerId: true, isSandbox: true } });
     if (!order) throw new NotFoundException();
     const isSandbox = order.isSandbox;
-    if (row.kind === 'CHAT_MESSAGE') { await this.access(tx, actor, row.orderId, row.channel); return { resourceType: 'CHAT', isSandbox }; }
+    if (row.kind === 'CHAT_MESSAGE') {
+      // A notice of a conversation that is now switched off is hidden, not an error for the whole list.
+      try { await this.access(tx, actor, row.orderId, row.channel); } catch (e) { throw e instanceof ServiceUnavailableException ? new NotFoundException() : e; }
+      return { resourceType: 'CHAT', isSandbox };
+    }
     if ((!Object.hasOwn(orderNoticeTitles, row.kind) && !Object.hasOwn(dispatchNoticeTitles, row.kind)) || !await tx.user.findFirst({ where: { id: actor.id, role: actor.role, isActive: true } })) throw new NotFoundException();
     if (row.kind === 'ADMIN_ASSISTANCE') {
       if (!['ADMIN', 'SUPER_ADMIN'].includes(actor.role)) throw new NotFoundException();

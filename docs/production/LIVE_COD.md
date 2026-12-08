@@ -68,6 +68,8 @@ Real orders write in-app notices (`ChatNotice`) at each step, read through `GET 
 | Delivered | `LIVE_DELIVERED` | customer |
 | Cancellation, return to the shop | `ORDER_CANCELLATION`, `RETURN_UPDATED` | every party |
 
+**Order chat** on real orders (customer ↔ Rider, customer ↔ each shop) works only with `LIVE_CHAT_ENABLED=true`, which the owner sets after deciding chat retention (D7). Until then the apps show no chat button on real orders and the API answers 503. The same access rules as the sandbox apply (only the order's own parties, never a pharmacy, report and block), and a real order's conversation stays readable for 24 hours after the order's last change.
+
 A notice carries only its kind and the order; no message text, amount or position. Notices are shown for 24 hours and purged by `RETENTION_CHAT_DAYS` (D7). A notice of an order the reader no longer has access to (for example a Rider after delivery) is hidden. There is no push to a closed app yet (D9).
 
 ## Commission (`/finance/live`)

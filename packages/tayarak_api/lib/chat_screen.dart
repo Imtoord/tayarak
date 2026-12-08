@@ -83,7 +83,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         messages = older ? [...rows, ...messages] : rows;
         before = page['nextBefore'] as int?;
         closed = page['closed'] == true;
-        allowed = page['isSandbox'] == true;
+        // The server answered, so this person may use this conversation (sandbox or real order).
+        allowed = true;
         unread = integer(page['unreadCount']);
         error = null;
       });

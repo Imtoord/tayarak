@@ -245,4 +245,31 @@ describe('Real cash-on-delivery orders', { concurrency: false }, () => {
       assert.equal((await kinds(o.customer)).find(n => n.id === mine[0].id).read, true);
     } finally { if (saved === undefined) delete process.env.CHAT_SANDBOX_ENABLED; else process.env.CHAT_SANDBOX_ENABLED = saved; }
   });
+  it('opens chat on a real order only with LIVE_CHAT_ENABLED, and only to the order's own parties', async () => {
+    open();
+    const saved = { chat: process.env.CHAT_SANDBOX_ENABLED, live: process.env.LIVE_CHAT_ENABLED };
+    process.env.CHAT_SANDBOX_ENABLED = 'false'; delete process.env.LIVE_CHAT_ENABLED;
+    try {
+      const o = await place(2), r = await L.rider();
+      await prepare(o); await L.assign(o, r);
+      const [a, b] = await parts(o);
+      const key = () => randomUUID().replaceAll('-', '');
+      assert.equal((await L.api(o.customer, `/orders/${o.id}/chat/rider`, 'POST', { text: 'وصلت؟' }, key())).status, 503, 'off by default');
+      process.env.LIVE_CHAT_ENABLED = 'true';
+      await L.ok(o.customer, `/orders/${o.id}/chat/rider`, 'POST', { text: 'أنا عند البوابة' }, key());
+      const seen = await L.ok(r, `/orders/${o.id}/chat/rider`);
+      assert.equal(seen.items.at(-1).body, 'أنا عند البوابة'); assert.equal(seen.isSandbox, false); assert.equal(seen.retentionHours, null);
+      assert.ok((await L.ok(r, '/notifications')).items.some(n => n.kind === 'CHAT_MESSAGE' && n.orderId === o.id));
+      await L.ok(L.merchantOf(a.branchId), `/vendor-orders/${a.id}/chat`, 'POST', { text: 'المنتج متاح' }, key());
+      assert.equal((await L.api(L.merchantOf(b.branchId), `/vendor-orders/${a.id}/chat`)).status, 404, 'another shop of the same order');
+      assert.equal((await L.api(L.merchantOf(a.branchId), `/orders/${o.id}/chat/rider`)).status, 404, 'a shop in the Rider conversation');
+      assert.equal((await L.api(await L.user('CUSTOMER'), `/orders/${o.id}/chat/rider`)).status, 404, 'a stranger');
+      assert.equal(await L.db.auditLog.count({ where: { entityId: o.id, action: 'SANDBOX_CHAT_SENT' } }), 0);
+      delete process.env.LIVE_CHAT_ENABLED;
+      assert.ok(!(await L.ok(r, '/notifications')).items.some(n => n.kind === 'CHAT_MESSAGE' && n.orderId === o.id), 'switched off: its notices are hidden, the list still works');
+    } finally {
+      if (saved.chat === undefined) delete process.env.CHAT_SANDBOX_ENABLED; else process.env.CHAT_SANDBOX_ENABLED = saved.chat;
+      if (saved.live === undefined) delete process.env.LIVE_CHAT_ENABLED; else process.env.LIVE_CHAT_ENABLED = saved.live;
+    }
+  });
 });

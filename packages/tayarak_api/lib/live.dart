@@ -84,6 +84,7 @@ class LiveRiderOrder {
       feePiasters = _piasters(v['deliveryFeePiasters']),
       toCollectPiasters = _piasters(v['toCollectPiasters']),
       shops = objects(v['vendorOrders']).map(LiveShop.fromJson).toList(),
+      chatAvailable = v['chatAvailable'] == true,
       entries = objects(v['cashLedgerEntries'])
           .map(LiveEntry.fromJson)
           .toList();
@@ -91,6 +92,9 @@ class LiveRiderOrder {
   final int feePiasters, toCollectPiasters;
   final List<LiveShop> shops;
   final List<LiveEntry> entries;
+
+  /// Order chat is on for real orders (LIVE_CHAT_ENABLED). False from an older service.
+  final bool chatAvailable;
   LiveEntry? paymentFor(String shop) => entries
       .where(
         (e) => e.kind == 'MERCHANT_GOODS_PAYMENT' && e.vendorOrderId == shop,
@@ -132,6 +136,8 @@ class LiveCustomerOrder {
       toPayPiasters = _piasters(v['toPayPiasters']),
       shops = objects(v['vendorOrders']).map(LiveShop.fromJson).toList(),
       preference = v['substitutionPreference'] as String? ?? 'CONTACT_ME',
+      chatAvailable = v['chatAvailable'] == true,
+      riderAssigned = v['riderAssigned'] == true,
       substitutions = v['substitutions'] == null
           ? const []
           : objects(v['substitutions']).map(Substitution.fromJson).toList();
@@ -140,6 +146,9 @@ class LiveCustomerOrder {
   final int feePiasters, toPayPiasters, version;
   final List<LiveShop> shops;
   final List<Substitution> substitutions;
+
+  /// Order chat is on and the order is still open; the Rider conversation needs an assigned Rider.
+  final bool chatAvailable, riderAssigned;
   List<Substitution> get waiting =>
       substitutions.where((s) => s.needsCustomer).toList();
 
