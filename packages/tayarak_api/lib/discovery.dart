@@ -45,16 +45,40 @@ class CatalogResult {
 }
 
 extension DiscoveryCalls on TayarakApi {
-  Future<CatalogResult> searchCatalog(String regionId, String query) async =>
-      CatalogResult.fromJson(
-        jsonObject(
-          await _request(
-            'GET',
-            'catalog/search',
-            query: {'regionId': regionId, 'q': query},
-          ),
-        ),
-      );
+  /// [openNow] keeps only shops open now; [cheapestFirst] sorts products by price (Phase 4).
+  Future<CatalogResult> searchCatalog(
+    String regionId,
+    String query, {
+    bool openNow = false,
+    bool cheapestFirst = false,
+  }) async => CatalogResult.fromJson(
+    jsonObject(
+      await _request(
+        'GET',
+        'catalog/search',
+        query: {
+          'regionId': regionId,
+          'q': query,
+          if (openNow) 'openNow': 'true',
+          if (cheapestFirst) 'sort': 'price',
+        },
+      ),
+    ),
+  );
+
+  /// Up to 8 product and shop names that start with what was typed.
+  Future<List<String>> suggestCatalog(String regionId, String query) async =>
+      (jsonObject(
+                    await _request(
+                      'GET',
+                      'catalog/suggest',
+                      query: {'regionId': regionId, 'q': query},
+                    ),
+                  )['suggestions']
+                  as List? ??
+              const [])
+          .whereType<String>()
+          .toList();
 
   Future<List<CustomerAddress>> addresses() async =>
       objects(jsonObject(await _request('GET', 'customer/addresses'))['items'])

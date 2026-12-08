@@ -40,4 +40,22 @@ describe('Saved addresses and search', () => {
     assert.deepEqual((await find('قهوه', owner, 'elsewhere')).body, { shops: [], products: [] });
     for (const q of ['', 'ق', 'x'.repeat(61)]) assert.equal((await find(q)).status, 400); assert.equal((await find('قهوه', L.merchants[0])).status, 403);
   });
+  it('filters to shops open now, sorts products by price, and suggests names as people type (Phase 4)', async () => {
+    const q = (query, actor = owner) => L.api(actor, `/catalog/search?regionId=${L.region.id}&${query}`);
+    for (const [i, name, price] of [[1, 'شاي أخضر', 900], [2, 'شاي فتلة', 300]]) await L.db.product.update({ where: { id: L.products[i].id }, data: { name, pricePiasters: price, isApproved: true, isAvailable: true, stockQuantity: 5 } });
+    const cheap = (await q('q=' + encodeURIComponent('شاي') + '&sort=price')).body.products.map(p => p.pricePiasters);
+    assert.deepEqual(cheap, [...cheap].sort((a, b) => a - b));
+    const closure = await L.db.branchClosure.create({ data: { branchId: L.branches[2].id, startsAt: new Date(Date.now() - 60_000), endsAt: new Date(Date.now() + 3_600_000), reason: 'Synthetic closure', createdById: L.admin.id } });
+    try {
+      const open = (await q('q=' + encodeURIComponent('شاي') + '&openNow=true')).body;
+      assert.ok(open.products.every(p => p.branch.openNow) && !open.products.some(p => p.branchId === L.branches[2].id));
+      assert.ok((await q('q=' + encodeURIComponent('شاي'))).body.products.some(p => p.branchId === L.branches[2].id), 'without the filter a shut shop is shown, marked');
+    } finally { await L.db.branchClosure.update({ where: { id: closure.id }, data: { removedAt: new Date(), removedById: L.admin.id } }); }
+    for (const bad of ['q=xx&openNow=yes', 'q=xx&sort=rating']) assert.equal((await q(bad)).status, 400);
+    const suggest = async text => (await L.ok(owner, `/catalog/suggest?regionId=${L.region.id}&q=${encodeURIComponent(text)}`)).suggestions;
+    assert.ok((await suggest('شاى')).includes('شاي فتلة'), 'the way people type');
+    assert.deepEqual(await suggest('ش'), []);
+    assert.ok((await suggest('synthetic v')).some(n => n.startsWith('Synthetic vendor')));
+    assert.equal((await L.api(L.merchants[0], `/catalog/suggest?regionId=${L.region.id}&q=xx`)).status, 403);
+  });
 });

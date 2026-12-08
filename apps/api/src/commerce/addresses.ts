@@ -72,7 +72,11 @@ export class CatalogSearch {
   /** Shops and products of one region that a customer could order now. */
   async find(user: Principal, query: unknown) {
     customer(user);
-    const input = object(query, ['regionId', 'q']), regionId = text(input.regionId, 'regionId', 64), q = text(input.q, 'q', 60);
+    const input = object(query, ['regionId', 'q', 'openNow', 'sort']), regionId = text(input.regionId, 'regionId', 64), q = text(input.q, 'q', 60);
+    // Optional filters (Phase 4): only shops open now, and cheapest products first.
+    if (input.openNow !== undefined && !['true', 'false'].includes(String(input.openNow))) throw new BadRequestException('openNow must be true or false');
+    if (input.sort !== undefined && !['relevance', 'price'].includes(String(input.sort))) throw new BadRequestException('sort must be relevance or price');
+    const openOnly = input.openNow === 'true', byPrice = input.sort === 'price';
     if (q.length < 2) throw new BadRequestException('Type two letters or more');
     const pattern = `%${q.replace(/[\\%_]/g, '\\$&')}%`, starts = pattern.slice(1);
     const sellable = { ...activeBranch, regionId, products: { some: { isApproved: true, isAvailable: true, stockQuantity: { gt: 0 } } } } satisfies Prisma.VendorBranchWhereInput;
@@ -88,7 +92,28 @@ export class CatalogSearch {
     ]);
     // A shop that is shut now is marked (openNow false, nextOpensAt) instead of hidden, so that nobody adds from it.
     const now = new Date(), mark = (b: (typeof branches)[number] | undefined) => { if (!b) return undefined; const { isActive, ...row } = withOpen(b, now); return row; };
-    return { shops: shops.map(mark), products: hits.map(row => ({ ...row, imageId: pictures.find(p => p.id === row.id)?.images[0]?.id ?? null, branch: mark(branches.find(b => b.id === row.branchId)) })) };
+    let products = hits.map(row => ({ ...row, imageId: pictures.find(p => p.id === row.id)?.images[0]?.id ?? null, branch: mark(branches.find(b => b.id === row.branchId)) }));
+    let shown = shops.map(mark);
+    if (openOnly) { shown = shown.filter(b => b?.openNow); products = products.filter(p => p.branch?.openNow); }
+    if (byPrice) products = [...products].sort((a, b) => a.pricePiasters - b.pricePiasters || a.id.localeCompare(b.id));
+    return { shops: shown, products };
+  }
+
+  /** Up to 8 names that start with what was typed: products on sale and shops of the region (Phase 4). */
+  async suggest(user: Principal, query: unknown) {
+    customer(user);
+    const input = object(query, ['regionId', 'q']), regionId = text(input.regionId, 'regionId', 64), q = text(input.q, 'q', 60);
+    if (q.length < 2) return { suggestions: [] };
+    const starts = `${q.replace(/[\\%_]/g, '\\$&')}%`;
+    const rows = await this.db.$queryRaw<{ name: string }[]>`
+      SELECT name FROM (
+        SELECT DISTINCT ON (p."searchName") p.name, 1 AS rank FROM "Product" p JOIN "VendorBranch" b ON b.id=p."branchId" JOIN "Vendor" v ON v.id=b."vendorId"
+        WHERE b."regionId"=${regionId} AND b."isActive" AND v."isActive" AND v.category<>'PHARMACY' AND p."isApproved" AND p."isAvailable" AND p."stockQuantity">0 AND p."searchName" LIKE tayarak_search_form(${starts})
+        UNION ALL
+        SELECT DISTINCT ON (tayarak_search_form(v.name)) v.name, 0 AS rank FROM "VendorBranch" b JOIN "Vendor" v ON v.id=b."vendorId"
+        WHERE b."regionId"=${regionId} AND b."isActive" AND v."isActive" AND v.category<>'PHARMACY' AND tayarak_search_form(v.name) LIKE tayarak_search_form(${starts})
+      ) s ORDER BY rank, length(name), name LIMIT 8`;
+    return { suggestions: [...new Set(rows.map(r => r.name))] };
   }
 }
 
@@ -102,4 +127,5 @@ export class AddressController {
   @Delete('customer/addresses/:id') remove(@Req() r: AuthRequest, @Param('id') id: string) { return this.addresses.remove(r.principal, id); }
   @Get('catalog/regions/:id/serviceable') inside(@Req() r: AuthRequest, @Param('id') id: string, @Query() q: unknown) { return this.search.inside(r.principal, id, q); }
   @Get('catalog/search') find(@Req() r: AuthRequest, @Query() q: unknown) { return this.search.find(r.principal, q); }
+  @Get('catalog/suggest') suggest(@Req() r: AuthRequest, @Query() q: unknown) { return this.search.suggest(r.principal, q); }
 }

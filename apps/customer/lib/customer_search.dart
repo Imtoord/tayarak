@@ -22,7 +22,8 @@ class _CustomerSearchState extends State<CustomerSearch> {
   Timer? wait;
   String? region, error;
   CatalogResult? result;
-  bool busy = true;
+  List<String> suggestions = const [];
+  bool busy = true, openNow = false, cheapestFirst = false;
   int turn = 0;
   late final favorites = FavoriteSet(widget.api);
   @override
@@ -83,14 +84,32 @@ class _CustomerSearchState extends State<CustomerSearch> {
       turn++;
       setState(() {
         result = null;
+        suggestions = const [];
         busy = false;
         error = null;
       });
       return;
     }
     await work((newest) async {
-      final next = await widget.api.searchCatalog(region!, words);
-      if (newest()) setState(() => result = next);
+      final next = await widget.api.searchCatalog(
+        region!,
+        words,
+        openNow: openNow,
+        cheapestFirst: cheapestFirst,
+      );
+      // Suggestions are a help, never a reason to fail the search.
+      final names = await widget.api
+          .suggestCatalog(region!, words)
+          .catchError((Object _) => <String>[]);
+      if (newest()) {
+        setState(() {
+          result = next;
+          suggestions = names
+              .where((n) => plainMessage(n) != words)
+              .take(6)
+              .toList();
+        });
+      }
     });
   }
 
@@ -163,6 +182,43 @@ class _CustomerSearchState extends State<CustomerSearch> {
                       prefixIcon: Icon(Icons.search_rounded),
                       counterText: '',
                     ),
+                  ),
+                if (region != null)
+                  Wrap(
+                    spacing: 8,
+                    children: [
+                      FilterChip(
+                        label: Text(tr('مفتوح دلوقتي')),
+                        selected: openNow,
+                        onSelected: (on) {
+                          setState(() => openNow = on);
+                          search();
+                        },
+                      ),
+                      FilterChip(
+                        label: Text(tr('الأرخص الأول')),
+                        selected: cheapestFirst,
+                        onSelected: (on) {
+                          setState(() => cheapestFirst = on);
+                          search();
+                        },
+                      ),
+                    ],
+                  ),
+                if (suggestions.isNotEmpty)
+                  Wrap(
+                    spacing: 8,
+                    children: [
+                      for (final name in suggestions)
+                        ActionChip(
+                          avatar: const Icon(Icons.north_west, size: 16),
+                          label: Text(name),
+                          onPressed: () {
+                            query.text = name;
+                            search();
+                          },
+                        ),
+                    ],
                   ),
                 if (busy)
                   LinearProgressIndicator(semanticsLabel: tr('جاري البحث')),

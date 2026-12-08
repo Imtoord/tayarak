@@ -265,6 +265,8 @@ const customerEnglish = <String, String>{
   'اختار المنطقة': "Choose area",
   'ابحث عن محل أو منتج': "Search for a shop or product",
   'جاري البحث': "Searching",
+  'مفتوح دلوقتي': "Open now",
+  'الأرخص الأول': "Cheapest first",
   'جرّب تاني': "Try again",
   'مالقيناش حاجة بالاسم ده': "We found nothing with this name",
   'جرّب كلمة أقصر أو اسم تاني.': "Try a shorter word or another name.",
