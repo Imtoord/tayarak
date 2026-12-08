@@ -87,7 +87,8 @@ test('sandbox chat enforces scope, replay, unread, pagination, revocation, reten
   assert.equal((await call(rider,'rider','POST',{text:'limited'})).status,429);
   await db.order.update({where:{id:order.id},data:{status:'DELIVERED'}}); assert.equal((await call(customer,'rider','POST',{text:'closed'})).status,409); assert.equal((await call(customer)).body.closed,true);
   await db.order.update({where:{id:order.id},data:{createdAt:new Date(Date.now()-25*3600000)}}); assert.equal((await call(customer)).status,404);
-  await db.order.update({where:{id:order.id},data:{createdAt:new Date(),isSandbox:false}}); assert.equal((await call(customer)).status,404);
+  // A real order's chat needs LIVE_CHAT_ENABLED (off here): the sandbox switch never opens it.
+  await db.order.update({where:{id:order.id},data:{createdAt:new Date(),isSandbox:false}}); assert.equal((await call(customer)).status,503);
   process.env.CHAT_SANDBOX_ENABLED='false'; assert.equal((await call(customer)).status,503);
  } finally {
   if(app) await app.close();

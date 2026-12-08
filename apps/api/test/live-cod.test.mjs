@@ -218,4 +218,58 @@ describe('Real cash-on-delivery orders', { concurrency: false }, () => {
     const q2 = await L.ok(customer, '/quotes', 'POST', { cartVersion: next.version, vehicleType: 'MOTORCYCLE', destinationText: 'Synthetic real destination', destinationLat: 27.009, destinationLng: 31.009, locationConsent: true });
     assert.equal((await L.api(customer, '/live/orders', 'POST', { cartVersion: next.version, quoteId: q2.id })).status, 409);
   });
+  it('sends real-order notices without the chat sandbox: each party hears only its own, in live wording', async () => {
+    open();
+    const saved = process.env.CHAT_SANDBOX_ENABLED;
+    process.env.CHAT_SANDBOX_ENABLED = 'false';
+    try {
+      const o = await place(1), r = await L.rider();
+      await prepare(o); await L.assign(o, r);
+      const [a] = await parts(o);
+      const shop = L.merchantOf(a.branchId);
+      await payAndHand(o, r, a);
+      const goods = (await parts(o)).reduce((s, v) => s + v.itemTotalPiasters, 0), fee = (await L.db.order.findUniqueOrThrow({ where: { id: o.id } })).deliveryFeePiasters;
+      await L.ok(r, `/live/rider/orders/${o.id}/delivery`, 'POST', { goodsPiasters: goods, feePiasters: fee });
+      const kinds = async who => (await L.ok(who, '/notifications')).items.filter(n => n.orderId === o.id);
+      const mine = await kinds(o.customer), theirs = await kinds(shop), rider = await kinds(r);
+      assert.ok(mine.some(n => n.kind === 'LIVE_PICKED_UP') && mine.some(n => n.kind === 'LIVE_DELIVERED'), JSON.stringify(mine));
+      assert.ok(!mine.some(n => n.kind === 'LIVE_SHOP_PAID'), 'the shop payment notice is for the shop only');
+      assert.ok(theirs.some(n => n.kind === 'LIVE_SHOP_PAID' && n.resourceType === 'VENDOR_ORDER'), JSON.stringify(theirs));
+      assert.ok(!theirs.some(n => n.kind === 'LIVE_DELIVERED'));
+      assert.ok(rider.some(n => n.kind === 'DISPATCH_OFFERED' && n.resourceType === 'RIDER_WORK'), JSON.stringify(rider));
+      for (const n of [...mine, ...theirs, ...rider]) { assert.equal(n.isSandbox, false); assert.doesNotMatch(n.title, /تجريبي/); }
+      const stranger = await L.user('CUSTOMER');
+      assert.equal((await kinds(stranger)).length, 0);
+      assert.equal((await L.api(stranger, `/notifications/${mine[0].id}/read`, 'POST')).status, 404, 'nobody reads a notice of someone else');
+      await L.ok(o.customer, `/notifications/${mine[0].id}/read`, 'POST');
+      assert.equal((await kinds(o.customer)).find(n => n.id === mine[0].id).read, true);
+    } finally { if (saved === undefined) delete process.env.CHAT_SANDBOX_ENABLED; else process.env.CHAT_SANDBOX_ENABLED = saved; }
+  });
+  it('opens chat on a real order only with LIVE_CHAT_ENABLED, and only to the parties of the order', async () => {
+    open();
+    const saved = { chat: process.env.CHAT_SANDBOX_ENABLED, live: process.env.LIVE_CHAT_ENABLED };
+    process.env.CHAT_SANDBOX_ENABLED = 'false'; delete process.env.LIVE_CHAT_ENABLED;
+    try {
+      const o = await place(2), r = await L.rider();
+      await prepare(o); await L.assign(o, r);
+      const [a, b] = await parts(o);
+      const key = () => randomUUID().replaceAll('-', '');
+      assert.equal((await L.api(o.customer, `/orders/${o.id}/chat/rider`, 'POST', { text: 'وصلت؟' }, key())).status, 503, 'off by default');
+      process.env.LIVE_CHAT_ENABLED = 'true';
+      await L.ok(o.customer, `/orders/${o.id}/chat/rider`, 'POST', { text: 'أنا عند البوابة' }, key());
+      const seen = await L.ok(r, `/orders/${o.id}/chat/rider`);
+      assert.equal(seen.items.at(-1).body, 'أنا عند البوابة'); assert.equal(seen.isSandbox, false); assert.equal(seen.retentionHours, null);
+      assert.ok((await L.ok(r, '/notifications')).items.some(n => n.kind === 'CHAT_MESSAGE' && n.orderId === o.id));
+      await L.ok(L.merchantOf(a.branchId), `/vendor-orders/${a.id}/chat`, 'POST', { text: 'المنتج متاح' }, key());
+      assert.equal((await L.api(L.merchantOf(b.branchId), `/vendor-orders/${a.id}/chat`)).status, 404, 'another shop of the same order');
+      assert.equal((await L.api(L.merchantOf(a.branchId), `/orders/${o.id}/chat/rider`)).status, 404, 'a shop in the Rider conversation');
+      assert.equal((await L.api(await L.user('CUSTOMER'), `/orders/${o.id}/chat/rider`)).status, 404, 'a stranger');
+      assert.equal(await L.db.auditLog.count({ where: { entityId: o.id, action: 'SANDBOX_CHAT_SENT' } }), 0);
+      delete process.env.LIVE_CHAT_ENABLED;
+      assert.ok(!(await L.ok(r, '/notifications')).items.some(n => n.kind === 'CHAT_MESSAGE' && n.orderId === o.id), 'switched off: its notices are hidden, the list still works');
+    } finally {
+      if (saved.chat === undefined) delete process.env.CHAT_SANDBOX_ENABLED; else process.env.CHAT_SANDBOX_ENABLED = saved.chat;
+      if (saved.live === undefined) delete process.env.LIVE_CHAT_ENABLED; else process.env.LIVE_CHAT_ENABLED = saved.live;
+    }
+  });
 });

@@ -54,6 +54,38 @@ The region also needs:
 - **No refund goes to the customer.** Under cash on delivery they paid nothing before delivery.
 - **After delivery:** refunds and returns are not built. They need owner decision 4 on liability and a support procedure.
 
+## In-app notices
+
+Real orders write in-app notices (`ChatNotice`) at each step, read through `GET /api/notifications` by the apps and the portal. They need no sandbox flag; sandbox orders still need the chat sandbox (test databases only).
+
+| Step | Notice | Who hears it |
+|---|---|---|
+| Order placed, shop status change, substitution, schedule change | `ORDER_CREATED`, `VENDOR_STATUS`/`VENDOR_READY`, `ORDER_SUBSTITUTION`, `SCHEDULE_CHANGED` | customer, the shops of the order, the assigned Rider |
+| Offer to a Rider, its answer or expiry | `DISPATCH_*` | that Rider |
+| Rider records paying a shop | `LIVE_SHOP_PAID` | that shop only |
+| Rider records a shop's refund | `LIVE_SHOP_REFUND` | that shop only |
+| Shop hands the goods over | `LIVE_PICKED_UP` | customer |
+| Delivered | `LIVE_DELIVERED` | customer |
+| Cancellation, return to the shop | `ORDER_CANCELLATION`, `RETURN_UPDATED` | every party |
+
+**Order chat** on real orders (customer ↔ Rider, customer ↔ each shop) works only with `LIVE_CHAT_ENABLED=true`, which the owner sets after deciding chat retention (D7). Until then the apps show no chat button on real orders and the API answers 503. The same access rules as the sandbox apply (only the order's own parties, never a pharmacy, report and block), and a real order's conversation stays readable for 24 hours after the order's last change.
+
+A notice carries only its kind and the order; no message text, amount or position. Notices are shown for 24 hours and purged by `RETENTION_CHAT_DAYS` (D7). A notice of an order the reader no longer has access to (for example a Rider after delivery) is hidden. There is no push to a closed app yet (D9).
+
+## Overdue commission (D4)
+
+`LIVE_COD_COMMISSION_DUE_DAYS` (1–60) is how many days a Rider has to pay the commission accrued on a delivery. It has no default: while it is unset, nothing is ever overdue. When it is set, a Rider whose oldest unpaid commission is older than that gets **no new offers** (automatic or manual) until finance records a payment; orders already accepted continue, and nothing is charged, fined or deducted. Payments cover the oldest commission first; a recorded payment counts unless the second staff member disputes it. The Rider's statement says `commissionDue.overdue`, and the Rider app explains it.
+
+## Returns after delivery
+
+A customer may ask to return some products of one shop part of a delivered real order (`/api/live/orders/:id/returns`), within `LIVE_RETURN_WINDOW_HOURS` of the moment the Rider recorded collecting that shop's goods. The window is the owner's decision and has no default: while it is unset, the app shows no return button and a problem goes to support (the existing "في مشكلة").
+
+1. **Customer asks:** some lines and quantities (a partial return), a reason (`DAMAGED`, `WRONG_ITEM`, `EXPIRED`, `NOT_AS_DESCRIBED`, `OTHER` with a note). One open return per shop part; never more units than were delivered and not already returned. Pharmacy goods are never returned through the app. 20 requests a day per customer.
+2. **Staff decide** (support or admin of the region, `/recovery`): approve or refuse, with a written note.
+3. **Shop confirms** it has the goods back (`/merchant/returns`) and whether they go back on sale. Only then is stock raised, once; damaged or expired goods are not restocked.
+
+Every step is a row in the append-only `LiveReturnEvent`; the database refuses a skipped step or a changed case (`live_return_case_guard`). **No money row is written.** Who pays the customer back, from whose cash, and whether the delivery fee is returned is owner decision D4; the case shows only the value of the goods asked back. Support tells the customer the outcome.
+
 ## Commission (`/finance/live`)
 
 - **Statements:** a Rider's statement for one week, `GET /api/live/riders/:id/statement?weekOf=YYYY-MM-DD`, or for one calendar month, `?monthOf=YYYY-MM` (FIN-02). The Rider's own is `/api/live/rider/statement`.

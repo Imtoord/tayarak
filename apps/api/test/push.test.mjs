@@ -1,0 +1,117 @@
+import assert from 'node:assert/strict';
+import { createVerify, generateKeyPairSync, randomBytes } from 'node:crypto';
+import { mkdtempSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:http';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { after, before, describe, it } from 'node:test';
+import { RoadRouting } from '../dist/logistics/routing.js';
+import { PrismaService } from '../dist/database/prisma.service.js';
+import { fakePushOutbox, pushProblems, pushSender, sendPendingPushes } from '../dist/notifications/push.js';
+import { openRecoveryLab } from './recovery-fixture.mjs';
+
+// Push notifications (D9): off by default, only real-order notices, once each, title and ids only.
+const rules = { LIVE_COD_MAX_ORDER_PIASTERS: '1000000', LIVE_COD_MAX_OPEN_ORDERS: '5', LIVE_COD_SHOP_ACCEPT_MINUTES: '10', LIVE_COD_WEEK_START: '6' };
+const names = ['LIVE_COD_REGIONS', 'LOGISTICS_DISPATCH_ENABLED', 'PUSH_PROVIDER', 'FCM_PROJECT_ID', 'FCM_CREDENTIALS_FILE', 'FCM_TEST_ORIGIN', ...Object.keys(rules)];
+let L, db; const saved = {};
+const token = () => 'synthetic-device-' + randomBytes(16).toString('hex');
+
+describe('Push notifications', { concurrency: false }, () => {
+  before(async () => {
+    for (const n of names) saved[n] = process.env[n];
+    L = await openRecoveryLab({ vendors: 1 });
+    db = L.app.get(PrismaService);
+    L.app.get(RoadRouting).provider = { matrix: async (points, vehicle) => { const seconds = points.map(a => points.map(b => a.lat === b.lat && a.lng === b.lng ? 0 : 120)); return { seconds, meters: seconds.map(r => r.map(n => n * 8)), provider: 'test-roads', profile: `osrm-${vehicle.toLowerCase()}`, isMock: false, obtainedAt: Date.now() }; } };
+    Object.assign(process.env, { LOGISTICS_DISPATCH_ENABLED: 'true', LIVE_COD_REGIONS: L.region.id }, rules);
+    delete process.env.PUSH_PROVIDER;
+  }, { timeout: 180_000 });
+  after(async () => { await L?.close(); for (const n of names) if (saved[n] === undefined) delete process.env[n]; else process.env[n] = saved[n]; });
+
+  async function liveOrder(customer) {
+    let c = await L.ok(customer, '/cart', 'POST', { regionId: L.region.id });
+    c = await L.ok(customer, `/cart/items/${L.products[0].id}`, 'PUT', { qty: 1, expectedVersion: c.version });
+    const quote = await L.ok(customer, '/quotes', 'POST', { cartVersion: c.version, vehicleType: 'MOTORCYCLE', destinationText: 'Synthetic', destinationLat: 27.009, destinationLng: 31.009, locationConsent: true });
+    return L.ok(customer, '/live/orders', 'POST', { cartVersion: c.version, quoteId: quote.id });
+  }
+
+  it('checks its settings: off by default, fake only in tests, FCM needs a project and a key file', () => {
+    assert.deepEqual(pushProblems({}), []);
+    assert.deepEqual(pushProblems({ PUSH_PROVIDER: 'fake', NODE_ENV: 'test' }), []);
+    assert.match(pushProblems({ PUSH_PROVIDER: 'fake', NODE_ENV: 'production' })[0], /tests only/);
+    assert.equal(pushProblems({ PUSH_PROVIDER: 'fcm', NODE_ENV: 'production' }).length, 2);
+    assert.match(pushProblems({ PUSH_PROVIDER: 'sms' })[0], /disabled or fcm/);
+  });
+
+  it('registers a phone, sends each real-order notice once with only a title and ids, and never a sandbox one', async () => {
+    const customer = await L.user('CUSTOMER'), phone = token();
+    assert.equal((await L.api(customer, '/devices', 'POST', { token: phone, platform: 'IOS' })).status, 400);
+    assert.equal((await L.ok(customer, '/devices', 'POST', { token: phone, platform: 'ANDROID', appVersion: '0.1.0' })).provider, 'OFF');
+    const order = await liveOrder(customer);
+    assert.equal(await sendPendingPushes(db), 0, 'off by default: nothing sent');
+    process.env.PUSH_PROVIDER = 'fake';
+    fakePushOutbox.length = 0;
+    assert.ok(await sendPendingPushes(db) >= 1);
+    const mine = fakePushOutbox.filter(m => m.token === phone);
+    assert.equal(mine.length, 1); assert.equal(mine[0].data.orderId, order.id); assert.equal(mine[0].data.kind, 'ORDER_CREATED');
+    assert.deepEqual(Object.keys(mine[0]).sort(), ['data', 'title', 'token']); assert.deepEqual(Object.keys(mine[0].data).sort(), ['kind', 'noticeId', 'orderId']);
+    assert.doesNotMatch(mine[0].title, /تجريبي/);
+    await sendPendingPushes(db);
+    assert.equal(fakePushOutbox.filter(m => m.token === phone).length, 1, 'once');
+    // A sandbox order's notice is never pushed.
+    const real = L.app.get(RoadRouting).provider;
+    L.app.get(RoadRouting).provider = { ...real, matrix: async (points, vehicle) => ({ ...await real.matrix(points, vehicle), provider: 'SYNTHETIC_NOT_ROADS', isMock: true }) };
+    let sandbox;
+    try { sandbox = await L.order(1); } finally { L.app.get(RoadRouting).provider = real; }
+    await sendPendingPushes(db);
+    assert.ok(!fakePushOutbox.some(m => m.data.orderId === sandbox.id));
+  });
+
+  it('moves a token to whoever signed in last, keeps five per person, drops an unregistered one, and forgets on sign-out', async () => {
+    process.env.PUSH_PROVIDER = 'fake';
+    const a = await L.user('CUSTOMER'), b = await L.user('CUSTOMER'), shared = token();
+    await L.ok(a, '/devices', 'POST', { token: shared, platform: 'ANDROID' });
+    await L.ok(b, '/devices', 'POST', { token: shared, platform: 'ANDROID' });
+    assert.equal((await db.deviceToken.findUniqueOrThrow({ where: { token: shared } })).userId, b.id);
+    for (let i = 0; i < 6; i++) await L.ok(a, '/devices', 'POST', { token: token(), platform: 'ANDROID' });
+    assert.equal(await db.deviceToken.count({ where: { userId: a.id } }), 5);
+    await L.ok(a, '/devices', 'DELETE', { token: shared });
+    assert.equal(await db.deviceToken.count({ where: { token: shared } }), 1, 'a cannot remove b\'s phone');
+    await L.ok(b, '/devices', 'DELETE', { token: shared });
+    assert.equal(await db.deviceToken.count({ where: { token: shared } }), 0);
+    const gone = 'unregistered-' + randomBytes(16).toString('hex');
+    await L.ok(b, '/devices', 'POST', { token: gone, platform: 'ANDROID' });
+    await liveOrder(b);
+    await sendPendingPushes(db);
+    assert.equal(await db.deviceToken.count({ where: { token: gone } }), 0, 'FCM said the app is gone');
+  });
+
+  it('talks FCM HTTP v1 with a signed service-account token (local stand-in, no Google call)', async () => {
+    const { publicKey, privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
+    const seen = [];
+    const server = createServer((req, res) => {
+      let body = ''; req.on('data', c => { body += c; }); req.on('end', () => {
+        if (req.url === '/token') {
+          const jwt = new URLSearchParams(body).get('assertion'), [h, p, s] = jwt.split('.');
+          const ok = createVerify('RSA-SHA256').update(`${h}.${p}`).verify(publicKey, Buffer.from(s, 'base64url'));
+          seen.push({ kind: 'token', ok, scope: JSON.parse(Buffer.from(p, 'base64url')).scope });
+          res.writeHead(200, { 'content-type': 'application/json' }); res.end(JSON.stringify({ access_token: 'synthetic-access', expires_in: 3600 })); return;
+        }
+        seen.push({ kind: 'send', url: req.url, auth: req.headers.authorization, body: JSON.parse(body) });
+        res.writeHead(200, { 'content-type': 'application/json' }); res.end('{"name":"projects/x/messages/1"}');
+      });
+    });
+    await new Promise(r => server.listen(0, '127.0.0.1', r));
+    try {
+      const origin = `http://127.0.0.1:${server.address().port}`, dir = mkdtempSync(join(tmpdir(), 'fcm-'));
+      const file = join(dir, 'key.json');
+      writeFileSync(file, JSON.stringify({ client_email: 'synthetic@tayarak-test.iam.gserviceaccount.com', private_key: privateKey.export({ type: 'pkcs8', format: 'pem' }), token_uri: `${origin}/token` }));
+      Object.assign(process.env, { PUSH_PROVIDER: 'fcm', FCM_PROJECT_ID: 'tayarak-test', FCM_CREDENTIALS_FILE: file, FCM_TEST_ORIGIN: origin });
+      assert.deepEqual(pushProblems(process.env), []);
+      assert.equal(await pushSender().send({ token: 'device-token-synthetic-0001', title: 'طلبك اتسلّم', data: { orderId: 'o1', kind: 'LIVE_DELIVERED', noticeId: 'n1' } }), 'SENT');
+      assert.deepEqual(seen.map(s => s.kind), ['token', 'send']);
+      assert.equal(seen[0].ok, true); assert.equal(seen[0].scope, 'https://www.googleapis.com/auth/firebase.messaging');
+      assert.equal(seen[1].url, '/v1/projects/tayarak-test/messages:send'); assert.equal(seen[1].auth, 'Bearer synthetic-access');
+      assert.deepEqual(seen[1].body.message.data, { orderId: 'o1', kind: 'LIVE_DELIVERED', noticeId: 'n1' });
+    } finally { server.close(); for (const n of ['FCM_PROJECT_ID', 'FCM_CREDENTIALS_FILE', 'FCM_TEST_ORIGIN']) delete process.env[n]; process.env.PUSH_PROVIDER = 'fake'; }
+  });
+});

@@ -179,6 +179,81 @@ void main() {
   );
 
   testWidgets(
+    'a real-order notice opens the real orders, a sandbox one the order page',
+    (tester) async {
+      final opened = <String>[];
+      http.Response json(Object value) => http.Response(
+        jsonEncode(value),
+        200,
+        headers: {'content-type': 'application/json; charset=utf-8'},
+      );
+      final api = TayarakApi(
+        base: Uri.parse('https://synthetic.example/api/'),
+        transport: MockClient((request) async {
+          if (request.url.path.endsWith('login')) {
+            return json({
+              'accessToken': 'A' * 43,
+              'expiresAt': DateTime.now()
+                  .add(const Duration(hours: 1))
+                  .toIso8601String(),
+            });
+          }
+          if (request.url.path.endsWith('me')) {
+            return json({
+              'id': 'synthetic',
+              'displayName': 'تجريبي',
+              'role': 'CUSTOMER',
+            });
+          }
+          if (request.method == 'POST') return json({'read': true});
+          return json({
+            'items': [
+              for (final live in [true, false])
+                {
+                  'id': live ? 'live' : 'sandbox',
+                  'kind': 'LIVE_DELIVERED',
+                  'resourceType': 'ORDER',
+                  'isSandbox': !live,
+                  'title': live ? 'طلبك اتسلّم' : 'طلب تجريبي',
+                  'orderId': live ? 'real-order' : 'sandbox-order',
+                  'channel': 'order',
+                  'read': true,
+                },
+            ],
+            'nextBefore': null,
+          });
+        }),
+      );
+      await api.login(
+        '+10000000000',
+        'synthetic password only',
+        requiredRole: 'CUSTOMER',
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          locale: const Locale('ar'),
+          supportedLocales: const [Locale('ar')],
+          localizationsDelegates: GlobalMaterialLocalizations.delegates,
+          home: NotificationsScreen(
+            api: api,
+            onOrder: (context, id) async => opened.add('order:$id'),
+            onLiveOrder: (context, id) async => opened.add('live:$id'),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final actions = find.widgetWithText(TextButton, 'افتح');
+      await tester.tap(actions.first);
+      await tester.pumpAndSettle();
+      await tester.tap(actions.last);
+      await tester.pumpAndSettle();
+      expect(opened, ['live:real-order', 'order:sandbox-order']);
+      await tester.pumpWidget(const SizedBox());
+      api.close();
+    },
+  );
+
+  testWidgets(
     'offer notice refreshes typed rider work without opening a conversation',
     (tester) async {
       String? opened;

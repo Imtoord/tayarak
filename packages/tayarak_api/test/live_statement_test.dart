@@ -55,4 +55,21 @@ void main() {
       throwsArgumentError,
     );
   });
+
+  test('reads the overdue commission state, and treats an older service as not overdue', () {
+    Json base(Object? due) => {
+      'period': 'WEEK',
+      'periodStart': '2026-11-30T22:00:00.000Z',
+      'periodEnd': '2026-12-07T22:00:00.000Z',
+      'rows': [],
+      'position': {'net_cash_piasters': 0},
+      'commissionDue': ?due,
+    };
+    final overdue = LiveStatement.fromJson(
+      base({'dueDays': 3, 'oldestUnpaidAt': null, 'overdue': true}),
+    );
+    expect(overdue.commissionOverdue, isTrue);
+    expect(overdue.commissionDueDays, 3);
+    expect(LiveStatement.fromJson(base(null)).commissionOverdue, isFalse);
+  });
 }

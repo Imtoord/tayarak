@@ -4,6 +4,7 @@ import RecoveryStatus from '../../recovery-status';
 import type { RecoveryPage, ReturnCase } from '../../recovery.mjs';
 import ReturnCaseCard from '../../return-case';
 import SessionGate from '../../session-gate';
+import LiveReturns from '../../live-returns';
 import { Empty, Icon, PageHead, Segments, Skeleton } from '../../ui';
 import { readCases, useRecovery } from '../../use-recovery';
 import type { WebSession } from '../../web-session.mjs';
@@ -25,6 +26,7 @@ function Returns({ session, expired }: { session: WebSession; expired: () => voi
     {!page && desk.busy && <Skeleton />}
     {page && !page.items.length && <Empty title={view === 'OPEN' ? 'مفيش مرتجعات مستنية' : 'مفيش مرتجعات مقفولة'}>{view === 'OPEN' ? 'أول ما مندوب يرجع بضاعة أو عميل يبلّغ عن مشكلة هتظهر هنا.' : undefined}</Empty>}
     <div className="case-grid">{page?.items.map(row => <ReturnCaseCard key={`${row.id}:${row.version}`} row={row} busy={desk.busy} locked={desk.uncertain} onStep={(item, step) => desk.send(`merchant/return-cases/${item.id}/events`, { expectedVersion: item.version, ...step, confirm: true }, 'الخطوة اتسجلت في سجل المرتجع.', () => load(view))} />)}</div>
-    {page?.nextBefore && <button disabled={desk.busy} onClick={() => read(() => load(view, page.nextBefore))}>مرتجعات أقدم</button>}</>;
+    {page?.nextBefore && <button disabled={desk.busy} onClick={() => read(() => load(view, page.nextBefore))}>مرتجعات أقدم</button>}
+    <LiveReturns session={session} expired={expired} audience="MERCHANT" /></>;
 }
 export default function Page() { return <SessionGate title="مرتجعات الفروع" roles={['MERCHANT']}>{(session, expired) => <Returns session={session} expired={expired} />}</SessionGate>; }

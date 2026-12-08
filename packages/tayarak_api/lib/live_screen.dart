@@ -3,6 +3,9 @@ library;
 
 import 'package:material_ui/material_ui.dart';
 
+import 'chat_screen.dart';
+import 'live_return_screen.dart';
+import 'support_screen.dart';
 import 'substitutions_screen.dart';
 import 'slot_picker.dart';
 import 'tayarak_api.dart';
@@ -238,6 +241,21 @@ class _RiderLiveScreenState extends State<RiderLiveScreen> with _LiveWork {
             Text(tr('التسليم: {place}', {'place': o.destination})),
           const SizedBox(height: 8),
           for (final s in o.shops) shop(o, s),
+          if (o.chatAvailable)
+            _chatLink(
+              context,
+              widget.api,
+              orderId: o.id,
+              channel: 'rider',
+              title: tr('كلّم العميل'),
+            ),
+          // The customer does not answer, the address is wrong, goods are damaged: support decides, never the app.
+          _supportLink(
+            context,
+            widget.api,
+            orderId: o.id,
+            title: tr('في مشكلة في التوصيل؟ بلّغ خدمة العملاء'),
+          ),
           if (o.readyToDeliver && o.status != 'CANCELLATION_REQUESTED') ...[
             const SizedBox(height: 8),
             Text(
@@ -308,6 +326,13 @@ class _RiderLiveScreenState extends State<RiderLiveScreen> with _LiveWork {
                       'amount': egp(statement!.commissionOutstanding),
                     }),
                   ),
+                  if (statement!.commissionOverdue)
+                    Notice(
+                      tr(
+                        'عليك عمولة عدّى عليها أكتر من {days} يوم. مش هتوصلك عروض جديدة لحد ما تسدد للمالية. الطلبات اللي معاك كمّلها عادي.',
+                        {'days': '${statement!.commissionDueDays ?? ''}'},
+                      ),
+                    ),
                 ],
               ),
             ),
@@ -558,6 +583,48 @@ class _CustomerLiveOrdersScreenState extends State<CustomerLiveOrdersScreen>
                   ),
                 ],
               ),
+            if (o.returnsOpen)
+              LinkTile(
+                icon: Icons.assignment_return_outlined,
+                title: tr('رجّع منتجات'),
+                onTap: () async {
+                  await Navigator.push<void>(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) =>
+                          LiveReturnScreen(api: widget.api, orderId: o.id),
+                    ),
+                  );
+                  await load();
+                },
+              ),
+            _supportLink(
+              context,
+              widget.api,
+              orderId: o.id,
+              title: tr('اسأل خدمة العملاء عن الطلب ده'),
+            ),
+            if (o.chatAvailable && o.riderAssigned)
+              _chatLink(
+                context,
+                widget.api,
+                orderId: o.id,
+                channel: 'rider',
+                title: tr('كلّم المندوب'),
+              ),
+            if (o.chatAvailable)
+              for (final shop in o.shops.where(
+                (s) => !['CANCELLED', 'RETURNED'].contains(s.status),
+              ))
+                _chatLink(
+                  context,
+                  widget.api,
+                  orderId: o.id,
+                  channel: shop.id,
+                  title: tr('كلّم المحل • {shop}', {
+                    'shop': isolate(shop.name),
+                  }),
+                ),
           ],
         ),
       ),
@@ -806,3 +873,43 @@ class _RescheduleSheetState extends State<_RescheduleSheet> {
     ),
   );
 }
+
+/// A link to one order conversation, shown only while the server says chat is on.
+Widget _chatLink(
+  BuildContext context,
+  TayarakApi api, {
+  required String orderId,
+  required String channel,
+  required String title,
+}) => LinkTile(
+  icon: Icons.chat_bubble_outline,
+  title: title,
+  onTap: () => Navigator.push<void>(
+    context,
+    MaterialPageRoute(
+      builder: (_) => ChatScreen(
+        api: api,
+        orderId: orderId,
+        channel: channel,
+        title: title,
+      ),
+    ),
+  ),
+);
+
+/// A support request about one order (the support desk links it to the order for staff).
+Widget _supportLink(
+  BuildContext context,
+  TayarakApi api, {
+  required String orderId,
+  required String title,
+}) => LinkTile(
+  icon: Icons.support_agent,
+  title: title,
+  onTap: () => Navigator.push<void>(
+    context,
+    MaterialPageRoute(
+      builder: (_) => SupportRequestScreen(api: api, orderId: orderId),
+    ),
+  ),
+);

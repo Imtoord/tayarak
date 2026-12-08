@@ -84,6 +84,7 @@ class LiveRiderOrder {
       feePiasters = _piasters(v['deliveryFeePiasters']),
       toCollectPiasters = _piasters(v['toCollectPiasters']),
       shops = objects(v['vendorOrders']).map(LiveShop.fromJson).toList(),
+      chatAvailable = v['chatAvailable'] == true,
       entries = objects(v['cashLedgerEntries'])
           .map(LiveEntry.fromJson)
           .toList();
@@ -91,6 +92,9 @@ class LiveRiderOrder {
   final int feePiasters, toCollectPiasters;
   final List<LiveShop> shops;
   final List<LiveEntry> entries;
+
+  /// Order chat is on for real orders (LIVE_CHAT_ENABLED). False from an older service.
+  final bool chatAvailable;
   LiveEntry? paymentFor(String shop) => entries
       .where(
         (e) => e.kind == 'MERCHANT_GOODS_PAYMENT' && e.vendorOrderId == shop,
@@ -132,6 +136,9 @@ class LiveCustomerOrder {
       toPayPiasters = _piasters(v['toPayPiasters']),
       shops = objects(v['vendorOrders']).map(LiveShop.fromJson).toList(),
       preference = v['substitutionPreference'] as String? ?? 'CONTACT_ME',
+      chatAvailable = v['chatAvailable'] == true,
+      riderAssigned = v['riderAssigned'] == true,
+      returnsOpen = v['returnsOpen'] == true,
       substitutions = v['substitutions'] == null
           ? const []
           : objects(v['substitutions']).map(Substitution.fromJson).toList();
@@ -140,6 +147,12 @@ class LiveCustomerOrder {
   final int feePiasters, toPayPiasters, version;
   final List<LiveShop> shops;
   final List<Substitution> substitutions;
+
+  /// Order chat is on and the order is still open; the Rider conversation needs an assigned Rider.
+  final bool chatAvailable, riderAssigned;
+
+  /// The owner opened returns after delivery and this order was delivered (LIVE_RETURN_WINDOW_HOURS).
+  final bool returnsOpen;
   List<Substitution> get waiting =>
       substitutions.where((s) => s.needsCustomer).toList();
 
@@ -163,11 +176,21 @@ class LiveStatement {
       periodStart = DateTime.parse(text(v['periodStart'])),
       periodEnd = DateTime.parse(text(v['periodEnd'])),
       rows = objects(v['rows']).map(LiveEntry.fromJson).toList(),
+      commissionOverdue =
+          v['commissionDue'] is Map &&
+          (v['commissionDue'] as Map)['overdue'] == true,
+      commissionDueDays = v['commissionDue'] is Map
+          ? (v['commissionDue'] as Map)['dueDays'] as int?
+          : null,
       position = {
         for (final e in jsonObject(v['position']).entries)
           e.key: e.value is int ? e.value as int : _badLive(),
       };
   final bool monthly;
+
+  /// Commission older than the owner's due days is unpaid: no new offers until finance records a payment (D4).
+  final bool commissionOverdue;
+  final int? commissionDueDays;
   final DateTime periodStart, periodEnd;
   final List<LiveEntry> rows;
   final Map<String, int> position;
@@ -344,5 +367,38 @@ extension LiveCalls on TayarakApi {
     'live/orders/${Uri.encodeComponent(orderId)}/receipt',
     key: key,
     body: {'answer': confirmed ? 'CONFIRMED' : 'DISPUTED', 'note': ?note},
+  );
+
+  /// What may be returned after delivery, per shop part, and the returns already asked.
+  Future<Json> liveReturnOptions(String orderId) async => jsonObject(
+    await _request(
+      'GET',
+      'live/orders/${Uri.encodeComponent(orderId)}/returns',
+    ),
+  );
+
+  /// Asks to return some lines of one shop part. Staff decide; no refund is promised here (owner decision D4).
+  Future<Json> liveRequestReturn(
+    String orderId, {
+    required String vendorOrderId,
+    required Map<String, int> quantities,
+    required String reason,
+    String? note,
+    required String key,
+  }) async => jsonObject(
+    await _request(
+      'POST',
+      'live/orders/${Uri.encodeComponent(orderId)}/returns',
+      key: key,
+      body: {
+        'vendorOrderId': vendorOrderId,
+        'items': [
+          for (final e in quantities.entries)
+            if (e.value > 0) {'orderItemId': e.key, 'qty': e.value},
+        ],
+        'reason': reason,
+        'note': ?note,
+      },
+    ),
   );
 }

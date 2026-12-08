@@ -5,6 +5,7 @@ import RegionScope from '../../region-scope';
 import { ApiError, egp, WebSession } from '../../web-session.mjs';
 import { usePortalTask } from '../../portal-task';
 import { Badge, Empty, PageHead } from '../../ui';
+import { ledgerCsv, ledgerKinds, type Ledger } from '../../live-ledger.mjs';
 
 /**
  * Real cash-on-delivery commission (roadmap F3h, F3i). Every row is in the append-only cash ledger. A payment one staff
@@ -18,6 +19,30 @@ type Statement = { riderId: string; period?: 'WEEK' | 'MONTH'; periodStart: stri
 const kinds: Record<string, string> = { MERCHANT_GOODS_PAYMENT: 'دفع للمحل', MERCHANT_GOODS_REFUND: 'المحل رجّع فلوس', CUSTOMER_GOODS_COLLECTION: 'تحصيل بضاعة من العميل', CUSTOMER_FEE_COLLECTION: 'تحصيل رسوم توصيل', RIDER_COMMISSION_ACCRUAL: 'عمولة مستحقة', RIDER_COMMISSION_PAYMENT: 'دفع عمولة', REVERSAL: 'إلغاء قيد' };
 const cairo = (at: string) => new Intl.DateTimeFormat('ar-EG-u-nu-latn', { timeZone: 'Africa/Cairo', dateStyle: 'short', timeStyle: 'short' }).format(new Date(at));
 const positions: [string, string][] = [['net_cash_piasters', 'صافي الكاش مع المندوب'], ['commission_outstanding_piasters', 'عمولة لسه مستحقة'], ['goods_paid_to_shops_piasters', 'دفعه للمحلات'], ['goods_collected_piasters', 'حصّله بضاعة'], ['fees_collected_piasters', 'حصّله رسوم توصيل']];
+
+type Report = { from: string; to: string; totals: Record<string, number>; days: { day: string; kind: string; piasters: number; rows: number }[] };
+const today = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Africa/Cairo' });
+
+/** Period totals from the ledger, and the accountant's CSV of every row. Nothing here changes money. */
+function PeriodReport({ session, run, busy, regionId }: { session: WebSession; run: (task: () => Promise<void>) => Promise<void>; busy: boolean; regionId: string }) {
+  const [from, setFrom] = useState(today), [to, setTo] = useState(today), [report, setReport] = useState<Report | null>(null), [note, setNote] = useState('');
+  const q = `?from=${from}&to=${to}`, base = `live/regions/${encodeURIComponent(regionId)}`;
+  const download = () => run(async () => {
+    const ledger = await session.request<Ledger>(`${base}/ledger${q}`);
+    const url = URL.createObjectURL(new Blob([ledgerCsv(ledger)], { type: 'text/csv;charset=utf-8' })), link = document.createElement('a');
+    link.href = url; link.download = `tayarak-ledger-${ledger.from}-${ledger.to}.csv`; link.click(); URL.revokeObjectURL(url);
+    setNote(ledger.truncated ? 'الملف فيه أول 5000 سطر بس. قسّم الفترة.' : `اتنزل ${ledger.rows.length} سطر. التنزيل اتسجل في سجل التعديلات.`);
+  });
+  return <section className="stops-card"><h2>تقرير الفترة وملف المحاسب</h2>
+    <div className="portal-controls"><label>من<input type="date" value={from} onChange={e => setFrom(e.target.value)} /></label><label>لحد<input type="date" value={to} onChange={e => setTo(e.target.value)} /></label>
+      <button disabled={busy || !from || !to} onClick={() => void run(async () => setReport(await session.request<Report>(`${base}/report${q}`)))}>اعرض التقرير</button>
+      <button disabled={busy || !from || !to} onClick={() => void download()}>نزّل ملف المحاسب (CSV)</button></div>
+    {note && <p className="hint">{note}</p>}
+    {report && <><dl className="finance-balances">{Object.entries(ledgerKinds).filter(([k]) => k !== 'REVERSAL').map(([k, label]) => <div key={k}><dt>{label}</dt><dd><bdi>{egp(report.totals[k] ?? 0)}</bdi></dd></div>)}
+      <div><dt>عمولة اتدفعت واتأكدت</dt><dd><bdi>{egp(report.totals.commissionPaidConfirmedPiasters ?? 0)}</bdi></dd></div></dl>
+      <p className="hint">فلوس البضاعة بتعدّي من المندوب للمحل ومش دخل لطيارك. رسوم التوصيل للمندوب. دخل طيارك هو العمولة بس. القيود الملغية مش محسوبة.</p></>}
+  </section>;
+}
 
 function LiveFinance({ session, expired, regionId }: { session: WebSession; expired: () => void; regionId: string }) {
   const { busy, error, run } = usePortalTask(expired);
@@ -48,6 +73,7 @@ function LiveFinance({ session, expired, regionId }: { session: WebSession; expi
         <button disabled={busy} onClick={() => void post(`reversal-requests/${r.id}/decision`, { approve: false })}>رفض</button></div>
         <p className="hint">شخص تاني غير اللي طلب هو اللي يقرر.</p></article>)}
     </section>
+    <PeriodReport session={session} run={run} busy={busy} regionId={regionId} />
     <section className="stops-card"><h2>كشف حساب مندوب</h2>
       <div className="portal-controls"><label>رقم المندوب<input value={rider} onChange={e => setRider(e.target.value)} dir="ltr" /></label><label>أسبوع يوم<input type="date" value={weekOf} onChange={e => { setWeekOf(e.target.value); setMonthOf(''); }} /></label><label>أو شهر<input type="month" value={monthOf} onChange={e => { setMonthOf(e.target.value); setWeekOf(''); }} /></label>
         <button disabled={busy || !rider.trim()} onClick={() => void run(openStatement)}>اعرض الكشف</button></div>

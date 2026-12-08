@@ -12,9 +12,13 @@ class NotificationsScreen extends StatefulWidget {
     required this.api,
     this.onOrder,
     this.onRoute,
+    this.onLiveOrder,
   });
   final TayarakApi api;
   final Future<void> Function(BuildContext, String)? onOrder, onRoute;
+
+  /// Opens a real (not sandbox) order; without it [onOrder] opens every order.
+  final Future<void> Function(BuildContext, String)? onLiveOrder;
   @override
   State<NotificationsScreen> createState() => _NotificationsScreenState();
 }
@@ -96,6 +100,8 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
       if (!mounted) return;
     }
     switch (resource(row)) {
+      case 'ORDER' when row['isSandbox'] == false && widget.onLiveOrder != null:
+        await widget.onLiveOrder!(context, id);
       case 'ORDER':
         await widget.onOrder!(context, id);
       case 'RIDER_ROUTE' || 'RIDER_WORK':
