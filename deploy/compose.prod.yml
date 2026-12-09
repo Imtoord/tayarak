@@ -141,6 +141,8 @@ services:
     <<: *hardening
     command: ["sh", "-c", "while true; do node scripts/retention.mjs; sleep 86400; done"]
     restart: unless-stopped
+    # The image's check asks for the API on port 3001, which this loop never serves: it would always say "unhealthy".
+    healthcheck: { disable: true }
     environment:
       NODE_ENV: ${TAYARAK_ENVIRONMENT:-production}
       DATABASE_URL: postgresql://tayarak_retention:${RETENTION_DB_PASSWORD:?set RETENTION_DB_PASSWORD}@postgres:5432/tayarak
@@ -205,6 +207,9 @@ services:
     <<: *hardening
     restart: unless-stopped
     environment: *api-environment
+    # Secret files such as the FCM service-account key (docs/production/PUSH.md). deploy/secrets is ignored by Git.
+    volumes: &secret-files
+      - ./secrets:/run/secrets/tayarak:ro
     networks: [db, web]
     depends_on:
       db-grants: { condition: service_completed_successfully }
@@ -220,6 +225,7 @@ services:
     environment:
       <<: *api-environment
       DISPATCH_WORKER_ENABLED: "true"
+    volumes: *secret-files
     networks: [db]
     depends_on:
       db-grants: { condition: service_completed_successfully }
