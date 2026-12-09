@@ -16,10 +16,10 @@ Engineers must not fill these in. D1–D10 come from PRODUCTION_ROADMAP.md, and 
 | D3 | Launch region and its exact boundary | Owner | Real orders (`LIVE_COD_REGIONS` empty) | `/regions`, `LIVE_COD_REGIONS` |
 | D4 | Return window after delivery and who refunds a returned product; when commission falls due (overdue Riders get no new offers); delivery fees and commission per vehicle; order cash limit; open orders per customer; shop answer time; accounting week; lost-goods and unpaid-commission rules | Owner + accountant | Real orders | `/pricing`, `LIVE_COD_*`, LIVE_COD.md, `LIVE_RETURN_WINDOW_HOURS`, `LIVE_COD_COMMISSION_DUE_DAYS` |
 | D5 | Pilot customer onboarding: SMS provider, or staff-made accounts | Owner | Self sign-up by SMS | `SMS_*`, `CUSTOMER_STAFF_ONBOARDING` |
-| D6 | Final Android application IDs, who holds the upload key, Play account type | Owner | Signed release builds | ANDROID_RELEASE.md, `key.properties` (never in Git) |
+| D6 | ~~Final Android application IDs~~ (made, see below), who holds the upload key, Play account type | Owner | Signed release builds | ANDROID_RELEASE.md, `key.properties` (never in Git) |
 | D7 | Retention periods (GPS, chat, support, receipts, challenges, logs) and account-deletion rules | Owner + counsel | Purging (each unset period deletes nothing); real-order chat (`LIVE_CHAT_ENABLED`) and the support desk (`SUPPORT_DESK_ENABLED`) stay off until chat and support retention is set | `RETENTION_*`, PRIVACY.md |
 | D8 | Data-protection licence, transfer permits, terms and privacy texts | Counsel | Public launch | `/privacy`, `/terms` |
-| D9 | Push notifications (FCM) now or after the pilot | Owner | Push (`PUSH_PROVIDER` unset). The server side is built and tested against a stand-in (PUSH.md); the apps need the Firebase project to register | `PUSH_PROVIDER`, `FCM_PROJECT_ID`, `FCM_CREDENTIALS_FILE`, PUSH.md |
+| D9 | ~~Push notifications (FCM) now or after the pilot~~ (made, see below) | Owner | — | `PUSH_PROVIDER`, `FCM_PROJECT_ID`, `FCM_CREDENTIALS_FILE`, PUSH.md |
 | D10 | Customer password minimum (now 15 characters) | Owner | — (the current value stays) | identity |
 | D11 | How long after delivery a customer may rate a shop or Rider | Owner | Reviews (refused while unset) | `REVIEW_WINDOW_DAYS` |
 | D12 | Coupons and promotions: who funds each discount (platform or merchant); accounting treatment of a discount against goods principal, delivery fee and commission; stacking rules | Owner + accountant | Applying any discount to a real order | to be added with the promotions slice |
@@ -27,6 +27,14 @@ Engineers must not fill these in. D1–D10 come from PRODUCTION_ROADMAP.md, and 
 | D14 | Product substitutions: may a replacement cost more than the original, and up to how much without asking the customer again | Owner | Price-changing substitutions | to be added with the substitutions slice |
 | D15 | Scheduled orders: slot length, how far ahead, capacity per slot, whether stock is held until the slot | Owner | Scheduled orders | to be added with the scheduled-orders slice |
 | D16 | Electronic tax invoicing (ETA) integration, if required for the business | Owner + accountant | Anything called an "invoice". The portal shows receipts only. | — |
+
+## Made
+
+| # | Decision | Date | How it was made |
+|---|---|---|---|
+| D1 (staging only) | One AWS EC2 t3.small in eu-north-1 (Stockholm) for staging, paid from the account's credits, with a $25 monthly budget alert. Production hosting is still open. | 9 December 2026 | The owner chose the size; DEPLOYMENT_PLAN.md |
+| D6 (IDs only) | `com.tayarak.customer` and `com.tayarak.rider`. The upload key holder and the Play account type are still open. | 9 December 2026 | The owner registered these IDs in the Firebase project `tayarak-19ed6` |
+| D9 | Push through FCM now, Android only. iOS waits for a Mac and an Apple Developer account. | 9 December 2026 | The owner created the Firebase project and asked for push to be connected (PUSH.md) |
 
 ## How to record a decision
 

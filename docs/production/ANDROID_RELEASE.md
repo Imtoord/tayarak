@@ -69,7 +69,6 @@ After the fix, on the development PC (JDK 17, Android SDK 36), at `main` 78e9bd1
 
 | Item | Roadmap | Needs |
 |---|---|---|
-| Final application IDs (currently `com.example.tayarak_*`) and the Kotlin package move | F6a | Owner decision D6 |
 | Adaptive icons and splash screens from the brand artwork | F6c | Final artwork (`docs/BRAND.md`) |
 | Crash reporting with personal data removed | F6e | Hosting decision (GlitchTip) or Firebase |
 | Privacy policy URL, data-safety answers, support contact | F6g | Owner and legal review |
