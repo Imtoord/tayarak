@@ -2,7 +2,9 @@
 
 Updated 9 December 2026. This is the checkpoint section 7 of the V4 directive (`docs/CLAUDE_MASTER_PROMPT.md`) asks for. The running log, with each slice's exact checks, is [production/EXECUTION_STATUS.md](production/EXECUTION_STATUS.md); feature status words are in [production/FEATURE_MATRIX.md](production/FEATURE_MATRIX.md).
 
-Nothing is deployed. No real payment, SMS, push, GPS collection or real order has happened. Every check used synthetic data on the development PC. GitHub CI has not run (billing): "locally verified" is never "CI verified".
+**Staging is deployed** (9 December 2026): `main` at 61f9f05 on one AWS EC2 t3.small in eu-north-1, with `deploy/compose.prod.yml`, `TAYARAK_ENVIRONMENT=staging`, every gate off and an empty database apart from one staff admin. Portal `https://portal.13-62-116-18.sslip.io`, API `https://api.13-62-116-18.sslip.io` (sslip.io names until there is a domain; Let's Encrypt certificates). Secrets were generated on the server and live only in its `/opt/tayarak/shared/.env.prod`. It is not a production launch.
+
+No real payment, SMS, GPS collection or real order has happened. Push is built for Android (PUSH.md) but has not yet sent anything through Google. GitHub CI has not run (billing): "locally verified" is never "CI verified".
 
 ## The gap plan (owner approval, 8 December 2026)
 
@@ -24,8 +26,8 @@ The owner approved a plan of phases 0–11 and asked for every phase engineering
 
 | Item | Needs |
 |---|---|
-| Real routing (OSRM build), self-hosted tiles, compose and image runs, restore drill on a server | A Linux server or approved Docker (D1, D2) |
-| Push in the apps | Firebase project and Android IDs (D9, D6); the server side is ready (`docs/production/PUSH.md`) |
+| Real routing (OSRM build), self-hosted tiles, restore drill on the server | The staging server exists (compose and images ran there on 9 December); OSRM needs D2 and more memory than a t3.small |
+| Push tried end to end through Google | A phone with the staging build, and a real-order test region (D3) on staging: only real-order notices are pushed (`docs/production/PUSH.md`) |
 | SMS sign-up and password recovery | SMS provider (D5); staff-made accounts work today |
 | Launcher icon and splash | The approved logo file |
 | Android IDs, signing, Play listing, closed test | D6 and the owner's Play account |

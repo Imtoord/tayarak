@@ -1,4 +1,4 @@
-package com.example.tayarak_rider
+package com.tayarak.rider
 
 import io.flutter.embedding.android.FlutterActivity
 

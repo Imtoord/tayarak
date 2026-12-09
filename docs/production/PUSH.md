@@ -1,6 +1,6 @@
 # Push notifications (D9)
 
-Status: **server built, off by default; the apps do not register yet.** The in-app notices (`ChatNotice`, `GET /api/notifications`) stay the source of truth. A push only tells a closed app that a notice is waiting.
+Status: **server and apps built (Android), off by default.** The apps register only when built with the Firebase flags below; the server sends only with `PUSH_PROVIDER=fcm`. The in-app notices (`ChatNotice`, `GET /api/notifications`) stay the source of truth. A push only tells a closed app that a notice is waiting.
 
 ## What the server does
 
@@ -18,11 +18,32 @@ Status: **server built, off by default; the apps do not register yet.** The in-a
 
 The FCM sender signs its own OAuth token (RS256) from the key file and calls `https://fcm.googleapis.com/v1/projects/<id>/messages:send`; no Firebase SDK on the server. `test/push.test.mjs` checks it against a local stand-in, including the token signature. **It has not been run against Google.**
 
-## What the owner must do to turn it on (D9)
+## The apps
 
-1. Create a Firebase project (free tier) and add the two Android apps with their final application IDs (D6).
-2. Download each app's `google-services.json` (kept out of Git) and create a service-account key for FCM.
-3. Then the app slice can be built: `firebase_messaging` in both apps, the Android notification permission prompt, token registration with `/api/devices`, and opening the order from a tapped push.
-4. On the server: mount the key file into the worker and set `PUSH_PROVIDER=fcm`, `FCM_PROJECT_ID`, `FCM_CREDENTIALS_FILE`.
+`packages/tayarak_api/lib/push.dart` (firebase_core 5.2.0 and firebase_messaging 17.1.0, BSD-3-Clause):
 
-Until then the apps poll while open (every 15 s on active screens), as today.
+- After every sign-in, sign-up or restored session it asks Android for the notification permission (once, on Android 13 and later), reads this phone's FCM token and sends it to `POST /api/devices`. A new token is sent again when FCM changes it.
+- At sign-out, while the session still works, it sends `DELETE /api/devices`. A failure there never blocks signing out.
+- Tapping a push opens the app's notices list, which already opens each kind (order, chat, return, route).
+- No push is shown while the app is open: the app polls every 15 s on active screens, as before.
+
+Firebase settings come from the build, never from a file in Git. `scripts/firebase-defines.mjs` reads them from the app's `google-services.json`, kept outside the repository:
+
+```sh
+flutter build apk --release --dart-define=API_BASE_URL=https://<api host>/api/ \
+  $(node ../../scripts/firebase-defines.mjs <secrets>/customer-google-services.json com.tayarak.customer)
+```
+
+A build without these flags, the web build and every test run with push off.
+
+## Turning it on (owner decision D9, made 9 December 2026)
+
+Firebase project `tayarak-19ed6`, Android apps `com.tayarak.customer` and `com.tayarak.rider` (D6). The owner keeps the two `google-services.json` files and the service-account key outside Git.
+
+On the server:
+
+1. Copy the service-account key to `deploy/secrets/fcm-service-account.json` (Git ignores that folder), owned by uid 1000 (the image's `node` user), `chmod 600`. Compose mounts the folder read-only into the API and the worker at `/run/secrets/tayarak`.
+2. In `deploy/.env.prod`: `PUSH_PROVIDER=fcm`, `FCM_PROJECT_ID=<project id>`, `FCM_CREDENTIALS_FILE=/run/secrets/tayarak/fcm-service-account.json`. The API refuses to start if the file is missing or unreadable.
+3. Start the worker (`--profile worker`): it sends the pushes. Only **real-order** notices are pushed; sandbox notices never are.
+
+iOS needs a Mac, an Apple Developer account and an APNs key in Firebase; it is not built.

@@ -36,3 +36,9 @@ apps/api/prisma/migrations/20261123001000_canonical_outgoing_receipts/migration.
 # Pictures are never text.
 *.jpg binary
 *.png binary
+
+# Files that run on the Linux server or inside its images: always LF, even in an archive made on Windows with
+# core.autocrlf=true (the first staging deploy, 9 December 2026, stopped on "set: Illegal option -").
+deploy/** text eol=lf
+*.sh text eol=lf
+Dockerfile text eol=lf

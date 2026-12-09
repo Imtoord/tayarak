@@ -4,6 +4,7 @@ import 'dart:ui' as ui;
 import 'package:material_ui/material_ui.dart';
 import 'package:tayarak_api/crash_reports.dart';
 import 'package:flutter/services.dart';
+import 'package:tayarak_api/push.dart';
 import 'package:tayarak_api/returns_screen.dart';
 import 'package:tayarak_api/session_store.dart';
 import 'package:tayarak_api/support_screen.dart';
@@ -181,6 +182,13 @@ class _CustomerHomeState extends State<CustomerHome> {
     super.initState();
     // On Android the customer stays signed in between launches (roadmap F5d).
     if (widget.client == null) {
+      // Off unless the build carries the Firebase settings (docs/production/PUSH.md).
+      PushNotices.attach(
+        api,
+        onOpen: () {
+          if (mounted && api.authenticated) openNotifications(context, api);
+        },
+      );
       unawaited(
         api.restore(requiredRole: 'CUSTOMER').then((me) {
           if (me != null && mounted) setState(() {});
