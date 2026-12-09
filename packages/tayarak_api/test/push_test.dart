@@ -64,7 +64,11 @@ void main() {
       signedIn++;
       expect(api.identity?.role, 'CUSTOMER');
     };
-    await api.login('+201000000000', 'long password!!', requiredRole: 'CUSTOMER');
+    await api.login(
+      '+201000000000',
+      'long password!!',
+      requiredRole: 'CUSTOMER',
+    );
     await pumpEventQueue();
     expect(signedIn, 1);
   });
@@ -83,52 +87,73 @@ void main() {
     expect(api.authenticated, isTrue);
   });
 
-  test('sign-out removes this phone first, while the session still works', () async {
-    final service = _Service();
-    final api = _api(service);
-    api.onSigningOut = () => api.removeDevice('fcm-token-1');
-    await api.login('+201000000000', 'long password!!', requiredRole: 'CUSTOMER');
-    await api.logout();
-    expect(
-      service.calls,
-      containsAllInOrder(['DELETE devices', 'POST auth/logout']),
-    );
-    expect(service.bodies['DELETE devices'], {'token': 'fcm-token-1'});
-    expect(api.authenticated, isFalse);
-  });
+  test(
+    'sign-out removes this phone first, while the session still works',
+    () async {
+      final service = _Service();
+      final api = _api(service);
+      api.onSigningOut = () => api.removeDevice('fcm-token-1');
+      await api.login(
+        '+201000000000',
+        'long password!!',
+        requiredRole: 'CUSTOMER',
+      );
+      await api.logout();
+      expect(
+        service.calls,
+        containsAllInOrder(['DELETE devices', 'POST auth/logout']),
+      );
+      expect(service.bodies['DELETE devices'], {'token': 'fcm-token-1'});
+      expect(api.authenticated, isFalse);
+    },
+  );
 
   test('a failing sign-out hook never stops signing out', () async {
     final service = _Service();
     final api = _api(service);
     api.onSigningOut = () async => throw StateError('offline');
-    await api.login('+201000000000', 'long password!!', requiredRole: 'CUSTOMER');
+    await api.login(
+      '+201000000000',
+      'long password!!',
+      requiredRole: 'CUSTOMER',
+    );
     await api.logout();
     expect(service.loggedOut, isTrue);
     expect(api.authenticated, isFalse);
   });
 
-  test('registers this phone as Android, with only the token and version', () async {
-    final service = _Service();
-    final api = _api(service);
-    await api.login('+201000000000', 'long password!!', requiredRole: 'CUSTOMER');
-    await api.registerDevice('fcm-token-2');
-    expect(service.bodies['POST devices'], {
-      'token': 'fcm-token-2',
-      'platform': 'ANDROID',
-    });
-    await api.registerDevice('fcm-token-3', appVersion: '0.1.0+1');
-    expect(service.bodies['POST devices'], {
-      'token': 'fcm-token-3',
-      'platform': 'ANDROID',
-      'appVersion': '0.1.0+1',
-    });
-  });
+  test(
+    'registers this phone as Android, with only the token and version',
+    () async {
+      final service = _Service();
+      final api = _api(service);
+      await api.login(
+        '+201000000000',
+        'long password!!',
+        requiredRole: 'CUSTOMER',
+      );
+      await api.registerDevice('fcm-token-2');
+      expect(service.bodies['POST devices'], {
+        'token': 'fcm-token-2',
+        'platform': 'ANDROID',
+      });
+      await api.registerDevice('fcm-token-3', appVersion: '0.1.0+1');
+      expect(service.bodies['POST devices'], {
+        'token': 'fcm-token-3',
+        'platform': 'ANDROID',
+        'appVersion': '0.1.0+1',
+      });
+    },
+  );
 
-  test('without the Firebase build settings push stays off and adds no hooks', () {
-    expect(PushNotices.configured, isFalse);
-    final api = _api(_Service());
-    PushNotices.attach(api, onOpen: () {});
-    expect(api.onSignedIn, isNull);
-    expect(api.onSigningOut, isNull);
-  });
+  test(
+    'without the Firebase build settings push stays off and adds no hooks',
+    () {
+      expect(PushNotices.configured, isFalse);
+      final api = _api(_Service());
+      PushNotices.attach(api, onOpen: () {});
+      expect(api.onSignedIn, isNull);
+      expect(api.onSigningOut, isNull);
+    },
+  );
 }

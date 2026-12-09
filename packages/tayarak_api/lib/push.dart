@@ -58,11 +58,16 @@ class PushNotices {
     // Android 13 and later ask the person once; before 13 this returns "authorized" at once.
     final settings = await messaging.requestPermission();
     if (settings.authorizationStatus == AuthorizationStatus.denied) return;
+    // firebase_messaging 17 marks getToken and onTokenRefresh deprecated in favour of register() and onRegistered.
+    // Those return a Firebase Installation ID for FCM direct-send, a different target from the registration token
+    // the server sends to (`message.token`, FCM HTTP v1). Moving needs the server sender changed with it.
+    // ignore: deprecated_member_use
     final token = await messaging.getToken();
     if (token == null || !api.authenticated) return;
     await api.registerDevice(token);
     _token = token;
     await _refresh?.cancel();
+    // ignore: deprecated_member_use
     _refresh = messaging.onTokenRefresh.listen((next) async {
       if (!api.authenticated) return;
       try {

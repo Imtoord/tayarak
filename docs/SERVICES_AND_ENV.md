@@ -129,6 +129,10 @@ Fixed when the app is built, and readable by anyone who has the app.
 | `APP_VERSION` | `apps/customer/lib/main.dart`, `apps/rider/lib/main.dart` | **no** | Dart define: the version shown in the apps and sent with crash reports. |
 | `CAPTURE_DIR` | `apps/customer/test/tour.dart`, `apps/rider/test/tour.dart`, `packages/tayarak_api/test/tour.dart` | **no** | Test define only: the screen tour writes one picture per screen into this folder (UI_SCREEN_INVENTORY.md). Never in an app build. |
 | `CRASH_REPORTS` | `packages/tayarak_api/lib/crash_reports.dart` | **no** | Dart define: `true` sends scrubbed crash reports to the API (`/api/client-errors`). |
+| `FIREBASE_API_KEY` | `packages/tayarak_api/lib/push.dart` | **no** | Dart define: with the three below, turns on push for this build (PUSH.md). From the app's `google-services.json` through `scripts/firebase-defines.mjs`. |
+| `FIREBASE_APP_ID` | `packages/tayarak_api/lib/push.dart` | **no** | Dart define: the Firebase Android app ID of this app (`com.tayarak.customer` or `com.tayarak.rider`). |
+| `FIREBASE_PROJECT_ID` | `packages/tayarak_api/lib/push.dart` | **no** | Dart define: the Firebase project ID (the same as the server's `FCM_PROJECT_ID`). |
+| `FIREBASE_SENDER_ID` | `packages/tayarak_api/lib/push.dart` | **no** | Dart define: the Firebase project number. |
 | `LEGAL_BASE_URL` | `apps/customer/lib/legal_links.dart`, `apps/rider/lib/legal_links.dart` | **no** | Dart define: where the terms and privacy pages are opened from. |
 | `MAP_PROVIDER` | `packages/tayarak_api/lib/basemap.dart` | **no** | Dart define: `protomaps` draws the Protomaps basemap through the API (MAPS.md). |
 | `MAP_TILE_URL` | `packages/tayarak_api/lib/basemap.dart` | **no** | Dart define: the owner's own raster tile server (`https://…`), used when `MAP_PROVIDER` is not set. |
