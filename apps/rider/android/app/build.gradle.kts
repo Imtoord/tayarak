@@ -17,7 +17,7 @@ plugins {
 }
 
 android {
-    namespace = "com.example.tayarak_rider"
+    namespace = "com.tayarak.rider"
     // Explicit levels (roadmap F6c), equal to the pinned Flutter 3.50.0 defaults, so an SDK upgrade cannot move them silently.
     compileSdk = 36
     ndkVersion = flutter.ndkVersion
@@ -28,8 +28,8 @@ android {
     }
 
     defaultConfig {
-        // The final application ID is owner decision D6 (roadmap F6a).
-        applicationId = "com.example.tayarak_rider"
+        // Owner decision D6 (9 December 2026): the IDs registered in Firebase. Never change them after the first Play upload.
+        applicationId = "com.tayarak.rider"
         minSdk = 24
         targetSdk = 36
         // From pubspec.yaml `version: <name>+<code>`. Every upload to Play raises the code by one (docs/production/ANDROID_RELEASE.md).

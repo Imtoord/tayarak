@@ -25,6 +25,7 @@ part 'substitutions.dart';
 part 'rider_performance.dart';
 part 'scheduled.dart';
 part 'referrals.dart';
+part 'devices.dart';
 
 typedef Json = Map<String, dynamic>;
 
@@ -616,6 +617,15 @@ class TayarakApi {
       TayarakApi(store: store, base: Uri.parse(configuredApiBase));
   final Uri base;
   final http.Client _http;
+
+  /// Push registration (push.dart) listens here: [onSignedIn] after every sign-in, sign-up or restored session,
+  /// [onSigningOut] before sign-out while the session still works. A failure in either never stops signing in or out.
+  Future<void> Function()? onSignedIn, onSigningOut;
+  void _signedIn() {
+    final hook = onSignedIn;
+    if (hook != null) unawaited(Future(hook).catchError((Object _) {}));
+  }
+
   String? _token;
   DateTime? _expires;
   Identity? identity;
@@ -854,6 +864,7 @@ class TayarakApi {
         return null;
       }
       identity = me;
+      _signedIn();
       return me;
     } on ApiException {
       if (identity == null && _refresh != null) _clear();
@@ -906,6 +917,7 @@ class TayarakApi {
         throw ApiException(403, tr('استخدم حساب مناسب للتطبيق ده.'));
       }
       identity = me;
+      _signedIn();
       return me;
     } catch (_) {
       _forget();
@@ -916,6 +928,14 @@ class TayarakApi {
   Future<void> logout() async {
     // An expired access token cannot end the session on the service, so renew it first when that is still possible.
     if (!_fresh && _refresh != null) await _renew();
+    final hook = onSigningOut;
+    if (hook != null && identity != null && _fresh) {
+      try {
+        await Future(hook).timeout(const Duration(seconds: 5));
+      } on Object {
+        /* Never blocks sign-out: the server drops a phone's address when FCM reports it gone. */
+      }
+    }
     final previousToken = _token;
     _clear();
     await store?.clear();

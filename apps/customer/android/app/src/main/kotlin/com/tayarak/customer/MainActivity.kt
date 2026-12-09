@@ -1,4 +1,4 @@
-package com.example.tayarak_customer
+package com.tayarak.customer
 
 import io.flutter.embedding.android.FlutterActivity
 

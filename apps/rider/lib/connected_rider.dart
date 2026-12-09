@@ -10,6 +10,7 @@ import 'package:tayarak_api/reviews_screen.dart';
 import 'package:tayarak_api/rider_performance_screen.dart';
 import 'package:tayarak_api/support_screen.dart';
 import 'package:tayarak_api/live_screen.dart';
+import 'package:tayarak_api/push.dart';
 import 'package:tayarak_api/session_store.dart';
 import 'package:tayarak_api/settlements_screen.dart';
 import 'package:tayarak_api/l10n.dart';
@@ -87,6 +88,13 @@ class _ConnectedRiderState extends State<ConnectedRider>
     WidgetsBinding.instance.addObserver(this);
     // On Android the Rider stays signed in when the system closes the app mid-delivery (roadmap F5d).
     if (widget.client == null) {
+      // Off unless the build carries the Firebase settings (docs/production/PUSH.md).
+      PushNotices.attach(
+        api,
+        onOpen: () {
+          if (mounted && api.authenticated) openNotifications();
+        },
+      );
       unawaited(
         api.restore(requiredRole: 'RIDER').then((me) {
           if (me != null && mounted) unawaited(perform(read));
