@@ -52,14 +52,20 @@ services:
     command: ["osrm-routed", "--algorithm", "mld", "--max-table-size", "100", "/data/bicycle/egypt.osrm"]
 
   api:
-    environment:
+    environment: &routing-environment
       ROUTES_PROVIDER: osrm
       OSRM_ENDPOINTS: '{"CAR":"http://osrm-car:5000","TUKTUK":{"url":"http://osrm-car:5000","graph":"CAR"},"MOTORCYCLE":{"url":"http://osrm-car:5000","graph":"CAR"},"BICYCLE":"http://osrm-bicycle:5000"}'
       # Owner decision (D2): which vehicles may route on the car graph. Empty means none.
       OSRM_SHARED_GRAPH_APPROVED: ${OSRM_SHARED_GRAPH_APPROVED:-}
-    depends_on:
+    depends_on: &routing-servers
       osrm-car: { condition: service_healthy }
       osrm-bicycle: { condition: service_healthy }
+
+  # The dispatch worker matches Riders by road time too (logistics/dispatch.ts uses RoadRouting), so it needs the same
+  # routing settings; without them every real order would wait unmatched.
+  worker:
+    environment: *routing-environment
+    depends_on: *routing-servers
 
 volumes:
   osrm:
