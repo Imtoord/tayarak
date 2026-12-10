@@ -30,7 +30,7 @@ DECLARE
   app text := coalesce(nullif(current_setting('tayarak.app_role', true), ''), 'tayarak_app');
   s text := current_schema();
   deletable text[] := ARRAY['AttemptCounter', 'AuthSession', 'BranchHours', 'ClientErrorReport', 'BranchMembership', 'CartItem', 'CustomerAddress', 'DeliveryQuote', 'DeviceToken', 'Favorite', 'IdentityChallenge', 'MfaRecoveryCode', 'RegionMembership', 'UserMfa'];
-  append_only text[] := ARRAY['AuditLog', 'CashLedgerAcknowledgement', 'CashLedgerEntry', 'DispatchEvent', 'LiveReturnEvent', 'MutationReceipt', 'RegionBoundaryVersion', 'SubstitutionEvent', 'PromotionEvent', 'ReviewModerationEvent', 'ReviewReport', 'ReferralAlert', 'ReferralEvent'];
+  append_only text[] := ARRAY['AnythingOrderEvent', 'AnythingReceiptImage', 'AuditLog', 'CashLedgerAcknowledgement', 'CashLedgerEntry', 'DispatchEvent', 'LiveReturnEvent', 'MutationReceipt', 'RegionBoundaryVersion', 'SubstitutionEvent', 'PromotionEvent', 'ReviewModerationEvent', 'ReviewReport', 'ReferralAlert', 'ReferralEvent'];
   -- Early placeholders that no code writes; replaced by the cash ledger (docs/production/LEDGER.md). Read-only until removed.
   retired text[] := ARRAY['DeliveryStop', 'DeliveryTrip', 'MerchantPayment', 'RefundRecord', 'ReturnCase', 'RiderLedgerEntry', 'RiderSettlement'];
   name text;

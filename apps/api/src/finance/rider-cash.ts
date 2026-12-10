@@ -36,6 +36,9 @@ export async function riderReservedCash(db: Db, riderId: string, active: readonl
    JOIN "SandboxFundingIntent" i ON i.id=c."intentId" JOIN "VendorOrder" v ON v.id=i."vendorOrderId"
    WHERE c."riderId"=${riderId} ${excluded} GROUP BY c."intentId"
   ) x`;
+ // "Order anything" requests the Rider holds: the receipt once bought, the customer's spending limit before.
+ const anything=await db.anythingOrder.findMany({where:{riderId,status:{in:['ACCEPTED','PURCHASED']}},select:{maxGoodsPiasters:true,receiptPiasters:true}});
+ for(const o of anything)cash=checkedMoney(cash+(o.receiptPiasters??o.maxGoodsPiasters));
  return checkedMoney(cash+Number(rows[0].due));
 }
 export async function sandboxRiderGoodsPaid(db:Db,orderId:string) {
