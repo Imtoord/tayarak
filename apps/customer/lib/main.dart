@@ -44,7 +44,14 @@ class TayarakCustomer extends StatelessWidget {
       locale: appLocale,
       supportedLocales: supportedAppLocales,
       localizationsDelegates: GlobalMaterialLocalizations.delegates,
-      theme: tayarakTheme(),
+      // Pages fade forward instead of zooming: calmer between the shop, the cart and the checkout.
+      theme: tayarakTheme().copyWith(
+        pageTransitionsTheme: const PageTransitionsTheme(
+          builders: {
+            TargetPlatform.android: FadeForwardsPageTransitionsBuilder(),
+          },
+        ),
+      ),
       home: TayarakSplash(
         colors: SplashColors.customer,
         tagline: tr('طلباتك، بكل عناية'),
