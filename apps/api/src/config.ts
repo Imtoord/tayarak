@@ -3,6 +3,7 @@ import { clientOrigins } from './client-origins';
 import { logLevels } from './logger';
 import { databaseUrl } from './database/url';
 import { liveCodProblems } from './cod/live-config';
+import { rideProblems } from './rides/ride-config';
 import { osrmProblems } from './logistics/osrm';
 import { mapTileProblems } from './maps/map-config';
 import { reviewWindowProblems } from './reviews/review-config';
@@ -148,6 +149,7 @@ export function loadConfig(env: Env = process.env): ApiConfig {
   }
 
   problems.push(...liveCodProblems(env));
+  problems.push(...rideProblems(env));
   problems.push(...reviewWindowProblems(env));
   problems.push(...liveReturnProblems(env));
   problems.push(...commissionDueProblems(env));
