@@ -253,4 +253,20 @@ void main() {
       api.close();
     },
   );
+
+  test(
+    'a region carries the middle of its boundary, or nothing without one',
+    () {
+      final dairut = Region.fromJson({
+        'id': 'r1',
+        'name': 'ديروط',
+        'center': {'lat': 27.565, 'lng': 30.81},
+      });
+      expect(dairut.centerLat, 27.565);
+      expect(dairut.centerLng, 30.81);
+      final open = Region.fromJson({'id': 'r2', 'name': 'x', 'center': null});
+      expect(open.centerLat, isNull);
+      expect(Region.fromJson({'id': 'r3', 'name': 'y'}).centerLng, isNull);
+    },
+  );
 }

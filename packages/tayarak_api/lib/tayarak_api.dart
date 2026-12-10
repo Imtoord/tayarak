@@ -136,8 +136,18 @@ class Identity {
 class Region {
   Region.fromJson(Json value)
     : id = text(value['id']),
-      name = text(value['name']);
+      name = text(value['name']),
+      centerLat = _centerPart(value['center'], 'lat'),
+      centerLng = _centerPart(value['center'], 'lng');
   final String id, name;
+
+  /// The middle of the region's boundary; null while the region has none.
+  final double? centerLat, centerLng;
+
+  static double? _centerPart(Object? center, String key) =>
+      center is Map && center[key] is num
+      ? (center[key] as num).toDouble()
+      : null;
 }
 
 class Branch {

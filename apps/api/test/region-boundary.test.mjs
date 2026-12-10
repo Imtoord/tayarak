@@ -86,6 +86,9 @@ describe('Region boundary', () => {
   it('refuses addresses outside the area and shows customers only inside or outside', async () => {
     const customer = await L.user('CUSTOMER');
     const ok = await address(customer, INSIDE); assert.equal(ok.status, 201);
+    const listed = (await L.api(customer, '/regions')).body.find(r => r.id === region.id);
+    assert.deepEqual(listed.center, { lat: 27.01, lng: 31.01 }, 'customers get the middle of the boundary box for the address map');
+    assert.equal(Object.keys(listed).sort().join(), 'center,id,name,slug', 'and nothing else of the boundary');
     const refused = await address(customer, OUTSIDE); assert.equal(refused.status, 409); assert.match(refused.body.message, /outside the delivery area/);
     assert.equal((await address(customer, { lat: 27, lng: 31.01 })).status, 201, 'on the edge is inside');
     assert.equal(await L.db.customerAddress.count({ where: { customerId: customer.id } }), 2, 'the refused one was not saved');
