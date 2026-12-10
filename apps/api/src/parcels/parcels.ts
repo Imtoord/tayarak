@@ -292,9 +292,11 @@ export class ParcelService {
    * Checks the four-digit code before the step's transaction, so that a wrong try is counted even though the step
    * fails. Five wrong tries lock the code until support unlocks it. Only the assigned Rider can try.
    */
-  private async checkCode(user: Principal, orderId: string, code: unknown) {
+  private async checkCode(user: Principal, orderId: string, code: unknown, stage: ParcelStage) {
     if (typeof code !== 'string' || !/^\d{4}$/.test(code)) throw new BadRequestException('The code is four digits');
-    const { parcel } = await this.riderParcel(this.db, user, orderId, false);
+    const { order, parcel } = await this.riderParcel(this.db, user, orderId, false);
+    // A try out of order (delivering before pickup, or coming back before a failed delivery) is refused uncounted.
+    if (parcelStage(order) !== stage) throw new ConflictException(stage === 'PICKED_UP' ? 'This parcel is not out for delivery' : 'This parcel is not coming back');
     if (parcel.codeLockedAt) throw new HttpException({ statusCode: 423, message: 'Code locked after too many wrong tries; support can unlock it', attemptsLeft: 0 }, 423);
     if (parcel.handoverCode === code) return;
     const tries = parcel.codeAttempts + 1;
@@ -344,7 +346,7 @@ export class ParcelService {
     const input = object(body, ['code', 'feePiasters']);
     const operation = `parcel:${id}:deliver`;
     const replay = await this.mutations.replay(user, key, operation, body); if (replay) return replay;
-    await this.checkCode(user, id, input.code);
+    await this.checkCode(user, id, input.code, 'PICKED_UP');
     return this.mutations.run(user, key, operation, body, async tx => {
       const { rider, order, parcel } = await this.riderParcel(tx, user, id);
       if (parcelStage(order) !== 'PICKED_UP') throw new ConflictException('This parcel is not out for delivery');
@@ -383,7 +385,7 @@ export class ParcelService {
     const input = object(body, ['code']);
     const operation = `parcel:${id}:returned`;
     const replay = await this.mutations.replay(user, key, operation, body); if (replay) return replay;
-    await this.checkCode(user, id, input.code);
+    await this.checkCode(user, id, input.code, 'RETURNING');
     return this.mutations.run(user, key, operation, body, async tx => {
       const { rider, order, parcel } = await this.riderParcel(tx, user, id);
       if (parcelStage(order) !== 'RETURNING') throw new ConflictException('This parcel is not coming back');

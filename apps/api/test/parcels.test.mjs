@@ -116,6 +116,8 @@ describe('Parcel delivery', { concurrency: false }, () => {
     assert.equal(mine.handoverCode, undefined, 'the Rider never sees the code');
     assert.equal((await L.ok(r, '/live/rider/orders')).length, 0, 'store-order screens never list a parcel');
     assert.equal((await L.api(r, `/parcels/rider/${p.id}/delivery`, 'POST', { code: p.handoverCode })).status, 409, 'deliver after pickup');
+    assert.equal((await L.api(r, `/parcels/rider/${p.id}/delivery`, 'POST', { code: wrong(p.handoverCode) })).status, 409, 'a try out of order is refused');
+    assert.equal((await L.db.parcelDetail.findUniqueOrThrow({ where: { orderId: p.id } })).codeAttempts, 0, 'and not counted');
     assert.equal((await L.api(r, `/parcels/rider/${p.id}/pickup`, 'POST', {})).status, 409, 'the sender pays at pickup');
     assert.equal((await L.api(r, `/parcels/rider/${p.id}/pickup`, 'POST', { feePiasters: order.deliveryFeePiasters - 1 })).status, 409, 'exactly the fee');
     const key = randomUUID();
@@ -145,6 +147,12 @@ describe('Parcel delivery', { concurrency: false }, () => {
     assert.ok(['ORDER_CREATED', 'ORDER_ASSIGNED', 'PARCEL_PICKED_UP', 'PARCEL_DELIVERED'].every(k => notices.some(n => n.kind === k)));
     assert.equal((await L.ok(p.customer, '/live/customer/orders')).length, 0, 'the store-order list never shows a parcel');
     assert.equal((await L.ok(p.customer, '/parcels')).length, 1);
+    // Insights: the parcel is placed and delivered, its fee counts, and it leaves the goods-per-order average alone.
+    const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Africa/Cairo' });
+    const insight = (await L.ok(L.admin, `/admin/regions/${L.region.id}/metrics?from=${today}&to=${today}`)).metrics;
+    assert.ok(insight.ordersDelivered.current >= 1);
+    assert.ok(insight.deliveryFees.current >= order.deliveryFeePiasters);
+    assert.equal(insight.averageOrderValue.current, null, 'no shop order in this region today, so no goods average');
     const listed = (await L.ok(p.customer, '/orders')).items;
     assert.deepEqual(listed.map(o => [o.id, o.kind, o.vendorOrderCount]), [[p.id, 'PARCEL', 0]], 'the orders list says which order is a parcel');
   });

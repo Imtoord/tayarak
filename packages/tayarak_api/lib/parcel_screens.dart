@@ -414,6 +414,8 @@ class _SendParcelScreenState extends State<SendParcelScreen> with _ParcelWork {
   @override
   void initState() {
     super.initState();
+    // Start on the smallest size this region can carry, on its first vehicle.
+    size = sizes.firstOrNull ?? size;
     vehicle = vehiclesFor(size).firstOrNull;
     WidgetsBinding.instance.addPostFrameCallback((_) => loadPlaces());
   }
