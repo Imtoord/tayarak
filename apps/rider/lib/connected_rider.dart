@@ -176,6 +176,22 @@ class _ConnectedRiderState extends State<ConnectedRider>
     }
   }
 
+  /// Moves the map only when the Rider has left what it shows, keeping the zoom the Rider chose.
+  void followRider(Coordinate? at) {
+    if (at == null || panMap) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      try {
+        final camera = map.camera;
+        if (!camera.visibleBounds.contains(point(at))) {
+          map.move(point(at), camera.zoom);
+        }
+      } catch (_) {
+        // The map is not on screen yet.
+      }
+    });
+  }
+
   Future<void> read() async {
     // Dispatch forgets a Rider whose position is older than a few minutes.
     // Local demo video: an outside script drives the synthetic position, so this build does not send its own.
@@ -238,6 +254,7 @@ class _ConnectedRiderState extends State<ConnectedRider>
         routeProblem = routeError?.message;
         custody = available;
       });
+      followRider(current?.location);
       if (moved && current.stops.isNotEmpty) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (mounted && mapKey.currentContext != null && currentReader) fit();
@@ -1106,21 +1123,33 @@ class _ConnectedRiderState extends State<ConnectedRider>
                           ),
                         ),
                       ),
-                    if (route!.location != null)
-                      Marker(
-                        point: point(route!.location!),
-                        width: 44,
-                        height: 44,
-                        child: const CircleAvatar(
-                          backgroundColor: Color(0xFFE60012),
-                          child: Icon(
-                            Icons.delivery_dining,
-                            color: Colors.white,
-                          ),
-                        ),
-                      ),
                   ],
                 ),
+                // The Rider glides to each new reading (about every 15 s) instead of jumping.
+                if (route!.location != null)
+                  TweenAnimationBuilder<LatLng>(
+                    tween: _LatLngTween(point(route!.location!)),
+                    duration:
+                        MediaQuery.maybeDisableAnimationsOf(context) ?? false
+                        ? Duration.zero
+                        : const Duration(seconds: 12),
+                    builder: (context, at, _) => MarkerLayer(
+                      markers: [
+                        Marker(
+                          point: at,
+                          width: 44,
+                          height: 44,
+                          child: const CircleAvatar(
+                            backgroundColor: Color(0xFFE60012),
+                            child: Icon(
+                              Icons.delivery_dining,
+                              color: Colors.white,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
                 if (!basemapEnabled)
                   Positioned(
                     left: 8,
@@ -1249,5 +1278,14 @@ class _ConnectedRiderState extends State<ConnectedRider>
           ),
     icon: const Icon(Icons.fact_check_outlined),
     label: Text(tr('استلام البضاعة من المحل')),
+  );
+}
+
+class _LatLngTween extends Tween<LatLng> {
+  _LatLngTween(LatLng at) : super(begin: at, end: at);
+  @override
+  LatLng lerp(double t) => LatLng(
+    begin!.latitude + (end!.latitude - begin!.latitude) * t,
+    begin!.longitude + (end!.longitude - begin!.longitude) * t,
   );
 }
