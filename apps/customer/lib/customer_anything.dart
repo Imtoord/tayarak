@@ -1285,7 +1285,7 @@ class _AnythingOrderScreenState extends State<AnythingOrderScreen>
                       ),
                     ),
                   ),
-                  LinkTile(
+                  _InfoTile(
                     icon: Icons.storefront_outlined,
                     title:
                         o.storeName ??
@@ -1293,15 +1293,8 @@ class _AnythingOrderScreenState extends State<AnythingOrderScreen>
                             ? tr('المحل اللي حددته')
                             : tr('أي محل قريب')),
                     subtitle: o.notes,
-                    onTap: null,
-                    trailing: const SizedBox.shrink(),
                   ),
-                  LinkTile(
-                    icon: Icons.place_outlined,
-                    title: o.destination,
-                    onTap: null,
-                    trailing: const SizedBox.shrink(),
-                  ),
+                  _InfoTile(icon: Icons.place_outlined, title: o.destination),
                   if (o.canAnswerReceipt) ...[
                     _section(tr('الطلب وصلك؟')),
                     FilledButton(
@@ -1562,6 +1555,40 @@ Future<void> openAnything(
     context,
     MaterialPageRoute(
       builder: (_) => AnythingOrderScreen(api: api, id: id),
+    ),
+  );
+}
+
+/// A fact the customer reads, not a link: full contrast, no arrow.
+class _InfoTile extends StatelessWidget {
+  const _InfoTile({required this.icon, required this.title, this.subtitle});
+  final IconData icon;
+  final String title;
+  final String? subtitle;
+  @override
+  Widget build(BuildContext context) => Card(
+    child: ListTile(
+      minTileHeight: 64,
+      leading: DecoratedBox(
+        decoration: BoxDecoration(
+          color: const Color(0xFFFFEFEA),
+          borderRadius: BorderRadius.circular(14),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.all(10),
+          child: Icon(icon, color: tayarakRed),
+        ),
+      ),
+      title: Text(
+        title,
+        style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w700),
+      ),
+      subtitle: subtitle == null
+          ? null
+          : Text(
+              subtitle!,
+              style: const TextStyle(color: tayarakMuted, fontSize: 13),
+            ),
     ),
   );
 }
