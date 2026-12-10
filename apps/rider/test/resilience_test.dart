@@ -320,7 +320,7 @@ void main() {
       await tester.tap(accept);
       await tester.pump();
       expect(accepted, isFalse);
-      gate!.complete();
+      gate.complete();
       gate = null;
       await tester.pumpAndSettle();
       expect(accepted, isTrue);

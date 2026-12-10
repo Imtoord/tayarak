@@ -71,10 +71,10 @@ class SandboxQuoteCapabilities {
 
 /// Base of every synthetic demo point: `--dart-define=DEMO_MAP_ORIGIN=lat,lng` (local demo video only), else 27,31.
 final List<double> demoOrigin = () {
-  final parts = const String.fromEnvironment('DEMO_MAP_ORIGIN', defaultValue: '27,31')
-      .split(',')
-      .map(double.tryParse)
-      .toList();
+  final parts = const String.fromEnvironment(
+    'DEMO_MAP_ORIGIN',
+    defaultValue: '27,31',
+  ).split(',').map(double.tryParse).toList();
   return parts.length == 2 && parts.every((n) => n != null && n.isFinite)
       ? [parts[0]!, parts[1]!]
       : [27.0, 31.0];
@@ -92,11 +92,9 @@ enum SyntheticQuoteDestination implements DeliveryPlace {
     SyntheticQuoteDestination.second => tr('نقطة تجريبية ب'),
   };
   @override
-  double get latitude =>
-      ((demoOrigin[0] + _dLat) * 1e6).roundToDouble() / 1e6;
+  double get latitude => ((demoOrigin[0] + _dLat) * 1e6).roundToDouble() / 1e6;
   @override
-  double get longitude =>
-      ((demoOrigin[1] + _dLng) * 1e6).roundToDouble() / 1e6;
+  double get longitude => ((demoOrigin[1] + _dLng) * 1e6).roundToDouble() / 1e6;
   @override
   String get text => tr('{label} • عنوان مصطنع للتجربة فقط', {'label': label});
 }
