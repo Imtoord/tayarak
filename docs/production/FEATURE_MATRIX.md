@@ -59,7 +59,7 @@ Column legend: API = backend; DB = schema/migrations; Cust = customer app; Rider
 |---|---|---|---|
 | F6.1 | Release config: R8, no backup, signing from key.properties, unsigned AAB CI job | Merged-L | Not built locally: there is no Android SDK, and accepting its licenses is the owner's decision. |
 | F6.2 | Crash reports with redaction (self-hosted, off by default) | Merged-L | |
-| F6.3 | Adaptive icons and splash | Missing | Needs brand artwork. BRAND.md forbids inventing a logo. |
+| F6.3 | Adaptive icons and splash | Locally verified (emulator) | Working mark from the portal's icon (owner request, 10 Dec 2026); animated splash with reduced-motion fallback; widget tests. The approved logo replaces the mark (BRAND.md). |
 | F6.4 | Push notifications (FCM) | Built, Android; off until the build has the Firebase flags and the server has `PUSH_PROVIDER=fcm` (PUSH.md) | Real-order notices only. Not yet tried against Google. |
 | F6.5 | English LTR localization | Merged (#134) | Customer and Rider apps, with a language switch. Flutter and repo checks passed locally on the branch. The portal is Arabic only. Not checked on a device. |
 

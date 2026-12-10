@@ -6,6 +6,10 @@ Updated 9 December 2026. This is the checkpoint section 7 of the V4 directive (`
 
 No real payment, SMS, GPS collection or real order has happened. Push is built for Android (PUSH.md) but has not yet sent anything through Google. GitHub CI has not run (billing): "locally verified" is never "CI verified".
 
+## Full test and scenario videos (10 December 2026)
+
+Every portal page was opened for every role in the browser and the whole order cycle was run on the Android emulator; 11 defects were fixed (BUG_REPORT B-11 to B-17 and four in the Rider app, listed in EXECUTION_STATUS). Both apps now have launcher icons and an animated start-up screen built from a working mark until the logo exists. Four scenario videos were recorded from the same runs (paths in EXECUTION_STATUS).
+
 ## The gap plan (owner approval, 8 December 2026)
 
 The owner approved a plan of phases 0–11 and asked for every phase engineering can do alone, without check-ins. Owner, counsel, accountant and infrastructure items stay gated.
@@ -29,7 +33,7 @@ The owner approved a plan of phases 0–11 and asked for every phase engineering
 | Real routing (OSRM build), self-hosted tiles, restore drill on the server | The staging server exists (compose and images ran there on 9 December); OSRM needs D2 and more memory than a t3.small |
 | Push tried end to end through Google | A phone with the staging build, and a real-order test region (D3) on staging: only real-order notices are pushed (`docs/production/PUSH.md`) |
 | SMS sign-up and password recovery | SMS provider (D5); staff-made accounts work today |
-| Launcher icon and splash | The approved logo file |
+| Launcher icon and splash | Done with a working mark (10 December); the approved logo file replaces it (`scripts/app-icons.py`) |
 | Android IDs, signing, Play listing, closed test | D6 and the owner's Play account |
 | Turning on the returns window, commission due days, chat, support desk, reviews, scheduling, promotions, referrals | D4, D7, D11–D15 (settings exist, all off) |
 | Privacy and terms texts, Rider and shop agreements, return policy | Counsel (D8) |

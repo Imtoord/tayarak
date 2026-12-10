@@ -159,10 +159,10 @@ Sign-in: [desktop](captures/ui-review/portal-sign-in-desktop.jpg), [phone](captu
 | Name | طيارك / Tayarak. The Android labels are "طيارك" and "طيارك المندوب" |
 | Colours | Red #E60012, deep red #B00010, gold #FFC20E, ink #2B2038, muted #655B6C, canvas #FFFBF9 (`packages/tayarak_api/lib/ui.dart`). On white and on the canvas: muted 6.4:1, red 4.8:1 and deep red 7.4:1. Gold (1.6:1 on white) is never text on a light background: it is used for borders, progress bars, behind black text, and as text on the dark ink card (9.5:1) |
 | Logo | Only inside the owner's design references (`apps/customer/assets/reference-1.jpg` and `reference-2.jpg`). The home screen crops it from there at run time. **No separate logo file exists** |
-| Launcher icon | **Flutter's default icon in both apps**: the same file hash as the SDK template. Nothing was replaced: the directive allows icons only from approved artwork |
+| Launcher icon | Since 10 December 2026 (owner request): a working mark drawn by `scripts/app-icons.py` from the portal's pin and arc, red (customer) and ink (Rider), adaptive and themed icons included; Play listing PNGs in `design/app-icon/`. Replace when the approved logo exists (BRAND.md) |
 | Splash screen | The Android default (white) |
 
-**Owner action:** supply the approved logo as a source file, SVG or a PNG of at least 1024 × 1024, with its licence or ownership. Then the adaptive launcher icon and splash screen can be built from it.
+**Owner action:** supply the approved logo as a source file, SVG or a PNG of at least 1024 × 1024, with its licence or ownership. The icons and the animated splash then change by editing the mark in `scripts/app-icons.py` and `splash.dart`.
 
 ## Not covered yet (next slices)
 

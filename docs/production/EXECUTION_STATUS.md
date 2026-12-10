@@ -6,6 +6,21 @@ The status words are the ones in FEATURE_MATRIX.md:
 - "locally verified" is never "CI verified";
 - nothing is production ready or deployed.
 
+## 2026-12-10 — Full emulator and browser test, scenario videos, icons and splash (branch `claude/e2e-qa`)
+
+**Asked by the owner:** test every application on the emulator and in the browser, fix every bug found without coming back, record two complete scenario videos per app (ordering and map tracking for the customer; the trip and the real moving map for the Rider), add the launcher icon and a professional animated splash, then push everything.
+
+**How it was tested:**
+- Portal: a crawl in headless Edge opened every sidebar page for super admin, admin, finance, support and merchant, and recorded console errors, exceptions, failed calls (status ≥ 400) and alerts.
+- Apps: profile builds on the Android emulator (AVD Medium_Phone, API 34) against the synthetic lab (`node scripts/demo.mjs --skip-build --free-rider --vendors=1`, map origin Nasr City, Protomaps through the API, OSRM public server for the drawn line only). Whole cycle: sign-in, shop, cart, address, vehicle, price, cash-on-delivery checkout, shop acceptance and preparation (portal), Rider offer and acceptance, payment to the shop, shop and finance confirmation (portal), handover, pickup, tracking on the real map, delivery, receipt, the Rider's share.
+- The synthetic Rider was moved along real streets by a local script sending positions to the lab (no device GPS).
+
+**Found and fixed:** B-11 to B-17 in [../qa/BUG_REPORT.md](../qa/BUG_REPORT.md), plus four Rider-app defects found while recording: the 15-second refresh swallowed a tap on "accept"; the trip map could stay without streets after an offer was accepted; "all stops" crashed on a single point; at the customer's door the main button was the shop-collection one.
+
+**Added:** launcher icons and the animated start-up screen (BRAND.md explains the working mark); `--free-rider` for the demo lab; the demo map settings documented in SERVICES_AND_ENV.md.
+
+**Videos (local files, not in Git):** `D:/tayarak-toolchain/qa/video/final/` holds `tayarak-customer-1-order.mp4` (2:59), `tayarak-customer-2-tracking.mp4` (3:04), `tayarak-rider-1-trip.mp4` (3:57) and `tayarak-rider-2-live-map.mp4` (2:42). Synthetic data only; times and prices are the lab's, the road line is OSRM's.
+
 ## 2026-12-08 and 09 — The gap plan, phases 0–6 (#153, #154, #155 and the next pull request)
 
 **Before this:** the owner approved the full gap plan on 8 December 2026 and asked for every phase engineering can do alone, without check-ins. `main` was cd60ee7 (then 74d1f5b with #152, merged earlier).
