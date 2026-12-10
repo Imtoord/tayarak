@@ -160,6 +160,85 @@ Future<http.Response> _answer(http.Request request) async {
       ],
     });
   }
+  if (path.endsWith('orders/order-1/chat/rs-shop-1') &&
+      request.method == 'GET') {
+    Map<String, Object?> line(
+      int n,
+      String body, {
+      bool mine = false,
+      bool staff = false,
+    }) => {
+      'id': 's$n',
+      'sequence': n,
+      'body': body,
+      'kind': 'TEXT',
+      'mine': mine,
+      'fromStaff': staff,
+      'senderRole': staff
+          ? 'SUPPORT'
+          : mine
+          ? 'RIDER'
+          : 'MERCHANT',
+      'createdAt': '2026-12-10T10:0$n:00.000Z',
+      'createdAtCairo': '10/12/2026، 12:0$n م',
+    };
+    return _json({
+      'items': [
+        line(1, 'أنا وصلت الفرع', mine: true),
+        line(2, 'الطلب جاهز، اتفضل من الباب الجانبي'),
+        line(3, 'تمام، خمس دقايق', mine: true),
+        line(
+          4,
+          'معاكم دعم طيارك: العميل طلب يضيف عيش، المحل هيأكد',
+          staff: true,
+        ),
+      ],
+      'kind': 'RIDER_SHOP',
+      'isSandbox': false,
+      'closed': false,
+      'held': false,
+      'staffCanRead': true,
+      'unreadCount': 0,
+      'peerReadSequence': 1,
+      'nextBefore': null,
+    });
+  }
+  if (path.endsWith('/chats') && request.method == 'GET') {
+    return _json({
+      'items': [
+        {
+          'orderId': 'order-1',
+          'channel': 'rider',
+          'kind': 'CUSTOMER_RIDER',
+          'shopName': null,
+          'closed': false,
+          'isSandbox': false,
+          'unread': 2,
+          'last': {
+            'id': 'm1',
+            'sequence': 1,
+            'body': 'أنا عند البوابة الرئيسية، العمارة اللي جنب الصيدلية',
+            'mine': false,
+            'fromStaff': false,
+            'senderRole': 'RIDER',
+            'createdAt': '2026-12-10T10:00:00.000Z',
+            'createdAtCairo': '10/12/2026، 12:00 م',
+          },
+        },
+        {
+          'orderId': 'order-1',
+          'channel': 'shop-1',
+          'kind': 'CUSTOMER_SHOP',
+          'shopName': 'مخبز الأمل',
+          'closed': true,
+          'isSandbox': false,
+          'unread': 0,
+          'last': null,
+        },
+      ],
+      'unreadTotal': 2,
+    });
+  }
   if (path.endsWith('orders/order-1/chat/rider') && request.method == 'GET') {
     return _json({
       'items': [
@@ -307,6 +386,16 @@ void main() {
         title: tr('كلّم المندوب'),
       ),
     ),
+    'rider-shop-chat': (
+      'RIDER',
+      (api) => ChatScreen(
+        api: api,
+        orderId: 'order-1',
+        channel: 'rs-shop-1',
+        title: tr('كلّم المحل'),
+      ),
+    ),
+    'chat-inbox': ('CUSTOMER', (api) => ChatInboxScreen(api: api)),
     'live-return': (
       'CUSTOMER',
       (api) => LiveReturnScreen(api: api, orderId: 'order-1'),

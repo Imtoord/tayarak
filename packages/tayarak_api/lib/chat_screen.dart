@@ -257,6 +257,25 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     );
   }
 
+  /// A tap on someone else's message: what can be done with it.
+  Future<void> messageActions(String id) async {
+    final chosen = await showModalBottomSheet<bool>(
+      context: context,
+      showDragHandle: true,
+      builder: (context) => SafeArea(
+        child: ListTile(
+          leading: const Icon(Icons.flag_outlined, color: tayarakDeepRed),
+          title: Text(tr('الإبلاغ عن الرسالة')),
+          subtitle: Text(
+            tr('الدعم هيراجعها، والطرف التاني مش هيعرف مين بلّغ.'),
+          ),
+          onTap: () => Navigator.pop(context, true),
+        ),
+      ),
+    );
+    if (chosen == true && mounted) await report(id);
+  }
+
   Future<void> send([String? quick]) async {
     if (busy || !allowed || closed) return;
     final message = pendingText ?? plainMessage(quick ?? draft.text);
@@ -386,7 +405,9 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
               ? tr('أنت')
               : partyName(partyOfRole(text(row['senderRole'])) ?? peer),
           read: mine && integer(row['sequence']) <= peerRead,
-          onReport: mine || busy ? null : () => report(text(row['id'])),
+          onReport: mine || row['fromStaff'] == true || busy
+              ? null
+              : () => messageActions(text(row['id'])),
         ),
       );
     }
@@ -442,6 +463,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                     ),
                     if (staffCanRead)
                       tr('دعم طيارك ممكن يراجع المحادثة للأمان والجودة.'),
+                    if (messages.any((m) => m['mine'] != true))
+                      tr('اضغط على أي رسالة علشان تبلّغ عنها.'),
                   ].join(' '),
                 ),
               ],
@@ -648,88 +671,108 @@ class _Bubble extends StatelessWidget {
         constraints: BoxConstraints(
           maxWidth: MediaQuery.sizeOf(context).width * (staff ? 0.9 : 0.78),
         ),
-        child: Container(
-          margin: const EdgeInsets.symmetric(vertical: 3),
-          padding: const EdgeInsets.fromLTRB(14, 8, 14, 6),
-          decoration: BoxDecoration(
-            color: background,
-            borderRadius: radius,
-            border: mine
-                ? null
-                : Border.all(color: staff ? tayarakGold : tayarakLine),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (!mine)
-                Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    if (staff) ...[
-                      const Icon(
-                        Icons.verified_user_outlined,
-                        size: 14,
-                        color: tayarakInk,
+        child: _Tappable(
+          onTap: onReport,
+          radius: radius,
+          child: Container(
+            margin: const EdgeInsets.symmetric(vertical: 3),
+            padding: const EdgeInsets.fromLTRB(14, 8, 14, 6),
+            decoration: BoxDecoration(
+              color: background,
+              borderRadius: radius,
+              border: mine
+                  ? null
+                  : Border.all(color: staff ? tayarakGold : tayarakLine),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (!mine)
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (staff) ...[
+                        const Icon(
+                          Icons.verified_user_outlined,
+                          size: 14,
+                          color: tayarakInk,
+                        ),
+                        const SizedBox(width: 4),
+                      ],
+                      Text(
+                        author,
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w800,
+                          color: staff ? tayarakInk : tayarakDeepRed,
+                        ),
                       ),
-                      const SizedBox(width: 4),
                     ],
+                  ),
+                Text(
+                  body,
+                  style: TextStyle(
+                    color: mine ? Colors.white : tayarakInk,
+                    fontSize: 15.5,
+                    height: 1.5,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Wrap(
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 4,
+                  children: [
                     Text(
-                      author,
+                      time,
                       style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w800,
-                        color: staff ? tayarakInk : tayarakDeepRed,
+                        fontSize: 11,
+                        color: mine ? Colors.white : tayarakMuted,
                       ),
                     ),
+                    if (mine)
+                      Icon(
+                        read ? Icons.done_all : Icons.done,
+                        size: 15,
+                        color: Colors.white,
+                        semanticLabel: status,
+                      ),
                   ],
                 ),
-              Text(
-                body,
-                style: TextStyle(
-                  color: mine ? Colors.white : tayarakInk,
-                  fontSize: 15.5,
-                  height: 1.5,
-                ),
-              ),
-              const SizedBox(height: 2),
-              Wrap(
-                crossAxisAlignment: WrapCrossAlignment.center,
-                spacing: 4,
-                children: [
-                  Text(
-                    time,
-                    style: TextStyle(
-                      fontSize: 11,
-                      color: mine ? Colors.white : tayarakMuted,
-                    ),
-                  ),
-                  if (mine)
-                    Icon(
-                      read ? Icons.done_all : Icons.done,
-                      size: 15,
-                      color: read ? tayarakGold : Colors.white,
-                      semanticLabel: status,
-                    ),
-                  if (onReport != null)
-                    TextButton(
-                      onPressed: onReport,
-                      style: TextButton.styleFrom(
-                        minimumSize: const Size(48, 32),
-                        padding: const EdgeInsets.symmetric(horizontal: 8),
-                        foregroundColor: tayarakMuted,
-                        textStyle: const TextStyle(fontSize: 12),
-                      ),
-                      child: Text(tr('الإبلاغ عن الرسالة')),
-                    ),
-                ],
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
     );
   }
+}
+
+/// Someone else's message: a tap offers what can be done with it (report).
+class _Tappable extends StatelessWidget {
+  const _Tappable({
+    required this.onTap,
+    required this.radius,
+    required this.child,
+  });
+  final VoidCallback? onTap;
+  final BorderRadiusDirectional radius;
+  final Widget child;
+  @override
+  Widget build(BuildContext context) => onTap == null
+      ? child
+      : Semantics(
+          button: true,
+          hint: tr('اضغط علشان تبلّغ عن الرسالة'),
+          child: Material(
+            type: MaterialType.transparency,
+            child: InkWell(
+              onTap: onTap,
+              borderRadius: radius.resolve(Directionality.of(context)),
+              child: child,
+            ),
+          ),
+        );
 }
 
 class _EmptyChat extends StatelessWidget {
