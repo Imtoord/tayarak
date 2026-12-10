@@ -1086,7 +1086,24 @@ class _ConnectedRiderState extends State<ConnectedRider>
                   icon: const Icon(Icons.directions_outlined),
                   label: Text(tr('افتح الطريق في تطبيق الخرايط')),
                 ),
-              if (!pickup)
+              // A real cash order: paying the shop and handing over with the cash happen on the real-orders
+              // screen. The sandbox delivery, funding and custody entries below are for synthetic trips only.
+              if (!route!.sandbox)
+                FilledButton.icon(
+                  onPressed: busy
+                      ? null
+                      : () =>
+                            open(() => RiderLiveScreen(api: api), reload: true),
+                  icon: Icon(
+                    pickup ? Icons.payments_outlined : Icons.task_alt_outlined,
+                  ),
+                  label: Text(
+                    pickup
+                        ? tr('دفع تمن البضاعة للمحل')
+                        : tr('سلّم الطلب وحصّل الفلوس'),
+                  ),
+                ),
+              if (route!.sandbox && !pickup)
                 DeliveryEntry(
                   api: api,
                   orderId: next.orderId,
@@ -1094,7 +1111,7 @@ class _ConnectedRiderState extends State<ConnectedRider>
                   onReturned: () => perform(read),
                   primary: true,
                 ),
-              if (pickup) ...[
+              if (route!.sandbox && pickup) ...[
                 OutlinedButton.icon(
                   onPressed: busy
                       ? null
@@ -1111,7 +1128,7 @@ class _ConnectedRiderState extends State<ConnectedRider>
                 const SizedBox(height: 8),
               ],
               // Collecting from the shop belongs to a pickup stop; at the customer's door it only distracted.
-              if (pickup && custody?.historyEnabled == true)
+              if (route!.sandbox && pickup && custody?.historyEnabled == true)
                 custodyButton(next.id),
             ],
           ),
