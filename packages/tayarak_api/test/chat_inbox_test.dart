@@ -67,8 +67,9 @@ void main() {
       final sent = <String>[];
       var held = false;
       final api = await _signedIn('RIDER', (request) {
-        if (request.url.path.endsWith('/read'))
+        if (request.url.path.endsWith('/read')) {
           return _json({'acknowledged': true});
+        }
         if (request.method == 'POST') {
           sent.add(jsonDecode(request.body)['text'] as String);
           return _json({'id': 'new', 'sequence': 9}, 201);
@@ -123,7 +124,15 @@ void main() {
       await tester.pumpAndSettle();
       expect(sent, ['أنا وصلت الفرع']);
       // Report is offered only on others' messages, never on support's own.
-      expect(find.text('الإبلاغ عن الرسالة'), findsNWidgets(2));
+      // A tap on someone else's message offers the report; support's own messages are not reported.
+      await tester.tap(find.text('الطلب هيجهز كمان 5 دقايق'));
+      await tester.pumpAndSettle();
+      expect(find.text('الإبلاغ عن الرسالة'), findsOneWidget);
+      await tester.tapAt(const Offset(10, 10));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('معاكم دعم طيارك'));
+      await tester.pumpAndSettle();
+      expect(find.text('الإبلاغ عن الرسالة'), findsNothing);
 
       held = true;
       await tester.tap(find.byTooltip('تحديث الرسايل'));
