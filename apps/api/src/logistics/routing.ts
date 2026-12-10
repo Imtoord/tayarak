@@ -105,3 +105,19 @@ export async function roadPlan(routing: RoadRouting, stops: Stop[], vehicle: Veh
   if (!best) throw new ServiceUnavailableException('No safe route meets precedence, capacity, readiness and deadlines');
   return best;
 }
+
+/**
+ * Times an assigned route again from the Rider's current position, keeping its stop order (the Rider is already
+ * following it). Without this a plan expires after the policy's routeMaxAgeSeconds and the road line and arrival
+ * times disappear from the Rider's and the customer's maps on any longer trip.
+ */
+export async function retimedPlan(routing: RoadRouting, plan: Plan, vehicle: VehicleType, start: Point, now = Date.now()): Promise<Plan> {
+  if (!plan.stops.length) throw new ServiceUnavailableException('No outstanding route stops');
+  const matrix = await routing.matrix([start, ...plan.stops], vehicle);
+  let elapsed = 0, meters = 0; const arrivals: Record<string, number> = {};
+  plan.stops.forEach((stop, i) => {
+    elapsed += matrix.seconds[i][i + 1]; meters += matrix.meters[i][i + 1];
+    arrivals[stop.key] = now + elapsed * 1000;
+  });
+  return { stops: plan.stops, meters, seconds: elapsed, arrivals, road: { provider: matrix.provider, profile: matrix.profile, isMock: matrix.isMock, obtainedAt: matrix.obtainedAt } };
+}
