@@ -35,8 +35,12 @@ class ConnectedRider extends StatefulWidget {
     super.key,
     this.client,
     this.simulatePosition = const bool.fromEnvironment('SIMULATED_POSITION'),
+    this.positionSource = const PositionSource(),
   });
   final TayarakApi? client;
+
+  /// Android's GPS; tests pass a stand-in.
+  final PositionSource positionSource;
 
   /// Set only by the offline demo build. A normal build never sends a position.
   final bool simulatePosition;
@@ -666,6 +670,9 @@ class _ConnectedRiderState extends State<ConnectedRider>
       }
       await perform(() async {
         await api.goOnline(mutationKey());
+        // Read the new state first: the first fix is sent only while this screen knows the Rider is online, and it
+        // can arrive before a later read (the first go-online used to stop its own sharing at once).
+        await read();
         String? problem;
         try {
           problem = await device.start();
@@ -675,6 +682,7 @@ class _ConnectedRiderState extends State<ConnectedRider>
         if (problem != null) {
           // Never online on the service without a position from this phone.
           await api.stopTracking(mutationKey());
+          await read();
           throw ApiException(0, problem);
         }
         await read();
@@ -707,6 +715,7 @@ class _ConnectedRiderState extends State<ConnectedRider>
       await api.sendPosition(Coordinate(lat, lng));
       positionSent = DateTime.now();
     },
+    source: widget.positionSource,
     // The GPS was switched off or failed: show the "position not sent" notice at once.
     onLost: () {
       if (mounted) setState(() {});
