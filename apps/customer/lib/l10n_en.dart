@@ -352,4 +352,5 @@ const customerEnglish = <String, String>{
   'كمّل الطلب • {amount}': "Continue • {amount}",
   '{price} × {qty}': "{price} × {qty}",
   'مقفول دلوقتي': "Closed now",
+  'السلة • {count}': "Cart • {count}",
 };

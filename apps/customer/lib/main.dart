@@ -13,6 +13,7 @@ import 'package:tayarak_api/tayarak_api.dart';
 import 'package:tayarak_api/l10n.dart';
 import 'package:tayarak_api/ui.dart';
 
+import 'cart_store.dart';
 import 'connected_customer.dart';
 import 'l10n_en.dart';
 import 'customer_search.dart';
@@ -339,6 +340,8 @@ class _CustomerHomeState extends State<CustomerHome> {
               ),
             ),
           ),
+    // The cart is one tap away from home as soon as it holds something.
+    floatingActionButton: api.authenticated ? homeCart() : null,
     bottomNavigationBar: _HomeBar(
       selected: tab,
       onSelected: (index) {
@@ -347,6 +350,47 @@ class _CustomerHomeState extends State<CustomerHome> {
       },
     ),
   );
+
+  Widget homeCart() {
+    final store = CartStore.of(api);
+    return ListenableBuilder(
+      listenable: store,
+      builder: (context, _) {
+        final count = store.count;
+        return AnimatedScale(
+          scale: count > 0 ? 1 : 0,
+          duration: count > 0
+              ? const Duration(milliseconds: 260)
+              : Duration.zero,
+          curve: Curves.easeOutBack,
+          child: Padding(
+            padding: const EdgeInsets.only(bottom: 70),
+            child: FloatingActionButton.extended(
+              heroTag: 'home-cart',
+              backgroundColor: tayarakRed,
+              foregroundColor: Colors.white,
+              onPressed: count == 0
+                  ? null
+                  : () async {
+                      await Navigator.push(
+                        context,
+                        MaterialPageRoute<void>(
+                          builder: (_) => CustomerCart(api: api),
+                        ),
+                      );
+                      if (mounted) await store.load();
+                    },
+              icon: const Icon(Icons.shopping_bag),
+              label: Text(
+                tr('السلة • {count}', {'count': count}),
+                style: const TextStyle(fontWeight: FontWeight.w900),
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
 
   Widget home() {
     final visible = categories

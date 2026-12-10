@@ -552,6 +552,20 @@ class _CustomerMarketState extends State<CustomerMarket> with ApiWork {
         title: Text(tr('محلات طيارك')),
         actions: [cartButton(context, widget.api)],
       ),
+      bottomNavigationBar: widget.api.authenticated
+          ? CartBar(
+              api: widget.api,
+              onOpen: () async {
+                await Navigator.push(
+                  context,
+                  MaterialPageRoute<void>(
+                    builder: (_) => CustomerCart(api: widget.api),
+                  ),
+                );
+                if (mounted) await CartStore.of(widget.api).load();
+              },
+            )
+          : null,
       body: !widget.api.authenticated
           ? sessionLost(context)
           : PageBody(
@@ -622,18 +636,19 @@ class _CustomerMarketState extends State<CustomerMarket> with ApiWork {
                         ? tr('لسه مفيش محلات بمنتجات متاحة في المنطقة دي.')
                         : tr('مفيش محلات في القسم ده'),
                   ),
+                if (busy && branches.isEmpty) const ProductSkeleton(),
                 for (final branch in shown)
-                  LinkTile(
-                    icon: categoryIcon(branch.category),
-                    title: branch.vendorName,
-                    subtitle: shopSubtitle(branch),
-                    onTap: () => Navigator.push(
-                      context,
-                      MaterialPageRoute<void>(
-                        builder: (_) =>
-                            CustomerProducts(api: widget.api, branch: branch),
-                      ),
-                    ),
+                  ShopCard(
+                    branch: branch,
+                    onTap: () async {
+                      await Navigator.push(
+                        context,
+                        MaterialPageRoute<void>(
+                          builder: (_) =>
+                              CustomerProducts(api: widget.api, branch: branch),
+                        ),
+                      );
+                    },
                   ),
                 if (more)
                   OutlinedButton(
@@ -2263,6 +2278,76 @@ extension on String {
 }
 
 /// The line under a shop's name: its branch and rating, and when it opens if it is shut now.
+/// A shop in the list: its kind, name, whether it is open and its rating, in one calm card.
+class ShopCard extends StatelessWidget {
+  const ShopCard({super.key, required this.branch, required this.onTap});
+  final Branch branch;
+  final VoidCallback onTap;
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(bottom: 10),
+    child: Material(
+      color: Colors.white,
+      borderRadius: BorderRadius.circular(18),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(18),
+        onTap: onTap,
+        child: Ink(
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(color: tayarakLine),
+          ),
+          padding: const EdgeInsets.all(12),
+          child: Row(
+            children: [
+              Container(
+                width: 56,
+                height: 56,
+                decoration: BoxDecoration(
+                  color: const Color(0xFFFFF1EA),
+                  borderRadius: BorderRadius.circular(16),
+                ),
+                child: Icon(
+                  categoryIcon(branch.category),
+                  color: tayarakRed,
+                  size: 28,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      branch.vendorName,
+                      style: const TextStyle(
+                        fontSize: 16.5,
+                        fontWeight: FontWeight.w900,
+                      ),
+                    ),
+                    if (shopSubtitle(branch) != null)
+                      Text(
+                        shopSubtitle(branch)!,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(color: tayarakMuted),
+                      ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              StatusChip(
+                branch.openNow ? tr('مفتوح') : tr('مقفول'),
+                tone: branch.openNow ? Tone.success : Tone.neutral,
+              ),
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
 String? shopSubtitle(Branch branch) {
   final label = [
     if (branch.label != branch.vendorName) branch.label,

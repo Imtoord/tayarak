@@ -709,12 +709,137 @@ class _LiveCheckoutScreenState extends State<LiveCheckoutScreen>
     if (mounted) Navigator.pop(context, id);
   });
 
+  /// What the customer is ordering, line by line, so the order is clear before any price.
+  Widget orderLines() {
+    final shops = <String, List<CartLine>>{};
+    for (final line in widget.cart.lines) {
+      (shops[line.branchLabel] ??= []).add(line);
+    }
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: tayarakLine),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            tr('طلبك'),
+            style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w900),
+          ),
+          for (final shop in shops.entries) ...[
+            const SizedBox(height: 8),
+            Text(
+              shop.key,
+              style: const TextStyle(
+                color: tayarakMuted,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            for (final line in shop.value)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 3),
+                child: Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 2,
+                      ),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFFFF1EA),
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Text(
+                        '${line.qty}×',
+                        style: const TextStyle(
+                          color: tayarakDeepRed,
+                          fontWeight: FontWeight.w900,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(child: Text(line.name)),
+                    Text(
+                      egp(line.qty * line.observedPiasters),
+                      style: const TextStyle(fontWeight: FontWeight.w700),
+                    ),
+                  ],
+                ),
+              ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  /// Goods, delivery and the cash to hand over, once the price is known.
+  Widget priceCard() => Container(
+    padding: const EdgeInsets.all(14),
+    decoration: BoxDecoration(
+      color: const Color(0xFFFFF4EF),
+      borderRadius: BorderRadius.circular(18),
+    ),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(tr('المنتجات {amount}', {'amount': egp(quote!.goodsPiasters)})),
+        Text(tr('التوصيل {amount}', {'amount': egp(quote!.feePiasters)})),
+        const Divider(),
+        Text(
+          tr('هتدفع عند الاستلام {amount}', {
+            'amount': egp(quote!.totalPiasters),
+          }),
+          style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 18),
+        ),
+      ],
+    ),
+  );
+
+  /// The one next step, always at the bottom of the screen.
+  Widget? nextStep() {
+    if (places == null || places!.isEmpty) return null;
+    final button = quote == null
+        ? FilledButton(
+            style: FilledButton.styleFrom(
+              minimumSize: const Size.fromHeight(52),
+            ),
+            onPressed: busy || place == null ? null : price,
+            child: Text(tr('احسب سعر التوصيل')),
+          )
+        : FilledButton(
+            style: FilledButton.styleFrom(
+              minimumSize: const Size.fromHeight(52),
+            ),
+            onPressed: busy || (later && slot == null) ? null : order,
+            child: Text(
+              later ? tr('أكّد الطلب في الميعاد ده') : tr('أكّد الطلب'),
+            ),
+          );
+    return Material(
+      color: Colors.white,
+      elevation: 12,
+      child: SafeArea(
+        top: false,
+        minimum: const EdgeInsets.fromLTRB(16, 10, 16, 10),
+        child: button,
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: Text(tr('تأكيد الطلب'))),
+    bottomNavigationBar: nextStep(),
     body: PageBody(
       children: [
         ...notices(),
+        if (widget.cart.lines.isNotEmpty) ...[
+          orderLines(),
+          const SizedBox(height: 10),
+        ],
         Notice(
           tr(
             'هتدفع كاش للمندوب لما الطلب يوصلك: البضاعة والتوصيل. مفيش دفع دلوقتي.',
@@ -758,22 +883,9 @@ class _LiveCheckoutScreenState extends State<LiveCheckoutScreen>
               ],
             ),
           ),
-          if (quote == null)
-            FilledButton(
-              onPressed: busy || place == null ? null : price,
-              child: Text(tr('احسب سعر التوصيل')),
-            )
-          else ...[
-            Text(
-              tr('المنتجات {amount}', {'amount': egp(quote!.goodsPiasters)}),
-            ),
-            Text(tr('التوصيل {amount}', {'amount': egp(quote!.feePiasters)})),
-            Text(
-              tr('هتدفع عند الاستلام {amount}', {
-                'amount': egp(quote!.totalPiasters),
-              }),
-              style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 18),
-            ),
+          if (quote != null) ...[
+            priceCard(),
+            const SizedBox(height: 12),
             SubstitutionPreferencePicker(
               value: preference,
               enabled: !busy,
@@ -787,13 +899,6 @@ class _LiveCheckoutScreenState extends State<LiveCheckoutScreen>
                 later = choice.later;
                 slot = choice.slot;
               }),
-            ),
-            const SizedBox(height: 12),
-            FilledButton(
-              onPressed: busy || (later && slot == null) ? null : order,
-              child: Text(
-                later ? tr('أكّد الطلب في الميعاد ده') : tr('أكّد الطلب'),
-              ),
             ),
           ],
         ],
