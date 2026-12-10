@@ -73,7 +73,7 @@ export class QuoteService {
   }
   async bind(tx: Prisma.TransactionClient, user: Principal, cart: CartData, id: string, destination: { destinationText: string; destinationLat: number; destinationLng: number }) {
     await currentCustomer(tx,user);
-    const q = await tx.deliveryQuote.findFirst({ where: { id, customerId: user.id, cartId: cart.id } });
+    const q = await tx.deliveryQuote.findFirst({ where: { id, customerId: user.id, cartId: cart.id, kind: 'STORE' } });
     if (!q) throw new NotFoundException();
     const snap = q.snapshot as unknown as { destination: { destinationText: string; lat: number; lng: number }; plan: { stops: Stop[] }; deliveryBy: number; consentAt: number };
     const policy = await tx.vehiclePolicy.findUnique({ where: { regionId_vehicleType: { regionId: q.regionId, vehicleType: q.vehicleType } } });
