@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { after, before, describe, it } from 'node:test';
 import { RoadRouting } from '../dist/logistics/routing.js';
 import { parcelProblems } from '../dist/parcels/parcel-config.js';
@@ -13,6 +14,12 @@ const names = ['LIVE_COD_REGIONS', 'PARCEL_REGIONS', 'LOGISTICS_DISPATCH_ENABLED
 const pickupAt = { pickupText: 'Synthetic sender street 1', pickupLat: 27.002, pickupLng: 31.002 };
 const dropAt = { dropoffText: 'Synthetic recipient street 9', dropoffLat: 27.009, dropoffLng: 31.009 };
 let L, saved = {};
+// The contract the apps and the portal are tested against (packages/tayarak_api/test/fixtures/parcel_api.json): real
+// answers of this API. A change in their shape fails here; WRITE_PARCEL_CONTRACT=1 records the new shape on purpose.
+const contractFile = new URL('../../../packages/tayarak_api/test/fixtures/parcel_api.json', import.meta.url);
+const recorded = {};
+const shape = value => Array.isArray(value) ? [value.length ? shape(value[0]) : null] : value && typeof value === 'object' ? Object.fromEntries(Object.keys(value).sort().map(k => [k, shape(value[k])])) : value === null ? null : typeof value;
+const contract = (name, body) => { recorded[name] = body; };
 const roads = mock => { L.app.get(RoadRouting).provider = { matrix: async (points, vehicle) => { const seconds = points.map(a => points.map(b => a.lat === b.lat && a.lng === b.lng ? 0 : 120)); return { seconds, meters: seconds.map(r => r.map(n => n * 8)), provider: mock ? 'SYNTHETIC_NOT_ROADS' : 'test-roads', profile: `osrm-${vehicle.toLowerCase()}`, isMock: mock, obtainedAt: Date.now() }; } }; };
 
 describe('Parcel delivery', { concurrency: false }, () => {
@@ -22,7 +29,11 @@ describe('Parcel delivery', { concurrency: false }, () => {
     roads(false);
     Object.assign(process.env, { LOGISTICS_DISPATCH_ENABLED: 'true', LIVE_COD_REGIONS: '', PARCEL_REGIONS: '' });
   }, { timeout: 180_000 });
-  after(async () => { await L?.close(); for (const n of names) if (saved[n] === undefined) delete process.env[n]; else process.env[n] = saved[n]; });
+  after(async () => {
+    await L?.close(); for (const n of names) if (saved[n] === undefined) delete process.env[n]; else process.env[n] = saved[n];
+    if (process.env.WRITE_PARCEL_CONTRACT === '1') writeFileSync(contractFile, JSON.stringify(recorded, null, 2) + '\n');
+  });
+
 
   const open = () => Object.assign(process.env, { LIVE_COD_REGIONS: L.region.id, PARCEL_REGIONS: L.region.id }, rules);
   const quote = (customer, extra = {}) => L.ok(customer, '/parcels/quotes', 'POST', { regionId: L.region.id, vehicleType: 'MOTORCYCLE', size: 'SMALL', ...pickupAt, ...dropAt, locationConsent: true, ...extra });
@@ -96,6 +107,9 @@ describe('Parcel delivery', { concurrency: false }, () => {
   it('runs a parcel the sender pays for: offer, pickup with the fee, delivery with the code, and the ledger', async () => {
     open();
     const p = await place(), r = await L.rider();
+    contract('availability', await L.ok(p.customer, `/parcels/availability?regionId=${L.region.id}`));
+    contract('quote', p.quote);
+    contract('placed', (({ customer, quote, ...view }) => view)(p));
     assert.deepEqual([p.stage, p.status, p.feePayer, p.canCancel, p.feeCollected], ['AWAITING_RIDER', 'CONFIRMED', 'SENDER', true, false]);
     assert.match(p.handoverCode, /^\d{4}$/);
     const order = await L.db.order.findUniqueOrThrow({ where: { id: p.id } });
@@ -112,6 +126,8 @@ describe('Parcel delivery', { concurrency: false }, () => {
     const route = await L.ok(r, '/rider/route');
     assert.deepEqual(route.route.stops.map(s => [s.kind, s.title, s.parcel]), [['PICKUP', 'استلام الطرد', true], ['DROPOFF', 'تسليم الطرد • Synthetic recipient', true]]);
     const [mine] = await L.ok(r, '/parcels/rider');
+    contract('riderParcels', [mine]);
+    contract('riderOffer', card);
     assert.deepEqual([mine.id, mine.collectAtPickupPiasters, mine.collectAtDropoffPiasters, mine.recipient.phone], [p.id, order.deliveryFeePiasters, 0, '+201000000999']);
     assert.equal(mine.handoverCode, undefined, 'the Rider never sees the code');
     assert.equal((await L.ok(r, '/live/rider/orders')).length, 0, 'store-order screens never list a parcel');
@@ -138,6 +154,9 @@ describe('Parcel delivery', { concurrency: false }, () => {
     assert.equal(rows[0].customerId, p.customer.id);
     assert.ok(rows.every(e => e.vendorOrderId === null && e.branchId === null), 'no goods row and no shop');
     const view = await L.ok(p.customer, `/parcels/${p.id}`);
+    contract('delivered', view);
+    contract('staffParcels', await L.ok(L.admin, `/parcels/staff?regionId=${L.region.id}`));
+    contract('ordersPage', await L.ok(p.customer, '/orders'));
     assert.deepEqual([view.stage, view.status, view.handoverCode, view.feeCollected, view.canCancel], ['DELIVERED', 'DELIVERED', null, true, false]);
     assert.equal((await L.db.dispatchJob.findUniqueOrThrow({ where: { orderId: p.id } })).state, 'COMPLETED');
     const statement = await L.ok(r, '/live/rider/statement');
@@ -263,6 +282,13 @@ describe('Parcel delivery', { concurrency: false }, () => {
     await assert.rejects(L.db.order.update({ where: { id: p.id }, data: { productsTotalPiasters: 5 } }));
     await assert.rejects(L.db.parcelDetail.update({ where: { orderId: p.id }, data: { deliveredAt: new Date() } }), /ParcelDetail_steps_valid/);
     await assert.rejects(L.db.deliveryQuote.create({ data: { kind: 'STORE', customerId: p.customer.id, regionId: L.region.id, vehicleType: 'MOTORCYCLE', fingerprint: 'x', tariffId: p.quote.id, tariffVersion: 1, policyVersion: 1, routeMeters: 1, routeSeconds: 1, feePiasters: 1, commissionBps: 0, commissionPiasters: 0, productsPiasters: 0, snapshot: {}, provider: 'x', profile: 'x', isMock: false, expiresAt: new Date(Date.now() + 60_000) } }));
+  });
+
+  it('answers in the shape the apps and the portal are tested against', () => {
+    assert.ok(Object.keys(recorded).length >= 8, 'the sender-pays journey records the contract');
+    if (process.env.WRITE_PARCEL_CONTRACT === '1') return;
+    const committed = JSON.parse(readFileSync(contractFile, 'utf8'));
+    for (const [name, body] of Object.entries(recorded)) assert.deepEqual(shape(body), shape(committed[name]), `${name}: the API shape changed; update the apps, then WRITE_PARCEL_CONTRACT=1`);
   });
 
   it('pauses new parcels with the region, and lets open parcels finish when the region is taken off PARCEL_REGIONS', async () => {

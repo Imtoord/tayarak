@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { canUnlock, filterParcels, needsAttention, parcelSummary, parseParcel, parseParcels, staffCanCancel } from '../src/app/parcels.mjs';
 
@@ -41,4 +42,12 @@ test('staff cancel only before the Rider has the parcel, and unlock only a tried
   assert.equal(canUnlock(row()), false);
   assert.equal(canUnlock(row({ codeAttempts: 2 })), true);
   assert.equal(canUnlock(row({ codeLocked: true, codeAttempts: 5 })), true);
+});
+
+test('reads the real staff answer recorded by the API test', () => {
+  const api = JSON.parse(readFileSync(new URL('../../../packages/tayarak_api/test/fixtures/parcel_api.json', import.meta.url), 'utf8'));
+  const [p] = parseParcels(api.staffParcels);
+  assert.equal(p.stage, 'DELIVERED');
+  assert.equal(p.feeCollected, true);
+  assert.equal(parcelSummary([p]).commissionPiasters, p.commissionPiasters);
 });
