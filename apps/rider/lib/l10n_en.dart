@@ -177,4 +177,5 @@ const riderEnglish = <String, String>{
   'محاكاة طلب إلغاء أ': "Simulate cancellation request A",
   'لا سعر أو ETA حقيقي. الخط مسار مخترع داخل شبكة مخترعة، وليس ناتج مزوّد طرق. المتبقي هو خطوات محاكاة فقط.': "No real price or ETA. The line is a made-up route in a made-up network, not output from a routing provider. What remains is simulation steps only.",
   'آخر موقع وصل من {n} دقيقة. لو فضل كده مش هتجيلك عروض: اتأكد من النت والـ GPS.': "Your last position arrived {n} min ago. If this goes on you will get no offers: check the internet and the GPS.",
+  'كلّم المحل • طلب {code}': "Message the shop • Order {code}",
 };
