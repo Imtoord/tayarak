@@ -14,6 +14,7 @@ import 'package:tayarak_api/live_screen.dart';
 import 'package:tayarak_api/notifications_screen.dart';
 import 'package:tayarak_api/parcel_screens.dart';
 import 'package:tayarak_api/referral_screen.dart';
+import 'package:tayarak_api/rider_parcel_screen.dart';
 import 'package:tayarak_api/returns_screen.dart';
 import 'package:tayarak_api/reviews_screen.dart';
 import 'package:tayarak_api/rider_performance_screen.dart';
@@ -109,6 +110,20 @@ final _parcelArea = ParcelAvailability.fromJson({
 /// One synthetic server for every screen in the tour; long names and large amounts on purpose.
 Future<http.Response> _answer(http.Request request) async {
   final path = request.url.path;
+  if (path.endsWith('parcels/rider')) {
+    return _json([
+      {
+        ..._parcel(),
+        'stage': 'PICKED_UP',
+        'sender': {'name': 'أحمد محمود عبد العزيز', 'phone': '+201000000111'},
+        'collectAtPickupPiasters': 0,
+        'collectAtDropoffPiasters': 123456,
+        'earningsPiasters': 98765,
+        'returnReason': null,
+        'chatAvailable': true,
+      },
+    ]);
+  }
   if (path.endsWith('/parcels')) return _json([_parcel()]);
   if (path.contains('/parcels/')) return _json(_parcel());
   if (path.endsWith('customer/addresses')) {
@@ -378,6 +393,10 @@ void main() {
         availability: _parcelArea,
         addAddress: (_) async => null,
       ),
+    ),
+    'rider-parcels': (
+      'RIDER',
+      (api) => RiderParcelsScreen(api: api, call: (_) async {}),
     ),
     'parcel-detail': (
       'CUSTOMER',

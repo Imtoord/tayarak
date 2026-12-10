@@ -127,4 +127,53 @@ const enC = <String, String>{
   'مع المندوب': 'With the Rider',
   'اتقفل': 'Closed',
   'شغال': 'In progress',
+  // The Rider's parcels.
+  'الكود غلط. اتأكد منه مع المستلم وجرّب تاني.':
+      'Wrong code. Check it with the recipient and try again.',
+  'استلمت الطرد؟': 'Picked up the parcel?',
+  'اتأكد إنك أخدت الطرد وحصّلت {amount} كاش من الراسل.': 'Make sure you have the parcel and collected {amount} in cash from the sender.',
+  'اتأكد إنك أخدت الطرد. المستلم هو اللي هيدفع التوصيل.':
+      'Make sure you have the parcel. The recipient pays for delivery.',
+  'تمام. روح سلّم الطرد.': 'Done. Go and deliver the parcel.',
+  'الكود 4 أرقام.': 'The code is 4 digits.',
+  'حصّلت التوصيل؟': 'Collected the delivery fee?',
+  'اتأكد إنك حصّلت {amount} كاش من المستلم.':
+      'Make sure you collected {amount} in cash from the recipient.',
+  'الطرد رجع للراسل. شكرًا!': 'The parcel is back with the sender. Thank you!',
+  'الطرد اتسلّم. شكرًا!': 'The parcel was delivered. Thank you!',
+  'رجّع الطرد للراسل على نفس عنوان الاستلام.':
+      "Take the parcel back to the sender at the pickup address.",
+  'اتصل بـ {name}': 'Call {name}',
+  'الخطوة الجاية: استلم الطرد': 'Next: pick up the parcel',
+  'الراسل': 'Sender',
+  'ملاحظة الراسل: {note}': "Sender's note: {note}",
+  'حصّل {amount} كاش من الراسل': 'Collect {amount} in cash from the sender',
+  'ماتحصّلش حاجة هنا: المستلم هيدفع التوصيل':
+      'Collect nothing here: the recipient pays for delivery',
+  'استلمت الطرد': 'I picked up the parcel',
+  'الخطوة الجاية: سلّم الطرد': 'Next: deliver the parcel',
+  'حصّل {amount} كاش من المستلم': 'Collect {amount} in cash from the recipient',
+  'ماتحصّلش حاجة هنا: الراسل دفع التوصيل':
+      'Collect nothing here: the sender paid for delivery',
+  'كود المستلم (4 أرقام)': "Recipient's code (4 digits)",
+  'سلّم الطرد': 'Deliver the parcel',
+  'المستلم مش موجود؟ رجّع الطرد': 'Recipient not there? Return the parcel',
+  'الخطوة الجاية: رجّع الطرد للراسل': 'Next: return the parcel to the sender',
+  'السبب: {reason}': 'Reason: {reason}',
+  'ماتحصّلش حاجة في الرجوع': 'Collect nothing on the way back',
+  'كود الراسل (نفس كود الاستلام)': "Sender's code (the same pickup code)",
+  'رجّعت الطرد للراسل': 'I returned the parcel to the sender',
+  'طرد {size} • رقم {code}': '{size} parcel • No. {code}',
+  '{what} • نصيبك {amount}': '{what} • your share {amount}',
+  'الرجوع لـ': 'Return to',
+  'كلّم الراسل': 'Message the sender',
+  'الطرود': 'Parcels',
+  'مفيش طرود معاك دلوقتي': 'No parcels with you now',
+  'لما تقبل عرض طرد هيظهر هنا بخطواته.':
+      'When you accept a parcel offer, it shows here with its steps.',
+  'الطرد مش هيتسلّم؟': "Can't deliver the parcel?",
+  'هترجّع الطرد للراسل على عنوان الاستلام. اكتب حصل إيه.': "You'll take the parcel back to the sender at the pickup address. Write what happened.",
+  'مثلًا: محدش فتح والموبايل مقفول':
+      'For example: nobody answered and the phone is off',
+  'رجّع الطرد': 'Return the parcel',
 };
