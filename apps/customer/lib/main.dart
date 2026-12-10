@@ -13,6 +13,7 @@ import 'package:tayarak_api/tayarak_api.dart';
 import 'package:tayarak_api/l10n.dart';
 import 'package:tayarak_api/ui.dart';
 
+import 'customer_anything.dart';
 import 'connected_customer.dart';
 import 'l10n_en.dart';
 import 'customer_search.dart';
@@ -294,6 +295,23 @@ class _CustomerHomeState extends State<CustomerHome> {
     }
   }
 
+  /// «اطلب أي حاجة»: the request screen where the service opened it; it offers the shop list everywhere else.
+  void orderAnything() {
+    if (!api.authenticated) {
+      details(
+        tr('اطلب أي حاجة'),
+        tr('سجّل دخولك علشان تطلب أي حاجة من أي محل في منطقتك.'),
+        login: true,
+      );
+      return;
+    }
+    openAnything(
+      context,
+      api,
+      onShops: () => openShops(tr('اطلب أي حاجة'), 'ALL'),
+    );
+  }
+
   Future<void> chooseRegion() async {
     if (api.authenticated) return openShops('', 'ALL');
     final selected = await showModalBottomSheet<String>(
@@ -412,7 +430,7 @@ class _CustomerHomeState extends State<CustomerHome> {
                             tr('اطلب أي حاجة'),
                             const Rect.fromLTWH(44, 762, 216, 187),
                             width,
-                            () => openShops(tr('اطلب أي حاجة'), 'ALL'),
+                            orderAnything,
                           ),
                           service(
                             tr('مشوار شخصي'),
