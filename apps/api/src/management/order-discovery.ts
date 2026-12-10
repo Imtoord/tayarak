@@ -49,7 +49,8 @@ export class OrderDiscoveryService {
     const after = query.after;
     const boundary: Prisma.OrderWhereInput = after ? { OR: [{ createdAt: { lt: after.createdAt } }, { createdAt: after.createdAt, id: { lt: after.id } }] } : {};
     const rows = await this.db.order.findMany({
-      where: { AND: [scope, boundary, query.status ? { status: query.status as OrderStatus } : {}] },
+      // Personal rides have their own list (rides/rides.ts staffList).
+      where: { AND: [scope, boundary, { ride: null }, query.status ? { status: query.status as OrderStatus } : {}] },
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: query.limit + 1,
       select: {
         id: true, kind: true, regionId: true, status: true, version: true, isSandbox: true, createdAt: true, updatedAt: true,

@@ -292,6 +292,7 @@ model User {
   cancellationRequests CancellationRequest[]
   deliveryQuotes DeliveryQuote[]
   rideQuotes RideQuote[]
+  rides Ride[]
   createdAt DateTime @default(now()) @db.Timestamptz(3)
   updatedAt DateTime @updatedAt @db.Timestamptz(3)
   liveReturnsAsCustomer LiveReturnCase[] @relation("LiveReturnCustomer")
@@ -535,6 +536,8 @@ model Rider {
   ledgerEntries RiderLedgerEntry[]
   dispatchOffers DispatchOffer[]
   dispatchRoute DispatchRoute?
+  rides Ride[]
+  rideOffers RideOffer[]
   @@index([regionId, status, vehicleType])
 }
 
@@ -590,6 +593,8 @@ model Order {
   quote DeliveryQuote? @relation(fields: [quoteId], references: [id], onDelete: Restrict)
   dispatchJob DispatchJob?
   dispatchAssignment DispatchAssignment?
+  /// Set only for a personal ride (مشوار شخصي); a shop order has none.
+  ride Ride?
   paymentMethod PaymentMethod @default(CASH_ON_DELIVERY)
   paymentVerification VerificationStatus @default(PENDING)
   destinationText String
@@ -2521,6 +2526,96 @@ model RideQuote {
   consentAt DateTime @db.Timestamptz(3)
   createdAt DateTime @default(now()) @db.Timestamptz(3)
   expiresAt DateTime @db.Timestamptz(3)
+  ride Ride?
   @@index([customerId, createdAt])
   @@index([expiresAt])
+}
+
+enum RideStage {
+  SEARCHING
+  ASSIGNED
+  ARRIVED
+  STARTED
+  COMPLETED
+  CANCELLED
+}
+
+enum RideOfferState {
+  OFFERED
+  ACCEPTED
+  REJECTED
+  EXPIRED
+  REVOKED
+  RELEASED
+}
+
+/// A personal ride (مشوار شخصي, docs/production/PERSONAL_RIDE.md). One row beside the ride's Order, which holds the
+/// customer, the region, the destination, the fare (as the delivery fee) and the commission. A shop order has no Ride.
+model Ride {
+  orderId String @id
+  order Order @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  quoteId String @unique
+  quote RideQuote @relation(fields: [quoteId], references: [id], onDelete: Restrict)
+  customerId String
+  customer User @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  stage RideStage @default(SEARCHING)
+  version Int @default(0)
+  pickupText String
+  pickupLat Decimal @db.Decimal(10, 7)
+  pickupLng Decimal @db.Decimal(10, 7)
+  farePiasters Int
+  commissionPiasters Int
+  /// Four digits the customer reads to the Rider at the pickup point; the trip starts only with it.
+  startCode String
+  riderId String?
+  rider Rider? @relation(fields: [riderId], references: [id], onDelete: Restrict)
+  /// Grows each time the search for a Rider starts again (a Rider gave the ride back).
+  searchNo Int @default(1)
+  /// 0: nobody asked yet; 1: the nearest Rider; 2: a group; 3: staff must step in.
+  searchRound Int @default(0)
+  searchStartedAt DateTime @default(now()) @db.Timestamptz(3)
+  acceptedAt DateTime? @db.Timestamptz(3)
+  arrivedAt DateTime? @db.Timestamptz(3)
+  startedAt DateTime? @db.Timestamptz(3)
+  completedAt DateTime? @db.Timestamptz(3)
+  cancelledAt DateTime? @db.Timestamptz(3)
+  cancelledBy String?
+  cancelReason String?
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+  offers RideOffer[]
+  events RideEvent[]
+  @@index([stage, updatedAt])
+  @@index([riderId, stage])
+  @@index([customerId, createdAt])
+}
+
+model RideOffer {
+  id String @id @default(cuid())
+  rideId String
+  ride Ride @relation(fields: [rideId], references: [orderId], onDelete: Restrict)
+  riderId String
+  rider Rider @relation(fields: [riderId], references: [id], onDelete: Restrict)
+  state RideOfferState @default(OFFERED)
+  searchNo Int
+  byStaff Boolean @default(false)
+  pickupMeters Int
+  pickupSeconds Int
+  expiresAt DateTime @db.Timestamptz(3)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+  @@index([rideId, state])
+  @@index([riderId, state, expiresAt])
+}
+
+/// Append-only history of a ride: who did what and when.
+model RideEvent {
+  id String @id @default(cuid())
+  rideId String
+  ride Ride @relation(fields: [rideId], references: [orderId], onDelete: Restrict)
+  action String
+  actorId String?
+  detail Json
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  @@index([rideId, createdAt])
 }
