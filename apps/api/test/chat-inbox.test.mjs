@@ -72,7 +72,9 @@ test('rider-shop chat, my conversations and the staff inbox keep every party in 
     // The shop's alias for its Rider conversation, without the parent order id.
     const alias = await call(merchant, `vendor-orders/${groceryPart.id}/chat/rider`);
     assert.equal(alias.status, 200); assert.equal(alias.body.kind, 'RIDER_SHOP'); assert.equal(alias.body.items.length, 2);
-    for (const actor of [customer, otherMerchant, rider]) assert.equal((await call(actor, `vendor-orders/${groceryPart.id}/chat/rider`)).status, 404);
+    for (const actor of [customer, otherMerchant]) assert.equal((await call(actor, `vendor-orders/${groceryPart.id}/chat/rider`)).status, 404);
+    // The assigned Rider is a party of this conversation, by either path.
+    assert.equal((await call(rider, `vendor-orders/${groceryPart.id}/chat/rider`)).status, 200);
     assert.equal((await call(otherMerchant, `vendor-orders/${bakeryPart.id}/chat/rider`)).status, 200);
 
     // The other two conversations still work, and their parties are unchanged.
