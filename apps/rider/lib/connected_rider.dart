@@ -1083,6 +1083,7 @@ class _ConnectedRiderState extends State<ConnectedRider>
                   orderId: next.orderId,
                   refreshToken: lastRead?.microsecondsSinceEpoch ?? 0,
                   onReturned: () => perform(read),
+                  primary: true,
                 ),
               if (pickup) ...[
                 OutlinedButton.icon(
@@ -1100,8 +1101,9 @@ class _ConnectedRiderState extends State<ConnectedRider>
                 ),
                 const SizedBox(height: 8),
               ],
-              if (custody?.historyEnabled == true)
-                custodyButton(pickup ? next.id : null),
+              // Collecting from the shop belongs to a pickup stop; at the customer's door it only distracted.
+              if (pickup && custody?.historyEnabled == true)
+                custodyButton(next.id),
             ],
           ),
         ),
