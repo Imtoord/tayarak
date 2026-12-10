@@ -27,6 +27,16 @@ Map<String, String> get liveStatusLabels => {
   'CANCELLED': tr('اتلغى'),
   'DISPUTED': tr('فيه مشكلة بتتراجع'),
 };
+
+/// The order's status for its own number of shops: one shop reads in the singular.
+String liveStatusLabel(String status, int shops) => shops == 1
+    ? switch (status) {
+        'PENDING_CONFIRMATION' => tr('مستني المحل'),
+        'CONFIRMED' => tr('المحل قبل'),
+        _ => liveStatusLabels[status] ?? status,
+      }
+    : liveStatusLabels[status] ?? status;
+
 Map<String, String> get liveShopStatusLabels => {
   'PENDING': tr('مستني المحل'),
   'ACCEPTED': tr('المحل قبل'),
