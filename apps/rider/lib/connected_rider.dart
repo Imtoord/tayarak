@@ -62,6 +62,11 @@ class _ConnectedRiderState extends State<ConnectedRider>
   /// The 15-second refresh while it runs. It never disables the Rider's buttons (a tap on "accept" during it was
   /// once ignored); a tap made meanwhile waits for it, then runs.
   Future<void>? background;
+
+  /// Rebuilds the street layer once after a new route appears: a layer built in the same moment as the accepted
+  /// offer could stay without streets until the map was rebuilt (seen on the emulator; its tiles are cached).
+  int basemapEpoch = 0;
+  final mapTimers = <Timer>[];
   int tab = 0;
   String? error, routeProblem;
   DateTime? lastRead;
@@ -133,6 +138,9 @@ class _ConnectedRiderState extends State<ConnectedRider>
   void dispose() {
     unawaited(device.stop());
     timer?.cancel();
+    for (final pending in mapTimers) {
+      pending.cancel();
+    }
     clearPrivate(sessionChanged: true);
     WidgetsBinding.instance.removeObserver(this);
     map.dispose();
@@ -305,9 +313,19 @@ class _ConnectedRiderState extends State<ConnectedRider>
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (mounted && mapKey.currentContext != null && currentReader) fit();
         });
-        Future<void>.delayed(const Duration(milliseconds: 600), () {
-          if (mounted && mapKey.currentContext != null && currentReader) fit();
-        });
+        mapTimers
+          ..add(
+            Timer(const Duration(milliseconds: 600), () {
+              if (mounted && mapKey.currentContext != null && currentReader) {
+                fit();
+              }
+            }),
+          )
+          ..add(
+            Timer(const Duration(milliseconds: 1500), () {
+              if (mounted) setState(() => basemapEpoch++);
+            }),
+          );
       }
     }
   }
@@ -1137,7 +1155,11 @@ class _ConnectedRiderState extends State<ConnectedRider>
                   color: Color(0xFFF0EEE5),
                   child: SizedBox.expand(),
                 ),
-                ...basemap(),
+                for (final (index, layer) in basemap().indexed)
+                  KeyedSubtree(
+                    key: ValueKey('basemap-$basemapEpoch-$index'),
+                    child: layer,
+                  ),
                 if (route!.geometry.isNotEmpty)
                   PolylineLayer(
                     polylines: [
