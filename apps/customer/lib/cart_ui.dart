@@ -248,92 +248,103 @@ class CartBar extends StatelessWidget {
       listenable: store,
       builder: (context, _) {
         final count = store.count, shown = count > 0;
-        return AnimatedSlide(
-          offset: shown ? Offset.zero : const Offset(0, 1.4),
-          duration: motion(context, 280),
-          curve: Curves.easeOutCubic,
-          child: AnimatedOpacity(
-            opacity: shown ? 1 : 0,
-            duration: motion(context, 200),
-            child: IgnorePointer(
-              ignoring: !shown,
-              child: SafeArea(
-                minimum: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-                child: Material(
-                  color: tayarakRed,
-                  elevation: 6,
-                  shadowColor: tayarakRed.withValues(alpha: .4),
-                  borderRadius: BorderRadius.circular(18),
-                  child: InkWell(
-                    borderRadius: BorderRadius.circular(18),
-                    onTap: onOpen,
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 16,
-                        vertical: 14,
-                      ),
-                      child: Row(
-                        children: [
-                          Container(
-                            constraints: const BoxConstraints(minWidth: 30),
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 8,
-                              vertical: 3,
-                            ),
-                            decoration: BoxDecoration(
-                              color: Colors.white,
-                              borderRadius: BorderRadius.circular(10),
-                            ),
-                            child: Text(
-                              '$count',
-                              textAlign: TextAlign.center,
-                              style: const TextStyle(
-                                color: tayarakRed,
-                                fontWeight: FontWeight.w900,
+        // Takes no room at all while the cart is empty; grows in from the bottom with the first unit.
+        return AnimatedSwitcher(
+          duration: motion(context, 260),
+          switchInCurve: Curves.easeOutCubic,
+          switchOutCurve: Curves.easeInCubic,
+          transitionBuilder: (child, animation) => SizeTransition(
+            sizeFactor: animation,
+            alignment: Alignment.bottomCenter,
+            child: FadeTransition(opacity: animation, child: child),
+          ),
+          child: !shown
+              ? const SizedBox(key: ValueKey('none'), width: double.infinity)
+              : KeyedSubtree(
+                  key: const ValueKey('bar'),
+                  child: Builder(
+                    builder: (context) => IgnorePointer(
+                      ignoring: !shown,
+                      child: SafeArea(
+                        minimum: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                        child: Material(
+                          color: tayarakRed,
+                          elevation: 6,
+                          shadowColor: tayarakRed.withValues(alpha: .4),
+                          borderRadius: BorderRadius.circular(18),
+                          child: InkWell(
+                            borderRadius: BorderRadius.circular(18),
+                            onTap: onOpen,
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 16,
+                                vertical: 14,
+                              ),
+                              child: Row(
+                                children: [
+                                  Container(
+                                    constraints: const BoxConstraints(
+                                      minWidth: 30,
+                                    ),
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 8,
+                                      vertical: 3,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: Colors.white,
+                                      borderRadius: BorderRadius.circular(10),
+                                    ),
+                                    child: Text(
+                                      '$count',
+                                      textAlign: TextAlign.center,
+                                      style: const TextStyle(
+                                        color: tayarakRed,
+                                        fontWeight: FontWeight.w900,
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 12),
+                                  Expanded(
+                                    child: Text(
+                                      tr('عرض السلة'),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                        color: Colors.white,
+                                        fontSize: 16,
+                                        fontWeight: FontWeight.w900,
+                                      ),
+                                    ),
+                                  ),
+                                  Flexible(
+                                    child: FittedBox(
+                                      fit: BoxFit.scaleDown,
+                                      alignment: AlignmentDirectional.centerEnd,
+                                      child: Text(
+                                        egp(store.total),
+                                        style: const TextStyle(
+                                          color: Colors.white,
+                                          fontSize: 16,
+                                          fontWeight: FontWeight.w900,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 6),
+                                  const Icon(
+                                    Icons.chevron_left,
+                                    color: Colors.white,
+                                    textDirection: TextDirection.ltr,
+                                  ),
+                                ],
                               ),
                             ),
                           ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Text(
-                              tr('عرض السلة'),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontSize: 16,
-                                fontWeight: FontWeight.w900,
-                              ),
-                            ),
-                          ),
-                          Flexible(
-                            child: FittedBox(
-                              fit: BoxFit.scaleDown,
-                              alignment: AlignmentDirectional.centerEnd,
-                              child: Text(
-                                egp(store.total),
-                                style: const TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 16,
-                                  fontWeight: FontWeight.w900,
-                                ),
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 6),
-                          const Icon(
-                            Icons.chevron_left,
-                            color: Colors.white,
-                            textDirection: TextDirection.ltr,
-                          ),
-                        ],
+                        ),
                       ),
                     ),
                   ),
                 ),
-              ),
-            ),
-          ),
         );
       },
     );
