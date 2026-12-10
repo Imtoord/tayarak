@@ -269,71 +269,13 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
     };
   }
 
-  Widget _map(OrderTrackingView value) {
-    final points = [
-      value.destination!.latLng,
-      ...value.pickups.map((p) => p.latLng),
-      if (value.rider != null) value.rider!.latLng,
-    ];
-    Marker pin(LatLng at, IconData icon, Color color, String label) => Marker(
-      point: at,
-      width: 40,
-      height: 40,
-      child: Tooltip(
-        message: label,
-        child: Icon(icon, size: 34, color: color, semanticLabel: label),
-      ),
-    );
-    return SizedBox(
-      height: 280,
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(16),
-        child: FlutterMap(
-          key: ValueKey(
-            '${value.rider?.lat},${value.rider?.lng},${points.length}',
-          ),
-          options: MapOptions(
-            initialCenter: (value.rider ?? value.destination!).latLng,
-            initialZoom: 15,
-            initialCameraFit: points.toSet().length < 2
-                ? null
-                : CameraFit.bounds(
-                    bounds: LatLngBounds.fromPoints(points),
-                    padding: const EdgeInsets.all(45),
-                    maxZoom: 17,
-                  ),
-          ),
-          children: [
-            ...basemap(),
-            MarkerLayer(
-              markers: [
-                for (final p in value.pickups)
-                  pin(
-                    p.latLng,
-                    Icons.storefront,
-                    const Color(0xFF7A4B00),
-                    p.title ?? tr('محل'),
-                  ),
-                pin(
-                  value.destination!.latLng,
-                  Icons.home_rounded,
-                  const Color(0xFFD6001C),
-                  tr('عنوانك'),
-                ),
-                if (value.rider != null)
-                  pin(
-                    value.rider!.latLng,
-                    Icons.delivery_dining,
-                    const Color(0xFF0F5B3A),
-                    tr('المندوب'),
-                  ),
-              ],
-            ),
-          ],
-        ),
-      ),
-    );
-  }
+  Widget _map(OrderTrackingView value) => _LiveTrackingMap(
+    view: value,
+    // The marker glides between two readings instead of jumping; it reaches the newest one before the next.
+    glide: MediaQuery.maybeDisableAnimationsOf(context) ?? false
+        ? Duration.zero
+        : value.pollAfter * 0.85,
+  );
 
   /// The same facts without a map, for phones without a basemap and for screen readers.
   Widget _timeline(OrderTrackingView value) {
@@ -378,4 +320,134 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
       ],
     );
   }
+}
+
+/// One map for the whole visit: the camera fits the points once and follows only if the Rider leaves the view, so
+/// the tiles are not loaded again on every reading and a customer who moved the map keeps their view.
+class _LiveTrackingMap extends StatefulWidget {
+  const _LiveTrackingMap({required this.view, required this.glide});
+  final OrderTrackingView view;
+  final Duration glide;
+  @override
+  State<_LiveTrackingMap> createState() => _LiveTrackingMapState();
+}
+
+class _LiveTrackingMapState extends State<_LiveTrackingMap> {
+  final controller = MapController();
+
+  List<LatLng> get points => [
+    widget.view.destination!.latLng,
+    ...widget.view.pickups.map((p) => p.latLng),
+    if (widget.view.rider != null) widget.view.rider!.latLng,
+  ];
+
+  @override
+  void didUpdateWidget(_LiveTrackingMap old) {
+    super.didUpdateWidget(old);
+    final rider = widget.view.rider?.latLng;
+    if (rider == null || rider == old.view.rider?.latLng) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      try {
+        if (!controller.camera.visibleBounds.contains(rider)) {
+          controller.fitCamera(
+            CameraFit.bounds(
+              bounds: LatLngBounds.fromPoints(points),
+              padding: const EdgeInsets.all(45),
+              maxZoom: 17,
+            ),
+          );
+        }
+      } catch (_) {
+        // The map is not laid out yet; the next reading tries again.
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    controller.dispose();
+    super.dispose();
+  }
+
+  Marker pin(LatLng at, IconData icon, Color color, String label) => Marker(
+    point: at,
+    width: 40,
+    height: 40,
+    child: Tooltip(
+      message: label,
+      child: Icon(icon, size: 34, color: color, semanticLabel: label),
+    ),
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    final value = widget.view, start = points;
+    final rider = value.rider?.latLng;
+    return SizedBox(
+      height: 280,
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(16),
+        child: FlutterMap(
+          mapController: controller,
+          options: MapOptions(
+            initialCenter: (value.rider ?? value.destination!).latLng,
+            initialZoom: 15,
+            initialCameraFit: start.toSet().length < 2
+                ? null
+                : CameraFit.bounds(
+                    bounds: LatLngBounds.fromPoints(start),
+                    padding: const EdgeInsets.all(45),
+                    maxZoom: 17,
+                  ),
+          ),
+          children: [
+            ...basemap(),
+            MarkerLayer(
+              markers: [
+                for (final p in value.pickups)
+                  pin(
+                    p.latLng,
+                    Icons.storefront,
+                    const Color(0xFF7A4B00),
+                    p.title ?? tr('محل'),
+                  ),
+                pin(
+                  value.destination!.latLng,
+                  Icons.home_rounded,
+                  const Color(0xFFD6001C),
+                  tr('عنوانك'),
+                ),
+              ],
+            ),
+            if (rider != null)
+              TweenAnimationBuilder<LatLng>(
+                tween: _LatLngTween(begin: rider, end: rider),
+                duration: widget.glide,
+                builder: (context, at, _) => MarkerLayer(
+                  markers: [
+                    pin(
+                      at,
+                      Icons.delivery_dining,
+                      const Color(0xFF0F5B3A),
+                      tr('المندوب'),
+                    ),
+                  ],
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _LatLngTween extends Tween<LatLng> {
+  _LatLngTween({required LatLng begin, required LatLng end})
+    : super(begin: begin, end: end);
+  @override
+  LatLng lerp(double t) => LatLng(
+    begin!.latitude + (end!.latitude - begin!.latitude) * t,
+    begin!.longitude + (end!.longitude - begin!.longitude) * t,
+  );
 }

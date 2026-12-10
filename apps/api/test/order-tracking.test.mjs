@@ -18,7 +18,7 @@ describe('Order tracking for the customer', { concurrency: false }, () => {
   it('waits for a Rider and shows only the customer their own order', async () => {
     const o = await L.order(1), body = await read(o.customer, o);
     assert.deepEqual([body.state, body.rider, body.pickups, body.eta, body.etaState, body.mode], ['WAITING_FOR_RIDER', null, [], null, 'UNKNOWN', 'SANDBOX']);
-    assert.deepEqual(body.destination, { lat: 27.008, lng: 31.008 }); assert.equal(body.pollAfterSeconds, 15);
+    assert.deepEqual(body.destination, { lat: 27.008, lng: 31.008 }); assert.equal(body.pollAfterSeconds, 10);
     const stranger = await L.user('CUSTOMER'); assert.equal((await track(stranger, o)).status, 404);
     for (const actor of [L.admin, L.support, await L.rider()]) assert.equal((await track(actor, o)).status, 403);
     assert.equal((await L.api(o.customer, '/orders/not-an-order/tracking')).status, 404);

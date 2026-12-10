@@ -312,6 +312,61 @@ void main() {
     await close(tester);
   });
 
+  testWidgets(
+    'keeps one map between readings and glides the Rider to the new position',
+    (tester) async {
+      var lng = 31.2357;
+      final server = Server(
+        () => json(
+          answer({
+            'rider': {
+              'lat': 30.0444,
+              'lng': lng,
+              'obtainedAt': now.toIso8601String(),
+            },
+          }),
+        ),
+      );
+      final api = await signedIn(server);
+      await tester.pumpWidget(
+        app(
+          OrderTrackingScreen(
+            api: api,
+            orderId: 'order-1',
+            clock: () => now,
+            showMap: true,
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.pump();
+      final map = tester.element(find.byType(FlutterMap));
+      double riderLng() => tester
+          .widget<MarkerLayer>(
+            find.ancestor(
+              of: find.byIcon(Icons.delivery_dining),
+              matching: find.byType(MarkerLayer),
+            ),
+          )
+          .markers
+          .single
+          .point
+          .longitude;
+      expect(riderLng(), closeTo(31.2357, 1e-9));
+      lng = 31.2457;
+      await tester.pump(const Duration(seconds: 15));
+      await tester.pump();
+      // Same map element (tiles and camera kept), and the marker is on its way, not jumped.
+      expect(tester.element(find.byType(FlutterMap)), same(map));
+      await tester.pump(const Duration(seconds: 3));
+      expect(riderLng(), greaterThan(31.2357));
+      expect(riderLng(), lessThan(31.2457));
+      await tester.pump(const Duration(seconds: 12));
+      expect(riderLng(), closeTo(31.2457, 1e-9));
+      await close(tester);
+    },
+  );
+
   testWidgets('reads fully in English', (tester) async {
     useEnglish();
     final server = Server(() => json(answer()));

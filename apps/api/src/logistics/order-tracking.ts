@@ -18,7 +18,7 @@ import { Plan, RoadRouting, Stop } from './routing';
 /// minute, and each route has a request budget, so polling customers cannot multiply road requests. Without a fresh
 /// position, or when the provider fails, the planned arrival is shown as `ROUTE_PLAN`, or none. No traffic is
 /// guessed, nothing is promised and the price never changes.
-export const trackingPollSeconds = 15;
+export const trackingPollSeconds = 10;
 const etaCacheMs = 60_000, etaCacheSize = 500;
 const carrying = ['CONFIRMED', 'PICKING_UP', 'OUT_FOR_DELIVERY'];
 const ended = ['DELIVERED', 'CANCELLED'];
