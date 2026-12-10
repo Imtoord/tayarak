@@ -157,7 +157,7 @@ summary { min-height: 40px; padding-block: 6px; font-weight: 600; cursor: pointe
 .offer-card ul, .stops-card ul, .custody-panel ol { margin: 0; }
 .offer-meta { display: flex; justify-content: space-between; color: var(--muted); }
 .stops-card ol { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
-.stops-card ol:not(.custody-events) li { display: flex; align-items: center; gap: 12px; padding-block: 8px; }
+.stops-card ol:not(.custody-events, .chat-log) li { display: flex; align-items: center; gap: 12px; padding-block: 8px; }
 .stops-card small { display: block; color: var(--muted); }
 .stop-dot { flex: none; inline-size: 12px; block-size: 12px; border-radius: 50%; }
 .pickup { color: #302116; background: #ffc845; }
@@ -371,17 +371,22 @@ footer { padding-block: 12px; font-size: 13px; text-align: center; color: var(--
 .count-pill { display: inline-grid; place-items: center; min-inline-size: 22px; block-size: 22px; padding-inline: 6px; font-size: 12px; font-weight: 800; color: #fff; background: var(--red); border-radius: 999px; }
 .chat-tabs { justify-self: start; }
 .chat-panel { display: grid; gap: 10px; padding: 12px; background: var(--canvas); border: 1px solid var(--border); border-radius: var(--radius); }
-.chat-log { display: grid; gap: 6px; max-block-size: 420px; margin: 0; padding: 4px 2px; overflow-y: auto; list-style: none; overscroll-behavior: contain; }
+ol.chat-log { display: grid; gap: 6px; max-block-size: 420px; margin: 0; padding: 4px 2px; overflow-y: auto; list-style: none; overscroll-behavior: contain; }
 .chat-day { justify-self: center; margin-block: 6px; }
 .chat-day span { padding: 2px 12px; font-size: 12px; color: var(--muted); background: #efe8ea; border-radius: 999px; }
+.chat-log > li { display: block; margin: 0; }
 .chat-bubble { justify-self: start; max-inline-size: min(78%, 520px); padding: 8px 14px 6px; background: var(--surface); border: 1px solid var(--border); border-radius: 18px 18px 18px 4px; }
 .chat-bubble[data-side=end] { justify-self: end; color: #fff; background: var(--red); border-color: var(--red); border-radius: 18px 18px 4px 18px; }
+/* Staff read both sides: neither is "mine", so the other side is blue, not the sender's red. */
+.chat-log[data-reader=staff] .chat-bubble[data-side=end] { color: var(--ink); background: var(--info-soft); border-color: #c5d7ef; }
+.chat-log[data-reader=staff] .chat-bubble[data-side=end] > strong { color: var(--info-ink); }
+.chat-log[data-reader=staff] .chat-bubble[data-side=end] footer { color: var(--muted); }
 .chat-bubble[data-side=staff] { justify-self: center; max-inline-size: min(92%, 620px); background: #fff7dc; border-color: var(--gold); border-radius: 14px; }
 .chat-bubble[data-reported] { outline: 2px dashed var(--red-strong); outline-offset: 2px; }
 .chat-bubble > strong { display: block; font-size: 12px; color: var(--red-strong); }
 .chat-bubble[data-side=end] > strong { color: #fff; }
 .chat-bubble[data-side=staff] > strong { color: var(--ink); }
-.chat-bubble p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.chat-bubble p { margin: 0; color: inherit; white-space: pre-wrap; overflow-wrap: anywhere; }
 .chat-bubble footer { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; font-size: 12px; color: var(--muted); }
 .chat-bubble[data-side=end] footer { color: #fff; }
 .chat-tick[data-read] { font-weight: 800; }
@@ -390,7 +395,7 @@ footer { padding-block: 12px; font-size: 13px; text-align: center; color: var(--
 .chat-empty { padding: 18px; text-align: center; color: var(--muted); }
 .chat-closed { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 0; padding: 10px 14px; background: #f3eef0; border-radius: 12px; }
 .chat-composer { display: grid; gap: 8px; }
-.chat-quick { display: flex; gap: 6px; overflow-x: auto; padding-block-end: 2px; }
+.chat-quick { display: flex; flex-wrap: wrap; gap: 6px; }
 .chat-quick button { flex: none; min-block-size: 36px; padding: 4px 12px; font-weight: 600; border-radius: 999px; }
 .chat-input { display: grid; grid-template-columns: 1fr auto; align-items: end; gap: 8px; }
 .chat-input textarea { min-block-size: 48px; resize: vertical; border-radius: 22px; }

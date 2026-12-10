@@ -6,7 +6,7 @@ import { plain } from './support.mjs';
 /** The messages of one conversation, oldest first, with a day heading when the day changes. */
 export function ChatMessages({ items, reader, peerRead = 0, reportedIds = [], action }: { items: ChatMessage[]; reader: Reader; peerRead?: number; reportedIds?: string[]; action?: (row: ChatMessage) => ReactNode }) {
   let day = '';
-  return <ol className="chat-log" aria-label="الرسايل">{items.flatMap(row => {
+  return <ol className="chat-log" data-reader={reader} aria-label="الرسايل">{items.flatMap(row => {
     const [date, time] = splitCairo(row.createdAtCairo), out: ReactNode[] = [];
     if (date && date !== day) { day = date; out.push(<li key={`day-${row.id}`} className="chat-day" aria-hidden="true"><span>{date}</span></li>); }
     const where = side(row, reader), read = reader === 'shop' && row.mine && row.sequence <= peerRead;

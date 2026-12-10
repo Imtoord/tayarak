@@ -102,7 +102,7 @@ function Inbox({ session, expired, region }: { session: WebSession; expired: () 
 }
 
 export default function Page() {
-  return <SessionGate title="المحادثات" roles={['SUPPORT', 'ADMIN', 'SUPER_ADMIN']}>{(session, expired) => <>
+  return <SessionGate title="خدمة العملاء" roles={['SUPPORT', 'ADMIN', 'SUPER_ADMIN']}>{(session, expired) => <>
     <PageHead title="المحادثات">كل محادثات الطلبات في منطقتك: العميل والمندوب، العميل والمحل، والمندوب والمحل. الأطراف شايفين إن الدعم ممكن يراجع المحادثة.</PageHead>
     <RegionScope session={session} expired={expired}>{region => <Inbox session={session} expired={expired} region={region} />}</RegionScope></>}</SessionGate>;
 }
