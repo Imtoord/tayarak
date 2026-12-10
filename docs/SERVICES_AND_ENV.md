@@ -49,6 +49,7 @@ Every setting the code reads, where it is read, and whether `.env.example` lists
 | `LOGISTICS_DISPATCH_ENABLED` | `apps/api/src/logistics/dispatch.ts` | yes | Apps: --dart-define=MAP_PROVIDER=protomaps (tiles come from API_BASE_URL), or --dart-define=MAP_TILE_URL=... |
 | `LOG_LEVEL` | `apps/api/src/config.ts` | yes | Logs are JSON lines on stdout (warnings and errors on stderr), masked for phones, places, tokens and URLs. error, warn, log (default) or debug. debug adds health checks and skipped dispatch candidates. |
 | `MAP_TILES_DAILY_LIMIT` | `apps/api/src/maps/map-config.ts` | yes | Outside tile requests allowed per 24 hours across all API instances (cached tiles do not count). |
+| `OSRM_AREA_BBOX` | `deploy/routing/source.sh` | **no** | Map build only (`osrm-source`): `minLon,minLat,maxLon,maxLat` builds the graphs for that box; empty builds all of Egypt (ROUTING.md). Not read by the API. |
 | `OSRM_ENDPOINTS` | `apps/api/src/logistics/osrm.ts` | yes | With ROUTES_PROVIDER=osrm (docs/production/ROUTING.md): |
 | `OSRM_MATRIX_BLOCK` | `apps/api/src/logistics/osrm.ts` | yes | Points per OSRM table request, 2–100 (default 50); keep it within the server's --max-table-size. |
 | `OSRM_SHARED_GRAPH_APPROVED` | `apps/api/src/logistics/osrm.ts` | yes | Vehicles allowed on another vehicle's graph (owner decision D2). Empty refuses them. |

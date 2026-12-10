@@ -1,21 +1,18 @@
 #!/bin/sh
-# Builds OSRM road graphs from the Egypt OpenStreetMap extract (roadmap F4a). Runs inside the OSRM image.
-# The download is checked against Geofabrik's published checksum before anything is built; its SHA-256 is written next
-# to the graphs (/data/source.txt) so every route can be traced to the exact map file.
+# Step 2 of the map build (roadmap F4a): build the OSRM road graphs from /data/input.osm.pbf, which step 1
+# (source.sh, the osrm-source service) downloaded, checked against Geofabrik's checksum and optionally cut to an area.
+# Runs inside the OSRM image. /data/source.txt records the map file, the area and the build time, so every route can be
+# traced to the exact map.
 set -eu
 data=/data
-url=https://download.geofabrik.de/africa/egypt-latest.osm.pbf
 cd "$data"
-rm -f egypt.osm.pbf.part egypt.osm.pbf.md5
-wget -q -O egypt.osm.pbf.part "$url"
-wget -q -O egypt.osm.pbf.md5 "$url.md5"
-expected=$(cut -d' ' -f1 egypt.osm.pbf.md5)
-actual=$(md5sum egypt.osm.pbf.part | cut -d' ' -f1)
-if [ -z "$expected" ] || [ "$expected" != "$actual" ]; then echo "The Egypt extract does not match its published checksum; nothing was changed." >&2; exit 1; fi
-mv egypt.osm.pbf.part egypt.osm.pbf
+if [ ! -s input.osm.pbf ] || [ ! -s input.txt ]; then
+  echo "No checked map input: run the osrm-source step first (docs/production/ROUTING.md)." >&2; exit 1
+fi
 for profile in car bicycle; do
   rm -rf "$profile.next" && mkdir "$profile.next"
-  cp egypt.osm.pbf "$profile.next/egypt.osm.pbf"
+  # The graph keeps the name egypt.osrm whatever the area, so compose.routing.yml serves it unchanged.
+  cp input.osm.pbf "$profile.next/egypt.osm.pbf"
   osrm-extract -p "/opt/$profile.lua" "$profile.next/egypt.osm.pbf"
   osrm-partition "$profile.next/egypt.osrm"
   osrm-customize "$profile.next/egypt.osrm"
@@ -23,6 +20,6 @@ for profile in car bicycle; do
   # Swap only when the build finished, so a failed refresh leaves the old graphs in place.
   rm -rf "$profile.old" && { [ ! -d "$profile" ] || mv "$profile" "$profile.old"; } && mv "$profile.next" "$profile" && rm -rf "$profile.old"
 done
-{ echo "source=$url"; echo "md5=$actual"; echo "sha256=$(sha256sum egypt.osm.pbf | cut -d' ' -f1)"; echo "built=$(date -u +%Y-%m-%dT%H:%M:%SZ)"; } > source.txt
-rm egypt.osm.pbf egypt.osm.pbf.md5
+{ cat input.txt; echo "built=$(date -u +%Y-%m-%dT%H:%M:%SZ)"; } > source.txt
+rm -f input.osm.pbf input.txt
 echo "OSRM graphs ready:"; cat source.txt

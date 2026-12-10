@@ -20,12 +20,24 @@ x-osrm: &osrm
   logging: { driver: json-file, options: { max-size: 10m, max-file: "3" } }
 
 services:
-  # One-shot: downloads the Egypt extract, checks it, and builds the road graphs. Run it before the first start and
-  # again to refresh the map (for example monthly): docker compose ... run --rm osrm-prepare
+  # Two one-shot steps, run before the first start and again to refresh the map (for example monthly):
+  #   docker compose ... --profile prepare run --rm osrm-source    (download, checksum, optional area cut)
+  #   docker compose ... --profile prepare run --rm osrm-prepare   (build the graphs from that checked input)
+  # osmium-tool is packaged for Debian, not for the OSRM image's Alpine release, hence the separate pinned image.
+  osrm-source:
+    image: debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e
+    profiles: [prepare]
+    networks: [web]
+    # Empty: all of Egypt. "minLon,minLat,maxLon,maxLat": only that box (ROUTING.md, "A smaller area").
+    environment:
+      OSRM_AREA_BBOX: ${OSRM_AREA_BBOX:-}
+    volumes: ["osrm:/data", "./routing/source.sh:/source.sh:ro"]
+    entrypoint: ["sh", "/source.sh"]
+
   osrm-prepare:
     image: *osrm-image
     profiles: [prepare]
-    networks: [web]
+    network_mode: none
     volumes: ["osrm:/data", "./routing/prepare.sh:/prepare.sh:ro"]
     entrypoint: ["sh", "/prepare.sh"]
 
@@ -40,14 +52,20 @@ services:
     command: ["osrm-routed", "--algorithm", "mld", "--max-table-size", "100", "/data/bicycle/egypt.osrm"]
 
   api:
-    environment:
+    environment: &routing-environment
       ROUTES_PROVIDER: osrm
       OSRM_ENDPOINTS: '{"CAR":"http://osrm-car:5000","TUKTUK":{"url":"http://osrm-car:5000","graph":"CAR"},"MOTORCYCLE":{"url":"http://osrm-car:5000","graph":"CAR"},"BICYCLE":"http://osrm-bicycle:5000"}'
       # Owner decision (D2): which vehicles may route on the car graph. Empty means none.
       OSRM_SHARED_GRAPH_APPROVED: ${OSRM_SHARED_GRAPH_APPROVED:-}
-    depends_on:
+    depends_on: &routing-servers
       osrm-car: { condition: service_healthy }
       osrm-bicycle: { condition: service_healthy }
+
+  # The dispatch worker matches Riders by road time too (logistics/dispatch.ts uses RoadRouting), so it needs the same
+  # routing settings; without them every real order would wait unmatched.
+  worker:
+    environment: *routing-environment
+    depends_on: *routing-servers
 
 volumes:
   osrm:

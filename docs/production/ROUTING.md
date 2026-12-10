@@ -15,7 +15,7 @@ Prices, delivery times and Rider offers use road distances and durations from a 
 |---|---|
 | Adapter (table for prices, route for map lines) | `apps/api/src/logistics/osrm.ts` |
 | Servers (car and bicycle graphs, internal network only, read-only, image pinned by digest) | `deploy/routing/compose.routing.yml` |
-| Map download (Egypt extract from Geofabrik, checked against its published checksum; the SHA-256 is kept in `source.txt`) and graph build | `deploy/routing/prepare.sh` |
+| Map download (Egypt extract from Geofabrik, checked against its published checksum, optional area cut; the SHA-256 is kept in `source.txt`) and graph build | `deploy/routing/source.sh`, `deploy/routing/prepare.sh` |
 | Distance check against real trips | `apps/api/scripts/verify-routes.mjs` |
 
 **Settings:**
@@ -36,9 +36,22 @@ The API refuses to start with a malformed value.
 **Sizing (an assumption to check):** the Egypt extract needs about 2–3 GB of RAM per graph while serving, and more while building. The build takes tens of minutes on 4 cores. Build on the server during a quiet hour, or on another machine and copy the volume over.
 
 **Steps:**
-1. `docker compose -f deploy/compose.prod.yml -f deploy/routing/compose.routing.yml --env-file deploy/.env.prod --profile prepare run --rm osrm-prepare`
+1. Build the map in two steps, each a one-shot container:
+   ```sh
+   C="docker compose -f deploy/compose.prod.yml -f deploy/routing/compose.routing.yml --env-file deploy/.env.prod --profile prepare"
+   $C run --rm osrm-source    # Debian image: download, Geofabrik checksum, optional area cut (osmium-tool)
+   $C run --rm osrm-prepare   # OSRM image, no network: build the car and bicycle graphs from that checked input
+   ```
 2. Start the stack with both files. The API waits until both OSRM servers are healthy.
 3. Refresh the map monthly by running step 1 again. A failed build keeps the old graphs.
+
+## A smaller area
+
+A small server cannot hold the Egypt graphs. With `OSRM_AREA_BBOX=minLon,minLat,maxLon,maxLat` in `deploy/.env.prod`, `osrm-source` still downloads and checks the Egypt file, then cuts it to that box with osmium-tool from Debian's signed repository (the OSRM image's Alpine release does not package it) before `osrm-prepare` builds. `source.txt` records the box, the osmium-tool version and the cut file's SHA-256. Empty builds all of Egypt.
+
+Routes that leave the box are not found, so quoting refuses them; draw the region (`/regions`) inside the box.
+
+Staging (9 December 2026, owner): Assiut governorate, `OSRM_AREA_BBOX=30.55,26.70,31.65,27.75`, first region Dairut. Motorcycles and tuk-tuks on the car graph (`OSRM_SHARED_GRAPH_APPROVED`) are approved for staging only, before the F4b trips.
 
 ## Vehicle profiles (assumption until F4b passes)
 
