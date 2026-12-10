@@ -234,7 +234,7 @@ class _RiderLiveScreenState extends State<RiderLiveScreen> with _LiveWork {
                   style: TextStyle(fontWeight: FontWeight.w900, fontSize: 17),
                 ),
               ),
-              StatusChip(liveStatusLabels[o.status] ?? o.status),
+              StatusChip(liveStatusLabel(o.status, o.shops.length)),
             ],
           ),
           if (o.destination.isNotEmpty)
@@ -421,7 +421,7 @@ class _CustomerLiveOrdersScreenState extends State<CustomerLiveOrdersScreen>
                     style: const TextStyle(fontWeight: FontWeight.w900),
                   ),
                 ),
-                StatusChip(liveStatusLabels[o.status] ?? o.status),
+                StatusChip(liveStatusLabel(o.status, o.shops.length)),
               ],
             ),
             Text(tr('منها توصيل {amount}', {'amount': egp(o.feePiasters)})),

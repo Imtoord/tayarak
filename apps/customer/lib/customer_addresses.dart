@@ -163,6 +163,36 @@ class _AddressFormState extends State<AddressForm> with ApiWork {
           )
       ? null
       : LatLng(widget.current!.latitude, widget.current!.longitude);
+  final map = MapController();
+  bool mapReady = false;
+
+  /// Where the map opens with no point yet: the customer's chosen region, never a far-away default.
+  LatLng? area;
+  @override
+  void initState() {
+    super.initState();
+    if (real == null) openOverArea();
+  }
+
+  Future<void> openOverArea() async {
+    try {
+      final region = (await widget.api.cart()).regionId;
+      if (region == null) return;
+      final match = (await widget.api.regions()).where((r) => r.id == region);
+      if (match.isEmpty || match.first.centerLat == null) return;
+      final center = LatLng(match.first.centerLat!, match.first.centerLng!);
+      if (!mounted || real != null) return;
+      setState(() => area = center);
+      if (mapReady) map.move(center, 13);
+    } catch (_) {
+      // The map still works; the customer can move it or use the GPS.
+    }
+  }
+
+  void showPoint(LatLng point) {
+    if (mapReady) map.move(point, 17);
+  }
+
   static bool get gpsSupported =>
       !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
 
@@ -189,7 +219,9 @@ class _AddressFormState extends State<AddressForm> with ApiWork {
       ),
     );
     if (p.isMocked) throw ApiException(0, tr('الموقع ده مش حقيقي.'));
-    if (mounted) setState(() => real = LatLng(p.latitude, p.longitude));
+    if (!mounted) return;
+    setState(() => real = LatLng(p.latitude, p.longitude));
+    showPoint(real!);
   });
   String? key, sent;
   @override
@@ -277,9 +309,15 @@ class _AddressFormState extends State<AddressForm> with ApiWork {
               child: ClipRRect(
                 borderRadius: BorderRadius.circular(16),
                 child: FlutterMap(
+                  mapController: map,
                   options: MapOptions(
-                    initialCenter: real ?? const LatLng(30.0444, 31.2357),
-                    initialZoom: real == null ? 11 : 17,
+                    initialCenter:
+                        real ?? area ?? const LatLng(30.0444, 31.2357),
+                    initialZoom: real != null ? 17 : (area != null ? 13 : 11),
+                    onMapReady: () {
+                      mapReady = true;
+                      if (real == null && area != null) map.move(area!, 13);
+                    },
                     onTap: busy ? null : (_, p) => setState(() => real = p),
                   ),
                   children: [

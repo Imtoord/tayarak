@@ -23,8 +23,13 @@ class FakeSource extends PositionSource {
   Future<LocationPermission> checkPermission() async => permission;
   @override
   Future<LocationPermission> requestPermission() async => permission;
+  LocationSettings? settings;
   @override
-  Stream<Position> positions(LocationSettings settings) => fixes.stream;
+  Stream<Position> positions(LocationSettings settings) {
+    this.settings = settings;
+    return fixes.stream;
+  }
+
   @override
   Future<Position> current(LocationSettings settings) async =>
       first ?? (throw TimeoutException('no fix'));
@@ -80,6 +85,16 @@ void main() {
     },
   );
 
+  test('a Rider standing still keeps reporting: no distance filter, a fix every 15 seconds', () async {
+    final device = make();
+    expect(await device.start(), isNull);
+    expect(source.settings?.distanceFilter, 0);
+    expect(
+      (source.settings as AndroidSettings).intervalDuration,
+      const Duration(seconds: 15),
+    );
+    await device.stop();
+  });
   test('sends the first fix, then at most one every 30 seconds, and never a faked one', () async {
     source.first = at(30.0444, 31.2357);
     final device = make();

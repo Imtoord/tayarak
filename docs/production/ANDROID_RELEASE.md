@@ -65,6 +65,14 @@ After the fix, on the development PC (JDK 17, Android SDK 36), at `main` 78e9bd1
 
 **Not done:** installing these builds on a phone. The emulator works: WHPX is usable, checked on 2026-12-08. The earlier note that virtualisation was off was wrong.
 
+## Closed test builds (10 December 2026)
+
+For a small closed test the owner approved APKs signed with a separate **tester key**, not the Play upload key:
+- The key and its `key.properties` are outside Git, in `D:/tayarak-toolchain/secrets/android-tester/`. Copy `key.properties` into each app's ignored `android/` folder before building.
+- Build: `flutter build apk --release --dart-define=API_BASE_URL=https://<staging api>/api/ --dart-define=MAP_PROVIDER=protomaps --dart-define=LEGAL_BASE_URL=https://<staging portal>/ --dart-define=APP_VERSION=<name>` plus the flags from `scripts/firebase-defines.mjs`.
+- Android refuses an update signed with another key. When the Play build arrives, testers uninstall the test build first.
+- Accounts are made by staff (`CUSTOMER_STAFF_ONBOARDING=true` on staging, decision D5), because there is no SMS.
+
 ## Still needed before Play
 
 | Item | Roadmap | Needs |

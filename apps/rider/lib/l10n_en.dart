@@ -109,6 +109,7 @@ const riderEnglish = <String, String>{
   'باقي {count} محطة في الرحلة': "{count} stops left on the trip",
   'افتح الطريق في تطبيق الخرايط': "Open the route in a maps app",
   'دفع تمن البضاعة للمحل': "Pay the shop for the goods",
+  'سلّم الطلب وحصّل الفلوس': "Hand over and collect the cash",
   'طلبات تجريبية': "Test orders",
   'آخر بيانات محفوظة • ممكن تكون قديمة': "Last saved data • May be out of date",
   'استلام {number}': "Pickup {number}",

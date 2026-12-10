@@ -74,7 +74,9 @@ class DevicePosition {
     await stop();
     final settings = AndroidSettings(
       accuracy: LocationAccuracy.high,
-      distanceFilter: 25,
+      // No distance filter: a Rider waiting in one place must still report, or dispatch sees a stale position
+      // (older than the region's limit) and neither offers nor lets them accept. [_pass] sends at most one in 30 s.
+      distanceFilter: 0,
       intervalDuration: const Duration(seconds: 15),
       foregroundNotificationConfig: ForegroundNotificationConfig(
         notificationTitle: tr('طيارك المندوب • بتستقبل عروض'),
