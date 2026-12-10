@@ -96,6 +96,14 @@ describe('OSRM adapter against a stand-in server (F4a)', () => {
     const noRoad = await new OsrmProvider().matrix([{ lat: 30.04, lng: 31.23 }, { lat: 1, lng: 31.3 }], 'CAR');
     assert.ok(noRoad.meters.flat().some(Number.isNaN), 'a missing road is left unusable for RoadRouting to refuse');
   });
+  it('an empty OSRM_MATRIX_BLOCK (as compose passes it) falls back to 50 instead of refusing every quote', async () => {
+    const own = process.env.OSRM_MATRIX_BLOCK; process.env.OSRM_MATRIX_BLOCK = '';
+    try {
+      requests = [];
+      const m = await new OsrmProvider().matrix([{ lat: 30.04, lng: 31.23 }, { lat: 30.05, lng: 31.24 }, { lat: 30.06, lng: 31.25 }], 'CAR');
+      assert.equal(m.isMock, false); assert.equal(m.meters.length, 3); assert.equal(requests.length, 1, 'one block of up to 50 points');
+    } finally { process.env.OSRM_MATRIX_BLOCK = own; }
+  });
   it('LOG-01: refuses a motorcycle or tuk-tuk on the car graph until approved, then labels the graph it used', async () => {
     const points = [{ lat: 30.04, lng: 31.23 }, { lat: 30.05, lng: 31.24 }], own = process.env.OSRM_ENDPOINTS;
     process.env.OSRM_ENDPOINTS = JSON.stringify({ CAR: url, MOTORCYCLE: { url, graph: 'CAR' }, TUKTUK: { url, graph: 'CAR' } });

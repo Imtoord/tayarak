@@ -14,7 +14,7 @@ export class GraphHopperProvider implements RoadProvider {
       const profile = profiles[vehicle];
       const key = process.env.GRAPHHOPPER_API_KEY;
       if (process.env.ROUTES_PROVIDER !== 'graphhopper' || !key || !profile || !/^[a-zA-Z0-9_-]{1,100}$/.test(profile)) throw new Error();
-      const block = Number(process.env.GRAPHHOPPER_MATRIX_BLOCK ?? 25);
+      const block = Number(process.env.GRAPHHOPPER_MATRIX_BLOCK?.trim() || 25);
       if (!Number.isInteger(block) || block < 1 || block > 100) throw new Error();
       const meters = points.map(() => Array<number>(points.length));
       const seconds = points.map(() => Array<number>(points.length));
