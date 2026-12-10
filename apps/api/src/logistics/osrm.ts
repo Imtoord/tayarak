@@ -87,7 +87,7 @@ async function get(url: string, timeout: number): Promise<Record<string, unknown
 export class OsrmProvider implements RoadProvider {
   async matrix(points: Point[], vehicle: VehicleType): Promise<RoadMatrix> {
     try {
-      const { base, profile } = endpoint(vehicle), block = Number(process.env.OSRM_MATRIX_BLOCK ?? 50);
+      const { base, profile } = endpoint(vehicle), block = Number(process.env.OSRM_MATRIX_BLOCK?.trim() || 50);
       if (!Number.isInteger(block) || block < 2 || block > 100) throw new Error();
       const meters = points.map(() => Array<number>(points.length)), seconds = points.map(() => Array<number>(points.length));
       const started = Date.now();

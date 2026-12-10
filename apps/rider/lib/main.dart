@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:tayarak_api/crash_reports.dart';
+import 'package:tayarak_api/splash.dart';
 import 'package:tayarak_api/tayarak_api.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_map/flutter_map.dart';
@@ -38,7 +39,11 @@ class RiderApp extends StatelessWidget {
       supportedLocales: supportedAppLocales,
       localizationsDelegates: GlobalMaterialLocalizations.delegates,
       theme: tayarakTheme(),
-      home: const ConnectedRider(),
+      home: TayarakSplash(
+        colors: SplashColors.rider,
+        tagline: tr('كل مشوار، في أمان'),
+        child: const ConnectedRider(),
+      ),
     ),
   );
 }

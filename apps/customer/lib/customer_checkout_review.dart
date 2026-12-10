@@ -252,7 +252,9 @@ class _CustomerCheckoutReviewState extends State<CustomerCheckoutReview> {
                                 size: 44,
                               ),
                               Text(
-                                tr('طلبك وصل للمحلات'),
+                                done.vendorCount == 1
+                                    ? tr('طلبك وصل للمحل')
+                                    : tr('طلبك وصل للمحلات'),
                                 style: TextStyle(
                                   fontSize: 24,
                                   fontWeight: FontWeight.bold,
@@ -265,9 +267,13 @@ class _CustomerCheckoutReviewState extends State<CustomerCheckoutReview> {
                                 }),
                               ),
                               Text(
-                                tr(
-                                  'المحلات هتبدأ تجهّز، وإحنا بندوّر على مندوب. طلب تجريبي من غير فلوس حقيقية.',
-                                ),
+                                done.vendorCount == 1
+                                    ? tr(
+                                        'المحل هيبدأ يجهّز، وإحنا بندوّر على مندوب. طلب تجريبي من غير فلوس حقيقية.',
+                                      )
+                                    : tr(
+                                        'المحلات هتبدأ تجهّز، وإحنا بندوّر على مندوب. طلب تجريبي من غير فلوس حقيقية.',
+                                      ),
                               ),
                             ],
                           ),

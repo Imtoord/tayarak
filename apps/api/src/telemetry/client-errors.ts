@@ -20,7 +20,7 @@ export function scrub(value: string): string {
     .replace(/-?\d{1,3}\.\d{4,}/g, '[coordinate]');
 }
 const apps = ['customer', 'rider'], platforms = ['android', 'ios', 'web', 'other'];
-const retentionDays = () => { const n = Number(process.env.CLIENT_ERROR_RETENTION_DAYS ?? 30); return Number.isInteger(n) && n >= 1 && n <= 365 ? n : 30; };
+const retentionDays = () => { const n = Number(process.env.CLIENT_ERROR_RETENTION_DAYS?.trim() || 30); return Number.isInteger(n) && n >= 1 && n <= 365 ? n : 30; };
 
 @Injectable()
 export class ClientErrors {

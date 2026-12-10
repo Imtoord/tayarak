@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { liveReturnReason, liveReturnState } from '../src/app/live-returns.mjs';
+import { liveReturnReason, liveReturnState } from '../src/app/live-return-rules.mjs';
 
 test('real-order return labels are Arabic and never invent a state', () => {
   assert.equal(liveReturnState('APPROVED'), 'اتوافق عليه • مستني المحل يستلم');

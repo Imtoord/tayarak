@@ -397,10 +397,14 @@ class DeliveryEntry extends StatefulWidget {
     this.historyOnly = false,
     this.refreshToken = 0,
     this.onReturned,
+    this.primary = false,
   }) : assert(historyOnly || orderId != null);
   final TayarakApi api;
   final String? orderId;
   final bool historyOnly;
+
+  /// The step's main action (the Rider at the customer's door): a filled button instead of an outlined one.
+  final bool primary;
   final int refreshToken;
   final Future<void> Function()? onReturned;
   @override
@@ -522,19 +526,29 @@ class _DeliveryEntryState extends State<DeliveryEntry> {
       ? const SizedBox.shrink()
       : Padding(
           padding: const EdgeInsets.symmetric(vertical: 8),
-          child: OutlinedButton.icon(
-            onPressed: opening ? null : open,
-            icon: Icon(
+          child: () {
+            final icon = Icon(
               widget.historyOnly ? Icons.history : Icons.fact_check_outlined,
-            ),
-            label: Text(
+            );
+            final label = Text(
               widget.historyOnly
                   ? tr('توصيلات سابقة')
                   : widget.api.identity?.role == 'RIDER'
                   ? tr('سلّم الطلب للعميل')
                   : tr('متابعة التسليم'),
-            ),
-          ),
+            );
+            return widget.primary
+                ? FilledButton.icon(
+                    onPressed: opening ? null : open,
+                    icon: icon,
+                    label: label,
+                  )
+                : OutlinedButton.icon(
+                    onPressed: opening ? null : open,
+                    icon: icon,
+                    label: label,
+                  );
+          }(),
         );
 }
 

@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:tayarak_api/push.dart';
 import 'package:tayarak_api/returns_screen.dart';
 import 'package:tayarak_api/session_store.dart';
+import 'package:tayarak_api/splash.dart';
 import 'package:tayarak_api/support_screen.dart';
 import 'package:tayarak_api/tayarak_api.dart';
 import 'package:tayarak_api/l10n.dart';
@@ -43,7 +44,11 @@ class TayarakCustomer extends StatelessWidget {
       supportedLocales: supportedAppLocales,
       localizationsDelegates: GlobalMaterialLocalizations.delegates,
       theme: tayarakTheme(),
-      home: const CustomerHome(),
+      home: TayarakSplash(
+        colors: SplashColors.customer,
+        tagline: tr('طلباتك، بكل عناية'),
+        child: const CustomerHome(),
+      ),
     ),
   );
 }

@@ -14,7 +14,7 @@ export class GraphHopperProvider implements RoadProvider {
       const profile = profiles[vehicle];
       const key = process.env.GRAPHHOPPER_API_KEY;
       if (process.env.ROUTES_PROVIDER !== 'graphhopper' || !key || !profile || !/^[a-zA-Z0-9_-]{1,100}$/.test(profile)) throw new Error();
-      const block = Number(process.env.GRAPHHOPPER_MATRIX_BLOCK ?? 25);
+      const block = Number(process.env.GRAPHHOPPER_MATRIX_BLOCK?.trim() || 25);
       if (!Number.isInteger(block) || block < 1 || block > 100) throw new Error();
       const meters = points.map(() => Array<number>(points.length));
       const seconds = points.map(() => Array<number>(points.length));
@@ -104,4 +104,20 @@ export async function roadPlan(routing: RoadRouting, stops: Stop[], vehicle: Veh
   }
   if (!best) throw new ServiceUnavailableException('No safe route meets precedence, capacity, readiness and deadlines');
   return best;
+}
+
+/**
+ * Times an assigned route again from the Rider's current position, keeping its stop order (the Rider is already
+ * following it). Without this a plan expires after the policy's routeMaxAgeSeconds and the road line and arrival
+ * times disappear from the Rider's and the customer's maps on any longer trip.
+ */
+export async function retimedPlan(routing: RoadRouting, plan: Plan, vehicle: VehicleType, start: Point, now = Date.now()): Promise<Plan> {
+  if (!plan.stops.length) throw new ServiceUnavailableException('No outstanding route stops');
+  const matrix = await routing.matrix([start, ...plan.stops], vehicle);
+  let elapsed = 0, meters = 0; const arrivals: Record<string, number> = {};
+  plan.stops.forEach((stop, i) => {
+    elapsed += matrix.seconds[i][i + 1]; meters += matrix.meters[i][i + 1];
+    arrivals[stop.key] = now + elapsed * 1000;
+  });
+  return { stops: plan.stops, meters, seconds: elapsed, arrivals, road: { provider: matrix.provider, profile: matrix.profile, isMock: matrix.isMock, obtainedAt: matrix.obtainedAt } };
 }

@@ -3,7 +3,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { usePortalTask } from './portal-task';
 import { Badge, Empty } from './ui';
 import { egp, type WebSession } from './web-session.mjs';
-import { liveReturnReason, liveReturnState, type LiveReturn } from './live-returns.mjs';
+import { liveReturnReason, liveReturnState, type LiveReturn } from './live-return-rules.mjs';
 
 /**
  * Returns after delivery on real orders (docs/production/LIVE_COD.md). Staff approve or refuse with a note; the shop

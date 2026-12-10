@@ -6,7 +6,7 @@ import { Mutations } from '../management/mutations';
 import { integer, object, text } from '../validation';
 import { checkedMoney } from '../commerce/cart';
 import { regionAdmin, riderSelf, Tx } from './controls';
-import { Plan, roadPlan, RoadRouting, Stop } from './routing';
+import { Plan, retimedPlan, roadPlan, RoadRouting, Stop } from './routing';
 import { emitDispatchNotices } from './dispatch-notices';
 import { emitOrderNotice } from '../commerce/order-notices';
 import { riderReservedCash, sandboxRiderGoodsPaid } from '../finance/rider-cash';
@@ -313,6 +313,26 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
     });
   }
   async tick(user: Principal, regionId: string) { await regionAdmin(this.db,user,regionId); await this.tickSystem(regionId); return { processed: true }; }
+  /**
+   * Keeps assigned routes current: a plan past half of routeMaxAgeSeconds is timed again from the Rider's fresh
+   * position, same stops in the same order. Only when the Rider's position is fresh, never on a frozen route, and
+   * only if nothing else changed the route meanwhile (version guard). The version is not raised, so open offers stay valid.
+   */
+  private async retimeRoutes(regionId?: string) {
+    const routes = await this.db.dispatchRoute.findMany({ where: { isFrozen: false, assignments: { some: { active: true } }, ...(regionId ? { rider: { regionId } } : {}) }, orderBy: { updatedAt: 'asc' }, take: 50, include: { rider: true } });
+    const now = Date.now();
+    for (const route of routes) {
+      const plan = route.plan as unknown as Plan, rider = route.rider;
+      if (!plan || !Array.isArray(plan.stops) || !plan.stops.length || !plan.road || !Number.isSafeInteger(plan.road.obtainedAt)) continue;
+      const policy = await this.db.vehiclePolicy.findUnique({ where: { regionId_vehicleType: { regionId: rider.regionId, vehicleType: rider.vehicleType } } });
+      if (!policy || Math.max(now - plan.road.obtainedAt, now - route.updatedAt.valueOf()) < policy.routeMaxAgeSeconds * 500) continue;
+      if (!rider.online || !rider.locationConsentAt || !rider.locationAt || rider.latitude === null || rider.longitude === null || now - rider.locationAt.valueOf() > policy.locationMaxAgeSeconds * 1000) continue;
+      try {
+        const fresh = await retimedPlan(this.routing, plan, rider.vehicleType, { lat: Number(rider.latitude), lng: Number(rider.longitude) });
+        await this.db.dispatchRoute.updateMany({ where: { id: route.id, version: route.version, isFrozen: false }, data: { plan: JSON.parse(JSON.stringify(fresh)) } });
+      } catch (error) { this.logger.debug({ event: 'dispatch.retime.skipped', routeId: route.id, ...errorSummary(error) }); } // stays STALE; retried next round
+    }
+  }
   private async tickSystem(regionId?: string, patient = false) {
     if (this.ticking) return; this.ticking = true;
     try {
@@ -326,6 +346,7 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
         const changed = await tx.dispatchOffer.updateMany({ where: { jobId: job.id, state: 'OFFERED', expiresAt: { lte: new Date() } }, data: { state: 'EXPIRED' } });
         if (changed.count) await event(tx,job.id,'ADMIN_OFFER_EXPIRED',null,{ count: changed.count });
       });
+      try { await this.retimeRoutes(regionId); } catch (error) { this.logger.warn({ event: 'dispatch.retime.failed', ...errorSummary(error) }); }
       await this.db.rider.updateMany({ where: { ...(regionId ? { regionId } : {}), locationAt: { lt: new Date(Date.now()-86400000) } }, data: { latitude: null, longitude: null, locationAt: null, online: false, operationVersion: { increment: 1 } } });
       await this.db.deliveryQuote.deleteMany({ where: { ...(regionId ? { regionId } : {}), expiresAt: { lt: new Date(Date.now()-86400000) }, order: null } });
     } finally { this.ticking = false; }

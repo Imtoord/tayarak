@@ -58,6 +58,15 @@ class _ConnectedRiderState extends State<ConnectedRider>
   RouteSnapshot? route;
   CustodyCapabilities? custody;
   bool busy = false, foreground = true, panMap = false;
+
+  /// The 15-second refresh while it runs. It never disables the Rider's buttons (a tap on "accept" during it was
+  /// once ignored); a tap made meanwhile waits for it, then runs.
+  Future<void>? background;
+
+  /// Rebuilds the street layer once after a new route appears: a layer built in the same moment as the accepted
+  /// offer could stay without streets until the map was rebuilt (seen on the emulator; its tiles are cached).
+  int basemapEpoch = 0;
+  final mapTimers = <Timer>[];
   int tab = 0;
   String? error, routeProblem;
   DateTime? lastRead;
@@ -111,10 +120,11 @@ class _ConnectedRiderState extends State<ConnectedRider>
       }
       setState(() {});
       if (!busy &&
+          background == null &&
           (lastRead == null ||
               DateTime.now().difference(lastRead!).inSeconds >=
                   (error == null ? 15 : 60))) {
-        perform(read);
+        refreshQuietly();
       }
     });
   }
@@ -128,6 +138,9 @@ class _ConnectedRiderState extends State<ConnectedRider>
   void dispose() {
     unawaited(device.stop());
     timer?.cancel();
+    for (final pending in mapTimers) {
+      pending.cancel();
+    }
     clearPrivate(sessionChanged: true);
     WidgetsBinding.instance.removeObserver(this);
     map.dispose();
@@ -146,6 +159,8 @@ class _ConnectedRiderState extends State<ConnectedRider>
       error = null;
     });
     try {
+      final waiting = background;
+      if (waiting != null) await waiting;
       await action();
     } on ApiException catch (e) {
       if (mounted) {
@@ -176,9 +191,61 @@ class _ConnectedRiderState extends State<ConnectedRider>
     }
   }
 
+  Future<void> refreshQuietly() {
+    final running = background;
+    if (busy || running != null) return running ?? Future.value();
+    final run = () async {
+      try {
+        await read();
+        if (mounted && error != null) setState(() => error = null);
+      } on ApiException catch (e) {
+        if (mounted) {
+          setState(() {
+            error = e.message;
+            if ([401, 403, 404, 503].contains(e.status)) {
+              clearPrivate(
+                sessionChanged: readerRevision != null && !currentReader,
+              );
+            }
+          });
+        }
+      } catch (_) {
+        if (mounted) {
+          setState(() {
+            error = tr('تعذّر تحديث الرحلة. البيانات الظاهرة ممكن تكون قديمة.');
+          });
+        }
+      } finally {
+        lastRead = DateTime.now();
+        background = null;
+      }
+    }();
+    background = run;
+    return run;
+  }
+
+  /// Moves the map only when the Rider has left what it shows, keeping the zoom the Rider chose.
+  void followRider(Coordinate? at) {
+    if (at == null || panMap) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      try {
+        final camera = map.camera;
+        if (camera.nonRotatedSize == MapCamera.kImpossibleSize) return;
+        if (!camera.visibleBounds.contains(point(at))) {
+          map.move(point(at), camera.zoom);
+        }
+      } catch (_) {
+        // The map is not on screen yet.
+      }
+    });
+  }
+
   Future<void> read() async {
     // Dispatch forgets a Rider whose position is older than a few minutes.
+    // Local demo video: an outside script drives the synthetic position, so this build does not send its own.
     if (widget.simulatePosition &&
+        !const bool.fromEnvironment('DEMO_EXTERNAL_POSITION') &&
         rider?.online == true &&
         currentReader &&
         (positionSent == null ||
@@ -220,7 +287,12 @@ class _ConnectedRiderState extends State<ConnectedRider>
       throw ApiException(401, tr('جلسة المندوب اتغيّرت. حدّث الرحلة من جديد.'));
     }
     if (mounted) {
-      final moved = current != null && route != null && current.id != route!.id;
+      // A new route, or the first one: fit the map to it once it is laid out (again a moment later, because a map
+      // built in the same frame as the accepted offer could stay without tiles until its camera moved).
+      final moved =
+          current != null &&
+          current.stops.isNotEmpty &&
+          (route == null || current.id != route!.id);
       final done = route?.stops.firstOrNull;
       if (done != null &&
           current != null &&
@@ -236,10 +308,24 @@ class _ConnectedRiderState extends State<ConnectedRider>
         routeProblem = routeError?.message;
         custody = available;
       });
-      if (moved && current.stops.isNotEmpty) {
+      followRider(current?.location);
+      if (moved) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (mounted && mapKey.currentContext != null && currentReader) fit();
         });
+        mapTimers
+          ..add(
+            Timer(const Duration(milliseconds: 600), () {
+              if (mounted && mapKey.currentContext != null && currentReader) {
+                fit();
+              }
+            }),
+          )
+          ..add(
+            Timer(const Duration(milliseconds: 1500), () {
+              if (mounted) setState(() => basemapEpoch++);
+            }),
+          );
       }
     }
   }
@@ -255,11 +341,15 @@ class _ConnectedRiderState extends State<ConnectedRider>
     if (route!.location != null) {
       points.add(point(route!.location!));
     }
-    if (points.isNotEmpty) {
+    // One distinct point has no area to fit (the zoom would be infinite): centre on it instead.
+    if (points.toSet().length == 1) {
+      map.move(points.first, 16);
+    } else if (points.isNotEmpty) {
       map.fitCamera(
         CameraFit.bounds(
           bounds: LatLngBounds.fromPoints(points),
           padding: const EdgeInsets.all(45),
+          maxZoom: 17,
         ),
       );
     }
@@ -624,7 +714,7 @@ class _ConnectedRiderState extends State<ConnectedRider>
   );
 
   /// In the demo the Rider "stands" at the last stop they finished.
-  Coordinate position = Coordinate(27, 31);
+  Coordinate position = Coordinate(demoOrigin[0], demoOrigin[1]);
   DateTime? positionSent;
   Future<void> sendPosition() async {
     await api.sendPosition(position);
@@ -993,6 +1083,7 @@ class _ConnectedRiderState extends State<ConnectedRider>
                   orderId: next.orderId,
                   refreshToken: lastRead?.microsecondsSinceEpoch ?? 0,
                   onReturned: () => perform(read),
+                  primary: true,
                 ),
               if (pickup) ...[
                 OutlinedButton.icon(
@@ -1010,8 +1101,9 @@ class _ConnectedRiderState extends State<ConnectedRider>
                 ),
                 const SizedBox(height: 8),
               ],
-              if (custody?.historyEnabled == true)
-                custodyButton(pickup ? next.id : null),
+              // Collecting from the shop belongs to a pickup stop; at the customer's door it only distracted.
+              if (pickup && custody?.historyEnabled == true)
+                custodyButton(next.id),
             ],
           ),
         ),
@@ -1065,7 +1157,11 @@ class _ConnectedRiderState extends State<ConnectedRider>
                   color: Color(0xFFF0EEE5),
                   child: SizedBox.expand(),
                 ),
-                ...basemap(),
+                for (final (index, layer) in basemap().indexed)
+                  KeyedSubtree(
+                    key: ValueKey('basemap-$basemapEpoch-$index'),
+                    child: layer,
+                  ),
                 if (route!.geometry.isNotEmpty)
                   PolylineLayer(
                     polylines: [
@@ -1104,21 +1200,33 @@ class _ConnectedRiderState extends State<ConnectedRider>
                           ),
                         ),
                       ),
-                    if (route!.location != null)
-                      Marker(
-                        point: point(route!.location!),
-                        width: 44,
-                        height: 44,
-                        child: const CircleAvatar(
-                          backgroundColor: Color(0xFFE60012),
-                          child: Icon(
-                            Icons.delivery_dining,
-                            color: Colors.white,
-                          ),
-                        ),
-                      ),
                   ],
                 ),
+                // The Rider glides to each new reading (about every 15 s) instead of jumping.
+                if (route!.location != null)
+                  TweenAnimationBuilder<LatLng>(
+                    tween: _LatLngTween(point(route!.location!)),
+                    duration:
+                        MediaQuery.maybeDisableAnimationsOf(context) ?? false
+                        ? Duration.zero
+                        : const Duration(seconds: 12),
+                    builder: (context, at, _) => MarkerLayer(
+                      markers: [
+                        Marker(
+                          point: at,
+                          width: 44,
+                          height: 44,
+                          child: const CircleAvatar(
+                            backgroundColor: Color(0xFFE60012),
+                            child: Icon(
+                              Icons.delivery_dining,
+                              color: Colors.white,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
                 if (!basemapEnabled)
                   Positioned(
                     left: 8,
@@ -1247,5 +1355,14 @@ class _ConnectedRiderState extends State<ConnectedRider>
           ),
     icon: const Icon(Icons.fact_check_outlined),
     label: Text(tr('استلام البضاعة من المحل')),
+  );
+}
+
+class _LatLngTween extends Tween<LatLng> {
+  _LatLngTween(LatLng at) : super(begin: at, end: at);
+  @override
+  LatLng lerp(double t) => LatLng(
+    begin!.latitude + (end!.latitude - begin!.latitude) * t,
+    begin!.longitude + (end!.longitude - begin!.longitude) * t,
   );
 }

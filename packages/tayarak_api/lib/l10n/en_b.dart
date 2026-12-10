@@ -211,6 +211,7 @@ const enB = <String, String>{
   'تمام': 'OK',
   'بيانات الطلب غير صالحة من الخدمة.': 'Invalid order data from the service.',
   'دفعت للمحل': 'Paid the shop',
+  'دفعك للمحل اتسجل. لو فيه غلط اسحب التسجيل وسجّل من جديد.': 'Your payment to the shop is recorded. If it is wrong, withdraw it and record it again.',
   'المحل رجّعلك': 'The shop refunded you',
   'حصّلت البضاعة': 'Collected goods',
   'حصّلت التوصيل': 'Collected delivery',

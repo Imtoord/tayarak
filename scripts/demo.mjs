@@ -17,8 +17,8 @@ const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '
 export function demoOptions(args) {
   const scenario = args.filter(arg => arg !== '--skip-build');
   if (args.length - scenario.length > 1 || scenario.includes('--pickup-scenario')) throw new Error('Unsupported demo option');
-  const { vendors, vehicle } = ownedScenarioOptions(['--delivery-scenario', ...scenario]);
-  return { vendors, vehicle, build: scenario.length === args.length };
+  const { vendors, vehicle, freeRider } = ownedScenarioOptions(['--delivery-scenario', ...scenario]);
+  return { vendors, vehicle, freeRider, build: scenario.length === args.length };
 }
 /** Serves one finished web build. Nothing outside that folder can be read. */
 export function staticServer(directory) {
@@ -63,7 +63,7 @@ async function main() {
   };
   try {
     console.log('• Starting the synthetic API');
-    start(['apps/api/scripts/owned-finance-lab.mjs', '--delivery-scenario', `--vendors=${options.vendors}`, `--vehicle=${options.vehicle}`], { ALLOW_SYNTHETIC_FINANCE_LAB: 'true', FINANCE_LAB_PORT: String(ports.api) });
+    start(['apps/api/scripts/owned-finance-lab.mjs', '--delivery-scenario', `--vendors=${options.vendors}`, `--vehicle=${options.vehicle}`, ...(options.freeRider ? ['--free-rider'] : [])], { ALLOW_SYNTHETIC_FINANCE_LAB: 'true', FINANCE_LAB_PORT: String(ports.api) });
     const ready = async url => { for (let i = 0; i < 180 && !stopping; i++) { if (await fetch(url, { signal: AbortSignal.timeout(2000) }).then(() => true, () => false)) return; await new Promise(done => setTimeout(done, 500)); } throw new Error(`${url} did not start`); };
     await ready(`${origin}/api/health`);
     while (!existsSync(marker) && !stopping) await new Promise(done => setTimeout(done, 200));

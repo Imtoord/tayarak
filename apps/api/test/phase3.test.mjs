@@ -205,6 +205,26 @@ describe('Phase 3 road quotes and hybrid multi-master dispatch (mock routing, re
       assert.equal((await api(admin,`/admin/riders/${assigned.id}/route`)).body.route.riderLocation,null);
     }finally{directions.provider=original;if(flag===undefined)delete process.env.ROUTE_GEOMETRY_ENABLED;else process.env.ROUTE_GEOMETRY_ENABLED=flag;}
   });
+  it('times an aging route again from the fresh position, same stops in the same order, and leaves a stale position alone',async()=>{
+    const assigned=await rider(), o=await order(4);assert.equal((await accept(assigned,await match(o))).status,201);
+    const route=await db.dispatchRoute.findUniqueOrThrow({where:{riderId:assigned.id}}),old=Date.now()-100000;
+    const aged={...route.plan,road:{...route.plan.road,obtainedAt:old}};
+    // Older than half of routeMaxAgeSeconds (120 s) but the Rider's position is stale: nothing changes.
+    await db.$executeRaw`UPDATE "DispatchRoute" SET plan=${JSON.stringify(aged)}::jsonb, "updatedAt"=now()-interval '100 seconds' WHERE id=${route.id}`;
+    await db.rider.update({where:{id:assigned.id},data:{locationAt:new Date(Date.now()-120000)}});
+    assert.equal((await api(admin,`/admin/dispatch/tick/${region.id}`,'POST',{})).status,201);
+    assert.equal((await db.dispatchRoute.findUniqueOrThrow({where:{riderId:assigned.id}})).plan.road.obtainedAt,old);
+    // Fresh position: the plan is timed again from there, same stops and order, and the version is unchanged.
+    await db.rider.update({where:{id:assigned.id},data:{locationAt:new Date()}});
+    assert.equal((await api(admin,`/admin/dispatch/tick/${region.id}`,'POST',{})).status,201);
+    const after=await db.dispatchRoute.findUniqueOrThrow({where:{riderId:assigned.id}});
+    assert.ok(after.plan.road.obtainedAt>Date.now()-15000);assert.equal(after.version,route.version);
+    assert.deepEqual(after.plan.stops.map(s=>s.key),route.plan.stops.map(s=>s.key));
+    assert.ok(after.plan.stops.every(s=>after.plan.arrivals[s.key]>Date.now()-15000));
+    // A fresh plan is left alone (no provider call each round).
+    const keep=after.plan.road.obtainedAt;assert.equal((await api(admin,`/admin/dispatch/tick/${region.id}`,'POST',{})).status,201);
+    assert.equal((await db.dispatchRoute.findUniqueOrThrow({where:{riderId:assigned.id}})).plan.road.obtainedAt,keep);
+  });
   it('rechecks cancellation and grant revocation after an in-flight directions call',async()=>{
     const assigned=await rider(), o=await order();assert.equal((await accept(assigned,await match(o))).status,201);
     const directions=app.get(DirectionsRouting), original=directions.provider, flag=process.env.ROUTE_GEOMETRY_ENABLED;

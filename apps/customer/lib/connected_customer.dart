@@ -124,6 +124,34 @@ Future<void> openNotifications(BuildContext context, TayarakApi api) =>
 mixin ApiWork<T extends StatefulWidget> on State<T> {
   bool busy = false;
   String? error;
+  Timer? _liveTimer;
+  AppLifecycleListener? _lifecycle;
+
+  /// Reads [refresh] again every [every] while this page is the one on screen, and when the app comes back to
+  /// the front, so an order's progress shows without pulling to refresh. [refresh] must be quiet (no spinner).
+  void keepFresh(
+    Future<void> Function() refresh, {
+    Duration every = const Duration(seconds: 15),
+  }) {
+    bool showing() =>
+        mounted && !busy && (ModalRoute.of(context)?.isCurrent ?? true);
+    _liveTimer = Timer.periodic(every, (_) {
+      if (showing()) refresh();
+    });
+    _lifecycle = AppLifecycleListener(
+      onResume: () {
+        if (showing()) refresh();
+      },
+    );
+  }
+
+  @override
+  void dispose() {
+    _liveTimer?.cancel();
+    _lifecycle?.dispose();
+    super.dispose();
+  }
+
   Future<void> work(Future<void> Function() action) async {
     if (!mounted || busy) {
       return;
@@ -1320,6 +1348,26 @@ class _CustomerOrdersState extends State<CustomerOrders> with ApiWork {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) => load());
+    keepFresh(quietRefresh);
+  }
+
+  /// Newest page again, in place: shown orders get their new status, new ones come on top, older pages stay.
+  Future<void> quietRefresh() async {
+    try {
+      final page = await widget.api.orders();
+      if (!mounted || busy) return;
+      final fresh = {for (final order in page.items) order.id: order};
+      setState(() {
+        final shown = orders.map((order) => fresh[order.id] ?? order).toList();
+        final known = shown.map((order) => order.id).toSet();
+        orders = [
+          ...page.items.where((order) => !known.contains(order.id)),
+          ...shown,
+        ];
+      });
+    } catch (_) {
+      // A quiet refresh never replaces the page with an error; the next one or a manual refresh tries again.
+    }
   }
 
   Future<void> load([bool next = false]) => work(() async {
@@ -1566,6 +1614,29 @@ class _CustomerOrderDetailState extends State<CustomerOrderDetail>
       }
     });
     WidgetsBinding.instance.addPostFrameCallback((_) => load());
+    keepFresh(quietRefresh);
+  }
+
+  /// The same read as [load] without the spinner or the empty page. A refused read (signed out, no longer this
+  /// customer's order) still clears the private view at once.
+  Future<void> quietRefresh() async {
+    if (!currentPage || order == null) return;
+    final epoch = ++readEpoch;
+    try {
+      final result = await widget.api.order(pageOrder);
+      if (!mounted || !currentPage || epoch != readEpoch || busy) return;
+      final changed =
+          result['version'] != order?['version'] ||
+          result['status'] != order?['status'];
+      setState(() {
+        order = result;
+        if (changed) deliveryRefresh++;
+      });
+    } on ApiException catch (e) {
+      if (mounted && const [401, 403, 404].contains(e.status)) {
+        setState(clearPrivate);
+      }
+    } catch (_) {}
   }
 
   Future<void> load() => work(() async {

@@ -26,7 +26,7 @@ The customer follows the Rider carrying their order on the order screen ("تاب
 
 ## Transport: polling, not realtime
 
-- **Interval:** the app polls every `pollAfterSeconds`, which the server sets to 15 s. The app never polls faster than every 10 s or slower than every 60 s.
+- **Interval:** the app polls every `pollAfterSeconds`, which the server sets to 10 s (6 a minute, under the 30-a-minute limit). The app never polls faster than every 10 s or slower than every 60 s. Between two readings the Rider's marker glides to the newest position (straight, over most of the interval; it jumps with the system's reduced-motion setting), and the map keeps its camera: it fits the points once and moves only if the Rider leaves the view.
 - **Why polling:** the Rider only sends a position every 30 s or 25 m. A socket would not make the map any fresher, and it would add a connection to authorize again on every reconnect.
 - **When polling stops:**
   - the order ends;

@@ -226,7 +226,8 @@ services:
       <<: *api-environment
       DISPATCH_WORKER_ENABLED: "true"
     volumes: *secret-files
-    networks: [db]
+    # web: push notices go out to FCM; db is internal and has no route to the internet.
+    networks: [db, web]
     depends_on:
       db-grants: { condition: service_completed_successfully }
     logging: *logging

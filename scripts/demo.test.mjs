@@ -8,7 +8,8 @@ import { demoOptions, ports, staticServer } from './demo.mjs';
 
 it('accepts only the lab scenarios and its own skip-build flag', () => {
   assert.equal(demoOptions([]).build, true); assert.equal(demoOptions(['--skip-build']).build, false);
-  assert.deepEqual(demoOptions(['--vendors=30', '--vehicle=TUKTUK']), { vendors: 30, vehicle: 'TUKTUK', build: true });
+  assert.deepEqual(demoOptions(['--vendors=30', '--vehicle=TUKTUK']), { vendors: 30, vehicle: 'TUKTUK', freeRider: false, build: true });
+  assert.equal(demoOptions(['--free-rider', '--skip-build']).freeRider, true);
   for (const args of [['--vendors=2'], ['--vehicle=PLANE'], ['--host=0.0.0.0'], ['--skip-build', '--skip-build'], ['--pickup-scenario'], ['production']]) assert.throws(() => demoOptions(args), undefined, args.join(' '));
   assert.equal(new Set(Object.values(ports)).size, 4);
 });

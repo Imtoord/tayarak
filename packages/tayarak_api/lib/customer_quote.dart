@@ -69,18 +69,32 @@ class SandboxQuoteCapabilities {
   late final List<QuoteVehicle> online;
 }
 
+/// Base of every synthetic demo point: `--dart-define=DEMO_MAP_ORIGIN=lat,lng` (local demo video only), else 27,31.
+final List<double> demoOrigin = () {
+  final parts = const String.fromEnvironment(
+    'DEMO_MAP_ORIGIN',
+    defaultValue: '27,31',
+  ).split(',').map(double.tryParse).toList();
+  return parts.length == 2 && parts.every((n) => n != null && n.isFinite)
+      ? [parts[0]!, parts[1]!]
+      : [27.0, 31.0];
+}();
+
 // Points on the demo map. No GPS or real service coverage.
 enum SyntheticQuoteDestination implements DeliveryPlace {
-  first(27.008, 31.008),
-  second(27.01, 31.01);
+  first(.008, .008),
+  second(.01, .01);
 
-  const SyntheticQuoteDestination(this.latitude, this.longitude);
+  const SyntheticQuoteDestination(this._dLat, this._dLng);
+  final double _dLat, _dLng;
   String get label => switch (this) {
     SyntheticQuoteDestination.first => tr('نقطة تجريبية أ'),
     SyntheticQuoteDestination.second => tr('نقطة تجريبية ب'),
   };
   @override
-  final double latitude, longitude;
+  double get latitude => ((demoOrigin[0] + _dLat) * 1e6).roundToDouble() / 1e6;
+  @override
+  double get longitude => ((demoOrigin[1] + _dLng) * 1e6).roundToDouble() / 1e6;
   @override
   String get text => tr('{label} • عنوان مصطنع للتجربة فقط', {'label': label});
 }

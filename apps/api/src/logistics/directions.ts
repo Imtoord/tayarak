@@ -47,7 +47,7 @@ export class GraphHopperDirections implements DirectionsProvider {
       const profile = (JSON.parse(process.env.GRAPHHOPPER_VERIFIED_PROFILES ?? '{}') as Record<string, string>)[vehicle];
       const secret = process.env.GRAPHHOPPER_API_KEY;
       if (process.env.ROUTE_GEOMETRY_ENABLED !== 'true' || process.env.ROUTES_PROVIDER !== 'graphhopper' || !secret || !profile || !/^[a-zA-Z0-9_-]{1,100}$/.test(profile)) throw unavailable();
-      const block = Number(process.env.GRAPHHOPPER_ROUTE_BLOCK ?? 25);
+      const block = Number(process.env.GRAPHHOPPER_ROUTE_BLOCK?.trim() || 25);
       if (!Number.isInteger(block) || block < 2 || block > 100 || points.length < 2 || points.some(p => !pair([p.lng, p.lat]))) throw unavailable();
       const started = Date.now();
       const combined: RoadGeometry = { coordinates: [], snappedWaypoints: [], meters: 0, seconds: 0, provider: 'graphhopper-routing', profile, obtainedAt: started, isMock: false };
