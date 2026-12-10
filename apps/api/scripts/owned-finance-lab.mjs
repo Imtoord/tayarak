@@ -15,7 +15,7 @@ import { clientOrigins } from '../dist/client-origins.js';
 import { financeLabTarget, openOwnedFinanceSchema } from './owned-finance-schema.mjs';
 import { ownedScenarioOptions } from './owned-scenario-options.mjs';
 
-const {pickupScenario,deliveryScenario,vendors:scenarioVendorCount,vehicle:scenarioVehicle}=ownedScenarioOptions(process.argv.slice(2));
+const {pickupScenario,deliveryScenario,vendors:scenarioVendorCount,vehicle:scenarioVehicle,freeRider}=ownedScenarioOptions(process.argv.slice(2));
 const options = { allow: process.env.ALLOW_SYNTHETIC_FINANCE_LAB === 'true', developmentUrl: process.env.DATABASE_URL, testUrl: process.env.TEST_DATABASE_URL };
 financeLabTarget(options); // No filesystem/database side effect before explicit gates.
 const port = Number(process.env.FINANCE_LAB_PORT ?? 3003);
@@ -139,9 +139,10 @@ try {
   for (const p of products) cart = await api(customer, `/cart/items/${p.id}`, 'PUT', { qty: 1, expectedVersion: cart.version });
   const destination = { destinationText: 'نقطة تجريبية أ • عنوان مصطنع للتجربة فقط', destinationLat: at(.008, 0).lat, destinationLng: at(0, .008).lng };
   setupStage='quote';
-  const quote = await api(customer, '/customer/sandbox-journey/quotes', 'POST', { cartVersion: cart.version, vehicleType: scenarioVehicle, ...destination, locationConsent: true });
-  let order;
-  if(deliveryScenario){
+  const quote = freeRider ? null : await api(customer, '/customer/sandbox-journey/quotes', 'POST', { cartVersion: cart.version, vehicleType: scenarioVehicle, ...destination, locationConsent: true });
+  let order=null;
+  if(freeRider){}
+  else if(deliveryScenario){
     setupStage='checkout-review';
     const review=await api(customer,`/customer/sandbox-journey/checkout-review?quoteId=${quote.id}`);
     setupStage='checkout';
@@ -156,7 +157,13 @@ try {
     const rider=await actor('مندوب الاستلام المصطنع','RIDER','rider');
     const profile=await api(admin,'/admin/riders','PUT',{userId:rider.id,regionId:region.id,vehicleType:scenarioVehicle,status:'ACTIVE',capacityWeightGrams:10000,capacityVolumeCm3:10000,cargoClasses:['GENERAL'],maxOrdersOverride:null,cashLimitPiasters:100000,expectedVersion:0,reason:'Synthetic owned pickup scenario'});
     const links=[];
-    for(const vendor of order.vendorOrders){
+    if(freeRider){
+      // Online at the synthetic origin with no trip: the first order placed from the app is the only one offered.
+      await api(rider,'/rider/availability','POST',{online:true,locationConsent:true});
+      await api(rider,'/rider/location','POST',{latitude:at(0,0).lat,longitude:at(0,0).lng});
+      process.env.FINANCE_SANDBOX_MOCK_PROVIDER_ENABLED='true';process.env.FINANCE_SANDBOX_MOCK_HMAC_KEY=randomBytes(32).toString('hex');
+    }
+    for(const vendor of freeRider?[]:order.vendorOrders){
       if(deliveryScenario){const link=order.fundingConsents.find(value=>value.vendorOrderId===vendor.id);if(!link)throw new Error('Full delivery checkout consent coverage required');links.push(link);}
       else{
       const arrangement=await api(customer,`/vendor-orders/${vendor.id}/funding-arrangement`);
@@ -168,6 +175,7 @@ try {
         const prepared=await api(merchant,`/vendor-orders/${vendor.id}/status`,'PATCH',{status,expectedVersion:version,reason:'Synthetic owned pickup preparation'});version=prepared.version;
       }
     }
+    if(!freeRider){
     setupStage='dispatch';
     await api(rider,'/rider/availability','POST',{online:true,locationConsent:true});
     await api(rider,'/rider/location','POST',{latitude:at(0,0).lat,longitude:at(0,0).lng}); // fictional fixture, never device GPS
@@ -189,10 +197,11 @@ try {
       // The full demo keeps its simulated payment company, so that new orders can be finished from the screens.
       if(!deliveryScenario){process.env.FINANCE_SANDBOX_MOCK_PROVIDER_ENABLED='false';process.env.FINANCE_SANDBOX_MOCK_HMAC_KEY='';}
     }
+    }
   }
   cart = await api(customer, '/cart');
   for (const p of products) cart = await api(customer, `/cart/items/${p.id}`, 'PUT', { qty: 1, expectedVersion: cart.version });
-  await writeFile(file, JSON.stringify({ runId, schema: lab.schema, regionId: region.id, orderId: order.id, apiOrigin: `http://127.0.0.1:${port}`, mode: 'SYNTHETIC_OWNED_FINANCE_SCHEMA_ONLY', providerSending: false, pickupScenario, deliveryScenario, scenarioVendorCount, scenarioVehicle, credentials }, null, 2), { mode: 0o600 });
+  await writeFile(file, JSON.stringify({ runId, schema: lab.schema, regionId: region.id, orderId: order?.id ?? null, apiOrigin: `http://127.0.0.1:${port}`, mode: 'SYNTHETIC_OWNED_FINANCE_SCHEMA_ONLY', providerSending: false, pickupScenario, deliveryScenario, scenarioVendorCount, scenarioVehicle, credentials }, null, 2), { mode: 0o600 });
   if (deliveryScenario) app.get(DispatchService).startWorker();
   ready = true;
   console.log(`OWNED SYNTHETIC FINANCE LAB ready on loopback port ${port}; fixture logins in .local/owned-finance-lab.json. ${deliveryScenario?'Explicit synthetic delivery scenario; authenticated independent custody/delivery still require consent.':pickupScenario?'Synthetic canonically funded ready branches and original accepted Rider; no handover seeded.':'Consent/unverified claims only.'} Bank proof, sending and real money disabled. Stop removes only this nonce-owned schema.`);
