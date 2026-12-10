@@ -22,6 +22,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import 'device_position.dart';
 import 'legal_links.dart';
+import 'rider_anything.dart';
 import 'map_tiles.dart';
 import 'main.dart' show RiderDemo;
 
@@ -509,6 +510,7 @@ class _ConnectedRiderState extends State<ConnectedRider>
         tone: Tone.warning,
       ),
     summary(),
+    RiderAnythingTile(api: api),
     RiderRatingTile(api: api),
     ?resumeSharing(),
     if (rider?.offers.isNotEmpty == true) ...[
