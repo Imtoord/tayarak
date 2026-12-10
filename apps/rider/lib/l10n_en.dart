@@ -2,6 +2,7 @@
 // Keys are the exact Arabic strings passed to tr(); values keep the same {placeholders}.
 const riderEnglish = <String, String>{
   'طيارك • المندوب': "Tayarak • Rider",
+  'كل مشوار، في أمان': "Every trip, safely",
   // connected_rider.dart
   'تعذّر تحديث الرحلة. البيانات الظاهرة ممكن تكون قديمة.':
       "Couldn't update the trip. What you see may be out of date.",
