@@ -27,6 +27,7 @@ Engineers must not fill these in. D1–D10 come from PRODUCTION_ROADMAP.md, and 
 | D14 | Product substitutions: may a replacement cost more than the original, and up to how much without asking the customer again | Owner | Price-changing substitutions | to be added with the substitutions slice |
 | D15 | Scheduled orders: slot length, how far ahead, capacity per slot, whether stock is held until the slot | Owner | Scheduled orders | to be added with the scheduled-orders slice |
 | D16 | Electronic tax invoicing (ETA) integration, if required for the business | Owner + accountant | Anything called an "invoice". The portal shows receipts only. | — |
+| D17 | "Order anything" (اطلب أي حاجة): the most a Rider may spend on one request; whether the shop must be pinned or a fixed distance is priced; who carries goods a customer refuses after the Rider bought them; how long receipt photos are kept; the final list of forbidden goods | Owner + accountant + counsel | The service in any region (`ANYTHING_ORDERS_REGIONS` empty) | `ANYTHING_*`, ANYTHING_ORDERS.md |
 
 ## Made
 
@@ -64,5 +65,6 @@ These are recommendations only. Nothing here is decided until the owner writes i
 | D14 | Every price increase asks the customer (as built). |
 | D15 | 30-minute slots, up to 2 days ahead, no stock held; open after the pilot. |
 | D16 | Receipts only; the accountant says whether e-invoicing is required. |
+| D17 | Spending limit 1,000 EGP per request for the pilot; shop pin required (leave `ANYTHING_UNPINNED_ROUTE_METERS` unset); a refused purchase is paid back to the Rider by the platform after support review, and the customer's account is paused; receipt photos kept 90 days like other receipts (D7); the built word list plus pharmacy goods. |
 | Variants | Sizes and add-ons only for restaurants, priced per option, decided per shop; until decided, each size is its own product. |
 

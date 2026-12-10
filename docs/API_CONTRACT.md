@@ -144,3 +144,28 @@ D3k adds default-off owned original-Rider GET/POST `/api/rider/vendor-orders/:id
 
 
 D3l adds no-store/default-off GET `/api/vendor-orders/:id/sandbox-custody` for an active Merchant with the exact current branch grant, using the existing nonce-owned history flag. Minimal historical chain/current publication/privacy fences; fixed Rider-only history/ACK routes unchanged. No POST/action/money/provider/schema change. [Scope/colleague versus original actor/rollback/tests](SANDBOX_MERCHANT_CUSTODY_HISTORY.md).
+
+## Order anything (اطلب أي حاجة)
+
+Off unless the region is in `ANYTHING_ORDERS_REGIONS` (503 otherwise). Every write needs `Idempotency-Key`. Money is whole piasters. Rules: [production/ANYTHING_ORDERS.md](production/ANYTHING_ORDERS.md).
+
+| Method and path | Who | What |
+|---|---|---|
+| `GET /api/anything/regions/:id/status` | signed in | `available`, `paused`, `pinRequired`, `maxGoodsPiasters`, priced `vehicles` |
+| `POST /api/anything/quotes` | customer | `regionId`, `items[{text, qty}]` (1–30), `storeName?`, `storeLat?`/`storeLng?`, `notes?`, destination, `vehicleType`, `maxGoodsPiasters`, `locationConsent: true` → a QUOTED request with the fixed fee. 422 names forbidden goods. |
+| `POST /api/anything/orders/:id/confirm` | customer | `expectedVersion`, `restrictedConsent: true` → OPEN |
+| `GET /api/anything/orders`, `GET /api/anything/orders/:id` | customer (own), Rider (held, or OPEN of its region and vehicle), regional staff | The request; staff also get its history |
+| `GET /api/anything/orders/:id/receipt-image` | customer, holding Rider, regional staff | The receipt JPEG |
+| `POST /api/anything/orders/:id/cancel` | customer (until purchase; after it a support request), regional staff | `reason` |
+| `POST /api/anything/orders/:id/budget` | customer | `approve` on the Rider's request to spend more |
+| `POST /api/anything/orders/:id/receipt` | customer | `answer` CONFIRMED or DISPUTED (with `note`) after delivery |
+| `POST /api/anything/orders/:id/assign` | region admin | `riderId`, `reason`, `expectedVersion` on an OPEN request |
+| `GET /api/anything/rider/board` | Rider | `reason` (CLOSED, OFFLINE or null), `mine`, `open` (nearest first) |
+| `POST /api/anything/rider/orders/:id/accept` | Rider | `expectedVersion`; first wins |
+| `POST /api/anything/rider/orders/:id/release` | Rider | `reason`; back to OPEN before buying |
+| `POST /api/anything/rider/orders/:id/budget-request` | Rider | `amountPiasters` above the limit, `note?` |
+| `POST /api/anything/rider/orders/:id/receipt-image` | Rider | Raw `image/jpeg` body, cleaned of EXIF/GPS → `imageId` |
+| `POST /api/anything/rider/orders/:id/purchase` | Rider | `receiptPiasters` (≤ limit), `imageId`, `unavailableItems[]` → `ANYTHING_GOODS_PURCHASE` |
+| `POST /api/anything/rider/orders/:id/delivery` | Rider | `goodsPiasters` = receipt, `feePiasters` = fee → collection, fee and commission rows |
+| `POST /api/anything/rider/orders/:id/report` | Rider | `reason`; forbidden goods end the request before buying |
+| `GET /api/anything/regions/:id/orders` | regional staff | `status?`; newest 100 |

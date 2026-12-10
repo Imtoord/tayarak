@@ -6,6 +6,23 @@ The status words are the ones in FEATURE_MATRIX.md:
 - "locally verified" is never "CI verified";
 - nothing is production ready or deployed.
 
+## 2026-12-11 — Order anything (اطلب أي حاجة), five pull requests
+
+**Asked by the owner:** plan and finish the whole "order anything" feature (backend, apps, portal, tests, design), then execute it to the end.
+
+**Built:**
+1. API (`claude/anything-api`): four tables with database rules, two cash-ledger kinds, the request lifecycle, customer, Rider and staff endpoints, push, settings `ANYTHING_*` (owner decision D17, off).
+2. Customer app (`claude/anything-customer`): three-step request, request screen with progress, limit raise, receipt photo, cancel/support and receipt answer; open requests in «طلباتي».
+3. Rider app (`claude/anything-rider`): nearby board, accept, lines not found, limit raise, camera receipt (image_picker 1.2.4), purchase, collect and deliver, give back or report forbidden goods.
+4. Portal (`claude/anything-portal`): `/anything` desk with detail, receipt photo, history, assign and cancel; ledger labels and an `anythingOrderId` export column.
+5. Documents (`claude/anything-docs`).
+
+**Checks:** listed in each pull request, plus the screen tour screenshots in `D:/tayarak-toolchain/qa/anything`.
+
+**Found while testing:** a LinkTile with no action is drawn disabled (2.68:1 contrast), found by the tour's pixel check and replaced in both apps. Several Claude sessions were running full API suites on the shared PostgreSQL at the same time (parcels, chat, rides); a CI run that is interfered with must be repeated, never read as a pass or a fail.
+
+**Not verified:** a real phone camera, a real shop, real roads, push through Google.
+
 ## 2026-12-10 — Full emulator and browser test, scenario videos, icons and splash (branch `claude/e2e-qa`)
 
 **Asked by the owner:** test every application on the emulator and in the browser, fix every bug found without coming back, record two complete scenario videos per app (ordering and map tracking for the customer; the trip and the real moving map for the Rider), add the launcher icon and a professional animated splash, then push everything.
