@@ -662,23 +662,19 @@ class _RiderAnythingOrderScreenState extends State<RiderAnythingOrderScreen>
       onRefresh: load,
       children: [
         ...notices(),
-        LinkTile(
+        _InfoTile(
           icon: Icons.storefront_outlined,
           title:
               order.storeName ??
               (order.storePinned ? tr('محل متحدد') : tr('أي محل قريب')),
           subtitle: tr('اشتري من هنا'),
-          onTap: null,
-          trailing: const SizedBox.shrink(),
         ),
-        LinkTile(
+        _InfoTile(
           icon: Icons.place_outlined,
           title: order.destination,
           subtitle: order.customerName == null
               ? null
               : tr('العميل: {name}', {'name': isolate(order.customerName!)}),
-          onTap: null,
-          trailing: const SizedBox.shrink(),
         ),
         const SizedBox(height: 8),
         if (order.status == 'ACCEPTED') ...buying(),
@@ -745,4 +741,29 @@ class _RiderAnythingTileState extends State<RiderAnythingTile> {
       },
     );
   }
+}
+
+/// A fact, not a link: full contrast, no arrow.
+class _InfoTile extends StatelessWidget {
+  const _InfoTile({required this.icon, required this.title, this.subtitle});
+  final IconData icon;
+  final String title;
+  final String? subtitle;
+  @override
+  Widget build(BuildContext context) => Card(
+    child: ListTile(
+      minTileHeight: 64,
+      leading: Icon(icon, color: tayarakRed),
+      title: Text(
+        title,
+        style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w700),
+      ),
+      subtitle: subtitle == null
+          ? null
+          : Text(
+              subtitle!,
+              style: const TextStyle(color: tayarakMuted, fontSize: 13),
+            ),
+    ),
+  );
 }
