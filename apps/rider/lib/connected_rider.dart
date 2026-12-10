@@ -183,6 +183,7 @@ class _ConnectedRiderState extends State<ConnectedRider>
       if (!mounted) return;
       try {
         final camera = map.camera;
+        if (camera.nonRotatedSize == MapCamera.kImpossibleSize) return;
         if (!camera.visibleBounds.contains(point(at))) {
           map.move(point(at), camera.zoom);
         }
@@ -238,7 +239,12 @@ class _ConnectedRiderState extends State<ConnectedRider>
       throw ApiException(401, tr('جلسة المندوب اتغيّرت. حدّث الرحلة من جديد.'));
     }
     if (mounted) {
-      final moved = current != null && route != null && current.id != route!.id;
+      // A new route, or the first one: fit the map to it once it is laid out (again a moment later, because a map
+      // built in the same frame as the accepted offer could stay without tiles until its camera moved).
+      final moved =
+          current != null &&
+          current.stops.isNotEmpty &&
+          (route == null || current.id != route!.id);
       final done = route?.stops.firstOrNull;
       if (done != null &&
           current != null &&
@@ -255,8 +261,11 @@ class _ConnectedRiderState extends State<ConnectedRider>
         custody = available;
       });
       followRider(current?.location);
-      if (moved && current.stops.isNotEmpty) {
+      if (moved) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted && mapKey.currentContext != null && currentReader) fit();
+        });
+        Future<void>.delayed(const Duration(milliseconds: 600), () {
           if (mounted && mapKey.currentContext != null && currentReader) fit();
         });
       }
@@ -274,11 +283,15 @@ class _ConnectedRiderState extends State<ConnectedRider>
     if (route!.location != null) {
       points.add(point(route!.location!));
     }
-    if (points.isNotEmpty) {
+    // One distinct point has no area to fit (the zoom would be infinite): centre on it instead.
+    if (points.toSet().length == 1) {
+      map.move(points.first, 16);
+    } else if (points.isNotEmpty) {
       map.fitCamera(
         CameraFit.bounds(
           bounds: LatLngBounds.fromPoints(points),
           padding: const EdgeInsets.all(45),
+          maxZoom: 17,
         ),
       );
     }

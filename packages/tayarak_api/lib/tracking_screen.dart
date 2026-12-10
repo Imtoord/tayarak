@@ -349,7 +349,8 @@ class _LiveTrackingMapState extends State<_LiveTrackingMap> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       try {
-        if (!controller.camera.visibleBounds.contains(rider)) {
+        if (controller.camera.nonRotatedSize != MapCamera.kImpossibleSize &&
+            !controller.camera.visibleBounds.contains(rider)) {
           controller.fitCamera(
             CameraFit.bounds(
               bounds: LatLngBounds.fromPoints(points),
