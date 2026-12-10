@@ -1,4 +1,4 @@
-import { anythingNoticeTitles } from '../anything/anything-orders';
+import { anythingNoticeTitles } from '../anything/anything-notices';
 import { BadRequestException, Body, Controller, Delete, Header, Injectable, Logger, Module, Post, Req } from '@nestjs/common';
 import { createSign } from 'node:crypto';
 import { readFileSync } from 'node:fs';

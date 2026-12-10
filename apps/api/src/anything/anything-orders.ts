@@ -18,6 +18,7 @@ import { coordinate, integer, object, text } from '../validation';
 import { requestOrigin } from '../request-context';
 import { AnythingRules, assertAnythingRegion } from './anything-config';
 import { restrictedTerms } from './restricted';
+import { anythingNoticeTitles } from './anything-notices';
 
 /**
  * "اطلب أي حاجة" (order anything), docs/production/ANYTHING_ORDERS.md.
@@ -49,15 +50,6 @@ const ledgerKey = (user: Principal, key: unknown, operation: string) => createHa
 const optionalText = (value: unknown, name: string, max: number) => value === undefined || value === null || value === '' ? null : text(value, name, max);
 const firstName = (name: string) => name.trim().split(/\s+/)[0];
 
-export const anythingNoticeTitles: Record<string, string> = {
-  ANYTHING_ACCEPTED: 'مندوب قبل طلبك وهيشتريه',
-  ANYTHING_RELEASED: 'المندوب ساب طلبك • بندوّر على مندوب تاني',
-  ANYTHING_BUDGET_REQUEST: 'المندوب محتاج يزوّد حد المشتريات • ردّ عليه',
-  ANYTHING_BUDGET_ANSWERED: 'العميل ردّ على طلب زيادة حد المشتريات',
-  ANYTHING_PURCHASED: 'المندوب اشترى طلبك وجاي في الطريق',
-  ANYTHING_DELIVERED: 'طلبك اتسلّم • أكّد الاستلام أو قول لو في مشكلة',
-  ANYTHING_CANCELLED: 'طلب «اطلب أي حاجة» اتلغى',
-};
 
 interface Item { text: string; qty: number }
 function items(value: unknown): Item[] {
