@@ -58,6 +58,10 @@ class _ConnectedRiderState extends State<ConnectedRider>
   RouteSnapshot? route;
   CustodyCapabilities? custody;
   bool busy = false, foreground = true, panMap = false;
+
+  /// The 15-second refresh while it runs. It never disables the Rider's buttons (a tap on "accept" during it was
+  /// once ignored); a tap made meanwhile waits for it, then runs.
+  Future<void>? background;
   int tab = 0;
   String? error, routeProblem;
   DateTime? lastRead;
@@ -111,10 +115,11 @@ class _ConnectedRiderState extends State<ConnectedRider>
       }
       setState(() {});
       if (!busy &&
+          background == null &&
           (lastRead == null ||
               DateTime.now().difference(lastRead!).inSeconds >=
                   (error == null ? 15 : 60))) {
-        perform(read);
+        refreshQuietly();
       }
     });
   }
@@ -146,6 +151,8 @@ class _ConnectedRiderState extends State<ConnectedRider>
       error = null;
     });
     try {
+      final waiting = background;
+      if (waiting != null) await waiting;
       await action();
     } on ApiException catch (e) {
       if (mounted) {
@@ -174,6 +181,39 @@ class _ConnectedRiderState extends State<ConnectedRider>
         });
       }
     }
+  }
+
+  Future<void> refreshQuietly() {
+    final running = background;
+    if (busy || running != null) return running ?? Future.value();
+    final run = () async {
+      try {
+        await read();
+        if (mounted && error != null) setState(() => error = null);
+      } on ApiException catch (e) {
+        if (mounted) {
+          setState(() {
+            error = e.message;
+            if ([401, 403, 404, 503].contains(e.status)) {
+              clearPrivate(
+                sessionChanged: readerRevision != null && !currentReader,
+              );
+            }
+          });
+        }
+      } catch (_) {
+        if (mounted) {
+          setState(() {
+            error = tr('تعذّر تحديث الرحلة. البيانات الظاهرة ممكن تكون قديمة.');
+          });
+        }
+      } finally {
+        lastRead = DateTime.now();
+        background = null;
+      }
+    }();
+    background = run;
+    return run;
   }
 
   /// Moves the map only when the Rider has left what it shows, keeping the zoom the Rider chose.

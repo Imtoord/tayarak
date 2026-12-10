@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -245,4 +247,85 @@ void main() {
       api.close();
     }
   });
+
+  testWidgets(
+    'accept stays tappable during the 15-second refresh and runs right after it',
+    (tester) async {
+      tester.view.physicalSize = const Size(1200, 4000);
+      addTearDown(tester.view.reset);
+      var accepted = false;
+      Completer<void>? gate;
+      final api = TayarakApi(
+        base: Uri.parse('https://synthetic.example/api/'),
+        transport: MockClient((request) async {
+          final path = request.url.path;
+          if (path.endsWith('login')) {
+            return response({
+              'accessToken': 'A' * 43,
+              'expiresAt': DateTime.now()
+                  .add(const Duration(hours: 1))
+                  .toIso8601String(),
+            });
+          }
+          if (path.endsWith('me')) {
+            return response({
+              'id': 'rider',
+              'displayName': 'مندوب',
+              'role': 'RIDER',
+            });
+          }
+          if (path.endsWith('accept')) {
+            accepted = true;
+            return response({'routeId': 'route'});
+          }
+          if (path.endsWith('rider/self')) {
+            await gate?.future;
+            return response({
+              'activeMasterOrderCount': 0,
+              'rider': {'status': 'ACTIVE', 'online': true},
+              'offers': [
+                if (!accepted)
+                  {
+                    'id': 'offer',
+                    'job': {'orderId': 'order-b'},
+                    'expiresAt': DateTime.now()
+                        .add(const Duration(minutes: 4))
+                        .toIso8601String(),
+                  },
+              ],
+            });
+          }
+          if (path.endsWith('rider/route')) {
+            return response({'geometryState': 'NO_ROUTE', 'route': null});
+          }
+          return http.Response('{}', 404);
+        }),
+      );
+      await api.login('+10000000000', 'test password 1', requiredRole: 'RIDER');
+      await tester.pumpWidget(app(ConnectedRider(client: api)));
+      await tester.tap(find.text('تحديث الرحلة والعروض'));
+      await tester.pumpAndSettle();
+      expect(find.text('قبول العرض'), findsOneWidget);
+
+      // The background refresh starts and is still waiting for the server.
+      // The app times its refresh by the wall clock: let real time pass, then let its 1-second tick run.
+      gate = Completer<void>();
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(seconds: 16)),
+      );
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pump();
+      final accept = find.widgetWithText(FilledButton, 'قبول العرض');
+      expect(tester.widget<FilledButton>(accept).onPressed, isNotNull);
+      await tester.tap(accept);
+      await tester.pump();
+      expect(accepted, isFalse);
+      gate!.complete();
+      gate = null;
+      await tester.pumpAndSettle();
+      expect(accepted, isTrue);
+      await tester.pumpWidget(const SizedBox());
+      api.close();
+    },
+  );
 }
