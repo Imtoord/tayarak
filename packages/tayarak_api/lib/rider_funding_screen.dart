@@ -29,6 +29,15 @@ class RiderFundingScreen extends StatefulWidget {
 
 class _RiderFundingScreenState extends State<RiderFundingScreen> {
   List<Json> rows = [], claims = [];
+
+  /// What the open records of paying the shop already add up to (a rejected or withdrawn one does not count).
+  int get recordedPiasters => claims
+      .where(
+        (row) =>
+            row['flow'] == 'RIDER_TO_MERCHANT' &&
+            !['REJECTED', 'WITHDRAWN'].contains(row['state']),
+      )
+      .fold(0, (sum, row) => sum + integer(row['amountPiasters']));
   Json? selected;
   String? before, claimBefore, error, notice, ackConsent;
   bool busy = false;
@@ -291,7 +300,12 @@ class _RiderFundingScreenState extends State<RiderFundingScreen> {
             ),
           if (selected != null) ...[
             Text(text(selected!['merchantName'])),
-            if ([
+            if (['RIDER_COD', 'PLATFORM_RIDER'].contains(selected!['mode']) &&
+                recordedPiasters >= integer(selected!['expectedPiasters']))
+              Text(
+                tr('دفعك للمحل اتسجل. لو فيه غلط اسحب التسجيل وسجّل من جديد.'),
+              )
+            else if ([
               'RIDER_COD',
               'PLATFORM_RIDER',
             ].contains(selected!['mode'])) ...[

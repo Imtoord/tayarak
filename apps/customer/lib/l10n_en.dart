@@ -210,6 +210,8 @@ const customerEnglish = <String, String>{
   'الرد ماوصلش، وممكن الطلب اتسجّل. أكّد نفس الطلب تاني ومش هيتكرر. لو خرجت، بص على طلباتك الأول.': "The reply didn't arrive, and the order may have been placed. Confirm the same order again and it won't be duplicated. If you leave, check your orders first.",
   'أكّد نفس الطلب تاني': "Confirm the same order again",
   'طلبك وصل للمحلات': "Your order reached the shops",
+  'طلبك وصل للمحل': "Your order reached the shop",
+  'المحل هيبدأ يجهّز، وإحنا بندوّر على مندوب. طلب تجريبي من غير فلوس حقيقية.': "The shop will start preparing, and we're looking for a Rider. Test order with no real money.",
   '{count} محل • {amount}': "Shops: {count} • {amount}",
   'المحلات هتبدأ تجهّز، وإحنا بندوّر على مندوب. طلب تجريبي من غير فلوس حقيقية.': "The shops will start preparing, and we're looking for a Rider. Test order with no real money.",
   'تابع طلبك': "Follow your order",

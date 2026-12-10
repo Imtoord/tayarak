@@ -237,4 +237,39 @@ void main() {
       await tester.pumpWidget(const SizedBox());
     },
   );
+  testWidgets(
+    'orders list shows a new status on its own, without a spinner or a manual refresh',
+    (tester) async {
+      var status = 'PENDING_CONFIRMATION', reads = 0;
+      final api = await logged((request) async {
+        reads++;
+        return response({
+          'items': [
+            {
+              'id': 'order-1',
+              'status': status,
+              'createdAt': '2026-12-01T10:00:00.000Z',
+              'isSandbox': true,
+              'productsTotalPiasters': 101,
+              'vendorOrderCount': 1,
+              'latestCancellation': null,
+            },
+          ],
+          'pageInfo': {'nextCursor': null},
+        });
+      });
+      addTearDown(api.close);
+      await tester.pumpWidget(app(CustomerOrders(api: api)));
+      await tester.pumpAndSettle();
+      expect(find.text('بانتظار تأكيد المحلات'), findsOneWidget);
+      status = 'OUT_FOR_DELIVERY';
+      final before = reads;
+      await tester.pump(const Duration(seconds: 16));
+      await tester.pump();
+      expect(reads, before + 1);
+      expect(find.text('في الطريق ليك'), findsOneWidget);
+      expect(find.byType(LinearProgressIndicator), findsNothing);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
 }
