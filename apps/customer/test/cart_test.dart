@@ -3,7 +3,6 @@ import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:material_ui/material_ui.dart';
-import 'package:tayarak_api/tayarak_api.dart';
 import 'package:tayarak_customer/cart_store.dart';
 import 'package:tayarak_customer/cart_ui.dart';
 import 'package:tayarak_customer/connected_customer.dart';
