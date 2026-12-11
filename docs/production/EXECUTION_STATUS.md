@@ -17,7 +17,7 @@ The status words are the ones in FEATURE_MATRIX.md:
 4. Portal (`claude/anything-portal`): `/anything` desk with detail, receipt photo, history, assign and cancel; ledger labels and an `anythingOrderId` export column.
 5. Documents (`claude/anything-docs`).
 
-**Pull requests:** #166 (API) and #174 (customer app) are merged; #175 (Rider app); the portal and documents follow.
+**Pull requests (all merged):** #166 API, #174 customer app, #175 Rider app, #181 portal; this one is the documents.
 
 **Checks** (`scripts/local-ci.sh --skip-install --strict api portal flutter repo`; local evidence, not GitHub CI):
 - #166, head `6872e26`: 858/864 API tests in the full run.
@@ -28,6 +28,13 @@ The status words are the ones in FEATURE_MATRIX.md:
   - API 866/866;
   - portal 156/156;
   - Flutter: tayarak_api 275, customer 115, Rider 39.
+- #175, head `f734ac0`: 859/867 in the full run.
+  - The failures were connections refused in `funded-checkout` and `quality`. Rerun alone on the same commit: 166/166.
+  - An earlier run collapsed when disk D: filled up and PostgreSQL crashed (06:39). It is not counted.
+- #181, head `6b20a31`: 864/867 in the full run, portal 168/168.
+  - Two failures were connections refused.
+  - One was a time-dependent assertion already on main (`support.test.mjs:74`: its regex `/31\.0/` matches a timestamp such as `05:41:31.013Z`).
+  - Rerun alone: 176/176.
 - New tests:
   - `test/anything-orders.test.mjs`: 8;
   - customer `anything_test.dart`: 6;
