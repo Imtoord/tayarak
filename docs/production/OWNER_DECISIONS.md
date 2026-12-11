@@ -28,6 +28,7 @@ Engineers must not fill these in. D1–D10 come from PRODUCTION_ROADMAP.md, and 
 | D15 | Scheduled orders: slot length, how far ahead, capacity per slot, whether stock is held until the slot | Owner | Scheduled orders | to be added with the scheduled-orders slice |
 | D16 | Electronic tax invoicing (ETA) integration, if required for the business | Owner + accountant | Anything called an "invoice". The portal shows receipts only. | — |
 | D17 | Parcel delivery: prohibited items, parcel pricing, maximum weight and value, liability for a lost or damaged parcel, whether a return to the sender costs extra | Owner + counsel | **Decided 2026-12-11:** follow Uber, DiDi and inDrive (comparison and sources in PARCELS.md). Parcels stay off until the owner names a region in `PARCEL_REGIONS`; counsel reads the liability wording before launch | `parcelPolicy` in parcel-config.ts, `PARCEL_REGIONS`, PARCELS.md |
+| D18 | Personal rides (مشوار شخصي): the licence passenger transport needs (Law 87 of 2018) and insurance; which vehicles may carry a passenger; fare and commission per vehicle; cancellation fee, if any | Owner + counsel | Turning rides on anywhere (`LIVE_RIDE_REGIONS` empty) | `LIVE_RIDE_REGIONS`, ride tariffs in the portal, PERSONAL_RIDE.md |
 
 ## Made
 

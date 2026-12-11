@@ -67,7 +67,7 @@ export class OrdersService {
       const cart = await this.db.cart.findUnique({ where: { customerId: user.id }, select: { regionId: true } });
       if (!cart) throw new ConflictException('Cart empty or changed; reload it');
       rules = assertLiveRegion(cart.regionId);
-      const open = await this.db.order.count({ where: { customerId: user.id, isSandbox: false, status: { notIn: ['DELIVERED', 'CANCELLED'] } } });
+      const open = await this.db.order.count({ where: { customerId: user.id, isSandbox: false, ride: null, status: { notIn: ['DELIVERED', 'CANCELLED'] } } });
       if (open >= rules.maxOpenOrders) throw new ConflictException('Finish your open orders first');
     } else if (process.env.NODE_ENV !== 'test' || process.env.PHASE2_TEST_CHECKOUT !== 'true' || !testDatabase) throw new ServiceUnavailableException('Live checkout remains blocked pending verified routing and operational safeguards');
     const input = object(body, [...(live ? ['cartVersion', 'quoteId'] : funded ? ['cartVersion','quoteId','reviewVersion','termsVersion','consent','branches'] : ['cartVersion', 'destinationText', 'destinationLat', 'destinationLng','quoteId']), 'promotionCode', 'substitutionPreference', 'scheduledFor']);
@@ -174,7 +174,7 @@ export class OrdersService {
   }
   private async ownedOrder(user: Principal, id: string, tx: Prisma.TransactionClient = this.db) {
     customer(user);
-    const order = await tx.order.findFirst({ where: { id, customerId: user.id, kind: 'STORE' } });
+    const order = await tx.order.findFirst({ where: { id, customerId: user.id, kind: 'STORE', ride: null } });
     if (!order) throw new NotFoundException();
     return order;
   }
