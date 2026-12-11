@@ -336,6 +336,7 @@ const customerEnglish = <String, String>{
   'الدعم': "Support",
   'الرئيسية': "Home",
   'حسابي': "Account",
+  'رسايلك مع المندوب والمحلات': "Your messages with the Rider and shops",
   'سجّل دخولك علشان تبعت طرد.': "Sign in to send a parcel.",
   'طرد • {status}': "Parcel • {status}",
   '{day} • رقم {code}': "{day} • No. {code}",
