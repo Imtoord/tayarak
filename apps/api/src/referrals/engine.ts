@@ -68,7 +68,7 @@ export async function attachReferral(tx: Tx, refereeId: string, rawCode: unknown
   const referee = await tx.user.findUniqueOrThrow({ where: { id: refereeId }, select: { createdAt: true } });
   if (await tx.referral.findUnique({ where: { refereeId }, select: { id: true } })) throw new ConflictException('A referral code is already attached to this account');
   if (now.getTime() - referee.createdAt.getTime() > limits.attachDays * 86_400_000) throw new ConflictException('A referral code is attached only in the first days after sign-up');
-  if (await tx.order.count({ where: { customerId: refereeId, status: { not: 'CANCELLED' } } })) throw new ConflictException('A referral code is attached only before the first order');
+  if (await tx.order.count({ where: { customerId: refereeId, ride: null, status: { not: 'CANCELLED' } } })) throw new ConflictException('A referral code is attached only before the first order');
   const referral = await tx.referral.create({ data: { referrerId: owner.customerId, refereeId, code } });
   await tx.referralEvent.create({ data: { kind: 'ATTACHED', referralId: referral.id, actorId: refereeId, note: via } });
   const recent = await tx.referral.count({ where: { referrerId: owner.customerId, attachedAt: { gt: new Date(now.getTime() - 86_400_000) } } });
@@ -105,8 +105,9 @@ async function grant(tx: Tx, referralId: string, campaign: ReferralCampaign, cus
  *   recorded as USED_REWARD_REVERSED for finance. No cash is ever taken back.
  */
 export async function settleReferral(tx: Tx, orderId: string, now = new Date()): Promise<void> {
-  const order = await tx.order.findUnique({ where: { id: orderId }, select: { id: true, customerId: true, status: true, regionId: true, vendorOrders: { select: { status: true, itemTotalPiasters: true } } } });
-  if (!order) return;
+  const order = await tx.order.findUnique({ where: { id: orderId }, select: { id: true, kind: true, ride: { select: { orderId: true } }, customerId: true, status: true, regionId: true, vendorOrders: { select: { status: true, itemTotalPiasters: true } } } });
+  // A referral qualifies on a store order's goods; a parcel or a personal ride neither qualifies nor uses up the referral.
+  if (!order || order.kind !== 'STORE' || order.ride) return;
   const [locked] = await tx.$queryRaw<{ id: string }[]>`SELECT id FROM "Referral" WHERE "refereeId" = ${order.customerId} FOR UPDATE`;
   if (!locked) return;
   const referral = await tx.referral.findUniqueOrThrow({ where: { id: locked.id } });
@@ -171,8 +172,8 @@ export async function settleAfterCommit(db: Db, orderId: string): Promise<boolea
  */
 export async function sweepReferrals(db: Db, limit = 100): Promise<number> {
   const pending = await db.$queryRaw<{ orderId: string }[]>`SELECT DISTINCT ON (r.id) o.id AS "orderId"
-    FROM "Referral" r JOIN "Order" o ON o."customerId" = r."refereeId" AND o.status = 'DELIVERED'
-    WHERE r.outcome = 'PENDING' ORDER BY r.id, o."updatedAt" ASC, o.id ASC LIMIT ${limit}`;
+    FROM "Referral" r JOIN "Order" o ON o."customerId" = r."refereeId" AND o.status = 'DELIVERED' AND o.kind = 'STORE'
+    WHERE r.outcome = 'PENDING' AND NOT EXISTS (SELECT 1 FROM "Ride" x WHERE x."orderId" = o.id) ORDER BY r.id, o."updatedAt" ASC, o.id ASC LIMIT ${limit}`;
   const undone = await db.$queryRaw<{ orderId: string }[]>`SELECT o.id AS "orderId"
     FROM "Referral" r JOIN "Order" o ON o.id = r."orderId"
     WHERE r.outcome IN ('REWARDED', 'WOULD_QUALIFY') AND (o.status = 'CANCELLED'

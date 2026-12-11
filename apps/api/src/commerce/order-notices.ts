@@ -1,7 +1,10 @@
 import { Prisma } from '@prisma/client';
 
 export type OrderNoticeKind = 'ORDER_CREATED' | 'ORDER_CANCELLATION' | 'VENDOR_STATUS' | 'VENDOR_READY' | 'ORDER_ASSIGNED' | 'SANDBOX_MERCHANT_DECLARED' | 'SANDBOX_RIDER_ACKNOWLEDGED' | 'RETURN_UPDATED' | 'ORDER_SUBSTITUTION' | 'SCHEDULE_CHANGED' | 'SCHEDULED_STOCK_UNAVAILABLE'
-  | 'LIVE_SHOP_PAID' | 'LIVE_SHOP_REFUND' | 'LIVE_PICKED_UP' | 'LIVE_DELIVERED';
+  | 'LIVE_SHOP_PAID' | 'LIVE_SHOP_REFUND' | 'LIVE_PICKED_UP' | 'LIVE_DELIVERED'
+  | 'PARCEL_PICKED_UP' | 'PARCEL_DELIVERED' | 'PARCEL_RETURNING' | 'PARCEL_RETURNED'
+  // Personal rides (rides/rides.ts writes these itself: a ride has no shop, and its Rider is told on their own channel).
+  | 'RIDE_OFFER' | 'RIDE_ACCEPTED' | 'RIDE_ARRIVED' | 'RIDE_STARTED' | 'RIDE_COMPLETED' | 'RIDE_CANCELLED' | 'RIDE_RIDER_LEFT';
 export const orderNoticeTitles: Record<OrderNoticeKind, string> = {
   ORDER_CREATED: 'طلب تجريبي جديد اتسجل',
   ORDER_ASSIGNED: 'مندوب قبل طلب تجريبي',
@@ -18,6 +21,17 @@ export const orderNoticeTitles: Record<OrderNoticeKind, string> = {
   LIVE_SHOP_REFUND: 'المندوب سجّل إنك رجّعتله فلوس بضاعة ملغية • أكّد أو اعترض',
   LIVE_PICKED_UP: 'المندوب استلم الطلب من المحل',
   LIVE_DELIVERED: 'طلبك اتسلّم • أكّد الاستلام أو قول لو في مشكلة',
+  PARCEL_PICKED_UP: 'المندوب استلم الطرد وفي الطريق للمستلم',
+  PARCEL_DELIVERED: 'الطرد اتسلّم للمستلم',
+  PARCEL_RETURNING: 'المستلم مكانش موجود • المندوب راجعلك بالطرد',
+  PARCEL_RETURNED: 'الطرد رجعلك',
+  RIDE_OFFER: 'عندك طلب مشوار جديد • راجعه قبل ما وقته يخلص',
+  RIDE_ACCEPTED: 'مندوب قبل مشوارك وجايلك',
+  RIDE_ARRIVED: 'المندوب وصل نقطة الركوب • قولّه كود البدء',
+  RIDE_STARTED: 'مشوارك بدأ',
+  RIDE_COMPLETED: 'مشوارك خلص • قيّم المندوب',
+  RIDE_CANCELLED: 'المشوار اتلغى',
+  RIDE_RIDER_LEFT: 'المندوب اعتذر عن المشوار • بندوّرلك على مندوب تاني',
 };
 /** A real order's wording, where the sandbox one says "تجريبي" (test). */
 export const liveOrderNoticeTitles: Partial<Record<OrderNoticeKind, string>> = {
@@ -27,6 +41,7 @@ export const liveOrderNoticeTitles: Partial<Record<OrderNoticeKind, string>> = {
 /** Who hears a notice. A kind not listed reaches the customer, every shop of the order and the assigned Rider. */
 const audience: Partial<Record<OrderNoticeKind, ('customer' | 'vendor' | 'rider')[]>> = {
   LIVE_SHOP_PAID: ['vendor'], LIVE_SHOP_REFUND: ['vendor'], LIVE_PICKED_UP: ['customer'], LIVE_DELIVERED: ['customer'],
+  PARCEL_PICKED_UP: ['customer'], PARCEL_DELIVERED: ['customer'], PARCEL_RETURNING: ['customer'], PARCEL_RETURNED: ['customer'],
 };
 
 /** Sandbox notices need the chat sandbox (test only); real-order notices are always written. */

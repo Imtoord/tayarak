@@ -6,7 +6,7 @@ import 'package:http/http.dart' as http;
 
 import 'basemap.dart' show configuredApiBase;
 import 'l10n.dart';
-import 'ui.dart' show serverMoment;
+import 'ui.dart' show serverMoment, Tone;
 
 part 'accounts.dart';
 part 'customer_quote.dart';
@@ -26,6 +26,7 @@ part 'rider_performance.dart';
 part 'scheduled.dart';
 part 'referrals.dart';
 part 'devices.dart';
+part 'parcels.dart';
 
 typedef Json = Map<String, dynamic>;
 
@@ -302,6 +303,7 @@ class OrderSummary {
     : id = text(value['id']),
       status = text(value['status']),
       sandbox = value['isSandbox'] == true,
+      kind = value['kind'] == 'PARCEL' ? 'PARCEL' : 'STORE',
       productsPiasters = integer(value['productsTotalPiasters']),
       vendors = integer(value['vendorOrderCount']),
       createdAt = DateTime.parse(text(value['createdAt'])),
@@ -309,6 +311,9 @@ class OrderSummary {
           ? null
           : text(jsonObject(value['latestCancellation'])['status']);
   final String id, status;
+
+  /// STORE (shops) or PARCEL (a package the customer sent; it opens on its own page).
+  final String kind;
   final DateTime createdAt;
   final bool sandbox;
 
@@ -352,6 +357,7 @@ class RouteStop {
       orderId = text(value['orderId']),
       title = value['title'] as String?,
       address = value['address'] as String?,
+      parcel = value['parcel'] == true,
       point = Coordinate.fromObject(value) {
     if (!['PICKUP', 'DROPOFF'].contains(kind)) {
       throw ApiException(502, tr('محطة غير صالحة من الخدمة.'));
@@ -359,6 +365,9 @@ class RouteStop {
   }
   final String id, kind, orderId;
   final String? title, address;
+
+  /// A parcel's stop: its steps are on the parcels screen, not the real-orders screen.
+  final bool parcel;
   final Coordinate point;
 }
 
@@ -436,10 +445,16 @@ class RiderOffer {
       routeMeters = value['routeMeters'] as int?,
       earningsPiasters = integer(value['earningsPiasters'] ?? 0),
       cashPiasters = integer(value['cashNeededPiasters'] ?? 0),
+      kind = value['kind'] == 'PARCEL' ? 'PARCEL' : 'STORE',
+      parcelSize = value['parcelSize'] as String?,
       expiresAt = DateTime.parse(text(value['expiresAt']));
 
   /// Shop names only. The customer stays unknown until the offer is accepted.
   final List<String> shops;
+
+  /// STORE, or PARCEL: a package from one address to another, with its size band and no shop.
+  final String kind;
+  final String? parcelSize;
   final int shopCount, earningsPiasters, cashPiasters;
   final int? routeMeters;
   final String id, orderId;

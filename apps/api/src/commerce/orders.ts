@@ -67,7 +67,7 @@ export class OrdersService {
       const cart = await this.db.cart.findUnique({ where: { customerId: user.id }, select: { regionId: true } });
       if (!cart) throw new ConflictException('Cart empty or changed; reload it');
       rules = assertLiveRegion(cart.regionId);
-      const open = await this.db.order.count({ where: { customerId: user.id, isSandbox: false, status: { notIn: ['DELIVERED', 'CANCELLED'] } } });
+      const open = await this.db.order.count({ where: { customerId: user.id, isSandbox: false, ride: null, status: { notIn: ['DELIVERED', 'CANCELLED'] } } });
       if (open >= rules.maxOpenOrders) throw new ConflictException('Finish your open orders first');
     } else if (process.env.NODE_ENV !== 'test' || process.env.PHASE2_TEST_CHECKOUT !== 'true' || !testDatabase) throw new ServiceUnavailableException('Live checkout remains blocked pending verified routing and operational safeguards');
     const input = object(body, [...(live ? ['cartVersion', 'quoteId'] : funded ? ['cartVersion','quoteId','reviewVersion','termsVersion','consent','branches'] : ['cartVersion', 'destinationText', 'destinationLat', 'destinationLng','quoteId']), 'promotionCode', 'substitutionPreference', 'scheduledFor']);
@@ -174,7 +174,7 @@ export class OrdersService {
   }
   private async ownedOrder(user: Principal, id: string, tx: Prisma.TransactionClient = this.db) {
     customer(user);
-    const order = await tx.order.findFirst({ where: { id, customerId: user.id } });
+    const order = await tx.order.findFirst({ where: { id, customerId: user.id, kind: 'STORE', ride: null } });
     if (!order) throw new NotFoundException();
     return order;
   }
@@ -268,7 +268,7 @@ export class OrdersService {
 /** The destination a real quote was priced for. A mock quote never prices a real order. */
 export async function liveQuoteDestination(db: Prisma.TransactionClient, user: Principal, quoteId: string) {
   if (!/^[a-z0-9]{20,40}$/.test(quoteId)) throw new BadRequestException('Invalid quoteId');
-  const quote = await db.deliveryQuote.findFirst({ where: { id: quoteId, customerId: user.id } });
+  const quote = await db.deliveryQuote.findFirst({ where: { id: quoteId, customerId: user.id, kind: 'STORE' } });
   if (!quote) throw new NotFoundException();
   if (quote.isMock) throw new ConflictException('A real delivery price is required; requote');
   const d = (quote.snapshot as unknown as { destination?: { destinationText?: unknown; lat?: unknown; lng?: unknown } } | null)?.destination;

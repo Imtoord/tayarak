@@ -49,10 +49,11 @@ export class OrderDiscoveryService {
     const after = query.after;
     const boundary: Prisma.OrderWhereInput = after ? { OR: [{ createdAt: { lt: after.createdAt } }, { createdAt: after.createdAt, id: { lt: after.id } }] } : {};
     const rows = await this.db.order.findMany({
-      where: { AND: [scope, boundary, query.status ? { status: query.status as OrderStatus } : {}] },
+      // Personal rides have their own list (rides/rides.ts staffList).
+      where: { AND: [scope, boundary, { ride: null }, query.status ? { status: query.status as OrderStatus } : {}] },
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: query.limit + 1,
       select: {
-        id: true, regionId: true, status: true, version: true, isSandbox: true, createdAt: true, updatedAt: true,
+        id: true, kind: true, regionId: true, status: true, version: true, isSandbox: true, createdAt: true, updatedAt: true,
         currency: true, productsTotalPiasters: true, paymentMethod: true, paymentVerification: true, chosenVehicleType: true,
         // Prisma's _count would group every suborder in the table for each page.
         vendorOrders: { select: { id: true } },

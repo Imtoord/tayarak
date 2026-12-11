@@ -102,7 +102,7 @@ export class ReferralService {
     ]);
     const limits = referralLimits();
     const canAttach = !own && limits !== null && now.getTime() - me.createdAt.getTime() <= limits.attachDays * 86_400_000
-      && !await this.db.order.count({ where: { customerId: user.id, status: { not: 'CANCELLED' } } });
+      && !await this.db.order.count({ where: { customerId: user.id, ride: null, status: { not: 'CANCELLED' } } });
     return {
       code, referredCount: made, rewardedCount: rewarded, hasReferrer: !!own, canAttach, rewardsEnabled: referralRewardsApproved(), realOrdersEnabled: promotionsApproved(),
       credits: rewards.map(r => ({ id: r.id, code: r.promotion.code, amountPiasters: r.amountPiasters, minGoodsPiasters: r.promotion.minGoodsPiasters, expiresAt: r.expiresAt, reason: r.role === 'REFERRER' ? 'YOU_INVITED' : 'YOU_JOINED', state: creditState(r.status, r.promotion.redeemedCount, r.promotion.endsAt, now) })),

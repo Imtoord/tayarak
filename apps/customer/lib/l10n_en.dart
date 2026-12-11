@@ -353,4 +353,7 @@ const customerEnglish = <String, String>{
   '{price} × {qty}': "{price} × {qty}",
   'مقفول دلوقتي': "Closed now",
   'السلة • {count}': "Cart • {count}",
+  'سجّل دخولك علشان تبعت طرد.': "Sign in to send a parcel.",
+  'طرد • {status}': "Parcel • {status}",
+  '{day} • رقم {code}': "{day} • No. {code}",
 };

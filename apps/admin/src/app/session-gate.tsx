@@ -16,6 +16,7 @@ const screens = [
   { href: '/audit', label: 'سجل المراجعة', icon: 'shield', roles: staff },
   { href: '/operations', label: 'العمليات والتوزيع', icon: 'dispatch', roles: staff },
   { href: '/orders', label: 'الطلبات', icon: 'orders', roles: staff },
+  { href: '/parcels', label: 'الطرود', icon: 'box', roles: [...staff, 'SUPPORT'] },
   { href: '/support', label: 'خدمة العملاء', icon: 'chat', roles: [...staff, 'SUPPORT'] },
   { href: '/recovery', label: 'الإلغاءات والمرتجعات', icon: 'returns', roles: [...staff, 'SUPPORT'] },
   { href: '/support/reports', label: 'بلاغات المحادثات', icon: 'shield', roles: [...staff, 'SUPPORT'] },

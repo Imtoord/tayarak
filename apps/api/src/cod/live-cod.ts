@@ -58,7 +58,8 @@ export class LiveCodService {
   private async riderOrder(tx: Tx, user: Principal, orderId: string) {
     const rider = await riderSelf(tx, user);
     await tx.$queryRaw`SELECT id FROM "Order" WHERE id = ${orderId} FOR UPDATE`;
-    const order = await tx.order.findFirst({ where: { id: orderId, isSandbox: false, dispatchAssignment: { active: true, route: { riderId: rider.id } } }, include: { vendorOrders: { include: { items: true } } } });
+    // A personal ride has its own steps (rides/rides.ts); here it does not exist.
+    const order = await tx.order.findFirst({ where: { id: orderId, kind: 'STORE', ride: null, isSandbox: false, dispatchAssignment: { active: true, route: { riderId: rider.id } } }, include: { vendorOrders: { include: { items: true } } } });
     if (!order) throw new NotFoundException();
     assertLiveRegion(order.regionId);
     return { rider, order };
@@ -99,7 +100,7 @@ export class LiveCodService {
 
   async riderOrders(user: Principal) {
     const rider = await riderSelf(this.db, user);
-    const orders = await this.db.order.findMany({ where: { isSandbox: false, dispatchAssignment: { active: true, route: { riderId: rider.id } } }, orderBy: { createdAt: 'asc' },
+    const orders = await this.db.order.findMany({ where: { kind: 'STORE', ride: null, isSandbox: false, dispatchAssignment: { active: true, route: { riderId: rider.id } } }, orderBy: { createdAt: 'asc' },
       select: { id: true, status: true, version: true, regionId: true, destinationText: true, destinationLat: true, destinationLng: true, deliveryFeePiasters: true, productsTotalPiasters: true,
         vendorOrders: { select: { id: true, status: true, version: true, itemTotalPiasters: true, branch: { select: { id: true, label: true, addressText: true, latitude: true, longitude: true, vendor: { select: { name: true } } } },
           // What to pick up: every line with what is left on it after a substitution (F10.9).
@@ -274,7 +275,7 @@ export class LiveCodService {
   /** The customer's real orders, newest first, with what they will pay the Rider. */
   async customerOrders(user: Principal) {
     await currentCustomer(this.db, user);
-    const rows = await this.db.order.findMany({ where: { customerId: user.id, isSandbox: false }, orderBy: { createdAt: 'desc' }, take: 50,
+    const rows = await this.db.order.findMany({ where: { customerId: user.id, isSandbox: false, kind: 'STORE', ride: null }, orderBy: { createdAt: 'desc' }, take: 50,
       select: { id: true, status: true, version: true, createdAt: true, destinationText: true, productsTotalPiasters: true, deliveryFeePiasters: true, substitutionPreference: true, scheduledFor: true, dispatchAt: true, scheduleIssue: true,
         vendorOrders: { select: { id: true, status: true, version: true, itemTotalPiasters: true, branch: { select: { label: true, addressText: true, vendor: { select: { name: true } } } },
           items: { orderBy: { id: 'asc' }, select: { id: true, productNameSnapshot: true, qty: true, removedQty: true, unitPricePiasters: true, totalPiasters: true, replacesItemId: true } } } },
@@ -290,7 +291,8 @@ export class LiveCodService {
     const input = object(body, ['reason']), reason = text(input.reason, 'reason', 500);
     return this.mutations.run(user, key, `live:order:${orderId}:cancel`, body, async tx => {
       await tx.$queryRaw`SELECT id FROM "Order" WHERE id = ${orderId} FOR UPDATE`;
-      const order = await tx.order.findFirst({ where: { id: orderId, isSandbox: false }, include: { vendorOrders: true } });
+      // A parcel has its own cancellation (api/parcels/:id/cancel); it has no shop parts to restock.
+      const order = await tx.order.findFirst({ where: { id: orderId, isSandbox: false, kind: 'STORE', ride: null }, include: { vendorOrders: true } });
       if (!order) throw new NotFoundException();
       if (user.role === 'CUSTOMER') { await currentCustomer(tx, user); if (order.customerId !== user.id) throw new NotFoundException(); }
       else await staffRegion(tx, user, order.regionId);
@@ -328,7 +330,7 @@ export class LiveCodService {
     return this.mutations.run(user, key, `live:order:${orderId}:receipt`, body, async tx => {
       await currentCustomer(tx, user);
       await tx.$queryRaw`SELECT id FROM "Order" WHERE id = ${orderId} FOR UPDATE`;
-      const order = await tx.order.findFirst({ where: { id: orderId, customerId: user.id, isSandbox: false } });
+      const order = await tx.order.findFirst({ where: { id: orderId, customerId: user.id, isSandbox: false, kind: 'STORE', ride: null } });
       if (!order) throw new NotFoundException();
       if (order.status !== 'DELIVERED') throw new ConflictException('Only a delivered order is confirmed or disputed');
       if (await tx.auditLog.count({ where: { entityKind: 'Order', entityId: orderId, action: { in: ['LIVE_RECEIPT_CONFIRMED', 'LIVE_RECEIPT_DISPUTED'] } } })) throw new ConflictException('Already answered');
