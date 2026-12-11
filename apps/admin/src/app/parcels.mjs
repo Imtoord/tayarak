@@ -1,0 +1,69 @@
+// Parcel delivery in the portal (docs/production/PARCELS.md): the region's parcels, what needs staff, and the money.
+import { ApiError } from './web-session.mjs';
+
+export const parcelStages = {
+  AWAITING_RIDER: { label: 'بيدوّر على مندوب', tone: 'warning' },
+  RIDER_ASSIGNED: { label: 'المندوب رايح يستلم', tone: 'info' },
+  PICKED_UP: { label: 'في الطريق للمستلم', tone: 'info' },
+  DELIVERED: { label: 'اتسلّم', tone: 'success' },
+  RETURNING: { label: 'راجع للراسل', tone: 'warning' },
+  RETURNED: { label: 'رجع للراسل', tone: 'neutral' },
+  CANCELLED: { label: 'اتلغى', tone: 'neutral' },
+};
+export const parcelSizes = { SMALL: 'صغير', MEDIUM: 'متوسط', LARGE: 'كبير' };
+export const parcelPayers = { SENDER: 'الراسل عند الاستلام', RECIPIENT: 'المستلم عند التسليم' };
+export const parcelFilters = { ACTIVE: 'شغالة', ATTENTION: 'محتاجة تدخل', DONE: 'خلصت', ALL: 'الكل' };
+
+const active = ['AWAITING_RIDER', 'RIDER_ASSIGNED', 'PICKED_UP', 'RETURNING'];
+const bad = () => { throw new ApiError(502, 'بيانات طرد غير صالحة من الخدمة'); };
+const piasters = value => Number.isSafeInteger(value) && value >= 0 && value <= 2147483647 ? value : bad();
+const words = (value, max = 500) => typeof value === 'string' && value.trim() && value.length <= max ? value : bad();
+const maybe = value => value === null || value === undefined ? null : words(value);
+
+/** One row of GET /api/parcels/staff, checked. */
+export function parseParcel(row) {
+  if (!row || typeof row !== 'object') bad();
+  if (!parcelStages[row.stage] || !parcelSizes[row.size] || !parcelPayers[row.feePayer]) bad();
+  return {
+    id: words(row.id, 64), stage: row.stage, status: words(row.status, 40), createdAt: words(row.createdAt, 40),
+    sender: words(row.sender, 120), pickupText: words(row.pickupText), dropoffText: words(row.dropoffText),
+    size: row.size, feePayer: row.feePayer, deliveryFeePiasters: piasters(row.deliveryFeePiasters), commissionPiasters: piasters(row.commissionPiasters),
+    feeCollected: row.feeCollected === true, riderName: maybe(row.riderName), codeLocked: row.codeLocked === true,
+    codeAttempts: Number.isSafeInteger(row.codeAttempts) && row.codeAttempts >= 0 && row.codeAttempts <= 5 ? row.codeAttempts : bad(),
+    returnReason: maybe(row.returnReason),
+  };
+}
+export function parseParcels(rows) { return Array.isArray(rows) ? rows.map(parseParcel) : bad(); }
+
+/** Needs staff now: a locked code, a parcel coming back, or no Rider found yet. */
+export function needsAttention(p) { return p.codeLocked || p.stage === 'RETURNING' || p.stage === 'AWAITING_RIDER'; }
+
+export function filterParcels(rows, filter) {
+  if (filter === 'ACTIVE') return rows.filter(p => active.includes(p.stage));
+  if (filter === 'ATTENTION') return rows.filter(needsAttention);
+  if (filter === 'DONE') return rows.filter(p => !active.includes(p.stage));
+  return rows;
+}
+
+/**
+ * Counts and money of the rows shown. Fees are the cash Riders recorded (never a promise), and commission is counted
+ * only where it was accrued: a delivered parcel, or a returned one whose fee was taken at pickup.
+ */
+export function parcelSummary(rows) {
+  let collected = 0, commission = 0;
+  for (const p of rows) {
+    if (p.feeCollected) collected += p.deliveryFeePiasters;
+    if (p.stage === 'DELIVERED' || (p.stage === 'RETURNED' && p.feeCollected)) commission += p.commissionPiasters;
+  }
+  return {
+    active: rows.filter(p => active.includes(p.stage)).length,
+    attention: rows.filter(needsAttention).length,
+    delivered: rows.filter(p => p.stage === 'DELIVERED').length,
+    returned: rows.filter(p => p.stage === 'RETURNED').length,
+    collectedPiasters: collected, commissionPiasters: commission,
+  };
+}
+
+/** Staff may cancel only before the Rider has the parcel. */
+export function staffCanCancel(p) { return p.stage === 'AWAITING_RIDER' || p.stage === 'RIDER_ASSIGNED'; }
+export function canUnlock(p) { return p.codeLocked || p.codeAttempts > 0; }

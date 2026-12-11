@@ -9,6 +9,7 @@ import 'customer_quote_preview.dart';
 import 'package:tayarak_api/account_screens.dart';
 import 'package:tayarak_api/customer_funding_screen.dart';
 import 'package:tayarak_api/notifications_screen.dart';
+import 'package:tayarak_api/parcel_screens.dart';
 import 'package:tayarak_api/chat_screen.dart';
 import 'package:tayarak_api/favorites_screen.dart';
 import 'package:tayarak_api/returns_screen.dart';
@@ -100,6 +101,34 @@ Widget cartButton(
     if (context.mounted) onReturn?.call();
   },
 );
+
+/// The parcel hub, with the customer's own address form for a new pickup or drop-off.
+Future<void> openParcelHub(
+  BuildContext context,
+  TayarakApi api,
+  ParcelAvailability area,
+) => Navigator.push<void>(
+  context,
+  MaterialPageRoute(
+    builder: (_) => ParcelHomeScreen(
+      api: api,
+      availability: area,
+      addAddress: (context) => Navigator.push<String>(
+        context,
+        MaterialPageRoute(builder: (_) => AddressForm(api: api)),
+      ),
+    ),
+  ),
+);
+
+Future<void> openParcel(BuildContext context, TayarakApi api, String id) =>
+    Navigator.push<void>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => ParcelDetailScreen(api: api, parcelId: id),
+      ),
+    );
+
 Future<void> openNotifications(BuildContext context, TayarakApi api) =>
     Navigator.push<void>(
       context,
@@ -112,12 +141,21 @@ Future<void> openNotifications(BuildContext context, TayarakApi api) =>
               builder: (_) => CustomerOrderDetail(api: api, orderId: id),
             ),
           ),
-          onLiveOrder: (context, _) => Navigator.push<void>(
-            context,
-            MaterialPageRoute(
-              builder: (_) => CustomerLiveOrdersScreen(api: api),
-            ),
-          ),
+          // A parcel opens its own page; any other real order opens the real-orders list.
+          onLiveOrder: (context, id) async {
+            try {
+              await api.parcel(id);
+            } on ApiException catch (_) {
+              if (!context.mounted) return;
+              return Navigator.push<void>(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => CustomerLiveOrdersScreen(api: api),
+                ),
+              );
+            }
+            if (context.mounted) await openParcel(context, api, id);
+          },
         ),
       ),
     );
@@ -1482,97 +1520,110 @@ class _CustomerOrdersState extends State<CustomerOrders> with ApiWork {
                   title: tr('لسه مفيش طلبات في حسابك.'),
                 ),
               for (final order in orders)
-                Card(
-                  child: Padding(
-                    padding: const EdgeInsets.all(16),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Wrap(
-                          spacing: 10,
-                          runSpacing: 6,
-                          alignment: WrapAlignment.spaceBetween,
-                          crossAxisAlignment: WrapCrossAlignment.center,
-                          children: [
-                            Text(
-                              order.vendors == 1
-                                  ? tr('طلب من محل واحد')
-                                  : tr('طلب من {count} محلات', {
-                                      'count': order.vendors,
-                                    }),
-                              style: const TextStyle(
-                                fontSize: 17,
-                                fontWeight: FontWeight.w800,
+                if (order.kind == 'PARCEL')
+                  LinkTile(
+                    icon: Icons.local_shipping_outlined,
+                    title: tr('طرد • {status}', {
+                      'status': parcelOrderStatusLabel(order.status),
+                    }),
+                    subtitle: tr('{day} • رقم {code}', {
+                      'day': cairoDay(order.createdAt),
+                      'code': order.code,
+                    }),
+                    onTap: () => openParcel(context, widget.api, order.id),
+                  )
+                else
+                  Card(
+                    child: Padding(
+                      padding: const EdgeInsets.all(16),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Wrap(
+                            spacing: 10,
+                            runSpacing: 6,
+                            alignment: WrapAlignment.spaceBetween,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            children: [
+                              Text(
+                                order.vendors == 1
+                                    ? tr('طلب من محل واحد')
+                                    : tr('طلب من {count} محلات', {
+                                        'count': order.vendors,
+                                      }),
+                                style: const TextStyle(
+                                  fontSize: 17,
+                                  fontWeight: FontWeight.w800,
+                                ),
                               ),
-                            ),
-                            StatusChip(
-                              statusLabel(order.status),
-                              tone: statusTone(order.status),
-                            ),
-                          ],
-                        ),
-                        Text(
-                          tr('{day} • طلب رقم {code}', {
-                            'day': cairoDay(order.createdAt),
-                            'code': order.code,
-                          }),
-                          style: const TextStyle(color: tayarakMuted),
-                        ),
-                        Text(
-                          tr('منتجات {amount}', {
-                                'amount': egp(order.productsPiasters),
-                              }) +
-                              (order.sandbox ? tr(' • تجريبي') : ''),
-                          style: const TextStyle(color: tayarakMuted),
-                        ),
-                        if (order.cancellation != null)
+                              StatusChip(
+                                statusLabel(order.status),
+                                tone: statusTone(order.status),
+                              ),
+                            ],
+                          ),
                           Text(
-                            tr('طلب الإلغاء: {status} • مش تأكيد استرداد', {
-                              'status': statusLabel(order.cancellation!),
+                            tr('{day} • طلب رقم {code}', {
+                              'day': cairoDay(order.createdAt),
+                              'code': order.code,
                             }),
+                            style: const TextStyle(color: tayarakMuted),
                           ),
-                        const SizedBox(height: 10),
-                        FilledButton.tonal(
-                          onPressed: () => Navigator.push(
-                            context,
-                            MaterialPageRoute<void>(
-                              builder: (_) => CustomerOrderDetail(
-                                api: widget.api,
-                                orderId: order.id,
+                          Text(
+                            tr('منتجات {amount}', {
+                                  'amount': egp(order.productsPiasters),
+                                }) +
+                                (order.sandbox ? tr(' • تجريبي') : ''),
+                            style: const TextStyle(color: tayarakMuted),
+                          ),
+                          if (order.cancellation != null)
+                            Text(
+                              tr('طلب الإلغاء: {status} • مش تأكيد استرداد', {
+                                'status': statusLabel(order.cancellation!),
+                              }),
+                            ),
+                          const SizedBox(height: 10),
+                          FilledButton.tonal(
+                            onPressed: () => Navigator.push(
+                              context,
+                              MaterialPageRoute<void>(
+                                builder: (_) => CustomerOrderDetail(
+                                  api: widget.api,
+                                  orderId: order.id,
+                                ),
                               ),
                             ),
+                            child: Text(tr('تفاصيل الطلب وكل المحلات')),
                           ),
-                          child: Text(tr('تفاصيل الطلب وكل المحلات')),
-                        ),
-                        OutlinedButton.icon(
-                          onPressed: busy
-                              ? null
-                              : () => Navigator.push(
-                                  context,
-                                  MaterialPageRoute<void>(
-                                    builder: (_) => ReorderScreen(
-                                      api: widget.api,
-                                      orderId: order.id,
+                          OutlinedButton.icon(
+                            onPressed: busy
+                                ? null
+                                : () => Navigator.push(
+                                    context,
+                                    MaterialPageRoute<void>(
+                                      builder: (_) => ReorderScreen(
+                                        api: widget.api,
+                                        orderId: order.id,
+                                      ),
                                     ),
                                   ),
-                                ),
-                          icon: const Icon(Icons.replay_rounded),
-                          label: Text(tr('اطلب تاني')),
-                        ),
-                        if (order.status != 'CANCELLED' &&
-                            !const [
-                              'REQUESTED',
-                              'PROCESSING',
-                              'DISPUTED',
-                            ].contains(order.cancellation))
-                          TextButton(
-                            onPressed: busy ? null : () => cancel(order),
-                            child: Text(tr('طلب إلغاء الطلب بالكامل')),
+                            icon: const Icon(Icons.replay_rounded),
+                            label: Text(tr('اطلب تاني')),
                           ),
-                      ],
+                          if (order.status != 'CANCELLED' &&
+                              !const [
+                                'REQUESTED',
+                                'PROCESSING',
+                                'DISPUTED',
+                              ].contains(order.cancellation))
+                            TextButton(
+                              onPressed: busy ? null : () => cancel(order),
+                              child: Text(tr('طلب إلغاء الطلب بالكامل')),
+                            ),
+                        ],
+                      ),
                     ),
                   ),
-                ),
               if (cursor != null)
                 OutlinedButton(
                   onPressed: busy ? null : () => load(true),
