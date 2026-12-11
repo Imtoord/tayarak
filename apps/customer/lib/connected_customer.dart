@@ -420,6 +420,17 @@ class _CustomerAccountState extends State<CustomerAccount> with ApiWork {
           onTap: () => openNotifications(context, widget.api),
         ),
         LinkTile(
+          icon: Icons.forum_outlined,
+          title: tr('محادثاتي'),
+          subtitle: tr('رسايلك مع المندوب والمحلات'),
+          onTap: () => Navigator.push(
+            context,
+            MaterialPageRoute<void>(
+              builder: (_) => ChatInboxScreen(api: widget.api),
+            ),
+          ),
+        ),
+        LinkTile(
           icon: Icons.place_outlined,
           title: tr('عناويني'),
           onTap: () => Navigator.push(

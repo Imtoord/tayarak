@@ -1326,6 +1326,10 @@ class TayarakApi {
     );
   }
 
+  /// This person's order conversations with unread counts (`GET /api/chats`).
+  Future<Json> myChats({String? orderId}) async =>
+      jsonObject(await _request('GET', 'chats', query: {'orderId': ?orderId}));
+
   Future<Json> notifications({String? before}) async => jsonObject(
     await _request('GET', 'notifications', query: {'before': ?before}),
   );

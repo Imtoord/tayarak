@@ -11,7 +11,7 @@
 | Rider position | Riders, only while online | `Rider.latitude/longitude/locationAt` | `RETENTION_RIDER_LOCATION_HOURS` after it was taken (only when the Rider is offline); account deletion |
 | Orders, items, destination text and point | customers, shops, Riders | `Order`, `VendorOrder`, `OrderItem` | **Kept** (accounting). After account deletion they name only a pseudonymous ID |
 | Cash movements | Riders, shops, customers | `CashLedgerEntry`, acknowledgements, reversal requests | **Kept** (accounting; append-only) |
-| Chat | order participants | `ChatMessage`, `ChatRead`, `ChatNotice` | `RETENTION_CHAT_DAYS` after the order finished |
+| Chat (customer ↔ Rider, customer ↔ shop, Rider ↔ shop). With `CHAT_STAFF_INBOX_ENABLED`, support and admins of the order's region can also read it; each view is audited without text, and the apps say so on every chat screen | order participants; staff of the region | `ChatMessage`, `ChatRead`, `ChatNotice`, `ChatBlock`, `ChatHold` | `RETENTION_CHAT_DAYS` after the order finished |
 | Support requests | customers, Riders | `SupportTicket`, `SupportMessage` | `RETENTION_SUPPORT_DAYS` after resolution |
 | Request receipts (idempotency) | everyone | `MutationReceipt` | `RETENTION_RECEIPTS_DAYS` |
 | Phone and setup codes (hashed) | everyone | `IdentityChallenge` | `RETENTION_CHALLENGES_DAYS`; phone-only requests already go after 7 days |
