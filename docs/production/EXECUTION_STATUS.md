@@ -6,6 +6,33 @@ The status words are the ones in FEATURE_MATRIX.md:
 - "locally verified" is never "CI verified";
 - nothing is production ready or deployed.
 
+## 2026-12-10 — Parcel delivery, backend (branch `claude/parcel-1-api`)
+
+The owner approved a full parcel-delivery plan (customer, Rider, portal, tests) on 10 December 2026. This slice is the API and the database.
+
+- A parcel is an `Order` of kind `PARCEL` with a `ParcelDetail` row.
+- Migration `20261210001000_parcels` is additive. Every existing order and quote becomes `STORE`.
+- PostgreSQL rules: no shop orders, goods total 0, details fixed, steps in order, kind fixed.
+- Dispatch, route labels and tracking know a parcel's pickup and its return to the sender.
+- Store-order endpoints ignore parcels.
+- The referral sweep only settles on store orders, so a parcel cannot use up a referral.
+- `PARCEL_REGIONS` is off by default. Startup refuses a parcel region that does not take real orders.
+- Owner decision D17 added. See [PARCELS.md](PARCELS.md).
+
+**Checks:**
+
+- `test/parcels.test.mjs` (new, 10 tests) passed against PostgreSQL. It covers:
+  - closed by default and the startup checks;
+  - price validation, and a refused synthetic road;
+  - each payer's ledger rows;
+  - return to the sender;
+  - cancellation before and after pickup;
+  - code lock and unlock;
+  - isolation from other customers, Riders and regions;
+  - the database rules;
+  - region pause.
+- The full local CI ran before the merge (counts in the PR).
+
 ## 2026-12-10 — Full emulator and browser test, scenario videos, icons and splash (branch `claude/e2e-qa`)
 
 **Asked by the owner:** test every application on the emulator and in the browser, fix every bug found without coming back, record two complete scenario videos per app (ordering and map tracking for the customer; the trip and the real moving map for the Rider), add the launcher icon and a professional animated splash, then push everything.

@@ -232,7 +232,7 @@ describe('Order anything', { concurrency: false }, () => {
     const ask = await L.ok(customer, `/anything/orders/${order.id}/cancel`, 'POST', { reason: 'Synthetic: too late' });
     assert.deepEqual([ask.needsSupport, (await row(order.id)).status], [true, 'PURCHASED']);
     assert.equal((await L.ok(customer, `/anything/orders/${order.id}/cancel`, 'POST', { reason: 'Synthetic: again' })).supportTicketId, ask.supportTicketId, 'one request, not two');
-    // Staff end it; the Rider's purchase stays on the ledger for support (owner decision D17).
+    // Staff end it; the Rider's purchase stays on the ledger for support (owner decision D18).
     assert.equal((await L.ok(L.admin, `/anything/orders/${order.id}/cancel`, 'POST', { reason: 'Synthetic: customer unreachable' })).status, 'CANCELLED');
     assert.equal((await position(r)).goods_paid_to_shops_piasters >= 5000, true);
     assert.equal((await L.ok(r, '/anything/rider/board')).mine.length, 0, 'the Rider is free again');

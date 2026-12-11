@@ -1,6 +1,6 @@
 # Order anything (اطلب أي حاجة)
 
-The customer writes what they need, a Rider buys it with their own cash, photographs the receipt and delivers it. The customer pays the Rider the receipt amount plus the delivery fee, in cash. It is off everywhere until the owner turns it on, region by region (D17).
+The customer writes what they need, a Rider buys it with their own cash, photographs the receipt and delivers it. The customer pays the Rider the receipt amount plus the delivery fee, in cash. It is off everywhere until the owner turns it on, region by region (D18).
 
 Code: `apps/api/src/anything/` (API), `packages/tayarak_api/lib/anything*.dart` (client and screens), `apps/admin/src/app/anything*` (portal). Tests: `apps/api/test/anything-orders.test.mjs`, the Flutter and portal tests named `anything*`.
 
@@ -42,7 +42,7 @@ Goods principal, fee and commission stay separate. The Rider's position (`tayara
 ## Cancelling
 
 - Customer: until the purchase, at once; the Rider (if any) is told. After the purchase, the cancel button opens one support request (DELIVERY) and changes nothing, as with real orders (FIN-01).
-- Staff (support or admin of the region): at any step before delivery. After a purchase the Rider's purchase row stays; who carries goods a customer refuses is owner decision D17.
+- Staff (support or admin of the region): at any step before delivery. After a purchase the Rider's purchase row stays; who carries goods a customer refuses is owner decision D18.
 - Rider: "forbidden request" before buying ends the request (`RESTRICTED`) and is audited.
 
 ## Forbidden goods
@@ -55,7 +55,7 @@ A word filter (`src/anything/restricted.ts`) refuses medicine and prescriptions 
 - History (`AnythingOrderEvent`) and photos (`AnythingReceiptImage`) are append-only.
 - Ledger rows naming a request name no order or shop; one live row per kind per request; the Rider must be the request's Rider.
 
-## Owner decision D17 (open)
+## Owner decision D18 (open)
 
 Before turning it on: the spending limit per request, whether a shop pin is required (or the fixed unpinned distance), who carries goods a customer refuses after purchase, how long receipt photos are kept, and the final list of forbidden goods.
 
