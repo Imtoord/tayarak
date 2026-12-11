@@ -28,6 +28,8 @@ void main() {
     expect(delivered.stage, 'DELIVERED');
     expect(delivered.handoverCode, isNull);
     expect(delivered.deliveredAt, isNotNull);
+    expect(delivered.photos.single.stage, 'PICKUP');
+    expect(one('photoAdded')['photoId'], delivered.photos.single.id);
   });
 
   test('the Rider\'s parcels and offer', () {
@@ -36,6 +38,9 @@ void main() {
         .map(RiderParcel.fromJson)
         .single;
     expect(rider.collectAtPickupPiasters, greaterThan(0));
+    expect(rider.photoStage, 'PICKUP');
+    expect(rider.photos.single.stage, 'PICKUP');
+    expect(rider.canAddPhoto, isTrue);
     final offer = RiderOffer.fromJson(one('riderOffer'));
     expect(offer.kind, 'PARCEL');
     expect(offer.parcelSize, 'SMALL');

@@ -310,6 +310,7 @@ model User {
   anythingOrders AnythingOrder[] @relation("AnythingCustomer")
   anythingOrderEvents AnythingOrderEvent[]
   anythingReceiptImages AnythingReceiptImage[]
+  parcelPhotos ParcelPhoto[]
   anythingNotices AnythingOrderNotice[]
   @@index([role, id])
 }
@@ -785,8 +786,26 @@ model ParcelDetail {
   policyVersion String?
   /// Why the Rider refused the parcel at pickup: PROHIBITED, NOT_SEALED, TOO_BIG or SENDER_ABSENT.
   refusedReason String?
+  photos ParcelPhoto[]
   createdAt DateTime @default(now()) @db.Timestamptz(3)
   updatedAt DateTime @updatedAt @db.Timestamptz(3)
+}
+
+/// A photo of a parcel: the Rider's at PICKUP, HANDOVER or RETURN, or the sender's with a damage report (CLAIM).
+/// Cleaned of EXIF/GPS like every picture (src/commerce/jpeg.ts); private, kept in PostgreSQL only, append-only.
+model ParcelPhoto {
+  id String @id @default(cuid())
+  orderId String
+  parcel ParcelDetail @relation(fields: [orderId], references: [orderId], onDelete: Restrict, onUpdate: Restrict)
+  stage String
+  bytes Bytes
+  width Int
+  height Int
+  sha256 String
+  uploadedById String
+  uploadedBy User @relation(fields: [uploadedById], references: [id], onDelete: Restrict)
+  uploadedAt DateTime @default(now()) @db.Timestamptz(3)
+  @@index([orderId, uploadedAt])
 }
 
 /// Capacity counter of one delivery slot in one region (F10.7). `taken` only moves by conditional increments and by

@@ -14,9 +14,17 @@ import 'ui.dart';
 typedef CallNumber = Future<void> Function(String phone);
 
 class RiderParcelsScreen extends StatefulWidget {
-  const RiderParcelsScreen({super.key, required this.api, this.call});
+  const RiderParcelsScreen({
+    super.key,
+    required this.api,
+    this.call,
+    this.takePhoto,
+  });
   final TayarakApi api;
   final CallNumber? call;
+
+  /// The phone camera, for the optional photo of the parcel at each step. Without it no photo button shows.
+  final ParcelPhotoSource? takePhoto;
   @override
   State<RiderParcelsScreen> createState() => _RiderParcelsScreenState();
 }
@@ -216,6 +224,64 @@ class _RiderParcelsScreenState extends State<RiderParcelsScreen> {
     }, success: tr('الطرد اتلغى والراسل عرف السبب. مفيش فلوس على حد.'));
   }
 
+  /// One optional photo of the parcel at the step it is at, as evidence for support if something goes wrong.
+  Future<void> addPhoto(RiderParcel p) async {
+    final take = widget.takePhoto;
+    if (take == null || busy) return;
+    final List<int>? jpeg;
+    try {
+      jpeg = await take();
+    } catch (_) {
+      if (mounted) {
+        setState(() => error = tr('مقدرناش نفتح الكاميرا. جرّب تاني.'));
+      }
+      return;
+    }
+    if (jpeg == null || !mounted) return;
+    final action = 'photo:${p.id}:${p.photoStage}:${p.photos.length}';
+    await run(() async {
+      await widget.api.parcelRiderPhoto(
+        p.id,
+        jpeg!,
+        _keys[action] ??= mutationKey(),
+      );
+      _keys.remove(action);
+      await reload();
+    }, success: tr('الصورة اتحفظت مع الطرد.'));
+  }
+
+  Widget photoRow(RiderParcel p) {
+    if (widget.takePhoto == null || p.photoStage == null) {
+      return const SizedBox.shrink();
+    }
+    final taken = p.photos.where((f) => f.stage == p.photoStage).length;
+    // Text above the button: it stays readable at large text sizes and on narrow phones.
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            taken == 0
+                ? tr('صوّر الطرد نفسه (اختياري): بيحميك لو حصلت مشكلة.')
+                : tr('{n} من {max} صور اتحفظت {when}.', {
+                    'n': '$taken',
+                    'max': '$parcelPhotosPerStage',
+                    'when': parcelPhotoStageLabels[p.photoStage] ?? '',
+                  }),
+            style: const TextStyle(color: tayarakMuted, fontSize: 12.5),
+          ),
+          const SizedBox(height: 4),
+          OutlinedButton.icon(
+            onPressed: busy || !p.canAddPhoto ? null : () => addPhoto(p),
+            icon: const Icon(Icons.photo_camera_outlined),
+            label: Text(taken == 0 ? tr('صوّر الطرد') : tr('صورة كمان')),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget person(String role, String name, String phone) => Card(
     margin: const EdgeInsets.symmetric(vertical: 4),
     child: ListTile(
@@ -300,6 +366,7 @@ class _RiderParcelsScreenState extends State<RiderParcelsScreen> {
             : tr('ماتحصّلش حاجة هنا: المستلم هيدفع التوصيل'),
         collect: p.collectAtPickupPiasters > 0,
       ),
+      photoRow(p),
       FilledButton.icon(
         onPressed: busy ? null : () => pickup(p),
         icon: const Icon(Icons.inventory_2_outlined),
@@ -330,6 +397,7 @@ class _RiderParcelsScreenState extends State<RiderParcelsScreen> {
           tr('الكود اتقفل بعد محاولات غلط كتير. كلّم الدعم علشان يفتحوه.'),
           tone: Tone.warning,
         ),
+      photoRow(p),
       codeField(p, tr('كود المستلم (4 أرقام)')),
       FilledButton.icon(
         onPressed: busy || p.codeLocked ? null : () => handOver(p, back: false),
@@ -366,6 +434,7 @@ class _RiderParcelsScreenState extends State<RiderParcelsScreen> {
           tr('الكود اتقفل بعد محاولات غلط كتير. كلّم الدعم علشان يفتحوه.'),
           tone: Tone.warning,
         ),
+      photoRow(p),
       codeField(p, tr('كود الراسل (نفس كود الاستلام)')),
       FilledButton.icon(
         onPressed: busy || p.codeLocked ? null : () => handOver(p, back: true),

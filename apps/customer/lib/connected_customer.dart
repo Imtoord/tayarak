@@ -28,6 +28,7 @@ import 'package:tayarak_api/tracking_screen.dart';
 import 'cart_store.dart';
 import 'cart_ui.dart';
 import 'legal_links.dart';
+import 'parcel_photo.dart';
 
 import 'package:tayarak_api/tayarak_api.dart';
 import 'package:tayarak_api/shop_pictures.dart';
@@ -123,6 +124,7 @@ Future<void> openParcelHub(
     builder: (_) => ParcelHomeScreen(
       api: api,
       availability: area,
+      pickPhoto: pickParcelPhoto,
       addAddress: (context) => Navigator.push<String>(
         context,
         MaterialPageRoute(builder: (_) => AddressForm(api: api)),
@@ -135,7 +137,11 @@ Future<void> openParcel(BuildContext context, TayarakApi api, String id) =>
     Navigator.push<void>(
       context,
       MaterialPageRoute(
-        builder: (_) => ParcelDetailScreen(api: api, parcelId: id),
+        builder: (_) => ParcelDetailScreen(
+          api: api,
+          parcelId: id,
+          pickPhoto: pickParcelPhoto,
+        ),
       ),
     );
 

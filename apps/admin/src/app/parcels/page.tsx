@@ -5,11 +5,36 @@ import SessionGate from '../session-gate';
 import { usePortalTask } from '../portal-task';
 import { Badge, Empty, Icon, PageHead, Segments } from '../ui';
 import { egp, type WebSession } from '../web-session.mjs';
-import { canUnlock, filterParcels, needsAttention, parcelFilters, parcelPayers, parcelRefusals, parcelSizes, parcelStages, parcelSummary, parseParcels, staffCanCancel, type ParcelFilter, type StaffParcel } from '../parcels.mjs';
+import { canUnlock, filterParcels, needsAttention, parcelFilters, parcelPayers, parcelPhotoStages, parcelRefusals, parcelSizes, parcelStages, parcelSummary, parseParcels, staffCanCancel, type ParcelFilter, type ParcelPhoto, type StaffParcel } from '../parcels.mjs';
 
 /** The region's parcels (docs/production/PARCELS.md): what needs staff now, the cash recorded, and two actions. */
 const cairo = new Intl.DateTimeFormat('ar-EG', { timeZone: 'Africa/Cairo', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
 const code = (id: string) => id.slice(-6).toUpperCase();
+
+/** One private parcel photo: read with the session, shown from memory, opened full size in a new tab. */
+function Photo({ session, parcelId, photo }: { session: WebSession; parcelId: string; photo: ParcelPhoto }) {
+  const [url, setUrl] = useState(''), [failed, setFailed] = useState(false);
+  useEffect(() => {
+    let live = true, made = '';
+    session.request<Blob>(`parcels/${encodeURIComponent(parcelId)}/photos/${encodeURIComponent(photo.id)}`, { asPicture: true }).then(blob => { if (live) { made = URL.createObjectURL(blob); setUrl(made); } }, () => { if (live) setFailed(true); });
+    return () => { live = false; if (made) URL.revokeObjectURL(made); };
+  }, [session, parcelId, photo.id]);
+  const label = `صورة الطرد ${parcelPhotoStages[photo.stage]}`;
+  // eslint-disable-next-line @next/next/no-img-element
+  return <figure>{url ? <a href={url} target="_blank" rel="noreferrer"><img src={url} alt={label} width={96} height={96} /></a> : <span className="small-note">{failed ? 'الصورة مش متاحة.' : 'جاري التحميل…'}</span>}<figcaption>{parcelPhotoStages[photo.stage]} • {cairo.format(new Date(photo.uploadedAt))}</figcaption></figure>;
+}
+
+/** The parcel's photos, loaded only when staff open them. */
+function Photos({ session, parcel }: { session: WebSession; parcel: StaffParcel }) {
+  const [open, setOpen] = useState(false);
+  const claims = parcel.photos.filter(f => f.stage === 'CLAIM').length;
+  if (!parcel.photos.length) return null;
+  return <div className="parcel-photos">
+    <button aria-expanded={open} onClick={() => setOpen(v => !v)}><Icon name="picture" />{open ? 'اخفي الصور' : `صور الطرد (${parcel.photos.length})`}</button>
+    {claims > 0 && <p className="hint">الراسل بعت {claims === 1 ? 'صورة' : `${claims} صور`} للمشكلة.</p>}
+    {open && <div className="pictures">{parcel.photos.map(f => <Photo key={f.id} session={session} parcelId={parcel.id} photo={f} />)}</div>}
+  </div>;
+}
 
 function Parcels({ session, expired, regionId }: { session: WebSession; expired: () => void; regionId: string }) {
   const { busy, error, run } = usePortalTask(expired);
@@ -42,6 +67,7 @@ function Parcels({ session, expired, regionId }: { session: WebSession; expired:
       {p.returnReason && <p className="hint">سبب الرجوع: {p.returnReason} • رسوم الرجوع {egp(p.returnFeePiasters)} على الراسل</p>}
       {p.refusedReason && <p className="hint">المندوب رفض الاستلام: {parcelRefusals[p.refusedReason]}</p>}
       {p.codeAttempts > 0 && !p.codeLocked && <p className="hint">محاولات كود غلط: {p.codeAttempts} من 5</p>}
+      <Photos session={session} parcel={p} />
       {needsAttention(p) && p.stage === 'AWAITING_RIDER' && <p className="hint">لو مفيش مندوب قريب، اعرضه يدوي من «العمليات والتوزيع».</p>}
       <div className="button-row">
         {canUnlock(p) && <button disabled={busy} onClick={() => act(p, 'unlock-code', 'اتأكدت من الراسل؟ اكتب سبب فتح الكود', 'الكود اتفتح')}>فتح الكود</button>}

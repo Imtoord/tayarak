@@ -6,6 +6,24 @@ The status words are the ones in FEATURE_MATRIX.md:
 - "locally verified" is never "CI verified";
 - nothing is production ready or deployed.
 
+## 2026-12-11 — Parcel photos (branch `claude/parcel-photos`)
+
+**What:** the optional parcel photos that waited for picture storage (PARCELS.md, "Photos"). The Rider may photograph the parcel at pickup, at the handover and on return. The sender may add photos of a problem within the 72-hour report window. They are private (PostgreSQL only, append-only), with three per step. The portal shows them on each parcel card.
+
+**Checks** (`scripts/local-ci.sh --skip-install --strict api portal flutter repo`, head `1db1837`; local evidence, not GitHub CI): all 21 steps PASS.
+- API 899/899, plus domain 13 and unit 19;
+- portal 182/182;
+- Flutter: tayarak_api 301, customer 154, Rider 58.
+
+The first run failed one test: `db-roles` keeps its own list of append-only tables, and `ParcelPhoto` was added to it.
+
+**New tests:**
+- API `parcels.test.mjs`: one photo test, covering upload, three per step, replay, who may see, the problem photos, the audit and the database checks;
+- package: 4 widget tests and the contract;
+- portal: 1 test.
+
+**Not run:** no device or camera. Picking from the camera or gallery (`image_picker`) is untested on a phone; the tests use a stand-in.
+
 ## 2026-12-11 — Order anything (اطلب أي حاجة), five pull requests
 
 **Asked by the owner:** plan and finish the whole "order anything" feature (backend, apps, portal, tests, design), then execute it to the end.

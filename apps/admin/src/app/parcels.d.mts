@@ -1,12 +1,15 @@
 import type { Tone } from './recovery.mjs';
 export type ParcelStage = 'AWAITING_RIDER' | 'RIDER_ASSIGNED' | 'PICKED_UP' | 'DELIVERED' | 'RETURNING' | 'RETURNED' | 'CANCELLED';
-export type StaffParcel = { id: string; stage: ParcelStage; status: string; createdAt: string; sender: string; pickupText: string; dropoffText: string; size: 'SMALL' | 'MEDIUM' | 'LARGE'; feePayer: 'SENDER' | 'RECIPIENT'; deliveryFeePiasters: number; commissionPiasters: number; feeCollected: boolean; riderName: string | null; codeLocked: boolean; codeAttempts: number; returnReason: string | null; refusedReason: ParcelRefusal | null; collectedPiasters: number; commissionAccruedPiasters: number; returnFeePiasters: number };
+export type StaffParcel = { id: string; stage: ParcelStage; status: string; createdAt: string; sender: string; pickupText: string; dropoffText: string; size: 'SMALL' | 'MEDIUM' | 'LARGE'; feePayer: 'SENDER' | 'RECIPIENT'; deliveryFeePiasters: number; commissionPiasters: number; feeCollected: boolean; riderName: string | null; codeLocked: boolean; codeAttempts: number; returnReason: string | null; refusedReason: ParcelRefusal | null; collectedPiasters: number; commissionAccruedPiasters: number; returnFeePiasters: number; photos: ParcelPhoto[] };
+export type ParcelPhotoStage = 'PICKUP' | 'HANDOVER' | 'RETURN' | 'CLAIM';
+export type ParcelPhoto = { id: string; stage: ParcelPhotoStage; uploadedAt: string };
 export type ParcelRefusal = 'PROHIBITED' | 'NOT_SEALED' | 'TOO_BIG' | 'SENDER_ABSENT';
 export type ParcelFilter = 'ACTIVE' | 'ATTENTION' | 'DONE' | 'ALL';
 export const parcelStages: Record<ParcelStage, { label: string; tone: Tone }>;
 export const parcelSizes: Record<StaffParcel['size'], string>;
 export const parcelPayers: Record<StaffParcel['feePayer'], string>;
 export const parcelRefusals: Record<ParcelRefusal, string>;
+export const parcelPhotoStages: Record<ParcelPhotoStage, string>;
 export const parcelFilters: Record<ParcelFilter, string>;
 export function parseParcel(row: unknown): StaffParcel;
 export function parseParcels(rows: unknown): StaffParcel[];

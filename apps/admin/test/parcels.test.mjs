@@ -1,13 +1,13 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { canUnlock, filterParcels, needsAttention, parcelSummary, parseParcel, parseParcels, staffCanCancel } from '../src/app/parcels.mjs';
+import { canUnlock, filterParcels, needsAttention, parcelPhotoStages, parcelSummary, parseParcel, parseParcels, staffCanCancel } from '../src/app/parcels.mjs';
 
 const row = (change = {}) => ({ id: 'cparcel000000000000001', stage: 'PICKED_UP', status: 'OUT_FOR_DELIVERY', createdAt: '2026-12-10T10:00:00.000Z', sender: 'Synthetic sender', pickupText: 'A', dropoffText: 'B', size: 'SMALL', feePayer: 'SENDER', deliveryFeePiasters: 2500, commissionPiasters: 500, feeCollected: true, riderName: 'Rider', codeLocked: false, codeAttempts: 0, returnReason: null, refusedReason: null, collectedPiasters: 2500, commissionAccruedPiasters: 0, returnFeePiasters: 2500, ...change });
 
 test('a parcel row is checked before it is shown', () => {
   assert.equal(parseParcel(row()).stage, 'PICKED_UP');
-  for (const change of [{ stage: 'FLYING' }, { size: 'HUGE' }, { feePayer: 'SHOP' }, { deliveryFeePiasters: -1 }, { codeAttempts: 6 }, { pickupText: '' }, { refusedReason: 'BORED' }, { collectedPiasters: -1 }]) assert.throws(() => parseParcel(row(change)), /غير صالحة/);
+  for (const change of [{ stage: 'FLYING' }, { size: 'HUGE' }, { feePayer: 'SHOP' }, { deliveryFeePiasters: -1 }, { codeAttempts: 6 }, { pickupText: '' }, { refusedReason: 'BORED' }, { collectedPiasters: -1 }, { photos: [{ id: 'x', stage: 'SELFIE', uploadedAt: '2026-12-10T10:00:00.000Z' }] }, { photos: 'many' }]) assert.throws(() => parseParcel(row(change)), /غير صالحة/);
   assert.throws(() => parseParcels({}), /غير صالحة/);
 });
 
@@ -55,4 +55,11 @@ test('reads the real staff answer recorded by the API test', () => {
   assert.equal(parcelSummary([p]).commissionPiasters, p.commissionPiasters);
   assert.equal(p.collectedPiasters, p.deliveryFeePiasters);
   assert.equal(p.returnFeePiasters, p.deliveryFeePiasters);
+  assert.deepEqual(p.photos.map(f => f.stage), ['PICKUP'], 'the Rider photographed it at pickup');
+});
+
+test('parcel photos are listed with when they were taken; a row without them has none', () => {
+  assert.deepEqual(parseParcel(row()).photos, []);
+  const p = parseParcel(row({ photos: [{ id: 'a', stage: 'HANDOVER', uploadedAt: '2026-12-10T12:00:00.000Z' }, { id: 'b', stage: 'CLAIM', uploadedAt: '2026-12-10T13:00:00.000Z' }] }));
+  assert.deepEqual(p.photos.map(f => [f.id, parcelPhotoStages[f.stage]]), [['a', 'وقت التسليم'], ['b', 'صورة الراسل للمشكلة']]);
 });

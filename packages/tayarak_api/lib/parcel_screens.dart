@@ -17,6 +17,9 @@ import 'ui.dart';
 /// Opens the customer's form for a new saved address; returns its id, or null when nothing was saved.
 typedef AddAddress = Future<String?> Function(BuildContext context);
 
+/// Asks the sender for one JPEG (camera or gallery); null when they gave up. The customer app provides it.
+typedef ParcelPhotoPicker = Future<List<int>?> Function(BuildContext context);
+
 mixin _ParcelWork<T extends StatefulWidget> on State<T> {
   bool busy = false;
   String? error;
@@ -259,10 +262,14 @@ class ParcelHomeScreen extends StatefulWidget {
     required this.api,
     required this.availability,
     required this.addAddress,
+    this.pickPhoto,
   });
   final TayarakApi api;
   final ParcelAvailability availability;
   final AddAddress addAddress;
+
+  /// Passed on to each parcel's page, for photos of a problem.
+  final ParcelPhotoPicker? pickPhoto;
   @override
   State<ParcelHomeScreen> createState() => _ParcelHomeScreenState();
 }
@@ -297,7 +304,11 @@ class _ParcelHomeScreenState extends State<ParcelHomeScreen> with _ParcelWork {
     await Navigator.push<void>(
       context,
       MaterialPageRoute(
-        builder: (_) => ParcelDetailScreen(api: widget.api, parcelId: sent.id),
+        builder: (_) => ParcelDetailScreen(
+          api: widget.api,
+          parcelId: sent.id,
+          pickPhoto: widget.pickPhoto,
+        ),
       ),
     );
     if (mounted) await load();
@@ -415,7 +426,11 @@ class _ParcelHomeScreenState extends State<ParcelHomeScreen> with _ParcelWork {
         await Navigator.push<void>(
           context,
           MaterialPageRoute(
-            builder: (_) => ParcelDetailScreen(api: widget.api, parcelId: p.id),
+            builder: (_) => ParcelDetailScreen(
+              api: widget.api,
+              parcelId: p.id,
+              pickPhoto: widget.pickPhoto,
+            ),
           ),
         );
         if (mounted) await load();
@@ -1184,10 +1199,14 @@ class ParcelDetailScreen extends StatefulWidget {
     required this.api,
     required this.parcelId,
     this.refreshEvery = const Duration(seconds: 15),
+    this.pickPhoto,
   });
   final TayarakApi api;
   final String parcelId;
   final Duration refreshEvery;
+
+  /// The phone's camera or gallery, for photos of a problem. Without it the page offers none.
+  final ParcelPhotoPicker? pickPhoto;
   @override
   State<ParcelDetailScreen> createState() => _ParcelDetailScreenState();
 }
@@ -1277,6 +1296,32 @@ class _ParcelDetailScreenState extends State<ParcelDetailScreen>
       done(action);
       if (mounted) {
         setState(() => info = tr('بلاغك وصل للدعم وهيراجعوه ويتواصلوا معاك.'));
+      }
+    });
+  }
+
+  /// A photo of the problem, kept with the parcel for support (at most [parcelPhotosPerStage]).
+  Future<void> addClaimPhoto() async {
+    final p = parcel!, pick = widget.pickPhoto;
+    if (pick == null || busy) return;
+    final List<int>? jpeg;
+    try {
+      jpeg = await pick(context);
+    } catch (_) {
+      if (mounted) setState(() => error = tr('مقدرناش نفتح الصور. جرّب تاني.'));
+      return;
+    }
+    if (jpeg == null || !mounted) return;
+    await work(() async {
+      final action = 'claim-photo:${p.id}:${p.claimPhotoCount}';
+      await widget.api.parcelClaimPhoto(p.id, jpeg!, keyFor(action));
+      done(action);
+      final next = await widget.api.parcel(p.id);
+      if (mounted) {
+        setState(() {
+          parcel = next;
+          info = tr('الصورة اتحفظت. الدعم هيشوفها مع بلاغك.');
+        });
       }
     });
   }
@@ -1605,6 +1650,13 @@ class _ParcelDetailScreenState extends State<ParcelDetailScreen>
                 ),
               ),
             facts(p),
+            if (p.photos.isNotEmpty)
+              ParcelPhotos(
+                key: ValueKey('photos:${p.id}'),
+                api: widget.api,
+                parcelId: p.id,
+                photos: p.photos,
+              ),
             if (p.claimUntil != null)
               LinkTile(
                 icon: Icons.report_gmailerrorred_outlined,
@@ -1613,6 +1665,18 @@ class _ParcelDetailScreenState extends State<ParcelDetailScreen>
                   'time': cairoMoment(p.claimUntil!),
                 }),
                 onTap: busy ? null : claim,
+              ),
+            if (p.claimUntil != null &&
+                widget.pickPhoto != null &&
+                p.claimPhotoCount < parcelPhotosPerStage)
+              LinkTile(
+                icon: Icons.add_a_photo_outlined,
+                title: tr('ضيف صورة للمشكلة'),
+                subtitle: tr('{n} من {max} • الدعم بيشوفها مع البلاغ', {
+                  'n': '${p.claimPhotoCount}',
+                  'max': '$parcelPhotosPerStage',
+                }),
+                onTap: busy ? null : addClaimPhoto,
               ),
             LinkTile(
               icon: Icons.support_agent,
@@ -1643,6 +1707,133 @@ class _ParcelDetailScreenState extends State<ParcelDetailScreen>
       ),
     );
   }
+}
+
+/// The parcel's photos, small, with when each was taken; a tap shows one large. Each picture is private and loaded
+/// once, on demand.
+class ParcelPhotos extends StatefulWidget {
+  const ParcelPhotos({
+    super.key,
+    required this.api,
+    required this.parcelId,
+    required this.photos,
+  });
+  final TayarakApi api;
+  final String parcelId;
+  final List<ParcelPhoto> photos;
+  @override
+  State<ParcelPhotos> createState() => _ParcelPhotosState();
+}
+
+class _ParcelPhotosState extends State<ParcelPhotos> {
+  final Map<String, Future<Uint8List>> loaded = {};
+
+  Future<Uint8List> bytesOf(String id) => loaded[id] ??= widget.api
+      .parcelPhoto(widget.parcelId, id)
+      .then(Uint8List.fromList);
+
+  String labelOf(ParcelPhoto f) => tr('صورة الطرد {when}', {
+    'when': parcelPhotoStageLabels[f.stage] ?? f.stage,
+  });
+
+  Future<void> show(ParcelPhoto f) => showDialog<void>(
+    context: context,
+    builder: (context) => Dialog(
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Flexible(
+            child: FutureBuilder<Uint8List>(
+              future: bytesOf(f.id),
+              builder: (_, s) => s.hasData
+                  ? InteractiveViewer(
+                      child: Image.memory(s.data!, semanticLabel: labelOf(f)),
+                    )
+                  : const Padding(
+                      padding: EdgeInsets.all(40),
+                      child: Center(child: CircularProgressIndicator()),
+                    ),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.all(12),
+            child: Text(
+              '${labelOf(f)} • ${cairoMoment(f.uploadedAt)}',
+              textAlign: TextAlign.center,
+            ),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: Text(tr('رجوع')),
+          ),
+        ],
+      ),
+    ),
+  );
+
+  Widget thumb(ParcelPhoto f) => Semantics(
+    button: true,
+    label: labelOf(f),
+    excludeSemantics: true,
+    child: InkWell(
+      borderRadius: BorderRadius.circular(14),
+      onTap: () => show(f),
+      child: SizedBox(
+        width: 88,
+        child: Column(
+          children: [
+            ClipRRect(
+              borderRadius: BorderRadius.circular(14),
+              child: Container(
+                width: 88,
+                height: 88,
+                color: const Color(0xFFF0ECF1),
+                child: FutureBuilder<Uint8List>(
+                  future: bytesOf(f.id),
+                  builder: (_, s) => s.hasData
+                      ? Image.memory(s.data!, fit: BoxFit.cover)
+                      : Icon(
+                          s.hasError
+                              ? Icons.broken_image_outlined
+                              : Icons.photo_outlined,
+                          color: tayarakMuted,
+                        ),
+                ),
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              parcelPhotoStageLabels[f.stage] ?? f.stage,
+              style: const TextStyle(fontSize: 12, color: tayarakMuted),
+              textAlign: TextAlign.center,
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 8),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          tr('صور الطرد'),
+          style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 16),
+        ),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 10,
+          runSpacing: 10,
+          children: [for (final f in widget.photos) thumb(f)],
+        ),
+      ],
+    ),
+  );
 }
 
 /// What went wrong with a delivered (or returned) parcel. It owns its text field, which must outlive the closing animation.

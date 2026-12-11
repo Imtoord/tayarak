@@ -102,6 +102,9 @@ Taking a region off `PARCEL_REGIONS` stops new parcels only; parcels already pla
 | GET | `/api/parcels/rider` | Rider: own assigned parcels, both addresses and phones, cash to take at each end (never the code) |
 | POST | `/api/parcels/rider/:id/pickup`, `/delivery`, `/failed`, `/returned` | Rider: the steps (`/returned` takes the exact return cash) |
 | POST | `/api/parcels/rider/:id/refuse` | Rider, before pickup: PROHIBITED, NOT_SEALED, TOO_BIG or SENDER_ABSENT; the parcel is cancelled at no cost |
+| POST | `/api/parcels/rider/:id/photos` | Rider: one JPEG of the parcel at the step it is at (pickup, handover or return), three at most a step |
+| POST | `/api/parcels/:id/photos` | customer: one JPEG of a problem, within the 72-hour report window, three at most |
+| GET | `/api/parcels/:id/photos/:photoId` | the sender, the Rider carrying the parcel (not the sender's problem photos), regional staff; `private, no-store` |
 | GET | `/api/parcels/staff?regionId=` | regional support and admins |
 | POST | `/api/parcels/:id/unlock-code` | regional support and admins |
 
@@ -124,7 +127,8 @@ Every write takes an `Idempotency-Key`, and every step is audited. The general o
   - route, recipient, size and payment;
   - support, and cancellation (free before pickup, a support request after);
   - on the way back, the cash to have ready; after a refusal, the Rider's reason;
-  - for 72 hours after delivery or return, «الطرد وصل بايظ أو ناقص؟», which opens one support case.
+  - for 72 hours after delivery or return, «الطرد وصل بايظ أو ناقص؟», which opens one support case, and «ضيف صورة للمشكلة» (camera or gallery, three at most);
+  - «صور الطرد»: the Rider's photos and the sender's own, small, with when each was taken; a tap shows one large.
 - **"My orders":** a parcel shows as a parcel and opens its page; so does a parcel notification.
 - Arabic and English, checked by the l10n audit and the screen tour (direction, layout, tap targets, contrast).
 
@@ -144,6 +148,7 @@ Every write takes an `Idempotency-Key`, and every step is audited. The general o
     - **delivery:** call the recipient, the cash to collect, the recipient's four-digit code;
     - **failed delivery:** asks why;
     - **return:** the sender's same code and the return cash to collect.
+  - At pickup, handover and return, an optional «صوّر الطرد» (three photos a step): the parcel itself, as evidence for support.
   - A wrong code is explained, and a locked code disables the step.
   - Every fee is confirmed in a dialog before it is recorded.
 
@@ -152,7 +157,7 @@ Every write takes an `Idempotency-Key`, and every step is audited. The general o
 - **«الطرود»** (`/parcels`), for admins and support in the region. It shows:
   - four figures: active parcels; parcels that need staff (no Rider yet, coming back, or a locked code); the delivery cash recorded (with the trip back on a return); the commission accrued, on finished parcels only, both read from the ledger;
   - filters: active, needs staff, finished, all;
-  - a card per parcel: sender, both addresses, fee and who pays, whether the cash was recorded, the commission, the Rider, the return reason and return fee, a Rider's refusal, and wrong code tries.
+  - a card per parcel: sender, both addresses, fee and who pays, whether the cash was recorded, the commission, the Rider, the return reason and return fee, a Rider's refusal, wrong code tries, and «صور الطرد (n)», which loads the photos only when opened and says when the sender sent photos of a problem.
 
   Actions, each asking for a reason that is audited:
   - unlock a code;
@@ -162,14 +167,24 @@ Every write takes an `Idempotency-Key`, and every step is audited. The general o
 - **«الطلبات»:** a parcel reads «طرد», with no goods value, and points to «الطرود».
 - Parcel cash and commission are ordinary ledger rows, so «عمولات الطلبات الحقيقية» and the Rider statements include them with no change.
 
+## Photos
+
+The Rider may photograph the parcel at pickup, at the handover and when it comes back, and the sender may add photos of a problem to a report. Uber asks for a photo with a damage report; this is the same evidence, for support to decide on.
+
+- **Optional.** No step waits for a photo: a Rider without a working camera still delivers. Three photos at most per step, 20 uploads an hour per person.
+- **Private,** like "order anything" receipts (MEDIA.md): kept in PostgreSQL only (`ParcelPhoto`), never in the public bucket, never cached, and append-only for the app (`deploy/db/grants.sql`).
+- **Cleaned.** Each JPEG is rebuilt from only the parts that draw it, so camera details and GPS never reach the database (`commerce/jpeg.ts`). 200–1600 pixels a side, 400 kB at most.
+- **Who sees them:** the sender (all), the Rider while carrying the parcel (the Rider's own steps, not the sender's problem photos), and staff of the region.
+- **In the database:** the stage is one of PICKUP, HANDOVER, RETURN and CLAIM; a photo can only belong to a parcel (its key is the parcel's own row); size limits are checked. Each upload is audited (`PARCEL_PHOTO_ADDED`), and a report says how many problem photos it has.
+- **The Rider is told** to photograph the parcel, not people. A handover photo may still show a doorway; it stays private as above.
+- **Kept** as long as the parcel record. How long to keep it belongs with the privacy texts (D8).
+
 ## Not included, and why
 
-- **A photo at a damage report** (Uber asks for one). Storing photos waits for D8; support asks in the case.
 - **Holding a parcel for 24 hours** when the recipient is away (Uber's courier rule). The Rider brings it straight back.
 - **Bidding on the price** (inDrive). The price is the region's tariff, as Uber and DiDi set it.
 - **Collecting the price of the goods for the sender.** This means cash held for a third party and needs a legal and accounting review. The fee is the only cash.
 - **SMS to the recipient.** No SMS provider (D5). The sender shares the code.
-- **A photo at handover.** Storing photos waits for D8.
 - **Scheduled parcels and promotions on parcels.** Not built.
 
 ## Sending rules (owner decision D17, decided 2026-12-11)

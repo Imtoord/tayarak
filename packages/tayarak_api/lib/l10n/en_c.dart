@@ -262,4 +262,26 @@ const enC = <String, String>{
   'صورة المندوب اللي جايلك': 'Photo of the Rider coming to you',
   'ده المندوب اللي جايلك. اتأكد منه وانت بتستلم.': 'This is the Rider coming to you. Check it is them when you receive the order.',
   'صورتك اللي العميل بيشوفها': 'Your photo, as customers see it',
+  // Parcel photos (parcels.dart, parcel_screens.dart, rider_parcel_screen.dart, customer parcel_photo.dart).
+  'وقت الاستلام': 'at pickup',
+  'وقت التسليم': 'at handover',
+  'وقت الرجوع': 'on return',
+  'صورتك للمشكلة': 'your photo of the problem',
+  'مقدرناش نفتح الكاميرا. جرّب تاني.':
+      "We couldn't open the camera. Try again.",
+  'الصورة اتحفظت مع الطرد.': 'The photo is saved with the parcel.',
+  'صوّر الطرد نفسه (اختياري): بيحميك لو حصلت مشكلة.': 'Photograph the parcel itself (optional): it protects you if something goes wrong.',
+  '{n} من {max} صور اتحفظت {when}.': '{n} of {max} photos saved {when}.',
+  'صوّر الطرد': 'Photograph the parcel',
+  'صورة كمان': 'Another photo',
+  'مقدرناش نفتح الصور. جرّب تاني.': "We couldn't open your photos. Try again.",
+  'الصورة اتحفظت. الدعم هيشوفها مع بلاغك.':
+      'The photo is saved. Support will see it with your report.',
+  'ضيف صورة للمشكلة': 'Add a photo of the problem',
+  '{n} من {max} • الدعم بيشوفها مع البلاغ':
+      '{n} of {max} • support sees them with the report',
+  'صورة الطرد {when}': 'Parcel photo {when}',
+  'صور الطرد': 'Parcel photos',
+  'صوّر دلوقتي': 'Take a photo now',
+  'اختار من الصور': 'Choose from your photos',
 };
