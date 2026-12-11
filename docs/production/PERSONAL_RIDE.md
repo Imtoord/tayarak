@@ -8,8 +8,8 @@ A customer asks for a Rider to take them from a pickup point to a destination, s
 |---|---|---|
 | 1 | Setting, ride tariff, fare quote | Done |
 | 2 | Asking for a ride, offers to Riders, the trip steps, cash and commission, cancelling | Done |
-| 3 | Customer app screens | Next |
-| 4 | Rider app screens | Planned |
+| 3 | Customer app screens | Done |
+| 4 | Rider app screens | Next |
 | 5 | Portal pages, end-to-end scenario | Planned |
 
 ## What it does not touch
@@ -130,8 +130,32 @@ The Rider keeps the fare and owes the commission, which appears in their stateme
 
 Written in-app, and pushed when push is on: to the customer when a Rider accepted, arrived, started, finished, gave the ride back or the ride was cancelled; to a Rider when a ride is offered to them or their ride was cancelled.
 
+## Customer app
+
+`apps/customer/lib/customer_ride.dart`, with the client in `packages/tayarak_api/lib/rides.dart`.
+
+| Screen | What the customer does |
+|---|---|
+| Home tile «مشوار شخصي» | A guest is asked to sign in. A signed-in customer in a region where rides are closed sees "not available yet", as before. Where they are open the request opens; an open ride opens instead, also while new requests are paused. |
+| Ask for a ride | Chooses the pickup point and the destination, the vehicle when there is more than one, and agrees to share the two points. Only then is the fare asked for and shown, with the road distance, the time and "cash to the Rider at the end". One button asks for the ride. |
+| Choose a point | A tap on the map, the phone's position once (Android, with permission), or a saved address; plus a short description for the Rider. |
+| Your ride | Read from the service every 5 seconds. Shows the stage, the four steps, the start code while a Rider is coming or waiting, the Rider's name and vehicle, the map with their position while it is fresh, the planned arrival marked as an estimate, the fare, chat when it is on, and "cancel" while cancelling is free. A finished ride offers "rate the Rider"; a cancelled one says who cancelled and that nothing is charged. |
+| My rides | In the account page once the customer has taken a ride: the last 30, newest first. |
+
+Rules the screens keep:
+
+- No fare is asked for before the customer agrees to share the two points, and none is ever computed on the phone.
+- An expired fare is asked for again; the customer sees the new one before anything is sent.
+- A ride request keeps its idempotency key, so a lost answer never asks for two rides. If the service refuses it because a ride is already open, that ride is shown.
+- A position, a code or an arrival time that the service no longer sends is removed from the screen. When the ride is no longer the customer's (signed out, another account), nothing of it stays visible.
+- Polling stops when the ride ends, the screen closes or the session changes.
+- A ride notice opens the ride; an older app version shows it without an action.
+- Arabic (right to left) and English (left to right), text up to twice the normal size, and 48 dp tap targets are checked by the tour and accessibility tests.
+
 ## Tests
 
 `apps/api/test/rides-quote.test.mjs` runs against a real PostgreSQL test database: closed by default, start-up checks, tariff permissions and immutability, the fare arithmetic, replays, input validation, the region boundary, a paused or inactive region, the cash limit, a failing road provider, and the rate limit.
 
 `apps/api/test/rides.test.mjs` (17 tests, same database): closed by default; the ride's order and what the answer hides; one open ride per customer under a race; a used, expired or foreign fare; nearest first, then a group, then staff; Riders who must not be asked; two Riders accepting at once; the Rider's route and the customer's view; the start code and its try limit; the exact fare and the two ledger rows; replays of every step; cancelling by the customer, the Rider (no-show), staff and the system; a Rider giving the ride back; permissions for every role; rides absent from shop-order lists, counts, metrics and referrals; a region closed mid-ride; the worker round and the purge of unused fares.
+
+Customer app: `packages/tayarak_api/test/rides_test.dart` (7 tests: what the client sends and how it reads answers, including malformed ones), `apps/customer/test/customer_ride_test.dart` (16 tests: the fare only after consent, vehicle and swap, expiry, a refused request, the point picker, every stage, cancelling, a lost connection, a ride that is no longer the customer's, my rides, the home tile for a guest, a closed, a paused and an open region, and English), plus the ride screens in the accessibility and tour tests. The API test also checks that the Rider of a finished ride can be rated with the ordinary reviews.

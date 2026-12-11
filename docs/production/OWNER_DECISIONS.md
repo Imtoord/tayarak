@@ -29,6 +29,7 @@ Engineers must not fill these in. D1–D10 come from PRODUCTION_ROADMAP.md, and 
 | D16 | Electronic tax invoicing (ETA) integration, if required for the business | Owner + accountant | Anything called an "invoice". The portal shows receipts only. | — |
 | D17 | Parcel delivery: prohibited items, parcel pricing, maximum weight and value, liability for a lost or damaged parcel, whether a return to the sender costs extra | Owner + counsel | **Decided 2026-12-11:** follow Uber, DiDi and inDrive (comparison and sources in PARCELS.md). Parcels stay off until the owner names a region in `PARCEL_REGIONS`; counsel reads the liability wording before launch | `parcelPolicy` in parcel-config.ts, `PARCEL_REGIONS`, PARCELS.md |
 | D18 | Personal rides (مشوار شخصي): the licence passenger transport needs (Law 87 of 2018) and insurance; which vehicles may carry a passenger; fare and commission per vehicle; cancellation fee, if any | Owner + counsel | Turning rides on anywhere (`LIVE_RIDE_REGIONS` empty) | `LIVE_RIDE_REGIONS`, ride tariffs in the portal, PERSONAL_RIDE.md |
+| D19 | "Order anything" (اطلب أي حاجة): the most a Rider may spend on one request; whether the shop must be pinned or a fixed distance is priced; who carries goods a customer refuses after the Rider bought them; how long receipt photos are kept; the final list of forbidden goods | Owner + accountant + counsel | The service in any region (`ANYTHING_ORDERS_REGIONS` empty) | `ANYTHING_*`, ANYTHING_ORDERS.md |
 
 ## Made
 
@@ -66,5 +67,6 @@ These are recommendations only. Nothing here is decided until the owner writes i
 | D14 | Every price increase asks the customer (as built). |
 | D15 | 30-minute slots, up to 2 days ahead, no stock held; open after the pilot. |
 | D16 | Receipts only; the accountant says whether e-invoicing is required. |
+| D19 | Spending limit 1,000 EGP per request for the pilot; shop pin required (leave `ANYTHING_UNPINNED_ROUTE_METERS` unset); a refused purchase is paid back to the Rider by the platform after support review, and the customer's account is paused; receipt photos kept 90 days like other receipts (D7); the built word list plus pharmacy goods. |
 | Variants | Sizes and add-ons only for restaurants, priced per option, decided per shop; until decided, each size is its own product. |
 
