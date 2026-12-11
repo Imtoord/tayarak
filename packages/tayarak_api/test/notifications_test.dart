@@ -331,4 +331,89 @@ void main() {
       api.close();
     },
   );
+
+  testWidgets(
+    'a ride notice opens the ride; without a way to open it, it is only read',
+    (tester) async {
+      final opened = <String>[];
+      http.Response json(Object value) => http.Response(
+        jsonEncode(value),
+        200,
+        headers: {'content-type': 'application/json; charset=utf-8'},
+      );
+      final api = TayarakApi(
+        base: Uri.parse('https://synthetic.example/api/'),
+        transport: MockClient((request) async {
+          if (request.url.path.endsWith('login')) {
+            return json({
+              'accessToken': 'A' * 43,
+              'expiresAt': DateTime.now()
+                  .add(const Duration(hours: 1))
+                  .toIso8601String(),
+            });
+          }
+          if (request.url.path.endsWith('me')) {
+            return json({
+              'id': 'synthetic',
+              'displayName': 'تجريبي',
+              'role': 'CUSTOMER',
+            });
+          }
+          if (request.method == 'POST') return json({'read': true});
+          return json({
+            'items': [
+              for (final type in ['RIDE', 'RIDER_RIDE'])
+                {
+                  'id': type,
+                  'kind': type == 'RIDE' ? 'RIDE_ARRIVED' : 'RIDE_OFFER',
+                  'resourceType': type,
+                  'isSandbox': false,
+                  'title': 'تحديث مشوار تجريبي',
+                  'orderId': 'ride-$type',
+                  'channel': type == 'RIDE' ? 'order' : 'ride',
+                  'read': true,
+                },
+            ],
+            'nextBefore': null,
+          });
+        }),
+      );
+      await api.login(
+        '+10000000000',
+        'synthetic password only',
+        requiredRole: 'CUSTOMER',
+      );
+      Widget screen({bool rides = true}) => MaterialApp(
+        locale: const Locale('ar'),
+        supportedLocales: const [Locale('ar')],
+        localizationsDelegates: GlobalMaterialLocalizations.delegates,
+        home: NotificationsScreen(
+          key: ValueKey(rides),
+          api: api,
+          onOrder: (context, id) async => opened.add('order:$id'),
+          onRide: rides ? (context, id) async => opened.add('ride:$id') : null,
+        ),
+      );
+      await tester.pumpWidget(screen());
+      await tester.pumpAndSettle();
+      final actions = find.widgetWithText(TextButton, 'افتح');
+      expect(actions, findsNWidgets(2));
+      await tester.tap(actions.first);
+      await tester.pumpAndSettle();
+      await tester.tap(actions.last);
+      await tester.pumpAndSettle();
+      expect(opened, ['ride:ride-RIDE', 'ride:ride-RIDER_RIDE']);
+      // An app that cannot open rides shows the notice without an action, and never opens it as an order or a chat.
+      await tester.pumpWidget(screen(rides: false));
+      await tester.pumpAndSettle();
+      final disabled = find.widgetWithText(TextButton, 'افتح');
+      expect(disabled, findsNWidgets(2));
+      for (final button in tester.widgetList<TextButton>(disabled)) {
+        expect(button.onPressed, isNull);
+      }
+      expect(find.text('تحديث مشوار تجريبي'), findsNWidgets(2));
+      await tester.pumpWidget(const SizedBox());
+      api.close();
+    },
+  );
 }

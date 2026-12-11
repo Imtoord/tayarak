@@ -6,6 +6,49 @@ The status words are the ones in FEATURE_MATRIX.md:
 - "locally verified" is never "CI verified";
 - nothing is production ready or deployed.
 
+## 2026-12-11 — Order anything (اطلب أي حاجة), five pull requests
+
+**Asked by the owner:** plan and finish the whole "order anything" feature (backend, apps, portal, tests, design), then execute it to the end.
+
+**Built:**
+1. API (`claude/anything-api`): four tables with database rules, two cash-ledger kinds, the request lifecycle, customer, Rider and staff endpoints, push, settings `ANYTHING_*` (owner decision D19, off).
+2. Customer app (`claude/anything-customer`): three-step request, request screen with progress, limit raise, receipt photo, cancel/support and receipt answer; open requests in «طلباتي».
+3. Rider app (`claude/anything-rider`): nearby board, accept, lines not found, limit raise, camera receipt (image_picker 1.2.4), purchase, collect and deliver, give back or report forbidden goods.
+4. Portal (`claude/anything-portal`): `/anything` desk with detail, receipt photo, history, assign and cancel; ledger labels and an `anythingOrderId` export column.
+5. Documents (`claude/anything-docs`).
+
+**Pull requests (all merged):** #166 API, #174 customer app, #175 Rider app, #181 portal; this one is the documents.
+
+**Checks** (`scripts/local-ci.sh --skip-install --strict api portal flutter repo`; local evidence, not GitHub CI):
+- #166, head `6872e26`: 858/864 API tests in the full run.
+  - The 6 failures were connections refused by the shared PostgreSQL.
+  - The three files rerun alone on the same commit: 31/31.
+  - The run before the rides merge (`dfa99bd`): 839/839, every step PASS.
+- #174, head `91c6655`, every step PASS:
+  - API 866/866;
+  - portal 156/156;
+  - Flutter: tayarak_api 275, customer 115, Rider 39.
+- #175, head `f734ac0`: 859/867 in the full run.
+  - The failures were connections refused in `funded-checkout` and `quality`. Rerun alone on the same commit: 166/166.
+  - An earlier run collapsed when disk D: filled up and PostgreSQL crashed (06:39). It is not counted.
+- #181, head `6b20a31`: 864/867 in the full run, portal 168/168.
+  - Two failures were connections refused.
+  - One was a time-dependent assertion already on main (`support.test.mjs:74`: its regex `/31\.0/` matches a timestamp such as `05:41:31.013Z`).
+  - Rerun alone: 176/176.
+- New tests:
+  - `test/anything-orders.test.mjs`: 8;
+  - customer `anything_test.dart`: 6;
+  - Rider `anything_test.dart`: 7;
+  - portal `anything.test.mjs`: 6;
+  - 3 new screens in the accessibility tour.
+- Screenshots: `D:/tayarak-toolchain/qa/anything`.
+
+**Owner decision:** D19. Parcels took D17 and rides took D18 while this work was in progress.
+
+**Found while testing:** a LinkTile with no action is drawn disabled (2.68:1 contrast), found by the tour's pixel check and replaced in both apps. Several Claude sessions were running full API suites on the shared PostgreSQL at the same time (parcels, chat, rides); a CI run that is interfered with must be repeated, never read as a pass or a fail.
+
+**Not verified:** a real phone camera, a real shop, real roads, push through Google.
+
 ## 2026-12-11 — Parcel delivery, portal (branch `claude/parcel-4-portal`)
 
 Added:

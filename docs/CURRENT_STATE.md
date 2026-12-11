@@ -6,6 +6,10 @@ Updated 9 December 2026. This is the checkpoint section 7 of the V4 directive (`
 
 No real payment, SMS, GPS collection or real order has happened. Push is built for Android (PUSH.md) but has not yet sent anything through Google. GitHub CI has not run (billing): "locally verified" is never "CI verified".
 
+## Order anything (اطلب أي حاجة), 11 December 2026
+
+The home tile now opens a real "order anything" request where the owner opens it: write what you need, a fixed delivery fee, a spending limit; a Rider buys with own cash, photographs the receipt, delivers and collects receipt + fee in cash. API, database rules, cash ledger, customer and Rider screens, staff desk `/anything`. Off everywhere (`ANYTHING_ORDERS_REGIONS` empty) until owner decision D19. Rules: [production/ANYTHING_ORDERS.md](production/ANYTHING_ORDERS.md); pull requests #166 onwards, entry in EXECUTION_STATUS.
+
 ## Order chat (11 December 2026)
 
 Merged in #162–#164 (docs in the next pull request):
