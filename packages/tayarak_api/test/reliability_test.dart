@@ -132,13 +132,15 @@ void main() {
       );
       await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextField), 'معايا ${egp(5000)}');
-      await tester.tap(find.text('إرسال'));
+      await tester.pump();
+      await tester.tap(find.byTooltip('إرسال'));
       await tester.pumpAndSettle();
       expect(sent.single, 'معايا 50.00 ج.م');
       final field = tester.widget<TextField>(find.byType(TextField));
       expect(field.enabled, isTrue);
       await tester.enterText(find.byType(TextField), 'تمام');
-      await tester.tap(find.text('إرسال'));
+      await tester.pump();
+      await tester.tap(find.byTooltip('إرسال'));
       await tester.pumpAndSettle();
       expect(sent.last, 'تمام');
       await tester.pumpWidget(const SizedBox());
