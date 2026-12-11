@@ -10,6 +10,17 @@ No real payment, SMS, GPS collection or real order has happened. Push is built f
 
 The home tile now opens a real "order anything" request where the owner opens it: write what you need, a fixed delivery fee, a spending limit; a Rider buys with own cash, photographs the receipt, delivers and collects receipt + fee in cash. API, database rules, cash ledger, customer and Rider screens, staff desk `/anything`. Off everywhere (`ANYTHING_ORDERS_REGIONS` empty) until owner decision D19. Rules: [production/ANYTHING_ORDERS.md](production/ANYTHING_ORDERS.md); pull requests #166 onwards, entry in EXECUTION_STATUS.
 
+## Order chat (11 December 2026)
+
+Merged in #162–#164 (docs in the next pull request):
+- three conversations per order: customer ↔ Rider, customer ↔ shop and the new Rider ↔ shop;
+- "My chats" with unread counts in both apps;
+- a redesigned chat screen;
+- shop chats on every order in the portal;
+- a staff inbox at `/support/chats` (read, hold, write as support).
+
+Everything is off until the owner sets chat retention (D7) and the flags (`LIVE_CHAT_ENABLED`, `CHAT_STAFF_INBOX_ENABLED`). Pictures and voice are on hold. See [production/CHAT.md](production/CHAT.md).
+
 ## Full test and scenario videos (10 December 2026)
 
 Every portal page was opened for every role in the browser and the whole order cycle was run on the Android emulator; 11 defects were fixed (BUG_REPORT B-11 to B-17 and four in the Rider app, listed in EXECUTION_STATUS). Both apps now have launcher icons and an animated start-up screen built from a working mark until the logo exists. Four scenario videos were recorded from the same runs (paths in EXECUTION_STATUS).

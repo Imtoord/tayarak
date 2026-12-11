@@ -237,6 +237,7 @@ const riderEnglish = <String, String>{
   'عندك طلب شغال': "You have a request in progress",
   'مفيش طلبات قريبة دلوقتي': "No nearby requests right now",
   '{n} طلب قريب منك': "{n} requests near you",
+  'كلّم المحل • طلب {code}': "Message the shop • Order {code}",
   'استلم من الراسل، وسلّم بكود المستلم':
       "Pick up from the sender, deliver with the recipient's code",
   'مقدرناش نفتح الاتصال على الموبايل ده.':
