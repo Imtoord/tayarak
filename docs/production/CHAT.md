@@ -55,3 +55,26 @@ Polling, with no socket. An open conversation refreshes every 5 seconds while th
 - access ending at once, finished orders, and real orders without `LIVE_CHAT_ENABLED`.
 
 `chat.test.mjs`, `chat-retention.test.mjs`, `live-cod.test.mjs` and `push.test.mjs` still pass unchanged.
+
+## End-to-end run (11 December 2026)
+
+Against the synthetic lab (`--pickup-scenario`), with `CHAT_STAFF_INBOX_ENABLED=true` on its own test database. The details are in [EXECUTION_STATUS.md](EXECUTION_STATUS.md).
+- **API script:** 26/26 checks pass. They cover the three conversations, isolation, each party's list and unread counts, read receipts, the staff inbox, hold, the support message and notices without text.
+- **Android emulator:** the Rider used "My chats", the shop conversation, quick replies and the 5-second refresh. The customer typed, sent and reported a message, and the report reached the support inbox.
+- **Portal in headless Edge:** the shop's two tabs on desktop and phone width; the support inbox and an open conversation.
+
+| Screen | Picture |
+|---|---|
+| Rider ↔ shop on the device | [app-rider-shop-chat-device.jpg](../captures/chat/app-rider-shop-chat-device.jpg) |
+| Rider "My chats" on the device | [app-rider-my-chats-device.jpg](../captures/chat/app-rider-my-chats-device.jpg) |
+| Customer ↔ Rider on the device | [app-customer-rider-chat-device.jpg](../captures/chat/app-customer-rider-chat-device.jpg) |
+| Customer reports a message | [app-customer-report-device.jpg](../captures/chat/app-customer-report-device.jpg) |
+| Shop chats (desktop, phone) | [portal-merchant-chat-desktop.jpg](../captures/chat/portal-merchant-chat-desktop.jpg), [portal-merchant-chat-mobile.jpg](../captures/chat/portal-merchant-chat-mobile.jpg) |
+| Staff inbox (desktop, phone) | [portal-support-chats-desktop.jpg](../captures/chat/portal-support-chats-desktop.jpg), [portal-support-chats-mobile.jpg](../captures/chat/portal-support-chats-mobile.jpg) |
+
+## Turning it on (owner)
+
+1. Decide chat retention (D7): set `RETENTION_CHAT_DAYS` (the recommendation is 90 days).
+2. Have counsel confirm the wording "support may review chats" (D8).
+3. Set `LIVE_CHAT_ENABLED=true` for real orders and `CHAT_STAFF_INBOX_ENABLED=true` for the inbox. Restart the API.
+4. Ship the apps from `main` (the tester APKs of 10 December 2026 do not have the new screens; they keep working with the new API).
