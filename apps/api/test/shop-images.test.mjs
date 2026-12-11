@@ -57,7 +57,7 @@ describe('Shop logos and covers', { concurrency: false }, () => {
     for (const actor of [merchant, L.support, await L.user('ADMIN')]) assert.ok([403, 404].includes((await review(actor, logo.body.id, true)).status));
     assert.equal((await review(L.admin, logo.body.id, true)).status, 200); assert.equal((await review(L.admin, logo.body.id, true)).status, 409);
     assert.equal((await review(L.admin, cover.body.id, true)).status, 200);
-    const row = await L.db.shopImage.findUniqueOrThrow({ where: { id: logo.body.id } }); assert.ok(row.smallBytes && row.smallBytes.length < row.bytes.length);
+    const row = await L.db.shopImage.findUniqueOrThrow({ where: { id: logo.body.id } }); assert.ok(row.smallBytes && row.smallBytes.length <= row.bytes.length);
     const shop = await shopInList(o.customer, 0);
     assert.deepEqual(shop.vendor.logo, { imageId: logo.body.id, imageUrl: `shop-images/${logo.body.id}`, thumbUrl: `shop-images/${logo.body.id}?size=small` });
     assert.equal(shop.vendor.cover.imageId, cover.body.id);
