@@ -6,6 +6,101 @@ The status words are the ones in FEATURE_MATRIX.md:
 - "locally verified" is never "CI verified";
 - nothing is production ready or deployed.
 
+## 2026-12-11 — Parcel delivery, portal (branch `claude/parcel-4-portal`)
+
+Added:
+
+- the «الطرود» page (PARCELS.md, "Portal"), with figures, filters, unlocking a code and cancelling before pickup;
+- parcels marked as parcels in «الطلبات».
+
+**Checks:**
+
+- `test/parcels.test.mjs` (5): it checks parsing, filters, money (commission only where accrued) and which actions are allowed;
+- the portal typecheck passed;
+- all 155 portal tests passed.
+
+**Fixed in review, same branch:**
+
+- Insights: "average order value" counts shop orders only, and delivered parcels and their fees count (METRICS.md).
+- A code tried out of order is refused uncounted.
+- The send screen starts on a size the region can carry.
+
+`parcels` and `metrics` API suites (19 tests) and the package `parcel_test` (14) passed.
+
+The full local CI ran before the merge.
+
+## 2026-12-11 — Parcel delivery, Rider app (branch `claude/parcel-3-rider`)
+
+The Rider's side of parcels (PARCELS.md, "Rider app"):
+
+- a parcel offer card;
+- the parcel stop button opens the parcels screen;
+- the parcels screen, with pickup and fee, delivery by code and fee, failed delivery, and return with the sender's code.
+
+Route stops say `parcel: true`.
+
+**Checks:**
+
+- package `rider_parcel_test.dart`: 6 tests;
+- rider `parcel_trip_test.dart`: 2 tests;
+- the Rider screen in the tour, in Arabic and English;
+- the l10n audits;
+- all three Flutter packages: 265, 39 and 97 tests passed;
+- the parcel API test checks the stop flag.
+
+The full local CI ran before the merge.
+
+## 2026-12-11 — Parcel delivery, customer app (branch `claude/parcel-2-customer`)
+
+The sender's side of parcels (PARCELS.md, "Customer app"):
+
+- the home tile opens the parcel hub where parcels are open, and keeps the old "not available yet" sheet elsewhere;
+- sending in three steps;
+- one parcel's page with the handover code;
+- parcels in "my orders" and in notifications.
+
+The API adds `kind` to the orders list. While building this, two defects were found and fixed:
+
+- the cancel dialog's text field was disposed during the closing animation;
+- the timeline's future steps were below the contrast floor.
+
+**Checks:**
+
+- package `parcel_test.dart`: 13 tests;
+- customer `parcels_test.dart`: 4 tests;
+- the tour's six new screens, in Arabic and English;
+- the l10n audits;
+- the parcel API test, extended.
+
+The full local CI ran before the merge.
+
+## 2026-12-10 — Parcel delivery, backend (branch `claude/parcel-1-api`)
+
+The owner approved a full parcel-delivery plan (customer, Rider, portal, tests) on 10 December 2026. This slice is the API and the database.
+
+- A parcel is an `Order` of kind `PARCEL` with a `ParcelDetail` row.
+- Migration `20261210001000_parcels` is additive. Every existing order and quote becomes `STORE`.
+- PostgreSQL rules: no shop orders, goods total 0, details fixed, steps in order, kind fixed.
+- Dispatch, route labels and tracking know a parcel's pickup and its return to the sender.
+- Store-order endpoints ignore parcels.
+- The referral sweep only settles on store orders, so a parcel cannot use up a referral.
+- `PARCEL_REGIONS` is off by default. Startup refuses a parcel region that does not take real orders.
+- Owner decision D17 added. See [PARCELS.md](PARCELS.md).
+
+**Checks:**
+
+- `test/parcels.test.mjs` (new, 10 tests) passed against PostgreSQL. It covers:
+  - closed by default and the startup checks;
+  - price validation, and a refused synthetic road;
+  - each payer's ledger rows;
+  - return to the sender;
+  - cancellation before and after pickup;
+  - code lock and unlock;
+  - isolation from other customers, Riders and regions;
+  - the database rules;
+  - region pause.
+- The full local CI ran before the merge (counts in the PR).
+
 ## 2026-12-10 — Full emulator and browser test, scenario videos, icons and splash (branch `claude/e2e-qa`)
 
 **Asked by the owner:** test every application on the emulator and in the browser, fix every bug found without coming back, record two complete scenario videos per app (ordering and map tracking for the customer; the trip and the real moving map for the Rider), add the launcher icon and a professional animated splash, then push everything.

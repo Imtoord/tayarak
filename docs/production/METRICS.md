@@ -35,7 +35,7 @@ Non-DRAFT real orders of the region, counted by `Order.createdAt` in the period.
 Portal text (Arabic): عدد الطلبات الحقيقية اللي اتعملت في الفترة، من غير المسودات، حتى لو اتلغت بعد كده.
 
 ### ordersDelivered
-Real orders with a `LIVE_ORDER_DELIVERED` audit row in the period (the Rider recorded the delivery and the cash). Counted on the day of delivery, not the day of ordering.
+Real orders with a `LIVE_ORDER_DELIVERED` (or, for a parcel, `PARCEL_DELIVERED`) audit row in the period (the Rider recorded the delivery and the cash). Counted on the day of delivery, not the day of ordering.
 Portal text (Arabic): عدد الطلبات الحقيقية اللي اتسلمت في الفترة، محسوبة بيوم التسليم مش بيوم الطلب.
 
 ### ordersCancelled
@@ -43,7 +43,7 @@ Real orders whose current status is CANCELLED, counted on the day the cancellati
 Portal text (Arabic): عدد الطلبات الحقيقية اللي بقت ملغية، محسوبة بيوم طلب الإلغاء. الطلب اللي لسه مستني مرتجع مش محسوب.
 
 ### averageOrderValue
-Sum of `Order.productsTotalPiasters` (goods only, no delivery fee, no commission) of the orders counted in `ordersPlaced`, divided by their number, rounded to the nearest piaster (half up). `null` with reason `NO_ORDERS_IN_PERIOD` when there are none.
+Sum of `Order.productsTotalPiasters` (goods only, no delivery fee, no commission) of the shop orders counted in `ordersPlaced`, divided by their number (a parcel has no goods, so it is left out of both), rounded to the nearest piaster (half up). `null` with reason `NO_ORDERS_IN_PERIOD` when there are none.
 Portal text (Arabic): متوسط ثمن البضاعة في الطلب الواحد من الطلبات اللي اتعملت في الفترة، من غير رسوم التوصيل.
 
 ### grossMerchandiseValue
@@ -51,7 +51,7 @@ Sum of `goodsPiasters` from the `LIVE_ORDER_DELIVERED` rows of the period: the g
 Portal text (Arabic): قيمة البضاعة في الطلبات اللي اتسلمت في الفترة. دي فلوس المحلات مش إيراد المنصة.
 
 ### deliveryFees
-Sum of `feePiasters` from the `LIVE_ORDER_DELIVERED` rows of the period: delivery fees collected from customers on delivered orders. Not platform revenue either; the platform's share is the commission.
+Sum of `feePiasters` from the `LIVE_ORDER_DELIVERED` rows of the period, plus the delivery fee of each parcel with a `PARCEL_DELIVERED` row: delivery fees collected on delivered orders and parcels. Not platform revenue either; the platform's share is the commission.
 Portal text (Arabic): رسوم التوصيل اللي اتحصّلت من العملاء في الطلبات اللي اتسلمت في الفترة. المنصة بتاخد منها العمولة بس.
 
 ### platformCommissionAccrued

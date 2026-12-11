@@ -174,7 +174,7 @@ export class OrdersService {
   }
   private async ownedOrder(user: Principal, id: string, tx: Prisma.TransactionClient = this.db) {
     customer(user);
-    const order = await tx.order.findFirst({ where: { id, customerId: user.id } });
+    const order = await tx.order.findFirst({ where: { id, customerId: user.id, kind: 'STORE' } });
     if (!order) throw new NotFoundException();
     return order;
   }
@@ -268,7 +268,7 @@ export class OrdersService {
 /** The destination a real quote was priced for. A mock quote never prices a real order. */
 export async function liveQuoteDestination(db: Prisma.TransactionClient, user: Principal, quoteId: string) {
   if (!/^[a-z0-9]{20,40}$/.test(quoteId)) throw new BadRequestException('Invalid quoteId');
-  const quote = await db.deliveryQuote.findFirst({ where: { id: quoteId, customerId: user.id } });
+  const quote = await db.deliveryQuote.findFirst({ where: { id: quoteId, customerId: user.id, kind: 'STORE' } });
   if (!quote) throw new NotFoundException();
   if (quote.isMock) throw new ConflictException('A real delivery price is required; requote');
   const d = (quote.snapshot as unknown as { destination?: { destinationText?: unknown; lat?: unknown; lng?: unknown } } | null)?.destination;
