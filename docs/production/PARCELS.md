@@ -138,6 +138,21 @@ Every write takes an `Idempotency-Key`, and every step is audited. The general o
   - A wrong code is explained, and a locked code disables the step.
   - Every fee is confirmed in a dialog before it is recorded.
 
+## Portal
+
+- **«الطرود»** (`/parcels`), for admins and support in the region. It shows:
+  - four figures: active parcels; parcels that need staff (no Rider yet, coming back, or a locked code); the delivery cash recorded; the commission accrued, on finished parcels only;
+  - filters: active, needs staff, finished, all;
+  - a card per parcel: sender, both addresses, fee and who pays, whether the cash was recorded, the commission, the Rider, the return reason and wrong code tries.
+
+  Actions, each asking for a reason that is audited:
+  - unlock a code;
+  - cancel before pickup.
+
+  A parcel with no Rider points to the dispatch desk for a manual offer.
+- **«الطلبات»:** a parcel reads «طرد», with no goods value, and points to «الطرود».
+- Parcel cash and commission are ordinary ledger rows, so «عمولات الطلبات الحقيقية» and the Rider statements include them with no change.
+
 ## Not included, and why
 
 - **Collecting the price of the goods for the sender.** This means cash held for a third party and needs a legal and accounting review. The fee is the only cash.

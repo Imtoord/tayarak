@@ -378,6 +378,33 @@ void main() {
     });
   });
 
+  testWidgets('starts on a size the region can carry', (tester) async {
+    tall(tester);
+    final api = await signedIn((_) async => json({'items': []}));
+    await tester.pumpWidget(
+      app(
+        SendParcelScreen(
+          api: api,
+          availability: ParcelAvailability.fromJson({
+            'regionId': 'r1',
+            'available': true,
+            'vehicles': [
+              {
+                'vehicleType': 'CAR',
+                'sizes': ['LARGE'],
+              },
+            ],
+          }),
+          addAddress: (_) async => null,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final state = tester.state(find.byType(SendParcelScreen)) as dynamic;
+    expect(state.size, 'LARGE');
+    expect(state.vehicle, 'CAR');
+  });
+
   group('one parcel', () {
     testWidgets(
       'shows the code to share, copies it, and cancels before pickup',

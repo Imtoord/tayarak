@@ -6,6 +6,29 @@ The status words are the ones in FEATURE_MATRIX.md:
 - "locally verified" is never "CI verified";
 - nothing is production ready or deployed.
 
+## 2026-12-11 — Parcel delivery, portal (branch `claude/parcel-4-portal`)
+
+Added:
+
+- the «الطرود» page (PARCELS.md, "Portal"), with figures, filters, unlocking a code and cancelling before pickup;
+- parcels marked as parcels in «الطلبات».
+
+**Checks:**
+
+- `test/parcels.test.mjs` (5): it checks parsing, filters, money (commission only where accrued) and which actions are allowed;
+- the portal typecheck passed;
+- all 155 portal tests passed.
+
+**Fixed in review, same branch:**
+
+- Insights: "average order value" counts shop orders only, and delivered parcels and their fees count (METRICS.md).
+- A code tried out of order is refused uncounted.
+- The send screen starts on a size the region can carry.
+
+`parcels` and `metrics` API suites (19 tests) and the package `parcel_test` (14) passed.
+
+The full local CI ran before the merge.
+
 ## 2026-12-11 — Parcel delivery, Rider app (branch `claude/parcel-3-rider`)
 
 The Rider's side of parcels (PARCELS.md, "Rider app"):
