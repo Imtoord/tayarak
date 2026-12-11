@@ -71,11 +71,16 @@ class ParcelPhoto {
   ParcelPhoto.fromJson(Json v)
     : id = text(v['id']),
       stage = text(v['stage']),
-      uploadedAt = DateTime.parse(text(v['uploadedAt'])) {
+      uploadedAt = DateTime.parse(text(v['uploadedAt'])),
+      deletedAt = _parcelMoment(v['deletedAt']) {
     if (!parcelPhotoStageLabels.containsKey(stage)) _badParcel();
   }
   final String id, stage;
   final DateTime uploadedAt;
+
+  /// When the picture was deleted because its keeping period ended; the photo is then listed but not loaded.
+  final DateTime? deletedAt;
+  bool get deleted => deletedAt != null;
 }
 
 List<ParcelPhoto> _parcelPhotos(dynamic v) =>

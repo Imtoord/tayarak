@@ -454,6 +454,7 @@ const customerEnglish = <String, String>{
   'قفل': "Close",
   'هتدفع كاش': "You'll pay in cash",
   'شوف صورة الفاتورة': "See the receipt photo",
+  'صورة الفاتورة اتمسحت بعد انتهاء مدة حفظها. المبلغ متسجل زي ما هو.': "The receipt photo was deleted when its keeping period ended. The amount is still on record.",
   'طلب أي حاجة': "Order-anything request",
   'رقم {code}': "No. {code}",
   'المندوب محتاج يصرف لحد {amount} بدل {max}.':

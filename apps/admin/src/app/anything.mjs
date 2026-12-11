@@ -40,6 +40,7 @@ export function parseAnything(row) {
     destination: words(row.destinationText) ?? '', vehicleType: String(row.vehicleType ?? ''), routeMeters: money(row.routeMeters),
     feePiasters: money(row.feePiasters), commissionPiasters: maybeMoney(row.commissionPiasters), maxGoodsPiasters: money(row.maxGoodsPiasters),
     requestedGoodsPiasters: maybeMoney(row.requestedGoodsPiasters), receiptPiasters: maybeMoney(row.receiptPiasters), hasReceiptImage: row.hasReceiptImage === true,
+    receiptImageDeletedAt: words(row.receiptImageDeletedAt),
     customerName: words(row.customerName), rider: row.rider && typeof row.rider === 'object' ? { id: words(row.rider.id), name: words(row.rider.name) ?? 'مندوب' } : null,
     createdAt: words(row.createdAt), cancelReason: words(row.cancelReason), cancelledBy: words(row.cancelledBy), receiptAnswer: words(row.receiptAnswer),
     events: Array.isArray(row.events) ? row.events.map(e => ({ kind: String(e?.kind ?? ''), actorRole: String(e?.actorRole ?? ''), createdAt: String(e?.createdAt ?? '') })) : [],

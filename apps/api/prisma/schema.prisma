@@ -792,13 +792,16 @@ model ParcelDetail {
 }
 
 /// A photo of a parcel: the Rider's at PICKUP, HANDOVER or RETURN, or the sender's with a damage report (CLAIM).
-/// Cleaned of EXIF/GPS like every picture (src/commerce/jpeg.ts); private, kept in PostgreSQL only, append-only.
+/// Cleaned of EXIF/GPS like every picture (src/commerce/jpeg.ts); private, kept in PostgreSQL only, append-only except
+/// that the retention job clears the picture of a finished parcel.
 model ParcelPhoto {
   id String @id @default(cuid())
   orderId String
   parcel ParcelDetail @relation(fields: [orderId], references: [orderId], onDelete: Restrict, onUpdate: Restrict)
   stage String
-  bytes Bytes
+  /// Null once the retention job cleared the picture (RETENTION_PARCEL_PHOTOS_DAYS); the row stays as evidence.
+  bytes Bytes?
+  bytesDeletedAt DateTime? @db.Timestamptz(3)
   width Int
   height Int
   sha256 String
@@ -2723,7 +2726,9 @@ model AnythingReceiptImage {
   anythingOrderId String
   anythingOrder AnythingOrder @relation("AnythingReceiptImages", fields: [anythingOrderId], references: [id], onDelete: Restrict)
   chosenFor AnythingOrder? @relation("AnythingChosenReceipt")
-  bytes Bytes
+  /// Null once the retention job cleared the picture (RETENTION_ANYTHING_RECEIPTS_DAYS); the row, amount and ledger stay.
+  bytes Bytes?
+  bytesDeletedAt DateTime? @db.Timestamptz(3)
   width Int
   height Int
   sha256 String

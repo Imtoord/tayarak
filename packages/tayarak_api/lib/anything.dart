@@ -94,6 +94,7 @@ class AnythingOrder {
       requestedNote = v['requestedNote'] as String?,
       receiptPiasters = _maybeMoney(v['receiptPiasters']),
       hasReceiptImage = v['hasReceiptImage'] == true,
+      receiptImageDeletedAt = _maybeAt(v['receiptImageDeletedAt']),
       quoteExpiresAt = _maybeAt(v['quoteExpiresAt']),
       createdAt = _maybeAt(v['createdAt']),
       cancelReason = v['cancelReason'] as String?,
@@ -121,6 +122,9 @@ class AnythingOrder {
   final int? distanceMeters;
   final bool hasReceiptImage;
   final DateTime? quoteExpiresAt, createdAt;
+
+  /// When the receipt photo was deleted because its keeping period ended. The amount stays.
+  final DateTime? receiptImageDeletedAt;
 
   /// Customer actions the service allows now.
   final bool canCancel, needsSupportToCancel, canAnswerBudget;

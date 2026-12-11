@@ -52,12 +52,12 @@ A word filter (`src/anything/restricted.ts`) refuses medicine and prescriptions 
 ## Database rules
 
 - The quoted facts (fee, commission, tariff, destination, list, shop) never change; status moves only along the table above; the limit only rises; a recorded receipt never changes and never exceeds the limit; a chosen photo belongs to the request.
-- History (`AnythingOrderEvent`) and photos (`AnythingReceiptImage`) are append-only.
+- History (`AnythingOrderEvent`) and photos (`AnythingReceiptImage`) are append-only. The one exception: the retention job clears a receipt photo's picture `RETENTION_ANYTHING_RECEIPTS_DAYS` after the request was delivered or cancelled (D19: 90 days; disputed requests keep it). The photo's row, the receipt amount, the ledger (whose evidence reference names the photo id) and the history stay. The request then carries `receiptImageDeletedAt`, `GET …/receipt-image` answers 410, and the customer app and portal say the photo was deleted after its keeping period.
 - Ledger rows naming a request name no order or shop; one live row per kind per request; the Rider must be the request's Rider.
 
 ## Owner decision D19 (open)
 
-Before turning it on: the spending limit per request, whether a shop pin is required (or the fixed unpinned distance), who carries goods a customer refuses after purchase, how long receipt photos are kept, and the final list of forbidden goods.
+Before turning it on: the spending limit per request, whether a shop pin is required (or the fixed unpinned distance), who carries goods a customer refuses after purchase, and the final list of forbidden goods. Decided on 12 December 2026: receipt photos are kept 90 days after the request finished (`RETENTION_ANYTHING_RECEIPTS_DAYS=90`).
 
 ## Not verified
 
