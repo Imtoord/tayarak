@@ -17,7 +17,26 @@ The status words are the ones in FEATURE_MATRIX.md:
 4. Portal (`claude/anything-portal`): `/anything` desk with detail, receipt photo, history, assign and cancel; ledger labels and an `anythingOrderId` export column.
 5. Documents (`claude/anything-docs`).
 
-**Checks:** listed in each pull request, plus the screen tour screenshots in `D:/tayarak-toolchain/qa/anything`.
+**Pull requests:** #166 (API) and #174 (customer app) are merged; #175 (Rider app); the portal and documents follow.
+
+**Checks** (`scripts/local-ci.sh --skip-install --strict api portal flutter repo`; local evidence, not GitHub CI):
+- #166, head `6872e26`: 858/864 API tests in the full run.
+  - The 6 failures were connections refused by the shared PostgreSQL.
+  - The three files rerun alone on the same commit: 31/31.
+  - The run before the rides merge (`dfa99bd`): 839/839, every step PASS.
+- #174, head `91c6655`, every step PASS:
+  - API 866/866;
+  - portal 156/156;
+  - Flutter: tayarak_api 275, customer 115, Rider 39.
+- New tests:
+  - `test/anything-orders.test.mjs`: 8;
+  - customer `anything_test.dart`: 6;
+  - Rider `anything_test.dart`: 7;
+  - portal `anything.test.mjs`: 6;
+  - 3 new screens in the accessibility tour.
+- Screenshots: `D:/tayarak-toolchain/qa/anything`.
+
+**Owner decision:** D19. Parcels took D17 and rides took D18 while this work was in progress.
 
 **Found while testing:** a LinkTile with no action is drawn disabled (2.68:1 contrast), found by the tour's pixel check and replaced in both apps. Several Claude sessions were running full API suites on the shared PostgreSQL at the same time (parcels, chat, rides); a CI run that is interfered with must be repeated, never read as a pass or a fail.
 
