@@ -97,6 +97,10 @@ Every step is a row in the append-only `LiveReturnEvent`; the database refuses a
 - **Payments:** finance records a Rider's commission payment with a receipt reference. A **second** staff member confirms it, and the database refuses a confirmation by the recorder.
 - **Corrections:** one staff member asks to reverse a row, and **another** approves (`CashLedgerReversalRequest`). Only then is the `REVERSAL` row written. Record the right row again afterwards.
 
+## Order anything
+
+"اطلب أي حاجة" is a second kind of real cash order with its own tables and rules, open only in regions that are also in `LIVE_COD_REGIONS`: [ANYTHING_ORDERS.md](ANYTHING_ORDERS.md). It uses the same ledger, statements, commission payments and two-person reversals; the Rider buys from a shop that is not on the platform, so there is no shop confirmation and the receipt photo is the evidence.
+
 ## Not decided here
 
 - **Unpaid commission (decision 5):** the statement shows it, and nothing blocks the Rider.

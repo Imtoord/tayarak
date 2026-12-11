@@ -1,0 +1,361 @@
+part of 'tayarak_api.dart';
+
+// Personal rides (مشوار شخصي, docs/production/PERSONAL_RIDE.md). The service opens them region by region
+// (LIVE_RIDE_REGIONS); everywhere else the status says closed and the apps show the service as not available yet.
+
+Never _badRide() =>
+    throw ApiException(502, tr('بيانات المشوار غير صالحة من الخدمة.'));
+
+DateTime? _rideTime(Object? value) =>
+    value is String ? DateTime.tryParse(value) : null;
+
+/// A place of a ride: what the person wrote and the point on the map.
+class RidePoint implements DeliveryPlace {
+  const RidePoint(this.text, this.latitude, this.longitude);
+  factory RidePoint.fromJson(Object? value) {
+    if (value is! Map) _badRide();
+    final label = value['text'], lat = value['lat'], lng = value['lng'];
+    if (label is! String || lat is! num || lng is! num) _badRide();
+    if (lat.abs() > 90 || lng.abs() > 180) _badRide();
+    return RidePoint(label, lat.toDouble(), lng.toDouble());
+  }
+  @override
+  final String text;
+  @override
+  final double latitude, longitude;
+}
+
+/// Whether rides are open in a region, and for which vehicles a fare is set.
+class RideRegionStatus {
+  const RideRegionStatus({
+    required this.open,
+    required this.paused,
+    required this.vehicles,
+  });
+  static const closed = RideRegionStatus(
+    open: false,
+    paused: false,
+    vehicles: [],
+  );
+  factory RideRegionStatus.fromJson(Json v) => RideRegionStatus(
+    open: v['personalRide'] == true,
+    paused: v['paused'] == true,
+    vehicles: [
+      for (final kind in v['vehicles'] is List ? v['vehicles'] as List : [])
+        if (kind is String) kind,
+    ],
+  );
+  final bool open, paused;
+  final List<String> vehicles;
+}
+
+/// A fare the service fixed for a short time. Asking for the ride with it keeps exactly this fare.
+class RideQuote {
+  RideQuote.fromJson(Json v)
+    : id = text(v['id']),
+      vehicleType = text(v['vehicleType']),
+      farePiasters = _piasters(v['farePiasters']),
+      routeMeters = integer(v['routeMeters']),
+      routeSeconds = integer(v['routeSeconds']),
+      expiresAt = _rideTime(v['expiresAt']) ?? _badRide(),
+      pickup = RidePoint.fromJson(v['pickup']),
+      destination = RidePoint.fromJson(v['destination']);
+  final String id, vehicleType;
+  final int farePiasters, routeMeters, routeSeconds;
+  final DateTime expiresAt;
+  final RidePoint pickup, destination;
+  bool get expired => !serviceNow().isBefore(expiresAt);
+}
+
+/// A ride as every party may see it. The customer's and the Rider's own extras are in [CustomerRide] and
+/// [RiderRide].
+class RideSummary {
+  RideSummary.fromJson(Json v)
+    : id = text(v['id']),
+      code = v['code'] is String ? v['code'] as String : '',
+      stage = text(v['stage']),
+      version = integer(v['version']),
+      vehicleType = v['vehicleType'] is String
+          ? v['vehicleType'] as String
+          : '',
+      farePiasters = _piasters(v['farePiasters']),
+      routeMeters = v['routeMeters'] is int ? v['routeMeters'] as int : null,
+      routeSeconds = v['routeSeconds'] is int ? v['routeSeconds'] as int : null,
+      pickup = RidePoint.fromJson(v['pickup']),
+      destination = RidePoint.fromJson(v['destination']),
+      createdAt = _rideTime(v['createdAt']),
+      arrivedAt = _rideTime(v['arrivedAt']),
+      completedAt = _rideTime(v['completedAt']),
+      cancelledAt = _rideTime(v['cancelledAt']),
+      cancelledBy = v['cancelledBy'] as String?;
+  final String id, code, stage, vehicleType;
+  final int version, farePiasters;
+  final int? routeMeters, routeSeconds;
+  final RidePoint pickup, destination;
+  final DateTime? createdAt, arrivedAt, completedAt, cancelledAt;
+
+  /// CUSTOMER, RIDER, STAFF or SYSTEM, once cancelled.
+  final String? cancelledBy;
+
+  /// SEARCHING, ASSIGNED, ARRIVED or STARTED.
+  bool get open => stage != 'COMPLETED' && stage != 'CANCELLED';
+}
+
+/// What the customer sees of their own ride.
+class CustomerRide extends RideSummary {
+  CustomerRide.fromJson(super.v)
+    : startCode = v['startCode'] is String ? v['startCode'] as String : null,
+      canCancel = v['canCancel'] == true,
+      searchSlow = v['searchSlow'] == true,
+      riderName = v['rider'] is Map
+          ? (v['rider'] as Map)['name'] as String?
+          : null,
+      riderVehicle = v['rider'] is Map
+          ? (v['rider'] as Map)['vehicleType'] as String?
+          : null,
+      riderPosition = _position(v['riderPosition']),
+      riderPositionAt = _rideTime((v['riderPosition'] as Map?)?['obtainedAt']),
+      etaAt = _rideTime(v['etaAt']),
+      chatAvailable = v['chatAvailable'] == true,
+      pollAfter = Duration(
+        seconds:
+            (v['pollAfterSeconds'] is int ? v['pollAfterSeconds'] as int : 5)
+                .clamp(3, 60),
+      ),
+      super.fromJson();
+
+  static Coordinate? _position(Object? value) {
+    if (value is! Map) return null;
+    final lat = value['lat'], lng = value['lng'];
+    if (lat is! num || lng is! num || lat.abs() > 90 || lng.abs() > 180) {
+      return null;
+    }
+    return Coordinate(lat.toDouble(), lng.toDouble());
+  }
+
+  /// Four digits the customer reads to the Rider at the pickup point; only while a Rider is coming or waiting.
+  final String? startCode;
+  final bool canCancel, searchSlow, chatAvailable;
+  final String? riderName, riderVehicle;
+
+  /// The Rider's newest position while it is fresh; never an old one.
+  final Coordinate? riderPosition;
+  final DateTime? riderPositionAt, etaAt;
+  final Duration pollAfter;
+}
+
+/// A ride offered to a Rider: the two points, the road and their share. Nothing about the customer.
+class RideOffer {
+  RideOffer.fromJson(Json v)
+    : id = text(v['id']),
+      rideId = text(v['rideId']),
+      expiresAt = _rideTime(v['expiresAt']) ?? _badRide(),
+      pickupMeters = integer(v['pickupMeters']),
+      pickupSeconds = integer(v['pickupSeconds']),
+      routeMeters = v['routeMeters'] is int ? v['routeMeters'] as int : null,
+      routeSeconds = v['routeSeconds'] is int ? v['routeSeconds'] as int : null,
+      farePiasters = _piasters(v['farePiasters']),
+      earningsPiasters = _piasters(v['earningsPiasters']),
+      pickup = RidePoint.fromJson(v['pickup']),
+      destination = RidePoint.fromJson(v['destination']);
+  final String id, rideId;
+  final DateTime expiresAt;
+  final int pickupMeters, pickupSeconds, farePiasters, earningsPiasters;
+  final int? routeMeters, routeSeconds;
+  final RidePoint pickup, destination;
+  bool get expired => !serviceNow().isBefore(expiresAt);
+}
+
+/// The Rider's own ride in hand, or one from their history.
+class RiderRide extends RideSummary {
+  RiderRide.fromJson(super.v)
+    : commissionPiasters = _piasters(v['commissionPiasters']),
+      earningsPiasters = _piasters(v['earningsPiasters']),
+      customerName = v['customerName'] is String
+          ? v['customerName'] as String
+          : null,
+      canRelease = v['canRelease'] == true,
+      noShowFrom = _rideTime(v['noShowFrom']),
+      chatAvailable = v['chatAvailable'] == true,
+      super.fromJson();
+  final int commissionPiasters, earningsPiasters;
+  final String? customerName;
+  final bool canRelease, chatAvailable;
+
+  /// From when the Rider may close the ride because the customer did not come; null when that is not allowed.
+  final DateTime? noShowFrom;
+}
+
+class RiderRides {
+  RiderRides.fromJson(Json v)
+    : ride = v['ride'] is Map<String, dynamic>
+          ? RiderRide.fromJson(v['ride'] as Json)
+          : null,
+      offers = objects(v['offers'] ?? const [])
+          .map(RideOffer.fromJson)
+          .toList(),
+      pollAfter = Duration(
+        seconds:
+            (v['pollAfterSeconds'] is int ? v['pollAfterSeconds'] as int : 5)
+                .clamp(3, 60),
+      );
+  final RiderRide? ride;
+  final List<RideOffer> offers;
+  final Duration pollAfter;
+}
+
+String _ridePath(String id, [String step = '']) =>
+    'live/rides/${Uri.encodeComponent(id)}${step.isEmpty ? '' : '/$step'}';
+
+extension RideCalls on TayarakApi {
+  /// Whether rides are open in a region. Any failure means closed, so the home screen never breaks on it.
+  Future<RideRegionStatus> rideRegion(String regionId) async {
+    try {
+      return RideRegionStatus.fromJson(
+        jsonObject(
+          await _request(
+            'GET',
+            'live/rides/regions/${Uri.encodeComponent(regionId)}/status',
+          ),
+        ),
+      );
+    } on ApiException {
+      return RideRegionStatus.closed;
+    }
+  }
+
+  /// The fare for one trip. The customer agreed to share the two points before this is called.
+  Future<RideQuote> rideQuote({
+    required String regionId,
+    required String vehicle,
+    required DeliveryPlace pickup,
+    required DeliveryPlace destination,
+    required String key,
+  }) async => RideQuote.fromJson(
+    jsonObject(
+      await _request(
+        'POST',
+        'live/rides/quotes',
+        key: key,
+        body: {
+          'regionId': regionId,
+          'vehicleType': vehicle,
+          'pickupText': pickup.text,
+          'pickupLat': pickup.latitude,
+          'pickupLng': pickup.longitude,
+          'destinationText': destination.text,
+          'destinationLat': destination.latitude,
+          'destinationLng': destination.longitude,
+          'locationConsent': true,
+        },
+      ),
+    ),
+  );
+
+  Future<CustomerRide> requestRide(String quoteId, String key) async =>
+      CustomerRide.fromJson(
+        jsonObject(
+          await _request(
+            'POST',
+            'live/rides',
+            key: key,
+            body: {'quoteId': quoteId},
+          ),
+        ),
+      );
+
+  /// The customer's open ride, or null. Null as well when the service is closed or unreachable: the caller only
+  /// decides whether to show a "your ride" shortcut.
+  Future<CustomerRide?> activeRide() async {
+    try {
+      final ride = jsonObject(
+        await _request('GET', 'live/rides/active'),
+      )['ride'];
+      return ride is Map<String, dynamic> ? CustomerRide.fromJson(ride) : null;
+    } on ApiException {
+      return null;
+    }
+  }
+
+  Future<CustomerRide> ride(String id) async =>
+      CustomerRide.fromJson(jsonObject(await _request('GET', _ridePath(id))));
+
+  Future<List<RideSummary>> rides() async =>
+      objects(jsonObject(await _request('GET', 'live/rides'))['items'])
+          .map(RideSummary.fromJson)
+          .toList();
+
+  Future<void> cancelRide(String id, String key, {String? reason}) async {
+    await _request(
+      'POST',
+      _ridePath(id, 'cancel'),
+      key: key,
+      body: {'reason': ?reason},
+    );
+  }
+
+  // ---- Rider ----
+
+  Future<RiderRides> riderRides() async => RiderRides.fromJson(
+    jsonObject(await _request('GET', 'live/rides/rider')),
+  );
+
+  Future<List<RiderRide>> riderRideHistory() async => objects(
+    jsonObject(await _request('GET', 'live/rides/rider/history'))['items'],
+  ).map(RiderRide.fromJson).toList();
+
+  Future<void> acceptRideOffer(String offerId, String key) async {
+    await _request(
+      'POST',
+      'live/rides/offers/${Uri.encodeComponent(offerId)}/accept',
+      key: key,
+      body: {},
+    );
+  }
+
+  Future<void> rejectRideOffer(String offerId, String key) async {
+    await _request(
+      'POST',
+      'live/rides/offers/${Uri.encodeComponent(offerId)}/reject',
+      key: key,
+      body: {},
+    );
+  }
+
+  Future<void> rideArrived(String id, String key) async {
+    await _request('POST', _ridePath(id, 'arrived'), key: key, body: {});
+  }
+
+  /// [code] is the four digits the customer reads out. A wrong code answers 409 and changes nothing.
+  Future<void> startRide(String id, String code, String key) async {
+    await _request(
+      'POST',
+      _ridePath(id, 'start'),
+      key: key,
+      body: {'code': code},
+    );
+  }
+
+  /// The Rider confirms the cash fare they were paid; it must be exactly the ride's fare.
+  Future<void> completeRide(String id, int farePiasters, String key) async {
+    await _request(
+      'POST',
+      _ridePath(id, 'complete'),
+      key: key,
+      body: {'farePiasters': farePiasters},
+    );
+  }
+
+  Future<void> releaseRide(String id, String reason, String key) async {
+    await _request(
+      'POST',
+      _ridePath(id, 'release'),
+      key: key,
+      body: {'reason': reason},
+    );
+  }
+
+  Future<void> rideNoShow(String id, String key) async {
+    await _request('POST', _ridePath(id, 'no-show'), key: key, body: {});
+  }
+}
