@@ -10,6 +10,7 @@ import 'package:tayarak_api/reviews_screen.dart';
 import 'package:tayarak_api/rider_performance_screen.dart';
 import 'package:tayarak_api/support_screen.dart';
 import 'package:tayarak_api/live_screen.dart';
+import 'package:tayarak_api/rider_parcel_screen.dart';
 import 'package:tayarak_api/push.dart';
 import 'package:tayarak_api/session_store.dart';
 import 'package:tayarak_api/settlements_screen.dart';
@@ -540,6 +541,12 @@ class _ConnectedRiderState extends State<ConnectedRider>
       onTap: busy ? null : () => open(() => RiderLiveScreen(api: api)),
     ),
     LinkTile(
+      icon: Icons.local_shipping_outlined,
+      title: tr('الطرود'),
+      subtitle: tr('استلم من الراسل، وسلّم بكود المستلم'),
+      onTap: busy ? null : () => open(parcels),
+    ),
+    LinkTile(
       icon: Icons.payments_outlined,
       title: tr('حسابي مع طيارك'),
       subtitle: tr('نصيبك من التوصيل، العمولة، والكشوف'),
@@ -856,6 +863,16 @@ class _ConnectedRiderState extends State<ConnectedRider>
     ),
   );
 
+  /// The Rider's parcels, with the phone's dialer for the sender and the recipient.
+  Widget parcels() => RiderParcelsScreen(
+    api: api,
+    call: (phone) async {
+      if (!await launchUrl(Uri(scheme: 'tel', path: phone)) && mounted) {
+        setState(() => error = tr('مقدرناش نفتح الاتصال على الموبايل ده.'));
+      }
+    },
+  );
+
   Widget offerCard(RiderOffer offer) {
     final blocked = busy || offer.remainingSeconds == 0;
     return Card(
@@ -875,7 +892,12 @@ class _ConnectedRiderState extends State<ConnectedRider>
               crossAxisAlignment: WrapCrossAlignment.center,
               children: [
                 Text(
-                  offer.shopCount > 1
+                  offer.kind == 'PARCEL'
+                      ? tr('عرض طرد {size}', {
+                          'size':
+                              parcelSizeLabels[offer.parcelSize] ?? tr('جديد'),
+                        })
+                      : offer.shopCount > 1
                       ? tr('طلب من {count} محلات', {'count': offer.shopCount})
                       : tr('عرض طلب جديد'),
                   style: const TextStyle(
@@ -895,6 +917,32 @@ class _ConnectedRiderState extends State<ConnectedRider>
                 ),
               ],
             ),
+            if (offer.kind == 'PARCEL') ...[
+              const SizedBox(height: 14),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  fact(
+                    Icons.payments_outlined,
+                    tr('نصيبك'),
+                    egp(offer.earningsPiasters),
+                  ),
+                  if (offer.routeMeters != null)
+                    fact(
+                      Icons.route_outlined,
+                      tr('من الراسل للمستلم'),
+                      tr('{km} كم', {
+                        'km': (offer.routeMeters! / 1000).toStringAsFixed(1),
+                      }),
+                    ),
+                  fact(
+                    Icons.account_balance_wallet_outlined,
+                    tr('كاش تدفعه'),
+                    tr('مفيش'),
+                  ),
+                ],
+              ),
+            ],
             if (offer.shopCount > 0) ...[
               const SizedBox(height: 14),
               Row(
@@ -957,7 +1005,9 @@ class _ConnectedRiderState extends State<ConnectedRider>
             ],
             const SizedBox(height: 6),
             Text(
-              tr('عنوان العميل بيظهر بعد القبول.'),
+              offer.kind == 'PARCEL'
+                  ? tr('عنوان الاستلام والتسليم بيظهروا بعد القبول.')
+                  : tr('عنوان العميل بيظهر بعد القبول.'),
               style: const TextStyle(color: tayarakMuted, fontSize: 13.5),
             ),
             const SizedBox(height: 12),
@@ -1090,7 +1140,19 @@ class _ConnectedRiderState extends State<ConnectedRider>
                 ),
               // A real cash order: paying the shop and handing over with the cash happen on the real-orders
               // screen. The sandbox delivery, funding and custody entries below are for synthetic trips only.
-              if (!route!.sandbox)
+              if (!route!.sandbox && next.parcel)
+                FilledButton.icon(
+                  onPressed: busy ? null : () => open(parcels, reload: true),
+                  icon: Icon(
+                    pickup ? Icons.inventory_2_outlined : Icons.task_alt,
+                  ),
+                  label: Text(
+                    pickup
+                        ? tr('استلم الطرد من الراسل')
+                        : tr('سلّم الطرد بالكود'),
+                  ),
+                )
+              else if (!route!.sandbox)
                 FilledButton.icon(
                   onPressed: busy
                       ? null
