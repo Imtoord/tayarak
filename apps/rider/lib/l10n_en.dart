@@ -178,4 +178,15 @@ const riderEnglish = <String, String>{
   'لا سعر أو ETA حقيقي. الخط مسار مخترع داخل شبكة مخترعة، وليس ناتج مزوّد طرق. المتبقي هو خطوات محاكاة فقط.': "No real price or ETA. The line is a made-up route in a made-up network, not output from a routing provider. What remains is simulation steps only.",
   'آخر موقع وصل من {n} دقيقة. لو فضل كده مش هتجيلك عروض: اتأكد من النت والـ GPS.': "Your last position arrived {n} min ago. If this goes on you will get no offers: check the internet and the GPS.",
   'كلّم المحل • طلب {code}': "Message the shop • Order {code}",
+  'استلم من الراسل، وسلّم بكود المستلم':
+      "Pick up from the sender, deliver with the recipient's code",
+  'مقدرناش نفتح الاتصال على الموبايل ده.':
+      "Couldn't open a call on this phone.",
+  'عرض طرد {size}': '{size} parcel offer',
+  'من الراسل للمستلم': 'Sender to recipient',
+  'كاش تدفعه': 'Cash you pay',
+  'عنوان الاستلام والتسليم بيظهروا بعد القبول.':
+      'The pickup and delivery addresses show after you accept.',
+  'استلم الطرد من الراسل': 'Pick up the parcel from the sender',
+  'سلّم الطرد بالكود': 'Deliver the parcel with the code',
 };
