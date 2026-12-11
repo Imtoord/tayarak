@@ -79,7 +79,8 @@ describe('Branch opening hours', { concurrency: false }, () => {
 
   it('adds and removes closures, with validation and an audit trail', async () => {
     const [a, b] = L.branches, shop = L.merchantOf(a.id);
-    for (const body of [{ startsAt: hour(10_000), endsAt: hour(10_000) }, { startsAt: hour(10_000), endsAt: hour(5000) }, { startsAt: 'tomorrow' }, { reason: ' ' }, { reason: 'x'.repeat(201) }, { extra: 1 }]) assert.equal((await close(shop, a.id, body)).status, 400, JSON.stringify(body));
+    const same = hour(10_000);
+    for (const body of [{ startsAt: same, endsAt: same }, { startsAt: hour(10_000), endsAt: hour(5000) }, { startsAt: 'tomorrow' }, { reason: ' ' }, { reason: 'x'.repeat(201) }, { extra: 1 }]) assert.equal((await close(shop, a.id, body)).status, 400, JSON.stringify(body));
     assert.equal((await close(shop, a.id, { startsAt: hour(-5000), endsAt: hour(-1000) })).status, 409, 'it must end in the future');
     const made = await close(shop, a.id); assert.equal(made.status, 201); const id = made.body.id;
     assert.equal((await L.ok(shop, hours(a.id))).closures.length, 1);
