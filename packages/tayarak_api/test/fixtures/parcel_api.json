@@ -1,6 +1,6 @@
 {
   "availability": {
-    "regionId": "cmxi62z290000kmzkj8pjijqi",
+    "regionId": "cmxiblr0n0000kmdcgh7urpxu",
     "available": true,
     "paused": false,
     "vehicles": [
@@ -8,16 +8,14 @@
         "vehicleType": "BICYCLE",
         "sizes": [
           "SMALL",
-          "MEDIUM",
-          "LARGE"
+          "MEDIUM"
         ]
       },
       {
         "vehicleType": "MOTORCYCLE",
         "sizes": [
           "SMALL",
-          "MEDIUM",
-          "LARGE"
+          "MEDIUM"
         ]
       },
       {
@@ -43,35 +41,60 @@
         "volumeCm3": 15000
       },
       "MEDIUM": {
-        "weightGrams": 8000,
+        "weightGrams": 10000,
         "volumeCm3": 45000
       },
       "LARGE": {
         "weightGrams": 20000,
         "volumeCm3": 100000
       }
+    },
+    "policy": {
+      "version": "2026-12-11",
+      "maxValuePiasters": 500000,
+      "maxWeightGrams": 20000,
+      "twoWheelMaxWeightGrams": 10000,
+      "claimHours": 72,
+      "returnFee": "SAME_AS_DELIVERY",
+      "prohibited": [
+        "PEOPLE_ANIMALS",
+        "WEAPONS",
+        "HAZARDOUS",
+        "DRUGS",
+        "ALCOHOL_TOBACCO",
+        "MEDICINES",
+        "MONEY",
+        "VALUABLES",
+        "OFFICIAL_DOCUMENTS",
+        "PERISHABLE_FOOD",
+        "FRAGILE",
+        "ILLEGAL",
+        "OBSCENE",
+        "ANIMAL_PRODUCTS"
+      ]
     }
   },
   "quote": {
-    "id": "cmxi631go002ukmzklv24m3e7",
-    "expiresAt": "2026-12-10T23:12:17.907Z",
-    "regionId": "cmxi62z290000kmzkj8pjijqi",
+    "id": "cmxiblset002ukmdcn4rkt5vu",
+    "expiresAt": "2026-12-11T01:46:50.728Z",
+    "regionId": "cmxiblr0n0000kmdcgh7urpxu",
     "vehicleType": "MOTORCYCLE",
     "size": "SMALL",
     "currency": "EGP",
     "deliveryFeePiasters": 1100,
+    "returnFeePiasters": 1100,
     "routeMeters": 960,
     "routeSeconds": 120,
     "paymentMethod": "CASH_ON_DELIVERY"
   },
   "placed": {
-    "id": "cmxi631if002ykmzke0mjwykf",
+    "id": "cmxiblsfu002ykmdcmno6hogr",
     "kind": "PARCEL",
     "stage": "AWAITING_RIDER",
     "status": "CONFIRMED",
     "version": 0,
-    "regionId": "cmxi62z290000kmzkj8pjijqi",
-    "createdAt": "2026-12-10T23:07:17.991Z",
+    "regionId": "cmxiblr0n0000kmdcgh7urpxu",
+    "createdAt": "2026-12-11T01:41:50.778Z",
     "pickup": {
       "text": "Synthetic sender street 1",
       "lat": 27.002,
@@ -91,13 +114,14 @@
     "size": "SMALL",
     "vehicleType": "MOTORCYCLE",
     "routeMeters": 960,
-    "deliveryBy": "2026-12-11T03:07:17.907Z",
+    "deliveryBy": "2026-12-11T05:41:50.728Z",
     "currency": "EGP",
     "deliveryFeePiasters": 1100,
+    "returnFeePiasters": 1100,
     "feePayer": "SENDER",
     "feeCollected": false,
     "paymentMethod": "CASH_ON_DELIVERY",
-    "handoverCode": "6336",
+    "handoverCode": "2402",
     "codeLocked": false,
     "riderName": null,
     "pickedUpAt": null,
@@ -105,12 +129,15 @@
     "returnStartedAt": null,
     "returnReason": null,
     "returnedAt": null,
+    "refusedReason": null,
+    "policyVersion": "2026-12-11",
+    "claimUntil": null,
     "canCancel": true,
     "chatAvailable": false
   },
   "riderParcels": [
     {
-      "id": "cmxi631if002ykmzke0mjwykf",
+      "id": "cmxiblsfu002ykmdcmno6hogr",
       "kind": "PARCEL",
       "stage": "RIDER_ASSIGNED",
       "version": 0,
@@ -128,7 +155,7 @@
       },
       "sender": {
         "name": "Synthetic CUSTOMER",
-        "phone": "+19971019842747689"
+        "phone": "+1997702020363414"
       },
       "recipient": {
         "name": "Synthetic recipient",
@@ -141,6 +168,7 @@
       "feeCollected": false,
       "collectAtPickupPiasters": 1100,
       "collectAtDropoffPiasters": 0,
+      "collectAtReturnPiasters": 0,
       "earningsPiasters": 880,
       "codeLocked": false,
       "returnReason": null,
@@ -148,11 +176,11 @@
     }
   ],
   "riderOffer": {
-    "id": "cmxi631xj003jkmzknykb4iyn",
-    "expiresAt": "2026-12-10T23:12:18.534Z",
+    "id": "cmxiblsnr003jkmdczxrkai3n",
+    "expiresAt": "2026-12-11T01:46:51.061Z",
     "scoreSeconds": 120,
     "job": {
-      "orderId": "cmxi631if002ykmzke0mjwykf"
+      "orderId": "cmxiblsfu002ykmdcmno6hogr"
     },
     "kind": "PARCEL",
     "parcelSize": "SMALL",
@@ -163,13 +191,13 @@
     "cashNeededPiasters": 0
   },
   "delivered": {
-    "id": "cmxi631if002ykmzke0mjwykf",
+    "id": "cmxiblsfu002ykmdcmno6hogr",
     "kind": "PARCEL",
     "stage": "DELIVERED",
     "status": "DELIVERED",
     "version": 2,
-    "regionId": "cmxi62z290000kmzkj8pjijqi",
-    "createdAt": "2026-12-10T23:07:17.991Z",
+    "regionId": "cmxiblr0n0000kmdcgh7urpxu",
+    "createdAt": "2026-12-11T01:41:50.778Z",
     "pickup": {
       "text": "Synthetic sender street 1",
       "lat": 27.002,
@@ -189,29 +217,36 @@
     "size": "SMALL",
     "vehicleType": "MOTORCYCLE",
     "routeMeters": 960,
-    "deliveryBy": "2026-12-11T03:07:17.907Z",
+    "deliveryBy": "2026-12-11T05:41:50.728Z",
     "currency": "EGP",
     "deliveryFeePiasters": 1100,
+    "returnFeePiasters": 1100,
     "feePayer": "SENDER",
     "feeCollected": true,
     "paymentMethod": "CASH_ON_DELIVERY",
     "handoverCode": null,
     "codeLocked": false,
     "riderName": null,
-    "pickedUpAt": "2026-12-10T23:07:19.015Z",
-    "deliveredAt": "2026-12-10T23:07:19.336Z",
+    "pickedUpAt": "2026-12-11T01:41:51.330Z",
+    "deliveredAt": "2026-12-11T01:41:51.535Z",
     "returnStartedAt": null,
     "returnReason": null,
     "returnedAt": null,
+    "refusedReason": null,
+    "policyVersion": "2026-12-11",
+    "claimUntil": "2026-12-14T01:41:51.535Z",
     "canCancel": false,
     "chatAvailable": false
   },
   "staffParcels": [
     {
-      "id": "cmxi631if002ykmzke0mjwykf",
+      "collectedPiasters": 1100,
+      "commissionAccruedPiasters": 220,
+      "returnFeePiasters": 1100,
+      "id": "cmxiblsfu002ykmdcmno6hogr",
       "stage": "DELIVERED",
       "status": "DELIVERED",
-      "createdAt": "2026-12-10T23:07:17.991Z",
+      "createdAt": "2026-12-11T01:41:50.778Z",
       "sender": "Synthetic CUSTOMER",
       "pickupText": "Synthetic sender street 1",
       "dropoffText": "Synthetic recipient street 9",
@@ -223,13 +258,17 @@
       "riderName": null,
       "codeLocked": false,
       "codeAttempts": 1,
-      "returnReason": null
+      "returnReason": null,
+      "refusedReason": null
     },
     {
-      "id": "cmxi6312n0026kmzk8zgoqo8k",
+      "collectedPiasters": 0,
+      "commissionAccruedPiasters": 0,
+      "returnFeePiasters": 1100,
+      "id": "cmxibls5a0026kmdcf50pbp6f",
       "stage": "AWAITING_RIDER",
       "status": "CONFIRMED",
-      "createdAt": "2026-12-10T23:07:17.422Z",
+      "createdAt": "2026-12-11T01:41:50.398Z",
       "sender": "Synthetic CUSTOMER",
       "pickupText": "Synthetic sender street 1",
       "dropoffText": "Synthetic recipient street 9",
@@ -241,20 +280,21 @@
       "riderName": null,
       "codeLocked": false,
       "codeAttempts": 0,
-      "returnReason": null
+      "returnReason": null,
+      "refusedReason": null
     }
   ],
   "ordersPage": {
     "items": [
       {
-        "id": "cmxi631if002ykmzke0mjwykf",
+        "id": "cmxiblsfu002ykmdcmno6hogr",
         "kind": "PARCEL",
-        "regionId": "cmxi62z290000kmzkj8pjijqi",
+        "regionId": "cmxiblr0n0000kmdcgh7urpxu",
         "status": "DELIVERED",
         "version": 2,
         "isSandbox": false,
-        "createdAt": "2026-12-10T23:07:17.991Z",
-        "updatedAt": "2026-12-10T23:07:19.342Z",
+        "createdAt": "2026-12-11T01:41:50.778Z",
+        "updatedAt": "2026-12-11T01:41:51.540Z",
         "currency": "EGP",
         "productsTotalPiasters": 0,
         "paymentMethod": "CASH_ON_DELIVERY",

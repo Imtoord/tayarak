@@ -136,11 +136,17 @@ class _RiderParcelsScreenState extends State<RiderParcelsScreen> {
       setState(() => error = tr('الكود 4 أرقام.'));
       return;
     }
-    final fee = back ? 0 : p.collectAtDropoffPiasters;
+    final fee = back ? p.collectAtReturnPiasters : p.collectAtDropoffPiasters;
     if (fee > 0 &&
         !await sure(
-          tr('حصّلت التوصيل؟'),
-          tr('اتأكد إنك حصّلت {amount} كاش من المستلم.', {'amount': egp(fee)}),
+          back ? tr('حصّلت رسوم الرجوع؟') : tr('حصّلت التوصيل؟'),
+          back
+              ? tr('اتأكد إنك حصّلت {amount} كاش من الراسل.', {
+                  'amount': egp(fee),
+                })
+              : tr('اتأكد إنك حصّلت {amount} كاش من المستلم.', {
+                  'amount': egp(fee),
+                }),
         )) {
       return;
     }
@@ -149,7 +155,12 @@ class _RiderParcelsScreenState extends State<RiderParcelsScreen> {
       () async {
         final key = _keys[action] ??= mutationKey();
         if (back) {
-          await widget.api.parcelReturned(p.id, code: code, key: key);
+          await widget.api.parcelReturned(
+            p.id,
+            code: code,
+            feePiasters: fee,
+            key: key,
+          );
         } else {
           await widget.api.parcelDeliver(
             p.id,
@@ -184,6 +195,25 @@ class _RiderParcelsScreenState extends State<RiderParcelsScreen> {
       _keys.remove(action);
       await reload();
     }, success: tr('رجّع الطرد للراسل على نفس عنوان الاستلام.'));
+  }
+
+  Future<void> refuse(RiderParcel p) async {
+    final answer = await showDialog<(String, String?)>(
+      context: context,
+      builder: (_) => const _RefuseDialog(),
+    );
+    if (answer == null || !mounted) return;
+    final action = 'refuse:${p.id}';
+    await run(() async {
+      await widget.api.parcelRefuse(
+        p.id,
+        reason: answer.$1,
+        note: answer.$2,
+        key: _keys[action] ??= mutationKey(),
+      );
+      _keys.remove(action);
+      await reload();
+    }, success: tr('الطرد اتلغى والراسل عرف السبب. مفيش فلوس على حد.'));
   }
 
   Widget person(String role, String name, String phone) => Card(
@@ -275,6 +305,11 @@ class _RiderParcelsScreenState extends State<RiderParcelsScreen> {
         icon: const Icon(Icons.inventory_2_outlined),
         label: Text(tr('استلمت الطرد')),
       ),
+      TextButton.icon(
+        onPressed: busy ? null : () => refuse(p),
+        icon: const Icon(Icons.block),
+        label: Text(tr('فيه ممنوعات أو مش مقفول؟ ارفض الطرد')),
+      ),
     ],
     'PICKED_UP' => [
       Text(
@@ -318,7 +353,14 @@ class _RiderParcelsScreenState extends State<RiderParcelsScreen> {
           tone: Tone.warning,
         ),
       person(tr('الراسل'), p.senderName, p.senderPhone),
-      money(tr('ماتحصّلش حاجة في الرجوع'), collect: false),
+      money(
+        p.collectAtReturnPiasters > 0
+            ? tr('حصّل {amount} كاش من الراسل (رسوم الرجوع)', {
+                'amount': egp(p.collectAtReturnPiasters),
+              })
+            : tr('ماتحصّلش حاجة في الرجوع'),
+        collect: p.collectAtReturnPiasters > 0,
+      ),
       if (p.codeLocked)
         Notice(
           tr('الكود اتقفل بعد محاولات غلط كتير. كلّم الدعم علشان يفتحوه.'),
@@ -430,6 +472,69 @@ class _RiderParcelsScreenState extends State<RiderParcelsScreen> {
         for (final p in rows ?? <RiderParcel>[]) card(p),
       ],
     ),
+  );
+}
+
+/// Why the Rider will not take the parcel. It owns its text field, which must outlive the closing animation.
+class _RefuseDialog extends StatefulWidget {
+  const _RefuseDialog();
+  @override
+  State<_RefuseDialog> createState() => _RefuseDialogState();
+}
+
+class _RefuseDialogState extends State<_RefuseDialog> {
+  final field = TextEditingController();
+  String reason = 'PROHIBITED';
+  @override
+  void dispose() {
+    field.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: Text(tr('ترفض الطرد؟')),
+    content: SingleChildScrollView(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(tr('الطرد هيتلغي من غير فلوس، والراسل هيشوف السبب.')),
+          RadioGroup<String>(
+            groupValue: reason,
+            onChanged: (v) => setState(() => reason = v ?? reason),
+            child: Column(
+              children: [
+                for (final entry in parcelRefusalLabels.entries)
+                  RadioListTile<String>(
+                    value: entry.key,
+                    title: Text(entry.value),
+                    contentPadding: EdgeInsets.zero,
+                  ),
+              ],
+            ),
+          ),
+          TextField(
+            controller: field,
+            maxLength: 300,
+            decoration: InputDecoration(hintText: tr('تفاصيل (اختياري)')),
+          ),
+        ],
+      ),
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.pop(context),
+        child: Text(tr('رجوع')),
+      ),
+      FilledButton(
+        onPressed: () => Navigator.pop(context, (
+          reason,
+          field.text.trim().isEmpty ? null : field.text.trim(),
+        )),
+        child: Text(tr('ارفض الطرد')),
+      ),
+    ],
   );
 }
 

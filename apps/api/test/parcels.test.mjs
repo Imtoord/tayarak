@@ -3,7 +3,8 @@ import { randomUUID } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { after, before, describe, it } from 'node:test';
 import { RoadRouting } from '../dist/logistics/routing.js';
-import { parcelProblems } from '../dist/parcels/parcel-config.js';
+import { parcelPolicy, parcelProblems } from '../dist/parcels/parcel-config.js';
+import { claimUntil } from '../dist/parcels/parcels.js';
 import { openRecoveryLab } from './recovery-fixture.mjs';
 
 // Parcel delivery (docs/production/PARCELS.md), end to end through the public API: price, place, dispatch, pickup,
@@ -37,7 +38,7 @@ describe('Parcel delivery', { concurrency: false }, () => {
 
   const open = () => Object.assign(process.env, { LIVE_COD_REGIONS: L.region.id, PARCEL_REGIONS: L.region.id }, rules);
   const quote = (customer, extra = {}) => L.ok(customer, '/parcels/quotes', 'POST', { regionId: L.region.id, vehicleType: 'MOTORCYCLE', size: 'SMALL', ...pickupAt, ...dropAt, locationConsent: true, ...extra });
-  const details = (q, extra = {}) => ({ quoteId: q.id, recipientName: 'Synthetic recipient', recipientPhone: '+201000000999', description: 'Synthetic documents', feePayer: 'SENDER', noProhibitedItems: true, ...extra });
+  const details = (q, extra = {}) => ({ quoteId: q.id, recipientName: 'Synthetic recipient', recipientPhone: '+201000000999', description: 'Synthetic documents', feePayer: 'SENDER', noProhibitedItems: true, policyVersion: parcelPolicy.version, ...extra });
   async function place(extra = {}) {
     const customer = await L.user('CUSTOMER');
     const q = await quote(customer);
@@ -69,6 +70,13 @@ describe('Parcel delivery', { concurrency: false }, () => {
     const shown = await L.ok(customer, `/parcels/availability?regionId=${L.region.id}`);
     assert.equal(shown.available, true);
     assert.ok(shown.vehicles.some(v => v.vehicleType === 'MOTORCYCLE' && v.sizes.includes('SMALL')));
+    // The sending rules (D17): what may not be sent, the value cap, and 10 kg at most on two wheels even where the
+    // region's motorcycle policy allows more.
+    assert.equal(shown.policy.version, parcelPolicy.version);
+    assert.equal(shown.policy.maxValuePiasters, 500_000);
+    assert.ok(['WEAPONS', 'MONEY', 'MEDICINES', 'VALUABLES'].every(k => shown.policy.prohibited.includes(k)));
+    assert.deepEqual(shown.vehicles.find(v => v.vehicleType === 'MOTORCYCLE').sizes, ['SMALL', 'MEDIUM']);
+    assert.equal((await L.api(customer, '/parcels/quotes', 'POST', { regionId: L.region.id, vehicleType: 'MOTORCYCLE', size: 'LARGE', ...pickupAt, ...dropAt, locationConsent: true })).status, 409, '20 kg never goes on a motorcycle');
     assert.equal((await L.api(customer, '/parcels/quotes', 'POST', { regionId: L.region.id, vehicleType: 'MOTORCYCLE', size: 'SMALL', ...pickupAt, dropoffText: 'Same', dropoffLat: 27.002, dropoffLng: 31.002, locationConsent: true })).status, 400, 'pickup and drop-off at the same place');
     assert.equal((await L.api(customer, '/parcels/quotes', 'POST', { regionId: L.region.id, vehicleType: 'MOTORCYCLE', size: 'HUGE', ...pickupAt, ...dropAt, locationConsent: true })).status, 400);
     assert.equal((await L.api(customer, '/parcels/quotes', 'POST', { regionId: L.region.id, vehicleType: 'MOTORCYCLE', size: 'SMALL', ...pickupAt, ...dropAt })).status, 409, 'location consent');
@@ -80,6 +88,7 @@ describe('Parcel delivery', { concurrency: false }, () => {
     const key = randomUUID(), q = await quote(customer);
     assert.equal(q.productsTotalPiasters, undefined);
     assert.ok(q.deliveryFeePiasters >= 1000);
+    assert.equal(q.returnFeePiasters, q.deliveryFeePiasters, 'the trip back costs what the trip there costs');
     const stored = await L.db.deliveryQuote.findUniqueOrThrow({ where: { id: q.id } });
     assert.deepEqual([stored.kind, stored.cartId, stored.cartVersion, stored.productsPiasters], ['PARCEL', null, null, 0]);
     const again = await L.ok(customer, '/parcels/quotes', 'POST', { regionId: L.region.id, vehicleType: 'MOTORCYCLE', size: 'MEDIUM', ...pickupAt, ...dropAt, locationConsent: true }, key);
@@ -91,6 +100,8 @@ describe('Parcel delivery', { concurrency: false }, () => {
     const customer = await L.user('CUSTOMER'), other = await L.user('CUSTOMER');
     const q = await quote(customer);
     assert.equal((await L.api(customer, '/parcels', 'POST', details(q, { noProhibitedItems: false }))).status, 409);
+    assert.equal((await L.api(customer, '/parcels', 'POST', details(q, { policyVersion: undefined }))).status, 409, 'the sender accepts the rules shown');
+    assert.equal((await L.api(customer, '/parcels', 'POST', details(q, { policyVersion: '2020-01-01' }))).status, 409, 'and only the current rules');
     assert.equal((await L.api(customer, '/parcels', 'POST', details(q, { recipientPhone: '01000000999' }))).status, 400, 'E.164 only; the app adds +20');
     assert.equal((await L.api(customer, '/parcels', 'POST', details(q, { feePayer: 'SHOP' }))).status, 400);
     assert.equal((await L.api(other, '/parcels', 'POST', details(q))).status, 404, 'another customer\'s price');
@@ -193,7 +204,7 @@ describe('Parcel delivery', { concurrency: false }, () => {
     assert.equal(rows[0].note, 'Parcel fee paid by the recipient at the door');
   });
 
-  it('brings a parcel back to the sender with the same code; the fee paid at pickup stays, an unpaid one is never taken', async () => {
+  it('brings a parcel back to the sender with the same code, and the sender pays for the trip back', async () => {
     open();
     for (const feePayer of ['SENDER', 'RECIPIENT']) {
       const p = await place({ feePayer }), r = await L.rider();
@@ -208,15 +219,75 @@ describe('Parcel delivery', { concurrency: false }, () => {
       assert.deepEqual([stop.kind, stop.lat, stop.lng, stop.title], ['DROPOFF', 27.002, 31.002, 'رجوع الطرد للراسل']);
       assert.deepEqual((await L.ok(p.customer, `/orders/${p.id}/tracking`)).destination, { lat: 27.002, lng: 31.002 });
       const [mine] = await L.ok(r, '/parcels/rider');
-      assert.equal(mine.collectAtDropoffPiasters, 0, 'nothing to collect on the way back');
+      const fee = order.deliveryFeePiasters, owed = feePayer === 'SENDER' ? fee : 2 * fee;
+      assert.equal(mine.collectAtDropoffPiasters, 0, 'nothing to collect from the recipient on the way back');
+      assert.equal(mine.collectAtReturnPiasters, owed, 'the sender pays the trip back, and the trip there if the recipient was to pay');
       assert.equal((await L.api(r, `/parcels/rider/${p.id}/delivery`, 'POST', { code: p.handoverCode, feePiasters: order.deliveryFeePiasters })).status, 409, 'no delivery once coming back');
-      const back = await L.ok(r, `/parcels/rider/${p.id}/returned`, 'POST', { code: p.handoverCode });
+      assert.equal((await L.api(r, `/parcels/rider/${p.id}/returned`, 'POST', { code: p.handoverCode })).status, 409, 'collect the return fee');
+      assert.equal((await L.api(r, `/parcels/rider/${p.id}/returned`, 'POST', { code: p.handoverCode, feePiasters: owed - 1 })).status, 409, 'exactly the return fee');
+      const key = randomUUID();
+      const back = await L.ok(r, `/parcels/rider/${p.id}/returned`, 'POST', { code: p.handoverCode, feePiasters: owed }, key);
+      assert.deepEqual(await L.ok(r, `/parcels/rider/${p.id}/returned`, 'POST', { code: p.handoverCode, feePiasters: owed }, key), back, 'a double tap replays');
       assert.equal(back.stage, 'RETURNED');
       const done = await L.ok(p.customer, `/parcels/${p.id}`);
-      assert.deepEqual([done.stage, done.status], ['RETURNED', 'CANCELLED']);
-      const kinds = (await ledger(p.id)).map(e => e.kind);
-      assert.deepEqual(kinds, feePayer === 'SENDER' ? ['CUSTOMER_FEE_COLLECTION', 'RIDER_COMMISSION_ACCRUAL'] : []);
+      assert.deepEqual([done.stage, done.status, done.returnFeePiasters], ['RETURNED', 'CANCELLED', fee]);
+      assert.ok(done.claimUntil, 'a parcel brought back may still be reported');
+      // One live fee row with both trips; a fee paid at pickup is reversed and recorded again, never counted twice.
+      const rows = await ledger(p.id);
+      assert.deepEqual(rows.map(e => [e.kind, e.amountPiasters]), feePayer === 'SENDER'
+        ? [['CUSTOMER_FEE_COLLECTION', fee], ['REVERSAL', fee], ['CUSTOMER_FEE_COLLECTION', 2 * fee], ['RIDER_COMMISSION_ACCRUAL', 2 * order.commissionPiasters]]
+        : [['CUSTOMER_FEE_COLLECTION', 2 * fee], ['RIDER_COMMISSION_ACCRUAL', 2 * order.commissionPiasters]]);
+      assert.ok(rows.filter(e => e.kind === 'CUSTOMER_FEE_COLLECTION').every(e => e.customerId === p.customer.id), 'the sender is the payer');
+      const [position] = await L.db.$queryRaw`SELECT fees_collected_piasters::int AS fees, commission_accrued_piasters::int AS commission FROM tayarak_cash_ledger_rider_position(${r.profileId})`;
+      assert.deepEqual([position.fees, position.commission], [2 * fee, 2 * order.commissionPiasters], 'the Rider holds both trips once');
     }
+  });
+
+  it('lets the Rider refuse a parcel that breaks the rules before pickup, at no cost to anyone', async () => {
+    open();
+    const p = await place(), r = await L.rider();
+    await L.assign({ id: p.id }, r);
+    assert.equal((await L.api(r, `/parcels/rider/${p.id}/refuse`, 'POST', { reason: 'BORED' })).status, 400);
+    assert.equal((await L.api(p.customer, `/parcels/rider/${p.id}/refuse`, 'POST', { reason: 'PROHIBITED' })).status, 403, 'only the Rider refuses');
+    const refused = await L.ok(r, `/parcels/rider/${p.id}/refuse`, 'POST', { reason: 'PROHIBITED', note: 'Synthetic: a bottle of perfume' });
+    assert.deepEqual([refused.stage, refused.refusedReason], ['CANCELLED', 'PROHIBITED']);
+    const view = await L.ok(p.customer, `/parcels/${p.id}`);
+    assert.deepEqual([view.stage, view.refusedReason, view.handoverCode, view.claimUntil], ['CANCELLED', 'PROHIBITED', null, null]);
+    assert.equal((await ledger(p.id)).length, 0, 'no fee for a refused parcel');
+    assert.equal((await L.ok(r, '/parcels/rider')).length, 0);
+    assert.equal((await L.db.auditLog.count({ where: { entityId: p.id, action: 'PARCEL_REFUSED_AT_PICKUP' } })), 1);
+    assert.equal((await L.ok(L.support, `/parcels/staff?regionId=${L.region.id}`)).find(row => row.id === p.id).refusedReason, 'PROHIBITED');
+    // After pickup the parcel is the Rider's to deliver or bring back, never to refuse.
+    const q = await place(), r2 = await L.rider();
+    await L.assign({ id: q.id }, r2);
+    await L.ok(r2, `/parcels/rider/${q.id}/pickup`, 'POST', { feePiasters: (await L.db.order.findUniqueOrThrow({ where: { id: q.id } })).deliveryFeePiasters });
+    assert.equal((await L.api(r2, `/parcels/rider/${q.id}/refuse`, 'POST', { reason: 'NOT_SEALED' })).status, 409);
+    await assert.rejects(L.db.parcelDetail.update({ where: { orderId: q.id }, data: { refusedReason: 'NOT_SEALED' } }), /ParcelDetail_policy_valid/);
+  });
+
+  it('takes a damaged or incomplete parcel report within 72 hours of the end, as one support case', async () => {
+    open();
+    const p = await place(), r = await L.rider();
+    await L.assign({ id: p.id }, r);
+    assert.equal((await L.api(p.customer, `/parcels/${p.id}/claim`, 'POST', { problem: 'DAMAGED', details: 'Too early' })).status, 409, 'only once it ended');
+    const order = await L.db.order.findUniqueOrThrow({ where: { id: p.id } });
+    await L.ok(r, `/parcels/rider/${p.id}/pickup`, 'POST', { feePiasters: order.deliveryFeePiasters });
+    await L.ok(r, `/parcels/rider/${p.id}/delivery`, 'POST', { code: p.handoverCode });
+    const view = await L.ok(p.customer, `/parcels/${p.id}`);
+    assert.equal(Date.parse(view.claimUntil) - Date.parse(view.deliveredAt), 72 * 3600_000);
+    assert.equal((await L.api(p.customer, `/parcels/${p.id}/claim`, 'POST', { problem: 'LATE', details: 'x' })).status, 400);
+    assert.equal((await L.api(await L.user('CUSTOMER'), `/parcels/${p.id}/claim`, 'POST', { problem: 'DAMAGED', details: 'Not mine' })).status, 404);
+    const first = await L.ok(p.customer, `/parcels/${p.id}/claim`, 'POST', { problem: 'DAMAGED', details: 'Synthetic: the box arrived crushed' });
+    const second = await L.ok(p.customer, `/parcels/${p.id}/claim`, 'POST', { problem: 'MISSING_ITEMS', details: 'Synthetic: one item is missing' });
+    assert.equal(first.supportTicketId, second.supportTicketId, 'one case per parcel');
+    const ticket = await L.db.supportTicket.findUniqueOrThrow({ where: { id: first.supportTicketId }, include: { messages: true } });
+    assert.deepEqual([ticket.topic, ticket.orderId, ticket.messages.length], ['ITEMS', p.id, 2]);
+    assert.equal((await ledger(p.id)).length, 2, 'a report moves no money; support decides');
+    // The window closes 72 hours after delivery or return.
+    const end = new Date('2026-12-01T10:00:00Z');
+    assert.ok(claimUntil({ deliveredAt: end, returnedAt: null }, end.valueOf() + 71 * 3600_000));
+    assert.equal(claimUntil({ deliveredAt: end, returnedAt: null }, end.valueOf() + 72 * 3600_000), null);
+    assert.equal(claimUntil({ deliveredAt: null, returnedAt: null }), null);
   });
 
   it('cancels before pickup at no cost; after pickup the sender\'s request becomes a support case', async () => {
@@ -278,6 +349,9 @@ describe('Parcel delivery', { concurrency: false }, () => {
     await assert.rejects(L.db.vendorOrder.create({ data: { orderId: p.id, branchId: L.branches[0].id, itemTotalPiasters: 0 } }), /no shop orders/);
     await assert.rejects(L.db.parcelDetail.update({ where: { orderId: p.id }, data: { handoverCode: '0000' } }), /fixed once it is placed/);
     await assert.rejects(L.db.parcelDetail.update({ where: { orderId: p.id }, data: { recipientPhone: '+201111111111' } }), /fixed once it is placed/);
+    assert.equal((await L.db.parcelDetail.findUniqueOrThrow({ where: { orderId: p.id } })).policyVersion, parcelPolicy.version, 'the rules the sender accepted are kept');
+    await assert.rejects(L.db.parcelDetail.update({ where: { orderId: p.id }, data: { policyVersion: '2030-01-01' } }), /fixed once it is placed/);
+    await assert.rejects(L.db.parcelDetail.update({ where: { orderId: p.id }, data: { refusedReason: 'BORED' } }), /ParcelDetail_policy_valid/);
     await assert.rejects(L.db.order.update({ where: { id: p.id }, data: { kind: 'STORE' } }), /kind cannot change/);
     await assert.rejects(L.db.order.update({ where: { id: p.id }, data: { productsTotalPiasters: 5 } }));
     await assert.rejects(L.db.parcelDetail.update({ where: { orderId: p.id }, data: { deliveredAt: new Date() } }), /ParcelDetail_steps_valid/);
