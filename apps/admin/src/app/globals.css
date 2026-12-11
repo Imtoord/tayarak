@@ -213,6 +213,7 @@ summary { min-height: 40px; padding-block: 6px; font-weight: 600; cursor: pointe
 .login-brand p { max-inline-size: 48ch; color: #fff; }
 .login-brand a { color: #fff; }
 .product-picture, .pictures figure { position: relative; display: grid; gap: 10px; }
+.banner-card img { inline-size: 100%; block-size: auto; aspect-ratio: 8 / 3; object-fit: cover; border-radius: 12px; }
 .shop-pictures { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); margin-block: 8px; }
 .shop-picture h4 { margin: 0; font-size: 1rem; }
 .shop-picture .hint { margin: 0; color: var(--muted); font-size: 13px; }

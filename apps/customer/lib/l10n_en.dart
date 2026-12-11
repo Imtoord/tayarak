@@ -339,4 +339,7 @@ const customerEnglish = <String, String>{
   'سجّل دخولك علشان تبعت طرد.': "Sign in to send a parcel.",
   'طرد • {status}': "Parcel • {status}",
   '{day} • رقم {code}': "{day} • No. {code}",
+  // Home banners (home_banners.dart).
+  '{title}، افتح {shop}': "{title}, open {shop}",
+  'بانر {n} من {all}': "Banner {n} of {all}",
 };

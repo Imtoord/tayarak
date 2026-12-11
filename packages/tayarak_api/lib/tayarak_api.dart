@@ -163,6 +163,21 @@ class PictureLinks {
       value is Map<String, dynamic> ? PictureLinks.fromJson(value) : null;
 }
 
+/// A picture at the top of the customer home, made by the region's staff; it may open a shop.
+class HomeBanner {
+  HomeBanner.fromJson(Json value)
+    : id = text(value['id']),
+      title = text(value['title']),
+      imageUrl = value['imageUrl'] as String?,
+      thumbUrl = value['thumbUrl'] as String?,
+      shop = value['shop'] is Map
+          ? Branch.fromJson(jsonObject(value['shop']))
+          : null;
+  final String id, title;
+  final String? imageUrl, thumbUrl;
+  final Branch? shop;
+}
+
 class Branch {
   Branch.fromJson(Json value)
     : id = text(value['id']),
@@ -1036,14 +1051,28 @@ class TayarakApi {
         absolute.host.isNotEmpty) {
       return absolute;
     }
-    return RegExp(r'^(product|shop)-images/[A-Za-z0-9_-]{1,64}(\?size=small)?$')
-            .hasMatch(link)
+    return RegExp(
+          r'^(product|shop|banner)-images/[A-Za-z0-9_-]{1,64}(\?size=small)?$',
+        ).hasMatch(link)
         ? base.resolve(link)
         : null;
   }
 
   Future<List<Region>> regions() async =>
       objects(await _request('GET', 'regions')).map(Region.fromJson).toList();
+
+  /// The banners at the top of the home in [region], in order; empty when it has none.
+  Future<List<HomeBanner>> banners(String region) async => objects(
+    await _request('GET', 'catalog/banners', query: {'regionId': region}),
+  ).map(HomeBanner.fromJson).toList();
+
+  /// A banner's picture, small or full, the same way as [pictureUrl].
+  Uri bannerPictureUrl(HomeBanner banner, {bool small = false}) =>
+      pictureLink(small ? banner.thumbUrl : banner.imageUrl) ??
+      base.resolve(
+        'banner-images/${Uri.encodeComponent(banner.id)}${small ? '?size=small' : ''}',
+      );
+
   Future<List<Branch>> branches(String region, {String? cursor}) async =>
       objects(
         await _request(

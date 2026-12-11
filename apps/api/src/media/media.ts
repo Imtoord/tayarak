@@ -1,6 +1,6 @@
 import { Global, Injectable, Logger, Module, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { PrismaService } from '../database/prisma.service';
-import { PictureSize, productImageKey, shopImageKey } from './links';
+import { bannerImageKey, PictureSize, productImageKey, shopImageKey } from './links';
 import { mediaMode, r2Settings } from './media-config';
 import { ObjectStore, S3Store, StoreError } from './s3';
 import { makeThumbnail } from './thumbnail';
@@ -106,6 +106,7 @@ interface Table { name: string; key: (id: string, size: PictureSize) => string; 
 const tables: Table[] = [
   { name: 'ProductImage', key: productImageKey, rows: db => db.productImage as unknown as Rows },
   { name: 'ShopImage', key: shopImageKey, rows: db => db.shopImage as unknown as Rows },
+  { name: 'HomeBanner', key: bannerImageKey, rows: db => db.homeBanner as unknown as Rows },
 ];
 
 @Global()

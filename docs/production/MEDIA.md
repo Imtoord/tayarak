@@ -9,6 +9,7 @@ How Tayarak stores and serves pictures, and how the Cloudflare R2 bucket is wire
 | Product picture, waiting for review | shop (portal) | PostgreSQL only (`ProductImage.bytes`) | the shop, staff (`product-images/:id/preview`) |
 | Product picture, approved | shop after review, or staff | PostgreSQL in `db` mode; the public R2 bucket in `r2` mode | everyone, like a shop window |
 | Small copy of an approved product picture | made by the API | with the full picture | everyone |
+| Home banner (`HomeBanner`) | region staff (portal) | the database, or the bucket in `r2` mode | everyone while it is up |
 | Shop logo and cover (`ShopImage`), waiting / approved | shop (catalog page) or staff (shops page) | like product pictures: the database while waiting; the database or the bucket once approved | waiting: the shop and staff of its regions; approved: everyone, while the shop is active |
 | "Order anything" receipt photo | Rider | PostgreSQL only (`AnythingReceiptImage`) | the customer, the Rider, staff. **Never** in the public bucket |
 
@@ -22,6 +23,22 @@ Each shop (vendor) can have one logo and one cover, each with the same review as
 - **Payloads:** shop payloads (`catalog/branches`, `catalog/search`, favorites) carry `vendor.logo` and `vendor.cover`, each `{ imageId, imageUrl, thumbUrl }` or null.
 - **Staff:** the vendors list carries `pictures.logo` and `pictures.cover` (shown, waiting, why refused). `admin/regions/:id/shop-images-to-review` lists those waiting.
 - **Bucket keys:** `shops/<imageId>/full.jpg` and `small.jpg`.
+
+## Home banners
+
+Region staff put up to 10 wide banners at the top of the customer home (portal page **بانرات الرئيسية**). Each banner has:
+
+- a title, which screen readers say;
+- optionally, a shop that it opens;
+- an order;
+- optional start and end times.
+
+Staff make banners themselves, so there is no review step. A banner for a shop that cannot take orders (shut by staff, vendor off, pharmacy) is left out automatically. Taking a banner down keeps who, when and why, and drops the picture.
+
+While a region has no banner, the customer home shows its fixed artwork as before. The carousel never moves by itself: the customer swipes, or uses the dots, which are 44-point targets.
+
+- API: `POST admin/regions/:id/banners?title=…&branchId=…&sortOrder=…&startsAt=…&endsAt=…` with the JPEG as body; `GET admin/regions/:id/banners`; `DELETE banners/:id`; `GET catalog/banners?regionId=` for customers; public `GET banner-images/:id`.
+- Bucket keys: `banners/<id>/full.jpg` and `small.jpg`.
 
 ## Small copies
 

@@ -174,6 +174,7 @@ model Region {
   dispatchJobs DispatchJob[]
   rideTariffs RideTariff[]
   rideQuotes RideQuote[]
+  homeBanners HomeBanner[]
   /// GeoJSON Polygon or MultiPolygon, validated on write (src/domain/region-geometry.ts). Null: no boundary, nothing is refused.
   boundary Json?
   boundaryMinLng Float?
@@ -255,6 +256,8 @@ model User {
   imagesReviewed ProductImage[] @relation("ImageReviewer")
   shopImagesUploaded ShopImage[] @relation("ShopImageUploader")
   shopImagesReviewed ShopImage[] @relation("ShopImageReviewer")
+  bannersCreated HomeBanner[] @relation("BannerCreator")
+  bannersRemoved HomeBanner[] @relation("BannerRemover")
   supportOpened SupportTicket[] @relation("SupportOpener")
   supportAssigned SupportTicket[] @relation("SupportAssignee")
   supportMessages SupportMessage[]
@@ -428,6 +431,7 @@ model VendorBranch {
   vendorOrders VendorOrder[]
   sandboxFundingConsents SandboxFundingConsent[]
   members BranchMembership[]
+  homeBanners HomeBanner[]
   @@index([regionId, isActive])
 }
 
@@ -542,6 +546,38 @@ model ShopImage {
   reviewNote String?
   @@index([vendorId, kind, uploadedAt])
   @@index([uploadedById, uploadedAt])
+}
+
+/// A wide picture at the top of the customer home in one region, made by its staff (media/banners.ts). Its picture
+/// never changes: a new picture is a new banner. status is APPROVED while it exists and REMOVED once taken down.
+model HomeBanner {
+  id String @id @default(cuid())
+  regionId String
+  region Region @relation(fields: [regionId], references: [id], onDelete: Restrict)
+  title String
+  /// The shop it opens, if any.
+  branchId String?
+  branch VendorBranch? @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  sortOrder Int @default(0)
+  startsAt DateTime? @db.Timestamptz(3)
+  endsAt DateTime? @db.Timestamptz(3)
+  status ProductImageStatus @default(APPROVED)
+  bytes Bytes?
+  smallBytes Bytes?
+  storedAt DateTime? @db.Timestamptz(3)
+  width Int
+  height Int
+  sha256 String
+  createdById String
+  createdBy User @relation("BannerCreator", fields: [createdById], references: [id])
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  removedById String?
+  removedBy User? @relation("BannerRemover", fields: [removedById], references: [id], onDelete: Restrict)
+  removedAt DateTime? @db.Timestamptz(3)
+  removeReason String?
+  /// The media worker reads pictures oldest first by this name.
+  uploadedAt DateTime @default(now()) @db.Timestamptz(3)
+  @@index([regionId, status, sortOrder])
 }
 
 model Rider {

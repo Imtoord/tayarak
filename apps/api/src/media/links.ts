@@ -4,6 +4,7 @@ export type PictureSize = 'full' | 'small';
 /** Where an approved product picture lives in the bucket. A new picture always gets a new id, so a key never changes content. */
 export const productImageKey = (imageId: string, size: PictureSize) => `products/${imageId}/${size}.jpg`;
 export const shopImageKey = (imageId: string, size: PictureSize) => `shops/${imageId}/${size}.jpg`;
+export const bannerImageKey = (bannerId: string, size: PictureSize) => `banners/${bannerId}/${size}.jpg`;
 
 /**
  * The picture fields of a product in every payload. `imageUrl` and `thumbUrl` are either the bucket's public

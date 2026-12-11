@@ -34,11 +34,11 @@ export async function preparePicture(file, shape) {
 }
 
 /**
- * Where to load a product picture from (API field imageUrl or thumbUrl): the bucket's https address as it is, or a
+ * Where to load a product, shop or banner picture from (API field imageUrl or thumbUrl): the bucket's https address as it is, or a
  * path the API gave relative to itself, through the portal's /api proxy. Anything else is not shown.
  */
 export function pictureSrc(url) {
   if (typeof url !== 'string') return null;
-  if (/^product-images\/[A-Za-z0-9_-]{1,64}(\?size=small)?$/.test(url)) return `/api/${url}`;
+  if (/^(product|shop|banner)-images\/[A-Za-z0-9_-]{1,64}(\?size=small)?$/.test(url)) return `/api/${url}`;
   try { const parsed = new URL(url); return parsed.protocol === 'https:' && !parsed.username && !parsed.password ? parsed.href : null; } catch { return null; }
 }
