@@ -6,9 +6,9 @@ import { assertLiveRegion, LiveCodRules, liveCodRegions } from '../cod/live-conf
  * region, and only where real cash-on-delivery orders are already open (LIVE_COD_REGIONS with its money rules).
  *
  * - ANYTHING_ORDERS_REGIONS: comma-separated region IDs. Empty (the default) means none: every route answers 503.
- * - ANYTHING_MAX_GOODS_PIASTERS: the most a Rider may spend on one request (owner decision D18, no default). Required
+ * - ANYTHING_MAX_GOODS_PIASTERS: the most a Rider may spend on one request (owner decision D19, no default). Required
  *   while any region is listed.
- * - ANYTHING_UNPINNED_ROUTE_METERS: the distance priced when the customer names no shop on the map (D18, no default).
+ * - ANYTHING_UNPINNED_ROUTE_METERS: the distance priced when the customer names no shop on the map (D19, no default).
  *   Unset: the customer must pin where to buy.
  */
 type Env = Record<string, string | undefined>;

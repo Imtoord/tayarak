@@ -11,7 +11,7 @@ The status words are the ones in FEATURE_MATRIX.md:
 **Asked by the owner:** plan and finish the whole "order anything" feature (backend, apps, portal, tests, design), then execute it to the end.
 
 **Built:**
-1. API (`claude/anything-api`): four tables with database rules, two cash-ledger kinds, the request lifecycle, customer, Rider and staff endpoints, push, settings `ANYTHING_*` (owner decision D18, off).
+1. API (`claude/anything-api`): four tables with database rules, two cash-ledger kinds, the request lifecycle, customer, Rider and staff endpoints, push, settings `ANYTHING_*` (owner decision D19, off).
 2. Customer app (`claude/anything-customer`): three-step request, request screen with progress, limit raise, receipt photo, cancel/support and receipt answer; open requests in «طلباتي».
 3. Rider app (`claude/anything-rider`): nearby board, accept, lines not found, limit raise, camera receipt (image_picker 1.2.4), purchase, collect and deliver, give back or report forbidden goods.
 4. Portal (`claude/anything-portal`): `/anything` desk with detail, receipt photo, history, assign and cancel; ledger labels and an `anythingOrderId` export column.

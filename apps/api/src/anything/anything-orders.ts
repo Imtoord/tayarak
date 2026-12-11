@@ -36,7 +36,7 @@ import { anythingNoticeTitles } from './anything-notices';
  *
  * Cancellation: the customer stops a request until the goods are bought; after that it is a support request, as with
  * real orders (FIN-01). Staff may cancel at any open step; a request cancelled after purchase leaves the Rider's
- * purchase on the ledger for support to settle (owner decision D18: who carries goods a customer refuses).
+ * purchase on the ledger for support to settle (owner decision D19: who carries goods a customer refuses).
  */
 
 type Tx = Prisma.TransactionClient;
