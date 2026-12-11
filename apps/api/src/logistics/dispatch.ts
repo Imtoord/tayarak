@@ -17,7 +17,7 @@ import { errorSummary } from '../logger';
 import { activateScheduledOrders } from '../commerce/scheduled';
 import { sweepReferrals } from '../referrals/engine';
 
-const orderInclude = { region: true, vendorOrders: { include: { items: true, branch: { include: { vendor: true } } } }, cancellations: { where: { status: { in: ['REQUESTED','PROCESSING','DISPUTED'] as const } } }, quote: true } satisfies Prisma.OrderInclude;
+const orderInclude = { region: true, vendorOrders: { include: { items: true, branch: { include: { vendor: true } } } }, cancellations: { where: { status: { in: ['REQUESTED','PROCESSING','DISPUTED'] as const } } }, quote: true, parcel: true } satisfies Prisma.OrderInclude;
 const jobView = { id: true, orderId: true, regionId: true, state: true, version: true, updatedAt: true,
   order: { select: { isSandbox: true, regionId: true, chosenVehicleType: true } },
   offers: { select: { id: true, riderId: true, state: true, expiresAt: true } },
@@ -29,6 +29,8 @@ function operational(order: WorkOrder) {
   if (!order.quote || !order.locationConsentAt || !order.deliveryBy || !order.chosenVehicleType || (!order.isSandbox && process.env.LOGISTICS_DISPATCH_ENABLED !== 'true') || (order.isSandbox && !sandbox()) || (order.quote.isMock && !sandbox())) throw new ServiceUnavailableException('Verified quoted order and enabled dispatch boundary required');
   if (!order.region.isActive || order.cancellations.length || !['PENDING_CONFIRMATION','CONFIRMED','PICKING_UP','OUT_FOR_DELIVERY'].includes(order.status)) throw new ConflictException('Order region unavailable, cancelled, closed or disputed');
 }
+/** Where a Rider must go first: the order's shops, or a parcel's sender. */
+const pickupPoints = (order: WorkOrder) => order.parcel ? [{ lat: Number(order.parcel.pickupLat), lng: Number(order.parcel.pickupLng) }] : order.vendorOrders.map(({ branch }) => ({ lat: Number(branch.latitude), lng: Number(branch.longitude) }));
 /** Cancelled goods still on the vehicle use unplanned space, so no new master. */
 const ridersReturningGoods = async (db: Tx, riderId: string) => (await db.$queryRaw<{ cases: number }[]>`SELECT cases FROM sandbox_rider_held_returns(${riderId})`)[0].cases > 0;
 const event = async (tx: Tx, jobId: string, action: string, actorId: string | null, detail: Prisma.InputJsonValue, createdAt?: Date) => {
@@ -80,7 +82,7 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
     const existing = active.map(a => a.order);
     if (active.length >= (rider.maxOrdersOverride ?? policy.maxOrders) || active.some(a => a.orderId === orderId) || await this.db.dispatchAssignment.count({ where: { orderId, active: true } })) throw new ConflictException('Rider/order assignment limit');
     const custody = await this.db.merchantPayment.count({ where: { vendorOrder: { orderId }, OR: [{ paidAt: { not: null } }, { status: { in: ['PAID','PARTIALLY_REFUNDED','REFUNDED','DISPUTED'] } }] } });
-    if (custody || await sandboxRiderGoodsPaid(this.db,orderId) || await this.db.sandboxCustodyEvent.count({where:{orderId}}) || order.vendorOrders.some(v => ['PICKED_UP','RETURN_REQUESTED','RETURNED'].includes(v.status))) throw new ConflictException('Paid or collected goods require reviewed chain of custody');
+    if (custody || await sandboxRiderGoodsPaid(this.db,orderId) || await this.db.sandboxCustodyEvent.count({where:{orderId}}) || order.vendorOrders.some(v => ['PICKED_UP','RETURN_REQUESTED','RETURNED'].includes(v.status)) || order.parcel?.pickedUpAt) throw new ConflictException('Paid or collected goods require reviewed chain of custody');
     if (await ridersReturningGoods(this.db,riderId)) throw new ConflictException('Rider still holds goods awaiting return');
     if ((await commissionDue(this.db,riderId)).overdue) throw new ConflictException('Commission overdue');
     const cash = await riderReservedCash(this.db,riderId,[...existing,order]);
@@ -90,6 +92,7 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
     const build = (orders: WorkOrder[]): Stop[] => orders.flatMap(o => {
       operational(o); if (o.regionId !== order.regionId || o.chosenVehicleType !== rider.vehicleType) throw new ConflictException('Incompatible batch region/vehicle');
       orderVersions[o.id] = o.version;
+      if (o.kind === 'PARCEL') return parcelStops(o);
       let weight = 0, volume = 0; const pickups: Stop[] = [];
       for (const child of o.vendorOrders) {
         if (!['PENDING','ACCEPTED','PREPARING','READY','PICKED_UP'].includes(child.status)) throw new ConflictException('Unsafe child state');
@@ -111,6 +114,20 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
       }
       return [...pickups,{ key: o.id, orderId: o.id, kind: 'DROPOFF' as const, lat: Number(o.destinationLat), lng: Number(o.destinationLng), weightGrams: weight, volumeCm3: volume, readyAt: now, deadline: o.deliveryBy!.valueOf() }];
     });
+    /** A parcel (docs/production/PARCELS.md): one pickup at the sender's address, read from the quote, then the drop-off;
+     * once picked up only the drop-off is left, and a parcel coming back is dropped off at the sender's address. */
+    function parcelStops(o: WorkOrder): Stop[] {
+      const p = o.parcel;
+      if (!p) throw new ConflictException('Unknown parcel');
+      if (!rider!.cargoClasses.includes(p.cargoClass) || !policy!.cargoClasses.includes(p.cargoClass)) throw new ConflictException('Cargo not approved for vehicle');
+      cargo.add(p.cargoClass);
+      const back = !!p.returnStartedAt, deadline = o.deliveryBy!.valueOf();
+      const drop: Stop = { key: o.id, orderId: o.id, kind: 'DROPOFF', lat: back ? Number(p.pickupLat) : Number(o.destinationLat), lng: back ? Number(p.pickupLng) : Number(o.destinationLng), weightGrams: p.weightGrams, volumeCm3: p.volumeCm3, readyAt: now, deadline };
+      if (p.pickedUpAt) { initialWeight += p.weightGrams; initialVolume += p.volumeCm3; return [drop]; }
+      const quoted = (o.quote!.snapshot as unknown as { pickup?: { lat: number; lng: number } }).pickup;
+      if (!quoted || quoted.lat !== Number(p.pickupLat) || quoted.lng !== Number(p.pickupLng)) throw new ConflictException('Missing or changed quoted pickup');
+      return [{ key: `${o.id}:pickup`, orderId: o.id, kind: 'PICKUP', lat: quoted.lat, lng: quoted.lng, weightGrams: p.weightGrams, volumeCm3: p.volumeCm3, readyAt: now, deadline }, drop];
+    }
     const existingStops = build(existing), existingWeight = initialWeight, existingVolume = initialVolume;
     const newStops = build([order]);
     if (policy.incompatibleCargoPairs.some(pair => pair.split(':').every(c => cargo.has(c)))) throw new ConflictException('Incompatible batch cargo');
@@ -163,7 +180,7 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
       const riders = await this.db.rider.findMany({ where: { regionId: job.regionId, vehicleType: job.order.chosenVehicleType!, status: 'ACTIVE', online: true, id: { notIn: job.offers.map(o => o.riderId) } } });
       // A full check asks the road provider, so only the nearest Riders get one.
       const near = riders.filter(r => r.latitude !== null && r.longitude !== null && r.locationAt && now.valueOf() - r.locationAt.valueOf() <= policy.locationMaxAgeSeconds * 1000)
-        .map(r => ({ id: r.id, gap: Math.min(...job.order.vendorOrders.map(({ branch }) => Math.hypot(Number(r.latitude) - Number(branch.latitude), (Number(r.longitude) - Number(branch.longitude)) * Math.cos(Number(r.latitude) * Math.PI / 180)))) })).sort((a, b) => a.gap - b.gap).slice(0, 20);
+        .map(r => ({ id: r.id, gap: Math.min(...pickupPoints(job.order).map(point => Math.hypot(Number(r.latitude) - point.lat, (Number(r.longitude) - point.lng) * Math.cos(Number(r.latitude) * Math.PI / 180)))) })).sort((a, b) => a.gap - b.gap).slice(0, 20);
       for (const r of near) try { ranked.push(await this.candidate(job.orderId,r.id)); } catch (error) { this.logger.debug({ event: 'dispatch.candidate.skipped', jobId: job.id, ...errorSummary(error) }); } /* fail closed; no coordinates or provider text */
       ranked.sort((a,b) => a.score-b.score || a.plan.seconds-b.plan.seconds || a.riderId.localeCompare(b.riderId));
     }
@@ -272,11 +289,11 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
   async self(user: Principal) {
     const rider = await riderSelf(this.db,user);
     const route = await this.db.dispatchRoute.findUnique({ where: { riderId: rider.id }, include: { assignments: { where: { active: true }, select: { orderId: true, order: { select: { regionId: true, locationConsentAt: true } } } } } });
-    const offers = await this.db.dispatchOffer.findMany({ where: { riderId: rider.id, state: 'OFFERED', expiresAt: { gt: new Date() }, job: { state: { notIn: ['ASSIGNED','COMPLETED','FROZEN'] }, order: { cancellations: { none: { status: { in: ['REQUESTED','PROCESSING','DISPUTED'] } } } } } }, select: { id: true, expiresAt: true, scoreSeconds: true, job: { select: { orderId: true, order: { select: { deliveryFeePiasters: true, commissionBpsSnapshot: true, routeMeters: true, vendorOrders: { select: { itemTotalPiasters: true, branch: { select: { label: true, vendor: { select: { name: true } } } }, sandboxFundingIntent: { select: { mode: true } } }, orderBy: { id: 'asc' } } } } } } } });
+    const offers = await this.db.dispatchOffer.findMany({ where: { riderId: rider.id, state: 'OFFERED', expiresAt: { gt: new Date() }, job: { state: { notIn: ['ASSIGNED','COMPLETED','FROZEN'] }, order: { cancellations: { none: { status: { in: ['REQUESTED','PROCESSING','DISPUTED'] } } } } } }, select: { id: true, expiresAt: true, scoreSeconds: true, job: { select: { orderId: true, order: { select: { kind: true, parcel: { select: { size: true } }, deliveryFeePiasters: true, commissionBpsSnapshot: true, routeMeters: true, vendorOrders: { select: { itemTotalPiasters: true, branch: { select: { label: true, vendor: { select: { name: true } } } }, sandboxFundingIntent: { select: { mode: true } } }, orderBy: { id: 'asc' } } } } } } } });
     // What a Rider needs to decide: the shops, the road, their own share and the cash they must pay. Nothing about the customer.
     const offered = offers.map(({ job: { order, orderId }, ...offer }) => {
       const fee = order.deliveryFeePiasters ?? 0, shops = order.vendorOrders;
-      return { ...offer, job: { orderId }, shops: shops.slice(0, 5).map(shop => shop.branch.vendor.name === shop.branch.label ? shop.branch.label : `${shop.branch.vendor.name} • ${shop.branch.label}`), shopCount: shops.length, routeMeters: order.routeMeters,
+      return { ...offer, job: { orderId }, kind: order.kind, parcelSize: order.parcel?.size ?? null, shops: shops.slice(0, 5).map(shop => shop.branch.vendor.name === shop.branch.label ? shop.branch.label : `${shop.branch.vendor.name} • ${shop.branch.label}`), shopCount: shops.length, routeMeters: order.routeMeters,
         earningsPiasters: fee - Number(BigInt(fee) * BigInt(order.commissionBpsSnapshot ?? 0) / 10000n),
         cashNeededPiasters: shops.reduce((sum, shop) => sum + (!shop.sandboxFundingIntent || ['RIDER_COD', 'PLATFORM_RIDER'].includes(shop.sandboxFundingIntent.mode) ? shop.itemTotalPiasters : 0), 0) };
     });

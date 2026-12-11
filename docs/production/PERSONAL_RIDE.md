@@ -2,7 +2,7 @@
 
 A customer asks for a Rider to take them from a pickup point to a destination, sees the fare first, and pays the Rider in cash at the end. No shop and no goods are involved.
 
-**Status:** being built in five pull requests. This page is updated by each one. The service is **off everywhere** until the owner turns it on, and it must stay off until counsel confirms what licence passenger transport needs (decision D17 in [OWNER_DECISIONS.md](OWNER_DECISIONS.md)).
+**Status:** being built in five pull requests. This page is updated by each one. The service is **off everywhere** until the owner turns it on, and it must stay off until counsel confirms what licence passenger transport needs (decision D18 in [OWNER_DECISIONS.md](OWNER_DECISIONS.md)).
 
 | Part | What | State |
 |---|---|---|
@@ -33,7 +33,7 @@ The API refuses to start in staging or production when a region in `LIVE_RIDE_RE
 `fare = max(minimum, base + started kilometres × per kilometre)`, in whole piasters. The platform's commission is `fare × commissionBps / 10000`, rounded down. It is the same arithmetic as a delivery fee with one pickup (`logistics/tariff-math.ts`), with numbers from the separate `RideTariff` table.
 
 - A tariff is versioned per region and vehicle and can never be edited; a change is a new version.
-- A vehicle without a ride tariff offers no rides. There are no default numbers: the owner sets them (D17).
+- A vehicle without a ride tariff offers no rides. There are no default numbers: the owner sets them (D18).
 - `LIVE_COD_MAX_ORDER_PIASTERS` caps a fare, because the customer owes it to the Rider in cash.
 
 ## Fare quote
