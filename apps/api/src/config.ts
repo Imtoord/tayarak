@@ -1,3 +1,4 @@
+import { anythingProblems } from './anything/anything-config';
 import { isIP } from 'node:net';
 import { clientOrigins } from './client-origins';
 import { logLevels } from './logger';
@@ -150,6 +151,7 @@ export function loadConfig(env: Env = process.env): ApiConfig {
   }
 
   problems.push(...liveCodProblems(env));
+  problems.push(...anythingProblems(env));
   problems.push(...rideProblems(env));
   problems.push(...parcelProblems(env));
   problems.push(...reviewWindowProblems(env));
