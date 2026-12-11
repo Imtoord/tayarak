@@ -2,6 +2,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:tayarak_api/chat_screen.dart';
 import 'package:tayarak_api/l10n.dart';
 import 'package:tayarak_api/support_screen.dart';
 import 'package:tayarak_api/tayarak_api.dart';
@@ -1250,6 +1251,14 @@ class _AnythingOrderScreenState extends State<AnythingOrderScreen>
                           ),
                         ],
                       ),
+                    ),
+                  // Messages with the Rider, from acceptance until a day after the end.
+                  if (o.canChat)
+                    AnythingChatTile(
+                      key: ValueKey('anything-chat-${o.id}'),
+                      api: widget.api,
+                      orderId: o.id,
+                      code: o.code,
                     ),
                   money(o),
                   _section(tr('الطلب')),

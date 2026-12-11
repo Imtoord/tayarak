@@ -2,7 +2,7 @@
 
 The customer writes what they need, a Rider buys it with their own cash, photographs the receipt and delivers it. The customer pays the Rider the receipt amount plus the delivery fee, in cash. It is off everywhere until the owner turns it on, region by region (D19).
 
-Code: `apps/api/src/anything/` (API), `packages/tayarak_api/lib/anything*.dart` (client and screens), `apps/admin/src/app/anything*` (portal). Tests: `apps/api/test/anything-orders.test.mjs`, the Flutter and portal tests named `anything*`.
+Code: `apps/api/src/anything/` (API), `apps/api/src/chat/anything-chat.ts` (its chat), `packages/tayarak_api/lib/anything*.dart` (client and screens), `apps/admin/src/app/anything*` (portal). Tests: `apps/api/test/anything-orders.test.mjs`, the Flutter and portal tests named `anything*`.
 
 ## Settings (all off by default)
 
@@ -44,6 +44,10 @@ Goods principal, fee and commission stay separate. The Rider's position (`tayara
 - Customer: until the purchase, at once; the Rider (if any) is told. After the purchase, the cancel button opens one support request (DELIVERY) and changes nothing, as with real orders (FIN-01).
 - Staff (support or admin of the region): at any step before delivery. After a purchase the Rider's purchase row stays; who carries goods a customer refuses is owner decision D19.
 - Rider: "forbidden request" before buying ends the request (`RESTRICTED`) and is audited.
+
+## Chat with the Rider
+
+From the moment a Rider accepts (or staff assign one), the customer and that Rider can message each other on the request screen ("كلّم المندوب" / "كلّم العميل"), and the conversation is in "محادثاتي" with its unread count. It follows order chat's rules for its customer ↔ Rider conversation: on only with `LIVE_CHAT_ENABLED=true` in a region open for order anything, closed for writing when the request ends, readable for 24 hours more, blocks, reports, staff hold and support messages in the staff inbox (kind "اطلب أي حاجة"), push without text, and `RETENTION_CHAT_DAYS`. Details in [CHAT.md](CHAT.md#order-anything-requests). Chat never changes the request, the spending limit or any amount: those stay the buttons above.
 
 ## Forbidden goods
 

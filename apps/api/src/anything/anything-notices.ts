@@ -10,4 +10,6 @@ export const anythingNoticeTitles: Record<string, string> = {
   ANYTHING_PURCHASED: 'المندوب اشترى طلبك وجاي في الطريق',
   ANYTHING_DELIVERED: 'طلبك اتسلّم • أكّد الاستلام أو قول لو في مشكلة',
   ANYTHING_CANCELLED: 'طلب «اطلب أي حاجة» اتلغى',
+  // Never the message text (docs/production/PUSH.md).
+  ANYTHING_CHAT_MESSAGE: 'عندك رسالة جديدة في طلب «اطلب أي حاجة»',
 };

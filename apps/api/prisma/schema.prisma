@@ -2698,6 +2698,11 @@ model AnythingOrder {
   receiptImages AnythingReceiptImage[] @relation("AnythingReceiptImages")
   notices AnythingOrderNotice[]
   cashLedgerEntries CashLedgerEntry[]
+  chatMessages AnythingChatMessage[]
+  chatReads AnythingChatRead[]
+  chatBlocks AnythingChatBlock[]
+  chatHold AnythingChatHold?
+  chatReports AnythingChatReport[]
   @@index([regionId, status, createdAt])
   @@index([customerId, createdAt])
   @@index([riderId, status])
@@ -2747,6 +2752,65 @@ model AnythingOrderNotice {
   createdAt DateTime @default(now()) @db.Timestamptz(3)
   @@unique([recipientId, messageId])
   @@index([pushedAt, createdAt])
+}
+
+/// Customer ↔ Rider conversation on an order-anything request (docs/production/CHAT.md). A request is not an Order,
+/// so it has its own tables with the same rules as order chat: text only, no edits, the same windows and gates.
+model AnythingChatMessage {
+  id String @id @default(cuid())
+  sequence Int @unique @default(autoincrement())
+  anythingOrderId String
+  anythingOrder AnythingOrder @relation(fields: [anythingOrderId], references: [id], onDelete: Cascade)
+  senderId String
+  senderRole UserRole
+  clientKey String
+  body String
+  /// TEXT only, like ChatMessage.kind.
+  kind String @default("TEXT")
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  @@unique([senderId, clientKey])
+  @@index([anythingOrderId, sequence])
+}
+
+model AnythingChatRead {
+  anythingOrderId String
+  anythingOrder AnythingOrder @relation(fields: [anythingOrderId], references: [id], onDelete: Cascade)
+  actorId String
+  lastSequence Int @default(0)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+  @@id([anythingOrderId, actorId])
+}
+
+model AnythingChatBlock {
+  anythingOrderId String
+  anythingOrder AnythingOrder @relation(fields: [anythingOrderId], references: [id], onDelete: Cascade)
+  actorId String
+  blocked Boolean @default(true)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+  @@id([anythingOrderId, actorId])
+}
+
+/// A request conversation paused by staff. Deleting the row opens it again.
+model AnythingChatHold {
+  anythingOrderId String @id
+  anythingOrder AnythingOrder @relation(fields: [anythingOrderId], references: [id], onDelete: Cascade)
+  heldById String
+  reason String
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+}
+
+model AnythingChatReport {
+  id String @id @default(cuid())
+  anythingOrderId String
+  anythingOrder AnythingOrder @relation(fields: [anythingOrderId], references: [id], onDelete: Cascade)
+  messageId String
+  reporterId String
+  reason String
+  status String @default("OPEN")
+  version Int @default(0)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  @@unique([reporterId, messageId])
+  @@index([anythingOrderId, status])
 }
 
 /// Personal ride (مشوار شخصي, docs/production/PERSONAL_RIDE.md): the fare of a passenger trip per region and vehicle.
