@@ -13,13 +13,15 @@ export const ledgerKinds = {
   RIDER_COMMISSION_ACCRUAL: 'عمولة مستحقة على المندوب',
   RIDER_COMMISSION_PAYMENT: 'دفع عمولة من المندوب',
   REVERSAL: 'إلغاء قيد',
+  ANYTHING_GOODS_PURCHASE: 'المندوب اشترى طلب «اطلب أي حاجة» بفلوسه',
+  ANYTHING_GOODS_COLLECTION: 'تحصيل فاتورة «اطلب أي حاجة» من العميل',
 };
 
 /** @param {{ from: string, to: string, rows: any[] }} ledger */
 export function ledgerCsv(ledger) {
-  const head = ['id', 'occurredAt (UTC)', 'recordedAt (UTC)', 'kind', 'kindArabic', 'amountEGP', 'amountPiasters', 'currency', 'riderId', 'orderId', 'vendorOrderId', 'branchId', 'answer', 'reversalOfId', 'reversedById', 'actorRole', 'evidenceReference', 'note'];
+  const head = ['id', 'occurredAt (UTC)', 'recordedAt (UTC)', 'kind', 'kindArabic', 'amountEGP', 'amountPiasters', 'currency', 'riderId', 'orderId', 'vendorOrderId', 'branchId', 'answer', 'reversalOfId', 'reversedById', 'actorRole', 'evidenceReference', 'note', 'anythingOrderId'];
   return csv([head, ...ledger.rows.map(r => {
     if (!Number.isSafeInteger(r.amountPiasters) || r.amountPiasters < 1) throw new Error('Invalid ledger row');
-    return [r.id, r.occurredAt, r.recordedAt, r.kind, ledgerKinds[r.kind] ?? r.kind, pounds(r.amountPiasters), r.amountPiasters, r.currency, r.riderId, r.orderId, r.vendorOrderId, r.branchId, r.answer, r.reversalOfId, r.reversedById, r.actorRole, r.evidenceReference, r.note];
+    return [r.id, r.occurredAt, r.recordedAt, r.kind, ledgerKinds[r.kind] ?? r.kind, pounds(r.amountPiasters), r.amountPiasters, r.currency, r.riderId, r.orderId, r.vendorOrderId, r.branchId, r.answer, r.reversalOfId, r.reversedById, r.actorRole, r.evidenceReference, r.note, r.anythingOrderId];
   })]);
 }
