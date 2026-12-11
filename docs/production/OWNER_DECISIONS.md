@@ -27,7 +27,7 @@ Engineers must not fill these in. D1–D10 come from PRODUCTION_ROADMAP.md, and 
 | D14 | Product substitutions: may a replacement cost more than the original, and up to how much without asking the customer again | Owner | Price-changing substitutions | to be added with the substitutions slice |
 | D15 | Scheduled orders: slot length, how far ahead, capacity per slot, whether stock is held until the slot | Owner | Scheduled orders | to be added with the scheduled-orders slice |
 | D16 | Electronic tax invoicing (ETA) integration, if required for the business | Owner + accountant | Anything called an "invoice". The portal shows receipts only. | — |
-| D17 | Parcel delivery: prohibited items, parcel pricing, maximum weight and value, liability for a lost or damaged parcel, whether a return to the sender costs extra | Owner + counsel | Parcels (`PARCEL_REGIONS` empty). Engineering's working values are in PARCELS.md and are not approved | `PARCEL_REGIONS`, PARCELS.md |
+| D17 | Parcel delivery: prohibited items, parcel pricing, maximum weight and value, liability for a lost or damaged parcel, whether a return to the sender costs extra | Owner + counsel | **Decided 2026-12-11:** follow Uber, DiDi and inDrive (comparison and sources in PARCELS.md). Parcels stay off until the owner names a region in `PARCEL_REGIONS`; counsel reads the liability wording before launch | `parcelPolicy` in parcel-config.ts, `PARCEL_REGIONS`, PARCELS.md |
 
 ## Made
 

@@ -27,6 +27,15 @@ Future<TayarakApi> customer({
       'regionId': 'r1',
       'available': open,
       'paused': false,
+      'policy': {
+        'version': '2026-12-11',
+        'maxValuePiasters': 500000,
+        'maxWeightGrams': 20000,
+        'twoWheelMaxWeightGrams': 10000,
+        'claimHours': 72,
+        'returnFee': 'SAME_AS_DELIVERY',
+        'prohibited': ['WEAPONS', 'MONEY'],
+      },
       'vehicles': open
           ? [
               {
