@@ -419,6 +419,14 @@ class _ConnectedRiderState extends State<ConnectedRider>
           const LanguageSwitch(),
           if (signedIn)
             IconButton(
+              tooltip: tr('محادثاتي'),
+              onPressed: busy
+                  ? null
+                  : () => open(() => ChatInboxScreen(api: api)),
+              icon: const Icon(Icons.forum_outlined),
+            ),
+          if (signedIn)
+            IconButton(
               tooltip: tr('إشعارات الطلبات'),
               onPressed: busy ? null : openNotifications,
               icon: const Icon(Icons.notifications_outlined),
@@ -1417,6 +1425,11 @@ class _ConnectedRiderState extends State<ConnectedRider>
                 }),
               ),
             ),
+          ),
+          LinkTile(
+            icon: Icons.storefront_outlined,
+            title: tr('كلّم المحل • طلب {code}', {'code': orderCode(id)}),
+            onTap: () => open(() => ChatInboxScreen(api: api, orderId: id)),
           ),
           LinkTile(
             icon: Icons.support_agent,
