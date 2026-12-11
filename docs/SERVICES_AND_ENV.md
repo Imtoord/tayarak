@@ -14,6 +14,9 @@ Every setting the code reads, where it is read, and whether `.env.example` lists
 | Setting | Read in | In `.env.example` | What it does |
 |---|---|---|---|
 | `ADMIN_ORIGIN` | `apps/api/src/config.ts` | yes | Older name for `CLIENT_ORIGINS` (the browser origins the API accepts), read only when `CLIENT_ORIGINS` is unset. |
+| `ANYTHING_MAX_GOODS_PIASTERS` | `apps/api/src/anything/anything-config.ts` | yes | The most a Rider may spend on one order-anything request (100–100000000 piasters). Owner decision D19, no default; required while `ANYTHING_ORDERS_REGIONS` is set. |
+| `ANYTHING_ORDERS_REGIONS` | `apps/api/src/anything/anything-config.ts` | yes | Comma-separated region IDs where "اطلب أي حاجة" (order anything) is open. Empty (default): closed everywhere, every route answers 503 and the app keeps the shop list. Each region must also be in `LIVE_COD_REGIONS`, or startup refuses. Owner decision D19. |
+| `ANYTHING_UNPINNED_ROUTE_METERS` | `apps/api/src/anything/anything-config.ts` | yes | Distance priced when the customer names no shop on the map (100–50000 m). Owner decision D19, no default: unset means the customer must pin the shop. |
 | `API_HOST` | `apps/api/src/config.ts` | yes | Address the API listens on (default loopback). |
 | `API_PORT` | `apps/api/src/config.ts` | yes | Port the API listens on. |
 | `CHAT_SANDBOX_ENABLED` | `apps/api/src/chat/chat.ts`, `apps/api/src/commerce/order-notices.ts` +1 | yes | Only isolated test database messaging; production always blocked. |
@@ -29,6 +32,9 @@ Every setting the code reads, where it is read, and whether `.env.example` lists
 | `DB_SESSION_ROLE` | `apps/api/src/database/url.ts` | yes | Tests only: the API switches to this role as it connects, e.g. tayarak_app, while fixtures keep their login. |
 | `DB_STATEMENT_TIMEOUT_MS` | `apps/api/src/database/url.ts` | yes | PostgreSQL cancels any one statement after this (1000–600000, default 15000). |
 | `DISPATCH_WORKER_ENABLED` | `apps/api/src/logistics/dispatch.ts` | yes | Explicit background worker; tests use the scoped tick endpoint deterministically. |
+| `FCM_CREDENTIALS_FILE` | `apps/api/src/notifications/push-config.ts` | when `PUSH_PROVIDER=fcm` | Path of the service-account key file on the server (a secret file, never in Git or env text). |
+| `FCM_PROJECT_ID` | `apps/api/src/notifications/push-config.ts` | when `PUSH_PROVIDER=fcm` | The Firebase project id. |
+| `FCM_TEST_ORIGIN` | `apps/api/src/notifications/push-config.ts` | test only | Local stand-in for FCM in tests; refused outside `NODE_ENV=test`. |
 | `FINANCE_SANDBOX_ENABLED` | `apps/api/src/finance/gate.ts` | yes | Read-only sandbox goods/ledger views, test environment and _test DB only. |
 | `FINANCE_SANDBOX_MOCK_HMAC_KEY` | `apps/api/src/finance/funding-claims.ts`, `apps/api/src/finance/sandbox-outgoing-provider.ts` +1 | yes | Supply an ephemeral random32-byte key as64 lowercase hex characters in isolated tests. Never reuse a real provider secret; never put actual keys here or in chat/logs. |
 | `FINANCE_SANDBOX_MOCK_PROVIDER_ENABLED` | `apps/api/src/finance/funding-claims.ts`, `apps/api/src/finance/sandbox-outgoing-provider.ts` +1 | yes | Synthetic signed evidence only; no real PSP integration or public webhook. |
@@ -41,26 +47,36 @@ Every setting the code reads, where it is read, and whether `.env.example` lists
 | `IDENTITY_MFA_KEY` | `apps/api/src/config.ts`, `apps/api/src/identity/secrets.ts` | yes | Two-step sign-in. A random 32-byte key as 64 lowercase hex characters encrypts the authenticator secrets. Keep it outside the database; losing it means every staff member must enrol again. |
 | `IDENTITY_SANDBOX_SMS_ENABLED` | `apps/api/src/identity/sms.ts` | yes | Phone codes. No SMS provider is contracted: the simulator returns the code in its own answer and works only with NODE_ENV=test and a _test database. Otherwise sign-up and recovery answer 503. |
 | `IDENTITY_STAFF_MFA_REQUIRED` | `apps/api/src/config.ts` | yes | Required for SUPPORT, FINANCE, ADMIN and SUPER_ADMIN. Always on in staging and production, where false is refused at startup. On by default in development: false here turns it off for local work only. While it is on, the API refuses to start without a valid IDENTITY_MFA_KEY. |
+| `LIVE_CHAT_ENABLED` | `apps/api/src/chat/chat.ts` | yes | `true` opens order chat on real orders (customer ↔ Rider, customer ↔ shop). Off until the owner decides chat retention (D7, `RETENTION_CHAT_DAYS`). |
+| `LIVE_COD_COMMISSION_DUE_DAYS` | `apps/api/src/cod/commission-due.ts` | yes | Days a Rider has to pay commission (1–60). Owner decision D4, no default: unset means nothing is ever overdue. When set, a Rider with older unpaid commission gets no new offers. |
 | `LIVE_COD_MAX_OPEN_ORDERS` | `apps/api/src/cod/live-config.ts` | yes | Owner decision D4: open real orders allowed per customer. No default; real orders stay off until set. |
 | `LIVE_COD_MAX_ORDER_PIASTERS` | `apps/api/src/cod/live-config.ts` | yes | Owner decision D4: the largest real cash-on-delivery order, in piasters. No default. |
 | `LIVE_COD_REGIONS` | `apps/api/src/cod/live-config.ts` | yes | Real cash-on-delivery orders (docs/production/LIVE_COD.md). Empty = none anywhere. The money rules below have no defaults: while a region is listed, all four must be set or real orders answer 503 (and staging/production refuse to start). |
 | `LIVE_COD_SHOP_ACCEPT_MINUTES` | `apps/api/src/cod/live-config.ts` | yes | Owner decision D4: minutes a shop has to answer before the order shows as overdue. No default. |
 | `LIVE_COD_WEEK_START` | `apps/api/src/cod/live-config.ts` | yes | Owner decision D4: first day of the commission week, 0 (Sunday) to 6 (Saturday), Cairo time. No default. |
+| `LIVE_RETURN_WINDOW_HOURS` | `apps/api/src/cod/live-return-config.ts` | yes | Hours after delivery in which a customer may ask to return products of a real order (1–720). Owner decision, no default: unset keeps returns to support only. |
 | `LIVE_RIDE_PICKUP_WAIT_MINUTES` | `apps/api/src/rides/ride-config.ts` | yes | Owner decision D18: minutes (1-60) a Rider waits at a ride's pickup point before they may close it as a no-show. No default: unset means a Rider cannot, and only the customer or staff cancel. An invalid value stops the API. |
-| `LIVE_RIDE_SEARCH_MINUTES` | `apps/api/src/rides/ride-config.ts` | yes | Owner decision D18: minutes (1-120) a ride may search for a Rider before the system cancels it. No default: unset means it keeps searching and staff are asked to step in. An invalid value stops the API. |
 | `LIVE_RIDE_REGIONS` | `apps/api/src/rides/ride-config.ts` | yes | Personal rides, مشوار شخصي (docs/production/PERSONAL_RIDE.md). Empty = none anywhere. Each region listed must also be in `LIVE_COD_REGIONS` (staging/production refuse to start otherwise) and needs a ride tariff per vehicle, set in the portal. Passenger transport needs counsel's licensing review first. |
-| `PARCEL_REGIONS` | `apps/api/src/parcels/parcel-config.ts` | yes | Parcel delivery (docs/production/PARCELS.md). Empty = none anywhere: the customer app keeps the "not available yet" sheet and new-parcel routes answer 503. Each region must also be in `LIVE_COD_REGIONS` (startup refuses otherwise). Removing a region stops new parcels only; open ones finish. |
+| `LIVE_RIDE_SEARCH_MINUTES` | `apps/api/src/rides/ride-config.ts` | yes | Owner decision D18: minutes (1-120) a ride may search for a Rider before the system cancels it. No default: unset means it keeps searching and staff are asked to step in. An invalid value stops the API. |
 | `LOGISTICS_DISPATCH_ENABLED` | `apps/api/src/logistics/dispatch.ts` | yes | Apps: --dart-define=MAP_PROVIDER=protomaps (tiles come from API_BASE_URL), or --dart-define=MAP_TILE_URL=... |
 | `LOG_LEVEL` | `apps/api/src/config.ts` | yes | Logs are JSON lines on stdout (warnings and errors on stderr), masked for phones, places, tokens and URLs. error, warn, log (default) or debug. debug adds health checks and skipped dispatch candidates. |
 | `MAP_TILES_DAILY_LIMIT` | `apps/api/src/maps/map-config.ts` | yes | Outside tile requests allowed per 24 hours across all API instances (cached tiles do not count). |
+| `MEDIA_STORAGE` | `apps/api/src/media/media-config.ts` | yes | Where approved product pictures live (docs/production/MEDIA.md): `db` (default) keeps them in PostgreSQL; `r2` copies them to the R2 bucket below and serves them from its public address. Waiting and private pictures never leave the database. |
 | `OSRM_AREA_BBOX` | `deploy/routing/source.sh` | **no** | Map build only (`osrm-source`): `minLon,minLat,maxLon,maxLat` builds the graphs for that box; empty builds all of Egypt (ROUTING.md). Not read by the API. |
 | `OSRM_ENDPOINTS` | `apps/api/src/logistics/osrm.ts` | yes | With ROUTES_PROVIDER=osrm (docs/production/ROUTING.md): |
 | `OSRM_MATRIX_BLOCK` | `apps/api/src/logistics/osrm.ts` | yes | Points per OSRM table request, 2–100 (default 50); keep it within the server's --max-table-size. |
 | `OSRM_SHARED_GRAPH_APPROVED` | `apps/api/src/logistics/osrm.ts` | yes | Vehicles allowed on another vehicle's graph (owner decision D2). Empty refuses them. |
+| `PARCEL_REGIONS` | `apps/api/src/parcels/parcel-config.ts` | yes | Parcel delivery (docs/production/PARCELS.md). Empty = none anywhere: the customer app keeps the "not available yet" sheet and new-parcel routes answer 503. Each region must also be in `LIVE_COD_REGIONS` (startup refuses otherwise). Removing a region stops new parcels only; open ones finish. |
 | `PHASE2_TEST_CHECKOUT` | `apps/api/src/commerce/orders.ts`, `apps/api/src/commerce/sandbox-checkout.ts` | **no** | Test only: lets the isolated test database run the sandbox checkout. Refused outside `NODE_ENV=test`. |
 | `PROMOTIONS_ACCOUNTING_APPROVED` | `apps/api/src/promotions/gate.ts` | yes | Promotions on real orders (owner decision D12, docs/production/PROMOTIONS.md). No default: unset means real orders refuse promotion codes; sandbox and test orders still redeem them. Staging and production refuse true for now. |
 | `PROTOMAPS_API_KEY` | `apps/api/src/maps/map-config.ts` | yes | Basemap (docs/production/MAPS.md). Protomaps vector tiles go through the API (/api/map/*), so the key stays on the server: never put it in a NEXT_PUBLIC_ variable or a Flutter --dart-define. Empty means no Protomaps tiles. The hosted Protomaps API is free for non-commercial use only; commercial use needs the owner's sponsorship decision. |
 | `PROTOMAPS_TEST_ORIGIN` | `apps/api/src/maps/map-config.ts` | **no** | Test only: a local stand-in for Protomaps in `test/map-tiles.test.mjs`. Refused outside `NODE_ENV=test`. |
+| `PUSH_PROVIDER` | `apps/api/src/notifications/push-config.ts` | yes | Push for real-order notices (D9): unset or `disabled` sends nothing; `fcm` uses Firebase Cloud Messaging; `fake` is for tests only. |
+| `R2_ACCESS_KEY_ID` | `apps/api/src/media/media-config.ts` | yes | Access key ID of an R2 API token limited to the picture bucket (Object Read & Write). Needed with `MEDIA_STORAGE=r2`. |
+| `R2_BUCKET` | `apps/api/src/media/media-config.ts` | yes | Name of the public picture bucket. Needed with `MEDIA_STORAGE=r2`. |
+| `R2_ENDPOINT` | `apps/api/src/media/media-config.ts` | yes | The account's S3 address, `https://<account id>.r2.cloudflarestorage.com`, without the bucket. Needed with `MEDIA_STORAGE=r2`. |
+| `R2_PUBLIC_URL` | `apps/api/src/media/media-config.ts` | yes | Public https address of the bucket that apps and the portal load pictures from: `r2.dev` for staging, a custom domain before launch (r2.dev is rate limited). Needed with `MEDIA_STORAGE=r2`. |
+| `R2_SECRET_ACCESS_KEY` | `apps/api/src/media/media-config.ts` | yes | Secret of that token. A secret: typed on the server only (docs/production/runbooks/media.md), never in chat, Git or a client build. |
 | `REFERRAL_ATTACH_DAYS` | `apps/api/src/referrals/gate.ts` | yes | Owner decision D13: days after sign-up a referral code may still be attached. |
 | `REFERRAL_BURST_PER_DAY` | `apps/api/src/referrals/gate.ts` | yes | Owner decision D13: referrals one code may collect per day before it is held for review. |
 | `REFERRAL_REWARDS_APPROVED` | `apps/api/src/referrals/gate.ts` | yes | Referrals (owner decision D13, docs/production/REFERRALS.md). No defaults. Unset REFERRAL_REWARDS_APPROVED: codes and attribution work but no credit is granted (a WOULD_QUALIFY event is recorded); staging and production refuse true for now. Customers can attach a friend's code only while both anti-abuse settings are set. |
@@ -86,19 +102,9 @@ Every setting the code reads, where it is read, and whether `.env.example` lists
 | `SCHEDULED_SLOT_MINUTES` | `apps/api/src/commerce/scheduled-config.ts` | yes | Scheduled orders (docs/production/SCHEDULED_ORDERS.md, owner decision D15). All five or none; none = off. |
 | `SHOP_MFA_REQUIRED` | `apps/api/src/config.ts`, `apps/api/src/identity/identity.ts` | yes | Require two-step sign-in for shop accounts too (roadmap F5f, SEC-16). Needs IDENTITY_MFA_KEY. |
 | `SMS_DAILY_LIMIT` | `apps/api/src/identity/sms.ts` | yes | Most phone codes sent in 24 hours across the service (SMS-pumping cap). Invalid values turn sending off. |
-| `SUPPORT_REPLY_MINUTES` | `apps/api/src/support/support.ts` | no | Minutes a help request may wait for staff before the desk marks it late (1–1440, default 60). Display only. |
 | `SUPPORT_DESK_ENABLED` | `apps/api/src/support/support.ts` | yes | Help requests with replies. Off until the owner approves how long they are kept. |
-| `LIVE_RETURN_WINDOW_HOURS` | `apps/api/src/cod/live-return-config.ts` | yes | Hours after delivery in which a customer may ask to return products of a real order (1–720). Owner decision, no default: unset keeps returns to support only. |
-| `LIVE_COD_COMMISSION_DUE_DAYS` | `apps/api/src/cod/commission-due.ts` | yes | Days a Rider has to pay commission (1–60). Owner decision D4, no default: unset means nothing is ever overdue. When set, a Rider with older unpaid commission gets no new offers. |
-| `ANYTHING_ORDERS_REGIONS` | `apps/api/src/anything/anything-config.ts` | yes | Comma-separated region IDs where "اطلب أي حاجة" (order anything) is open. Empty (default): closed everywhere, every route answers 503 and the app keeps the shop list. Each region must also be in `LIVE_COD_REGIONS`, or startup refuses. Owner decision D19. |
-| `ANYTHING_MAX_GOODS_PIASTERS` | `apps/api/src/anything/anything-config.ts` | yes | The most a Rider may spend on one order-anything request (100–100000000 piasters). Owner decision D19, no default; required while `ANYTHING_ORDERS_REGIONS` is set. |
-| `ANYTHING_UNPINNED_ROUTE_METERS` | `apps/api/src/anything/anything-config.ts` | yes | Distance priced when the customer names no shop on the map (100–50000 m). Owner decision D19, no default: unset means the customer must pin the shop. |
-| `PUSH_PROVIDER` | `apps/api/src/notifications/push-config.ts` | yes | Push for real-order notices (D9): unset or `disabled` sends nothing; `fcm` uses Firebase Cloud Messaging; `fake` is for tests only. |
-| `FCM_PROJECT_ID` | `apps/api/src/notifications/push-config.ts` | when `PUSH_PROVIDER=fcm` | The Firebase project id. |
-| `FCM_CREDENTIALS_FILE` | `apps/api/src/notifications/push-config.ts` | when `PUSH_PROVIDER=fcm` | Path of the service-account key file on the server (a secret file, never in Git or env text). |
-| `FCM_TEST_ORIGIN` | `apps/api/src/notifications/push-config.ts` | test only | Local stand-in for FCM in tests; refused outside `NODE_ENV=test`. |
+| `SUPPORT_REPLY_MINUTES` | `apps/api/src/support/support.ts` | no | Minutes a help request may wait for staff before the desk marks it late (1–1440, default 60). Display only. |
 | `TAYARAK_VERSION` | `apps/api/src/management/service-health.ts`, `deploy/compose.prod.yml` | no | The image tag of the deployment; shown on `/health`. |
-| `LIVE_CHAT_ENABLED` | `apps/api/src/chat/chat.ts` | yes | `true` opens order chat on real orders (customer ↔ Rider, customer ↔ shop). Off until the owner decides chat retention (D7, `RETENTION_CHAT_DAYS`). |
 | `TRUST_PROXY` | `apps/api/src/config.ts` | yes | Which proxies may name the caller through X-Forwarded-For; the sign-in limits count that address. loopback (default): a proxy on this machine. Otherwise a hop count 1-5, or exact proxy addresses or ranges, e.g. 172.30.0.2 or 172.30.0.0/24. true, * and catch-all ranges are refused at startup. |
 
 ## API scripts (run by an operator or in tests)
@@ -123,6 +129,7 @@ Every setting the code reads, where it is read, and whether `.env.example` lists
 | `NEXT_OUTPUT_STANDALONE` | `apps/admin/next.config.mjs` | **no** | Builds the portal as a standalone Node server (used by the production image). |
 | `NEXT_PUBLIC_MAP_PROVIDER` | `apps/admin/src/app/basemap.mjs` | yes | Portal build: protomaps, or leave empty and set NEXT_PUBLIC_MAP_TILE_URL for an own raster tile server. |
 | `NEXT_PUBLIC_MAP_TILE_URL` | `apps/admin/src/security-headers.mjs` | **no** | The owner's own raster tile server for the portal map (`https://…/{z}/{x}/{y}.png`). Readable by browsers; never a secret. |
+| `NEXT_PUBLIC_MEDIA_ORIGIN` | `apps/admin/src/security-headers.mjs` | yes | Portal build: the same address as `R2_PUBLIC_URL` (a bare https origin), allowed in the portal's Content-Security-Policy for pictures only. Readable by browsers; not a secret. |
 | `TAYARAK_API_ORIGIN` | `apps/admin/next.config.mjs` | **no** | Where the portal forwards `/api` requests (server side). |
 
 ## Apps (Flutter `--dart-define`)

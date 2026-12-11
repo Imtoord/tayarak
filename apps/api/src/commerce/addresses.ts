@@ -7,6 +7,7 @@ import { coordinate, integer, object, text } from '../validation';
 import { activeBranch, customer, shownImage } from './access';
 import { hoursInclude, withOpen } from './hours';
 import { assertInsideAnyRegion, insideRegion } from './service-area';
+import { productPicture } from '../media/links';
 
 const limit = 10, view = { id: true, label: true, details: true, latitude: true, longitude: true, version: true } satisfies Prisma.CustomerAddressSelect;
 const show = (row: Prisma.CustomerAddressGetPayload<{ select: typeof view }>) => ({ ...row, latitude: Number(row.latitude), longitude: Number(row.longitude) });
@@ -92,7 +93,7 @@ export class CatalogSearch {
     ]);
     // A shop that is shut now is marked (openNow false, nextOpensAt) instead of hidden, so that nobody adds from it.
     const now = new Date(), mark = (b: (typeof branches)[number] | undefined) => { if (!b) return undefined; const { isActive, ...row } = withOpen(b, now); return row; };
-    let products = hits.map(row => ({ ...row, imageId: pictures.find(p => p.id === row.id)?.images[0]?.id ?? null, branch: mark(branches.find(b => b.id === row.branchId)) }));
+    let products = hits.map(row => ({ ...row, ...productPicture(pictures.find(p => p.id === row.id)?.images[0]), branch: mark(branches.find(b => b.id === row.branchId)) }));
     let shown = shops.map(mark);
     if (openOnly) { shown = shown.filter(b => b?.openNow); products = products.filter(p => p.branch?.openNow); }
     if (byPrice) products = [...products].sort((a, b) => a.pricePiasters - b.pricePiasters || a.id.localeCompare(b.id));

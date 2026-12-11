@@ -252,6 +252,8 @@ class _CustomerSearchState extends State<CustomerSearch> {
                         child: ProductPicture(
                           api: widget.api,
                           imageId: hit.product.imageId,
+                          imageUrl: hit.product.imageUrl,
+                          thumbUrl: hit.product.thumbUrl,
                           name: hit.product.name,
                         ),
                       ),

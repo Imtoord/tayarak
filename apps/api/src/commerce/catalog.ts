@@ -9,6 +9,7 @@ import { hoursInclude, withOpen } from './hours';
 import { productView } from './images';
 import { ratings } from '../reviews/reviews';
 import { requestOrigin } from '../request-context';
+import { productPicture } from '../media/links';
 
 /** Far above any real shelf, and far below the column limit that a returned quantity could overflow. */
 /** Optional shop text: empty clears it. */
@@ -33,7 +34,7 @@ export class CatalogService {
       if (!branch) throw new NotFoundException();
       const rows = await this.db.product.findMany({ where: { branchId, branch: activeBranch, isAvailable: true, isApproved: true, stockQuantity: { gt: 0 }, ...(cursor ? { id: { gt: cursor } } : {}) },
         select: { id: true, branchId: true, name: true, section: true, description: true, pricePiasters: true, images: shownImage }, take: 50, orderBy: { id: 'asc' } });
-      return rows.map(({ images, ...row }) => ({ ...row, imageId: images[0]?.id ?? null }));
+      return rows.map(({ images, ...row }) => ({ ...row, ...productPicture(images[0]) }));
     }
     await managedBranch(this.db, user, branchId);
     return (await this.db.product.findMany({ where: { branchId, branch: branchScope(user), ...(cursor ? { id: { gt: cursor } } : {}) }, select: productSelect, take: 50, orderBy: { id: 'asc' } })).map(productView);

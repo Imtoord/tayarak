@@ -27,8 +27,9 @@ const optional = value => value === null ? null : count(value);
 const list = (rows, parse) => Array.isArray(rows) ? rows.map(parse) : bad();
 const known = (value, labels) => Object.hasOwn(labels, value) ? value : bad();
 
-export const parseProducts = rows => list(rows, row => { id(row.id); count(row.pricePiasters); count(row.stockQuantity); count(row.version); optional(row.weightGrams); optional(row.volumeCm3); if (typeof row.name !== 'string' || typeof row.isAvailable !== 'boolean' || typeof row.isApproved !== 'boolean') bad(); picture(row.imageId); picture(row.pendingImageId); return row; });
+export const parseProducts = rows => list(rows, row => { id(row.id); count(row.pricePiasters); count(row.stockQuantity); count(row.version); optional(row.weightGrams); optional(row.volumeCm3); if (typeof row.name !== 'string' || typeof row.isAvailable !== 'boolean' || typeof row.isApproved !== 'boolean') bad(); picture(row.imageId); picture(row.pendingImageId); link(row.imageUrl); link(row.thumbUrl); return row; });
 const picture = value => value === null || value === undefined ? null : id(value);
+const link = value => value === null || value === undefined || typeof value === 'string' && value.length <= 300 ? value : bad();
 export const parseWaiting = page => ({ items: parseProducts(page?.items).map(row => typeof row.vendorName === 'string' && typeof row.branchLabel === 'string' ? row : bad()), nextAfter: page.nextAfter ?? null });
 export const parseVendors = rows => list(rows, row => { id(row.id); known(row.category, vendorCategories); list(row.branches, branch => { id(branch.id); id(branch.regionId); optional(branch.readyInSeconds); if (typeof branch.isActive !== 'boolean') bad(); return branch; }); return row; });
 /** Every rider of the region, read in pages of 100. */

@@ -10,6 +10,8 @@ class FavoriteItem {
       vendorName = value['vendorName'] as String?,
       branchLabel = value['branchLabel'] as String?,
       imageId = value['imageId'] as String?,
+      imageUrl = value['imageUrl'] as String?,
+      thumbUrl = value['thumbUrl'] as String?,
       piasters = value['pricePiasters'] == null
           ? null
           : integer(value['pricePiasters']),
@@ -24,7 +26,8 @@ class FavoriteItem {
   }
   final bool isProduct, available, open;
   final String id;
-  final String? name, label, vendorName, branchLabel, imageId;
+  final String? name, label, vendorName, branchLabel, imageId, imageUrl;
+  final String? thumbUrl;
   final int? piasters;
 
   /// The shop this favorite opens: the saved shop itself, or the product's shop. Null once it is hidden or switched off.
@@ -38,6 +41,8 @@ class ReorderLine {
     : productId = value['productId'] as String?,
       name = text(value['name']),
       imageId = value['imageId'] as String?,
+      imageUrl = value['imageUrl'] as String?,
+      thumbUrl = value['thumbUrl'] as String?,
       oldQty = integer(value['oldQty']),
       oldPiasters = integer(value['oldUnitPricePiasters']),
       currentPiasters = value['currentUnitPricePiasters'] == null
@@ -46,7 +51,7 @@ class ReorderLine {
       orderable = value['orderable'] == true,
       reason = value['reason'] as String?,
       addableQty = integer(value['addableQty']);
-  final String? productId, imageId, reason;
+  final String? productId, imageId, imageUrl, thumbUrl, reason;
   final String name;
   final int oldQty, oldPiasters, addableQty;
   final int? currentPiasters;

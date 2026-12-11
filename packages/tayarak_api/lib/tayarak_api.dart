@@ -216,6 +216,8 @@ class Product {
       name = text(value['name']),
       piasters = integer(value['pricePiasters']),
       imageId = value['imageId'] as String?,
+      imageUrl = value['imageUrl'] as String?,
+      thumbUrl = value['thumbUrl'] as String?,
       section = (value['section'] as String?)?.trim().isEmpty ?? true
           ? null
           : (value['section'] as String).trim(),
@@ -224,6 +226,9 @@ class Product {
           : (value['description'] as String).trim();
   final String id, name;
   final String? imageId;
+
+  /// Where the picture loads from (see [TayarakApi.pictureUrl]); null from an older service.
+  final String? imageUrl, thumbUrl;
   final int piasters;
 
   /// The shop's own menu section and description (Phase 3); null from an older service or when the shop left them out.
@@ -259,8 +264,10 @@ class CartLine {
       available = value['available'] == true,
       priceChanged = value['priceChanged'] == true,
       branchOpenNow = value['branchOpenNow'] != false,
-      imageId = value['imageId'] as String?;
-  final String? imageId;
+      imageId = value['imageId'] as String?,
+      imageUrl = value['imageUrl'] as String?,
+      thumbUrl = value['thumbUrl'] as String?;
+  final String? imageId, imageUrl, thumbUrl;
   final String id, branchId, branchLabel, name;
   final int qty, observedPiasters, currentPiasters;
   final bool available, priceChanged;
@@ -986,8 +993,28 @@ class TayarakApi {
   }
 
   /// Approved pictures are public, like a shop window, so no token is sent.
-  Uri pictureUrl(String imageId) =>
-      base.resolve('product-images/${Uri.encodeComponent(imageId)}');
+  ///
+  /// [link] is the `imageUrl` or `thumbUrl` the service gave: the picture bucket's https address, or a path on the
+  /// service while the picture is still in its database. Anything else, or none (an older service), falls back to
+  /// the route by id, which also redirects to the bucket. [small] asks that route for the small copy.
+  Uri pictureUrl(String imageId, {String? link, bool small = false}) {
+    final absolute = link == null || !link.startsWith('https://')
+        ? null
+        : Uri.tryParse(link);
+    if (absolute != null &&
+        absolute.userInfo.isEmpty &&
+        absolute.host.isNotEmpty) {
+      return absolute;
+    }
+    if (link != null &&
+        RegExp(r'^product-images/[A-Za-z0-9_-]{1,64}(\?size=small)?$')
+            .hasMatch(link)) {
+      return base.resolve(link);
+    }
+    return base.resolve(
+      'product-images/${Uri.encodeComponent(imageId)}${small ? '?size=small' : ''}',
+    );
+  }
 
   Future<List<Region>> regions() async =>
       objects(await _request('GET', 'regions')).map(Region.fromJson).toList();

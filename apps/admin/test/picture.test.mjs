@@ -19,3 +19,11 @@ test('reads the review list strictly', () => {
   assert.equal(parseProducts([{ ...product, imageId: 'a', pendingImageId: null }])[0].imageId, 'a'); assert.throws(() => parseProducts([{ ...product, imageId: '../secret' }]), ApiError);
   assert.equal(parseWaiting({ items: [{ ...product, vendorName: 'مخبز', branchLabel: 'فرع' }] }).items.length, 1); assert.throws(() => parseWaiting({ items: [product] }), ApiError); assert.throws(() => parseWaiting(null), ApiError);
 });
+
+test('shows pictures from the bucket or through the portal proxy, and nothing else', async () => {
+  const { pictureSrc } = await import('../src/app/picture.mjs');
+  assert.equal(pictureSrc('product-images/cm1abc?size=small'), '/api/product-images/cm1abc?size=small');
+  assert.equal(pictureSrc('product-images/cm1abc'), '/api/product-images/cm1abc');
+  assert.equal(pictureSrc('https://pub-1.r2.dev/products/cm1abc/small.jpg'), 'https://pub-1.r2.dev/products/cm1abc/small.jpg');
+  for (const bad of [null, undefined, 42, '', 'javascript:alert(1)', 'http://pub-1.r2.dev/x.jpg', 'product-images/../admin', 'data:image/svg+xml,<svg>', '/api/accounts', 'https://u:p@evil.example/x.jpg']) assert.equal(pictureSrc(bad), null, String(bad));
+});

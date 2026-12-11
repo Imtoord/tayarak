@@ -1,0 +1,63 @@
+# Pictures and object storage
+
+How Tayarak stores and serves pictures, and how the Cloudflare R2 bucket is wired in.
+
+## What exists
+
+| Picture | Who sends it | Where it lives | Who may see it |
+|---|---|---|---|
+| Product picture, waiting for review | shop (portal) | PostgreSQL only (`ProductImage.bytes`) | the shop, staff (`product-images/:id/preview`) |
+| Product picture, approved | shop after review, or staff | PostgreSQL in `db` mode; the public R2 bucket in `r2` mode | everyone, like a shop window |
+| Small copy of an approved product picture | made by the API | with the full picture | everyone |
+| "Order anything" receipt photo | Rider | PostgreSQL only (`AnythingReceiptImage`) | the customer, the Rider, staff. **Never** in the public bucket |
+
+Every picture is a JPEG. The client shrinks it first: the portal redraws it at up to 1200 pixels a side and at most 380 kB, which also drops the place and device data. The API then rebuilds it from only the parts that draw it (`commerce/jpeg.ts`), so camera data, GPS and hidden content never reach the database, the bucket or a customer, whatever the client sent.
+
+## Small copies
+
+When staff approve a picture (or upload one themselves), the API makes a small copy of at most 480 pixels a side (`media/thumbnail.ts`, plain JavaScript through `jpeg-js`, no native image library). It is made from the approved picture itself, so it cannot show anything staff did not see. Lists, cards, carts, favorites and search load the small copy. In the customer app, `ProductPicture` loads the full picture only where it is drawn at more than about 560 physical pixels. On a typical phone picture, the small copy is under a fifth of the full one (`test/media.test.mjs`).
+
+Pictures approved before this change get their small copy from the media worker.
+
+## Modes (`MEDIA_STORAGE`)
+
+- **`db`** (default): everything stays in PostgreSQL and the API serves it. Nothing outside is needed. Right for local work, tests and the offline demo.
+- **`r2`**: once a picture is approved, the media worker (`media/media.ts`, every 30 seconds and right after each approval or removal):
+  1. uploads `products/<imageId>/full.jpg` and `products/<imageId>/small.jpg` with `Cache-Control: public, max-age=31536000, immutable`;
+  2. reads both sizes back;
+  3. only then sets `storedAt` and drops both copies from the database.
+
+  If the bucket fails, the picture stays in the database and is still served from there; the next round tries again. Refused, removed and replaced pictures have their bucket copies deleted, after which `storedAt` returns to null. A picture removed while it uploads is taken back out at once.
+
+The database enforces the rules (`ProductImage_content`): a picture waiting for review can never be marked stored; an approved one is always in the database or the bucket; a refused or removed one keeps no content.
+
+A new picture always gets a new id, so a bucket address never changes content and caches may keep it for a year.
+
+## How clients find a picture
+
+Every product payload (shop page, search, cart, favorites, reorder, merchant and staff catalog) has:
+
+- `imageId`: unchanged, for older app versions;
+- `imageUrl`, `thumbUrl`: the bucket's https address once the picture is there, otherwise a path relative to the API base (`product-images/<id>` and `product-images/<id>?size=small`).
+
+The apps resolve these against `API_BASE_URL`, and the portal through its `/api` proxy (`pictureSrc`). Both accept only an https address or that exact path. The older route `GET api/product-images/:id[?size=small]` still works: it serves from the database, or redirects (302, cached for a day) to the bucket.
+
+## The bucket
+
+| Setting | Value |
+|---|---|
+| Provider | Cloudflare R2, owner's account, bucket `tayarak` (location ENAM) |
+| Access | An API token limited to this bucket (Object Read & Write), used only by the API on the server |
+| Public address | `r2.dev` development address for staging. **Before launch:** a custom domain on Cloudflare. r2.dev is rate limited, has no CDN cache and refuses requests that look automated |
+| CORS | Not needed: the apps and the portal only load pictures, and nothing uploads from a browser. The owner may narrow the bucket's CORS rule to `GET`/`HEAD` |
+| Cost | Free tier: 10 GB stored, 1M writes and 10M reads a month, no egress fees. At about 150 kB per product (full and small), 10 GB holds about 65,000 products |
+
+Settings: `MEDIA_STORAGE`, `R2_ENDPOINT`, `R2_BUCKET`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_PUBLIC_URL`. For the portal build, also `NEXT_PUBLIC_MEDIA_ORIGIN`, which adds the address to the portal's `img-src` policy and to nothing else. The API refuses to start in `r2` mode while any of them is missing or malformed (`mediaProblems`), and names the setting, never its value. The client is a small AWS Signature V4 signer over `fetch` (`media/s3.ts`), checked against the AWS documentation's examples, so no AWS SDK is added.
+
+The steps to turn it on, check it, move the existing pictures and go back are in [runbooks/media.md](runbooks/media.md).
+
+## Not in the public bucket, by design
+
+- Pictures waiting for review.
+- Receipt photos, and any future identity documents, proof-of-delivery or parcel photos, return photos or chat attachments. These need a **private** bucket with a separate token and short-lived signed links, plus a retention period (owner decision D7). Until then they stay in PostgreSQL behind sign-in.
+- Prescriptions: pharmacy stays blocked.

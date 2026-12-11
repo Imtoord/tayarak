@@ -15,6 +15,7 @@ import { pushProblems } from './notifications/push-config';
 import { promotionsProblems } from './promotions/gate';
 import { scheduledProblems } from './commerce/scheduled-config';
 import { referralProblems } from './referrals/gate';
+import { mediaProblems } from './media/media-config';
 
 /**
  * Startup configuration, read once in main.ts before Nest starts.
@@ -162,6 +163,7 @@ export function loadConfig(env: Env = process.env): ApiConfig {
   problems.push(...scheduledProblems(env));
   problems.push(...referralProblems(env));
   problems.push(...mapTileProblems(env));
+  problems.push(...mediaProblems(env));
   if (databaseName) try { databaseUrl(env); } catch (error) { problems.push((error as Error).message); }
 
   const logLevel = (env.LOG_LEVEL?.trim() || 'log') as ApiConfig['logLevel'];

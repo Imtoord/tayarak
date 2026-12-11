@@ -337,6 +337,8 @@ class _CustomerAccountState extends State<CustomerAccount> with ApiWork {
                         child: ProductPicture(
                           api: widget.api,
                           imageId: item.imageId,
+                          imageUrl: item.imageUrl,
+                          thumbUrl: item.thumbUrl,
                           name: item.title,
                         ),
                       )
@@ -821,6 +823,8 @@ class _CustomerProductsState extends State<CustomerProducts> with ApiWork {
                   child: ProductPicture(
                     api: widget.api,
                     imageId: product.imageId,
+                    imageUrl: product.imageUrl,
+                    thumbUrl: product.thumbUrl,
                     name: product.name,
                     radius: 22,
                   ),
@@ -885,6 +889,8 @@ class _CustomerProductsState extends State<CustomerProducts> with ApiWork {
               child: ProductPicture(
                 api: widget.api,
                 imageId: product.imageId,
+                imageUrl: product.imageUrl,
+                thumbUrl: product.thumbUrl,
                 name: product.name,
               ),
             ),
@@ -1061,42 +1067,72 @@ class _CustomerProductsState extends State<CustomerProducts> with ApiWork {
 }
 
 /// The shop's own approved picture, or a calm placeholder while there is none.
+///
+/// The service keeps a small copy (480 pixels a side) next to each picture. Whatever is drawn at most about that
+/// size on this screen loads the small one, a fraction of the data; bigger places load the full picture.
 class ProductPicture extends StatelessWidget {
   const ProductPicture({
     super.key,
     required this.api,
     required this.imageId,
     required this.name,
+    this.imageUrl,
+    this.thumbUrl,
     this.radius = 14,
   });
   final TayarakApi api;
-  final String? imageId;
+  final String? imageId, imageUrl, thumbUrl;
   final String name;
   final double radius;
+
+  /// Physical pixels up to which the small copy still looks sharp.
+  static const smallEnough = 560.0;
   static const _empty = ColoredBox(
     color: Color(0xFFFFF1EA),
     child: Center(
       child: Icon(Icons.shopping_basket_outlined, color: tayarakRed, size: 34),
     ),
   );
+
+  /// Whether a picture drawn in [box] on a screen of [pixelRatio] needs only the small copy.
+  static bool small(BoxConstraints box, double pixelRatio) {
+    final side = [
+      box.maxWidth,
+      box.maxHeight,
+    ].where((v) => v.isFinite).fold<double>(0, (a, b) => a > b ? a : b);
+    return side > 0 && side * pixelRatio <= smallEnough;
+  }
+
   @override
   Widget build(BuildContext context) => ClipRRect(
     borderRadius: BorderRadius.circular(radius),
     child: imageId == null
         ? const ExcludeSemantics(child: _empty)
-        : Image.network(
-            api.pictureUrl(imageId!).toString(),
-            fit: BoxFit.cover,
-            semanticLabel: tr('صورة {name}', {'name': name}),
-            errorBuilder: (_, _, _) => const ExcludeSemantics(child: _empty),
-            frameBuilder: (_, child, frame, now) => ColoredBox(
-              color: const Color(0xFFFFF1EA),
-              child: AnimatedOpacity(
-                opacity: frame == null && !now ? 0 : 1,
-                duration: const Duration(milliseconds: 180),
-                child: SizedBox.expand(child: child),
-              ),
-            ),
+        : LayoutBuilder(
+            builder: (context, box) {
+              final little = small(box, MediaQuery.devicePixelRatioOf(context));
+              return Image.network(
+                api
+                    .pictureUrl(
+                      imageId!,
+                      link: little ? thumbUrl : imageUrl,
+                      small: little,
+                    )
+                    .toString(),
+                fit: BoxFit.cover,
+                semanticLabel: tr('صورة {name}', {'name': name}),
+                errorBuilder: (_, _, _) =>
+                    const ExcludeSemantics(child: _empty),
+                frameBuilder: (_, child, frame, now) => ColoredBox(
+                  color: const Color(0xFFFFF1EA),
+                  child: AnimatedOpacity(
+                    opacity: frame == null && !now ? 0 : 1,
+                    duration: const Duration(milliseconds: 180),
+                    child: SizedBox.expand(child: child),
+                  ),
+                ),
+              );
+            },
           ),
   );
 }
@@ -1300,6 +1336,8 @@ class _CustomerCartState extends State<CustomerCart> with ApiWork {
             child: ProductPicture(
               api: widget.api,
               imageId: line.imageId,
+              imageUrl: line.imageUrl,
+              thumbUrl: line.thumbUrl,
               name: line.name,
             ),
           ),

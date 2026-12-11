@@ -7,6 +7,7 @@ import { text } from '../validation';
 import { activeBranch, customer, shownImage } from './access';
 import { available, CartProduct } from './cart';
 import { hoursInclude, openState } from './hours';
+import { productPicture } from '../media/links';
 
 /** Not money: a generous bound so that one account cannot grow without limit. */
 export const favoriteLimit = 100;
@@ -26,9 +27,9 @@ function shopLink(b: ShopRow | null | undefined) {
 /** What the customer may see of a favorite. An item that is gone, unapproved or a pharmacy shows no name and no price. */
 export function productState(product: Prisma.ProductGetPayload<{ include: typeof productInclude }> | null) {
   const visible = !!product && product.isApproved && product.branch.vendor.category !== 'PHARMACY';
-  if (!product || !visible) return { available: false, name: null, pricePiasters: null, imageId: null, branchLabel: null, vendorName: null };
+  if (!product || !visible) return { available: false, name: null, pricePiasters: null, imageId: null, imageUrl: null, thumbUrl: null, branchLabel: null, vendorName: null };
   const { images, ...rest } = product;
-  return { available: available(rest as unknown as CartProduct, 1, rest.branch.regionId), name: product.name, pricePiasters: product.pricePiasters, imageId: images[0]?.id ?? null, branchLabel: product.branch.label, vendorName: product.branch.vendor.name };
+  return { available: available(rest as unknown as CartProduct, 1, rest.branch.regionId), name: product.name, pricePiasters: product.pricePiasters, ...productPicture(images[0]), branchLabel: product.branch.label, vendorName: product.branch.vendor.name };
 }
 
 @Injectable()

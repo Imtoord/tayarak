@@ -15,7 +15,7 @@ Phase F0, 5 December 2026. This is a design, not an approval. **No server, domai
 | Graceful shutdown | `enableShutdownHooks()`, Prisma disconnect, dispatch timer cleared | `main.ts:12`, `prisma.service.ts:7`, `dispatch.ts:45` |
 | Migrations | `prisma migrate deploy` only, forward-only, plus a read-only drift checker | `docs/DATABASE.md`, `apps/api/scripts/check-migrations.mjs` |
 | Background work | Dispatch tick (`setInterval`, 5 s) inside the API process when `DISPATCH_WORKER_ENABLED=true`. GPS and quote retention also run in that tick | `dispatch.ts:39-45,298-299` |
-| Files on disk | None: product images are stored in PostgreSQL | `images.ts:47` |
+| Files on disk | None. Product pictures are in PostgreSQL, or in the R2 bucket with `MEDIA_STORAGE=r2` (MEDIA.md) | `commerce/images.ts`, `media/media.ts` |
 | CI | GitHub Actions: API build, lint and tests against PostgreSQL 18; Flutter format, analyze, test, **web** build. No Android build, no deploy job | `.github/workflows/*.yml` |
 | Backups | `backup` service: continuous WAL streaming (`pg_receivewal`, replication slot, synchronous flush) plus a daily base backup, 7 kept, on the same host. Restore drill in CI proves WAL replay. **No off-site copy yet** (owner's storage account) | F7c, `runbooks/restore.md` |
 | Monitoring, alerts | None | — |

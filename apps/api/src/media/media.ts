@@ -1,0 +1,100 @@
+import { Global, Injectable, Logger, Module, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
+import { PrismaService } from '../database/prisma.service';
+import { productImageKey } from './links';
+import { mediaMode, r2Settings } from './media-config';
+import { ObjectStore, S3Store, StoreError } from './s3';
+import { makeThumbnail } from './thumbnail';
+
+/** Bucket objects never change (a new picture gets a new id), so browsers and the CDN may keep them for a year. */
+export const immutable = 'public, max-age=31536000, immutable';
+const batch = 8;
+const errorSummary = (error: unknown) => error instanceof StoreError ? { operation: error.operation, status: error.status } : { error: (error as Error)?.name ?? 'Error' };
+
+export interface SweepResult { thumbnails: number; stored: number; unstored: number; failed: number }
+
+/**
+ * The media worker (docs/production/MEDIA.md). Each round:
+ * 1. makes the small copy of approved pictures that have none (older pictures, in both modes);
+ * 2. in `r2` mode, copies approved pictures to the bucket, checks the stored sizes, then drops the database copy;
+ * 3. in `r2` mode, deletes the bucket copies of refused or removed pictures.
+ * Every step is conditional on the row still being in the state it read, so two API instances or a crash at any
+ * point leave nothing wrong: at worst an upload is repeated or an object is deleted a second time.
+ */
+/** The small copy, or the picture itself when it cannot be decoded here (lists then load the full one). */
+export function smallCopy(jpeg: Buffer): Buffer {
+  try { return makeThumbnail(jpeg).bytes; } catch { return jpeg; }
+}
+
+@Injectable()
+export class MediaService implements OnModuleInit, OnModuleDestroy {
+  /** The bucket, or null in `db` mode. Tests replace it with a MemoryStore. */
+  store: ObjectStore | null = mediaMode() === 'r2' ? new S3Store(r2Settings()) : null;
+  private timer?: ReturnType<typeof setInterval>;
+  private running?: Promise<SweepResult>;
+  /** Pictures that failed in this process; skipped until restart so one bad row cannot hold up the queue. */
+  private readonly failing = new Set<string>();
+  private readonly logger = new Logger('Media');
+  constructor(private readonly db: PrismaService) {}
+
+  onModuleInit() { if (process.env.NODE_ENV !== 'test') this.startWorker(); }
+  onModuleDestroy() { if (this.timer) clearInterval(this.timer); }
+  startWorker() {
+    if (this.timer) return;
+    this.timer = setInterval(() => this.nudge(), 30_000); this.timer.unref();
+    this.nudge();
+  }
+  /** Runs a round soon when the worker is on (after an approval or removal); a round already running is enough. */
+  nudge() {
+    if (!this.timer || this.running) return;
+    this.running = this.sweep().catch(error => { this.logger.warn({ event: 'media.sweep.failed', ...errorSummary(error) }); return { thumbnails: 0, stored: 0, unstored: 0, failed: 1 }; }).finally(() => { this.running = undefined; });
+  }
+
+  async sweep(): Promise<SweepResult> {
+    const result: SweepResult = { thumbnails: 0, stored: 0, unstored: 0, failed: 0 };
+    const attempt = async (id: string, step: (id: string) => Promise<boolean>, done: keyof SweepResult) => {
+      try { if (await step(id)) result[done]++; } catch (error) { result.failed++; if (!(error instanceof StoreError)) this.failing.add(id); this.logger.warn({ event: `media.${done}.failed`, imageId: id, ...errorSummary(error) }); }
+    };
+    const skip = { id: { notIn: [...this.failing] } };
+    const missing = await this.db.productImage.findMany({ where: { ...skip, status: 'APPROVED', storedAt: null, smallBytes: null }, select: { id: true }, orderBy: { uploadedAt: 'asc' }, take: batch });
+    for (const { id } of missing) await attempt(id, id => this.thumbnail(id), 'thumbnails');
+    if (!this.store) return result;
+    const waiting = await this.db.productImage.findMany({ where: { ...skip, status: 'APPROVED', storedAt: null }, select: { id: true }, orderBy: { uploadedAt: 'asc' }, take: batch });
+    for (const { id } of waiting) await attempt(id, id => this.storeOne(id), 'stored');
+    const retired = await this.db.productImage.findMany({ where: { status: { in: ['REJECTED', 'REMOVED'] }, storedAt: { not: null } }, select: { id: true }, orderBy: { uploadedAt: 'asc' }, take: batch });
+    for (const { id } of retired) await attempt(id, id => this.unstore(id), 'unstored');
+    return result;
+  }
+
+  private async thumbnail(id: string) {
+    const row = await this.db.productImage.findUnique({ where: { id }, select: { bytes: true } });
+    if (!row?.bytes) return false;
+    const small = makeThumbnail(Buffer.from(row.bytes)).bytes;
+    const { count } = await this.db.productImage.updateMany({ where: { id, status: 'APPROVED', storedAt: null, smallBytes: null }, data: { smallBytes: new Uint8Array(small) } });
+    return count === 1;
+  }
+
+  private async storeOne(id: string) {
+    const store = this.store!, row = await this.db.productImage.findFirst({ where: { id, status: 'APPROVED', storedAt: null }, select: { bytes: true, smallBytes: true } });
+    if (!row?.bytes) return false;
+    const full = Buffer.from(row.bytes), small = row.smallBytes ? Buffer.from(row.smallBytes) : smallCopy(full);
+    const copies: [string, Buffer][] = [[productImageKey(id, 'full'), full], [productImageKey(id, 'small'), small]];
+    for (const [key, body] of copies) await store.put(key, body, 'image/jpeg', immutable);
+    // Read back before dropping the only other copy.
+    for (const [key, body] of copies) if (await store.head(key) !== body.length) throw new StoreError('verify', 409);
+    const { count } = await this.db.productImage.updateMany({ where: { id, status: 'APPROVED', storedAt: null }, data: { storedAt: new Date(), bytes: null, smallBytes: null } });
+    // Removed while it was uploading: nothing may stay public.
+    if (count !== 1) { for (const [key] of copies) await store.delete(key); return false; }
+    return true;
+  }
+
+  private async unstore(id: string) {
+    const store = this.store!;
+    for (const size of ['full', 'small'] as const) await store.delete(productImageKey(id, size));
+    const { count } = await this.db.productImage.updateMany({ where: { id, status: { in: ['REJECTED', 'REMOVED'] }, storedAt: { not: null } }, data: { storedAt: null } });
+    return count === 1;
+  }
+}
+
+@Global()
+@Module({ providers: [MediaService], exports: [MediaService] })
+export class MediaModule {}

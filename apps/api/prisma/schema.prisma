@@ -494,6 +494,10 @@ model ProductImage {
   product Product @relation(fields: [productId], references: [id], onDelete: Cascade)
   status ProductImageStatus
   bytes Bytes?
+  /// The copy for lists (media/thumbnail.ts), made when the picture is approved.
+  smallBytes Bytes?
+  /// When the bucket got both copies (media/media-worker.ts); null while the picture is only in the database.
+  storedAt DateTime? @db.Timestamptz(3)
   width Int
   height Int
   sha256 String

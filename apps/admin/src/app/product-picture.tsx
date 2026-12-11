@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useId, useState } from 'react';
 import type { Product } from './management.mjs';
-import { preparePicture } from './picture.mjs';
+import { pictureSrc, preparePicture } from './picture.mjs';
 import { Icon } from './ui';
 import type { useRecovery } from './use-recovery';
 import type { WebSession } from './web-session.mjs';
@@ -24,7 +24,7 @@ export default function ProductPicture({ session, product, staff, desk, reload }
   return <div className="product-picture">
     <div className="pictures">
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      {product.imageId ? <figure><img src={`/api/product-images/${product.imageId}`} alt={`صورة ${product.name}`} width={96} height={96} /><figcaption>ظاهرة للعملاء</figcaption></figure> : !product.pendingImageId && <span className="no-picture"><Icon name="picture" />من غير صورة</span>}
+      {product.imageId ? <figure><img src={pictureSrc(product.thumbUrl) ?? `/api/product-images/${product.imageId}?size=small`} alt={`صورة ${product.name}`} width={96} height={96} /><figcaption>ظاهرة للعملاء</figcaption></figure> : !product.pendingImageId && <span className="no-picture"><Icon name="picture" />من غير صورة</span>}
       {product.pendingImageId && <figure><Waiting session={session} id={product.pendingImageId} name={product.name} /><figcaption>مستنية المراجعة</figcaption></figure>}</div>
     {product.imageRefusedBecause && <p className="warn-text">آخر صورة اترفضت: {product.imageRefusedBecause}</p>}{problem && <p role="alert" className="portal-error">{problem}</p>}
     {asking ? <form className="edit-form" onSubmit={event => { event.preventDefault(); if (asking === 'REFUSE') review(false, reason.trim()); else desk.send(path, { reason: reason.trim() }, 'الصورة اتشالت.', reload, 'DELETE'); }}><label>{asking === 'REFUSE' ? 'سبب الرفض، والمحل هيشوفه' : 'سبب شيل الصورة'}<input value={reason} onChange={event => setReason(event.target.value)} required maxLength={500} autoComplete="off" /></label><div className="button-row"><button className="primary" disabled={locked || !reason.trim()}>تأكيد</button><button type="button" onClick={() => setAsking('')}>رجوع</button></div></form>
