@@ -1,0 +1,333 @@
+import 'dart:convert';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:tayarak_api/tayarak_api.dart';
+import 'package:tayarak_api/ui.dart';
+import 'package:tayarak_rider/rider_anything.dart';
+
+http.Response reply(dynamic value, [int status = 200]) => http.Response(
+  jsonEncode(value),
+  status,
+  headers: {'content-type': 'application/json; charset=utf-8'},
+);
+
+Map<String, dynamic> request(
+  String status, {
+  int version = 1,
+  Map<String, dynamic> extra = const {},
+}) => {
+  'id': 'any-1',
+  'code': 'ABC123',
+  'status': status,
+  'version': version,
+  'items': [
+    {'text': 'عيش بلدي', 'qty': 10, 'unavailable': false},
+    {
+      'text': 'جبنة رومي ربع كيلو من النوع القديم الأصلي',
+      'qty': 1,
+      'unavailable': false,
+    },
+  ],
+  'storeName': 'بقالة الحاج محمود الكبيرة في أول الشارع',
+  'storeLat': 30.05,
+  'storeLng': 31.33,
+  'notes': 'لو مفيش رومي هات أي جبنة صفرا',
+  'destinationText': 'البيت • شارع تجريبي طويل 125، الدور السابع',
+  'destinationLat': 30.06,
+  'destinationLng': 31.34,
+  'vehicleType': 'MOTORCYCLE',
+  'routeMeters': 1960,
+  'feePiasters': 1100,
+  'maxGoodsPiasters': 20000,
+  'requestedGoodsPiasters': null,
+  'receiptPiasters': null,
+  'hasReceiptImage': false,
+  'customerName': 'سارة',
+  'earningsPiasters': 880,
+  'commissionPiasters': 220,
+  'distanceMeters': 640,
+  ...extra,
+};
+
+/// A signed-in synthetic Rider whose every call goes to [handler]; [sent] keeps the writes.
+Future<TayarakApi> rider(
+  Future<http.Response> Function(http.Request) handler,
+  List<http.Request> sent,
+) async {
+  final api = TayarakApi(
+    base: Uri.parse('https://api.example.com/api/'),
+    transport: MockClient((r) async {
+      if (r.url.path.endsWith('login')) {
+        return reply({
+          'accessToken': 'A' * 43,
+          'expiresAt': DateTime.now()
+              .add(const Duration(hours: 1))
+              .toIso8601String(),
+        });
+      }
+      if (r.url.path.endsWith('me')) {
+        return reply({
+          'id': 'rider',
+          'displayName': 'مندوب تجريبي',
+          'role': 'RIDER',
+        });
+      }
+      if (r.method == 'POST') sent.add(r);
+      return handler(r);
+    }),
+  );
+  await api.login(
+    '+10000000000000',
+    'synthetic test password',
+    requiredRole: 'RIDER',
+  );
+  return api;
+}
+
+Widget host(Widget child, {double scale = 1}) => MaterialApp(
+  theme: tayarakTheme(),
+  locale: const Locale('ar'),
+  supportedLocales: const [Locale('ar')],
+  localizationsDelegates: GlobalMaterialLocalizations.delegates,
+  builder: (context, page) => MediaQuery(
+    data: MediaQuery.of(context).copyWith(textScaler: TextScaler.linear(scale)),
+    child: page!,
+  ),
+  home: child,
+);
+
+void main() {
+  test('receipt amounts are read as whole piasters', () {
+    expect(piastersOf('234.5'), 23450);
+    expect(piastersOf('234.50'), 23450);
+    expect(piastersOf('12'), 1200);
+    for (final bad in ['', '0', '1.234', 'abc', '-5', '12..3']) {
+      expect(piastersOf(bad), isNull, reason: bad);
+    }
+  });
+
+  testWidgets('takes a nearby request after saying how much cash it needs', (
+    t,
+  ) async {
+    t.view.physicalSize = const Size(420, 1400);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    final sent = <http.Request>[];
+    var taken = false;
+    final api = await rider((r) async {
+      final path = r.url.path;
+      if (path.endsWith('/anything/rider/board')) {
+        return reply({
+          'reason': null,
+          'mine': [if (taken) request('ACCEPTED', version: 2)],
+          'open': [if (!taken) request('OPEN')],
+        });
+      }
+      if (path.endsWith('/anything/rider/orders/any-1/accept')) {
+        taken = true;
+        return reply(request('ACCEPTED', version: 2), 201);
+      }
+      if (path.endsWith('/anything/orders/any-1')) {
+        return reply(request('ACCEPTED', version: 2));
+      }
+      return reply({});
+    }, sent);
+    await t.pumpWidget(
+      host(RiderAnythingScreen(api: api, photo: () async => null)),
+    );
+    await t.pumpAndSettle();
+    expect(find.text(egp(880)), findsOneWidget, reason: 'earnings');
+    expect(
+      find.text(egp(20000)),
+      findsOneWidget,
+      reason: 'cash the Rider may spend',
+    );
+    expect(find.text('640 متر'), findsOneWidget);
+    await t.tap(find.text('اقبل الطلب'));
+    await t.pumpAndSettle();
+    expect(find.textContaining('هتشتري من فلوسك'), findsOneWidget);
+    await t.tap(find.text('أيوه'));
+    await t.pumpAndSettle();
+    expect(jsonDecode(sent.single.body), {'expectedVersion': 1});
+    expect(sent.single.headers['Idempotency-Key'], isNotEmpty);
+    expect(
+      find.text('صوّر الفاتورة'),
+      findsOneWidget,
+      reason: 'the work screen opened',
+    );
+  });
+
+  testWidgets(
+    'records the purchase only with a photo and an amount within the limit',
+    (t) async {
+      t.view.physicalSize = const Size(420, 1800);
+      t.view.devicePixelRatio = 1;
+      addTearDown(t.view.reset);
+      final sent = <http.Request>[];
+      final api = await rider((r) async {
+        final path = r.url.path;
+        if (path.endsWith('/receipt-image')) {
+          return reply({'imageId': 'img-1', 'width': 800, 'height': 600}, 201);
+        }
+        if (path.endsWith('/purchase')) {
+          return reply(
+            request('PURCHASED', version: 3, extra: {'receiptPiasters': 18050}),
+            201,
+          );
+        }
+        if (path.endsWith('/anything/orders/any-1')) {
+          return reply(request('ACCEPTED', version: 2));
+        }
+        return reply({});
+      }, sent);
+      final order = AnythingOrder.fromJson(request('ACCEPTED', version: 2));
+      await t.pumpWidget(
+        host(
+          RiderAnythingOrderScreen(
+            api: api,
+            order: order,
+            photo: () async => [0xFF, 0xD8, 1, 2, 3],
+          ),
+        ),
+      );
+      await t.pumpAndSettle();
+      final bought = find.widgetWithText(FilledButton, 'سجّلت الشراء');
+      expect(t.widget<FilledButton>(bought).onPressed, isNull);
+
+      await t.enterText(find.byType(TextField), '250');
+      await t.pump();
+      expect(find.text('أكبر من حد العميل. اطلب زيادة الأول.'), findsOneWidget);
+      await t.enterText(find.byType(TextField), '180.5');
+      await t.pump();
+      expect(
+        t.widget<FilledButton>(bought).onPressed,
+        isNull,
+        reason: 'no photo yet',
+      );
+
+      await t.tap(find.text('صوّر الفاتورة'));
+      await t.pumpAndSettle();
+      final upload = sent.single;
+      expect(upload.headers['Content-Type'], 'image/jpeg');
+      expect(upload.bodyBytes, [0xFF, 0xD8, 1, 2, 3]);
+      expect(find.text('صورة الفاتورة اتبعتت.'), findsOneWidget);
+
+      await t.tap(find.byType(Checkbox).last);
+      await t.pump();
+      await t.tap(bought);
+      await t.pumpAndSettle();
+      await t.tap(find.text('أيوه'));
+      await t.pumpAndSettle();
+      expect(jsonDecode(sent.last.body), {
+        'receiptPiasters': 18050,
+        'imageId': 'img-1',
+        'unavailableItems': [1],
+      });
+      expect(find.text('حصّل من العميل'), findsOneWidget);
+      expect(find.text(egp(19150)), findsWidgets, reason: 'receipt + fee');
+    },
+  );
+
+  testWidgets('delivers by collecting exactly the receipt and the fee', (
+    t,
+  ) async {
+    t.view.physicalSize = const Size(420, 1400);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    final sent = <http.Request>[];
+    final bought = request(
+      'PURCHASED',
+      version: 3,
+      extra: {'receiptPiasters': 18050, 'hasReceiptImage': true},
+    );
+    final api = await rider((r) async {
+      if (r.url.path.endsWith('/delivery')) {
+        return reply(request('DELIVERED', version: 4), 201);
+      }
+      if (r.url.path.endsWith('/anything/orders/any-1')) {
+        return reply(bought);
+      }
+      return reply({});
+    }, sent);
+    await t.pumpWidget(
+      host(
+        Builder(
+          builder: (context) => Scaffold(
+            body: FilledButton(
+              onPressed: () => Navigator.push(
+                context,
+                MaterialPageRoute<void>(
+                  builder: (_) => RiderAnythingOrderScreen(
+                    api: api,
+                    order: AnythingOrder.fromJson(bought),
+                  ),
+                ),
+              ),
+              child: const Text('open'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await t.tap(find.text('open'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('سلّمت وحصّلت ${egp(19150)}'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('أيوه'));
+    await t.pumpAndSettle();
+    expect(jsonDecode(sent.single.body), {
+      'goodsPiasters': 18050,
+      'feePiasters': 1100,
+    });
+    expect(
+      find.text('open'),
+      findsOneWidget,
+      reason: 'back on the previous page',
+    );
+  });
+
+  for (final status in ['OPEN', 'ACCEPTED', 'PURCHASED']) {
+    testWidgets('$status screen fits a small phone at text size 2', (t) async {
+      final handle = t.ensureSemantics();
+      t.view.physicalSize = const Size(360, 780);
+      t.view.devicePixelRatio = 1;
+      addTearDown(t.view.reset);
+      final row = request(
+        status,
+        extra: {
+          'receiptPiasters': status == 'PURCHASED' ? 1234567 : null,
+          'maxGoodsPiasters': 9999900,
+        },
+      );
+      final api = await rider((r) async {
+        if (r.url.path.endsWith('/anything/rider/board')) {
+          return reply({
+            'reason': null,
+            'mine': [],
+            'open': [row, row],
+          });
+        }
+        return reply(row);
+      }, []);
+      await t.pumpWidget(
+        host(
+          status == 'OPEN'
+              ? RiderAnythingScreen(api: api, photo: () async => null)
+              : RiderAnythingOrderScreen(
+                  api: api,
+                  order: AnythingOrder.fromJson(row),
+                ),
+          scale: 2,
+        ),
+      );
+      await t.pumpAndSettle();
+      expect(t.takeException(), isNull);
+      await expectLater(t, meetsGuideline(androidTapTargetGuideline));
+      await expectLater(t, meetsGuideline(textContrastGuideline));
+      handle.dispose();
+    });
+  }
+}

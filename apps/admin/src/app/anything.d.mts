@@ -1,0 +1,22 @@
+import type { Tone } from './recovery.mjs';
+export type AnythingLine = { text: string; qty: number; unavailable: boolean };
+export type AnythingEvent = { kind: string; actorRole: string; createdAt: string };
+export type AnythingRow = {
+  id: string; code: string; status: string; version: number; items: AnythingLine[]; storeName: string | null; storePinned: boolean; notes: string | null;
+  destination: string; vehicleType: string; routeMeters: number; feePiasters: number; commissionPiasters: number | null; maxGoodsPiasters: number;
+  requestedGoodsPiasters: number | null; receiptPiasters: number | null; hasReceiptImage: boolean; customerName: string | null;
+  rider: { id: string | null; name: string } | null; createdAt: string | null; cancelReason: string | null; cancelledBy: string | null; receiptAnswer: string | null;
+  events: AnythingEvent[];
+};
+export const anythingStates: Record<string, { label: string; tone: Tone }>;
+export const cancelledByLabels: Record<string, string>;
+export const eventLabels: Record<string, string>;
+export const anythingFilters: { value: string; label: string }[];
+export function parseAnything(row: unknown): AnythingRow;
+export function parseAnythingList(raw: unknown): AnythingRow[];
+export function itemsLine(row: AnythingRow): string;
+export function toPay(row: AnythingRow): { exact: boolean; piasters: number };
+export function canAssign(row: AnythingRow, role: string): boolean;
+export function canCancel(row: AnythingRow): boolean;
+export function cancelWarning(row: AnythingRow): string;
+export function eligibleRiders<T extends { status: string; online: boolean; vehicleType: string }>(riders: T[], row: AnythingRow): T[];
