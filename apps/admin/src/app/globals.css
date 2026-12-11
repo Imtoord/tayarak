@@ -213,6 +213,10 @@ summary { min-height: 40px; padding-block: 6px; font-weight: 600; cursor: pointe
 .login-brand p { max-inline-size: 48ch; color: #fff; }
 .login-brand a { color: #fff; }
 .product-picture, .pictures figure { position: relative; display: grid; gap: 10px; }
+.shop-pictures { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); margin-block: 8px; }
+.shop-picture h4 { margin: 0; font-size: 1rem; }
+.shop-picture .hint { margin: 0; color: var(--muted); font-size: 13px; }
+.shop-picture .pictures img { inline-size: auto; block-size: 72px; }
 .pictures { display: flex; flex-wrap: wrap; gap: 14px; }
 .pictures figure { gap: 4px; margin: 0; }
 .pictures img { inline-size: 96px; block-size: 96px; object-fit: cover; border: 1px solid var(--border); border-radius: 12px; }

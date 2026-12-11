@@ -4,7 +4,9 @@ export type WaitingProduct = Product & { vendorName: string; branchLabel: string
 export function parseWaiting(page: unknown): { items: WaitingProduct[]; nextAfter: string | null };
 export type Branch = { id: string; vendorId: string; regionId: string; label: string; addressText: string; latitude: string; longitude: string; isActive: boolean; closedByStaff: boolean; readyInSeconds: number | null };
 export function readRiders<T = unknown>(session: { request<R>(path: string): Promise<R> }, region: string): Promise<T[]>;
-export type Vendor = { id: string; name: string; category: string; isActive: boolean; branches: Branch[] };
+export type PictureLinks = { imageId: string; imageUrl: string; thumbUrl: string };
+export type ShopPictureState = { shown: PictureLinks | null; pendingImageId: string | null; refusedBecause: string | null };
+export type Vendor = { id: string; name: string; category: string; isActive: boolean; branches: Branch[]; pictures?: { logo: ShopPictureState; cover: ShopPictureState } };
 export type RiderProfile = { id: string; userId: string; displayName?: string; regionId: string; status: string; vehicleType: string; online: boolean; operationVersion: number; activeMasterOrderCount: number; capacityWeightGrams: number | null; capacityVolumeCm3: number | null; cashLimitPiasters: number | null; maxOrdersOverride: number | null; cargoClasses: string[]; settlementCycle: string };
 export type Tariff = { basePiasters: number; perStartedKmPiasters: number; extraPickupPiasters: number; minPiasters: number; commissionBps: number };
 export type StoredTariff = Tariff & { id: string; vehicleType: string; version: number; effectiveFrom: string };

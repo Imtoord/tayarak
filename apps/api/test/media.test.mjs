@@ -184,6 +184,19 @@ describe('Product pictures in the bucket', { concurrency: false }, () => {
     await media.sweep(); assert.ok((await row(old.id)).storedAt); assert.ok(bucket.objects.has(`products/${old.id}/small.jpg`));
   });
 
+  it('moves shop logos the same way, under their own keys', async () => {
+    const vendorId = (await L.db.vendorBranch.findUniqueOrThrow({ where: { id: L.branches[0].id } })).vendorId;
+    const r = await fetch(`${base}/api/vendors/${vendorId}/images/logo`, { method: 'POST', headers: { Authorization: `Bearer ${await session(L.admin)}`, 'Content-Type': 'image/jpeg', 'Idempotency-Key': randomUUID() }, body: picture('milk') });
+    const logo = await r.json(); assert.equal(logo.status, 'APPROVED');
+    assert.ok((await media.sweep()).stored >= 1);
+    assert.ok(bucket.objects.has(`shops/${logo.id}/full.jpg`) && bucket.objects.has(`shops/${logo.id}/small.jpg`));
+    const o = await L.order(1), shop = (await L.ok(o.customer, `/catalog/branches?regionId=${L.region.id}`)).find(row => row.id === L.branches[0].id);
+    assert.equal(shop.vendor.logo.thumbUrl, `${publicUrl}/shops/${logo.id}/small.jpg`);
+    assert.equal((await get(`shop-images/${logo.id}`)).headers.get('location'), `${publicUrl}/shops/${logo.id}/full.jpg`);
+    await L.api(L.admin, `/vendors/${vendorId}/images/logo`, 'DELETE', { reason: 'Old brand' }, randomUUID()); await media.sweep();
+    assert.ok(!bucket.objects.has(`shops/${logo.id}/full.jpg`));
+  });
+
   it('keeps the database rules: nothing waiting is marked stored, nothing refused keeps content', async () => {
     const [product] = L.products, sent = await send(L.merchants[0], product.id, picture('box'));
     await assert.rejects(L.db.productImage.update({ where: { id: sent.id }, data: { storedAt: new Date() } }));

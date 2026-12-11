@@ -255,4 +255,7 @@ const enC = <String, String>{
       'The parcel will be cancelled at no cost, and the sender will see why.',
   'تفاصيل (اختياري)': 'Details (optional)',
   'ارفض الطرد': 'Refuse the parcel',
+  // Shop logo and cover (shop_pictures.dart).
+  'لوجو {name}': 'Logo of {name}',
+  'صورة غلاف {name}': 'Cover picture of {name}',
 };

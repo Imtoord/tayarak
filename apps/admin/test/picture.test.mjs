@@ -27,3 +27,22 @@ test('shows pictures from the bucket or through the portal proxy, and nothing el
   assert.equal(pictureSrc('https://pub-1.r2.dev/products/cm1abc/small.jpg'), 'https://pub-1.r2.dev/products/cm1abc/small.jpg');
   for (const bad of [null, undefined, 42, '', 'javascript:alert(1)', 'http://pub-1.r2.dev/x.jpg', 'product-images/../admin', 'data:image/svg+xml,<svg>', '/api/accounts', 'https://u:p@evil.example/x.jpg']) assert.equal(pictureSrc(bad), null, String(bad));
 });
+
+test('crops a shop logo square and a cover wide, from the middle', async () => {
+  const { cropFor } = await import('../src/app/picture.mjs');
+  assert.deepEqual(cropFor(4000, 3000, 'square'), { sx: 500, sy: 0, sw: 3000, sh: 3000 });
+  assert.deepEqual(cropFor(3000, 4000, 'square'), { sx: 0, sy: 500, sw: 3000, sh: 3000 });
+  assert.deepEqual(cropFor(4000, 3000, 'wide'), { sx: 0, sy: 167, sw: 4000, sh: 2667 }, 'a 4:3 photo becomes 1.5:1');
+  assert.deepEqual(cropFor(5000, 1000, 'wide'), { sx: 500, sy: 0, sw: 4000, sh: 1000 }, 'a panorama is cut to 4:1');
+  assert.deepEqual(cropFor(1200, 400, 'wide'), { sx: 0, sy: 0, sw: 1200, sh: 400 }, 'a fitting banner stays whole');
+  assert.deepEqual(cropFor(800, 600), { sx: 0, sy: 0, sw: 800, sh: 600 });
+});
+
+test('reads the shop pictures that come with each vendor, and refuses odd ones', async () => {
+  const { parseVendors } = await import('../src/app/management.mjs');
+  const state = { shown: { imageId: 'i1', imageUrl: 'shop-images/i1', thumbUrl: 'shop-images/i1?size=small' }, pendingImageId: 'i2', refusedBecause: null };
+  const vendor = { id: 'v1', name: 'فرن', category: 'BAKERY', isActive: true, branches: [], pictures: { logo: state, cover: { shown: null, pendingImageId: null, refusedBecause: 'مش واضحة' } } };
+  assert.equal(parseVendors([vendor])[0].pictures.logo.shown.imageId, 'i1');
+  assert.equal(parseVendors([{ ...vendor, pictures: undefined }]).length, 1, 'an older service sends none');
+  for (const bad of [{ logo: null, cover: state }, { logo: { ...state, pendingImageId: '../x' }, cover: state }, { logo: { ...state, shown: { imageId: 'i1', imageUrl: 5 } }, cover: state }]) assert.throws(() => parseVendors([{ ...vendor, pictures: bad }]));
+});

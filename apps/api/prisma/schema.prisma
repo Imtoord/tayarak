@@ -253,6 +253,8 @@ model User {
   identityChallenges IdentityChallenge[]
   imagesUploaded ProductImage[] @relation("ImageUploader")
   imagesReviewed ProductImage[] @relation("ImageReviewer")
+  shopImagesUploaded ShopImage[] @relation("ShopImageUploader")
+  shopImagesReviewed ShopImage[] @relation("ShopImageReviewer")
   supportOpened SupportTicket[] @relation("SupportOpener")
   supportAssigned SupportTicket[] @relation("SupportAssignee")
   supportMessages SupportMessage[]
@@ -395,6 +397,7 @@ model Vendor {
   category VendorCategory
   isActive Boolean @default(true)
   branches VendorBranch[]
+  images ShopImage[]
   createdAt DateTime @default(now()) @db.Timestamptz(3)
 }
 
@@ -509,6 +512,35 @@ model ProductImage {
   reviewedAt DateTime? @db.Timestamptz(3)
   reviewNote String?
   @@index([productId, uploadedAt])
+  @@index([uploadedById, uploadedAt])
+}
+
+enum ShopImageKind {
+  LOGO
+  COVER
+}
+
+/// A shop's logo (lists, search) or cover (top of its page), reviewed like product pictures (media/shop-images.ts).
+model ShopImage {
+  id String @id @default(cuid())
+  vendorId String
+  vendor Vendor @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+  kind ShopImageKind
+  status ProductImageStatus
+  bytes Bytes?
+  smallBytes Bytes?
+  storedAt DateTime? @db.Timestamptz(3)
+  width Int
+  height Int
+  sha256 String
+  uploadedById String
+  uploadedBy User @relation("ShopImageUploader", fields: [uploadedById], references: [id])
+  uploadedAt DateTime @default(now()) @db.Timestamptz(3)
+  reviewedById String?
+  reviewedBy User? @relation("ShopImageReviewer", fields: [reviewedById], references: [id], onDelete: Restrict)
+  reviewedAt DateTime? @db.Timestamptz(3)
+  reviewNote String?
+  @@index([vendorId, kind, uploadedAt])
   @@index([uploadedById, uploadedAt])
 }
 

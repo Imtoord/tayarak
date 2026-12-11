@@ -9,9 +9,19 @@ How Tayarak stores and serves pictures, and how the Cloudflare R2 bucket is wire
 | Product picture, waiting for review | shop (portal) | PostgreSQL only (`ProductImage.bytes`) | the shop, staff (`product-images/:id/preview`) |
 | Product picture, approved | shop after review, or staff | PostgreSQL in `db` mode; the public R2 bucket in `r2` mode | everyone, like a shop window |
 | Small copy of an approved product picture | made by the API | with the full picture | everyone |
+| Shop logo and cover (`ShopImage`), waiting / approved | shop (catalog page) or staff (shops page) | like product pictures: the database while waiting; the database or the bucket once approved | waiting: the shop and staff of its regions; approved: everyone, while the shop is active |
 | "Order anything" receipt photo | Rider | PostgreSQL only (`AnythingReceiptImage`) | the customer, the Rider, staff. **Never** in the public bucket |
 
 Every picture is a JPEG. The client shrinks it first: the portal redraws it at up to 1200 pixels a side and at most 380 kB, which also drops the place and device data. The API then rebuilds it from only the parts that draw it (`commerce/jpeg.ts`), so camera data, GPS and hidden content never reach the database, the bucket or a customer, whatever the client sent.
+
+## Shop logos and covers
+
+Each shop (vendor) can have one logo and one cover, each with the same review as product pictures. A shop's picture waits for an administrator of one of its regions; a picture from staff is approved at once. The portal crops in the browser before sending: logos square, covers wide (1.5 to 4 times as wide as high). The API refuses other shapes.
+
+- **Customers see them:** the logo next to the shop's name in the shop list, in search and in favorites; the cover across the top of the shop's page.
+- **Payloads:** shop payloads (`catalog/branches`, `catalog/search`, favorites) carry `vendor.logo` and `vendor.cover`, each `{ imageId, imageUrl, thumbUrl }` or null.
+- **Staff:** the vendors list carries `pictures.logo` and `pictures.cover` (shown, waiting, why refused). `admin/regions/:id/shop-images-to-review` lists those waiting.
+- **Bucket keys:** `shops/<imageId>/full.jpg` and `small.jpg`.
 
 ## Small copies
 

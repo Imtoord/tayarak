@@ -3,6 +3,7 @@ import { publicObjectUrl } from './media-config';
 export type PictureSize = 'full' | 'small';
 /** Where an approved product picture lives in the bucket. A new picture always gets a new id, so a key never changes content. */
 export const productImageKey = (imageId: string, size: PictureSize) => `products/${imageId}/${size}.jpg`;
+export const shopImageKey = (imageId: string, size: PictureSize) => `shops/${imageId}/${size}.jpg`;
 
 /**
  * The picture fields of a product in every payload. `imageUrl` and `thumbUrl` are either the bucket's public
@@ -14,4 +15,17 @@ export function productPicture(image?: { id: string; storedAt?: Date | null } | 
   if (!image) return { imageId: null, imageUrl: null, thumbUrl: null };
   const link = (size: PictureSize) => (image.storedAt ? publicObjectUrl(productImageKey(image.id, size)) : null) ?? `product-images/${encodeURIComponent(image.id)}${size === 'small' ? '?size=small' : ''}`;
   return { imageId: image.id, imageUrl: link('full'), thumbUrl: link('small') };
+}
+
+/** A shop's logo or cover in payloads, in the same shape: the bucket's address, or a path on the API meanwhile. */
+export function shopPicture(image?: { id: string; storedAt?: Date | null } | null) {
+  if (!image) return null;
+  const link = (size: PictureSize) => (image.storedAt ? publicObjectUrl(shopImageKey(image.id, size)) : null) ?? `shop-images/${encodeURIComponent(image.id)}${size === 'small' ? '?size=small' : ''}`;
+  return { imageId: image.id, imageUrl: link('full'), thumbUrl: link('small') };
+}
+/** Select for a vendor's approved logo and cover. */
+export const shownShopImages = { where: { status: 'APPROVED' as const }, select: { id: true, kind: true, storedAt: true } };
+/** `logo` and `cover` of a vendor payload, from the rows of [shownShopImages]. */
+export function shopPictures(images: { id: string; kind: string; storedAt: Date | null }[] = []) {
+  return { logo: shopPicture(images.find(image => image.kind === 'LOGO')), cover: shopPicture(images.find(image => image.kind === 'COVER')) };
 }

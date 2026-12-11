@@ -1,4 +1,4 @@
-import { BadRequestException, Body, ConflictException, Controller, Delete, Get, HttpCode, Injectable, NotFoundException, Param, PayloadTooLargeException, Post, Query, Req, Res, UnsupportedMediaTypeException } from '@nestjs/common';
+import { BadRequestException, Body, ConflictException, Controller, Delete, Get, HttpCode, Injectable, NotFoundException, Param, Post, Query, Req, Res } from '@nestjs/common';
 import type { ServerResponse } from 'node:http';
 import { Prisma } from '@prisma/client';
 import { createHash } from 'node:crypto';
@@ -11,20 +11,13 @@ import { branchScope, managedBranch, productSelect } from './access';
 import { cleanJpeg, maxImageBytes } from './jpeg';
 import { requestOrigin } from '../request-context';
 import { PictureSize, productImageKey, productPicture } from '../media/links';
-import { publicObjectUrl } from '../media/media-config';
+import { Picture, picture, readPicture, send, sizeOf } from '../media/upload';
 import { MediaService, smallCopy } from '../media/media';
 
 type Db = Prisma.TransactionClient;
 const imageView = { id: true, status: true, width: true, height: true, uploadedAt: true, reviewNote: true } as const;
 const pageSize = 30;
 
-/** The JSON parser ignores pictures, so the body is still an unread stream here. */
-async function readPicture(request: AsyncIterable<Buffer> & { headers: Record<string, string | string[] | undefined> }): Promise<Buffer> {
-  if (request.headers['content-type'] !== 'image/jpeg') throw new UnsupportedMediaTypeException('Send one JPEG picture');
-  const chunks: Buffer[] = []; let size = 0;
-  for await (const chunk of request) { size += chunk.length; if (size > maxImageBytes) throw new PayloadTooLargeException('The picture is too large'); chunks.push(chunk); }
-  return Buffer.concat(chunks);
-}
 
 @Injectable()
 export class ProductImages {
@@ -97,11 +90,11 @@ export class ProductImages {
    */
   async shown(rawId: string, size: PictureSize): Promise<Picture> {
     const row = await this.db.productImage.findFirst({ where: { id: text(rawId, 'imageId', 64), status: 'APPROVED', product: { isApproved: true, branch: { vendor: { category: { not: 'PHARMACY' } } } } }, select: { id: true, bytes: true, smallBytes: true, storedAt: true } });
-    return picture(row, size);
+    return picture(productImageKey, row, size);
   }
   async preview(user: Principal, rawId: string, size: PictureSize): Promise<Picture> {
     const row = await this.db.productImage.findFirst({ where: { id: text(rawId, 'imageId', 64), product: { branch: branchScope(user) } }, select: { id: true, bytes: true, smallBytes: true, storedAt: true } });
-    return picture(row, size);
+    return picture(productImageKey, row, size);
   }
   /** Everything in the region that waits for staff, oldest branch first, instead of opening every branch. */
   async waiting(user: Principal, regionId: string, after?: string) {
@@ -111,21 +104,6 @@ export class ProductImages {
     return { items: rows.slice(0, pageSize).map(({ branch, ...row }) => ({ ...productView(row), branchLabel: branch.label, vendorName: branch.vendor.name })), nextAfter: rows.length > pageSize ? rows[pageSize - 1].id : null };
   }
 }
-type Picture = { bytes: Buffer } | { redirect: string };
-function picture(row: { id: string; bytes: Uint8Array | null; smallBytes: Uint8Array | null; storedAt: Date | null } | null, size: PictureSize): Picture {
-  const bytes = size === 'small' ? row?.smallBytes ?? row?.bytes : row?.bytes;
-  if (bytes) return { bytes: Buffer.from(bytes) };
-  const url = row?.storedAt ? publicObjectUrl(productImageKey(row.id, size)) : null;
-  if (url) return { redirect: url };
-  throw new NotFoundException();
-}
-function send(res: ServerResponse, shown: Picture, cache: string) {
-  res.setHeader('Cache-Control', cache);
-  if ('redirect' in shown) { res.statusCode = 302; res.setHeader('Location', shown.redirect); res.setHeader('Content-Length', '0'); return res.end(); }
-  res.setHeader('Content-Type', 'image/jpeg'); res.setHeader('Content-Length', String(shown.bytes.length)); res.setHeader('X-Content-Type-Options', 'nosniff');
-  res.end(shown.bytes);
-}
-const sizeOf = (query: unknown): PictureSize => { const { size } = object(query ?? {}, ['size']); if (size === undefined || size === 'full') return 'full'; if (size === 'small') return 'small'; throw new BadRequestException('size must be full or small'); };
 type ProductRow = Prisma.ProductGetPayload<{ select: typeof productSelect }>;
 /** What shops and staff see: the public picture and the one that waits, or why the last one was refused. */
 export function productView({ images, ...row }: ProductRow) {

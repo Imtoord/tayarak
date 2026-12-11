@@ -151,12 +151,26 @@ class Region {
       : null;
 }
 
+/// Where an approved picture loads from: the bucket's https address, or a path on the service meanwhile.
+class PictureLinks {
+  PictureLinks.fromJson(Json value)
+    : imageId = text(value['imageId']),
+      imageUrl = value['imageUrl'] as String?,
+      thumbUrl = value['thumbUrl'] as String?;
+  final String imageId;
+  final String? imageUrl, thumbUrl;
+  static PictureLinks? of(Object? value) =>
+      value is Map<String, dynamic> ? PictureLinks.fromJson(value) : null;
+}
+
 class Branch {
   Branch.fromJson(Json value)
     : id = text(value['id']),
       label = text(value['label']),
       vendorName = text(jsonObject(value['vendor'])['name']),
       category = text(jsonObject(value['vendor'])['category']),
+      logo = PictureLinks.of(jsonObject(value['vendor'])['logo']),
+      cover = PictureLinks.of(jsonObject(value['vendor'])['cover']),
       rating = value['rating'] == null
           ? null
           : RatingSummary.fromJson(jsonObject(value['rating'])),
@@ -166,6 +180,9 @@ class Branch {
           ? DateTime.tryParse(value['nextOpensAt'] as String)
           : null;
   final String id, label, vendorName, category;
+
+  /// The shop's approved logo and cover; null while it has none, or from an older service.
+  final PictureLinks? logo, cover;
   final RatingSummary? rating;
 
   /// False while the shop's weekly hours or a closure keep it shut.
@@ -997,23 +1014,32 @@ class TayarakApi {
   /// [link] is the `imageUrl` or `thumbUrl` the service gave: the picture bucket's https address, or a path on the
   /// service while the picture is still in its database. Anything else, or none (an older service), falls back to
   /// the route by id, which also redirects to the bucket. [small] asks that route for the small copy.
-  Uri pictureUrl(String imageId, {String? link, bool small = false}) {
-    final absolute = link == null || !link.startsWith('https://')
-        ? null
-        : Uri.tryParse(link);
+  Uri pictureUrl(String imageId, {String? link, bool small = false}) =>
+      pictureLink(link) ??
+      base.resolve(
+        'product-images/${Uri.encodeComponent(imageId)}${small ? '?size=small' : ''}',
+      );
+
+  /// A shop's logo or cover, small or full, the same way as [pictureUrl].
+  Uri shopPictureUrl(PictureLinks picture, {bool small = false}) =>
+      pictureLink(small ? picture.thumbUrl : picture.imageUrl) ??
+      base.resolve(
+        'shop-images/${Uri.encodeComponent(picture.imageId)}${small ? '?size=small' : ''}',
+      );
+
+  /// [link] as the service gave it, if it is safe to load: an https address, or one of the service's own picture paths.
+  Uri? pictureLink(String? link) {
+    if (link == null) return null;
+    final absolute = link.startsWith('https://') ? Uri.tryParse(link) : null;
     if (absolute != null &&
         absolute.userInfo.isEmpty &&
         absolute.host.isNotEmpty) {
       return absolute;
     }
-    if (link != null &&
-        RegExp(r'^product-images/[A-Za-z0-9_-]{1,64}(\?size=small)?$')
-            .hasMatch(link)) {
-      return base.resolve(link);
-    }
-    return base.resolve(
-      'product-images/${Uri.encodeComponent(imageId)}${small ? '?size=small' : ''}',
-    );
+    return RegExp(r'^(product|shop)-images/[A-Za-z0-9_-]{1,64}(\?size=small)?$')
+            .hasMatch(link)
+        ? base.resolve(link)
+        : null;
   }
 
   Future<List<Region>> regions() async =>

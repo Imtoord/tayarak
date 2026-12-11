@@ -77,4 +77,51 @@ void main() {
       expect(small, endsWith('/small.jpg'));
     }
   });
+
+  test(
+    'a shop carries its logo and cover, and loads them like product pictures',
+    () {
+      final shop = Branch.fromJson({
+        'id': 'b1',
+        'label': 'فرع',
+        'vendor': {
+          'name': 'فرن',
+          'category': 'BAKERY',
+          'logo': {
+            'imageId': 'l1',
+            'imageUrl': 'shop-images/l1',
+            'thumbUrl': 'shop-images/l1?size=small',
+          },
+          'cover': {
+            'imageId': 'c1',
+            'imageUrl': 'https://pub-1.r2.dev/shops/c1/full.jpg',
+            'thumbUrl': 'https://pub-1.r2.dev/shops/c1/small.jpg',
+          },
+        },
+      });
+      expect(
+        api.shopPictureUrl(shop.logo!, small: true).toString(),
+        'https://api.synthetic.example/api/shop-images/l1?size=small',
+      );
+      expect(
+        api.shopPictureUrl(shop.cover!).toString(),
+        'https://pub-1.r2.dev/shops/c1/full.jpg',
+      );
+      final older = Branch.fromJson({
+        'id': 'b2',
+        'label': 'فرع',
+        'vendor': {'name': 'فرن', 'category': 'BAKERY'},
+      });
+      expect([older.logo, older.cover], [null, null]);
+      expect(
+        api
+            .shopPictureUrl(
+              PictureLinks.fromJson({'imageId': 'l1', 'thumbUrl': '../admin'}),
+              small: true,
+            )
+            .toString(),
+        'https://api.synthetic.example/api/shop-images/l1?size=small',
+      );
+    },
+  );
 }

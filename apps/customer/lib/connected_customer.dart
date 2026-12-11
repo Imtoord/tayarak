@@ -24,6 +24,7 @@ import 'package:tayarak_api/tracking_screen.dart';
 import 'legal_links.dart';
 
 import 'package:tayarak_api/tayarak_api.dart';
+import 'package:tayarak_api/shop_pictures.dart';
 
 String statusLabel(String status) =>
     {
@@ -657,6 +658,11 @@ class _CustomerMarketState extends State<CustomerMarket> with ApiWork {
                 for (final branch in shown)
                   LinkTile(
                     icon: categoryIcon(branch.category),
+                    leading: ShopLogo(
+                      api: widget.api,
+                      branch: branch,
+                      fallback: categoryIcon(branch.category),
+                    ),
                     title: branch.vendorName,
                     subtitle: shopSubtitle(branch),
                     onTap: () => Navigator.push(
@@ -964,6 +970,7 @@ class _CustomerProductsState extends State<CustomerProducts> with ApiWork {
           : PageBody(
               onRefresh: load,
               children: [
+                ShopCover(api: widget.api, branch: widget.branch),
                 if (widget.branch.label != widget.branch.vendorName)
                   Text(
                     widget.branch.label,
