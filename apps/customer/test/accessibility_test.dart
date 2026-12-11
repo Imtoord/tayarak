@@ -6,10 +6,12 @@ import 'package:tayarak_api/tayarak_api.dart';
 import 'package:tayarak_api/ui.dart';
 import 'package:tayarak_customer/connected_customer.dart';
 import 'package:tayarak_customer/customer_addresses.dart';
+import 'package:tayarak_customer/customer_anything.dart';
 import 'package:tayarak_customer/customer_quote_preview.dart';
 import 'package:tayarak_customer/customer_search.dart';
 import 'package:tayarak_customer/main.dart';
 
+import 'anything_test.dart' show anythingJson;
 import 'connected_test.dart' show logged, response;
 
 const _at = '2026-12-03T13:05:00.000Z';
@@ -134,6 +136,40 @@ Future<http.Response> answer(http.Request request) async {
       ],
     });
   }
+  if (path.endsWith('/anything/regions/r1/status')) {
+    return response({
+      'available': true,
+      'paused': false,
+      'maxGoodsPiasters': 9999900,
+      'pinRequired': false,
+      'vehicles': [
+        {'vehicleType': 'MOTORCYCLE', 'maxGoodsPiasters': 9999900},
+        {'vehicleType': 'TUKTUK', 'maxGoodsPiasters': 9999900},
+      ],
+    });
+  }
+  if (path.endsWith('/anything/orders')) {
+    return response([
+      for (final status in ['ACCEPTED', 'DELIVERED'])
+        anythingJson(status: status, extra: {'id': 'any-$status'}),
+    ]);
+  }
+  if (path.endsWith('/anything/orders/any-1')) {
+    return response(
+      anythingJson(
+        status: 'ACCEPTED',
+        version: 2,
+        extra: {
+          'rider': {'name': 'محمد عبد الرحمن', 'vehicleType': 'MOTORCYCLE'},
+          'requestedGoodsPiasters': 12345600,
+          'requestedNote':
+              'الأسعار زادت عن المكتوب، والمحل مفيهوش غير الحجم الكبير',
+          'canAnswerBudget': true,
+          'maxGoodsPiasters': 9999900,
+        },
+      ),
+    );
+  }
   return response({'items': [], 'nextBefore': null});
 }
 
@@ -152,6 +188,9 @@ final customerScreens = <String, Widget Function(TayarakApi)>{
   'help list': (api) => SupportScreen(api: api),
   'ask for help': (api) => SupportRequestScreen(api: api, orderId: 'order-1'),
   'help thread': (api) => SupportThreadScreen(api: api, ticketId: 't1'),
+  'order anything': (api) => AnythingRequestScreen(api: api),
+  'order anything request': (api) => AnythingOrderScreen(api: api, id: 'any-1'),
+  'order anything list': (api) => AnythingOrdersScreen(api: api),
 };
 
 void main() {
