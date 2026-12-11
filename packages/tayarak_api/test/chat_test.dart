@@ -85,8 +85,9 @@ void main() {
       expect(find.text('<script>synthetic</script>'), findsOneWidget);
       expect(acknowledgements, 1);
       await tester.enterText(find.byType(TextField), 'رسالة تجريبية');
-      await tester.ensureVisible(find.text('إرسال'));
-      await tester.tap(find.text('إرسال'));
+      await tester.pump();
+      await tester.ensureVisible(find.byTooltip('إرسال'));
+      await tester.tap(find.byTooltip('إرسال'));
       await tester.pumpAndSettle();
       expect(find.text('ابعت نفس الرسالة تاني'), findsOneWidget);
       await tester.ensureVisible(find.text('ابعت نفس الرسالة تاني'));
@@ -98,7 +99,7 @@ void main() {
       expect(reads, 2);
       // Waiting for the next refresh never blocks or clears what is being typed.
       await tester.enterText(find.byType(TextField), 'مسودة');
-      await tester.pump(const Duration(seconds: 16));
+      await tester.pump(const Duration(seconds: 6));
       await tester.pumpAndSettle();
       expect(reads, 3);
       expect(find.text('مسودة'), findsOneWidget);
