@@ -698,6 +698,7 @@ model Order {
   chatBlocks ChatBlock[]
   chatReports ChatReport[]
   chatNotices ChatNotice[]
+  chatHolds ChatHold[]
   supportTickets SupportTicket[]
   reviews Review[]
   /// Scheduled orders (F10.7): the slot start; null for an order delivered now.
@@ -1233,6 +1234,8 @@ model ChatMessage {
   senderRole UserRole
   clientKey String
   body String
+  /// TEXT only for now. Pictures and voice notes are on hold; the column lets them arrive without a rewrite.
+  kind String @default("TEXT")
   createdAt DateTime @default(now()) @db.Timestamptz(3)
   @@unique([senderId, clientKey])
   @@index([orderId, channel, sequence])
@@ -1256,6 +1259,17 @@ model ChatBlock {
   blocked Boolean @default(true)
   updatedAt DateTime @updatedAt @db.Timestamptz(3)
   @@id([orderId, channel, actorId])
+}
+
+/// A conversation paused by staff (support, admin). Deleting the row opens it again.
+model ChatHold {
+  orderId String
+  order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  channel String
+  heldById String
+  reason String
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  @@id([orderId, channel])
 }
 
 model ChatReport {

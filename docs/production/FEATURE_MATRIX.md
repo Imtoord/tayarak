@@ -77,7 +77,7 @@ Column legend: API = backend; DB = schema/migrations; Cust = customer app; Rider
 | F10.8 | Referrals and loyalty | Merged-L (#132), Gated (D13) | `claude/f10-referrals` | |
 | F10.9 | Product substitutions | Merged-L (#128) | `claude/f10-substitutions` | Any increase needs the customer; D14 would pre-approve small ones. |
 | F10.10 | Live tracking | Partial | | See F4.7. |
-| F10.11 | Order chat, support, report and block | Merged-L | | |
+| F10.11 | Order chat (customer ↔ Rider, customer ↔ shop, Rider ↔ shop), my chats, read receipts, staff inbox, support, report and block | Merged-L | Real orders and the staff inbox need `LIVE_CHAT_ENABLED` and `CHAT_STAFF_INBOX_ENABLED` (D7, D8); pictures and voice on hold | CHAT.md |
 | F10.12 | Arabic and English | Partial | | Apps: both (#134). Portal: Arabic only. |
 
 ## F11 — Merchant portal
