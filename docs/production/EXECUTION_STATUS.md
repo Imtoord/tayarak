@@ -102,6 +102,59 @@ The owner approved a full parcel-delivery plan (customer, Rider, portal, tests) 
   - region pause.
 - The full local CI ran before the merge (counts in the PR).
 
+## 2026-12-10 and 11 — Order chat: Rider ↔ shop, my chats, staff inbox (#162, with #163 and #164 stacked into it)
+
+**Asked by the owner:** a complete plan for chat between customer and Rider and between Rider and shops, with access to every chat from the main dashboard, a professional design, and full testing. Pictures and voice notes are on hold. The plan was approved on 10 December 2026 ("نفذ").
+
+**How it landed:** three stacked PRs.
+- Each slice first passed a strict local CI on its own commit:
+  - #162 API at be6d3ef: 821/821 + 19/19;
+  - #163 apps at 3442b6b: Flutter 245 / 93 / 37;
+  - #164 portal at ca092c1: 156/156.
+- Then #164 merged into #163, #163 into #162, and `main` was merged in three times (parcels #165–#169, rides #170/#172, order-anything #166/#174 and #173). Every conflict was an append-only list (the API test list, two translation tables); both sides were kept.
+- #162 merged as 860b92f, after `bash scripts/local-ci.sh --skip-install --strict api portal flutter repo` (db-roles probe on) passed on its exact head 2ae1a08:
+
+| Group | Result on 2ae1a08 |
+|---|---|
+| API | 867/867 integration + 19/19 domain |
+| Portal | 162/162 |
+| Scripts | 13/13 |
+| Flutter (shared / customer / Rider) | 282 / 115 / 39, analyze and format clean |
+| Repo checks | pass |
+
+The pictures and docs for this work are in production/CHAT.md and `docs/captures/chat/`.
+
+**End-to-end run (11 December 2026, synthetic lab, its own `tayarak_chate2e_test` database, `CHAT_STAFF_INBOX_ENABLED=true`):**
+- **API:** a script covered six messages across the three conversations, isolation (customer, Rider, finance), each party's list and unread counts, read receipts, the staff inbox, code search, hold, a support message while held, release, and notices without text. 26/26 passed.
+- **Android emulator** (AVD Medium_Phone, debug builds of ca092c1 against the lab):
+  - The Rider opened "My chats" (three conversations with unread badges) and the shop conversation.
+  - The Rider saw the read tick and the support message, and sent a quick reply.
+  - A shop reply sent from the API appeared within 5 seconds without a tap.
+  - The customer typed and sent a message, then reported the Rider's message from the sheet. The report reached the support inbox ("reported" filter) and the report queue.
+- **Portal in headless Edge:**
+  - The shop opened an order's chats (customer and Rider tabs, unread counts) on desktop and phone width.
+  - Support opened the inbox, the Rider ↔ shop conversation with both parties, the hold and the support message.
+  - No horizontal overflow, unnamed buttons or unlabelled fields.
+
+**Found and fixed on the way:**
+- **API:** the "My chats" list crashed on a conversation without messages (caught by a new widget test).
+- **Apps:**
+  - The read tick was gold on red at 2.97:1 (the tour's contrast check caught it).
+  - The report link under every message rendered without the Cairo font. Reporting is now a tap on the message.
+- **Portal:**
+  - Staff saw Rider and shop messages as red bubbles with near-invisible text.
+  - The order-lines list rule laid shop chat bubbles out as rows.
+  - The quick replies showed a scrollbar.
+- **Before this:** shops had chat only on sandbox orders; they now have it on every order.
+
+**Environment note:** another session ran four test suites on the shared cluster at the same time. One full API run failed at the TUKTUK delivery-scenario setup ("stage=owned-context, code=UNEXPECTED"), and 139 finance tests that depend on it then failed. On its own the scenario passed 5/5, so did the rerun on the same commit. Later runs failed the same way while up to four sessions ran suites at once ("Too many database connections ... remaining connection slots are reserved", max_connections 60). The sessions agreed through cross-session messages to pause their suites and merges, and the final run was green.
+
+**Not done (needs the owner):**
+- Turning chat on for real orders (`LIVE_CHAT_ENABLED`) and the staff inbox (`CHAT_STAFF_INBOX_ENABLED`) on staging. This waits for the chat retention decision (D7) and counsel's wording for "support may review chats" (D8).
+- Pictures and voice notes (on hold).
+- Push to a closed app (D9, PUSH.md).
+- A new tester APK.
+
 ## 2026-12-10 — Full emulator and browser test, scenario videos, icons and splash (branch `claude/e2e-qa`)
 
 **Asked by the owner:** test every application on the emulator and in the browser, fix every bug found without coming back, record two complete scenario videos per app (ordering and map tracking for the customer; the trip and the real moving map for the Rider), add the launcher icon and a professional animated splash, then push everything.
