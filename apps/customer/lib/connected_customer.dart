@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:tayarak_api/delivery_screen.dart';
 
+import 'customer_anything.dart';
 import 'customer_addresses.dart';
 import 'customer_quote_preview.dart';
 
@@ -297,6 +298,17 @@ class _CustomerAccountState extends State<CustomerAccount> with ApiWork {
           ),
         ),
         ...legalLinks(),
+        LinkTile(
+          icon: Icons.shopping_basket_outlined,
+          title: tr('طلبات «اطلب أي حاجة»'),
+          subtitle: tr('اللي طلبته بالكتابة، والفاتورة وحالة كل طلب'),
+          onTap: () => Navigator.push(
+            context,
+            MaterialPageRoute<void>(
+              builder: (_) => AnythingOrdersScreen(api: widget.api),
+            ),
+          ),
+        ),
         LinkTile(
           icon: Icons.payments_outlined,
           title: tr('طلباتي بالدفع عند الاستلام'),
@@ -1381,6 +1393,9 @@ class CustomerOrders extends StatefulWidget {
 
 class _CustomerOrdersState extends State<CustomerOrders> with ApiWork {
   List<OrderSummary> orders = [];
+
+  /// A new value reloads the order-anything requests with the rest.
+  int stripVersion = 0;
   String? cursor;
   @override
   void initState() {
@@ -1409,6 +1424,7 @@ class _CustomerOrdersState extends State<CustomerOrders> with ApiWork {
   }
 
   Future<void> load([bool next = false]) => work(() async {
+    if (!next && mounted) setState(() => stripVersion++);
     final page = await widget.api.orders(cursor: next ? cursor : null);
     if (mounted) {
       setState(() {
@@ -1497,6 +1513,7 @@ class _CustomerOrdersState extends State<CustomerOrders> with ApiWork {
             onRefresh: load,
             children: [
               stateNotice(),
+              AnythingOrdersStrip(key: ValueKey(stripVersion), api: widget.api),
               if (orders.isEmpty && !busy && error == null)
                 EmptyState(
                   icon: Icons.receipt_long_outlined,
