@@ -35,6 +35,8 @@ const rules = [
       total += await db.chatNotice.deleteMany({ where: { orderId: { in: part } } }).then(r => r.count);
       total += await db.chatRead.deleteMany({ where: { orderId: { in: part } } }).then(r => r.count);
       total += await db.chatMessage.deleteMany({ where: { orderId: { in: part } } }).then(r => r.count);
+      total += await db.chatBlock.deleteMany({ where: { orderId: { in: part } } }).then(r => r.count);
+      total += await db.chatHold.deleteMany({ where: { orderId: { in: part } } }).then(r => r.count);
     }
     return total;
   }],
