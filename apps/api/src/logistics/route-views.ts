@@ -91,6 +91,8 @@ export class RouteViews {
       }
       for (const { id, branch } of order.vendorOrders) labels.set(id, { title: branch.vendor.name === branch.label ? branch.label : `${branch.vendor.name} • ${branch.label}`, address: branch.addressText });
     }
+    // A personal ride has no shop: its first stop is where the customer waits (the stop key rides/rides.ts gives it).
+    if (!riderId) for (const ride of await this.db.ride.findMany({ where: { orderId: { in: [...activeIds] } }, select: { orderId: true, pickupText: true } })) labels.set(`ride-pickup:${ride.orderId}`, { title: 'نقطة الركوب', address: ride.pickupText });
     const locationFreshAtReturn = !!location && !!policy && Date.now() - rider.locationAt!.valueOf() <= policy.locationMaxAgeSeconds * 1000;
     if (geometry && (!locationFreshAtReturn || Date.now() - plan.road.obtainedAt > policy!.routeMaxAgeSeconds * 1000 || Date.now() - geometry.obtainedAt > 15000)) { geometry = null; geometryState = 'STALE'; }
     return {
