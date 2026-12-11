@@ -260,6 +260,7 @@ model User {
   bannersRemoved HomeBanner[] @relation("BannerRemover")
   riderPhotosTaken RiderPhoto[] @relation("RiderPhotoTaker")
   riderPhotosRemoved RiderPhoto[] @relation("RiderPhotoRemover")
+  riderPhotosReviewed RiderPhoto[] @relation("RiderPhotoReviewer")
   supportOpened SupportTicket[] @relation("SupportOpener")
   supportAssigned SupportTicket[] @relation("SupportAssignee")
   supportMessages SupportMessage[]
@@ -588,7 +589,8 @@ model RiderPhoto {
   id String @id @default(cuid())
   riderId String
   rider Rider @relation(fields: [riderId], references: [id], onDelete: Cascade)
-  /// APPROVED while in use, REMOVED once replaced or taken down.
+  /// PENDING while a photo the Rider took waits for staff, APPROVED while in use, REJECTED once refused, REMOVED once
+  /// replaced or taken down.
   status ProductImageStatus @default(APPROVED)
   bytes Bytes?
   width Int
@@ -601,6 +603,10 @@ model RiderPhoto {
   removedBy User? @relation("RiderPhotoRemover", fields: [removedById], references: [id], onDelete: Restrict)
   removedAt DateTime? @db.Timestamptz(3)
   removeReason String?
+  reviewedById String?
+  reviewedBy User? @relation("RiderPhotoReviewer", fields: [reviewedById], references: [id], onDelete: Restrict)
+  reviewedAt DateTime? @db.Timestamptz(3)
+  reviewNote String?
   @@index([riderId, status])
 }
 
