@@ -122,7 +122,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(sent, hasLength(2));
     expect(sent[0], sent[1]);
-    expect(find.text('في السلة: 1'), findsOneWidget);
+    // In the cart now: the card shows the red stepper, whose minus removes the single unit.
+    expect(find.byTooltip('حذف عيش بلدي'), findsOneWidget);
     expect(qty, 1);
     await tester.tap(add);
     await tester.pumpAndSettle();
