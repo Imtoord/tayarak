@@ -58,7 +58,7 @@ describe('Home banners', { concurrency: false }, () => {
     assert.equal(small.status, 200); assert.ok(small.bytes.length < full.bytes.length); assert.equal(full.headers.get('content-type'), 'image/jpeg');
     for (const actor of [L.merchants[0], L.admin]) assert.equal((await L.api(actor, `/catalog/banners?regionId=${L.region.id}`)).status, 403);
     const staff = await L.ok(L.admin, `/admin/regions/${L.region.id}/banners`); assert.deepEqual(staff.map(b => b.id), [general.id, later.id, first.body.id], 'by order, then age; staff also see banners not started yet');
-    assert.equal(staff[1].shopName, `Synthetic vendor 0 – ${L.branches[0].label}`);
+    assert.equal(staff[2].shopName, `Synthetic vendor 0 – ${L.branches[0].label}`); assert.equal(staff[1].shopName, null);
   });
 
   it('hides a banner whose shop cannot take orders, and takes banners down for good', async () => {
