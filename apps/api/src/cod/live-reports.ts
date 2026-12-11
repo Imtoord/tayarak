@@ -91,7 +91,7 @@ export class LiveReportService {
     const p = await period(this.db, query);
     await exportLimit.hit(this.db, user.id);
     const rows = await this.db.cashLedgerEntry.findMany({ where: { rider: { regionId }, occurredAt: { gte: p.start, lt: p.end } }, orderBy: [{ occurredAt: 'asc' }, { id: 'asc' }], take: 5001,
-      select: { id: true, kind: true, amountPiasters: true, currency: true, riderId: true, orderId: true, vendorOrderId: true, branchId: true, reversalOfId: true, actorRole: true, evidenceReference: true, note: true, occurredAt: true, recordedAt: true,
+      select: { id: true, kind: true, amountPiasters: true, currency: true, riderId: true, orderId: true, anythingOrderId: true, vendorOrderId: true, branchId: true, reversalOfId: true, actorRole: true, evidenceReference: true, note: true, occurredAt: true, recordedAt: true,
         acknowledgement: { select: { answer: true } }, reversedBy: { select: { id: true } } } });
     await this.db.auditLog.create({ data: { ...requestOrigin(), actorId: user.id, action: 'LIVE_LEDGER_EXPORTED', entityKind: 'Region', entityId: regionId, detailJson: { from: p.from, to: p.to, rows: Math.min(rows.length, 5000) } } });
     return { regionId, from: p.from, to: p.to, truncated: rows.length > 5000,
