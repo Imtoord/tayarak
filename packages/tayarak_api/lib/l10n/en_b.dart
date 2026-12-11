@@ -609,4 +609,31 @@ const enB = <String, String>{
   'اطلب إلغاء من الدعم': 'Ask support to cancel',
   'الوصول المتوقع حوالي {time} (محسوب من مكان المندوب دلوقتي، مش وعد)': "Expected around {time} (worked out from the Rider's position now, not a promise)",
   'طلبك': 'Your order',
+  'لسه متأكدش': "Not confirmed yet",
+  'بندوّر على مندوب': "Finding a Rider",
+  'المندوب بيشتري طلبك': "The Rider is buying your order",
+  'اتشرى وفي الطريق ليك': "Bought and on the way",
+  'اشتري الطلب': "Buy the order",
+  'وصّل وحصّل': "Deliver and collect",
+  'الطلب فيه حاجة مش بنشتريها، زي الأدوية أو السجاير أو الكحوليات. عدّل الطلب وجرّب تاني.': "Your request includes something we don't buy, such as medicine, cigarettes or alcohol. Edit it and try again.",
+  'راجع البيانات: كل سطر محتاج كلام، والمحل لازم يتحدد على الخريطة.': "Check your request: every line needs text, and the shop must be pinned on the map.",
+  'حد المشتريات مع التوصيل أكبر من المسموح للطلب الواحد. قلّل الحد.': "The spending limit plus delivery is above what one order may cost. Lower the limit.",
+  'السعر ده خلص وقته. احسب السعر تاني.':
+      "This price has expired. Get the price again.",
+  'السعر اتغيّر أو عندك طلبات مفتوحة كتير. احسب السعر تاني.': "The price changed or you have too many open requests. Get the price again.",
+  'المبلغ ده أكبر من المسموح. ارفض واطلب من المندوب يشيل حاجات.': "That amount is above the limit. Decline and ask the Rider to leave some items out.",
+  'مش هينفع تاخده: مندوب تاني سبقك، أو معاك طلب تاني، أو الكاش اللي معاك وصل للحد.': "You can't take it: another Rider was first, you already hold a request, or your cash reached its limit.",
+  'المبلغ لازم يكون أكبر من الحد الحالي وفي حدود المسموح.':
+      "The amount must be above the current limit and within what is allowed.",
+  'مستنيين رد العميل على طلبك اللي فات.':
+      "Waiting for the customer's answer to your last request.",
+  'لو ملقتش أي حاجة، سيب الطلب بدل ما تسجّل شراء.': "If you found nothing, give the request back instead of recording a purchase.",
+  'الفاتورة أكبر من حد العميل. اطلب منه يزوّد الحد الأول.':
+      "The receipt is above the customer's limit. Ask them to raise it first.",
+  'الاتصال أخد وقت طويل. جرّب تاني.':
+      "The connection took too long. Try again.",
+  'الصورة مش موجودة.': "The photo is not there.",
+  'الصورة كبيرة. صوّرها تاني بدقة أقل.':
+      "The photo is too large. Take it again at a lower resolution.",
+  'الصورة مش مقروءة. صوّرها تاني.': "The photo can't be read. Take it again.",
 };

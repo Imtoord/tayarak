@@ -90,12 +90,16 @@ Every setting the code reads, where it is read, and whether `.env.example` lists
 | `SUPPORT_DESK_ENABLED` | `apps/api/src/support/support.ts` | yes | Help requests with replies. Off until the owner approves how long they are kept. |
 | `LIVE_RETURN_WINDOW_HOURS` | `apps/api/src/cod/live-return-config.ts` | yes | Hours after delivery in which a customer may ask to return products of a real order (1–720). Owner decision, no default: unset keeps returns to support only. |
 | `LIVE_COD_COMMISSION_DUE_DAYS` | `apps/api/src/cod/commission-due.ts` | yes | Days a Rider has to pay commission (1–60). Owner decision D4, no default: unset means nothing is ever overdue. When set, a Rider with older unpaid commission gets no new offers. |
+| `ANYTHING_ORDERS_REGIONS` | `apps/api/src/anything/anything-config.ts` | yes | Comma-separated region IDs where "اطلب أي حاجة" (order anything) is open. Empty (default): closed everywhere, every route answers 503 and the app keeps the shop list. Each region must also be in `LIVE_COD_REGIONS`, or startup refuses. Owner decision D19. |
+| `ANYTHING_MAX_GOODS_PIASTERS` | `apps/api/src/anything/anything-config.ts` | yes | The most a Rider may spend on one order-anything request (100–100000000 piasters). Owner decision D19, no default; required while `ANYTHING_ORDERS_REGIONS` is set. |
+| `ANYTHING_UNPINNED_ROUTE_METERS` | `apps/api/src/anything/anything-config.ts` | yes | Distance priced when the customer names no shop on the map (100–50000 m). Owner decision D19, no default: unset means the customer must pin the shop. |
 | `PUSH_PROVIDER` | `apps/api/src/notifications/push-config.ts` | yes | Push for real-order notices (D9): unset or `disabled` sends nothing; `fcm` uses Firebase Cloud Messaging; `fake` is for tests only. |
 | `FCM_PROJECT_ID` | `apps/api/src/notifications/push-config.ts` | when `PUSH_PROVIDER=fcm` | The Firebase project id. |
 | `FCM_CREDENTIALS_FILE` | `apps/api/src/notifications/push-config.ts` | when `PUSH_PROVIDER=fcm` | Path of the service-account key file on the server (a secret file, never in Git or env text). |
 | `FCM_TEST_ORIGIN` | `apps/api/src/notifications/push-config.ts` | test only | Local stand-in for FCM in tests; refused outside `NODE_ENV=test`. |
 | `TAYARAK_VERSION` | `apps/api/src/management/service-health.ts`, `deploy/compose.prod.yml` | no | The image tag of the deployment; shown on `/health`. |
 | `LIVE_CHAT_ENABLED` | `apps/api/src/chat/chat.ts` | yes | `true` opens order chat on real orders (customer ↔ Rider, customer ↔ shop). Off until the owner decides chat retention (D7, `RETENTION_CHAT_DAYS`). |
+| `CHAT_STAFF_INBOX_ENABLED` | `apps/api/src/chat/chat.ts` | yes | `true` opens the portal's chat inbox: support and admins read every order chat of their regions (a super admin: all), pause one and write as Tayarak support. Every view is audited without message text. Off by default; the apps tell users that staff may review chats. |
 | `TRUST_PROXY` | `apps/api/src/config.ts` | yes | Which proxies may name the caller through X-Forwarded-For; the sign-in limits count that address. loopback (default): a proxy on this machine. Otherwise a hop count 1-5, or exact proxy addresses or ranges, e.g. 172.30.0.2 or 172.30.0.0/24. true, * and catch-all ranges are refused at startup. |
 
 ## API scripts (run by an operator or in tests)

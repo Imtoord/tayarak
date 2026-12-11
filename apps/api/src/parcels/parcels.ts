@@ -16,7 +16,7 @@ import { RoadRouting, roadPlan, Stop } from '../logistics/routing';
 import { tariffPrice } from '../logistics/tariff-math';
 import { coordinate, integer, object, phone, text } from '../validation';
 import { requestOrigin } from '../request-context';
-import { assertParcelRegion, isParcelRegion, parcelCargoClass, parcelCodeTries, parcelSizes } from './parcel-config';
+import { assertParcelRegion, isParcelRegion, ParcelClaim, parcelCargoClass, parcelCodeTries, parcelPolicy, ParcelRefusal, parcelSizes, parcelWeightCap } from './parcel-config';
 
 /**
  * Parcel delivery (docs/production/PARCELS.md): a customer sends a package from a pickup address to a recipient.
@@ -27,9 +27,31 @@ import { assertParcelRegion, isParcelRegion, parcelCargoClass, parcelCodeTries, 
  * row when the job ends, exactly as for a store order. No goods principal, no shop and no refund exist here.
  *
  * Steps: placed (dispatch looks for a Rider) → picked up → delivered with the four-digit code the sender shared with
- * the recipient. If nobody takes the parcel, the Rider brings it back to the sender, who gives the same code.
- * Before pickup the sender may cancel freely; after pickup a cancellation is a support request (as FIN-01).
+ * the recipient. If nobody takes the parcel, the Rider brings it back to the sender, who gives the same code and pays
+ * for the trip back. Before pickup the sender may cancel freely, and the Rider may refuse a parcel that breaks the
+ * sending rules; after pickup a cancellation is a support request (as FIN-01).
  */
+
+/** The sending rules as the apps show them (parcel-config.ts, owner decision D17). */
+const publicPolicy = {
+  version: parcelPolicy.version, maxValuePiasters: parcelPolicy.maxValuePiasters, maxWeightGrams: parcelPolicy.maxWeightGrams,
+  twoWheelMaxWeightGrams: parcelPolicy.twoWheelMaxWeightGrams, claimHours: parcelPolicy.claimHours, returnFee: parcelPolicy.returnFee,
+  prohibited: [...parcelPolicy.prohibited],
+};
+/** The trip back costs what the trip there cost (owner decision D17), and the platform takes the same commission on it. */
+const returnFeeOf = (o: { deliveryFeePiasters: number }) => o.deliveryFeePiasters;
+const returnCommissionOf = (o: { commissionPiasters: number }) => o.commissionPiasters;
+/** Until when the sender may report a damaged, incomplete or missing parcel; null once that window has closed. */
+export const claimUntil = (p:{ deliveredAt: Date | null; returnedAt: Date | null }, now = Date.now()) => {
+  const finished = p.deliveredAt ?? p.returnedAt;
+  if (!finished) return null;
+  const until = new Date(finished.valueOf() + parcelPolicy.claimHours * 3600_000);
+  return until.valueOf() > now ? until : null;
+};
+const oneOf = <T extends string>(value: unknown, allowed: readonly T[], name: string): T => {
+  if (!allowed.includes(value as T)) throw new BadRequestException(`Invalid ${name}`);
+  return value as T;
+};
 
 type Tx = Prisma.TransactionClient;
 const staffRoles: UserRole[] = ['SUPPORT', 'ADMIN', 'SUPER_ADMIN'];
@@ -75,10 +97,11 @@ function senderView(o: ParcelRow) {
     dropoff: { text: o.destinationText, lat: Number(o.destinationLat), lng: Number(o.destinationLng) },
     recipient: { name: p.recipientName, phone: p.recipientPhone },
     description: p.description, size: p.size, vehicleType: o.chosenVehicleType, routeMeters: o.routeMeters, deliveryBy: o.deliveryBy,
-    currency: 'EGP', deliveryFeePiasters: o.deliveryFeePiasters, feePayer: p.feePayer, feeCollected, paymentMethod: 'CASH_ON_DELIVERY' as const,
+    currency: 'EGP', deliveryFeePiasters: o.deliveryFeePiasters, returnFeePiasters: returnFeeOf(o), feePayer: p.feePayer, feeCollected, paymentMethod: 'CASH_ON_DELIVERY' as const,
     handoverCode: ['DELIVERED', 'RETURNED', 'CANCELLED'].includes(stage) ? null : p.handoverCode, codeLocked: !!p.codeLockedAt,
     riderName: o.dispatchAssignment?.active ? o.dispatchAssignment.route.rider.user.displayName : null,
     pickedUpAt: p.pickedUpAt, deliveredAt: p.deliveredAt, returnStartedAt: p.returnStartedAt, returnReason: p.returnReason, returnedAt: p.returnedAt,
+    refusedReason: p.refusedReason, policyVersion: p.policyVersion, claimUntil: claimUntil(p),
     canCancel: ['AWAITING_RIDER', 'RIDER_ASSIGNED'].includes(stage),
     chatAvailable: liveChatEnabled() && ['RIDER_ASSIGNED', 'PICKED_UP', 'RETURNING'].includes(stage),
   };
@@ -104,7 +127,7 @@ export class ParcelService {
     const out = [];
     for (const p of policies) {
       const tariff = await this.db.pricingRule.findFirst({ where: { regionId, vehicleType: p.vehicleType, effectiveFrom: { lte: now }, OR: [{ effectiveUntil: null }, { effectiveUntil: { gt: now } }] }, orderBy: { version: 'desc' }, select: { id: true } });
-      if (tariff) out.push({ vehicleType: p.vehicleType, sizes: (Object.keys(parcelSizes) as ParcelSize[]).filter(s => parcelSizes[s].weightGrams <= p.maxWeightGrams && parcelSizes[s].volumeCm3 <= p.maxVolumeCm3) });
+      if (tariff) out.push({ vehicleType: p.vehicleType, sizes: (Object.keys(parcelSizes) as ParcelSize[]).filter(s => parcelSizes[s].weightGrams <= Math.min(p.maxWeightGrams, parcelWeightCap(p.vehicleType)) && parcelSizes[s].volumeCm3 <= p.maxVolumeCm3) });
     }
     return out.filter(v => v.sizes.length);
   }
@@ -115,13 +138,13 @@ export class ParcelService {
   async availability(user: Principal, query: unknown) {
     await currentCustomer(this.db, user);
     const regionId = text(object(query ?? {}, ['regionId']).regionId, 'regionId', 64);
-    const closed = { regionId, available: false, paused: false, vehicles: [], sizes: parcelSizes };
+    const closed = { regionId, available: false, paused: false, vehicles: [], sizes: parcelSizes, policy: publicPolicy };
     if (!isParcelRegion(regionId)) return closed;
     try { assertParcelRegion(regionId); } catch { return closed; }
     const region = await this.db.region.findUnique({ where: { id: regionId }, select: { isActive: true, livePausedAt: true } });
     if (!region?.isActive) return closed;
     const vehicles = await this.vehicles(regionId);
-    return { regionId, available: vehicles.length > 0 && !region.livePausedAt, paused: !!region.livePausedAt, vehicles, sizes: parcelSizes };
+    return { regionId, available: vehicles.length > 0 && !region.livePausedAt, paused: !!region.livePausedAt, vehicles, sizes: parcelSizes, policy: publicPolicy };
   }
 
   async quote(user: Principal, key: unknown, body: unknown) {
@@ -144,7 +167,7 @@ export class ParcelService {
     if (!policy || !tariff) throw new ServiceUnavailableException('Vehicle policy and approved tariff required');
     if (!policy.cargoClasses.includes(parcelCargoClass)) throw new ConflictException('This vehicle does not carry parcels here');
     const { weightGrams, volumeCm3 } = parcelSizes[size];
-    if (weightGrams > policy.maxWeightGrams || volumeCm3 > policy.maxVolumeCm3) throw new ConflictException('This parcel is too big for this vehicle');
+    if (weightGrams > Math.min(policy.maxWeightGrams, parcelWeightCap(kind)) || volumeCm3 > policy.maxVolumeCm3) throw new ConflictException('This parcel is too big for this vehicle');
     const deadline = now + policy.maxDeliverySeconds * 1000;
     const stops: Stop[] = [
       { key: 'pickup', orderId: 'quote', kind: 'PICKUP', lat: pickup.lat, lng: pickup.lng, weightGrams, volumeCm3, readyAt: now, deadline },
@@ -153,7 +176,8 @@ export class ParcelService {
     const plan = await roadPlan(this.routing, stops, kind, policy, now);
     if (plan.road.isMock) throw new ServiceUnavailableException('Real road routing is required to price a parcel');
     const { fee, commission } = tariffPrice(tariff, plan.meters, 1);
-    if (fee > rules.maxOrderPiasters) throw new ConflictException('This delivery is above the cash-on-delivery limit');
+    // A failed delivery doubles the cash the Rider takes (the trip back), and that too stays within the limit.
+    if (fee + returnFeeOf({ deliveryFeePiasters: fee }) > rules.maxOrderPiasters) throw new ConflictException('This delivery is above the cash-on-delivery limit');
     const fingerprint = createHash('sha256').update(JSON.stringify({ customer: user.id, regionId, kind, size, pickup, destination })).digest('hex');
     const expiresAt = new Date(now + Math.min(policy.quoteTtlSeconds, policy.routeMaxAgeSeconds) * 1000);
     return this.mutations.run(user, key, 'parcel:quote', body, async tx => {
@@ -165,14 +189,16 @@ export class ParcelService {
         snapshot: JSON.parse(JSON.stringify({ kind: 'PARCEL', pickup, destination, size, weightGrams, volumeCm3, cargoClass: parcelCargoClass, plan, consentAt: now, deliveryBy: deadline, tariff })),
         provider: plan.road.provider, profile: plan.road.profile, isMock: plan.road.isMock, expiresAt } });
       await tx.auditLog.create({ data: { ...requestOrigin(), actorId: user.id, action: 'PARCEL_QUOTE_CREATED', entityKind: 'DeliveryQuote', entityId: quote.id, detailJson: { vehicleType: kind, size, provider: quote.provider } } });
-      return { id: quote.id, expiresAt, regionId, vehicleType: kind, size, currency: 'EGP', deliveryFeePiasters: fee, routeMeters: plan.meters, routeSeconds: plan.seconds, paymentMethod: 'CASH_ON_DELIVERY' };
+      return { id: quote.id, expiresAt, regionId, vehicleType: kind, size, currency: 'EGP', deliveryFeePiasters: fee, returnFeePiasters: returnFeeOf({ deliveryFeePiasters: fee }), routeMeters: plan.meters, routeSeconds: plan.seconds, paymentMethod: 'CASH_ON_DELIVERY' };
     }, { ownRows: true });
   }
 
   async create(user: Principal, key: unknown, body: unknown) {
     await currentCustomer(this.db, user);
-    const input = object(body, ['quoteId', 'recipientName', 'recipientPhone', 'description', 'feePayer', 'noProhibitedItems', 'pickupNote']);
+    const input = object(body, ['quoteId', 'recipientName', 'recipientPhone', 'description', 'feePayer', 'noProhibitedItems', 'pickupNote', 'policyVersion']);
     if (input.noProhibitedItems !== true) throw new ConflictException('Confirm the parcel holds no prohibited item');
+    // The sender accepts the rules the app showed; if they changed since, the app must show the new ones first.
+    if (input.policyVersion !== parcelPolicy.version) throw new ConflictException('The sending rules changed; read them again');
     if (typeof input.quoteId !== 'string' || !/^[a-z0-9]{20,40}$/.test(input.quoteId)) throw new BadRequestException('Invalid quoteId');
     const quoteId = input.quoteId, recipientName = text(input.recipientName, 'recipientName', 80), recipientPhone = phone(input.recipientPhone);
     const description = text(input.description, 'description', 200), feePayer = payerOf(input.feePayer), pickupNote = optional(input.pickupNote, 'pickupNote', 300);
@@ -199,12 +225,12 @@ export class ParcelService {
         quoteId: q.id, deliveryBy: new Date(snap.deliveryBy), locationConsentAt: new Date(snap.consentAt), chosenVehicleType: q.vehicleType, routeMeters: q.routeMeters,
         pricingRuleVersion: q.tariffVersion, deliveryFeePiasters: q.feePiasters, commissionBpsSnapshot: q.commissionBps, commissionPiasters: q.commissionPiasters,
         parcel: { create: { pickupText: snap.pickup.text, pickupLat: snap.pickup.lat, pickupLng: snap.pickup.lng, pickupNote, recipientName, recipientPhone, description,
-          size: snap.size, weightGrams: snap.weightGrams, volumeCm3: snap.volumeCm3, cargoClass: snap.cargoClass, feePayer, declaredAt: new Date(), handoverCode: String(randomInt(0, 10_000)).padStart(4, '0') } },
+          size: snap.size, weightGrams: snap.weightGrams, volumeCm3: snap.volumeCm3, cargoClass: snap.cargoClass, feePayer, declaredAt: new Date(), policyVersion: parcelPolicy.version, handoverCode: String(randomInt(0, 10_000)).padStart(4, '0') } },
       }, select: { id: true } });
       const job = await tx.dispatchJob.create({ data: { orderId: order.id, regionId: q.regionId, reason: 'Parcel queued for dispatch' } });
       await tx.dispatchEvent.create({ data: { jobId: job.id, actorId: user.id, action: 'ORDER_QUEUED', detail: { orderId: order.id, kind: 'PARCEL' } } });
       await emitOrderNotice(tx, order.id, 'ORDER_CREATED', `created:${order.id}`);
-      await tx.auditLog.create({ data: { ...requestOrigin(), actorId: user.id, action: 'PARCEL_CREATED', entityKind: 'Order', entityId: order.id, detailJson: { quoteId: q.id, size: snap.size, feePayer, deliveryFeePiasters: q.feePiasters } } });
+      await tx.auditLog.create({ data: { ...requestOrigin(), actorId: user.id, action: 'PARCEL_CREATED', entityKind: 'Order', entityId: order.id, detailJson: { quoteId: q.id, size: snap.size, feePayer, deliveryFeePiasters: q.feePiasters, policyVersion: parcelPolicy.version } } });
       return senderView(await tx.order.findUniqueOrThrow({ where: { id: order.id }, select: parcelSelect }));
     });
     await currentCustomer(this.db, user);
@@ -318,6 +344,7 @@ export class ParcelService {
         description: p.description, size: p.size, feePayer: p.feePayer, deliveryFeePiasters: o.deliveryFeePiasters, feeCollected,
         collectAtPickupPiasters: p.feePayer === 'SENDER' && !feeCollected ? o.deliveryFeePiasters : 0,
         collectAtDropoffPiasters: p.feePayer === 'RECIPIENT' && !feeCollected && !p.returnStartedAt ? o.deliveryFeePiasters : 0,
+        collectAtReturnPiasters: stage === 'RETURNING' ? this.returnCash(o, feeCollected) : 0,
         earningsPiasters: o.deliveryFeePiasters - o.commissionPiasters, codeLocked: !!p.codeLockedAt, returnReason: p.returnReason, chatAvailable: liveChatEnabled() };
     });
   }
@@ -380,9 +407,19 @@ export class ParcelService {
     });
   }
 
-  /** The sender has the parcel back and gave the Rider the same code. The fee already paid stays paid (owner decision D17). */
+  /** Cash the sender hands over when the parcel comes back: the trip back, plus the trip there if the recipient was to pay it. */
+  private returnCash(o: { deliveryFeePiasters: number }, feeCollected: boolean) {
+    return returnFeeOf(o) + (feeCollected ? 0 : o.deliveryFeePiasters);
+  }
+
+  /**
+   * The sender has the parcel back, gave the Rider the same code and paid for the trip back (owner decision D17, as
+   * Uber charges the sender for a return). The order keeps one live fee row: when the sender already paid at pickup,
+   * that row is reversed and recorded again with both trips, so the ledger, the Rider's statement and the reports
+   * count each pound once. The commission on both trips accrues in one row.
+   */
   async returned(user: Principal, id: string, key: unknown, body: unknown) {
-    const input = object(body, ['code']);
+    const input = object(body, ['code', 'feePiasters']);
     const operation = `parcel:${id}:returned`;
     const replay = await this.mutations.replay(user, key, operation, body); if (replay) return replay;
     await this.checkCode(user, id, input.code, 'RETURNING');
@@ -390,13 +427,69 @@ export class ParcelService {
       const { rider, order, parcel } = await this.riderParcel(tx, user, id);
       if (parcelStage(order) !== 'RETURNING') throw new ConflictException('This parcel is not coming back');
       if (parcel.codeLockedAt || parcel.handoverCode !== input.code) throw new ConflictException('Code changed or locked; try again');
-      const feeTaken = order.cashLedgerEntries.some(e => e.kind === 'CUSTOMER_FEE_COLLECTION');
-      const commission = feeTaken ? await this.accrueCommission(tx, user, key, operation, rider.id, order) : null;
+      const earlier = await tx.cashLedgerEntry.findFirst({ where: { kind: 'CUSTOMER_FEE_COLLECTION', orderId: id, reversedBy: null } });
+      const cash = this.returnCash(order, !!earlier);
+      if (input.feePiasters === undefined || integer(input.feePiasters, 'feePiasters') !== cash) throw new ConflictException('Collect exactly the return fee shown from the sender');
+      const entries: string[] = [];
+      const total = order.deliveryFeePiasters + returnFeeOf(order);
+      if (earlier) {
+        entries.push((await tx.cashLedgerEntry.create({ data: { kind: 'REVERSAL', amountPiasters: earlier.amountPiasters, riderId: earlier.riderId, orderId: id, customerId: earlier.customerId, reversalOfId: earlier.id,
+          actorId: user.id, actorRole: user.role, note: 'Parcel came back: the fee paid at pickup is recorded again with the return fee', occurredAt: new Date(), idempotencyKey: ledgerKey(user, key, `${operation}:reversal`) } })).id);
+      }
+      entries.push((await tx.cashLedgerEntry.create({ data: { kind: 'CUSTOMER_FEE_COLLECTION', revision: await this.nextRevision(tx, 'CUSTOMER_FEE_COLLECTION', id), amountPiasters: total, riderId: rider.id, orderId: id, customerId: order.customerId,
+        actorId: user.id, actorRole: user.role, occurredAt: new Date(), idempotencyKey: ledgerKey(user, key, `${operation}:fee`),
+        note: earlier ? `Parcel fee ${order.deliveryFeePiasters} paid by the sender at pickup and return fee ${returnFeeOf(order)} paid by the sender at return`
+          : `Parcel fee ${order.deliveryFeePiasters} and return fee ${returnFeeOf(order)} paid by the sender at return (the recipient did not take it)` } })).id);
+      const commission = await this.accrueCommission(tx, user, key, operation, rider.id, { id, commissionPiasters: order.commissionPiasters + returnCommissionOf(order) });
+      if (commission) entries.push(commission);
       await tx.parcelDetail.update({ where: { orderId: id }, data: { returnedAt: new Date() } });
       await closeLiveOrder(tx, id, 'CANCELLED');
       await emitOrderNotice(tx, id, 'PARCEL_RETURNED', `parcel-returned:${id}`);
-      await tx.auditLog.create({ data: { ...requestOrigin(), actorId: user.id, action: 'PARCEL_RETURNED', entityKind: 'Order', entityId: id, detailJson: { commission, feeTaken } } });
-      return { orderId: id, stage: 'RETURNED' as ParcelStage, entries: commission ? [commission] : [] };
+      await tx.auditLog.create({ data: { ...requestOrigin(), actorId: user.id, action: 'PARCEL_RETURNED', entityKind: 'Order', entityId: id, detailJson: { entries, collectedPiasters: cash, totalFeePiasters: total } } });
+      return { orderId: id, stage: 'RETURNED' as ParcelStage, entries };
+    });
+  }
+
+  /**
+   * The Rider refuses the parcel at pickup because it breaks the sending rules (a prohibited item, not sealed, bigger
+   * than the size chosen) or the sender is not there. The parcel is cancelled at no cost and the sender sees why.
+   */
+  async refuse(user: Principal, id: string, key: unknown, body: unknown) {
+    const input = object(body, ['reason', 'note']);
+    const reason: ParcelRefusal = oneOf(input.reason, parcelPolicy.refusals, 'reason'), note = optional(input.note, 'note', 300);
+    return this.mutations.run(user, key, `parcel:${id}:refuse`, body, async tx => {
+      const { order } = await this.riderParcel(tx, user, id);
+      if (parcelStage(order) !== 'RIDER_ASSIGNED') throw new ConflictException('A parcel can be refused only before pickup');
+      await tx.parcelDetail.update({ where: { orderId: id }, data: { refusedReason: reason } });
+      await closeLiveOrder(tx, id, 'CANCELLED');
+      await emitOrderNotice(tx, id, 'ORDER_CANCELLATION', `parcel-refused:${id}`);
+      await tx.auditLog.create({ data: { ...requestOrigin(), actorId: user.id, action: 'PARCEL_REFUSED_AT_PICKUP', entityKind: 'Order', entityId: id, detailJson: { reason, note } } });
+      return { orderId: id, stage: 'CANCELLED' as ParcelStage, refusedReason: reason };
+    });
+  }
+
+  /**
+   * The sender reports a damaged, incomplete or missing parcel within the claim window after it was delivered or
+   * brought back. It opens (or adds to) one support case; support decides. Goods are not insured: what the platform
+   * gives back is at most the delivery fee (PARCELS.md, D17).
+   */
+  async claim(user: Principal, id: string, key: unknown, body: unknown) {
+    const input = object(body, ['problem', 'details']);
+    const problem: ParcelClaim = oneOf(input.problem, parcelPolicy.claims, 'problem'), details = text(input.details, 'details', 1000);
+    return this.mutations.run(user, key, `parcel:${id}:claim`, body, async tx => {
+      await currentCustomer(tx, user);
+      await tx.$queryRaw`SELECT id FROM "Order" WHERE id = ${id} FOR UPDATE`;
+      const order = await tx.order.findFirst({ where: { id, kind: 'PARCEL', customerId: user.id }, select: { regionId: true, parcel: { select: { deliveredAt: true, returnedAt: true } } } });
+      if (!order) throw new NotFoundException();
+      if (!order.parcel!.deliveredAt && !order.parcel!.returnedAt) throw new ConflictException('Report a problem once the parcel was delivered or brought back');
+      if (!claimUntil(order.parcel!)) throw new ConflictException(`Problems are reported within ${parcelPolicy.claimHours} hours`);
+      const now = new Date(), message = `Parcel claim (${problem}): ${details}`;
+      const open = await tx.supportTicket.findFirst({ where: { orderId: id, openedById: user.id, topic: 'ITEMS', status: { not: 'RESOLVED' } }, select: { id: true } });
+      const ticket = open
+        ? (await tx.supportMessage.create({ data: { ticketId: open.id, authorId: user.id, fromStaff: false, body: message } }), await tx.supportTicket.update({ where: { id: open.id }, data: { lastMessageAt: now, openerReadAt: now, status: 'OPEN', version: { increment: 1 } }, select: { id: true } }))
+        : await tx.supportTicket.create({ data: { regionId: order.regionId, openedById: user.id, orderId: id, topic: 'ITEMS', createdAt: now, lastMessageAt: now, openerReadAt: now, messages: { create: { authorId: user.id, fromStaff: false, body: message } } }, select: { id: true } });
+      await tx.auditLog.create({ data: { ...requestOrigin(), actorId: user.id, action: 'PARCEL_CLAIM_OPENED', entityKind: 'Order', entityId: id, detailJson: { problem, supportTicketId: ticket.id } } });
+      return { orderId: id, problem, supportTicketId: ticket.id };
     });
   }
 
@@ -408,9 +501,11 @@ export class ParcelService {
     const rows = await this.db.order.findMany({ where: { kind: 'PARCEL', regionId }, orderBy: { createdAt: 'desc' }, take: 100, select: { ...parcelSelect, customer: { select: { displayName: true } } } });
     return rows.map(o => {
       const p = o.parcel!;
-      return { id: o.id, stage: parcelStage(o), status: o.status, createdAt: o.createdAt, sender: o.customer.displayName, pickupText: p.pickupText, dropoffText: o.destinationText,
+      // What the ledger holds now (live rows only): a return adds the trip back to both the cash and the commission.
+      const live = (kind: string) => o.cashLedgerEntries.filter(e => e.kind === kind).reduce((s, e) => s + e.amountPiasters, 0);
+      return { collectedPiasters: live('CUSTOMER_FEE_COLLECTION'), commissionAccruedPiasters: live('RIDER_COMMISSION_ACCRUAL'), returnFeePiasters: returnFeeOf(o), id: o.id, stage: parcelStage(o), status: o.status, createdAt: o.createdAt, sender: o.customer.displayName, pickupText: p.pickupText, dropoffText: o.destinationText,
         size: p.size, feePayer: p.feePayer, deliveryFeePiasters: o.deliveryFeePiasters, commissionPiasters: o.commissionPiasters, feeCollected: o.cashLedgerEntries.some(e => e.kind === 'CUSTOMER_FEE_COLLECTION'),
-        riderName: o.dispatchAssignment?.active ? o.dispatchAssignment.route.rider.user.displayName : null, codeLocked: !!p.codeLockedAt, codeAttempts: p.codeAttempts, returnReason: p.returnReason };
+        riderName: o.dispatchAssignment?.active ? o.dispatchAssignment.route.rider.user.displayName : null, codeLocked: !!p.codeLockedAt, codeAttempts: p.codeAttempts, returnReason: p.returnReason, refusedReason: p.refusedReason };
     });
   }
 
@@ -443,6 +538,8 @@ class ParcelController {
   @Post('rider/:id/delivery') @Header('Cache-Control', 'no-store') deliver(@Req() r: AuthRequest, @Param('id') v: string, @Body() b: unknown) { return this.parcels.deliver(r.principal, id(v), key(r), b); }
   @Post('rider/:id/failed') @Header('Cache-Control', 'no-store') failed(@Req() r: AuthRequest, @Param('id') v: string, @Body() b: unknown) { return this.parcels.failed(r.principal, id(v), key(r), b); }
   @Post('rider/:id/returned') @Header('Cache-Control', 'no-store') returned(@Req() r: AuthRequest, @Param('id') v: string, @Body() b: unknown) { return this.parcels.returned(r.principal, id(v), key(r), b); }
+  @Post('rider/:id/refuse') @Header('Cache-Control', 'no-store') refuse(@Req() r: AuthRequest, @Param('id') v: string, @Body() b: unknown) { return this.parcels.refuse(r.principal, id(v), key(r), b); }
+  @Post(':id/claim') @Header('Cache-Control', 'no-store') claim(@Req() r: AuthRequest, @Param('id') v: string, @Body() b: unknown) { return this.parcels.claim(r.principal, id(v), key(r), b); }
   @Get('staff') @Header('Cache-Control', 'no-store') staff(@Req() r: AuthRequest, @Query() q: unknown) { return this.parcels.staffList(r.principal, q); }
   @Post(':id/unlock-code') @Header('Cache-Control', 'no-store') unlock(@Req() r: AuthRequest, @Param('id') v: string, @Body() b: unknown) { return this.parcels.unlockCode(r.principal, id(v), key(r), b); }
   @Get() @Header('Cache-Control', 'no-store') list(@Req() r: AuthRequest) { return this.parcels.list(r.principal); }

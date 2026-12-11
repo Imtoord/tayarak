@@ -26,6 +26,7 @@ part 'rider_performance.dart';
 part 'scheduled.dart';
 part 'referrals.dart';
 part 'devices.dart';
+part 'anything.dart';
 part 'parcels.dart';
 
 typedef Json = Map<String, dynamic>;
@@ -1271,6 +1272,10 @@ class TayarakApi {
       body: {'sequence': sequence},
     );
   }
+
+  /// This person's order conversations with unread counts (`GET /api/chats`).
+  Future<Json> myChats({String? orderId}) async =>
+      jsonObject(await _request('GET', 'chats', query: {'orderId': ?orderId}));
 
   Future<Json> notifications({String? before}) async => jsonObject(
     await _request('GET', 'notifications', query: {'before': ?before}),

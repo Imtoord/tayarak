@@ -152,6 +152,16 @@ class _RiderLiveScreenState extends State<RiderLiveScreen> with _LiveWork {
             // The lines to pick up, after any missing item or replacement (F10.9).
             if (s.lines.isNotEmpty) OrderLinesList(lines: s.lines),
             Text(tr('قيمة البضاعة {amount}', {'amount': egp(s.goodsPiasters)})),
+            // Rider ↔ shop: where the order is, what is missing, how long.
+            if (order.chatAvailable &&
+                !['CANCELLED', 'RETURNED'].contains(s.status))
+              _chatLink(
+                context,
+                widget.api,
+                orderId: order.id,
+                channel: 'rs-${s.id}',
+                title: tr('كلّم المحل'),
+              ),
             if (paid == null && s.status == 'READY' && !cancelling)
               FilledButton(
                 onPressed: busy

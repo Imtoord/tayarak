@@ -1,0 +1,386 @@
+import 'dart:convert';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:material_ui/material_ui.dart';
+import 'package:tayarak_api/tayarak_api.dart';
+import 'package:tayarak_api/ui.dart';
+import 'package:tayarak_customer/customer_anything.dart';
+import 'package:tayarak_customer/main.dart';
+
+import 'connected_test.dart' show logged, response;
+
+/// A synthetic order-anything request as the service sends it.
+Map<String, dynamic> anythingJson({
+  String status = 'QUOTED',
+  int version = 0,
+  Map<String, dynamic> extra = const {},
+}) => {
+  'id': 'any-1',
+  'code': 'ABC123',
+  'status': status,
+  'version': version,
+  'regionId': 'r1',
+  'items': [
+    {'text': 'عيش بلدي', 'qty': 10, 'unavailable': false},
+    {
+      'text': 'جبنة رومي ربع كيلو من النوع القديم',
+      'qty': 1,
+      'unavailable': status == 'PURCHASED',
+    },
+  ],
+  'storeName': 'بقالة الحاج',
+  'storeLat': 30.05,
+  'storeLng': 31.33,
+  'notes': null,
+  'destinationText': 'البيت • شارع ١٢',
+  'destinationLat': 30.06,
+  'destinationLng': 31.34,
+  'vehicleType': 'MOTORCYCLE',
+  'routeMeters': 960,
+  'feePiasters': 1100,
+  'maxGoodsPiasters': 20000,
+  'maxToPayPiasters': 21100,
+  'requestedGoodsPiasters': null,
+  'requestedNote': null,
+  'receiptPiasters': null,
+  'hasReceiptImage': false,
+  'toPayPiasters': null,
+  'quoteExpiresAt': DateTime.now()
+      .add(const Duration(minutes: 5))
+      .toUtc()
+      .toIso8601String(),
+  'createdAt': '2026-12-10T10:00:00.000Z',
+  'cancelReason': null,
+  'cancelledBy': null,
+  'receiptAnswer': null,
+  'rider': null,
+  'canCancel': ['QUOTED', 'OPEN', 'ACCEPTED'].contains(status),
+  'needsSupportToCancel': status == 'PURCHASED',
+  'canAnswerBudget': false,
+  'canAnswerReceipt': status == 'DELIVERED',
+  ...extra,
+};
+
+final _status = {
+  'regionId': 'r1',
+  'available': true,
+  'paused': false,
+  'maxGoodsPiasters': 200000,
+  'pinRequired': false,
+  'vehicles': [
+    {'vehicleType': 'MOTORCYCLE', 'maxGoodsPiasters': 200000},
+    {'vehicleType': 'CAR', 'maxGoodsPiasters': 200000},
+  ],
+};
+
+Future<http.Response> common(
+  http.Request request, {
+  Map<String, dynamic>? status,
+}) async {
+  final path = request.url.path;
+  if (path.endsWith('/regions')) {
+    return response([
+      {'id': 'r1', 'name': 'منطقة تجريبية'},
+    ]);
+  }
+  if (path.endsWith('/cart')) {
+    return response({
+      'id': 'c1',
+      'regionId': 'r1',
+      'version': 1,
+      'items': [],
+      'productsTotalPiasters': 0,
+    });
+  }
+  if (path.endsWith('/customer/addresses')) {
+    return response({
+      'items': [
+        {
+          'id': 'a1',
+          'label': 'البيت',
+          'details': 'شارع ١٢، عمارة ٣',
+          'latitude': 30.06,
+          'longitude': 31.34,
+          'version': 0,
+        },
+      ],
+    });
+  }
+  if (path.endsWith('/anything/regions/r1/status')) {
+    return response(status ?? _status);
+  }
+  return response({'items': [], 'nextBefore': null});
+}
+
+Widget host(Widget child) => MaterialApp(
+  theme: tayarakTheme(),
+  locale: const Locale('ar'),
+  supportedLocales: const [Locale('ar')],
+  localizationsDelegates: GlobalMaterialLocalizations.delegates,
+  home: child,
+);
+
+void main() {
+  testWidgets('a signed-out customer is asked to sign in from the home tile', (
+    t,
+  ) async {
+    t.view.physicalSize = const Size(400, 900);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    await t.pumpWidget(const TayarakCustomer());
+    await t.pumpAndSettle();
+    final tile = find.text('اطلب أي حاجة').first;
+    await t.scrollUntilVisible(
+      tile,
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    // The navigation bar floats over the bottom of the page.
+    await t.drag(find.byType(Scrollable).first, const Offset(0, -200));
+    await t.pumpAndSettle();
+    await t.tap(tile);
+    await t.pumpAndSettle();
+    expect(
+      find.text('سجّل دخولك علشان تطلب أي حاجة من أي محل في منطقتك.'),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('where the service is closed it offers the shop list instead', (
+    t,
+  ) async {
+    var shops = 0;
+    final api = await logged((r) => common(r, status: {'available': false}));
+    await t.pumpWidget(
+      host(AnythingRequestScreen(api: api, onShops: () => shops++)),
+    );
+    await t.pumpAndSettle();
+    expect(find.text('«اطلب أي حاجة» لسه مش متاحة في منطقتك'), findsOneWidget);
+    await t.tap(find.text('تصفّح المحلات'));
+    await t.pumpAndSettle();
+    expect(shops, 1);
+  });
+
+  testWidgets(
+    'writes a list, prices it, and confirms only after the no-forbidden-goods check',
+    (t) async {
+      t.view.physicalSize = const Size(420, 1400);
+      t.view.devicePixelRatio = 1;
+      addTearDown(t.view.reset);
+      final sent = <http.Request>[];
+      String? popped;
+      final api = await logged((r) async {
+        if (r.method == 'POST') sent.add(r);
+        if (r.url.path.endsWith('/anything/quotes')) {
+          return response(anythingJson(), 201);
+        }
+        if (r.url.path.endsWith('/anything/orders/any-1/confirm')) {
+          return response(anythingJson(status: 'OPEN', version: 1), 201);
+        }
+        return common(r);
+      });
+      await t.pumpWidget(
+        host(
+          Builder(
+            builder: (context) => Scaffold(
+              body: Center(
+                child: FilledButton(
+                  onPressed: () async => popped = await Navigator.push<String>(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => AnythingRequestScreen(api: api),
+                    ),
+                  ),
+                  child: const Text('open'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await t.tap(find.text('open'));
+      await t.pumpAndSettle();
+
+      // Step 1: nothing written yet, so "next" waits.
+      expect(
+        find.text('خطوة 1 من 3: محتاج إيه؟'),
+        findsNothing,
+        reason: 'the label is for screen readers',
+      );
+      final next = find.widgetWithText(FilledButton, 'التالي');
+      expect(t.widget<FilledButton>(next).onPressed, isNull);
+      await t.enterText(find.byType(TextField).first, 'عيش بلدي');
+      await t.tap(find.byTooltip('زوّد العدد'));
+      await t.tap(find.text('لبن'));
+      await t.pump();
+      expect(t.widget<FilledButton>(next).onPressed, isNotNull);
+      await t.tap(next);
+      await t.pumpAndSettle();
+
+      // Step 2: the saved address and the first vehicle are chosen; pick a limit.
+      expect(find.text('البيت'), findsOneWidget);
+      await t.tap(find.text(egp(50000)));
+      await t.tap(find.widgetWithText(FilledButton, 'احسب سعر التوصيل'));
+      await t.pumpAndSettle();
+      final quote = sent.single;
+      expect(quote.headers['Idempotency-Key'], isNotEmpty);
+      final body = jsonDecode(quote.body) as Map;
+      expect(body['items'], [
+        {'text': 'عيش بلدي', 'qty': 2},
+        {'text': 'لبن', 'qty': 1},
+      ]);
+      expect(body['maxGoodsPiasters'], 50000);
+      expect(body['vehicleType'], 'MOTORCYCLE');
+      expect(body['destinationLat'], 30.06);
+      expect(
+        body.containsKey('storeLat'),
+        isFalse,
+        reason: 'any nearby shop: no pin',
+      );
+
+      // Step 3: the fixed fee and the most the customer can pay; confirm waits for the check.
+      expect(find.text(egp(1100)), findsOneWidget);
+      expect(find.text(egp(21100)), findsOneWidget);
+      final confirm = find.widgetWithText(FilledButton, 'أكّد الطلب');
+      expect(t.widget<FilledButton>(confirm).onPressed, isNull);
+      await t.tap(find.byType(Checkbox));
+      await t.pump();
+      await t.tap(confirm);
+      await t.pumpAndSettle();
+      expect(jsonDecode(sent.last.body), {
+        'expectedVersion': 0,
+        'restrictedConsent': true,
+      });
+      expect(popped, 'any-1');
+    },
+  );
+
+  testWidgets('a forbidden request says why, in plain words', (t) async {
+    t.view.physicalSize = const Size(420, 1400);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    final api = await logged((r) async {
+      if (r.url.path.endsWith('/anything/quotes')) {
+        return response({'statusCode': 422, 'message': 'x'}, 422);
+      }
+      return common(r);
+    });
+    await t.pumpWidget(host(AnythingRequestScreen(api: api)));
+    await t.pumpAndSettle();
+    await t.enterText(find.byType(TextField).first, 'علبة سجاير');
+    await t.pump();
+    await t.tap(find.widgetWithText(FilledButton, 'التالي'));
+    await t.pumpAndSettle();
+    await t.tap(find.widgetWithText(FilledButton, 'احسب سعر التوصيل'));
+    await t.pumpAndSettle();
+    expect(find.text(anythingForbiddenMessage), findsOneWidget);
+  });
+
+  testWidgets('the customer answers a request to spend more, once', (t) async {
+    t.view.physicalSize = const Size(420, 1400);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    final sent = <Map>[];
+    var answered = false;
+    final asking = anythingJson(
+      status: 'ACCEPTED',
+      version: 3,
+      extra: {
+        'rider': {'name': 'أحمد', 'vehicleType': 'MOTORCYCLE'},
+        'requestedGoodsPiasters': 25000,
+        'requestedNote': 'الجبنة غليت',
+        'canAnswerBudget': true,
+      },
+    );
+    final api = await logged((r) async {
+      if (r.url.path.endsWith('/anything/orders/any-1/budget')) {
+        sent.add(jsonDecode(r.body) as Map);
+        answered = true;
+        return response(
+          anythingJson(
+            status: 'ACCEPTED',
+            version: 4,
+            extra: {'maxGoodsPiasters': 25000, 'maxToPayPiasters': 26100},
+          ),
+          201,
+        );
+      }
+      if (r.url.path.endsWith('/anything/orders/any-1')) {
+        return response(
+          answered
+              ? anythingJson(
+                  status: 'ACCEPTED',
+                  version: 4,
+                  extra: {'maxGoodsPiasters': 25000},
+                )
+              : asking,
+        );
+      }
+      return common(r);
+    });
+    await t.pumpWidget(host(AnythingOrderScreen(api: api, id: 'any-1')));
+    await t.pumpAndSettle();
+    expect(find.textContaining('الجبنة غليت'), findsOneWidget);
+    await t.tap(find.text('موافق'));
+    await t.pumpAndSettle();
+    expect(sent, [
+      {'approve': true},
+    ]);
+    expect(find.text('موافق'), findsNothing);
+    expect(find.text('لحد ${egp(25000)}'), findsOneWidget);
+  });
+
+  testWidgets(
+    'after the purchase the receipt shows, and cancelling goes to support',
+    (t) async {
+      t.view.physicalSize = const Size(420, 1600);
+      t.view.devicePixelRatio = 1;
+      addTearDown(t.view.reset);
+      final bought = anythingJson(
+        status: 'PURCHASED',
+        version: 5,
+        extra: {
+          'rider': {'name': 'أحمد', 'vehicleType': 'MOTORCYCLE'},
+          'receiptPiasters': 23450,
+          'toPayPiasters': 24550,
+          'hasReceiptImage': true,
+        },
+      );
+      final cancels = <Map>[];
+      final api = await logged((r) async {
+        if (r.url.path.endsWith('/anything/orders/any-1/cancel')) {
+          cancels.add(jsonDecode(r.body) as Map);
+          return response({
+            'id': 'any-1',
+            'status': 'PURCHASED',
+            'needsSupport': true,
+          }, 201);
+        }
+        if (r.url.path.endsWith('/anything/orders/any-1')) {
+          return response(bought);
+        }
+        return common(r);
+      });
+      await t.pumpWidget(host(AnythingOrderScreen(api: api, id: 'any-1')));
+      await t.pumpAndSettle();
+      expect(find.text('هتدفع كاش'), findsOneWidget);
+      expect(find.text(egp(24550)), findsOneWidget);
+      expect(find.text('شوف صورة الفاتورة'), findsOneWidget);
+      expect(find.text('المندوب ملقاهاش'), findsOneWidget);
+      expect(find.text('إلغاء الطلب'), findsNothing);
+      await t.tap(find.text('اطلب إلغاء من خدمة العملاء'));
+      await t.pumpAndSettle();
+      await t.enterText(find.byType(TextField).last, 'اتأخر');
+      await t.tap(find.text('إرسال'));
+      await t.pumpAndSettle();
+      expect(cancels, [
+        {'reason': 'اتأخر'},
+      ]);
+      expect(
+        find.text('بعتنا طلبك لخدمة العملاء، وهيتواصلوا معاك.'),
+        findsOneWidget,
+      );
+    },
+  );
+}

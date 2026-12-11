@@ -17,7 +17,7 @@ Engineers must not fill these in. D1–D10 come from PRODUCTION_ROADMAP.md, and 
 | D4 | Return window after delivery and who refunds a returned product; when commission falls due (overdue Riders get no new offers); delivery fees and commission per vehicle; order cash limit; open orders per customer; shop answer time; accounting week; lost-goods and unpaid-commission rules | Owner + accountant | Real orders | `/pricing`, `LIVE_COD_*`, LIVE_COD.md, `LIVE_RETURN_WINDOW_HOURS`, `LIVE_COD_COMMISSION_DUE_DAYS` |
 | D5 | Pilot customer onboarding: SMS provider, or staff-made accounts | Owner | Self sign-up by SMS | `SMS_*`, `CUSTOMER_STAFF_ONBOARDING` |
 | D6 | ~~Final Android application IDs~~ (made, see below), who holds the upload key, Play account type | Owner | Signed release builds | ANDROID_RELEASE.md, `key.properties` (never in Git) |
-| D7 | Retention periods (GPS, chat, support, receipts, challenges, logs) and account-deletion rules | Owner + counsel | Purging (each unset period deletes nothing); real-order chat (`LIVE_CHAT_ENABLED`) and the support desk (`SUPPORT_DESK_ENABLED`) stay off until chat and support retention is set | `RETENTION_*`, PRIVACY.md |
+| D7 | Retention periods (GPS, chat, support, receipts, challenges, logs) and account-deletion rules | Owner + counsel | Purging (each unset period deletes nothing); real-order chat (`LIVE_CHAT_ENABLED`), the staff chat inbox (`CHAT_STAFF_INBOX_ENABLED`) and the support desk (`SUPPORT_DESK_ENABLED`) stay off until chat and support retention is set | `RETENTION_*`, PRIVACY.md |
 | D8 | Data-protection licence, transfer permits, terms and privacy texts | Counsel | Public launch | `/privacy`, `/terms` |
 | D9 | ~~Push notifications (FCM) now or after the pilot~~ (made, see below) | Owner | — | `PUSH_PROVIDER`, `FCM_PROJECT_ID`, `FCM_CREDENTIALS_FILE`, PUSH.md |
 | D10 | Customer password minimum (now 15 characters) | Owner | — (the current value stays) | identity |
@@ -27,7 +27,7 @@ Engineers must not fill these in. D1–D10 come from PRODUCTION_ROADMAP.md, and 
 | D14 | Product substitutions: may a replacement cost more than the original, and up to how much without asking the customer again | Owner | Price-changing substitutions | to be added with the substitutions slice |
 | D15 | Scheduled orders: slot length, how far ahead, capacity per slot, whether stock is held until the slot | Owner | Scheduled orders | to be added with the scheduled-orders slice |
 | D16 | Electronic tax invoicing (ETA) integration, if required for the business | Owner + accountant | Anything called an "invoice". The portal shows receipts only. | — |
-| D17 | Parcel delivery: prohibited items, parcel pricing, maximum weight and value, liability for a lost or damaged parcel, whether a return to the sender costs extra | Owner + counsel | Parcels (`PARCEL_REGIONS` empty). Engineering's working values are in PARCELS.md and are not approved | `PARCEL_REGIONS`, PARCELS.md |
+| D17 | Parcel delivery: prohibited items, parcel pricing, maximum weight and value, liability for a lost or damaged parcel, whether a return to the sender costs extra | Owner + counsel | **Decided 2026-12-11:** follow Uber, DiDi and inDrive (comparison and sources in PARCELS.md). Parcels stay off until the owner names a region in `PARCEL_REGIONS`; counsel reads the liability wording before launch | `parcelPolicy` in parcel-config.ts, `PARCEL_REGIONS`, PARCELS.md |
 | D18 | Personal rides (مشوار شخصي): the licence passenger transport needs (Law 87 of 2018) and insurance; which vehicles may carry a passenger; fare and commission per vehicle; cancellation fee, if any | Owner + counsel | Turning rides on anywhere (`LIVE_RIDE_REGIONS` empty) | `LIVE_RIDE_REGIONS`, ride tariffs in the portal, PERSONAL_RIDE.md |
 
 ## Made
@@ -56,7 +56,7 @@ These are recommendations only. Nothing here is decided until the owner writes i
 | D4 | Week from Saturday; commission due 3 days after the weekly statement (`LIVE_COD_COMMISSION_DUE_DAYS=3`); returns within 48 hours of delivery (`LIVE_RETURN_WINDOW_HOURS=48`) with the shop refunding the goods principal and the delivery fee kept unless the Rider was at fault. Amounts with the accountant. |
 | D5 | Staff-made customer accounts for the pilot (`CUSTOMER_STAFF_ONBOARDING=true`); an Egyptian SMS provider before a public launch. |
 | D6 | `com.tayarak.customer` and `com.tayarak.rider`; a company Play account; the upload key kept only by the owner. |
-| D7 | Rider position 30 days, chat 90 days, support one year, receipts 90 days, codes 30 days; then `LIVE_CHAT_ENABLED` and `SUPPORT_DESK_ENABLED` can be turned on. Counsel to confirm. |
+| D7 | Rider position 30 days, chat 90 days, support one year, receipts 90 days, codes 30 days; then `LIVE_CHAT_ENABLED`, `CHAT_STAFF_INBOX_ENABLED` and `SUPPORT_DESK_ENABLED` can be turned on. Counsel to confirm, including the line "support may review chats". |
 | D8 | Counsel completes the drafts at `/privacy` and `/terms`, the Rider and shop agreements and the return policy. |
 | D9 | FCM now: real orders otherwise depend on the app being open. |
 | D10 | 8 characters for customers, with the new easy-password checks. |

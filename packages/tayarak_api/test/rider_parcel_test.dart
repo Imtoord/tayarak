@@ -62,6 +62,7 @@ Json parcel([Json change = const {}]) => {
   'feeCollected': false,
   'collectAtPickupPiasters': 2500,
   'collectAtDropoffPiasters': 0,
+  'collectAtReturnPiasters': 0,
   'earningsPiasters': 2000,
   'codeLocked': false,
   'returnReason': null,
@@ -264,7 +265,11 @@ void main() {
               : [
                   parcel({
                     'stage': stage,
+                    'feePayer': 'RECIPIENT',
+                    'collectAtPickupPiasters': 0,
                     if (stage == 'RETURNING') 'returnReason': 'محدش فتح',
+                    // The recipient was to pay: the sender pays both trips.
+                    if (stage == 'RETURNING') 'collectAtReturnPiasters': 5000,
                   }),
                 ],
         );
@@ -282,12 +287,53 @@ void main() {
       expect(failedBody, {'reason': 'محدش فتح'});
       expect(find.text('الخطوة الجاية: رجّع الطرد للراسل'), findsOneWidget);
       expect(find.text('السبب: محدش فتح'), findsOneWidget);
-      expect(find.text('ماتحصّلش حاجة في الرجوع'), findsOneWidget);
+      expect(
+        find.text('حصّل ${egp(5000)} كاش من الراسل (رسوم الرجوع)'),
+        findsOneWidget,
+      );
       await tester.enterText(find.byType(TextField), '0427');
       await tester.tap(find.text('رجّعت الطرد للراسل'));
       await tester.pumpAndSettle();
-      expect(returnedBody, {'code': '0427'});
+      expect(
+        find.text('اتأكد إنك حصّلت ${egp(5000)} كاش من الراسل.'),
+        findsOneWidget,
+      );
+      await tester.tap(find.text('أيوه'));
+      await tester.pumpAndSettle();
+      expect(returnedBody, {'code': '0427', 'feePiasters': 5000});
       expect(find.text('الطرد رجع للراسل. شكرًا!'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'refuses a parcel at pickup with a reason; nothing is collected',
+    (tester) async {
+      tall(tester);
+      Json? body;
+      var refused = false;
+      final api = await rider((r) async {
+        if (r.url.path.endsWith('/refuse')) {
+          body = jsonDecode(r.body) as Json;
+          refused = true;
+          return json({'orderId': 'x', 'stage': 'CANCELLED'});
+        }
+        return json(refused ? [] : [parcel()]);
+      });
+      await tester.pumpWidget(app(RiderParcelsScreen(api: api)));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('فيه ممنوعات أو مش مقفول؟ ارفض الطرد'));
+      await tester.pumpAndSettle();
+      expect(find.text('ترفض الطرد؟'), findsOneWidget);
+      await tester.tap(find.text('الطرد مش مقفول كويس'));
+      await tester.enterText(find.byType(TextField).last, 'الكرتونة مفتوحة');
+      await tester.tap(find.widgetWithText(FilledButton, 'ارفض الطرد'));
+      await tester.pumpAndSettle();
+      expect(body, {'reason': 'NOT_SEALED', 'note': 'الكرتونة مفتوحة'});
+      expect(
+        find.text('الطرد اتلغى والراسل عرف السبب. مفيش فلوس على حد.'),
+        findsOneWidget,
+      );
+      expect(find.text('مفيش طرود معاك دلوقتي'), findsOneWidget);
     },
   );
 
