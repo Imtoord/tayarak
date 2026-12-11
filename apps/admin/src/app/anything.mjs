@@ -65,6 +65,6 @@ export function toPay(row) {
 export const canAssign = (row, role) => row.status === 'OPEN' && ['ADMIN', 'SUPER_ADMIN'].includes(role);
 export const canCancel = row => ['QUOTED', 'OPEN', 'ACCEPTED', 'PURCHASED'].includes(row.status);
 /** Stopping after the purchase leaves the Rider's cash out: the page says so before it is confirmed. */
-export const cancelWarning = row => (row.status === 'PURCHASED' ? 'المندوب اشترى الحاجات بفلوسه. الإلغاء دلوقتي بيسيب شرائه في دفتره لحد ما خدمة العملاء تسوّيه (قرار المالك D17).' : '');
+export const cancelWarning = row => (row.status === 'PURCHASED' ? 'المندوب اشترى الحاجات بفلوسه. الإلغاء دلوقتي بيسيب شرائه في دفتره لحد ما خدمة العملاء تسوّيه (قرار المالك D18).' : '');
 /** Riders who could take it: active, online, same vehicle. */
 export const eligibleRiders = (riders, row) => riders.filter(r => r.status === 'ACTIVE' && r.online && r.vehicleType === row.vehicleType);
