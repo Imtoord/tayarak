@@ -7,9 +7,78 @@ const enC = <String, String>{
   'كبير': 'Large',
   'ورق، موبايل، علبة صغيرة • لحد 3 كيلو':
       'Papers, a phone, a small box • up to 3 kg',
-  'شنطة هدوم أو كرتونة متوسطة • لحد 8 كيلو':
-      'A bag of clothes or a medium box • up to 8 kg',
-  'كرتونة كبيرة • لحد 20 كيلو': 'A large box • up to 20 kg',
+  'شنطة هدوم أو كرتونة متوسطة • لحد 10 كيلو':
+      'A bag of clothes or a medium box • up to 10 kg',
+  'كرتونة كبيرة • لحد 20 كيلو • عربية بس':
+      'A large box • up to 20 kg • by car only',
+  'أشخاص أو حيوانات حية': 'People or live animals',
+  'سلاح، ذخيرة، سكاكين أو معدات عسكرية':
+      'Weapons, ammunition, knives or military equipment',
+  'مواد خطرة: متفجرات، شماريخ، غاز، مواد قابلة للاشتعال أو سامة': 'Dangerous goods: explosives, fireworks, gas, flammable or toxic materials',
+  'مخدرات أو مواد مخدّرة': 'Drugs or narcotics',
+  'خمور، سجاير أو سجاير إلكترونية': 'Alcohol, cigarettes or e-cigarettes',
+  'أدوية': 'Medicines',
+  'فلوس، عملة أجنبية، شيكات، كروت بنك أو كروت هدايا':
+      'Cash, foreign currency, cheques, bank cards or gift cards',
+  'دهب، مجوهرات، أحجار أو معادن ثمينة':
+      'Gold, jewellery, precious stones or metals',
+  'أصول ورق رسمي: باسبور، بطاقة، رخصة':
+      'Original official papers: passport, ID card, licence',
+  'أكل بيبوظ بسرعة: لحمة نيّة أو ألبان':
+      'Food that spoils fast: raw meat or dairy',
+  'حاجة بتتكسر بسهولة زي الإزاز': 'Things that break easily, like glass',
+  'أي حاجة مخالفة للقانون أو مسروقة أو مقلدة':
+      'Anything illegal, stolen or counterfeit',
+  'مواد خادشة': 'Obscene material',
+  'أجزاء أو منتجات حيوانات محمية': 'Parts or products of protected animals',
+  'فيه حاجة ممنوعة': 'It holds a prohibited item',
+  'الطرد مش مقفول كويس': 'The parcel is not sealed properly',
+  'أكبر أو أتقل من الحجم المختار': 'Bigger or heavier than the size chosen',
+  'الراسل مش موجود': 'The sender is not there',
+  'الطرد وصل بايظ': 'The parcel arrived damaged',
+  'حاجة ناقصة من الطرد': 'Something is missing from the parcel',
+  'المستلم بيقول ماستلمش': 'The recipient says they did not get it',
+  'شروط إرسال الطرد': 'Parcel sending rules',
+  'ممنوع تبعت': 'Not allowed',
+  'الحدود': 'Limits',
+  '{n} كيلو': '{n} kg',
+  'القيمة لحد {amount}': 'Value up to {amount}',
+  'ماتبعتش حاجة قيمتها أكتر من كده.':
+      "Don't send anything worth more than that.",
+  'الوزن لحد {heavy}': 'Weight up to {heavy}',
+  'على موتوسيكل أو عجلة لحد {light} بس.':
+      'Up to {light} only on a motorcycle or bicycle.',
+  'مقفول ومتغلّف كويس': 'Closed and well packed',
+  'التغليف مسؤوليتك. المندوب ممكن يرفض طرد مفتوح أو فيه ممنوعات أو أكبر من الحجم اللي اخترته، ووقتها الطرد بيتلغي من غير فلوس.': 'Packing is your responsibility. The Rider may refuse a parcel that is open, holds a prohibited item or is bigger than the size you chose; it is then cancelled at no cost.',
+  'لو حصلت مشكلة': 'If something goes wrong',
+  'الرجوع ليه رسوم': 'A return costs a fee',
+  'لو المستلم ماستلمش، الطرد بيرجعلك وبتدفع رسوم الرجوع، وهي نفس سعر التوصيل. ولو المستلم كان هيدفع، بتدفع التوصيل كمان.': "If the recipient doesn't take it, the parcel comes back to you and you pay a return fee equal to the delivery price. If the recipient was to pay, you pay the delivery too.",
+  'بلّغ خلال {hours} ساعة': 'Report within {hours} hours',
+  'لو الطرد وصل بايظ أو ناقص، بلّغ من صفحة الطرد خلال {hours} ساعة من التسليم والدعم يراجع.': "If the parcel arrives damaged or incomplete, report it from the parcel's page within {hours} hours of delivery and support will review it.",
+  'البضاعة مش متأمّنة': 'Goods are not insured',
+  'أنت مسؤول عن اللي جوه الطرد. لو الطرد اتضرر وهو معانا، أقصى تعويض هو سعر التوصيل.': "You are responsible for what's inside. If the parcel is damaged while with us, the most we give back is the delivery price.",
+  'شروط الإرسال والممنوعات': 'Sending rules and prohibited items',
+  'اقراها قبل ما تبعت': 'Read them before you send',
+  'وافق على شروط الإرسال الأول.': 'Accept the sending rules first.',
+  'موافق على شروط الإرسال': 'I accept the sending rules',
+  'الطرد مقفول كويس، قيمته مش أكتر من {amount}، ومفيهوش أي حاجة ممنوعة زي الأدوية والفلوس والدهب والمواد الخطرة.': 'The parcel is sealed, worth no more than {amount}, and holds nothing prohibited such as medicine, cash, gold or dangerous goods.',
+  'شوف كل الممنوعات والشروط': 'See all prohibited items and rules',
+  'لو المستلم ماستلمش، الطرد هيرجعلك وهتدفع رسوم رجوع {amount} كاش.': "If the recipient doesn't take it, the parcel comes back and you pay a {amount} return fee in cash.",
+  'لو المستلم ماستلمش، الطرد هيرجعلك وهتدفع التوصيل والرجوع {amount} كاش.': "If the recipient doesn't take it, the parcel comes back and you pay {amount} in cash for delivery and return.",
+  'بلاغك وصل للدعم وهيراجعوه ويتواصلوا معاك.':
+      'Your report reached support; they will review it and contact you.',
+  'المندوب رفض يستلم الطرد': 'The Rider refused to pick up the parcel',
+  'جهّز {amount} كاش للمندوب لما يرجعلك بالطرد.': 'Have {amount} in cash ready for the Rider when they bring the parcel back.',
+  'السبب: {reason}. الطرد اتلغى ومفيش أي فلوس عليك.':
+      'Reason: {reason}. The parcel is cancelled and you owe nothing.',
+  'رسوم الرجوع': 'Return fee',
+  'الطرد وصل بايظ أو ناقص؟': 'Parcel damaged or incomplete?',
+  'بلّغ لحد {time}': 'Report by {time}',
+  'بلّغ عن مشكلة في الطرد': 'Report a problem with the parcel',
+  'احكي حصل إيه بالظبط': 'Tell us exactly what happened',
+  'اكتب حصل إيه': 'Write what happened',
+  'البضاعة مش متأمّنة، وأقصى تعويض هو سعر التوصيل بعد مراجعة الدعم.': 'Goods are not insured; the most given back is the delivery price, after support reviews it.',
+  'ابعت البلاغ': 'Send the report',
   'بندوّر على مندوب': 'Finding a Rider',
   'المندوب جاي يستلم': 'Rider on the way to pick up',
   'في الطريق للمستلم': 'On the way to the recipient',
@@ -42,8 +111,6 @@ const enC = <String, String>{
       'Choose the pickup and the delivery address.',
   'عنوان الاستلام والتسليم لازم يكونوا مختلفين.':
       'The pickup and delivery addresses must be different.',
-  'أكّد إن الطرد مافيهوش حاجة ممنوعة.':
-      'Confirm the parcel holds nothing prohibited.',
   'من فين لفين': 'From where to where',
   'الطرد': 'Parcel',
   'راجع واطلب': 'Review and order',
@@ -69,8 +136,6 @@ const enC = <String, String>{
   'مين هيدفع التوصيل؟': 'Who pays for delivery?',
   'أنا عند الاستلام': 'Me, at pickup',
   'المستلم عند التسليم': 'The recipient, at delivery',
-  'الطرد مافيهوش حاجة ممنوعة': 'The parcel holds nothing prohibited',
-  'ممنوع: أدوية، فلوس أو دهب، مواد خطرة أو قابلة للاشتعال، أو أي حاجة مخالفة للقانون.': 'Not allowed: medicine, cash or gold, dangerous or flammable materials, or anything illegal.',
   'راجع الطلب': 'Review your order',
   'المستلم': 'Recipient',
   'المركبة': 'Vehicle',
@@ -176,4 +241,18 @@ const enC = <String, String>{
   'مثلًا: محدش فتح والموبايل مقفول':
       'For example: nobody answered and the phone is off',
   'رجّع الطرد': 'Return the parcel',
+  'حصّلت رسوم الرجوع؟': 'Collected the return fee?',
+  'اتأكد إنك حصّلت {amount} كاش من الراسل.':
+      'Make sure you collected {amount} in cash from the sender.',
+  'الطرد اتلغى والراسل عرف السبب. مفيش فلوس على حد.':
+      'The parcel is cancelled and the sender sees why. Nobody owes anything.',
+  'فيه ممنوعات أو مش مقفول؟ ارفض الطرد':
+      'Prohibited or not sealed? Refuse the parcel',
+  'حصّل {amount} كاش من الراسل (رسوم الرجوع)':
+      'Collect {amount} in cash from the sender (return fee)',
+  'ترفض الطرد؟': 'Refuse the parcel?',
+  'الطرد هيتلغي من غير فلوس، والراسل هيشوف السبب.':
+      'The parcel will be cancelled at no cost, and the sender will see why.',
+  'تفاصيل (اختياري)': 'Details (optional)',
+  'ارفض الطرد': 'Refuse the parcel',
 };

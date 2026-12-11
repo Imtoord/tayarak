@@ -81,6 +81,7 @@ Json parcelJson([Json change = const {}]) => {
   'routeMeters': 2400,
   'currency': 'EGP',
   'deliveryFeePiasters': 2500,
+  'returnFeePiasters': 2500,
   'feePayer': 'SENDER',
   'feeCollected': false,
   'paymentMethod': 'CASH_ON_DELIVERY',
@@ -92,10 +93,37 @@ Json parcelJson([Json change = const {}]) => {
   ...change,
 };
 
+const policyJson = {
+  'version': '2026-12-11',
+  'maxValuePiasters': 500000,
+  'maxWeightGrams': 20000,
+  'twoWheelMaxWeightGrams': 10000,
+  'claimHours': 72,
+  'returnFee': 'SAME_AS_DELIVERY',
+  'prohibited': [
+    'PEOPLE_ANIMALS',
+    'WEAPONS',
+    'HAZARDOUS',
+    'DRUGS',
+    'ALCOHOL_TOBACCO',
+    'MEDICINES',
+    'MONEY',
+    'VALUABLES',
+    'OFFICIAL_DOCUMENTS',
+    'PERISHABLE_FOOD',
+    'FRAGILE',
+    'ILLEGAL',
+    'OBSCENE',
+    'ANIMAL_PRODUCTS',
+    'SOMETHING_NEW',
+  ],
+};
+
 final availability = ParcelAvailability.fromJson({
   'regionId': 'region1',
   'available': true,
   'paused': false,
+  'policy': policyJson,
   'vehicles': [
     {
       'vehicleType': 'MOTORCYCLE',
@@ -172,6 +200,7 @@ void main() {
             'regionId': region,
             'available': region == 'open',
             'paused': false,
+            'policy': policyJson,
             'vehicles': region == 'open'
                 ? [
                     {
@@ -211,6 +240,7 @@ void main() {
               'size': quoteBody!['size'],
               'currency': 'EGP',
               'deliveryFeePiasters': 3200,
+              'returnFeePiasters': 3200,
               'routeMeters': 2400,
               'routeSeconds': 400,
               'paymentMethod': 'CASH_ON_DELIVERY',
@@ -290,8 +320,9 @@ void main() {
         await tester.tap(find.text('المستلم عند التسليم'));
         await tester.tap(find.text('التالي'));
         await tester.pumpAndSettle();
-        expect(find.text('أكّد إن الطرد مافيهوش حاجة ممنوعة.'), findsOneWidget);
-        await tester.tap(find.text('الطرد مافيهوش حاجة ممنوعة'));
+        expect(find.text('وافق على شروط الإرسال الأول.'), findsOneWidget);
+        expect(find.textContaining(egp(500000)), findsOneWidget);
+        await tester.tap(find.text('موافق على شروط الإرسال'));
         await tester.tap(find.text('التالي'));
         await tester.pumpAndSettle();
 
@@ -302,6 +333,13 @@ void main() {
         expect(quoteBody, containsPair('dropoffLat', 27.009));
         expect(find.text(egp(3200)), findsOneWidget);
         expect(find.textContaining('المستلم هيدفع'), findsOneWidget);
+        expect(
+          find.text(
+            'لو المستلم ماستلمش، الطرد هيرجعلك وهتدفع التوصيل والرجوع ${egp(6400)} كاش.',
+          ),
+          findsOneWidget,
+          reason: 'the sender sees what a return would cost before ordering',
+        );
         await tester.tap(find.text('اطلب مندوب • ${egp(3200)}'));
         await tester.pumpAndSettle();
 
@@ -312,6 +350,7 @@ void main() {
           'description': 'كرتونة كتب',
           'feePayer': 'RECIPIENT',
           'noProhibitedItems': true,
+          'policyVersion': '2026-12-11',
         });
         expect(sent?.feePayer, 'RECIPIENT');
       },
@@ -388,6 +427,7 @@ void main() {
           availability: ParcelAvailability.fromJson({
             'regionId': 'r1',
             'available': true,
+            'policy': policyJson,
             'vehicles': [
               {
                 'vehicleType': 'CAR',
@@ -517,6 +557,12 @@ void main() {
         findsOneWidget,
       );
       expect(find.text('اتدفع كاش'), findsOneWidget);
+      expect(
+        find.text('جهّز ${egp(2500)} كاش للمندوب لما يرجعلك بالطرد.'),
+        findsOneWidget,
+        reason: 'the fee was paid at pickup, so only the trip back is owed',
+      );
+      expect(find.text('رسوم الرجوع'), findsOneWidget);
       expect(find.text('تابع المندوب على الخريطة'), findsOneWidget);
       expect(find.text('إلغاء الطرد'), findsNothing);
     });
@@ -553,6 +599,147 @@ void main() {
         findsOneWidget,
       );
     });
+  });
+
+  group('the sending rules', () {
+    test(
+      'availability is open only with the rules, and keeps the keys it knows',
+      () {
+        expect(availability.open, isTrue);
+        expect(availability.policy!.prohibited, hasLength(14));
+        expect(
+          availability.policy!.prohibited,
+          isNot(contains('SOMETHING_NEW')),
+        );
+        expect(
+          ParcelAvailability.fromJson({
+            'regionId': 'r',
+            'available': true,
+            'vehicles': [
+              {
+                'vehicleType': 'CAR',
+                'sizes': ['SMALL'],
+              },
+            ],
+          }).open,
+          isFalse,
+          reason: 'no parcel without the rules to show',
+        );
+      },
+    );
+
+    testWidgets(
+      'the hub opens every rule: prohibited items, limits, return fee and liability',
+      (tester) async {
+        tall(tester);
+        final api = await signedIn((_) async => json([]));
+        await tester.pumpWidget(
+          app(
+            ParcelHomeScreen(
+              api: api,
+              availability: availability,
+              addAddress: (_) async => null,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('شروط الإرسال والممنوعات'));
+        await tester.pumpAndSettle();
+        expect(find.text('شروط إرسال الطرد'), findsOneWidget);
+        for (final key in availability.policy!.prohibited) {
+          expect(find.text(parcelProhibitedLabels[key]!), findsOneWidget);
+        }
+        expect(find.text('القيمة لحد ${egp(500000)}'), findsOneWidget);
+        expect(find.text('الوزن لحد 20 كيلو'), findsOneWidget);
+        expect(
+          find.text('على موتوسيكل أو عجلة لحد 10 كيلو بس.'),
+          findsOneWidget,
+        );
+        expect(find.text('الرجوع ليه رسوم'), findsOneWidget);
+        expect(find.text('بلّغ خلال 72 ساعة'), findsOneWidget);
+        expect(find.text('البضاعة مش متأمّنة'), findsOneWidget);
+      },
+    );
+
+    testWidgets('a parcel the Rider refused says why and costs nothing', (
+      tester,
+    ) async {
+      tall(tester);
+      final api = await signedIn(
+        (_) async => json(
+          parcelJson({
+            'stage': 'CANCELLED',
+            'status': 'CANCELLED',
+            'handoverCode': null,
+            'canCancel': false,
+            'refusedReason': 'NOT_SEALED',
+          }),
+        ),
+      );
+      await tester.pumpWidget(
+        app(ParcelDetailScreen(api: api, parcelId: 'cparcel000000000000001')),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('المندوب رفض يستلم الطرد'), findsOneWidget);
+      expect(
+        find.text(
+          'السبب: الطرد مش مقفول كويس. الطرد اتلغى ومفيش أي فلوس عليك.',
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('الطرد وصل بايظ أو ناقص؟'), findsNothing);
+    });
+
+    testWidgets(
+      'a delivered parcel may be reported within the window, as one support case',
+      (tester) async {
+        tall(tester);
+        Json? body;
+        final api = await signedIn((r) async {
+          if (r.url.path.endsWith('/claim')) {
+            body = jsonDecode(r.body) as Json;
+            expect(r.headers['idempotency-key'], isNotEmpty);
+            return json({
+              'orderId': 'x',
+              'problem': body!['problem'],
+              'supportTicketId': 't1',
+            });
+          }
+          return json(
+            parcelJson({
+              'stage': 'DELIVERED',
+              'status': 'DELIVERED',
+              'handoverCode': null,
+              'canCancel': false,
+              'deliveredAt': '2026-12-10T12:00:00.000Z',
+              'claimUntil': '2026-12-13T12:00:00.000Z',
+            }),
+          );
+        });
+        await tester.pumpWidget(
+          app(ParcelDetailScreen(api: api, parcelId: 'cparcel000000000000001')),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('الطرد وصل بايظ أو ناقص؟'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('ابعت البلاغ'));
+        await tester.pumpAndSettle();
+        expect(body, isNull, reason: 'what happened is required');
+        expect(find.text('اكتب حصل إيه'), findsOneWidget);
+        await tester.tap(find.text('حاجة ناقصة من الطرد'));
+        await tester.enterText(find.byType(TextField).last, 'الشاحن مش موجود');
+        await tester.tap(find.text('ابعت البلاغ'));
+        await tester.pumpAndSettle();
+        expect(body, {
+          'problem': 'MISSING_ITEMS',
+          'details': 'الشاحن مش موجود',
+        });
+        expect(
+          find.text('بلاغك وصل للدعم وهيراجعوه ويتواصلوا معاك.'),
+          findsOneWidget,
+        );
+      },
+    );
   });
 
   group('the parcel hub', () {
@@ -659,6 +846,7 @@ void main() {
           availability: availability,
           addAddress: (_) async => null,
         ),
+        Scaffold(body: ParcelRules(policy: availability.policy!)),
       ]) {
         await showEnglish(tester, screen);
         expect(

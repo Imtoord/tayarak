@@ -19,9 +19,63 @@ Map<String, String> get parcelSizeLabels => {
 };
 Map<String, String> get parcelSizeHints => {
   'SMALL': tr('ورق، موبايل، علبة صغيرة • لحد 3 كيلو'),
-  'MEDIUM': tr('شنطة هدوم أو كرتونة متوسطة • لحد 8 كيلو'),
-  'LARGE': tr('كرتونة كبيرة • لحد 20 كيلو'),
+  'MEDIUM': tr('شنطة هدوم أو كرتونة متوسطة • لحد 10 كيلو'),
+  'LARGE': tr('كرتونة كبيرة • لحد 20 كيلو • عربية بس'),
 };
+
+/// What may not be sent (owner decision D17, as Uber, DiDi and inDrive publish). The API sends the keys in force.
+Map<String, String> get parcelProhibitedLabels => {
+  'PEOPLE_ANIMALS': tr('أشخاص أو حيوانات حية'),
+  'WEAPONS': tr('سلاح، ذخيرة، سكاكين أو معدات عسكرية'),
+  'HAZARDOUS': tr(
+    'مواد خطرة: متفجرات، شماريخ، غاز، مواد قابلة للاشتعال أو سامة',
+  ),
+  'DRUGS': tr('مخدرات أو مواد مخدّرة'),
+  'ALCOHOL_TOBACCO': tr('خمور، سجاير أو سجاير إلكترونية'),
+  'MEDICINES': tr('أدوية'),
+  'MONEY': tr('فلوس، عملة أجنبية، شيكات، كروت بنك أو كروت هدايا'),
+  'VALUABLES': tr('دهب، مجوهرات، أحجار أو معادن ثمينة'),
+  'OFFICIAL_DOCUMENTS': tr('أصول ورق رسمي: باسبور، بطاقة، رخصة'),
+  'PERISHABLE_FOOD': tr('أكل بيبوظ بسرعة: لحمة نيّة أو ألبان'),
+  'FRAGILE': tr('حاجة بتتكسر بسهولة زي الإزاز'),
+  'ILLEGAL': tr('أي حاجة مخالفة للقانون أو مسروقة أو مقلدة'),
+  'OBSCENE': tr('مواد خادشة'),
+  'ANIMAL_PRODUCTS': tr('أجزاء أو منتجات حيوانات محمية'),
+};
+
+/// Why a Rider refused a parcel at pickup.
+Map<String, String> get parcelRefusalLabels => {
+  'PROHIBITED': tr('فيه حاجة ممنوعة'),
+  'NOT_SEALED': tr('الطرد مش مقفول كويس'),
+  'TOO_BIG': tr('أكبر أو أتقل من الحجم المختار'),
+  'SENDER_ABSENT': tr('الراسل مش موجود'),
+};
+
+/// What the sender may report after the trip.
+Map<String, String> get parcelClaimLabels => {
+  'DAMAGED': tr('الطرد وصل بايظ'),
+  'MISSING_ITEMS': tr('حاجة ناقصة من الطرد'),
+  'NOT_RECEIVED': tr('المستلم بيقول ماستلمش'),
+};
+
+/// The sending rules in force, as the API sends them. The sender accepts this version when placing a parcel.
+class ParcelPolicy {
+  ParcelPolicy.fromJson(Json v)
+    : version = text(v['version']),
+      maxValuePiasters = _parcelPiasters(v['maxValuePiasters']),
+      maxWeightGrams = _parcelPiasters(v['maxWeightGrams']),
+      twoWheelMaxWeightGrams = _parcelPiasters(v['twoWheelMaxWeightGrams']),
+      claimHours = _parcelPiasters(v['claimHours']),
+      prohibited = (v['prohibited'] as List? ?? [])
+          .whereType<String>()
+          .where(parcelProhibitedLabels.containsKey)
+          .toList();
+  final String version;
+  final int maxValuePiasters, maxWeightGrams, twoWheelMaxWeightGrams;
+  final int claimHours;
+  final List<String> prohibited;
+}
+
 Map<String, String> get parcelStageLabels => {
   'AWAITING_RIDER': tr('بندوّر على مندوب'),
   'RIDER_ASSIGNED': tr('المندوب جاي يستلم'),
@@ -84,15 +138,22 @@ class ParcelAvailability {
       paused = v['paused'] == true,
       vehicles = objects(v['vehicles'] ?? <Object>[])
           .map(ParcelVehicle.fromJson)
-          .toList();
+          .toList(),
+      policy = v['policy'] is Map
+          ? ParcelPolicy.fromJson(jsonObject(v['policy']))
+          : null;
   ParcelAvailability.closed(this.regionId)
     : available = false,
       paused = false,
-      vehicles = const [];
+      vehicles = const [],
+      policy = null;
   final String regionId;
   final bool available, paused;
   final List<ParcelVehicle> vehicles;
-  bool get open => available && vehicles.isNotEmpty;
+  final ParcelPolicy? policy;
+
+  /// Open only with the rules to show: a parcel is never placed without them.
+  bool get open => available && vehicles.isNotEmpty && policy != null;
 }
 
 /// A real parcel price for one size on one vehicle. Cash only.
@@ -102,13 +163,14 @@ class ParcelQuote {
       vehicleType = text(v['vehicleType']),
       size = text(v['size']),
       feePiasters = _parcelPiasters(v['deliveryFeePiasters']),
+      returnFeePiasters = _parcelPiasters(v['returnFeePiasters']),
       routeMeters = _parcelPiasters(v['routeMeters']),
       routeSeconds = _parcelPiasters(v['routeSeconds']),
       expiresAt = DateTime.parse(text(v['expiresAt'])) {
     if (v['currency'] != 'EGP') _badParcel();
   }
   final String id, vehicleType, size;
-  final int feePiasters, routeMeters, routeSeconds;
+  final int feePiasters, returnFeePiasters, routeMeters, routeSeconds;
   final DateTime expiresAt;
 }
 
@@ -128,6 +190,7 @@ class Parcel {
       vehicleType = v['vehicleType'] as String?,
       routeMeters = v['routeMeters'] as int?,
       feePiasters = _parcelPiasters(v['deliveryFeePiasters']),
+      returnFeePiasters = _parcelPiasters(v['returnFeePiasters']),
       feePayer = text(v['feePayer']),
       feeCollected = v['feeCollected'] == true,
       handoverCode = v['handoverCode'] as String?,
@@ -138,6 +201,8 @@ class Parcel {
       returnStartedAt = _parcelMoment(v['returnStartedAt']),
       returnedAt = _parcelMoment(v['returnedAt']),
       returnReason = v['returnReason'] as String?,
+      refusedReason = v['refusedReason'] as String?,
+      claimUntil = _parcelMoment(v['claimUntil']),
       canCancel = v['canCancel'] == true,
       chatAvailable = v['chatAvailable'] == true {
     if (!parcelStageLabels.containsKey(stage)) _badParcel();
@@ -147,11 +212,15 @@ class Parcel {
   final String id, stage, recipientName, recipientPhone, description, size;
   final String feePayer;
   final String? vehicleType, handoverCode, riderName, returnReason;
-  final int version, feePiasters;
+  final String? refusedReason;
+  final int version, feePiasters, returnFeePiasters;
   final int? routeMeters;
   final bool feeCollected, codeLocked, canCancel, chatAvailable;
   final DateTime createdAt;
   final DateTime? pickedUpAt, deliveredAt, returnStartedAt, returnedAt;
+
+  /// Until when the sender may report a damaged or incomplete parcel; null when that is no longer possible.
+  final DateTime? claimUntil;
   final ParcelPlace pickup, dropoff;
   bool get finished =>
       const ['DELIVERED', 'RETURNED', 'CANCELLED'].contains(stage);
@@ -177,6 +246,7 @@ class RiderParcel {
       feePiasters = _parcelPiasters(v['deliveryFeePiasters']),
       collectAtPickupPiasters = _parcelPiasters(v['collectAtPickupPiasters']),
       collectAtDropoffPiasters = _parcelPiasters(v['collectAtDropoffPiasters']),
+      collectAtReturnPiasters = _parcelPiasters(v['collectAtReturnPiasters']),
       earningsPiasters = _parcelPiasters(v['earningsPiasters']),
       codeLocked = v['codeLocked'] == true,
       returnReason = v['returnReason'] as String?,
@@ -187,7 +257,7 @@ class RiderParcel {
   final String recipientPhone, description, size, feePayer;
   final String? returnReason;
   final int feePiasters, collectAtPickupPiasters, collectAtDropoffPiasters;
-  final int earningsPiasters;
+  final int collectAtReturnPiasters, earningsPiasters;
   final bool codeLocked, chatAvailable;
   final ParcelPlace pickup, dropoff;
   String get shortCode => id.substring(max(0, id.length - 6)).toUpperCase();
@@ -253,6 +323,7 @@ extension ParcelCalls on TayarakApi {
     required String recipientPhone,
     required String description,
     required String feePayer,
+    required String policyVersion,
     String? pickupNote,
     required String key,
   }) async => Parcel.fromJson(
@@ -268,6 +339,7 @@ extension ParcelCalls on TayarakApi {
           'description': description,
           'feePayer': feePayer,
           'noProhibitedItems': true,
+          'policyVersion': policyVersion,
           'pickupNote': ?pickupNote,
         },
       ),
@@ -334,14 +406,44 @@ extension ParcelCalls on TayarakApi {
     body: {'reason': reason},
   );
 
+  /// [feePiasters] is the cash the sender hands over for the trip back ([RiderParcel.collectAtReturnPiasters]).
   Future<void> parcelReturned(
     String id, {
     required String code,
+    required int feePiasters,
     required String key,
   }) => _request(
     'POST',
     'parcels/rider/${Uri.encodeComponent(id)}/returned',
     key: key,
-    body: {'code': code},
+    body: {'code': code, 'feePiasters': feePiasters},
+  );
+
+  /// The Rider refuses the parcel before pickup ([parcelRefusalLabels]); it is cancelled at no cost.
+  Future<void> parcelRefuse(
+    String id, {
+    required String reason,
+    String? note,
+    required String key,
+  }) => _request(
+    'POST',
+    'parcels/rider/${Uri.encodeComponent(id)}/refuse',
+    key: key,
+    body: {'reason': reason, 'note': ?note},
+  );
+
+  /// The sender reports a problem ([parcelClaimLabels]) before [Parcel.claimUntil]; it opens one support case.
+  Future<Json> parcelClaim(
+    String id, {
+    required String problem,
+    required String details,
+    required String key,
+  }) async => jsonObject(
+    await _request(
+      'POST',
+      'parcels/${Uri.encodeComponent(id)}/claim',
+      key: key,
+      body: {'problem': problem, 'details': details},
+    ),
   );
 }
