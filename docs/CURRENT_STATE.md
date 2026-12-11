@@ -25,6 +25,10 @@ Everything is off until the owner sets chat retention (D7) and the flags (`LIVE_
 
 Every portal page was opened for every role in the browser and the whole order cycle was run on the Android emulator; 11 defects were fixed (BUG_REPORT B-11 to B-17 and four in the Rider app, listed in EXECUTION_STATUS). Both apps now have launcher icons and an animated start-up screen built from a working mark until the logo exists. Four scenario videos were recorded from the same runs (paths in EXECUTION_STATUS).
 
+## Personal ride (11 December 2026)
+
+The «مشوار شخصي» service is built end to end in five pull requests (API, database, customer app, Rider app, portal) and is **off everywhere** until owner and counsel decide D18; then `LIVE_RIDE_REGIONS` opens it region by region. Verified locally, not on GitHub CI, not on a device. See [production/PERSONAL_RIDE.md](production/PERSONAL_RIDE.md).
+
 ## The gap plan (owner approval, 8 December 2026)
 
 The owner approved a plan of phases 0–11 and asked for every phase engineering can do alone, without check-ins. Owner, counsel, accountant and infrastructure items stay gated.
