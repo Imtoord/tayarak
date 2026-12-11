@@ -7,7 +7,7 @@ import { object } from '../validation';
 
 const pageSize = 20;
 /** Staff and merchant settings only. Customer text, chat and finance evidence have their own scoped screens. */
-export const actions = ['VENDOR_CREATED', 'BRANCH_CREATED', 'BRANCH_UPDATED', 'BRANCH_OPENED', 'BRANCH_CLOSED', 'PRODUCT_CREATED', 'PRODUCT_UPDATED', 'PRODUCT_IMAGE_UPLOADED', 'PRODUCT_IMAGE_APPROVED', 'PRODUCT_IMAGE_REJECTED', 'PRODUCT_IMAGE_REMOVED', 'VEHICLE_POLICY_SET', 'TARIFF_VERSION_CREATED', 'RIDER_SETTINGS_SET', 'RIDER_STOPPED', 'ACCOUNT_CREATED', 'ACCOUNT_UPDATED', 'ACCOUNT_DISABLED', 'ACCOUNT_ENABLED', 'ACCOUNT_SETUP_CODE_ISSUED', 'ACCOUNT_MFA_RESET', 'SANDBOX_RETURN_POLICY_SET'];
+export const actions = ['VENDOR_CREATED', 'BRANCH_CREATED', 'BRANCH_UPDATED', 'BRANCH_OPENED', 'BRANCH_CLOSED', 'PRODUCT_CREATED', 'PRODUCT_UPDATED', 'PRODUCT_IMAGE_UPLOADED', 'PRODUCT_IMAGE_APPROVED', 'PRODUCT_IMAGE_REJECTED', 'PRODUCT_IMAGE_REMOVED', 'SHOP_IMAGE_UPLOADED', 'SHOP_IMAGE_APPROVED', 'SHOP_IMAGE_REJECTED', 'SHOP_IMAGE_REMOVED', 'BANNER_CREATED', 'BANNER_REMOVED', 'RIDER_PHOTO_TAKEN', 'RIDER_PHOTO_REMOVED', 'VEHICLE_POLICY_SET', 'TARIFF_VERSION_CREATED', 'RIDER_SETTINGS_SET', 'RIDER_STOPPED', 'ACCOUNT_CREATED', 'ACCOUNT_UPDATED', 'ACCOUNT_DISABLED', 'ACCOUNT_ENABLED', 'ACCOUNT_SETUP_CODE_ISSUED', 'ACCOUNT_MFA_RESET', 'SANDBOX_RETURN_POLICY_SET'];
 type Counts = Record<'newToday' | 'deliveredToday' | 'activeOrders' | 'waitingMerchant' | 'needsDispatch' | 'ridersOnline' | 'ridersActive' | 'cancellations' | 'returnCases' | 'chatReports' | 'supportOpen' | 'productsToReview' | 'branchesClosed', number>;
 type Activity = { id: string; action: string; subject: string; reason: string | null; actorName: string | null; actorRole: string | null; createdAt: Date };
 
@@ -29,6 +29,7 @@ export function subjectSql(regions: string[], withOrders = false) {
         UNION ALL SELECT 'Logistics', t.id, t."vehicleType"::text FROM "PricingRule" t WHERE t."regionId"=ANY(${regions}::text[])
         UNION ALL SELECT 'User', u.id, u."displayName" FROM "User" u WHERE EXISTS (SELECT 1 FROM "RegionMembership" m WHERE m."userId"=u.id AND m."regionId"=ANY(${regions}::text[])) OR EXISTS (SELECT 1 FROM "BranchMembership" m JOIN "VendorBranch" b ON b.id=m."branchId" WHERE m."userId"=u.id AND b."regionId"=ANY(${regions}::text[]))
         UNION ALL SELECT 'Region', g.id, g.name FROM "Region" g WHERE g.id=ANY(${regions}::text[])
+        UNION ALL SELECT 'HomeBanner', h.id, h.title FROM "HomeBanner" h WHERE h."regionId"=ANY(${regions}::text[])
         ${withOrders ? Prisma.sql`UNION ALL SELECT 'Order', o.id, o.id FROM "Order" o WHERE o."regionId"=ANY(${regions}::text[]) UNION ALL SELECT 'VendorOrder', v.id, v.id FROM "VendorOrder" v JOIN "Order" o ON o.id=v."orderId" WHERE o."regionId"=ANY(${regions}::text[])` : Prisma.empty}
       )`;
 }

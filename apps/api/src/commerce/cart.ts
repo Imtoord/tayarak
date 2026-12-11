@@ -6,6 +6,7 @@ import { Mutations } from '../management/mutations';
 import { integer, object, text } from '../validation';
 import { customer, shownImage } from './access';
 import { assertBranchOrderable, hoursInclude, openState, orderable } from './hours';
+import { productPicture } from '../media/links';
 
 export const cartInclude = { items: { orderBy: { productId: 'asc' as const }, include: { product: { include: { images: shownImage, branch: { include: { vendor: true, region: { select: { id: true, name: true, slug: true, isActive: true, createdAt: true } }, ...hoursInclude } } } } } } } satisfies Prisma.CartInclude;
 type CartWithItems = Prisma.CartGetPayload<{ include: typeof cartInclude }>;
@@ -18,7 +19,7 @@ export function checkedMoney(amount: number): number {
   return amount;
 }
 export function cartView(cart: CartWithItems) {
-  const items = cart.items.map(item => ({ productId: item.productId, branchId: item.product.branchId, branchLabel: item.product.branch.label, vendorName: item.product.branch.vendor.name, name: item.product.name, imageId: item.product.images[0]?.id ?? null, qty: item.qty,
+  const items = cart.items.map(item => ({ productId: item.productId, branchId: item.product.branchId, branchLabel: item.product.branch.label, vendorName: item.product.branch.vendor.name, name: item.product.name, ...productPicture(item.product.images[0]), qty: item.qty,
     observedUnitPricePiasters: item.observedUnitPricePiasters, currentUnitPricePiasters: item.product.pricePiasters,
     priceChanged: item.product.pricePiasters !== item.observedUnitPricePiasters, available: available(item.product, item.qty, cart.regionId), branchOpenNow: openState(item.product.branch).open, nextOpensAt: openState(item.product.branch).nextOpensAt }));
   return { id: cart.id, regionId: cart.regionId, version: cart.version, items, productsTotalPiasters: checkedMoney(cart.items.reduce((sum, item) => checkedMoney(sum + item.qty * item.observedUnitPricePiasters), 0)), currency: 'EGP', finalCheckoutAvailable: false, deliveryQuote: null };

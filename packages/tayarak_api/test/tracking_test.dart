@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -51,6 +52,10 @@ class Server {
   Server(this.reply);
   http.Response Function() reply;
   int calls = 0;
+
+  /// The Rider's photo; none by default, as for a Rider without one.
+  http.Response Function() photo = () => http.Response('', 404);
+  int photoCalls = 0;
 }
 
 Future<TayarakApi> signedIn(Server server) async {
@@ -67,6 +72,11 @@ Future<TayarakApi> signedIn(Server server) async {
       }
       if (request.url.path.endsWith('auth/me')) {
         return json({'id': 'me', 'role': 'CUSTOMER', 'displayName': 'تجريبي'});
+      }
+      if (request.url.path == '/api/orders/order-1/rider-photo') {
+        expect(request.headers['authorization'], 'Bearer ${'A' * 43}');
+        server.photoCalls++;
+        return server.photo();
       }
       expect(request.url.path, '/api/orders/order-1/tracking');
       expect(request.method, 'GET');
@@ -199,6 +209,50 @@ void main() {
       await close(tester);
     },
   );
+
+  testWidgets(
+    'shows the photo of the Rider carrying the order once, and drops it when the order ends',
+    (tester) async {
+      final face = File('test/fixtures/rider-face.jpg').readAsBytesSync();
+      final server = Server(() => json(answer()))
+        ..photo = () => http.Response.bytes(
+          face,
+          200,
+          headers: {'content-type': 'image/jpeg'},
+        );
+      final api = await signedIn(server);
+      await tester.pumpWidget(
+        app(
+          OrderTrackingScreen(api: api, orderId: 'order-1', clock: () => now),
+        ),
+      );
+      await tester.pump();
+      await tester.pump();
+      await tester.pump();
+      expect(find.bySemanticsLabel('صورة المندوب اللي جايلك'), findsOneWidget);
+      expect(server.photoCalls, 1);
+      await tester.pump(const Duration(seconds: 15));
+      await tester.pump();
+      expect(server.photoCalls, 1, reason: 'asked once, not on every poll');
+      server.reply = () => json(answer({'state': 'ENDED', 'rider': null}));
+      await tester.pump(const Duration(seconds: 15));
+      await tester.pump();
+      expect(find.bySemanticsLabel('صورة المندوب اللي جايلك'), findsNothing);
+    },
+  );
+
+  testWidgets('shows no photo for a Rider without one', (tester) async {
+    final server = Server(() => json(answer()));
+    final api = await signedIn(server);
+    await tester.pumpWidget(
+      app(OrderTrackingScreen(api: api, orderId: 'order-1', clock: () => now)),
+    );
+    await tester.pump();
+    await tester.pump();
+    await tester.pump();
+    expect(server.photoCalls, 1);
+    expect(find.bySemanticsLabel('صورة المندوب اللي جايلك'), findsNothing);
+  });
 
   testWidgets('stops asking once the order ends', (tester) async {
     final server = Server(

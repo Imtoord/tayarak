@@ -7,6 +7,7 @@
 library;
 
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
@@ -117,6 +118,10 @@ class OrderTrackingScreen extends StatefulWidget {
 class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
   OrderTrackingView? view;
   String? error;
+
+  /// The photo of the Rider carrying the order, asked for once while a Rider carries it, and dropped after.
+  Uint8List? photo;
+  bool photoAsked = false;
   bool loading = false;
   Timer? next;
   int epoch = 0;
@@ -161,10 +166,23 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
       );
       if (!mounted || mine != epoch) return;
       wait = result.pollAfter;
+      final carried =
+          result.state == 'ON_THE_WAY' || result.state == 'LOCATION_STALE';
       setState(() {
         view = result;
         error = null;
+        if (!carried) {
+          photo = null;
+          photoAsked = false;
+        }
       });
+      if (carried && !photoAsked) {
+        photoAsked = true;
+        final face = await widget.api.riderPhoto(widget.orderId);
+        if (mounted && mine == epoch && face != null) {
+          setState(() => photo = face);
+        }
+      }
     } on ApiException catch (e) {
       if (!mounted || mine != epoch) return;
       setState(() {
@@ -213,6 +231,36 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
             ),
           if (value != null) ...[
             _status(value),
+            if (photo != null &&
+                (value.state == 'ON_THE_WAY' ||
+                    value.state == 'LOCATION_STALE'))
+              Padding(
+                padding: const EdgeInsets.only(top: 10),
+                child: Row(
+                  children: [
+                    ClipOval(
+                      child: Image.memory(
+                        photo!,
+                        width: 56,
+                        height: 56,
+                        fit: BoxFit.cover,
+                        gaplessPlayback: true,
+                        semanticLabel: tr('صورة المندوب اللي جايلك'),
+                        errorBuilder: (_, _, _) => const SizedBox.square(
+                          dimension: 56,
+                          child: Icon(Icons.person, color: tayarakMuted),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Text(
+                        tr('ده المندوب اللي جايلك. اتأكد منه وانت بتستلم.'),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
             if (value.sandbox)
               Padding(
                 padding: const EdgeInsets.only(top: 8),

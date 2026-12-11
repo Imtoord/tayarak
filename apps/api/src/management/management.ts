@@ -13,6 +13,7 @@ import { OverviewController, OverviewService } from './overview';
 import { insideRegion } from '../commerce/service-area';
 import { RegionBoundaryController, RegionBoundaryService } from './region-boundary';
 import { requestOrigin } from '../request-context';
+import { shopImageRows, shopImageState } from '../media/shop-images';
 
 const branchSelect = { id: true, vendorId: true, regionId: true, label: true, addressText: true, latitude: true, longitude: true, isActive: true, closedByStaff: true, readyInSeconds: true } as const;
 type Db = Prisma.TransactionClient;
@@ -58,11 +59,12 @@ export class ManagementService {
   }
   async vendors(user: Principal, regionId?: string, cursor?: string) {
     const scope = this.branchWhere(user);
-    return this.db.vendor.findMany({
+    const rows = await this.db.vendor.findMany({
       where: { branches: { some: { AND: [scope, regionId ? { regionId } : {}] } }, ...(cursor ? { id: { gt: cursor } } : {}) },
-      select: { id: true, name: true, category: true, isActive: true, branches: { where: { AND: [scope, regionId ? { regionId } : {}] }, select: branchSelect } },
+      select: { id: true, name: true, category: true, isActive: true, branches: { where: { AND: [scope, regionId ? { regionId } : {}] }, select: branchSelect }, images: shopImageRows },
       take: 50, orderBy: { id: 'asc' },
     });
+    return rows.map(({ images, ...vendor }) => ({ ...vendor, pictures: shopImageState(images) }));
   }
   async createVendor(user: Principal, key: unknown, body: unknown) {
     this.admin(user);

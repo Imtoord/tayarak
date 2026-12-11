@@ -25,7 +25,7 @@ The launch scope is Android, cash on delivery and one region.
 | Uptime monitoring and alerts | **Yes** | None exists |
 | Off-site backup storage | **Yes** | Backups exist on the same host only (`deploy/backup`, WAL streaming and a daily base backup). No off-site copy |
 | Payment provider (PSP) | **No** | Launch is cash on delivery only. Real payments stay blocked |
-| Object storage for images | No | Images are stored in PostgreSQL (`apps/api/src/commerce/images.ts:47`) and fit a pilot |
+| Object storage for images | Optional (`MEDIA_STORAGE=r2`) | Approved product pictures can move to the owner's Cloudflare R2 bucket (free tier, no egress fees); the default keeps them in PostgreSQL. See MEDIA.md |
 | Email | No | No flow sends email |
 | Google Play publication | Yes, for the customer app | Owner-controlled account; see below |
 

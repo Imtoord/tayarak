@@ -1,0 +1,105 @@
+# Pictures and object storage
+
+How Tayarak stores and serves pictures, and how the Cloudflare R2 bucket is wired in.
+
+## What exists
+
+| Picture | Who sends it | Where it lives | Who may see it |
+|---|---|---|---|
+| Product picture, waiting for review | shop (portal) | PostgreSQL only (`ProductImage.bytes`) | the shop, staff (`product-images/:id/preview`) |
+| Product picture, approved | shop after review, or staff | PostgreSQL in `db` mode; the public R2 bucket in `r2` mode | everyone, like a shop window |
+| Small copy of an approved product picture | made by the API | with the full picture | everyone |
+| Home banner (`HomeBanner`) | region staff (portal) | the database, or the bucket in `r2` mode | everyone while it is up |
+| Shop logo and cover (`ShopImage`), waiting / approved | shop (catalog page) or staff (shops page) | like product pictures: the database while waiting; the database or the bucket once approved | waiting: the shop and staff of its regions; approved: everyone, while the shop is active |
+| Rider photo (`RiderPhoto`) | staff (portal) | PostgreSQL only | staff of the region, the Rider, the customer while the Rider carries their order |
+| "Order anything" receipt photo | Rider | PostgreSQL only (`AnythingReceiptImage`) | the customer, the Rider, staff. **Never** in the public bucket |
+
+Every picture is a JPEG. The client shrinks it first: the portal redraws it at up to 1200 pixels a side and at most 380 kB, which also drops the place and device data. The API then rebuilds it from only the parts that draw it (`commerce/jpeg.ts`), so camera data, GPS and hidden content never reach the database, the bucket or a customer, whatever the client sent.
+
+## Shop logos and covers
+
+Each shop (vendor) can have one logo and one cover, each with the same review as product pictures. A shop's picture waits for an administrator of one of its regions; a picture from staff is approved at once. The portal crops in the browser before sending: logos square, covers wide (1.5 to 4 times as wide as high). The API refuses other shapes.
+
+- **Customers see them:** the logo next to the shop's name in the shop list, in search and in favorites; the cover across the top of the shop's page.
+- **Payloads:** shop payloads (`catalog/branches`, `catalog/search`, favorites) carry `vendor.logo` and `vendor.cover`, each `{ imageId, imageUrl, thumbUrl }` or null.
+- **Staff:** the vendors list carries `pictures.logo` and `pictures.cover` (shown, waiting, why refused). `admin/regions/:id/shop-images-to-review` lists those waiting.
+- **Bucket keys:** `shops/<imageId>/full.jpg` and `small.jpg`.
+
+## Home banners
+
+Region staff put up to 10 wide banners at the top of the customer home (portal page **بانرات الرئيسية**). Each banner has:
+
+- a title, which screen readers say;
+- optionally, a shop that it opens;
+- an order;
+- optional start and end times.
+
+Staff make banners themselves, so there is no review step. A banner for a shop that cannot take orders (shut by staff, vendor off, pharmacy) is left out automatically. Taking a banner down keeps who, when and why, and drops the picture.
+
+While a region has no banner, the customer home shows its fixed artwork as before. The carousel never moves by itself: the customer swipes, or uses the dots, which are 44-point targets.
+
+- API: `POST admin/regions/:id/banners?title=…&branchId=…&sortOrder=…&startsAt=…&endsAt=…` with the JPEG as body; `GET admin/regions/:id/banners`; `DELETE banners/:id`; `GET catalog/banners?regionId=` for customers; public `GET banner-images/:id`.
+- Bucket keys: `banners/<id>/full.jpg` and `small.jpg`.
+
+## Rider photos (private)
+
+Staff of a Rider's region take the Rider's photo on the portal's Riders page, when they check the Rider's identity in person. That is why there is no review step. The portal crops the photo square in the browser.
+
+The photo is personal data, so it stays in PostgreSQL. It is never in the bucket, never cached and never at a public address. It can be seen by:
+
+- staff of the Rider's region (`GET admin/riders/:id/photo`);
+- the Rider (`GET rider/photo`, shown in the app's account section);
+- the customer of an order the Rider is carrying right now (`GET orders/:id/rider-photo`), under the same rule as live tracking: a confirmed order, picked up or on its way, with no open cancellation or dispute, the route not frozen, and the Rider active. The tracking screen asks for it once and drops it when the order ends.
+
+Replacing or removing a photo keeps who, when and why, and drops the picture (`RiderPhoto_state`).
+
+Riders cannot take their own photo yet. That would add `image_picker` to the Rider app, which the open "order anything" Rider work already adds. It follows once that is merged.
+
+## Small copies
+
+When staff approve a picture (or upload one themselves), the API makes a small copy of at most 480 pixels a side (`media/thumbnail.ts`, plain JavaScript through `jpeg-js`, no native image library). It is made from the approved picture itself, so it cannot show anything staff did not see. Lists, cards, carts, favorites and search load the small copy. In the customer app, `ProductPicture` loads the full picture only where it is drawn at more than about 560 physical pixels. On a typical phone picture, the small copy is under a fifth of the full one (`test/media.test.mjs`).
+
+Pictures approved before this change get their small copy from the media worker.
+
+## Modes (`MEDIA_STORAGE`)
+
+- **`db`** (default): everything stays in PostgreSQL and the API serves it. Nothing outside is needed. Right for local work, tests and the offline demo.
+- **`r2`**: once a picture is approved, the media worker (`media/media.ts`, every 30 seconds and right after each approval or removal):
+  1. uploads `products/<imageId>/full.jpg` and `products/<imageId>/small.jpg` with `Cache-Control: public, max-age=31536000, immutable`;
+  2. reads both sizes back;
+  3. only then sets `storedAt` and drops both copies from the database.
+
+  If the bucket fails, the picture stays in the database and is still served from there; the next round tries again. Refused, removed and replaced pictures have their bucket copies deleted, after which `storedAt` returns to null. A picture removed while it uploads is taken back out at once.
+
+The database enforces the rules (`ProductImage_content`): a picture waiting for review can never be marked stored; an approved one is always in the database or the bucket; a refused or removed one keeps no content.
+
+A new picture always gets a new id, so a bucket address never changes content and caches may keep it for a year.
+
+## How clients find a picture
+
+Every product payload (shop page, search, cart, favorites, reorder, merchant and staff catalog) has:
+
+- `imageId`: unchanged, for older app versions;
+- `imageUrl`, `thumbUrl`: the bucket's https address once the picture is there, otherwise a path relative to the API base (`product-images/<id>` and `product-images/<id>?size=small`).
+
+The apps resolve these against `API_BASE_URL`, and the portal through its `/api` proxy (`pictureSrc`). Both accept only an https address or that exact path. The older route `GET api/product-images/:id[?size=small]` still works: it serves from the database, or redirects (302, cached for a day) to the bucket.
+
+## The bucket
+
+| Setting | Value |
+|---|---|
+| Provider | Cloudflare R2, owner's account, bucket `tayarak` (location ENAM) |
+| Access | An API token limited to this bucket (Object Read & Write), used only by the API on the server |
+| Public address | `r2.dev` development address for staging. **Before launch:** a custom domain on Cloudflare. r2.dev is rate limited, has no CDN cache and refuses requests that look automated |
+| CORS | Not needed: the apps and the portal only load pictures, and nothing uploads from a browser. The owner may narrow the bucket's CORS rule to `GET`/`HEAD` |
+| Cost | Free tier: 10 GB stored, 1M writes and 10M reads a month, no egress fees. At about 150 kB per product (full and small), 10 GB holds about 65,000 products |
+
+Settings: `MEDIA_STORAGE`, `R2_ENDPOINT`, `R2_BUCKET`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_PUBLIC_URL`. For the portal build, also `NEXT_PUBLIC_MEDIA_ORIGIN`, which adds the address to the portal's `img-src` policy and to nothing else. The API refuses to start in `r2` mode while any of them is missing or malformed (`mediaProblems`), and names the setting, never its value. The client is a small AWS Signature V4 signer over `fetch` (`media/s3.ts`), checked against the AWS documentation's examples, so no AWS SDK is added.
+
+The steps to turn it on, check it, move the existing pictures and go back are in [runbooks/media.md](runbooks/media.md).
+
+## Not in the public bucket, by design
+
+- Pictures waiting for review.
+- Receipt photos, and any future identity documents, proof-of-delivery or parcel photos, return photos or chat attachments. These need a **private** bucket with a separate token and short-lived signed links, plus a retention period (owner decision D7). Until then they stay in PostgreSQL behind sign-in.
+- Prescriptions: pharmacy stays blocked.

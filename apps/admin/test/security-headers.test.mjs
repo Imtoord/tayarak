@@ -48,3 +48,13 @@ test('middleware gives pages a fresh policy and keeps dropping forwarded address
   assert.match(source, /'x-forwarded-for', 'x-real-ip', 'forwarded'/);
   assert.match(readFileSync(new URL('../src/app/layout.tsx', import.meta.url), 'utf8'), /export const dynamic = 'force-dynamic'/);
 });
+
+test('the picture bucket is allowed for pictures only, and only as a bare https origin', async () => {
+  const { mediaOrigin } = await import('../src/security-headers.mjs');
+  const nonce = btoa(crypto.randomUUID()), policy = directives(contentSecurityPolicy(nonce, false, null, 'https://pub-11b1589a934a4d90862c0abc5c839830.r2.dev'));
+  assert.deepEqual(policy['img-src'], ["'self'", 'blob:', 'data:', 'https://pub-11b1589a934a4d90862c0abc5c839830.r2.dev']);
+  assert.deepEqual(policy['connect-src'], ["'self'"]); assert.deepEqual(policy['default-src'], ["'self'"]);
+  assert.equal(mediaOrigin('https://media.tayarak.example'), 'https://media.tayarak.example');
+  assert.equal(mediaOrigin('https://media.tayarak.example/'), 'https://media.tayarak.example');
+  for (const bad of [undefined, '', 'http://media.example', 'https://media.example/path', 'https://user:pw@media.example', "https://x.example 'unsafe-inline'", 'https://*.r2.dev']) assert.equal(mediaOrigin(bad), null, String(bad));
+});

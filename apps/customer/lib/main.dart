@@ -21,6 +21,7 @@ import 'connected_customer.dart';
 import 'customer_ride.dart';
 import 'l10n_en.dart';
 import 'customer_search.dart';
+import 'home_banners.dart';
 
 const brandRed = tayarakRed;
 const ink = tayarakInk;
@@ -557,11 +558,18 @@ class _CustomerHomeState extends State<CustomerHome> {
                     child: searchField(),
                   ),
                   const SizedBox(height: 6),
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(22),
-                    child: const AspectRatio(
-                      aspectRatio: 555 / 291,
-                      child: ReferenceArt(1, Rect.fromLTWH(20, 364, 555, 291)),
+                  HomeBanners(
+                    api: api,
+                    region: region,
+                    fallback: ClipRRect(
+                      borderRadius: BorderRadius.circular(22),
+                      child: const AspectRatio(
+                        aspectRatio: 555 / 291,
+                        child: ReferenceArt(
+                          1,
+                          Rect.fromLTWH(20, 364, 555, 291),
+                        ),
+                      ),
                     ),
                   ),
                   if (activeRideId != null)

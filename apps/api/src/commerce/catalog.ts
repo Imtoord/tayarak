@@ -9,6 +9,8 @@ import { hoursInclude, withOpen } from './hours';
 import { productView } from './images';
 import { ratings } from '../reviews/reviews';
 import { requestOrigin } from '../request-context';
+import { productPicture } from '../media/links';
+import { shopPictures, shownShopImages } from '../media/links';
 
 /** Far above any real shelf, and far below the column limit that a returned quantity could overflow. */
 /** Optional shop text: empty clears it. */
@@ -23,9 +25,9 @@ export class CatalogService {
     const now = new Date();
     // A shop that is shut by its hours or a closure stays in the list, marked, so that the customer sees when it opens.
     const rows = await this.db.vendorBranch.findMany({ where: { ...activeBranch, regionId, products: { some: { isApproved: true, isAvailable: true, stockQuantity: { gt: 0 } } }, ...(cursor ? { id: { gt: cursor } } : {}) },
-      select: { id: true, regionId: true, isActive: true, label: true, addressText: true, vendor: { select: { id: true, name: true, category: true } }, ...hoursInclude }, take: 50, orderBy: { id: 'asc' } });
+      select: { id: true, regionId: true, isActive: true, label: true, addressText: true, vendor: { select: { id: true, name: true, category: true, images: shownShopImages } }, ...hoursInclude }, take: 50, orderBy: { id: 'asc' } });
     const stars = await ratings(this.db, 'SHOP', rows.map(row => row.id));
-    return rows.map(row => { const { isActive, ...rest } = withOpen(row, now); return { ...rest, rating: stars.get(row.id) }; });
+    return rows.map(row => { const { isActive, vendor: { images, ...vendor }, ...rest } = withOpen(row, now); return { ...rest, vendor: { ...vendor, ...shopPictures(images) }, rating: stars.get(row.id) }; });
   }
   async list(user: Principal, branchId: string, cursor?: string) {
     if (user.role === UserRole.CUSTOMER) {
@@ -33,7 +35,7 @@ export class CatalogService {
       if (!branch) throw new NotFoundException();
       const rows = await this.db.product.findMany({ where: { branchId, branch: activeBranch, isAvailable: true, isApproved: true, stockQuantity: { gt: 0 }, ...(cursor ? { id: { gt: cursor } } : {}) },
         select: { id: true, branchId: true, name: true, section: true, description: true, pricePiasters: true, images: shownImage }, take: 50, orderBy: { id: 'asc' } });
-      return rows.map(({ images, ...row }) => ({ ...row, imageId: images[0]?.id ?? null }));
+      return rows.map(({ images, ...row }) => ({ ...row, ...productPicture(images[0]) }));
     }
     await managedBranch(this.db, user, branchId);
     return (await this.db.product.findMany({ where: { branchId, branch: branchScope(user), ...(cursor ? { id: { gt: cursor } } : {}) }, select: productSelect, take: 50, orderBy: { id: 'asc' } })).map(productView);

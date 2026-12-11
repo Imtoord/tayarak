@@ -30,6 +30,7 @@ import 'cart_ui.dart';
 import 'legal_links.dart';
 
 import 'package:tayarak_api/tayarak_api.dart';
+import 'package:tayarak_api/shop_pictures.dart';
 
 String statusLabel(String status) =>
     {
@@ -385,6 +386,8 @@ class _CustomerAccountState extends State<CustomerAccount> with ApiWork {
                         child: ProductPicture(
                           api: widget.api,
                           imageId: item.imageId,
+                          imageUrl: item.imageUrl,
+                          thumbUrl: item.thumbUrl,
                           name: item.title,
                         ),
                       )
@@ -740,6 +743,7 @@ class _CustomerMarketState extends State<CustomerMarket> with ApiWork {
                 if (busy && branches.isEmpty) const ProductSkeleton(),
                 for (final branch in shown)
                   ShopCard(
+                    api: widget.api,
                     branch: branch,
                     onTap: () async {
                       await Navigator.push(
@@ -855,6 +859,8 @@ class _CustomerProductsState extends State<CustomerProducts> with ApiWork {
           picture: ProductPicture(
             api: widget.api,
             imageId: product.imageId,
+            imageUrl: product.imageUrl,
+            thumbUrl: product.thumbUrl,
             name: product.name,
             radius: 0,
           ),
@@ -900,6 +906,8 @@ class _CustomerProductsState extends State<CustomerProducts> with ApiWork {
                       child: ProductPicture(
                         api: widget.api,
                         imageId: product.imageId,
+                        imageUrl: product.imageUrl,
+                        thumbUrl: product.thumbUrl,
                         name: product.name,
                         radius: 22,
                       ),
@@ -1021,6 +1029,8 @@ class _CustomerProductsState extends State<CustomerProducts> with ApiWork {
                       child: ProductPicture(
                         api: widget.api,
                         imageId: product.imageId,
+                        imageUrl: product.imageUrl,
+                        thumbUrl: product.thumbUrl,
                         name: product.name,
                       ),
                     ),
@@ -1169,6 +1179,7 @@ class _CustomerProductsState extends State<CustomerProducts> with ApiWork {
                       fontWeight: FontWeight.w900,
                     ),
                   ),
+                  ShopCover(api: widget.api, branch: widget.branch),
                   if (widget.branch.label != widget.branch.vendorName)
                     Text(
                       widget.branch.label,
@@ -1295,42 +1306,72 @@ class _ProductSkeletonState extends State<ProductSkeleton>
 }
 
 /// The shop's own approved picture, or a calm placeholder while there is none.
+///
+/// The service keeps a small copy (480 pixels a side) next to each picture. Whatever is drawn at most about that
+/// size on this screen loads the small one, a fraction of the data; bigger places load the full picture.
 class ProductPicture extends StatelessWidget {
   const ProductPicture({
     super.key,
     required this.api,
     required this.imageId,
     required this.name,
+    this.imageUrl,
+    this.thumbUrl,
     this.radius = 14,
   });
   final TayarakApi api;
-  final String? imageId;
+  final String? imageId, imageUrl, thumbUrl;
   final String name;
   final double radius;
+
+  /// Physical pixels up to which the small copy still looks sharp.
+  static const smallEnough = 560.0;
   static const _empty = ColoredBox(
     color: Color(0xFFFFF1EA),
     child: Center(
       child: Icon(Icons.shopping_basket_outlined, color: tayarakRed, size: 34),
     ),
   );
+
+  /// Whether a picture drawn in [box] on a screen of [pixelRatio] needs only the small copy.
+  static bool small(BoxConstraints box, double pixelRatio) {
+    final side = [
+      box.maxWidth,
+      box.maxHeight,
+    ].where((v) => v.isFinite).fold<double>(0, (a, b) => a > b ? a : b);
+    return side > 0 && side * pixelRatio <= smallEnough;
+  }
+
   @override
   Widget build(BuildContext context) => ClipRRect(
     borderRadius: BorderRadius.circular(radius),
     child: imageId == null
         ? const ExcludeSemantics(child: _empty)
-        : Image.network(
-            api.pictureUrl(imageId!).toString(),
-            fit: BoxFit.cover,
-            semanticLabel: tr('صورة {name}', {'name': name}),
-            errorBuilder: (_, _, _) => const ExcludeSemantics(child: _empty),
-            frameBuilder: (_, child, frame, now) => ColoredBox(
-              color: const Color(0xFFFFF1EA),
-              child: AnimatedOpacity(
-                opacity: frame == null && !now ? 0 : 1,
-                duration: const Duration(milliseconds: 180),
-                child: SizedBox.expand(child: child),
-              ),
-            ),
+        : LayoutBuilder(
+            builder: (context, box) {
+              final little = small(box, MediaQuery.devicePixelRatioOf(context));
+              return Image.network(
+                api
+                    .pictureUrl(
+                      imageId!,
+                      link: little ? thumbUrl : imageUrl,
+                      small: little,
+                    )
+                    .toString(),
+                fit: BoxFit.cover,
+                semanticLabel: tr('صورة {name}', {'name': name}),
+                errorBuilder: (_, _, _) =>
+                    const ExcludeSemantics(child: _empty),
+                frameBuilder: (_, child, frame, now) => ColoredBox(
+                  color: const Color(0xFFFFF1EA),
+                  child: AnimatedOpacity(
+                    opacity: frame == null && !now ? 0 : 1,
+                    duration: const Duration(milliseconds: 180),
+                    child: SizedBox.expand(child: child),
+                  ),
+                ),
+              );
+            },
           ),
   );
 }
@@ -1579,6 +1620,8 @@ class _CustomerCartState extends State<CustomerCart> with ApiWork {
                   child: ProductPicture(
                     api: widget.api,
                     imageId: line.imageId,
+                    imageUrl: line.imageUrl,
+                    thumbUrl: line.thumbUrl,
                     name: line.name,
                   ),
                 ),
@@ -2399,9 +2442,17 @@ extension on String {
 /// The line under a shop's name: its branch and rating, and when it opens if it is shut now.
 /// A shop in the list: its kind, name, whether it is open and its rating, in one calm card.
 class ShopCard extends StatelessWidget {
-  const ShopCard({super.key, required this.branch, required this.onTap});
+  const ShopCard({
+    super.key,
+    required this.branch,
+    required this.onTap,
+    this.api,
+  });
   final Branch branch;
   final VoidCallback onTap;
+
+  /// Shows the shop's logo when given; the category icon otherwise.
+  final TayarakApi? api;
   @override
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.only(bottom: 10),
@@ -2419,19 +2470,27 @@ class ShopCard extends StatelessWidget {
           padding: const EdgeInsets.all(12),
           child: Row(
             children: [
-              Container(
-                width: 56,
-                height: 56,
-                decoration: BoxDecoration(
-                  color: const Color(0xFFFFF1EA),
-                  borderRadius: BorderRadius.circular(16),
+              if (api != null && branch.logo != null)
+                ShopLogo(
+                  api: api!,
+                  branch: branch,
+                  fallback: categoryIcon(branch.category),
+                  size: 56,
+                )
+              else
+                Container(
+                  width: 56,
+                  height: 56,
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFFFF1EA),
+                    borderRadius: BorderRadius.circular(16),
+                  ),
+                  child: Icon(
+                    categoryIcon(branch.category),
+                    color: tayarakRed,
+                    size: 28,
+                  ),
                 ),
-                child: Icon(
-                  categoryIcon(branch.category),
-                  color: tayarakRed,
-                  size: 28,
-                ),
-              ),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(

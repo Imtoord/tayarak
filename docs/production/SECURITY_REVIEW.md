@@ -51,7 +51,7 @@ The launch is cash on delivery, so there is no card data. The money risk is fake
 **Product images**
 - JPEG only, at most 400 KB checked while streaming, 200–1600 px.
 - Each image is decoded and rebuilt, which removes EXIF and GPS metadata.
-- Images are stored in the database, so there are no file paths to traverse. Uploads are rate limited, and staff review images before customers see them (`commerce/jpeg.ts`, `images.ts`).
+- Images are stored in the database, or with `MEDIA_STORAGE=r2` in a public bucket under keys the API builds from the picture id, so there are no file paths to traverse. Only approved pictures reach the bucket (MEDIA.md). Uploads are rate limited, and staff review images before customers see them (`commerce/jpeg.ts`, `images.ts`).
 
 **Sandbox safety**
 - Every sandbox gate fails closed. It needs its own flag set to `true`, `NODE_ENV=test` and a database whose name ends in `_test`. The finance lab also needs a nonce-marked schema (`finance/gate.ts`, `commerce/sandbox-checkout.ts:11-18`).

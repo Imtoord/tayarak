@@ -313,9 +313,13 @@ class LinkTile extends StatelessWidget {
     this.subtitle,
     required this.onTap,
     this.trailing,
+    this.leading,
   });
   final IconData icon;
   final String title;
+
+  /// Replaces the icon box, for example a shop's logo.
+  final Widget? leading;
   final String? subtitle;
   final VoidCallback? onTap;
 
@@ -328,16 +332,18 @@ class LinkTile extends StatelessWidget {
       enabled: onTap != null,
       minTileHeight: 64,
       contentPadding: const EdgeInsetsDirectional.fromSTEB(14, 4, 10, 4),
-      leading: DecoratedBox(
-        decoration: BoxDecoration(
-          color: const Color(0xFFFFEFEA),
-          borderRadius: BorderRadius.circular(14),
-        ),
-        child: Padding(
-          padding: const EdgeInsets.all(10),
-          child: Icon(icon, color: tayarakRed),
-        ),
-      ),
+      leading:
+          leading ??
+          DecoratedBox(
+            decoration: BoxDecoration(
+              color: const Color(0xFFFFEFEA),
+              borderRadius: BorderRadius.circular(14),
+            ),
+            child: Padding(
+              padding: const EdgeInsets.all(10),
+              child: Icon(icon, color: tayarakRed),
+            ),
+          ),
       title: Text(
         title,
         style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w700),

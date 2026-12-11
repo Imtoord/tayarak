@@ -600,4 +600,7 @@ const customerEnglish = <String, String>{
   'عندك مشوار شغال': "You have a ride in progress",
   'دوس علشان تتابعه': "Tap to follow it",
   'مشاويرك الشخصية وحالتها': "Your personal rides and their status",
+  // Home banners (home_banners.dart).
+  '{title}، افتح {shop}': "{title}, open {shop}",
+  'بانر {n} من {all}': "Banner {n} of {all}",
 };

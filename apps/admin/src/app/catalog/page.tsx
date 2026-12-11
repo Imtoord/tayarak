@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from 'react';
 import EditForm, { Field } from '../edit-form';
 import { accepted, needsReview, parseProducts, parseVendors, type Product, productChanges, unscaled, type Vendor } from '../management.mjs';
 import ProductPicture from '../product-picture';
+import ShopPicture from '../shop-picture';
 import RecoveryStatus from '../recovery-status';
 import RegionScope from '../region-scope';
 import ReviewQueue from './review';
@@ -27,17 +28,23 @@ function Catalog({ session, expired }: { session: WebSession; expired: () => voi
     const page = parseProducts(await session.request(`branches/${encodeURIComponent(id)}/products${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ''}`));
     setRows(old => cursor && old ? [...old, ...page] : page); setMore(page.length === 50);
   }, [session]);
-  useEffect(() => { read(async () => {
+  const readVendors = useCallback(async () => {
     const all: Vendor[] = []; for (let cursor = ''; ;) { const page = parseVendors(await session.request(`vendors${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ''}`)); all.push(...page); if (page.length < 50) break; cursor = page[page.length - 1].id; }
-    setVendors(all); const branches = all.flatMap(vendor => vendor.branches); if (branches.length) { setBranch(branches[0].id); await load(branches[0].id); }
+    setVendors(all); return all;
+  }, [session]);
+  const reloadVendors = async () => { await readVendors(); };
+  useEffect(() => { read(async () => {
+    const all = await readVendors(), branches = all.flatMap(vendor => vendor.branches); if (branches.length) { setBranch(branches[0].id); await load(branches[0].id); }
   });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [session, load]);
   const save = (product: Product | null, changes: Record<string, unknown>) => desk.send(product ? `products/${product.id}` : `branches/${branch}/products`, changes, !staff && (!product || needsReview(changes)) ? 'اتحفظ. المنتج هيظهر للعملاء بعد مراجعة الإدارة.' : 'المنتج اتحفظ.', () => load(branch), product ? 'PATCH' : 'POST');
   const shown = rows?.filter(row => row.name.includes(find.trim()));
+  const shop = vendors?.find(vendor => vendor.branches.some(b => b.id === branch));
   return <><PageHead title="منتجات كل فرع" actions={<><button disabled={desk.busy || !branch} onClick={() => read(() => load(branch))}><Icon name="refresh" />تحديث</button><button className="primary" disabled={desk.busy || desk.uncertain || !branch} aria-expanded={editing === 'new'} onClick={() => setEditing(editing === 'new' ? '' : 'new')}>إضافة منتج</button></>}>{staff ? 'راجع المنتجات الجديدة قبل ما العملاء يشوفوها.' : 'السعر والكمية بيتغيروا فورًا. الاسم والوزن والحجم بيرجعوا لمراجعة الإدارة.'}</PageHead>
     {vendors && vendors.some(vendor => vendor.branches.length) && <div className="portal-controls"><label>الفرع<select value={branch} disabled={desk.busy || desk.uncertain} onChange={event => { const id = event.target.value; setBranch(id); read(() => load(id)); }}>{vendors.map(vendor => <optgroup key={vendor.id} label={vendor.name}>{vendor.branches.map(item => <option key={item.id} value={item.id}>{item.label}{!item.isActive && ' • مقفول'}</option>)}</optgroup>)}</select></label>
       <label>بحث في المعروض<input type="search" value={find} onChange={event => setFind(event.target.value)} /></label></div>}
+    {shop && <section className="panel"><h3>صور {shop.name}</h3><div className="shop-pictures">{(['logo', 'cover'] as const).map(kind => <ShopPicture key={kind} session={session} vendor={shop} kind={kind} state={shop.pictures?.[kind]} staff={staff} desk={desk} reload={reloadVendors} />)}</div></section>}
     {branch && <ImportPanel session={session} expired={expired} branch={branch} onDone={() => read(() => load(branch))} />}
     <RecoveryStatus {...desk} />
     {editing === 'new' && <section className="panel"><h3>منتج جديد</h3><EditForm submit="حفظ المنتج" busy={desk.busy || desk.uncertain} onCancel={() => setEditing('')} onSave={(values, reason) => save(null, productChanges(null, values, reason, staff))}><ProductFields product={null} staff={staff} /></EditForm></section>}

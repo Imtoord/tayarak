@@ -321,12 +321,12 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
   }
   async riders(user: Principal, regionId: string, after?: string) {
     await regionAdmin(this.db,user,regionId);
-    const rows = await this.db.rider.findMany({ where: { regionId, ...(after ? { id: { gt: after } } : {}) }, orderBy: { id: 'asc' }, take: 100, include: { user: { select: { displayName: true } }, dispatchRoute: { select: { isFrozen: true, _count: { select: { assignments: { where: { active: true } } } } } } } });
+    const rows = await this.db.rider.findMany({ where: { regionId, ...(after ? { id: { gt: after } } : {}) }, orderBy: { id: 'asc' }, take: 100, include: { user: { select: { displayName: true } }, photos: { where: { status: 'APPROVED' }, select: { id: true }, take: 1 }, dispatchRoute: { select: { isFrozen: true, _count: { select: { assignments: { where: { active: true } } } } } } } });
     const policies = await this.db.vehiclePolicy.findMany({ where: { regionId } });
-    return rows.map(({ user: identity, ...r }) => {
+    return rows.map(({ user: identity, photos, ...r }) => {
       const age = policies.find(p => p.vehicleType === r.vehicleType)?.locationMaxAgeSeconds ?? 0;
       const locationFresh = !!r.locationConsentAt && !!r.locationAt && Date.now()-r.locationAt.valueOf() <= age*1000;
-      return { ...r, displayName: identity.displayName, locationFresh, latitude: locationFresh ? r.latitude : null, longitude: locationFresh ? r.longitude : null, activeMasterOrderCount: r.dispatchRoute?._count.assignments ?? 0 };
+      return { ...r, displayName: identity.displayName, hasPhoto: photos.length > 0, locationFresh, latitude: locationFresh ? r.latitude : null, longitude: locationFresh ? r.longitude : null, activeMasterOrderCount: r.dispatchRoute?._count.assignments ?? 0 };
     });
   }
   async tick(user: Principal, regionId: string) { await regionAdmin(this.db,user,regionId); await this.tickSystem(regionId); return { processed: true }; }

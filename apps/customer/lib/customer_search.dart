@@ -8,6 +8,8 @@ import 'package:tayarak_api/ui.dart';
 
 import 'connected_customer.dart';
 
+import 'package:tayarak_api/shop_pictures.dart';
+
 /// Shops and products of the customer's own region, as they type.
 class CustomerSearch extends StatefulWidget {
   const CustomerSearch({super.key, required this.api, this.onRegionSelected});
@@ -252,6 +254,8 @@ class _CustomerSearchState extends State<CustomerSearch> {
                         child: ProductPicture(
                           api: widget.api,
                           imageId: hit.product.imageId,
+                          imageUrl: hit.product.imageUrl,
+                          thumbUrl: hit.product.thumbUrl,
                           name: hit.product.name,
                         ),
                       ),
@@ -286,6 +290,11 @@ class _CustomerSearchState extends State<CustomerSearch> {
                 for (final shop in found?.shops ?? <Branch>[])
                   LinkTile(
                     icon: categoryIcon(shop.category),
+                    leading: ShopLogo(
+                      api: widget.api,
+                      branch: shop,
+                      fallback: categoryIcon(shop.category),
+                    ),
                     title: shop.vendorName,
                     subtitle: shopSubtitle(shop),
                     trailing: FavoriteHeart(

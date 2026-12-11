@@ -9,6 +9,7 @@ import SessionGate from '../session-gate';
 import { Badge, Empty, Icon, PageHead, Segments, Skeleton } from '../ui';
 import { useRecovery } from '../use-recovery';
 import { egp, type WebSession } from '../web-session.mjs';
+import RiderPhoto from '../rider-photo';
 
 type Filter = 'ALL' | 'ACTIVE' | 'INACTIVE' | 'SUSPENDED';
 function Riders({ session, expired, region }: { session: WebSession; expired: () => void; region: string }) {
@@ -27,6 +28,7 @@ function Riders({ session, expired, region }: { session: WebSession; expired: ()
       <label>كشف العمولة<select name="settlementCycle" defaultValue="WEEKLY"><option value="WEEKLY">أسبوعي</option><option value="MONTHLY">شهري</option></select></label>
       <Field name="weight" label="أقصى وزن بالكيلو" /><Field name="volume" label="أقصى حجم باللتر" /><Field name="cash" label="حد الكاش بالجنيه" hint="أقصى بضاعة يدفعها من معاه" /><Field name="maxOrders" label="أقصى طلبات (اختياري)" required={false} hint="فاضي يعني حد المنطقة" /></EditForm> : <button disabled={locked} onClick={() => setOpen(person.id)}>{`عمل ملف لـ ${person.displayName}`}</button>}</div>)}</section>}
     <div className="case-grid">{shown?.map(row => <article className="case-card" key={`${row.id}:${row.operationVersion}`}><header><div><h3>{row.displayName ?? 'مندوب'}</h3><p>{vehicleKinds[row.vehicleType]} • {row.online ? 'متصل' : 'مش متصل'}</p></div><Badge tone={riderStates[row.status].tone}>{riderStates[row.status].label}</Badge></header>
+      <RiderPhoto session={session} rider={row} desk={desk} reload={load} />
       <dl className="finance-balances"><div><dt>طلبات معاه دلوقتي</dt><dd>{row.activeMasterOrderCount}</dd></div><div><dt>الحمولة</dt><dd>{unscaled(row.capacityWeightGrams, 1000) || '—'} كجم • {unscaled(row.capacityVolumeCm3, 1000) || '—'} لتر</dd></div><div><dt>حد الكاش</dt><dd>{row.cashLimitPiasters === null ? '—' : egp(row.cashLimitPiasters)}</dd></div><div><dt>كشف العمولة</dt><dd>{row.settlementCycle === 'MONTHLY' ? 'شهري' : 'أسبوعي'}</dd></div></dl>
       {open === row.id ? <EditForm submit="حفظ الملف" busy={locked} onCancel={() => setOpen('')} onSave={(values, reason) => desk.send('admin/riders', riderChanges(row, values, reason), 'ملف المندوب اتحفظ.', load, 'PUT')}>
         <label>الحالة<select name="status" defaultValue={row.status}>{Object.entries(riderStates).map(([value, state]) => <option key={value} value={value}>{state.label}</option>)}</select></label>

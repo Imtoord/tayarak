@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
+import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
 
@@ -153,12 +154,41 @@ class Region {
       : null;
 }
 
+/// Where an approved picture loads from: the bucket's https address, or a path on the service meanwhile.
+class PictureLinks {
+  PictureLinks.fromJson(Json value)
+    : imageId = text(value['imageId']),
+      imageUrl = value['imageUrl'] as String?,
+      thumbUrl = value['thumbUrl'] as String?;
+  final String imageId;
+  final String? imageUrl, thumbUrl;
+  static PictureLinks? of(Object? value) =>
+      value is Map<String, dynamic> ? PictureLinks.fromJson(value) : null;
+}
+
+/// A picture at the top of the customer home, made by the region's staff; it may open a shop.
+class HomeBanner {
+  HomeBanner.fromJson(Json value)
+    : id = text(value['id']),
+      title = text(value['title']),
+      imageUrl = value['imageUrl'] as String?,
+      thumbUrl = value['thumbUrl'] as String?,
+      shop = value['shop'] is Map
+          ? Branch.fromJson(jsonObject(value['shop']))
+          : null;
+  final String id, title;
+  final String? imageUrl, thumbUrl;
+  final Branch? shop;
+}
+
 class Branch {
   Branch.fromJson(Json value)
     : id = text(value['id']),
       label = text(value['label']),
       vendorName = text(jsonObject(value['vendor'])['name']),
       category = text(jsonObject(value['vendor'])['category']),
+      logo = PictureLinks.of(jsonObject(value['vendor'])['logo']),
+      cover = PictureLinks.of(jsonObject(value['vendor'])['cover']),
       rating = value['rating'] == null
           ? null
           : RatingSummary.fromJson(jsonObject(value['rating'])),
@@ -168,6 +198,9 @@ class Branch {
           ? DateTime.tryParse(value['nextOpensAt'] as String)
           : null;
   final String id, label, vendorName, category;
+
+  /// The shop's approved logo and cover; null while it has none, or from an older service.
+  final PictureLinks? logo, cover;
   final RatingSummary? rating;
 
   /// False while the shop's weekly hours or a closure keep it shut.
@@ -218,6 +251,8 @@ class Product {
       name = text(value['name']),
       piasters = integer(value['pricePiasters']),
       imageId = value['imageId'] as String?,
+      imageUrl = value['imageUrl'] as String?,
+      thumbUrl = value['thumbUrl'] as String?,
       section = (value['section'] as String?)?.trim().isEmpty ?? true
           ? null
           : (value['section'] as String).trim(),
@@ -226,6 +261,9 @@ class Product {
           : (value['description'] as String).trim();
   final String id, name;
   final String? imageId;
+
+  /// Where the picture loads from (see [TayarakApi.pictureUrl]); null from an older service.
+  final String? imageUrl, thumbUrl;
   final int piasters;
 
   /// The shop's own menu section and description (Phase 3); null from an older service or when the shop left them out.
@@ -261,8 +299,10 @@ class CartLine {
       available = value['available'] == true,
       priceChanged = value['priceChanged'] == true,
       branchOpenNow = value['branchOpenNow'] != false,
-      imageId = value['imageId'] as String?;
-  final String? imageId;
+      imageId = value['imageId'] as String?,
+      imageUrl = value['imageUrl'] as String?,
+      thumbUrl = value['thumbUrl'] as String?;
+  final String? imageId, imageUrl, thumbUrl;
   final String id, branchId, branchLabel, name;
   final int qty, observedPiasters, currentPiasters;
   final bool available, priceChanged;
@@ -988,11 +1028,89 @@ class TayarakApi {
   }
 
   /// Approved pictures are public, like a shop window, so no token is sent.
-  Uri pictureUrl(String imageId) =>
-      base.resolve('product-images/${Uri.encodeComponent(imageId)}');
+  ///
+  /// [link] is the `imageUrl` or `thumbUrl` the service gave: the picture bucket's https address, or a path on the
+  /// service while the picture is still in its database. Anything else, or none (an older service), falls back to
+  /// the route by id, which also redirects to the bucket. [small] asks that route for the small copy.
+  Uri pictureUrl(String imageId, {String? link, bool small = false}) =>
+      pictureLink(link) ??
+      base.resolve(
+        'product-images/${Uri.encodeComponent(imageId)}${small ? '?size=small' : ''}',
+      );
+
+  /// A shop's logo or cover, small or full, the same way as [pictureUrl].
+  Uri shopPictureUrl(PictureLinks picture, {bool small = false}) =>
+      pictureLink(small ? picture.thumbUrl : picture.imageUrl) ??
+      base.resolve(
+        'shop-images/${Uri.encodeComponent(picture.imageId)}${small ? '?size=small' : ''}',
+      );
+
+  /// [link] as the service gave it, if it is safe to load: an https address, or one of the service's own picture paths.
+  Uri? pictureLink(String? link) {
+    if (link == null) return null;
+    final absolute = link.startsWith('https://') ? Uri.tryParse(link) : null;
+    if (absolute != null &&
+        absolute.userInfo.isEmpty &&
+        absolute.host.isNotEmpty) {
+      return absolute;
+    }
+    return RegExp(
+          r'^(product|shop|banner)-images/[A-Za-z0-9_-]{1,64}(\?size=small)?$',
+        ).hasMatch(link)
+        ? base.resolve(link)
+        : null;
+  }
 
   Future<List<Region>> regions() async =>
       objects(await _request('GET', 'regions')).map(Region.fromJson).toList();
+
+  /// A private picture read with the session, such as a Rider's photo; null when there is none to see, the session
+  /// is not fresh, or the service is unreachable. Private pictures are never cached: they are only kept in memory.
+  Future<Uint8List?> privatePicture(String path) async {
+    if (path.startsWith('/') ||
+        path.contains('..') ||
+        Uri.parse(path).hasScheme ||
+        !_fresh) {
+      return null;
+    }
+    try {
+      final response = await _http
+          .send(
+            http.Request('GET', base.resolve(path))
+              ..followRedirects = false
+              ..headers.addAll({
+                'Accept': 'image/jpeg',
+                'Authorization': 'Bearer $_token',
+              }),
+          )
+          .then(http.Response.fromStream)
+          .timeout(const Duration(seconds: 12));
+      final jpeg = response.headers['content-type'] == 'image/jpeg';
+      return response.statusCode == 200 && jpeg ? response.bodyBytes : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// The photo of the Rider carrying [orderId], while they carry it (customer).
+  Future<Uint8List?> riderPhoto(String orderId) =>
+      privatePicture('orders/${Uri.encodeComponent(orderId)}/rider-photo');
+
+  /// The signed-in Rider's own photo, as customers see it.
+  Future<Uint8List?> ownRiderPhoto() => privatePicture('rider/photo');
+
+  /// The banners at the top of the home in [region], in order; empty when it has none.
+  Future<List<HomeBanner>> banners(String region) async => objects(
+    await _request('GET', 'catalog/banners', query: {'regionId': region}),
+  ).map(HomeBanner.fromJson).toList();
+
+  /// A banner's picture, small or full, the same way as [pictureUrl].
+  Uri bannerPictureUrl(HomeBanner banner, {bool small = false}) =>
+      pictureLink(small ? banner.thumbUrl : banner.imageUrl) ??
+      base.resolve(
+        'banner-images/${Uri.encodeComponent(banner.id)}${small ? '?size=small' : ''}',
+      );
+
   Future<List<Branch>> branches(String region, {String? cursor}) async =>
       objects(
         await _request(

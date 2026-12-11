@@ -174,6 +174,7 @@ model Region {
   dispatchJobs DispatchJob[]
   rideTariffs RideTariff[]
   rideQuotes RideQuote[]
+  homeBanners HomeBanner[]
   /// GeoJSON Polygon or MultiPolygon, validated on write (src/domain/region-geometry.ts). Null: no boundary, nothing is refused.
   boundary Json?
   boundaryMinLng Float?
@@ -253,6 +254,12 @@ model User {
   identityChallenges IdentityChallenge[]
   imagesUploaded ProductImage[] @relation("ImageUploader")
   imagesReviewed ProductImage[] @relation("ImageReviewer")
+  shopImagesUploaded ShopImage[] @relation("ShopImageUploader")
+  shopImagesReviewed ShopImage[] @relation("ShopImageReviewer")
+  bannersCreated HomeBanner[] @relation("BannerCreator")
+  bannersRemoved HomeBanner[] @relation("BannerRemover")
+  riderPhotosTaken RiderPhoto[] @relation("RiderPhotoTaker")
+  riderPhotosRemoved RiderPhoto[] @relation("RiderPhotoRemover")
   supportOpened SupportTicket[] @relation("SupportOpener")
   supportAssigned SupportTicket[] @relation("SupportAssignee")
   supportMessages SupportMessage[]
@@ -395,6 +402,7 @@ model Vendor {
   category VendorCategory
   isActive Boolean @default(true)
   branches VendorBranch[]
+  images ShopImage[]
   createdAt DateTime @default(now()) @db.Timestamptz(3)
 }
 
@@ -425,6 +433,7 @@ model VendorBranch {
   vendorOrders VendorOrder[]
   sandboxFundingConsents SandboxFundingConsent[]
   members BranchMembership[]
+  homeBanners HomeBanner[]
   @@index([regionId, isActive])
 }
 
@@ -494,6 +503,10 @@ model ProductImage {
   product Product @relation(fields: [productId], references: [id], onDelete: Cascade)
   status ProductImageStatus
   bytes Bytes?
+  /// The copy for lists (media/thumbnail.ts), made when the picture is approved.
+  smallBytes Bytes?
+  /// When the bucket got both copies (media/media-worker.ts); null while the picture is only in the database.
+  storedAt DateTime? @db.Timestamptz(3)
   width Int
   height Int
   sha256 String
@@ -506,6 +519,89 @@ model ProductImage {
   reviewNote String?
   @@index([productId, uploadedAt])
   @@index([uploadedById, uploadedAt])
+}
+
+enum ShopImageKind {
+  LOGO
+  COVER
+}
+
+/// A shop's logo (lists, search) or cover (top of its page), reviewed like product pictures (media/shop-images.ts).
+model ShopImage {
+  id String @id @default(cuid())
+  vendorId String
+  vendor Vendor @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+  kind ShopImageKind
+  status ProductImageStatus
+  bytes Bytes?
+  smallBytes Bytes?
+  storedAt DateTime? @db.Timestamptz(3)
+  width Int
+  height Int
+  sha256 String
+  uploadedById String
+  uploadedBy User @relation("ShopImageUploader", fields: [uploadedById], references: [id])
+  uploadedAt DateTime @default(now()) @db.Timestamptz(3)
+  reviewedById String?
+  reviewedBy User? @relation("ShopImageReviewer", fields: [reviewedById], references: [id], onDelete: Restrict)
+  reviewedAt DateTime? @db.Timestamptz(3)
+  reviewNote String?
+  @@index([vendorId, kind, uploadedAt])
+  @@index([uploadedById, uploadedAt])
+}
+
+/// A wide picture at the top of the customer home in one region, made by its staff (media/banners.ts). Its picture
+/// never changes: a new picture is a new banner. status is APPROVED while it exists and REMOVED once taken down.
+model HomeBanner {
+  id String @id @default(cuid())
+  regionId String
+  region Region @relation(fields: [regionId], references: [id], onDelete: Restrict)
+  title String
+  /// The shop it opens, if any.
+  branchId String?
+  branch VendorBranch? @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  sortOrder Int @default(0)
+  startsAt DateTime? @db.Timestamptz(3)
+  endsAt DateTime? @db.Timestamptz(3)
+  status ProductImageStatus @default(APPROVED)
+  bytes Bytes?
+  smallBytes Bytes?
+  storedAt DateTime? @db.Timestamptz(3)
+  width Int
+  height Int
+  sha256 String
+  createdById String
+  createdBy User @relation("BannerCreator", fields: [createdById], references: [id])
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  removedById String?
+  removedBy User? @relation("BannerRemover", fields: [removedById], references: [id], onDelete: Restrict)
+  removedAt DateTime? @db.Timestamptz(3)
+  removeReason String?
+  /// The media worker reads pictures oldest first by this name.
+  uploadedAt DateTime @default(now()) @db.Timestamptz(3)
+  @@index([regionId, status, sortOrder])
+}
+
+/// A Rider's face, taken by staff at onboarding (media/rider-photos.ts). Private: only staff of the Rider's region, the
+/// Rider, and a customer whose order the Rider is carrying right now may see it. Never in the public bucket.
+model RiderPhoto {
+  id String @id @default(cuid())
+  riderId String
+  rider Rider @relation(fields: [riderId], references: [id], onDelete: Cascade)
+  /// APPROVED while in use, REMOVED once replaced or taken down.
+  status ProductImageStatus @default(APPROVED)
+  bytes Bytes?
+  width Int
+  height Int
+  sha256 String
+  takenById String
+  takenBy User @relation("RiderPhotoTaker", fields: [takenById], references: [id])
+  takenAt DateTime @default(now()) @db.Timestamptz(3)
+  removedById String?
+  removedBy User? @relation("RiderPhotoRemover", fields: [removedById], references: [id], onDelete: Restrict)
+  removedAt DateTime? @db.Timestamptz(3)
+  removeReason String?
+  @@index([riderId, status])
 }
 
 model Rider {
@@ -539,6 +635,7 @@ model Rider {
   returnCases ReturnCase[]
   settlements RiderSettlement[]
   ledgerEntries RiderLedgerEntry[]
+  photos RiderPhoto[]
   dispatchOffers DispatchOffer[]
   dispatchRoute DispatchRoute?
   anythingOrders AnythingOrder[]

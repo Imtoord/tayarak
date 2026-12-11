@@ -6,6 +6,7 @@ import { Mutations } from '../management/mutations';
 import { integer, object, text } from '../validation';
 import { customer, shownImage } from './access';
 import { cartInclude, cartView, checkedMoney } from './cart';
+import { productPicture } from '../media/links';
 
 export type Reason = 'GONE' | 'UNAVAILABLE' | 'OUT_OF_STOCK' | 'BRANCH_CLOSED' | 'OTHER_REGION' | 'PRICE_CHANGED';
 const include = { vendorOrders: { include: { items: { orderBy: { id: 'asc' as const }, include: { product: { include: { images: shownImage, branch: { include: { vendor: true, region: true } } } } } } } } } satisfies Prisma.OrderInclude;
@@ -44,7 +45,7 @@ export class Reorder {
       const addableQty = reason ? 0 : Math.min(row.qty, room);
       const shown = row.product && row.product.isApproved && row.product.branch.vendor.category !== 'PHARMACY' ? row.product : null;
       const status: Reason | null = reason ?? (addableQty < 1 ? 'OUT_OF_STOCK' : row.product!.pricePiasters !== row.price ? 'PRICE_CHANGED' : null);
-      return { productId: row.productId, name: shown?.name ?? row.name, imageId: shown?.images[0]?.id ?? null, oldQty: row.qty, oldUnitPricePiasters: row.price, currentUnitPricePiasters: shown?.pricePiasters ?? null,
+      return { productId: row.productId, name: shown?.name ?? row.name, ...productPicture(shown?.images[0]), oldQty: row.qty, oldUnitPricePiasters: row.price, currentUnitPricePiasters: shown?.pricePiasters ?? null,
         orderable: !reason && addableQty > 0, reason: status, addableQty, qtyLimitedByStock: !reason && addableQty < row.qty };
     });
     return { order, cart, regionId, lines };
