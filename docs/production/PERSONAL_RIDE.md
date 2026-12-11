@@ -9,8 +9,8 @@ A customer asks for a Rider to take them from a pickup point to a destination, s
 | 1 | Setting, ride tariff, fare quote | Done |
 | 2 | Asking for a ride, offers to Riders, the trip steps, cash and commission, cancelling | Done |
 | 3 | Customer app screens | Done |
-| 4 | Rider app screens | Next |
-| 5 | Portal pages, end-to-end scenario | Planned |
+| 4 | Rider app screens | Done |
+| 5 | Portal pages, end-to-end scenario | Next |
 
 ## What it does not touch
 
@@ -152,6 +152,20 @@ Rules the screens keep:
 - A ride notice opens the ride; an older app version shows it without an action.
 - Arabic (right to left) and English (left to right), text up to twice the normal size, and 48 dp tap targets are checked by the tour and accessibility tests.
 
+## Rider app
+
+`apps/rider/lib/rider_ride.dart`, shown on the Rider's "رحلتي" page above the shop-order offers.
+
+| Part | What the Rider sees and does |
+|---|---|
+| Ride offer | «مشوار شخصي», the time left, their share, how far the pickup point is, the ride's length, both places, and the cash the customer will pay. No name or phone. Accept or decline; an expired offer cannot be pressed. |
+| Ride in hand | One step at a time with one big button: go to the pickup point → "I reached the pickup point" → "Start the ride with the code" (a four-digit entry) → "We arrived • I got <fare>", which first asks to confirm the cash and says the commission. The customer's name, both places, the fare and the share; chat when it is on. |
+| Give back | "I cannot do this ride", before the trip starts, with a reason. |
+| No-show | Only when the owner set `LIVE_RIDE_PICKUP_WAIT_MINUTES`: disabled with the time it becomes possible, then enabled, with a confirmation. |
+| My rides | In "فلوسي": the last 30 finished and cancelled rides, the Rider's share and the commission on them. |
+
+While a ride is in hand the shop-order trip buttons are hidden, because a ride has no shop to pay and no goods to hand over. Each step keeps its idempotency key until it succeeds; a refused step (for example the customer cancelled) reloads the page and says why. A failure of the rides answer never hides the rest of the page.
+
 ## Tests
 
 `apps/api/test/rides-quote.test.mjs` runs against a real PostgreSQL test database: closed by default, start-up checks, tariff permissions and immutability, the fare arithmetic, replays, input validation, the region boundary, a paused or inactive region, the cash limit, a failing road provider, and the rate limit.
@@ -159,3 +173,5 @@ Rules the screens keep:
 `apps/api/test/rides.test.mjs` (17 tests, same database): closed by default; the ride's order and what the answer hides; one open ride per customer under a race; a used, expired or foreign fare; nearest first, then a group, then staff; Riders who must not be asked; two Riders accepting at once; the Rider's route and the customer's view; the start code and its try limit; the exact fare and the two ledger rows; replays of every step; cancelling by the customer, the Rider (no-show), staff and the system; a Rider giving the ride back; permissions for every role; rides absent from shop-order lists, counts, metrics and referrals; a region closed mid-ride; the worker round and the purge of unused fares.
 
 Customer app: `packages/tayarak_api/test/rides_test.dart` (7 tests: what the client sends and how it reads answers, including malformed ones), `apps/customer/test/customer_ride_test.dart` (16 tests: the fare only after consent, vehicle and swap, expiry, a refused request, the point picker, every stage, cancelling, a lost connection, a ride that is no longer the customer's, my rides, the home tile for a guest, a closed, a paused and an open region, and English), plus the ride screens in the accessibility and tour tests. The API test also checks that the Rider of a finished ride can be rated with the ordinary reviews.
+
+Rider app: `apps/rider/test/rider_ride_test.dart` (13 tests: an offer and what it hides, accept, decline, a taken and an expired offer, the four steps with the exact fare and one key per step, a wrong code and a new key for the next one, giving back with a reason, the no-show rule, a failing rides answer, the history totals, text at twice the size on a narrow phone, and English).

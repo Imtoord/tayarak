@@ -26,6 +26,7 @@ import 'legal_links.dart';
 import 'rider_anything.dart';
 import 'map_tiles.dart';
 import 'main.dart' show RiderDemo;
+import 'rider_ride.dart';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_map/flutter_map.dart';
@@ -63,6 +64,9 @@ class _ConnectedRiderState extends State<ConnectedRider>
   RiderSelf? rider;
   RouteSnapshot? route;
   CustodyCapabilities? custody;
+
+  /// Personal rides offered to this Rider and the ride in hand; null where the service does not answer for them.
+  RiderRides? rides;
   bool busy = false, foreground = true, panMap = false;
 
   /// The 15-second refresh while it runs. It never disables the Rider's buttons (a tap on "accept" during it was
@@ -90,6 +94,7 @@ class _ConnectedRiderState extends State<ConnectedRider>
     route = null;
     routeProblem = null;
     custody = null;
+    rides = null;
     readerRevision = null;
     readerActor = null;
     if (sessionChanged) {
@@ -275,6 +280,13 @@ class _ConnectedRiderState extends State<ConnectedRider>
       }
     }
     final self = await api.riderSelf();
+    RiderRides? ridesNow;
+    try {
+      ridesNow = await api.riderRides();
+    } on ApiException catch (e) {
+      // Rides are a part of the page; a failure here never hides the shop orders.
+      if (![0, 404, 429, 502, 503].contains(e.status)) rethrow;
+    }
     RouteSnapshot? current;
     ApiException? routeError;
     try {
@@ -313,6 +325,7 @@ class _ConnectedRiderState extends State<ConnectedRider>
         route = current ?? route;
         routeProblem = routeError?.message;
         custody = available;
+        rides = ridesNow;
       });
       followRider(current?.location);
       if (moved) {
@@ -522,12 +535,30 @@ class _ConnectedRiderState extends State<ConnectedRider>
     RiderAnythingTile(api: api),
     RiderRatingTile(api: api),
     ?resumeSharing(),
+    if (rides?.ride != null) ...[
+      heading(tr('المشوار اللي معاك')),
+      RiderRideCard(
+        api: api,
+        ride: rides!.ride!,
+        busy: busy,
+        step: perform,
+        reload: read,
+      ),
+    ],
+    if (rides?.offers.isNotEmpty == true) ...[
+      heading(tr('مشاوير متاحة')),
+      for (final offer in rides!.offers) rideOfferCard(offer),
+    ],
     if (rider?.offers.isNotEmpty == true) ...[
       heading(tr('العروض المتاحة')),
       ...rider!.offers.map(offerCard),
     ],
-    if (route != null) ...trip(),
-    if (rider != null && rider!.offers.isEmpty)
+    // A ride has its own steps above; the shop-order trip is for shop orders only.
+    if (route != null && rides?.ride == null) ...trip(),
+    if (rider != null &&
+        rider!.offers.isEmpty &&
+        (rides?.offers.isEmpty ?? true) &&
+        rides?.ride == null)
       Padding(
         padding: const EdgeInsets.symmetric(vertical: 14),
         child: Text(
@@ -553,6 +584,12 @@ class _ConnectedRiderState extends State<ConnectedRider>
       title: tr('الطرود'),
       subtitle: tr('استلم من الراسل، وسلّم بكود المستلم'),
       onTap: busy ? null : () => open(parcels),
+    ),
+    LinkTile(
+      icon: Icons.hail,
+      title: tr('مشاويري'),
+      subtitle: tr('المشاوير الشخصية اللي خلّصتها ونصيبك منها'),
+      onTap: busy ? null : () => open(() => RiderRideHistory(api: api)),
     ),
     LinkTile(
       icon: Icons.payments_outlined,
@@ -754,6 +791,11 @@ class _ConnectedRiderState extends State<ConnectedRider>
         await perform(read);
         if (context.mounted) Navigator.pop(context);
       },
+      onRide: (context, id) async {
+        setState(() => tab = 0);
+        await perform(read);
+        if (context.mounted) Navigator.pop(context);
+      },
     ),
   );
 
@@ -879,6 +921,25 @@ class _ConnectedRiderState extends State<ConnectedRider>
         setState(() => error = tr('مقدرناش نفتح الاتصال على الموبايل ده.'));
       }
     },
+  );
+
+  Widget rideOfferCard(RideOffer offer) => RideOfferCard(
+    offer: offer,
+    busy: busy,
+    onAccept: () => perform(() async {
+      try {
+        await api.acceptRideOffer(offer.id, mutationKey());
+      } on ApiException catch (e) {
+        // Taken by someone else or expired: show what is open now, and still say why.
+        if (e.status == 409) await read();
+        rethrow;
+      }
+      await read();
+    }),
+    onReject: () => perform(() async {
+      await api.rejectRideOffer(offer.id, mutationKey());
+      await read();
+    }),
   );
 
   Widget offerCard(RiderOffer offer) {
