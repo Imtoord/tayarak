@@ -1,4 +1,5 @@
 import 'package:tayarak_api/account_screens.dart';
+import 'package:tayarak_api/rider_photo.dart';
 import 'package:tayarak_api/delivery_screen.dart';
 import 'package:tayarak_api/rider_funding_screen.dart';
 import 'package:tayarak_api/beneficiary_receipts_screen.dart';
@@ -577,6 +578,10 @@ class _ConnectedRiderState extends State<ConnectedRider>
   List<Widget> account() => [
     LinkTile(
       icon: Icons.manage_accounts_outlined,
+      leading: OwnRiderPhoto(
+        api: api,
+        fallback: Icons.manage_accounts_outlined,
+      ),
       title: api.identity!.name,
       subtitle: tr('الاسم والموبايل وكلمة المرور'),
       onTap: busy ? null : () => open(() => AccountScreen(api: api)),

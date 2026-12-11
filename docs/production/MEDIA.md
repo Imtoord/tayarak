@@ -11,6 +11,7 @@ How Tayarak stores and serves pictures, and how the Cloudflare R2 bucket is wire
 | Small copy of an approved product picture | made by the API | with the full picture | everyone |
 | Home banner (`HomeBanner`) | region staff (portal) | the database, or the bucket in `r2` mode | everyone while it is up |
 | Shop logo and cover (`ShopImage`), waiting / approved | shop (catalog page) or staff (shops page) | like product pictures: the database while waiting; the database or the bucket once approved | waiting: the shop and staff of its regions; approved: everyone, while the shop is active |
+| Rider photo (`RiderPhoto`) | staff (portal) | PostgreSQL only | staff of the region, the Rider, the customer while the Rider carries their order |
 | "Order anything" receipt photo | Rider | PostgreSQL only (`AnythingReceiptImage`) | the customer, the Rider, staff. **Never** in the public bucket |
 
 Every picture is a JPEG. The client shrinks it first: the portal redraws it at up to 1200 pixels a side and at most 380 kB, which also drops the place and device data. The API then rebuilds it from only the parts that draw it (`commerce/jpeg.ts`), so camera data, GPS and hidden content never reach the database, the bucket or a customer, whatever the client sent.
@@ -39,6 +40,20 @@ While a region has no banner, the customer home shows its fixed artwork as befor
 
 - API: `POST admin/regions/:id/banners?title=…&branchId=…&sortOrder=…&startsAt=…&endsAt=…` with the JPEG as body; `GET admin/regions/:id/banners`; `DELETE banners/:id`; `GET catalog/banners?regionId=` for customers; public `GET banner-images/:id`.
 - Bucket keys: `banners/<id>/full.jpg` and `small.jpg`.
+
+## Rider photos (private)
+
+Staff of a Rider's region take the Rider's photo on the portal's Riders page, when they check the Rider's identity in person. That is why there is no review step. The portal crops the photo square in the browser.
+
+The photo is personal data, so it stays in PostgreSQL. It is never in the bucket, never cached and never at a public address. It can be seen by:
+
+- staff of the Rider's region (`GET admin/riders/:id/photo`);
+- the Rider (`GET rider/photo`, shown in the app's account section);
+- the customer of an order the Rider is carrying right now (`GET orders/:id/rider-photo`), under the same rule as live tracking: a confirmed order, picked up or on its way, with no open cancellation or dispute, the route not frozen, and the Rider active. The tracking screen asks for it once and drops it when the order ends.
+
+Replacing or removing a photo keeps who, when and why, and drops the picture (`RiderPhoto_state`).
+
+Riders cannot take their own photo yet. That would add `image_picker` to the Rider app, which the open "order anything" Rider work already adds. It follows once that is merged.
 
 ## Small copies
 

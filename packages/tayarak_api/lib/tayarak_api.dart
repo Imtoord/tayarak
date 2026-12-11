@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
+import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
 
@@ -1060,6 +1061,41 @@ class TayarakApi {
 
   Future<List<Region>> regions() async =>
       objects(await _request('GET', 'regions')).map(Region.fromJson).toList();
+
+  /// A private picture read with the session, such as a Rider's photo; null when there is none to see, the session
+  /// is not fresh, or the service is unreachable. Private pictures are never cached: they are only kept in memory.
+  Future<Uint8List?> privatePicture(String path) async {
+    if (path.startsWith('/') ||
+        path.contains('..') ||
+        Uri.parse(path).hasScheme ||
+        !_fresh) {
+      return null;
+    }
+    try {
+      final response = await _http
+          .send(
+            http.Request('GET', base.resolve(path))
+              ..followRedirects = false
+              ..headers.addAll({
+                'Accept': 'image/jpeg',
+                'Authorization': 'Bearer $_token',
+              }),
+          )
+          .then(http.Response.fromStream)
+          .timeout(const Duration(seconds: 12));
+      final jpeg = response.headers['content-type'] == 'image/jpeg';
+      return response.statusCode == 200 && jpeg ? response.bodyBytes : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// The photo of the Rider carrying [orderId], while they carry it (customer).
+  Future<Uint8List?> riderPhoto(String orderId) =>
+      privatePicture('orders/${Uri.encodeComponent(orderId)}/rider-photo');
+
+  /// The signed-in Rider's own photo, as customers see it.
+  Future<Uint8List?> ownRiderPhoto() => privatePicture('rider/photo');
 
   /// The banners at the top of the home in [region], in order; empty when it has none.
   Future<List<HomeBanner>> banners(String region) async => objects(

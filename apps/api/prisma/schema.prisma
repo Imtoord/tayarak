@@ -258,6 +258,8 @@ model User {
   shopImagesReviewed ShopImage[] @relation("ShopImageReviewer")
   bannersCreated HomeBanner[] @relation("BannerCreator")
   bannersRemoved HomeBanner[] @relation("BannerRemover")
+  riderPhotosTaken RiderPhoto[] @relation("RiderPhotoTaker")
+  riderPhotosRemoved RiderPhoto[] @relation("RiderPhotoRemover")
   supportOpened SupportTicket[] @relation("SupportOpener")
   supportAssigned SupportTicket[] @relation("SupportAssignee")
   supportMessages SupportMessage[]
@@ -580,6 +582,28 @@ model HomeBanner {
   @@index([regionId, status, sortOrder])
 }
 
+/// A Rider's face, taken by staff at onboarding (media/rider-photos.ts). Private: only staff of the Rider's region, the
+/// Rider, and a customer whose order the Rider is carrying right now may see it. Never in the public bucket.
+model RiderPhoto {
+  id String @id @default(cuid())
+  riderId String
+  rider Rider @relation(fields: [riderId], references: [id], onDelete: Cascade)
+  /// APPROVED while in use, REMOVED once replaced or taken down.
+  status ProductImageStatus @default(APPROVED)
+  bytes Bytes?
+  width Int
+  height Int
+  sha256 String
+  takenById String
+  takenBy User @relation("RiderPhotoTaker", fields: [takenById], references: [id])
+  takenAt DateTime @default(now()) @db.Timestamptz(3)
+  removedById String?
+  removedBy User? @relation("RiderPhotoRemover", fields: [removedById], references: [id], onDelete: Restrict)
+  removedAt DateTime? @db.Timestamptz(3)
+  removeReason String?
+  @@index([riderId, status])
+}
+
 model Rider {
  cashLedgerEntries CashLedgerEntry[]
  sandboxSettlements SandboxSettlement[]
@@ -611,6 +635,7 @@ model Rider {
   returnCases ReturnCase[]
   settlements RiderSettlement[]
   ledgerEntries RiderLedgerEntry[]
+  photos RiderPhoto[]
   dispatchOffers DispatchOffer[]
   dispatchRoute DispatchRoute?
   anythingOrders AnythingOrder[]
