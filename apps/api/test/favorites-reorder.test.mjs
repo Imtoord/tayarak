@@ -73,7 +73,7 @@ describe('Favorites and reorder', { concurrency: false }, () => {
     const customer = await L.user('CUSTOMER'), b = L.branches[2], p = L.products[2];
     for (const [kind, id] of [['products', p.id], ['branches', b.id]]) assert.equal((await fav(customer, kind, id)).status, 200);
     let items = (await list(customer)).items;
-    const expected = { id: b.id, regionId: L.region.id, label: b.label, vendor: { name: 'Synthetic vendor 2', category: 'GROCERY' } };
+    const expected = { id: b.id, regionId: L.region.id, label: b.label, vendor: { name: 'Synthetic vendor 2', category: 'GROCERY', logo: null, cover: null } };
     for (const item of items) { const { openNow, nextOpensAt, ...shop } = item.shop; assert.deepEqual(shop, expected, item.kind); assert.equal(typeof openNow, 'boolean'); }
     const catalog = (await L.ok(customer, `/catalog/branches?regionId=${L.region.id}`)).find?.(row => row.id === b.id) ?? null;
     if (catalog) assert.deepEqual(Object.keys(catalog).filter(k => k in items[0].shop).sort(), Object.keys(items[0].shop).filter(k => k in catalog).sort());

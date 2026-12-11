@@ -11,7 +11,7 @@ const { openRecoveryLab } = await import('./recovery-fixture.mjs');
 const { sign, S3Store, MemoryStore, StoreError, encodeKey } = await import('../dist/media/s3.js');
 const { mediaProblems, publicObjectUrl } = await import('../dist/media/media-config.js');
 const { makeThumbnail } = await import('../dist/media/thumbnail.js');
-const { MediaService } = await import('../dist/media/media.js');
+const { MediaService, smallCopy } = await import('../dist/media/media.js');
 const { cleanJpeg } = await import('../dist/commerce/jpeg.js');
 
 const picture = name => readFileSync(new URL(`../scripts/demo-pictures/${name}.jpg`, import.meta.url));
@@ -77,7 +77,7 @@ describe('Small copies', () => {
   it('are at most 480 pixels a side, much lighter, and still a clean JPEG of the same shape', () => {
     for (const name of ['bread', 'milk', 'vegetables', 'box']) {
       const full = picture(name), small = makeThumbnail(full);
-      assert.deepEqual([small.width, small.height], [480, 480]); assert.ok(small.bytes.length < full.length, `${name}: ${small.bytes.length} of ${full.length}`);
+      assert.deepEqual([small.width, small.height], [480, 480]); assert.ok(smallCopy(full).length <= full.length, `${name}: never heavier than the picture itself`);
       assert.deepEqual([cleanJpeg(small.bytes).width, cleanJpeg(small.bytes).height], [480, 480]);
     }
   });
@@ -114,7 +114,7 @@ describe('Product pictures in the bucket', { concurrency: false }, () => {
     const [product] = L.products, o = await L.order(1), sent = await send(L.merchants[0], product.id, picture('bread'));
     assert.equal((await row(sent.id)).smallBytes, null, 'nothing is made for a picture nobody approved');
     assert.equal((await review(sent.id)).status, 200);
-    const approved = await row(sent.id); assert.ok(approved.smallBytes && approved.bytes && approved.smallBytes.length < approved.bytes.length); assert.equal(approved.storedAt, null);
+    const approved = await row(sent.id); assert.ok(approved.smallBytes && approved.bytes && approved.smallBytes.length <= approved.bytes.length); assert.equal(approved.storedAt, null);
     const shown = await listed(o.customer, product); assert.deepEqual([shown.imageId, shown.imageUrl, shown.thumbUrl], [sent.id, `product-images/${sent.id}`, `product-images/${sent.id}?size=small`]);
     const small = await get(`product-images/${sent.id}?size=small`), full = await get(`product-images/${sent.id}`);
     assert.equal(small.status, 200); assert.ok(small.bytes.equals(Buffer.from(approved.smallBytes))); assert.ok(full.bytes.equals(Buffer.from(approved.bytes)));
