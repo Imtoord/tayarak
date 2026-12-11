@@ -33,7 +33,7 @@ describe('Saved addresses and search', () => {
     await set(0, { name: 'قهوة أصلية' }); await set(1, { name: 'بسكوت بالقهوة', pricePiasters: 1 }); await set(2, { name: '100% عصير' });
     for (const q of ['قهوه', 'قهوة', 'قهـوة']) assert.deepEqual(await names(q), ['قهوة أصلية', 'بسكوت بالقهوة'], q); assert.deepEqual(await names('اصليه'), ['قهوة أصلية']);
     assert.deepEqual(await names('0%'), ['100% عصير']); assert.deepEqual(await names('%%'), []); assert.deepEqual(await names('__'), []); assert.deepEqual(await names("' OR '1'='1"), []);
-    const hit = (await find('اصليه')).body.products[0]; assert.equal(hit.branch.id, L.branches[0].id); assert.equal(hit.imageId, null); assert.deepEqual(Object.keys(hit).sort(), ['branch', 'branchId', 'id', 'imageId', 'name', 'pricePiasters']);
+    const hit = (await find('اصليه')).body.products[0]; assert.equal(hit.branch.id, L.branches[0].id); assert.equal(hit.imageId, null); assert.deepEqual(Object.keys(hit).sort(), ['branch', 'branchId', 'id', 'imageId', 'imageUrl', 'name', 'pricePiasters', 'thumbUrl']);
     assert.equal((await find('SYNTHETIC BRANCH')).body.shops.length, 3);
     for (const data of [{ isApproved: false }, { isAvailable: false }, { stockQuantity: 0 }]) { await set(0, data); assert.deepEqual(await names('اصليه'), []); await set(0, { isApproved: true, isAvailable: true, stockQuantity: 100 }); }
     await L.db.vendor.update({ where: { id: L.branches[0].vendorId }, data: { category: 'PHARMACY' } }); assert.deepEqual(await names('اصليه'), []); assert.equal((await find('synthetic vendor 0')).body.shops.length, 0);
