@@ -119,6 +119,25 @@ Every write takes an `Idempotency-Key`, and every step is audited. The general o
 - **"My orders":** a parcel shows as a parcel and opens its page; so does a parcel notification.
 - Arabic and English, checked by the l10n audit and the screen tour (direction, layout, tap targets, contrast).
 
+## Rider app
+
+- **Offer card:** a parcel offer reads «عرض طرد {size}». It shows:
+  - the Rider's share;
+  - the road distance from sender to recipient;
+  - "cash you pay: none".
+
+  No shop list. Both addresses appear only after the Rider accepts.
+- **Trip:** a parcel stop's main button is «استلم الطرد من الراسل» or «سلّم الطرد بالكود». It opens the parcels screen, never the shop-payment screen. The route API marks parcel stops with `parcel: true`.
+- **Parcels screen** (`RiderParcelsScreen`, also under «الطرود» on the money list). For each parcel:
+  - its size, short number, description and the Rider's share;
+  - the route, then the next step only:
+    - **pickup:** call the sender, the sender's note, the exact cash to collect (or "collect nothing here");
+    - **delivery:** call the recipient, the cash to collect, the recipient's four-digit code;
+    - **failed delivery:** asks why;
+    - **return:** the sender's same code.
+  - A wrong code is explained, and a locked code disables the step.
+  - Every fee is confirmed in a dialog before it is recorded.
+
 ## Not included, and why
 
 - **Collecting the price of the goods for the sender.** This means cash held for a third party and needs a legal and accounting review. The fee is the only cash.

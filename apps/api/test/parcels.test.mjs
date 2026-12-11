@@ -110,7 +110,7 @@ describe('Parcel delivery', { concurrency: false }, () => {
     await L.ok(r, `/dispatch/offers/${offered.id}/accept`, 'POST', {});
     assert.equal((await L.ok(p.customer, `/parcels/${p.id}`)).stage, 'RIDER_ASSIGNED');
     const route = await L.ok(r, '/rider/route');
-    assert.deepEqual(route.route.stops.map(s => [s.kind, s.title]), [['PICKUP', 'استلام الطرد'], ['DROPOFF', 'تسليم الطرد • Synthetic recipient']]);
+    assert.deepEqual(route.route.stops.map(s => [s.kind, s.title, s.parcel]), [['PICKUP', 'استلام الطرد', true], ['DROPOFF', 'تسليم الطرد • Synthetic recipient', true]]);
     const [mine] = await L.ok(r, '/parcels/rider');
     assert.deepEqual([mine.id, mine.collectAtPickupPiasters, mine.collectAtDropoffPiasters, mine.recipient.phone], [p.id, order.deliveryFeePiasters, 0, '+201000000999']);
     assert.equal(mine.handoverCode, undefined, 'the Rider never sees the code');

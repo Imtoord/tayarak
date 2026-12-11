@@ -6,6 +6,27 @@ The status words are the ones in FEATURE_MATRIX.md:
 - "locally verified" is never "CI verified";
 - nothing is production ready or deployed.
 
+## 2026-12-11 — Parcel delivery, Rider app (branch `claude/parcel-3-rider`)
+
+The Rider's side of parcels (PARCELS.md, "Rider app"):
+
+- a parcel offer card;
+- the parcel stop button opens the parcels screen;
+- the parcels screen, with pickup and fee, delivery by code and fee, failed delivery, and return with the sender's code.
+
+Route stops say `parcel: true`.
+
+**Checks:**
+
+- package `rider_parcel_test.dart`: 6 tests;
+- rider `parcel_trip_test.dart`: 2 tests;
+- the Rider screen in the tour, in Arabic and English;
+- the l10n audits;
+- all three Flutter packages: 265, 39 and 97 tests passed;
+- the parcel API test checks the stop flag.
+
+The full local CI ran before the merge.
+
 ## 2026-12-11 — Parcel delivery, customer app (branch `claude/parcel-2-customer`)
 
 The sender's side of parcels (PARCELS.md, "Customer app"):
