@@ -81,8 +81,13 @@ export class RouteViews {
     if (versions(current) !== versions(snapshot)) throw new ConflictException('Route or permissions changed; reload');
     // Names and addresses are for the Rider who carries the goods, not for the region map.
     const labels = new Map<string, { title: string; address: string }>();
-    if (!riderId) for (const order of await this.db.order.findMany({ where: { id: { in: [...activeIds] } }, select: { id: true, destinationText: true, vendorOrders: { select: { id: true, branch: { select: { label: true, addressText: true, vendor: { select: { name: true } } } } } } } })) {
+    if (!riderId) for (const order of await this.db.order.findMany({ where: { id: { in: [...activeIds] } }, select: { id: true, destinationText: true, parcel: { select: { pickupText: true, recipientName: true, returnStartedAt: true } }, vendorOrders: { select: { id: true, branch: { select: { label: true, addressText: true, vendor: { select: { name: true } } } } } } } })) {
       labels.set(order.id, { title: 'العميل', address: order.destinationText ?? '' });
+      // A parcel: pick it up from the sender, hand it to the recipient (or back to the sender if nobody took it).
+      if (order.parcel) {
+        labels.set(`${order.id}:pickup`, { title: 'استلام الطرد', address: order.parcel.pickupText });
+        labels.set(order.id, order.parcel.returnStartedAt ? { title: 'رجوع الطرد للراسل', address: order.parcel.pickupText } : { title: `تسليم الطرد • ${order.parcel.recipientName}`, address: order.destinationText ?? '' });
+      }
       for (const { id, branch } of order.vendorOrders) labels.set(id, { title: branch.vendor.name === branch.label ? branch.label : `${branch.vendor.name} • ${branch.label}`, address: branch.addressText });
     }
     const locationFreshAtReturn = !!location && !!policy && Date.now() - rider.locationAt!.valueOf() <= policy.locationMaxAgeSeconds * 1000;
