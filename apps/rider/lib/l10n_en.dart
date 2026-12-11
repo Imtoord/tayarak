@@ -311,4 +311,23 @@ const riderEnglish = <String, String>{
   'مشاوير متاحة': "Rides available",
   'المشاوير الشخصية اللي خلّصتها ونصيبك منها':
       "Personal rides you finished and your share",
+  'صورتي': "My photo",
+  'الصورة اللي العميل بيشوفها وانت شايل طلبه':
+      "The photo customers see while you carry their order",
+  'الصورة مش واضحة أو صغيرة. صوّر تاني في نور كويس.':
+      "The photo is unclear or too small. Take another in good light.",
+  'صورتك اتبعتت ومستنية المراجعة.':
+      "Your photo was sent and is waiting for review.",
+  'لسه مفيش صورة العميل يشوفها.': "There is no photo for customers to see yet.",
+  'دي الصورة اللي العميل بيشوفها وانت شايل طلبه بس.':
+      "Customers see this photo only while you carry their order.",
+  'صورتك الجديدة اللي مستنية المراجعة': "Your new photo waiting for review",
+  'صورتك الجديدة مستنية المراجعة': "Your new photo is waiting for review",
+  'فريق طيارك بيقارنها بيك قبل ما تظهر للعملاء. لحد ما يوافقوا، الصورة القديمة هي اللي بتظهر.': "The Tayarak team compares it with you before customers see it. Until they approve it, your old photo is shown.",
+  'اترفضت صورتك الأخيرة: {reason}. صوّر واحدة تانية.':
+      "Your last photo was refused: {reason}. Take another one.",
+  'صوّر وشّك في النص، في نور كويس، من غير نضارة شمس ولا كاب. هنقصّ الصورة مربع ونصغّرها قبل ما تتبعت.': "Take your face in the middle, in good light, without sunglasses or a cap. We crop the photo square and make it smaller before sending it.",
+  'صوّر صورة تانية بدالها': "Take another one instead",
+  'صوّر صورة جديدة': "Take a new photo",
+  'ابعت نفس الصورة تاني': "Send the same photo again",
 };

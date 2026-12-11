@@ -25,6 +25,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'device_position.dart';
 import 'legal_links.dart';
 import 'rider_anything.dart';
+import 'rider_photo_screen.dart';
 import 'map_tiles.dart';
 import 'main.dart' show RiderDemo;
 import 'rider_ride.dart';
@@ -632,6 +633,12 @@ class _ConnectedRiderState extends State<ConnectedRider>
       title: api.identity!.name,
       subtitle: tr('الاسم والموبايل وكلمة المرور'),
       onTap: busy ? null : () => open(() => AccountScreen(api: api)),
+    ),
+    LinkTile(
+      icon: Icons.photo_camera_front_outlined,
+      title: tr('صورتي'),
+      subtitle: tr('الصورة اللي العميل بيشوفها وانت شايل طلبه'),
+      onTap: busy ? null : () => open(() => RiderPhotoScreen(api: api)),
     ),
     LinkTile(
       icon: Icons.support_agent,

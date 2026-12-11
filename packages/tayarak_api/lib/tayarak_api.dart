@@ -167,6 +167,25 @@ class PictureLinks {
 }
 
 /// A picture at the top of the customer home, made by the region's staff; it may open a shop.
+/// Where a Rider's own photo stands (rider/photo/status).
+class RiderPhotoStatus {
+  RiderPhotoStatus.fromJson(Json value)
+    : inUse = value['inUse'] == true,
+      waitingSince = value['waitingSince'] is String
+          ? DateTime.tryParse(value['waitingSince'] as String)
+          : null,
+      refusedBecause = value['refusedBecause'] as String?;
+
+  /// Customers see a photo of this Rider.
+  final bool inUse;
+
+  /// When the photo that waits for staff was sent; null when none waits.
+  final DateTime? waitingSince;
+
+  /// Why staff refused the last photo; null unless the last one was refused.
+  final String? refusedBecause;
+}
+
 class HomeBanner {
   HomeBanner.fromJson(Json value)
     : id = text(value['id']),
@@ -1098,6 +1117,21 @@ class TayarakApi {
 
   /// The signed-in Rider's own photo, as customers see it.
   Future<Uint8List?> ownRiderPhoto() => privatePicture('rider/photo');
+
+  /// The photo the signed-in Rider sent that waits for staff, if any.
+  Future<Uint8List?> ownWaitingRiderPhoto() =>
+      privatePicture('rider/photo/waiting');
+
+  /// Where the signed-in Rider's photo stands: in use, waiting for staff, or refused and why.
+  Future<RiderPhotoStatus> riderPhotoStatus() async =>
+      RiderPhotoStatus.fromJson(
+        jsonObject(await _request('GET', 'rider/photo/status')),
+      );
+
+  /// Sends a photo the Rider took of themselves. Staff of the Rider's region compare it with the Rider they know
+  /// before customers see it; until then the photo in use stays. [key] makes a retry the same photo.
+  Future<void> submitRiderPhoto(List<int> jpeg, String key) =>
+      _bytes('rider/photo', upload: jpeg, key: key);
 
   /// The banners at the top of the home in [region], in order; empty when it has none.
   Future<List<HomeBanner>> banners(String region) async => objects(
