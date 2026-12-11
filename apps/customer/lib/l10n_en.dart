@@ -302,7 +302,7 @@ const customerEnglish = <String, String>{
   'طلبات المطاعم': "Restaurant orders",
   'توصيل طرد': "Send a parcel",
   'اطلب أي حاجة': "Order anything",
-  'مشوار شخصي': "Personal errand",
+  'مشوار شخصي': "Personal ride",
   'كل اللي محتاجه': "Everything you need",
   'مفيش أقسام باسم «{query}». جرّب كلمة تانية.':
       "No sections named “{query}”. Try another word.",
@@ -336,6 +336,23 @@ const customerEnglish = <String, String>{
   'الدعم': "Support",
   'الرئيسية': "Home",
   'حسابي': "Account",
+  'السلة، فيها {count}': "Cart, {count} items",
+  'عرض السلة': "View cart",
+  'في سلتك منه {count}': "{count} already in your cart",
+  'ضيف للسلة • {amount}': "Add to cart • {amount}",
+  'مقفول': "Closed",
+  'مفتوح': "Open",
+  'شلنا {name} من السلة': "Removed {name} from the cart",
+  'تراجع': "Undo",
+  'تصفح المحلات': "Browse shops",
+  '{count} منتجات من محل واحد': "{count} items from one shop",
+  '{count} منتجات من {shops} محلات، في طلب واحد ومندوب واحد':
+      "{count} items from {shops} shops, one order and one Rider",
+  'الطلب الحقيقي لسه مش متاح في منطقتك. تقدر تشوف سعر التوصيل بس.': "Real orders are not open in your area yet. You can only see the delivery price.",
+  'كمّل الطلب • {amount}': "Continue • {amount}",
+  '{price} × {qty}': "{price} × {qty}",
+  'مقفول دلوقتي': "Closed now",
+  'السلة • {count}': "Cart • {count}",
   'رسايلك مع المندوب والمحلات': "Your messages with the Rider and shops",
   'عيش': "Bread",
   'لبن': "Milk",
@@ -463,4 +480,124 @@ const customerEnglish = <String, String>{
   'سجّل دخولك علشان تبعت طرد.': "Sign in to send a parcel.",
   'طرد • {status}': "Parcel • {status}",
   '{day} • رقم {code}': "{day} • No. {code}",
+  // Personal ride (customer_ride.dart).
+  '{n} متر': "{n} m",
+  '{n} كم': "{n} km",
+  'حوالي {n} دقيقة': "about {n} min",
+  'بندوّر على مندوب': "Looking for a Rider",
+  'المندوب جايلك': "The Rider is coming",
+  'المندوب وصل': "The Rider has arrived",
+  'المشوار خلص': "Ride finished",
+  'المشوار اتلغى': "Ride cancelled",
+  'من فين؟': "Where from?",
+  'حدد نقطة الركوب': "Choose the pickup point",
+  'على فين؟': "Where to?",
+  'حدد الوجهة': "Choose the destination",
+  'بدّل النقطتين': "Swap the two points",
+  'نقطة الركوب': "Pickup point",
+  'الوجهة': "Destination",
+  'النقطة دي برّه منطقة الخدمة. اختار نقطة جوّه منطقتك.': "This point is outside the service area. Choose a point inside your area.",
+  'مش قادرين نسعّر المشوار ده. غيّر نقطة الركوب أو الوجهة.':
+      "We cannot price this ride. Change the pickup point or the destination.",
+  'المشاوير مش متاحة دلوقتي للمركبة دي. جرّب كمان شوية.': "Rides are not available for this vehicle right now. Try again in a while.",
+  'مفيش اتصال. جرّب تاني.': "No connection. Try again.",
+  'السعر اتحدّث. راجعه واطلب تاني.':
+      "The fare was updated. Check it and ask again.",
+  'رايح فين؟': "Where are you going?",
+  'حدد النقطتين وهنقولك السعر قبل ما تطلب.':
+      "Choose the two points and you will see the fare before you ask.",
+  'موافق إن المندوب اللي يقبل المشوار يشوف النقطتين دول.':
+      "I agree that the Rider who accepts the ride sees these two points.",
+  'بنحسب السعر': "Working out the fare",
+  'بنحسب السعر على الطريق الفعلي…': "Working out the fare on the real road…",
+  'اطلب المشوار': "Ask for the ride",
+  'حدّث السعر': "Update the fare",
+  'اطلب المشوار • {fare}': "Ask for the ride • {fare}",
+  'حدد نقطة الركوب والوجهة علشان السعر يظهر.':
+      "Choose the pickup point and the destination to see the fare.",
+  'وافق على مشاركة النقطتين علشان السعر يظهر.':
+      "Agree to share the two points to see the fare.",
+  '{distance} • {time}': "{distance} • {time}",
+  'هتدفع كاش للمندوب في آخر المشوار.':
+      "You pay the Rider in cash at the end of the ride.",
+  'وقت السعر خلص. حدّثه قبل ما تطلب.':
+      "This fare has expired. Update it before you ask.",
+  'السعر ثابت لحد الساعة {time}.': "The fare is fixed until {time}.",
+  'من غير إذن الموقع، حط الدبوس على الخريطة أو اختار عنوان محفوظ.': "Without location permission, put the pin on the map or choose a saved address.",
+  'حدد المكان على الخريطة أو اختار عنوان محفوظ.':
+      "Choose the place on the map or pick a saved address.",
+  'دوس على الخريطة في المكان بالظبط.': "Tap the map at the exact place.",
+  'المكان متحدد.': "The place is set.",
+  'وصف المكان للمندوب': "Describe the place for the Rider",
+  'مثلاً: قدام الصيدلية، جنب البوابة':
+      "For example: in front of the pharmacy, by the gate",
+  'مثلاً: اسم الشارع أو علامة مميزة':
+      "For example: the street name or a landmark",
+  'اكتب وصف قصير للمكان': "Write a short description of the place",
+  'عناويني المحفوظة': "My saved addresses",
+  'ضيف عنوان من «عناويني» الأول علشان تختاره هنا.':
+      "Add an address in “My addresses” first, then choose it here.",
+  'تأكيد نقطة الركوب': "Confirm the pickup point",
+  'تأكيد الوجهة': "Confirm the destination",
+  'الجلسة اتغيّرت. افتح المشوار تاني.':
+      "The session changed. Open the ride again.",
+  'تلغي المشوار؟': "Cancel the ride?",
+  'الإلغاء دلوقتي من غير أي رسوم.': "Cancelling now is free.",
+  'المندوب في طريقه ليك. الإلغاء دلوقتي من غير رسوم، بس بلاش لو مش ضروري.': "The Rider is on the way to you. Cancelling now is free, but please do it only if you must.",
+  'خلّي المشوار': "Keep the ride",
+  'إلغاء المشوار': "Cancel the ride",
+  'المشوار بدأ أو خلص خلاص، فمش هينفع يتلغي من هنا.':
+      "The ride has started or is over, so it cannot be cancelled here.",
+  'مشوارك': "Your ride",
+  'المشوار بدأ. لو في مشكلة كلّم الدعم من حسابك.': "The ride has started. If something is wrong, contact support from your account.",
+  'قيّم المندوب': "Rate the Rider",
+  'اطلب مشوار تاني': "Ask for another ride",
+  'بندوّر على أقرب مندوب': "Looking for the nearest Rider",
+  'البحث واخد وقت أطول من المعتاد. لسه بنحاول، وتقدر تلغي من غير رسوم.': "The search is taking longer than usual. We are still trying, and you can cancel for free.",
+  'ثواني وهنلاقيلك مندوب. خلّي الشاشة مفتوحة.':
+      "A Rider will be found in a moment. Keep this screen open.",
+  'استناه عند نقطة الركوب.': "Wait at the pickup point.",
+  'هيوصلك حوالي الساعة {time} (تقدير، مش وعد).':
+      "Arriving around {time} (an estimate, not a promise).",
+  'المندوب وصل ومستنيك': "The Rider has arrived and is waiting",
+  'اركب وقوله كود البدء.': "Get on and tell them the start code.",
+  'في الطريق للوجهة': "On the way to the destination",
+  'رحلة سعيدة.': "Have a good trip.",
+  'الوصول حوالي الساعة {time} (تقدير، مش وعد).':
+      "Arrival around {time} (an estimate, not a promise).",
+  'وصلت بالسلامة': "You have arrived",
+  'شكراً إنك اخترت طيارك.': "Thank you for choosing Tayarak.",
+  'إنت لغيت المشوار. مفيش أي رسوم.':
+      "You cancelled the ride. There is no charge.",
+  'المندوب قفل المشوار لأنه ملقاكش عند نقطة الركوب.': "The Rider closed the ride because they did not find you at the pickup point.",
+  'ملقيناش مندوب متاح في الوقت ده. جرّب تاني كمان شوية.':
+      "No Rider was free at that time. Try again in a while.",
+  'خدمة العملاء لغت المشوار. مفيش أي رسوم.':
+      "Customer service cancelled the ride. There is no charge.",
+  'كود البدء': "Start code",
+  'كود البدء {code}': "Start code {code}",
+  'قول الكود ده للمندوب دلوقتي علشان المشوار يبدأ.':
+      "Tell the Rider this code now to start the ride.",
+  'قول الكود للمندوب لما تركب معاه بس، مش قبل كده.':
+      "Tell the Rider the code only when you get on, not before.",
+  'المندوب • {vehicle}': "Rider • {vehicle}",
+  'دفعت كاش للمندوب': "You paid the Rider in cash",
+  'سعر المشوار (ما اتدفعش)': "Ride fare (not paid)",
+  'هتدفع كاش للمندوب في الآخر': "You pay the Rider in cash at the end",
+  'بحث': "Search",
+  'جايلك': "Coming",
+  'الخطوة {n} من {total}: {name}': "Step {n} of {total}: {name}",
+  'مشاويري': "My rides",
+  'لسه مفيش مشاوير': "No rides yet",
+  'أول مشوار تطلبه هيظهر هنا.': "The first ride you ask for will appear here.",
+  'اطلب مشوار': "Ask for a ride",
+  'من: {place}': "From: {place}",
+  'إلى: {place}': "To: {place}",
+  'سجّل دخولك علشان نشوف المشاوير متاحة في منطقتك ولا لأ.':
+      "Sign in so we can check whether rides are available in your area.",
+  'طلبات المشاوير واقفة مؤقتًا في منطقتك. جرّب كمان شوية.':
+      "Ride requests are paused in your area for now. Try again in a while.",
+  'عندك مشوار شغال': "You have a ride in progress",
+  'دوس علشان تتابعه': "Tap to follow it",
+  'مشاويرك الشخصية وحالتها': "Your personal rides and their status",
 };

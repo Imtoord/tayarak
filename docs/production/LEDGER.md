@@ -13,8 +13,10 @@ Each row is **one movement of cash, or one obligation, between named parties**, 
 | `MERCHANT_GOODS_PAYMENT` | Rider → shop | shop order, its branch | The Rider pays for one shop's goods at pickup |
 | `MERCHANT_GOODS_REFUND` | Shop → Rider | shop order, its branch | The shop gives money back for goods returned to it (only an actual refund; see SETTLEMENTS_AND_RETURNS.md) |
 | `CUSTOMER_GOODS_COLLECTION` | Customer → Rider | shop order, the order's customer | The customer pays for one shop's goods at delivery |
-| `CUSTOMER_FEE_COLLECTION` | Customer → Rider | order, its customer | The customer pays the delivery fee |
-| `RIDER_COMMISSION_ACCRUAL` | Rider owes platform | order | The commission on that order's delivery fee becomes due. **No cash moves** |
+| `CUSTOMER_FEE_COLLECTION` | Customer → Rider | order or order-anything request, its customer | The customer pays the delivery fee |
+| `ANYTHING_GOODS_PURCHASE` | Rider → an off-platform shop | order-anything request (no shop, no customer) | The Rider buys the request's goods with own cash; evidence is the receipt photo id (ANYTHING_ORDERS.md) |
+| `ANYTHING_GOODS_COLLECTION` | Customer → Rider | order-anything request, its customer | The customer pays the receipt amount |
+| `RIDER_COMMISSION_ACCRUAL` | Rider owes platform | order or order-anything request | The commission on that delivery fee becomes due. **No cash moves** |
 | `RIDER_COMMISSION_PAYMENT` | Rider → platform | Rider only | The Rider pays commission (any amount, any time; statements come in F3h) |
 | `REVERSAL` | Cancels one row | the row it cancels | A mistake. The corrected row is then recorded again |
 

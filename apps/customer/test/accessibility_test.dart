@@ -8,6 +8,7 @@ import 'package:tayarak_customer/connected_customer.dart';
 import 'package:tayarak_customer/customer_addresses.dart';
 import 'package:tayarak_customer/customer_anything.dart';
 import 'package:tayarak_customer/customer_quote_preview.dart';
+import 'package:tayarak_customer/customer_ride.dart';
 import 'package:tayarak_customer/customer_search.dart';
 import 'package:tayarak_customer/main.dart';
 
@@ -34,9 +35,59 @@ final _ticket = {
   'unread': true,
 };
 
+/// A personal ride with a Rider on the way: long place names, a large fare, a start code.
+Map<String, Object?> rideAnswer([Map<String, Object?> change = const {}]) => {
+  'id': 'ride-1',
+  'code': 'RD42XZ',
+  'stage': 'ASSIGNED',
+  'version': 3,
+  'vehicleType': 'MOTORCYCLE',
+  'currency': 'EGP',
+  'farePiasters': 12345675,
+  'paymentMethod': 'CASH',
+  'pickup': {
+    'text': 'قدام صيدلية الشفاء الكبيرة، شارع المحطة القديمة، جنب البوابة',
+    'lat': 27.01,
+    'lng': 31.01,
+  },
+  'destination': {
+    'text': 'موقف الأتوبيس الجديد عند مدخل المدينة من ناحية الطريق الزراعي',
+    'lat': 27.03,
+    'lng': 31.03,
+  },
+  'routeMeters': 4200,
+  'routeSeconds': 600,
+  'createdAt': _at,
+  'acceptedAt': _at,
+  'arrivedAt': null,
+  'startedAt': null,
+  'completedAt': null,
+  'cancelledAt': null,
+  'cancelledBy': null,
+  'startCode': '4821',
+  'canCancel': true,
+  'searchSlow': false,
+  'rider': {'name': 'مندوب تجريبي باسم طويل شوية', 'vehicleType': 'MOTORCYCLE'},
+  'riderPosition': null,
+  'etaAt': '2026-12-03T13:15:00.000Z',
+  'chatAvailable': true,
+  'pollAfterSeconds': 5,
+  ...change,
+};
+
 /// Long names and large numbers, because short samples hide layout problems.
 Future<http.Response> answer(http.Request request) async {
   final path = request.url.path;
+  if (path.endsWith('/live/rides/active')) return response({'ride': null});
+  if (path.endsWith('/live/rides/ride-1')) return response(rideAnswer());
+  if (path.endsWith('/live/rides')) {
+    return response({
+      'items': [
+        rideAnswer(),
+        rideAnswer({'id': 'ride-0', 'stage': 'COMPLETED', 'completedAt': _at}),
+      ],
+    });
+  }
   if (path.endsWith('/cart')) {
     return response({
       'id': 'c1',
@@ -191,6 +242,21 @@ final customerScreens = <String, Widget Function(TayarakApi)>{
   'order anything': (api) => AnythingRequestScreen(api: api),
   'order anything request': (api) => AnythingOrderScreen(api: api, id: 'any-1'),
   'order anything list': (api) => AnythingOrdersScreen(api: api),
+  'ride request': (api) => CustomerRideRequest(
+    api: api,
+    regionId: 'r1',
+    status: const RideRegionStatus(
+      open: true,
+      paused: false,
+      vehicles: ['MOTORCYCLE', 'TUKTUK', 'CAR'],
+    ),
+    showMap: false,
+  ),
+  'ride point': (api) =>
+      RidePointPicker(api: api, isPickup: true, showMap: false),
+  'ride': (api) =>
+      CustomerRideScreen(api: api, rideId: 'ride-1', showMap: false),
+  'my rides': (api) => CustomerRides(api: api),
 };
 
 void main() {

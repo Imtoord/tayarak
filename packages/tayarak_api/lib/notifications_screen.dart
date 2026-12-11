@@ -13,12 +13,16 @@ class NotificationsScreen extends StatefulWidget {
     this.onOrder,
     this.onRoute,
     this.onLiveOrder,
+    this.onRide,
   });
   final TayarakApi api;
   final Future<void> Function(BuildContext, String)? onOrder, onRoute;
 
   /// Opens a real (not sandbox) order; without it [onOrder] opens every order.
   final Future<void> Function(BuildContext, String)? onLiveOrder;
+
+  /// Opens a personal ride: the customer's own ride, or the Rider's rides. Without it a ride notice is only read.
+  final Future<void> Function(BuildContext, String)? onRide;
   @override
   State<NotificationsScreen> createState() => _NotificationsScreenState();
 }
@@ -88,6 +92,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
     'RIDER_RETURN' => widget.api.identity?.role == 'RIDER',
     'ORDER' => widget.onOrder != null,
     'RIDER_ROUTE' || 'RIDER_WORK' => widget.onRoute != null,
+    'RIDE' || 'RIDER_RIDE' => widget.onRide != null,
     _ => false,
   };
   Future<void> open(Json row) async {
@@ -106,6 +111,8 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
         await widget.onOrder!(context, id);
       case 'RIDER_ROUTE' || 'RIDER_WORK':
         await widget.onRoute!(context, id);
+      case 'RIDE' || 'RIDER_RIDE':
+        await widget.onRide!(context, id);
       case final kind:
         await Navigator.push(
           context,
@@ -176,6 +183,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                 Icon(switch (resource(row)) {
                   'CHAT' => Icons.chat_bubble_outline,
                   'RIDER_RETURN' => Icons.assignment_return_outlined,
+                  'RIDE' || 'RIDER_RIDE' => Icons.two_wheeler,
                   _ => Icons.local_shipping_outlined,
                 }, color: tayarakRed),
                 const SizedBox(width: 10),
