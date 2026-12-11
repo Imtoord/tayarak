@@ -41,9 +41,9 @@ export class OverviewService {
     const [row] = await this.db.$queryRaw<Counts[]>`
       WITH today AS (SELECT date_trunc('day', now() AT TIME ZONE 'Africa/Cairo') AT TIME ZONE 'Africa/Cairo' AS start)
       SELECT
-        (SELECT count(*)::int FROM "Order" o, today WHERE o."regionId"=${region} AND o.status<>'DRAFT' AND o."createdAt">=today.start) AS "newToday",
+        (SELECT count(*)::int FROM "Order" o, today WHERE o."regionId"=${region} AND o.status<>'DRAFT' AND o."createdAt">=today.start AND NOT EXISTS (SELECT 1 FROM "Ride" x WHERE x."orderId"=o.id)) AS "newToday",
         (SELECT count(*)::int FROM "SandboxDeliveryCompletion" c JOIN "Order" o ON o.id=c."orderId", today WHERE o."regionId"=${region} AND c."occurredAt">=today.start) AS "deliveredToday",
-        (SELECT count(*)::int FROM "Order" o WHERE o."regionId"=${region} AND o.status NOT IN ('DRAFT','DELIVERED','CANCELLED')) AS "activeOrders",
+        (SELECT count(*)::int FROM "Order" o WHERE o."regionId"=${region} AND o.status NOT IN ('DRAFT','DELIVERED','CANCELLED') AND NOT EXISTS (SELECT 1 FROM "Ride" x WHERE x."orderId"=o.id)) AS "activeOrders",
         (SELECT count(*)::int FROM "VendorOrder" v JOIN "Order" o ON o.id=v."orderId" WHERE o."regionId"=${region} AND v.status='PENDING' AND o.status='PENDING_CONFIRMATION') AS "waitingMerchant",
         (SELECT count(*)::int FROM "DispatchJob" j JOIN "Order" o ON o.id=j."orderId" WHERE j."regionId"=${region} AND j.state IN ('ADMIN','FROZEN') AND o.status NOT IN ('CANCELLATION_REQUESTED','CANCELLED','DELIVERED')) AS "needsDispatch",
         (SELECT count(*)::int FROM "Rider" r WHERE r."regionId"=${region} AND r.status='ACTIVE' AND r.online) AS "ridersOnline",

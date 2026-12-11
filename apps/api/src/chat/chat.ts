@@ -413,6 +413,12 @@ export class ChatService {
       if (actor.role === 'RIDER' && row.channel === 'offers' && await tx.dispatchOffer.findFirst({ where: { job: { orderId: row.orderId }, rider: { userId: actor.id } } })) return { resourceType: 'RIDER_WORK', isSandbox };
       throw new NotFoundException();
     }
+    // A personal ride: the customer's notices open the ride, and a Rider sees those of a ride that was offered to them.
+    if (row.kind.startsWith('RIDE_')) {
+      if (actor.role === 'CUSTOMER' && order.customerId === actor.id && row.channel === 'order') return { resourceType: 'RIDE', isSandbox };
+      if (actor.role === 'RIDER' && row.channel === 'ride' && await tx.rideOffer.findFirst({ where: { rideId: row.orderId, rider: { userId: actor.id } }, select: { id: true } })) return { resourceType: 'RIDER_RIDE', isSandbox };
+      throw new NotFoundException();
+    }
     if (actor.role === 'CUSTOMER' && order.customerId === actor.id && row.channel === 'order') return { resourceType: 'ORDER', isSandbox };
     if (actor.role === 'MERCHANT' && await tx.vendorOrder.findFirst({ where: { id: row.channel, orderId: row.orderId, branch: { vendor: { category: { not: 'PHARMACY' } }, members: { some: { userId: actor.id } } } } })) return { resourceType: 'VENDOR_ORDER', isSandbox };
     if (actor.role === 'RIDER' && row.channel === 'route' && await tx.dispatchAssignment.findFirst({ where: { orderId: row.orderId, active: true, route: { rider: { userId: actor.id } } } })) return { resourceType: 'RIDER_ROUTE', isSandbox };
