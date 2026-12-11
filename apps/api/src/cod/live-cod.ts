@@ -386,7 +386,7 @@ export class LiveCodService {
         FROM (SELECT ${weekOf}::date - ((extract(dow FROM ${weekOf}::date)::int - ${rules.weekStart}::int + 7) % 7) AS d) s`;
     }
     const rows = await this.db.cashLedgerEntry.findMany({ where: { riderId: rider.id, recordedAt: { gte: period.start, lt: period.end } }, orderBy: [{ recordedAt: 'asc' }, { id: 'asc' }],
-      select: { id: true, kind: true, amountPiasters: true, orderId: true, vendorOrderId: true, reversalOfId: true, evidenceReference: true, occurredAt: true, recordedAt: true, acknowledgement: { select: { answer: true } } } });
+      select: { id: true, kind: true, amountPiasters: true, orderId: true, anythingOrderId: true, vendorOrderId: true, reversalOfId: true, evidenceReference: true, occurredAt: true, recordedAt: true, acknowledgement: { select: { answer: true } } } });
     const [position] = await this.db.$queryRaw<Record<string, bigint>[]>`SELECT * FROM tayarak_cash_ledger_rider_position(${rider.id})`;
     const sum = (kind: CashLedgerKind) => rows.filter(r => r.kind === kind).reduce((s, r) => s + r.amountPiasters, 0);
     const totals = { feesCollectedPiasters: sum('CUSTOMER_FEE_COLLECTION'), commissionAccruedPiasters: sum('RIDER_COMMISSION_ACCRUAL'), commissionPaidPiasters: sum('RIDER_COMMISSION_PAYMENT'), reversalsPiasters: sum('REVERSAL') };
@@ -456,7 +456,7 @@ export class LiveCodService {
       if (request.requestedById === user.id) throw new ForbiddenException('A second staff member decides');
       const e = request.entry;
       let reversalId: string | null = null;
-      if (input.approve) reversalId = (await tx.cashLedgerEntry.create({ data: { kind: 'REVERSAL', amountPiasters: e.amountPiasters, riderId: e.riderId, orderId: e.orderId, vendorOrderId: e.vendorOrderId, branchId: e.branchId, customerId: e.customerId, reversalOfId: e.id,
+      if (input.approve) reversalId = (await tx.cashLedgerEntry.create({ data: { kind: 'REVERSAL', amountPiasters: e.amountPiasters, riderId: e.riderId, orderId: e.orderId, anythingOrderId: e.anythingOrderId, vendorOrderId: e.vendorOrderId, branchId: e.branchId, customerId: e.customerId, reversalOfId: e.id,
         actorId: user.id, actorRole: user.role, note: `${request.reason}${note ? ` — ${note}` : ''}`, occurredAt: new Date(), idempotencyKey: ledgerKey(user, key, operation) } })).id;
       await tx.cashLedgerReversalRequest.update({ where: { id: requestId }, data: { decidedById: user.id, decidedAt: new Date(), approved: input.approve as boolean, reversalId } });
       await tx.auditLog.create({ data: { ...requestOrigin(), actorId: user.id, action: input.approve ? 'LIVE_REVERSAL_APPROVED' : 'LIVE_REVERSAL_REFUSED', entityKind: 'CashLedgerEntry', entityId: e.id, detailJson: { requestId, reversalId, note } } });

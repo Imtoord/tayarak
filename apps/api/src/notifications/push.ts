@@ -1,3 +1,4 @@
+import { anythingNoticeTitles } from '../anything/anything-notices';
 import { BadRequestException, Body, Controller, Delete, Header, Injectable, Logger, Module, Post, Req } from '@nestjs/common';
 import { createSign } from 'node:crypto';
 import { readFileSync } from 'node:fs';
@@ -22,7 +23,7 @@ export { pushProblems } from './push-config';
  *   them (dispatch.ts leaderTick), so several API instances never send twice.
  */
 type Db = Prisma.TransactionClient | PrismaService;
-export type PushMessage = { token: string; title: string; data: { orderId: string; kind: string; noticeId: string } };
+export type PushMessage = { token: string; title: string; data: ({ orderId: string } | { anythingOrderId: string }) & { kind: string; noticeId: string } };
 export interface PushSender { send(message: PushMessage): Promise<'SENT' | 'UNREGISTERED'>; }
 
 export const fakePushOutbox: PushMessage[] = [];
@@ -86,6 +87,19 @@ export async function sendPendingPushes(db: PrismaService, sender = pushSender()
       }
       // A failure is retried in the next round until the notice is 15 minutes old; the in-app notice stays either way.
       if (!failed) await db.chatNotice.updateMany({ where: { id: row.id, pushedAt: null }, data: { pushedAt: new Date() } });
+    }
+    // Order-anything notices (src/anything/anything-orders.ts), the same way: in-app list stays, push tried for 15 minutes.
+    const anything = await db.anythingOrderNotice.findMany({ where: { pushedAt: null, createdAt: { gt: since } }, orderBy: { createdAt: 'asc' }, take: 200, select: { id: true, anythingOrderId: true, kind: true, recipientId: true } });
+    for (const row of anything) {
+      const devices = await db.deviceToken.findMany({ where: { userId: row.recipientId, user: { isActive: true } }, select: { id: true, token: true } });
+      let failed = false;
+      for (const d of devices) {
+        try {
+          const result = await sender.send({ token: d.token, title: anythingNoticeTitles[row.kind] ?? 'في تحديث على طلبك', data: { anythingOrderId: row.anythingOrderId, kind: row.kind, noticeId: row.id } });
+          if (result === 'UNREGISTERED') await db.deviceToken.deleteMany({ where: { id: d.id } }); else sent++;
+        } catch (error) { failed = true; logger.warn({ event: 'push.send.failed', message: error instanceof Error ? error.message : 'unknown' }); }
+      }
+      if (!failed) await db.anythingOrderNotice.updateMany({ where: { id: row.id, pushedAt: null }, data: { pushedAt: new Date() } });
     }
     await db.deviceToken.deleteMany({ where: { lastSeenAt: { lt: new Date(Date.now() - 90 * 86_400_000) } } });
   } catch (error) { logger.warn({ event: 'push.round.failed', message: error instanceof Error ? error.message : 'unknown' }); }

@@ -185,6 +185,7 @@ model Region {
   scheduledSlots ScheduledSlot[]
   createdAt DateTime @default(now()) @db.Timestamptz(3)
   joinRequests JoinRequest[]
+  anythingOrders AnythingOrder[]
 }
 
 /// Append-only history of every boundary change. A null boundary records that it was removed.
@@ -298,6 +299,10 @@ model User {
   liveReturnsAsCustomer LiveReturnCase[] @relation("LiveReturnCustomer")
   liveReturnEvents LiveReturnEvent[] @relation("LiveReturnActor")
   devices DeviceToken[]
+  anythingOrders AnythingOrder[] @relation("AnythingCustomer")
+  anythingOrderEvents AnythingOrderEvent[]
+  anythingReceiptImages AnythingReceiptImage[]
+  anythingNotices AnythingOrderNotice[]
   @@index([role, id])
 }
 
@@ -536,6 +541,7 @@ model Rider {
   ledgerEntries RiderLedgerEntry[]
   dispatchOffers DispatchOffer[]
   dispatchRoute DispatchRoute?
+  anythingOrders AnythingOrder[]
   rides Ride[]
   rideOffers RideOffer[]
   @@index([regionId, status, vehicleType])
@@ -672,6 +678,10 @@ model ParcelDetail {
   returnStartedAt DateTime? @db.Timestamptz(3)
   returnReason String?
   returnedAt DateTime? @db.Timestamptz(3)
+  /// The version of the sending rules (PARCELS.md, D17) the sender accepted; none on parcels placed before them.
+  policyVersion String?
+  /// Why the Rider refused the parcel at pickup: PROHIBITED, NOT_SEALED, TOO_BIG or SENDER_ABSENT.
+  refusedReason String?
   createdAt DateTime @default(now()) @db.Timestamptz(3)
   updatedAt DateTime @updatedAt @db.Timestamptz(3)
 }
@@ -1826,6 +1836,8 @@ enum CashLedgerKind {
   RIDER_COMMISSION_ACCRUAL // The Rider owes the platform its commission on one order's delivery fee (no cash moves)
   RIDER_COMMISSION_PAYMENT // The Rider pays the platform commission
   REVERSAL // Cancels one earlier row in full
+  ANYTHING_GOODS_PURCHASE // Rider buys an "order anything" request's goods with own cash (receipt photo)
+  ANYTHING_GOODS_COLLECTION // Customer pays the Rider the receipt amount of an "order anything" request
 }
 
 enum CashLedgerAnswer {
@@ -1845,6 +1857,9 @@ model CashLedgerEntry {
   order Order? @relation(fields: [orderId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   vendorOrderId String?
   vendorOrder VendorOrder? @relation(fields: [vendorOrderId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  /// An "order anything" request (docs/production/ANYTHING_ORDERS.md). Never set together with orderId.
+  anythingOrderId String?
+  anythingOrder AnythingOrder? @relation(fields: [anythingOrderId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   branchId String?
   branch VendorBranch? @relation(fields: [branchId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   customerId String?
@@ -1869,6 +1884,7 @@ model CashLedgerEntry {
   @@index([vendorOrderId])
   @@index([branchId, recordedAt, id])
   @@index([kind, occurredAt])
+  @@index([anythingOrderId])
 }
 
 // The other party's answer to one ledger row: the shop for a payment or refund, staff for a commission payment.
@@ -2490,6 +2506,126 @@ model JoinRequest {
   @@index([phone, createdAt])
 }
 
+
+/// "اطلب أي حاجة" (order anything): the customer writes what they need, a Rider buys it with their own cash, records
+/// the receipt and delivers; the customer pays the receipt amount plus the delivery fee in cash. A request starts as
+/// QUOTED (fee shown, nothing promised); confirming makes it OPEN for Riders. docs/production/ANYTHING_ORDERS.md.
+enum AnythingOrderStatus {
+  QUOTED
+  OPEN
+  ACCEPTED
+  PURCHASED
+  DELIVERED
+  CANCELLED
+  DISPUTED
+}
+
+model AnythingOrder {
+  id String @id @default(cuid())
+  customerId String
+  customer User @relation("AnythingCustomer", fields: [customerId], references: [id], onDelete: Restrict)
+  regionId String
+  region Region @relation(fields: [regionId], references: [id], onDelete: Restrict)
+  status AnythingOrderStatus @default(QUOTED)
+  version Int @default(0)
+  /// [{ "text": "...", "qty": 1 }], 1 to 30 lines.
+  items Json
+  storeName String?
+  storeLat Decimal? @db.Decimal(10, 7)
+  storeLng Decimal? @db.Decimal(10, 7)
+  notes String?
+  destinationText String
+  destinationLat Decimal @db.Decimal(10, 7)
+  destinationLng Decimal @db.Decimal(10, 7)
+  vehicleType VehicleType
+  routeMeters Int
+  routeProvider String
+  /// Fixed when quoted; never changes after confirmation (database trigger).
+  feePiasters Int
+  commissionBps Int
+  commissionPiasters Int
+  tariffId String
+  tariffVersion Int
+  policyVersion Int
+  /// The most the Rider may spend on the goods. Only ever raised, and only with the customer's yes.
+  maxGoodsPiasters Int
+  /// A Rider asked to spend more; waits for the customer's answer.
+  requestedGoodsPiasters Int?
+  requestedNote String?
+  receiptPiasters Int?
+  receiptImageId String? @unique
+  receiptImage AnythingReceiptImage? @relation("AnythingChosenReceipt", fields: [receiptImageId], references: [id], onDelete: Restrict)
+  /// Indexes into items the Rider could not find.
+  unavailableItems Int[] @default([])
+  riderId String?
+  rider Rider? @relation(fields: [riderId], references: [id], onDelete: Restrict)
+  quoteExpiresAt DateTime @db.Timestamptz(3)
+  restrictedConsentAt DateTime? @db.Timestamptz(3)
+  confirmedAt DateTime? @db.Timestamptz(3)
+  acceptedAt DateTime? @db.Timestamptz(3)
+  purchasedAt DateTime? @db.Timestamptz(3)
+  deliveredAt DateTime? @db.Timestamptz(3)
+  cancelledAt DateTime? @db.Timestamptz(3)
+  cancelReason String?
+  /// CUSTOMER, STAFF or RESTRICTED (a Rider reported forbidden goods).
+  cancelledBy String?
+  receiptAnswer CashLedgerAnswer?
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+  events AnythingOrderEvent[]
+  receiptImages AnythingReceiptImage[] @relation("AnythingReceiptImages")
+  notices AnythingOrderNotice[]
+  cashLedgerEntries CashLedgerEntry[]
+  @@index([regionId, status, createdAt])
+  @@index([customerId, createdAt])
+  @@index([riderId, status])
+}
+
+/// Append-only history of one request: who did what, when.
+model AnythingOrderEvent {
+  id String @id @default(cuid())
+  anythingOrderId String
+  anythingOrder AnythingOrder @relation(fields: [anythingOrderId], references: [id], onDelete: Restrict)
+  kind String
+  actorId String
+  actor User @relation(fields: [actorId], references: [id], onDelete: Restrict)
+  actorRole String
+  detail Json?
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  @@index([anythingOrderId, createdAt])
+}
+
+/// A receipt photo the Rider took, cleaned of EXIF/GPS like product pictures (src/commerce/jpeg.ts).
+model AnythingReceiptImage {
+  id String @id @default(cuid())
+  anythingOrderId String
+  anythingOrder AnythingOrder @relation("AnythingReceiptImages", fields: [anythingOrderId], references: [id], onDelete: Restrict)
+  chosenFor AnythingOrder? @relation("AnythingChosenReceipt")
+  bytes Bytes
+  width Int
+  height Int
+  sha256 String
+  uploadedById String
+  uploadedBy User @relation(fields: [uploadedById], references: [id], onDelete: Restrict)
+  uploadedAt DateTime @default(now()) @db.Timestamptz(3)
+  @@index([anythingOrderId, uploadedAt])
+}
+
+/// What a customer or Rider is told about a request; pushed like order notices (src/notifications/push.ts).
+model AnythingOrderNotice {
+  id String @id @default(cuid())
+  anythingOrderId String
+  anythingOrder AnythingOrder @relation(fields: [anythingOrderId], references: [id], onDelete: Cascade)
+  recipientId String
+  recipient User @relation(fields: [recipientId], references: [id], onDelete: Cascade)
+  kind String
+  messageId String
+  readAt DateTime? @db.Timestamptz(3)
+  pushedAt DateTime? @db.Timestamptz(3)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  @@unique([recipientId, messageId])
+  @@index([pushedAt, createdAt])
+}
 
 /// Personal ride (مشوار شخصي, docs/production/PERSONAL_RIDE.md): the fare of a passenger trip per region and vehicle.
 /// Versioned and immutable like PricingRule, and kept apart from delivery fees. A vehicle without a ride tariff

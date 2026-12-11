@@ -3,11 +3,11 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { canUnlock, filterParcels, needsAttention, parcelSummary, parseParcel, parseParcels, staffCanCancel } from '../src/app/parcels.mjs';
 
-const row = (change = {}) => ({ id: 'cparcel000000000000001', stage: 'PICKED_UP', status: 'OUT_FOR_DELIVERY', createdAt: '2026-12-10T10:00:00.000Z', sender: 'Synthetic sender', pickupText: 'A', dropoffText: 'B', size: 'SMALL', feePayer: 'SENDER', deliveryFeePiasters: 2500, commissionPiasters: 500, feeCollected: true, riderName: 'Rider', codeLocked: false, codeAttempts: 0, returnReason: null, ...change });
+const row = (change = {}) => ({ id: 'cparcel000000000000001', stage: 'PICKED_UP', status: 'OUT_FOR_DELIVERY', createdAt: '2026-12-10T10:00:00.000Z', sender: 'Synthetic sender', pickupText: 'A', dropoffText: 'B', size: 'SMALL', feePayer: 'SENDER', deliveryFeePiasters: 2500, commissionPiasters: 500, feeCollected: true, riderName: 'Rider', codeLocked: false, codeAttempts: 0, returnReason: null, refusedReason: null, collectedPiasters: 2500, commissionAccruedPiasters: 0, returnFeePiasters: 2500, ...change });
 
 test('a parcel row is checked before it is shown', () => {
   assert.equal(parseParcel(row()).stage, 'PICKED_UP');
-  for (const change of [{ stage: 'FLYING' }, { size: 'HUGE' }, { feePayer: 'SHOP' }, { deliveryFeePiasters: -1 }, { codeAttempts: 6 }, { pickupText: '' }]) assert.throws(() => parseParcel(row(change)), /غير صالحة/);
+  for (const change of [{ stage: 'FLYING' }, { size: 'HUGE' }, { feePayer: 'SHOP' }, { deliveryFeePiasters: -1 }, { codeAttempts: 6 }, { pickupText: '' }, { refusedReason: 'BORED' }, { collectedPiasters: -1 }]) assert.throws(() => parseParcel(row(change)), /غير صالحة/);
   assert.throws(() => parseParcels({}), /غير صالحة/);
 });
 
@@ -26,15 +26,18 @@ test('filters split active, attention and finished parcels', () => {
   assert.equal(filterParcels(rows, 'ALL').length, 4);
 });
 
-test('money counts only recorded cash, and commission only where it was accrued', () => {
+test('money is what the ledger holds: recorded cash, with the trip back on a return, and accrued commission', () => {
   const rows = [
-    row({ id: 'delivered', stage: 'DELIVERED' }),
+    row({ id: 'delivered', stage: 'DELIVERED', commissionAccruedPiasters: 500 }),
     row({ id: 'picked', stage: 'PICKED_UP' }),
-    row({ id: 'returned-paid', stage: 'RETURNED' }),
-    row({ id: 'returned-unpaid', stage: 'RETURNED', feePayer: 'RECIPIENT', feeCollected: false }),
-    row({ id: 'waiting', stage: 'AWAITING_RIDER', feeCollected: false }),
+    // A return: the sender paid both trips, and commission accrued on both.
+    row({ id: 'returned-paid', stage: 'RETURNED', collectedPiasters: 5000, commissionAccruedPiasters: 1000 }),
+    row({ id: 'returned-recipient', stage: 'RETURNED', feePayer: 'RECIPIENT', collectedPiasters: 5000, commissionAccruedPiasters: 1000 }),
+    row({ id: 'waiting', stage: 'AWAITING_RIDER', feeCollected: false, collectedPiasters: 0 }),
+    row({ id: 'refused', stage: 'CANCELLED', feeCollected: false, collectedPiasters: 0, refusedReason: 'PROHIBITED' }),
   ].map(parseParcel);
-  assert.deepEqual(parcelSummary(rows), { active: 2, attention: 1, delivered: 1, returned: 2, collectedPiasters: 7500, commissionPiasters: 1000 });
+  assert.deepEqual(parcelSummary(rows), { active: 2, attention: 1, delivered: 1, returned: 2, collectedPiasters: 15000, commissionPiasters: 2500 });
+  assert.equal(rows.at(-1).refusedReason, 'PROHIBITED');
 });
 
 test('staff cancel only before the Rider has the parcel, and unlock only a tried code', () => {
@@ -50,4 +53,6 @@ test('reads the real staff answer recorded by the API test', () => {
   assert.equal(p.stage, 'DELIVERED');
   assert.equal(p.feeCollected, true);
   assert.equal(parcelSummary([p]).commissionPiasters, p.commissionPiasters);
+  assert.equal(p.collectedPiasters, p.deliveryFeePiasters);
+  assert.equal(p.returnFeePiasters, p.deliveryFeePiasters);
 });
