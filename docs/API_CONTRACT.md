@@ -11,7 +11,7 @@ Paginated discovery is implemented as `GET /api/orders` (owning customers / regi
 ## Implemented
 - `GET /api/health` -> `{ "status":"ok", "service":"tayarak-api" }` (process liveness only)
 - `GET /api/ready` -> `{ "status":"ready", "database":"up" }`; public; 503 if a migrated DB table is unavailable.
-- `POST /api/auth/login` -> 200 `{ accessToken, tokenType: "Bearer", expiresAt }`; public, body `{ phone, password }`; E.164 phone and 15–128 character password. 401 uses the same response for unknown phone, incorrect password or inactive account. 10 attempts/minute per direct IP, then 429. Unexpected fields, including `role`, return 400.
+- `POST /api/auth/login` -> 200 `{ accessToken, tokenType: "Bearer", expiresAt }`; public, body `{ phone, password }`; E.164 phone and 8–128 character password (a new password: 8 for customers, 15 for every other role). 401 uses the same response for unknown phone, incorrect password or inactive account. 10 attempts/minute per direct IP, then 429. Unexpected fields, including `role`, return 400.
 - `GET /api/auth/me` -> `{ id, phone, displayName, role }`; current authenticated identity only.
 - `POST /api/auth/logout` -> 204; revokes current session.
 - `GET /api/regions` -> array of region summaries, up to 100. Customers see active service regions; staff see explicit region grants, merchants see regions of their granted branches; SUPER_ADMIN sees all. No phone/GPS/customer data.

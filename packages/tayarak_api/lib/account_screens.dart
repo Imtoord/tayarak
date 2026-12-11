@@ -12,9 +12,20 @@ import 'package:tayarak_api/l10n.dart';
 
 String? _checkPhone(String? value) =>
     phoneNumber(value ?? '') == null ? tr('اكتب رقم زي 01012345678') : null;
-String? _checkPassword(String? value) => (value?.length ?? 0) >= 15
+
+/// The shortest password a person may choose in this app: 15, or 8 in the
+/// customer app (owner decision D10). The server checks it again by role.
+int newPasswordMinimum = 15;
+
+/// Signing in only checks the shortest length any account may have.
+String? _checkPassword(String? value) =>
+    (value?.length ?? 0) >= 8 ? null : tr('كلمة المرور 8 حروف على الأقل');
+String? _checkNewPassword(String? value) =>
+    (value?.length ?? 0) >= newPasswordMinimum
     ? null
-    : tr('كلمة المرور لازم تكون 15 حرف على الأقل');
+    : newPasswordMinimum >= 15
+    ? tr('كلمة المرور لازم تكون 15 حرف على الأقل')
+    : tr('كلمة المرور 8 حروف على الأقل');
 String? _checkText(String? value) =>
     (value?.trim().isNotEmpty ?? false) ? null : tr('الخانة دي مطلوبة');
 
@@ -67,7 +78,9 @@ class _PasswordFieldState extends State<PasswordField> {
     decoration: InputDecoration(
       labelText: widget.label ?? tr('كلمة المرور'),
       helperText: widget.fresh
-          ? tr('15 حرف أو أكتر. جملة من كام كلمة أسهل في الحفظ.')
+          ? newPasswordMinimum >= 15
+                ? tr('15 حرف أو أكتر. جملة من كام كلمة أسهل في الحفظ.')
+                : tr('8 حروف أو أكتر، وبلاش أرقام ورا بعض زي 12345678.')
           : null,
       helperMaxLines: 2,
       suffixIcon: IconButton(
@@ -78,7 +91,7 @@ class _PasswordFieldState extends State<PasswordField> {
         ),
       ),
     ),
-    validator: _checkPassword,
+    validator: widget.fresh ? _checkNewPassword : _checkPassword,
   );
 }
 

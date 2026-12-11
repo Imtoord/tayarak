@@ -27,7 +27,7 @@ function derive(password: string, salt: string): Promise<Buffer> {
 }
 
 export async function hashPassword(password: string): Promise<string> {
-  if (password.length < 15 || password.length > 128) throw new Error('Password must contain 15–128 characters');
+  if (password.length < 8 || password.length > 128) throw new Error('Password must contain 8–128 characters');
   const salt = randomBytes(16).toString('hex');
   return `scrypt-v1$${salt}$${(await derive(password, salt)).toString('hex')}`;
 }
