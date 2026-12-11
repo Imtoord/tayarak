@@ -79,6 +79,123 @@ Widget _sectionTitle(String text) => Padding(
   ),
 );
 
+/// The sending rules in one sheet: what may not be sent, the limits, and what happens if something goes wrong.
+Future<void> showParcelRules(BuildContext context, ParcelPolicy policy) =>
+    showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      builder: (context) => SafeArea(
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            maxHeight: MediaQuery.sizeOf(context).height * .85,
+          ),
+          child: ParcelRules(policy: policy),
+        ),
+      ),
+    );
+
+class ParcelRules extends StatelessWidget {
+  const ParcelRules({super.key, required this.policy});
+  final ParcelPolicy policy;
+  @override
+  Widget build(BuildContext context) {
+    Widget rule(IconData icon, String title, String body) => Padding(
+      padding: const EdgeInsets.symmetric(vertical: 7),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(icon, color: tayarakDeepRed, size: 22),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  style: const TextStyle(fontWeight: FontWeight.w800),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  body,
+                  style: const TextStyle(color: tayarakMuted, height: 1.5),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+    String kilos(int grams) => tr('{n} كيلو', {'n': grams ~/ 1000});
+    return ListView(
+      shrinkWrap: true,
+      padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+      children: [
+        Text(
+          tr('شروط إرسال الطرد'),
+          style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w900),
+        ),
+        _sectionTitle(tr('ممنوع تبعت')),
+        for (final key in policy.prohibited)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 4),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Icon(Icons.block, color: tayarakDeepRed, size: 20),
+                const SizedBox(width: 10),
+                Expanded(child: Text(parcelProhibitedLabels[key]!)),
+              ],
+            ),
+          ),
+        _sectionTitle(tr('الحدود')),
+        rule(
+          Icons.sell_outlined,
+          tr('القيمة لحد {amount}', {'amount': egp(policy.maxValuePiasters)}),
+          tr('ماتبعتش حاجة قيمتها أكتر من كده.'),
+        ),
+        rule(
+          Icons.scale_outlined,
+          tr('الوزن لحد {heavy}', {'heavy': kilos(policy.maxWeightGrams)}),
+          tr('على موتوسيكل أو عجلة لحد {light} بس.', {
+            'light': kilos(policy.twoWheelMaxWeightGrams),
+          }),
+        ),
+        rule(
+          Icons.inventory_2_outlined,
+          tr('مقفول ومتغلّف كويس'),
+          tr(
+            'التغليف مسؤوليتك. المندوب ممكن يرفض طرد مفتوح أو فيه ممنوعات أو أكبر من الحجم اللي اخترته، ووقتها الطرد بيتلغي من غير فلوس.',
+          ),
+        ),
+        _sectionTitle(tr('لو حصلت مشكلة')),
+        rule(
+          Icons.assignment_return_outlined,
+          tr('الرجوع ليه رسوم'),
+          tr(
+            'لو المستلم ماستلمش، الطرد بيرجعلك وبتدفع رسوم الرجوع، وهي نفس سعر التوصيل. ولو المستلم كان هيدفع، بتدفع التوصيل كمان.',
+          ),
+        ),
+        rule(
+          Icons.report_gmailerrorred_outlined,
+          tr('بلّغ خلال {hours} ساعة', {'hours': policy.claimHours}),
+          tr(
+            'لو الطرد وصل بايظ أو ناقص، بلّغ من صفحة الطرد خلال {hours} ساعة من التسليم والدعم يراجع.',
+            {'hours': policy.claimHours},
+          ),
+        ),
+        rule(
+          Icons.shield_outlined,
+          tr('البضاعة مش متأمّنة'),
+          tr(
+            'أنت مسؤول عن اللي جوه الطرد. لو الطرد اتضرر وهو معانا، أقصى تعويض هو سعر التوصيل.',
+          ),
+        ),
+      ],
+    );
+  }
+}
+
 /// Pickup to drop-off, with a line between them, as on a delivery receipt.
 class ParcelRoute extends StatelessWidget {
   const ParcelRoute({
@@ -362,6 +479,14 @@ class _ParcelHomeScreenState extends State<ParcelHomeScreen> with _ParcelWork {
               tone: Tone.warning,
             ),
           howItWorks(),
+          if (widget.availability.policy != null)
+            LinkTile(
+              icon: Icons.rule_outlined,
+              title: tr('شروط الإرسال والممنوعات'),
+              subtitle: tr('اقراها قبل ما تبعت'),
+              onTap: () =>
+                  showParcelRules(context, widget.availability.policy!),
+            ),
           ...notices(),
           if (active.isNotEmpty) ...[
             _sectionTitle(tr('طرود شغالة')),
@@ -552,6 +677,7 @@ class _SendParcelScreenState extends State<SendParcelScreen> with _ParcelWork {
       recipientPhone: phoneNumber(phone.text)!,
       description: what.text.trim(),
       feePayer: payer,
+      policyVersion: widget.availability.policy!.version,
       pickupNote: note.text.trim().isEmpty ? null : note.text.trim(),
       key: keyFor(action),
     );
@@ -576,7 +702,7 @@ class _SendParcelScreenState extends State<SendParcelScreen> with _ParcelWork {
     if (step == 1) {
       if (!(whatForm.currentState?.validate() ?? false)) return;
       if (!declared) {
-        setState(() => error = tr('أكّد إن الطرد مافيهوش حاجة ممنوعة.'));
+        setState(() => error = tr('وافق على شروط الإرسال الأول.'));
         return;
       }
     }
@@ -857,19 +983,39 @@ class _SendParcelScreenState extends State<SendParcelScreen> with _ParcelWork {
       ),
       const SizedBox(height: 14),
       Card(
-        child: CheckboxListTile(
-          value: declared,
-          onChanged: busy ? null : (v) => setState(() => declared = v ?? false),
-          controlAffinity: ListTileControlAffinity.leading,
-          title: Text(
-            tr('الطرد مافيهوش حاجة ممنوعة'),
-            style: const TextStyle(fontWeight: FontWeight.w800),
-          ),
-          subtitle: Text(
-            tr(
-              'ممنوع: أدوية، فلوس أو دهب، مواد خطرة أو قابلة للاشتعال، أو أي حاجة مخالفة للقانون.',
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            CheckboxListTile(
+              value: declared,
+              onChanged: busy
+                  ? null
+                  : (v) => setState(() => declared = v ?? false),
+              controlAffinity: ListTileControlAffinity.leading,
+              title: Text(
+                tr('موافق على شروط الإرسال'),
+                style: const TextStyle(fontWeight: FontWeight.w800),
+              ),
+              subtitle: Text(
+                tr(
+                  'الطرد مقفول كويس، قيمته مش أكتر من {amount}، ومفيهوش أي حاجة ممنوعة زي الأدوية والفلوس والدهب والمواد الخطرة.',
+                  {'amount': egp(widget.availability.policy!.maxValuePiasters)},
+                ),
+              ),
             ),
-          ),
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: Padding(
+                padding: const EdgeInsetsDirectional.only(start: 8, bottom: 6),
+                child: TextButton.icon(
+                  onPressed: () =>
+                      showParcelRules(context, widget.availability.policy!),
+                  icon: const Icon(Icons.rule_outlined),
+                  label: Text(tr('شوف كل الممنوعات والشروط')),
+                ),
+              ),
+            ),
+          ],
         ),
       ),
     ];
@@ -952,6 +1098,19 @@ class _SendParcelScreenState extends State<SendParcelScreen> with _ParcelWork {
       ),
       tone: Tone.info,
     ),
+    if (quote != null)
+      Notice(
+        payer == 'SENDER'
+            ? tr(
+                'لو المستلم ماستلمش، الطرد هيرجعلك وهتدفع رسوم رجوع {amount} كاش.',
+                {'amount': egp(quote!.returnFeePiasters)},
+              )
+            : tr(
+                'لو المستلم ماستلمش، الطرد هيرجعلك وهتدفع التوصيل والرجوع {amount} كاش.',
+                {'amount': egp(quote!.feePiasters + quote!.returnFeePiasters)},
+              ),
+        tone: Tone.warning,
+      ),
   ];
 
   @override
@@ -1100,6 +1259,32 @@ class _ParcelDetailScreenState extends State<ParcelDetailScreen>
     });
   }
 
+  Future<void> claim() async {
+    final p = parcel!;
+    final report = await showDialog<(String, String)>(
+      context: context,
+      builder: (_) => _ClaimDialog(until: p.claimUntil!),
+    );
+    if (report == null || !mounted) return;
+    await work(() async {
+      final action = 'claim:${p.id}:${report.$1}';
+      await widget.api.parcelClaim(
+        p.id,
+        problem: report.$1,
+        details: report.$2,
+        key: keyFor(action),
+      );
+      done(action);
+      if (mounted) {
+        setState(() => info = tr('بلاغك وصل للدعم وهيراجعوه ويتواصلوا معاك.'));
+      }
+    });
+  }
+
+  /// Cash the sender pays when the parcel comes back: the trip back, and the trip there if it was not paid.
+  int returnCash(Parcel p) =>
+      p.returnFeePiasters + (p.feeCollected ? 0 : p.feePiasters);
+
   String headline(Parcel p) => switch (p.stage) {
     'AWAITING_RIDER' => tr('بندوّر على أقرب مندوب'),
     'RIDER_ASSIGNED' =>
@@ -1114,6 +1299,7 @@ class _ParcelDetailScreenState extends State<ParcelDetailScreen>
     }),
     'RETURNING' => tr('المندوب راجعلك بالطرد'),
     'RETURNED' => tr('الطرد رجعلك'),
+    _ when p.refusedReason != null => tr('المندوب رفض يستلم الطرد'),
     _ => tr('الطرد اتلغى'),
   };
 
@@ -1304,6 +1490,12 @@ class _ParcelDetailScreenState extends State<ParcelDetailScreen>
               row(Icons.sticky_note_2_outlined, tr('ملاحظتك'), p.pickup.note!),
             const Divider(),
             row(Icons.payments_outlined, tr('سعر التوصيل'), egp(p.feePiasters)),
+            if (p.stage == 'RETURNING' || p.stage == 'RETURNED')
+              row(
+                Icons.assignment_return_outlined,
+                tr('رسوم الرجوع'),
+                egp(p.returnFeePiasters),
+              ),
             row(
               Icons.account_balance_wallet_outlined,
               tr('الدفع'),
@@ -1365,6 +1557,21 @@ class _ParcelDetailScreenState extends State<ParcelDetailScreen>
                 tr('المندوب قال: {reason}', {'reason': p.returnReason!}),
                 tone: Tone.warning,
               ),
+            if (p.stage == 'RETURNING')
+              Notice(
+                tr('جهّز {amount} كاش للمندوب لما يرجعلك بالطرد.', {
+                  'amount': egp(returnCash(p)),
+                }),
+                tone: Tone.warning,
+              ),
+            if (p.refusedReason != null)
+              Notice(
+                tr('السبب: {reason}. الطرد اتلغى ومفيش أي فلوس عليك.', {
+                  'reason':
+                      parcelRefusalLabels[p.refusedReason] ?? p.refusedReason!,
+                }),
+                tone: Tone.warning,
+              ),
             const SizedBox(height: 8),
             if (p.handoverCode != null) codeCard(p),
             timeline(p),
@@ -1398,6 +1605,15 @@ class _ParcelDetailScreenState extends State<ParcelDetailScreen>
                 ),
               ),
             facts(p),
+            if (p.claimUntil != null)
+              LinkTile(
+                icon: Icons.report_gmailerrorred_outlined,
+                title: tr('الطرد وصل بايظ أو ناقص؟'),
+                subtitle: tr('بلّغ لحد {time}', {
+                  'time': cairoMoment(p.claimUntil!),
+                }),
+                onTap: busy ? null : claim,
+              ),
             LinkTile(
               icon: Icons.support_agent,
               title: tr('محتاج مساعدة في الطرد ده؟'),
@@ -1427,6 +1643,84 @@ class _ParcelDetailScreenState extends State<ParcelDetailScreen>
       ),
     );
   }
+}
+
+/// What went wrong with a delivered (or returned) parcel. It owns its text field, which must outlive the closing animation.
+class _ClaimDialog extends StatefulWidget {
+  const _ClaimDialog({required this.until});
+  final DateTime until;
+  @override
+  State<_ClaimDialog> createState() => _ClaimDialogState();
+}
+
+class _ClaimDialogState extends State<_ClaimDialog> {
+  final field = TextEditingController();
+  String problem = 'DAMAGED';
+  bool missing = false;
+  @override
+  void dispose() {
+    field.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: Text(tr('بلّغ عن مشكلة في الطرد')),
+    content: SingleChildScrollView(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          RadioGroup<String>(
+            groupValue: problem,
+            onChanged: (v) => setState(() => problem = v ?? problem),
+            child: Column(
+              children: [
+                for (final entry in parcelClaimLabels.entries)
+                  RadioListTile<String>(
+                    value: entry.key,
+                    title: Text(entry.value),
+                    contentPadding: EdgeInsets.zero,
+                  ),
+              ],
+            ),
+          ),
+          TextField(
+            controller: field,
+            maxLength: 1000,
+            maxLines: 3,
+            decoration: InputDecoration(
+              hintText: tr('احكي حصل إيه بالظبط'),
+              errorText: missing ? tr('اكتب حصل إيه') : null,
+            ),
+          ),
+          Text(
+            tr(
+              'البضاعة مش متأمّنة، وأقصى تعويض هو سعر التوصيل بعد مراجعة الدعم.',
+            ),
+            style: const TextStyle(color: tayarakMuted, fontSize: 13),
+          ),
+        ],
+      ),
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.pop(context),
+        child: Text(tr('رجوع')),
+      ),
+      FilledButton(
+        onPressed: () {
+          final details = field.text.trim();
+          if (details.isEmpty) {
+            setState(() => missing = true);
+            return;
+          }
+          Navigator.pop(context, (problem, details));
+        },
+        child: Text(tr('ابعت البلاغ')),
+      ),
+    ],
+  );
 }
 
 /// Asks why the sender cancels. It owns its text field, which must outlive the closing animation.
