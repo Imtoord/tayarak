@@ -12,7 +12,9 @@ export const parcelStages = {
 };
 export const parcelSizes = { SMALL: 'صغير', MEDIUM: 'متوسط', LARGE: 'كبير' };
 export const parcelPayers = { SENDER: 'الراسل عند الاستلام', RECIPIENT: 'المستلم عند التسليم' };
-export const parcelFilters = { ACTIVE: 'شغالة', ATTENTION: 'محتاجة تدخل', DONE: 'خلصت', ALL: 'الكل' };
+/** Why a Rider refused a parcel at pickup (sending rules, D17). */
+export const parcelRefusals = { PROHIBITED: 'فيه حاجة ممنوعة', NOT_SEALED: 'مش مقفول كويس', TOO_BIG: 'أكبر من الحجم المختار', SENDER_ABSENT: 'الراسل مش موجود' };
+export const parcelFilters ={ ACTIVE: 'شغالة', ATTENTION: 'محتاجة تدخل', DONE: 'خلصت', ALL: 'الكل' };
 
 const active = ['AWAITING_RIDER', 'RIDER_ASSIGNED', 'PICKED_UP', 'RETURNING'];
 const bad = () => { throw new ApiError(502, 'بيانات طرد غير صالحة من الخدمة'); };
@@ -30,7 +32,8 @@ export function parseParcel(row) {
     size: row.size, feePayer: row.feePayer, deliveryFeePiasters: piasters(row.deliveryFeePiasters), commissionPiasters: piasters(row.commissionPiasters),
     feeCollected: row.feeCollected === true, riderName: maybe(row.riderName), codeLocked: row.codeLocked === true,
     codeAttempts: Number.isSafeInteger(row.codeAttempts) && row.codeAttempts >= 0 && row.codeAttempts <= 5 ? row.codeAttempts : bad(),
-    returnReason: maybe(row.returnReason),
+    returnReason: maybe(row.returnReason), refusedReason: row.refusedReason == null ? null : parcelRefusals[row.refusedReason] ? row.refusedReason : bad(),
+    collectedPiasters: piasters(row.collectedPiasters), commissionAccruedPiasters: piasters(row.commissionAccruedPiasters), returnFeePiasters: piasters(row.returnFeePiasters),
   };
 }
 export function parseParcels(rows) { return Array.isArray(rows) ? rows.map(parseParcel) : bad(); }
@@ -46,14 +49,14 @@ export function filterParcels(rows, filter) {
 }
 
 /**
- * Counts and money of the rows shown. Fees are the cash Riders recorded (never a promise), and commission is counted
- * only where it was accrued: a delivered parcel, or a returned one whose fee was taken at pickup.
+ * Counts and money of the rows shown, from the cash ledger as it stands: the cash Riders recorded (never a promise,
+ * and with the trip back for a returned parcel) and the commission accrued, which only finished parcels have.
  */
 export function parcelSummary(rows) {
   let collected = 0, commission = 0;
   for (const p of rows) {
-    if (p.feeCollected) collected += p.deliveryFeePiasters;
-    if (p.stage === 'DELIVERED' || (p.stage === 'RETURNED' && p.feeCollected)) commission += p.commissionPiasters;
+    collected += p.collectedPiasters;
+    commission += p.commissionAccruedPiasters;
   }
   return {
     active: rows.filter(p => active.includes(p.stage)).length,

@@ -86,6 +86,7 @@ The owner approved a full parcel-delivery plan (customer, Rider, portal, tests) 
 - The referral sweep only settles on store orders, so a parcel cannot use up a referral.
 - `PARCEL_REGIONS` is off by default. Startup refuses a parcel region that does not take real orders.
 - Owner decision D17 added. See [PARCELS.md](PARCELS.md).
+- D17 decided on 2026-12-11: the sending rules follow Uber, DiDi and inDrive. The rules cover prohibited items, EGP 5,000, 20 kg (10 kg on two wheels), the return fee, a Rider's refusal at pickup, and 72-hour reports; goods are not insured. `PARCEL_REGIONS` is still empty.
 
 **Checks:**
 

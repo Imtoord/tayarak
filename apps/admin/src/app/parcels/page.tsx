@@ -5,7 +5,7 @@ import SessionGate from '../session-gate';
 import { usePortalTask } from '../portal-task';
 import { Badge, Empty, Icon, PageHead, Segments } from '../ui';
 import { egp, type WebSession } from '../web-session.mjs';
-import { canUnlock, filterParcels, needsAttention, parcelFilters, parcelPayers, parcelSizes, parcelStages, parcelSummary, parseParcels, staffCanCancel, type ParcelFilter, type StaffParcel } from '../parcels.mjs';
+import { canUnlock, filterParcels, needsAttention, parcelFilters, parcelPayers, parcelRefusals, parcelSizes, parcelStages, parcelSummary, parseParcels, staffCanCancel, type ParcelFilter, type StaffParcel } from '../parcels.mjs';
 
 /** The region's parcels (docs/production/PARCELS.md): what needs staff now, the cash recorded, and two actions. */
 const cairo = new Intl.DateTimeFormat('ar-EG', { timeZone: 'Africa/Cairo', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
@@ -38,8 +38,9 @@ function Parcels({ session, expired, regionId }: { session: WebSession; expired:
       <header><div><h3>طرد {code(p.id)}</h3><p>{p.sender} • {cairo.format(new Date(p.createdAt))}</p></div><Badge tone={p.codeLocked ? 'danger' : stage.tone}>{p.codeLocked ? 'الكود مقفول' : stage.label}</Badge></header>
       <p><strong>من:</strong> {p.pickupText}</p><p><strong>لـ:</strong> {p.dropoffText}</p>
       <p className="case-total"><span>سعر التوصيل • {parcelPayers[p.feePayer]}</span><bdi>{egp(p.deliveryFeePiasters)}</bdi></p>
-      <p className="small-note">{parcelSizes[p.size]} • {p.feeCollected ? 'الكاش اتسجل' : 'الكاش لسه ماتحصّلش'} • العمولة {egp(p.commissionPiasters)}{p.riderName ? ` • المندوب: ${p.riderName}` : ''}</p>
-      {p.returnReason && <p className="hint">سبب الرجوع: {p.returnReason}</p>}
+      <p className="small-note">{parcelSizes[p.size]} • {p.collectedPiasters ? `الكاش المتسجل ${egp(p.collectedPiasters)}` : 'الكاش لسه ماتحصّلش'} • العمولة {egp(p.commissionAccruedPiasters || p.commissionPiasters)}{p.riderName ? ` • المندوب: ${p.riderName}` : ''}</p>
+      {p.returnReason && <p className="hint">سبب الرجوع: {p.returnReason} • رسوم الرجوع {egp(p.returnFeePiasters)} على الراسل</p>}
+      {p.refusedReason && <p className="hint">المندوب رفض الاستلام: {parcelRefusals[p.refusedReason]}</p>}
       {p.codeAttempts > 0 && !p.codeLocked && <p className="hint">محاولات كود غلط: {p.codeAttempts} من 5</p>}
       {needsAttention(p) && p.stage === 'AWAITING_RIDER' && <p className="hint">لو مفيش مندوب قريب، اعرضه يدوي من «العمليات والتوزيع».</p>}
       <div className="button-row">

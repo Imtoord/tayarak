@@ -671,6 +671,10 @@ model ParcelDetail {
   returnStartedAt DateTime? @db.Timestamptz(3)
   returnReason String?
   returnedAt DateTime? @db.Timestamptz(3)
+  /// The version of the sending rules (PARCELS.md, D17) the sender accepted; none on parcels placed before them.
+  policyVersion String?
+  /// Why the Rider refused the parcel at pickup: PROHIBITED, NOT_SEALED, TOO_BIG or SENDER_ABSENT.
+  refusedReason String?
   createdAt DateTime @default(now()) @db.Timestamptz(3)
   updatedAt DateTime @updatedAt @db.Timestamptz(3)
 }
