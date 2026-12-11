@@ -20,9 +20,12 @@ export interface SweepResult { thumbnails: number; stored: number; unstored: num
  * Every step is conditional on the row still being in the state it read, so two API instances or a crash at any
  * point leave nothing wrong: at worst an upload is repeated or an object is deleted a second time.
  */
-/** The small copy, or the picture itself when it cannot be decoded here (lists then load the full one). */
+/**
+ * The small copy, or the picture itself when that is not smaller (a picture already about 480 pixels a side) or it
+ * cannot be decoded here. Lists never load more than the full picture.
+ */
 export function smallCopy(jpeg: Buffer): Buffer {
-  try { return makeThumbnail(jpeg).bytes; } catch { return jpeg; }
+  try { const small = makeThumbnail(jpeg).bytes; return small.length < jpeg.length ? small : jpeg; } catch { return jpeg; }
 }
 
 @Injectable()
@@ -68,7 +71,7 @@ export class MediaService implements OnModuleInit, OnModuleDestroy {
   private async thumbnail(id: string) {
     const row = await this.db.productImage.findUnique({ where: { id }, select: { bytes: true } });
     if (!row?.bytes) return false;
-    const small = makeThumbnail(Buffer.from(row.bytes)).bytes;
+    const small = smallCopy(Buffer.from(row.bytes));
     const { count } = await this.db.productImage.updateMany({ where: { id, status: 'APPROVED', storedAt: null, smallBytes: null }, data: { smallBytes: new Uint8Array(small) } });
     return count === 1;
   }
