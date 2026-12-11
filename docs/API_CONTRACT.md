@@ -22,6 +22,7 @@ Paginated discovery is implemented as `GET /api/orders` (owning customers / regi
 - `GET /api/branches/:id` -> branch fields; ADMIN granted region, MERCHANT explicitly assigned branch, or SUPER_ADMIN.
 - `PATCH /api/branches/:id` -> updated branch; ADMIN granted region or SUPER_ADMIN. Body contains one or more of `{ label, addressText, isActive }` plus required `reason`. Does not accept vendor/region reassignment or grants.
 - `GET /api/orders/:id` -> master summary and all vendor suborder/item snapshots. CUSTOMER owns the master order; ADMIN needs the order's region grant; SUPER_ADMIN has global access. All other roles, including MERCHANT, receive 403. Does not expose customer identity, exact location, token hashes or internal idempotency keys.
+- Parcel delivery (`/api/parcels/...`): availability, quote, place, list, read, cancel; the Rider's pickup, delivery with the four-digit code, failed delivery and return; staff list and code unlock. Off unless `PARCEL_REGIONS` names the region. Paths, roles and errors (422 wrong code with `attemptsLeft`, 423 locked code) are in [production/PARCELS.md](production/PARCELS.md).
 - `GET /api/vendor-orders/:id` -> branch suborder/item snapshots. MERCHANT needs that branch grant; ADMIN needs that branch's region; SUPER_ADMIN has global access. No parent master order, customer information, other branch information or financial transfers are included.
 
 ```json

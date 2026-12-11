@@ -70,6 +70,26 @@ enum VendorOrderStatus {
   DISPUTED
 }
 
+/// STORE: goods bought from shops (the original order). PARCEL: a package the customer sends from one address to
+/// another (docs/production/PARCELS.md); it has no shop orders and no goods total, only a delivery fee.
+enum OrderKind {
+  STORE
+  PARCEL
+}
+
+/// The customer's size band for a parcel; it fixes the weight and volume used for routing and vehicle capacity.
+enum ParcelSize {
+  SMALL
+  MEDIUM
+  LARGE
+}
+
+/// Who hands the Rider the delivery fee in cash: the sender at pickup, or the recipient at the door.
+enum ParcelFeePayer {
+  SENDER
+  RECIPIENT
+}
+
 enum PaymentMethod {
   CASH_ON_DELIVERY
   INSTAPAY
@@ -565,6 +585,8 @@ model Order {
   status OrderStatus @default(DRAFT)
   version Int @default(0)
   isSandbox Boolean @default(false)
+  kind OrderKind @default(STORE)
+  parcel ParcelDetail?
   quoteId String? @unique
   deliveryBy DateTime? @db.Timestamptz(3)
   locationConsentAt DateTime? @db.Timestamptz(3)
@@ -616,6 +638,39 @@ model Order {
   @@index([regionId, createdAt, id])
   @@index([regionId, status, createdAt])
   @@index([customerId, createdAt])
+  @@index([kind, regionId, createdAt])
+}
+
+/// What a PARCEL order carries and where from (docs/production/PARCELS.md). The drop-off is the order's destination.
+/// `handoverCode` is the four-digit code the sender shares with the recipient; the Rider types it at the door (or at
+/// the sender's door when the parcel comes back). It is shown only to the sender and is locked after five wrong tries.
+model ParcelDetail {
+  orderId String @id
+  order Order @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  pickupText String
+  pickupLat Decimal @db.Decimal(10, 7)
+  pickupLng Decimal @db.Decimal(10, 7)
+  pickupNote String?
+  recipientName String
+  recipientPhone String
+  description String
+  size ParcelSize
+  weightGrams Int
+  volumeCm3 Int
+  cargoClass String
+  feePayer ParcelFeePayer
+  /// When the sender declared the parcel holds no prohibited item.
+  declaredAt DateTime @db.Timestamptz(3)
+  handoverCode String
+  codeAttempts Int @default(0)
+  codeLockedAt DateTime? @db.Timestamptz(3)
+  pickedUpAt DateTime? @db.Timestamptz(3)
+  deliveredAt DateTime? @db.Timestamptz(3)
+  returnStartedAt DateTime? @db.Timestamptz(3)
+  returnReason String?
+  returnedAt DateTime? @db.Timestamptz(3)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
 }
 
 /// Capacity counter of one delivery slot in one region (F10.7). `taken` only moves by conditional increments and by
@@ -982,9 +1037,11 @@ model DeliveryQuote {
   id String @id @default(cuid())
   customerId String
   customer User @relation(fields: [customerId], references: [id], onDelete: Restrict)
-  cartId String
-  cart Cart @relation(fields: [cartId], references: [id], onDelete: Restrict)
-  cartVersion Int
+  /// STORE quotes price a cart; PARCEL quotes price two addresses and have no cart.
+  kind OrderKind @default(STORE)
+  cartId String?
+  cart Cart? @relation(fields: [cartId], references: [id], onDelete: Restrict)
+  cartVersion Int?
   regionId String
   region Region @relation(fields: [regionId], references: [id], onDelete: Restrict)
   vehicleType VehicleType

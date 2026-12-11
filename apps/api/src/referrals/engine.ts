@@ -105,8 +105,9 @@ async function grant(tx: Tx, referralId: string, campaign: ReferralCampaign, cus
  *   recorded as USED_REWARD_REVERSED for finance. No cash is ever taken back.
  */
 export async function settleReferral(tx: Tx, orderId: string, now = new Date()): Promise<void> {
-  const order = await tx.order.findUnique({ where: { id: orderId }, select: { id: true, customerId: true, status: true, regionId: true, vendorOrders: { select: { status: true, itemTotalPiasters: true } } } });
-  if (!order) return;
+  const order = await tx.order.findUnique({ where: { id: orderId }, select: { id: true, kind: true, customerId: true, status: true, regionId: true, vendorOrders: { select: { status: true, itemTotalPiasters: true } } } });
+  // A referral qualifies on a store order's goods; a parcel neither qualifies nor uses up the referral.
+  if (!order || order.kind !== 'STORE') return;
   const [locked] = await tx.$queryRaw<{ id: string }[]>`SELECT id FROM "Referral" WHERE "refereeId" = ${order.customerId} FOR UPDATE`;
   if (!locked) return;
   const referral = await tx.referral.findUniqueOrThrow({ where: { id: locked.id } });
@@ -171,7 +172,7 @@ export async function settleAfterCommit(db: Db, orderId: string): Promise<boolea
  */
 export async function sweepReferrals(db: Db, limit = 100): Promise<number> {
   const pending = await db.$queryRaw<{ orderId: string }[]>`SELECT DISTINCT ON (r.id) o.id AS "orderId"
-    FROM "Referral" r JOIN "Order" o ON o."customerId" = r."refereeId" AND o.status = 'DELIVERED'
+    FROM "Referral" r JOIN "Order" o ON o."customerId" = r."refereeId" AND o.status = 'DELIVERED' AND o.kind = 'STORE'
     WHERE r.outcome = 'PENDING' ORDER BY r.id, o."updatedAt" ASC, o.id ASC LIMIT ${limit}`;
   const undone = await db.$queryRaw<{ orderId: string }[]>`SELECT o.id AS "orderId"
     FROM "Referral" r JOIN "Order" o ON o.id = r."orderId"

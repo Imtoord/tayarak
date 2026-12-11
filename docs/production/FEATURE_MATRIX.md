@@ -27,7 +27,7 @@ Column legend: API = backend; DB = schema/migrations; Cust = customer app; Rider
 | F3.5 | Delivery, cash collection, goods and fee kept apart, commission accrual | ✓ | ✓ | ✓ | ✓ | – | ✓ | Merged-L | |
 | F3.6 | Cancellation, shop refusal, returns, restocking without duplicates | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | Merged-L | |
 | F3.7 | Append-only cash ledger, statements, commission payments, reversal with two-person approval | ✓ | ✓ | – | ✓ | ✓ | ✓ | Merged-L, Gated (D4) | LEDGER.md |
-| F3.8 | "Order anything" (اطلب أي حاجة): free-text request, fixed fee, spending limit, Rider buys with own cash, receipt photo, delivery and cash collection, cancel and dispute | ✓ | ✓ | ✓ | ✓ | – | ✓ | Merged-L, Gated (D3, D4, D17) | ANYTHING_ORDERS.md. `ANYTHING_ORDERS_REGIONS` empty means closed; the home tile then offers the shop list. No real phone camera tried. |
+| F3.8 | "Order anything" (اطلب أي حاجة): free-text request, fixed fee, spending limit, Rider buys with own cash, receipt photo, delivery and cash collection, cancel and dispute | ✓ | ✓ | ✓ | ✓ | – | ✓ | Merged-L, Gated (D3, D4, D18) | ANYTHING_ORDERS.md. `ANYTHING_ORDERS_REGIONS` empty means closed; the home tile then offers the shop list. No real phone camera tried. |
 
 ## F4 — Maps, routing, GPS
 

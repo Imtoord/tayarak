@@ -65,7 +65,7 @@ export class OrderTracking {
     const order = await this.db.order.findFirst({
       where: { id: orderId, customerId: user.id },
       select: {
-        id: true, status: true, isSandbox: true, destinationLat: true, destinationLng: true,
+        id: true, status: true, isSandbox: true, kind: true, destinationLat: true, destinationLng: true, parcel: { select: { pickupLat: true, pickupLng: true, returnStartedAt: true } },
         cancellations: { where: { status: { in: ['REQUESTED', 'PROCESSING', 'DISPUTED'] } }, select: { id: true } },
         vendorOrders: { select: { id: true, branchId: true, branch: { select: { label: true, vendor: { select: { name: true } } } } } },
         dispatchAssignment: {
@@ -83,7 +83,9 @@ export class OrderTracking {
     });
     if (!order) throw new NotFoundException();
     const now = Date.now();
-    const base = { orderId: order.id, mode: order.isSandbox ? 'SANDBOX' : 'LIVE', destination: { lat: Number(order.destinationLat), lng: Number(order.destinationLng) }, pollAfterSeconds: trackingPollSeconds, checkedAt: new Date(now).toISOString() };
+    // A parcel coming back goes to the sender's pickup address, not to the recipient.
+    const back = order.parcel?.returnStartedAt ? order.parcel : null;
+    const base = { orderId: order.id, kind: order.kind, mode: order.isSandbox ? 'SANDBOX' : 'LIVE', destination: back ? { lat: Number(back.pickupLat), lng: Number(back.pickupLng) } : { lat: Number(order.destinationLat), lng: Number(order.destinationLng) }, pollAfterSeconds: trackingPollSeconds, checkedAt: new Date(now).toISOString() };
     const quiet = (state: TrackingState) => ({ ...base, state, vehicleType: null, rider: null, lastLocationAt: null, pickups: [], stopsBeforeYou: null, eta: null, etaState: 'UNKNOWN' as const });
     if (ended.includes(order.status)) return quiet('ENDED');
     if (order.cancellations.length || !carrying.includes(order.status)) return quiet(order.status === 'PENDING_CONFIRMATION' || order.status === 'DRAFT' ? 'WAITING_FOR_RIDER' : 'PAUSED');
@@ -99,7 +101,7 @@ export class OrderTracking {
     const fresh = !!policy && rider.online && rider.status === 'ACTIVE' && !!rider.locationConsentAt && rider.latitude !== null && rider.longitude !== null && age >= 0 && age <= policy.locationMaxAgeSeconds * 1000;
     const titles = new Map<string, string>();
     for (const v of order.vendorOrders) { const title = v.branch.vendor.name === v.branch.label ? v.branch.label : `${v.branch.vendor.name} • ${v.branch.label}`; titles.set(v.id, title); titles.set(v.branchId, title); }
-    const pickups = plan.stops.filter(s => s.orderId === order.id && s.kind === 'PICKUP').map(s => ({ lat: s.lat, lng: s.lng, title: titles.get(s.vendorOrderId ?? s.key) ?? null }));
+    const pickups = plan.stops.filter(s => s.orderId === order.id && s.kind === 'PICKUP').map(s => ({ lat: s.lat, lng: s.lng, title: order.kind === 'PARCEL' ? 'مكان استلام الطرد' : titles.get(s.vendorOrderId ?? s.key) ?? null }));
     const arrival = plan.arrivals?.[plan.stops[dropoff].key];
     const planned = Number.isSafeInteger(arrival) && arrival > now && Number.isSafeInteger(plan.road?.obtainedAt) ? { arrivesAt: new Date(arrival).toISOString(), basis: 'ROUTE_PLAN' as const, plannedAt: new Date(plan.road.obtainedAt).toISOString() } : null;
     const live = fresh ? await this.liveArrival(`${route.id}:${route.version}`, route.id, rider.vehicleType, { lat: Number(rider.latitude), lng: Number(rider.longitude) }, plan.stops.slice(0, dropoff + 1), now) : null;
