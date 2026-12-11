@@ -921,6 +921,7 @@ class _ConnectedRiderState extends State<ConnectedRider>
   /// The Rider's parcels, with the phone's dialer for the sender and the recipient.
   Widget parcels() => RiderParcelsScreen(
     api: api,
+    takePhoto: cameraPhoto,
     call: (phone) async {
       if (!await launchUrl(Uri(scheme: 'tel', path: phone)) && mounted) {
         setState(() => error = tr('مقدرناش نفتح الاتصال على الموبايل ده.'));

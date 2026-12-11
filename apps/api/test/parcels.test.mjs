@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { after, before, describe, it } from 'node:test';
 import { RoadRouting } from '../dist/logistics/routing.js';
@@ -14,9 +14,10 @@ const rules = { LIVE_COD_MAX_ORDER_PIASTERS: '1000000', LIVE_COD_MAX_OPEN_ORDERS
 const names = ['LIVE_COD_REGIONS', 'PARCEL_REGIONS', 'LOGISTICS_DISPATCH_ENABLED', ...Object.keys(rules)];
 const pickupAt = { pickupText: 'Synthetic sender street 1', pickupLat: 27.002, pickupLng: 31.002 };
 const dropAt = { dropoffText: 'Synthetic recipient street 9', dropoffLat: 27.009, dropoffLng: 31.009 };
-let L, saved = {};
+let L, saved = {}, base;
 // The contract the apps and the portal are tested against (packages/tayarak_api/test/fixtures/parcel_api.json): real
 // answers of this API. A change in their shape fails here; WRITE_PARCEL_CONTRACT=1 records the new shape on purpose.
+const boxPhoto = readFileSync(new URL('../scripts/demo-pictures/box.jpg', import.meta.url));
 const contractFile = new URL('../../../packages/tayarak_api/test/fixtures/parcel_api.json', import.meta.url);
 const recorded = {};
 const shape = value => Array.isArray(value) ? [value.length ? shape(value[0]) : null] : value && typeof value === 'object' ? Object.fromEntries(Object.keys(value).sort().map(k => [k, shape(value[k])])) : value === null ? null : typeof value;
@@ -27,6 +28,7 @@ describe('Parcel delivery', { concurrency: false }, () => {
   before(async () => {
     for (const n of names) saved[n] = process.env[n];
     L = await openRecoveryLab({ vendors: 1 });
+    base = await L.app.getUrl();
     roads(false);
     Object.assign(process.env, { LOGISTICS_DISPATCH_ENABLED: 'true', LIVE_COD_REGIONS: '', PARCEL_REGIONS: '' });
   }, { timeout: 180_000 });
@@ -47,6 +49,12 @@ describe('Parcel delivery', { concurrency: false }, () => {
   }
   const ledger = id => L.db.cashLedgerEntry.findMany({ where: { orderId: id }, orderBy: { recordedAt: 'asc' } });
   const codeOf = async id => (await L.db.parcelDetail.findUniqueOrThrow({ where: { orderId: id } })).handoverCode;
+  /** Sends a photo as the apps do: one JPEG as the body. */
+  async function photo(actor, path, { body = boxPhoto, type = 'image/jpeg', key = randomUUID() } = {}) {
+    const r = await fetch(`${base}/api${path}`, { method: 'POST', headers: { Authorization: `Bearer ${L.tokenOf(actor)}`, 'Content-Type': type, 'Idempotency-Key': key }, body });
+    return { status: r.status, body: await r.json() };
+  }
+  const fetchPhoto = (actor, id, photoId) => fetch(`${base}/api/parcels/${id}/photos/${photoId}`, { headers: { Authorization: `Bearer ${L.tokenOf(actor)}` } });
   const wrong = code => String((Number(code) + 1) % 10000).padStart(4, '0');
 
   it('is closed by default, needs real orders open in the same region, and refuses at startup otherwise', async () => {
@@ -134,6 +142,9 @@ describe('Parcel delivery', { concurrency: false }, () => {
     assert.equal(card.earningsPiasters, order.deliveryFeePiasters - order.commissionPiasters);
     await L.ok(r, `/dispatch/offers/${offered.id}/accept`, 'POST', {});
     assert.equal((await L.ok(p.customer, `/parcels/${p.id}`)).stage, 'RIDER_ASSIGNED');
+    const shot = await photo(r, `/parcels/rider/${p.id}/photos`);
+    assert.equal(shot.status, 201, JSON.stringify(shot.body));
+    contract('photoAdded', shot.body);
     const route = await L.ok(r, '/rider/route');
     assert.deepEqual(route.route.stops.map(s => [s.kind, s.title, s.parcel]), [['PICKUP', 'استلام الطرد', true], ['DROPOFF', 'تسليم الطرد • Synthetic recipient', true]]);
     const [mine] = await L.ok(r, '/parcels/rider');
@@ -356,6 +367,63 @@ describe('Parcel delivery', { concurrency: false }, () => {
     await assert.rejects(L.db.order.update({ where: { id: p.id }, data: { productsTotalPiasters: 5 } }));
     await assert.rejects(L.db.parcelDetail.update({ where: { orderId: p.id }, data: { deliveredAt: new Date() } }), /ParcelDetail_steps_valid/);
     await assert.rejects(L.db.deliveryQuote.create({ data: { kind: 'STORE', customerId: p.customer.id, regionId: L.region.id, vehicleType: 'MOTORCYCLE', fingerprint: 'x', tariffId: p.quote.id, tariffVersion: 1, policyVersion: 1, routeMeters: 1, routeSeconds: 1, feePiasters: 1, commissionBps: 0, commissionPiasters: 0, productsPiasters: 0, snapshot: {}, provider: 'x', profile: 'x', isMock: false, expiresAt: new Date(Date.now() + 60_000) } }));
+  });
+
+  it('keeps optional photos of the parcel: the Rider\'s at each step, the sender\'s with a report, private to the people of the parcel', async () => {
+    open();
+    const p = await place(), r = await L.rider(), stranger = await L.rider();
+    await L.assign({ id: p.id }, r);
+    const order = await L.db.order.findUniqueOrThrow({ where: { id: p.id } });
+    assert.equal((await photo(r, `/parcels/rider/${p.id}/photos`, { type: 'image/png' })).status, 415, 'one JPEG only');
+    assert.equal((await photo(r, `/parcels/rider/${p.id}/photos`, { body: Buffer.from('not a picture at all, just text that is long enough to pass the size check'.repeat(3)) })).status, 400, 'not a usable JPEG');
+    assert.equal((await photo(stranger, `/parcels/rider/${p.id}/photos`)).status, 404, 'only the assigned Rider');
+    assert.equal((await photo(p.customer, `/parcels/${p.id}/photos`)).status, 409, 'the sender adds photos to a report, after the end');
+    // At pickup: up to three, and a double tap is one photo.
+    const key = randomUUID();
+    const first = await photo(r, `/parcels/rider/${p.id}/photos`, { key });
+    assert.deepEqual(await photo(r, `/parcels/rider/${p.id}/photos`, { key }), { status: 201, body: first.body }, 'a double tap replays');
+    assert.equal(first.body.stage, 'PICKUP');
+    await photo(r, `/parcels/rider/${p.id}/photos`); await photo(r, `/parcels/rider/${p.id}/photos`);
+    assert.equal((await photo(r, `/parcels/rider/${p.id}/photos`)).status, 409, 'three photos a step');
+    assert.equal((await L.ok(r, '/parcels/rider'))[0].photoStage, 'PICKUP');
+    // After pickup the next photo is of the handover.
+    await L.ok(r, `/parcels/rider/${p.id}/pickup`, 'POST', { feePiasters: order.deliveryFeePiasters });
+    const [mine] = await L.ok(r, '/parcels/rider');
+    assert.deepEqual([mine.photoStage, mine.photos.length], ['HANDOVER', 3]);
+    const handover = await photo(r, `/parcels/rider/${p.id}/photos`);
+    assert.equal(handover.body.stage, 'HANDOVER');
+    // Who sees them: the sender, the Rider carrying it, staff of the region. Nobody else, and never cached.
+    const seen = await fetchPhoto(p.customer, p.id, handover.body.photoId);
+    assert.deepEqual([seen.status, seen.headers.get('content-type'), seen.headers.get('cache-control')], [200, 'image/jpeg', 'private, no-store']);
+    const bytes = Buffer.from(await seen.arrayBuffer());
+    assert.equal(createHash('sha256').update(bytes).digest('hex'), (await L.db.parcelPhoto.findUniqueOrThrow({ where: { id: handover.body.photoId } })).sha256, 'served exactly as stored, after cleaning');
+    assert.equal((await fetchPhoto(r, p.id, handover.body.photoId)).status, 200);
+    assert.equal((await fetchPhoto(L.support, p.id, handover.body.photoId)).status, 200);
+    assert.equal((await fetchPhoto(stranger, p.id, handover.body.photoId)).status, 404);
+    assert.equal((await fetchPhoto(await L.user('CUSTOMER'), p.id, handover.body.photoId)).status, 404);
+    assert.equal((await fetchPhoto(p.customer, p.id, 'no-such-photo')).status, 404);
+    await L.ok(r, `/parcels/rider/${p.id}/delivery`, 'POST', { code: p.handoverCode });
+    assert.equal((await photo(r, `/parcels/rider/${p.id}/photos`)).status, 404, 'nothing to photograph once delivered');
+    assert.equal((await fetchPhoto(r, p.id, handover.body.photoId)).status, 404, 'the Rider no longer carries it');
+    const view = await L.ok(p.customer, `/parcels/${p.id}`);
+    assert.deepEqual(view.photos.map(f => f.stage), ['PICKUP', 'PICKUP', 'PICKUP', 'HANDOVER']);
+    // The sender's report photos: within the window, three at most, counted in the support case.
+    const evidence = await photo(p.customer, `/parcels/${p.id}/photos`);
+    assert.deepEqual([evidence.status, evidence.body.stage], [201, 'CLAIM']);
+    assert.equal((await photo(await L.user('CUSTOMER'), `/parcels/${p.id}/photos`)).status, 404);
+    const claim = await L.ok(p.customer, `/parcels/${p.id}/claim`, 'POST', { problem: 'DAMAGED', details: 'Synthetic: see the photo' });
+    assert.equal(claim.photos, 1);
+    const ticket = await L.db.supportTicket.findUniqueOrThrow({ where: { id: claim.supportTicketId }, include: { messages: true } });
+    assert.match(ticket.messages[0].body, /\[1 photo\(s\) on the parcel\]/);
+    const staffRow = (await L.ok(L.support, `/parcels/staff?regionId=${L.region.id}`)).find(row => row.id === p.id);
+    assert.deepEqual(staffRow.photos.map(f => f.stage), ['PICKUP', 'PICKUP', 'PICKUP', 'HANDOVER', 'CLAIM']);
+    assert.equal(await L.db.auditLog.count({ where: { entityId: p.id, action: 'PARCEL_PHOTO_ADDED' } }), 5);
+    // The database keeps photos on parcels only, with a known step and a cleaned size.
+    const stored = await L.db.parcelPhoto.findUniqueOrThrow({ where: { id: evidence.body.photoId } });
+    await assert.rejects(L.db.parcelPhoto.create({ data: { orderId: p.id, stage: 'SELFIE', bytes: stored.bytes, width: stored.width, height: stored.height, sha256: stored.sha256, uploadedById: p.customer.id } }), /ParcelPhoto_stage/);
+    await assert.rejects(L.db.parcelPhoto.create({ data: { orderId: p.id, stage: 'CLAIM', bytes: new Uint8Array(10), width: stored.width, height: stored.height, sha256: stored.sha256, uploadedById: p.customer.id } }), /ParcelPhoto_size/);
+    const store = await L.db.order.findFirstOrThrow({ where: { kind: 'STORE' }, select: { id: true } }).catch(() => null);
+    if (store) await assert.rejects(L.db.parcelPhoto.create({ data: { orderId: store.id, stage: 'CLAIM', bytes: stored.bytes, width: stored.width, height: stored.height, sha256: stored.sha256, uploadedById: p.customer.id } }), /ParcelPhoto_orderId_fkey|Foreign key/);
   });
 
   it('answers in the shape the apps and the portal are tested against', () => {

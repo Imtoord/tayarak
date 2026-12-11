@@ -58,6 +58,36 @@ Map<String, String> get parcelClaimLabels => {
   'NOT_RECEIVED': tr('المستلم بيقول ماستلمش'),
 };
 
+/// When a parcel photo was taken: the Rider's at each step, or the sender's with a report.
+Map<String, String> get parcelPhotoStageLabels => {
+  'PICKUP': tr('وقت الاستلام'),
+  'HANDOVER': tr('وقت التسليم'),
+  'RETURN': tr('وقت الرجوع'),
+  'CLAIM': tr('صورتك للمشكلة'),
+};
+
+/// One photo of a parcel. The picture itself is private and loaded on demand ([ParcelCalls.parcelPhoto]).
+class ParcelPhoto {
+  ParcelPhoto.fromJson(Json v)
+    : id = text(v['id']),
+      stage = text(v['stage']),
+      uploadedAt = DateTime.parse(text(v['uploadedAt'])) {
+    if (!parcelPhotoStageLabels.containsKey(stage)) _badParcel();
+  }
+  final String id, stage;
+  final DateTime uploadedAt;
+}
+
+List<ParcelPhoto> _parcelPhotos(dynamic v) =>
+    objects(v ?? <Object>[]).map(ParcelPhoto.fromJson).toList();
+
+/// At most this many photos at each step (the API refuses more).
+const parcelPhotosPerStage = 3;
+
+/// Takes or picks one JPEG for a parcel photo; null when the person gave up. The apps provide it (camera or
+/// gallery), tests their own.
+typedef ParcelPhotoSource = Future<List<int>?> Function();
+
 /// The sending rules in force, as the API sends them. The sender accepts this version when placing a parcel.
 class ParcelPolicy {
   ParcelPolicy.fromJson(Json v)
@@ -203,6 +233,7 @@ class Parcel {
       returnReason = v['returnReason'] as String?,
       refusedReason = v['refusedReason'] as String?,
       claimUntil = _parcelMoment(v['claimUntil']),
+      photos = _parcelPhotos(v['photos']),
       canCancel = v['canCancel'] == true,
       chatAvailable = v['chatAvailable'] == true {
     if (!parcelStageLabels.containsKey(stage)) _badParcel();
@@ -221,7 +252,11 @@ class Parcel {
 
   /// Until when the sender may report a damaged or incomplete parcel; null when that is no longer possible.
   final DateTime? claimUntil;
+
+  /// The Rider's photos at pickup, handover and return, and the sender's own with a report.
+  final List<ParcelPhoto> photos;
   final ParcelPlace pickup, dropoff;
+  int get claimPhotoCount => photos.where((p) => p.stage == 'CLAIM').length;
   bool get finished =>
       const ['DELIVERED', 'RETURNED', 'CANCELLED'].contains(stage);
   bool get trackable =>
@@ -250,9 +285,22 @@ class RiderParcel {
       earningsPiasters = _parcelPiasters(v['earningsPiasters']),
       codeLocked = v['codeLocked'] == true,
       returnReason = v['returnReason'] as String?,
-      chatAvailable = v['chatAvailable'] == true {
+      chatAvailable = v['chatAvailable'] == true,
+      photoStage = v['photoStage'] as String?,
+      photos = _parcelPhotos(v['photos']) {
     if (!parcelStageLabels.containsKey(stage)) _badParcel();
+    final at = photoStage;
+    if (at != null && !parcelPhotoStageLabels.containsKey(at)) _badParcel();
   }
+
+  /// The step a photo taken now belongs to (pickup, handover or return); null when no photo is taken.
+  final String? photoStage;
+  final List<ParcelPhoto> photos;
+
+  /// Whether the Rider may still add a photo at this step.
+  bool get canAddPhoto =>
+      photoStage != null &&
+      photos.where((p) => p.stage == photoStage).length < parcelPhotosPerStage;
   final String id, stage, senderName, senderPhone, recipientName;
   final String recipientPhone, description, size, feePayer;
   final String? returnReason;
@@ -445,5 +493,37 @@ extension ParcelCalls on TayarakApi {
       key: key,
       body: {'problem': problem, 'details': details},
     ),
+  );
+
+  /// The Rider's photo of the parcel at the step it is at ([RiderParcel.photoStage]). Returns the photo's id.
+  Future<String> parcelRiderPhoto(String id, List<int> jpeg, String key) =>
+      _parcelPhotoUpload(
+        'parcels/rider/${Uri.encodeComponent(id)}/photos',
+        jpeg,
+        key,
+      );
+
+  /// The sender's photo of a problem, before [Parcel.claimUntil]. Returns the photo's id.
+  Future<String> parcelClaimPhoto(String id, List<int> jpeg, String key) =>
+      _parcelPhotoUpload(
+        'parcels/${Uri.encodeComponent(id)}/photos',
+        jpeg,
+        key,
+      );
+
+  Future<String> _parcelPhotoUpload(
+    String path,
+    List<int> jpeg,
+    String key,
+  ) async {
+    final answer = jsonObject(
+      jsonDecode(utf8.decode(await _bytes(path, upload: jpeg, key: key))),
+    );
+    return text(answer['photoId']);
+  }
+
+  /// One photo's JPEG, for the sender, the Rider carrying the parcel or staff.
+  Future<List<int>> parcelPhoto(String id, String photoId) => _bytes(
+    'parcels/${Uri.encodeComponent(id)}/photos/${Uri.encodeComponent(photoId)}',
   );
 }

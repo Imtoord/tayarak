@@ -337,12 +337,101 @@ void main() {
     },
   );
 
+  testWidgets(
+    'an optional photo of the parcel at the step it is at, up to three',
+    (tester) async {
+      tall(tester);
+      final photos = <Json>[];
+      http.Request? sent;
+      final api = await rider((r) async {
+        if (r.url.path.endsWith('/photos')) {
+          sent = r;
+          photos.add({
+            'id': 'photo${photos.length}',
+            'stage': 'PICKUP',
+            'uploadedAt': '2026-12-11T10:00:00.000Z',
+          });
+          return json({'photoId': photos.last['id'], 'stage': 'PICKUP'}, 201);
+        }
+        return json([
+          parcel({'photoStage': 'PICKUP', 'photos': photos}),
+        ]);
+      });
+      var asked = 0;
+      await tester.pumpWidget(
+        app(
+          RiderParcelsScreen(
+            api: api,
+            takePhoto: () async {
+              asked++;
+              return [0xff, 0xd8, 1, 2, 3];
+            },
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.text('صوّر الطرد نفسه (اختياري): بيحميك لو حصلت مشكلة.'),
+        findsOneWidget,
+      );
+      await tester.tap(find.text('صوّر الطرد'));
+      await tester.pumpAndSettle();
+      expect(asked, 1);
+      expect(sent!.headers['content-type'], 'image/jpeg');
+      expect(sent!.headers['idempotency-key'], isNotEmpty);
+      expect(sent!.bodyBytes, [0xff, 0xd8, 1, 2, 3]);
+      expect(
+        sent!.url.path,
+        endsWith('parcels/rider/cparcel000000000000001/photos'),
+      );
+      expect(find.text('الصورة اتحفظت مع الطرد.'), findsOneWidget);
+      expect(find.text('1 من 3 صور اتحفظت وقت الاستلام.'), findsOneWidget);
+      await tester.tap(find.text('صورة كمان'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('صورة كمان'));
+      await tester.pumpAndSettle();
+      expect(find.text('3 من 3 صور اتحفظت وقت الاستلام.'), findsOneWidget);
+      final button = tester.widget<ButtonStyleButton>(
+        find.ancestor(
+          of: find.text('صورة كمان'),
+          matching: find.byWidgetPredicate((w) => w is ButtonStyleButton),
+        ),
+      );
+      expect(button.onPressed, isNull, reason: 'three photos a step');
+    },
+  );
+
+  testWidgets('no photo button without a camera, or once delivered', (
+    tester,
+  ) async {
+    tall(tester);
+    final api = await rider(
+      (_) async => json([
+        parcel({'photoStage': 'PICKUP', 'photos': []}),
+      ]),
+    );
+    await tester.pumpWidget(app(RiderParcelsScreen(api: api)));
+    await tester.pumpAndSettle();
+    expect(find.text('صوّر الطرد'), findsNothing);
+  });
+
   testWidgets('in English the screen holds no Arabic of its own', (
     tester,
   ) async {
     useEnglish();
-    final api = await rider((_) async => json([parcel()]));
-    await showEnglish(tester, RiderParcelsScreen(api: api, call: (_) async {}));
+    final api = await rider(
+      (_) async => json([
+        parcel({'photoStage': 'PICKUP', 'photos': []}),
+      ]),
+    );
+    await showEnglish(
+      tester,
+      RiderParcelsScreen(
+        api: api,
+        call: (_) async {},
+        takePhoto: () async => null,
+      ),
+    );
     expect(
       arabicLeft(
         tester,

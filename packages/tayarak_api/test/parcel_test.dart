@@ -740,6 +740,119 @@ void main() {
         );
       },
     );
+
+    testWidgets(
+      'shows the parcel photos, and the sender adds a photo of the problem',
+      (tester) async {
+        tall(tester);
+        final claimPhotos = <Json>[];
+        final fetched = <String>[];
+        http.Request? sent;
+        final api = await signedIn((r) async {
+          if (r.method == 'POST' && r.url.path.endsWith('/photos')) {
+            sent = r;
+            claimPhotos.add({
+              'id': 'claim${claimPhotos.length}',
+              'stage': 'CLAIM',
+              'uploadedAt': '2026-12-10T13:00:00.000Z',
+            });
+            return json({'photoId': claimPhotos.last['id']}, 201);
+          }
+          if (r.url.path.contains('/photos/')) {
+            fetched.add(r.url.pathSegments.last);
+            return http.Response.bytes(
+              base64Decode(
+                'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+              ),
+              200,
+              headers: {'content-type': 'image/jpeg'},
+            );
+          }
+          return json(
+            parcelJson({
+              'stage': 'DELIVERED',
+              'status': 'DELIVERED',
+              'handoverCode': null,
+              'canCancel': false,
+              'deliveredAt': '2026-12-10T12:00:00.000Z',
+              'claimUntil': '2026-12-13T12:00:00.000Z',
+              'photos': [
+                {
+                  'id': 'pick',
+                  'stage': 'PICKUP',
+                  'uploadedAt': '2026-12-10T10:30:00.000Z',
+                },
+                {
+                  'id': 'hand',
+                  'stage': 'HANDOVER',
+                  'uploadedAt': '2026-12-10T12:00:00.000Z',
+                },
+                ...claimPhotos,
+              ],
+            }),
+          );
+        });
+        await tester.pumpWidget(
+          app(
+            ParcelDetailScreen(
+              api: api,
+              parcelId: 'cparcel000000000000001',
+              pickPhoto: (_) async => [0xff, 0xd8, 9],
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('صور الطرد'), findsOneWidget);
+        expect(
+          find.bySemanticsLabel('صورة الطرد وقت الاستلام'),
+          findsOneWidget,
+        );
+        expect(find.bySemanticsLabel('صورة الطرد وقت التسليم'), findsOneWidget);
+        expect(fetched, ['pick', 'hand'], reason: 'each picture loads once');
+        expect(find.text('0 من 3 • الدعم بيشوفها مع البلاغ'), findsOneWidget);
+        await tester.tap(find.text('ضيف صورة للمشكلة'));
+        await tester.pumpAndSettle();
+        expect(sent!.headers['content-type'], 'image/jpeg');
+        expect(sent!.bodyBytes, [0xff, 0xd8, 9]);
+        expect(
+          find.text('الصورة اتحفظت. الدعم هيشوفها مع بلاغك.'),
+          findsOneWidget,
+        );
+        expect(
+          find.bySemanticsLabel('صورة الطرد صورتك للمشكلة'),
+          findsOneWidget,
+        );
+        expect(find.text('1 من 3 • الدعم بيشوفها مع البلاغ'), findsOneWidget);
+        await tester.tap(find.bySemanticsLabel('صورة الطرد وقت التسليم'));
+        await tester.pumpAndSettle();
+        expect(find.byType(InteractiveViewer), findsOneWidget);
+        expect(fetched.where((id) => id == 'hand').length, 1);
+      },
+    );
+
+    testWidgets('no photo of a problem without a camera or after the window', (
+      tester,
+    ) async {
+      tall(tester);
+      final api = await signedIn(
+        (_) async => json(
+          parcelJson({
+            'stage': 'DELIVERED',
+            'status': 'DELIVERED',
+            'handoverCode': null,
+            'canCancel': false,
+            'deliveredAt': '2026-12-10T12:00:00.000Z',
+            'claimUntil': '2026-12-13T12:00:00.000Z',
+          }),
+        ),
+      );
+      await tester.pumpWidget(
+        app(ParcelDetailScreen(api: api, parcelId: 'cparcel000000000000001')),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('ضيف صورة للمشكلة'), findsNothing);
+      expect(find.text('صور الطرد'), findsNothing);
+    });
   });
 
   group('the parcel hub', () {

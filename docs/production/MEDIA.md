@@ -13,6 +13,7 @@ How Tayarak stores and serves pictures, and how the Cloudflare R2 bucket is wire
 | Shop logo and cover (`ShopImage`), waiting / approved | shop (catalog page) or staff (shops page) | like product pictures: the database while waiting; the database or the bucket once approved | waiting: the shop and staff of its regions; approved: everyone, while the shop is active |
 | Rider photo (`RiderPhoto`) | staff (portal) | PostgreSQL only | staff of the region, the Rider, the customer while the Rider carries their order |
 | "Order anything" receipt photo | Rider | PostgreSQL only (`AnythingReceiptImage`) | the customer, the Rider, staff. **Never** in the public bucket |
+| Parcel photo (`ParcelPhoto`) | Rider at pickup, handover or return; sender with a problem report | PostgreSQL only, append-only | the sender, the Rider carrying it (not the sender's photos), staff of the region. **Never** in the public bucket (PARCELS.md, "Photos") |
 
 Every picture is a JPEG. The client shrinks it first: the portal redraws it at up to 1200 pixels a side and at most 380 kB, which also drops the place and device data. The API then rebuilds it from only the parts that draw it (`commerce/jpeg.ts`), so camera data, GPS and hidden content never reach the database, the bucket or a customer, whatever the client sent.
 

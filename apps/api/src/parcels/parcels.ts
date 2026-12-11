@@ -1,10 +1,12 @@
-import { BadRequestException, Body, ConflictException, Controller, ForbiddenException, Get, Header, HttpException, Injectable, Module, NotFoundException, Param, Post, Query, Req, ServiceUnavailableException } from '@nestjs/common';
+import { BadRequestException, Body, ConflictException, Controller, ForbiddenException, Get, Header, HttpException, Injectable, Module, NotFoundException, Param, Post, Query, Req, ServiceUnavailableException, StreamableFile } from '@nestjs/common';
 import { ParcelFeePayer, ParcelSize, Prisma, UserRole } from '@prisma/client';
 import { createHash, randomInt } from 'node:crypto';
 import { PrismaService } from '../database/prisma.service';
 import { AttemptLimit, AuthRequest, Principal } from '../identity/identity';
 import { Mutations } from '../management/mutations';
 import { currentCustomer } from '../commerce/access';
+import { cleanJpeg } from '../commerce/jpeg';
+import { readPicture } from '../media/upload';
 import { assertInsideRegion } from '../commerce/service-area';
 import { closeLiveOrder } from '../commerce/orders';
 import { emitOrderNotice } from '../commerce/order-notices';
@@ -66,6 +68,16 @@ const metres = (a: { lat: number; lng: number }, b: { lat: number; lng: number }
   return Math.hypot(x, y) * 6_371_000;
 };
 
+/**
+ * Parcel photos: the Rider's of the parcel as it is picked up, handed over or brought back, and the sender's with a
+ * damage report. Optional evidence for support; private (PostgreSQL only, never the public bucket) and never changed.
+ */
+export type ParcelPhotoStage = 'PICKUP' | 'HANDOVER' | 'RETURN' | 'CLAIM';
+export const parcelPhotosPerStage = 3;
+const riderPhotoStage: Partial<Record<ParcelStage, ParcelPhotoStage>> = { RIDER_ASSIGNED: 'PICKUP', PICKED_UP: 'HANDOVER', RETURNING: 'RETURN' };
+type PhotoFacts = { photos: { id: string; stage: string; uploadedAt: Date }[] };
+const photosOf = (p: PhotoFacts, stages?: readonly string[]) => p.photos.filter(f => !stages || stages.includes(f.stage)).map(f => ({ id: f.id, stage: f.stage as ParcelPhotoStage, uploadedAt: f.uploadedAt }));
+
 export type ParcelStage = 'AWAITING_RIDER' | 'RIDER_ASSIGNED' | 'PICKED_UP' | 'DELIVERED' | 'RETURNING' | 'RETURNED' | 'CANCELLED';
 type StageFacts = { status: string; parcel: { pickedUpAt: Date | null; deliveredAt: Date | null; returnStartedAt: Date | null; returnedAt: Date | null } | null; dispatchAssignment: { active: boolean } | null };
 export function parcelStage(o: StageFacts): ParcelStage {
@@ -81,7 +93,7 @@ export function parcelStage(o: StageFacts): ParcelStage {
 const parcelSelect = {
   id: true, status: true, version: true, regionId: true, createdAt: true, customerId: true, destinationText: true, destinationLat: true, destinationLng: true,
   deliveryFeePiasters: true, commissionPiasters: true, chosenVehicleType: true, routeMeters: true, deliveryBy: true,
-  parcel: true,
+  parcel: { include: { photos: { select: { id: true, stage: true, uploadedAt: true }, orderBy: [{ uploadedAt: 'asc' }, { id: 'asc' }] } } },
   dispatchAssignment: { select: { active: true, route: { select: { riderId: true, rider: { select: { user: { select: { displayName: true } } } } } } } },
   cashLedgerEntries: { where: { reversedBy: null }, select: { kind: true, amountPiasters: true, recordedAt: true } },
 } satisfies Prisma.OrderSelect;
@@ -101,7 +113,7 @@ function senderView(o: ParcelRow) {
     handoverCode: ['DELIVERED', 'RETURNED', 'CANCELLED'].includes(stage) ? null : p.handoverCode, codeLocked: !!p.codeLockedAt,
     riderName: o.dispatchAssignment?.active ? o.dispatchAssignment.route.rider.user.displayName : null,
     pickedUpAt: p.pickedUpAt, deliveredAt: p.deliveredAt, returnStartedAt: p.returnStartedAt, returnReason: p.returnReason, returnedAt: p.returnedAt,
-    refusedReason: p.refusedReason, policyVersion: p.policyVersion, claimUntil: claimUntil(p),
+    refusedReason: p.refusedReason, policyVersion: p.policyVersion, claimUntil: claimUntil(p), photos: photosOf(p),
     canCancel: ['AWAITING_RIDER', 'RIDER_ASSIGNED'].includes(stage),
     chatAvailable: liveChatEnabled() && ['RIDER_ASSIGNED', 'PICKED_UP', 'RETURNING'].includes(stage),
   };
@@ -110,6 +122,7 @@ function senderView(o: ParcelRow) {
 @Injectable()
 export class ParcelService {
   private readonly quoteAttempts = new AttemptLimit('parcel:quote', 10, 'Too many parcel price requests; retry later', 503);
+  private readonly photoUploads = new AttemptLimit('parcel:photo', 20, 'Too many pictures; try again later', 429, 3600);
   constructor(private readonly db: PrismaService, private readonly routing: RoadRouting, private readonly mutations: Mutations) {}
 
   private async paused(db: Tx, regionId: string) {
@@ -345,7 +358,8 @@ export class ParcelService {
         collectAtPickupPiasters: p.feePayer === 'SENDER' && !feeCollected ? o.deliveryFeePiasters : 0,
         collectAtDropoffPiasters: p.feePayer === 'RECIPIENT' && !feeCollected && !p.returnStartedAt ? o.deliveryFeePiasters : 0,
         collectAtReturnPiasters: stage === 'RETURNING' ? this.returnCash(o, feeCollected) : 0,
-        earningsPiasters: o.deliveryFeePiasters - o.commissionPiasters, codeLocked: !!p.codeLockedAt, returnReason: p.returnReason, chatAvailable: liveChatEnabled() };
+        earningsPiasters: o.deliveryFeePiasters - o.commissionPiasters, codeLocked: !!p.codeLockedAt, returnReason: p.returnReason, chatAvailable: liveChatEnabled(),
+        photoStage: riderPhotoStage[stage] ?? null, photos: photosOf(p, ['PICKUP', 'HANDOVER', 'RETURN']) };
     });
   }
 
@@ -483,14 +497,72 @@ export class ParcelService {
       if (!order) throw new NotFoundException();
       if (!order.parcel!.deliveredAt && !order.parcel!.returnedAt) throw new ConflictException('Report a problem once the parcel was delivered or brought back');
       if (!claimUntil(order.parcel!)) throw new ConflictException(`Problems are reported within ${parcelPolicy.claimHours} hours`);
-      const now = new Date(), message = `Parcel claim (${problem}): ${details}`;
+      const photos = await tx.parcelPhoto.count({ where: { orderId: id, stage: 'CLAIM' } });
+      const now = new Date(), message = `Parcel claim (${problem}): ${details}${photos ? ` [${photos} photo(s) on the parcel]` : ''}`;
       const open = await tx.supportTicket.findFirst({ where: { orderId: id, openedById: user.id, topic: 'ITEMS', status: { not: 'RESOLVED' } }, select: { id: true } });
       const ticket = open
         ? (await tx.supportMessage.create({ data: { ticketId: open.id, authorId: user.id, fromStaff: false, body: message } }), await tx.supportTicket.update({ where: { id: open.id }, data: { lastMessageAt: now, openerReadAt: now, status: 'OPEN', version: { increment: 1 } }, select: { id: true } }))
         : await tx.supportTicket.create({ data: { regionId: order.regionId, openedById: user.id, orderId: id, topic: 'ITEMS', createdAt: now, lastMessageAt: now, openerReadAt: now, messages: { create: { authorId: user.id, fromStaff: false, body: message } } }, select: { id: true } });
-      await tx.auditLog.create({ data: { ...requestOrigin(), actorId: user.id, action: 'PARCEL_CLAIM_OPENED', entityKind: 'Order', entityId: id, detailJson: { problem, supportTicketId: ticket.id } } });
-      return { orderId: id, problem, supportTicketId: ticket.id };
+      await tx.auditLog.create({ data: { ...requestOrigin(), actorId: user.id, action: 'PARCEL_CLAIM_OPENED', entityKind: 'Order', entityId: id, detailJson: { problem, supportTicketId: ticket.id, photos } } });
+      return { orderId: id, problem, supportTicketId: ticket.id, photos };
     });
+  }
+
+  // ---- Photos ------------------------------------------------------------------------------------------------------
+
+  private async addPhoto(tx: Tx, user: Principal, id: string, stage: ParcelPhotoStage, picture: { bytes: Buffer; width: number; height: number }, sha256: string) {
+    if (await tx.parcelPhoto.count({ where: { orderId: id, stage } }) >= parcelPhotosPerStage) throw new ConflictException(`At most ${parcelPhotosPerStage} photos at this step`);
+    const photo = await tx.parcelPhoto.create({ data: { orderId: id, stage, bytes: new Uint8Array(picture.bytes), width: picture.width, height: picture.height, sha256, uploadedById: user.id }, select: { id: true, width: true, height: true, uploadedAt: true } });
+    await tx.auditLog.create({ data: { ...requestOrigin(), actorId: user.id, action: 'PARCEL_PHOTO_ADDED', entityKind: 'Order', entityId: id, detailJson: { photoId: photo.id, stage } } });
+    return { photoId: photo.id, stage, width: photo.width, height: photo.height, uploadedAt: photo.uploadedAt };
+  }
+
+  /** The assigned Rider photographs the parcel at the step it is at: pickup, handover, or back at the sender. */
+  async riderPhoto(user: Principal, id: string, key: unknown, request: Parameters<typeof readPicture>[0]) {
+    const { order } = await this.riderParcel(this.db, user, id, false);
+    const stage = riderPhotoStage[parcelStage(order)];
+    if (!stage) throw new ConflictException('Photos are taken at pickup, at the handover or when the parcel comes back');
+    await this.photoUploads.hit(this.db, user.id);
+    const picture = cleanJpeg(await readPicture(request)), sha256 = createHash('sha256').update(picture.bytes).digest('hex');
+    return this.mutations.run(user, key, `parcel:${id}:photo`, { sha256 }, async tx => {
+      const { order: locked } = await this.riderParcel(tx, user, id);
+      if (riderPhotoStage[parcelStage(locked)] !== stage) throw new ConflictException('The parcel moved to another step; take the photo again');
+      return this.addPhoto(tx, user, id, stage, picture, sha256);
+    });
+  }
+
+  /** The sender adds a photo of the problem, within the same window as the report itself. */
+  async claimPhoto(user: Principal, id: string, key: unknown, request: Parameters<typeof readPicture>[0]) {
+    await currentCustomer(this.db, user);
+    const window = async (db: Tx) => {
+      const order = await db.order.findFirst({ where: { id, kind: 'PARCEL', customerId: user.id }, select: { parcel: { select: { deliveredAt: true, returnedAt: true } } } });
+      if (!order) throw new NotFoundException();
+      if (!claimUntil(order.parcel!)) throw new ConflictException(`Photos of a problem are added within ${parcelPolicy.claimHours} hours of the delivery or return`);
+    };
+    await window(this.db);
+    await this.photoUploads.hit(this.db, user.id);
+    const picture = cleanJpeg(await readPicture(request)), sha256 = createHash('sha256').update(picture.bytes).digest('hex');
+    return this.mutations.run(user, key, `parcel:${id}:claim-photo`, { sha256 }, async tx => {
+      await tx.$queryRaw`SELECT id FROM "Order" WHERE id = ${id} FOR UPDATE`;
+      await window(tx);
+      return this.addPhoto(tx, user, id, 'CLAIM', picture, sha256);
+    });
+  }
+
+  /** One photo, to the sender, to the Rider carrying the parcel (not the sender's claim photos), or to regional staff. */
+  async photo(user: Principal, id: string, photoId: string) {
+    const order = await this.db.order.findFirst({ where: { id, kind: 'PARCEL' }, select: { customerId: true, regionId: true, dispatchAssignment: { select: { active: true, route: { select: { riderId: true } } } } } });
+    if (!order) throw new NotFoundException();
+    let stages: string[] | undefined;
+    if (user.role === 'CUSTOMER') { await currentCustomer(this.db, user); if (order.customerId !== user.id) throw new NotFoundException(); }
+    else if (user.role === 'RIDER') {
+      const rider = await riderSelf(this.db, user);
+      if (!order.dispatchAssignment?.active || order.dispatchAssignment.route.riderId !== rider.id) throw new NotFoundException();
+      stages = ['PICKUP', 'HANDOVER', 'RETURN'];
+    } else await this.staffRegion(this.db, user, order.regionId);
+    const photo = await this.db.parcelPhoto.findFirst({ where: { id: photoId, orderId: id, ...(stages ? { stage: { in: stages } } : {}) }, select: { bytes: true } });
+    if (!photo) throw new NotFoundException();
+    return new StreamableFile(Buffer.from(photo.bytes), { type: 'image/jpeg' });
   }
 
   // ---- Staff -------------------------------------------------------------------------------------------------------
@@ -505,7 +577,7 @@ export class ParcelService {
       const live = (kind: string) => o.cashLedgerEntries.filter(e => e.kind === kind).reduce((s, e) => s + e.amountPiasters, 0);
       return { collectedPiasters: live('CUSTOMER_FEE_COLLECTION'), commissionAccruedPiasters: live('RIDER_COMMISSION_ACCRUAL'), returnFeePiasters: returnFeeOf(o), id: o.id, stage: parcelStage(o), status: o.status, createdAt: o.createdAt, sender: o.customer.displayName, pickupText: p.pickupText, dropoffText: o.destinationText,
         size: p.size, feePayer: p.feePayer, deliveryFeePiasters: o.deliveryFeePiasters, commissionPiasters: o.commissionPiasters, feeCollected: o.cashLedgerEntries.some(e => e.kind === 'CUSTOMER_FEE_COLLECTION'),
-        riderName: o.dispatchAssignment?.active ? o.dispatchAssignment.route.rider.user.displayName : null, codeLocked: !!p.codeLockedAt, codeAttempts: p.codeAttempts, returnReason: p.returnReason, refusedReason: p.refusedReason };
+        riderName: o.dispatchAssignment?.active ? o.dispatchAssignment.route.rider.user.displayName : null, codeLocked: !!p.codeLockedAt, codeAttempts: p.codeAttempts, returnReason: p.returnReason, refusedReason: p.refusedReason, photos: photosOf(p) };
     });
   }
 
@@ -539,6 +611,9 @@ class ParcelController {
   @Post('rider/:id/failed') @Header('Cache-Control', 'no-store') failed(@Req() r: AuthRequest, @Param('id') v: string, @Body() b: unknown) { return this.parcels.failed(r.principal, id(v), key(r), b); }
   @Post('rider/:id/returned') @Header('Cache-Control', 'no-store') returned(@Req() r: AuthRequest, @Param('id') v: string, @Body() b: unknown) { return this.parcels.returned(r.principal, id(v), key(r), b); }
   @Post('rider/:id/refuse') @Header('Cache-Control', 'no-store') refuse(@Req() r: AuthRequest, @Param('id') v: string, @Body() b: unknown) { return this.parcels.refuse(r.principal, id(v), key(r), b); }
+  @Post('rider/:id/photos') @Header('Cache-Control', 'no-store') riderPhoto(@Req() r: AuthRequest & AsyncIterable<Buffer>, @Param('id') v: string) { return this.parcels.riderPhoto(r.principal, id(v), key(r), r); }
+  @Post(':id/photos') @Header('Cache-Control', 'no-store') claimPhoto(@Req() r: AuthRequest & AsyncIterable<Buffer>, @Param('id') v: string) { return this.parcels.claimPhoto(r.principal, id(v), key(r), r); }
+  @Get(':id/photos/:photoId') @Header('Cache-Control', 'private, no-store') photo(@Req() r: AuthRequest, @Param('id') v: string, @Param('photoId') p: string) { return this.parcels.photo(r.principal, id(v), id(p)); }
   @Post(':id/claim') @Header('Cache-Control', 'no-store') claim(@Req() r: AuthRequest, @Param('id') v: string, @Body() b: unknown) { return this.parcels.claim(r.principal, id(v), key(r), b); }
   @Get('staff') @Header('Cache-Control', 'no-store') staff(@Req() r: AuthRequest, @Query() q: unknown) { return this.parcels.staffList(r.principal, q); }
   @Post(':id/unlock-code') @Header('Cache-Control', 'no-store') unlock(@Req() r: AuthRequest, @Param('id') v: string, @Body() b: unknown) { return this.parcels.unlockCode(r.principal, id(v), key(r), b); }
