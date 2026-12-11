@@ -172,6 +172,8 @@ model Region {
   vehiclePolicies VehiclePolicy[]
   deliveryQuotes DeliveryQuote[]
   dispatchJobs DispatchJob[]
+  rideTariffs RideTariff[]
+  rideQuotes RideQuote[]
   /// GeoJSON Polygon or MultiPolygon, validated on write (src/domain/region-geometry.ts). Null: no boundary, nothing is refused.
   boundary Json?
   boundaryMinLng Float?
@@ -289,6 +291,7 @@ model User {
   cart Cart?
   cancellationRequests CancellationRequest[]
   deliveryQuotes DeliveryQuote[]
+  rideQuotes RideQuote[]
   createdAt DateTime @default(now()) @db.Timestamptz(3)
   updatedAt DateTime @updatedAt @db.Timestamptz(3)
   liveReturnsAsCustomer LiveReturnCase[] @relation("LiveReturnCustomer")
@@ -2468,3 +2471,56 @@ model JoinRequest {
   @@index([phone, createdAt])
 }
 
+
+/// Personal ride (مشوار شخصي, docs/production/PERSONAL_RIDE.md): the fare of a passenger trip per region and vehicle.
+/// Versioned and immutable like PricingRule, and kept apart from delivery fees. A vehicle without a ride tariff
+/// offers no rides in that region.
+model RideTariff {
+  id String @id @default(cuid())
+  regionId String
+  region Region @relation(fields: [regionId], references: [id], onDelete: Restrict)
+  vehicleType VehicleType
+  version Int
+  basePiasters Int
+  perStartedKmPiasters Int
+  minPiasters Int
+  commissionBps Int
+  effectiveFrom DateTime @db.Timestamptz(3)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  quotes RideQuote[]
+  @@unique([regionId, vehicleType, version])
+}
+
+/// A fare shown to a customer for one trip from a pickup point to a destination. Immutable; it expires, and one
+/// quote makes at most one ride.
+model RideQuote {
+  id String @id @default(cuid())
+  customerId String
+  customer User @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  regionId String
+  region Region @relation(fields: [regionId], references: [id], onDelete: Restrict)
+  vehicleType VehicleType
+  tariffId String
+  tariff RideTariff @relation(fields: [tariffId], references: [id], onDelete: Restrict)
+  tariffVersion Int
+  policyVersion Int
+  pickupText String
+  pickupLat Decimal @db.Decimal(10, 7)
+  pickupLng Decimal @db.Decimal(10, 7)
+  destinationText String
+  destinationLat Decimal @db.Decimal(10, 7)
+  destinationLng Decimal @db.Decimal(10, 7)
+  routeMeters Int
+  routeSeconds Int
+  farePiasters Int
+  commissionBps Int
+  commissionPiasters Int
+  provider String
+  profile String
+  isMock Boolean
+  consentAt DateTime @db.Timestamptz(3)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  expiresAt DateTime @db.Timestamptz(3)
+  @@index([customerId, createdAt])
+  @@index([expiresAt])
+}
