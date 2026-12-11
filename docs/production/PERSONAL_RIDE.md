@@ -7,14 +7,27 @@ A customer asks for a Rider to take them from a pickup point to a destination, s
 | Part | What | State |
 |---|---|---|
 | 1 | Setting, ride tariff, fare quote | Done |
-| 2 | Asking for a ride, offers to Riders, the trip steps, cash and commission, cancelling | Next |
-| 3 | Customer app screens | Planned |
+| 2 | Asking for a ride, offers to Riders, the trip steps, cash and commission, cancelling | Done |
+| 3 | Customer app screens | Next |
 | 4 | Rider app screens | Planned |
 | 5 | Portal pages, end-to-end scenario | Planned |
 
 ## What it does not touch
 
 Rides have their own module (`apps/api/src/rides/`), their own tables and their own routes under `/api/live/rides`. Shop orders, delivery quotes, the delivery tariff (`PricingRule`), dispatch (`logistics/dispatch.ts`) and the cash-ledger rules are unchanged.
+
+A ride is stored as a real order with no shop part, so that the cash ledger, the Rider's route, the live position, the chat, the reviews and support requests work for it as they are. To keep it out of everything that is about goods, the code that lists or changes shop orders skips an order that has a ride:
+
+| Where | What a ride is to it |
+|---|---|
+| `GET /api/live/customer/orders`, `GET /api/live/rider/orders`, `GET /api/orders`, `GET /api/orders/:id` | Not listed, not found |
+| Shop-order cancel, receipt, delivery and cancellation requests (`cod/live-cod.ts`, `commerce/orders.ts`) | 404: a ride has its own steps |
+| A customer's open-order limit (`LIVE_COD_MAX_OPEN_ORDERS`) | Not counted; a customer has at most one open ride instead |
+| Referrals | A ride is never a "first order" and never decides a reward |
+| Region overview and metrics: orders placed, delivered, cancelled, customers | Not counted. The commission accrued on rides **is** counted, because it is money owed to the platform. |
+| Shop dispatch | Never sees a ride (no `DispatchJob`). A Rider on a ride is refused for shop orders until it ends. |
+
+The audit actions are `RIDE_REQUESTED`, `RIDE_ACCEPTED`, `RIDE_STARTED`, `RIDE_COMPLETED`, `RIDE_RELEASED`, `RIDE_STAFF_OFFER` and `RIDE_CANCELLED`. A ride never writes `LIVE_ORDER_DELIVERED`, so delivery counts and Rider delivery performance do not include rides.
 
 ## Turning it on
 
@@ -26,7 +39,16 @@ Rides have their own module (`apps/api/src/rides/`), their own tables and their 
 | The vehicle has limits in the region | The existing vehicle policy (quote lifetime, position age, offer lifetime) |
 | The vehicle has a ride tariff | `POST /api/admin/regions/:id/vehicles/:vehicle/ride-tariffs` |
 
+| Rides are offered to Riders | `LOGISTICS_DISPATCH_ENABLED=true`, and `DISPATCH_WORKER_ENABLED=true` for the search round (the same two switches as shop orders) |
+
 The API refuses to start in staging or production when a region in `LIVE_RIDE_REGIONS` is not in `LIVE_COD_REGIONS`. While any step is missing, ride routes answer 503 and the apps show the service as not available.
+
+Two more settings are owner decisions with no default (D18):
+
+| Setting | Unset | Set |
+|---|---|---|
+| `LIVE_RIDE_PICKUP_WAIT_MINUTES` (1–60) | A Rider cannot close a ride as "the customer did not come"; only the customer or staff cancel | After waiting that long at the pickup point, the Rider may |
+| `LIVE_RIDE_SEARCH_MINUTES` (1–120) | A ride keeps searching and staff are asked to step in | A ride that searched that long is cancelled by the system |
 
 ## Fare
 
@@ -53,6 +75,63 @@ The API refuses to start in staging or production when a region in `LIVE_RIDE_RE
 
 `GET /api/live/rides/regions/:id/status` tells the apps whether rides are open in a region and for which vehicles. It never fails for a closed region.
 
+## The ride
+
+```
+SEARCHING → ASSIGNED → ARRIVED → STARTED → COMPLETED        any open stage → CANCELLED
+```
+
+| Step | Who | Route | Rule |
+|---|---|---|---|
+| Ask | Customer | `POST /api/live/rides` `{ quoteId }` | The fare must be the customer's own, unused, unexpired and real. One open ride per customer. |
+| Follow | Customer | `GET /api/live/rides/active`, `GET /api/live/rides/:id`, `GET /api/live/rides` | Stage, fare, the Rider's name and vehicle, their position (about 11 m, only while fresh), the planned arrival, and the start code while a Rider is coming. Polled every 5 seconds. |
+| See offers | Rider | `GET /api/live/rides/rider` | The two points, the road distance, the fare and the Rider's share. Nothing about the customer. |
+| Accept or refuse | Rider | `POST /api/live/rides/offers/:id/accept`, `…/reject` | The first Rider to accept gets it. The route is timed on real roads or the accept is refused. |
+| Arrived | Rider | `POST /api/live/rides/:id/arrived` | |
+| Start | Rider | `POST /api/live/rides/:id/start` `{ code }` | The four digits the customer reads out. Five tries a minute. |
+| End | Rider | `POST /api/live/rides/:id/complete` `{ farePiasters }` | Exactly the quoted fare. Writes the cash rows below. |
+| Give back | Rider | `POST /api/live/rides/:id/release` `{ reason }` | Before the trip starts. The ride searches again and is never offered to that Rider again. |
+| No-show | Rider | `POST /api/live/rides/:id/no-show` | Only with `LIVE_RIDE_PICKUP_WAIT_MINUTES`, after that wait. |
+| Cancel | Customer | `POST /api/live/rides/:id/cancel` | Free, before the trip starts. After that the customer asks support. |
+| Staff | Region admin (support may read) | `GET /api/admin/regions/:id/rides`, `GET /api/admin/rides/:id`, `POST /api/admin/rides/:id/offers`, `POST /api/admin/rides/:id/cancel`, `POST /api/admin/regions/:id/rides/tick` | Staff can offer a searching ride to one Rider (who must still accept), cancel at any open stage with a reason, and run a search round now. |
+
+Every write takes an `Idempotency-Key`; a repeated request returns the first answer and changes nothing.
+
+### Who is asked
+
+A ride is offered only to a Rider of the same region and vehicle who is active, online, has a fresh position, is not behind on commission, and carries nothing: no order, no other ride, no goods waiting to go back to a shop.
+
+1. The nearest such Rider by road is asked first.
+2. If they refuse or let the offer pass (the vehicle policy's offer lifetime), a group is asked together (the policy's group size).
+3. After that the ride is marked for staff, and any Rider who becomes free and was not asked yet is still asked.
+
+While nobody at all can be asked, staff are called after ten minutes, as for shop orders.
+
+### What PostgreSQL enforces
+
+- One open ride per customer, one ride in hand per Rider, one open offer of a ride per Rider (partial unique indexes).
+- The fare, the two points and the start code of a ride never change; a finished ride never changes; stages only move as drawn above; every change raises the version by one (`protect_ride`).
+- A ride's order keeps its customer, region, destination, fare and commission, and never gets goods (`protect_ride_order`).
+- A ride can only be made for a real order of the same customer with the quoted fare and no shop part (`ride_insert_valid`).
+- The ride history (`RideEvent`) is append-only.
+
+## Money
+
+Ending a trip writes, in one transaction, the same two cash-ledger rows a delivery fee writes ([LEDGER.md](LEDGER.md)):
+
+| Row | Amount | Parties |
+|---|---|---|
+| `CUSTOMER_FEE_COLLECTION` | The fare | Rider, order, customer |
+| `RIDER_COMMISSION_ACCRUAL` | The commission (if above zero) | Rider, order |
+
+The Rider keeps the fare and owes the commission, which appears in their statement, in the commission due date rule and in the finance pages exactly like a delivery's. A cancellation writes no row at any stage. There is no cancellation fee and no waiting fee: both are owner decisions (D18) and need new ledger rules first.
+
+## Notices
+
+Written in-app, and pushed when push is on: to the customer when a Rider accepted, arrived, started, finished, gave the ride back or the ride was cancelled; to a Rider when a ride is offered to them or their ride was cancelled.
+
 ## Tests
 
 `apps/api/test/rides-quote.test.mjs` runs against a real PostgreSQL test database: closed by default, start-up checks, tariff permissions and immutability, the fare arithmetic, replays, input validation, the region boundary, a paused or inactive region, the cash limit, a failing road provider, and the rate limit.
+
+`apps/api/test/rides.test.mjs` (17 tests, same database): closed by default; the ride's order and what the answer hides; one open ride per customer under a race; a used, expired or foreign fare; nearest first, then a group, then staff; Riders who must not be asked; two Riders accepting at once; the Rider's route and the customer's view; the start code and its try limit; the exact fare and the two ledger rows; replays of every step; cancelling by the customer, the Rider (no-show), staff and the system; a Rider giving the ride back; permissions for every role; rides absent from shop-order lists, counts, metrics and referrals; a region closed mid-ride; the worker round and the purge of unused fares.

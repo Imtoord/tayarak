@@ -42,7 +42,7 @@ export class MetricsService {
       ledger AS (SELECT e.* FROM "CashLedgerEntry" e, b WHERE e."occurredAt" >= b.s AND e."occurredAt" < b.e AND e.kind IN ('RIDER_COMMISSION_ACCRUAL', 'RIDER_COMMISSION_PAYMENT')
         AND NOT EXISTS (SELECT 1 FROM "CashLedgerEntry" r WHERE r."reversalOfId" = e.id))
       SELECT to_char(o."createdAt" AT TIME ZONE 'Africa/Cairo', 'YYYY-MM-DD') AS d, 'placed' AS m, count(*) AS n, COALESCE(sum(o."productsTotalPiasters"), 0)::bigint AS s, count(*) FILTER (WHERE o.kind = 'STORE') AS s2
-        FROM "Order" o, b WHERE o."regionId" = ${region} AND NOT o."isSandbox" AND o.status <> 'DRAFT' AND o."createdAt" >= b.s AND o."createdAt" < b.e GROUP BY 1
+        FROM "Order" o, b WHERE o."regionId" = ${region} AND NOT o."isSandbox" AND o.status <> 'DRAFT' AND o."createdAt" >= b.s AND o."createdAt" < b.e AND NOT EXISTS (SELECT 1 FROM "Ride" x WHERE x."orderId" = o.id) GROUP BY 1
       UNION ALL
       SELECT to_char(a."createdAt" AT TIME ZONE 'Africa/Cairo', 'YYYY-MM-DD'), 'delivered', count(DISTINCT o.id), COALESCE(sum((a."detailJson"->>'goodsPiasters')::bigint), 0)::bigint,
           COALESCE(sum(CASE WHEN a.action = 'PARCEL_DELIVERED' THEN o."deliveryFeePiasters"::bigint ELSE (a."detailJson"->>'feePiasters')::bigint END), 0)::bigint
@@ -51,7 +51,7 @@ export class MetricsService {
       UNION ALL
       SELECT to_char(c.at AT TIME ZONE 'Africa/Cairo', 'YYYY-MM-DD'), 'cancelled', count(*), 0::bigint, 0::bigint
         FROM (SELECT COALESCE((SELECT min(a."createdAt") FROM "AuditLog" a WHERE a."entityKind" = 'Order' AND a."entityId" = o.id AND a.action IN ('LIVE_ORDER_CANCELLATION', 'ORDER_CANCELLATION_REQUESTED')), o."updatedAt") AS at
-          FROM "Order" o WHERE o."regionId" = ${region} AND NOT o."isSandbox" AND o.status = 'CANCELLED') c, b WHERE c.at >= b.s AND c.at < b.e GROUP BY 1
+          FROM "Order" o WHERE o."regionId" = ${region} AND NOT o."isSandbox" AND o.status = 'CANCELLED' AND NOT EXISTS (SELECT 1 FROM "Ride" x WHERE x."orderId" = o.id)) c, b WHERE c.at >= b.s AND c.at < b.e GROUP BY 1
       UNION ALL
       SELECT to_char(e."occurredAt" AT TIME ZONE 'Africa/Cairo', 'YYYY-MM-DD'), 'accrued', count(*), COALESCE(sum(e."amountPiasters"), 0)::bigint, 0::bigint
         FROM ledger e JOIN "Order" o ON o.id = e."orderId" WHERE e.kind = 'RIDER_COMMISSION_ACCRUAL' AND o."regionId" = ${region} AND NOT o."isSandbox" GROUP BY 1
@@ -64,14 +64,14 @@ export class MetricsService {
       SELECT count(DISTINCT o."customerId") FILTER (WHERE o."createdAt" >= b.cs) AS customers, count(DISTINCT o."customerId") FILTER (WHERE o."createdAt" < b.cs) AS "customersPrev",
         count(DISTINCT v."branchId") FILTER (WHERE o."createdAt" >= b.cs) AS merchants, count(DISTINCT v."branchId") FILTER (WHERE o."createdAt" < b.cs) AS "merchantsPrev"
       FROM "Order" o LEFT JOIN "VendorOrder" v ON v."orderId" = o.id, b
-      WHERE o."regionId" = ${region} AND NOT o."isSandbox" AND o.status <> 'DRAFT' AND o."createdAt" >= b.ps AND o."createdAt" < b.e`;
+      WHERE o."regionId" = ${region} AND NOT o."isSandbox" AND o.status <> 'DRAFT' AND o."createdAt" >= b.ps AND o."createdAt" < b.e AND NOT EXISTS (SELECT 1 FROM "Ride" x WHERE x."orderId" = o.id)`;
     // Returning customers (retention): of this period's customers, those who also ordered in the period before it.
     const prePrev = iso(prevFrom - length * day);
     const [returning] = await this.db.$queryRaw<{ cur: bigint; prev: bigint }[]>`
       WITH b AS (SELECT (${prePrev}::date)::timestamp AT TIME ZONE 'Africa/Cairo' AS pps, (${prevStart}::date)::timestamp AT TIME ZONE 'Africa/Cairo' AS ps,
                         (${start}::date)::timestamp AT TIME ZONE 'Africa/Cairo' AS cs, (${end}::date)::timestamp AT TIME ZONE 'Africa/Cairo' AS e),
       c AS (SELECT DISTINCT o."customerId" AS id, CASE WHEN o."createdAt" >= b.cs THEN 2 WHEN o."createdAt" >= b.ps THEN 1 ELSE 0 END AS w
-            FROM "Order" o, b WHERE o."regionId" = ${region} AND NOT o."isSandbox" AND o.status <> 'DRAFT' AND o."createdAt" >= b.pps AND o."createdAt" < b.e)
+            FROM "Order" o, b WHERE o."regionId" = ${region} AND NOT o."isSandbox" AND o.status <> 'DRAFT' AND o."createdAt" >= b.pps AND o."createdAt" < b.e AND NOT EXISTS (SELECT 1 FROM "Ride" x WHERE x."orderId" = o.id))
       SELECT count(*) FILTER (WHERE w = 2 AND id IN (SELECT id FROM c WHERE w = 1)) AS cur, count(*) FILTER (WHERE w = 1 AND id IN (SELECT id FROM c WHERE w = 0)) AS prev FROM c`;
     const byDay = new Map<string, Daily>();
     for (const date of [...days(prevFrom, prevTo), ...days(from, to)]) byDay.set(date, empty(date));
