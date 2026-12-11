@@ -149,7 +149,7 @@ export class ManagementService {
   }
   async order(user: Principal, id: string) {
     const scope = masterOrderScope(user);
-    const order = await this.db.order.findFirst({ where: { AND: [{ id }, scope] }, select: {
+    const order = await this.db.order.findFirst({ where: { AND: [{ id }, scope, { ride: null }] }, select: {
       id: true, regionId: true, status: true, version: true, isSandbox: true, paymentMethod: true, paymentVerification: true, currency: true, productsTotalPiasters: true, deliveryFeePiasters: true, quoteId: true, chosenVehicleType: true, createdAt: true,
       cancellations: { select: { id: true, status: true, statusBefore: true, createdAt: true } },
       vendorOrders: { select: { id: true, branchId: true, branch: { select: { label: true } }, status: true, itemTotalPiasters: true, items: { select: { productNameSnapshot: true, qty: true, removedQty: true, unitPricePiasters: true, totalPiasters: true, replacesItemId: true } } } },
