@@ -1,0 +1,15 @@
+import type { Tone } from './recovery.mjs';
+export type ParcelStage = 'AWAITING_RIDER' | 'RIDER_ASSIGNED' | 'PICKED_UP' | 'DELIVERED' | 'RETURNING' | 'RETURNED' | 'CANCELLED';
+export type StaffParcel = { id: string; stage: ParcelStage; status: string; createdAt: string; sender: string; pickupText: string; dropoffText: string; size: 'SMALL' | 'MEDIUM' | 'LARGE'; feePayer: 'SENDER' | 'RECIPIENT'; deliveryFeePiasters: number; commissionPiasters: number; feeCollected: boolean; riderName: string | null; codeLocked: boolean; codeAttempts: number; returnReason: string | null };
+export type ParcelFilter = 'ACTIVE' | 'ATTENTION' | 'DONE' | 'ALL';
+export const parcelStages: Record<ParcelStage, { label: string; tone: Tone }>;
+export const parcelSizes: Record<StaffParcel['size'], string>;
+export const parcelPayers: Record<StaffParcel['feePayer'], string>;
+export const parcelFilters: Record<ParcelFilter, string>;
+export function parseParcel(row: unknown): StaffParcel;
+export function parseParcels(rows: unknown): StaffParcel[];
+export function needsAttention(p: StaffParcel): boolean;
+export function filterParcels(rows: StaffParcel[], filter: ParcelFilter): StaffParcel[];
+export function parcelSummary(rows: StaffParcel[]): { active: number; attention: number; delivered: number; returned: number; collectedPiasters: number; commissionPiasters: number };
+export function staffCanCancel(p: StaffParcel): boolean;
+export function canUnlock(p: StaffParcel): boolean;

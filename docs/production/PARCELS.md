@@ -98,7 +98,60 @@ Taking a region off `PARCEL_REGIONS` stops new parcels only; parcels already pla
 | GET | `/api/parcels/staff?regionId=` | regional support and admins |
 | POST | `/api/parcels/:id/unlock-code` | regional support and admins |
 
-Every write takes an `Idempotency-Key`, and every step is audited.
+Every write takes an `Idempotency-Key`, and every step is audited. The general orders list (`GET /api/orders`) also lists a parcel, with `kind: PARCEL`, so the customer's "my orders" and the portal can tell it apart.
+
+## Customer app
+
+- **Home tile:** «توصيل طرد».
+  - A guest is asked to sign in.
+  - A signed-in customer gets the parcel hub where the service opened parcels for their region: the cart's region first, then any other open one.
+  - Everywhere else the same "not available yet" sheet as before.
+- **Hub** (`ParcelHomeScreen`): send a new parcel, and the customer's active and earlier parcels.
+- **Sending** (`SendParcelScreen`), three steps:
+  1. Pickup and drop-off from saved addresses (or a new one on the map, chosen at once), and the recipient's name and mobile (written the way people write Egyptian numbers).
+  2. Size, vehicle (only when more than one carries that size), a description, an optional note for the Rider, who pays, and the no-prohibited-items declaration.
+  3. A real price from the server, then one confirmation.
+- **One parcel** (`ParcelDetailScreen`), refreshed every 15 seconds:
+  - the stage, a timeline, and the code in large digits with a button that copies a ready message for the recipient;
+  - the Rider on the map while one carries it, and chat (when on);
+  - route, recipient, size and payment;
+  - support, and cancellation (free before pickup, a support request after).
+- **"My orders":** a parcel shows as a parcel and opens its page; so does a parcel notification.
+- Arabic and English, checked by the l10n audit and the screen tour (direction, layout, tap targets, contrast).
+
+## Rider app
+
+- **Offer card:** a parcel offer reads «عرض طرد {size}». It shows:
+  - the Rider's share;
+  - the road distance from sender to recipient;
+  - "cash you pay: none".
+
+  No shop list. Both addresses appear only after the Rider accepts.
+- **Trip:** a parcel stop's main button is «استلم الطرد من الراسل» or «سلّم الطرد بالكود». It opens the parcels screen, never the shop-payment screen. The route API marks parcel stops with `parcel: true`.
+- **Parcels screen** (`RiderParcelsScreen`, also under «الطرود» on the money list). For each parcel:
+  - its size, short number, description and the Rider's share;
+  - the route, then the next step only:
+    - **pickup:** call the sender, the sender's note, the exact cash to collect (or "collect nothing here");
+    - **delivery:** call the recipient, the cash to collect, the recipient's four-digit code;
+    - **failed delivery:** asks why;
+    - **return:** the sender's same code.
+  - A wrong code is explained, and a locked code disables the step.
+  - Every fee is confirmed in a dialog before it is recorded.
+
+## Portal
+
+- **«الطرود»** (`/parcels`), for admins and support in the region. It shows:
+  - four figures: active parcels; parcels that need staff (no Rider yet, coming back, or a locked code); the delivery cash recorded; the commission accrued, on finished parcels only;
+  - filters: active, needs staff, finished, all;
+  - a card per parcel: sender, both addresses, fee and who pays, whether the cash was recorded, the commission, the Rider, the return reason and wrong code tries.
+
+  Actions, each asking for a reason that is audited:
+  - unlock a code;
+  - cancel before pickup.
+
+  A parcel with no Rider points to the dispatch desk for a manual offer.
+- **«الطلبات»:** a parcel reads «طرد», with no goods value, and points to «الطرود».
+- Parcel cash and commission are ordinary ledger rows, so «عمولات الطلبات الحقيقية» and the Rider statements include them with no change.
 
 ## Not included, and why
 

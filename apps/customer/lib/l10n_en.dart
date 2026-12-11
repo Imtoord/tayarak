@@ -459,4 +459,7 @@ const customerEnglish = <String, String>{
       "What you wrote, the receipt and where each request is",
   'سجّل دخولك علشان تطلب أي حاجة من أي محل في منطقتك.':
       "Sign in to order anything from any shop in your area.",
+  'سجّل دخولك علشان تبعت طرد.': "Sign in to send a parcel.",
+  'طرد • {status}': "Parcel • {status}",
+  '{day} • رقم {code}': "{day} • No. {code}",
 };

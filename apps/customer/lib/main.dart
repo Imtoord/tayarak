@@ -3,6 +3,7 @@ import 'dart:ui' as ui;
 
 import 'package:material_ui/material_ui.dart';
 import 'package:tayarak_api/crash_reports.dart';
+import 'package:tayarak_api/parcel_screens.dart';
 import 'package:flutter/services.dart';
 import 'package:tayarak_api/push.dart';
 import 'package:tayarak_api/returns_screen.dart';
@@ -312,6 +313,31 @@ class _CustomerHomeState extends State<CustomerHome> {
     );
   }
 
+  /// Parcel delivery: the hub where the service opened parcels for the customer's region, the same "not available
+  /// yet" sheet everywhere else (docs/production/PARCELS.md).
+  bool openingParcels = false;
+  Future<void> openParcels() async {
+    final title = tr('توصيل طرد');
+    if (!api.authenticated) {
+      return details(title, tr('سجّل دخولك علشان تبعت طرد.'), login: true);
+    }
+    if (openingParcels) return;
+    setState(() => openingParcels = true);
+    try {
+      final area = await findParcelRegion(api);
+      if (!mounted) return;
+      if (!area.open && !area.paused) {
+        return details(
+          title,
+          tr('الخدمة دي لسه مش متاحة. هتظهر هنا أول ما تتفعّل.'),
+        );
+      }
+      await openParcelHub(context, api, area);
+    } finally {
+      if (mounted) setState(() => openingParcels = false);
+    }
+  }
+
   Future<void> chooseRegion() async {
     if (api.authenticated) return openShops('', 'ALL');
     final selected = await showModalBottomSheet<String>(
@@ -424,7 +450,7 @@ class _CustomerHomeState extends State<CustomerHome> {
                             tr('توصيل طرد'),
                             const Rect.fromLTWH(34, 478, 222, 164),
                             width,
-                            () => openShops(tr('توصيل طرد'), null),
+                            openParcels,
                           ),
                           service(
                             tr('اطلب أي حاجة'),
