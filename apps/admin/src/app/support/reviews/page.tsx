@@ -3,7 +3,7 @@ import { accepted } from '../../management.mjs';
 import { useCallback, useEffect, useState } from 'react';
 import RecoveryStatus from '../../recovery-status';
 import RegionScope from '../../region-scope';
-import { appealStates, moderationChoices, parseQueue, type QueueItem, reasonOf, reportReasons, reviewKinds, reviewStates, starsLabel, starsText } from '../../reviews.mjs';
+import { appealStates, moderationChoices, parseQueue, type QueueItem, reasonOf, reportReasons, reviewKinds, reviewSources, reviewStates, starsLabel, starsText } from '../../reviews.mjs';
 import SessionGate from '../../session-gate';
 import { moment } from '../../support.mjs';
 import { Badge, Empty, Icon, PageHead, Skeleton } from '../../ui';
@@ -30,7 +30,7 @@ function Queue({ session, expired, region }: { session: WebSession; expired: () 
     <RecoveryStatus {...desk} error={problem || desk.error} />
     {!rows && desk.busy && <Skeleton />}{rows && !rows.length && <Empty title="مفيش تقييمات محتاجة مراجعة" />}
     <div className="case-grid">{rows?.map(row => { const state = reviewStates[row.status], choices = moderationChoices(row), mine = step?.id === row.id ? step : null; return <article className="case-card" key={row.id}>
-      <header><div><h3><span role="img" aria-label={starsLabel(row.rating)}>{starsText(row.rating)}</span> • {reviewKinds[row.kind]}</h3><p>{moment(row.createdAt)}{row.synthetic && ' • تجريبي'}</p></div><Badge tone={state.tone}>{state.label}</Badge></header>
+      <header><div><h3><span role="img" aria-label={starsLabel(row.rating)}>{starsText(row.rating)}</span> • {reviewKinds[row.kind]}</h3><p>{moment(row.createdAt)}{row.source === 'ANYTHING' && ` • ${reviewSources.ANYTHING}`}{row.synthetic && ' • تجريبي'}</p></div><Badge tone={state.tone}>{state.label}</Badge></header>
       <blockquote>{row.comment ?? 'من غير تعليق'}</blockquote>
       {row.reports.length > 0 && <p><strong>بلاغات ({row.reports.length}):</strong> {row.reports.map(report => reportReasons[report.reasonCode] + (report.note ? ` — ${report.note}` : '')).join('، ')}</p>}
       {row.appeal && <p><strong>{appealStates[row.appeal.status]}:</strong> {row.appeal.note}</p>}

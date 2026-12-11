@@ -383,4 +383,142 @@ void main() {
       );
     },
   );
+
+  testWidgets(
+    'while the Rider holds the request the customer can follow them, and only then',
+    (t) async {
+      t.view.physicalSize = const Size(420, 1600);
+      t.view.devicePixelRatio = 1;
+      addTearDown(t.view.reset);
+      var status = 'OPEN';
+      final tracked = <String>[];
+      final api = await logged((r) async {
+        if (r.url.path.endsWith('/anything/orders/any-1/tracking')) {
+          tracked.add(r.url.path);
+          return response({
+            'orderId': 'any-1',
+            'kind': 'ANYTHING',
+            'mode': 'LIVE',
+            'state': 'ON_THE_WAY',
+            'vehicleType': 'MOTORCYCLE',
+            'rider': {
+              'lat': 30.055,
+              'lng': 31.335,
+              'obtainedAt': DateTime.now().toUtc().toIso8601String(),
+            },
+            'lastLocationAt': DateTime.now().toUtc().toIso8601String(),
+            'destination': {'lat': 30.06, 'lng': 31.34},
+            'pickups': [
+              {'lat': 30.05, 'lng': 31.33, 'title': 'بقالة الحاج'},
+            ],
+            'stopsBeforeYou': null,
+            'eta': null,
+            'etaState': 'UNKNOWN',
+            'pollAfterSeconds': 10,
+            'checkedAt': DateTime.now().toUtc().toIso8601String(),
+          });
+        }
+        if (r.url.path.endsWith('/anything/orders/any-1')) {
+          return response(
+            anythingJson(
+              status: status,
+              version: 2,
+              extra: {
+                if (status != 'OPEN')
+                  'rider': {'name': 'أحمد', 'vehicleType': 'MOTORCYCLE'},
+              },
+            ),
+          );
+        }
+        return common(r);
+      });
+      await t.pumpWidget(host(AnythingOrderScreen(api: api, id: 'any-1')));
+      await t.pumpAndSettle();
+      expect(find.text('تابع المندوب'), findsNothing, reason: 'no Rider yet');
+      expect(find.text('قيّم المندوب'), findsNothing);
+      status = 'ACCEPTED';
+      await t.tap(find.byTooltip('تحديث'));
+      await t.pumpAndSettle();
+      final entry = find.text('تابع المندوب');
+      expect(entry, findsOneWidget);
+      expect(
+        t
+            .getSize(
+              find.ancestor(of: entry, matching: find.byType(InkWell)).first,
+            )
+            .height,
+        greaterThanOrEqualTo(48),
+      );
+      await t.tap(entry);
+      await t.pumpAndSettle();
+      expect(tracked, ['/api/anything/orders/any-1/tracking']);
+      expect(find.text('تتبع المندوب'), findsOneWidget);
+      expect(find.textContaining('المندوب في الطريق'), findsOneWidget);
+      expect(find.textContaining('بقالة الحاج'), findsOneWidget);
+      await t.pumpWidget(const SizedBox());
+      await t.pump(const Duration(minutes: 1));
+    },
+  );
+
+  testWidgets(
+    'a delivered request offers to rate its Rider, not to follow them',
+    (t) async {
+      t.view.physicalSize = const Size(420, 1600);
+      t.view.devicePixelRatio = 1;
+      addTearDown(t.view.reset);
+      final puts = <Map>[];
+      final api = await logged((r) async {
+        if (r.url.path.endsWith('/anything/orders/any-1/reviews')) {
+          return response({
+            'orderId': 'any-1',
+            'open': true,
+            'items': [
+              {
+                'kind': 'RIDER',
+                'subjectId': 'rider-1',
+                'name': 'المندوب',
+                'review': null,
+                'canReview': true,
+              },
+            ],
+          });
+        }
+        if (r.url.path.endsWith(
+          '/anything/orders/any-1/reviews/RIDER/rider-1',
+        )) {
+          puts.add(jsonDecode(r.body) as Map);
+          return response({'id': 'rv1', 'version': 0, 'rating': 5});
+        }
+        if (r.url.path.endsWith('/anything/orders/any-1')) {
+          return response(
+            anythingJson(
+              status: 'DELIVERED',
+              version: 7,
+              extra: {
+                'rider': {'name': 'أحمد', 'vehicleType': 'MOTORCYCLE'},
+                'receiptPiasters': 15000,
+                'toPayPiasters': 16100,
+                'receiptAnswer': 'CONFIRMED',
+                'canAnswerReceipt': false,
+              },
+            ),
+          );
+        }
+        return common(r);
+      });
+      await t.pumpWidget(host(AnythingOrderScreen(api: api, id: 'any-1')));
+      await t.pumpAndSettle();
+      expect(find.text('تابع المندوب'), findsNothing);
+      await t.tap(find.text('قيّم المندوب'));
+      await t.pumpAndSettle();
+      await t.tap(find.bySemanticsLabel('5 من 5 نجوم'));
+      await t.pump();
+      await t.tap(find.widgetWithText(FilledButton, 'ابعت التقييم'));
+      await t.pumpAndSettle();
+      expect(puts, [
+        {'rating': 5},
+      ]);
+      expect(find.text('التقييم اتسجل. شكرًا ليك.'), findsOneWidget);
+    },
+  );
 }

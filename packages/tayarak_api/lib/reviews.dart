@@ -134,6 +134,44 @@ extension ReviewCalls on TayarakApi {
     },
   );
 
+  /// The Rider of a delivered order-anything request, and what the customer already said (same shape as an order).
+  Future<OrderReviews> anythingReviews(String requestId) async =>
+      OrderReviews.fromJson(
+        jsonObject(
+          await _request(
+            'GET',
+            'anything/orders/${Uri.encodeComponent(requestId)}/reviews',
+          ),
+        ),
+      );
+
+  /// First rating of the request's Rider, or the one edit; the same rules and answers as [rate].
+  Future<void> rateAnything(
+    String requestId,
+    ReviewTarget target,
+    int stars,
+    String comment,
+    String key,
+  ) => _explain(
+    _request(
+      'PUT',
+      'anything/orders/${Uri.encodeComponent(requestId)}/reviews/${target.kind}/${Uri.encodeComponent(target.subjectId)}',
+      key: key,
+      body: {
+        'rating': stars,
+        if (comment.trim().isNotEmpty) 'comment': comment.trim(),
+        'expectedVersion': ?target.version,
+      },
+    ),
+    {
+      404: tr('مش قادرين نلاقي الحاجة دي في طلبك.'),
+      409: tr(
+        'التقييم مش متاح دلوقتي: يا إما الوقت خلص، يا إما اتعدّل قبل كده. حدّث الصفحة.',
+      ),
+      429: tr('حاولت كتير. استنى دقيقة وجرّب تاني.'),
+    },
+  );
+
   Future<ShopReviews> shopReviews(String branchId) async =>
       ShopReviews.fromJson(
         jsonObject(
