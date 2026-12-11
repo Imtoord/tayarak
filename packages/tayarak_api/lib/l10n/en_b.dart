@@ -8,6 +8,9 @@ const enB = <String, String>{
   'الخانة دي مطلوبة': 'This field is required',
   'رقم الموبايل': 'Mobile number',
   'كلمة المرور': 'Password',
+  'كلمة المرور 8 حروف على الأقل': 'The password must be at least 8 characters',
+  '8 حروف أو أكتر، وبلاش أرقام ورا بعض زي 12345678.':
+      '8 characters or more, and no runs like 12345678.',
   '15 حرف أو أكتر. جملة من كام كلمة أسهل في الحفظ.':
       '15 characters or more. A phrase of a few words is easier to remember.',
   'إظهار كلمة المرور': 'Show password',

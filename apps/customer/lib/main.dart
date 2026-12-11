@@ -3,6 +3,7 @@ import 'dart:ui' as ui;
 
 import 'package:latlong2/latlong.dart' show LatLng;
 import 'package:material_ui/material_ui.dart';
+import 'package:tayarak_api/account_screens.dart' show newPasswordMinimum;
 import 'package:tayarak_api/crash_reports.dart';
 import 'package:tayarak_api/parcel_screens.dart';
 import 'package:flutter/services.dart';
@@ -36,6 +37,8 @@ Future<void> main() async {
     app: 'customer',
     version: const String.fromEnvironment('APP_VERSION', defaultValue: 'dev'),
   );
+  // Customers may choose an 8-character password (owner decision D10).
+  newPasswordMinimum = 8;
   runApp(const TayarakCustomer());
 }
 

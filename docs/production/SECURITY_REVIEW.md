@@ -280,7 +280,7 @@ Fix: `connection_limit`, `statement_timeout`, and retry with jitter.
 
 **Status (F1h): fixed.** `provision.mjs` asks for the password twice on a terminal without showing it. The variable still works for scripts, and the script refuses to read from a pipe.
 
-**SEC-22.** Password policy is length only, 15–128 characters (`validation.ts:20-23`). Add a breached-password list and Unicode normalisation. The customer minimum is owner decision 9.
+**SEC-22.** Password policy is length only, 15–128 characters (`validation.ts:20-23`). Add a breached-password list and Unicode normalisation. The customer minimum is 8 since owner decision D10 (12 December 2026), with the easy-password checks; other roles keep 15.
 
 **SEC-23.** No certificate pinning in the apps. Acceptable for launch.
 

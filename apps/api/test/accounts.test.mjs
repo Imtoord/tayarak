@@ -303,6 +303,24 @@ describe('Accounts, phone codes, recovery and two-step sign-in', { concurrency: 
     } finally { process.env.IDENTITY_STAFF_MFA_REQUIRED = 'false'; }
   });
 
+  it('lets a customer choose an 8-character password; staff and Riders still need 15 (D10)', async () => {
+    const short = 'Nile' + randomBytes(2).toString('hex');
+    assert.equal(short.length, 8);
+    const customer = await signUp(newPhone(), short);
+    assert.ok((await yes(login(customer.phone, short))).accessToken, 'an 8-character customer password signs in');
+    for (const easy of ['password', '12345678', 'aaaaaaaa', 'tayarak1']) assert.equal((await call('auth/sign-up', { ticket: await verified('auth/sign-up', newPhone()), displayName: 'x', password: easy })).status, 400, easy);
+    assert.equal((await call('auth/sign-up', { ticket: await verified('auth/sign-up', newPhone()), displayName: 'x', password: 'Ab3$xyz' })).status, 400, 'seven characters are refused');
+    const next = 'Delta' + randomBytes(2).toString('hex').slice(0, 3);
+    await yes(call('auth/password', { currentPassword: short, newPassword: next }, { token: customer.token }));
+    assert.ok((await yes(login(customer.phone, next))).accessToken);
+    const admin = await person('ADMIN');
+    assert.equal((await call('auth/password', { currentPassword: admin.password, newPassword: 'Gamma' + randomBytes(2).toString('hex').slice(0, 3) }, { token: admin.token })).status, 400, 'staff keep 15');
+    const riderPhone = newPhone(), made = await yes(call('admin/users', { phone: riderPhone, displayName: 'مندوب', role: 'RIDER', regionIds: [L.region.id], reason: 'Synthetic' }, { token: admin.token }));
+    const { setupCode } = await yes(call(`admin/users/${made.id}/setup-code`, { reason: 'New account' }, { token: admin.token }));
+    assert.equal((await call('auth/activate', { phone: riderPhone, code: setupCode, password: 'Omega' + randomBytes(2).toString('hex').slice(0, 3) })).status, 400, 'a Rider keeps 15');
+    await yes(call('auth/activate', { phone: riderPhone, code: setupCode, password: secret() }));
+  });
+
   it('creates staff accounts that the person activates, without anyone knowing their password', async () => {
     const admin = await person('ADMIN'), own = { token: admin.token }, phone = newPhone(), body = { phone, displayName: 'خدمة عملاء', role: 'SUPPORT', regionIds: [L.region.id], reason: 'Synthetic' }, key = randomUUID();
     const made = await yes(call('admin/users', body, { ...own, key })); assert.deepEqual([made.activated, made.canManage, made.regions[0].id], [false, true, L.region.id]); assert.equal((await yes(call('admin/users', body, { ...own, key }))).id, made.id); assert.equal((await call('admin/users', body, own)).status, 409);
