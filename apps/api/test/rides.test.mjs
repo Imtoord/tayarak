@@ -9,7 +9,7 @@ import { openRecoveryLab } from './recovery-fixture.mjs';
 
 // Personal ride (مشوار شخصي), part 2: the ride from the request to the cash fare. Synthetic people and places only.
 const rules = { LIVE_COD_MAX_ORDER_PIASTERS: '1000000', LIVE_COD_MAX_OPEN_ORDERS: '5', LIVE_COD_SHOP_ACCEPT_MINUTES: '10', LIVE_COD_WEEK_START: '6' };
-const names = ['LIVE_COD_REGIONS', 'LIVE_RIDE_REGIONS', 'LOGISTICS_DISPATCH_ENABLED', 'LIVE_RIDE_PICKUP_WAIT_MINUTES', 'LIVE_RIDE_SEARCH_MINUTES', 'LIVE_CHAT_ENABLED', ...Object.keys(rules)];
+const names = ['LIVE_COD_REGIONS', 'LIVE_RIDE_REGIONS', 'LOGISTICS_DISPATCH_ENABLED', 'LIVE_RIDE_PICKUP_WAIT_MINUTES', 'LIVE_RIDE_SEARCH_MINUTES', 'LIVE_CHAT_ENABLED', 'REVIEW_WINDOW_DAYS', ...Object.keys(rules)];
 const A = { pickupText: 'Synthetic pickup', pickupLat: 27.002, pickupLng: 31.002 }, B = { destinationText: 'Synthetic destination', destinationLat: 27.02, destinationLng: 31.02 };
 // The stand-in road is the straight line, so a nearer Rider is really nearer. A to B is 2826 m: fare 2700, commission 405.
 const metres = (a, b) => a.lat === b.lat && a.lng === b.lng ? 0 : Math.max(1, Math.round(Math.hypot(a.lat - b.lat, a.lng - b.lng) * 111_000));
@@ -35,7 +35,7 @@ describe('Personal ride: request, search, trip, cash and cancellation', { concur
 
   function open() {
     Object.assign(process.env, { LIVE_COD_REGIONS: L.region.id, LIVE_RIDE_REGIONS: L.region.id, LOGISTICS_DISPATCH_ENABLED: 'true' }, rules);
-    for (const n of ['LIVE_RIDE_PICKUP_WAIT_MINUTES', 'LIVE_RIDE_SEARCH_MINUTES', 'LIVE_CHAT_ENABLED']) delete process.env[n];
+    for (const n of ['LIVE_RIDE_PICKUP_WAIT_MINUTES', 'LIVE_RIDE_SEARCH_MINUTES', 'LIVE_CHAT_ENABLED', 'REVIEW_WINDOW_DAYS']) delete process.env[n];
   }
   const quote = (customer, extra = {}) => L.ok(customer, '/live/rides/quotes', 'POST', { regionId: L.region.id, vehicleType: 'MOTORCYCLE', ...A, ...B, locationConsent: true, ...extra });
   const ask = async (customer, key) => L.api(customer, '/live/rides', 'POST', { quoteId: (await quote(customer)).id }, key);
@@ -306,6 +306,25 @@ describe('Personal ride: request, search, trip, cash and cancellation', { concur
     await L.ok(rider, '/rider/location', 'POST', { latitude: 27.001, longitude: 31.001 });
     const next = await ask(customer); assert.equal(next.status, 201);
     assert.equal((await home(rider)).offers[0].rideId, next.body.id);
+  });
+
+  it('lets the customer rate the Rider of a finished ride with the ordinary reviews, and nobody after a cancelled one', async () => {
+    const { customer, rider, id } = await started();
+    await L.ok(rider, `/live/rides/${id}/complete`, 'POST', { farePiasters: FARE });
+    assert.equal((await L.ok(customer, `/orders/${id}/reviews`)).open, false, 'closed until the owner sets the review window');
+    process.env.REVIEW_WINDOW_DAYS = '30';
+    const page = await L.ok(customer, `/orders/${id}/reviews`);
+    assert.equal(page.open, true);
+    assert.deepEqual(page.items.map(i => [i.kind, i.subjectId, i.canReview]), [['RIDER', rider.profileId, true]], 'a ride has a Rider to rate and no shop');
+    const saved = await L.api(customer, `/orders/${id}/reviews/RIDER/${rider.profileId}`, 'PUT', { rating: 5 });
+    assert.ok([200, 201].includes(saved.status), JSON.stringify(saved.body));
+    assert.equal((await L.ok(customer, `/orders/${id}/reviews`)).items[0].review.rating, 5);
+    assert.equal((await L.api(await L.user('CUSTOMER'), `/orders/${id}/reviews`)).status, 404);
+    await L.db.rider.updateMany({ data: { online: false } });
+    const gone = await assigned();
+    await L.ok(gone.customer, `/live/rides/${gone.id}/cancel`, 'POST', {});
+    const none = await L.ok(gone.customer, `/orders/${gone.id}/reviews`);
+    assert.deepEqual([none.open, none.items], [false, []]);
   });
 
   it('limits wrong start codes', async () => {

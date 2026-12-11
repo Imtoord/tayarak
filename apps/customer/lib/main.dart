@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:ui' as ui;
 
+import 'package:latlong2/latlong.dart' show LatLng;
 import 'package:material_ui/material_ui.dart';
 import 'package:tayarak_api/crash_reports.dart';
 import 'package:tayarak_api/parcel_screens.dart';
@@ -16,6 +17,7 @@ import 'package:tayarak_api/ui.dart';
 
 import 'customer_anything.dart';
 import 'connected_customer.dart';
+import 'customer_ride.dart';
 import 'l10n_en.dart';
 import 'customer_search.dart';
 
@@ -198,7 +200,10 @@ class _CustomerHomeState extends State<CustomerHome> {
       );
       unawaited(
         api.restore(requiredRole: 'CUSTOMER').then((me) {
-          if (me != null && mounted) setState(() {});
+          if (me != null && mounted) {
+            setState(() {});
+            loadRide();
+          }
         }),
       );
     }
@@ -229,6 +234,79 @@ class _CustomerHomeState extends State<CustomerHome> {
       final name = areas.where((area) => area.id == id).firstOrNull?.name;
       if (name != null && api.authenticated) setRegion(name);
     } on ApiException catch (_) {}
+  }
+
+  /// The customer's open ride, for the shortcut on the home page. Null when there is none or rides are closed.
+  String? activeRideId;
+  Future<void> loadRide() async {
+    if (!api.authenticated) return;
+    final ride = await api.activeRide();
+    if (mounted && ride?.id != activeRideId) {
+      setState(() => activeRideId = ride?.id);
+    }
+  }
+
+  bool openingRide = false;
+
+  /// Personal ride: open only where the service says so for the customer's region; an open ride is shown first.
+  Future<void> openRide() async {
+    final title = tr('مشوار شخصي');
+    if (!api.authenticated) {
+      return details(
+        title,
+        tr('سجّل دخولك علشان نشوف المشاوير متاحة في منطقتك ولا لأ.'),
+        login: true,
+      );
+    }
+    if (openingRide) return;
+    openingRide = true;
+    try {
+      Region? area;
+      var status = RideRegionStatus.closed;
+      try {
+        final id = (await api.cart()).regionId;
+        if (id != null) {
+          status = await api.rideRegion(id);
+          if (status.open) {
+            area = (await api.regions()).where((r) => r.id == id).firstOrNull;
+          }
+        }
+      } on ApiException catch (_) {}
+      if (!mounted) return;
+      if (!status.open || status.vehicles.isEmpty || area == null) {
+        return details(
+          title,
+          tr('الخدمة دي لسه مش متاحة. هتظهر هنا أول ما تتفعّل.'),
+        );
+      }
+      final open = await api.activeRide();
+      if (!mounted) return;
+      if (open == null && status.paused) {
+        return details(
+          title,
+          tr('طلبات المشاوير واقفة مؤقتًا في منطقتك. جرّب كمان شوية.'),
+        );
+      }
+      final region = area;
+      await Navigator.push<void>(
+        context,
+        MaterialPageRoute(
+          builder: (_) => open != null
+              ? CustomerRideScreen(api: api, rideId: open.id)
+              : CustomerRideRequest(
+                  api: api,
+                  regionId: region.id,
+                  status: status,
+                  center: region.centerLat == null
+                      ? null
+                      : LatLng(region.centerLat!, region.centerLng!),
+                ),
+        ),
+      );
+      if (mounted) await loadRide();
+    } finally {
+      openingRide = false;
+    }
   }
 
   void details(String title, String message, {bool login = false}) =>
@@ -387,7 +465,10 @@ class _CustomerHomeState extends State<CustomerHome> {
       selected: tab,
       onSelected: (index) {
         setState(() => tab = index);
-        if (index == 2) loadRegion();
+        if (index == 2) {
+          loadRegion();
+          loadRide();
+        }
       },
     ),
   );
@@ -432,6 +513,16 @@ class _CustomerHomeState extends State<CustomerHome> {
                       child: ReferenceArt(1, Rect.fromLTWH(20, 364, 555, 291)),
                     ),
                   ),
+                  if (activeRideId != null)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 12),
+                      child: LinkTile(
+                        icon: Icons.two_wheeler,
+                        title: tr('عندك مشوار شغال'),
+                        subtitle: tr('دوس علشان تتابعه'),
+                        onTap: openRide,
+                      ),
+                    ),
                   heading(tr('يومك أسهل مع طيارك')),
                   LayoutBuilder(
                     builder: (context, box) {
@@ -462,7 +553,7 @@ class _CustomerHomeState extends State<CustomerHome> {
                             tr('مشوار شخصي'),
                             const Rect.fromLTWH(334, 762, 222, 187),
                             width,
-                            () => openShops(tr('مشوار شخصي'), null),
+                            openRide,
                           ),
                         ],
                       );

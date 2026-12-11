@@ -5,6 +5,7 @@ import 'package:tayarak_api/delivery_screen.dart';
 import 'customer_anything.dart';
 import 'customer_addresses.dart';
 import 'customer_quote_preview.dart';
+import 'customer_ride.dart';
 
 import 'package:tayarak_api/account_screens.dart';
 import 'package:tayarak_api/customer_funding_screen.dart';
@@ -156,6 +157,12 @@ Future<void> openNotifications(BuildContext context, TayarakApi api) =>
             }
             if (context.mounted) await openParcel(context, api, id);
           },
+          onRide: (context, id) => Navigator.push<void>(
+            context,
+            MaterialPageRoute(
+              builder: (_) => CustomerRideScreen(api: api, rideId: id),
+            ),
+          ),
         ),
       ),
     );
@@ -245,6 +252,24 @@ class CustomerAccount extends StatefulWidget {
 }
 
 class _CustomerAccountState extends State<CustomerAccount> with ApiWork {
+  /// "My rides" appears once the customer has taken one; where rides are closed it never does.
+  bool hasRides = false;
+  @override
+  void initState() {
+    super.initState();
+    loadRides();
+  }
+
+  Future<void> loadRides() async {
+    if (!widget.api.authenticated) return;
+    try {
+      final any = (await widget.api.rides()).isNotEmpty;
+      if (mounted && any != hasRides) setState(() => hasRides = any);
+    } catch (_) {
+      // The account page never depends on this.
+    }
+  }
+
   @override
   Widget build(BuildContext context) => ListView(
     // The navigation bar floats over the page.
@@ -279,7 +304,10 @@ class _CustomerAccountState extends State<CustomerAccount> with ApiWork {
         SignInCard(
           api: widget.api,
           role: 'CUSTOMER',
-          onSignedIn: () async => setState(() {}),
+          onSignedIn: () async {
+            setState(() {});
+            loadRides();
+          },
         )
       else ...[
         const SizedBox(height: 10),
@@ -367,6 +395,18 @@ class _CustomerAccountState extends State<CustomerAccount> with ApiWork {
             ),
           ),
         ),
+        if (hasRides)
+          LinkTile(
+            icon: Icons.two_wheeler,
+            title: tr('مشاويري'),
+            subtitle: tr('مشاويرك الشخصية وحالتها'),
+            onTap: () => Navigator.push(
+              context,
+              MaterialPageRoute<void>(
+                builder: (_) => CustomerRides(api: widget.api),
+              ),
+            ),
+          ),
         LinkTile(
           icon: Icons.assignment_return_outlined,
           title: tr('المرتجعات والبلاغات'),

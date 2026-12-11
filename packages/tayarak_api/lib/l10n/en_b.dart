@@ -635,4 +635,6 @@ const enB = <String, String>{
   'الصورة كبيرة. صوّرها تاني بدقة أقل.':
       "The photo is too large. Take it again at a lower resolution.",
   'الصورة مش مقروءة. صوّرها تاني.': "The photo can't be read. Take it again.",
+  // Personal rides (rides.dart).
+  'بيانات المشوار غير صالحة من الخدمة.': 'The service sent invalid ride data.',
 };
