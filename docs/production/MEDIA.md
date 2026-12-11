@@ -11,7 +11,7 @@ How Tayarak stores and serves pictures, and how the Cloudflare R2 bucket is wire
 | Small copy of an approved product picture | made by the API | with the full picture | everyone |
 | Home banner (`HomeBanner`) | region staff (portal) | the database, or the bucket in `r2` mode | everyone while it is up |
 | Shop logo and cover (`ShopImage`), waiting / approved | shop (catalog page) or staff (shops page) | like product pictures: the database while waiting; the database or the bucket once approved | waiting: the shop and staff of its regions; approved: everyone, while the shop is active |
-| Rider photo (`RiderPhoto`) | staff (portal) | PostgreSQL only | staff of the region, the Rider, the customer while the Rider carries their order |
+| Rider photo (`RiderPhoto`) | staff (portal), or the Rider (app) with staff review | PostgreSQL only | staff of the region, the Rider, the customer while the Rider carries their order |
 | "Order anything" receipt photo | Rider | PostgreSQL only (`AnythingReceiptImage`) | the customer, the Rider, staff. **Never** in the public bucket |
 | Parcel photo (`ParcelPhoto`) | Rider at pickup, handover or return; sender with a problem report | PostgreSQL only, append-only | the sender, the Rider carrying it (not the sender's photos), staff of the region. **Never** in the public bucket (PARCELS.md, "Photos") |
 
@@ -44,17 +44,22 @@ While a region has no banner, the customer home shows its fixed artwork as befor
 
 ## Rider photos (private)
 
-Staff of a Rider's region take the Rider's photo on the portal's Riders page, when they check the Rider's identity in person. That is why there is no review step. The portal crops the photo square in the browser.
+A Rider's photo comes from one of two places:
+
+- **Staff of the Rider's region** take it on the portal's Riders page, when they check the Rider's identity in person. It is in use at once. The portal crops it square in the browser.
+- **The Rider** takes it in the app («صورتي» in the account section), with the front camera. It waits for staff of the region (`PENDING`), who compare it with the Rider they know and approve or refuse it on the same Riders page. The photo in use stays until they approve, so a photo of somebody else never reaches a customer. A refusal carries a reason, which the Rider sees. A newer photo replaces one still waiting, and a photo staff take in person settles one that waits. A Rider can send at most 10 photos an hour.
+
+Before sending, the app prepares the photo on the phone (`squareFace` in `apps/rider/lib/rider_photo_screen.dart`, with the pure-Dart `image` package, MIT): it turns the picture upright from the camera's orientation note, keeps the centred square, shrinks it to 800 pixels a side, and saves it again as a JPEG without camera details or GPS position, at the highest quality that fits in 380 KB. A 1600-pixel phone photo of about 1 MB usually becomes 60–150 KB. The service still checks it with `cleanJpeg` and the square-shape rule.
 
 The photo is personal data, so it stays in PostgreSQL. It is never in the bucket, never cached and never at a public address. It can be seen by:
 
 - staff of the Rider's region (`GET admin/riders/:id/photo`);
-- the Rider (`GET rider/photo`, shown in the app's account section);
+- the Rider (`GET rider/photo`, shown in the app's account section, and `GET rider/photo/waiting` for a photo they sent that waits);
 - the customer of an order the Rider is carrying right now (`GET orders/:id/rider-photo`), under the same rule as live tracking: a confirmed order, picked up or on its way, with no open cancellation or dispute, the route not frozen, and the Rider active. The tracking screen asks for it once and drops it when the order ends.
 
-Replacing or removing a photo keeps who, when and why, and drops the picture (`RiderPhoto_state`).
+Replacing, refusing or removing a photo keeps who, when and why, and drops the picture (`RiderPhoto_state`). At most one photo is in use and one waits for each Rider (`RiderPhoto_one_in_use`, `RiderPhoto_one_waiting`).
 
-Riders cannot take their own photo yet. That would add `image_picker` to the Rider app, which the open "order anything" Rider work already adds. It follows once that is merged.
+API for the Rider's own photo: `POST rider/photo` with the JPEG as body (an `Idempotency-Key` makes a retry the same photo); `GET rider/photo/status` (`inUse`, `waitingSince`, `refusedBecause`). For staff: `GET admin/regions/:id/rider-photos-to-review`, `GET rider-photos/:id` (the waiting photo), `POST rider-photos/:id/review {approve, reason}`; the Riders list carries `waitingPhotoId`. Audit: `RIDER_PHOTO_SUBMITTED`, `RIDER_PHOTO_APPROVED`, `RIDER_PHOTO_REJECTED`.
 
 ## Small copies
 
