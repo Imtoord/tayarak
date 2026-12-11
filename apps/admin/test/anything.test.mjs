@@ -35,7 +35,7 @@ describe('Order anything for staff', () => {
     const open = parseAnything(row()), bought = parseAnything(row({ status: 'PURCHASED' })), done = parseAnything(row({ status: 'DELIVERED' }));
     assert.equal(canAssign(open, 'ADMIN'), true); assert.equal(canAssign(open, 'SUPPORT'), false); assert.equal(canAssign(bought, 'ADMIN'), false);
     assert.equal(canCancel(open), true); assert.equal(canCancel(bought), true); assert.equal(canCancel(done), false);
-    assert.equal(cancelWarning(open), ''); assert.match(cancelWarning(bought), /D18/);
+    assert.equal(cancelWarning(open), ''); assert.match(cancelWarning(bought), /D19/);
   });
 
   it('offers only active, online Riders with the same vehicle', () => {
