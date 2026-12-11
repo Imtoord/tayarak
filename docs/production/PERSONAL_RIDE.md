@@ -2,7 +2,7 @@
 
 A customer asks for a Rider to take them from a pickup point to a destination, sees the fare first, and pays the Rider in cash at the end. No shop and no goods are involved.
 
-**Status:** being built in five pull requests. This page is updated by each one. The service is **off everywhere** until the owner turns it on, and it must stay off until counsel confirms what licence passenger transport needs (decision D18 in [OWNER_DECISIONS.md](OWNER_DECISIONS.md)).
+**Status:** built in five pull requests (parts 1–5 below), verified locally, not CI verified (GitHub Actions has not run, billing). The service is **off everywhere** until the owner turns it on, and it must stay off until counsel confirms what licence passenger transport needs (decision D18 in [OWNER_DECISIONS.md](OWNER_DECISIONS.md)).
 
 | Part | What | State |
 |---|---|---|
@@ -10,7 +10,7 @@ A customer asks for a Rider to take them from a pickup point to a destination, s
 | 2 | Asking for a ride, offers to Riders, the trip steps, cash and commission, cancelling | Done |
 | 3 | Customer app screens | Done |
 | 4 | Rider app screens | Done |
-| 5 | Portal pages, end-to-end scenario | Next |
+| 5 | Portal page | Done |
 
 ## What it does not touch
 
@@ -166,6 +166,23 @@ Rules the screens keep:
 
 While a ride is in hand the shop-order trip buttons are hidden, because a ride has no shop to pay and no goods to hand over. Each step keeps its idempotency key until it succeeds; a refused step (for example the customer cancelled) reloads the page and says why. A failure of the rides answer never hides the rest of the page.
 
+## Portal
+
+`/rides` («المشاوير»), for region admins; support staff may read it.
+
+- **Rides**: counts (searching, needing staff, with a Rider), a filter (open, searching, finished, cancelled), one card per ride with both places, the fare, the Rider's share and the commission, and what is happening in one line. "Details and history" shows every offer (who, state, distance to the pickup) and every step with its time.
+- **Actions** (admins only): offer a searching ride to one free Rider of the same vehicle (they must accept), cancel any open ride with a reason (after the trip started the page says no money is recorded or returned there), and search for Riders now.
+- **Ride fare**: per vehicle, the current version, a new version with a reason, examples at 2, 5 and 12 km while typing, and older versions. Says when rides are closed in the region.
+- Warnings when the region is closed for rides or dispatch is off.
+
+## Turning it on for a test, step by step
+
+1. Owner and counsel decide D18. Until then `LIVE_RIDE_REGIONS` stays empty.
+2. The region is a real-order region (`LIVE_COD_REGIONS` and its four rules), has a road provider and a vehicle policy.
+3. An admin sets a ride fare for each vehicle in «المشاوير» → «أجرة المشاوير».
+4. `LIVE_RIDE_REGIONS=<region id>`, `LOGISTICS_DISPATCH_ENABLED=true`, `DISPATCH_WORKER_ENABLED=true`; optionally `LIVE_RIDE_PICKUP_WAIT_MINUTES` and `LIVE_RIDE_SEARCH_MINUTES`. Restart the API.
+5. The customer's «مشوار شخصي» tile opens the request; Riders see ride offers on their trip page.
+
 ## Tests
 
 `apps/api/test/rides-quote.test.mjs` runs against a real PostgreSQL test database: closed by default, start-up checks, tariff permissions and immutability, the fare arithmetic, replays, input validation, the region boundary, a paused or inactive region, the cash limit, a failing road provider, and the rate limit.
@@ -175,3 +192,5 @@ While a ride is in hand the shop-order trip buttons are hidden, because a ride h
 Customer app: `packages/tayarak_api/test/rides_test.dart` (7 tests: what the client sends and how it reads answers, including malformed ones), `apps/customer/test/customer_ride_test.dart` (16 tests: the fare only after consent, vehicle and swap, expiry, a refused request, the point picker, every stage, cancelling, a lost connection, a ride that is no longer the customer's, my rides, the home tile for a guest, a closed, a paused and an open region, and English), plus the ride screens in the accessibility and tour tests. The API test also checks that the Rider of a finished ride can be rated with the ordinary reviews.
 
 Rider app: `apps/rider/test/rider_ride_test.dart` (13 tests: an offer and what it hides, accept, decline, a taken and an expired offer, the four steps with the exact fare and one key per step, a wrong code and a new key for the next one, giving back with a reason, the no-show rule, a failing rides answer, the history totals, text at twice the size on a narrow phone, and English).
+
+Portal: `apps/admin/test/rides.test.mjs` (6 tests: strict reading of the list, a ride's history and the tariffs; the one-line summaries; the tariff form; the fare examples compared with the server's pricing for one pickup).

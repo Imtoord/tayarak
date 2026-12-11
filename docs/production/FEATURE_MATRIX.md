@@ -132,3 +132,16 @@ Column legend: API = backend; DB = schema/migrations; Cust = customer app; Rider
 | F11.2a | Product sections and descriptions | Branch (`claude/p3-catalog`) | Shop's own sections ("مشروبات"), shown grouped to customers; descriptions on the product sheet; reviewed like the name. |
 | F11.2b | CSV import with row-by-row preview, export, bulk price and stock update | Branch (`claude/p3-catalog`) | At most 500 rows; only a clean preview applies, in one transaction; duplicates by name refused; price and stock changes keep the approval. |
 | F11.2c | Variants, sizes and add-ons | **Owner decision** | Not built: the V4 directive says to confirm the menu rules first (which products have sizes or extras, how they are priced, how a cart line and a substitution treat them). |
+
+## Personal ride (مشوار شخصي, 2026-12-11)
+
+| ID | Feature | Status | Notes |
+|---|---|---|---|
+| R1 | Ride tariff per region and vehicle, fare quote on real roads | Merged-L, Gated (D18) | API, DB, Admin. Closed while `LIVE_RIDE_REGIONS` is empty. PERSONAL_RIDE.md |
+| R2 | Ride request, search for the nearest free Rider, start code, cash fare and commission in the ledger, cancellations, staff actions | Merged-L, Gated (D18) | API, DB. Own dispatch; the shop dispatch is unchanged. Rides are kept out of shop-order lists, counts, metrics and referrals. |
+| R3 | Customer screens: where to, fare, follow the ride, my rides | Merged-L, Gated (D18) | Cust. The home tile says "not available yet" until the region is open. |
+| R4 | Rider screens: ride offers, the four steps, my rides | Merged-L, Gated (D18) | Rider |
+| R5 | Portal: rides list, history, hand-made offer, cancel, ride tariff with examples | Merged-L, Gated (D18) | Admin, Support (read) |
+
+Not verified: any device run with real GPS, a real road provider answering a ride quote, push for ride notices through Google. Licensing, insurance, vehicles that may carry a passenger, fare numbers and any cancellation or waiting fee are owner and counsel decisions (D18).
+

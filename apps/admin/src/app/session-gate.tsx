@@ -18,6 +18,7 @@ const screens = [
   { href: '/orders', label: 'الطلبات', icon: 'orders', roles: staff },
   { href: '/anything', label: 'اطلب أي حاجة', icon: 'box', roles: [...staff, 'SUPPORT'] },
   { href: '/parcels', label: 'الطرود', icon: 'box', roles: [...staff, 'SUPPORT'] },
+  { href: '/rides', label: 'المشاوير', icon: 'rider', roles: [...staff, 'SUPPORT'] },
   { href: '/support', label: 'خدمة العملاء', icon: 'chat', roles: [...staff, 'SUPPORT'] },
   { href: '/recovery', label: 'الإلغاءات والمرتجعات', icon: 'returns', roles: [...staff, 'SUPPORT'] },
   { href: '/support/chats', label: 'المحادثات', icon: 'chat', roles: [...staff, 'SUPPORT'] },
