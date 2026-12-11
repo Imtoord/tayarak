@@ -4,6 +4,7 @@ Which test covers which requirement, by role. API tests run against a real local
 
 | Requirement | API | Portal | Flutter | Not covered |
 |---|---|---|---|---|
+| Order anything: quote, confirm, Rider race, spending-limit raise, receipt photo, purchase and delivery rows, cancel rules, forbidden goods, database rules | `anything-orders` | `anything` | `anything_test` (customer and Rider), tour at text size 2 | Real phone camera, real shop, real roads |
 | Multi-shop cart, quote, real COD order (1, 4, 30 shops) | `phase3`, `funded-checkout`, `live-cod`, `quality` | `management` (fees for 1/4/30) | `customer_checkout_test` | Real OSRM roads |
 | Shop accept, prepare, refuse, substitutions | `phase2`, `substitutions`, `cross-feature` | `substitutions` | `substitutions_test` | |
 | Dispatch, offers, manual assignment, overdue commission block | `phase3`, `live-cod`, `live-returns` | | `resilience_test` (Rider) | Real GPS |
