@@ -21,7 +21,7 @@ Database rules (migration `20261210001000_parcels`):
 - `DeliveryQuote_kind_valid`: a store quote names its cart; a parcel quote has none and prices no goods.
 - A parcel order never gets a shop order, and an order's kind never changes (trigger `parcel_kind_guard`).
 - What the sender handed over (addresses, recipient, size, payer, code, and the version of the rules accepted) is fixed once placed (trigger `parcel_detail_fixed`).
-- A Rider's refusal is one of four reasons, happens only before pickup, and never changes once recorded (migration `20261211001000_parcel_policy`).
+- A Rider's refusal is one of four reasons, happens only before pickup, and never changes once recorded (migration `20261211090000_parcel_policy`).
 - Steps run in order: picked up before delivered or returned, never both delivered and returned, and a recorded step is never changed.
 
 ## Sizes
