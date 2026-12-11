@@ -12,7 +12,9 @@ import 'package:tayarak_api/l10n.dart';
 import 'package:tayarak_api/live_return_screen.dart';
 import 'package:tayarak_api/live_screen.dart';
 import 'package:tayarak_api/notifications_screen.dart';
+import 'package:tayarak_api/parcel_screens.dart';
 import 'package:tayarak_api/referral_screen.dart';
+import 'package:tayarak_api/rider_parcel_screen.dart';
 import 'package:tayarak_api/returns_screen.dart';
 import 'package:tayarak_api/reviews_screen.dart';
 import 'package:tayarak_api/rider_performance_screen.dart';
@@ -57,9 +59,87 @@ Json _vendorOrder(String status) => {
   ],
 };
 
+Json _parcel() => {
+  'id': 'cparcel000000000000001',
+  'stage': 'RIDER_ASSIGNED',
+  'status': 'CONFIRMED',
+  'version': 2,
+  'createdAt': '2026-12-10T10:00:00.000Z',
+  'pickup': {
+    'text': 'البيت • شارع تجريبي طويل 125، الدور السابع، شقة 42',
+    'lat': 27.002,
+    'lng': 31.002,
+    'note': 'الجرس التاني على الشمال',
+  },
+  'dropoff': {
+    'text': 'بيت خالتي • شارع المحطة القديمة، جنب المدرسة',
+    'lat': 27.009,
+    'lng': 31.009,
+  },
+  'recipient': {'name': 'منى عبد الرحمن السيد', 'phone': '+201000000999'},
+  'description': 'كرتونة كتب ومذكرات الكلية',
+  'size': 'MEDIUM',
+  'vehicleType': 'MOTORCYCLE',
+  'routeMeters': 2400,
+  'deliveryFeePiasters': 123456,
+  'feePayer': 'RECIPIENT',
+  'feeCollected': false,
+  'handoverCode': '0427',
+  'codeLocked': false,
+  'riderName': 'سامي',
+  'canCancel': true,
+  'chatAvailable': true,
+};
+
+final _parcelArea = ParcelAvailability.fromJson({
+  'regionId': 'r1',
+  'available': true,
+  'paused': false,
+  'vehicles': [
+    {
+      'vehicleType': 'MOTORCYCLE',
+      'sizes': ['SMALL', 'MEDIUM'],
+    },
+    {
+      'vehicleType': 'CAR',
+      'sizes': ['SMALL', 'MEDIUM', 'LARGE'],
+    },
+  ],
+});
+
 /// One synthetic server for every screen in the tour; long names and large amounts on purpose.
 Future<http.Response> _answer(http.Request request) async {
   final path = request.url.path;
+  if (path.endsWith('parcels/rider')) {
+    return _json([
+      {
+        ..._parcel(),
+        'stage': 'PICKED_UP',
+        'sender': {'name': 'أحمد محمود عبد العزيز', 'phone': '+201000000111'},
+        'collectAtPickupPiasters': 0,
+        'collectAtDropoffPiasters': 123456,
+        'earningsPiasters': 98765,
+        'returnReason': null,
+        'chatAvailable': true,
+      },
+    ]);
+  }
+  if (path.endsWith('/parcels')) return _json([_parcel()]);
+  if (path.contains('/parcels/')) return _json(_parcel());
+  if (path.endsWith('customer/addresses')) {
+    return _json({
+      'items': [
+        {
+          'id': 'home',
+          'label': 'البيت',
+          'details': 'شارع تجريبي طويل 125، الدور السابع، شقة 42',
+          'version': 1,
+          'latitude': 27.002,
+          'longitude': 31.002,
+        },
+      ],
+    });
+  }
   if (path.endsWith('customer/favorites')) {
     return _json({
       'items': [
@@ -298,6 +378,30 @@ void main() {
     ),
     'notifications': ('CUSTOMER', (api) => NotificationsScreen(api: api)),
     'rider-settlements': ('RIDER', (api) => SettlementsScreen(api: api)),
+    'parcel-home': (
+      'CUSTOMER',
+      (api) => ParcelHomeScreen(
+        api: api,
+        availability: _parcelArea,
+        addAddress: (_) async => null,
+      ),
+    ),
+    'parcel-send': (
+      'CUSTOMER',
+      (api) => SendParcelScreen(
+        api: api,
+        availability: _parcelArea,
+        addAddress: (_) async => null,
+      ),
+    ),
+    'rider-parcels': (
+      'RIDER',
+      (api) => RiderParcelsScreen(api: api, call: (_) async {}),
+    ),
+    'parcel-detail': (
+      'CUSTOMER',
+      (api) => ParcelDetailScreen(api: api, parcelId: 'cparcel000000000000001'),
+    ),
     'live-chat': (
       'CUSTOMER',
       (api) => ChatScreen(

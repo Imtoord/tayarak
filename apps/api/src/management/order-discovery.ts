@@ -52,7 +52,7 @@ export class OrderDiscoveryService {
       where: { AND: [scope, boundary, query.status ? { status: query.status as OrderStatus } : {}] },
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: query.limit + 1,
       select: {
-        id: true, regionId: true, status: true, version: true, isSandbox: true, createdAt: true, updatedAt: true,
+        id: true, kind: true, regionId: true, status: true, version: true, isSandbox: true, createdAt: true, updatedAt: true,
         currency: true, productsTotalPiasters: true, paymentMethod: true, paymentVerification: true, chosenVehicleType: true,
         // Prisma's _count would group every suborder in the table for each page.
         vendorOrders: { select: { id: true } },
