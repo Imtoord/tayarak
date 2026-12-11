@@ -6,7 +6,7 @@ import 'package:http/http.dart' as http;
 
 import 'basemap.dart' show configuredApiBase;
 import 'l10n.dart';
-import 'ui.dart' show serverMoment;
+import 'ui.dart' show serverMoment, Tone;
 
 part 'accounts.dart';
 part 'customer_quote.dart';
@@ -26,6 +26,7 @@ part 'rider_performance.dart';
 part 'scheduled.dart';
 part 'referrals.dart';
 part 'devices.dart';
+part 'parcels.dart';
 
 typedef Json = Map<String, dynamic>;
 
@@ -302,6 +303,7 @@ class OrderSummary {
     : id = text(value['id']),
       status = text(value['status']),
       sandbox = value['isSandbox'] == true,
+      kind = value['kind'] == 'PARCEL' ? 'PARCEL' : 'STORE',
       productsPiasters = integer(value['productsTotalPiasters']),
       vendors = integer(value['vendorOrderCount']),
       createdAt = DateTime.parse(text(value['createdAt'])),
@@ -309,6 +311,9 @@ class OrderSummary {
           ? null
           : text(jsonObject(value['latestCancellation'])['status']);
   final String id, status;
+
+  /// STORE (shops) or PARCEL (a package the customer sent; it opens on its own page).
+  final String kind;
   final DateTime createdAt;
   final bool sandbox;
 

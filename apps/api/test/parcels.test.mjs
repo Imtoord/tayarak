@@ -145,6 +145,8 @@ describe('Parcel delivery', { concurrency: false }, () => {
     assert.ok(['ORDER_CREATED', 'ORDER_ASSIGNED', 'PARCEL_PICKED_UP', 'PARCEL_DELIVERED'].every(k => notices.some(n => n.kind === k)));
     assert.equal((await L.ok(p.customer, '/live/customer/orders')).length, 0, 'the store-order list never shows a parcel');
     assert.equal((await L.ok(p.customer, '/parcels')).length, 1);
+    const listed = (await L.ok(p.customer, '/orders')).items;
+    assert.deepEqual(listed.map(o => [o.id, o.kind, o.vendorOrderCount]), [[p.id, 'PARCEL', 0]], 'the orders list says which order is a parcel');
   });
 
   it('lets the recipient pay at the door, and refuses taking the fee at pickup', async () => {

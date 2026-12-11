@@ -6,6 +6,30 @@ The status words are the ones in FEATURE_MATRIX.md:
 - "locally verified" is never "CI verified";
 - nothing is production ready or deployed.
 
+## 2026-12-11 — Parcel delivery, customer app (branch `claude/parcel-2-customer`)
+
+The sender's side of parcels (PARCELS.md, "Customer app"):
+
+- the home tile opens the parcel hub where parcels are open, and keeps the old "not available yet" sheet elsewhere;
+- sending in three steps;
+- one parcel's page with the handover code;
+- parcels in "my orders" and in notifications.
+
+The API adds `kind` to the orders list. While building this, two defects were found and fixed:
+
+- the cancel dialog's text field was disposed during the closing animation;
+- the timeline's future steps were below the contrast floor.
+
+**Checks:**
+
+- package `parcel_test.dart`: 13 tests;
+- customer `parcels_test.dart`: 4 tests;
+- the tour's six new screens, in Arabic and English;
+- the l10n audits;
+- the parcel API test, extended.
+
+The full local CI ran before the merge.
+
 ## 2026-12-10 — Parcel delivery, backend (branch `claude/parcel-1-api`)
 
 The owner approved a full parcel-delivery plan (customer, Rider, portal, tests) on 10 December 2026. This slice is the API and the database.

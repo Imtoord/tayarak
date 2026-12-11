@@ -98,7 +98,26 @@ Taking a region off `PARCEL_REGIONS` stops new parcels only; parcels already pla
 | GET | `/api/parcels/staff?regionId=` | regional support and admins |
 | POST | `/api/parcels/:id/unlock-code` | regional support and admins |
 
-Every write takes an `Idempotency-Key`, and every step is audited.
+Every write takes an `Idempotency-Key`, and every step is audited. The general orders list (`GET /api/orders`) also lists a parcel, with `kind: PARCEL`, so the customer's "my orders" and the portal can tell it apart.
+
+## Customer app
+
+- **Home tile:** «توصيل طرد».
+  - A guest is asked to sign in.
+  - A signed-in customer gets the parcel hub where the service opened parcels for their region: the cart's region first, then any other open one.
+  - Everywhere else the same "not available yet" sheet as before.
+- **Hub** (`ParcelHomeScreen`): send a new parcel, and the customer's active and earlier parcels.
+- **Sending** (`SendParcelScreen`), three steps:
+  1. Pickup and drop-off from saved addresses (or a new one on the map, chosen at once), and the recipient's name and mobile (written the way people write Egyptian numbers).
+  2. Size, vehicle (only when more than one carries that size), a description, an optional note for the Rider, who pays, and the no-prohibited-items declaration.
+  3. A real price from the server, then one confirmation.
+- **One parcel** (`ParcelDetailScreen`), refreshed every 15 seconds:
+  - the stage, a timeline, and the code in large digits with a button that copies a ready message for the recipient;
+  - the Rider on the map while one carries it, and chat (when on);
+  - route, recipient, size and payment;
+  - support, and cancellation (free before pickup, a support request after).
+- **"My orders":** a parcel shows as a parcel and opens its page; so does a parcel notification.
+- Arabic and English, checked by the l10n audit and the screen tour (direction, layout, tap targets, contrast).
 
 ## Not included, and why
 
