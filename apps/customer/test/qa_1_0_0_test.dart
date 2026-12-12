@@ -9,6 +9,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:tayarak_api/recently_viewed.dart';
 import 'package:tayarak_api/tayarak_api.dart';
 import 'package:tayarak_customer/connected_customer.dart';
+import 'package:tayarak_customer/main.dart';
 import 'package:tayarak_customer/saved_area.dart';
 
 http.Response response(dynamic value, [int status = 200]) => http.Response(
@@ -19,15 +20,26 @@ http.Response response(dynamic value, [int status = 200]) => http.Response(
 
 /// A synthetic customer service: [regionOfCart] is the cart's area (null: no cart, as after an order).
 class Service {
-  Service({this.me = 'customer-1'});
+  Service({this.me = 'customer-1', this.store});
+  final SessionStore? store;
   String me;
   String? regionOfCart;
   final created = <Object?>[];
 
   late final api = TayarakApi(
     base: Uri.parse('https://api.example.com/api/'),
+    store: store,
     transport: MockClient((request) async {
       final path = request.url.path;
+      if (path.endsWith('auth/refresh')) {
+        return response({
+          'accessToken': 'A' * 43,
+          'refreshToken': 'R' * 43,
+          'expiresAt': DateTime.now()
+              .add(const Duration(hours: 1))
+              .toIso8601String(),
+        });
+      }
       if (path.endsWith('login')) {
         return response({
           'accessToken': 'A' * 43,
@@ -142,6 +154,33 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(shown, 'منطقة تانية');
+      expect(service.created, ['r2']);
+      await tester.pumpWidget(const SizedBox());
+      service.api.close();
+    },
+  );
+
+  testWidgets(
+    'B12 re-test: after a cold start the home header shows the remembered area',
+    (tester) async {
+      tester.view
+        ..physicalSize = const Size(412, 2400)
+        ..devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      // The phone kept this account's session and its area; the cart was emptied by an order.
+      final phone = MemoryRecentStorage();
+      final before = Service();
+      await before.signIn();
+      await SavedArea(before.api, storage: phone).remember('r2');
+      before.api.close();
+
+      final service = Service(store: MemorySessionStore()..value = 'R' * 43);
+      SavedArea.attach(service.api, SavedArea(service.api, storage: phone));
+      await tester.pumpWidget(app(CustomerHome(client: service.api)));
+      await tester.pumpAndSettle();
+      expect(service.api.authenticated, isTrue);
+      expect(find.text('منطقة تانية'), findsWidgets);
+      expect(find.text('اختار منطقة التوصيل'), findsNothing);
       expect(service.created, ['r2']);
       await tester.pumpWidget(const SizedBox());
       service.api.close();

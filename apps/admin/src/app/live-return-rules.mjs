@@ -32,6 +32,13 @@ const forms = {
   onBehalf: { label: 'العميل أكد إزاي إن فلوسه رجعت؟ (مثلًا: مكالمة الساعة كام) • هيتسجل كدليل', submit: 'تسجيل تأكيد العميل', required: true, maxLength: 500 },
   fault: { label: 'ليه المندوب هو الغلطان؟ موظف مالية تاني هيقرر، ولو وافق رسوم التوصيل ترجع للعميل وتتحسب على المندوب.', submit: 'إرسال للمالية', required: true, maxLength: 500 },
 };
+/**
+ * 1.0.0 re-test: the shop's "goods received" answer, asked on the page (it replaced the browser's confirm()).
+ * @param {boolean} restock
+ */
+export const receiveQuestion = restock => restock
+  ? { question: 'البضاعة رجعت سليمة وهترجع للبيع؟ المخزون هيزيد بالكمية دي مرة واحدة.', submit: 'أيوه، استلمتها وهترجع للبيع' }
+  : { question: 'البضاعة رجعت بس مش هترجع للبيع (تالفة أو منتهية)؟', submit: 'أيوه، استلمتها ومش هترجع للبيع' };
 /** @param {string} kind */
 export function returnForm(kind) { const form = forms[kind]; if (!form) throw new Error(`Unknown return form ${kind}`); return form; }
 /** The problem with what was typed, or null when it may be sent. @param {string} kind @param {string} value */

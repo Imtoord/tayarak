@@ -560,4 +560,9 @@ export default {
   'اللي أكد الرفض مينفعش يصرف الفلوس.': 'Whoever confirmed the refusal cannot pay it out.',
   'دفعات غرامات من المندوب مستنية تأكيد تاني': 'Rider charge payments waiting for a second confirmation',
   'الغرامة على المندوب منفصلة عن العمولة، ورسوم التوصيل اللي بترجع للعميل منفصلة عن فلوس البضاعة.': 'A Rider charge is separate from commission, and a fee refunded to the customer is separate from goods money.',
+
+  // 1.0.0 re-test: in-page questions that replaced the browser's prompt() (inline-ask.tsx)
+  'تسجيل الاعتراض': 'Record the dispute',
+  'تأكيد إن المندوب غلطان': 'Confirm the Rider is at fault',
+  'اكتب رقم الإيصال أو المرجع علشان يتسجل.': 'Write the receipt number or reference so it is recorded.',
 };

@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'chat_screen.dart';
+import 'keep_fresh.dart';
 import 'l10n.dart';
 import 'support_screen.dart';
 import 'tayarak_api.dart';
@@ -1214,21 +1215,25 @@ class ParcelDetailScreen extends StatefulWidget {
 class _ParcelDetailScreenState extends State<ParcelDetailScreen>
     with _ParcelWork {
   Parcel? parcel;
-  Timer? timer;
+  late final KeepFresh fresh;
   String? info;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) => load());
-    timer = Timer.periodic(widget.refreshEvery, (_) {
-      if (mounted && !busy && !(parcel?.finished ?? false)) quiet();
-    });
+    // Also at once when the app comes back to the front (QA 1.0.0 re-test).
+    fresh = KeepFresh(
+      this,
+      quiet,
+      every: widget.refreshEvery,
+      idle: () => !busy && !(parcel?.finished ?? false),
+    );
   }
 
   @override
   void dispose() {
-    timer?.cancel();
+    fresh.dispose();
     super.dispose();
   }
 

@@ -370,6 +370,8 @@ export default {
   'تالف': 'Damaged',
   'منتهي الصلاحية': 'Expired',
   'مش زي الوصف': 'Not as described',
+  'أيوه، استلمتها وهترجع للبيع': 'Yes, received and back on sale',
+  'أيوه، استلمتها ومش هترجع للبيع': 'Yes, received and not back on sale',
 
   // Substitutions (substitutions.mjs)
   'مستني رد العميل': 'Waiting for the customer',

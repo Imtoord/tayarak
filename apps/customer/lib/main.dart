@@ -213,10 +213,16 @@ class _CustomerHomeState extends State<CustomerHome> {
           if (mounted && api.authenticated) openNotifications(context, api);
         },
       );
+    }
+    // A client handed in with a stored session but not signed in yet is a cold start too (tests).
+    final client = widget.client;
+    if (client == null || (client.store != null && !client.authenticated)) {
       unawaited(
         api.restore(requiredRole: 'CUSTOMER').then((me) {
           if (me != null && mounted) {
             setState(() {});
+            // The home shows the area this account chose on this phone, as the shops page does (QA 1.0.0 re-test).
+            loadRegion();
             loadRide();
           }
         }),

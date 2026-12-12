@@ -25,3 +25,24 @@ test('return decisions and refunds use labelled in-page forms with checks, not p
   const { readFileSync } = await import('node:fs');
   assert.doesNotMatch(readFileSync(new URL('../src/app/live-returns.tsx', import.meta.url), 'utf8'), /window\.prompt/);
 });
+
+test('"goods received" and money disputes are asked on the page, not with confirm() or prompt() (1.0.0 re-test)', async () => {
+  const { receiveQuestion } = await import('../src/app/live-return-rules.mjs');
+  const { askProblem, evidenceLimit, evidenceMissing, noteLimit } = await import('../src/app/ask-rules.mjs');
+  assert.match(receiveQuestion(true).question, /هترجع للبيع/);
+  assert.match(receiveQuestion(false).question, /مش هترجع للبيع/);
+  assert.notEqual(receiveQuestion(true).submit, receiveQuestion(false).submit, 'each answer says which one it records');
+  assert.equal(askProblem('   '), 'اكتب السبب علشان يتسجل.');
+  assert.equal(askProblem('', { empty: evidenceMissing }), evidenceMissing);
+  assert.equal(askProblem('', { required: false }), null);
+  assert.equal(askProblem('x'.repeat(noteLimit + 1)), 'النص طويل. اختصره شوية.');
+  assert.equal(askProblem('x'.repeat(evidenceLimit + 1), { maxLength: evidenceLimit }), 'النص طويل. اختصره شوية.');
+  assert.equal(askProblem(' Synthetic reason '), null);
+  const { readFileSync } = await import('node:fs');
+  for (const file of ['live-returns.tsx', 'money-gaps-panel.tsx', 'merchant/live-cash.tsx', 'finance/live/page.tsx']) {
+    assert.doesNotMatch(readFileSync(new URL(`../src/app/${file}`, import.meta.url), 'utf8'), /window\.(confirm|prompt)\(|[=(&|!{;]\s*(confirm|prompt)\(/, file);
+  }
+  const form = readFileSync(new URL('../src/app/inline-ask.tsx', import.meta.url), 'utf8');
+  assert.match(form, /className="return-form"/, 'the 48 px buttons of the return forms');
+  assert.match(form, /htmlFor=\{field\}/, 'a visible label for the field');
+});

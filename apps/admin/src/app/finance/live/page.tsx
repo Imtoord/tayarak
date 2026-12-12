@@ -6,6 +6,7 @@ import SessionGate from '../../session-gate';
 import RegionScope from '../../region-scope';
 import { ApiError, WebSession } from '../../web-session.mjs';
 import { usePortalTask } from '../../portal-task';
+import { AskForm, useAsk } from '../../inline-ask';
 import { Badge, Empty, PageHead } from '../../ui';
 import { ledgerCsv, ledgerKinds, type Ledger } from '../../live-ledger.mjs';
 import { parseRiderStatement, riderStatementCsv, riderStatementFileName, riderStatementHtml, statementLines } from '../../rider-statement.mjs';
@@ -57,6 +58,8 @@ function LiveFinance({ session, expired, regionId }: { session: WebSession; expi
   const cairo = (at: string) => date(at, 'shortDateTime');
   const { busy, error, run } = usePortalTask(expired);
   const [queue, setQueue] = useState<Queue | null>(null), [off, setOff] = useState(false);
+  // 1.0.0 re-test: disputes and reversal reasons are asked on the page, not in the browser's prompt().
+  const asking = useAsk();
   const [rider, setRider] = useState(''), [weekOf, setWeekOf] = useState(''), [monthOf, setMonthOf] = useState(''), [statement, setStatement] = useState<Statement | null>(null);
   const [amount, setAmount] = useState(''), [evidence, setEvidence] = useState('');
   const [charge, setCharge] = useState(''), [chargeEvidence, setChargeEvidence] = useState('');
@@ -75,7 +78,8 @@ function LiveFinance({ session, expired, regionId }: { session: WebSession; expi
       {!queue?.unconfirmedCommissionPayments.length && <p>{t('مفيش.')}</p>}
       {queue?.unconfirmedCommissionPayments.map(p => <article key={p.id} className="finance-journal"><p>{t('مندوب')} <code>{p.riderId}</code> • <bdi>{money(p.amountPiasters)}</bdi> • {p.evidenceReference} • {cairo(p.recordedAt)}</p>
         <div className="actions"><button className="primary" disabled={busy} onClick={() => void post(`ledger/${p.id}/answer`, { answer: 'CONFIRMED' })}>{t('الفلوس وصلت فعلًا')}</button>
-        <button disabled={busy} onClick={() => { const note = window.prompt(t('إيه المشكلة؟')); if (note) void post(`ledger/${p.id}/answer`, { answer: 'DISPUTED', note }); }}>{t('مش مظبوط')}</button></div>
+        <button disabled={busy} onClick={() => asking.open({ id: `commission-${p.id}`, field: 'note', danger: true, label: t('إيه المشكلة؟'), submit: t('تسجيل الاعتراض'), send: note => void post(`ledger/${p.id}/answer`, { answer: 'DISPUTED', note }) })}>{t('مش مظبوط')}</button></div>
+        <AskForm asking={asking} id={`commission-${p.id}`} busy={busy} />
         <p className="hint">{t('اللي سجّل الدفعة مينفعش يأكدها.')}</p></article>)}
     </section>
     <section className="stops-card"><h2>{t('طلبات إلغاء قيود')}</h2>
@@ -99,7 +103,8 @@ function LiveFinance({ session, expired, regionId }: { session: WebSession; expi
           <p className="hint">{t('الملخص من غير القيود الملغية، بالجنيه. نفس الأرقام اللي المندوب شايفها في التطبيق.')}</p></>}
         <dl className="finance-balances">{positions.map(([k, label]) => <div key={k}><dt>{t(label)}</dt><dd><bdi>{money(statement.position[k] ?? 0)}</bdi></dd></div>)}</dl>
         <ul>{statement.rows.map(row => <li key={row.id}><span>{t(kinds[row.kind] ?? row.kind)}{row.acknowledgement ? <> <Badge tone={row.acknowledgement.answer === 'CONFIRMED' ? 'success' : 'danger'}>{row.acknowledgement.answer === 'CONFIRMED' ? t('متأكد') : t('معترض عليه')}</Badge></> : null} • {cairo(row.recordedAt)}</span><bdi>{money(row.amountPiasters)}</bdi>
-          {row.kind !== 'REVERSAL' && <button disabled={busy} onClick={() => { const reason = window.prompt(t('ليه القيد ده غلط؟ شخص تاني لازم يوافق.')); if (reason) void post(`ledger/${row.id}/reversal-requests`, { reason }); }}>{t('اطلب إلغاء')}</button>}</li>)}</ul>
+          {row.kind !== 'REVERSAL' && <button disabled={busy} onClick={() => asking.open({ id: `reverse-${row.id}`, field: 'note', label: t('ليه القيد ده غلط؟ شخص تاني لازم يوافق.'), submit: t('اطلب إلغاء'), send: reason => void post(`ledger/${row.id}/reversal-requests`, { reason }) })}>{t('اطلب إلغاء')}</button>}
+            <AskForm asking={asking} id={`reverse-${row.id}`} busy={busy} /></li>)}</ul>
         <h3>{t('سجّل دفعة عمولة من المندوب')}</h3>
         <div className="portal-controls"><label>{t('المبلغ بالجنيه')}<input inputMode="decimal" value={amount} onChange={e => setAmount(e.target.value)} dir="ltr" /></label><label>{t('رقم الإيصال أو المرجع')}<input value={evidence} onChange={e => setEvidence(e.target.value)} /></label>
           <button className="primary" disabled={busy || !(Number(amount) > 0) || !evidence.trim()} onClick={() => void post(`riders/${encodeURIComponent(statement.riderId)}/commission-payments`, { amountPiasters: Math.round(Number(amount) * 100), evidenceReference: evidence.trim() })}>{t('سجّل الدفعة')}</button></div>

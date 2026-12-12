@@ -4,6 +4,7 @@ import { useI18n } from '../../l10n/provider';
 import { useCallback, useEffect, useState } from 'react';
 import { ApiError, WebSession } from '../web-session.mjs';
 import { usePortalTask } from '../portal-task';
+import { AskForm, useAsk } from '../inline-ask';
 import { Badge } from '../ui';
 
 /** A real cash-on-delivery shop order (roadmap F3i): the Rider's payment, the shop's answer, the handover and returns. */
@@ -14,6 +15,8 @@ export default function LiveCash({ session, vendorOrderId, expired, changed }: {
   const { t, money } = useI18n();
   const { busy, error, run } = usePortalTask(expired);
   const [view, setView] = useState<View | null>(null), [off, setOff] = useState(false);
+  // 1.0.0 re-test: the dispute is asked on the page, not in the browser's prompt().
+  const asking = useAsk();
   const load = useCallback(async () => {
     try { setView(await session.request<View>(`live/vendor-orders/${encodeURIComponent(vendorOrderId)}`)); }
     catch (e) { if (e instanceof ApiError && [404, 503].includes(e.status)) { setOff(true); return; } throw e; }
@@ -27,7 +30,8 @@ export default function LiveCash({ session, vendorOrderId, expired, changed }: {
     ? <Badge tone={entry.answer === 'CONFIRMED' ? 'success' : 'danger'}>{entry.answer === 'CONFIRMED' ? t('أكدت الاستلام') : t('اعترضت')}</Badge>
     : <div className="actions">
         <button className="primary" disabled={busy} onClick={() => void act('answer', { entryId: entry.id, answer: 'CONFIRMED' })}>{t(confirm, { amount: money(entry.amountPiasters) })}</button>
-        <button disabled={busy} onClick={() => { const note = window.prompt(t('إيه المشكلة في المبلغ؟')); if (note) void act('answer', { entryId: entry.id, answer: 'DISPUTED', note }); }}>{t('المبلغ مش مظبوط')}</button>
+        <button disabled={busy} onClick={() => asking.open({ id: entry.id, field: 'note', danger: true, label: t('إيه المشكلة في المبلغ؟'), submit: t('تسجيل الاعتراض'), send: note => void act('answer', { entryId: entry.id, answer: 'DISPUTED', note }) })}>{t('المبلغ مش مظبوط')}</button>
+        <AskForm asking={asking} id={entry.id} busy={busy} />
       </div>;
   return <section className="live-cash" aria-label={t('فلوس الطلب الحقيقي')}>
     <h4>{t('كاش عند الاستلام')} <Badge tone="info">{t('طلب حقيقي')}</Badge></h4>

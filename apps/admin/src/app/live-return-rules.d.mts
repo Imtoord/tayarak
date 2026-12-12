@@ -8,4 +8,5 @@ export function liveReturnState(state: string): string;
 export function liveReturnReason(reason: string): string;
 export type ReturnFormKind = 'approve' | 'refuse' | 'refund' | 'onBehalf' | 'fault';
 export function returnForm(kind: ReturnFormKind): { label: string; submit: string; required: boolean; maxLength: number };
+export function receiveQuestion(restock: boolean): { question: string; submit: string };
 export function returnFormProblem(kind: ReturnFormKind, value: string): string | null;

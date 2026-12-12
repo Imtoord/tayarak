@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'keep_fresh.dart';
 import 'l10n.dart';
 import 'tayarak_api.dart';
 import 'ui.dart';
@@ -37,15 +38,19 @@ class _LiveReturnScreenState extends State<LiveReturnScreen> {
   final quantities = <String, int>{};
   final note = TextEditingController();
   String? key;
+  late final KeepFresh fresh;
 
   @override
   void initState() {
     super.initState();
     load();
+    // Support's decision and the shop's refund show without pulling down, also after the app was in the background.
+    fresh = KeepFresh(this, quiet, idle: () => !busy);
   }
 
   @override
   void dispose() {
+    fresh.dispose();
     note.dispose();
     super.dispose();
   }
@@ -71,6 +76,12 @@ class _LiveReturnScreenState extends State<LiveReturnScreen> {
     final page = await widget.api.liveReturnOptions(widget.orderId);
     if (mounted) setState(() => options = page);
   });
+
+  /// No spinner and no error: what the customer typed in the form stays as it is.
+  Future<void> quiet() async {
+    final page = await widget.api.liveReturnOptions(widget.orderId);
+    if (mounted && !busy) setState(() => options = page);
+  }
 
   List<Json> get shops => options == null ? [] : objects(options!['shops']);
   List<Json> get cases => options == null ? [] : objects(options!['cases']);
