@@ -175,6 +175,8 @@ model Region {
   rideTariffs RideTariff[]
   rideQuotes RideQuote[]
   homeBanners HomeBanner[]
+  productCategories ProductCategory[]
+  featuredShops FeaturedShop[]
   serviceSwitches RegionServiceSwitch[]
   funnelCounts FunnelDailyCount[]
   /// GeoJSON Polygon or MultiPolygon, validated on write (src/domain/region-geometry.ts). Null: no boundary, nothing is refused.
@@ -438,6 +440,7 @@ model VendorBranch {
   sandboxFundingConsents SandboxFundingConsent[]
   members BranchMembership[]
   homeBanners HomeBanner[]
+  featured FeaturedShop[]
   @@index([regionId, isActive])
 }
 
@@ -617,6 +620,46 @@ model HomeBanner {
   /// The media worker reads pictures oldest first by this name.
   uploadedAt DateTime @default(now()) @db.Timestamptz(3)
   @@index([regionId, status, sortOrder])
+}
+
+/// A product category on the customer home (roadmap F10.1, docs/DISCOVERY_AND_ADDRESSES.md), curated by the region's
+/// staff. It gathers every orderable product whose shop section, in tayarak_search_form, is one of `sections`, so the
+/// customer can browse «مشروبات» across all the shops of the region. Taking one down keeps who, when and why.
+model ProductCategory {
+  id String @id @default(cuid())
+  regionId String
+  region Region @relation(fields: [regionId], references: [id], onDelete: Restrict)
+  nameAr String
+  nameEn String
+  /// Shop sections it gathers, each stored in tayarak_search_form; 1 to 20.
+  sections String[]
+  sortOrder Int @default(0)
+  version Int @default(0)
+  createdById String
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  removedAt DateTime? @db.Timestamptz(3)
+  removedById String?
+  removeReason String?
+  @@index([regionId, removedAt, sortOrder])
+}
+
+/// A shop the region's staff put in the «مميز» row of the customer home (roadmap F10.1), in `sortOrder`, until
+/// `endsAt` if set. Shown only while customers can order from the shop. Taking one down keeps who, when and why.
+model FeaturedShop {
+  id String @id @default(cuid())
+  regionId String
+  region Region @relation(fields: [regionId], references: [id], onDelete: Restrict)
+  branchId String
+  branch VendorBranch @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  sortOrder Int @default(0)
+  endsAt DateTime? @db.Timestamptz(3)
+  createdById String
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  removedAt DateTime? @db.Timestamptz(3)
+  removedById String?
+  removeReason String?
+  @@index([regionId, removedAt, sortOrder])
+  @@index([branchId])
 }
 
 /// A Rider's face, taken by staff at onboarding (media/rider-photos.ts). Private: only staff of the Rider's region, the

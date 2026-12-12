@@ -8,6 +8,7 @@ import 'package:tayarak_api/crash_reports.dart';
 import 'package:tayarak_api/parcel_screens.dart';
 import 'package:flutter/services.dart';
 import 'package:tayarak_api/push.dart';
+import 'package:tayarak_api/recently_viewed.dart';
 import 'package:tayarak_api/returns_screen.dart';
 import 'package:tayarak_api/session_store.dart';
 import 'package:tayarak_api/splash.dart';
@@ -23,6 +24,7 @@ import 'customer_ride.dart';
 import 'l10n_en.dart';
 import 'customer_search.dart';
 import 'home_banners.dart';
+import 'home_discovery.dart';
 
 const brandRed = tayarakRed;
 const ink = tayarakInk;
@@ -575,6 +577,7 @@ class _CustomerHomeState extends State<CustomerHome> {
                       ),
                     ),
                   ),
+                  HomeDiscoveryRows(api: api, region: region),
                   if (activeRideId != null)
                     Padding(
                       padding: const EdgeInsets.only(top: 12),
@@ -882,7 +885,11 @@ class _CustomerHomeState extends State<CustomerHome> {
       return CustomerAccount(
         api: api,
         onRegionSelected: setRegion,
-        onSignedOut: () => setRegion(null),
+        onSignedOut: () {
+          // What the customer opened stays on the phone only, and never outlives the account (F10.1).
+          unawaited(RecentlyViewed.of(api).clear());
+          setRegion(null);
+        },
       );
     }
     if (tab == 3 && api.authenticated) {

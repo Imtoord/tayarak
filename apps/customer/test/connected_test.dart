@@ -26,7 +26,7 @@ Future<TayarakApi> logged(
               .toIso8601String(),
         });
       }
-      if (request.url.path.endsWith('me')) {
+      if (request.url.path.endsWith('/me')) {
         return response({
           'id': 'synthetic-customer',
           'displayName': 'عميل تجريبي',

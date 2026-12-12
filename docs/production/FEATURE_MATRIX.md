@@ -68,7 +68,7 @@ Column legend: API = backend; DB = schema/migrations; Cust = customer app; Rider
 
 | ID | Feature | Status | Branch | Notes |
 |---|---|---|---|---|
-| F10.1 | Home: region discovery, categories, shops | Partial | | Shop categories (VendorCategory) exist. Product categories, featured shops, offers and recently viewed are missing. |
+| F10.1 | Home: region discovery, categories, shops | Merged-L, Gated (D12 for offers) | `claude/p3home` | Shop categories (VendorCategory); product categories curated by region staff from shop sections; featured shops with order and end date (portal «صفوف الرئيسية», audited); offers row hidden until D12; recently viewed on the phone only (DISCOVERY_AND_ADDRESSES.md). |
 | F10.2 | Search with Arabic normalization | Merged-L | | `tayarak_search_form`. Price, rating and delivery-time filters and suggestions are missing. |
 | F10.3 | Favorites | Merged-L (#123) | `claude/f10-favorites-reorder` | Opening a favorite: branch `claude/v4-customer`. Each favorite carries its `shop` (none once hidden or switched off); a tap opens the shop, and a saved product opens on its own sheet. |
 | F10.4 | Reorder with revalidation | Merged-L (#123) | `claude/f10-favorites-reorder` | There are no approved-alternative data, so no alternatives are offered. |
