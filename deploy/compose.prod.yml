@@ -139,9 +139,13 @@ services:
       BACKUP_DB_PASSWORD: ${BACKUP_DB_PASSWORD:?set BACKUP_DB_PASSWORD}
       BACKUP_INTERVAL_HOURS: ${BACKUP_INTERVAL_HOURS:-24}
       BACKUP_KEEP: ${BACKUP_KEEP:-7}
+      # Where the backup login inserts each result ("BackupRun"; INSERT on that table only, deploy/db/grants.sql).
+      BACKUP_STATUS_DATABASE: tayarak
     volumes:
       - ./backup:/deploy/backup:ro
       - backups:/backups
+      # Restore drill results waiting to be recorded (written by restore-drill, read and removed here).
+      - drill-reports:/drill-reports
     networks: [db]
     stop_grace_period: 30s
     depends_on:
@@ -185,6 +189,8 @@ services:
     volumes:
       - ./backup:/deploy/backup:ro
       - backups:/backups:ro
+      # Its only writable mount: the drill's result, recorded later by the backup service (no network here).
+      - drill-reports:/drill-reports
     network_mode: none
     restart: "no"
     logging: *logging
@@ -293,5 +299,6 @@ volumes:
   pgdata:
   # Same host as the database. Bind it to a separate disk if there is one, and copy it off-site (owner's account).
   backups:
+  drill-reports:
   caddy_data:
   caddy_config:

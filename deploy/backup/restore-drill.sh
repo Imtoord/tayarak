@@ -8,12 +8,27 @@
 # DRILL_EXPECT_SQL (optional): a query that must return `t` on the restored copy, or the drill fails.
 set -eu
 
-if [ "$(id -u)" = 0 ]; then exec gosu postgres sh "$0" "$@"; fi
+if [ "$(id -u)" = 0 ]; then
+  # The result is left in /drill-reports for the backup service to record ("BackupRun", the staff /backups page).
+  if [ -d /drill-reports ]; then chown postgres:postgres /drill-reports; chmod 700 /drill-reports; fi
+  exec gosu postgres sh "$0" "$@"
+fi
+
+# report OK [DETAIL]: one status file; deploy/backup/backup.sh checks each field and inserts it. No path, no data.
+report() {
+  [ -d /drill-reports ] && [ -w /drill-reports ] || return 0
+  file="/drill-reports/$(date -u +%s)-$$-drill.status"
+  printf 'kind=RESTORE_DRILL\nok=%s\nat=%s\nname=%s\nbytes=\nseconds=%s\ndetail=%s\n' "$1" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "${base_name:-}" "$(( $(date -u +%s) - ${started:-$(date -u +%s)} ))" "${2:-}" > "$file.tmp"
+  mv "$file.tmp" "$file"
+}
+finished=false
+trap 'if [ "$finished" != true ]; then report false; fi' EXIT
 
 export PGUSER="${POSTGRES_USER:?POSTGRES_USER names the restored cluster's administrator}"
 started=$(date -u +%s)
 base=$(ls -1d /backups/base/*Z 2>/dev/null | sort | tail -n 1 || true)
 [ -n "$base" ] || { echo "restore drill: no base backup in /backups/base" >&2; exit 1; }
+base_name=$(basename "$base")
 work=/tmp/restore; data=$work/data; wal=$work/wal
 rm -rf "$work"; mkdir -p "$data" "$wal"; chmod 700 "$data"
 
@@ -44,9 +59,13 @@ for table in User Order VendorOrder AuditLog; do
 done
 printf '{"event":"restore_drill.done","base":"%s","seconds":%s,"migrations":%s%s}\n' \
   "$(basename "$base")" "$(( restored - started ))" "$migrations" "$counts"
+detail="{\"migrations\":$migrations,\"counts\":{${counts#,}}"
 
 if [ -n "${DRILL_EXPECT_SQL:-}" ]; then
   [ "$(q "$DRILL_EXPECT_SQL")" = t ] || { echo "restore drill: expectation failed" >&2; pg_ctl -D "$data" -m fast stop > /dev/null; exit 1; }
   echo '{"event":"restore_drill.expectation_met"}'
+  detail="${detail},\"expectationMet\":true"
 fi
 pg_ctl -D "$data" -m fast stop > /dev/null
+finished=true
+report true "${detail}}"
