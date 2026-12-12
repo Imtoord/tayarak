@@ -11,16 +11,20 @@
 | Rider position | Riders, only while online | `Rider.latitude/longitude/locationAt` | `RETENTION_RIDER_LOCATION_HOURS` after it was taken (only when the Rider is offline); account deletion |
 | Orders, items, destination text and point | customers, shops, Riders | `Order`, `VendorOrder`, `OrderItem` | **Kept** (accounting). After account deletion they name only a pseudonymous ID |
 | Cash movements | Riders, shops, customers | `CashLedgerEntry`, acknowledgements, reversal requests | **Kept** (accounting; append-only) |
-| Chat (customer ↔ Rider, customer ↔ shop, Rider ↔ shop). With `CHAT_STAFF_INBOX_ENABLED`, support and admins of the order's region can also read it; each view is audited without text, and the apps say so on every chat screen | order participants; staff of the region | `ChatMessage`, `ChatRead`, `ChatNotice`, `ChatBlock`, `ChatHold` | `RETENTION_CHAT_DAYS` after the order finished |
+| Chat (customer ↔ Rider, customer ↔ shop, Rider ↔ shop). With `CHAT_STAFF_INBOX_ENABLED`, support and admins of the order's region can also read it; each view is audited without text, and the apps say so on every chat screen | order participants; staff of the region | `ChatMessage`, `ChatRead`, `ChatNotice`, `ChatBlock`, `ChatHold`; for order-anything requests `AnythingChatMessage`, `AnythingChatRead`, `AnythingChatBlock`, `AnythingChatHold` and `ANYTHING_CHAT_MESSAGE` notices | `RETENTION_CHAT_DAYS` after the order or request finished |
 | Support requests | customers, Riders | `SupportTicket`, `SupportMessage` | `RETENTION_SUPPORT_DAYS` after resolution |
 | Request receipts (idempotency) | everyone | `MutationReceipt` | `RETENTION_RECEIPTS_DAYS` |
 | Phone and setup codes (hashed) | everyone | `IdentityChallenge` | `RETENTION_CHALLENGES_DAYS`; phone-only requests already go after 7 days |
 | Requests to join (name, phone, shop or vehicle, note) | people who ask to become a shop or a Rider | `JoinRequest` | `RETENTION_JOIN_REQUESTS_DAYS` after the request is closed (accepted or declined) |
 | Pictures of rejected or removed product images | shops | `ProductImage.bytes` | Deleted at the decision: the database refuses picture bytes on a rejected or removed image (`ProductImage_content`); the record (who uploaded, who decided, why) stays. With `MEDIA_STORAGE=r2`, the media worker deletes the bucket copies within a round (about 30 seconds) |
+| "Order anything" receipt photos | Riders photograph the shop's receipt; seen by the customer, the Rider and staff of the region (`private, no-store`) | `AnythingReceiptImage.bytes`, PostgreSQL only, never the public bucket | The picture is cleared `RETENTION_ANYTHING_RECEIPTS_DAYS` after the request was delivered or cancelled (owner decision D7/D19: 90 days). Disputed requests keep it. The row (who took it, when, size, SHA-256), the receipt amount, the cash ledger, the history and the audit log stay; the apps and the portal then say «صورة الفاتورة اتمسحت بعد انتهاء مدة حفظها» and the photo address answers 410 |
+| Parcel photos (pickup, handover, return, the sender's problem photos) | Riders and senders; seen by the sender, the Rider carrying the parcel and staff of the region | `ParcelPhoto.bytes`, PostgreSQL only, never the public bucket | The picture is cleared `RETENTION_PARCEL_PHOTOS_DAYS` after the parcel was delivered or cancelled (returned), never inside the 72-hour report window and never while a support request on the parcel is open. The row, the order and the ledger stay; the apps say the photo was deleted |
 | Rider photo (face) | Riders, taken by staff at onboarding or by the Rider in the app (waits for staff review; prepared on the phone without camera details or GPS) | `RiderPhoto.bytes`, PostgreSQL only, never the public bucket | Seen only by staff of the Rider's region, the Rider, and a customer while the Rider carries their order (`private, no-store`). Deleted when it is replaced, refused or removed; the record (who, when, why) stays. Deleted with the Rider profile. No time-based period yet (owner decision D7) |
 | Sessions | everyone | `AuthSession` | Deleted as they end (F5d) |
 | Request limits (hashed keys) | everyone | `AttemptCounter` | Minutes (F5c) |
 | Crash reports (no personal data) | apps | `ClientErrorReport` | `CLIENT_ERROR_RETENTION_DAYS`, default 30 |
+| Order funnel counts (no personal data): customers per region, Cairo day and step | customer app | `FunnelDailyCount` | **Kept** (anonymous totals) |
+| Order funnel "already counted today" markers: a SHA-256 hash of (that day's random salt, customer ID, region, step), and the day's salt | customers, in regions with real shop orders | `FunnelSeen`, `FunnelDaySalt` | Until the first funnel event of the next Cairo day (at most about 48 hours); the salt goes with them, so the hashes can no longer be linked to anyone |
 | Audit log (who did what, no message text) | staff and users | `AuditLog` | **Kept** (accountability) |
 | Audit log: the network prefix (IPv4 /24, IPv6 /48, never the full address) and browser or app name of each audited action | staff, shops, Riders, customers | `AuditLog.ipPrefix`, `AuditLog.userAgent` | **Kept** with the audit log |
 | Server logs (route patterns, no query strings, phones or tokens) | — | container logs | Rotated at 5 × 10 MB per service (`x-logging` in `deploy/compose.prod.yml`) |
@@ -29,7 +33,7 @@
 ## The daily purge
 
 - **Where it runs:** the `retention` service in `deploy/compose.prod.yml` runs `apps/api/scripts/retention.mjs` once a day.
-- **As whom:** the `tayarak_retention` login. `deploy/db/grants.sql` lets it delete only from the purge tables and clear only the Rider position columns. It cannot touch orders, the ledger or the audit log.
+- **As whom:** the `tayarak_retention` login. `deploy/db/grants.sql` lets it delete only from the purge tables, clear only the Rider position columns, and clear only the picture (`bytes`, with `bytesDeletedAt`) of receipt and parcel photos. It cannot read those pictures, remove their rows, or touch orders, requests, the ledger or the audit log. Database triggers refuse any other change to a private photo, from any login.
 - **What it prints:** counts only.
 - **Missing periods:** a period that is not set deletes nothing, and the run says so.
 - **Before using it:** run it once with `--dry-run`.
@@ -58,3 +62,14 @@
 - Shops and customers see only published reviews of real orders (synthetic orders never count). Rider ratings are private: the rider and staff see an average and a count.
 - When an account is deleted the comment is erased in the same transaction; the stars stay so that averages do not change.
 - `REVIEW_WINDOW_DAYS` (owner decision, no default) sets how long after delivery a customer may rate or edit. Unset keeps reviews closed.
+
+## Order funnel (F13.13)
+
+The customer app tells the service when a customer opens a shop, puts a first product of that shop in the cart, or opens checkout (METRICS.md, "Order funnel"). What is sent and kept is deliberately small:
+
+- **Sent:** the step and, for the first two, the shop's branch ID, over the signed-in session. No device ID, advertising ID, session ID, position, product or search text. Nothing is stored or queued on the phone; a send that fails (offline) is dropped. Staff accounts and signed-out visitors send nothing.
+- **Kept:** one number per region, Cairo day and step (`FunnelDailyCount`). The branch and the customer are not stored with it.
+- **Counting each customer once a day** needs a marker: a SHA-256 hash of that day's random salt, the customer ID, the region and the step (`FunnelSeen`). The salt (`FunnelDaySalt`) is created per Cairo day and deleted, with that day's markers, by the first event of the next day; after that the markers cannot be traced to anyone, because the salt is gone. The API's app login may delete only these two funnel tables among the new ones (`deploy/db/grants.sql`).
+- **Where:** only regions where real shop orders are open; sandbox browsing is not counted.
+- **Who sees it:** admins of the region and super admins, as totals on `/overview`. Small numbers in a new region are still totals of customer-days, not people; nothing links them to an account.
+- **Account deletion:** nothing to delete; the counts hold no personal data, and a deleted customer's marker of the current day expires the next day.

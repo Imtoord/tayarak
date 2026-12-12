@@ -29,33 +29,81 @@ export function csv(rows) {
 
 const count = value => { if (!Number.isSafeInteger(value) || value < 0) throw new Error('Invalid report'); return value; };
 
-/** Checks the API answer; anything unexpected is refused instead of shown. */
+const piasters = value => { if (!Number.isSafeInteger(value) || value < 0) throw new Error('Invalid report'); return value; };
+const states = ['requested', 'approved', 'received', 'refused'];
+
+/** Checks the API answer (the shop's or a region's); anything unexpected is refused instead of shown. */
 export function parseSalesReport(value) {
   if (!value || typeof value !== 'object' || value.currency !== 'EGP' || !['LIVE', 'SANDBOX'].includes(value.mode)) throw new Error('Invalid report');
   const row = r => ({ orders: count(r.orders), units: count(r.units), goodsPiasters: count(r.goodsPiasters) });
+  const returns = value.returns ?? {}, refunds = value.refunds ?? { rows: 0, refundedPiasters: 0 };
   return {
     from: String(value.from), to: String(value.to), mode: value.mode,
+    regionId: typeof value.regionId === 'string' ? value.regionId : null,
     totals: row(value.totals),
     branches: value.branches.map(b => ({ branchId: String(b.branchId), branch: String(b.branch), ...row(b) })),
     days: value.days.map(d => ({ day: String(d.day), ...row(d) })),
+    categories: (value.categories ?? []).map(c => ({ category: String(c.category ?? ''), ...row(c) })),
     products: value.products.map(p => ({ productId: p.productId === null ? null : String(p.productId), name: String(p.name), branchId: String(p.branchId), ...row(p) })),
     productsTruncated: value.productsTruncated === true,
+    returns: Object.fromEntries(states.map(k => [k, { cases: count(returns[k]?.cases ?? 0), goodsPiasters: piasters(returns[k]?.goodsPiasters ?? 0) }])),
+    refunds: { rows: count(refunds.rows), refundedPiasters: piasters(refunds.refundedPiasters) },
+    // Only in the staff report, for the whole region: the Rider's fees and the platform's commission, never goods.
+    delivery: value.delivery ? { orders: count(value.delivery.orders), deliveryFeesPiasters: piasters(value.delivery.deliveryFeesPiasters), commissionPiasters: piasters(value.delivery.commissionPiasters) } : null,
   };
 }
 
-/** The download: one file with the period, the products and the days. */
+export const noSection = 'من غير قسم';
+const returnLabels = { requested: 'مرتجعات مستنية قرار', approved: 'مرتجعات اتوافق عليها', received: 'مرتجعات رجعت للمحل', refused: 'مرتجعات اترفضت' };
+
+/** The download: one file with the period, the totals, then by category, branch, product and day; returns apart. */
 export function salesCsv(report) {
   const branchName = new Map(report.branches.map(b => [b.branchId, b.branch]));
   return csv([
     ['تقرير المبيعات', report.mode === 'SANDBOX' ? 'طلبات تجريبية' : 'طلبات حقيقية', `من ${report.from}`, `لـ ${report.to}`],
-    ['البضاعة بس، بسعر وقت الطلب، للطلبات اللي اتسلمت. من غير التوصيل والعمولة والخصومات والمرتجعات.'],
+    ['البضاعة بس، بسعر وقت الطلب، للطلبات اللي اتسلمت، حسب يوم الطلب بتوقيت القاهرة. من غير التوصيل والعمولة والخصومات والمرتجعات.'],
+    [],
+    ['القسم', 'عدد الطلبات', 'الكمية', 'القيمة (ج.م)'],
+    ...report.categories.map(c => [c.category || noSection, c.orders, c.units, pounds(c.goodsPiasters)]),
+    [],
+    ['الفرع', 'عدد الطلبات', 'الكمية', 'القيمة (ج.م)'],
+    ...report.branches.map(b => [b.branch, b.orders, b.units, pounds(b.goodsPiasters)]),
     [],
     ['المنتج', 'الفرع', 'عدد الطلبات', 'الكمية', 'القيمة (ج.م)'],
     ...report.products.map(p => [p.name, branchName.get(p.branchId) ?? '', p.orders, p.units, pounds(p.goodsPiasters)]),
+    ...(report.productsTruncated ? [['ظاهر أعلى 500 منتج بس']] : []),
     [],
     ['اليوم', 'عدد الطلبات', 'الكمية', 'القيمة (ج.م)'],
     ...report.days.map(d => [d.day, d.orders, d.units, pounds(d.goodsPiasters)]),
     [],
     ['الإجمالي', report.totals.orders, report.totals.units, pounds(report.totals.goodsPiasters)],
+    [],
+    ['المرتجعات والفلوس اللي رجعت (منفصلة، مش مخصومة من المبيعات)', 'العدد', 'القيمة (ج.م)'],
+    ...states.map(k => [returnLabels[k], report.returns[k].cases, pounds(report.returns[k].goodsPiasters)]),
+    ['فلوس رجّعها المحل للمندوب', report.refunds.rows, pounds(report.refunds.refundedPiasters)],
+    ...(report.delivery ? [[],
+      ['رسوم التوصيل والعمولة (للمنطقة كلها، مش فلوس المحلات)', 'عدد الطلبات', 'القيمة (ج.م)'],
+      ['رسوم التوصيل (للمندوب)', report.delivery.orders, pounds(report.delivery.deliveryFeesPiasters)],
+      ['عمولة طيارك من الرسوم', report.delivery.orders, pounds(report.delivery.commissionPiasters)]] : []),
   ]);
+}
+
+/** A Cairo calendar day moved by `days`. */
+function cairoDay(now, days = 0) {
+  const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo' }).format(now);
+  return new Date(Date.parse(today) + days * 86400000).toISOString().slice(0, 10);
+}
+
+/** The period buttons: today, the last 7 days, this calendar month, last month (Cairo). Custom uses the date fields. */
+export function presetRange(kind, now = new Date()) {
+  const today = cairoDay(now), [y, m] = today.split('-').map(Number);
+  const first = (year, month) => `${year}-${String(month).padStart(2, '0')}-01`;
+  if (kind === 'day') return { from: today, to: today };
+  if (kind === 'week') return { from: cairoDay(now, -6), to: today };
+  if (kind === 'month') return { from: first(y, m), to: today };
+  if (kind === 'lastMonth') {
+    const start = m === 1 ? first(y - 1, 12) : first(y, m - 1);
+    return { from: start, to: new Date(Date.parse(first(y, m)) - 86400000).toISOString().slice(0, 10) };
+  }
+  throw new RangeError('Unknown period');
 }

@@ -16,6 +16,7 @@ import { emitOrderNotice } from './order-notices';
 import { assertOwnedSandboxCheckout, checkoutBranches, checkoutChoices, checkoutFundingOptions, checkoutReviewVersion, matchCheckoutChoices, sandboxQuoteDestination, sandboxQuoteId } from './sandbox-checkout';
 import { fundingTermsVersion } from '../finance/funding-terms';
 import { assertLiveRegion } from '../cod/live-config';
+import { assertSwitchedOn } from '../management/region-services';
 import { CartGoods, claimPromotion, codeAttempts, promotionSnapshot, recordRedemption, releasePromotion } from '../promotions/promotions';
 import { promotionsApproved } from '../promotions/gate';
 import { assertNoPendingSubstitution, closeOpenSubstitutions } from './substitution-rules';
@@ -68,6 +69,7 @@ export class OrdersService {
       const cart = await this.db.cart.findUnique({ where: { customerId: user.id }, select: { regionId: true } });
       if (!cart) throw new ConflictException('Cart empty or changed; reload it');
       rules = assertLiveRegion(cart.regionId);
+      await assertSwitchedOn(this.db, cart.regionId, 'SHOP_ORDERS', 'Real orders are not open in this region');
       const open = await this.db.order.count({ where: { customerId: user.id, isSandbox: false, ride: null, status: { notIn: ['DELIVERED', 'CANCELLED'] } } });
       if (open >= rules.maxOpenOrders) throw new ConflictException('Finish your open orders first');
     } else if (process.env.NODE_ENV !== 'test' || process.env.PHASE2_TEST_CHECKOUT !== 'true' || !testDatabase) throw new ServiceUnavailableException('Live checkout remains blocked pending verified routing and operational safeguards');
@@ -96,6 +98,7 @@ export class OrdersService {
       if (!cart || cart.version !== cartVersion || !cart.items.length) throw new ConflictException('Cart empty or changed; reload it');
       if (live) {
         assertLiveRegion(cart.regionId);
+        await assertSwitchedOn(tx, cart.regionId, 'SHOP_ORDERS', 'Real orders are not open in this region');
         if ((await tx.region.findUnique({ where: { id: cart.regionId }, select: { livePausedAt: true } }))?.livePausedAt) throw new ServiceUnavailableException('New real orders are paused in this region');
       }
       const destination = funded ? await sandboxQuoteDestination(tx, user, input.quoteId as string) : live ? await liveQuoteDestination(tx, user, input.quoteId as string) : legacyDestination!;

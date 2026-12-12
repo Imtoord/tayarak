@@ -1732,46 +1732,66 @@ class _ParcelPhotosState extends State<ParcelPhotos> {
       .parcelPhoto(widget.parcelId, id)
       .then(Uint8List.fromList);
 
-  String labelOf(ParcelPhoto f) => tr('صورة الطرد {when}', {
-    'when': parcelPhotoStageLabels[f.stage] ?? f.stage,
-  });
+  String labelOf(ParcelPhoto f) => f.deleted
+      ? tr('صورة الطرد {when} اتمسحت بعد انتهاء مدة حفظها', {
+          'when': parcelPhotoStageLabels[f.stage] ?? f.stage,
+        })
+      : tr('صورة الطرد {when}', {
+          'when': parcelPhotoStageLabels[f.stage] ?? f.stage,
+        });
 
-  Future<void> show(ParcelPhoto f) => showDialog<void>(
-    context: context,
-    builder: (context) => Dialog(
-      clipBehavior: Clip.antiAlias,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Flexible(
-            child: FutureBuilder<Uint8List>(
-              future: bytesOf(f.id),
-              builder: (_, s) => s.hasData
-                  ? InteractiveViewer(
-                      child: Image.memory(s.data!, semanticLabel: labelOf(f)),
-                    )
-                  : const Padding(
-                      padding: EdgeInsets.all(40),
-                      child: Center(child: CircularProgressIndicator()),
-                    ),
+  Future<void> show(ParcelPhoto f) => f.deleted
+      ? showDialog<void>(
+          context: context,
+          builder: (context) => AlertDialog(
+            content: Text(tr('الصورة اتمسحت بعد انتهاء مدة حفظها.')),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(context),
+                child: Text(tr('رجوع')),
+              ),
+            ],
+          ),
+        )
+      : showDialog<void>(
+          context: context,
+          builder: (context) => Dialog(
+            clipBehavior: Clip.antiAlias,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Flexible(
+                  child: FutureBuilder<Uint8List>(
+                    future: bytesOf(f.id),
+                    builder: (_, s) => s.hasData
+                        ? InteractiveViewer(
+                            child: Image.memory(
+                              s.data!,
+                              semanticLabel: labelOf(f),
+                            ),
+                          )
+                        : const Padding(
+                            padding: EdgeInsets.all(40),
+                            child: Center(child: CircularProgressIndicator()),
+                          ),
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: Text(
+                    '${labelOf(f)} • ${cairoMoment(f.uploadedAt)}',
+                    textAlign: TextAlign.center,
+                  ),
+                ),
+                TextButton(
+                  onPressed: () => Navigator.pop(context),
+                  child: Text(tr('رجوع')),
+                ),
+              ],
             ),
           ),
-          Padding(
-            padding: const EdgeInsets.all(12),
-            child: Text(
-              '${labelOf(f)} • ${cairoMoment(f.uploadedAt)}',
-              textAlign: TextAlign.center,
-            ),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: Text(tr('رجوع')),
-          ),
-        ],
-      ),
-    ),
-  );
+        );
 
   Widget thumb(ParcelPhoto f) => Semantics(
     button: true,
@@ -1790,22 +1810,28 @@ class _ParcelPhotosState extends State<ParcelPhotos> {
                 width: 88,
                 height: 88,
                 color: const Color(0xFFF0ECF1),
-                child: FutureBuilder<Uint8List>(
-                  future: bytesOf(f.id),
-                  builder: (_, s) => s.hasData
-                      ? Image.memory(s.data!, fit: BoxFit.cover)
-                      : Icon(
-                          s.hasError
-                              ? Icons.broken_image_outlined
-                              : Icons.photo_outlined,
-                          color: tayarakMuted,
-                        ),
-                ),
+                child: f.deleted
+                    ? const Icon(Icons.hide_image_outlined, color: tayarakMuted)
+                    : FutureBuilder<Uint8List>(
+                        future: bytesOf(f.id),
+                        builder: (_, s) => s.hasData
+                            ? Image.memory(s.data!, fit: BoxFit.cover)
+                            : Icon(
+                                s.hasError
+                                    ? Icons.broken_image_outlined
+                                    : Icons.photo_outlined,
+                                color: tayarakMuted,
+                              ),
+                      ),
               ),
             ),
             const SizedBox(height: 4),
             Text(
-              parcelPhotoStageLabels[f.stage] ?? f.stage,
+              f.deleted
+                  ? tr('{when} • اتمسحت', {
+                      'when': parcelPhotoStageLabels[f.stage] ?? f.stage,
+                    })
+                  : parcelPhotoStageLabels[f.stage] ?? f.stage,
               style: const TextStyle(fontSize: 12, color: tayarakMuted),
               textAlign: TextAlign.center,
             ),

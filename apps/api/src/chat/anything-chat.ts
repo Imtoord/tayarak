@@ -1,0 +1,261 @@
+import { BadRequestException, Body, ConflictException, Controller, Get, Header, HttpException, Injectable, NotFoundException, Param, Post, Query, Req, ServiceUnavailableException } from '@nestjs/common';
+import { AnythingOrderStatus, Prisma } from '@prisma/client';
+import { PrismaService } from '../database/prisma.service';
+import { AuthRequest, Principal } from '../identity/identity';
+import { boolean, integer, object, text } from '../validation';
+import { requestOrigin } from '../request-context';
+import { assertAnythingRegion } from '../anything/anything-config';
+import { switchedOff } from '../management/region-services';
+import { cairo, liveChatEnabled, preview, rowSelect, shown, staffChatEnabled, staffRoles } from './chat-common';
+
+/**
+ * Customer ↔ Rider conversation on an order-anything request (docs/production/CHAT.md). A request is an AnythingOrder,
+ * not an Order, so it has its own tables, with the order chat's rules for its customer ↔ Rider channel:
+ *
+ * - Only real requests exist, so it is on only with LIVE_CHAT_ENABLED=true and while the request's region is open for
+ *   order anything (ANYTHING_ORDERS_REGIONS). Otherwise every call answers 503.
+ * - The customer and the Rider holding the request now. It opens when a Rider accepts (or staff assign one) and closes
+ *   for writing when the request is delivered, cancelled or disputed, or on a block, a paused report or a staff hold.
+ *   It stays readable for 24 hours after the request's last change, then it is gone for the parties.
+ * - The same text limits, rate limits, idempotency, read markers, reports and audit as order chat. A new message is
+ *   a notice (AnythingOrderNotice ANYTHING_CHAT_MESSAGE) that the push worker sends without the text.
+ */
+export const anythingChannel = 'anything';
+const finished: AnythingOrderStatus[] = ['DELIVERED', 'CANCELLED', 'DISPUTED'];
+const day = () => new Date(Date.now() - 24 * 3600000);
+type Tx = Prisma.TransactionClient;
+type Request = { id: string; customerId: string; riderId: string | null; status: AnythingOrderStatus; regionId: string; updatedAt: Date };
+const requestSelect = { id: true, customerId: true, riderId: true, status: true, regionId: true, updatedAt: true, rider: { select: { userId: true, status: true } } } as const;
+const within = (o: { status: AnythingOrderStatus; updatedAt: Date }) => !finished.includes(o.status) || o.updatedAt.getTime() >= day().getTime();
+const regionOpen = (regionId: string) => { try { assertAnythingRegion(regionId); return true; } catch { return false; } };
+const recentRequests = (): Prisma.AnythingOrderWhereInput => ({ riderId: { not: null }, OR: [{ status: { notIn: finished } }, { updatedAt: { gt: day() } }] });
+
+/** Whether the parties may open the conversation now (for the request views; the chat calls check again). */
+export function anythingChatOpen(o: Request) {
+  return liveChatEnabled() && !!o.riderId && within(o) && regionOpen(o.regionId);
+}
+
+@Injectable()
+export class AnythingChatService {
+  constructor(private readonly db: PrismaService) {}
+  private gate() {
+    if (!liveChatEnabled()) throw new ServiceUnavailableException('Chat is not enabled');
+  }
+  /** The customer or the Rider holding the request now, checked on every call. NotFound for anybody else. */
+  private async access(tx: Tx, actor: Principal, id: string) {
+    this.gate(); text(id, 'id', 64);
+    const current = await tx.user.findFirst({ where: { id: actor.id, isActive: true, role: actor.role }, select: { id: true } });
+    const o = await tx.anythingOrder.findUnique({ where: { id }, select: requestSelect });
+    if (!current || !o) throw new NotFoundException();
+    assertAnythingRegion(o.regionId);
+    // Staff may switch chat off for the region from the portal (REGION_ROLLOUT.md).
+    if (await switchedOff(tx, o.regionId, 'CHAT')) throw new ServiceUnavailableException('Chat is not enabled');
+    if (!o.riderId || !within(o)) throw new NotFoundException();
+    const customer = actor.role === 'CUSTOMER' && o.customerId === actor.id;
+    const rider = actor.role === 'RIDER' && o.rider?.userId === actor.id && o.rider.status === 'ACTIVE';
+    if (!customer && !rider) throw new NotFoundException();
+    return { o, state: await this.state(tx, o) };
+  }
+  private async state(tx: Tx, o: { id: string; status: AnythingOrderStatus }) {
+    const blocked = !!await tx.anythingChatBlock.findFirst({ where: { anythingOrderId: o.id, blocked: true } });
+    const moderated = !!await tx.anythingChatReport.findFirst({ where: { anythingOrderId: o.id, status: 'PAUSED' } });
+    const held = !!await tx.anythingChatHold.findUnique({ where: { anythingOrderId: o.id } });
+    return { closed: blocked || moderated || held || finished.includes(o.status), blocked, moderated, held, isSandbox: false, kind: 'ANYTHING' as const };
+  }
+  /** The customer and the Rider holding it (if still active): who receives a notice of a new message. */
+  private async recipients(tx: Tx, id: string) {
+    const o = await tx.anythingOrder.findUniqueOrThrow({ where: { id }, select: requestSelect });
+    return [o.customerId, ...(o.rider?.status === 'ACTIVE' ? [o.rider.userId] : [])];
+  }
+  private lock(tx: Tx, id: string) {
+    return tx.$queryRaw`SELECT id FROM "AnythingOrder" WHERE id = ${id} FOR UPDATE`;
+  }
+  private async notify(tx: Tx, id: string, messageId: string, recipients: string[]) {
+    if (recipients.length) await tx.anythingOrderNotice.createMany({ data: recipients.map(recipientId => ({ anythingOrderId: id, recipientId, kind: 'ANYTHING_CHAT_MESSAGE', messageId: `chat:${messageId}` })), skipDuplicates: true });
+  }
+  private async unread(tx: Tx, actorId: string, id: string) {
+    const own = await tx.anythingChatRead.findUnique({ where: { anythingOrderId_actorId: { anythingOrderId: id, actorId } } });
+    return tx.anythingChatMessage.count({ where: { anythingOrderId: id, senderId: { not: actorId }, sequence: { gt: own?.lastSequence ?? 0 } } });
+  }
+  /** One rate limit across order chat and request chat: 20 messages a minute per person. */
+  private async rate(tx: Tx, actorId: string) {
+    const since = new Date(Date.now() - 60000);
+    const recent = await tx.chatMessage.count({ where: { senderId: actorId, createdAt: { gt: since } } }) + await tx.anythingChatMessage.count({ where: { senderId: actorId, createdAt: { gt: since } } });
+    if (recent >= 20) throw new HttpException('Message rate exceeded', 429);
+  }
+  private message(body: unknown, key: unknown) {
+    const input = object(body, ['text']);
+    const message = text(input.text, 'text', 1000);
+    if (/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f‪-‮⁦-⁩]/u.test(message)) throw new BadRequestException('Unsupported control characters');
+    if (typeof key !== 'string' || !/^[A-Za-z0-9_-]{8,128}$/.test(key)) throw new BadRequestException('Invalid Idempotency-Key');
+    return { message, key };
+  }
+
+  async history(actor: Principal, id: string, before?: string) {
+    const cursor = before === undefined ? undefined : integer(Number(before), 'before', 1);
+    return this.db.$transaction(async tx => {
+      const { state } = await this.access(tx, actor, id);
+      const rows = await tx.anythingChatMessage.findMany({ where: { anythingOrderId: id, ...(cursor ? { sequence: { lt: cursor } } : {}) }, orderBy: { sequence: 'desc' }, take: 21, select: rowSelect });
+      const page = rows.slice(0, 20);
+      const peer = await tx.anythingChatRead.aggregate({ where: { anythingOrderId: id, actorId: { not: actor.id } }, _max: { lastSequence: true } });
+      // Reading history does not claim delivery/read until the client acknowledges it.
+      return { ...state, items: page.reverse().map(row => shown(row, actor.id)), unreadCount: await this.unread(tx, actor.id, id), peerReadSequence: peer._max.lastSequence ?? 0, nextBefore: rows.length > 20 ? page[0].sequence : null, retentionHours: null, staffCanRead: staffChatEnabled() };
+    }, { isolationLevel: 'Serializable' });
+  }
+  async send(actor: Principal, id: string, rawKey: unknown, body: unknown) {
+    const { message, key } = this.message(body, rawKey);
+    return this.db.$transaction(async tx => {
+      await tx.$queryRaw`SELECT 1 AS locked FROM pg_advisory_xact_lock(hashtext(${actor.id}))`;
+      await this.lock(tx, id);
+      const { state } = await this.access(tx, actor, id);
+      const existing = await tx.anythingChatMessage.findUnique({ where: { senderId_clientKey: { senderId: actor.id, clientKey: key } } });
+      if (existing) {
+        if (existing.anythingOrderId !== id || existing.body !== message) throw new ConflictException('Key reused');
+        return { id: existing.id, sequence: existing.sequence, createdAt: existing.createdAt, isSandbox: false };
+      }
+      if (state.closed) throw new ConflictException('Conversation closed');
+      await this.rate(tx, actor.id);
+      const created = await tx.anythingChatMessage.create({ data: { anythingOrderId: id, senderId: actor.id, senderRole: actor.role, clientKey: key, body: message }, select: { id: true, sequence: true, createdAt: true } });
+      await this.notify(tx, id, created.id, (await this.recipients(tx, id)).filter(r => r !== actor.id));
+      await tx.auditLog.create({ data: { ...requestOrigin(), actorId: actor.id, action: 'CHAT_SENT', entityKind: 'AnythingOrder', entityId: id } });
+      return { ...created, isSandbox: false };
+    });
+  }
+  async read(actor: Principal, id: string, body: unknown) {
+    const input = object(body, ['sequence']); const sequence = integer(input.sequence, 'sequence', 1);
+    return this.db.$transaction(async tx => {
+      await this.lock(tx, id);
+      await this.access(tx, actor, id);
+      if (!await tx.anythingChatMessage.findFirst({ where: { anythingOrderId: id, sequence } })) throw new NotFoundException();
+      const where = { anythingOrderId_actorId: { anythingOrderId: id, actorId: actor.id } };
+      const current = await tx.anythingChatRead.findUnique({ where });
+      await tx.anythingChatRead.upsert({ where, create: { anythingOrderId: id, actorId: actor.id, lastSequence: sequence }, update: { lastSequence: Math.max(sequence, current?.lastSequence ?? 0) } });
+      return { acknowledged: true };
+    });
+  }
+  async block(actor: Principal, id: string, body: unknown) {
+    const input = object(body, ['blocked']); const blocked = boolean(input.blocked, 'blocked');
+    return this.db.$transaction(async tx => {
+      await this.lock(tx, id);
+      await this.access(tx, actor, id);
+      await tx.anythingChatBlock.upsert({ where: { anythingOrderId_actorId: { anythingOrderId: id, actorId: actor.id } }, create: { anythingOrderId: id, actorId: actor.id, blocked }, update: { blocked } });
+      await tx.auditLog.create({ data: { ...requestOrigin(), actorId: actor.id, action: blocked ? 'CHAT_BLOCKED' : 'CHAT_UNBLOCKED', entityKind: 'AnythingOrder', entityId: id } });
+      return { blocked };
+    });
+  }
+  async report(actor: Principal, id: string, body: unknown) {
+    const input = object(body, ['messageId', 'reason']); const messageId = text(input.messageId, 'messageId', 64), reason = text(input.reason, 'reason', 500);
+    return this.db.$transaction(async tx => {
+      await tx.$queryRaw`SELECT 1 AS locked FROM pg_advisory_xact_lock(hashtext(${actor.id}))`;
+      await this.lock(tx, id);
+      await this.access(tx, actor, id);
+      if (!await tx.anythingChatMessage.findFirst({ where: { id: messageId, anythingOrderId: id, senderId: { not: actor.id } } })) throw new NotFoundException();
+      const prior = await tx.anythingChatReport.findUnique({ where: { reporterId_messageId: { reporterId: actor.id, messageId } } });
+      if (prior) return { id: prior.id, status: prior.status, version: prior.version };
+      const hour = new Date(Date.now() - 3600000);
+      // One limit across order chat and request chat: 10 reports an hour per person.
+      if (await tx.chatReport.count({ where: { reporterId: actor.id, createdAt: { gt: hour } } }) + await tx.anythingChatReport.count({ where: { reporterId: actor.id, createdAt: { gt: hour } } }) >= 10) throw new HttpException('Report rate exceeded', 429);
+      const report = await tx.anythingChatReport.create({ data: { anythingOrderId: id, messageId, reporterId: actor.id, reason }, select: { id: true, status: true, version: true } });
+      await tx.auditLog.create({ data: { ...requestOrigin(), actorId: actor.id, action: 'CHAT_REPORTED', entityKind: 'AnythingChatReport', entityId: report.id } });
+      return report;
+    });
+  }
+
+  /** This person's request conversations for "My chats" (ChatService.mine merges them with order conversations). */
+  async mine(tx: Tx, actor: Principal, orderId?: string) {
+    if (!liveChatEnabled() || !['CUSTOMER', 'RIDER'].includes(actor.role)) return [];
+    let where: Prisma.AnythingOrderWhereInput;
+    if (actor.role === 'CUSTOMER') where = { customerId: actor.id };
+    else {
+      const rider = await tx.rider.findUnique({ where: { userId: actor.id }, select: { id: true } });
+      if (!rider) return [];
+      where = { riderId: rider.id };
+    }
+    const rows = await tx.anythingOrder.findMany({ where: { ...where, ...(orderId ? { id: orderId } : {}), ...recentRequests() }, orderBy: { createdAt: 'desc' }, take: 20, select: { id: true } });
+    const items = [];
+    for (const row of rows) {
+      let state;
+      try { ({ state } = await this.access(tx, actor, row.id)); } catch (e) { if (e instanceof NotFoundException || e instanceof ServiceUnavailableException) continue; throw e; }
+      const last = await tx.anythingChatMessage.findFirst({ where: { anythingOrderId: row.id }, orderBy: { sequence: 'desc' }, select: rowSelect });
+      items.push({ orderId: row.id, channel: anythingChannel, kind: state.kind, shopName: null, closed: state.closed, isSandbox: false, unread: await this.unread(tx, actor.id, row.id), last: last ? { ...shown(last, actor.id), body: preview(last.body) } : null });
+    }
+    return items;
+  }
+
+  // ---- Staff inbox (ChatService checks the inbox flag and the staff member first) -----------------------------------
+
+  /** The request exists, this staff member may see it (region, window, gates), and it has a conversation. */
+  async staffConversation(tx: Tx, actor: Principal, id: string) {
+    text(id, 'orderId', 64);
+    const o = await tx.anythingOrder.findFirst({ where: { id, ...(actor.role === 'SUPER_ADMIN' ? {} : { region: { members: { some: { userId: actor.id } } } }) }, select: requestSelect });
+    if (!o || !liveChatEnabled() || !regionOpen(o.regionId) || !within(o)) throw new NotFoundException();
+    // A conversation without messages yet is still valid while a Rider holds the request.
+    if (!o.riderId && !await tx.anythingChatMessage.findFirst({ where: { anythingOrderId: id }, select: { id: true } })) throw new NotFoundException();
+    return { o, state: await this.state(tx, o) };
+  }
+  async staffList(tx: Tx, query: { regionId?: string; state?: string; q?: string; before?: number }) {
+    const { regionId, state, q, before } = query;
+    const where: Prisma.AnythingChatMessageWhereInput = { anythingOrder: { ...(regionId ? { regionId } : {}), ...(q ? { id: { endsWith: q.toLowerCase() } } : {}), ...(liveChatEnabled() ? { OR: [{ status: { notIn: finished } }, { updatedAt: { gt: day() } }] } : { id: '' }) } };
+    const groups = await tx.anythingChatMessage.groupBy({ by: ['anythingOrderId'], where, _max: { sequence: true }, _count: { _all: true }, ...(before ? { having: { sequence: { _max: { lt: before } } } } : {}), orderBy: { _max: { sequence: 'desc' } }, take: 21 });
+    const items = [];
+    for (const group of groups.slice(0, 20)) {
+      const o = await tx.anythingOrder.findUniqueOrThrow({ where: { id: group.anythingOrderId }, select: { id: true, status: true, regionId: true, region: { select: { name: true } } } });
+      if (!regionOpen(o.regionId)) continue;
+      const st = await this.state(tx, o);
+      const last = await tx.anythingChatMessage.findFirstOrThrow({ where: { anythingOrderId: o.id }, orderBy: { sequence: 'desc' }, select: rowSelect });
+      const reports = await tx.anythingChatReport.count({ where: { anythingOrderId: o.id, status: 'OPEN' } });
+      const item = { orderId: o.id, channel: anythingChannel, kind: st.kind, orderStatus: o.status, regionName: o.region.name, isSandbox: false, closed: st.closed, held: st.held, blocked: st.blocked, openReports: reports, messages: group._count._all, last: { senderRole: last.senderRole, fromStaff: staffRoles.includes(last.senderRole), body: preview(last.body), sequence: last.sequence, createdAt: last.createdAt, createdAtCairo: cairo.format(last.createdAt) } };
+      if (state === 'open' && item.closed || state === 'closed' && !item.closed || state === 'held' && !item.held || state === 'reported' && !item.openReports || state === 'unanswered' && item.last.fromStaff) continue;
+      items.push(item);
+    }
+    return { items, nextBefore: groups.length > 20 ? groups[19]._max.sequence : null };
+  }
+  async staffHistory(tx: Tx, actor: Principal, id: string, cursor?: number) {
+    const { o, state } = await this.staffConversation(tx, actor, id);
+    const rows = await tx.anythingChatMessage.findMany({ where: { anythingOrderId: id, ...(cursor ? { sequence: { lt: cursor } } : {}) }, orderBy: { sequence: 'desc' }, take: 51, select: rowSelect });
+    const page = rows.slice(0, 50);
+    const request = await tx.anythingOrder.findUniqueOrThrow({ where: { id }, select: { createdAt: true, customer: { select: { displayName: true } }, rider: { select: { user: { select: { displayName: true } } } }, region: { select: { name: true } } } });
+    const parties = [{ role: 'CUSTOMER', name: request.customer.displayName }, ...(request.rider ? [{ role: 'RIDER', name: request.rider.user.displayName }] : [])];
+    const hold = await tx.anythingChatHold.findUnique({ where: { anythingOrderId: id }, select: { reason: true, createdAt: true } });
+    const reports = await tx.anythingChatReport.findMany({ where: { anythingOrderId: id }, orderBy: { createdAt: 'desc' }, take: 20, select: { id: true, messageId: true, status: true, reason: true, version: true, createdAt: true } });
+    // One audit row per person and conversation each hour, without message text.
+    if (!cursor && !await tx.auditLog.findFirst({ where: { actorId: actor.id, action: 'CHAT_STAFF_VIEWED', entityKind: 'AnythingOrder', entityId: id, createdAt: { gt: new Date(Date.now() - 3600000) } }, select: { id: true } })) {
+      await tx.auditLog.create({ data: { ...requestOrigin(), actorId: actor.id, action: 'CHAT_STAFF_VIEWED', entityKind: 'AnythingOrder', entityId: id, detailJson: { channel: anythingChannel } } });
+    }
+    return { ...state, orderId: id, channel: anythingChannel, orderStatus: o.status, regionName: request.region.name, orderCreatedAt: request.createdAt, parties, hold, reports, items: page.reverse().map(row => ({ ...shown(row, actor.id), mine: false })), nextBefore: rows.length > 50 ? page[0].sequence : null };
+  }
+  async staffHold(tx: Tx, actor: Principal, id: string, held: boolean, reason: string) {
+    await this.lock(tx, id);
+    await this.staffConversation(tx, actor, id);
+    if (held) await tx.anythingChatHold.upsert({ where: { anythingOrderId: id }, create: { anythingOrderId: id, heldById: actor.id, reason }, update: {} });
+    else await tx.anythingChatHold.deleteMany({ where: { anythingOrderId: id } });
+    await tx.auditLog.create({ data: { ...requestOrigin(), actorId: actor.id, action: held ? 'CHAT_HELD' : 'CHAT_RELEASED', entityKind: 'AnythingOrder', entityId: id, detailJson: { channel: anythingChannel, reason } } });
+    return { held };
+  }
+  /** A message from support: both sides see it as "Tayarak support". Allowed while held, not after the request finished. */
+  async staffSend(tx: Tx, actor: Principal, id: string, key: string, message: string) {
+    await this.lock(tx, id);
+    const { o } = await this.staffConversation(tx, actor, id);
+    const existing = await tx.anythingChatMessage.findUnique({ where: { senderId_clientKey: { senderId: actor.id, clientKey: key } } });
+    if (existing) {
+      if (existing.anythingOrderId !== id || existing.body !== message) throw new ConflictException('Key reused');
+      return { id: existing.id, sequence: existing.sequence, createdAt: existing.createdAt };
+    }
+    if (finished.includes(o.status)) throw new ConflictException('Conversation closed');
+    await this.rate(tx, actor.id);
+    const created = await tx.anythingChatMessage.create({ data: { anythingOrderId: id, senderId: actor.id, senderRole: actor.role, clientKey: key, body: message }, select: { id: true, sequence: true, createdAt: true } });
+    await this.notify(tx, id, created.id, await this.recipients(tx, id));
+    await tx.auditLog.create({ data: { ...requestOrigin(), actorId: actor.id, action: 'CHAT_STAFF_SENT', entityKind: 'AnythingOrder', entityId: id, detailJson: { channel: anythingChannel } } });
+    return { ...created, isSandbox: false };
+  }
+}
+
+@Controller('api/anything/orders/:id/chat')
+export class AnythingChatController {
+  constructor(private readonly chat: AnythingChatService) {}
+  @Get() @Header('Cache-Control', 'no-store') history(@Req() r: AuthRequest, @Param('id') id: string, @Query('before') before?: string) { return this.chat.history(r.principal, id, before); }
+  @Post() @Header('Cache-Control', 'no-store') send(@Req() r: AuthRequest, @Param('id') id: string, @Body() body: unknown) { return this.chat.send(r.principal, id, r.headers['idempotency-key'], body); }
+  @Post('read') @Header('Cache-Control', 'no-store') read(@Req() r: AuthRequest, @Param('id') id: string, @Body() body: unknown) { return this.chat.read(r.principal, id, body); }
+  @Post('block') @Header('Cache-Control', 'no-store') block(@Req() r: AuthRequest, @Param('id') id: string, @Body() body: unknown) { return this.chat.block(r.principal, id, body); }
+  @Post('reports') @Header('Cache-Control', 'no-store') report(@Req() r: AuthRequest, @Param('id') id: string, @Body() body: unknown) { return this.chat.report(r.principal, id, body); }
+}

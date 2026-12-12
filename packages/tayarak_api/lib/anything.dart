@@ -11,6 +11,10 @@ int? _maybeMoney(dynamic v) => v == null ? null : _money(v);
 double? _maybePoint(dynamic v) => v is num ? v.toDouble() : null;
 DateTime? _maybeAt(dynamic v) => v is String ? DateTime.tryParse(v) : null;
 
+/// The channel name the chat screens use for a request's customer ↔ Rider
+/// conversation (`/api/anything/orders/:id/chat`).
+const anythingChatChannel = 'anything';
+
 /// What the customer reads for each step.
 Map<String, String> get anythingStatusLabels => {
   'QUOTED': tr('لسه متأكدش'),
@@ -94,6 +98,7 @@ class AnythingOrder {
       requestedNote = v['requestedNote'] as String?,
       receiptPiasters = _maybeMoney(v['receiptPiasters']),
       hasReceiptImage = v['hasReceiptImage'] == true,
+      receiptImageDeletedAt = _maybeAt(v['receiptImageDeletedAt']),
       quoteExpiresAt = _maybeAt(v['quoteExpiresAt']),
       createdAt = _maybeAt(v['createdAt']),
       cancelReason = v['cancelReason'] as String?,
@@ -110,7 +115,8 @@ class AnythingOrder {
       canCancel = v['canCancel'] == true,
       needsSupportToCancel = v['needsSupportToCancel'] == true,
       canAnswerBudget = v['canAnswerBudget'] == true,
-      canAnswerReceipt = v['canAnswerReceipt'] == true;
+      canAnswerReceipt = v['canAnswerReceipt'] == true,
+      canChat = v['canChat'] == true;
   final String id, code, status, destination, vehicle;
   final int version, routeMeters, feePiasters, maxGoodsPiasters;
   final List<AnythingLine> lines;
@@ -122,9 +128,16 @@ class AnythingOrder {
   final bool hasReceiptImage;
   final DateTime? quoteExpiresAt, createdAt;
 
+  /// When the receipt photo was deleted because its keeping period ended. The amount stays.
+  final DateTime? receiptImageDeletedAt;
+
   /// Customer actions the service allows now.
   final bool canCancel, needsSupportToCancel, canAnswerBudget;
   final bool canAnswerReceipt;
+
+  /// The customer ↔ Rider conversation is open to read now (an older
+  /// service never sends it).
+  final bool canChat;
   bool get storePinned => storeLat != null && storeLng != null;
   int get maxToPayPiasters => maxGoodsPiasters + feePiasters;
   int? get toPayPiasters =>

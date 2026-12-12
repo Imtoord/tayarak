@@ -41,8 +41,10 @@ import { MapTilesModule } from './maps/map-tiles';
 import { RidesModule } from './rides/rides.module';
 import { ParcelModule } from './parcels/parcels';
 import { MediaModule } from './media/media';
+import { RegionRolloutModule } from './management/region-services';
+import { FunnelModule } from './management/funnel';
 
-@Module({ imports: [MediaModule, RidesModule, ParcelModule, MapTilesModule, SalesReportModule, RiderPerformanceModule, ReviewModule, ClientErrorModule, LiveCodModule, AnythingOrdersModule, LiveReturnModule, LiveReportModule, DeviceModule, CatalogImportModule, ServiceHealthModule, GlobalSearchModule, JoinRequestModule, TariffPreviewModule, RiderMapModule, PromotionsModule, ReferralsModule, SettlementModule, RecoveryModule, DeliveryTargetsModule, DeliveryCompletionModule, DeliveryStatementModule, PickupAcknowledgementModule, RiderCustodyHistoryModule, CustodyDeclarationModule, PickupReadModule, DatabaseModule, IdentityModule, AccountAdministrationModule, ManagementModule, CommerceModule, ChatModule, SupportModule, FinanceReadModule, FundingProposalModule, FundingClaimsModule, FundingInstructionsModule], controllers: [HealthController] })
+@Module({ imports: [RegionRolloutModule, FunnelModule, MediaModule, RidesModule, ParcelModule, MapTilesModule, SalesReportModule, RiderPerformanceModule, ReviewModule, ClientErrorModule, LiveCodModule, AnythingOrdersModule, LiveReturnModule, LiveReportModule, DeviceModule, CatalogImportModule, ServiceHealthModule, GlobalSearchModule, JoinRequestModule, TariffPreviewModule, RiderMapModule, PromotionsModule, ReferralsModule, SettlementModule, RecoveryModule, DeliveryTargetsModule, DeliveryCompletionModule, DeliveryStatementModule, PickupAcknowledgementModule, RiderCustodyHistoryModule, CustodyDeclarationModule, PickupReadModule, DatabaseModule, IdentityModule, AccountAdministrationModule, ManagementModule, CommerceModule, ChatModule, SupportModule, FinanceReadModule, FundingProposalModule, FundingClaimsModule, FundingInstructionsModule], controllers: [HealthController] })
 export class AppModule implements NestModule {
   configure(consumer: MiddlewareConsumer): void {
     consumer.apply((request: { originalUrl: string }, response: { setHeader(name: string, value: string): void; status(code: number): { json(body: unknown): void } }, next: () => void) => {

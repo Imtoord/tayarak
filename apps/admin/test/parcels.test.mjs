@@ -62,4 +62,7 @@ test('parcel photos are listed with when they were taken; a row without them has
   assert.deepEqual(parseParcel(row()).photos, []);
   const p = parseParcel(row({ photos: [{ id: 'a', stage: 'HANDOVER', uploadedAt: '2026-12-10T12:00:00.000Z' }, { id: 'b', stage: 'CLAIM', uploadedAt: '2026-12-10T13:00:00.000Z' }] }));
   assert.deepEqual(p.photos.map(f => [f.id, parcelPhotoStages[f.stage]]), [['a', 'وقت التسليم'], ['b', 'صورة الراسل للمشكلة']]);
+  assert.deepEqual(p.photos.map(f => f.deletedAt), [null, null]);
+  const gone = parseParcel(row({ photos: [{ id: 'a', stage: 'PICKUP', uploadedAt: '2026-09-01T12:00:00.000Z', deletedAt: '2026-12-01T03:00:00.000Z' }] }));
+  assert.equal(gone.photos[0].deletedAt, '2026-12-01T03:00:00.000Z', 'a photo cleared by the retention job is listed as deleted, not loaded');
 });

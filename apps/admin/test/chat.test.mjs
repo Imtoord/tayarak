@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { author, closedReason, conversationState, orderCode, parseHistory, parseInbox, side, splitCairo, staffPath, unreadByShopOrder } from '../src/app/chat.mjs';
+import { author, closedReason, conversationState, orderCode, orderStates, parseHistory, parseInbox, side, splitCairo, staffPath, unreadByShopOrder } from '../src/app/chat.mjs';
 
 const at = '2026-12-10T10:00:00.000Z';
 const msg = (change = {}) => ({ id: 'm1', sequence: 1, body: 'أهلاً', senderRole: 'CUSTOMER', mine: false, fromStaff: false, createdAt: at, createdAtCairo: '10/12/2026، 12:00 م', ...change });
@@ -19,15 +19,17 @@ test('reads a conversation page strictly and fills safe defaults', () => {
 
 test('reads the staff inbox and names each conversation kind from its channel', () => {
   const row = (channel, change = {}) => ({ orderId: 'cxyzabc123456', channel, orderStatus: 'CONFIRMED', regionName: 'ديروط', isSandbox: false, closed: false, held: false, blocked: false, openReports: 0, messages: 3, last: { senderRole: 'RIDER', fromStaff: false, body: 'وصلت', createdAt: at, createdAtCairo: '10/12/2026، 12:00 م' }, ...change });
-  const page = parseInbox({ items: [row('rider'), row('vo1'), row('rs-vo1')], nextBefore: 42 });
-  assert.deepEqual(page.items.map(r => r.kind), ['CUSTOMER_RIDER', 'CUSTOMER_SHOP', 'RIDER_SHOP']);
+  const page = parseInbox({ items: [row('rider'), row('vo1'), row('rs-vo1'), row('anything', { orderStatus: 'PURCHASED' })], nextBefore: 42 });
+  assert.deepEqual(page.items.map(r => r.kind), ['CUSTOMER_RIDER', 'CUSTOMER_SHOP', 'RIDER_SHOP', 'ANYTHING'], 'an order-anything request has its own kind');
+  assert.equal(orderStates[page.items[3].orderStatus], 'اتشرى وفي الطريق');
+  assert.equal(staffPath('cxyzabc123456', 'anything'), 'staff/chats/cxyzabc123456/anything');
   assert.equal(page.nextBefore, 42);
   assert.throws(() => parseInbox({ items: [row('rider', { openReports: 'x' })] }), TypeError);
   assert.throws(() => parseInbox({ items: [row('rider', { last: null })] }), TypeError);
 });
 
 test('counts the shop unread messages by shop order and by who wrote', () => {
-  const counts = unreadByShopOrder({ items: [{ channel: 'vo1', unread: 2 }, { channel: 'rs-vo1', unread: 1 }, { channel: 'rs-vo2', unread: 4 }, { channel: 'rider', unread: 9 }, { channel: 'vo3', unread: 'x' }] });
+  const counts = unreadByShopOrder({ items: [{ channel: 'vo1', unread: 2 }, { channel: 'rs-vo1', unread: 1 }, { channel: 'rs-vo2', unread: 4 }, { channel: 'rider', unread: 9 }, { channel: 'anything', unread: 5 }, { channel: 'vo3', unread: 'x' }] });
   assert.deepEqual(counts, { vo1: { customer: 2, rider: 1 }, vo2: { customer: 0, rider: 4 } });
   assert.deepEqual(unreadByShopOrder(null), {});
 });

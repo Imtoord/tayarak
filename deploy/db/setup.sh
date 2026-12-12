@@ -24,9 +24,11 @@ SET log_statement = 'none';
 \getenv retention_password RETENTION_DB_PASSWORD
 ALTER ROLE tayarak_migrator PASSWORD :'migrator_password';
 ALTER ROLE tayarak_app PASSWORD :'app_password';
--- The backup service (deploy/backup/backup.sh): physical replication only. It may not connect to the database itself.
+-- The backup service (deploy/backup/backup.sh): physical replication, plus a connection to this database whose only
+-- right is INSERT into "BackupRun" (its results, for the staff page; deploy/db/grants.sql). It reads nothing.
 SELECT 'CREATE ROLE tayarak_backup' WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'tayarak_backup') \gexec
 ALTER ROLE tayarak_backup LOGIN REPLICATION NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS NOINHERIT PASSWORD :'backup_password';
+SELECT format('GRANT CONNECT ON DATABASE %I TO tayarak_backup', current_database()) \gexec
 -- Scheduled purges (roadmap F8): its rights are in grants.sql.
 ALTER ROLE tayarak_retention PASSWORD :'retention_password';
 SQL

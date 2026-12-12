@@ -6,6 +6,8 @@ import { ApiError, egp, WebSession } from '../../web-session.mjs';
 import { usePortalTask } from '../../portal-task';
 import { Badge, Empty, PageHead } from '../../ui';
 import { ledgerCsv, ledgerKinds, type Ledger } from '../../live-ledger.mjs';
+import { parseRiderStatement, riderStatementCsv, riderStatementHtml, statementLines } from '../../rider-statement.mjs';
+import { saveFile } from '../../sales-view';
 
 /**
  * Real cash-on-delivery commission (roadmap F3h, F3i). Every row is in the append-only cash ledger. A payment one staff
@@ -56,6 +58,7 @@ function LiveFinance({ session, expired, regionId }: { session: WebSession; expi
   useEffect(() => { void run(load); }, [run, load]);
   const post = (path: string, body: object) => run(async () => { await session.request(`live/${path}`, { method: 'POST', key: crypto.randomUUID(), body }); await load(); if (statement) await openStatement(); });
   const openStatement = async () => setStatement(await session.request<Statement>(`live/riders/${encodeURIComponent(rider.trim())}/statement${monthOf ? `?monthOf=${monthOf}` : weekOf ? `?weekOf=${weekOf}` : ''}`));
+  const file = (() => { try { return statement ? parseRiderStatement(statement) : null; } catch { return null; } })();
   if (off) return <Empty title="الطلبات الحقيقية مش مفتوحة في المنطقة دي">المنطقة لازم تكون في LIVE_COD_REGIONS، وقواعد الفلوس كلها متحددة.</Empty>;
   return <>
     {error && <p role="alert" className="portal-error">{error}</p>}
@@ -79,6 +82,11 @@ function LiveFinance({ session, expired, regionId }: { session: WebSession; expi
         <button disabled={busy || !rider.trim()} onClick={() => void run(openStatement)}>اعرض الكشف</button></div>
       {statement && <>
         <p>{statement.period === 'MONTH' ? 'كشف الشهر' : 'كشف الأسبوع'}: من {cairo(statement.periodStart)} لـ {cairo(statement.periodEnd)} (توقيت القاهرة)</p>
+        {file && <><dl className="finance-balances">{statementLines(file).slice(0, 8).map(([label, value]) => <div key={label}><dt>{label}</dt><dd><bdi>{value}</bdi></dd></div>)}</dl>
+          <div className="portal-controls">
+            <button onClick={() => saveFile(riderStatementCsv(file), `tayarak-rider-statement-${file.periodStart.slice(0, 10)}.csv`, 'text/csv;charset=utf-8')}>نزّل الكشف (CSV)</button>
+            <button onClick={() => saveFile(riderStatementHtml(file), `tayarak-rider-statement-${file.periodStart.slice(0, 10)}.html`, 'text/html;charset=utf-8')}>نزّل نسخة للطباعة</button></div>
+          <p className="hint">الملخص من غير القيود الملغية، بالجنيه. نفس الأرقام اللي المندوب شايفها في التطبيق.</p></>}
         <dl className="finance-balances">{positions.map(([k, label]) => <div key={k}><dt>{label}</dt><dd><bdi>{egp(statement.position[k] ?? 0)}</bdi></dd></div>)}</dl>
         <ul>{statement.rows.map(row => <li key={row.id}><span>{kinds[row.kind] ?? row.kind}{row.acknowledgement ? <> <Badge tone={row.acknowledgement.answer === 'CONFIRMED' ? 'success' : 'danger'}>{row.acknowledgement.answer === 'CONFIRMED' ? 'متأكد' : 'معترض عليه'}</Badge></> : null} • {cairo(row.recordedAt)}</span><bdi>{egp(row.amountPiasters)}</bdi>
           {row.kind !== 'REVERSAL' && <button disabled={busy} onClick={() => { const reason = window.prompt('ليه القيد ده غلط؟ شخص تاني لازم يوافق.'); if (reason) void post(`ledger/${row.id}/reversal-requests`, { reason }); }}>اطلب إلغاء</button>}</li>)}</ul>

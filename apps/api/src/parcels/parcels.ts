@@ -1,4 +1,4 @@
-import { BadRequestException, Body, ConflictException, Controller, ForbiddenException, Get, Header, HttpException, Injectable, Module, NotFoundException, Param, Post, Query, Req, ServiceUnavailableException, StreamableFile } from '@nestjs/common';
+import { BadRequestException, Body, ConflictException, Controller, ForbiddenException, GoneException, Get, Header, HttpException, Injectable, Module, NotFoundException, Param, Post, Query, Req, ServiceUnavailableException, StreamableFile } from '@nestjs/common';
 import { ParcelFeePayer, ParcelSize, Prisma, UserRole } from '@prisma/client';
 import { createHash, randomInt } from 'node:crypto';
 import { PrismaService } from '../database/prisma.service';
@@ -11,6 +11,7 @@ import { assertInsideRegion } from '../commerce/service-area';
 import { closeLiveOrder } from '../commerce/orders';
 import { emitOrderNotice } from '../commerce/order-notices';
 import { assertLiveRegion } from '../cod/live-config';
+import { assertSwitchedOn, regionsSwitchedOff, switchedOff, withRegionChat } from '../management/region-services';
 import { liveChatEnabled } from '../chat/chat';
 import { riderSelf, vehicle } from '../logistics/controls';
 import { LogisticsModule } from '../logistics/logistics.module';
@@ -75,8 +76,9 @@ const metres = (a: { lat: number; lng: number }, b: { lat: number; lng: number }
 export type ParcelPhotoStage = 'PICKUP' | 'HANDOVER' | 'RETURN' | 'CLAIM';
 export const parcelPhotosPerStage = 3;
 const riderPhotoStage: Partial<Record<ParcelStage, ParcelPhotoStage>> = { RIDER_ASSIGNED: 'PICKUP', PICKED_UP: 'HANDOVER', RETURNING: 'RETURN' };
-type PhotoFacts = { photos: { id: string; stage: string; uploadedAt: Date }[] };
-const photosOf = (p: PhotoFacts, stages?: readonly string[]) => p.photos.filter(f => !stages || stages.includes(f.stage)).map(f => ({ id: f.id, stage: f.stage as ParcelPhotoStage, uploadedAt: f.uploadedAt }));
+type PhotoFacts = { photos: { id: string; stage: string; uploadedAt: Date; bytesDeletedAt: Date | null }[] };
+/** `deletedAt`: when the retention job cleared the picture (RETENTION_PARCEL_PHOTOS_DAYS); the apps then say so. */
+const photosOf = (p: PhotoFacts, stages?: readonly string[]) => p.photos.filter(f => !stages || stages.includes(f.stage)).map(f => ({ id: f.id, stage: f.stage as ParcelPhotoStage, uploadedAt: f.uploadedAt, deletedAt: f.bytesDeletedAt }));
 
 export type ParcelStage = 'AWAITING_RIDER' | 'RIDER_ASSIGNED' | 'PICKED_UP' | 'DELIVERED' | 'RETURNING' | 'RETURNED' | 'CANCELLED';
 type StageFacts = { status: string; parcel: { pickedUpAt: Date | null; deliveredAt: Date | null; returnStartedAt: Date | null; returnedAt: Date | null } | null; dispatchAssignment: { active: boolean } | null };
@@ -93,7 +95,7 @@ export function parcelStage(o: StageFacts): ParcelStage {
 const parcelSelect = {
   id: true, status: true, version: true, regionId: true, createdAt: true, customerId: true, destinationText: true, destinationLat: true, destinationLng: true,
   deliveryFeePiasters: true, commissionPiasters: true, chosenVehicleType: true, routeMeters: true, deliveryBy: true,
-  parcel: { include: { photos: { select: { id: true, stage: true, uploadedAt: true }, orderBy: [{ uploadedAt: 'asc' }, { id: 'asc' }] } } },
+  parcel: { include: { photos: { select: { id: true, stage: true, uploadedAt: true, bytesDeletedAt: true }, orderBy: [{ uploadedAt: 'asc' }, { id: 'asc' }] } } },
   dispatchAssignment: { select: { active: true, route: { select: { riderId: true, rider: { select: { user: { select: { displayName: true } } } } } } } },
   cashLedgerEntries: { where: { reversedBy: null }, select: { kind: true, amountPiasters: true, recordedAt: true } },
 } satisfies Prisma.OrderSelect;
@@ -154,6 +156,7 @@ export class ParcelService {
     const closed = { regionId, available: false, paused: false, vehicles: [], sizes: parcelSizes, policy: publicPolicy };
     if (!isParcelRegion(regionId)) return closed;
     try { assertParcelRegion(regionId); } catch { return closed; }
+    if (await switchedOff(this.db, regionId, 'PARCELS')) return closed;
     const region = await this.db.region.findUnique({ where: { id: regionId }, select: { isActive: true, livePausedAt: true } });
     if (!region?.isActive) return closed;
     const vehicles = await this.vehicles(regionId);
@@ -170,6 +173,7 @@ export class ParcelService {
     if (metres(pickup, destination) < 50) throw new BadRequestException('Pickup and drop-off are the same place');
     const replay = await this.mutations.replay(user, key, 'parcel:quote', body); if (replay) return replay;
     const rules = assertParcelRegion(regionId);
+    await assertSwitchedOn(this.db, regionId, 'PARCELS', 'Parcel delivery is not open in this region');
     await this.paused(this.db, regionId);
     await this.quoteAttempts.hit(this.db, user.id);
     await assertInsideRegion(this.db, regionId, pickup.lat, pickup.lng);
@@ -224,6 +228,7 @@ export class ParcelService {
     const result = await this.mutations.run(user, key, 'parcel:create', body, async tx => {
       await currentCustomer(tx, user);
       assertParcelRegion(quote.regionId);
+      await assertSwitchedOn(tx, quote.regionId, 'PARCELS', 'Parcel delivery is not open in this region');
       await this.paused(tx, quote.regionId);
       await tx.$queryRaw`SELECT id FROM "DeliveryQuote" WHERE id = ${quote.id} FOR UPDATE`;
       const q = await tx.deliveryQuote.findUniqueOrThrow({ where: { id: quote.id } });
@@ -253,14 +258,15 @@ export class ParcelService {
   async list(user: Principal) {
     await currentCustomer(this.db, user);
     const rows = await this.db.order.findMany({ where: { customerId: user.id, kind: 'PARCEL' }, orderBy: { createdAt: 'desc' }, take: 50, select: parcelSelect });
-    return rows.map(senderView);
+    const chatOff = await regionsSwitchedOff(this.db, 'CHAT');
+    return rows.map(row => { const view = senderView(row); return chatOff.has(row.regionId) ? { ...view, chatAvailable: false } : view; });
   }
 
   async read(user: Principal, id: string) {
     await currentCustomer(this.db, user);
     const row = await this.db.order.findFirst({ where: { id, customerId: user.id, kind: 'PARCEL' }, select: parcelSelect });
     if (!row) throw new NotFoundException();
-    return senderView(row);
+    return withRegionChat(this.db, row.regionId, senderView(row));
   }
 
   /** The sender (or regional support) cancels before pickup. After pickup the sender's request becomes a support case. */
@@ -348,6 +354,7 @@ export class ParcelService {
   async riderParcels(user: Principal) {
     const rider = await riderSelf(this.db, user);
     const rows = await this.db.order.findMany({ where: { kind: 'PARCEL', isSandbox: false, dispatchAssignment: { active: true, route: { riderId: rider.id } } }, orderBy: { createdAt: 'asc' }, select: { ...parcelSelect, customer: { select: { displayName: true, phone: true } } } });
+    const chatOff = await regionsSwitchedOff(this.db, 'CHAT');
     return rows.map(o => {
       const p = o.parcel!, stage = parcelStage(o), feeCollected = o.cashLedgerEntries.some(e => e.kind === 'CUSTOMER_FEE_COLLECTION');
       return { id: o.id, kind: 'PARCEL' as const, stage, version: o.version, currency: 'EGP',
@@ -358,7 +365,7 @@ export class ParcelService {
         collectAtPickupPiasters: p.feePayer === 'SENDER' && !feeCollected ? o.deliveryFeePiasters : 0,
         collectAtDropoffPiasters: p.feePayer === 'RECIPIENT' && !feeCollected && !p.returnStartedAt ? o.deliveryFeePiasters : 0,
         collectAtReturnPiasters: stage === 'RETURNING' ? this.returnCash(o, feeCollected) : 0,
-        earningsPiasters: o.deliveryFeePiasters - o.commissionPiasters, codeLocked: !!p.codeLockedAt, returnReason: p.returnReason, chatAvailable: liveChatEnabled(),
+        earningsPiasters: o.deliveryFeePiasters - o.commissionPiasters, codeLocked: !!p.codeLockedAt, returnReason: p.returnReason, chatAvailable: liveChatEnabled() && !chatOff.has(o.regionId),
         photoStage: riderPhotoStage[stage] ?? null, photos: photosOf(p, ['PICKUP', 'HANDOVER', 'RETURN']) };
     });
   }
@@ -562,6 +569,8 @@ export class ParcelService {
     } else await this.staffRegion(this.db, user, order.regionId);
     const photo = await this.db.parcelPhoto.findFirst({ where: { id: photoId, orderId: id, ...(stages ? { stage: { in: stages } } : {}) }, select: { bytes: true } });
     if (!photo) throw new NotFoundException();
+    // Cleared by the retention job once the parcel had long finished: the row stays, the picture does not.
+    if (!photo.bytes) throw new GoneException('This photo was deleted when its keeping period ended');
     return new StreamableFile(Buffer.from(photo.bytes), { type: 'image/jpeg' });
   }
 
