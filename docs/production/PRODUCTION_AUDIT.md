@@ -142,7 +142,7 @@ There are 51 findings: 13 P0, 21 P1, 12 P2 and 5 P3. The details are in the tabl
 | P2-06 | No `.nvmrc`/`engines`; no Prisma `binaryTargets` for container images |
 | P2-07 | No offline cache or connectivity indicator in the apps; the 12 s timeout may be short on 3G |
 | P2-08 | No explicit R8 rules or `allowBackup` setting in Android |
-| P2-09 | No Playwright or axe end-to-end tests in CI for the portal (the earlier axe run was manual) |
+| P2-09 | No Playwright or axe end-to-end tests in CI for the portal (the earlier axe run was manual). Local browser journeys with axe now exist (`apps/admin/e2e`, docs/qa/PORTAL_E2E.md); CI still does not run them |
 | P2-10 | `AuditLog` has no IP address or user agent |
 | P2-11 | Stock is restocked only by the sandbox recovery; production cancellation must restock idempotently (part of F3) |
 | P2-12 | Intermittent test `quality.test.mjs` "sells every last piece…": a race in the test, not in the product. It failed 4 of 9 local runs, and its missing cleanup also fails the next test. See [API test result](#api-test-result) |

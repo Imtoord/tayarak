@@ -63,7 +63,7 @@ export default function DispatchDemo() {
     if (!fixture || !map.current || !ready) return; markers.current.forEach(m => m.remove());
     const stops = [...fixture.stops, ...(state.accepted ? [{ id: 'pickup-c', label: t('استلام • طلب ج'), kind: 'pickup', order: 'DEMO-C', point: fixture.offer.pickup }, { id: 'drop-c', label: t('تسليم • طلب ج'), kind: 'dropoff', order: 'DEMO-C', point: fixture.offer.dropoff }] : [])];
     markers.current = stops.map((stop, index) => {
-      const element = document.createElement('button'); element.className = `stop-marker ${stop.kind}`; element.textContent = String(index + 1); element.setAttribute('aria-label', t(stop.label));
+      const element = document.createElement('button'); element.className = `stop-marker ${stop.kind}`; element.textContent = String(index + 1); element.setAttribute('aria-label', `${index + 1}. ${t(stop.label)}`); // starts with the visible number (WCAG 2.5.3)
       return new maplibregl.Marker({ element }).setLngLat(stop.point).setPopup(new maplibregl.Popup({ offset: 20 }).setText(`${t(stop.label)} • ${stop.order}`)).addTo(map.current!);
     });
   }, [fixture, ready, state.accepted, t]);
