@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { usePortalTask } from './portal-task';
 import { Badge, Empty } from './ui';
 import type { WebSession } from './web-session.mjs';
-import { liveReturnReason, liveReturnRefundState, liveReturnState, riderFaultState, type LiveReturn } from './live-return-rules.mjs';
+import { liveReturnReason, liveReturnRefundState, liveReturnState, returnForm, returnFormProblem, riderFaultState, type LiveReturn, type ReturnFormKind } from './live-return-rules.mjs';
 
 /**
  * Returns after delivery on real orders (docs/production/LIVE_COD.md). Staff approve or refuse with a note; the shop
@@ -16,27 +16,36 @@ export default function LiveReturns({ session, expired, audience, regionId }: { 
   const { t, money } = useI18n();
   const { busy, error, run } = usePortalTask(expired);
   const [rows, setRows] = useState<LiveReturn[] | null>(null);
+  // B12: one open in-page form at a time (it replaced the browser's prompt()).
+  const [form, setForm] = useState<{ id: string; kind: ReturnFormKind; value: string; problem: string | null } | null>(null);
   const path = audience === 'STAFF' ? `live/regions/${encodeURIComponent(regionId ?? '')}/returns` : 'live/merchant/returns';
   const load = useCallback(async () => setRows(await session.request<LiveReturn[]>(path)), [session, path]);
   useEffect(() => { void run(load); }, [run, load]);
   const post = (row: LiveReturn, step: string, body: object) => run(async () => { await session.request(`live/returns/${encodeURIComponent(row.id)}/${step}`, { method: 'POST', key: crypto.randomUUID(), body: { expectedVersion: row.version, ...body } }); await load(); });
-  const decide = (row: LiveReturn, approve: boolean) => {
-    const note = window.prompt(approve ? t('ليه الموافقة؟ (هتتسجل في سجل المرتجع)') : t('ليه الرفض؟ (العميل هيشوف إن الطلب اترفض)'));
-    if (note?.trim()) void post(row, 'decision', { approve, note: note.trim() });
-  };
   const send = (path: string, body: object) => run(async () => { await session.request(path, { method: 'POST', key: crypto.randomUUID(), body }); await load(); });
-  const refund = (row: LiveReturn) => {
-    if (!window.confirm(t('سلّمت العميل {amount} كاش، قيمة البضاعة اللي رجعت؟ العميل هيأكد من التطبيق.', { amount: money(row.goodsPiasters) }))) return;
-    const evidence = window.prompt(t('رقم إيصال أو مرجع (اختياري)')) ?? '';
-    void send(`live/returns/${encodeURIComponent(row.id)}/refund`, { amountPiasters: row.goodsPiasters, evidenceReference: evidence.trim() || null });
+  const open = (row: LiveReturn, kind: ReturnFormKind) => setForm({ id: row.id, kind, value: '', problem: null });
+  const submit = (row: LiveReturn) => {
+    if (!form || form.id !== row.id) return;
+    const problem = returnFormProblem(form.kind, form.value), value = form.value.trim();
+    if (problem) { setForm({ ...form, problem }); return; }
+    setForm(null);
+    if (form.kind === 'approve' || form.kind === 'refuse') void post(row, 'decision', { approve: form.kind === 'approve', note: value });
+    else if (form.kind === 'refund') void send(`live/returns/${encodeURIComponent(row.id)}/refund`, { amountPiasters: row.goodsPiasters, evidenceReference: value || null });
+    else if (form.kind === 'onBehalf' && row.refund) void send(`live/ledger/${encodeURIComponent(row.refund.entryId)}/receiver-answer`, { answer: 'CONFIRMED', note: value });
+    else if (form.kind === 'fault') void send('live/rider-faults', { orderId: row.orderId, liveReturnCaseId: row.id, reason: value });
   };
-  const onBehalf = (row: LiveReturn) => {
-    const note = window.prompt(t('العميل أكد إزاي إن فلوسه رجعت؟ (مثلًا: مكالمة الساعة كام) • هيتسجل كدليل'));
-    if (note?.trim() && row.refund) void send(`live/ledger/${encodeURIComponent(row.refund.entryId)}/receiver-answer`, { answer: 'CONFIRMED', note: note.trim() });
-  };
-  const fault = (row: LiveReturn) => {
-    const reason = window.prompt(t('ليه المندوب هو الغلطان؟ موظف مالية تاني هيقرر، ولو وافق رسوم التوصيل ترجع للعميل وتتحسب على المندوب.'));
-    if (reason?.trim()) void send('live/rider-faults', { orderId: row.orderId, liveReturnCaseId: row.id, reason: reason.trim() });
+  const formOf = (row: LiveReturn) => {
+    if (!form || form.id !== row.id) return null;
+    const spec = returnForm(form.kind), field = `live-return-${row.id}-${form.kind}`;
+    return <form className="return-form" noValidate onSubmit={e => { e.preventDefault(); submit(row); }}>
+      {form.kind === 'refund' && <p>{t('سلّمت العميل {amount} كاش، قيمة البضاعة اللي رجعت؟ العميل هيأكد من التطبيق.', { amount: money(row.goodsPiasters) })}</p>}
+      <label htmlFor={field}>{t(spec.label)}</label>
+      {form.kind === 'refund'
+        ? <input id={field} value={form.value} maxLength={spec.maxLength} autoFocus aria-invalid={!!form.problem} aria-describedby={form.problem ? `${field}-problem` : undefined} onChange={e => setForm({ ...form, value: e.target.value, problem: null })} />
+        : <textarea id={field} value={form.value} maxLength={spec.maxLength} required autoFocus aria-invalid={!!form.problem} aria-describedby={form.problem ? `${field}-problem` : undefined} onChange={e => setForm({ ...form, value: e.target.value, problem: null })} />}
+      {form.problem && <p id={`${field}-problem`} role="alert" className="portal-error">{t(form.problem)}</p>}
+      <div className="button-row"><button className={form.kind === 'refuse' ? undefined : 'primary'} disabled={busy}>{t(spec.submit)}</button><button type="button" disabled={busy} onClick={() => setForm(null)}>{t('رجوع')}</button></div>
+    </form>;
   };
   const receive = (row: LiveReturn, restock: boolean) => {
     if (window.confirm(restock ? t('البضاعة رجعت سليمة وهترجع للبيع؟ المخزون هيزيد بالكمية دي مرة واحدة.') : t('البضاعة رجعت بس مش هترجع للبيع (تالفة أو منتهية)؟'))) void post(row, 'received', { restock });
@@ -54,12 +63,13 @@ export default function LiveReturns({ session, expired, audience, regionId }: { 
       {row.riderFault && <p className="hint">{t(riderFaultState(row.riderFault.state))} • <bdi>{money(row.riderFault.feePiasters)}</bdi></p>}
       {row.events.length > 1 && <ol className="hint">{row.events.slice(1).map(e => <li key={e.version}>{t(liveReturnState(e.state))}{e.note ? `: ${e.note}` : ''}</li>)}</ol>}
       <div className="actions">
-        {audience === 'STAFF' && row.state === 'REQUESTED' && session.actor?.role !== 'FINANCE' && <><button className="primary" disabled={busy} onClick={() => decide(row, true)}>{t('موافقة على الرجوع')}</button><button disabled={busy} onClick={() => decide(row, false)}>{t('رفض')}</button></>}
-        {audience === 'MERCHANT' && row.refundState === 'SHOP_TO_REFUND' && <button className="primary" disabled={busy} onClick={() => refund(row)}>{t('سجّل إني رجّعت الفلوس للعميل')}</button>}
-        {audience === 'STAFF' && row.refundState === 'AWAITING_CUSTOMER' && session.actor?.role !== 'MERCHANT' && <button disabled={busy} onClick={() => onBehalf(row)}>{t('العميل أكد بالتليفون')}</button>}
-        {audience === 'STAFF' && ['APPROVED', 'RECEIVED'].includes(row.state) && !row.riderFault && <button disabled={busy} onClick={() => fault(row)}>{t('المندوب هو الغلطان')}</button>}
+        {audience === 'STAFF' && row.state === 'REQUESTED' && session.actor?.role !== 'FINANCE' && <><button className="primary" disabled={busy} onClick={() => open(row, 'approve')}>{t('موافقة على الرجوع')}</button><button disabled={busy} onClick={() => open(row, 'refuse')}>{t('رفض')}</button></>}
+        {audience === 'MERCHANT' && row.refundState === 'SHOP_TO_REFUND' && <button className="primary" disabled={busy} onClick={() => open(row, 'refund')}>{t('سجّل إني رجّعت الفلوس للعميل')}</button>}
+        {audience === 'STAFF' && row.refundState === 'AWAITING_CUSTOMER' && session.actor?.role !== 'MERCHANT' && <button disabled={busy} onClick={() => open(row, 'onBehalf')}>{t('العميل أكد بالتليفون')}</button>}
+        {audience === 'STAFF' && ['APPROVED', 'RECEIVED'].includes(row.state) && !row.riderFault && <button disabled={busy} onClick={() => open(row, 'fault')}>{t('المندوب هو الغلطان')}</button>}
         {audience === 'MERCHANT' && row.state === 'APPROVED' && <><button className="primary" disabled={busy} onClick={() => receive(row, true)}>{t('استلمت البضاعة • ترجع للبيع')}</button><button disabled={busy} onClick={() => receive(row, false)}>{t('استلمت • مش هترجع للبيع')}</button></>}
       </div>
+      {formOf(row)}
     </article>)}
   </section>;
 }

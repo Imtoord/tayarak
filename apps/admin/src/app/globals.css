@@ -559,3 +559,8 @@ ol.chat-log { display: grid; gap: 6px; max-block-size: 420px; margin: 0; padding
 .funnel-bar > span { display: block; block-size: 100%; background: var(--brand); border-radius: 6px; }
 .funnel-rate { color: var(--muted); font-size: .9em; padding-inline-start: 4px; }
 @media (max-width: 640px) { .funnel-step { grid-template-columns: 1fr auto; } .funnel-bar { grid-column: 1 / -1; } }
+/* 1.0.0 QA B12: in-page forms for real-order return decisions and refunds; 48 px targets. */
+.return-form { display: grid; gap: 10px; margin-block-start: 12px; }
+.return-form button { min-height: 48px; }
+/* B12: real cash orders on: a calm green pill instead of the demo warning. */
+.notice-live { color: var(--success-ink); background: var(--success-soft); border-color: var(--success-border); }

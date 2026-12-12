@@ -5,6 +5,7 @@ import { AuthRequest, isAdmin, Principal } from '../identity/identity';
 import { coordinate, integer, object, text } from '../validation';
 import { Mutations } from './mutations';
 import { branchScope, masterOrderScope } from '../commerce/access';
+import { canRequestCancellation } from '../commerce/substitution-rules';
 import { OrderDiscoveryController, OrderDiscoveryService } from './order-discovery';
 import { BranchHoursController, BranchHoursService } from './branch-hours';
 import { AuditExplorerController, AuditExplorerService } from './audit-explorer';
@@ -159,7 +160,8 @@ export class ManagementService {
     if (!order) throw new NotFoundException();
     // The fee is fixed on the order with its quote; without one there is no fee to show, not a free delivery.
     const { quoteId, deliveryFeePiasters, ...view } = order;
-    return { ...view, deliveryFeePiasters: quoteId ? deliveryFeePiasters : null, vendorOrders: order.vendorOrders.map(({ branch, ...child }) => ({ ...child, branchLabel: branch.label })), deliveryQuote: null, finalCheckoutAvailable: false };
+    // B9: the app hides «cancel the whole order» from this flag; the request itself is refused after delivery too.
+    return { ...view, canRequestCancellation: canRequestCancellation(order.status, order.cancellations.some(c => ['REQUESTED', 'PROCESSING', 'DISPUTED'].includes(c.status))), deliveryFeePiasters: quoteId ? deliveryFeePiasters : null, vendorOrders: order.vendorOrders.map(({ branch, ...child }) => ({ ...child, branchLabel: branch.label })), deliveryQuote: null, finalCheckoutAvailable: false };
   }
   async vendorOrder(user: Principal, id: string) {
     const scope = this.branchWhere(user);

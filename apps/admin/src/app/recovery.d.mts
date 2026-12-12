@@ -10,6 +10,7 @@ export const eventLabels: Record<string, string>;
 export const actionForms: Record<string, { label: string; confirm: string; danger?: boolean; note?: boolean; reasons?: string[] }>;
 export function parseCase(row: unknown): ReturnCase;
 export function parseCancellation(row: unknown): Cancellation;
+export function sandboxList<T>(read: () => Promise<T>): Promise<T | null>;
 export function parsePage<T>(page: unknown, parse: (row: unknown) => T): RecoveryPage<T>;
 export function cancellationPlan(row: Cancellation, holder?: Record<string, boolean>): { delivered: boolean; collected: number; stopped: number; returns: number };
 export class RecoveryCommands {

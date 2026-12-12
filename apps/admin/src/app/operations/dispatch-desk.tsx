@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ApiError, WebSession } from '../web-session.mjs';
 import { orderCode } from '../payments.mjs';
 import { usePortalTask } from '../portal-task';
+import { dispatchActions } from '../dispatch-actions.mjs';
 
 type Rider = { id: string; displayName?: string; vehicleType: string; status: string; online: boolean; locationFresh: boolean };
 type Job = { id: string; orderId: string; regionId: string; state: string; version: number; order: { isSandbox: boolean; chosenVehicleType: string }; offers: { id: string; riderId: string; state: string; expiresAt: string }[] };
@@ -67,22 +68,33 @@ export default function DispatchDesk({ session, expired, region, onRegion }: { s
     await loadRegion(region, command.jobId);
     if (alive.current) setMessage(msg('اترسل العرض. التعيين مش بيتم إلا بعد قبول المندوب والتحقق من أهلية المسار.'));
   };
-  const openOffers = !!job?.offers.some(offer => offer.state === 'OFFERED' && Date.parse(offer.expiresAt) > Date.now());
+  // B1: real orders (shop orders and parcels) get the same staff actions as sandbox ones; the API checks the rest.
+  const actions = job ? dispatchActions(job) : null, openOffers = !!actions?.openOffers;
   const eligible = riders.filter(rider => rider.status === 'ACTIVE' && rider.online && rider.locationFresh && rider.vehicleType === job?.order.chosenVehicleType);
-  const canOffer = !!job?.order.isSandbox && !['ASSIGNED', 'FROZEN', 'COMPLETED'].includes(job.state) && !openOffers;
-  return <section className="dispatch-desk" aria-label={t('التوزيع التجريبي ومساعدة الإدارة')}>
-    <div className="offer-card"><h2>{t('مساعدة التوزيع • تجريبي')}</h2><p>{t('العرض محتاج قبول صريح من المندوب. آخر 100 مهمة في المنطقة؛ الإشعار يفتح مهمته مباشرة حتى لو أقدم. مفيش تحويلات مالية هنا.')}</p>
+  const canOffer = !!actions?.canOffer;
+  const search = async () => {
+    if (!job || !reason.trim()) return;
+    await session.request(`admin/dispatch/orders/${encodeURIComponent(job.orderId)}/match`, { method: 'POST', key: crypto.randomUUID(), body: { reason: reason.trim() } });
+    setReason(''); await loadRegion(region, job.id);
+    if (alive.current) setMessage(msg('البحث التلقائي بدأ: مندوب واحد، بعدين مجموعة، ولو محدش قبل بيرجع لك.'));
+  };
+  return <section className="dispatch-desk" aria-label={t('التوزيع ومساعدة الإدارة')}>
+    <div className="offer-card"><h2>{t('مساعدة التوزيع')}</h2><p>{t('العرض محتاج قبول صريح من المندوب. آخر 100 مهمة في المنطقة؛ الإشعار يفتح مهمته مباشرة حتى لو أقدم. مفيش تحويلات مالية هنا.')}</p>
       <div className="button-row"><button disabled={busy || !region || uncertain} onClick={() => void run(async () => { const target = job?.id; clear(); await loadRegion(region, target); })}>{t('تحديث مهام التوزيع')}</button>
         <button disabled={busy || uncertain} onClick={() => void run(async () => { setPage(null); await notices(); })}>{t('إشعارات مساعدة الإدارة')}</button></div>
       {busy && <p role="status">{t('جاري التحقق…')}</p>}{error && <p role="alert" className="portal-error">{t(error)}</p>}{message && <p role="status">{t(message)}</p>}
       {uncertain && <div className="portal-error"><p>{t('نتيجة الإرسال مش مؤكدة. إعادة المحاولة تستخدم نفس البيانات والمفتاح علشان تمنع التكرار. لو قفلت الصفحة، راجع المهمة قبل إرسال عرض جديد.')}</p><button disabled={busy} onClick={() => void run(send)}>{t('إعادة تأكيد نفس العرض')}</button></div>}
       {page && <><p>{t('غير مقروء في الصفحات المعروضة: {count}. الصفحات ممكن تحتوي إشعارات مخفية حسب الصلاحيات.', { count: page.items.filter(n => !n.read).length })}</p><ul className="dispatch-notices">{page.items.filter(n => n.resourceType === 'ADMIN_DISPATCH').map(n => <li key={n.id}><strong>{n.title}</strong><span>{n.read ? t('مقروء') : t('غير مقروء')}</span><button disabled={busy || uncertain || !n.regionId} onClick={() => void run(async () => { clear(); loaded.current = n.regionId!; onRegion(n.regionId!); await loadRegion(n.regionId!, n.channel); })}>{t('فتح المهمة المصرح بيها')}</button>{!n.read && <button disabled={busy || uncertain} onClick={() => void run(async () => { await session.request(`notifications/${encodeURIComponent(n.id)}/read`, { method: 'POST' }); await notices(); })}>{t('تعليم كمقروء')}</button>}</li>)}</ul>{!page.items.some(n => n.resourceType === 'ADMIN_DISPATCH') && <p>{t('مفيش طلب مساعدة ظاهر في الصفحة دي.')}</p>}{page.nextBefore && <button disabled={busy || uncertain} onClick={() => void run(() => notices(true))}>{t('إشعارات أقدم')}</button>}</>}
     </div>
-    <div className="merchant-orders">{jobs.map(item => <article className="stops-card" key={item.id}><h3>{t('طلب')} <bdi dir="ltr">{orderCode(item.orderId)}</bdi> • {t(labels[item.state] ?? item.state)}</h3><p>{t(labels[item.order.chosenVehicleType] ?? item.order.chosenVehicleType)} • {item.order.isSandbox ? t('تجريبي') : t('غير متاح للإرسال من الشاشة')}</p><p>{t('نسخة {version} • {count} عروض مسجلة', { version: item.version, count: item.offers.length })}</p><button disabled={busy || uncertain} onClick={() => void run(async () => { setJob(null); setChosen(''); setReason(''); setMessage(''); setJob(await session.request<Job>(`admin/dispatch/jobs/${encodeURIComponent(item.id)}`)); })}>{t('مراجعة المهمة')}</button></article>)}</div>
+    <div className="merchant-orders">{jobs.map(item => <article className="stops-card" key={item.id}><h3>{t('طلب')} <bdi dir="ltr">{orderCode(item.orderId)}</bdi> • {t(labels[item.state] ?? item.state)}</h3><p>{t(labels[item.order.chosenVehicleType] ?? item.order.chosenVehicleType)} • {item.order.isSandbox ? t('تجريبي') : t('طلب حقيقي')}</p><p>{t('نسخة {version} • {count} عروض مسجلة', { version: item.version, count: item.offers.length })}</p><button disabled={busy || uncertain} onClick={() => void run(async () => { setJob(null); setChosen(''); setReason(''); setMessage(''); setJob(await session.request<Job>(`admin/dispatch/jobs/${encodeURIComponent(item.id)}`)); })}>{t('مراجعة المهمة')}</button></article>)}</div>
     {job && <article className="offer-card"><h3>{t('طلب')} <bdi dir="ltr">{orderCode(job.orderId)}</bdi> • {t(labels[job.state] ?? job.state)}</h3><p>{t('نسخة {version} • {vehicle}', { version: job.version, vehicle: labels[job.order.chosenVehicleType] ?? job.order.chosenVehicleType })}</p><ul>{job.offers.map(offer => <li key={offer.id}>{t('{state} • ينتهي بتوقيت القاهرة: {at}', { state: labels[offer.state] ?? offer.state, at: date(offer.expiresAt, 'shortDateTime') })}</li>)}</ul>
-      {(['SINGLE', 'GROUP'].includes(job.state) || job.state === 'ADMIN' && !job.offers.length) && !openOffers && <button disabled={busy || uncertain} onClick={() => void run(async () => { await session.request(`admin/dispatch/orders/${encodeURIComponent(job.orderId)}/match`, { method: 'POST', key: crypto.randomUUID(), body: { reason: 'Search requested by staff' } }); await loadRegion(region, job.id); })}>{t('دوّر على مندوب تلقائي')}</button>}
       {openOffers && <p>{t('في عرض منتظر رد المندوب. حدّث المهمة بعد الرد أو انتهاء المدة.')}</p>}
-      {canOffer && <form className="dispatch-offer" onSubmit={e => { e.preventDefault(); void run(send); }}><label>{t('مندوب متاح بنفس المركبة')}<select required value={chosen} disabled={busy || uncertain} onChange={e => setChosen(e.target.value)}><option value="">{t('اختار مندوب')}</option>{eligible.map(rider => <option key={rider.id} value={rider.id}>{rider.displayName ?? t('مندوب')} • {t(labels[rider.vehicleType] ?? rider.vehicleType)}</option>)}</select></label><label>{t('سبب المساعدة')}<textarea required maxLength={500} disabled={busy || uncertain} value={reason} onChange={e => setReason(e.target.value)} /></label><p>{t('القائمة للترشيح؛ السيرفر بيراجع الحمولة والسيولة والموقع والمسار والصلاحيات وقت الإرسال والقبول. بلاش بيانات شخصية في السبب.')}</p><button className="primary" disabled={busy || uncertain || !chosen || !reason.trim()}>{t('إرسال عرض تجريبي للمندوب')}</button></form>}
+      {actions?.real && canOffer && <p className="hint">{t('طلب حقيقي: نفس القواعد، والتعيين مش بيتم إلا لما المندوب يقبل بنفسه.')}</p>}
+      {canOffer && <form className="dispatch-offer" onSubmit={e => { e.preventDefault(); void run(send); }}><label>{t('سبب المساعدة')}<textarea required maxLength={500} disabled={busy || uncertain} value={reason} onChange={e => setReason(e.target.value)} /></label>
+        {actions?.canSearch && <button type="button" disabled={busy || uncertain || !reason.trim()} onClick={() => void run(search)}>{t(actions.searchLabel)}</button>}
+        <label>{t('مندوب متاح بنفس المركبة')}<select required value={chosen} disabled={busy || uncertain} onChange={e => setChosen(e.target.value)}><option value="">{t('اختار مندوب')}</option>{eligible.map(rider => <option key={rider.id} value={rider.id}>{rider.displayName ?? t('مندوب')} • {t(labels[rider.vehicleType] ?? rider.vehicleType)}</option>)}</select></label>
+        {!eligible.length && <p className="hint">{t('مفيش مندوب أونلاين بموقع حديث بنفس المركبة دلوقتي. جرّب البحث التلقائي، هيفضل يدوّر كام دقيقة.')}</p>}
+        <p>{t('القائمة للترشيح؛ السيرفر بيراجع الحمولة والسيولة والموقع والمسار والصلاحيات وقت الإرسال والقبول. بلاش بيانات شخصية في السبب.')}</p><button className="primary" disabled={busy || uncertain || !chosen || !reason.trim()}>{t('إرسال عرض للمندوب')}</button></form>}
     </article>}
   </section>;
 }

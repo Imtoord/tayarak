@@ -9,3 +9,4 @@ export function parseRiderStatement(value: unknown): RiderStatementFile;
 export function statementLines(s: RiderStatementFile): [string, string][];
 export function riderStatementCsv(s: RiderStatementFile): string;
 export function riderStatementHtml(s: RiderStatementFile): string;
+export function riderStatementFileName(s: { periodStart: string }, extension: 'csv' | 'html'): string;

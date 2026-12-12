@@ -15,3 +15,13 @@ test('D4 refund and Rider-fault labels say who owes what, and never claim money 
   assert.match(riderFaultState('APPROVED'), /رسوم التوصيل بترجع للعميل/);
   assert.equal(riderFaultState('NEW'), 'NEW');
 });
+
+test('return decisions and refunds use labelled in-page forms with checks, not prompt() (1.0.0 QA B12)', async () => {
+  const { returnForm, returnFormProblem } = await import('../src/app/live-return-rules.mjs');
+  for (const kind of ['approve', 'refuse', 'onBehalf', 'fault']) { assert.ok(returnForm(kind).required); assert.equal(returnFormProblem(kind, '   '), 'اكتب السبب علشان يتسجل.'); assert.equal(returnFormProblem(kind, 'Synthetic reason'), null); }
+  assert.equal(returnForm('refund').required, false); assert.equal(returnFormProblem('refund', ''), null);
+  assert.equal(returnFormProblem('refund', 'x'.repeat(121)), 'النص طويل. اختصره شوية.');
+  assert.throws(() => returnForm('other'));
+  const { readFileSync } = await import('node:fs');
+  assert.doesNotMatch(readFileSync(new URL('../src/app/live-returns.tsx', import.meta.url), 'utf8'), /window\.prompt/);
+});

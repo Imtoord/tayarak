@@ -23,3 +23,7 @@ An uncertain transport/server response retains the exact command/body/key and di
 Focused PostgreSQL/HTTP tests cover scoped/global recipients, excluded support/foreign/customer roles, grant revocation, cycle dedup/new exhausted cycle, redacted direct targets, stale versions, same-key replay, concurrent admin commands and grant revocation while routing waits. Existing routing, custody, money and assignment concurrency regressions are retained. Running Next/API smoke exercises the scoped target, rejection/escalation, manual offer/replay/conflict and unchanged active assignment count. Record final results in AUTONOMOUS_EXECUTION rather than assuming passes.
 
 Fresh browser interaction/visual capture and Android device checks are unavailable in this environment; HTTP/static builds are not substitutes. Remaining work includes notification production retention/abuse delivery operations, finance C, physical custody/recovery D, settlement E, hardening F and integrated readiness G. Production providers, legal/business policy and credentials stay external gates.
+
+## Real orders (1.0.0 QA, B1)
+
+The desk on `/operations` now acts on real shop orders and parcels exactly as on sandbox ones: restart the automatic search of a job waiting for staff, or offer it to one eligible Rider, with the same region grant, version fence, written reason and audit (see DISPATCH_NOTIFICATIONS.md, "Search rounds and retries"). Before, a real job showed «غير متاح للإرسال من الشاشة» and no action. Decision helper: `apps/admin/src/app/dispatch-actions.mjs`.

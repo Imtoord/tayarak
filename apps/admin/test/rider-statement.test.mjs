@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { it } from 'node:test';
-import { parseRiderStatement, riderStatementCsv, riderStatementHtml, statementLines } from '../src/app/rider-statement.mjs';
+import { parseRiderStatement, riderStatementCsv, riderStatementFileName, riderStatementHtml, statementLines } from '../src/app/rider-statement.mjs';
 
 // What GET /api/live/rider/statement answers (synthetic numbers): the summary leaves the reversed payment out.
 const answer = (change = {}) => ({
@@ -39,4 +39,9 @@ it('escapes everything in the printable page and loads nothing from outside', ()
 
 it('refuses an answer without the summary or with bad amounts', () => {
   for (const bad of [answer({ summary: undefined }), answer({ currency: 'USD' }), answer({ summary: { ...answer().summary, trips: -1 } }), answer({ rows: [{ ...answer().rows[0], amountPiasters: 1.5 }] }), null]) assert.throws(() => parseRiderStatement(bad));
+});
+
+it('names the file with the Cairo day the week starts on, not the UTC day before (1.0.0 QA B12)', () => {
+  assert.equal(riderStatementFileName({ periodStart: '2026-12-11T22:00:00.000Z' }, 'csv'), 'tayarak-rider-statement-2026-12-12.csv');
+  assert.equal(riderStatementFileName({ periodStart: '2026-07-10T21:00:00.000Z' }, 'html'), 'tayarak-rider-statement-2026-07-11.html', 'summer time');
 });

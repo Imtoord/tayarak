@@ -7,6 +7,7 @@ import { integer, object, text } from '../validation';
 import { assertLiveRegion } from '../cod/live-config';
 import { currentCustomer, masterOrderScope } from './access';
 import { checkedMoney } from './cart';
+import { livePayable } from './substitution-rules';
 import { emitOrderNotice } from './order-notices';
 import { refuseVendorOrder } from './orders';
 import { expireDueSubstitutions, ProposalRow, proposalView, shownProposal } from './substitution-rules';
@@ -241,7 +242,7 @@ export class SubstitutionsService {
       substitutions: { orderBy: { createdAt: 'desc' }, select: proposalView } } });
     const now = new Date();
     const open = order.vendorOrders.filter(v => !['CANCELLED', 'RETURNED'].includes(v.status));
-    return { ...order, toPayPiasters: open.reduce((sum, v) => sum + v.itemTotalPiasters, 0) + order.deliveryFeePiasters, substitutions: order.substitutions.map(row => shownProposal(row, now)) };
+    return { ...order, toPayPiasters: livePayable(order.status, open, order.deliveryFeePiasters), substitutions: order.substitutions.map(row => shownProposal(row, now)) };
   }
 
   /** The customer's order lines, history and proposals; regional staff may read the same. */

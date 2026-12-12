@@ -44,4 +44,22 @@ Every portal page for every role was opened in Edge (a crawl that records consol
 | B-20 | Info | Vector maps take several seconds to draw in debug builds on the emulator, so the map looked empty. Profile builds draw at once. | Emulator run | Videos and checks use profile builds | Process |
 
 
+## 1.0.0 end-to-end run on staging (12 December 2026)
+
+Staging at 0a3ea7a, Android emulator and portal over CDP, synthetic accounts (evidence outside the repo). IDs are prefixed `1.0-` to keep them apart from the table above. This list covers the API and portal findings fixed on `claude/p6api`; the app-side findings are fixed on their own branch.
+
+| ID | Severity | What happened | Fix | Status |
+|---|---|---|---|---|
+| 1.0-B1 | High | A live shop order whose offer expired could not be assigned from `/operations`: the desk allowed actions only on sandbox orders («غير متاح للإرسال من الشاشة») and "search again" only on a job with no offers. | Desk acts on real orders and parcels too (`dispatch-actions.mjs`); `…/match` restarts the search of an ADMIN job (`DISPATCH_RESTARTED`, reason required, 409 while an offer is open); manual offer unchanged and still needs the Rider's acceptance | Fixed (`dispatch-retry.test.mjs`, `dispatch-actions.test.mjs`) |
+| 1.0-B2 | Medium–High | After one expired 60 s offer a live order went straight to ADMIN: every Rider already offered was excluded for good, so with one Rider online the GROUP round had nobody. | Search rounds: a Rider who let an offer expire may be asked once more after a 2-minute cool-down, never after a "no"; the worker keeps retrying for 10 minutes (at most 4 rounds) before ADMIN; a "no" also retries | Fixed (`dispatch-retry.test.mjs`; DISPATCH_NOTIFICATIONS.md) |
+| 1.0-B4 | Medium | Overview "Delivered today" counted only sandbox completions. | Counts real shop orders, parcels and order-anything too | Fixed (`overview.test.mjs`) |
+| 1.0-B6 | Medium | A cancelled order showed «هتدفع عند الاستلام 19.00» (the delivery fee). | `toPayPiasters` is 0 for a cancelled order or one with no shop part left (`livePayable`) | Fixed (`live-cod.test.mjs`) |
+| 1.0-B7 | Low–Medium | `/recovery` and `/merchant/returns` always showed «الخدمة دي غير مفعّلة حاليًا.»: the sandbox recovery lists answer 503 when `SANDBOX_RECOVERY_ENABLED` is off, although real-order returns work. | That 503 shows a calm note instead of the error; real-order returns unchanged | Fixed |
+| 1.0-B8 | Medium (API part) | The customer's "I received my whole order" answer was only in the audit log, so the app kept showing the buttons. | `receiptAnswer` and `receivedConfirmedAt` on `GET /api/live/customer/orders` | Fixed (`live-cod.test.mjs`); app on its own branch |
+| 1.0-B9 | Medium (API part) | A delivered order still offered «طلب إلغاء الطلب بالكامل». | `canCancel` (live list) and `canRequestCancellation` (live list, `GET /api/orders`, `GET /api/orders/:id`) are false after delivery; a cancellation request on a delivered or disputed real order answers 409 | Fixed (`live-cod.test.mjs`); app on its own branch |
+| 1.0-B11 | Low | The funnel showed «200%», «300%» between steps. | Conversions capped at 100%, the step flagged `aboveEarlier` and noted in the portal | Fixed (`funnel.test.mjs`, API and portal) |
+| 1.0-B12 | Low (portal parts) | The top bar always said "Demo • no real money"; the Rider statement file for the week starting 12 Dec was named `…-2026-12-11.csv`; return decisions and refunds used the browser's `prompt()`. | Badge from `GET /api/live/regions/:id/status` of the account's regions (`money-mode.mjs`); file name from the Cairo day; in-page labelled forms with checks and 48 px buttons | Fixed (`money-mode.test.mjs`, `rider-statement.test.mjs`, `live-return-rules.test.mjs`) |
+
+B3, B5 and B10 of that run are app-side and are tracked with the app fixes.
+
 Open defects: none known in the merged code. Items that need the owner or infrastructure are in [../production/OWNER_DECISIONS.md](../production/OWNER_DECISIONS.md) and [../CURRENT_STATE.md](../CURRENT_STATE.md).

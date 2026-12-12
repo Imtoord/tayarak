@@ -1,6 +1,7 @@
 import { BadRequestException, Controller, Get, Injectable, Query, Req } from '@nestjs/common';
 import { OrderStatus, Prisma, UserRole, VendorOrderStatus } from '@prisma/client';
 import { branchScope, masterOrderScope } from '../commerce/access';
+import { canRequestCancellation } from '../commerce/substitution-rules';
 import { PrismaService } from '../database/prisma.service';
 import { AuthRequest, Principal } from '../identity/identity';
 import { object } from '../validation';
@@ -60,7 +61,9 @@ export class OrderDiscoveryService {
         cancellations: { orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: 1, select: { id: true, status: true, statusBefore: true, createdAt: true } },
       },
     });
-    return pageResult(rows.map(({ vendorOrders, cancellations, ...row }) => ({ ...row, vendorOrderCount: vendorOrders.length, latestCancellation: cancellations[0] ?? null, deliveryQuote: null, finalCheckoutAvailable: false })), query, 'orders');
+    return pageResult(rows.map(({ vendorOrders, cancellations, ...row }) => ({ ...row, vendorOrderCount: vendorOrders.length, latestCancellation: cancellations[0] ?? null,
+      // B9: whether «cancel the whole order» may be offered; after delivery returns are the path.
+      canRequestCancellation: canRequestCancellation(row.status, ['REQUESTED', 'PROCESSING', 'DISPUTED'].includes(cancellations[0]?.status ?? '')), deliveryQuote: null, finalCheckoutAvailable: false })), query, 'orders');
   }
   async vendorOrders(user: Principal, raw: unknown) {
     const scope = branchScope(user);
