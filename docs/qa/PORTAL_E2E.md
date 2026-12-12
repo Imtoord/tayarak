@@ -53,12 +53,11 @@ WCAG 2.0/2.1 A and AA rules and must have no violations.
 
 | Test | Steps and assertions |
 |---|---|
-| Landing page | `lang="ar"`, `dir="rtl"`, Arabic heading and the "synthetic data" notice, five entry links; *axe* |
+| Landing page | `lang="ar"`, `dir="rtl"`, Arabic heading and the "synthetic data" notice, five entry links; *axe*. Language switch: `lang="en"`, `dir="ltr"`, English heading; *axe* in English; back to Arabic (`rtl`, Arabic heading) |
 | Wrong password | Sign-in form in Arabic; *axe*; a wrong password shows an alert and no portal navigation appears |
-| Super admin | Sign in → overview (choose the seeded region, "محتاج تدخّل" and metrics; *axe*) → regions (seeded region listed, add a region through the form with an audit reason; *axe*) → orders (seeded order card with status "اتأكد", open its shops and products; *axe*) → support chats (region chosen; *axe*) → finance "عمولات الطلبات الحقيقية" (ledger sections present, statement button disabled until a Rider is entered; *axe*) → sign out back to the sign-in form |
-| Merchant | Sign in → branch orders (own order with product and "طلب جديد"; only shop screens in the sidebar; *axe*). Pressing "قبول الطلب" is **refused** with "الخدمة دي غير مفعّلة حاليًا." because real orders are not open in any region by default; the test asserts that honest refusal → catalog: add a product (goes to "مستني مراجعة الإدارة"; *axe*), change the seeded product's price (shown at once) → sign out |
+| Super admin | Sign in → overview (choose the seeded region, "محتاج تدخّل" and metrics; *axe*) → English from the header: title "Overview", open "Regions" from the English sidebar, still `lang="en"`, "Service regions"; *axe* in English; back to Arabic → regions (seeded region listed, add a region through the form with an audit reason; *axe*) → orders (seeded order card with status "اتأكد", open its shops and products; *axe*) → support chats (region chosen; *axe*) → finance "عمولات الطلبات الحقيقية" (ledger sections present, statement button disabled until a Rider is entered; *axe*) → sign out back to the sign-in form |
+| Merchant | Sign in → branch orders (own order with product and "طلب جديد"; only shop screens in the sidebar; *axe*) → theme "ألوان داكنة": `data-theme="dark"`; *axe* in dark mode. Pressing "قبول الطلب" is **refused** with "الخدمة دي غير مفعّلة حاليًا." because real orders are not open in any region by default; the test asserts that honest refusal → catalog (opened from the sidebar, still `data-theme="dark"`): add a product (goes to "مستني مراجعة الإدارة"; *axe* in dark mode), change the seeded product's price (shown at once) → sign out |
 
-Not covered, because it is not on `main`: an English/Arabic language switch and a dark theme switch in the portal.
 Not covered yet: staff two-step sign-in in the browser, support/finance-only roles, order status changes with live
 orders open, chat sending, picture upload, keyboard-only navigation and screen-reader output.
 
@@ -66,11 +65,20 @@ The first run found one real accessibility problem, fixed in the same change: th
 page's demo map had an accessible name that did not contain their visible number (axe `label-content-name-mismatch`,
 WCAG 2.5.3). Their name is now "1. استلام • …".
 
+After the English/dark-mode portal (#194) was merged, two more real problems showed up and were fixed:
+
+- The language button's `aria-label` ("Change language") did not contain its visible word ("English"/"العربية"),
+  the same WCAG 2.5.3 failure. It now has no `aria-label`; a visually hidden "Change language:" precedes the visible word.
+- On server-rendered pages (the landing page) the switch set `lang="en"`/`dir="ltr"` but left the Arabic text on
+  screen until a reload. The switch now calls `router.refresh()`, which re-renders the server text without a reload,
+  so the in-memory session survives (the super admin journey switches languages while signed in).
+
 ## Last local run
 
-2026-12-12, Windows 11, Node 24.16.0, Microsoft Edge, PostgreSQL on loopback (worktree development database):
+2026-12-12, Windows 11, Node 24.16.0, Microsoft Edge, PostgreSQL on loopback (worktree development database), on
+the branch after merging main (English + dark mode):
 
-- `corepack pnpm e2e`: **8 passed, 0 failed** (4 tests × 2 projects), about 1.4 min including the portal build
-  (82 s wall time); the tests alone take about 27 s. Run twice back to back: 8/8 both times.
-- Portal `corepack pnpm lint` passed, `corepack pnpm test` 183/183, `corepack pnpm build` passed;
-  `python scripts/check_repo.py` passed.
+- `corepack pnpm e2e`: **8 passed, 0 failed** (4 tests × 2 projects), twice back to back, 54 s wall time each
+  including the portal build; the tests alone take about 25 s.
+- Portal `corepack pnpm lint` passed, `corepack pnpm test` 206/206, `corepack pnpm build` passed,
+  `node test/l10n-scan.mjs` 0 problems; `python scripts/check_repo.py` passed.

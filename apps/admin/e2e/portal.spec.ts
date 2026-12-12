@@ -4,7 +4,7 @@ import { chooseRegion, expectAccessible, fixture, openScreen, signIn, signOut, w
 // Each journey signs in once and walks its screens through the sidebar (see support.ts for why).
 // The journeys are independent; playwright.config.ts runs them one at a time.
 
-test('landing page is Arabic, right-to-left and accessible', async ({ page }, testInfo) => {
+test('landing page is Arabic, right-to-left, accessible, and switches to English and back', async ({ page }, testInfo) => {
   const world = fixture(), console = watchConsole(page);
   await page.goto(world.baseUrl + '/');
   await expect(page.locator('html')).toHaveAttribute('lang', 'ar');
@@ -13,6 +13,18 @@ test('landing page is Arabic, right-to-left and accessible', async ({ page }, te
   await expect(page.getByText('عرض تجريبي • بيانات مصطنعة بالكامل')).toBeVisible();
   await expect(page.getByRole('navigation', { name: 'أقسام البوابة' }).getByRole('link')).toHaveCount(5);
   await expectAccessible(page, testInfo, 'landing');
+
+  await test.step('switch to English and back to Arabic', async () => {
+    await page.getByRole('button', { name: /English/ }).click();
+    await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+    await expect(page.locator('html')).toHaveAttribute('dir', 'ltr');
+    await expect(page.getByRole('heading', { level: 1, name: 'Every trip, in front of your eyes.' })).toBeVisible();
+    await expectAccessible(page, testInfo, 'landing-en');
+    await page.getByRole('button', { name: /العربية/ }).click();
+    await expect(page.locator('html')).toHaveAttribute('lang', 'ar');
+    await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
+    await expect(page.getByRole('heading', { level: 1, name: 'كل رحلة، قدام عينيك.' })).toBeVisible();
+  });
   console.assertClean();
 });
 
@@ -27,7 +39,7 @@ test('sign-in refuses a wrong password and stays on the form', async ({ page }, 
   console.assertClean();
 });
 
-test('super admin: overview, regions, orders, support chats, finance, sign-out', async ({ page }, testInfo) => {
+test('super admin: overview, English and back, regions, orders, support chats, finance, sign-out', async ({ page }, testInfo) => {
   const world = fixture(), console = watchConsole(page), mobile = testInfo.project.name === 'mobile', order = world.orders[mobile ? 'mobile' : 'desktop'];
   await page.goto(world.baseUrl + '/overview');
   await signIn(page, world.superAdmin.phone, world.password);
@@ -42,6 +54,23 @@ test('super admin: overview, regions, orders, support chats, finance, sign-out',
     await expect(page.getByText('تجريبي • مفيش فلوس حقيقية')).toBeVisible();
     await expect(page.locator('.skeletons')).toHaveCount(0);
     await expectAccessible(page, testInfo, 'overview');
+  });
+
+  await test.step('English inside the portal, kept across screens, then Arabic again', async () => {
+    await page.locator('.topbar').getByRole('button', { name: /English/ }).click();
+    await expect(page.locator('html')).toHaveAttribute('dir', 'ltr');
+    await expect(page.locator('.topbar h1')).toHaveText('Overview');
+    await expect(page.getByRole('heading', { level: 2, name: 'The region now' })).toBeVisible();
+    const nav = page.getByRole('navigation', { name: 'Portal sections' });
+    await nav.getByRole('link', { name: 'Regions', exact: true }).click();
+    await expect(page.locator('.topbar h1')).toHaveText('Regions');
+    await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+    await expect(page.getByRole('heading', { level: 2, name: 'Service regions' })).toBeVisible();
+    await expectAccessible(page, testInfo, 'regions-en');
+    await page.locator('.topbar').getByRole('button', { name: /العربية/ }).click();
+    await expect(page.locator('html')).toHaveAttribute('lang', 'ar');
+    await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
+    await expect(page.locator('.topbar h1')).toHaveText('المناطق');
   });
 
   await test.step('regions: list and add a region', async () => {
@@ -97,7 +126,7 @@ test('super admin: overview, regions, orders, support chats, finance, sign-out',
   console.assertClean();
 });
 
-test('merchant: branch orders, add and edit a product, sign-out', async ({ page }, testInfo) => {
+test('merchant: branch orders, dark theme, add and edit a product, sign-out', async ({ page }, testInfo) => {
   const world = fixture(), console = watchConsole(page), mobile = testInfo.project.name === 'mobile', order = world.orders[mobile ? 'mobile' : 'desktop'];
   await page.goto(world.baseUrl + '/merchant');
   await signIn(page, world.merchant.phone, world.password);
@@ -119,6 +148,12 @@ test('merchant: branch orders, add and edit a product, sign-out', async ({ page 
     await expect(page.getByRole('alert').filter({ hasText: 'الخدمة دي غير مفعّلة حاليًا.' })).toBeVisible();
   });
 
+  await test.step('dark theme, kept across screens', async () => {
+    await page.locator('.topbar').getByRole('combobox', { name: 'المظهر' }).selectOption('dark');
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+    await expectAccessible(page, testInfo, 'merchant-orders-dark');
+  });
+
   await test.step('catalog: add a product', async () => {
     await openScreen(page, 'المنتجات', 'المنتجات');
     await expect(page.getByRole('heading', { level: 3, name: world.product })).toBeVisible();
@@ -135,7 +170,8 @@ test('merchant: branch orders, add and edit a product, sign-out', async ({ page 
     await expect(page.locator('.portal-success', { hasText: 'اتحفظ. المنتج هيظهر للعملاء بعد مراجعة الإدارة.' })).toBeVisible();
     const card = page.locator('article.case-card').filter({ has: page.getByRole('heading', { level: 3, name }) });
     await expect(card).toContainText('مستني مراجعة الإدارة');
-    await expectAccessible(page, testInfo, 'catalog');
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+    await expectAccessible(page, testInfo, 'catalog-dark');
   });
 
   await test.step('catalog: change a price', async () => {
