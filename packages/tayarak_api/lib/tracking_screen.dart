@@ -104,9 +104,14 @@ class OrderTrackingScreen extends StatefulWidget {
     required this.orderId,
     this.clock = DateTime.now,
     this.showMap,
+    this.anything = false,
   });
   final TayarakApi api;
   final String orderId;
+
+  /// [orderId] is an order-anything request: the same screen, from `GET /api/anything/orders/:id/tracking`. No
+  /// Rider photo is asked for (that service exists for orders only).
+  final bool anything;
   final DateTime Function() clock;
 
   /// Whether to draw the map; by default only when the build has a basemap.
@@ -162,7 +167,9 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
     Duration wait = const Duration(seconds: 30);
     try {
       final result = OrderTrackingView.fromJson(
-        await widget.api.orderTracking(widget.orderId),
+        widget.anything
+            ? await widget.api.anythingTracking(widget.orderId)
+            : await widget.api.orderTracking(widget.orderId),
       );
       if (!mounted || mine != epoch) return;
       wait = result.pollAfter;
@@ -176,7 +183,7 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
           photoAsked = false;
         }
       });
-      if (carried && !photoAsked) {
+      if (carried && !photoAsked && !widget.anything) {
         photoAsked = true;
         final face = await widget.api.riderPhoto(widget.orderId);
         if (mounted && mine == epoch && face != null) {

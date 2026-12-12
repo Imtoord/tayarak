@@ -103,15 +103,18 @@ mixin _ReviewWork<T extends StatefulWidget> on State<T> {
   ];
 }
 
-/// "قيّم الطلب": one card for each shop of the delivered order and one for the Rider.
+/// "قيّم الطلب": one card for each shop of the delivered order and one for the Rider. With [anything], the id is an
+/// order-anything request and the only card is its Rider ("قيّم المندوب").
 class ReviewOrderScreen extends StatefulWidget {
   const ReviewOrderScreen({
     super.key,
     required this.api,
     required this.orderId,
+    this.anything = false,
   });
   final TayarakApi api;
   final String orderId;
+  final bool anything;
   @override
   State<ReviewOrderScreen> createState() => _ReviewOrderScreenState();
 }
@@ -127,7 +130,9 @@ class _ReviewOrderScreenState extends State<ReviewOrderScreen>
   }
 
   Future<void> load() => work(() async {
-    final result = await widget.api.orderReviews(widget.orderId);
+    final result = widget.anything
+        ? await widget.api.anythingReviews(widget.orderId)
+        : await widget.api.orderReviews(widget.orderId);
     if (mounted) setState(() => reviews = result);
   });
 
@@ -135,7 +140,9 @@ class _ReviewOrderScreenState extends State<ReviewOrderScreen>
   Widget build(BuildContext context) {
     final value = reviews;
     return Scaffold(
-      appBar: AppBar(title: Text(tr('قيّم الطلب'))),
+      appBar: AppBar(
+        title: Text(widget.anything ? tr('قيّم المندوب') : tr('قيّم الطلب')),
+      ),
       body: PageBody(
         onRefresh: load,
         children: [
@@ -156,6 +163,7 @@ class _ReviewOrderScreenState extends State<ReviewOrderScreen>
               ),
               api: widget.api,
               orderId: widget.orderId,
+              anything: widget.anything,
               target: target,
               open: value!.open,
               onSaved: (message) async {
@@ -177,9 +185,11 @@ class _TargetCard extends StatefulWidget {
     required this.target,
     required this.open,
     required this.onSaved,
+    this.anything = false,
   });
   final TayarakApi api;
   final String orderId;
+  final bool anything;
   final ReviewTarget target;
   final bool open;
   final Future<void> Function(String) onSaved;
@@ -202,7 +212,7 @@ class _TargetCardState extends State<_TargetCard> with _ReviewWork {
     final words = comment.text.trim(), body = '$stars|$words';
     if (body != sent) key = null;
     sent = body;
-    await widget.api.rate(
+    await (widget.anything ? widget.api.rateAnything : widget.api.rate)(
       widget.orderId,
       widget.target,
       stars,

@@ -80,33 +80,90 @@ export class ReviewService {
     }) };
   }
 
-  /** Writes the customer's rating, or edits it once. The answer holds no text, so a stored receipt keeps none. */
-  async rate(user: Principal, rawOrderId: string, rawKind: string, rawSubject: string, key: unknown, body: unknown) {
-    customer(user);
-    const orderId = text(rawOrderId, 'orderId', 64), kind = this.kind(rawKind), subjectId = text(rawSubject, 'subjectId', 64);
+  /** The stars, words and expected version of a rating write, checked before anything is read. */
+  private ratingInput(body: unknown) {
     const input = object(body, ['rating', 'comment', 'expectedVersion']), stars = integer(input.rating, 'rating', 1);
     if (stars > 5) throw new BadRequestException('Invalid rating');
     const words = comment(input.comment), version = input.expectedVersion === undefined ? null : integer(input.expectedVersion, 'expectedVersion');
     if (reviewWindowDays() === null) throw new ConflictException('Reviews are not open');
+    return { stars, words, version };
+  }
+  /** The first rating, or its one edit. The same rules for every source; `source` names the one row it belongs to. */
+  private async write(tx: Prisma.TransactionClient, user: Principal, source: { orderId: string } | { anythingOrderId: string }, row: { regionId: string; isSandbox: boolean }, kind: ReviewSubjectKind, subjectId: string, input: ReturnType<ReviewService['ratingInput']>) {
+    const { stars, words, version } = input;
+    const existing = await tx.review.findFirst({ where: { ...source, kind, subjectId }, select: { id: true, version: true, edited: true, authorId: true } });
+    if (!existing) {
+      if (version !== null) throw new NotFoundException();
+      const created = await tx.review.create({ data: { ...source, regionId: row.regionId, kind, subjectId, authorId: user.id, rating: stars, comment: words, isSandbox: row.isSandbox }, select: { id: true, version: true } });
+      return { id: created.id, version: created.version, rating: stars };
+    }
+    if (existing.authorId !== user.id) throw new NotFoundException();
+    if (version === null) throw new ConflictException('You already rated this; refresh to edit it');
+    if (existing.edited) throw new ConflictException('A rating can be edited once');
+    // Status is not touched: an edit keeps whatever moderation decided.
+    const changed = await tx.review.updateMany({ where: { id: existing.id, version, edited: false }, data: { rating: stars, comment: words, edited: true, version: { increment: 1 } } });
+    if (!changed.count) throw new ConflictException('Review changed; refresh');
+    return { id: existing.id, version: version + 1, rating: stars };
+  }
+
+  /** Writes the customer's rating, or edits it once. The answer holds no text, so a stored receipt keeps none. */
+  async rate(user: Principal, rawOrderId: string, rawKind: string, rawSubject: string, key: unknown, body: unknown) {
+    customer(user);
+    const orderId = text(rawOrderId, 'orderId', 64), kind = this.kind(rawKind), subjectId = text(rawSubject, 'subjectId', 64);
+    const input = this.ratingInput(body);
     await this.writes.hit(this.db, user.id);
     return this.mutations.run(user, key, `review:${orderId}:${kind}:${subjectId}`, body, async tx => {
       const order = await this.ownOrder(tx, user, orderId);
       if (order.status !== 'DELIVERED') throw new ConflictException('Only a delivered order can be rated');
       if (!this.subjects(order).some(s => s.kind === kind && s.subjectId === subjectId)) throw new NotFoundException();
       await this.windowOpen(tx, order);
-      const existing = await tx.review.findUnique({ where: { orderId_kind_subjectId: { orderId, kind, subjectId } }, select: { id: true, version: true, edited: true, authorId: true } });
-      if (!existing) {
-        if (version !== null) throw new NotFoundException();
-        const row = await tx.review.create({ data: { orderId, regionId: order.regionId, kind, subjectId, authorId: user.id, rating: stars, comment: words, isSandbox: order.isSandbox }, select: { id: true, version: true } });
-        return { id: row.id, version: row.version, rating: stars };
-      }
-      if (existing.authorId !== user.id) throw new NotFoundException();
-      if (version === null) throw new ConflictException('You already rated this; refresh to edit it');
-      if (existing.edited) throw new ConflictException('A rating can be edited once');
-      // Status is not touched: an edit keeps whatever moderation decided.
-      const changed = await tx.review.updateMany({ where: { id: existing.id, version, edited: false }, data: { rating: stars, comment: words, edited: true, version: { increment: 1 } } });
-      if (!changed.count) throw new ConflictException('Review changed; refresh');
-      return { id: existing.id, version: version + 1, rating: stars };
+      return this.write(tx, user, { orderId }, order, kind, subjectId, input);
+    });
+  }
+
+  // ---- Order anything (docs/production/ANYTHING_ORDERS.md) ----------------------------------------------------------
+  // There is no shop to rate: the customer named it, the platform has no account for it. Only the Rider who held the
+  // request, once it was delivered (also when the customer then disputed the receipt), within the same window.
+
+  private async ownAnything(db: Db, user: Principal, id: string) {
+    const row = await db.anythingOrder.findFirst({ where: { id, customerId: user.id }, select: { id: true, regionId: true, status: true, riderId: true, deliveredAt: true } });
+    if (!row) throw new NotFoundException();
+    return row;
+  }
+  private anythingSubjects(row: Awaited<ReturnType<ReviewService['ownAnything']>>) {
+    return (row.status === 'DELIVERED' || row.status === 'DISPUTED') && row.riderId && row.deliveredAt ? [{ kind: 'RIDER' as const, subjectId: row.riderId, name: 'المندوب' }] : [];
+  }
+  private anythingWindowOpen(row: { deliveredAt: Date | null }) {
+    const days = reviewWindowDays();
+    if (days === null) throw new ConflictException('Reviews are not open');
+    if (!row.deliveredAt || Date.now() > row.deliveredAt.getTime() + days * day) throw new ConflictException('The review window for this order has closed');
+  }
+
+  /** The same answer as for an order: the Rider to rate, and what the customer already said. */
+  async forAnything(user: Principal, rawId: string) {
+    customer(user);
+    const row = await this.ownAnything(this.db, user, text(rawId, 'anythingOrderId', 64)), subjects = this.anythingSubjects(row);
+    const mine = await this.db.review.findMany({ where: { anythingOrderId: row.id, authorId: user.id }, select: { kind: true, subjectId: true, rating: true, comment: true, edited: true, version: true } });
+    let open = reviewWindowDays() !== null && subjects.length > 0;
+    if (open) try { this.anythingWindowOpen(row); } catch { open = false; }
+    return { orderId: row.id, open, items: subjects.map(subject => {
+      const review = mine.find(r => r.kind === subject.kind && r.subjectId === subject.subjectId);
+      return { ...subject, review: review ? { rating: review.rating, comment: review.comment, edited: review.edited, version: review.version } : null, canReview: open && (!review || !review.edited) };
+    }) };
+  }
+
+  async rateAnything(user: Principal, rawId: string, rawKind: string, rawSubject: string, key: unknown, body: unknown) {
+    customer(user);
+    const id = text(rawId, 'anythingOrderId', 64), kind = this.kind(rawKind), subjectId = text(rawSubject, 'subjectId', 64);
+    const input = this.ratingInput(body);
+    await this.writes.hit(this.db, user.id);
+    return this.mutations.run(user, key, `review:anything:${id}:${kind}:${subjectId}`, body, async tx => {
+      const row = await this.ownAnything(tx, user, id);
+      if (row.status !== 'DELIVERED' && row.status !== 'DISPUTED') throw new ConflictException('Only a delivered request can be rated');
+      if (!this.anythingSubjects(row).some(s => s.kind === kind && s.subjectId === subjectId)) throw new NotFoundException();
+      this.anythingWindowOpen(row);
+      // Order-anything requests are real cash requests: never synthetic, so the rating counts in the Rider's average.
+      return this.write(tx, user, { anythingOrderId: id }, { regionId: row.regionId, isSandbox: false }, kind, subjectId, input);
     });
   }
 
@@ -184,13 +241,14 @@ export class ReviewService {
     return rating(this.db, 'RIDER', id);
   }
 
-  /** Reported reviews and open appeals of one region. No writer is named; the report reasons are listed without who sent them. */
+  /** Reported reviews and open appeals of one region. No writer is named; the report reasons are listed without who sent them.
+   *  `source` says whether the rating came from an order or an order-anything request; neither id is returned. */
   async queue(user: Principal, query: unknown) {
     const regionId = await this.deskRegion(this.db, user, object(query, ['regionId']).regionId);
     const rows = await this.db.review.findMany({ where: { regionId, OR: [{ reports: { some: {} } }, { appeal: { status: 'OPEN' } }] }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], take: 50,
-      select: { id: true, kind: true, rating: true, comment: true, status: true, version: true, isSandbox: true, createdAt: true, reports: { orderBy: { createdAt: 'asc' }, select: { reasonCode: true, note: true } }, appeal: { select: { status: true, note: true, outcome: true } },
+      select: { id: true, kind: true, anythingOrderId: true, rating: true, comment: true, status: true, version: true, isSandbox: true, createdAt: true, reports: { orderBy: { createdAt: 'asc' }, select: { reasonCode: true, note: true } }, appeal: { select: { status: true, note: true, outcome: true } },
         events: { orderBy: { createdAt: 'desc' }, take: 3, select: { action: true, outcome: true, reason: true, createdAt: true } } } });
-    return { items: rows.map(row => ({ id: row.id, kind: row.kind, rating: row.rating, comment: row.comment, status: row.status, version: row.version, synthetic: row.isSandbox, createdAt: row.createdAt, reports: row.reports, appeal: row.appeal, events: row.events })) };
+    return { items: rows.map(row => ({ id: row.id, kind: row.kind, source: row.anythingOrderId ? 'ANYTHING' : 'ORDER', rating: row.rating, comment: row.comment, status: row.status, version: row.version, synthetic: row.isSandbox, createdAt: row.createdAt, reports: row.reports, appeal: row.appeal, events: row.events })) };
   }
   private async scoped(tx: Prisma.TransactionClient, user: Principal, id: string) {
     const row = await tx.review.findFirst({ where: { id, region: this.regions(user) }, select: { id: true, status: true, version: true } });
@@ -238,6 +296,8 @@ class ReviewController {
   constructor(private readonly reviews: ReviewService) {}
   @Get('orders/:orderId/reviews') forOrder(@Req() r: AuthRequest, @Param('orderId') id: string) { return this.reviews.forOrder(r.principal, id); }
   @Put('orders/:orderId/reviews/:kind/:subjectId') rate(@Req() r: AuthRequest, @Param('orderId') o: string, @Param('kind') k: string, @Param('subjectId') s: string, @Body() b: unknown) { return this.reviews.rate(r.principal, o, k, s, r.headers['idempotency-key'], b); }
+  @Get('anything/orders/:id/reviews') forAnything(@Req() r: AuthRequest, @Param('id') id: string) { return this.reviews.forAnything(r.principal, id); }
+  @Put('anything/orders/:id/reviews/:kind/:subjectId') rateAnything(@Req() r: AuthRequest, @Param('id') o: string, @Param('kind') k: string, @Param('subjectId') s: string, @Body() b: unknown) { return this.reviews.rateAnything(r.principal, o, k, s, r.headers['idempotency-key'], b); }
   @Get('catalog/branches/:id/reviews') shop(@Req() r: AuthRequest, @Param('id') id: string) { return this.reviews.publicShop(r.principal, id); }
   @Post('reviews/:id/reports') report(@Req() r: AuthRequest, @Param('id') id: string, @Body() b: unknown) { return this.reviews.report(r.principal, id, r.headers['idempotency-key'], b); }
   @Get('merchant/reviews') forShop(@Req() r: AuthRequest, @Query() q: unknown) { return this.reviews.forShop(r.principal, q); }

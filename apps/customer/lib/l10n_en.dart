@@ -552,6 +552,8 @@ const customerEnglish = <String, String>{
   'مشوارك': "Your ride",
   'المشوار بدأ. لو في مشكلة كلّم الدعم من حسابك.': "The ride has started. If something is wrong, contact support from your account.",
   'قيّم المندوب': "Rate the Rider",
+  'قولنا رأيك في المندوب اللي جابلك طلبك':
+      "Tell us about the Rider who brought your request",
   'اطلب مشوار تاني': "Ask for another ride",
   'بندوّر على أقرب مندوب': "Looking for the nearest Rider",
   'البحث واخد وقت أطول من المعتاد. لسه بنحاول، وتقدر تلغي من غير رسوم.': "The search is taking longer than usual. We are still trying, and you can cancel for free.",
