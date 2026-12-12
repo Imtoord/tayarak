@@ -12,6 +12,8 @@ import 'package:tayarak_api/tayarak_api.dart';
 ///   [errors]. A stale cart (409) is never retried on its own; the cart is read again for the next tap.
 /// - A reply that never arrived keeps its exact command. The next tap on that product sends the same command
 ///   again (same key, same body), so one tap can never add two.
+/// - Each line has a key ([cartLineKey]): the product id alone, or the product with its chosen sizes and add-ons.
+///   The same product with other choices is another line, as on the service.
 class CartStore extends ChangeNotifier {
   CartStore._(this.api) : _revision = api.sessionRevision;
   static final _stores = Expando<CartStore>('cart');
@@ -58,7 +60,7 @@ class CartStore extends ChangeNotifier {
   }
 
   CartLine? line(String id) =>
-      cart?.lines.where((line) => line.id == id).firstOrNull;
+      cart?.lines.where((line) => line.key == id).firstOrNull;
 
   /// What the customer sees for this product now, before or after the service answered.
   int qtyOf(String id) {
@@ -67,9 +69,14 @@ class CartStore extends ChangeNotifier {
   }
 
   Iterable<String> get _ids => {
-    ...?cart?.lines.map((line) => line.id),
+    ...?cart?.lines.map((line) => line.key),
     ..._wanted.keys,
   };
+
+  /// Units of one product over all its lines (every size and add-on choice).
+  int productQty(String productId) => _ids
+      .where((key) => splitCartLineKey(key).productId == productId)
+      .fold(0, (sum, key) => sum + qtyOf(key));
 
   /// Units in the cart (the red counter).
   int get count => _ids.fold(0, (sum, id) => sum + qtyOf(id));
@@ -167,11 +174,13 @@ class CartStore extends ChangeNotifier {
   ) async {
     _lost[id] = command;
     try {
+      final line = splitCartLineKey(id);
       final answer = await api.setLine(
-        id,
+        line.productId,
         command.qty,
         command.version,
         command.key,
+        optionIds: line.optionIds,
       );
       _lost.remove(id);
       return answer;

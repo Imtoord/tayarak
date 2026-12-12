@@ -606,4 +606,17 @@ const customerEnglish = <String, String>{
   // Home banners (home_banners.dart).
   '{title}، افتح {shop}': "{title}, open {shop}",
   'بانر {n} من {all}': "Banner {n} of {all}",
+  // Sizes and add-ons (product_options.dart, the product sheet and the cart).
+  'من {amount}': "From {amount}",
+  'في السلة {count} • ضيف تاني': "{count} in cart • add another",
+  'اختار وضيف': "Choose and add",
+  'الحجم أو الإضافات اللي اخترتها اتغيّرت. احذف المنتج وضيفه تاني من المحل.': "The size or add-ons you chose changed. Remove the item and add it again from the shop.",
+  'اختار واحد': "Choose one",
+  'اختياري': "Optional",
+  'اختياري • لحد {count}': "Optional • up to {count}",
+  'لازم تختار {count}': "Choose {count}",
+  'من {min} لـ {max}': "{min} to {max}",
+  '{name} • خلصان': "{name} • sold out",
+  'ببلاش': "Free",
+  'خلصان': "Sold out",
 };

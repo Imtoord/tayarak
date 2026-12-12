@@ -122,8 +122,13 @@ All rules are in migration `20261208003000_substitutions`.
   - the lines with their history.
 - **Rider app:** the same `RiderLiveScreen` now lists each shop's remaining lines, and pays the new goods total.
 
+## Sizes and add-ons
+
+A substitution clears options (docs/production/VARIANTS.md): the original line keeps its chosen options for the kept units; the replacement line has none and is priced at the replacement product's own price. A product that requires a choice (a size, or an add-on group with a minimum) is not offered as a replacement and is refused (409) in a proposal or an approval.
+
 Tests:
 - `apps/api/test/substitutions.test.mjs`;
+- `apps/api/test/product-options.test.mjs` (lines with options);
 - `apps/admin/test/substitutions.test.mjs`;
 - `packages/tayarak_api/test/substitutions_test.dart`;
 - `apps/customer/test/customer_checkout_review_test.dart`.

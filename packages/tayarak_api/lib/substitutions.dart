@@ -37,6 +37,14 @@ class OrderLine {
   OrderLine.fromJson(Json v)
     : id = text(v['id']),
       name = text(v['productNameSnapshot']),
+      options = v['optionsSnapshot'] is List
+          ? [
+              for (final o in v['optionsSnapshot'] as List)
+                o is Map && o['name'] is String
+                    ? o['name'] as String
+                    : _badSubstitution(),
+            ]
+          : const [],
       qty = _count(v['qty'], 1),
       removedQty = _count(v['removedQty'] ?? 0),
       unitPiasters = _count(v['unitPricePiasters']),
@@ -44,8 +52,14 @@ class OrderLine {
     if (removedQty > qty) _badSubstitution();
   }
   final String id, name;
+
+  /// The chosen size and add-ons, by name (docs/production/VARIANTS.md). A replacement line has none.
+  final List<String> options;
   final int qty, removedQty, unitPiasters;
   final String? replacesItemId;
+
+  /// The name with its choices: «بيتزا (كبير + جبنة)».
+  String get label => options.isEmpty ? name : '$name (${options.join(' + ')})';
   int get remaining => qty - removedQty;
   int get totalPiasters => remaining * unitPiasters;
   bool get gone => remaining == 0;

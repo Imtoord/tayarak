@@ -35,6 +35,8 @@ The period buttons are: today, the last 7 days, this calendar month, last month 
 
 **Product limit:** at most 500 products are listed, highest value first. `productsTruncated` says when more exist.
 
+**Sizes and add-ons (F11.2c):** a product's lines are counted together whatever size or add-ons were chosen; their goods include the size and add-on prices, because each line's unit price does (see VARIANTS.md).
+
 ## What it is not
 
 - **Not a tax invoice.** Electronic invoicing is owner decision D16.

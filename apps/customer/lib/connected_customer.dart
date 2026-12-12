@@ -27,6 +27,7 @@ import 'package:tayarak_api/tracking_screen.dart';
 
 import 'cart_store.dart';
 import 'cart_ui.dart';
+import 'product_options.dart';
 import 'legal_links.dart';
 import 'parcel_photo.dart';
 
@@ -636,7 +637,13 @@ class _CustomerMarketState extends State<CustomerMarket> with ApiWork {
   Future<void> change(String id, Cart current) => work(() async {
     var cart = current;
     for (final line in current.lines) {
-      cart = await widget.api.setLine(line.id, 0, cart.version, mutationKey());
+      cart = await widget.api.setLine(
+        line.id,
+        0,
+        cart.version,
+        mutationKey(),
+        optionIds: line.optionIds,
+      );
     }
     await widget.api.createCart(id, mutationKey());
     final shops = await widget.api.branches(id);
@@ -833,7 +840,11 @@ class _CustomerProductsState extends State<CustomerProducts> with ApiWork {
       if (mounted && error == null && saved != null) {
         await showProduct(saved);
       } else if (mounted && error == null && widget.product != null) {
-        await showProduct(widget.product!);
+        // The shop's own list carries the sizes and add-ons; a search result may not.
+        await showProduct(
+          products.where((p) => p.id == widget.product!.id).firstOrNull ??
+              widget.product!,
+        );
       }
     });
   }
@@ -856,9 +867,17 @@ class _CustomerProductsState extends State<CustomerProducts> with ApiWork {
 
   bool get canOrder => store.cart?.id != null && widget.branch.openNow && !busy;
 
-  /// Sets the quantity; a unit added flies into the cart icon.
-  void setQty(Product product, int qty, {bool fly = true}) {
-    final before = store.qtyOf(product.id);
+  /// Sets the quantity of one line ([line] is a [cartLineKey]; the product alone by default); a unit added flies into
+  /// the cart icon. [unit] is the price shown until the service answers (a size and its add-ons).
+  void setQty(
+    Product product,
+    int qty, {
+    bool fly = true,
+    String? line,
+    int? unit,
+  }) {
+    final key = line ?? product.id;
+    final before = store.qtyOf(key);
     if (qty > before && fly) {
       final from = pictures[product.id];
       if (from != null) {
@@ -892,7 +911,7 @@ class _CustomerProductsState extends State<CustomerProducts> with ApiWork {
         Directionality.of(context),
       );
     }
-    store.setQty(product.id, qty, unitPiasters: product.piasters);
+    store.setQty(key, qty, unitPiasters: unit ?? product.piasters);
   }
 
   Future<void> openCart() async {
@@ -909,6 +928,8 @@ class _CustomerProductsState extends State<CustomerProducts> with ApiWork {
     isScrollControlled: true,
     builder: (sheet) {
       var pick = 1;
+      // Sizes and add-ons: the first available size is chosen, no add-ons.
+      var chosen = defaultChoice(product);
       return StatefulBuilder(
         builder: (sheet, setSheet) => SafeArea(
           child: SingleChildScrollView(
@@ -948,7 +969,8 @@ class _CustomerProductsState extends State<CustomerProducts> with ApiWork {
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  egp(product.piasters),
+                  egp(choicePiasters(product, chosen)),
+                  key: const ValueKey('sheet-unit-price'),
                   style: const TextStyle(
                     color: tayarakDeepRed,
                     fontSize: 18,
@@ -959,14 +981,26 @@ class _CustomerProductsState extends State<CustomerProducts> with ApiWork {
                   const SizedBox(height: 8),
                   Text(product.description!),
                 ],
-                if (store.qtyOf(product.id) > 0) ...[
+                if (product.hasOptions)
+                  OptionChoices(
+                    product: product,
+                    chosen: chosen,
+                    enabled: canOrder,
+                    onChanged: (value) => setSheet(() => chosen = value),
+                  ),
+                if (store.productQty(product.id) > 0) ...[
                   const SizedBox(height: 10),
                   Notice(
                     tr('في سلتك منه {count}', {
-                      'count': store.qtyOf(product.id),
+                      'count': store.productQty(product.id),
                     }),
                     tone: Tone.info,
                   ),
+                ],
+                if (product.hasOptions &&
+                    choiceProblem(product, chosen) != null) ...[
+                  const SizedBox(height: 10),
+                  Notice(choiceProblem(product, chosen)!, tone: Tone.warning),
                 ],
                 const SizedBox(height: 16),
                 Row(
@@ -981,17 +1015,27 @@ class _CustomerProductsState extends State<CustomerProducts> with ApiWork {
                     const SizedBox(width: 12),
                     Expanded(
                       child: FilledButton.icon(
-                        onPressed: !canOrder
+                        key: const ValueKey('sheet-add'),
+                        onPressed:
+                            !canOrder || choiceProblem(product, chosen) != null
                             ? null
                             : () {
                                 Navigator.pop(sheet);
-                                setQty(product, store.qtyOf(product.id) + pick);
+                                final line = cartLineKey(product.id, chosen);
+                                setQty(
+                                  product,
+                                  store.qtyOf(line) + pick,
+                                  line: line,
+                                  unit: choicePiasters(product, chosen),
+                                );
                               },
                         icon: const Icon(Icons.add_shopping_cart),
                         label: Text(
                           widget.branch.openNow
                               ? tr('ضيف للسلة • {amount}', {
-                                  'amount': egp(pick * product.piasters),
+                                  'amount': egp(
+                                    pick * choicePiasters(product, chosen),
+                                  ),
                                 })
                               : tr('المحل مقفول دلوقتي'),
                         ),
@@ -1008,7 +1052,7 @@ class _CustomerProductsState extends State<CustomerProducts> with ApiWork {
   );
 
   Widget productCard(Product product) {
-    final qty = store.qtyOf(product.id);
+    final qty = store.productQty(product.id);
     final picture = pictures[product.id] ??= GlobalKey();
     return AnimatedContainer(
       duration: motion(context, 220),
@@ -1077,7 +1121,9 @@ class _CustomerProductsState extends State<CustomerProducts> with ApiWork {
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  egp(product.piasters),
+                  product.hasOptions
+                      ? tr('من {amount}', {'amount': egp(product.fromPiasters)})
+                      : egp(product.piasters),
                   style: const TextStyle(
                     color: tayarakDeepRed,
                     fontSize: 15,
@@ -1085,14 +1131,46 @@ class _CustomerProductsState extends State<CustomerProducts> with ApiWork {
                   ),
                 ),
                 const SizedBox(height: 8),
-                QtyStepper(
-                  qty: qty,
-                  name: product.name,
-                  expand: true,
-                  enabled: canOrder,
-                  addTooltip: tr('إضافة {name} للسلة', {'name': product.name}),
-                  onSet: (value) => setQty(product, value),
-                ),
+                // A product with sizes or add-ons is chosen on its sheet; each choice is its own cart line.
+                if (product.hasOptions)
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(
+                      minWidth: double.infinity,
+                      minHeight: QtyStepper.size,
+                    ),
+                    child: FilledButton.icon(
+                      key: ValueKey('choose-${product.id}'),
+                      style: FilledButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(horizontal: 8),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                      ),
+                      onPressed: canOrder ? () => showProduct(product) : null,
+                      icon: const Icon(Icons.tune, size: 20),
+                      label: FittedBox(
+                        child: Text(
+                          qty > 0
+                              ? tr('في السلة {count} • ضيف تاني', {
+                                  'count': qty,
+                                })
+                              : tr('اختار وضيف'),
+                          style: const TextStyle(fontWeight: FontWeight.w900),
+                        ),
+                      ),
+                    ),
+                  )
+                else
+                  QtyStepper(
+                    qty: qty,
+                    name: product.name,
+                    expand: true,
+                    enabled: canOrder,
+                    addTooltip: tr('إضافة {name} للسلة', {
+                      'name': product.name,
+                    }),
+                    onSet: (value) => setQty(product, value),
+                  ),
               ],
             ),
           ),
@@ -1459,8 +1537,8 @@ class _CustomerCartState extends State<CustomerCart> with ApiWork {
 
   /// Removing a line asks nothing: it can be undone from the message.
   void remove(CartLine line) {
-    final before = store.qtyOf(line.id);
-    store.setQty(line.id, 0);
+    final before = store.qtyOf(line.key);
+    store.setQty(line.key, 0);
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(
@@ -1468,7 +1546,7 @@ class _CustomerCartState extends State<CustomerCart> with ApiWork {
           content: Text(tr('شلنا {name} من السلة', {'name': line.name})),
           action: SnackBarAction(
             label: tr('تراجع'),
-            onPressed: () => store.setQty(line.id, before),
+            onPressed: () => store.setQty(line.key, before),
           ),
         ),
       );
@@ -1487,7 +1565,7 @@ class _CustomerCartState extends State<CustomerCart> with ApiWork {
       builder: (context, _) {
         final groups = <String, List<CartLine>>{};
         for (final line in cart?.lines ?? <CartLine>[]) {
-          if (store.qtyOf(line.id) > 0) {
+          if (store.qtyOf(line.key) > 0) {
             (groups[line.branchId] ??= []).add(line);
           }
         }
@@ -1604,7 +1682,8 @@ class _CustomerCartState extends State<CustomerCart> with ApiWork {
             tr('منتجات المحل'),
             lines.fold<int>(
               0,
-              (sum, line) => sum + store.qtyOf(line.id) * line.observedPiasters,
+              (sum, line) =>
+                  sum + store.qtyOf(line.key) * line.observedPiasters,
             ),
           ),
         ),
@@ -1613,9 +1692,9 @@ class _CustomerCartState extends State<CustomerCart> with ApiWork {
   );
 
   Widget cartLine(CartLine line) {
-    final qty = store.qtyOf(line.id);
+    final qty = store.qtyOf(line.key);
     return Dismissible(
-      key: ValueKey('line-${line.id}'),
+      key: ValueKey('line-${line.key}'),
       direction: DismissDirection.endToStart,
       onDismissed: (_) => remove(line),
       background: Container(
@@ -1658,6 +1737,15 @@ class _CustomerCartState extends State<CustomerCart> with ApiWork {
                           fontWeight: FontWeight.w800,
                         ),
                       ),
+                      if (line.options.isNotEmpty)
+                        Text(
+                          line.options.map((o) => o.name).join(' + '),
+                          key: ValueKey('options-${line.key}'),
+                          style: const TextStyle(
+                            color: tayarakInk,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
                       const SizedBox(height: 2),
                       Text(
                         tr('{price} × {qty}', {
@@ -1684,15 +1772,22 @@ class _CustomerCartState extends State<CustomerCart> with ApiWork {
                   name: line.name,
                   enabled: !busy && !line.priceChanged,
                   onSet: (value) =>
-                      value == 0 ? remove(line) : store.setQty(line.id, value),
+                      value == 0 ? remove(line) : store.setQty(line.key, value),
                 ),
               ],
             ),
-            if (!line.available) ...[
+            if (!line.available && line.optionsProblem != null) ...[
+              const SizedBox(height: 8),
+              Notice(
+                tr(
+                  'الحجم أو الإضافات اللي اخترتها اتغيّرت. احذف المنتج وضيفه تاني من المحل.',
+                ),
+              ),
+            ] else if (!line.available) ...[
               const SizedBox(height: 8),
               Notice(tr('المنتج مش متاح بالكمية دي. احذفه أو حدّث السلة.')),
             ],
-            if (line.priceChanged) ...[
+            if (line.priceChanged && line.optionsProblem == null) ...[
               const SizedBox(height: 8),
               Notice(
                 tr('السعر اتغيّر إلى {amount}. راجعه قبل تحديث الكمية.', {
@@ -1702,7 +1797,7 @@ class _CustomerCartState extends State<CustomerCart> with ApiWork {
                 action: OutlinedButton(
                   onPressed: busy
                       ? null
-                      : () => store.setQty(line.id, line.qty, force: true),
+                      : () => store.setQty(line.key, line.qty, force: true),
                   child: Text(tr('الموافقة على السعر الجديد')),
                 ),
               ),

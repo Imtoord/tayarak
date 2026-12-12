@@ -533,6 +533,13 @@ ol.chat-log { display: grid; gap: 6px; max-block-size: 420px; margin: 0; padding
   .chat-back { display: inline-flex; margin-block-end: 8px; }
   .chat-pane { position: static; }
 }
+/* Sizes and add-ons editor (catalog/options-editor.tsx): 48 px touch targets, one option per row. */
+.options-editor { display: grid; gap: 14px; }
+.options-editor button, .options-editor .check { min-height: 48px; }
+.options-group { display: grid; gap: 10px; margin: 0; padding: 14px; border: 1px solid var(--border); border-radius: var(--radius); }
+.options-group legend { padding-inline: 6px; font-weight: 700; }
+.options-list { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.options-list > li { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); align-items: end; gap: 10px; padding-block: 8px; border-block-end: 1px solid var(--border); }
 
 /* Language and theme switches (F13.1) */
 .preferences { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-inline-start: auto; }
