@@ -170,3 +170,19 @@ Off unless the region is in `ANYTHING_ORDERS_REGIONS` (503 otherwise). Every wri
 | `POST /api/anything/rider/orders/:id/delivery` | Rider | `goodsPiasters` = receipt, `feePiasters` = fee → collection, fee and commission rows |
 | `POST /api/anything/rider/orders/:id/report` | Rider | `reason`; forbidden goods end the request before buying |
 | `GET /api/anything/regions/:id/orders` | regional staff | `status?`; newest 100 |
+
+## Customer home rows (roadmap F10.1)
+
+See [DISCOVERY_AND_ADDRESSES.md](DISCOVERY_AND_ADDRESSES.md#home-rows). Code: `apps/api/src/commerce/home.ts`; migration `20261212700000_home_discovery`; tests `apps/api/test/home-discovery.test.mjs`.
+
+| Route | Who | Body / answer |
+|---|---|---|
+| `GET /api/catalog/home?regionId` | CUSTOMER | `{ categories: [{id, name, nameEn, products}], featured: [Branch with openNow, nextOpensAt, vendor pictures, rating], offers: { enabled, items: [{id, code, kind, amountPiasters, percentBps, maxDiscountPiasters, minGoodsPiasters, endsAt, shop: {id, label, vendorName} \| null}] } }`. An unknown or closed region answers empty lists. `offers.enabled` is false and `items` empty while `PROMOTIONS_ACCOUNTING_APPROVED` is not `true` (D12). |
+| `GET /api/catalog/categories/:id/products` | CUSTOMER | `{ category: {id, name, nameEn}, products: [{id, branchId, name, pricePiasters, imageId, imageUrl, thumbUrl, branch}] }`, at most 60, open shops first, then the lower price. 404 for a category taken down or of a closed region. |
+| `GET /api/admin/regions/:id/product-categories` | ADMIN of the region, SUPER_ADMIN | `{ categories: [{id, nameAr, nameEn, sections, sortOrder, version, products, createdAt}], sections: [{form, example, products, categoryId}] }` |
+| `POST /api/admin/regions/:id/product-categories` | same; `Idempotency-Key` | `{nameAr (2–30), nameEn (2–30), sections: string[1–20] (each ≤ 60), sortOrder? 0–99}` → 201. 409: name taken (compared in search form) or 30 categories. Audit `CATEGORY_CREATED`. |
+| `PATCH /api/product-categories/:id` | same | the same fields + `expectedVersion`; 409 on a stale version or a taken name. Audit `CATEGORY_UPDATED`. |
+| `DELETE /api/product-categories/:id` | same | `{reason}`; 409 when already down. Kept with who, when, why. Audit `CATEGORY_REMOVED`. |
+| `GET /api/admin/regions/:id/featured-shops` | same | `[{id, branchId, shopName, sortOrder, endsAt, createdAt, ended, shown}]` |
+| `POST /api/admin/regions/:id/featured-shops` | same; `Idempotency-Key` | `{branchId, sortOrder? 0–99, endsAt? (future ISO)}` → 201. 404: not an active, non-pharmacy shop of the region. 409: already featured or 12 featured. Audit `SHOP_FEATURED`. |
+| `DELETE /api/featured-shops/:id` | same | `{reason}`; audit `SHOP_UNFEATURED`. |
