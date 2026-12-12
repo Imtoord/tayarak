@@ -381,7 +381,7 @@ class _ReorderScreenState extends State<ReorderScreen> {
               spacing: 8,
               children: [
                 Text(
-                  l.name,
+                  l.label,
                   style: const TextStyle(
                     fontWeight: FontWeight.w800,
                     fontSize: 16,

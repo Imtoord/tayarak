@@ -30,6 +30,7 @@ part 'devices.dart';
 part 'anything.dart';
 part 'parcels.dart';
 part 'rides.dart';
+part 'options.dart';
 
 typedef Json = Map<String, dynamic>;
 
@@ -277,8 +278,25 @@ class Product {
           : (value['section'] as String).trim(),
       description = (value['description'] as String?)?.trim().isEmpty ?? true
           ? null
-          : (value['description'] as String).trim();
+          : (value['description'] as String).trim(),
+      optionGroups = value['optionGroups'] == null
+          ? const []
+          : objects(value['optionGroups']).map(OptionGroup.fromJson).toList();
   final String id, name;
+
+  /// Sizes and add-ons (options.dart); empty for a product sold as it is, and from an older service.
+  final List<OptionGroup> optionGroups;
+  bool get hasOptions => optionGroups.isNotEmpty;
+
+  /// The lowest price a customer can pay for one: the cheapest available size, or the product price.
+  int get fromPiasters {
+    final sizes = optionGroups
+        .where((g) => g.size)
+        .expand((g) => g.options.where((o) => o.available))
+        .map((o) => o.piasters);
+    return sizes.isEmpty ? piasters : sizes.reduce(min);
+  }
+
   final String? imageId;
 
   /// Where the picture loads from (see [TayarakApi.pictureUrl]); null from an older service.
@@ -307,6 +325,13 @@ List<({String? section, List<Product> products})> productSections(
 class CartLine {
   CartLine.fromJson(Json value)
     : id = text(value['productId']),
+      optionIds = value['optionIds'] == null
+          ? const []
+          : (value['optionIds'] as List).map(text).toList(),
+      options = value['options'] == null
+          ? const []
+          : objects(value['options']).map(ChosenOption.fromJson).toList(),
+      optionsProblem = value['optionsProblem'] as String?,
       branchId = text(value['branchId']),
       branchLabel = value['branchLabel'] is String
           ? text(value['branchLabel'])
@@ -314,7 +339,10 @@ class CartLine {
       name = text(value['name']),
       qty = integer(value['qty']),
       observedPiasters = integer(value['observedUnitPricePiasters']),
-      currentPiasters = integer(value['currentUnitPricePiasters']),
+      // Null when the chosen options are no longer valid (the line cannot be ordered as it is).
+      currentPiasters = value['currentUnitPricePiasters'] == null
+          ? integer(value['observedUnitPricePiasters'])
+          : integer(value['currentUnitPricePiasters']),
       available = value['available'] == true,
       priceChanged = value['priceChanged'] == true,
       branchOpenNow = value['branchOpenNow'] != false,
@@ -325,6 +353,16 @@ class CartLine {
   final String id, branchId, branchLabel, name;
   final int qty, observedPiasters, currentPiasters;
   final bool available, priceChanged;
+
+  /// The chosen sizes and add-ons (options.dart). The same product with other choices is another line.
+  final List<String> optionIds;
+  final List<ChosenOption> options;
+
+  /// Why the chosen options cannot be ordered now (an option was switched off or removed), from the service.
+  final String? optionsProblem;
+
+  /// This line's key in the cart store: [cartLineKey] of the product and its choices.
+  String get key => cartLineKey(id, optionIds);
 
   /// False when the shop is shut now; the line cannot be ordered until it opens.
   final bool branchOpenNow;
@@ -342,7 +380,7 @@ class Cart {
     var sum = 0;
     final seen = <String>{};
     for (final line in lines) {
-      if (line.qty < 1 || !seen.add(line.id)) {
+      if (line.qty < 1 || !seen.add(line.key)) {
         throw ApiException(502, tr('بيانات سلة غير صالحة من الخدمة.'));
       }
       sum = integer(sum + integer(line.qty * line.observedPiasters));
@@ -1226,18 +1264,25 @@ class TayarakApi {
       await _request('POST', 'cart', key: key, body: {'regionId': region}),
     ),
   );
+
+  /// Sets one line: the product with these [optionIds] (sizes and add-ons). The service prices it.
   Future<Cart> setLine(
     String product,
     int qty,
     int version,
-    String key,
-  ) async => Cart.fromJson(
+    String key, {
+    List<String> optionIds = const [],
+  }) async => Cart.fromJson(
     jsonObject(
       await _request(
         'PUT',
         'cart/items/${Uri.encodeComponent(product)}',
         key: key,
-        body: {'qty': qty, 'expectedVersion': version},
+        body: {
+          'qty': qty,
+          'expectedVersion': version,
+          if (optionIds.isNotEmpty) 'optionIds': optionIds,
+        },
       ),
     ),
   );
