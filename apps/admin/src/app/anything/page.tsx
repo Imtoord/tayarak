@@ -28,7 +28,7 @@ function Receipt({ session, id }: { session: WebSession; id: string }) {
 
 function Detail({ session, row, role, desk, reload, regionId }: { session: WebSession; row: AnythingRow; role: string; desk: ReturnType<typeof useRecovery>; reload: () => Promise<void>; regionId: string }) {
   const { t, money, date } = useI18n();
-  const [riders, setRiders] = useState<Rider[] | null>(null), [rider, setRider] = useState(''), [reason, setReason] = useState(''), [mode, setMode] = useState<'' | 'assign' | 'cancel'>('');
+  const [riders, setRiders] = useState<Rider[] | null>(null), [rider, setRider] = useState(''), [reason, setReason] = useState(''), [mode, setMode] = useState<'' | 'assign' | 'cancel' | 'refusal'>(''), [ticket, setTicket] = useState('');
   const locked = desk.busy || desk.uncertain, pay = toPay(row);
   const openAssign = () => { setMode('assign'); setReason(''); desk.read(async () => setRiders(eligibleRiders(await readRiders<Rider>(session, regionId), row))); };
   return <div className="anything-detail">
@@ -60,8 +60,15 @@ function Detail({ session, row, role, desk, reload, regionId }: { session: WebSe
       {cancelWarning(row) && <p className="warn-text">{t(cancelWarning(row))}</p>}
       <label>{t('سبب الإلغاء (العميل بيشوفه)')}<input value={reason} onChange={event => setReason(event.target.value)} required maxLength={500} autoComplete="off" /></label>
       <div className="button-row"><button className="danger" disabled={locked || !reason.trim()}>{t('ألغي الطلب')}</button><button type="button" onClick={() => setMode('')}>{t('رجوع')}</button></div></form>}
+    {row.refusedAt && <p className="warn-text">{t('الدعم أكد إن العميل رفض المشتريات. المالية بترجّع للمندوب قيمة الفاتورة، وطلبات العميل الجديدة متوقفة لحد ما الدعم يفكها.')}</p>}
+    {mode === 'refusal' && <form className="edit-form" onSubmit={event => { event.preventDefault(); desk.send(`anything/orders/${encodeURIComponent(row.id)}/refusal`, { note: reason.trim(), supportTicketId: ticket.trim() || null }, t('اتسجل إن العميل رفض المشتريات، والطلب اتلغى، وطلبات العميل الجديدة اتوقفت.'), reload); setMode(''); }}>
+      <p className="warn-text">{t('بعد مراجعة الدعم بس: العميل رفض الحاجات اللي المندوب اشتراها. الطلب هيتلغي لو لسه مفتوح، وحساب العميل هيتوقف عن الطلبات الجديدة، وموظف مالية تاني يرجّع للمندوب قيمة الفاتورة.')}</p>
+      <label>{t('قرار الدعم (اللي اتراجع)')}<input value={reason} onChange={event => setReason(event.target.value)} required maxLength={1000} autoComplete="off" /></label>
+      <label>{t('رقم طلب الدعم (اختياري)')}<input value={ticket} onChange={event => setTicket(event.target.value)} maxLength={64} dir="ltr" autoComplete="off" /></label>
+      <div className="button-row"><button className="danger" disabled={locked || !reason.trim()}>{t('أكّد إن العميل رفض')}</button><button type="button" onClick={() => setMode('')}>{t('رجوع')}</button></div></form>}
     {!mode && <div className="button-row">
       {canAssign(row, role) && <button disabled={locked} onClick={openAssign}>{t('عيّن مندوب')}</button>}
+      {row.canConfirmRefusal && role !== 'FINANCE' && <button disabled={locked} onClick={() => { setMode('refusal'); setReason(''); setTicket(''); }}>{t('العميل رفض المشتريات')}</button>}
       {canCancel(row) && <button disabled={locked} onClick={() => { setMode('cancel'); setReason(''); }}>{t('إلغاء الطلب')}</button>}
     </div>}
   </div>;
@@ -94,9 +101,25 @@ function Requests({ session, expired, regionId }: { session: WebSession; expired
         <p className="case-total"><span>{pay.exact ? t('العميل يدفع') : t('لحد')}</span><bdi>{money(pay.piasters)}</bdi></p>
         {row.requestedGoodsPiasters !== null && <Badge tone="warning">{t('مستني رد العميل على زيادة الحد')}</Badge>}
         {opened && <Detail session={session} row={opened} role={role} desk={desk} reload={reload} regionId={regionId} />}
+        {row.refusedAt && <Badge tone="warning">{t('العميل رفض المشتريات')}</Badge>}
         <button disabled={desk.busy} aria-expanded={!!opened} onClick={() => opened ? setOpen(null) : read(() => detail(row.id))}>{opened ? t('إخفاء التفاصيل') : t('التفاصيل والفاتورة')}</button>
       </article>; })}</div>
+    <PausedCustomers session={session} desk={desk} regionId={regionId} />
   </>;
+}
+
+/** D19: customers whose new orders are paused after a confirmed refusal; support lifts the pause with a reason (audited). */
+function PausedCustomers({ session, desk, regionId }: { session: WebSession; desk: ReturnType<typeof useRecovery>; regionId: string }) {
+  const { t, date } = useI18n();
+  const [rows, setRows] = useState<{ id: string; displayName: string; orderingPausedAt: string; orderingPausedReason: string }[] | null>(null);
+  const load = useCallback(async () => setRows(await session.request(`live/regions/${encodeURIComponent(regionId)}/paused-customers`)), [session, regionId]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => { desk.read(load); }, [regionId]);
+  if (!rows?.length) return null;
+  return <section className="stops-card"><h2>{t('عملاء طلباتهم الجديدة متوقفة')}</h2>
+    <ul>{rows.map(c => <li key={c.id}><span>{c.displayName} • {when(date, c.orderingPausedAt)}</span>
+      <button disabled={desk.busy || desk.uncertain} onClick={() => { const reason = window.prompt(t('ليه هتفك الإيقاف؟ (هيتسجل في سجل التعديلات)')); if (reason?.trim()) desk.send(`live/customers/${encodeURIComponent(c.id)}/unpause`, { reason: reason.trim() }, t('العميل يقدر يطلب تاني.'), load); }}>{t('فك الإيقاف')}</button></li>)}</ul>
+  </section>;
 }
 
 export default function Page() {

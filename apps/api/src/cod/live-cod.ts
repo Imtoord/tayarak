@@ -388,8 +388,12 @@ export class LiveCodService {
         SELECT (d::timestamp AT TIME ZONE 'Africa/Cairo') AS start, ((d + 7)::timestamp AT TIME ZONE 'Africa/Cairo') AS "end"
         FROM (SELECT ${weekOf}::date - ((extract(dow FROM ${weekOf}::date)::int - ${rules.weekStart}::int + 7) % 7) AS d) s`;
     }
-    const rows = await this.db.cashLedgerEntry.findMany({ where: { riderId: rider.id, recordedAt: { gte: period.start, lt: period.end } }, orderBy: [{ recordedAt: 'asc' }, { id: 'asc' }],
-      select: { id: true, kind: true, amountPiasters: true, orderId: true, anythingOrderId: true, vendorOrderId: true, reversalOfId: true, evidenceReference: true, occurredAt: true, recordedAt: true, acknowledgement: { select: { answer: true } }, reversedBy: { select: { id: true } } } });
+    // A shop's refund to a customer and the platform's fee refund name the Rider only for the trail; they are not the
+    // Rider's cash and stay off the Rider's statement (the fault charge they follow is on it).
+    const notRiders: CashLedgerKind[] = ['SHOP_CUSTOMER_REFUND', 'CUSTOMER_FEE_REFUND'];
+    const rows = (await this.db.cashLedgerEntry.findMany({ where: { riderId: rider.id, recordedAt: { gte: period.start, lt: period.end }, kind: { notIn: notRiders } }, orderBy: [{ recordedAt: 'asc' }, { id: 'asc' }],
+      select: { id: true, kind: true, amountPiasters: true, orderId: true, anythingOrderId: true, vendorOrderId: true, reversalOfId: true, evidenceReference: true, occurredAt: true, recordedAt: true, acknowledgement: { select: { answer: true } }, reversedBy: { select: { id: true } }, reversalOf: { select: { kind: true } } } }))
+      .filter(r => !r.reversalOf || !notRiders.includes(r.reversalOf.kind)).map(({ reversalOf: _of, ...r }) => r);
     const [position] = await this.db.$queryRaw<Record<string, bigint>[]>`SELECT * FROM tayarak_cash_ledger_rider_position(${rider.id})`;
     const sum = (kind: CashLedgerKind) => rows.filter(r => r.kind === kind).reduce((s, r) => s + r.amountPiasters, 0);
     const totals = { feesCollectedPiasters: sum('CUSTOMER_FEE_COLLECTION'), commissionAccruedPiasters: sum('RIDER_COMMISSION_ACCRUAL'), commissionPaidPiasters: sum('RIDER_COMMISSION_PAYMENT'), reversalsPiasters: sum('REVERSAL') };
@@ -402,7 +406,9 @@ export class LiveCodService {
     const goodsCollected = net('CUSTOMER_GOODS_COLLECTION', 'ANYTHING_GOODS_COLLECTION'), fees = net('CUSTOMER_FEE_COLLECTION');
     const summary = { trips, goodsCollectedPiasters: goodsCollected, feesCollectedPiasters: fees, cashCollectedPiasters: goodsCollected + fees,
       goodsPaidToShopsPiasters: net('MERCHANT_GOODS_PAYMENT', 'ANYTHING_GOODS_PURCHASE'), goodsRefundedByShopsPiasters: net('MERCHANT_GOODS_REFUND'),
-      commissionAccruedPiasters: net('RIDER_COMMISSION_ACCRUAL'), commissionPaidPiasters: net('RIDER_COMMISSION_PAYMENT') };
+      commissionAccruedPiasters: net('RIDER_COMMISSION_ACCRUAL'), commissionPaidPiasters: net('RIDER_COMMISSION_PAYMENT'),
+      // D4 / D19: a refused purchase the platform paid back, fault charges owed to the platform, and their payments.
+      refusalsReimbursedPiasters: net('ANYTHING_REFUSAL_REIMBURSEMENT'), faultChargesPiasters: net('RIDER_FAULT_CHARGE'), chargesPaidPiasters: net('RIDER_CHARGE_PAYMENT') };
     return { riderId: rider.id, currency: 'EGP', commissionDue: due, period: monthly ? 'MONTH' : 'WEEK', weekStartsOn: rules.weekStart, periodStart: period.start, periodEnd: period.end, rows,
       totals, summary, ...(monthly ? {} : { week: totals }),
       position: Object.fromEntries(Object.entries(position ?? {}).map(([k, v]) => [k, Number(v)])) };
@@ -429,13 +435,13 @@ export class LiveCodService {
     if (!answers.includes(answer)) throw new BadRequestException('Invalid answer');
     const operation = `live:entry:${entryId}:staff-answer`;
     return this.mutations.run(user, key, operation, body, async tx => {
-      const entry = await tx.cashLedgerEntry.findFirst({ where: { id: entryId, kind: 'RIDER_COMMISSION_PAYMENT', ...live }, include: { rider: true, acknowledgement: true } });
+      const entry = await tx.cashLedgerEntry.findFirst({ where: { id: entryId, kind: { in: ['RIDER_COMMISSION_PAYMENT', 'RIDER_CHARGE_PAYMENT'] }, ...live }, include: { rider: true, acknowledgement: true } });
       if (!entry) throw new NotFoundException();
       await staffRegion(tx, user, entry.rider.regionId, moneyRoles);
       if (entry.acknowledgement) throw new ConflictException('Already answered');
       if (entry.actorId === user.id) throw new ForbiddenException('A second staff member confirms this payment');
       await tx.cashLedgerAcknowledgement.create({ data: { entryId, answer, actorId: user.id, actorRole: user.role, note, idempotencyKey: ledgerKey(user, key, operation) } });
-      await tx.auditLog.create({ data: { ...requestOrigin(), actorId: user.id, action: answer === 'CONFIRMED' ? 'LIVE_COMMISSION_PAYMENT_CONFIRMED' : 'LIVE_COMMISSION_PAYMENT_DISPUTED', entityKind: 'CashLedgerEntry', entityId: entryId } });
+      await tx.auditLog.create({ data: { ...requestOrigin(), actorId: user.id, action: `${entry.kind === 'RIDER_CHARGE_PAYMENT' ? 'RIDER_CHARGE_PAYMENT' : 'LIVE_COMMISSION_PAYMENT'}_${answer === 'CONFIRMED' ? 'CONFIRMED' : 'DISPUTED'}`, entityKind: 'CashLedgerEntry', entityId: entryId } });
       return { entryId, answer };
     });
   }

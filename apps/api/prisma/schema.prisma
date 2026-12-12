@@ -191,6 +191,7 @@ model Region {
   createdAt DateTime @default(now()) @db.Timestamptz(3)
   joinRequests JoinRequest[]
   anythingOrders AnythingOrder[]
+  riderFaultCases RiderFaultCase[]
 }
 
 /// Append-only history of every boundary change. A null boundary records that it was removed.
@@ -317,6 +318,14 @@ model User {
   parcelPhotos ParcelPhoto[]
   anythingNotices AnythingOrderNotice[]
   @@index([role, id])
+  /// Real ordering paused (owner decision D19: a refused order-anything purchase). The customer can still sign in, see
+  /// orders and answer refunds; new real orders, parcels and requests are refused. Staff clear it with a reason (audited).
+  orderingPausedAt DateTime? @db.Timestamptz(3)
+  orderingPausedReason String?
+  orderingPausedRegionId String?
+  riderFaultsRequested RiderFaultCase[] @relation("RiderFaultRequester")
+  riderFaultsDecided RiderFaultCase[] @relation("RiderFaultDecider")
+  anythingRefusalsDecided AnythingRefusal[] @relation("AnythingRefusalDecider")
 }
 
 /// Orders copy the text, so changing or removing an address never rewrites an order.
@@ -727,6 +736,7 @@ model Rider {
   rides Ride[]
   rideOffers RideOffer[]
   @@index([regionId, status, vehicleType])
+  faultCases RiderFaultCase[]
 }
 
 model PricingRule {
@@ -830,6 +840,7 @@ model Order {
   @@index([regionId, status, createdAt])
   @@index([customerId, createdAt])
   @@index([kind, regionId, createdAt])
+  riderFaultCases RiderFaultCase[]
 }
 
 /// What a PARCEL order carries and where from (docs/production/PARCELS.md). The drop-off is the order's destination.
@@ -2047,6 +2058,11 @@ enum CashLedgerKind {
   REVERSAL // Cancels one earlier row in full
   ANYTHING_GOODS_PURCHASE // Rider buys an "order anything" request's goods with own cash (receipt photo)
   ANYTHING_GOODS_COLLECTION // Customer pays the Rider the receipt amount of an "order anything" request
+  SHOP_CUSTOMER_REFUND // The shop pays the customer back the goods principal of an accepted return (LiveReturnCase)
+  RIDER_FAULT_CHARGE // The Rider owes the platform a delivery fee refunded because the Rider was at fault (no cash moves)
+  CUSTOMER_FEE_REFUND // The platform pays the customer back the delivery fee after an approved Rider fault
+  RIDER_CHARGE_PAYMENT // The Rider pays the platform towards fault charges
+  ANYTHING_REFUSAL_REIMBURSEMENT // The platform pays the Rider back goods a customer refused after purchase (D19)
 }
 
 enum CashLedgerAnswer {
@@ -2069,6 +2085,9 @@ model CashLedgerEntry {
   /// An "order anything" request (docs/production/ANYTHING_ORDERS.md). Never set together with orderId.
   anythingOrderId String?
   anythingOrder AnythingOrder? @relation(fields: [anythingOrderId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  /// The accepted return a SHOP_CUSTOMER_REFUND pays back (and its reversal). Never set on any other kind.
+  liveReturnCaseId String?
+  liveReturnCase LiveReturnCase? @relation(fields: [liveReturnCaseId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   branchId String?
   branch VendorBranch? @relation(fields: [branchId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   customerId String?
@@ -2088,12 +2107,14 @@ model CashLedgerEntry {
   acknowledgement CashLedgerAcknowledgement?
   reversalRequests CashLedgerReversalRequest[] @relation("ReversalTarget")
   approvedReversal CashLedgerReversalRequest? @relation("ReversalRecorded")
+  riderFaultCase RiderFaultCase? @relation("RiderFaultCharge")
   @@index([riderId, recordedAt, id])
   @@index([orderId, recordedAt, id])
   @@index([vendorOrderId])
   @@index([branchId, recordedAt, id])
   @@index([kind, occurredAt])
   @@index([anythingOrderId])
+  @@index([liveReturnCaseId])
 }
 
 // The other party's answer to one ledger row: the shop for a payment or refund, staff for a commission payment.
@@ -2717,6 +2738,8 @@ model LiveReturnCase {
   @@index([orderId])
   @@index([vendorOrderId, state])
   @@index([regionId, state, createdAt])
+  cashLedgerEntries CashLedgerEntry[]
+  riderFaultCases RiderFaultCase[]
 }
 
 /// Append-only history of a LiveReturnCase.
@@ -2855,6 +2878,8 @@ model AnythingOrder {
   @@index([regionId, status, createdAt])
   @@index([customerId, createdAt])
   @@index([riderId, status])
+  riderFaultCases RiderFaultCase[]
+  refusal AnythingRefusal?
 }
 
 /// Append-only history of one request: who did what, when.
@@ -3121,4 +3146,56 @@ model BackupRun {
   detail Json?
   recordedAt DateTime @default(now()) @db.Timestamptz(3)
   @@unique([kind, at])
+}
+
+/// "The Rider was at fault" on one delivery (owner decision D4; docs/production/LEDGER.md). One staff member asks, with a
+/// reason; a different finance staff member decides. Only an approval records the RIDER_FAULT_CHARGE row (the delivery fee
+/// the Rider now owes the platform); the fee is then paid back to the customer as CUSTOMER_FEE_REFUND. Rules in migration
+/// 20261212900200_money_gaps: the subject is an order or a request, the decision is written once, never by the requester.
+model RiderFaultCase {
+  id String @id @default(cuid())
+  regionId String
+  region Region @relation(fields: [regionId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  riderId String
+  rider Rider @relation(fields: [riderId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  orderId String?
+  order Order? @relation(fields: [orderId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  anythingOrderId String?
+  anythingOrder AnythingOrder? @relation(fields: [anythingOrderId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  /// The return or complaint that showed the fault, when there is one.
+  liveReturnCaseId String?
+  liveReturnCase LiveReturnCase? @relation(fields: [liveReturnCaseId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  supportTicketId String?
+  feePiasters Int
+  reason String
+  requestedById String
+  requestedBy User @relation("RiderFaultRequester", fields: [requestedById], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  createdAt DateTime @default(dbgenerated("transaction_timestamp()")) @db.Timestamptz(3)
+  decidedById String?
+  decidedBy User? @relation("RiderFaultDecider", fields: [decidedById], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  decidedAt DateTime? @db.Timestamptz(3)
+  approved Boolean?
+  decisionNote String?
+  chargeEntryId String? @unique
+  chargeEntry CashLedgerEntry? @relation("RiderFaultCharge", fields: [chargeEntryId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  @@index([regionId, decidedAt])
+  @@index([orderId])
+  @@index([anythingOrderId])
+}
+
+/// Support confirmed that the customer refused an order-anything purchase (owner decision D19). Written once, never
+/// changed: the request is cancelled, the customer's real ordering is paused, and finance may then pay the Rider back the
+/// receipt amount (ANYTHING_REFUSAL_REIMBURSEMENT), never the same staff member who confirmed the refusal.
+model AnythingRefusal {
+  id String @id @default(cuid())
+  anythingOrderId String @unique
+  anythingOrder AnythingOrder @relation(fields: [anythingOrderId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  /// The support request reviewed (plain reference: support requests are purged by retention, this row is kept).
+  supportTicketId String?
+  receiptPiasters Int
+  note String
+  decidedById String
+  decidedBy User @relation("AnythingRefusalDecider", fields: [decidedById], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  decidedRole String
+  createdAt DateTime @default(dbgenerated("transaction_timestamp()")) @db.Timestamptz(3)
 }

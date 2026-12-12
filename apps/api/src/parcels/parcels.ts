@@ -4,7 +4,7 @@ import { createHash, randomInt } from 'node:crypto';
 import { PrismaService } from '../database/prisma.service';
 import { AttemptLimit, AuthRequest, Principal } from '../identity/identity';
 import { Mutations } from '../management/mutations';
-import { currentCustomer } from '../commerce/access';
+import { assertOrderingOpen, currentCustomer } from '../commerce/access';
 import { cleanJpeg } from '../commerce/jpeg';
 import { readPicture } from '../media/upload';
 import { assertInsideRegion } from '../commerce/service-area';
@@ -223,6 +223,7 @@ export class ParcelService {
     const quote = await this.db.deliveryQuote.findFirst({ where: { id: quoteId, customerId: user.id, kind: 'PARCEL' } });
     if (!quote) throw new NotFoundException();
     const rules = assertParcelRegion(quote.regionId);
+    await assertOrderingOpen(this.db, user.id);
     const open = await this.db.order.count({ where: { customerId: user.id, isSandbox: false, status: { notIn: ['DELIVERED', 'CANCELLED'] } } });
     if (open >= rules.maxOpenOrders) throw new ConflictException('Finish your open orders first');
     const result = await this.mutations.run(user, key, 'parcel:create', body, async tx => {

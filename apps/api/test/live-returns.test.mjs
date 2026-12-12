@@ -4,7 +4,8 @@ import { RoadRouting } from '../dist/logistics/routing.js';
 import { openRecoveryLab } from './recovery-fixture.mjs';
 
 // Returns after delivery on real orders: some lines of one shop part, approved by staff, received by the shop, restocked
-// once and only when the shop says so. No money row is ever written (owner decision D4).
+// once and only when the shop says so. Receiving the goods writes no money row; the shop's refund to the customer is a
+// separate step (owner decision D4, test/money-gaps.test.mjs).
 const rules = { LIVE_COD_MAX_ORDER_PIASTERS: '1000000', LIVE_COD_MAX_OPEN_ORDERS: '5', LIVE_COD_SHOP_ACCEPT_MINUTES: '10', LIVE_COD_WEEK_START: '6' };
 const names = ['LIVE_COD_REGIONS', 'LOGISTICS_DISPATCH_ENABLED', 'LIVE_RETURN_WINDOW_HOURS', 'LIVE_COD_COMMISSION_DUE_DAYS', ...Object.keys(rules)];
 let L; const saved = {};
@@ -62,7 +63,7 @@ describe('Real orders after delivery: returns, reports, overdue commission', { c
     assert.equal((await L.api(o.customer, `/live/orders/${o.id}/returns`, 'POST', { vendorOrderId: a.id, items: [{ orderItemId: line.id, qty: 3 }], reason: 'DAMAGED' })).status, 400, 'more than was bought');
     assert.equal((await L.api(await L.user('CUSTOMER'), `/live/orders/${o.id}/returns`, 'POST', { vendorOrderId: a.id, items: [{ orderItemId: line.id, qty: 1 }], reason: 'DAMAGED' })).status, 404, 'a stranger');
     const asked = await L.ok(o.customer, `/live/orders/${o.id}/returns`, 'POST', { vendorOrderId: a.id, items: [{ orderItemId: line.id, qty: 1 }], reason: 'WRONG_ITEM' });
-    assert.equal(asked.state, 'REQUESTED'); assert.equal(asked.goodsPiasters, line.unitPricePiasters); assert.equal(asked.refundDecision, 'OWNER_DECISION_D4');
+    assert.equal(asked.state, 'REQUESTED'); assert.equal(asked.goodsPiasters, line.unitPricePiasters); assert.deepEqual([asked.refundPolicy, asked.refundState], ['SHOP_REFUNDS_GOODS_FEE_KEPT', 'AFTER_GOODS_BACK'], 'D4: the shop refunds the goods (test/money-gaps.test.mjs)');
     assert.equal((await L.api(o.customer, `/live/orders/${o.id}/returns`, 'POST', { vendorOrderId: a.id, items: [{ orderItemId: line.id, qty: 1 }], reason: 'WRONG_ITEM' })).status, 409, 'one open return per shop part');
 
     // Staff of the region decide, with a note; the shop cannot decide, another region cannot see it.

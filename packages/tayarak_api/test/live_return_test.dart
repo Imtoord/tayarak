@@ -104,4 +104,106 @@ void main() {
       api.close();
     },
   );
+
+  testWidgets(
+    'D4: the customer confirms the shop refund only when the shop recorded it, and the answer goes to the ledger row',
+    (tester) async {
+      tester.view.physicalSize = const Size(400, 1600);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final posts = <(String, Map<String, dynamic>)>[];
+      var answered = false;
+      final api = TayarakApi(
+        base: Uri.parse('https://synthetic.example/api/'),
+        transport: MockClient((request) async {
+          if (request.url.path.endsWith('login')) {
+            return json({
+              'accessToken': 'A' * 43,
+              'expiresAt': DateTime.now()
+                  .add(const Duration(hours: 1))
+                  .toIso8601String(),
+            });
+          }
+          if (request.url.path.endsWith('auth/me')) {
+            return json({'id': 'me', 'role': 'CUSTOMER', 'displayName': 'x'});
+          }
+          if (request.method == 'POST') {
+            posts.add((
+              request.url.path,
+              jsonDecode(request.body) as Map<String, dynamic>,
+            ));
+            answered = true;
+            return json({'entryId': 'e1', 'answer': 'CONFIRMED'}, 201);
+          }
+          return json({
+            'orderId': 'o1',
+            'windowHours': 48,
+            'shops': [],
+            'feeRefund': {
+              'entryId': 'f1',
+              'amountPiasters': 1100,
+              'answer': null,
+            },
+            'cases': [
+              {
+                'id': 'c1',
+                'shop': 'محل v1 • فرع',
+                'state': 'RECEIVED',
+                'goodsPiasters': 3000,
+                'refundState': answered ? 'CONFIRMED' : 'AWAITING_CUSTOMER',
+                'refund': {
+                  'entryId': 'e1',
+                  'amountPiasters': 3000,
+                  'answer': answered ? 'CONFIRMED' : null,
+                },
+              },
+              {
+                'id': 'c0',
+                'shop': 'محل v2 • فرع',
+                'state': 'APPROVED',
+                'goodsPiasters': 1000,
+                'refundState': 'AFTER_GOODS_BACK',
+                'refund': null,
+              },
+            ],
+          });
+        }),
+      );
+      await api.login('+10000000000', 'synthetic', requiredRole: 'CUSTOMER');
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: tayarakTheme(),
+          builder: (context, child) =>
+              Directionality(textDirection: TextDirection.rtl, child: child!),
+          home: LiveReturnScreen(api: api, orderId: 'o1'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.textContaining('فلوس البضاعة بترجعلك من المحل بعد ما يستلمها'),
+        findsOneWidget,
+      );
+      expect(
+        find.text('استلمت ${egp(3000)}'),
+        findsOneWidget,
+        reason: 'only the recorded refund can be answered',
+      );
+      expect(find.text('مستلمتش الفلوس'), findsNWidgets(2));
+      expect(find.text('رسوم التوصيل رجعتلك من طيارك'), findsOneWidget);
+      expect(
+        find.text('استلمت ${egp(1100)}'),
+        findsOneWidget,
+        reason: 'the fee refund after a Rider fault',
+      );
+      await tester.tap(find.text('استلمت ${egp(3000)}'));
+      await tester.pumpAndSettle();
+      expect(posts.single.$1, endsWith('live/ledger/e1/receiver-answer'));
+      expect(posts.single.$2['answer'], 'CONFIRMED');
+      expect(find.textContaining('فلوسك رجعت'), findsOneWidget);
+      expect(find.text('استلمت ${egp(3000)}'), findsNothing);
+      await tester.pumpWidget(const SizedBox());
+      api.close();
+    },
+  );
 }

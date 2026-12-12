@@ -3,7 +3,7 @@ import { Prisma, RideStage, UserRole, VehicleType } from '@prisma/client';
 import { createHash, randomInt, timingSafeEqual } from 'node:crypto';
 import { liveChatEnabled } from '../chat/chat';
 import { commissionDue } from '../cod/commission-due';
-import { currentCustomer } from '../commerce/access';
+import { assertOrderingOpen, currentCustomer } from '../commerce/access';
 import { OrderNoticeKind } from '../commerce/order-notices';
 import { closeLiveOrder } from '../commerce/orders';
 import { PrismaService } from '../database/prisma.service';
@@ -150,6 +150,7 @@ export class RideService implements OnModuleInit, OnModuleDestroy {
     const quote = await this.db.rideQuote.findFirst({ where: { id: quoteId, customerId: user.id } });
     if (!quote) throw new NotFoundException();
     assertRideRegion(quote.regionId);
+    await assertOrderingOpen(this.db, user.id);
     if (!dispatchOn()) throw new ServiceUnavailableException('Rides are not being dispatched now');
     await this.creates.hit(this.db, user.id);
     const result = await this.mutations.run(user, key, 'ride:create', body, async tx => {

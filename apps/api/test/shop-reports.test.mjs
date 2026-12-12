@@ -111,7 +111,8 @@ describe('Shop reports, Rider statement and backup status', { concurrency: false
 
   it('sums the Rider statement the screens and the downloads show, for the Rider and staff only', async () => {
     const mine = await L.ok(rider, '/live/rider/statement');
-    assert.deepEqual(mine.summary, { trips: 1, goodsCollectedPiasters: 2001, feesCollectedPiasters: fee, cashCollectedPiasters: 2001 + fee, goodsPaidToShopsPiasters: 2001, goodsRefundedByShopsPiasters: 0, commissionAccruedPiasters: commission, commissionPaidPiasters: 0 });
+    assert.deepEqual(mine.summary, { trips: 1, goodsCollectedPiasters: 2001, feesCollectedPiasters: fee, cashCollectedPiasters: 2001 + fee, goodsPaidToShopsPiasters: 2001, goodsRefundedByShopsPiasters: 0, commissionAccruedPiasters: commission, commissionPaidPiasters: 0,
+      refusalsReimbursedPiasters: 0, faultChargesPiasters: 0, chargesPaidPiasters: 0 });
     const staff = await L.ok(finance, `/live/riders/${rider.profileId}/statement`);
     assert.deepEqual(staff.summary, mine.summary);
     const other = await L.ok(refundRider, '/live/rider/statement');

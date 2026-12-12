@@ -148,7 +148,7 @@ test('answers come from the other party, once, for shop money and commission pay
   await answer(payment, merchantUser, { answer: 'DISPUTED', note: 'received 150 EGP, not 200' });
   await refused(() => answer(payment, merchantUser), /entryId|Unique constraint|P2002/, 'a second answer');
   const fee = await entry({ kind: 'CUSTOMER_FEE_COLLECTION', orderId: o.id, customerId: customer.id, amountPiasters: 6000 });
-  await refused(() => answer(fee, staff), /Only shop payments, shop refunds and commission payments/, 'answer to a customer collection');
+  await refused(() => answer(fee, staff), /Only shop payments, shop refunds, refunds to customers, reimbursements and payments to the platform are answered/, 'answer to a customer collection');
   const remittance = await entry({ kind: 'RIDER_COMMISSION_PAYMENT', amountPiasters: 1200 });
   await answer(remittance, staff);
 }));
@@ -161,7 +161,8 @@ test('a Rider position follows the documented example (Scenario A) and its corre
   for (const [i, shop] of shops.entries()) await entry({ kind: 'CUSTOMER_GOODS_COLLECTION', orderId: o.id, vendorOrderId: shop.id, customerId: customer.id, amountPiasters: goods[i] });
   const fee = await entry({ kind: 'CUSTOMER_FEE_COLLECTION', orderId: o.id, customerId: customer.id, amountPiasters: 6000 });
   await entry({ kind: 'RIDER_COMMISSION_ACCRUAL', orderId: o.id, amountPiasters: 1200 });
-  assert.deepEqual(await position(), { goods_paid_to_shops: 45000, goods_refunded_by_shops: 0, goods_collected: 45000, fees_collected: 6000, commission_accrued: 1200, commission_paid: 0, net_cash: 6000, commission_outstanding: 1200 });
+  assert.deepEqual(await position(), { goods_paid_to_shops: 45000, goods_refunded_by_shops: 0, goods_collected: 45000, fees_collected: 6000, commission_accrued: 1200, commission_paid: 0, net_cash: 6000, commission_outstanding: 1200,
+    refusals_reimbursed: 0, fault_charges: 0, charges_paid: 0, charges_outstanding: 0 });
 
   await entry({ kind: 'RIDER_COMMISSION_PAYMENT', amountPiasters: 1200, actorId: staff.id, actorRole: 'SUPPORT' });
   const settled = await position();

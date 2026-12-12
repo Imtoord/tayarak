@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto';
 import { PrismaService } from '../database/prisma.service';
 import { AttemptLimit, AuthRequest, Principal } from '../identity/identity';
 import { Mutations } from '../management/mutations';
-import { currentCustomer } from '../commerce/access';
+import { assertOrderingOpen, currentCustomer } from '../commerce/access';
 import { assertInsideRegion } from '../commerce/service-area';
 import { cleanJpeg, maxImageBytes } from '../commerce/jpeg';
 import { riderSelf, vehicle } from '../logistics/controls';
@@ -38,16 +38,17 @@ import { anythingChatOpen } from '../chat/anything-chat';
  *
  * Cancellation: the customer stops a request until the goods are bought; after that it is a support request, as with
  * real orders (FIN-01). Staff may cancel at any open step; a request cancelled after purchase leaves the Rider's
- * purchase on the ledger for support to settle (owner decision D19: who carries goods a customer refuses).
+ * purchase on the ledger for support to settle. D19 (12 December 2026): after support confirms the refusal the platform
+ * pays the Rider back the receipt amount and the customer's new orders are paused (src/cod/money-gaps.ts).
  */
 
 type Tx = Prisma.TransactionClient;
-type Row = Prisma.AnythingOrderGetPayload<{ include: { rider: { include: { user: { select: { displayName: true } } } }; customer: { select: { displayName: true } }; receiptImage: { select: { bytesDeletedAt: true } } } }>;
+type Row = Prisma.AnythingOrderGetPayload<{ include: { rider: { include: { user: { select: { displayName: true } } } }; customer: { select: { displayName: true } }; receiptImage: { select: { bytesDeletedAt: true } }; refusal: { select: { id: true; createdAt: true } } } }>;
 const staffRoles: UserRole[] = ['SUPPORT', 'ADMIN', 'SUPER_ADMIN'];
 const adminRoles: UserRole[] = ['ADMIN', 'SUPER_ADMIN'];
 const answers: CashLedgerAnswer[] = ['CONFIRMED', 'DISPUTED'];
 const holding: AnythingOrderStatus[] = ['ACCEPTED', 'PURCHASED'];
-const include = { rider: { include: { user: { select: { displayName: true } } } }, customer: { select: { displayName: true } }, receiptImage: { select: { bytesDeletedAt: true } } } as const;
+const include = { rider: { include: { user: { select: { displayName: true } } } }, customer: { select: { displayName: true } }, receiptImage: { select: { bytesDeletedAt: true } }, refusal: { select: { id: true, createdAt: true } } } as const;
 const ledgerKey = (user: Principal, key: unknown, operation: string) => createHash('sha256').update(`${user.id}:${String(key)}:${operation}`).digest('hex');
 const optionalText = (value: unknown, name: string, max: number) => value === undefined || value === null || value === '' ? null : text(value, name, max);
 const firstName = (name: string) => name.trim().split(/\s+/)[0];
@@ -105,6 +106,9 @@ function view(o: Row, audience: 'customer' | 'rider' | 'staff') {
     receiptAnswerUntil: receiptAnswerUntil(o.deliveredAt),
     // The customer ↔ Rider conversation (docs/production/CHAT.md): open from acceptance until a day after the end.
     canChat: audience !== 'staff' && anythingChatOpen(o),
+    // D19: support confirmed the customer refused the bought goods (money-gaps.ts); the Rider is paid back by finance.
+    refusedAt: o.refusal?.createdAt ?? null,
+    ...(audience === 'staff' ? { canConfirmRefusal: !o.refusal && o.receiptPiasters !== null && (o.status === 'PURCHASED' || (o.status === 'CANCELLED' && o.purchasedAt !== null)) } : {}),
     rider: o.rider ? { name: audience === 'customer' ? firstName(o.rider.user.displayName) : o.rider.user.displayName, vehicleType: o.rider.vehicleType, ...(audience === 'staff' ? { id: o.rider.id } : {}) } : null,
     ...(audience === 'customer' ? {
       canCancel: ['QUOTED', 'OPEN', 'ACCEPTED'].includes(o.status), needsSupportToCancel: o.status === 'PURCHASED',
@@ -242,6 +246,7 @@ export class AnythingOrdersService {
       if (row.status !== 'QUOTED' || row.version !== expectedVersion) throw new ConflictException('Invalid or stale request');
       if (row.quoteExpiresAt <= new Date()) throw new ConflictException('The price expired; quote again');
       const rules = assertAnythingRegion(row.regionId);
+      await assertOrderingOpen(tx, user.id);
       await assertSwitchedOn(tx, row.regionId, 'ANYTHING_ORDERS', 'Order anything is not open in this region');
       const region = await tx.region.findUniqueOrThrow({ where: { id: row.regionId }, select: { livePausedAt: true } });
       if (region.livePausedAt) throw new ServiceUnavailableException('New orders are paused in this region');
@@ -312,6 +317,8 @@ export class AnythingOrdersService {
       }
       const updated = await tx.anythingOrder.update({ where: { id }, data: { status: 'CANCELLED', cancelledAt: new Date(), cancelReason: reason, cancelledBy: user.role === 'CUSTOMER' ? 'CUSTOMER' : 'STAFF', requestedGoodsPiasters: null, requestedNote: null, version: { increment: 1 } }, include });
       await this.event(tx, user, id, 'CANCELLED', { reason, from: row.status });
+      // After a purchase the Rider holds the goods: support reviews and confirms a refusal (D19, money-gaps.ts), which pays
+      // the Rider back and pauses the customer's new orders. Cancelling alone moves no money.
       await this.audit(tx, user, 'ANYTHING_ORDER_CANCELLED', id, { reason, from: row.status, riderHoldsBoughtGoods: row.status === 'PURCHASED' });
       if (row.status !== 'QUOTED') await this.notify(tx, row, 'ANYTHING_CANCELLED', `cancel:${id}`, user.role === 'CUSTOMER' ? ['rider'] : ['customer', 'rider']);
       return { id, status: updated.status, needsSupport: false };

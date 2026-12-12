@@ -44,8 +44,19 @@ Goods principal, fee and commission stay separate. The Rider's position (`tayara
 ## Cancelling
 
 - Customer: until the purchase, at once; the Rider (if any) is told. After the purchase, the cancel button opens one support request (DELIVERY) and changes nothing, as with real orders (FIN-01).
-- Staff (support or admin of the region): at any step before delivery. After a purchase the Rider's purchase row stays; who carries goods a customer refuses is owner decision D19.
+- Staff (support or admin of the region): at any step before delivery. After a purchase the Rider's purchase row stays; if the customer refused the goods, support confirms the refusal instead (below).
 - Rider: "forbidden request" before buying ends the request (`RESTRICTED`) and is audited.
+
+## Refused purchases (D19, decided 12 December 2026)
+
+Goods a customer refuses after the Rider bought them are paid back to the Rider by the platform after support review, and the customer's account is paused.
+
+1. **Support reviews** (the customer's "cancel after purchase" opens a support request; the Rider can also call support). A support or admin staff member of the region confirms the refusal with the decision written down, optionally naming the support request: `POST /api/anything/orders/:id/refusal`, portal `/anything` "العميل رفض المشتريات". Only for a request whose goods were bought and not paid for by the customer (PURCHASED, or cancelled after purchase). It writes one append-only `AnythingRefusal` row (the receipt amount, the note, who decided), cancels the request if it was still open (customer and Rider are told), and pauses the customer.
+2. **Customer paused:** `User.orderingPausedAt` with a reason and region, audited (`CUSTOMER_ORDERING_PAUSED`). The customer can sign in, follow and answer, but places no new request, real order, parcel or ride ("New orders are paused on this account; contact support"). Support of that region lifts it with a reason (`POST /api/live/customers/:id/unpause`, audited `CUSTOMER_ORDERING_UNPAUSED`; listed on `/anything`).
+3. **Platform pays the Rider back:** a finance or admin staff member **other than the one who confirmed the refusal** records handing the Rider the receipt amount with a reference: `POST /api/anything/orders/:id/reimbursement` → `ANYTHING_REFUSAL_REIMBURSEMENT` (portal `/finance/live`). It counts as cash in for the Rider, so the purchase and the reimbursement cancel out (`refusals_reimbursed_piasters` in the position, a line in the Rider's statement).
+4. **Rider confirms** it arrived (or not) from the statement screen; staff may answer for the Rider only with written evidence.
+
+The database refuses a reimbursement without a confirmed refusal, at another amount, by the confirmer, without the Rider's standing purchase, or when the customer paid for the goods. What happens to the refused goods themselves (kept by the Rider, given away, returned to the shop) is not recorded here. Tests: `apps/api/test/money-gaps.test.mjs`.
 
 ## Chat with the Rider
 
@@ -72,9 +83,9 @@ A word filter (`src/anything/restricted.ts`) refuses medicine and prescriptions 
 - Storage: `Review.orderId` is now optional and `Review.anythingOrderId` is new; a CHECK (`Review_one_source`) keeps exactly one of them set and allows only `RIDER` ratings on a request; one review per request and Rider (unique index). Shop-order reviews are unchanged.
 - The rating counts in the Rider's average (requests are never synthetic), can be reported by the Rider, and shows in the portal's moderation list marked "اطلب أي حاجة" (`source: ANYTHING`; neither the request nor the writer is named). Hiding it removes it from the average.
 
-## Owner decision D19 (open)
+## Owner decision D19 (decided 12 December 2026)
 
-Before turning it on: the spending limit per request, whether a shop pin is required (or the fixed unpinned distance), who carries goods a customer refuses after purchase, and the final list of forbidden goods. Decided on 12 December 2026: receipt photos are kept 90 days after the request finished (`RETENTION_ANYTHING_RECEIPTS_DAYS=90`).
+Spending limit 1,000 EGP per request (`ANYTHING_MAX_GOODS_PIASTERS=100000`); the shop pin is required; refused goods are paid back to the Rider by the platform after support review and the customer is paused ("Refused purchases" above, built); receipt photos kept 90 days (`RETENTION_ANYTHING_RECEIPTS_DAYS=90`); the built forbidden-word list plus pharmacy goods. Regions still open only with `ANYTHING_ORDERS_REGIONS`.
 
 ## Not verified
 

@@ -289,4 +289,30 @@ const enC = <String, String>{
       'Parcel photo {when}, deleted when its keeping period ended',
   'صوّر دلوقتي': 'Take a photo now',
   'اختار من الصور': 'Choose from your photos',
+  // Money after delivery (owner decisions D4, D19).
+  'غرامة خطأ (رسوم توصيل)': 'Fault charge (delivery fee)',
+  'سددت غرامة': 'Paid a charge',
+  'المنصة رجّعتلك فلوس مشتريات العميل رفضها':
+      'The platform paid you back for goods the customer refused',
+  'فلوس البضاعة بترجعلك من المحل بعد ما يستلمها':
+      'The shop refunds the goods once it has them back',
+  'المحل استلم البضاعة وهيرجّعلك فلوسها':
+      'The shop has the goods and will refund you',
+  'المحل سجّل إنه رجّعلك الفلوس • أكّد لو استلمتها':
+      'The shop recorded your refund • confirm if you received it',
+  'فلوسك رجعت': 'Your money was refunded',
+  'قلت إن الفلوس مرجعتش • خدمة العملاء هتتابع':
+      'You said the money did not come back • support will follow up',
+  'المنصة رجّعتلك مشتريات العميل رفضها':
+      'Refused purchases the platform paid you back',
+  'غرامات خطأ اتحسبت عليك': 'Fault charges on you',
+  'غرامات دفعتها': 'Charges you paid',
+  'غرامات لسه عليك (كل الفترات)': 'Charges you still owe (all periods)',
+  'استلمت {amount}': 'I received {amount}',
+  'مستلمتش الفلوس': 'I did not receive the money',
+  'أكدت إنك استلمتها': 'You confirmed receiving it',
+  'استلمت {amount} من المنصة': 'I received {amount} from the platform',
+  'رسوم التوصيل رجعتلك من طيارك': 'Tayarak refunded your delivery fee',
+  'طيارك سجّلت إنها رجّعتلك {amount} • أكّد لو استلمتها':
+      'Tayarak recorded refunding you {amount} • confirm if you received it',
 };

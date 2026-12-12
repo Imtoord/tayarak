@@ -18,6 +18,22 @@ Map<String, String> get liveKindLabels => {
   'REVERSAL': tr('قيد اتلغى'),
   'ANYTHING_GOODS_PURCHASE': tr('اشتريت طلب «اطلب أي حاجة»'),
   'ANYTHING_GOODS_COLLECTION': tr('حصّلت فاتورة «اطلب أي حاجة»'),
+  // Owner decisions D4 and D19 (docs/production/LEDGER.md).
+  'RIDER_FAULT_CHARGE': tr('غرامة خطأ (رسوم توصيل)'),
+  'RIDER_CHARGE_PAYMENT': tr('سددت غرامة'),
+  'ANYTHING_REFUSAL_REIMBURSEMENT': tr(
+    'المنصة رجّعتلك فلوس مشتريات العميل رفضها',
+  ),
+};
+
+/// Where the customer's money stands on one return (owner decision D4): the shop refunds the goods once it has them
+/// back, and the customer confirms. The delivery fee is kept unless the Rider was at fault.
+Map<String, String> get liveRefundStates => {
+  'AFTER_GOODS_BACK': tr('فلوس البضاعة بترجعلك من المحل بعد ما يستلمها'),
+  'SHOP_TO_REFUND': tr('المحل استلم البضاعة وهيرجّعلك فلوسها'),
+  'AWAITING_CUSTOMER': tr('المحل سجّل إنه رجّعلك الفلوس • أكّد لو استلمتها'),
+  'CONFIRMED': tr('فلوسك رجعت'),
+  'DISPUTED': tr('قلت إن الفلوس مرجعتش • خدمة العملاء هتتابع'),
 };
 Map<String, String> get liveStatusLabels => {
   'PENDING_CONFIRMATION': tr('مستني المحلات'),
@@ -85,8 +101,15 @@ class LiveStatementSummary {
       paidToShops = _piasters(v['goodsPaidToShopsPiasters']),
       refundedByShops = _piasters(v['goodsRefundedByShopsPiasters']),
       commissionAccrued = _piasters(v['commissionAccruedPiasters']),
-      commissionPaid = _piasters(v['commissionPaidPiasters']);
+      commissionPaid = _piasters(v['commissionPaidPiasters']),
+      // D4 / D19 lines; an older service without them counts as zero.
+      refusalsReimbursed = _piasters(v['refusalsReimbursedPiasters'] ?? 0),
+      faultCharges = _piasters(v['faultChargesPiasters'] ?? 0),
+      chargesPaid = _piasters(v['chargesPaidPiasters'] ?? 0);
   final int trips,
+      refusalsReimbursed,
+      faultCharges,
+      chargesPaid,
       goodsCollected,
       feesCollected,
       cashCollected,
@@ -129,6 +152,13 @@ List<(String, String)> liveStatementLines(LiveStatement s) {
     (tr('عمولة دفعتها'), plainPounds(m.commissionPaid)),
     (tr('صافي الكاش معاك (كل الفترات)'), plainPounds(s.netCash)),
     (tr('عمولة لسه عليك (كل الفترات)'), plainPounds(s.commissionOutstanding)),
+    (
+      tr('المنصة رجّعتلك مشتريات العميل رفضها'),
+      plainPounds(m.refusalsReimbursed),
+    ),
+    (tr('غرامات خطأ اتحسبت عليك'), plainPounds(m.faultCharges)),
+    (tr('غرامات دفعتها'), plainPounds(m.chargesPaid)),
+    (tr('غرامات لسه عليك (كل الفترات)'), plainPounds(s.chargesOutstanding)),
   ];
 }
 
@@ -301,6 +331,9 @@ class LiveStatement {
   int get netCash => position['net_cash_piasters'] ?? 0;
   int get commissionOutstanding =>
       position['commission_outstanding_piasters'] ?? 0;
+
+  /// Fault charges owed to the platform (D4), apart from commission.
+  int get chargesOutstanding => position['charges_outstanding_piasters'] ?? 0;
 }
 
 /// A real delivery price. A mock price is refused here: it can never become a real order.
@@ -481,7 +514,23 @@ extension LiveCalls on TayarakApi {
     ),
   );
 
-  /// Asks to return some lines of one shop part. Staff decide; no refund is promised here (owner decision D4).
+  /// The person who received money confirms or disputes it: the customer a refund from the shop or the platform, the
+  /// Rider a refused purchase paid back by the platform (owner decisions D4, D19). Never confirmed automatically.
+  Future<Json> liveAnswerReceived(
+    String entryId, {
+    required bool confirmed,
+    String? note,
+    required String key,
+  }) async => jsonObject(
+    await _request(
+      'POST',
+      'live/ledger/${Uri.encodeComponent(entryId)}/receiver-answer',
+      key: key,
+      body: {'answer': confirmed ? 'CONFIRMED' : 'DISPUTED', 'note': ?note},
+    ),
+  );
+
+  /// Asks to return some lines of one shop part. Staff decide; the shop refunds the goods once it has them back (D4).
   Future<Json> liveRequestReturn(
     String orderId, {
     required String vendorOrderId,

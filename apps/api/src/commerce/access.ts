@@ -1,7 +1,16 @@
-import { ForbiddenException, NotFoundException } from '@nestjs/common';
+import { ConflictException, ForbiddenException, NotFoundException } from '@nestjs/common';
 import { Prisma, UserRole } from '@prisma/client';
 import { Principal } from '../identity/identity';
 
+/**
+ * Owner decision D19: once support confirms a customer refused an order-anything purchase, the customer places no new real
+ * order, parcel, ride or request until staff clear the pause (docs/production/ANYTHING_ORDERS.md, "Refused purchases").
+ * Signing in, following open orders and answering refunds still work.
+ */
+export async function assertOrderingOpen(db: Prisma.TransactionClient, userId: string): Promise<void> {
+  const row = await db.user.findUnique({ where: { id: userId }, select: { orderingPausedAt: true } });
+  if (row?.orderingPausedAt) throw new ConflictException('New orders are paused on this account; contact support');
+}
 export function customer(user: Principal): void {
   if (user.role !== UserRole.CUSTOMER) throw new ForbiddenException();
 }

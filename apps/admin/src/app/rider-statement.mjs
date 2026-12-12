@@ -8,16 +8,19 @@ import { csv, pounds } from './sales-report.mjs';
 const count = value => { if (!Number.isSafeInteger(value) || value < 0) throw new Error('Invalid statement'); return value; };
 const signed = value => { if (!Number.isSafeInteger(value)) throw new Error('Invalid statement'); return value; };
 const summaryKeys = ['trips', 'goodsCollectedPiasters', 'feesCollectedPiasters', 'cashCollectedPiasters', 'goodsPaidToShopsPiasters', 'goodsRefundedByShopsPiasters', 'commissionAccruedPiasters', 'commissionPaidPiasters'];
-export const kindLabels = { MERCHANT_GOODS_PAYMENT: 'دفع للمحل', MERCHANT_GOODS_REFUND: 'المحل رجّع فلوس', CUSTOMER_GOODS_COLLECTION: 'تحصيل بضاعة من العميل', CUSTOMER_FEE_COLLECTION: 'تحصيل رسوم توصيل', RIDER_COMMISSION_ACCRUAL: 'عمولة مستحقة', RIDER_COMMISSION_PAYMENT: 'دفع عمولة', REVERSAL: 'إلغاء قيد', ANYTHING_GOODS_PURCHASE: 'شراء «اطلب أي حاجة»', ANYTHING_GOODS_COLLECTION: 'تحصيل فاتورة «اطلب أي حاجة»' };
+export const kindLabels = { MERCHANT_GOODS_PAYMENT: 'دفع للمحل', MERCHANT_GOODS_REFUND: 'المحل رجّع فلوس', CUSTOMER_GOODS_COLLECTION: 'تحصيل بضاعة من العميل', CUSTOMER_FEE_COLLECTION: 'تحصيل رسوم توصيل', RIDER_COMMISSION_ACCRUAL: 'عمولة مستحقة', RIDER_COMMISSION_PAYMENT: 'دفع عمولة', REVERSAL: 'إلغاء قيد', ANYTHING_GOODS_PURCHASE: 'شراء «اطلب أي حاجة»', ANYTHING_GOODS_COLLECTION: 'تحصيل فاتورة «اطلب أي حاجة»',
+  RIDER_FAULT_CHARGE: 'غرامة خطأ المندوب (رسوم توصيل)', RIDER_CHARGE_PAYMENT: 'دفع غرامة', ANYTHING_REFUSAL_REIMBURSEMENT: 'المنصة رجّعت فلوس مشتريات مرفوضة' };
+// D4 / D19 lines, newer than the first statements: an older answer without them counts as zero.
+const newerKeys = ['refusalsReimbursedPiasters', 'faultChargesPiasters', 'chargesPaidPiasters'];
 
 export function parseRiderStatement(value) {
   if (!value || typeof value !== 'object' || value.currency !== 'EGP' || !value.summary || !Array.isArray(value.rows)) throw new Error('Invalid statement');
-  const summary = Object.fromEntries(summaryKeys.map(k => [k, count(value.summary[k])]));
+  const summary = Object.fromEntries([...summaryKeys.map(k => [k, count(value.summary[k])]), ...newerKeys.map(k => [k, count(value.summary[k] ?? 0)])]);
   const position = value.position ?? {};
   return {
     riderId: String(value.riderId), period: value.period === 'MONTH' ? 'MONTH' : 'WEEK',
     periodStart: new Date(value.periodStart).toISOString(), periodEnd: new Date(value.periodEnd).toISOString(), summary,
-    netCashPiasters: signed(position.net_cash_piasters ?? 0), commissionOutstandingPiasters: signed(position.commission_outstanding_piasters ?? 0),
+    netCashPiasters: signed(position.net_cash_piasters ?? 0), commissionOutstandingPiasters: signed(position.commission_outstanding_piasters ?? 0), chargesOutstandingPiasters: signed(position.charges_outstanding_piasters ?? 0),
     rows: value.rows.map(r => ({ id: String(r.id), kind: String(r.kind), amountPiasters: count(r.amountPiasters), orderId: r.orderId ?? r.anythingOrderId ?? null, evidenceReference: r.evidenceReference ?? '', recordedAt: new Date(r.recordedAt).toISOString(), reversed: !!r.reversedBy, answer: r.acknowledgement?.answer ?? null })),
   };
 }
@@ -36,6 +39,10 @@ export function statementLines(s) {
     ['عمولة دفعتها', pounds(s.summary.commissionPaidPiasters)],
     ['صافي الكاش معاك (كل الفترات)', pounds(s.netCashPiasters)],
     ['عمولة لسه عليك (كل الفترات)', pounds(s.commissionOutstandingPiasters)],
+    ['المنصة رجّعتلك مشتريات العميل رفضها', pounds(s.summary.refusalsReimbursedPiasters)],
+    ['غرامات خطأ اتحسبت عليك', pounds(s.summary.faultChargesPiasters)],
+    ['غرامات دفعتها', pounds(s.summary.chargesPaidPiasters)],
+    ['غرامات لسه عليك (كل الفترات)', pounds(s.chargesOutstandingPiasters)],
   ];
 }
 

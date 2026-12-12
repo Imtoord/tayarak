@@ -136,7 +136,6 @@ export default {
   'في الطريق': 'On the way',
   '{head}، وحاجة تانية': '{head}, and 1 more item',
   '{head}، و{count} حاجات تانية': '{head}, and {count} more items',
-  'المندوب اشترى الحاجات بفلوسه. الإلغاء دلوقتي بيسيب شرائه في دفتره لحد ما خدمة العملاء تسوّيه (قرار المالك D19).': 'The rider bought the items with their own money. Cancelling now leaves the purchase in their ledger until customer support settles it (owner decision D19).',
   'صورة فاتورة المندوب': 'Rider\'s receipt photo',
   'الصورة مش متاحة.': 'The photo is not available.',
   'جاري تحميل الصورة…': 'Loading the photo…',
@@ -366,4 +365,8 @@ export default {
   'مفيش محطات متاحة.': 'No stops available.',
   '{number}. استلام من محل': '{number}. Pickup from a shop',
   '{number}. تسليم للعميل': '{number}. Drop-off to the customer',
+
+  // Money after delivery (D4, D19)
+  'الدعم أكد إن العميل رفض المشتريات (D19)': 'Support confirmed the customer refused the purchase (D19)',
+  'المندوب اشترى الحاجات بفلوسه. لو العميل رفض الحاجات استخدم «العميل رفض المشتريات» بدل الإلغاء: المنصة بترجّع للمندوب فلوسه وحساب العميل بيتوقف (قرار المالك D19).': 'The Rider bought the goods with their own money. If the customer refused them, use "Customer refused the purchase" instead of cancelling: the platform pays the Rider back and the customer\'s account is paused (owner decision D19).',
 };

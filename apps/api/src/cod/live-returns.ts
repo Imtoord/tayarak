@@ -1,5 +1,6 @@
 import { BadRequestException, Body, ConflictException, Controller, ForbiddenException, Get, Header, Injectable, Module, NotFoundException, Param, Post, Req, ServiceUnavailableException } from '@nestjs/common';
 import { Prisma, UserRole } from '@prisma/client';
+import { createHash } from 'node:crypto';
 import { PrismaService } from '../database/prisma.service';
 import { AttemptLimit, AuthRequest, Principal } from '../identity/identity';
 import { Mutations } from '../management/mutations';
@@ -18,8 +19,11 @@ export { liveReturnWindowHours } from './live-return-config';
  * - The customer asks for some lines of one shop part (partial returns). Staff of the region approve or refuse, with a
  *   written note. The shop then confirms it has the goods back, and chooses whether they go back on sale: only then is
  *   the stock raised, once. Damaged goods are not restocked.
- * - No money row is written. Who refunds the customer, and from whose money, is owner decision D4; the case shows only
- *   the value of the goods asked back.
+ * - Money (owner decision D4, 12 December 2026): the shop refunds the goods principal; the delivery fee is kept unless
+ *   staff find the Rider at fault (rider-fault.ts). The customer brings the goods back to the shop (or the shop collects
+ *   them); when the shop has them it hands the customer the case's exact goods value in cash and records it here
+ *   (SHOP_CUSTOMER_REFUND, no Rider cash involved). The customer then confirms or disputes it in the app; staff may
+ *   answer for the customer only with written evidence. Nothing is ever confirmed on the customer's behalf by default.
  */
 type Tx = Prisma.TransactionClient;
 export const liveReturnReasons = ['DAMAGED', 'WRONG_ITEM', 'EXPIRED', 'NOT_AS_DESCRIBED', 'OTHER'] as const;
@@ -32,14 +36,30 @@ const caseView = {
   id: true, orderId: true, vendorOrderId: true, reason: true, note: true, items: true, goodsPiasters: true, state: true, version: true, createdAt: true, updatedAt: true,
   vendorOrder: { select: { branchId: true, branch: { select: { label: true, vendor: { select: { name: true } } } }, items: { select: { id: true, productNameSnapshot: true, unitPricePiasters: true } } } },
   events: { orderBy: { version: 'asc' as const }, select: { version: true, kind: true, state: true, note: true, actorRole: true, occurredAt: true } },
+  cashLedgerEntries: { where: { kind: 'SHOP_CUSTOMER_REFUND' as const }, orderBy: { revision: 'asc' as const }, select: { id: true, amountPiasters: true, evidenceReference: true, recordedAt: true, reversedBy: { select: { id: true } }, acknowledgement: { select: { answer: true, actorRole: true, recordedAt: true } } } },
+  riderFaultCases: { orderBy: { createdAt: 'desc' as const }, take: 1, select: { id: true, feePiasters: true, decidedAt: true, approved: true } },
 } satisfies Prisma.LiveReturnCaseSelect;
 type CaseRow = Prisma.LiveReturnCaseGetPayload<{ select: typeof caseView }>;
+/**
+ * Where the customer's money stands on one return: nothing is due until the shop has the goods back, then the shop owes
+ * the refund, then the customer confirms (or disputes) it.
+ */
+export function refundState(state: string, refund: { answer: string | null } | null) {
+  if (state !== 'RECEIVED') return state === 'REFUSED' ? 'NONE' : 'AFTER_GOODS_BACK';
+  if (!refund) return 'SHOP_TO_REFUND';
+  return refund.answer === 'CONFIRMED' ? 'CONFIRMED' : refund.answer === 'DISPUTED' ? 'DISPUTED' : 'AWAITING_CUSTOMER';
+}
 function shown(row: CaseRow) {
   const names = new Map(row.vendorOrder.items.map(item => [item.id, item]));
   const lines = (row.items as Line[]).map(line => ({ ...line, name: names.get(line.orderItemId)?.productNameSnapshot ?? '', unitPricePiasters: names.get(line.orderItemId)?.unitPricePiasters ?? 0 }));
-  const { vendorOrder, items: _items, ...rest } = row;
-  // The refund itself is not decided here (D4): the value is shown, never booked.
-  return { ...rest, shop: `${vendorOrder.branch.vendor.name} • ${vendorOrder.branch.label}`, branchId: vendorOrder.branchId, lines, refundDecision: 'OWNER_DECISION_D4' };
+  const { vendorOrder, items: _items, cashLedgerEntries, riderFaultCases, ...rest } = row;
+  const entry = cashLedgerEntries.find(e => !e.reversedBy) ?? null;
+  const refund = entry ? { entryId: entry.id, amountPiasters: entry.amountPiasters, evidenceReference: entry.evidenceReference, recordedAt: entry.recordedAt,
+    answer: entry.acknowledgement?.answer ?? null, answeredBy: entry.acknowledgement ? (entry.acknowledgement.actorRole === 'CUSTOMER' ? 'CUSTOMER' : 'STAFF') : null, answeredAt: entry.acknowledgement?.recordedAt ?? null } : null;
+  const fault = riderFaultCases[0] ? { id: riderFaultCases[0].id, feePiasters: riderFaultCases[0].feePiasters, state: !riderFaultCases[0].decidedAt ? 'REQUESTED' : riderFaultCases[0].approved ? 'APPROVED' : 'REFUSED' } : null;
+  // D4: the shop refunds the goods principal; the delivery fee is kept unless the Rider was at fault (`fault`).
+  return { ...rest, shop: `${vendorOrder.branch.vendor.name} • ${vendorOrder.branch.label}`, branchId: vendorOrder.branchId, lines,
+    refundPolicy: 'SHOP_REFUNDS_GOODS_FEE_KEPT', refundState: refundState(row.state, refund), refund, riderFault: fault };
 }
 
 @Injectable()
@@ -83,7 +103,10 @@ export class LiveReturnService {
           items: v.items.map(item => ({ orderItemId: item.id, name: item.productNameSnapshot, unitPricePiasters: item.unitPricePiasters, returnableQty: left.get(item.id) ?? 0 })) });
       }
       const cases = await tx.liveReturnCase.findMany({ where: { orderId }, orderBy: { createdAt: 'desc' }, select: caseView });
-      return { orderId, windowHours: window, reasons: liveReturnReasons, shops, cases: cases.map(shown) };
+      // D4: the delivery fee paid back by the platform after an approved Rider fault (money-gaps.ts), for the customer to confirm.
+      const fee = await tx.cashLedgerEntry.findFirst({ where: { orderId, kind: 'CUSTOMER_FEE_REFUND', reversedBy: null }, select: { id: true, amountPiasters: true, recordedAt: true, acknowledgement: { select: { answer: true } } } });
+      const feeRefund = fee ? { entryId: fee.id, amountPiasters: fee.amountPiasters, recordedAt: fee.recordedAt, answer: fee.acknowledgement?.answer ?? null } : null;
+      return { orderId, windowHours: window, reasons: liveReturnReasons, shops, cases: cases.map(shown), feeRefund };
     }, { isolationLevel: 'RepeatableRead' });
   }
 
@@ -136,7 +159,7 @@ export class LiveReturnService {
   async regionCases(user: Principal, rawRegionId: string) {
     const regionId = text(rawRegionId, 'regionId', 64);
     await this.staffRegion(this.db, user, regionId, readers);
-    const rows = await this.db.liveReturnCase.findMany({ where: { regionId, OR: [{ state: { in: ['REQUESTED', 'APPROVED'] } }, { updatedAt: { gt: new Date(Date.now() - 14 * 24 * 3600_000) } }] }, orderBy: { createdAt: 'asc' }, take: 200, select: caseView });
+    const rows = await this.db.liveReturnCase.findMany({ where: { regionId, OR: [{ state: { in: ['REQUESTED', 'APPROVED'] } }, { state: 'RECEIVED', cashLedgerEntries: { none: { kind: 'SHOP_CUSTOMER_REFUND', reversedBy: null, acknowledgement: { answer: 'CONFIRMED' } } } }, { updatedAt: { gt: new Date(Date.now() - 14 * 24 * 3600_000) } }] }, orderBy: { createdAt: 'asc' }, take: 200, select: caseView });
     return rows.map(shown);
   }
 
@@ -163,7 +186,7 @@ export class LiveReturnService {
   /** The shop's returns: open ones and the last two weeks. */
   async shopCases(user: Principal) {
     if (user.role !== 'MERCHANT') throw new ForbiddenException();
-    const rows = await this.db.liveReturnCase.findMany({ where: { vendorOrder: { branch: branchScope(user) }, OR: [{ state: { in: ['REQUESTED', 'APPROVED'] } }, { updatedAt: { gt: new Date(Date.now() - 14 * 24 * 3600_000) } }] }, orderBy: { createdAt: 'asc' }, take: 200, select: caseView });
+    const rows = await this.db.liveReturnCase.findMany({ where: { vendorOrder: { branch: branchScope(user) }, OR: [{ state: { in: ['REQUESTED', 'APPROVED'] } }, { state: 'RECEIVED', cashLedgerEntries: { none: { kind: 'SHOP_CUSTOMER_REFUND', reversedBy: null } } }, { updatedAt: { gt: new Date(Date.now() - 14 * 24 * 3600_000) } }] }, orderBy: { createdAt: 'asc' }, take: 200, select: caseView });
     return rows.map(shown);
   }
 
@@ -191,6 +214,38 @@ export class LiveReturnService {
       return shown(await tx.liveReturnCase.findUniqueOrThrow({ where: { id }, select: caseView }));
     });
   }
+
+  /**
+   * D4: the shop hands the customer the goods value of a return it has back, in cash, and records it. The amount must be
+   * the case's value exactly (the app shows it); anything else is a dispute for support, not a partial refund. The row
+   * names the Rider who collected these goods only for the trail: it is not the Rider's cash. The customer confirms.
+   */
+  async refund(user: Principal, rawId: string, key: unknown, body: unknown) {
+    const id = text(rawId, 'caseId', 64), input = object(body, ['amountPiasters', 'evidenceReference', 'note']);
+    const amount = integer(input.amountPiasters, 'amountPiasters', 1);
+    const evidence = input.evidenceReference === undefined || input.evidenceReference === null || input.evidenceReference === '' ? null : text(input.evidenceReference, 'evidenceReference', 120);
+    const note = input.note === undefined || input.note === null || input.note === '' ? null : text(input.note, 'note', 500);
+    if (user.role !== 'MERCHANT') throw new ForbiddenException();
+    const operation = `live:return:${id}:refund`;
+    return this.mutations.run(user, key, operation, body, async tx => {
+      const row = await tx.liveReturnCase.findFirst({ where: { id, vendorOrder: { branch: branchScope(user) } }, select: { orderId: true } });
+      if (!row) throw new NotFoundException();
+      await tx.$queryRaw`SELECT id FROM "Order" WHERE id = ${row.orderId} FOR UPDATE`;
+      const current = await tx.liveReturnCase.findUniqueOrThrow({ where: { id }, include: { vendorOrder: { select: { branchId: true } } } });
+      if (current.state !== 'RECEIVED') throw new ConflictException('Refund the customer once the goods are back at the shop');
+      if (amount !== current.goodsPiasters) throw new ConflictException('The refund is the value of the goods returned');
+      const earlier = await tx.cashLedgerEntry.findMany({ where: { liveReturnCaseId: id, kind: 'SHOP_CUSTOMER_REFUND' }, select: { reversedBy: { select: { id: true } } } });
+      if (earlier.some(e => !e.reversedBy)) throw new ConflictException('This refund is already recorded');
+      const collected = await tx.cashLedgerEntry.findFirst({ where: { vendorOrderId: current.vendorOrderId, kind: 'CUSTOMER_GOODS_COLLECTION', reversedBy: null }, select: { riderId: true } });
+      if (!collected) throw new ConflictException('These goods were not collected');
+      const entry = await tx.cashLedgerEntry.create({ data: { kind: 'SHOP_CUSTOMER_REFUND', revision: earlier.length + 1, amountPiasters: amount, riderId: collected.riderId, orderId: current.orderId,
+        vendorOrderId: current.vendorOrderId, branchId: current.vendorOrder.branchId, customerId: current.customerId, liveReturnCaseId: id,
+        actorId: user.id, actorRole: user.role, evidenceReference: evidence, note, occurredAt: new Date(), idempotencyKey: createHash('sha256').update(`${user.id}:${String(key)}:${operation}`).digest('hex') } });
+      await emitOrderNotice(tx, current.orderId, 'RETURN_UPDATED', `live-return:${id}:refund:${entry.id}`, current.vendorOrderId);
+      await tx.auditLog.create({ data: { ...requestOrigin(), actorId: user.id, action: 'LIVE_RETURN_REFUND_RECORDED', entityKind: 'LiveReturnCase', entityId: id, detailJson: { entryId: entry.id, amountPiasters: amount } } });
+      return shown(await tx.liveReturnCase.findUniqueOrThrow({ where: { id }, select: caseView }));
+    });
+  }
 }
 
 const key = (r: AuthRequest) => r.headers['idempotency-key'];
@@ -204,6 +259,7 @@ class LiveReturnController {
   @Post('returns/:id/decision') @Header('Cache-Control', 'no-store') decide(@Req() r: AuthRequest, @Param('id') id: string, @Body() b: unknown) { return this.returns.decide(r.principal, id, key(r), b); }
   @Get('merchant/returns') @Header('Cache-Control', 'no-store') shop(@Req() r: AuthRequest) { return this.returns.shopCases(r.principal); }
   @Post('returns/:id/received') @Header('Cache-Control', 'no-store') received(@Req() r: AuthRequest, @Param('id') id: string, @Body() b: unknown) { return this.returns.received(r.principal, id, key(r), b); }
+  @Post('returns/:id/refund') @Header('Cache-Control', 'no-store') refund(@Req() r: AuthRequest, @Param('id') id: string, @Body() b: unknown) { return this.returns.refund(r.principal, id, key(r), b); }
 }
 
 @Module({ controllers: [LiveReturnController], providers: [LiveReturnService, Mutations] })
