@@ -1,6 +1,6 @@
 import type { Tone } from './recovery.mjs';
-export type OrderItemRow = { id: string; productId?: string | null; productNameSnapshot: string; qty: number; removedQty?: number; unitPricePiasters: number; totalPiasters?: number; replacesItemId?: string | null };
-export type Line = { id: string; productId: string | null; name: string; qty: number; removedQty: number; remaining: number; unitPricePiasters: number; lineTotalPiasters: number; gone: boolean; replaces: string | null };
+export type OrderItemRow = { id: string; productId?: string | null; productNameSnapshot: string; optionsSnapshot?: unknown; qty: number; removedQty?: number; unitPricePiasters: number; totalPiasters?: number; replacesItemId?: string | null };
+export type Line = { id: string; productId: string | null; name: string; options: string; qty: number; removedQty: number; remaining: number; unitPricePiasters: number; lineTotalPiasters: number; gone: boolean; replaces: string | null };
 export type Preference = 'ACCEPT_ALTERNATIVES' | 'CONTACT_ME' | 'REMOVE_MISSING';
 export type Proposal = { id: string; kind: 'REMOVE' | 'REPLACE'; status: 'PENDING' | 'APPLIED' | 'REJECTED' | 'EXPIRED' | 'CANCELLED'; version: number; oldNameSnapshot: string; oldQty: number; keptQty: number;
   newNameSnapshot: string | null; replacementQty: number | null; oldLineTotalPiasters: number; newLineTotalPiasters: number; differencePiasters: number; expiresAt: string | null; createdAt: string; needsCustomer: boolean };

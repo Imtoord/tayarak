@@ -18,7 +18,7 @@ function LineForm({ line, view, busy, send }: { line: Line; view: View; busy: bo
     catch (e) { setProblem(e instanceof ApiError ? e.message : 'راجع البيانات.'); }
   };
   return <fieldset className="substitution-form">
-    <legend>«{line.name}» فيه مشكلة؟</legend>
+    <legend>«{line.name}{line.options && ` (${line.options})`}» فيه مشكلة؟</legend>
     <div className="segments" role="group" aria-label="نوع التغيير">
       <button type="button" aria-pressed={kind === 'REMOVE'} onClick={() => setKind('REMOVE')}>مش موجود</button>
       <button type="button" aria-pressed={kind === 'REPLACE'} disabled={!view.alternatives.length} onClick={() => setKind('REPLACE')}>بديل من نفس الفرع</button>
@@ -54,7 +54,7 @@ export default function Substitutions({ session, vendorOrderId, expired, changed
     {error && <p role="alert" className="portal-error">{error}</p>}
     {waiting.size > 0 && <p className="portal-error">في تغيير مستني رد العميل. مينفعش تعلّم الطلب «جاهز» قبل ما يرد.</p>}
     {view.editable && <ul className="line-items">{lines.filter(line => line.remaining > 0).map(line => <li key={line.id}>
-      <span>{line.name} × {line.remaining}</span>
+      <span>{line.name}{line.options && ` (${line.options})`} × {line.remaining}</span>
       {open === line.id ? <LineForm line={line} view={view} busy={busy} send={send} /> : <button disabled={busy} onClick={() => setOpen(line.id)}>ناقص أو بديل</button>}
     </li>)}</ul>}
     {view.proposals.length > 0 && <ol className="substitution-history">{view.proposals.map(p => <li key={p.id}><span>{proposalSummary(p)}</span> <Badge tone={proposalStatusTones[p.status]}>{proposalStatusLabels[p.status]}</Badge></li>)}</ol>}
