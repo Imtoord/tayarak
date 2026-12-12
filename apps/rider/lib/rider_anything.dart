@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:tayarak_api/chat_screen.dart';
 import 'package:tayarak_api/l10n.dart';
 import 'package:tayarak_api/tayarak_api.dart';
 import 'package:tayarak_api/ui.dart';
@@ -676,6 +677,13 @@ class _RiderAnythingOrderScreenState extends State<RiderAnythingOrderScreen>
               ? null
               : tr('العميل: {name}', {'name': isolate(order.customerName!)}),
         ),
+        if (order.canChat)
+          AnythingChatTile(
+            key: ValueKey('anything-chat-${order.id}'),
+            api: widget.api,
+            orderId: order.id,
+            code: order.code,
+          ),
         const SizedBox(height: 8),
         if (order.status == 'ACCEPTED') ...buying(),
         if (order.status == 'PURCHASED') ...delivering(),

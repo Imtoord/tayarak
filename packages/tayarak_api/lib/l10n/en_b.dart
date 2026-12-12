@@ -642,4 +642,11 @@ const enB = <String, String>{
   'الصورة مش مقروءة. صوّرها تاني.': "The photo can't be read. Take it again.",
   // Personal rides (rides.dart).
   'بيانات المشوار غير صالحة من الخدمة.': 'The service sent invalid ride data.',
+  // Order-anything chat (chat_screen.dart).
+  '{peer} • اطلب أي حاجة {code}': '{peer} • Order anything {code}',
+  '{count} رسالة جديدة': '{count} new messages',
+  'اسأله عن الحاجات أو الفاتورة أو هو فين':
+      'Ask about the items, the receipt or where they are',
+  'اسأله لو حاجة مش موجودة أو عن العنوان':
+      "Ask if something isn't available or about the address",
 };

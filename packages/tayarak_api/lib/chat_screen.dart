@@ -9,9 +9,11 @@ import 'ui.dart';
 /// Who is on each side of an order conversation, from its channel.
 enum ChatParty { customer, rider, shop }
 
-/// The two parties of a channel: `rider` is customer ↔ Rider, `rs-…` is
-/// Rider ↔ shop, anything else (a shop order id) is customer ↔ shop.
-(ChatParty, ChatParty) chatParties(String channel) => channel == 'rider'
+/// The two parties of a channel: `rider` and an order-anything request's
+/// [anythingChatChannel] are customer ↔ Rider, `rs-…` is Rider ↔ shop,
+/// anything else (a shop order id) is customer ↔ shop.
+(ChatParty, ChatParty) chatParties(String channel) =>
+    channel == 'rider' || channel == anythingChatChannel
     ? (ChatParty.customer, ChatParty.rider)
     : channel.startsWith('rs-')
     ? (ChatParty.rider, ChatParty.shop)
@@ -65,6 +67,10 @@ List<String> quickReplies(ChatParty me, ChatParty peer) => switch ((me, peer)) {
   ],
   _ => const [],
 };
+
+/// The title of an order-anything conversation, for the side not reading it.
+String anythingChatTitle(ChatParty peer, String code) =>
+    tr('{peer} • اطلب أي حاجة {code}', {'peer': partyName(peer), 'code': code});
 
 /// The server's Cairo label is "date, time"; the date heads each day.
 (String, String) splitCairo(String label) {
@@ -1039,6 +1045,9 @@ class _ChatInboxScreenState extends State<ChatInboxScreen>
     final peer = peerOf(text(row['channel']), widget.api.identity?.role);
     final shop = row['shopName'];
     final code = orderCode(text(row['orderId']));
+    if (text(row['channel']) == anythingChatChannel) {
+      return anythingChatTitle(peer, code);
+    }
     return peer == ChatParty.shop && shop is String && shop.isNotEmpty
         ? tr('{shop} • طلب {code}', {'shop': shop, 'code': code})
         : tr('{peer} • طلب {code}', {'peer': partyName(peer), 'code': code});
@@ -1176,6 +1185,83 @@ class _InboxTile extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+/// The way into an order-anything request's customer ↔ Rider conversation,
+/// with its unread count. Shown by the request screens while the service says
+/// the conversation is open (`canChat`).
+class AnythingChatTile extends StatefulWidget {
+  const AnythingChatTile({
+    super.key,
+    required this.api,
+    required this.orderId,
+    required this.code,
+  });
+  final TayarakApi api;
+  final String orderId, code;
+  @override
+  State<AnythingChatTile> createState() => _AnythingChatTileState();
+}
+
+class _AnythingChatTileState extends State<AnythingChatTile> {
+  int unread = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(count());
+  }
+
+  /// The unread count is a hint only: if it cannot be read, the tile stays.
+  Future<void> count() async {
+    try {
+      final page = await widget.api.myChats(orderId: widget.orderId);
+      final row = objects(page['items']).where(
+        (row) =>
+            row['orderId'] == widget.orderId &&
+            row['channel'] == anythingChatChannel,
+      );
+      if (mounted) {
+        setState(() => unread = row.isEmpty ? 0 : integer(row.first['unread']));
+      }
+    } catch (_) {}
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final peer = peerOf(anythingChatChannel, widget.api.identity?.role);
+    final title = anythingChatTitle(peer, widget.code);
+    return LinkTile(
+      icon: Icons.chat_bubble_outline,
+      title: peer == ChatParty.rider ? tr('كلّم المندوب') : tr('كلّم العميل'),
+      subtitle: unread > 0
+          ? tr('{count} رسالة جديدة', {'count': '$unread'})
+          : peer == ChatParty.rider
+          ? tr('اسأله عن الحاجات أو الفاتورة أو هو فين')
+          : tr('اسأله لو حاجة مش موجودة أو عن العنوان'),
+      trailing: unread > 0
+          ? Badge.count(
+              count: unread,
+              backgroundColor: tayarakRed,
+              textColor: Colors.white,
+            )
+          : null,
+      onTap: () async {
+        await Navigator.push<void>(
+          context,
+          MaterialPageRoute(
+            builder: (_) => ChatScreen(
+              api: widget.api,
+              orderId: widget.orderId,
+              channel: anythingChatChannel,
+              title: title,
+            ),
+          ),
+        );
+        await count();
+      },
     );
   }
 }

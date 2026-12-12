@@ -19,6 +19,7 @@ import { requestOrigin } from '../request-context';
 import { AnythingRules, assertAnythingRegion } from './anything-config';
 import { restrictedTerms } from './restricted';
 import { anythingNoticeTitles } from './anything-notices';
+import { anythingChatOpen } from '../chat/anything-chat';
 
 /**
  * "اطلب أي حاجة" (order anything), docs/production/ANYTHING_ORDERS.md.
@@ -98,6 +99,8 @@ function view(o: Row, audience: 'customer' | 'rider' | 'staff') {
     toPayPiasters: o.receiptPiasters === null ? null : o.receiptPiasters + o.feePiasters,
     quoteExpiresAt: o.quoteExpiresAt, createdAt: o.createdAt, confirmedAt: o.confirmedAt, acceptedAt: o.acceptedAt, purchasedAt: o.purchasedAt, deliveredAt: o.deliveredAt,
     cancelledAt: o.cancelledAt, cancelReason: o.cancelReason, cancelledBy: o.cancelledBy, receiptAnswer: o.receiptAnswer,
+    // The customer ↔ Rider conversation (docs/production/CHAT.md): open from acceptance until a day after the end.
+    canChat: audience !== 'staff' && anythingChatOpen(o),
     rider: o.rider ? { name: audience === 'customer' ? firstName(o.rider.user.displayName) : o.rider.user.displayName, vehicleType: o.rider.vehicleType, ...(audience === 'staff' ? { id: o.rider.id } : {}) } : null,
     ...(audience === 'customer' ? {
       canCancel: ['QUOTED', 'OPEN', 'ACCEPTED'].includes(o.status), needsSupportToCancel: o.status === 'PURCHASED',
