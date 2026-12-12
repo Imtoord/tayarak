@@ -11,7 +11,8 @@ cd apps/admin
 corepack pnpm e2e                           # builds the portal, starts API + portal, seeds, runs, stops
 ```
 
-Needs: the worktree `.env` with a **loopback development** `DATABASE_URL` (migrated: `corepack pnpm --filter @tayarak/api db:migrate`),
+Needs: the worktree `.env` with a **loopback development** `DATABASE_URL` whose database name ends in `_dev` or `_e2e`
+(migrated: `corepack pnpm --filter @tayarak/api db:migrate`),
 and Microsoft Edge installed (the default browser channel, so no browser download). To use Playwright's own Chromium instead:
 `npx playwright install chromium` and `E2E_BROWSER_CHANNEL=chromium corepack pnpm e2e`.
 
@@ -21,7 +22,7 @@ Options (environment variables):
 |---|---|
 | `E2E_REUSE_BUILD=1` | Skip the portal build when the existing `.next` build already points at the chosen API address (iterating on tests only) |
 | `E2E_API_PORT` | Preferred API port (default 3911; a random free port is used when it is taken) |
-| `E2E_DATABASE_URL` | A different loopback development database for the API and the seed |
+| `E2E_DATABASE_URL` | A different loopback database for the API and the seed (its name must end in `_dev` or `_e2e`). Unset: `global-setup.ts` reads `DATABASE_URL` from the worktree `.env` and passes it explicitly |
 | `E2E_BROWSER_CHANNEL` | `msedge` (default), `chrome` or `chromium` |
 
 The HTML report goes to `apps/admin/playwright-report/`, failure screenshots and traces to `apps/admin/test-results/` (both ignored by git).
@@ -37,7 +38,9 @@ The HTML report goes to `apps/admin/playwright-report/`, failure screenshots and
 - `apps/admin/e2e/seed.mjs` writes one fresh synthetic world with a random `e2e-xxxxxx` prefix: a region, a grocery
   shop with one branch and one approved product, a super admin and a merchant (random `+1998…` test phones, one random
   password generated per run, never printed), a customer without a password, and two confirmed orders (one per
-  viewport). It refuses non-loopback and `_test` databases. It also clears the `login:*` attempt counters, because
+  viewport). It writes only to the database it is given explicitly in `E2E_DATABASE_URL` (never the ambient
+  `DATABASE_URL`), and refuses a database that is not on loopback or whose name does not end in `_dev` or `_e2e`, and
+  any run with `NODE_ENV=production` or `TAYARAK_ENVIRONMENT` set to `staging` or `production`. It also clears the `login:*` attempt counters, because
   every portal sign-in reaches the API from the same loopback address and the limit is 10 a minute.
 - The seeded rows are **not** deleted afterwards (the shared tables have audit and order history); each run adds a
   few `e2e-…` rows to the development database. Reset that database yourself if it matters.

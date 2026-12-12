@@ -37,6 +37,14 @@ describe('Order funnel', { concurrency: false }, () => {
     for (const body of [{}, { step: 'ORDER_PLACED' }, { step: 'SHOP_VIEWED' }, { step: 'SHOP_VIEWED', branchId: branch, deviceId: 'x' }, { step: 'CHECKOUT_OPENED', branchId: branch }, { step: 'CART_ADDED', branchId: 5 }])
       assert.equal((await event(customer, body)).status, 400, JSON.stringify(body));
     assert.equal((await event(customer, { step: 'SHOP_VIEWED', branchId: 'nosuchbranch00000000000' })).status, 404);
+    // Only a branch a customer can open: a closed branch, or a branch of a closed shop, is refused like an unknown one.
+    await L.db.vendorBranch.update({ where: { id: branch }, data: { isActive: false } });
+    try { assert.equal((await event(customer, { step: 'SHOP_VIEWED', branchId: branch })).status, 404); }
+    finally { await L.db.vendorBranch.update({ where: { id: branch }, data: { isActive: true } }); }
+    const vendorId = L.branches[0].vendorId ?? (await L.db.vendorBranch.findUniqueOrThrow({ where: { id: branch } })).vendorId;
+    await L.db.vendor.update({ where: { id: vendorId }, data: { isActive: false } });
+    try { assert.equal((await event(customer, { step: 'CART_ADDED', branchId: branch })).status, 404); }
+    finally { await L.db.vendor.update({ where: { id: vendorId }, data: { isActive: true } }); }
     assert.deepEqual(await counts(), {});
   });
 

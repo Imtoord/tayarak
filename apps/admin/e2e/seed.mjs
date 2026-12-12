@@ -1,18 +1,27 @@
 // Seeds one fresh, synthetic portal world for the browser end-to-end tests and prints it as JSON.
 // Everything carries a random run prefix; nothing here is real (phones are +1998… test numbers, places are made up).
-// It only ever writes to a loopback development database: never a _test database, never a remote one.
+// It only ever writes to the database named by E2E_DATABASE_URL (global-setup.ts passes the worktree's development
+// DATABASE_URL explicitly), and only when that is a loopback database whose name ends in _dev or _e2e, outside
+// production and staging: never a _test database, never a remote one, never the ambient DATABASE_URL by accident.
 import { randomBytes } from 'node:crypto';
 import { createRequire } from 'node:module';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const api = resolve(dirname(fileURLToPath(import.meta.url)), '../../api');
-if (process.env.E2E_DATABASE_URL) process.env.DATABASE_URL = process.env.E2E_DATABASE_URL;
+const refuseEnvironment = () => {
+  if (process.env.NODE_ENV === 'production') throw new Error('E2E seeding never runs with NODE_ENV=production');
+  if (['staging', 'production'].includes(String(process.env.TAYARAK_ENVIRONMENT ?? '').trim().toLowerCase())) throw new Error('E2E seeding never runs in staging or production');
+};
+refuseEnvironment();
+if (!process.env.E2E_DATABASE_URL) throw new Error('Set E2E_DATABASE_URL (corepack pnpm e2e passes the worktree development database)');
+process.env.DATABASE_URL = process.env.E2E_DATABASE_URL;
 await import(pathToFileURL(resolve(api, 'dist/env.js')).href); // loads the worktree .env without overriding what is set
-const url = new URL(process.env.DATABASE_URL ?? '');
+refuseEnvironment(); // again, now that the .env may have added settings
+const url = new URL(process.env.DATABASE_URL);
 const name = decodeURIComponent(url.pathname.slice(1));
 if (!['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname)) throw new Error('E2E seeding writes only to a loopback database');
-if (name.endsWith('_test')) throw new Error('E2E seeding uses the development database, not a _test one');
+if (!/_(dev|e2e)$/.test(name)) throw new Error('E2E seeding writes only to a database whose name ends in _dev or _e2e');
 
 const require = createRequire(resolve(api, 'package.json'));
 const { PrismaClient } = require('@prisma/client');
