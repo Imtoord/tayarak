@@ -6,6 +6,22 @@ Updated 9 December 2026. This is the checkpoint section 7 of the V4 directive (`
 
 No real payment, SMS, GPS collection or real order has happened. Push is built for Android (PUSH.md) but has not yet sent anything through Google. GitHub CI has not run (billing): "locally verified" is never "CI verified".
 
+## Production plan, 12 December 2026
+
+On 12 December 2026 the owner approved a seven-phase production plan ("نفذ") and accepted engineering's recommended answers for D2, D4, D7, D10–D15, D19 and variants ([production/OWNER_DECISIONS.md](production/OWNER_DECISIONS.md), "Made"). Each pull request was merged after the full strict local CI on its exact commit; GitHub Actions still does not start (billing). `main` is now 1d8dd51.
+
+| Phase | What | Pull requests | State |
+|---|---|---|---|
+| 1 | Record the decisions; customer passwords 8–128 characters (D10) | #188 | Merged |
+| 2 | "Order anything": follow and rate the Rider (#189), receipt and parcel photos deleted after their keeping period (#190), customer ↔ Rider chat (#191) | #189–#191 | Merged |
+| 3 | Shop sales reports, Rider statement download, backup status page (#192); per-region service switches and the order funnel (#193); portal English and dark mode (#194); sizes and add-ons (#196); home rows (#197) | #192–#194, #196, #197 | Merged |
+| 4 | Portal Playwright tests (#195); security review follow-ups (#198). Emulator end-to-end, load test and the NestJS update are not merged yet | #195, #198 | Partly merged |
+| 5 | Staging server: disk 40 GB and recovery alarms done. The t3.medium size, the S3 off-site backup bucket and SSM Run Command are refused by the AWS free plan (owner upgrades the plan) | — | Blocked |
+| 6 | Open every service on the staging Dairut region and run every journey on the emulator | — | Not recorded yet |
+| 7 | Release paperwork for 1.0.0, drafts for the owner and counsel: [release/PLAY_LISTING.md](release/PLAY_LISTING.md), [release/DATA_SAFETY.md](release/DATA_SAFETY.md), [release/legal/](release/legal/README.md), [release/RELEASE_NOTES_1.0.0.md](release/RELEASE_NOTES_1.0.0.md), evidence in [production/GO_NO_GO.md](production/GO_NO_GO.md) | branch `claude/p7docs` | Drafts |
+
+Still open: D1 (production server), D3 (launch region), D4 amounts (accountant), D5 (SMS), D6 (upload key, Play account), D8 (counsel), D16, the D17 region, D18 (rides licence). No real customer order, payment, SMS or Play upload has happened.
+
 ## Order anything (اطلب أي حاجة), 11 December 2026
 
 The home tile now opens a real "order anything" request where the owner opens it: write what you need, a fixed delivery fee, a spending limit; a Rider buys with own cash, photographs the receipt, delivers and collects receipt + fee in cash. API, database rules, cash ledger, customer and Rider screens, staff desk `/anything`. Off everywhere (`ANYTHING_ORDERS_REGIONS` empty) until owner decision D19. Rules: [production/ANYTHING_ORDERS.md](production/ANYTHING_ORDERS.md); pull requests #166 onwards, entry in EXECUTION_STATUS.

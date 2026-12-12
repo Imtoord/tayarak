@@ -34,7 +34,7 @@ export default function DeleteAccount() {
     {state === 'done' ? <p role="status">{t('اتمسح حسابك.')}</p> :
       <form onSubmit={event => { event.preventDefault(); void submit(event.currentTarget); }}>
         <label>{t('رقم الموبايل')}<input name="phone" type="tel" dir="ltr" autoComplete="tel" required /></label>
-        <label>{t('كلمة المرور')}<input name="password" type="password" autoComplete="current-password" required minLength={15} /></label>
+        <label>{t('كلمة المرور')}<input name="password" type="password" autoComplete="current-password" required minLength={8} maxLength={128} /></label>
         <label className="check"><input type="checkbox" name="confirm" />{t('أنا فاهم إن الحساب هيتمسح نهائي')}</label>
         {error && <p role="alert" className="portal-error">{t(error)}</p>}
         <button className="primary" disabled={state === 'busy'}>{t('امسح الحساب')}</button>
