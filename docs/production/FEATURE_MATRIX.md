@@ -90,7 +90,7 @@ Column legend: API = backend; DB = schema/migrations; Cust = customer app; Rider
 | F11.3 | Branch open/close toggle and preparation time | Merged-L | |
 | F11.4 | Weekly hours, holidays, temporary closures | Merged-L (#125) | `claude/f11-branch-hours` |
 | F11.5 | Merchant promotions | Merged-L (#127), Gated (D12) | The merchant accepts merchant-funded promotions. |
-| F11.6 | Statements and reports | Partial | The statement exists. Sales by category, product and branch, and downloadable reports, are missing. |
+| F11.6 | Statements and reports | Branch (claude/p3reports) | Sales by category (menu section), product, branch and day for a shop (`/merchant/sales`) and for region staff (`/finance/sales`, with delivery fees and commission as separate totals); returns and refunds listed apart; CSV download. The Rider statement summary (trips, cash, commission) on the Rider app (copy as CSV or text) and in the portal (CSV and a printable page). MERCHANT_REPORTS.md. |
 
 ## F12 — Rider app
 
@@ -115,7 +115,7 @@ Column legend: API = backend; DB = schema/migrations; Cust = customer app; Rider
 | F13.11 | Support desk | Merged-L | SLA tracking is missing. |
 | F13.12 | Marketing and growth | Missing | Depends on D12 and D13. |
 | F13.13 | Analytics | Partial (#126) | Period metrics with definitions (METRICS.md). Funnel and retention are missing. |
-| F13.14 | Security admin: sessions, MFA, audit log | Partial | The audit log explorer exists (#126). Service health and backup-status pages are missing. |
+| F13.14 | Security admin: sessions, MFA, audit log | Branch (claude/p3reports) | The audit log explorer (#126), service health (`/health`) and backup status (`/backups`: last backups, failures, off-site copy, restore drills, from `"BackupRun"` that the backup service inserts with an INSERT-only login). runbooks/restore.md. |
 
 ## F7, F8 — Infrastructure and privacy
 

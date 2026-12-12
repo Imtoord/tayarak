@@ -1,6 +1,6 @@
 -- F13.14: what the backup service did, for the staff backup page. Written only by tayarak_backup (INSERT only,
 -- deploy/db/grants.sql); the API's login may only read it. Times, sizes and durations: never a path or a secret.
--- Rollback: DROP TABLE "BackupRun"; (nothing references it).
+-- Rollback: remove the table "BackupRun" (nothing references it).
 CREATE TABLE "BackupRun" (
     "id" TEXT NOT NULL DEFAULT (gen_random_uuid())::text,
     "kind" TEXT NOT NULL,

@@ -41,7 +41,7 @@ test('the app login can do only what grants.sql allows, on every table', { skip:
   const admin = new PrismaClient({ datasources: { db: { url: adminUrl } } });
   const target = new URL(adminUrl); target.pathname = `/${name}`; target.search = '';
   await admin.$executeRawUnsafe(`CREATE DATABASE "${name}"`);
-  let app, owner;
+  let app, owner, backupDb;
   try {
     runPsql(target.href, `${root}/deploy/db/roles.sql`);
     runPsql(target.href, `${root}/deploy/db/roles.sql`); // safe to run again
@@ -76,6 +76,12 @@ test('the app login can do only what grants.sql allows, on every table', { skip:
       has_table_privilege('tayarak_backup', c.oid, 'UPDATE') u, has_table_privilege('tayarak_backup', c.oid, 'DELETE') d
       FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = 'public' AND c.relkind = 'r' AND (has_table_privilege('tayarak_backup', c.oid, 'SELECT, INSERT, UPDATE, DELETE, TRUNCATE') OR c.relname = 'BackupRun')`);
     assert.deepEqual(backup, [{ t: 'BackupRun', s: false, i: true, u: false, d: false }]);
+    // What deploy/backup/backup.sh runs, twice for the same event: the second is ignored, and it can read nothing back.
+    backupDb = new PrismaClient({ datasources: { db: { url: asRole(target.href, 'tayarak_backup') } } });
+    for (let i = 0; i < 2; i++) await backupDb.$executeRawUnsafe(`INSERT INTO "BackupRun" (kind, ok, at, name, bytes, seconds, detail) VALUES ('BASE_BACKUP', true, '2026-12-12T00:00:00Z', '20261212T000000Z', NULLIF('', '')::bigint, 5, NULLIF('', '')::jsonb) ON CONFLICT DO NOTHING`);
+    assert.equal((await owner.$queryRawUnsafe('SELECT count(*)::int n FROM "BackupRun"'))[0].n, 1);
+    await denied(backupDb.$queryRawUnsafe('SELECT * FROM "BackupRun"'), 'the backup login reads nothing');
+    await denied(backupDb.$queryRawUnsafe('SELECT * FROM "User" LIMIT 1'), 'not even users');
 
     // And the real thing: PostgreSQL refuses each destructive statement.
     const triggers = await owner.$queryRawUnsafe(`SELECT c.relname AS t, min(tg.tgname) AS name FROM pg_trigger tg JOIN pg_class c ON c.oid = tg.tgrelid JOIN pg_namespace n ON n.oid = c.relnamespace
@@ -106,7 +112,7 @@ test('the app login can do only what grants.sql allows, on every table', { skip:
     assert.ok(ownerProblems.some(p => /owns \d+ table/.test(p)) && ownerProblems.some(p => /create objects/.test(p)), ownerProblems.join('; '));
     assert.ok((await databasePrivilegeProblems(admin)).some(p => /superuser/.test(p)));
   } finally {
-    await app?.$disconnect(); await owner?.$disconnect();
+    await app?.$disconnect(); await owner?.$disconnect(); await backupDb?.$disconnect();
     await admin.$executeRawUnsafe(`DROP DATABASE IF EXISTS "${name}" WITH (FORCE)`);
     await admin.$disconnect();
   }
