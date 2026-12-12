@@ -386,14 +386,22 @@ export class LiveCodService {
         FROM (SELECT ${weekOf}::date - ((extract(dow FROM ${weekOf}::date)::int - ${rules.weekStart}::int + 7) % 7) AS d) s`;
     }
     const rows = await this.db.cashLedgerEntry.findMany({ where: { riderId: rider.id, recordedAt: { gte: period.start, lt: period.end } }, orderBy: [{ recordedAt: 'asc' }, { id: 'asc' }],
-      select: { id: true, kind: true, amountPiasters: true, orderId: true, anythingOrderId: true, vendorOrderId: true, reversalOfId: true, evidenceReference: true, occurredAt: true, recordedAt: true, acknowledgement: { select: { answer: true } } } });
+      select: { id: true, kind: true, amountPiasters: true, orderId: true, anythingOrderId: true, vendorOrderId: true, reversalOfId: true, evidenceReference: true, occurredAt: true, recordedAt: true, acknowledgement: { select: { answer: true } }, reversedBy: { select: { id: true } } } });
     const [position] = await this.db.$queryRaw<Record<string, bigint>[]>`SELECT * FROM tayarak_cash_ledger_rider_position(${rider.id})`;
     const sum = (kind: CashLedgerKind) => rows.filter(r => r.kind === kind).reduce((s, r) => s + r.amountPiasters, 0);
     const totals = { feesCollectedPiasters: sum('CUSTOMER_FEE_COLLECTION'), commissionAccruedPiasters: sum('RIDER_COMMISSION_ACCRUAL'), commissionPaidPiasters: sum('RIDER_COMMISSION_PAYMENT'), reversalsPiasters: sum('REVERSAL') };
     const monthly = input.monthOf !== undefined;
     const due = await commissionDue(this.db, rider.id);
+    // What the Rider's screens and the downloaded statement show: rows that still count (neither a reversal nor reversed).
+    const counted = rows.filter(r => r.kind !== 'REVERSAL' && !r.reversedBy);
+    const net = (...k: CashLedgerKind[]) => counted.filter(r => k.includes(r.kind)).reduce((s, r) => s + r.amountPiasters, 0);
+    const trips = new Set(counted.filter(r => r.kind === 'CUSTOMER_FEE_COLLECTION').map(r => r.orderId ?? r.anythingOrderId)).size;
+    const goodsCollected = net('CUSTOMER_GOODS_COLLECTION', 'ANYTHING_GOODS_COLLECTION'), fees = net('CUSTOMER_FEE_COLLECTION');
+    const summary = { trips, goodsCollectedPiasters: goodsCollected, feesCollectedPiasters: fees, cashCollectedPiasters: goodsCollected + fees,
+      goodsPaidToShopsPiasters: net('MERCHANT_GOODS_PAYMENT', 'ANYTHING_GOODS_PURCHASE'), goodsRefundedByShopsPiasters: net('MERCHANT_GOODS_REFUND'),
+      commissionAccruedPiasters: net('RIDER_COMMISSION_ACCRUAL'), commissionPaidPiasters: net('RIDER_COMMISSION_PAYMENT') };
     return { riderId: rider.id, currency: 'EGP', commissionDue: due, period: monthly ? 'MONTH' : 'WEEK', weekStartsOn: rules.weekStart, periodStart: period.start, periodEnd: period.end, rows,
-      totals, ...(monthly ? {} : { week: totals }),
+      totals, summary, ...(monthly ? {} : { week: totals }),
       position: Object.fromEntries(Object.entries(position ?? {}).map(([k, v]) => [k, Number(v)])) };
   }
 

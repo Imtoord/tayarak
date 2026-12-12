@@ -2966,3 +2966,19 @@ model RideEvent {
   createdAt DateTime @default(now()) @db.Timestamptz(3)
   @@index([rideId, createdAt])
 }
+
+/// F13.14: one base backup or restore drill, inserted by the backup service (deploy/backup/backup.sh) with an
+/// INSERT-only login. The API only reads it, for the staff /backups page. Checks in the migration keep paths out.
+model BackupRun {
+  id String @id @default(dbgenerated("(gen_random_uuid())::text"))
+  kind String
+  ok Boolean
+  at DateTime @db.Timestamptz(3)
+  name String?
+  bytes BigInt?
+  seconds Int?
+  offsite Boolean @default(false)
+  detail Json?
+  recordedAt DateTime @default(now()) @db.Timestamptz(3)
+  @@unique([kind, at])
+}

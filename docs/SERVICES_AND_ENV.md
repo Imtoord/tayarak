@@ -124,6 +124,14 @@ Every setting the code reads, where it is read, and whether `.env.example` lists
 | `TAYARAK_BOOTSTRAP_PASSWORD` | `apps/api/scripts/provision.mjs` | **no** | Given once, by a trusted operator, when creating the first SUPER_ADMIN with `user:create`. Never stored in a file. |
 | `TEST_DATABASE_URL` | `apps/api/scripts/check-migrations.mjs`, `apps/api/scripts/connected-demo.mjs` +5 | yes | The isolated test database used by tests and migration checks. Its name must end in `_test`. |
 
+## Backup container (`deploy/backup/backup.sh`, set in `deploy/compose.prod.yml`)
+
+| Setting | Read in | In `.env.example` | What it does |
+|---|---|---|---|
+| `BACKUP_INTERVAL_HOURS` | `deploy/backup/backup.sh` | **no** | Hours between base backups (default 24). |
+| `BACKUP_KEEP` | `deploy/backup/backup.sh` | **no** | How many base backups to keep (default 7). |
+| `BACKUP_STATUS_DATABASE` | `deploy/backup/backup.sh` | **no** | The database the backup login inserts its results into (`"BackupRun"`, INSERT only; default `tayarak`). The staff page `/backups` reads them (F13.14). |
+
 ## Admin portal (Next.js)
 
 `NEXT_PUBLIC_…` values are built into the browser code.

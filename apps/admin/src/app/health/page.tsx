@@ -1,4 +1,5 @@
 'use client';
+import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import SessionGate from '../session-gate';
 import { usePortalTask } from '../portal-task';
@@ -9,7 +10,7 @@ import type { WebSession } from '../web-session.mjs';
 type Age = { at: string; seconds: number } | null;
 type Health = { checkedAt: string; version: string | null; database: { up: boolean; latencyMs: number; lastMigration: string | null };
   dispatchWorker: { enabled: boolean; lastRound: Age; late: boolean | null }; retention: { lastRun: Age; late: boolean | null };
-  push: { provider: string; waiting: number }; clientErrorsLastDay: number; openSupportRequests: number; backups: { readable: boolean; note: string } };
+  push: { provider: string; waiting: number }; clientErrorsLastDay: number; openSupportRequests: number; backups: { lastSuccessAt: string | null; late: boolean | null; lastDrillAt: string | null } };
 const ago = (age: Age) => !age ? 'ولا مرة' : age.seconds < 120 ? `من ${age.seconds} ثانية` : age.seconds < 7200 ? `من ${Math.round(age.seconds / 60)} دقيقة` : `من ${Math.round(age.seconds / 3600)} ساعة`;
 const state = (late: boolean | null, on = true) => !on ? <Badge>مقفول</Badge> : late === null ? <Badge tone="warning">لسه ماشتغلش</Badge> : late ? <Badge tone="danger">متأخر</Badge> : <Badge tone="success">شغال</Badge>;
 
@@ -26,7 +27,7 @@ function Board({ session, expired }: { session: WebSession; expired: () => void 
       <article className="case-card"><h3>إشعارات الموبايل</h3><p>المزوّد: <bdi dir="ltr">{h.push.provider}</bdi></p><p>مستنية تتبعت: <bdi>{h.push.waiting}</bdi></p></article>
       <article className="case-card"><h3>أعطال التطبيقات</h3><p>آخر 24 ساعة: <bdi>{h.clientErrorsLastDay}</bdi></p></article>
       <article className="case-card"><h3>خدمة العملاء</h3><p>طلبات مفتوحة: <bdi>{h.openSupportRequests}</bdi></p></article>
-      <article className="case-card"><h3>النسخ الاحتياطي <Badge tone="warning">مش ظاهر هنا</Badge></h3><p className="hint">النسخ بتتعمل في سيرفر منفصل ومراقبتها من أداة المراقبة على السيرفر.</p></article>
+      <article className="case-card"><h3>النسخ الاحتياطي {h.backups.late === null ? <Badge tone="danger">مفيش نسخة متسجلة</Badge> : h.backups.late ? <Badge tone="danger">متأخرة</Badge> : <Badge tone="success">في معادها</Badge>}</h3><p>آخر نسخة: {h.backups.lastSuccessAt ? new Intl.DateTimeFormat('ar-EG-u-nu-latn', { timeZone: 'Africa/Cairo', dateStyle: 'short', timeStyle: 'short' }).format(new Date(h.backups.lastSuccessAt)) : 'ولا مرة'}</p><Link href="/backups">التفاصيل</Link></article>
     </div>}
     {h && <p className="hint">اتقرى {new Intl.DateTimeFormat('ar-EG-u-nu-latn', { timeZone: 'Africa/Cairo', dateStyle: 'short', timeStyle: 'medium' }).format(new Date(h.checkedAt))}{h.version ? ` • نسخة ${h.version}` : ''}</p>}</>;
 }

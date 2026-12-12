@@ -14,7 +14,7 @@ describe('Service health', { concurrency: false }, () => {
     const h = await L.ok(L.admin, '/admin/health');
     assert.equal(h.database.up, true); assert.ok(h.database.latencyMs >= 0);
     assert.ok(h.dispatchWorker.lastRound && h.dispatchWorker.lastRound.seconds < 60);
-    assert.equal(h.backups.readable, false, 'never claims to see the backups');
+    assert.deepEqual(h.backups, { lastSuccessAt: null, late: null, lastDrillAt: null }, 'nothing recorded yet: never claims a backup');
     assert.equal(typeof h.clientErrorsLastDay, 'number');
     assert.doesNotMatch(JSON.stringify(h), /\+\d{8,}/, 'no phone numbers');
     for (const actor of [L.support, L.merchants[0], await L.user('CUSTOMER')]) assert.equal((await L.api(actor, '/admin/health')).status, 403);
