@@ -3,19 +3,21 @@ import { IdentityPurpose, Prisma, User, UserRole } from '@prisma/client';
 import { randomBytes } from 'node:crypto';
 import { PrismaService } from '../database/prisma.service';
 import { object, password, phone, text } from '../validation';
-import { AttemptLimit, AuthRequest, FirstStep, IdentityService, isStaff, mfaRequired, Public } from './identity';
+import { AttemptLimit, AuthRequest, FirstStep, guessOnPhone, IdentityService, isStaff, mfaRequired, phoneGuessesDaily, Public } from './identity';
 import { hashPassword, hashToken, verifyPassword } from './password';
 import { smsAllowance, smsReachable, smsSender } from './sms';
 import { attachReferral } from '../referrals/engine';
 import { base32, codeHash, matchTotp, normalCode, sameHash, seal, smsCode, spokenCode, ticket, unseal } from './secrets';
 import { requestOrigin } from '../request-context';
-import { longEnough, newPassword } from './password-policy';
+import { longEnough, newPassword, notPhone, passwordMinimum } from './password-policy';
 
 type Db = Prisma.TransactionClient;
 type Sms = 'SIGN_UP' | 'RECOVER' | 'CHANGE_PHONE';
 const smsPurposes: Sms[] = ['SIGN_UP', 'RECOVER', 'CHANGE_PHONE'];
 const minute = 60_000, maxAttempts = 5;
 const invalidCode = () => new BadRequestException('Invalid or expired code');
+/** Activation answers the same for a wrong code and for a password shorter than the account's role allows. */
+const activationRefused = () => new BadRequestException('Invalid or expired code, or a password shorter than this account needs');
 const invalidTicket = () => new BadRequestException('This step expired; start again');
 const phoneTaken = (error: unknown) => error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002' ? new ConflictException('This phone already has an account') : error;
 
@@ -85,13 +87,15 @@ export class AccountService {
   /** Only a customer account can be made this way. Every other role is created by staff. */
   async signUp(body: unknown, ip: string) {
     await this.attempts.hit(this.db, ip);
-    const input = object(body, ['ticket', 'displayName', 'password', 'referralCode']), value = ticketValue(input.ticket), displayName = text(input.displayName, 'displayName', 80), passwordHash = await hashPassword(newPassword(input.password));
+    const input = object(body, ['ticket', 'displayName', 'password', 'referralCode']), value = ticketValue(input.ticket), displayName = text(input.displayName, 'displayName', 80), secret = newPassword(input.password), passwordHash = await hashPassword(secret);
     // An optional friend's code (F10.8). A wrong code refuses the whole sign-up, so the ticket stays usable.
     const referralCode = input.referralCode === undefined || input.referralCode === null || input.referralCode === '' ? null : input.referralCode;
     if (referralCode !== null && (typeof referralCode !== 'string' || referralCode.length > 40)) throw new BadRequestException('Invalid referral code');
     try {
       return await this.identity.transaction(async tx => {
         const number = await this.useTicket(tx, value, 'SIGN_UP');
+        // The phone is known only now; refusing here rolls the ticket back, so the person can choose again.
+        notPhone(secret, number);
         const user = await tx.user.create({ data: { phone: number, displayName, role: UserRole.CUSTOMER, passwordHash, passwordSetAt: new Date() }, select: { id: true, role: true } });
         if (referralCode !== null) await attachReferral(tx, user.id, referralCode, 'SIGN_UP');
         return this.identity.openSession(tx, user, false, 'CUSTOMER_SIGNED_UP');
@@ -106,9 +110,12 @@ export class AccountService {
       const number = await this.useTicket(tx, value, 'RECOVER');
       const user = await tx.user.findFirst({ where: { phone: number, isActive: true }, select: { id: true, role: true } });
       if (!user || isStaff(user.role)) throw new ConflictException('This account cannot be recovered by phone');
+      notPhone(secret, number);
       longEnough(secret, user.role);
       await this.setPassword(tx, user.id, passwordHash);
       await this.audit(tx, user.id, 'PASSWORD_RECOVERED');
+      // The phone code proved the number is theirs: the day's password-guess count on it starts again.
+      await phoneGuessesDaily.forget(tx, number);
     });
   }
   /** First password of an account made by staff, or a new one after staff verified the person. */
@@ -116,17 +123,20 @@ export class AccountService {
     await this.attempts.hit(this.db, ip);
     const input = object(body, ['phone', 'code', 'password']), number = phone(input.phone), code = text(input.code, 'code', 20), secret = newPassword(input.password, number), passwordHash = await hashPassword(secret);
     const ok = await this.identity.transaction(async tx => {
-      const found = await tx.identityChallenge.findFirst({ where: { purpose: 'SETUP', phone: number, consumedAt: null, expiresAt: { gt: new Date() }, user: { phone: number, isActive: true } }, orderBy: { createdAt: 'desc' } });
-      if (!found?.codeHash || !found.userId) return false;
+      const found = await tx.identityChallenge.findFirst({ where: { purpose: 'SETUP', phone: number, consumedAt: null, expiresAt: { gt: new Date() }, user: { phone: number, isActive: true } }, orderBy: { createdAt: 'desc' }, include: { user: { select: { role: true } } } });
+      if (!found?.codeHash || !found.userId || !found.user) return false;
+      // The role's length comes first, and both refusals answer the same: a short password must never tell that a
+      // guessed code was right.
+      if (secret.length < passwordMinimum(found.user.role)) return false;
       // Wrong guesses are limited by address, not counted on the code: it has 50 random bits, and counting
       // would let anybody who knows the phone number destroy it.
       if (!sameHash(found.codeHash, codeHash(found.id, code))) return false;
-      longEnough(secret, (await tx.user.findUniqueOrThrow({ where: { id: found.userId }, select: { role: true } })).role);
       await this.setPassword(tx, found.userId, passwordHash);
       await this.audit(tx, found.userId, 'ACCOUNT_ACTIVATED');
+      await phoneGuessesDaily.forget(tx, number);
       return true;
     });
-    if (!ok) throw invalidCode();
+    if (!ok) throw activationRefused();
   }
   /** For account administration. The code is returned once and never stored in clear. */
   async issueSetupCode(tx: Db, user: Pick<User, 'id' | 'phone'>) {
@@ -165,6 +175,7 @@ export class AccountService {
   async changePassword(req: AuthRequest, body: unknown) {
     const input = object(body, ['currentPassword', 'newPassword']), next = longEnough(newPassword(input.newPassword), req.principal.role), user = await this.owner(req, input.currentPassword);
     if (input.currentPassword === next) throw new BadRequestException('Choose a different password');
+    notPhone(next, user.phone);
     const passwordHash = await hashPassword(next);
     await this.identity.transaction(async tx => { await this.lockOwner(tx, user); await this.setPassword(tx, user.id, passwordHash, req.sessionId); await this.audit(tx, user.id, 'PASSWORD_CHANGED'); });
   }
@@ -200,12 +211,15 @@ export class AccountService {
     const user = await this.owner(req, input.password);
     await this.erase(user);
   }
-  /** The same, from the public web page (phone and password instead of a session). */
+  /** The same, from the public web page (phone and password instead of a session). Each try is a password guess on
+   *  the phone, counted with sign-in (10 a minute, 50 a day per number), besides the limit per address. */
   async deleteWithPassword(body: unknown, ip: string) {
     await this.attempts.hit(this.db, ip);
     const input = object(body, ['phone', 'password', 'confirm']);
     if (input.confirm !== 'DELETE') throw new BadRequestException('Confirm with DELETE');
-    const number = phone(input.phone), secret = password(input.password);
+    const number = phone(input.phone);
+    await guessOnPhone(this.db, number);
+    const secret = password(input.password);
     const user = await this.db.user.findUnique({ where: { phone: number } });
     const valid = await verifyPassword(secret, user?.passwordHash ?? await hashPassword(randomBytes(32).toString('hex')));
     if (!user || !valid || !user.isActive) throw new UnauthorizedException('Invalid credentials');
