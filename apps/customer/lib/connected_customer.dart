@@ -648,7 +648,7 @@ class _CustomerMarketState extends State<CustomerMarket> with ApiWork {
       );
     }
     await widget.api.createCart(id, mutationKey());
-    await SavedArea.of(widget.api).remember(id);
+    unawaited(SavedArea.of(widget.api).remember(id));
     final shops = await widget.api.branches(id);
     if (mounted) {
       setState(() {

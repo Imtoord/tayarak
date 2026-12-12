@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:tayarak_api/recently_viewed.dart';
@@ -57,10 +58,14 @@ class SavedArea {
   Future<String?> restore(Cart cart, List<Region> regions) async {
     final current = cart.regionId;
     if (current != null) {
-      if (regions.any((r) => r.id == current)) await remember(current);
+      // Kept in the background: the shops never wait for the phone's storage.
+      if (regions.any((r) => r.id == current)) unawaited(remember(current));
       return current;
     }
-    final saved = await recall();
+    final saved = await recall().timeout(
+      const Duration(seconds: 2),
+      onTimeout: () => null,
+    );
     if (saved == null || !regions.any((r) => r.id == saved)) return null;
     final created = await api.createCart(saved, mutationKey());
     return created.regionId;

@@ -100,9 +100,10 @@ void main() {
     },
   );
   testWidgets(
-    'delivered order still permits whole-order cancellation request without promising refund',
+    'an open order permits a whole-order cancellation request without promising a refund; a delivered one does not (QA 1.0.0 B9)',
     (tester) async {
       var requested = false;
+      var status = 'DELIVERED';
       final api = await logged((request) async {
         if (request.method == 'POST') {
           expect(request.url.path, '/api/orders/order-1/cancellation-requests');
@@ -115,7 +116,7 @@ void main() {
           'items': [
             {
               'id': 'order-1',
-              'status': 'DELIVERED',
+              'status': status,
               'createdAt': '2026-12-01T10:00:00.000Z',
               'isSandbox': true,
               'productsTotalPiasters': 101,
@@ -131,6 +132,12 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('تم التسليم'), findsOneWidget);
       expect(find.text('1 ديسمبر 2026 • طلب رقم RDER-1'), findsOneWidget);
+      expect(find.text('طلب إلغاء الطلب بالكامل'), findsNothing);
+      status = 'CONFIRMED';
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(app(CustomerOrders(api: api)));
+      await tester.pumpAndSettle();
+      expect(find.text('الطلب اتأكد'), findsOneWidget);
       await tester.tap(find.text('طلب إلغاء الطلب بالكامل'));
       await tester.pumpAndSettle();
       expect(find.textContaining('مش تأكيد استرداد فلوس'), findsOneWidget);
