@@ -82,7 +82,7 @@ export class OrderDiscoveryService {
       select: {
         id: true, orderId: true, branchId: true, status: true, version: true, itemTotalPiasters: true,
         branch: { select: { label: true } },
-        items: { orderBy: { id: 'asc' }, select: { id: true, productNameSnapshot: true, qty: true, removedQty: true, unitPricePiasters: true, totalPiasters: true, replacesItemId: true } },
+        items: { orderBy: { id: 'asc' }, select: { id: true, productNameSnapshot: true, optionsSnapshot: true, qty: true, removedQty: true, unitPricePiasters: true, totalPiasters: true, replacesItemId: true } },
         order: { select: { createdAt: true, status: true, isSandbox: true, currency: true, scheduledFor: true, dispatchAt: true,
           cancellations: { where: { status: { in: ['REQUESTED', 'PROCESSING', 'DISPUTED'] } }, take: 1, select: { id: true } },
         } },

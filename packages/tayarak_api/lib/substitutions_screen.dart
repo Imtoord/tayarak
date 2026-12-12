@@ -195,13 +195,13 @@ class OrderLinesList extends StatelessWidget {
                           ),
                         if (l.gone)
                           TextSpan(
-                            text: '${l.name} × ${l.qty}',
+                            text: '${l.label} × ${l.qty}',
                             style: const TextStyle(
                               decoration: TextDecoration.lineThrough,
                             ),
                           )
                         else ...[
-                          TextSpan(text: '${l.name} × ${l.remaining}'),
+                          TextSpan(text: '${l.label} × ${l.remaining}'),
                           if (l.removedQty > 0)
                             TextSpan(
                               text: '  (× ${l.qty})',

@@ -105,7 +105,7 @@ export class LiveCodService {
       select: { id: true, status: true, version: true, regionId: true, destinationText: true, destinationLat: true, destinationLng: true, deliveryFeePiasters: true, productsTotalPiasters: true,
         vendorOrders: { select: { id: true, status: true, version: true, itemTotalPiasters: true, branch: { select: { id: true, label: true, addressText: true, latitude: true, longitude: true, vendor: { select: { name: true } } } },
           // What to pick up: every line with what is left on it after a substitution (F10.9).
-          items: { orderBy: { id: 'asc' }, select: { id: true, productNameSnapshot: true, qty: true, removedQty: true, unitPricePiasters: true, replacesItemId: true } } } },
+          items: { orderBy: { id: 'asc' }, select: { id: true, productNameSnapshot: true, optionsSnapshot: true, qty: true, removedQty: true, unitPricePiasters: true, replacesItemId: true } } } },
         cashLedgerEntries: { where: live, select: { id: true, kind: true, vendorOrderId: true, amountPiasters: true, recordedAt: true, acknowledgement: { select: { answer: true } } } } } });
     const chatOff = await regionsSwitchedOff(this.db, 'CHAT');
     return orders.map(o => ({ ...o, chatAvailable: liveChatEnabled() && !chatOff.has(o.regionId), toCollectPiasters: o.vendorOrders.filter(v => v.status === 'PICKED_UP').reduce((sum, v) => sum + v.itemTotalPiasters, 0) + o.deliveryFeePiasters }));
@@ -281,7 +281,7 @@ export class LiveCodService {
     const rows = await this.db.order.findMany({ where: { customerId: user.id, isSandbox: false, kind: 'STORE', ride: null }, orderBy: { createdAt: 'desc' }, take: 50,
       select: { id: true, status: true, version: true, regionId: true, createdAt: true, destinationText: true, productsTotalPiasters: true, deliveryFeePiasters: true, substitutionPreference: true, scheduledFor: true, dispatchAt: true, scheduleIssue: true,
         vendorOrders: { select: { id: true, status: true, version: true, itemTotalPiasters: true, branch: { select: { label: true, addressText: true, vendor: { select: { name: true } } } },
-          items: { orderBy: { id: 'asc' }, select: { id: true, productNameSnapshot: true, qty: true, removedQty: true, unitPricePiasters: true, totalPiasters: true, replacesItemId: true } } } },
+          items: { orderBy: { id: 'asc' }, select: { id: true, productNameSnapshot: true, optionsSnapshot: true, qty: true, removedQty: true, unitPricePiasters: true, totalPiasters: true, replacesItemId: true } } } },
         substitutions: { orderBy: { createdAt: 'desc' }, select: proposalView }, dispatchAssignment: { select: { active: true } } } });
     const now = new Date(), chat = liveChatEnabled(), chatOff = await regionsSwitchedOff(this.db, 'CHAT');
     const returns = liveReturnWindowHours() !== null;

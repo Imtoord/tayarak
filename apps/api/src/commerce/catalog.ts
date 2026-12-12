@@ -4,7 +4,7 @@ import { PrismaService } from '../database/prisma.service';
 import { Principal } from '../identity/identity';
 import { Mutations } from '../management/mutations';
 import { boolean, integer, object, text } from '../validation';
-import { activeBranch, branchScope, customer, managedBranch, productSelect, shownImage } from './access';
+import { activeBranch, branchScope, customer, managedBranch, optionGroupsSelect, productSelect, shownImage } from './access';
 import { hoursInclude, withOpen } from './hours';
 import { productView } from './images';
 import { ratings } from '../reviews/reviews';
@@ -34,7 +34,7 @@ export class CatalogService {
       const branch = await this.db.vendorBranch.findFirst({ where: { id: branchId, ...activeBranch }, select: { id: true } });
       if (!branch) throw new NotFoundException();
       const rows = await this.db.product.findMany({ where: { branchId, branch: activeBranch, isAvailable: true, isApproved: true, stockQuantity: { gt: 0 }, ...(cursor ? { id: { gt: cursor } } : {}) },
-        select: { id: true, branchId: true, name: true, section: true, description: true, pricePiasters: true, images: shownImage }, take: 50, orderBy: { id: 'asc' } });
+        select: { id: true, branchId: true, name: true, section: true, description: true, pricePiasters: true, images: shownImage, optionGroups: optionGroupsSelect }, take: 50, orderBy: { id: 'asc' } });
       return rows.map(({ images, ...row }) => ({ ...row, ...productPicture(images[0]) }));
     }
     await managedBranch(this.db, user, branchId);

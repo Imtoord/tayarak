@@ -1,0 +1,84 @@
+# Portal browser end-to-end tests
+
+Playwright journeys through the staff/merchant portal (`apps/admin`) against the real API and a local PostgreSQL
+database, with synthetic data only. They are **not** part of `corepack pnpm test` or CI yet; run them on demand.
+
+## Run
+
+```bash
+corepack pnpm --filter @tayarak/api build   # once, or after API changes
+cd apps/admin
+corepack pnpm e2e                           # builds the portal, starts API + portal, seeds, runs, stops
+```
+
+Needs: the worktree `.env` with a **loopback development** `DATABASE_URL` (migrated: `corepack pnpm --filter @tayarak/api db:migrate`),
+and Microsoft Edge installed (the default browser channel, so no browser download). To use Playwright's own Chromium instead:
+`npx playwright install chromium` and `E2E_BROWSER_CHANNEL=chromium corepack pnpm e2e`.
+
+Options (environment variables):
+
+| Variable | Effect |
+|---|---|
+| `E2E_REUSE_BUILD=1` | Skip the portal build when the existing `.next` build already points at the chosen API address (iterating on tests only) |
+| `E2E_API_PORT` | Preferred API port (default 3911; a random free port is used when it is taken) |
+| `E2E_DATABASE_URL` | A different loopback development database for the API and the seed |
+| `E2E_BROWSER_CHANNEL` | `msedge` (default), `chrome` or `chromium` |
+
+The HTML report goes to `apps/admin/playwright-report/`, failure screenshots and traces to `apps/admin/test-results/` (both ignored by git).
+
+## How it works
+
+- `apps/admin/e2e/global-setup.ts` picks free loopback ports, builds the portal with `TAYARAK_API_ORIGIN` set to the
+  API's address (the address is baked into the build), seeds, starts `apps/api/dist/main.js` and `next start`, waits
+  for `/api/health` on both, and stops both when the run ends.
+- The API runs with `NODE_ENV=development`, `IDENTITY_STAFF_MFA_REQUIRED=false` (allowed only in development and
+  test), routing provider `disabled` and the dispatch worker off. Sandbox and live-order settings stay as they are in
+  `.env` (off by default); nothing is switched on for the tests.
+- `apps/admin/e2e/seed.mjs` writes one fresh synthetic world with a random `e2e-xxxxxx` prefix: a region, a grocery
+  shop with one branch and one approved product, a super admin and a merchant (random `+1998…` test phones, one random
+  password generated per run, never printed), a customer without a password, and two confirmed orders (one per
+  viewport). It refuses non-loopback and `_test` databases. It also clears the `login:*` attempt counters, because
+  every portal sign-in reaches the API from the same loopback address and the limit is 10 a minute.
+- The seeded rows are **not** deleted afterwards (the shared tables have audit and order history); each run adds a
+  few `e2e-…` rows to the development database. Reset that database yourself if it matters.
+- The portal keeps the session in memory only, so each journey signs in once and moves between screens with the
+  sidebar, as a person would. Tests run one at a time (`workers: 1`) to stay under the sign-in limit.
+
+## What is covered
+
+Two projects: **desktop** (Edge, 1366×900) and **mobile** (Pixel 7 emulation, 412×839, touch). Every test fails on a
+browser console error or uncaught exception, except the `Failed to load resource` lines the browser logs for
+expected API refusals (401/403/404/409/503). Pages marked *axe* are checked with `@axe-core/playwright` against
+WCAG 2.0/2.1 A and AA rules and must have no violations.
+
+| Test | Steps and assertions |
+|---|---|
+| Landing page | `lang="ar"`, `dir="rtl"`, Arabic heading and the "synthetic data" notice, five entry links; *axe*. Language switch: `lang="en"`, `dir="ltr"`, English heading; *axe* in English; back to Arabic (`rtl`, Arabic heading) |
+| Wrong password | Sign-in form in Arabic; *axe*; a wrong password shows an alert and no portal navigation appears |
+| Super admin | Sign in → overview (choose the seeded region, "محتاج تدخّل" and metrics; *axe*) → English from the header: title "Overview", open "Regions" from the English sidebar, still `lang="en"`, "Service regions"; *axe* in English; back to Arabic → regions (seeded region listed, add a region through the form with an audit reason; *axe*) → orders (seeded order card with status "اتأكد", open its shops and products; *axe*) → support chats (region chosen; *axe*) → finance "عمولات الطلبات الحقيقية" (ledger sections present, statement button disabled until a Rider is entered; *axe*) → sign out back to the sign-in form |
+| Merchant | Sign in → branch orders (own order with product and "طلب جديد"; only shop screens in the sidebar; *axe*) → theme "ألوان داكنة": `data-theme="dark"`; *axe* in dark mode. Pressing "قبول الطلب" is **refused** with "الخدمة دي غير مفعّلة حاليًا." because real orders are not open in any region by default; the test asserts that honest refusal → catalog (opened from the sidebar, still `data-theme="dark"`): add a product (goes to "مستني مراجعة الإدارة"; *axe* in dark mode), change the seeded product's price (shown at once) → sign out |
+
+Not covered yet: staff two-step sign-in in the browser, support/finance-only roles, order status changes with live
+orders open, chat sending, picture upload, keyboard-only navigation and screen-reader output.
+
+The first run found one real accessibility problem, fixed in the same change: the numbered stop markers on the landing
+page's demo map had an accessible name that did not contain their visible number (axe `label-content-name-mismatch`,
+WCAG 2.5.3). Their name is now "1. استلام • …".
+
+After the English/dark-mode portal (#194) was merged, two more real problems showed up and were fixed:
+
+- The language button's `aria-label` ("Change language") did not contain its visible word ("English"/"العربية"),
+  the same WCAG 2.5.3 failure. It now has no `aria-label`; a visually hidden "Change language:" precedes the visible word.
+- On server-rendered pages (the landing page) the switch set `lang="en"`/`dir="ltr"` but left the Arabic text on
+  screen until a reload. The switch now calls `router.refresh()`, which re-renders the server text without a reload,
+  so the in-memory session survives (the super admin journey switches languages while signed in).
+
+## Last local run
+
+2026-12-12, Windows 11, Node 24.16.0, Microsoft Edge, PostgreSQL on loopback (worktree development database), on
+the branch after merging main (English + dark mode):
+
+- `corepack pnpm e2e`: **8 passed, 0 failed** (4 tests × 2 projects), twice back to back, 54 s wall time each
+  including the portal build; the tests alone take about 25 s.
+- Portal `corepack pnpm lint` passed, `corepack pnpm test` 206/206, `corepack pnpm build` passed,
+  `node test/l10n-scan.mjs` 0 problems; `python scripts/check_repo.py` passed.

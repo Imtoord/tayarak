@@ -642,6 +642,17 @@ const enB = <String, String>{
   'الصورة مش مقروءة. صوّرها تاني.': "The photo can't be read. Take it again.",
   // Personal rides (rides.dart).
   'بيانات المشوار غير صالحة من الخدمة.': 'The service sent invalid ride data.',
+  // Sizes and add-ons (options.dart, favorites.dart).
+  'بيانات الاختيارات غير صالحة من الخدمة.':
+      'The service sent invalid product choices.',
+  '«{group}»: فيه اختيار مش متاح دلوقتي':
+      '"{group}": a choice is not available right now',
+  'اختار {group}': 'Choose {group}',
+  'اختار {count} على الأقل من «{group}»':
+      'Choose at least {count} from "{group}"',
+  'أقصى {count} من «{group}»': 'At most {count} from "{group}"',
+  'الحجم أو الإضافات اتغيّرت. اختارهم تاني من المحل':
+      'The size or add-ons changed. Choose them again in the shop',
   // Rider statement screen and file (rider_statement_screen.dart, live.dart).
   'اشتريت طلب «اطلب أي حاجة»': 'Bought an "Order anything" request',
   'حصّلت فاتورة «اطلب أي حاجة»': 'Collected an "Order anything" receipt',

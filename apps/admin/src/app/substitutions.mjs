@@ -1,5 +1,6 @@
 import { fill } from '../l10n/text.mjs';
 import { ApiError, egp } from './web-session.mjs';
+import { optionsText } from './product-options.mjs';
 
 /** Missing items and substitutions in the shop portal (F10.9). Pure helpers, tested in test/substitutions.test.mjs. */
 export const proposalStatusLabels = { PENDING: 'مستني رد العميل', APPLIED: 'اتطبق', REJECTED: 'العميل رفض البديل', EXPIRED: 'الوقت خلص من غير رد', CANCELLED: 'اتقفل مع الطلب' };
@@ -21,7 +22,8 @@ export function orderLines(items) {
     const removedQty = item.removedQty ?? 0;
     if (!whole(removedQty) || removedQty > item.qty) bad();
     const remaining = item.qty - removedQty;
-    return { id: item.id, productId: typeof item.productId === 'string' ? item.productId : null, name: item.productNameSnapshot, qty: item.qty, removedQty, remaining, unitPricePiasters: item.unitPricePiasters, lineTotalPiasters: remaining * item.unitPricePiasters,
+    // The chosen size and add-ons (docs/production/VARIANTS.md): the kept units keep them; a replacement has none.
+    return { id: item.id, productId: typeof item.productId === 'string' ? item.productId : null, name: item.productNameSnapshot, options: optionsText(item.optionsSnapshot), qty: item.qty, removedQty, remaining, unitPricePiasters: item.unitPricePiasters, lineTotalPiasters: remaining * item.unitPricePiasters,
       gone: remaining === 0, replaces: item.replacesItemId ? names.get(item.replacesItemId) ?? '' : null };
   });
 }

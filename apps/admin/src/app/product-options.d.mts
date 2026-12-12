@@ -1,0 +1,17 @@
+export type OptionKind = 'SIZE' | 'ADDONS';
+export type ProductOption = { id: string; name: string; pricePiasters: number; isAvailable: boolean };
+export type OptionGroup = { id: string; kind: OptionKind; name: string; minChoices: number; maxChoices: number; options: ProductOption[] };
+export type OptionDraft = { id: string | null; name: string; price: string; isAvailable: boolean };
+export type GroupDraft = { id: string | null; kind: OptionKind; name: string; minChoices: string; maxChoices: string; options: OptionDraft[] };
+export const optionKinds: Record<OptionKind, string>;
+export const maxGroups: number;
+export const maxOptions: number;
+export function parseOptionGroups(value: unknown): OptionGroup[];
+export function draftsFrom(groups: OptionGroup[]): GroupDraft[];
+export function newOption(): OptionDraft;
+export function newGroup(kind: OptionKind): GroupDraft;
+export function move<T>(list: T[], index: number, delta: number): T[];
+export function optionsBody(drafts: GroupDraft[], expectedVersion: number, reason: string): { groups: unknown[]; expectedVersion: number; reason: string };
+export function optionsSummary(groups: OptionGroup[]): string;
+export function choiceRule(group: GroupDraft | OptionGroup): string;
+export function optionsText(snapshot: unknown): string;

@@ -86,7 +86,7 @@ Column legend: API = backend; DB = schema/migrations; Cust = customer app; Rider
 | ID | Feature | Status | Notes |
 |---|---|---|---|
 | F11.1 | Orders: accept, refuse, prepare, ready, returns, live cash | Merged-L | |
-| F11.2 | Catalog: products, pictures with moderation, stock | Merged-L | Variants, descriptions, CSV import/export and bulk updates are missing. |
+| F11.2 | Catalog: products, pictures with moderation, stock | Merged-L | Sections, descriptions and CSV are F11.2a/b; sizes and add-ons are F11.2c. |
 | F11.3 | Branch open/close toggle and preparation time | Merged-L | |
 | F11.4 | Weekly hours, holidays, temporary closures | Merged-L (#125) | `claude/f11-branch-hours` |
 | F11.5 | Merchant promotions | Merged-L (#127), Gated (D12) | The merchant accepts merchant-funded promotions. |
@@ -131,7 +131,7 @@ Column legend: API = backend; DB = schema/migrations; Cust = customer app; Rider
 |---|---|---|---|
 | F11.2a | Product sections and descriptions | Branch (`claude/p3-catalog`) | Shop's own sections ("مشروبات"), shown grouped to customers; descriptions on the product sheet; reviewed like the name. |
 | F11.2b | CSV import with row-by-row preview, export, bulk price and stock update | Branch (`claude/p3-catalog`) | At most 500 rows; only a clean preview applies, in one transaction; duplicates by name refused; price and stock changes keep the approval. |
-| F11.2c | Variants, sizes and add-ons | **Owner decision** | Not built: the V4 directive says to confirm the menu rules first (which products have sizes or extras, how they are priced, how a cart line and a substitution treat them). |
+| F11.2c | Variants, sizes and add-ons | Branch (`claude/p3variants`) | Owner decision 12 Dec 2026. One required size group (its price replaces the product price) and add-on groups with min/max, each option priced and switchable per shop; server prices every line; one cart line per choice; immutable `optionsSnapshot` on the order line; a substitution clears options; options are not in the CSV. See [VARIANTS.md](VARIANTS.md). |
 
 ## Personal ride (مشوار شخصي, 2026-12-11)
 

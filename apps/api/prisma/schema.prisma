@@ -492,8 +492,41 @@ model Product {
   favorites Favorite[]
   substitutionOffers SubstitutionProposal[]
   images ProductImage[]
+  optionGroups ProductOptionGroup[]
   @@index([branchId, isAvailable])
   @@index([branchId, section, name])
+}
+
+/// SIZE: exactly one choice; its option price replaces the product price. ADDONS: minChoices..maxChoices extras, each adding its price.
+enum ProductOptionKind {
+  SIZE
+  ADDONS
+}
+
+/// A product's choices (F11.2c, docs/production/VARIANTS.md). At most one SIZE group per product (partial unique index in SQL).
+model ProductOptionGroup {
+  id String @id @default(cuid())
+  productId String
+  product Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+  kind ProductOptionKind
+  name String
+  minChoices Int
+  maxChoices Int
+  position Int
+  options ProductOption[]
+  @@index([productId, position])
+}
+
+/// One size or add-on, with its own price in piasters. Not stocked by itself: an unavailable option cannot be chosen.
+model ProductOption {
+  id String @id @default(cuid())
+  groupId String
+  group ProductOptionGroup @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  name String
+  pricePiasters Int
+  isAvailable Boolean @default(true)
+  position Int
+  @@index([groupId, position])
 }
 
 enum ProductImageStatus {
@@ -905,6 +938,8 @@ model OrderItem {
   weightGramsSnapshot Int?
   volumeCm3Snapshot Int?
   cargoClassSnapshot String?
+  /// The chosen sizes and add-ons with their names and prices at order time (docs/production/VARIANTS.md); [] without choices. Immutable.
+  optionsSnapshot Json @default("[]")
   /// Units the shop could not supply (F10.9). The line itself is never edited; it stays as history.
   removedQty Int @default(0)
   /// A replacement line names the line it replaces and the proposal that added it.
@@ -1170,7 +1205,11 @@ model CartItem {
   product Product @relation(fields: [productId], references: [id], onDelete: Restrict)
   qty Int
   observedUnitPricePiasters Int
-  @@id([cartId, productId])
+  /// The chosen ProductOption ids, sorted; empty for a product without choices (docs/production/VARIANTS.md).
+  optionIds String[] @default([])
+  /// optionIds joined with ',' (a CHECK keeps them equal): the same product with other choices is another line.
+  optionKey String @default("")
+  @@id([cartId, productId, optionKey])
   @@index([productId])
 }
 
