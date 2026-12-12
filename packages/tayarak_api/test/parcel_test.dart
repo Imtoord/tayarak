@@ -830,6 +830,59 @@ void main() {
       },
     );
 
+    testWidgets(
+      'a photo deleted after its keeping period is listed, never loaded',
+      (tester) async {
+        tall(tester);
+        final fetched = <String>[];
+        final api = await signedIn((r) async {
+          if (r.url.path.contains('/photos/')) {
+            fetched.add(r.url.pathSegments.last);
+            return json({'message': 'gone'}, 410);
+          }
+          return json(
+            parcelJson({
+              'stage': 'DELIVERED',
+              'status': 'DELIVERED',
+              'handoverCode': null,
+              'canCancel': false,
+              'deliveredAt': '2026-09-01T12:00:00.000Z',
+              'claimUntil': null,
+              'photos': [
+                {
+                  'id': 'pick',
+                  'stage': 'PICKUP',
+                  'uploadedAt': '2026-09-01T10:30:00.000Z',
+                  'deletedAt': '2026-12-01T03:00:00.000Z',
+                },
+              ],
+            }),
+          );
+        });
+        await tester.pumpWidget(
+          app(ParcelDetailScreen(api: api, parcelId: 'cparcel000000000000001')),
+        );
+        await tester.pumpAndSettle();
+        expect(
+          find.byWidgetPredicate(
+            (w) =>
+                w is Semantics &&
+                w.properties.label ==
+                    'صورة الطرد وقت الاستلام اتمسحت بعد انتهاء مدة حفظها',
+          ),
+          findsOneWidget,
+        );
+        expect(find.text('وقت الاستلام • اتمسحت'), findsOneWidget);
+        await tester.tap(find.text('وقت الاستلام • اتمسحت'));
+        await tester.pumpAndSettle();
+        expect(
+          find.text('الصورة اتمسحت بعد انتهاء مدة حفظها.'),
+          findsOneWidget,
+        );
+        expect(fetched, isEmpty);
+      },
+    );
+
     testWidgets('no photo of a problem without a camera or after the window', (
       tester,
     ) async {

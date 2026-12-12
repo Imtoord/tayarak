@@ -2,7 +2,7 @@ import type { Tone } from './recovery.mjs';
 export type ParcelStage = 'AWAITING_RIDER' | 'RIDER_ASSIGNED' | 'PICKED_UP' | 'DELIVERED' | 'RETURNING' | 'RETURNED' | 'CANCELLED';
 export type StaffParcel = { id: string; stage: ParcelStage; status: string; createdAt: string; sender: string; pickupText: string; dropoffText: string; size: 'SMALL' | 'MEDIUM' | 'LARGE'; feePayer: 'SENDER' | 'RECIPIENT'; deliveryFeePiasters: number; commissionPiasters: number; feeCollected: boolean; riderName: string | null; codeLocked: boolean; codeAttempts: number; returnReason: string | null; refusedReason: ParcelRefusal | null; collectedPiasters: number; commissionAccruedPiasters: number; returnFeePiasters: number; photos: ParcelPhoto[] };
 export type ParcelPhotoStage = 'PICKUP' | 'HANDOVER' | 'RETURN' | 'CLAIM';
-export type ParcelPhoto = { id: string; stage: ParcelPhotoStage; uploadedAt: string };
+export type ParcelPhoto = { id: string; stage: ParcelPhotoStage; uploadedAt: string; deletedAt: string | null };
 export type ParcelRefusal = 'PROHIBITED' | 'NOT_SEALED' | 'TOO_BIG' | 'SENDER_ABSENT';
 export type ParcelFilter = 'ACTIVE' | 'ATTENTION' | 'DONE' | 'ALL';
 export const parcelStages: Record<ParcelStage, { label: string; tone: Tone }>;

@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:material_ui/material_ui.dart';
+import 'package:tayarak_api/chat_screen.dart';
 import 'package:tayarak_api/tayarak_api.dart';
 import 'package:tayarak_api/ui.dart';
 import 'package:tayarak_customer/customer_anything.dart';
@@ -383,4 +384,289 @@ void main() {
       );
     },
   );
+
+  testWidgets('a receipt photo deleted after its keeping period says so', (
+    t,
+  ) async {
+    t.view.physicalSize = const Size(420, 1600);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    final done = anythingJson(
+      status: 'DELIVERED',
+      version: 7,
+      extra: {
+        'rider': {'name': 'أحمد', 'vehicleType': 'MOTORCYCLE'},
+        'receiptPiasters': 23450,
+        'toPayPiasters': 24550,
+        'hasReceiptImage': true,
+        'receiptImageDeletedAt': '2026-12-01T03:00:00.000Z',
+      },
+    );
+    final api = await logged((r) async {
+      if (r.url.path.endsWith('/anything/orders/any-1')) return response(done);
+      return common(r);
+    });
+    await t.pumpWidget(host(AnythingOrderScreen(api: api, id: 'any-1')));
+    await t.pumpAndSettle();
+    expect(find.text('شوف صورة الفاتورة'), findsNothing);
+    expect(
+      find.text(
+        'صورة الفاتورة اتمسحت بعد انتهاء مدة حفظها. المبلغ متسجل زي ما هو.',
+      ),
+      findsOneWidget,
+    );
+    expect(find.text(egp(24550)), findsOneWidget);
+  });
+
+  testWidgets(
+    'while the Rider holds the request the customer can follow them, and only then',
+    (t) async {
+      t.view.physicalSize = const Size(420, 1600);
+      t.view.devicePixelRatio = 1;
+      addTearDown(t.view.reset);
+      var status = 'OPEN';
+      final tracked = <String>[];
+      final api = await logged((r) async {
+        if (r.url.path.endsWith('/anything/orders/any-1/tracking')) {
+          tracked.add(r.url.path);
+          return response({
+            'orderId': 'any-1',
+            'kind': 'ANYTHING',
+            'mode': 'LIVE',
+            'state': 'ON_THE_WAY',
+            'vehicleType': 'MOTORCYCLE',
+            'rider': {
+              'lat': 30.055,
+              'lng': 31.335,
+              'obtainedAt': DateTime.now().toUtc().toIso8601String(),
+            },
+            'lastLocationAt': DateTime.now().toUtc().toIso8601String(),
+            'destination': {'lat': 30.06, 'lng': 31.34},
+            'pickups': [
+              {'lat': 30.05, 'lng': 31.33, 'title': 'بقالة الحاج'},
+            ],
+            'stopsBeforeYou': null,
+            'eta': null,
+            'etaState': 'UNKNOWN',
+            'pollAfterSeconds': 10,
+            'checkedAt': DateTime.now().toUtc().toIso8601String(),
+          });
+        }
+        if (r.url.path.endsWith('/anything/orders/any-1')) {
+          return response(
+            anythingJson(
+              status: status,
+              version: 2,
+              extra: {
+                if (status != 'OPEN')
+                  'rider': {'name': 'أحمد', 'vehicleType': 'MOTORCYCLE'},
+              },
+            ),
+          );
+        }
+        return common(r);
+      });
+      await t.pumpWidget(host(AnythingOrderScreen(api: api, id: 'any-1')));
+      await t.pumpAndSettle();
+      expect(find.text('تابع المندوب'), findsNothing, reason: 'no Rider yet');
+      expect(find.text('قيّم المندوب'), findsNothing);
+      status = 'ACCEPTED';
+      await t.tap(find.byTooltip('تحديث'));
+      await t.pumpAndSettle();
+      final entry = find.text('تابع المندوب');
+      expect(entry, findsOneWidget);
+      expect(
+        t
+            .getSize(
+              find.ancestor(of: entry, matching: find.byType(InkWell)).first,
+            )
+            .height,
+        greaterThanOrEqualTo(48),
+      );
+      await t.tap(entry);
+      await t.pumpAndSettle();
+      expect(tracked, ['/api/anything/orders/any-1/tracking']);
+      expect(find.text('تتبع المندوب'), findsOneWidget);
+      expect(find.textContaining('المندوب في الطريق'), findsOneWidget);
+      expect(find.textContaining('بقالة الحاج'), findsOneWidget);
+      await t.pumpWidget(const SizedBox());
+      await t.pump(const Duration(minutes: 1));
+    },
+  );
+
+  testWidgets(
+    'a delivered request offers to rate its Rider, not to follow them',
+    (t) async {
+      t.view.physicalSize = const Size(420, 1600);
+      t.view.devicePixelRatio = 1;
+      addTearDown(t.view.reset);
+      final puts = <Map>[];
+      final api = await logged((r) async {
+        if (r.url.path.endsWith('/anything/orders/any-1/reviews')) {
+          return response({
+            'orderId': 'any-1',
+            'open': true,
+            'items': [
+              {
+                'kind': 'RIDER',
+                'subjectId': 'rider-1',
+                'name': 'المندوب',
+                'review': null,
+                'canReview': true,
+              },
+            ],
+          });
+        }
+        if (r.url.path.endsWith(
+          '/anything/orders/any-1/reviews/RIDER/rider-1',
+        )) {
+          puts.add(jsonDecode(r.body) as Map);
+          return response({'id': 'rv1', 'version': 0, 'rating': 5});
+        }
+        if (r.url.path.endsWith('/anything/orders/any-1')) {
+          return response(
+            anythingJson(
+              status: 'DELIVERED',
+              version: 7,
+              extra: {
+                'rider': {'name': 'أحمد', 'vehicleType': 'MOTORCYCLE'},
+                'receiptPiasters': 15000,
+                'toPayPiasters': 16100,
+                'receiptAnswer': 'CONFIRMED',
+                'canAnswerReceipt': false,
+              },
+            ),
+          );
+        }
+        return common(r);
+      });
+      await t.pumpWidget(host(AnythingOrderScreen(api: api, id: 'any-1')));
+      await t.pumpAndSettle();
+      expect(find.text('تابع المندوب'), findsNothing);
+      await t.tap(find.text('قيّم المندوب'));
+      await t.pumpAndSettle();
+      await t.tap(find.bySemanticsLabel('5 من 5 نجوم'));
+      await t.pump();
+      await t.tap(find.widgetWithText(FilledButton, 'ابعت التقييم'));
+      await t.pumpAndSettle();
+      expect(puts, [
+        {'rating': 5},
+      ]);
+      expect(find.text('التقييم اتسجل. شكرًا ليك.'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'an accepted request offers a chat with the Rider, with its unread count',
+    (t) async {
+      t.view.physicalSize = const Size(420, 1600);
+      t.view.devicePixelRatio = 1;
+      addTearDown(t.view.reset);
+      final paths = <String>[];
+      final api = await logged((r) async {
+        paths.add('${r.method} ${r.url.path}');
+        if (r.url.path.endsWith('/anything/orders/any-1/chat/read')) {
+          return response({'acknowledged': true}, 201);
+        }
+        if (r.url.path.endsWith('/anything/orders/any-1/chat')) {
+          return response({
+            'items': [
+              {
+                'id': 'm1',
+                'sequence': 7,
+                'senderRole': 'RIDER',
+                'body': 'أنا في المخبز دلوقتي',
+                'kind': 'TEXT',
+                'createdAt': '2026-12-12T10:00:00.000Z',
+                'createdAtCairo': '12/12/2026, 12:00 م',
+                'mine': false,
+                'fromStaff': false,
+              },
+            ],
+            'kind': 'ANYTHING',
+            'closed': false,
+            'blocked': false,
+            'held': false,
+            'moderated': false,
+            'unreadCount': 1,
+            'peerReadSequence': 0,
+            'nextBefore': null,
+            'staffCanRead': false,
+          });
+        }
+        if (r.url.path.endsWith('/chats')) {
+          expect(r.url.queryParameters['orderId'], 'any-1');
+          return response({
+            'items': [
+              {
+                'orderId': 'any-1',
+                'channel': 'anything',
+                'kind': 'ANYTHING',
+                'shopName': null,
+                'closed': false,
+                'isSandbox': false,
+                'unread': 2,
+                'last': null,
+              },
+            ],
+            'unreadTotal': 2,
+          });
+        }
+        if (r.url.path.endsWith('/anything/orders/any-1')) {
+          return response(
+            anythingJson(
+              status: 'ACCEPTED',
+              version: 2,
+              extra: {
+                'rider': {'name': 'أحمد', 'vehicleType': 'MOTORCYCLE'},
+                'canChat': true,
+              },
+            ),
+          );
+        }
+        return common(r);
+      });
+      await t.pumpWidget(host(AnythingOrderScreen(api: api, id: 'any-1')));
+      await t.pumpAndSettle();
+      final tile = find.widgetWithText(LinkTile, 'كلّم المندوب');
+      expect(tile, findsOneWidget);
+      expect(find.text('2 رسالة جديدة'), findsOneWidget);
+      expect(t.getSize(tile).height, greaterThanOrEqualTo(48));
+      await t.tap(tile);
+      await t.pumpAndSettle();
+      expect(find.text('المندوب • اطلب أي حاجة ABC123'), findsOneWidget);
+      expect(find.text('أنا في المخبز دلوقتي'), findsOneWidget);
+      expect(paths, contains('GET /api/anything/orders/any-1/chat'));
+      expect(paths, contains('POST /api/anything/orders/any-1/chat/read'));
+      // Leaving the conversation stops its refresh.
+      Navigator.of(t.element(find.byType(ChatScreen))).pop();
+      await t.pumpAndSettle();
+      expect(tile, findsOneWidget);
+    },
+  );
+
+  testWidgets('no chat entry before a Rider accepts or once it is closed', (
+    t,
+  ) async {
+    for (final (status, rider) in [('OPEN', false), ('DELIVERED', true)]) {
+      final api = await logged((r) async {
+        if (r.url.path.endsWith('/anything/orders/any-1')) {
+          return response(
+            anythingJson(
+              status: status,
+              extra: {
+                if (rider)
+                  'rider': {'name': 'أحمد', 'vehicleType': 'MOTORCYCLE'},
+                'canChat': false,
+              },
+            ),
+          );
+        }
+        return common(r);
+      });
+      await t.pumpWidget(host(AnythingOrderScreen(api: api, id: 'any-1')));
+      await t.pumpAndSettle();
+      expect(find.text('كلّم المندوب'), findsNothing, reason: status);
+    }
+  });
 }

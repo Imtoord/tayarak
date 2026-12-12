@@ -454,6 +454,7 @@ const customerEnglish = <String, String>{
   'قفل': "Close",
   'هتدفع كاش': "You'll pay in cash",
   'شوف صورة الفاتورة': "See the receipt photo",
+  'صورة الفاتورة اتمسحت بعد انتهاء مدة حفظها. المبلغ متسجل زي ما هو.': "The receipt photo was deleted when its keeping period ended. The amount is still on record.",
   'طلب أي حاجة': "Order-anything request",
   'رقم {code}': "No. {code}",
   'المندوب محتاج يصرف لحد {amount} بدل {max}.':
@@ -551,6 +552,8 @@ const customerEnglish = <String, String>{
   'مشوارك': "Your ride",
   'المشوار بدأ. لو في مشكلة كلّم الدعم من حسابك.': "The ride has started. If something is wrong, contact support from your account.",
   'قيّم المندوب': "Rate the Rider",
+  'قولنا رأيك في المندوب اللي جابلك طلبك':
+      "Tell us about the Rider who brought your request",
   'اطلب مشوار تاني': "Ask for another ride",
   'بندوّر على أقرب مندوب': "Looking for the nearest Rider",
   'البحث واخد وقت أطول من المعتاد. لسه بنحاول، وتقدر تلغي من غير رسوم.': "The search is taking longer than usual. We are still trying, and you can cancel for free.",

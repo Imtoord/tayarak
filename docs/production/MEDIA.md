@@ -12,8 +12,8 @@ How Tayarak stores and serves pictures, and how the Cloudflare R2 bucket is wire
 | Home banner (`HomeBanner`) | region staff (portal) | the database, or the bucket in `r2` mode | everyone while it is up |
 | Shop logo and cover (`ShopImage`), waiting / approved | shop (catalog page) or staff (shops page) | like product pictures: the database while waiting; the database or the bucket once approved | waiting: the shop and staff of its regions; approved: everyone, while the shop is active |
 | Rider photo (`RiderPhoto`) | staff (portal), or the Rider (app) with staff review | PostgreSQL only | staff of the region, the Rider, the customer while the Rider carries their order |
-| "Order anything" receipt photo | Rider | PostgreSQL only (`AnythingReceiptImage`) | the customer, the Rider, staff. **Never** in the public bucket |
-| Parcel photo (`ParcelPhoto`) | Rider at pickup, handover or return; sender with a problem report | PostgreSQL only, append-only | the sender, the Rider carrying it (not the sender's photos), staff of the region. **Never** in the public bucket (PARCELS.md, "Photos") |
+| "Order anything" receipt photo | Rider | PostgreSQL only (`AnythingReceiptImage`), in both modes; the picture is cleared `RETENTION_ANYTHING_RECEIPTS_DAYS` after the request finished | the customer, the Rider, staff. **Never** in the public bucket |
+| Parcel photo (`ParcelPhoto`) | Rider at pickup, handover or return; sender with a problem report | PostgreSQL only, in both modes, append-only; the picture is cleared `RETENTION_PARCEL_PHOTOS_DAYS` after the parcel finished | the sender, the Rider carrying it (not the sender's photos), staff of the region. **Never** in the public bucket (PARCELS.md, "Photos") |
 
 Every picture is a JPEG. The client shrinks it first: the portal redraws it at up to 1200 pixels a side and at most 380 kB, which also drops the place and device data. The API then rebuilds it from only the parts that draw it (`commerce/jpeg.ts`), so camera data, GPS and hidden content never reach the database, the bucket or a customer, whatever the client sent.
 
@@ -107,5 +107,18 @@ The steps to turn it on, check it, move the existing pictures and go back are in
 ## Not in the public bucket, by design
 
 - Pictures waiting for review.
-- Receipt photos, and any future identity documents, proof-of-delivery or parcel photos, return photos or chat attachments. These need a **private** bucket with a separate token and short-lived signed links, plus a retention period (owner decision D7). Until then they stay in PostgreSQL behind sign-in.
+- Receipt photos and parcel photos, and any future identity documents, proof-of-delivery or return photos or chat attachments.
+
+## Private photos: why they stay in PostgreSQL, and how they are deleted
+
+Receipt photos and parcel photos stay in PostgreSQL in both modes; `MEDIA_STORAGE=r2` moves only public pictures. This was weighed on 12 December 2026 (D7/D19):
+
+- **The only bucket is public.** `R2_BUCKET` is served at `R2_PUBLIC_URL` to anyone with the address. A private photo must never be there, even under an unguessable key.
+- **A private bucket is a larger change than the volume needs.** It would need its own bucket and token (`R2_PRIVATE_BUCKET` and keys), a GET in the signer (today it only puts, checks and deletes), a worker that moves photos and verifies them like public pictures, every read proxied through the API after the access check, and the retention job holding bucket credentials so that it can delete objects. Each of those is a new way to leak or orphan a photo.
+- **The volume is small and bounded.** A photo is at most 400 kB (usually 60–150 kB), at most 10 receipt photos per request and 3 per parcel step, and the pictures are cleared after the retention period. At 1,000 requests a day with one 100 kB receipt each, 90 days is about 9 GB; the prelaunch volume is far below that, and the nightly backups already cover the database.
+- **Reads already go through the API's checks** (`private, no-store`), with no public address to leak.
+
+Move them to a private bucket only when the database size calls for it; the steps above are the plan.
+
+**Deletion.** The daily retention job (`scripts/retention.mjs`, as `tayarak_retention`) clears the picture of a receipt photo `RETENTION_ANYTHING_RECEIPTS_DAYS` after its request was delivered or cancelled (disputed requests keep it), and of a parcel photo `RETENTION_PARCEL_PHOTOS_DAYS` after its parcel was delivered or cancelled, outside the 72-hour report window and with no open support request. It sets `bytes` to null and `bytesDeletedAt` to the time; the row stays, because the cash ledger and history name the photo (`AnythingOrder.receiptImageId` may not point at a removed row) and the id, size, SHA-256 and uploader are the record that a photo existed. Triggers (`private_photo_clear_only`) refuse any other change to either table, and any removal of a row, from any login. The API then answers 410 for the picture and carries `receiptImageDeletedAt` (request) or `deletedAt` (each parcel photo), and the apps and the portal show «الصورة اتمسحت بعد انتهاء مدة حفظها» instead of an error. Older backups keep a cleared picture until they rotate out (PRIVACY.md).
 - Prescriptions: pharmacy stays blocked.

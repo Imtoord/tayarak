@@ -47,7 +47,7 @@ function Detail({ session, row, role, desk, reload, regionId }: { session: WebSe
       {row.receiptPiasters !== null && <li><span>الفاتورة</span><bdi>{egp(row.receiptPiasters)}</bdi></li>}
       <li><strong>{pay.exact ? 'العميل يدفع كاش' : 'أقصى ما يدفعه العميل'}</strong><bdi><strong>{egp(pay.piasters)}</strong></bdi></li>
     </ul>
-    {row.hasReceiptImage && <Receipt session={session} id={row.id} />}
+    {row.hasReceiptImage && (row.receiptImageDeletedAt ? <p className="small-note">صورة الفاتورة اتمسحت بعد انتهاء مدة حفظها. المبلغ متسجل زي ما هو.</p> : <Receipt session={session} id={row.id} />)}
     {row.cancelledBy && <p className="warn-text">{cancelledByLabels[row.cancelledBy] ?? row.cancelledBy}{row.cancelReason && `: ${row.cancelReason}`}</p>}
     {!!row.events.length && <ol className="anything-history" aria-label="اللي حصل">{row.events.map((e, index) => <li key={index}><span>{eventLabels[e.kind] ?? e.kind}</span><small>{when(e.createdAt)}</small></li>)}</ol>}
     {mode === 'assign' && <form className="edit-form" onSubmit={event => { event.preventDefault(); desk.send(`anything/orders/${encodeURIComponent(row.id)}/assign`, { riderId: rider, reason: reason.trim(), expectedVersion: row.version }, 'المندوب اتعيّن واتبلغ.', reload); setMode(''); }}>

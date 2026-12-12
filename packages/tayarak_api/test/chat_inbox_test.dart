@@ -206,5 +206,61 @@ void main() {
     expect(peerOf('rs-vo1', 'RIDER'), ChatParty.shop);
     expect(splitCairo('10/12/2026، 12:01 م'), ('10/12/2026', '12:01 م'));
     expect(splitCairo('12:00'), ('', '12:00'));
+    expect(chatParties(anythingChatChannel), (
+      ChatParty.customer,
+      ChatParty.rider,
+    ));
+    expect(peerOf(anythingChatChannel, 'RIDER'), ChatParty.customer);
   });
+
+  testWidgets(
+    'an order-anything conversation is listed with its own title and API',
+    (tester) async {
+      final paths = <String>[];
+      final api = await _signedIn('CUSTOMER', (request) {
+        paths.add('${request.method} ${request.url.path}');
+        if (request.url.path.endsWith('/chats')) {
+          return _json({
+            'items': [
+              {
+                'orderId': 'canything9876',
+                'channel': 'anything',
+                'kind': 'ANYTHING',
+                'shopName': null,
+                'closed': false,
+                'isSandbox': false,
+                'unread': 1,
+                'last': _message(5, 'لقيت العيش', role: 'RIDER'),
+              },
+            ],
+            'unreadTotal': 1,
+          });
+        }
+        return _json({
+          'items': <Object>[],
+          'kind': 'ANYTHING',
+          'closed': false,
+          'isSandbox': false,
+          'unreadCount': 0,
+          'nextBefore': null,
+        });
+      });
+      addTearDown(api.close);
+      await tester.pumpWidget(MaterialApp(home: ChatInboxScreen(api: api)));
+      await tester.pumpAndSettle();
+      final title = 'المندوب • اطلب أي حاجة ${orderCode('canything9876')}';
+      expect(find.text(title), findsOneWidget);
+      expect(find.text('1'), findsOneWidget);
+      await tester.tap(find.text(title));
+      await tester.pumpAndSettle();
+      expect(find.byType(ChatScreen), findsOneWidget);
+      expect(paths, contains('GET /api/anything/orders/canything9876/chat'));
+      expect(
+        find.text('أنا مستني تحت'),
+        findsOneWidget,
+        reason: 'customer → Rider replies',
+      );
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
 }

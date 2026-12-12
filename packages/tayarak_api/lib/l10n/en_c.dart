@@ -282,6 +282,11 @@ const enC = <String, String>{
       '{n} of {max} • support sees them with the report',
   'صورة الطرد {when}': 'Parcel photo {when}',
   'صور الطرد': 'Parcel photos',
+  'الصورة اتمسحت بعد انتهاء مدة حفظها.':
+      'This photo was deleted when its keeping period ended.',
+  '{when} • اتمسحت': '{when} • deleted',
+  'صورة الطرد {when} اتمسحت بعد انتهاء مدة حفظها':
+      'Parcel photo {when}, deleted when its keeping period ended',
   'صوّر دلوقتي': 'Take a photo now',
   'اختار من الصور': 'Choose from your photos',
 };

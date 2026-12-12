@@ -15,11 +15,13 @@ const code = (id: string) => id.slice(-6).toUpperCase();
 function Photo({ session, parcelId, photo }: { session: WebSession; parcelId: string; photo: ParcelPhoto }) {
   const [url, setUrl] = useState(''), [failed, setFailed] = useState(false);
   useEffect(() => {
+    if (photo.deletedAt) return; // the retention job cleared it: nothing to load
     let live = true, made = '';
     session.request<Blob>(`parcels/${encodeURIComponent(parcelId)}/photos/${encodeURIComponent(photo.id)}`, { asPicture: true }).then(blob => { if (live) { made = URL.createObjectURL(blob); setUrl(made); } }, () => { if (live) setFailed(true); });
     return () => { live = false; if (made) URL.revokeObjectURL(made); };
-  }, [session, parcelId, photo.id]);
+  }, [session, parcelId, photo.id, photo.deletedAt]);
   const label = `صورة الطرد ${parcelPhotoStages[photo.stage]}`;
+  if (photo.deletedAt) return <figure><span className="small-note">الصورة اتمسحت بعد انتهاء مدة حفظها.</span><figcaption>{parcelPhotoStages[photo.stage]} • {cairo.format(new Date(photo.uploadedAt))}</figcaption></figure>;
   // eslint-disable-next-line @next/next/no-img-element
   return <figure>{url ? <a href={url} target="_blank" rel="noreferrer"><img src={url} alt={label} width={96} height={96} /></a> : <span className="small-note">{failed ? 'الصورة مش متاحة.' : 'جاري التحميل…'}</span>}<figcaption>{parcelPhotoStages[photo.stage]} • {cairo.format(new Date(photo.uploadedAt))}</figcaption></figure>;
 }

@@ -604,6 +604,7 @@ const enB = <String, String>{
   'الوصول المتوقع حوالي {time} (تقدير من خطة المشوار، مش وعد)':
       'Expected around {time} (an estimate from the trip plan, not a promise)',
   'تابع المندوب': 'Track the Rider',
+  'قيّم المندوب': 'Rate the Rider',
   'شوف مكان المندوب وإمتى هيوصل':
       'See where the Rider is and when they will arrive',
   'طلب الإلغاء اتبعت للدعم. الطلب مكمّل لحد ما الدعم يرد عليك، ومفيش فلوس اتحركت.': 'Your cancellation request went to support. The order goes on until support answers you, and no money moved.',
@@ -684,4 +685,11 @@ const enB = <String, String>{
   'مفيش حركات في الفترة دي': 'No entries in this period',
   'جرّب فترة تانية.': 'Try another period.',
   'كشف الحساب بالتفصيل': 'Detailed statement',
+  // Order-anything chat (chat_screen.dart).
+  '{peer} • اطلب أي حاجة {code}': '{peer} • Order anything {code}',
+  '{count} رسالة جديدة': '{count} new messages',
+  'اسأله عن الحاجات أو الفاتورة أو هو فين':
+      'Ask about the items, the receipt or where they are',
+  'اسأله لو حاجة مش موجودة أو عن العنوان':
+      "Ask if something isn't available or about the address",
 };

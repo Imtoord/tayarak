@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import { createHash, randomUUID } from 'node:crypto';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { after, before, describe, it } from 'node:test';
 import { RoadRouting } from '../dist/logistics/routing.js';
@@ -424,6 +426,59 @@ describe('Parcel delivery', { concurrency: false }, () => {
     await assert.rejects(L.db.parcelPhoto.create({ data: { orderId: p.id, stage: 'CLAIM', bytes: new Uint8Array(10), width: stored.width, height: stored.height, sha256: stored.sha256, uploadedById: p.customer.id } }), /ParcelPhoto_size/);
     const store = await L.db.order.findFirstOrThrow({ where: { kind: 'STORE' }, select: { id: true } }).catch(() => null);
     if (store) await assert.rejects(L.db.parcelPhoto.create({ data: { orderId: store.id, stage: 'CLAIM', bytes: stored.bytes, width: stored.width, height: stored.height, sha256: stored.sha256, uploadedById: p.customer.id } }), /ParcelPhoto_orderId_fkey|Foreign key/);
+  });
+
+  it('clears the photos of parcels finished long ago (RETENTION_PARCEL_PHOTOS_DAYS), never while a report may come or is open', async () => {
+    open();
+    const purge = days => promisify(execFile)(process.execPath, ['scripts/retention.mjs'], { env: { ...process.env, ...Object.fromEntries(['RETENTION_RIDER_LOCATION_HOURS', 'RETENTION_CHAT_DAYS', 'RETENTION_SUPPORT_DAYS', 'RETENTION_RECEIPTS_DAYS', 'RETENTION_CHALLENGES_DAYS', 'RETENTION_JOIN_REQUESTS_DAYS', 'RETENTION_ANYTHING_RECEIPTS_DAYS'].map(k => [k, ''])), RETENTION_PARCEL_PHOTOS_DAYS: days }, windowsHide: true });
+    const pickedUp = async () => {
+      const p = await place(), r = await L.rider();
+      await L.assign({ id: p.id }, r);
+      const shot = await photo(r, `/parcels/rider/${p.id}/photos`);
+      const order = await L.db.order.findUniqueOrThrow({ where: { id: p.id } });
+      await L.ok(r, `/parcels/rider/${p.id}/pickup`, 'POST', { feePiasters: order.deliveryFeePiasters });
+      return { ...p, r, photoId: shot.body.photoId };
+    };
+    const delivered = async () => { const p = await pickedUp(); await L.ok(p.r, `/parcels/rider/${p.id}/delivery`, 'POST', { code: p.handoverCode }); return p; };
+    const old = await delivered(), recent = await delivered(), reported = await delivered(), justDone = await delivered(), onTheWay = await pickedUp();
+    await L.ok(reported.customer, `/parcels/${reported.id}/claim`, 'POST', { problem: 'DAMAGED', details: 'Synthetic: still being looked at' });
+    await L.db.$executeRaw`UPDATE "Order" SET "updatedAt" = now() - interval '91 days' WHERE id IN (${old.id}, ${reported.id}, ${onTheWay.id})`;
+    await L.db.$executeRaw`UPDATE "Order" SET "updatedAt" = now() - interval '2 days' WHERE id = ${justDone.id}`;
+    const bytesOf = id => L.db.parcelPhoto.findUniqueOrThrow({ where: { id } });
+    const money = async id => ({ ledger: await ledger(id), order: await L.db.order.findUniqueOrThrow({ where: { id } }), audit: await L.db.auditLog.count({ where: { entityId: id } }) });
+    const before = await money(old.id);
+    assert.ok(before.ledger.length >= 2);
+
+    assert.match((await purge('')).stdout, /RETENTION_PARCEL_PHOTOS_DAYS: not set, nothing deleted/);
+    assert.ok((await bytesOf(old.photoId)).bytes, 'unset deletes nothing');
+
+    // One day: still never inside the sender's 72-hour report window.
+    assert.match((await purge('1')).stdout, /RETENTION_PARCEL_PHOTOS_DAYS=1 days: \d+ rows/);
+    const cleared = await bytesOf(old.photoId);
+    assert.equal(cleared.bytes, null); assert.ok(cleared.bytesDeletedAt); assert.match(cleared.sha256, /^[a-f0-9]{64}$/);
+    assert.deepEqual(await money(old.id), before, 'the order, the ledger and the audit stay');
+    assert.ok((await bytesOf(justDone.photoId)).bytes, 'inside the report window');
+    assert.ok((await bytesOf(recent.photoId)).bytes, 'finished recently');
+    assert.ok((await bytesOf(reported.photoId)).bytes, 'a report is still open');
+    assert.ok((await bytesOf(onTheWay.photoId)).bytes, 'still on its way');
+
+    // The apps are told the photo was deleted.
+    for (const actor of [old.customer, L.support]) {
+      const r = await fetchPhoto(actor, old.id, old.photoId);
+      assert.equal(r.status, 410); assert.match((await r.json()).message, /deleted when its keeping period ended/);
+    }
+    assert.equal((await fetchPhoto(await L.user('CUSTOMER'), old.id, old.photoId)).status, 404, 'a stranger still learns nothing');
+    const [seen] = (await L.ok(old.customer, `/parcels/${old.id}`)).photos;
+    assert.deepEqual([seen.id, typeof seen.deletedAt], [old.photoId, 'string']);
+    assert.equal((await L.ok(recent.customer, `/parcels/${recent.id}`)).photos[0].deletedAt, null);
+
+    // Resolving the report lets the next run clear them; PostgreSQL refuses anything but clearing the picture.
+    await L.db.supportTicket.updateMany({ where: { orderId: reported.id }, data: { status: 'RESOLVED' } });
+    assert.match((await purge('90')).stdout, /RETENTION_PARCEL_PHOTOS_DAYS=90 days: 1 rows/);
+    assert.equal((await bytesOf(reported.photoId)).bytes, null);
+    await assert.rejects(L.db.parcelPhoto.update({ where: { id: recent.photoId }, data: { stage: 'CLAIM' } }), /only has its picture cleared/);
+    await assert.rejects(L.db.parcelPhoto.update({ where: { id: old.photoId }, data: { bytes: new Uint8Array(200), bytesDeletedAt: null } }), /only has its picture cleared/);
+    await assert.rejects(L.db.parcelPhoto.delete({ where: { id: old.photoId } }), /never removed/);
   });
 
   it('answers in the shape the apps and the portal are tested against', () => {

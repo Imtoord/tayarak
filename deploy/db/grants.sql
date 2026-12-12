@@ -7,7 +7,7 @@
 -- Rules:
 --   * SELECT, INSERT and UPDATE on every table, and the sequences.
 --   * DELETE only on the tables the code deletes from (sessions, memberships, cart lines, sign-in challenges,
---     two-step records, saved addresses, favorites, unused expired quotes). Nothing else, so a bug or a stolen login cannot
+--     two-step records, saved addresses, favorites, unused expired quotes, staff chat holds being lifted). Nothing else, so a bug or a stolen login cannot
 --     erase orders, money, custody or audit records.
 --   * No UPDATE on the append-only evidence, cash ledger and promotion, substitution and referral history tables.
 --   * Only SELECT on the retired placeholder tables (MerchantPayment, RiderSettlement, ...).
@@ -29,7 +29,7 @@ DO $$
 DECLARE
   app text := coalesce(nullif(current_setting('tayarak.app_role', true), ''), 'tayarak_app');
   s text := current_schema();
-  deletable text[] := ARRAY['AttemptCounter', 'AuthSession', 'BranchHours', 'ClientErrorReport', 'BranchMembership', 'CartItem', 'CustomerAddress', 'DeliveryQuote', 'DeviceToken', 'Favorite', 'IdentityChallenge', 'MfaRecoveryCode', 'RegionMembership', 'RideQuote', 'UserMfa'];
+  deletable text[] := ARRAY['AnythingChatHold', 'AttemptCounter', 'AuthSession', 'BranchHours', 'ChatHold', 'ClientErrorReport', 'BranchMembership', 'CartItem', 'CustomerAddress', 'DeliveryQuote', 'DeviceToken', 'Favorite', 'IdentityChallenge', 'MfaRecoveryCode', 'RegionMembership', 'RideQuote', 'UserMfa'];
   append_only text[] := ARRAY['AnythingOrderEvent', 'AnythingReceiptImage', 'AuditLog', 'CashLedgerAcknowledgement', 'CashLedgerEntry', 'DispatchEvent', 'LiveReturnEvent', 'MutationReceipt', 'ParcelPhoto', 'RegionBoundaryVersion', 'SubstitutionEvent', 'PromotionEvent', 'ReviewModerationEvent', 'ReviewReport', 'ReferralAlert', 'ReferralEvent', 'RideEvent'];
   -- Early placeholders that no code writes; replaced by the cash ledger (docs/production/LEDGER.md). Read-only until removed.
   retired text[] := ARRAY['DeliveryStop', 'DeliveryTrip', 'MerchantPayment', 'RefundRecord', 'ReturnCase', 'RiderLedgerEntry', 'RiderSettlement'];
@@ -59,7 +59,9 @@ BEGIN
 END $$;
 
 -- Scheduled purges (roadmap F8, apps/api/scripts/retention.mjs). tayarak_retention reads and deletes only what its
--- purges need, and clears only the Rider's position columns. It never touches orders, the cash ledger or the audit log.
+-- purges need, and clears only the Rider's position columns and the picture of finished requests' receipt photos and
+-- finished parcels' photos (the rows stay; database triggers refuse any other change). It never touches orders, the
+-- cash ledger or the audit log.
 DO $$
 DECLARE
   s text := current_schema();
@@ -67,13 +69,23 @@ DECLARE
 BEGIN
   IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'tayarak_retention') THEN RETURN; END IF;
   EXECUTE format('REVOKE ALL ON ALL TABLES IN SCHEMA %I FROM tayarak_retention', s);
-  FOREACH name IN ARRAY ARRAY['ChatMessage', 'ChatRead', 'ChatNotice', 'SupportMessage', 'SupportTicket', 'MutationReceipt', 'IdentityChallenge', 'JoinRequest'] LOOP
+  FOREACH name IN ARRAY ARRAY['ChatMessage', 'ChatRead', 'ChatNotice', 'ChatBlock', 'ChatHold', 'AnythingChatMessage', 'AnythingChatRead', 'AnythingChatBlock', 'AnythingChatHold', 'AnythingOrderNotice', 'SupportMessage', 'SupportTicket', 'MutationReceipt', 'IdentityChallenge', 'JoinRequest'] LOOP
     IF to_regclass(format('%I.%I', s, name)) IS NOT NULL THEN EXECUTE format('GRANT SELECT, DELETE ON %I.%I TO tayarak_retention', s, name); END IF;
   END LOOP;
   IF to_regclass(format('%I."Order"', s)) IS NOT NULL THEN EXECUTE format('GRANT SELECT (id, status, "updatedAt") ON %I."Order" TO tayarak_retention', s); END IF;
+  IF to_regclass(format('%I."AnythingOrder"', s)) IS NOT NULL THEN EXECUTE format('GRANT SELECT (id, status, "updatedAt") ON %I."AnythingOrder" TO tayarak_retention', s); END IF;
   IF to_regclass(format('%I."Rider"', s)) IS NOT NULL THEN
     EXECUTE format('GRANT SELECT (id, online, "locationAt") ON %I."Rider" TO tayarak_retention', s);
     EXECUTE format('GRANT UPDATE (latitude, longitude, "locationAt") ON %I."Rider" TO tayarak_retention', s);
+  END IF;
+  IF to_regclass(format('%I."AnythingOrder"', s)) IS NOT NULL THEN EXECUTE format('GRANT SELECT (id, status, "updatedAt") ON %I."AnythingOrder" TO tayarak_retention', s); END IF;
+  IF to_regclass(format('%I."AnythingReceiptImage"', s)) IS NOT NULL THEN
+    EXECUTE format('GRANT SELECT (id, "anythingOrderId", "bytesDeletedAt") ON %I."AnythingReceiptImage" TO tayarak_retention', s);
+    EXECUTE format('GRANT UPDATE (bytes, "bytesDeletedAt") ON %I."AnythingReceiptImage" TO tayarak_retention', s);
+  END IF;
+  IF to_regclass(format('%I."ParcelPhoto"', s)) IS NOT NULL THEN
+    EXECUTE format('GRANT SELECT (id, "orderId", "bytesDeletedAt") ON %I."ParcelPhoto" TO tayarak_retention', s);
+    EXECUTE format('GRANT UPDATE (bytes, "bytesDeletedAt") ON %I."ParcelPhoto" TO tayarak_retention', s);
   END IF;
   IF to_regclass(format('%I."ServiceHeartbeat"', s)) IS NOT NULL THEN EXECUTE format('GRANT SELECT, INSERT, UPDATE ON %I."ServiceHeartbeat" TO tayarak_retention', s); END IF;
 END $$;
