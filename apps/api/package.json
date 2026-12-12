@@ -17,16 +17,16 @@
     "user:create": "node scripts/provision.mjs"
   },
   "dependencies": {
-    "@nestjs/common": "^11.0.0",
-    "@nestjs/core": "^11.0.0",
-    "@nestjs/platform-express": "^11.0.0",
+    "@nestjs/common": "12.6.3",
+    "@nestjs/core": "12.6.3",
+    "@nestjs/platform-express": "12.6.3",
     "@prisma/client": "6.19.3",
     "jpeg-js": "0.4.4",
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.8.1"
   },
   "devDependencies": {
-    "@nestjs/cli": "^11.0.0",
+    "@nestjs/cli": "12.0.15",
     "@types/node": "^22.0.0",
     "prisma": "6.19.3",
     "typescript": "^5.7.0"
