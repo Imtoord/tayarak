@@ -71,6 +71,9 @@ void main() {
       await tester.tap(find.text('فلوسي'));
       await tester.pumpAndSettle();
       final link = find.text('فلوس بضاعة راجعة لك من طيارك');
+      // Design v2 puts the account card first, so this link starts below the fold.
+      await tester.ensureVisible(link);
+      await tester.pumpAndSettle();
       await tester.tap(link);
       await tester.pumpAndSettle();
       expect(find.text('فلوس بضاعة راجعة لك'), findsOneWidget);
