@@ -54,7 +54,9 @@ BEGIN
 END $$;
 
 -- Scheduled purges (roadmap F8, apps/api/scripts/retention.mjs). tayarak_retention reads and deletes only what its
--- purges need, and clears only the Rider's position columns. It never touches orders, the cash ledger or the audit log.
+-- purges need, and clears only the Rider's position columns and the picture of finished requests' receipt photos and
+-- finished parcels' photos (the rows stay; database triggers refuse any other change). It never touches orders, the
+-- cash ledger or the audit log.
 DO $$
 DECLARE
   s text := current_schema();
@@ -69,6 +71,15 @@ BEGIN
   IF to_regclass(format('%I."Rider"', s)) IS NOT NULL THEN
     EXECUTE format('GRANT SELECT (id, online, "locationAt") ON %I."Rider" TO tayarak_retention', s);
     EXECUTE format('GRANT UPDATE (latitude, longitude, "locationAt") ON %I."Rider" TO tayarak_retention', s);
+  END IF;
+  IF to_regclass(format('%I."AnythingOrder"', s)) IS NOT NULL THEN EXECUTE format('GRANT SELECT (id, status, "updatedAt") ON %I."AnythingOrder" TO tayarak_retention', s); END IF;
+  IF to_regclass(format('%I."AnythingReceiptImage"', s)) IS NOT NULL THEN
+    EXECUTE format('GRANT SELECT (id, "anythingOrderId", "bytesDeletedAt") ON %I."AnythingReceiptImage" TO tayarak_retention', s);
+    EXECUTE format('GRANT UPDATE (bytes, "bytesDeletedAt") ON %I."AnythingReceiptImage" TO tayarak_retention', s);
+  END IF;
+  IF to_regclass(format('%I."ParcelPhoto"', s)) IS NOT NULL THEN
+    EXECUTE format('GRANT SELECT (id, "orderId", "bytesDeletedAt") ON %I."ParcelPhoto" TO tayarak_retention', s);
+    EXECUTE format('GRANT UPDATE (bytes, "bytesDeletedAt") ON %I."ParcelPhoto" TO tayarak_retention', s);
   END IF;
   IF to_regclass(format('%I."ServiceHeartbeat"', s)) IS NOT NULL THEN EXECUTE format('GRANT SELECT, INSERT, UPDATE ON %I."ServiceHeartbeat" TO tayarak_retention', s); END IF;
 END $$;

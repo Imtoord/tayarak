@@ -1151,7 +1151,17 @@ class _AnythingOrderScreenState extends State<AnythingOrderScreen>
             egp(o.toPayPiasters ?? o.maxToPayPiasters),
             strong: true,
           ),
-          if (o.hasReceiptImage)
+          if (o.hasReceiptImage && o.receiptImageDeletedAt != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Text(
+                tr(
+                  'صورة الفاتورة اتمسحت بعد انتهاء مدة حفظها. المبلغ متسجل زي ما هو.',
+                ),
+                style: const TextStyle(color: tayarakMuted),
+              ),
+            )
+          else if (o.hasReceiptImage)
             Padding(
               padding: const EdgeInsets.only(top: 8),
               child: OutlinedButton.icon(

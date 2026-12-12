@@ -4,7 +4,7 @@ export type AnythingEvent = { kind: string; actorRole: string; createdAt: string
 export type AnythingRow = {
   id: string; code: string; status: string; version: number; items: AnythingLine[]; storeName: string | null; storePinned: boolean; notes: string | null;
   destination: string; vehicleType: string; routeMeters: number; feePiasters: number; commissionPiasters: number | null; maxGoodsPiasters: number;
-  requestedGoodsPiasters: number | null; receiptPiasters: number | null; hasReceiptImage: boolean; customerName: string | null;
+  requestedGoodsPiasters: number | null; receiptPiasters: number | null; hasReceiptImage: boolean; receiptImageDeletedAt: string | null; customerName: string | null;
   rider: { id: string | null; name: string } | null; createdAt: string | null; cancelReason: string | null; cancelledBy: string | null; receiptAnswer: string | null;
   events: AnythingEvent[];
 };

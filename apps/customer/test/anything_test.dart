@@ -384,6 +384,39 @@ void main() {
     },
   );
 
+  testWidgets('a receipt photo deleted after its keeping period says so', (
+    t,
+  ) async {
+    t.view.physicalSize = const Size(420, 1600);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    final done = anythingJson(
+      status: 'DELIVERED',
+      version: 7,
+      extra: {
+        'rider': {'name': 'أحمد', 'vehicleType': 'MOTORCYCLE'},
+        'receiptPiasters': 23450,
+        'toPayPiasters': 24550,
+        'hasReceiptImage': true,
+        'receiptImageDeletedAt': '2026-12-01T03:00:00.000Z',
+      },
+    );
+    final api = await logged((r) async {
+      if (r.url.path.endsWith('/anything/orders/any-1')) return response(done);
+      return common(r);
+    });
+    await t.pumpWidget(host(AnythingOrderScreen(api: api, id: 'any-1')));
+    await t.pumpAndSettle();
+    expect(find.text('شوف صورة الفاتورة'), findsNothing);
+    expect(
+      find.text(
+        'صورة الفاتورة اتمسحت بعد انتهاء مدة حفظها. المبلغ متسجل زي ما هو.',
+      ),
+      findsOneWidget,
+    );
+    expect(find.text(egp(24550)), findsOneWidget);
+  });
+
   testWidgets(
     'while the Rider holds the request the customer can follow them, and only then',
     (t) async {
