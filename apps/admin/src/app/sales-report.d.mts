@@ -16,5 +16,5 @@ export function csvCell(value: unknown): string;
 export function pounds(piasters: number): string;
 export function csv(rows: unknown[][]): string;
 export function parseSalesReport(value: unknown): SalesReport;
-export function salesCsv(report: SalesReport): string;
+export function salesCsv(report: SalesReport, translate?: (text: string, args?: Record<string, string | number>) => string): string;
 export function presetRange(kind: 'day' | 'week' | 'month' | 'lastMonth', now?: Date): { from: string; to: string };

@@ -1,4 +1,5 @@
 import { ApiError } from './web-session.mjs';
+import { fill } from '../l10n/text.mjs';
 
 export const vehicleKinds = { MOTORCYCLE: 'موتوسيكل', BICYCLE: 'عجلة', TUKTUK: 'توك توك', CAR: 'عربية' };
 export const vendorCategories = { RESTAURANT: 'مطعم', GROCERY: 'بقالة', BAKERY: 'مخبز', PHARMACY: 'صيدلية', OTHER: 'محل تاني' };
@@ -77,11 +78,11 @@ export function parseActivity(page) {
 /** Reads a typed decimal as an exact integer: 1.5 kg at scale 1000 is 1500. */
 export function scaled(input, scale, label, { min = 0, max = 2147483647 } = {}) {
   const places = String(scale).length - 1;
-  const value = String(input ?? '').trim().replace(/[٠-٩]/g, d => String(d.charCodeAt(0) - 0x660)).replace(/[۰-۹]/g, d => String(d.charCodeAt(0) - 0x6f0)).replace('٫', '.');
+  const value = String(input ?? '').trim().replace(/[٠-٩]/g, d => String(d.charCodeAt(0) - 0x660)).replace(/[۰-۹]/g, d => String(d.charCodeAt(0) - 0x6f0)).replace(/\u066b/, '.');
   const match = /^(\d{1,10})(?:\.(\d+))?$/.exec(value);
-  if (!match || (match[2] ?? '').length > places) throw new ApiError(400, `${label}: اكتب رقم صحيح${places ? ` أو كسر لحد ${places} خانات` : ''}.`);
+  if (!match || (match[2] ?? '').length > places) throw new ApiError(400, places ? fill('{label}: اكتب رقم صحيح أو كسر لحد {places} خانات.', { label, places }) : fill('{label}: اكتب رقم صحيح.', { label }));
   const result = Number(BigInt(match[1]) * BigInt(scale) + BigInt((match[2] ?? '').padEnd(places, '0') || '0'));
-  if (result < min || result > max) throw new ApiError(400, `${label}: الرقم خارج الحدود المسموحة.`);
+  if (result < min || result > max) throw new ApiError(400, fill('{label}: الرقم خارج الحدود المسموحة.', { label }));
   return result;
 }
 export const unscaled = (value, scale) => value === null || value === undefined ? '' : String(value / scale);
@@ -122,7 +123,7 @@ export function tariffExample(tariff, vendors, km) {
   return { fee, commission, rider: fee - commission };
 }
 export const policyFields = [
-  { name: 'maxOrders', label: 'أقصى طلبات مع المندوب', unit: 'طلب', scale: 1, min: 1 },
+  { name: 'maxOrders', label: 'أقصى طلبات مع المندوب', unit: 'طلبات', scale: 1, min: 1 },
   { name: 'maxWeightGrams', label: 'أقصى وزن', unit: 'كجم', scale: 1000, min: 1 },
   { name: 'maxVolumeCm3', label: 'أقصى حجم', unit: 'لتر', scale: 1000, min: 1 },
   { name: 'maxCashPiasters', label: 'أقصى كاش مع المندوب', unit: 'ج.م', scale: 100 },
@@ -131,7 +132,7 @@ export const policyFields = [
   { name: 'maxReadyWaitSeconds', label: 'أقصى انتظار عند المحل', unit: 'ثانية', scale: 1 },
   { name: 'maxDeliverySeconds', label: 'أقصى وقت للتوصيل', unit: 'ثانية', scale: 1, min: 1, max: 86400 },
   { name: 'offerTtlSeconds', label: 'مهلة قبول العرض', unit: 'ثانية', scale: 1, min: 1, max: 300 },
-  { name: 'groupSize', label: 'مندوبين في العرض الجماعي', unit: 'مندوب', scale: 1, min: 1, max: 10 },
+  { name: 'groupSize', label: 'مندوبين في العرض الجماعي', unit: 'مندوبين', scale: 1, min: 1, max: 10 },
   { name: 'quoteTtlSeconds', label: 'صلاحية السعر للعميل', unit: 'ثانية', scale: 1, min: 1, max: 300 },
   { name: 'locationMaxAgeSeconds', label: 'أقدم موقع مقبول', unit: 'ثانية', scale: 1, min: 1, max: 300 },
   { name: 'routeMaxAgeSeconds', label: 'أقدم مسار مقبول', unit: 'ثانية', scale: 1, min: 1, max: 300 },

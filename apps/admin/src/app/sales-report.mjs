@@ -1,3 +1,4 @@
+import { fill } from '../l10n/text.mjs';
 /**
  * The merchant sales report (V4 phase 5): reading the API answer, and the CSV download.
  *
@@ -57,34 +58,35 @@ export const noSection = 'من غير قسم';
 const returnLabels = { requested: 'مرتجعات مستنية قرار', approved: 'مرتجعات اتوافق عليها', received: 'مرتجعات رجعت للمحل', refused: 'مرتجعات اترفضت' };
 
 /** The download: one file with the period, the totals, then by category, branch, product and day; returns apart. */
-export function salesCsv(report) {
+export function salesCsv(report, translate = fill) {
+  const tr = text => translate(text);
   const branchName = new Map(report.branches.map(b => [b.branchId, b.branch]));
   return csv([
-    ['تقرير المبيعات', report.mode === 'SANDBOX' ? 'طلبات تجريبية' : 'طلبات حقيقية', `من ${report.from}`, `لـ ${report.to}`],
-    ['البضاعة بس، بسعر وقت الطلب، للطلبات اللي اتسلمت، حسب يوم الطلب بتوقيت القاهرة. من غير التوصيل والعمولة والخصومات والمرتجعات.'],
+    [tr('تقرير المبيعات'), report.mode === 'SANDBOX' ? tr('طلبات تجريبية') : tr('طلبات حقيقية'), translate('الفترة من {from} لـ {to}', { from: report.from, to: report.to })],
+    [tr('البضاعة بس، بسعر وقت الطلب، للطلبات اللي اتسلمت، حسب يوم الطلب بتوقيت القاهرة. من غير التوصيل والعمولة والخصومات والمرتجعات.')],
     [],
-    ['القسم', 'عدد الطلبات', 'الكمية', 'القيمة (ج.م)'],
-    ...report.categories.map(c => [c.category || noSection, c.orders, c.units, pounds(c.goodsPiasters)]),
+    [tr('القسم'), tr('عدد الطلبات'), tr('الكمية'), tr('القيمة (ج.م)')],
+    ...report.categories.map(c => [c.category || tr(noSection), c.orders, c.units, pounds(c.goodsPiasters)]),
     [],
-    ['الفرع', 'عدد الطلبات', 'الكمية', 'القيمة (ج.م)'],
+    [tr('الفرع'), tr('عدد الطلبات'), tr('الكمية'), tr('القيمة (ج.م)')],
     ...report.branches.map(b => [b.branch, b.orders, b.units, pounds(b.goodsPiasters)]),
     [],
-    ['المنتج', 'الفرع', 'عدد الطلبات', 'الكمية', 'القيمة (ج.م)'],
+    [tr('المنتج'), tr('الفرع'), tr('عدد الطلبات'), tr('الكمية'), tr('القيمة (ج.م)')],
     ...report.products.map(p => [p.name, branchName.get(p.branchId) ?? '', p.orders, p.units, pounds(p.goodsPiasters)]),
-    ...(report.productsTruncated ? [['ظاهر أعلى 500 منتج بس']] : []),
+    ...(report.productsTruncated ? [[tr('ظاهر أعلى 500 منتج بس')]] : []),
     [],
-    ['اليوم', 'عدد الطلبات', 'الكمية', 'القيمة (ج.م)'],
+    [tr('اليوم'), tr('عدد الطلبات'), tr('الكمية'), tr('القيمة (ج.م)')],
     ...report.days.map(d => [d.day, d.orders, d.units, pounds(d.goodsPiasters)]),
     [],
-    ['الإجمالي', report.totals.orders, report.totals.units, pounds(report.totals.goodsPiasters)],
+    [tr('الإجمالي'), report.totals.orders, report.totals.units, pounds(report.totals.goodsPiasters)],
     [],
-    ['المرتجعات والفلوس اللي رجعت (منفصلة، مش مخصومة من المبيعات)', 'العدد', 'القيمة (ج.م)'],
-    ...states.map(k => [returnLabels[k], report.returns[k].cases, pounds(report.returns[k].goodsPiasters)]),
-    ['فلوس رجّعها المحل للمندوب', report.refunds.rows, pounds(report.refunds.refundedPiasters)],
+    [tr('المرتجعات والفلوس اللي رجعت (منفصلة، مش مخصومة من المبيعات)'), tr('العدد'), tr('القيمة (ج.م)')],
+    ...states.map(k => [tr(returnLabels[k]), report.returns[k].cases, pounds(report.returns[k].goodsPiasters)]),
+    [tr('فلوس رجّعها المحل للمندوب'), report.refunds.rows, pounds(report.refunds.refundedPiasters)],
     ...(report.delivery ? [[],
-      ['رسوم التوصيل والعمولة (للمنطقة كلها، مش فلوس المحلات)', 'عدد الطلبات', 'القيمة (ج.م)'],
-      ['رسوم التوصيل (للمندوب)', report.delivery.orders, pounds(report.delivery.deliveryFeesPiasters)],
-      ['عمولة طيارك من الرسوم', report.delivery.orders, pounds(report.delivery.commissionPiasters)]] : []),
+      [tr('رسوم التوصيل والعمولة (للمنطقة كلها، مش فلوس المحلات)'), tr('عدد الطلبات'), tr('القيمة (ج.م)')],
+      [tr('رسوم التوصيل (للمندوب)'), report.delivery.orders, pounds(report.delivery.deliveryFeesPiasters)],
+      [tr('عمولة طيارك من الرسوم'), report.delivery.orders, pounds(report.delivery.commissionPiasters)]] : []),
   ]);
 }
 

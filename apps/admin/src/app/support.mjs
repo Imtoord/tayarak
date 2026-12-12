@@ -1,4 +1,6 @@
 import { orderStates } from './management.mjs';
+import { formatDate } from '../l10n/l10n.mjs';
+import { fill } from '../l10n/text.mjs';
 import { ApiError } from './web-session.mjs';
 
 export const topics = { LATE: 'الطلب متأخر', ITEMS: 'مشكلة في المنتجات', PAYMENT: 'الفلوس والدفع', DELIVERY: 'التوصيل أو المندوب', SHOP: 'مشكلة مع محل', ACCOUNT: 'الحساب', OTHER: 'حاجة تانية' };
@@ -50,9 +52,9 @@ export function orderAnswer(row) {
   const waiting = row.shops.filter(shop => ['PENDING', 'ACCEPTED', 'PREPARING'].includes(shop.status)).map(shop => shop.name).join('، ');
   if (row.status === 'DELIVERED') return 'الطلب اتسلم.';
   if (row.status === 'CANCELLED') return 'الطلب اتلغى.';
-  if (row.status === 'OUT_FOR_DELIVERY') return `الطلب في الطريق للعميل${row.riderName ? ` مع ${row.riderName}` : ''}.`;
-  if (row.riderName) return waiting ? `المندوب ${row.riderName} قبل الطلب. لسه بيجهّز: ${waiting}.` : `المندوب ${row.riderName} بيجمع الطلب من المحلات.`;
-  return waiting ? `لسه مفيش مندوب. مستنيين المحلات: ${waiting}.` : 'المحلات جاهزة، ولسه مفيش مندوب قبل الطلب.';
+  if (row.status === 'OUT_FOR_DELIVERY') return row.riderName ? fill('الطلب في الطريق للعميل مع {rider}.', { rider: row.riderName }) : 'الطلب في الطريق للعميل.';
+  if (row.riderName) return waiting ? fill('المندوب {rider} قبل الطلب. لسه بيجهّز: {shops}.', { rider: row.riderName, shops: waiting }) : fill('المندوب {rider} بيجمع الطلب من المحلات.', { rider: row.riderName });
+  return waiting ? fill('لسه مفيش مندوب. مستنيين المحلات: {shops}.', { shops: waiting }) : 'المحلات جاهزة، ولسه مفيش مندوب قبل الطلب.';
 }
 export const plain = value => value.replace(/[‪-‮⁦-⁩]/g, '').trim();
-export const moment = value => new Intl.DateTimeFormat('ar-EG-u-nu-latn', { timeZone: 'Africa/Cairo', dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value));
+export const moment = (value, locale = 'ar') => formatDate(locale, value, 'dateTime');

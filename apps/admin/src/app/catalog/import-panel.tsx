@@ -1,4 +1,6 @@
 'use client';
+import { fill, msg } from '../../l10n/text.mjs';
+import { useT } from '../../l10n/provider';
 import { useState } from 'react';
 import { catalogCsv, catalogRows, type CatalogRow } from '../catalog-csv.mjs';
 import { usePortalTask } from '../portal-task';
@@ -11,9 +13,12 @@ import type { WebSession } from '../web-session.mjs';
  */
 type Planned = { line: number; action: 'CREATE' | 'UPDATE' | 'UNCHANGED'; name: string; changes: string[]; needsReview: boolean };
 type Preview = { counts: { create: number; update: number; unchanged: number; refused: number; needsReview: number }; planned: Planned[]; refused: { line: number; problems: string[] }[] };
-const actions = { CREATE: 'جديد', UPDATE: 'تعديل', UNCHANGED: 'زي ما هو' };
+const actions = { CREATE: msg('جديد'), UPDATE: msg('تعديل'), UNCHANGED: msg('زي ما هو') };
+/** The server names what changes by field; the file's own column names read better. */
+const changeLabels: Record<string, string> = { new: msg('جديد'), name: msg('اسم المنتج'), section: msg('القسم'), description: msg('الوصف'), pricePiasters: msg('السعر بالجنيه'), stockQuantity: msg('الكمية'), isAvailable: msg('متاح') };
 
 export default function ImportPanel({ session, expired, branch, onDone }: { session: WebSession; expired: () => void; branch: string; onDone: () => void }) {
+  const t = useT();
   const { busy, error, run } = usePortalTask(expired);
   const [rows, setRows] = useState<CatalogRow[] | null>(null), [preview, setPreview] = useState<Preview | null>(null), [reason, setReason] = useState(''), [note, setNote] = useState(''), [fileError, setFileError] = useState('');
   const base = `branches/${encodeURIComponent(branch)}/catalog`;
@@ -25,27 +30,28 @@ export default function ImportPanel({ session, expired, branch, onDone }: { sess
   const read = async (file: File | undefined) => {
     setPreview(null); setRows(null); setNote(''); setFileError('');
     if (!file) return;
-    if (file.size > 2_000_000) { setFileError('الملف أكبر من 2 ميجا.'); return; }
+    if (file.size > 2_000_000) { setFileError(msg('الملف أكبر من 2 ميجا.')); return; }
     try { const parsed = catalogRows(await file.text()); setRows(parsed); await run(async () => setPreview(await session.request<Preview>(`${base}/import/preview`, { method: 'POST', body: { rows: parsed } }))); }
-    catch (e) { setFileError(e instanceof Error ? `الملف مش مقروء: ${e.message}` : 'الملف مش مقروء.'); }
+    catch (e) { setFileError(e instanceof Error ? fill('الملف مش مقروء: {message}', { message: e.message }) : msg('الملف مش مقروء.')); }
   };
   const apply = () => run(async () => {
     const done = await session.request<Preview>(`${base}/import`, { method: 'POST', key: crypto.randomUUID(), body: { rows, reason: reason.trim() } });
-    setNote(`اتحفظ: ${done.counts.create} جديد و${done.counts.update} تعديل.${done.counts.needsReview ? ` ${done.counts.needsReview} منهم مستنيين مراجعة الإدارة قبل ما يظهروا للعملاء.` : ''}`);
+    const counts = { create: done.counts.create, update: done.counts.update, review: done.counts.needsReview };
+    setNote(done.counts.needsReview ? fill('اتحفظ: {create} جديد و{update} تعديل. {review} منهم مستنيين مراجعة الإدارة قبل ما يظهروا للعملاء.', counts) : fill('اتحفظ: {create} جديد و{update} تعديل.', counts));
     setPreview(null); setRows(null); setReason(''); onDone();
   });
   const clean = preview && !preview.counts.refused && preview.counts.create + preview.counts.update > 0;
-  return <section className="panel" aria-labelledby="catalog-import"><h3 id="catalog-import">ملف المنتجات (CSV)</h3>
-    <p className="hint">نزّل منتجات الفرع، عدّل السعر أو الكمية أو الأقسام في Excel، وارفع الملف. هتشوف كل اللي هيتغير قبل ما يتحفظ. سطر من غير «رقم المنتج» بيعمل منتج جديد. أقصى 500 منتج في الملف.</p>
-    <div className="portal-controls"><button disabled={busy || !branch} onClick={() => void download()}>نزّل منتجات الفرع (CSV)</button>
-      <label>ارفع ملف<input type="file" accept=".csv,text/csv" disabled={busy || !branch} onChange={e => void read(e.target.files?.[0])} /></label></div>
-    {(error || fileError) && <p role="alert" className="portal-error">{fileError || error}</p>}
-    {note && <p role="status">{note}</p>}
+  return <section className="panel" aria-labelledby="catalog-import"><h3 id="catalog-import">{t('ملف المنتجات (CSV)')}</h3>
+    <p className="hint">{t('نزّل منتجات الفرع، عدّل السعر أو الكمية أو الأقسام في Excel، وارفع الملف. هتشوف كل اللي هيتغير قبل ما يتحفظ. سطر من غير «رقم المنتج» بيعمل منتج جديد. أقصى 500 منتج في الملف.')}</p>
+    <div className="portal-controls"><button disabled={busy || !branch} onClick={() => void download()}>{t('نزّل منتجات الفرع (CSV)')}</button>
+      <label>{t('ارفع ملف')}<input type="file" accept=".csv,text/csv" disabled={busy || !branch} onChange={e => void read(e.target.files?.[0])} /></label></div>
+    {(error || fileError) && <p role="alert" className="portal-error">{t(fileError || error)}</p>}
+    {note && <p role="status">{t(note)}</p>}
     {preview && <>
-      <p><Badge tone="success">{preview.counts.create} جديد</Badge> <Badge tone="warning">{preview.counts.update} تعديل</Badge> <Badge>{preview.counts.unchanged} زي ما هو</Badge> {preview.counts.refused > 0 && <Badge tone="danger">{preview.counts.refused} مرفوض</Badge>}</p>
-      {preview.refused.length > 0 && <><h4>صلّح السطور دي الأول</h4><ul className="line-items">{preview.refused.map(r => <li key={r.line}><span>سطر {r.line + 1}</span><span>{r.problems.join('، ')}</span></li>)}</ul></>}
-      <ul className="line-items">{preview.planned.filter(p => p.action !== 'UNCHANGED').slice(0, 200).map(p => <li key={p.line}><span>{actions[p.action]} • {p.name}{p.needsReview && <> <Badge tone="warning">محتاج مراجعة</Badge></>}</span><span>{p.changes.join('، ')}</span></li>)}</ul>
-      {clean && <div className="portal-controls"><label>سبب التعديل<input value={reason} onChange={e => setReason(e.target.value)} maxLength={500} /></label><button className="primary" disabled={busy || !reason.trim()} onClick={() => void apply()}>احفظ الملف</button></div>}
+      <p><Badge tone="success">{t('{count} جديد', { count: preview.counts.create })}</Badge> <Badge tone="warning">{t('{count} تعديل', { count: preview.counts.update })}</Badge> <Badge>{t('{count} زي ما هو', { count: preview.counts.unchanged })}</Badge> {preview.counts.refused > 0 && <Badge tone="danger">{t('{count} مرفوض', { count: preview.counts.refused })}</Badge>}</p>
+      {preview.refused.length > 0 && <><h4>{t('صلّح السطور دي الأول')}</h4><ul className="line-items">{preview.refused.map(r => <li key={r.line}><span>{t('سطر {line}', { line: r.line + 1 })}</span><span>{r.problems.join(t('، '))}</span></li>)}</ul></>}
+      <ul className="line-items">{preview.planned.filter(p => p.action !== 'UNCHANGED').slice(0, 200).map(p => <li key={p.line}><span>{t(actions[p.action])} • {p.name}{p.needsReview && <> <Badge tone="warning">{t('محتاج مراجعة')}</Badge></>}</span><span>{p.changes.map(c => changeLabels[c] ? t(changeLabels[c]) : c).join(t('، '))}</span></li>)}</ul>
+      {clean && <div className="portal-controls"><label>{t('سبب التعديل')}<input value={reason} onChange={e => setReason(e.target.value)} maxLength={500} /></label><button className="primary" disabled={busy || !reason.trim()} onClick={() => void apply()}>{t('احفظ الملف')}</button></div>}
     </>}
   </section>;
 }
