@@ -448,3 +448,14 @@ ol.chat-log { display: grid; gap: 6px; max-block-size: 420px; margin: 0; padding
   .chat-back { display: inline-flex; margin-block-end: 8px; }
   .chat-pane { position: static; }
 }
+
+/* Per-region rollout (F13.8) and the order funnel (F13.13). */
+.rollout-services { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.rollout-service { display: grid; gap: 4px; padding-block: 10px; border-block-start: 1px solid var(--border); }
+.rollout-service > button { justify-self: start; }
+.funnel { display: grid; gap: 8px; margin-block: 16px; padding: 0; list-style: none; }
+.funnel-step { display: grid; grid-template-columns: minmax(130px, 200px) minmax(0, 1fr) auto; align-items: center; gap: 12px; }
+.funnel-bar { block-size: 22px; border-radius: 6px; background: var(--info-soft); overflow: hidden; }
+.funnel-bar > span { display: block; block-size: 100%; background: var(--red); border-radius: 6px; }
+.funnel-rate { color: var(--muted); font-size: .9em; padding-inline-start: 4px; }
+@media (max-width: 640px) { .funnel-step { grid-template-columns: 1fr auto; } .funnel-bar { grid-column: 1 / -1; } }

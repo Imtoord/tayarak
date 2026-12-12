@@ -6,7 +6,7 @@
 --
 -- Rules:
 --   * SELECT, INSERT and UPDATE on every table, and the sequences.
---   * DELETE only on the tables the code deletes from (sessions, memberships, cart lines, sign-in challenges,
+--   * DELETE only on the tables the code deletes from (sessions, memberships, cart lines, sign-in challenges, the funnel's day-old dedupe hashes and salts,
 --     two-step records, saved addresses, favorites, unused expired quotes, staff chat holds being lifted). Nothing else, so a bug or a stolen login cannot
 --     erase orders, money, custody or audit records.
 --   * No UPDATE on the append-only evidence, cash ledger and promotion, substitution and referral history tables.
@@ -29,7 +29,7 @@ DO $$
 DECLARE
   app text := coalesce(nullif(current_setting('tayarak.app_role', true), ''), 'tayarak_app');
   s text := current_schema();
-  deletable text[] := ARRAY['AnythingChatHold', 'AttemptCounter', 'AuthSession', 'BranchHours', 'ChatHold', 'ClientErrorReport', 'BranchMembership', 'CartItem', 'CustomerAddress', 'DeliveryQuote', 'DeviceToken', 'Favorite', 'IdentityChallenge', 'MfaRecoveryCode', 'RegionMembership', 'RideQuote', 'UserMfa'];
+  deletable text[] := ARRAY['AnythingChatHold', 'AttemptCounter', 'AuthSession', 'BranchHours', 'BranchMembership', 'CartItem', 'ChatHold', 'ClientErrorReport', 'CustomerAddress', 'DeliveryQuote', 'DeviceToken', 'Favorite', 'FunnelDaySalt', 'FunnelSeen', 'IdentityChallenge', 'MfaRecoveryCode', 'RegionMembership', 'RideQuote', 'UserMfa'];
   append_only text[] := ARRAY['AnythingOrderEvent', 'AnythingReceiptImage', 'AuditLog', 'CashLedgerAcknowledgement', 'CashLedgerEntry', 'DispatchEvent', 'LiveReturnEvent', 'MutationReceipt', 'ParcelPhoto', 'RegionBoundaryVersion', 'SubstitutionEvent', 'PromotionEvent', 'ReviewModerationEvent', 'ReviewReport', 'ReferralAlert', 'ReferralEvent', 'RideEvent'];
   -- Early placeholders that no code writes; replaced by the cash ledger (docs/production/LEDGER.md). Read-only until removed.
   retired text[] := ARRAY['DeliveryStop', 'DeliveryTrip', 'MerchantPayment', 'RefundRecord', 'ReturnCase', 'RiderLedgerEntry', 'RiderSettlement'];
