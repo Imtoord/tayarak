@@ -11,6 +11,7 @@ import { Mutations } from '../management/mutations';
 import { requestOrigin } from '../request-context';
 import { coordinate, integer, object, text } from '../validation';
 import { assertRideRegion, isRideRegion } from './ride-config';
+import { assertSwitchedOn, switchedOff } from '../management/region-services';
 
 const vehicles: VehicleType[] = ['BICYCLE', 'MOTORCYCLE', 'TUKTUK', 'CAR'];
 type Db = PrismaService | Prisma.TransactionClient;
@@ -38,6 +39,7 @@ export class RideQuotes {
     const regionId = text(rawRegionId, 'regionId', 64);
     const closed = { regionId, personalRide: false, paused: false, vehicles: [] as VehicleType[] };
     try { assertRideRegion(regionId); } catch { return closed; }
+    if (await switchedOff(this.db, regionId, 'RIDES')) return closed;
     const region = await this.db.region.findFirst({ where: { id: regionId, isActive: true }, select: { livePausedAt: true } });
     if (!region) return closed;
     const [tariffs, policies] = await Promise.all([
@@ -55,6 +57,7 @@ export class RideQuotes {
     const pickup = point(input, 'pickup'), destination = point(input, 'destination');
     if (input.locationConsent !== true) throw new ConflictException('Customer location consent required');
     const rules = assertRideRegion(regionId);
+    await assertSwitchedOn(this.db, regionId, 'RIDES', 'Personal rides are not open in this region');
     const replay = await this.mutations.replay(user, key, 'ride:quote', body);
     if (replay) return replay;
     await this.attempts.hit(this.db, user.id);

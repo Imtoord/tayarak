@@ -6,6 +6,7 @@ import { boolean, integer, object, text } from '../validation';
 import { liveOrderNoticeTitles, orderNoticeTitles, OrderNoticeKind, sandboxMessagingEnabled } from '../commerce/order-notices';
 import { dispatchNoticeTitles, liveDispatchNoticeTitles } from '../logistics/dispatch-notices';
 import { requestOrigin } from '../request-context';
+import { switchedOff } from '../management/region-services';
 
 /**
  * Order chat. Sandbox orders: only with the chat sandbox (test databases). Real orders: only when
@@ -62,9 +63,11 @@ export class ChatService {
   private async access(tx: Prisma.TransactionClient, actor: Principal, orderId: string, channel: string) {
     this.gate(); text(orderId, 'orderId', 64); text(channel, 'channel', 64);
     const current = await tx.user.findFirst({ where: { id: actor.id, isActive: true, role: actor.role }, select: { id: true } });
-    const found = await tx.order.findUnique({ where: { id: orderId }, select: { isSandbox: true, createdAt: true, updatedAt: true, status: true } });
+    const found = await tx.order.findUnique({ where: { id: orderId }, select: { isSandbox: true, createdAt: true, updatedAt: true, status: true, regionId: true } });
     if (!current || !found) throw new NotFoundException();
     this.orderGate(found.isSandbox);
+    // Staff may switch chat off for a region from the portal (REGION_ROLLOUT.md): the parties then see it as off.
+    if (!found.isSandbox && await switchedOff(tx, found.regionId, 'CHAT')) throw new ServiceUnavailableException('Chat is not enabled');
     if (!this.open(found)) throw new NotFoundException();
     const { order, kind, riderUserId, branchId } = await this.parties(tx, orderId, channel);
     const customer = kind !== 'RIDER_SHOP' && actor.role === 'CUSTOMER' && order.customerId === actor.id;
