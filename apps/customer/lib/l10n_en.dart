@@ -606,4 +606,22 @@ const customerEnglish = <String, String>{
   // Home banners (home_banners.dart).
   '{title}، افتح {shop}': "{title}, open {shop}",
   'بانر {n} من {all}': "Banner {n} of {all}",
+  // Home rows (home_discovery.dart, roadmap F10.1).
+  'تسوّق حسب القسم': "Shop by category",
+  'مميز': "Featured",
+  'عروض': "Offers",
+  'شفتها قريب': "Recently viewed",
+  'قسم {name}': "Category {name}",
+  'محل مميز: {name}': "Featured shop: {name}",
+  'خصم {percent}% على المنتجات': "{percent}% off products",
+  'خصم {amount} على التوصيل': "{amount} off delivery",
+  'خصم {percent}% على التوصيل': "{percent}% off delivery",
+  'خصم {amount} على المنتجات': "{amount} off products",
+  'لحد {amount}': "up to {amount}",
+  'لطلب من {amount}': "on orders from {amount}",
+  'من {shop}': "at {shop}",
+  'انسخ الكود {code}': "Copy code {code}",
+  'الكود {code} اتنسخ. اكتبه في السلة قبل التأكيد.':
+      "Code {code} copied. Enter it in the cart before you confirm.",
+  '{name} من {shop}': "{name} from {shop}",
 };
