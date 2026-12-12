@@ -109,12 +109,12 @@ Column legend: API = backend; DB = schema/migrations; Cust = customer app; Rider
 | F13.3 | Live operations: dispatch desk, overdue orders, manual assignment | Merged-L | |
 | F13.4 | Order management with timeline and audit | Merged-L | |
 | F13.5–7 | Merchant, Rider, customer management | Partial | Approval and suspension exist. Document verification and complaint views are missing. |
-| F13.8 | Region management | Partial | Polygons exist (#129). Per-region feature rollout is missing. |
+| F13.8 | Region management | Branch | Polygons exist (#129). Per-region rollout on `/rollout` (REGION_ROLLOUT.md): a super admin switches shop orders, order anything, parcels, rides or chat off and on per region, with version, reason and audit, inside the server settings, which stay the outer gate. |
 | F13.9 | Versioned pricing and commission center | Partial | Versions exist. Simulation, approval workflow and change previews are missing. |
 | F13.10 | Finance dashboard | Merged-L | Accountant export is missing. |
 | F13.11 | Support desk | Merged-L | SLA tracking is missing. |
 | F13.12 | Marketing and growth | Missing | Depends on D12 and D13. |
-| F13.13 | Analytics | Partial (#126) | Period metrics with definitions (METRICS.md). Funnel and retention are missing. |
+| F13.13 | Analytics | Partial (#126) | Period metrics with definitions (METRICS.md). Order funnel on `/overview` (Branch): shop viewed → added to cart → checkout → placed → delivered, as daily customer counts with conversions; the app reports the first three without storing who (PRIVACY.md). Cohort retention beyond "returning customers" is missing. |
 | F13.14 | Security admin: sessions, MFA, audit log | Partial | The audit log explorer exists (#126). Service health and backup-status pages are missing. |
 
 ## F7, F8 — Infrastructure and privacy

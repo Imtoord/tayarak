@@ -6,6 +6,8 @@
 
 ## Turning a region on (owner)
 
+The settings below are the outer gate. Inside a region they open, a super admin can still switch real shop orders (and each other service) off and on from the portal `/rollout`, with a reason and an audit row, without a restart: [REGION_ROLLOUT.md](REGION_ROLLOUT.md). The portal never opens a region the settings keep closed.
+
 The money rules have **no defaults**. While a region is listed but a rule is missing, real orders answer 503, and the API refuses to start in staging or production.
 
 | Setting | Meaning | Decision |

@@ -6,6 +6,7 @@ Every setting the code reads, where it is read, and whether `.env.example` lists
   - **Server settings** go in the server's environment, never in Git.
   - **Browser and app settings** (`NEXT_PUBLIC_…`, Dart `--dart-define`) are built into what users download. They are readable by anyone and must never hold a secret.
 - **Defaults are safe:** every business feature and sandbox flag is off unless set. Owner decisions (D1–D16 in OWNER_DECISIONS.md) have no default.
+- **Per-region switches are not settings:** the region settings (`LIVE_COD_REGIONS`, `ANYTHING_ORDERS_REGIONS`, `PARCEL_REGIONS`, `LIVE_RIDE_REGIONS`) and `LIVE_CHAT_ENABLED` stay the outer gate. Inside them a super admin can switch a service off (and back on) for one region from the portal `/rollout`; that switch lives in the database (`RegionServiceSwitch`), takes effect within 5 seconds without a restart, and can never open what a setting keeps closed (production/REGION_ROLLOUT.md).
 - **Services:** the service choices, their costs and their alternatives are in `docs/production/EXTERNAL_SERVICES.md`; the maps and routing setup is in MAPS.md and ROUTING.md.
 - The "What it does" text comes from the comment above each setting in `.env.example`, or is written here for settings that file does not list.
 
