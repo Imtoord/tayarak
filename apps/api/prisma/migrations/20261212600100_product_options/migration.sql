@@ -55,6 +55,8 @@ ALTER TABLE "ProductOption" ADD CONSTRAINT "ProductOption_valid" CHECK (
 );
 
 -- A cart line is (cart, product, chosen options). The key is the sorted option ids, so the same choices are one line.
+-- DROP reviewed: only the CartItem primary key is replaced by a wider one (cart, product, optionKey) in the same
+-- statement; every existing line keeps its row with optionKey ''. No row, column or table is removed.
 -- AlterTable
 ALTER TABLE "CartItem" DROP CONSTRAINT "CartItem_pkey",
 ADD COLUMN     "optionIds" TEXT[] NOT NULL DEFAULT ARRAY[]::TEXT[],
