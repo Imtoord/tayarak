@@ -21,7 +21,7 @@ Which test covers which requirement, by role. API tests run against a real local
 | Roles and grants, sandbox isolation, audit origin | `db-roles`, `audit-origin`, `order-isolation`, `config` | | | |
 | Support desk, SLA, join requests, admin search, health, tariff preview, region pause | `support`, `join-requests`, `global-search`, `service-health`, `tariff-preview`, `live-cod` | `support` | | |
 | Arabic/English, contrast, layout | | | `l10n_test`, `tour_test` (26 screens) | TalkBack on a phone |
-| Portal pages | page checks in `scripts/capture-portal.mjs` | | | Keyboard order, screen reader, Playwright |
+| Portal pages | page checks in `scripts/capture-portal.mjs`; browser journeys in `apps/admin/e2e` (`corepack pnpm e2e`, [PORTAL_E2E.md](PORTAL_E2E.md)) with axe WCAG A/AA checks | | | Keyboard order, screen reader, e2e not yet in CI |
 | Infrastructure | `scripts/local-ci.test.mjs`, repo checks | | | Docker images, compose, restore drill (no Docker here) |
 
 Counts of the last full run are in [LOCAL_CI_REPORT.md](LOCAL_CI_REPORT.md).

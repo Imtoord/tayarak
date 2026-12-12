@@ -14,4 +14,4 @@ export function parseOrderFacts(row: unknown): OrderFacts;
 export function ticketState(row: Ticket, desk: boolean): { label: string; tone: Tone };
 export function orderAnswer(row: Pick<OrderFacts, 'status' | 'riderName' | 'cancellation' | 'shops'>): string;
 export function plain(value: string): string;
-export function moment(value: string): string;
+export function moment(value: string, locale?: string): string;

@@ -1,10 +1,13 @@
 /// Real cash-on-delivery screens (roadmap F3i). They appear only where the service has opened real orders.
 library;
 
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
 import 'chat_screen.dart';
 import 'live_return_screen.dart';
+import 'rider_statement_screen.dart';
 import 'support_screen.dart';
 import 'substitutions_screen.dart';
 import 'slot_picker.dart';
@@ -335,6 +338,21 @@ class _RiderLiveScreenState extends State<RiderLiveScreen> with _LiveWork {
                     tr('عمولة عليك لطيارك: {amount}', {
                       'amount': egp(statement!.commissionOutstanding),
                     }),
+                  ),
+                  Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: TextButton.icon(
+                      style: TextButton.styleFrom(
+                        minimumSize: const Size(48, 48),
+                      ),
+                      onPressed: () => Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => RiderStatementScreen(api: widget.api),
+                        ),
+                      ),
+                      icon: const Icon(Icons.receipt_long_outlined),
+                      label: Text(tr('كشف الحساب بالتفصيل')),
+                    ),
                   ),
                   if (statement!.commissionOverdue)
                     Notice(
@@ -696,6 +714,7 @@ class _LiveCheckoutScreenState extends State<LiveCheckoutScreen>
   }
 
   Future<void> price() => work(() async {
+    unawaited(widget.api.funnelEvent(FunnelStep.checkoutOpened));
     final value = await widget.api.liveQuote(
       cartVersion: widget.cart.version,
       vehicle: vehicle,

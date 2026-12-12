@@ -1,4 +1,6 @@
 import { ApiError } from './web-session.mjs';
+import { fill } from '../l10n/text.mjs';
+import { formatNumber } from '../l10n/l10n.mjs';
 
 const bad = () => { throw new ApiError(502, 'استجابة غير صالحة من الخدمة.'); };
 const count = value => Number.isSafeInteger(value) && value >= 0 ? value : bad();
@@ -36,27 +38,28 @@ export function parsePerformance(row) {
   return row;
 }
 
-const number = new Intl.NumberFormat('ar-EG-u-nu-latn', { maximumFractionDigits: 1 });
+const number = (value, locale) => formatNumber(locale, value, { maximumFractionDigits: 1 });
 /** Basis points as a percentage: 6667 -> "66.7%". */
-export const percentText = bps => `${number.format(count(bps) / 100)}%`;
+export const percentText = (bps, locale = 'ar') => `${number(count(bps) / 100, locale)}%`;
 /** Whole seconds as minutes or hours. */
-export function durationText(seconds) {
+export function durationText(seconds, locale = 'ar') {
   const minutes = Math.round(count(seconds) / 60);
   if (minutes < 1) return 'أقل من دقيقة';
-  if (minutes < 60) return `${number.format(minutes)} دقيقة`;
+  if (minutes < 60) return fill('{minutes} دقيقة', { minutes: number(minutes, locale) });
   const hours = Math.floor(minutes / 60), rest = minutes % 60;
-  return `${hours === 1 ? 'ساعة' : `${number.format(hours)} ساعات`}${rest ? ` و${number.format(rest)} دقيقة` : ''}`;
+  if (!rest) return hours === 1 ? 'ساعة' : fill('{hours} ساعات', { hours: number(hours, locale) });
+  return hours === 1 ? fill('ساعة و{minutes} دقيقة', { minutes: number(rest, locale) }) : fill('{hours} ساعات و{minutes} دقيقة', { hours: number(hours, locale), minutes: number(rest, locale) });
 }
 /** The rows the panel shows. A missing figure says "مش متاح" and why; nothing is estimated. */
-export function performanceRows(row) {
-  const missing = 'مش متاح', { offers, onTime, deliveryDuration: duration, rating } = row;
+export function performanceRows(row, locale = 'ar') {
+  const missing = 'مش متاح', { offers, onTime, deliveryDuration: duration, rating } = row, n = value => number(value, locale);
   return [
-    { key: 'completed', label: 'طلبات اتسلّمت', value: number.format(row.completedDeliveries), note: 'طلبات حقيقية سلّمها المندوب في الفترة.' },
-    { key: 'offers', label: 'العروض', value: number.format(offers.received), note: `اتقبل ${number.format(offers.accepted)} • اترفض ${number.format(offers.rejected)} • خلص وقتها ${number.format(offers.expired)} • اتلغى من النظام ${number.format(offers.revoked)}` },
-    { key: 'acceptance', label: 'نسبة قبول العروض', value: offers.acceptanceRateBps === null ? missing : percentText(offers.acceptanceRateBps), note: offers.acceptanceRateBps === null ? 'مفيش عروض اتردّ عليها في الفترة.' : 'المقبول ÷ (المقبول + المرفوض + اللي خلص وقتها). اللي النظام لغاه مش محسوب.' },
-    { key: 'onTime', label: 'التسليم في الميعاد', value: onTime.rateBps === null ? missing : percentText(onTime.rateBps), note: onTime.rateBps === null ? 'مفيش طلب ليه ميعاد تسليم متسجّل.' : `${number.format(onTime.onTime)} من ${number.format(onTime.eligible)} طلب ليه ميعاد تسليم.` },
-    { key: 'duration', label: 'متوسط وقت التوصيل', value: duration.averageSeconds === null ? missing : durationText(duration.averageSeconds), note: duration.averageSeconds === null ? 'مفيش طلب وقت الاستلام والتسليم متسجّلين فيه.' : `من آخر استلام من المحل لحد التسليم، على ${number.format(duration.samples)} طلب.` },
+    { key: 'completed', label: 'طلبات اتسلّمت', value: n(row.completedDeliveries), note: 'طلبات حقيقية سلّمها المندوب في الفترة.' },
+    { key: 'offers', label: 'عروض التوصيل', value: n(offers.received), note: fill('اتقبل {accepted} • اترفض {rejected} • خلص وقتها {expired} • اتلغى من النظام {revoked}', { accepted: n(offers.accepted), rejected: n(offers.rejected), expired: n(offers.expired), revoked: n(offers.revoked) }) },
+    { key: 'acceptance', label: 'نسبة قبول العروض', value: offers.acceptanceRateBps === null ? missing : percentText(offers.acceptanceRateBps, locale), note: offers.acceptanceRateBps === null ? 'مفيش عروض اتردّ عليها في الفترة.' : 'المقبول ÷ (المقبول + المرفوض + اللي خلص وقتها). اللي النظام لغاه مش محسوب.' },
+    { key: 'onTime', label: 'التسليم في الميعاد', value: onTime.rateBps === null ? missing : percentText(onTime.rateBps, locale), note: onTime.rateBps === null ? 'مفيش طلب ليه ميعاد تسليم متسجّل.' : fill('{onTime} من {eligible} طلب ليه ميعاد تسليم.', { onTime: n(onTime.onTime), eligible: n(onTime.eligible) }) },
+    { key: 'duration', label: 'متوسط وقت التوصيل', value: duration.averageSeconds === null ? missing : durationText(duration.averageSeconds, locale), note: duration.averageSeconds === null ? 'مفيش طلب وقت الاستلام والتسليم متسجّلين فيه.' : fill('من آخر استلام من المحل لحد التسليم، على {samples} طلب.', { samples: n(duration.samples) }) },
     { key: 'failed', label: 'التسليمات الفاشلة', value: missing, note: 'النظام مش بيسجّل التسليم الفاشل، فمفيش نسبة. إلغاء الطلب مش بيتحسب على المندوب.' },
-    { key: 'rating', label: 'التقييم', value: rating.count === 0 ? missing : `${number.format(rating.average)} من 5`, note: rating.count === 0 ? 'لسه مفيش تقييمات منشورة.' : `${number.format(rating.count)} تقييم منشور من عملاء حقيقيين، على كل الفترات.` }
+    { key: 'rating', label: 'التقييم', value: rating.count === 0 ? missing : fill('{average} من 5', { average: n(rating.average) }), note: rating.count === 0 ? 'لسه مفيش تقييمات منشورة.' : fill('{count} تقييم منشور من عملاء حقيقيين، على كل الفترات.', { count: n(rating.count) }) }
   ];
 }

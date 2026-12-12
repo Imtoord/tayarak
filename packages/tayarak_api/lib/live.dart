@@ -16,6 +16,8 @@ Map<String, String> get liveKindLabels => {
   'RIDER_COMMISSION_ACCRUAL': tr('عمولة مستحقة'),
   'RIDER_COMMISSION_PAYMENT': tr('سددت عمولة'),
   'REVERSAL': tr('قيد اتلغى'),
+  'ANYTHING_GOODS_PURCHASE': tr('اشتريت طلب «اطلب أي حاجة»'),
+  'ANYTHING_GOODS_COLLECTION': tr('حصّلت فاتورة «اطلب أي حاجة»'),
 };
 Map<String, String> get liveStatusLabels => {
   'PENDING_CONFIRMATION': tr('مستني المحلات'),
@@ -55,13 +57,99 @@ class LiveEntry {
     : id = text(v['id']),
       kind = text(v['kind']),
       vendorOrderId = v['vendorOrderId'] as String?,
+      orderId = (v['orderId'] ?? v['anythingOrderId']) as String?,
+      evidence = v['evidenceReference'] as String? ?? '',
+      recordedAt = DateTime.tryParse(v['recordedAt'] as String? ?? ''),
+      reversed = v['reversedBy'] is Map,
       amountPiasters = _piasters(v['amountPiasters']),
       answer = v['acknowledgement'] is Map
           ? (v['acknowledgement'] as Map)['answer'] as String?
           : null;
-  final String id, kind;
-  final String? vendorOrderId, answer;
+  final String id, kind, evidence;
+  final String? vendorOrderId, orderId, answer;
+  final DateTime? recordedAt;
+
+  /// A later reversal cancelled this row: it is listed but no longer counted.
+  final bool reversed;
   final int amountPiasters;
+}
+
+/// The period's totals the statement screen and its file show (F11.6): rows that still count, neither a reversal nor
+/// reversed. Computed by the service (`summary`), so the app, the portal and the file agree.
+class LiveStatementSummary {
+  LiveStatementSummary.fromJson(Json v)
+    : trips = _piasters(v['trips']),
+      goodsCollected = _piasters(v['goodsCollectedPiasters']),
+      feesCollected = _piasters(v['feesCollectedPiasters']),
+      cashCollected = _piasters(v['cashCollectedPiasters']),
+      paidToShops = _piasters(v['goodsPaidToShopsPiasters']),
+      refundedByShops = _piasters(v['goodsRefundedByShopsPiasters']),
+      commissionAccrued = _piasters(v['commissionAccruedPiasters']),
+      commissionPaid = _piasters(v['commissionPaidPiasters']);
+  final int trips,
+      goodsCollected,
+      feesCollected,
+      cashCollected,
+      paidToShops,
+      refundedByShops,
+      commissionAccrued,
+      commissionPaid;
+}
+
+/// One CSV cell a spreadsheet keeps as text: quoted, and a leading = + - @ tab or return gets a `'` (CSV injection).
+String csvCell(Object? value) {
+  var t = value?.toString() ?? '';
+  if (RegExp('^[=+\\-@\t\r]').hasMatch(t)) t = "'$t";
+  return '"${t.replaceAll('"', '""')}"';
+}
+
+/// Whole piasters as pounds with two decimals and no separators, for files.
+String plainPounds(int piasters) {
+  final cents = (piasters.abs() % 100).toString().padLeft(2, '0');
+  return '${piasters < 0 ? '-' : ''}${piasters.abs() ~/ 100}.$cents';
+}
+
+String _clock(DateTime at) {
+  final l = cairoClock(at);
+  String two(int n) => n.toString().padLeft(2, '0');
+  return '${l.year}-${two(l.month)}-${two(l.day)} ${two(l.hour)}:${two(l.minute)}';
+}
+
+/// The statement's lines, in the order the screen and the file show them.
+List<(String, String)> liveStatementLines(LiveStatement s) {
+  final m = s.summary!;
+  return [
+    (tr('عدد المشاوير'), '${m.trips}'),
+    (tr('كاش البضاعة من العملاء'), plainPounds(m.goodsCollected)),
+    (tr('رسوم التوصيل من العملاء'), plainPounds(m.feesCollected)),
+    (tr('إجمالي الكاش اللي اتحصّل'), plainPounds(m.cashCollected)),
+    (tr('دفعته للمحلات'), plainPounds(m.paidToShops)),
+    (tr('المحلات رجّعته'), plainPounds(m.refundedByShops)),
+    (tr('عمولة اتحسبت عليك'), plainPounds(m.commissionAccrued)),
+    (tr('عمولة دفعتها'), plainPounds(m.commissionPaid)),
+    (tr('صافي الكاش معاك (كل الفترات)'), plainPounds(s.netCash)),
+    (tr('عمولة لسه عليك (كل الفترات)'), plainPounds(s.commissionOutstanding)),
+  ];
+}
+
+/// The statement as a CSV file (UTF-8 with a byte-order mark, so Excel reads the Arabic), in Cairo time.
+String liveStatementCsv(LiveStatement s) {
+  String line(List<Object?> cells) => cells.map(csvCell).join(',');
+  return '\uFEFF${[
+    line([
+      tr('كشف حساب مندوب'),
+      s.monthly ? tr('شهر') : tr('أسبوع'),
+      tr('من {day}', {'day': _clock(s.periodStart)}),
+      tr('لـ {day}', {'day': _clock(s.periodEnd)}),
+      tr('توقيت القاهرة'),
+    ]),
+    line([tr('المبالغ بالجنيه. البضاعة والتوصيل والعمولة منفصلين. القيود الملغية مش محسوبة في الملخص.')]),
+    '',
+    for (final (label, value) in liveStatementLines(s)) line([label, value]),
+    '',
+    line([tr('الوقت'), tr('النوع'), tr('المبلغ (ج.م)'), tr('الطلب'), tr('المرجع'), tr('ملغي')]),
+    for (final r in s.rows) line([r.recordedAt == null ? '' : _clock(r.recordedAt!), liveKindLabels[r.kind] ?? r.kind, plainPounds(r.amountPiasters), r.orderId ?? '', r.evidence, r.reversed ? tr('نعم') : '']),
+  ].join('\r\n')}\r\n';
 }
 
 class LiveShop {
@@ -186,6 +274,9 @@ class LiveStatement {
       periodStart = DateTime.parse(text(v['periodStart'])),
       periodEnd = DateTime.parse(text(v['periodEnd'])),
       rows = objects(v['rows']).map(LiveEntry.fromJson).toList(),
+      summary = v['summary'] is Map
+          ? LiveStatementSummary.fromJson(jsonObject(v['summary']))
+          : null,
       commissionOverdue =
           v['commissionDue'] is Map &&
           (v['commissionDue'] as Map)['overdue'] == true,
@@ -203,6 +294,9 @@ class LiveStatement {
   final int? commissionDueDays;
   final DateTime periodStart, periodEnd;
   final List<LiveEntry> rows;
+
+  /// Missing from an older service; the statement screen then shows the position only.
+  final LiveStatementSummary? summary;
   final Map<String, int> position;
   int get netCash => position['net_cash_piasters'] ?? 0;
   int get commissionOutstanding =>

@@ -7,7 +7,8 @@
     "build": "node scripts/prepare-map.mjs && next build",
     "start": "next start --hostname 127.0.0.1 --port 3000",
     "lint": "next typegen && tsc --noEmit",
-    "test": "node --test test/*.test.mjs"
+    "test": "node --test test/*.test.mjs",
+    "e2e": "playwright test"
   },
   "dependencies": {
     "@protomaps/basemaps": "5.7.2",
@@ -17,6 +18,8 @@
     "react-dom": "^19.0.0"
   },
   "devDependencies": {
+    "@axe-core/playwright": "4.14.1",
+    "@playwright/test": "1.66.0",
     "@types/node": "^22.0.0",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.0.0",

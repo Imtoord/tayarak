@@ -1,13 +1,20 @@
 export type SalesRow = { orders: number; units: number; goodsPiasters: number };
+export type ReturnState = { cases: number; goodsPiasters: number };
 export type SalesReport = {
-  from: string; to: string; mode: 'LIVE' | 'SANDBOX'; totals: SalesRow;
+  from: string; to: string; mode: 'LIVE' | 'SANDBOX'; regionId: string | null; totals: SalesRow;
   branches: (SalesRow & { branchId: string; branch: string })[];
   days: (SalesRow & { day: string })[];
+  categories: (SalesRow & { category: string })[];
   products: (SalesRow & { productId: string | null; name: string; branchId: string })[];
   productsTruncated: boolean;
+  returns: Record<'requested' | 'approved' | 'received' | 'refused', ReturnState>;
+  refunds: { rows: number; refundedPiasters: number };
+  delivery: { orders: number; deliveryFeesPiasters: number; commissionPiasters: number } | null;
 };
+export const noSection: string;
 export function csvCell(value: unknown): string;
 export function pounds(piasters: number): string;
 export function csv(rows: unknown[][]): string;
 export function parseSalesReport(value: unknown): SalesReport;
-export function salesCsv(report: SalesReport): string;
+export function salesCsv(report: SalesReport, translate?: (text: string, args?: Record<string, string | number>) => string): string;
+export function presetRange(kind: 'day' | 'week' | 'month' | 'lastMonth', now?: Date): { from: string; to: string };

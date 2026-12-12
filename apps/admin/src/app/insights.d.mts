@@ -26,7 +26,7 @@ export function parseMetrics(body: unknown): Metrics;
 export function niceMax(value: number): number;
 export type Bar = { x: number; y: number; width: number; height: number; value: Money };
 export function chartScale(series: Money[][], size?: { width?: number; height?: number; left?: number; right?: number; top?: number; bottom?: number }): { width: number; height: number; max: number; bars: Bar[][]; baseline: number };
-export function dayLabel(date: string): string;
+export function dayLabel(date: string, locale?: 'ar' | 'en'): string;
 export const auditLabels: Record<string, string>;
 export const entityLabels: Record<string, string>;
 export type AuditRow = { id: string; action: string; entityKind: string; entityId: string; actorId: string | null; actorName: string | null; actorRole: string | null; reason: string | null; createdAt: string };

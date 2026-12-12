@@ -6,8 +6,8 @@
 --
 -- Rules:
 --   * SELECT, INSERT and UPDATE on every table, and the sequences.
---   * DELETE only on the tables the code deletes from (sessions, memberships, cart lines, sign-in challenges,
---     two-step records, saved addresses, favorites, unused expired quotes, staff chat holds being lifted). Nothing else, so a bug or a stolen login cannot
+--   * DELETE only on the tables the code deletes from (sessions, memberships, cart lines, sign-in challenges, the funnel's day-old dedupe hashes and salts,
+--     two-step records, saved addresses, favorites, unused expired quotes, staff chat holds being lifted, a product's size and add-on choices). Nothing else, so a bug or a stolen login cannot
 --     erase orders, money, custody or audit records.
 --   * No UPDATE on the append-only evidence, cash ledger and promotion, substitution and referral history tables.
 --   * Only SELECT on the retired placeholder tables (MerchantPayment, RiderSettlement, ...).
@@ -29,10 +29,12 @@ DO $$
 DECLARE
   app text := coalesce(nullif(current_setting('tayarak.app_role', true), ''), 'tayarak_app');
   s text := current_schema();
-  deletable text[] := ARRAY['AnythingChatHold', 'AttemptCounter', 'AuthSession', 'BranchHours', 'ChatHold', 'ClientErrorReport', 'BranchMembership', 'CartItem', 'CustomerAddress', 'DeliveryQuote', 'DeviceToken', 'Favorite', 'IdentityChallenge', 'MfaRecoveryCode', 'RegionMembership', 'RideQuote', 'UserMfa'];
+  deletable text[] := ARRAY['AnythingChatHold', 'AttemptCounter', 'AuthSession', 'BranchHours', 'BranchMembership', 'CartItem', 'ChatHold', 'ClientErrorReport', 'CustomerAddress', 'DeliveryQuote', 'DeviceToken', 'Favorite', 'FunnelDaySalt', 'FunnelSeen', 'IdentityChallenge', 'MfaRecoveryCode', 'ProductOption', 'ProductOptionGroup', 'RegionMembership', 'RideQuote', 'UserMfa'];
   append_only text[] := ARRAY['AnythingOrderEvent', 'AnythingReceiptImage', 'AuditLog', 'CashLedgerAcknowledgement', 'CashLedgerEntry', 'DispatchEvent', 'LiveReturnEvent', 'MutationReceipt', 'ParcelPhoto', 'RegionBoundaryVersion', 'SubstitutionEvent', 'PromotionEvent', 'ReviewModerationEvent', 'ReviewReport', 'ReferralAlert', 'ReferralEvent', 'RideEvent'];
   -- Early placeholders that no code writes; replaced by the cash ledger (docs/production/LEDGER.md). Read-only until removed.
   retired text[] := ARRAY['DeliveryStop', 'DeliveryTrip', 'MerchantPayment', 'RefundRecord', 'ReturnCase', 'RiderLedgerEntry', 'RiderSettlement'];
+  -- Written only by the backup service (below); the API reads them for the staff backup page.
+  read_only text[] := ARRAY['BackupRun'];
   name text;
 BEGIN
   EXECUTE format('REVOKE ALL ON ALL TABLES IN SCHEMA %I FROM %I', s, app);
@@ -46,6 +48,9 @@ BEGIN
     IF to_regclass(format('%I.%I', s, name)) IS NOT NULL THEN EXECUTE format('REVOKE UPDATE ON %I.%I FROM %I', s, name, app); END IF;
   END LOOP;
   FOREACH name IN ARRAY retired LOOP
+    IF to_regclass(format('%I.%I', s, name)) IS NOT NULL THEN EXECUTE format('REVOKE INSERT, UPDATE ON %I.%I FROM %I', s, name, app); END IF;
+  END LOOP;
+  FOREACH name IN ARRAY read_only LOOP
     IF to_regclass(format('%I.%I', s, name)) IS NOT NULL THEN EXECUTE format('REVOKE INSERT, UPDATE ON %I.%I FROM %I', s, name, app); END IF;
   END LOOP;
   FOREACH name IN ARRAY deletable LOOP
@@ -73,7 +78,8 @@ BEGIN
     EXECUTE format('GRANT SELECT (id, online, "locationAt") ON %I."Rider" TO tayarak_retention', s);
     EXECUTE format('GRANT UPDATE (latitude, longitude, "locationAt") ON %I."Rider" TO tayarak_retention', s);
   END IF;
-  IF to_regclass(format('%I."AnythingOrder"', s)) IS NOT NULL THEN EXECUTE format('GRANT SELECT (id, status, "updatedAt") ON %I."AnythingOrder" TO tayarak_retention', s); END IF;
+  -- Receipt photos (scripts/retention.mjs): the customer's answer and the delivery time decide whether the answer window is over.
+  IF to_regclass(format('%I."AnythingOrder"', s)) IS NOT NULL THEN EXECUTE format('GRANT SELECT (id, status, "updatedAt", "receiptAnswer", "deliveredAt") ON %I."AnythingOrder" TO tayarak_retention', s); END IF;
   IF to_regclass(format('%I."AnythingReceiptImage"', s)) IS NOT NULL THEN
     EXECUTE format('GRANT SELECT (id, "anythingOrderId", "bytesDeletedAt") ON %I."AnythingReceiptImage" TO tayarak_retention', s);
     EXECUTE format('GRANT UPDATE (bytes, "bytesDeletedAt") ON %I."AnythingReceiptImage" TO tayarak_retention', s);
@@ -83,4 +89,17 @@ BEGIN
     EXECUTE format('GRANT UPDATE (bytes, "bytesDeletedAt") ON %I."ParcelPhoto" TO tayarak_retention', s);
   END IF;
   IF to_regclass(format('%I."ServiceHeartbeat"', s)) IS NOT NULL THEN EXECUTE format('GRANT SELECT, INSERT, UPDATE ON %I."ServiceHeartbeat" TO tayarak_retention', s); END IF;
+END $$;
+
+-- The backup service (deploy/backup/backup.sh) records each base backup and restore drill. tayarak_backup may insert
+-- into "BackupRun" and do nothing else in the schema: no SELECT, no UPDATE, no other table. setup.sh gives it CONNECT.
+DO $$
+DECLARE
+  s text := current_schema();
+BEGIN
+  IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'tayarak_backup') THEN RETURN; END IF;
+  EXECUTE format('REVOKE ALL ON ALL TABLES IN SCHEMA %I FROM tayarak_backup', s);
+  EXECUTE format('REVOKE ALL ON ALL SEQUENCES IN SCHEMA %I FROM tayarak_backup', s);
+  EXECUTE format('GRANT USAGE ON SCHEMA %I TO tayarak_backup', s);
+  IF to_regclass(format('%I."BackupRun"', s)) IS NOT NULL THEN EXECUTE format('GRANT INSERT ON %I."BackupRun" TO tayarak_backup', s); END IF;
 END $$;

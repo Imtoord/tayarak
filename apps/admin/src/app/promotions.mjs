@@ -1,4 +1,5 @@
 import { scaled, unscaled } from './management.mjs';
+import { fill } from '../l10n/text.mjs';
 import { ApiError, egp } from './web-session.mjs';
 
 /** Coupons and promotions (F10.6). Real orders cannot use them until owner decision D12; the screens say so. */
@@ -85,11 +86,15 @@ export const promotionForm = p => ({ code: p.code, kind: p.kind, funding: p.fund
   cap: unscaled(p.maxDiscountPiasters, 100), minGoods: unscaled(p.minGoodsPiasters, 100), startsAt: cairoLocal(p.startsAt), endsAt: cairoLocal(p.endsAt), perCustomer: String(p.perCustomerLimit), total: String(p.totalLimit), budget: unscaled(p.budgetPiasters, 100) });
 
 const pct = bps => `${bps / 100}%`;
-/** One line in Egyptian Arabic, e.g. «12.5% من المنتجات، بحد أقصى 10.00 ج.م». */
+/** One line in Egyptian Arabic, e.g. «12.5% من المنتجات، بحد أقصى 10.00 ج.م». Built with `fill` so the screen can translate it. */
 export function describeRule(p) {
-  const target = p.kind === 'DELIVERY_FEE' ? 'من رسوم التوصيل' : 'من المنتجات';
-  const value = p.amountPiasters !== null ? `${egp(p.amountPiasters)} ${target}` : `${pct(p.percentBps)} ${target}${p.maxDiscountPiasters !== null ? `، بحد أقصى ${egp(p.maxDiscountPiasters)}` : ''}`;
-  return `${value}${p.minGoodsPiasters ? ` • لطلب منتجاته ${egp(p.minGoodsPiasters)} أو أكتر` : ''}${p.kind === 'DELIVERY_FEE' ? ' • عمره ما يزيد عن رسوم التوصيل' : ''}`;
+  const delivery = p.kind === 'DELIVERY_FEE';
+  let rule;
+  if (p.amountPiasters !== null) rule = fill(delivery ? '{amount} من رسوم التوصيل' : '{amount} من المنتجات', { amount: egp(p.amountPiasters) });
+  else if (p.maxDiscountPiasters !== null) rule = fill(delivery ? '{percent} من رسوم التوصيل، بحد أقصى {cap}' : '{percent} من المنتجات، بحد أقصى {cap}', { percent: pct(p.percentBps), cap: egp(p.maxDiscountPiasters) });
+  else rule = fill(delivery ? '{percent} من رسوم التوصيل' : '{percent} من المنتجات', { percent: pct(p.percentBps) });
+  if (p.minGoodsPiasters) return fill(delivery ? '{rule} • لطلب منتجاته {min} أو أكتر • عمره ما يزيد عن رسوم التوصيل' : '{rule} • لطلب منتجاته {min} أو أكتر', { rule, min: egp(p.minGoodsPiasters) });
+  return delivery ? fill('{rule} • عمره ما يزيد عن رسوم التوصيل', { rule }) : rule;
 }
 
 /** Which buttons a staff member sees, and why activation is blocked. Mirrors the server's two-person rule. */
@@ -105,11 +110,18 @@ export function promotionActions(p, canWrite) {
 }
 /** What happens if the staff member confirms; shown before every status change. */
 export function consequence(action, p) {
-  const who = p.funding === 'MERCHANT' ? `المحل (${p.branchLabel ?? 'الفرع'}) هو اللي هيتحمل الخصم` : 'طيارك هي اللي هتتحمل الخصم';
-  if (action === 'activate') return `العرض ${p.code} هيشتغل للعملاء: ${describeRule(p)}. ${who}. لحد ${p.totalLimit} مرة${p.budgetPiasters !== null ? ` وميزانية ${egp(p.budgetPiasters)}` : ''}. الطلبات الحقيقية مش هتستخدمه لحد قرار الحسابات (D12).`;
-  if (action === 'pause') return `العرض ${p.code} هيقف للطلبات الجديدة. الطلبات اللي اتعملت بيه بتفضل بخصمها، وتقدر ترجّعه بموافقة زميل تاني.`;
-  if (action === 'end') return `العرض ${p.code} هيخلص نهائيًا ومش هيرجع تاني. الطلبات اللي اتعملت بيه بتفضل بخصمها.`;
-  return `المحل هيوافق إنه يتحمل خصم ${describeRule(p)} على طلبات فرعه، لحد ${p.totalLimit} مرة${p.budgetPiasters !== null ? ` وبحد ${egp(p.budgetPiasters)}` : ''}.`;
+  const who = p.funding === 'MERCHANT' ? fill('المحل ({branch}) هو اللي هيتحمل الخصم', { branch: p.branchLabel ?? 'الفرع' }) : 'طيارك هي اللي هتتحمل الخصم';
+  const budget = p.budgetPiasters !== null ? egp(p.budgetPiasters) : null;
+  if (action === 'activate') return budget === null
+    ? fill('العرض {code} هيشتغل للعملاء: {rule}. {who}. لحد {total} مرة. الطلبات الحقيقية مش هتستخدمه لحد قرار الحسابات (D12).', { code: p.code, rule: describeRule(p), who, total: p.totalLimit })
+    : fill('العرض {code} هيشتغل للعملاء: {rule}. {who}. لحد {total} مرة وميزانية {budget}. الطلبات الحقيقية مش هتستخدمه لحد قرار الحسابات (D12).', { code: p.code, rule: describeRule(p), who, total: p.totalLimit, budget });
+  if (action === 'pause') return fill('العرض {code} هيقف للطلبات الجديدة. الطلبات اللي اتعملت بيه بتفضل بخصمها، وتقدر ترجّعه بموافقة زميل تاني.', { code: p.code });
+  if (action === 'end') return fill('العرض {code} هيخلص نهائيًا ومش هيرجع تاني. الطلبات اللي اتعملت بيه بتفضل بخصمها.', { code: p.code });
+  return budget === null
+    ? fill('المحل هيوافق إنه يتحمل خصم {rule} على طلبات فرعه، لحد {total} مرة.', { rule: describeRule(p), total: p.totalLimit })
+    : fill('المحل هيوافق إنه يتحمل خصم {rule} على طلبات فرعه، لحد {total} مرة وبحد {budget}.', { rule: describeRule(p), total: p.totalLimit, budget });
 }
 /** Money given so far, never mixed: goods discount and delivery discount stay apart. */
-export const usageLine = p => `${p.usage.redemptions} طلب • خصم منتجات ${egp(p.usage.goodsDiscountPiasters)} • خصم توصيل ${egp(p.usage.deliveryDiscountPiasters)}${p.remainingBudgetPiasters !== null ? ` • باقي من الميزانية ${egp(p.remainingBudgetPiasters)}` : ''}`;
+export const usageLine = p => p.remainingBudgetPiasters !== null
+  ? fill('{count} طلب • خصم منتجات {goods} • خصم توصيل {delivery} • باقي من الميزانية {left}', { count: p.usage.redemptions, goods: egp(p.usage.goodsDiscountPiasters), delivery: egp(p.usage.deliveryDiscountPiasters), left: egp(p.remainingBudgetPiasters) })
+  : fill('{count} طلب • خصم منتجات {goods} • خصم توصيل {delivery}', { count: p.usage.redemptions, goods: egp(p.usage.goodsDiscountPiasters), delivery: egp(p.usage.deliveryDiscountPiasters) });

@@ -4,7 +4,7 @@ import { Prisma } from '@prisma/client';
 import { PrismaService } from '../database/prisma.service';
 import { AttemptLimit, Principal } from '../identity/identity';
 import { currentCustomer } from '../commerce/access';
-import { available, cartInclude, checkedMoney } from '../commerce/cart';
+import { available, cartInclude, checkedMoney, lineUnitPrice, productQty } from '../commerce/cart';
 import { tariffPrice } from './tariff-math';
 import { assertBranchOrderable } from '../commerce/hours';
 import { assertInsideRegion } from '../commerce/service-area';
@@ -17,7 +17,7 @@ import { requestOrigin } from '../request-context';
 
 type CartData = Prisma.CartGetPayload<{ include: typeof cartInclude }>;
 export function cartFingerprint(cart: CartData): string {
-  return createHash('sha256').update(JSON.stringify({ id: cart.id, customer: cart.customerId, region: cart.regionId, version: cart.version, items: cart.items.map(l => ({ id: l.productId, qty: l.qty, price: l.observedUnitPricePiasters, product: { name: l.product.name, price: l.product.pricePiasters, approved: l.product.isApproved, available: l.product.isAvailable, weight: l.product.weightGrams, volume: l.product.volumeCm3, cargo: l.product.cargoClass }, branch: (({ hours, closures, ...branch }) => branch)(l.product.branch) })) })).digest('hex');
+  return createHash('sha256').update(JSON.stringify({ id: cart.id, customer: cart.customerId, region: cart.regionId, version: cart.version, items: cart.items.map(l => ({ id: l.productId, qty: l.qty, price: l.observedUnitPricePiasters, ...(l.optionIds.length ? { options: l.optionIds, unit: lineUnitPrice(l) } : {}), product: { name: l.product.name, price: l.product.pricePiasters, approved: l.product.isApproved, available: l.product.isAvailable, weight: l.product.weightGrams, volume: l.product.volumeCm3, cargo: l.product.cargoClass }, branch: (({ hours, closures, ...branch }) => branch)(l.product.branch) })) })).digest('hex');
 }
 
 @Injectable()
@@ -44,9 +44,10 @@ export class QuoteService {
     for (const line of cart.items) {
       const p = line.product;
       assertBranchOrderable(p.branch);
-      if (!available(p,line.qty,cart.regionId) || p.pricePiasters !== line.observedUnitPricePiasters || p.weightGrams === null || p.volumeCm3 === null || !p.cargoClass || p.branch.readyInSeconds === null) throw new ConflictException('Approved cargo, inventory, acknowledged prices and readiness required');
+      const unit = lineUnitPrice(line);
+      if (!available(p,productQty(cart,p.id),cart.regionId) || unit !== line.observedUnitPricePiasters || p.weightGrams === null || p.volumeCm3 === null || !p.cargoClass || p.branch.readyInSeconds === null) throw new ConflictException('Approved cargo, inventory, acknowledged prices and readiness required');
       if (!policy.cargoClasses.includes(p.cargoClass)) throw new ConflictException('Vehicle cannot carry this cargo');
-      cargo.add(p.cargoClass); principal = checkedMoney(principal + p.pricePiasters * line.qty);
+      cargo.add(p.cargoClass); principal = checkedMoney(principal + unit * line.qty);
       const w = checkedMoney(p.weightGrams * line.qty), v = checkedMoney(p.volumeCm3 * line.qty);
       weight = checkedMoney(weight + w); volume = checkedMoney(volume + v);
       const stop = groups.get(p.branchId) ?? { key: p.branchId, orderId: 'quote', kind: 'PICKUP', lat: Number(p.branch.latitude), lng: Number(p.branch.longitude), weightGrams: 0, volumeCm3: 0, readyAt: now + p.branch.readyInSeconds * 1000, deadline: now + policy.maxDeliverySeconds * 1000 };

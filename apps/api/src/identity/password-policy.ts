@@ -1,6 +1,7 @@
 import { BadRequestException } from '@nestjs/common';
 import { UserRole } from '@prisma/client';
 import { password } from '../validation';
+import { commonBases, commonPasswords } from './common-passwords';
 
 /**
  * Rules for a password being set (sign-up, activation, recovery, change), on top of the length (SEC-22): customers
@@ -11,14 +12,20 @@ import { password } from '../validation';
  *   must be the same.
  * - At least 5 different characters: refuses "aaaaaaaaaaaaaaa" and "abababababababab".
  * - Not a straight run on the keyboard or the alphabet ("123456789012345", "qwertyuiopasdfgh"), forwards or backwards.
- * - Not one of the most common long passwords, and not built around the person's own phone number.
+ * - Not one of the most common passwords (common-passwords.ts, several hundred), and not one of the most common words or
+ *   names padded with digits or symbols ("mohamed2024", "zamalek1911!").
+ * - Not built around the person's own phone number, in any form: +20…, 20…, the local 01…, the 10-digit national
+ *   number or its last 9 digits. Every path that sets a password checks it: sign-up and recovery once the verified
+ *   ticket names the phone, activation, and a change of password (the account's current phone).
  *
  * A full breached-password list (for example the k-anonymity Pwned Passwords API) is an owner decision: it sends a
  * hash prefix of every new password to an outside service.
  */
 const invisible = /[\u0000-\u001f\u007f\u00ad\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/u;
 const runs = ['0123456789', 'abcdefghijklmnopqrstuvwxyz', 'qwertyuiopasdfghjklzxcvbnm', '1qaz2wsx3edc4rfv5tgb6yhn7ujm8ik9ol0p'];
-const common = new Set(['password', 'password1', 'password12', 'password123', 'iloveyou', 'iloveyou1', 'princess', 'sunshine', 'football', 'superman', 'trustno1', 'welcome1', 'tayarak1', 'tayarak12', 'tayarak123', 'egypt123', 'misr1234', 'masr1234', 'passwordpassword', 'password1234567', 'password12345678', 'iloveyouiloveyou', 'qwertyqwertyqwerty', 'welcomewelcome1', 'adminadminadmin', 'tayaraktayarak', 'tayarak123456789', 'letmeinletmein1']);
+const common = new Set(commonPasswords), bases = new Set(commonBases);
+/** One word made only of letters, padded before or after with ASCII digits and symbols ("2024ahmed", "qwerty123!"). */
+const padded = /^[\x21-\x40\x5b-\x60\x7b-\x7e]*([a-z]+)[\x21-\x40\x5b-\x60\x7b-\x7e]*$/;
 
 function isRun(value: string): boolean {
   const lower = value.toLowerCase();
@@ -46,13 +53,35 @@ export function longEnough(secret: string, role: UserRole | string): string {
   return secret;
 }
 
+/** The forms of a phone number people type into a password: the full number, and for Egypt (+20) the local 0…, the
+ *  national number without the 0 and its last 9 digits. Any other country: the full number and its last 9 digits. */
+export function phoneForms(phone: string): string[] {
+  const digits = phone.replace(/\D/g, '');
+  if (digits.length < 8) return [];
+  const forms = [digits, digits.slice(-9)];
+  if (digits.startsWith('20')) { const national = digits.slice(2); forms.push(national, '0' + national); }
+  return [...new Set(forms)];
+}
+
+/** Refuses a password that contains the phone number in any of its forms (also with spaces or dashes in between). */
+export function notPhone(secret: string, phone: string): string {
+  const typed = secret.replace(/\D/g, '');
+  if (phoneForms(phone).some(form => typed.includes(form))) throw new BadRequestException('Password must not contain your phone number');
+  return secret;
+}
+
+function isCommon(plain: string): boolean {
+  if (common.has(plain)) return true;
+  const word = padded.exec(plain)?.[1];
+  return !!word && bases.has(word);
+}
+
 export function newPassword(value: unknown, phone?: string): string {
   const secret = password(value);
   if (invisible.test(secret)) throw new BadRequestException('Password must not contain invisible characters');
   if (new Set([...secret]).size < 5) throw new BadRequestException('Password is too easy to guess: use more different characters');
   const plain = secret.toLowerCase().replace(/[\s._-]/g, '');
-  if (isRun(plain) || common.has(plain)) throw new BadRequestException('Password is too easy to guess');
-  const digits = phone?.replace(/\D/g, '').slice(-9);
-  if (digits && digits.length >= 8 && secret.replace(/\D/g, '').includes(digits)) throw new BadRequestException('Password must not contain your phone number');
+  if (isRun(plain) || isCommon(plain)) throw new BadRequestException('Password is too easy to guess');
+  if (phone) notPhone(secret, phone);
   return secret;
 }

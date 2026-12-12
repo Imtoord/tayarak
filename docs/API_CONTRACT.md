@@ -4,7 +4,7 @@ Slice A2 adds [authorized route/geometry reads](ROUTE_GEOMETRY.md), disabled-by-
 
 Phase 3 backend quote, tariff/policy, rider consent/capacity, hybrid offers and shared-route APIs are specified in [PHASE3.md](PHASE3.md). GraphHopper integration is adapter/protocol tested with mocks, not verified live. Default routing/dispatch remain disabled and live ordering remains 503; no Phase 4 money operation is enabled.
 
-Phase 2 catalog/cart/order/cancellation endpoints and DTOs are documented in [PHASE2.md](PHASE2.md). Live checkout remains 503 until Phase 3 validated quotes; sandbox order creation is restricted to explicit test mode and a dedicated test database. Order reads now include `version`, `isSandbox`, cancellation summaries and `deliveryQuote: null` / `finalCheckoutAvailable: false`; an unquoted default zero fee is not presented as a delivery price. Vendor-order reads include `version` for optimistic preparation updates.
+Phase 2 catalog/cart/order/cancellation endpoints and DTOs are documented in [PHASE2.md](PHASE2.md). Sizes and add-ons (F11.2c: `GET/PUT /api/products/:id/options`, `optionGroups` on product reads, `optionIds` on `PUT /api/cart/items/:productId`, `options`/`optionsProblem` on cart lines, `optionsSnapshot` on order lines) are documented in [production/VARIANTS.md](production/VARIANTS.md). Live checkout remains 503 until Phase 3 validated quotes; sandbox order creation is restricted to explicit test mode and a dedicated test database. Order reads now include `version`, `isSandbox`, cancellation summaries and `deliveryQuote: null` / `finalCheckoutAvailable: false`; an unquoted default zero fee is not presented as a delivery price. Vendor-order reads include `version` for optimistic preparation updates.
 
 Paginated discovery is implemented as `GET /api/orders` (owning customers / region-authorized admins) and `GET /api/vendor-orders` (branch-assigned merchants / region-authorized admins), with default `limit=20` (max 100), status filtering and newest-first timestamp/ID cursors. Responses are `{ items, pageInfo: { limit, hasMore, nextCursor } }`. Master history returns safe summaries; incoming vendor orders return only the permitted branch's item snapshots and operational parent status/cancellation flag. No customer contact/destination or sibling vendor data is expanded. See `PHASE2.md` for exact response fields, role rules and cursor behavior. Live checkout remains disabled.
 
@@ -170,3 +170,19 @@ Off unless the region is in `ANYTHING_ORDERS_REGIONS` (503 otherwise). Every wri
 | `POST /api/anything/rider/orders/:id/delivery` | Rider | `goodsPiasters` = receipt, `feePiasters` = fee → collection, fee and commission rows |
 | `POST /api/anything/rider/orders/:id/report` | Rider | `reason`; forbidden goods end the request before buying |
 | `GET /api/anything/regions/:id/orders` | regional staff | `status?`; newest 100 |
+
+## Customer home rows (roadmap F10.1)
+
+See [DISCOVERY_AND_ADDRESSES.md](DISCOVERY_AND_ADDRESSES.md#home-rows). Code: `apps/api/src/commerce/home.ts`; migration `20261212700000_home_discovery`; tests `apps/api/test/home-discovery.test.mjs`.
+
+| Route | Who | Body / answer |
+|---|---|---|
+| `GET /api/catalog/home?regionId` | CUSTOMER | `{ categories: [{id, name, nameEn, products}], featured: [Branch with openNow, nextOpensAt, vendor pictures, rating], offers: { enabled, items: [{id, code, kind, amountPiasters, percentBps, maxDiscountPiasters, minGoodsPiasters, endsAt, shop: {id, label, vendorName} \| null}] } }`. An unknown or closed region answers empty lists. `offers.enabled` is false and `items` empty while `PROMOTIONS_ACCOUNTING_APPROVED` is not `true` (D12). |
+| `GET /api/catalog/categories/:id/products` | CUSTOMER | `{ category: {id, name, nameEn}, products: [{id, branchId, name, pricePiasters, imageId, imageUrl, thumbUrl, branch}] }`, at most 60, open shops first, then the lower price. 404 for a category taken down or of a closed region. |
+| `GET /api/admin/regions/:id/product-categories` | ADMIN of the region, SUPER_ADMIN | `{ categories: [{id, nameAr, nameEn, sections, sortOrder, version, products, createdAt}], sections: [{form, example, products, categoryId}] }` |
+| `POST /api/admin/regions/:id/product-categories` | same; `Idempotency-Key` | `{nameAr (2–30), nameEn (2–30), sections: string[1–20] (each ≤ 60), sortOrder? 0–99}` → 201. 409: name taken (compared in search form) or 30 categories. Audit `CATEGORY_CREATED`. |
+| `PATCH /api/product-categories/:id` | same | the same fields + `expectedVersion`; 409 on a stale version or a taken name. Audit `CATEGORY_UPDATED`. |
+| `DELETE /api/product-categories/:id` | same | `{reason}`; 409 when already down. Kept with who, when, why. Audit `CATEGORY_REMOVED`. |
+| `GET /api/admin/regions/:id/featured-shops` | same | `[{id, branchId, shopName, sortOrder, endsAt, createdAt, ended, shown}]` |
+| `POST /api/admin/regions/:id/featured-shops` | same; `Idempotency-Key` | `{branchId, sortOrder? 0–99, endsAt? (future ISO)}` → 201. 404: not an active, non-pharmacy shop of the region. 409: already featured or 12 featured. Audit `SHOP_FEATURED`. |
+| `DELETE /api/featured-shops/:id` | same | `{reason}`; audit `SHOP_UNFEATURED`. |

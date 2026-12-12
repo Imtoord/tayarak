@@ -9,12 +9,14 @@ import { QuoteService } from '../logistics/quotes';
 import { freezeForCancellation } from '../logistics/safety';
 import { branchScope, currentCustomer, customer } from './access';
 import { assertInsideRegion } from './service-area';
-import { available, cartInclude, checkedMoney } from './cart';
+import { available, cartInclude, checkedMoney, productQty } from './cart';
+import { priced } from './options';
 import { assertBranchOpen } from './hours';
 import { emitOrderNotice } from './order-notices';
 import { assertOwnedSandboxCheckout, checkoutBranches, checkoutChoices, checkoutFundingOptions, checkoutReviewVersion, matchCheckoutChoices, sandboxQuoteDestination, sandboxQuoteId } from './sandbox-checkout';
 import { fundingTermsVersion } from '../finance/funding-terms';
 import { assertLiveRegion } from '../cod/live-config';
+import { assertSwitchedOn } from '../management/region-services';
 import { CartGoods, claimPromotion, codeAttempts, promotionSnapshot, recordRedemption, releasePromotion } from '../promotions/promotions';
 import { promotionsApproved } from '../promotions/gate';
 import { assertNoPendingSubstitution, closeOpenSubstitutions } from './substitution-rules';
@@ -24,7 +26,7 @@ import { requestOrigin } from '../request-context';
 
 const orderView = { id: true, status: true, version: true, isSandbox: true, regionId: true, currency: true, productsTotalPiasters: true, substitutionPreference: true, scheduledFor: true, dispatchAt: true,
   vendorOrders: { select: { id: true, branchId: true, status: true, version: true, itemTotalPiasters: true,
-    items: { select: { id: true, productId: true, productNameSnapshot: true, qty: true, unitPricePiasters: true, totalPiasters: true } } } } } as const;
+    items: { select: { id: true, productId: true, productNameSnapshot: true, optionsSnapshot: true, qty: true, unitPricePiasters: true, totalPiasters: true } } } } } as const;
 
 // Only merchant preparation states belong to this phase. Pickup, delivery,
 // financial resolution and final master cancellation are deliberately absent.
@@ -67,6 +69,7 @@ export class OrdersService {
       const cart = await this.db.cart.findUnique({ where: { customerId: user.id }, select: { regionId: true } });
       if (!cart) throw new ConflictException('Cart empty or changed; reload it');
       rules = assertLiveRegion(cart.regionId);
+      await assertSwitchedOn(this.db, cart.regionId, 'SHOP_ORDERS', 'Real orders are not open in this region');
       const open = await this.db.order.count({ where: { customerId: user.id, isSandbox: false, ride: null, status: { notIn: ['DELIVERED', 'CANCELLED'] } } });
       if (open >= rules.maxOpenOrders) throw new ConflictException('Finish your open orders first');
     } else if (process.env.NODE_ENV !== 'test' || process.env.PHASE2_TEST_CHECKOUT !== 'true' || !testDatabase) throw new ServiceUnavailableException('Live checkout remains blocked pending verified routing and operational safeguards');
@@ -95,6 +98,7 @@ export class OrdersService {
       if (!cart || cart.version !== cartVersion || !cart.items.length) throw new ConflictException('Cart empty or changed; reload it');
       if (live) {
         assertLiveRegion(cart.regionId);
+        await assertSwitchedOn(tx, cart.regionId, 'SHOP_ORDERS', 'Real orders are not open in this region');
         if ((await tx.region.findUnique({ where: { id: cart.regionId }, select: { livePausedAt: true } }))?.livePausedAt) throw new ServiceUnavailableException('New real orders are paused in this region');
       }
       const destination = funded ? await sandboxQuoteDestination(tx, user, input.quoteId as string) : live ? await liveQuoteDestination(tx, user, input.quoteId as string) : legacyDestination!;
@@ -113,20 +117,26 @@ export class OrdersService {
       const reserveNow = !schedule || schedule.holdStock;
       const groups = new Map<string, Prisma.VendorOrderCreateWithoutOrderInput>();
       let total = 0;
+      // Lines of one product with other choices share its stock and its version (docs/production/VARIANTS.md).
+      const versions = new Map<string, number>();
       for (const line of cart.items) {
         const product = line.product;
         // A scheduled basket was checked against the slot time above.
         if (!scheduledFor) assertBranchOpen(product.branch);
-        if (!available(product, line.qty, cart.regionId, scheduledFor ?? undefined)) throw new ConflictException('Product unavailable or insufficient stock');
-        if (product.pricePiasters !== line.observedUnitPricePiasters) throw new ConflictException('Product price changed; update the cart to acknowledge it');
-        const amount = checkedMoney(product.pricePiasters * line.qty);
+        if (!available(product, productQty(cart, product.id), cart.regionId, scheduledFor ?? undefined)) throw new ConflictException('Product unavailable or insufficient stock');
+        // The server prices the choice again now; the snapshot below keeps what was chosen and at what price.
+        const choice = priced(product, line.optionIds);
+        if (choice.unitPricePiasters !== line.observedUnitPricePiasters) throw new ConflictException('Product price changed; update the cart to acknowledge it');
+        const amount = checkedMoney(choice.unitPricePiasters * line.qty);
         total = checkedMoney(total + amount);
-        const changed = reserveNow ? await tx.product.updateMany({ where: { id: product.id, version: product.version, stockQuantity: { gte: line.qty }, isAvailable: true, isApproved: true }, data: { stockQuantity: { decrement: line.qty }, version: { increment: 1 } } }) : { count: 1 };
+        const version = versions.get(product.id) ?? product.version;
+        const changed = reserveNow ? await tx.product.updateMany({ where: { id: product.id, version, stockQuantity: { gte: line.qty }, isAvailable: true, isApproved: true }, data: { stockQuantity: { decrement: line.qty }, version: { increment: 1 } } }) : { count: 1 };
         if (changed.count !== 1) throw new ConflictException('Stock changed; reload the cart');
+        if (reserveNow) versions.set(product.id, version + 1);
         let group = groups.get(product.branchId);
         if (!group) { const ready = bound?.snapshot.plan.stops.find(s => s.kind === 'PICKUP' && s.key === product.branchId)?.readyAt; group = { branch: { connect: { id: product.branchId } }, itemTotalPiasters: 0, items: { create: [] }, ...(ready ? { expectedReadyAt: dispatchAt ? shiftedFromQuote(bound!.snapshot.consentAt, dispatchAt, ready) : new Date(ready) } : {}) }; groups.set(product.branchId, group); }
         group.itemTotalPiasters = checkedMoney(group.itemTotalPiasters + amount);
-        (group.items!.create as Prisma.OrderItemCreateWithoutVendorOrderInput[]).push({ product: { connect: { id: product.id } }, productNameSnapshot: product.name, qty: line.qty, unitPricePiasters: product.pricePiasters, totalPiasters: amount, weightGramsSnapshot: product.weightGrams, volumeCm3Snapshot: product.volumeCm3, cargoClassSnapshot: product.cargoClass });
+        (group.items!.create as Prisma.OrderItemCreateWithoutVendorOrderInput[]).push({ product: { connect: { id: product.id } }, productNameSnapshot: product.name, optionsSnapshot: choice.options, qty: line.qty, unitPricePiasters: choice.unitPricePiasters, totalPiasters: amount, weightGramsSnapshot: product.weightGrams, volumeCm3Snapshot: product.volumeCm3, cargoClassSnapshot: product.cargoClass });
       }
       // Actor-scoped hash respects the baseline's globally unique storage key.
       if (funded && (!bound || total !== bound.quote.productsPiasters)) throw new ConflictException('Exact synthetic quote goods required');

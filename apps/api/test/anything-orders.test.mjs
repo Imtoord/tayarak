@@ -277,6 +277,24 @@ describe('Order anything', { concurrency: false }, () => {
     assert.equal((await position(r)).goods_paid_to_shops_piasters, 0);
   });
 
+  it('closes the customer\'s receipt answer 7 days after delivery; support can still help', async () => {
+    open();
+    const { customer, order } = await placed(), rider = await L.rider();
+    await L.ok(rider, `/anything/rider/orders/${order.id}/accept`, 'POST', { expectedVersion: order.version });
+    const photo = await upload(rider, order.id);
+    await L.ok(rider, `/anything/rider/orders/${order.id}/purchase`, 'POST', { receiptPiasters: 9000, imageId: photo.body.imageId });
+    await L.ok(rider, `/anything/rider/orders/${order.id}/delivery`, 'POST', { goodsPiasters: 9000, feePiasters: order.feePiasters });
+    const fresh = await L.ok(customer, `/anything/orders/${order.id}`);
+    assert.equal(fresh.canAnswerReceipt, true);
+    assert.equal(new Date(fresh.receiptAnswerUntil).getTime() - new Date(fresh.deliveredAt).getTime(), 7 * 86_400_000);
+    await L.db.$executeRaw`UPDATE "AnythingOrder" SET "deliveredAt" = now() - interval '7 days 1 minute' WHERE id = ${order.id}`;
+    assert.equal((await L.ok(customer, `/anything/orders/${order.id}`)).canAnswerReceipt, false);
+    const late = await L.api(customer, `/anything/orders/${order.id}/receipt`, 'POST', { answer: 'DISPUTED', note: 'Synthetic: noticed late' });
+    assert.equal(late.status, 409); assert.match(late.body.message, /contact support/);
+    assert.equal((await L.api(customer, `/anything/orders/${order.id}/receipt`, 'POST', { answer: 'CONFIRMED' })).status, 409);
+    assert.equal((await row(order.id)).receiptAnswer, null);
+  });
+
   it('clears the receipt photo of a long-finished request (RETENTION_ANYTHING_RECEIPTS_DAYS) and keeps every money record', async () => {
     open();
     const purge = days => promisify(execFile)(process.execPath, ['scripts/retention.mjs'], { env: { ...process.env, ...Object.fromEntries(['RETENTION_RIDER_LOCATION_HOURS', 'RETENTION_CHAT_DAYS', 'RETENTION_SUPPORT_DAYS', 'RETENTION_RECEIPTS_DAYS', 'RETENTION_CHALLENGES_DAYS', 'RETENTION_JOIN_REQUESTS_DAYS', 'RETENTION_PARCEL_PHOTOS_DAYS'].map(k => [k, ''])), RETENTION_ANYTHING_RECEIPTS_DAYS: days }, windowsHide: true });
@@ -290,7 +308,15 @@ describe('Order anything', { concurrency: false }, () => {
     const delivered = async () => { const x = await bought(); await L.ok(x.rider, `/anything/rider/orders/${x.id}/delivery`, 'POST', { goodsPiasters: 12000, feePiasters: x.fee }); return x; };
     const old = await delivered(), recent = await delivered(), active = await bought();
     const cancelled = await bought(); await L.ok(L.admin, `/anything/orders/${cancelled.id}/cancel`, 'POST', { reason: 'Synthetic: customer unreachable' });
-    await L.db.$executeRaw`UPDATE "AnythingOrder" SET "updatedAt" = now() - interval '91 days' WHERE id IN (${old.id}, ${active.id}, ${cancelled.id})`;
+    // Evidence a customer may still need: still inside the answer window, disputed, or under an open support request.
+    const unanswered = await delivered(), confirmed = await delivered(), disputed = await delivered(), supported = await delivered();
+    await L.ok(confirmed.customer, `/anything/orders/${confirmed.id}/receipt`, 'POST', { answer: 'CONFIRMED' });
+    await L.ok(disputed.customer, `/anything/orders/${disputed.id}/receipt`, 'POST', { answer: 'DISPUTED', note: 'Synthetic: wrong brand' });
+    const now = new Date();
+    await L.db.supportTicket.create({ data: { regionId: L.region.id, openedById: supported.customer.id, topic: 'ITEMS', createdAt: now, lastMessageAt: now, messages: { create: { authorId: supported.customer.id, fromStaff: false, body: `Order anything ${supported.id}: synthetic question about the receipt`, createdAt: now } } } });
+    await L.db.$executeRaw`UPDATE "AnythingOrder" SET "updatedAt" = now() - interval '91 days' WHERE id IN (${old.id}, ${active.id}, ${cancelled.id}, ${unanswered.id}, ${confirmed.id}, ${disputed.id}, ${supported.id})`;
+    await L.db.$executeRaw`UPDATE "AnythingOrder" SET "deliveredAt" = now() - interval '91 days' WHERE id IN (${old.id}, ${disputed.id}, ${supported.id})`;
+    await L.db.$executeRaw`UPDATE "AnythingOrder" SET "deliveredAt" = now() - interval '3 days' WHERE id IN (${unanswered.id}, ${confirmed.id})`;
     const money = async id => ({ order: await row(id), ledger: await L.db.cashLedgerEntry.findMany({ where: { anythingOrderId: id }, orderBy: { id: 'asc' } }), events: await L.db.anythingOrderEvent.count({ where: { anythingOrderId: id } }), audit: await L.db.auditLog.count({ where: { entityId: id } }) });
     const before = await money(old.id);
     assert.equal(before.ledger.length, 4);
@@ -309,6 +335,15 @@ describe('Order anything', { concurrency: false }, () => {
     assert.equal((await bytesOf(cancelled.imageId)).bytes, null, 'a request cancelled long ago loses its photo too');
     assert.ok((await bytesOf(recent.imageId)).bytes, 'a recently delivered request keeps its photo');
     assert.ok((await bytesOf(active.imageId)).bytes, 'a request still on its way keeps its photo, however old');
+    assert.ok((await bytesOf(unanswered.imageId)).bytes, 'the customer may still dispute: the photo stays');
+    assert.equal((await bytesOf(confirmed.imageId)).bytes, null, 'a confirmed receipt needs no evidence after the period');
+    assert.ok((await bytesOf(disputed.imageId)).bytes, 'a disputed request keeps its photo');
+    assert.ok((await bytesOf(supported.imageId)).bytes, 'an open support request on the request keeps its photo');
+    await L.db.supportTicket.updateMany({ where: { openedById: supported.customer.id }, data: { status: 'RESOLVED' } });
+    await L.db.$executeRaw`UPDATE "AnythingOrder" SET "deliveredAt" = now() - interval '8 days' WHERE id = ${unanswered.id}`;
+    await purge('90');
+    assert.equal((await bytesOf(supported.imageId)).bytes, null, 'once support resolved it');
+    assert.equal((await bytesOf(unanswered.imageId)).bytes, null, 'once the answer window is over');
 
     // The apps are told the photo was deleted, not that something failed.
     for (const actor of [old.customer, old.rider, L.admin]) {

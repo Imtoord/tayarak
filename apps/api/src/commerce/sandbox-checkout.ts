@@ -5,7 +5,7 @@ import { assertSandboxFinance } from '../finance/gate';
 import { fundingDirections, fundingRails, fundingTermsVersion } from '../finance/funding-terms';
 import { assertSandboxJourney } from '../logistics/sandbox-journey-gate';
 import { integer, object, text } from '../validation';
-import { available, cartInclude, checkedMoney } from './cart';
+import { available, cartInclude, checkedMoney, lineUnitPrice, productQty } from './cart';
 import { assertBranchOrderable } from './hours';
 
 export const checkoutReviewVersion = 'SANDBOX_CHECKOUT_REVIEW_V1';
@@ -40,9 +40,10 @@ export function checkoutBranches(cart: CartData) {
   for (const line of cart.items) {
     const p = line.product;
     assertBranchOrderable(p.branch);
-    if (!available(p, line.qty, cart.regionId) || p.pricePiasters !== line.observedUnitPricePiasters) throw new ConflictException('Cart products changed; review again');
+    const unit = lineUnitPrice(line);
+    if (!available(p, productQty(cart, p.id), cart.regionId) || unit === null || unit !== line.observedUnitPricePiasters) throw new ConflictException('Cart products changed; review again');
     const branch = groups.get(p.branchId) ?? { branchId: p.branchId, branchLabel: p.branch.label, vendorName: p.branch.vendor.name, goodsPiasters: 0 };
-    branch.goodsPiasters = checkedMoney(branch.goodsPiasters + checkedMoney(p.pricePiasters * line.qty)); groups.set(p.branchId, branch);
+    branch.goodsPiasters = checkedMoney(branch.goodsPiasters + checkedMoney(unit * line.qty)); groups.set(p.branchId, branch);
   }
   return [...groups.values()];
 }

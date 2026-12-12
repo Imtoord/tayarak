@@ -18,9 +18,11 @@ const root = fileURLToPath(new URL('../../..', import.meta.url));
 const api = fileURLToPath(new URL('..', import.meta.url));
 const psql = process.env.PSQL ?? 'psql';
 
-const DELETABLE = ['AnythingChatHold', 'AttemptCounter', 'AuthSession', 'BranchHours', 'ChatHold', 'ClientErrorReport', 'BranchMembership', 'CartItem', 'CustomerAddress', 'DeliveryQuote', 'DeviceToken', 'Favorite', 'IdentityChallenge', 'MfaRecoveryCode', 'RegionMembership', 'RideQuote', 'UserMfa'];
+const DELETABLE = ['AnythingChatHold', 'AttemptCounter', 'AuthSession', 'BranchHours', 'BranchMembership', 'CartItem', 'ChatHold', 'ClientErrorReport', 'CustomerAddress', 'DeliveryQuote', 'DeviceToken', 'Favorite', 'FunnelDaySalt', 'FunnelSeen', 'IdentityChallenge', 'MfaRecoveryCode', 'ProductOption', 'ProductOptionGroup', 'RegionMembership', 'RideQuote', 'UserMfa'];
 const APPEND_ONLY = ['AnythingOrderEvent', 'AnythingReceiptImage', 'AuditLog', 'CashLedgerAcknowledgement', 'CashLedgerEntry', 'DispatchEvent', 'LiveReturnEvent', 'MutationReceipt', 'ParcelPhoto', 'RegionBoundaryVersion', 'SubstitutionEvent', 'PromotionEvent', 'ReferralAlert', 'ReferralEvent', 'ReviewModerationEvent', 'ReviewReport', 'RideEvent'];
 const RETIRED = ['DeliveryStop', 'DeliveryTrip', 'MerchantPayment', 'RefundRecord', 'ReturnCase', 'RiderLedgerEntry', 'RiderSettlement'];
+// Written only by the backup service's login (INSERT only); the app reads them.
+const READ_ONLY = ['BackupRun'];
 
 const asRole = (url, role) => { const u = new URL(url); u.searchParams.set('options', `-c role=${role}`); return u.href; };
 function runPsql(url, file, role) {
@@ -39,10 +41,13 @@ test('the app login can do only what grants.sql allows, on every table', { skip:
   const admin = new PrismaClient({ datasources: { db: { url: adminUrl } } });
   const target = new URL(adminUrl); target.pathname = `/${name}`; target.search = '';
   await admin.$executeRawUnsafe(`CREATE DATABASE "${name}"`);
-  let app, owner;
+  let app, owner, backupDb;
   try {
     runPsql(target.href, `${root}/deploy/db/roles.sql`);
     runPsql(target.href, `${root}/deploy/db/roles.sql`); // safe to run again
+    // deploy/db/setup.sh creates the backup login; here only the role, so grants.sql has someone to give INSERT to.
+    await admin.$executeRawUnsafe(`DO $$ BEGIN IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'tayarak_backup') THEN CREATE ROLE tayarak_backup NOLOGIN NOINHERIT; END IF; END $$`);
+    await admin.$executeRawUnsafe(`GRANT CONNECT ON DATABASE "${name}" TO tayarak_backup`);
     const migrate = spawnSync(process.execPath, [`${api}/node_modules/prisma/build/index.js`, 'migrate', 'deploy'], { cwd: api, env: { ...process.env, DATABASE_URL: asRole(target.href, 'tayarak_owner') }, encoding: 'utf8', windowsHide: true });
     assert.equal(migrate.status, 0, migrate.stderr);
     runPsql(target.href, `${root}/deploy/db/grants.sql`, 'tayarak_owner');
@@ -54,7 +59,7 @@ test('the app login can do only what grants.sql allows, on every table', { skip:
     assert.ok(tables.length >= 70, `found ${tables.length} tables`);
     const notOwned = await owner.$queryRawUnsafe(`SELECT tablename FROM pg_tables WHERE schemaname = 'public' AND tableowner <> 'tayarak_owner'`);
     assert.deepEqual(notOwned, [], 'every table belongs to tayarak_owner');
-    for (const t of [...DELETABLE, ...APPEND_ONLY, ...RETIRED]) assert.ok(tables.includes(t), `grants.sql names ${t}, which must exist`);
+    for (const t of [...DELETABLE, ...APPEND_ONLY, ...RETIRED, ...READ_ONLY]) assert.ok(tables.includes(t), `grants.sql names ${t}, which must exist`);
 
     // The privilege matrix, table by table.
     const rows = await app.$queryRawUnsafe(`SELECT c.relname AS t,
@@ -64,8 +69,19 @@ test('the app login can do only what grants.sql allows, on every table', { skip:
     for (const r of rows) {
       if (r.t === '_prisma_migrations') { assert.deepEqual([r.s, r.i, r.u, r.d], [false, false, false, false], r.t); continue; }
       assert.deepEqual({ t: r.t, s: r.s, i: r.i, u: r.u, d: r.d, tr: r.tr, tg: r.tg, rf: r.rf },
-        { t: r.t, s: true, i: !RETIRED.includes(r.t), u: !APPEND_ONLY.includes(r.t) && !RETIRED.includes(r.t), d: DELETABLE.includes(r.t), tr: false, tg: false, rf: false });
+        { t: r.t, s: true, i: !RETIRED.includes(r.t) && !READ_ONLY.includes(r.t), u: !APPEND_ONLY.includes(r.t) && !RETIRED.includes(r.t) && !READ_ONLY.includes(r.t), d: DELETABLE.includes(r.t), tr: false, tg: false, rf: false });
     }
+    // The backup login: INSERT into BackupRun, nothing else (not even reading it back).
+    const backup = await owner.$queryRawUnsafe(`SELECT c.relname AS t, has_table_privilege('tayarak_backup', c.oid, 'SELECT') s, has_table_privilege('tayarak_backup', c.oid, 'INSERT') i,
+      has_table_privilege('tayarak_backup', c.oid, 'UPDATE') u, has_table_privilege('tayarak_backup', c.oid, 'DELETE') d
+      FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = 'public' AND c.relkind = 'r' AND (has_table_privilege('tayarak_backup', c.oid, 'SELECT, INSERT, UPDATE, DELETE, TRUNCATE') OR c.relname = 'BackupRun')`);
+    assert.deepEqual(backup, [{ t: 'BackupRun', s: false, i: true, u: false, d: false }]);
+    // What deploy/backup/backup.sh runs, twice for the same event: the second is ignored, and it can read nothing back.
+    backupDb = new PrismaClient({ datasources: { db: { url: asRole(target.href, 'tayarak_backup') } } });
+    for (let i = 0; i < 2; i++) await backupDb.$executeRawUnsafe(`INSERT INTO "BackupRun" (kind, ok, at, name, bytes, seconds, detail) VALUES ('BASE_BACKUP', true, '2026-12-12T00:00:00Z', '20261212T000000Z', NULLIF('', '')::bigint, 5, NULLIF('', '')::jsonb) ON CONFLICT DO NOTHING`);
+    assert.equal((await owner.$queryRawUnsafe('SELECT count(*)::int n FROM "BackupRun"'))[0].n, 1);
+    await denied(backupDb.$queryRawUnsafe('SELECT * FROM "BackupRun"'), 'the backup login reads nothing');
+    await denied(backupDb.$queryRawUnsafe('SELECT * FROM "User" LIMIT 1'), 'not even users');
 
     // And the real thing: PostgreSQL refuses each destructive statement.
     const triggers = await owner.$queryRawUnsafe(`SELECT c.relname AS t, min(tg.tgname) AS name FROM pg_trigger tg JOIN pg_class c ON c.oid = tg.tgrelid JOIN pg_namespace n ON n.oid = c.relnamespace
@@ -78,7 +94,7 @@ test('the app login can do only what grants.sql allows, on every table', { skip:
       if (triggerOf[t]) await denied(app.$executeRawUnsafe(`DROP TRIGGER "${triggerOf[t]}" ON "${t}"`), `DROP TRIGGER ${t}`);
     }
     for (const t of APPEND_ONLY) await denied(app.$executeRawUnsafe(`UPDATE "${t}" SET id = id WHERE false`), `UPDATE ${t}`);
-    for (const t of RETIRED) await denied(app.$executeRawUnsafe(`INSERT INTO "${t}" DEFAULT VALUES`), `INSERT ${t}`);
+    for (const t of [...RETIRED, ...READ_ONLY]) await denied(app.$executeRawUnsafe(`INSERT INTO "${t}" DEFAULT VALUES`), `INSERT ${t}`);
     await denied(app.$executeRawUnsafe('CREATE TABLE "Intruder" (id int)'), 'CREATE TABLE');
     await denied(app.$executeRawUnsafe('CREATE FUNCTION intruder() RETURNS int LANGUAGE sql AS $$ SELECT 1 $$'), 'CREATE FUNCTION');
     await denied(app.$queryRawUnsafe('SELECT * FROM "_prisma_migrations"'), 'read migration history');
@@ -112,7 +128,7 @@ test('the app login can do only what grants.sql allows, on every table', { skip:
       await denied(retention.$queryRawUnsafe('SELECT bytes FROM "ParcelPhoto" LIMIT 1'), 'retention cannot read a picture');
     } finally { await retention.$disconnect(); }
   } finally {
-    await app?.$disconnect(); await owner?.$disconnect();
+    await app?.$disconnect(); await owner?.$disconnect(); await backupDb?.$disconnect();
     await admin.$executeRawUnsafe(`DROP DATABASE IF EXISTS "${name}" WITH (FORCE)`);
     await admin.$disconnect();
   }

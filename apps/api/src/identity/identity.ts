@@ -46,8 +46,9 @@ export const endedSession = (now: Date): Prisma.AuthSessionWhereInput => ({ expi
 export class AttemptLimit {
   private static calls = 0;
   constructor(private readonly scope: string, private readonly max: number, private readonly message: string, private readonly status = 429, private readonly windowSeconds = 60) {}
+  private keyHash(key: string) { return createHash('sha256').update(`${this.scope}\u0000${key}`).digest('hex'); }
   async hit(db: PrismaService, key: string): Promise<void> {
-    const keyHash = createHash('sha256').update(`${this.scope}\u0000${key}`).digest('hex');
+    const keyHash = this.keyHash(key);
     const [row] = await db.$queryRaw<{ count: number }[]>`
       INSERT INTO "AttemptCounter" ("scope", "keyHash", "count", "until")
       VALUES (${this.scope}, ${keyHash}, 1, clock_timestamp() + ${this.windowSeconds} * interval '1 second')
@@ -58,13 +59,29 @@ export class AttemptLimit {
     if (++AttemptLimit.calls % 200 === 0) await db.$executeRaw`DELETE FROM "AttemptCounter" WHERE "until" < clock_timestamp() - interval '1 minute'`;
     if (row.count > this.max) throw this.status === 503 ? new ServiceUnavailableException(this.message) : new HttpException(this.message, this.status);
   }
+  /** Starts the key's count again, for example once the person proved they own the phone. */
+  async forget(db: Prisma.TransactionClient | PrismaService, key: string): Promise<void> {
+    await db.$executeRaw`DELETE FROM "AttemptCounter" WHERE "scope" = ${this.scope} AND "keyHash" = ${this.keyHash(key)}`;
+  }
+}
+
+/**
+ * Password guesses against one phone number, whichever public screen they come from (signing in, deleting the account
+ * on the web page): 10 a minute and 50 a day, on top of the limits per address. Customer passwords may be as short as
+ * 8 characters (D10), so a slow guesser spread over many addresses must also stop. Every try counts, right or wrong;
+ * a person who reaches the daily limit can still recover the account with a phone code, which starts the count again.
+ */
+export const phoneGuesses = new AttemptLimit('login:phone', 10, 'Too many login attempts');
+export const phoneGuessesDaily = new AttemptLimit('login:phone-day', 50, 'Too many login attempts for this number today; try again tomorrow or reset the password', 429, 86_400);
+export async function guessOnPhone(db: PrismaService, phone: string): Promise<void> {
+  await phoneGuesses.hit(db, phone);
+  await phoneGuessesDaily.hit(db, phone);
 }
 
 @Injectable()
 export class IdentityService {
   private readonly dummyHash = hashPassword(randomBytes(32).toString('hex'));
   private readonly addresses = new AttemptLimit('login:address', 10, 'Too many login attempts');
-  private readonly phones = new AttemptLimit('login:phone', 10, 'Too many login attempts');
   private readonly refreshes = new AttemptLimit('refresh:address', 30, 'Too many attempts');
   constructor(private readonly db: PrismaService) {}
 
@@ -86,7 +103,7 @@ export class IdentityService {
     const input = object(body, ['phone', 'password', 'keepSignedIn']);
     if (input.keepSignedIn !== undefined && typeof input.keepSignedIn !== 'boolean') throw new BadRequestException('Invalid keepSignedIn');
     const number = phone(input.phone);
-    await this.phones.hit(this.db, number);
+    await guessOnPhone(this.db, number);
     const secret = password(input.password);
     // Expired sessions of every account are removed here, so none outlive their end even without the dispatch worker.
     await this.db.authSession.deleteMany({ where: endedSession(new Date()) });

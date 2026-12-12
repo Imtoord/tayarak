@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { randomBytes, randomUUID } from 'node:crypto';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { after, before, describe, it } from 'node:test';
 import { openRecoveryLab } from './recovery-fixture.mjs';
 
@@ -116,6 +116,59 @@ describe('Accounts, phone codes, recovery and two-step sign-in', { concurrency: 
     const user = await person('RIDER');
     assert.equal((await call('auth/password', { currentPassword: user.password, newPassword: '111111111111111' }, { token: user.token })).status, 400);
     await yes(login(user.phone, user.password));
+  });
+
+  it('refuses the phone number in any form and the most common passwords on every path that sets one', async () => {
+    const { newPassword, phoneForms } = await import('../dist/identity/password-policy.js');
+    assert.deepEqual(phoneForms('+201001234567').sort(), ['001234567', '01001234567', '1001234567', '201001234567']);
+    for (const typed of ['201001234567ab', '01001234567x', 'my 0100 123 4567', 'Zz1001234567', 'x-001234567-y']) assert.throws(() => newPassword(typed, '+201001234567'), /phone/, typed);
+    for (const easy of ['mohamed2024', 'Zamalek1911!', 'qwerty123', 'P@ssw0rd', '2024ahmed', 'bismillah', 'iloveyou123', '1q2w3e4r5t', 'alahly1907', 'abcd1234']) assert.throws(() => newPassword(easy), /easy/, easy);
+    for (const fine of ['correct horse battery staple', 'Nile-boat-7x', 'mohamed walks 2km']) assert.equal(newPassword(fine, '+201001234567'), fine);
+
+    // Sign-up: the phone is known from the ticket; the refusal leaves the ticket usable.
+    const phone = newPhone(), local = '0' + phone.slice(3), ticket = await verified('auth/sign-up', phone);
+    const refused = await call('auth/sign-up', { ticket, displayName: 'x', password: local + 'x' }); assert.equal(refused.status, 400); assert.match(refused.body.message, /phone/);
+    assert.equal((await call('auth/sign-up', { ticket, displayName: 'x', password: 'ab' + phone.slice(-9) })).status, 400, 'the last 9 digits');
+    const token = (await yes(call('auth/sign-up', { ticket, displayName: 'x', password: 'Nile-boat-7x' }))).accessToken;
+    // Changing the password: the account's own phone.
+    assert.match((await call('auth/password', { currentPassword: 'Nile-boat-7x', newPassword: phone.slice(3) + 'Zz' }, { token })).body.message, /phone/, 'the national number');
+    assert.equal((await call('auth/password', { currentPassword: 'Nile-boat-7x', newPassword: 'qwerty2026!' }, { token })).status, 400);
+    // Recovery: the phone is known from the ticket.
+    await later(phone); const again = await verified('auth/recovery', phone);
+    assert.match((await call('auth/recovery', { ticket: again, password: phone.slice(1) + '!' })).body.message, /phone/, 'the full number');
+    await yes(call('auth/recovery', { ticket: again, password: 'river boats 42' }));
+    await yes(login(phone, 'river boats 42'));
+    // Activation (already checked): the phone from the request.
+    const admin = await person('ADMIN'), riderPhone = newPhone(), made = await yes(call('admin/users', { phone: riderPhone, displayName: 'مندوب', role: 'RIDER', regionIds: [L.region.id], reason: 'Synthetic' }, { token: admin.token }));
+    const { setupCode } = await yes(call(`admin/users/${made.id}/setup-code`, { reason: 'New account' }, { token: admin.token }));
+    assert.match((await call('auth/activate', { phone: riderPhone, code: setupCode, password: 'long words then ' + '0' + riderPhone.slice(3) })).body.message, /phone/);
+  });
+
+  it('answers activation the same for a wrong code and for a password too short for the role', async () => {
+    const admin = await person('ADMIN'), riderPhone = newPhone(), made = await yes(call('admin/users', { phone: riderPhone, displayName: 'مندوب', role: 'RIDER', regionIds: [L.region.id], reason: 'Synthetic' }, { token: admin.token }));
+    const { setupCode } = await yes(call(`admin/users/${made.id}/setup-code`, { reason: 'New account' }, { token: admin.token }));
+    const short = 'Omega' + randomBytes(2).toString('hex').slice(0, 3), wrong = setupCode.startsWith('A') ? 'BBBBB-BBBBB' : 'AAAAA-AAAAA';
+    const answers = [await call('auth/activate', { phone: riderPhone, code: setupCode, password: short }), await call('auth/activate', { phone: riderPhone, code: wrong, password: short }), await call('auth/activate', { phone: riderPhone, code: wrong, password: secret() })];
+    assert.deepEqual(answers.map(r => r.status), [400, 400, 400]);
+    assert.ok(answers.every(r => JSON.stringify(r.body) === JSON.stringify(answers[0].body)), 'a right code with a short password looks like a wrong code');
+    await yes(call('auth/activate', { phone: riderPhone, code: setupCode, password: secret() }));
+  });
+
+  it('limits password guesses per phone across sign-in and web deletion, by the minute and by the day', async () => {
+    const victim = await signUp(), wrong = 'not the password 1';
+    for (let i = 0; i < 6; i++) assert.equal((await call('auth/account/deletion-by-password', { phone: victim.phone, password: wrong, confirm: 'DELETE' })).status, 401);
+    for (let i = 0; i < 4; i++) assert.equal((await login(victim.phone, wrong)).status, 401);
+    assert.equal((await call('auth/account/deletion-by-password', { phone: victim.phone, password: victim.password, confirm: 'DELETE' })).status, 429, 'ten a minute, both screens together, from any address');
+    assert.equal((await login(victim.phone, victim.password)).status, 429);
+
+    const daily = await signUp(), keyHash = createHash('sha256').update(`login:phone-day\u0000${daily.phone}`).digest('hex');
+    await L.db.$executeRaw`INSERT INTO "AttemptCounter" ("scope", "keyHash", "count", "until") VALUES ('login:phone-day', ${keyHash}, 50, clock_timestamp() + interval '20 hours')`;
+    const blocked = await login(daily.phone, daily.password); assert.equal(blocked.status, 429); assert.match(blocked.body.message, /today/);
+    assert.equal((await call('auth/account/deletion-by-password', { phone: daily.phone, password: daily.password, confirm: 'DELETE' })).status, 429);
+    // Recovering with a phone code proves the number and starts the day's count again.
+    await later(daily.phone); const ticket = await verified('auth/recovery', daily.phone), next = secret();
+    await yes(call('auth/recovery', { ticket, password: next }));
+    assert.equal((await yes(login(daily.phone, next))).tokenType, 'Bearer');
   });
 
   it('deletes an account in the app and on the web, keeping orders under a pseudonym (F5e)', async () => {

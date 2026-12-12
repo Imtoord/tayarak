@@ -44,7 +44,103 @@ class CatalogResult {
   final List<CatalogHit> products;
 }
 
+/// A product category on the home (roadmap F10.1): the region's staff gather shop sections under one name.
+class HomeCategory {
+  HomeCategory.fromJson(Json value)
+    : id = text(value['id']),
+      nameAr = text(value['name']),
+      nameEn =
+          value['nameEn'] is String && (value['nameEn'] as String).isNotEmpty
+          ? value['nameEn'] as String
+          : text(value['name']),
+      products = value['products'] is int ? value['products'] as int : null;
+  final String id, nameAr, nameEn;
+
+  /// Products that can be ordered now; null on a category page.
+  final int? products;
+
+  /// The name in the language on screen.
+  String get name => isEnglish ? nameEn : nameAr;
+}
+
+/// A promotion code the home may show. Only ever sent while real orders accept codes (owner decision D12).
+class HomeOffer {
+  HomeOffer.fromJson(Json value)
+    : id = text(value['id']),
+      code = text(value['code']),
+      kind = text(value['kind']),
+      amountPiasters = value['amountPiasters'] as int?,
+      percentBps = value['percentBps'] as int?,
+      maxDiscountPiasters = value['maxDiscountPiasters'] as int?,
+      minGoodsPiasters = value['minGoodsPiasters'] is int
+          ? value['minGoodsPiasters'] as int
+          : 0,
+      endsAt = DateTime.tryParse('${value['endsAt']}'),
+      shopName = value['shop'] is Map
+          ? text(jsonObject(value['shop'])['vendorName'])
+          : null;
+  final String id, code, kind;
+  final int? amountPiasters, percentBps, maxDiscountPiasters;
+  final int minGoodsPiasters;
+  final DateTime? endsAt;
+  final String? shopName;
+}
+
+/// What the home shows for a region besides the banners (roadmap F10.1).
+class HomeDiscovery {
+  HomeDiscovery.fromJson(Json value)
+    : categories = objects(value['categories'])
+          .map(HomeCategory.fromJson)
+          .toList(),
+      featured = objects(value['featured']).map(Branch.fromJson).toList(),
+      offersEnabled = jsonObject(value['offers'])['enabled'] == true,
+      offers = jsonObject(value['offers'])['enabled'] == true
+          ? objects(jsonObject(value['offers'])['items'])
+                .map(HomeOffer.fromJson)
+                .toList()
+          : const [];
+  const HomeDiscovery.empty()
+    : categories = const [],
+      featured = const [],
+      offersEnabled = false,
+      offers = const [];
+  final List<HomeCategory> categories;
+  final List<Branch> featured;
+
+  /// False while real orders refuse codes: then [offers] is always empty and the home has no offers row.
+  final bool offersEnabled;
+  final List<HomeOffer> offers;
+}
+
+/// One category across the region's shops: open shops first, then the lower price.
+class CategoryProducts {
+  CategoryProducts.fromJson(Json value)
+    : category = HomeCategory.fromJson(jsonObject(value['category'])),
+      products = objects(value['products']).map(CatalogHit.fromJson).toList();
+  final HomeCategory category;
+  final List<CatalogHit> products;
+}
+
 extension DiscoveryCalls on TayarakApi {
+  /// Categories, featured shops and offers of the region, in one answer.
+  Future<HomeDiscovery> homeDiscovery(String regionId) async =>
+      HomeDiscovery.fromJson(
+        jsonObject(
+          await _request('GET', 'catalog/home', query: {'regionId': regionId}),
+        ),
+      );
+
+  /// The products of one home category.
+  Future<CategoryProducts> categoryProducts(String categoryId) async =>
+      CategoryProducts.fromJson(
+        jsonObject(
+          await _request(
+            'GET',
+            'catalog/categories/${Uri.encodeComponent(categoryId)}/products',
+          ),
+        ),
+      );
+
   /// [openNow] keeps only shops open now; [cheapestFirst] sorts products by price (Phase 4).
   Future<CatalogResult> searchCatalog(
     String regionId,

@@ -10,6 +10,7 @@ import { closeLiveOrder, refuseVendorOrder } from '../commerce/orders';
 import { settleAfterCommit } from '../referrals/engine';
 import { integer, object, text } from '../validation';
 import { assertLiveRegion, liveCodRules } from './live-config';
+import { regionsSwitchedOff, switchedOff } from '../management/region-services';
 import { proposalView, shownProposal } from '../commerce/substitution-rules';
 import { cairoLocal } from '../commerce/scheduled';
 import { emitOrderNotice } from '../commerce/order-notices';
@@ -104,9 +105,10 @@ export class LiveCodService {
       select: { id: true, status: true, version: true, regionId: true, destinationText: true, destinationLat: true, destinationLng: true, deliveryFeePiasters: true, productsTotalPiasters: true,
         vendorOrders: { select: { id: true, status: true, version: true, itemTotalPiasters: true, branch: { select: { id: true, label: true, addressText: true, latitude: true, longitude: true, vendor: { select: { name: true } } } },
           // What to pick up: every line with what is left on it after a substitution (F10.9).
-          items: { orderBy: { id: 'asc' }, select: { id: true, productNameSnapshot: true, qty: true, removedQty: true, unitPricePiasters: true, replacesItemId: true } } } },
+          items: { orderBy: { id: 'asc' }, select: { id: true, productNameSnapshot: true, optionsSnapshot: true, qty: true, removedQty: true, unitPricePiasters: true, replacesItemId: true } } } },
         cashLedgerEntries: { where: live, select: { id: true, kind: true, vendorOrderId: true, amountPiasters: true, recordedAt: true, acknowledgement: { select: { answer: true } } } } } });
-    return orders.map(o => ({ ...o, chatAvailable: liveChatEnabled(), toCollectPiasters: o.vendorOrders.filter(v => v.status === 'PICKED_UP').reduce((sum, v) => sum + v.itemTotalPiasters, 0) + o.deliveryFeePiasters }));
+    const chatOff = await regionsSwitchedOff(this.db, 'CHAT');
+    return orders.map(o => ({ ...o, chatAvailable: liveChatEnabled() && !chatOff.has(o.regionId), toCollectPiasters: o.vendorOrders.filter(v => v.status === 'PICKED_UP').reduce((sum, v) => sum + v.itemTotalPiasters, 0) + o.deliveryFeePiasters }));
   }
 
   async payShop(user: Principal, vendorOrderId: string, key: unknown, body: unknown) {
@@ -254,6 +256,7 @@ export class LiveCodService {
   /** Whether real orders are open in a region, for the apps and the portal to pick the real or the sandbox screens. */
   async regionStatus(regionId: string) {
     try { assertLiveRegion(text(regionId, 'regionId', 64)); } catch { return { regionId, liveCashOnDelivery: false, paused: false }; }
+    if (await switchedOff(this.db, regionId, 'SHOP_ORDERS')) return { regionId, liveCashOnDelivery: false, paused: false };
     const row = await this.db.region.findUnique({ where: { id: regionId }, select: { livePausedAt: true } });
     return { regionId, liveCashOnDelivery: true, paused: !!row?.livePausedAt };
   }
@@ -276,13 +279,13 @@ export class LiveCodService {
   async customerOrders(user: Principal) {
     await currentCustomer(this.db, user);
     const rows = await this.db.order.findMany({ where: { customerId: user.id, isSandbox: false, kind: 'STORE', ride: null }, orderBy: { createdAt: 'desc' }, take: 50,
-      select: { id: true, status: true, version: true, createdAt: true, destinationText: true, productsTotalPiasters: true, deliveryFeePiasters: true, substitutionPreference: true, scheduledFor: true, dispatchAt: true, scheduleIssue: true,
+      select: { id: true, status: true, version: true, regionId: true, createdAt: true, destinationText: true, productsTotalPiasters: true, deliveryFeePiasters: true, substitutionPreference: true, scheduledFor: true, dispatchAt: true, scheduleIssue: true,
         vendorOrders: { select: { id: true, status: true, version: true, itemTotalPiasters: true, branch: { select: { label: true, addressText: true, vendor: { select: { name: true } } } },
-          items: { orderBy: { id: 'asc' }, select: { id: true, productNameSnapshot: true, qty: true, removedQty: true, unitPricePiasters: true, totalPiasters: true, replacesItemId: true } } } },
+          items: { orderBy: { id: 'asc' }, select: { id: true, productNameSnapshot: true, optionsSnapshot: true, qty: true, removedQty: true, unitPricePiasters: true, totalPiasters: true, replacesItemId: true } } } },
         substitutions: { orderBy: { createdAt: 'desc' }, select: proposalView }, dispatchAssignment: { select: { active: true } } } });
-    const now = new Date(), chat = liveChatEnabled();
+    const now = new Date(), chat = liveChatEnabled(), chatOff = await regionsSwitchedOff(this.db, 'CHAT');
     const returns = liveReturnWindowHours() !== null;
-    return rows.map(({ dispatchAssignment, ...o }) => ({ ...o, returnsOpen: returns && ['DELIVERED', 'DISPUTED'].includes(o.status), riderAssigned: !!dispatchAssignment?.active, chatAvailable: chat && !['DELIVERED', 'CANCELLED'].includes(o.status), scheduledLocal: cairoLocal(o.scheduledFor), substitutions: o.substitutions.map(row => shownProposal(row, now)), toPayPiasters: o.vendorOrders.filter(v => !['CANCELLED', 'RETURNED'].includes(v.status)).reduce((sum, v) => sum + v.itemTotalPiasters, 0) + o.deliveryFeePiasters }));
+    return rows.map(({ dispatchAssignment, ...o }) => ({ ...o, returnsOpen: returns && ['DELIVERED', 'DISPUTED'].includes(o.status), riderAssigned: !!dispatchAssignment?.active, chatAvailable: chat && !chatOff.has(o.regionId) && !['DELIVERED', 'CANCELLED'].includes(o.status), scheduledLocal: cairoLocal(o.scheduledFor), substitutions: o.substitutions.map(row => shownProposal(row, now)), toPayPiasters: o.vendorOrders.filter(v => !['CANCELLED', 'RETURNED'].includes(v.status)).reduce((sum, v) => sum + v.itemTotalPiasters, 0) + o.deliveryFeePiasters }));
   }
 
 
@@ -386,14 +389,22 @@ export class LiveCodService {
         FROM (SELECT ${weekOf}::date - ((extract(dow FROM ${weekOf}::date)::int - ${rules.weekStart}::int + 7) % 7) AS d) s`;
     }
     const rows = await this.db.cashLedgerEntry.findMany({ where: { riderId: rider.id, recordedAt: { gte: period.start, lt: period.end } }, orderBy: [{ recordedAt: 'asc' }, { id: 'asc' }],
-      select: { id: true, kind: true, amountPiasters: true, orderId: true, anythingOrderId: true, vendorOrderId: true, reversalOfId: true, evidenceReference: true, occurredAt: true, recordedAt: true, acknowledgement: { select: { answer: true } } } });
+      select: { id: true, kind: true, amountPiasters: true, orderId: true, anythingOrderId: true, vendorOrderId: true, reversalOfId: true, evidenceReference: true, occurredAt: true, recordedAt: true, acknowledgement: { select: { answer: true } }, reversedBy: { select: { id: true } } } });
     const [position] = await this.db.$queryRaw<Record<string, bigint>[]>`SELECT * FROM tayarak_cash_ledger_rider_position(${rider.id})`;
     const sum = (kind: CashLedgerKind) => rows.filter(r => r.kind === kind).reduce((s, r) => s + r.amountPiasters, 0);
     const totals = { feesCollectedPiasters: sum('CUSTOMER_FEE_COLLECTION'), commissionAccruedPiasters: sum('RIDER_COMMISSION_ACCRUAL'), commissionPaidPiasters: sum('RIDER_COMMISSION_PAYMENT'), reversalsPiasters: sum('REVERSAL') };
     const monthly = input.monthOf !== undefined;
     const due = await commissionDue(this.db, rider.id);
+    // What the Rider's screens and the downloaded statement show: rows that still count (neither a reversal nor reversed).
+    const counted = rows.filter(r => r.kind !== 'REVERSAL' && !r.reversedBy);
+    const net = (...k: CashLedgerKind[]) => counted.filter(r => k.includes(r.kind)).reduce((s, r) => s + r.amountPiasters, 0);
+    const trips = new Set(counted.filter(r => r.kind === 'CUSTOMER_FEE_COLLECTION').map(r => r.orderId ?? r.anythingOrderId)).size;
+    const goodsCollected = net('CUSTOMER_GOODS_COLLECTION', 'ANYTHING_GOODS_COLLECTION'), fees = net('CUSTOMER_FEE_COLLECTION');
+    const summary = { trips, goodsCollectedPiasters: goodsCollected, feesCollectedPiasters: fees, cashCollectedPiasters: goodsCollected + fees,
+      goodsPaidToShopsPiasters: net('MERCHANT_GOODS_PAYMENT', 'ANYTHING_GOODS_PURCHASE'), goodsRefundedByShopsPiasters: net('MERCHANT_GOODS_REFUND'),
+      commissionAccruedPiasters: net('RIDER_COMMISSION_ACCRUAL'), commissionPaidPiasters: net('RIDER_COMMISSION_PAYMENT') };
     return { riderId: rider.id, currency: 'EGP', commissionDue: due, period: monthly ? 'MONTH' : 'WEEK', weekStartsOn: rules.weekStart, periodStart: period.start, periodEnd: period.end, rows,
-      totals, ...(monthly ? {} : { week: totals }),
+      totals, summary, ...(monthly ? {} : { week: totals }),
       position: Object.fromEntries(Object.entries(position ?? {}).map(([k, v]) => [k, Number(v)])) };
   }
 

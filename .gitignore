@@ -22,3 +22,7 @@ __pycache__/
 
 # The production settings example is committed; the filled-in file never is.
 !deploy/.env.prod.example
+
+# Portal browser end-to-end runs (apps/admin/e2e).
+/apps/admin/test-results/
+/apps/admin/playwright-report/

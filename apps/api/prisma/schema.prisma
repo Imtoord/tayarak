@@ -175,6 +175,10 @@ model Region {
   rideTariffs RideTariff[]
   rideQuotes RideQuote[]
   homeBanners HomeBanner[]
+  productCategories ProductCategory[]
+  featuredShops FeaturedShop[]
+  serviceSwitches RegionServiceSwitch[]
+  funnelCounts FunnelDailyCount[]
   /// GeoJSON Polygon or MultiPolygon, validated on write (src/domain/region-geometry.ts). Null: no boundary, nothing is refused.
   boundary Json?
   boundaryMinLng Float?
@@ -436,6 +440,7 @@ model VendorBranch {
   sandboxFundingConsents SandboxFundingConsent[]
   members BranchMembership[]
   homeBanners HomeBanner[]
+  featured FeaturedShop[]
   @@index([regionId, isActive])
 }
 
@@ -487,8 +492,41 @@ model Product {
   favorites Favorite[]
   substitutionOffers SubstitutionProposal[]
   images ProductImage[]
+  optionGroups ProductOptionGroup[]
   @@index([branchId, isAvailable])
   @@index([branchId, section, name])
+}
+
+/// SIZE: exactly one choice; its option price replaces the product price. ADDONS: minChoices..maxChoices extras, each adding its price.
+enum ProductOptionKind {
+  SIZE
+  ADDONS
+}
+
+/// A product's choices (F11.2c, docs/production/VARIANTS.md). At most one SIZE group per product (partial unique index in SQL).
+model ProductOptionGroup {
+  id String @id @default(cuid())
+  productId String
+  product Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+  kind ProductOptionKind
+  name String
+  minChoices Int
+  maxChoices Int
+  position Int
+  options ProductOption[]
+  @@index([productId, position])
+}
+
+/// One size or add-on, with its own price in piasters. Not stocked by itself: an unavailable option cannot be chosen.
+model ProductOption {
+  id String @id @default(cuid())
+  groupId String
+  group ProductOptionGroup @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  name String
+  pricePiasters Int
+  isAvailable Boolean @default(true)
+  position Int
+  @@index([groupId, position])
 }
 
 enum ProductImageStatus {
@@ -582,6 +620,46 @@ model HomeBanner {
   /// The media worker reads pictures oldest first by this name.
   uploadedAt DateTime @default(now()) @db.Timestamptz(3)
   @@index([regionId, status, sortOrder])
+}
+
+/// A product category on the customer home (roadmap F10.1, docs/DISCOVERY_AND_ADDRESSES.md), curated by the region's
+/// staff. It gathers every orderable product whose shop section, in tayarak_search_form, is one of `sections`, so the
+/// customer can browse «مشروبات» across all the shops of the region. Taking one down keeps who, when and why.
+model ProductCategory {
+  id String @id @default(cuid())
+  regionId String
+  region Region @relation(fields: [regionId], references: [id], onDelete: Restrict)
+  nameAr String
+  nameEn String
+  /// Shop sections it gathers, each stored in tayarak_search_form; 1 to 20.
+  sections String[]
+  sortOrder Int @default(0)
+  version Int @default(0)
+  createdById String
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  removedAt DateTime? @db.Timestamptz(3)
+  removedById String?
+  removeReason String?
+  @@index([regionId, removedAt, sortOrder])
+}
+
+/// A shop the region's staff put in the «مميز» row of the customer home (roadmap F10.1), in `sortOrder`, until
+/// `endsAt` if set. Shown only while customers can order from the shop. Taking one down keeps who, when and why.
+model FeaturedShop {
+  id String @id @default(cuid())
+  regionId String
+  region Region @relation(fields: [regionId], references: [id], onDelete: Restrict)
+  branchId String
+  branch VendorBranch @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  sortOrder Int @default(0)
+  endsAt DateTime? @db.Timestamptz(3)
+  createdById String
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  removedAt DateTime? @db.Timestamptz(3)
+  removedById String?
+  removeReason String?
+  @@index([regionId, removedAt, sortOrder])
+  @@index([branchId])
 }
 
 /// A Rider's face, taken by staff at onboarding (media/rider-photos.ts). Private: only staff of the Rider's region, the
@@ -860,6 +938,8 @@ model OrderItem {
   weightGramsSnapshot Int?
   volumeCm3Snapshot Int?
   cargoClassSnapshot String?
+  /// The chosen sizes and add-ons with their names and prices at order time (docs/production/VARIANTS.md); [] without choices. Immutable.
+  optionsSnapshot Json @default("[]")
   /// Units the shop could not supply (F10.9). The line itself is never edited; it stays as history.
   removedQty Int @default(0)
   /// A replacement line names the line it replaces and the proposal that added it.
@@ -1125,7 +1205,11 @@ model CartItem {
   product Product @relation(fields: [productId], references: [id], onDelete: Restrict)
   qty Int
   observedUnitPricePiasters Int
-  @@id([cartId, productId])
+  /// The chosen ProductOption ids, sorted; empty for a product without choices (docs/production/VARIANTS.md).
+  optionIds String[] @default([])
+  /// optionIds joined with ',' (a CHECK keeps them equal): the same product with other choices is another line.
+  optionKey String @default("")
+  @@id([cartId, productId, optionKey])
   @@index([productId])
 }
 
@@ -2048,6 +2132,62 @@ model CashLedgerReversalRequest {
 
 // App crash reports (roadmap F6e). No personal data: no user, session or address, and the text is scrubbed of numbers,
 // emails, tokens and coordinates. Deleted after CLIENT_ERROR_RETENTION_DAYS.
+/// Services a region can offer (roadmap F13.8). Each is opened first by the server settings (LIVE_COD_REGIONS,
+/// ANYTHING_ORDERS_REGIONS, PARCEL_REGIONS, LIVE_RIDE_REGIONS, LIVE_CHAT_ENABLED); staff can only switch one off inside that.
+enum RegionService {
+  SHOP_ORDERS
+  ANYTHING_ORDERS
+  PARCELS
+  RIDES
+  CHAT
+}
+
+/// A staff switch for one service in one region (docs/production/REGION_ROLLOUT.md). No row means "not switched off":
+/// the server settings decide. A row can only close a service; it never opens one the settings keep closed.
+/// Every change also writes a REGION_SERVICE_SET audit row with the reason.
+model RegionServiceSwitch {
+  regionId String
+  region Region @relation(fields: [regionId], references: [id])
+  service RegionService
+  enabled Boolean
+  reason String
+  version Int @default(1)
+  updatedById String
+  updatedAt DateTime @default(now()) @db.Timestamptz(3)
+  @@id([regionId, service])
+}
+
+/// Steps of the order funnel the customer app reports (roadmap F13.13, METRICS.md "Order funnel").
+enum FunnelStep {
+  SHOP_VIEWED
+  CART_ADDED
+  CHECKOUT_OPENED
+}
+
+/// Customers who reached a step, per region and Cairo day. Only the count: no user, device or session.
+model FunnelDailyCount {
+  regionId String
+  region Region @relation(fields: [regionId], references: [id])
+  day DateTime @db.Date
+  step FunnelStep
+  count Int @default(0)
+  @@id([regionId, day, step])
+}
+
+/// "This customer was already counted for this step, region and day": a salted hash, deleted with its salt once the
+/// day is over (PRIVACY.md). Without the salt the hash cannot be traced back to anyone.
+model FunnelSeen {
+  hash String @id
+  day DateTime @db.Date
+  @@index([day])
+}
+
+/// The random salt of one Cairo day's funnel hashes. Deleted the day after, together with that day's FunnelSeen rows.
+model FunnelDaySalt {
+  day DateTime @id @db.Date
+  salt String
+}
+
 model ClientErrorReport {
   id String @id @default(cuid())
   app String
@@ -2965,4 +3105,20 @@ model RideEvent {
   detail Json
   createdAt DateTime @default(now()) @db.Timestamptz(3)
   @@index([rideId, createdAt])
+}
+
+/// F13.14: one base backup or restore drill, inserted by the backup service (deploy/backup/backup.sh) with an
+/// INSERT-only login. The API only reads it, for the staff /backups page. Checks in the migration keep paths out.
+model BackupRun {
+  id String @id @default(dbgenerated("(gen_random_uuid())::text"))
+  kind String
+  ok Boolean
+  at DateTime @db.Timestamptz(3)
+  name String?
+  bytes BigInt?
+  seconds Int?
+  offsite Boolean @default(false)
+  detail Json?
+  recordedAt DateTime @default(now()) @db.Timestamptz(3)
+  @@unique([kind, at])
 }

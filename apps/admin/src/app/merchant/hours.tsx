@@ -1,4 +1,5 @@
 'use client';
+import { useT } from '../../l10n/provider';
 import { useCallback, useEffect, useState } from 'react';
 import { type ClosureRow, type HoursView, type ScheduleForm, closureBody, maxPerDay, openLine, parseHours, scheduleBody, scheduleForm, weekdayNames, weekdayOrder, cairoText } from '../branch-hours.mjs';
 import { accepted, type Branch, parseVendors } from '../management.mjs';
@@ -9,6 +10,7 @@ import { ApiError, type WebSession } from '../web-session.mjs';
 
 /** Weekly opening hours, holidays and temporary closures of each branch. Orders already taken are not touched by any of it. */
 export default function Hours({ session, expired }: { session: WebSession; expired: () => void }) {
+  const t = useT();
   const desk = useRecovery(session, expired, accepted), { read } = desk, locked = desk.busy || desk.uncertain;
   const [branches, setBranches] = useState<Branch[]>([]), [views, setViews] = useState<Record<string, HoursView>>({}), [forms, setForms] = useState<Record<string, ScheduleForm>>({});
   const [closing, setClosing] = useState<Record<string, { startsAt: string; endsAt: string; reason: string }>>({}), [problem, setProblem] = useState('');
@@ -21,30 +23,30 @@ export default function Hours({ session, expired }: { session: WebSession; expir
   }, [session]);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => { read(load); }, [load]);
-  const attempt = (action: () => void) => { setProblem(''); try { action(); } catch (error) { setProblem(error instanceof ApiError ? error.message : 'البيانات مش صحيحة.'); } };
+  const attempt = (action: () => void) => { setProblem(''); try { action(); } catch (error) { setProblem(error instanceof ApiError ? error.message : t('البيانات مش صحيحة.')); } };
   const setRow = (id: string, day: number, index: number, key: 'open' | 'close', value: string) => setForms(all => ({ ...all, [id]: { ...all[id], [day]: all[id][day].map((row, i) => i === index ? { ...row, [key]: value } : row) } }));
   const addRow = (id: string, day: number) => setForms(all => ({ ...all, [id]: { ...all[id], [day]: [...all[id][day], { open: '', close: '' }] } }));
   const dropRow = (id: string, day: number, index: number) => setForms(all => ({ ...all, [id]: { ...all[id], [day]: all[id][day].filter((_, i) => i !== index) } }));
-  const save = (branch: Branch) => attempt(() => desk.send(`branches/${branch.id}/hours`, scheduleBody(forms[branch.id], views[branch.id].version), 'مواعيد الفرع اتحفظت.', load, 'PUT'));
-  const addClosure = (branch: Branch) => attempt(() => { const body = closureBody(closing[branch.id] ?? { startsAt: '', endsAt: '', reason: '' }); desk.send(`branches/${branch.id}/closures`, body, 'القفل اتسجل.', async () => { setClosing(all => ({ ...all, [branch.id]: { startsAt: '', endsAt: '', reason: '' } })); await load(); }); });
-  const removeClosure = (branch: Branch, row: ClosureRow) => desk.send(`branches/${branch.id}/closures/${row.id}`, {}, 'القفل اتشال.', load, 'DELETE');
-  return <details className="panel opening"><summary>مواعيد الفتح والإجازات{Object.values(views).some(view => !view.openNow) && ' • في فرع مقفول دلوقتي'}</summary><RecoveryStatus {...desk} />
-    {problem && <p role="alert" className="portal-error">{problem}</p>}
-    <p className="small-note">المواعيد بتوقيت القاهرة. لو ما حطيتش مواعيد، الفرع بيفضل فاتح طول ما هو مفتوح من زر الفتح والقفل. الطلبات اللي اتقبلت قبل القفل بتكمل عادي.</p>
+  const save = (branch: Branch) => attempt(() => desk.send(`branches/${branch.id}/hours`, scheduleBody(forms[branch.id], views[branch.id].version), t('مواعيد الفرع اتحفظت.'), load, 'PUT'));
+  const addClosure = (branch: Branch) => attempt(() => { const body = closureBody(closing[branch.id] ?? { startsAt: '', endsAt: '', reason: '' }); desk.send(`branches/${branch.id}/closures`, body, t('القفل اتسجل.'), async () => { setClosing(all => ({ ...all, [branch.id]: { startsAt: '', endsAt: '', reason: '' } })); await load(); }); });
+  const removeClosure = (branch: Branch, row: ClosureRow) => desk.send(`branches/${branch.id}/closures/${row.id}`, {}, t('القفل اتشال.'), load, 'DELETE');
+  return <details className="panel opening"><summary>{t('مواعيد الفتح والإجازات')}{Object.values(views).some(view => !view.openNow) && <> • {t('في فرع مقفول دلوقتي')}</>}</summary><RecoveryStatus {...desk} />
+    {problem && <p role="alert" className="portal-error">{t(problem)}</p>}
+    <p className="small-note">{t('المواعيد بتوقيت القاهرة. لو ما حطيتش مواعيد، الفرع بيفضل فاتح طول ما هو مفتوح من زر الفتح والقفل. الطلبات اللي اتقبلت قبل القفل بتكمل عادي.')}</p>
     <ul className="branch-list">{branches.map(branch => { const view = views[branch.id], form = forms[branch.id]; if (!view || !form) return null; const current = closing[branch.id] ?? { startsAt: '', endsAt: '', reason: '' };
-      return <li key={branch.id}><div><strong>{branch.label}</strong><span>{openLine(view)}</span></div><Badge tone={view.openNow ? 'success' : 'neutral'}>{view.openNow ? 'فاتح' : 'مقفول'}</Badge>
-        <fieldset className="edit-form" disabled={locked}><legend>المواعيد الأسبوعية</legend>
-          {weekdayOrder.map(day => <div className="button-row" key={day} role="group" aria-label={weekdayNames[day]}><strong>{weekdayNames[day]}</strong>{form[day].length === 0 && <span>مقفول</span>}
-            {form[day].map((row, index) => <span className="button-row" key={index}><label>من<input value={row.open} onChange={event => setRow(branch.id, day, index, 'open', event.target.value)} inputMode="numeric" dir="ltr" placeholder="10:00" maxLength={5} aria-label={`${weekdayNames[day]} فتح ${index + 1}`} /></label>
-              <label>لحد<input value={row.close} onChange={event => setRow(branch.id, day, index, 'close', event.target.value)} inputMode="numeric" dir="ltr" placeholder="22:00" maxLength={5} aria-label={`${weekdayNames[day]} قفل ${index + 1}`} /></label>
-              <button type="button" aria-label={`شيل فترة ${weekdayNames[day]} ${index + 1}`} onClick={() => dropRow(branch.id, day, index)}>شيل</button></span>)}
-            {form[day].length < maxPerDay && <button type="button" aria-label={`ضيف فترة ${weekdayNames[day]}`} onClick={() => addRow(branch.id, day)}>ضيف فترة</button>}</div>)}
-          <p className="small-note">اكتب الوقت زي 10:30، ولنهاية اليوم اكتب 24:00. للشغل بعد نص الليل ضيف فترة في اليوم اللي بعده.</p>
-          <button className="primary" type="button" onClick={() => save(branch)}>حفظ المواعيد</button></fieldset>
-        <fieldset className="edit-form" disabled={locked}><legend>الإجازات والقفل المؤقت</legend>
-          {view.closures.length === 0 ? <p>مفيش قفل متسجل.</p> : <ul>{view.closures.map(row => <li key={row.id}><span>{cairoText(row.startsAt)} ← {cairoText(row.endsAt)} • {row.reason}</span><button type="button" aria-label={`شيل قفل ${row.reason}`} onClick={() => removeClosure(branch, row)}>شيل</button></li>)}</ul>}
-          <div className="button-row"><label>من<input type="datetime-local" value={current.startsAt} onChange={event => setClosing(all => ({ ...all, [branch.id]: { ...current, startsAt: event.target.value } }))} dir="ltr" /></label>
-            <label>لحد<input type="datetime-local" value={current.endsAt} onChange={event => setClosing(all => ({ ...all, [branch.id]: { ...current, endsAt: event.target.value } }))} dir="ltr" /></label>
-            <label>السبب<input value={current.reason} maxLength={200} onChange={event => setClosing(all => ({ ...all, [branch.id]: { ...current, reason: event.target.value } }))} /></label>
-            <button type="button" className="primary" onClick={() => addClosure(branch)}>سجّل القفل</button></div></fieldset></li>; })}</ul></details>;
+      return <li key={branch.id}><div><strong>{branch.label}</strong><span>{t(openLine(view))}</span></div><Badge tone={view.openNow ? 'success' : 'neutral'}>{view.openNow ? t('فاتح') : t('مقفول')}</Badge>
+        <fieldset className="edit-form" disabled={locked}><legend>{t('المواعيد الأسبوعية')}</legend>
+          {weekdayOrder.map(day => <div className="button-row" key={day} role="group" aria-label={t(weekdayNames[day])}><strong>{t(weekdayNames[day])}</strong>{form[day].length === 0 && <span>{t('مقفول')}</span>}
+            {form[day].map((row, index) => <span className="button-row" key={index}><label>{t('من')}<input value={row.open} onChange={event => setRow(branch.id, day, index, 'open', event.target.value)} inputMode="numeric" dir="ltr" placeholder="10:00" maxLength={5} aria-label={t('{day} فتح {n}', { day: t(weekdayNames[day]), n: index + 1 })} /></label>
+              <label>{t('لحد')}<input value={row.close} onChange={event => setRow(branch.id, day, index, 'close', event.target.value)} inputMode="numeric" dir="ltr" placeholder="22:00" maxLength={5} aria-label={t('{day} قفل {n}', { day: t(weekdayNames[day]), n: index + 1 })} /></label>
+              <button type="button" aria-label={t('شيل فترة {day} {n}', { day: t(weekdayNames[day]), n: index + 1 })} onClick={() => dropRow(branch.id, day, index)}>{t('شيل')}</button></span>)}
+            {form[day].length < maxPerDay && <button type="button" aria-label={t('ضيف فترة {day}', { day: t(weekdayNames[day]) })} onClick={() => addRow(branch.id, day)}>{t('ضيف فترة')}</button>}</div>)}
+          <p className="small-note">{t('اكتب الوقت زي 10:30، ولنهاية اليوم اكتب 24:00. للشغل بعد نص الليل ضيف فترة في اليوم اللي بعده.')}</p>
+          <button className="primary" type="button" onClick={() => save(branch)}>{t('حفظ المواعيد')}</button></fieldset>
+        <fieldset className="edit-form" disabled={locked}><legend>{t('الإجازات والقفل المؤقت')}</legend>
+          {view.closures.length === 0 ? <p>{t('مفيش قفل متسجل.')}</p> : <ul>{view.closures.map(row => <li key={row.id}><span>{t('من {from} لحد {to}', { from: cairoText(row.startsAt), to: cairoText(row.endsAt) })} • {row.reason}</span><button type="button" aria-label={t('شيل قفل {reason}', { reason: row.reason })} onClick={() => removeClosure(branch, row)}>{t('شيل')}</button></li>)}</ul>}
+          <div className="button-row"><label>{t('من')}<input type="datetime-local" value={current.startsAt} onChange={event => setClosing(all => ({ ...all, [branch.id]: { ...current, startsAt: event.target.value } }))} dir="ltr" /></label>
+            <label>{t('لحد')}<input type="datetime-local" value={current.endsAt} onChange={event => setClosing(all => ({ ...all, [branch.id]: { ...current, endsAt: event.target.value } }))} dir="ltr" /></label>
+            <label>{t('السبب')}<input value={current.reason} maxLength={200} onChange={event => setClosing(all => ({ ...all, [branch.id]: { ...current, reason: event.target.value } }))} /></label>
+            <button type="button" className="primary" onClick={() => addClosure(branch)}>{t('سجّل القفل')}</button></div></fieldset></li>; })}</ul></details>;
 }

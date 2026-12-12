@@ -104,7 +104,7 @@ Every row records:
 
   These are role and membership checks in the API, as for every other route.
 - **When:** for example, a fee collection only after delivery. These are state-machine rules in F3e–F3f, taken from the sandbox flows.
-- **Statements** (weekly or monthly, Africa/Cairo) are F3h. They will reference these rows, not copy amounts.
+- **Statements** (weekly or monthly, Africa/Cairo) are F3h. They reference these rows, not copy amounts. The statement's `summary` (F11.6, MERCHANT_REPORTS.md) adds up the period's rows by category, leaving out reversals and the rows they cancel; goods, fees and commission stay separate lines.
 
 ## The old placeholder tables
 

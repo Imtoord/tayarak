@@ -39,6 +39,9 @@ class FavoriteItem {
 class ReorderLine {
   ReorderLine.fromJson(Json value)
     : productId = value['productId'] as String?,
+      optionNames = value['optionNames'] is List
+          ? (value['optionNames'] as List).map(text).toList()
+          : const [],
       name = text(value['name']),
       imageId = value['imageId'] as String?,
       imageUrl = value['imageUrl'] as String?,
@@ -53,6 +56,11 @@ class ReorderLine {
       addableQty = integer(value['addableQty']);
   final String? productId, imageId, imageUrl, thumbUrl, reason;
   final String name;
+
+  /// The sizes and add-ons the old line chose; reordering adds them again when they still exist.
+  final List<String> optionNames;
+  String get label =>
+      optionNames.isEmpty ? name : '$name (${optionNames.join(' + ')})';
   final int oldQty, oldPiasters, addableQty;
   final int? currentPiasters;
   final bool orderable;
@@ -85,6 +93,7 @@ Map<String, String> get reorderReasons => {
   'OUT_OF_STOCK': tr('خلص من المحل'),
   'BRANCH_CLOSED': tr('المحل مقفول دلوقتي'),
   'OTHER_REGION': tr('مش بيوصل لمنطقة السلة'),
+  'OPTIONS_CHANGED': tr('الحجم أو الإضافات اتغيّرت. اختارهم تاني من المحل'),
   'PRICE_CHANGED': tr('السعر اتغيّر'),
 };
 

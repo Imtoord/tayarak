@@ -15,6 +15,7 @@ import { Mutations } from '../management/mutations';
 import { requestOrigin } from '../request-context';
 import { integer, object, text } from '../validation';
 import { assertRideRegion, isRideRegion, ridePickupWaitMinutes, rideSearchMinutes } from './ride-config';
+import { assertSwitchedOn, switchedOff, withRegionChat } from '../management/region-services';
 
 /**
  * The life of a personal ride (مشوار شخصي, docs/production/PERSONAL_RIDE.md), after its fare was quoted.
@@ -136,7 +137,7 @@ export class RideService implements OnModuleInit, OnModuleDestroy {
       }
     }
     return { ...base(r), startCode: r.stage === 'ASSIGNED' || r.stage === 'ARRIVED' ? r.startCode : null, canCancel: ['SEARCHING', 'ASSIGNED', 'ARRIVED'].includes(r.stage),
-      searchSlow: r.stage === 'SEARCHING' && r.searchRound === 3, rider, riderPosition, etaAt, chatAvailable: liveChatEnabled() && inHand.includes(r.stage), pollAfterSeconds: ridePollSeconds };
+      searchSlow: r.stage === 'SEARCHING' && r.searchRound === 3, rider, riderPosition, etaAt, chatAvailable: liveChatEnabled() && inHand.includes(r.stage) && !await switchedOff(db, r.order.regionId, 'CHAT'), pollAfterSeconds: ridePollSeconds };
   }
 
   async create(user: Principal, key: unknown, body: unknown) {
@@ -153,6 +154,7 @@ export class RideService implements OnModuleInit, OnModuleDestroy {
     await this.creates.hit(this.db, user.id);
     const result = await this.mutations.run(user, key, 'ride:create', body, async tx => {
       await currentCustomer(tx, user);
+      await assertSwitchedOn(tx, quote.regionId, 'RIDES', 'Personal rides are not open in this region');
       const region = await tx.region.findFirst({ where: { id: quote.regionId, isActive: true }, select: { livePausedAt: true } });
       if (!region) throw new NotFoundException();
       if (region.livePausedAt) throw new ServiceUnavailableException('New rides are paused in this region');
@@ -315,7 +317,7 @@ export class RideService implements OnModuleInit, OnModuleDestroy {
       this.db.rideOffer.findMany({ where: { riderId: rider.id, state: 'OFFERED', expiresAt: { gt: new Date() }, ride: { stage: 'SEARCHING' } }, orderBy: { createdAt: 'asc' }, take: 20, include: { ride: { include: rideInclude } } }),
       this.db.ride.findFirst({ where: { riderId: rider.id, stage: { in: inHand } }, include: rideInclude }),
     ]);
-    return { pollAfterSeconds: ridePollSeconds, ride: current ? riderView(current) : null,
+    return { pollAfterSeconds: ridePollSeconds, ride: current ? await withRegionChat(this.db, current.order.regionId, riderView(current)) : null,
       offers: offers.filter(o => dispatchOn() && isRideRegion(o.ride.order.regionId)).map(o => ({ id: o.id, rideId: o.rideId, expiresAt: o.expiresAt, pickupMeters: o.pickupMeters, pickupSeconds: o.pickupSeconds, vehicleType: o.ride.order.chosenVehicleType, currency: 'EGP', paymentMethod: 'CASH',
         pickup: { text: o.ride.pickupText, lat: Number(o.ride.pickupLat), lng: Number(o.ride.pickupLng) }, destination: { text: o.ride.order.destinationText, lat: Number(o.ride.order.destinationLat), lng: Number(o.ride.order.destinationLng) },
         routeMeters: o.ride.order.routeMeters, routeSeconds: o.ride.quote.routeSeconds, farePiasters: o.ride.farePiasters, earningsPiasters: o.ride.farePiasters - o.ride.commissionPiasters })) };

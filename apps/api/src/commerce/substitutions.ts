@@ -27,7 +27,13 @@ const decideLimit = new AttemptLimit('substitution:decide', 30, 'Too many answer
  * original line, marks its removed units, adds the replacement as its own line with its own price, moves stock once
  * each way, and recomputes the shop and order goods totals. The delivery fee and the commission never change: they
  * were priced on the route and the vehicle, not on the goods.
+ *
+ * Sizes and add-ons (docs/production/VARIANTS.md): the kept units of a line keep their chosen options (the line is never
+ * edited). A replacement line carries no options: it is the replacement product at its own price, so a product that
+ * requires a choice (a size, or an add-on group with a minimum) cannot be a replacement.
  */
+/** A product that can replace a line: nothing to choose before it can be sold. */
+const noRequiredChoice = { optionGroups: { none: { minChoices: { gt: 0 } } } } satisfies Prisma.ProductWhereInput;
 
 type Tx = Prisma.TransactionClient;
 export const substitutionPreferences: SubstitutionPreference[] = ['ACCEPT_ALTERNATIVES', 'CONTACT_ME', 'REMOVE_MISSING'];
@@ -41,7 +47,7 @@ export function substitutionPreference(value: unknown): SubstitutionPreference {
 const preparing = ['PENDING', 'ACCEPTED', 'PREPARING'] as const;
 const openOrder = ['PENDING_CONFIRMATION', 'CONFIRMED', 'PICKING_UP'] as const;
 const effective = (item: { qty: number; removedQty: number }) => item.qty - item.removedQty;
-const itemView = { id: true, productId: true, productNameSnapshot: true, qty: true, removedQty: true, unitPricePiasters: true, totalPiasters: true, replacesItemId: true } satisfies Prisma.OrderItemSelect;
+const itemView = { id: true, productId: true, productNameSnapshot: true, optionsSnapshot: true, qty: true, removedQty: true, unitPricePiasters: true, totalPiasters: true, replacesItemId: true } satisfies Prisma.OrderItemSelect;
 
 type Editable = Prisma.VendorOrderGetPayload<{ include: { order: true; items: true; branch: { include: { vendor: true; region: true } } } }>;
 
@@ -99,7 +105,7 @@ export class SubstitutionsService {
     if (item.productId) await tx.product.update({ where: { id: item.productId }, data: { stockQuantity: { increment: removed }, version: { increment: 1 } } });
     if (replace && p.kind === 'REPLACE') {
       if (await tx.dispatchAssignment.count({ where: { orderId: vendor.orderId } })) throw new ConflictException('A Rider is already assigned: the shop can only remove items now');
-      const product = await tx.product.findFirst({ where: { id: p.replacementProductId!, branchId: vendor.branchId } });
+      const product = await tx.product.findFirst({ where: { id: p.replacementProductId!, branchId: vendor.branchId, ...noRequiredChoice } });
       if (!product || !product.isApproved || !product.isAvailable) throw new ConflictException('The replacement is no longer available; the shop proposes again');
       if (product.pricePiasters !== p.newUnitPricePiasters || product.name !== p.newNameSnapshot) throw new ConflictException('The replacement changed since the proposal; the shop proposes again');
       const taken = await tx.product.updateMany({ where: { id: product.id, version: product.version, stockQuantity: { gte: p.replacementQty! }, isAvailable: true, isApproved: true }, data: { stockQuantity: { decrement: p.replacementQty! }, version: { increment: 1 } } });
@@ -153,8 +159,8 @@ export class SubstitutionsService {
       let replacement: { id: string; name: string; pricePiasters: number } | null = null;
       if (kind === 'REPLACE') {
         if (await tx.dispatchAssignment.count({ where: { orderId } })) throw new ConflictException('A Rider is already assigned: the shop can only remove items now');
-        const product = await tx.product.findFirst({ where: { id: replacementProductId!, branchId: vendor.branchId, isApproved: true, isAvailable: true, stockQuantity: { gte: replacementQty! } }, select: { id: true, name: true, pricePiasters: true } });
-        if (!product) throw new ConflictException('Choose an approved product of this branch that is in stock');
+        const product = await tx.product.findFirst({ where: { id: replacementProductId!, branchId: vendor.branchId, isApproved: true, isAvailable: true, stockQuantity: { gte: replacementQty! }, ...noRequiredChoice }, select: { id: true, name: true, pricePiasters: true } });
+        if (!product) throw new ConflictException('Choose an approved product of this branch that is in stock and needs no size or required choice');
         if (product.id === item.productId) throw new BadRequestException('Choose a different product, or remove units instead');
         replacement = product;
       }
@@ -224,7 +230,7 @@ export class SubstitutionsService {
     const found = await this.db.vendorOrder.findFirst({ where: { id: vendorOrderId, branch: scope }, select: { branchId: true } });
     if (!found) throw new NotFoundException();
     const view = await this.shopRead(this.db, vendorOrderId);
-    const alternatives = view.editable ? await this.db.product.findMany({ where: { branchId: found.branchId, isApproved: true, isAvailable: true, stockQuantity: { gt: 0 } }, orderBy: [{ name: 'asc' }, { id: 'asc' }], take: 200,
+    const alternatives = view.editable ? await this.db.product.findMany({ where: { branchId: found.branchId, isApproved: true, isAvailable: true, stockQuantity: { gt: 0 }, ...noRequiredChoice }, orderBy: [{ name: 'asc' }, { id: 'asc' }], take: 200,
       select: { id: true, name: true, pricePiasters: true, stockQuantity: true } }) : [];
     return { ...view, alternatives };
   }
