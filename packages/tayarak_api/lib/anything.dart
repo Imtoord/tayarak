@@ -236,6 +236,14 @@ extension AnythingCalls on TayarakApi {
       );
 
   /// The customer's cancel. After the purchase it opens a support request instead (`needsSupport`).
+  /// The Rider's position while they hold the request, with the same rules as an order (TRACK-01). Customer only.
+  Future<Json> anythingTracking(String id) async => jsonObject(
+    await _request(
+      'GET',
+      'anything/orders/${Uri.encodeComponent(id)}/tracking',
+    ),
+  );
+
   Future<bool> anythingCancel(String id, String reason, String key) async {
     final v = jsonObject(
       await _request(

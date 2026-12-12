@@ -22,6 +22,7 @@ export const trackingPollSeconds = 10;
 const etaCacheMs = 60_000, etaCacheSize = 500;
 const carrying = ['CONFIRMED', 'PICKING_UP', 'OUT_FOR_DELIVERY'];
 const ended = ['DELIVERED', 'CANCELLED'];
+const anythingCarrying = ['ACCEPTED', 'PURCHASED'], anythingEnded = ['DELIVERED', 'DISPUTED', 'CANCELLED'];
 const round = (value: number) => Math.round(value * 10000) / 10000;
 
 export type TrackingState = 'WAITING_FOR_RIDER' | 'ON_THE_WAY' | 'LOCATION_STALE' | 'PAUSED' | 'ENDED';
@@ -117,10 +118,61 @@ export class OrderTracking {
       eta, etaState: !eta ? 'UNKNOWN' as const : eta.basis === 'LIVE_ROUTE' ? 'LIVE' as const : 'PLANNED' as const,
     };
   }
+
+  /**
+   * The same answer for an "order anything" request (docs/production/ANYTHING_ORDERS.md). The Rider holds the request
+   * itself (no dispatch route): from acceptance until delivery or cancellation. The shop pin is shown only until the
+   * goods are bought. A cancellation the customer asked for after the purchase pauses it while its support request is
+   * open. The live arrival goes Rider → shop (before buying) → door, and only while the Rider carries no shop order:
+   * with other stops on the Rider's route there is no honest estimate, so none is shown. No plan, so no `ROUTE_PLAN`.
+   * Every rule above holds: own request only, the shared 30-a-minute limit, rounding, freshness, nothing stored.
+   */
+  async readAnything(user: Principal, id: string) {
+    await currentCustomer(this.db, user);
+    await this.limit.hit(this.db, user.id);
+    const row = await this.db.anythingOrder.findFirst({
+      where: { id, customerId: user.id },
+      select: {
+        id: true, status: true, version: true, quoteExpiresAt: true, storeName: true, storeLat: true, storeLng: true, destinationLat: true, destinationLng: true,
+        rider: { select: { id: true, regionId: true, vehicleType: true, latitude: true, longitude: true, locationAt: true, locationConsentAt: true, online: true, status: true, user: { select: { isActive: true, role: true } } } },
+      },
+    });
+    // An expired quote is gone for the customer, as on the request screen.
+    if (!row || (row.status === 'QUOTED' && row.quoteExpiresAt <= new Date())) throw new NotFoundException();
+    const now = Date.now();
+    const base = { orderId: row.id, kind: 'ANYTHING', mode: 'LIVE', destination: { lat: Number(row.destinationLat), lng: Number(row.destinationLng) }, pollAfterSeconds: trackingPollSeconds, checkedAt: new Date(now).toISOString() };
+    const quiet = (state: TrackingState) => ({ ...base, state, vehicleType: null, rider: null, lastLocationAt: null, pickups: [], stopsBeforeYou: null, eta: null, etaState: 'UNKNOWN' as const });
+    if (anythingEnded.includes(row.status)) return quiet('ENDED');
+    const rider = row.rider;
+    if (!anythingCarrying.includes(row.status) || !rider) return quiet('WAITING_FOR_RIDER');
+    if (!rider.user.isActive || rider.user.role !== 'RIDER') return quiet('PAUSED');
+    const asked = await this.db.anythingOrderEvent.findMany({ where: { anythingOrderId: row.id, kind: 'CANCELLATION_AFTER_PURCHASE_REQUESTED' }, select: { detail: true } });
+    const tickets = asked.map(e => (e.detail as { supportTicketId?: unknown } | null)?.supportTicketId).filter((t): t is string => typeof t === 'string');
+    if (tickets.length && await this.db.supportTicket.count({ where: { id: { in: tickets }, status: { not: 'RESOLVED' } } })) return quiet('PAUSED');
+    const policy = await this.db.vehiclePolicy.findUnique({ where: { regionId_vehicleType: { regionId: rider.regionId, vehicleType: rider.vehicleType } }, select: { locationMaxAgeSeconds: true } });
+    const age = rider.locationAt ? now - rider.locationAt.valueOf() : Infinity;
+    const fresh = !!policy && rider.online && rider.status === 'ACTIVE' && !!rider.locationConsentAt && rider.latitude !== null && rider.longitude !== null && age >= 0 && age <= policy.locationMaxAgeSeconds * 1000;
+    const shop = row.status === 'ACCEPTED' && row.storeLat !== null && row.storeLng !== null ? { lat: Number(row.storeLat), lng: Number(row.storeLng) } : null;
+    const stop = (kind: Stop['kind'], at: { lat: number; lng: number }): Stop => ({ key: `${row.id}:${kind}`, orderId: row.id, kind, ...at, weightGrams: 0, volumeCm3: 0, readyAt: 0, deadline: 0 });
+    const alone = fresh && !await this.db.dispatchAssignment.count({ where: { active: true, route: { riderId: rider.id } } });
+    const live = alone ? await this.liveArrival(`anything:${row.id}:${row.status}`, `anything:${row.id}`, rider.vehicleType, { lat: Number(rider.latitude), lng: Number(rider.longitude) }, [...(shop ? [stop('PICKUP', shop)] : []), stop('DROPOFF', base.destination)], now) : null;
+    const eta = live && live.at > now ? { arrivesAt: new Date(live.at).toISOString(), basis: 'LIVE_ROUTE' as const, computedAt: new Date(live.computedAt).toISOString() } : null;
+    return {
+      ...base,
+      state: (fresh ? 'ON_THE_WAY' : 'LOCATION_STALE') as TrackingState,
+      vehicleType: rider.vehicleType,
+      rider: fresh ? { lat: round(Number(rider.latitude)), lng: round(Number(rider.longitude)), obtainedAt: rider.locationAt!.toISOString() } : null,
+      lastLocationAt: rider.locationConsentAt && rider.locationAt ? rider.locationAt.toISOString() : null,
+      pickups: shop ? [{ ...shop, title: row.storeName ?? 'المحل' }] : [],
+      stopsBeforeYou: null,
+      eta, etaState: eta ? 'LIVE' as const : 'UNKNOWN' as const,
+    };
+  }
 }
 
 @Controller('api')
 export class OrderTrackingController {
   constructor(private readonly tracking: OrderTracking) {}
   @Get('orders/:id/tracking') @Header('Cache-Control', 'no-store') read(@Req() r: AuthRequest, @Param('id') id: string) { return this.tracking.read(r.principal, text(id, 'orderId', 64)); }
+  @Get('anything/orders/:id/tracking') @Header('Cache-Control', 'no-store') readAnything(@Req() r: AuthRequest, @Param('id') id: string) { return this.tracking.readAnything(r.principal, text(id, 'anythingOrderId', 64)); }
 }
