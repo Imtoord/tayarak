@@ -18,7 +18,8 @@ import { requestOrigin } from '../request-context';
 type Db = Prisma.TransactionClient | PrismaService;
 const financeRoles: UserRole[] = ['FINANCE', 'ADMIN', 'SUPER_ADMIN'];
 const exportLimit = new AttemptLimit('live-ledger-export', 30, 'Too many exports; try again later', 429, 3600);
-const kinds: CashLedgerKind[] = ['MERCHANT_GOODS_PAYMENT', 'MERCHANT_GOODS_REFUND', 'CUSTOMER_GOODS_COLLECTION', 'CUSTOMER_FEE_COLLECTION', 'RIDER_COMMISSION_ACCRUAL', 'RIDER_COMMISSION_PAYMENT', 'REVERSAL'];
+// Every kind, so a total is never NaN; Object.values keeps new kinds in step with the schema.
+const kinds: CashLedgerKind[] = Object.values(CashLedgerKind);
 
 async function period(db: Db, query: unknown) {
   const input = object(query ?? {}, ['from', 'to']);
@@ -44,19 +45,20 @@ export class LiveReportService {
   async shopStatement(user: Principal, query: unknown) {
     if (user.role !== 'MERCHANT') throw new ForbiddenException();
     const p = await period(this.db, query);
-    const rows = await this.db.cashLedgerEntry.findMany({ where: { kind: { in: ['MERCHANT_GOODS_PAYMENT', 'MERCHANT_GOODS_REFUND'] }, branch: branchScope(user), occurredAt: { gte: p.start, lt: p.end } },
+    const rows = await this.db.cashLedgerEntry.findMany({ where: { kind: { in: ['MERCHANT_GOODS_PAYMENT', 'MERCHANT_GOODS_REFUND', 'SHOP_CUSTOMER_REFUND'] }, branch: branchScope(user), occurredAt: { gte: p.start, lt: p.end } },
       orderBy: [{ occurredAt: 'asc' }, { id: 'asc' }], take: 5000,
       select: { id: true, kind: true, amountPiasters: true, orderId: true, vendorOrderId: true, branchId: true, evidenceReference: true, occurredAt: true, branch: { select: { label: true } }, acknowledgement: { select: { answer: true } }, reversedBy: { select: { id: true } } } });
-    const branches = new Map<string, { branchId: string; label: string; paidPiasters: number; refundedPiasters: number; unanswered: number; disputed: number }>();
+    const branches = new Map<string, { branchId: string; label: string; paidPiasters: number; refundedPiasters: number; refundedToCustomersPiasters: number; unanswered: number; disputed: number }>();
     for (const r of rows) {
-      const b = branches.get(r.branchId!) ?? { branchId: r.branchId!, label: r.branch?.label ?? '', paidPiasters: 0, refundedPiasters: 0, unanswered: 0, disputed: 0 };
-      if (!r.reversedBy) { if (r.kind === 'MERCHANT_GOODS_PAYMENT') b.paidPiasters += r.amountPiasters; else b.refundedPiasters += r.amountPiasters; }
-      if (!r.acknowledgement && !r.reversedBy) b.unanswered++;
+      const b = branches.get(r.branchId!) ?? { branchId: r.branchId!, label: r.branch?.label ?? '', paidPiasters: 0, refundedPiasters: 0, refundedToCustomersPiasters: 0, unanswered: 0, disputed: 0 };
+      // A return refunded to the customer (D4) is its own line: it is the shop's money to the customer, not the Rider's.
+      if (!r.reversedBy) { if (r.kind === 'MERCHANT_GOODS_PAYMENT') b.paidPiasters += r.amountPiasters; else if (r.kind === 'SHOP_CUSTOMER_REFUND') b.refundedToCustomersPiasters += r.amountPiasters; else b.refundedPiasters += r.amountPiasters; }
+      if (!r.acknowledgement && !r.reversedBy && r.kind !== 'SHOP_CUSTOMER_REFUND') b.unanswered++; // the customer answers those
       if (r.acknowledgement?.answer === 'DISPUTED') b.disputed++;
       branches.set(r.branchId!, b);
     }
     return { from: p.from, to: p.to, currency: 'EGP', note: 'Cash recorded by Riders; not a tax invoice (D16).',
-      branches: [...branches.values()].map(b => ({ ...b, netPiasters: b.paidPiasters - b.refundedPiasters })),
+      branches: [...branches.values()].map(b => ({ ...b, netPiasters: b.paidPiasters - b.refundedPiasters - b.refundedToCustomersPiasters })),
       rows: rows.map(({ branch, acknowledgement, reversedBy, ...r }) => ({ ...r, branchLabel: branch?.label ?? '', answer: acknowledgement?.answer ?? null, reversed: !!reversedBy })) };
   }
 
@@ -80,7 +82,10 @@ export class LiveReportService {
     return { regionId, from: p.from, to: p.to, currency: 'EGP',
       totals: { ...totals, commissionPaidConfirmedPiasters: Number(confirmed?.piasters ?? 0) },
       // Platform income from these rows is the commission; goods principal passes through Riders to shops.
-      definitions: { goodsPrincipal: ['MERCHANT_GOODS_PAYMENT', 'CUSTOMER_GOODS_COLLECTION', 'MERCHANT_GOODS_REFUND'], deliveryFees: 'CUSTOMER_FEE_COLLECTION (kept by the Rider)', platformCommission: 'RIDER_COMMISSION_ACCRUAL owed, RIDER_COMMISSION_PAYMENT paid' },
+      definitions: { goodsPrincipal: ['MERCHANT_GOODS_PAYMENT', 'CUSTOMER_GOODS_COLLECTION', 'MERCHANT_GOODS_REFUND', 'ANYTHING_GOODS_PURCHASE', 'ANYTHING_GOODS_COLLECTION'], deliveryFees: 'CUSTOMER_FEE_COLLECTION (kept by the Rider)', platformCommission: 'RIDER_COMMISSION_ACCRUAL owed, RIDER_COMMISSION_PAYMENT paid',
+        // D4 / D19 (LEDGER.md): refunds to customers and the platform's own payouts, never mixed with the lines above.
+        customerRefunds: 'SHOP_CUSTOMER_REFUND (shop to customer, goods), CUSTOMER_FEE_REFUND (platform to customer, fee after a Rider fault)',
+        riderCharges: 'RIDER_FAULT_CHARGE owed, RIDER_CHARGE_PAYMENT paid', platformPayouts: 'ANYTHING_REFUSAL_REIMBURSEMENT (platform to Rider, refused purchase)' },
       days: days.map(d => ({ day: d.day, kind: d.kind, piasters: Number(d.piasters), rows: Number(d.rows) })) };
   }
 

@@ -19,7 +19,7 @@ const api = fileURLToPath(new URL('..', import.meta.url));
 const psql = process.env.PSQL ?? 'psql';
 
 const DELETABLE = ['AnythingChatHold', 'AttemptCounter', 'AuthSession', 'BranchHours', 'BranchMembership', 'CartItem', 'ChatHold', 'ClientErrorReport', 'CustomerAddress', 'DeliveryQuote', 'DeviceToken', 'Favorite', 'FunnelDaySalt', 'FunnelSeen', 'IdentityChallenge', 'MfaRecoveryCode', 'ProductOption', 'ProductOptionGroup', 'RegionMembership', 'RideQuote', 'UserMfa'];
-const APPEND_ONLY = ['AnythingOrderEvent', 'AnythingReceiptImage', 'AuditLog', 'CashLedgerAcknowledgement', 'CashLedgerEntry', 'DispatchEvent', 'LiveReturnEvent', 'MutationReceipt', 'ParcelPhoto', 'RegionBoundaryVersion', 'SubstitutionEvent', 'PromotionEvent', 'ReferralAlert', 'ReferralEvent', 'ReviewModerationEvent', 'ReviewReport', 'RideEvent'];
+const APPEND_ONLY = ['AnythingOrderEvent', 'AnythingReceiptImage', 'AnythingRefusal', 'AuditLog', 'CashLedgerAcknowledgement', 'CashLedgerEntry', 'DispatchEvent', 'LiveReturnEvent', 'MutationReceipt', 'ParcelPhoto', 'RegionBoundaryVersion', 'SubstitutionEvent', 'PromotionEvent', 'ReferralAlert', 'ReferralEvent', 'ReviewModerationEvent', 'ReviewReport', 'RideEvent'];
 const RETIRED = ['DeliveryStop', 'DeliveryTrip', 'MerchantPayment', 'RefundRecord', 'ReturnCase', 'RiderLedgerEntry', 'RiderSettlement'];
 // Written only by the backup service's login (INSERT only); the app reads them.
 const READ_ONLY = ['BackupRun'];

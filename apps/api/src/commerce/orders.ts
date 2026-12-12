@@ -7,7 +7,7 @@ import { Mutations } from '../management/mutations';
 import { coordinate, integer, object, text } from '../validation';
 import { QuoteService } from '../logistics/quotes';
 import { freezeForCancellation } from '../logistics/safety';
-import { branchScope, currentCustomer, customer } from './access';
+import { assertOrderingOpen, branchScope, currentCustomer, customer } from './access';
 import { assertInsideRegion } from './service-area';
 import { available, cartInclude, checkedMoney, productQty } from './cart';
 import { priced } from './options';
@@ -69,6 +69,7 @@ export class OrdersService {
       const cart = await this.db.cart.findUnique({ where: { customerId: user.id }, select: { regionId: true } });
       if (!cart) throw new ConflictException('Cart empty or changed; reload it');
       rules = assertLiveRegion(cart.regionId);
+      await assertOrderingOpen(this.db, user.id);
       await assertSwitchedOn(this.db, cart.regionId, 'SHOP_ORDERS', 'Real orders are not open in this region');
       const open = await this.db.order.count({ where: { customerId: user.id, isSandbox: false, ride: null, status: { notIn: ['DELIVERED', 'CANCELLED'] } } });
       if (open >= rules.maxOpenOrders) throw new ConflictException('Finish your open orders first');
