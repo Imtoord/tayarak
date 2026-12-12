@@ -128,6 +128,53 @@ class _LiveReturnScreenState extends State<LiveReturnScreen> {
     if (mounted) setState(() => options = page);
   });
 
+  /// D4: the Rider was at fault, so Tayarak paid the delivery fee back; the customer confirms it arrived.
+  Widget _feeCard(Json fee) => Card(
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        ListTile(
+          title: Text(tr('رسوم التوصيل رجعتلك من طيارك')),
+          subtitle: Text(
+            fee['answer'] == 'CONFIRMED'
+                ? tr('فلوسك رجعت')
+                : fee['answer'] == 'DISPUTED'
+                ? tr('قلت إن الفلوس مرجعتش • خدمة العملاء هتتابع')
+                : tr('طيارك سجّلت إنها رجّعتلك {amount} • أكّد لو استلمتها', {
+                    'amount': egp(integer(fee['amountPiasters'])),
+                  }),
+          ),
+        ),
+        if (fee['answer'] == null)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+            child: Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                FilledButton(
+                  onPressed: busy
+                      ? null
+                      : () => answer(text(fee['entryId']), true),
+                  child: Text(
+                    tr('استلمت {amount}', {
+                      'amount': egp(integer(fee['amountPiasters'])),
+                    }),
+                  ),
+                ),
+                OutlinedButton(
+                  onPressed: busy
+                      ? null
+                      : () => answer(text(fee['entryId']), false),
+                  child: Text(tr('مستلمتش الفلوس')),
+                ),
+              ],
+            ),
+          ),
+      ],
+    ),
+  );
+
   Widget _caseCard(Json c) {
     final refund = c['refund'] is Map ? jsonObject(c['refund']) : null;
     final money = liveRefundStates[c['refundState']];
@@ -189,6 +236,8 @@ class _LiveReturnScreenState extends State<LiveReturnScreen> {
           ),
           tone: Tone.info,
         ),
+        if (options?['feeRefund'] is Map)
+          _feeCard(jsonObject(options!['feeRefund'])),
         for (final c in cases) _caseCard(c),
         RadioGroup<String>(
           groupValue: vendorOrderId,

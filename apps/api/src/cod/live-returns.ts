@@ -103,7 +103,10 @@ export class LiveReturnService {
           items: v.items.map(item => ({ orderItemId: item.id, name: item.productNameSnapshot, unitPricePiasters: item.unitPricePiasters, returnableQty: left.get(item.id) ?? 0 })) });
       }
       const cases = await tx.liveReturnCase.findMany({ where: { orderId }, orderBy: { createdAt: 'desc' }, select: caseView });
-      return { orderId, windowHours: window, reasons: liveReturnReasons, shops, cases: cases.map(shown) };
+      // D4: the delivery fee paid back by the platform after an approved Rider fault (money-gaps.ts), for the customer to confirm.
+      const fee = await tx.cashLedgerEntry.findFirst({ where: { orderId, kind: 'CUSTOMER_FEE_REFUND', reversedBy: null }, select: { id: true, amountPiasters: true, recordedAt: true, acknowledgement: { select: { answer: true } } } });
+      const feeRefund = fee ? { entryId: fee.id, amountPiasters: fee.amountPiasters, recordedAt: fee.recordedAt, answer: fee.acknowledgement?.answer ?? null } : null;
+      return { orderId, windowHours: window, reasons: liveReturnReasons, shops, cases: cases.map(shown), feeRefund };
     }, { isolationLevel: 'RepeatableRead' });
   }
 

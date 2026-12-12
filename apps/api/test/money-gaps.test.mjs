@@ -147,6 +147,7 @@ describe('Money after delivery: return refunds, Rider fault, refused purchases',
     assert.equal((await L.api(finance2, `/live/rider-faults/${asked.id}/fee-refund`, 'POST', { evidenceReference: 'office-cash-11b' })).status, 409, 'once');
     assert.deepEqual(await position(r), p, 'the platform\'s refund is not the Rider\'s cash');
     assert.equal((await L.api(finance2, `/live/ledger/${paid.feeRefund.entryId}/receiver-answer`, 'POST', { answer: 'CONFIRMED', note: 'I paid it' })).status, 403, 'not by who paid it');
+    assert.deepEqual((await L.ok(o.customer, `/live/orders/${o.id}/returns`)).feeRefund, { entryId: paid.feeRefund.entryId, amountPiasters: o.fee, recordedAt: paid.feeRefund.recordedAt, answer: null }, 'the customer sees the fee coming back');
     await L.ok(L.support, `/live/ledger/${paid.feeRefund.entryId}/receiver-answer`, 'POST', { answer: 'CONFIRMED', note: 'Synthetic: customer confirmed by phone' });
     assert.equal((await L.ok(L.admin, `/live/regions/${L.region.id}/rider-faults`)).find(f => f.id === asked.id).feeRefund.answer, 'CONFIRMED');
 

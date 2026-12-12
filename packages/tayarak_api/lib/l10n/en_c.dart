@@ -312,4 +312,7 @@ const enC = <String, String>{
   'مستلمتش الفلوس': 'I did not receive the money',
   'أكدت إنك استلمتها': 'You confirmed receiving it',
   'استلمت {amount} من المنصة': 'I received {amount} from the platform',
+  'رسوم التوصيل رجعتلك من طيارك': 'Tayarak refunded your delivery fee',
+  'طيارك سجّلت إنها رجّعتلك {amount} • أكّد لو استلمتها':
+      'Tayarak recorded refunding you {amount} • confirm if you received it',
 };

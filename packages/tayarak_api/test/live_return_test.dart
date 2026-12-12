@@ -140,6 +140,11 @@ void main() {
             'orderId': 'o1',
             'windowHours': 48,
             'shops': [],
+            'feeRefund': {
+              'entryId': 'f1',
+              'amountPiasters': 1100,
+              'answer': null,
+            },
             'cases': [
               {
                 'id': 'c1',
@@ -184,7 +189,13 @@ void main() {
         findsOneWidget,
         reason: 'only the recorded refund can be answered',
       );
-      expect(find.text('مستلمتش الفلوس'), findsOneWidget);
+      expect(find.text('مستلمتش الفلوس'), findsNWidgets(2));
+      expect(find.text('رسوم التوصيل رجعتلك من طيارك'), findsOneWidget);
+      expect(
+        find.text('استلمت ${egp(1100)}'),
+        findsOneWidget,
+        reason: 'the fee refund after a Rider fault',
+      );
       await tester.tap(find.text('استلمت ${egp(3000)}'));
       await tester.pumpAndSettle();
       expect(posts.single.$1, endsWith('live/ledger/e1/receiver-answer'));
