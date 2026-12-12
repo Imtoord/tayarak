@@ -19,6 +19,7 @@ import 'package:tayarak_api/returns_screen.dart';
 import 'package:tayarak_api/reviews_screen.dart';
 import 'package:tayarak_api/referral_screen.dart';
 import 'package:tayarak_api/support_screen.dart';
+import 'package:tayarak_api/recently_viewed.dart';
 import 'package:tayarak_api/ui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tayarak_api/l10n.dart';
@@ -922,7 +923,13 @@ class _CustomerProductsState extends State<CustomerProducts> with ApiWork {
     if (mounted) await store.load();
   }
 
-  Future<void> showProduct(Product product) => showModalBottomSheet<void>(
+  Future<void> showProduct(Product product) {
+    // Kept on the phone only, for «شفتها قريب» on the home (F10.1).
+    unawaited(RecentlyViewed.of(widget.api).add(product, widget.branch));
+    return _productSheet(product);
+  }
+
+  Future<void> _productSheet(Product product) => showModalBottomSheet<void>(
     context: context,
     showDragHandle: true,
     isScrollControlled: true,

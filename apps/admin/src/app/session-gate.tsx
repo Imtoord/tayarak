@@ -43,6 +43,7 @@ const screens = [
   { href: '/pricing', label: msg('الأسعار والحدود'), icon: 'price', roles: staff },
   { href: '/promotions', label: msg('العروض والكوبونات'), icon: 'price', roles: [...staff, 'FINANCE'] },
   { href: '/banners', label: msg('بانرات الرئيسية'), icon: 'picture', roles: staff },
+  { href: '/home-rows', label: msg('صفوف الرئيسية'), icon: 'store', roles: staff },
   { href: '/referrals', label: msg('ادعي صحابك'), icon: 'people', roles: [...staff, 'FINANCE'] },
   { href: '/merchant', label: msg('طلبات الفروع'), icon: 'store', roles: ['MERCHANT'] },
   { href: '/catalog', label: msg('المنتجات'), icon: 'box', roles: [...staff, 'MERCHANT'] },
