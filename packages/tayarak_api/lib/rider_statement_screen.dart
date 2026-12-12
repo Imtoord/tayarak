@@ -63,6 +63,22 @@ class _RiderStatementScreenState extends State<RiderStatementScreen> {
     }
   }
 
+  Future<void> received(String entryId, bool confirmed) async {
+    setState(() => busy = true);
+    try {
+      await widget.api.liveAnswerReceived(
+        entryId,
+        confirmed: confirmed,
+        key: mutationKey(),
+      );
+    } on ApiException catch (e) {
+      if (mounted) setState(() => error = e.message);
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+    await load();
+  }
+
   void move(int step) {
     setState(() {
       day = monthly
@@ -205,9 +221,40 @@ class _RiderStatementScreenState extends State<RiderStatementScreen> {
                   [
                     if (r.recordedAt != null) cairoMoment(r.recordedAt!),
                     if (r.reversed) tr('اتلغى'),
+                    if (r.kind == 'ANYTHING_REFUSAL_REIMBURSEMENT' &&
+                        r.answer == 'CONFIRMED')
+                      tr('أكدت إنك استلمتها'),
                   ].join(' • '),
                 ),
                 trailing: Text(egp(r.amountPiasters)),
+              ),
+            // D19: the platform paid the Rider back for goods a customer refused; the Rider confirms the cash arrived.
+            for (final r in s.rows.where(
+              (r) =>
+                  r.kind == 'ANYTHING_REFUSAL_REIMBURSEMENT' &&
+                  r.answer == null &&
+                  !r.reversed,
+            ))
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 4),
+                child: Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    FilledButton(
+                      onPressed: busy ? null : () => received(r.id, true),
+                      child: Text(
+                        tr('استلمت {amount} من المنصة', {
+                          'amount': egp(r.amountPiasters),
+                        }),
+                      ),
+                    ),
+                    OutlinedButton(
+                      onPressed: busy ? null : () => received(r.id, false),
+                      child: Text(tr('مستلمتش الفلوس')),
+                    ),
+                  ],
+                ),
               ),
           ],
         ],

@@ -19,8 +19,9 @@ Map<String, String> get liveReturnStates => {
   'RECEIVED': tr('المحل استلم البضاعة'),
 };
 
-/// The customer asks to return some products of a delivered real order. Nothing promises a refund: how the money comes
-/// back is decided by Tayarak (owner decision D4) and told by support.
+/// The customer asks to return some products of a delivered real order. Owner decision D4: once the shop has the goods
+/// back it hands the customer their value in cash and records it; the customer then confirms here (or says it did not
+/// come). The delivery fee is kept unless the Rider was at fault.
 class LiveReturnScreen extends StatefulWidget {
   const LiveReturnScreen({super.key, required this.api, required this.orderId});
   final TayarakApi api;
@@ -116,6 +117,64 @@ class _LiveReturnScreenState extends State<LiveReturnScreen> {
     });
   }
 
+  /// The customer answers the shop's recorded refund: yes it came, or no it did not (support follows up).
+  Future<void> answer(String entryId, bool confirmed) => run(() async {
+    await widget.api.liveAnswerReceived(
+      entryId,
+      confirmed: confirmed,
+      key: mutationKey(),
+    );
+    final page = await widget.api.liveReturnOptions(widget.orderId);
+    if (mounted) setState(() => options = page);
+  });
+
+  Widget _caseCard(Json c) {
+    final refund = c['refund'] is Map ? jsonObject(c['refund']) : null;
+    final money = liveRefundStates[c['refundState']];
+    return Card(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          ListTile(
+            title: Text(isolate(text(c['shop']))),
+            subtitle: Text(
+              [
+                '${liveReturnStates[c['state']] ?? text(c['state'])} • ${egp(integer(c['goodsPiasters']))}',
+                ?money,
+              ].join('\n'),
+            ),
+          ),
+          if (c['refundState'] == 'AWAITING_CUSTOMER' && refund != null)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+              child: Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  FilledButton(
+                    onPressed: busy
+                        ? null
+                        : () => answer(text(refund['entryId']), true),
+                    child: Text(
+                      tr('استلمت {amount}', {
+                        'amount': egp(integer(refund['amountPiasters'])),
+                      }),
+                    ),
+                  ),
+                  OutlinedButton(
+                    onPressed: busy
+                        ? null
+                        : () => answer(text(refund['entryId']), false),
+                    child: Text(tr('مستلمتش الفلوس')),
+                  ),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: Text(tr('رجّع منتجات'))),
@@ -130,15 +189,7 @@ class _LiveReturnScreenState extends State<LiveReturnScreen> {
           ),
           tone: Tone.info,
         ),
-        for (final c in cases)
-          Card(
-            child: ListTile(
-              title: Text(isolate(text(c['shop']))),
-              subtitle: Text(
-                '${liveReturnStates[c['state']] ?? text(c['state'])} • ${egp(integer(c['goodsPiasters']))}',
-              ),
-            ),
-          ),
+        for (final c in cases) _caseCard(c),
         RadioGroup<String>(
           groupValue: vendorOrderId,
           onChanged: (value) {
