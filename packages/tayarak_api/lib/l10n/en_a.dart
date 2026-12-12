@@ -623,4 +623,6 @@ const enA = <String, String>{
   'الدعم هيراجعها، والطرف التاني مش هيعرف مين بلّغ.':
       'Support will review it; the other side will not know who reported it.',
   'اضغط على أي رسالة علشان تبلّغ عنها.': 'Tap any message to report it.',
+  'عندك طلبات لسه مفتوحة ووصلت للحد المسموح. استنى طلب منهم يخلص، أو الغيه من «طلباتي»، وبعدين أكّد تاني.': "You have reached the limit of open orders. Wait for one to finish, or cancel it in “My orders”, then confirm again.",
+  'في منتج في السلة خلص أو كميته مش كفاية. ارجع للسلة وعدّلها.': "Something in your cart ran out or there is not enough of it. Go back to the cart and change it.",
 };

@@ -6,7 +6,7 @@ import { AuthRequest, Principal } from '../identity/identity';
 import { Mutations } from '../management/mutations';
 import { riderSelf } from '../logistics/controls';
 import { branchScope, currentCustomer } from '../commerce/access';
-import { closeLiveOrder, refuseVendorOrder } from '../commerce/orders';
+import { cancelLiveOrder, closeLiveOrder } from '../commerce/orders';
 import { settleAfterCommit } from '../referrals/engine';
 import { integer, object, text } from '../validation';
 import { assertLiveRegion, liveCodRules } from './live-config';
@@ -223,7 +223,7 @@ export class LiveCodService {
     const input = object(body, ['expectedVersion', 'note']), expectedVersion = integer(input.expectedVersion, 'expectedVersion'), note = optionalText(input.note, 'note', 500);
     return this.mutations.run(user, key, `live:vendor-order:${vendorOrderId}:returned`, body, async tx => {
       const vendor = await this.shopVendorOrder(tx, user, vendorOrderId);
-      if (vendor.version !== expectedVersion || !['READY', 'PICKED_UP', 'RETURN_REQUESTED', 'PREPARING', 'ACCEPTED'].includes(vendor.status)) throw new ConflictException('Invalid or stale return');
+      if (vendor.version !== expectedVersion || !['PENDING', 'READY', 'PICKED_UP', 'RETURN_REQUESTED', 'PREPARING', 'ACCEPTED'].includes(vendor.status)) throw new ConflictException('Invalid or stale return');
       if (vendor.order.status !== 'CANCELLATION_REQUESTED' && vendor.status !== 'RETURN_REQUESTED') throw new ConflictException('Only a cancelled or returned shop part comes back');
       const paid = await this.latest(tx, 'MERCHANT_GOODS_PAYMENT', vendorOrderId);
       if (paid) {
@@ -307,27 +307,7 @@ export class LiveCodService {
       else await staffRegion(tx, user, order.regionId);
       assertLiveRegion(order.regionId);
       if (['DELIVERED', 'CANCELLED'].includes(order.status)) throw new ConflictException('This order is already finished');
-      // FIN-01: once the Rider carries goods, the customer cannot stop the order alone. The request becomes one open
-      // support request on the order: no status change, no refund, no money row. Staff decide with this same endpoint.
-      if (user.role === 'CUSTOMER' && order.vendorOrders.some(v => v.status === 'PICKED_UP')) {
-        const open = await tx.supportTicket.findFirst({ where: { orderId, openedById: user.id, topic: 'DELIVERY', status: { not: 'RESOLVED' } }, select: { id: true } });
-        const now = new Date();
-        const supportTicketId = open?.id ?? (await tx.supportTicket.create({ data: { regionId: order.regionId, openedById: user.id, orderId, topic: 'DELIVERY', createdAt: now, lastMessageAt: now, openerReadAt: now, messages: { create: { authorId: user.id, fromStaff: false, body: `Cancellation requested after pickup: ${reason}` } } }, select: { id: true } })).id;
-        await tx.auditLog.create({ data: { ...requestOrigin(), actorId: user.id, action: 'LIVE_CANCELLATION_AFTER_PICKUP_REQUESTED', entityKind: 'Order', entityId: orderId, detailJson: { reason, supportTicketId } } });
-        return { orderId, status: order.status, awaitingReturn: [] as string[], needsSupport: true, supportTicketId };
-      }
-      await tx.order.update({ where: { id: orderId }, data: { status: 'CANCELLATION_REQUESTED', version: { increment: 1 } } });
-      const waiting: string[] = [];
-      for (const v of order.vendorOrders) {
-        if (['CANCELLED', 'RETURNED', 'DELIVERED'].includes(v.status)) continue;
-        const paid = await tx.cashLedgerEntry.count({ where: { vendorOrderId: v.id, kind: 'MERCHANT_GOODS_PAYMENT', ...live } });
-        if (!paid && v.status !== 'PICKED_UP') await refuseVendorOrder(tx, user, orderId, v.id, `Order cancelled: ${reason}`);
-        else waiting.push(v.id);
-      }
-      await emitOrderNotice(tx, orderId, 'ORDER_CANCELLATION', `live-cancel:${orderId}`);
-      await tx.auditLog.create({ data: { ...requestOrigin(), actorId: user.id, action: 'LIVE_ORDER_CANCELLATION', entityKind: 'Order', entityId: orderId, detailJson: { reason, awaitingReturn: waiting } } });
-      const current = await tx.order.findUniqueOrThrow({ where: { id: orderId }, select: { status: true } });
-      return { orderId, status: current.status, awaitingReturn: waiting };
+      return cancelLiveOrder(tx, user, order, reason);
     });
   }
 

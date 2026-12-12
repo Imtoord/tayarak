@@ -197,10 +197,17 @@ export class OrdersService {
       // All parent/child transitions lock the same parent before reading states.
       await tx.$queryRaw`SELECT "id" FROM "Order" WHERE "id" = ${id} FOR UPDATE`;
       const order = await this.ownedOrder(user, id, tx);
+      // A real order never waits in the sandbox review queue, which staff cannot use for it: it would stay open for
+      // ever and count against the customer's open orders.
+      if (!order.isSandbox) {
+        // B9: a delivered real order is not cancelled any more; returns (api/live/orders/:id/returns) are the path.
+        if (['DELIVERED', 'DISPUTED'].includes(order.status)) throw new ConflictException('Delivered order: ask for a return instead');
+        if (order.status === 'CANCELLED') throw new ConflictException('Order is already cancelled');
+        assertLiveRegion(order.regionId);
+        return cancelLiveOrder(tx, user, await tx.order.findUniqueOrThrow({ where: { id }, include: { vendorOrders: true } }), reason);
+      }
       const active = await tx.cancellationRequest.findFirst({ where: { orderId: id, status: { in: ['REQUESTED', 'PROCESSING', 'DISPUTED'] } } });
       if (active) return active;
-      // B9: a delivered real order is not cancelled any more; returns (api/live/orders/:id/returns) are the path.
-      if (!order.isSandbox && ['DELIVERED', 'DISPUTED'].includes(order.status)) throw new ConflictException('Delivered order: ask for a return instead');
       // An order this workflow already released has nothing left to stop.
       if (order.status === 'CANCELLED' && await tx.sandboxCancellationRelease.findUnique({ where: { orderId: id }, select: { id: true } })) throw new ConflictException('Order is already cancelled');
       const children = await tx.vendorOrder.findMany({ where: { orderId: id }, select: { id: true, status: true }, orderBy: { id: 'asc' } });
@@ -310,11 +317,45 @@ export async function refuseVendorOrder(tx: Prisma.TransactionClient, user: Prin
   await tx.auditLog.create({ data: { ...requestOrigin(), actorId: user.id, action: 'LIVE_VENDOR_ORDER_REFUSED', entityKind: 'VendorOrder', entityId: vendorOrderId, detailJson: { reason, restockedItems: child.items.length, orderClosed: !left } } });
 }
 
+/**
+ * Cancels a real cash order whose parent row the caller has locked and whose reader the caller has checked. Unpaid shop
+ * parts are restocked now; paid ones wait for the shop's refund and return. One rule for both customer routes
+ * (api/live/orders/:id/cancel and api/orders/:id/cancellation-requests).
+ */
+export async function cancelLiveOrder(tx: Prisma.TransactionClient, user: Principal, order: Prisma.OrderGetPayload<{ include: { vendorOrders: true } }>, reason: string) {
+  const orderId = order.id;
+  // FIN-01: once the Rider carries goods, the customer cannot stop the order alone. The request becomes one open
+  // support request on the order: no status change, no refund, no money row. Staff decide with this same endpoint.
+  if (user.role === 'CUSTOMER' && order.vendorOrders.some(v => v.status === 'PICKED_UP')) {
+    const open = await tx.supportTicket.findFirst({ where: { orderId, openedById: user.id, topic: 'DELIVERY', status: { not: 'RESOLVED' } }, select: { id: true } });
+    const now = new Date();
+    const supportTicketId = open?.id ?? (await tx.supportTicket.create({ data: { regionId: order.regionId, openedById: user.id, orderId, topic: 'DELIVERY', createdAt: now, lastMessageAt: now, openerReadAt: now, messages: { create: { authorId: user.id, fromStaff: false, body: `Cancellation requested after pickup: ${reason}` } } }, select: { id: true } })).id;
+    await tx.auditLog.create({ data: { ...requestOrigin(), actorId: user.id, action: 'LIVE_CANCELLATION_AFTER_PICKUP_REQUESTED', entityKind: 'Order', entityId: orderId, detailJson: { reason, supportTicketId } } });
+    return { orderId, status: order.status, awaitingReturn: [] as string[], needsSupport: true, supportTicketId };
+  }
+  await tx.order.update({ where: { id: orderId }, data: { status: 'CANCELLATION_REQUESTED', version: { increment: 1 } } });
+  const waiting: string[] = [];
+  for (const v of order.vendorOrders) {
+    if (['CANCELLED', 'RETURNED', 'DELIVERED'].includes(v.status)) continue;
+    const paid = await tx.cashLedgerEntry.count({ where: { vendorOrderId: v.id, kind: 'MERCHANT_GOODS_PAYMENT', reversedBy: null } });
+    if (!paid && v.status !== 'PICKED_UP') await refuseVendorOrder(tx, user, orderId, v.id, `Order cancelled: ${reason}`);
+    else waiting.push(v.id);
+  }
+  await emitOrderNotice(tx, orderId, 'ORDER_CANCELLATION', `live-cancel:${orderId}`);
+  await tx.auditLog.create({ data: { ...requestOrigin(), actorId: user.id, action: 'LIVE_ORDER_CANCELLATION', entityKind: 'Order', entityId: orderId, detailJson: { reason, awaitingReturn: waiting } } });
+  const current = await tx.order.findUniqueOrThrow({ where: { id: orderId }, select: { status: true } });
+  return { orderId, status: current.status, awaitingReturn: waiting };
+}
+
 /** Ends a real order's dispatch: the assignment stops, its stops leave the Rider's route, and the job is closed. */
 export async function closeLiveOrder(tx: Prisma.TransactionClient, orderId: string, status: OrderStatus) {
   await tx.order.update({ where: { id: orderId }, data: { status, version: { increment: 1 } } });
   // A whole-order cancellation gives the promotion's use back, once (a partial refusal or return keeps it).
-  if (status === 'CANCELLED') await releasePromotion(tx, orderId, null, 'ORDER_CANCELLED');
+  if (status === 'CANCELLED') {
+    await releasePromotion(tx, orderId, null, 'ORDER_CANCELLED');
+    // Requests recorded before real orders left the sandbox queue end with their order.
+    await tx.cancellationRequest.updateMany({ where: { orderId, status: { in: ['REQUESTED', 'PROCESSING', 'DISPUTED'] } }, data: { status: 'RESOLVED', activeOrderId: null, resolvedAt: new Date() } });
+  }
   const assignment = await tx.dispatchAssignment.findUnique({ where: { orderId }, include: { route: true } });
   if (assignment?.active) {
     await tx.dispatchAssignment.update({ where: { orderId }, data: { active: false } });
