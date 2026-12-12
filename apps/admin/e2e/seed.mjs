@@ -35,14 +35,17 @@ try {
   const superAdmin = await user('SUPER_ADMIN', 'مدير تجريبي');
   const merchant = await user('MERCHANT', 'تاجر تجريبي', { branches: { create: { branchId: branch.id } } });
   const customer = await db.user.create({ data: { phone: phone(), displayName: `عميل تجريبي ${run}`, role: 'CUSTOMER', passwordHash: 'NO_LOGIN_SYNTHETIC' } });
-  const order = await db.order.create({ data: {
-    customerId: customer.id, regionId: region.id, idempotencyKey: `${run}-order`, status: 'CONFIRMED',
+  // One confirmed order per browser project, so each viewport's merchant can accept its own order.
+  const order = viewport => db.order.create({ data: {
+    customerId: customer.id, regionId: region.id, idempotencyKey: `${run}-${viewport}`, status: 'CONFIRMED',
     destinationText: 'عنوان عميل مصطنع', destinationLat: 28.11, destinationLng: 30.76, productsTotalPiasters: 5000,
     vendorOrders: { create: { branchId: branch.id, itemTotalPiasters: 5000, items: { create: { productId: product.id, productNameSnapshot: product.name, qty: 2, unitPricePiasters: 2500, totalPiasters: 5000 } } } },
   } });
+  const orders = {};
+  for (const viewport of ['desktop', 'mobile']) { const row = await order(viewport); orders[viewport] = { id: row.id, code: row.id.slice(-6).toUpperCase() }; }
   process.stdout.write(JSON.stringify({
     run, password, region: { id: region.id, name: region.name }, vendor: vendor.name, branch: branch.label, product: product.name,
     superAdmin: { phone: superAdmin.phone, name: superAdmin.displayName }, merchant: { phone: merchant.phone, name: merchant.displayName },
-    order: { id: order.id, code: order.id.slice(-6).toUpperCase() },
+    orders,
   }));
 } finally { await db.$disconnect(); }

@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { expectAccessible, fixture, openScreen, signIn, signOut, watchConsole } from './support';
+import { chooseRegion, expectAccessible, fixture, openScreen, signIn, signOut, watchConsole } from './support';
 
 // Each journey signs in once and walks its screens through the sidebar (see support.ts for why).
 // The journeys are independent; playwright.config.ts runs them one at a time.
@@ -28,12 +28,16 @@ test('sign-in refuses a wrong password and stays on the form', async ({ page }, 
 });
 
 test('super admin: overview, regions, orders, support chats, finance, sign-out', async ({ page }, testInfo) => {
-  const world = fixture(), console = watchConsole(page), mobile = testInfo.project.name === 'mobile';
+  const world = fixture(), console = watchConsole(page), mobile = testInfo.project.name === 'mobile', order = world.orders[mobile ? 'mobile' : 'desktop'];
   await page.goto(world.baseUrl + '/overview');
   await signIn(page, world.superAdmin.phone, world.password);
 
   await test.step('overview', async () => {
     await expect(page.locator('.topbar h1')).toHaveText('نظرة عامة');
+    await chooseRegion(page, world.region.id);
+    await expect(page.getByRole('heading', { level: 2, name: 'المنطقة دلوقتي' })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 3, name: 'محتاج تدخّل' })).toBeVisible();
+    await expect(page.locator('.metrics')).toContainText('طلبات جديدة النهارده');
     await expect(page.locator('.sidebar-user')).toContainText(world.superAdmin.name);
     await expect(page.getByText('تجريبي • مفيش فلوس حقيقية')).toBeVisible();
     await expect(page.locator('.skeletons')).toHaveCount(0);
@@ -51,7 +55,7 @@ test('super admin: overview, regions, orders, support chats, finance, sign-out',
     await form.getByLabel('اسم مختصر بالإنجليزي').fill(`${world.run}-browser-${mobile ? 'm' : 'd'}`);
     await form.getByLabel('سبب التغيير').fill('اختبار آلي ببيانات مصطنعة');
     await form.getByRole('button', { name: 'إضافة المنطقة' }).click();
-    await expect(page.getByText('المنطقة اتضافت.')).toBeVisible();
+    await expect(page.locator('.portal-success', { hasText: 'المنطقة اتضافت.' })).toBeVisible();
     await expect(page.getByRole('heading', { level: 3, name })).toBeVisible();
     await expectAccessible(page, testInfo, 'regions');
   });
@@ -59,7 +63,7 @@ test('super admin: overview, regions, orders, support chats, finance, sign-out',
   await test.step('orders list and one order in detail', async () => {
     await openScreen(page, 'الطلبات', 'الطلبات');
     await expect(page.getByRole('heading', { level: 2, name: 'كل طلبات مناطقك' })).toBeVisible();
-    const card = page.locator('article.case-card').filter({ has: page.getByRole('heading', { name: `طلب ${world.order.code}` }) });
+    const card = page.locator('article.case-card').filter({ has: page.getByRole('heading', { name: `طلب ${order.code}` }) });
     await expect(card).toBeVisible();
     await expect(card).toContainText('اتأكد');
     await card.getByRole('button', { name: 'عرض المحلات والمنتجات' }).click();
@@ -70,13 +74,21 @@ test('super admin: overview, regions, orders, support chats, finance, sign-out',
   });
 
   await test.step('support chats', async () => {
-    await openScreen(page, 'المحادثات', 'المحادثات');
+    await openScreen(page, 'المحادثات', 'خدمة العملاء');
+    await expect(page.getByRole('heading', { level: 2, name: 'المحادثات' })).toBeVisible();
+    await chooseRegion(page, world.region.id);
     await expect(page.locator('.skeletons')).toHaveCount(0);
     await expectAccessible(page, testInfo, 'support-chats');
   });
 
   await test.step('finance: commissions of live orders', async () => {
     await openScreen(page, 'عمولات الطلبات الحقيقية', 'عمولات الطلبات الحقيقية');
+    await expect(page.getByRole('heading', { level: 2, name: 'عمولات الطلبات الحقيقية' })).toBeVisible();
+    await chooseRegion(page, world.region.id);
+    // A fresh synthetic region has no commission entries: nothing waits for a second confirmation or a reversal.
+    for (const heading of ['دفعات عمولة مستنية تأكيد تاني', 'طلبات إلغاء قيود', 'تقرير الفترة وملف المحاسب', 'كشف حساب مندوب'])
+      await expect(page.getByRole('heading', { level: 2, name: heading })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'اعرض الكشف' })).toBeDisabled();
     await expect(page.locator('.skeletons')).toHaveCount(0);
     await expectAccessible(page, testInfo, 'finance-live');
   });
@@ -86,16 +98,25 @@ test('super admin: overview, regions, orders, support chats, finance, sign-out',
 });
 
 test('merchant: branch orders, add and edit a product, sign-out', async ({ page }, testInfo) => {
-  const world = fixture(), console = watchConsole(page), mobile = testInfo.project.name === 'mobile';
+  const world = fixture(), console = watchConsole(page), mobile = testInfo.project.name === 'mobile', order = world.orders[mobile ? 'mobile' : 'desktop'];
   await page.goto(world.baseUrl + '/merchant');
   await signIn(page, world.merchant.phone, world.password);
 
-  await test.step('branch orders show the seeded order', async () => {
+  await test.step('branch orders: see the new order; accepting is refused while real orders are off', async () => {
     await expect(page.locator('.topbar h1')).toHaveText('بوابة المحلات');
     await expect(page.getByRole('heading', { level: 2, name: 'طلبات فروعك' })).toBeVisible();
-    await expect(page.getByText(world.order.code).first()).toBeVisible();
-    await expect(page.getByText(world.product).first()).toBeVisible();
+    // A shop account sees only shop screens.
+    const nav = page.getByRole('navigation', { name: 'أقسام البوابة' });
+    await expect(nav.getByRole('link', { name: 'المنتجات', exact: true })).toBeVisible();
+    for (const staffOnly of ['المناطق', 'الطلبات', 'عمولات الطلبات الحقيقية', 'المحادثات']) await expect(nav.getByRole('link', { name: staffOnly, exact: true })).toHaveCount(0);
+    const card = page.locator('article.stops-card').filter({ has: page.getByRole('heading', { level: 3, name: `طلب ${order.code}` }) });
+    await expect(card).toContainText(world.product);
+    await expect(card).toContainText('طلب جديد');
     await expectAccessible(page, testInfo, 'merchant-orders');
+    // Real orders are not open in any region by default (live cash-on-delivery settings are off), so the API refuses
+    // the status change and the portal says so plainly instead of pretending the order moved on.
+    await card.getByRole('button', { name: 'قبول الطلب' }).click();
+    await expect(page.getByRole('alert').filter({ hasText: 'الخدمة دي غير مفعّلة حاليًا.' })).toBeVisible();
   });
 
   await test.step('catalog: add a product', async () => {
@@ -111,7 +132,7 @@ test('merchant: branch orders, add and edit a product, sign-out', async ({ page 
     await form.getByLabel('الحجم باللتر').fill('1.2');
     await form.getByLabel('سبب التغيير').fill('اختبار آلي ببيانات مصطنعة');
     await form.getByRole('button', { name: 'حفظ المنتج' }).click();
-    await expect(page.getByText('اتحفظ. المنتج هيظهر للعملاء بعد مراجعة الإدارة.')).toBeVisible();
+    await expect(page.locator('.portal-success', { hasText: 'اتحفظ. المنتج هيظهر للعملاء بعد مراجعة الإدارة.' })).toBeVisible();
     const card = page.locator('article.case-card').filter({ has: page.getByRole('heading', { level: 3, name }) });
     await expect(card).toContainText('مستني مراجعة الإدارة');
     await expectAccessible(page, testInfo, 'catalog');
@@ -120,11 +141,13 @@ test('merchant: branch orders, add and edit a product, sign-out', async ({ page 
   await test.step('catalog: change a price', async () => {
     const card = page.locator('article.case-card').filter({ has: page.getByRole('heading', { level: 3, name: world.product }) });
     await card.getByRole('button', { name: `تعديل ${world.product}` }).click();
-    await card.getByLabel('السعر بالجنيه').fill('27.5');
+    // Both viewports edit the same seeded product, so each sets its own price (an unchanged price is not a change).
+    const [typed, shown] = mobile ? ['28.75', '28.75'] : ['27.5', '27.50'];
+    await card.getByLabel('السعر بالجنيه').fill(typed);
     await card.getByLabel('سبب التغيير').fill('تعديل سعر في اختبار آلي');
     await card.getByRole('button', { name: 'حفظ التغيير' }).click();
-    await expect(page.getByText('المنتج اتحفظ.')).toBeVisible();
-    await expect(card.locator('.case-total').first()).toContainText('27.50');
+    await expect(page.locator('.portal-success', { hasText: 'المنتج اتحفظ.' })).toBeVisible();
+    await expect(card.locator('.case-total').first()).toContainText(shown);
   });
 
   await test.step('sign out', async () => { await signOut(page); });

@@ -5,7 +5,7 @@ import { fixtureFile } from './global-setup';
 
 export type Fixture = {
   baseUrl: string; run: string; password: string; region: { id: string; name: string }; vendor: string; branch: string; product: string;
-  superAdmin: { phone: string; name: string }; merchant: { phone: string; name: string }; order: { id: string; code: string };
+  superAdmin: { phone: string; name: string }; merchant: { phone: string; name: string }; orders: Record<'desktop' | 'mobile', { id: string; code: string }>;
 };
 export const fixture = (): Fixture => JSON.parse(readFileSync(fixtureFile, 'utf8')) as Fixture;
 
@@ -48,4 +48,10 @@ export async function signOut(page: Page) {
   await page.locator('.sidebar-user').getByRole('button', { name: 'تسجيل الخروج' }).click();
   await expect(page.locator('form.login-card').getByRole('heading', { name: 'تسجيل الدخول' })).toBeVisible();
   await expect(page.getByRole('navigation', { name: 'أقسام البوابة' })).toHaveCount(0);
+}
+
+/** A super admin covers every region, so region-scoped screens first ask which one. */
+export async function chooseRegion(page: Page, regionId: string) {
+  await page.getByRole('combobox', { name: 'المنطقة' }).selectOption(regionId);
+  await expect(page.getByRole('heading', { name: 'اختار المنطقة الأول' })).toHaveCount(0);
 }
