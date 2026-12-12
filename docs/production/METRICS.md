@@ -98,3 +98,46 @@ Migration `20261208008000_insight_indexes` adds `AuditLog (action, createdAt, id
 - SUPER_ADMIN sees every allowlisted row, optionally for one region. ADMIN sees only rows about records of the regions they belong to (vendors, branches, products, riders, tariffs, staff accounts, the region, and its orders and shop orders), the same way the overview change log does; `regionId` must be one of theirs (otherwise 404).
 - Each row has `id, action, entityKind, entityId, actorId, actorName, actorRole, reason, createdAt` and nothing else. `detailJson` is never returned. `reason` is returned only for staff and merchant setting actions, where staff typed it; for every other action, including customer cancellations, it is `null` because it is customer text. Phone numbers and other personal fields in `detailJson` are therefore never exposed.
 - Every successful read writes an `AUDIT_LOG_VIEWED` row (actor, filters used, and whether it was an older page). A read limited to one region is attached to that region, so its admins can see it.
+
+## Order funnel (F13.13)
+
+`GET /api/admin/regions/:id/funnel?from=YYYY-MM-DD&to=YYYY-MM-DD` (ADMIN of the region, or SUPER_ADMIN), shown under the metrics on `/overview`. Implementation: `apps/api/src/management/funnel.ts`. Tests: `apps/api/test/funnel.test.mjs`.
+
+- **Unit: customer-days.** Every step counts customers per Cairo day: a customer who opens three shops on one day counts once for `shopViewed` that day, and again the next day if they come back. The same customer is never followed from one step to the next; the steps are five separate daily counts.
+- **Conversion** of a step is its count divided by the count of the step before it, in basis points (10000 = 100%), rounded half up; `null` when the step before it is 0. `overallBps` is `orderDelivered` over `shopViewed`. Because the steps are counted per day, not per person, a conversion can pass 100% (a cart filled yesterday and ordered today, an order placed late and delivered the next day).
+- **Real shop orders only.** App events are counted only in regions where real shop orders are open (`LIVE_COD_REGIONS` with its money rules, and not switched off on `/rollout`); browsing the sandbox is not counted. Placed and delivered use the same rules as the metrics above, limited to shop orders (`Order.kind = 'STORE'`, no ride, no parcel).
+- **Days, range and previous period** follow the rules at the top of this page (Africa/Cairo, at most 92 days, the previous period of the same length).
+
+### How the app steps are recorded
+
+`POST /api/funnel/events` with `{ "step": "SHOP_VIEWED" | "CART_ADDED", "branchId": "…" }` or `{ "step": "CHECKOUT_OPENED" }` (signed-in customers only; 60 a minute per customer, then 429; always 204, counted or not). The region is taken from the shop's branch, or for checkout from the customer's cart; the app never names it. The customer app sends each step at most once per shop and app session, in the background, and never while offline or signed out (`packages/tayarak_api/lib/funnel.dart`).
+
+| Step | When the app sends it |
+|---|---|
+| `SHOP_VIEWED` | A shop's product list loaded |
+| `CART_ADDED` | The first unit of a product of that shop was added to the cart |
+| `CHECKOUT_OPENED` | The real-order checkout screen asked for a delivery price |
+
+Stored: one `FunnelDailyCount` row per region, Cairo day and step, holding only the count. To count a customer once per day, a salted hash of (customer, region, step) is kept in `FunnelSeen` with that day's random salt (`FunnelDaySalt`); both are deleted by the first event of the next day. See PRIVACY.md, "Order funnel".
+
+### Steps
+
+#### shopViewed
+Customers who opened a shop's page in the region, once per customer per day (`FunnelDailyCount`, step `SHOP_VIEWED`).
+Portal text (Arabic): عدد العملاء اللي فتحوا صفحة محل في المنطقة، كل عميل مرة واحدة في اليوم.
+
+#### cartAdded
+Customers who added a product of a shop in the region to their cart, once per customer per day (step `CART_ADDED`).
+Portal text (Arabic): عدد العملاء اللي حطوا منتج في السلة من محل في المنطقة، كل عميل مرة واحدة في اليوم.
+
+#### checkoutOpened
+Customers who opened the order confirmation and asked for a delivery price for a cart of the region, once per customer per day (step `CHECKOUT_OPENED`).
+Portal text (Arabic): عدد العملاء اللي فتحوا شاشة تأكيد الطلب وطلبوا سعر التوصيل، كل عميل مرة واحدة في اليوم.
+
+#### orderPlaced
+Distinct customers with a non-DRAFT real shop order created that Cairo day (`Order.createdAt`). Two orders of one customer on one day count once.
+Portal text (Arabic): عدد العملاء اللي عملوا طلب حقيقي من محل في اليوم ده، من غير المسودات.
+
+#### orderDelivered
+Distinct customers with a real shop order whose `LIVE_ORDER_DELIVERED` audit row falls on that Cairo day (the day of delivery, not of ordering).
+Portal text (Arabic): عدد العملاء اللي طلبهم الحقيقي من محل اتسلم في اليوم ده، محسوب بيوم التسليم.

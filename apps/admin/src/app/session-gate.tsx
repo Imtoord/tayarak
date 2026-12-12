@@ -29,6 +29,7 @@ const screens = [
   { href: '/finance/settlements', label: 'تسويات المندوبين', icon: 'settle', roles: [...staff, 'FINANCE'] },
   { href: '/finance/live', label: 'عمولات الطلبات الحقيقية', icon: 'ledger', roles: [...staff, 'FINANCE'] },
   { href: '/regions', label: 'المناطق', icon: 'dispatch', roles: staff },
+  { href: '/rollout', label: 'تشغيل الخدمات', icon: 'shield', roles: staff },
   { href: '/health', label: 'صحة النظام', icon: 'shield', roles: staff },
   { href: '/accounts', label: 'الحسابات', icon: 'people', roles: staff },
   { href: '/join-requests', label: 'طلبات الانضمام', icon: 'people', roles: [...staff, 'SUPPORT'] },
