@@ -28,6 +28,12 @@
 7. If customer has paid digitally, refund to customer must be managed independently from rider's merchant refund.
 8. A return trip fee/compensation and financial loss allocation require product owner approval, not assumptions by Codex.
 
+## After delivery: returns, Rider fault, refused purchases (owner decisions D4 and D19, 12 December 2026)
+- **Returns** within 48 hours of delivery: after support approves and the shop has the goods back, the shop pays the customer the goods value in cash (`SHOP_CUSTOMER_REFUND`); the customer confirms. The delivery fee and the commission stay as they were.
+- **Rider at fault:** one staff member asks, a second (finance) approves; the delivery fee is charged to the Rider (`RIDER_FAULT_CHARGE`, owed to the platform), the platform pays it back to the customer (`CUSTOMER_FEE_REFUND`, the customer confirms), and the Rider pays the charge separately from commission (`RIDER_CHARGE_PAYMENT`, a second staff member confirms).
+- **Refused order-anything purchase:** support confirms after review; the customer's new orders are paused; a different finance staff member pays the Rider back the receipt amount (`ANYTHING_REFUSAL_REIMBURSEMENT`); the Rider confirms.
+- Every row is append-only, names who recorded it and its evidence, and is never confirmed on anyone's behalf without written evidence. Details: docs/production/LEDGER.md, "Refunds, Rider fault and refused purchases".
+
 ## Why electronic payment is not yet ready
 The courier pays the merchants with their own cash. If the customer pays InstaPay/Vodafone Cash to the **platform**, there is no COD collection to replenish the rider. Before turning on digital payments, design a verified way to reimburse/fund the rider, track merchant principal, prevent double payouts, and comply with local payments requirements. No fake automated integration.
 

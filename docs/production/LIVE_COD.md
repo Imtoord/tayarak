@@ -54,7 +54,7 @@ The region also needs:
   3. The shop marks the goods returned (`…/returned`). The goods are then restocked.
 - **The whole order:** closes when no part is left.
 - **No refund goes to the customer.** Under cash on delivery they paid nothing before delivery.
-- **After delivery:** refunds and returns are not built. They need owner decision 4 on liability and a support procedure.
+- **After delivery:** returns, with the shop refunding the goods principal and the fee kept unless the Rider was at fault (owner decision D4): see "Returns after delivery" below and LEDGER.md, "Refunds, Rider fault and refused purchases".
 
 ## In-app notices
 
@@ -86,7 +86,13 @@ A customer may ask to return some products of one shop part of a delivered real 
 2. **Staff decide** (support or admin of the region, `/recovery`): approve or refuse, with a written note.
 3. **Shop confirms** it has the goods back (`/merchant/returns`) and whether they go back on sale. Only then is stock raised, once; damaged or expired goods are not restocked.
 
-Every step is a row in the append-only `LiveReturnEvent`; the database refuses a skipped step or a changed case (`live_return_case_guard`). **No money row is written.** Who pays the customer back, from whose cash, and whether the delivery fee is returned is owner decision D4; the case shows only the value of the goods asked back. Support tells the customer the outcome.
+Every step is a row in the append-only `LiveReturnEvent`; the database refuses a skipped step or a changed case (`live_return_case_guard`).
+
+**Money (owner decision D4, 12 December 2026).** Returns are within 48 hours of delivery (`LIVE_RETURN_WINDOW_HOURS=48`). The shop refunds the goods principal; the delivery fee is kept unless the Rider was at fault.
+
+4. **Shop refunds the customer:** once the goods are back, the shop hands the customer the case's exact goods value in cash and records it (`POST /api/live/returns/:id/refund`, `SHOP_CUSTOMER_REFUND`). No Rider is involved and no Rider cash moves.
+5. **Customer confirms** (or says it did not arrive) on the app's return screen (`POST /api/live/ledger/:id/receiver-answer`); staff may answer for the customer only with written evidence. Nothing is confirmed automatically. The case shows `refundState`: `AFTER_GOODS_BACK`, `SHOP_TO_REFUND`, `AWAITING_CUSTOMER`, `CONFIRMED` or `DISPUTED`.
+6. **Rider at fault (optional):** support marks the return "Rider at fault" with a reason; a different finance staff member approves; the fee is charged to the Rider and paid back to the customer by the platform, who confirms it in the same screen. Details: LEDGER.md, "Refunds, Rider fault and refused purchases".
 
 ## Commission (`/finance/live`)
 
@@ -106,7 +112,8 @@ Every step is a row in the append-only `LiveReturnEvent`; the database refuses a
 ## Not decided here
 
 - **Unpaid commission (decision 5):** the statement shows it, and nothing blocks the Rider.
-- **Lost goods (decision 4):** handled as a dispute through support.
+- **Lost goods (decision 4):** handled as a dispute through support. If the Rider was at fault, staff can charge the Rider the delivery fee (two people) and pay it back to the customer; goods compensation is not built.
+- **A customer who refuses an order-anything purchase (D19):** after support review, the platform pays the Rider back and the customer's new orders are paused: ANYTHING_ORDERS.md, "Refused purchases".
 - **Customer confirmation timeout:** delivery is final when the Rider records it. The customer can still report a problem.
 
 Tests: `apps/api/test/live-cod.test.mjs`.
