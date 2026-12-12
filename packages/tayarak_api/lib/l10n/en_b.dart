@@ -703,4 +703,13 @@ const enB = <String, String>{
       'Ask about the items, the receipt or where they are',
   'اسأله لو حاجة مش موجودة أو عن العنوان':
       "Ask if something isn't available or about the address",
+  // QA 1.0.0 app fixes.
+  'دفعت للمحلات من جيبك {paid}، وهتحصّل {collect} من العملاء عند التسليم.': 'You paid the shops {paid} from your own pocket; you will collect {collect} from customers on delivery.',
+  'دفعت للمحلات من جيبك {paid}، وبيرجعلك لما تحصّل من العملاء.': 'You paid the shops {paid} from your own pocket; you get it back when you collect from customers.',
+  'الطلب اتلغى، مفيش حاجة تدفعها': 'Order cancelled, nothing to pay',
+  'دفعت عند الاستلام {amount}': 'Paid on delivery {amount}',
+  'أكّدت إنك استلمت طلبك كله.': 'You confirmed you received your whole order.',
+  'محتاجين عنوان نوصّل عليه.': 'We need an address to deliver to.',
+  'ضيف عنوان': 'Add an address',
+  'عنوان جديد': 'New address',
 };

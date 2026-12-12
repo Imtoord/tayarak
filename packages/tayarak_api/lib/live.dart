@@ -267,6 +267,9 @@ class LiveCustomerOrder {
       chatAvailable = v['chatAvailable'] == true,
       riderAssigned = v['riderAssigned'] == true,
       returnsOpen = v['returnsOpen'] == true,
+      receivedConfirmedAt = v['receivedConfirmedAt'] is String
+          ? DateTime.tryParse(v['receivedConfirmedAt'] as String)
+          : null,
       substitutions = v['substitutions'] == null
           ? const []
           : objects(v['substitutions']).map(Substitution.fromJson).toList();
@@ -281,6 +284,10 @@ class LiveCustomerOrder {
 
   /// The owner opened returns after delivery and this order was delivered (LIVE_RETURN_WINDOW_HOURS).
   final bool returnsOpen;
+
+  /// When the customer confirmed they received the whole order (QA 1.0.0 B8). Null from an older service, which
+  /// does not say; the screen then remembers a confirmation made in this visit only.
+  final DateTime? receivedConfirmedAt;
   List<Substitution> get waiting =>
       substitutions.where((s) => s.needsCustomer).toList();
 

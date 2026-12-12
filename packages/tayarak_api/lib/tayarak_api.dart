@@ -409,8 +409,19 @@ class OrderSummary {
       createdAt = DateTime.parse(text(value['createdAt'])),
       cancellation = value['latestCancellation'] == null
           ? null
-          : text(jsonObject(value['latestCancellation'])['status']);
+          : text(jsonObject(value['latestCancellation'])['status']),
+      _canCancel = value['canRequestCancellation'] is bool
+          ? value['canRequestCancellation'] as bool
+          : value['cancellable'] is bool
+          ? value['cancellable'] as bool
+          : null;
   final String id, status;
+  final bool? _canCancel;
+
+  /// Whether a whole-order cancellation request may still be sent. The service's flag when it gives one; otherwise
+  /// never after delivery or cancellation (QA 1.0.0 B9: a delivered order still offered it).
+  bool get cancellable =>
+      _canCancel ?? !const ['DELIVERED', 'CANCELLED'].contains(status);
 
   /// STORE (shops) or PARCEL (a package the customer sent; it opens on its own page).
   final String kind;

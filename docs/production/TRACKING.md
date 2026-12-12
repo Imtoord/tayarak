@@ -24,6 +24,13 @@ The customer follows the Rider carrying their order on the order screen ("تاب
 - **Unchanged:** the 30 s / 25 m throttle and the refusal of mocked positions.
 - **Tests:** a stand-in position source (`PositionSource`, used only in tests; the app uses Android's GPS) checks start refusals, the throttle, mocked positions, GPS switched off, stream failure, and a stop by the Rider not being reported as a loss.
 
+### In the background (QA 1.0.0 B3)
+
+- **While online:** positions come from Geolocator's Android foreground service (`foregroundNotificationConfig`, `setOngoing`), declared with `FOREGROUND_SERVICE` and `FOREGROUND_SERVICE_LOCATION` in the Rider manifest. The Rider sees a notification («طيارك المندوب • بتستقبل عروض») the whole time, and positions keep flowing while the app is in the background as long as Android keeps the app process alive. No background-location permission (`ACCESS_BACKGROUND_LOCATION`) is asked for or needed for this.
+- **Back in front:** if Android stopped sharing meanwhile (the app was closed, the stream ended), the app reads the Rider's state at once and, while they are online on the service, restarts sharing **without** Android's permission prompt (`start(ask: false)`; once per return). If sharing is still running it sends one position at once (`sendNow`, past the 30-second throttle). The same restart runs once after a cold start of a Rider who is still online.
+- **When it cannot restart** (permission withdrawn, GPS off): the notice «الاستقبال شغّال بس موقعك مش بيتبعت…» and «ابعت موقعي» stay, as before.
+- **Not guaranteed:** Android may still kill the app or stop the service (battery savers, some manufacturers' task killers, the Rider swiping the app away, notification permission refused on Android 13+ hides the notification). Nothing restarts sharing while the app stays closed; it resumes when the Rider opens the app again. Not checked on a phone: the QA emulator saw the stop, and the fix is covered by widget tests with a stand-in position source only (`apps/rider/test/qa_1_0_0_test.dart`).
+
 ## Transport: polling, not realtime
 
 - **Interval:** the app polls every `pollAfterSeconds`, which the server sets to 10 s (6 a minute, under the 30-a-minute limit). The app never polls faster than every 10 s or slower than every 60 s. Between two readings the Rider's marker glides to the newest position (straight, over most of the interval; it jumps with the system's reduced-motion setting), and the map keeps its camera: it fits the points once and moves only if the Rider leaves the view.
