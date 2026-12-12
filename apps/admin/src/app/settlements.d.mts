@@ -1,10 +1,10 @@
 import type { Tone } from './recovery.mjs';
 export type Earnings = { deliveryFeePiasters: number; commissionPiasters: number; riderEarningsPiasters: number; goodsPiasters: number };
-export type SettlementEvent = { version: number; kind: string; answersVersion: number | null; amountPiasters: number | null; reason: string | null; note: string | null; byMe: boolean; open: boolean; actions: string[]; occurredAtCairo: string };
-export type Settlement = Earnings & { id: string; riderId: string; riderName: string; vehicleType: string; cycle: string; closeKind: string; version: number; periodStartCairo: string; periodEndCairo: string; closedAtCairo: string; deliveries: number; adjustmentsPiasters: number; paidPiasters: number; balancePiasters: number; waitingPiasters: number; state: string; note: string | null; actions: string[]; events: SettlementEvent[] };
-export type SettlementLine = Earnings & { deliveryId: string; orderId: string; vehicleType: string; commissionBps: number; vendorCount: number; deliveredAtCairo: string };
+export type SettlementEvent = { version: number; kind: string; answersVersion: number | null; amountPiasters: number | null; reason: string | null; note: string | null; byMe: boolean; open: boolean; actions: string[]; occurredAtCairo: string; occurredAt?: string };
+export type Settlement = Earnings & { id: string; riderId: string; riderName: string; vehicleType: string; cycle: string; closeKind: string; version: number; periodStart?: string; periodEnd?: string; periodStartCairo: string; periodEndCairo: string; closedAtCairo: string; deliveries: number; adjustmentsPiasters: number; paidPiasters: number; balancePiasters: number; waitingPiasters: number; state: string; note: string | null; actions: string[]; events: SettlementEvent[] };
+export type SettlementLine = Earnings & { deliveryId: string; orderId: string; vehicleType: string; commissionBps: number; vendorCount: number; deliveredAtCairo: string; deliveredAt?: string };
 export type SettlementDetail = { settlement: Settlement; lines: SettlementLine[]; nextAfter: string | null };
-export type DueRider = Earnings & { riderId: string; riderName: string; vehicleType: string; cycle: string; deliveries: number; periodStartCairo: string; periodEndCairo: string; periodEnded: boolean };
+export type DueRider = Earnings & { riderId: string; riderName: string; vehicleType: string; cycle: string; deliveries: number; periodStart?: string; periodEnd?: string; periodStartCairo: string; periodEndCairo: string; periodEnded: boolean };
 export type DuePage = { items: DueRider[]; truncated: boolean; canClose: boolean };
 export type GoodsBranch = { branchId: string; vendorName: string; branchLabel: string; orders: number; goodsPiasters: number; receivedPiasters: number | null; duePiasters: number | null; reconciliationHold: boolean; returnedPiasters: number; openReturns: number };
 export type Goods = { from: string; to: string; branches: GoodsBranch[] };

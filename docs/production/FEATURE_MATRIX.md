@@ -79,7 +79,7 @@ Column legend: API = backend; DB = schema/migrations; Cust = customer app; Rider
 | F10.9 | Product substitutions | Merged-L (#128) | `claude/f10-substitutions` | Any increase needs the customer; D14 would pre-approve small ones. |
 | F10.10 | Live tracking | Partial | | See F4.7. |
 | F10.11 | Order chat (customer ↔ Rider, customer ↔ shop, Rider ↔ shop), my chats, read receipts, staff inbox, support, report and block | Merged-L | Real orders and the staff inbox need `LIVE_CHAT_ENABLED` and `CHAT_STAFF_INBOX_ENABLED` (D7, D8); pictures and voice on hold | CHAT.md |
-| F10.12 | Arabic and English | Partial | | Apps: both (#134). Portal: Arabic only. |
+| F10.12 | Arabic and English | Merged-L | `claude/p3portal` | Apps: both (#134). Portal: both, chosen in the header and kept in a cookie; Arabic is the default (`apps/admin/src/l10n`). A few dates the API sends only as Arabic text stay Arabic. |
 
 ## F11 — Merchant portal
 
@@ -104,7 +104,7 @@ Column legend: API = backend; DB = schema/migrations; Cust = customer app; Rider
 
 | ID | Feature | Status | Notes |
 |---|---|---|---|
-| F13.1 | Global layout: role-aware navigation, region selector | Partial | Breadcrumbs, global search, language and theme selectors are missing. |
+| F13.1 | Global layout: role-aware navigation, region selector | Partial | Language (العربية/English) and theme (device/light/dark) selectors are in the header (`claude/p3portal`). Breadcrumbs and global search are missing. |
 | F13.2 | Overview metrics | Merged-L (#126) | `/overview` exists, with real data. Charts, period comparison and the metric-definition catalogue are missing. |
 | F13.3 | Live operations: dispatch desk, overdue orders, manual assignment | Merged-L | |
 | F13.4 | Order management with timeline and audit | Merged-L | |

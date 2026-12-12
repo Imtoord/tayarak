@@ -1,5 +1,6 @@
 // Order chat in the portal: the shop's conversations and the staff inbox (docs/production/CHAT.md).
 // Pure helpers, so the rules are tested without a browser.
+import { fill } from '../l10n/text.mjs';
 
 export const kinds = { CUSTOMER_RIDER: 'العميل والمندوب', CUSTOMER_SHOP: 'العميل والمحل', RIDER_SHOP: 'المندوب والمحل', ANYTHING: 'اطلب أي حاجة' };
 export const roleNames = { CUSTOMER: 'العميل', RIDER: 'المندوب', MERCHANT: 'المحل', SUPPORT: 'دعم طيارك', ADMIN: 'دعم طيارك', SUPER_ADMIN: 'دعم طيارك' };
@@ -76,7 +77,7 @@ export function unreadByShopOrder(page) {
 
 /** Who wrote a message, as the reader sees it. */
 export function author(row, reader) {
-  if (row.fromStaff) return reader === 'staff' ? `دعم طيارك (${row.senderRole === 'SUPPORT' ? 'خدمة العملاء' : 'الإدارة'})` : 'دعم طيارك';
+  if (row.fromStaff) return reader === 'staff' ? (row.senderRole === 'SUPPORT' ? 'دعم طيارك (خدمة العملاء)' : 'دعم طيارك (الإدارة)') : 'دعم طيارك';
   if (row.mine) return 'أنت';
   return roleNames[row.senderRole] ?? 'مشارك';
 }
@@ -91,7 +92,7 @@ export function side(row, reader) {
 /** What a conversation's state means, for a badge. */
 export function conversationState(row) {
   if (row.held) return { label: 'موقوفة من الدعم', tone: 'warning' };
-  if (row.openReports > 0) return { label: row.openReports === 1 ? 'عليها بلاغ' : `عليها ${row.openReports} بلاغات`, tone: 'danger' };
+  if (row.openReports > 0) return { label: row.openReports === 1 ? 'عليها بلاغ' : fill('عليها {count} بلاغات', { count: row.openReports }), tone: 'danger' };
   if (row.moderated) return { label: 'موقوفة لمراجعة بلاغ', tone: 'warning' };
   if (row.blocked) return { label: 'طرف وقّف الرسايل', tone: 'neutral' };
   if (row.closed) return { label: 'مقفولة', tone: 'neutral' };

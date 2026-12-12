@@ -1,3 +1,5 @@
+import { fill, keepArabic } from '../l10n/text.mjs';
+
 export class ApiError extends Error {
   constructor(status, message) { super(message); this.status = status; }
 }
@@ -69,11 +71,11 @@ export function phoneNumber(input) {
 }
 export function egp(piasters) {
   if (!Number.isSafeInteger(piasters) || piasters < 0 || piasters > 2147483647) throw new ApiError(502, 'قيمة مالية غير صالحة من الخدمة');
-  return `${Math.floor(piasters / 100)}.${String(piasters % 100).padStart(2, '0')} ج.م`;
+  return fill('{amount} ج.م', { amount: `${Math.floor(piasters / 100)}.${String(piasters % 100).padStart(2, '0')}` });
 }
 export function parseEgpPiasters(input) {
   if (typeof input !== 'string' || input.length > 32) throw new ApiError(400, 'اكتب مبلغ موجب بالجنيه لحد رقمين قروش.');
-  const value = input.trim().replace(/[٠-٩]/g, d => String(d.charCodeAt(0) - 0x660)).replace(/[۰-۹]/g, d => String(d.charCodeAt(0) - 0x6f0)).replace('٫', '.');
+  const value = input.trim().replace(/[٠-٩]/g, d => String(d.charCodeAt(0) - 0x660)).replace(/[۰-۹]/g, d => String(d.charCodeAt(0) - 0x6f0)).replace(keepArabic('٫'), '.');
   if (!/^\d+(?:\.\d{1,2})?$/.test(value)) throw new ApiError(400, 'اكتب مبلغ موجب بالجنيه لحد رقمين قروش.');
   const [whole, fraction = ''] = value.split('.');
   const amount = BigInt(whole) * 100n + BigInt(fraction.padEnd(2, '0'));

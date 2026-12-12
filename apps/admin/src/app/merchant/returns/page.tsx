@@ -1,4 +1,5 @@
 'use client';
+import { useT } from '../../../l10n/provider';
 import { useCallback, useEffect, useState } from 'react';
 import RecoveryStatus from '../../recovery-status';
 import type { RecoveryPage, ReturnCase } from '../../recovery.mjs';
@@ -11,6 +12,7 @@ import type { WebSession } from '../../web-session.mjs';
 
 type View = 'OPEN' | 'CLOSED';
 function Returns({ session, expired }: { session: WebSession; expired: () => void }) {
+  const t = useT();
   const desk = useRecovery(session, expired), { read } = desk;
   const [view, setView] = useState<View>('OPEN'), [page, setPage] = useState<RecoveryPage<ReturnCase> | null>(null);
   const load = useCallback(async (next: View, before?: string | null) => {
@@ -20,13 +22,14 @@ function Returns({ session, expired }: { session: WebSession; expired: () => voi
   }, [session]);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => { read(() => load('OPEN')); }, [load]);
-  return <><PageHead title="البضاعة الراجعة لفروعك" actions={<button disabled={desk.busy} onClick={() => read(() => load(view))}><Icon name="refresh" />تحديث</button>}>سجّل اللي استلمته فعلًا. المندوب والعميل ليهم تأكيد مستقل، ومحدش بيقفل خطوة حد تاني.</PageHead>
-    <Segments<View> label="عرض المرتجعات" value={view} disabled={desk.busy} options={[{ value: 'OPEN', label: 'محتاجة متابعة' }, { value: 'CLOSED', label: 'مقفولة' }]} onChange={next => { setView(next); read(() => load(next)); }} />
+  return <><PageHead title={t('البضاعة الراجعة لفروعك')} actions={<button disabled={desk.busy} onClick={() => read(() => load(view))}><Icon name="refresh" />{t('تحديث')}</button>}>{t('سجّل اللي استلمته فعلًا. المندوب والعميل ليهم تأكيد مستقل، ومحدش بيقفل خطوة حد تاني.')}</PageHead>
+    <Segments<View> label={t('عرض المرتجعات')} value={view} disabled={desk.busy} options={[{ value: 'OPEN', label: t('محتاجة متابعة') }, { value: 'CLOSED', label: t('مقفولة') }]} onChange={next => { setView(next); read(() => load(next)); }} />
     <RecoveryStatus {...desk} />
     {!page && desk.busy && <Skeleton />}
-    {page && !page.items.length && <Empty title={view === 'OPEN' ? 'مفيش مرتجعات مستنية' : 'مفيش مرتجعات مقفولة'}>{view === 'OPEN' ? 'أول ما مندوب يرجع بضاعة أو عميل يبلّغ عن مشكلة هتظهر هنا.' : undefined}</Empty>}
-    <div className="case-grid">{page?.items.map(row => <ReturnCaseCard key={`${row.id}:${row.version}`} row={row} busy={desk.busy} locked={desk.uncertain} onStep={(item, step) => desk.send(`merchant/return-cases/${item.id}/events`, { expectedVersion: item.version, ...step, confirm: true }, 'الخطوة اتسجلت في سجل المرتجع.', () => load(view))} />)}</div>
-    {page?.nextBefore && <button disabled={desk.busy} onClick={() => read(() => load(view, page.nextBefore))}>مرتجعات أقدم</button>}
+    {page && !page.items.length && <Empty title={view === 'OPEN' ? t('مفيش مرتجعات مستنية') : t('مفيش مرتجعات مقفولة')}>{view === 'OPEN' ? t('أول ما مندوب يرجع بضاعة أو عميل يبلّغ عن مشكلة هتظهر هنا.') : undefined}</Empty>}
+    <div className="case-grid">{page?.items.map(row => <ReturnCaseCard key={`${row.id}:${row.version}`} row={row} busy={desk.busy} locked={desk.uncertain} onStep={(item, step) => desk.send(`merchant/return-cases/${item.id}/events`, { expectedVersion: item.version, ...step, confirm: true }, t('الخطوة اتسجلت في سجل المرتجع.'), () => load(view))} />)}</div>
+    {page?.nextBefore && <button disabled={desk.busy} onClick={() => read(() => load(view, page.nextBefore))}>{t('مرتجعات أقدم')}</button>}
     <LiveReturns session={session} expired={expired} audience="MERCHANT" /></>;
 }
-export default function Page() { return <SessionGate title="مرتجعات الفروع" roles={['MERCHANT']}>{(session, expired) => <Returns session={session} expired={expired} />}</SessionGate>; }
+export default function Page() {
+  const t = useT(); return <SessionGate title={t('مرتجعات الفروع')} roles={['MERCHANT']}>{(session, expired) => <Returns session={session} expired={expired} />}</SessionGate>; }

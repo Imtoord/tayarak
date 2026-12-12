@@ -1,4 +1,6 @@
 'use client';
+import { msg } from '../../l10n/text.mjs';
+import { useT } from '../../l10n/provider';
 import { useEffect, useRef, useState } from 'react';
 import * as libre from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
@@ -10,9 +12,10 @@ import { ApiError } from '../web-session.mjs';
 type Live = { riderId: string; name: string; vehicleType: string; lat: number; lng: number; ageSeconds: number; activeOrders: number; frozen: boolean };
 type Answer = { riders: Live[]; hiddenStaleOrNoConsent: number };
 const provider = mapProvider();
-const vehicles: Record<string, string> = { BICYCLE: 'عجلة', MOTORCYCLE: 'موتوسيكل', TUKTUK: 'توك توك', CAR: 'عربية' };
+const vehicles: Record<string, string> = { BICYCLE: msg('عجلة'), MOTORCYCLE: msg('موتوسيكل'), TUKTUK: msg('توك توك'), CAR: msg('عربية') };
 
 export default function RiderMap({ session, expired, regionId }: { session: WebSession; expired: () => void; regionId: string }) {
+  const t = useT();
   const container = useRef<HTMLDivElement>(null), map = useRef<libre.Map | null>(null), markers = useRef<libre.Marker[]>([]);
   const [data, setData] = useState<Answer | null>(null), [error, setError] = useState('');
   useEffect(() => {
@@ -20,7 +23,7 @@ export default function RiderMap({ session, expired, regionId }: { session: WebS
     const load = async () => {
       if (document.visibilityState !== 'visible') return;
       try { const next = await session.request<Answer>(`admin/regions/${encodeURIComponent(regionId)}/riders/map`); if (alive) { setData(next); setError(''); } }
-      catch (e) { if (e instanceof ApiError && e.status === 401) expired(); else if (alive) setError('تعذّر تحديث مواقع المندوبين.'); }
+      catch (e) { if (e instanceof ApiError && e.status === 401) expired(); else if (alive) setError(msg('تعذّر تحديث مواقع المندوبين.')); }
     };
     void load(); const timer = setInterval(() => void load(), 30_000);
     return () => { alive = false; clearInterval(timer); };
@@ -38,18 +41,18 @@ export default function RiderMap({ session, expired, regionId }: { session: WebS
       const bounds = new libre.LngLatBounds();
       for (const r of data.riders) {
         bounds.extend([r.lng, r.lat]);
-        const popup = new libre.Popup({ offset: 20 }).setText(`${r.name} • ${vehicles[r.vehicleType] ?? r.vehicleType} • ${r.activeOrders} طلب • من ${r.ageSeconds} ثانية`);
+        const popup = new libre.Popup({ offset: 20 }).setText(t('{name} • {vehicle} • {count} طلب • من {seconds} ثانية', { name: r.name, vehicle: vehicles[r.vehicleType] ?? r.vehicleType, count: r.activeOrders, seconds: r.ageSeconds }));
         markers.current.push(new libre.Marker({ color: r.activeOrders ? '#e60012' : '#2b2038' }).setLngLat([r.lng, r.lat]).setPopup(popup).addTo(map.current));
       }
       map.current.fitBounds(bounds, { padding: 60, maxZoom: 15, duration: 0 });
-    } catch { setError('تعذّر تشغيل الخريطة. القايمة تحت.'); }
-  }, [data]);
+    } catch { setError(msg('تعذّر تشغيل الخريطة. القايمة تحت.')); }
+  }, [data, t]);
   useEffect(() => () => { markers.current.forEach(m => m.remove()); map.current?.remove(); map.current = null; }, []);
-  return <section className="map-card" aria-labelledby="rider-map-title"><div className="map-heading"><h3 id="rider-map-title">المندوبين المتصلين دلوقتي</h3><span className="notice">بيتحدث كل 30 ثانية</span></div>
-    {error && <p role="alert" className="portal-error">{error}</p>}
-    {data && !data.riders.length && <p className="route-status">مفيش مندوب متصل بموقع حديث في المنطقة.</p>}
+  return <section className="map-card" aria-labelledby="rider-map-title"><div className="map-heading"><h3 id="rider-map-title">{t('المندوبين المتصلين دلوقتي')}</h3><span className="notice">{t('بيتحدث كل 30 ثانية')}</span></div>
+    {error && <p role="alert" className="portal-error">{t(error)}</p>}
+    {data && !data.riders.length && <p className="route-status">{t('مفيش مندوب متصل بموقع حديث في المنطقة.')}</p>}
     {!!data?.riders.length && <div ref={container} className="map-frame" style={{ height: 360 }} />}
-    {!!data?.riders.length && <ul className="line-items">{data.riders.map(r => <li key={r.riderId}><span>{r.name} • {vehicles[r.vehicleType] ?? r.vehicleType}{r.frozen ? ' • متوقف' : ''}</span><span>{r.activeOrders} طلب • من {r.ageSeconds} ثانية</span></li>)}</ul>}
-    {data && data.hiddenStaleOrNoConsent > 0 && <p className="hint">{data.hiddenStaleOrNoConsent} مندوب متصل من غير موقع حديث مش ظاهرين على الخريطة.</p>}
-    <p className="hint">المواقع مقرّبة لحوالي 11 متر، وكل فتح للخريطة بيتسجل.</p></section>;
+    {!!data?.riders.length && <ul className="line-items">{data.riders.map(r => <li key={r.riderId}><span>{r.name} • {t(vehicles[r.vehicleType] ?? r.vehicleType)}{r.frozen ? t(' • متوقف') : ''}</span><span>{t('{count} طلب • من {seconds} ثانية', { count: r.activeOrders, seconds: r.ageSeconds })}</span></li>)}</ul>}
+    {data && data.hiddenStaleOrNoConsent > 0 && <p className="hint">{t('{count} مندوب متصل من غير موقع حديث مش ظاهرين على الخريطة.', { count: data.hiddenStaleOrNoConsent })}</p>}
+    <p className="hint">{t('المواقع مقرّبة لحوالي 11 متر، وكل فتح للخريطة بيتسجل.')}</p></section>;
 }
