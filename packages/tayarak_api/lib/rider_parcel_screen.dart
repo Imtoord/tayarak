@@ -5,6 +5,7 @@ library;
 import 'package:material_ui/material_ui.dart';
 
 import 'chat_screen.dart';
+import 'keep_fresh.dart';
 import 'l10n.dart';
 import 'parcel_screens.dart' show ParcelRoute;
 import 'tayarak_api.dart';
@@ -37,15 +38,19 @@ class _RiderParcelsScreenState extends State<RiderParcelsScreen> {
   /// One key per pending step: a retry after an unknown result is the same request, never a second fee.
   final Map<String, String> _keys = {};
   final Map<String, TextEditingController> codes = {};
+  late final KeepFresh fresh;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) => load());
+    // A parcel cancelled or changed shows without pulling down, also after the app was in the background.
+    fresh = KeepFresh(this, reload, idle: () => !busy);
   }
 
   @override
   void dispose() {
+    fresh.dispose();
     for (final c in codes.values) {
       c.dispose();
     }

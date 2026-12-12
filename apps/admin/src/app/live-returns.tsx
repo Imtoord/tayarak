@@ -1,10 +1,11 @@
 'use client';
 import { useI18n } from '../l10n/provider';
 import { useCallback, useEffect, useState } from 'react';
+import { AskForm, useAsk } from './inline-ask';
 import { usePortalTask } from './portal-task';
 import { Badge, Empty } from './ui';
 import type { WebSession } from './web-session.mjs';
-import { liveReturnReason, liveReturnRefundState, liveReturnState, returnForm, returnFormProblem, riderFaultState, type LiveReturn, type ReturnFormKind } from './live-return-rules.mjs';
+import { liveReturnReason, liveReturnRefundState, liveReturnState, receiveQuestion, returnForm, returnFormProblem, riderFaultState, type LiveReturn, type ReturnFormKind } from './live-return-rules.mjs';
 
 /**
  * Returns after delivery on real orders (docs/production/LIVE_COD.md). Staff approve or refuse with a note; the shop
@@ -18,12 +19,14 @@ export default function LiveReturns({ session, expired, audience, regionId }: { 
   const [rows, setRows] = useState<LiveReturn[] | null>(null);
   // B12: one open in-page form at a time (it replaced the browser's prompt()).
   const [form, setForm] = useState<{ id: string; kind: ReturnFormKind; value: string; problem: string | null } | null>(null);
+  // 1.0.0 re-test: "goods received" is asked on the page too (it replaced the browser's confirm()).
+  const asking = useAsk();
   const path = audience === 'STAFF' ? `live/regions/${encodeURIComponent(regionId ?? '')}/returns` : 'live/merchant/returns';
   const load = useCallback(async () => setRows(await session.request<LiveReturn[]>(path)), [session, path]);
   useEffect(() => { void run(load); }, [run, load]);
   const post = (row: LiveReturn, step: string, body: object) => run(async () => { await session.request(`live/returns/${encodeURIComponent(row.id)}/${step}`, { method: 'POST', key: crypto.randomUUID(), body: { expectedVersion: row.version, ...body } }); await load(); });
   const send = (path: string, body: object) => run(async () => { await session.request(path, { method: 'POST', key: crypto.randomUUID(), body }); await load(); });
-  const open = (row: LiveReturn, kind: ReturnFormKind) => setForm({ id: row.id, kind, value: '', problem: null });
+  const open = (row: LiveReturn, kind: ReturnFormKind) => { asking.close(); setForm({ id: row.id, kind, value: '', problem: null }); };
   const submit = (row: LiveReturn) => {
     if (!form || form.id !== row.id) return;
     const problem = returnFormProblem(form.kind, form.value), value = form.value.trim();
@@ -48,7 +51,9 @@ export default function LiveReturns({ session, expired, audience, regionId }: { 
     </form>;
   };
   const receive = (row: LiveReturn, restock: boolean) => {
-    if (window.confirm(restock ? t('البضاعة رجعت سليمة وهترجع للبيع؟ المخزون هيزيد بالكمية دي مرة واحدة.') : t('البضاعة رجعت بس مش هترجع للبيع (تالفة أو منتهية)؟'))) void post(row, 'received', { restock });
+    const ask = receiveQuestion(restock);
+    setForm(null);
+    asking.open({ id: row.id, label: t(ask.question), submit: t(ask.submit), danger: !restock, send: () => void post(row, 'received', { restock }) });
   };
   return <section className="stops-card" aria-labelledby="live-returns-title"><h2 id="live-returns-title">{t('مرتجعات الطلبات الحقيقية')}</h2>
     {error && <p role="alert" className="portal-error">{t(error)}</p>}
@@ -70,6 +75,7 @@ export default function LiveReturns({ session, expired, audience, regionId }: { 
         {audience === 'MERCHANT' && row.state === 'APPROVED' && <><button className="primary" disabled={busy} onClick={() => receive(row, true)}>{t('استلمت البضاعة • ترجع للبيع')}</button><button disabled={busy} onClick={() => receive(row, false)}>{t('استلمت • مش هترجع للبيع')}</button></>}
       </div>
       {formOf(row)}
+      <AskForm asking={asking} id={row.id} busy={busy} />
     </article>)}
   </section>;
 }

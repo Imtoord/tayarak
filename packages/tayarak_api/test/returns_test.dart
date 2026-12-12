@@ -263,6 +263,47 @@ void main() {
     api.close();
   });
 
+  testWidgets(
+    'QA 1.0.0 re-test: the returns list reads again on resume and every 15 s',
+    (tester) async {
+      var reads = 0;
+      var state = 'WITH_RIDER';
+      final api = await signedIn('RIDER', (request) async {
+        reads++;
+        return reply(
+          page([
+            state == 'WITH_RIDER'
+                ? row()
+                : row(state: state, actions: const [], version: 2),
+          ]),
+        );
+      });
+      await show(tester, ReturnsScreen(api: api));
+      expect(reads, 1);
+      state = 'DISPUTED';
+      for (final step in [
+        AppLifecycleState.inactive,
+        AppLifecycleState.hidden,
+        AppLifecycleState.paused,
+        AppLifecycleState.hidden,
+        AppLifecycleState.inactive,
+        AppLifecycleState.resumed,
+      ]) {
+        tester.binding.handleAppLifecycleStateChanged(step);
+      }
+      await tester.pumpAndSettle();
+      expect(reads, 2);
+      expect(find.text('نزاع عند الإدارة'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 15));
+      await tester.pumpAndSettle();
+      expect(reads, 3);
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(seconds: 30));
+      expect(reads, 3, reason: 'no reads after the screen closed');
+      api.close();
+    },
+  );
+
   testWidgets('ending the session removes private return rows', (tester) async {
     final api = await signedIn('RIDER', (_) async => reply(page([row()])));
     await show(tester, ReturnsScreen(api: api));

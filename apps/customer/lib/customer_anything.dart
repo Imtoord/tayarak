@@ -1491,12 +1491,19 @@ class _AnythingOrdersScreenState extends State<AnythingOrdersScreen>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) => load());
+    keepFresh(quiet);
   }
 
   Future<void> load() => work(() async {
     final value = await widget.api.anythingOrders();
     if (mounted) setState(() => rows = value);
   });
+  Future<void> quiet() async {
+    try {
+      final value = await widget.api.anythingOrders();
+      if (mounted) setState(() => rows = value);
+    } on ApiException catch (_) {}
+  }
 
   Future<void> open(String id) async {
     await Navigator.push<void>(

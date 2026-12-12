@@ -62,4 +62,12 @@ Staging at 0a3ea7a, Android emulator and portal over CDP, synthetic accounts (ev
 
 B3, B5 and B10 of that run are app-side and are tracked with the app fixes.
 
+Re-test leftovers, fixed on `claude/p6final` (details in [QA_1.0.0_APPS.md](QA_1.0.0_APPS.md)):
+
+| ID | Severity | What happened | Fix | Status |
+|---|---|---|---|---|
+| 1.0-R1 | Low | Customer home forgot the chosen area after a force-stop (the shops page kept it). | Home restores it after the session is restored, through the same `SavedArea` | Fixed (widget test) |
+| 1.0-R2 | Low | «رجّع منتجات» did not refresh on resume. | `KeepFresh` on the return screens, parcel detail, Rider parcels and the customer's order-anything list | Fixed (widget tests) |
+| 1.0-R3 | Low | «استلمت البضاعة» used `window.confirm()`; money disputes and evidence used `window.prompt()`. | In-page labelled question with 48 px buttons (`inline-ask.tsx`) | Fixed (unit test); non-money prompts listed in QA_1.0.0_APPS.md |
+
 Open defects: none known in the merged code. Items that need the owner or infrastructure are in [../production/OWNER_DECISIONS.md](../production/OWNER_DECISIONS.md) and [../CURRENT_STATE.md](../CURRENT_STATE.md).

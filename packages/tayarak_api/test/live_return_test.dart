@@ -206,4 +206,85 @@ void main() {
       api.close();
     },
   );
+
+  testWidgets(
+    'QA 1.0.0 re-test: the return screen reads again on resume and every 15 s',
+    (tester) async {
+      tester.view.physicalSize = const Size(400, 1600);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      var state = 'REQUESTED';
+      var reads = 0;
+      final api = TayarakApi(
+        base: Uri.parse('https://synthetic.example/api/'),
+        transport: MockClient((request) async {
+          if (request.url.path.endsWith('login')) {
+            return json({
+              'accessToken': 'A' * 43,
+              'expiresAt': DateTime.now()
+                  .add(const Duration(hours: 1))
+                  .toIso8601String(),
+            });
+          }
+          if (request.url.path.endsWith('auth/me')) {
+            return json({'id': 'me', 'role': 'CUSTOMER', 'displayName': 'x'});
+          }
+          reads++;
+          return json({
+            'orderId': 'o1',
+            'windowHours': 48,
+            'shops': [],
+            'cases': [
+              {
+                'id': 'c1',
+                'shop': 'محل v1 • فرع',
+                'state': state,
+                'goodsPiasters': 1500,
+              },
+            ],
+          });
+        }),
+      );
+      await api.login('+10000000000', 'synthetic', requiredRole: 'CUSTOMER');
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: tayarakTheme(),
+          home: LiveReturnScreen(api: api, orderId: 'o1'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(reads, 1);
+      expect(
+        find.text('مستني قرار خدمة العملاء • ${egp(1500)}'),
+        findsOneWidget,
+      );
+      // Support approved it while the app was in the background.
+      state = 'APPROVED';
+      for (final step in [
+        AppLifecycleState.inactive,
+        AppLifecycleState.hidden,
+        AppLifecycleState.paused,
+        AppLifecycleState.hidden,
+        AppLifecycleState.inactive,
+        AppLifecycleState.resumed,
+      ]) {
+        tester.binding.handleAppLifecycleStateChanged(step);
+      }
+      await tester.pumpAndSettle();
+      expect(reads, 2);
+      expect(
+        find.text('اتوافق عليه • رجّع البضاعة للمحل • ${egp(1500)}'),
+        findsOneWidget,
+        reason: 'the new state shows without pulling down',
+      );
+      await tester.pump(const Duration(seconds: 15));
+      await tester.pumpAndSettle();
+      expect(reads, 3);
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(seconds: 30));
+      expect(reads, 3, reason: 'no reads after the screen closed');
+      api.close();
+    },
+  );
 }

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import 'keep_fresh.dart';
 import 'l10n.dart';
 import 'tayarak_api.dart';
 import 'ui.dart';
@@ -116,6 +117,10 @@ class _ReturnsScreenState extends State<ReturnsScreen> with StepWork {
   List<ReturnCase>? rows;
   String? before;
   late final bool rider = widget.api.identity?.role == 'RIDER';
+
+  /// Older pages were added below: a quiet read of the first page would drop them, so it waits for a pull.
+  bool older = false;
+  late final KeepFresh fresh;
   @override
   void clearPrivate() {
     rows = null;
@@ -126,6 +131,18 @@ class _ReturnsScreenState extends State<ReturnsScreen> with StepWork {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) => load());
+    // A decision on a return shows without pulling down, also after the app was in the background (QA 1.0.0 re-test).
+    fresh = KeepFresh(
+      this,
+      read,
+      idle: () => !busy && pending == null && current && !older,
+    );
+  }
+
+  @override
+  void dispose() {
+    fresh.dispose();
+    super.dispose();
   }
 
   Future<void> read({bool older = false}) async {
@@ -137,6 +154,7 @@ class _ReturnsScreenState extends State<ReturnsScreen> with StepWork {
     setState(() {
       rows = older ? [...?rows, ...page.items] : page.items;
       before = page.before;
+      this.older = older;
     });
   }
 
