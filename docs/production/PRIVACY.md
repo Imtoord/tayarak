@@ -17,6 +17,8 @@
 | Phone and setup codes (hashed) | everyone | `IdentityChallenge` | `RETENTION_CHALLENGES_DAYS`; phone-only requests already go after 7 days |
 | Requests to join (name, phone, shop or vehicle, note) | people who ask to become a shop or a Rider | `JoinRequest` | `RETENTION_JOIN_REQUESTS_DAYS` after the request is closed (accepted or declined) |
 | Pictures of rejected or removed product images | shops | `ProductImage.bytes` | Deleted at the decision: the database refuses picture bytes on a rejected or removed image (`ProductImage_content`); the record (who uploaded, who decided, why) stays. With `MEDIA_STORAGE=r2`, the media worker deletes the bucket copies within a round (about 30 seconds) |
+| "Order anything" receipt photos | Riders photograph the shop's receipt; seen by the customer, the Rider and staff of the region (`private, no-store`) | `AnythingReceiptImage.bytes`, PostgreSQL only, never the public bucket | The picture is cleared `RETENTION_ANYTHING_RECEIPTS_DAYS` after the request was delivered or cancelled (owner decision D7/D19: 90 days). Disputed requests keep it. The row (who took it, when, size, SHA-256), the receipt amount, the cash ledger, the history and the audit log stay; the apps and the portal then say «صورة الفاتورة اتمسحت بعد انتهاء مدة حفظها» and the photo address answers 410 |
+| Parcel photos (pickup, handover, return, the sender's problem photos) | Riders and senders; seen by the sender, the Rider carrying the parcel and staff of the region | `ParcelPhoto.bytes`, PostgreSQL only, never the public bucket | The picture is cleared `RETENTION_PARCEL_PHOTOS_DAYS` after the parcel was delivered or cancelled (returned), never inside the 72-hour report window and never while a support request on the parcel is open. The row, the order and the ledger stay; the apps say the photo was deleted |
 | Rider photo (face) | Riders, taken by staff at onboarding or by the Rider in the app (waits for staff review; prepared on the phone without camera details or GPS) | `RiderPhoto.bytes`, PostgreSQL only, never the public bucket | Seen only by staff of the Rider's region, the Rider, and a customer while the Rider carries their order (`private, no-store`). Deleted when it is replaced, refused or removed; the record (who, when, why) stays. Deleted with the Rider profile. No time-based period yet (owner decision D7) |
 | Sessions | everyone | `AuthSession` | Deleted as they end (F5d) |
 | Request limits (hashed keys) | everyone | `AttemptCounter` | Minutes (F5c) |
@@ -29,7 +31,7 @@
 ## The daily purge
 
 - **Where it runs:** the `retention` service in `deploy/compose.prod.yml` runs `apps/api/scripts/retention.mjs` once a day.
-- **As whom:** the `tayarak_retention` login. `deploy/db/grants.sql` lets it delete only from the purge tables and clear only the Rider position columns. It cannot touch orders, the ledger or the audit log.
+- **As whom:** the `tayarak_retention` login. `deploy/db/grants.sql` lets it delete only from the purge tables, clear only the Rider position columns, and clear only the picture (`bytes`, with `bytesDeletedAt`) of receipt and parcel photos. It cannot read those pictures, remove their rows, or touch orders, requests, the ledger or the audit log. Database triggers refuse any other change to a private photo, from any login.
 - **What it prints:** counts only.
 - **Missing periods:** a period that is not set deletes nothing, and the run says so.
 - **Before using it:** run it once with `--dry-run`.

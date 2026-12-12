@@ -4,8 +4,10 @@ import 'package:latlong2/latlong.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tayarak_api/chat_screen.dart';
 import 'package:tayarak_api/l10n.dart';
+import 'package:tayarak_api/reviews_screen.dart';
 import 'package:tayarak_api/support_screen.dart';
 import 'package:tayarak_api/tayarak_api.dart';
+import 'package:tayarak_api/tracking_screen.dart';
 import 'package:tayarak_api/ui.dart';
 
 import 'connected_customer.dart' show ApiWork, sessionLost;
@@ -1150,7 +1152,17 @@ class _AnythingOrderScreenState extends State<AnythingOrderScreen>
             egp(o.toPayPiasters ?? o.maxToPayPiasters),
             strong: true,
           ),
-          if (o.hasReceiptImage)
+          if (o.hasReceiptImage && o.receiptImageDeletedAt != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Text(
+                tr(
+                  'صورة الفاتورة اتمسحت بعد انتهاء مدة حفظها. المبلغ متسجل زي ما هو.',
+                ),
+                style: const TextStyle(color: tayarakMuted),
+              ),
+            )
+          else if (o.hasReceiptImage)
             Padding(
               padding: const EdgeInsets.only(top: 8),
               child: OutlinedButton.icon(
@@ -1218,6 +1230,22 @@ class _AnythingOrderScreenState extends State<AnythingOrderScreen>
                       ),
                     ),
                   ),
+                  if (const ['ACCEPTED', 'PURCHASED'].contains(o.status))
+                    LinkTile(
+                      icon: Icons.delivery_dining,
+                      title: tr('تابع المندوب'),
+                      subtitle: tr('شوف مكان المندوب وإمتى هيوصل'),
+                      onTap: () => Navigator.push(
+                        context,
+                        MaterialPageRoute<void>(
+                          builder: (_) => OrderTrackingScreen(
+                            api: widget.api,
+                            orderId: o.id,
+                            anything: true,
+                          ),
+                        ),
+                      ),
+                    ),
                   if (o.canAnswerBudget)
                     Notice(
                       tr('المندوب محتاج يصرف لحد {amount} بدل {max}.', {
@@ -1316,6 +1344,22 @@ class _AnythingOrderScreenState extends State<AnythingOrderScreen>
                       child: Text(tr('في مشكلة')),
                     ),
                   ],
+                  if (const ['DELIVERED', 'DISPUTED'].contains(o.status))
+                    LinkTile(
+                      icon: Icons.star_rate_rounded,
+                      title: tr('قيّم المندوب'),
+                      subtitle: tr('قولنا رأيك في المندوب اللي جابلك طلبك'),
+                      onTap: () => Navigator.push(
+                        context,
+                        MaterialPageRoute<void>(
+                          builder: (_) => ReviewOrderScreen(
+                            api: widget.api,
+                            orderId: o.id,
+                            anything: true,
+                          ),
+                        ),
+                      ),
+                    ),
                   if (o.canCancel || o.needsSupportToCancel) ...[
                     const SizedBox(height: 16),
                     TextButton.icon(

@@ -8,6 +8,9 @@ const enB = <String, String>{
   'الخانة دي مطلوبة': 'This field is required',
   'رقم الموبايل': 'Mobile number',
   'كلمة المرور': 'Password',
+  'كلمة المرور 8 حروف على الأقل': 'The password must be at least 8 characters',
+  '8 حروف أو أكتر، وبلاش أرقام ورا بعض زي 12345678.':
+      '8 characters or more, and no runs like 12345678.',
   '15 حرف أو أكتر. جملة من كام كلمة أسهل في الحفظ.':
       '15 characters or more. A phrase of a few words is easier to remember.',
   'إظهار كلمة المرور': 'Show password',
@@ -601,6 +604,7 @@ const enB = <String, String>{
   'الوصول المتوقع حوالي {time} (تقدير من خطة المشوار، مش وعد)':
       'Expected around {time} (an estimate from the trip plan, not a promise)',
   'تابع المندوب': 'Track the Rider',
+  'قيّم المندوب': 'Rate the Rider',
   'شوف مكان المندوب وإمتى هيوصل':
       'See where the Rider is and when they will arrive',
   'طلب الإلغاء اتبعت للدعم. الطلب مكمّل لحد ما الدعم يرد عليك، ومفيش فلوس اتحركت.': 'Your cancellation request went to support. The order goes on until support answers you, and no money moved.',

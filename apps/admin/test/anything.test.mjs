@@ -15,6 +15,8 @@ describe('Order anything for staff', () => {
     const r = parseAnything(row({ rider: { id: 'r1', name: 'أحمد' }, events: [{ kind: 'CONFIRMED', actorRole: 'CUSTOMER', createdAt: 'x' }] }));
     assert.equal(r.storePinned, true); assert.equal(r.rider.name, 'أحمد'); assert.equal(r.items[1].unavailable, true); assert.equal(r.items[2].qty, 1);
     assert.equal(r.events[0].kind, 'CONFIRMED');
+    assert.equal(r.receiptImageDeletedAt, null);
+    assert.equal(parseAnything(row({ status: 'DELIVERED', hasReceiptImage: true, receiptImageDeletedAt: '2026-12-01T03:00:00.000Z' })).receiptImageDeletedAt, '2026-12-01T03:00:00.000Z', 'the photo was deleted after its keeping period');
     for (const broken of [null, row({ feePiasters: 1.5 }), row({ items: [] }), row({ version: 'x' }), row({ maxGoodsPiasters: -1 })]) assert.throws(() => parseAnything(broken), /استجابة غير صالحة/);
     assert.throws(() => parseAnythingList({}), /استجابة غير صالحة/);
     assert.equal(parseAnythingList([row(), row({ id: 'other' })]).length, 2);

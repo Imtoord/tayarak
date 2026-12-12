@@ -95,6 +95,22 @@ test('the app login can do only what grants.sql allows, on every table', { skip:
     const ownerProblems = await databasePrivilegeProblems(owner);
     assert.ok(ownerProblems.some(p => /owns \d+ table/.test(p)) && ownerProblems.some(p => /create objects/.test(p)), ownerProblems.join('; '));
     assert.ok((await databasePrivilegeProblems(admin)).some(p => /superuser/.test(p)));
+
+    // The retention login runs every purge (scripts/retention.mjs) with only its grants, and may not change a private
+    // photo other than by clearing its picture, nor remove one.
+    const periods = { RETENTION_RIDER_LOCATION_HOURS: '24', RETENTION_CHAT_DAYS: '90', RETENTION_SUPPORT_DAYS: '365', RETENTION_RECEIPTS_DAYS: '30', RETENTION_CHALLENGES_DAYS: '30', RETENTION_JOIN_REQUESTS_DAYS: '365', RETENTION_ANYTHING_RECEIPTS_DAYS: '90', RETENTION_PARCEL_PHOTOS_DAYS: '90' };
+    const purge = spawnSync(process.execPath, [`${api}/scripts/retention.mjs`], { cwd: api, env: { ...process.env, ...periods, DATABASE_URL: asRole(target.href, 'tayarak_retention') }, encoding: 'utf8', windowsHide: true });
+    assert.equal(purge.status, 0, `${purge.stdout}${purge.stderr}`);
+    assert.equal((purge.stdout.match(/: 0 rows/g) ?? []).length, Object.keys(periods).length, purge.stdout);
+    const retention = new PrismaClient({ datasources: { db: { url: asRole(target.href, 'tayarak_retention') } } });
+    try {
+      for (const t of ['AnythingReceiptImage', 'ParcelPhoto']) {
+        await denied(retention.$executeRawUnsafe(`UPDATE "${t}" SET sha256 = sha256 WHERE false`), `retention UPDATE ${t}.sha256`);
+        await denied(retention.$executeRawUnsafe(`DELETE FROM "${t}" WHERE false`), `retention DELETE ${t}`);
+      }
+      await denied(retention.$executeRawUnsafe('UPDATE "AnythingOrder" SET "receiptPiasters" = NULL WHERE false'), 'retention UPDATE AnythingOrder');
+      await denied(retention.$queryRawUnsafe('SELECT bytes FROM "ParcelPhoto" LIMIT 1'), 'retention cannot read a picture');
+    } finally { await retention.$disconnect(); }
   } finally {
     await app?.$disconnect(); await owner?.$disconnect();
     await admin.$executeRawUnsafe(`DROP DATABASE IF EXISTS "${name}" WITH (FORCE)`);

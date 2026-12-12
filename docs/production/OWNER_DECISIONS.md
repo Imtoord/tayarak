@@ -38,6 +38,15 @@ Engineers must not fill these in. D1–D10 come from PRODUCTION_ROADMAP.md, and 
 | D1 (staging only) | One AWS EC2 t3.small in eu-north-1 (Stockholm) for staging, paid from the account's credits, with a $25 monthly budget alert. Production hosting is still open. | 9 December 2026 | The owner chose the size; DEPLOYMENT_PLAN.md |
 | D6 (IDs only) | `com.tayarak.customer` and `com.tayarak.rider`. The upload key holder and the Play account type are still open. | 9 December 2026 | The owner registered these IDs in the Firebase project `tayarak-19ed6` |
 | D9 | Push through FCM now, Android only. iOS waits for a Mac and an Apple Developer account. | 9 December 2026 | The owner created the Firebase project and asked for push to be connected (PUSH.md) |
+| D2 | Self-hosted OSRM (`ROUTES_PROVIDER=osrm`). Motorcycle uses the car graph only after the real-trip check; tuk-tuk stays off for the pilot. | 12 December 2026 | The owner accepted engineering's recommended answers ("نفذ") |
+| D4 | Accounting week from Saturday (`LIVE_COD_WEEK_START=SATURDAY`); commission falls due 3 days after the weekly statement (`LIVE_COD_COMMISSION_DUE_DAYS=3`); returns within 48 hours of delivery (`LIVE_RETURN_WINDOW_HOURS=48`), the shop refunds the goods principal and the delivery fee is kept unless the Rider was at fault. Fee and commission amounts stay with the accountant. | 12 December 2026 | The owner accepted engineering's recommended answers ("نفذ") |
+| D7 | Rider position 30 days (`RETENTION_RIDER_LOCATION_HOURS=720`), chat 90 days, support one year, idempotency receipts and receipt photos 90 days, codes 30 days, closed join requests one year. Chat (`LIVE_CHAT_ENABLED`), the staff chat inbox and the support desk may be turned on. Counsel still confirms the texts, including "support may review chats". | 12 December 2026 | The owner accepted engineering's recommended answers ("نفذ") |
+| D10 | Customers: 8–128 characters, with the easy-password checks (SEC-22). Staff, shops and Riders keep 15. | 12 December 2026 | The owner accepted engineering's recommended answers ("نفذ") |
+| D11 | A shop or Rider may be rated up to 7 days after delivery (`REVIEW_WINDOW_DAYS=7`). | 12 December 2026 | The owner accepted engineering's recommended answers ("نفذ") |
+| D12, D13, D15 | No discounts, no referral rewards and no scheduled orders in the pilot: the built features stay off. | 12 December 2026 | The owner accepted engineering's recommended answers ("نفذ") |
+| D14 | Every price increase asks the customer (as built). | 12 December 2026 | The owner accepted engineering's recommended answers ("نفذ") |
+| D19 | Spending limit 1,000 EGP per request (`ANYTHING_MAX_GOODS_PIASTERS=100000`); the shop must be pinned (`ANYTHING_UNPINNED_ROUTE_METERS` unset); goods a customer refuses after purchase are paid back to the Rider by the platform after support review, and the customer's account is paused; receipt photos kept 90 days; the built forbidden-word list plus pharmacy goods. Regions open with `ANYTHING_ORDERS_REGIONS`. | 12 December 2026 | The owner accepted engineering's recommended answers ("نفذ") |
+| Variants | Sizes and add-ons: each size and each add-on has its own price, chosen per shop. | 12 December 2026 | The owner accepted engineering's recommended answers ("نفذ") |
 
 ## How to record a decision
 
@@ -47,7 +56,7 @@ Engineers must not fill these in. D1–D10 come from PRODUCTION_ROADMAP.md, and 
 
 ## Recommended answers (engineering, 2026-12-08)
 
-These are recommendations only. Nothing here is decided until the owner writes it in the table above.
+These were recommendations. On 12 December 2026 the owner accepted them for D2, D4, D7, D10–D15, D19 and variants (see "Made"); D1 (production), D3, D5, D6 (upload key), D8, D16, D17 (region) and D18 are still open.
 
 | # | Recommendation |
 |---|---|

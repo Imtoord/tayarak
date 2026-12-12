@@ -144,12 +144,15 @@ describe('Retention purge (F8)', () => {
   after(() => db.$disconnect());
   const run = env => promisify(execFile)(process.execPath, ['scripts/retention.mjs', ...(env.DRY ? ['--dry-run'] : [])], { env: { ...process.env, DATABASE_URL: process.env.TEST_DATABASE_URL, ...env }, windowsHide: true });
   it('deletes nothing for an unset period, says so, and only counts in its output', async () => {
-    const env = Object.fromEntries(['RETENTION_RIDER_LOCATION_HOURS', 'RETENTION_CHAT_DAYS', 'RETENTION_SUPPORT_DAYS', 'RETENTION_RECEIPTS_DAYS', 'RETENTION_CHALLENGES_DAYS', 'RETENTION_JOIN_REQUESTS_DAYS'].map(k => [k, '']));
+    const env = Object.fromEntries(['RETENTION_RIDER_LOCATION_HOURS', 'RETENTION_CHAT_DAYS', 'RETENTION_SUPPORT_DAYS', 'RETENTION_RECEIPTS_DAYS', 'RETENTION_CHALLENGES_DAYS', 'RETENTION_JOIN_REQUESTS_DAYS', 'RETENTION_ANYTHING_RECEIPTS_DAYS', 'RETENTION_PARCEL_PHOTOS_DAYS'].map(k => [k, '']));
     const { stdout } = await run(env);
-    assert.equal(stdout.match(/not set, nothing deleted/g).length, 6);
+    assert.equal(stdout.match(/not set, nothing deleted/g).length, 8);
+    for (const name of ['RETENTION_ANYTHING_RECEIPTS_DAYS', 'RETENTION_PARCEL_PHOTOS_DAYS']) assert.match(stdout, new RegExp(`${name}: not set, nothing deleted`));
   });
   it('refuses a malformed period, and clears old challenges when asked', async () => {
     await assert.rejects(run({ RETENTION_CHAT_DAYS: 'forever' }), e => /RETENTION_CHAT_DAYS must be/.test(e.stderr));
+    for (const bad of ['0', '90.5', '3651']) await assert.rejects(run({ RETENTION_ANYTHING_RECEIPTS_DAYS: bad }), e => /RETENTION_ANYTHING_RECEIPTS_DAYS must be a whole number from 1 to 3650/.test(e.stderr), bad);
+    await assert.rejects(run({ RETENTION_PARCEL_PHOTOS_DAYS: 'ninety' }), e => /RETENTION_PARCEL_PHOTOS_DAYS must be/.test(e.stderr));
     const old = await db.identityChallenge.create({ data: { purpose: 'SIGN_UP', phone: '+201000000009', codeHash: 'a'.repeat(64), expiresAt: new Date(Date.now() - 39 * 86_400_000), createdAt: new Date(Date.now() - 40 * 86_400_000) } });
     const dry = await run({ RETENTION_CHALLENGES_DAYS: '30', DRY: '1' });
     assert.match(dry.stdout, /dry run/); assert.ok(await db.identityChallenge.findUnique({ where: { id: old.id } }));

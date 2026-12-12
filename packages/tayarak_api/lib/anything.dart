@@ -98,6 +98,7 @@ class AnythingOrder {
       requestedNote = v['requestedNote'] as String?,
       receiptPiasters = _maybeMoney(v['receiptPiasters']),
       hasReceiptImage = v['hasReceiptImage'] == true,
+      receiptImageDeletedAt = _maybeAt(v['receiptImageDeletedAt']),
       quoteExpiresAt = _maybeAt(v['quoteExpiresAt']),
       createdAt = _maybeAt(v['createdAt']),
       cancelReason = v['cancelReason'] as String?,
@@ -126,6 +127,9 @@ class AnythingOrder {
   final int? distanceMeters;
   final bool hasReceiptImage;
   final DateTime? quoteExpiresAt, createdAt;
+
+  /// When the receipt photo was deleted because its keeping period ended. The amount stays.
+  final DateTime? receiptImageDeletedAt;
 
   /// Customer actions the service allows now.
   final bool canCancel, needsSupportToCancel, canAnswerBudget;
@@ -245,6 +249,14 @@ extension AnythingCalls on TayarakApi {
       );
 
   /// The customer's cancel. After the purchase it opens a support request instead (`needsSupport`).
+  /// The Rider's position while they hold the request, with the same rules as an order (TRACK-01). Customer only.
+  Future<Json> anythingTracking(String id) async => jsonObject(
+    await _request(
+      'GET',
+      'anything/orders/${Uri.encodeComponent(id)}/tracking',
+    ),
+  );
+
   Future<bool> anythingCancel(String id, String reason, String key) async {
     final v = jsonObject(
       await _request(

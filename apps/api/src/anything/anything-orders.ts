@@ -1,4 +1,4 @@
-import { BadRequestException, Body, ConflictException, Controller, ForbiddenException, Get, Header, Injectable, Module, NotFoundException, Param, PayloadTooLargeException, Post, Query, Req, ServiceUnavailableException, StreamableFile, UnprocessableEntityException, UnsupportedMediaTypeException } from '@nestjs/common';
+import { BadRequestException, Body, ConflictException, Controller, ForbiddenException, GoneException, Get, Header, Injectable, Module, NotFoundException, Param, PayloadTooLargeException, Post, Query, Req, ServiceUnavailableException, StreamableFile, UnprocessableEntityException, UnsupportedMediaTypeException } from '@nestjs/common';
 import { AnythingOrderStatus, CashLedgerAnswer, Prisma, UserRole } from '@prisma/client';
 import { createHash } from 'node:crypto';
 import { PrismaService } from '../database/prisma.service';
@@ -41,12 +41,12 @@ import { anythingChatOpen } from '../chat/anything-chat';
  */
 
 type Tx = Prisma.TransactionClient;
-type Row = Prisma.AnythingOrderGetPayload<{ include: { rider: { include: { user: { select: { displayName: true } } } }; customer: { select: { displayName: true } } } }>;
+type Row = Prisma.AnythingOrderGetPayload<{ include: { rider: { include: { user: { select: { displayName: true } } } }; customer: { select: { displayName: true } }; receiptImage: { select: { bytesDeletedAt: true } } } }>;
 const staffRoles: UserRole[] = ['SUPPORT', 'ADMIN', 'SUPER_ADMIN'];
 const adminRoles: UserRole[] = ['ADMIN', 'SUPER_ADMIN'];
 const answers: CashLedgerAnswer[] = ['CONFIRMED', 'DISPUTED'];
 const holding: AnythingOrderStatus[] = ['ACCEPTED', 'PURCHASED'];
-const include = { rider: { include: { user: { select: { displayName: true } } } }, customer: { select: { displayName: true } } } as const;
+const include = { rider: { include: { user: { select: { displayName: true } } } }, customer: { select: { displayName: true } }, receiptImage: { select: { bytesDeletedAt: true } } } as const;
 const ledgerKey = (user: Principal, key: unknown, operation: string) => createHash('sha256').update(`${user.id}:${String(key)}:${operation}`).digest('hex');
 const optionalText = (value: unknown, name: string, max: number) => value === undefined || value === null || value === '' ? null : text(value, name, max);
 const firstName = (name: string) => name.trim().split(/\s+/)[0];
@@ -94,6 +94,8 @@ function view(o: Row, audience: 'customer' | 'rider' | 'staff') {
     maxToPayPiasters: o.maxGoodsPiasters + o.feePiasters,
     requestedGoodsPiasters: o.requestedGoodsPiasters, requestedNote: o.requestedNote,
     receiptPiasters: o.receiptPiasters, hasReceiptImage: !!o.receiptImageId,
+    // When the retention job cleared the photo (RETENTION_ANYTHING_RECEIPTS_DAYS); the amount and the ledger stay.
+    receiptImageDeletedAt: o.receiptImage?.bytesDeletedAt ?? null,
     toPayPiasters: o.receiptPiasters === null ? null : o.receiptPiasters + o.feePiasters,
     quoteExpiresAt: o.quoteExpiresAt, createdAt: o.createdAt, confirmedAt: o.confirmedAt, acceptedAt: o.acceptedAt, purchasedAt: o.purchasedAt, deliveredAt: o.deliveredAt,
     cancelledAt: o.cancelledAt, cancelReason: o.cancelReason, cancelledBy: o.cancelledBy, receiptAnswer: o.receiptAnswer,
@@ -281,6 +283,8 @@ export class AnythingOrdersService {
     } else await staffRegion(this.db, user, row.regionId);
     if (!imageId) throw new NotFoundException();
     const image = await this.db.anythingReceiptImage.findUniqueOrThrow({ where: { id: imageId }, select: { bytes: true } });
+    // Cleared by the retention job once the request had long finished: the amount and the ledger stay, the picture does not.
+    if (!image.bytes) throw new GoneException('This photo was deleted when its keeping period ended');
     return new StreamableFile(Buffer.from(image.bytes), { type: 'image/jpeg' });
   }
 
