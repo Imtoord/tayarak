@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tayarak_api/chat_screen.dart';
+import 'package:tayarak_api/keep_fresh.dart';
 import 'package:tayarak_api/l10n.dart';
 import 'package:tayarak_api/tayarak_api.dart';
 import 'package:tayarak_api/ui.dart';
@@ -172,22 +173,25 @@ class RiderAnythingScreen extends StatefulWidget {
 
 class _RiderAnythingScreenState extends State<RiderAnythingScreen> with _Work {
   AnythingBoard? board;
-  Timer? timer;
+
+  /// Every 20 s while on screen, and at once back in front (B10).
+  late final KeepFresh fresh;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) => load());
-    timer = Timer.periodic(const Duration(seconds: 20), (_) {
-      if (mounted && !busy && (ModalRoute.of(context)?.isCurrent ?? false)) {
-        quiet();
-      }
-    });
+    fresh = KeepFresh(
+      this,
+      quiet,
+      every: const Duration(seconds: 20),
+      idle: () => !busy,
+    );
   }
 
   @override
   void dispose() {
-    timer?.cancel();
+    fresh.dispose();
     super.dispose();
   }
 
@@ -372,14 +376,20 @@ class _RiderAnythingOrderScreenState extends State<RiderAnythingOrderScreen>
   List<int>? shot;
   String? imageId;
 
+  /// A request cancelled by the customer or support shows without a manual refresh, also after the app was in the
+  /// background (QA 1.0.0 B10).
+  late final KeepFresh fresh;
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) => load());
+    fresh = KeepFresh(this, quiet, idle: () => !busy);
   }
 
   @override
   void dispose() {
+    fresh.dispose();
     amount.dispose();
     super.dispose();
   }
@@ -388,6 +398,12 @@ class _RiderAnythingOrderScreenState extends State<RiderAnythingOrderScreen>
     final value = await widget.api.anythingOrder(order.id);
     if (mounted) setState(() => order = value);
   });
+
+  /// The same read without the spinner; a failure keeps what is shown.
+  Future<void> quiet() async {
+    final value = await widget.api.anythingOrder(order.id);
+    if (mounted && !busy) setState(() => order = value);
+  }
 
   int? get receipt => piastersOf(amount.text);
 

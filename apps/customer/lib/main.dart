@@ -25,6 +25,7 @@ import 'l10n_en.dart';
 import 'customer_search.dart';
 import 'home_banners.dart';
 import 'home_discovery.dart';
+import 'saved_area.dart';
 
 const brandRed = tayarakRed;
 const ink = tayarakInk;
@@ -242,9 +243,10 @@ class _CustomerHomeState extends State<CustomerHome> {
   Future<void> loadRegion() async {
     if (!api.authenticated || region != null) return;
     try {
-      final id = (await api.cart()).regionId;
-      if (id == null) return;
       final areas = await api.regions();
+      // The cart's area, or the one this account chose on this phone before (an order empties the cart, B12).
+      final id = await SavedArea.of(api).restore(await api.cart(), areas);
+      if (id == null) return;
       final name = areas.where((area) => area.id == id).firstOrNull?.name;
       if (name != null && api.authenticated) setRegion(name);
     } on ApiException catch (_) {}
@@ -888,6 +890,7 @@ class _CustomerHomeState extends State<CustomerHome> {
         onSignedOut: () {
           // What the customer opened stays on the phone only, and never outlives the account (F10.1).
           unawaited(RecentlyViewed.of(api).clear());
+          unawaited(SavedArea.of(api).forget());
           setRegion(null);
         },
       );

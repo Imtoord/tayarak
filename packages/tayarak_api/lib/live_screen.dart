@@ -6,6 +6,7 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
 import 'chat_screen.dart';
+import 'keep_fresh.dart';
 import 'live_return_screen.dart';
 import 'rider_statement_screen.dart';
 import 'support_screen.dart';
@@ -104,14 +105,23 @@ class RiderLiveScreen extends StatefulWidget {
 class _RiderLiveScreenState extends State<RiderLiveScreen> with _LiveWork {
   List<LiveRiderOrder>? orders;
   LiveStatement? statement;
+  late final KeepFresh fresh;
 
   @override
   void initState() {
     super.initState();
     load();
+    // A cancelled or changed order shows without pulling down, also after the app was in the background (B10).
+    fresh = KeepFresh(this, quiet, idle: () => !busy);
   }
 
-  Future<void> load() => work(() async {
+  @override
+  void dispose() {
+    fresh.dispose();
+    super.dispose();
+  }
+
+  Future<(List<LiveRiderOrder>, LiveStatement?)> read() async {
     final rows = await widget.api.liveRiderOrders();
     LiveStatement? week;
     try {
@@ -119,13 +129,56 @@ class _RiderLiveScreenState extends State<RiderLiveScreen> with _LiveWork {
     } on ApiException {
       week = null;
     }
-    if (mounted) {
-      setState(() {
-        orders = rows;
-        statement = week;
-      });
-    }
+    return (rows, week);
+  }
+
+  void show((List<LiveRiderOrder>, LiveStatement?) value) => setState(() {
+    orders = value.$1;
+    statement = value.$2;
   });
+
+  Future<void> load() => work(() async {
+    final value = await read();
+    if (mounted) show(value);
+  });
+
+  /// The same read without the spinner; a failure keeps what is shown.
+  Future<void> quiet() async {
+    final value = await read();
+    if (mounted && !busy) show(value);
+  }
+
+  /// Cash in hand from deliveries. Between paying a shop and delivering, the Rider has paid out of pocket, so the
+  /// service's net is below zero: say what was paid and what is still to collect instead of a bare minus (B12).
+  List<Widget> cashLines(LiveStatement s) {
+    if (s.netCash >= 0) {
+      return [
+        Text(
+          tr('الكاش اللي معاك من التوصيل: {amount}', {
+            'amount': egp(s.netCash),
+          }),
+        ),
+      ];
+    }
+    final collect = (orders ?? const <LiveRiderOrder>[])
+        .where((o) => !['DELIVERED', 'CANCELLED'].contains(o.status))
+        .fold(0, (sum, o) => sum + o.toCollectPiasters);
+    return [
+      Text(tr('الكاش اللي معاك من التوصيل: {amount}', {'amount': egp(0)})),
+      Text(
+        collect > 0
+            ? tr(
+                'دفعت للمحلات من جيبك {paid}، وهتحصّل {collect} من العملاء عند التسليم.',
+                {'paid': egp(-s.netCash), 'collect': egp(collect)},
+              )
+            : tr(
+                'دفعت للمحلات من جيبك {paid}، وبيرجعلك لما تحصّل من العملاء.',
+                {'paid': egp(-s.netCash)},
+              ),
+        style: const TextStyle(color: tayarakMuted),
+      ),
+    ];
+  }
 
   Widget shop(LiveRiderOrder order, LiveShop s) {
     final paid = order.paymentFor(s.id), refund = order.refundFor(s.id);
@@ -329,11 +382,7 @@ class _RiderLiveScreenState extends State<RiderLiveScreen> with _LiveWork {
                     tr('حسابك'),
                     style: TextStyle(fontWeight: FontWeight.w800),
                   ),
-                  Text(
-                    tr('الكاش اللي معاك من التوصيل: {amount}', {
-                      'amount': egp(statement!.netCash),
-                    }),
-                  ),
+                  ...cashLines(statement!),
                   Text(
                     tr('عمولة عليك لطيارك: {amount}', {
                       'amount': egp(statement!.commissionOutstanding),
@@ -393,17 +442,48 @@ class _CustomerLiveOrdersScreenState extends State<CustomerLiveOrdersScreen>
 
   /// Orders whose after-pickup cancellation went to support in this visit.
   final askedSupport = <String>{};
+  late final KeepFresh fresh;
 
   @override
   void initState() {
     super.initState();
     load();
+    // The order's progress shows without pulling down, also after the app was in the background (B10).
+    fresh = KeepFresh(this, quiet, idle: () => !busy);
+  }
+
+  @override
+  void dispose() {
+    fresh.dispose();
+    super.dispose();
   }
 
   Future<void> load() => work(() async {
     final rows = await widget.api.liveCustomerOrders();
     if (mounted) setState(() => orders = rows);
   });
+
+  /// The same read without the spinner; a failure keeps what is shown.
+  Future<void> quiet() async {
+    final rows = await widget.api.liveCustomerOrders();
+    if (mounted && !busy) setState(() => orders = rows);
+  }
+
+  /// The amount line: what to pay at the door, what was paid, or nothing to pay on a cancelled order (B6).
+  String amountLine(LiveCustomerOrder o) => switch (o.status) {
+    'CANCELLED' => tr('الطلب اتلغى، مفيش حاجة تدفعها'),
+    'DELIVERED' => tr('دفعت عند الاستلام {amount}', {
+      'amount': egp(o.toPayPiasters),
+    }),
+    _ => tr('هتدفع عند الاستلام {amount}', {'amount': egp(o.toPayPiasters)}),
+  };
+
+  /// "I received it all" and "there is a problem": once per order. Hidden when the service says it was confirmed,
+  /// or after a confirmation in this visit (B8).
+  bool awaitingReceipt(LiveCustomerOrder o) =>
+      o.status == 'DELIVERED' &&
+      o.receivedConfirmedAt == null &&
+      !answered.contains(o.id);
 
   /// Moves a scheduled order to another free slot, before a shop accepts it or its preparation starts.
   Future<void> reschedule(LiveCustomerOrder o) async {
@@ -443,16 +523,15 @@ class _CustomerLiveOrdersScreenState extends State<CustomerLiveOrdersScreen>
               children: [
                 Expanded(
                   child: Text(
-                    tr('هتدفع عند الاستلام {amount}', {
-                      'amount': egp(o.toPayPiasters),
-                    }),
+                    amountLine(o),
                     style: const TextStyle(fontWeight: FontWeight.w900),
                   ),
                 ),
                 StatusChip(liveStatusLabel(o.status, o.shops.length)),
               ],
             ),
-            Text(tr('منها توصيل {amount}', {'amount': egp(o.feePiasters)})),
+            if (o.status != 'CANCELLED')
+              Text(tr('منها توصيل {amount}', {'amount': egp(o.feePiasters)})),
             if (o.isScheduled)
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: 4),
@@ -568,22 +647,28 @@ class _CustomerLiveOrdersScreenState extends State<CustomerLiveOrdersScreen>
                       },
                 child: Text(tr('اطلب إلغاء من الدعم')),
               ),
-            if (o.status == 'DELIVERED' && !answered.contains(o.id))
+            if (o.status == 'DELIVERED' && !awaitingReceipt(o))
+              Notice(tr('أكّدت إنك استلمت طلبك كله.'), tone: Tone.success),
+            if (awaitingReceipt(o))
               Wrap(
                 spacing: 8,
                 children: [
                   FilledButton(
                     onPressed: busy
                         ? null
-                        : () => work(() async {
-                            await widget.api.liveReceipt(
-                              o.id,
-                              confirmed: true,
-                              key: keyFor('receipt:${o.id}'),
-                            );
-                            done('receipt:${o.id}');
-                            if (mounted) setState(() => answered.add(o.id));
-                          }),
+                        : () =>
+                              work(() async {
+                                await widget.api.liveReceipt(
+                                  o.id,
+                                  confirmed: true,
+                                  key: keyFor('receipt:${o.id}'),
+                                );
+                                done('receipt:${o.id}');
+                                if (mounted) setState(() => answered.add(o.id));
+                              }).then(
+                                // A second phone may have answered first: show the order as the service has it.
+                                (_) => quiet().catchError((Object _) {}),
+                              ),
                     child: Text(tr('استلمت طلبي كله')),
                   ),
                   OutlinedButton(
@@ -680,9 +765,18 @@ class _CustomerLiveOrdersScreenState extends State<CustomerLiveOrdersScreen>
 
 /// Places a real cash-on-delivery order: a saved address, a vehicle, a real price, then one confirmation.
 class LiveCheckoutScreen extends StatefulWidget {
-  const LiveCheckoutScreen({super.key, required this.api, required this.cart});
+  const LiveCheckoutScreen({
+    super.key,
+    required this.api,
+    required this.cart,
+    this.addAddress,
+  });
   final TayarakApi api;
   final Cart cart;
+
+  /// Opens the app's own address form and returns the saved address id, or null when the customer went back
+  /// (QA 1.0.0 B5: checkout used to dead-end when no address was saved).
+  final Future<String?> Function(BuildContext context)? addAddress;
   @override
   State<LiveCheckoutScreen> createState() => _LiveCheckoutScreenState();
 }
@@ -702,16 +796,40 @@ class _LiveCheckoutScreenState extends State<LiveCheckoutScreen>
   @override
   void initState() {
     super.initState();
-    work(() async {
-      final rows = await widget.api.addresses();
-      if (mounted) {
-        setState(() {
-          places = rows;
-          place = rows.isEmpty ? null : rows.first;
-        });
-      }
-    });
+    work(() => readPlaces());
   }
+
+  /// The saved addresses; [chosen] (a new one) is selected when it is there, otherwise the first.
+  Future<void> readPlaces([String? chosen]) async {
+    final rows = await widget.api.addresses();
+    if (mounted) {
+      setState(() {
+        places = rows;
+        place =
+            rows.where((p) => p.id == chosen).firstOrNull ??
+            rows.where((p) => p.id == place?.id).firstOrNull ??
+            rows.firstOrNull;
+        quote = null;
+      });
+    }
+  }
+
+  /// The address form, then back here with the new address selected.
+  Future<void> newPlace() async {
+    final id = await widget.addAddress!(context);
+    if (id == null || !mounted) return;
+    await work(() => readPlaces(id));
+  }
+
+  Widget newPlaceButton(String label) => Align(
+    alignment: AlignmentDirectional.centerStart,
+    child: TextButton.icon(
+      style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
+      onPressed: busy ? null : newPlace,
+      icon: const Icon(Icons.add_location_alt_outlined),
+      label: Text(label),
+    ),
+  );
 
   Future<void> price() => work(() async {
     unawaited(widget.api.funnelEvent(FunnelStep.checkoutOpened));
@@ -875,8 +993,19 @@ class _LiveCheckoutScreenState extends State<LiveCheckoutScreen>
           ),
           tone: Tone.info,
         ),
-        if (places != null && places!.isEmpty)
+        if (places != null && places!.isEmpty && widget.addAddress == null)
           Notice(tr('ضيف عنوان الأول من «عناويني».'), tone: Tone.warning),
+        if (places != null && places!.isEmpty && widget.addAddress != null)
+          Notice(
+            tr('محتاجين عنوان نوصّل عليه.'),
+            tone: Tone.warning,
+            action: FilledButton.icon(
+              style: FilledButton.styleFrom(minimumSize: const Size(48, 48)),
+              onPressed: busy ? null : newPlace,
+              icon: const Icon(Icons.add_location_alt_outlined),
+              label: Text(tr('ضيف عنوان')),
+            ),
+          ),
         if (places != null && places!.isNotEmpty) ...[
           Text(
             tr('هنوصّل فين؟'),
@@ -895,6 +1024,7 @@ class _LiveCheckoutScreenState extends State<LiveCheckoutScreen>
               ],
             ),
           ),
+          if (widget.addAddress != null) newPlaceButton(tr('عنوان جديد')),
           Text(
             tr('نوصّل بإيه؟'),
             style: TextStyle(fontWeight: FontWeight.w800),

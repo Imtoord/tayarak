@@ -29,6 +29,7 @@ import 'package:tayarak_api/tracking_screen.dart';
 import 'cart_store.dart';
 import 'cart_ui.dart';
 import 'product_options.dart';
+import 'saved_area.dart';
 import 'legal_links.dart';
 import 'parcel_photo.dart';
 
@@ -579,9 +580,9 @@ class _CustomerMarketState extends State<CustomerMarket> with ApiWork {
   Future<void> load() => work(() async {
     final areas = await widget.api.regions();
     final cart = await widget.api.cart();
-    final selected = areas.any((r) => r.id == cart.regionId)
-        ? cart.regionId
-        : null;
+    // The cart's area, or the one chosen on this phone before an order emptied the cart (B12).
+    final area = await SavedArea.of(widget.api).restore(cart, areas);
+    final selected = areas.any((r) => r.id == area) ? area : null;
     final shops = selected == null
         ? <Branch>[]
         : await widget.api.branches(selected);
@@ -647,6 +648,7 @@ class _CustomerMarketState extends State<CustomerMarket> with ApiWork {
       );
     }
     await widget.api.createCart(id, mutationKey());
+    unawaited(SavedArea.of(widget.api).remember(id));
     final shops = await widget.api.branches(id);
     if (mounted) {
       setState(() {
@@ -1510,7 +1512,14 @@ class _CustomerCartState extends State<CustomerCart> with ApiWork {
     if (live && cart != null) {
       final placed = await Navigator.of(context).push<String>(
         MaterialPageRoute(
-          builder: (_) => LiveCheckoutScreen(api: api, cart: cart!),
+          builder: (_) => LiveCheckoutScreen(
+            api: api,
+            cart: cart!,
+            addAddress: (context) => Navigator.push<String>(
+              context,
+              MaterialPageRoute(builder: (_) => AddressForm(api: api)),
+            ),
+          ),
         ),
       );
       if (!mounted) return;
@@ -2107,7 +2116,7 @@ class _CustomerOrdersState extends State<CustomerOrders> with ApiWork {
                             icon: const Icon(Icons.replay_rounded),
                             label: Text(tr('اطلب تاني')),
                           ),
-                          if (order.status != 'CANCELLED' &&
+                          if (order.cancellable &&
                               !const [
                                 'REQUESTED',
                                 'PROCESSING',
