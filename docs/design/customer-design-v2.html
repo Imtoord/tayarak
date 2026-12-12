@@ -1,0 +1,441 @@
+<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>طيارك • العميل • تصميم 2</title>
+<style>
+@font-face { font-family: Cairo; src: url(../../apps/rider/assets/Cairo.ttf); font-weight: 200 1000; }
+:root {
+  --red:#E60012; --deep:#B00010; --gold:#FFC20E; --ink:#1E1A24; --muted:#655B6C;
+  --canvas:#F7F4F5; --card:#FFFFFF; --line:#ECE3E5; --green:#1F9D61; --greenbg:#E6F6EE;
+  --amber:#B86E00; --amberbg:#FFF4D6; --redbg:#FFE9E6;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: Cairo, sans-serif; background: #EFE9EA; color: var(--ink); width: 2200px; padding: 36px 40px 40px; }
+.top { display:flex; align-items:center; justify-content:space-between; margin-bottom: 26px; }
+.brand { display:flex; align-items:center; gap:18px; }
+.logo { font-size: 46px; font-weight: 1000; color: var(--red); line-height: 1; position: relative; padding-bottom: 10px; }
+.logo svg { position:absolute; bottom:-2px; right:0; width:100%; height:16px; }
+.top h1 { font-size: 34px; font-weight: 900; }
+.top p { color: var(--muted); font-size: 17px; font-weight: 600; }
+.pills { display:flex; gap:10px; }
+.pill { background: var(--card); border:1px solid var(--line); border-radius: 999px; padding: 8px 16px; font-weight: 700; font-size: 15px; }
+.grid { display:grid; grid-template-columns: repeat(7, 1fr); gap: 22px; }
+.cap { text-align:center; font-weight:800; font-size:16px; margin-bottom:10px; }
+.cap span { background: var(--card); border:1px solid var(--line); padding: 4px 14px; border-radius: 999px; }
+.phone { width: 280px; height: 600px; background: var(--canvas); border-radius: 34px; border: 8px solid #17131B; overflow: hidden; position: relative; margin: 0 auto; box-shadow: 0 14px 30px rgba(40,10,20,.16); display:flex; flex-direction:column; }
+.status { height: 26px; display:flex; justify-content:space-between; align-items:center; padding: 0 18px; font-size: 11px; font-weight: 800; direction:ltr; }
+.appbar { display:flex; align-items:center; justify-content:space-between; padding: 4px 14px 8px; }
+.appbar b { font-size: 17px; font-weight: 900; }
+.ic { width: 34px; height: 34px; border-radius: 12px; background: var(--card); border:1px solid var(--line); display:grid; place-items:center; font-size: 15px; position:relative; }
+.dot { position:absolute; top:5px; left:6px; width:8px; height:8px; border-radius:50%; background: var(--red); border: 1.5px solid #fff; }
+.body > * { flex-shrink: 0; }
+.body { flex:1; padding: 0 12px; overflow:hidden; display:flex; flex-direction:column; gap: 9px; }
+.card { background: var(--card); border:1px solid var(--line); border-radius: 18px; padding: 12px; }
+.hero { background: linear-gradient(135deg, var(--red), var(--deep)); color: #fff; border-radius: 20px; padding: 14px; position:relative; overflow:hidden; }
+.hero::after { content:""; position:absolute; left:-40px; top:-40px; width:130px; height:130px; border-radius:50%; background: rgba(255,255,255,.08); }
+.hello { display:flex; align-items:center; gap:10px; }
+.av { width: 40px; height: 40px; border-radius: 50%; background: #FFD9D2; display:grid; place-items:center; font-weight:900; color: var(--deep); border: 2px solid #fff; flex:none; }
+.hello b { font-size: 16px; display:block; }
+.hello small { font-size: 11.5px; opacity:.9; font-weight:600; }
+.chip { display:inline-flex; align-items:center; gap:4px; font-size: 11px; font-weight: 800; border-radius: 999px; padding: 2px 9px; }
+.chip.ok { background: var(--greenbg); color: var(--green); }
+.chip.warn { background: var(--amberbg); color: var(--amber); }
+.chip.red { background: var(--redbg); color: var(--deep); }
+.chip.glass { background: rgba(255,255,255,.18); color:#fff; }
+.toggle { display:flex; align-items:center; justify-content:space-between; border-radius: 18px; padding: 12px 14px; }
+.toggle.on { background: var(--green); color: #fff; }
+.toggle.off { background: var(--card); border: 1.5px dashed #CFC3C6; }
+.toggle b { font-size: 14.5px; font-weight: 900; display:block; }
+.toggle small { font-size: 11.5px; font-weight: 600; opacity: .9; }
+.sw { width: 50px; height: 28px; border-radius: 999px; position: relative; flex:none; }
+.sw::after { content:""; position:absolute; top:3px; width:22px; height:22px; border-radius:50%; background:#fff; box-shadow: 0 1px 3px rgba(0,0,0,.25); }
+.on .sw { background: rgba(255,255,255,.35); } .on .sw::after { left: 3px; }
+.off .sw { background: #D9D0D3; } .off .sw::after { right: 3px; }
+.stats { display:grid; grid-template-columns: repeat(3,1fr); gap:7px; }
+.stat { background: var(--card); border:1px solid var(--line); border-radius: 14px; padding: 8px 4px; text-align:center; }
+.stat b { display:block; font-size: 17px; font-weight: 900; }
+.stat small { font-size: 10.5px; color: var(--muted); font-weight: 700; }
+.h { font-size: 14px; font-weight: 900; display:flex; justify-content:space-between; align-items:center; margin-top: 2px; }
+.h a { color: var(--red); font-size: 12px; font-weight: 800; }
+.btn { border-radius: 14px; height: 42px; display:flex; align-items:center; justify-content:center; gap:6px; font-weight: 900; font-size: 14px; }
+.btn.p { background: var(--red); color:#fff; }
+.btn.s { background: var(--card); color: var(--ink); border: 1.5px solid var(--line); }
+.btn.g { background: var(--green); color:#fff; }
+.row2 { display:grid; grid-template-columns: 1fr 1.4fr; gap:8px; }
+.offer { border: 2px solid var(--gold); }
+.price { font-size: 26px; font-weight: 1000; color: var(--deep); line-height:1.1; }
+.price small { font-size: 13px; font-weight: 800; }
+.facts { display:flex; gap: 6px; margin: 8px 0; }
+.fact { flex:1; background: var(--canvas); border-radius: 10px; padding: 5px; text-align:center; }
+.fact b { display:block; font-size: 13px; font-weight: 900; }
+.fact small { font-size: 9.5px; color: var(--muted); font-weight: 700; }
+.shop { display:flex; align-items:center; gap:7px; font-size: 12.5px; font-weight: 700; padding: 3px 0; }
+.si { width: 24px; height:24px; border-radius: 8px; background: var(--redbg); display:grid; place-items:center; font-size: 12px; flex:none; }
+.note { font-size: 11px; color: var(--muted); font-weight: 600; }
+.timer { height: 5px; border-radius: 999px; background: #F2E9EA; overflow:hidden; margin-top: 6px; }
+.timer i { display:block; height:100%; width:62%; background: var(--gold); border-radius: 999px; }
+.steps { position:relative; padding-right: 2px; }
+.step { display:flex; gap:10px; position:relative; padding-bottom: 12px; }
+.step::before { content:""; position:absolute; right: 11px; top: 24px; bottom: -2px; width: 2px; background: var(--line); }
+.step:last-child::before { display:none; }
+.step .n { width: 24px; height: 24px; border-radius: 50%; display:grid; place-items:center; font-size: 11px; font-weight: 900; flex:none; z-index:1; }
+.step.done .n { background: var(--green); color:#fff; }
+.step.now .n { background: var(--red); color:#fff; box-shadow: 0 0 0 4px var(--redbg); }
+.step.next .n { background: #fff; border: 2px solid #D9D0D3; color: var(--muted); }
+.step b { font-size: 12.5px; font-weight: 900; display:block; }
+.step small { font-size: 10.5px; color: var(--muted); font-weight: 600; }
+.map { height: 150px; border-radius: 18px; background: #E8EEF0; position:relative; overflow:hidden; border:1px solid var(--line); }
+.map svg { position:absolute; inset:0; }
+.nav { height: 62px; background: #fff; border-top: 1px solid var(--line); display:flex; justify-content:space-around; align-items:center; padding-bottom: 4px; }
+.ni { text-align:center; font-size: 10.5px; font-weight: 800; color: var(--muted); width: 70px; }
+.ni i { display:block; font-style: normal; font-size: 17px; margin: 0 auto 1px; width: 52px; height: 26px; border-radius: 999px; line-height: 26px; }
+.ni.a { color: var(--red); } .ni.a i { background: var(--redbg); }
+.list .li { display:flex; align-items:center; gap: 10px; padding: 9px 2px; border-bottom: 1px solid var(--line); }
+.list .li:last-child { border-bottom: none; }
+.li .si { width: 32px; height: 32px; border-radius: 10px; font-size: 15px; }
+.li b { font-size: 12.5px; font-weight: 900; display:block; }
+.li small { font-size: 10.5px; color: var(--muted); font-weight: 600; }
+.li .go { margin-right:auto; color: #B9AEB1; font-weight: 900; }
+.tiles { display:grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.tile { background: var(--card); border:1px solid var(--line); border-radius: 16px; padding: 10px; }
+.tile .si { margin-bottom: 6px; width:30px; height:30px; font-size: 14px; }
+.tile b { font-size: 12.5px; font-weight: 900; display:block; line-height:1.3; }
+.tile small { font-size: 10px; color: var(--muted); font-weight: 600; line-height:1.3; display:block; }
+.field { height: 44px; border-radius: 14px; background:#fff; border: 1.5px solid var(--line); display:flex; align-items:center; padding: 0 12px; gap: 8px; font-size: 13px; font-weight: 700; color: var(--muted); }
+.field.f { border-color: var(--red); color: var(--ink); }
+.lbl { font-size: 12px; font-weight: 800; margin-bottom: 4px; }
+.ring { width: 110px; height: 110px; border-radius: 50%; background: conic-gradient(var(--green) 0 92%, #EEE6E8 0); display:grid; place-items:center; margin: 4px auto; }
+.ring div { width: 86px; height: 86px; border-radius: 50%; background:#fff; display:grid; place-items:center; text-align:center; }
+.ring b { font-size: 24px; font-weight: 1000; display:block; line-height:1; }
+.ring small { font-size: 10px; color: var(--muted); font-weight: 700; }
+.seg { display:flex; background: #EEE6E8; border-radius: 12px; padding: 3px; }
+.seg span { flex:1; text-align:center; font-size: 12px; font-weight: 800; padding: 5px; border-radius: 9px; color: var(--muted); }
+.seg span.a { background:#fff; color: var(--ink); box-shadow: 0 1px 3px rgba(0,0,0,.08); }
+.splash { background: linear-gradient(160deg, var(--red), var(--deep)); color: #fff; height:100%; display:flex; flex-direction:column; align-items:center; justify-content:center; gap: 10px; }
+.splash .logo { color:#fff; font-size: 62px; }
+.legend { margin-top: 28px; display:grid; grid-template-columns: 1.1fr 1fr 1.3fr; gap: 22px; }
+.panel { background: var(--card); border-radius: 22px; padding: 18px 20px; border:1px solid var(--line); }
+.panel h3 { font-size: 19px; font-weight: 900; margin-bottom: 10px; }
+.sw8 { display:flex; gap: 10px; flex-wrap: wrap; }
+.sw8 div { text-align:center; font-size: 12px; font-weight: 800; }
+.sw8 i { display:block; width: 64px; height: 44px; border-radius: 12px; margin-bottom: 4px; border: 1px solid rgba(0,0,0,.06); }
+.panel ul { list-style: none; display:grid; gap: 6px; }
+.panel li { font-size: 14px; font-weight: 600; padding-right: 22px; position: relative; line-height: 1.55; }
+.panel li::before { content:"✓"; position:absolute; right:0; color: var(--green); font-weight: 1000; }
+.panel li.x::before { content:"✕"; color: var(--red); }
+.type { display:flex; gap: 22px; align-items: baseline; margin-top: 12px; }
+.sheet { position:absolute; inset:auto 0 0 0; background:#fff; border-radius: 24px 24px 0 0; padding: 16px 14px 14px; box-shadow: 0 -10px 30px rgba(0,0,0,.18); }
+.scrim { position:absolute; inset: 0; background: rgba(23,19,27,.45); }
+</style>
+</head><body>
+<style>
+.grid { grid-template-columns: repeat(8, 1fr) !important; }
+body { width: 2520px !important; }
+.redtop { background: linear-gradient(160deg, var(--red), var(--deep)); color:#fff; padding: 6px 14px 16px; border-radius: 0 0 26px 26px; }
+.redtop .status { color:#fff; padding: 0 4px; }
+.search { height: 40px; border-radius: 14px; background:#fff; color: var(--muted); display:flex; align-items:center; gap:8px; padding: 0 12px; font-size: 12.5px; font-weight: 700; }
+.loc { display:flex; align-items:center; gap:6px; font-size: 12px; font-weight: 800; margin: 4px 0 8px; }
+.svc { display:grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.svc div { background:#fff; border:1px solid var(--line); border-radius: 16px; padding: 10px; display:flex; align-items:center; gap:8px; font-weight: 900; font-size: 12.5px; }
+.svc .si { width: 34px; height: 34px; font-size: 17px; border-radius: 11px; }
+.cats { display:grid; grid-template-columns: repeat(4,1fr); gap: 6px; }
+.cats div { text-align:center; font-size: 10.5px; font-weight: 800; }
+.cats i { display:grid; place-items:center; font-style:normal; font-size: 22px; height: 52px; border-radius: 15px; margin-bottom: 3px; }
+.store { display:flex; gap: 10px; align-items:center; }
+.store .img { width: 52px; height: 52px; border-radius: 14px; display:grid; place-items:center; font-size: 24px; background: var(--redbg); flex:none; }
+.store b { font-size: 13px; font-weight: 900; display:block; }
+.prod { background:#fff; border:1px solid var(--line); border-radius: 16px; padding: 8px; }
+.prod .pic { height: 66px; border-radius: 12px; background: #FFF1EC; display:grid; place-items:center; font-size: 30px; position: relative; }
+.prod .pic .fav { position:absolute; top:4px; left:6px; font-size: 13px; }
+.prod b { font-size: 11.5px; font-weight: 800; display:block; margin-top: 4px; line-height:1.4; }
+.prod .pr { color: var(--deep); font-weight: 1000; font-size: 13px; }
+.add { width: 28px; height: 28px; border-radius: 10px; background: var(--red); color:#fff; display:grid; place-items:center; font-weight: 1000; }
+.stepper { display:flex; align-items:center; gap: 8px; border:1.5px solid var(--line); border-radius: 12px; padding: 2px 6px; font-weight: 900; font-size: 13px; }
+.stepper span { color: var(--red); font-size: 16px; }
+.opt { display:flex; justify-content:space-between; align-items:center; padding: 8px 10px; border:1.5px solid var(--line); border-radius: 12px; font-size: 12px; font-weight: 800; margin-top: 6px; }
+.opt.on { border-color: var(--red); background: #FFF6F4; }
+.radio { width: 16px; height: 16px; border-radius: 50%; border: 2px solid #C9BEC1; }
+.on .radio { border: 5px solid var(--red); }
+.sum { display:flex; justify-content:space-between; font-size: 12px; font-weight: 700; padding: 2px 0; }
+.sum.t { font-size: 15px; font-weight: 1000; border-top: 1px dashed var(--line); padding-top: 6px; margin-top: 4px; }
+.chips { display:flex; gap: 6px; flex-wrap: wrap; }
+.chips span { border: 1.5px solid var(--line); background:#fff; padding: 3px 10px; border-radius: 999px; font-size: 11.5px; font-weight: 800; }
+.chips span.a { background: var(--red); color:#fff; border-color: var(--red); }
+.bubble { max-width: 78%; padding: 8px 10px; border-radius: 14px; font-size: 12px; font-weight: 700; line-height: 1.5; }
+.bubble.me { background: var(--red); color: #fff; margin-left: auto; border-bottom-left-radius: 4px; }
+.bubble.them { background: #fff; border: 1px solid var(--line); margin-right: auto; border-bottom-right-radius: 4px; }
+.stars { font-size: 26px; color: var(--gold); letter-spacing: 4px; text-align:center; }
+.cnav { height: 64px; background:#fff; border-top:1px solid var(--line); display:flex; justify-content:space-around; align-items:center; }
+.cnav .ni { width: 52px; }
+.cnav .home { width: 54px; height: 54px; border-radius: 50%; background: var(--red); color:#fff; display:grid; place-items:center; font-size: 10px; font-weight: 900; margin-top: -24px; border: 4px solid #fff; box-shadow: 0 4px 10px rgba(230,0,18,.35); }
+</style>
+<div class="top">
+  <div class="brand">
+    <div class="logo">طيارك<svg viewBox="0 0 100 16" preserveAspectRatio="none"><path d="M2 4 Q50 22 98 2" stroke="#FFC20E" stroke-width="5" fill="none" stroke-linecap="round"/></svg></div>
+    <div><h1>تطبيق العميل • التصميم المحسّن</h1><p>نسخة واحدة من الـ 6 لوحات، بكل خدمات طيارك الحقيقية، ومن غير حاجات التطبيق مش بيعملها</p></div>
+  </div>
+  <div class="pills"><span class="pill">عربي RTL</span><span class="pill">Cairo</span><span class="pill">الدفع عند الاستلام</span><span class="pill">تباين AA</span></div>
+</div>
+<div class="grid">
+
+<!-- 1 sign in -->
+<div><div class="cap"><span>الدخول</span></div><div class="phone">
+  <div class="redtop" style="padding-bottom:26px"><div class="status"><span>9:41</span><span>▮▮▮ ◔</span></div>
+    <div style="text-align:center;margin-top:10px"><div class="logo" style="color:#fff;font-size:40px;display:inline-block">طيارك<svg viewBox="0 0 100 16" preserveAspectRatio="none"><path d="M2 4 Q50 22 98 2" stroke="#FFC20E" stroke-width="5" fill="none" stroke-linecap="round"/></svg></div><div style="font-weight:700;font-size:12.5px;margin-top:6px">من البلد لحد باب بيتك</div></div></div>
+  <div class="body" style="margin-top:-14px">
+    <div class="card" style="display:grid;gap:8px">
+      <b style="font-size:16px;font-weight:900">أهلاً بيك في طيارك</b>
+      <div><div class="lbl">رقم الموبايل</div><div class="field f"><span style="direction:ltr">010 1234 5678</span></div></div>
+      <div><div class="lbl">كلمة المرور</div><div class="field"><span>••••••••</span><span style="margin-right:auto">👁</span></div></div>
+      <div class="btn p">تسجيل الدخول</div>
+      <div class="btn s">معايا كود تفعيل</div>
+      <div style="text-align:center;font-size:12px;font-weight:800;color:var(--red)">نسيت كلمة المرور؟</div>
+    </div>
+  </div>
+</div></div>
+
+<!-- 2 home -->
+<div><div class="cap"><span>الرئيسية</span></div><div class="phone">
+  <div class="redtop"><div class="status"><span>9:41</span><span>▮▮▮ ◔</span></div>
+    <div style="display:flex;justify-content:space-between;align-items:center"><b style="font-size:16px">أهلاً إبراهيم 👋</b><span class="ic" style="background:rgba(255,255,255,.18);border:none;color:#fff">🔔</span></div>
+    <div class="loc">📍 التوصيل لـ: ديروط • قرية صنبو ⌄</div>
+    <div class="search">🔍 ابحث عن محل أو منتج...</div></div>
+  <div class="body" style="margin-top:10px">
+    <div class="h">اختار خدمتك</div>
+    <div class="svc"><div><span class="si">🍔</span>طلبات المطاعم</div><div><span class="si">🛒</span>اطلب أي حاجة</div><div><span class="si">📦</span>توصيل طرد</div><div><span class="si" style="background:#EEE">🚖</span><span>مشوار شخصي<br><small style="color:var(--muted);font-size:9.5px">قريبًا</small></span></div></div>
+    <div class="h">كل اللي محتاجه <a>كل الأقسام</a></div>
+    <div class="cats"><div><i style="background:#FFF1DE">🥖</i>مخابز</div><div><i style="background:#E8F6E9">🥬</i>خضار</div><div><i style="background:#EEF2FF">🛒</i>سوبر ماركت</div><div><i style="background:#FFE9E6">🍽</i>مطاعم</div></div>
+    <div class="h">شفتها قريب</div>
+    <div class="card store" style="padding:8px"><div class="img">🛒</div><div><b>سوبر ماركت الرحمة</b><small class="note">★ 4.8 • 25–35 دقيقة</small></div><span class="chip ok" style="margin-right:auto">مفتوح</span></div>
+  </div>
+  <div class="cnav"><div class="ni"><i>▦</i>الأقسام</div><div class="ni"><i>🎧</i>الدعم</div><div class="home">🏠</div><div class="ni"><i>🧾</i>طلباتي</div><div class="ni"><i>👤</i>حسابي</div></div>
+</div></div>
+
+<!-- 3 store -->
+<div><div class="cap"><span>المحل</span></div><div class="phone">
+  <div class="status"><span>9:41</span><span>▮▮▮ ◔</span></div>
+  <div class="appbar"><span class="ic">→</span><b>سوبر ماركت الرحمة</b><span class="ic">♡</span></div>
+  <div class="body">
+    <div class="hero" style="padding:12px"><div class="store"><div class="img" style="background:#fff">🛒</div><div><b style="font-size:15px">سوبر ماركت الرحمة</b><small style="font-size:11px;opacity:.9">فرع ديروط • شارع الجمهورية</small></div></div>
+      <div style="display:flex;gap:6px;margin-top:8px"><span class="chip glass">★ 4.8 (1,324)</span><span class="chip glass">🟢 مفتوح</span><span class="chip glass">⭐ تقييمات المحل ‹</span></div></div>
+    <div class="chips"><span class="a">الكل</span><span>ألبان</span><span>بقالة</span><span>مشروبات</span></div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:7px">
+      <div class="prod"><div class="pic">🍚<span class="fav">♡</span></div><b>أرز مصري 1 كيلو</b><div style="display:flex;justify-content:space-between;align-items:center"><span class="pr">34 ج.م</span><span class="add">+</span></div></div>
+      <div class="prod"><div class="pic">🧃<span class="fav">♥</span></div><b>عصير مانجو 1 لتر</b><div style="display:flex;justify-content:space-between;align-items:center"><span class="pr">28 ج.م</span><span class="stepper"><span>−</span>2<span>+</span></span></div></div>
+      <div class="prod"><div class="pic">🫒</div><b>زيت 800 مل</b><div style="display:flex;justify-content:space-between;align-items:center"><span class="pr">65 ج.م</span><span class="add">+</span></div></div>
+      <div class="prod" style="opacity:.55"><div class="pic">🍬</div><b>سكر 1 كيلو</b><div class="note" style="font-weight:800">مش متاح دلوقتي</div></div>
+    </div>
+  </div>
+  <div style="position:absolute;bottom:12px;left:12px;right:12px" class="btn p">🛒 السلة • 2 منتج • 56 ج.م</div>
+</div></div>
+
+<!-- 4 product sheet with options -->
+<div><div class="cap"><span>المنتج • أحجام وإضافات</span></div><div class="phone">
+  <div class="status"><span>9:41</span><span>▮▮▮ ◔</span></div>
+  <div class="body"><div class="prod" style="height:150px;display:grid;place-items:center;font-size:60px;background:#FFF1EC;border:none">🍔</div></div>
+  <div class="scrim" style="background:rgba(23,19,27,.25)"></div>
+  <div class="sheet" style="top:150px">
+    <b style="font-size:16px;font-weight:900;display:block">ساندوتش برجر</b><div class="note">مطعم أبو ياسين • من 55 ج.م</div>
+    <div class="lbl" style="margin-top:8px">الحجم <span class="chip red">مطلوب</span></div>
+    <div class="opt"><span>عادي</span><span>55 ج.م <span class="radio" style="display:inline-block;vertical-align:middle"></span></span></div>
+    <div class="opt on"><span>دبل</span><span>80 ج.م <span class="radio" style="display:inline-block;vertical-align:middle"></span></span></div>
+    <div class="lbl" style="margin-top:8px">إضافات <small class="note">اختياري • لحد 3</small></div>
+    <div class="opt on"><span>☑ جبنة شيدر</span><span>+10 ج.م</span></div>
+    <div class="opt"><span>☐ بصل مكرمل</span><span>+5 ج.م</span></div>
+    <div style="display:flex;gap:8px;margin-top:12px;align-items:center"><span class="stepper" style="height:42px"><span>−</span>1<span>+</span></span><div class="btn p" style="flex:1">ضيف للسلة • 90 ج.م</div></div>
+  </div>
+</div></div>
+
+<!-- 5 cart -->
+<div><div class="cap"><span>السلة • كذا محل</span></div><div class="phone">
+  <div class="status"><span>9:41</span><span>▮▮▮ ◔</span></div>
+  <div class="appbar"><span class="ic">→</span><b>سلتك (3 محلات)</b><span class="ic">🗑</span></div>
+  <div class="body">
+    <div class="card"><div class="store"><span class="si">🛒</span><b>سوبر ماركت الرحمة</b><span class="chip ok" style="margin-right:auto">مفتوح</span></div>
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-top:7px"><div><b style="font-size:12px">أرز مصري 1 كيلو</b><div class="pr" style="color:var(--deep);font-weight:900;font-size:12px">68 ج.م</div></div><span class="stepper"><span>−</span>2<span>+</span></span></div></div>
+    <div class="card"><div class="store"><span class="si">💊</span><b>صيدلية ديروط</b></div>
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-top:7px"><div><b style="font-size:12px">بانادول 500 مجم</b><div style="color:var(--deep);font-weight:900;font-size:12px">28 ج.م</div></div><span class="stepper"><span>−</span>1<span>+</span></span></div></div>
+    <div class="card"><div class="store"><span class="si">🍔</span><b>مطعم أبو ياسين</b></div>
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-top:7px"><div><b style="font-size:12px">شاورما عربي</b><div class="note">دبل • جبنة شيدر</div></div><span class="stepper"><span>−</span>1<span>+</span></span></div></div>
+  </div>
+  <div style="padding:10px 12px;background:#fff;border-top:1px solid var(--line)"><div class="sum"><span>المنتجات</span><span>188 ج.م</span></div><div class="note">التوصيل بيتحسب في الخطوة الجاية من عنوانك</div><div class="btn p" style="margin-top:6px">راجع التوصيل ‹</div></div>
+</div></div>
+
+<!-- 6 checkout review -->
+<div><div class="cap"><span>مراجعة الطلب</span></div><div class="phone">
+  <div class="status"><span>9:41</span><span>▮▮▮ ◔</span></div>
+  <div class="appbar"><span class="ic">→</span><b>مراجعة الطلب</b><span style="width:34px"></span></div>
+  <div class="body">
+    <div class="card store"><span class="si">📍</span><div><b>البيت</b><small class="note">ديروط • جنب مدرسة ديروط الإعدادية</small></div><a style="margin-right:auto;color:var(--red);font-size:12px;font-weight:800">غيّر</a></div>
+    <div class="card"><b style="font-size:13px">الطلب من 3 محلات</b><div class="note">سوبر ماركت الرحمة • صيدلية ديروط • مطعم أبو ياسين</div></div>
+    <div class="card"><div class="sum"><span>المنتجات</span><span>188 ج.م</span></div><div class="sum"><span>التوصيل (3 محلات، 4.1 كم)</span><span>28 ج.م</span></div><div class="sum t"><span>الإجمالي</span><span style="color:var(--deep)">216 ج.م</span></div></div>
+    <div class="card" style="display:flex;gap:10px;align-items:center;border:2px solid var(--red);background:#FFF6F4"><span class="si">💵</span><div><b style="font-size:13px">الدفع عند الاستلام</b><div class="note">ادفع للمندوب كاش لما الطلب يوصلك</div></div></div>
+  </div>
+  <div style="padding:10px 12px"><div class="btn p">✓ أكّد الطلب • 216 ج.م</div></div>
+</div></div>
+
+<!-- 7 orders -->
+<div><div class="cap"><span>طلباتي</span></div><div class="phone">
+  <div class="status"><span>9:41</span><span>▮▮▮ ◔</span></div>
+  <div class="appbar"><b>طلباتي</b><span class="ic">↻</span></div>
+  <div class="body">
+    <div class="chips"><span class="a">الكل</span><span>جارية</span><span>اتسلّمت</span><span>اتلغت</span></div>
+    <div class="card"><div style="display:flex;justify-content:space-between;align-items:center"><b style="font-size:15px;font-weight:1000">#45821</b><span class="chip" style="background:#EAF1FB;color:#264A7D">🛵 في الطريق ليك</span></div><div class="note">النهارده 2:35 م • 3 محلات • 216 ج.م</div><div class="row2" style="margin-top:8px;grid-template-columns:1fr 1fr"><div class="btn s" style="height:36px">اطلب تاني</div><div class="btn p" style="height:36px">تابع الطلب</div></div></div>
+    <div class="card"><div style="display:flex;justify-content:space-between;align-items:center"><b style="font-size:15px;font-weight:1000">#45790</b><span class="chip ok">✓ تم التسليم</span></div><div class="note">28 نوفمبر • محل واحد • 54 ج.م</div><div class="row2" style="margin-top:8px;grid-template-columns:1fr 1fr"><div class="btn s" style="height:36px">اطلب تاني</div><div class="btn s" style="height:36px;border-color:var(--red);color:var(--red)">التفاصيل</div></div></div>
+    <div class="card"><div style="display:flex;justify-content:space-between;align-items:center"><b style="font-size:15px;font-weight:1000">📦 طرد #P7781</b><span class="chip ok">✓ اتسلّم</span></div><div class="note">25 نوفمبر • من ديروط لصنبو</div></div>
+  </div>
+  <div class="cnav"><div class="ni"><i>▦</i>الأقسام</div><div class="ni"><i>🎧</i>الدعم</div><div class="home">🏠</div><div class="ni a"><i>🧾</i>طلباتي</div><div class="ni"><i>👤</i>حسابي</div></div>
+</div></div>
+
+<!-- 8 tracking -->
+<div><div class="cap"><span>متابعة الطلب</span></div><div class="phone">
+  <div class="status"><span>9:41</span><span>▮▮▮ ◔</span></div>
+  <div class="appbar"><span class="ic">→</span><b>طلب #45821</b><span class="ic">↻</span></div>
+  <div class="body">
+    <div class="map" style="height:140px"><svg viewBox="0 0 260 140"><path d="M0 40 H260 M0 100 H260 M70 0 V140 M190 0 V140" stroke="#fff" stroke-width="10"/><path d="M40 120 C 90 110, 90 60, 140 55 S 200 30, 220 22" stroke="#E60012" stroke-width="5" fill="none" stroke-linecap="round"/><circle cx="140" cy="55" r="11" fill="#E60012" stroke="#fff" stroke-width="3"/><text x="133" y="60" font-size="11" fill="#fff">🛵</text><circle cx="220" cy="22" r="8" fill="#1E1A24"/></svg><span class="chip" style="position:absolute;bottom:8px;left:8px;background:#fff">⏱ الوصول خلال ~15 دقيقة</span></div>
+    <div class="card store"><div class="av" style="width:42px;height:42px;border-color:var(--gold)">أ</div><div><b>أحمد محمود</b><small class="note">مندوبك • ★ 4.9</small></div><div style="margin-right:auto;display:flex;gap:6px"><span class="ic" style="color:var(--green)">📞</span><span class="ic" style="color:var(--red)">💬</span></div></div>
+    <div class="card steps" style="padding-bottom:2px">
+      <div class="step done"><span class="n">✓</span><div><b>المحلات أكدت</b><small>10:24</small></div></div>
+      <div class="step done"><span class="n">✓</span><div><b>المندوب استلم من المحلات</b><small>10:41</small></div></div>
+      <div class="step now"><span class="n">3</span><div><b>في الطريق ليك</b><small>دلوقتي</small></div></div>
+      <div class="step next"><span class="n">4</span><div><b>وصل</b><small>ادفع 216 ج.م كاش</small></div></div>
+    </div>
+  </div>
+</div></div>
+
+<!-- 9 chat -->
+<div><div class="cap"><span>محادثة المندوب</span></div><div class="phone">
+  <div class="status"><span>9:41</span><span>▮▮▮ ◔</span></div>
+  <div class="appbar"><span class="ic">→</span><div style="text-align:center"><b>أحمد محمود</b><div class="note">طلب #45821</div></div><span class="ic">📞</span></div>
+  <div class="body" style="gap:8px;background:#F3EEEF;padding-top:10px">
+    <div class="bubble them">السلام عليكم، أنا في الطريق ليك. الوصول خلال 15 دقيقة.</div>
+    <div class="bubble me">تمام، هتلاقيني قدام البيت.</div>
+    <div class="bubble them">ماشي يا فندم 👍</div>
+    
+  </div>
+  <div style="display:flex;gap:8px;padding:10px 12px;background:#fff"><div class="field" style="flex:1;height:40px">اكتب رسالة...</div><span class="add" style="width:40px;height:40px">➤</span></div>
+</div></div>
+
+<!-- 10 rate -->
+<div><div class="cap"><span>قيّم الطلب</span></div><div class="phone">
+  <div class="status"><span>9:41</span><span>▮▮▮ ◔</span></div>
+  <div class="appbar"><span class="ic">→</span><b>قيّم الطلب</b><span style="width:34px"></span></div>
+  <div class="body">
+    <div class="card" style="text-align:center"><div style="font-size:40px">📦✅</div><b style="font-size:16px;font-weight:900">الطلب وصلك!</b><div class="note">رأيك بيساعد المحلات والمندوبين يتحسّنوا</div></div>
+    <div class="card"><b style="font-size:13px">سوبر ماركت الرحمة</b><div class="stars">★★★★☆</div></div>
+    <div class="card"><b style="font-size:13px">المندوب أحمد</b><div class="stars">★★★★★</div><div class="field" style="height:56px;align-items:flex-start;padding-top:8px">اكتب تعليق (اختياري)</div></div>
+    <div class="btn p">ابعت التقييم</div>
+    <div class="btn" style="color:var(--deep);height:34px">⚠ بلّغ عن مشكلة في الطلب</div>
+  </div>
+</div></div>
+
+<!-- 11 anything -->
+<div><div class="cap"><span>اطلب أي حاجة</span></div><div class="phone">
+  <div class="status"><span>9:41</span><span>▮▮▮ ◔</span></div>
+  <div class="appbar"><span class="ic">→</span><b>اطلب أي حاجة</b><span style="width:34px"></span></div>
+  <div class="body">
+    <div class="card" style="background:#FFF6F4;border-color:#FFD6CF;display:flex;gap:10px;align-items:center"><span style="font-size:30px">🧺</span><div><b style="font-size:13px">اكتب اللي محتاجه والمندوب يشتريه</b><div class="note">بتدفع تمن الحاجة بالفاتورة + التوصيل</div></div></div>
+    <div><div class="lbl">عايز إيه؟</div><div class="field" style="height:70px;align-items:flex-start;padding-top:8px">مثلاً: 2 كيلو طماطم وعلبة شاي من أي بقالة</div></div>
+    <div><div class="lbl">أقصى مبلغ للحاجة</div><div class="field">200 ج.م</div></div>
+    <div><div class="lbl">التوصيل لـ</div><div class="field">📍 البيت • ديروط</div></div>
+    <div class="card"><div class="sum"><span>التوصيل</span><span>22 ج.م</span></div><div class="note">المندوب بيصوّر الفاتورة وبتشوفها في الطلب</div></div>
+    <div class="btn p">ابعت الطلب</div>
+  </div>
+</div></div>
+
+<!-- 12 parcel -->
+<div><div class="cap"><span>توصيل طرد</span></div><div class="phone">
+  <div class="status"><span>9:41</span><span>▮▮▮ ◔</span></div>
+  <div class="appbar"><span class="ic">→</span><b>توصيل طرد</b><span style="width:34px"></span></div>
+  <div class="body">
+    <div class="card steps" style="padding-bottom:2px"><div class="step now"><span class="n">↑</span><div><b>الاستلام من</b><small>ديروط • شارع الجمهورية</small></div></div><div class="step next"><span class="n">↓</span><div><b>التسليم لـ</b><small>قرية صنبو • أمام المدرسة</small></div></div></div>
+    <div class="lbl">حجم الطرد</div>
+    <div class="chips"><span>صغير</span><span class="a">متوسط</span><span>كبير</span></div>
+    <div><div class="lbl">رقم المستلم</div><div class="field"><span style="direction:ltr">010 9876 5432</span></div></div>
+    <div class="card" style="font-size:11.5px;font-weight:700">🔐 المستلم هيوصله كود، والمندوب مش هيسلّم من غيره</div>
+    <div class="card"><div class="sum t" style="border:none;margin:0;padding:0"><span>سعر التوصيل</span><span style="color:var(--deep)">22 ج.م</span></div></div>
+    <div class="btn p">اطلب المندوب</div>
+  </div>
+</div></div>
+
+<!-- 13 account -->
+<div><div class="cap"><span>حسابي</span></div><div class="phone">
+  <div class="redtop"><div class="status"><span>9:41</span><span>▮▮▮ ◔</span></div>
+    <div style="display:flex;align-items:center;gap:10px;margin-top:6px"><div class="av" style="width:56px;height:56px;font-size:22px">ط</div><div><b style="font-size:17px">طارق عبد العزيز</b><div style="font-size:12px;opacity:.9;direction:ltr;text-align:right">+20 120 345 678</div></div><span class="chip glass" style="margin-right:auto">English</span></div></div>
+  <div class="body" style="margin-top:10px">
+    <div class="card list" style="padding:2px 12px">
+      <div class="li"><span class="si">👤</span><div><b>بياناتي</b><small>الاسم والموبايل وكلمة المرور</small></div><span class="go">‹</span></div>
+      <div class="li"><span class="si">📍</span><div><b>عناويني</b><small>البيت والشغل</small></div><span class="go">‹</span></div>
+      <div class="li"><span class="si">♥</span><div><b>المفضلة</b><small>المنتجات والمحلات اللي حفظتها</small></div><span class="go">‹</span></div>
+      <div class="li"><span class="si">↩</span><div><b>المرتجعات والبلاغات</b><small>تابع رد المحل والإدارة</small></div><span class="go">‹</span></div>
+      <div class="li"><span class="si">🎁</span><div><b>ادعي صحابك</b><small>كود الدعوة بتاعك</small></div><span class="go">‹</span></div>
+      <div class="li"><span class="si">📄</span><div><b>الشروط والخصوصية</b></div><span class="go">‹</span></div>
+    </div>
+    <div class="btn" style="color:var(--deep);height:34px">⎋ تسجيل الخروج</div>
+  </div>
+  <div class="cnav"><div class="ni"><i>▦</i>الأقسام</div><div class="ni"><i>🎧</i>الدعم</div><div class="home">🏠</div><div class="ni"><i>🧾</i>طلباتي</div><div class="ni a"><i>👤</i>حسابي</div></div>
+</div></div>
+
+<!-- 14 support -->
+<div><div class="cap"><span>الدعم</span></div><div class="phone">
+  <div class="status"><span>9:41</span><span>▮▮▮ ◔</span></div>
+  <div class="appbar"><b>إزاي نساعدك؟</b><span></span></div>
+  <div class="body">
+    <div class="hero" style="text-align:center"><div style="font-size:34px">🎧</div><b style="font-size:16px;display:block">فريق طيارك معاك</b><div style="font-size:12px;opacity:.9">اكتب مشكلتك والرد بيوصلك هنا وفي الإشعارات</div><div class="btn" style="background:#fff;color:var(--deep);height:38px;margin-top:8px">كلّم طيارك</div></div>
+    <div class="tiles"><div class="tile"><span class="si">↩</span><b>المرتجعات والبلاغات</b><small>تابع رد المحل والإدارة</small></div><div class="tile"><span class="si">🧾</span><b>مشكلة في طلب</b><small>من تفاصيل الطلب</small></div></div>
+    <div class="h">أسئلة كتير بتتسأل</div>
+    <div class="card list" style="padding:2px 12px"><div class="li"><div><b>عايز ألغي طلبي</b></div><span class="go">⌄</span></div><div class="li"><div><b>المنتج وصل تالف أو ناقص</b></div><span class="go">⌄</span></div><div class="li"><div><b>سعر التوصيل بيتحسب إزاي؟</b></div><span class="go">⌄</span></div></div>
+  </div>
+  <div class="cnav"><div class="ni"><i>▦</i>الأقسام</div><div class="ni a"><i>🎧</i>الدعم</div><div class="home">🏠</div><div class="ni"><i>🧾</i>طلباتي</div><div class="ni"><i>👤</i>حسابي</div></div>
+</div></div>
+
+<!-- 15 categories -->
+<div><div class="cap"><span>كل الأقسام</span></div><div class="phone">
+  <div class="status"><span>9:41</span><span>▮▮▮ ◔</span></div>
+  <div class="appbar"><b>كل الأقسام</b><span class="ic">🔍</span></div>
+  <div class="body">
+    <div class="cats" style="grid-template-columns:repeat(3,1fr);gap:9px"><div><i style="background:#FFF1DE;height:76px;font-size:32px">🥖</i>مخابز</div><div><i style="background:#E8F6E9;height:76px;font-size:32px">🥬</i>خضار وفاكهة</div><div><i style="background:#EEF2FF;height:76px;font-size:32px">🛒</i>سوبر ماركت</div><div><i style="background:#FFE9E6;height:76px;font-size:32px">🍽</i>مطاعم</div><div><i style="background:#FFF6D6;height:76px;font-size:32px">🛍</i>محلات متنوعة</div><div><i style="background:#E6F3FF;height:76px;font-size:32px">💊</i>صيدليات</div><div><i style="background:#F3ECE4;height:76px;font-size:32px">📦</i>توصيل طرود</div><div><i style="background:#FFE9E6;height:76px;font-size:32px">🧺</i>اطلب أي حاجة</div></div>
+    <div class="card" style="background:var(--amberbg);border-color:#F3DFA8;font-size:11.5px;font-weight:700;color:#6B4A00">الأدوية اللي محتاجة روشتة مش متاحة في التطبيق.</div>
+  </div>
+  <div class="cnav"><div class="ni a"><i>▦</i>الأقسام</div><div class="ni"><i>🎧</i>الدعم</div><div class="home">🏠</div><div class="ni"><i>🧾</i>طلباتي</div><div class="ni"><i>👤</i>حسابي</div></div>
+</div></div>
+
+<!-- 16 search -->
+<div><div class="cap"><span>البحث</span></div><div class="phone">
+  <div class="status"><span>9:41</span><span>▮▮▮ ◔</span></div>
+  <div class="appbar"><span class="ic">→</span><div class="search" style="flex:1;margin-right:8px;border:1.5px solid var(--red)">🔍 عصير</div></div>
+  <div class="body">
+    <div class="chips"><span class="a">الكل (24)</span><span>منتجات (18)</span><span>محلات (6)</span></div>
+    <div class="card store" style="padding:8px"><div class="img" style="background:#FFF6D6">🧃</div><div><b>عصير مانجو طبيعي 1 لتر</b><small class="note">سوبر ماركت الرحمة</small><div style="color:var(--deep);font-weight:900;font-size:12.5px">28 ج.م</div></div><span class="add" style="margin-right:auto">+</span></div>
+    <div class="card store" style="padding:8px"><div class="img" style="background:#FFF1DE">🍊</div><div><b>عصير برتقال 1 لتر</b><small class="note">سوبر ماركت النور</small><div style="color:var(--deep);font-weight:900;font-size:12.5px">26 ج.م</div></div><span class="add" style="margin-right:auto">+</span></div>
+    <div class="card store" style="padding:8px"><div class="img">🍹</div><div><b>كافيه البلد</b><small class="note">محل • ★ 4.6 • مفتوح</small></div><span class="go" style="margin-right:auto">‹</span></div>
+  </div>
+</div></div>
+</div>
+
+<div class="legend">
+  <div class="panel"><h3>الألوان والخط</h3>
+    <div class="sw8">
+      <div><i style="background:#E60012"></i>أحمر طيارك<br>#E60012</div>
+      <div><i style="background:#B00010"></i>أحمر غامق<br>#B00010</div>
+      <div><i style="background:#FFC20E"></i>دهبي<br>#FFC20E</div>
+      <div><i style="background:#1E1A24"></i>حبر<br>#1E1A24</div>
+      <div><i style="background:#137A48"></i>نجاح<br>#137A48</div>
+      <div><i style="background:#FFFBF9"></i>خلفية<br>#FFFBF9</div>
+    </div>
+    <div class="type"><span style="font-size:30px;font-weight:1000">Cairo</span><span style="font-size:20px;font-weight:900">عنوان 900</span><span style="font-size:16px;font-weight:700">نص 700</span><span style="font-size:13px;font-weight:600;color:var(--muted)">ملاحظة 600</span></div>
+  </div>
+  <div class="panel"><h3>اللي اتحسّن واتضاف</h3><ul>
+    <li>6 لوحات بأحمر مختلف (#B91632 و#C91832) بقوا لوحة واحدة بأحمر اللوجو، زي تطبيق الطيار</li>
+    <li>«حسابي» بقى فيه كارت أحمر بصورتك واسمك</li>
+    <li>«طلباتي» بقى فيه فلتر (جارية، اتسلّمت، اتلغت)، ورقم الطلب واضح</li>
+    <li>«الدعم» بقى فيه كارت «كلّم طيارك» فوق</li>
+    <li>اتضاف اللي عملناه ومكانش في الصور: كود التفعيل، والأحجام والإضافات، والمرتجعات والبلاغات، و«اطلب تاني»، و«شفتها قريب»، وكود المستلم في الطرود</li>
+  </ul></div>
+  <div class="panel"><h3>اللي اتشال لأن التطبيق مش بيعمله</h3><ul>
+    <li class="x">التسجيل بكود SMS: مفيش مزوّد رسايل لسه (D5)</li>
+    <li class="x">الدفع بالفيزا وماستركارد: الدفع عند الاستلام بس</li>
+    <li class="x">أكواد الخصم وصفحة العروض: الخصومات مقفولة لحد قرار الإدارة</li>
+    <li class="x">زراير Google Play وApp Store: التطبيق مش منشور لسه</li>
+    <li class="x">الوضع الداكن ومعلومات عربية المندوب: مش موجودين في التطبيق</li>
+    <li class="x">المشوار الشخصي متعلّم «قريبًا» لحد الرخصة (D18)</li>
+  </ul></div>
+</div>
+</body></html>
