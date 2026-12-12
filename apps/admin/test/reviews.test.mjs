@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { moderationChoices, monthText, noteOf, parseQueue, parseShopReviews, ratingText, reasonOf, reviewSources, starsLabel, starsText } from '../src/app/reviews.mjs';
+import { moderationChoices, monthText, noteOf, parseQueue, parseShopReviews, ratingText, reasonOf, starsLabel, starsText } from '../src/app/reviews.mjs';
 import { ApiError } from '../src/app/web-session.mjs';
 
 const at = '2026-12-03T10:00:00.000Z';
@@ -16,11 +16,6 @@ test('reads a shop\'s ratings strictly and never needs a writer', () => {
 test('reads the moderation queue strictly', () => {
   assert.equal(parseQueue({ items: [queued(), queued({ id: 'r2', kind: 'RIDER', status: 'HIDDEN', appeal: { status: 'DECIDED', outcome: 'KEEP' } })] }).length, 2);
   for (const bad of [null, { items: [queued({ kind: 'toString' })] }, { items: [queued({ status: 'GONE' })] }, { items: [queued({ reports: [{ reasonCode: 'NOPE' }] })] }, { items: [queued({ createdAt: 'x' })] }, { items: [queued({ version: -1 })] }]) assert.throws(() => parseQueue(bad), ApiError);
-});
-test('names where a rating came from, and only Riders for order-anything requests', () => {
-  const [plain, anything] = parseQueue({ items: [queued(), queued({ id: 'r2', kind: 'RIDER', source: 'ANYTHING' })] });
-  assert.deepEqual([plain.source, anything.source, reviewSources.ANYTHING], ['ORDER', 'ANYTHING', 'اطلب أي حاجة'], 'an older answer without a source is an order');
-  for (const bad of [queued({ source: 'RIDE' }), queued({ source: 'ANYTHING' }), queued({ kind: 'RIDER', source: 'toString' })]) assert.throws(() => parseQueue({ items: [bad] }), ApiError);
 });
 test('says the stars and the average in Arabic', () => {
   assert.equal(starsText(3), '★★★☆☆'); assert.equal(starsLabel(3), '3 من 5');

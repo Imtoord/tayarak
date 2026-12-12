@@ -236,42 +236,4 @@ void main() {
       expect(find.text('2026-11'), findsOneWidget);
     },
   );
-
-  testWidgets(
-    'rates the Rider of an order-anything request at its own address',
-    (tester) async {
-      final puts = <http.Request>[];
-      final api = await signedIn('CUSTOMER', (request) async {
-        if (request.method == 'GET' &&
-            request.url.path == '/api/anything/orders/any-1/reviews') {
-          return json({
-            'orderId': 'any-1',
-            'open': true,
-            'items': [target('RIDER', 'r1', 'المندوب')],
-          });
-        }
-        if (request.method == 'PUT') {
-          puts.add(request);
-          return json({'id': 'rv1', 'version': 0, 'rating': 4});
-        }
-        return json({'message': 'unexpected'}, 404);
-      });
-      await tester.pumpWidget(
-        app(ReviewOrderScreen(api: api, orderId: 'any-1', anything: true)),
-      );
-      await tester.pumpAndSettle();
-      expect(find.text('قيّم المندوب'), findsOneWidget);
-      expect(find.text('المندوب'), findsOneWidget);
-      await tester.tap(find.bySemanticsLabel('4 من 5 نجوم'));
-      await tester.pump();
-      await tester.tap(find.widgetWithText(FilledButton, 'ابعت التقييم'));
-      await tester.pumpAndSettle();
-      expect(
-        puts.single.url.path,
-        '/api/anything/orders/any-1/reviews/RIDER/r1',
-      );
-      expect(jsonDecode(puts.single.body), {'rating': 4});
-      expect(find.text('التقييم اتسجل. شكرًا ليك.'), findsOneWidget);
-    },
-  );
 }

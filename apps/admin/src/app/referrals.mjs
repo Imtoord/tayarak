@@ -1,5 +1,6 @@
 import { scaled } from './management.mjs';
 import { cairoInstant } from './promotions.mjs';
+import { fill } from '../l10n/text.mjs';
 import { ApiError, egp } from './web-session.mjs';
 
 /** Referral campaigns and reward-abuse alerts (F10.8). No credit is granted until owner decision D13; the screens say so. */
@@ -62,13 +63,15 @@ export function campaignActions(c, canWrite, anotherActive) {
   return { activate: ['DRAFT', 'PAUSED'].includes(c.status) && !blocked, blocked, pause: c.status === 'ACTIVE', end: c.status !== 'ENDED' };
 }
 /** One line: who gets what, for which first order. */
-export const describeCampaign = c => `صاحب الدعوة ${egp(c.referrerRewardPiasters)} • الصاحب الجديد ${egp(c.refereeRewardPiasters)} • أول طلب يتسلّم بمنتجات ${egp(c.minOrderGoodsPiasters)} أو أكتر • الرصيد صالح ${c.rewardValidDays} يوم`;
+export const describeCampaign = c => fill('صاحب الدعوة {referrer} • الصاحب الجديد {referee} • أول طلب يتسلّم بمنتجات {min} أو أكتر • الرصيد صالح {days} يوم', { referrer: egp(c.referrerRewardPiasters), referee: egp(c.refereeRewardPiasters), min: egp(c.minOrderGoodsPiasters), days: c.rewardValidDays });
 /** What happens if the staff member confirms; shown before every status change. */
 export function campaignConsequence(action, c, rewardsEnabled) {
-  if (action === 'activate') return `الحملة هتشتغل: ${describeCampaign(c)}. ${rewardsEnabled ? 'الرصيد هيتصرف لما أول طلب للصاحب الجديد يتسلّم.' : 'الرصيد لسه مقفول لحد قرار صاحب المشروع (D13): هنسجّل بس مين كان هيستحق.'}`;
+  if (action === 'activate') return rewardsEnabled
+    ? fill('الحملة هتشتغل: {campaign}. الرصيد هيتصرف لما أول طلب للصاحب الجديد يتسلّم.', { campaign: describeCampaign(c) })
+    : fill('الحملة هتشتغل: {campaign}. الرصيد لسه مقفول لحد قرار صاحب المشروع (D13): هنسجّل بس مين كان هيستحق.', { campaign: describeCampaign(c) });
   if (action === 'pause') return 'الحملة هتقف: الطلبات اللي هتتسلّم بعد كده مش هتتحسب عليها. الرصيد اللي اتصرف بيفضل لحد ما يخلص.';
   return 'الحملة هتخلص نهائيًا ومش هترجع. الرصيد اللي اتصرف بيفضل لحد ما يخلص.';
 }
 /** Credits counted, never mixed with cash: granted, used, revoked, and used ones reversed for finance. */
-export const statsLine = c => `اتحسم ${c.stats.decided} • استحق ${c.stats.rewarded} • كان هيستحق ${c.stats.wouldQualify} (${egp(c.stats.wouldGrantPiasters)}) • ماستحقش ${c.stats.notQualified} • اتلغى ${c.stats.reversed}`;
-export const rewardsLine = c => `رصيد اتصرف ${c.stats.rewards.granted} (${egp(c.stats.rewards.grantedPiasters)}) • اتستخدم ${c.stats.rewards.used} (${egp(c.stats.rewards.usedPiasters)}) • اتسحب ${c.stats.rewards.revoked} • اتستخدم واتلغى بعدها ${c.stats.rewards.reversedUsed} (${egp(c.stats.rewards.reversedUsedPiasters)})`;
+export const statsLine = c => fill('اتحسم {decided} • استحق {rewarded} • كان هيستحق {wouldQualify} ({wouldGrant}) • ماستحقش {notQualified} • اتلغى {reversed}', { decided: c.stats.decided, rewarded: c.stats.rewarded, wouldQualify: c.stats.wouldQualify, wouldGrant: egp(c.stats.wouldGrantPiasters), notQualified: c.stats.notQualified, reversed: c.stats.reversed });
+export const rewardsLine = c => fill('رصيد اتصرف {granted} ({grantedAmount}) • اتستخدم {used} ({usedAmount}) • اتسحب {revoked} • اتستخدم واتلغى بعدها {reversedUsed} ({reversedAmount})', { granted: c.stats.rewards.granted, grantedAmount: egp(c.stats.rewards.grantedPiasters), used: c.stats.rewards.used, usedAmount: egp(c.stats.rewards.usedPiasters), revoked: c.stats.rewards.revoked, reversedUsed: c.stats.rewards.reversedUsed, reversedAmount: egp(c.stats.rewards.reversedUsedPiasters) });

@@ -62,27 +62,6 @@ This is not continuous realtime, and the screens do not claim it is.
 - `stopsBeforeYou` gives only how many stops for other orders come before this customer's door.
 - No route geometry is returned. The road line runs through other customers' stops, so drawing it would reveal them.
 
-## Order anything requests
-
-The customer follows the Rider holding an "اطلب أي حاجة" request from the request screen ("تابع المندوب"), with the same screen (`OrderTrackingScreen(anything: true)`) and the same rules. The request is not an `Order` row and has no dispatch route: the Rider holds it directly.
-
-- **Request:** `GET /api/anything/orders/:id/tracking` (`OrderTracking.readAnything`). Same answer shape, with `kind: "ANYTHING"` and `mode: "LIVE"`.
-- **Access:** only the request's active customer. Another customer, an unknown id or an expired quote get 404; staff, merchants and Riders get 403. The same 30-a-minute budget (`track:order`) covers orders and requests together.
-- **States:**
-
-| Request status | `state` | Position returned |
-|---|---|---|
-| Quoted or open (no Rider yet) | `WAITING_FOR_RIDER` | none |
-| Accepted or purchased, fresh position | `ON_THE_WAY` | rounded to 4 decimals, with its time |
-| Same, old position, Rider offline or consent withdrawn | `LOCATION_STALE` | none; `lastLocationAt` as above |
-| Rider account switched off, or a cancellation the customer asked for after the purchase is still open with support | `PAUSED` | none |
-| Delivered, disputed after delivery, or cancelled | `ENDED` | none |
-
-- **Stops:** the shop pin (with the name the customer wrote, or "المحل") while the request is accepted and the shop was pinned; nothing once the goods are bought. The destination is the customer's own. `stopsBeforeYou` is always null.
-- **Arrival:** `LIVE` only (Rider → shop before the purchase → door, through the same cache and a per-request budget of 6 road requests a minute). There is no plan, so no `PLANNED`. While the Rider also carries shop orders the remaining stops are not known to this request, so no estimate is given (`UNKNOWN`) rather than a wrong one.
-- **No Rider photo** is asked for on a request (that service exists for orders only).
-- **Tests:** `node --test test/anything-tracking-reviews.test.mjs` (tracking part: 5 tests), and the Flutter tests named below.
-
 ## Arrival estimate (ETA-01)
 
 The answer's `etaState` says which estimate it is. All of them are computed on the server only.
@@ -109,8 +88,7 @@ The answer's `etaState` says which estimate it is. All of them are computed on t
 | Check | Command | Count | Covers |
 |---|---|---|---|
 | API | `node --test test/order-tracking.test.mjs` | 6 | each state; a stranger, staff and the Rider are refused; a route shared by two orders leaks nothing of the other order; rounding; old position hidden; consent withdrawn; cancellation request; delivery; rate limit |
-| API, order anything | `node --test test/anything-tracking-reviews.test.mjs` | 5 of 9 | waiting, stranger 404, staff and Rider 403, rounding, shop shown until purchase then gone, live arrival, stale and consent withdrawn, paused while a cancellation after purchase is open, ended at delivery and dispute, no estimate while the Rider also carries shop orders, shared rate limit |
-| Flutter | `flutter test test/tracking_test.dart` | 9 (1 for order anything) | answer parsing; polling interval; no requests after the screen closes, after the order ends or after a refusal; old position never shown as current; position cleared on 404; retry after a network failure; map markers only while the position is fresh; English |
+| Flutter | `flutter test test/tracking_test.dart` | 8 | answer parsing; polling interval; no requests after the screen closes, after the order ends or after a refusal; old position never shown as current; position cleared on 404; retry after a network failure; map markers only while the position is fresh; English |
 
 All positions are synthetic. No real device, GPS or road trip was used.
 

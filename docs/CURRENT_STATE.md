@@ -61,7 +61,7 @@ The owner approved a plan of phases 0–11 and asked for every phase engineering
 | Load test on the real server, TalkBack on phones, browser end-to-end | Server (D1), phones |
 | GitHub CI green and branch protection | Billing (owner) |
 
-Engineering items not done yet, which need no owner input: portal English and dark mode (the portal is Arabic only; the apps have both); an order funnel (needs view and cart events that are not recorded today); document-verification screens (storing ID photos waits for D8); a Rider statement download; Playwright for the portal; integration tests on the emulator.
+Engineering items not done yet, which need no owner input: an order funnel (needs view and cart events that are not recorded today); document-verification screens (storing ID photos waits for D8); a Rider statement download; Playwright for the portal; integration tests on the emulator.
 
 ## Exact commands to resume
 

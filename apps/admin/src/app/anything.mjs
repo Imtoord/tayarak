@@ -1,3 +1,4 @@
+import { fill } from '../l10n/text.mjs';
 /**
  * "اطلب أي حاجة" for staff (docs/production/ANYTHING_ORDERS.md): read the region's requests from
  * GET anything/regions/:id/orders and one request from GET anything/orders/:id, checked; and the words the page shows.
@@ -55,7 +56,7 @@ export function itemsLine(row) {
   const [first, ...rest] = row.items;
   const head = `${first.text} × ${first.qty}`;
   if (!rest.length) return head;
-  return rest.length === 1 ? `${head}، وحاجة تانية` : `${head}، و${rest.length} حاجات تانية`;
+  return rest.length === 1 ? fill('{head}، وحاجة تانية', { head }) : fill('{head}، و{count} حاجات تانية', { head, count: rest.length });
 }
 /** What the customer pays: the receipt plus the fee once bought, else the most they can pay. */
 export function toPay(row) {

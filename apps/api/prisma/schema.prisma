@@ -2079,14 +2079,10 @@ enum ReviewAppealStatus {
 }
 
 /// One customer's rating of one shop (subjectId = VendorBranch.id) or of the delivering rider (subjectId = Rider.id) for one delivered order.
-/// A rating of a shop or a Rider. It belongs to exactly one delivered thing: a shop order, ride or parcel (orderId),
-/// or an "order anything" request (anythingOrderId, Rider ratings only). A database CHECK keeps exactly one set.
 model Review {
   id String @id @default(cuid())
-  orderId String?
-  order Order? @relation(fields: [orderId], references: [id], onDelete: Restrict)
-  anythingOrderId String?
-  anythingOrder AnythingOrder? @relation(fields: [anythingOrderId], references: [id], onDelete: Restrict)
+  orderId String
+  order Order @relation(fields: [orderId], references: [id], onDelete: Restrict)
   regionId String
   region Region @relation(fields: [regionId], references: [id], onDelete: Restrict)
   kind ReviewSubjectKind
@@ -2105,7 +2101,6 @@ model Review {
   createdAt DateTime @default(now()) @db.Timestamptz(3)
   updatedAt DateTime @updatedAt @db.Timestamptz(3)
   @@unique([orderId, kind, subjectId])
-  @@unique([anythingOrderId, kind, subjectId])
   @@index([kind, subjectId, status, isSandbox])
   @@index([regionId, status])
   @@index([authorId])
@@ -2703,7 +2698,6 @@ model AnythingOrder {
   receiptImages AnythingReceiptImage[] @relation("AnythingReceiptImages")
   notices AnythingOrderNotice[]
   cashLedgerEntries CashLedgerEntry[]
-  reviews Review[]
   @@index([regionId, status, createdAt])
   @@index([customerId, createdAt])
   @@index([riderId, status])

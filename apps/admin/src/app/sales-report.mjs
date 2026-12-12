@@ -1,3 +1,4 @@
+import { fill } from '../l10n/text.mjs';
 /**
  * The merchant sales report (V4 phase 5): reading the API answer, and the CSV download.
  *
@@ -43,19 +44,23 @@ export function parseSalesReport(value) {
   };
 }
 
-/** The download: one file with the period, the products and the days. */
-export function salesCsv(report) {
+/**
+ * The download: one file with the period, the products and the days. The headings are Arabic; the screen passes its
+ * translator (`t`) so the file follows the portal's language. Names typed by people stay as written.
+ */
+export function salesCsv(report, translate = fill) {
+  const tr = (text, args) => translate(text, args);
   const branchName = new Map(report.branches.map(b => [b.branchId, b.branch]));
   return csv([
-    ['تقرير المبيعات', report.mode === 'SANDBOX' ? 'طلبات تجريبية' : 'طلبات حقيقية', `من ${report.from}`, `لـ ${report.to}`],
-    ['البضاعة بس، بسعر وقت الطلب، للطلبات اللي اتسلمت. من غير التوصيل والعمولة والخصومات والمرتجعات.'],
+    [tr('تقرير المبيعات'), tr(report.mode === 'SANDBOX' ? 'طلبات تجريبية' : 'طلبات حقيقية'), tr('الفترة من {from} لـ {to}', { from: report.from, to: report.to })],
+    [tr('البضاعة بس، بسعر وقت الطلب، للطلبات اللي اتسلمت. من غير التوصيل والعمولة والخصومات والمرتجعات.')],
     [],
-    ['المنتج', 'الفرع', 'عدد الطلبات', 'الكمية', 'القيمة (ج.م)'],
+    [tr('المنتج'), tr('الفرع'), tr('عدد الطلبات'), tr('الكمية'), tr('القيمة (ج.م)')],
     ...report.products.map(p => [p.name, branchName.get(p.branchId) ?? '', p.orders, p.units, pounds(p.goodsPiasters)]),
     [],
-    ['اليوم', 'عدد الطلبات', 'الكمية', 'القيمة (ج.م)'],
+    [tr('اليوم'), tr('عدد الطلبات'), tr('الكمية'), tr('القيمة (ج.م)')],
     ...report.days.map(d => [d.day, d.orders, d.units, pounds(d.goodsPiasters)]),
     [],
-    ['الإجمالي', report.totals.orders, report.totals.units, pounds(report.totals.goodsPiasters)],
+    [tr('الإجمالي'), report.totals.orders, report.totals.units, pounds(report.totals.goodsPiasters)],
   ]);
 }

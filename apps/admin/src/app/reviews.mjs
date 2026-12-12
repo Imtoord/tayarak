@@ -1,9 +1,9 @@
+import { formatDate, formatNumber } from '../l10n/l10n.mjs';
+import { fill } from '../l10n/text.mjs';
 import { ApiError } from './web-session.mjs';
 
 export const reportReasons = { ABUSIVE: 'ألفاظ مسيئة', SPAM: 'إعلان أو سبام', FAKE: 'مش من عميل حقيقي', PRIVACY: 'فيه بيانات شخصية', OTHER: 'سبب تاني' };
 export const reviewKinds = { SHOP: 'محل', RIDER: 'مندوب' };
-/** Where a rating came from: a shop order, ride or parcel, or an "order anything" request (Rider only). */
-export const reviewSources = { ORDER: 'طلب', ANYTHING: 'اطلب أي حاجة' };
 export const reviewStates = { PUBLISHED: { label: 'ظاهر', tone: 'success' }, HIDDEN: { label: 'مخفي', tone: 'warning' } };
 export const appealStates = { OPEN: 'الاعتراض مستني قرار', DECIDED: 'اتقرر في الاعتراض' };
 const bad = () => { throw new ApiError(502, 'استجابة غير صالحة من الخدمة.'); };
@@ -32,8 +32,6 @@ export function parseQueue(page) {
   if (!page || !Array.isArray(page.items)) bad();
   for (const item of page.items) {
     id(item.id); stars(item.rating); words(item.comment); count(item.version);
-    item.source ??= 'ORDER';
-    if (!Object.hasOwn(reviewSources, item.source) || (item.source === 'ANYTHING' && item.kind !== 'RIDER')) bad();
     if (!Object.hasOwn(reviewKinds, item.kind) || !Object.hasOwn(reviewStates, item.status) || typeof item.synthetic !== 'boolean' || !Array.isArray(item.reports) || !Number.isFinite(Date.parse(item.createdAt))) bad();
     for (const report of item.reports) { if (!Object.hasOwn(reportReasons, report.reasonCode)) bad(); words(report.note ?? null); }
     item.appeal = appeal(item.appeal);
@@ -41,14 +39,14 @@ export function parseQueue(page) {
   return page.items;
 }
 /** Stars as text for people and for screen readers: "4 من 5". */
-export const starsLabel = value => `${value} من 5`;
+export const starsLabel = value => fill('{value} من 5', { value });
 export const starsText = value => '★'.repeat(value) + '☆'.repeat(5 - value);
-export function ratingText(row) {
+export function ratingText(row, locale = 'ar') {
   if (!row.count) return 'لسه مفيش تقييمات';
-  return `${new Intl.NumberFormat('ar-EG-u-nu-latn', { maximumFractionDigits: 1 }).format(row.average)} من 5 • ${new Intl.NumberFormat('ar-EG-u-nu-latn').format(row.count)} تقييم`;
+  return fill('{average} من 5 • {count} تقييم', { average: formatNumber(locale, row.average, { maximumFractionDigits: 1 }), count: formatNumber(locale, row.count) });
 }
 /** "2026-11" as a month people read. */
-export const monthText = value => new Intl.DateTimeFormat('ar-EG-u-nu-latn', { timeZone: 'UTC', year: 'numeric', month: 'long' }).format(new Date(`${month(value)}-01T00:00:00Z`));
+export const monthText = (value, locale = 'ar') => formatDate(locale, `${month(value)}-01T00:00:00Z`, { timeZone: 'UTC', year: 'numeric', month: 'long' });
 /** The reason is required for every moderation step, and is never only spaces. */
 export function reasonOf(value) {
   const reason = String(value ?? '').replace(/[‪-‮⁦-⁩]/g, '').trim();

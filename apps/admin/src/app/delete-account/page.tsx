@@ -1,4 +1,6 @@
 'use client';
+import Preferences from '../../l10n/preferences';
+import { useT } from '../../l10n/provider';
 import { useState } from 'react';
 
 /**
@@ -7,35 +9,36 @@ import { useState } from 'react';
  * pseudonymous ID on orders and money records (docs/production/PRIVACY.md).
  */
 export default function DeleteAccount() {
+  const t = useT();
   const [state, setState] = useState<'idle' | 'busy' | 'done'>('idle'), [error, setError] = useState('');
   async function submit(form: HTMLFormElement) {
     const data = new FormData(form), digits = String(data.get('phone') ?? '').replace(/\D/g, '');
     const phone = digits.startsWith('20') ? `+${digits}` : digits.startsWith('0') ? `+2${digits}` : `+${digits}`;
-    if (data.get('confirm') !== 'on') { setError('أكّد إنك عايز تمسح الحساب.'); return; }
+    if (data.get('confirm') !== 'on') { setError(t('أكّد إنك عايز تمسح الحساب.')); return; }
     setState('busy'); setError('');
     try {
       const response = await fetch('/api/auth/account/deletion-by-password', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ phone, password: data.get('password'), confirm: 'DELETE' }) });
       if (response.status === 204) { setState('done'); form.reset(); return; }
-      setError({ 401: 'رقم الموبايل أو كلمة المرور غلط.', 403: 'الحساب ده بيتقفل من الإدارة. كلّم الدعم.', 409: 'لسه عندك طلبات مفتوحة أو فلوس مع طيارك. خلّصها الأول.', 429: 'محاولات كتير. استنى شوية.' }[response.status] ?? 'حصلت مشكلة. جرّب تاني.');
-    } catch { setError('مفيش اتصال. جرّب تاني.'); }
+      setError({ 401: t('رقم الموبايل أو كلمة المرور غلط.'), 403: t('الحساب ده بيتقفل من الإدارة. كلّم الدعم.'), 409: t('لسه عندك طلبات مفتوحة أو فلوس مع طيارك. خلّصها الأول.'), 429: t('محاولات كتير. استنى شوية.') }[response.status] ?? t('حصلت مشكلة. جرّب تاني.'));
+    } catch { setError(t('مفيش اتصال. جرّب تاني.')); }
     setState('idle');
   }
-  return <main className="portal-main" dir="rtl" lang="ar"><section className="stops-card" style={{ maxWidth: 520, margin: '40px auto' }}>
-    <h1>امسح حسابك في طيارك</h1>
-    <p>ده للعملاء والمندوبين. تقدر كمان تمسحه من التطبيق: «حسابي» ← «امسح حسابي».</p>
+  return <main className="portal-main"><section className="stops-card" style={{ maxWidth: 520, margin: '40px auto' }}><Preferences />
+    <h1>{t('امسح حسابك في طيارك')}</h1>
+    <p>{t('ده للعملاء والمندوبين. تقدر كمان تمسحه من التطبيق: «حسابي» ← «امسح حسابي».')}</p>
     <ul>
-      <li>بنمسح اسمك ورقم موبايلك وعناوينك وسلتك، ومش هتقدر تدخل بالحساب تاني.</li>
-      <li>الطلبات القديمة وحركات الفلوس بتفضل من غير اسمك أو رقمك، للمدة اللي القانون والمحاسبة محتاجينها.</li>
-      <li>لو عندك طلب مفتوح أو فلوس مع طيارك، لازم تخلّصهم الأول.</li>
+      <li>{t('بنمسح اسمك ورقم موبايلك وعناوينك وسلتك، ومش هتقدر تدخل بالحساب تاني.')}</li>
+      <li>{t('الطلبات القديمة وحركات الفلوس بتفضل من غير اسمك أو رقمك، للمدة اللي القانون والمحاسبة محتاجينها.')}</li>
+      <li>{t('لو عندك طلب مفتوح أو فلوس مع طيارك، لازم تخلّصهم الأول.')}</li>
     </ul>
-    {state === 'done' ? <p role="status">اتمسح حسابك.</p> :
+    {state === 'done' ? <p role="status">{t('اتمسح حسابك.')}</p> :
       <form onSubmit={event => { event.preventDefault(); void submit(event.currentTarget); }}>
-        <label>رقم الموبايل<input name="phone" type="tel" dir="ltr" autoComplete="tel" required /></label>
-        <label>كلمة المرور<input name="password" type="password" autoComplete="current-password" required minLength={15} /></label>
-        <label className="check"><input type="checkbox" name="confirm" />أنا فاهم إن الحساب هيتمسح نهائي</label>
-        {error && <p role="alert" className="portal-error">{error}</p>}
-        <button className="primary" disabled={state === 'busy'}>امسح الحساب</button>
+        <label>{t('رقم الموبايل')}<input name="phone" type="tel" dir="ltr" autoComplete="tel" required /></label>
+        <label>{t('كلمة المرور')}<input name="password" type="password" autoComplete="current-password" required minLength={15} /></label>
+        <label className="check"><input type="checkbox" name="confirm" />{t('أنا فاهم إن الحساب هيتمسح نهائي')}</label>
+        {error && <p role="alert" className="portal-error">{t(error)}</p>}
+        <button className="primary" disabled={state === 'busy'}>{t('امسح الحساب')}</button>
       </form>}
-    <p className="small-note">محتاج مساعدة؟ كلّم دعم طيارك من التطبيق.</p>
+    <p className="small-note">{t('محتاج مساعدة؟ كلّم دعم طيارك من التطبيق.')}</p>
   </section></main>;
 }

@@ -1,4 +1,5 @@
 import { ApiError } from './web-session.mjs';
+import { fill } from '../l10n/text.mjs';
 
 export const roleLabels = { CUSTOMER: 'عميل', MERCHANT: 'محل', RIDER: 'مندوب', SUPPORT: 'خدمة العملاء', FINANCE: 'مراجعة مالية', ADMIN: 'إدارة منطقة', SUPER_ADMIN: 'إدارة عامة' };
 const bad = () => { throw new ApiError(502, 'استجابة غير صالحة من الخدمة.'); };
@@ -27,4 +28,4 @@ export function grantsFor(role, regionId, branchIds) {
   return { branchIds };
 }
 /** What staff send to the new colleague. The code is shown only this once. */
-export const invitation = (name, code, origin) => `أهلاً ${name}، حسابك على طيارك جاهز.\n1. افتح ${origin} واختار «معايا كود تفعيل».\n2. اكتب رقم موبايلك والكود: ${code}\n3. اختار كلمة مرور ماحدش غيرك يعرفها.\nالكود صالح 3 أيام ولمرة واحدة.`;
+export const invitation = (name, code, origin) => fill('أهلاً {name}، حسابك على طيارك جاهز.\n1. افتح {origin} واختار «معايا كود تفعيل».\n2. اكتب رقم موبايلك والكود: {code}\n3. اختار كلمة مرور ماحدش غيرك يعرفها.\nالكود صالح 3 أيام ولمرة واحدة.', { name, code, origin });

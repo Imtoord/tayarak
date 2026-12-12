@@ -1,4 +1,5 @@
 import { ApiError } from './web-session.mjs';
+import { fill } from '../l10n/text.mjs';
 
 /** Mirrors apps/api/src/domain/region-geometry.ts: the server decides, this only saves a round trip and explains in Arabic. */
 export const MAX_VERTICES = 2000;
@@ -15,7 +16,7 @@ const position = value => {
 const ring = value => {
   if (!Array.isArray(value)) refuse('الحلقة لازم تكون قايمة نقط.');
   if (value.length < 4) refuse('الحلقة محتاجة 4 نقط على الأقل.');
-  if (value.length > MAX_VERTICES) refuse(`الحدود فيها نقط كتير. الحد الأقصى ${MAX_VERTICES} نقطة.`);
+  if (value.length > MAX_VERTICES) refuse(fill('الحدود فيها نقط كتير. الحد الأقصى {max} نقطة.', { max: MAX_VERTICES }));
   const points = value.map(position), first = points[0], last = points[points.length - 1];
   if (first[0] !== last[0] || first[1] !== last[1]) refuse('الحلقة لازم تتقفل: آخر نقطة تساوي أول نقطة.');
   for (let i = 1; i < points.length; i++) if (Math.abs(points[i][0] - points[i - 1][0]) > 180) refuse('الحدود ما ينفعش تعدّي خط تغيير التاريخ.');
@@ -71,7 +72,7 @@ export function validateBoundary(input) {
     polygons = value.coordinates.map(polygon => { if (!Array.isArray(polygon) || !polygon.length) refuse('المضلع محتاج حلقة خارجية.'); return polygon.map(ring); });
   } else refuse('الحدود لازم تكون GeoJSON من نوع Polygon أو MultiPolygon.');
   const vertices = polygons.reduce((sum, rings) => sum + rings.reduce((n, r) => n + r.length, 0), 0);
-  if (vertices > MAX_VERTICES) refuse(`الحدود فيها نقط كتير. الحد الأقصى ${MAX_VERTICES} نقطة.`);
+  if (vertices > MAX_VERTICES) refuse(fill('الحدود فيها نقط كتير. الحد الأقصى {max} نقطة.', { max: MAX_VERTICES }));
   assertSimple(polygons);
   for (const rings of polygons) for (const hole of rings.slice(1)) if (locate(rings[0], hole[0][0], hole[0][1]) < 0) refuse('الفتحة لازم تكون جوه الحلقة الخارجية بتاعتها.');
   const boundary = value.type === 'Polygon' ? { type: 'Polygon', coordinates: polygons[0] } : { type: 'MultiPolygon', coordinates: polygons };

@@ -72,14 +72,14 @@ Column legend: API = backend; DB = schema/migrations; Cust = customer app; Rider
 | F10.2 | Search with Arabic normalization | Merged-L | | `tayarak_search_form`. Price, rating and delivery-time filters and suggestions are missing. |
 | F10.3 | Favorites | Merged-L (#123) | `claude/f10-favorites-reorder` | Opening a favorite: branch `claude/v4-customer`. Each favorite carries its `shop` (none once hidden or switched off); a tap opens the shop, and a saved product opens on its own sheet. |
 | F10.4 | Reorder with revalidation | Merged-L (#123) | `claude/f10-favorites-reorder` | There are no approved-alternative data, so no alternatives are offered. |
-| F10.5 | Ratings and reviews with moderation | Merged-L (#124), Gated (D11) | `claude/f10-reviews` | Order-anything requests: the customer rates the Rider (`claude/p2track`, ANYTHING_ORDERS.md). |
+| F10.5 | Ratings and reviews with moderation | Merged-L (#124), Gated (D11) | `claude/f10-reviews` | |
 | F10.6 | Coupons and promotions | Merged-L (#127), Gated (D12) | `claude/f10-promotions` | Real orders refuse codes until D12. |
 | F10.7 | Scheduled orders | Merged-L (#131), Gated (D15) | `claude/f10-scheduled-orders` | |
 | F10.8 | Referrals and loyalty | Merged-L (#132), Gated (D13) | `claude/f10-referrals` | |
 | F10.9 | Product substitutions | Merged-L (#128) | `claude/f10-substitutions` | Any increase needs the customer; D14 would pre-approve small ones. |
 | F10.10 | Live tracking | Partial | | See F4.7. |
 | F10.11 | Order chat (customer ↔ Rider, customer ↔ shop, Rider ↔ shop), my chats, read receipts, staff inbox, support, report and block | Merged-L | Real orders and the staff inbox need `LIVE_CHAT_ENABLED` and `CHAT_STAFF_INBOX_ENABLED` (D7, D8); pictures and voice on hold | CHAT.md |
-| F10.12 | Arabic and English | Partial | | Apps: both (#134). Portal: Arabic only. |
+| F10.12 | Arabic and English | Merged-L | `claude/p3portal` | Apps: both (#134). Portal: both, chosen in the header and kept in a cookie; Arabic is the default (`apps/admin/src/l10n`). A few dates the API sends only as Arabic text stay Arabic. |
 
 ## F11 — Merchant portal
 
@@ -104,7 +104,7 @@ Column legend: API = backend; DB = schema/migrations; Cust = customer app; Rider
 
 | ID | Feature | Status | Notes |
 |---|---|---|---|
-| F13.1 | Global layout: role-aware navigation, region selector | Partial | Breadcrumbs, global search, language and theme selectors are missing. |
+| F13.1 | Global layout: role-aware navigation, region selector | Partial | Language (العربية/English) and theme (device/light/dark) selectors are in the header (`claude/p3portal`). Breadcrumbs and global search are missing. |
 | F13.2 | Overview metrics | Merged-L (#126) | `/overview` exists, with real data. Charts, period comparison and the metric-definition catalogue are missing. |
 | F13.3 | Live operations: dispatch desk, overdue orders, manual assignment | Merged-L | |
 | F13.4 | Order management with timeline and audit | Merged-L | |

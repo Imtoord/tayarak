@@ -2,7 +2,7 @@
 
 The customer writes what they need, a Rider buys it with their own cash, photographs the receipt and delivers it. The customer pays the Rider the receipt amount plus the delivery fee, in cash. It is off everywhere until the owner turns it on, region by region (D19).
 
-Code: `apps/api/src/anything/` (API), `packages/tayarak_api/lib/anything*.dart` (client and screens), `apps/admin/src/app/anything*` (portal). Tests: `apps/api/test/anything-orders.test.mjs`, `apps/api/test/anything-tracking-reviews.test.mjs` (following and rating the Rider), the Flutter and portal tests named `anything*`.
+Code: `apps/api/src/anything/` (API), `packages/tayarak_api/lib/anything*.dart` (client and screens), `apps/admin/src/app/anything*` (portal). Tests: `apps/api/test/anything-orders.test.mjs`, the Flutter and portal tests named `anything*`.
 
 ## Settings (all off by default)
 
@@ -54,17 +54,6 @@ A word filter (`src/anything/restricted.ts`) refuses medicine and prescriptions 
 - The quoted facts (fee, commission, tariff, destination, list, shop) never change; status moves only along the table above; the limit only rises; a recorded receipt never changes and never exceeds the limit; a chosen photo belongs to the request.
 - History (`AnythingOrderEvent`) and photos (`AnythingReceiptImage`) are append-only.
 - Ledger rows naming a request name no order or shop; one live row per kind per request; the Rider must be the request's Rider.
-
-## Following the Rider and rating the Rider
-
-**Following (TRACK-01 rules, docs/production/TRACKING.md "Order anything requests").** While a Rider holds the request (accepted or purchased), the request screen offers "تابع المندوب": `GET /api/anything/orders/:id/tracking`. Only the request's customer, only while it is active, the newest position only (nothing stored), rounded, hidden once older than the region's limit, and the shared limit of 30 requests a minute. Delivered, disputed or cancelled requests answer `ENDED` with no position.
-
-**Rating (F10.5 rules).** After delivery (also when the customer then disputed the receipt), the customer may rate the Rider who held the request: 1 to 5 stars, an optional comment of up to 500 characters, one edit.
-- `GET /api/anything/orders/:id/reviews` and `PUT /api/anything/orders/:id/reviews/RIDER/:riderId`, the same answers as for orders; the app uses the same screen (`ReviewOrderScreen(anything: true)`, "قيّم المندوب").
-- Closed (409) while `REVIEW_WINDOW_DAYS` is unset; the window counts from `deliveredAt`.
-- There is no shop to rate: the customer named it, it has no account.
-- Storage: `Review.orderId` is now optional and `Review.anythingOrderId` is new; a CHECK (`Review_one_source`) keeps exactly one of them set and allows only `RIDER` ratings on a request; one review per request and Rider (unique index). Shop-order reviews are unchanged.
-- The rating counts in the Rider's average (requests are never synthetic), can be reported by the Rider, and shows in the portal's moderation list marked "اطلب أي حاجة" (`source: ANYTHING`; neither the request nor the writer is named). Hiding it removes it from the average.
 
 ## Owner decision D19 (open)
 
