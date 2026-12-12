@@ -11,8 +11,7 @@
       "postcss": "8.5.23",
       "deepmerge-ts": "8.0.0",
       "effect": "3.22.1",
-      "@nestjs/cli>glob": "14.0.6",
-      "glob@14.0.6>minimatch": "11.0.10",
+      "@nestjs/cli>minimatch": "11.0.10",
       "terser-webpack-plugin>terser": "5.51.3"
     }
   },
