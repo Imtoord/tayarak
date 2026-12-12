@@ -28,7 +28,7 @@ Future<(TayarakApi, List<Map<String, Object?>>)> signedIn({
       }
       if (request.url.path.endsWith('auth/me')) {
         return http.Response(
-          jsonEncode({'id': 'me', 'role': role, 'displayName': 'تجريبي'}),
+          jsonEncode({'id': 'me', 'role': role, 'displayName': 'Synthetic'}),
           200,
         );
       }
@@ -64,22 +64,25 @@ void main() {
     }
   });
 
-  test('never throws: a refused or offline send is dropped, not queued', () async {
-    final (refused, sent) = await signedIn(status: 503);
-    await expectLater(
-      refused.funnelEvent(FunnelStep.shopViewed, branchId: 'b1'),
-      completes,
-    );
-    // Dropped, so the next real visit may send it again.
-    await refused.funnelEvent(FunnelStep.shopViewed, branchId: 'b1');
-    expect(sent.length, 2);
-    final (offline, none) = await signedIn(offline: true);
-    await expectLater(
-      offline.funnelEvent(FunnelStep.cartAdded, branchId: 'b1'),
-      completes,
-    );
-    expect(none, isEmpty);
-  });
+  test(
+    'never throws: a refused or offline send is dropped, not queued',
+    () async {
+      final (refused, sent) = await signedIn(status: 503);
+      await expectLater(
+        refused.funnelEvent(FunnelStep.shopViewed, branchId: 'b1'),
+        completes,
+      );
+      // Dropped, so the next real visit may send it again.
+      await refused.funnelEvent(FunnelStep.shopViewed, branchId: 'b1');
+      expect(sent.length, 2);
+      final (offline, none) = await signedIn(offline: true);
+      await expectLater(
+        offline.funnelEvent(FunnelStep.cartAdded, branchId: 'b1'),
+        completes,
+      );
+      expect(none, isEmpty);
+    },
+  );
 
   test('sends nothing while signed out or for staff', () async {
     final out = TayarakApi(
