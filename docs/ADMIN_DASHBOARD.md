@@ -37,3 +37,21 @@ Every write needs server authorization, object ownership / region scoping, actor
 - `unpaid_commission`: prior commission due less payments posted to the platform.
 
 No sample metric is permitted to appear as live data.
+
+## Language and theme (F10.12, F13.1)
+
+- The header of every portal screen, the sign-in page and the public pages (landing, privacy, terms, join,
+  delete-account) have a language switch (العربية / English) and a theme switch (same as device / light / dark).
+- Both choices are kept in cookies (`tayarak_lang`, `tayarak_theme`; one year, `SameSite=Lax`, nothing secret). The
+  root layout reads them, so `<html lang dir data-theme>` is right on the first paint: `ar` + `rtl` by default, `en` +
+  `ltr` for English. A change is applied in place without reloading, because a reload signs the person out.
+- Arabic is the source text and the key, as in the apps: code writes `t('…')` with named placeholders, and the English
+  is in `apps/admin/src/l10n/en/*.mjs`. Helpers in `src/app/*.mjs` keep returning Arabic built with `fill('… {x} …')`;
+  the screen shows it through `t`, which recognises the template. Dates (Cairo time), numbers and EGP amounts are
+  formatted per language (`12.50 ج.م` / `EGP 12.50`).
+- `test/l10n-coverage.test.mjs` fails when any Arabic in the portal source is not shown through `t()` or has no
+  English, or when two areas give the same Arabic different English. `test/theme-contrast.test.mjs` checks the colours
+  of both themes against WCAG AA. The brand red `#E60012` is the fill of buttons, the sidebar and the hero in both
+  themes (white text, 4.8:1); red text uses `#D40011` on light and a lighter red on dark.
+- Maps keep their light basemap in the dark theme. Data from the API (shop names, notes, notification titles) is not
+  translated, and a few dates the API sends only as Arabic text (`…Cairo` fields) stay Arabic in English.

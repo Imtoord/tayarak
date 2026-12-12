@@ -841,6 +841,10 @@ class _CustomerProductsState extends State<CustomerProducts> with ApiWork {
 
   Future<void> load() => work(() async {
     final rows = await widget.api.products(widget.branch.id);
+    // Order funnel (F13.13): in the background, once per shop while the app runs.
+    unawaited(
+      widget.api.funnelEvent(FunnelStep.shopViewed, branchId: widget.branch.id),
+    );
     final current = await widget.api.cart();
     store.replace(current);
     if (mounted) {
@@ -873,6 +877,14 @@ class _CustomerProductsState extends State<CustomerProducts> with ApiWork {
           ),
         );
       }
+    }
+    if (qty > before && before == 0) {
+      unawaited(
+        widget.api.funnelEvent(
+          FunnelStep.cartAdded,
+          branchId: widget.branch.id,
+        ),
+      );
     }
     if (qty > before) {
       SemanticsService.sendAnnouncement(

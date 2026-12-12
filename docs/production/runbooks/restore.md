@@ -4,6 +4,11 @@
 - `backup` streams every WAL change into the `backups` volume as it happens, through the replication slot `tayarak_backup`.
 - It takes a base backup every `BACKUP_INTERVAL_HOURS` (default 24) and keeps the newest `BACKUP_KEEP` (default 7), with the WAL from the oldest of them onwards.
 
+- Each base backup (and each failure) and each restore drill is recorded in the `"BackupRun"` table, which administrators see on the portal page **النسخ الاحتياطي** (`/backups`, F13.14): time, size, duration, success, whether an off-site copy exists, and the drill's migrations and row counts. No path is recorded.
+  - `backup.sh` writes a small status file (`/backups/status/*.status`), then inserts it as `tayarak_backup`, whose only right in the database is `INSERT` on `"BackupRun"` (`deploy/db/grants.sql`; `setup.sh roles` gives it `CONNECT`). A file stays until the insert works, retried every 10 minutes, so a database that is down or not yet migrated loses nothing; each failed try logs `status.unrecorded`.
+  - The drill has no network: it leaves its result in the `drill-reports` volume, and the backup service records it within a minute. A malformed file is renamed `*.rejected` and logged `status.rejected`.
+  - A base backup is "late" on the page after 26 hours. `offsite` is false on every row until the off-site copy below exists.
+
 **Limit:** these copies are on the same host as the database. Losing the disk or the server loses them too, until an encrypted off-site copy is set up. That needs the owner's storage account (DEPLOYMENT_PLAN.md, "Backups and recovery").
 
 ## Monthly drill (also run in CI)
@@ -18,7 +23,7 @@ The drill:
 3. Promotes the copy and prints one line: the base used, `seconds` to a usable database, applied migrations, and row counts for `User`, `Order`, `VendorOrder` and `AuditLog`.
 4. Removes the container.
 
-Record each run's date, `seconds` and counts. Compare the counts with the live database:
+The result (success or failure, `seconds`, migrations and counts) appears on `/backups` within a minute; there is nothing to write down by hand. Compare the counts with the live database:
 
 ```sh
 $compose exec -T postgres psql -U tayarak_admin -d tayarak -Atc 'SELECT count(*) FROM "Order"'

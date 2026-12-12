@@ -1,4 +1,5 @@
 'use client';
+import { useI18n, useT } from '../../l10n/provider';
 import { useCallback, useEffect, useState } from 'react';
 import { categoryBody, featureBody, type FeaturedShop, type HomeCategory, parseCategories, parseFeatured, type ShopSection } from '../home-rows.mjs';
 import { accepted, parseVendors, type Vendor } from '../management.mjs';
@@ -9,34 +10,36 @@ import { Badge, Empty, Icon, PageHead, Skeleton } from '../ui';
 import { useRecovery } from '../use-recovery';
 import type { WebSession } from '../web-session.mjs';
 
-const day = (value: string | null) => value ? new Date(value).toLocaleString('ar-EG', { dateStyle: 'medium', timeStyle: 'short' }) : null;
 const problemOf = (error: unknown, fallback: string) => error instanceof Error ? error.message : fallback;
 
 /** One category's form: new (no row) or an edit of `row`. */
 function CategoryForm({ row, locked, onSave, onCancel }: { row?: HomeCategory; locked: boolean; onSave: (body: ReturnType<typeof categoryBody>) => void; onCancel: () => void }) {
+  const t = useT();
   const [problem, setProblem] = useState('');
   return <form className="edit-form" onSubmit={event => {
     event.preventDefault(); setProblem('');
-    try { onSave(categoryBody(Object.fromEntries(new FormData(event.currentTarget)))); } catch (error) { setProblem(problemOf(error, 'الفئة مااتحفظتش.')); }
+    try { onSave(categoryBody(Object.fromEntries(new FormData(event.currentTarget)))); } catch (error) { setProblem(problemOf(error, t('الفئة مااتحفظتش.'))); }
   }}>
-    <label>الاسم بالعربي<input name="nameAr" required minLength={2} maxLength={30} defaultValue={row?.nameAr} autoComplete="off" /></label>
-    <label>الاسم بالإنجليزي (للتطبيق بالإنجليزي)<input name="nameEn" required minLength={2} maxLength={30} defaultValue={row?.nameEn} autoComplete="off" dir="ltr" /></label>
-    <label>أقسام المحلات اللي بتجمعها (قسم في كل سطر)<textarea name="sections" required rows={4} defaultValue={row?.sections.join('\n')} /></label>
-    <label>الترتيب (الأصغر الأول)<input name="sortOrder" type="number" min={0} max={99} defaultValue={row?.sortOrder ?? 0} inputMode="numeric" /></label>
-    {problem && <p role="alert" className="portal-error">{problem}</p>}
-    <div className="button-row"><button className="primary" disabled={locked}>{row ? 'حفظ التعديل' : 'حفظ الفئة'}</button><button type="button" onClick={onCancel}>رجوع</button></div>
+    <label>{t('الاسم بالعربي')}<input name="nameAr" required minLength={2} maxLength={30} defaultValue={row?.nameAr} autoComplete="off" /></label>
+    <label>{t('الاسم بالإنجليزي (للتطبيق بالإنجليزي)')}<input name="nameEn" required minLength={2} maxLength={30} defaultValue={row?.nameEn} autoComplete="off" dir="ltr" /></label>
+    <label>{t('أقسام المحلات اللي بتجمعها (قسم في كل سطر)')}<textarea name="sections" required rows={4} defaultValue={row?.sections.join('\n')} /></label>
+    <label>{t('الترتيب (الأصغر الأول)')}<input name="sortOrder" type="number" min={0} max={99} defaultValue={row?.sortOrder ?? 0} inputMode="numeric" /></label>
+    {problem && <p role="alert" className="portal-error">{t(problem)}</p>}
+    <div className="button-row"><button className="primary" disabled={locked}>{row ? t('حفظ التعديل') : t('حفظ الفئة')}</button><button type="button" onClick={onCancel}>{t('رجوع')}</button></div>
   </form>;
 }
 
 function RemoveForm({ label, locked, onRemove, onCancel }: { label: string; locked: boolean; onRemove: (reason: string) => void; onCancel: () => void }) {
+  const t = useT();
   const [reason, setReason] = useState('');
   return <form className="edit-form" onSubmit={event => { event.preventDefault(); onRemove(reason.trim()); }}>
     <label>{label}<input value={reason} onChange={event => setReason(event.target.value)} required maxLength={500} autoComplete="off" /></label>
-    <div className="button-row"><button className="danger" disabled={locked || !reason.trim()}>شيل</button><button type="button" onClick={onCancel}>رجوع</button></div>
+    <div className="button-row"><button className="danger" disabled={locked || !reason.trim()}>{t('شيل')}</button><button type="button" onClick={onCancel}>{t('رجوع')}</button></div>
   </form>;
 }
 
 function HomeRows({ session, expired, region }: { session: WebSession; expired: () => void; region: string }) {
+  const { t, date } = useI18n();
   const desk = useRecovery(session, expired, accepted), { read } = desk, locked = desk.busy || desk.uncertain;
   const [categories, setCategories] = useState<HomeCategory[] | null>(null), [sections, setSections] = useState<ShopSection[]>([]);
   const [featured, setFeatured] = useState<FeaturedShop[] | null>(null), [shops, setShops] = useState<Vendor[]>([]);
@@ -55,43 +58,44 @@ function HomeRows({ session, expired, region }: { session: WebSession; expired: 
   const loose = sections.filter(section => !section.categoryId);
   const featuredIds = new Set(featured?.filter(row => !row.ended).map(row => row.branchId));
 
-  return <><PageHead title="صفوف الصفحة الرئيسية" actions={<button disabled={desk.busy} onClick={() => read(() => load())}><Icon name="refresh" />تحديث</button>}>الفئات بتجمع أقسام المحلات تحت اسم واحد، والمحلات المميزة بتظهر في صف «مميز». العميل بيشوف بس اللي يقدر يطلبه دلوقتي. صف العروض بيظهر لوحده لما الكوبونات تتفعّل للطلبات الحقيقية (قرار D12).</PageHead>
+  return <><PageHead title={t('صفوف الصفحة الرئيسية')} actions={<button disabled={desk.busy} onClick={() => read(() => load())}><Icon name="refresh" />{t('تحديث')}</button>}>{t('الفئات بتجمع أقسام المحلات تحت اسم واحد، والمحلات المميزة بتظهر في صف «مميز». العميل بيشوف بس اللي يقدر يطلبه دلوقتي. صف العروض بيظهر لوحده لما الكوبونات تتفعّل للطلبات الحقيقية (قرار D12).')}</PageHead>
     <RecoveryStatus {...desk} />
 
-    <section className="panel"><header className="button-row"><h3>فئات المنتجات</h3><button className="primary" disabled={locked} aria-expanded={open === 'category'} onClick={() => setOpen(open === 'category' ? '' : 'category')}>فئة جديدة</button></header>
-      {open === 'category' && <CategoryForm locked={locked} onCancel={() => setOpen('')} onSave={body => desk.send(`${base}/product-categories`, body, 'الفئة اتضافت للصفحة الرئيسية.', done)} />}
+    <section className="panel"><header className="button-row"><h3>{t('فئات المنتجات')}</h3><button className="primary" disabled={locked} aria-expanded={open === 'category'} onClick={() => setOpen(open === 'category' ? '' : 'category')}>{t('فئة جديدة')}</button></header>
+      {open === 'category' && <CategoryForm locked={locked} onCancel={() => setOpen('')} onSave={body => desk.send(`${base}/product-categories`, body, t('الفئة اتضافت للصفحة الرئيسية.'), done)} />}
       {!categories && desk.busy && <Skeleton />}
-      {categories && !categories.length && <Empty title="مفيش فئات في المنطقة">ضيف فئة وحط فيها أقسام المحلات (زي «مشروبات») علشان تظهر للعملاء.</Empty>}
+      {categories && !categories.length && <Empty title={t('مفيش فئات في المنطقة')}>{t('ضيف فئة وحط فيها أقسام المحلات (زي «مشروبات») علشان تظهر للعملاء.')}</Empty>}
       <div className="case-grid">{categories?.map(row => <article className="case-card" key={row.id}>
-        <header><div><h3>{row.nameAr} <bdi dir="ltr">({row.nameEn})</bdi></h3><p>الترتيب {row.sortOrder} • {row.products} منتج متاح دلوقتي</p></div><Badge tone={row.products ? 'success' : 'neutral'}>{row.products ? 'ظاهرة' : 'مخفية: مفيش منتجات'}</Badge></header>
-        <p>بتجمع: {row.sections.join('، ')}</p>
-        {open === `edit:${row.id}` ? <CategoryForm row={row} locked={locked} onCancel={() => setOpen('')} onSave={body => desk.send(`product-categories/${encodeURIComponent(row.id)}`, { ...body, expectedVersion: row.version }, 'التعديل اتحفظ.', done, 'PATCH')} />
-          : open === `remove:${row.id}` ? <RemoveForm label="سبب شيل الفئة" locked={locked} onCancel={() => setOpen('')} onRemove={reason => desk.send(`product-categories/${encodeURIComponent(row.id)}`, { reason }, 'الفئة اتشالت.', done, 'DELETE')} />
-          : <div className="button-row"><button disabled={locked} aria-label={`عدّل فئة ${row.nameAr}`} onClick={() => setOpen(`edit:${row.id}`)}>تعديل</button><button disabled={locked} aria-label={`شيل فئة ${row.nameAr}`} onClick={() => setOpen(`remove:${row.id}`)}>شيل</button></div>}
+        <header><div><h3>{row.nameAr} <bdi dir="ltr">({row.nameEn})</bdi></h3><p>{t('الترتيب {order} • {count} منتج متاح دلوقتي', { order: row.sortOrder, count: row.products })}</p></div><Badge tone={row.products ? 'success' : 'neutral'}>{row.products ? t('ظاهرة') : t('مخفية: مفيش منتجات')}</Badge></header>
+        <p>{t('بتجمع: {sections}', { sections: row.sections.join(t('، ')) })}</p>
+        {open === `edit:${row.id}` ? <CategoryForm row={row} locked={locked} onCancel={() => setOpen('')} onSave={body => desk.send(`product-categories/${encodeURIComponent(row.id)}`, { ...body, expectedVersion: row.version }, t('التعديل اتحفظ.'), done, 'PATCH')} />
+          : open === `remove:${row.id}` ? <RemoveForm label={t('سبب شيل الفئة')} locked={locked} onCancel={() => setOpen('')} onRemove={reason => desk.send(`product-categories/${encodeURIComponent(row.id)}`, { reason }, t('الفئة اتشالت.'), done, 'DELETE')} />
+          : <div className="button-row"><button disabled={locked} aria-label={t('عدّل فئة {nameAr}', { nameAr: row.nameAr })} onClick={() => setOpen(`edit:${row.id}`)}>{t('تعديل')}</button><button disabled={locked} aria-label={t('شيل فئة {nameAr}', { nameAr: row.nameAr })} onClick={() => setOpen(`remove:${row.id}`)}>{t('شيل')}</button></div>}
       </article>)}</div>
-      {loose.length > 0 && <details><summary>أقسام في المحلات مش في أي فئة ({loose.length})</summary>
-        <table><thead><tr><th scope="col">القسم</th><th scope="col">المنتجات</th></tr></thead><tbody>{loose.map(section => <tr key={section.form}><td>{section.example}</td><td>{section.products}</td></tr>)}</tbody></table>
+      {loose.length > 0 && <details><summary>{t('أقسام في المحلات مش في أي فئة ({count})', { count: loose.length })}</summary>
+        <table><thead><tr><th scope="col">{t('القسم')}</th><th scope="col">{t('المنتجات')}</th></tr></thead><tbody>{loose.map(section => <tr key={section.form}><td>{section.example}</td><td>{section.products}</td></tr>)}</tbody></table>
       </details>}
     </section>
 
-    <section className="panel"><header className="button-row"><h3>المحلات المميزة</h3><button className="primary" disabled={locked} aria-expanded={open === 'feature'} onClick={() => setOpen(open === 'feature' ? '' : 'feature')}>ميّز محل</button></header>
+    <section className="panel"><header className="button-row"><h3>{t('المحلات المميزة')}</h3><button className="primary" disabled={locked} aria-expanded={open === 'feature'} onClick={() => setOpen(open === 'feature' ? '' : 'feature')}>{t('ميّز محل')}</button></header>
       {open === 'feature' && <form className="edit-form" onSubmit={event => {
         event.preventDefault(); setProblem('');
-        try { desk.send(`${base}/featured-shops`, featureBody(Object.fromEntries(new FormData(event.currentTarget))), 'المحل ظهر في صف «مميز».', done); } catch (error) { setProblem(problemOf(error, 'المحل مااتميّزش.')); }
+        try { desk.send(`${base}/featured-shops`, featureBody(Object.fromEntries(new FormData(event.currentTarget))), t('المحل ظهر في صف «مميز».'), done); } catch (error) { setProblem(problemOf(error, t('المحل مااتميّزش.'))); }
       }}>
-        <label>المحل<select name="branchId" required defaultValue=""><option value="" disabled>اختار محل</option>{shops.filter(vendor => vendor.isActive).flatMap(vendor => vendor.branches.filter(branch => branch.isActive && !featuredIds.has(branch.id)).map(branch => <option key={branch.id} value={branch.id}>{vendor.name} – {branch.label}</option>))}</select></label>
-        <label>الترتيب (الأصغر الأول)<input name="sortOrder" type="number" min={0} max={99} defaultValue={0} inputMode="numeric" /></label>
-        <label>ينتهي (اختياري)<input name="endsAt" type="datetime-local" /></label>
-        {problem && <p role="alert" className="portal-error">{problem}</p>}
-        <div className="button-row"><button className="primary" disabled={locked}>حفظ</button><button type="button" onClick={() => setOpen('')}>رجوع</button></div>
+        <label>{t('المحل')}<select name="branchId" required defaultValue=""><option value="" disabled>{t('اختار محل')}</option>{shops.filter(vendor => vendor.isActive).flatMap(vendor => vendor.branches.filter(branch => branch.isActive && !featuredIds.has(branch.id)).map(branch => <option key={branch.id} value={branch.id}>{vendor.name} – {branch.label}</option>))}</select></label>
+        <label>{t('الترتيب (الأصغر الأول)')}<input name="sortOrder" type="number" min={0} max={99} defaultValue={0} inputMode="numeric" /></label>
+        <label>{t('ينتهي (اختياري)')}<input name="endsAt" type="datetime-local" /></label>
+        {problem && <p role="alert" className="portal-error">{t(problem)}</p>}
+        <div className="button-row"><button className="primary" disabled={locked}>{t('حفظ')}</button><button type="button" onClick={() => setOpen('')}>{t('رجوع')}</button></div>
       </form>}
       {!featured && desk.busy && <Skeleton />}
-      {featured && !featured.length && <Empty title="مفيش محلات مميزة">صف «مميز» مش بيظهر للعملاء لحد ما تميّز محل.</Empty>}
+      {featured && !featured.length && <Empty title={t('مفيش محلات مميزة')}>{t('صف «مميز» مش بيظهر للعملاء لحد ما تميّز محل.')}</Empty>}
       <div className="case-grid">{featured?.map(row => <article className="case-card" key={row.id}>
-        <header><div><h3>{row.shopName}</h3><p>الترتيب {row.sortOrder}{row.endsAt && <> • لحد {day(row.endsAt)}</>}</p></div><Badge tone={row.shown ? 'success' : 'neutral'}>{row.shown ? 'ظاهر دلوقتي' : row.ended ? 'خلص' : 'مخفي: المحل مقفول أو مفيش منتجات'}</Badge></header>
-        {open === `unfeature:${row.id}` ? <RemoveForm label="سبب الشيل من «مميز»" locked={locked} onCancel={() => setOpen('')} onRemove={reason => desk.send(`featured-shops/${encodeURIComponent(row.id)}`, { reason }, 'المحل اتشال من «مميز».', done, 'DELETE')} />
-          : <button disabled={locked} aria-label={`شيل ${row.shopName} من مميز`} onClick={() => setOpen(`unfeature:${row.id}`)}>شيل</button>}
+        <header><div><h3>{row.shopName}</h3><p>{row.endsAt ? t('الترتيب {order} • لحد {when}', { order: row.sortOrder, when: date(row.endsAt) }) : t('الترتيب {order}', { order: row.sortOrder })}</p></div><Badge tone={row.shown ? 'success' : 'neutral'}>{row.shown ? t('ظاهر دلوقتي') : row.ended ? t('خلص') : t('مخفي: المحل مقفول أو مفيش منتجات')}</Badge></header>
+        {open === `unfeature:${row.id}` ? <RemoveForm label={t('سبب الشيل من «مميز»')} locked={locked} onCancel={() => setOpen('')} onRemove={reason => desk.send(`featured-shops/${encodeURIComponent(row.id)}`, { reason }, t('المحل اتشال من «مميز».'), done, 'DELETE')} />
+          : <button disabled={locked} aria-label={t('شيل {shopName} من مميز', { shopName: row.shopName })} onClick={() => setOpen(`unfeature:${row.id}`)}>{t('شيل')}</button>}
       </article>)}</div>
     </section></>;
 }
-export default function Page() { return <SessionGate title="صفوف الرئيسية" roles={['ADMIN', 'SUPER_ADMIN']}>{(session, expired) => <RegionScope session={session} expired={expired}>{region => <HomeRows session={session} expired={expired} region={region} />}</RegionScope>}</SessionGate>; }
+export default function Page() {
+  const t = useT(); return <SessionGate title={t('صفوف الرئيسية')} roles={['ADMIN', 'SUPER_ADMIN']}>{(session, expired) => <RegionScope session={session} expired={expired}>{region => <HomeRows session={session} expired={expired} region={region} />}</RegionScope>}</SessionGate>; }

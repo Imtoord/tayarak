@@ -1,0 +1,34 @@
+import assert from 'node:assert/strict';
+import { it } from 'node:test';
+import { closedReasons, parseRollout, serviceOrder, stateLabel, switchAction } from '../src/app/rollout.mjs';
+import { ApiError } from '../src/app/web-session.mjs';
+
+const service = (name, extra = {}) => ({ service: name, open: false, closedBy: 'NOT_IN_SERVER_SETTINGS', serverOpen: false, switch: { enabled: true, reason: null, version: 0, updatedAt: null, updatedBy: null }, ...extra });
+const body = () => ({ canSwitch: true, cacheSeconds: 5, regions: [{ id: 'r1', name: 'المنيا', slug: 'minya', isActive: true, paused: false, services: serviceOrder.map(s => service(s)) }] });
+
+it('reads the rollout and refuses a broken answer', () => {
+  const ok = body();
+  ok.regions[0].services[0] = service('SHOP_ORDERS', { open: true, closedBy: null, serverOpen: true });
+  ok.regions[0].services[2] = service('PARCELS', { closedBy: 'STAFF_SWITCH', serverOpen: true, switch: { enabled: false, reason: 'زحمة', version: 2, updatedAt: '2026-12-12T10:00:00.000Z', updatedBy: 'المدير' } });
+  const parsed = parseRollout(ok);
+  assert.equal(parsed.canSwitch, true); assert.equal(parsed.regions[0].services[0].open, true); assert.equal(parsed.regions[0].services[2].switch.reason, 'زحمة');
+  const broken = [b => { b.canSwitch = 'yes'; }, b => { b.regions[0].services.pop(); }, b => { b.regions[0].services[0].service = 'TELEPORT'; }, b => { b.regions[0].services[0].closedBy = 'MADE_UP'; },
+    b => { b.regions[0].services[0].open = true; }, b => { b.regions[0].services[0].switch.version = -1; }, b => { b.regions[0].services.reverse(); }, b => { delete b.cacheSeconds; }];
+  for (const [n, mutate] of broken.entries()) { const b = body(); mutate(b); assert.throws(() => parseRollout(b), ApiError, String(n)); }
+  assert.throws(() => parseRollout(null), ApiError);
+});
+
+it('can only close a service or lift its own lock, and says the settings still decide', () => {
+  const on = parseRollout(body()).regions[0].services[0];
+  assert.deepEqual([switchAction(on).enabled, switchAction(on).label], [false, 'اقفلها في المنطقة دي']);
+  const locked = { ...on, switch: { ...on.switch, enabled: false, version: 1 } };
+  assert.equal(switchAction(locked).enabled, true); assert.match(switchAction(locked).prompt, /إعدادات السيرفر/);
+  assert.doesNotMatch(switchAction({ ...locked, serverOpen: true }).prompt, /إعدادات السيرفر/);
+});
+
+it('labels every state and closed reason', () => {
+  assert.deepEqual(stateLabel({ open: true, closedBy: null }), { text: 'شغالة', tone: 'success' });
+  assert.equal(stateLabel({ open: false, closedBy: 'STAFF_SWITCH' }).tone, 'danger');
+  assert.equal(stateLabel({ open: false, closedBy: 'REGION_PAUSED' }).text, 'موقوفة مؤقتًا');
+  for (const code of ['NOT_IN_SERVER_SETTINGS', 'SERVER_RULES_MISSING', 'REGION_INACTIVE', 'STAFF_SWITCH', 'REGION_PAUSED']) assert.ok(closedReasons[code], code);
+});

@@ -1,3 +1,5 @@
+import { formatDate, formatNumber } from '../l10n/l10n.mjs';
+import { fill } from '../l10n/text.mjs';
 import { ApiError } from './web-session.mjs';
 
 export const reportReasons = { ABUSIVE: 'ألفاظ مسيئة', SPAM: 'إعلان أو سبام', FAKE: 'مش من عميل حقيقي', PRIVACY: 'فيه بيانات شخصية', OTHER: 'سبب تاني' };
@@ -41,14 +43,14 @@ export function parseQueue(page) {
   return page.items;
 }
 /** Stars as text for people and for screen readers: "4 من 5". */
-export const starsLabel = value => `${value} من 5`;
+export const starsLabel = value => fill('{value} من 5', { value });
 export const starsText = value => '★'.repeat(value) + '☆'.repeat(5 - value);
-export function ratingText(row) {
+export function ratingText(row, locale = 'ar') {
   if (!row.count) return 'لسه مفيش تقييمات';
-  return `${new Intl.NumberFormat('ar-EG-u-nu-latn', { maximumFractionDigits: 1 }).format(row.average)} من 5 • ${new Intl.NumberFormat('ar-EG-u-nu-latn').format(row.count)} تقييم`;
+  return fill('{average} من 5 • {count} تقييم', { average: formatNumber(locale, row.average, { maximumFractionDigits: 1 }), count: formatNumber(locale, row.count) });
 }
 /** "2026-11" as a month people read. */
-export const monthText = value => new Intl.DateTimeFormat('ar-EG-u-nu-latn', { timeZone: 'UTC', year: 'numeric', month: 'long' }).format(new Date(`${month(value)}-01T00:00:00Z`));
+export const monthText = (value, locale = 'ar') => formatDate(locale, `${month(value)}-01T00:00:00Z`, { timeZone: 'UTC', year: 'numeric', month: 'long' });
 /** The reason is required for every moderation step, and is never only spaces. */
 export function reasonOf(value) {
   const reason = String(value ?? '').replace(/[‪-‮⁦-⁩]/g, '').trim();

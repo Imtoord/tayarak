@@ -4,7 +4,8 @@
 // The periods are owner decision D7, so none has a default: a category whose setting is missing is skipped and named
 // in the output, never guessed. Each run prints counts only, never personal data.
 //   RETENTION_RIDER_LOCATION_HOURS  clear a Rider's last position this long after it was taken
-//   RETENTION_CHAT_DAYS             delete chat on orders finished (delivered or cancelled) this long ago
+//   RETENTION_CHAT_DAYS             delete chat on orders and order-anything requests finished (delivered or
+//                                   cancelled) this long ago
 //   RETENTION_SUPPORT_DAYS          delete support requests resolved this long ago, with their messages
 //   RETENTION_RECEIPTS_DAYS         delete idempotency receipts (they hold request answers) older than this
 //   RETENTION_CHALLENGES_DAYS       delete phone codes and setup codes older than this
@@ -46,6 +47,17 @@ const rules = [
       total += await db.chatMessage.deleteMany({ where: { orderId: { in: part } } }).then(r => r.count);
       total += await db.chatBlock.deleteMany({ where: { orderId: { in: part } } }).then(r => r.count);
       total += await db.chatHold.deleteMany({ where: { orderId: { in: part } } }).then(r => r.count);
+    }
+    // Order-anything requests (src/chat/anything-chat.ts): their conversation and its message notices. Reports stay,
+    // like order chat reports; the request itself and its history are records and stay too.
+    const requests = (await db.$queryRaw`SELECT id FROM "AnythingOrder" WHERE status IN ('DELIVERED', 'CANCELLED') AND "updatedAt" < now() - make_interval(days => ${n}::int)`).map(r => r.id);
+    for (let i = 0; i < requests.length; i += 500) {
+      const part = requests.slice(i, i + 500);
+      total += await db.anythingOrderNotice.deleteMany({ where: { anythingOrderId: { in: part }, kind: 'ANYTHING_CHAT_MESSAGE' } }).then(r => r.count);
+      total += await db.anythingChatRead.deleteMany({ where: { anythingOrderId: { in: part } } }).then(r => r.count);
+      total += await db.anythingChatMessage.deleteMany({ where: { anythingOrderId: { in: part } } }).then(r => r.count);
+      total += await db.anythingChatBlock.deleteMany({ where: { anythingOrderId: { in: part } } }).then(r => r.count);
+      total += await db.anythingChatHold.deleteMany({ where: { anythingOrderId: { in: part } } }).then(r => r.count);
     }
     return total;
   }],

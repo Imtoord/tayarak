@@ -1,3 +1,4 @@
+import { fill, keepArabic } from '../l10n/text.mjs';
 import { ApiError } from './web-session.mjs';
 
 /** Weekly hours and closures of a branch (roadmap F11). Times are Africa/Cairo wall-clock, whatever the browser's zone. */
@@ -8,14 +9,14 @@ export const maxPerDay = 3;
 
 const fail = message => { throw new ApiError(400, message); };
 const bad = () => { throw new ApiError(502, 'استجابة غير صالحة من الخدمة.'); };
-const digits = value => String(value ?? '').replace(/[٠-٩]/g, d => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d))).trim();
+const digits = value => String(value ?? '').replace(/[٠-٩]/g, d => String(keepArabic('٠١٢٣٤٥٦٧٨٩').indexOf(d))).trim();
 
 /** "10:30" (or Arabic digits, or "24:00" for midnight at the end of the day) to minutes after midnight. */
 export function minutesOf(value, name = 'الوقت') {
   const match = /^(\d{1,2}):(\d{2})$/.exec(digits(value));
-  if (!match) fail(`${name} لازم يكون بالشكل 10:30.`);
+  if (!match) fail(fill('{name} لازم يكون بالشكل 10:30.', { name }));
   const h = Number(match[1]), m = Number(match[2]), total = h * 60 + m;
-  if (m > 59 || total > 1440) fail(`${name} لازم يكون جوه اليوم.`);
+  if (m > 59 || total > 1440) fail(fill('{name} لازم يكون جوه اليوم.', { name }));
   return total;
 }
 export const timeOf = minutes => `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`;
@@ -25,14 +26,14 @@ export function scheduleBody(form, expectedVersion) {
   const intervals = [];
   for (const weekday of weekdayOrder) {
     const rows = (form[weekday] ?? []).filter(row => String(row.open ?? '').trim() || String(row.close ?? '').trim());
-    if (rows.length > maxPerDay) fail(`${weekdayNames[weekday]}: أقصى حاجة ${maxPerDay} فترات في اليوم.`);
+    if (rows.length > maxPerDay) fail(fill('{day}: أقصى حاجة {maxPerDay} فترات في اليوم.', { day: weekdayNames[weekday], maxPerDay }));
     const day = rows.map(row => {
-      const openMinute = minutesOf(row.open, `${weekdayNames[weekday]}: وقت الفتح`), closeMinute = minutesOf(row.close, `${weekdayNames[weekday]}: وقت القفل`);
-      if (openMinute >= 1440) fail(`${weekdayNames[weekday]}: وقت الفتح لازم يكون قبل نهاية اليوم.`);
-      if (closeMinute <= openMinute) fail(`${weekdayNames[weekday]}: وقت القفل لازم يكون بعد وقت الفتح. للشغل بعد نص الليل ضيف فترة في اليوم اللي بعده.`);
+      const openMinute = minutesOf(row.open, fill('{day}: وقت الفتح', { day: weekdayNames[weekday] })), closeMinute = minutesOf(row.close, fill('{day}: وقت القفل', { day: weekdayNames[weekday] }));
+      if (openMinute >= 1440) fail(fill('{day}: وقت الفتح لازم يكون قبل نهاية اليوم.', { day: weekdayNames[weekday] }));
+      if (closeMinute <= openMinute) fail(fill('{day}: وقت القفل لازم يكون بعد وقت الفتح. للشغل بعد نص الليل ضيف فترة في اليوم اللي بعده.', { day: weekdayNames[weekday] }));
       return { weekday, openMinute, closeMinute };
     }).sort((a, b) => a.openMinute - b.openMinute);
-    for (let i = 1; i < day.length; i++) if (day[i].openMinute < day[i - 1].closeMinute) fail(`${weekdayNames[weekday]}: الفترات متداخلة.`);
+    for (let i = 1; i < day.length; i++) if (day[i].openMinute < day[i - 1].closeMinute) fail(fill('{day}: الفترات متداخلة.', { day: weekdayNames[weekday] }));
     intervals.push(...day);
   }
   return { expectedVersion, intervals };
@@ -50,9 +51,9 @@ const offsetAt = ms => wall(ms) - Math.floor(ms / 1000) * 1000;
 /** "2026-04-24T09:30" read as Cairo time, to the exact instant (ISO, UTC). Daylight saving comes from the zone database. */
 export function cairoIso(value, name = 'الوقت') {
   const match = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/.exec(String(value ?? '').trim());
-  if (!match) fail(`${name} مش مكتوب صح.`);
+  if (!match) fail(fill('{name} مش مكتوب صح.', { name }));
   const [y, mo, d, h, mi] = match.slice(1).map(Number), local = Date.UTC(y, mo - 1, d, h, mi);
-  if (new Date(local).getUTCMonth() !== mo - 1 || h > 23 || mi > 59) fail(`${name} مش مكتوب صح.`);
+  if (new Date(local).getUTCMonth() !== mo - 1 || h > 23 || mi > 59) fail(fill('{name} مش مكتوب صح.', { name }));
   const offsets = [offsetAt(local - 86_400_000), offsetAt(local + 86_400_000)], valid = offsets.map(o => local - o).filter(t => wall(t) === local);
   return new Date(valid.length ? Math.min(...valid) : local - Math.min(...offsets)).toISOString();
 }
@@ -77,6 +78,7 @@ export function parseHours(view) {
 /** One line for the state of a branch: "فاتح دلوقتي" or "مقفول دلوقتي – بيفتح …". */
 export function openLine(view) {
   if (view.openNow) return 'فاتح دلوقتي';
-  const because = view.closedBecause === 'CLOSURE' ? ' (قفل مؤقت)' : '';
-  return view.nextOpensAt ? `مقفول دلوقتي${because} – بيفتح ${cairoText(view.nextOpensAt)}` : `مقفول دلوقتي${because}`;
+  const pause = view.closedBecause === 'CLOSURE';
+  if (!view.nextOpensAt) return pause ? 'مقفول دلوقتي (قفل مؤقت)' : 'مقفول دلوقتي';
+  return fill(pause ? 'مقفول دلوقتي (قفل مؤقت) – بيفتح {at}' : 'مقفول دلوقتي – بيفتح {at}', { at: cairoText(view.nextOpensAt) });
 }

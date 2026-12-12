@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:material_ui/material_ui.dart';
+import 'package:tayarak_api/chat_screen.dart';
 import 'package:tayarak_api/tayarak_api.dart';
 import 'package:tayarak_api/ui.dart';
 import 'package:tayarak_customer/customer_anything.dart';
@@ -554,4 +555,118 @@ void main() {
       expect(find.text('التقييم اتسجل. شكرًا ليك.'), findsOneWidget);
     },
   );
+
+  testWidgets(
+    'an accepted request offers a chat with the Rider, with its unread count',
+    (t) async {
+      t.view.physicalSize = const Size(420, 1600);
+      t.view.devicePixelRatio = 1;
+      addTearDown(t.view.reset);
+      final paths = <String>[];
+      final api = await logged((r) async {
+        paths.add('${r.method} ${r.url.path}');
+        if (r.url.path.endsWith('/anything/orders/any-1/chat/read')) {
+          return response({'acknowledged': true}, 201);
+        }
+        if (r.url.path.endsWith('/anything/orders/any-1/chat')) {
+          return response({
+            'items': [
+              {
+                'id': 'm1',
+                'sequence': 7,
+                'senderRole': 'RIDER',
+                'body': 'أنا في المخبز دلوقتي',
+                'kind': 'TEXT',
+                'createdAt': '2026-12-12T10:00:00.000Z',
+                'createdAtCairo': '12/12/2026, 12:00 م',
+                'mine': false,
+                'fromStaff': false,
+              },
+            ],
+            'kind': 'ANYTHING',
+            'closed': false,
+            'blocked': false,
+            'held': false,
+            'moderated': false,
+            'unreadCount': 1,
+            'peerReadSequence': 0,
+            'nextBefore': null,
+            'staffCanRead': false,
+          });
+        }
+        if (r.url.path.endsWith('/chats')) {
+          expect(r.url.queryParameters['orderId'], 'any-1');
+          return response({
+            'items': [
+              {
+                'orderId': 'any-1',
+                'channel': 'anything',
+                'kind': 'ANYTHING',
+                'shopName': null,
+                'closed': false,
+                'isSandbox': false,
+                'unread': 2,
+                'last': null,
+              },
+            ],
+            'unreadTotal': 2,
+          });
+        }
+        if (r.url.path.endsWith('/anything/orders/any-1')) {
+          return response(
+            anythingJson(
+              status: 'ACCEPTED',
+              version: 2,
+              extra: {
+                'rider': {'name': 'أحمد', 'vehicleType': 'MOTORCYCLE'},
+                'canChat': true,
+              },
+            ),
+          );
+        }
+        return common(r);
+      });
+      await t.pumpWidget(host(AnythingOrderScreen(api: api, id: 'any-1')));
+      await t.pumpAndSettle();
+      final tile = find.widgetWithText(LinkTile, 'كلّم المندوب');
+      expect(tile, findsOneWidget);
+      expect(find.text('2 رسالة جديدة'), findsOneWidget);
+      expect(t.getSize(tile).height, greaterThanOrEqualTo(48));
+      await t.tap(tile);
+      await t.pumpAndSettle();
+      expect(find.text('المندوب • اطلب أي حاجة ABC123'), findsOneWidget);
+      expect(find.text('أنا في المخبز دلوقتي'), findsOneWidget);
+      expect(paths, contains('GET /api/anything/orders/any-1/chat'));
+      expect(paths, contains('POST /api/anything/orders/any-1/chat/read'));
+      // Leaving the conversation stops its refresh.
+      Navigator.of(t.element(find.byType(ChatScreen))).pop();
+      await t.pumpAndSettle();
+      expect(tile, findsOneWidget);
+    },
+  );
+
+  testWidgets('no chat entry before a Rider accepts or once it is closed', (
+    t,
+  ) async {
+    for (final (status, rider) in [('OPEN', false), ('DELIVERED', true)]) {
+      final api = await logged((r) async {
+        if (r.url.path.endsWith('/anything/orders/any-1')) {
+          return response(
+            anythingJson(
+              status: status,
+              extra: {
+                if (rider)
+                  'rider': {'name': 'أحمد', 'vehicleType': 'MOTORCYCLE'},
+                'canChat': false,
+              },
+            ),
+          );
+        }
+        return common(r);
+      });
+      await t.pumpWidget(host(AnythingOrderScreen(api: api, id: 'any-1')));
+      await t.pumpAndSettle();
+      expect(find.text('كلّم المندوب'), findsNothing, reason: status);
+    }
+  });
 }

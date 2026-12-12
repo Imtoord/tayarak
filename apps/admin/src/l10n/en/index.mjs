@@ -1,0 +1,12 @@
+/** Every English text of the portal, by area. The test l10n-coverage.test.mjs checks that no two areas disagree. */
+import core from './core.mjs';
+import frame from './frame.mjs';
+import orders from './orders.mjs';
+import support from './support.mjs';
+import finance from './finance.mjs';
+import merchant from './merchant.mjs';
+import management from './management.mjs';
+import growth from './growth.mjs';
+
+export const parts = { core, frame, orders, support, finance, merchant, management, growth };
+export const english = Object.assign({}, ...Object.values(parts));

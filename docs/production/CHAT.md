@@ -9,10 +9,29 @@ Status: **built, off by default.** Text only. Pictures and voice notes are **on 
 | Customer ↔ Rider | `rider` | the customer, the Rider assigned now | when a Rider accepts | order delivered, cancelled or disputed; a block, a paused report or a staff hold |
 | Customer ↔ shop | the shop order id | the customer, every member of that branch | at once | same |
 | Rider ↔ shop | `rs-<shop order id>` | the Rider assigned now, every member of that branch | when a Rider accepts | same |
+| Customer ↔ Rider on an order-anything request | `anything` (kind `ANYTHING`) | the customer, the Rider holding the request now | when a Rider accepts or staff assign one | request delivered, cancelled or disputed; a block, a paused report or a staff hold |
 
 - **Access is checked on every call.** Losing the assignment, the branch membership or an active account ends access at once.
 - **Pharmacies:** pharmacy orders have no conversation of any kind.
 - **When it is readable:** a sandbox order's chat is readable for 24 hours after it was created (`CHAT_SANDBOX_ENABLED`, test databases only). A real order's chat is readable until 24 hours after it finished, and only with `LIVE_CHAT_ENABLED=true`.
+
+## Order-anything requests
+
+An "اطلب أي حاجة" request ([ANYTHING_ORDERS.md](ANYTHING_ORDERS.md)) is an `AnythingOrder`, not an `Order`, so its conversation has its own tables: `AnythingChatMessage`, `AnythingChatRead`, `AnythingChatBlock`, `AnythingChatHold` and `AnythingChatReport` (migration `20261212100000_anything_chat`, additive). Order chat, its tables and its tests are unchanged. Code: `apps/api/src/chat/anything-chat.ts`.
+
+- **Gates:** only real requests exist, so it is on only with `LIVE_CHAT_ENABLED=true` **and** while the request's region is in `ANYTHING_ORDERS_REGIONS` (with its money rules). Otherwise every call answers 503. The chat sandbox does not open it.
+- **Who:** the customer and the Rider holding the request now (an active account and an active Rider). A Rider who gives the request back loses it at once; the next Rider who accepts sees the whole conversation, as on orders. Other Riders, other customers, shops and staff through these routes get 404.
+- **When:** opens on acceptance; closed for writing once delivered, cancelled or disputed; readable for 24 hours after the request's last change, then 404.
+- **Same rules as order chat:** text only (1 to 1000 characters, no direction-control characters, a database check refuses anything else), `Idempotency-Key` on every message, 20 messages a minute per person counted across order and request chat, read markers and unread counts, block, and reports (10 an hour per person across both). Audit rows (`CHAT_SENT`, `CHAT_BLOCKED`, `CHAT_REPORTED`, staff actions) name the request (`entityKind` `AnythingOrder`) and never hold text.
+- **Notices and push:** each message writes an `AnythingOrderNotice` of kind `ANYTHING_CHAT_MESSAGE` for the other side (both sides for a support message). The push worker sends it like the other request notices: title "عندك رسالة جديدة في طلب «اطلب أي حاجة»" and the request id, never the text.
+- **Request view:** `GET /api/anything/orders/:id` (customer and Rider) returns `canChat`, true while the parties may open the conversation. The apps show "كلّم المندوب" (customer) or "كلّم العميل" (Rider) on the request screen only then, with the unread count, and list the conversation in "محادثاتي".
+- **Reports:** stored in `AnythingChatReport` and shown to staff in the inbox (count, reasons, the `reported` filter). The report review page (`/support/reports`, `GET /api/chat-reports`) still lists order chat reports only; for a request conversation, staff pause it with a hold. Pausing or dismissing a request report from that page is not built yet.
+- **Database rights** (`deploy/db/grants.sql`): the API login may delete only `AnythingChatHold` rows (lifting a staff hold), and now also `ChatHold` rows, which lifting an order chat hold already needed under the restricted login. Messages, reads, blocks and reports are never deleted by the API.
+
+| Call | What it does |
+|---|---|
+| `GET/POST /api/anything/orders/:id/chat` | History (20 a page) and sending, the same answers as order chat; `kind` is `ANYTHING`. |
+| `POST …/read`, `…/block`, `…/reports` | As for order chat. |
 
 ## API
 
@@ -21,7 +40,7 @@ Status: **built, off by default.** Text only. Pictures and voice notes are **on 
 | `GET/POST /api/orders/:id/chat/:channel` | History (20 a page) and sending (`Idempotency-Key`). History also returns `kind`, `held`, `peerReadSequence` (the newest message somebody else acknowledged; staff never acknowledge), `staffCanRead`, and per message `kind` and `fromStaff`. |
 | `POST …/read`, `…/block`, `…/reports` | Unchanged. |
 | `GET /api/vendor-orders/:id/chat…` | Unchanged alias for the customer ↔ shop conversation. |
-| `GET /api/chats[?orderId=]` | This person's conversations, at most 40: kind, shop name, newest message (80 characters), unread count, closed. Also returns `unreadTotal`. |
+| `GET /api/chats[?orderId=]` | This person's conversations, at most 40 order conversations plus up to 20 request conversations (`channel` `anything`, `orderId` is the request id), newest message first: kind, shop name, newest message (80 characters), unread count, closed. Also returns `unreadTotal`. |
 
 ## Staff inbox (`CHAT_STAFF_INBOX_ENABLED`)
 
@@ -29,8 +48,8 @@ Support, admin and super admin. Support and admin see only orders of regions the
 
 | Call | What it does |
 |---|---|
-| `GET /api/staff/chats?regionId=&kind=&state=&q=&before=` | Conversations, newest first, 20 a page. `kind` is `CUSTOMER_RIDER`, `CUSTOMER_SHOP` or `RIDER_SHOP`. `state` is `open`, `closed`, `held`, `reported` or `unanswered` (the newest message is not from staff). `q` is the 6-character order code. |
-| `GET /api/staff/chats/:orderId/:channel` | The whole conversation (50 a page), the parties by name, the order state, the hold and the reports. |
+| `GET /api/staff/chats?regionId=&kind=&state=&q=&before=` | Conversations, newest first, 20 a page. `kind` is `CUSTOMER_RIDER`, `CUSTOMER_SHOP`, `RIDER_SHOP` or `ANYTHING` (order-anything requests; they are listed only under this kind, because they have their own sequence, so "all" stays order conversations). `state` is `open`, `closed`, `held`, `reported` or `unanswered` (the newest message is not from staff). `q` is the 6-character order code. |
+| `GET /api/staff/chats/:orderId/:channel` | The whole conversation (50 a page), the parties by name, the order state, the hold and the reports. For a request: `:orderId` is the request id and `:channel` is `anything`; hold and support messages work the same. |
 | `POST …/hold` `{ held, reason }` | Pauses both sides, or opens the conversation again. |
 | `POST …/messages` `{ text }` + `Idempotency-Key` | A message from Tayarak support. Both sides see it marked as support and get a notice. Allowed while held, not after the order finished. |
 
@@ -38,7 +57,7 @@ Support, admin and super admin. Support and admin see only orders of regions the
   - `CHAT_STAFF_VIEWED` is written at most once an hour for each staff member and conversation.
   - `CHAT_HELD`, `CHAT_RELEASED` (with the reason) and `CHAT_STAFF_SENT` are written on every action.
 - **Users are told:** with the inbox on, every chat screen in the apps and the portal shows "Tayarak may review this conversation for safety and quality." The final wording is counsel's (D8).
-- **Retention:** `RETENTION_CHAT_DAYS` deletes messages, reads, notices, blocks and holds of finished orders (`scripts/retention.mjs`).
+- **Retention:** `RETENTION_CHAT_DAYS` deletes messages, reads, notices, blocks and holds of finished orders, and the same of order-anything requests delivered or cancelled that long ago (their `ANYTHING_CHAT_MESSAGE` notices only; the request, its history and the ledger stay). The `tayarak_retention` login has SELECT and DELETE on those tables in `deploy/db/grants.sql` (`ChatBlock` and `ChatHold` were missing there and are now granted too) (`scripts/retention.mjs`).
 
 ## Refresh
 
@@ -53,6 +72,8 @@ Polling, with no socket. An open conversation refreshes every 5 seconds while th
 - filters and code search;
 - audit without text, holds and support messages;
 - access ending at once, finished orders, and real orders without `LIVE_CHAT_ENABLED`.
+
+`apps/api/test/anything-chat.test.mjs` covers request chat: off without `LIVE_CHAT_ENABLED` or outside an open region; closed before acceptance; only the customer and the holding Rider (other Riders, customers, admin and support through the party routes get 404); idempotency, length and control-character checks; unread counts, read markers and "My chats"; notices and a push without text; block and report; a released request; closed after delivery or cancellation and gone after 24 hours; the staff inbox (region, flag, hold, support message, audit); and `RETENTION_CHAT_DAYS`. Flutter: `apps/customer/test/anything_test.dart`, `apps/rider/test/anything_test.dart` and `packages/tayarak_api/test/chat_inbox_test.dart`. Portal: `apps/admin/test/chat.test.mjs`.
 
 `chat.test.mjs`, `chat-retention.test.mjs`, `live-cod.test.mjs` and `push.test.mjs` still pass unchanged.
 

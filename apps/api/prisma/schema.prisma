@@ -177,6 +177,8 @@ model Region {
   homeBanners HomeBanner[]
   productCategories ProductCategory[]
   featuredShops FeaturedShop[]
+  serviceSwitches RegionServiceSwitch[]
+  funnelCounts FunnelDailyCount[]
   /// GeoJSON Polygon or MultiPolygon, validated on write (src/domain/region-geometry.ts). Null: no boundary, nothing is refused.
   boundary Json?
   boundaryMinLng Float?
@@ -2091,6 +2093,62 @@ model CashLedgerReversalRequest {
 
 // App crash reports (roadmap F6e). No personal data: no user, session or address, and the text is scrubbed of numbers,
 // emails, tokens and coordinates. Deleted after CLIENT_ERROR_RETENTION_DAYS.
+/// Services a region can offer (roadmap F13.8). Each is opened first by the server settings (LIVE_COD_REGIONS,
+/// ANYTHING_ORDERS_REGIONS, PARCEL_REGIONS, LIVE_RIDE_REGIONS, LIVE_CHAT_ENABLED); staff can only switch one off inside that.
+enum RegionService {
+  SHOP_ORDERS
+  ANYTHING_ORDERS
+  PARCELS
+  RIDES
+  CHAT
+}
+
+/// A staff switch for one service in one region (docs/production/REGION_ROLLOUT.md). No row means "not switched off":
+/// the server settings decide. A row can only close a service; it never opens one the settings keep closed.
+/// Every change also writes a REGION_SERVICE_SET audit row with the reason.
+model RegionServiceSwitch {
+  regionId String
+  region Region @relation(fields: [regionId], references: [id])
+  service RegionService
+  enabled Boolean
+  reason String
+  version Int @default(1)
+  updatedById String
+  updatedAt DateTime @default(now()) @db.Timestamptz(3)
+  @@id([regionId, service])
+}
+
+/// Steps of the order funnel the customer app reports (roadmap F13.13, METRICS.md "Order funnel").
+enum FunnelStep {
+  SHOP_VIEWED
+  CART_ADDED
+  CHECKOUT_OPENED
+}
+
+/// Customers who reached a step, per region and Cairo day. Only the count: no user, device or session.
+model FunnelDailyCount {
+  regionId String
+  region Region @relation(fields: [regionId], references: [id])
+  day DateTime @db.Date
+  step FunnelStep
+  count Int @default(0)
+  @@id([regionId, day, step])
+}
+
+/// "This customer was already counted for this step, region and day": a salted hash, deleted with its salt once the
+/// day is over (PRIVACY.md). Without the salt the hash cannot be traced back to anyone.
+model FunnelSeen {
+  hash String @id
+  day DateTime @db.Date
+  @@index([day])
+}
+
+/// The random salt of one Cairo day's funnel hashes. Deleted the day after, together with that day's FunnelSeen rows.
+model FunnelDaySalt {
+  day DateTime @id @db.Date
+  salt String
+}
+
 model ClientErrorReport {
   id String @id @default(cuid())
   app String
@@ -2749,6 +2807,11 @@ model AnythingOrder {
   receiptImages AnythingReceiptImage[] @relation("AnythingReceiptImages")
   notices AnythingOrderNotice[]
   cashLedgerEntries CashLedgerEntry[]
+  chatMessages AnythingChatMessage[]
+  chatReads AnythingChatRead[]
+  chatBlocks AnythingChatBlock[]
+  chatHold AnythingChatHold?
+  chatReports AnythingChatReport[]
   reviews Review[]
   @@index([regionId, status, createdAt])
   @@index([customerId, createdAt])
@@ -2801,6 +2864,65 @@ model AnythingOrderNotice {
   createdAt DateTime @default(now()) @db.Timestamptz(3)
   @@unique([recipientId, messageId])
   @@index([pushedAt, createdAt])
+}
+
+/// Customer ↔ Rider conversation on an order-anything request (docs/production/CHAT.md). A request is not an Order,
+/// so it has its own tables with the same rules as order chat: text only, no edits, the same windows and gates.
+model AnythingChatMessage {
+  id String @id @default(cuid())
+  sequence Int @unique @default(autoincrement())
+  anythingOrderId String
+  anythingOrder AnythingOrder @relation(fields: [anythingOrderId], references: [id], onDelete: Cascade)
+  senderId String
+  senderRole UserRole
+  clientKey String
+  body String
+  /// TEXT only, like ChatMessage.kind.
+  kind String @default("TEXT")
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  @@unique([senderId, clientKey])
+  @@index([anythingOrderId, sequence])
+}
+
+model AnythingChatRead {
+  anythingOrderId String
+  anythingOrder AnythingOrder @relation(fields: [anythingOrderId], references: [id], onDelete: Cascade)
+  actorId String
+  lastSequence Int @default(0)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+  @@id([anythingOrderId, actorId])
+}
+
+model AnythingChatBlock {
+  anythingOrderId String
+  anythingOrder AnythingOrder @relation(fields: [anythingOrderId], references: [id], onDelete: Cascade)
+  actorId String
+  blocked Boolean @default(true)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+  @@id([anythingOrderId, actorId])
+}
+
+/// A request conversation paused by staff. Deleting the row opens it again.
+model AnythingChatHold {
+  anythingOrderId String @id
+  anythingOrder AnythingOrder @relation(fields: [anythingOrderId], references: [id], onDelete: Cascade)
+  heldById String
+  reason String
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+}
+
+model AnythingChatReport {
+  id String @id @default(cuid())
+  anythingOrderId String
+  anythingOrder AnythingOrder @relation(fields: [anythingOrderId], references: [id], onDelete: Cascade)
+  messageId String
+  reporterId String
+  reason String
+  status String @default("OPEN")
+  version Int @default(0)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  @@unique([reporterId, messageId])
+  @@index([anythingOrderId, status])
 }
 
 /// Personal ride (مشوار شخصي, docs/production/PERSONAL_RIDE.md): the fare of a passenger trip per region and vehicle.
@@ -2944,4 +3066,20 @@ model RideEvent {
   detail Json
   createdAt DateTime @default(now()) @db.Timestamptz(3)
   @@index([rideId, createdAt])
+}
+
+/// F13.14: one base backup or restore drill, inserted by the backup service (deploy/backup/backup.sh) with an
+/// INSERT-only login. The API only reads it, for the staff /backups page. Checks in the migration keep paths out.
+model BackupRun {
+  id String @id @default(dbgenerated("(gen_random_uuid())::text"))
+  kind String
+  ok Boolean
+  at DateTime @db.Timestamptz(3)
+  name String?
+  bytes BigInt?
+  seconds Int?
+  offsite Boolean @default(false)
+  detail Json?
+  recordedAt DateTime @default(now()) @db.Timestamptz(3)
+  @@unique([kind, at])
 }

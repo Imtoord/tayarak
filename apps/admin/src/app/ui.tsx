@@ -1,3 +1,5 @@
+'use client';
+import { useT } from '../l10n/provider';
 import type { ReactNode } from 'react';
 import type { Tone } from './recovery.mjs';
 
@@ -24,19 +26,28 @@ export function Icon({ name }: { name: keyof typeof paths | string }) {
   return <svg className="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d={paths[name] ?? paths.empty} /></svg>;
 }
 export function Brand() {
-  return <span className="brand"><span className="brand-word">طيارك</span><svg viewBox="0 0 96 14" aria-hidden="true" focusable="false"><path d="M3 4c24 11 62 11 90-1" /></svg></span>;
+  const t = useT();
+  return <span className="brand"><span className="brand-word">{t('طيارك')}</span><svg viewBox="0 0 96 14" aria-hidden="true" focusable="false"><path d="M3 4c24 11 62 11 90-1" /></svg></span>;
 }
-export function Badge({ tone = 'neutral', children }: { tone?: Tone; children: ReactNode }) { return <span className="badge" data-tone={tone}>{children}</span>; }
+/** Text children are passed through t(), so a status label from a helper follows the language. */
+export function Badge({ tone = 'neutral', children }: { tone?: Tone; children: ReactNode }) {
+  const t = useT();
+  return <span className="badge" data-tone={tone}>{typeof children === 'string' ? t(children) : children}</span>;
+}
 export function Empty({ title, children }: { title: string; children?: ReactNode }) {
-  return <div className="empty-state"><Icon name="empty" /><h3>{title}</h3>{children && <p>{children}</p>}</div>;
+  const t = useT();
+  return <div className="empty-state"><Icon name="empty" /><h3>{t(title)}</h3>{children && <p>{children}</p>}</div>;
 }
 export function Skeleton({ rows = 3 }: { rows?: number }) {
-  return <div className="skeletons" role="status"><span className="visually-hidden">جاري التحميل…</span>{Array.from({ length: rows }, (_, index) => <div className="skeleton" key={index} aria-hidden="true" />)}</div>;
+  const t = useT();
+  return <div className="skeletons" role="status"><span className="visually-hidden">{t('جاري التحميل…')}</span>{Array.from({ length: rows }, (_, index) => <div className="skeleton" key={index} aria-hidden="true" />)}</div>;
 }
 export function PageHead({ title, children, actions }: { title: string; children?: ReactNode; actions?: ReactNode }) {
-  return <div className="page-head"><div><h2>{title}</h2>{children && <p>{children}</p>}</div>{actions && <div className="page-actions">{actions}</div>}</div>;
+  const t = useT();
+  return <div className="page-head"><div><h2>{t(title)}</h2>{children && <p>{children}</p>}</div>{actions && <div className="page-actions">{actions}</div>}</div>;
 }
 /** Buttons rather than ARIA tabs: each one simply reloads the list below it. */
 export function Segments<T extends string>({ label, value, options, onChange, disabled }: { label: string; value: T; options: { value: T; label: string }[]; onChange: (value: T) => void; disabled?: boolean }) {
-  return <div className="segments" role="group" aria-label={label}>{options.map(option => <button type="button" key={option.value} aria-pressed={option.value === value} disabled={disabled} onClick={() => option.value !== value && onChange(option.value)}>{option.label}</button>)}</div>;
+  const t = useT();
+  return <div className="segments" role="group" aria-label={t(label)}>{options.map(option => <button type="button" key={option.value} aria-pressed={option.value === value} disabled={disabled} onClick={() => option.value !== value && onChange(option.value)}>{t(option.label)}</button>)}</div>;
 }

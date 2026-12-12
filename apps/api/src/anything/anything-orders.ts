@@ -17,8 +17,10 @@ import { assertLiveRegion } from '../cod/live-config';
 import { coordinate, integer, object, text } from '../validation';
 import { requestOrigin } from '../request-context';
 import { AnythingRules, assertAnythingRegion } from './anything-config';
+import { assertSwitchedOn, switchedOff } from '../management/region-services';
 import { restrictedTerms } from './restricted';
 import { anythingNoticeTitles } from './anything-notices';
+import { anythingChatOpen } from '../chat/anything-chat';
 
 /**
  * "اطلب أي حاجة" (order anything), docs/production/ANYTHING_ORDERS.md.
@@ -98,6 +100,8 @@ function view(o: Row, audience: 'customer' | 'rider' | 'staff') {
     toPayPiasters: o.receiptPiasters === null ? null : o.receiptPiasters + o.feePiasters,
     quoteExpiresAt: o.quoteExpiresAt, createdAt: o.createdAt, confirmedAt: o.confirmedAt, acceptedAt: o.acceptedAt, purchasedAt: o.purchasedAt, deliveredAt: o.deliveredAt,
     cancelledAt: o.cancelledAt, cancelReason: o.cancelReason, cancelledBy: o.cancelledBy, receiptAnswer: o.receiptAnswer,
+    // The customer ↔ Rider conversation (docs/production/CHAT.md): open from acceptance until a day after the end.
+    canChat: audience !== 'staff' && anythingChatOpen(o),
     rider: o.rider ? { name: audience === 'customer' ? firstName(o.rider.user.displayName) : o.rider.user.displayName, vehicleType: o.rider.vehicleType, ...(audience === 'staff' ? { id: o.rider.id } : {}) } : null,
     ...(audience === 'customer' ? {
       canCancel: ['QUOTED', 'OPEN', 'ACCEPTED'].includes(o.status), needsSupportToCancel: o.status === 'PURCHASED',
@@ -170,7 +174,9 @@ export class AnythingOrdersService {
   async regionStatus(rawRegionId: string) {
     const regionId = text(rawRegionId, 'regionId', 64);
     let rules: AnythingRules;
-    try { rules = assertAnythingRegion(regionId); } catch { return { regionId, available: false, paused: false, maxGoodsPiasters: null, pinRequired: true, vehicles: [] }; }
+    const closed = { regionId, available: false, paused: false, maxGoodsPiasters: null, pinRequired: true, vehicles: [] };
+    try { rules = assertAnythingRegion(regionId); } catch { return closed; }
+    if (await switchedOff(this.db, regionId, 'ANYTHING_ORDERS')) return closed;
     const region = await this.db.region.findUnique({ where: { id: regionId }, select: { livePausedAt: true, isActive: true } });
     const now = new Date();
     const policies = await this.db.vehiclePolicy.findMany({ where: { regionId }, select: { vehicleType: true, maxCashPiasters: true } });
@@ -193,6 +199,7 @@ export class AnythingOrdersService {
     const terms = restrictedTerms([...lines.map(l => l.text), storeName ?? '', notes ?? '']);
     if (terms.length) throw new UnprocessableEntityException({ statusCode: 422, message: 'This request names goods Tayarak does not buy', terms });
     const rules = assertAnythingRegion(regionId);
+    await assertSwitchedOn(this.db, regionId, 'ANYTHING_ORDERS', 'Order anything is not open in this region');
     const maxGoods = money(input.maxGoodsPiasters, 'maxGoodsPiasters', 100, rules.maxGoodsPiasters);
     if (!store && rules.unpinnedMeters === null) throw new BadRequestException('Pin the shop on the map');
     const replay = await this.mutations.replay(user, key, 'anything:quote', body);
@@ -232,6 +239,7 @@ export class AnythingOrdersService {
       if (row.status !== 'QUOTED' || row.version !== expectedVersion) throw new ConflictException('Invalid or stale request');
       if (row.quoteExpiresAt <= new Date()) throw new ConflictException('The price expired; quote again');
       const rules = assertAnythingRegion(row.regionId);
+      await assertSwitchedOn(tx, row.regionId, 'ANYTHING_ORDERS', 'Order anything is not open in this region');
       const region = await tx.region.findUniqueOrThrow({ where: { id: row.regionId }, select: { livePausedAt: true } });
       if (region.livePausedAt) throw new ServiceUnavailableException('New orders are paused in this region');
       const policy = await tx.vehiclePolicy.findUnique({ where: { regionId_vehicleType: { regionId: row.regionId, vehicleType: row.vehicleType } } });

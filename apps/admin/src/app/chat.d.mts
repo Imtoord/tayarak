@@ -1,7 +1,7 @@
 import type { Tone } from './recovery.mjs';
 export type ChatMessage = { id: string; sequence: number; body: string; senderRole: string; mine: boolean; fromStaff: boolean; createdAt: string; createdAtCairo: string };
 export type ChatHistory = { items: ChatMessage[]; closed: boolean; blocked: boolean; held: boolean; moderated: boolean; isSandbox: boolean; staffCanRead: boolean; unreadCount: number; peerReadSequence: number; nextBefore: number | null; kind: string | null; parties: { role: string; name: string }[]; hold: { reason: string; createdAt: string } | null; reports: { id: string; messageId: string; status: string; reason: string }[]; orderStatus: string | null; regionName: string | null };
-export type InboxRow = { orderId: string; channel: string; kind: 'CUSTOMER_RIDER' | 'CUSTOMER_SHOP' | 'RIDER_SHOP'; orderStatus: string; regionName: string; isSandbox: boolean; closed: boolean; held: boolean; blocked: boolean; openReports: number; messages: number; last: { senderRole: string; fromStaff: boolean; body: string; createdAt: string; createdAtCairo: string } };
+export type InboxRow = { orderId: string; channel: string; kind: 'CUSTOMER_RIDER' | 'CUSTOMER_SHOP' | 'RIDER_SHOP' | 'ANYTHING'; orderStatus: string; regionName: string; isSandbox: boolean; closed: boolean; held: boolean; blocked: boolean; openReports: number; messages: number; last: { senderRole: string; fromStaff: boolean; body: string; createdAt: string; createdAtCairo: string } };
 export type Reader = 'shop' | 'staff';
 export const kinds: Record<string, string>;
 export const roleNames: Record<string, string>;

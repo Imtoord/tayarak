@@ -1,7 +1,8 @@
 // Order chat in the portal: the shop's conversations and the staff inbox (docs/production/CHAT.md).
 // Pure helpers, so the rules are tested without a browser.
+import { fill } from '../l10n/text.mjs';
 
-export const kinds = { CUSTOMER_RIDER: 'العميل والمندوب', CUSTOMER_SHOP: 'العميل والمحل', RIDER_SHOP: 'المندوب والمحل' };
+export const kinds = { CUSTOMER_RIDER: 'العميل والمندوب', CUSTOMER_SHOP: 'العميل والمحل', RIDER_SHOP: 'المندوب والمحل', ANYTHING: 'اطلب أي حاجة' };
 export const roleNames = { CUSTOMER: 'العميل', RIDER: 'المندوب', MERCHANT: 'المحل', SUPPORT: 'دعم طيارك', ADMIN: 'دعم طيارك', SUPER_ADMIN: 'دعم طيارك' };
 export const states = [
   { value: '', label: 'الكل' },
@@ -11,11 +12,12 @@ export const states = [
   { value: 'open', label: 'مفتوحة' },
   { value: 'closed', label: 'مقفولة' },
 ];
-export const orderStates = { DRAFT: 'مسودة', PENDING_CONFIRMATION: 'مستني تأكيد', CONFIRMED: 'اتأكد', PICKING_UP: 'المندوب بيستلم', OUT_FOR_DELIVERY: 'في الطريق', DELIVERED: 'اتسلم', CANCELLATION_REQUESTED: 'طلب إلغاء', CANCELLED: 'اتلغى', DISPUTED: 'نزاع' };
+export const orderStates = { DRAFT: 'مسودة', PENDING_CONFIRMATION: 'مستني تأكيد', CONFIRMED: 'اتأكد', PICKING_UP: 'المندوب بيستلم', OUT_FOR_DELIVERY: 'في الطريق', DELIVERED: 'اتسلم', CANCELLATION_REQUESTED: 'طلب إلغاء', CANCELLED: 'اتلغى', DISPUTED: 'نزاع', ACCEPTED: 'المندوب بيشتري', PURCHASED: 'اتشرى وفي الطريق' };
 
 const text = (value, name) => { if (typeof value !== 'string') throw new TypeError(`${name} must be text`); return value; };
 const int = (value, name) => { if (!Number.isInteger(value)) throw new TypeError(`${name} must be a whole number`); return value; };
-const kindOf = channel => channel === 'rider' ? 'CUSTOMER_RIDER' : channel.startsWith('rs-') ? 'RIDER_SHOP' : 'CUSTOMER_SHOP';
+// `anything` is the customer ↔ Rider conversation of an order-anything request (its id stands in for the order id).
+const kindOf = channel => channel === 'rider' ? 'CUSTOMER_RIDER' : channel === 'anything' ? 'ANYTHING' : channel.startsWith('rs-') ? 'RIDER_SHOP' : 'CUSTOMER_SHOP';
 
 /** The server writes "date، time" in Cairo time; the date heads a day, the time stays on the message. */
 export function splitCairo(label) {
@@ -66,7 +68,7 @@ export function unreadByShopOrder(page) {
   for (const row of Array.isArray(page?.items) ? page.items : []) {
     if (typeof row.channel !== 'string' || !Number.isInteger(row.unread)) continue;
     const rider = row.channel.startsWith('rs-'), id = rider ? row.channel.slice(3) : row.channel;
-    if (row.channel === 'rider') continue;
+    if (row.channel === 'rider' || row.channel === 'anything') continue;
     out[id] ??= { customer: 0, rider: 0 };
     out[id][rider ? 'rider' : 'customer'] += row.unread;
   }
@@ -75,7 +77,7 @@ export function unreadByShopOrder(page) {
 
 /** Who wrote a message, as the reader sees it. */
 export function author(row, reader) {
-  if (row.fromStaff) return reader === 'staff' ? `دعم طيارك (${row.senderRole === 'SUPPORT' ? 'خدمة العملاء' : 'الإدارة'})` : 'دعم طيارك';
+  if (row.fromStaff) return reader === 'staff' ? (row.senderRole === 'SUPPORT' ? 'دعم طيارك (خدمة العملاء)' : 'دعم طيارك (الإدارة)') : 'دعم طيارك';
   if (row.mine) return 'أنت';
   return roleNames[row.senderRole] ?? 'مشارك';
 }
@@ -90,7 +92,7 @@ export function side(row, reader) {
 /** What a conversation's state means, for a badge. */
 export function conversationState(row) {
   if (row.held) return { label: 'موقوفة من الدعم', tone: 'warning' };
-  if (row.openReports > 0) return { label: row.openReports === 1 ? 'عليها بلاغ' : `عليها ${row.openReports} بلاغات`, tone: 'danger' };
+  if (row.openReports > 0) return { label: row.openReports === 1 ? 'عليها بلاغ' : fill('عليها {count} بلاغات', { count: row.openReports }), tone: 'danger' };
   if (row.moderated) return { label: 'موقوفة لمراجعة بلاغ', tone: 'warning' };
   if (row.blocked) return { label: 'طرف وقّف الرسايل', tone: 'neutral' };
   if (row.closed) return { label: 'مقفولة', tone: 'neutral' };

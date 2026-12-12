@@ -6,6 +6,7 @@ Every setting the code reads, where it is read, and whether `.env.example` lists
   - **Server settings** go in the server's environment, never in Git.
   - **Browser and app settings** (`NEXT_PUBLIC_…`, Dart `--dart-define`) are built into what users download. They are readable by anyone and must never hold a secret.
 - **Defaults are safe:** every business feature and sandbox flag is off unless set. Owner decisions (D1–D16 in OWNER_DECISIONS.md) have no default.
+- **Per-region switches are not settings:** the region settings (`LIVE_COD_REGIONS`, `ANYTHING_ORDERS_REGIONS`, `PARCEL_REGIONS`, `LIVE_RIDE_REGIONS`) and `LIVE_CHAT_ENABLED` stay the outer gate. Inside them a super admin can switch a service off (and back on) for one region from the portal `/rollout`; that switch lives in the database (`RegionServiceSwitch`), takes effect within 5 seconds without a restart, and can never open what a setting keeps closed (production/REGION_ROLLOUT.md).
 - **Services:** the service choices, their costs and their alternatives are in `docs/production/EXTERNAL_SERVICES.md`; the maps and routing setup is in MAPS.md and ROUTING.md.
 - The "What it does" text comes from the comment above each setting in `.env.example`, or is written here for settings that file does not list.
 
@@ -104,7 +105,7 @@ Every setting the code reads, where it is read, and whether `.env.example` lists
 | `FCM_CREDENTIALS_FILE` | `apps/api/src/notifications/push-config.ts` | when `PUSH_PROVIDER=fcm` | Path of the service-account key file on the server (a secret file, never in Git or env text). |
 | `FCM_TEST_ORIGIN` | `apps/api/src/notifications/push-config.ts` | test only | Local stand-in for FCM in tests; refused outside `NODE_ENV=test`. |
 | `TAYARAK_VERSION` | `apps/api/src/management/service-health.ts`, `deploy/compose.prod.yml` | no | The image tag of the deployment; shown on `/health`. |
-| `LIVE_CHAT_ENABLED` | `apps/api/src/chat/chat.ts` | yes | `true` opens order chat on real orders (customer ↔ Rider, customer ↔ shop). Off until the owner decides chat retention (D7, `RETENTION_CHAT_DAYS`). |
+| `LIVE_CHAT_ENABLED` | `apps/api/src/chat/chat.ts` | yes | `true` opens order chat on real orders (customer ↔ Rider, customer ↔ shop) and the customer ↔ Rider chat of order-anything requests in regions open for them. Off until the owner decides chat retention (D7, `RETENTION_CHAT_DAYS`). |
 | `CHAT_STAFF_INBOX_ENABLED` | `apps/api/src/chat/chat.ts` | yes | `true` opens the portal's chat inbox: support and admins read every order chat of their regions (a super admin: all), pause one and write as Tayarak support. Every view is audited without message text. Off by default; the apps tell users that staff may review chats. |
 | `TRUST_PROXY` | `apps/api/src/config.ts` | yes | Which proxies may name the caller through X-Forwarded-For; the sign-in limits count that address. loopback (default): a proxy on this machine. Otherwise a hop count 1-5, or exact proxy addresses or ranges, e.g. 172.30.0.2 or 172.30.0.0/24. true, * and catch-all ranges are refused at startup. |
 
@@ -123,6 +124,14 @@ Every setting the code reads, where it is read, and whether `.env.example` lists
 | `RETENTION_PARCEL_PHOTOS_DAYS` | `apps/api/scripts/retention.mjs` | **no** (`deploy/.env.prod.example`) | Days after a parcel was delivered or cancelled (returned) before its photos lose their picture (1–3650). Never inside the sender's 72-hour report window, never while a support request on the parcel is open. The row, the order and the ledger stay. Unset: nothing cleared. |
 | `TAYARAK_BOOTSTRAP_PASSWORD` | `apps/api/scripts/provision.mjs` | **no** | Given once, by a trusted operator, when creating the first SUPER_ADMIN with `user:create`. Never stored in a file. |
 | `TEST_DATABASE_URL` | `apps/api/scripts/check-migrations.mjs`, `apps/api/scripts/connected-demo.mjs` +5 | yes | The isolated test database used by tests and migration checks. Its name must end in `_test`. |
+
+## Backup container (`deploy/backup/backup.sh`, set in `deploy/compose.prod.yml`)
+
+| Setting | Read in | In `.env.example` | What it does |
+|---|---|---|---|
+| `BACKUP_INTERVAL_HOURS` | `deploy/backup/backup.sh` | **no** | Hours between base backups (default 24). |
+| `BACKUP_KEEP` | `deploy/backup/backup.sh` | **no** | How many base backups to keep (default 7). |
+| `BACKUP_STATUS_DATABASE` | `deploy/backup/backup.sh` | **no** | The database the backup login inserts its results into (`"BackupRun"`, INSERT only; default `tayarak`). The staff page `/backups` reads them (F13.14). |
 
 ## Admin portal (Next.js)
 

@@ -3,6 +3,7 @@
  * cell quoted and formula-safe (csvCell). Prices are written in pounds and read back into whole piasters from the text,
  * never through floating point. The API checks every row again; this only turns the file into rows.
  */
+import { keepArabic } from '../l10n/text.mjs';
 import { csv, pounds } from './sales-report.mjs';
 
 export const catalogColumns = [
@@ -31,7 +32,7 @@ export function parseCsv(text) {
 
 /** "12", "12.5", "12.50", "١٢٫٥٠" → piasters; anything else → NaN (the API refuses it with the line number). */
 export function piastersOf(value) {
-  const text = String(value ?? '').trim().replace(/[٠-٩]/g, d => String(d.charCodeAt(0) - 0x660)).replace('٫', '.').replace(/,/g, '');
+  const text = String(value ?? '').trim().replace(/[٠-٩]/g, d => String(d.charCodeAt(0) - 0x660)).replace(keepArabic('٫'), '.').replace(/,/g, '');
   const m = /^(\d{1,9})(?:\.(\d{1,2}))?$/.exec(text);
   return m ? Number(m[1]) * 100 + Number((m[2] ?? '').padEnd(2, '0')) : NaN;
 }
