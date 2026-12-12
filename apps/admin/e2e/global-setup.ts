@@ -5,6 +5,7 @@ import { type ChildProcess, execFileSync, spawn } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { dirname, resolve } from 'node:path';
+import { parseEnv } from 'node:util';
 
 const admin = resolve(__dirname, '..'); // Playwright loads this file as CommonJS
 const api = resolve(admin, '../api');
@@ -43,8 +44,19 @@ function builtApiOrigin(): string | null {
   return target ? new URL(target.replace(/:path\*/, 'x')).origin : null;
 }
 
+/** The database the run writes to, named explicitly: E2E_DATABASE_URL, else the worktree .env's development DATABASE_URL.
+ *  e2e/seed.mjs refuses it unless it is a loopback database named …_dev or …_e2e. */
+function e2eDatabase(): string {
+  if (process.env.E2E_DATABASE_URL) return process.env.E2E_DATABASE_URL;
+  const envFile = resolve(admin, '../../.env');
+  const url = existsSync(envFile) ? parseEnv(readFileSync(envFile, 'utf8')).DATABASE_URL : undefined;
+  if (!url) throw new Error('Set E2E_DATABASE_URL, or DATABASE_URL in the worktree .env, to a loopback development database');
+  return url;
+}
+
 export default async function globalSetup() {
   if (!existsSync(resolve(api, 'dist/main.js'))) throw new Error('Build the API first: corepack pnpm --filter @tayarak/api build');
+  const database = e2eDatabase();
   const apiPort = await pick(Number(process.env.E2E_API_PORT ?? 3911));
   const portalPort = await anyPort();
   const apiOrigin = `http://127.0.0.1:${apiPort}`, portalOrigin = `http://127.0.0.1:${portalPort}`;
@@ -57,12 +69,12 @@ export default async function globalSetup() {
     execFileSync(process.execPath, [next, 'build'], { cwd: admin, stdio: ['ignore', 'ignore', 'inherit'], env: { ...process.env, NODE_ENV: 'production', TAYARAK_API_ORIGIN: apiOrigin } });
   }
 
-  const seed = execFileSync(process.execPath, [resolve(admin, 'e2e/seed.mjs')], { cwd: admin, encoding: 'utf8' });
+  const seed = execFileSync(process.execPath, [resolve(admin, 'e2e/seed.mjs')], { cwd: admin, encoding: 'utf8', env: { ...process.env, E2E_DATABASE_URL: database } });
 
   const apiChild = start('API', ['dist/main.js'], api, {
     NODE_ENV: 'development', API_HOST: '127.0.0.1', API_PORT: String(apiPort), CLIENT_ORIGINS: portalOrigin, ADMIN_ORIGIN: portalOrigin,
     IDENTITY_STAFF_MFA_REQUIRED: 'false', ROUTES_PROVIDER: 'disabled', DISPATCH_WORKER_ENABLED: 'false', LOGISTICS_DISPATCH_ENABLED: 'false',
-    ...(process.env.E2E_DATABASE_URL ? { DATABASE_URL: process.env.E2E_DATABASE_URL } : {}),
+    DATABASE_URL: database,
   });
   const portalChild = start('portal', [next, 'start', '--hostname', '127.0.0.1', '--port', String(portalPort)], admin, { NODE_ENV: 'production', TAYARAK_API_ORIGIN: apiOrigin });
   const stop = async () => {

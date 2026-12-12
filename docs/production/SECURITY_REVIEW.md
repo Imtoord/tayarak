@@ -325,6 +325,19 @@ A focused recheck of the items the V4 directive names, on `main` 26737ec, with s
 
 **Residual:** the substitution caps are engineering defaults; the owner may choose different values.
 
+## Follow-up review fixes (2026-12-12, branch `claude/p4security`)
+
+| Finding | Fix | Evidence |
+|---|---|---|
+| MEDIUM: a customer could choose their phone number as an 8-character password (the check ran only on activation) | Sign-up and recovery check the phone named by the verified ticket inside the transaction (a refusal leaves the ticket usable); a password change checks the account's phone. The check refuses the full number, the local `01…`, the 10-digit national number and the last 9 digits, also with separators | `test/accounts.test.mjs` "refuses the phone number in any form…" |
+| MEDIUM: guessing limits were not tightened for 8-character passwords | Sign-in and the public web deletion now share per-phone limits: 10 a minute and 50 a day (`login:phone`, `login:phone-day`, the shared PostgreSQL counters), on top of the per-address limits. Recovery or activation by code starts the daily count again. The common-password list grew from 28 to about 670 entries of 8+ characters (`identity/common-passwords.ts`), plus about 180 common words and Egyptian names that are refused when padded only with digits or symbols ("mohamed2024", "zamalek1911!"). No network call | `test/accounts.test.mjs` "limits password guesses per phone…" |
+| LOW/MEDIUM: a receipt photo could be cleared while the customer could still dispute | The customer answers within 7 days of delivery (ANYTHING_ORDERS.md "Receipt answer window"); retention clears a photo only when the request is not disputed, no support request about it is open, and the receipt was confirmed or the window is over. `tayarak_retention` gained SELECT on `AnythingOrder."receiptAnswer"` and `"deliveredAt"` only | `test/anything-orders.test.mjs` (window and retention cases), `test/db-roles.test.mjs` |
+| LOW: the portal end-to-end seed could write to whatever `DATABASE_URL` was set | The seed needs an explicit `E2E_DATABASE_URL` (global-setup passes the worktree's development URL), a loopback database named `…_dev` or `…_e2e`, and refuses `NODE_ENV=production` and `TAYARAK_ENVIRONMENT` staging/production | `apps/admin/e2e/seed.mjs`, docs/qa/PORTAL_E2E.md |
+| LOW: activation told a right setup code apart from a wrong one when the password was too short for the role | The role's length is checked before the code, and both refusals give the same answer | `test/accounts.test.mjs` "answers activation the same…" |
+| LOW: the funnel accepted any branch id | Only an active branch of an active, non-pharmacy shop in an active region (`activeBranch`), and the region must have shop orders open. PRIVACY.md now says the day's salt lives in the same database until the next day | `test/funnel.test.mjs` |
+
+**Residual:** the 50-a-day per-phone cap also counts correct sign-ins, so someone who knows a number can block password sign-in on it for a day; the person can still recover by phone code (which resets the count), and the apps' refresh tokens are not affected. The limits are engineering defaults; the owner may choose different values.
+
 ## Not covered by this review
 
 - Live penetration testing.

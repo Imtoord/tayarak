@@ -48,6 +48,15 @@ export function anythingProblems(env: Env = process.env): string[] {
   return problems;
 }
 
+/**
+ * How long after delivery the customer may confirm or dispute the receipt in the app (docs/production/ANYTHING_ORDERS.md
+ * "Receipt answer window"). After that the receipt counts as accepted for disputes; support can still help. It is
+ * shorter than the receipt photos are kept (RETENTION_ANYTHING_RECEIPTS_DAYS, D19: 90 days), so a photo is never
+ * cleared while the customer may still dispute it (scripts/retention.mjs).
+ */
+export const receiptAnswerDays = 7;
+export const receiptAnswerUntil = (deliveredAt: Date | null): Date | null => deliveredAt ? new Date(deliveredAt.getTime() + receiptAnswerDays * 86_400_000) : null;
+
 export interface AnythingRules { live: LiveCodRules; maxGoodsPiasters: number; unpinnedMeters: number | null }
 
 /** Throws 503 unless order-anything is open in this region with every rule set. */

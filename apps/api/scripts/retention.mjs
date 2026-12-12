@@ -11,7 +11,9 @@
 //   RETENTION_CHALLENGES_DAYS       delete phone codes and setup codes older than this
 //   RETENTION_JOIN_REQUESTS_DAYS    delete join requests (name, phone) closed this long ago
 //   RETENTION_ANYTHING_RECEIPTS_DAYS  clear the receipt photos of "order anything" requests delivered or cancelled this
-//                                   long ago (owner decision D19: 90). Disputed requests keep theirs.
+//                                   long ago (owner decision D19: 90). Never while the request is disputed or a support
+//                                   request on it is open, and for a delivered one only once the customer confirmed the
+//                                   receipt or their answer window (receiptAnswerDays, 7 days after delivery) is over
 //   RETENTION_PARCEL_PHOTOS_DAYS    clear the photos of parcels delivered or cancelled (returned) this long ago, never
 //                                   inside the sender's report window or while a support request on the parcel is open
 // The two photo categories clear only the picture: the row (who, when, size, SHA-256) stays as evidence that it existed,
@@ -23,6 +25,7 @@
 import '../dist/env.js';
 import { PrismaClient } from '@prisma/client';
 import { parcelPolicy } from '../dist/parcels/parcel-config.js';
+import { receiptAnswerDays } from '../dist/anything/anything-config.js';
 
 const dry = process.argv.includes('--dry-run');
 const setting = (name, max) => {
@@ -75,6 +78,9 @@ const rules = [
     UPDATE "AnythingReceiptImage" SET bytes = NULL, "bytesDeletedAt" = now() WHERE id IN (
       SELECT i.id FROM "AnythingReceiptImage" i JOIN "AnythingOrder" a ON a.id = i."anythingOrderId"
       WHERE i."bytesDeletedAt" IS NULL AND a.status IN ('DELIVERED', 'CANCELLED') AND a."updatedAt" < now() - make_interval(days => ${n}::int)
+        AND (a.status = 'CANCELLED' OR a."receiptAnswer" = 'CONFIRMED' OR a."deliveredAt" < now() - make_interval(days => ${receiptAnswerDays}::int))
+        AND NOT EXISTS (SELECT 1 FROM "SupportTicket" t JOIN "SupportMessage" m ON m."ticketId" = t.id
+          WHERE t.status <> 'RESOLVED' AND m.body LIKE 'Order anything ' || a.id || '%')
       LIMIT 500)`)],
   ['RETENTION_PARCEL_PHOTOS_DAYS', 3650, 'days', db => n => inBatches(() => db.$executeRaw`
     UPDATE "ParcelPhoto" SET bytes = NULL, "bytesDeletedAt" = now() WHERE id IN (

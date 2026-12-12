@@ -16,7 +16,7 @@ import { commissionDue } from '../cod/commission-due';
 import { assertLiveRegion } from '../cod/live-config';
 import { coordinate, integer, object, text } from '../validation';
 import { requestOrigin } from '../request-context';
-import { AnythingRules, assertAnythingRegion } from './anything-config';
+import { AnythingRules, assertAnythingRegion, receiptAnswerUntil } from './anything-config';
 import { assertSwitchedOn, switchedOff } from '../management/region-services';
 import { restrictedTerms } from './restricted';
 import { anythingNoticeTitles } from './anything-notices';
@@ -51,6 +51,7 @@ const include = { rider: { include: { user: { select: { displayName: true } } } 
 const ledgerKey = (user: Principal, key: unknown, operation: string) => createHash('sha256').update(`${user.id}:${String(key)}:${operation}`).digest('hex');
 const optionalText = (value: unknown, name: string, max: number) => value === undefined || value === null || value === '' ? null : text(value, name, max);
 const firstName = (name: string) => name.trim().split(/\s+/)[0];
+const answerWindowOpen = (deliveredAt: Date | null, now = new Date()) => { const until = receiptAnswerUntil(deliveredAt); return !!until && now < until; };
 
 
 interface Item { text: string; qty: number }
@@ -100,12 +101,14 @@ function view(o: Row, audience: 'customer' | 'rider' | 'staff') {
     toPayPiasters: o.receiptPiasters === null ? null : o.receiptPiasters + o.feePiasters,
     quoteExpiresAt: o.quoteExpiresAt, createdAt: o.createdAt, confirmedAt: o.confirmedAt, acceptedAt: o.acceptedAt, purchasedAt: o.purchasedAt, deliveredAt: o.deliveredAt,
     cancelledAt: o.cancelledAt, cancelReason: o.cancelReason, cancelledBy: o.cancelledBy, receiptAnswer: o.receiptAnswer,
+    // The last moment the customer may confirm or dispute the receipt (receiptAnswerDays after delivery).
+    receiptAnswerUntil: receiptAnswerUntil(o.deliveredAt),
     // The customer ↔ Rider conversation (docs/production/CHAT.md): open from acceptance until a day after the end.
     canChat: audience !== 'staff' && anythingChatOpen(o),
     rider: o.rider ? { name: audience === 'customer' ? firstName(o.rider.user.displayName) : o.rider.user.displayName, vehicleType: o.rider.vehicleType, ...(audience === 'staff' ? { id: o.rider.id } : {}) } : null,
     ...(audience === 'customer' ? {
       canCancel: ['QUOTED', 'OPEN', 'ACCEPTED'].includes(o.status), needsSupportToCancel: o.status === 'PURCHASED',
-      canAnswerBudget: o.status === 'ACCEPTED' && o.requestedGoodsPiasters !== null, canAnswerReceipt: o.status === 'DELIVERED' && !o.receiptAnswer,
+      canAnswerBudget: o.status === 'ACCEPTED' && o.requestedGoodsPiasters !== null, canAnswerReceipt: o.status === 'DELIVERED' && !o.receiptAnswer && answerWindowOpen(o.deliveredAt),
     } : { customerName: audience === 'rider' ? firstName(o.customer.displayName) : o.customer.displayName, commissionPiasters: o.commissionPiasters, earningsPiasters: o.feePiasters - o.commissionPiasters }),
   };
 }
@@ -347,6 +350,8 @@ export class AnythingOrdersService {
     return this.mutations.run(user, key, `anything:${id}:receipt`, body, async tx => {
       const row = await this.customerOrder(tx, user, id);
       if (row.status !== 'DELIVERED' || row.receiptAnswer) throw new ConflictException('Only a delivered request is confirmed or disputed, once');
+      // After the window the receipt counts as accepted; the photo may then be cleared by retention.
+      if (!answerWindowOpen(row.deliveredAt)) throw new ConflictException('The time to confirm or dispute this delivery has passed; contact support');
       let ticketId: string | null = null;
       if (answer === 'DISPUTED') {
         const now = new Date();

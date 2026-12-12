@@ -1,7 +1,7 @@
 import { BadRequestException, Body, Controller, Get, Header, HttpCode, Injectable, Module, NotFoundException, Param, Post, Query, Req } from '@nestjs/common';
 import { FunnelStep } from '@prisma/client';
 import { createHash, randomBytes } from 'node:crypto';
-import { currentCustomer } from '../commerce/access';
+import { activeBranch, currentCustomer } from '../commerce/access';
 import { PrismaService } from '../database/prisma.service';
 import { AttemptLimit, AuthRequest, Principal } from '../identity/identity';
 import { regionAdmin } from '../logistics/controls';
@@ -52,7 +52,9 @@ export class FunnelService {
       if (input.branchId !== undefined) throw new BadRequestException('branchId is not used for this step');
       regionId = (await this.db.cart.findUnique({ where: { customerId: user.id }, select: { regionId: true } }))?.regionId ?? null;
     } else {
-      const branch = await this.db.vendorBranch.findUnique({ where: { id: text(input.branchId, 'branchId', 64) }, select: { regionId: true } });
+      // Only a shop a customer can actually open counts: an active branch of an active shop (no pharmacy) in an active
+      // region. The region must also have shop orders open, checked below.
+      const branch = await this.db.vendorBranch.findFirst({ where: { id: text(input.branchId, 'branchId', 64), ...activeBranch }, select: { regionId: true } });
       if (!branch) throw new NotFoundException();
       regionId = branch.regionId;
     }

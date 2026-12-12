@@ -78,7 +78,8 @@ BEGIN
     EXECUTE format('GRANT SELECT (id, online, "locationAt") ON %I."Rider" TO tayarak_retention', s);
     EXECUTE format('GRANT UPDATE (latitude, longitude, "locationAt") ON %I."Rider" TO tayarak_retention', s);
   END IF;
-  IF to_regclass(format('%I."AnythingOrder"', s)) IS NOT NULL THEN EXECUTE format('GRANT SELECT (id, status, "updatedAt") ON %I."AnythingOrder" TO tayarak_retention', s); END IF;
+  -- Receipt photos (scripts/retention.mjs): the customer's answer and the delivery time decide whether the answer window is over.
+  IF to_regclass(format('%I."AnythingOrder"', s)) IS NOT NULL THEN EXECUTE format('GRANT SELECT (id, status, "updatedAt", "receiptAnswer", "deliveredAt") ON %I."AnythingOrder" TO tayarak_retention', s); END IF;
   IF to_regclass(format('%I."AnythingReceiptImage"', s)) IS NOT NULL THEN
     EXECUTE format('GRANT SELECT (id, "anythingOrderId", "bytesDeletedAt") ON %I."AnythingReceiptImage" TO tayarak_retention', s);
     EXECUTE format('GRANT UPDATE (bytes, "bytesDeletedAt") ON %I."AnythingReceiptImage" TO tayarak_retention', s);

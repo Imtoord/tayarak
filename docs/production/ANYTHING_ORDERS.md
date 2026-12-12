@@ -23,8 +23,10 @@ The real-order rules still apply: `LIVE_COD_MAX_ORDER_PIASTERS` caps spending li
 | ACCEPTED | Rider (first wins) or region admin | The Rider must be active, online, of the region and vehicle, have no overdue commission, hold no other request, and have cash room: the real orders it carries plus this spending limit stay within the lower of the vehicle and Rider cash limits. |
 | PURCHASED | Rider | A receipt photo (cleaned of EXIF/GPS like product pictures) and its amount, never above the limit. Lines not found are marked. |
 | DELIVERED | Rider | Collects exactly the receipt amount plus the fee. |
-| DISPUTED | Customer | After delivery; opens a support request (ITEMS). |
+| DISPUTED | Customer | After delivery, within the receipt answer window; opens a support request (ITEMS). |
 | CANCELLED | Customer, staff, or Rider report | See below. |
+
+**Receipt answer window.** The customer may confirm or dispute the receipt for **7 days after delivery** (`receiptAnswerDays` in `src/anything/anything-config.ts`; the request carries `receiptAnswerUntil`, and `canAnswerReceipt` turns false when it passes). After that the app no longer offers the buttons, `POST …/receipt` answers 409 ("contact support"), and the receipt counts as accepted for disputes. Support can still help the customer through a support request. The window is deliberately shorter than the 90 days the receipt photo is kept, so the photo is never cleared while the customer may still dispute it.
 
 Before buying, the Rider may give the request back (it is OPEN again), or ask the customer to raise the limit; the customer answers yes or no. The limit only rises.
 
@@ -56,7 +58,7 @@ A word filter (`src/anything/restricted.ts`) refuses medicine and prescriptions 
 ## Database rules
 
 - The quoted facts (fee, commission, tariff, destination, list, shop) never change; status moves only along the table above; the limit only rises; a recorded receipt never changes and never exceeds the limit; a chosen photo belongs to the request.
-- History (`AnythingOrderEvent`) and photos (`AnythingReceiptImage`) are append-only. The one exception: the retention job clears a receipt photo's picture `RETENTION_ANYTHING_RECEIPTS_DAYS` after the request was delivered or cancelled (D19: 90 days; disputed requests keep it). The photo's row, the receipt amount, the ledger (whose evidence reference names the photo id) and the history stay. The request then carries `receiptImageDeletedAt`, `GET …/receipt-image` answers 410, and the customer app and portal say the photo was deleted after its keeping period.
+- History (`AnythingOrderEvent`) and photos (`AnythingReceiptImage`) are append-only. The one exception: the retention job clears a receipt photo's picture `RETENTION_ANYTHING_RECEIPTS_DAYS` after the request was delivered or cancelled (D19: 90 days). It never clears the photo of a disputed request, nor while a support request about the request (a message starting `Order anything <id>`) is still open, and for a delivered request only once the customer confirmed the receipt or the 7-day answer window is over. The photo's row, the receipt amount, the ledger (whose evidence reference names the photo id) and the history stay. The request then carries `receiptImageDeletedAt`, `GET …/receipt-image` answers 410, and the customer app and portal say the photo was deleted after its keeping period.
 - Ledger rows naming a request name no order or shop; one live row per kind per request; the Rider must be the request's Rider.
 
 ## Following the Rider and rating the Rider
