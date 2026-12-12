@@ -5,6 +5,7 @@ import { AuthRequest, Principal } from '../identity/identity';
 import { boolean, integer, object, text } from '../validation';
 import { requestOrigin } from '../request-context';
 import { assertAnythingRegion } from '../anything/anything-config';
+import { switchedOff } from '../management/region-services';
 import { cairo, liveChatEnabled, preview, rowSelect, shown, staffChatEnabled, staffRoles } from './chat-common';
 
 /**
@@ -47,6 +48,8 @@ export class AnythingChatService {
     const o = await tx.anythingOrder.findUnique({ where: { id }, select: requestSelect });
     if (!current || !o) throw new NotFoundException();
     assertAnythingRegion(o.regionId);
+    // Staff may switch chat off for the region from the portal (REGION_ROLLOUT.md).
+    if (await switchedOff(tx, o.regionId, 'CHAT')) throw new ServiceUnavailableException('Chat is not enabled');
     if (!o.riderId || !within(o)) throw new NotFoundException();
     const customer = actor.role === 'CUSTOMER' && o.customerId === actor.id;
     const rider = actor.role === 'RIDER' && o.rider?.userId === actor.id && o.rider.status === 'ACTIVE';

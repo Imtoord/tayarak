@@ -79,7 +79,7 @@ Column legend: API = backend; DB = schema/migrations; Cust = customer app; Rider
 | F10.9 | Product substitutions | Merged-L (#128) | `claude/f10-substitutions` | Any increase needs the customer; D14 would pre-approve small ones. |
 | F10.10 | Live tracking | Partial | | See F4.7. |
 | F10.11 | Order chat (customer ↔ Rider, customer ↔ shop, Rider ↔ shop), my chats, read receipts, staff inbox, support, report and block | Merged-L | Real orders and the staff inbox need `LIVE_CHAT_ENABLED` and `CHAT_STAFF_INBOX_ENABLED` (D7, D8); pictures and voice on hold | CHAT.md |
-| F10.12 | Arabic and English | Partial | | Apps: both (#134). Portal: Arabic only. |
+| F10.12 | Arabic and English | Merged-L | `claude/p3portal` | Apps: both (#134). Portal: both, chosen in the header and kept in a cookie; Arabic is the default (`apps/admin/src/l10n`). A few dates the API sends only as Arabic text stay Arabic. |
 
 ## F11 — Merchant portal
 
@@ -90,7 +90,7 @@ Column legend: API = backend; DB = schema/migrations; Cust = customer app; Rider
 | F11.3 | Branch open/close toggle and preparation time | Merged-L | |
 | F11.4 | Weekly hours, holidays, temporary closures | Merged-L (#125) | `claude/f11-branch-hours` |
 | F11.5 | Merchant promotions | Merged-L (#127), Gated (D12) | The merchant accepts merchant-funded promotions. |
-| F11.6 | Statements and reports | Partial | The statement exists. Sales by category, product and branch, and downloadable reports, are missing. |
+| F11.6 | Statements and reports | Branch (claude/p3reports) | Sales by category (menu section), product, branch and day for a shop (`/merchant/sales`) and for region staff (`/finance/sales`, with delivery fees and commission as separate totals); returns and refunds listed apart; CSV download. The Rider statement summary (trips, cash, commission) on the Rider app (copy as CSV or text) and in the portal (CSV and a printable page). MERCHANT_REPORTS.md. |
 
 ## F12 — Rider app
 
@@ -104,18 +104,18 @@ Column legend: API = backend; DB = schema/migrations; Cust = customer app; Rider
 
 | ID | Feature | Status | Notes |
 |---|---|---|---|
-| F13.1 | Global layout: role-aware navigation, region selector | Partial | Breadcrumbs, global search, language and theme selectors are missing. |
+| F13.1 | Global layout: role-aware navigation, region selector | Partial | Language (العربية/English) and theme (device/light/dark) selectors are in the header (`claude/p3portal`). Breadcrumbs and global search are missing. |
 | F13.2 | Overview metrics | Merged-L (#126) | `/overview` exists, with real data. Charts, period comparison and the metric-definition catalogue are missing. |
 | F13.3 | Live operations: dispatch desk, overdue orders, manual assignment | Merged-L | |
 | F13.4 | Order management with timeline and audit | Merged-L | |
 | F13.5–7 | Merchant, Rider, customer management | Partial | Approval and suspension exist. Document verification and complaint views are missing. |
-| F13.8 | Region management | Partial | Polygons exist (#129). Per-region feature rollout is missing. |
+| F13.8 | Region management | Branch | Polygons exist (#129). Per-region rollout on `/rollout` (REGION_ROLLOUT.md): a super admin switches shop orders, order anything, parcels, rides or chat off and on per region, with version, reason and audit, inside the server settings, which stay the outer gate. |
 | F13.9 | Versioned pricing and commission center | Partial | Versions exist. Simulation, approval workflow and change previews are missing. |
 | F13.10 | Finance dashboard | Merged-L | Accountant export is missing. |
 | F13.11 | Support desk | Merged-L | SLA tracking is missing. |
 | F13.12 | Marketing and growth | Missing | Depends on D12 and D13. |
-| F13.13 | Analytics | Partial (#126) | Period metrics with definitions (METRICS.md). Funnel and retention are missing. |
-| F13.14 | Security admin: sessions, MFA, audit log | Partial | The audit log explorer exists (#126). Service health and backup-status pages are missing. |
+| F13.13 | Analytics | Partial (#126) | Period metrics with definitions (METRICS.md). Order funnel on `/overview` (Branch): shop viewed → added to cart → checkout → placed → delivered, as daily customer counts with conversions; the app reports the first three without storing who (PRIVACY.md). Cohort retention beyond "returning customers" is missing. |
+| F13.14 | Security admin: sessions, MFA, audit log | Branch (claude/p3reports) | The audit log explorer (#126), service health (`/health`) and backup status (`/backups`: last backups, failures, off-site copy, restore drills, from `"BackupRun"` that the backup service inserts with an INSERT-only login). runbooks/restore.md. |
 
 ## F7, F8 — Infrastructure and privacy
 

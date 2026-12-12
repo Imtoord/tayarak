@@ -1,3 +1,4 @@
+import { fill } from '../l10n/text.mjs';
 import { weekdayNames } from './branch-hours.mjs';
 
 /** Scheduled orders (directive F10.7). Times show on the Africa/Cairo clock, whatever the browser's zone. */
@@ -6,14 +7,19 @@ const days = { Sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6 };
 const bad = () => { throw new Error('استجابة غير صالحة من الخدمة.'); };
 
 /** "الخميس 10/12 الساعة 14:00" for an instant. */
-export function slotText(iso) {
+function slotParts(iso) {
   const ms = Date.parse(String(iso ?? ''));
-  if (!Number.isFinite(ms)) return '';
+  if (!Number.isFinite(ms)) return null;
   const p = Object.fromEntries(parts.formatToParts(new Date(ms)).map(x => [x.type, x.value]));
-  return `${weekdayNames[days[p.weekday]]} ${p.day}/${p.month} الساعة ${p.hour}:${p.minute}`;
+  return { weekday: weekdayNames[days[p.weekday]], day: p.day, month: p.month, hour: p.hour, minute: p.minute };
 }
+export function slotText(iso) {
+  const slot = slotParts(iso);
+  return slot ? fill('{weekday} {day}/{month} الساعة {hour}:{minute}', slot) : '';
+}
+// The sentences that hold a slot spell it out whole, so the screen's t() finds one template, not the slot alone.
 /** The badge on a shop's order card: "مجدول لـ …". */
-export const scheduledBadge = iso => `مجدول لـ ${slotText(iso)}`;
+export const scheduledBadge = iso => { const slot = slotParts(iso); return slot ? fill('مجدول لـ {weekday} {day}/{month} الساعة {hour}:{minute}', slot) : fill('مجدول لـ {slot}', { slot: '' }); };
 
 /** Whether the shop's answer clock is still waiting for the dispatch start. */
 export const clockWaiting = (order, now = Date.now()) => !!order.dispatchAt && Date.parse(order.dispatchAt) > now;
@@ -35,7 +41,9 @@ export function parseUpcoming(raw) {
 /** One line on where the order stands, for the operations list. */
 export function upcomingLine(row, now = Date.now()) {
   if (row.scheduleIssue) return issueLabels[row.scheduleIssue] ?? 'محتاج مراجعة';
-  if (row.dispatchStarted) return `التوزيع بدأ • ${dispatchLabels[row.dispatchState] ?? 'محتاج مراجعة'}`;
+  if (row.dispatchStarted) return fill('التوزيع بدأ • {state}', { state: dispatchLabels[row.dispatchState] ?? 'محتاج مراجعة' });
   if (row.dispatchAt && Date.parse(row.dispatchAt) <= now) return 'التوزيع هيبدأ مع التحديث الجاي';
-  return row.dispatchAt ? `التوزيع يبدأ ${slotText(row.dispatchAt)}` : '';
+  if (!row.dispatchAt) return '';
+  const slot = slotParts(row.dispatchAt);
+  return slot ? fill('التوزيع يبدأ {weekday} {day}/{month} الساعة {hour}:{minute}', slot) : fill('التوزيع يبدأ {slot}', { slot: '' });
 }

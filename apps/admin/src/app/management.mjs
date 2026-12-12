@@ -1,4 +1,5 @@
 import { ApiError } from './web-session.mjs';
+import { fill } from '../l10n/text.mjs';
 
 export const vehicleKinds = { MOTORCYCLE: 'موتوسيكل', BICYCLE: 'عجلة', TUKTUK: 'توك توك', CAR: 'عربية' };
 export const vendorCategories = { RESTAURANT: 'مطعم', GROCERY: 'بقالة', BAKERY: 'مخبز', PHARMACY: 'صيدلية', OTHER: 'محل تاني' };
@@ -56,7 +57,7 @@ export function parseOrders(page) {
 }
 
 /** What each audited action means to the person reading the log. */
-export const activityLabels = { VENDOR_CREATED: 'ضاف محل', BRANCH_CREATED: 'ضاف فرع', BRANCH_UPDATED: 'عدّل فرع', BRANCH_OPENED: 'فتح فرع', BRANCH_CLOSED: 'قفل فرع', PRODUCT_CREATED: 'ضاف منتج', PRODUCT_UPDATED: 'عدّل منتج', PRODUCT_IMAGE_UPLOADED: 'ضاف صورة لمنتج', PRODUCT_IMAGE_APPROVED: 'وافق على صورة منتج', PRODUCT_IMAGE_REJECTED: 'رفض صورة منتج', PRODUCT_IMAGE_REMOVED: 'شال صورة منتج', VEHICLE_POLICY_SET: 'غيّر حدود التشغيل', TARIFF_VERSION_CREATED: 'حط سعر جديد', RIDER_SETTINGS_SET: 'عدّل ملف مندوب', RIDER_STOPPED: 'وقف مندوب', ACCOUNT_CREATED: 'عمل حساب', ACCOUNT_UPDATED: 'عدّل حساب', ACCOUNT_DISABLED: 'قفل حساب', ACCOUNT_ENABLED: 'فتح حساب', ACCOUNT_SETUP_CODE_ISSUED: 'عمل كود تفعيل', ACCOUNT_MFA_RESET: 'لغى الخطوة التانية لحساب', SANDBOX_RETURN_POLICY_SET: 'غيّر سياسة المرتجعات' };
+export const activityLabels = { VENDOR_CREATED: 'ضاف محل', BRANCH_CREATED: 'ضاف فرع', BRANCH_UPDATED: 'عدّل فرع', BRANCH_OPENED: 'فتح فرع', BRANCH_CLOSED: 'قفل فرع', PRODUCT_CREATED: 'ضاف منتج', PRODUCT_UPDATED: 'عدّل منتج', PRODUCT_IMAGE_UPLOADED: 'ضاف صورة لمنتج', PRODUCT_IMAGE_APPROVED: 'وافق على صورة منتج', PRODUCT_IMAGE_REJECTED: 'رفض صورة منتج', PRODUCT_IMAGE_REMOVED: 'شال صورة منتج', VEHICLE_POLICY_SET: 'غيّر حدود التشغيل', TARIFF_VERSION_CREATED: 'حط سعر جديد', RIDER_SETTINGS_SET: 'عدّل ملف مندوب', RIDER_STOPPED: 'وقف مندوب', ACCOUNT_CREATED: 'عمل حساب', ACCOUNT_UPDATED: 'عدّل حساب', ACCOUNT_DISABLED: 'قفل حساب', ACCOUNT_ENABLED: 'فتح حساب', ACCOUNT_SETUP_CODE_ISSUED: 'عمل كود تفعيل', ACCOUNT_MFA_RESET: 'لغى الخطوة التانية لحساب', SANDBOX_RETURN_POLICY_SET: 'غيّر سياسة المرتجعات', REGION_SERVICE_SET: 'قفل أو فتح خدمة في المنطقة' };
 /** Each number opens the screen where somebody can act on it. */
 export const attention = [
   { key: 'needsDispatch', label: 'طلبات محتاجة توزيع يدوي', href: '/operations' },
@@ -77,11 +78,11 @@ export function parseActivity(page) {
 /** Reads a typed decimal as an exact integer: 1.5 kg at scale 1000 is 1500. */
 export function scaled(input, scale, label, { min = 0, max = 2147483647 } = {}) {
   const places = String(scale).length - 1;
-  const value = String(input ?? '').trim().replace(/[٠-٩]/g, d => String(d.charCodeAt(0) - 0x660)).replace(/[۰-۹]/g, d => String(d.charCodeAt(0) - 0x6f0)).replace('٫', '.');
+  const value = String(input ?? '').trim().replace(/[٠-٩]/g, d => String(d.charCodeAt(0) - 0x660)).replace(/[۰-۹]/g, d => String(d.charCodeAt(0) - 0x6f0)).replace(/\u066b/, '.');
   const match = /^(\d{1,10})(?:\.(\d+))?$/.exec(value);
-  if (!match || (match[2] ?? '').length > places) throw new ApiError(400, `${label}: اكتب رقم صحيح${places ? ` أو كسر لحد ${places} خانات` : ''}.`);
+  if (!match || (match[2] ?? '').length > places) throw new ApiError(400, places ? fill('{label}: اكتب رقم صحيح أو كسر لحد {places} خانات.', { label, places }) : fill('{label}: اكتب رقم صحيح.', { label }));
   const result = Number(BigInt(match[1]) * BigInt(scale) + BigInt((match[2] ?? '').padEnd(places, '0') || '0'));
-  if (result < min || result > max) throw new ApiError(400, `${label}: الرقم خارج الحدود المسموحة.`);
+  if (result < min || result > max) throw new ApiError(400, fill('{label}: الرقم خارج الحدود المسموحة.', { label }));
   return result;
 }
 export const unscaled = (value, scale) => value === null || value === undefined ? '' : String(value / scale);
@@ -122,7 +123,7 @@ export function tariffExample(tariff, vendors, km) {
   return { fee, commission, rider: fee - commission };
 }
 export const policyFields = [
-  { name: 'maxOrders', label: 'أقصى طلبات مع المندوب', unit: 'طلب', scale: 1, min: 1 },
+  { name: 'maxOrders', label: 'أقصى طلبات مع المندوب', unit: 'طلبات', scale: 1, min: 1 },
   { name: 'maxWeightGrams', label: 'أقصى وزن', unit: 'كجم', scale: 1000, min: 1 },
   { name: 'maxVolumeCm3', label: 'أقصى حجم', unit: 'لتر', scale: 1000, min: 1 },
   { name: 'maxCashPiasters', label: 'أقصى كاش مع المندوب', unit: 'ج.م', scale: 100 },
@@ -131,7 +132,7 @@ export const policyFields = [
   { name: 'maxReadyWaitSeconds', label: 'أقصى انتظار عند المحل', unit: 'ثانية', scale: 1 },
   { name: 'maxDeliverySeconds', label: 'أقصى وقت للتوصيل', unit: 'ثانية', scale: 1, min: 1, max: 86400 },
   { name: 'offerTtlSeconds', label: 'مهلة قبول العرض', unit: 'ثانية', scale: 1, min: 1, max: 300 },
-  { name: 'groupSize', label: 'مندوبين في العرض الجماعي', unit: 'مندوب', scale: 1, min: 1, max: 10 },
+  { name: 'groupSize', label: 'مندوبين في العرض الجماعي', unit: 'مندوبين', scale: 1, min: 1, max: 10 },
   { name: 'quoteTtlSeconds', label: 'صلاحية السعر للعميل', unit: 'ثانية', scale: 1, min: 1, max: 300 },
   { name: 'locationMaxAgeSeconds', label: 'أقدم موقع مقبول', unit: 'ثانية', scale: 1, min: 1, max: 300 },
   { name: 'routeMaxAgeSeconds', label: 'أقدم مسار مقبول', unit: 'ثانية', scale: 1, min: 1, max: 300 },

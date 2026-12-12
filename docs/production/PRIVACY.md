@@ -23,6 +23,8 @@
 | Sessions | everyone | `AuthSession` | Deleted as they end (F5d) |
 | Request limits (hashed keys) | everyone | `AttemptCounter` | Minutes (F5c) |
 | Crash reports (no personal data) | apps | `ClientErrorReport` | `CLIENT_ERROR_RETENTION_DAYS`, default 30 |
+| Order funnel counts (no personal data): customers per region, Cairo day and step | customer app | `FunnelDailyCount` | **Kept** (anonymous totals) |
+| Order funnel "already counted today" markers: a SHA-256 hash of (that day's random salt, customer ID, region, step), and the day's salt | customers, in regions with real shop orders | `FunnelSeen`, `FunnelDaySalt` | Until the first funnel event of the next Cairo day (at most about 48 hours); the salt goes with them, so the hashes can no longer be linked to anyone |
 | Audit log (who did what, no message text) | staff and users | `AuditLog` | **Kept** (accountability) |
 | Audit log: the network prefix (IPv4 /24, IPv6 /48, never the full address) and browser or app name of each audited action | staff, shops, Riders, customers | `AuditLog.ipPrefix`, `AuditLog.userAgent` | **Kept** with the audit log |
 | Server logs (route patterns, no query strings, phones or tokens) | — | container logs | Rotated at 5 × 10 MB per service (`x-logging` in `deploy/compose.prod.yml`) |
@@ -60,3 +62,14 @@
 - Shops and customers see only published reviews of real orders (synthetic orders never count). Rider ratings are private: the rider and staff see an average and a count.
 - When an account is deleted the comment is erased in the same transaction; the stars stay so that averages do not change.
 - `REVIEW_WINDOW_DAYS` (owner decision, no default) sets how long after delivery a customer may rate or edit. Unset keeps reviews closed.
+
+## Order funnel (F13.13)
+
+The customer app tells the service when a customer opens a shop, puts a first product of that shop in the cart, or opens checkout (METRICS.md, "Order funnel"). What is sent and kept is deliberately small:
+
+- **Sent:** the step and, for the first two, the shop's branch ID, over the signed-in session. No device ID, advertising ID, session ID, position, product or search text. Nothing is stored or queued on the phone; a send that fails (offline) is dropped. Staff accounts and signed-out visitors send nothing.
+- **Kept:** one number per region, Cairo day and step (`FunnelDailyCount`). The branch and the customer are not stored with it.
+- **Counting each customer once a day** needs a marker: a SHA-256 hash of that day's random salt, the customer ID, the region and the step (`FunnelSeen`). The salt (`FunnelDaySalt`) is created per Cairo day and deleted, with that day's markers, by the first event of the next day; after that the markers cannot be traced to anyone, because the salt is gone. The API's app login may delete only these two funnel tables among the new ones (`deploy/db/grants.sql`).
+- **Where:** only regions where real shop orders are open; sandbox browsing is not counted.
+- **Who sees it:** admins of the region and super admins, as totals on `/overview`. Small numbers in a new region are still totals of customer-days, not people; nothing links them to an account.
+- **Account deletion:** nothing to delete; the counts hold no personal data, and a deleted customer's marker of the current day expires the next day.

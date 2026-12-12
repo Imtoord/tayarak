@@ -6,6 +6,7 @@ Every setting the code reads, where it is read, and whether `.env.example` lists
   - **Server settings** go in the server's environment, never in Git.
   - **Browser and app settings** (`NEXT_PUBLIC_…`, Dart `--dart-define`) are built into what users download. They are readable by anyone and must never hold a secret.
 - **Defaults are safe:** every business feature and sandbox flag is off unless set. Owner decisions (D1–D16 in OWNER_DECISIONS.md) have no default.
+- **Per-region switches are not settings:** the region settings (`LIVE_COD_REGIONS`, `ANYTHING_ORDERS_REGIONS`, `PARCEL_REGIONS`, `LIVE_RIDE_REGIONS`) and `LIVE_CHAT_ENABLED` stay the outer gate. Inside them a super admin can switch a service off (and back on) for one region from the portal `/rollout`; that switch lives in the database (`RegionServiceSwitch`), takes effect within 5 seconds without a restart, and can never open what a setting keeps closed (production/REGION_ROLLOUT.md).
 - **Services:** the service choices, their costs and their alternatives are in `docs/production/EXTERNAL_SERVICES.md`; the maps and routing setup is in MAPS.md and ROUTING.md.
 - The "What it does" text comes from the comment above each setting in `.env.example`, or is written here for settings that file does not list.
 
@@ -123,6 +124,14 @@ Every setting the code reads, where it is read, and whether `.env.example` lists
 | `RETENTION_PARCEL_PHOTOS_DAYS` | `apps/api/scripts/retention.mjs` | **no** (`deploy/.env.prod.example`) | Days after a parcel was delivered or cancelled (returned) before its photos lose their picture (1–3650). Never inside the sender's 72-hour report window, never while a support request on the parcel is open. The row, the order and the ledger stay. Unset: nothing cleared. |
 | `TAYARAK_BOOTSTRAP_PASSWORD` | `apps/api/scripts/provision.mjs` | **no** | Given once, by a trusted operator, when creating the first SUPER_ADMIN with `user:create`. Never stored in a file. |
 | `TEST_DATABASE_URL` | `apps/api/scripts/check-migrations.mjs`, `apps/api/scripts/connected-demo.mjs` +5 | yes | The isolated test database used by tests and migration checks. Its name must end in `_test`. |
+
+## Backup container (`deploy/backup/backup.sh`, set in `deploy/compose.prod.yml`)
+
+| Setting | Read in | In `.env.example` | What it does |
+|---|---|---|---|
+| `BACKUP_INTERVAL_HOURS` | `deploy/backup/backup.sh` | **no** | Hours between base backups (default 24). |
+| `BACKUP_KEEP` | `deploy/backup/backup.sh` | **no** | How many base backups to keep (default 7). |
+| `BACKUP_STATUS_DATABASE` | `deploy/backup/backup.sh` | **no** | The database the backup login inserts its results into (`"BackupRun"`, INSERT only; default `tayarak`). The staff page `/backups` reads them (F13.14). |
 
 ## Admin portal (Next.js)
 

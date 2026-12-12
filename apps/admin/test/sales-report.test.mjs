@@ -35,3 +35,29 @@ it('downloads products, days and the total, with the product name kept as text',
   assert.ok(file.includes('طلبات حقيقية'));
   assert.ok(salesCsv(parseSalesReport(answer({ mode: 'SANDBOX' }))).includes('طلبات تجريبية'));
 });
+
+it('downloads categories, branches, returns and refunds apart, and the region fees and commission apart again', async () => {
+  const { presetRange } = await import('../src/app/sales-report.mjs');
+  const report = parseSalesReport(answer({
+    regionId: 'g1', categories: [{ category: 'مخبوزات', orders: 1, units: 2, goodsPiasters: 3000 }, { category: '', orders: 1, units: 1, goodsPiasters: 1550 }],
+    returns: { requested: { cases: 1, goodsPiasters: 1500 }, approved: { cases: 0, goodsPiasters: 0 }, received: { cases: 0, goodsPiasters: 0 }, refused: { cases: 0, goodsPiasters: 0 } },
+    refunds: { rows: 1, refundedPiasters: 700 }, delivery: { orders: 2, deliveryFeesPiasters: 6000, commissionPiasters: 1200 },
+  }));
+  const file = salesCsv(report);
+  assert.ok(file.includes('"مخبوزات","1","2","30.00"'));
+  assert.ok(file.includes('"من غير قسم","1","1","15.50"'));
+  assert.ok(file.includes('"مرتجعات مستنية قرار","1","15.00"'));
+  assert.ok(file.includes('"فلوس رجّعها المحل للمندوب","1","7.00"'));
+  assert.ok(file.includes('"رسوم التوصيل (للمندوب)","2","60.00"'));
+  assert.ok(file.includes('"عمولة طيارك من الرسوم","2","12.00"'));
+  assert.ok(file.includes('"الإجمالي","2","3","45.50"'), 'the goods total is not changed by returns, fees or commission');
+  assert.ok(!salesCsv(parseSalesReport(answer())).includes('رسوم التوصيل (للمندوب)'), 'the shop file has no fees or commission');
+  assert.throws(() => parseSalesReport(answer({ refunds: { rows: 1, refundedPiasters: -5 } })));
+  // Periods in Cairo time: at 23:30 UTC on 31 December it is already 1 January in Cairo.
+  const now = new Date('2026-12-31T23:30:00Z');
+  assert.deepEqual(presetRange('day', now), { from: '2027-01-01', to: '2027-01-01' });
+  assert.deepEqual(presetRange('week', now), { from: '2026-12-26', to: '2027-01-01' });
+  assert.deepEqual(presetRange('month', now), { from: '2027-01-01', to: '2027-01-01' });
+  assert.deepEqual(presetRange('lastMonth', now), { from: '2026-12-01', to: '2026-12-31' });
+  assert.deepEqual(presetRange('lastMonth', new Date('2026-03-10T10:00:00Z')), { from: '2026-02-01', to: '2026-02-28' });
+});

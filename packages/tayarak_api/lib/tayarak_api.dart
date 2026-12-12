@@ -7,7 +7,7 @@ import 'package:http/http.dart' as http;
 
 import 'basemap.dart' show configuredApiBase;
 import 'l10n.dart';
-import 'ui.dart' show serverMoment, Tone;
+import 'ui.dart' show cairoClock, serverMoment, Tone;
 
 part 'accounts.dart';
 part 'customer_quote.dart';
@@ -30,6 +30,7 @@ part 'devices.dart';
 part 'anything.dart';
 part 'parcels.dart';
 part 'rides.dart';
+part 'funnel.dart';
 
 typedef Json = Map<String, dynamic>;
 
@@ -716,6 +717,9 @@ class TayarakApi {
   DateTime? _expires;
   Identity? identity;
   int _generation = 0;
+
+  /// Funnel steps already reported in this run of the app (funnel.dart); never stored.
+  final _funnelSent = <String>{};
   // Opaque local session revision, never a credential. Binds private views to login.
   int get sessionRevision => _generation;
   bool get _fresh =>

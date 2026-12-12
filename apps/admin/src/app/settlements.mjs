@@ -1,4 +1,5 @@
 import { ApiError, parseEgpPiasters } from './web-session.mjs';
+import { fill } from '../l10n/text.mjs';
 
 export const settlementStates = {
   DUE: { label: 'عمولة مستحقة', tone: 'warning' },
@@ -39,10 +40,10 @@ export const noTransfer = row => { if (!row || row.isSandbox !== true || row.rea
 export function pounds(piasters) {
   const value = Math.abs(whole(piasters));
   // Isolated so a minus sign stays on the number inside Arabic text.
-  return `⁦${piasters < 0 ? '-' : ''}${Math.floor(value / 100)}.${String(value % 100).padStart(2, '0')}⁩ ج.م`;
+  return fill('{amount} ج.م', { amount: `⁦${piasters < 0 ? '-' : ''}${Math.floor(value / 100)}.${String(value % 100).padStart(2, '0')}⁩` });
 }
-export const ordersText = n => n === 1 ? 'طلب واحد' : n === 2 ? 'طلبين' : `${count(n)} ${n % 100 >= 3 && n % 100 <= 10 ? 'طلبات' : 'طلب'}`;
-export const shopsText = n => n === 1 ? 'محل واحد' : n === 2 ? 'محلين' : `${count(n)} ${n % 100 >= 3 && n % 100 <= 10 ? 'محلات' : 'محل'}`;
+export const ordersText = n => n === 1 ? 'طلب واحد' : n === 2 ? 'طلبين' : fill(n % 100 >= 3 && n % 100 <= 10 ? '{count} طلبات' : '{count} طلب', { count: count(n) });
+export const shopsText = n => n === 1 ? 'محل واحد' : n === 2 ? 'محلين' : fill(n % 100 >= 3 && n % 100 <= 10 ? '{count} محلات' : '{count} محل', { count: count(n) });
 function earnings(row) {
   count(row.deliveries ?? 0); count(row.deliveryFeePiasters); count(row.commissionPiasters); count(row.goodsPiasters);
   if (row.commissionPiasters > row.deliveryFeePiasters || row.riderEarningsPiasters !== row.deliveryFeePiasters - row.commissionPiasters) bad();

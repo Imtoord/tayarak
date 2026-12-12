@@ -1,4 +1,5 @@
 import { ApiError } from './web-session.mjs';
+import { fill } from '../l10n/text.mjs';
 
 /** Who handed goods money to whom. Delivery fees and commission are never here. */
 export const flows = { RIDER_TO_MERCHANT: ['المندوب دفع للمحل', 'المحل'], CUSTOMER_TO_MERCHANT: ['العميل دفع للمحل', 'المحل'], CUSTOMER_TO_RIDER: ['العميل رد للمندوب', 'المندوب'], CUSTOMER_TO_PLATFORM: ['العميل دفع لطيارك', 'طيارك'] };
@@ -10,7 +11,7 @@ export function parsePayments(page) {
 }
 /** The next step, and who has to do it. */
 export function paymentStep(row) {
-  if (!row.acknowledgedByPayee) return row.canAcknowledge ? { label: 'مستني تأكيدك إن طيارك استلمت', tone: 'danger' } : { label: `مستني ${flows[row.flow][1]} يأكد الاستلام`, tone: 'neutral' };
+  if (!row.acknowledgedByPayee) return row.canAcknowledge ? { label: 'مستني تأكيدك إن طيارك استلمت', tone: 'danger' } : { label: fill('مستني {payee} يأكد الاستلام', { payee: flows[row.flow][1] }), tone: 'neutral' };
   return row.canConfirm ? { label: 'جاهز للتأكيد', tone: 'warning' } : { label: 'محتاج مراجع تاني', tone: 'neutral' };
 }
 export const orderCode = id => id.slice(-6).toUpperCase();
