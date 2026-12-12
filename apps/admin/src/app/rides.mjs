@@ -1,3 +1,4 @@
+import { fill } from '../l10n/text.mjs';
 import { scaled } from './management.mjs';
 import { ApiError, egp } from './web-session.mjs';
 
@@ -20,7 +21,7 @@ export const rideFilters = [
   { value: 'CANCELLED', label: 'اتلغت' },
 ];
 export const cancelledBy = { CUSTOMER: 'العميل', RIDER: 'المندوب (العميل مجاش)', STAFF: 'الإدارة', SYSTEM: 'النظام (مفيش مندوب في الوقت المحدد)' };
-export const offerStates = { OFFERED: 'معروض دلوقتي', ACCEPTED: 'قبل', REJECTED: 'رفض', EXPIRED: 'وقته خلص', REVOKED: 'اتسحب', RELEASED: 'قبل واعتذر بعدها' };
+export const offerStates = { OFFERED: 'معروض دلوقتي', ACCEPTED: 'قبل', REJECTED: 'رفضه', EXPIRED: 'وقته خلص', REVOKED: 'اتسحب', RELEASED: 'قبل واعتذر بعدها' };
 export const rideEvents = {
   REQUESTED: 'العميل طلب المشوار',
   OFFERS_CREATED: 'اتعرض على مندوبين',
@@ -70,9 +71,12 @@ export function parseRideDetail(row) {
 /** What a stage means for staff, in one line. */
 export function rideLine(ride) {
   if (ride.stage === 'SEARCHING') return ride.needsStaff ? 'مفيش مندوب فاضي قبل المشوار. اعرضه على مندوب بإيدك أو اسأل العميل.' : 'بيتعرض على أقرب مندوبين.';
-  if (ride.stage === 'CANCELLED') return `لغاه: ${cancelledBy[ride.cancelledBy] ?? '—'}${ride.cancelReason ? ` • ${ride.cancelReason}` : ''}`;
-  if (ride.stage === 'COMPLETED') return `العميل دفع ${egp(ride.farePiasters)} كاش للمندوب، وعمولة طيارك ${egp(ride.commissionPiasters)}.`;
-  return `مع ${ride.riderName ?? 'مندوب'} • الأجرة ${egp(ride.farePiasters)} كاش.`;
+  if (ride.stage === 'CANCELLED') {
+    const by = cancelledBy[ride.cancelledBy] ?? '—';
+    return ride.cancelReason ? fill('لغاه: {by} • {reason}', { by, reason: ride.cancelReason }) : fill('لغاه: {by}', { by });
+  }
+  if (ride.stage === 'COMPLETED') return fill('العميل دفع {fare} كاش للمندوب، وعمولة طيارك {commission}.', { fare: egp(ride.farePiasters), commission: egp(ride.commissionPiasters) });
+  return fill('مع {rider} • الأجرة {fare} كاش.', { rider: ride.riderName ?? 'مندوب', fare: egp(ride.farePiasters) });
 }
 export const eventLabel = action => rideEvents[action] ?? action;
 

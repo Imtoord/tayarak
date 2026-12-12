@@ -1,4 +1,6 @@
 // Pure helpers for the metrics section of the overview and for the audit explorer. No DOM, no network.
+import { formatDate } from '../l10n/l10n.mjs';
+import { fill } from '../l10n/text.mjs';
 import { ApiError } from './web-session.mjs';
 
 const bad = () => { throw new ApiError(502, 'استجابة غير صالحة من الخدمة.'); };
@@ -33,7 +35,7 @@ export function rangeProblem(from, to) {
   const a = parseDay(from), b = parseDay(to);
   if (a === null || b === null) return 'اكتب تاريخ البداية والنهاية كاملين.';
   if (a > b) return 'تاريخ البداية لازم يكون قبل النهاية.';
-  if ((b - a) / day + 1 > maxDays) return `الفترة أقصاها ${maxDays} يوم.`;
+  if ((b - a) / day + 1 > maxDays) return fill('الفترة أقصاها {days} يوم.', { days: maxDays });
   return null;
 }
 
@@ -46,7 +48,7 @@ export function formatEgp(piasters) {
   if (typeof piasters !== 'number' && typeof piasters !== 'string') return bad();
   const value = BigInt(piasters), negative = value < 0n, abs = negative ? -value : value;
   const whole = group(String(abs / 100n)), cents = abs % 100n;
-  return `${negative ? '-' : ''}${whole}${cents ? `.${String(cents).padStart(2, '0')}` : ''} ج.م`;
+  return fill('{amount} ج.م', { amount: `${negative ? '-' : ''}${whole}${cents ? `.${String(cents).padStart(2, '0')}` : ''}` });
 }
 export const formatCount = value => group(String(value));
 /** A metric value as text, by its unit. */
@@ -65,7 +67,7 @@ export function changeText(change) {
   if (change.kind === 'flat') return 'زي الفترة اللي قبلها';
   if (change.kind === 'new') return 'مفيش رقم قبل كده للمقارنة';
   if (change.kind === 'none') return '';
-  return `${change.kind === 'up' ? 'زيادة' : 'نقص'} ${change.pct}%`;
+  return fill(change.kind === 'up' ? 'زيادة {pct}%' : 'نقص {pct}%', { pct: change.pct });
 }
 
 /** Labels and the exact definition text of docs/production/METRICS.md (the test compares them). */
@@ -129,9 +131,9 @@ export function chartScale(series, { width = 640, height = 220, left = 8, right 
   return { width, height, max, bars, baseline: top + inner.h };
 }
 /** Short day label for chart ticks and table rows, in Cairo terms (the dates are already Cairo days). */
-export function dayLabel(date) {
+export function dayLabel(date, locale = 'ar') {
   const time = parseDay(date);
-  return time === null ? '' : new Intl.DateTimeFormat('ar-EG-u-nu-latn', { timeZone: 'UTC', day: 'numeric', month: 'short' }).format(new Date(time));
+  return time === null ? '' : formatDate(locale, new Date(time), { timeZone: 'UTC', day: 'numeric', month: 'short' });
 }
 
 export const auditLabels = {

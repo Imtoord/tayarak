@@ -1,3 +1,4 @@
+import { fill } from '../l10n/text.mjs';
 import { ApiError } from './web-session.mjs';
 import { scaled, unscaled } from './management.mjs';
 
@@ -49,34 +50,34 @@ const same = text => text.normalize('NFKC').toLowerCase().replace(/\s+/g, ' ').t
 /** The request body for PUT products/:id/options, or a clear Egyptian Arabic message for the first problem. */
 export function optionsBody(drafts, expectedVersion, reason) {
   if (!String(reason ?? '').trim()) fail('اكتب سبب التغيير.');
-  if (drafts.length > maxGroups) fail(`أقصى ${maxGroups} مجموعات للمنتج.`);
+  if (drafts.length > maxGroups) fail(fill('أقصى {maxGroups} مجموعات للمنتج.', { maxGroups }));
   if (drafts.filter(group => group.kind === 'SIZE').length > 1) fail('المنتج ليه مجموعة أحجام واحدة بس.');
   const groupNames = new Set();
   const groups = drafts.map(group => {
     const title = String(group.name ?? '').trim();
     if (!title) fail('اكتب اسم كل مجموعة.');
-    if (title.length > 60) fail(`اسم «${title.slice(0, 20)}…» طويل.`);
-    if (groupNames.has(same(title))) fail(`فيه مجموعتين باسم «${title}».`);
+    if (title.length > 60) fail(fill('اسم «{slice}…» طويل.', { slice: title.slice(0, 20) }));
+    if (groupNames.has(same(title))) fail(fill('فيه مجموعتين باسم «{title}».', { title }));
     groupNames.add(same(title));
-    if (!group.options.length) fail(`«${title}» محتاجة اختيار واحد على الأقل.`);
-    if (group.options.length > maxOptions) fail(`أقصى ${maxOptions} اختيار في «${title}».`);
+    if (!group.options.length) fail(fill('«{title}» محتاجة اختيار واحد على الأقل.', { title }));
+    if (group.options.length > maxOptions) fail(fill('أقصى {maxOptions} اختيار في «{title}».', { maxOptions, title }));
     const optionNames = new Set();
     const options = group.options.map(option => {
       const label = String(option.name ?? '').trim();
-      if (!label) fail(`اكتب اسم كل اختيار في «${title}».`);
-      if (label.length > 60) fail(`اسم «${label.slice(0, 20)}…» طويل.`);
-      if (optionNames.has(same(label))) fail(`«${label}» متكرر في «${title}».`);
+      if (!label) fail(fill('اكتب اسم كل اختيار في «{title}».', { title }));
+      if (label.length > 60) fail(fill('اسم «{slice}…» طويل.', { slice: label.slice(0, 20) }));
+      if (optionNames.has(same(label))) fail(fill('«{label}» متكرر في «{title}».', { label, title }));
       optionNames.add(same(label));
-      const pricePiasters = scaled(option.price, 100, `سعر «${label}»`, { max: 10_000_000 });
+      const pricePiasters = scaled(option.price, 100, fill('سعر «{label}»', { label }), { max: 10_000_000 });
       return { ...(option.id ? { id: option.id } : {}), name: label, pricePiasters, isAvailable: option.isAvailable !== false };
     });
     if (group.kind === 'SIZE') {
-      if (options.length < 2) fail(`«${title}» محتاجة حجمين على الأقل.`);
+      if (options.length < 2) fail(fill('«{title}» محتاجة حجمين على الأقل.', { title }));
       return { ...(group.id ? { id: group.id } : {}), kind: 'SIZE', name: title, options };
     }
-    const minChoices = scaled(group.minChoices, 1, `أقل عدد في «${title}»`), maxChoices = scaled(group.maxChoices, 1, `أكتر عدد في «${title}»`, { min: 1 });
-    if (minChoices > maxChoices) fail(`في «${title}» أقل عدد أكبر من أكتر عدد.`);
-    if (maxChoices > options.length) fail(`في «${title}» أكتر عدد أكبر من عدد الاختيارات.`);
+    const minChoices = scaled(group.minChoices, 1, fill('أقل عدد في «{title}»', { title })), maxChoices = scaled(group.maxChoices, 1, fill('أكتر عدد في «{title}»', { title }), { min: 1 });
+    if (minChoices > maxChoices) fail(fill('في «{title}» أقل عدد أكبر من أكتر عدد.', { title }));
+    if (maxChoices > options.length) fail(fill('في «{title}» أكتر عدد أكبر من عدد الاختيارات.', { title }));
     return { ...(group.id ? { id: group.id } : {}), kind: 'ADDONS', name: title, minChoices, maxChoices, options };
   });
   return { groups, expectedVersion, reason: String(reason).trim() };
@@ -90,8 +91,8 @@ export function optionsSummary(groups) {
 export function choiceRule(group) {
   if (group.kind === 'SIZE') return 'العميل لازم يختار حجم واحد، وسعره بيبقى سعر المنتج.';
   const min = Number(group.minChoices), max = Number(group.maxChoices);
-  if (!min) return max === 1 ? 'اختياري: لحد اختيار واحد.' : `اختياري: لحد ${max} اختيارات.`;
-  return min === max ? `لازم يختار ${min}.` : `لازم يختار من ${min} لـ ${max}.`;
+  if (!min) return max === 1 ? 'اختياري: لحد اختيار واحد.' : fill('اختياري: لحد {max} اختيارات.', { max });
+  return min === max ? fill('لازم يختار {min}.', { min }) : fill('لازم يختار من {min} لـ {max}.', { min, max });
 }
 /** The chosen options of an order line, for every screen that shows it: «كبير + جبنة زيادة». Empty without choices. */
 export function optionsText(snapshot) {

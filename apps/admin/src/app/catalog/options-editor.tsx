@@ -1,4 +1,5 @@
 'use client';
+import { useT } from '../../l10n/provider';
 import { useEffect, useState } from 'react';
 import { choiceRule, draftsFrom, type GroupDraft, maxGroups, maxOptions, move, newGroup, newOption, type OptionDraft, optionKinds, optionsBody, parseOptionGroups } from '../product-options.mjs';
 import { usePortalTask } from '../portal-task';
@@ -12,6 +13,7 @@ import { Badge } from '../ui';
  * prices, order and availability apply at once.
  */
 export default function OptionsEditor({ session, expired, productId, productName, staff, onSaved, onClose }: { session: WebSession; expired: () => void; productId: string; productName: string; staff: boolean; onSaved: (product: Product, message: string) => void; onClose: () => void }) {
+  const t = useT();
   const { busy, error, run } = usePortalTask(expired);
   const [drafts, setDrafts] = useState<GroupDraft[] | null>(null), [version, setVersion] = useState(0), [reason, setReason] = useState(''), [problem, setProblem] = useState('');
   const path = `products/${encodeURIComponent(productId)}/options`;
@@ -23,49 +25,49 @@ export default function OptionsEditor({ session, expired, productId, productName
   const save = () => {
     setProblem('');
     let body;
-    try { body = optionsBody(drafts ?? [], version, reason); } catch (e) { setProblem(e instanceof ApiError ? e.message : 'راجع البيانات.'); return; }
+    try { body = optionsBody(drafts ?? [], version, reason); } catch (e) { setProblem(e instanceof ApiError ? e.message : t('راجع البيانات.')); return; }
     void run(async () => {
       const [saved] = parseProducts([await session.request(path, { method: 'PUT', key: crypto.randomUUID(), body })]);
-      onSaved(saved, staff || saved.isApproved ? 'الأحجام والإضافات اتحفظت.' : 'الأحجام والإضافات اتحفظت. الأسماء الجديدة بتظهر للعملاء بعد مراجعة الإدارة.');
+      onSaved(saved, staff || saved.isApproved ? t('الأحجام والإضافات اتحفظت.') : t('الأحجام والإضافات اتحفظت. الأسماء الجديدة بتظهر للعملاء بعد مراجعة الإدارة.'));
     });
   };
   const hasSize = drafts?.some(g => g.kind === 'SIZE');
   return <section className="panel options-editor" aria-labelledby={`options-${productId}`}>
-    <h3 id={`options-${productId}`}>أحجام وإضافات «{productName}»</h3>
-    <p className="hint">الحجم اختيار واحد لازم، وسعره بيبقى سعر المنتج. الإضافات اختيارية أو بعدد محدد، وكل إضافة ليها سعرها اللي بيتزود. لو قفلت اختيار، العميل مش هيقدر يطلبه.</p>
-    {(error || problem) && <p role="alert" className="portal-error">{problem || error}</p>}
-    {drafts && !drafts.length && <p>المنتج ده مفيهوش أحجام ولا إضافات، وبيتباع بسعره العادي.</p>}
+    <h3 id={`options-${productId}`}>{t('أحجام وإضافات «{name}»', { name: productName })}</h3>
+    <p className="hint">{t('الحجم اختيار واحد لازم، وسعره بيبقى سعر المنتج. الإضافات اختيارية أو بعدد محدد، وكل إضافة ليها سعرها اللي بيتزود. لو قفلت اختيار، العميل مش هيقدر يطلبه.')}</p>
+    {(error || problem) && <p role="alert" className="portal-error">{t(problem || error)}</p>}
+    {drafts && !drafts.length && <p>{t('المنتج ده مفيهوش أحجام ولا إضافات، وبيتباع بسعره العادي.')}</p>}
     {drafts?.map((g, gi) => <fieldset key={gi} className="options-group">
-      <legend><Badge tone={g.kind === 'SIZE' ? 'info' : 'neutral'}>{optionKinds[g.kind]}</Badge> {g.name || 'مجموعة جديدة'}</legend>
+      <legend><Badge tone={g.kind === 'SIZE' ? 'info' : 'neutral'}>{t(optionKinds[g.kind])}</Badge> {g.name || t('مجموعة جديدة')}</legend>
       <div className="field-grid">
-        <label>اسم المجموعة<input value={g.name} maxLength={60} onChange={e => group(gi, { name: e.target.value })} /></label>
-        {g.kind === 'ADDONS' && <><label>أقل عدد<input value={g.minChoices} inputMode="numeric" dir="ltr" maxLength={2} onChange={e => group(gi, { minChoices: e.target.value })} /></label>
-          <label>أكتر عدد<input value={g.maxChoices} inputMode="numeric" dir="ltr" maxLength={2} onChange={e => group(gi, { maxChoices: e.target.value })} /></label></>}
+        <label>{t('اسم المجموعة')}<input value={g.name} maxLength={60} onChange={e => group(gi, { name: e.target.value })} /></label>
+        {g.kind === 'ADDONS' && <><label>{t('أقل عدد')}<input value={g.minChoices} inputMode="numeric" dir="ltr" maxLength={2} onChange={e => group(gi, { minChoices: e.target.value })} /></label>
+          <label>{t('أكتر عدد')}<input value={g.maxChoices} inputMode="numeric" dir="ltr" maxLength={2} onChange={e => group(gi, { maxChoices: e.target.value })} /></label></>}
       </div>
-      <p className="hint">{choiceRule(g)}</p>
+      <p className="hint">{t(choiceRule(g))}</p>
       <ul className="options-list">{g.options.map((o, oi) => <li key={oi}>
-        <label>الاسم<input value={o.name} maxLength={60} onChange={e => option(gi, oi, { name: e.target.value })} /></label>
-        <label>{g.kind === 'SIZE' ? 'السعر بالجنيه' : 'السعر الزيادة بالجنيه'}<input value={o.price} inputMode="decimal" dir="ltr" maxLength={12} onChange={e => option(gi, oi, { price: e.target.value })} /></label>
-        <label className="check"><input type="checkbox" checked={o.isAvailable} onChange={e => option(gi, oi, { isAvailable: e.target.checked })} />متاح</label>
+        <label>{t('الاسم')}<input value={o.name} maxLength={60} onChange={e => option(gi, oi, { name: e.target.value })} /></label>
+        <label>{g.kind === 'SIZE' ? t('السعر بالجنيه') : t('السعر الزيادة بالجنيه')}<input value={o.price} inputMode="decimal" dir="ltr" maxLength={12} onChange={e => option(gi, oi, { price: e.target.value })} /></label>
+        <label className="check"><input type="checkbox" checked={o.isAvailable} onChange={e => option(gi, oi, { isAvailable: e.target.checked })} />{t('متاح')}</label>
         <div className="button-row">
-          <button type="button" aria-label={`طلّع «${o.name}» لفوق`} disabled={busy || oi === 0} onClick={() => group(gi, { options: move(g.options, oi, -1) })}>↑</button>
-          <button type="button" aria-label={`نزّل «${o.name}» لتحت`} disabled={busy || oi === g.options.length - 1} onClick={() => group(gi, { options: move(g.options, oi, 1) })}>↓</button>
-          <button type="button" className="danger" disabled={busy} onClick={() => group(gi, { options: g.options.filter((_, j) => j !== oi) })}>{`شيل «${o.name || 'الاختيار'}»`}</button>
+          <button type="button" aria-label={t('طلّع «{name}» لفوق', { name: o.name })} disabled={busy || oi === 0} onClick={() => group(gi, { options: move(g.options, oi, -1) })}>↑</button>
+          <button type="button" aria-label={t('نزّل «{name}» لتحت', { name: o.name })} disabled={busy || oi === g.options.length - 1} onClick={() => group(gi, { options: move(g.options, oi, 1) })}>↓</button>
+          <button type="button" className="danger" disabled={busy} onClick={() => group(gi, { options: g.options.filter((_, j) => j !== oi) })}>{t('شيل «{value}»', { value: o.name || t('الاختيار') })}</button>
         </div></li>)}</ul>
       <div className="button-row">
-        <button type="button" disabled={busy || g.options.length >= maxOptions} onClick={() => group(gi, { options: [...g.options, newOption()] })}>{g.kind === 'SIZE' ? 'حجم كمان' : 'إضافة كمان'}</button>
-        <button type="button" aria-label={`طلّع مجموعة «${g.name}» لفوق`} disabled={busy || gi === 0} onClick={() => setDrafts(list => list && move(list, gi, -1))}>المجموعة لفوق</button>
-        <button type="button" aria-label={`نزّل مجموعة «${g.name}» لتحت`} disabled={busy || gi === drafts.length - 1} onClick={() => setDrafts(list => list && move(list, gi, 1))}>المجموعة لتحت</button>
-        <button type="button" className="danger" disabled={busy} onClick={() => setDrafts(list => list && list.filter((_, i) => i !== gi))}>{`امسح مجموعة «${g.name || 'جديدة'}»`}</button>
+        <button type="button" disabled={busy || g.options.length >= maxOptions} onClick={() => group(gi, { options: [...g.options, newOption()] })}>{g.kind === 'SIZE' ? t('حجم كمان') : t('إضافة كمان')}</button>
+        <button type="button" aria-label={t('طلّع مجموعة «{name}» لفوق', { name: g.name })} disabled={busy || gi === 0} onClick={() => setDrafts(list => list && move(list, gi, -1))}>{t('المجموعة لفوق')}</button>
+        <button type="button" aria-label={t('نزّل مجموعة «{name}» لتحت', { name: g.name })} disabled={busy || gi === drafts.length - 1} onClick={() => setDrafts(list => list && move(list, gi, 1))}>{t('المجموعة لتحت')}</button>
+        <button type="button" className="danger" disabled={busy} onClick={() => setDrafts(list => list && list.filter((_, i) => i !== gi))}>{t('امسح مجموعة «{value}»', { value: g.name || t('جديدة') })}</button>
       </div>
     </fieldset>)}
     {drafts && <>
       <div className="button-row">
-        <button type="button" disabled={busy || hasSize || drafts.length >= maxGroups} onClick={() => setDrafts([newGroup('SIZE'), ...drafts])}>ضيف أحجام</button>
-        <button type="button" disabled={busy || drafts.length >= maxGroups} onClick={() => setDrafts([...drafts, newGroup('ADDONS')])}>ضيف مجموعة إضافات</button>
+        <button type="button" disabled={busy || hasSize || drafts.length >= maxGroups} onClick={() => setDrafts([newGroup('SIZE'), ...drafts])}>{t('ضيف أحجام')}</button>
+        <button type="button" disabled={busy || drafts.length >= maxGroups} onClick={() => setDrafts([...drafts, newGroup('ADDONS')])}>{t('ضيف مجموعة إضافات')}</button>
       </div>
-      <label>سبب التغيير<input value={reason} maxLength={500} autoComplete="off" onChange={e => setReason(e.target.value)} /></label>
-      <div className="button-row"><button className="primary" disabled={busy || !reason.trim()} onClick={save}>احفظ الأحجام والإضافات</button><button type="button" disabled={busy} onClick={onClose}>رجوع</button></div>
+      <label>{t('سبب التغيير')}<input value={reason} maxLength={500} autoComplete="off" onChange={e => setReason(e.target.value)} /></label>
+      <div className="button-row"><button className="primary" disabled={busy || !reason.trim()} onClick={save}>{t('احفظ الأحجام والإضافات')}</button><button type="button" disabled={busy} onClick={onClose}>{t('رجوع')}</button></div>
     </>}
   </section>;
 }
