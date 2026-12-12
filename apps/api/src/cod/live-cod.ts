@@ -11,7 +11,7 @@ import { settleAfterCommit } from '../referrals/engine';
 import { integer, object, text } from '../validation';
 import { assertLiveRegion, liveCodRules } from './live-config';
 import { regionsSwitchedOff, switchedOff } from '../management/region-services';
-import { proposalView, shownProposal } from '../commerce/substitution-rules';
+import { livePayable, proposalView, shownProposal } from '../commerce/substitution-rules';
 import { cairoLocal } from '../commerce/scheduled';
 import { emitOrderNotice } from '../commerce/order-notices';
 import { liveChatEnabled } from '../chat/chat';
@@ -285,7 +285,13 @@ export class LiveCodService {
         substitutions: { orderBy: { createdAt: 'desc' }, select: proposalView }, dispatchAssignment: { select: { active: true } } } });
     const now = new Date(), chat = liveChatEnabled(), chatOff = await regionsSwitchedOff(this.db, 'CHAT');
     const returns = liveReturnWindowHours() !== null;
-    return rows.map(({ dispatchAssignment, ...o }) => ({ ...o, returnsOpen: returns && ['DELIVERED', 'DISPUTED'].includes(o.status), riderAssigned: !!dispatchAssignment?.active, chatAvailable: chat && !chatOff.has(o.regionId) && !['DELIVERED', 'CANCELLED'].includes(o.status), scheduledLocal: cairoLocal(o.scheduledFor), substitutions: o.substitutions.map(row => shownProposal(row, now)), toPayPiasters: o.vendorOrders.filter(v => !['CANCELLED', 'RETURNED'].includes(v.status)).reduce((sum, v) => sum + v.itemTotalPiasters, 0) + o.deliveryFeePiasters }));
+    // B8: the customer's answer to "did you receive the whole order?" (kept in the audit log), so the app hides the buttons.
+    const answers = rows.length ? await this.db.auditLog.findMany({ where: { entityKind: 'Order', entityId: { in: rows.map(o => o.id) }, action: { in: ['LIVE_RECEIPT_CONFIRMED', 'LIVE_RECEIPT_DISPUTED'] } }, select: { entityId: true, action: true, createdAt: true } }) : [];
+    const answerOf = (id: string) => answers.find(a => a.entityId === id);
+    return rows.map(({ dispatchAssignment, ...o }) => ({ ...o, receiptAnswer: answerOf(o.id) ? (answerOf(o.id)!.action === 'LIVE_RECEIPT_CONFIRMED' ? 'CONFIRMED' : 'DISPUTED') : null,
+      receivedConfirmedAt: answerOf(o.id)?.action === 'LIVE_RECEIPT_CONFIRMED' ? answerOf(o.id)!.createdAt : null,
+      // B9: «cancel the whole order» only before delivery; after it, returns are the path.
+      canCancel: !['DELIVERED', 'DISPUTED', 'CANCELLED', 'CANCELLATION_REQUESTED'].includes(o.status), returnsOpen: returns && ['DELIVERED', 'DISPUTED'].includes(o.status), riderAssigned: !!dispatchAssignment?.active, chatAvailable: chat && !chatOff.has(o.regionId) && !['DELIVERED', 'CANCELLED'].includes(o.status), scheduledLocal: cairoLocal(o.scheduledFor), substitutions: o.substitutions.map(row => shownProposal(row, now)), toPayPiasters: livePayable(o.status, o.vendorOrders.filter(v => !['CANCELLED', 'RETURNED'].includes(v.status)), o.deliveryFeePiasters) }));
   }
 
 

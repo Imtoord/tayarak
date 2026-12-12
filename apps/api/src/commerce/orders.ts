@@ -199,6 +199,8 @@ export class OrdersService {
       const order = await this.ownedOrder(user, id, tx);
       const active = await tx.cancellationRequest.findFirst({ where: { orderId: id, status: { in: ['REQUESTED', 'PROCESSING', 'DISPUTED'] } } });
       if (active) return active;
+      // B9: a delivered real order is not cancelled any more; returns (api/live/orders/:id/returns) are the path.
+      if (!order.isSandbox && ['DELIVERED', 'DISPUTED'].includes(order.status)) throw new ConflictException('Delivered order: ask for a return instead');
       // An order this workflow already released has nothing left to stop.
       if (order.status === 'CANCELLED' && await tx.sandboxCancellationRelease.findUnique({ where: { orderId: id }, select: { id: true } })) throw new ConflictException('Order is already cancelled');
       const children = await tx.vendorOrder.findMany({ where: { orderId: id }, select: { id: true, status: true }, orderBy: { id: 'asc' } });

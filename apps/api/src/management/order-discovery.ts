@@ -60,7 +60,9 @@ export class OrderDiscoveryService {
         cancellations: { orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: 1, select: { id: true, status: true, statusBefore: true, createdAt: true } },
       },
     });
-    return pageResult(rows.map(({ vendorOrders, cancellations, ...row }) => ({ ...row, vendorOrderCount: vendorOrders.length, latestCancellation: cancellations[0] ?? null, deliveryQuote: null, finalCheckoutAvailable: false })), query, 'orders');
+    return pageResult(rows.map(({ vendorOrders, cancellations, ...row }) => ({ ...row, vendorOrderCount: vendorOrders.length, latestCancellation: cancellations[0] ?? null,
+      // B9: whether «cancel the whole order» may be offered; after delivery returns are the path.
+      canRequestCancel: !['DELIVERED', 'DISPUTED', 'CANCELLED', 'CANCELLATION_REQUESTED'].includes(row.status) && !['REQUESTED', 'PROCESSING', 'DISPUTED'].includes(cancellations[0]?.status ?? ''), deliveryQuote: null, finalCheckoutAvailable: false })), query, 'orders');
   }
   async vendorOrders(user: Principal, raw: unknown) {
     const scope = branchScope(user);

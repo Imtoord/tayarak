@@ -102,8 +102,17 @@ describe('Real cash-on-delivery orders', { concurrency: false }, () => {
     assert.equal(await L.db.dispatchAssignment.count({ where: { orderId: o.id, active: true } }), 0);
     assert.equal(await L.db.sandboxCustodyEvent.count({ where: { orderId: o.id } }), 0);
     assert.equal(await L.db.sandboxFundingIntent.count({ where: { vendorOrder: { orderId: o.id } } }), 0);
+    const listed = async () => (await L.ok(o.customer, '/live/customer/orders')).find(x => x.id === o.id);
+    let seen = await listed();
+    assert.equal(seen.receivedConfirmedAt, null); assert.equal(seen.receiptAnswer, null);
+    assert.equal(seen.canCancel, false, 'B9: after delivery returns are the path, not cancellation');
+    assert.equal((await L.api(o.customer, `/orders/${o.id}/cancellation-requests`, 'POST', { reason: 'Synthetic late cancel' })).status, 409);
+    const discovered = (await L.ok(o.customer, '/orders')).items.find(x => x.id === o.id);
+    assert.equal(discovered.canRequestCancel, false);
     await L.ok(o.customer, `/live/orders/${o.id}/receipt`, 'POST', { answer: 'CONFIRMED' });
     assert.equal((await L.api(o.customer, `/live/orders/${o.id}/receipt`, 'POST', { answer: 'CONFIRMED' })).status, 409);
+    seen = await listed();
+    assert.equal(seen.receiptAnswer, 'CONFIRMED'); assert.ok(Date.parse(seen.receivedConfirmedAt) > 0, 'B8: the confirmation comes back with the order');
 
     // Commission: one staff member records, another confirms; a correction needs two people as well.
     const finance = await L.user('FINANCE'); await L.db.regionMembership.create({ data: { userId: finance.id, regionId: L.region.id } });
@@ -161,6 +170,9 @@ describe('Real cash-on-delivery orders', { concurrency: false }, () => {
     assert.equal(back.orderClosed, true);
     assert.equal(await stock(a), before[0] + 1);
     assert.equal((await L.db.order.findUniqueOrThrow({ where: { id: o.id } })).status, 'CANCELLED');
+    const shown = (await L.ok(o.customer, '/live/customer/orders')).find(x => x.id === o.id);
+    assert.equal(shown.toPayPiasters, 0, 'B6: a cancelled order owes nothing, not the delivery fee'); assert.equal(shown.canCancel, false);
+    assert.equal((await L.ok(o.customer, `/orders/${o.id}/substitutions`)).toPayPiasters, 0);
     const p = await position(r);
     assert.equal(p.goods_paid_to_shops_piasters - p.goods_refunded_by_shops_piasters, 0, 'the Rider got the money back');
   });

@@ -53,6 +53,13 @@ it('counts only this region and only today in Cairo', async () => {
   const now = await counts();
   assert.deepEqual([now.newToday, now.activeOrders, now.waitingMerchant, now.productsToReview, now.deliveredToday, now.ridersActive], [1, 2, 1, 1, 0, 0]);
 });
+it('counts real shop orders and parcels delivered today, not only sandbox ones (B4; order-anything is read from its own deliveredAt)', async () => {
+  const before = (await counts()).deliveredToday, yesterday = new Date(Date.now() - 2 * 86400000);
+  const live = async (action, at) => { const o = await db.order.create({ data: { customerId: customer.id, regionId: region.id, status: 'DELIVERED', isSandbox: false, destinationText: 'Synthetic', destinationLat: 30, destinationLng: 31, idempotencyKey: randomUUID() } });
+    await db.auditLog.create({ data: { actorId: admin.id, action, entityKind: 'Order', entityId: o.id, detailJson: {}, createdAt: at } }); return o; };
+  await live('LIVE_ORDER_DELIVERED', new Date()); await live('PARCEL_DELIVERED', new Date()); await live('LIVE_ORDER_DELIVERED', yesterday);
+  assert.equal((await counts()).deliveredToday, before + 2);
+});
 it('lists management changes with who and why, in pages, without other regions or private events', async () => {
   const secret = 'Synthetic private words';
   for (let n = 0; n < 23; n++) assert.equal((await api(admin, `/branches/${branch.id}`, 'PATCH', { readyInSeconds: n, reason: `Change ${n}` })).status, 200);
