@@ -330,4 +330,12 @@ const riderEnglish = <String, String>{
   'صوّر صورة تانية بدالها': "Take another one instead",
   'صوّر صورة جديدة': "Take a new photo",
   'ابعت نفس الصورة تاني': "Send the same photo again",
+  // Design v2 (2026-12-12).
+  'العروض القريبة بتوصلك هنا': "Nearby offers reach you here",
+  'شغّل المفتاح علشان العروض توصلك': "Turn the switch on to get offers",
+  'طلبات سلّمتها': "Orders delivered",
+  'نسبة القبول': "Acceptance rate",
+  'افتح الحساب': "Open the account",
+  'حساب شغّال': "Account active",
+  'موقوف عن العروض': "Paused from offers",
 };
