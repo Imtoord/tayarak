@@ -1,7 +1,7 @@
 // Order chat in the portal: the shop's conversations and the staff inbox (docs/production/CHAT.md).
 // Pure helpers, so the rules are tested without a browser.
 
-export const kinds = { CUSTOMER_RIDER: 'العميل والمندوب', CUSTOMER_SHOP: 'العميل والمحل', RIDER_SHOP: 'المندوب والمحل' };
+export const kinds = { CUSTOMER_RIDER: 'العميل والمندوب', CUSTOMER_SHOP: 'العميل والمحل', RIDER_SHOP: 'المندوب والمحل', ANYTHING: 'اطلب أي حاجة' };
 export const roleNames = { CUSTOMER: 'العميل', RIDER: 'المندوب', MERCHANT: 'المحل', SUPPORT: 'دعم طيارك', ADMIN: 'دعم طيارك', SUPER_ADMIN: 'دعم طيارك' };
 export const states = [
   { value: '', label: 'الكل' },
@@ -11,11 +11,12 @@ export const states = [
   { value: 'open', label: 'مفتوحة' },
   { value: 'closed', label: 'مقفولة' },
 ];
-export const orderStates = { DRAFT: 'مسودة', PENDING_CONFIRMATION: 'مستني تأكيد', CONFIRMED: 'اتأكد', PICKING_UP: 'المندوب بيستلم', OUT_FOR_DELIVERY: 'في الطريق', DELIVERED: 'اتسلم', CANCELLATION_REQUESTED: 'طلب إلغاء', CANCELLED: 'اتلغى', DISPUTED: 'نزاع' };
+export const orderStates = { DRAFT: 'مسودة', PENDING_CONFIRMATION: 'مستني تأكيد', CONFIRMED: 'اتأكد', PICKING_UP: 'المندوب بيستلم', OUT_FOR_DELIVERY: 'في الطريق', DELIVERED: 'اتسلم', CANCELLATION_REQUESTED: 'طلب إلغاء', CANCELLED: 'اتلغى', DISPUTED: 'نزاع', ACCEPTED: 'المندوب بيشتري', PURCHASED: 'اتشرى وفي الطريق' };
 
 const text = (value, name) => { if (typeof value !== 'string') throw new TypeError(`${name} must be text`); return value; };
 const int = (value, name) => { if (!Number.isInteger(value)) throw new TypeError(`${name} must be a whole number`); return value; };
-const kindOf = channel => channel === 'rider' ? 'CUSTOMER_RIDER' : channel.startsWith('rs-') ? 'RIDER_SHOP' : 'CUSTOMER_SHOP';
+// `anything` is the customer ↔ Rider conversation of an order-anything request (its id stands in for the order id).
+const kindOf = channel => channel === 'rider' ? 'CUSTOMER_RIDER' : channel === 'anything' ? 'ANYTHING' : channel.startsWith('rs-') ? 'RIDER_SHOP' : 'CUSTOMER_SHOP';
 
 /** The server writes "date، time" in Cairo time; the date heads a day, the time stays on the message. */
 export function splitCairo(label) {
@@ -66,7 +67,7 @@ export function unreadByShopOrder(page) {
   for (const row of Array.isArray(page?.items) ? page.items : []) {
     if (typeof row.channel !== 'string' || !Number.isInteger(row.unread)) continue;
     const rider = row.channel.startsWith('rs-'), id = rider ? row.channel.slice(3) : row.channel;
-    if (row.channel === 'rider') continue;
+    if (row.channel === 'rider' || row.channel === 'anything') continue;
     out[id] ??= { customer: 0, rider: 0 };
     out[id][rider ? 'rider' : 'customer'] += row.unread;
   }

@@ -23,7 +23,7 @@ const bad = () => { throw new ApiError(502, 'بيانات طرد غير صالح
 const piasters = value => Number.isSafeInteger(value) && value >= 0 && value <= 2147483647 ? value : bad();
 const words = (value, max = 500) => typeof value === 'string' && value.trim() && value.length <= max ? value : bad();
 const maybe = value => value === null || value === undefined ? null : words(value);
-const photo = f => f && typeof f === 'object' && parcelPhotoStages[f.stage] ? { id: words(f.id, 64), stage: f.stage, uploadedAt: words(f.uploadedAt, 40) } : bad();
+const photo = f => f && typeof f === 'object' && parcelPhotoStages[f.stage] ? { id: words(f.id, 64), stage: f.stage, uploadedAt: words(f.uploadedAt, 40), deletedAt: maybe(f.deletedAt) } : bad();
 const photos = list => list === undefined ? [] : Array.isArray(list) && list.length <= 12 ? list.map(photo) : bad();
 
 /** One row of GET /api/parcels/staff, checked. */

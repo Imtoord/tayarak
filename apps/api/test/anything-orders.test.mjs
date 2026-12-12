@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
 import { readFileSync } from 'node:fs';
 import { after, before, describe, it } from 'node:test';
 import { RoadRouting } from '../dist/logistics/routing.js';
@@ -273,5 +275,56 @@ describe('Order anything', { concurrency: false }, () => {
     const asked = await L.ok(finance, `/live/ledger/${first.id}/reversal-requests`, 'POST', { reason: 'Synthetic: recorded by hand in a test' });
     await L.ok(L.admin, `/live/reversal-requests/${asked.requestId}/decision`, 'POST', { approve: true });
     assert.equal((await position(r)).goods_paid_to_shops_piasters, 0);
+  });
+
+  it('clears the receipt photo of a long-finished request (RETENTION_ANYTHING_RECEIPTS_DAYS) and keeps every money record', async () => {
+    open();
+    const purge = days => promisify(execFile)(process.execPath, ['scripts/retention.mjs'], { env: { ...process.env, ...Object.fromEntries(['RETENTION_RIDER_LOCATION_HOURS', 'RETENTION_CHAT_DAYS', 'RETENTION_SUPPORT_DAYS', 'RETENTION_RECEIPTS_DAYS', 'RETENTION_CHALLENGES_DAYS', 'RETENTION_JOIN_REQUESTS_DAYS', 'RETENTION_PARCEL_PHOTOS_DAYS'].map(k => [k, ''])), RETENTION_ANYTHING_RECEIPTS_DAYS: days }, windowsHide: true });
+    const bought = async () => {
+      const { customer, order } = await placed(), rider = await L.rider();
+      await L.ok(rider, `/anything/rider/orders/${order.id}/accept`, 'POST', { expectedVersion: order.version });
+      const photo = await upload(rider, order.id);
+      await L.ok(rider, `/anything/rider/orders/${order.id}/purchase`, 'POST', { receiptPiasters: 12000, imageId: photo.body.imageId });
+      return { customer, rider, id: order.id, imageId: photo.body.imageId, fee: order.feePiasters };
+    };
+    const delivered = async () => { const x = await bought(); await L.ok(x.rider, `/anything/rider/orders/${x.id}/delivery`, 'POST', { goodsPiasters: 12000, feePiasters: x.fee }); return x; };
+    const old = await delivered(), recent = await delivered(), active = await bought();
+    const cancelled = await bought(); await L.ok(L.admin, `/anything/orders/${cancelled.id}/cancel`, 'POST', { reason: 'Synthetic: customer unreachable' });
+    await L.db.$executeRaw`UPDATE "AnythingOrder" SET "updatedAt" = now() - interval '91 days' WHERE id IN (${old.id}, ${active.id}, ${cancelled.id})`;
+    const money = async id => ({ order: await row(id), ledger: await L.db.cashLedgerEntry.findMany({ where: { anythingOrderId: id }, orderBy: { id: 'asc' } }), events: await L.db.anythingOrderEvent.count({ where: { anythingOrderId: id } }), audit: await L.db.auditLog.count({ where: { entityId: id } }) });
+    const before = await money(old.id);
+    assert.equal(before.ledger.length, 4);
+    const bytesOf = id => L.db.anythingReceiptImage.findUniqueOrThrow({ where: { id } });
+
+    // Unset: named in the output, nothing cleared.
+    assert.match((await purge('')).stdout, /RETENTION_ANYTHING_RECEIPTS_DAYS: not set, nothing deleted/);
+    assert.ok((await bytesOf(old.imageId)).bytes);
+
+    const { stdout } = await purge('90');
+    assert.match(stdout, /RETENTION_ANYTHING_RECEIPTS_DAYS=90 days: \d+ rows/);
+    const cleared = await bytesOf(old.imageId);
+    assert.equal(cleared.bytes, null); assert.ok(cleared.bytesDeletedAt);
+    assert.match(cleared.sha256, /^[a-f0-9]{64}$/, 'the row stays as evidence that the photo existed');
+    assert.deepEqual(await money(old.id), before, 'amount, ledger, history and audit untouched');
+    assert.equal((await bytesOf(cancelled.imageId)).bytes, null, 'a request cancelled long ago loses its photo too');
+    assert.ok((await bytesOf(recent.imageId)).bytes, 'a recently delivered request keeps its photo');
+    assert.ok((await bytesOf(active.imageId)).bytes, 'a request still on its way keeps its photo, however old');
+
+    // The apps are told the photo was deleted, not that something failed.
+    for (const actor of [old.customer, old.rider, L.admin]) {
+      const r = await fetch(`${base}/api/anything/orders/${old.id}/receipt-image`, { headers: { Authorization: `Bearer ${L.tokenOf(actor)}` } });
+      assert.equal(r.status, 410); assert.match((await r.json()).message, /deleted when its keeping period ended/);
+    }
+    const seen = await L.ok(old.customer, `/anything/orders/${old.id}`);
+    assert.deepEqual([seen.hasReceiptImage, seen.receiptPiasters, typeof seen.receiptImageDeletedAt], [true, 12000, 'string']);
+    assert.equal((await L.ok(recent.customer, `/anything/orders/${recent.id}`)).receiptImageDeletedAt, null);
+    assert.equal((await fetch(`${base}/api/anything/orders/${recent.id}/receipt-image`, { headers: { Authorization: `Bearer ${L.tokenOf(recent.customer)}` } })).status, 200);
+
+    // A second run finds nothing more; PostgreSQL refuses anything but clearing the picture, once.
+    assert.match((await purge('90')).stdout, /RETENTION_ANYTHING_RECEIPTS_DAYS=90 days: 0 rows/);
+    await assert.rejects(L.db.anythingReceiptImage.update({ where: { id: old.imageId }, data: { bytes: new Uint8Array(200), bytesDeletedAt: null } }), /only has its picture cleared/);
+    await assert.rejects(L.db.anythingReceiptImage.update({ where: { id: recent.imageId }, data: { sha256: 'f'.repeat(64) } }), /only has its picture cleared/);
+    await assert.rejects(L.db.anythingReceiptImage.update({ where: { id: recent.imageId }, data: { bytes: null } }), /only has its picture cleared/, 'never without the time it was cleared');
+    await assert.rejects(L.db.anythingReceiptImage.delete({ where: { id: old.imageId } }), /append-only/);
   });
 });

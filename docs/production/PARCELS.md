@@ -172,12 +172,12 @@ Every write takes an `Idempotency-Key`, and every step is audited. The general o
 The Rider may photograph the parcel at pickup, at the handover and when it comes back, and the sender may add photos of a problem to a report. Uber asks for a photo with a damage report; this is the same evidence, for support to decide on.
 
 - **Optional.** No step waits for a photo: a Rider without a working camera still delivers. Three photos at most per step, 20 uploads an hour per person.
-- **Private,** like "order anything" receipts (MEDIA.md): kept in PostgreSQL only (`ParcelPhoto`), never in the public bucket, never cached, and append-only for the app (`deploy/db/grants.sql`).
+- **Private,** like "order anything" receipts (MEDIA.md): kept in PostgreSQL only (`ParcelPhoto`), never in the public bucket, never cached, and append-only for the app (`deploy/db/grants.sql`) and the database (triggers).
 - **Cleaned.** Each JPEG is rebuilt from only the parts that draw it, so camera details and GPS never reach the database (`commerce/jpeg.ts`). 200–1600 pixels a side, 400 kB at most.
 - **Who sees them:** the sender (all), the Rider while carrying the parcel (the Rider's own steps, not the sender's problem photos), and staff of the region.
 - **In the database:** the stage is one of PICKUP, HANDOVER, RETURN and CLAIM; a photo can only belong to a parcel (its key is the parcel's own row); size limits are checked. Each upload is audited (`PARCEL_PHOTO_ADDED`), and a report says how many problem photos it has.
 - **The Rider is told** to photograph the parcel, not people. A handover photo may still show a doorway; it stays private as above.
-- **Kept** as long as the parcel record. How long to keep it belongs with the privacy texts (D8).
+- **Kept** until `RETENTION_PARCEL_PHOTOS_DAYS` after the parcel was delivered or cancelled (PRIVACY.md); never inside the 72-hour report window or while a support request on the parcel is open. Then the retention job clears the picture; the row (stage, who, when, size, SHA-256) stays, the payloads carry `deletedAt`, `GET …/photos/:photoId` answers 410, and the apps and portal say «الصورة اتمسحت بعد انتهاء مدة حفظها». The database lets a photo change in no other way and never removes its row.
 
 ## Not included, and why
 

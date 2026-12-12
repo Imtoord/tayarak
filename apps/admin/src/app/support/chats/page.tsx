@@ -8,9 +8,9 @@ import { moment, plain } from '../../support.mjs';
 import { Badge, Empty, Icon, PageHead, Segments, Skeleton } from '../../ui';
 import { ApiError, type WebSession } from '../../web-session.mjs';
 
-type Kind = '' | 'CUSTOMER_RIDER' | 'CUSTOMER_SHOP' | 'RIDER_SHOP';
-const kindOptions: { value: Kind; label: string }[] = [{ value: '', label: 'الكل' }, { value: 'CUSTOMER_RIDER', label: kinds.CUSTOMER_RIDER }, { value: 'CUSTOMER_SHOP', label: kinds.CUSTOMER_SHOP }, { value: 'RIDER_SHOP', label: kinds.RIDER_SHOP }];
-const glyph: Record<string, string> = { CUSTOMER_RIDER: 'rider', CUSTOMER_SHOP: 'store', RIDER_SHOP: 'dispatch' };
+type Kind = '' | 'CUSTOMER_RIDER' | 'CUSTOMER_SHOP' | 'RIDER_SHOP' | 'ANYTHING';
+const kindOptions: { value: Kind; label: string }[] = [{ value: '', label: 'الكل' }, { value: 'CUSTOMER_RIDER', label: kinds.CUSTOMER_RIDER }, { value: 'CUSTOMER_SHOP', label: kinds.CUSTOMER_SHOP }, { value: 'RIDER_SHOP', label: kinds.RIDER_SHOP }, { value: 'ANYTHING', label: kinds.ANYTHING }];
+const glyph: Record<string, string> = { CUSTOMER_RIDER: 'rider', CUSTOMER_SHOP: 'store', RIDER_SHOP: 'dispatch', ANYTHING: 'box' };
 const message = (e: unknown) => e instanceof ApiError ? (e.status === 503 ? 'صندوق المحادثات مش مفعّل على السيرفر ده (CHAT_STAFF_INBOX_ENABLED).' : e.status === 404 ? 'المحادثة دي مش متاحة ليك أو خلص وقتها.' : e.message) : 'تعذّر الاتصال.';
 
 /** One conversation as staff see it: both sides, reports, hold and a reply as Tayarak support. */
@@ -103,6 +103,6 @@ function Inbox({ session, expired, region }: { session: WebSession; expired: () 
 
 export default function Page() {
   return <SessionGate title="خدمة العملاء" roles={['SUPPORT', 'ADMIN', 'SUPER_ADMIN']}>{(session, expired) => <>
-    <PageHead title="المحادثات">كل محادثات الطلبات في منطقتك: العميل والمندوب، العميل والمحل، والمندوب والمحل. الأطراف شايفين إن الدعم ممكن يراجع المحادثة.</PageHead>
+    <PageHead title="المحادثات">كل محادثات الطلبات في منطقتك: العميل والمندوب، العميل والمحل، والمندوب والمحل. محادثات «اطلب أي حاجة» ليها اختيار لوحدها. الأطراف شايفين إن الدعم ممكن يراجع المحادثة.</PageHead>
     <RegionScope session={session} expired={expired}>{region => <Inbox session={session} expired={expired} region={region} />}</RegionScope></>}</SessionGate>;
 }

@@ -7,29 +7,24 @@ import { liveOrderNoticeTitles, orderNoticeTitles, OrderNoticeKind, sandboxMessa
 import { dispatchNoticeTitles, liveDispatchNoticeTitles } from '../logistics/dispatch-notices';
 import { requestOrigin } from '../request-context';
 import { switchedOff } from '../management/region-services';
+import { cairo, liveChatEnabled, preview, rowSelect, shown, staffChatEnabled, staffRoles } from './chat-common';
+import { AnythingChatController, AnythingChatService, anythingChannel } from './anything-chat';
+
+export { liveChatEnabled, staffChatEnabled } from './chat-common';
 
 /**
  * Order chat. Sandbox orders: only with the chat sandbox (test databases). Real orders: only when
  * LIVE_CHAT_ENABLED=true, which the owner sets after deciding chat retention (D7, RETENTION_CHAT_DAYS).
  * A real order's conversation stays readable for 24 hours after its last change, then closes.
  */
-export const liveChatEnabled = () => process.env.LIVE_CHAT_ENABLED === 'true';
-/** The staff chat inbox (support, admin): read every conversation of their regions, pause one, write as support. Off by default. */
-export const staffChatEnabled = () => process.env.CHAT_STAFF_INBOX_ENABLED === 'true';
 const finished: OrderStatus[] = ['DELIVERED', 'CANCELLED', 'DISPUTED'];
-const staffRoles = ['SUPPORT', 'ADMIN', 'SUPER_ADMIN'];
 /** Rider ↔ shop conversation about one shop's part of an order. */
 export const riderShopChannel = (vendorOrderId: string) => `rs-${vendorOrderId}`;
 export type ChatKind = 'CUSTOMER_RIDER' | 'CUSTOMER_SHOP' | 'RIDER_SHOP';
 export const chatKind = (channel: string): ChatKind => channel === 'rider' ? 'CUSTOMER_RIDER' : channel.startsWith('rs-') ? 'RIDER_SHOP' : 'CUSTOMER_SHOP';
-const cairo = new Intl.DateTimeFormat('ar-EG-u-nu-latn', { timeZone: 'Africa/Cairo', dateStyle: 'short', timeStyle: 'short' });
-const preview = (body: string) => body.length > 80 ? `${body.slice(0, 79)}…` : body;
-type Row = { id: string; sequence: number; senderId: string; senderRole: string; body: string; kind: string; createdAt: Date };
-const shown = (row: Row, actorId: string) => ({ id: row.id, sequence: row.sequence, senderRole: row.senderRole, body: row.body, kind: row.kind, createdAt: row.createdAt, mine: row.senderId === actorId, fromStaff: staffRoles.includes(row.senderRole), createdAtCairo: cairo.format(row.createdAt) });
-const rowSelect = { id: true, sequence: true, senderId: true, senderRole: true, body: true, kind: true, createdAt: true } as const;
 @Injectable()
 export class ChatService {
-  constructor(private readonly db: PrismaService) {}
+  constructor(private readonly db: PrismaService, private readonly anything: AnythingChatService) {}
   async vendorOrder(id: string) {
     this.gate(); text(id, 'id', 64);
     const child = await this.db.vendorOrder.findUnique({ where: { id }, select: { orderId: true } });
@@ -239,7 +234,7 @@ export class ChatService {
           if (v.order.dispatchAssignment?.active) pairs.push({ orderId: v.orderId, channel: riderShopChannel(v.id) });
         }
       }
-      const items = [];
+      const items: { orderId: string; channel: string; kind: string; shopName: string | null; closed: boolean; isSandbox: boolean; unread: number; last: ReturnType<typeof shown> | null }[] = [];
       for (const pair of pairs.slice(0, 40)) {
         let state;
         try { state = await this.access(tx, actor, pair.orderId, pair.channel); } catch (e) { if (e instanceof NotFoundException || e instanceof ServiceUnavailableException) continue; throw e; }
@@ -248,7 +243,11 @@ export class ChatService {
         const unread = await tx.chatMessage.count({ where: { orderId: pair.orderId, channel: pair.channel, senderId: { not: actor.id }, sequence: { gt: own?.lastSequence ?? 0 } } });
         items.push({ orderId: pair.orderId, channel: pair.channel, kind: state.kind, shopName: pair.shop ?? null, closed: state.closed, isSandbox: state.isSandbox, unread, last: last ? { ...shown(last, actor.id), body: preview(last.body) } : null });
       }
-      items.sort((a, b) => (b.last?.sequence ?? 0) - (a.last?.sequence ?? 0));
+      // Order-anything requests have their own customer ↔ Rider conversation (anything-chat.ts).
+      items.push(...await this.anything.mine(tx, actor, orderId));
+      // Newest message first; order and request messages have separate sequences, so compare times.
+      const at = (item: (typeof items)[number]) => item.last ? new Date(item.last.createdAt).getTime() : 0;
+      items.sort((a, b) => at(b) - at(a) || (b.last?.sequence ?? 0) - (a.last?.sequence ?? 0));
       return { items, unreadTotal: items.reduce((sum, item) => sum + item.unread, 0) };
     }, { isolationLevel: 'Serializable' });
   }
@@ -273,13 +272,15 @@ export class ChatService {
   async staffList(actor: Principal, query: { regionId?: string; kind?: string; state?: string; q?: string; before?: string }) {
     const regionId = query.regionId || undefined, kind = query.kind || undefined, state = query.state || undefined, q = query.q?.trim() || undefined;
     if (regionId) text(regionId, 'regionId', 64);
-    if (kind && !['CUSTOMER_RIDER', 'CUSTOMER_SHOP', 'RIDER_SHOP'].includes(kind)) throw new BadRequestException('Unknown kind');
+    if (kind && !['CUSTOMER_RIDER', 'CUSTOMER_SHOP', 'RIDER_SHOP', 'ANYTHING'].includes(kind)) throw new BadRequestException('Unknown kind');
     if (state && !['open', 'closed', 'held', 'reported', 'unanswered'].includes(state)) throw new BadRequestException('Unknown state');
     if (q && !/^[A-Za-z0-9]{3,12}$/.test(q)) throw new BadRequestException('Search by order code');
     const before = query.before === undefined || query.before === '' ? undefined : integer(Number(query.before), 'before', 1);
     return this.db.$transaction(async tx => {
       await this.staff(tx, actor);
       if (actor.role !== 'SUPER_ADMIN' && (!regionId || !await tx.regionMembership.findUnique({ where: { userId_regionId: { userId: actor.id, regionId } } }))) throw new NotFoundException();
+      // Order-anything conversations are their own kind (their own tables and sequence).
+      if (kind === 'ANYTHING') return this.anything.staffList(tx, { regionId, state, q, before });
       const day = new Date(Date.now() - 24 * 3600000);
       const kinds: Prisma.OrderWhereInput[] = [];
       if (sandboxMessagingEnabled()) kinds.push({ isSandbox: true, createdAt: { gt: day } });
@@ -307,6 +308,7 @@ export class ChatService {
   async staffHistory(actor: Principal, orderId: string, channel: string, before?: string) {
     const cursor = before === undefined || before === '' ? undefined : integer(Number(before), 'before', 1);
     return this.db.$transaction(async tx => {
+      if (channel === anythingChannel) { await this.staff(tx, actor); return this.anything.staffHistory(tx, actor, orderId, cursor); }
       const state = await this.staffConversation(tx, actor, orderId, channel);
       const rows = await tx.chatMessage.findMany({ where: { orderId, channel, ...(cursor ? { sequence: { lt: cursor } } : {}) }, orderBy: { sequence: 'desc' }, take: 51, select: rowSelect });
       const page = rows.slice(0, 50);
@@ -335,6 +337,7 @@ export class ChatService {
   async staffHold(actor: Principal, orderId: string, channel: string, body: unknown) {
     const input = object(body, ['held', 'reason']); const held = boolean(input.held, 'held'); const reason = text(input.reason, 'reason', 500);
     return this.db.$transaction(async tx => {
+      if (channel === anythingChannel) { await this.staff(tx, actor); return this.anything.staffHold(tx, actor, orderId, held, reason); }
       await tx.$queryRaw`SELECT id FROM "Order" WHERE id = ${orderId} FOR UPDATE`;
       await this.staffConversation(tx, actor, orderId, channel);
       if (held) await tx.chatHold.upsert({ where: { orderId_channel: { orderId, channel } }, create: { orderId, channel, heldById: actor.id, reason }, update: {} });
@@ -351,6 +354,7 @@ export class ChatService {
     if (typeof key !== 'string' || !/^[A-Za-z0-9_-]{8,128}$/.test(key)) throw new BadRequestException('Invalid Idempotency-Key');
     return this.db.$transaction(async tx => {
       await tx.$queryRaw`SELECT 1 AS locked FROM pg_advisory_xact_lock(hashtext(${actor.id}))`;
+      if (channel === anythingChannel) { await this.staff(tx, actor); return this.anything.staffSend(tx, actor, orderId, key, message); }
       await tx.$queryRaw`SELECT id FROM "Order" WHERE id = ${orderId} FOR UPDATE`;
       const state = await this.staffConversation(tx, actor, orderId, channel);
       const existing = await tx.chatMessage.findUnique({ where: { senderId_clientKey: { senderId: actor.id, clientKey: key } } });
@@ -477,5 +481,5 @@ class StaffChatController {
   @Post(':orderId/:channel/hold') @Header('Cache-Control', 'no-store') hold(@Req() r: AuthRequest, @Param('orderId') order: string, @Param('channel') channel: string, @Body() body: unknown) { return this.chat.staffHold(r.principal, order, channel, body); }
   @Post(':orderId/:channel/messages') @Header('Cache-Control', 'no-store') send(@Req() r: AuthRequest, @Param('orderId') order: string, @Param('channel') channel: string, @Body() body: unknown) { return this.chat.staffSend(r.principal, order, channel, r.headers['idempotency-key'], body); }
 }
-@Module({ controllers: [ChatController, VendorChatController, ChatSafetyController, MyChatsController, StaffChatController], providers: [ChatService] })
+@Module({ controllers: [ChatController, VendorChatController, ChatSafetyController, MyChatsController, StaffChatController, AnythingChatController], providers: [ChatService, AnythingChatService] })
 export class ChatModule {}

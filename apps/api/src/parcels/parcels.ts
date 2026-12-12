@@ -1,4 +1,4 @@
-import { BadRequestException, Body, ConflictException, Controller, ForbiddenException, Get, Header, HttpException, Injectable, Module, NotFoundException, Param, Post, Query, Req, ServiceUnavailableException, StreamableFile } from '@nestjs/common';
+import { BadRequestException, Body, ConflictException, Controller, ForbiddenException, GoneException, Get, Header, HttpException, Injectable, Module, NotFoundException, Param, Post, Query, Req, ServiceUnavailableException, StreamableFile } from '@nestjs/common';
 import { ParcelFeePayer, ParcelSize, Prisma, UserRole } from '@prisma/client';
 import { createHash, randomInt } from 'node:crypto';
 import { PrismaService } from '../database/prisma.service';
@@ -76,8 +76,9 @@ const metres = (a: { lat: number; lng: number }, b: { lat: number; lng: number }
 export type ParcelPhotoStage = 'PICKUP' | 'HANDOVER' | 'RETURN' | 'CLAIM';
 export const parcelPhotosPerStage = 3;
 const riderPhotoStage: Partial<Record<ParcelStage, ParcelPhotoStage>> = { RIDER_ASSIGNED: 'PICKUP', PICKED_UP: 'HANDOVER', RETURNING: 'RETURN' };
-type PhotoFacts = { photos: { id: string; stage: string; uploadedAt: Date }[] };
-const photosOf = (p: PhotoFacts, stages?: readonly string[]) => p.photos.filter(f => !stages || stages.includes(f.stage)).map(f => ({ id: f.id, stage: f.stage as ParcelPhotoStage, uploadedAt: f.uploadedAt }));
+type PhotoFacts = { photos: { id: string; stage: string; uploadedAt: Date; bytesDeletedAt: Date | null }[] };
+/** `deletedAt`: when the retention job cleared the picture (RETENTION_PARCEL_PHOTOS_DAYS); the apps then say so. */
+const photosOf = (p: PhotoFacts, stages?: readonly string[]) => p.photos.filter(f => !stages || stages.includes(f.stage)).map(f => ({ id: f.id, stage: f.stage as ParcelPhotoStage, uploadedAt: f.uploadedAt, deletedAt: f.bytesDeletedAt }));
 
 export type ParcelStage = 'AWAITING_RIDER' | 'RIDER_ASSIGNED' | 'PICKED_UP' | 'DELIVERED' | 'RETURNING' | 'RETURNED' | 'CANCELLED';
 type StageFacts = { status: string; parcel: { pickedUpAt: Date | null; deliveredAt: Date | null; returnStartedAt: Date | null; returnedAt: Date | null } | null; dispatchAssignment: { active: boolean } | null };
@@ -94,7 +95,7 @@ export function parcelStage(o: StageFacts): ParcelStage {
 const parcelSelect = {
   id: true, status: true, version: true, regionId: true, createdAt: true, customerId: true, destinationText: true, destinationLat: true, destinationLng: true,
   deliveryFeePiasters: true, commissionPiasters: true, chosenVehicleType: true, routeMeters: true, deliveryBy: true,
-  parcel: { include: { photos: { select: { id: true, stage: true, uploadedAt: true }, orderBy: [{ uploadedAt: 'asc' }, { id: 'asc' }] } } },
+  parcel: { include: { photos: { select: { id: true, stage: true, uploadedAt: true, bytesDeletedAt: true }, orderBy: [{ uploadedAt: 'asc' }, { id: 'asc' }] } } },
   dispatchAssignment: { select: { active: true, route: { select: { riderId: true, rider: { select: { user: { select: { displayName: true } } } } } } } },
   cashLedgerEntries: { where: { reversedBy: null }, select: { kind: true, amountPiasters: true, recordedAt: true } },
 } satisfies Prisma.OrderSelect;
@@ -568,6 +569,8 @@ export class ParcelService {
     } else await this.staffRegion(this.db, user, order.regionId);
     const photo = await this.db.parcelPhoto.findFirst({ where: { id: photoId, orderId: id, ...(stages ? { stage: { in: stages } } : {}) }, select: { bytes: true } });
     if (!photo) throw new NotFoundException();
+    // Cleared by the retention job once the parcel had long finished: the row stays, the picture does not.
+    if (!photo.bytes) throw new GoneException('This photo was deleted when its keeping period ended');
     return new StreamableFile(Buffer.from(photo.bytes), { type: 'image/jpeg' });
   }
 

@@ -50,7 +50,7 @@ Every setting the code reads, where it is read, and whether `.env.example` lists
 | `LIVE_RIDE_PICKUP_WAIT_MINUTES` | `apps/api/src/rides/ride-config.ts` | yes | Owner decision D18: minutes (1-60) a Rider waits at a ride's pickup point before they may close it as a no-show. No default: unset means a Rider cannot, and only the customer or staff cancel. An invalid value stops the API. |
 | `LIVE_RIDE_SEARCH_MINUTES` | `apps/api/src/rides/ride-config.ts` | yes | Owner decision D18: minutes (1-120) a ride may search for a Rider before the system cancels it. No default: unset means it keeps searching and staff are asked to step in. An invalid value stops the API. |
 | `LIVE_RIDE_REGIONS` | `apps/api/src/rides/ride-config.ts` | yes | Personal rides, مشوار شخصي (docs/production/PERSONAL_RIDE.md). Empty = none anywhere. Each region listed must also be in `LIVE_COD_REGIONS` (staging/production refuse to start otherwise) and needs a ride tariff per vehicle, set in the portal. Passenger transport needs counsel's licensing review first. |
-| `MEDIA_STORAGE` | `apps/api/src/media/media-config.ts` | yes | Where approved product pictures live (docs/production/MEDIA.md): `db` (default) keeps them in PostgreSQL; `r2` copies them to the R2 bucket below and serves them from its public address. Waiting and private pictures never leave the database. |
+| `MEDIA_STORAGE` | `apps/api/src/media/media-config.ts` | yes | Where approved product pictures live (docs/production/MEDIA.md): `db` (default) keeps them in PostgreSQL; `r2` copies them to the R2 bucket below and serves them from its public address. Waiting and private pictures (receipt and parcel photos, Rider photos) never leave the database, in either mode. |
 | `PARCEL_REGIONS` | `apps/api/src/parcels/parcel-config.ts` | yes | Parcel delivery (docs/production/PARCELS.md). Empty = none anywhere: the customer app keeps the "not available yet" sheet and new-parcel routes answer 503. Each region must also be in `LIVE_COD_REGIONS` (startup refuses otherwise). Removing a region stops new parcels only; open ones finish. |
 | `LOGISTICS_DISPATCH_ENABLED` | `apps/api/src/logistics/dispatch.ts` | yes | Apps: --dart-define=MAP_PROVIDER=protomaps (tiles come from API_BASE_URL), or --dart-define=MAP_TILE_URL=... |
 | `LOG_LEVEL` | `apps/api/src/config.ts` | yes | Logs are JSON lines on stdout (warnings and errors on stderr), masked for phones, places, tokens and URLs. error, warn, log (default) or debug. debug adds health checks and skipped dispatch candidates. |
@@ -105,7 +105,7 @@ Every setting the code reads, where it is read, and whether `.env.example` lists
 | `FCM_CREDENTIALS_FILE` | `apps/api/src/notifications/push-config.ts` | when `PUSH_PROVIDER=fcm` | Path of the service-account key file on the server (a secret file, never in Git or env text). |
 | `FCM_TEST_ORIGIN` | `apps/api/src/notifications/push-config.ts` | test only | Local stand-in for FCM in tests; refused outside `NODE_ENV=test`. |
 | `TAYARAK_VERSION` | `apps/api/src/management/service-health.ts`, `deploy/compose.prod.yml` | no | The image tag of the deployment; shown on `/health`. |
-| `LIVE_CHAT_ENABLED` | `apps/api/src/chat/chat.ts` | yes | `true` opens order chat on real orders (customer ↔ Rider, customer ↔ shop). Off until the owner decides chat retention (D7, `RETENTION_CHAT_DAYS`). |
+| `LIVE_CHAT_ENABLED` | `apps/api/src/chat/chat.ts` | yes | `true` opens order chat on real orders (customer ↔ Rider, customer ↔ shop) and the customer ↔ Rider chat of order-anything requests in regions open for them. Off until the owner decides chat retention (D7, `RETENTION_CHAT_DAYS`). |
 | `CHAT_STAFF_INBOX_ENABLED` | `apps/api/src/chat/chat.ts` | yes | `true` opens the portal's chat inbox: support and admins read every order chat of their regions (a super admin: all), pause one and write as Tayarak support. Every view is audited without message text. Off by default; the apps tell users that staff may review chats. |
 | `TRUST_PROXY` | `apps/api/src/config.ts` | yes | Which proxies may name the caller through X-Forwarded-For; the sign-in limits count that address. loopback (default): a proxy on this machine. Otherwise a hop count 1-5, or exact proxy addresses or ranges, e.g. 172.30.0.2 or 172.30.0.0/24. true, * and catch-all ranges are refused at startup. |
 
@@ -119,8 +119,19 @@ Every setting the code reads, where it is read, and whether `.env.example` lists
 | `DEMO_API_PORT` | `apps/api/scripts/connected-demo.mjs` | **no** | Port of the synthetic connected demo API (script only). |
 | `FINANCE_LAB_PORT` | `apps/api/scripts/owned-finance-lab.mjs` | yes | Port of the synthetic finance lab (script only). |
 | `MIGRATION_DATABASE_URL` | `apps/api/scripts/check-migrations.mjs`, `apps/api/scripts/prisma.mjs` | yes | Deployment: migrations log in as tayarak_migrator; DATABASE_URL above is then tayarak_app (deploy/db, DATABASE.md). |
+| `RETENTION_RIDER_LOCATION_HOURS`, `RETENTION_CHAT_DAYS`, `RETENTION_SUPPORT_DAYS`, `RETENTION_RECEIPTS_DAYS`, `RETENTION_CHALLENGES_DAYS`, `RETENTION_JOIN_REQUESTS_DAYS` | `apps/api/scripts/retention.mjs` | **no** (`deploy/.env.prod.example`) | Retention periods of the daily purge (docs/production/PRIVACY.md, owner decision D7). No defaults: unset deletes nothing in that category and the run says so. |
+| `RETENTION_ANYTHING_RECEIPTS_DAYS` | `apps/api/scripts/retention.mjs` | **no** (`deploy/.env.prod.example`) | Days after an "order anything" request was delivered or cancelled before its receipt photos lose their picture (1–3650; owner decision D7/D19: 90). The row (who, when, size, SHA-256), the receipt amount, the ledger, history and audit stay; disputed requests keep their photos. Unset: nothing cleared. |
+| `RETENTION_PARCEL_PHOTOS_DAYS` | `apps/api/scripts/retention.mjs` | **no** (`deploy/.env.prod.example`) | Days after a parcel was delivered or cancelled (returned) before its photos lose their picture (1–3650). Never inside the sender's 72-hour report window, never while a support request on the parcel is open. The row, the order and the ledger stay. Unset: nothing cleared. |
 | `TAYARAK_BOOTSTRAP_PASSWORD` | `apps/api/scripts/provision.mjs` | **no** | Given once, by a trusted operator, when creating the first SUPER_ADMIN with `user:create`. Never stored in a file. |
 | `TEST_DATABASE_URL` | `apps/api/scripts/check-migrations.mjs`, `apps/api/scripts/connected-demo.mjs` +5 | yes | The isolated test database used by tests and migration checks. Its name must end in `_test`. |
+
+## Backup container (`deploy/backup/backup.sh`, set in `deploy/compose.prod.yml`)
+
+| Setting | Read in | In `.env.example` | What it does |
+|---|---|---|---|
+| `BACKUP_INTERVAL_HOURS` | `deploy/backup/backup.sh` | **no** | Hours between base backups (default 24). |
+| `BACKUP_KEEP` | `deploy/backup/backup.sh` | **no** | How many base backups to keep (default 7). |
+| `BACKUP_STATUS_DATABASE` | `deploy/backup/backup.sh` | **no** | The database the backup login inserts its results into (`"BackupRun"`, INSERT only; default `tayarak`). The staff page `/backups` reads them (F13.14). |
 
 ## Admin portal (Next.js)
 

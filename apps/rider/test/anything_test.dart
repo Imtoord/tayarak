@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:tayarak_api/chat_screen.dart';
 import 'package:tayarak_api/tayarak_api.dart';
 import 'package:tayarak_api/ui.dart';
 import 'package:tayarak_rider/rider_anything.dart';
@@ -330,4 +331,83 @@ void main() {
       handle.dispose();
     });
   }
+  testWidgets('the Rider holding a request can message the customer', (
+    t,
+  ) async {
+    t.view.physicalSize = const Size(420, 1800);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    final sent = <http.Request>[];
+    final seen = <String>[];
+    var open = false;
+    final api = await rider((r) async {
+      final path = r.url.path;
+      seen.add('${r.method} $path');
+      if (path.endsWith('/anything/orders/any-1/chat')) {
+        if (r.method == 'POST') {
+          return reply({
+            'id': 'm2',
+            'sequence': 8,
+            'createdAt': '2026-12-12T10:01:00.000Z',
+          }, 201);
+        }
+        return reply({
+          'items': [],
+          'kind': 'ANYTHING',
+          'closed': false,
+          'blocked': false,
+          'held': false,
+          'moderated': false,
+          'unreadCount': 0,
+          'peerReadSequence': 0,
+          'nextBefore': null,
+          'staffCanRead': false,
+        });
+      }
+      if (path.endsWith('/chats')) {
+        return reply({'items': [], 'unreadTotal': 0});
+      }
+      if (path.endsWith('/anything/orders/any-1')) {
+        return reply(
+          open
+              ? request('OPEN')
+              : request('ACCEPTED', version: 2, extra: {'canChat': true}),
+        );
+      }
+      return reply({});
+    }, sent);
+    final order = AnythingOrder.fromJson(
+      request('ACCEPTED', version: 2, extra: {'canChat': true}),
+    );
+    await t.pumpWidget(host(RiderAnythingOrderScreen(api: api, order: order)));
+    await t.pumpAndSettle();
+    final tile = find.widgetWithText(LinkTile, 'كلّم العميل');
+    expect(tile, findsOneWidget);
+    expect(t.getSize(tile).height, greaterThanOrEqualTo(48));
+    await t.tap(tile);
+    await t.pumpAndSettle();
+    expect(find.text('العميل • اطلب أي حاجة ABC123'), findsOneWidget);
+    await t.tap(find.text('أنا في الطريق'));
+    await t.pumpAndSettle();
+    final message = sent.where((r) => r.url.path.endsWith('/chat')).single;
+    expect(message.url.path, '/api/anything/orders/any-1/chat');
+    expect(jsonDecode(message.body), {'text': 'أنا في الطريق'});
+    expect(message.headers['Idempotency-Key'], isNotEmpty);
+    Navigator.of(t.element(find.byType(ChatScreen))).pop();
+    await t.pumpAndSettle();
+
+    // Another Rider's view of an open request has no conversation.
+    open = true;
+    await t.pumpWidget(
+      host(
+        RiderAnythingOrderScreen(
+          key: const ValueKey('open'),
+          api: api,
+          order: AnythingOrder.fromJson(request('OPEN')),
+        ),
+      ),
+    );
+    await t.pumpAndSettle();
+    expect(find.text('كلّم العميل'), findsNothing);
+  });
 }

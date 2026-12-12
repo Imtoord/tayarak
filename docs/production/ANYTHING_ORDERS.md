@@ -2,7 +2,7 @@
 
 The customer writes what they need, a Rider buys it with their own cash, photographs the receipt and delivers it. The customer pays the Rider the receipt amount plus the delivery fee, in cash. It is off everywhere until the owner turns it on, region by region (D19).
 
-Code: `apps/api/src/anything/` (API), `packages/tayarak_api/lib/anything*.dart` (client and screens), `apps/admin/src/app/anything*` (portal). Tests: `apps/api/test/anything-orders.test.mjs`, `apps/api/test/anything-tracking-reviews.test.mjs` (following and rating the Rider), the Flutter and portal tests named `anything*`.
+Code: `apps/api/src/anything/` (API), `apps/api/src/chat/anything-chat.ts` (its chat), `packages/tayarak_api/lib/anything*.dart` (client and screens), `apps/admin/src/app/anything*` (portal). Tests: `apps/api/test/anything-orders.test.mjs`, `apps/api/test/anything-tracking-reviews.test.mjs` (following and rating the Rider), `apps/api/test/anything-chat.test.mjs` (its chat), the Flutter and portal tests named `anything*`.
 
 ## Settings (all off by default)
 
@@ -45,6 +45,10 @@ Goods principal, fee and commission stay separate. The Rider's position (`tayara
 - Staff (support or admin of the region): at any step before delivery. After a purchase the Rider's purchase row stays; who carries goods a customer refuses is owner decision D19.
 - Rider: "forbidden request" before buying ends the request (`RESTRICTED`) and is audited.
 
+## Chat with the Rider
+
+From the moment a Rider accepts (or staff assign one), the customer and that Rider can message each other on the request screen ("كلّم المندوب" / "كلّم العميل"), and the conversation is in "محادثاتي" with its unread count. It follows order chat's rules for its customer ↔ Rider conversation: on only with `LIVE_CHAT_ENABLED=true` in a region open for order anything, closed for writing when the request ends, readable for 24 hours more, blocks, reports, staff hold and support messages in the staff inbox (kind "اطلب أي حاجة"), push without text, and `RETENTION_CHAT_DAYS`. Details in [CHAT.md](CHAT.md#order-anything-requests). Chat never changes the request, the spending limit or any amount: those stay the buttons above.
+
 ## Forbidden goods
 
 A word filter (`src/anything/restricted.ts`) refuses medicine and prescriptions (pharmacy stays gated), tobacco, alcohol, weapons and drugs, in Arabic and English, matching whole words after normalising spelling. It cannot catch everything; the customer's confirmation, the Rider's report and staff review are the next lines.
@@ -52,7 +56,7 @@ A word filter (`src/anything/restricted.ts`) refuses medicine and prescriptions 
 ## Database rules
 
 - The quoted facts (fee, commission, tariff, destination, list, shop) never change; status moves only along the table above; the limit only rises; a recorded receipt never changes and never exceeds the limit; a chosen photo belongs to the request.
-- History (`AnythingOrderEvent`) and photos (`AnythingReceiptImage`) are append-only.
+- History (`AnythingOrderEvent`) and photos (`AnythingReceiptImage`) are append-only. The one exception: the retention job clears a receipt photo's picture `RETENTION_ANYTHING_RECEIPTS_DAYS` after the request was delivered or cancelled (D19: 90 days; disputed requests keep it). The photo's row, the receipt amount, the ledger (whose evidence reference names the photo id) and the history stay. The request then carries `receiptImageDeletedAt`, `GET …/receipt-image` answers 410, and the customer app and portal say the photo was deleted after its keeping period.
 - Ledger rows naming a request name no order or shop; one live row per kind per request; the Rider must be the request's Rider.
 
 ## Following the Rider and rating the Rider
@@ -68,7 +72,7 @@ A word filter (`src/anything/restricted.ts`) refuses medicine and prescriptions 
 
 ## Owner decision D19 (open)
 
-Before turning it on: the spending limit per request, whether a shop pin is required (or the fixed unpinned distance), who carries goods a customer refuses after purchase, how long receipt photos are kept, and the final list of forbidden goods.
+Before turning it on: the spending limit per request, whether a shop pin is required (or the fixed unpinned distance), who carries goods a customer refuses after purchase, and the final list of forbidden goods. Decided on 12 December 2026: receipt photos are kept 90 days after the request finished (`RETENTION_ANYTHING_RECEIPTS_DAYS=90`).
 
 ## Not verified
 

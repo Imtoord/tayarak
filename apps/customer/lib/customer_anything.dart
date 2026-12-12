@@ -2,6 +2,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:tayarak_api/chat_screen.dart';
 import 'package:tayarak_api/l10n.dart';
 import 'package:tayarak_api/reviews_screen.dart';
 import 'package:tayarak_api/support_screen.dart';
@@ -1151,7 +1152,17 @@ class _AnythingOrderScreenState extends State<AnythingOrderScreen>
             egp(o.toPayPiasters ?? o.maxToPayPiasters),
             strong: true,
           ),
-          if (o.hasReceiptImage)
+          if (o.hasReceiptImage && o.receiptImageDeletedAt != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Text(
+                tr(
+                  'صورة الفاتورة اتمسحت بعد انتهاء مدة حفظها. المبلغ متسجل زي ما هو.',
+                ),
+                style: const TextStyle(color: tayarakMuted),
+              ),
+            )
+          else if (o.hasReceiptImage)
             Padding(
               padding: const EdgeInsets.only(top: 8),
               child: OutlinedButton.icon(
@@ -1268,6 +1279,14 @@ class _AnythingOrderScreenState extends State<AnythingOrderScreen>
                           ),
                         ],
                       ),
+                    ),
+                  // Messages with the Rider, from acceptance until a day after the end.
+                  if (o.canChat)
+                    AnythingChatTile(
+                      key: ValueKey('anything-chat-${o.id}'),
+                      api: widget.api,
+                      orderId: o.id,
+                      code: o.code,
                     ),
                   money(o),
                   _section(tr('الطلب')),

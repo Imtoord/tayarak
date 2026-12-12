@@ -7,7 +7,7 @@ import 'package:http/http.dart' as http;
 
 import 'basemap.dart' show configuredApiBase;
 import 'l10n.dart';
-import 'ui.dart' show serverMoment, Tone;
+import 'ui.dart' show cairoClock, serverMoment, Tone;
 
 part 'accounts.dart';
 part 'customer_quote.dart';
@@ -1280,8 +1280,13 @@ class TayarakApi {
   );
   Future<RiderSelf> riderSelf() async =>
       RiderSelf.fromJson(jsonObject(await _request('GET', 'rider/self')));
+
+  /// An order conversation, or the customer ↔ Rider conversation of an
+  /// order-anything request ([anythingChatChannel]).
   String _chatPath(String order, String channel) =>
-      'orders/${Uri.encodeComponent(order)}/chat/${Uri.encodeComponent(channel)}';
+      channel == anythingChatChannel
+      ? 'anything/orders/${Uri.encodeComponent(order)}/chat'
+      : 'orders/${Uri.encodeComponent(order)}/chat/${Uri.encodeComponent(channel)}';
   void _receiptRole() {
     if (!authenticated) {
       _clear();
