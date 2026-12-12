@@ -18,7 +18,7 @@ const root = fileURLToPath(new URL('../../..', import.meta.url));
 const api = fileURLToPath(new URL('..', import.meta.url));
 const psql = process.env.PSQL ?? 'psql';
 
-const DELETABLE = ['AttemptCounter', 'AuthSession', 'BranchHours', 'ClientErrorReport', 'BranchMembership', 'CartItem', 'CustomerAddress', 'DeliveryQuote', 'DeviceToken', 'Favorite', 'IdentityChallenge', 'MfaRecoveryCode', 'RegionMembership', 'RideQuote', 'UserMfa'];
+const DELETABLE = ['AttemptCounter', 'AuthSession', 'BranchHours', 'ClientErrorReport', 'BranchMembership', 'CartItem', 'CustomerAddress', 'DeliveryQuote', 'DeviceToken', 'Favorite', 'IdentityChallenge', 'MfaRecoveryCode', 'ProductOption', 'ProductOptionGroup', 'RegionMembership', 'RideQuote', 'UserMfa'];
 const APPEND_ONLY = ['AnythingOrderEvent', 'AnythingReceiptImage', 'AuditLog', 'CashLedgerAcknowledgement', 'CashLedgerEntry', 'DispatchEvent', 'LiveReturnEvent', 'MutationReceipt', 'ParcelPhoto', 'RegionBoundaryVersion', 'SubstitutionEvent', 'PromotionEvent', 'ReferralAlert', 'ReferralEvent', 'ReviewModerationEvent', 'ReviewReport', 'RideEvent'];
 const RETIRED = ['DeliveryStop', 'DeliveryTrip', 'MerchantPayment', 'RefundRecord', 'ReturnCase', 'RiderLedgerEntry', 'RiderSettlement'];
 

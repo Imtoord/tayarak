@@ -4,13 +4,21 @@ import { PrismaService } from '../database/prisma.service';
 import { AuthRequest, Principal } from '../identity/identity';
 import { Mutations } from '../management/mutations';
 import { integer, object, text } from '../validation';
-import { customer, shownImage } from './access';
+import { customer, optionGroupsSelect, shownImage } from './access';
 import { cartInclude, cartView, checkedMoney } from './cart';
+import { optionKey, priceChoice } from './options';
 import { productPicture } from '../media/links';
 
-export type Reason = 'GONE' | 'UNAVAILABLE' | 'OUT_OF_STOCK' | 'BRANCH_CLOSED' | 'OTHER_REGION' | 'PRICE_CHANGED';
-const include = { vendorOrders: { include: { items: { orderBy: { id: 'asc' as const }, include: { product: { include: { images: shownImage, branch: { include: { vendor: true, region: true } } } } } } } } } satisfies Prisma.OrderInclude;
-type Product = Prisma.ProductGetPayload<{ include: { images: typeof shownImage; branch: { include: { vendor: true; region: true } } } }> | null;
+/** OPTIONS_CHANGED: a chosen size or add-on is gone, unavailable or no longer fits the product's groups. */
+export type Reason = 'GONE' | 'UNAVAILABLE' | 'OUT_OF_STOCK' | 'BRANCH_CLOSED' | 'OTHER_REGION' | 'OPTIONS_CHANGED' | 'PRICE_CHANGED';
+const include = { vendorOrders: { include: { items: { orderBy: { id: 'asc' as const }, include: { product: { include: { images: shownImage, optionGroups: optionGroupsSelect, branch: { include: { vendor: true, region: true } } } } } } } } } satisfies Prisma.OrderInclude;
+type Product = Prisma.ProductGetPayload<{ include: { images: typeof shownImage; optionGroups: typeof optionGroupsSelect; branch: { include: { vendor: true; region: true } } } }> | null;
+/** The option ids an order line chose, from its snapshot (sorted, like a cart line). */
+export function snapshotOptionIds(snapshot: Prisma.JsonValue): string[] {
+  if (!Array.isArray(snapshot)) return [];
+  return snapshot.flatMap(o => o && typeof o === 'object' && !Array.isArray(o) && typeof o.optionId === 'string' ? [o.optionId] : []).sort();
+}
+const optionNames = (snapshot: Prisma.JsonValue) => Array.isArray(snapshot) ? snapshot.flatMap(o => o && typeof o === 'object' && !Array.isArray(o) && typeof o.name === 'string' ? [o.name] : []) : [];
 const most = 50;
 
 /** Why a product cannot be bought now in this region, or null. Prices never decide it. */
@@ -33,19 +41,23 @@ export class Reorder {
     const cart = await db.cart.findUnique({ where: { customerId: user.id }, include: { items: true } });
     // A cart that already holds items keeps its region; an empty or missing one can follow the old order.
     const regionId = cart?.items.length ? cart.regionId : order.regionId;
-    const merged = new Map<string, { productId: string | null; name: string; qty: number; price: number; product: Product }>();
+    // One line per product and choice of sizes and add-ons, as in the cart.
+    const merged = new Map<string, { productId: string | null; optionIds: string[]; optionNames: string[]; name: string; qty: number; price: number; product: Product }>();
     for (const part of order.vendorOrders) for (const item of part.items) {
-      const key = item.productId ?? `gone:${item.id}`, row = merged.get(key);
+      const optionIds = snapshotOptionIds(item.optionsSnapshot), key = item.productId ? `${item.productId}|${optionKey(optionIds)}` : `gone:${item.id}`, row = merged.get(key);
       if (row) row.qty += item.qty;
-      else merged.set(key, { productId: item.productId, name: item.productNameSnapshot, qty: item.qty, price: item.unitPricePiasters, product: item.product as Product });
+      else merged.set(key, { productId: item.productId, optionIds, optionNames: optionNames(item.optionsSnapshot), name: item.productNameSnapshot, qty: item.qty, price: item.unitPricePiasters, product: item.product as Product });
     }
     const lines = [...merged.values()].map(row => {
-      const reason = blocked(row.product, regionId), inCart = cart?.items.find(i => i.productId === row.productId)?.qty ?? 0;
+      const inCart = cart?.items.filter(i => i.productId === row.productId).reduce((sum, i) => sum + i.qty, 0) ?? 0;
+      const choice = row.product ? priceChoice(row.product, row.optionIds) : null;
+      const reason = blocked(row.product, regionId) ?? (choice && !choice.ok ? 'OPTIONS_CHANGED' : null);
       const room = row.product ? Math.max(0, row.product.stockQuantity - inCart) : 0;
       const addableQty = reason ? 0 : Math.min(row.qty, room);
       const shown = row.product && row.product.isApproved && row.product.branch.vendor.category !== 'PHARMACY' ? row.product : null;
-      const status: Reason | null = reason ?? (addableQty < 1 ? 'OUT_OF_STOCK' : row.product!.pricePiasters !== row.price ? 'PRICE_CHANGED' : null);
-      return { productId: row.productId, name: shown?.name ?? row.name, ...productPicture(shown?.images[0]), oldQty: row.qty, oldUnitPricePiasters: row.price, currentUnitPricePiasters: shown?.pricePiasters ?? null,
+      const current = shown && choice?.ok ? choice.unitPricePiasters : null;
+      const status: Reason | null = reason ?? (addableQty < 1 ? 'OUT_OF_STOCK' : current !== row.price ? 'PRICE_CHANGED' : null);
+      return { productId: row.productId, optionIds: row.optionIds, optionNames: row.optionNames, name: shown?.name ?? row.name, ...productPicture(shown?.images[0]), oldQty: row.qty, oldUnitPricePiasters: row.price, currentUnitPricePiasters: current,
         orderable: !reason && addableQty > 0, reason: status, addableQty, qtyLimitedByStock: !reason && addableQty < row.qty };
     });
     return { order, cart, regionId, lines };
@@ -74,16 +86,19 @@ export class Reorder {
         if (!await tx.region.findFirst({ where: { id: order.regionId, isActive: true }, select: { id: true } })) throw new ConflictException('Region unavailable');
         cart = await tx.cart.create({ data: { customerId: user.id, regionId: order.regionId } });
       } else if (cart.regionId !== first.regionId) cart = await tx.cart.update({ where: { id: cart.id }, data: { regionId: first.regionId } });
-      const added: { productId: string; qty: number; unitPricePiasters: number }[] = [];
+      const added: { productId: string; optionIds: string[]; qty: number; unitPricePiasters: number }[] = [];
       for (const line of todo) {
-        const product = await tx.product.findUnique({ where: { id: line.productId! }, include: { images: shownImage, branch: { include: { vendor: true, region: true } } } });
-        const mine = await tx.cartItem.findUnique({ where: { cartId_productId: { cartId: cart.id, productId: line.productId! } } });
-        const reason = blocked(product, cart.regionId);
-        const room = product ? product.stockQuantity - (mine?.qty ?? 0) : 0, qty = Math.min(line.oldQty, room);
-        if (reason || qty < 1) { skipped.push({ productId: line.productId, reason: reason ?? 'OUT_OF_STOCK' }); continue; }
-        checkedMoney(product!.pricePiasters * (qty + (mine?.qty ?? 0)));
-        await tx.cartItem.upsert({ where: { cartId_productId: { cartId: cart.id, productId: line.productId! } }, create: { cartId: cart.id, productId: line.productId!, qty, observedUnitPricePiasters: product!.pricePiasters }, update: { qty: qty + (mine?.qty ?? 0), observedUnitPricePiasters: product!.pricePiasters } });
-        added.push({ productId: line.productId!, qty, unitPricePiasters: product!.pricePiasters });
+        const product = await tx.product.findUnique({ where: { id: line.productId! }, include: { images: shownImage, optionGroups: optionGroupsSelect, branch: { include: { vendor: true, region: true } } } });
+        const lineKey = optionKey(line.optionIds), where = { cartId_productId_optionKey: { cartId: cart.id, productId: line.productId!, optionKey: lineKey } };
+        const mine = await tx.cartItem.findUnique({ where }), held = (await tx.cartItem.findMany({ where: { cartId: cart.id, productId: line.productId! }, select: { qty: true } })).reduce((sum, i) => sum + i.qty, 0);
+        const choice = product ? priceChoice(product, line.optionIds) : null;
+        const reason = blocked(product, cart.regionId) ?? (choice && !choice.ok ? 'OPTIONS_CHANGED' : null);
+        const room = product ? product.stockQuantity - held : 0, qty = Math.min(line.oldQty, room);
+        if (reason || qty < 1 || !choice?.ok) { skipped.push({ productId: line.productId, reason: reason ?? 'OUT_OF_STOCK' }); continue; }
+        const unit = choice.unitPricePiasters;
+        checkedMoney(unit * (qty + (mine?.qty ?? 0)));
+        await tx.cartItem.upsert({ where, create: { cartId: cart.id, productId: line.productId!, optionIds: line.optionIds, optionKey: lineKey, qty, observedUnitPricePiasters: unit }, update: { qty: qty + (mine?.qty ?? 0), observedUnitPricePiasters: unit } });
+        added.push({ productId: line.productId!, optionIds: line.optionIds, qty, unitPricePiasters: unit });
       }
       const bumped = await tx.cart.updateMany({ where: { id: cart.id, customerId: user.id, version: cart.version }, data: { version: { increment: 1 } } });
       if (bumped.count !== 1) throw new ConflictException('Cart changed; reload it');

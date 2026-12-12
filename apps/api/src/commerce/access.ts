@@ -27,7 +27,10 @@ export async function managedBranch(db: Prisma.TransactionClient, user: Principa
 }
 
 export const activeBranch = { isActive: true, vendor: { isActive: true, category: { not: 'PHARMACY' as const } }, region: { isActive: true } } satisfies Prisma.VendorBranchWhereInput;
-export const productSelect = { id: true, branchId: true, name: true, section: true, description: true, pricePiasters: true, stockQuantity: true, isAvailable: true, isApproved: true, version: true, weightGrams: true, volumeCm3: true, cargoClass: true,
+/** A product's sizes and add-ons in their shop order (docs/production/VARIANTS.md). */
+export const optionGroupsSelect = { orderBy: { position: 'asc' as const }, select: { id: true, kind: true, name: true, minChoices: true, maxChoices: true, position: true,
+  options: { orderBy: { position: 'asc' as const }, select: { id: true, name: true, pricePiasters: true, isAvailable: true, position: true } } } } satisfies Prisma.Product$optionGroupsArgs;
+export const productSelect = { id: true, branchId: true, name: true, section: true, description: true, pricePiasters: true, stockQuantity: true, isAvailable: true, isApproved: true, version: true, weightGrams: true, volumeCm3: true, cargoClass: true, optionGroups: optionGroupsSelect,
   images: { where: { status: { not: 'REMOVED' as const } }, select: { id: true, status: true, reviewNote: true, storedAt: true }, orderBy: { uploadedAt: 'desc' as const } } } satisfies Prisma.ProductSelect;
 /** The one picture that customers see, if there is one. */
 export const shownImage = { where: { status: 'APPROVED' as const }, select: { id: true, storedAt: true }, take: 1 } satisfies Prisma.Product$imagesArgs;
