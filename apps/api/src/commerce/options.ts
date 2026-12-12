@@ -95,8 +95,9 @@ export function groupsInput(value: unknown): GroupInput[] {
   if (new Set(groups.map(g => norm(g.name))).size !== groups.length) throw new BadRequestException('Two groups have the same name');
   return groups;
 }
-/** What customers read: names and kinds. A merchant change of these goes back to review, like the product name. */
-const wording = (groups: { kind: string; name: string; options: { name: string }[] }[]) => JSON.stringify(groups.map(g => [g.kind, g.name, g.options.map(o => o.name).sort()]).sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b))));
+/** What customers read: group kinds and names, and option names. New wording from a merchant goes back to review, like
+ * a product name; removing, reordering, repricing or switching options off does not. */
+const wording = (groups: { kind: string; name: string; options: { name: string }[] }[]) => new Set(groups.flatMap(g => [`${g.kind}|${g.name}`, ...g.options.map(o => `${g.name}|${o.name}`)]));
 
 @Injectable()
 export class ProductOptions {
@@ -127,7 +128,7 @@ export class ProductOptions {
         if (g.id && !groupIds.has(g.id)) throw new BadRequestException('A group id does not belong to this product');
         for (const o of g.options) if (o.id && (!g.id || optionGroupOf.get(o.id) !== g.id)) throw new BadRequestException('An option id does not belong to this group');
       }
-      const reworded = wording(current.optionGroups) !== wording(groups);
+      const before = wording(current.optionGroups), reworded = [...wording(groups)].some(words => !before.has(words));
       const bumped = await tx.product.updateMany({ where: { id, version: expectedVersion }, data: { version: { increment: 1 }, ...(reworded && user.role === UserRole.MERCHANT ? { isApproved: false } : {}) } });
       if (bumped.count !== 1) throw new ConflictException('Product changed; reload before editing');
       const keptGroups = groups.flatMap(g => g.id ? [g.id] : []);
