@@ -10,6 +10,8 @@ import { Badge, Empty, PageHead } from '../../ui';
 import { ledgerCsv, ledgerKinds, type Ledger } from '../../live-ledger.mjs';
 import { parseRiderStatement, riderStatementCsv, riderStatementHtml, statementLines } from '../../rider-statement.mjs';
 import { saveFile } from '../../sales-view';
+import MoneyGapsPanel from '../../money-gaps-panel';
+import { poundsToPiasters } from '../../money-gaps.mjs';
 
 /**
  * Real cash-on-delivery commission (roadmap F3h, F3i). Every row is in the append-only cash ledger. A payment one staff
@@ -20,8 +22,10 @@ type Reversal = { id: string; reason: string; requestedById: string; createdAt: 
 type Queue = { reversals: Reversal[]; unconfirmedCommissionPayments: Payment[] };
 type Row = { id: string; kind: string; amountPiasters: number; orderId: string | null; reversalOfId: string | null; evidenceReference: string | null; recordedAt: string; acknowledgement: { answer: string } | null };
 type Statement = { riderId: string; period?: 'WEEK' | 'MONTH'; periodStart: string; periodEnd: string; rows: Row[]; totals?: Record<string, number>; week?: Record<string, number>; position: Record<string, number> };
-const kinds: Record<string, string> = { MERCHANT_GOODS_PAYMENT: msg('دفع للمحل'), MERCHANT_GOODS_REFUND: msg('المحل رجّع فلوس'), CUSTOMER_GOODS_COLLECTION: msg('تحصيل بضاعة من العميل'), CUSTOMER_FEE_COLLECTION: msg('تحصيل رسوم توصيل'), RIDER_COMMISSION_ACCRUAL: msg('عمولة مستحقة'), RIDER_COMMISSION_PAYMENT: msg('دفع عمولة'), REVERSAL: msg('إلغاء قيد'), ANYTHING_GOODS_PURCHASE: msg('شراء «اطلب أي حاجة»'), ANYTHING_GOODS_COLLECTION: msg('تحصيل فاتورة «اطلب أي حاجة»') };
-const positions: [string, string][] = [['net_cash_piasters', msg('صافي الكاش مع المندوب')], ['commission_outstanding_piasters', msg('عمولة لسه مستحقة')], ['goods_paid_to_shops_piasters', msg('دفعه للمحلات')], ['goods_collected_piasters', msg('حصّله بضاعة')], ['fees_collected_piasters', msg('حصّله رسوم توصيل')]];
+const kinds: Record<string, string> = { MERCHANT_GOODS_PAYMENT: msg('دفع للمحل'), MERCHANT_GOODS_REFUND: msg('المحل رجّع فلوس'), CUSTOMER_GOODS_COLLECTION: msg('تحصيل بضاعة من العميل'), CUSTOMER_FEE_COLLECTION: msg('تحصيل رسوم توصيل'), RIDER_COMMISSION_ACCRUAL: msg('عمولة مستحقة'), RIDER_COMMISSION_PAYMENT: msg('دفع عمولة'), REVERSAL: msg('إلغاء قيد'), ANYTHING_GOODS_PURCHASE: msg('شراء «اطلب أي حاجة»'), ANYTHING_GOODS_COLLECTION: msg('تحصيل فاتورة «اطلب أي حاجة»'),
+  RIDER_FAULT_CHARGE: msg('غرامة خطأ المندوب (رسوم توصيل)'), RIDER_CHARGE_PAYMENT: msg('دفع غرامة'), ANYTHING_REFUSAL_REIMBURSEMENT: msg('المنصة رجّعت فلوس مشتريات مرفوضة') };
+const positions: [string, string][] = [['net_cash_piasters', msg('صافي الكاش مع المندوب')], ['commission_outstanding_piasters', msg('عمولة لسه مستحقة')], ['goods_paid_to_shops_piasters', msg('دفعه للمحلات')], ['goods_collected_piasters', msg('حصّله بضاعة')], ['fees_collected_piasters', msg('حصّله رسوم توصيل')],
+  ['charges_outstanding_piasters', msg('غرامات لسه على المندوب')], ['refusals_reimbursed_piasters', msg('المنصة رجّعتله مشتريات مرفوضة')]];
 
 type Report = { from: string; to: string; totals: Record<string, number>; days: { day: string; kind: string; piasters: number; rows: number }[] };
 const today = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Africa/Cairo' });
@@ -55,6 +59,7 @@ function LiveFinance({ session, expired, regionId }: { session: WebSession; expi
   const [queue, setQueue] = useState<Queue | null>(null), [off, setOff] = useState(false);
   const [rider, setRider] = useState(''), [weekOf, setWeekOf] = useState(''), [monthOf, setMonthOf] = useState(''), [statement, setStatement] = useState<Statement | null>(null);
   const [amount, setAmount] = useState(''), [evidence, setEvidence] = useState('');
+  const [charge, setCharge] = useState(''), [chargeEvidence, setChargeEvidence] = useState('');
   const load = useCallback(async () => {
     try { setQueue(await session.request<Queue>(`live/regions/${encodeURIComponent(regionId)}/finance-queue`)); }
     catch (e) { if (e instanceof ApiError && e.status === 503) { setOff(true); return; } throw e; }
@@ -80,13 +85,14 @@ function LiveFinance({ session, expired, regionId }: { session: WebSession; expi
         <button disabled={busy} onClick={() => void post(`reversal-requests/${r.id}/decision`, { approve: false })}>{t('رفض')}</button></div>
         <p className="hint">{t('شخص تاني غير اللي طلب هو اللي يقرر.')}</p></article>)}
     </section>
+    <MoneyGapsPanel session={session} run={run} busy={busy} regionId={regionId} />
     <PeriodReport session={session} run={run} busy={busy} regionId={regionId} />
     <section className="stops-card"><h2>{t('كشف حساب مندوب')}</h2>
       <div className="portal-controls"><label>{t('رقم المندوب')}<input value={rider} onChange={e => setRider(e.target.value)} dir="ltr" /></label><label>{t('أسبوع يوم')}<input type="date" value={weekOf} onChange={e => { setWeekOf(e.target.value); setMonthOf(''); }} /></label><label>{t('أو شهر')}<input type="month" value={monthOf} onChange={e => { setMonthOf(e.target.value); setWeekOf(''); }} /></label>
         <button disabled={busy || !rider.trim()} onClick={() => void run(openStatement)}>{t('اعرض الكشف')}</button></div>
       {statement && <>
         <p>{t('{period}: من {from} لـ {to} (توقيت القاهرة)', { period: statement.period === 'MONTH' ? msg('كشف الشهر') : msg('كشف الأسبوع'), from: cairo(statement.periodStart), to: cairo(statement.periodEnd) })}</p>
-        {file && <><dl className="finance-balances">{statementLines(file).slice(0, 8).map(([label, value]) => <div key={label}><dt>{t(label)}</dt><dd><bdi>{t(value)}</bdi></dd></div>)}</dl>
+        {file && <><dl className="finance-balances">{[...statementLines(file).slice(0, 8), ...statementLines(file).slice(10, 13)].map(([label, value]) => <div key={label}><dt>{t(label)}</dt><dd><bdi>{t(value)}</bdi></dd></div>)}</dl>
           <div className="portal-controls">
             <button onClick={() => saveFile(riderStatementCsv(file), `tayarak-rider-statement-${file.periodStart.slice(0, 10)}.csv`, 'text/csv;charset=utf-8')}>{t('نزّل الكشف (CSV)')}</button>
             <button onClick={() => saveFile(riderStatementHtml(file), `tayarak-rider-statement-${file.periodStart.slice(0, 10)}.html`, 'text/html;charset=utf-8')}>{t('نزّل نسخة للطباعة')}</button></div>
@@ -97,6 +103,10 @@ function LiveFinance({ session, expired, regionId }: { session: WebSession; expi
         <h3>{t('سجّل دفعة عمولة من المندوب')}</h3>
         <div className="portal-controls"><label>{t('المبلغ بالجنيه')}<input inputMode="decimal" value={amount} onChange={e => setAmount(e.target.value)} dir="ltr" /></label><label>{t('رقم الإيصال أو المرجع')}<input value={evidence} onChange={e => setEvidence(e.target.value)} /></label>
           <button className="primary" disabled={busy || !(Number(amount) > 0) || !evidence.trim()} onClick={() => void post(`riders/${encodeURIComponent(statement.riderId)}/commission-payments`, { amountPiasters: Math.round(Number(amount) * 100), evidenceReference: evidence.trim() })}>{t('سجّل الدفعة')}</button></div>
+        {(statement.position.charges_outstanding_piasters ?? 0) > 0 && <><h3>{t('سجّل دفعة غرامة من المندوب')}</h3>
+          <p className="hint">{t('منفصلة عن العمولة. موظف تاني يأكدها.')}</p>
+          <div className="portal-controls"><label>{t('المبلغ بالجنيه')}<input inputMode="decimal" value={charge} onChange={e => setCharge(e.target.value)} dir="ltr" /></label><label>{t('رقم الإيصال أو المرجع')}<input value={chargeEvidence} onChange={e => setChargeEvidence(e.target.value)} /></label>
+            <button className="primary" disabled={busy || poundsToPiasters(charge) === null || !chargeEvidence.trim()} onClick={() => void post(`riders/${encodeURIComponent(statement.riderId)}/charge-payments`, { amountPiasters: poundsToPiasters(charge), evidenceReference: chargeEvidence.trim() })}>{t('سجّل دفعة الغرامة')}</button></div></>}
       </>}
     </section>
   </>;

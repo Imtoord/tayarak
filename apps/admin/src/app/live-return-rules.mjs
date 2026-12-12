@@ -2,11 +2,20 @@
 
 /** @typedef {{ orderItemId: string, qty: number, name: string, unitPricePiasters: number }} LiveReturnLine */
 /** @typedef {{ version: number, kind: string, state: string, note: string | null, actorRole: string, occurredAt: string }} LiveReturnEvent */
-/** @typedef {{ id: string, orderId: string, vendorOrderId: string, shop: string, reason: string, note: string | null, goodsPiasters: number, state: string, version: number, lines: LiveReturnLine[], events: LiveReturnEvent[], refundDecision: string }} LiveReturn */
+/** @typedef {{ id: string, orderId: string, vendorOrderId: string, shop: string, reason: string, note: string | null, goodsPiasters: number, state: string, version: number, lines: LiveReturnLine[], events: LiveReturnEvent[], refundPolicy: string, refundState: string, refund: LiveReturnRefund | null, riderFault: { id: string, feePiasters: number, state: string } | null }} LiveReturn */
+/** @typedef {{ entryId: string, amountPiasters: number, evidenceReference: string | null, recordedAt: string, answer: string | null, answeredBy: string | null, answeredAt: string | null }} LiveReturnRefund */
 
 const states = { REQUESTED: 'مستني قرار خدمة العملاء', APPROVED: 'اتوافق عليه • مستني المحل يستلم', REFUSED: 'اترفض', RECEIVED: 'المحل استلم البضاعة' };
 const reasons = { DAMAGED: 'تالف', WRONG_ITEM: 'منتج غلط', EXPIRED: 'منتهي الصلاحية', NOT_AS_DESCRIBED: 'مش زي الوصف', OTHER: 'سبب تاني' };
 
+// Owner decision D4: the shop refunds the goods principal once it has the goods back; the customer confirms.
+const refundStates = { AFTER_GOODS_BACK: 'الفلوس بترجع بعد ما المحل يستلم البضاعة', SHOP_TO_REFUND: 'المحل لازم يرجّع فلوس البضاعة للعميل', AWAITING_CUSTOMER: 'المحل سجّل إنه رجّع الفلوس • مستني العميل يأكد', CONFIRMED: 'العميل أكد إن فلوسه رجعت', DISPUTED: 'العميل بيقول الفلوس مرجعتش • للدعم', NONE: 'مفيش فلوس بترجع' };
+const faultStates = { REQUESTED: 'خطأ المندوب • مستني قرار المالية', APPROVED: 'خطأ المندوب اتأكد • رسوم التوصيل بترجع للعميل', REFUSED: 'المالية رفضت إن المندوب غلطان' };
+
+/** @param {string} state */
+export const liveReturnRefundState = state => refundStates[/** @type {keyof typeof refundStates} */ (state)] ?? state;
+/** @param {string} state */
+export const riderFaultState = state => faultStates[/** @type {keyof typeof faultStates} */ (state)] ?? state;
 /** @param {string} state */
 export const liveReturnState = state => states[/** @type {keyof typeof states} */ (state)] ?? state;
 /** @param {string} reason */

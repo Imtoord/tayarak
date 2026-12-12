@@ -23,7 +23,7 @@ export const eventLabels = {
   QUOTED: 'العميل طلب سعر', CONFIRMED: 'العميل أكّد الطلب', ACCEPTED: 'مندوب قبل', ASSIGNED: 'الإدارة عيّنت مندوب', RELEASED: 'المندوب ساب الطلب',
   BUDGET_REQUESTED: 'المندوب طلب يزوّد حد المشتريات', BUDGET_APPROVED: 'العميل وافق على الزيادة', BUDGET_REFUSED: 'العميل رفض الزيادة',
   RECEIPT_PHOTO: 'المندوب صوّر الفاتورة', PURCHASED: 'المندوب سجّل الشراء', DELIVERED: 'المندوب سلّم وحصّل', CANCELLED: 'اتلغى',
-  CANCELLATION_AFTER_PURCHASE_REQUESTED: 'العميل طلب إلغاء بعد الشراء (اتحوّل للدعم)', REPORTED_RESTRICTED: 'المندوب بلّغ عن حاجة ممنوعة',
+  CANCELLATION_AFTER_PURCHASE_REQUESTED: 'العميل طلب إلغاء بعد الشراء (اتحوّل للدعم)', REFUSAL_CONFIRMED: 'الدعم أكد إن العميل رفض المشتريات (D19)', REPORTED_RESTRICTED: 'المندوب بلّغ عن حاجة ممنوعة',
   RECEIPT_CONFIRMED: 'العميل أكّد الاستلام', RECEIPT_DISPUTED: 'العميل اعترض على الاستلام',
 };
 export const anythingFilters = [
@@ -44,6 +44,8 @@ export function parseAnything(row) {
     receiptImageDeletedAt: words(row.receiptImageDeletedAt),
     customerName: words(row.customerName), rider: row.rider && typeof row.rider === 'object' ? { id: words(row.rider.id), name: words(row.rider.name) ?? 'مندوب' } : null,
     createdAt: words(row.createdAt), cancelReason: words(row.cancelReason), cancelledBy: words(row.cancelledBy), receiptAnswer: words(row.receiptAnswer),
+    // D19: support confirmed the customer refused the bought goods; finance then pays the Rider back.
+    refusedAt: words(row.refusedAt), canConfirmRefusal: row.canConfirmRefusal === true,
     events: Array.isArray(row.events) ? row.events.map(e => ({ kind: String(e?.kind ?? ''), actorRole: String(e?.actorRole ?? ''), createdAt: String(e?.createdAt ?? '') })) : [],
   };
 }
@@ -67,6 +69,6 @@ export function toPay(row) {
 export const canAssign = (row, role) => row.status === 'OPEN' && ['ADMIN', 'SUPER_ADMIN'].includes(role);
 export const canCancel = row => ['QUOTED', 'OPEN', 'ACCEPTED', 'PURCHASED'].includes(row.status);
 /** Stopping after the purchase leaves the Rider's cash out: the page says so before it is confirmed. */
-export const cancelWarning = row => (row.status === 'PURCHASED' ? 'المندوب اشترى الحاجات بفلوسه. الإلغاء دلوقتي بيسيب شرائه في دفتره لحد ما خدمة العملاء تسوّيه (قرار المالك D19).' : '');
+export const cancelWarning = row => (row.status === 'PURCHASED' ? 'المندوب اشترى الحاجات بفلوسه. لو العميل رفض الحاجات استخدم «العميل رفض المشتريات» بدل الإلغاء: المنصة بترجّع للمندوب فلوسه وحساب العميل بيتوقف (قرار المالك D19).' : '');
 /** Riders who could take it: active, online, same vehicle. */
 export const eligibleRiders = (riders, row) => riders.filter(r => r.status === 'ACTIVE' && r.online && r.vehicleType === row.vehicleType);

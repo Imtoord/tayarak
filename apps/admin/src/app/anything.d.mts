@@ -6,6 +6,7 @@ export type AnythingRow = {
   destination: string; vehicleType: string; routeMeters: number; feePiasters: number; commissionPiasters: number | null; maxGoodsPiasters: number;
   requestedGoodsPiasters: number | null; receiptPiasters: number | null; hasReceiptImage: boolean; receiptImageDeletedAt: string | null; customerName: string | null;
   rider: { id: string | null; name: string } | null; createdAt: string | null; cancelReason: string | null; cancelledBy: string | null; receiptAnswer: string | null;
+  refusedAt: string | null; canConfirmRefusal: boolean;
   events: AnythingEvent[];
 };
 export const anythingStates: Record<string, { label: string; tone: Tone }>;

@@ -15,6 +15,12 @@ export const ledgerKinds = {
   REVERSAL: 'إلغاء قيد',
   ANYTHING_GOODS_PURCHASE: 'المندوب اشترى طلب «اطلب أي حاجة» بفلوسه',
   ANYTHING_GOODS_COLLECTION: 'تحصيل فاتورة «اطلب أي حاجة» من العميل',
+  // Owner decisions D4 and D19 (LEDGER.md): refunds to customers and the platform's payouts, each its own line.
+  SHOP_CUSTOMER_REFUND: 'المحل رجّع فلوس بضاعة مرتجعة للعميل',
+  RIDER_FAULT_CHARGE: 'غرامة على المندوب (رسوم توصيل بسبب خطأه)',
+  CUSTOMER_FEE_REFUND: 'المنصة رجّعت رسوم التوصيل للعميل',
+  RIDER_CHARGE_PAYMENT: 'دفع غرامة من المندوب',
+  ANYTHING_REFUSAL_REIMBURSEMENT: 'المنصة رجّعت للمندوب فلوس مشتريات رفضها العميل',
 };
 
 /** @param {{ from: string, to: string, rows: any[] }} ledger */
