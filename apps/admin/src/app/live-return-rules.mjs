@@ -20,3 +20,24 @@ export const riderFaultState = state => faultStates[/** @type {keyof typeof faul
 export const liveReturnState = state => states[/** @type {keyof typeof states} */ (state)] ?? state;
 /** @param {string} reason */
 export const liveReturnReason = reason => reasons[/** @type {keyof typeof reasons} */ (reason)] ?? reason;
+
+/**
+ * 1.0.0 QA B12: the in-page forms that replaced the browser's prompt() for return decisions and refunds. Each has a
+ * visible label, a limit the API accepts and a check before sending; an optional field may stay empty.
+ */
+const forms = {
+  approve: { label: 'ليه الموافقة؟ (هتتسجل في سجل المرتجع)', submit: 'تأكيد الموافقة', required: true, maxLength: 500 },
+  refuse: { label: 'ليه الرفض؟ (العميل هيشوف إن الطلب اترفض)', submit: 'تأكيد الرفض', required: true, maxLength: 500 },
+  refund: { label: 'رقم إيصال أو مرجع (اختياري)', submit: 'تسجيل إن الفلوس رجعت', required: false, maxLength: 120 },
+  onBehalf: { label: 'العميل أكد إزاي إن فلوسه رجعت؟ (مثلًا: مكالمة الساعة كام) • هيتسجل كدليل', submit: 'تسجيل تأكيد العميل', required: true, maxLength: 500 },
+  fault: { label: 'ليه المندوب هو الغلطان؟ موظف مالية تاني هيقرر، ولو وافق رسوم التوصيل ترجع للعميل وتتحسب على المندوب.', submit: 'إرسال للمالية', required: true, maxLength: 500 },
+};
+/** @param {string} kind */
+export function returnForm(kind) { const form = forms[kind]; if (!form) throw new Error(`Unknown return form ${kind}`); return form; }
+/** The problem with what was typed, or null when it may be sent. @param {string} kind @param {string} value */
+export function returnFormProblem(kind, value) {
+  const form = returnForm(kind), text = value.trim();
+  if (form.required && !text) return 'اكتب السبب علشان يتسجل.';
+  if (text.length > form.maxLength) return 'النص طويل. اختصره شوية.';
+  return null;
+}

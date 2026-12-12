@@ -21,3 +21,20 @@ Concurrency self-review: metadata inserts reference the parent order, so advance
 Observed result: 120 local tests passed, including two additional concurrency/privacy scenarios; API build/lint, all affected Flutter analyze and both release web builds (`--no-wasm-dry-run`) passed. Frozen/repo/format/diff checks passed; running Next/API smoke passed 45 checks and exact fixture cleanup confirmed. Parent PR13 CI green. No new admin build, migration, dependency, manual browser/device or runtime Wasm verification is claimed.
 
 Admin fallback notices and the versioned sandbox manual-offer desk are implemented in the next stacked increment; see [ADMIN_DISPATCH_ASSISTANCE.md](ADMIN_DISPATCH_ASSISTANCE.md). This does not complete production notification/retention operations.
+
+## Search rounds and retries (1.0.0 QA, B1 and B2)
+
+Real orders (shop orders and parcels) and sandbox orders use the same automatic search (`apps/api/src/logistics/dispatch.ts`, `dispatchRetry`):
+
+1. **Round 1 (SINGLE):** the best eligible Rider gets one offer for the vehicle policy's `offerTtlSeconds`.
+2. **Next rounds (GROUP):** after a "no" or an expiry, up to `groupSize` Riders. Riders not asked yet in this cycle come first.
+3. **Retrying instead of giving up:** a Rider who let an offer expire may be asked **once more** in the same cycle, and only after a 2-minute cool-down; a Rider who said "no" is not asked again in that cycle. When nobody is free, the worker keeps the job searching and tries every round (5 s) for **10 minutes** from the start of the cycle, with at most **4 rounds** per cycle.
+4. **ADMIN:** after the window or the round cap, the job goes to staff (`ADMIN_ASSISTANCE_REQUIRED` and the admin notice). A staff "tick" (`POST /api/admin/dispatch/tick/:regionId`) and a new job's first match do not wait: with nobody eligible they go to ADMIN at once, as before.
+
+Before this, one expired 60 s offer to the only Rider online sent a real order straight to ADMIN (every Rider already offered was excluded for good), and the portal then offered no action for real orders.
+
+**Staff actions** (`/operations` → «مراجعة المهمة», regional ADMIN or SUPER_ADMIN, reason required, idempotency key, audited as dispatch events with the actor):
+- **Restart the automatic search:** `POST /api/admin/dispatch/orders/:orderId/match` on a job in ADMIN with no open offer starts a fresh cycle (`DISPATCH_RESTARTED`, state back to SINGLE, older offers expired). The restart searches patiently (the retry window applies). 409 while an offer is still open.
+- **Offer one chosen Rider:** `POST /api/admin/dispatch/jobs/:id/manual-assign` (unchanged; see ADMIN_DISPATCH_ASSISTANCE.md). Still only an offer: the order is assigned when that Rider accepts.
+
+Order-anything (`AnythingOrder`) has its own open-offer flow and is not a dispatch job; it is not changed here. Tests: `apps/api/test/dispatch-retry.test.mjs`, `apps/admin/test/dispatch-actions.test.mjs`.

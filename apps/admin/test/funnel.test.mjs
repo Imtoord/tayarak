@@ -27,3 +27,11 @@ it('keeps the step definitions identical to docs/production/METRICS.md', () => {
   const doc = readFileSync(new URL('../../../docs/production/METRICS.md', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
   for (const [key, info] of Object.entries(funnelInfo)) { const section = doc.split(`#### ${key}\n`)[1]?.split('\n#### ')[0]; assert.ok(section, key); assert.ok(section.includes(`Portal text (Arabic): ${info.definition}`), key); }
 });
+
+it('never shows a step above 100% of the one before it, and flags it instead (1.0.0 QA B11)', () => {
+  const b = body(); b.steps = steps([1, 2, 6, 2, 2]); b.overallBps.current = 20000;
+  const parsed = parseFunnel(b);
+  assert.deepEqual(parsed.steps.map(s => s.conversionBps), [null, 10000, 10000, 3333, 10000]);
+  assert.deepEqual(parsed.steps.map(s => s.aboveEarlier), [false, true, true, false, false]);
+  assert.equal(parsed.overallBps.current, 10000); assert.equal(formatBps(parsed.steps[1].conversionBps), '100%');
+});

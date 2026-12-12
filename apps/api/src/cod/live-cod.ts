@@ -11,7 +11,7 @@ import { settleAfterCommit } from '../referrals/engine';
 import { integer, object, text } from '../validation';
 import { assertLiveRegion, liveCodRules } from './live-config';
 import { regionsSwitchedOff, switchedOff } from '../management/region-services';
-import { livePayable, proposalView, shownProposal } from '../commerce/substitution-rules';
+import { canRequestCancellation, livePayable, proposalView, shownProposal } from '../commerce/substitution-rules';
 import { cairoLocal } from '../commerce/scheduled';
 import { emitOrderNotice } from '../commerce/order-notices';
 import { liveChatEnabled } from '../chat/chat';
@@ -291,7 +291,7 @@ export class LiveCodService {
     return rows.map(({ dispatchAssignment, ...o }) => ({ ...o, receiptAnswer: answerOf(o.id) ? (answerOf(o.id)!.action === 'LIVE_RECEIPT_CONFIRMED' ? 'CONFIRMED' : 'DISPUTED') : null,
       receivedConfirmedAt: answerOf(o.id)?.action === 'LIVE_RECEIPT_CONFIRMED' ? answerOf(o.id)!.createdAt : null,
       // B9: «cancel the whole order» only before delivery; after it, returns are the path.
-      canCancel: !['DELIVERED', 'DISPUTED', 'CANCELLED', 'CANCELLATION_REQUESTED'].includes(o.status), returnsOpen: returns && ['DELIVERED', 'DISPUTED'].includes(o.status), riderAssigned: !!dispatchAssignment?.active, chatAvailable: chat && !chatOff.has(o.regionId) && !['DELIVERED', 'CANCELLED'].includes(o.status), scheduledLocal: cairoLocal(o.scheduledFor), substitutions: o.substitutions.map(row => shownProposal(row, now)), toPayPiasters: livePayable(o.status, o.vendorOrders.filter(v => !['CANCELLED', 'RETURNED'].includes(v.status)), o.deliveryFeePiasters) }));
+      canCancel: canRequestCancellation(o.status), canRequestCancellation: canRequestCancellation(o.status), returnsOpen: returns && ['DELIVERED', 'DISPUTED'].includes(o.status), riderAssigned: !!dispatchAssignment?.active, chatAvailable: chat && !chatOff.has(o.regionId) && !['DELIVERED', 'CANCELLED'].includes(o.status), scheduledLocal: cairoLocal(o.scheduledFor), substitutions: o.substitutions.map(row => shownProposal(row, now)), toPayPiasters: livePayable(o.status, o.vendorOrders.filter(v => !['CANCELLED', 'RETURNED'].includes(v.status)), o.deliveryFeePiasters) }));
   }
 
 

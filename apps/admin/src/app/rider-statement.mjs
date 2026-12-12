@@ -69,3 +69,13 @@ export function riderStatementHtml(s) {
 <table>${lines}</table><h2>الحركات</h2><table><thead><tr><th>الوقت</th><th>النوع</th><th>المبلغ</th><th>الطلب</th><th>المرجع</th></tr></thead><tbody>${rows}</tbody></table>
 <p>مش فاتورة ضريبية. البضاعة والتوصيل والعمولة منفصلين.</p></body></html>`;
 }
+
+/**
+ * 1.0.0 QA B12: the file name carries the Cairo calendar day the statement week starts on. periodStart is a UTC
+ * instant (Cairo midnight is 22:00 or 21:00 UTC the day before), so slicing the ISO text named it a day early.
+ * @param {{ periodStart: string }} s @param {'csv' | 'html'} extension
+ */
+export function riderStatementFileName(s, extension) {
+  const parts = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date(s.periodStart)).map(p => [p.type, p.value]));
+  return `tayarak-rider-statement-${parts.year}-${parts.month}-${parts.day}.${extension}`;
+}

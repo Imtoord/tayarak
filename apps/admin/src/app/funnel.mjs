@@ -14,15 +14,19 @@ export const funnelInfo = {
 export const funnelOrder = Object.keys(funnelInfo);
 const count = value => Number.isSafeInteger(value) && value >= 0 ? value : bad();
 const bps = value => value === null || Number.isSafeInteger(value) && value >= 0 ? value : bad();
+const cap = value => value === null ? null : Math.min(value, 10000);
 const period = row => { if (!row || parseDay(row.from) === null || parseDay(row.to) === null || !Number.isInteger(row.days)) bad(); return { from: row.from, to: row.to, days: row.days }; };
 const steps = list => {
   if (!Array.isArray(list) || list.map(s => s?.step).join() !== funnelOrder.join()) bad();
-  return list.map((s, i) => { const conversion = bps(s.conversionBps); if (i === 0 && conversion !== null) bad(); return { step: s.step, count: count(s.count), conversionBps: conversion }; });
+  return list.map((s, i) => { const conversion = bps(s.conversionBps); if (i === 0 && conversion !== null) bad(); // B11: a step-to-step rate is never shown above 100% (older API answers included); a later step that counted
+    // more customers than the one before it is flagged instead.
+    const previous = i > 0 && list[i - 1] ? Number(list[i - 1].count) : null;
+    return { step: s.step, count: count(s.count), conversionBps: conversion === null ? null : Math.min(conversion, 10000), aboveEarlier: s.aboveEarlier === true || (previous !== null && Number(s.count) > previous) }; });
 };
 export function parseFunnel(body) {
   if (!body || typeof body !== 'object' || body.unit !== 'customerDays' || !body.overallBps || !Array.isArray(body.series)) bad();
   const result = { period: period(body.period), previousPeriod: period(body.previousPeriod), steps: steps(body.steps), previousSteps: steps(body.previousSteps),
-    overallBps: { current: bps(body.overallBps.current), previous: bps(body.overallBps.previous) },
+    overallBps: { current: cap(bps(body.overallBps.current)), previous: cap(bps(body.overallBps.previous)) },
     series: body.series.map(row => { if (!row || parseDay(row.date) === null) bad(); return { date: row.date, ...Object.fromEntries(funnelOrder.map(k => [k, count(row[k])])) }; }) };
   if (result.series.length !== result.period.days) bad();
   return result;

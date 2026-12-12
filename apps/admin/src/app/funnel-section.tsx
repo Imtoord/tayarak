@@ -31,7 +31,7 @@ export default function FunnelSection({ session, expired, region }: { session: W
     {data && <>
       <p className="small-note">{t('الفترة: {period}. من فتح محل لحد التسليم: {current} (الفترة اللي قبلها: {previous}).', { period: span(data.period.from, data.period.to), current: formatBps(data.overallBps.current), previous: formatBps(data.overallBps.previous) })}</p>
       <ol className="funnel">{data.steps.map((step, i) => <li className="funnel-step" key={step.step}>
-        <span>{t(funnelInfo[step.step].label)}{step.conversionBps !== null && <span className="funnel-rate"> {t('({rate} من اللي قبلها)', { rate: formatBps(step.conversionBps) })}</span>}</span>
+        <span>{t(funnelInfo[step.step].label)}{step.conversionBps !== null && <span className="funnel-rate"> {t('({rate} من اللي قبلها)', { rate: formatBps(step.conversionBps) })}</span>}{step.aboveEarlier && <span className="funnel-rate"> {t('• فيه عملاء وصلوا هنا من غير الخطوة اللي قبلها')}</span>}</span>
         <span className="funnel-bar" role="img" aria-label={`${t(funnelInfo[step.step].label)}: ${step.count}`}><span style={{ inlineSize: `${widths[i]}%` }} /></span>
         <strong><bdi>{formatCount(step.count)}</bdi></strong>
       </li>)}</ol>

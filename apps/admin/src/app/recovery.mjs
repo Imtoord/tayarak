@@ -46,6 +46,15 @@ export function parseCase(row) {
   count(row.goodsPiasters);
   return row;
 }
+/**
+ * 1.0.0 QA B7: the cancellation and return-case lists here are the synthetic (sandbox) recovery desk, which answers 503
+ * when SANDBOX_RECOVERY_ENABLED is off. That is not an error of the page: real-order returns (LiveReturns) still work.
+ * Returns null for that answer, so the page shows a calm note instead of «الخدمة دي غير مفعّلة حاليًا.».
+ */
+export async function sandboxList(read) {
+  try { return await read(); } catch (error) { if (error instanceof ApiError && error.status === 503) return null; throw error; }
+}
+
 export function parsePage(page, parse) {
   noMoney(page);
   if (!Array.isArray(page.items) || (page.nextBefore !== null && typeof page.nextBefore !== 'string')) bad();

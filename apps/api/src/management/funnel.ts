@@ -31,8 +31,13 @@ export function cairoToday(now = new Date()): string {
   const parts = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(now).map(p => [p.type, p.value]));
   return `${parts.year}-${parts.month}-${parts.day}`;
 }
-/** Conversion from one step to the next in basis points (10000 = 100%), or null when the earlier step is zero. */
-export const conversionBps = (from: number, to: number): number | null => from === 0 ? null : Math.round(to * 10_000 / from);
+/**
+ * Conversion from one step to the next in basis points (10000 = 100%), or null when the earlier step is zero.
+ * B11 (1.0.0 QA): capped at 100%. A later step can count more customers than the one before it (an order placed from
+ * "order again" or search without opening a shop page, an older app that sends no events, a delivery of an order placed
+ * on an earlier day); such a step shows 100% and `aboveEarlier`, never "200%".
+ */
+export const conversionBps = (from: number, to: number): number | null => from === 0 ? null : Math.min(10_000, Math.round(to * 10_000 / from));
 
 @Injectable()
 export class FunnelService {
@@ -99,7 +104,7 @@ export class FunnelService {
     for (let t = prevFrom; t <= to; t += day) byDay.set(iso(t), blank());
     for (const row of rows) { const cell = byDay.get(row.d), step = names[row.m]; if (cell && step) cell[step] += Number(row.n); }
     const total = (a: number, z: number) => { const sum = blank(); for (let t = a; t <= z; t += day) for (const s of funnelSteps) sum[s] += byDay.get(iso(t))![s]; return sum; };
-    const view = (sum: Record<StepId, number>) => funnelSteps.map((step, i) => ({ step, count: sum[step], conversionBps: i === 0 ? null : conversionBps(sum[funnelSteps[i - 1]], sum[step]) }));
+    const view = (sum: Record<StepId, number>) => funnelSteps.map((step, i) => ({ step, count: sum[step], conversionBps: i === 0 ? null : conversionBps(sum[funnelSteps[i - 1]], sum[step]), aboveEarlier: i > 0 && sum[step] > sum[funnelSteps[i - 1]] }));
     const [current, previous] = [total(from, to), total(prevFrom, from - day)];
     return {
       region, timeZone: 'Africa/Cairo', unit: 'customerDays',

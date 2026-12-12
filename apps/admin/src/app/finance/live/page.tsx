@@ -8,7 +8,7 @@ import { ApiError, WebSession } from '../../web-session.mjs';
 import { usePortalTask } from '../../portal-task';
 import { Badge, Empty, PageHead } from '../../ui';
 import { ledgerCsv, ledgerKinds, type Ledger } from '../../live-ledger.mjs';
-import { parseRiderStatement, riderStatementCsv, riderStatementHtml, statementLines } from '../../rider-statement.mjs';
+import { parseRiderStatement, riderStatementCsv, riderStatementFileName, riderStatementHtml, statementLines } from '../../rider-statement.mjs';
 import { saveFile } from '../../sales-view';
 import MoneyGapsPanel from '../../money-gaps-panel';
 import { poundsToPiasters } from '../../money-gaps.mjs';
@@ -94,8 +94,8 @@ function LiveFinance({ session, expired, regionId }: { session: WebSession; expi
         <p>{t('{period}: من {from} لـ {to} (توقيت القاهرة)', { period: statement.period === 'MONTH' ? msg('كشف الشهر') : msg('كشف الأسبوع'), from: cairo(statement.periodStart), to: cairo(statement.periodEnd) })}</p>
         {file && <><dl className="finance-balances">{[...statementLines(file).slice(0, 8), ...statementLines(file).slice(10, 13)].map(([label, value]) => <div key={label}><dt>{t(label)}</dt><dd><bdi>{t(value)}</bdi></dd></div>)}</dl>
           <div className="portal-controls">
-            <button onClick={() => saveFile(riderStatementCsv(file), `tayarak-rider-statement-${file.periodStart.slice(0, 10)}.csv`, 'text/csv;charset=utf-8')}>{t('نزّل الكشف (CSV)')}</button>
-            <button onClick={() => saveFile(riderStatementHtml(file), `tayarak-rider-statement-${file.periodStart.slice(0, 10)}.html`, 'text/html;charset=utf-8')}>{t('نزّل نسخة للطباعة')}</button></div>
+            <button onClick={() => saveFile(riderStatementCsv(file), riderStatementFileName(file, 'csv'), 'text/csv;charset=utf-8')}>{t('نزّل الكشف (CSV)')}</button>
+            <button onClick={() => saveFile(riderStatementHtml(file), riderStatementFileName(file, 'html'), 'text/html;charset=utf-8')}>{t('نزّل نسخة للطباعة')}</button></div>
           <p className="hint">{t('الملخص من غير القيود الملغية، بالجنيه. نفس الأرقام اللي المندوب شايفها في التطبيق.')}</p></>}
         <dl className="finance-balances">{positions.map(([k, label]) => <div key={k}><dt>{t(label)}</dt><dd><bdi>{money(statement.position[k] ?? 0)}</bdi></dd></div>)}</dl>
         <ul>{statement.rows.map(row => <li key={row.id}><span>{t(kinds[row.kind] ?? row.kind)}{row.acknowledgement ? <> <Badge tone={row.acknowledgement.answer === 'CONFIRMED' ? 'success' : 'danger'}>{row.acknowledgement.answer === 'CONFIRMED' ? t('متأكد') : t('معترض عليه')}</Badge></> : null} • {cairo(row.recordedAt)}</span><bdi>{money(row.amountPiasters)}</bdi>

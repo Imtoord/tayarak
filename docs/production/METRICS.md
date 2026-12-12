@@ -104,7 +104,7 @@ Migration `20261208008000_insight_indexes` adds `AuditLog (action, createdAt, id
 `GET /api/admin/regions/:id/funnel?from=YYYY-MM-DD&to=YYYY-MM-DD` (ADMIN of the region, or SUPER_ADMIN), shown under the metrics on `/overview`. Implementation: `apps/api/src/management/funnel.ts`. Tests: `apps/api/test/funnel.test.mjs`.
 
 - **Unit: customer-days.** Every step counts customers per Cairo day: a customer who opens three shops on one day counts once for `shopViewed` that day, and again the next day if they come back. The same customer is never followed from one step to the next; the steps are five separate daily counts.
-- **Conversion** of a step is its count divided by the count of the step before it, in basis points (10000 = 100%), rounded half up; `null` when the step before it is 0. `overallBps` is `orderDelivered` over `shopViewed`. Because the steps are counted per day, not per person, a conversion can pass 100% (a cart filled yesterday and ordered today, an order placed late and delivered the next day).
+- **Conversion** of a step is its count divided by the count of the step before it, in basis points (10000 = 100%), rounded half up; `null` when the step before it is 0. `overallBps` is `orderDelivered` over `shopViewed`. Because the steps are counted per day, not per person, a later step can count more customers than the one before it (a cart filled yesterday and ordered today, an order placed late and delivered the next day, an order from "order again" or search without a shop page, an older app that sends no events). Since 1.0.0 QA (B11) a conversion is **capped at 10000 (100%)** and that step carries `aboveEarlier: true`; the portal shows 100% with a note instead of "200%". `overallBps` is capped the same way.
 - **Real shop orders only.** App events are counted only in regions where real shop orders are open (`LIVE_COD_REGIONS` with its money rules, and not switched off on `/rollout`); browsing the sandbox is not counted. Placed and delivered use the same rules as the metrics above, limited to shop orders (`Order.kind = 'STORE'`, no ride, no parcel).
 - **Days, range and previous period** follow the rules at the top of this page (Africa/Cairo, at most 92 days, the previous period of the same length).
 
@@ -141,3 +141,7 @@ Portal text (Arabic): عدد العملاء اللي عملوا طلب حقيق�
 #### orderDelivered
 Distinct customers with a real shop order whose `LIVE_ORDER_DELIVERED` audit row falls on that Cairo day (the day of delivery, not of ordering).
 Portal text (Arabic): عدد العملاء اللي طلبهم الحقيقي من محل اتسلم في اليوم ده، محسوب بيوم التسليم.
+
+## Region overview: delivered today
+
+`GET /api/admin/regions/:id/overview` → `deliveredToday` counts, since the Cairo midnight, every delivery in the region: sandbox completions (`SandboxDeliveryCompletion`), real shop orders and parcels (their `LIVE_ORDER_DELIVERED` / `PARCEL_DELIVERED` audit row, one per order), and order-anything orders (`AnythingOrder.deliveredAt`, status DELIVERED or DISPUTED). Before 1.0.0 QA (B4) only sandbox completions were counted. Test: `apps/api/test/overview.test.mjs`.

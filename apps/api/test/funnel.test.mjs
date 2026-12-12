@@ -126,15 +126,15 @@ describe('Order funnel', { concurrency: false }, () => {
     assert.equal((await L.api(superAdmin, url)).status, 200);
     assert.equal(body.unit, 'customerDays'); assert.deepEqual(body.previousPeriod, { from: '2026-07-07', to: '2026-07-09', days: 3 });
     assert.deepEqual(body.steps, [
-      { step: 'shopViewed', count: 16, conversionBps: null },
-      { step: 'cartAdded', count: 7, conversionBps: 4375 },
-      { step: 'checkoutOpened', count: 5, conversionBps: 7143 },
-      { step: 'orderPlaced', count: 2, conversionBps: 4000 },
-      { step: 'orderDelivered', count: 2, conversionBps: 10000 },
+      { step: 'shopViewed', count: 16, conversionBps: null, aboveEarlier: false },
+      { step: 'cartAdded', count: 7, conversionBps: 4375, aboveEarlier: false },
+      { step: 'checkoutOpened', count: 5, conversionBps: 7143, aboveEarlier: false },
+      { step: 'orderPlaced', count: 2, conversionBps: 4000, aboveEarlier: false },
+      { step: 'orderDelivered', count: 2, conversionBps: 10000, aboveEarlier: false },
     ]);
     assert.deepEqual(body.previousSteps.map(s => s.count), [5, 2, 2, 1, 1]);
     assert.deepEqual(body.overallBps, { current: 1250, previous: 2000 });
     assert.deepEqual(body.series.map(d => [d.date, d.shopViewed, d.cartAdded, d.checkoutOpened, d.orderPlaced, d.orderDelivered]), [['2026-07-10', 10, 4, 0, 2, 1], ['2026-07-11', 6, 3, 4, 0, 1], ['2026-07-12', 0, 0, 1, 0, 0]]);
-    assert.deepEqual([conversionBps(0, 3), conversionBps(3, 1), conversionBps(3, 6)], [null, 3333, 20000]);
+    assert.deepEqual([conversionBps(0, 3), conversionBps(3, 1), conversionBps(3, 6)], [null, 3333, 10000], 'B11: never above 100%');
   });
 });

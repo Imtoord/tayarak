@@ -1,5 +1,5 @@
 export type FunnelStepId = 'shopViewed' | 'cartAdded' | 'checkoutOpened' | 'orderPlaced' | 'orderDelivered';
-export type FunnelStep = { step: FunnelStepId; count: number; conversionBps: number | null };
+export type FunnelStep = { step: FunnelStepId; count: number; conversionBps: number | null; aboveEarlier: boolean };
 export type Funnel = {
   period: { from: string; to: string; days: number }; previousPeriod: { from: string; to: string; days: number };
   steps: FunnelStep[]; previousSteps: FunnelStep[]; overallBps: { current: number | null; previous: number | null };

@@ -2,7 +2,7 @@
 import { msg } from '../l10n/text.mjs';
 import { useT } from '../l10n/provider';
 import Preferences from '../l10n/preferences';
-import { type ReactNode, useEffect } from 'react';
+import { type ReactNode, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { roleLabels } from './accounts.mjs';
@@ -11,6 +11,7 @@ import SignIn from './sign-in';
 import type { Actor, WebSession } from './web-session.mjs';
 import { useSharedSession } from './session-provider';
 import { Brand, Empty, Icon } from './ui';
+import { moneyMode } from './money-mode.mjs';
 
 const staff = ['ADMIN', 'SUPER_ADMIN'];
 const screens = [
@@ -56,6 +57,26 @@ const screens = [
 ];
 const portalRoles = ['ADMIN', 'SUPER_ADMIN', 'SUPPORT', 'FINANCE', 'MERCHANT'];
 
+/** B12: real cash orders on or not, read from the regions the account sees; cached a minute across pages. */
+let modeCache: { key: string; at: number; mode: ReturnType<typeof moneyMode> } | null = null;
+function MoneyBadge({ session, actorId }: { session: WebSession; actorId: string }) {
+  const t = useT();
+  const [mode, setMode] = useState(modeCache?.key === actorId ? modeCache.mode : null);
+  useEffect(() => {
+    if (modeCache?.key === actorId && Date.now() - modeCache.at < 60_000) return;
+    let alive = true;
+    void (async () => {
+      const regions = await session.request<{ id: string }[]>('regions').catch(() => []);
+      const statuses = await Promise.all((Array.isArray(regions) ? regions : []).slice(0, 20).map(r => session.request<{ liveCashOnDelivery: boolean; paused: boolean }>(`live/regions/${encodeURIComponent(r.id)}/status`).catch(() => null)));
+      const next = moneyMode(statuses); modeCache = { key: actorId, at: Date.now(), mode: next };
+      if (alive) setMode(next);
+    })();
+    return () => { alive = false; };
+  }, [session, actorId]);
+  if (!mode?.label) return null;
+  return <span className={`notice notice-${mode.tone}`}><Icon name="shield" />{t(mode.label, { count: mode.count })}</span>;
+}
+
 export default function SessionGate({ title, roles, children }: { title: string; roles: string[]; children: (session: WebSession, expired: () => void) => ReactNode }) {
   const t = useT();
   const { session, actor, setActor } = useSharedSession();
@@ -74,7 +95,7 @@ export default function SessionGate({ title, roles, children }: { title: string;
       <nav aria-label={t('أقسام البوابة')}>{mine.map(screen => <Link key={screen.href} href={screen.href} aria-current={pathname === screen.href ? 'page' : undefined}><Icon name={screen.icon} />{t(screen.label)}</Link>)}</nav>
       <div className="sidebar-user"><Link href="/account" aria-current={pathname === '/account' ? 'page' : undefined}><strong>{actor.displayName}</strong><span>{t('{role} • حسابي', { role: roleLabels[actor.role] ?? actor.role })}</span></Link><button onClick={() => { setActor(null); void session.logout(); }}><Icon name="logout" />{t('تسجيل الخروج')}</button></div>
     </aside>
-    <main id="content" className="content"><header className="topbar"><h1>{t(title)}</h1><Preferences /><span className="notice"><Icon name="shield" />{t('تجريبي • مفيش فلوس حقيقية')}</span></header>
+    <main id="content" className="content"><header className="topbar"><h1>{t(title)}</h1><Preferences /><MoneyBadge session={session} actorId={actor.id} /></header>
       {allowed ? <div key={`${actor.id}:${session.revision}`}>{children(session, () => setActor(null))}</div> : <Empty title={t('القسم ده مش متاح لحسابك')}>{t('اختار قسم من القائمة، أو سجّل الدخول بحساب عليه الصلاحية.')}</Empty>}
     </main></div>;
 }

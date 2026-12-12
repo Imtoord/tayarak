@@ -30,7 +30,7 @@ The region also needs:
 | Place the order | customer | `POST /api/live/orders` (cart version and a real quote) | none |
 | Accept, prepare, ready, or refuse the part | shop | `PATCH /api/vendor-orders/:id/status` (`CANCELLED` refuses; goods restocked) | none |
 | Missing item or replacement, before READY (SUBSTITUTIONS.md) | shop, then customer | `POST /api/vendor-orders/:id/substitutions`, `POST /api/substitutions/:id/decision` | none; the shop's goods total changes before any cash row |
-| Dispatch | the service | as for sandbox orders | none |
+| Dispatch | the service (staff may restart the search or offer one Rider from `/operations`, see DISPATCH_NOTIFICATIONS.md) | as for sandbox orders | none |
 | Pay the shop the exact goods total | Rider | `POST /api/live/rider/vendor-orders/:id/payment` | `MERCHANT_GOODS_PAYMENT` |
 | Confirm or dispute the payment | shop | `POST /api/live/vendor-orders/:id/answer` | acknowledgement |
 | Hand the goods over (only after confirming) | shop | `POST /api/live/vendor-orders/:id/handover` | none |
@@ -45,6 +45,11 @@ The region also needs:
 | The Rider picked up goods from any shop, until delivery | "اطلب إلغاء من الدعم" (the same `…/cancel`) | One open support request on the order (topic `DELIVERY`, audit `LIVE_CANCELLATION_AFTER_PICKUP_REQUESTED`). The order goes on: no status change, no refund, no money row. Asking again returns the same request. Staff cancel with the same endpoint if they decide to |
 | Delivered | "في مشكلة" (`…/receipt`, `DISPUTED`) | The order becomes `DISPUTED` and a support request opens. No refund is recorded |
 | Cancelled | none | Finished |
+
+**What the order list tells the app** (`GET /api/live/customer/orders`, 1.0.0 QA):
+- `toPayPiasters`: the open shop parts' goods plus the delivery fee; **0 for a cancelled order** or one with no shop part left (B6; before, a cancelled order showed «هتدفع عند الاستلام» with the fee).
+- `canCancel`: `false` once the order is delivered, disputed, cancelled or already being cancelled (B9). After delivery returns are the path; `POST /api/orders/:id/cancellation-requests` answers 409 for a delivered or disputed real order, and `GET /api/orders` and `GET /api/orders/:id` carry the same answer as `canRequestCancellation` (the live list has both names).
+- `receiptAnswer` (`CONFIRMED`, `DISPUTED` or `null`) and `receivedConfirmedAt` (when the customer confirmed receiving the whole order, else `null`) so the app hides the confirm/problem buttons once answered (B8). The answer itself is still the audit row `LIVE_RECEIPT_CONFIRMED` / `LIVE_RECEIPT_DISPUTED`.
 
 **Cancellation and returns** (`POST /api/live/orders/:id/cancel`, by the customer before any pickup, or by staff at any time before delivery):
 - **A shop part not yet paid for:** restocked at once.
@@ -83,7 +88,7 @@ A notice carries only its kind and the order; no message text, amount or positio
 A customer may ask to return some products of one shop part of a delivered real order (`/api/live/orders/:id/returns`), within `LIVE_RETURN_WINDOW_HOURS` of the moment the Rider recorded collecting that shop's goods. The window is the owner's decision and has no default: while it is unset, the app shows no return button and a problem goes to support (the existing "في مشكلة").
 
 1. **Customer asks:** some lines and quantities (a partial return), a reason (`DAMAGED`, `WRONG_ITEM`, `EXPIRED`, `NOT_AS_DESCRIBED`, `OTHER` with a note). One open return per shop part; never more units than were delivered and not already returned. Pharmacy goods are never returned through the app. 20 requests a day per customer.
-2. **Staff decide** (support or admin of the region, `/recovery`): approve or refuse, with a written note.
+2. **Staff decide** (support or admin of the region, `/recovery`): approve or refuse, with a written note typed in an in-page form (labelled field, checked before sending; it replaced the browser prompt, 1.0.0 QA B12).
 3. **Shop confirms** it has the goods back (`/merchant/returns`) and whether they go back on sale. Only then is stock raised, once; damaged or expired goods are not restocked.
 
 Every step is a row in the append-only `LiveReturnEvent`; the database refuses a skipped step or a changed case (`live_return_case_guard`).

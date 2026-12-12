@@ -38,6 +38,14 @@ export async function closeOpenSubstitutions(tx: Tx, user: Principal, vendorOrde
 
 /** Blocks READY while a proposal waits for the customer. */
 /**
+ * B9 (1.0.0 QA): whether the customer may still ask to cancel the whole order. Never after delivery (returns are the
+ * path then), never once cancelled or while a cancellation is open. The apps read it as `canRequestCancellation`.
+ */
+export function canRequestCancellation(status: string, openCancellation = false) {
+  return !openCancellation && !['DELIVERED', 'DISPUTED', 'CANCELLED', 'CANCELLATION_REQUESTED'].includes(status);
+}
+
+/**
  * B6: what the customer still pays the Rider for a real order: open shop parts plus the delivery fee. A cancelled
  * order, or one with no shop part left to bring, owes nothing (the fee is only due with a delivery).
  */

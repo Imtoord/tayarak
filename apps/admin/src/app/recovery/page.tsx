@@ -3,7 +3,7 @@ import { msg } from '../../l10n/text.mjs';
 import { useI18n, useT } from '../../l10n/provider';
 import { useCallback, useEffect, useState } from 'react';
 import RecoveryStatus from '../recovery-status';
-import { type Cancellation, cancellationPlan, parseCancellation, parsePage, type RecoveryPage, type ReturnCase } from '../recovery.mjs';
+import { type Cancellation, cancellationPlan, parseCancellation, parsePage, type RecoveryPage, type ReturnCase, sandboxList } from '../recovery.mjs';
 import ReturnCaseCard from '../return-case';
 import SessionGate from '../session-gate';
 import LiveReturns from '../live-returns';
@@ -42,11 +42,13 @@ function Recovery({ session, expired }: { session: WebSession; expired: () => vo
   const desk = useRecovery(session, expired), { read } = desk;
   const [tab, setTab] = useState<Tab>('CANCELLATIONS'), [view, setView] = useState<View>('OPEN');
   const [requests, setRequests] = useState<RecoveryPage<Cancellation> | null>(null), [cases, setCases] = useState<RecoveryPage<ReturnCase> | null>(null);
+  // B7: the synthetic recovery desk is off; real-order returns below still work.
+  const [sandboxOff, setSandboxOff] = useState(false);
   const load = useCallback(async (nextTab: Tab, nextView: View, before?: string | null) => {
     if (nextTab === 'POLICY') return;
     if (!before) { setRequests(null); setCases(null); }
-    if (nextTab === 'CASES') { const page = await readCases(session, 'admin/recovery/cases', nextView, before); setCases(old => before && old ? { ...page, items: [...old.items, ...page.items] } : page); }
-    else { const page = parsePage(await session.request(`admin/recovery/cancellations?view=${nextView}${before ? `&before=${encodeURIComponent(before)}` : ''}`), parseCancellation); setRequests(old => before && old ? { ...page, items: [...old.items, ...page.items] } : page); }
+    if (nextTab === 'CASES') { const page = await sandboxList(() => readCases(session, 'admin/recovery/cases', nextView, before)); setSandboxOff(!page); if (page) setCases(old => before && old ? { ...page, items: [...old.items, ...page.items] } : page); }
+    else { const page = await sandboxList(async () => parsePage(await session.request(`admin/recovery/cancellations?view=${nextView}${before ? `&before=${encodeURIComponent(before)}` : ''}`), parseCancellation)); setSandboxOff(!page); if (page) setRequests(old => before && old ? { ...page, items: [...old.items, ...page.items] } : page); }
   }, [session]);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => { read(() => load('CANCELLATIONS', 'OPEN')); }, [load]);
@@ -57,7 +59,7 @@ function Recovery({ session, expired }: { session: WebSession; expired: () => vo
       {tab !== 'POLICY' && <Segments<View> label={t('الحالة')} value={view} disabled={desk.busy} options={[{ value: 'OPEN', label: t('مفتوحة') }, { value: 'CLOSED', label: t('مقفولة') }]} onChange={next => go(tab, next)} />}</div>
     {session.actor?.role === 'SUPPORT' && <p className="info-note">{t('حساب خدمة العملاء بيشوف السجل بس. القرار للإدارة.')}</p>}
     <RecoveryStatus {...desk} />
-    {tab === 'POLICY' ? <ReturnPolicy session={session} expired={expired} /> : <>
+    {tab === 'POLICY' ? <ReturnPolicy session={session} expired={expired} /> : sandboxOff ? <p className="info-note">{t('قسم الطلبات التجريبية مش شغال هنا. مرتجعات الطلبات الحقيقية تحت في «مرتجعات الطلبات الحقيقية».')}</p> : <>
       {!page && desk.busy && <Skeleton />}
       {page && !page.items.length && <Empty title={tab === 'CASES' ? t('مفيش مرتجعات هنا') : t('مفيش طلبات إلغاء هنا')}>{view === 'OPEN' ? t('كل حاجة متقفلة في مناطقك.') : undefined}</Empty>}
       <div className="case-grid">{tab === 'CASES'
