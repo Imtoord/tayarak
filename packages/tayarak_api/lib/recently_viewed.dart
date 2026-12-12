@@ -24,10 +24,12 @@ class MemoryRecentStorage implements RecentStorage {
   Future<void> clear() async => value = null;
 }
 
-/// Android's Keystore-backed storage, like the session (session_store.dart).
-class _KeystoreRecentStorage implements RecentStorage {
+/// Android's Keystore-backed storage, like the session (session_store.dart): one value under [_key], on this phone
+/// only. Also keeps the customer's delivery area (QA 1.0.0 B12).
+class KeystoreDeviceValue implements RecentStorage {
+  const KeystoreDeviceValue(this._key);
   static const _storage = FlutterSecureStorage();
-  static const _key = 'tayarak.customer.recent';
+  final String _key;
   @override
   Future<String?> read() async {
     try {
@@ -101,7 +103,7 @@ class RecentlyViewed extends ChangeNotifier {
 
   static RecentStorage defaultStorage() =>
       !kIsWeb && defaultTargetPlatform == TargetPlatform.android
-      ? _KeystoreRecentStorage()
+      ? const KeystoreDeviceValue('tayarak.customer.recent')
       : MemoryRecentStorage();
 
   final TayarakApi api;

@@ -118,8 +118,12 @@ class _ConnectedRiderState extends State<ConnectedRider>
         },
       );
       unawaited(
-        api.restore(requiredRole: 'RIDER').then((me) {
-          if (me != null && mounted) unawaited(perform(read));
+        api.restore(requiredRole: 'RIDER').then((me) async {
+          if (me != null && mounted) {
+            await perform(read);
+            // Android closed the app while online: share again without a prompt when the permission is there (B3).
+            await keepSharing();
+          }
         }),
       );
     }
@@ -137,14 +141,49 @@ class _ConnectedRiderState extends State<ConnectedRider>
           (lastRead == null ||
               DateTime.now().difference(lastRead!).inSeconds >=
                   (error == null ? 15 : 60))) {
-        refreshQuietly();
+        unawaited(refreshQuietly().then((_) => keepSharing()));
       }
     });
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    final back = state == AppLifecycleState.resumed && !foreground;
     foreground = state == AppLifecycleState.resumed;
+    if (back && mounted && api.authenticated) {
+      // Back in front: read at once (an order may have been cancelled meanwhile, B10), then make sure the position
+      // is flowing again and send one now (B3).
+      sharingRetried = false;
+      unawaited(refreshQuietly().then((_) => keepSharing(now: true)));
+    }
+  }
+
+  /// Whether this visit already tried to restart sharing by itself; a refusal is then left to «ابعت موقعي».
+  bool sharingRetried = false;
+
+  /// Online on the service: keep this phone's position flowing. Restarts sharing once per visit without Android's
+  /// prompt (the Rider agreed when going online), and with [now] sends one position at once.
+  Future<void> keepSharing({bool now = false}) async {
+    if (!mounted ||
+        busy ||
+        widget.simulatePosition ||
+        !DevicePosition.supported ||
+        rider?.online != true ||
+        !currentReader) {
+      return;
+    }
+    if (device.running) {
+      if (now) await device.sendNow();
+      return;
+    }
+    if (sharingRetried) return;
+    sharingRetried = true;
+    try {
+      await device.start(ask: false);
+    } on Object {
+      /* The notice stays, with «ابعت موقعي». */
+    }
+    if (mounted) setState(() {});
   }
 
   @override
@@ -734,6 +773,7 @@ class _ConnectedRiderState extends State<ConnectedRider>
       )) {
         return;
       }
+      sharingRetried = false;
       await perform(() async {
         await api.goOnline(mutationKey());
         // Read the new state first: the first fix is sent only while this screen knows the Rider is online, and it
@@ -864,30 +904,41 @@ class _ConnectedRiderState extends State<ConnectedRider>
               style: const TextStyle(color: Color(0xFFE9E1EE)),
             ),
             const SizedBox(height: 8),
+            // The whole row is the switch: a tap on the words toggles it too, and a screen reader hears one switch (B12).
             MergeSemantics(
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      online ? tr('متصل وبتستقبل عروض') : tr('مش متصل'),
-                      style: TextStyle(
-                        color: online
-                            ? const Color(0xFF8BE3B4)
-                            : const Color(0xFFE9E1EE),
-                        fontSize: 16,
-                        fontWeight: FontWeight.w800,
+              child: InkWell(
+                borderRadius: BorderRadius.circular(12),
+                excludeFromSemantics: true,
+                onTap: busy || rider!.status != 'ACTIVE'
+                    ? null
+                    : () => switchWork(!online),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(minHeight: 48),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          online ? tr('متصل وبتستقبل عروض') : tr('مش متصل'),
+                          style: TextStyle(
+                            color: online
+                                ? const Color(0xFF8BE3B4)
+                                : const Color(0xFFE9E1EE),
+                            fontSize: 16,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
                       ),
-                    ),
+                      Switch(
+                        value: online,
+                        activeThumbColor: Colors.white,
+                        activeTrackColor: const Color(0xFF1F9D61),
+                        onChanged: busy || rider!.status != 'ACTIVE'
+                            ? null
+                            : switchWork,
+                      ),
+                    ],
                   ),
-                  Switch(
-                    value: online,
-                    activeThumbColor: Colors.white,
-                    activeTrackColor: const Color(0xFF1F9D61),
-                    onChanged: busy || rider!.status != 'ACTIVE'
-                        ? null
-                        : switchWork,
-                  ),
-                ],
+                ),
               ),
             ),
             if (rider!.status != 'ACTIVE')

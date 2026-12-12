@@ -26,7 +26,10 @@ class PositionSource {
 /// - Android only. Geolocator 14.1.2 (MIT) runs a foreground service with a visible notification while it tracks, so
 ///   the Rider always sees that their position is shared.
 /// - It stops the moment the Rider goes offline, signs out or closes the app. There is no tracking while offline, and
-///   no background permission is asked for.
+///   no background permission is asked for: the foreground service (FOREGROUND_SERVICE_LOCATION, declared in the
+///   manifest) keeps positions coming while the app is in the background, as long as Android keeps the app alive.
+/// - Back in front while online, the screen restarts sharing without a prompt if Android stopped it ([start] with
+///   `ask: false`), and sends one position at once ([sendNow]) (QA 1.0.0 B3).
 /// - At most one position every 30 seconds, and only after moving 25 metres, is passed on.
 /// - If the GPS is switched off or the position stream fails while sharing, sharing stops and [onLost] is called, so
 ///   the screen says that no position is being sent instead of still showing the Rider as reachable (phase 4).
@@ -51,8 +54,13 @@ class DevicePosition {
   static bool get supported => const PositionSource().supported;
   bool get running => _subscription != null;
 
+  AndroidSettings? _settings;
+
   /// Asks Android for precise location while the app is in use. Returns a message to show when it cannot start.
-  Future<String?> start() async {
+  ///
+  /// With [ask] false (resuming on its own), Android's permission prompt is never shown: without the permission it
+  /// only returns the message.
+  Future<String?> start({bool ask = true}) async {
     if (!source.supported) return tr('تحديد الموقع متاح على أندرويد بس.');
     if (!await source.serviceEnabled().timeout(
       const Duration(seconds: 15),
@@ -61,7 +69,7 @@ class DevicePosition {
       return tr('شغّل الـ GPS من إعدادات الموبايل الأول.');
     }
     var permission = await source.checkPermission();
-    if (permission == LocationPermission.denied) {
+    if (permission == LocationPermission.denied && ask) {
       permission = await source.requestPermission();
     }
     if (permission == LocationPermission.denied ||
@@ -86,6 +94,7 @@ class DevicePosition {
         setOngoing: true,
       ),
     );
+    _settings = settings;
     _subscription = source
         .positions(settings)
         .listen(_pass, onError: (Object _) => _lose(), onDone: _lose);
@@ -101,6 +110,20 @@ class DevicePosition {
       /* The stream sends the first fix when it comes. */
     }
     return null;
+  }
+
+  /// One position now, past the 30-second limit: the app came back to the front and the service may hold an old one.
+  Future<void> sendNow() async {
+    final settings = _settings;
+    if (!running || settings == null) return;
+    try {
+      final fix = await source
+          .current(settings)
+          .timeout(const Duration(seconds: 20));
+      await _pass(fix, force: true);
+    } on Exception {
+      /* The stream sends the next fix when it comes. */
+    }
   }
 
   Future<void> _pass(Position p, {bool force = false}) async {
@@ -130,6 +153,7 @@ class DevicePosition {
     await _service?.cancel();
     _subscription = null;
     _service = null;
+    _settings = null;
     _last = null;
   }
 }
