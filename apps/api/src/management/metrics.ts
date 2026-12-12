@@ -13,7 +13,7 @@ type Distinct = { customers: bigint; customersPrev: bigint; merchants: bigint; m
 type Daily = { date: string; ordersPlaced: number; storeOrdersPlaced: number; ordersDelivered: number; ordersCancelled: number; placedGoods: bigint; grossMerchandiseValue: bigint; deliveryFees: bigint; commissionAccrued: bigint; commissionCollected: bigint };
 
 /** Calendar date arithmetic on YYYY-MM-DD strings; Cairo days are whole calendar dates so UTC arithmetic is exact. */
-function parseDay(value: unknown, name: string): number {
+export function parseDay(value: unknown, name: string): number {
   const match = typeof value === 'string' ? /^(\d{4})-(\d{2})-(\d{2})$/.exec(value) : null;
   if (!match) throw new BadRequestException(`Invalid ${name}`);
   const time = Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3]));

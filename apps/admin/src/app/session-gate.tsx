@@ -33,6 +33,7 @@ const screens = [
   { href: '/finance/live', label: msg('عمولات الطلبات الحقيقية'), icon: 'ledger', roles: [...staff, 'FINANCE'] },
   { href: '/finance/sales', label: msg('مبيعات المحلات'), icon: 'ledger', roles: [...staff, 'FINANCE'] },
   { href: '/regions', label: msg('المناطق'), icon: 'dispatch', roles: staff },
+  { href: '/rollout', label: msg('تشغيل الخدمات'), icon: 'shield', roles: staff },
   { href: '/health', label: msg('صحة النظام'), icon: 'shield', roles: staff },
   { href: '/backups', label: msg('النسخ الاحتياطي'), icon: 'shield', roles: staff },
   { href: '/accounts', label: msg('الحسابات'), icon: 'people', roles: staff },

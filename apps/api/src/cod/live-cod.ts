@@ -10,6 +10,7 @@ import { closeLiveOrder, refuseVendorOrder } from '../commerce/orders';
 import { settleAfterCommit } from '../referrals/engine';
 import { integer, object, text } from '../validation';
 import { assertLiveRegion, liveCodRules } from './live-config';
+import { regionsSwitchedOff, switchedOff } from '../management/region-services';
 import { proposalView, shownProposal } from '../commerce/substitution-rules';
 import { cairoLocal } from '../commerce/scheduled';
 import { emitOrderNotice } from '../commerce/order-notices';
@@ -106,7 +107,8 @@ export class LiveCodService {
           // What to pick up: every line with what is left on it after a substitution (F10.9).
           items: { orderBy: { id: 'asc' }, select: { id: true, productNameSnapshot: true, qty: true, removedQty: true, unitPricePiasters: true, replacesItemId: true } } } },
         cashLedgerEntries: { where: live, select: { id: true, kind: true, vendorOrderId: true, amountPiasters: true, recordedAt: true, acknowledgement: { select: { answer: true } } } } } });
-    return orders.map(o => ({ ...o, chatAvailable: liveChatEnabled(), toCollectPiasters: o.vendorOrders.filter(v => v.status === 'PICKED_UP').reduce((sum, v) => sum + v.itemTotalPiasters, 0) + o.deliveryFeePiasters }));
+    const chatOff = await regionsSwitchedOff(this.db, 'CHAT');
+    return orders.map(o => ({ ...o, chatAvailable: liveChatEnabled() && !chatOff.has(o.regionId), toCollectPiasters: o.vendorOrders.filter(v => v.status === 'PICKED_UP').reduce((sum, v) => sum + v.itemTotalPiasters, 0) + o.deliveryFeePiasters }));
   }
 
   async payShop(user: Principal, vendorOrderId: string, key: unknown, body: unknown) {
@@ -254,6 +256,7 @@ export class LiveCodService {
   /** Whether real orders are open in a region, for the apps and the portal to pick the real or the sandbox screens. */
   async regionStatus(regionId: string) {
     try { assertLiveRegion(text(regionId, 'regionId', 64)); } catch { return { regionId, liveCashOnDelivery: false, paused: false }; }
+    if (await switchedOff(this.db, regionId, 'SHOP_ORDERS')) return { regionId, liveCashOnDelivery: false, paused: false };
     const row = await this.db.region.findUnique({ where: { id: regionId }, select: { livePausedAt: true } });
     return { regionId, liveCashOnDelivery: true, paused: !!row?.livePausedAt };
   }
@@ -276,13 +279,13 @@ export class LiveCodService {
   async customerOrders(user: Principal) {
     await currentCustomer(this.db, user);
     const rows = await this.db.order.findMany({ where: { customerId: user.id, isSandbox: false, kind: 'STORE', ride: null }, orderBy: { createdAt: 'desc' }, take: 50,
-      select: { id: true, status: true, version: true, createdAt: true, destinationText: true, productsTotalPiasters: true, deliveryFeePiasters: true, substitutionPreference: true, scheduledFor: true, dispatchAt: true, scheduleIssue: true,
+      select: { id: true, status: true, version: true, regionId: true, createdAt: true, destinationText: true, productsTotalPiasters: true, deliveryFeePiasters: true, substitutionPreference: true, scheduledFor: true, dispatchAt: true, scheduleIssue: true,
         vendorOrders: { select: { id: true, status: true, version: true, itemTotalPiasters: true, branch: { select: { label: true, addressText: true, vendor: { select: { name: true } } } },
           items: { orderBy: { id: 'asc' }, select: { id: true, productNameSnapshot: true, qty: true, removedQty: true, unitPricePiasters: true, totalPiasters: true, replacesItemId: true } } } },
         substitutions: { orderBy: { createdAt: 'desc' }, select: proposalView }, dispatchAssignment: { select: { active: true } } } });
-    const now = new Date(), chat = liveChatEnabled();
+    const now = new Date(), chat = liveChatEnabled(), chatOff = await regionsSwitchedOff(this.db, 'CHAT');
     const returns = liveReturnWindowHours() !== null;
-    return rows.map(({ dispatchAssignment, ...o }) => ({ ...o, returnsOpen: returns && ['DELIVERED', 'DISPUTED'].includes(o.status), riderAssigned: !!dispatchAssignment?.active, chatAvailable: chat && !['DELIVERED', 'CANCELLED'].includes(o.status), scheduledLocal: cairoLocal(o.scheduledFor), substitutions: o.substitutions.map(row => shownProposal(row, now)), toPayPiasters: o.vendorOrders.filter(v => !['CANCELLED', 'RETURNED'].includes(v.status)).reduce((sum, v) => sum + v.itemTotalPiasters, 0) + o.deliveryFeePiasters }));
+    return rows.map(({ dispatchAssignment, ...o }) => ({ ...o, returnsOpen: returns && ['DELIVERED', 'DISPUTED'].includes(o.status), riderAssigned: !!dispatchAssignment?.active, chatAvailable: chat && !chatOff.has(o.regionId) && !['DELIVERED', 'CANCELLED'].includes(o.status), scheduledLocal: cairoLocal(o.scheduledFor), substitutions: o.substitutions.map(row => shownProposal(row, now)), toPayPiasters: o.vendorOrders.filter(v => !['CANCELLED', 'RETURNED'].includes(v.status)).reduce((sum, v) => sum + v.itemTotalPiasters, 0) + o.deliveryFeePiasters }));
   }
 
 
