@@ -1,0 +1,51 @@
+import { readFileSync } from 'node:fs';
+import AxeBuilder from '@axe-core/playwright';
+import { expect, type Page, type TestInfo } from '@playwright/test';
+import { fixtureFile } from './global-setup';
+
+export type Fixture = {
+  baseUrl: string; run: string; password: string; region: { id: string; name: string }; vendor: string; branch: string; product: string;
+  superAdmin: { phone: string; name: string }; merchant: { phone: string; name: string }; order: { id: string; code: string };
+};
+export const fixture = (): Fixture => JSON.parse(readFileSync(fixtureFile, 'utf8')) as Fixture;
+
+/** The browser asks for /api/* and the API answers some of them with an expected refusal (a switched-off sandbox
+ * feature is 404/503, a wrong password is 401). Chrome logs each as "Failed to load resource"; those are not
+ * script errors. Anything else written to the console as an error, and any uncaught exception, fails the test. */
+const expectedRefusal = /^Failed to load resource: the server responded with a status of (401|403|404|409|503)\b/;
+export function watchConsole(page: Page) {
+  const problems: string[] = [];
+  page.on('console', message => { if (message.type() === 'error' && !expectedRefusal.test(message.text())) problems.push(`console: ${message.text()}`); });
+  page.on('pageerror', error => problems.push(`page error: ${error.message}`));
+  return { assertClean: () => expect(problems, 'browser console errors').toEqual([]) };
+}
+
+/** WCAG 2.x A/AA checks by axe-core on what is on screen now. */
+export async function expectAccessible(page: Page, testInfo: TestInfo, label: string) {
+  const result = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze();
+  const summary = result.violations.map(v => `${v.id} (${v.impact}): ${v.nodes.length} × ${v.nodes.slice(0, 3).map(n => n.target.join(' ')).join(' | ')}`);
+  if (summary.length) await testInfo.attach(`axe-${label}`, { body: JSON.stringify(result.violations, null, 2), contentType: 'application/json' });
+  expect(summary, `axe violations on ${label}`).toEqual([]);
+}
+
+export async function signIn(page: Page, phone: string, password: string) {
+  const form = page.locator('form.login-card');
+  await expect(form.getByRole('heading', { name: 'تسجيل الدخول' })).toBeVisible();
+  await form.getByLabel('رقم الموبايل').fill(phone);
+  await form.getByLabel('كلمة المرور').fill(password);
+  await form.getByRole('button', { name: 'تسجيل الدخول' }).click();
+}
+
+/** The session lives in memory only (a reload signs out), so screens are opened from the sidebar, as people do. */
+export async function openScreen(page: Page, label: string, title: string) {
+  const link = page.getByRole('navigation', { name: 'أقسام البوابة' }).getByRole('link', { name: label, exact: true });
+  await link.click();
+  await expect(page.locator('.topbar h1')).toHaveText(title);
+  await expect(link).toHaveAttribute('aria-current', 'page');
+}
+
+export async function signOut(page: Page) {
+  await page.locator('.sidebar-user').getByRole('button', { name: 'تسجيل الخروج' }).click();
+  await expect(page.locator('form.login-card').getByRole('heading', { name: 'تسجيل الدخول' })).toBeVisible();
+  await expect(page.getByRole('navigation', { name: 'أقسام البوابة' })).toHaveCount(0);
+}
