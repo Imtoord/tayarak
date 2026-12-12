@@ -20,6 +20,7 @@ import 'package:tayarak_api/ui.dart';
 import 'cart_store.dart';
 import 'customer_anything.dart';
 import 'connected_customer.dart';
+import 'customer_design.dart';
 import 'customer_ride.dart';
 import 'l10n_en.dart';
 import 'customer_search.dart';
@@ -925,18 +926,26 @@ class _CustomerHomeState extends State<CustomerHome> {
             ),
           )
         else ...[
-          if (api.authenticated)
-            LinkTile(
-              icon: Icons.support_agent,
-              title: tr('كلّم طيارك'),
+          if (api.authenticated) ...[
+            // Design v2: the way to reach Tayarak is the first, red card.
+            RedHeader(
+              leading: const InitialAvatar(icon: Icons.support_agent),
+              title: tr('فريق طيارك معاك'),
               subtitle: tr('اكتب مشكلتك وتابع الرد'),
-              onTap: () => Navigator.push(
-                context,
-                MaterialPageRoute<void>(
-                  builder: (_) => SupportScreen(api: api),
+              child: FilledButton.icon(
+                style: whiteOnRed(),
+                onPressed: () => Navigator.push(
+                  context,
+                  MaterialPageRoute<void>(
+                    builder: (_) => SupportScreen(api: api),
+                  ),
                 ),
+                icon: const Icon(Icons.chat_outlined),
+                label: Text(tr('كلّم طيارك')),
               ),
             ),
+            const SizedBox(height: 6),
+          ],
           if (api.authenticated)
             LinkTile(
               icon: Icons.assignment_return_outlined,

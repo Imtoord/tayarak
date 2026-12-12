@@ -637,4 +637,11 @@ const customerEnglish = <String, String>{
   '{name} • خلصان': "{name} • sold out",
   'ببلاش': "Free",
   'خلصان': "Sold out",
+  // Design v2 (2026-12-12).
+  'جارية': "In progress",
+  'اتسلّمت': "Delivered",
+  'اتلغت': "Cancelled",
+  'مفيش طلبات هنا في الصفحات اللي اتحمّلت.':
+      "No orders here in the pages loaded so far.",
+  'فريق طيارك معاك': "The Tayarak team is with you",
 };
