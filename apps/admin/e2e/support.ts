@@ -36,15 +36,27 @@ export async function signIn(page: Page, phone: string, password: string) {
   await form.getByRole('button', { name: 'تسجيل الدخول' }).click();
 }
 
+/** On a phone the menu and sign-out are behind the «القايمة» button. */
+export async function openMenu(page: Page) {
+  const toggle = page.locator('.menu-toggle');
+  if (await toggle.isVisible() && await toggle.getAttribute('aria-expanded') === 'false') await toggle.click();
+}
+
 /** The session lives in memory only (a reload signs out), so screens are opened from the sidebar, as people do. */
 export async function openScreen(page: Page, label: string, title: string) {
+  await openMenu(page);
   const link = page.getByRole('navigation', { name: 'أقسام البوابة' }).getByRole('link', { name: label, exact: true });
   await link.click();
   await expect(page.locator('.topbar h1')).toHaveText(title);
+  await openMenu(page);
   await expect(link).toHaveAttribute('aria-current', 'page');
+  // Leave the screen as a person reads it, with the menu closed again.
+  const toggle = page.locator('.menu-toggle');
+  if (await toggle.isVisible()) await toggle.click();
 }
 
 export async function signOut(page: Page) {
+  await openMenu(page);
   await page.locator('.sidebar-user').getByRole('button', { name: 'تسجيل الخروج' }).click();
   await expect(page.locator('form.login-card').getByRole('heading', { name: 'تسجيل الدخول' })).toBeVisible();
   await expect(page.getByRole('navigation', { name: 'أقسام البوابة' })).toHaveCount(0);

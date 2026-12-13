@@ -8,12 +8,14 @@ import InsightsSection from '../insights-section';
 import RecoveryStatus from '../recovery-status';
 import RegionScope from '../region-scope';
 import SessionGate from '../session-gate';
-import { Badge, Empty, Icon, PageHead, Skeleton } from '../ui';
+import { useSharedSession } from '../session-provider';
+import { Badge, Empty, Figures, Icon, PageHead, Skeleton } from '../ui';
 import { useRecovery } from '../use-recovery';
 import type { WebSession } from '../web-session.mjs';
 
+const attentionIcons: Record<string, string> = { needsDispatch: 'dispatch', waitingMerchant: 'store', cancellations: 'returns', returnCases: 'returns', supportOpen: 'chat', chatReports: 'shield', productsToReview: 'box' };
 function Board({ session, expired, region }: { session: WebSession; expired: () => void; region: string }) {
-  const { t, date } = useI18n();
+  const { t, date } = useI18n(), { actor } = useSharedSession();
   const desk = useRecovery(session, expired), { read } = desk;
   const [counts, setCounts] = useState<Overview | null>(null), [rows, setRows] = useState<Activity[] | null>(null), [before, setBefore] = useState<string | null>(null);
   const path = `admin/regions/${encodeURIComponent(region)}`;
@@ -25,12 +27,18 @@ function Board({ session, expired, region }: { session: WebSession; expired: () 
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => { read(load); }, [load]);
   const open = counts ? attention.filter(row => counts[row.key] > 0) : [];
-  return <><PageHead title={t('المنطقة دلوقتي')} actions={<button disabled={desk.busy} onClick={() => read(load)}><Icon name="refresh" />{t('تحديث')}</button>}>{t('الأرقام وقت آخر تحديث، واليوم بيبدأ 12 بالليل بتوقيت القاهرة.')}</PageHead>
+  return <><PageHead greeting={t('أهلاً {name} • {day}', { name: actor?.displayName ?? '', day: date(Date.now(), { dateStyle: 'full' }) })} title={t('المنطقة دلوقتي')} actions={<button disabled={desk.busy} onClick={() => read(load)}><Icon name="refresh" />{t('تحديث')}</button>}>{t('الأرقام وقت آخر تحديث، واليوم بيبدأ 12 بالليل بتوقيت القاهرة.')}</PageHead>
     <RecoveryStatus {...desk} />{!counts && desk.busy && <Skeleton />}
     {counts && <><h3 className="section-title">{t('محتاج تدخّل')}</h3>
-      {open.length ? <nav className="attention" aria-label={t('محتاج تدخّل')}>{open.map(row => <Link key={row.key} href={row.href}><span>{t(row.label)}</span><Badge tone="warning">{counts[row.key]}</Badge></Link>)}</nav> : <Empty title={t('مفيش حاجة مستنياك')} />}
-      <div className="metrics"><article><span>{t('طلبات جديدة النهارده')}</span><strong>{counts.newToday}</strong></article><article><span>{t('اتسلم النهارده')}</span><strong>{counts.deliveredToday}</strong></article><article><span>{t('طلبات شغالة دلوقتي')}</span><strong>{counts.activeOrders}</strong></article>
-        <article><span>{t('مندوبين متصلين')}</span><strong>{counts.ridersOnline} <small>{t('من أصل {total}', { total: counts.ridersActive })}</small></strong></article><article><span>{t('فروع مقفولة')}</span><strong>{counts.branchesClosed}</strong></article></div></>}
+      {open.length ? <nav className="attention" aria-label={t('محتاج تدخّل')}>{open.map(row => <Link key={row.key} href={row.href}><span className="figure-icon"><Icon name={attentionIcons[row.key] ?? 'orders'} /></span><span>{t(row.label)}</span><Badge tone="warning">{counts[row.key]}</Badge></Link>)}</nav> : <p className="all-clear"><Icon name="check" />{t('مفيش حاجة مستنياك')}</p>}
+      <h3 className="section-title">{t('أرقام دلوقتي')}</h3>
+      <Figures items={[
+        { icon: 'orders', tone: 'danger', label: t('طلبات جديدة النهارده'), value: counts.newToday },
+        { icon: 'check', tone: 'success', label: t('اتسلم النهارده'), value: counts.deliveredToday },
+        { icon: 'clock', tone: 'warning', label: t('طلبات شغالة دلوقتي'), value: counts.activeOrders },
+        { icon: 'rider', tone: 'info', label: t('مندوبين متصلين'), value: <>{counts.ridersOnline} <small>{t('من أصل {total}', { total: counts.ridersActive })}</small></> },
+        { icon: 'store', label: t('فروع مقفولة'), value: counts.branchesClosed },
+      ]} /></>}
     <InsightsSection session={session} expired={expired} region={region} />
     <FunnelSection session={session} expired={expired} region={region} />
     {rows && <><h3 className="section-title">{t('سجل التعديلات')}</h3>{!rows.length && <Empty title={t('لسه مفيش تعديلات متسجلة')} />}
