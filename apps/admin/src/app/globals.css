@@ -1044,3 +1044,6 @@ a.catalog-icon { display: inline-flex; align-items: center; justify-content: cen
 .orders-head-actions .catalog-search { inline-size: 220px; }
 .orders-head-actions .catalog-search input { padding-block: 8px; }
 .orders-table .catalog-actions button { border: 0; background: transparent; }
+/* A note that says what is missing stays short enough to read: one measure, never the full width of the table. */
+.gap-notes { max-inline-size: 68ch; }
+.gap-notes p { margin-block: 4px; }

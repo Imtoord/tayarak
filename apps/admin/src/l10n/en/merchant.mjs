@@ -601,5 +601,6 @@ export default {
   'الطيارين ({count})': 'Riders ({count})',
   'إضافة طيار': 'Add a rider',
   'ملف {name}': '{name}\'s file',
-  'عدد طلبات الطيار وتقييمه مش في رد قايمة الطيارين، وعشان كده العمودين فاضيين. التقييم الحقيقي في لوحة «الأداء والتقييم» جوه «…»، والصورة هي اللي الخدمة راجعاها للطيار، ولو مفيش صورة بيظهر أول حرف من اسمه.': 'The rider\'s order count and rating are not in the riders list response, so those two columns are empty. The real rating is in the «Performance and rating» panel behind «…». The photo is the one the service returns for the rider, and when there is none the first letter of the name stands in.',
+  'عدد طلبات الطيار وتقييمه مش في رد قايمة الطيارين، وعشان كده العمودين فاضيين.': "The rider's order count and rating are not in the riders list response, so those two columns are empty.",
+  'التقييم الحقيقي في لوحة «الأداء والتقييم» جوه «…».': 'The real rating is in the «Performance and rating» panel behind «…».',
 };

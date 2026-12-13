@@ -50,7 +50,7 @@ function Riders({ session, expired, region }: { session: WebSession; expired: ()
       <thead><tr><th scope="col">{t('الطيار')}</th><th scope="col">{t('الحالة')}</th><th scope="col">{t('الطلبات')}</th><th scope="col">{t('التقييم')}</th><th scope="col" aria-label={t('إجراءات')}>…</th></tr></thead>
       <tbody>{shown.map(row => { const isOpen = open === row.id, name = row.displayName ?? t('المندوب'); return <tr key={`${row.id}:${row.operationVersion}`} data-open={isOpen || undefined}>
         <td className="catalog-name"><span className="avatar" aria-hidden="true">{row.hasPhoto ? <Waiting session={session} path={`admin/riders/${encodeURIComponent(row.id)}/photo`} alt="" width={36} height={36} /> : [...name.trim()][0] ?? ''}</span><span><strong>{name}</strong>{row.status !== 'ACTIVE' && <small>{t(riderStates[row.status].label)}</small>}</span></td>
-        <td><span className="status-chip" data-tone={row.online ? 'success' : undefined}>{row.online ? t('متصل') : t('مش متصل')}</span></td>
+        <td><span className="status-chip" data-on={row.online || undefined}>{row.online ? t('متصل') : t('مش متصل')}</span></td>
         {/* The list response carries neither the rider's order count nor his rating, so both stand empty rather than guess. */}
         <td className="orders-gap"><span aria-label={t('مش متاح')}>—</span></td>
         <td className="orders-gap"><span aria-label={t('مش متاح')}>—</span></td>
@@ -70,7 +70,8 @@ function Riders({ session, expired, region }: { session: WebSession; expired: ()
       <button aria-expanded={shownPerformance === row.id} onClick={() => setShownPerformance(shownPerformance === row.id ? '' : row.id)}>{shownPerformance === row.id ? t('إخفاء الأداء') : t('الأداء والتقييم')}</button>
       {shownPerformance === row.id && <RiderPerformancePanel session={session} region={region} riderId={row.id} expired={expired} />}
     </section>; })()}
-    <p className="small-note">{t('عدد طلبات الطيار وتقييمه مش في رد قايمة الطيارين، وعشان كده العمودين فاضيين. التقييم الحقيقي في لوحة «الأداء والتقييم» جوه «…»، والصورة هي اللي الخدمة راجعاها للطيار، ولو مفيش صورة بيظهر أول حرف من اسمه.')}</p>
+    <div className="gap-notes"><p className="small-note">{t('عدد طلبات الطيار وتقييمه مش في رد قايمة الطيارين، وعشان كده العمودين فاضيين.')}</p>
+      <p className="small-note">{t('التقييم الحقيقي في لوحة «الأداء والتقييم» جوه «…».')}</p></div>
   </>;
 }
 export default function Page() {
