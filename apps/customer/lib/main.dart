@@ -164,17 +164,29 @@ class _ArtPainter extends CustomPainter {
       fade != oldDelegate.fade;
 }
 
-/// A category, its vendor type and the icon the sheet language draws it with. A null category has no shops yet.
+/// A category: the Arabic key it is stored under, the vendor type behind it, and the glyph it falls back to.
+/// A category is drawn with a photograph only when that photograph shows what the label says; otherwise the
+/// glyph carries it. Nothing is ever mapped to a label by position.
 List<(String, IconData, String?)> get categories => [
-  (tr('مخابز'), Icons.bakery_dining_outlined, 'BAKERY'),
-  (tr('خضار وفاكهة'), Icons.eco_outlined, 'GROCERY'),
-  (tr('سوبر ماركت'), Icons.shopping_basket_outlined, 'GROCERY'),
-  (tr('توصيل طرود'), Icons.inventory_2_outlined, null),
-  (tr('مطاعم'), Icons.restaurant_outlined, 'RESTAURANT'),
-  (tr('محلات متنوعة'), Icons.storefront_outlined, 'OTHER'),
-  (tr('صيدليات'), Icons.local_pharmacy_outlined, null),
-  (tr('المزيد'), Icons.grid_view_rounded, 'ALL'),
+  ('مخابز', Icons.bakery_dining_outlined, 'BAKERY'),
+  ('خضار وفاكهة', Icons.eco_outlined, 'GROCERY'),
+  ('سوبر ماركت', Icons.shopping_basket_outlined, 'GROCERY'),
+  ('توصيل طرود', Icons.inventory_2_outlined, null),
+  ('مطاعم', Icons.restaurant_outlined, 'RESTAURANT'),
+  ('محلات متنوعة', Icons.storefront_outlined, 'OTHER'),
+  ('صيدليات', Icons.local_pharmacy_outlined, null),
+  ('المزيد', Icons.grid_view_rounded, 'ALL'),
 ];
+
+/// The photograph for a category, chosen for that category and checked against its label. A category with no
+/// honest photograph is absent here and falls back to its glyph.
+const categoryPhotos = <String, String>{
+  'مخابز': 'assets/demo/bakery.jpg',
+  'خضار وفاكهة': 'assets/demo/produce.jpg',
+  'سوبر ماركت': 'assets/demo/supermarket.jpg',
+  'توصيل طرود': 'assets/demo/parcel.jpg',
+  'مطاعم': 'assets/demo/restaurant.jpg',
+};
 
 class CustomerHome extends StatefulWidget {
   const CustomerHome({super.key, this.client});
@@ -531,7 +543,7 @@ class _CustomerHomeState extends State<CustomerHome> {
 
   Widget home() {
     final visible = categories
-        .where((c) => c.$1.contains(query.trim()))
+        .where((c) => tr(c.$1).contains(query.trim()))
         .toList();
     return ListView(
       padding: EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom),
@@ -789,8 +801,7 @@ class _CustomerHomeState extends State<CustomerHome> {
     ),
   );
 
-  /// Real photography, cropped square and consistently treated, with the label on a scrim. The glyph stays only
-  /// where there is no photograph: desire comes from the picture, never from decoration.
+  /// A photograph where one honestly shows the category, a glyph where none does.
   Widget categoryGrid(List<(String, IconData, String?)> visible) =>
       LayoutBuilder(
         builder: (context, box) {
@@ -805,7 +816,7 @@ class _CustomerHomeState extends State<CustomerHome> {
             spacing: 10,
             runSpacing: 10,
             children: [
-              for (final (index, c) in visible.indexed)
+              for (final c in visible)
                 SizedBox(
                   width: width,
                   height: width * 0.94,
@@ -814,50 +825,60 @@ class _CustomerHomeState extends State<CustomerHome> {
                     borderRadius: BorderRadius.circular(14),
                     clipBehavior: Clip.antiAlias,
                     child: InkWell(
-                      onTap: () => openShops(c.$1, c.$3),
-                      child: Stack(
-                        fit: StackFit.expand,
-                        children: [
-                          Image.asset(
-                            'assets/demo/food-${(index % 8) + 1}.jpg',
-                            fit: BoxFit.cover,
-                            errorBuilder: (context, _, _) =>
-                                const SizedBox.shrink(),
-                          ),
-                          const DecoratedBox(
-                            decoration: BoxDecoration(
-                              gradient: LinearGradient(
-                                begin: Alignment.topCenter,
-                                end: Alignment.bottomCenter,
-                                colors: [Color(0x00000000), Color(0x99000000)],
-                                stops: [0.45, 1],
-                              ),
-                            ),
-                          ),
-                          Align(
-                            alignment: Alignment.bottomCenter,
-                            child: Padding(
-                              padding: const EdgeInsets.fromLTRB(6, 0, 6, 8),
-                              child: Text(
-                                c.$1,
-                                textAlign: TextAlign.center,
-                                style: const TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 12.5,
-                                  height: 1.25,
-                                  fontWeight: FontWeight.w800,
-                                  shadows: [
-                                    Shadow(
-                                      color: Color(0x66000000),
-                                      blurRadius: 6,
-                                    ),
-                                  ],
+                      onTap: () => openShops(tr(c.$1), c.$3),
+                      child: categoryPhotos[c.$1] == null
+                          ? _GlyphTile(icon: c.$2, label: tr(c.$1))
+                          : Stack(
+                              fit: StackFit.expand,
+                              children: [
+                                Image.asset(
+                                  categoryPhotos[c.$1]!,
+                                  fit: BoxFit.cover,
+                                  errorBuilder: (context, _, _) =>
+                                      _GlyphTile(icon: c.$2, label: tr(c.$1)),
                                 ),
-                              ),
+                                const DecoratedBox(
+                                  decoration: BoxDecoration(
+                                    gradient: LinearGradient(
+                                      begin: Alignment.topCenter,
+                                      end: Alignment.bottomCenter,
+                                      colors: [
+                                        Color(0x00000000),
+                                        Color(0x99000000),
+                                      ],
+                                      stops: [0.45, 1],
+                                    ),
+                                  ),
+                                ),
+                                Align(
+                                  alignment: Alignment.bottomCenter,
+                                  child: Padding(
+                                    padding: const EdgeInsets.fromLTRB(
+                                      6,
+                                      0,
+                                      6,
+                                      8,
+                                    ),
+                                    child: Text(
+                                      tr(c.$1),
+                                      textAlign: TextAlign.center,
+                                      style: const TextStyle(
+                                        color: Colors.white,
+                                        fontSize: 12.5,
+                                        height: 1.25,
+                                        fontWeight: FontWeight.w800,
+                                        shadows: [
+                                          Shadow(
+                                            color: Color(0x66000000),
+                                            blurRadius: 6,
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ],
                             ),
-                          ),
-                        ],
-                      ),
                     ),
                   ),
                 ),
@@ -1209,4 +1230,40 @@ class _HomeBar extends StatelessWidget {
       ),
     );
   }
+}
+
+/// A category with no honest photograph: the glyph, on the same tile shape.
+class _GlyphTile extends StatelessWidget {
+  const _GlyphTile({required this.icon, required this.label});
+  final IconData icon;
+  final String label;
+  @override
+  Widget build(BuildContext context) => DecoratedBox(
+    decoration: const BoxDecoration(color: Colors.white),
+    child: Column(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        Container(
+          width: 40,
+          height: 40,
+          decoration: BoxDecoration(
+            color: brandRed.withValues(alpha: 0.07),
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: Icon(icon, size: 20, color: brandRed),
+        ),
+        const SizedBox(height: 8),
+        Text(
+          label,
+          textAlign: TextAlign.center,
+          style: const TextStyle(
+            fontSize: 12.5,
+            height: 1.3,
+            fontWeight: FontWeight.w700,
+            color: tayarakInk,
+          ),
+        ),
+      ],
+    ),
+  );
 }
