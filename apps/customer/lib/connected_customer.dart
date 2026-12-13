@@ -816,6 +816,9 @@ class CustomerProducts extends StatefulWidget {
 class _CustomerProductsState extends State<CustomerProducts> with ApiWork {
   List<Product> products = [];
   bool more = false;
+
+  /// The chosen category chip; null is «الكل», which shows one continuous grid.
+  String? activeSection;
   late final favorites = FavoriteSet(widget.api);
   late final store = CartStore.of(widget.api);
   final cartIcon = GlobalKey(debugLabel: 'cart icon');
@@ -1386,42 +1389,64 @@ class _CustomerProductsState extends State<CustomerProducts> with ApiWork {
       final columns = (box.maxWidth / 168).floor().clamp(1, 4);
       final width = (box.maxWidth - (columns - 1) * 12) / columns;
       final groups = productSections(products);
-      final headed = groups.any((g) => g.section != null);
+      final sections = <String>[
+        for (final group in groups)
+          if (group.section != null) group.section!,
+      ];
+      final shown = activeSection == null
+          ? products
+          : <Product>[
+              for (final product in products)
+                if (product.section == activeSection) product,
+            ];
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          for (final group in groups) ...[
-            if (headed)
-              Padding(
-                padding: const EdgeInsets.only(top: 12, bottom: 8),
-                child: Semantics(
-                  header: true,
-                  child: Text(
-                    group.section ?? tr('منتجات تانية'),
-                    style: const TextStyle(
-                      fontSize: 17,
-                      fontWeight: FontWeight.w900,
-                    ),
-                  ),
-                ),
+          if (sections.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            sectionChips(sections),
+            const SizedBox(height: 12),
+          ],
+          if (shown.isEmpty)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 32),
+              child: Text(
+                tr('مفيش منتجات في القسم ده.'),
+                textAlign: TextAlign.center,
+                style: const TextStyle(fontSize: 14, color: tayarakMuted),
               ),
+            )
+          else
             Wrap(
               spacing: 12,
               runSpacing: 12,
               children: [
-                for (final product in group.products)
-                  SizedBox(
-                    // One card size everywhere: a lone product keeps the row's
-                    // normal width and simply leaves the rest of the row empty.
-                    width: width,
-                    child: productCard(product),
-                  ),
+                for (final product in shown)
+                  SizedBox(width: width, child: productCard(product)),
               ],
             ),
-          ],
         ],
       );
     },
+  );
+
+  Widget sectionChips(List<String> sections) => SizedBox(
+    height: 44,
+    child: ListView(
+      scrollDirection: Axis.horizontal,
+      children: [
+        for (final section in <String?>[null, ...sections])
+          Padding(
+            padding: const EdgeInsetsDirectional.only(end: 8),
+            child: ChoiceChip(
+              label: Text(section ?? tr('الكل')),
+              selected: activeSection == section,
+              onSelected: (_) => setState(() => activeSection = section),
+              labelStyle: const TextStyle(fontWeight: FontWeight.w800),
+            ),
+          ),
+      ],
+    ),
   );
 }
 
