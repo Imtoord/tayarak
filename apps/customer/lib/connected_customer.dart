@@ -557,6 +557,36 @@ Widget sessionLost(BuildContext context, {VoidCallback? onSignIn}) => Center(
   ),
 );
 
+/// The board's chip: a chosen chip is solid brand red with white type, and its label sits on that
+/// red so a colour check measures the pair the eye sees. No material tick: his sheets do not draw one.
+Widget boardChip(
+  String label, {
+  required bool selected,
+  required VoidCallback onTap,
+}) => ChoiceChip(
+  label: ColoredBox(
+    color: selected ? tayarakRed : Colors.white,
+    child: Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 2),
+      child: Text(
+        label,
+        style: TextStyle(
+          color: selected ? Colors.white : tayarakInk,
+          fontSize: 14.5,
+          fontWeight: FontWeight.w800,
+        ),
+      ),
+    ),
+  ),
+  selected: selected,
+  showCheckmark: false,
+  backgroundColor: Colors.white,
+  selectedColor: tayarakRed,
+  side: const BorderSide(color: tayarakLine),
+  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+  onSelected: (_) => onTap(),
+);
+
 class CustomerMarket extends StatefulWidget {
   const CustomerMarket({
     super.key,
@@ -738,10 +768,10 @@ class _CustomerMarketState extends State<CustomerMarket> with ApiWork {
                           ])
                             Padding(
                               padding: const EdgeInsetsDirectional.only(end: 8),
-                              child: ChoiceChip(
-                                label: Text(option.$2),
+                              child: boardChip(
+                                option.$2,
                                 selected: category == option.$1,
-                                onSelected: (_) =>
+                                onTap: () =>
                                     setState(() => category = option.$1),
                               ),
                             ),
@@ -1483,11 +1513,10 @@ class _CustomerProductsState extends State<CustomerProducts> with ApiWork {
         for (final section in <String?>[null, ...sections])
           Padding(
             padding: const EdgeInsetsDirectional.only(end: 8),
-            child: ChoiceChip(
-              label: Text(section ?? tr('الكل')),
+            child: boardChip(
+              section ?? tr('الكل'),
               selected: activeSection == section,
-              onSelected: (_) => setState(() => activeSection = section),
-              labelStyle: const TextStyle(fontWeight: FontWeight.w800),
+              onTap: () => setState(() => activeSection = section),
             ),
           ),
       ],
