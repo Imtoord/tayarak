@@ -593,10 +593,11 @@ class _CustomerHomeState extends State<CustomerHome> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
+                  const SizedBox(height: 12),
                   regionPill(),
-                  const SizedBox(height: 10),
-                  searchField(),
                   const SizedBox(height: 14),
+                  searchField(),
+                  const SizedBox(height: 24),
                   HomeBanners(
                     api: api,
                     region: region,
@@ -763,14 +764,14 @@ class _CustomerHomeState extends State<CustomerHome> {
   Widget regionPill() => Material(
     color: Colors.white,
     shape: RoundedRectangleBorder(
-      borderRadius: BorderRadius.circular(14),
-      side: const BorderSide(color: Color(0xFFECECF1)),
+      borderRadius: BorderRadius.circular(18),
+      side: const BorderSide(color: tayarakLine),
     ),
     clipBehavior: Clip.antiAlias,
     child: InkWell(
       onTap: chooseRegion,
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(14, 14, 12, 14),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
         child: Row(
           children: [
             const Icon(Icons.place_outlined, color: brandRed, size: 20),
@@ -779,16 +780,17 @@ class _CustomerHomeState extends State<CustomerHome> {
               child: Text(
                 region ?? tr('اختار منطقة التوصيل'),
                 style: const TextStyle(
-                  fontSize: 15,
+                  fontSize: 16,
                   fontWeight: FontWeight.w700,
                   color: tayarakInk,
+                  height: 24 / 16,
                 ),
               ),
             ),
             const Icon(
               Icons.expand_more_rounded,
               color: tayarakMuted,
-              size: 22,
+              size: 18,
             ),
           ],
         ),
@@ -827,18 +829,18 @@ class _CustomerHomeState extends State<CustomerHome> {
       ),
       filled: true,
       fillColor: Colors.white,
-      contentPadding: const EdgeInsets.symmetric(vertical: 14),
+      contentPadding: const EdgeInsets.symmetric(vertical: 15),
       enabledBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(14),
-        borderSide: const BorderSide(color: Color(0xFFECECF1)),
+        borderRadius: BorderRadius.circular(18),
+        borderSide: const BorderSide(color: tayarakLine),
       ),
       focusedBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(18),
         borderSide: const BorderSide(color: brandRed, width: 1.4),
       ),
       border: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(14),
-        borderSide: const BorderSide(color: Color(0xFFECECF1)),
+        borderRadius: BorderRadius.circular(18),
+        borderSide: const BorderSide(color: tayarakLine),
       ),
     ),
   );
@@ -941,27 +943,27 @@ class _CustomerHomeState extends State<CustomerHome> {
     child: Material(
       color: Colors.white,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16),
-        side: const BorderSide(color: Color(0xFFECECF1)),
+        borderRadius: BorderRadius.circular(22),
+        side: const BorderSide(color: tayarakLine),
       ),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: onTap,
         child: Padding(
-          padding: const EdgeInsets.all(16),
+          padding: const EdgeInsets.all(14),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Container(
-                width: 44,
-                height: 44,
+                width: 40,
+                height: 40,
                 decoration: BoxDecoration(
-                  color: brandRed.withValues(alpha: 0.07),
-                  borderRadius: BorderRadius.circular(13),
+                  color: tayarakRedSoft,
+                  borderRadius: BorderRadius.circular(14),
                 ),
-                child: Icon(icon, size: 22, color: brandRed),
+                child: Icon(icon, size: 20, color: brandRed),
               ),
-              const SizedBox(height: 14),
+              const SizedBox(height: 10),
               Text(
                 title,
                 style: const TextStyle(
@@ -1120,7 +1122,7 @@ class _HomeHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     final top = MediaQuery.paddingOf(context).top;
     return Padding(
-      padding: EdgeInsets.fromLTRB(20, top + 10, 12, 4),
+      padding: EdgeInsets.fromLTRB(16, top + 12, 12, 0),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -1131,10 +1133,10 @@ class _HomeHeader extends StatelessWidget {
                 Text(
                   tr('أهلاً بيك'),
                   style: const TextStyle(
-                    fontSize: 13.5,
-                    fontWeight: FontWeight.w600,
+                    fontSize: 14,
+                    fontWeight: FontWeight.w500,
                     color: tayarakMuted,
-                    letterSpacing: 0.1,
+                    height: 20 / 14,
                   ),
                 ),
                 const SizedBox(height: 2),
@@ -1143,11 +1145,11 @@ class _HomeHeader extends StatelessWidget {
                   child: Text(
                     tr('طيارك'),
                     style: const TextStyle(
-                      fontSize: 27,
+                      fontSize: 30,
                       fontWeight: FontWeight.w800,
                       color: tayarakInk,
-                      letterSpacing: -0.4,
-                      height: 1.15,
+                      letterSpacing: -0.5,
+                      height: 34 / 30,
                     ),
                   ),
                 ),
@@ -1157,7 +1159,7 @@ class _HomeHeader extends StatelessWidget {
           IconButton(
             tooltip: tr('الإشعارات'),
             onPressed: onNotifications,
-            icon: const Icon(Icons.notifications_none_rounded, size: 26),
+            icon: const Icon(Icons.notifications_none_rounded, size: 22),
             color: tayarakInk,
           ),
           TextButtonTheme(
