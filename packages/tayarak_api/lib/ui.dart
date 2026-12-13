@@ -74,6 +74,8 @@ ThemeData tayarakTheme() {
         side: const BorderSide(color: tayarakLine),
       ),
     ),
+    // His sheets never draw the material tick on a chosen chip.
+    chipTheme: const ChipThemeData(showCheckmark: false),
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
         minimumSize: const Size(64, 50),
