@@ -31,7 +31,7 @@ const riderEnglish = <String, String>{
   'أهلاً بيك يا كابتن': "Welcome, Captain",
   'سجّل دخولك علشان تشوف رحلتك والعروض المتاحة.':
       "Sign in to see your trip and available offers.",
-  'الحساب بتجهزه الإدارة. التطبيق مش بيطلب موقع جهازك في المرحلة دي.': "Your account is set up by the admin team. The app doesn't ask for your device location at this step.",
+  'الحساب بتجهزه الإدارة. موقعك بيتبعت بس وانت مشغّل «الاستقبال».': "Your account is set up by the admin team. Your location is sent only while receiving orders is on.",
   'المسار ماتحدثش: {problem} العروض شغالة عادي.':
       "The route didn't update: {problem} Offers still work as usual.",
   'العروض المتاحة': "Available offers",

@@ -560,7 +560,7 @@ class _ConnectedRiderState extends State<ConnectedRider>
     const SizedBox(height: 12),
     SignInCard(api: api, role: 'RIDER', onSignedIn: () => perform(read)),
     Text(
-      tr('الحساب بتجهزه الإدارة. التطبيق مش بيطلب موقع جهازك في المرحلة دي.'),
+      tr('الحساب بتجهزه الإدارة. موقعك بيتبعت بس وانت مشغّل «الاستقبال».'),
       style: const TextStyle(fontSize: 13, color: tayarakMuted),
     ),
   ];
