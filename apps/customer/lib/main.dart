@@ -684,8 +684,9 @@ class _CustomerHomeState extends State<CustomerHome> {
                         SizedBox(height: 24 + gap),
                         heading(tr('اختار خدمتك'), top: 0),
                         SizedBox(height: gap),
-                        serviceGrid(),
-                        SizedBox(height: gap),
+                        serviceGridWithCredit(),
+                        // The credit line under the grid takes the height the gap here used to hold, so the
+                        // filling layout keeps the same total height and the band keeps its room.
                         Expanded(child: goldBand(fill: true)),
                         if (TayarakApi.demoMode)
                           Padding(
@@ -737,7 +738,7 @@ class _CustomerHomeState extends State<CustomerHome> {
                       ),
                     ),
                   heading(tr('اختار خدمتك'), top: 4),
-                  serviceGrid(),
+                  serviceGridWithCredit(),
                   goldBand(),
                   // Guests still filter the sections with the search field, so the grid stays for them and
                   // only the signed-in home follows the sheet's short list of eight.
@@ -786,6 +787,22 @@ class _CustomerHomeState extends State<CustomerHome> {
   /// The sheet's four destinations in the sheet's own positions: the parcel tile top right, the restaurant
   /// tile top left, the request tile and the errand tile under them. Tints sampled off the board crop:
   /// #FDECD2 cream, #F8DDD6 pink, #E8ECDE green, #E1E3F2 blue.
+  /// The grid with the artwork's credit directly under it: the icons are Noto Color Emoji (Apache 2.0), and
+  /// the line a person can read belongs beside the icons, not in the middle of a list of actions.
+  Widget serviceGridWithCredit({bool fill = false}) => Column(
+    mainAxisSize: MainAxisSize.min,
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      serviceGrid(fill: fill),
+      const SizedBox(height: 2),
+      Text(
+        tr('أيقونات الأقسام من Noto Color Emoji (Apache 2.0).'),
+        textAlign: TextAlign.center,
+        style: const TextStyle(fontSize: 10, color: tayarakMuted),
+      ),
+    ],
+  );
+
   Widget serviceGrid({bool fill = false}) {
     final tiles = <(String, String, Color, VoidCallback)>[
       (
