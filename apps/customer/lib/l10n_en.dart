@@ -724,6 +724,11 @@ const customerEnglish = <String, String>{
   "من البلد لحد باب بيتك": "From the town to your door",
   "كل محلاتك في مكان واحد": "Every shop in one place",
   "بتدور على إيه النهارده؟": "What are you looking for today?",
+  "موعد التوصيل": "Delivery time",
+  "مالي المنتجات": "Items total",
+  "رسوم التوصيل": "Delivery fee",
+  "الإجمالي النهائي": "Final total",
+
   "التوصيل إلى": "Delivering to",
   "أيقونات الأقسام من Noto Color Emoji (Apache 2.0).":
       "Category icons from Noto Color Emoji (Apache 2.0).",

@@ -1447,21 +1447,15 @@ class _HomeHeader extends StatelessWidget {
                           height: 34 / 30,
                         ),
                       ),
-                      // The gold rule the sheets put under the wordmark. There is no logo file in the
-                      // repository yet, so this is the typographic mark docs/BRAND.md allows.
+                      // The gold arc the sheets draw under the wordmark. There is no logo file in the
+                      // repository yet, so this is a traced curve, not the real mark; docs/BRAND.md
+                      // keeps the file on the list of things only the owner can supply.
                       const Padding(
-                        padding: EdgeInsets.only(top: 4),
+                        padding: EdgeInsets.only(top: 2),
                         child: SizedBox(
-                          width: 44,
-                          height: 3,
-                          child: DecoratedBox(
-                            decoration: BoxDecoration(
-                              color: tayarakGold,
-                              borderRadius: BorderRadius.all(
-                                Radius.circular(2),
-                              ),
-                            ),
-                          ),
+                          width: 104,
+                          height: 15,
+                          child: CustomPaint(painter: _WordmarkArc()),
                         ),
                       ),
                     ],
@@ -1678,4 +1672,29 @@ class _GlyphTile extends StatelessWidget {
       ],
     ),
   );
+}
+
+/// The shallow gold smile the sheets put under the wordmark, drawn as one stroked curve.
+class _WordmarkArc extends CustomPainter {
+  const _WordmarkArc();
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = tayarakGold
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 4
+      ..strokeCap = StrokeCap.round;
+    final path = Path()
+      ..moveTo(3, 1.5)
+      ..quadraticBezierTo(
+        size.width / 2,
+        size.height + 3.5,
+        size.width - 3,
+        1.5,
+      );
+    canvas.drawPath(path, paint);
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }

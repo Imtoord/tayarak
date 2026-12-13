@@ -244,6 +244,15 @@ class _CustomerQuotePreviewState extends State<CustomerQuotePreview> {
     final locked = busy || pending != null || openingFunding;
     final ready =
         capabilities?.enabled == true && cart?.lines.isNotEmpty == true;
+    // The rows below the confirm button are the API's own numbers: the goods total from the cart
+    // lines, the fee from the quote when one exists. Nothing here is typed in.
+    final goods = (cart?.lines ?? const <CartLine>[]).fold<int>(
+      0,
+      (sum, line) => sum + line.qty * line.observedPiasters,
+    );
+    final fee = quote != null && !quote!.expired
+        ? quote!.deliveryPiasters
+        : null;
     final groups = <String, List<CartLine>>{};
     for (final line in cart?.lines ?? <CartLine>[]) {
       (groups[line.branchId] ??= []).add(line);
@@ -537,6 +546,58 @@ class _CustomerQuotePreviewState extends State<CustomerQuotePreview> {
                       onPressed: locked ? null : refresh,
                       child: Text(tr('تحديث السلة')),
                     ),
+                    const SizedBox(height: 12),
+                    // His checkout rows, on checkout only: the fee explains the total it produces
+                    // instead of competing with it. No window is printed until dispatch has real
+                    // ones, so the row holds its place with a dash.
+                    Card(
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+                        child: Row(
+                          children: [
+                            const Icon(Icons.schedule_rounded, size: 22),
+                            const SizedBox(width: 12),
+                            Expanded(child: Text(tr('موعد التوصيل'))),
+                            const SizedBox(width: 8),
+                            const Flexible(
+                              child: Text(
+                                '—',
+                                textAlign: TextAlign.end,
+                                style: TextStyle(
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    if (fee == null)
+                      Card(
+                        child: Padding(
+                          padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              _moneyRow(tr('مالي المنتجات'), egp(goods)),
+                              const SizedBox(height: 6),
+                              _moneyRow(
+                                tr('رسوم التوصيل'),
+                                fee == null ? '—' : egp(fee),
+                              ),
+                              const Divider(height: 20),
+                              _moneyRow(
+                                tr('الإجمالي النهائي'),
+                                fee == null ? '—' : egp(goods + fee),
+                                bold: true,
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    const SizedBox(height: 12),
                     FilledButton(
                       onPressed: null,
                       child: Text(tr('الطلب والدفع الحقيقي لسه مقفولين')),
@@ -549,3 +610,29 @@ class _CustomerQuotePreviewState extends State<CustomerQuotePreview> {
     );
   }
 }
+
+/// One row of the checkout summary: the label on the right, its API value on the left.
+Widget _moneyRow(String label, String value, {bool bold = false}) => Row(
+  children: [
+    Expanded(
+      child: Text(
+        label,
+        style: TextStyle(
+          fontSize: bold ? 19 : 15,
+          fontWeight: bold ? FontWeight.w800 : FontWeight.w500,
+        ),
+      ),
+    ),
+    const SizedBox(width: 12),
+    Flexible(
+      child: Text(
+        value,
+        textAlign: TextAlign.end,
+        style: TextStyle(
+          fontSize: bold ? 19 : 15,
+          fontWeight: bold ? FontWeight.w800 : FontWeight.w600,
+        ),
+      ),
+    ),
+  ],
+);
