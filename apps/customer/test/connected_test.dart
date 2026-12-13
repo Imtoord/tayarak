@@ -351,4 +351,66 @@ void main() {
       await tester.pumpWidget(const SizedBox());
     },
   );
+  testWidgets(
+    'the order screen shows the tracking estimate with its qualifier, and no time after a refusal',
+    (tester) async {
+      final arrives = DateTime.utc(2026, 12, 13, 10, 15);
+      var refused = false, trackingReads = 0;
+      final api = await logged((request) async {
+        if (request.url.path.endsWith('/tracking')) {
+          trackingReads++;
+          if (refused) return response({}, 403);
+          return response({
+            'state': 'ON_THE_WAY',
+            'mode': 'LIVE',
+            'rider': {
+              'lat': 27.18,
+              'lng': 31.18,
+              'obtainedAt': DateTime.utc(2026, 12, 13, 10).toIso8601String(),
+            },
+            'destination': {'lat': 27.19, 'lng': 31.19},
+            'etaState': 'LIVE',
+            'eta': {
+              'arrivesAt': arrives.toIso8601String(),
+              'basis': 'LIVE_ROUTE',
+            },
+            'pollAfterSeconds': 30,
+          });
+        }
+        if (request.url.path.endsWith('delivery-capabilities')) {
+          return response({}, 404);
+        }
+        return response({
+          'id': 'order-eta',
+          'status': 'OUT_FOR_DELIVERY',
+          'createdAt': DateTime.utc(2026, 12, 13, 9, 2).toIso8601String(),
+          'productsTotalPiasters': 101,
+          'vendorOrders': [],
+          'cancellations': [],
+        });
+      });
+      addTearDown(api.close);
+      await tester.pumpWidget(
+        app(CustomerOrderDetail(api: api, orderId: 'order-eta')),
+      );
+      await tester.pumpAndSettle();
+      expect(trackingReads, greaterThan(0));
+      expect(find.text('12:15 م'), findsOneWidget);
+      expect(
+        find.text('محسوب من مكان المندوب دلوقتي، مش وعد.'),
+        findsOneWidget,
+      );
+      refused = true;
+      await tester.tap(find.byTooltip('تحديث التفاصيل'));
+      await tester.pumpAndSettle();
+      expect(find.text('12:15 م'), findsNothing);
+      expect(
+        find.text(
+          'مفيش موعد وصول معروف دلوقتي. الموعد الحقيقي بيظهر في تتبع المندوب لما الطلب يتحرك.',
+        ),
+        findsOneWidget,
+      );
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
 }
