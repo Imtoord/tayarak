@@ -1296,6 +1296,16 @@ class _CustomerProductsState extends State<CustomerProducts> with ApiWork {
                     widget.branch.label,
                     style: const TextStyle(color: tayarakMuted),
                   ),
+                  // A shut shop says when it opens, not only that it is shut.
+                  if (!widget.branch.openNow &&
+                      widget.branch.closedLine() != null)
+                    Text(
+                      widget.branch.closedLine()!,
+                      style: const TextStyle(
+                        color: tayarakMuted,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
                 ],
               ),
             ),
