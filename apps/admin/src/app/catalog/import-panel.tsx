@@ -41,7 +41,7 @@ export default function ImportPanel({ session, expired, branch, onDone }: { sess
     setPreview(null); setRows(null); setReason(''); onDone();
   });
   const clean = preview && !preview.counts.refused && preview.counts.create + preview.counts.update > 0;
-  return <section className="panel" aria-labelledby="catalog-import"><h3 id="catalog-import">{t('ملف المنتجات (CSV)')}</h3>
+  return <details className="panel"><summary>{t('ملف المنتجات (CSV)')}</summary>
     <p className="hint">{t('نزّل منتجات الفرع، عدّل السعر أو الكمية أو الأقسام في Excel، وارفع الملف. هتشوف كل اللي هيتغير قبل ما يتحفظ. سطر من غير «رقم المنتج» بيعمل منتج جديد. أقصى 500 منتج في الملف.')}</p>
     <div className="portal-controls"><button disabled={busy || !branch} onClick={() => void download()}>{t('نزّل منتجات الفرع (CSV)')}</button>
       <label>{t('ارفع ملف')}<input type="file" accept=".csv,text/csv" disabled={busy || !branch} onChange={e => void read(e.target.files?.[0])} /></label></div>
@@ -53,5 +53,5 @@ export default function ImportPanel({ session, expired, branch, onDone }: { sess
       <ul className="line-items">{preview.planned.filter(p => p.action !== 'UNCHANGED').slice(0, 200).map(p => <li key={p.line}><span>{t(actions[p.action])} • {p.name}{p.needsReview && <> <Badge tone="warning">{t('محتاج مراجعة')}</Badge></>}</span><span>{p.changes.map(c => changeLabels[c] ? t(changeLabels[c]) : c).join(t('، '))}</span></li>)}</ul>
       {clean && <div className="portal-controls"><label>{t('سبب التعديل')}<input value={reason} onChange={e => setReason(e.target.value)} maxLength={500} /></label><button className="primary" disabled={busy || !reason.trim()} onClick={() => void apply()}>{t('احفظ الملف')}</button></div>}
     </>}
-  </section>;
+  </details>;
 }

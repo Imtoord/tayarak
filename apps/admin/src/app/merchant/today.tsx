@@ -22,5 +22,5 @@ export default function Today({ session, expired, counts, asked }: { session: We
     { icon: 'box', tone: 'info', label: t('مستني المندوب'), value: shown(counts.ready) },
   ];
   if (sales) items.push({ icon: 'check', tone: 'success', label: t('اتسلّم من طلبات النهارده'), value: sales.orders }, { icon: 'ledger', label: t('مبيعات النهارده'), value: <bdi>{money(sales.goodsPiasters)}</bdi> });
-  return <Figures items={items} />;
+  return <Figures items={items} className="shop-figures" />;
 }

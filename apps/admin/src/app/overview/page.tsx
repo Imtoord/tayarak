@@ -27,7 +27,7 @@ function Board({ session, expired, region }: { session: WebSession; expired: () 
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => { read(load); }, [load]);
   const open = counts ? attention.filter(row => counts[row.key] > 0) : [];
-  return <><PageHead greeting={t('أهلاً {name} • {day}', { name: actor?.displayName ?? '', day: date(Date.now(), { dateStyle: 'full' }) })} title={t('المنطقة دلوقتي')} actions={<button disabled={desk.busy} onClick={() => read(load)}><Icon name="refresh" />{t('تحديث')}</button>}>{t('الأرقام وقت آخر تحديث، واليوم بيبدأ 12 بالليل بتوقيت القاهرة.')}</PageHead>
+  return <><PageHead greeting={t('أهلاً {name} • {day}', { name: actor?.displayName ?? '', day: date(Date.now(), { dateStyle: 'full' }) })} title={t('المنطقة دلوقتي')} actions={<button disabled={desk.busy} onClick={() => read(load)}><Icon name="refresh" /><span className="label">{t('تحديث')}</span></button>}>{t('الأرقام وقت آخر تحديث، واليوم بيبدأ 12 بالليل بتوقيت القاهرة.')}</PageHead>
     <RecoveryStatus {...desk} />{!counts && desk.busy && <Skeleton />}
     {counts && <><h3 className="section-title">{t('محتاج تدخّل')}</h3>
       {open.length ? <nav className="attention" aria-label={t('محتاج تدخّل')}>{open.map(row => <Link key={row.key} href={row.href}><span className="figure-icon"><Icon name={attentionIcons[row.key] ?? 'orders'} /></span><span>{t(row.label)}</span><Badge tone="warning">{counts[row.key]}</Badge></Link>)}</nav> : <p className="all-clear"><Icon name="check" />{t('مفيش حاجة مستنياك')}</p>}

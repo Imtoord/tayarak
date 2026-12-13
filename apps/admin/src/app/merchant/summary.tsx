@@ -1,7 +1,7 @@
 'use client';
 import { useI18n } from '../../l10n/provider';
 import Link from 'next/link';
-import { useEffect, useState } from 'react';
+import { type ReactNode, useEffect, useState } from 'react';
 import { usePortalTask } from '../portal-task';
 import { Badge } from '../ui';
 import { type WebSession } from '../web-session.mjs';
@@ -11,7 +11,7 @@ type Low = { id: string; name: string; stockQuantity: number; branch: { label: s
 type Sales = { products: { productId: string | null; name: string; units: number; goodsPiasters: number }[] };
 const cairoDay = (offset = 0) => new Date(Date.now() + offset * 86_400_000).toLocaleDateString('en-CA', { timeZone: 'Africa/Cairo' });
 
-export default function MerchantSummary({ session, expired }: { session: WebSession; expired: () => void }) {
+export default function MerchantSummary({ session, expired, children }: { session: WebSession; expired: () => void; children?: ReactNode }) {
   const { t, money } = useI18n();
   const { error, run } = usePortalTask(expired);
   const [low, setLow] = useState<Low[] | null>(null), [best, setBest] = useState<Sales['products'] | null>(null);
@@ -19,7 +19,7 @@ export default function MerchantSummary({ session, expired }: { session: WebSess
     const [stock, sales] = await Promise.all([session.request<Low[]>('merchant/low-stock'), session.request<Sales>(`merchant/sales-report?from=${cairoDay(-6)}&to=${cairoDay()}`)]);
     setLow(stock); setBest(sales.products.slice(0, 5));
   }); }, [run, session]);
-  return <section className="report" aria-labelledby="merchant-summary"><h2 id="merchant-summary">{t('فرعك النهارده')}</h2>
+  return <section className="screen-part" aria-labelledby="merchant-summary"><h2 id="merchant-summary">{t('فرعك النهارده')}</h2>
     {error && <p role="alert" className="portal-error">{t(error)}</p>}
     <div className="case-grid">
       <article className="case-card"><h3>{t('هيخلص قريب')} {low && low.length > 0 && <Badge tone="warning">{low.length}</Badge>}</h3>
@@ -30,6 +30,7 @@ export default function MerchantSummary({ session, expired }: { session: WebSess
         {best && !best.length && <p>{t('لسه مفيش طلبات اتسلّمت في الأسبوع ده.')}</p>}
         {!!best?.length && <ol className="line-items">{best.map(p => <li key={`${p.productId}:${p.name}`}><span>{t('{name} • {units} قطعة', { name: p.name, units: p.units })}</span><bdi>{money(p.goodsPiasters)}</bdi></li>)}</ol>}
         <Link href="/merchant/sales">{t('تقرير المبيعات')}</Link></article>
+      {children}
     </div>
   </section>;
 }

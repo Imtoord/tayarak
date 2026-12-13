@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { chooseRegion, expectAccessible, fixture, openMenu, openScreen, signIn, signOut, watchConsole } from './support';
+import { closeMenu, chooseRegion, expectAccessible, fixture, openMenu, openScreen, signIn, signOut, watchConsole, preferences } from './support';
 
 // Each journey signs in once and walks its screens through the sidebar (see support.ts for why).
 // The journeys are independent; playwright.config.ts runs them one at a time.
@@ -58,7 +58,8 @@ test('super admin: overview, English and back, regions, orders, support chats, f
   });
 
   await test.step('English inside the portal, kept across screens, then Arabic again', async () => {
-    await page.locator('.topbar').getByRole('button', { name: /English/ }).click();
+    await (await preferences(page)).getByRole('button', { name: /English/ }).click();
+    await closeMenu(page);
     await expect(page.locator('html')).toHaveAttribute('dir', 'ltr');
     await expect(page.locator('.topbar h1')).toHaveText('Overview');
     await expect(page.getByRole('heading', { level: 2, name: 'The region now' })).toBeVisible();
@@ -69,7 +70,8 @@ test('super admin: overview, English and back, regions, orders, support chats, f
     await expect(page.locator('html')).toHaveAttribute('lang', 'en');
     await expect(page.getByRole('heading', { level: 2, name: 'Service regions' })).toBeVisible();
     await expectAccessible(page, testInfo, 'regions-en');
-    await page.locator('.topbar').getByRole('button', { name: /العربية/ }).click();
+    await (await preferences(page)).getByRole('button', { name: /العربية/ }).click();
+    await closeMenu(page);
     await expect(page.locator('html')).toHaveAttribute('lang', 'ar');
     await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
     await expect(page.locator('.topbar h1')).toHaveText('المناطق');
@@ -161,7 +163,8 @@ test('merchant: branch orders, dark theme, add and edit a product, sign-out', as
   });
 
   await test.step('dark theme, kept across screens', async () => {
-    await page.locator('.topbar').getByRole('combobox', { name: 'المظهر' }).selectOption('dark');
+    await (await preferences(page)).getByRole('combobox', { name: 'المظهر' }).selectOption('dark');
+    await closeMenu(page);
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
     await expectAccessible(page, testInfo, 'merchant-orders-dark');
   });

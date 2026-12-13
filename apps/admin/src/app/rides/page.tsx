@@ -94,7 +94,7 @@ function Rides({ session, expired, region, canAct }: { session: WebSession; expi
   useEffect(() => { if (view === 'RIDES') read(load); }, [load, view]);
   const older = async () => { const last = more.at(-1)?.id ?? page?.nextBefore; if (!last) return; const next = parseRides(await session.request(`${path}?stage=${filter}&before=${encodeURIComponent(last)}`)); setMore(rows => [...rows, ...next.items]); setPage(p => p && { ...p, nextBefore: next.nextBefore }); };
   const rows = [...(page?.items ?? []), ...more];
-  return <><PageHead title={t('المشاوير')} actions={view === 'RIDES' && <>{canAct && <button disabled={locked} onClick={() => desk.send(`${path}/tick`, {}, t('اتعمل بحث جديد عن مندوبين.'), load)}>{t('دوّر على مندوبين دلوقتي')}</button>}<button disabled={desk.busy} onClick={() => read(load)}><Icon name="refresh" />{t('تحديث')}</button></>}>
+  return <><PageHead title={t('المشاوير')} actions={view === 'RIDES' && <>{canAct && <button disabled={locked} onClick={() => desk.send(`${path}/tick`, {}, t('اتعمل بحث جديد عن مندوبين.'), load)}>{t('دوّر على مندوبين دلوقتي')}</button>}<button disabled={desk.busy} onClick={() => read(load)}><Icon name="refresh" /><span className="label">{t('تحديث')}</span></button></>}>
       {t('المشوار الشخصي: العميل بيطلب مندوب يوصّله من مكان لمكان، وبيدفع الأجرة كاش في الآخر. الأجرة والعمولة بيتسجلوا في دفتر الكاش زي رسوم التوصيل.')}</PageHead>
     <div className="filter-row"><Segments label={t('العرض')} value={view} disabled={locked} onChange={setView} options={[{ value: 'RIDES', label: t('المشاوير') }, ...(canAct ? [{ value: 'TARIFF' as const, label: t('أجرة المشاوير') }] : [])]} /></div>
     {view === 'TARIFF' ? <Tariffs session={session} expired={expired} region={region} /> : <>

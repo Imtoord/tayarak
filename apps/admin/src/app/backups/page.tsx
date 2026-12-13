@@ -22,7 +22,7 @@ function Board({ session, expired }: { session: WebSession; expired: () => void 
   const { busy, error, run } = usePortalTask(expired), [s, setS] = useState<Status | null>(null);
   const load = useCallback(() => run(async () => setS(await session.request<Status>('admin/backups'))), [run, session]);
   useEffect(() => { void load(); }, [load]);
-  return <><PageHead title={t('النسخ الاحتياطي')} actions={<button disabled={busy} onClick={() => void load()}><Icon name="refresh" />{t('تحديث')}</button>}>{t('آخر النسخ وتجارب الاسترجاع زي ما خدمة النسخ سجّلتها. أوقات وأحجام بس.')}</PageHead>
+  return <><PageHead title={t('النسخ الاحتياطي')} actions={<button disabled={busy} onClick={() => void load()}><Icon name="refresh" /><span className="label">{t('تحديث')}</span></button>}>{t('آخر النسخ وتجارب الاسترجاع زي ما خدمة النسخ سجّلتها. أوقات وأحجام بس.')}</PageHead>
     {error && <p role="alert" className="portal-error">{t(error)}</p>}
     {s && <div className="case-grid">
       <article className="case-card"><h3>{t('آخر نسخة ناجحة')} {s.late === null ? <Badge tone="danger">{t('مفيش ولا نسخة متسجلة')}</Badge> : s.late ? <Badge tone="danger">{t('متأخرة')}</Badge> : <Badge tone="success">{t('في معادها')}</Badge>}</h3>

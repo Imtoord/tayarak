@@ -1,6 +1,6 @@
 'use client';
 import { useT } from '../l10n/provider';
-import type { ReactNode } from 'react';
+import { createContext, type ReactNode, useContext } from 'react';
 import type { Tone } from './recovery.mjs';
 
 const paths: Record<string, string> = {
@@ -50,15 +50,17 @@ export function Skeleton({ rows = 3 }: { rows?: number }) {
   const t = useT();
   return <div className="skeletons" role="status"><span className="visually-hidden">{t('جاري التحميل…')}</span>{Array.from({ length: rows }, (_, index) => <div className="skeleton" key={index} aria-hidden="true" />)}</div>;
 }
-/** `greeting` turns the head into the red welcome card of a home screen (design v2). */
+/** The name of the open screen, as the top bar shows it. */
+export const ScreenTitle = createContext('');
+/** A head that only repeats the screen's name keeps it for screen readers. `greeting` turns the head into the red welcome card of a home screen (design v2). */
 export function PageHead({ title, children, actions, greeting }: { title: string; children?: ReactNode; actions?: ReactNode; greeting?: string }) {
-  const t = useT();
-  return <div className={greeting ? 'page-head welcome' : 'page-head'}><div>{greeting && <p className="greeting">{greeting}</p>}<h2>{t(title)}</h2>{children && <p>{children}</p>}</div>{actions && <div className="page-actions">{actions}</div>}</div>;
+  const t = useT(), repeated = t(title) === t(useContext(ScreenTitle));
+  return <div className={greeting ? 'page-head welcome' : 'page-head'}><div>{greeting && <p className="greeting">{greeting}</p>}<h2 className={repeated ? 'visually-hidden' : undefined}>{t(title)}</h2>{children && <p>{children}</p>}</div>{actions && <div className="page-actions">{actions}</div>}</div>;
 }
 export type Figure = { icon: string; label: string; value: ReactNode; tone?: Tone };
 /** Today's figures: an icon, what it counts, and the number. */
-export function Figures({ items }: { items: Figure[] }) {
-  return <div className="metrics figures">{items.map(item => <article key={item.label} data-tone={item.tone ?? 'neutral'}><span className="figure-icon"><Icon name={item.icon} /></span><div><span>{item.label}</span><strong>{item.value}</strong></div></article>)}</div>;
+export function Figures({ items, className }: { items: Figure[]; className?: string }) {
+  return <div className={className ? `metrics figures ${className}` : 'metrics figures'}>{items.map(item => <article key={item.label} data-tone={item.tone ?? 'neutral'}><span className="figure-icon"><Icon name={item.icon} /></span><div><span>{item.label}</span><strong>{item.value}</strong></div></article>)}</div>;
 }
 /** Buttons rather than ARIA tabs: each one simply reloads the list below it. */
 export function Segments<T extends string>({ label, value, options, onChange, disabled }: { label: string; value: T; options: { value: T; label: string }[]; onChange: (value: T) => void; disabled?: boolean }) {

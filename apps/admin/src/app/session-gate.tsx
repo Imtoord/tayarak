@@ -10,7 +10,7 @@ import SecondStep from './second-step';
 import SignIn from './sign-in';
 import type { Actor, WebSession } from './web-session.mjs';
 import { useSharedSession } from './session-provider';
-import { Brand, Empty, Icon } from './ui';
+import { Brand, Empty, Icon, ScreenTitle } from './ui';
 import { moneyMode } from './money-mode.mjs';
 
 const staff = ['ADMIN', 'SUPER_ADMIN'];
@@ -18,20 +18,20 @@ const screens = [
   { href: '/overview', label: msg('نظرة عامة'), icon: 'overview', roles: staff },
   { href: '/search', label: msg('بحث'), icon: 'search', roles: staff },
   { href: '/audit', label: msg('سجل المراجعة'), icon: 'shield', roles: staff },
-  { href: '/operations', label: msg('العمليات والتوزيع'), icon: 'dispatch', roles: staff },
+  { href: '/operations', label: msg('العمليات والتوزيع'), short: msg('التوزيع'), icon: 'dispatch', roles: staff },
   { href: '/orders', label: msg('الطلبات'), icon: 'orders', roles: staff },
   { href: '/anything', label: msg('اطلب أي حاجة'), icon: 'box', roles: [...staff, 'SUPPORT'] },
   { href: '/parcels', label: msg('الطرود'), icon: 'box', roles: [...staff, 'SUPPORT'] },
   { href: '/rides', label: msg('المشاوير'), icon: 'rider', roles: [...staff, 'SUPPORT'] },
-  { href: '/support', label: msg('خدمة العملاء'), icon: 'chat', roles: [...staff, 'SUPPORT'] },
-  { href: '/recovery', label: msg('الإلغاءات والمرتجعات'), icon: 'returns', roles: [...staff, 'SUPPORT'] },
+  { href: '/support', label: msg('خدمة العملاء'), short: msg('الدعم'), icon: 'chat', roles: [...staff, 'SUPPORT'] },
+  { href: '/recovery', label: msg('الإلغاءات والمرتجعات'), short: msg('الإلغاءات'), icon: 'returns', roles: [...staff, 'SUPPORT'] },
   { href: '/support/chats', label: msg('المحادثات'), icon: 'chat', roles: [...staff, 'SUPPORT'] },
   { href: '/support/reports', label: msg('بلاغات المحادثات'), icon: 'shield', roles: [...staff, 'SUPPORT'] },
   { href: '/support/reviews', label: msg('مراجعة التقييمات'), icon: 'star', roles: [...staff, 'SUPPORT'] },
-  { href: '/finance', label: msg('المراجعة المحاسبية'), icon: 'ledger', roles: [...staff, 'FINANCE'] },
-  { href: '/finance/payments', label: msg('تأكيد المدفوعات'), icon: 'shield', roles: [...staff, 'FINANCE'] },
-  { href: '/finance/settlements', label: msg('تسويات المندوبين'), icon: 'settle', roles: [...staff, 'FINANCE'] },
-  { href: '/finance/live', label: msg('عمولات الطلبات الحقيقية'), icon: 'ledger', roles: [...staff, 'FINANCE'] },
+  { href: '/finance', label: msg('المراجعة المحاسبية'), short: msg('المراجعة'), icon: 'ledger', roles: [...staff, 'FINANCE'] },
+  { href: '/finance/payments', label: msg('تأكيد المدفوعات'), short: msg('المدفوعات'), icon: 'shield', roles: [...staff, 'FINANCE'] },
+  { href: '/finance/settlements', label: msg('تسويات المندوبين'), short: msg('التسويات'), icon: 'settle', roles: [...staff, 'FINANCE'] },
+  { href: '/finance/live', label: msg('عمولات الطلبات الحقيقية'), short: msg('العمولات'), icon: 'ledger', roles: [...staff, 'FINANCE'] },
   { href: '/finance/sales', label: msg('مبيعات المحلات'), icon: 'ledger', roles: [...staff, 'FINANCE'] },
   { href: '/regions', label: msg('المناطق'), icon: 'map', roles: staff },
   { href: '/rollout', label: msg('تشغيل الخدمات'), icon: 'settle', roles: staff },
@@ -46,11 +46,11 @@ const screens = [
   { href: '/banners', label: msg('بانرات الرئيسية'), icon: 'picture', roles: staff },
   { href: '/home-rows', label: msg('صفوف الرئيسية'), icon: 'store', roles: staff },
   { href: '/referrals', label: msg('ادعي صحابك'), icon: 'people', roles: [...staff, 'FINANCE'] },
-  { href: '/merchant', label: msg('طلبات الفروع'), icon: 'store', roles: ['MERCHANT'] },
+  { href: '/merchant', label: msg('طلبات الفروع'), short: msg('الطلبات'), icon: 'store', roles: ['MERCHANT'] },
   { href: '/catalog', label: msg('المنتجات'), icon: 'box', roles: [...staff, 'MERCHANT'] },
   { href: '/merchant/returns', label: msg('مرتجعات الفروع'), icon: 'returns', roles: ['MERCHANT'] },
   { href: '/merchant/statement', label: msg('كشف البضاعة'), icon: 'ledger', roles: ['MERCHANT'] },
-  { href: '/merchant/sales', label: msg('مبيعات الفروع'), icon: 'ledger', roles: ['MERCHANT'] },
+  { href: '/merchant/sales', label: msg('مبيعات الفروع'), short: msg('المبيعات'), icon: 'ledger', roles: ['MERCHANT'] },
   { href: '/merchant/reviews', label: msg('تقييمات الفروع'), icon: 'star', roles: ['MERCHANT'] },
   { href: '/merchant/promotions', label: msg('عروض فروعك'), icon: 'price', roles: ['MERCHANT'] },
   { href: '/merchant/help', label: msg('المساعدة'), icon: 'chat', roles: ['MERCHANT'] },
@@ -71,6 +71,7 @@ const quick: Record<string, string[]> = {
   FINANCE: ['/finance', '/finance/payments', '/finance/settlements', '/finance/live'],
 };
 const staffQuick = ['/overview', '/orders', '/operations', '/support'];
+const briefMode: Record<string, string> = { live: msg('كاش حقيقي'), paused: msg('الكاش متوقف'), demo: msg('تجريبي') };
 const portalRoles = ['ADMIN', 'SUPER_ADMIN', 'SUPPORT', 'FINANCE', 'MERCHANT'];
 
 /** B12: real cash orders on or not, read from the regions the account sees; cached a minute across pages. */
@@ -90,7 +91,7 @@ function MoneyBadge({ session, actorId }: { session: WebSession; actorId: string
     return () => { alive = false; };
   }, [session, actorId]);
   if (!mode?.label) return null;
-  return <span className={`notice notice-${mode.tone}`}><Icon name="shield" />{t(mode.label, { count: mode.count })}</span>;
+  return <span className={`notice notice-${mode.tone}`}><Icon name="shield" /><span className="long">{t(mode.label, { count: mode.count })}</span>{briefMode[mode.tone] && <span className="brief">{t(briefMode[mode.tone])}</span>}</span>;
 }
 
 export default function SessionGate({ title, roles, children }: { title: string; roles: string[]; children: (session: WebSession, expired: () => void) => ReactNode }) {
@@ -106,16 +107,16 @@ export default function SessionGate({ title, roles, children }: { title: string;
   // The service refuses everything else until this is done.
   if (actor.mustEnroll) return <main className="enrol"><Brand /><h1>{t('حساب الإدارة محتاج خطوة تانية للدخول')}</h1><SecondStep session={session} expired={() => setActor(null)} mfa={{ available: true, required: true, enabled: false, recoveryCodesLeft: 0 }} onChange={() => setActor(session.enrolled())} /><button onClick={() => { setActor(null); void session.logout(); }}>{t('تسجيل الخروج')}</button></main>;
   const mine = screens.filter(screen => screen.roles.includes(actor.role)), allowed = roles.includes(actor.role);
-  const link = (screen: typeof screens[number], onClick?: () => void) => <Link key={screen.href} href={screen.href} onClick={onClick} aria-current={pathname === screen.href ? 'page' : undefined}><Icon name={screen.icon} /><span>{t(screen.label)}</span></Link>;
+  const link = (screen: typeof screens[number], onClick?: () => void, brief = false) => <Link key={screen.href} href={screen.href} onClick={onClick} aria-current={pathname === screen.href ? 'page' : undefined}><Icon name={screen.icon} /><span>{t(brief && screen.short ? screen.short : screen.label)}</span></Link>;
   return <div className="portal">
     <a className="skip-link" href="#content">{t('تخطي للمحتوى')}</a>
     <aside className="sidebar" data-open={menu || undefined}><Brand />
       <button type="button" className="menu-toggle" aria-expanded={menu} aria-controls="portal-menu" onClick={() => setMenu(open => !open)}><Icon name={menu ? 'close' : 'menu'} />{menu ? t('اقفل القايمة') : t('القايمة')}</button>
       <nav id="portal-menu" aria-label={t('أقسام البوابة')}>{sections.map(section => { const rows = section.hrefs.flatMap(href => mine.filter(screen => screen.href === href)); return rows.length ? <div className="menu-section" key={section.label}><p>{t(section.label)}</p>{rows.map(screen => link(screen, () => setMenu(false)))}</div> : null; })}</nav>
-      <div className="sidebar-user"><Link href="/account" aria-current={pathname === '/account' ? 'page' : undefined}><span className="avatar" aria-hidden="true">{[...actor.displayName.trim()][0] ?? ''}</span><span className="sidebar-name"><strong>{actor.displayName}</strong><span>{t('{role} • حسابي', { role: roleLabels[actor.role] ?? actor.role })}</span></span></Link><button onClick={() => { setActor(null); void session.logout(); }}><Icon name="logout" />{t('تسجيل الخروج')}</button></div>
+      <div className="sidebar-user"><Preferences /><Link href="/account" aria-current={pathname === '/account' ? 'page' : undefined}><span className="avatar" aria-hidden="true">{[...actor.displayName.trim()][0] ?? ''}</span><span className="sidebar-name"><strong>{actor.displayName}</strong><span>{t('{role} • حسابي', { role: roleLabels[actor.role] ?? actor.role })}</span></span></Link><button onClick={() => { setActor(null); void session.logout(); }}><Icon name="logout" />{t('تسجيل الخروج')}</button></div>
     </aside>
     <main id="content" className="content"><header className="topbar"><h1>{t(title)}</h1><Preferences /><MoneyBadge session={session} actorId={actor.id} /></header>
-      {allowed ? <div key={`${actor.id}:${session.revision}`}>{children(session, () => setActor(null))}</div> : <Empty title={t('القسم ده مش متاح لحسابك')}>{t('اختار قسم من القائمة، أو سجّل الدخول بحساب عليه الصلاحية.')}</Empty>}
+      {allowed ? <ScreenTitle.Provider value={title}><div className="screen" key={`${actor.id}:${session.revision}`}>{children(session, () => setActor(null))}</div></ScreenTitle.Provider> : <Empty title={t('القسم ده مش متاح لحسابك')}>{t('اختار قسم من القائمة، أو سجّل الدخول بحساب عليه الصلاحية.')}</Empty>}
     </main>
-    <nav className="quick-nav" aria-label={t('وصول سريع')}>{(quick[actor.role] ?? staffQuick).flatMap(href => mine.filter(screen => screen.href === href)).map(screen => link(screen))}</nav></div>;
+    <nav className="quick-nav" aria-label={t('وصول سريع')}>{(quick[actor.role] ?? staffQuick).flatMap(href => mine.filter(screen => screen.href === href)).map(screen => link(screen, undefined, true))}</nav></div>;
 }

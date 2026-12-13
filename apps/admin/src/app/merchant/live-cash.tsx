@@ -43,9 +43,9 @@ export default function LiveCash({ session, vendorOrderId, revision, expired, ch
     {view.payment && <div><p>{view.payment.evidenceReference ? t('المندوب سجّل إنه دفع {amount} • مرجع {reference}', { amount: money(view.payment.amountPiasters), reference: view.payment.evidenceReference }) : t('المندوب سجّل إنه دفع {amount}', { amount: money(view.payment.amountPiasters) })}</p>{answer(view.payment, msg('استلمت المبلغ {amount}'))}</div>}
     {view.status === 'READY' && view.payment?.answer === 'CONFIRMED' && !cancelling &&
       <button className="primary" disabled={busy} onClick={() => void act('handover', { expectedVersion: view.version })}>{t('سلّمت البضاعة للمندوب')}</button>}
-    {cancelling && <p className="portal-error">{t('الطلب اتلغى.')} {view.payment ? t('رجّع للمندوب الفلوس اللي دفعها، وأكّد لما ترجعلك البضاعة.') : t('أكّد لما البضاعة تبقى عندك.')}</p>}
+    {cancelling && <p>{view.payment ? t('رجّع للمندوب الفلوس اللي دفعها، وأكّد لما ترجعلك البضاعة.') : t('أكّد لما البضاعة تبقى عندك.')}</p>}
     {view.refund && <div><p>{t('المندوب سجّل إنك رجّعتله {amount}', { amount: money(view.refund.amountPiasters) })}</p>{answer(view.refund, msg('أيوه، رجّعت للمندوب {amount}'))}</div>}
     {cancelling && (!view.payment || view.refund?.answer === 'CONFIRMED') &&
-      <button disabled={busy} onClick={() => void act('returned', { expectedVersion: view.version })}>{t('البضاعة رجعت الفرع')}</button>}
+      <button className="primary" disabled={busy} onClick={() => void act('returned', { expectedVersion: view.version })}>{t('البضاعة رجعت الفرع')}</button>}
   </section>;
 }

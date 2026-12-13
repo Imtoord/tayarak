@@ -9,14 +9,14 @@ import { useRecovery } from './use-recovery';
 import type { WebSession } from './web-session.mjs';
 
 const span = (from: string, to: string, locale: 'ar' | 'en') => from === to ? dayLabel(from, locale) : `${dayLabel(from, locale)} – ${dayLabel(to, locale)}`;
-function Card({ id, metric, previousLabel }: { id: MetricId; metric: Metric; previousLabel: string }) {
+function Card({ id, metric }: { id: MetricId; metric: Metric }) {
   const { t } = useI18n();
   const info = metricInfo[id], change = changePercent(metric.current, metric.previous), unavailable = metric.current === null;
   return <article className="insight-card" data-change={unavailable ? 'none' : change.kind}>
     <h4>{t(info.label)}</h4>
     {unavailable ? <><strong>{t('مش متاح')}</strong><p className="small-note">{t(unavailableReasons[metric.unavailable ?? ''] ?? '')}</p></>
       : <><strong><bdi>{t(formatValue(metric.unit, metric.current as number | string))}</bdi></strong>
-        <p className="insight-compare">{previousLabel}: <bdi>{metric.previous === null ? t('مش متاح') : t(formatValue(metric.unit, metric.previous))}</bdi></p>
+        <p className="insight-compare">{t('اللي قبلها')}: <bdi>{metric.previous === null ? t('مش متاح') : t(formatValue(metric.unit, metric.previous))}</bdi></p>
         <p className="insight-change">{t(changeText(change))}</p></>}
     <details><summary>{t('التعريف')}</summary><p>{t(info.definition)}</p></details>
   </article>;
@@ -35,7 +35,7 @@ export default function InsightsSection({ session, expired, region }: { session:
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => { if (preset !== 'custom') read(() => load(presetRange(preset, today))); }, [preset, load]);
   const submit = () => { const bad = rangeProblem(custom.from, custom.to); setProblem(bad); if (!bad) read(() => load(custom)); };
-  const previousLabel = data ? t('الفترة اللي قبلها ({span})', { span: span(data.previousPeriod.from, data.previousPeriod.to, locale) }) : t('الفترة اللي قبلها');
+  const previousLabel = data ? t('الفترة اللي قبلها ({span})', { span: span(data.previousPeriod.from, data.previousPeriod.to, locale) }) : '';
   return <section aria-labelledby="insights-title">
     <h3 className="section-title" id="insights-title">{t('أرقام الفترة')}</h3>
     <div className="insight-controls"><Segments label={t('الفترة')} value={preset} onChange={setPreset} options={presets} disabled={desk.busy} />
@@ -45,10 +45,10 @@ export default function InsightsSection({ session, expired, region }: { session:
         <button type="submit" disabled={desk.busy}>{t('اعرض')}</button></form>}
     </div>
     {problem && <p className="portal-error" role="alert">{t(problem)}</p>}
-    <p className="small-note">{t('طلبات حقيقية بس، والأيام بتوقيت القاهرة.')} {preset !== 'custom' || data ? t('الفترة: {span}.', { span: span(data?.period.from ?? range.from, data?.period.to ?? range.to, locale) }) : ''}</p>
+    <p className="small-note">{t('طلبات حقيقية بس، والأيام بتوقيت القاهرة.')} {preset !== 'custom' || data ? t('الفترة: {span}.', { span: span(data?.period.from ?? range.from, data?.period.to ?? range.to, locale) }) : ''}{data && ` ${previousLabel}.`}</p>
     <RecoveryStatus {...desk} />{!data && desk.busy && <Skeleton />}
     {data && <>
-      <div className="insight-grid">{metricOrder.map(id => <Card key={id} id={id} metric={data.metrics[id]} previousLabel={previousLabel} />)}</div>
+      <div className="insight-grid">{metricOrder.map(id => <Card key={id} id={id} metric={data.metrics[id]} />)}</div>
       <div className="chart-grid">
         <DayTable title={t('الطلبات يوم بيوم')} days={data.series.current} lines={[{ name: t('اتعملت'), pick: d => d.ordersPlaced }, { name: t('اتسلمت'), pick: d => d.ordersDelivered }, { name: t('اتلغت'), pick: d => d.ordersCancelled }]} />
         <DayTable title={t('رسوم التوصيل والعمولة يوم بيوم')} days={data.series.current}

@@ -21,8 +21,9 @@ export function watchConsole(page: Page) {
   return { assertClean: () => expect(problems, 'browser console errors').toEqual([]) };
 }
 
-/** WCAG 2.x A/AA checks by axe-core on what is on screen now. */
+/** WCAG 2.x A/AA checks by axe-core on what is on screen now, and nothing wider than the screen. */
 export async function expectAccessible(page: Page, testInfo: TestInfo, label: string) {
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), `sideways scroll on ${label}`).toBeLessThanOrEqual(0);
   const result = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze();
   const summary = result.violations.map(v => `${v.id} (${v.impact}): ${v.nodes.length} × ${v.nodes.slice(0, 3).map(n => n.target.join(' ')).join(' | ')}`);
   if (summary.length) await testInfo.attach(`axe-${label}`, { body: JSON.stringify(result.violations, null, 2), contentType: 'application/json' });
@@ -41,6 +42,16 @@ export async function signIn(page: Page, phone: string, password: string) {
 export async function openMenu(page: Page) {
   const toggle = page.locator('.menu-toggle');
   if (await toggle.isVisible() && await toggle.getAttribute('aria-expanded') === 'false') await toggle.click();
+}
+
+/** The language and theme switches: in the top bar, or in the menu on a phone. */
+export async function preferences(page: Page) {
+  await openMenu(page);
+  return page.locator('.topbar .preferences, .sidebar-user .preferences').filter({ visible: true });
+}
+export async function closeMenu(page: Page) {
+  const toggle = page.locator('.menu-toggle');
+  if (await toggle.isVisible() && await toggle.getAttribute('aria-expanded') === 'true') await toggle.click();
 }
 
 /** The session lives in memory only (a reload signs out), so screens are opened from the sidebar, as people do. */

@@ -24,7 +24,7 @@ function Returns({ session, expired }: { session: WebSession; expired: () => voi
   }, [session]);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => { read(() => load('OPEN')); }, [load]);
-  return <><PageHead title={t('البضاعة الراجعة لفروعك')} actions={<button disabled={desk.busy} onClick={() => read(() => load(view))}><Icon name="refresh" />{t('تحديث')}</button>}>{t('سجّل اللي استلمته فعلًا. المندوب والعميل ليهم تأكيد مستقل، ومحدش بيقفل خطوة حد تاني.')}</PageHead>
+  return <><PageHead title={t('البضاعة الراجعة لفروعك')} actions={<button disabled={desk.busy} onClick={() => read(() => load(view))}><Icon name="refresh" /><span className="label">{t('تحديث')}</span></button>}>{t('سجّل اللي استلمته فعلًا. المندوب والعميل ليهم تأكيد مستقل، ومحدش بيقفل خطوة حد تاني.')}</PageHead>
     <Segments<View> label={t('عرض المرتجعات')} value={view} disabled={desk.busy} options={[{ value: 'OPEN', label: t('محتاجة متابعة') }, { value: 'CLOSED', label: t('مقفولة') }]} onChange={next => { setView(next); read(() => load(next)); }} />
     <RecoveryStatus {...desk} />
     {sandboxOff && <p className="info-note">{t('مرتجعات الطلبات التجريبية مش شغالة هنا. مرتجعات الطلبات الحقيقية تحت.')}</p>}
