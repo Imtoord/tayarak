@@ -129,6 +129,33 @@ try {
     const sent = await fetch(`http://127.0.0.1:${port}/api/products/${product.id}/image`, { method: 'POST', headers: { Authorization: `Bearer ${tokens.get(admin.id)}`, 'Content-Type': 'image/jpeg', 'Idempotency-Key': randomUUID() }, body: picture, signal: AbortSignal.timeout(12000) });
     if (!sent.ok) throw new Error(`Owned finance lab seed rejected (${sent.status})`);
   }
+  // A demo town's worth of shops, so the storefronts and the basket can be judged on something that looks
+  // like Dairut rather than «محل مصطنع 1». Pictures come from scripts/demo-catalogue-photos.py, which caches
+  // them and records each Commons file page and licence; a shop without a picture is still seeded.
+  let photoManifest = {};
+  try { photoManifest = JSON.parse(await readFile(resolve(root, '.local/demo-catalogue-photos.json'), 'utf8')); } catch { photoManifest = {}; }
+  const dairut = [
+    { name: 'سوبر ماركت النور', category: 'GROCERY', products: [['أرز مصري ١ كجم', 4200, 'أرز', 'GROCERY-أرز-مصري-١-كجم'], ['سكر ١ كجم', 3800, 'بقالة', 'GROCERY-سكر-١-كجم'], ['زيت عافية ١ لتر', 9500, 'زيوت', 'GROCERY-زيت-عافية-١-لتر'], ['شاي العروسة ١٠٠ فتلة', 6500, 'مشروبات', 'GROCERY-شاي-العروسة-١٠٠-فتلة'], ['لبن جهينة ١ لتر', 3400, 'ألبان', 'GROCERY-لبن-جهينة-١-لتر'], ['مكرونة إيتالية ٤٠٠ جم', 1800, 'بقالة', 'GROCERY-مكرونة-إيتالية-٤٠٠-جم']] },
+    { name: 'كشري التحرير', category: 'RESTAURANT', products: [['طبق كشري وسط', 4500, 'أطباق', 'RESTAURANT-طبق-كشري-وسط'], ['طبق كشري كبير', 6000, 'أطباق', 'RESTAURANT-طبق-كشري-كبير'], ['فول مدمس', 2500, 'أطباق', 'RESTAURANT-فول-مدمس'], ['طعمية ٤ حبات', 1500, 'مقبلات', 'RESTAURANT-طعمية-٤-حبات'], ['مكرونة بالبشاميل', 5500, 'أطباق', 'RESTAURANT-مكرونة-بالبشاميل'], ['عصير ليمون', 1200, 'مشروبات', 'RESTAURANT-عصير-ليمون']] },
+    { name: 'صيدلية الجامعة', category: 'PHARMACY', products: [['بنادول إكسترا ٢٤ قرص', 4500, 'مسكنات', 'PHARMACY-بنادول-إكسترا-٢٤-قرص'], ['فيتامين سي ١٠٠٠ مجم', 8500, 'فيتامينات', 'PHARMACY-فيتامين-سي-١٠٠٠-مجم'], ['محلول ملح ٥٠٠ مل', 2000, 'مستلزمات', 'PHARMACY-محلول-ملح-٥٠٠-مل'], ['كمامات طبية ٥٠', 3500, 'مستلزمات', 'PHARMACY-كمامات-طبية-٥٠'], ['مطهر جروح ١٠٠ مل', 3000, 'مستلزمات', 'PHARMACY-مطهر-جروح-١٠٠-مل'], ['شاش طبي معقم', 1500, 'مستلزمات', 'PHARMACY-شاش-طبي-معقم']] },
+    { name: 'مخبز أبو خالد', category: 'BAKERY', products: [['عيش بلدي ١٠ أرغفة', 1000, 'عيش', 'BAKERY-عيش-بلدي-١٠-أرغفة'], ['عيش فينو ٥ قطع', 1500, 'عيش', 'BAKERY-عيش-فينو-٥-قطع'], ['كرواسون بالشوكولاتة', 1200, 'حلويات', 'BAKERY-كرواسون-بالشوكولاتة'], ['كيك إسفنجي', 4000, 'حلويات', 'BAKERY-كيك-إسفنجي'], ['بيتزا صغيرة', 3500, 'معجنات', 'BAKERY-بيتزا-صغيرة'], ['فطيرة جبنة', 2500, 'معجنات', 'BAKERY-فطيرة-جبنة']] },
+    { name: 'خضار وفاكهة ديروط', category: 'OTHER', products: [['طماطم ١ كجم', 1500, 'خضار', 'OTHER-طماطم-١-كجم'], ['بطاطس ١ كجم', 1200, 'خضار', 'OTHER-بطاطس-١-كجم'], ['بصل ١ كجم', 1000, 'خضار', 'OTHER-بصل-١-كجم'], ['برتقال ١ كجم', 1800, 'فاكهة', 'OTHER-برتقال-١-كجم'], ['مانجو ١ كجم', 4500, 'فاكهة', 'OTHER-مانجو-١-كجم'], ['موز ١ كجم', 2200, 'فاكهة', 'OTHER-موز-١-كجم']] },
+  ];
+  for (const [index, shop] of dairut.entries()) {
+    const vendor = await db.vendor.create({ data: { name: shop.name, category: shop.category } });
+    const branch = await db.vendorBranch.create({ data: { vendorId: vendor.id, regionId: region.id, label: 'الفرع الرئيسي', addressText: 'شارع الجمهورية، ديروط', latitude: at(.004 + index * .001, 0).lat, longitude: at(0, .004 + index * .001).lng, readyInSeconds: 900 } });
+    await db.branchMembership.create({ data: { userId: merchant.id, branchId: branch.id } });
+    for (const [name, price, section, photoKey] of shop.products) {
+      const product = await db.product.create({ data: { branchId: branch.id, name, pricePiasters: price, section, stockQuantity: 25, isApproved: true, weightGrams: 500, volumeCm3: 500, cargoClass: 'GENERAL' } });
+      const photo = photoManifest[photoKey];
+      if (!photo) continue;
+      try {
+        const bytes = await readFile(resolve(root, photo.file));
+        const sent = await fetch(`http://127.0.0.1:${port}/api/products/${product.id}/image`, { method: 'POST', headers: { Authorization: `Bearer ${tokens.get(admin.id)}`, 'Content-Type': 'image/jpeg', 'Idempotency-Key': randomUUID() }, body: bytes, signal: AbortSignal.timeout(12000) });
+        if (!sent.ok) throw new Error(String(sent.status));
+      } catch { /* a missing picture is not a reason to fail the lab */ }
+    }
+  }
   const policy = { expectedVersion: 0, maxOrders: 3, maxWeightGrams: 10000, maxVolumeCm3: 10000, cargoClasses: ['GENERAL'], incompatibleCargoPairs: [], maxCashPiasters: 100000, maxDetourSeconds: 3600, maxDetourBps: 10000, maxReadyWaitSeconds: 300, maxDeliverySeconds: 7200, offerTtlSeconds: 300, groupSize: 2, quoteTtlSeconds: 300, locationMaxAgeSeconds: 300, routeMaxAgeSeconds: 300, reason: 'Synthetic lab policy only' };
   for (const vehicle of ['BICYCLE', 'MOTORCYCLE', 'TUKTUK', 'CAR']) {
     await api(admin, `/admin/regions/${region.id}/vehicles/${vehicle}/policy`, 'PUT', policy);

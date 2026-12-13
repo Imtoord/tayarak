@@ -1,9 +1,10 @@
 // Demo lab only: fills the owned synthetic lab with five Dairut merchants, their products and
 // freely licensed photographs. Never run against the production seed or a real database.
-// Photographs come from Wikimedia Commons through its API; the file page is recorded per product
-// in .local/demo-catalogue-sources.json so the licence and the author can be traced.
+// Photographs are fetched, resized and cached by scripts/demo-catalogue-photos.py, which records the
+// Commons file page, licence and author for each one; this script only inserts what that produced.
 import { createRequire } from 'node:module';
 import { createHash } from 'node:crypto';
+import { execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 
 const require = createRequire(new URL('../apps/api/package.json', import.meta.url));
@@ -13,81 +14,63 @@ const lab = JSON.parse(readFileSync('.local/owned-finance-lab.json', 'utf8'));
 process.env.DATABASE_URL = `postgresql://postgres@127.0.0.1:5432/tayarak_dev?options=-csearch_path%3D${lab.schema}`;
 const db = new PrismaClient();
 
+// [name, pricePiasters, section, the search term for its photograph]
 const SHOPS = [
-  { name: 'سوبر ماركت النور', category: 'GROCERY', photo: 'supermarket aisle egypt', products: [
-    ['أرز مصري ١ كجم', 4200, 'أرز'], ['سكر ١ كجم', 3800, 'بقالة'], ['زيت عافية ١ لتر', 9500, 'زيوت'],
-    ['شاي العروسة ١٠٠ فتلة', 6500, 'مشروبات'], ['لبن جهينة ١ لتر', 3400, 'ألبان'], ['مكرونة إيتالية ٤٠٠ جم', 1800, 'بقالة']] },
-  { name: 'كشري التحرير', category: 'RESTAURANT', photo: 'koshary egyptian food', products: [
-    ['طبق كشري وسط', 4500, 'أطباق'], ['طبق كشري كبير', 6000, 'أطباق'], ['فول مدمس', 2500, 'أطباق'],
-    ['طعمية ٤ حبات', 1500, 'مقبلات'], ['مكرونة بالبشاميل', 5500, 'أطباق'], ['عصير ليمون', 1200, 'مشروبات']] },
-  { name: 'صيدلية الجامعة', category: 'PHARMACY', photo: 'pharmacy shelves medicine', products: [
-    ['بنادول إكسترا ٢٤ قرص', 4500, 'مسكنات'], ['فيتامين سي ١٠٠٠ مجم', 8500, 'فيتامينات'],
-    ['محلول ملح ٥٠٠ مل', 2000, 'مستلزمات'], ['كمامات طبية ٥٠', 3500, 'مستلزمات'],
-    ['مطهر جروح ١٠٠ مل', 3000, 'مستلزمات'], ['شاش طبي معقم', 1500, 'مستلزمات']] },
-  { name: 'مخبز أبو خالد', category: 'BAKERY', photo: 'baladi bread bakery egypt', products: [
-    ['عيش بلدي ١٠ أرغفة', 1000, 'عيش'], ['عيش فينو ٥ قطع', 1500, 'عيش'],
-    ['كرواسون بالشوكولاتة', 1200, 'حلويات'], ['كيك إسفنجي', 4000, 'حلويات'],
-    ['بيتزا صغيرة', 3500, 'معجنات'], ['فطيرة جبنة', 2500, 'معجنات']] },
-  { name: 'خضار وفاكهة ديروط', category: 'OTHER', photo: 'vegetables market tomatoes', products: [
-    ['طماطم ١ كجم', 1500, 'خضار'], ['بطاطس ١ كجم', 1200, 'خضار'], ['بصل ١ كجم', 1000, 'خضار'],
-    ['برتقال ١ كجم', 1800, 'فاكهة'], ['مانجو ١ كجم', 4500, 'فاكهة'], ['موز ١ كجم', 2200, 'فاكهة']] },
+  { name: 'سوبر ماركت النور', category: 'GROCERY', products: [
+    ['أرز مصري ١ كجم', 4200, 'أرز', 'white rice bowl'], ['سكر ١ كجم', 3800, 'بقالة', 'white sugar'],
+    ['زيت عافية ١ لتر', 9500, 'زيوت', 'sunflower oil bottle'], ['شاي العروسة ١٠٠ فتلة', 6500, 'مشروبات', 'black tea bags'],
+    ['لبن جهينة ١ لتر', 3400, 'ألبان', 'milk carton'], ['مكرونة إيتالية ٤٠٠ جم', 1800, 'بقالة', 'pasta spaghetti']] },
+  { name: 'كشري التحرير', category: 'RESTAURANT', products: [
+    ['طبق كشري وسط', 4500, 'أطباق', 'koshary egyptian dish'], ['طبق كشري كبير', 6000, 'أطباق', 'koshari food plate'],
+    ['فول مدمس', 2500, 'أطباق', 'ful medames'], ['طعمية ٤ حبات', 1500, 'مقبلات', 'falafel taameya'],
+    ['مكرونة بالبشاميل', 5500, 'أطباق', 'macaroni bechamel'], ['عصير ليمون', 1200, 'مشروبات', 'lemon juice glass']] },
+  { name: 'صيدلية الجامعة', category: 'PHARMACY', products: [
+    ['بنادول إكسترا ٢٤ قرص', 4500, 'مسكنات', 'paracetamol tablets blister'], ['فيتامين سي ١٠٠٠ مجم', 8500, 'فيتامينات', 'vitamin c tablets'],
+    ['محلول ملح ٥٠٠ مل', 2000, 'مستلزمات', 'saline solution bottle'], ['كمامات طبية ٥٠', 3500, 'مستلزمات', 'surgical mask'],
+    ['مطهر جروح ١٠٠ مل', 3000, 'مستلزمات', 'antiseptic bottle'], ['شاش طبي معقم', 1500, 'مستلزمات', 'gauze bandage']] },
+  { name: 'مخبز أبو خالد', category: 'BAKERY', products: [
+    ['عيش بلدي ١٠ أرغفة', 1000, 'عيش', 'baladi bread egypt'], ['عيش فينو ٥ قطع', 1500, 'عيش', 'fino bread rolls'],
+    ['كرواسون بالشوكولاتة', 1200, 'حلويات', 'chocolate croissant'], ['كيك إسفنجي', 4000, 'حلويات', 'sponge cake slice'],
+    ['بيتزا صغيرة', 3500, 'معجنات', 'small pizza'], ['فطيرة جبنة', 2500, 'معجنات', 'cheese pastry']] },
+  { name: 'خضار وفاكهة ديروط', category: 'OTHER', products: [
+    ['طماطم ١ كجم', 1500, 'خضار', 'tomatoes basket'], ['بطاطس ١ كجم', 1200, 'خضار', 'potatoes'],
+    ['بصل ١ كجم', 1000, 'خضار', 'onions'], ['برتقال ١ كجم', 1800, 'فاكهة', 'oranges'],
+    ['مانجو ١ كجم', 4500, 'فاكهة', 'mango fruit'], ['موز ١ كجم', 2200, 'فاكهة', 'bananas']] },
 ];
 
-const commons = async (term) => {
-  const url = 'https://commons.wikimedia.org/w/api.php?action=query&format=json&generator=search'
-    + `&gsrsearch=${encodeURIComponent(term + ' filetype:bitmap')}&gsrlimit=1&gsrnamespace=6`
-    + '&prop=imageinfo&iiprop=url|extmetadata|size&iiurlwidth=400';
-  const json = await (await fetch(url, { headers: { 'User-Agent': 'Tayarak demo seed (local lab)' } })).json();
-  const page = Object.values(json?.query?.pages ?? {})[0];
-  const info = page?.imageinfo?.[0];
-  if (!info?.thumburl) return null;
-  const bytes = Buffer.from(await (await fetch(info.thumburl, { headers: { 'User-Agent': 'Tayarak demo seed (local lab)' } })).arrayBuffer());
-  const meta = info.extmetadata ?? {};
-  // The database refuses a picture over 400 KB or one outside 200-1600 px, so keep to its limits.
-  if (bytes.length < 100 || bytes.length > 400000) return null;
-  return {
-    bytes,
-    width: info.thumbwidth ?? info.width,
-    height: info.thumbheight ?? info.height,
-    source: info.descriptionurl ?? info.url,
-    licence: (meta.LicenseShortName?.value ?? 'unknown').replace(/<[^>]+>/g, ''),
-    author: (meta.Artist?.value ?? '').replace(/<[^>]+>/g, '').slice(0, 80),
-  };
-};
+const terms = {};
+for (const shop of SHOPS) for (const [name, , , term] of shop.products) terms[`${shop.category}-${name.replace(/\s+/g, '-')}`] = term;
+const manifest = JSON.parse(execFileSync('python3', ['scripts/demo-catalogue-photos.py', JSON.stringify(terms)], { encoding: 'utf8' }).trim().split('\n').pop());
 
-// The region the demo customer's own basket is in, so these shops appear in the app they open.
-// The region the app itself shows the demo customer: the lab names it "مختبر مالي مصطنع".
-const cart = await db.cart.findFirst({ where: { customer: { phone: lab.credentials.customer.phone } }, select: { regionId: true } });
-const labShop = await db.vendorBranch.findFirst({ where: { vendor: { name: 'محل مصطنع 1' } }, select: { regionId: true } });
-// A branch is only listed while its region is active (apps/api/src/commerce/access.ts:38), so seed into an
-// active one and move the demo customer's basket there, otherwise the shops exist and nobody can see them.
+// A branch is only listed while its region is active (apps/api/src/commerce/access.ts:38), and the app picks
+// the region for the customer's basket itself, so take the region the caller measured and point the basket there.
 const active = await db.region.findFirst({ where: { isActive: true }, select: { id: true, name: true } });
-const regionId = process.env.REGION_ID || active?.id || labShop?.regionId || cart?.regionId || (await db.vendorBranch.findFirstOrThrow({ select: { regionId: true } })).regionId;
+const regionId = process.env.REGION_ID || active?.id;
+if (!regionId) throw new Error('no active region to seed into');
 const customer = await db.user.findFirst({ where: { phone: lab.credentials.customer.phone }, select: { id: true } });
 if (customer) {
-  const existingCart = await db.cart.findFirst({ where: { customerId: customer.id }, select: { id: true } });
-  if (existingCart) await db.cart.update({ where: { id: existingCart.id }, data: { regionId } });
+  const existing = await db.cart.findFirst({ where: { customerId: customer.id }, select: { id: true } });
+  if (existing) await db.cart.update({ where: { id: existing.id }, data: { regionId } });
   else await db.cart.create({ data: { customerId: customer.id, regionId } });
 }
-console.log('region', regionId, active?.name ?? '(given)');
 const merchant = await db.user.findFirstOrThrow({ where: { role: 'MERCHANT' }, select: { id: true } });
 const sources = [];
+let photos = 0, total = 0;
 for (const shop of SHOPS) {
-  try {
   const vendor = await db.vendor.create({ data: { name: shop.name, category: shop.category } });
   const branch = await db.vendorBranch.create({ data: { vendorId: vendor.id, regionId, label: 'الفرع الرئيسي', addressText: 'شارع الجمهورية، ديروط', latitude: 27.5563, longitude: 30.8076, readyInSeconds: 900 } });
   for (const [name, price, section] of shop.products) {
+    total++;
     const product = await db.product.create({ data: { branchId: branch.id, name, pricePiasters: price, section, isApproved: true, isAvailable: true, stockQuantity: 25 } });
-    let photo = null;
-    try { photo = await commons(shop.photo); } catch { photo = null; }
-    if (photo) {
-      await db.productImage.create({ data: { productId: product.id, status: 'APPROVED', bytes: photo.bytes, smallBytes: photo.bytes, width: photo.width, height: photo.height, sha256: createHash('sha256').update(photo.bytes).digest('hex'), uploadedById: merchant.id, reviewedById: merchant.id, reviewedAt: new Date() } });
-      sources.push({ product: name, source: photo.source, licence: photo.licence, author: photo.author });
-    }
+    const meta = manifest[`${shop.category}-${name.replace(/\s+/g, '-')}`];
+    if (!meta) continue;
+    const bytes = readFileSync(meta.file);
+    await db.productImage.create({ data: { productId: product.id, status: 'APPROVED', bytes, smallBytes: bytes, width: meta.width, height: meta.height, sha256: createHash('sha256').update(bytes).digest('hex'), uploadedById: merchant.id, reviewedById: merchant.id, reviewedAt: new Date() } });
+    photos++;
+    sources.push({ product: name, shop: shop.name, source: meta.source, licence: meta.licence, author: meta.author });
   }
   console.log(shop.name, shop.products.length, 'products');
-  } catch (e) { console.log('SKIP', shop.name, String(e.message).split('\n').filter(Boolean).slice(-1)[0].slice(0, 160)); }
 }
 writeFileSync('.local/demo-catalogue-sources.json', JSON.stringify(sources, null, 1));
-console.log('photographs', sources.length, 'of', SHOPS.reduce((n, s) => n + s.products.length, 0));
+console.log('region', regionId, '| products', total, '| photographs', photos);
 await db.$disconnect();
