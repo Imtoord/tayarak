@@ -597,5 +597,5 @@ export default {
   'طرد': 'Parcel',
   'طريقة الدفع مش ظاهرة في القايمة.': 'The payment method is not in the list response.',
   'محلات الطلب': 'The order\'s shops',
-  'الطيار مش في رد الخدمة للقايمة، وعشان كده عموده فاضي. عدد الطلبات في كل حالة كمان مش في ردها، فالشيبس من غير أرقام. البحث بيدوّر في الصفحة المحمّلة، والبحث في كل الطلبات من صفحة «بحث».': 'The rider is not in the list response, so that column is empty. The count of orders in each state is not in it either, so the chips carry no numbers. Search covers the loaded page; the «Search» page covers every order.',
+  'الطيار وعدد طلباته مش في رد الخدمة للقايمة، وعشان كده العمودين دول فاضيين. عدد الطلبات في كل حالة كمان مش في ردها، فالشيبس من غير أرقام. البحث بيدوّر في الصفحة المحمّلة، والبحث في كل الطلبات من صفحة «بحث».': "The rider and the rider's order count are not in the list response, so those two columns are empty. The count of orders in each state is not in it either, so the chips carry no numbers. Search covers the loaded page; the «Search» page covers every order.",
 };

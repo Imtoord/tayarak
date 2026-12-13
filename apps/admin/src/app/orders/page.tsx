@@ -6,7 +6,6 @@ import { type MasterOrder, orderStates, parseOrders, paymentLabels, vehicleKinds
 import RecoveryStatus from '../recovery-status';
 import { optionsText } from '../product-options.mjs';
 import SessionGate from '../session-gate';
-import { shopsText } from '../settlements.mjs';
 import { Empty, Icon, PageHead, Segments, Skeleton } from '../ui';
 import { orderCode } from '../payments.mjs';
 import { useRecovery } from '../use-recovery';
@@ -75,7 +74,8 @@ function Orders({ session, expired }: { session: WebSession; expired: () => void
         {/* The list query carries no rider, so the column stands empty and says so rather than guess one. */}
         <td className="orders-gap"><span aria-label={t('مش متاح')}>—</span></td>
         <td>{row.chosenVehicleType && vehicleKinds[row.chosenVehicleType] ? t(vehicleKinds[row.chosenVehicleType]) : <span className="orders-gap">—</span>}</td>
-        <td>{row.kind === 'PARCEL' ? <span className="orders-gap" aria-label={t('طرد')}>—</span> : t(shopsText(row.vendorOrderCount))}</td>
+        {/* The poster's «الطلبات» is the rider's own order count, which the list does not carry, so it stands empty like الطيار. */}
+        <td className="orders-gap"><span aria-label={t('مش متاح')}>—</span></td>
         <td className="orders-money"><bdi>{money(row.productsTotalPiasters)}</bdi></td>
         <td><span className="status-chip" data-tone={chipTone[row.status]}>{t(posterState[row.status] ?? state.label)}</span></td>
         <td className="catalog-actions"><button aria-expanded={isOpen} aria-label={t('تفاصيل الطلب')} title={t('تفاصيل الطلب')} disabled={desk.busy} onClick={() => isOpen ? setDetail(null) : read(async () => { setDetail(null); setDetail(await session.request<Detail>(`orders/${encodeURIComponent(row.id)}`)); })}>{isOpen ? t('إخفاء') : '…'}</button></td>
@@ -88,7 +88,7 @@ function Orders({ session, expired }: { session: WebSession; expired: () => void
       <p className="small-note">{paymentLabels[rows?.find(row => row.id === detail.id)?.paymentMethod ?? ''] ? t(paymentLabels[rows!.find(row => row.id === detail.id)!.paymentMethod]) : t('طريقة الدفع مش ظاهرة في القايمة.')}</p>
       <button onClick={() => setDetail(null)}>{t('قفل')}</button></section>}
     {cursor && <button disabled={desk.busy} onClick={() => read(() => load(chip, cursor))}>{t('طلبات أقدم')}</button>}
-    <p className="small-note">{t('الطيار مش في رد الخدمة للقايمة، وعشان كده عموده فاضي. عدد الطلبات في كل حالة كمان مش في ردها، فالشيبس من غير أرقام. البحث بيدوّر في الصفحة المحمّلة، والبحث في كل الطلبات من صفحة «بحث».')}</p>
+    <p className="small-note">{t('الطيار وعدد طلباته مش في رد الخدمة للقايمة، وعشان كده العمودين دول فاضيين. عدد الطلبات في كل حالة كمان مش في ردها، فالشيبس من غير أرقام. البحث بيدوّر في الصفحة المحمّلة، والبحث في كل الطلبات من صفحة «بحث».')}</p>
   </>;
 }
 export default function Page() {
