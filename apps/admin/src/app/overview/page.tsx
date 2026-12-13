@@ -5,8 +5,6 @@ import { useCallback, useEffect, useState } from 'react';
 import { type Activity, activityLabels, attention, type Overview, parseActivity, parseOverview } from '../management.mjs';
 import { type Metrics, cairoDay, parseMetrics, presetRange } from '../insights.mjs';
 import { delta, seriesDays, weekdayName } from '../dash.mjs';
-import FunnelSection from '../funnel-section';
-import InsightsSection from '../insights-section';
 import RiderMap from '../operations/rider-map';
 import RecoveryStatus from '../recovery-status';
 import RegionScope from '../region-scope';
@@ -86,8 +84,6 @@ function Board({ session, expired, region }: { session: WebSession; expired: () 
         <p className="small-note">{t('اليوم بيبدأ 12 بالليل بتوقيت القاهرة.')}</p>
       </section>
     </div>
-    <InsightsSection session={session} expired={expired} region={region} />
-    <FunnelSection session={session} expired={expired} region={region} />
     {rows && <><h3 className="section-title">{t('سجل التعديلات')}</h3>{!rows.length && <Empty title={t('لسه مفيش تعديلات متسجلة')} />}
       <ol className="timeline">{rows.map(row => <li key={row.id}><strong>{t(activityLabels[row.action] ?? row.action)}: {row.subject}</strong>{row.reason && <p>{row.reason}</p>}<span>{row.actorName ?? t('النظام')} • <time dateTime={row.createdAt}>{date(row.createdAt, 'dateTime')}</time></span></li>)}</ol>
       {before && <button disabled={desk.busy} onClick={() => read(() => older(before))}>{t('تعديلات أقدم')}</button>}</>}</>;

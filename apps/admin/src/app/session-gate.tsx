@@ -14,7 +14,7 @@ import { Brand, Empty, Icon } from './ui';
 import { moneyMode } from './money-mode.mjs';
 
 const staff = ['ADMIN', 'SUPER_ADMIN'];
-const screens = [
+export const screens = [
   { href: '/overview', label: msg('الرئيسية'), icon: 'overview', roles: staff },
   { href: '/search', label: msg('بحث'), icon: 'search', roles: staff },
   { href: '/audit', label: msg('سجل المراجعة'), icon: 'shield', roles: staff },
@@ -41,6 +41,9 @@ const screens = [
   { href: '/join-requests', label: msg('طلبات الانضمام'), icon: 'people', roles: [...staff, 'SUPPORT'] },
   { href: '/riders', label: msg('الطيارين'), icon: 'rider', roles: staff },
   { href: '/vendors', label: msg('المتاجر'), icon: 'store', roles: staff },
+  { href: '/customers', label: msg('العملاء'), icon: 'people', roles: staff },
+  { href: '/reports', label: msg('التقارير'), icon: 'chart', roles: staff },
+  { href: '/settings', label: msg('الإعدادات'), icon: 'gear', roles: staff },
   { href: '/pricing', label: msg('الأسعار والحدود'), icon: 'price', roles: staff },
   { href: '/promotions', label: msg('العروض والكوبونات'), icon: 'price', roles: [...staff, 'FINANCE'] },
   { href: '/banners', label: msg('بانرات الرئيسية'), icon: 'picture', roles: staff },
@@ -65,18 +68,34 @@ const screens = [
  * rail both read home, orders, shops and products, riders, customers and support, offers, zones, money, records,
  * settings. A screen is listed under one of them only; test/portal-menu.test.mjs checks that none is missing.
  */
-const sections = [
-  // The admin poster's rail is five flat platform items, and the four that lead to a screen sit here: الرئيسية، الطلبات،
-  // المتاجر، الطيارين. العملاء has no screen behind it yet, so it is not in the rail; it is reported as a gap instead.
-  { label: msg('الرئيسية'), hrefs: ['/overview', '/orders', '/vendors', '/riders'] },
+export const sections = [
+  { label: msg('الرئيسية'), hrefs: ['/overview', '/orders', '/vendors', '/riders', '/customers'] },
   { label: msg('الطلبات'), hrefs: ['/search', '/operations', '/anything', '/parcels', '/rides', '/merchant', '/merchant/orders', '/merchant/notifications', '/merchant/summary'] },
   { label: msg('المحلات والمنتجات'), hrefs: ['/catalog', '/join-requests', '/merchant/promotions', '/merchant/reviews', '/merchant/returns'] },
   { label: msg('العملاء والدعم'), hrefs: ['/support', '/support/chats', '/support/reports', '/support/reviews', '/recovery'] },
   { label: msg('العروض والرئيسية'), hrefs: ['/promotions', '/banners', '/home-rows', '/referrals'] },
   { label: msg('المناطق والتوزيع'), hrefs: ['/regions', '/pricing', '/rollout'] },
   { label: msg('المالية والتسويات'), hrefs: ['/finance', '/finance/payments', '/finance/settlements', '/finance/live', '/finance/sales', '/merchant/statement', '/merchant/sales', '/merchant/pharmacy'] },
-  { label: msg('المراجعة والسجلات'), hrefs: ['/audit'] },
-  { label: msg('الإعدادات والتحكم'), hrefs: ['/accounts', '/health', '/backups', '/merchant/help', '/merchant/hours'] },
+  { label: msg('المراجعة والسجلات'), hrefs: ['/audit', '/reports'] },
+  { label: msg('الإعدادات والتحكم'), hrefs: ['/accounts', '/health', '/backups', '/settings', '/merchant/help', '/merchant/hours'] },
+];
+/**
+ * The admin poster's rail, flat and in its order: الرئيسية، الطلبات، المتاجر، الطيارين، العملاء، المنتجات، العروض،
+ * المناطق، المالية، التقارير، الإعدادات. Each one opens a screen that exists; the rest of the console is one click
+ * away from الإعدادات, so nothing is hidden and nothing is a dead item.
+ */
+export const platformRail = [
+  { label: msg('الرئيسية'), href: '/overview', icon: 'overview' },
+  { label: msg('الطلبات'), href: '/orders', icon: 'orders' },
+  { label: msg('المتاجر'), href: '/vendors', icon: 'store' },
+  { label: msg('الطيارين'), href: '/riders', icon: 'rider' },
+  { label: msg('العملاء'), href: '/customers', icon: 'people' },
+  { label: msg('المنتجات'), href: '/catalog', icon: 'box' },
+  { label: msg('العروض'), href: '/promotions', icon: 'price' },
+  { label: msg('المناطق'), href: '/regions', icon: 'map' },
+  { label: msg('المالية'), href: '/finance', icon: 'ledger' },
+  { label: msg('التقارير'), href: '/reports', icon: 'chart' },
+  { label: msg('الإعدادات'), href: '/settings', icon: 'gear' },
 ];
 /** Four screens within a thumb's reach on a phone, by role. */
 const quick: Record<string, string[]> = {
@@ -128,9 +147,9 @@ export default function SessionGate({ title, roles, children }: { title: string;
       <nav id="portal-menu" aria-label={t('أقسام البوابة')}>{(() => {
         const rows = (section: typeof sections[number]) => section.hrefs.flatMap(href => mine.filter(screen => screen.href === href));
         const block = (section: typeof sections[number], heading: boolean) => { const items = rows(section); return items.length ? <div className="menu-section" key={section.label}>{heading && <p>{t(section.label)}</p>}{items.map(screen => link(screen, () => setMenu(false)))}</div> : null; };
-        // The platform's rail is the poster's: the five flat items first, then the rest of the console behind «المزيد».
         if (actor.role === 'MERCHANT') return sections.map(section => block(section, true));
-        return <>{block(sections[0], false)}<details className="rail-more"><summary>{t('المزيد')}</summary>{sections.slice(1).map(section => block(section, true))}</details></>;
+        // The platform's rail is the poster's eleven flat items, in its order, and nothing behind a «المزيد».
+        return platformRail.map(item => <Link key={item.href} href={item.href} onClick={() => setMenu(false)} aria-current={pathname === item.href ? 'page' : undefined}><Icon name={item.icon} /><span>{t(item.label)}</span></Link>);
       })()}</nav>
       <div className="sidebar-user"><Link href="/account" aria-current={pathname === '/account' ? 'page' : undefined}><span className="avatar" aria-hidden="true">{[...actor.displayName.trim()][0] ?? ''}</span><span className="sidebar-name"><strong>{actor.displayName}</strong><span>{t('{role} • حسابي', { role: roleLabels[actor.role] ?? actor.role })}</span></span></Link><button onClick={() => { setActor(null); void session.logout(); }}><Icon name="logout" />{t('تسجيل الخروج')}</button></div>
     </aside>
