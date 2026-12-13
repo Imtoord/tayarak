@@ -1,7 +1,7 @@
 'use client';
 import { useI18n } from '../l10n/provider';
 import { useCallback, useEffect, useState } from 'react';
-import BarChart from './bar-chart';
+import DayTable from './day-table';
 import { type Metric, type MetricId, type Metrics, type Preset, cairoDay, changePercent, changeText, dayLabel, formatValue, metricInfo, metricOrder, parseMetrics, presetRange, presets, rangeProblem, unavailableReasons } from './insights.mjs';
 import RecoveryStatus from './recovery-status';
 import { Segments, Skeleton } from './ui';
@@ -50,11 +50,10 @@ export default function InsightsSection({ session, expired, region }: { session:
     {data && <>
       <div className="insight-grid">{metricOrder.map(id => <Card key={id} id={id} metric={data.metrics[id]} previousLabel={previousLabel} />)}</div>
       <div className="chart-grid">
-        <BarChart title={t('الطلبات يوم بيوم')} days={data.series.current} lines={[{ name: t('اتعملت'), pick: d => d.ordersPlaced }, { name: t('اتسلمت'), pick: d => d.ordersDelivered }, { name: t('اتلغت'), pick: d => d.ordersCancelled }]} />
-        <BarChart title={t('رسوم التوصيل والعمولة يوم بيوم')} days={data.series.current}
-          lines={[{ name: t('رسوم توصيل'), pick: d => d.deliveryFeesPiasters, money: true }, { name: t('عمولة مستحقة'), pick: d => d.commissionAccruedPiasters, money: true }, { name: t('عمولة اتحصّلت'), pick: d => d.commissionCollectedPiasters, money: true }]}
-          tableLines={[{ name: t('قيمة البضاعة (مش إيراد المنصة)'), pick: d => d.grossMerchandiseValuePiasters, money: true }, { name: t('رسوم توصيل'), pick: d => d.deliveryFeesPiasters, money: true }, { name: t('عمولة مستحقة'), pick: d => d.commissionAccruedPiasters, money: true }, { name: t('عمولة اتحصّلت'), pick: d => d.commissionCollectedPiasters, money: true }]}
-          note={t('الرسم بيوريك رسوم التوصيل والعمولة بس. قيمة البضاعة فلوس المحلات، وهي في الجدول لوحدها.')} />
+        <DayTable title={t('الطلبات يوم بيوم')} days={data.series.current} lines={[{ name: t('اتعملت'), pick: d => d.ordersPlaced }, { name: t('اتسلمت'), pick: d => d.ordersDelivered }, { name: t('اتلغت'), pick: d => d.ordersCancelled }]} />
+        <DayTable title={t('رسوم التوصيل والعمولة يوم بيوم')} days={data.series.current}
+          lines={[{ name: t('قيمة البضاعة (مش إيراد المنصة)'), pick: d => d.grossMerchandiseValuePiasters, money: true }, { name: t('رسوم توصيل'), pick: d => d.deliveryFeesPiasters, money: true }, { name: t('عمولة مستحقة'), pick: d => d.commissionAccruedPiasters, money: true }, { name: t('عمولة اتحصّلت'), pick: d => d.commissionCollectedPiasters, money: true }]}
+          note={t('قيمة البضاعة فلوس المحلات، مش إيراد المنصة.')} />
       </div></>}
   </section>;
 }
