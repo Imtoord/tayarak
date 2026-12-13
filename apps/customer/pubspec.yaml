@@ -28,7 +28,7 @@ flutter:
   assets:
     - assets/
     - assets/demo/
-    - assets/icons/noto/
+    - assets/icons/home/
   fonts:
     - family: Cairo
       fonts:

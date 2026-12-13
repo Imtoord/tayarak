@@ -710,25 +710,25 @@ class _CustomerHomeState extends State<CustomerHome> {
     final tiles = <(String, String, Color, VoidCallback)>[
       (
         tr('توصيل طرود'),
-        'assets/icons/noto/emoji_u1f4e6.png',
+        'assets/icons/home/parcel.png',
         const Color(0xFFFDECD2),
         openParcels,
       ),
       (
         tr('طلبات المطاعم'),
-        'assets/icons/noto/emoji_u1f354.png',
+        'assets/icons/home/restaurants.png',
         const Color(0xFFF8DDD6),
         () => openShops(tr('مطاعم'), 'RESTAURANT'),
       ),
       (
         tr('اطلب أي حاجة'),
-        'assets/icons/noto/emoji_u1f45c.png',
+        'assets/icons/home/request.png',
         const Color(0xFFE8ECDE),
         orderAnything,
       ),
       (
         tr('مشوار شخصي'),
-        'assets/icons/noto/emoji_u1f6f5.png',
+        'assets/icons/home/errand.png',
         const Color(0xFFE1E3F2),
         openRide,
       ),
@@ -837,7 +837,7 @@ class _CustomerHomeState extends State<CustomerHome> {
         ),
         const SizedBox(width: 10),
         Image.asset(
-          'assets/icons/noto/emoji_u1f6f5.png',
+          'assets/icons/home/band.png',
           width: 60,
           height: 60,
           filterQuality: FilterQuality.high,
@@ -1196,7 +1196,7 @@ class _HomeHeader extends StatelessWidget {
         children: [
           Row(
             children: [
-              Flexible(
+              Expanded(
                 child: Semantics(
                   header: true,
                   child: Column(
@@ -1233,10 +1233,15 @@ class _HomeHeader extends StatelessWidget {
                   ),
                 ),
               ),
-              const Spacer(),
               IconButton(
                 tooltip: tr('الإشعارات'),
                 onPressed: onNotifications,
+                // Flush to the header's left edge, on the wordmark's row, as the sheet draws it.
+                padding: EdgeInsets.zero,
+                constraints: const BoxConstraints.tightFor(
+                  width: 48,
+                  height: 48,
+                ),
                 icon: const Icon(Icons.notifications_none_rounded, size: 24),
                 color: Colors.white,
               ),
