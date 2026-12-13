@@ -2,6 +2,7 @@
 library;
 
 import 'package:material_ui/material_ui.dart';
+import 'package:tayarak_api/l10n.dart';
 import 'package:tayarak_api/ui.dart';
 
 /// The red card at the top of «حسابي» and «الدعم».
@@ -121,6 +122,18 @@ ButtonStyle whiteOnRed() => FilledButton.styleFrom(
   backgroundColor: Colors.white,
   foregroundColor: tayarakDeepRed,
 );
+
+/// What the service did with a real order's cancellation, in the customer's words.
+String cancellationOutcome(Map<String, dynamic> answer) =>
+    answer['needsSupport'] == true
+    ? tr(
+        'المندوب استلم حاجات من المحل، فطلب الإلغاء راح لخدمة العملاء. الطلب مكمّل لحد ما يردّوا عليك.',
+      )
+    : answer['status'] == 'CANCELLED'
+    ? tr('الطلب اتلغى، ومفيش حاجة تدفعها.')
+    : tr(
+        'الإلغاء اتسجّل ومفيش حاجة تدفعها. الطلب هيتقفل لما المحل يرجّع للمندوب فلوسه.',
+      );
 
 /// The groups of «طلباتي»'s filter.
 enum OrderFilter { all, active, delivered, cancelled }

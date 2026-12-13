@@ -37,6 +37,7 @@ export const orderNoticeTitles: Record<OrderNoticeKind, string> = {
 export const liveOrderNoticeTitles: Partial<Record<OrderNoticeKind, string>> = {
   ORDER_CREATED: 'طلب جديد اتسجل',
   ORDER_ASSIGNED: 'مندوب قبل الطلب',
+  ORDER_CANCELLATION: 'الطلب اتلغى • راجعه لو فيه فلوس أو بضاعة لسه هترجع',
 };
 /** Who hears a notice. A kind not listed reaches the customer, every shop of the order and the assigned Rider. */
 const audience: Partial<Record<OrderNoticeKind, ('customer' | 'vendor' | 'rider')[]>> = {

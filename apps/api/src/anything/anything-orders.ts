@@ -169,7 +169,7 @@ export class AnythingOrdersService {
     if ((await commissionDue(tx, rider.id)).overdue) throw new ConflictException('Commission overdue');
     const policy = await tx.vehiclePolicy.findUnique({ where: { regionId_vehicleType: { regionId: row.regionId, vehicleType: row.vehicleType } } });
     if (!policy) throw new ServiceUnavailableException('Vehicle policy required');
-    const route = await tx.dispatchRoute.findUnique({ where: { riderId: rider.id }, select: { assignments: { where: { active: true }, select: { order: { select: { id: true, productsTotalPiasters: true } } } } } });
+    const route = await tx.dispatchRoute.findUnique({ where: { riderId: rider.id }, select: { assignments: { where: { active: true }, select: { order: { select: { id: true, productsTotalPiasters: true, vendorOrders: { select: { status: true, itemTotalPiasters: true } } } } } } } });
     const reserved = await riderReservedCash(tx, rider.id, route?.assignments.map(a => a.order) ?? []);
     const limit = Math.min(policy.maxCashPiasters, rider.cashLimitPiasters ?? policy.maxCashPiasters);
     if (reserved + row.maxGoodsPiasters > limit) throw new ConflictException('Cash exposure limit');
@@ -338,7 +338,7 @@ export class AnythingOrdersService {
         if (requested > rules.maxGoodsPiasters || requested + row.feePiasters > rules.live.maxOrderPiasters) throw new ConflictException('That amount is above what one request may cost');
         const rider = await tx.rider.findUniqueOrThrow({ where: { id: row.riderId! } });
         const policy = await tx.vehiclePolicy.findUniqueOrThrow({ where: { regionId_vehicleType: { regionId: row.regionId, vehicleType: row.vehicleType } } });
-        const route = await tx.dispatchRoute.findUnique({ where: { riderId: rider.id }, select: { assignments: { where: { active: true }, select: { order: { select: { id: true, productsTotalPiasters: true } } } } } });
+        const route = await tx.dispatchRoute.findUnique({ where: { riderId: rider.id }, select: { assignments: { where: { active: true }, select: { order: { select: { id: true, productsTotalPiasters: true, vendorOrders: { select: { status: true, itemTotalPiasters: true } } } } } } } });
         const reserved = await riderReservedCash(tx, rider.id, route?.assignments.map(a => a.order) ?? []);
         if (reserved - row.maxGoodsPiasters + requested > Math.min(policy.maxCashPiasters, rider.cashLimitPiasters ?? policy.maxCashPiasters)) throw new ConflictException('The Rider cannot carry that much cash');
       }

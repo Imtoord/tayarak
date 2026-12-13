@@ -2,6 +2,7 @@ import { BadRequestException, Body, ConflictException, Controller, ForbiddenExce
 import { Prisma, SupportStatus, SupportTopic } from '@prisma/client';
 import { PrismaService } from '../database/prisma.service';
 import { AuthRequest, Principal } from '../identity/identity';
+import { endedOrderStatuses, isLiveRegion } from '../cod/live-config';
 import { Mutations } from '../management/mutations';
 import { boolean, integer, object, text } from '../validation';
 import { requestOrigin } from '../request-context';
@@ -143,13 +144,15 @@ export class SupportService {
   /** Enough to answer "where is my order?". No phone, address, position or payment evidence, and each look is recorded. */
   async order(user: Principal, rawId: string) {
     this.gate(); if (!isDesk(user)) throw new ForbiddenException();
-    const id = text(rawId, 'orderId', 64), row = await this.db.order.findFirst({ where: { AND: [{ id }, { region: this.regions(user) }] }, select: { id: true, status: true, createdAt: true, deliveryBy: true, chosenVehicleType: true, productsTotalPiasters: true, deliveryFeePiasters: true, customer: { select: { displayName: true } },
+    const id = text(rawId, 'orderId', 64), row = await this.db.order.findFirst({ where: { AND: [{ id }, { region: this.regions(user) }] }, select: { id: true, status: true, isSandbox: true, kind: true, regionId: true, createdAt: true, deliveryBy: true, ride: { select: { orderId: true } }, chosenVehicleType: true, productsTotalPiasters: true, deliveryFeePiasters: true, customer: { select: { displayName: true } },
       vendorOrders: { orderBy: { id: 'asc' }, select: { id: true, status: true, itemTotalPiasters: true, expectedReadyAt: true, branch: { select: { label: true, vendor: { select: { name: true } } } }, items: { select: { productNameSnapshot: true, qty: true } } } },
       dispatchJob: { select: { state: true } }, dispatchAssignment: { select: { active: true, acceptedAt: true, route: { select: { rider: { select: { user: { select: { displayName: true } } } } } } } }, deliveryCompletion: { select: { occurredAt: true } },
       cancellations: { orderBy: { createdAt: 'desc' }, take: 1, select: { status: true, createdAt: true } }, supportTickets: { orderBy: { lastMessageAt: 'desc' }, take: 5, select: { id: true, status: true, topic: true } } } });
     if (!row) throw new NotFoundException();
     await this.db.auditLog.create({ data: { ...requestOrigin(), actorId: user.id, action: 'SUPPORT_ORDER_VIEWED', entityKind: 'Order', entityId: id } });
-    return { id, code: code(id), status: row.status, createdAt: row.createdAt, deliveryBy: row.deliveryBy, deliveredAt: row.deliveryCompletion?.occurredAt ?? null, vehicleType: row.chosenVehicleType, productsTotalPiasters: row.productsTotalPiasters, deliveryFeePiasters: row.deliveryFeePiasters, customerName: row.customer.displayName,
+    // Staff cancel a real shop order with api/live/orders/:id/cancel, also after a pickup (FIN-01).
+    const canCancelLive = !row.isSandbox && row.kind === 'STORE' && !row.ride && isLiveRegion(row.regionId) && !endedOrderStatuses.some(status => status === row.status);
+    return { id, code: code(id), status: row.status, canCancelLive, createdAt: row.createdAt, deliveryBy: row.deliveryBy, deliveredAt: row.deliveryCompletion?.occurredAt ?? null, vehicleType: row.chosenVehicleType, productsTotalPiasters: row.productsTotalPiasters, deliveryFeePiasters: row.deliveryFeePiasters, customerName: row.customer.displayName,
       riderName: row.dispatchAssignment?.route.rider.user.displayName ?? null, acceptedAt: row.dispatchAssignment?.acceptedAt ?? null, dispatchState: row.dispatchJob?.state ?? null, cancellation: row.cancellations[0] ?? null, tickets: row.supportTickets.map(ticket => ({ ...ticket, code: code(ticket.id) })),
       shops: row.vendorOrders.map(shop => ({ id: shop.id, name: shop.branch.vendor.name === shop.branch.label ? shop.branch.label : `${shop.branch.vendor.name} • ${shop.branch.label}`, status: shop.status, itemTotalPiasters: shop.itemTotalPiasters, readyAt: shop.expectedReadyAt, items: shop.items.map(item => `${item.productNameSnapshot} × ${item.qty}`) })) };
   }

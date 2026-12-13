@@ -1951,9 +1951,13 @@ class _CustomerOrdersState extends State<CustomerOrders> with ApiWork {
             mainAxisSize: MainAxisSize.min,
             children: [
               Text(
-                tr(
-                  'الطلب ده يشمل كل المحلات. طلب الإلغاء مش تأكيد استرداد فلوس؛ المرتجعات والمبالغ بتتراجع بشكل منفصل.',
-                ),
+                order.sandbox
+                    ? tr(
+                        'الطلب ده يشمل كل المحلات. طلب الإلغاء مش تأكيد استرداد فلوس؛ المرتجعات والمبالغ بتتراجع بشكل منفصل.',
+                      )
+                    : tr(
+                        'الإلغاء بيشمل كل المحلات. لو المندوب لسه ما استلمش حاجة، الطلب بيتلغى. لو استلم، طلبك بيروح لخدمة العملاء.',
+                      ),
               ),
               const SizedBox(height: 14),
               TextFormField(
@@ -1988,13 +1992,31 @@ class _CustomerOrdersState extends State<CustomerOrders> with ApiWork {
     final value = reason.trim();
     if (confirmed == true && mounted) {
       await work(() async {
-        await widget.api.requestCancellation(order.id, value, mutationKey());
-        final page = await widget.api.orders();
-        if (mounted) {
-          setState(() {
-            orders = page.items;
-            cursor = page.cursor;
-          });
+        Json? answer;
+        try {
+          answer = await widget.api.requestCancellation(
+            order.id,
+            value,
+            mutationKey(),
+          );
+        } finally {
+          // Refused or done, the list shows the order as it is now (the shop or support may have been first).
+          try {
+            final page = await widget.api.orders();
+            if (mounted) {
+              setState(() {
+                orders = page.items;
+                cursor = page.cursor;
+              });
+            }
+          } on ApiException {
+            // The cancellation's own answer matters more; pulling down reads the list again.
+          }
+        }
+        if (mounted && !order.sandbox) {
+          ScaffoldMessenger.of(
+            context,
+          ).showSnackBar(SnackBar(content: Text(cancellationOutcome(answer))));
         }
       });
     }

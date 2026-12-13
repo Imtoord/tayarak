@@ -42,6 +42,15 @@ mixin _LiveWork<T extends StatefulWidget> on State<T> {
     }
   }
 
+  /// Reads again after a step, and still shows why the step was refused.
+  Future<void> reread(Future<void> Function() load) async {
+    final refused = error;
+    await load();
+    if (mounted && refused != null && error == null) {
+      setState(() => error = refused);
+    }
+  }
+
   List<Widget> notices() => [
     if (busy) LinearProgressIndicator(semanticsLabel: tr('جاري التحديث')),
     if (error != null) Notice(error!),
@@ -242,7 +251,7 @@ class _RiderLiveScreenState extends State<RiderLiveScreen> with _LiveWork {
                           );
                           done('pay:${s.id}');
                         });
-                        await load();
+                        await reread(load);
                       },
                 child: Text(
                   tr('دفعت للمحل {amount}', {'amount': egp(s.goodsPiasters)}),
@@ -269,13 +278,22 @@ class _RiderLiveScreenState extends State<RiderLiveScreen> with _LiveWork {
                           );
                           done('refund:${s.id}');
                         });
-                        await load();
+                        await reread(load);
                       },
                 child: Text(
                   tr('المحل رجّعلي {amount}', {
                     'amount': egp(paid.amountPiasters),
                   }),
                 ),
+              ),
+            if (cancelling && refund != null && s.status != 'RETURNED')
+              Notice(
+                refund.answer == 'DISPUTED'
+                    ? tr('المحل اعترض على رجوع الفلوس. كلّم الدعم.')
+                    : tr(
+                        'سجّلت إن فلوسك رجعت. الطلب هيتقفل لما المحل يأكد ويستلم البضاعة.',
+                      ),
+                tone: refund.answer == 'DISPUTED' ? Tone.warning : Tone.info,
               ),
             if (cancelling && paid == null)
               Text(tr('الطلب اتلغى. متدفعش للمحل ده.')),
@@ -303,7 +321,14 @@ class _RiderLiveScreenState extends State<RiderLiveScreen> with _LiveWork {
               StatusChip(liveStatusLabel(o.status, o.shops.length)),
             ],
           ),
-          if (o.destination.isNotEmpty)
+          if (o.status == 'CANCELLATION_REQUESTED')
+            Notice(
+              tr(
+                'الطلب اتلغى، فمتسلّمش حاجة للعميل. المحل اللي دفعتله بس: رجّعله البضاعة وخد فلوسك.',
+              ),
+              tone: Tone.warning,
+            )
+          else if (o.destination.isNotEmpty)
             Text(tr('التسليم: {place}', {'place': o.destination})),
           const SizedBox(height: 8),
           for (final s in o.shops) shop(o, s),
@@ -354,7 +379,7 @@ class _RiderLiveScreenState extends State<RiderLiveScreen> with _LiveWork {
                         );
                         done('deliver:${o.id}');
                       });
-                      await load();
+                      await reread(load);
                     },
               child: Text(tr('سلّمت وحصّلت الفلوس')),
             ),
@@ -472,7 +497,8 @@ class _CustomerLiveOrdersScreenState extends State<CustomerLiveOrdersScreen>
   /// The amount line: what to pay at the door, what was paid, or nothing to pay on a cancelled order (B6).
   String amountLine(LiveCustomerOrder o) => switch (o.status) {
     'CANCELLED' => tr('الطلب اتلغى، مفيش حاجة تدفعها'),
-    'DELIVERED' => tr('دفعت عند الاستلام {amount}', {
+    'CANCELLATION_REQUESTED' => tr('الطلب بيتلغى، مفيش حاجة تدفعها'),
+    'DELIVERED' || 'DISPUTED' => tr('دفعت عند الاستلام {amount}', {
       'amount': egp(o.toPayPiasters),
     }),
     _ => tr('هتدفع عند الاستلام {amount}', {'amount': egp(o.toPayPiasters)}),
@@ -502,7 +528,7 @@ class _CustomerLiveOrdersScreenState extends State<CustomerLiveOrdersScreen>
       );
       done('reschedule:${o.id}:$chosen');
     });
-    await load();
+    await reread(load);
   }
 
   Widget card(LiveCustomerOrder o) {
@@ -530,7 +556,7 @@ class _CustomerLiveOrdersScreenState extends State<CustomerLiveOrdersScreen>
                 StatusChip(liveStatusLabel(o.status, o.shops.length)),
               ],
             ),
-            if (o.status != 'CANCELLED')
+            if (!['CANCELLED', 'CANCELLATION_REQUESTED'].contains(o.status))
               Text(tr('منها توصيل {amount}', {'amount': egp(o.feePiasters)})),
             if (o.isScheduled)
               Padding(
@@ -576,7 +602,7 @@ class _CustomerLiveOrdersScreenState extends State<CustomerLiveOrdersScreen>
                     );
                     done(action);
                   });
-                  await load();
+                  await reread(load);
                 },
               ),
             for (final change in o.substitutions.where((c) => !c.needsCustomer))
@@ -608,7 +634,7 @@ class _CustomerLiveOrdersScreenState extends State<CustomerLiveOrdersScreen>
                           );
                           done('cancel:${o.id}');
                         });
-                        await load();
+                        await reread(load);
                       },
                 child: Text(tr('إلغاء الطلب')),
               ),
@@ -643,7 +669,7 @@ class _CustomerLiveOrdersScreenState extends State<CustomerLiveOrdersScreen>
                             setState(() => askedSupport.add(o.id));
                           }
                         });
-                        await load();
+                        await reread(load);
                       },
                 child: Text(tr('اطلب إلغاء من الدعم')),
               ),
@@ -690,7 +716,7 @@ class _CustomerLiveOrdersScreenState extends State<CustomerLiveOrdersScreen>
                               );
                               done('receipt:${o.id}');
                             });
-                            await load();
+                            await reread(load);
                           },
                     child: Text(tr('في مشكلة')),
                   ),
@@ -708,7 +734,7 @@ class _CustomerLiveOrdersScreenState extends State<CustomerLiveOrdersScreen>
                           LiveReturnScreen(api: widget.api, orderId: o.id),
                     ),
                   );
-                  await load();
+                  await reread(load);
                 },
               ),
             _supportLink(

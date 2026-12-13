@@ -5,7 +5,7 @@ import { AuthRequest, isAdmin, Principal } from '../identity/identity';
 import { coordinate, integer, object, text } from '../validation';
 import { Mutations } from './mutations';
 import { branchScope, masterOrderScope } from '../commerce/access';
-import { canRequestCancellation } from '../commerce/substitution-rules';
+import { cancelling, canRequestCancellation } from '../commerce/substitution-rules';
 import { OrderDiscoveryController, OrderDiscoveryService } from './order-discovery';
 import { BranchHoursController, BranchHoursService } from './branch-hours';
 import { AuditExplorerController, AuditExplorerService } from './audit-explorer';
@@ -168,7 +168,7 @@ export class ManagementService {
     const order = await this.db.vendorOrder.findFirst({ where: { AND: [{ id, branch: scope }, user.role === 'ADMIN' ? { order: masterOrderScope(user) } : {}] }, select: { id: true, branchId: true, status: true, version: true, itemTotalPiasters: true, items: { select: { productNameSnapshot: true, optionsSnapshot: true, qty: true, removedQty: true, unitPricePiasters: true, totalPiasters: true, replacesItemId: true } }, order: { select: { status: true, isSandbox: true, _count: { select: { cancellations: { where: { status: { in: ['REQUESTED', 'PROCESSING', 'DISPUTED'] } } } } } } } } });
     if (!order) throw new NotFoundException();
     const { order: parent, ...child } = order;
-    return { ...child, masterStatus: parent.status, isSandbox: parent.isSandbox, cancellationRequested: parent._count.cancellations > 0 };
+    return { ...child, masterStatus: parent.status, isSandbox: parent.isSandbox, cancellationRequested: cancelling(parent, parent._count.cancellations) };
   }
   private audit(tx: Db, user: Principal, action: string, entityKind: string, entityId: string, reason: string) {
     return tx.auditLog.create({ data: { ...requestOrigin(), actorId: user.id, action, entityKind, entityId, detailJson: { reason } } });

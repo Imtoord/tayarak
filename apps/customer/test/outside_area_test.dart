@@ -80,7 +80,7 @@ void main() {
         details: 'y',
         latitude: 27,
         longitude: 31,
-        key: 'abcdefgh12345',
+        key: mutationKey(),
       ),
       throwsA(
         isA<ApiException>().having(
@@ -90,5 +90,32 @@ void main() {
         ),
       ),
     );
+  });
+
+  testWidgets('a refusal the customer can act on says what to do', (
+    tester,
+  ) async {
+    for (final (message, text) in [
+      ('Finish your open orders first', openOrdersLimitMessage),
+      ('Too many open requests', openOrdersLimitMessage),
+      (
+        'Product unavailable or insufficient stock',
+        'في منتج في السلة خلص أو كميته مش كفاية. ارجع للسلة وعدّلها.',
+      ),
+    ]) {
+      final api = await logged(
+        (request) async => request.url.path.endsWith('/live/orders')
+            ? response({'message': message, 'statusCode': 409}, 409)
+            : response({'items': []}),
+      );
+      await expectLater(
+        api.liveCheckout(cartVersion: 1, quoteId: 'q', key: mutationKey()),
+        throwsA(
+          isA<ApiException>()
+              .having((e) => e.status, 'status', 409)
+              .having((e) => e.message, 'message', text),
+        ),
+      );
+    }
   });
 }

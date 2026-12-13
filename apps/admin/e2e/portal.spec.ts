@@ -51,7 +51,8 @@ test('super admin: overview, English and back, regions, orders, support chats, f
     await expect(page.getByRole('heading', { level: 3, name: 'محتاج تدخّل' })).toBeVisible();
     await expect(page.locator('.metrics')).toContainText('طلبات جديدة النهارده');
     await expect(page.locator('.sidebar-user')).toContainText(world.superAdmin.name);
-    await expect(page.getByText('تجريبي • مفيش فلوس حقيقية')).toBeVisible();
+    // The seed's second region takes real orders, so the bar must say so (money-mode.test.mjs covers the other texts).
+    await expect(page.locator('.topbar')).toContainText(/طلبات حقيقية بالكاش شغالة في \d+ منطقة/);
     await expect(page.locator('.skeletons')).toHaveCount(0);
     await expectAccessible(page, testInfo, 'overview');
   });
@@ -198,5 +199,54 @@ test('merchant: branch orders, dark theme, add and edit a product, sign-out', as
   });
 
   await test.step('sign out', async () => { await signOut(page); });
+  console.assertClean();
+});
+
+test('a real order is cancelled by support, and an old stuck one is closed by its shop', async ({ page }, testInfo) => {
+  const world = fixture(), console = watchConsole(page), viewport = testInfo.project.name === 'mobile' ? 'mobile' : 'desktop';
+  const open = world.live.open[viewport], stuck = world.live.stuck[viewport];
+  const shopCard = (code: string) => page.locator('article.stops-card').filter({ has: page.getByRole('heading', { level: 3, name: `طلب ${code}` }) });
+
+  await test.step('support finds the order and cancels it with a reason', async () => {
+    await page.goto(world.baseUrl + '/support');
+    await signIn(page, world.superAdmin.phone, world.password);
+    await chooseRegion(page, world.live.regionId);
+    await page.getByLabel('دوّر على طلب').fill(open.code);
+    await page.getByRole('button', { name: 'بحث', exact: true }).click();
+    await page.getByRole('button', { name: `فتح طلب ${open.code}` }).click();
+    const order = page.getByRole('article', { name: `طلب ${open.code}` });
+    await order.getByRole('button', { name: 'إلغاء الطلب' }).click();
+    const form = order.locator('form.return-form');
+    await form.getByRole('button', { name: 'إلغاء الطلب' }).click();
+    await expect(form.getByRole('alert')).toBeVisible(); // a reason is required
+    await form.getByLabel('سبب الإلغاء').fill('اختبار آلي: العميل كلّمنا');
+    await expectAccessible(page, testInfo, 'support-cancel');
+    await form.getByRole('button', { name: 'إلغاء الطلب' }).click();
+    await expect(order.getByRole('status')).toHaveText('الطلب اتلغى، والبضاعة رجعت للمخزون.');
+    await expect(order.getByRole('button', { name: 'إلغاء الطلب' })).toHaveCount(0);
+    await testInfo.attach('support-cancelled', { body: await page.screenshot({ fullPage: true }), contentType: 'image/png' });
+    await signOut(page);
+  });
+
+  await test.step('the shop sees no way to prepare either, and closes the stuck one', async () => {
+    await page.goto(world.baseUrl + '/merchant');
+    await signIn(page, world.live.merchant.phone, world.password);
+    const waiting = shopCard(stuck.code);
+    await expect(waiting).toContainText('الطلب ده بيتلغى. وقّف التجهيز');
+    for (const name of ['قبول الطلب', 'مش هقدر أجهّزه']) await expect(waiting.getByRole('button', { name })).toHaveCount(0);
+    await expect(waiting).not.toContainText('المندوب هيدفع للفرع');
+    await expect(waiting.getByRole('button', { name: 'البضاعة رجعت الفرع' })).toBeEnabled();
+    await expectAccessible(page, testInfo, 'merchant-cancelling');
+    await testInfo.attach('merchant-cancelling', { body: await page.screenshot({ fullPage: true }), contentType: 'image/png' });
+    await waiting.getByRole('button', { name: 'البضاعة رجعت الفرع' }).click();
+    await expect(waiting).toHaveCount(0); // it left the orders to prepare
+    await expect(shopCard(open.code)).toHaveCount(0);
+    await page.getByRole('button', { name: 'كل المعروض' }).click();
+    for (const code of [stuck.code, open.code]) {
+      await expect(shopCard(code)).toContainText('محدش دفع فيه حاجة');
+      for (const name of ['قبول الطلب', 'بدء التجهيز', 'مش هقدر أجهّزه', 'البضاعة رجعت الفرع']) await expect(shopCard(code).getByRole('button', { name })).toHaveCount(0);
+    }
+    await signOut(page);
+  });
   console.assertClean();
 });

@@ -644,4 +644,9 @@ const customerEnglish = <String, String>{
   'مفيش طلبات هنا في الصفحات اللي اتحمّلت.':
       "No orders here in the pages loaded so far.",
   'فريق طيارك معاك': "The Tayarak team is with you",
+  'الإلغاء بيشمل كل المحلات. لو المندوب لسه ما استلمش حاجة، الطلب بيتلغى. لو استلم، طلبك بيروح لخدمة العملاء.': "Cancelling covers every shop. If the Rider has not picked anything up yet, the order is cancelled. If they have, your request goes to customer service.",
+  'المندوب استلم حاجات من المحل، فطلب الإلغاء راح لخدمة العملاء. الطلب مكمّل لحد ما يردّوا عليك.': "The Rider already picked up goods, so your request went to customer service. The order goes on until they answer you.",
+  'الطلب اتلغى، ومفيش حاجة تدفعها.':
+      "The order was cancelled and there is nothing to pay.",
+  'الإلغاء اتسجّل ومفيش حاجة تدفعها. الطلب هيتقفل لما المحل يرجّع للمندوب فلوسه.': "The cancellation is recorded and there is nothing to pay. The order closes once the shop gives the Rider the money back.",
 };

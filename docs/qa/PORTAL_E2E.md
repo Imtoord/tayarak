@@ -34,7 +34,8 @@ The HTML report goes to `apps/admin/playwright-report/`, failure screenshots and
   for `/api/health` on both, and stops both when the run ends.
 - The API runs with `NODE_ENV=development`, `IDENTITY_STAFF_MFA_REQUIRED=false` (allowed only in development and
   test), routing provider `disabled` and the dispatch worker off. Sandbox and live-order settings stay as they are in
-  `.env` (off by default); nothing is switched on for the tests.
+  `.env` (off by default), with two exceptions for the cancellation journey: the support desk is on, and real orders are
+  open only in the seed's second region, with made-up limits.
 - `apps/admin/e2e/seed.mjs` writes one fresh synthetic world with a random `e2e-xxxxxx` prefix: a region, a grocery
   shop with one branch and one approved product, a super admin and a merchant (random `+1998…` test phones, one random
   password generated per run, never printed), a customer without a password, and two confirmed orders (one per
@@ -60,6 +61,7 @@ WCAG 2.0/2.1 A and AA rules and must have no violations.
 | Wrong password | Sign-in form in Arabic; *axe*; a wrong password shows an alert and no portal navigation appears |
 | Super admin | Sign in → overview (choose the seeded region, "محتاج تدخّل" and metrics; *axe*) → English from the header: title "Overview", open "Regions" from the English sidebar, still `lang="en"`, "Service regions"; *axe* in English; back to Arabic → regions (seeded region listed, add a region through the form with an audit reason; *axe*) → orders (seeded order card with status "اتأكد", open its shops and products; *axe*) → support chats (region chosen; *axe*) → finance "عمولات الطلبات الحقيقية" (ledger sections present, statement button disabled until a Rider is entered; *axe*) → sign out back to the sign-in form |
 | Merchant | Sign in → branch orders (own order with product and "طلب جديد"; only shop screens in the sidebar; *axe*) → theme "ألوان داكنة": `data-theme="dark"`; *axe* in dark mode. Pressing "قبول الطلب" is **refused** with "الخدمة دي غير مفعّلة حاليًا." because real orders are not open in any region by default; the test asserts that honest refusal → catalog (opened from the sidebar, still `data-theme="dark"`): add a product (goes to "مستني مراجعة الإدارة"; *axe* in dark mode), change the seeded product's price (shown at once) → sign out |
+| Cancellation | Support finds a real order by its code, must give a reason, cancels it (*axe*) → the shop sees an old stuck order without «قبول الطلب» or «مش هقدر أجهّزه» (*axe*), closes it with «البضاعة رجعت الفرع», and neither cancelled order offers any action |
 
 Not covered yet: staff two-step sign-in in the browser, support/finance-only roles, order status changes with live
 orders open, chat sending, picture upload, keyboard-only navigation and screen-reader output.

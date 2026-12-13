@@ -712,4 +712,10 @@ const enB = <String, String>{
   'محتاجين عنوان نوصّل عليه.': 'We need an address to deliver to.',
   'ضيف عنوان': 'Add an address',
   'عنوان جديد': 'New address',
+  'المحل اعترض على رجوع الفلوس. كلّم الدعم.':
+      "The shop disputed the refund. Contact support.",
+  'سجّلت إن فلوسك رجعت. الطلب هيتقفل لما المحل يأكد ويستلم البضاعة.': "You recorded getting your money back. The order closes once the shop confirms and has the goods.",
+  'الطلب اتلغى، فمتسلّمش حاجة للعميل. المحل اللي دفعتله بس: رجّعله البضاعة وخد فلوسك.': "The order was cancelled, so deliver nothing to the customer. Only for a shop you paid: take the goods back and get your money.",
+  'الطلب بيتلغى، مفيش حاجة تدفعها':
+      "The order is being cancelled, nothing to pay",
 };
