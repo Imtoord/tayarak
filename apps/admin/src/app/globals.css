@@ -686,3 +686,10 @@ button:active:enabled { transform: translateY(1px); box-shadow: none; }
 .shop-tools > .panel > summary { color: var(--ink); }
 .shop-tools > .panel > summary::marker { color: var(--red); }
 .shop-tools > .panel[open] > summary { padding-inline: 4px; }
+
+/* The same treatment for the day-by-day tables: closed, they are a titled row; open, they get their padding back. */
+.day-table:not([open]) { padding: 0; }
+.day-table > summary { display: flex; align-items: center; gap: 8px; min-block-size: 56px; padding: 14px 18px; margin: 0; color: var(--ink); }
+.day-table > summary::marker { color: var(--red); }
+.day-table[open] { padding: 20px; }
+.day-table[open] > summary { padding: 0 0 12px; }

@@ -519,7 +519,7 @@ class _CustomerAccountState extends State<CustomerAccount> with ApiWork {
           label: Text(tr('تسجيل الخروج')),
         ),
       ],
-      if (TayarakApi.showDemoNotes)
+      if (TayarakApi.demoMode)
         Padding(
           padding: EdgeInsets.only(top: 16),
           child: Text(

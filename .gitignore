@@ -26,3 +26,4 @@ __pycache__/
 # Portal browser end-to-end runs (apps/admin/e2e).
 /apps/admin/test-results/
 /apps/admin/playwright-report/
+apps/admin/test-results-record/

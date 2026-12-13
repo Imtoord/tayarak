@@ -815,6 +815,17 @@ class TayarakApi {
   /// Signed in: with a valid access token, or with a refresh token that renews it on the next request.
   bool get authenticated => identity != null && (_fresh || _refresh != null);
 
+  /// Whether the API answers its health check. Used by the connection gate to tell "the app is broken" apart
+  /// from "there is no network", and to keep a blank screen from being the answer. Never throws.
+  Future<bool> ping({Duration timeout = const Duration(seconds: 4)}) async {
+    try {
+      final response = await _http.get(base.resolve('health')).timeout(timeout);
+      return response.statusCode == 200;
+    } catch (_) {
+      return false;
+    }
+  }
+
   /// A release build may talk only to a real HTTPS service: never plain HTTP, and never this machine or the
   /// emulator's host (the loopback default). Debug and profile builds may also use local HTTP.
   static const bool releaseBuild = bool.fromEnvironment('dart.vm.product');
@@ -826,6 +837,11 @@ class TayarakApi {
   /// Notes such as "test version" and the simulator: in debug and test builds and the offline demo, never in a real
   /// release build.
   static const bool showDemoNotes = !releaseBuild || allowLocalApi;
+
+  /// The offline demo build opts in with `--dart-define=DEMO_MODE=true`. Simulation switches, fixture data and
+  /// "demo only" labels are gated on this and never on a debug or local-API build, so no build that talks to a
+  /// real service can show a rider or a customer something that looks like a test harness.
+  static const bool demoMode = bool.fromEnvironment('DEMO_MODE');
   static Uri validateBase(
     Uri base, {
     bool release = releaseBuild && !allowLocalApi,

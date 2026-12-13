@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:tayarak_api/connection_gate.dart';
 import 'package:tayarak_api/crash_reports.dart';
 import 'package:tayarak_api/splash.dart';
 import 'package:tayarak_api/tayarak_api.dart';
@@ -20,11 +21,17 @@ Future<void> main() async {
   addEnglish(riderEnglish);
   await LanguageStore.load();
   // Off unless the build sets CRASH_REPORTS=true (roadmap F6e).
-  installCrashReports(
-    base: TayarakApi.configured().base,
-    app: 'rider',
-    version: const String.fromEnvironment('APP_VERSION', defaultValue: 'dev'),
-  );
+  // A build whose API address is refused (plain HTTP in a release build, for one) must not die here and leave a
+  // blank screen: the connection gate says what is wrong, so crash reporting simply stays off.
+  try {
+    installCrashReports(
+      base: TayarakApi.configured().base,
+      app: 'rider',
+      version: const String.fromEnvironment('APP_VERSION', defaultValue: 'dev'),
+    );
+  } on Object {
+    // No crash reporting without a usable address.
+  }
   runApp(const RiderApp());
 }
 
@@ -42,7 +49,7 @@ class RiderApp extends StatelessWidget {
       home: TayarakSplash(
         colors: SplashColors.rider,
         tagline: tr('كل مشوار، في أمان'),
-        child: const ConnectedRider(),
+        child: const ConnectionGate(child: ConnectedRider()),
       ),
     ),
   );

@@ -487,7 +487,7 @@ class _ConnectedRiderState extends State<ConnectedRider>
               onPressed: busy ? null : openNotifications,
               icon: const Icon(Icons.notifications_outlined),
             )
-          else if (TayarakApi.showDemoNotes)
+          else if (TayarakApi.demoMode)
             TextButton(
               onPressed: () => Navigator.push(
                 context,
@@ -663,7 +663,7 @@ class _ConnectedRiderState extends State<ConnectedRider>
           ? null
           : () => open(() => BeneficiaryReceiptsScreen(api: api)),
     ),
-    if (TayarakApi.showDemoNotes)
+    if (TayarakApi.demoMode)
       Padding(
         padding: const EdgeInsets.only(top: 16),
         child: Text(

@@ -10,6 +10,7 @@ import 'package:flutter/services.dart';
 import 'package:tayarak_api/push.dart';
 import 'package:tayarak_api/recently_viewed.dart';
 import 'package:tayarak_api/returns_screen.dart';
+import 'package:tayarak_api/connection_gate.dart';
 import 'package:tayarak_api/session_store.dart';
 import 'package:tayarak_api/splash.dart';
 import 'package:tayarak_api/support_screen.dart';
@@ -36,11 +37,17 @@ Future<void> main() async {
   addEnglish(customerEnglish);
   await LanguageStore.load();
   // Off unless the build sets CRASH_REPORTS=true (roadmap F6e).
-  installCrashReports(
-    base: TayarakApi.configured().base,
-    app: 'customer',
-    version: const String.fromEnvironment('APP_VERSION', defaultValue: 'dev'),
-  );
+  // A build whose API address is refused (plain HTTP in a release build, for one) must not die here and leave a
+  // blank screen: the connection gate says what is wrong, so crash reporting simply stays off.
+  try {
+    installCrashReports(
+      base: TayarakApi.configured().base,
+      app: 'customer',
+      version: const String.fromEnvironment('APP_VERSION', defaultValue: 'dev'),
+    );
+  } on Object {
+    // No crash reporting without a usable address.
+  }
   // Customers may choose an 8-character password (owner decision D10).
   newPasswordMinimum = 8;
   runApp(const TayarakCustomer());
@@ -67,7 +74,7 @@ class TayarakCustomer extends StatelessWidget {
       home: TayarakSplash(
         colors: SplashColors.customer,
         tagline: tr('طلباتك، بكل عناية'),
-        child: const CustomerHome(),
+        child: const ConnectionGate(child: CustomerHome()),
       ),
     ),
   );
@@ -226,7 +233,7 @@ class _CustomerHomeState extends State<CustomerHome> {
             loadRegion();
             loadRide();
           }
-        }),
+        }).catchError((Object _) {}),
       );
     }
   }
@@ -455,7 +462,7 @@ class _CustomerHomeState extends State<CustomerHome> {
                 style: TextStyle(fontSize: 22, fontWeight: FontWeight.w900),
               ),
               Text(tr('مناطق الخدمة الفعلية بتظهر بعد تسجيل الدخول.')),
-              if (TayarakApi.showDemoNotes)
+              if (TayarakApi.demoMode)
                 ListTile(
                   leading: const Icon(Icons.science_outlined),
                   title: Text(tr('منطقة تجريبية')),
@@ -684,7 +691,7 @@ class _CustomerHomeState extends State<CustomerHome> {
                       ],
                     ),
                   ),
-                  if (TayarakApi.showDemoNotes)
+                  if (TayarakApi.demoMode)
                     Padding(
                       padding: EdgeInsets.symmetric(vertical: 20),
                       child: Text(
