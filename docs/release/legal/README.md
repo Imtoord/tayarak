@@ -13,6 +13,8 @@
 | [PARCELS_RULES.md](PARCELS_RULES.md) | Parcel sending rules (D17, `parcelPolicy` 2026-12-11) | Linked from `/terms`; the app already shows these rules |
 | [RIDES_NOTE.md](RIDES_NOTE.md) | Personal rides stay off (D18) | Internal |
 
+> **13 December 2026:** the owner approved publishing without counsel's review, on their own responsibility. `/privacy` and `/terms` now show a shorter text based on these drafts (`apps/admin/src/app/legal-text.mjs`). The **⚖** points below are still open for counsel. The comparison below describes the pages before that change.
+
 ## What the live `/privacy` and `/terms` pages show today, and how the drafts differ
 
 Source: `apps/admin/src/app/privacy/page.tsx`, `apps/admin/src/app/terms/page.tsx`, `apps/admin/src/app/delete-account/page.tsx`. Both pages say "draft until legal review". The owner decides when the approved texts replace them (an engineering change to the three files and the English dictionary in `apps/admin/src/l10n/en/`).

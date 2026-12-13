@@ -76,8 +76,8 @@ No advertising SDK, analytics SDK or data broker is in either app. **⚖** Couns
 3. **⚖** The audit log's IP prefix and user agent: declared as Approximate location (recommended) or not.
 4. **⚖** "Shared: No" for shops, Riders and service providers (section 4).
 5. **⚖** "Support may read an order's chats" appears in the privacy policy, matching Messages → purposes.
-6. **Owner:** whether the 1.0.0 builds set `CRASH_REPORTS=true`. If yes, keep Crash logs; if no, remove that row.
-7. **Owner:** the parcel photo keeping period (`RETENTION_PARCEL_PHOTOS_DAYS` has no recorded value).
+6. **Decided (owner, 13 December 2026):** Play builds set `CRASH_REPORTS=true`; keep the Crash logs rows.
+7. **Done:** parcel photos are kept 90 days (`RETENTION_PARCEL_PHOTOS_DAYS=90` on the server).
 8. **Owner:** whether "order anything" or parcels open at launch. The form describes what the app can collect anyway, so keep the rows.
 9. **Owner:** the Rider app's foreground-service (location) declaration and video for Play.
 10. Re-check this form whenever a data type is added (rides, documents, SMS, a payment method).
