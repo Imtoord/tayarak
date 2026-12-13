@@ -6,7 +6,7 @@ import { FigureGlyph, type GlyphName } from './figure-glyphs';
 import { Icon } from './ui';
 
 /** A figure on the dashboard: what it counts, the number, and how it moved against the period before it. */
-export type Kpi = { key: string; label: string; value: ReactNode; icon: string; tone?: 'brand' | 'gold' | 'success' | 'info' | 'ink'; note?: string; move?: { kind: string; pct: number | null }; glyph?: GlyphName };
+export type Kpi = { key: string; label: string; value: ReactNode; icon: string; second?: string; tone?: 'brand' | 'gold' | 'success' | 'info' | 'ink'; note?: string; move?: { kind: string; pct: number | null }; glyph?: GlyphName };
 
 function Move({ move }: { move: Kpi['move'] }) {
   const { t } = useI18n();
@@ -34,9 +34,10 @@ export function Kpis({ items }: { items: Kpi[] }) {
  */
 export function AdminFigures({ items }: { items: Kpi[] }) {
   return <section className="admin-figures">{items.map(item => <article className="admin-figure" key={item.key} data-tone={item.tone ?? 'brand'}>
+    {/* The poster draws two objects on every card: the thing it counts, and the order it comes from. */}
     <div className="af-top">
       {item.glyph ? <FigureGlyph name={item.glyph} size={40} /> : <span className="af-glyph"><Icon name={item.icon} /></span>}
-      {item.glyph && <span className="af-glyph"><Icon name={item.icon} /></span>}
+      {(item.glyph || item.second) && <span className="af-glyph"><Icon name={item.second ?? item.icon} /></span>}
     </div>
     <span className="af-label">{item.label}</span>
     <strong className="af-value">{item.value}</strong>
@@ -93,7 +94,7 @@ export function AreaChart({ title, values, labels, money = true, note, height = 
 }
 
 /** A ring of what the orders are right now, with the total in the middle and each share beside it. */
-export function DonutChart({ title, slices, centerLabel, note }: { title: string; slices: { key: string; label: string; value: number; tone?: string }[]; centerLabel: string; note?: string }) {
+export function DonutChart({ title, slices, centerLabel, note, order }: { title: string; slices: { key: string; label: string; value: number; tone?: string }[]; centerLabel: string; note?: string; order?: { label: string; value: number | null; tone?: string }[] }) {
   const { t, number } = useI18n();
   const ring = donutArcs(slices.map(slice => slice.value));
   return <section className="card donut-card" aria-labelledby="donut-title">
@@ -106,10 +107,11 @@ export function DonutChart({ title, slices, centerLabel, note }: { title: string
         <span className="donut-center"><strong>{number(ring.total)}</strong><span>{centerLabel}</span></span>
       </div>
       {/* The sheet's legend is a label and "18 (14.1%)", with no colour dots: the ring itself carries the colour. */}
-      <ul className="donut-legend">{slices.filter(slice => slice.value > 0).map(slice => <li key={slice.key} data-tone={slice.tone ?? 'brand'}>
-        <span className="legend-label">{slice.label}</span>
-        <bdi className="legend-value">{t('{count} ({percent}%)', { count: number(slice.value), percent: share(slice.value, ring.total) })}</bdi>
-      </li>)}</ul>
+      {/* The poster names five states and the service counts three, so the legend keeps the poster's order and gives a
+          state the service cannot count an em dash. A missing slice is not a zero. */}
+      <ul className="donut-legend">{(order ?? slices.filter(slice => slice.value > 0).map(slice => ({ label: slice.label, value: slice.value as number | null, tone: slice.tone }))).map(row => row.value === null
+        ? <li key={row.label} className="legend-gap"><span className="legend-label">{t(row.label)}</span><bdi className="legend-value">—</bdi></li>
+        : <li key={row.label} data-tone={row.tone ?? 'brand'}><span className="legend-label">{t(row.label)}</span><bdi className="legend-value">{t('{count} ({percent}%)', { count: number(row.value), percent: share(row.value, ring.total) })}</bdi></li>)}</ul>
     </div>}
   </section>;
 }

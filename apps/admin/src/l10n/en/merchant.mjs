@@ -580,4 +580,7 @@ export default {
   'العميل بيظهر في المنطقة بعد أول طلب.': 'A customer appears in the region after their first order.',
   'عملاء أكتر': 'More customers',
   'الطلبات وإجمالي الإنفاق لسه مش في الخدمة، فمكانهم فاضي. الخدمة بترجّع رقم الموبايل مقنّع (010•••307) لأن الرقم للبحث مش لقايمة اتصال.': 'Orders and total spend are not in the service yet, so their place is empty. The service returns the phone masked (010•••307), because the number is for finding an account, not a contact list.',
+  'قيد التوصيل': 'Out for delivery',
+  'مشكلة': 'Problem',
+  'قيد التنفيذ = اللي اتطلب ناقص اللي اتسلّم والملغي.': 'In progress is what was placed minus what was delivered and what was cancelled.',
 };

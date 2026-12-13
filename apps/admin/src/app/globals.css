@@ -813,6 +813,8 @@ button:active:enabled { transform: translateY(1px); box-shadow: none; }
 .donut-legend li[data-tone=ink] .legend-dot { background: var(--muted); }
 .legend-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 700; }
 .legend-value { font-variant-numeric: tabular-nums; font-weight: 700; color: var(--ink); }
+/* A state the service cannot count: named, and blank where its number would be. */
+.donut-legend li.legend-gap .legend-label, .donut-legend li.legend-gap .legend-value { font-weight: 600; color: var(--muted); }
 
 
 .data-card { padding: 0; overflow: hidden; }
@@ -942,7 +944,8 @@ a.catalog-icon { display: inline-flex; align-items: center; justify-content: cen
 .admin-figure[data-tone=info] { background: #e9f0fd; border-color: #d2e0f8; }
 .admin-figure[data-tone=gold] { background: #fff6df; border-color: #f4e3b6; }
 .admin-figure[data-tone=ink] { background: #f3eefc; border-color: #e4d9f8; }
-.af-top { display: flex; align-items: center; justify-content: space-between; inline-size: 100%; }
+/* Both objects sit together at the card's start edge, the way the poster pairs them. */
+.af-top { display: flex; align-items: center; justify-content: flex-start; gap: 4px; inline-size: 100%; }
 .af-glyph { display: grid; place-items: center; inline-size: 40px; block-size: 40px; color: var(--ink); }
 .af-glyph .icon { inline-size: 24px; block-size: 24px; }
 .admin-figure[data-tone=brand] .af-glyph { color: #b91632; }

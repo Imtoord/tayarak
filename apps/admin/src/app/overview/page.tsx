@@ -48,11 +48,11 @@ function Board({ session, expired, region }: { session: WebSession; expired: () 
   const move = (key: 'ordersPlaced' | 'grossMerchandiseValue' | 'activeCustomers' | 'activeMerchants') => metrics ? delta(Number(metrics.metrics[key].current ?? 0), Number(metrics.metrics[key].previous ?? 0)) : undefined;
   // The platform sheet's row, right to left: the riders on shift, the shops, the customers, the orders, the money.
   const figures: Kpi[] = [
-    { key: 'riders', label: t('الطيارين النشطين'), value: counts ? number(counts.ridersActive) : t('مش متاح'), icon: 'rider', tone: 'ink', note: counts ? t('{count} متصل دلوقتي', { count: counts.ridersOnline }) : undefined },
-    { key: 'merchants', label: t('المتاجر'), value: metrics ? number(Number(metrics.metrics.activeMerchants.current ?? 0)) : t('مش متاح'), icon: 'store', tone: 'success', move: move('activeMerchants') },
-    { key: 'customers', label: t('العملاء'), value: metrics ? number(Number(metrics.metrics.activeCustomers.current ?? 0)) : t('مش متاح'), icon: 'people', tone: 'info', move: move('activeCustomers') },
-    { key: 'orders', label: t('الطلبات'), value: placed === null ? t('مش متاح') : number(placed), icon: 'orders', tone: 'brand', move: move('ordersPlaced') },
-    { key: 'sales', label: t('إجمالي المبيعات'), value: metrics ? <bdi>{egp(metrics.metrics.grossMerchandiseValue.current)}</bdi> : t('مش متاح'), icon: 'ledger', tone: 'gold', move: move('grossMerchandiseValue'), note: t('قيمة البضاعة، مش إيراد المنصة') },
+    { key: 'riders', label: t('الطيارين النشطين'), value: counts ? number(counts.ridersActive) : t('مش متاح'), icon: 'rider', second: 'box', tone: 'ink', note: counts ? t('{count} متصل دلوقتي', { count: counts.ridersOnline }) : undefined },
+    { key: 'merchants', label: t('المتاجر'), value: metrics ? number(Number(metrics.metrics.activeMerchants.current ?? 0)) : t('مش متاح'), icon: 'store', second: 'orders', tone: 'success', move: move('activeMerchants') },
+    { key: 'customers', label: t('العملاء'), value: metrics ? number(Number(metrics.metrics.activeCustomers.current ?? 0)) : t('مش متاح'), icon: 'people', second: 'orders', tone: 'info', move: move('activeCustomers') },
+    { key: 'orders', label: t('الطلبات'), value: placed === null ? t('مش متاح') : number(placed), icon: 'cart', second: 'orders', tone: 'brand', move: move('ordersPlaced') },
+    { key: 'sales', label: t('إجمالي المبيعات'), value: metrics ? <bdi>{egp(metrics.metrics.grossMerchandiseValue.current)}</bdi> : t('مش متاح'), icon: 'ledger', second: 'orders', tone: 'gold', move: move('grossMerchandiseValue'), note: t('قيمة البضاعة، مش إيراد المنصة') },
   ];
   return <>
     <div className="dash-head"><div><h2>{t('الرئيسية')}</h2><p>{t('مرحباً، {name} • كل حاجة على المنطقة النهارده', { name: actor?.displayName ?? '' })}</p></div>
@@ -68,11 +68,22 @@ function Board({ session, expired, region }: { session: WebSession; expired: () 
     <AdminFigures items={figures} />
     <div className="dash-row">
       <AreaChart line="red" title={preset === 'today' ? t('مبيعات اليوم') : preset === 'month' ? t('مبيعات آخر 30 يوم') : t('مبيعات آخر 7 أيام')} values={weekDays.map(day => day.value)} labels={weekDays.map(day => weekdayName(day.day, locale))} note={t('قيمة البضاعة، مش إيراد المنصة')} />
-      <DonutChart title={t('توزيع الطلبات حسب الحالة')} centerLabel={t('طلب')} slices={[
-        { key: 'delivered', label: t('تم التسليم'), value: delivered ?? 0, tone: 'success' },
-        { key: 'moving', label: t('قيد التنفيذ'), value: moving ?? 0, tone: 'gold' },
-        { key: 'cancelled', label: t('ملغي'), value: cancelled ?? 0, tone: 'brand' },
-      ]} />
+      {/* The poster names five states and the service counts three. «قيد التنفيذ» is the rest of the day's orders, and
+          the two states the service does not separate are named beside it with no number rather than a made-up one. */}
+      <DonutChart title={t('توزيع الطلبات حسب الحالة')} centerLabel={t('طلب')} note={t('قيد التنفيذ = اللي اتطلب ناقص اللي اتسلّم والملغي.')}
+        slices={[
+          { key: 'delivered', label: t('تم التسليم'), value: delivered ?? 0, tone: 'success' },
+          { key: 'moving', label: t('قيد التنفيذ'), value: moving ?? 0, tone: 'gold' },
+          { key: 'cancelled', label: t('ملغي'), value: cancelled ?? 0, tone: 'brand' },
+        ]}
+        order={[
+          { label: t('تم التسليم'), value: delivered, tone: 'success' },
+          { label: t('قيد التنفيذ'), value: moving, tone: 'gold' },
+          { label: t('قيد التوصيل'), value: null },
+          { label: t('قيد التجهيز'), value: null },
+          { label: t('ملغي'), value: cancelled, tone: 'brand' },
+          { label: t('مشكلة'), value: null },
+        ]} />
     </div>
     <div className="dash-row even">
       <RiderMap session={session} expired={expired} regionId={region} />
