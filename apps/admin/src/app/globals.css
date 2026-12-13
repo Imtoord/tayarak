@@ -966,3 +966,7 @@ a.catalog-icon { display: inline-flex; align-items: center; justify-content: cen
 .rail-more > summary::after { content: ' ▾'; }
 .rail-more[open] > summary::after { content: ' ▴'; }
 .rail-more .menu-section p { color: #ffffffb3; }
+
+/* The shops table's state is a filled chip on the poster, not the pale success tint: solid green, white text. */
+.status-chip { display: inline-flex; align-items: center; padding: 4px 12px; font-size: 12.5px; font-weight: 700; color: #5f6473; background: #eef0f6; border-radius: 999px; }
+.status-chip[data-on] { color: #fff; background: #348343; }

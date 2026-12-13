@@ -41,7 +41,7 @@ function Vendors({ session, expired, region }: { session: WebSession; expired: (
     <RecoveryStatus {...desk} />
     <div className="catalog-toolbar">
       <label className="catalog-search"><Icon name="search" /><input type="search" value={find} placeholder={t('يبحث عن محل...')} onChange={event => setFind(event.target.value)} /></label>
-      <button className="primary" disabled={locked} aria-expanded={open === 'new'} onClick={() => setOpen(open === 'new' ? '' : 'new')}>{t('إضافة محل جديد')}</button>
+      <button className="primary" disabled={locked} aria-expanded={open === 'new'} onClick={() => setOpen(open === 'new' ? '' : 'new')}><span aria-hidden="true">+</span>{t('إضافة محل جديد')}</button>
       <button className="catalog-icon" disabled={desk.busy} aria-label={t('تحديث')} title={t('تحديث')} onClick={() => read(() => load())}><Icon name="refresh" /></button>
     </div>
     {open === 'new' && <section className="panel"><h3>{t('محل جديد بأول فرع')}</h3><EditForm submit={t('حفظ المحل')} busy={locked} onCancel={() => setOpen('')} onSave={(values, reason) => desk.send('vendors', { name: String(values.name).trim(), category: values.category, branch: place(region, values), reason }, t('المحل اتضاف. ضيف منتجاته من صفحة المنتجات.'), () => load())}>
@@ -50,9 +50,9 @@ function Vendors({ session, expired, region }: { session: WebSession; expired: (
     {!!shown?.length && <div className="table-scroll"><table className="catalog-table">
       <thead><tr><th scope="col">{t('اسم المحل')}</th><th scope="col">{t('الفروع')}</th><th scope="col">{t('الحالة')}</th><th scope="col">{t('إجراءات')}</th></tr></thead>
       <tbody>{shown.map(vendor => <tr key={vendor.id} data-open={vendor.id === selected || undefined}>
-        <td className="catalog-name"><span className="catalog-thumb">{(() => { const src = pictureSrc(vendor.pictures?.logo?.shown?.thumbUrl ?? vendor.pictures?.logo?.shown?.imageUrl); return src ? <img src={src} alt="" width={40} height={40} loading="lazy" /> : <span className="no-picture"><Icon name="store" /></span>; })()}</span><span><strong>{vendor.name}</strong><small>{t(vendorCategories[vendor.category])}</small></span></td>
+        <td className="catalog-name"><span className="catalog-thumb">{(() => { const shown = vendor.pictures?.logo?.shown; const src = shown ? pictureSrc(shown.thumbUrl) ?? `/api/shop-images/${shown.imageId}?size=small` : null; return src ? <img src={src} alt="" width={40} height={40} loading="lazy" /> : <span className="no-picture"><Icon name="store" /></span>; })()}</span><span><strong>{vendor.name}</strong><small>{t(vendorCategories[vendor.category])}</small></span></td>
         <td>{vendor.branches.length}</td>
-        <td><Badge tone={vendor.isActive ? 'success' : 'neutral'}>{vendor.isActive ? t('مفتوح') : t('مقفول')}</Badge></td>
+        <td><span className="status-chip" data-on={vendor.isActive || undefined}>{vendor.isActive ? t('مفتوح') : t('مقفول')}</span></td>
         <td className="catalog-actions"><button disabled={locked} aria-expanded={vendor.id === selected} onClick={() => setSelected(vendor.id === selected ? '' : vendor.id)}>{t('تعديل')}</button></td>
       </tr>)}</tbody>
     </table></div>}
