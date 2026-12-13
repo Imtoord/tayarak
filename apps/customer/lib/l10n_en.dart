@@ -710,4 +710,11 @@ const customerEnglish = <String, String>{
   'إرسال': 'Send',
   'متبعتش بيانات طبية أو أرقام بطاقات. الرسايل مش إثبات دفع.': 'Do not send medical details or card numbers. Messages are not proof of payment.',
   '{total} جنيه': '{total} pounds',
+  "اختار خدمتك": "Choose your service",
+  "من البلد لحد باب بيتك": "From the town to your door",
+  "كل محلاتك في مكان واحد": "Every shop in one place",
+  "بتدور على إيه النهارده؟": "What are you looking for today?",
+  "التوصيل إلى": "Delivering to",
+  "أيقونات الأقسام من Noto Color Emoji (Apache 2.0).":
+      "Category icons from Noto Color Emoji (Apache 2.0).",
 };

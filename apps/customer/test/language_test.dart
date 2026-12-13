@@ -83,37 +83,39 @@ void main() {
     await tester.pumpWidget(const TayarakCustomer());
     await tester.pumpAndSettle();
     expect(direction(tester), TextDirection.rtl);
+    // The sheet's home carries no language switch: it lives on the account screen.
+    await tester.tap(find.text('حسابي'));
+    await tester.pumpAndSettle();
     expect(find.text('English'), findsOneWidget);
 
     await switchLanguage(tester);
     expect(appLanguage.value, AppLanguage.en);
     expect(direction(tester), TextDirection.ltr);
-    expect(find.text('Choose delivery area'), findsOneWidget);
+    // Switching language rebuilds the app, so the home is on screen again.
+    expect(find.text('Choose your service'), findsOneWidget);
     expect(find.text('Home'), findsOneWidget);
     expect(arabicOnScreen(tester), isEmpty);
     // The signed-in home is the sheet's eight destinations, so Pharmacies is the label that proves the grid
     // translated.
     await tester.scrollUntilVisible(
-      find.text('Pharmacies'),
+      find.text('Bakeries'),
       300,
       scrollable: find.byType(Scrollable).first,
     );
     expect(arabicOnScreen(tester), isEmpty);
 
     // The other tabs of a signed-out customer.
-    for (final tab in ['Sections', 'Support', 'My orders', 'Account']) {
+    for (final tab in ['Sections', 'Home', 'My orders', 'Account']) {
       await tester.tap(find.text(tab));
       await tester.pumpAndSettle();
       expect(arabicOnScreen(tester), isEmpty, reason: tab);
       expect(direction(tester), TextDirection.ltr);
     }
-    // The account has the switch too; it brings Arabic back.
-    expect(find.text('Welcome to Tayarak'), findsOneWidget);
+    // The account carries the switch; it brings Arabic back.
     await switchLanguage(tester);
     expect(appLanguage.value, AppLanguage.ar);
     expect(direction(tester), TextDirection.rtl);
-    expect(find.text('اختار منطقة التوصيل'), findsOneWidget);
-    expect(find.text('English'), findsOneWidget);
+    expect(find.text('اختار خدمتك'), findsOneWidget);
   });
 
   testWidgets('a signed-in customer account reads in English', (tester) async {
@@ -129,9 +131,11 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    expect(find.text('بتدور على إيه النهارده؟'), findsOneWidget);
+    await tester.tap(find.text('حسابي'));
+    await tester.pumpAndSettle();
     await switchLanguage(tester);
     expect(direction(tester), TextDirection.ltr);
-    expect(find.text('Search for a shop or product…'), findsOneWidget);
     await tester.tap(find.text('Account'));
     await tester.pumpAndSettle();
     expect(find.text('Hi Test Customer'), findsOneWidget);

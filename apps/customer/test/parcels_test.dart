@@ -57,7 +57,7 @@ Future<TayarakApi> customer({
 });
 
 Future<void> tapParcelTile(WidgetTester tester) async {
-  await tester.tap(find.text('توصيل طرد'));
+  await tester.tap(find.text('توصيل طرود'));
   await tester.pumpAndSettle();
 }
 

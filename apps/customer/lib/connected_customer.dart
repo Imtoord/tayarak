@@ -341,12 +341,12 @@ class _CustomerAccountState extends State<CustomerAccount> with ApiWork {
           ),
         ),
         ...legalLinks(),
-        // Twemoji is CC-BY 4.0 and asks for visible credit, so it sits here as a line a person can read
-        // rather than in a source comment. The licence text ships beside the assets.
+        // Noto Color Emoji artwork is Apache 2.0; the credit sits here as a line a person can read rather
+        // than in a source comment. The licence text ships beside the assets.
         Padding(
           padding: const EdgeInsets.symmetric(vertical: 18, horizontal: 4),
           child: Text(
-            tr('أيقونات الأقسام من Twemoji (CC-BY 4.0).'),
+            tr('أيقونات الأقسام من Noto Color Emoji (Apache 2.0).'),
             textAlign: TextAlign.center,
             style: const TextStyle(fontSize: 11.5, color: tayarakMuted),
           ),

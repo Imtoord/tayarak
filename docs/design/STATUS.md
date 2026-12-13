@@ -47,3 +47,17 @@ with `SOURCE.txt` beside it, and the credit line sits at the bottom of the accou
 for visible attribution. Grid order is the sheet's, right to left: مطاعم، توصيل طرد، مشوار شخصي، مخبوزات،
 سوبر ماركت، صيدليات، خضار وفاكهة. مستلزمات منزلية left the grid with the reorder and the price-and-time card
 under it was removed, both at Tarek's instruction.
+
+## Home rebuilt to the sheet, literally (13 Dec, evening)
+
+The home now follows the board's «الرئيسية» phone element for element: the wordmark and bell, then the
+cart and the delivery address with its pin, one white search pill hanging over the header's bottom edge,
+«اختار خدمتك», four tiles in the sheet's positions (parcel cream #FDECD2, restaurants pink #F8DDD6,
+request green #E8ECDE, errand blue #E1E3F2, tints sampled off the crop), then the gold band #FED385 under
+the grid, and the sheet's five nav items with home as a filled red disc. Removed: the greeting and avatar,
+the language toggle, the separate location pill, the red promo banner, the seven-category grid, the wide
+«اطلب أي حاجة» row and the home's discovery rows. The language switch lives on the account screen.
+
+Icons are Noto Color Emoji (github.com/googlefonts/noto-emoji, 2D/png/128, Apache 2.0), licence and SOURCE
+beside the assets, credit line on the account screen. Apple's emoji artwork is not licensable for Android
+and is not used.

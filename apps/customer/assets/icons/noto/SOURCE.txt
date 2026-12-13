@@ -1,0 +1,4 @@
+Noto Color Emoji artwork (https://github.com/googlefonts/noto-emoji), 2D/png/128, main branch as of 13 Dec 2026.
+Codepoints used on the home grid: 1f4e6 (package), 1f354 (hamburger), 1f45c (handbag), 1f6f5 (motor scooter).
+
+Copyright 2013 Google LLC. Licensed under the Apache License, Version 2.0 (LICENSE-Apache-2.0.txt beside these files).
