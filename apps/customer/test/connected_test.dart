@@ -299,6 +299,13 @@ void main() {
         app(CustomerOrderDetail(api: api, orderId: 'order-private')),
       );
       await tester.pumpAndSettle();
+      // The order's stages and arrival row now stand above the shops, as his sheet draws them, so the shop row
+      // is reached by scrolling; what this test asserts is unchanged.
+      await tester.scrollUntilVisible(
+        find.text('فرع خاص قبل سحب الصلاحية'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
       expect(find.text('فرع خاص قبل سحب الصلاحية'), findsOneWidget);
       expect(find.text('إجمالي الطلب'), findsNothing);
       revoked = true;

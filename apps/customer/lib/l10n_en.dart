@@ -732,4 +732,17 @@ const customerEnglish = <String, String>{
   "التوصيل إلى": "Delivering to",
   "أيقونات الأقسام من Noto Color Emoji (Apache 2.0).":
       "Category icons from Noto Color Emoji (Apache 2.0).",
+  'تم تأكيد الطلب': "Order confirmed",
+  'جار تجهيز الطلب': "Preparing your order",
+  'الطيار في الطريق': "Rider on the way",
+  'تم التوصيل': "Delivered",
+  'مفيش وقت مسجل في النظام للخطوات دي: {steps}.':
+      "The system recorded no time for: {steps}.",
+  'الوقت المتوقع للوصول': "Expected arrival",
+  'مفيش موعد وصول معروف دلوقتي. الموعد الحقيقي بيظهر في تتبع المندوب لما الطلب يتحرك.': "No arrival time is known yet. The real one appears in rider tracking once the order moves.",
+  'تابع المندوب على الخريطة': "Follow the rider on the map",
+  'الخريطة هتظهر هنا لما المندوب يستلم طلبك.':
+      "The map appears here once the rider picks up your order.",
+  'ص': "AM",
+  'م': "PM",
 };

@@ -2700,13 +2700,19 @@ class _CustomerOrderDetailState extends State<CustomerOrderDetail>
               children: [
                 stateNotice(),
                 if (value != null && status != null) ...[
-                  OrderProgress(status: status),
-                  Padding(
-                    padding: const EdgeInsets.only(top: 10),
-                    child: Text(
-                      tr('طلب رقم {code}', {'code': orderCode(widget.orderId)}),
-                      style: const TextStyle(color: tayarakMuted),
+                  OrderHeader(status: status, code: orderCode(widget.orderId)),
+                  if (OrderTimeline.holds(status))
+                    Padding(
+                      padding: const EdgeInsets.only(top: 12),
+                      child: OrderTimeline(
+                        status: status,
+                        placedAt: stamp(value['createdAt']),
+                        receivedAt: stamp(value['receivedConfirmedAt']),
+                      ),
                     ),
+                  const Padding(
+                    padding: EdgeInsets.only(top: 12),
+                    child: ArrivalRow(),
                   ),
                   for (final cancellation in objects(
                     value['cancellations'] ?? [],
@@ -2723,11 +2729,9 @@ class _CustomerOrderDetailState extends State<CustomerOrderDetail>
                     'PICKING_UP',
                     'OUT_FOR_DELIVERY',
                   ].contains(status))
-                    LinkTile(
-                      icon: Icons.delivery_dining,
-                      title: tr('تابع المندوب'),
-                      subtitle: tr('شوف مكان المندوب وإمتى هيوصل'),
-                      onTap: () => Navigator.push(
+                    TrackingPanel(
+                      riderAssigned: value['riderAssigned'] == true,
+                      onOpen: () => Navigator.push(
                         context,
                         MaterialPageRoute<void>(
                           builder: (_) => OrderTrackingScreen(
@@ -2926,76 +2930,266 @@ class _CustomerOrderDetailState extends State<CustomerOrderDetail>
 
 /// Four plain milestones. A cancelled or disputed order shows its state instead
 /// of pretending it is still moving forward.
-class OrderProgress extends StatelessWidget {
-  const OrderProgress({super.key, required this.status});
+/// A stamp the API sent, or nothing when it did not send one.
+DateTime? stamp(Object? value) =>
+    value is String ? DateTime.tryParse(value) : null;
+
+/// A stage's time, the way people say it.
+String clockOn(DateTime instant) {
+  final local = cairoClock(instant),
+      hour = local.hour % 12 == 0 ? 12 : local.hour % 12;
+  return tr('{time} {period}', {
+    'time': '$hour:${local.minute.toString().padLeft(2, '0')}',
+    'period': local.hour < 12 ? tr('ص') : tr('م'),
+  });
+}
+
+/// The order's status and its number. The stages are drawn below it, the way his sheet draws them.
+class OrderHeader extends StatelessWidget {
+  const OrderHeader({super.key, required this.status, required this.code});
+  final String status, code;
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.all(18),
+    decoration: BoxDecoration(
+      gradient: const LinearGradient(colors: [tayarakDeepRed, tayarakRed]),
+      borderRadius: BorderRadius.circular(22),
+    ),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(
+          statusLabel(status),
+          style: const TextStyle(
+            color: Colors.white,
+            fontSize: 22,
+            fontWeight: FontWeight.w900,
+          ),
+        ),
+        const SizedBox(height: 6),
+        Text(
+          tr('طلب رقم {code}', {'code': code}),
+          style: const TextStyle(
+            color: Color(0xD9FFFFFF),
+            fontSize: 14,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
+/// His four stages down the screen: a dot and a line per stage, the time beside the stages the system recorded one
+/// for, and no time on the rest. One short line names the stages that happened with no time recorded, so a missing
+/// time is said once instead of a dash beside every stage.
+class OrderTimeline extends StatelessWidget {
+  const OrderTimeline({
+    super.key,
+    required this.status,
+    this.placedAt,
+    this.receivedAt,
+  });
   final String status;
-  static List<(String, String)> get steps => [
-    ('CONFIRMED', tr('المحلات')),
-    ('PICKING_UP', tr('الاستلام')),
-    ('OUT_FOR_DELIVERY', tr('في الطريق')),
-    ('DELIVERED', tr('وصل')),
-  ];
+  final DateTime? placedAt, receivedAt;
+
+  /// The stage the order stands on: 0 placed, 1 preparing, 2 on the way, 3 delivered, 4 when all are behind it.
+  static int stageOf(String status) => switch (status) {
+    'PENDING_CONFIRMATION' => 0,
+    'CONFIRMED' => 1,
+    'PICKING_UP' || 'OUT_FOR_DELIVERY' => 2,
+    'DELIVERED' => 4,
+    _ => -1,
+  };
+
+  /// An order that is still moving through the stages has a timeline; a cancelled or disputed one does not.
+  static bool holds(String status) => stageOf(status) >= 0;
+
   @override
   Widget build(BuildContext context) {
-    final at = steps.indexWhere((step) => step.$1 == status);
-    final moving = at >= 0 || status == 'PENDING_CONFIRMATION';
-    return Container(
-      padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        gradient: const LinearGradient(colors: [tayarakDeepRed, tayarakRed]),
-        borderRadius: BorderRadius.circular(22),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(
-            statusLabel(status),
-            style: const TextStyle(
-              color: Colors.white,
-              fontSize: 22,
-              fontWeight: FontWeight.w900,
-            ),
-          ),
-          if (moving) ...[
-            const SizedBox(height: 14),
-            ExcludeSemantics(
-              child: Row(
-                children: [
-                  for (final (index, step) in steps.indexed)
-                    Expanded(
+    final at = stageOf(status);
+    final labels = [
+      tr('تم تأكيد الطلب'),
+      tr('جار تجهيز الطلب'),
+      tr('الطيار في الطريق'),
+      tr('تم التوصيل'),
+    ];
+    final times = <DateTime?>[placedAt, null, null, receivedAt];
+    final missing = [
+      for (var i = 0; i < labels.length; i++)
+        if (i < at && times[i] == null) labels[i],
+    ];
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            for (var i = 0; i < labels.length; i++)
+              SizedBox(
+                height: 46,
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    SizedBox(
+                      width: 26,
                       child: Column(
                         children: [
-                          Container(
-                            height: 6,
-                            margin: const EdgeInsets.symmetric(horizontal: 3),
-                            decoration: BoxDecoration(
-                              color: index <= at
-                                  ? tayarakGold
-                                  : const Color(0x55FFFFFF),
-                              borderRadius: BorderRadius.circular(9),
+                          _dot(done: i < at, current: i == at),
+                          if (i < labels.length - 1)
+                            Expanded(
+                              child: Container(
+                                width: 2,
+                                color: i < at ? tayarakRed : tayarakLine,
+                              ),
                             ),
-                          ),
-                          const SizedBox(height: 6),
-                          Text(
-                            step.$2,
-                            textAlign: TextAlign.center,
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontSize: 12.5,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
                         ],
                       ),
                     ),
-                ],
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Padding(
+                        padding: const EdgeInsets.only(top: 2),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                labels[i],
+                                style: TextStyle(
+                                  fontSize: 15,
+                                  fontWeight: i == at
+                                      ? FontWeight.w900
+                                      : FontWeight.w700,
+                                  color: i <= at ? tayarakInk : tayarakMuted,
+                                ),
+                              ),
+                            ),
+                            if (i < at && times[i] != null)
+                              Text(
+                                clockOn(times[i]!),
+                                style: const TextStyle(
+                                  fontSize: 13,
+                                  color: tayarakMuted,
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
               ),
-            ),
+            if (missing.isNotEmpty)
+              Text(
+                tr('مفيش وقت مسجل في النظام للخطوات دي: {steps}.', {
+                  'steps': joinNames(missing),
+                }),
+                style: const TextStyle(fontSize: 12.5, color: tayarakMuted),
+              ),
           ],
-        ],
+        ),
       ),
     );
   }
+
+  Widget _dot({required bool done, required bool current}) => Container(
+    width: 20,
+    height: 20,
+    decoration: BoxDecoration(
+      shape: BoxShape.circle,
+      color: done
+          ? tayarakRed
+          : current
+          ? tayarakGold
+          : Colors.transparent,
+      border: Border.all(
+        color: done
+            ? tayarakRed
+            : current
+            ? tayarakGold
+            : tayarakLine,
+        width: 2,
+      ),
+    ),
+    child: done ? const Icon(Icons.check, size: 13, color: Colors.white) : null,
+  );
+}
+
+/// When the order is expected, in one row. The order carries no window, so the row holds its place with a dash and
+/// says so underneath; the tracking screen shows the Rider's own estimate when there is one.
+class ArrivalRow extends StatelessWidget {
+  const ArrivalRow({super.key});
+  @override
+  Widget build(BuildContext context) => Card(
+    child: Padding(
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              const Icon(Icons.schedule_rounded, size: 22),
+              const SizedBox(width: 12),
+              Expanded(child: Text(tr('الوقت المتوقع للوصول'))),
+              const SizedBox(width: 8),
+              const Flexible(
+                child: Text(
+                  '—',
+                  textAlign: TextAlign.end,
+                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Text(
+            tr(
+              'مفيش موعد وصول معروف دلوقتي. الموعد الحقيقي بيظهر في تتبع المندوب لما الطلب يتحرك.',
+            ),
+            style: const TextStyle(fontSize: 12.5, color: tayarakMuted),
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
+/// The place the map takes on his sheet. The map itself is the live tracking screen, which draws the Rider's real
+/// position; until a Rider carries the order this panel says so instead of showing an empty box.
+class TrackingPanel extends StatelessWidget {
+  const TrackingPanel({
+    super.key,
+    required this.riderAssigned,
+    required this.onOpen,
+  });
+  final bool riderAssigned;
+  final VoidCallback onOpen;
+  @override
+  Widget build(BuildContext context) => Card(
+    child: riderAssigned
+        ? ListTile(
+            leading: const Icon(Icons.map_outlined),
+            title: Text(tr('تابع المندوب على الخريطة')),
+            subtitle: Text(tr('شوف مكان المندوب وإمتى هيوصل')),
+            trailing: const Icon(Icons.chevron_left),
+            onTap: onOpen,
+          )
+        : Padding(
+            padding: const EdgeInsets.fromLTRB(16, 18, 16, 18),
+            child: Row(
+              children: [
+                const Icon(Icons.map_outlined, color: tayarakMuted),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    tr('الخريطة هتظهر هنا لما المندوب يستلم طلبك.'),
+                    style: const TextStyle(color: tayarakMuted),
+                  ),
+                ),
+              ],
+            ),
+          ),
+  );
 }
 
 extension on String {
