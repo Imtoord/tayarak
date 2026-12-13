@@ -7,6 +7,8 @@ import 'package:tayarak_api/tayarak_api.dart';
 import 'customer_addresses.dart';
 import 'customer_checkout_review.dart';
 
+import 'package:tayarak_api/ui.dart';
+
 class CustomerQuotePreview extends StatefulWidget {
   const CustomerQuotePreview({super.key, required this.api});
   final TayarakApi api;
@@ -259,7 +261,7 @@ class _CustomerQuotePreviewState extends State<CustomerQuotePreview> {
                     Container(
                       padding: const EdgeInsets.all(20),
                       decoration: BoxDecoration(
-                        color: const Color(0xFFE60012),
+                        color: tayarakRed,
                         borderRadius: BorderRadius.circular(24),
                       ),
                       child: Column(

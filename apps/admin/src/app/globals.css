@@ -3,11 +3,11 @@
 :root {
   color-scheme: light;
   --brand: #b91632;
-  --brand-strong: #8e1027;
+  --brand-strong: #94112a;
   --on-brand: #fff;
   --red: #b91632;
-  --red-strong: #8e1027;
-  --red-soft: #fdeef1;
+  --red-strong: #94112a;
+  --red-soft: #fce8ed;
   --gold: #ffc845;
   --ink: #171824;
   --muted: #5f6473;
@@ -20,7 +20,9 @@
   --bubble: #f5f7fb;
   --staff-bubble: #fff8e1;
   --quote: #fdfcf5;
-  --focus: #8e1027;
+  --focus: #94112a;
+  --danger: #b42318;
+  --danger-soft: #fee4e2;
   --danger-border: #e2a3a8;
   --error-ink: #8f000c;
   --error-border: #efb9bd;
@@ -70,6 +72,8 @@
   --staff-bubble: #3b3115;
   --quote: #2a2617;
   --focus: #ffc845;
+  --danger: #ff8a95;
+  --danger-soft: #3a1218;
   --danger-border: #a3434b;
   --error-ink: #ffb8bb;
   --error-border: #7a2a31;
@@ -102,7 +106,9 @@
     --staff-bubble: #3b3115;
     --quote: #2a2617;
     --focus: #ffc845;
-    --danger-border: #a3434b;
+    --danger: #ff8a95;
+  --danger-soft: #3a1218;
+  --danger-border: #a3434b;
     --error-ink: #ffb8bb;
     --error-border: #7a2a31;
     --warning-ink: #ffd27a;

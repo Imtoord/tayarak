@@ -7,7 +7,7 @@ import 'package:tayarak_api/ui.dart';
 
 String _deliveryNumber(int value) => '$value';
 
-const _deliveryRed = Color(0xFFE60012), _deliveryInk = Color(0xFF2B2038);
+const _deliveryRed = tayarakRed, _deliveryInk = Color(0xFF2B2038);
 Map<String, String> get _deliveryHoldLabels => {
   'WHOLE_ORDER_FROZEN': tr('العميل طلب الإلغاء، والإدارة بتراجعه.'),
   'MASTER_NOT_DELIVERY_OPEN': tr('الطلب مش في مرحلة التسليم.'),

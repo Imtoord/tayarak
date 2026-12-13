@@ -1326,9 +1326,7 @@ class _ConnectedRiderState extends State<ConnectedRider>
                     polylines: [
                       Polyline(
                         points: route!.geometry.map(point).toList(),
-                        color: error == null
-                            ? const Color(0xFFE60012)
-                            : Colors.grey,
+                        color: error == null ? tayarakRed : Colors.grey,
                         strokeWidth: 5,
                       ),
                     ],
@@ -1376,7 +1374,7 @@ class _ConnectedRiderState extends State<ConnectedRider>
                           width: 44,
                           height: 44,
                           child: const CircleAvatar(
-                            backgroundColor: Color(0xFFE60012),
+                            backgroundColor: tayarakRed,
                             child: Icon(
                               Icons.delivery_dining,
                               color: Colors.white,

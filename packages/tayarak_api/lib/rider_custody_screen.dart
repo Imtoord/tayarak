@@ -5,6 +5,8 @@ import 'package:material_ui/material_ui.dart';
 import 'tayarak_api.dart';
 import 'l10n.dart';
 
+import 'package:tayarak_api/ui.dart';
+
 /// Explicitly paginated accepted branches or recorded history; no auto pickup.
 class RiderCustodyScreen extends StatefulWidget {
   const RiderCustodyScreen({
@@ -233,7 +235,7 @@ class _RiderCustodyScreenState extends State<RiderCustodyScreen> {
                       contentPadding: const EdgeInsets.all(16),
                       leading: const Icon(
                         Icons.storefront_outlined,
-                        color: Color(0xFFE60012),
+                        color: tayarakRed,
                       ),
                       title: Text(item.merchant),
                       subtitle:

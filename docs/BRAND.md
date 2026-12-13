@@ -20,12 +20,15 @@ The owner sent thirteen design sheets on 13 December 2026 and asked the product 
 | Token | Light | Use |
 |---|---|---|
 | `--brand` | `#B91632` | buttons, sidebar, brand fills (white text is 6.6:1 on it) |
-| `--brand-strong` | `#8E1027` | pressed and hover states, sidebar gradient end |
+| `--brand-strong` | `#94112A` | pressed and hover states, sidebar gradient end |
+| `--danger` | `#B42318` | destructive actions only, on `#FEE4E2`; never a primary button |
 | `--gold` | `#FFC845` | the line under the wordmark, accents only, never text on white |
 | `--ink` | `#171824` | body text |
 | `--canvas` | `#F8F9FC` | page background |
-| `--red-soft` | `#FDEEF1` | KPI icon tiles, tinted rows |
+| `--red-soft` | `#FCE8ED` | KPI icon tiles, tinted rows, selected cards |
 
 Radii: `--r-s` 12, `--r-m` 16, `--r-l` 24. Spacing: 4 / 8 / 12 / 16 / 24 / 32 (`--sp-1` … `--sp-6`). Type: Cairo, weights 400 / 600 / 700 / 800. The layout is right-to-left, and the dark theme keeps the same red brand with lighter red text.
+
+The brand red is one value for the whole product: `--brand` in the portal and admin, and `tayarakRed` in `packages/tayarak_api/lib/ui.dart`, which both Flutter apps use. It was settled on 13 December 2026 after the external design review noted that three reds had been proposed; `#C8102E` and `#E11D2E` were rejected and appear nowhere in the code. `tayarakDeepRed` is the pressed tone, `tayarakRedSoft` the selected tint, and `tayarakDanger` / `tayarakDangerSoft` are for destructive actions only.
 
 `apps/admin/test/theme-contrast.test.mjs` holds both themes to WCAG AA on these values, and asserts the brand red in the file, so a future palette change has to change that test on purpose.

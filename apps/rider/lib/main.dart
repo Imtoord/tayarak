@@ -210,9 +210,7 @@ class _RiderDemoState extends State<RiderDemo> {
                             polylines: [
                               Polyline(
                                 points: model.route.map(point).toList(),
-                                color: model.frozen
-                                    ? Colors.grey
-                                    : const Color(0xFFE60012),
+                                color: model.frozen ? Colors.grey : tayarakRed,
                                 strokeWidth: 5,
                               ),
                             ],
@@ -279,7 +277,7 @@ class _RiderDemoState extends State<RiderDemo> {
                                   decoration: BoxDecoration(
                                     color: model.stale || model.offline
                                         ? Colors.grey
-                                        : const Color(0xFFE60012),
+                                        : tayarakRed,
                                     shape: BoxShape.circle,
                                     border: Border.all(
                                       color: Colors.white,

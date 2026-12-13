@@ -5,6 +5,7 @@ import 'package:tayarak_api/l10n.dart';
 import 'package:tayarak_api/promotion_field.dart';
 import 'package:tayarak_api/substitutions_screen.dart';
 import 'package:tayarak_api/tayarak_api.dart';
+import 'package:tayarak_api/ui.dart';
 
 class CustomerCheckoutReview extends StatefulWidget {
   const CustomerCheckoutReview({
@@ -189,7 +190,7 @@ class _CustomerCheckoutReviewState extends State<CustomerCheckoutReview> {
                     Container(
                       padding: const EdgeInsets.all(20),
                       decoration: BoxDecoration(
-                        color: const Color(0xFFE60012),
+                        color: tayarakRed,
                         borderRadius: BorderRadius.circular(24),
                       ),
                       child: Column(
@@ -248,7 +249,7 @@ class _CustomerCheckoutReviewState extends State<CustomerCheckoutReview> {
                             children: [
                               const Icon(
                                 Icons.check_circle_outline,
-                                color: Color(0xFFE60012),
+                                color: tayarakRed,
                                 size: 44,
                               ),
                               Text(

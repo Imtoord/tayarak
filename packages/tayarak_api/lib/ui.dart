@@ -5,7 +5,12 @@ import 'package:material_ui/material_ui.dart';
 
 import 'l10n.dart';
 
-const tayarakRed = Color(0xFFE60012), tayarakDeepRed = Color(0xFFB00010);
+// One brand red for the whole product, decided 13 December 2026: the owner's
+// sheets carry #B91632, and the portal, the customer app and the Rider app all
+// point at this one value. Do not introduce another primary red anywhere.
+const tayarakRed = Color(0xFFB91632), tayarakDeepRed = Color(0xFF94112A);
+const tayarakRedSoft = Color(0xFFFCE8ED);
+const tayarakDanger = Color(0xFFB42318), tayarakDangerSoft = Color(0xFFFEE4E2);
 const tayarakGold = Color(0xFFFFC20E), tayarakInk = Color(0xFF2B2038);
 const tayarakMuted = Color(0xFF655B6C), tayarakCanvas = Color(0xFFFFFBF9);
 const tayarakLine = Color(0xFFECE3E5);
