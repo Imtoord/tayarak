@@ -1,3 +1,5 @@
+import 'package:flutter/foundation.dart';
+
 import 'dart:async';
 import 'dart:convert';
 
@@ -49,7 +51,10 @@ class RiderApp extends StatelessWidget {
       home: TayarakSplash(
         colors: SplashColors.rider,
         tagline: tr('كل مشوار، في أمان'),
-        child: const ConnectionGate(child: ConnectedRider()),
+        child: ConnectionGate(
+          enabled: !kDebugMode,
+          child: const ConnectedRider(),
+        ),
       ),
     ),
   );

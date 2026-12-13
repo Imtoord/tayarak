@@ -17,6 +17,7 @@ class ConnectionGate extends StatefulWidget {
     required this.child,
     this.ping,
     this.retryAfter = const Duration(seconds: 6),
+    this.enabled = true,
   });
 
   /// What to show once the API answers.
@@ -28,6 +29,9 @@ class ConnectionGate extends StatefulWidget {
   /// How long to wait before trying again on its own, so a customer who walked into a lift does not
   /// have to press anything when they walk out of it.
   final Duration retryAfter;
+
+  /// Off in a debug build: a developer, and a widget test, want the app's own error, not a gate that hides it.
+  final bool enabled;
 
   @override
   State<ConnectionGate> createState() => _ConnectionGateState();
@@ -43,7 +47,7 @@ class _ConnectionGateState extends State<ConnectionGate> {
   @override
   void initState() {
     super.initState();
-    unawaited(_check());
+    if (widget.enabled) unawaited(_check());
   }
 
   @override
@@ -84,7 +88,7 @@ class _ConnectionGateState extends State<ConnectionGate> {
 
   @override
   Widget build(BuildContext context) {
-    if (_gate == _Gate.online) return widget.child;
+    if (!widget.enabled || _gate == _Gate.online) return widget.child;
     return _Screen(
       checking: _gate == _Gate.checking,
       onRetry: _asking

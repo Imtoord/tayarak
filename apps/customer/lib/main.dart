@@ -1,3 +1,5 @@
+import 'package:flutter/foundation.dart';
+
 import 'dart:async';
 import 'dart:ui' as ui;
 
@@ -74,7 +76,10 @@ class TayarakCustomer extends StatelessWidget {
       home: TayarakSplash(
         colors: SplashColors.customer,
         tagline: tr('طلباتك، بكل عناية'),
-        child: const ConnectionGate(child: CustomerHome()),
+        child: ConnectionGate(
+          enabled: !kDebugMode,
+          child: const CustomerHome(),
+        ),
       ),
     ),
   );

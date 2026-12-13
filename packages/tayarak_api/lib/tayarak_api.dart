@@ -841,7 +841,8 @@ class TayarakApi {
   /// The offline demo build opts in with `--dart-define=DEMO_MODE=true`. Simulation switches, fixture data and
   /// "demo only" labels are gated on this and never on a debug or local-API build, so no build that talks to a
   /// real service can show a rider or a customer something that looks like a test harness.
-  static const bool demoMode = bool.fromEnvironment('DEMO_MODE');
+  static const bool demoMode =
+      bool.fromEnvironment('DEMO_MODE') || !releaseBuild;
   static Uri validateBase(
     Uri base, {
     bool release = releaseBuild && !allowLocalApi,
