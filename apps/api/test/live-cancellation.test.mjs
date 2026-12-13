@@ -182,6 +182,24 @@ describe('Cancelling a real order', { concurrency: false }, () => {
     assert.equal((await L.ok(L.support, `/support/orders/${o.id}`)).canCancelLive, false);
   });
 
+  it('support always sees a cancellation asked for after a pickup, also in a request that was already open or answered', async () => {
+    const o = await place(), r = await L.rider(), [v] = await parts(o);
+    await ready(v); await L.assign(o, r);
+    const ticket = await L.ok(o.customer, '/support/tickets', 'POST', { topic: 'DELIVERY', message: 'Synthetic: where is the Rider?', orderId: o.id });
+    const thread = () => L.ok(L.support, `/support/tickets/${ticket.id}`);
+    await pickUp(r, v);
+    assert.equal((await cancel(o.customer, o, { old: true })).body.supportTicketId, ticket.id);
+    assert.match((await thread()).messages.at(-1).body, /Cancellation requested after pickup/);
+    const count = (await thread()).messages.length;
+    await cancel(o.customer, o); assert.equal((await thread()).messages.length, count, 'the same words add nothing while they wait');
+    await L.ok(L.support, `/support/tickets/${ticket.id}/messages`, 'POST', { message: 'Synthetic answer' });
+    assert.equal((await thread()).status, 'WAITING');
+    await cancel(o.customer, o);
+    assert.deepEqual([(await thread()).status, (await thread()).messages.length], ['OPEN', count + 2], 'it waits for staff again');
+    assert.equal(await L.db.supportTicket.count({ where: { orderId: o.id } }), 1);
+    await cancel(L.support, o); await refund(r, v); await returned(v); await assertClosed(o);
+  });
+
   // ---- Several shops (7, 8) ------------------------------------------------------------------------------------------
   it('one shop refuses: the rest is confirmed, dispatched without it, paid and delivered for the right amount', async () => {
     const units = await stock(), o = await place(3), r = await L.rider(), [a, b, c] = await parts(o);
@@ -238,7 +256,13 @@ describe('Cancelling a real order', { concurrency: false }, () => {
     assert.equal((await cancel(o.customer, o, { old: true })).status, 409);
     assert.deepEqual([(await order(o)).status, (await part(v)).status], ['DISPUTED', 'DELIVERED']);
     assert.deepEqual(await ledger(o), money);
-    assert.equal((await tryPlace(o.customer)).status, 201, 'delivered and paid: it is not an open order');
+    const next = await tryPlace(o.customer); assert.equal(next.status, 201, 'delivered and paid: it is not an open order');
+    await cancel(o.customer, { id: next.body.id });
+    // Closing the account waits for the answer to the dispute, not for ever.
+    const erase = async () => { const { hashPassword } = await import('../dist/identity/password.js'); await L.db.user.update({ where: { id: o.customer.id }, data: { passwordHash: await hashPassword('Synthetic pass 1') } }); return (await fetch(`${await L.app.getUrl()}/api/auth/account/deletion`, { method: 'POST', headers: { Authorization: `Bearer ${L.tokenOf(o.customer)}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ password: 'Synthetic pass 1', confirm: 'DELETE' }) })).status; };
+    assert.equal(await erase(), 409);
+    await L.db.supportTicket.updateMany({ where: { orderId: o.id }, data: { status: 'RESOLVED' } });
+    assert.equal(await erase(), 204);
   }));
 
   // ---- Twice and at once (13, 14) ------------------------------------------------------------------------------------
@@ -349,6 +373,14 @@ describe('Cancelling a real order', { concurrency: false }, () => {
     await leaveStuck(a); await leaveStuck(b);
     await cancel(L.admin, a); assert.equal((await route(r)).isFrozen, true);
     await cancel(L.admin, b); assert.equal((await route(r)).isFrozen, false);
+    // Mixed: an old request beside a new cancellation that waits for its shop. Whichever ends last frees the Rider.
+    const c = await place(), d = await place(1, 1), [x] = await parts(c), [y] = await parts(d);
+    for (const [o, v] of [[c, x], [d, y]]) { await ready(v); await L.assign(o, r); }
+    await answer(y, (await pay(r, y)).body.entryId);
+    await leaveStuck(c); await cancel(d.customer, d);
+    await cancel(L.admin, c); assert.equal((await route(r)).isFrozen, true);
+    await refund(r, y); assert.equal((await returned(y)).body.orderClosed, true);
+    assert.equal((await route(r)).isFrozen, false);
   });
 
   it('only the customer, or staff of the region, may cancel', async () => {

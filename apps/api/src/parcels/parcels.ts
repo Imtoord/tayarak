@@ -8,7 +8,7 @@ import { assertOrderingOpen, currentCustomer } from '../commerce/access';
 import { cleanJpeg } from '../commerce/jpeg';
 import { readPicture } from '../media/upload';
 import { assertInsideRegion } from '../commerce/service-area';
-import { closeLiveOrder } from '../commerce/orders';
+import { askSupportToCancel, closeLiveOrder } from '../commerce/orders';
 import { emitOrderNotice } from '../commerce/order-notices';
 import { assertLiveRegion, endedOrderStatuses } from '../cod/live-config';
 import { assertSwitchedOn, regionsSwitchedOff, switchedOff, withRegionChat } from '../management/region-services';
@@ -284,11 +284,9 @@ export class ParcelService {
       if (['DELIVERED', 'RETURNED', 'CANCELLED'].includes(stage)) throw new ConflictException('This parcel is already finished');
       if (stage === 'PICKED_UP' || stage === 'RETURNING') {
         if (user.role !== 'CUSTOMER') throw new ConflictException('The Rider has the parcel: it comes back through the return step');
-        const now = new Date();
-        const ticket = await tx.supportTicket.findFirst({ where: { orderId: id, openedById: user.id, topic: 'DELIVERY', status: { not: 'RESOLVED' } }, select: { id: true } })
-          ?? await tx.supportTicket.create({ data: { regionId: order.regionId, openedById: user.id, orderId: id, topic: 'DELIVERY', createdAt: now, lastMessageAt: now, openerReadAt: now, messages: { create: { authorId: user.id, fromStaff: false, body: `Parcel cancellation requested after pickup: ${reason}` } } }, select: { id: true } });
-        await tx.auditLog.create({ data: { ...requestOrigin(), actorId: user.id, action: 'PARCEL_CANCELLATION_AFTER_PICKUP_REQUESTED', entityKind: 'Order', entityId: id, detailJson: { reason, supportTicketId: ticket.id } } });
-        return { orderId: id, stage, needsSupport: true, supportTicketId: ticket.id };
+        const supportTicketId = await askSupportToCancel(tx, user, order, `Parcel cancellation requested after pickup: ${reason}`);
+        await tx.auditLog.create({ data: { ...requestOrigin(), actorId: user.id, action: 'PARCEL_CANCELLATION_AFTER_PICKUP_REQUESTED', entityKind: 'Order', entityId: id, detailJson: { reason, supportTicketId } } });
+        return { orderId: id, stage, needsSupport: true, supportTicketId };
       }
       // Told first: closing ends the assignment, and the Rider on the way would not hear about it.
       await emitOrderNotice(tx, id, 'ORDER_CANCELLATION', `parcel-cancel:${id}`);

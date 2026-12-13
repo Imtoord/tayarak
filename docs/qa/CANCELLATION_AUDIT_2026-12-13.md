@@ -8,7 +8,7 @@ Two cancellation routes did different things on a real order:
 - The live orders screen used `POST /api/live/orders/:id/cancel`, which closes or waits correctly.
 - «طلباتي» used `POST /api/orders/:id/cancellation-requests`, the sandbox review flow. It set `CANCELLATION_REQUESTED` and waited for a staff review, but the review queue lists sandbox orders only.
 
-So the order stayed open forever and used one of the customer's open places. After two such orders every checkout answered 409, and the app showed only «البيانات اتغيّرت». The first commit of the PR joined the two routes. The audit then ran 19 new scenarios against that commit, and 10 failed.
+So the order stayed open forever and used one of the customer's open places. After two such orders every checkout answered 409, and the app showed only «البيانات اتغيّرت». The first commit of the PR joined the two routes. The audit then ran 19 new scenarios against that commit, and 10 failed (there are 20 now).
 
 ## Found by the audit and fixed
 
@@ -27,6 +27,11 @@ So the order stayed open forever and used one of the customer's open places. Aft
 | 11 | The portal had no way to cancel a real order | A cancellation after pickup went to support, who could not act | «إلغاء الطلب» / «كمّل الإلغاء» in `/support` |
 | 12 | The apps reloaded right after a refused step, which cleared the error; «طلباتي» never said a request went to support | People saw nothing | The reason stays; the outcome is stated |
 | 13 | A cancelling order still said «هتدفع عند الاستلام» | Wrong amount | Nothing to pay |
+| 14 | A cancellation asked for after a pickup reused an open or answered support request without adding anything to it (shop orders and parcels) | The customer was told support had it; support saw nothing | The message is added and the request waits for staff again |
+| 15 | A disputed delivery blocked account deletion for ever | Customer could never close the account | Only while its support request is open |
+| 16 | «اطلب أي حاجة» counted a refused shop's goods against the Rider's cash limit | Wrong refusals | Same rule as dispatch (`rider-cash.ts`) |
+
+Rows 14–16 and the mixed case of row 7 came from a second, independent review of the diff.
 
 ## Scenarios and evidence
 
@@ -55,7 +60,7 @@ No migration and no new setting. The previous version works on the same database
 
 1. Merge, then take a base backup on the server and wait for it ([deploy.md](../production/runbooks/deploy.md)).
 2. Unpack the approved commit to `/opt/tayarak/releases/<sha>`, build, `up -d`, then check `/api/ready`.
-3. Read the two stuck orders first. If either has a payment row now, stop and follow the refund path instead. On 2026-12-12 both had no money row and no Rider.
+3. Read the two stuck orders, and any route that is frozen with no active assignment (an order the old code closed may have left one; none is expected). If either has a payment row now, stop and follow the refund path instead. On 2026-12-12 both had no money row and no Rider.
 4. Close each from `/support` with «كمّل الإلغاء», or let the shop press «البضاعة رجعت الفرع». Never by SQL.
 5. Check: both `CANCELLED`, their requests `RESOLVED`, stock up by the ordered units, no `CashLedgerEntry`, and the same customer can order.
 6. Install the 1.0.3 test builds over 1.0.2. Order does not matter: 1.0.2 works with the new server.
@@ -65,5 +70,5 @@ No migration and no new setting. The previous version works on the same database
 ## Left open
 
 - Turning a region's real orders off (`LIVE_COD_REGIONS`) also stops cancelling there (503). Use the region pause for incidents; it keeps open orders working.
-- If a shop never confirms a refund, the order waits. Support sees it in the orders list, but there is no timed alert.
+- If a shop never confirms a refund, the order waits, and its Rider gets no new shop or parcel offers meanwhile. There is no timed alert. The way out today is a payment reversal by two finance staff, then «كمّل الإلغاء». Whether such a Rider should keep working is the owner's decision.
 - Scheduled orders with `SCHEDULED_HOLD_STOCK=false`: removing an item before dispatch restocks units that were never taken, so cancelling afterwards leaves too much stock (found by reading the code, not reproduced). Scheduled orders are off (D15); fix before turning that setting on.

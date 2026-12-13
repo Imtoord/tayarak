@@ -401,7 +401,7 @@ export class ChatService {
   }
   private async noticeAccess(tx: Prisma.TransactionClient, actor: Principal, row: { orderId: string; channel: string; kind: string; createdAt: Date }) {
     if (row.createdAt.getTime() <= Date.now() - 24 * 3600000) throw new NotFoundException();
-    const order = await tx.order.findFirst({ where: { id: row.orderId, ...(sandboxMessagingEnabled() ? {} : { isSandbox: false }) }, select: { customerId: true, isSandbox: true } });
+    const order = await tx.order.findFirst({ where: { id: row.orderId, ...(sandboxMessagingEnabled() ? {} : { isSandbox: false }) }, select: { customerId: true, isSandbox: true, status: true } });
     if (!order) throw new NotFoundException();
     const isSandbox = order.isSandbox;
     if (row.kind === 'CHAT_MESSAGE') {
@@ -428,8 +428,8 @@ export class ChatService {
     }
     if (actor.role === 'CUSTOMER' && order.customerId === actor.id && row.channel === 'order') return { resourceType: 'ORDER', isSandbox };
     if (actor.role === 'MERCHANT' && await tx.vendorOrder.findFirst({ where: { id: row.channel, orderId: row.orderId, branch: { vendor: { category: { not: 'PHARMACY' } }, members: { some: { userId: actor.id } } } } })) return { resourceType: 'VENDOR_ORDER', isSandbox };
-    // A cancellation ends the assignment at once, so its notice is the one a Rider still reads afterwards.
-    if (actor.role === 'RIDER' && row.channel === 'route' && await tx.dispatchAssignment.findFirst({ where: { orderId: row.orderId, ...(row.kind === 'ORDER_CANCELLATION' ? {} : { active: true }), route: { rider: { userId: actor.id } } } })) return { resourceType: 'RIDER_ROUTE', isSandbox };
+    // A cancellation ends the assignment at once, so the Rider still reads its notice once the order is cancelled.
+    if (actor.role === 'RIDER' && row.channel === 'route' && await tx.dispatchAssignment.findFirst({ where: { orderId: row.orderId, ...(row.kind === 'ORDER_CANCELLATION' && order.status === 'CANCELLED' ? {} : { active: true }), route: { rider: { userId: actor.id } } } })) return { resourceType: 'RIDER_ROUTE', isSandbox };
     if (actor.role === 'RIDER' && row.kind === 'RETURN_UPDATED' && row.channel === 'return' && await tx.sandboxReturnCase.findFirst({ where: { orderId: row.orderId, riderUserId: actor.id } })) return { resourceType: 'RIDER_RETURN', isSandbox };
     throw new NotFoundException();
   }

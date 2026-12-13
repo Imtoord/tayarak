@@ -340,6 +340,21 @@ export async function dropStops(tx: Prisma.TransactionClient, orderId: string, m
 }
 
 /**
+ * Puts a customer's cancellation after a pickup in front of support: one open delivery request per order. An earlier
+ * one, even about something else or already answered, gets the new message and waits for staff again.
+ */
+export async function askSupportToCancel(tx: Prisma.TransactionClient, user: Principal, order: { id: string; regionId: string }, body: string) {
+  const now = new Date(), message = { authorId: user.id, fromStaff: false, body, createdAt: now };
+  const open = await tx.supportTicket.findFirst({ where: { orderId: order.id, openedById: user.id, topic: 'DELIVERY', status: { not: 'RESOLVED' } }, select: { id: true, status: true, messages: { where: { internal: false }, orderBy: { createdAt: 'desc' }, take: 1, select: { body: true, fromStaff: true } } } });
+  if (!open) return (await tx.supportTicket.create({ data: { regionId: order.regionId, openedById: user.id, orderId: order.id, topic: 'DELIVERY', createdAt: now, lastMessageAt: now, openerReadAt: now, messages: { create: message } }, select: { id: true } })).id;
+  // The same words again while they still wait for an answer add nothing, nor does more than a person writes (support.ts).
+  if (open.status === 'OPEN' && open.messages[0]?.body === body) return open.id;
+  if (await tx.supportMessage.count({ where: { authorId: user.id, createdAt: { gt: new Date(now.valueOf() - 60_000) } } }) >= 20) return open.id;
+  await tx.supportTicket.update({ where: { id: open.id }, data: { status: 'OPEN', lastMessageAt: now, openerReadAt: now, version: { increment: 1 }, messages: { create: message } } });
+  return open.id;
+}
+
+/**
  * Cancels a real cash order whose parent row the caller has locked and whose reader the caller has checked. Unpaid shop
  * parts are restocked now; paid ones wait for the shop's refund and return. One rule for both customer routes
  * (api/live/orders/:id/cancel and api/orders/:id/cancellation-requests).
@@ -352,9 +367,7 @@ export async function cancelLiveOrder(tx: Prisma.TransactionClient, user: Princi
   // FIN-01: once the Rider carries goods, the customer cannot stop the order alone. The request becomes one open
   // support request on the order: no status change, no refund, no money row. Staff decide with this same endpoint.
   if (!repeated && user.role === 'CUSTOMER' && order.vendorOrders.some(v => v.status === 'PICKED_UP')) {
-    const open = await tx.supportTicket.findFirst({ where: { orderId, openedById: user.id, topic: 'DELIVERY', status: { not: 'RESOLVED' } }, select: { id: true } });
-    const now = new Date();
-    const supportTicketId = open?.id ?? (await tx.supportTicket.create({ data: { regionId: order.regionId, openedById: user.id, orderId, topic: 'DELIVERY', createdAt: now, lastMessageAt: now, openerReadAt: now, messages: { create: { authorId: user.id, fromStaff: false, body: `Cancellation requested after pickup: ${reason}` } } }, select: { id: true } })).id;
+    const supportTicketId = await askSupportToCancel(tx, user, order, `Cancellation requested after pickup: ${reason}`);
     await tx.auditLog.create({ data: { ...requestOrigin(), actorId: user.id, action: 'LIVE_CANCELLATION_AFTER_PICKUP_REQUESTED', entityKind: 'Order', entityId: orderId, detailJson: { reason, supportTicketId } } });
     return { orderId, status: order.status, awaitingReturn: [] as string[], needsSupport: true, supportTicketId };
   }
@@ -379,20 +392,19 @@ export async function cancelLiveOrder(tx: Prisma.TransactionClient, user: Princi
 export async function closeLiveOrder(tx: Prisma.TransactionClient, orderId: string, status: OrderStatus) {
   await tx.order.update({ where: { id: orderId }, data: { status, version: { increment: 1 } } });
   // A whole-order cancellation gives the promotion's use back, once (a partial refusal or return keeps it).
-  let hadRequest = false;
   if (status === 'CANCELLED') {
     await releasePromotion(tx, orderId, null, 'ORDER_CANCELLED');
     // Requests recorded before real orders left the sandbox queue end with their order.
-    const requests = await tx.cancellationRequest.updateMany({ where: { orderId, status: { in: ['REQUESTED', 'PROCESSING', 'DISPUTED'] } }, data: { status: 'RESOLVED', activeOrderId: null, resolvedAt: new Date() } });
-    hadRequest = requests.count > 0;
+    await tx.cancellationRequest.updateMany({ where: { orderId, status: { in: ['REQUESTED', 'PROCESSING', 'DISPUTED'] } }, data: { status: 'RESOLVED', activeOrderId: null, resolvedAt: new Date() } });
   }
   const assignment = await tx.dispatchAssignment.findUnique({ where: { orderId }, include: { route: true } });
   if (assignment?.active) {
     await tx.dispatchAssignment.update({ where: { orderId }, data: { active: false } });
     const plan = assignment.route.plan as unknown as { stops?: { orderId?: string }[] } & Record<string, unknown>;
     const stops = Array.isArray(plan?.stops) ? plan.stops.filter(stop => stop.orderId !== orderId) : plan?.stops;
-    // Such a request also froze the Rider's route; it goes on once no other order on it is being cancelled.
-    const unfreeze = hadRequest && assignment.route.isFrozen && !await tx.dispatchAssignment.count({ where: { routeId: assignment.routeId, active: true, order: { OR: [{ status: 'CANCELLATION_REQUESTED' }, { cancellations: { some: { status: { in: ['REQUESTED', 'PROCESSING', 'DISPUTED'] } } } }] } } });
+    // An old request also froze the Rider's route. Whichever order ends last frees it: no other order on it is being
+    // cancelled, and none is a sandbox order, whose recovery decides for itself.
+    const unfreeze = assignment.route.isFrozen && !await tx.dispatchAssignment.count({ where: { routeId: assignment.routeId, active: true, order: { OR: [{ isSandbox: true }, { status: 'CANCELLATION_REQUESTED' }, { cancellations: { some: { status: { in: ['REQUESTED', 'PROCESSING', 'DISPUTED'] } } } }] } } });
     await tx.dispatchRoute.update({ where: { id: assignment.routeId }, data: { plan: JSON.parse(JSON.stringify({ ...plan, stops })), ...(unfreeze ? { isFrozen: false } : {}), version: { increment: 1 } } });
   }
   const job = await tx.dispatchJob.findUnique({ where: { orderId } });
