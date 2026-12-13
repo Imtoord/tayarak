@@ -403,10 +403,22 @@ class _CustomerQuotePreviewState extends State<CustomerQuotePreview> {
                             ],
                           ),
                         ),
-                      TextButton.icon(
-                        onPressed: locked ? null : addAddress,
-                        icon: const Icon(Icons.add_location_alt_outlined),
-                        label: Text(tr('ضيف عنوان')),
+                      // Both are address-level actions, so they sit together beside the address
+                      // block rather than beside the totals.
+                      Wrap(
+                        spacing: 8,
+                        children: [
+                          TextButton.icon(
+                            onPressed: locked ? null : addAddress,
+                            icon: const Icon(Icons.add_location_alt_outlined),
+                            label: Text(tr('ضيف عنوان')),
+                          ),
+                          TextButton.icon(
+                            onPressed: locked ? null : refresh,
+                            icon: const Icon(Icons.refresh_rounded),
+                            label: Text(tr('تحديث السلة')),
+                          ),
+                        ],
                       ),
                       const SizedBox(height: 20),
                       Text(
@@ -541,11 +553,6 @@ class _CustomerQuotePreviewState extends State<CustomerQuotePreview> {
                         icon: const Icon(Icons.science_outlined),
                         label: Text(tr('كمّل لطريقة الدفع')),
                       ),
-                    const SizedBox(height: 16),
-                    OutlinedButton(
-                      onPressed: locked ? null : refresh,
-                      child: Text(tr('تحديث السلة')),
-                    ),
                     const SizedBox(height: 12),
                     // His checkout rows, on checkout only: the fee explains the total it produces
                     // instead of competing with it. No window is printed until dispatch has real
