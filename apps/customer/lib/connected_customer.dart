@@ -1200,7 +1200,14 @@ class _CustomerProductsState extends State<CustomerProducts> with ApiWork {
               id: widget.branch.id,
               name: widget.branch.vendorName,
             ),
-            CartIconButton(api: widget.api, target: cartIcon, onOpen: openCart),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 14),
+              child: CartIconButton(
+                api: widget.api,
+                target: cartIcon,
+                onOpen: openCart,
+              ),
+            ),
           ],
         ),
         bottomNavigationBar: widget.api.authenticated
@@ -1210,6 +1217,7 @@ class _CustomerProductsState extends State<CustomerProducts> with ApiWork {
             ? sessionLost(context)
             : PageBody(
                 onRefresh: load,
+                bottomInset: 76,
                 children: [
                   shopHeader(),
                   stateNotice(),
@@ -1301,21 +1309,70 @@ class _CustomerProductsState extends State<CustomerProducts> with ApiWork {
           Notice(widget.branch.closedLine()!),
         ],
         const SizedBox(height: 4),
-        LinkTile(
-          icon: Icons.star_rate_rounded,
-          title: tr('تقييمات المحل'),
-          subtitle: widget.branch.rating?.label ?? tr('شوف آراء العملاء'),
-          onTap: () => Navigator.push(
-            context,
-            MaterialPageRoute<void>(
-              builder: (_) => ShopReviewsScreen(
-                api: widget.api,
-                branchId: widget.branch.id,
-                title: widget.branch.vendorName,
+        if ((widget.branch.rating?.count ?? 0) == 0)
+          Material(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(14),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(14),
+              onTap: () => Navigator.push(
+                context,
+                MaterialPageRoute<void>(
+                  builder: (_) => ShopReviewsScreen(
+                    api: widget.api,
+                    branchId: widget.branch.id,
+                    title: widget.branch.vendorName,
+                  ),
+                ),
+              ),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 10,
+                ),
+                child: Row(
+                  children: [
+                    const Icon(
+                      Icons.star_rate_rounded,
+                      size: 18,
+                      color: tayarakGold,
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        tr('مفيش تقييمات لسه — كن أول واحد يقيّم المحل'),
+                        style: const TextStyle(
+                          fontSize: 13,
+                          color: tayarakMuted,
+                        ),
+                      ),
+                    ),
+                    const Icon(
+                      Icons.chevron_left,
+                      size: 18,
+                      color: tayarakMuted,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          )
+        else
+          LinkTile(
+            icon: Icons.star_rate_rounded,
+            title: tr('تقييمات المحل'),
+            subtitle: widget.branch.rating?.label ?? tr('شوف آراء العملاء'),
+            onTap: () => Navigator.push(
+              context,
+              MaterialPageRoute<void>(
+                builder: (_) => ShopReviewsScreen(
+                  api: widget.api,
+                  branchId: widget.branch.id,
+                  title: widget.branch.vendorName,
+                ),
               ),
             ),
           ),
-        ),
       ],
     ),
   );
@@ -1324,6 +1381,7 @@ class _CustomerProductsState extends State<CustomerProducts> with ApiWork {
     builder: (context, box) {
       final columns = (box.maxWidth / 168).floor().clamp(1, 4);
       final width = (box.maxWidth - (columns - 1) * 12) / columns;
+      final single = box.maxWidth;
       final groups = productSections(products);
       final headed = groups.any((g) => g.section != null);
       return Column(
@@ -1349,7 +1407,12 @@ class _CustomerProductsState extends State<CustomerProducts> with ApiWork {
               runSpacing: 12,
               children: [
                 for (final product in group.products)
-                  SizedBox(width: width, child: productCard(product)),
+                  SizedBox(
+                    // One product in a section fills the row: a lone card beside a
+                    // half-empty gap reads as a mistake, not as a grid.
+                    width: group.products.length == 1 ? single : width,
+                    child: productCard(product),
+                  ),
               ],
             ),
           ],

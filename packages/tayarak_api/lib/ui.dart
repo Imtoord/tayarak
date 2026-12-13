@@ -373,8 +373,12 @@ class PageBody extends StatelessWidget {
     required this.children,
     this.onRefresh,
     this.controller,
+    this.bottomInset = 0,
   });
   final ScrollController? controller;
+
+  /// Room left under the last child for a bar that sits over the page, such as the basket bar.
+  final double bottomInset;
   final List<Widget> children;
   final Future<void> Function()? onRefresh;
   @override
@@ -387,7 +391,7 @@ class PageBody extends StatelessWidget {
       padding: EdgeInsets.symmetric(
         horizontal: 16 + ((width - 720) / 2).clamp(0.0, double.infinity),
         vertical: 14,
-      ),
+      ).copyWith(bottom: 14 + bottomInset),
       physics: const AlwaysScrollableScrollPhysics(),
       children: children,
     );

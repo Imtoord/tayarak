@@ -78,10 +78,14 @@ class _CartIconButtonState extends State<CartIconButton> {
               isLabelVisible: count > 0,
               backgroundColor: tayarakRed,
               textColor: Colors.white,
-              offset: const Offset(-6, -6),
+              offset: const Offset(-9, -9),
               label: Text(
                 count > 99 ? '99+' : '$count',
-                style: const TextStyle(fontWeight: FontWeight.w900),
+                style: const TextStyle(
+                  fontWeight: FontWeight.w900,
+                  fontSize: 10,
+                  height: 1.1,
+                ),
               ),
               child: Icon(
                 count > 0 ? Icons.shopping_bag : Icons.shopping_bag_outlined,
