@@ -115,9 +115,15 @@ void main() {
     await tester.pumpWidget(app(CustomerProducts(api: api, branch: branch)));
     await tester.pumpAndSettle();
     final add = find.byTooltip('إضافة عيش بلدي للسلة');
+    // The shop's own search field and the notice above the grid push the button below the test
+    // surface, so bring it into view before each tap; the behaviour under test is unchanged.
+    await tester.ensureVisible(add);
+    await tester.pumpAndSettle();
     await tester.tap(add);
     await tester.pumpAndSettle();
     expect(find.textContaining('مفيش اتصال'), findsOneWidget);
+    await tester.ensureVisible(add);
+    await tester.pumpAndSettle();
     await tester.tap(add);
     await tester.pumpAndSettle();
     expect(sent, hasLength(2));
@@ -125,6 +131,8 @@ void main() {
     // In the cart now: the card shows the red stepper, whose minus removes the single unit.
     expect(find.byTooltip('حذف عيش بلدي'), findsOneWidget);
     expect(qty, 1);
+    await tester.ensureVisible(add);
+    await tester.pumpAndSettle();
     await tester.tap(add);
     await tester.pumpAndSettle();
     expect(qty, 2);

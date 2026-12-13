@@ -819,6 +819,8 @@ class _CustomerProductsState extends State<CustomerProducts> with ApiWork {
 
   /// The chosen category chip; null is «الكل», which shows one continuous grid.
   String? activeSection;
+  final TextEditingController searchField = TextEditingController();
+  String query = '';
   late final favorites = FavoriteSet(widget.api);
   late final store = CartStore.of(widget.api);
   final cartIcon = GlobalKey(debugLabel: 'cart icon');
@@ -950,7 +952,7 @@ class _CustomerProductsState extends State<CustomerProducts> with ApiWork {
                   child: ConstrainedBox(
                     constraints: const BoxConstraints(maxWidth: 420),
                     child: AspectRatio(
-                      aspectRatio: 1.15,
+                      aspectRatio: 4 / 3,
                       child: ProductPicture(
                         api: widget.api,
                         imageId: product.imageId,
@@ -1399,25 +1401,60 @@ class _CustomerProductsState extends State<CustomerProducts> with ApiWork {
         for (final group in groups)
           if (group.section != null) group.section!,
       ];
-      final shown = activeSection == null
+      // The shop's own search: a shop with two hundred products cannot be crossed on chips alone.
+      final needle = query.trim();
+      final matched = needle.isEmpty
           ? products
           : <Product>[
               for (final product in products)
+                if (product.name.contains(needle) ||
+                    (product.section ?? '').contains(needle))
+                  product,
+            ];
+      final shown = activeSection == null
+          ? matched
+          : <Product>[
+              for (final product in matched)
                 if (product.section == activeSection) product,
             ];
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          const SizedBox(height: 12),
+          TextField(
+            controller: searchField,
+            onChanged: (value) => setState(() => query = value),
+            textInputAction: TextInputAction.search,
+            style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
+            decoration: InputDecoration(
+              hintText: tr('ابحث في منتجات المحل'),
+              hintStyle: const TextStyle(
+                fontSize: 15,
+                fontWeight: FontWeight.w500,
+                color: tayarakMuted,
+              ),
+              prefixIcon: const Icon(
+                Icons.search_rounded,
+                size: 22,
+                color: tayarakMuted,
+              ),
+              filled: true,
+              fillColor: Colors.white,
+              contentPadding: const EdgeInsets.symmetric(vertical: 15),
+            ),
+          ),
           if (sections.isNotEmpty) ...[
             const SizedBox(height: 12),
             sectionChips(sections),
-            const SizedBox(height: 12),
           ],
+          const SizedBox(height: 12),
           if (shown.isEmpty)
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 32),
               child: Text(
-                tr('مفيش منتجات في القسم ده.'),
+                needle.isEmpty
+                    ? tr('مفيش منتجات في القسم ده.')
+                    : tr('مفيش نتائج للبحث ده.'),
                 textAlign: TextAlign.center,
                 style: const TextStyle(fontSize: 14, color: tayarakMuted),
               ),

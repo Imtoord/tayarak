@@ -314,6 +314,8 @@ const customerEnglish = <String, String>{
   'اختار منطقة التوصيل': "Choose delivery area",
   'ابحث عن محل أو منتج…': "Search for a shop or product…",
   'ابحث عن قسم…': "Search for a section…",
+  'ابحث في منتجات المحل': "Search this shop's products",
+  'مفيش نتائج للبحث ده.': 'No results for this search.',
   'كل الأقسام': "All sections",
   'إزاي نساعدك؟': "How can we help?",
   'متابعة الطلبات': "Order tracking",
