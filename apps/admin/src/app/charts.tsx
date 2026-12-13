@@ -28,6 +28,22 @@ export function Kpis({ items }: { items: Kpi[] }) {
 }
 
 /**
+ * The platform sheet's figure row: a tinted card per figure, its objects across the top, the label under them, the
+ * number, and the movement under that. The merchant sheet's white card keeps its own component above.
+ */
+export function AdminFigures({ items }: { items: Kpi[] }) {
+  return <section className="admin-figures">{items.map(item => <article className="admin-figure" key={item.key} data-tone={item.tone ?? 'brand'}>
+    <div className="af-top">
+      {item.glyph ? <FigureGlyph name={item.glyph} size={40} /> : <span className="af-glyph"><Icon name={item.icon} /></span>}
+      {item.glyph && <span className="af-glyph"><Icon name={item.icon} /></span>}
+    </div>
+    <span className="af-label">{item.label}</span>
+    <strong className="af-value">{item.value}</strong>
+    <div className="af-foot"><Move move={item.move} />{item.note && <span className="af-note">{item.note}</span>}</div>
+  </article>)}</section>;
+}
+
+/**
  * The period's line, with the day labels beneath, the way the design sheets draw it: a plain green line over a light
  * grid, no area under it and no badge on the biggest day. Values are piasters unless `money` is false; a week with no
  * sales is a flat line on zero, not a gap.

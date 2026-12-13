@@ -12,7 +12,7 @@ import RecoveryStatus from '../recovery-status';
 import RegionScope from '../region-scope';
 import SessionGate from '../session-gate';
 import { useSharedSession } from '../session-provider';
-import { AreaChart, DonutChart, type Kpi, Kpis } from '../charts';
+import { AdminFigures, AreaChart, DonutChart, type Kpi } from '../charts';
 import { Badge, Empty, Icon, Skeleton } from '../ui';
 import { useRecovery } from '../use-recovery';
 import type { WebSession } from '../web-session.mjs';
@@ -23,7 +23,7 @@ function Board({ session, expired, region }: { session: WebSession; expired: () 
   const { t, money, number, date, locale } = useI18n(), { actor } = useSharedSession();
   const desk = useRecovery(session, expired), { read } = desk;
   const [counts, setCounts] = useState<Overview | null>(null), [rows, setRows] = useState<Activity[] | null>(null), [before, setBefore] = useState<string | null>(null);
-  const [metrics, setMetrics] = useState<Metrics | null>(null);
+  const [metrics, setMetrics] = useState<Metrics | null>(null), [preset, setPreset] = useState<'today' | 'week' | 'month'>('week');
   const path = `admin/regions/${encodeURIComponent(region)}`;
   const older = useCallback(async (from?: string) => {
     const page = parseActivity(await session.request(`${path}/activity${from ? `?before=${encodeURIComponent(from)}` : ''}`));
@@ -31,9 +31,9 @@ function Board({ session, expired, region }: { session: WebSession; expired: () 
   }, [session, path]);
   // The platform's week, from the same metrics the period section reads: the figures and the line at the top.
   const loadMetrics = useCallback(async () => {
-    const range = presetRange('week', cairoDay());
+    const range = presetRange(preset, cairoDay());
     setMetrics(parseMetrics(await session.request(`${path}/metrics?from=${range.from}&to=${range.to}`)));
-  }, [session, path]);
+  }, [session, path, preset]);
   const load = useCallback(async () => { setCounts(null); setRows(null); setBefore(null); setMetrics(null); setCounts(parseOverview(await session.request(`${path}/overview`))); await Promise.all([older(), loadMetrics()]); }, [session, path, older, loadMetrics]);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => { read(load); }, [load]);
@@ -48,19 +48,28 @@ function Board({ session, expired, region }: { session: WebSession; expired: () 
     return Number.isSafeInteger(piasters) && piasters <= 2147483647 ? money(piasters) : number(piasters);
   };
   const move = (key: 'ordersPlaced' | 'grossMerchandiseValue' | 'activeCustomers' | 'activeMerchants') => metrics ? delta(Number(metrics.metrics[key].current ?? 0), Number(metrics.metrics[key].previous ?? 0)) : undefined;
+  // The platform sheet's row, right to left: the riders on shift, the shops, the customers, the orders, the money.
   const figures: Kpi[] = [
-    { key: 'orders', label: t('الطلبات (7 أيام)'), value: placed === null ? t('مش متاح') : number(placed), icon: 'orders', tone: 'brand', move: move('ordersPlaced') },
-    { key: 'sales', label: t('إجمالي المبيعات (7 أيام)'), value: metrics ? <bdi>{egp(metrics.metrics.grossMerchandiseValue.current)}</bdi> : t('مش متاح'), icon: 'ledger', tone: 'gold', move: move('grossMerchandiseValue'), note: t('قيمة البضاعة، مش إيراد المنصة') },
-    { key: 'customers', label: t('العملاء (7 أيام)'), value: metrics ? number(Number(metrics.metrics.activeCustomers.current ?? 0)) : t('مش متاح'), icon: 'people', tone: 'info', move: move('activeCustomers') },
-    { key: 'merchants', label: t('المتاجر (7 أيام)'), value: metrics ? number(Number(metrics.metrics.activeMerchants.current ?? 0)) : t('مش متاح'), icon: 'store', tone: 'success', move: move('activeMerchants') },
     { key: 'riders', label: t('الطيارين النشطين'), value: counts ? number(counts.ridersActive) : t('مش متاح'), icon: 'rider', tone: 'ink', note: counts ? t('{count} متصل دلوقتي', { count: counts.ridersOnline }) : undefined },
+    { key: 'merchants', label: t('المتاجر'), value: metrics ? number(Number(metrics.metrics.activeMerchants.current ?? 0)) : t('مش متاح'), icon: 'store', tone: 'success', move: move('activeMerchants') },
+    { key: 'customers', label: t('العملاء'), value: metrics ? number(Number(metrics.metrics.activeCustomers.current ?? 0)) : t('مش متاح'), icon: 'people', tone: 'info', move: move('activeCustomers') },
+    { key: 'orders', label: t('الطلبات'), value: placed === null ? t('مش متاح') : number(placed), icon: 'orders', tone: 'brand', move: move('ordersPlaced') },
+    { key: 'sales', label: t('إجمالي المبيعات'), value: metrics ? <bdi>{egp(metrics.metrics.grossMerchandiseValue.current)}</bdi> : t('مش متاح'), icon: 'ledger', tone: 'gold', move: move('grossMerchandiseValue'), note: t('قيمة البضاعة، مش إيراد المنصة') },
   ];
   return <>
-    <div className="dash-head"><div><h2>{t('تحكم طيارك')}</h2><p>{t('مرحباً، {name} • كل حاجة على المنطقة النهارده', { name: actor?.displayName ?? '' })}</p></div><button disabled={desk.busy} onClick={() => read(load)}><Icon name="refresh" />{t('تحديث')}</button></div>
+    <div className="dash-head"><div><h2>{t('الرئيسية')}</h2><p>{t('مرحباً، {name} • كل حاجة على المنطقة النهارده', { name: actor?.displayName ?? '' })}</p></div>
+      <div className="head-tools">
+        <label className="period-pill"><span className="visually-hidden">{t('المدة')}</span><select value={preset} disabled={desk.busy} onChange={event => setPreset(event.target.value as 'today' | 'week' | 'month')}>
+          <option value="today">{t('اليوم، {date}', { date: date(new Date().toISOString()) })}</option>
+          <option value="week">{t('آخر 7 أيام')}</option>
+          <option value="month">{t('آخر 30 يوم')}</option>
+        </select></label>
+        <button disabled={desk.busy} onClick={() => read(load)}><Icon name="refresh" />{t('تحديث')}</button>
+      </div></div>
     <RecoveryStatus {...desk} />{!counts && desk.busy && <Skeleton />}
-    <Kpis items={figures} />
+    <AdminFigures items={figures} />
     <div className="dash-row">
-      <AreaChart title={t('مبيعات آخر 7 أيام')} values={weekDays.map(day => day.value)} labels={weekDays.map(day => weekdayName(day.day, locale))} note={t('قيمة البضاعة، مش إيراد المنصة')} />
+      <AreaChart title={preset === 'today' ? t('مبيعات اليوم') : preset === 'month' ? t('مبيعات آخر 30 يوم') : t('مبيعات آخر 7 أيام')} values={weekDays.map(day => day.value)} labels={weekDays.map(day => weekdayName(day.day, locale))} note={t('قيمة البضاعة، مش إيراد المنصة')} />
       <DonutChart title={t('توزيع الطلبات حسب الحالة')} centerLabel={t('طلب')} slices={[
         { key: 'delivered', label: t('تم التسليم'), value: delivered ?? 0, tone: 'success' },
         { key: 'moving', label: t('قيد التنفيذ'), value: moving ?? 0, tone: 'gold' },

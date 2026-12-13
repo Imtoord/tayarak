@@ -544,4 +544,12 @@ export default {
   'متوفر': 'In stock',
   'أحجام وإضافات': 'Sizes and extras',
   'صور المحل وملف المنتجات': "The shop's pictures and the product file",
+  'الرئيسية': 'Home',
+  'اليوم، {date}': 'Today, {date}',
+  'مبيعات اليوم': "Today's sales",
+  'مبيعات آخر 30 يوم': 'Sales over the last 30 days',
+  'الطلبات': 'Orders',
+  'إجمالي المبيعات': 'Total sales',
+  'العملاء': 'Customers',
+  'المتاجر': 'Shops',
 };

@@ -922,3 +922,29 @@ a.catalog-icon { display: inline-flex; align-items: center; justify-content: cen
 .catalog-more { margin-block: 16px; }
 .catalog-more > summary { font-size: 14px; font-weight: 700; }
 .catalog-more .panel { margin-block-start: 10px; }
+
+/* The platform sheet's figure row: a tinted card per figure, its objects across the top, then the label, the number
+   and the movement. Tints are the sheet's own: lilac, pink, green, blue and amber. */
+.admin-figures { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; margin-block-end: 16px; }
+.admin-figure { display: flex; flex-direction: column; align-items: center; gap: 6px; min-block-size: 168px; padding: 16px 14px; text-align: center; background: #f1ecfb; border: 1px solid #e6ddf8; border-radius: var(--r-m); }
+.admin-figure[data-tone=brand] { background: #fde9ee; border-color: #f7d3dc; }
+.admin-figure[data-tone=success] { background: #e8f6ee; border-color: #cbe9d8; }
+.admin-figure[data-tone=info] { background: #e9f0fd; border-color: #d2e0f8; }
+.admin-figure[data-tone=gold] { background: #fff6df; border-color: #f4e3b6; }
+.admin-figure[data-tone=ink] { background: #f3eefc; border-color: #e4d9f8; }
+.af-top { display: flex; align-items: center; justify-content: space-between; inline-size: 100%; }
+.af-glyph { display: grid; place-items: center; inline-size: 40px; block-size: 40px; color: var(--ink); }
+.af-glyph .icon { inline-size: 24px; block-size: 24px; }
+.admin-figure[data-tone=brand] .af-glyph { color: #b91632; }
+.admin-figure[data-tone=success] .af-glyph { color: var(--success-ink); }
+.admin-figure[data-tone=info] .af-glyph { color: #3d5af1; }
+.admin-figure[data-tone=gold] .af-glyph { color: #a2600a; }
+.admin-figure[data-tone=ink] .af-glyph { color: #7859c1; }
+.af-label { font-size: 13.5px; font-weight: 600; color: var(--ink); }
+.af-value { font-size: 30px; font-weight: 800; line-height: 1.25; font-variant-numeric: tabular-nums; }
+.af-foot { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 4px 8px; min-block-size: 18px; font-size: 12.5px; color: var(--muted); }
+.af-note { font-size: 12px; color: var(--muted); }
+.head-tools { display: flex; align-items: center; gap: 10px; }
+.period-pill { display: inline-flex; align-items: center; gap: 6px; padding: 0 6px 0 12px; background: var(--surface); border: 1px solid var(--border); border-radius: 999px; }
+.period-pill select { min-height: 44px; padding-inline: 8px; font-weight: 600; background: transparent; border: 0; }
+@media (max-width: 1180px) { .admin-figures { grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); } }
