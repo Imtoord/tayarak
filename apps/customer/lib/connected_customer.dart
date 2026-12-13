@@ -1087,8 +1087,8 @@ class _CustomerProductsState extends State<CustomerProducts> with ApiWork {
   Widget productCard(Product product) {
     final qty = store.productQty(product.id);
     final picture = pictures[product.id] ??= GlobalKey();
-    return AnimatedContainer(
-      duration: motion(context, 220),
+    return Container(
+      margin: const EdgeInsets.only(bottom: 10),
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(18),
@@ -1096,15 +1096,6 @@ class _CustomerProductsState extends State<CustomerProducts> with ApiWork {
           color: qty > 0 ? tayarakRed : tayarakLine,
           width: qty > 0 ? 1.6 : 1,
         ),
-        boxShadow: [
-          BoxShadow(
-            color: (qty > 0 ? tayarakRed : tayarakInk).withValues(
-              alpha: qty > 0 ? .10 : .04,
-            ),
-            blurRadius: 14,
-            offset: const Offset(0, 6),
-          ),
-        ],
       ),
       clipBehavior: Clip.antiAlias,
       child: Material(
@@ -1112,119 +1103,112 @@ class _CustomerProductsState extends State<CustomerProducts> with ApiWork {
         child: InkWell(
           onTap: () => showProduct(product),
           child: Padding(
-            padding: const EdgeInsets.all(8),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
+            padding: const EdgeInsets.all(10),
+            child: Row(
               children: [
-                Stack(
-                  children: [
-                    AspectRatio(
-                      key: picture,
-                      aspectRatio: 1.15,
-                      child: ProductPicture(
-                        api: widget.api,
-                        imageId: product.imageId,
-                        imageUrl: product.imageUrl,
-                        thumbUrl: product.thumbUrl,
-                        name: product.name,
-                      ),
+                ClipRRect(
+                  key: picture,
+                  borderRadius: BorderRadius.circular(14),
+                  child: SizedBox.square(
+                    dimension: 72,
+                    child: ProductPicture(
+                      api: widget.api,
+                      imageId: product.imageId,
+                      imageUrl: product.imageUrl,
+                      thumbUrl: product.thumbUrl,
+                      name: product.name,
                     ),
-                    PositionedDirectional(
-                      top: 2,
-                      start: 2,
-                      child: FavoriteHeart(
-                        set: favorites,
-                        product: true,
-                        id: product.id,
-                        name: product.name,
-                        backed: true,
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  product.name,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    fontSize: 14.5,
-                    height: 1.45,
-                    fontWeight: FontWeight.w700,
                   ),
                 ),
-                const SizedBox(height: 4),
-                Text(
-                  product.hasOptions
-                      ? tr('من {amount}', {'amount': egp(product.fromPiasters)})
-                      : egp(product.piasters),
-                  // A shut shop still shows its prices so they can be compared, but not in the colour
-                  // that means "act on this": the price steps back with the buttons.
-                  style: TextStyle(
-                    color: widget.branch.openNow
-                        ? tayarakDeepRed
-                        : tayarakMuted,
-                    fontSize: 15,
-                    fontWeight: FontWeight.w900,
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        product.name,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 15,
+                          height: 1.35,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        product.hasOptions
+                            ? tr('من {amount}', {
+                                'amount': egp(product.fromPiasters),
+                              })
+                            : egp(product.piasters),
+                        // A shut shop still shows its prices so they can be compared, but not in the colour
+                        // that means "act on this": the price steps back with the buttons.
+                        style: TextStyle(
+                          color: widget.branch.openNow
+                              ? tayarakDeepRed
+                              : tayarakMuted,
+                          fontSize: 14.5,
+                          fontWeight: FontWeight.w900,
+                        ),
+                      ),
+                    ],
                   ),
                 ),
-                const SizedBox(height: 8),
-                // A product with sizes or add-ons is chosen on its sheet; each choice is its own cart line.
-                if (product.hasOptions)
-                  ConstrainedBox(
-                    constraints: const BoxConstraints(
-                      minWidth: double.infinity,
-                      minHeight: QtyStepper.size,
-                    ),
-                    child: FilledButton.icon(
-                      key: ValueKey('choose-${product.id}'),
-                      style: FilledButton.styleFrom(
-                        padding: const EdgeInsets.symmetric(horizontal: 8),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(14),
+                const SizedBox(width: 10),
+                SizedBox(
+                  width: 132,
+                  child: product.hasOptions
+                      ? FilledButton.icon(
+                          key: ValueKey('choose-${product.id}'),
+                          style: FilledButton.styleFrom(
+                            padding: const EdgeInsets.symmetric(horizontal: 8),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(14),
+                            ),
+                          ),
+                          onPressed: canAdd(product)
+                              ? () => showProduct(product)
+                              : null,
+                          icon: const Icon(Icons.tune, size: 20),
+                          label: FittedBox(
+                            child: Text(
+                              qty > 0
+                                  ? tr('في السلة {count} • ضيف تاني', {
+                                      'count': qty,
+                                    })
+                                  : tr('اختار وضيف'),
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w900,
+                              ),
+                            ),
+                          ),
+                        )
+                      : !product.available
+                      ? FilledButton(
+                          key: ValueKey('sold-out-${product.id}'),
+                          onPressed: null,
+                          child: FittedBox(
+                            child: Text(
+                              tr('خلص من المخزون'),
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w900,
+                              ),
+                            ),
+                          ),
+                        )
+                      : QtyStepper(
+                          qty: qty,
+                          name: product.name,
+                          expand: true,
+                          enabled: canOrder,
+                          addTooltip: tr('إضافة {name} للسلة', {
+                            'name': product.name,
+                          }),
+                          onSet: (value) => setQty(product, value),
                         ),
-                      ),
-                      onPressed: canAdd(product)
-                          ? () => showProduct(product)
-                          : null,
-                      icon: const Icon(Icons.tune, size: 20),
-                      label: FittedBox(
-                        child: Text(
-                          qty > 0
-                              ? tr('في السلة {count} • ضيف تاني', {
-                                  'count': qty,
-                                })
-                              : tr('اختار وضيف'),
-                          style: const TextStyle(fontWeight: FontWeight.w900),
-                        ),
-                      ),
-                    ),
-                  )
-                else if (!product.available)
-                  SizedBox(
-                    height: QtyStepper.size,
-                    child: FilledButton(
-                      key: ValueKey('sold-out-${product.id}'),
-                      onPressed: null,
-                      child: FittedBox(
-                        child: Text(
-                          tr('خلص من المخزون'),
-                          style: const TextStyle(fontWeight: FontWeight.w900),
-                        ),
-                      ),
-                    ),
-                  )
-                else
-                  QtyStepper(
-                    qty: qty,
-                    name: product.name,
-                    expand: true,
-                    enabled: canOrder,
-                    addTooltip: tr('إضافة {name} للسلة', {
-                      'name': product.name,
-                    }),
-                    onSet: (value) => setQty(product, value),
-                  ),
+                ),
               ],
             ),
           ),
@@ -1432,86 +1416,75 @@ class _CustomerProductsState extends State<CustomerProducts> with ApiWork {
     ),
   );
 
-  Widget productGrid() => LayoutBuilder(
-    builder: (context, box) {
-      final columns = (box.maxWidth / 168).floor().clamp(1, 4);
-      final width = (box.maxWidth - (columns - 1) * 12) / columns;
-      final groups = productSections(products);
-      final sections = <String>[
-        for (final group in groups)
-          if (group.section != null) group.section!,
-      ];
-      // The shop's own search: a shop with two hundred products cannot be crossed on chips alone.
-      final needle = query.trim();
-      final matched = needle.isEmpty
-          ? products
-          : <Product>[
-              for (final product in products)
-                if (product.name.contains(needle) ||
-                    (product.section ?? '').contains(needle))
-                  product,
-            ];
-      final shown = activeSection == null
-          ? matched
-          : <Product>[
-              for (final product in matched)
-                if (product.section == activeSection) product,
-            ];
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          const SizedBox(height: 12),
-          TextField(
-            controller: searchField,
-            onChanged: (value) => setState(() => query = value),
-            textInputAction: TextInputAction.search,
-            style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
-            decoration: InputDecoration(
-              hintText: tr('ابحث في منتجات المحل'),
-              hintStyle: const TextStyle(
-                fontSize: 15,
-                fontWeight: FontWeight.w500,
-                color: tayarakMuted,
-              ),
-              prefixIcon: const Icon(
-                Icons.search_rounded,
-                size: 22,
-                color: tayarakMuted,
-              ),
-              filled: true,
-              fillColor: Colors.white,
-              contentPadding: const EdgeInsets.symmetric(vertical: 15),
+  Widget productGrid() {
+    final groups = productSections(products);
+    final sections = <String>[
+      for (final group in groups)
+        if (group.section != null) group.section!,
+    ];
+    // The shop's own search: a shop with two hundred products cannot be crossed on chips alone.
+    final needle = query.trim();
+    final matched = needle.isEmpty
+        ? products
+        : <Product>[
+            for (final product in products)
+              if (product.name.contains(needle) ||
+                  (product.section ?? '').contains(needle))
+                product,
+          ];
+    final shown = activeSection == null
+        ? matched
+        : <Product>[
+            for (final product in matched)
+              if (product.section == activeSection) product,
+          ];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const SizedBox(height: 12),
+        TextField(
+          controller: searchField,
+          onChanged: (value) => setState(() => query = value),
+          textInputAction: TextInputAction.search,
+          style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
+          decoration: InputDecoration(
+            hintText: tr('ابحث في منتجات المحل'),
+            hintStyle: const TextStyle(
+              fontSize: 15,
+              fontWeight: FontWeight.w500,
+              color: tayarakMuted,
             ),
+            prefixIcon: const Icon(
+              Icons.search_rounded,
+              size: 22,
+              color: tayarakMuted,
+            ),
+            filled: true,
+            fillColor: Colors.white,
+            contentPadding: const EdgeInsets.symmetric(vertical: 15),
           ),
-          if (sections.isNotEmpty) ...[
-            const SizedBox(height: 12),
-            sectionChips(sections),
-          ],
+        ),
+        if (sections.isNotEmpty) ...[
           const SizedBox(height: 12),
-          if (shown.isEmpty)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 32),
-              child: Text(
-                needle.isEmpty
-                    ? tr('مفيش منتجات في القسم ده.')
-                    : tr('مفيش نتائج للبحث ده.'),
-                textAlign: TextAlign.center,
-                style: const TextStyle(fontSize: 14, color: tayarakMuted),
-              ),
-            )
-          else
-            Wrap(
-              spacing: 12,
-              runSpacing: 12,
-              children: [
-                for (final product in shown)
-                  SizedBox(width: width, child: productCard(product)),
-              ],
-            ),
+          sectionChips(sections),
         ],
-      );
-    },
-  );
+        const SizedBox(height: 12),
+        if (shown.isEmpty)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 32),
+            child: Text(
+              needle.isEmpty
+                  ? tr('مفيش منتجات في القسم ده.')
+                  : tr('مفيش نتائج للبحث ده.'),
+              textAlign: TextAlign.center,
+              style: const TextStyle(fontSize: 14, color: tayarakMuted),
+            ),
+          )
+        else
+          Column(children: [for (final product in shown) productCard(product)]),
+      ],
+    );
+  }
 
   Widget sectionChips(List<String> sections) => SizedBox(
     height: 44,
