@@ -764,13 +764,14 @@ button:active:enabled { transform: translateY(1px); box-shadow: none; }
 .dash-row.three { grid-template-columns: minmax(0, 1.3fr) minmax(0, 1.05fr) minmax(0, 1.05fr); }
 /* A third of the row, so the ring and its legend share a narrower panel than they were drawn for. */
 .dash-row.three .card { padding: 14px 16px; }
-.dash-row.three .donut-body { gap: 10px; }
-.dash-row.three .donut-figure { inline-size: min(100%, clamp(104px, 15vh, 146px)); }
+/* The legend keeps a fixed floor so his labels never wrap, and the ring takes whatever is left of the panel. */
+.dash-row.three .donut-body { gap: 10px; grid-template-columns: minmax(0, auto) minmax(132px, 1fr); }
+.dash-row.three .donut-figure { inline-size: min(100%, clamp(96px, 14vh, 140px)); }
 .dash-row.three .donut-center strong { font-size: 19px; }
 .dash-row.three .donut-center span { font-size: 11px; }
 /* In a third of the row the legend column is narrow, so a label wraps rather than shrinking to nothing. */
 .dash-row.three .donut-legend li { gap: 5px; font-size: 12.5px; }
-.dash-row.three .legend-label { white-space: normal; overflow: visible; text-overflow: clip; }
+.dash-row.three .legend-label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .donut-legend li, .legend-label, .legend-value { min-inline-size: 0; }
 .legend-value { flex: 0 0 auto; }
 .dash-row > .card { display: flex; flex-direction: column; min-inline-size: 0; min-block-size: 396px; }
