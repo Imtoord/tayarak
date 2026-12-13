@@ -373,6 +373,10 @@ class CartLine {
       branchLabel = value['branchLabel'] is String
           ? text(value['branchLabel'])
           : tr('محل'),
+      // The shop's own name; the branch label alone can read "الفرع الرئيسي" for every shop.
+      vendorName = value['vendorName'] is String
+          ? text(value['vendorName'])
+          : (value['branchLabel'] is String ? text(value['branchLabel']) : tr('محل')),
       name = text(value['name']),
       qty = integer(value['qty']),
       observedPiasters = integer(value['observedUnitPricePiasters']),
@@ -387,7 +391,7 @@ class CartLine {
       imageUrl = value['imageUrl'] as String?,
       thumbUrl = value['thumbUrl'] as String?;
   final String? imageId, imageUrl, thumbUrl;
-  final String id, branchId, branchLabel, name;
+  final String id, branchId, branchLabel, vendorName, name;
   final int qty, observedPiasters, currentPiasters;
   final bool available, priceChanged;
 

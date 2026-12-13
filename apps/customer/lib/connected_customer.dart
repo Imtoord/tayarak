@@ -1844,7 +1844,9 @@ class _CustomerCartState extends State<CustomerCart> with ApiWork {
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
-                  lines.first.branchLabel,
+                  lines.first.branchLabel == lines.first.vendorName
+                      ? lines.first.vendorName
+                      : '${lines.first.vendorName} • ${lines.first.branchLabel}',
                   style: const TextStyle(
                     fontSize: 16.5,
                     fontWeight: FontWeight.w900,
