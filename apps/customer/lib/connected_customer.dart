@@ -1152,7 +1152,9 @@ class _CustomerProductsState extends State<CustomerProducts> with ApiWork {
                   // A shut shop still shows its prices so they can be compared, but not in the colour
                   // that means "act on this": the price steps back with the buttons.
                   style: TextStyle(
-                    color: widget.branch.openNow ? tayarakDeepRed : tayarakMuted,
+                    color: widget.branch.openNow
+                        ? tayarakDeepRed
+                        : tayarakMuted,
                     fontSize: 15,
                     fontWeight: FontWeight.w900,
                   ),
@@ -1173,7 +1175,9 @@ class _CustomerProductsState extends State<CustomerProducts> with ApiWork {
                           borderRadius: BorderRadius.circular(14),
                         ),
                       ),
-                      onPressed: canAdd(product) ? () => showProduct(product) : null,
+                      onPressed: canAdd(product)
+                          ? () => showProduct(product)
+                          : null,
                       icon: const Icon(Icons.tune, size: 20),
                       label: FittedBox(
                         child: Text(

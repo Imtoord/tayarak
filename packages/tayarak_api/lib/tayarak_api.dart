@@ -381,7 +381,9 @@ class CartLine {
       // The shop's own name; the branch label alone can read "الفرع الرئيسي" for every shop.
       vendorName = value['vendorName'] is String
           ? text(value['vendorName'])
-          : (value['branchLabel'] is String ? text(value['branchLabel']) : tr('محل')),
+          : (value['branchLabel'] is String
+                ? text(value['branchLabel'])
+                : tr('محل')),
       name = text(value['name']),
       qty = integer(value['qty']),
       observedPiasters = integer(value['observedUnitPricePiasters']),

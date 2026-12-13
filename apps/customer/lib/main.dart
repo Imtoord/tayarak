@@ -787,50 +787,51 @@ class _CustomerHomeState extends State<CustomerHome> {
   }
 
   /// A wider service row: icon and label side by side, for the destinations outside the sheet's eight.
-  Widget serviceWide(String label, String asset, VoidCallback onTap) => Material(
-    color: Colors.white,
-    shape: RoundedRectangleBorder(
-      borderRadius: BorderRadius.circular(16),
-      side: const BorderSide(color: tayarakLine),
-    ),
-    clipBehavior: Clip.antiAlias,
-    child: InkWell(
-      onTap: onTap,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-        child: Row(
-          children: [
-            Container(
-              width: 40,
-              height: 40,
-              decoration: BoxDecoration(
-                color: tayarakRedSoft,
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: Image.asset(
-                asset,
-                width: 26,
-                height: 26,
-                filterQuality: FilterQuality.high,
-                excludeFromSemantics: true,
-              ),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Text(
-                label,
-                style: const TextStyle(
-                  fontSize: 13.5,
-                  fontWeight: FontWeight.w700,
-                  color: tayarakInk,
-                ),
-              ),
-            ),
-          ],
+  Widget serviceWide(String label, String asset, VoidCallback onTap) =>
+      Material(
+        color: Colors.white,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+          side: const BorderSide(color: tayarakLine),
         ),
-      ),
-    ),
-  );
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+            child: Row(
+              children: [
+                Container(
+                  width: 40,
+                  height: 40,
+                  decoration: BoxDecoration(
+                    color: tayarakRedSoft,
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Image.asset(
+                    asset,
+                    width: 26,
+                    height: 26,
+                    filterQuality: FilterQuality.high,
+                    excludeFromSemantics: true,
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    label,
+                    style: const TextStyle(
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w700,
+                      color: tayarakInk,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
 
   Widget serviceIcon(String label, String asset, VoidCallback onTap) => InkWell(
     onTap: onTap,
@@ -917,50 +918,50 @@ class _CustomerHomeState extends State<CustomerHome> {
   Widget searchField() => SizedBox(
     height: 48,
     child: TextField(
-    // Signed-in customers search shops and products. Others filter the sections.
-    readOnly: api.authenticated,
-    onTap: api.authenticated
-        ? () => Navigator.push<void>(
-            context,
-            MaterialPageRoute(
-              builder: (_) =>
-                  CustomerSearch(api: api, onRegionSelected: setRegion),
-            ),
-          )
-        : null,
-    onChanged: (value) => setState(() => query = value),
-    textInputAction: TextInputAction.search,
-    style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
-    decoration: InputDecoration(
-      hintText: api.authenticated
-          ? tr('ابحث عن محل أو منتج…')
-          : tr('ابحث عن قسم…'),
-      hintStyle: const TextStyle(
-        fontSize: 15,
-        fontWeight: FontWeight.w500,
-        color: tayarakMuted,
+      // Signed-in customers search shops and products. Others filter the sections.
+      readOnly: api.authenticated,
+      onTap: api.authenticated
+          ? () => Navigator.push<void>(
+              context,
+              MaterialPageRoute(
+                builder: (_) =>
+                    CustomerSearch(api: api, onRegionSelected: setRegion),
+              ),
+            )
+          : null,
+      onChanged: (value) => setState(() => query = value),
+      textInputAction: TextInputAction.search,
+      style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
+      decoration: InputDecoration(
+        hintText: api.authenticated
+            ? tr('ابحث عن محل أو منتج…')
+            : tr('ابحث عن قسم…'),
+        hintStyle: const TextStyle(
+          fontSize: 15,
+          fontWeight: FontWeight.w500,
+          color: tayarakMuted,
+        ),
+        prefixIcon: const Icon(
+          Icons.search_rounded,
+          size: 22,
+          color: tayarakMuted,
+        ),
+        filled: true,
+        fillColor: Colors.white,
+        contentPadding: const EdgeInsets.symmetric(vertical: 15),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(16),
+          borderSide: BorderSide.none,
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(16),
+          borderSide: const BorderSide(color: tayarakGold, width: 1.6),
+        ),
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(16),
+          borderSide: const BorderSide(color: tayarakLine),
+        ),
       ),
-      prefixIcon: const Icon(
-        Icons.search_rounded,
-        size: 22,
-        color: tayarakMuted,
-      ),
-      filled: true,
-      fillColor: Colors.white,
-      contentPadding: const EdgeInsets.symmetric(vertical: 15),
-      enabledBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(16),
-        borderSide: BorderSide.none,
-      ),
-      focusedBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(16),
-        borderSide: const BorderSide(color: tayarakGold, width: 1.6),
-      ),
-      border: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(16),
-        borderSide: const BorderSide(color: tayarakLine),
-      ),
-    ),
     ),
   );
 
@@ -1253,7 +1254,6 @@ class _HomeHeader extends StatelessWidget {
   /// The customer's own name when the API has it. The sheet greets by name beside the avatar.
   final String? name;
 
-
   /// A light surface and a typographic greeting. The page title carries the hierarchy; red is kept for
   /// actions and state, never as a background to a greeting.
   @override
@@ -1270,63 +1270,63 @@ class _HomeHeader extends StatelessWidget {
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Semantics(
-                  header: true,
-                  child: Text(
-                    tr('طيارك'),
-                    style: const TextStyle(
-                      fontSize: 30,
-                      fontWeight: FontWeight.w800,
-                      color: Colors.white,
-                      letterSpacing: -0.5,
-                      height: 34 / 30,
-                    ),
-                  ),
-                ),
-                // The wordmark carries the gold rule the sheets put under it.
-                // There is no official logo file in the repository yet, so this
-                // is the typographic mark docs/BRAND.md allows, not a new logo.
-                const Padding(
-                  padding: EdgeInsets.only(top: 5),
-                  child: SizedBox(
-                    width: 44,
-                    height: 3,
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        color: tayarakGold,
-                        borderRadius: BorderRadius.all(Radius.circular(2)),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Semantics(
+                      header: true,
+                      child: Text(
+                        tr('طيارك'),
+                        style: const TextStyle(
+                          fontSize: 30,
+                          fontWeight: FontWeight.w800,
+                          color: Colors.white,
+                          letterSpacing: -0.5,
+                          height: 34 / 30,
+                        ),
                       ),
                     ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          IconButton(
-            tooltip: tr('الإشعارات'),
-            onPressed: onNotifications,
-            icon: const Icon(Icons.notifications_none_rounded, size: 22),
-            color: Colors.white,
-          ),
-          TextButtonTheme(
-            data: TextButtonThemeData(
-              style: TextButton.styleFrom(
-                foregroundColor: Colors.white,
-                padding: const EdgeInsets.symmetric(horizontal: 8),
-                minimumSize: const Size(48, 48),
-                textStyle: const TextStyle(
-                  fontSize: 13.5,
-                  fontWeight: FontWeight.w700,
+                    // The wordmark carries the gold rule the sheets put under it.
+                    // There is no official logo file in the repository yet, so this
+                    // is the typographic mark docs/BRAND.md allows, not a new logo.
+                    const Padding(
+                      padding: EdgeInsets.only(top: 5),
+                      child: SizedBox(
+                        width: 44,
+                        height: 3,
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            color: tayarakGold,
+                            borderRadius: BorderRadius.all(Radius.circular(2)),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ),
-            ),
-              child: const LanguageSwitch(),
-            ),
-          ],
+              IconButton(
+                tooltip: tr('الإشعارات'),
+                onPressed: onNotifications,
+                icon: const Icon(Icons.notifications_none_rounded, size: 22),
+                color: Colors.white,
+              ),
+              TextButtonTheme(
+                data: TextButtonThemeData(
+                  style: TextButton.styleFrom(
+                    foregroundColor: Colors.white,
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                    minimumSize: const Size(48, 48),
+                    textStyle: const TextStyle(
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+                child: const LanguageSwitch(),
+              ),
+            ],
           ),
           const SizedBox(height: 10),
           Row(
