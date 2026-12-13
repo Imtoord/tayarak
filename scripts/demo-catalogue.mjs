@@ -59,8 +59,17 @@ const commons = async (term) => {
 // The region the app itself shows the demo customer: the lab names it "مختبر مالي مصطنع".
 const cart = await db.cart.findFirst({ where: { customer: { phone: lab.credentials.customer.phone } }, select: { regionId: true } });
 const labShop = await db.vendorBranch.findFirst({ where: { vendor: { name: 'محل مصطنع 1' } }, select: { regionId: true } });
-const regionId = process.env.REGION_ID || labShop?.regionId || cart?.regionId || (await db.vendorBranch.findFirstOrThrow({ select: { regionId: true } })).regionId;
-console.log('region', regionId, labShop ? '(where the lab\'s own shops are)' : '(fallback)');
+// A branch is only listed while its region is active (apps/api/src/commerce/access.ts:38), so seed into an
+// active one and move the demo customer's basket there, otherwise the shops exist and nobody can see them.
+const active = await db.region.findFirst({ where: { isActive: true }, select: { id: true, name: true } });
+const regionId = process.env.REGION_ID || active?.id || labShop?.regionId || cart?.regionId || (await db.vendorBranch.findFirstOrThrow({ select: { regionId: true } })).regionId;
+const customer = await db.user.findFirst({ where: { phone: lab.credentials.customer.phone }, select: { id: true } });
+if (customer) {
+  const existingCart = await db.cart.findFirst({ where: { customerId: customer.id }, select: { id: true } });
+  if (existingCart) await db.cart.update({ where: { id: existingCart.id }, data: { regionId } });
+  else await db.cart.create({ data: { customerId: customer.id, regionId } });
+}
+console.log('region', regionId, active?.name ?? '(given)');
 const merchant = await db.user.findFirstOrThrow({ where: { role: 'MERCHANT' }, select: { id: true } });
 const sources = [];
 for (const shop of SHOPS) {
