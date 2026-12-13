@@ -1028,3 +1028,19 @@ a.catalog-icon { display: inline-flex; align-items: center; justify-content: cen
 /* A stretched panel gives its buttons their own height, not the leftover height of the panel. */
 .page-fill .panel > .button-row { margin-block-start: auto; align-self: stretch; }
 .page-fill .panel > .button-row > button { flex: 0 0 auto; }
+
+/* The poster's الطلبات: his five chips over a table, an avatar beside the code, and the state in his colours -
+   amber while the order is still moving, green once it landed, red when it went wrong. */
+.order-tabs { margin-block-end: 12px; }
+.orders-table .avatar { display: grid; place-items: center; inline-size: 36px; block-size: 36px; color: var(--brand-strong); background: var(--red-soft); border-radius: 50%; }
+.orders-table .avatar .icon { inline-size: 18px; block-size: 18px; }
+.orders-table .orders-gap { color: var(--muted); }
+.orders-table .orders-money { font-weight: 700; }
+.orders-table .status-chip[data-tone=warning] { color: var(--warning-ink); background: var(--warning-soft); }
+.orders-table .status-chip[data-tone=success] { color: var(--success-ink); background: var(--success-soft); }
+.orders-table .status-chip[data-tone=danger] { color: var(--red-strong); background: var(--red-soft); }
+.orders-table .catalog-actions button { min-inline-size: 44px; font-size: 18px; line-height: 1; }
+.orders-head-actions { display: flex; align-items: center; gap: 8px; }
+.orders-head-actions .catalog-search { inline-size: 220px; }
+.orders-head-actions .catalog-search input { padding-block: 8px; }
+.orders-table .catalog-actions button { border: 0; background: transparent; }
