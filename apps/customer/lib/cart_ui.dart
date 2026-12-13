@@ -110,6 +110,7 @@ class QtyStepper extends StatelessWidget {
     this.addTooltip,
     this.expand = false,
     this.square = false,
+    this.pale = false,
   });
   final int qty;
   final String name;
@@ -121,6 +122,9 @@ class QtyStepper extends StatelessWidget {
 
   /// Draws the add button as the board's rounded square instead of a circle.
   final bool square;
+
+  /// The board's cart stepper: a pale pill with ink glyphs, not the filled red one.
+  final bool pale;
 
   /// The add tooltip; also used for "+" once the product is in the cart.
   final String? addTooltip;
@@ -181,7 +185,7 @@ class QtyStepper extends StatelessWidget {
         constraints: const BoxConstraints(minHeight: size),
         width: expand ? double.infinity : null,
         decoration: BoxDecoration(
-          color: enabled ? tayarakRed : tayarakMuted,
+          color: pale ? tayarakCanvas : (enabled ? tayarakRed : tayarakMuted),
           borderRadius: BorderRadius.circular(14),
         ),
         child: Row(
@@ -211,8 +215,8 @@ class QtyStepper extends StatelessWidget {
                   '$qty',
                   textAlign: TextAlign.center,
                   semanticsLabel: tr('الكمية {qty}', {'qty': qty}),
-                  style: const TextStyle(
-                    color: Colors.white,
+                  style: TextStyle(
+                    color: pale ? tayarakInk : Colors.white,
                     fontSize: 17,
                     fontWeight: FontWeight.w900,
                   ),
@@ -242,8 +246,8 @@ class QtyStepper extends StatelessWidget {
     height: size,
     child: IconButton(
       tooltip: tooltip,
-      color: Colors.white,
-      disabledColor: Colors.white70,
+      color: pale ? tayarakInk : Colors.white,
+      disabledColor: pale ? tayarakMuted : Colors.white70,
       onPressed: enabled ? tap : null,
       icon: Icon(icon, size: 20),
     ),

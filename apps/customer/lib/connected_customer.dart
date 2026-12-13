@@ -1730,6 +1730,34 @@ class _CustomerCartState extends State<CustomerCart> with ApiWork {
       );
   }
 
+  /// Empties a whole shop, or the basket, with one message and one undo.
+  void removeGroup(List<CartLine> lines) {
+    if (lines.isEmpty) return;
+    final before = {for (final line in lines) line.key: store.qtyOf(line.key)};
+    for (final line in lines) {
+      store.setQty(line.key, 0);
+    }
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(
+            lines.length == 1
+                ? tr('شلنا {name} من السلة', {'name': lines.first.name})
+                : tr('شلنا {count} منتجات من السلة', {'count': lines.length}),
+          ),
+          action: SnackBarAction(
+            label: tr('تراجع'),
+            onPressed: () {
+              for (final entry in before.entries) {
+                store.setQty(entry.key, entry.value);
+              }
+            },
+          ),
+        ),
+      );
+  }
+
   bool get blocked =>
       cart == null ||
       store.settling ||
@@ -1762,7 +1790,11 @@ class _CustomerCartState extends State<CustomerCart> with ApiWork {
             );
         return Scaffold(
           appBar: AppBar(
-            title: Text(tr('سلتك')),
+            title: Text(
+              merchants == 1
+                  ? tr('السلة ({count} محل)', {'count': merchants})
+                  : tr('السلة ({count} محلات)', {'count': merchants}),
+            ),
             actions: [
               // The pharmacy code lived only inside the empty state, so a basket with anything in it
               // never offered it. It stays in the header now, empty or full.
@@ -1785,6 +1817,19 @@ class _CustomerCartState extends State<CustomerCart> with ApiWork {
                 onPressed: busy ? null : load,
                 icon: const Icon(Icons.refresh),
               ),
+              // A pharmacy's lines are written by the pharmacy, so they cannot be emptied here;
+              // the bin says so rather than emptying half the basket.
+              IconButton(
+                tooltip: pharmacy.isEmpty
+                    ? tr('فضّي السلة')
+                    : tr('أصناف الصيدلية بيحددها الصيدلي'),
+                onPressed: busy || groups.isEmpty || pharmacy.isNotEmpty
+                    ? null
+                    : () => removeGroup([
+                        for (final group in groups.values) ...group,
+                      ]),
+                icon: const Icon(Icons.delete_outline),
+              ),
             ],
           ),
           bottomNavigationBar: widget.api.authenticated && filled
@@ -1793,6 +1838,8 @@ class _CustomerCartState extends State<CustomerCart> with ApiWork {
           body: !widget.api.authenticated
               ? sessionLost(context)
               : PageBody(
+                  // The summary sits over the list; without this the last shop hides behind it.
+                  bottomInset: 260 + MediaQuery.paddingOf(context).bottom,
                   children: [
                     stateNotice(),
                     if (error != null)
@@ -1827,7 +1874,11 @@ class _CustomerCartState extends State<CustomerCart> with ApiWork {
                           fontWeight: FontWeight.w600,
                         ),
                       ),
-                    for (final group in groups.entries) shopCard(group.value),
+                    for (var i = 0; i < groups.length; i++) ...[
+                      shopCard(groups.values.elementAt(i)),
+                      if (i < groups.length - 1)
+                        const Divider(height: 1, color: tayarakLine),
+                    ],
                     for (final invoice in pharmacy) pharmacyCard(invoice),
                     // The header carries the pharmacy code now, so the empty state does not repeat it.
                     if (filled && !live) ...[
@@ -1935,20 +1986,13 @@ class _CustomerCartState extends State<CustomerCart> with ApiWork {
     ),
   );
 
-  Widget shopCard(List<CartLine> lines) => Container(
-    margin: const EdgeInsets.only(top: 12),
-    decoration: BoxDecoration(
-      color: Colors.white,
-      borderRadius: BorderRadius.circular(20),
-      border: Border.all(color: tayarakLine),
-    ),
-    clipBehavior: Clip.antiAlias,
+  Widget shopCard(List<CartLine> lines) => Padding(
+    padding: const EdgeInsets.only(top: 12),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Container(
-          color: const Color(0xFFFFFFFF),
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 6),
           child: Row(
             children: [
               const Icon(Icons.storefront_outlined, color: tayarakRed),
@@ -1966,27 +2010,17 @@ class _CustomerCartState extends State<CustomerCart> with ApiWork {
               ),
               if (!lines.first.branchOpenNow)
                 StatusChip(tr('مقفول دلوقتي'), tone: Tone.warning),
+              IconButton(
+                tooltip: tr('شيل محل {name} من السلة', {
+                  'name': lines.first.vendorName,
+                }),
+                onPressed: busy ? null : () => removeGroup(lines),
+                icon: const Icon(Icons.delete_outline, color: tayarakRed),
+              ),
             ],
           ),
         ),
-        for (final line in lines) ...[
-          cartLine(line),
-          if (line != lines.last) const Divider(height: 1, indent: 14),
-        ],
-        Container(
-          padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
-          decoration: const BoxDecoration(
-            border: Border(top: BorderSide(color: tayarakLine)),
-          ),
-          child: amountRow(
-            tr('منتجات المحل'),
-            lines.fold<int>(
-              0,
-              (sum, line) =>
-                  sum + store.qtyOf(line.key) * line.observedPiasters,
-            ),
-          ),
-        ),
+        for (final line in lines) cartLine(line),
       ],
     ),
   );
@@ -2070,6 +2104,7 @@ class _CustomerCartState extends State<CustomerCart> with ApiWork {
                 QtyStepper(
                   qty: qty,
                   name: line.name,
+                  pale: true,
                   enabled: !busy && !line.priceChanged,
                   onSet: (value) =>
                       value == 0 ? remove(line) : store.setQty(line.key, value),
@@ -2125,7 +2160,7 @@ class _CustomerCartState extends State<CustomerCart> with ApiWork {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              amountRow(tr('إجمالي المنتجات'), store.total, strong: true),
+              amountRow(tr('الإجمالي'), store.total, strong: true),
               Text(
                 tr(
                   'التوصيل بيتحسب حسب العنوان ووسيلة التوصيل، وهتشوفه قبل أي تأكيد.',

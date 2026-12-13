@@ -33,6 +33,13 @@ const customerEnglish = <String, String>{
   'الحالة محتاجة تحديث': "Status needs a refresh",
   // Account and shops.
   'السلة': "Basket",
+  'السلة ({count} محلات)': "Basket ({count} shops)",
+  'السلة ({count} محل)': "Basket ({count} shop)",
+  'فضّي السلة': "Empty the basket",
+  'شيل محل {name} من السلة': "Take {name} out of the basket",
+  'أصناف الصيدلية بيحددها الصيدلي': "The pharmacy sets its own items",
+  'الإجمالي': "Total",
+  'شلنا {count} منتجات من السلة': "Took {count} items out of the basket",
   'حصلت مشكلة. حدّث البيانات وجرب تاني.':
       "Something went wrong. Refresh and try again.",
   'جاري التحديث': "Refreshing",
