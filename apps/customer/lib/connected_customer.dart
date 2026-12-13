@@ -1585,6 +1585,16 @@ class _CustomerCartState extends State<CustomerCart> with ApiWork {
         final pharmacy = cart?.pharmacy ?? const <PharmacyGroup>[];
         final filled =
             (groups.isNotEmpty || pharmacy.isNotEmpty) && cart != null;
+        // A pharmacy in the basket is a merchant like a shop, and its items are items: the line above the cards
+        // counts what is really in the basket, not only the catalogue.
+        final merchants = groups.length + pharmacy.length;
+        final units =
+            store.count +
+            pharmacy.fold<int>(
+              0,
+              (sum, invoice) =>
+                  sum + invoice.lines.fold<int>(0, (n, line) => n + line.qty),
+            );
         return Scaffold(
           appBar: AppBar(
             title: Text(tr('سلتك')),
@@ -1625,13 +1635,11 @@ class _CustomerCartState extends State<CustomerCart> with ApiWork {
                       ),
                     if (filled)
                       Text(
-                        groups.length == 1
-                            ? tr('{count} منتجات من محل واحد', {
-                                'count': store.count,
-                              })
+                        merchants == 1
+                            ? tr('{count} منتجات من محل واحد', {'count': units})
                             : tr(
                                 '{count} منتجات من {shops} محلات، في طلب واحد ومندوب واحد',
-                                {'count': store.count, 'shops': groups.length},
+                                {'count': units, 'shops': merchants},
                               ),
                         style: const TextStyle(
                           color: tayarakMuted,
@@ -1687,7 +1695,7 @@ class _CustomerCartState extends State<CustomerCart> with ApiWork {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Container(
-          color: const Color(0xFFEFF7F2),
+          color: const Color(0xFFF7F2F4),
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
           child: Row(
             children: [
@@ -1716,12 +1724,26 @@ class _CustomerCartState extends State<CustomerCart> with ApiWork {
             subtitle: line.substituteFor == null
                 ? null
                 : Text(tr('بديل عن {name}', {'name': line.substituteFor!})),
-            trailing: Text(
-              tr('{qty} × {price} جنيه', {
-                'qty': line.qty,
-                'price': (line.unitPiasters / 100).toStringAsFixed(2),
-              }),
-              style: const TextStyle(fontWeight: FontWeight.w700),
+            trailing: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (line.qty > 1) ...[
+                  Text(
+                    tr('×{qty}', {'qty': line.qty}),
+                    style: const TextStyle(
+                      color: tayarakMuted,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                ],
+                Text(
+                  tr('{price} جنيه', {
+                    'price': (line.unitPiasters / 100).toStringAsFixed(2),
+                  }),
+                  style: const TextStyle(fontWeight: FontWeight.w700),
+                ),
+              ],
             ),
           ),
         Padding(

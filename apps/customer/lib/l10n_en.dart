@@ -675,4 +675,6 @@ const customerEnglish = <String, String>{
   'بديل عن {name}': 'Instead of {name}',
   '{qty} × {price} جنيه': '{qty} × {price} pounds',
   'إجمالي الصيدلية {total} جنيه': "Pharmacy total {total} pounds",
+  '×{qty}': '×{qty}',
+  '{price} جنيه': '{price} pounds',
 };
