@@ -966,7 +966,7 @@ class _CustomerHomeState extends State<CustomerHome> {
       child: Material(
         color: Colors.white,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(22),
+          borderRadius: BorderRadius.circular(16),
           side: const BorderSide(color: tayarakLine),
         ),
         clipBehavior: Clip.antiAlias,
@@ -984,7 +984,7 @@ class _CustomerHomeState extends State<CustomerHome> {
                     color: tayarakRedSoft,
                     borderRadius: BorderRadius.circular(14),
                   ),
-                  child: Icon(icon, size: 20, color: brandRed),
+                  child: Icon(icon, size: 24, color: brandRed),
                 ),
                 const SizedBox(height: 10),
                 Text(
@@ -1145,8 +1145,11 @@ class _HomeHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final top = MediaQuery.paddingOf(context).top;
-    return Padding(
-      padding: EdgeInsets.fromLTRB(16, top + 12, 12, 0),
+    // The specification puts the home header on the primary surface, with the wordmark in white and the
+    // gold rule under it. The header owns the status bar inset so the red reaches the top edge.
+    return Container(
+      color: brandRed,
+      padding: EdgeInsets.fromLTRB(16, top + 12, 12, 14),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -1159,7 +1162,7 @@ class _HomeHeader extends StatelessWidget {
                   style: const TextStyle(
                     fontSize: 14,
                     fontWeight: FontWeight.w500,
-                    color: tayarakMuted,
+                    color: Colors.white70,
                     height: 20 / 14,
                   ),
                 ),
@@ -1171,7 +1174,7 @@ class _HomeHeader extends StatelessWidget {
                     style: const TextStyle(
                       fontSize: 30,
                       fontWeight: FontWeight.w800,
-                      color: tayarakRed,
+                      color: Colors.white,
                       letterSpacing: -0.5,
                       height: 34 / 30,
                     ),
@@ -1200,12 +1203,12 @@ class _HomeHeader extends StatelessWidget {
             tooltip: tr('الإشعارات'),
             onPressed: onNotifications,
             icon: const Icon(Icons.notifications_none_rounded, size: 22),
-            color: tayarakInk,
+            color: Colors.white,
           ),
           TextButtonTheme(
             data: TextButtonThemeData(
               style: TextButton.styleFrom(
-                foregroundColor: tayarakMuted,
+                foregroundColor: Colors.white,
                 padding: const EdgeInsets.symmetric(horizontal: 8),
                 minimumSize: const Size(48, 48),
                 textStyle: const TextStyle(
