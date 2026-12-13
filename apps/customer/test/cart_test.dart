@@ -6,6 +6,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:tayarak_customer/cart_store.dart';
 import 'package:tayarak_customer/cart_ui.dart';
 import 'package:tayarak_customer/connected_customer.dart';
+import 'package:tayarak_customer/floating_cart.dart';
+import 'package:tayarak_customer/main.dart';
 
 import 'connected_test.dart' show logged, response, app;
 
@@ -120,7 +122,7 @@ void main() {
     },
   );
 
-  testWidgets('the cart icon shows a red counter that follows the cart', (
+  testWidgets('the cart bar shows a counter that follows the cart', (
     tester,
   ) async {
     final service = FakeCart()..qty['p1'] = 2;
@@ -129,13 +131,13 @@ void main() {
     await tester.pumpWidget(
       app(
         Scaffold(
-          appBar: AppBar(
-            actions: [CartIconButton(api: api, onOpen: () {})],
-          ),
+          appBar: AppBar(title: const Text('محل')),
           bottomNavigationBar: CartBar(api: api, onOpen: () {}),
         ),
       ),
     );
+    // In the app the floating cart reads it first.
+    await CartStore.of(api).load();
     await tester.pumpAndSettle();
     expect(find.text('2'), findsWidgets);
     expect(find.text('عرض السلة'), findsOneWidget);
@@ -168,4 +170,62 @@ void main() {
     expect(service.qty, {'p1': 1});
     expect(find.text('رز'), findsOneWidget);
   });
+
+  testWidgets(
+    'the cart opens from every tab, and an empty one leads to shops',
+    (tester) async {
+      tester.view.physicalSize = const Size(411, 914);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final api = await logged((request) async {
+        final path = request.url.path;
+        if (path.endsWith('/cart')) {
+          return response({
+            'id': 'c1',
+            'regionId': null,
+            'version': 0,
+            'items': <Object>[],
+          });
+        }
+        if (path.endsWith('/orders')) {
+          return response({
+            'items': <Object>[],
+            'pageInfo': {'nextCursor': null},
+          });
+        }
+        return response(<Object>[]);
+      });
+      await tester.pumpWidget(TayarakCustomer(client: api));
+      await tester.pumpAndSettle();
+      final button = find.byType(GestureDetector).hitTestable();
+      final cart = find.descendant(
+        of: find.byType(FloatingCartButton),
+        matching: button,
+      );
+      for (final tab in ['الرئيسية', 'الأقسام', 'الدعم', 'طلباتي', 'حسابي']) {
+        await tester.tap(find.text(tab).last);
+        await tester.pumpAndSettle();
+        expect(cart, findsOneWidget, reason: tab);
+      }
+
+      // Dragged near the middle it rests at the nearer side, and stays there on the next page.
+      await tester.dragFrom(tester.getCenter(cart), const Offset(260, -300));
+      await tester.pumpAndSettle();
+      final moved = tester.getRect(cart);
+      expect(moved.right, closeTo(411 - 10, 1));
+      await tester.tap(find.text('الدعم').last);
+      await tester.pumpAndSettle();
+      expect(tester.getRect(cart), moved);
+
+      await tester.tap(cart);
+      await tester.pumpAndSettle();
+      expect(find.text('السلة لسه فاضية'), findsOneWidget);
+      expect(find.byType(FloatingCartButton), findsNothing);
+      await tester.tap(find.text('تصفح المحلات'));
+      await tester.pumpAndSettle();
+      expect(find.byType(CustomerMarket), findsOneWidget);
+      expect(cart, findsOneWidget);
+    },
+  );
 }

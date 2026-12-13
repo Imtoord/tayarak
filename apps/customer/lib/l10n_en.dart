@@ -138,7 +138,11 @@ const customerEnglish = <String, String>{
   ' • تجريبي': " • test",
   'طلب الإلغاء: {status} • مش تأكيد استرداد':
       "Cancellation request: {status} • not a refund confirmation",
-  'تفاصيل الطلب وكل المحلات': "Order details and all shops",
+  'كل المحلات في منطقتك': "All shops in your area",
+  'خدمات طيارك': "Tayarak services",
+  'طرد': "Parcel",
+  'كل احتياجاتك في مكان واحد': "Everything you need in one place",
+  'وتوصيل سريع': "With fast delivery",
   'اطلب تاني': "Order again",
   'طلبات أقدم': "Older orders",
   'الجلسة أو صفحة الطلب اتغيّرت.': "The session or the order page changed.",
@@ -352,7 +356,6 @@ const customerEnglish = <String, String>{
   'كمّل الطلب • {amount}': "Continue • {amount}",
   '{price} × {qty}': "{price} × {qty}",
   'مقفول دلوقتي': "Closed now",
-  'السلة • {count}': "Cart • {count}",
   'رسايلك مع المندوب والمحلات': "Your messages with the Rider and shops",
   'عيش': "Bread",
   'لبن': "Milk",
@@ -479,7 +482,6 @@ const customerEnglish = <String, String>{
   'سجّل دخولك علشان تطلب أي حاجة من أي محل في منطقتك.':
       "Sign in to order anything from any shop in your area.",
   'سجّل دخولك علشان تبعت طرد.': "Sign in to send a parcel.",
-  'طرد • {status}': "Parcel • {status}",
   '{day} • رقم {code}': "{day} • No. {code}",
   // Personal ride (customer_ride.dart).
   '{n} متر': "{n} m",

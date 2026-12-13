@@ -60,4 +60,58 @@ void main() {
     );
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('services and sections show on the first screen, in even rows', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(411, 914);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(const TayarakCustomer());
+    await tester.pumpAndSettle();
+    final bar = tester.getTopLeft(find.text('حسابي')).dy - 30;
+    for (final name in [
+      'اطلب أي حاجة',
+      'مشوار شخصي',
+      'محلات متنوعة',
+      'المزيد',
+    ]) {
+      expect(
+        tester.getBottomLeft(find.text(name)).dy,
+        lessThan(bar),
+        reason: '$name needs no scrolling',
+      );
+    }
+    double height(String name) => tester
+        .getSize(
+          find.ancestor(of: find.text(name), matching: find.byType(InkWell)),
+        )
+        .height;
+    expect(height('محلات متنوعة'), height('مطاعم'));
+    expect(height('طلبات المطاعم'), height('توصيل طرد'));
+
+    // The end of the page comes out from behind the bar.
+    await tester.drag(find.byType(ListView).first, const Offset(0, -900));
+    await tester.pumpAndSettle();
+    expect(
+      tester
+          .getBottomLeft(
+            find.text('السعر ووقت الوصول بيظهروا قبل تأكيد الطلب.'),
+          )
+          .dy,
+      lessThan(bar),
+    );
+  });
+  testWidgets('the parcels section opens the parcel service', (tester) async {
+    tester.view.physicalSize = const Size(411, 914);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(const TayarakCustomer());
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('توصيل طرود'));
+    await tester.pumpAndSettle();
+    expect(find.text('سجّل دخولك علشان تبعت طرد.'), findsOneWidget);
+  });
 }

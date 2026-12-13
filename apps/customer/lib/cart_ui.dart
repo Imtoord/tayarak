@@ -15,86 +15,6 @@ Duration motion(BuildContext context, int ms) =>
     ? Duration.zero
     : Duration(milliseconds: ms);
 
-/// The cart icon with a red counter. It bounces when a unit is added anywhere in the app.
-class CartIconButton extends StatefulWidget {
-  const CartIconButton({
-    super.key,
-    required this.api,
-    required this.onOpen,
-    this.target,
-    this.light = false,
-  });
-  final TayarakApi api;
-  final VoidCallback onOpen;
-
-  /// Where flying products land.
-  final GlobalKey? target;
-
-  /// White icon, for a red header.
-  final bool light;
-  @override
-  State<CartIconButton> createState() => _CartIconButtonState();
-}
-
-class _CartIconButtonState extends State<CartIconButton> {
-  late final store = CartStore.of(widget.api);
-  @override
-  void initState() {
-    super.initState();
-    // After the first frame: loading notifies listeners, which must not happen during a build.
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted &&
-          store.cart == null &&
-          !store.loading &&
-          widget.api.authenticated) {
-        unawaited(store.load());
-      }
-    });
-  }
-
-  @override
-  Widget build(BuildContext context) => ListenableBuilder(
-    listenable: store,
-    builder: (context, _) {
-      final count = store.count;
-      return Semantics(
-        button: true,
-        label: count == 0
-            ? tr('السلة')
-            : tr('السلة، فيها {count}', {'count': count}),
-        excludeSemantics: true,
-        child: IconButton(
-          key: widget.target,
-          tooltip: tr('السلة'),
-          onPressed: widget.onOpen,
-          icon: TweenAnimationBuilder<double>(
-            key: ValueKey(store.bumps),
-            tween: Tween(begin: store.bumps == 0 ? 1 : 1.35, end: 1),
-            duration: motion(context, 420),
-            curve: Curves.elasticOut,
-            builder: (context, scale, child) =>
-                Transform.scale(scale: scale, child: child),
-            child: Badge(
-              isLabelVisible: count > 0,
-              backgroundColor: tayarakRed,
-              textColor: Colors.white,
-              offset: const Offset(-6, -6),
-              label: Text(
-                count > 99 ? '99+' : '$count',
-                style: const TextStyle(fontWeight: FontWeight.w900),
-              ),
-              child: Icon(
-                count > 0 ? Icons.shopping_bag : Icons.shopping_bag_outlined,
-                color: widget.light ? Colors.white : null,
-              ),
-            ),
-          ),
-        ),
-      );
-    },
-  );
-}
-
 /// "+" while the product is not in the cart; a red "− n +" pill once it is. Every target is at least 48 px.
 class QtyStepper extends StatelessWidget {
   const QtyStepper({
@@ -383,18 +303,18 @@ class _CartMessagesState extends State<CartMessages> {
   Widget build(BuildContext context) => widget.child;
 }
 
-/// The product's picture flies along a short arc into the cart icon.
+/// The product's picture flies along a short arc into the cart; without one on screen ([to] is null) nothing moves.
 void flyToCart(
   BuildContext context, {
   required GlobalKey from,
-  required GlobalKey to,
+  required GlobalKey? to,
   required Widget picture,
 }) {
   HapticFeedback.lightImpact();
   if (MediaQuery.maybeDisableAnimationsOf(context) == true) return;
   final overlay = Overlay.maybeOf(context, rootOverlay: true);
   final start = from.currentContext?.findRenderObject() as RenderBox?;
-  final end = to.currentContext?.findRenderObject() as RenderBox?;
+  final end = to?.currentContext?.findRenderObject() as RenderBox?;
   if (overlay == null ||
       start == null ||
       end == null ||

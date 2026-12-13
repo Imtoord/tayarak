@@ -6,6 +6,7 @@ import 'package:tayarak_api/tayarak_api.dart';
 
 import 'customer_addresses.dart';
 import 'customer_checkout_review.dart';
+import 'floating_cart.dart';
 
 class CustomerQuotePreview extends StatefulWidget {
   const CustomerQuotePreview({super.key, required this.api});
@@ -218,6 +219,7 @@ class _CustomerQuotePreviewState extends State<CustomerQuotePreview> {
     });
     final created = await Navigator.of(context).push<SandboxCheckoutReceipt>(
       MaterialPageRoute(
+        settings: withoutFloatingCart,
         builder: (_) => CustomerCheckoutReview(api: api, quote: quoted),
       ),
     );
