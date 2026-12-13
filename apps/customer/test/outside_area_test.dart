@@ -80,7 +80,7 @@ void main() {
         details: 'y',
         latitude: 27,
         longitude: 31,
-        key: 'abcdefgh12345',
+        key: mutationKey(),
       ),
       throwsA(
         isA<ApiException>().having(
@@ -109,7 +109,7 @@ void main() {
             : response({'items': []}),
       );
       await expectLater(
-        api.liveCheckout(cartVersion: 1, quoteId: 'q', key: 'abcdefgh12345'),
+        api.liveCheckout(cartVersion: 1, quoteId: 'q', key: mutationKey()),
         throwsA(
           isA<ApiException>()
               .having((e) => e.status, 'status', 409)

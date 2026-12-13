@@ -44,8 +44,9 @@ jobs:
           flutter-version: '3.50.0'
           channel: stable
           cache: true
-      - name: Use the runner's JDK 17
-        run: echo "JAVA_HOME=$JAVA_HOME_17_X64" >> "$GITHUB_ENV"
+      # Android lint calls List.removeLast(), which JDK 17 does not have: lintVitalAnalyzeRelease crashed on it here.
+      - name: Use the runner's JDK 21
+        run: echo "JAVA_HOME=$JAVA_HOME_21_X64" >> "$GITHUB_ENV"
       - run: flutter pub get --enforce-lockfile
       - name: Build the release bundle (a placeholder HTTPS address; the build refuses a local one)
         run: flutter build appbundle --release --dart-define=API_BASE_URL=https://api.example.invalid/api/
