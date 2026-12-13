@@ -92,7 +92,7 @@ void main() {
     expect(find.text('Home'), findsOneWidget);
     expect(arabicOnScreen(tester), isEmpty);
     await tester.scrollUntilVisible(
-      find.text('Your orders, with care'),
+      find.text('Restaurants'),
       300,
       scrollable: find.byType(Scrollable).first,
     );

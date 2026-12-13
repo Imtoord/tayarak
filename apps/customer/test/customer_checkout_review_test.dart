@@ -412,7 +412,7 @@ void main() {
       await t.ensureVisible(dropdown);
       await t.tap(dropdown);
       await t.pumpAndSettle();
-      await t.tap(find.text('العميل يدفع للمحل مباشرة').last);
+      await t.tap(find.text('أنت تدفع للمحل').last);
       await t.pumpAndSettle();
       expect(find.text('دفع مباشر للمحل').hitTestable(), findsOneWidget);
       expect(

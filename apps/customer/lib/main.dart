@@ -172,27 +172,33 @@ class _ArtPainter extends CustomPainter {
 /// A category: the Arabic key it is stored under, the vendor type behind it, and the glyph it falls back to.
 /// A category is drawn with a photograph only when that photograph shows what the label says; otherwise the
 /// glyph carries it. Nothing is ever mapped to a label by position.
-List<(String, IconData, String?)> get categories => [
+List<(String, IconData, String?, String?)> get categories => [
   // The first row is what people order every day, and it carries photography.
-  ('مطاعم', Icons.restaurant_outlined, 'RESTAURANT'),
-  ('سوبر ماركت', Icons.shopping_basket_outlined, 'GROCERY'),
-  ('خضار وفاكهة', Icons.eco_outlined, 'GROCERY'),
-  ('مخابز', Icons.bakery_dining_outlined, 'BAKERY'),
+  (
+    tr('مطاعم'),
+    Icons.restaurant_outlined,
+    'RESTAURANT',
+    'assets/demo/restaurant.jpg',
+  ),
+  (
+    tr('سوبر ماركت'),
+    Icons.shopping_basket_outlined,
+    'GROCERY',
+    'assets/demo/supermarket.jpg',
+  ),
+  (tr('خضار وفاكهة'), Icons.eco_outlined, 'GROCERY', 'assets/demo/produce.jpg'),
+  (
+    tr('مخابز'),
+    Icons.bakery_dining_outlined,
+    'BAKERY',
+    'assets/demo/bakery.jpg',
+  ),
   // The second row is everything else, and it carries glyphs.
-  ('توصيل طرود', Icons.inventory_2_outlined, null),
-  ('صيدليات', Icons.local_pharmacy_outlined, null),
-  ('محلات متنوعة', Icons.storefront_outlined, 'OTHER'),
-  ('المزيد', Icons.grid_view_rounded, 'ALL'),
+  (tr('توصيل طرود'), Icons.inventory_2_outlined, null, null),
+  (tr('صيدليات'), Icons.local_pharmacy_outlined, null, null),
+  (tr('محلات متنوعة'), Icons.storefront_outlined, 'OTHER', null),
+  (tr('المزيد'), Icons.grid_view_rounded, 'ALL', null),
 ];
-
-/// The photograph for a category, chosen for that category and checked against its label. A category with no
-/// honest photograph is absent here and falls back to its glyph.
-const categoryPhotos = <String, String>{
-  'مخابز': 'assets/demo/bakery.jpg',
-  'خضار وفاكهة': 'assets/demo/produce.jpg',
-  'سوبر ماركت': 'assets/demo/supermarket.jpg',
-  'مطاعم': 'assets/demo/restaurant.jpg',
-};
 
 class CustomerHome extends StatefulWidget {
   const CustomerHome({super.key, this.client});
@@ -549,7 +555,7 @@ class _CustomerHomeState extends State<CustomerHome> {
 
   Widget home() {
     final visible = categories
-        .where((c) => tr(c.$1).contains(query.trim()))
+        .where((c) => c.$1.contains(query.trim()))
         .toList();
     return ListView(
       padding: EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom),
@@ -808,7 +814,7 @@ class _CustomerHomeState extends State<CustomerHome> {
   );
 
   /// A photograph where one honestly shows the category, a glyph where none does.
-  Widget categoryGrid(List<(String, IconData, String?)> visible) =>
+  Widget categoryGrid(List<(String, IconData, String?, String?)> visible) =>
       LayoutBuilder(
         builder: (context, box) {
           final scale = MediaQuery.textScalerOf(context).scale(1);
@@ -827,21 +833,21 @@ class _CustomerHomeState extends State<CustomerHome> {
                   width: width,
                   height: width * 0.94,
                   child: Material(
-                    color: const Color(0xFFF1EFF4),
+                    color: c.$4 == null ? const Color(0xFFF1EFF4) : tayarakInk,
                     borderRadius: BorderRadius.circular(14),
                     clipBehavior: Clip.antiAlias,
                     child: InkWell(
-                      onTap: () => openShops(tr(c.$1), c.$3),
-                      child: categoryPhotos[c.$1] == null
-                          ? _GlyphTile(icon: c.$2, label: tr(c.$1))
+                      onTap: () => openShops(c.$1, c.$3),
+                      child: c.$4 == null
+                          ? _GlyphTile(icon: c.$2, label: c.$1)
                           : Stack(
                               fit: StackFit.expand,
                               children: [
                                 Image.asset(
-                                  categoryPhotos[c.$1]!,
+                                  c.$4!,
                                   fit: BoxFit.cover,
                                   errorBuilder: (context, _, _) =>
-                                      _GlyphTile(icon: c.$2, label: tr(c.$1)),
+                                      _GlyphTile(icon: c.$2, label: c.$1),
                                 ),
                                 const DecoratedBox(
                                   decoration: BoxDecoration(
@@ -866,7 +872,7 @@ class _CustomerHomeState extends State<CustomerHome> {
                                       8,
                                     ),
                                     child: Text(
-                                      tr(c.$1),
+                                      c.$1,
                                       textAlign: TextAlign.center,
                                       style: const TextStyle(
                                         color: Colors.white,
@@ -1210,7 +1216,7 @@ class _HomeBar extends StatelessWidget {
                     : null,
                 child: Icon(
                   isSelected ? item.$3 : item.$2,
-                  color: isSelected ? Colors.white : const Color(0xFF8A8595),
+                  color: isSelected ? Colors.white : const Color(0xFF5C5867),
                   size: isSelected ? 18 : 23,
                 ),
               ),
@@ -1224,7 +1230,7 @@ class _HomeBar extends StatelessWidget {
               child: Text(
                 item.$1,
                 style: TextStyle(
-                  color: isSelected ? brandRed : const Color(0xFF8A8595),
+                  color: isSelected ? brandRed : const Color(0xFF5C5867),
                   fontSize: 11.5,
                   fontWeight: isSelected ? FontWeight.w800 : FontWeight.w600,
                   letterSpacing: 0.1,
@@ -1247,6 +1253,7 @@ class _GlyphTile extends StatelessWidget {
   Widget build(BuildContext context) => DecoratedBox(
     decoration: const BoxDecoration(color: Colors.white),
     child: Column(
+      mainAxisSize: MainAxisSize.min,
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
         Container(
@@ -1258,15 +1265,20 @@ class _GlyphTile extends StatelessWidget {
           ),
           child: Icon(icon, size: 20, color: brandRed),
         ),
-        const SizedBox(height: 8),
-        Text(
-          label,
-          textAlign: TextAlign.center,
-          style: const TextStyle(
-            fontSize: 12.5,
-            height: 1.3,
-            fontWeight: FontWeight.w700,
-            color: tayarakInk,
+        const SizedBox(height: 6),
+        // The label takes the room that is left, so a long word or a large text size cannot push the tile over.
+        Flexible(
+          child: Text(
+            label,
+            textAlign: TextAlign.center,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(
+              fontSize: 12.5,
+              height: 1.2,
+              fontWeight: FontWeight.w700,
+              color: tayarakInk,
+            ),
           ),
         ),
       ],

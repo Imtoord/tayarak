@@ -53,8 +53,9 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
     await tester.pumpWidget(const TayarakCustomer());
     await tester.pumpAndSettle();
+    // The header is quiet now: the first thing under it is the everyday categories, so that is what scrolls.
     await tester.scrollUntilVisible(
-      find.text('طلباتك، بكل عناية'),
+      find.text('مطاعم'),
       300,
       scrollable: find.byType(Scrollable).first,
     );

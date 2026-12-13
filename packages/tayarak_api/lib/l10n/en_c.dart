@@ -315,4 +315,24 @@ const enC = <String, String>{
   'رسوم التوصيل رجعتلك من طيارك': 'Tayarak refunded your delivery fee',
   'طيارك سجّلت إنها رجّعتلك {amount} • أكّد لو استلمتها':
       'Tayarak recorded refunding you {amount} • confirm if you received it',
+  // Checkout funding directions and the connection gate, added with the checkout copy and the gate.
+  'أنت تدفع للمحل': 'You pay the shop',
+  'أنت تدفع لطيارك، وهي تحوّل للمحل':
+      'You pay your rider, and it sends the money to the shop',
+  'أنت تدفع لطيارك، وهي ترجّع للمندوب':
+      'You pay your rider, and it pays the rider back',
+  'طيارك تدفع للمحل': 'Tayarak pays the shop',
+  'طيارك ترجّع للمندوب': 'Tayarak pays the rider back',
+  'حصلت مشكلة في الطلب. جرّب تاني.':
+      'Something went wrong with the order. Try again.',
+  'الأسعار اتغيرت. راجع الطلب تاني قبل ما تدفع.':
+      'The prices changed. Review the order again before you pay.',
+  'الطلب اتغير. ابدأ من جديد.': 'The order changed. Start again.',
+  'الخصم اتغير. راجع الطلب تاني.':
+      'The discount changed. Review the order again.',
+  'بنجهّز طيارك…': 'Getting Tayarak ready…',
+  'مش قادرين نوصل بتيارك': 'We cannot reach Tayarak',
+  'ثانية واحدة.': 'One moment.',
+  'اتأكد إن النت شغال، وجرّب تاني. إحنا كمان بنحاول لوحدنا.':
+      'Check your connection and try again. We are trying too.',
 };
