@@ -109,6 +109,7 @@ class QtyStepper extends StatelessWidget {
     this.enabled = true,
     this.addTooltip,
     this.expand = false,
+    this.square = false,
   });
   final int qty;
   final String name;
@@ -117,6 +118,9 @@ class QtyStepper extends StatelessWidget {
 
   /// Full width, with "ضيف للسلة" written on the add button (a product card).
   final bool expand;
+
+  /// Draws the add button as the board's rounded square instead of a circle.
+  final bool square;
 
   /// The add tooltip; also used for "+" once the product is in the cart.
   final String? addTooltip;
@@ -161,6 +165,13 @@ class QtyStepper extends StatelessWidget {
               child: IconButton.filled(
                 tooltip: add,
                 onPressed: enabled ? () => onSet(1) : null,
+                style: square
+                    ? IconButton.styleFrom(
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                      )
+                    : null,
                 icon: const Icon(Icons.add),
               ),
             );

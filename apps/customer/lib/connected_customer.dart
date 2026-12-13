@@ -1157,58 +1157,55 @@ class _CustomerProductsState extends State<CustomerProducts> with ApiWork {
                   ),
                 ),
                 const SizedBox(width: 10),
-                SizedBox(
-                  width: 132,
-                  child: product.hasOptions
-                      ? FilledButton.icon(
-                          key: ValueKey('choose-${product.id}'),
-                          style: FilledButton.styleFrom(
-                            padding: const EdgeInsets.symmetric(horizontal: 8),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(14),
-                            ),
-                          ),
-                          onPressed: canAdd(product)
-                              ? () => showProduct(product)
-                              : null,
-                          icon: const Icon(Icons.tune, size: 20),
-                          label: FittedBox(
-                            child: Text(
-                              qty > 0
-                                  ? tr('في السلة {count} • ضيف تاني', {
-                                      'count': qty,
-                                    })
-                                  : tr('اختار وضيف'),
-                              style: const TextStyle(
-                                fontWeight: FontWeight.w900,
-                              ),
-                            ),
-                          ),
-                        )
-                      : !product.available
-                      ? FilledButton(
-                          key: ValueKey('sold-out-${product.id}'),
-                          onPressed: null,
-                          child: FittedBox(
-                            child: Text(
-                              tr('خلص من المخزون'),
-                              style: const TextStyle(
-                                fontWeight: FontWeight.w900,
-                              ),
-                            ),
-                          ),
-                        )
-                      : QtyStepper(
-                          qty: qty,
-                          name: product.name,
-                          expand: true,
-                          enabled: canOrder,
-                          addTooltip: tr('إضافة {name} للسلة', {
-                            'name': product.name,
-                          }),
-                          onSet: (value) => setQty(product, value),
+                if (product.hasOptions)
+                  SizedBox(
+                    width: 128,
+                    child: FilledButton.icon(
+                      key: ValueKey('choose-${product.id}'),
+                      style: FilledButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(horizontal: 8),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(14),
                         ),
-                ),
+                      ),
+                      onPressed: canAdd(product)
+                          ? () => showProduct(product)
+                          : null,
+                      icon: const Icon(Icons.tune, size: 20),
+                      label: FittedBox(
+                        child: Text(
+                          qty > 0
+                              ? tr('في السلة {count} • ضيف تاني', {
+                                  'count': qty,
+                                })
+                              : tr('اختار وضيف'),
+                          style: const TextStyle(fontWeight: FontWeight.w900),
+                        ),
+                      ),
+                    ),
+                  )
+                else if (!product.available)
+                  FilledButton(
+                    key: ValueKey('sold-out-${product.id}'),
+                    onPressed: null,
+                    child: FittedBox(
+                      child: Text(
+                        tr('خلص من المخزون'),
+                        style: const TextStyle(fontWeight: FontWeight.w900),
+                      ),
+                    ),
+                  )
+                else
+                  QtyStepper(
+                    qty: qty,
+                    name: product.name,
+                    square: true,
+                    enabled: canOrder,
+                    addTooltip: tr('إضافة {name} للسلة', {
+                      'name': product.name,
+                    }),
+                    onSet: (value) => setQty(product, value),
+                  ),
               ],
             ),
           ),
