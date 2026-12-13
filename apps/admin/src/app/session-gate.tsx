@@ -53,13 +53,14 @@ const screens = [
   { href: '/merchant/sales', label: msg('مبيعات الفروع'), icon: 'ledger', roles: ['MERCHANT'] },
   { href: '/merchant/reviews', label: msg('تقييمات الفروع'), icon: 'star', roles: ['MERCHANT'] },
   { href: '/merchant/promotions', label: msg('عروض فروعك'), icon: 'price', roles: ['MERCHANT'] },
+  { href: '/merchant/pharmacy', label: msg('فواتير الصيدلية'), icon: 'box', roles: ['MERCHANT'] },
   { href: '/merchant/help', label: msg('المساعدة'), icon: 'chat', roles: ['MERCHANT'] },
 ];
 /** The menu in sections; a screen is listed under one of them only. test/portal-menu.test.mjs checks that none is missing. */
 const sections = [
   { label: msg('الشغل اليومي'), hrefs: ['/overview', '/search', '/operations', '/orders', '/anything', '/parcels', '/rides', '/merchant', '/merchant/returns'] },
   { label: msg('العملاء والدعم'), hrefs: ['/support', '/support/chats', '/recovery', '/support/reports', '/support/reviews'] },
-  { label: msg('المحلات والمندوبين'), hrefs: ['/vendors', '/catalog', '/merchant/promotions', '/merchant/reviews', '/riders', '/join-requests'] },
+  { label: msg('المحلات والمندوبين'), hrefs: ['/vendors', '/catalog', '/merchant/promotions', '/merchant/pharmacy', '/merchant/reviews', '/riders', '/join-requests'] },
   { label: msg('الفلوس'), hrefs: ['/finance', '/finance/payments', '/finance/settlements', '/finance/live', '/finance/sales', '/merchant/statement', '/merchant/sales'] },
   { label: msg('العروض والرئيسية'), hrefs: ['/promotions', '/banners', '/home-rows', '/referrals'] },
   { label: msg('الإعدادات والنظام'), hrefs: ['/regions', '/pricing', '/rollout', '/accounts', '/audit', '/health', '/backups', '/merchant/help'] },

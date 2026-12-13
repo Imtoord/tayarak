@@ -1,5 +1,22 @@
 /** English for the portal: see src/l10n/l10n.mjs. Keys are the Arabic exactly as the code writes it. */
 export default {
+  'فواتير الصيدلية': 'Pharmacy invoices',
+  'اكتب الفاتورة في محادثة العميل، والنظام يطلع كود قصير يكتبه في سلته.': 'Write the invoice in the customer thread; the system issues a short code the customer types into the basket.',
+  'مفيش محادثات لسه': 'No conversations yet',
+  'المحادثات بتفتح لما العميل يكلم الصيدلية.': 'A conversation opens when a customer writes to the pharmacy.',
+  'اختار محادثة.': 'Choose a conversation.',
+  'كود {code}': 'Code {code}',
+  'فاتورة جديدة': 'New invoice',
+  'الصنف': 'Item',
+  'السعر للواحد بالجنيه': 'Price each, in pounds',
+  'شيل الصنف': 'Remove item',
+  'ضيف صنف': 'Add item',
+  'الفاتورة محتاجة روشتة': 'This invoice needs a prescription',
+  'رقم الروشتة أو صورتها': 'Prescription number or photo',
+  'الإجمالي {total} جنيه': 'Total {total} pounds',
+  'ارسل الفاتورة': 'Send the invoice',
+  'الكود {code} للعميل، صالح لحد {to}.': 'Code {code} for the customer, good until {to}.',
+
   'كلام مسيء أو تهديد': 'Abusive language or threats',
   'طلب فلوس أو بيانات خاصة': 'Asking for money or private data',
   'إزعاج أو رسايل مكررة': 'Spam or repeated messages',
