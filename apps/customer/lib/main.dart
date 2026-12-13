@@ -808,12 +808,14 @@ class _CustomerHomeState extends State<CustomerHome> {
                     color: tayarakRedSoft,
                     borderRadius: BorderRadius.circular(12),
                   ),
-                  child: Image.asset(
-                    asset,
-                    width: 26,
-                    height: 26,
-                    filterQuality: FilterQuality.high,
-                    excludeFromSemantics: true,
+                  child: Center(
+                    child: Image.asset(
+                      asset,
+                      width: 22,
+                      height: 22,
+                      filterQuality: FilterQuality.high,
+                      excludeFromSemantics: true,
+                    ),
                   ),
                 ),
                 const SizedBox(width: 10),
@@ -847,12 +849,16 @@ class _CustomerHomeState extends State<CustomerHome> {
               color: tayarakRedSoft,
               borderRadius: BorderRadius.circular(12),
             ),
-            child: Image.asset(
-              asset,
-              width: 28,
-              height: 28,
-              filterQuality: FilterQuality.high,
-              excludeFromSemantics: true,
+            // Center, not a bare child: a Container with a fixed size hands its child tight constraints, so
+            // the picture would stretch to the box and lose the inset a Material glyph carries inside itself.
+            child: Center(
+              child: Image.asset(
+                asset,
+                width: 24,
+                height: 24,
+                filterQuality: FilterQuality.high,
+                excludeFromSemantics: true,
+              ),
             ),
           ),
           const SizedBox(height: 6),
