@@ -4,6 +4,18 @@ Lab only. Each product's picture is downloaded once into .local/demo-photos, the
 re-encoded so it fits the database's own rule (200-1600 px, under 400 KB), and the
 Commons file page, licence and author are recorded in a manifest beside it. A rerun
 reuses the cache, so a rate-limited day costs nothing.
+
+A product may name an exact photograph instead of a search term, as a dict:
+  {"term": "white rice bowl", "url": "<direct image url>", "source": "<file page>",
+   "licence": "CC BY-SA 4.0", "author": "...", "local": "<already downloaded copy>"}
+The pinned entry is used when a search's first hit carries another maker's brand on the
+pack, which is not acceptable on a product card.
+
+Every photograph is looked at before it is accepted, not only measured: no baked-in
+watermark, sticker, cartoon, price tag or text overlay, no other maker's brand legible on
+a pack, and the subject is the thing the card names. A photograph that fails is replaced
+by a pinned one, never kept because it is close enough. `local` is only a fallback for the
+day the source throttles the download; the recorded source is always the file page.
 """
 import io, json, pathlib, sys, time, urllib.parse, urllib.request
 from PIL import Image
@@ -50,26 +62,43 @@ def fit(raw, path):
             return im.width, im.height
     return None
 
+def pinned(spec):
+    raw = None
+    try:
+        with urllib.request.urlopen(urllib.request.Request(spec['url'], headers=UA), timeout=60) as r:
+            raw = r.read()
+    except Exception:
+        local = spec.get('local')
+        if local and pathlib.Path(local).exists():
+            raw = pathlib.Path(local).read_bytes()
+    if not raw: return None
+    return raw, spec.get('source') or spec['url'], spec.get('licence') or 'unknown', spec.get('author') or ''
+
 terms = json.loads(sys.argv[1])
 manifest = {}
-for key, term in terms.items():
+for key, spec in terms.items():
+    exact = spec if isinstance(spec, dict) else None
+    term = (spec.get('term') or '') if exact else spec
     path = CACHE / (key + '.jpg')
     meta_path = CACHE / (key + '.json')
     if path.exists() and meta_path.exists():
         meta = json.loads(meta_path.read_text())
     else:
-        time.sleep(2.0)   # Commons throttles a burst of requests; two seconds between files is enough.
         got = None
-        for source in (commons, openverse):
-            try:
-                got = source(term)
-            except Exception as e:
-                got = None
-            if got: break
-            time.sleep(1.0)
+        if exact:
+            try: got = pinned(exact)
+            except Exception: got = None
+        else:
+            time.sleep(2.0)   # Commons throttles a burst of requests; two seconds between files is enough.
+            for source in (commons, openverse):
+                try:
+                    got = source(term)
+                except Exception as e:
+                    got = None
+                if got: break
+                time.sleep(1.0)
         if not got:
             print('miss', key, 'no picture'); continue
-        if not got: print('miss', key, 'no result'); continue
         raw, source, licence, author = got
         size = fit(raw, path)
         if not size: print('miss', key, 'could not fit'); continue

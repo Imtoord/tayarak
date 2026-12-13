@@ -14,18 +14,34 @@ const lab = JSON.parse(readFileSync('.local/owned-finance-lab.json', 'utf8'));
 process.env.DATABASE_URL = `postgresql://postgres@127.0.0.1:5432/tayarak_dev?options=-csearch_path%3D${lab.schema}`;
 const db = new PrismaClient();
 
-// [name, pricePiasters, section, the search term for its photograph]
+// [name, pricePiasters, section, the search term for its photograph, or an exact photograph]
+// An exact photograph is used where a search's first hit carried another maker's brand on the pack, which is
+// not acceptable on a product card: { term, url, source, licence, author }.
+const PHOTOS = {
+  rice: { term: 'white rice bowl',
+    url: 'https://upload.wikimedia.org/wikipedia/commons/6/6e/Uncooked_ST25_rice_on_bamboo_surface.jpg',
+    source: 'https://commons.wikimedia.org/wiki/File:Uncooked_ST25_rice_on_bamboo_surface.jpg', licence: 'CC BY-SA 4.0', author: '' },
+  sugar: { term: 'white sugar',
+    url: 'https://upload.wikimedia.org/wikipedia/commons/6/65/Bowl_of_white_sugar_without_background.jpg',
+    source: 'https://commons.wikimedia.org/wiki/File:Bowl_of_white_sugar_without_background.jpg', licence: 'CC BY 3.0', author: '' },
+  oil: { term: 'sunflower oil bottle',
+    url: 'https://upload.wikimedia.org/wikipedia/commons/6/60/Sunflower_oil.jpg',
+    source: 'https://commons.wikimedia.org/wiki/File:Sunflower_oil.jpg', licence: 'CC BY-SA 4.0', author: 'Kulmalukko' },
+  milk: { term: 'glass of milk',
+    url: 'https://live.staticflickr.com/4541/38641303596_9938331f5d_b.jpg',
+    source: 'https://www.flickr.com/photos/150669121@N05/38641303596', licence: 'CC BY 2.0', author: 'Push Doctor' },
+};
 const SHOPS = [
   { name: 'سوبر ماركت النور', category: 'GROCERY', products: [
-    ['أرز مصري ١ كجم', 4200, 'أرز', 'white rice bowl'], ['سكر ١ كجم', 3800, 'بقالة', 'white sugar'],
-    ['زيت عافية ١ لتر', 9500, 'زيوت', 'sunflower oil bottle'], ['شاي العروسة ١٠٠ فتلة', 6500, 'مشروبات', 'black tea bags'],
-    ['لبن جهينة ١ لتر', 3400, 'ألبان', 'milk carton'], ['مكرونة إيتالية ٤٠٠ جم', 1800, 'بقالة', 'pasta spaghetti']] },
-  { name: 'كشري التحرير', category: 'RESTAURANT', products: [
+    ['أرز مصري ١ كجم', 4200, 'أرز', PHOTOS.rice], ['سكر ١ كجم', 3800, 'بقالة', PHOTOS.sugar],
+    ['زيت عباد الشمس ١ لتر', 9500, 'زيوت', PHOTOS.oil], ['شاي ١٠٠ فتلة', 6500, 'مشروبات', 'black tea bags'],
+    ['لبن ١ لتر', 3400, 'ألبان', PHOTOS.milk], ['مكرونة إيتالية ٤٠٠ جم', 1800, 'بقالة', 'pasta spaghetti']] },
+  { name: 'كشري التحرير', category: 'RESTAURANT', hours: [14 * 60, 23 * 60], products: [
     ['طبق كشري وسط', 4500, 'أطباق', 'koshary egyptian dish'], ['طبق كشري كبير', 6000, 'أطباق', 'koshari food plate'],
     ['فول مدمس', 2500, 'أطباق', 'ful medames'], ['طعمية ٤ حبات', 1500, 'مقبلات', 'falafel taameya'],
     ['مكرونة بالبشاميل', 5500, 'أطباق', 'macaroni bechamel'], ['عصير ليمون', 1200, 'مشروبات', 'lemon juice glass']] },
   { name: 'صيدلية الجامعة', category: 'PHARMACY', products: [
-    ['بنادول إكسترا ٢٤ قرص', 4500, 'مسكنات', 'paracetamol tablets blister'], ['فيتامين سي ١٠٠٠ مجم', 8500, 'فيتامينات', 'vitamin c tablets'],
+    ['باراسيتامول ٢٤ قرص', 4500, 'مسكنات', 'paracetamol tablets blister'], ['فيتامين سي ١٠٠٠ مجم', 8500, 'فيتامينات', 'vitamin c tablets'],
     ['محلول ملح ٥٠٠ مل', 2000, 'مستلزمات', 'saline solution bottle'], ['كمامات طبية ٥٠', 3500, 'مستلزمات', 'surgical mask'],
     ['مطهر جروح ١٠٠ مل', 3000, 'مستلزمات', 'antiseptic bottle'], ['شاش طبي معقم', 1500, 'مستلزمات', 'gauze bandage']] },
   { name: 'مخبز أبو خالد', category: 'BAKERY', products: [
@@ -59,6 +75,11 @@ let photos = 0, total = 0;
 for (const shop of SHOPS) {
   const vendor = await db.vendor.create({ data: { name: shop.name, category: shop.category } });
   const branch = await db.vendorBranch.create({ data: { vendorId: vendor.id, regionId, label: 'الفرع الرئيسي', addressText: 'شارع الجمهورية، ديروط', latitude: 27.5563, longitude: 30.8076, readyInSeconds: 900 } });
+  // A shop with hours is the only way to see the closed line: this one opens at 14:00, so a morning capture
+  // shows the header saying it is shut and when it opens.
+  if (shop.hours) for (let weekday = 0; weekday < 7; weekday++) {
+    await db.branchHours.create({ data: { branchId: branch.id, weekday, openMinute: shop.hours[0], closeMinute: shop.hours[1] } });
+  }
   for (const [name, price, section] of shop.products) {
     total++;
     const product = await db.product.create({ data: { branchId: branch.id, name, pricePiasters: price, section, isApproved: true, isAvailable: true, stockQuantity: 25 } });
