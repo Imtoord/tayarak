@@ -33,9 +33,11 @@ export class CatalogService {
     if (user.role === UserRole.CUSTOMER) {
       const branch = await this.db.vendorBranch.findFirst({ where: { id: branchId, ...activeBranch }, select: { id: true } });
       if (!branch) throw new NotFoundException();
-      const rows = await this.db.product.findMany({ where: { branchId, branch: activeBranch, isAvailable: true, isApproved: true, stockQuantity: { gt: 0 }, ...(cursor ? { id: { gt: cursor } } : {}) },
-        select: { id: true, branchId: true, name: true, section: true, description: true, pricePiasters: true, images: shownImage, optionGroups: optionGroupsSelect }, take: 50, orderBy: { id: 'asc' } });
-      return rows.map(({ images, ...row }) => ({ ...row, ...productPicture(images[0]) }));
+      // A product that is out of stock is still shown, marked unavailable, so a customer can see that the
+      // shop carries it instead of wondering why it vanished. Only unapproved products stay hidden.
+      const rows = await this.db.product.findMany({ where: { branchId, branch: activeBranch, isApproved: true, ...(cursor ? { id: { gt: cursor } } : {}) },
+        select: { id: true, branchId: true, name: true, section: true, description: true, pricePiasters: true, isAvailable: true, stockQuantity: true, images: shownImage, optionGroups: optionGroupsSelect }, take: 50, orderBy: { id: 'asc' } });
+      return rows.map(({ images, isAvailable, stockQuantity, ...row }) => ({ ...row, available: isAvailable && stockQuantity > 0, ...productPicture(images[0]) }));
     }
     await managedBranch(this.db, user, branchId);
     return (await this.db.product.findMany({ where: { branchId, branch: branchScope(user), ...(cursor ? { id: { gt: cursor } } : {}) }, select: productSelect, take: 50, orderBy: { id: 'asc' } })).map(productView);

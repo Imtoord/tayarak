@@ -151,7 +151,9 @@ try {
     }
     await db.branchMembership.create({ data: { userId: merchant.id, branchId: branch.id } });
     for (const [name, price, section, photoKey] of shop.products) {
-      const product = await db.product.create({ data: { branchId: branch.id, name, pricePiasters: price, section, stockQuantity: 25, isApproved: true, weightGrams: 500, volumeCm3: 500, cargoClass: 'GENERAL' } });
+      // The tea is seeded sold out, so the unavailable card and its disabled button are reachable in the lab.
+      const soldOut = name === 'شاي ١٠٠ فتلة';
+      const product = await db.product.create({ data: { branchId: branch.id, name, pricePiasters: price, section, stockQuantity: soldOut ? 0 : 25, isApproved: true, weightGrams: 500, volumeCm3: 500, cargoClass: 'GENERAL' } });
       const photo = photoManifest[photoKey];
       if (!photo) continue;
       try {

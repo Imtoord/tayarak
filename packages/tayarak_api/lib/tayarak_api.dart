@@ -318,8 +318,13 @@ class Product {
           : (value['description'] as String).trim(),
       optionGroups = value['optionGroups'] == null
           ? const []
-          : objects(value['optionGroups']).map(OptionGroup.fromJson).toList();
+          : objects(value['optionGroups']).map(OptionGroup.fromJson).toList(),
+      // A service that says nothing about stock is treated as having it, as before.
+      available = value['available'] != false;
   final String id, name;
+
+  /// False when the shop has run out or has pulled the product: the card still shows it, greyed.
+  final bool available;
 
   /// Sizes and add-ons (options.dart); empty for a product sold as it is, and from an older service.
   final List<OptionGroup> optionGroups;

@@ -872,6 +872,9 @@ class _CustomerProductsState extends State<CustomerProducts> with ApiWork {
 
   bool get canOrder => store.cart?.id != null && widget.branch.openNow && !busy;
 
+  /// What the card may do with one product: the shop must be open, and the product must be in stock.
+  bool canAdd(Product product) => canOrder && product.available;
+
   /// Sets the quantity of one line ([line] is a [cartLineKey]; the product alone by default); a unit added flies into
   /// the cart icon. [unit] is the price shown until the service answers (a size and its add-ons).
   void setQty(
@@ -1160,7 +1163,7 @@ class _CustomerProductsState extends State<CustomerProducts> with ApiWork {
                           borderRadius: BorderRadius.circular(14),
                         ),
                       ),
-                      onPressed: canOrder ? () => showProduct(product) : null,
+                      onPressed: canAdd(product) ? () => showProduct(product) : null,
                       icon: const Icon(Icons.tune, size: 20),
                       label: FittedBox(
                         child: Text(
@@ -1169,6 +1172,20 @@ class _CustomerProductsState extends State<CustomerProducts> with ApiWork {
                                   'count': qty,
                                 })
                               : tr('اختار وضيف'),
+                          style: const TextStyle(fontWeight: FontWeight.w900),
+                        ),
+                      ),
+                    ),
+                  )
+                else if (!product.available)
+                  SizedBox(
+                    height: QtyStepper.size,
+                    child: FilledButton(
+                      key: ValueKey('sold-out-${product.id}'),
+                      onPressed: null,
+                      child: FittedBox(
+                        child: Text(
+                          tr('خلص من المخزون'),
                           style: const TextStyle(fontWeight: FontWeight.w900),
                         ),
                       ),
