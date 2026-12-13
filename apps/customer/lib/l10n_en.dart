@@ -316,6 +316,7 @@ const customerEnglish = <String, String>{
   'ابحث عن قسم…': "Search for a section…",
   'ابحث في منتجات المحل': "Search this shop's products",
   'خلص من المخزون': 'Out of stock',
+  'كود صيدلية': 'Pharmacy code',
   'مفيش نتائج للبحث ده.': 'No results for this search.',
   'كل الأقسام': "All sections",
   'إزاي نساعدك؟': "How can we help?",

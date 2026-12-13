@@ -1750,6 +1750,22 @@ class _CustomerCartState extends State<CustomerCart> with ApiWork {
           appBar: AppBar(
             title: Text(tr('سلتك')),
             actions: [
+              // The pharmacy code lived only inside the empty state, so a basket with anything in it
+              // never offered it. It stays in the header now, empty or full.
+              IconButton(
+                tooltip: tr('كود صيدلية'),
+                onPressed: busy
+                    ? null
+                    : () => Navigator.of(context).push<void>(
+                        MaterialPageRoute(
+                          builder: (_) => PharmacyCodeScreen(
+                            api: widget.api,
+                            onAdded: load,
+                          ),
+                        ),
+                      ),
+                icon: const Icon(Icons.redeem_outlined),
+              ),
               IconButton(
                 tooltip: tr('تحديث السلة'),
                 onPressed: busy ? null : load,
