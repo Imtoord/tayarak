@@ -23,7 +23,7 @@ function Board({ session, expired, region }: { session: WebSession; expired: () 
   const { t, money, number, date, locale } = useI18n(), { actor } = useSharedSession();
   const desk = useRecovery(session, expired), { read } = desk;
   const [counts, setCounts] = useState<Overview | null>(null), [rows, setRows] = useState<Activity[] | null>(null), [before, setBefore] = useState<string | null>(null);
-  const [metrics, setMetrics] = useState<Metrics | null>(null), [preset, setPreset] = useState<'today' | 'week' | 'month'>('week');
+  const [metrics, setMetrics] = useState<Metrics | null>(null), [preset, setPreset] = useState<'today' | 'week' | 'month'>('today');
   const path = `admin/regions/${encodeURIComponent(region)}`;
   const older = useCallback(async (from?: string) => {
     const page = parseActivity(await session.request(`${path}/activity${from ? `?before=${encodeURIComponent(from)}` : ''}`));
@@ -60,7 +60,7 @@ function Board({ session, expired, region }: { session: WebSession; expired: () 
     <div className="dash-head"><div><h2>{t('الرئيسية')}</h2><p>{t('مرحباً، {name} • كل حاجة على المنطقة النهارده', { name: actor?.displayName ?? '' })}</p></div>
       <div className="head-tools">
         <label className="period-pill"><span className="visually-hidden">{t('المدة')}</span><select value={preset} disabled={desk.busy} onChange={event => setPreset(event.target.value as 'today' | 'week' | 'month')}>
-          <option value="today">{t('اليوم، {date}', { date: date(new Date().toISOString()) })}</option>
+          <option value="today">{t('اليوم، {date}', { date: date(new Date().toISOString(), { day: 'numeric', month: 'long', year: 'numeric' }) })}</option>
           <option value="week">{t('آخر 7 أيام')}</option>
           <option value="month">{t('آخر 30 يوم')}</option>
         </select></label>

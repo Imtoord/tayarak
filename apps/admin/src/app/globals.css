@@ -948,3 +948,9 @@ a.catalog-icon { display: inline-flex; align-items: center; justify-content: cen
 .period-pill { display: inline-flex; align-items: center; gap: 6px; padding: 0 6px 0 12px; background: var(--surface); border: 1px solid var(--border); border-radius: 999px; }
 .period-pill select { min-height: 44px; padding-inline: 8px; font-weight: 600; background: transparent; border: 0; }
 @media (max-width: 1180px) { .admin-figures { grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); } }
+
+/* The platform's rail is its own pair of shades, sampled from the admin poster at 8x: a near-black maroon, and a
+   brighter red pill for the screen you are on. The locked #B91632 stays the brand red everywhere else. */
+.sidebar[data-role=staff] { background: linear-gradient(180deg, #3a1119 0%, #240a10 100%); }
+.sidebar[data-role=staff] nav a[aria-current=page] { color: #fff; background: #c52c47; box-shadow: none; }
+.sidebar[data-role=staff] nav a[aria-current=page] .icon { color: var(--ink); background: var(--gold); }
