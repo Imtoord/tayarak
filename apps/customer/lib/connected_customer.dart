@@ -1134,8 +1134,10 @@ class _CustomerProductsState extends State<CustomerProducts> with ApiWork {
                   product.hasOptions
                       ? tr('من {amount}', {'amount': egp(product.fromPiasters)})
                       : egp(product.piasters),
-                  style: const TextStyle(
-                    color: tayarakDeepRed,
+                  // A shut shop still shows its prices so they can be compared, but not in the colour
+                  // that means "act on this": the price steps back with the buttons.
+                  style: TextStyle(
+                    color: widget.branch.openNow ? tayarakDeepRed : tayarakMuted,
                     fontSize: 15,
                     fontWeight: FontWeight.w900,
                   ),
@@ -1315,10 +1317,6 @@ class _CustomerProductsState extends State<CustomerProducts> with ApiWork {
             ),
           ],
         ),
-        if (widget.branch.closedLine() != null) ...[
-          const SizedBox(height: 8),
-          Notice(widget.branch.closedLine()!),
-        ],
         const SizedBox(height: 4),
         if ((widget.branch.rating?.count ?? 0) == 0)
           Material(
