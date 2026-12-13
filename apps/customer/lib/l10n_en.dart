@@ -342,6 +342,7 @@ const customerEnglish = <String, String>{
   'ضيف للسلة • {amount}': "Add to cart • {amount}",
   'مقفول': "Closed",
   'مفتوح': "Open",
+  'مفيش تقييمات لسه — كن أول واحد يقيّم المحل': "No reviews yet - be the first to rate this shop",
   'شلنا {name} من السلة': "Removed {name} from the cart",
   'تراجع': "Undo",
   'تصفح المحلات': "Browse shops",

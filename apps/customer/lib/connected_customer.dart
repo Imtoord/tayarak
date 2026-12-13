@@ -1335,7 +1335,7 @@ class _CustomerProductsState extends State<CustomerProducts> with ApiWork {
                     const Icon(
                       Icons.star_rate_rounded,
                       size: 18,
-                      color: tayarakGold,
+                      color: Color(0xFFB27A00),
                     ),
                     const SizedBox(width: 8),
                     Expanded(
