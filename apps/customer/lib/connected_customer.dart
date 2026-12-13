@@ -729,7 +729,7 @@ class _CustomerMarketState extends State<CustomerMarket> with ApiWork {
                       for (final option in [
                         (null, tr('الكل')),
                         ('RESTAURANT', tr('مطاعم')),
-                        ('GROCERY', tr('بقالة')),
+                        ('GROCERY', tr('سوبر ماركت')),
                         ('BAKERY', tr('مخابز')),
                         ('OTHER', tr('متنوع')),
                       ])
@@ -2998,27 +2998,34 @@ class ShopCard extends StatelessWidget {
           padding: const EdgeInsets.all(12),
           child: Row(
             children: [
-              if (api != null && branch.logo != null)
-                ShopLogo(
-                  api: api!,
-                  branch: branch,
-                  fallback: categoryIcon(branch.category),
-                  size: 56,
-                )
-              else
-                Container(
-                  width: 56,
-                  height: 56,
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFF8F9FC),
-                    borderRadius: BorderRadius.circular(16),
-                  ),
-                  child: Icon(
-                    categoryIcon(branch.category),
-                    color: tayarakRed,
-                    size: 28,
-                  ),
-                ),
+              Stack(
+                children: [
+                  Opacity(opacity: branch.openNow ? 1 : .55, child: _photo()),
+                  if (!branch.openNow)
+                    Positioned(
+                      left: 6,
+                      bottom: 6,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 2,
+                        ),
+                        decoration: BoxDecoration(
+                          color: tayarakRed,
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: Text(
+                          tr('مغلق'),
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w900,
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(
@@ -3026,25 +3033,64 @@ class ShopCard extends StatelessWidget {
                   children: [
                     Text(
                       branch.vendorName,
-                      style: const TextStyle(
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
                         fontSize: 16.5,
                         fontWeight: FontWeight.w900,
+                        color: branch.openNow ? tayarakInk : tayarakMuted,
                       ),
                     ),
-                    if (shopSubtitle(branch) != null)
+                    if (branch.rating != null && branch.rating!.count > 0) ...[
+                      const SizedBox(height: 4),
+                      Row(
+                        children: [
+                          const Icon(
+                            Icons.star_rounded,
+                            size: 15,
+                            color: tayarakGold,
+                          ),
+                          const SizedBox(width: 3),
+                          Text(
+                            branch.rating!.label,
+                            style: const TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                          Text(
+                            ' (${branch.rating!.count})',
+                            style: const TextStyle(
+                              fontSize: 12.5,
+                              color: tayarakMuted,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                    const SizedBox(height: 4),
+                    Text(
+                      branch.openNow ? tr('مفتوح الآن') : tr('مغلق الآن'),
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w800,
+                        color: branch.openNow
+                            ? const Color(0xFF0F5B3A)
+                            : tayarakRed,
+                      ),
+                    ),
+                    if (!branch.openNow && branch.closedLine() != null)
                       Text(
-                        shopSubtitle(branch)!,
-                        maxLines: 2,
+                        branch.closedLine()!,
+                        maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(color: tayarakMuted),
+                        style: const TextStyle(
+                          fontSize: 12,
+                          color: tayarakMuted,
+                        ),
                       ),
                   ],
                 ),
-              ),
-              const SizedBox(width: 8),
-              StatusChip(
-                branch.openNow ? tr('مفتوح') : tr('مقفول'),
-                tone: branch.openNow ? Tone.success : Tone.neutral,
               ),
             ],
           ),
@@ -3052,6 +3098,27 @@ class ShopCard extends StatelessWidget {
       ),
     ),
   );
+
+  Widget _photo() {
+    const size = 72.0;
+    if (api != null && branch.logo != null) {
+      return ShopLogo(
+        api: api!,
+        branch: branch,
+        fallback: categoryIcon(branch.category),
+        size: size,
+      );
+    }
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        color: const Color(0xFFF8F9FC),
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: Icon(categoryIcon(branch.category), color: tayarakRed, size: 32),
+    );
+  }
 }
 
 String? shopSubtitle(Branch branch) {
