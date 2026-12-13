@@ -79,7 +79,7 @@ The owner asked for the Play upload on 13 December 2026. The upload key is `D:/t
 
 - Copy `<app>.key.properties` to `apps/<app>/android/key.properties` before building, and remove it afterwards.
 - Play builds use the closed-test flags above plus `--dart-define=CRASH_REPORTS=true` (owner decision, 13 December 2026), and talk to the staging server: there is no production server yet (D1).
-- First Play versions: customer `1.0.7+11`, Rider `1.0.4+6`.
+- First Play versions: customer `1.0.7+11`, Rider `1.0.5+7`.
 
 ## Still needed before Play
 
