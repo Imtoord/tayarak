@@ -552,4 +552,6 @@ export default {
   'إجمالي المبيعات': 'Total sales',
   'العملاء': 'Customers',
   'المتاجر': 'Shops',
+  'المزيد': 'More',
+  'الطيارين': 'Riders',
 };

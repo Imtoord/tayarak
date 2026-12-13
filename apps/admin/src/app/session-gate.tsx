@@ -15,7 +15,7 @@ import { moneyMode } from './money-mode.mjs';
 
 const staff = ['ADMIN', 'SUPER_ADMIN'];
 const screens = [
-  { href: '/overview', label: msg('نظرة عامة'), icon: 'overview', roles: staff },
+  { href: '/overview', label: msg('الرئيسية'), icon: 'overview', roles: staff },
   { href: '/search', label: msg('بحث'), icon: 'search', roles: staff },
   { href: '/audit', label: msg('سجل المراجعة'), icon: 'shield', roles: staff },
   { href: '/operations', label: msg('العمليات والتوزيع'), icon: 'dispatch', roles: staff },
@@ -39,8 +39,8 @@ const screens = [
   { href: '/backups', label: msg('النسخ الاحتياطي'), icon: 'disk', roles: staff },
   { href: '/accounts', label: msg('الحسابات'), icon: 'people', roles: staff },
   { href: '/join-requests', label: msg('طلبات الانضمام'), icon: 'people', roles: [...staff, 'SUPPORT'] },
-  { href: '/riders', label: msg('المندوبين'), icon: 'rider', roles: staff },
-  { href: '/vendors', label: msg('المحلات'), icon: 'store', roles: staff },
+  { href: '/riders', label: msg('الطيارين'), icon: 'rider', roles: staff },
+  { href: '/vendors', label: msg('المتاجر'), icon: 'store', roles: staff },
   { href: '/pricing', label: msg('الأسعار والحدود'), icon: 'price', roles: staff },
   { href: '/promotions', label: msg('العروض والكوبونات'), icon: 'price', roles: [...staff, 'FINANCE'] },
   { href: '/banners', label: msg('بانرات الرئيسية'), icon: 'picture', roles: staff },
@@ -66,10 +66,11 @@ const screens = [
  * settings. A screen is listed under one of them only; test/portal-menu.test.mjs checks that none is missing.
  */
 const sections = [
-  { label: msg('الرئيسية'), hrefs: ['/overview', '/search', '/merchant', '/merchant/notifications', '/merchant/summary'] },
-  { label: msg('الطلبات'), hrefs: ['/orders', '/operations', '/anything', '/parcels', '/rides', '/merchant/orders'] },
-  { label: msg('المحلات والمنتجات'), hrefs: ['/vendors', '/catalog', '/join-requests', '/merchant/promotions', '/merchant/reviews', '/merchant/returns'] },
-  { label: msg('المندوبين'), hrefs: ['/riders'] },
+  // The admin poster's rail is five flat platform items, and the four that lead to a screen sit here: الرئيسية، الطلبات،
+  // المتاجر، الطيارين. العملاء has no screen behind it yet, so it is not in the rail; it is reported as a gap instead.
+  { label: msg('الرئيسية'), hrefs: ['/overview', '/orders', '/vendors', '/riders'] },
+  { label: msg('الطلبات'), hrefs: ['/search', '/operations', '/anything', '/parcels', '/rides', '/merchant', '/merchant/orders', '/merchant/notifications', '/merchant/summary'] },
+  { label: msg('المحلات والمنتجات'), hrefs: ['/catalog', '/join-requests', '/merchant/promotions', '/merchant/reviews', '/merchant/returns'] },
   { label: msg('العملاء والدعم'), hrefs: ['/support', '/support/chats', '/support/reports', '/support/reviews', '/recovery'] },
   { label: msg('العروض والرئيسية'), hrefs: ['/promotions', '/banners', '/home-rows', '/referrals'] },
   { label: msg('المناطق والتوزيع'), hrefs: ['/regions', '/pricing', '/rollout'] },
@@ -124,7 +125,13 @@ export default function SessionGate({ title, roles, children }: { title: string;
     <a className="skip-link" href="#content">{t('تخطي للمحتوى')}</a>
     <aside className="sidebar" data-role={actor.role === 'MERCHANT' ? 'merchant' : 'staff'} data-open={menu || undefined}><Brand />
       <button type="button" className="menu-toggle" aria-expanded={menu} aria-controls="portal-menu" onClick={() => setMenu(open => !open)}><Icon name={menu ? 'close' : 'menu'} />{menu ? t('اقفل القايمة') : t('القايمة')}</button>
-      <nav id="portal-menu" aria-label={t('أقسام البوابة')}>{sections.map(section => { const rows = section.hrefs.flatMap(href => mine.filter(screen => screen.href === href)); return rows.length ? <div className="menu-section" key={section.label}><p>{t(section.label)}</p>{rows.map(screen => link(screen, () => setMenu(false)))}</div> : null; })}</nav>
+      <nav id="portal-menu" aria-label={t('أقسام البوابة')}>{(() => {
+        const rows = (section: typeof sections[number]) => section.hrefs.flatMap(href => mine.filter(screen => screen.href === href));
+        const block = (section: typeof sections[number], heading: boolean) => { const items = rows(section); return items.length ? <div className="menu-section" key={section.label}>{heading && <p>{t(section.label)}</p>}{items.map(screen => link(screen, () => setMenu(false)))}</div> : null; };
+        // The platform's rail is the poster's: the five flat items first, then the rest of the console behind «المزيد».
+        if (actor.role === 'MERCHANT') return sections.map(section => block(section, true));
+        return <>{block(sections[0], false)}<details className="rail-more"><summary>{t('المزيد')}</summary>{sections.slice(1).map(section => block(section, true))}</details></>;
+      })()}</nav>
       <div className="sidebar-user"><Link href="/account" aria-current={pathname === '/account' ? 'page' : undefined}><span className="avatar" aria-hidden="true">{[...actor.displayName.trim()][0] ?? ''}</span><span className="sidebar-name"><strong>{actor.displayName}</strong><span>{t('{role} • حسابي', { role: roleLabels[actor.role] ?? actor.role })}</span></span></Link><button onClick={() => { setActor(null); void session.logout(); }}><Icon name="logout" />{t('تسجيل الخروج')}</button></div>
     </aside>
     <main id="content" className="content"><header className="topbar"><h1>{t(title)}</h1><Preferences /><MoneyBadge session={session} actorId={actor.id} /></header>

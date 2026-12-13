@@ -954,3 +954,15 @@ a.catalog-icon { display: inline-flex; align-items: center; justify-content: cen
 .sidebar[data-role=staff] { background: linear-gradient(180deg, #3a1119 0%, #240a10 100%); }
 .sidebar[data-role=staff] nav a[aria-current=page] { color: #fff; background: #c52c47; box-shadow: none; }
 .sidebar[data-role=staff] nav a[aria-current=page] .icon { color: var(--ink); background: var(--gold); }
+
+/* The admin poster draws the shop's mark large on the rail, with the gold swoosh clear of the wordmark, not tucked
+   under it. The shop's rail keeps the size it was signed off at. */
+.sidebar[data-role=staff] .brand-word { font-size: 44px; }
+.sidebar[data-role=staff] .brand svg { inline-size: 124px; block-size: 16px; margin-block-start: 6px; }
+.sidebar[data-role=staff] .brand { padding-block: 4px 10px; }
+/* The rest of the console, one click away under «المزيد», so the rail reads as the poster's five items. */
+.rail-more > summary { padding: 10px 14px; font-size: 13px; font-weight: 700; color: #fff; opacity: .9; list-style: none; }
+.rail-more > summary::-webkit-details-marker { display: none; }
+.rail-more > summary::after { content: ' ▾'; }
+.rail-more[open] > summary::after { content: ' ▴'; }
+.rail-more .menu-section p { color: #ffffffb3; }
