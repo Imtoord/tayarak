@@ -2,25 +2,25 @@
 
 :root {
   color-scheme: light;
-  --brand: #e60012;
-  --brand-strong: #b8000e;
+  --brand: #b91632;
+  --brand-strong: #8e1027;
   --on-brand: #fff;
-  --red: #d40011;
-  --red-strong: #a8000d;
-  --red-soft: #fff0ee;
-  --gold: #f6b400;
-  --ink: #241a2e;
-  --muted: #655b6c;
+  --red: #b91632;
+  --red-strong: #8e1027;
+  --red-soft: #fdeef1;
+  --gold: #ffc845;
+  --ink: #171824;
+  --muted: #5f6473;
   --surface: #fff;
-  --canvas: #f8f5f3;
-  --border: #e6dfe1;
-  --field: #8f8496;
-  --tint: #efe9ea;
-  --divider: #f1ecee;
-  --bubble: #f7f3f4;
-  --staff-bubble: #fff7dc;
-  --quote: #fdfaf3;
-  --focus: #a66b00;
+  --canvas: #f8f9fc;
+  --border: #e5e8f0;
+  --field: #767c8c;
+  --tint: #eef0f6;
+  --divider: #f1f3f8;
+  --bubble: #f5f7fb;
+  --staff-bubble: #fff8e1;
+  --quote: #fdfcf5;
+  --focus: #8e1027;
   --danger-border: #e2a3a8;
   --error-ink: #8f000c;
   --error-border: #efb9bd;
@@ -35,26 +35,40 @@
   --info-border: #c5d7ef;
   --shadow: 0 1px 2px #2b203812, 0 8px 24px -16px #2b203838;
   --radius: 16px;
+  /* Design system v3 (owner design sheets, 13 December 2026): radii S 12 / M 16 / L 24, spacing 4/8/12/16/24/32. */
+  --r-s: 12px;
+  --r-m: 16px;
+  --r-l: 24px;
+  --sp-1: 4px;
+  --sp-2: 8px;
+  --sp-3: 12px;
+  --sp-4: 16px;
+  --sp-5: 24px;
+  --sp-6: 32px;
+  --ease: cubic-bezier(.2, .7, .3, 1);
+  --motion: .18s;
+  --sidebar-from: #b91632;
+  --sidebar-to: #7c0e22;
 }
 /* Dark theme (F13.1): chosen in the header, or the device's when the choice is "same as device". The brand red
    #E60012 stays the fill of buttons, the sidebar and the hero, with white text (4.8:1); red text uses a lighter red.
    test/theme-contrast.test.mjs checks these pairs against WCAG AA in both themes. */
 :root[data-theme=dark] {
   color-scheme: dark;
-  --red: #ff8a8f;
-  --red-strong: #ffb1b4;
-  --red-soft: #3b1519;
-  --ink: #f4eef6;
-  --muted: #c2b8c8;
-  --surface: #221b28;
-  --canvas: #17121b;
-  --border: #3b3242;
-  --field: #8a7f92;
-  --tint: #30283a;
-  --divider: #2f2736;
-  --bubble: #2b2331;
-  --staff-bubble: #3a3016;
-  --quote: #2a2418;
+  --red: #ff8a95;
+  --red-strong: #ffb3bb;
+  --red-soft: #3a1218;
+  --ink: #f2f3f8;
+  --muted: #b8bdcd;
+  --surface: #1e2030;
+  --canvas: #14151f;
+  --border: #33374a;
+  --field: #8b90a3;
+  --tint: #262a3b;
+  --divider: #2a2e40;
+  --bubble: #232739;
+  --staff-bubble: #3b3115;
+  --quote: #2a2617;
   --focus: #ffc845;
   --danger-border: #a3434b;
   --error-ink: #ffb8bb;
@@ -73,20 +87,20 @@
 @media (prefers-color-scheme: dark) {
   :root[data-theme=system] {
     color-scheme: dark;
-    --red: #ff8a8f;
-    --red-strong: #ffb1b4;
-    --red-soft: #3b1519;
-    --ink: #f4eef6;
-    --muted: #c2b8c8;
-    --surface: #221b28;
-    --canvas: #17121b;
-    --border: #3b3242;
-    --field: #8a7f92;
-    --tint: #30283a;
-    --divider: #2f2736;
-    --bubble: #2b2331;
-    --staff-bubble: #3a3016;
-    --quote: #2a2418;
+    --red: #ff8a95;
+    --red-strong: #ffb3bb;
+    --red-soft: #3a1218;
+    --ink: #f2f3f8;
+    --muted: #b8bdcd;
+    --surface: #1e2030;
+    --canvas: #14151f;
+    --border: #33374a;
+    --field: #8b90a3;
+    --tint: #262a3b;
+    --divider: #2a2e40;
+    --bubble: #232739;
+    --staff-bubble: #3b3115;
+    --quote: #2a2617;
     --focus: #ffc845;
     --danger-border: #a3434b;
     --error-ink: #ffb8bb;
@@ -564,3 +578,55 @@ ol.chat-log { display: grid; gap: 6px; max-block-size: 420px; margin: 0; padding
 .return-form button { min-height: 48px; }
 /* B12: real cash orders on: a calm green pill instead of the demo warning. */
 .notice-live { color: var(--success-ink); background: var(--success-soft); border-color: var(--success-border); }
+
+/* ===== Design system v3 — owner design sheets, 13 December 2026 =====
+   Red #B91632, yellow #FFC845, ink #171824, canvas #F8F9FC, Cairo, full RTL.
+   Radii S 12 / M 16 / L 24, spacing 4/8/12/16/24/32. Motion is short and eased so a screen
+   settles instead of jumping; everything below is one layer of overrides on the tokens above. */
+
+/* Motion: the same curve everywhere, and nothing moves for a visitor who asked it not to. */
+:is(a, button, input, select, textarea, summary, .badge, .stops-card, .case-card, .panel, .offer-card,
+  .metrics article, .attention a, .sidebar nav a, .entry-grid a, .segments button, .timeline li) {
+  transition: background-color var(--motion) var(--ease), border-color var(--motion) var(--ease),
+    color var(--motion) var(--ease), box-shadow var(--motion) var(--ease), transform var(--motion) var(--ease);
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition-duration: .01ms !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; }
+}
+
+/* Sidebar: the sheet's deep red gradient, with a lighter pill for the page you are on. */
+.sidebar { gap: var(--sp-5); background: linear-gradient(180deg, var(--sidebar-from) 0%, var(--sidebar-to) 100%); }
+.sidebar nav { gap: 2px; }
+.sidebar nav a { border-radius: var(--r-s); font-size: 14px; }
+.sidebar nav a:hover { background: #ffffff1f; }
+.sidebar nav a[aria-current=page] { color: #fff; font-weight: 700; background: #ffffff26; box-shadow: inset 0 0 0 1px #ffffff2e; }
+.sidebar nav a[aria-current=page] .icon { stroke-width: 2.2; }
+
+/* Buttons and surfaces: sheet radii, and a press that reads as a press. */
+button { border-radius: var(--r-s); }
+button.primary { box-shadow: 0 8px 18px -12px #b91632cc; }
+button.primary:hover:enabled { transform: translateY(-1px); box-shadow: 0 12px 24px -14px #b9163299; }
+button:active:enabled { transform: translateY(1px); box-shadow: none; }
+.panel, .case-card, .offer-card, .stops-card, .map-card, .attention a, .metrics article, .scenarios { border-radius: var(--r-m); }
+:is(.stops-card, .case-card, .attention a):hover { border-color: #d6dae6; box-shadow: 0 2px 4px #1718240f, 0 16px 34px -26px #17182459; }
+:root[data-theme=dark] :is(.stops-card, .case-card, .attention a):hover { border-color: #414761; box-shadow: 0 2px 4px #00000040, 0 16px 34px -26px #000000cc; }
+.segments { border-radius: var(--r-m); }
+.segments button { border-radius: var(--r-s); }
+
+/* KPI tiles: white card, tinted icon square, small label, big number — as on the merchant and admin sheets. */
+.metrics { grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr)); gap: var(--sp-4); }
+.metrics article { display: grid; gap: 2px; align-content: start; padding: 18px; }
+.metrics article > .stat-icon { display: grid; place-items: center; inline-size: 44px; block-size: 44px; margin-block-end: 10px; color: var(--red-strong); background: var(--red-soft); border-radius: var(--r-s); }
+.metrics article > .stat-icon .icon { inline-size: 22px; block-size: 22px; }
+.metrics article > span { font-size: 13px; font-weight: 600; color: var(--muted); }
+.metrics strong { font-size: 28px; line-height: 1.4; font-weight: 800; letter-spacing: -.3px; white-space: nowrap; }
+.metrics article[data-tone=success] > .stat-icon { color: var(--success-ink); background: var(--success-soft); }
+.metrics article[data-tone=warning] > .stat-icon { color: var(--warning-ink); background: var(--warning-soft); }
+.metrics article[data-tone=info] > .stat-icon { color: var(--info-ink); background: var(--info-soft); }
+.metrics article[data-tone=gold] > .stat-icon { color: #6b4b00; background: #fff3cf; }
+:root[data-theme=dark] .metrics article[data-tone=gold] > .stat-icon { color: var(--gold); background: #3a2f0d; }
+
+/* The page header keeps its title and gains the sheet's quiet subtitle treatment. */
+.page-head h2 { font-size: 24px; font-weight: 800; letter-spacing: -.2px; }
+.topbar { padding-block-end: 18px; margin-block-end: var(--sp-5); }
+.brand svg { stroke: var(--gold); }

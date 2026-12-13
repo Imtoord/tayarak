@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="ar" dir="rtl" data-theme="light">
+<head>
+<meta charset="utf-8">
+<title>طيارك | نظام تصميم البوابة v3</title>
+<!-- The board imports the portal's real stylesheet, so it cannot drift from the app. -->
+<link rel="stylesheet" href="../../apps/admin/src/app/globals.css">
+<style>
+  @font-face { font-family: Cairo; src: url('../../apps/admin/public/fonts/Cairo.ttf') format('truetype'); font-weight: 200 1000; font-display: swap; }
+  body { background: #eef0f6; }
+  .board { max-inline-size: 1440px; margin: 0 auto; padding: 32px; display: grid; gap: 32px; }
+  .board > header { display: grid; gap: 8px; }
+  .board > header h1 { margin: 0; font-size: 34px; font-weight: 900; color: var(--ink); }
+  .board > header p { margin: 0; color: var(--muted); }
+  .swatches { display: flex; flex-wrap: wrap; gap: 12px; margin-block-start: 12px; }
+  .swatch { inline-size: 132px; padding: 10px; background: #fff; border: 1px solid var(--border); border-radius: var(--r-s); }
+  .swatch i { display: block; block-size: 48px; border-radius: 8px; margin-block-end: 8px; }
+  .swatch b { display: block; font-size: 12px; }
+  .swatch span { font-size: 12px; color: var(--muted); direction: ltr; }
+  .frame { background: var(--canvas); border: 1px solid var(--border); border-radius: var(--r-l); overflow: hidden; box-shadow: 0 24px 60px -40px #17182466; }
+  .frame > .label { display: flex; justify-content: space-between; align-items: center; padding: 12px 20px; background: #fff; border-block-end: 1px solid var(--border); font-size: 13px; font-weight: 700; }
+  .frame .portal { min-height: 0; }
+  .frame .sidebar { position: static; block-size: auto; }
+  .frame .content { max-inline-size: none; }
+  .cols { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; align-items: start; }
+  .col { display: grid; gap: 12px; }
+  .col > h3 { display: flex; align-items: center; justify-content: space-between; margin: 0; padding: 10px 14px; font-size: 13px; font-weight: 800; color: #fff; border-radius: var(--r-s); }
+  .col[data-tone=danger] > h3 { background: var(--red); }
+  .col[data-tone=warning] > h3 { background: #c47a00; }
+  .col[data-tone=info] > h3 { background: #2f5ea8; }
+  .col[data-tone=success] > h3 { background: #127a4d; }
+  .col .stops-card { padding: 14px; }
+  .col .stops-card h4 { margin: 0; font-size: 14px; }
+  .col .stops-card .meta { display: flex; justify-content: space-between; gap: 8px; font-size: 12px; color: var(--muted); }
+  .col .stops-card .amount { font-weight: 800; }
+  .col button { min-height: 38px; inline-size: 100%; font-size: 13px; }
+  .two { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+  .chart { padding: 20px; }
+  .chart .bars { display: flex; align-items: flex-end; gap: 10px; block-size: 150px; margin-block-start: 16px; }
+  .chart .bars i { flex: 1; background: linear-gradient(180deg, var(--brand), #b9163255); border-radius: 8px 8px 4px 4px; }
+  table.board-table { inline-size: 100%; border-collapse: collapse; font-size: 13px; }
+  table.board-table th { text-align: start; padding: 10px 12px; color: var(--muted); font-weight: 600; border-block-end: 1px solid var(--border); }
+  table.board-table td { padding: 12px; border-block-end: 1px solid var(--divider); }
+</style>
+</head>
+<body>
+<div class="board">
+  <header>
+    <h1>نظام تصميم بوابة طيارك — v3</h1>
+    <p>مأخوذ من أوراق التصميم اللي بعتها صاحب المشروع يوم ١٣ ديسمبر ٢٠٢٦. الصفحة دي بتستورد ملف الستايل الحقيقي بتاع البوابة، فمفيش نسخة تانية من الألوان أو المقاسات.</p>
+    <div class="swatches">
+      <div class="swatch"><i style="background:#b91632"></i><b>الأحمر الأساسي</b><span>#B91632</span></div>
+      <div class="swatch"><i style="background:#8e1027"></i><b>أحمر غامق</b><span>#8E1027</span></div>
+      <div class="swatch"><i style="background:#ffc845"></i><b>الأصفر</b><span>#FFC845</span></div>
+      <div class="swatch"><i style="background:#171824"></i><b>الحبر</b><span>#171824</span></div>
+      <div class="swatch"><i style="background:#f8f9fc;border:1px solid #e5e8f0"></i><b>الخلفية</b><span>#F8F9FC</span></div>
+      <div class="swatch"><i style="background:#fdeef1"></i><b>أحمر فاتح</b><span>#FDEEF1</span></div>
+    </div>
+  </header>
+
+  <section class="frame">
+    <div class="label"><span>لوحة المحل — الطلبات</span><span>1440 × 900</span></div>
+    <div class="portal">
+      <aside class="sidebar">
+        <span class="brand"><span class="brand-word">طيارك</span><svg viewBox="0 0 96 14" aria-hidden="true"><path d="M3 4c24 11 62 11 90-1"></path></svg></span>
+        <nav aria-label="أقسام البوابة">
+          <a href="#" aria-current="page"><svg class="icon" viewBox="0 0 24 24"><path d="M6 4h12v16H6V4Zm3 5h6m-6 4h6m-6 4h3"></path></svg>طلبات الفروع</a>
+          <a href="#"><svg class="icon" viewBox="0 0 24 24"><path d="M4 8l8-4 8 4v8l-8 4-8-4V8Zm0 0 8 4 8-4m-8 4v8"></path></svg>المنتجات</a>
+          <a href="#"><svg class="icon" viewBox="0 0 24 24"><path d="M4 9h11a5 5 0 0 1 0 10H8M4 9l4-4M4 9l4 4"></path></svg>مرتجعات الفروع</a>
+          <a href="#"><svg class="icon" viewBox="0 0 24 24"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2V3Zm3 5h6m-6 4h6"></path></svg>كشف البضاعة</a>
+          <a href="#"><svg class="icon" viewBox="0 0 24 24"><path d="M4 12V4h8l8 8-8 8-8-8Zm4-5v1"></path></svg>مبيعات الفروع</a>
+          <a href="#"><svg class="icon" viewBox="0 0 24 24"><path d="M12 3 5 6v6c0 4 3 7 7 9 4-2 7-5 7-9V6l-7-3Zm-3 9 2 2 4-4"></path></svg>تقييمات الفروع</a>
+          <a href="#"><svg class="icon" viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4V5Zm4 4h8m-8 3h5"></path></svg>المساعدة</a>
+        </nav>
+        <div class="sidebar-user"><a href="#"><strong>سوبر ماركت النور</strong><span>محل • حسابي</span></a><button type="button"><svg class="icon" viewBox="0 0 24 24"><path d="M10 4H5v16h5m4-12 4 4-4 4m4-4H9"></path></svg>تسجيل الخروج</button></div>
+      </aside>
+      <main class="content">
+        <header class="topbar"><h1>طلبات فروعك</h1><span class="notice">مفتوح الآن • الفرع الرئيسي</span></header>
+        <div class="page-head"><div><h2>النهارده</h2><p>كل فرع بيشوف طلباته بس. الأرقام دي بيانات عيّنة للتصميم.</p></div><div class="page-actions"><button type="button" class="primary">تحديث</button></div></div>
+        <div class="metrics">
+          <article data-tone="danger"><span class="stat-icon"><svg class="icon" viewBox="0 0 24 24"><path d="M6 4h12v16H6V4Zm3 5h6m-6 4h6m-6 4h3"></path></svg></span><span>طلبات جديدة</span><strong>12</strong></article>
+          <article data-tone="warning"><span class="stat-icon"><svg class="icon" viewBox="0 0 24 24"><path d="M4 8l8-4 8 4v8l-8 4-8-4V8Zm0 0 8 4 8-4m-8 4v8"></path></svg></span><span>قيد التجهيز</span><strong>8</strong></article>
+          <article data-tone="info"><span class="stat-icon"><svg class="icon" viewBox="0 0 24 24"><path d="M6 21a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5ZM18 8a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5ZM8.5 18.5H15a3.5 3.5 0 0 0 0-7H9a3.5 3.5 0 0 1 0-7h6.5"></path></svg></span><span>جاهز للاستلام</span><strong>6</strong></article>
+          <article data-tone="success"><span class="stat-icon"><svg class="icon" viewBox="0 0 24 24"><path d="M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm-7 10c0-4 3-7 7-7s7 3 7 7"></path></svg></span><span>اتسلم النهارده</span><strong>24</strong></article>
+          <article data-tone="gold"><span class="stat-icon"><svg class="icon" viewBox="0 0 24 24"><path d="M4 10v10h16V10M3 10l2-6h14l2 6a3 3 0 0 1-6 0 3 3 0 0 1-6 0 3 3 0 0 1-6 0Zm6 10v-5h6v5"></path></svg></span><span>مبيعات النهارده</span><strong><bdi>1,284.00 ج.م</bdi></strong></article>
+        </div>
+        <div class="filter-row"><div class="segments" role="group" aria-label="عرض الطلبات"><button type="button" aria-pressed="true">الكل (30)</button><button type="button" aria-pressed="false">محتاجة تجهيز (12)</button><button type="button" aria-pressed="false">مجدولة</button><button type="button" aria-pressed="false">جاهزة أو خلصت</button></div></div>
+        <div class="cols" style="margin-block-start:16px">
+          <div class="col" data-tone="danger">
+            <h3><span>طلب جديد</span><span>12</span></h3>
+            <article class="stops-card"><h4 dir="ltr">#TY-45821</h4><p class="meta"><span>منذ دقيقتين</span><span>3 أصناف</span></p><p class="amount"><bdi>42.00 ج.م</bdi></p><button type="button" class="primary">بدء التجهيز</button></article>
+            <article class="stops-card"><h4 dir="ltr">#TY-45820</h4><p class="meta"><span>منذ 4 دقائق</span><span>5 أصناف</span></p><p class="amount"><bdi>36.00 ج.م</bdi></p><button type="button" class="primary">بدء التجهيز</button></article>
+          </div>
+          <div class="col" data-tone="warning">
+            <h3><span>قيد التجهيز</span><span>8</span></h3>
+            <article class="stops-card"><h4 dir="ltr">#TY-45818</h4><p class="meta"><span>منذ 9 دقائق</span><span>4 أصناف</span></p><p class="amount"><bdi>64.00 ج.م</bdi></p><span class="badge" data-tone="warning">قيد التجهيز 70%</span></article>
+            <article class="stops-card"><h4 dir="ltr">#TY-45817</h4><p class="meta"><span>منذ 6 دقائق</span><span>2 صنف</span></p><p class="amount"><bdi>36.00 ج.م</bdi></p><span class="badge" data-tone="warning">قيد التجهيز 50%</span></article>
+          </div>
+          <div class="col" data-tone="info">
+            <h3><span>جاهز للاستلام</span><span>6</span></h3>
+            <article class="stops-card"><h4 dir="ltr">#TY-45814</h4><p class="meta"><span>منذ 35 دقيقة</span><span>2 صنف</span></p><p class="amount"><bdi>48.00 ج.م</bdi></p><span class="badge" data-tone="info">مستني المندوب</span></article>
+            <article class="stops-card"><h4 dir="ltr">#TY-45813</h4><p class="meta"><span>منذ 41 دقيقة</span><span>1 صنف</span></p><p class="amount"><bdi>21.00 ج.م</bdi></p><span class="badge" data-tone="info">مستني المندوب</span></article>
+          </div>
+          <div class="col" data-tone="success">
+            <h3><span>اتسلم</span><span>24</span></h3>
+            <article class="stops-card"><h4 dir="ltr">#TY-45810</h4><p class="meta"><span>منذ 52 دقيقة</span><span>3 أصناف</span></p><p class="amount"><bdi>36.00 ج.م</bdi></p><span class="badge" data-tone="success">اتسلم للعميل</span></article>
+            <article class="stops-card"><h4 dir="ltr">#TY-45809</h4><p class="meta"><span>منذ ساعة</span><span>2 صنف</span></p><p class="amount"><bdi>28.00 ج.م</bdi></p><span class="badge" data-tone="success">اتسلم للعميل</span></article>
+          </div>
+        </div>
+      </main>
+    </div>
+  </section>
+
+  <section class="frame">
+    <div class="label"><span>لوحة الإدارة — نظرة عامة</span><span>1440 × 900</span></div>
+    <div class="portal">
+      <aside class="sidebar">
+        <span class="brand"><span class="brand-word">طيارك</span><svg viewBox="0 0 96 14" aria-hidden="true"><path d="M3 4c24 11 62 11 90-1"></path></svg></span>
+        <nav aria-label="أقسام البوابة">
+          <a href="#" aria-current="page"><svg class="icon" viewBox="0 0 24 24"><path d="M4 4h7v9H4V4Zm9 0h7v5h-7V4Zm0 7h7v9h-7v-9Zm-9 4h7v5H4v-5Z"></path></svg>نظرة عامة</a>
+          <a href="#"><svg class="icon" viewBox="0 0 24 24"><path d="M6 4h12v16H6V4Zm3 5h6m-6 4h6m-6 4h3"></path></svg>الطلبات</a>
+          <a href="#"><svg class="icon" viewBox="0 0 24 24"><path d="M6 21a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5ZM18 8a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5ZM8.5 18.5H15a3.5 3.5 0 0 0 0-7H9a3.5 3.5 0 0 1 0-7h6.5"></path></svg>العمليات والتوزيع</a>
+          <a href="#"><svg class="icon" viewBox="0 0 24 24"><path d="M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm-7 10c0-4 3-7 7-7s7 3 7 7"></path></svg>المندوبين</a>
+          <a href="#"><svg class="icon" viewBox="0 0 24 24"><path d="M4 10v10h16V10M3 10l2-6h14l2 6a3 3 0 0 1-6 0 3 3 0 0 1-6 0 3 3 0 0 1-6 0Zm6 10v-5h6v5"></path></svg>المحلات</a>
+          <a href="#"><svg class="icon" viewBox="0 0 24 24"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2V3Zm3 5h6m-6 4h6"></path></svg>المراجعة المحاسبية</a>
+          <a href="#"><svg class="icon" viewBox="0 0 24 24"><path d="M4 12V4h8l8 8-8 8-8-8Zm4-5v1"></path></svg>الأسعار والحدود</a>
+        </nav>
+        <div class="sidebar-user"><a href="#"><strong>مدير المنصة</strong><span>إدارة • حسابي</span></a><button type="button"><svg class="icon" viewBox="0 0 24 24"><path d="M10 4H5v16h5m4-12 4 4-4 4m4-4H9"></path></svg>تسجيل الخروج</button></div>
+      </aside>
+      <main class="content">
+        <header class="topbar"><h1>المنطقة دلوقتي</h1><span class="notice">ديروط • اليوم بيبدأ ١٢ بالليل</span></header>
+        <div class="page-head"><div><h2>محتاج تدخّل</h2><p>الأرقام وقت آخر تحديث. بيانات عيّنة للتصميم.</p></div><div class="page-actions"><button type="button">تحديث</button></div></div>
+        <div class="metrics">
+          <article data-tone="danger"><span class="stat-icon"><svg class="icon" viewBox="0 0 24 24"><path d="M6 4h12v16H6V4Zm3 5h6m-6 4h6m-6 4h3"></path></svg></span><span>طلبات جديدة النهارده</span><strong>128</strong></article>
+          <article data-tone="success"><span class="stat-icon"><svg class="icon" viewBox="0 0 24 24"><path d="M4 8l8-4 8 4v8l-8 4-8-4V8Zm0 0 8 4 8-4m-8 4v8"></path></svg></span><span>اتسلم النهارده</span><strong>102</strong></article>
+          <article data-tone="info"><span class="stat-icon"><svg class="icon" viewBox="0 0 24 24"><path d="M6 21a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5ZM18 8a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5ZM8.5 18.5H15a3.5 3.5 0 0 0 0-7H9a3.5 3.5 0 0 1 0-7h6.5"></path></svg></span><span>طلبات شغالة دلوقتي</span><strong>18</strong></article>
+          <article data-tone="info"><span class="stat-icon"><svg class="icon" viewBox="0 0 24 24"><path d="M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm-7 10c0-4 3-7 7-7s7 3 7 7"></path></svg></span><span>مندوبين متصلين</span><strong>7 <small>من أصل 9</small></strong></article>
+          <article data-tone="warning"><span class="stat-icon"><svg class="icon" viewBox="0 0 24 24"><path d="M4 10v10h16V10M3 10l2-6h14l2 6a3 3 0 0 1-6 0 3 3 0 0 1-6 0 3 3 0 0 1-6 0Zm6 10v-5h6v5"></path></svg></span><span>فروع مقفولة</span><strong>2</strong></article>
+        </div>
+        <div class="two" style="margin-block-start:16px">
+          <section class="panel chart"><h3 class="section-title" style="margin-block-start:0">الطلبات آخر 7 أيام</h3>
+            <div class="bars"><i style="block-size:42%"></i><i style="block-size:58%"></i><i style="block-size:47%"></i><i style="block-size:71%"></i><i style="block-size:64%"></i><i style="block-size:86%"></i><i style="block-size:78%"></i></div>
+          </section>
+          <section class="panel"><h3 class="section-title" style="margin-block-start:0">محتاج تدخّل</h3>
+            <div class="attention" style="grid-template-columns:minmax(0,1fr)">
+              <a href="#"><span>طلبات مستنية تعيين مندوب</span><span class="badge" data-tone="warning">3</span></a>
+              <a href="#"><span>نزاعات محتاجة مراجعة</span><span class="badge" data-tone="warning">1</span></a>
+            </div>
+          </section>
+        </div>
+        <section class="panel" style="margin-block-start:16px"><h3 class="section-title" style="margin-block-start:0">آخر الطلبات</h3>
+          <table class="board-table"><thead><tr><th>الطلب</th><th>المحل</th><th>الحالة</th><th>القيمة</th></tr></thead>
+          <tbody>
+            <tr><td>#TY-45821</td><td>سوبر ماركت النور</td><td><span class="badge" data-tone="danger">طلب جديد</span></td><td><bdi>42.00 ج.م</bdi></td></tr>
+            <tr><td>#TY-45818</td><td>صيدلية ديروط</td><td><span class="badge" data-tone="warning">قيد التجهيز</span></td><td><bdi>64.00 ج.م</bdi></td></tr>
+            <tr><td>#TY-45810</td><td>مطعم أبو ياسين</td><td><span class="badge" data-tone="success">اتسلم</span></td><td><bdi>36.00 ج.م</bdi></td></tr>
+          </tbody></table>
+        </section>
+      </main>
+    </div>
+  </section>
+</div>
+</body>
+</html>

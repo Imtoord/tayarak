@@ -27,8 +27,8 @@ for (const [name, theme] of [['light', light], ['dark', dark], ['dark (device)',
     for (const [fg, bg] of marks) assert.ok(ratio(theme[fg], theme[bg]) >= 3, `${name}: --${fg} on --${bg} is ${ratio(theme[fg], theme[bg]).toFixed(2)}:1`);
   });
 }
-test('the brand red is #E60012 in both themes, and the device theme matches the chosen dark theme', () => {
-  assert.equal(light.brand.toLowerCase(), '#e60012'); assert.equal(dark.brand.toLowerCase(), '#e60012');
+test('the brand red is #B91632 in both themes, and the device theme matches the chosen dark theme', () => {
+  assert.equal(light.brand.toLowerCase(), '#b91632'); assert.equal(dark.brand.toLowerCase(), '#b91632');
   assert.deepEqual(system, dark);
   assert.match(css, /@media \(prefers-color-scheme: dark\) \{\s*:root\[data-theme=system\]/);
 });
