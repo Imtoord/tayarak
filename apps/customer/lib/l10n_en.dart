@@ -649,4 +649,13 @@ const customerEnglish = <String, String>{
   'الطلب اتلغى، ومفيش حاجة تدفعها.':
       "The order was cancelled and there is nothing to pay.",
   'الإلغاء اتسجّل ومفيش حاجة تدفعها. الطلب هيتقفل لما المحل يرجّع للمندوب فلوسه.': "The cancellation is recorded and there is nothing to pay. The order closes once the shop gives the Rider the money back.",
+
+  'أهلاً بيك': 'Welcome',
+  'من مطاعم المنطقة': 'From restaurants near you',
+  'مندوب يستلم ويوصّل': 'A rider picks up and delivers',
+  'بنشتريها ونوصّلها': 'We buy it and bring it',
+  'مندوب يوصّلك': 'A rider takes you',
+  'السعر ووقت الوصول قبل التأكيد': 'Price and arrival time before you confirm',
+  'بتشوفهم قبل ما تدفع، ومفيش مفاجآت بعدها.':
+      'You see both before you pay, with no surprises after.',
 };

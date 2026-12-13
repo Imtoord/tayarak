@@ -164,36 +164,16 @@ class _ArtPainter extends CustomPainter {
       fade != oldDelegate.fade;
 }
 
-/// Art, colour and the real vendor category. A null category has no shops yet.
-List<(String, Color, Rect, String?)> get categories => [
-  (tr('مخابز'), Color(0xFFFFE5CE), Rect.fromLTWH(450, 686, 114, 92), 'BAKERY'),
-  (
-    tr('خضار وفاكهة'),
-    Color(0xFFFFE5D8),
-    Rect.fromLTWH(310, 688, 115, 89),
-    'GROCERY',
-  ),
-  (
-    tr('سوبر ماركت'),
-    Color(0xFFF0F0ED),
-    Rect.fromLTWH(169, 688, 113, 89),
-    'GROCERY',
-  ),
-  (tr('توصيل طرود'), Color(0xFFFFE3D2), Rect.fromLTWH(26, 688, 115, 91), null),
-  (
-    tr('مطاعم'),
-    Color(0xFFFFDBD5),
-    Rect.fromLTWH(311, 839, 113, 91),
-    'RESTAURANT',
-  ),
-  (
-    tr('محلات متنوعة'),
-    Color(0xFFFFE3A9),
-    Rect.fromLTWH(169, 838, 112, 92),
-    'OTHER',
-  ),
-  (tr('صيدليات'), Color(0xFFD9ECFF), Rect.fromLTWH(27, 838, 113, 91), null),
-  (tr('المزيد'), Color(0xFFFFEBEE), Rect.fromLTWH(459, 846, 96, 75), 'ALL'),
+/// A category, its vendor type and the icon the sheet language draws it with. A null category has no shops yet.
+List<(String, IconData, String?)> get categories => [
+  (tr('مخابز'), Icons.bakery_dining_outlined, 'BAKERY'),
+  (tr('خضار وفاكهة'), Icons.eco_outlined, 'GROCERY'),
+  (tr('سوبر ماركت'), Icons.shopping_basket_outlined, 'GROCERY'),
+  (tr('توصيل طرود'), Icons.inventory_2_outlined, null),
+  (tr('مطاعم'), Icons.restaurant_outlined, 'RESTAURANT'),
+  (tr('محلات متنوعة'), Icons.storefront_outlined, 'OTHER'),
+  (tr('صيدليات'), Icons.local_pharmacy_outlined, null),
+  (tr('المزيد'), Icons.grid_view_rounded, 'ALL'),
 ];
 
 class CustomerHome extends StatefulWidget {
@@ -226,14 +206,17 @@ class _CustomerHomeState extends State<CustomerHome> {
     final client = widget.client;
     if (client == null || (client.store != null && !client.authenticated)) {
       unawaited(
-        api.restore(requiredRole: 'CUSTOMER').then((me) {
-          if (me != null && mounted) {
-            setState(() {});
-            // The home shows the area this account chose on this phone, as the shops page does (QA 1.0.0 re-test).
-            loadRegion();
-            loadRide();
-          }
-        }).catchError((Object _) {}),
+        api
+            .restore(requiredRole: 'CUSTOMER')
+            .then((me) {
+              if (me != null && mounted) {
+                setState(() {});
+                // The home shows the area this account chose on this phone, as the shops page does (QA 1.0.0 re-test).
+                loadRegion();
+                loadRide();
+              }
+            })
+            .catchError((Object _) {}),
       );
     }
   }
@@ -570,28 +553,14 @@ class _CustomerHomeState extends State<CustomerHome> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Transform.translate(
-                    offset: const Offset(0, -22),
-                    child: regionPill(),
-                  ),
-                  Transform.translate(
-                    offset: const Offset(0, -10),
-                    child: searchField(),
-                  ),
-                  const SizedBox(height: 6),
+                  regionPill(),
+                  const SizedBox(height: 10),
+                  searchField(),
+                  const SizedBox(height: 14),
                   HomeBanners(
                     api: api,
                     region: region,
-                    fallback: ClipRRect(
-                      borderRadius: BorderRadius.circular(22),
-                      child: const AspectRatio(
-                        aspectRatio: 555 / 291,
-                        child: ReferenceArt(
-                          1,
-                          Rect.fromLTWH(20, 364, 555, 291),
-                        ),
-                      ),
-                    ),
+                    fallback: const SizedBox.shrink(),
                   ),
                   HomeDiscoveryRows(api: api, region: region),
                   if (activeRideId != null)
@@ -614,25 +583,29 @@ class _CustomerHomeState extends State<CustomerHome> {
                         children: [
                           service(
                             tr('طلبات المطاعم'),
-                            const Rect.fromLTWH(332, 466, 217, 176),
+                            tr('من مطاعم المنطقة'),
+                            Icons.restaurant_outlined,
                             width,
                             () => openShops(tr('طلبات المطاعم'), 'RESTAURANT'),
                           ),
                           service(
                             tr('توصيل طرد'),
-                            const Rect.fromLTWH(34, 478, 222, 164),
+                            tr('مندوب يستلم ويوصّل'),
+                            Icons.inventory_2_outlined,
                             width,
                             openParcels,
                           ),
                           service(
                             tr('اطلب أي حاجة'),
-                            const Rect.fromLTWH(44, 762, 216, 187),
+                            tr('بنشتريها ونوصّلها'),
+                            Icons.shopping_bag_outlined,
                             width,
                             orderAnything,
                           ),
                           service(
                             tr('مشوار شخصي'),
-                            const Rect.fromLTWH(334, 762, 222, 187),
+                            tr('مندوب يوصّلك'),
+                            Icons.two_wheeler_outlined,
                             width,
                             openRide,
                           ),
@@ -655,37 +628,49 @@ class _CustomerHomeState extends State<CustomerHome> {
                   Container(
                     padding: const EdgeInsets.all(18),
                     decoration: BoxDecoration(
-                      color: const Color(0xFFFFDFDC),
-                      borderRadius: BorderRadius.circular(22),
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(color: const Color(0xFFECECF1)),
                     ),
                     child: Row(
                       children: [
+                        Container(
+                          width: 40,
+                          height: 40,
+                          decoration: BoxDecoration(
+                            color: brandRed.withValues(alpha: 0.07),
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: const Icon(
+                            Icons.receipt_long_outlined,
+                            size: 20,
+                            color: brandRed,
+                          ),
+                        ),
+                        const SizedBox(width: 14),
                         Expanded(
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(
-                                tr('طلباتك، بكل عناية'),
-                                style: TextStyle(
-                                  fontSize: 19,
-                                  fontWeight: FontWeight.w900,
+                                tr('السعر ووقت الوصول قبل التأكيد'),
+                                style: const TextStyle(
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.w800,
+                                  color: tayarakInk,
                                 ),
                               ),
+                              const SizedBox(height: 3),
                               Text(
-                                tr(
-                                  'السعر ووقت الوصول بيظهروا قبل تأكيد الطلب.',
+                                tr('بتشوفهم قبل ما تدفع، ومفيش مفاجآت بعدها.'),
+                                style: const TextStyle(
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w500,
+                                  color: tayarakMuted,
+                                  height: 1.35,
                                 ),
                               ),
                             ],
-                          ),
-                        ),
-                        SizedBox(width: 12),
-                        SizedBox(
-                          width: 96,
-                          height: 78,
-                          child: ReferenceArt(
-                            1,
-                            Rect.fromLTWH(58, 996, 150, 100),
                           ),
                         ),
                       ],
@@ -720,40 +705,37 @@ class _CustomerHomeState extends State<CustomerHome> {
     ),
   );
 
+  /// Flat, hairline, one row: where the order goes, and a way to change it.
   Widget regionPill() => Material(
     color: Colors.white,
-    elevation: 3,
-    shadowColor: const Color(0x44503038),
-    shape: const StadiumBorder(),
+    shape: RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(14),
+      side: const BorderSide(color: Color(0xFFECECF1)),
+    ),
     clipBehavior: Clip.antiAlias,
     child: InkWell(
       onTap: chooseRegion,
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+        padding: const EdgeInsets.fromLTRB(14, 14, 12, 14),
         child: Row(
           children: [
-            const Icon(Icons.my_location, color: Color(0xFF6A5E74)),
+            const Icon(Icons.place_outlined, color: brandRed, size: 20),
             const SizedBox(width: 10),
             Expanded(
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.end,
-                children: [
-                  const Icon(Icons.expand_more, color: brandRed),
-                  const SizedBox(width: 6),
-                  Flexible(
-                    child: Text(
-                      region ?? tr('اختار منطقة التوصيل'),
-                      style: const TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                  ),
-                ],
+              child: Text(
+                region ?? tr('اختار منطقة التوصيل'),
+                style: const TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w700,
+                  color: tayarakInk,
+                ),
               ),
             ),
-            const SizedBox(width: 10),
-            const Icon(Icons.location_on, color: brandRed, size: 28),
+            const Icon(
+              Icons.expand_more_rounded,
+              color: tayarakMuted,
+              size: 22,
+            ),
           ],
         ),
       ),
@@ -774,24 +756,41 @@ class _CustomerHomeState extends State<CustomerHome> {
         : null,
     onChanged: (value) => setState(() => query = value),
     textInputAction: TextInputAction.search,
+    style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
     decoration: InputDecoration(
       hintText: api.authenticated
           ? tr('ابحث عن محل أو منتج…')
           : tr('ابحث عن قسم…'),
-      prefixIcon: const Icon(Icons.search_rounded, size: 28),
-      fillColor: const Color(0xFFF1EFF6),
+      hintStyle: const TextStyle(
+        fontSize: 15,
+        fontWeight: FontWeight.w500,
+        color: tayarakMuted,
+      ),
+      prefixIcon: const Icon(
+        Icons.search_rounded,
+        size: 22,
+        color: tayarakMuted,
+      ),
+      filled: true,
+      fillColor: Colors.white,
+      contentPadding: const EdgeInsets.symmetric(vertical: 14),
       enabledBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(30),
-        borderSide: BorderSide.none,
+        borderRadius: BorderRadius.circular(14),
+        borderSide: const BorderSide(color: Color(0xFFECECF1)),
+      ),
+      focusedBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(14),
+        borderSide: const BorderSide(color: brandRed, width: 1.4),
       ),
       border: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(30),
-        borderSide: BorderSide.none,
+        borderRadius: BorderRadius.circular(14),
+        borderSide: const BorderSide(color: Color(0xFFECECF1)),
       ),
     ),
   );
 
-  Widget categoryGrid(List<(String, Color, Rect, String?)> visible) =>
+  /// Flat tiles with a tinted glyph: the category is the label, not an illustration.
+  Widget categoryGrid(List<(String, IconData, String?)> visible) =>
       LayoutBuilder(
         builder: (context, box) {
           // Larger text needs fewer columns, not clipped labels.
@@ -810,27 +809,39 @@ class _CustomerHomeState extends State<CustomerHome> {
                 SizedBox(
                   width: width,
                   child: Material(
-                    color: c.$2,
-                    borderRadius: BorderRadius.circular(20),
+                    color: Colors.white,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(14),
+                      side: const BorderSide(color: Color(0xFFECECF1)),
+                    ),
                     clipBehavior: Clip.antiAlias,
                     child: InkWell(
-                      onTap: () => openShops(c.$1, c.$4),
+                      onTap: () => openShops(c.$1, c.$3),
                       child: Padding(
-                        padding: const EdgeInsets.fromLTRB(5, 8, 5, 10),
+                        padding: const EdgeInsets.symmetric(
+                          vertical: 14,
+                          horizontal: 6,
+                        ),
                         child: Column(
                           children: [
-                            SizedBox(
-                              height: (width * .72).clamp(48.0, 110.0),
-                              child: ReferenceArt(1, c.$3, fade: true),
+                            Container(
+                              width: 42,
+                              height: 42,
+                              decoration: BoxDecoration(
+                                color: brandRed.withValues(alpha: 0.07),
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                              child: Icon(c.$2, size: 21, color: brandRed),
                             ),
-                            const SizedBox(height: 4),
+                            const SizedBox(height: 8),
                             Text(
                               c.$1,
                               textAlign: TextAlign.center,
                               style: const TextStyle(
                                 fontSize: 12.5,
-                                height: 1.4,
-                                fontWeight: FontWeight.w800,
+                                height: 1.3,
+                                fontWeight: FontWeight.w700,
+                                color: tayarakInk,
                               ),
                             ),
                           ],
@@ -844,52 +855,60 @@ class _CustomerHomeState extends State<CustomerHome> {
         },
       );
 
+  /// One service, one line of meaning: a flat card, a glyph, and the action.
   Widget service(
     String title,
-    Rect artwork,
+    String note,
+    IconData icon,
     double width,
     VoidCallback onTap,
   ) => SizedBox(
     width: width,
     child: Material(
-      color: const Color(0xFFFFF8F7),
+      color: Colors.white,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(22),
-        side: const BorderSide(color: brandRed, width: 1.4),
+        borderRadius: BorderRadius.circular(16),
+        side: const BorderSide(color: Color(0xFFECECF1)),
       ),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: onTap,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            SizedBox(
-              height: (width * .66).clamp(90.0, 190.0),
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(10, 10, 10, 2),
-                child: ReferenceArt(2, artwork, fade: true),
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Container(
+                width: 44,
+                height: 44,
+                decoration: BoxDecoration(
+                  color: brandRed.withValues(alpha: 0.07),
+                  borderRadius: BorderRadius.circular(13),
+                ),
+                child: Icon(icon, size: 22, color: brandRed),
               ),
-            ),
-            ClipPath(
-              clipper: const _WaveTop(),
-              child: ColoredBox(
-                color: brandRed,
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(8, 18, 8, 12),
-                  child: Text(
-                    title,
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 16.5,
-                      height: 1.4,
-                      fontWeight: FontWeight.w900,
-                    ),
-                  ),
+              const SizedBox(height: 14),
+              Text(
+                title,
+                style: const TextStyle(
+                  fontSize: 15.5,
+                  fontWeight: FontWeight.w800,
+                  color: tayarakInk,
+                  height: 1.25,
                 ),
               ),
-            ),
-          ],
+              const SizedBox(height: 4),
+              Text(
+                note,
+                style: const TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w500,
+                  color: tayarakMuted,
+                  height: 1.35,
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     ),
@@ -1020,111 +1039,71 @@ List<(String, String)> get _help => [
 class _HomeHeader extends StatelessWidget {
   const _HomeHeader({required this.onNotifications});
   final VoidCallback onNotifications;
+
+  /// A light surface and a typographic greeting. The page title carries the hierarchy; red is kept for
+  /// actions and state, never as a background to a greeting.
   @override
   Widget build(BuildContext context) {
     final top = MediaQuery.paddingOf(context).top;
-    return SizedBox(
-      height: 166 + top,
-      child: CustomPaint(
-        painter: const _HeaderPainter(),
-        child: Padding(
-          padding: EdgeInsets.only(top: top),
-          child: Stack(
-            children: [
-              const Positioned(
-                left: 58,
-                right: 12,
-                top: 2,
-                height: 124,
-                child: ReferenceArt(
-                  2,
-                  Rect.fromLTWH(70, 62, 500, 172),
-                  fade: true,
-                ),
-              ),
-              Positioned(
-                left: 8,
-                top: 10,
-                child: IconButton(
-                  tooltip: tr('الإشعارات'),
-                  onPressed: onNotifications,
-                  icon: const Icon(
-                    Icons.notifications,
-                    color: Colors.white,
-                    size: 30,
+    return Padding(
+      padding: EdgeInsets.fromLTRB(20, top + 10, 12, 4),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  tr('أهلاً بيك'),
+                  style: const TextStyle(
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w600,
+                    color: tayarakMuted,
+                    letterSpacing: 0.1,
                   ),
                 ),
-              ),
-              // Under the bell, outside the brand art; white so it reads on the red header.
-              Positioned(
-                left: 4,
-                top: 62,
-                child: TextButtonTheme(
-                  data: TextButtonThemeData(
-                    style: TextButton.styleFrom(
-                      foregroundColor: Colors.white,
-                      padding: const EdgeInsets.symmetric(horizontal: 8),
-                      minimumSize: const Size(48, 48),
-                      textStyle: const TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w800,
-                      ),
+                const SizedBox(height: 2),
+                Semantics(
+                  header: true,
+                  child: Text(
+                    tr('طيارك'),
+                    style: const TextStyle(
+                      fontSize: 27,
+                      fontWeight: FontWeight.w800,
+                      color: tayarakInk,
+                      letterSpacing: -0.4,
+                      height: 1.15,
                     ),
                   ),
-                  child: const LanguageSwitch(),
+                ),
+              ],
+            ),
+          ),
+          IconButton(
+            tooltip: tr('الإشعارات'),
+            onPressed: onNotifications,
+            icon: const Icon(Icons.notifications_none_rounded, size: 26),
+            color: tayarakInk,
+          ),
+          TextButtonTheme(
+            data: TextButtonThemeData(
+              style: TextButton.styleFrom(
+                foregroundColor: tayarakMuted,
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+                minimumSize: const Size(48, 48),
+                textStyle: const TextStyle(
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w700,
                 ),
               ),
-            ],
+            ),
+            child: const LanguageSwitch(),
           ),
-        ),
+        ],
       ),
     );
   }
-}
-
-class _HeaderPainter extends CustomPainter {
-  const _HeaderPainter();
-  Path curve(Size size, double edge, double dip) => Path()
-    ..lineTo(0, size.height - edge)
-    ..quadraticBezierTo(
-      size.width / 2,
-      size.height + dip,
-      size.width,
-      size.height - edge,
-    )
-    ..lineTo(size.width, 0)
-    ..close();
-  @override
-  void paint(Canvas canvas, Size size) {
-    canvas
-      ..drawPath(curve(size, 22, 22), Paint()..color = const Color(0xFFFFC9C9))
-      ..drawPath(
-        curve(size, 36, 24),
-        Paint()
-          ..shader = const LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [Color(0xFFD9000F), brandRed],
-          ).createShader(Offset.zero & size),
-      );
-  }
-
-  @override
-  bool shouldRepaint(_HeaderPainter oldDelegate) => false;
-}
-
-class _WaveTop extends CustomClipper<Path> {
-  const _WaveTop();
-  @override
-  Path getClip(Size size) => Path()
-    ..moveTo(0, 8)
-    ..quadraticBezierTo(size.width * .25, -4, size.width * .52, 5)
-    ..quadraticBezierTo(size.width * .8, 13, size.width, 3)
-    ..lineTo(size.width, size.height)
-    ..lineTo(0, size.height)
-    ..close();
-  @override
-  bool shouldReclip(_WaveTop oldClipper) => false;
 }
 
 class _HomeBar extends StatelessWidget {
