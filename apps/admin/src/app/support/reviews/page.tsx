@@ -28,7 +28,7 @@ function Queue({ session, expired, region }: { session: WebSession; expired: () 
     desk.send(decision ? `reviews/${encodeURIComponent(row.id)}/appeal/decision` : `reviews/${encodeURIComponent(row.id)}/moderation`,
       decision ? { outcome: step.kind === 'DROP' ? 'HIDE' : 'KEEP', reason, expectedVersion: row.version } : { action: step.kind, reason, expectedVersion: row.version }, t('القرار اتسجل.'), async () => { setStep(null); await load(); });
   };
-  return <><PageHead title={t('مراجعة التقييمات')} actions={<button disabled={desk.busy} onClick={() => read(load)}><Icon name="refresh" />{t('تحديث')}</button>}>{t('التقييمات اللي حد بلّغ عنها واعتراضات المحلات. بتشوف النص بس، من غير اسم الكاتب. القرار بيحتاج سبب وبيتسجل، ومبنغيّرش نص التقييم أو نجومه.')}</PageHead>
+  return <><PageHead title={t('مراجعة التقييمات')} actions={<button disabled={desk.busy} onClick={() => read(load)}><Icon name="refresh" /><span className="label">{t('تحديث')}</span></button>}>{t('التقييمات اللي حد بلّغ عنها واعتراضات المحلات. بتشوف النص بس، من غير اسم الكاتب. القرار بيحتاج سبب وبيتسجل، ومبنغيّرش نص التقييم أو نجومه.')}</PageHead>
     <RecoveryStatus {...desk} error={problem || desk.error} />
     {!rows && desk.busy && <Skeleton />}{rows && !rows.length && <Empty title={t('مفيش تقييمات محتاجة مراجعة')} />}
     <div className="case-grid">{rows?.map(row => { const state = reviewStates[row.status], choices = moderationChoices(row), mine = step?.id === row.id ? step : null; return <article className="case-card" key={row.id}>

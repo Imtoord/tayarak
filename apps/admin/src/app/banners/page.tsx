@@ -31,7 +31,7 @@ function Banners({ session, expired, region }: { session: WebSession; expired: (
       desk.sendPicture(`admin/regions/${encodeURIComponent(region)}/banners?${query}`, blob, t('البانر ظهر في الصفحة الرئيسية للعملاء.'), async () => { setOpen(false); await load(); });
     } catch (error) { setProblem(error instanceof Error ? error.message : t('البانر مااتحفظش.')); }
   };
-  return <><PageHead title={t('بانرات الصفحة الرئيسية')} actions={<><button disabled={desk.busy} onClick={() => read(() => load())}><Icon name="refresh" />{t('تحديث')}</button><button className="primary" disabled={locked} aria-expanded={open} onClick={() => setOpen(!open)}>{t('بانر جديد')}</button></>}>{t('بتظهر فوق الصفحة الرئيسية لعملاء المنطقة بالترتيب، لحد 10 بانرات. البانر اللي بيفتح محل بيختفي لوحده لما المحل يقفل.')}</PageHead>
+  return <><PageHead title={t('بانرات الصفحة الرئيسية')} actions={<><button disabled={desk.busy} onClick={() => read(() => load())}><Icon name="refresh" /><span className="label">{t('تحديث')}</span></button><button className="primary" disabled={locked} aria-expanded={open} onClick={() => setOpen(!open)}>{t('بانر جديد')}</button></>}>{t('بتظهر فوق الصفحة الرئيسية لعملاء المنطقة بالترتيب، لحد 10 بانرات. البانر اللي بيفتح محل بيختفي لوحده لما المحل يقفل.')}</PageHead>
     <RecoveryStatus {...desk} />
     {open && <section className="panel"><h3>{t('بانر جديد')}</h3>
       <form className="edit-form" onSubmit={event => { event.preventDefault(); void create(event.currentTarget); }}>

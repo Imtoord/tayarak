@@ -82,7 +82,7 @@ function Inbox({ session, expired, region }: { session: WebSession; expired: () 
       <Segments<Kind> label={t('نوع المحادثة')} value={kind} disabled={busy} options={kindOptions} onChange={value => { setOpen(null); setKind(value); }} />
       <label>{t('الحالة')}<select value={state} disabled={busy} onChange={event => { setOpen(null); setState(event.target.value); }}>{states.map(s => <option key={s.value} value={s.value}>{t(s.label)}</option>)}</select></label>
       <form onSubmit={find} className="chat-search" role="search"><label>{t('كود الطلب')}<input dir="ltr" value={q} maxLength={12} placeholder={t('مثال: 7K2QXA')} onChange={event => setQ(event.target.value)} /></label><button disabled={busy}>{t('دوّر')}</button>{search && <button type="button" onClick={() => { setQ(''); setSearch(''); }}>{t('كل الطلبات')}</button>}</form>
-      <button disabled={busy} onClick={() => void list()}><Icon name="refresh" />{t('تحديث')}</button>
+      <button disabled={busy} onClick={() => void list()}><Icon name="refresh" /><span className="label">{t('تحديث')}</span></button>
     </div>
     <div className="status-area">{busy && <div className="progress" aria-hidden="true" />}{error && <p role="alert" className="portal-error">{t(error)}</p>}</div>
     <div className="chat-desk" data-open={open ? true : undefined}>

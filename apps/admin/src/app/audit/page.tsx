@@ -26,7 +26,7 @@ function Explorer({ session, expired }: { session: WebSession; expired: () => vo
   useEffect(() => { read(async () => { setRegions(await session.request<{ id: string; name: string }[]>('regions')); await fetchPage(none); }); }, [session]);
   const apply = () => { setApplied(form); setRows(null); setBefore(null); read(() => fetchPage(form)); };
   const set = (key: keyof Filters) => (event: { target: { value: string } }) => setForm({ ...form, [key]: event.target.value });
-  return <><PageHead title={t('سجل المراجعة')} actions={<button disabled={desk.busy} onClick={() => read(() => { setRows(null); return fetchPage(applied); })}><Icon name="refresh" />{t('تحديث')}</button>}>{t('مين عمل إيه ومتى بتوقيت القاهرة. بنعرض السبب اللي الموظف كتبه بس، من غير بيانات شخصية. فتح السجل نفسه بيتسجل.')}</PageHead>
+  return <><PageHead title={t('سجل المراجعة')} actions={<button disabled={desk.busy} onClick={() => read(() => { setRows(null); return fetchPage(applied); })}><Icon name="refresh" /><span className="label">{t('تحديث')}</span></button>}>{t('مين عمل إيه ومتى بتوقيت القاهرة. بنعرض السبب اللي الموظف كتبه بس، من غير بيانات شخصية. فتح السجل نفسه بيتسجل.')}</PageHead>
     <form className="portal-controls audit-filters" onSubmit={event => { event.preventDefault(); apply(); }}>
       {regions.length > 1 && <label>{t('المنطقة')}<select value={form.regionId} onChange={set('regionId')}><option value="">{t('كل المناطق')}</option>{regions.map(row => <option key={row.id} value={row.id}>{row.name}</option>)}</select></label>}
       <label>{t('نوع الحدث')}<select value={form.action} onChange={set('action')}><option value="">{t('الكل')}</option>{choices.actions.map(code => <option key={code} value={code}>{t(auditLabels[code] ?? code)}</option>)}</select></label>

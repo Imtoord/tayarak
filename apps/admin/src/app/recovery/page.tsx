@@ -54,7 +54,7 @@ function Recovery({ session, expired }: { session: WebSession; expired: () => vo
   useEffect(() => { read(() => load('CANCELLATIONS', 'OPEN')); }, [load]);
   const go = (nextTab: Tab, nextView: View) => { setTab(nextTab); setView(nextView); read(() => load(nextTab, nextView)); };
   const reload = () => load(tab, view), page = tab === 'CASES' ? cases : requests;
-  return <><PageHead title={t('من الإلغاء لحد ما البضاعة ترجع')} actions={tab !== 'POLICY' && <button disabled={desk.busy} onClick={() => read(reload)}><Icon name="refresh" />{t('تحديث')}</button>}>{t('كل إلغاء بيوقف المسار لحد ما يتراجع. هنا بتفك المسار لباقي العملاء وتتابع البضاعة الراجعة.')}</PageHead>
+  return <><PageHead title={t('من الإلغاء لحد ما البضاعة ترجع')} actions={tab !== 'POLICY' && <button disabled={desk.busy} onClick={() => read(reload)}><Icon name="refresh" /><span className="label">{t('تحديث')}</span></button>}>{t('كل إلغاء بيوقف المسار لحد ما يتراجع. هنا بتفك المسار لباقي العملاء وتتابع البضاعة الراجعة.')}</PageHead>
     <div className="filter-row"><Segments<Tab> label={t('القسم')} value={tab} disabled={desk.busy} options={[{ value: 'CANCELLATIONS', label: t('طلبات الإلغاء') }, { value: 'CASES', label: t('المرتجعات والنزاعات') }, ...(session.actor?.role === 'SUPPORT' ? [] : [{ value: 'POLICY' as const, label: t('سياسة الإرجاع') }])]} onChange={next => go(next, 'OPEN')} />
       {tab !== 'POLICY' && <Segments<View> label={t('الحالة')} value={view} disabled={desk.busy} options={[{ value: 'OPEN', label: t('مفتوحة') }, { value: 'CLOSED', label: t('مقفولة') }]} onChange={next => go(tab, next)} />}</div>
     {session.actor?.role === 'SUPPORT' && <p className="info-note">{t('حساب خدمة العملاء بيشوف السجل بس. القرار للإدارة.')}</p>}

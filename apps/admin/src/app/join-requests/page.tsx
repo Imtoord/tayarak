@@ -18,7 +18,7 @@ function Requests({ session, expired, regionId }: { session: WebSession; expired
   const load = useCallback(() => run(async () => setRows(await session.request<Request[]>(`admin/join-requests?regionId=${encodeURIComponent(regionId)}`))), [run, session, regionId]);
   useEffect(() => { void load(); }, [load]);
   const set = (row: Request, status: string) => { const staffNote = window.prompt(t('ملاحظة (اختياري)')) ?? ''; void run(async () => { await session.request(`admin/join-requests/${row.id}`, { method: 'PATCH', body: { status, staffNote } }); await load(); }); };
-  return <><div className="button-row"><button disabled={busy} onClick={() => void load()}><Icon name="refresh" />{t('تحديث')}</button></div>
+  return <><div className="button-row"><button disabled={busy} onClick={() => void load()}><Icon name="refresh" /><span className="label">{t('تحديث')}</span></button></div>
     {error && <p role="alert" className="portal-error">{t(error)}</p>}
     {rows && !rows.length && <Empty title={t('مفيش طلبات انضمام مفتوحة')} />}
     <div className="case-grid">{rows?.map(r => <article className="case-card" key={r.id}><header><div><h3>{r.name}</h3><p>{r.kind === 'SHOP' ? t('محل') : t('مندوب')} • <bdi dir="ltr">{r.phone}</bdi></p></div><Badge tone={r.status === 'NEW' ? 'warning' : 'neutral'}>{t(labels[r.status] ?? r.status)}</Badge></header>

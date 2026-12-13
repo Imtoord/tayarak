@@ -27,7 +27,7 @@ function Orders({ session, expired }: { session: WebSession; expired: () => void
   const [found, setFound] = useState<Detail | null>(null);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => { const id = new URLSearchParams(window.location.search).get('id'); read(async () => { await load(''); if (id) setFound(await session.request<Detail>(`orders/${encodeURIComponent(id)}`)); }); }, [load]);
-  return <><PageHead title={t('كل طلبات مناطقك')} actions={<button disabled={desk.busy} onClick={() => read(() => load(status))}><Icon name="refresh" />{t('تحديث')}</button>}>{t('الصفحة دي للمتابعة. التوزيع من العمليات، والإلغاء والمرتجعات من القسم بتاعهم.')}</PageHead>
+  return <><PageHead title={t('كل طلبات مناطقك')} actions={<button disabled={desk.busy} onClick={() => read(() => load(status))}><Icon name="refresh" /><span className="label">{t('تحديث')}</span></button>}>{t('الصفحة دي للمتابعة. التوزيع من العمليات، والإلغاء والمرتجعات من القسم بتاعهم.')}</PageHead>
     <div className="portal-controls"><label>{t('حالة الطلب')}<select value={status} disabled={desk.busy} onChange={event => { const next = event.target.value; setStatus(next); read(() => load(next)); }}><option value="">{t('كل الحالات')}</option>{Object.entries(orderStates).map(([value, state]) => <option key={value} value={value}>{t(state.label)}</option>)}</select></label></div>
     <RecoveryStatus {...desk} />
     {found && <article className="case-card" aria-label={t('الطلب اللي اتفتح من البحث')}><header><div><h3>{t('طلب {code}', { code: orderCode(found.id) })}</h3></div>{found.status && orderStates[found.status] && <Badge tone={orderStates[found.status].tone}>{t(orderStates[found.status].label)}</Badge>}</header>

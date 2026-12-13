@@ -89,7 +89,7 @@ function Requests({ session, expired, regionId }: { session: WebSession; expired
   useEffect(() => { read(() => load('')); }, [regionId]);
   useEffect(() => { const timer = setInterval(() => { if (document.visibilityState === 'visible' && !desk.busy) void load().catch(() => setClosed(true)); }, 60000); return () => clearInterval(timer); }, [load, desk.busy]);
   return <>
-    <div className="portal-controls"><Segments label={t('حالة الطلب')} value={status} disabled={desk.busy} options={anythingFilters} onChange={next => { setStatus(next); setOpen(null); read(() => load(next)); }} /><button disabled={desk.busy} onClick={() => read(reload)}><Icon name="refresh" />{t('تحديث')}</button></div>
+    <div className="portal-controls"><Segments label={t('حالة الطلب')} value={status} disabled={desk.busy} options={anythingFilters} onChange={next => { setStatus(next); setOpen(null); read(() => load(next)); }} /><button disabled={desk.busy} onClick={() => read(reload)}><Icon name="refresh" /><span className="label">{t('تحديث')}</span></button></div>
     <RecoveryStatus {...desk} />
     {closed && <p className="small-note">{t('آخر تحديث تلقائي مانجحش؛ البيانات ممكن تكون قديمة.')}</p>}
     {!rows && desk.busy && <Skeleton />}

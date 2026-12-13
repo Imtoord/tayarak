@@ -21,7 +21,7 @@ function Board({ session, expired }: { session: WebSession; expired: () => void 
   const { busy, error, run } = usePortalTask(expired), [h, setH] = useState<Health | null>(null);
   const load = useCallback(() => run(async () => setH(await session.request<Health>('admin/health'))), [run, session]);
   useEffect(() => { void load(); }, [load]);
-  return <><PageHead title={t('صحة النظام')} actions={<button disabled={busy} onClick={() => void load()}><Icon name="refresh" />{t('تحديث')}</button>}>{t('أرقام وأوقات بس، من غير بيانات أشخاص.')}</PageHead>
+  return <><PageHead title={t('صحة النظام')} actions={<button disabled={busy} onClick={() => void load()}><Icon name="refresh" /><span className="label">{t('تحديث')}</span></button>}>{t('أرقام وأوقات بس، من غير بيانات أشخاص.')}</PageHead>
     {error && <p role="alert" className="portal-error">{t(error)}</p>}
     {h && <div className="case-grid">
       <article className="case-card"><h3>{t('قاعدة البيانات')} {h.database.up ? <Badge tone="success">{t('شغالة')}</Badge> : <Badge tone="danger">{t('واقفة')}</Badge>}</h3><p>{t('زمن الرد: {ms} مللي ثانية', { ms: h.database.latencyMs })}</p><p>{t('آخر تحديث للجداول:')} <bdi dir="ltr">{h.database.lastMigration ?? t('مش متاح لحساب التطبيق')}</bdi></p></article>

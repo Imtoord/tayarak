@@ -28,7 +28,7 @@ function Reviews({ session, expired }: { session: WebSession; expired: () => voi
     let note: string; try { note = noteOf(new FormData(event.currentTarget).get('note')); } catch (e) { setProblem((e as Error).message); return; }
     desk.send(`reviews/${encodeURIComponent(id)}/appeal`, { note }, t('الاعتراض اتبعت. الفريق هيراجعه.'), async () => { setAppealing(''); await load(); });
   };
-  return <><PageHead title={t('تقييمات فروعك')} actions={<button disabled={desk.busy || !branch} onClick={() => read(load)}><Icon name="refresh" />{t('تحديث')}</button>}>{t('العملاء بيقيّموا بعد ما الطلب يتسلم. مش بنعرض اسم العميل ولا بياناته. تقدر تعترض مرة واحدة على أي تقييم.')}</PageHead>
+  return <><PageHead title={t('تقييمات فروعك')} actions={<button disabled={desk.busy || !branch} onClick={() => read(load)}><Icon name="refresh" /><span className="label">{t('تحديث')}</span></button>}>{t('العملاء بيقيّموا بعد ما الطلب يتسلم. مش بنعرض اسم العميل ولا بياناته. تقدر تعترض مرة واحدة على أي تقييم.')}</PageHead>
     <div className="portal-controls"><label>{t('الفرع')}<select value={branch} disabled={desk.busy} onChange={event => setBranch(event.target.value)}><option value="">{t('اختار فرع')}</option>{branches.map(row => <option key={row.id} value={row.id}>{row.label}</option>)}</select></label></div>
     <RecoveryStatus {...desk} error={problem || desk.error} />
     {!branch && !desk.busy && <Empty title={t('اختار فرع علشان تشوف تقييماته')} />}{branch && !data && desk.busy && <Skeleton />}

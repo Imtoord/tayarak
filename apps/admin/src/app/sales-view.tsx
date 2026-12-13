@@ -34,11 +34,11 @@ export default function SalesView({ session, expired, path, staff = false }: { s
     setReport(answer);
     if (!branchId) setBranches(answer.branches.map(b => ({ branchId: b.branchId, branch: b.branch })));
   });
-  const table = (head: string, rows: { key: string; name: string; orders: number; units: number; goodsPiasters: number }[]) => <table><thead><tr><th scope="col">{head}</th><th scope="col">{t('الطلبات')}</th><th scope="col">{t('الكمية')}</th><th scope="col">{t('القيمة')}</th></tr></thead>
-    <tbody>{rows.map(r => <tr key={r.key}><td>{r.name}</td><td><bdi>{r.orders}</bdi></td><td><bdi>{r.units}</bdi></td><td><bdi>{money(r.goodsPiasters)}</bdi></td></tr>)}</tbody></table>;
+  const table = (head: string, rows: { key: string; name: string; orders: number; units: number; goodsPiasters: number }[]) => <div className="table-scroll fit" role="region" aria-label={head} tabIndex={0}><table><thead><tr><th scope="col">{head}</th><th scope="col">{t('الطلبات')}</th><th scope="col">{t('الكمية')}</th><th scope="col">{t('القيمة')}</th></tr></thead>
+    <tbody>{rows.map(r => <tr key={r.key}><td>{r.name}</td><td><bdi>{r.orders}</bdi></td><td><bdi>{r.units}</bdi></td><td><bdi>{money(r.goodsPiasters)}</bdi></td></tr>)}</tbody></table></div>;
   return <section className="report">
-    <div className="portal-controls" role="group" aria-label={t('الفترة')}>
-      {presets.map(p => <button key={p.value} type="button" disabled={busy} onClick={() => { const r = presetRange(p.value); setRange(r); show(r.from, r.to); }}>{t(p.label)}</button>)}
+    <div className="segments" role="group" aria-label={t('الفترة')}>
+      {presets.map(p => <button key={p.value} type="button" aria-pressed={presetRange(p.value).from === range.from && presetRange(p.value).to === range.to} disabled={busy} onClick={() => { const r = presetRange(p.value); setRange(r); show(r.from, r.to); }}>{t(p.label)}</button>)}
     </div>
     <form className="portal-controls period-form" onSubmit={event => { event.preventDefault(); if (valid) show(); }}>
       <label>{t('من يوم')}<input type="date" required value={range.from} onChange={e => setRange({ ...range, from: e.target.value })} /></label>

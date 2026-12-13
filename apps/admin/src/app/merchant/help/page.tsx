@@ -6,7 +6,7 @@ import RecoveryStatus from '../../recovery-status';
 import SessionGate from '../../session-gate';
 import { moment, parseTickets, plain, type Ticket, ticketState, topics } from '../../support.mjs';
 import SupportThread from '../../support-thread';
-import { Badge, Empty, Icon, PageHead, Skeleton } from '../../ui';
+import { Badge, Empty, PageHead, Skeleton } from '../../ui';
 import { useRecovery } from '../../use-recovery';
 import type { WebSession } from '../../web-session.mjs';
 
@@ -25,7 +25,7 @@ function Help({ session, expired }: { session: WebSession; expired: () => void }
       <label>{t('عن أنهي طلب؟')}<select value={about} onChange={event => setAbout(event.target.value)}><option value="">{t('مش عن طلب معين')}</option>{orders.map(row => <option key={row.id} value={row.id}>{t('طلب {code} • {branch}', { code: row.orderCode, branch: row.branchLabel })}</option>)}</select></label>
       {!about && regions.length > 1 && <label>{t('المنطقة')}<select name="region" required defaultValue=""><option value="" disabled>{t('اختار')}</option>{regions.map(row => <option key={row.id} value={row.id}>{row.name}</option>)}</select></label>}
       <label>{t('احكيلنا اللي حصل')}<textarea name="message" rows={4} maxLength={2000} required /></label><div className="button-row"><button className="primary" disabled={locked}>{t('إرسال')}</button><button type="button" disabled={locked} onClick={() => setWriting(false)}>{t('رجوع')}</button></div></form></section>}
-    {!rows && work.busy && <Skeleton />}{rows && !rows.length && !writing && <Empty title={t('لسه ماطلبتش مساعدة')}><Icon name="chat" /></Empty>}
+    {!rows && work.busy && <Skeleton />}{rows && !rows.length && !writing && <Empty title={t('لسه ماطلبتش مساعدة')} />}
     <div className="case-grid">{rows?.map(row => { const state = ticketState(row, false); return <article className="case-card" key={row.id}><header><div><h3>{t(topics[row.topic])}</h3><p>{row.orderCode ? t('رقم {code} • طلب {orderCode}', { code: row.code, orderCode: row.orderCode }) : t('رقم {code}', { code: row.code })}</p></div><Badge tone={state.tone}>{t(state.label)}</Badge></header><p className="preview">{row.preview}</p><p className="small-note">{moment(row.lastMessageAt, locale)}</p><button onClick={() => setTicket(row.id)} aria-label={t('فتح طلب المساعدة {code}', { code: row.code })}>{t('فتح')}</button></article>; })}</div>
     {before && <button disabled={work.busy} onClick={() => read(() => load(before))}>{t('طلبات أقدم')}</button>}</>;
 }

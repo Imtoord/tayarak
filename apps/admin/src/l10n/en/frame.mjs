@@ -20,4 +20,16 @@ export default {
   'شغالة دلوقتي ({count})': 'Active now ({count})',
   'مفيش طلبات شغالة دلوقتي': 'No active orders now',
   'مفيش طلبات هنا': 'No orders here',
+  // Short names: the phone's bottom bar and the money badge.
+  'التوزيع': 'Dispatch',
+  'الدعم': 'Support',
+  'الإلغاءات': 'Cancellations',
+  'المراجعة': 'Review',
+  'المدفوعات': 'Payments',
+  'التسويات': 'Settlements',
+  'العمولات': 'Commissions',
+  'المبيعات': 'Sales',
+  'كاش حقيقي': 'Real cash',
+  'الكاش متوقف': 'Cash paused',
+  'تجريبي': 'Demo',
 };

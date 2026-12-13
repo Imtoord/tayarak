@@ -27,7 +27,7 @@ function Pricing({ session, expired, region }: { session: WebSession; expired: (
   useEffect(() => { read(load); }, [load]);
   const history = data?.tariffs.filter(row => row.vehicleType === kind).sort((a, b) => b.version - a.version) ?? [], current = history[0], policy = data?.policies.find(row => row.vehicleType === kind) ?? null;
   const preview = (values: FormValues) => { try { setDraft(tariffFrom(values, '')); } catch { setDraft(null); } };
-  return <><PageHead title={t('الأسعار وحدود التشغيل لكل مركبة')} actions={<button disabled={desk.busy} onClick={() => read(load)}><Icon name="refresh" />{t('تحديث')}</button>}>{t('السعر الجديد بيمشي على العروض الجديدة بس. أي طلب اتعمل بيفضل على سعره وعمولته.')}</PageHead>
+  return <><PageHead title={t('الأسعار وحدود التشغيل لكل مركبة')} actions={<button disabled={desk.busy} onClick={() => read(load)}><Icon name="refresh" /><span className="label">{t('تحديث')}</span></button>}>{t('السعر الجديد بيمشي على العروض الجديدة بس. أي طلب اتعمل بيفضل على سعره وعمولته.')}</PageHead>
     <div className="filter-row"><Segments label={t('المركبة')} value={kind} disabled={locked} onChange={value => { setKind(value); setOpen(''); setDraft(null); }} options={Object.entries(vehicleKinds).map(([value, label]) => ({ value, label }))} /></div>
     <RecoveryStatus {...desk} />{!data && desk.busy && <Skeleton />}
     {data && <div className="statement-layout"><article className="case-card"><header><div><h3>{t('سعر التوصيل')}</h3><p>{current ? t('نسخة {version} • من {value}', { version: current.version, value: date(current.effectiveFrom, 'dateTime') }) : t('المركبة دي لسه ملهاش سعر')}</p></div><Badge tone={current ? 'success' : 'warning'}>{current ? t('شغال') : t('مقفولة للعملاء')}</Badge></header>

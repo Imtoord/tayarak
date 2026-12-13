@@ -18,7 +18,7 @@ function ShopPromotions({ session, expired }: { session: WebSession; expired: ()
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => { read(load); }, [load]);
   const answer = (row: Promotion, accept: boolean) => { desk.send(`merchant/promotions/${encodeURIComponent(row.id)}/decision`, { expectedVersion: row.version, accept, ...(note.trim() ? { note: note.trim() } : {}) }, accept ? t('وافقت على العرض. الإدارة هتشغّله.') : t('رفضت العرض، ومش هيشتغل على فرعك.'), load); setNote(''); };
-  return <><PageHead title={t('عروض فروعك')} actions={<button disabled={desk.busy} onClick={() => read(load)}><Icon name="refresh" />{t('تحديث')}</button>}>{t('العروض اللي فرعك بيتحمل خصمها. مفيش عرض بيشتغل على حسابك من غير موافقتك.')}</PageHead>
+  return <><PageHead title={t('عروض فروعك')} actions={<button disabled={desk.busy} onClick={() => read(load)}><Icon name="refresh" /><span className="label">{t('تحديث')}</span></button>}>{t('العروض اللي فرعك بيتحمل خصمها. مفيش عرض بيشتغل على حسابك من غير موافقتك.')}</PageHead>
     <RecoveryStatus {...desk} />{!rows && desk.busy && <Skeleton />}
     {rows && !rows.length && <Empty title={t('مفيش عروض على حساب فروعك')} />}
     <section className="statement-layout" aria-label={t('العروض')}>{rows?.map(row => { const state = promotionStates[row.status]; return <article className="case-card" key={row.id}>

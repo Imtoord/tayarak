@@ -58,7 +58,7 @@ function HomeRows({ session, expired, region }: { session: WebSession; expired: 
   const loose = sections.filter(section => !section.categoryId);
   const featuredIds = new Set(featured?.filter(row => !row.ended).map(row => row.branchId));
 
-  return <><PageHead title={t('صفوف الصفحة الرئيسية')} actions={<button disabled={desk.busy} onClick={() => read(() => load())}><Icon name="refresh" />{t('تحديث')}</button>}>{t('الفئات بتجمع أقسام المحلات تحت اسم واحد، والمحلات المميزة بتظهر في صف «مميز». العميل بيشوف بس اللي يقدر يطلبه دلوقتي. صف العروض بيظهر لوحده لما الكوبونات تتفعّل للطلبات الحقيقية (قرار D12).')}</PageHead>
+  return <><PageHead title={t('صفوف الصفحة الرئيسية')} actions={<button disabled={desk.busy} onClick={() => read(() => load())}><Icon name="refresh" /><span className="label">{t('تحديث')}</span></button>}>{t('الفئات بتجمع أقسام المحلات تحت اسم واحد، والمحلات المميزة بتظهر في صف «مميز». العميل بيشوف بس اللي يقدر يطلبه دلوقتي. صف العروض بيظهر لوحده لما الكوبونات تتفعّل للطلبات الحقيقية (قرار D12).')}</PageHead>
     <RecoveryStatus {...desk} />
 
     <section className="panel"><header className="button-row"><h3>{t('فئات المنتجات')}</h3><button className="primary" disabled={locked} aria-expanded={open === 'category'} onClick={() => setOpen(open === 'category' ? '' : 'category')}>{t('فئة جديدة')}</button></header>

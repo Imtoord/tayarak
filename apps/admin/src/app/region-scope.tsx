@@ -16,5 +16,5 @@ export default function RegionScope({ session, expired, children }: { session: W
   return <>{!regions && <RecoveryStatus {...desk} />}
     {regions && regions.length > 1 && <div className="portal-controls"><label>{t('المنطقة')}<select value={region} onChange={event => setRegion(event.target.value)}><option value="">{t('اختار المنطقة')}</option>{regions.map(row => <option key={row.id} value={row.id}>{row.name}</option>)}</select></label></div>}
     {regions && !region && <Empty title={regions.length ? t('اختار المنطقة الأول') : t('مفيش مناطق مربوطة بحسابك')} />}
-    {region && <div key={region}>{children(region)}</div>}</>;
+    {region && <div className="screen" key={region}>{children(region)}</div>}</>;
 }

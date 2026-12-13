@@ -62,7 +62,7 @@ function Parcels({ session, expired, regionId }: { session: WebSession; expired:
       <article><span>{t('عمولة مستحقة')}</span><strong>{money(sum.commissionPiasters)}</strong><p>{t('على الطرود اللي خلصت بس')}</p></article>
     </section>
     <div className="filter-row"><Segments<ParcelFilter> label={t('عرض الطرود')} value={filter} disabled={busy} onChange={setFilter} options={(Object.keys(parcelFilters) as ParcelFilter[]).map(value => ({ value, label: value === 'ATTENTION' && sum.attention ? t('محتاجة تدخل ({count})', { count: sum.attention }) : t(parcelFilters[value]) }))} />
-      <button disabled={busy} onClick={() => void load()}><Icon name="refresh" />{t('تحديث')}</button></div>
+      <button disabled={busy} onClick={() => void load()}><Icon name="refresh" /><span className="label">{t('تحديث')}</span></button></div>
     <div className="status-area"><p className="visually-hidden" role="status">{busy ? t('جاري التحديث…') : t(done)}</p>{busy && <div className="progress" aria-hidden="true" />}{error && <p role="alert" className="portal-error">{t(error)}</p>}</div>
     {rows && !shown.length && <Empty title={filter === 'ATTENTION' ? t('مفيش طرود محتاجة تدخل') : t('مفيش طرود هنا')}>{t('الطرود بتظهر هنا لما العملاء يبعتوها في المنطقة دي.')}</Empty>}
     <div className="case-grid">{shown.map(p => { const stage = parcelStages[p.stage]; return <article className="case-card" key={p.id}>

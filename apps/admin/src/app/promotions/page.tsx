@@ -52,7 +52,7 @@ function Promotions({ session, expired, region, actorRole }: { session: WebSessi
   useEffect(() => { read(load); }, [load]);
   const shown = data?.items.filter(p => view === 'LIVE' ? ['ACTIVE', 'PAUSED'].includes(p.status) : p.status === view) ?? [];
   const act = () => { if (!confirm) return; const { action, row } = confirm; desk.send(`admin/promotions/${encodeURIComponent(row.id)}/${action}`, { expectedVersion: row.version, ...(action === 'activate' ? {} : { reason: reason.trim() }) }, action === 'activate' ? t('العرض اشتغل.') : action === 'pause' ? t('العرض وقف مؤقتًا.') : t('العرض خلص.'), load); setReason(''); };
-  return <><PageHead title={t('العروض والكوبونات')} actions={<>{canWrite && <button className="primary" disabled={locked} onClick={() => setOpen('new')}>{t('عرض جديد')}</button>}<button disabled={desk.busy} onClick={() => read(load)}><Icon name="refresh" />{t('تحديث')}</button></>}>
+  return <><PageHead title={t('العروض والكوبونات')} actions={<>{canWrite && <button className="primary" disabled={locked} onClick={() => setOpen('new')}>{t('عرض جديد')}</button>}<button disabled={desk.busy} onClick={() => read(load)}><Icon name="refresh" /><span className="label">{t('تحديث')}</span></button></>}>
       {t('كل عرض بيبدأ مسودة، وزميل تاني لازم يشغّله. خصم المنتجات وخصم التوصيل بيتحسبوا لوحدهم، ومش بيغيّروا فلوس المحل أو رسوم المندوب أو العمولة.')}</PageHead>
     {data && !data.realOrdersEnabled && <p className="portal-error" role="note">{t('الطلبات الحقيقية مش بتقبل أكواد لحد ما صاحب المشروع والمحاسب يقرروا مين يتحمل الخصم وإزاي يتسجل (قرار D12). العروض شغالة على الطلبات التجريبية بس.')}</p>}
     <RecoveryStatus {...desk} />{!data && desk.busy && <Skeleton />}
