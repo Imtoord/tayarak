@@ -1198,6 +1198,30 @@ model MutationReceipt {
   @@unique([actorId, key])
 }
 
+/// A pharmacy invoice's line inside a customer's basket.
+///
+/// A cart line is a catalog product, with a product id, chosen options and a price observed from the catalog. A
+/// pharmacy's line is none of those: it is a name, a quantity and the pharmacy's own price, and it must never become
+/// a catalog product (publishing medicines into the catalog is exactly what the platform may not do). So it lives in
+/// its own table, joined to the same cart, and checkout reads both. Catalog lines are untouched, with their key,
+/// their price checks and their stock reservation exactly as they were.
+model CartInvoiceLine {
+  id String @id @default(cuid())
+  cartId String
+  cart Cart @relation(fields: [cartId], references: [id], onDelete: Cascade)
+  invoiceId String
+  invoice PharmacyInvoice @relation(fields: [invoiceId], references: [id], onDelete: Restrict)
+  /// The pharmacy's own words for the item, and what it charges for one.
+  name String
+  qty Int
+  unitPricePiasters Int
+  /// A substitute the pharmacy offered for something out of stock, in its own words.
+  substituteFor String?
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  @@index([cartId])
+  @@index([invoiceId])
+}
+
 model Cart {
   id String @id @default(cuid())
   customerId String @unique
@@ -1206,6 +1230,7 @@ model Cart {
   region Region @relation(fields: [regionId], references: [id], onDelete: Restrict)
   version Int @default(0)
   items CartItem[]
+  invoiceLines CartInvoiceLine[]
   quotes DeliveryQuote[]
   createdAt DateTime @default(now()) @db.Timestamptz(3)
   updatedAt DateTime @updatedAt @db.Timestamptz(3)
@@ -1450,6 +1475,7 @@ model PharmacyInvoice {
   status String @default("ISSUED")
   version Int @default(0)
   orderId String?
+  cartLines CartInvoiceLine[]
   createdAt DateTime @default(now()) @db.Timestamptz(3)
   updatedAt DateTime @updatedAt @db.Timestamptz(3)
   @@index([vendorId, status, createdAt])
