@@ -326,6 +326,7 @@ model User {
   riderFaultsRequested RiderFaultCase[] @relation("RiderFaultRequester")
   riderFaultsDecided RiderFaultCase[] @relation("RiderFaultDecider")
   anythingRefusalsDecided AnythingRefusal[] @relation("AnythingRefusalDecider")
+  conversations Conversation[] @relation("ConversationCustomer")
 }
 
 /// Orders copy the text, so changing or removing an address never rewrites an order.
@@ -418,6 +419,7 @@ model Vendor {
   isActive Boolean @default(true)
   branches VendorBranch[]
   images ShopImage[]
+  conversations Conversation[] @relation("ConversationVendor")
   createdAt DateTime @default(now()) @db.Timestamptz(3)
 }
 
@@ -1370,6 +1372,102 @@ model DispatchEvent {
   detail Json
   createdAt DateTime @default(now()) @db.Timestamptz(3)
   @@index([jobId, action])
+}
+
+
+/// A conversation between a customer and one shop that does not need an order. The order channels stay on
+/// ChatMessage; this is the standing thread, so a customer can ask a shop something before buying, and a
+/// pharmacy can answer a prescription before an order exists. Contact details never travel through it.
+enum ConversationKind {
+  SHOP
+  PHARMACY_REQUEST
+}
+
+enum ConversationStatus {
+  OPEN
+  CLOSED
+}
+
+enum PrescriptionRequestStatus {
+  SUBMITTED
+  OFFERED
+  ACCEPTED
+  DECLINED
+  CANCELLED
+}
+
+model Conversation {
+  id String @id @default(cuid())
+  customerId String
+  customer User @relation("ConversationCustomer", fields: [customerId], references: [id], onDelete: Restrict)
+  vendorId String
+  vendor Vendor @relation("ConversationVendor", fields: [vendorId], references: [id], onDelete: Restrict)
+  regionId String
+  kind ConversationKind @default(SHOP)
+  status ConversationStatus @default(OPEN)
+  version Int @default(0)
+  messages ConversationMessage[]
+  requests PrescriptionRequest[]
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+  @@unique([customerId, vendorId, kind])
+  @@index([vendorId, status, updatedAt])
+  @@index([customerId, updatedAt])
+}
+
+/// One message in a standing thread. kind is TEXT, PHOTO (a prescription or a box picture) or OFFER (a priced
+/// offer the customer can act on); payload carries the structured part for OFFER and the media key for PHOTO.
+model ConversationMessage {
+  id String @id @default(cuid())
+  sequence Int @unique @default(autoincrement())
+  conversationId String
+  conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  senderId String
+  senderRole UserRole
+  clientKey String
+  kind String @default("TEXT")
+  body String
+  payload Json?
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  @@unique([senderId, clientKey])
+  @@index([conversationId, sequence])
+}
+
+/// A prescription the customer photographed and sent to a pharmacy. It is a request, never an order: nothing is
+/// payable and nothing dispatches until a pharmacist has read it, priced it, and the customer accepted.
+model PrescriptionRequest {
+  id String @id @default(cuid())
+  conversationId String
+  conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Restrict)
+  customerId String
+  vendorId String
+  regionId String
+  status PrescriptionRequestStatus @default(SUBMITTED)
+  /// The stored picture. Never shown to a rider.
+  photoKey String?
+  version Int @default(0)
+  offers PrescriptionOffer[]
+  orderId String?
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+  @@index([vendorId, status, createdAt])
+  @@index([customerId, createdAt])
+}
+
+/// The pharmacy's answer: each item with its price and any substitute, the total, and one line in the
+/// pharmacist's own words. Only a pharmacist of that shop writes one.
+model PrescriptionOffer {
+  id String @id @default(cuid())
+  requestId String
+  request PrescriptionRequest @relation(fields: [requestId], references: [id], onDelete: Restrict)
+  pharmacistId String
+  items Json
+  totalPiasters Int
+  note String?
+  status String @default("OPEN")
+  version Int @default(0)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  @@index([requestId, createdAt])
 }
 
 model ChatMessage {
