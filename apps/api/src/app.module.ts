@@ -24,6 +24,7 @@ import { RecoveryModule } from './recovery/recovery.module';
 import { SettlementModule } from './settlements/settlements.module';
 import { PharmacyInvoiceModule } from './prescriptions/invoices';
 import { StandingConversationModule } from './chat/standing';
+import { PharmaciesModule } from './prescriptions/pharmacies';
 import { MiddlewareConsumer, Module, NestModule } from '@nestjs/common';
 import { HealthController } from './health.controller';
 import { DatabaseModule } from './database/prisma.service';
@@ -47,7 +48,7 @@ import { MediaModule } from './media/media';
 import { RegionRolloutModule } from './management/region-services';
 import { FunnelModule } from './management/funnel';
 
-@Module({ imports: [RegionRolloutModule, FunnelModule, MediaModule, RidesModule, ParcelModule, MapTilesModule, SalesReportModule, RiderPerformanceModule, ReviewModule, ClientErrorModule, LiveCodModule, AnythingOrdersModule, LiveReturnModule, MoneyGapModule, LiveReportModule, DeviceModule, CatalogImportModule, ServiceHealthModule, GlobalSearchModule, JoinRequestModule, TariffPreviewModule, RiderMapModule, PromotionsModule, ReferralsModule, SettlementModule, PharmacyInvoiceModule, StandingConversationModule, RecoveryModule, DeliveryTargetsModule, DeliveryCompletionModule, DeliveryStatementModule, PickupAcknowledgementModule, RiderCustodyHistoryModule, CustodyDeclarationModule, PickupReadModule, DatabaseModule, IdentityModule, AccountAdministrationModule, ManagementModule, CommerceModule, ChatModule, SupportModule, FinanceReadModule, FundingProposalModule, FundingClaimsModule, FundingInstructionsModule], controllers: [HealthController] })
+@Module({ imports: [RegionRolloutModule, FunnelModule, MediaModule, RidesModule, ParcelModule, MapTilesModule, SalesReportModule, RiderPerformanceModule, ReviewModule, ClientErrorModule, LiveCodModule, AnythingOrdersModule, LiveReturnModule, MoneyGapModule, LiveReportModule, DeviceModule, CatalogImportModule, ServiceHealthModule, GlobalSearchModule, JoinRequestModule, TariffPreviewModule, RiderMapModule, PromotionsModule, ReferralsModule, SettlementModule, PharmacyInvoiceModule, StandingConversationModule, PharmaciesModule, RecoveryModule, DeliveryTargetsModule, DeliveryCompletionModule, DeliveryStatementModule, PickupAcknowledgementModule, RiderCustodyHistoryModule, CustodyDeclarationModule, PickupReadModule, DatabaseModule, IdentityModule, AccountAdministrationModule, ManagementModule, CommerceModule, ChatModule, SupportModule, FinanceReadModule, FundingProposalModule, FundingClaimsModule, FundingInstructionsModule], controllers: [HealthController] })
 export class AppModule implements NestModule {
   configure(consumer: MiddlewareConsumer): void {
     consumer.apply((request: { originalUrl: string }, response: { setHeader(name: string, value: string): void; status(code: number): { json(body: unknown): void } }, next: () => void) => {

@@ -133,3 +133,31 @@ describe('A basket that carries a pharmacy invoice', { concurrency: false }, () 
     assert.ok([409, 400].includes(refused.status), `a quote from before the code cannot be used: ${refused.status}`);
   });
 });
+
+describe('The pharmacy list a customer finds', { concurrency: false }, () => {
+  let lab, thread, pharmacistUser, pharmacyBranch;
+  before(async () => { lab = await openRecoveryLab({ vendors: 1 }); }, { timeout: 240_000 });
+  after(async () => { await lab?.close(); });
+
+  it('names the pharmacies that serve the area and leaves the catalogue alone', async () => {
+    const buyer = await lab.user('CUSTOMER', 'pharmacy finder');
+    await lab.ok(buyer, '/cart', 'POST', { regionId: lab.region.id });
+    const vendor = await lab.db.vendor.create({ data: { name: 'صيدلية قريبة', category: 'PHARMACY' } });
+    pharmacyBranch = await lab.db.vendorBranch.create({ data: { vendorId: vendor.id, regionId: lab.region.id, label: 'فرع الشارع', addressText: 'شارع الجامعة', latitude: 27.005, longitude: 31.005, readyInSeconds: 0 } });
+    const listed = await lab.ok(buyer, '/pharmacies');
+    assert.equal(listed.regionId, lab.region.id);
+    assert.deepEqual(listed.pharmacies.map(p => p.branchId), [pharmacyBranch.id], 'the pharmacy is there');
+    assert.equal(listed.pharmacies[0].name, 'صيدلية قريبة');
+    assert.equal(typeof listed.pharmacies[0].openNow, 'boolean');
+    // The shop catalogue is untouched: a pharmacy is not a shop, so the branches list for the region has only the shop.
+    const shops = await lab.ok(buyer, `/catalog/branches?regionId=${lab.region.id}`);
+    const listed2 = shops.items ?? shops.branches ?? [];
+    assert.ok(!listed2.some(s => (s.id ?? s.branchId) === pharmacyBranch.id), 'a pharmacy is not in the shop list');
+  });
+
+  it('gives nothing to a customer with no area yet', async () => {
+    const stranger = await lab.user('CUSTOMER', 'no area');
+    const listed = await lab.ok(stranger, '/pharmacies');
+    assert.deepEqual(listed.pharmacies, []);
+  });
+});

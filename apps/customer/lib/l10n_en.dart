@@ -677,4 +677,15 @@ const customerEnglish = <String, String>{
   'إجمالي الصيدلية {total} جنيه': "Pharmacy total {total} pounds",
   '×{qty}': '×{qty}',
   '{price} جنيه': '{price} pounds',
+  'احتياجات البيت': 'For the house',
+  'صيدلية': 'Pharmacy',
+  'روشتتك وكود الصيدلية': 'Your prescription and the pharmacy code',
+  'الصيدلية هي اللي بتبيع، وطيارك بيوصل. الفاتورة بتيجي من الصيدلية بكود.': 'The pharmacy sells and Tayarak delivers. The invoice comes from the pharmacy as a code.',
+  'عندي كود من صيدلية': 'I have a code from a pharmacy',
+  'مفيش صيدليات في منطقتك لسه': 'No pharmacies in your area yet',
+  'أول ما تنضم صيدلية لمنطقتك هتلاقيها هنا.':
+      'As soon as a pharmacy joins your area, you will find it here.',
+  'سجّل دخولك علشان تلاقي صيدليات منطقتك.':
+      'Sign in to find the pharmacies in your area.',
+  'تعذّر الاتصال. جرّب تاني.': 'We could not connect. Try again.',
 };

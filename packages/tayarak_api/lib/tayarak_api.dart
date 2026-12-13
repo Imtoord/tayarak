@@ -477,6 +477,24 @@ class Cart {
 String orderCode(String id) =>
     id.substring(max(0, id.length - 6)).toUpperCase();
 
+/// A pharmacy that serves the customer's area, and whether it is open now.
+class Pharmacy {
+  Pharmacy.fromJson(Json value)
+    : branchId = text(value['branchId']),
+      vendorId = text(value['vendorId']),
+      name = text(value['name']),
+      label = text(value['label']),
+      addressText = value['addressText'] as String?,
+      openNow = value['openNow'] == true,
+      nextOpensAt = value['nextOpensAt'] == null
+          ? null
+          : DateTime.parse(text(value['nextOpensAt']));
+  final String branchId, vendorId, name, label;
+  final String? addressText;
+  final bool openNow;
+  final DateTime? nextOpensAt;
+}
+
 /// What a redeemed code did: the invoice, its total, and the basket version it moved to.
 class PharmacyRedeem {
   const PharmacyRedeem({
@@ -1383,6 +1401,13 @@ class TayarakApi {
   );
   Future<Cart> cart() async =>
       Cart.fromJson(jsonObject(await _request('GET', 'cart')));
+
+  /// The pharmacies that serve this customer's area. They are not in the shop catalogue: their goods arrive only
+  /// through the invoice code the pharmacy issues.
+  Future<List<Pharmacy>> pharmacies() async {
+    final value = jsonObject(await _request('GET', 'pharmacies'));
+    return objects(value['pharmacies']).map(Pharmacy.fromJson).toList();
+  }
 
   /// The customer types the code a pharmacy issued. Its lines join this basket at the pharmacy's prices, and the
   /// service refuses a code whose pharmacy cannot deliver to the basket's region.

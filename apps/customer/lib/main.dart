@@ -24,6 +24,7 @@ import 'cart_store.dart';
 import 'customer_anything.dart';
 import 'connected_customer.dart';
 import 'customer_design.dart';
+import 'pharmacies.dart';
 import 'customer_ride.dart';
 import 'l10n_en.dart';
 import 'customer_search.dart';
@@ -411,6 +412,21 @@ class _CustomerHomeState extends State<CustomerHome> {
     }
   }
 
+  /// «صيدلية»: the pharmacies that serve this area, and the code a pharmacy issued. Medicines never come from the
+  /// catalogue, so this is the way in.
+  Future<void> openPharmacies() async {
+    if (!api.authenticated) {
+      return details(
+        tr('صيدلية'),
+        tr('سجّل دخولك علشان تلاقي صيدليات منطقتك.'),
+        login: true,
+      );
+    }
+    await Navigator.of(
+      context,
+    ).push(MaterialPageRoute<void>(builder: (_) => PharmaciesScreen(api: api)));
+  }
+
   /// «اطلب أي حاجة»: the request screen where the service opened it; it offers the shop list everywhere else.
   void orderAnything() {
     if (!api.authenticated) {
@@ -611,6 +627,20 @@ class _CustomerHomeState extends State<CustomerHome> {
                             Icons.restaurant_outlined,
                             width,
                             () => openShops(tr('طلبات المطاعم'), 'RESTAURANT'),
+                          ),
+                          service(
+                            tr('سوبر ماركت'),
+                            tr('احتياجات البيت'),
+                            Icons.shopping_basket_outlined,
+                            width,
+                            () => openShops(tr('سوبر ماركت'), 'GROCERY'),
+                          ),
+                          service(
+                            tr('صيدلية'),
+                            tr('روشتتك وكود الصيدلية'),
+                            Icons.local_pharmacy_outlined,
+                            width,
+                            openPharmacies,
                           ),
                           service(
                             tr('توصيل طرد'),
