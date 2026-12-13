@@ -640,8 +640,13 @@ class _CustomerHomeState extends State<CustomerHome> {
     final textScale = MediaQuery.textScalerOf(context).scale(14) / 14;
     // Only where there is height to share: on a short screen the fixed pieces (heading, band, the demo
     // note) already fill it, so the scrolling layout is the honest one there.
-    final tallEnough = MediaQuery.sizeOf(context).height >= 700;
-    if (api.authenticated && textScale <= 1.3 && tallEnough) {
+    // The filling layout needs room for the header, the heading, the grid, the band's own content and
+    // the navigation. On a narrower or shorter screen the scrolling layout is the honest one; the two
+    // measured phones this ships for (390x844 and up) take the filling one.
+    final size = MediaQuery.sizeOf(context);
+    final roomy = size.width >= 390 && size.height >= 760;
+    if (api.authenticated && textScale <= 1.3 && roomy) {
+      final gap = size.width * 0.08;
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -672,14 +677,16 @@ class _CustomerHomeState extends State<CustomerHome> {
                               onTap: openRide,
                             ),
                           ),
-                        // The board spends its slack above the heading and keeps the heading, the grid
-                        // and the band close together. Tiles hold their measured 1.32 ratio; the leftover
-                        // height goes to the top, and the band lands just above the navigation.
-                        const Spacer(flex: 3),
-                        heading(tr('اختار خدمتك'), top: 4),
+                        // Three gaps of the same size, the board's proportion: it measures about 8% of
+                        // the phone's width for each of them. The search pill hangs 24 px below the
+                        // header, so the first gap carries that too. The band is the one generous surface
+                        // on the sheet, so it takes whatever height is left.
+                        SizedBox(height: 24 + gap),
+                        heading(tr('اختار خدمتك'), top: 0),
+                        SizedBox(height: gap),
                         serviceGrid(),
-                        const Spacer(),
-                        goldBand(),
+                        SizedBox(height: gap),
+                        Expanded(child: goldBand(fill: true)),
                         if (TayarakApi.demoMode)
                           Padding(
                             padding: const EdgeInsets.symmetric(vertical: 10),
@@ -899,8 +906,11 @@ class _CustomerHomeState extends State<CustomerHome> {
 
   /// The gold band the sheet puts under the grid: the rider art at the left, two right-aligned lines at the
   /// right, and no button. Gold sampled off the crop at #FED385.
-  Widget goldBand() => Container(
-    margin: const EdgeInsets.only(top: 14),
+  /// The gold band. [fill] lets it take the height the screen has left: on the board it is the one
+  /// generous surface, so the slack goes here rather than into white paper.
+  Widget goldBand({bool fill = false}) => Container(
+    margin: EdgeInsets.only(top: fill ? 0 : 14),
+    alignment: fill ? AlignmentDirectional.centerStart : null,
     padding: const EdgeInsets.fromLTRB(14, 12, 16, 12),
     decoration: BoxDecoration(
       color: const Color(0xFFFED385),
