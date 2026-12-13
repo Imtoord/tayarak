@@ -570,13 +570,33 @@ class _CustomerHomeState extends State<CustomerHome> {
   }
 
   Widget home() {
+    // The service row above already owns these destinations. Repeating مطاعم and سوبر ماركت one row
+    // lower was the redundancy the review caught: two routes to the same shop list, stacked.
+    final ownedByServices = {
+      tr('مطاعم'),
+      tr('سوبر ماركت'),
+      tr('خضار وفاكهة'),
+      tr('توصيل طرود'),
+      tr('صيدليات'),
+    };
     final visible = categories
-        .where((c) => c.$1.contains(query.trim()))
+        .where(
+          (c) => c.$1.contains(query.trim()) && !ownedByServices.contains(c.$1),
+        )
         .toList();
     return ListView(
       padding: EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom),
       children: [
         _HomeHeader(
+          // The field paints its own white surface inside the red header: the hint keeps its muted colour
+          // against white, not against the primary background behind it.
+          search: DecoratedBox(
+            decoration: const BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.all(Radius.circular(16)),
+            ),
+            child: searchField(),
+          ),
           onNotifications: () => api.authenticated
               ? openNotifications(context, api)
               : details(
@@ -596,7 +616,6 @@ class _CustomerHomeState extends State<CustomerHome> {
                   const SizedBox(height: 12),
                   regionPill(),
                   const SizedBox(height: 14),
-                  searchField(),
                   HomeBanners(
                     api: api,
                     region: region,
@@ -849,15 +868,15 @@ class _CustomerHomeState extends State<CustomerHome> {
       fillColor: Colors.white,
       contentPadding: const EdgeInsets.symmetric(vertical: 15),
       enabledBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(18),
-        borderSide: const BorderSide(color: tayarakLine),
+        borderRadius: BorderRadius.circular(16),
+        borderSide: BorderSide.none,
       ),
       focusedBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(18),
-        borderSide: const BorderSide(color: brandRed, width: 1.4),
+        borderRadius: BorderRadius.circular(16),
+        borderSide: const BorderSide(color: tayarakGold, width: 1.6),
       ),
       border: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(18),
+        borderRadius: BorderRadius.circular(16),
         borderSide: const BorderSide(color: tayarakLine),
       ),
     ),
@@ -1137,8 +1156,12 @@ List<(String, String)> get _help => [
 ];
 
 class _HomeHeader extends StatelessWidget {
-  const _HomeHeader({required this.onNotifications});
+  const _HomeHeader({required this.onNotifications, required this.search});
   final VoidCallback onNotifications;
+
+  /// The search field belongs on the header surface in the specification: the customer's first action is
+  /// reachable with the thumb, and the field reads as part of the header rather than a card on the canvas.
+  final Widget search;
 
   /// A light surface and a typographic greeting. The page title carries the hierarchy; red is kept for
   /// actions and state, never as a background to a greeting.
@@ -1150,9 +1173,12 @@ class _HomeHeader extends StatelessWidget {
     return Container(
       color: brandRed,
       padding: EdgeInsets.fromLTRB(16, top + 12, 12, 14),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -1219,8 +1245,12 @@ class _HomeHeader extends StatelessWidget {
                 ),
               ),
             ),
-            child: const LanguageSwitch(),
+              child: const LanguageSwitch(),
+            ),
+          ],
           ),
+          const SizedBox(height: 12),
+          search,
         ],
       ),
     );
@@ -1234,12 +1264,14 @@ class _HomeBar extends StatelessWidget {
 
   /// One icon set, drawn in the same weight whether the item is selected or not. The order is the order on
   /// the bar: the sections, support, home, orders, account.
-  static List<(String, IconData, IconData)> get items => [
-    (tr('الأقسام'), Icons.grid_view_outlined, Icons.grid_view_rounded),
-    (tr('الدعم'), Icons.headset_mic_outlined, Icons.headset_mic_rounded),
-    (tr('الرئيسية'), Icons.home_outlined, Icons.home_rounded),
-    (tr('طلباتي'), Icons.receipt_long_outlined, Icons.receipt_long_rounded),
-    (tr('حسابي'), Icons.person_outline_rounded, Icons.person_rounded),
+  /// The order on the sheet: home first at the right edge, then orders, sections, support, account. The
+  /// fourth field is the tab index the item opens, so the display order and the page order stay separate.
+  static List<(String, IconData, IconData, int)> get items => [
+    (tr('الرئيسية'), Icons.home_outlined, Icons.home_rounded, 2),
+    (tr('طلباتي'), Icons.receipt_long_outlined, Icons.receipt_long_rounded, 3),
+    (tr('الأقسام'), Icons.grid_view_outlined, Icons.grid_view_rounded, 0),
+    (tr('الدعم'), Icons.headset_mic_outlined, Icons.headset_mic_rounded, 1),
+    (tr('حسابي'), Icons.person_outline_rounded, Icons.person_rounded, 4),
   ];
 
   /// A flat surface with a hairline top edge. The selected item is told apart by colour and weight, not by a
@@ -1253,7 +1285,7 @@ class _HomeBar extends StatelessWidget {
     child: SafeArea(
       top: false,
       child: SizedBox(
-        height: 62,
+        height: 64,
         child: Row(
           children: [
             for (final (index, item) in items.indexed)
@@ -1270,32 +1302,22 @@ class _HomeBar extends StatelessWidget {
     ),
   );
 
-  Widget barItem(int index, (String, IconData, IconData) item) {
-    final isSelected = selected == index;
+  Widget barItem(int index, (String, IconData, IconData, int) item) {
+    final isSelected = selected == item.$4;
     return InkWell(
-      onTap: () => onSelected(index),
+      onTap: () => onSelected(item.$4),
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          // The selected item is marked inside the bar: a circle the height of the bar's own content, never a
-          // disc that sits proud of it and competes with the page.
+          // The sheet draws every item the same way: an icon over its label, home included. The selected item
+          // is told apart by colour and weight alone, never by a disc.
           SizedBox(
             height: 30,
             child: Center(
-              child: Container(
-                width: 30,
-                height: 30,
-                decoration: isSelected
-                    ? const BoxDecoration(
-                        color: brandRed,
-                        shape: BoxShape.circle,
-                      )
-                    : null,
-                child: Icon(
-                  isSelected ? item.$3 : item.$2,
-                  color: isSelected ? Colors.white : const Color(0xFF5C5867),
-                  size: isSelected ? 18 : 23,
-                ),
+              child: Icon(
+                isSelected ? item.$3 : item.$2,
+                color: isSelected ? brandRed : const Color(0xFF5C5867),
+                size: 23,
               ),
             ),
           ),

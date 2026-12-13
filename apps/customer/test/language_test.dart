@@ -91,8 +91,10 @@ void main() {
     expect(find.text('Choose delivery area'), findsOneWidget);
     expect(find.text('Home'), findsOneWidget);
     expect(arabicOnScreen(tester), isEmpty);
+    // The category row carries only what the service tiles do not, so a shop category such as Bakeries is
+    // the label that proves the row translated, not Restaurants, which the service tile owns.
     await tester.scrollUntilVisible(
-      find.text('Restaurants'),
+      find.text('Bakeries'),
       300,
       scrollable: find.byType(Scrollable).first,
     );

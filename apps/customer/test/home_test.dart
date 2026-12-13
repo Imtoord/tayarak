@@ -54,8 +54,9 @@ void main() {
     await tester.pumpWidget(const TayarakCustomer());
     await tester.pumpAndSettle();
     // The header is quiet now: the first thing under it is the everyday categories, so that is what scrolls.
+    // مخابز is a category the service row does not own, so it is the row that has to survive large text.
     await tester.scrollUntilVisible(
-      find.text('مطاعم'),
+      find.text('مخابز'),
       300,
       scrollable: find.byType(Scrollable).first,
     );
