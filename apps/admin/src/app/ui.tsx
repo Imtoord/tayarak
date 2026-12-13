@@ -20,6 +20,14 @@ const paths: Record<string, string> = {
   logout: 'M10 4H5v16h5m4-12 4 4-4 4m4-4H9',
   refresh: 'M20 11a8 8 0 1 0-2 6m2-11v5h-5',
   shield: 'M12 3 5 6v6c0 4 3 7 7 9 4-2 7-5 7-9V6l-7-3Zm-3 9 2 2 4-4',
+  search: 'M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14Zm5-2 4 4',
+  clock: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Zm0-14v5l3 2',
+  check: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Zm-4-9 3 3 5-6',
+  star: 'm12 4 2.400 5 5.600.700-4.100 3.800 1.100 5.500-5-2.800-5 2.800 1.100-5.500L4 9.700 9.600 9 12 4Z',
+  map: 'M12 21s7-6 7-11a7 7 0 1 0-14 0c0 5 7 11 7 11Zm0-8.500a2.500 2.500 0 1 0 0-5 2.500 2.500 0 0 0 0 5Z',
+  disk: 'M5 6c0-1.700 3-3 7-3s7 1.300 7 3-3 3-7 3-7-1.300-7-3Zm0 0v12c0 1.700 3 3 7 3s7-1.300 7-3V6M5 12c0 1.700 3 3 7 3s7-1.300 7-3',
+  menu: 'M4 7h16M4 12h16M4 17h16',
+  close: 'm6 6 12 12M18 6 6 18',
   empty: 'M4 13 7 5h10l3 8v6H4v-6Zm0 0h5l1 2h4l1-2h5',
 };
 export function Icon({ name }: { name: keyof typeof paths | string }) {
@@ -42,9 +50,15 @@ export function Skeleton({ rows = 3 }: { rows?: number }) {
   const t = useT();
   return <div className="skeletons" role="status"><span className="visually-hidden">{t('جاري التحميل…')}</span>{Array.from({ length: rows }, (_, index) => <div className="skeleton" key={index} aria-hidden="true" />)}</div>;
 }
-export function PageHead({ title, children, actions }: { title: string; children?: ReactNode; actions?: ReactNode }) {
+/** `greeting` turns the head into the red welcome card of a home screen (design v2). */
+export function PageHead({ title, children, actions, greeting }: { title: string; children?: ReactNode; actions?: ReactNode; greeting?: string }) {
   const t = useT();
-  return <div className="page-head"><div><h2>{t(title)}</h2>{children && <p>{children}</p>}</div>{actions && <div className="page-actions">{actions}</div>}</div>;
+  return <div className={greeting ? 'page-head welcome' : 'page-head'}><div>{greeting && <p className="greeting">{greeting}</p>}<h2>{t(title)}</h2>{children && <p>{children}</p>}</div>{actions && <div className="page-actions">{actions}</div>}</div>;
+}
+export type Figure = { icon: string; label: string; value: ReactNode; tone?: Tone };
+/** Today's figures: an icon, what it counts, and the number. */
+export function Figures({ items }: { items: Figure[] }) {
+  return <div className="metrics figures">{items.map(item => <article key={item.label} data-tone={item.tone ?? 'neutral'}><span className="figure-icon"><Icon name={item.icon} /></span><div><span>{item.label}</span><strong>{item.value}</strong></div></article>)}</div>;
 }
 /** Buttons rather than ARIA tabs: each one simply reloads the list below it. */
 export function Segments<T extends string>({ label, value, options, onChange, disabled }: { label: string; value: T; options: { value: T; label: string }[]; onChange: (value: T) => void; disabled?: boolean }) {
