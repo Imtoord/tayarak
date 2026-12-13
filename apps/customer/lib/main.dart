@@ -588,6 +588,9 @@ class _CustomerHomeState extends State<CustomerHome> {
       padding: EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom),
       children: [
         _HomeHeader(
+          onAccount: () => setState(() => tab = 4),
+          region: regionPill(),
+          name: api.authenticated ? api.identity?.name : null,
           // The field paints its own white surface inside the red header: the hint keeps its muted colour
           // against white, not against the primary background behind it.
           search: DecoratedBox(
@@ -613,8 +616,6 @@ class _CustomerHomeState extends State<CustomerHome> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  const SizedBox(height: 12),
-                  regionPill(),
                   const SizedBox(height: 14),
                   HomeBanners(
                     api: api,
@@ -632,90 +633,24 @@ class _CustomerHomeState extends State<CustomerHome> {
                         onTap: openRide,
                       ),
                     ),
-                  heading(tr('يومك أسهل مع طيارك'), top: 28),
-                  LayoutBuilder(
-                    builder: (context, box) {
-                      // A tablet is not a wide phone: three across once there is
-                      // room, so a card keeps its proportion instead of stretching.
-                      final columns = box.maxWidth >= 600 ? 3 : 2;
-                      final width =
-                          (box.maxWidth - (columns - 1) * 12) / columns;
-                      // The review fixed the phone card at 188 x 118 and the
-                      // tablet card a little taller. A larger text size wins over
-                      // both: the card grows rather than clipping its own label.
-                      final scale = MediaQuery.textScalerOf(context).scale(1);
-                      final double? height = scale > 1.15
-                          ? null
-                          : columns == 2
-                          ? 118.0
-                          : 132.0;
-                      return Wrap(
-                        spacing: 12,
-                        runSpacing: 12,
-                        children: [
-                          service(
-                            tr('طلبات المطاعم'),
-                            tr('من مطاعم المنطقة'),
-                            Icons.restaurant_outlined,
-                            width,
-                            height,
-                            () => openShops(tr('طلبات المطاعم'), 'RESTAURANT'),
-                          ),
-                          service(
-                            tr('سوبر ماركت'),
-                            tr('احتياجات البيت'),
-                            Icons.shopping_basket_outlined,
-                            width,
-                            height,
-                            () => openShops(tr('سوبر ماركت'), 'GROCERY'),
-                          ),
-                          service(
-                            tr('صيدلية'),
-                            tr('روشتتك وكود الصيدلية'),
-                            Icons.local_pharmacy_outlined,
-                            width,
-                            height,
-                            openPharmacies,
-                          ),
-                          service(
-                            tr('توصيل طرد'),
-                            tr('مندوب يستلم ويوصّل'),
-                            Icons.inventory_2_outlined,
-                            width,
-                            height,
-                            openParcels,
-                          ),
-                          service(
-                            tr('اطلب أي حاجة'),
-                            tr('بنشتريها ونوصّلها'),
-                            Icons.shopping_bag_outlined,
-                            width,
-                            height,
-                            orderAnything,
-                          ),
-                          service(
-                            tr('مشوار شخصي'),
-                            tr('مندوب يوصّلك'),
-                            Icons.two_wheeler_outlined,
-                            width,
-                            height,
-                            openRide,
-                          ),
-                        ],
-                      );
-                    },
-                  ),
-                  heading(tr('كل اللي محتاجه'), top: 28),
-                  if (visible.isEmpty)
-                    Padding(
-                      padding: const EdgeInsets.all(24),
-                      child: Text(
-                        tr('مفيش أقسام باسم «{query}». جرّب كلمة تانية.', {
-                          'query': query,
-                        }),
+                  promoBanner(),
+                  heading(tr('كل احتياجاتك'), top: 22),
+                  serviceGrid(),
+                  // Guests still filter the sections with the search field, so the grid stays for them and
+                  // only the signed-in home follows the sheet's short list of eight.
+                  if (!api.authenticated) ...[
+                    heading(tr('كل اللي محتاجه'), top: 28),
+                    if (visible.isEmpty)
+                      Padding(
+                        padding: const EdgeInsets.all(24),
+                        child: Text(
+                          tr('مفيش أقسام باسم «{query}». جرّب كلمة تانية.', {
+                            'query': query,
+                          }),
+                        ),
                       ),
-                    ),
-                  categoryGrid(visible.where((c) => c.$4 != null).toList()),
+                    categoryGrid(visible.where((c) => c.$4 != null).toList()),
+                  ],
                   const SizedBox(height: 22),
                   Container(
                     padding: const EdgeInsets.all(18),
@@ -792,7 +727,7 @@ class _CustomerHomeState extends State<CustomerHome> {
       header: true,
       child: Text(
         title,
-        style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w900),
+        style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
       ),
     ),
   );
@@ -835,7 +770,203 @@ class _CustomerHomeState extends State<CustomerHome> {
     ),
   );
 
-  Widget searchField() => TextField(
+  /// The eight items the sheet draws under the banner: two rows of four, an icon over its label, each one a
+  /// destination we already have. عروض وخصومات is not here because nothing behind it exists yet; a tile that
+  /// goes nowhere is worse than a missing tile.
+  Widget serviceGrid() {
+    final items = <(String, IconData, VoidCallback)>[
+      (
+        tr('مطاعم'),
+        Icons.restaurant_outlined,
+        () => openShops(tr('مطاعم'), 'RESTAURANT'),
+      ),
+      (
+        tr('صيدليات'),
+        Icons.local_pharmacy_outlined,
+        openPharmacies,
+      ),
+      (
+        tr('سوبر ماركت'),
+        Icons.shopping_basket_outlined,
+        () => openShops(tr('سوبر ماركت'), 'GROCERY'),
+      ),
+      (
+        tr('خضار وفاكهة'),
+        Icons.eco_outlined,
+        () => openShops(tr('خضار وفاكهة'), 'GROCERY'),
+      ),
+      (
+        tr('مخبوزات'),
+        Icons.bakery_dining_outlined,
+        () => openShops(tr('مخبوزات'), 'BAKERY'),
+      ),
+      (
+        tr('مستلزمات منزلية'),
+        Icons.storefront_outlined,
+        () => openShops(tr('مستلزمات منزلية'), 'OTHER'),
+      ),
+      (tr('توصيل طرد'), Icons.inventory_2_outlined, openParcels),
+      // The sheet's eight end here. These two are our own services and keep their home entry; they sit on
+      // the row below the sheet's grid rather than displacing one of its eight.
+      (tr('مشوار شخصي'), Icons.two_wheeler_outlined, openRide),
+      (tr('اطلب أي حاجة'), Icons.shopping_bag_outlined, orderAnything),
+    ];
+    // Four to a row, as the sheet draws it, for the eight it lists. The two services the sheet does not list
+    // get their own two-up row: a second shape reads as deliberate, an eighth-and-a-half row does not.
+    final sheet = items.sublist(0, 8);
+    final extra = items.sublist(8);
+    return LayoutBuilder(
+      builder: (context, box) {
+        final width = (box.maxWidth - 3 * 12) / 4;
+        return Column(
+          children: [
+            Wrap(
+              spacing: 12,
+              runSpacing: 14,
+              children: [
+                for (final item in sheet)
+                  SizedBox(
+                    width: width,
+                    child: serviceIcon(item.$1, item.$2, item.$3),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 14),
+            // The request-anything service gets the full width: it is a request, not a shop category, and a
+            // single band reads that way where half a row would look like a grid that lost an item.
+            for (final item in extra)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 10),
+                child: SizedBox(
+                  width: box.maxWidth,
+                  child: serviceWide(item.$1, item.$2, item.$3),
+                ),
+              ),
+          ],
+        );
+      },
+    );
+  }
+
+  /// A wider service row: icon and label side by side, for the destinations outside the sheet's eight.
+  Widget serviceWide(String label, IconData icon, VoidCallback onTap) => Material(
+    color: Colors.white,
+    shape: RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(16),
+      side: const BorderSide(color: tayarakLine),
+    ),
+    clipBehavior: Clip.antiAlias,
+    child: InkWell(
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+        child: Row(
+          children: [
+            Container(
+              width: 40,
+              height: 40,
+              decoration: BoxDecoration(
+                color: tayarakRedSoft,
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Icon(icon, size: 22, color: brandRed),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                label,
+                style: const TextStyle(
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w700,
+                  color: tayarakInk,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+
+  Widget serviceIcon(String label, IconData icon, VoidCallback onTap) => InkWell(
+    onTap: onTap,
+    borderRadius: BorderRadius.circular(16),
+    child: Padding(
+      padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 2),
+      child: Column(
+        children: [
+          Container(
+            width: 44,
+            height: 44,
+            decoration: BoxDecoration(
+              color: tayarakRedSoft,
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Icon(icon, size: 24, color: brandRed),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            label,
+            textAlign: TextAlign.center,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+              color: tayarakInk,
+              height: 1.3,
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
+
+  /// The sheet's promo strip: the primary surface, one line of copy, and a button that opens the shop list.
+  Widget promoBanner() => Container(
+    constraints: const BoxConstraints(minHeight: 104),
+    padding: const EdgeInsets.fromLTRB(16, 16, 14, 16),
+    decoration: BoxDecoration(
+      color: brandRed,
+      borderRadius: BorderRadius.circular(16),
+    ),
+    child: Row(
+      children: [
+        Expanded(
+          child: Text(
+            tr('كل احتياجاتك في مكان واحد'),
+            style: const TextStyle(
+              fontSize: 15.5,
+              fontWeight: FontWeight.w800,
+              color: Colors.white,
+              height: 1.35,
+            ),
+          ),
+        ),
+        const SizedBox(width: 10),
+        FilledButton(
+          onPressed: () => openShops(tr('المحلات'), 'ALL'),
+          style: FilledButton.styleFrom(
+            backgroundColor: tayarakGold,
+            foregroundColor: tayarakInk,
+            minimumSize: const Size(96, 44),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12),
+            ),
+            textStyle: const TextStyle(
+              fontSize: 14,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+          child: Text(tr('اطلب الآن')),
+        ),
+      ],
+    ),
+  );
+
+  Widget searchField() => SizedBox(
+    height: 48,
+    child: TextField(
     // Signed-in customers search shops and products. Others filter the sections.
     readOnly: api.authenticated,
     onTap: api.authenticated
@@ -879,6 +1010,7 @@ class _CustomerHomeState extends State<CustomerHome> {
         borderRadius: BorderRadius.circular(16),
         borderSide: const BorderSide(color: tayarakLine),
       ),
+    ),
     ),
   );
 
@@ -1156,12 +1288,21 @@ List<(String, String)> get _help => [
 ];
 
 class _HomeHeader extends StatelessWidget {
-  const _HomeHeader({required this.onNotifications, required this.search});
+  const _HomeHeader({
+    required this.onNotifications,
+    required this.onAccount,
+    required this.search,
+    required this.region,
+    required this.name,
+  });
   final VoidCallback onNotifications;
-
-  /// The search field belongs on the header surface in the specification: the customer's first action is
-  /// reachable with the thumb, and the field reads as part of the header rather than a card on the canvas.
+  final VoidCallback onAccount;
   final Widget search;
+  final Widget region;
+
+  /// The customer's own name when the API has it. The sheet greets by name beside the avatar.
+  final String? name;
+
 
   /// A light surface and a typographic greeting. The page title carries the hierarchy; red is kept for
   /// actions and state, never as a background to a greeting.
@@ -1183,18 +1324,6 @@ class _HomeHeader extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  tr('أهلاً بيك'),
-                  style: const TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w500,
-                    // White at full strength: 6.51:1 on the primary surface. A
-                    // softened white drops this line under WCAG AA at 14 px.
-                    color: Colors.white,
-                    height: 20 / 14,
-                  ),
-                ),
-                const SizedBox(height: 2),
                 Semantics(
                   header: true,
                   child: Text(
@@ -1249,7 +1378,53 @@ class _HomeHeader extends StatelessWidget {
             ),
           ],
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              GestureDetector(
+                onTap: onAccount,
+                // A 48 px target around a 36 px disc: the tap area is what has to meet the minimum.
+                child: SizedBox(
+                  width: 48,
+                  height: 48,
+                  child: Center(
+                    child: CircleAvatar(
+                      radius: 18,
+                      backgroundColor: Colors.white,
+                      child: Text(
+                        (name == null || name!.isEmpty)
+                            ? tr('أ')
+                            : name!.characters.first,
+                        style: const TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w800,
+                          color: brandRed,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  (name == null || name!.isEmpty)
+                      ? tr('أهلاً بيك')
+                      : tr('أهلاً {name}', {'name': name!}),
+                  style: const TextStyle(
+                    // Full white: 6.51:1 on the primary surface. A softened
+                    // white drops this line under WCAG AA at 14 px.
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                    color: Colors.white,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          region,
+          const SizedBox(height: 10),
           search,
         ],
       ),

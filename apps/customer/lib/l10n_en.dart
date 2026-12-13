@@ -1,6 +1,12 @@
 // English for the Arabic texts of the customer app (see package:tayarak_api/l10n.dart).
 // Keys are the exact Arabic strings passed to tr(); values keep the same {placeholders}.
 const customerEnglish = <String, String>{
+  'كل احتياجاتك': "Everything you need",
+  'كل احتياجاتك في مكان واحد': "Everything you need in one place",
+  'اطلب الآن': "Order now",
+  'مستلزمات منزلية': "Home essentials",
+  'مخبوزات': "Bakery",
+  'أ': "A",
   'طيارك': "Tayarak",
   // Order and line statuses.
   'مسودة': "Draft",

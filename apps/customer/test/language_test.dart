@@ -91,10 +91,10 @@ void main() {
     expect(find.text('Choose delivery area'), findsOneWidget);
     expect(find.text('Home'), findsOneWidget);
     expect(arabicOnScreen(tester), isEmpty);
-    // The category row carries only what the service tiles do not, so a shop category such as Bakeries is
-    // the label that proves the row translated, not Restaurants, which the service tile owns.
+    // The signed-in home is the sheet's eight destinations, so Pharmacies is the label that proves the grid
+    // translated.
     await tester.scrollUntilVisible(
-      find.text('Bakeries'),
+      find.text('Pharmacies'),
       300,
       scrollable: find.byType(Scrollable).first,
     );
