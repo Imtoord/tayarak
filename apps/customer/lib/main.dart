@@ -1007,6 +1007,123 @@ class _CustomerHomeState extends State<CustomerHome> {
   );
 
   /// A photograph where one honestly shows the category, a glyph where none does.
+  /// The sheet's «الأقسام»: a plain header with the title centred, then two columns of cards, each a
+  /// photograph over a bold label on white. The board's card is about square with a 1.28 photo, so the
+  /// grid keeps that proportion and the label keeps its own strip.
+  Widget categoriesScreen() {
+    final bottom = MediaQuery.paddingOf(context).bottom;
+    return Column(
+      children: [
+        Padding(
+          padding: EdgeInsets.fromLTRB(
+            8,
+            MediaQuery.paddingOf(context).top + 6,
+            8,
+            10,
+          ),
+          child: Row(
+            children: [
+              const SizedBox(width: 48),
+              Expanded(
+                child: Semantics(
+                  header: true,
+                  child: Text(
+                    tr('الأقسام'),
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(
+                      fontSize: 20,
+                      fontWeight: FontWeight.w800,
+                      color: tayarakInk,
+                    ),
+                  ),
+                ),
+              ),
+              // The board shows a back chevron because it is a pushed screen there; as a tab there is
+              // nothing to go back to, so the space stays and the chevron appears only when it can pop.
+              SizedBox(
+                width: 48,
+                child: Navigator.canPop(context)
+                    ? IconButton(
+                        tooltip: tr('رجوع'),
+                        onPressed: () => Navigator.maybePop(context),
+                        icon: const Icon(Icons.chevron_right, size: 26),
+                        color: tayarakInk,
+                      )
+                    : null,
+              ),
+            ],
+          ),
+        ),
+        Expanded(
+          child: ListView(
+            padding: EdgeInsets.fromLTRB(16, 4, 16, 16 + bottom),
+            children: [categoryCards(categories)],
+          ),
+        ),
+      ],
+    );
+  }
+
+  /// Two columns of the sheet's category cards.
+  Widget categoryCards(List<(String, IconData, String?, String?)> items) =>
+      LayoutBuilder(
+        builder: (context, box) {
+          final width = (box.maxWidth - 14) / 2;
+          return Wrap(
+            spacing: 14,
+            runSpacing: 14,
+            children: [
+              for (final c in items)
+                SizedBox(width: width, child: categoryCard(c)),
+            ],
+          );
+        },
+      );
+
+  Widget categoryCard((String, IconData, String?, String?) c) => Material(
+    color: Colors.white,
+    borderRadius: BorderRadius.circular(20),
+    clipBehavior: Clip.antiAlias,
+    child: InkWell(
+      onTap: () => openShops(c.$1, c.$3),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          AspectRatio(
+            aspectRatio: 1.28,
+            child: c.$4 == null
+                ? ColoredBox(
+                    color: tayarakRedSoft,
+                    child: Icon(c.$2, size: 40, color: brandRed),
+                  )
+                : Image.asset(
+                    c.$4!,
+                    fit: BoxFit.cover,
+                    errorBuilder: (context, _, _) => ColoredBox(
+                      color: tayarakRedSoft,
+                      child: Icon(c.$2, size: 40, color: brandRed),
+                    ),
+                  ),
+          ),
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 8),
+            child: Text(
+              c.$1,
+              textAlign: TextAlign.center,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                fontSize: 15,
+                fontWeight: FontWeight.w800,
+                color: tayarakInk,
+              ),
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
+
   Widget categoryGrid(List<(String, IconData, String?, String?)> visible) =>
       LayoutBuilder(
         builder: (context, box) {
@@ -1174,6 +1291,7 @@ class _CustomerHomeState extends State<CustomerHome> {
     if (tab == 3 && api.authenticated) {
       return CustomerOrders(api: api, onSignIn: () => setState(() => tab = 4));
     }
+    if (tab == 0) return categoriesScreen();
     return ListView(
       padding: EdgeInsets.fromLTRB(16, 22, 16, 16 + bottom),
       children: [
