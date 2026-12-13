@@ -597,7 +597,6 @@ class _CustomerHomeState extends State<CustomerHome> {
                   regionPill(),
                   const SizedBox(height: 14),
                   searchField(),
-                  const SizedBox(height: 24),
                   HomeBanners(
                     api: api,
                     region: region,
@@ -617,7 +616,11 @@ class _CustomerHomeState extends State<CustomerHome> {
                   heading(tr('يومك أسهل مع طيارك')),
                   LayoutBuilder(
                     builder: (context, box) {
-                      final width = (box.maxWidth - 12) / 2;
+                      // A tablet is not a wide phone: three across once there is
+                      // room, so a card keeps its proportion instead of stretching.
+                      final columns = box.maxWidth >= 600 ? 3 : 2;
+                      final width =
+                          (box.maxWidth - (columns - 1) * 12) / columns;
                       return Wrap(
                         spacing: 12,
                         runSpacing: 12,
