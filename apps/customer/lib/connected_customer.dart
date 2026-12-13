@@ -326,51 +326,40 @@ class _CustomerAccountState extends State<CustomerAccount> with ApiWork {
         )
       else ...[
         const SizedBox(height: 10),
+        // His screen: who you are, then the rows he draws, in his order. Our own rows follow underneath
+        // under their own small heading, because each of them does a job his drawing does not have.
+        ProfileBlock(api: widget.api),
+        const SizedBox(height: 10),
         LinkTile(
-          icon: Icons.storefront_outlined,
-          title: tr('المحلات والسلة'),
-          subtitle: tr('اطلب من أكتر من محل في مرة واحدة'),
-          onTap: () => Navigator.push(
-            context,
-            MaterialPageRoute<void>(
-              builder: (_) => CustomerMarket(
-                api: widget.api,
-                onRegionSelected: widget.onRegionSelected,
+          icon: Icons.manage_accounts_outlined,
+          title: tr('بياناتي الشخصية'),
+          subtitle: tr('الاسم والموبايل وكلمة المرور'),
+          onTap: () async {
+            await Navigator.push(
+              context,
+              MaterialPageRoute<void>(
+                builder: (_) => AccountScreen(api: widget.api),
               ),
-            ),
-          ),
-        ),
-        ...legalLinks(),
-        // Noto Color Emoji artwork is Apache 2.0; the credit sits here as a line a person can read rather
-        // than in a source comment. The licence text ships beside the assets.
-        Padding(
-          padding: const EdgeInsets.symmetric(vertical: 18, horizontal: 4),
-          child: Text(
-            tr('أيقونات الأقسام من Noto Color Emoji (Apache 2.0).'),
-            textAlign: TextAlign.center,
-            style: const TextStyle(fontSize: 11.5, color: tayarakMuted),
-          ),
+            );
+            if (mounted) setState(() {});
+          },
         ),
         LinkTile(
-          icon: Icons.shopping_basket_outlined,
-          title: tr('طلبات «اطلب أي حاجة»'),
-          subtitle: tr('اللي طلبته بالكتابة، والفاتورة وحالة كل طلب'),
+          icon: Icons.place_outlined,
+          title: tr('عناويني المحفوظة'),
           onTap: () => Navigator.push(
             context,
             MaterialPageRoute<void>(
-              builder: (_) => AnythingOrdersScreen(api: widget.api),
+              builder: (_) => CustomerAddresses(api: widget.api),
             ),
           ),
         ),
         LinkTile(
-          icon: Icons.payments_outlined,
-          title: tr('طلباتي بالدفع عند الاستلام'),
-          subtitle: tr('هتدفع كام، وفين الطلب، وتأكيد الاستلام'),
+          icon: Icons.credit_card_outlined,
+          title: tr('طرق الدفع'),
           onTap: () => Navigator.push(
             context,
-            MaterialPageRoute<void>(
-              builder: (_) => CustomerLiveOrdersScreen(api: widget.api),
-            ),
+            MaterialPageRoute<void>(builder: (_) => PaymentMethodsScreen()),
           ),
         ),
         LinkTile(
@@ -409,6 +398,45 @@ class _CustomerAccountState extends State<CustomerAccount> with ApiWork {
                       )
                     : const Icon(Icons.storefront_outlined, color: tayarakRed),
               ),
+            ),
+          ),
+        ),
+        const SizedBox(height: 6),
+        GroupHeading(tr('طلباتك وحسابك')),
+        const SizedBox(height: 6),
+        LinkTile(
+          icon: Icons.storefront_outlined,
+          title: tr('المحلات والسلة'),
+          subtitle: tr('اطلب من أكتر من محل في مرة واحدة'),
+          onTap: () => Navigator.push(
+            context,
+            MaterialPageRoute<void>(
+              builder: (_) => CustomerMarket(
+                api: widget.api,
+                onRegionSelected: widget.onRegionSelected,
+              ),
+            ),
+          ),
+        ),
+        LinkTile(
+          icon: Icons.shopping_basket_outlined,
+          title: tr('طلبات «اطلب أي حاجة»'),
+          subtitle: tr('اللي طلبته بالكتابة، والفاتورة وحالة كل طلب'),
+          onTap: () => Navigator.push(
+            context,
+            MaterialPageRoute<void>(
+              builder: (_) => AnythingOrdersScreen(api: widget.api),
+            ),
+          ),
+        ),
+        LinkTile(
+          icon: Icons.payments_outlined,
+          title: tr('طلباتي بالدفع عند الاستلام'),
+          subtitle: tr('هتدفع كام، وفين الطلب، وتأكيد الاستلام'),
+          onTap: () => Navigator.push(
+            context,
+            MaterialPageRoute<void>(
+              builder: (_) => CustomerLiveOrdersScreen(api: widget.api),
             ),
           ),
         ),
@@ -495,28 +523,12 @@ class _CustomerAccountState extends State<CustomerAccount> with ApiWork {
           ),
         ),
         LinkTile(
-          icon: Icons.place_outlined,
-          title: tr('عناويني'),
+          icon: Icons.settings_outlined,
+          title: tr('الإعدادات'),
           onTap: () => Navigator.push(
             context,
-            MaterialPageRoute<void>(
-              builder: (_) => CustomerAddresses(api: widget.api),
-            ),
+            MaterialPageRoute<void>(builder: (_) => const SettingsScreen()),
           ),
-        ),
-        LinkTile(
-          icon: Icons.manage_accounts_outlined,
-          title: tr('بيانات حسابي'),
-          subtitle: tr('الاسم والموبايل وكلمة المرور'),
-          onTap: () async {
-            await Navigator.push(
-              context,
-              MaterialPageRoute<void>(
-                builder: (_) => AccountScreen(api: widget.api),
-              ),
-            );
-            if (mounted) setState(() {});
-          },
         ),
         const SizedBox(height: 8),
         TextButton.icon(
@@ -3416,4 +3428,270 @@ String? shopSubtitle(Branch branch) {
   final closed = branch.closedLine();
   if (closed == null) return label;
   return label == null ? closed : '$label\n$closed';
+}
+
+/// The app's own version, kept in step with pubspec.yaml; the settings screen shows it and a test compares them.
+const appVersion = '1.0.0+4';
+
+/// A small heading over a group of rows, so two kinds of action on one screen stay apart.
+class GroupHeading extends StatelessWidget {
+  const GroupHeading(this.text, {super.key});
+  final String text;
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsetsDirectional.only(start: 6, top: 10, bottom: 2),
+    child: Text(
+      text,
+      style: const TextStyle(
+        fontSize: 13,
+        fontWeight: FontWeight.w800,
+        color: tayarakMuted,
+      ),
+    ),
+  );
+}
+
+/// Who is signed in: the initial, the name and the mobile, all read from the account. A failed read shows the
+/// name only, because a mobile that the service did not send is not ours to guess.
+class ProfileBlock extends StatefulWidget {
+  const ProfileBlock({super.key, required this.api});
+  final TayarakApi api;
+  @override
+  State<ProfileBlock> createState() => _ProfileBlockState();
+}
+
+class _ProfileBlockState extends State<ProfileBlock> {
+  String? phone;
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => load());
+  }
+
+  Future<void> load() async {
+    if (!widget.api.authenticated) return;
+    try {
+      final account = await widget.api.account();
+      if (mounted) setState(() => phone = account.phone);
+    } catch (_) {
+      // No mobile rather than an invented one.
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final name = widget.api.identity?.name;
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Row(
+          children: [
+            InitialAvatar(name: name),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    name ?? tr('حسابي'),
+                    style: const TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                  if (phone != null)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 2),
+                      child: Text(
+                        phone!,
+                        style: const TextStyle(color: tayarakMuted),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// How an order is paid for, and nothing else: the platform takes cash at the door and stores no card.
+class PaymentMethodsScreen extends StatelessWidget {
+  const PaymentMethodsScreen({super.key});
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: Text(tr('طرق الدفع'))),
+    body: PageBody(
+      children: [
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    const Icon(Icons.payments_outlined, color: tayarakRed),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        tr('كاش عند الاستلام'),
+                        style: const TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  tr(
+                    'هتدفع للمندوب لما الطلب يوصلك. مفيش كارت بيتحفظ في التطبيق.',
+                  ),
+                  style: const TextStyle(color: tayarakMuted),
+                ),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 10),
+        Text(
+          tr('رصيد الخصم من الدعوات بيتحسب لوحده على الطلب.'),
+          style: const TextStyle(fontSize: 12.5, color: tayarakMuted),
+        ),
+      ],
+    ),
+  );
+}
+
+/// His settings rows that have something real behind them: the language, the legal pages, and what this build
+/// is. The night-mode, notification and auto-location switches wait until there is a theme and a preference to
+/// switch, because a switch that changes nothing is a promise the app cannot keep.
+class SettingsScreen extends StatelessWidget {
+  const SettingsScreen({super.key});
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: Text(tr('الإعدادات'))),
+    body: PageBody(
+      children: [
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 6, 8, 6),
+            child: Row(
+              children: [
+                const Icon(Icons.language, color: tayarakMuted),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Text(tr('اللغة')),
+                      Text(
+                        isEnglish ? 'English' : tr('العربية'),
+                        style: const TextStyle(
+                          fontSize: 12.5,
+                          color: tayarakMuted,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const LanguageSwitch(),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 10),
+        LinkTile(
+          icon: Icons.privacy_tip_outlined,
+          title: tr('الخصوصية والأمان'),
+          onTap: () => Navigator.push(
+            context,
+            MaterialPageRoute<void>(
+              builder: (_) => Scaffold(
+                appBar: AppBar(title: Text(tr('الخصوصية والأمان'))),
+                body: PageBody(children: legalLinks()),
+              ),
+            ),
+          ),
+        ),
+        LinkTile(
+          icon: Icons.info_outline,
+          title: tr('حول طيارك'),
+          onTap: () => Navigator.push(
+            context,
+            MaterialPageRoute<void>(builder: (_) => const AboutScreen()),
+          ),
+        ),
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+            child: Row(
+              children: [
+                const Icon(Icons.tag, color: tayarakMuted),
+                const SizedBox(width: 12),
+                Expanded(child: Text(tr('الإصدار'))),
+                Text(
+                  appVersion,
+                  style: const TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
+/// What the app is, and the credits it owes: the category artwork is Apache 2.0 and the line stays reachable
+/// here as well as under the icons it belongs to.
+class AboutScreen extends StatelessWidget {
+  const AboutScreen({super.key});
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: Text(tr('حول طيارك'))),
+    body: PageBody(
+      children: [
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  tr('طيارك'),
+                  style: const TextStyle(
+                    fontSize: 20,
+                    fontWeight: FontWeight.w900,
+                    color: tayarakRed,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  tr('اطلب من محلات منطقتك، والدفع كاش عند الاستلام.'),
+                  style: const TextStyle(color: tayarakMuted),
+                ),
+                const SizedBox(height: 10),
+                Text(tr('الإصدار {version}', {'version': appVersion})),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 12),
+        ...legalLinks(),
+        const SizedBox(height: 14),
+        Text(
+          tr('أيقونات الأقسام من Noto Color Emoji (Apache 2.0).'),
+          style: const TextStyle(fontSize: 11.5, color: tayarakMuted),
+        ),
+      ],
+    ),
+  );
 }

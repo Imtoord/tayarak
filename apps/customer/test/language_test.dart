@@ -143,7 +143,8 @@ void main() {
     expect(find.text('Shops and basket'), findsOneWidget);
     expect(arabicOnScreen(tester), isEmpty);
     await tester.scrollUntilVisible(
-      find.text('My addresses'),
+      // The row now carries his label, «عناويني المحفوظة», so its English reads "My saved addresses".
+      find.text('My saved addresses'),
       300,
       scrollable: find.byType(Scrollable).first,
     );

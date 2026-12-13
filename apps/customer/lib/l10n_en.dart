@@ -749,4 +749,20 @@ const customerEnglish = <String, String>{
       "Calculated from the rider's position right now, not a promise.",
   'تقدير من خطة المشوار، مش وعد.':
       "An estimate from the trip plan, not a promise.",
+  'بياناتي الشخصية': "My personal details",
+  'طرق الدفع': "Payment methods",
+  'الإعدادات': "Settings",
+  'طلباتك وحسابك': "Your orders and account",
+  'اللغة': "Language",
+  'العربية': "Arabic",
+  'الخصوصية والأمان': "Privacy and security",
+  'حول طيارك': "About Tayarak",
+  'الإصدار': "Version",
+  'كاش عند الاستلام': "Cash on delivery",
+  'هتدفع للمندوب لما الطلب يوصلك. مفيش كارت بيتحفظ في التطبيق.': "You pay the rider when the order reaches you. No card is stored in the app.",
+  'رصيد الخصم من الدعوات بيتحسب لوحده على الطلب.':
+      "Referral credit is applied to the order on its own.",
+  'اطلب من محلات منطقتك، والدفع كاش عند الاستلام.':
+      "Order from the shops in your area and pay cash on delivery.",
+  'الإصدار {version}': "Version {version}",
 };
