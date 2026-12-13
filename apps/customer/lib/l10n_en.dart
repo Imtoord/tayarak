@@ -5,6 +5,8 @@ const customerEnglish = <String, String>{
   'كل احتياجاتك في مكان واحد': "Everything you need in one place",
   'اطلب الآن': "Order now",
   'مستلزمات منزلية': "Home essentials",
+  'أيقونات الأقسام من Twemoji (CC-BY 4.0).':
+      'Category icons from Twemoji (CC-BY 4.0).',
   'مخبوزات': "Bakery",
   'أ': "A",
   'طيارك': "Tayarak",

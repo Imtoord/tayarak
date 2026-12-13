@@ -37,3 +37,13 @@ Owner: build agent on branch `Instinct`. Merchant dashboard and admin panel belo
    optional offer banner 388x128, bottom navigation 64.
 2. Sections 10 onward plus the missing screens listed in the gap report.
 3. Rider app, same system.
+
+## Icons on the home grid (13 Dec)
+
+The sheet draws full-colour pictograms; the app shipped monochrome Material line icons. Replaced with
+Twemoji graphics (https://github.com/jdecked/twemoji, v17.0.2, codepoints 1f354 1f4e6 1f6f5 1f35e 1f6d2
+1f48a 1f34e 1f6cd), licence CC-BY 4.0. The licence text ships at `apps/customer/assets/icons/twemoji/LICENSE.txt`
+with `SOURCE.txt` beside it, and the credit line sits at the bottom of the account screen because CC-BY asks
+for visible attribution. Grid order is the sheet's, right to left: مطاعم، توصيل طرد، مشوار شخصي، مخبوزات،
+سوبر ماركت، صيدليات، خضار وفاكهة. مستلزمات منزلية left the grid with the reorder and the price-and-time card
+under it was removed, both at Tarek's instruction.

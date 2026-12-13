@@ -28,6 +28,7 @@ flutter:
   assets:
     - assets/
     - assets/demo/
+    - assets/icons/twemoji/
   fonts:
     - family: Cairo
       fonts:

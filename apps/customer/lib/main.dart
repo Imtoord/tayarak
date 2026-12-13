@@ -651,58 +651,6 @@ class _CustomerHomeState extends State<CustomerHome> {
                       ),
                     categoryGrid(visible.where((c) => c.$4 != null).toList()),
                   ],
-                  const SizedBox(height: 22),
-                  Container(
-                    padding: const EdgeInsets.all(18),
-                    decoration: BoxDecoration(
-                      color: Colors.white,
-                      borderRadius: BorderRadius.circular(16),
-                      border: Border.all(color: const Color(0xFFECECF1)),
-                    ),
-                    child: Row(
-                      children: [
-                        Container(
-                          width: 40,
-                          height: 40,
-                          decoration: BoxDecoration(
-                            color: brandRed.withValues(alpha: 0.07),
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                          child: const Icon(
-                            Icons.receipt_long_outlined,
-                            size: 20,
-                            color: brandRed,
-                          ),
-                        ),
-                        const SizedBox(width: 14),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                tr('السعر ووقت الوصول قبل التأكيد'),
-                                style: const TextStyle(
-                                  fontSize: 15,
-                                  fontWeight: FontWeight.w800,
-                                  color: tayarakInk,
-                                ),
-                              ),
-                              const SizedBox(height: 3),
-                              Text(
-                                tr('بتشوفهم قبل ما تدفع، ومفيش مفاجآت بعدها.'),
-                                style: const TextStyle(
-                                  fontSize: 12.5,
-                                  fontWeight: FontWeight.w500,
-                                  color: tayarakMuted,
-                                  height: 1.35,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
                   if (TayarakApi.demoMode)
                     Padding(
                       padding: EdgeInsets.symmetric(vertical: 20),
@@ -770,51 +718,41 @@ class _CustomerHomeState extends State<CustomerHome> {
     ),
   );
 
-  /// The eight items the sheet draws under the banner: two rows of four, an icon over its label, each one a
-  /// destination we already have. عروض وخصومات is not here because nothing behind it exists yet; a tile that
-  /// goes nowhere is worse than a missing tile.
+  /// The sheet's destinations, in its own order read right to left: restaurants, parcel delivery, a personal
+  /// errand, bakery, then supermarket, pharmacies, fruit and vegetables. مستلزمات منزلية is not one of the
+  /// sheet's items and leaves the grid with the reorder; those shops stay reachable from the sections list.
   Widget serviceGrid() {
-    final items = <(String, IconData, VoidCallback)>[
+    final sheet = <(String, String, VoidCallback)>[
       (
         tr('مطاعم'),
-        Icons.restaurant_outlined,
+        'assets/icons/twemoji/1f354.png',
         () => openShops(tr('مطاعم'), 'RESTAURANT'),
       ),
-      (
-        tr('صيدليات'),
-        Icons.local_pharmacy_outlined,
-        openPharmacies,
-      ),
-      (
-        tr('سوبر ماركت'),
-        Icons.shopping_basket_outlined,
-        () => openShops(tr('سوبر ماركت'), 'GROCERY'),
-      ),
-      (
-        tr('خضار وفاكهة'),
-        Icons.eco_outlined,
-        () => openShops(tr('خضار وفاكهة'), 'GROCERY'),
-      ),
+      (tr('توصيل طرد'), 'assets/icons/twemoji/1f4e6.png', openParcels),
+      (tr('مشوار شخصي'), 'assets/icons/twemoji/1f6f5.png', openRide),
       (
         tr('مخبوزات'),
-        Icons.bakery_dining_outlined,
+        'assets/icons/twemoji/1f35e.png',
         () => openShops(tr('مخبوزات'), 'BAKERY'),
       ),
       (
-        tr('مستلزمات منزلية'),
-        Icons.storefront_outlined,
-        () => openShops(tr('مستلزمات منزلية'), 'OTHER'),
+        tr('سوبر ماركت'),
+        'assets/icons/twemoji/1f6d2.png',
+        () => openShops(tr('سوبر ماركت'), 'GROCERY'),
       ),
-      (tr('توصيل طرد'), Icons.inventory_2_outlined, openParcels),
-      // The sheet's eight end here. These two are our own services and keep their home entry; they sit on
-      // the row below the sheet's grid rather than displacing one of its eight.
-      (tr('مشوار شخصي'), Icons.two_wheeler_outlined, openRide),
-      (tr('اطلب أي حاجة'), Icons.shopping_bag_outlined, orderAnything),
+      (tr('صيدليات'), 'assets/icons/twemoji/1f48a.png', openPharmacies),
+      (
+        tr('خضار وفاكهة'),
+        'assets/icons/twemoji/1f34e.png',
+        () => openShops(tr('خضار وفاكهة'), 'GROCERY'),
+      ),
     ];
-    // Four to a row, as the sheet draws it, for the eight it lists. The two services the sheet does not list
-    // get their own two-up row: a second shape reads as deliberate, an eighth-and-a-half row does not.
-    final sheet = items.sublist(0, 8);
-    final extra = items.sublist(8);
+    // اطلب أي حاجة is a request, not a shop category: it keeps the full-width band under the grid rather
+    // than taking a tile the sheet does not give it.
+    final extra = <(String, String, VoidCallback)>[
+      (tr('اطلب أي حاجة'), 'assets/icons/twemoji/1f6cd.png', orderAnything),
+    ];
+    // Four to a row, as the sheet draws it. Seven destinations leave the second row three wide.
     return LayoutBuilder(
       builder: (context, box) {
         final width = (box.maxWidth - 3 * 12) / 4;
@@ -849,7 +787,7 @@ class _CustomerHomeState extends State<CustomerHome> {
   }
 
   /// A wider service row: icon and label side by side, for the destinations outside the sheet's eight.
-  Widget serviceWide(String label, IconData icon, VoidCallback onTap) => Material(
+  Widget serviceWide(String label, String asset, VoidCallback onTap) => Material(
     color: Colors.white,
     shape: RoundedRectangleBorder(
       borderRadius: BorderRadius.circular(16),
@@ -869,7 +807,13 @@ class _CustomerHomeState extends State<CustomerHome> {
                 color: tayarakRedSoft,
                 borderRadius: BorderRadius.circular(12),
               ),
-              child: Icon(icon, size: 22, color: brandRed),
+              child: Image.asset(
+                asset,
+                width: 26,
+                height: 26,
+                filterQuality: FilterQuality.high,
+                excludeFromSemantics: true,
+              ),
             ),
             const SizedBox(width: 10),
             Expanded(
@@ -888,7 +832,7 @@ class _CustomerHomeState extends State<CustomerHome> {
     ),
   );
 
-  Widget serviceIcon(String label, IconData icon, VoidCallback onTap) => InkWell(
+  Widget serviceIcon(String label, String asset, VoidCallback onTap) => InkWell(
     onTap: onTap,
     borderRadius: BorderRadius.circular(16),
     child: Padding(
@@ -902,7 +846,13 @@ class _CustomerHomeState extends State<CustomerHome> {
               color: tayarakRedSoft,
               borderRadius: BorderRadius.circular(12),
             ),
-            child: Icon(icon, size: 24, color: brandRed),
+            child: Image.asset(
+              asset,
+              width: 28,
+              height: 28,
+              filterQuality: FilterQuality.high,
+              excludeFromSemantics: true,
+            ),
           ),
           const SizedBox(height: 6),
           Text(
