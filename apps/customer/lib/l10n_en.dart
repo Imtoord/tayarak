@@ -688,4 +688,10 @@ const customerEnglish = <String, String>{
   'سجّل دخولك علشان تلاقي صيدليات منطقتك.':
       'Sign in to find the pharmacies in your area.',
   'تعذّر الاتصال. جرّب تاني.': 'We could not connect. Try again.',
+  'مفيش رسايل لسه': 'No messages yet',
+  'اكتب أول رسالة للمحل.': 'Write the first message to the shop.',
+  'رسالتك': 'Your message',
+  'إرسال': 'Send',
+  'متبعتش بيانات طبية أو أرقام بطاقات. الرسايل مش إثبات دفع.': 'Do not send medical details or card numbers. Messages are not proof of payment.',
+  '{total} جنيه': '{total} pounds',
 };

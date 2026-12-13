@@ -477,6 +477,62 @@ class Cart {
 String orderCode(String id) =>
     id.substring(max(0, id.length - 6)).toUpperCase();
 
+/// One standing thread with a shop. `lastBody` is the newest message, for the list.
+class Conversation {
+  Conversation.fromJson(Json value)
+    : id = text(value['id']),
+      vendorId = text(value['vendorId']),
+      shopName =
+          value['vendor'] is Map && (value['vendor'] as Map)['name'] is String
+          ? text((value['vendor'] as Map)['name'])
+          : tr('محل'),
+      customerName =
+          value['customer'] is Map &&
+              (value['customer'] as Map)['displayName'] is String
+          ? text((value['customer'] as Map)['displayName'])
+          : null,
+      updatedAt = DateTime.parse(text(value['updatedAt'])),
+      lastBody = value['messages'] == null || objects(value['messages']).isEmpty
+          ? null
+          : (objects(value['messages']).first['body'] as String?);
+  final String id, vendorId, shopName;
+  final String? customerName, lastBody;
+  final DateTime updatedAt;
+}
+
+class ConversationMessage {
+  ConversationMessage.fromJson(Json value)
+    : id = text(value['id']),
+      body = text(value['body']),
+      mine = value['mine'] == true,
+      kind = value['kind'] is String ? text(value['kind']) : 'TEXT',
+      createdAt = DateTime.parse(text(value['createdAt'])),
+      totalPiasters =
+          value['payload'] is Map &&
+              (value['payload'] as Map)['totalPiasters'] is num
+          ? integer((value['payload'] as Map)['totalPiasters'])
+          : null;
+  final String id, body, kind;
+  final bool mine;
+  final DateTime createdAt;
+
+  /// The pharmacy's invoice total, when the message is an invoice.
+  final int? totalPiasters;
+}
+
+/// What the service stored, and whether it hid anything in it.
+class SentConversationMessage {
+  const SentConversationMessage({
+    required this.id,
+    required this.body,
+    this.hidden,
+  });
+  final String id, body;
+  final String? hidden;
+}
+
+String text_(dynamic value) => text(value);
+
 /// A pharmacy that serves the customer's area, and whether it is open now.
 class Pharmacy {
   Pharmacy.fromJson(Json value)
@@ -1401,6 +1457,56 @@ class TayarakApi {
   );
   Future<Cart> cart() async =>
       Cart.fromJson(jsonObject(await _request('GET', 'cart')));
+
+  /// The standing threads this customer has with shops, newest first. One thread per shop, kept across orders.
+  Future<List<Conversation>> conversations() async {
+    final value = jsonObject(await _request('GET', 'conversations'));
+    return objects(value['conversations']).map(Conversation.fromJson).toList();
+  }
+
+  /// Opens the thread with a shop, or returns the one that already exists.
+  Future<Conversation> openConversation(String vendorId, String key) async =>
+      Conversation.fromJson(
+        jsonObject(
+          await _request(
+            'POST',
+            'conversations',
+            key: key,
+            body: {'vendorId': vendorId},
+          ),
+        ),
+      );
+
+  Future<List<ConversationMessage>> conversationMessages(String id) async {
+    final value = jsonObject(
+      await _request(
+        'GET',
+        'conversations/${Uri.encodeComponent(id)}/messages',
+      ),
+    );
+    return objects(value['items']).map(ConversationMessage.fromJson).toList();
+  }
+
+  /// Sends a message in a standing thread. Contact details are hidden by the service, and it says which.
+  Future<SentConversationMessage> sendConversationMessage(
+    String id,
+    String text,
+    String key,
+  ) async {
+    final value = jsonObject(
+      await _request(
+        'POST',
+        'conversations/${Uri.encodeComponent(id)}/messages',
+        key: key,
+        body: {'text': text},
+      ),
+    );
+    return SentConversationMessage(
+      id: text_(value['id']),
+      body: text_(value['body']),
+      hidden: value['notice'] == null ? null : text_(value['notice']),
+    );
+  }
 
   /// The pharmacies that serve this customer's area. They are not in the shop catalogue: their goods arrive only
   /// through the invoice code the pharmacy issues.

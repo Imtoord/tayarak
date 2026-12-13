@@ -3,6 +3,7 @@ import 'package:tayarak_api/l10n.dart';
 import 'package:tayarak_api/tayarak_api.dart';
 import 'package:tayarak_api/ui.dart';
 
+import 'chat.dart';
 import 'pharmacy_code.dart';
 
 /// The pharmacies that serve this area. Medicines never come from a catalogue here: the pharmacy writes the invoice
@@ -109,6 +110,15 @@ class _PharmaciesScreenState extends State<PharmaciesScreen> {
               pharmacy.addressText == null
                   ? pharmacy.label
                   : '${pharmacy.label} • ${pharmacy.addressText}',
+            ),
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => ConversationScreen(
+                  api: widget.api,
+                  vendorId: pharmacy.vendorId,
+                  title: pharmacy.name,
+                ),
+              ),
             ),
             trailing: StatusChip(
               pharmacy.openNow ? tr('مفتوح') : tr('مقفول'),
