@@ -120,3 +120,17 @@ only: `--data-blue #3D5AF1`, `--data-pink #F2697F`, `--data-green #3EA862`, `--d
 photograph of the sheet, so they are close to it rather than exact; if Tarek has the mockup's own values they replace
 these four lines and nothing else. The locked `#B91632`, `#FFC845`, `#F8F9FC` and `#171824` still carry every button,
 card, rail and heading.
+
+## Admin panel: the next screen
+
+Sheet: `image-b83f1951.jpg`, the admin poster. Its screens are thumbnails about 390x220, so only the largest (الرئيسية, top left) is readable past 5x. Read so far:
+
+- Rail, right side: الرئيسية (active, filled red) then الطلبات / المتاجر / الطيارين / العملاء and more below the crop.
+- Above the figures: one pill on the left of the header row, «اليوم، 11 ديسمبر 2026» with a chevron, so the day is a select, not a static label.
+- Figures: a row of cards on tinted surfaces (lilac first, pink second, then a green one and a blue one), each with two drawn objects at the top, the label under them, the number large, and a delta in green or red. First card: «الطيارين النشطين» 186, +12%.
+- Below the figures: a line panel on the right («إجمالي الطلبات آخر 7 أيام»), a ring panel in the middle, a map panel on the left.
+- Then a table across the full width.
+
+Not yet legible: the table's columns, the ring's categories, the map's labels, and the rail's lower items. Ask for higher-resolution exports before inventing any of those.
+
+Gaps in the merchant API that the admin screens will hit too: no product unit, no customer name/phone/address on an order, no distance, no cancelled or returned counts per branch-day.
