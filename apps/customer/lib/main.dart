@@ -789,11 +789,11 @@ class _CustomerHomeState extends State<CustomerHome> {
     ),
   );
 
-  /// Flat tiles with a tinted glyph: the category is the label, not an illustration.
+  /// Real photography, cropped square and consistently treated, with the label on a scrim. The glyph stays only
+  /// where there is no photograph: desire comes from the picture, never from decoration.
   Widget categoryGrid(List<(String, IconData, String?)> visible) =>
       LayoutBuilder(
         builder: (context, box) {
-          // Larger text needs fewer columns, not clipped labels.
           final scale = MediaQuery.textScalerOf(context).scale(1);
           final columns = scale > 1.4
               ? 2
@@ -805,47 +805,58 @@ class _CustomerHomeState extends State<CustomerHome> {
             spacing: 10,
             runSpacing: 10,
             children: [
-              for (final c in visible)
+              for (final (index, c) in visible.indexed)
                 SizedBox(
                   width: width,
+                  height: width * 0.94,
                   child: Material(
-                    color: Colors.white,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14),
-                      side: const BorderSide(color: Color(0xFFECECF1)),
-                    ),
+                    color: const Color(0xFFF1EFF4),
+                    borderRadius: BorderRadius.circular(14),
                     clipBehavior: Clip.antiAlias,
                     child: InkWell(
                       onTap: () => openShops(c.$1, c.$3),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(
-                          vertical: 14,
-                          horizontal: 6,
-                        ),
-                        child: Column(
-                          children: [
-                            Container(
-                              width: 42,
-                              height: 42,
-                              decoration: BoxDecoration(
-                                color: brandRed.withValues(alpha: 0.07),
-                                borderRadius: BorderRadius.circular(12),
-                              ),
-                              child: Icon(c.$2, size: 21, color: brandRed),
-                            ),
-                            const SizedBox(height: 8),
-                            Text(
-                              c.$1,
-                              textAlign: TextAlign.center,
-                              style: const TextStyle(
-                                fontSize: 12.5,
-                                height: 1.3,
-                                fontWeight: FontWeight.w700,
-                                color: tayarakInk,
+                      child: Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          Image.asset(
+                            'assets/demo/food-${(index % 8) + 1}.jpg',
+                            fit: BoxFit.cover,
+                            errorBuilder: (context, _, _) =>
+                                const SizedBox.shrink(),
+                          ),
+                          const DecoratedBox(
+                            decoration: BoxDecoration(
+                              gradient: LinearGradient(
+                                begin: Alignment.topCenter,
+                                end: Alignment.bottomCenter,
+                                colors: [Color(0x00000000), Color(0x99000000)],
+                                stops: [0.45, 1],
                               ),
                             ),
-                          ],
-                        ),
+                          ),
+                          Align(
+                            alignment: Alignment.bottomCenter,
+                            child: Padding(
+                              padding: const EdgeInsets.fromLTRB(6, 0, 6, 8),
+                              child: Text(
+                                c.$1,
+                                textAlign: TextAlign.center,
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 12.5,
+                                  height: 1.25,
+                                  fontWeight: FontWeight.w800,
+                                  shadows: [
+                                    Shadow(
+                                      color: Color(0x66000000),
+                                      blurRadius: 6,
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                   ),
@@ -1151,13 +1162,33 @@ class _HomeBar extends StatelessWidget {
 
   Widget barItem(int index, (String, IconData, IconData) item) {
     final isSelected = selected == index;
-    final color = isSelected ? brandRed : const Color(0xFF8A8595);
     return InkWell(
       onTap: () => onSelected(index),
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          Icon(isSelected ? item.$3 : item.$2, color: color, size: 23),
+          // The selected item is marked inside the bar: a circle the height of the bar's own content, never a
+          // disc that sits proud of it and competes with the page.
+          SizedBox(
+            height: 30,
+            child: Center(
+              child: Container(
+                width: 30,
+                height: 30,
+                decoration: isSelected
+                    ? const BoxDecoration(
+                        color: brandRed,
+                        shape: BoxShape.circle,
+                      )
+                    : null,
+                child: Icon(
+                  isSelected ? item.$3 : item.$2,
+                  color: isSelected ? Colors.white : const Color(0xFF8A8595),
+                  size: isSelected ? 18 : 23,
+                ),
+              ),
+            ),
+          ),
           const SizedBox(height: 3),
           SizedBox(
             height: 16,
@@ -1166,7 +1197,7 @@ class _HomeBar extends StatelessWidget {
               child: Text(
                 item.$1,
                 style: TextStyle(
-                  color: color,
+                  color: isSelected ? brandRed : const Color(0xFF8A8595),
                   fontSize: 11.5,
                   fontWeight: isSelected ? FontWeight.w800 : FontWeight.w600,
                   letterSpacing: 0.1,
