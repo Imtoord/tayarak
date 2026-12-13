@@ -598,4 +598,8 @@ export default {
   'طريقة الدفع مش ظاهرة في القايمة.': 'The payment method is not in the list response.',
   'محلات الطلب': 'The order\'s shops',
   'الطيار وعدد طلباته مش في رد الخدمة للقايمة، وعشان كده العمودين دول فاضيين. عدد الطلبات في كل حالة كمان مش في ردها، فالشيبس من غير أرقام. البحث بيدوّر في الصفحة المحمّلة، والبحث في كل الطلبات من صفحة «بحث».': "The rider and the rider's order count are not in the list response, so those two columns are empty. The count of orders in each state is not in it either, so the chips carry no numbers. Search covers the loaded page; the «Search» page covers every order.",
+  'الطيارين ({count})': 'Riders ({count})',
+  'إضافة طيار': 'Add a rider',
+  'ملف {name}': '{name}\'s file',
+  'عدد طلبات الطيار وتقييمه مش في رد قايمة الطيارين، وعشان كده العمودين فاضيين. التقييم الحقيقي في لوحة «الأداء والتقييم» جوه «…»، والصورة هي اللي الخدمة راجعاها للطيار، ولو مفيش صورة بيظهر أول حرف من اسمه.': 'The rider\'s order count and rating are not in the riders list response, so those two columns are empty. The real rating is in the «Performance and rating» panel behind «…». The photo is the one the service returns for the rider, and when there is none the first letter of the name stands in.',
 };
