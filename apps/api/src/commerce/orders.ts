@@ -1,3 +1,4 @@
+import { assertInvoiceDeliverable } from '../prescriptions/basket';
 import { BadRequestException, ConflictException, Injectable, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 import { OrderStatus, Prisma, VendorOrderStatus } from '@prisma/client';
 import { createHash, randomUUID } from 'node:crypto';
@@ -139,6 +140,27 @@ export class OrdersService {
         if (!group) { const ready = bound?.snapshot.plan.stops.find(s => s.kind === 'PICKUP' && s.key === product.branchId)?.readyAt; group = { branch: { connect: { id: product.branchId } }, itemTotalPiasters: 0, items: { create: [] }, ...(ready ? { expectedReadyAt: dispatchAt ? shiftedFromQuote(bound!.snapshot.consentAt, dispatchAt, ready) : new Date(ready) } : {}) }; groups.set(product.branchId, group); }
         group.itemTotalPiasters = checkedMoney(group.itemTotalPiasters + amount);
         (group.items!.create as Prisma.OrderItemCreateWithoutVendorOrderInput[]).push({ product: { connect: { id: product.id } }, productNameSnapshot: product.name, optionsSnapshot: choice.options, qty: line.qty, unitPricePiasters: choice.unitPricePiasters, totalPiasters: amount, weightGramsSnapshot: product.weightGrams, volumeCm3Snapshot: product.volumeCm3, cargoClassSnapshot: product.cargoClass });
+      }
+      // The pharmacy's invoice lines become one vendor order from its branch: the pharmacy is the seller, the platform
+      // carries and delivers. No stock is taken (the pharmacy wrote the invoice, so it has the goods), and the price is
+      // the one on the invoice, in the pharmacy's own words.
+      const byInvoice = new Map();
+      for (const line of cart.invoiceLines) {
+        const entry = byInvoice.get(line.invoiceId) ?? { invoice: line.invoice, lines: [] };
+        entry.lines.push(line); byInvoice.set(line.invoiceId, entry);
+      }
+      for (const { invoice, lines } of byInvoice.values()) {
+        const branch = assertInvoiceDeliverable(invoice, cart.regionId);
+        if (branch.readyInSeconds === null) throw new ConflictException('Pharmacy readiness required');
+        const ready = bound?.snapshot.plan.stops.find(s => s.kind === 'PICKUP' && s.key === branch.id)?.readyAt;
+        const group = groups.get(branch.id) ?? { branch: { connect: { id: branch.id } }, itemTotalPiasters: 0, items: { create: [] }, ...(ready ? { expectedReadyAt: dispatchAt ? shiftedFromQuote(bound!.snapshot.consentAt, dispatchAt, ready) : new Date(ready) } : {}) };
+        for (const line of lines) {
+          const amount = checkedMoney(line.unitPricePiasters * line.qty);
+          total = checkedMoney(total + amount);
+          group.itemTotalPiasters = checkedMoney(group.itemTotalPiasters + amount);
+          (group.items!.create as Prisma.OrderItemCreateWithoutVendorOrderInput[]).push({ productNameSnapshot: line.name, optionsSnapshot: [], qty: line.qty, unitPricePiasters: line.unitPricePiasters, totalPiasters: amount, weightGramsSnapshot: null, volumeCm3Snapshot: null, cargoClassSnapshot: null });
+        }
+        groups.set(branch.id, group);
       }
       // Actor-scoped hash respects the baseline's globally unique storage key.
       if (funded && (!bound || total !== bound.quote.productsPiasters)) throw new ConflictException('Exact synthetic quote goods required');

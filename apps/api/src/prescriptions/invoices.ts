@@ -49,7 +49,7 @@ export class PharmacyInvoiceService {
 
   /** The pharmacy writes the invoice in its own thread and the system issues the code. */
   async issue(actor: Principal & { sessionId?: string }, conversationId: string, key: unknown, body: unknown) {
-    const input = object(body, ['items', 'needsPrescription', 'prescriptionKey']);
+    const input = object(body, ['items', 'needsPrescription', 'prescriptionKey', 'branchId']);
     const lines = readLines(input.items);
     const needsPrescription = input.needsPrescription === undefined ? true : input.needsPrescription === true;
     const prescriptionKey = input.prescriptionKey === undefined || input.prescriptionKey === null ? null : text(input.prescriptionKey, 'prescriptionKey', 200);
@@ -57,14 +57,21 @@ export class PharmacyInvoiceService {
     return this.mutations.run(actor as never, key, 'PHARMACY_INVOICE_ISSUE', { conversationId, lines, needsPrescription }, async tx => {
       const conversation = await tx.conversation.findUnique({ where: { id: conversationId }, select: { id: true, vendorId: true, regionId: true, customerId: true } });
       if (!conversation) throw new NotFoundException();
-      const vendor = await tx.vendor.findUnique({ where: { id: conversation.vendorId }, select: { category: true, branches: { select: { id: true, members: { where: { userId: actor.id }, select: { userId: true } } } } } });
+      const vendor = await tx.vendor.findUnique({ where: { id: conversation.vendorId }, select: { category: true, branches: { select: { id: true, isActive: true, members: { where: { userId: actor.id }, select: { userId: true } } } } } });
       if (!vendor || vendor.category !== 'PHARMACY') throw new BadRequestException('Invoices belong to pharmacies');
-      if (actor.role !== 'MERCHANT' || !vendor.branches.some(branch => branch.members.length > 0)) throw new ForbiddenException();
+      if (actor.role !== 'MERCHANT') throw new ForbiddenException();
+      // The invoice records the branch it was written from: a pharmacy can have several, and the delivery route has to
+      // know which one the medicines are collected from. One branch is implied; with more, the pharmacist names it.
+      const mine = vendor.branches.filter(branch => branch.isActive && branch.members.length > 0);
+      if (!mine.length) throw new ForbiddenException();
+      const branchId = input.branchId === undefined ? (mine.length === 1 ? mine[0].id : null) : text(input.branchId, 'branchId', 40);
+      if (!branchId) throw new BadRequestException('Name the branch this invoice is written from');
+      if (!mine.some(branch => branch.id === branchId)) throw new ForbiddenException();
       const expiresAt = new Date(Date.now() + codeMinutes() * 60_000);
       // A code is drawn once; the unique index is what settles a collision rather than a check that can race.
       for (let attempt = 0; attempt < 5; attempt++) {
         try {
-          const invoice = await tx.pharmacyInvoice.create({ data: { conversationId, vendorId: conversation.vendorId, regionId: conversation.regionId, code: newCode(), codeExpiresAt: expiresAt, items: lines as unknown as Prisma.InputJsonValue, totalPiasters: linesTotal(lines), needsPrescription, prescriptionKey } });
+          const invoice = await tx.pharmacyInvoice.create({ data: { conversationId, vendorId: conversation.vendorId, branchId, regionId: conversation.regionId, code: newCode(), codeExpiresAt: expiresAt, items: lines as unknown as Prisma.InputJsonValue, totalPiasters: linesTotal(lines), needsPrescription, prescriptionKey } });
           await tx.conversationMessage.create({ data: { conversationId, senderId: actor.id, senderRole: actor.role, clientKey: `${key}:invoice`, kind: 'OFFER', body: `فاتورة بمبلغ ${invoice.totalPiasters / 100} جنيه`, payload: { invoiceId: invoice.id, code: invoice.code, items: lines, totalPiasters: invoice.totalPiasters } } });
           await tx.auditLog.create({ data: { ...requestOrigin(), actorId: actor.id, action: 'PHARMACY_INVOICE_ISSUED', entityKind: 'PharmacyInvoice', entityId: invoice.id } });
           return { id: invoice.id, code: invoice.code, expiresAt: invoice.codeExpiresAt, totalPiasters: invoice.totalPiasters };
@@ -90,11 +97,17 @@ export class PharmacyInvoiceService {
       if (status !== 'REDEEMED') throw new BadRequestException('This code cannot be used');
       const used = await tx.pharmacyInvoice.updateMany({ where: { id: invoice.id, version: invoice.version, codeUsedAt: null }, data: { codeUsedAt: new Date(), status: 'REDEEMED', version: { increment: 1 } } });
       if (used.count !== 1) throw new ConflictException('This code was used already');
-      const cart = await tx.cart.upsert({ where: { customerId: actor.id }, create: { customerId: actor.id, regionId: invoice.regionId }, update: {} });
+      const existing = await tx.cart.findUnique({ where: { customerId: actor.id }, select: { id: true, regionId: true } });
+      // A code is only redeemed into a basket in the pharmacy's own region. Refusing now is the point: the alternative
+      // is a code accepted here and a delivery that cannot happen.
+      if (existing && existing.regionId !== invoice.regionId) throw new ConflictException('This pharmacy does not deliver to your basket region');
+      const cart = existing ?? await tx.cart.create({ data: { customerId: actor.id, regionId: invoice.regionId }, select: { id: true, regionId: true } });
       const lines = readLines(invoice.items as unknown);
       await tx.cartInvoiceLine.createMany({ data: lines.map(line => ({ cartId: cart.id, invoiceId: invoice.id, name: line.name, qty: line.qty, unitPricePiasters: line.unitPricePiasters, substituteFor: line.substituteFor ?? null })) });
+      // The basket changed, so its version moves: a quote or a checkout taken before this cannot bind to it.
+      const moved = await tx.cart.update({ where: { id: cart.id }, data: { version: { increment: 1 } }, select: { version: true } });
       await tx.auditLog.create({ data: { ...requestOrigin(), actorId: actor.id, action: 'PHARMACY_INVOICE_REDEEMED', entityKind: 'PharmacyInvoice', entityId: invoice.id } });
-      return { invoiceId: invoice.id, lines, totalPiasters: invoice.totalPiasters, prescriptionAttached: !!invoice.prescriptionKey };
+      return { invoiceId: invoice.id, lines, totalPiasters: invoice.totalPiasters, prescriptionAttached: !!invoice.prescriptionKey, cartVersion: moved.version };
     });
   }
 }
@@ -102,9 +115,11 @@ export class PharmacyInvoiceService {
 @Controller('api/pharmacy/invoices')
 export class PharmacyInvoiceController {
   constructor(private readonly invoices: PharmacyInvoiceService) {}
-  @Post(':conversationId') @Header('Cache-Control', 'no-store') issue(@Req() r: { principal: Principal; headers: Record<string, string | undefined> }, @Param('conversationId') id: string, @Body() body: unknown) { return this.invoices.issue(r.principal as never, id, r.headers['idempotency-key'], body); }
+  // `redeem` is declared first: a literal path has to be registered before the parameterised one, or Nest reads the
+  // word "redeem" as a conversation id.
   @Post('redeem') @HttpCode(200) @Header('Cache-Control', 'no-store') redeem(@Req() r: { principal: Principal; headers: Record<string, string | undefined> }, @Body() body: unknown) { return this.invoices.redeem(r.principal, r.headers['idempotency-key'], body); }
+  @Post(':conversationId') @Header('Cache-Control', 'no-store') issue(@Req() r: { principal: Principal; headers: Record<string, string | undefined> }, @Param('conversationId') id: string, @Body() body: unknown) { return this.invoices.issue(r.principal as never, id, r.headers['idempotency-key'], body); }
 }
 
-@Module({ providers: [PharmacyInvoiceService], controllers: [PharmacyInvoiceController] })
+@Module({ providers: [PharmacyInvoiceService, Mutations], controllers: [PharmacyInvoiceController] })
 export class PharmacyInvoiceModule {}

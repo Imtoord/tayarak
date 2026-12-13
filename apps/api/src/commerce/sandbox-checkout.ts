@@ -1,3 +1,4 @@
+import { assertInvoiceDeliverable } from '../prescriptions/basket';
 import { BadRequestException, ConflictException, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { Principal } from '../identity/identity';
@@ -44,6 +45,12 @@ export function checkoutBranches(cart: CartData) {
     if (!available(p, productQty(cart, p.id), cart.regionId) || unit === null || unit !== line.observedUnitPricePiasters) throw new ConflictException('Cart products changed; review again');
     const branch = groups.get(p.branchId) ?? { branchId: p.branchId, branchLabel: p.branch.label, vendorName: p.branch.vendor.name, goodsPiasters: 0 };
     branch.goodsPiasters = checkedMoney(branch.goodsPiasters + checkedMoney(unit * line.qty)); groups.set(p.branchId, branch);
+  }
+  // Pharmacy lines are part of the same review: the pharmacy is a seller in this basket and its branch a pickup stop.
+  for (const line of cart.invoiceLines) {
+    const branch = assertInvoiceDeliverable(line.invoice, cart.regionId);
+    const group = groups.get(branch.id) ?? { branchId: branch.id, branchLabel: branch.label, vendorName: branch.vendor.name, goodsPiasters: 0 };
+    group.goodsPiasters = checkedMoney(group.goodsPiasters + checkedMoney(line.unitPricePiasters * line.qty)); groups.set(branch.id, group);
   }
   return [...groups.values()];
 }

@@ -37,6 +37,10 @@ CREATE INDEX "PharmacyInvoice_conversationId_createdAt_idx" ON "PharmacyInvoice"
 
 ALTER TABLE "PharmacyInvoice" ADD CONSTRAINT "PharmacyInvoice_conversationId_fkey" FOREIGN KEY ("conversationId") REFERENCES "Conversation"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
+-- DROP reviewed: the prescription-offer tables are replaced by the pharmacy invoice flow the owner chose on
+-- 13 December 2026 (the pharmacy writes the invoice, the system issues a code, the customer redeems it). No
+-- production database has ever run the offer flow: these tables were only ever in the development database, so
+-- nothing a customer or a pharmacy wrote is lost.
 DROP TABLE "PrescriptionOffer";
 DROP TABLE "PrescriptionRequest";
 DROP TYPE "PrescriptionRequestStatus";

@@ -9,8 +9,9 @@ import { customer, optionGroupsSelect, shownImage } from './access';
 import { optionIdsInput, optionKey, priceChoice, priced } from './options';
 import { assertBranchOrderable, hoursInclude, openState, orderable } from './hours';
 import { productPicture } from '../media/links';
+import { invoiceBranchSelect } from '../prescriptions/basket';
 
-export const cartInclude = { items: { orderBy: [{ productId: 'asc' as const }, { optionKey: 'asc' as const }], include: { product: { include: { images: shownImage, optionGroups: optionGroupsSelect, branch: { include: { vendor: true, region: { select: { id: true, name: true, slug: true, isActive: true, createdAt: true } }, ...hoursInclude } } } } } } } satisfies Prisma.CartInclude;
+export const cartInclude = { items: { orderBy: [{ productId: 'asc' as const }, { optionKey: 'asc' as const }], include: { product: { include: { images: shownImage, optionGroups: optionGroupsSelect, branch: { include: { vendor: true, region: { select: { id: true, name: true, slug: true, isActive: true, createdAt: true } }, ...hoursInclude } } } } } }, invoiceLines: { orderBy: { createdAt: 'asc' as const }, include: { invoice: { select: { id: true, vendorId: true, branchId: true, regionId: true, status: true, needsPrescription: true, prescriptionKey: true, codeUsedAt: true, branch: { select: invoiceBranchSelect } } } } } } satisfies Prisma.CartInclude;
 type CartWithItems = Prisma.CartGetPayload<{ include: typeof cartInclude }>;
 export type CartProduct = Omit<CartWithItems['items'][number]['product'], 'images'>;
 export function available(product: CartProduct, qty: number, regionId: string, now = new Date()): boolean {

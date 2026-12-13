@@ -1,3 +1,4 @@
+import { assertInvoiceDeliverable } from '../prescriptions/basket';
 import { ConflictException, Injectable, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 import { createHash } from 'node:crypto';
 import { Prisma } from '@prisma/client';
@@ -17,7 +18,7 @@ import { requestOrigin } from '../request-context';
 
 type CartData = Prisma.CartGetPayload<{ include: typeof cartInclude }>;
 export function cartFingerprint(cart: CartData): string {
-  return createHash('sha256').update(JSON.stringify({ id: cart.id, customer: cart.customerId, region: cart.regionId, version: cart.version, items: cart.items.map(l => ({ id: l.productId, qty: l.qty, price: l.observedUnitPricePiasters, ...(l.optionIds.length ? { options: l.optionIds, unit: lineUnitPrice(l) } : {}), product: { name: l.product.name, price: l.product.pricePiasters, approved: l.product.isApproved, available: l.product.isAvailable, weight: l.product.weightGrams, volume: l.product.volumeCm3, cargo: l.product.cargoClass }, branch: (({ hours, closures, ...branch }) => branch)(l.product.branch) })) })).digest('hex');
+  return createHash('sha256').update(JSON.stringify({ id: cart.id, customer: cart.customerId, region: cart.regionId, version: cart.version, items: cart.items.map(l => ({ id: l.productId, qty: l.qty, price: l.observedUnitPricePiasters, ...(l.optionIds.length ? { options: l.optionIds, unit: lineUnitPrice(l) } : {}), product: { name: l.product.name, price: l.product.pricePiasters, approved: l.product.isApproved, available: l.product.isAvailable, weight: l.product.weightGrams, volume: l.product.volumeCm3, cargo: l.product.cargoClass }, branch: (({ hours, closures, ...branch }) => branch)(l.product.branch) })), invoiceLines: cart.invoiceLines.map(l => ({ id: l.invoiceId, name: l.name, qty: l.qty, price: l.unitPricePiasters, substituteFor: l.substituteFor, branch: l.invoice.branchId, region: l.invoice.regionId, status: l.invoice.status })) })).digest('hex');
 }
 
 @Injectable()
@@ -52,6 +53,16 @@ export class QuoteService {
       weight = checkedMoney(weight + w); volume = checkedMoney(volume + v);
       const stop = groups.get(p.branchId) ?? { key: p.branchId, orderId: 'quote', kind: 'PICKUP', lat: Number(p.branch.latitude), lng: Number(p.branch.longitude), weightGrams: 0, volumeCm3: 0, readyAt: now + p.branch.readyInSeconds * 1000, deadline: now + policy.maxDeliverySeconds * 1000 };
       stop.weightGrams += w; stop.volumeCm3 += v; groups.set(p.branchId,stop);
+    }
+    // Pharmacy lines ride in the same basket and are collected from the pharmacy like any other shop (owner decision,
+    // 13 December 2026). They are priced from the invoice the pharmacy wrote, never from a catalogue, and nothing is
+    // reserved: the pharmacy already has the goods. The invoice carries no weight or volume, so the leg adds none.
+    for (const line of cart.invoiceLines) {
+      const branch = assertInvoiceDeliverable({ ...line.invoice, needsPrescription: line.invoice.needsPrescription, prescriptionKey: line.invoice.prescriptionKey, codeUsedAt: line.invoice.codeUsedAt }, cart.regionId);
+      if (branch.readyInSeconds === null) throw new ConflictException('Pharmacy readiness required');
+      principal = checkedMoney(principal + checkedMoney(line.unitPricePiasters * line.qty));
+      const stop = groups.get(branch.id) ?? { key: branch.id, orderId: 'quote', kind: 'PICKUP', lat: Number(branch.latitude), lng: Number(branch.longitude), weightGrams: 0, volumeCm3: 0, readyAt: now + branch.readyInSeconds * 1000, deadline: now + policy.maxDeliverySeconds * 1000 };
+      groups.set(branch.id, stop);
     }
     if (policy.incompatibleCargoPairs.some(pair => pair.split(':').every(c => cargo.has(c))) || principal > policy.maxCashPiasters) throw new ConflictException('Cargo compatibility or cash-exposure limit exceeded');
     const stops: Stop[] = [...groups.values(), { key: 'destination', orderId: 'quote', kind: 'DROPOFF', lat: destination.lat, lng: destination.lng, weightGrams: weight, volumeCm3: volume, readyAt: now, deadline: now + policy.maxDeliverySeconds * 1000 }];

@@ -453,6 +453,7 @@ model VendorBranch {
   homeBanners HomeBanner[]
   featured FeaturedShop[]
   @@index([regionId, isActive])
+  pharmacyInvoices PharmacyInvoice[]
 }
 
 /// One opening interval of a branch, in Africa/Cairo wall-clock minutes; weekday 0 = Sunday. No rows: no weekly limit.
@@ -1461,6 +1462,9 @@ model PharmacyInvoice {
   conversationId String
   conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Restrict)
   vendorId String
+  /// The branch the invoice was written from: a pharmacy can have more than one, and the route needs to know which.
+  branchId String
+  branch VendorBranch @relation(fields: [branchId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   regionId String
   /// The short code the customer types. Issued once, single use, expires.
   code String @unique
