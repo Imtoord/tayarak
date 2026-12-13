@@ -150,6 +150,71 @@ void main() {
     },
   );
   testWidgets(
+    'cancelling a real order from «طلباتي» says what really happened, also when it is refused',
+    (tester) async {
+      for (final (answer, code, text) in [
+        ({'status': 'CANCELLED'}, 201, 'الطلب اتلغى، ومفيش حاجة تدفعها.'),
+        (
+          {'status': 'PICKING_UP', 'needsSupport': true},
+          201,
+          'المندوب استلم حاجات من المحل، فطلب الإلغاء راح لخدمة العملاء. الطلب مكمّل لحد ما يردّوا عليك.',
+        ),
+        (
+          {
+            'status': 'CANCELLATION_REQUESTED',
+            'awaitingReturn': ['v1'],
+          },
+          201,
+          'الإلغاء اتسجّل ومفيش حاجة تدفعها. الطلب هيتقفل لما المحل يرجّع للمندوب فلوسه.',
+        ),
+        (
+          {'message': 'Order is already cancelled', 'statusCode': 409},
+          409,
+          'الطلب ده خلص أو اتلغى بالفعل.',
+        ),
+      ]) {
+        var sent = false;
+        final api = await logged((request) async {
+          if (request.method == 'POST') {
+            sent = true;
+            return response(answer, code);
+          }
+          return response({
+            'items': [
+              {
+                'id': 'order-1',
+                'status': sent ? 'CANCELLED' : 'CONFIRMED',
+                'createdAt': '2026-12-01T10:00:00.000Z',
+                'isSandbox': false,
+                'productsTotalPiasters': 101,
+                'vendorOrderCount': 1,
+                'canRequestCancellation': !sent,
+                'latestCancellation': null,
+              },
+            ],
+            'pageInfo': {'nextCursor': null},
+          });
+        });
+        await tester.pumpWidget(app(CustomerOrders(api: api)));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('طلب إلغاء الطلب بالكامل'));
+        await tester.pumpAndSettle();
+        expect(find.textContaining('استرداد'), findsNothing);
+        await tester.enterText(find.byType(TextFormField), 'سبب تجريبي');
+        await tester.tap(find.text('إرسال طلب الإلغاء'));
+        await tester.pumpAndSettle();
+        expect(find.text(text), findsOneWidget, reason: text);
+        expect(
+          find.text('طلب إلغاء الطلب بالكامل'),
+          findsNothing,
+          reason: 'the list was read again',
+        );
+        await tester.pumpWidget(const SizedBox());
+        api.close();
+      }
+    },
+  );
+  testWidgets(
     'order detail must not revive private cached rows after same-account reauthentication',
     (tester) async {
       final api = await logged((r) async {

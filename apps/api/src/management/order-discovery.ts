@@ -1,7 +1,7 @@
 import { BadRequestException, Controller, Get, Injectable, Query, Req } from '@nestjs/common';
 import { OrderStatus, Prisma, UserRole, VendorOrderStatus } from '@prisma/client';
 import { branchScope, masterOrderScope } from '../commerce/access';
-import { canRequestCancellation } from '../commerce/substitution-rules';
+import { cancelling, canRequestCancellation } from '../commerce/substitution-rules';
 import { PrismaService } from '../database/prisma.service';
 import { AuthRequest, Principal } from '../identity/identity';
 import { object } from '../validation';
@@ -94,7 +94,7 @@ export class OrderDiscoveryService {
     return pageResult(rows.map(({ order, branch, orderId, ...row }) => ({ ...row,
       // The short number that the Rider and the customer also see. The shop never gets the whole id.
       orderCode: orderId.slice(-6).toUpperCase(), branchLabel: branch.label, createdAt: order.createdAt,
-      masterStatus: order.status, isSandbox: order.isSandbox, currency: order.currency, cancellationRequested: order.cancellations.length > 0,
+      masterStatus: order.status, isSandbox: order.isSandbox, currency: order.currency, cancellationRequested: cancelling(order, order.cancellations.length),
       // Scheduled orders (F10.7): shown at once, prepared for the slot; the answer clock starts at dispatchAt.
       scheduledFor: order.scheduledFor, dispatchAt: order.dispatchAt,
     })), query, 'vendor-orders');

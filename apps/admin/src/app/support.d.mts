@@ -3,7 +3,7 @@ export type Ticket = { id: string; code: string; topic: string; status: 'OPEN' |
 export type Message = { id: string; body: string; fromStaff: boolean; mine: boolean; createdAt: string; internal?: boolean; author?: string };
 export type Thread = Ticket & { messages: Message[] };
 export type Found = { id: string; code: string; status: string; createdAt: string; customerName: string; shopCount: number };
-export type OrderFacts = { id: string; code: string; status: string; createdAt: string; deliveryBy: string | null; deliveredAt: string | null; vehicleType: string | null; productsTotalPiasters: number; deliveryFeePiasters: number; customerName: string; riderName: string | null; acceptedAt: string | null; dispatchState: string | null; cancellation: { status: string; createdAt: string } | null; tickets: { id: string; code: string; status: Ticket['status']; topic: string }[]; shops: { id: string; name: string; status: string; itemTotalPiasters: number; readyAt: string | null; items: string[] }[] };
+export type OrderFacts = { id: string; code: string; status: string; canCancelLive?: boolean; createdAt: string; deliveryBy: string | null; deliveredAt: string | null; vehicleType: string | null; productsTotalPiasters: number; deliveryFeePiasters: number; customerName: string; riderName: string | null; acceptedAt: string | null; dispatchState: string | null; cancellation: { status: string; createdAt: string } | null; tickets: { id: string; code: string; status: Ticket['status']; topic: string }[]; shops: { id: string; name: string; status: string; itemTotalPiasters: number; readyAt: string | null; items: string[] }[] };
 export const topics: Record<string, string>;
 export const askers: Record<string, string>;
 export const shopStates: Record<string, string>;
@@ -12,6 +12,6 @@ export function parseThread(row: unknown): Thread;
 export function parseFound(page: unknown): Found[];
 export function parseOrderFacts(row: unknown): OrderFacts;
 export function ticketState(row: Ticket, desk: boolean): { label: string; tone: Tone };
-export function orderAnswer(row: Pick<OrderFacts, 'status' | 'riderName' | 'cancellation' | 'shops'>): string;
+export function orderAnswer(row: Pick<OrderFacts, 'status' | 'canCancelLive' | 'riderName' | 'cancellation' | 'shops'>): string;
 export function plain(value: string): string;
 export function moment(value: string, locale?: string): string;

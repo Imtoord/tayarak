@@ -35,7 +35,7 @@ export function parseFound(page) {
   return page.items;
 }
 export function parseOrderFacts(row) {
-  if (!row || !Array.isArray(row.shops) || !Array.isArray(row.tickets) || !Object.hasOwn(orderStates, row.status)) bad();
+  if (!row || !Array.isArray(row.shops) || !Array.isArray(row.tickets) || !Object.hasOwn(orderStates, row.status) || (row.canCancelLive !== undefined && typeof row.canCancelLive !== 'boolean')) bad();
   id(row.id); words(row.customerName); count(row.productsTotalPiasters); count(row.deliveryFeePiasters); day(row.createdAt);
   for (const shop of row.shops) { id(shop.id); words(shop.name); count(shop.itemTotalPiasters); if (!Array.isArray(shop.items)) bad(); }
   return row;
@@ -48,6 +48,9 @@ export function ticketState(row, desk) {
 }
 /** One line an agent can read out to the caller. */
 export function orderAnswer(row) {
+  // A real order has no request to review: it waits only for a shop the Rider had paid.
+  if (row.canCancelLive && row.status === 'CANCELLATION_REQUESTED') return 'الطلب بيتلغى. مستنيين المحل يرجّع فلوس المندوب ويأكد إن البضاعة رجعت.';
+  if (row.status === 'DISPUTED' && !row.cancellation) return 'الطلب اتسلم، والعميل قال إن فيه مشكلة.';
   if (row.cancellation && row.status !== 'CANCELLED') return 'في طلب إلغاء بيتراجع. مفيش قرار لحد دلوقتي.';
   const waiting = row.shops.filter(shop => ['PENDING', 'ACCEPTED', 'PREPARING'].includes(shop.status)).map(shop => shop.name).join('، ');
   if (row.status === 'DELIVERED') return 'الطلب اتسلم.';

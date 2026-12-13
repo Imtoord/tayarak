@@ -1,6 +1,7 @@
 import { BadRequestException, Body, ConflictException, Controller, ForbiddenException, Get, Header, HttpCode, HttpException, Injectable, Module, Patch, Post, Req, ServiceUnavailableException, UnauthorizedException } from '@nestjs/common';
 import { IdentityPurpose, Prisma, User, UserRole } from '@prisma/client';
 import { randomBytes } from 'node:crypto';
+import { endedOrderStatuses } from '../cod/live-config';
 import { PrismaService } from '../database/prisma.service';
 import { object, password, phone, text } from '../validation';
 import { AttemptLimit, AuthRequest, FirstStep, guessOnPhone, IdentityService, isStaff, mfaRequired, phoneGuessesDaily, Public } from './identity';
@@ -230,7 +231,8 @@ export class AccountService {
     const scrambled = await hashPassword(randomBytes(48).toString('hex'));
     await this.identity.transaction(async tx => {
       await this.lockOwner(tx, user);
-      if (user.role === 'CUSTOMER' && await tx.order.count({ where: { customerId: user.id, status: { notIn: ['DELIVERED', 'CANCELLED'] } } })) throw new ConflictException('Wait until your open orders are delivered or cancelled');
+      // A disputed real order was delivered: it waits only for its open support request, not for ever.
+      if (user.role === 'CUSTOMER' && await tx.order.count({ where: { customerId: user.id, OR: [{ status: { notIn: endedOrderStatuses } }, { status: 'DISPUTED', OR: [{ isSandbox: true }, { supportTickets: { some: { status: { not: 'RESOLVED' } } } }] }] } })) throw new ConflictException('Wait until your open orders are delivered or cancelled');
       if (user.role === 'RIDER') {
         const rider = await tx.rider.findUnique({ where: { userId: user.id } });
         if (rider) {

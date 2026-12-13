@@ -8,8 +8,10 @@ type Db = Prisma.TransactionClient;
  * the SAME immutable rider can reduce historical sandbox advances; holds never
  * imply recovered cash. Delivery earnings/commission never enter this budget.
  */
-export async function riderReservedCash(db: Db, riderId: string, active: readonly {id:string;productsTotalPiasters:number}[]) {
- let cash=active.reduce((s,o)=>checkedMoney(s+o.productsTotalPiasters),0);
+export async function riderReservedCash(db: Db, riderId: string, active: readonly {id:string;productsTotalPiasters:number;vendorOrders?:readonly {status:string;itemTotalPiasters:number}[]}[]) {
+ // A shop that refused its part is never paid, so its goods are not reserved (only where the caller reads the shops).
+ const refused=(o:(typeof active)[number])=>(o.vendorOrders??[]).filter(v=>v.status==='CANCELLED').reduce((s,v)=>s+v.itemTotalPiasters,0);
+ let cash=active.reduce((s,o)=>checkedMoney(s+o.productsTotalPiasters-refused(o)),0);
  const activeIds=active.map(o=>o.id);
  const legacy=await db.merchantPayment.findMany({where:{riderId,vendorOrder:{orderId:{notIn:activeIds}},OR:[{paidAt:{not:null}},{status:{not:'UNPAID'}}]},include:{returns:{include:{refunds:true}}}});
  for(const p of legacy)cash=checkedMoney(cash+Math.max(0,p.amountPiasters-p.returns.reduce((s,r)=>s+r.refunds.reduce((a,f)=>a+f.amountPiasters,0),0)));

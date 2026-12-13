@@ -52,9 +52,26 @@ try {
   } });
   const orders = {};
   for (const viewport of ['desktop', 'mobile']) { const row = await order(viewport); orders[viewport] = { id: row.id, code: row.id.slice(-6).toUpperCase() }; }
+  // A second region where the run opens real orders (global-setup.ts), with its own shop: one order a shop is preparing,
+  // and one the old cancellation left waiting. No money row: nobody paid anything.
+  const liveRegion = await db.region.create({ data: { name: `منطقة حقيقية تجريبية ${run}`, slug: `${run}-live` } });
+  const liveBranch = await db.vendorBranch.create({ data: { vendorId: vendor.id, regionId: liveRegion.id, label: `فرع حقيقي تجريبي ${run}`, addressText: 'عنوان مصطنع للاختبار', latitude: 28.2, longitude: 30.8 } });
+  const liveProduct = await db.product.create({ data: { branchId: liveBranch.id, name: `سكر تجريبي ${run}`, section: 'بقالة', pricePiasters: 2500, stockQuantity: 10, isApproved: true, weightGrams: 1000, volumeCm3: 1200, cargoClass: 'GENERAL' } });
+  const liveMerchant = await user('MERCHANT', 'تاجر حقيقي تجريبي', { branches: { create: { branchId: liveBranch.id } } });
+  const liveOrder = async (key, status, shop) => {
+    const row = await db.order.create({ data: {
+      customerId: customer.id, regionId: liveRegion.id, idempotencyKey: `${run}-live-${key}`, status, isSandbox: false, deliveryFeePiasters: 1500,
+      destinationText: 'عنوان عميل مصطنع', destinationLat: 28.21, destinationLng: 30.81, productsTotalPiasters: 5000,
+      vendorOrders: { create: { branchId: liveBranch.id, status: shop, itemTotalPiasters: 5000, items: { create: { productId: liveProduct.id, productNameSnapshot: liveProduct.name, qty: 2, unitPricePiasters: 2500, totalPiasters: 5000 } } } },
+      ...(status === 'CANCELLATION_REQUESTED' ? { cancellations: { create: { reason: 'Synthetic', requestedById: customer.id, statusBefore: 'PENDING_CONFIRMATION', snapshot: {}, idempotencyKey: `${run}-live-${key}-request` } } } : {}),
+    } });
+    return { id: row.id, code: row.id.slice(-6).toUpperCase() };
+  };
+  const live = { regionId: liveRegion.id, merchant: { phone: liveMerchant.phone, name: liveMerchant.displayName }, open: {}, stuck: {} };
+  for (const viewport of ['desktop', 'mobile']) { live.open[viewport] = await liveOrder(`open-${viewport}`, 'CONFIRMED', 'ACCEPTED'); live.stuck[viewport] = await liveOrder(`stuck-${viewport}`, 'CANCELLATION_REQUESTED', 'PENDING'); }
   process.stdout.write(JSON.stringify({
     run, password, region: { id: region.id, name: region.name }, vendor: vendor.name, branch: branch.label, product: product.name,
     superAdmin: { phone: superAdmin.phone, name: superAdmin.displayName }, merchant: { phone: merchant.phone, name: merchant.displayName },
-    orders,
+    orders, live,
   }));
 } finally { await db.$disconnect(); }

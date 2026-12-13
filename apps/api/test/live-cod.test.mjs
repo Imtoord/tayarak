@@ -231,6 +231,57 @@ describe('Real cash-on-delivery orders', { concurrency: false }, () => {
     const q2 = await L.ok(customer, '/quotes', 'POST', { cartVersion: next.version, vehicleType: 'MOTORCYCLE', destinationText: 'Synthetic real destination', destinationLat: 27.009, destinationLng: 31.009, locationConsent: true });
     assert.equal((await L.api(customer, '/live/orders', 'POST', { cartVersion: next.version, quoteId: q2.id })).status, 409);
   });
+  it('a customer who cancels from «طلباتي» is not locked out of ordering again', async () => {
+    open(); process.env.LIVE_COD_MAX_OPEN_ORDERS = '1';
+    const o = await place(1), [v] = await parts(o);
+    const stock = async () => (await L.db.product.findFirstOrThrow({ where: { branchId: v.branchId } })).stockQuantity, before = await stock();
+    const reorder = async () => {
+      const again = await L.ok(o.customer, '/cart', 'POST', { regionId: L.region.id });
+      const next = await L.ok(o.customer, `/cart/items/${L.products[0].id}`, 'PUT', { qty: 1, expectedVersion: again.version });
+      const q = await L.ok(o.customer, '/quotes', 'POST', { cartVersion: next.version, vehicleType: 'MOTORCYCLE', destinationText: 'Synthetic real destination', destinationLat: 27.009, destinationLng: 31.009, locationConsent: true });
+      return L.api(o.customer, '/live/orders', 'POST', { cartVersion: next.version, quoteId: q.id });
+    };
+    const refused = await reorder();
+    assert.equal(refused.status, 409); assert.equal(refused.body.message, 'Finish your open orders first', 'the apps show their own text for exactly these words');
+    const key = randomUUID(), body = { reason: 'Synthetic: changed my mind' };
+    const cancelled = await L.ok(o.customer, `/orders/${o.id}/cancellation-requests`, 'POST', body, key);
+    assert.equal(cancelled.status, 'CANCELLED', 'nothing was paid, so nobody has to review it');
+    assert.equal((await L.ok(o.customer, `/orders/${o.id}/cancellation-requests`, 'POST', body, key)).status, 'CANCELLED', 'a replay is answered');
+    assert.equal((await L.api(o.customer, `/orders/${o.id}/cancellation-requests`, 'POST', body)).status, 409, 'a finished order is not cancelled twice');
+    assert.equal(await stock(), before + 1, 'restocked once');
+    assert.equal(await L.db.cancellationRequest.count({ where: { orderId: o.id } }), 0, 'no request in the sandbox review queue');
+    assert.equal((await reorder()).status, 201);
+  });
+
+  it('a paid part cancelled from «طلباتي» still waits for the refund, and after a pickup it goes to support', async () => {
+    open();
+    const o = await place(1), r = await L.rider(); await prepare(o); await L.assign(o, r);
+    const [v] = await parts(o);
+    await L.ok(r, `/live/rider/vendor-orders/${v.id}/payment`, 'POST', { amountPiasters: v.itemTotalPiasters });
+    assert.deepEqual((await L.ok(o.customer, `/orders/${o.id}/cancellation-requests`, 'POST', { reason: 'Synthetic' })).awaitingReturn, [v.id]);
+    assert.equal((await L.db.order.findUniqueOrThrow({ where: { id: o.id } })).status, 'CANCELLATION_REQUESTED');
+    const p = await place(1, 1), q = await L.rider(); await prepare(p); await L.assign(p, q);
+    const [w] = await parts(p); await payAndHand(p, q, w);
+    assert.equal((await L.ok(p.customer, `/orders/${p.id}/cancellation-requests`, 'POST', { reason: 'Synthetic' })).needsSupport, true);
+  });
+
+  it('an order left waiting by the old cancellation is closed by its shop, even when the shop never accepted it', async () => {
+    open();
+    const o = await place(1), [v] = await parts(o);
+    const stock = async () => (await L.db.product.findFirstOrThrow({ where: { branchId: v.branchId } })).stockQuantity, before = await stock();
+    // What the old route left behind on a real order.
+    await L.db.cancellationRequest.create({ data: { orderId: o.id, requestedById: o.customer.id, reason: 'Synthetic', statusBefore: 'PENDING_CONFIRMATION', snapshot: {}, activeOrderId: o.id, idempotencyKey: randomUUID() } });
+    await L.db.order.update({ where: { id: o.id }, data: { status: 'CANCELLATION_REQUESTED' } });
+    const back = await L.ok(L.merchantOf(v.branchId), `/live/vendor-orders/${v.id}/returned`, 'POST', { expectedVersion: v.version });
+    assert.equal(back.orderClosed, true);
+    assert.equal((await L.db.order.findUniqueOrThrow({ where: { id: o.id } })).status, 'CANCELLED');
+    const request = await L.db.cancellationRequest.findFirstOrThrow({ where: { orderId: o.id } });
+    assert.equal(request.status, 'RESOLVED'); assert.equal(request.activeOrderId, null);
+    assert.equal(await stock(), before + 1);
+    const fresh = await place(1), [f] = await parts(fresh);
+    assert.equal((await L.api(L.merchantOf(f.branchId), `/live/vendor-orders/${f.id}/returned`, 'POST', { expectedVersion: f.version })).status, 409, 'an order nobody cancelled is not returned');
+  });
+
   it('sends real-order notices without the chat sandbox: each party hears only its own, in live wording', async () => {
     open();
     const saved = process.env.CHAT_SANDBOX_ENABLED;

@@ -10,7 +10,7 @@ import { currentCustomer } from './access';
 import { cartInclude } from './cart';
 import { hoursInclude, openState } from './hours';
 import { emitOrderNotice } from './order-notices';
-import { assertLiveRegion } from '../cod/live-config';
+import { assertLiveRegion, endedOrderStatuses } from '../cod/live-config';
 import { ScheduledRules, scheduledRules } from './scheduled-config';
 import { requestOrigin } from '../request-context';
 
@@ -204,7 +204,7 @@ export class ScheduledOrders {
     const hours = input.hours === undefined ? 12 : Number(input.hours);
     if (!Number.isInteger(hours) || hours < 1 || hours > 72) throw new BadRequestException('hours must be 1 to 72');
     await staffRegion(this.db, user, regionId);
-    const rows = await this.db.order.findMany({ where: { regionId, scheduledFor: { not: null, lte: new Date(Date.now() + hours * 3_600_000) }, status: { notIn: ['DELIVERED', 'CANCELLED'] } },
+    const rows = await this.db.order.findMany({ where: { regionId, scheduledFor: { not: null, lte: new Date(Date.now() + hours * 3_600_000) }, status: { notIn: endedOrderStatuses } },
       orderBy: [{ scheduledFor: 'asc' }, { id: 'asc' }], take: 200,
       select: { id: true, status: true, isSandbox: true, scheduledFor: true, dispatchAt: true, scheduleIssue: true, dispatchJob: { select: { state: true } },
         vendorOrders: { orderBy: { id: 'asc' }, select: { id: true, status: true, branch: { select: { label: true, vendor: { select: { name: true } } } } } } } });

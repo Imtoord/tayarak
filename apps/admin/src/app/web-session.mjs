@@ -1,4 +1,5 @@
 import { fill, keepArabic } from '../l10n/text.mjs';
+import { refusalText } from './refusals.mjs';
 
 export class ApiError extends Error {
   constructor(status, message) { super(message); this.status = status; }
@@ -27,7 +28,7 @@ export class WebSession {
     if (epoch !== this.#generation) throw new ApiError(401, 'الجلسة اتغيّرت.');
     if (response.status === 401 && isPublic) throw new ApiError(401, 'رقم الموبايل أو كلمة المرور غلط.');
     if (response.status === 401) { this.clear(); throw new ApiError(401, 'الجلسة انتهت. سجّل دخولك من جديد.'); }
-    if (!response.ok) throw new ApiError(response.status, ({ 403: 'الحساب مش مسموح له بالخطوة دي.', 404: 'البيانات مش متاحة للحساب.', 409: 'البيانات اتغيّرت. حدّثها وراجعها قبل المحاولة.', 429: 'محاولات كتير. استنى شوية وجرب تاني.', 503: 'الخدمة دي غير مفعّلة حاليًا.' })[response.status] ?? 'تعذّر تنفيذ الخطوة.');
+    if (!response.ok) throw new ApiError(response.status, await refusalText(response) ?? ({ 403: 'الحساب مش مسموح له بالخطوة دي.', 404: 'البيانات مش متاحة للحساب.', 409: 'البيانات اتغيّرت. حدّثها وراجعها قبل المحاولة.', 429: 'محاولات كتير. استنى شوية وجرب تاني.', 503: 'الخدمة دي غير مفعّلة حاليًا.' })[response.status] ?? 'تعذّر تنفيذ الخطوة.');
     if (response.status === 204) return null;
     let data;
     try { data = asPicture ? await response.blob() : await response.json(); } catch { throw new ApiError(502, 'استجابة غير صالحة من الخدمة.'); }

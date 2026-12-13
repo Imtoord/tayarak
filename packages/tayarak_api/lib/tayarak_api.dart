@@ -38,16 +38,52 @@ typedef Json = Map<String, dynamic>;
 /// Shown when the service refuses an address, quote or order because the point is outside the delivery area.
 String get outsideDeliveryAreaMessage => tr('العنوان ده برّه منطقة التوصيل');
 
-/// The service says so with a 409 (or 400) whose message names the delivery area. Nothing else is read from the body.
-bool _outsideDeliveryArea(http.Response response) {
-  if (response.statusCode != 409 && response.statusCode != 400) return false;
+/// Shown when the customer already has as many open orders as the service allows.
+String get openOrdersLimitMessage => tr(
+  'عندك طلبات لسه مفتوحة ووصلت للحد المسموح. استنى طلب منهم يخلص، أو الغيه من «طلباتي»، وبعدين أكّد تاني.',
+);
+
+/// The clear text for a refusal (409 or 400) whose reason the customer can act on, or null. The service's own words are
+/// only compared with the known ones and never shown.
+String? _knownRefusal(http.Response response) {
+  if (response.statusCode != 409 && response.statusCode != 400) return null;
   try {
     final body = jsonDecode(utf8.decode(response.bodyBytes));
     final message = body is Map ? body['message'] : null;
-    return message is String &&
-        message.toLowerCase().contains('outside the delivery area');
+    if (message is! String) return null;
+    if (message.toLowerCase().contains('outside the delivery area')) {
+      return outsideDeliveryAreaMessage;
+    }
+    return switch (message) {
+      'Finish your open orders first' ||
+      'Too many open requests' => openOrdersLimitMessage,
+      'Product unavailable or insufficient stock' ||
+      'Stock changed; reload the cart' => tr(
+        'في منتج في السلة خلص أو كميته مش كفاية. ارجع للسلة وعدّلها.',
+      ),
+      'Product price changed; update the cart to acknowledge it' => tr(
+        'سعر منتج في السلة اتغيّر. ارجع للسلة وراجعه قبل ما تأكّد.',
+      ),
+      'Order total is above the cash-on-delivery limit' => tr(
+        'الطلب أكبر من الحد المسموح للدفع عند الاستلام. قلّل الكمية وجرّب تاني.',
+      ),
+      'Order is already cancelled' ||
+      'This order is already finished' => tr('الطلب ده خلص أو اتلغى بالفعل.'),
+      'Delivered order: ask for a return instead' => tr(
+        'الطلب اتسلّم، فمينفعش يتلغى. لو فيه مشكلة اطلب مرتجع من صفحة الطلب.',
+      ),
+      'This order is being cancelled or disputed' => tr(
+        'الطلب ده بيتلغى أو فيه مشكلة بتتراجع، فمينفعش يكمّل.',
+      ),
+      'The shop has not marked these goods ready' => tr(
+        'المحل لسه مجهّزش البضاعة دي. متدفعش قبل ما تبقى جاهزة.',
+      ),
+      'Offer expired or closed' ||
+      'Offer no longer open' => tr('العرض ده خلص وقته أو الطلب اتلغى.'),
+      _ => null,
+    };
   } catch (_) {
-    return false;
+    return null;
   }
 }
 
@@ -895,9 +931,8 @@ class TayarakApi {
       throw ApiException(0, tr('مفيش اتصال بالخدمة. جرّب تاني.'));
     }
     if (response.statusCode >= 400) {
-      if (_outsideDeliveryArea(response)) {
-        throw ApiException(response.statusCode, outsideDeliveryAreaMessage);
-      }
+      final known = _knownRefusal(response);
+      if (known != null) throw ApiException(response.statusCode, known);
       final message = switch (response.statusCode) {
         403 => tr('الحساب ده مش مسموح له بالخطوة دي.'),
         404 => tr('البيانات مش موجودة أو مش متاحة للحساب.'),
