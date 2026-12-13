@@ -11,6 +11,7 @@ import { emitDispatchNotices } from './dispatch-notices';
 import { emitOrderNotice } from '../commerce/order-notices';
 import { riderReservedCash, sandboxRiderGoodsPaid } from '../finance/rider-cash';
 import { commissionDue } from '../cod/commission-due';
+import { canStack, stackCap, type RegionLoad } from './stacking';
 import { sendPendingPushes } from '../notifications/push';
 import { beat } from '../management/service-health';
 import { errorSummary } from '../logger';
@@ -97,6 +98,19 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
   }
   onModuleDestroy() { if (this.timer) clearInterval(this.timer); }
 
+  /**
+   * The region's load right now: orders still waiting for a rider, and riders online to take them. Orders a
+   * rider is already carrying are not waiting, so they do not count: the question is whether the region is
+   * short of riders, not whether the riders it has are busy.
+   */
+  private async regionLoad(regionId: string): Promise<RegionLoad> {
+    const [activeOrders, onlineRiders] = await Promise.all([
+      this.db.dispatchJob.count({ where: { regionId, state: { in: ['SINGLE', 'GROUP'] } } }),
+      this.db.rider.count({ where: { regionId, online: true, status: 'ACTIVE' } }),
+    ]);
+    return { activeOrders, onlineRiders };
+  }
+
   async candidate(orderId: string, riderId: string): Promise<Candidate> {
     const order = await this.db.order.findUnique({ where: { id: orderId }, include: orderInclude });
     if (!order) throw new NotFoundException(); operational(order);
@@ -106,7 +120,8 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
     if (!rider || !policy || !rider.user.isActive || rider.user.role !== 'RIDER' || rider.status !== 'ACTIVE' || !rider.online || rider.regionId !== order.regionId || rider.vehicleType !== order.chosenVehicleType || !rider.locationConsentAt || !rider.locationAt || now-rider.locationAt.valueOf() > policy.locationMaxAgeSeconds*1000 || rider.latitude === null || rider.longitude === null || rider.capacityWeightGrams === null || rider.capacityVolumeCm3 === null || rider.cashLimitPiasters === null || !rider.cargoClasses.length || rider.dispatchRoute?.isFrozen) throw new ConflictException('Rider not eligible');
     const active = rider.dispatchRoute?.assignments ?? [];
     const existing = active.map(a => a.order);
-    if (active.length >= (rider.maxOrdersOverride ?? policy.maxOrders) || active.some(a => a.orderId === orderId) || await this.db.dispatchAssignment.count({ where: { orderId, active: true } })) throw new ConflictException('Rider/order assignment limit');
+    const cap = stackCap(policy.maxOrders, rider.maxOrdersOverride, await this.regionLoad(order.regionId));
+    if (!canStack(active.length, cap) || active.some(a => a.orderId === orderId) || await this.db.dispatchAssignment.count({ where: { orderId, active: true } })) throw new ConflictException('Rider/order assignment limit');
     const custody = await this.db.merchantPayment.count({ where: { vendorOrder: { orderId }, OR: [{ paidAt: { not: null } }, { status: { in: ['PAID','PARTIALLY_REFUNDED','REFUNDED','DISPUTED'] } }] } });
     if (custody || await sandboxRiderGoodsPaid(this.db,orderId) || await this.db.sandboxCustodyEvent.count({where:{orderId}}) || order.vendorOrders.some(v => ['PICKED_UP','RETURN_REQUESTED','RETURNED'].includes(v.status)) || order.parcel?.pickedUpAt) throw new ConflictException('Paid or collected goods require reviewed chain of custody');
     if (await ridersReturningGoods(this.db,riderId)) throw new ConflictException('Rider still holds goods awaiting return');
@@ -277,7 +292,7 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
       const rider = await tx.rider.findUniqueOrThrow({ where: { id: proposal.riderId }, include: { user: true } });
       const policy = await tx.vehiclePolicy.findUniqueOrThrow({ where: { regionId_vehicleType: { regionId: rider.regionId, vehicleType: rider.vehicleType } } });
       const route = await tx.dispatchRoute.findUnique({ where: { riderId: rider.id }, include: { assignments: { where: { active: true } } } });
-      if (offer.state !== 'OFFERED' || offer.expiresAt <= new Date() || ['FROZEN','ASSIGNED','COMPLETED'].includes(offer.job.state) || rider.userId !== user.id || !rider.user.isActive || rider.user.role !== 'RIDER' || rider.status !== 'ACTIVE' || !rider.online || !rider.locationConsentAt || !rider.locationAt || Date.now()-rider.locationAt.valueOf() > policy.locationMaxAgeSeconds*1000 || rider.operationVersion !== proposal.riderVersion || policy.version !== proposal.policyVersion || (route?.version ?? 0) !== proposal.routeVersion || route?.isFrozen || (route?.assignments.length ?? 0) >= (rider.maxOrdersOverride ?? policy.maxOrders) || Date.now()-proposal.plan.road.obtainedAt > policy.routeMaxAgeSeconds*1000) throw new ConflictException('Offer, rider, route or policy changed; rematch');
+      if (offer.state !== 'OFFERED' || offer.expiresAt <= new Date() || ['FROZEN','ASSIGNED','COMPLETED'].includes(offer.job.state) || rider.userId !== user.id || !rider.user.isActive || rider.user.role !== 'RIDER' || rider.status !== 'ACTIVE' || !rider.online || !rider.locationConsentAt || !rider.locationAt || Date.now()-rider.locationAt.valueOf() > policy.locationMaxAgeSeconds*1000 || rider.operationVersion !== proposal.riderVersion || policy.version !== proposal.policyVersion || (route?.version ?? 0) !== proposal.routeVersion || route?.isFrozen || !canStack(route?.assignments.length ?? 0, stackCap(policy.maxOrders, rider.maxOrdersOverride, await this.regionLoad(rider.regionId))) || Date.now()-proposal.plan.road.obtainedAt > policy.routeMaxAgeSeconds*1000) throw new ConflictException('Offer, rider, route or policy changed; rematch');
       const activeIds = [...(route?.assignments.map(a => a.orderId) ?? []),offer.job.orderId].sort();
       if (JSON.stringify(activeIds) !== JSON.stringify(Object.keys(proposal.orderVersions).sort())) throw new ConflictException('Batch changed');
       const orders: WorkOrder[] = [];
