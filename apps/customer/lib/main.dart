@@ -1080,6 +1080,19 @@ class _CustomerHomeState extends State<CustomerHome> {
         },
       );
 
+  /// A category with no photograph keeps the photograph's frame: the same height, the same corners,
+  /// and a glyph drawn at picture scale rather than a small icon in a flat block, so the grid still reads
+  /// as one grid. A wrong photograph would be worse than an honest tile.
+  Widget categoryPhotoFallback(IconData icon) => DecoratedBox(
+    decoration: const BoxDecoration(
+      color: tayarakRedSoft,
+      border: Border.fromBorderSide(BorderSide(color: Color(0xFFF3D8DE))),
+    ),
+    child: Center(
+      child: Icon(icon, size: 56, color: brandRed.withValues(alpha: 0.5)),
+    ),
+  );
+
   Widget categoryCard((String, IconData, String?, String?) c) => Material(
     color: Colors.white,
     borderRadius: BorderRadius.circular(20),
@@ -1092,17 +1105,12 @@ class _CustomerHomeState extends State<CustomerHome> {
           AspectRatio(
             aspectRatio: 1.28,
             child: c.$4 == null
-                ? ColoredBox(
-                    color: tayarakRedSoft,
-                    child: Icon(c.$2, size: 40, color: brandRed),
-                  )
+                ? categoryPhotoFallback(c.$2)
                 : Image.asset(
                     c.$4!,
                     fit: BoxFit.cover,
-                    errorBuilder: (context, _, _) => ColoredBox(
-                      color: tayarakRedSoft,
-                      child: Icon(c.$2, size: 40, color: brandRed),
-                    ),
+                    errorBuilder: (context, _, _) =>
+                        categoryPhotoFallback(c.$2),
                   ),
           ),
           Padding(
