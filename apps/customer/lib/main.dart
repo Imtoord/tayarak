@@ -1110,101 +1110,72 @@ class _HomeBar extends StatelessWidget {
   const _HomeBar({required this.selected, required this.onSelected});
   final int selected;
   final ValueChanged<int> onSelected;
-  static List<(String, IconData)> get items => [
-    (tr('الأقسام'), Icons.grid_view_rounded),
-    (tr('الدعم'), Icons.headset_mic_outlined),
-    (tr('الرئيسية'), Icons.home_rounded),
-    (tr('طلباتي'), Icons.receipt_long_outlined),
-    (tr('حسابي'), Icons.person_outline_rounded),
+
+  /// One icon set, drawn in the same weight whether the item is selected or not. The order is the order on
+  /// the bar: the sections, support, home, orders, account.
+  static List<(String, IconData, IconData)> get items => [
+    (tr('الأقسام'), Icons.grid_view_outlined, Icons.grid_view_rounded),
+    (tr('الدعم'), Icons.headset_mic_outlined, Icons.headset_mic_rounded),
+    (tr('الرئيسية'), Icons.home_outlined, Icons.home_rounded),
+    (tr('طلباتي'), Icons.receipt_long_outlined, Icons.receipt_long_rounded),
+    (tr('حسابي'), Icons.person_outline_rounded, Icons.person_rounded),
   ];
+
+  /// A flat surface with a hairline top edge. The selected item is told apart by colour and weight, not by a
+  /// raised disc: on a light, flat screen the loudest thing must not be the navigation.
   @override
-  Widget build(BuildContext context) => SizedBox(
-    height: 92 + MediaQuery.paddingOf(context).bottom,
-    child: Stack(
-      children: [
-        const Positioned.fill(
-          top: 20,
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              color: Colors.white,
-              boxShadow: [BoxShadow(color: Color(0x1F38202A), blurRadius: 20)],
-            ),
-          ),
-        ),
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
+  Widget build(BuildContext context) => DecoratedBox(
+    decoration: const BoxDecoration(
+      color: Colors.white,
+      border: Border(top: BorderSide(color: Color(0xFFECECF1))),
+    ),
+    child: SafeArea(
+      top: false,
+      child: SizedBox(
+        height: 62,
+        child: Row(
           children: [
             for (final (index, item) in items.indexed)
               Expanded(
                 child: Semantics(
                   button: true,
                   selected: selected == index,
-                  child: index == 2 ? home(item) : plain(index, item),
+                  child: barItem(index, item),
                 ),
               ),
           ],
         ),
-      ],
-    ),
-  );
-  Widget home((String, IconData) item) => Center(
-    child: Material(
-      color: brandRed,
-      elevation: 5,
-      shadowColor: const Color(0x88E60012),
-      shape: const CircleBorder(
-        side: BorderSide(color: Colors.white, width: 4),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: () => onSelected(2),
-        child: SizedBox.square(
-          dimension: 84,
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(item.$2, color: Colors.white, size: 36),
-              label(item.$1, Colors.white),
-            ],
-          ),
-        ),
       ),
     ),
   );
-  Widget plain(int index, (String, IconData) item) {
-    final color = selected == index ? brandRed : const Color(0xFF655B6C);
-    return Padding(
-      padding: const EdgeInsets.only(top: 22),
-      child: InkWell(
-        onTap: () => onSelected(index),
-        borderRadius: BorderRadius.circular(20),
-        child: SizedBox(
-          height: 66,
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(item.$2, color: color, size: 27),
-              label(item.$1, selected == index ? brandRed : ink),
-            ],
+
+  Widget barItem(int index, (String, IconData, IconData) item) {
+    final isSelected = selected == index;
+    final color = isSelected ? brandRed : const Color(0xFF8A8595);
+    return InkWell(
+      onTap: () => onSelected(index),
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Icon(isSelected ? item.$3 : item.$2, color: color, size: 23),
+          const SizedBox(height: 3),
+          SizedBox(
+            height: 16,
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                item.$1,
+                style: TextStyle(
+                  color: color,
+                  fontSize: 11.5,
+                  fontWeight: isSelected ? FontWeight.w800 : FontWeight.w600,
+                  letterSpacing: 0.1,
+                ),
+              ),
+            ),
           ),
-        ),
+        ],
       ),
     );
   }
-
-  // The bar has a fixed height, so labels shrink instead of overflowing it.
-  Widget label(String value, Color color) => SizedBox(
-    height: 22,
-    child: FittedBox(
-      fit: BoxFit.scaleDown,
-      child: Text(
-        value,
-        style: TextStyle(
-          color: color,
-          fontSize: 12.5,
-          fontWeight: FontWeight.w800,
-        ),
-      ),
-    ),
-  );
 }
