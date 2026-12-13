@@ -168,13 +168,15 @@ class _ArtPainter extends CustomPainter {
 /// A category is drawn with a photograph only when that photograph shows what the label says; otherwise the
 /// glyph carries it. Nothing is ever mapped to a label by position.
 List<(String, IconData, String?)> get categories => [
-  ('مخابز', Icons.bakery_dining_outlined, 'BAKERY'),
-  ('خضار وفاكهة', Icons.eco_outlined, 'GROCERY'),
-  ('سوبر ماركت', Icons.shopping_basket_outlined, 'GROCERY'),
-  ('توصيل طرود', Icons.inventory_2_outlined, null),
+  // The first row is what people order every day, and it carries photography.
   ('مطاعم', Icons.restaurant_outlined, 'RESTAURANT'),
-  ('محلات متنوعة', Icons.storefront_outlined, 'OTHER'),
+  ('سوبر ماركت', Icons.shopping_basket_outlined, 'GROCERY'),
+  ('خضار وفاكهة', Icons.eco_outlined, 'GROCERY'),
+  ('مخابز', Icons.bakery_dining_outlined, 'BAKERY'),
+  // The second row is everything else, and it carries glyphs.
+  ('توصيل طرود', Icons.inventory_2_outlined, null),
   ('صيدليات', Icons.local_pharmacy_outlined, null),
+  ('محلات متنوعة', Icons.storefront_outlined, 'OTHER'),
   ('المزيد', Icons.grid_view_rounded, 'ALL'),
 ];
 
@@ -184,7 +186,6 @@ const categoryPhotos = <String, String>{
   'مخابز': 'assets/demo/bakery.jpg',
   'خضار وفاكهة': 'assets/demo/produce.jpg',
   'سوبر ماركت': 'assets/demo/supermarket.jpg',
-  'توصيل طرود': 'assets/demo/parcel.jpg',
   'مطاعم': 'assets/demo/restaurant.jpg',
 };
 
