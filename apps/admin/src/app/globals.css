@@ -581,12 +581,12 @@ ol.chat-log { display: grid; gap: 6px; max-block-size: 420px; margin: 0; padding
 .avatar { display: grid; place-items: center; flex: none; inline-size: 42px; block-size: 42px; color: #a8000d; background: #fff; border-radius: 50%; }
 .sidebar-user .avatar { font-size: 18px; font-weight: 800; }
 .quick-nav { display: none; }
-.welcome { align-items: center; padding: 18px 22px; color: #fff; background: #b8000e linear-gradient(110deg, #d40011, #a8000d); border-radius: 20px; }
-.welcome :is(h2, p) { color: #fff; }
-.welcome .greeting { font-weight: 700; }
-.welcome button { color: #a8000d; background: #fff; border-color: #fff; }
-.welcome button:hover:enabled { color: #a8000d; background: #fff0ee; border-color: #fff0ee; }
-.welcome button:focus-visible { outline-color: #ffd668; }
+.welcome { align-items: center; padding: 18px 22px; color: var(--ink); background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-m); box-shadow: var(--shadow); }
+.welcome :is(h2, p) { color: var(--ink); }
+.welcome .greeting { font-size: 13px; font-weight: 600; color: var(--muted); }
+.welcome button { color: var(--on-brand); background: var(--brand); border-color: var(--brand); }
+.welcome button:hover:enabled { color: var(--on-brand); background: var(--brand-strong); border-color: var(--brand-strong); }
+.welcome button:focus-visible { outline-color: var(--focus); }
 .figures { grid-template-columns: repeat(auto-fit, minmax(min(100%, 172px), 1fr)); gap: 12px; margin-block-end: 20px; }
 .figures article { display: flex; align-items: center; gap: 12px; padding: 14px; }
 .figures article > div { min-inline-size: 0; font-size: 14px; line-height: 1.5; }
