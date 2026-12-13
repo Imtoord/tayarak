@@ -50,6 +50,7 @@ const screens = [
   { href: '/merchant/orders', label: msg('طلبات الفروع'), icon: 'store', roles: ['MERCHANT'] },
   { href: '/merchant/hours', label: msg('مواعيد الفرع'), icon: 'clock', roles: ['MERCHANT'] },
   { href: '/merchant/notifications', label: msg('الإشعارات'), icon: 'bell', roles: ['MERCHANT'] },
+  { href: '/merchant/summary', label: msg('ملخص الفرع'), icon: 'star', roles: ['MERCHANT'] },
   { href: '/catalog', label: msg('المنتجات'), icon: 'box', roles: [...staff, 'MERCHANT'] },
   { href: '/merchant/returns', label: msg('مرتجعات الفروع'), icon: 'returns', roles: ['MERCHANT'] },
   { href: '/merchant/statement', label: msg('كشف البضاعة'), icon: 'ledger', roles: ['MERCHANT'] },
@@ -65,8 +66,7 @@ const screens = [
  * settings. A screen is listed under one of them only; test/portal-menu.test.mjs checks that none is missing.
  */
 const sections = [
-
-  { label: msg('الرئيسية'), hrefs: ['/overview', '/search', '/merchant', '/merchant/notifications'] },
+  { label: msg('الرئيسية'), hrefs: ['/overview', '/search', '/merchant', '/merchant/notifications', '/merchant/summary'] },
   { label: msg('الطلبات'), hrefs: ['/orders', '/operations', '/anything', '/parcels', '/rides', '/merchant/orders'] },
   { label: msg('المحلات والمنتجات'), hrefs: ['/vendors', '/catalog', '/join-requests', '/merchant/promotions', '/merchant/reviews', '/merchant/returns'] },
   { label: msg('المندوبين'), hrefs: ['/riders'] },

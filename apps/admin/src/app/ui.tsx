@@ -62,7 +62,7 @@ export function Figures({ items }: { items: Figure[] }) {
   return <div className="metrics figures">{items.map(item => <article key={item.label} data-tone={item.tone ?? 'neutral'}><span className="figure-icon"><Icon name={item.icon} /></span><div><span>{item.label}</span><strong>{item.value}</strong></div></article>)}</div>;
 }
 /** Buttons rather than ARIA tabs: each one simply reloads the list below it. */
-export function Segments<T extends string>({ label, value, options, onChange, disabled }: { label: string; value: T; options: { value: T; label: string }[]; onChange: (value: T) => void; disabled?: boolean }) {
+export function Segments<T extends string>({ label, value, options, onChange, disabled }: { label: string; value: T; options: { value: T; label: string; tone?: string }[]; onChange: (value: T) => void; disabled?: boolean }) {
   const t = useT();
-  return <div className="segments" role="group" aria-label={t(label)}>{options.map(option => <button type="button" key={option.value} aria-pressed={option.value === value} disabled={disabled} onClick={() => option.value !== value && onChange(option.value)}>{t(option.label)}</button>)}</div>;
+  return <div className="segments" role="group" aria-label={t(label)}>{options.map(option => <button type="button" key={option.value} data-tone={option.tone} aria-pressed={option.value === value} disabled={disabled} onClick={() => option.value !== value && onChange(option.value)}>{t(option.label)}</button>)}</div>;
 }
