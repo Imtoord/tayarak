@@ -12,7 +12,8 @@ function Move({ move }: { move: Kpi['move'] }) {
   const { t } = useI18n();
   if (!move || move.kind === 'none') return null;
   const text = move.kind === 'new' ? t('جديد') : `${move.kind === 'down' ? '−' : '+'}${Math.abs(move.pct ?? 0)}%`;
-  return <span className="kpi-move" data-kind={move.kind}><bdi dir="ltr">{text}</bdi></span>;
+  // The poster draws the movement as an arrow and the percentage, so the direction reads before the number does.
+  return <span className="kpi-move" data-kind={move.kind}><svg className="move-arrow" viewBox="0 0 12 12" aria-hidden="true"><path d={move.kind === 'down' ? 'M6 1.5V10M2.6 6.6 6 10l3.4-3.4' : 'M6 10.5V2M2.6 5.4 6 2l3.4 3.4'} /></svg><bdi dir="ltr">{text}</bdi></span>;
 }
 
 export function Kpis({ items }: { items: Kpi[] }) {
@@ -48,7 +49,7 @@ export function AdminFigures({ items }: { items: Kpi[] }) {
  * grid, no area under it and no badge on the biggest day. Values are piasters unless `money` is false; a week with no
  * sales is a flat line on zero, not a gap.
  */
-export function AreaChart({ title, values, labels, money = true, note, height = 240 }: { title: string; values: number[]; labels: string[]; money?: boolean; note?: string; height?: number }) {
+export function AreaChart({ title, values, labels, money = true, note, height = 240, line = 'green' }: { title: string; values: number[]; labels: string[]; money?: boolean; note?: string; height?: number; line?: 'green' | 'red' }) {
   const { t, money: egp, number } = useI18n();
   // The sheet's line fills its panel: measure the plot box and draw in its own pixels, so a taller panel gets a taller
   // plot instead of a letterboxed one.
@@ -71,14 +72,20 @@ export function AreaChart({ title, values, labels, money = true, note, height = 
   return <section className="card chart-card" aria-labelledby="chart-title">
     <header className="card-head"><h3 id="chart-title">{title}</h3>{note && <p className="card-note">{note}</p>}</header>
     <div className="chart-body">
-      <div className="chart-plot" ref={plot}>
+      <div className="chart-plot" ref={plot} data-line={line}>
       <svg className="chart-svg" viewBox={`0 0 ${shape.width} ${shape.height}`} role="img" aria-label={t('خط بياني: {title}', { title })}>
         {shape.ticks.map(line => <g key={line.value}>
           <line className="chart-grid-line" x1={46} x2={shape.width - 18} y1={line.y} y2={line.y} />
           <text className="chart-tick" x={38} y={line.y + 4} textAnchor="end">{tick(line.value)}</text>
         </g>)}
+        <path className="chart-area" d={shape.area} />
         <path className="chart-line" d={shape.curve} />
+        {shape.points.map((point, index) => <circle className="chart-dot" key={index} cx={point.x} cy={point.y} r={3} />)}
       </svg>
+      {/* The poster labels one day with a dark bubble; it sits on the busiest day of the period, in pounds. */}
+      <span className="chart-tip" style={{ insetInlineStart: `${(shape.peak.x / shape.width) * 100}%`, insetBlockStart: `${(shape.peak.y / shape.height) * 100}%` }}>
+        <bdi>{money ? egp(shape.peak.value) : number(shape.peak.value)}</bdi>
+      </span>
       </div>
       <ol className="chart-x" aria-hidden="true">{labels.map((label, index) => <li key={`${label}:${index}`}>{label}</li>)}</ol>
     </div>

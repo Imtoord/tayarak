@@ -67,7 +67,7 @@ function Board({ session, expired, region }: { session: WebSession; expired: () 
     <RecoveryStatus {...desk} />{!counts && desk.busy && <Skeleton />}
     <AdminFigures items={figures} />
     <div className="dash-row">
-      <AreaChart title={preset === 'today' ? t('مبيعات اليوم') : preset === 'month' ? t('مبيعات آخر 30 يوم') : t('مبيعات آخر 7 أيام')} values={weekDays.map(day => day.value)} labels={weekDays.map(day => weekdayName(day.day, locale))} note={t('قيمة البضاعة، مش إيراد المنصة')} />
+      <AreaChart line="red" title={preset === 'today' ? t('مبيعات اليوم') : preset === 'month' ? t('مبيعات آخر 30 يوم') : t('مبيعات آخر 7 أيام')} values={weekDays.map(day => day.value)} labels={weekDays.map(day => weekdayName(day.day, locale))} note={t('قيمة البضاعة، مش إيراد المنصة')} />
       <DonutChart title={t('توزيع الطلبات حسب الحالة')} centerLabel={t('طلب')} slices={[
         { key: 'delivered', label: t('تم التسليم'), value: delivered ?? 0, tone: 'success' },
         { key: 'moving', label: t('قيد التنفيذ'), value: moving ?? 0, tone: 'gold' },
