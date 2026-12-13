@@ -13,7 +13,7 @@ const tileOf = (lng, lat, z) => {
 const cairo = (z = 14) => tileOf(31.2357, 30.0444, z);
 const get = async path => { const r = await fetch(`${base}/api/map/${path}`); return { status: r.status, headers: r.headers, text: await r.text() }; };
 const tile = ([z, x, y]) => get(`tiles/${z}/${x}/${y}.mvt`);
-const names = ['PROTOMAPS_API_KEY', 'PROTOMAPS_TEST_ORIGIN', 'MAP_TILES_DAILY_LIMIT'];
+const names = ['PROTOMAPS_API_KEY', 'PROTOMAPS_TEST_ORIGIN', 'MAP_TILES_DAILY_LIMIT', 'MAP_PMTILES_FILE'];
 let saved;
 
 describe('Protomaps basemap through the API', { concurrency: false }, () => {
@@ -35,6 +35,16 @@ describe('Protomaps basemap through the API', { concurrency: false }, () => {
   it('refuses every tile while no key is configured, without calling out', async () => {
     delete process.env.PROTOMAPS_API_KEY;
     assert.equal((await tile(cairo())).status, 503); assert.equal(requests.length, 0);
+  });
+
+  it('reads tiles from a local archive when one is set, and never calls out', async () => {
+    // The archive itself is a lab artifact and is not committed; a missing file must fail loudly and locally,
+    // rather than falling back to the hosted key behind the operator's back.
+    process.env.MAP_PMTILES_FILE = '/tmp/definitely-not-here.pmtiles';
+    const answer = await tile(cairo());
+    assert.equal(answer.status, 500);
+    assert.equal(requests.length, 0);
+    delete process.env.MAP_PMTILES_FILE;
   });
 
   it('serves a Cairo vector tile with the key added on the server, then from the cache', async () => {

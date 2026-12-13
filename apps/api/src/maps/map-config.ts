@@ -13,6 +13,12 @@ export const fonts = new Set(['Noto Sans Regular', 'Noto Sans Medium', 'Noto San
 export const sprites = new Set(['light.json', 'light.png', 'light@2x.json', 'light@2x.png']);
 
 export const protomapsKey = (env: Env = process.env) => env.PROTOMAPS_API_KEY?.trim() ?? '';
+/**
+ * A local PMTiles archive of the basemap (MAP_PMTILES_FILE), so a lab or a review build draws real streets from a
+ * file on disk with no hosted key and no account. Same tiles, same style, same attribution: the archive holds the
+ * Protomaps vector tiles, and the app asks this API for them either way.
+ */
+export const pmtilesFile = (env: Env = process.env) => env.MAP_PMTILES_FILE?.trim() ?? '';
 export function dailyTileLimit(env: Env = process.env): number { return Number(env.MAP_TILES_DAILY_LIMIT?.trim() || 20000); }
 /** Only the test harness may point the service at a local stand-in for Protomaps. */
 export function upstream(env: Env = process.env) {
@@ -26,6 +32,8 @@ export function mapTileProblems(env: Env = process.env): string[] {
   const problems: string[] = [];
   const key = protomapsKey(env);
   if (key && !/^[A-Za-z0-9_-]{8,128}$/.test(key)) problems.push('PROTOMAPS_API_KEY must be the key from the Protomaps account page (letters, digits, - and _)');
+  const archive = pmtilesFile(env);
+  if (archive && !archive.startsWith('/')) problems.push('MAP_PMTILES_FILE must be an absolute path to a .pmtiles file');
   const limit = dailyTileLimit(env);
   if (!Number.isInteger(limit) || limit < 1 || limit > 1_000_000) problems.push('MAP_TILES_DAILY_LIMIT must be a whole number from 1 to 1000000');
   if (env.PROTOMAPS_TEST_ORIGIN && env.NODE_ENV !== 'test') problems.push('PROTOMAPS_TEST_ORIGIN is for NODE_ENV=test only');

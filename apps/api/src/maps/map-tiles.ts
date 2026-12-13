@@ -5,7 +5,9 @@ type Request = IncomingMessage & { ip?: string };
 type Response = ServerResponse;
 import { PrismaService } from '../database/prisma.service';
 import { AttemptLimit, Public } from '../identity/identity';
-import { dailyTileLimit, fonts, protomapsKey, sprites, tileAllowed, upstream } from './map-config';
+import { open, type FileHandle } from 'node:fs/promises';
+import { PMTiles, type RangeResponse, type Source } from 'pmtiles';
+import { dailyTileLimit, fonts, pmtilesFile, protomapsKey, sprites, tileAllowed, upstream } from './map-config';
 
 /**
  * The Protomaps basemap (roadmap MAP-01), served through the API so the key never reaches a phone or a browser.
@@ -24,6 +26,23 @@ import { dailyTileLimit, fonts, protomapsKey, sprites, tileAllowed, upstream } f
  * from the authorised endpoints; nothing here knows about orders. OSRM stays the routing engine.
  */
 export { egyptBounds, mapTileProblems, protomapsMaxZoom, tileAllowed } from './map-config';
+
+/**
+ * The archive as the PMTiles reader wants it: byte ranges out of a local file, which is what a region extract on
+ * disk is. The browser FileSource cannot be used on a server, and an HTTP source would need a tile server.
+ */
+class ArchiveFile implements Source {
+  constructor(private readonly path: string) {}
+  private handle: Promise<FileHandle> | null = null;
+  getKey() { return this.path; }
+  async getBytes(offset: number, length: number): Promise<RangeResponse> {
+    this.handle ??= open(this.path, 'r');
+    const file = await this.handle;
+    const buffer = Buffer.alloc(length);
+    const { bytesRead } = await file.read(buffer, 0, length, offset);
+    return { data: buffer.buffer.slice(buffer.byteOffset, buffer.byteOffset + bytesRead) as ArrayBuffer };
+  }
+}
 
 /** A small byte-bounded cache, oldest use first out. */
 class ByteCache {
@@ -53,9 +72,37 @@ export class MapTilesService {
   /** For tests: forget cached answers. */
   forget() { this.cache.clear(); }
 
+  /** One reader per archive path, reopened only if the setting changes. */
+  private archive: PMTiles | null = null;
+  private archivePath = '';
+
+  private local(path: string): PMTiles {
+    if (!this.archive || this.archivePath !== path) {
+      this.archive = new PMTiles(new ArchiveFile(path));
+      this.archivePath = path;
+    }
+    return this.archive;
+  }
+
+  /** A tile from the local archive: no upstream request, no key, and nothing against the daily limit. */
+  private async fromArchive(path: string, z: number, x: number, y: number): Promise<Fetched> {
+    const key = `local:${z}/${x}/${y}`;
+    const cached = this.cache.get(key);
+    if (cached) return { status: 200, body: cached };
+    const tile = await this.local(path).getZxy(z, x, y);
+    if (!tile) throw new NotFoundException('No such map tile');
+    const body = Buffer.from(tile.data);
+    this.cache.set(key, body);
+    return { status: 200, body };
+  }
+
   async tile(z: number, x: number, y: number, ip: string): Promise<Fetched> {
-    if (!protomapsKey()) throw new ServiceUnavailableException('Map tiles are not configured');
+    const path = pmtilesFile();
+    // Either a local archive or the hosted key can answer; with neither, the map says so and the app draws its
+    // labelled empty state instead of an empty grey box.
+    if (!path && !protomapsKey()) throw new ServiceUnavailableException('Map tiles are not configured');
     if (!tileAllowed(z, x, y)) throw new NotFoundException('No such map tile');
+    if (path) return this.fromArchive(path, z, x, y);
     return this.fetchOnce(`tile:${z}/${x}/${y}`, ip, true, () => `${upstream().tiles}/${z}/${x}/${y}.mvt?key=${encodeURIComponent(protomapsKey())}`);
   }
 

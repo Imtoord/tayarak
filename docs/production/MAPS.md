@@ -11,6 +11,8 @@
 
 Protomaps is the preferred basemap. It only draws streets: routes, distances and durations come from OSRM on the server, prices from the backend tariff, positions from the authorised tracking endpoints.
 
+**A local archive, for a lab or a review build.** `MAP_PMTILES_FILE=/absolute/path/cairo.pmtiles` makes the API read tiles from a Protomaps region extract on disk instead of calling the hosted service: same tiles, same style, same glyphs, same attribution, and no key or account needed. The archive is not committed; regenerate it with `pmtiles extract https://build.protomaps.com/YYYYMMDD.pmtiles cairo.pmtiles --bbox=31.0,29.9,31.6,30.2 --maxzoom=14` (14 MB for Cairo at zoom 14). With neither an archive nor a key the API answers 503 and the apps draw their labelled empty map state.
+
 **How it works.** Protomaps' hosted API serves vector tiles (MVT) up to zoom 15, and the key travels in the URL. Anyone with an app or a browser that holds the key can read it and spend its quota. So the key stays on the API server (`PROTOMAPS_API_KEY`) and the clients ask the API:
 
 | Path | Upstream | Limits |
