@@ -1815,18 +1815,7 @@ class _CustomerCartState extends State<CustomerCart> with ApiWork {
                       ),
                     for (final group in groups.entries) shopCard(group.value),
                     for (final invoice in pharmacy) pharmacyCard(invoice),
-                    if (!busy)
-                      Padding(
-                        padding: const EdgeInsets.only(top: 12),
-                        child: OutlinedButton.icon(
-                          style: OutlinedButton.styleFrom(
-                            minimumSize: const Size.fromHeight(48),
-                          ),
-                          onPressed: () => openPharmacyCode(),
-                          icon: const Icon(Icons.redeem_outlined),
-                          label: Text(tr('عندك كود من صيدلية؟')),
-                        ),
-                      ),
+                    // The header carries the pharmacy code now, so the empty state does not repeat it.
                     if (filled && !live) ...[
                       const SizedBox(height: 4),
                       Notice(
