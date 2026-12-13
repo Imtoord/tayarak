@@ -970,3 +970,15 @@ a.catalog-icon { display: inline-flex; align-items: center; justify-content: cen
 /* The shops table's state is a filled chip on the poster, not the pale success tint: solid green, white text. */
 .status-chip { display: inline-flex; align-items: center; padding: 4px 12px; font-size: 12.5px; font-weight: 700; color: #5f6473; background: #eef0f6; border-radius: 999px; }
 .status-chip[data-on] { color: #fff; background: #348343; }
+
+/* The screens the sheet did not draw keep the shell's own header: the top bar carries the title, and the sentence
+   under it is a quiet note rather than a second card with the same title in it. */
+.page-note { margin: 0 0 16px; font-size: 13.5px; line-height: 1.7; color: var(--muted); }
+.page-fill { display: flex; flex-direction: column; flex: 1 1 auto; min-block-size: 0; }
+.page-fill > :is(section, .panel, .report):last-child { flex: 1 1 auto; }
+.page-fill .case-grid { align-content: start; margin-block-start: 0; }
+.page-fill .report { align-content: start; }
+.page-fill :is(.card, .panel) > button:last-child { align-self: flex-start; }
+/* A stretched panel gives its buttons their own height, not the leftover height of the panel. */
+.page-fill .panel > .button-row { margin-block-start: auto; align-self: stretch; }
+.page-fill .panel > .button-row > button { flex: 0 0 auto; }
