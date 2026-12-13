@@ -554,4 +554,10 @@ export default {
   'المتاجر': 'Shops',
   'المزيد': 'More',
   'الطيارين': 'Riders',
+  'يبحث عن محل...': 'Search for a shop...',
+  'إضافة محل جديد': 'Add a new shop',
+  'الفروع': 'Branches',
+  'مفتوح': 'Open',
+  'مقفول': 'Closed',
+  'تفاصيل {name}': 'Details of {name}',
 };
