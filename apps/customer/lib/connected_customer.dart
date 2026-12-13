@@ -1110,6 +1110,7 @@ class _CustomerProductsState extends State<CustomerProducts> with ApiWork {
                         product: true,
                         id: product.id,
                         name: product.name,
+                        backed: true,
                       ),
                     ),
                   ],
@@ -1199,6 +1200,7 @@ class _CustomerProductsState extends State<CustomerProducts> with ApiWork {
               product: false,
               id: widget.branch.id,
               name: widget.branch.vendorName,
+              backed: true,
             ),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 14),
@@ -1217,7 +1219,9 @@ class _CustomerProductsState extends State<CustomerProducts> with ApiWork {
             ? sessionLost(context)
             : PageBody(
                 onRefresh: load,
-                bottomInset: 76,
+                // 80 under the content plus the device's own safe area, so the
+                // last product stays reachable under the fixed basket bar.
+                bottomInset: 80 + MediaQuery.paddingOf(context).bottom,
                 children: [
                   shopHeader(),
                   stateNotice(),

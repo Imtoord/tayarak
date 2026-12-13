@@ -70,10 +70,14 @@ class FavoriteHeart extends StatelessWidget {
     required this.product,
     required this.id,
     required this.name,
+    this.backed = false,
   });
   final FavoriteSet set;
   final bool product;
   final String id, name;
+
+  /// A white disc behind the heart, for a heart that sits over a photograph.
+  final bool backed;
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: set,
@@ -96,6 +100,15 @@ class FavoriteHeart extends StatelessWidget {
             : null,
         icon: const Icon(Icons.favorite_border_rounded),
         selectedIcon: const Icon(Icons.favorite_rounded, color: tayarakRed),
+        // Over a photograph the heart needs its own surface, or a light picture
+        // swallows the outline.
+        style: backed
+            ? IconButton.styleFrom(
+                backgroundColor: Colors.white,
+                shadowColor: const Color(0x33000000),
+                elevation: 1,
+              )
+            : null,
       );
     },
   );
