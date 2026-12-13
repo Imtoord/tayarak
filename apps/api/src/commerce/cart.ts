@@ -37,7 +37,17 @@ export function cartView(cart: CartWithItems) {
       observedUnitPricePiasters: item.observedUnitPricePiasters, currentUnitPricePiasters: current,
       priceChanged: current !== item.observedUnitPricePiasters, available: current !== null && available(item.product, productQty(cart, item.productId), cart.regionId), branchOpenNow: openState(item.product.branch).open, nextOpensAt: openState(item.product.branch).nextOpensAt };
   });
-  return { id: cart.id, regionId: cart.regionId, version: cart.version, items, productsTotalPiasters: checkedMoney(cart.items.reduce((sum, item) => checkedMoney(sum + item.qty * item.observedUnitPricePiasters), 0)), currency: 'EGP', finalCheckoutAvailable: false, deliveryQuote: null };
+  // The pharmacy's invoice lines are in the same basket but never mixed with the catalogue: they carry the
+  // pharmacy's own words and prices, and the customer sees which pharmacy they come from.
+  const pharmacy = [...new Map(cart.invoiceLines.map(line => [line.invoiceId, line.invoice])).values()].map(invoice => {
+    const lines = cart.invoiceLines.filter(line => line.invoiceId === invoice.id);
+    return { invoiceId: invoice.id, vendorId: invoice.vendorId, pharmacyName: invoice.branch?.vendor.name ?? null, branchId: invoice.branchId, needsPrescription: invoice.needsPrescription,
+      lines: lines.map(line => ({ id: line.id, name: line.name, qty: line.qty, unitPricePiasters: line.unitPricePiasters, substituteFor: line.substituteFor })),
+      totalPiasters: checkedMoney(lines.reduce((sum, line) => checkedMoney(sum + line.qty * line.unitPricePiasters), 0)) };
+  });
+  return { id: cart.id, regionId: cart.regionId, version: cart.version, items, pharmacy,
+    productsTotalPiasters: checkedMoney(cart.items.reduce((sum, item) => checkedMoney(sum + item.qty * item.observedUnitPricePiasters), 0) + pharmacy.reduce((sum, group) => checkedMoney(sum + group.totalPiasters), 0)),
+    currency: 'EGP', finalCheckoutAvailable: false, deliveryQuote: null };
 }
 
 @Injectable()

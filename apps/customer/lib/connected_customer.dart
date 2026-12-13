@@ -9,6 +9,7 @@ import 'customer_addresses.dart';
 import 'customer_quote_preview.dart';
 import 'customer_ride.dart';
 import 'customer_design.dart';
+import 'pharmacy_code.dart';
 
 import 'package:tayarak_api/account_screens.dart';
 import 'package:tayarak_api/customer_funding_screen.dart';
@@ -1581,7 +1582,9 @@ class _CustomerCartState extends State<CustomerCart> with ApiWork {
             (groups[line.branchId] ??= []).add(line);
           }
         }
-        final filled = groups.isNotEmpty && cart != null;
+        final pharmacy = cart?.pharmacy ?? const <PharmacyGroup>[];
+        final filled =
+            (groups.isNotEmpty || pharmacy.isNotEmpty) && cart != null;
         return Scaffold(
           appBar: AppBar(
             title: Text(tr('سلتك')),
@@ -1606,7 +1609,10 @@ class _CustomerCartState extends State<CustomerCart> with ApiWork {
                         onPressed: busy ? null : load,
                         child: Text(tr('تحديث السلة قبل المحاولة')),
                       ),
-                    if (groups.isEmpty && !busy && error == null)
+                    if (groups.isEmpty &&
+                        pharmacy.isEmpty &&
+                        !busy &&
+                        error == null)
                       EmptyState(
                         icon: Icons.shopping_bag_outlined,
                         title: tr('السلة لسه فاضية'),
@@ -1633,6 +1639,16 @@ class _CustomerCartState extends State<CustomerCart> with ApiWork {
                         ),
                       ),
                     for (final group in groups.entries) shopCard(group.value),
+                    for (final invoice in pharmacy) pharmacyCard(invoice),
+                    if (!busy)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 12),
+                        child: OutlinedButton.icon(
+                          onPressed: () => openPharmacyCode(),
+                          icon: const Icon(Icons.redeem_outlined),
+                          label: Text(tr('عندك كود من صيدلية؟')),
+                        ),
+                      ),
                     if (filled && !live) ...[
                       const SizedBox(height: 4),
                       Notice(
@@ -1646,6 +1662,81 @@ class _CustomerCartState extends State<CustomerCart> with ApiWork {
                 ),
         );
       },
+    ),
+  );
+
+  Future<void> openPharmacyCode() async {
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => PharmacyCodeScreen(api: widget.api, onAdded: load),
+      ),
+    );
+    if (mounted) await load();
+  }
+
+  /// A pharmacy's invoice lines: its own words, its own prices, and the prescription behind them.
+  Widget pharmacyCard(PharmacyGroup invoice) => Container(
+    margin: const EdgeInsets.only(top: 12),
+    decoration: BoxDecoration(
+      color: Colors.white,
+      borderRadius: BorderRadius.circular(20),
+      border: Border.all(color: tayarakLine),
+    ),
+    clipBehavior: Clip.antiAlias,
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Container(
+          color: const Color(0xFFEFF7F2),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+          child: Row(
+            children: [
+              const Icon(
+                Icons.local_pharmacy_outlined,
+                color: Color(0xFF1F7A4D),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  invoice.pharmacyName,
+                  style: const TextStyle(
+                    fontSize: 16.5,
+                    fontWeight: FontWeight.w900,
+                  ),
+                ),
+              ),
+              if (invoice.needsPrescription)
+                StatusChip(tr('بروشتة'), tone: Tone.success),
+            ],
+          ),
+        ),
+        for (final line in invoice.lines)
+          ListTile(
+            title: Text(line.name),
+            subtitle: line.substituteFor == null
+                ? null
+                : Text(tr('بديل عن {name}', {'name': line.substituteFor!})),
+            trailing: Text(
+              tr('{qty} × {price} جنيه', {
+                'qty': line.qty,
+                'price': (line.unitPiasters / 100).toStringAsFixed(2),
+              }),
+              style: const TextStyle(fontWeight: FontWeight.w700),
+            ),
+          ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(14, 4, 14, 12),
+          child: Text(
+            tr('إجمالي الصيدلية {total} جنيه', {
+              'total': (invoice.totalPiasters / 100).toStringAsFixed(2),
+            }),
+            style: const TextStyle(
+              color: tayarakMuted,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ),
+      ],
     ),
   );
 

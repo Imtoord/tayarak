@@ -335,4 +335,5 @@ const enC = <String, String>{
   'ثانية واحدة.': 'One moment.',
   'اتأكد إن النت شغال، وجرّب تاني. إحنا كمان بنحاول لوحدنا.':
       'Check your connection and try again. We are trying too.',
+  'صيدلية': 'Pharmacy',
 };

@@ -658,4 +658,21 @@ const customerEnglish = <String, String>{
   'السعر ووقت الوصول قبل التأكيد': 'Price and arrival time before you confirm',
   'بتشوفهم قبل ما تدفع، ومفيش مفاجآت بعدها.':
       'You see both before you pay, with no surprises after.',
+  // The pharmacy's code: the customer types what the pharmacy issued, and the lines join the same basket.
+  'كود الصيدلية': 'Pharmacy code',
+  'أصناف الصيدلية بقت في سلتك.': "The pharmacy's items are in your basket.",
+  'اكتب الكود اللي بعته لك الصيدلية.': 'Type the code the pharmacy sent you.',
+  'الكود': 'Code',
+  'بنجرّب الكود…': 'Checking the code…',
+  'مش عارفين نضيف الكود دلوقتي. جرّب تاني.':
+      "We could not add the code now. Try again.",
+  'الطلب واحد، والمندوب واحد، ورسوم التوصيل مرة واحدة.':
+      'One order, one rider, one delivery fee.',
+  'ارجع للسلة': 'Back to the basket',
+  'الصيدلية هي اللي بتبيع، وطيارك بيوصل. الروشتة لازم تكون مرفوعة للصيدلية.': 'The pharmacy sells and Tayarak delivers. The prescription must be with the pharmacy.',
+  'عندك كود من صيدلية؟': 'Have a code from a pharmacy?',
+  'بروشتة': 'Prescription',
+  'بديل عن {name}': 'Instead of {name}',
+  '{qty} × {price} جنيه': '{qty} × {price} pounds',
+  'إجمالي الصيدلية {total} جنيه': "Pharmacy total {total} pounds",
 };

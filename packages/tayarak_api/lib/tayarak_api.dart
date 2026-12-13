@@ -405,6 +405,39 @@ class CartLine {
   final bool branchOpenNow;
 }
 
+/// One pharmacy's invoice lines in the basket: the pharmacy's own words and prices, and which pharmacy they are from.
+/// They are never mixed into the catalogue lines, because nothing here is a catalogue product.
+class PharmacyGroup {
+  PharmacyGroup.fromJson(Json value)
+    : invoiceId = text(value['invoiceId']),
+      pharmacyName = value['pharmacyName'] is String
+          ? text(value['pharmacyName'])
+          : tr('صيدلية'),
+      branchId = text(value['branchId']),
+      needsPrescription = value['needsPrescription'] == true,
+      totalPiasters = integer(value['totalPiasters']),
+      lines = objects(value['lines']).map(PharmacyLine.fromJson).toList();
+  final String invoiceId, pharmacyName, branchId;
+  final bool needsPrescription;
+  final int totalPiasters;
+  final List<PharmacyLine> lines;
+}
+
+class PharmacyLine {
+  PharmacyLine.fromJson(Json value)
+    : id = text(value['id']),
+      name = text(value['name']),
+      qty = integer(value['qty']),
+      unitPiasters = integer(value['unitPricePiasters']),
+      substituteFor = value['substituteFor'] as String?;
+  final String id, name;
+  final int qty, unitPiasters;
+
+  /// The pharmacy's words for the item it swapped, when it made a substitution.
+  final String? substituteFor;
+  int get totalPiasters => qty * unitPiasters;
+}
+
 class Cart {
   Cart.fromJson(Json value)
     : id = value['id'] as String?,
@@ -413,7 +446,10 @@ class Cart {
       totalPiasters = value['productsTotalPiasters'] == null
           ? 0
           : integer(value['productsTotalPiasters']),
-      lines = objects(value['items']).map(CartLine.fromJson).toList() {
+      lines = objects(value['items']).map(CartLine.fromJson).toList(),
+      pharmacy = value['pharmacy'] == null
+          ? const <PharmacyGroup>[]
+          : objects(value['pharmacy']).map(PharmacyGroup.fromJson).toList() {
     var sum = 0;
     final seen = <String>{};
     for (final line in lines) {
@@ -422,6 +458,10 @@ class Cart {
       }
       sum = integer(sum + integer(line.qty * line.observedPiasters));
     }
+    // The pharmacy's lines are part of the same basket total, and they are counted the same way.
+    for (final group in pharmacy) {
+      sum = integer(sum + group.totalPiasters);
+    }
     if (sum != totalPiasters) {
       throw ApiException(502, tr('إجمالي السلة غير مطابق للمنتجات.'));
     }
@@ -429,10 +469,27 @@ class Cart {
   final String? id, regionId;
   final int version, totalPiasters;
   final List<CartLine> lines;
+
+  /// Pharmacy invoices the customer redeemed into this basket. Usually empty; each is its own section.
+  final List<PharmacyGroup> pharmacy;
 }
 
 String orderCode(String id) =>
     id.substring(max(0, id.length - 6)).toUpperCase();
+
+/// What a redeemed code did: the invoice, its total, and the basket version it moved to.
+class PharmacyRedeem {
+  const PharmacyRedeem({
+    required this.invoiceId,
+    required this.totalPiasters,
+    required this.prescriptionAttached,
+    required this.cartVersion,
+    required this.lines,
+  });
+  final String invoiceId;
+  final int totalPiasters, cartVersion, lines;
+  final bool prescriptionAttached;
+}
 
 class OrderSummary {
   OrderSummary.fromJson(Json value)
@@ -1326,6 +1383,27 @@ class TayarakApi {
   );
   Future<Cart> cart() async =>
       Cart.fromJson(jsonObject(await _request('GET', 'cart')));
+
+  /// The customer types the code a pharmacy issued. Its lines join this basket at the pharmacy's prices, and the
+  /// service refuses a code whose pharmacy cannot deliver to the basket's region.
+  Future<PharmacyRedeem> redeemPharmacyCode(String code, String key) async {
+    final value = jsonObject(
+      await _request(
+        'POST',
+        'pharmacy/invoices/redeem',
+        key: key,
+        body: {'code': code.trim().toUpperCase()},
+      ),
+    );
+    return PharmacyRedeem(
+      invoiceId: text(value['invoiceId']),
+      totalPiasters: integer(value['totalPiasters']),
+      prescriptionAttached: value['prescriptionAttached'] == true,
+      cartVersion: integer(value['cartVersion']),
+      lines: objects(value['lines']).length,
+    );
+  }
+
   Future<Cart> createCart(String region, String key) async => Cart.fromJson(
     jsonObject(
       await _request('POST', 'cart', key: key, body: {'regionId': region}),
