@@ -53,7 +53,7 @@
   --sidebar-to: #7c0e22;
 }
 /* Dark theme (F13.1): chosen in the header, or the device's when the choice is "same as device". The brand red
-   #E60012 stays the fill of buttons, the sidebar and the hero, with white text (4.8:1); red text uses a lighter red.
+   #B91632 stays the fill of buttons, the sidebar and the hero, with white text (6.6:1); red text uses a lighter red.
    test/theme-contrast.test.mjs checks these pairs against WCAG AA in both themes. */
 :root[data-theme=dark] {
   color-scheme: dark;

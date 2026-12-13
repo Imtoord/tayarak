@@ -185,7 +185,7 @@ void main() {
     supportedLocales: const [Locale('ar')],
     localizationsDelegates: GlobalMaterialLocalizations.delegates,
     theme: ThemeData(
-      colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFFE60012)),
+      colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFFB91632)),
       fontFamily: 'Cairo',
     ),
     home: child,

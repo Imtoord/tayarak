@@ -13,8 +13,8 @@ from PIL import Image, ImageDraw
 ROOT = Path(__file__).resolve().parent.parent
 APPS = {
     # app: (background, pin, pin dot, arc, speed lines)
-    'customer': ('#E60012', '#FFFFFF', '#E60012', '#FFC20E', '#FFFFFF'),
-    'rider': ('#2B2038', '#E60012', '#FFFFFF', '#FFC20E', '#FFC20E'),
+    'customer': ('#B91632', '#FFFFFF', '#B91632', '#FFC845', '#FFFFFF'),
+    'rider': ('#2B2038', '#B91632', '#FFFFFF', '#FFC845', '#FFC845'),
 }
 LEGACY = {'mdpi': 48, 'hdpi': 72, 'xhdpi': 96, 'xxhdpi': 144, 'xxxhdpi': 192}
 

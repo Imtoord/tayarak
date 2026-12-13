@@ -14,7 +14,7 @@ Widget shell(Widget child, {double scale = 1}) => MaterialApp(
   localizationsDelegates: GlobalMaterialLocalizations.delegates,
   theme: ThemeData(
     fontFamily: 'Cairo',
-    colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFFE60012)),
+    colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFFB91632)),
   ),
   builder: (context, child) => MediaQuery(
     data: MediaQuery.of(context).copyWith(textScaler: TextScaler.linear(scale)),
