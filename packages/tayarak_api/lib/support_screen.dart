@@ -456,7 +456,7 @@ class _SupportThreadScreenState extends State<SupportThreadScreen>
       margin: const EdgeInsets.symmetric(vertical: 5),
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
       decoration: BoxDecoration(
-        color: message.fromStaff ? Colors.white : const Color(0xFFFFEFEA),
+        color: message.fromStaff ? Colors.white : const Color(0xFFFCE8ED),
         border: Border.all(color: tayarakLine),
         borderRadius: BorderRadius.circular(16),
       ),

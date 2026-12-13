@@ -1354,7 +1354,7 @@ class _CustomerRideScreenState extends State<CustomerRideScreen> {
       contentPadding: const EdgeInsetsDirectional.fromSTEB(14, 6, 8, 6),
       leading: DecoratedBox(
         decoration: const BoxDecoration(
-          color: Color(0xFFFFEFEA),
+          color: Color(0xFFFCE8ED),
           shape: BoxShape.circle,
         ),
         child: Padding(

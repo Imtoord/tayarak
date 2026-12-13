@@ -88,9 +88,9 @@ class _HomeBannersState extends State<HomeBanners> {
         widget.api.bannerPictureUrl(banner, small: small).toString(),
         fit: BoxFit.cover,
         excludeFromSemantics: true,
-        errorBuilder: (_, _, _) => const ColoredBox(color: Color(0xFFFFF1EA)),
+        errorBuilder: (_, _, _) => const ColoredBox(color: Color(0xFFF8F9FC)),
         frameBuilder: (_, child, frame, now) => ColoredBox(
-          color: const Color(0xFFFFF1EA),
+          color: const Color(0xFFF8F9FC),
           child: AnimatedOpacity(
             opacity: frame == null && !now ? 0 : 1,
             duration: const Duration(milliseconds: 180),

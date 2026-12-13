@@ -217,7 +217,7 @@ class CategoryTile extends StatelessWidget {
     label: tr('قسم {name}', {'name': category.name}),
     excludeSemantics: true,
     child: Material(
-      color: const Color(0xFFFFF1EA),
+      color: const Color(0xFFF8F9FC),
       shape: const StadiumBorder(),
       clipBehavior: Clip.antiAlias,
       child: InkWell(

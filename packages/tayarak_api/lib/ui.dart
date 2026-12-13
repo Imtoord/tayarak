@@ -16,12 +16,27 @@ const tayarakMuted = Color(0xFF5F6473), tayarakCanvas = Color(0xFFF8F9FC);
 const tayarakLine = Color(0xFFE5E8F0);
 
 ThemeData tayarakTheme() {
-  final scheme = ColorScheme.fromSeed(
-    seedColor: tayarakRed,
+  // Built from the locked palette, not from a seed: a seeded ramp invents its own containers and
+  // on-colours (#FFDAD9 chips, #524343 text), which drift off the sheet while looking close enough.
+  const scheme = ColorScheme.light(
     primary: tayarakRed,
+    onPrimary: Colors.white,
+    primaryContainer: tayarakRedSoft,
+    onPrimaryContainer: tayarakInk,
+    secondary: tayarakRed,
+    onSecondary: Colors.white,
+    secondaryContainer: tayarakRedSoft,
+    onSecondaryContainer: tayarakInk,
+    tertiary: tayarakGold,
+    onTertiary: tayarakInk,
     surface: Colors.white,
     onSurface: tayarakInk,
-    error: const Color(0xFFB00020),
+    onSurfaceVariant: tayarakMuted,
+    error: tayarakDanger,
+    onError: Colors.white,
+    outline: tayarakLine,
+    outlineVariant: tayarakLine,
+    surfaceTint: Colors.transparent,
   );
   final shape = RoundedRectangleBorder(borderRadius: BorderRadius.circular(16));
   const label = TextStyle(
@@ -221,7 +236,7 @@ class EmptyState extends StatelessWidget {
       children: [
         DecoratedBox(
           decoration: const BoxDecoration(
-            color: Color(0xFFFFEFEA),
+            color: Color(0xFFFCE8ED),
             shape: BoxShape.circle,
           ),
           child: Padding(
@@ -341,7 +356,7 @@ class LinkTile extends StatelessWidget {
           leading ??
           DecoratedBox(
             decoration: BoxDecoration(
-              color: const Color(0xFFFFEFEA),
+              color: const Color(0xFFFCE8ED),
               borderRadius: BorderRadius.circular(14),
             ),
             child: Padding(

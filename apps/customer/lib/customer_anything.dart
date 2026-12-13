@@ -339,7 +339,7 @@ class _AnythingRequestScreenState extends State<AnythingRequestScreen>
   Widget intro() => Container(
     padding: const EdgeInsets.all(16),
     decoration: BoxDecoration(
-      color: const Color(0xFFFFEFEA),
+      color: const Color(0xFFFCE8ED),
       borderRadius: BorderRadius.circular(_cardRadius),
     ),
     child: Row(
@@ -1439,7 +1439,7 @@ class AnythingOrderCard extends StatelessWidget {
             children: [
               const ExcludeSemantics(
                 child: CircleAvatar(
-                  backgroundColor: Color(0xFFFFEFEA),
+                  backgroundColor: Color(0xFFFCE8ED),
                   child: Icon(
                     Icons.shopping_basket_outlined,
                     color: tayarakRed,
@@ -1631,7 +1631,7 @@ class _InfoTile extends StatelessWidget {
       minTileHeight: 64,
       leading: DecoratedBox(
         decoration: BoxDecoration(
-          color: const Color(0xFFFFEFEA),
+          color: const Color(0xFFFCE8ED),
           borderRadius: BorderRadius.circular(14),
         ),
         child: Padding(

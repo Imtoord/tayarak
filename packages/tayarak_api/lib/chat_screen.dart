@@ -528,7 +528,7 @@ class _PartyStrip extends StatelessWidget {
       children: [
         CircleAvatar(
           radius: 18,
-          backgroundColor: strong ? tayarakRed : const Color(0xFFFFEFEA),
+          backgroundColor: strong ? tayarakRed : const Color(0xFFFCE8ED),
           foregroundColor: strong ? Colors.white : tayarakRed,
           child: Icon(partyIcon(party), size: 20),
         ),
@@ -1149,7 +1149,7 @@ class _InboxTile extends StatelessWidget {
         onTap: onTap,
         minTileHeight: 72,
         leading: CircleAvatar(
-          backgroundColor: const Color(0xFFFFEFEA),
+          backgroundColor: const Color(0xFFFCE8ED),
           foregroundColor: tayarakRed,
           child: Icon(partyIcon(peer)),
         ),

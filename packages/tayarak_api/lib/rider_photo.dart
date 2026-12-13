@@ -27,7 +27,7 @@ class _OwnRiderPhotoState extends State<OwnRiderPhoto> {
     builder: (context, shot) {
       final box = DecoratedBox(
         decoration: const BoxDecoration(
-          color: Color(0xFFFFEFEA),
+          color: Color(0xFFFCE8ED),
           shape: BoxShape.circle,
         ),
         child: SizedBox.square(

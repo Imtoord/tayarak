@@ -1224,9 +1224,9 @@ class _CustomerProductsState extends State<CustomerProducts> with ApiWork {
             ? sessionLost(context)
             : PageBody(
                 onRefresh: load,
-                // 80 under the content plus the device's own safe area, so the
-                // last product stays reachable under the fixed basket bar.
-                bottomInset: 80 + MediaQuery.paddingOf(context).bottom,
+                // The bar is 59 high plus its 12 margin; 96 under the content plus the device's
+                // own safe area keeps the last card fully scrollable above it.
+                bottomInset: 96 + MediaQuery.paddingOf(context).bottom,
                 children: [
                   shopHeader(),
                   stateNotice(),
@@ -1270,7 +1270,7 @@ class _CustomerProductsState extends State<CustomerProducts> with ApiWork {
   Widget shopHeader() => Container(
     padding: const EdgeInsets.all(14),
     decoration: BoxDecoration(
-      color: const Color(0xFFFFF4EF),
+      color: const Color(0xFFFFFFFF),
       borderRadius: BorderRadius.circular(18),
     ),
     child: Column(
@@ -1298,16 +1298,6 @@ class _CustomerProductsState extends State<CustomerProducts> with ApiWork {
                     widget.branch.label,
                     style: const TextStyle(color: tayarakMuted),
                   ),
-                  // A shut shop says when it opens, not only that it is shut.
-                  if (!widget.branch.openNow &&
-                      widget.branch.closedLine() != null)
-                    Text(
-                      widget.branch.closedLine()!,
-                      style: const TextStyle(
-                        color: tayarakMuted,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
                 ],
               ),
             ),
@@ -1317,6 +1307,20 @@ class _CustomerProductsState extends State<CustomerProducts> with ApiWork {
             ),
           ],
         ),
+        // One line, across the card's own width: inside the narrow column the time broke onto a
+        // line of its own, which read as two separate statements.
+        if (!widget.branch.openNow && widget.branch.closedLine() != null)
+          Padding(
+            padding: const EdgeInsetsDirectional.only(top: 8),
+            child: Text(
+              widget.branch.closedLine()!,
+              style: const TextStyle(
+                color: tayarakMuted,
+                fontSize: 13,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
         const SizedBox(height: 4),
         if ((widget.branch.rating?.count ?? 0) == 0)
           Material(
@@ -1522,7 +1526,7 @@ class ProductPicture extends StatelessWidget {
   /// Physical pixels up to which the small copy still looks sharp.
   static const smallEnough = 560.0;
   static const _empty = ColoredBox(
-    color: Color(0xFFFFF1EA),
+    color: Color(0xFFF8F9FC),
     child: Center(
       child: Icon(Icons.shopping_basket_outlined, color: tayarakRed, size: 34),
     ),
@@ -1558,7 +1562,7 @@ class ProductPicture extends StatelessWidget {
                 errorBuilder: (_, _, _) =>
                     const ExcludeSemantics(child: _empty),
                 frameBuilder: (_, child, frame, now) => ColoredBox(
-                  color: const Color(0xFFFFF1EA),
+                  color: const Color(0xFFF8F9FC),
                   child: AnimatedOpacity(
                     opacity: frame == null && !now ? 0 : 1,
                     duration: const Duration(milliseconds: 180),
@@ -1745,6 +1749,9 @@ class _CustomerCartState extends State<CustomerCart> with ApiWork {
                       Padding(
                         padding: const EdgeInsets.only(top: 12),
                         child: OutlinedButton.icon(
+                          style: OutlinedButton.styleFrom(
+                            minimumSize: const Size.fromHeight(48),
+                          ),
                           onPressed: () => openPharmacyCode(),
                           icon: const Icon(Icons.redeem_outlined),
                           label: Text(tr('عندك كود من صيدلية؟')),
@@ -1867,7 +1874,7 @@ class _CustomerCartState extends State<CustomerCart> with ApiWork {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Container(
-          color: const Color(0xFFFFF4EF),
+          color: const Color(0xFFFFFFFF),
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
           child: Row(
             children: [
@@ -2270,7 +2277,7 @@ class _CustomerOrdersState extends State<CustomerOrders> with ApiWork {
                 width: 44,
                 height: 44,
                 decoration: BoxDecoration(
-                  color: const Color(0xFFFFEFEA),
+                  color: const Color(0xFFFCE8ED),
                   borderRadius: BorderRadius.circular(14),
                 ),
                 child: Icon(orderStatusIcon(order.status), color: tayarakRed),
@@ -2930,7 +2937,7 @@ class ShopCard extends StatelessWidget {
                   width: 56,
                   height: 56,
                   decoration: BoxDecoration(
-                    color: const Color(0xFFFFF1EA),
+                    color: const Color(0xFFF8F9FC),
                     borderRadius: BorderRadius.circular(16),
                   ),
                   child: Icon(

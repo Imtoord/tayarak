@@ -922,7 +922,7 @@ class _LiveCheckoutScreenState extends State<LiveCheckoutScreen>
                         vertical: 2,
                       ),
                       decoration: BoxDecoration(
-                        color: const Color(0xFFFFF1EA),
+                        color: const Color(0xFFF8F9FC),
                         borderRadius: BorderRadius.circular(8),
                       ),
                       child: Text(
@@ -952,7 +952,7 @@ class _LiveCheckoutScreenState extends State<LiveCheckoutScreen>
   Widget priceCard() => Container(
     padding: const EdgeInsets.all(14),
     decoration: BoxDecoration(
-      color: const Color(0xFFFFF4EF),
+      color: const Color(0xFFFFFFFF),
       borderRadius: BorderRadius.circular(18),
     ),
     child: Column(
