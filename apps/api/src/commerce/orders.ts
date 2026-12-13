@@ -12,10 +12,11 @@ import { assertInsideRegion } from './service-area';
 import { available, cartInclude, checkedMoney, productQty } from './cart';
 import { priced } from './options';
 import { assertBranchOpen } from './hours';
+import { emitDispatchNotices } from '../logistics/dispatch-notices';
 import { emitOrderNotice } from './order-notices';
 import { assertOwnedSandboxCheckout, checkoutBranches, checkoutChoices, checkoutFundingOptions, checkoutReviewVersion, matchCheckoutChoices, sandboxQuoteDestination, sandboxQuoteId } from './sandbox-checkout';
 import { fundingTermsVersion } from '../finance/funding-terms';
-import { assertLiveRegion } from '../cod/live-config';
+import { assertLiveRegion, endedOrderStatuses } from '../cod/live-config';
 import { assertSwitchedOn } from '../management/region-services';
 import { CartGoods, claimPromotion, codeAttempts, promotionSnapshot, recordRedemption, releasePromotion } from '../promotions/promotions';
 import { promotionsApproved } from '../promotions/gate';
@@ -71,7 +72,7 @@ export class OrdersService {
       rules = assertLiveRegion(cart.regionId);
       await assertOrderingOpen(this.db, user.id);
       await assertSwitchedOn(this.db, cart.regionId, 'SHOP_ORDERS', 'Real orders are not open in this region');
-      const open = await this.db.order.count({ where: { customerId: user.id, isSandbox: false, ride: null, status: { notIn: ['DELIVERED', 'CANCELLED'] } } });
+      const open = await this.db.order.count({ where: { customerId: user.id, isSandbox: false, ride: null, status: { notIn: endedOrderStatuses } } });
       if (open >= rules.maxOpenOrders) throw new ConflictException('Finish your open orders first');
     } else if (process.env.NODE_ENV !== 'test' || process.env.PHASE2_TEST_CHECKOUT !== 'true' || !testDatabase) throw new ServiceUnavailableException('Live checkout remains blocked pending verified routing and operational safeguards');
     const input = object(body, [...(live ? ['cartVersion', 'quoteId'] : funded ? ['cartVersion','quoteId','reviewVersion','termsVersion','consent','branches'] : ['cartVersion', 'destinationText', 'destinationLat', 'destinationLng','quoteId']), 'promotionCode', 'substitutionPreference', 'scheduledFor']);
@@ -274,7 +275,8 @@ export class OrdersService {
       if (target === 'READY') await assertNoPendingSubstitution(tx, id);
       const changed = await tx.vendorOrder.updateMany({ where: { id, status: child.status, version: expectedVersion }, data: { status: target, version: { increment: 1 } } });
       if (changed.count !== 1) throw new ConflictException('Vendor order changed');
-      const unaccepted = await tx.vendorOrder.count({ where: { orderId: parent.id, status: { notIn: ['ACCEPTED', 'PREPARING', 'READY'] } } });
+      // A shop that refused its part no longer has anything to accept.
+      const unaccepted = await tx.vendorOrder.count({ where: { orderId: parent.id, status: { notIn: ['ACCEPTED', 'PREPARING', 'READY', 'CANCELLED', 'RETURNED'] } } });
       await tx.order.update({ where: { id: parent.id }, data: { ...(parent.status === 'PENDING_CONFIRMATION' && unaccepted === 0 ? { status: 'CONFIRMED' } : {}), version: { increment: 1 } } });
       await emitOrderNotice(tx, parent.id, target === 'READY' ? 'VENDOR_READY' : 'VENDOR_STATUS', `vendor:${id}:${expectedVersion + 1}`, id);
       await tx.auditLog.create({ data: { ...requestOrigin(), actorId: user.id, action: 'VENDOR_ORDER_TRANSITIONED', entityKind: 'VendorOrder', entityId: id, detailJson: { from: child.status, to: target, reason } } });
@@ -310,39 +312,65 @@ export async function refuseVendorOrder(tx: Prisma.TransactionClient, user: Prin
   const { stockReserved } = await tx.order.findUniqueOrThrow({ where: { id: orderId }, select: { stockReserved: true } });
   if (stockReserved) for (const item of child.items) if (item.productId && item.qty > item.removedQty) await tx.product.update({ where: { id: item.productId }, data: { stockQuantity: { increment: item.qty - item.removedQty }, version: { increment: 1 } } });
   await closeOpenSubstitutions(tx, user, vendorOrderId);
-  const left = await tx.vendorOrder.count({ where: { orderId, status: { notIn: ['CANCELLED', 'RETURNED'] } } });
-  if (!left) await closeLiveOrder(tx, orderId, 'CANCELLED');
-  else await tx.order.update({ where: { id: orderId }, data: { version: { increment: 1 } } });
+  const left = await tx.vendorOrder.findMany({ where: { orderId, status: { notIn: ['CANCELLED', 'RETURNED'] } }, select: { status: true } });
+  if (!left.length) {
+    // Told first: closing ends the assignment, and the Rider on the way would not hear about it. Written once per order.
+    await emitOrderNotice(tx, orderId, 'ORDER_CANCELLATION', `live-cancel:${orderId}`);
+    await closeLiveOrder(tx, orderId, 'CANCELLED');
+  } else {
+    // The order goes on without this shop: no stop there, and it moves on if this was the answer or pickup it waited for.
+    await dropStops(tx, orderId, stop => stop.kind === 'PICKUP' && (stop.vendorOrderId === vendorOrderId || stop.key === child.branchId));
+    const { status } = await tx.order.findUniqueOrThrow({ where: { id: orderId }, select: { status: true } });
+    const next: OrderStatus | null = status === 'PENDING_CONFIRMATION' && left.every(v => ['ACCEPTED', 'PREPARING', 'READY'].includes(v.status)) ? 'CONFIRMED'
+      : ['CONFIRMED', 'PICKING_UP'].includes(status) && left.every(v => v.status === 'PICKED_UP') ? 'OUT_FOR_DELIVERY' : null;
+    await tx.order.update({ where: { id: orderId }, data: { ...(next ? { status: next } : {}), version: { increment: 1 } } });
+  }
   await emitOrderNotice(tx, orderId, 'VENDOR_STATUS', `vendor:${vendorOrderId}:refused`, vendorOrderId);
-  await tx.auditLog.create({ data: { ...requestOrigin(), actorId: user.id, action: 'LIVE_VENDOR_ORDER_REFUSED', entityKind: 'VendorOrder', entityId: vendorOrderId, detailJson: { reason, restockedItems: child.items.length, orderClosed: !left } } });
+  await tx.auditLog.create({ data: { ...requestOrigin(), actorId: user.id, action: 'LIVE_VENDOR_ORDER_REFUSED', entityKind: 'VendorOrder', entityId: vendorOrderId, detailJson: { reason, restockedItems: child.items.length, orderClosed: !left.length } } });
+}
+
+/** Removes stops of one order from its Rider's route once they are done or refused, so the next stop is the right one. */
+export async function dropStops(tx: Prisma.TransactionClient, orderId: string, match: (stop: { kind?: string; vendorOrderId?: string; key?: string }) => boolean) {
+  const assignment = await tx.dispatchAssignment.findUnique({ where: { orderId }, include: { route: true } });
+  if (!assignment?.active) return;
+  const plan = assignment.route.plan as unknown as { stops?: { orderId?: string; kind?: string; vendorOrderId?: string; key?: string }[] } & Record<string, unknown>;
+  if (!Array.isArray(plan?.stops)) return;
+  const stops = plan.stops.filter(stop => !(stop.orderId === orderId && match(stop)));
+  if (stops.length !== plan.stops.length) await tx.dispatchRoute.update({ where: { id: assignment.routeId }, data: { plan: JSON.parse(JSON.stringify({ ...plan, stops })), version: { increment: 1 } } });
 }
 
 /**
  * Cancels a real cash order whose parent row the caller has locked and whose reader the caller has checked. Unpaid shop
  * parts are restocked now; paid ones wait for the shop's refund and return. One rule for both customer routes
  * (api/live/orders/:id/cancel and api/orders/:id/cancellation-requests).
+ *
+ * Asking again while the order waits is safe: it finishes only what can end on its recorded facts (an unpaid part, or an
+ * order with no part left) and otherwise changes nothing. Staff close the orders the old route left waiting this way.
  */
 export async function cancelLiveOrder(tx: Prisma.TransactionClient, user: Principal, order: Prisma.OrderGetPayload<{ include: { vendorOrders: true } }>, reason: string) {
-  const orderId = order.id;
+  const orderId = order.id, repeated = order.status === 'CANCELLATION_REQUESTED';
   // FIN-01: once the Rider carries goods, the customer cannot stop the order alone. The request becomes one open
   // support request on the order: no status change, no refund, no money row. Staff decide with this same endpoint.
-  if (user.role === 'CUSTOMER' && order.vendorOrders.some(v => v.status === 'PICKED_UP')) {
+  if (!repeated && user.role === 'CUSTOMER' && order.vendorOrders.some(v => v.status === 'PICKED_UP')) {
     const open = await tx.supportTicket.findFirst({ where: { orderId, openedById: user.id, topic: 'DELIVERY', status: { not: 'RESOLVED' } }, select: { id: true } });
     const now = new Date();
     const supportTicketId = open?.id ?? (await tx.supportTicket.create({ data: { regionId: order.regionId, openedById: user.id, orderId, topic: 'DELIVERY', createdAt: now, lastMessageAt: now, openerReadAt: now, messages: { create: { authorId: user.id, fromStaff: false, body: `Cancellation requested after pickup: ${reason}` } } }, select: { id: true } })).id;
     await tx.auditLog.create({ data: { ...requestOrigin(), actorId: user.id, action: 'LIVE_CANCELLATION_AFTER_PICKUP_REQUESTED', entityKind: 'Order', entityId: orderId, detailJson: { reason, supportTicketId } } });
     return { orderId, status: order.status, awaitingReturn: [] as string[], needsSupport: true, supportTicketId };
   }
-  await tx.order.update({ where: { id: orderId }, data: { status: 'CANCELLATION_REQUESTED', version: { increment: 1 } } });
+  if (!repeated) await tx.order.update({ where: { id: orderId }, data: { status: 'CANCELLATION_REQUESTED', version: { increment: 1 } } });
+  // Before any part closes, while the Rider is still on the order. Each person gets it once, however often this runs.
+  await emitOrderNotice(tx, orderId, 'ORDER_CANCELLATION', `live-cancel:${orderId}`);
+  let changed = !repeated;
   const waiting: string[] = [];
   for (const v of order.vendorOrders) {
     if (['CANCELLED', 'RETURNED', 'DELIVERED'].includes(v.status)) continue;
     const paid = await tx.cashLedgerEntry.count({ where: { vendorOrderId: v.id, kind: 'MERCHANT_GOODS_PAYMENT', reversedBy: null } });
-    if (!paid && v.status !== 'PICKED_UP') await refuseVendorOrder(tx, user, orderId, v.id, `Order cancelled: ${reason}`);
+    if (!paid && v.status !== 'PICKED_UP') { await refuseVendorOrder(tx, user, orderId, v.id, `Order cancelled: ${reason}`); changed = true; }
     else waiting.push(v.id);
   }
-  await emitOrderNotice(tx, orderId, 'ORDER_CANCELLATION', `live-cancel:${orderId}`);
-  await tx.auditLog.create({ data: { ...requestOrigin(), actorId: user.id, action: 'LIVE_ORDER_CANCELLATION', entityKind: 'Order', entityId: orderId, detailJson: { reason, awaitingReturn: waiting } } });
+  if (!waiting.length && (await tx.order.findUniqueOrThrow({ where: { id: orderId }, select: { status: true } })).status !== 'CANCELLED') { await closeLiveOrder(tx, orderId, 'CANCELLED'); changed = true; }
+  if (changed) await tx.auditLog.create({ data: { ...requestOrigin(), actorId: user.id, action: 'LIVE_ORDER_CANCELLATION', entityKind: 'Order', entityId: orderId, detailJson: { reason, awaitingReturn: waiting } } });
   const current = await tx.order.findUniqueOrThrow({ where: { id: orderId }, select: { status: true } });
   return { orderId, status: current.status, awaitingReturn: waiting };
 }
@@ -351,22 +379,28 @@ export async function cancelLiveOrder(tx: Prisma.TransactionClient, user: Princi
 export async function closeLiveOrder(tx: Prisma.TransactionClient, orderId: string, status: OrderStatus) {
   await tx.order.update({ where: { id: orderId }, data: { status, version: { increment: 1 } } });
   // A whole-order cancellation gives the promotion's use back, once (a partial refusal or return keeps it).
+  let hadRequest = false;
   if (status === 'CANCELLED') {
     await releasePromotion(tx, orderId, null, 'ORDER_CANCELLED');
     // Requests recorded before real orders left the sandbox queue end with their order.
-    await tx.cancellationRequest.updateMany({ where: { orderId, status: { in: ['REQUESTED', 'PROCESSING', 'DISPUTED'] } }, data: { status: 'RESOLVED', activeOrderId: null, resolvedAt: new Date() } });
+    const requests = await tx.cancellationRequest.updateMany({ where: { orderId, status: { in: ['REQUESTED', 'PROCESSING', 'DISPUTED'] } }, data: { status: 'RESOLVED', activeOrderId: null, resolvedAt: new Date() } });
+    hadRequest = requests.count > 0;
   }
   const assignment = await tx.dispatchAssignment.findUnique({ where: { orderId }, include: { route: true } });
   if (assignment?.active) {
     await tx.dispatchAssignment.update({ where: { orderId }, data: { active: false } });
     const plan = assignment.route.plan as unknown as { stops?: { orderId?: string }[] } & Record<string, unknown>;
     const stops = Array.isArray(plan?.stops) ? plan.stops.filter(stop => stop.orderId !== orderId) : plan?.stops;
-    await tx.dispatchRoute.update({ where: { id: assignment.routeId }, data: { plan: JSON.parse(JSON.stringify({ ...plan, stops })), version: { increment: 1 } } });
+    // Such a request also froze the Rider's route; it goes on once no other order on it is being cancelled.
+    const unfreeze = hadRequest && assignment.route.isFrozen && !await tx.dispatchAssignment.count({ where: { routeId: assignment.routeId, active: true, order: { OR: [{ status: 'CANCELLATION_REQUESTED' }, { cancellations: { some: { status: { in: ['REQUESTED', 'PROCESSING', 'DISPUTED'] } } } }] } } });
+    await tx.dispatchRoute.update({ where: { id: assignment.routeId }, data: { plan: JSON.parse(JSON.stringify({ ...plan, stops })), ...(unfreeze ? { isFrozen: false } : {}), version: { increment: 1 } } });
   }
   const job = await tx.dispatchJob.findUnique({ where: { orderId } });
   if (job && job.state !== 'COMPLETED') {
     await tx.dispatchOffer.updateMany({ where: { jobId: job.id, state: 'OFFERED' }, data: { state: 'REVOKED' } });
     await tx.dispatchJob.update({ where: { id: job.id }, data: { state: 'COMPLETED', version: { increment: 1 } } });
     await tx.dispatchEvent.create({ data: { jobId: job.id, action: status === 'DELIVERED' ? 'LIVE_ORDER_DELIVERED' : 'LIVE_ORDER_CLOSED', detail: { status } } });
+    // A Rider still looking at this offer hears that it closed.
+    if (status === 'CANCELLED') await emitDispatchNotices(tx, job.id);
   }
 }

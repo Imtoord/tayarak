@@ -29,8 +29,12 @@ function operational(order: WorkOrder) {
   if (!order.quote || !order.locationConsentAt || !order.deliveryBy || !order.chosenVehicleType || (!order.isSandbox && process.env.LOGISTICS_DISPATCH_ENABLED !== 'true') || (order.isSandbox && !sandbox()) || (order.quote.isMock && !sandbox())) throw new ServiceUnavailableException('Verified quoted order and enabled dispatch boundary required');
   if (!order.region.isActive || order.cancellations.length || !['PENDING_CONFIRMATION','CONFIRMED','PICKING_UP','OUT_FOR_DELIVERY'].includes(order.status)) throw new ConflictException('Order region unavailable, cancelled, closed or disputed');
 }
+/** The shops still in the order: one that refused its part has nothing to collect, carry or pay for. */
+const openShops = <T extends { status: string }>(shops: T[]) => shops.filter(v => v.status !== 'CANCELLED');
+/** The goods a Rider may have to pay for, without the shops that refused. */
+const payable = (order: WorkOrder) => ({ id: order.id, productsTotalPiasters: order.productsTotalPiasters - order.vendorOrders.filter(v => v.status === 'CANCELLED').reduce((sum, v) => sum + v.itemTotalPiasters, 0) });
 /** Where a Rider must go first: the order's shops, or a parcel's sender. */
-const pickupPoints = (order: WorkOrder) => order.parcel ? [{ lat: Number(order.parcel.pickupLat), lng: Number(order.parcel.pickupLng) }] : order.vendorOrders.map(({ branch }) => ({ lat: Number(branch.latitude), lng: Number(branch.longitude) }));
+const pickupPoints = (order: WorkOrder) => order.parcel ? [{ lat: Number(order.parcel.pickupLat), lng: Number(order.parcel.pickupLng) }] : openShops(order.vendorOrders).map(({ branch }) => ({ lat: Number(branch.latitude), lng: Number(branch.longitude) }));
 /** Cancelled goods still on the vehicle use unplanned space, so no new master. */
 const ridersReturningGoods = async (db: Tx, riderId: string) => (await db.$queryRaw<{ cases: number }[]>`SELECT cases FROM sandbox_rider_held_returns(${riderId})`)[0].cases > 0;
 const event = async (tx: Tx, jobId: string, action: string, actorId: string | null, detail: Prisma.InputJsonValue, createdAt?: Date) => {
@@ -109,7 +113,7 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
     if (custody || await sandboxRiderGoodsPaid(this.db,orderId) || await this.db.sandboxCustodyEvent.count({where:{orderId}}) || order.vendorOrders.some(v => ['PICKED_UP','RETURN_REQUESTED','RETURNED'].includes(v.status)) || order.parcel?.pickedUpAt) throw new ConflictException('Paid or collected goods require reviewed chain of custody');
     if (await ridersReturningGoods(this.db,riderId)) throw new ConflictException('Rider still holds goods awaiting return');
     if ((await commissionDue(this.db,riderId)).overdue) throw new ConflictException('Commission overdue');
-    const cash = await riderReservedCash(this.db,riderId,[...existing,order]);
+    const cash = await riderReservedCash(this.db,riderId,[...existing,order].map(payable));
     if (cash > Math.min(policy.maxCashPiasters,rider.cashLimitPiasters)) throw new ConflictException('Cash exposure limit');
     let initialWeight = 0, initialVolume = 0;
     const cargo = new Set<string>(); const orderVersions: Record<string,number> = {};
@@ -118,7 +122,7 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
       orderVersions[o.id] = o.version;
       if (o.kind === 'PARCEL') return parcelStops(o);
       let weight = 0, volume = 0; const pickups: Stop[] = [];
-      for (const child of o.vendorOrders) {
+      for (const child of openShops(o.vendorOrders)) {
         if (!['PENDING','ACCEPTED','PREPARING','READY','PICKED_UP'].includes(child.status)) throw new ConflictException('Unsafe child state');
         let w = 0, v = 0;
         if (!child.items.length) throw new ConflictException('Unknown cargo');
@@ -283,7 +287,7 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
         const o = await tx.order.findUniqueOrThrow({ where: { id }, include: orderInclude }); operational(o);
         if (o.version !== proposal.orderVersions[id]) throw new ConflictException('Order readiness changed');
         const quotedStops = (o.quote!.snapshot as unknown as { plan: { stops: Stop[] } }).plan.stops;
-        for (const child of o.vendorOrders.filter(c => c.status !== 'PICKED_UP')) {
+        for (const child of openShops(o.vendorOrders).filter(c => c.status !== 'PICKED_UP')) {
           const point = quotedStops.find(s => s.kind === 'PICKUP' && s.key === child.branchId);
           if (!child.branch.isActive || !child.branch.vendor.isActive || !point || point.lat !== Number(child.branch.latitude) || point.lng !== Number(child.branch.longitude)) throw new ConflictException('Pickup location or availability changed');
         }
@@ -291,7 +295,7 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
       }
       if (await ridersReturningGoods(tx,rider.id)) throw new ConflictException('Rider still holds goods awaiting return');
       if ((await commissionDue(tx,rider.id)).overdue) throw new ConflictException('Commission overdue');
-      const cash = await riderReservedCash(tx,rider.id,orders);
+      const cash = await riderReservedCash(tx,rider.id,orders.map(payable));
       if (cash > Math.min(policy.maxCashPiasters,rider.cashLimitPiasters ?? 0)) throw new ConflictException('Cash exposure changed');
       if (await tx.dispatchAssignment.count({ where: { orderId: offer.job.orderId, active: true } })) throw new ConflictException('Order already assigned');
       if (await sandboxRiderGoodsPaid(tx,offer.job.orderId) || await tx.sandboxCustodyEvent.count({where:{orderId:offer.job.orderId}}) || await tx.merchantPayment.count({ where: { vendorOrder: { orderId: offer.job.orderId }, OR: [{ paidAt: { not: null } }, { status: { not: 'UNPAID' } }] } })) throw new ConflictException('Custody review required');
@@ -332,7 +336,7 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
   async self(user: Principal) {
     const rider = await riderSelf(this.db,user);
     const route = await this.db.dispatchRoute.findUnique({ where: { riderId: rider.id }, include: { assignments: { where: { active: true }, select: { orderId: true, order: { select: { regionId: true, locationConsentAt: true } } } } } });
-    const offers = await this.db.dispatchOffer.findMany({ where: { riderId: rider.id, state: 'OFFERED', expiresAt: { gt: new Date() }, job: { state: { notIn: ['ASSIGNED','COMPLETED','FROZEN'] }, order: { cancellations: { none: { status: { in: ['REQUESTED','PROCESSING','DISPUTED'] } } } } } }, select: { id: true, expiresAt: true, scoreSeconds: true, job: { select: { orderId: true, order: { select: { kind: true, parcel: { select: { size: true } }, deliveryFeePiasters: true, commissionBpsSnapshot: true, routeMeters: true, vendorOrders: { select: { itemTotalPiasters: true, branch: { select: { label: true, vendor: { select: { name: true } } } }, sandboxFundingIntent: { select: { mode: true } } }, orderBy: { id: 'asc' } } } } } } } });
+    const offers = await this.db.dispatchOffer.findMany({ where: { riderId: rider.id, state: 'OFFERED', expiresAt: { gt: new Date() }, job: { state: { notIn: ['ASSIGNED','COMPLETED','FROZEN'] }, order: { cancellations: { none: { status: { in: ['REQUESTED','PROCESSING','DISPUTED'] } } } } } }, select: { id: true, expiresAt: true, scoreSeconds: true, job: { select: { orderId: true, order: { select: { kind: true, parcel: { select: { size: true } }, deliveryFeePiasters: true, commissionBpsSnapshot: true, routeMeters: true, vendorOrders: { where: { status: { not: 'CANCELLED' } }, select: { itemTotalPiasters: true, branch: { select: { label: true, vendor: { select: { name: true } } } }, sandboxFundingIntent: { select: { mode: true } } }, orderBy: { id: 'asc' } } } } } } } });
     // What a Rider needs to decide: the shops, the road, their own share and the cash they must pay. Nothing about the customer.
     const offered = offers.map(({ job: { order, orderId }, ...offer }) => {
       const fee = order.deliveryFeePiasters ?? 0, shops = order.vendorOrders;

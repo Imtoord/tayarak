@@ -57,3 +57,14 @@ test('a refused sign-in names the real problem and leaves the portal signed out'
   await assert.rejects(session.login('+10000000000', 'wrong synthetic password', ['ADMIN']), error => error.status === 401 && error.message === 'رقم الموبايل أو كلمة المرور غلط.');
   assert.equal(session.authenticated, false);
 });
+test('a refusal the shop can act on says what to do; any other 409 keeps the usual text and never shows the service\'s own', async () => {
+  let body;
+  const session = new WebSession(async path => path.endsWith('login') ? login() : path.endsWith('me') ? json({ id: 'm', displayName: 'Synthetic shop', role: 'MERCHANT' }) : body());
+  await session.login('+10000000000', 'synthetic test password', ['MERCHANT']);
+  const refused = async (message, text) => { body = () => json({ message, statusCode: 409 }, 409); await assert.rejects(session.request('vendor-orders/v/status'), error => error.status === 409 && error.message === text); };
+  await refused('Order is frozen or not ready for merchant preparation', 'الطلب ده بيتلغى أو اتلغى، فمفيش تجهيز عليه.');
+  await refused('Give the Rider the money back and confirm it first', 'رجّع للمندوب فلوسه وأكّد إنها رجعت الأول، وبعدها سجّل إن البضاعة رجعت.');
+  for (const other of ['Invalid or stale transition', 'toString', ['x'], undefined]) await refused(other, 'البيانات اتغيّرت. حدّثها وراجعها قبل المحاولة.');
+  body = () => new Response('<html>', { status: 409 });
+  await assert.rejects(session.request('vendor-orders/v/status'), error => error.status === 409 && error.message === 'البيانات اتغيّرت. حدّثها وراجعها قبل المحاولة.');
+});

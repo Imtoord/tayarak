@@ -625,4 +625,13 @@ const enA = <String, String>{
   'اضغط على أي رسالة علشان تبلّغ عنها.': 'Tap any message to report it.',
   'عندك طلبات لسه مفتوحة ووصلت للحد المسموح. استنى طلب منهم يخلص، أو الغيه من «طلباتي»، وبعدين أكّد تاني.': "You have reached the limit of open orders. Wait for one to finish, or cancel it in “My orders”, then confirm again.",
   'في منتج في السلة خلص أو كميته مش كفاية. ارجع للسلة وعدّلها.': "Something in your cart ran out or there is not enough of it. Go back to the cart and change it.",
+  'سعر منتج في السلة اتغيّر. ارجع للسلة وراجعه قبل ما تأكّد.': "The price of something in your cart changed. Go back to the cart and check it before you confirm.",
+  'الطلب أكبر من الحد المسموح للدفع عند الاستلام. قلّل الكمية وجرّب تاني.': "The order is above the limit for cash on delivery. Order less and try again.",
+  'الطلب ده خلص أو اتلغى بالفعل.':
+      "This order is already finished or cancelled.",
+  'الطلب اتسلّم، فمينفعش يتلغى. لو فيه مشكلة اطلب مرتجع من صفحة الطلب.': "The order was delivered, so it cannot be cancelled. If something is wrong, ask for a return from the order page.",
+  'الطلب ده بيتلغى أو فيه مشكلة بتتراجع، فمينفعش يكمّل.': "This order is being cancelled or a problem is being reviewed, so it cannot go on.",
+  'المحل لسه مجهّزش البضاعة دي. متدفعش قبل ما تبقى جاهزة.': "The shop has not finished these goods yet. Do not pay before they are ready.",
+  'العرض ده خلص وقته أو الطلب اتلغى.':
+      "This offer expired or the order was cancelled.",
 };

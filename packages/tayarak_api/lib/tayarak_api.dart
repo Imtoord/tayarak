@@ -61,6 +61,25 @@ String? _knownRefusal(http.Response response) {
       'Stock changed; reload the cart' => tr(
         'في منتج في السلة خلص أو كميته مش كفاية. ارجع للسلة وعدّلها.',
       ),
+      'Product price changed; update the cart to acknowledge it' => tr(
+        'سعر منتج في السلة اتغيّر. ارجع للسلة وراجعه قبل ما تأكّد.',
+      ),
+      'Order total is above the cash-on-delivery limit' => tr(
+        'الطلب أكبر من الحد المسموح للدفع عند الاستلام. قلّل الكمية وجرّب تاني.',
+      ),
+      'Order is already cancelled' ||
+      'This order is already finished' => tr('الطلب ده خلص أو اتلغى بالفعل.'),
+      'Delivered order: ask for a return instead' => tr(
+        'الطلب اتسلّم، فمينفعش يتلغى. لو فيه مشكلة اطلب مرتجع من صفحة الطلب.',
+      ),
+      'This order is being cancelled or disputed' => tr(
+        'الطلب ده بيتلغى أو فيه مشكلة بتتراجع، فمينفعش يكمّل.',
+      ),
+      'The shop has not marked these goods ready' => tr(
+        'المحل لسه مجهّزش البضاعة دي. متدفعش قبل ما تبقى جاهزة.',
+      ),
+      'Offer expired or closed' ||
+      'Offer no longer open' => tr('العرض ده خلص وقته أو الطلب اتلغى.'),
       _ => null,
     };
   } catch (_) {

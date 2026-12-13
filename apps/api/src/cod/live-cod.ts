@@ -6,10 +6,10 @@ import { AuthRequest, Principal } from '../identity/identity';
 import { Mutations } from '../management/mutations';
 import { riderSelf } from '../logistics/controls';
 import { branchScope, currentCustomer } from '../commerce/access';
-import { cancelLiveOrder, closeLiveOrder } from '../commerce/orders';
+import { cancelLiveOrder, closeLiveOrder, dropStops } from '../commerce/orders';
 import { settleAfterCommit } from '../referrals/engine';
 import { integer, object, text } from '../validation';
-import { assertLiveRegion, liveCodRules } from './live-config';
+import { assertLiveRegion, endedOrderStatuses, liveCodRules } from './live-config';
 import { regionsSwitchedOff, switchedOff } from '../management/region-services';
 import { canRequestCancellation, livePayable, proposalView, shownProposal } from '../commerce/substitution-rules';
 import { cairoLocal } from '../commerce/scheduled';
@@ -87,15 +87,6 @@ export class LiveCodService {
     const last = await tx.cashLedgerEntry.findFirst({ where: { kind, orderId, vendorOrderId }, orderBy: { revision: 'desc' }, select: { revision: true } });
     return (last?.revision ?? 0) + 1;
   }
-  /** Removes stops from the Rider's route once they are done, so the next stop is the right one. */
-  private async dropStops(tx: Tx, orderId: string, match: (stop: { kind?: string; vendorOrderId?: string; key?: string }) => boolean) {
-    const assignment = await tx.dispatchAssignment.findUnique({ where: { orderId }, include: { route: true } });
-    if (!assignment?.active) return;
-    const plan = assignment.route.plan as unknown as { stops?: { orderId?: string; kind?: string; vendorOrderId?: string; key?: string }[] } & Record<string, unknown>;
-    if (!Array.isArray(plan?.stops)) return;
-    const stops = plan.stops.filter(stop => !(stop.orderId === orderId && match(stop)));
-    if (stops.length !== plan.stops.length) await tx.dispatchRoute.update({ where: { id: assignment.routeId }, data: { plan: JSON.parse(JSON.stringify({ ...plan, stops })), version: { increment: 1 } } });
-  }
 
   // ---- Rider -------------------------------------------------------------------------------------------------------
 
@@ -116,6 +107,8 @@ export class LiveCodService {
     const operation = `live:vendor-order:${vendorOrderId}:payment`;
     return this.mutations.run(user, key, operation, body, async tx => {
       const { rider, order, vendor } = await this.riderVendorOrder(tx, user, vendorOrderId);
+      // Checked here too: an order left waiting by the old cancellation could still show a READY part.
+      if (['CANCELLATION_REQUESTED', 'CANCELLED', 'DISPUTED'].includes(order.status)) throw new ConflictException('This order is being cancelled or disputed');
       if (vendor.status !== 'READY') throw new ConflictException('The shop has not marked these goods ready');
       if (amount !== vendor.itemTotalPiasters) throw new ConflictException('Pay the shop exactly the goods total of this order');
       if (await this.latest(tx, 'MERCHANT_GOODS_PAYMENT', vendorOrderId)) throw new ConflictException('This payment is already recorded');
@@ -209,7 +202,7 @@ export class LiveCodService {
       const paid = await this.latest(tx, 'MERCHANT_GOODS_PAYMENT', vendorOrderId);
       if (!paid || paid.acknowledgement?.answer !== 'CONFIRMED') throw new ConflictException('Confirm the Rider\'s payment first');
       await tx.vendorOrder.update({ where: { id: vendorOrderId }, data: { status: 'PICKED_UP', version: { increment: 1 } } });
-      await this.dropStops(tx, vendor.orderId, stop => stop.kind === 'PICKUP' && (stop.vendorOrderId === vendorOrderId || stop.key === vendor.branchId));
+      await dropStops(tx, vendor.orderId, stop => stop.kind === 'PICKUP' && (stop.vendorOrderId === vendorOrderId || stop.key === vendor.branchId));
       const waiting = await tx.vendorOrder.count({ where: { orderId: vendor.orderId, status: { notIn: ['PICKED_UP', 'CANCELLED', 'RETURNED'] } } });
       await tx.order.update({ where: { id: vendor.orderId }, data: { ...(waiting ? { status: 'PICKING_UP' } : { status: 'OUT_FOR_DELIVERY' }), version: { increment: 1 } } });
       await emitOrderNotice(tx, vendor.orderId, 'LIVE_PICKED_UP', `live-picked-up:${vendorOrderId}`, vendorOrderId);
@@ -233,7 +226,7 @@ export class LiveCodService {
       // A scheduled order whose goods were never taken (SCHEDULED_HOLD_STOCK=false) has nothing to put back.
       if (vendor.order.stockReserved) for (const item of vendor.items) if (item.productId && item.qty > item.removedQty) await tx.product.update({ where: { id: item.productId }, data: { stockQuantity: { increment: item.qty - item.removedQty }, version: { increment: 1 } } });
       await tx.vendorOrder.update({ where: { id: vendorOrderId }, data: { status: 'RETURNED', version: { increment: 1 } } });
-      await this.dropStops(tx, vendor.orderId, stop => stop.vendorOrderId === vendorOrderId || stop.key === vendor.branchId);
+      await dropStops(tx, vendor.orderId, stop => stop.vendorOrderId === vendorOrderId || stop.key === vendor.branchId);
       const left = await tx.vendorOrder.count({ where: { orderId: vendor.orderId, status: { notIn: ['CANCELLED', 'RETURNED', 'DELIVERED'] } } });
       if (!left) await closeLiveOrder(tx, vendor.orderId, 'CANCELLED');
       await emitOrderNotice(tx, vendor.orderId, 'RETURN_UPDATED', `live-returned:${vendorOrderId}`, vendorOrderId);
@@ -306,7 +299,8 @@ export class LiveCodService {
       if (user.role === 'CUSTOMER') { await currentCustomer(tx, user); if (order.customerId !== user.id) throw new NotFoundException(); }
       else await staffRegion(tx, user, order.regionId);
       assertLiveRegion(order.regionId);
-      if (['DELIVERED', 'CANCELLED'].includes(order.status)) throw new ConflictException('This order is already finished');
+      // A disputed order was delivered and paid for: support and returns are the path, never a cancellation.
+      if (endedOrderStatuses.some(status => status === order.status)) throw new ConflictException('This order is already finished');
       return cancelLiveOrder(tx, user, order, reason);
     });
   }

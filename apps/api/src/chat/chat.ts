@@ -428,7 +428,8 @@ export class ChatService {
     }
     if (actor.role === 'CUSTOMER' && order.customerId === actor.id && row.channel === 'order') return { resourceType: 'ORDER', isSandbox };
     if (actor.role === 'MERCHANT' && await tx.vendorOrder.findFirst({ where: { id: row.channel, orderId: row.orderId, branch: { vendor: { category: { not: 'PHARMACY' } }, members: { some: { userId: actor.id } } } } })) return { resourceType: 'VENDOR_ORDER', isSandbox };
-    if (actor.role === 'RIDER' && row.channel === 'route' && await tx.dispatchAssignment.findFirst({ where: { orderId: row.orderId, active: true, route: { rider: { userId: actor.id } } } })) return { resourceType: 'RIDER_ROUTE', isSandbox };
+    // A cancellation ends the assignment at once, so its notice is the one a Rider still reads afterwards.
+    if (actor.role === 'RIDER' && row.channel === 'route' && await tx.dispatchAssignment.findFirst({ where: { orderId: row.orderId, ...(row.kind === 'ORDER_CANCELLATION' ? {} : { active: true }), route: { rider: { userId: actor.id } } } })) return { resourceType: 'RIDER_ROUTE', isSandbox };
     if (actor.role === 'RIDER' && row.kind === 'RETURN_UPDATED' && row.channel === 'return' && await tx.sandboxReturnCase.findFirst({ where: { orderId: row.orderId, riderUserId: actor.id } })) return { resourceType: 'RIDER_RETURN', isSandbox };
     throw new NotFoundException();
   }

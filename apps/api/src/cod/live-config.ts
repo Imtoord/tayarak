@@ -1,4 +1,5 @@
 import { ServiceUnavailableException } from '@nestjs/common';
+import { OrderStatus } from '@prisma/client';
 
 /**
  * Real cash-on-delivery orders (roadmap F3). Everything here is off unless the owner turns it on, region by region.
@@ -13,6 +14,12 @@ import { ServiceUnavailableException } from '@nestjs/common';
  *   - LIVE_COD_WEEK_START: the first day of a commission week, 0 (Sunday) to 6 (Saturday), Africa/Cairo time.
  */
 type Env = Record<string, string | undefined>;
+
+/**
+ * Real orders that no longer use one of the customer's open places (LIVE_COD_MAX_OPEN_ORDERS). A disputed order was
+ * delivered and paid for; support follows its request, and nothing about it is still on the way.
+ */
+export const endedOrderStatuses = ['DELIVERED', 'CANCELLED', 'DISPUTED'] satisfies OrderStatus[];
 const regionId = /^[a-z0-9]{20,40}$/;
 
 export function liveCodRegions(env: Env = process.env): string[] {

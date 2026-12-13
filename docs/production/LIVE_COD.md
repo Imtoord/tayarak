@@ -44,7 +44,14 @@ The region also needs:
 | Waiting for shops, preparing, Rider assigned, no goods picked up | "إلغاء الطلب" (`…/cancel`) | Cancelled as below |
 | The Rider picked up goods from any shop, until delivery | "اطلب إلغاء من الدعم" (the same `…/cancel`) | One open support request on the order (topic `DELIVERY`, audit `LIVE_CANCELLATION_AFTER_PICKUP_REQUESTED`). The order goes on: no status change, no refund, no money row. Asking again returns the same request. Staff cancel with the same endpoint if they decide to |
 | Delivered | "في مشكلة" (`…/receipt`, `DISPUTED`) | The order becomes `DISPUTED` and a support request opens. No refund is recorded |
+| Being cancelled (`CANCELLATION_REQUESTED`: a shop the Rider had paid still has to refund and take its goods back) | none | Nothing to pay. Asking again returns the same answer and writes nothing |
 | Cancelled | none | Finished |
+
+**«طلباتي» uses the older route** `POST /api/orders/:id/cancellation-requests`. On a real order it is the same cancellation as `…/cancel` (one function, `cancelLiveOrder`), so a real order never enters the sandbox review queue, which staff cannot use for it.
+
+**Open places** (`LIVE_COD_MAX_OPEN_ORDERS`): an order uses one until it is delivered, cancelled or disputed. A disputed order was delivered and paid for; its support request stays open, but it does not block new orders. An order waiting for a shop's refund still counts.
+
+**A shop that refuses its part** leaves the order: its goods are restocked, its stop leaves the Rider's route, and it no longer counts in the Rider's offer, load or cash. The order becomes `CONFIRMED` once every remaining shop accepted, or `OUT_FOR_DELIVERY` if everything left was already picked up. The last refusal cancels the order.
 
 **What the order list tells the app** (`GET /api/live/customer/orders`, 1.0.0 QA):
 - `toPayPiasters`: the open shop parts' goods plus the delivery fee; **0 for a cancelled order** or one with no shop part left (B6; before, a cancelled order showed «هتدفع عند الاستلام» with the fee).
@@ -57,7 +64,9 @@ The region also needs:
   1. The Rider records the shop's refund (`…/refund` → `MERCHANT_GOODS_REFUND`).
   2. The shop confirms it.
   3. The shop marks the goods returned (`…/returned`). The goods are then restocked.
-- **The whole order:** closes when no part is left.
+- **The whole order:** closes when no part is left. The Rider's assignment ends, open offers are revoked, and the Rider still receives the cancellation notice.
+- **Staff** cancel from the portal: `/support`, search the order, «إلغاء الطلب» with a reason (also after a pickup). On an order already being cancelled, «كمّل الإلغاء» finishes only what its recorded facts allow: an unpaid part is restocked, a paid one keeps waiting. This is also how an order left by the old route is closed; no payment, refund or return is written.
+- **Never after delivery:** a delivered or disputed order answers 409 to everybody.
 - **No refund goes to the customer.** Under cash on delivery they paid nothing before delivery.
 - **After delivery:** returns, with the shop refunding the goods principal and the fee kept unless the Rider was at fault (owner decision D4): see "Returns after delivery" below and LEDGER.md, "Refunds, Rider fault and refused purchases".
 

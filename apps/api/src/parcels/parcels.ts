@@ -10,7 +10,7 @@ import { readPicture } from '../media/upload';
 import { assertInsideRegion } from '../commerce/service-area';
 import { closeLiveOrder } from '../commerce/orders';
 import { emitOrderNotice } from '../commerce/order-notices';
-import { assertLiveRegion } from '../cod/live-config';
+import { assertLiveRegion, endedOrderStatuses } from '../cod/live-config';
 import { assertSwitchedOn, regionsSwitchedOff, switchedOff, withRegionChat } from '../management/region-services';
 import { liveChatEnabled } from '../chat/chat';
 import { riderSelf, vehicle } from '../logistics/controls';
@@ -224,7 +224,7 @@ export class ParcelService {
     if (!quote) throw new NotFoundException();
     const rules = assertParcelRegion(quote.regionId);
     await assertOrderingOpen(this.db, user.id);
-    const open = await this.db.order.count({ where: { customerId: user.id, isSandbox: false, status: { notIn: ['DELIVERED', 'CANCELLED'] } } });
+    const open = await this.db.order.count({ where: { customerId: user.id, isSandbox: false, status: { notIn: endedOrderStatuses } } });
     if (open >= rules.maxOpenOrders) throw new ConflictException('Finish your open orders first');
     const result = await this.mutations.run(user, key, 'parcel:create', body, async tx => {
       await currentCustomer(tx, user);
@@ -290,8 +290,9 @@ export class ParcelService {
         await tx.auditLog.create({ data: { ...requestOrigin(), actorId: user.id, action: 'PARCEL_CANCELLATION_AFTER_PICKUP_REQUESTED', entityKind: 'Order', entityId: id, detailJson: { reason, supportTicketId: ticket.id } } });
         return { orderId: id, stage, needsSupport: true, supportTicketId: ticket.id };
       }
-      await closeLiveOrder(tx, id, 'CANCELLED');
+      // Told first: closing ends the assignment, and the Rider on the way would not hear about it.
       await emitOrderNotice(tx, id, 'ORDER_CANCELLATION', `parcel-cancel:${id}`);
+      await closeLiveOrder(tx, id, 'CANCELLED');
       await tx.auditLog.create({ data: { ...requestOrigin(), actorId: user.id, action: 'PARCEL_CANCELLED', entityKind: 'Order', entityId: id, detailJson: { reason, stageBefore: stage } } });
       return { orderId: id, stage: 'CANCELLED' as ParcelStage, needsSupport: false, supportTicketId: null };
     });

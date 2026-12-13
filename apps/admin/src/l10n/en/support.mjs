@@ -438,4 +438,10 @@ export default {
   'ليه هتفك الإيقاف؟ (هيتسجل في سجل التعديلات)': 'Why lift the pause? (recorded in the audit log)',
   'العميل يقدر يطلب تاني.': 'The customer can order again.',
   'فك الإيقاف': 'Lift the pause',
+  'الطلب بيتلغى. مستنيين المحل يرجّع فلوس المندوب ويأكد إن البضاعة رجعت.': 'The order is being cancelled. Waiting for the shop to pay the Rider back and confirm the goods are back.',
+  'الطلب اتسلم، والعميل قال إن فيه مشكلة.': 'The order was delivered and the customer reported a problem.',
+  'الإلغاء اتسجّل. لسه مستنيين {count} محل يرجّع فلوس المندوب ويأكد رجوع البضاعة.': 'The cancellation is recorded. Still waiting for {count} shop(s) to pay the Rider back and confirm the goods are back.',
+  'الإلغاء بيرجّع للمخزون اللي المندوب ما دفعش تمنه. اللي اتدفع بيفضل مستني رجوع الفلوس والبضاعة، ومفيش فلوس بتتسجل من هنا.': 'Cancelling restocks what the Rider has not paid for. What was paid for waits for the money and the goods to come back; no money is recorded here.',
+  'كمّل الإلغاء': 'Finish cancelling',
+  'سبب الإلغاء': 'Reason for cancelling',
 };

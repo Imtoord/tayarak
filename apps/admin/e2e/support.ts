@@ -6,6 +6,7 @@ import { fixtureFile } from './global-setup';
 export type Fixture = {
   baseUrl: string; run: string; password: string; region: { id: string; name: string }; vendor: string; branch: string; product: string;
   superAdmin: { phone: string; name: string }; merchant: { phone: string; name: string }; orders: Record<'desktop' | 'mobile', { id: string; code: string }>;
+  live: { regionId: string; merchant: { phone: string; name: string }; open: Record<'desktop' | 'mobile', { id: string; code: string }>; stuck: Record<'desktop' | 'mobile', { id: string; code: string }> };
 };
 export const fixture = (): Fixture => JSON.parse(readFileSync(fixtureFile, 'utf8')) as Fixture;
 

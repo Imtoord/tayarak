@@ -36,7 +36,11 @@ export async function closeOpenSubstitutions(tx: Tx, user: Principal, vendorOrde
   }
 }
 
-/** Blocks READY while a proposal waits for the customer. */
+/** Whether a shop part's order is being cancelled: a sandbox order has a request row, a real one only its status. */
+export function cancelling(order: { status: string }, openRequests: number) {
+  return openRequests > 0 || order.status === 'CANCELLATION_REQUESTED';
+}
+
 /**
  * B9 (1.0.0 QA): whether the customer may still ask to cancel the whole order. Never after delivery (returns are the
  * path then), never once cancelled or while a cancellation is open. The apps read it as `canRequestCancellation`.
@@ -47,13 +51,14 @@ export function canRequestCancellation(status: string, openCancellation = false)
 
 /**
  * B6: what the customer still pays the Rider for a real order: open shop parts plus the delivery fee. A cancelled
- * order, or one with no shop part left to bring, owes nothing (the fee is only due with a delivery).
+ * order, one being cancelled, or one with no shop part left to bring, owes nothing (the fee is only due with a delivery).
  */
 export function livePayable(status: string, open: { itemTotalPiasters: number }[], deliveryFeePiasters: number | null) {
-  if (status === 'CANCELLED' || !open.length) return 0;
+  if (status === 'CANCELLED' || status === 'CANCELLATION_REQUESTED' || !open.length) return 0;
   return open.reduce((sum, v) => sum + v.itemTotalPiasters, 0) + (deliveryFeePiasters ?? 0);
 }
 
+/** Blocks READY while a proposal waits for the customer. */
 export async function assertNoPendingSubstitution(tx: Tx, vendorOrderId: string) {
   await expireDueSubstitutions(tx, vendorOrderId);
   if (await tx.substitutionProposal.count({ where: { vendorOrderId, status: 'PENDING' } })) throw new ConflictException('A product change is waiting for the customer; it must be answered first');

@@ -25,3 +25,8 @@ test('answers where the order is in one line', () => {
   assert.match(orderAnswer(facts({ riderName: 'كريم', shops: [shop('PREPARING')] })), /كريم قبل الطلب\. لسه بيجهّز: مخبز/); assert.match(orderAnswer(facts({ status: 'OUT_FOR_DELIVERY', riderName: 'كريم' })), /في الطريق للعميل مع كريم/);
   assert.match(orderAnswer(facts({ status: 'CANCELLATION_REQUESTED', cancellation: { status: 'REQUESTED', createdAt: at } })), /مفيش قرار/); assert.equal(plain('\u2066 50 \u2069'), '50');
 });
+test('a real order being cancelled waits for the shop, not for a review; a disputed one was delivered', () => {
+  assert.match(orderAnswer(facts({ status: 'CANCELLATION_REQUESTED', canCancelLive: true, riderName: 'كريم' })), /مستنيين المحل يرجّع فلوس المندوب/);
+  assert.match(orderAnswer(facts({ status: 'DISPUTED', canCancelLive: false, riderName: 'كريم' })), /اتسلم، والعميل قال/);
+  assert.equal(parseOrderFacts(facts({ canCancelLive: true })).canCancelLive, true); assert.throws(() => parseOrderFacts(facts({ canCancelLive: 'yes' })), ApiError);
+});
