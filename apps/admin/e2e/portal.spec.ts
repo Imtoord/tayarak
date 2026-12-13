@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { chooseRegion, expectAccessible, fixture, openScreen, signIn, signOut, watchConsole } from './support';
+import { chooseRegion, expectAccessible, fixture, openMenu, openScreen, signIn, signOut, watchConsole } from './support';
 
 // Each journey signs in once and walks its screens through the sidebar (see support.ts for why).
 // The journeys are independent; playwright.config.ts runs them one at a time.
@@ -62,6 +62,7 @@ test('super admin: overview, English and back, regions, orders, support chats, f
     await expect(page.locator('html')).toHaveAttribute('dir', 'ltr');
     await expect(page.locator('.topbar h1')).toHaveText('Overview');
     await expect(page.getByRole('heading', { level: 2, name: 'The region now' })).toBeVisible();
+    await openMenu(page);
     const nav = page.getByRole('navigation', { name: 'Portal sections' });
     await nav.getByRole('link', { name: 'Regions', exact: true }).click();
     await expect(page.locator('.topbar h1')).toHaveText('Regions');
@@ -136,9 +137,19 @@ test('merchant: branch orders, dark theme, add and edit a product, sign-out', as
     await expect(page.locator('.topbar h1')).toHaveText('بوابة المحلات');
     await expect(page.getByRole('heading', { level: 2, name: 'طلبات فروعك' })).toBeVisible();
     // A shop account sees only shop screens.
+    await openMenu(page);
     const nav = page.getByRole('navigation', { name: 'أقسام البوابة' });
     await expect(nav.getByRole('link', { name: 'المنتجات', exact: true })).toBeVisible();
     for (const staffOnly of ['المناطق', 'الطلبات', 'عمولات الطلبات الحقيقية', 'المحادثات']) await expect(nav.getByRole('link', { name: staffOnly, exact: true })).toHaveCount(0);
+    if (mobile) {
+      await expectAccessible(page, testInfo, 'merchant-menu');
+      await page.locator('.menu-toggle').click();
+      await expect(nav).toBeHidden();
+      await expect(page.getByRole('navigation', { name: 'وصول سريع' }).getByRole('link')).toHaveCount(4);
+    }
+    // The board: the new order waits in the first column, and the figures count it.
+    await expect(page.getByRole('region', { name: 'طلبات جديدة' })).toContainText(order.code);
+    await expect(page.locator('.figures')).toContainText('مستني المندوب');
     const card = page.locator('article.stops-card').filter({ has: page.getByRole('heading', { level: 3, name: `طلب ${order.code}` }) });
     await expect(card).toContainText(world.product);
     await expect(card).toContainText('طلب جديد');
