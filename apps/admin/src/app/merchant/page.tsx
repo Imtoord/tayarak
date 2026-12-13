@@ -47,7 +47,21 @@ function MerchantOrders({ session, expired }: { session: WebSession; expired: ()
   useEffect(() => { void run(refresh); const timer = setInterval(() => { if (document.visibilityState === 'visible' && !document.querySelector('.merchant-orders details[open]:focus-within, .merchant-chat:focus-within')) void run(refresh); }, 30000); return () => clearInterval(timer); }, [run, refresh]);
   // Scheduled orders (F10.7) arrive at once; the shop prepares them for their slot.
   const shown = orders.filter(order => filter === 'SCHEDULED' ? !!order.scheduledFor : filter === 'ALL' || (filter === 'ACTIVE') === Object.hasOwn(next, order.status));
+  // The figures on the sheet: what the board in front of the shop is holding, by stage.
+  const figures = { PENDING: 0, PREPARING: 0, READY: 0, DELIVERED: 0 };
+  for (const order of orders) {
+    if (order.status === 'PENDING') figures.PENDING++;
+    else if (order.status === 'ACCEPTED' || order.status === 'PREPARING') figures.PREPARING++;
+    else if (order.status === 'READY') figures.READY++;
+    else if (order.status === 'DELIVERED') figures.DELIVERED++;
+  }
   return <><PageHead title={t('طلبات فروعك')} actions={<button disabled={busy} onClick={() => void run(refresh)}><Icon name="refresh" />{t('تحديث')}</button>}>{t('كل فرع بيشوف طلباته بس. لو العميل لغى الطلب بالكامل، التجهيز بيقف لوحده.')}</PageHead>
+    <div className="metrics">
+      <article data-tone="danger"><span className="stat-icon"><Icon name="orders" /></span><span>{t(labels.PENDING)}</span><strong>{figures.PENDING}</strong></article>
+      <article data-tone="warning"><span className="stat-icon"><Icon name="box" /></span><span>{t(labels.PREPARING)}</span><strong>{figures.PREPARING}</strong></article>
+      <article data-tone="info"><span className="stat-icon"><Icon name="dispatch" /></span><span>{t(labels.READY)}</span><strong>{figures.READY}</strong></article>
+      <article data-tone="success"><span className="stat-icon"><Icon name="rider" /></span><span>{t(labels.DELIVERED)}</span><strong>{figures.DELIVERED}</strong></article>
+    </div>
     <Opening session={session} expired={expired} />
     <Hours session={session} expired={expired} />
     <div className="filter-row"><Segments<Filter> label={t('عرض الطلبات')} value={filter} disabled={busy} onChange={value => { setOrders([]); setCursor(null); setFilter(value); }} options={[{ value: 'ACTIVE', label: filter === 'ACTIVE' ? t('محتاجة تجهيز ({count})', { count: orders.length }) : t('محتاجة تجهيز') }, { value: 'SCHEDULED', label: t('مجدولة') }, { value: 'REST', label: t('جاهزة أو خلصت') }, { value: 'ALL', label: t('كل المعروض') }]} /></div>
