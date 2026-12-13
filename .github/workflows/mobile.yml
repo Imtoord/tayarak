@@ -44,8 +44,10 @@ jobs:
           flutter-version: '3.50.0'
           channel: stable
           cache: true
-      - name: Use the runner's JDK 17
-        run: echo "JAVA_HOME=$JAVA_HOME_17_X64" >> "$GITHUB_ENV"
+      # JDK 21, not 17: Android lint (inside the firebase_core plugin) calls List.removeLast(),
+      # a Java 21 API, so on JDK 17 the release lint task dies before the bundle is built.
+      - name: Use the runner's JDK 21
+        run: echo "JAVA_HOME=$JAVA_HOME_21_X64" >> "$GITHUB_ENV"
       - run: flutter pub get --enforce-lockfile
       - name: Build the release bundle (a placeholder HTTPS address; the build refuses a local one)
         run: flutter build appbundle --release --dart-define=API_BASE_URL=https://api.example.invalid/api/
