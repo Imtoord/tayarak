@@ -56,8 +56,11 @@ const commons = async (term) => {
 };
 
 // The region the demo customer's own basket is in, so these shops appear in the app they open.
+// The region the app itself shows the demo customer: the lab names it "مختبر مالي مصطنع".
 const cart = await db.cart.findFirst({ where: { customer: { phone: lab.credentials.customer.phone } }, select: { regionId: true } });
-const regionId = cart?.regionId ?? (await db.vendorBranch.findFirstOrThrow({ select: { regionId: true } })).regionId;
+const labShop = await db.vendorBranch.findFirst({ where: { vendor: { name: 'محل مصطنع 1' } }, select: { regionId: true } });
+const regionId = process.env.REGION_ID || labShop?.regionId || cart?.regionId || (await db.vendorBranch.findFirstOrThrow({ select: { regionId: true } })).regionId;
+console.log('region', regionId, labShop ? '(where the lab\'s own shops are)' : '(fallback)');
 const merchant = await db.user.findFirstOrThrow({ where: { role: 'MERCHANT' }, select: { id: true } });
 const sources = [];
 for (const shop of SHOPS) {
@@ -65,7 +68,7 @@ for (const shop of SHOPS) {
   const vendor = await db.vendor.create({ data: { name: shop.name, category: shop.category } });
   const branch = await db.vendorBranch.create({ data: { vendorId: vendor.id, regionId, label: 'الفرع الرئيسي', addressText: 'شارع الجمهورية، ديروط', latitude: 27.5563, longitude: 30.8076, readyInSeconds: 900 } });
   for (const [name, price, section] of shop.products) {
-    const product = await db.product.create({ data: { branchId: branch.id, name, pricePiasters: price, section, isApproved: true, stockQuantity: 25 } });
+    const product = await db.product.create({ data: { branchId: branch.id, name, pricePiasters: price, section, isApproved: true, isAvailable: true, stockQuantity: 25 } });
     let photo = null;
     try { photo = await commons(shop.photo); } catch { photo = null; }
     if (photo) {
