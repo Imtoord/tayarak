@@ -65,7 +65,7 @@ No migration and no new setting. The previous version works on the same database
 5. Check: both `CANCELLED`, their requests `RESOLVED`, stock up by the ordered units, no `CashLedgerEntry`, and the same customer can order.
 6. Install the 1.0.3 test builds over 1.0.2. Order does not matter: 1.0.2 works with the new server.
 
-**Roll back** if `/api/ready` fails, cancellations answer 5xx, or a ledger sum is wrong: point `/opt/tayarak/current` back to the previous release (`0c2d6f0`) and `up -d` ([rollback.md](../production/runbooks/rollback.md)). No database step. Orders closed meanwhile stay closed. The old lock-out returns until the fix is deployed again.
+**Roll back** if `/api/ready` fails, cancellations answer 5xx, or a ledger sum is wrong: point `/opt/tayarak/current` back to the previous release (`c1630f5`, live since 2026-12-13) and `up -d` ([rollback.md](../production/runbooks/rollback.md)). No database step. Orders closed meanwhile stay closed. The old lock-out returns until the fix is deployed again.
 
 ## Left open
 

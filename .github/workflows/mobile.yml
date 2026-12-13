@@ -50,6 +50,7 @@ jobs:
       # and Android artifact on each run. Fewer requests is the real fix for a
       # registry that answers 429 when several runners ask at once.
       - uses: gradle/actions/setup-gradle@v4
+      # Android lint calls List.removeLast(), which JDK 17 does not have.
       - name: Use the runner's JDK 21
         run: echo "JAVA_HOME=$JAVA_HOME_21_X64" >> "$GITHUB_ENV"
       - run: flutter pub get --enforce-lockfile
