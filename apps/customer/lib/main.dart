@@ -206,6 +206,7 @@ class _CustomerHomeState extends State<CustomerHome> {
   @override
   void initState() {
     super.initState();
+    appBarExtra = cartAction;
     // On Android the customer stays signed in between launches (roadmap F5d).
     if (widget.client == null) {
       // Off unless the build carries the Firebase settings (docs/production/PUSH.md).
@@ -234,6 +235,7 @@ class _CustomerHomeState extends State<CustomerHome> {
 
   @override
   void dispose() {
+    if (appBarExtra == cartAction) appBarExtra = null;
     if (widget.client == null) api.close();
     super.dispose();
   }
@@ -491,8 +493,6 @@ class _CustomerHomeState extends State<CustomerHome> {
               ),
             ),
     ),
-    // One tap away as soon as it holds something. On the home it sits in the header, where it covers nothing.
-    floatingActionButton: api.authenticated && tab != 2 ? homeCart() : null,
     bottomNavigationBar: _HomeBar(
       selected: tab,
       onSelected: (index) {
@@ -505,41 +505,28 @@ class _CustomerHomeState extends State<CustomerHome> {
     ),
   );
 
-  Future<void> openCart() async {
+  Future<void> openCart(BuildContext page) async {
     await Navigator.push(
-      context,
-      MaterialPageRoute<void>(builder: (_) => CustomerCart(api: api)),
+      page,
+      MaterialPageRoute<void>(
+        builder: (_) => CustomerCart(api: api, onRegionSelected: setRegion),
+      ),
     );
     if (mounted) await CartStore.of(api).load();
   }
 
-  Widget homeCart() {
-    final store = CartStore.of(api);
-    return ListenableBuilder(
-      listenable: store,
-      builder: (context, _) {
-        final count = store.count;
-        return AnimatedScale(
-          scale: count > 0 ? 1 : 0,
-          duration: count > 0
-              ? const Duration(milliseconds: 260)
-              : Duration.zero,
-          curve: Curves.easeOutBack,
-          child: FloatingActionButton.extended(
-            heroTag: 'home-cart',
-            backgroundColor: tayarakRed,
-            foregroundColor: Colors.white,
-            onPressed: count == 0 ? null : openCart,
-            icon: const Icon(Icons.shopping_bag),
-            label: Text(
-              tr('السلة • {count}', {'count': count}),
-              style: const TextStyle(fontWeight: FontWeight.w900),
-            ),
-          ),
-        );
-      },
-    );
-  }
+  /// The cart at the end of every page's bar, empty or not.
+  Widget cartAction(BuildContext page) => api.authenticated
+      ? CartIconButton(api: api, onOpen: () => openCart(page))
+      : const SizedBox.shrink();
+
+  /// The bar of a tab that is not a page of its own.
+  Widget tabBar(BuildContext context, String title) => AppBar(
+    primary: false,
+    automaticallyImplyLeading: false,
+    title: Text(title),
+    actions: barActions(context),
+  );
 
   Widget home(BuildContext context) {
     final visible = categories
@@ -570,7 +557,11 @@ class _CustomerHomeState extends State<CustomerHome> {
                           login: true,
                         ),
                   cart: api.authenticated
-                      ? CartIconButton(api: api, light: true, onOpen: openCart)
+                      ? CartIconButton(
+                          api: api,
+                          light: true,
+                          onOpen: () => openCart(context),
+                        )
                       : null,
                   region: regionPill(),
                   search: searchField(),
@@ -902,7 +893,7 @@ class _CustomerHomeState extends State<CustomerHome> {
   Widget destination(BuildContext context) {
     final bottom = MediaQuery.paddingOf(context).bottom;
     if (tab == 4) {
-      return CustomerAccount(
+      final account = CustomerAccount(
         api: api,
         onRegionSelected: setRegion,
         onSignedOut: () {
@@ -912,18 +903,19 @@ class _CustomerHomeState extends State<CustomerHome> {
           setRegion(null);
         },
       );
+      return Column(
+        children: [
+          tabBar(context, tr('حسابي')),
+          Expanded(child: account),
+        ],
+      );
     }
     if (tab == 3 && api.authenticated) {
       return CustomerOrders(api: api, onSignIn: () => setState(() => tab = 4));
     }
-    return ListView(
-      padding: EdgeInsets.fromLTRB(16, 22, 16, 16 + bottom),
+    final page = ListView(
+      padding: EdgeInsets.fromLTRB(16, 8, 16, 16 + bottom),
       children: [
-        Text(
-          [tr('كل الأقسام'), tr('إزاي نساعدك؟'), '', tr('متابعة الطلبات')][tab],
-          style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w900),
-        ),
-        const SizedBox(height: 10),
         if (tab == 0) ...[
           categoryGrid([
             for (final c in categories)
@@ -1002,6 +994,15 @@ class _CustomerHomeState extends State<CustomerHome> {
               tone: Tone.info,
             ),
         ],
+      ],
+    );
+    return Column(
+      children: [
+        tabBar(
+          context,
+          [tr('كل الأقسام'), tr('إزاي نساعدك؟'), '', tr('متابعة الطلبات')][tab],
+        ),
+        Expanded(child: page),
       ],
     );
   }

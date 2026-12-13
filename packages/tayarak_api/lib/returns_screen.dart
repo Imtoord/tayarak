@@ -188,13 +188,13 @@ class _ReturnsScreenState extends State<ReturnsScreen> with StepWork {
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
       title: Text(rider ? tr('بضاعة لازم ترجع') : tr('المرتجعات والبلاغات')),
-      actions: [
+      actions: barActions(context, [
         IconButton(
           tooltip: tr('تحديث المرتجعات'),
           onPressed: busy ? null : load,
           icon: Icon(Icons.refresh),
         ),
-      ],
+      ]),
     ),
     body: !current
         ? lostSession

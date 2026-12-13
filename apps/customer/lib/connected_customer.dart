@@ -108,7 +108,9 @@ Widget cartButton(
   onOpen: () async {
     await Navigator.push(
       context,
-      MaterialPageRoute<void>(builder: (_) => CustomerCart(api: api)),
+      MaterialPageRoute<void>(
+        builder: (_) => CustomerCart(api: api, fromShops: true),
+      ),
     );
     if (context.mounted) {
       await CartStore.of(api).load();
@@ -294,7 +296,7 @@ class _CustomerAccountState extends State<CustomerAccount> with ApiWork {
     // The navigation bar floats over the page.
     padding: EdgeInsets.fromLTRB(
       16,
-      22,
+      8,
       16,
       24 + MediaQuery.paddingOf(context).bottom,
     ),
@@ -675,7 +677,8 @@ class _CustomerMarketState extends State<CustomerMarket> with ApiWork {
                 await Navigator.push(
                   context,
                   MaterialPageRoute<void>(
-                    builder: (_) => CustomerCart(api: widget.api),
+                    builder: (_) =>
+                        CustomerCart(api: widget.api, fromShops: true),
                   ),
                 );
                 if (mounted) await CartStore.of(widget.api).load();
@@ -909,7 +912,9 @@ class _CustomerProductsState extends State<CustomerProducts> with ApiWork {
   Future<void> openCart() async {
     await Navigator.push(
       context,
-      MaterialPageRoute<void>(builder: (_) => CustomerCart(api: widget.api)),
+      MaterialPageRoute<void>(
+        builder: (_) => CustomerCart(api: widget.api, fromShops: true),
+      ),
     );
     if (mounted) await store.load();
   }
@@ -1472,13 +1477,34 @@ class ProductPicture extends StatelessWidget {
 }
 
 class CustomerCart extends StatefulWidget {
-  const CustomerCart({super.key, required this.api});
+  const CustomerCart({
+    super.key,
+    required this.api,
+    this.fromShops = false,
+    this.onRegionSelected,
+  });
   final TayarakApi api;
+
+  /// Opened from a list of shops or products, so «تصفح المحلات» only has to go back there.
+  final bool fromShops;
+  final ValueChanged<String>? onRegionSelected;
   @override
   State<CustomerCart> createState() => _CustomerCartState();
 }
 
 class _CustomerCartState extends State<CustomerCart> with ApiWork {
+  void browse() => widget.fromShops
+      ? Navigator.maybePop(context)
+      : Navigator.pushReplacement(
+          context,
+          MaterialPageRoute<void>(
+            builder: (_) => CustomerMarket(
+              api: widget.api,
+              onRegionSelected: widget.onRegionSelected,
+            ),
+          ),
+        );
+
   late final store = CartStore.of(widget.api);
   Cart? get cart => store.cart;
   @override
@@ -1602,11 +1628,11 @@ class _CustomerCartState extends State<CustomerCart> with ApiWork {
                       ),
                     if (groups.isEmpty && !busy && error == null)
                       EmptyState(
-                        icon: Icons.shopping_bag_outlined,
+                        icon: Icons.shopping_cart_outlined,
                         title: tr('السلة لسه فاضية'),
                         message: tr('ضيف احتياجاتك من أي عدد محلات في منطقتك.'),
                         action: FilledButton.icon(
-                          onPressed: () => Navigator.maybePop(context),
+                          onPressed: browse,
                           icon: const Icon(Icons.storefront_outlined),
                           label: Text(tr('تصفح المحلات')),
                         ),
@@ -2040,11 +2066,13 @@ class _CustomerOrdersState extends State<CustomerOrders> with ApiWork {
               const SizedBox(width: 10),
               Expanded(
                 child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
+                    // The status sits at the far end of the card; a long one moves under the title.
                     Wrap(
                       spacing: 8,
                       runSpacing: 2,
+                      alignment: WrapAlignment.spaceBetween,
                       crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
                         Text(
@@ -2185,13 +2213,13 @@ class _CustomerOrdersState extends State<CustomerOrders> with ApiWork {
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
       title: Text(tr('طلباتي')),
-      actions: [
+      actions: barActions(context, [
         IconButton(
           tooltip: tr('تحديث الطلبات'),
           onPressed: busy ? null : load,
           icon: const Icon(Icons.refresh),
         ),
-      ],
+      ]),
     ),
     body: !widget.api.authenticated
         ? sessionLost(context, onSignIn: widget.onSignIn)
@@ -2237,9 +2265,21 @@ class _CustomerOrdersState extends State<CustomerOrders> with ApiWork {
                 else if (order.kind == 'PARCEL')
                   LinkTile(
                     icon: Icons.local_shipping_outlined,
-                    title: tr('طرد • {status}', {
-                      'status': parcelOrderStatusLabel(order.status),
-                    }),
+                    title: tr('طرد'),
+                    trailing: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        StatusChip(
+                          parcelOrderStatusLabel(order.status),
+                          tone: switch (order.status) {
+                            'DELIVERED' => Tone.success,
+                            'CANCELLED' => Tone.neutral,
+                            _ => Tone.info,
+                          },
+                        ),
+                        const Icon(Icons.chevron_right, color: tayarakMuted),
+                      ],
+                    ),
                     subtitle: tr('{day} • رقم {code}', {
                       'day': cairoDay(order.createdAt),
                       'code': order.code,
@@ -2369,13 +2409,13 @@ class _CustomerOrderDetailState extends State<CustomerOrderDetail>
     return Scaffold(
       appBar: AppBar(
         title: Text(tr('تفاصيل الطلب')),
-        actions: [
+        actions: barActions(context, [
           IconButton(
             tooltip: tr('تحديث التفاصيل'),
             onPressed: busy ? null : load,
             icon: const Icon(Icons.refresh),
           ),
-        ],
+        ]),
       ),
       body: !currentPage
           ? sessionLost(context)

@@ -641,7 +641,9 @@ class _CategoryProductsScreenState extends State<CategoryProductsScreen> {
   Future<void> openCart() async {
     await Navigator.push(
       context,
-      MaterialPageRoute<void>(builder: (_) => CustomerCart(api: widget.api)),
+      MaterialPageRoute<void>(
+        builder: (_) => CustomerCart(api: widget.api, fromShops: true),
+      ),
     );
     if (mounted) await store.load();
   }

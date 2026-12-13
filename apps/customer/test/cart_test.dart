@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:tayarak_customer/cart_store.dart';
 import 'package:tayarak_customer/cart_ui.dart';
 import 'package:tayarak_customer/connected_customer.dart';
+import 'package:tayarak_customer/main.dart';
 
 import 'connected_test.dart' show logged, response, app;
 
@@ -168,4 +169,45 @@ void main() {
     expect(service.qty, {'p1': 1});
     expect(find.text('رز'), findsOneWidget);
   });
+
+  testWidgets(
+    'the cart opens from every tab, and an empty one leads to shops',
+    (tester) async {
+      tester.view.physicalSize = const Size(411, 914);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final api = await logged((request) async {
+        final path = request.url.path;
+        if (path.endsWith('/cart')) {
+          return response({
+            'id': 'c1',
+            'regionId': null,
+            'version': 0,
+            'items': <Object>[],
+          });
+        }
+        if (path.endsWith('/orders')) {
+          return response({
+            'items': <Object>[],
+            'pageInfo': {'nextCursor': null},
+          });
+        }
+        return response(<Object>[]);
+      });
+      await tester.pumpWidget(app(CustomerHome(client: api)));
+      await tester.pumpAndSettle();
+      for (final tab in ['الرئيسية', 'الأقسام', 'الدعم', 'طلباتي', 'حسابي']) {
+        await tester.tap(find.text(tab).last);
+        await tester.pumpAndSettle();
+        expect(find.byType(CartIconButton), findsOneWidget, reason: tab);
+      }
+      await tester.tap(find.byType(CartIconButton));
+      await tester.pumpAndSettle();
+      expect(find.text('السلة لسه فاضية'), findsOneWidget);
+      await tester.tap(find.text('تصفح المحلات'));
+      await tester.pumpAndSettle();
+      expect(find.byType(CustomerMarket), findsOneWidget);
+    },
+  );
 }

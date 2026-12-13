@@ -215,13 +215,13 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
     return Scaffold(
       appBar: AppBar(
         title: Text(tr('تتبع المندوب')),
-        actions: [
+        actions: barActions(context, [
           IconButton(
             tooltip: tr('تحديث'),
             onPressed: loading ? null : load,
             icon: const Icon(Icons.refresh),
           ),
-        ],
+        ]),
       ),
       body: PageBody(
         onRefresh: load,

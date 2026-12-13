@@ -78,13 +78,17 @@ class _CartIconButtonState extends State<CartIconButton> {
               isLabelVisible: count > 0,
               backgroundColor: widget.light ? tayarakGold : tayarakRed,
               textColor: widget.light ? tayarakInk : Colors.white,
-              offset: const Offset(-6, -6),
+              // Inwards in both directions, so the number never touches the screen's edge.
+              offset: Offset(
+                Directionality.of(context) == TextDirection.rtl ? 6 : -6,
+                -6,
+              ),
               label: Text(
                 count > 99 ? '99+' : '$count',
                 style: const TextStyle(fontWeight: FontWeight.w900),
               ),
               child: Icon(
-                count > 0 ? Icons.shopping_bag : Icons.shopping_bag_outlined,
+                Icons.shopping_cart_rounded,
                 color: widget.light ? Colors.white : null,
               ),
             ),

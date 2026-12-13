@@ -135,13 +135,13 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
       title: Text(tr('إشعارات الطلبات')),
-      actions: [
+      actions: barActions(context, [
         IconButton(
           tooltip: tr('تحديث الإشعارات'),
           onPressed: busy ? null : load,
           icon: const Icon(Icons.refresh),
         ),
-      ],
+      ]),
     ),
     body: PageBody(
       children: [

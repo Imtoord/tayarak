@@ -142,6 +142,7 @@ class _ReviewOrderScreenState extends State<ReviewOrderScreen>
     return Scaffold(
       appBar: AppBar(
         title: Text(widget.anything ? tr('قيّم المندوب') : tr('قيّم الطلب')),
+        actions: barActions(context),
       ),
       body: PageBody(
         onRefresh: load,

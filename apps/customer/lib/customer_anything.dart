@@ -790,7 +790,10 @@ class _AnythingRequestScreenState extends State<AnythingRequestScreen>
     final ready =
         !loading && service != null && service!.usable && regionId != null;
     return Scaffold(
-      appBar: AppBar(title: Text(tr('اطلب أي حاجة'))),
+      appBar: AppBar(
+        title: Text(tr('اطلب أي حاجة')),
+        actions: barActions(context),
+      ),
       bottomNavigationBar: ready ? bottomBar() : null,
       body: !widget.api.authenticated
           ? sessionLost(context)
@@ -1182,13 +1185,13 @@ class _AnythingOrderScreenState extends State<AnythingOrderScreen>
     return Scaffold(
       appBar: AppBar(
         title: Text(tr('طلب أي حاجة')),
-        actions: [
+        actions: barActions(context, [
           IconButton(
             tooltip: tr('تحديث'),
             onPressed: busy ? null : load,
             icon: const Icon(Icons.refresh),
           ),
-        ],
+        ]),
       ),
       body: !widget.api.authenticated
           ? sessionLost(context)
@@ -1517,7 +1520,10 @@ class _AnythingOrdersScreenState extends State<AnythingOrdersScreen>
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: Text(tr('طلبات «اطلب أي حاجة»'))),
+    appBar: AppBar(
+      title: Text(tr('طلبات «اطلب أي حاجة»')),
+      actions: barActions(context),
+    ),
     body: !widget.api.authenticated
         ? sessionLost(context)
         : PageBody(

@@ -482,7 +482,10 @@ class _ParcelHomeScreenState extends State<ParcelHomeScreen> with _ParcelWork {
     final active = rows?.where((p) => !p.finished).toList() ?? [];
     final past = rows?.where((p) => p.finished).toList() ?? [];
     return Scaffold(
-      appBar: AppBar(title: Text(tr('توصيل طرد'))),
+      appBar: AppBar(
+        title: Text(tr('توصيل طرد')),
+        actions: barActions(context),
+      ),
       body: PageBody(
         onRefresh: load,
         children: [
@@ -1572,13 +1575,13 @@ class _ParcelDetailScreenState extends State<ParcelDetailScreen>
     return Scaffold(
       appBar: AppBar(
         title: Text(tr('تفاصيل الطرد')),
-        actions: [
+        actions: barActions(context, [
           IconButton(
             tooltip: tr('تحديث'),
             onPressed: busy ? null : load,
             icon: const Icon(Icons.refresh),
           ),
-        ],
+        ]),
       ),
       body: PageBody(
         onRefresh: load,

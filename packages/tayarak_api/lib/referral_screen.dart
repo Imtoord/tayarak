@@ -114,7 +114,10 @@ class _ReferralScreenState extends State<ReferralScreen>
   Widget build(BuildContext context) {
     final s = summary;
     return Scaffold(
-      appBar: AppBar(title: Text(tr('ادعي صحابك'))),
+      appBar: AppBar(
+        title: Text(tr('ادعي صحابك')),
+        actions: barActions(context),
+      ),
       body: PageBody(
         onRefresh: load,
         children: [
@@ -265,7 +268,7 @@ class _CreditsScreenState extends State<CreditsScreen>
   Widget build(BuildContext context) {
     final s = summary;
     return Scaffold(
-      appBar: AppBar(title: Text(tr('رصيدي'))),
+      appBar: AppBar(title: Text(tr('رصيدي')), actions: barActions(context)),
       body: PageBody(
         onRefresh: load,
         children: [

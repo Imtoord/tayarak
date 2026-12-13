@@ -126,9 +126,9 @@ void main() {
     );
     await tester.pumpWidget(MaterialApp(home: CustomerOrders(api: api)));
     await tester.pumpAndSettle();
-    expect(find.text('طرد • مع المندوب'), findsOneWidget);
+    expect(find.text('مع المندوب'), findsOneWidget);
     expect(find.text('طلب من 0 محلات'), findsNothing);
-    await tester.tap(find.text('طرد • مع المندوب'));
+    await tester.tap(find.text('مع المندوب'));
     await tester.pumpAndSettle();
     expect(find.byType(ParcelDetailScreen), findsOneWidget);
   });
