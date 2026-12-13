@@ -192,12 +192,12 @@ class QtyStepper extends StatelessWidget {
           mainAxisSize: expand ? MainAxisSize.max : MainAxisSize.min,
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
+            // The board draws the plus at the start of the pill and the minus at its end.
             _round(
-              qty == 1 ? Icons.delete_outline : Icons.remove,
-              qty == 1
-                  ? tr('حذف {name}', {'name': name})
-                  : tr('تقليل {name}', {'name': name}),
-              () => onSet(qty - 1),
+              Icons.add,
+              addTooltip ?? tr('زيادة {name}', {'name': name}),
+              () => onSet(qty + 1),
+              color: pale ? tayarakRed : null,
             ),
             AnimatedSwitcher(
               duration: motion(context, 180),
@@ -223,10 +223,13 @@ class QtyStepper extends StatelessWidget {
                 ),
               ),
             ),
+            // His sheet draws a minus at every quantity; the words still say it removes at one.
             _round(
-              Icons.add,
-              addTooltip ?? tr('زيادة {name}', {'name': name}),
-              () => onSet(qty + 1),
+              Icons.remove,
+              qty == 1
+                  ? tr('حذف {name}', {'name': name})
+                  : tr('تقليل {name}', {'name': name}),
+              () => onSet(qty - 1),
             ),
           ],
         ),
@@ -241,12 +244,17 @@ class QtyStepper extends StatelessWidget {
     );
   }
 
-  Widget _round(IconData icon, String tooltip, VoidCallback tap) => SizedBox(
+  Widget _round(
+    IconData icon,
+    String tooltip,
+    VoidCallback tap, {
+    Color? color,
+  }) => SizedBox(
     width: size,
     height: size,
     child: IconButton(
       tooltip: tooltip,
-      color: pale ? tayarakInk : Colors.white,
+      color: color ?? (pale ? tayarakInk : Colors.white),
       disabledColor: pale ? tayarakMuted : Colors.white70,
       onPressed: enabled ? tap : null,
       icon: Icon(icon, size: 20),
