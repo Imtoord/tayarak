@@ -76,8 +76,8 @@ class _CartIconButtonState extends State<CartIconButton> {
                 Transform.scale(scale: scale, child: child),
             child: Badge(
               isLabelVisible: count > 0,
-              backgroundColor: tayarakRed,
-              textColor: Colors.white,
+              backgroundColor: widget.light ? tayarakGold : tayarakRed,
+              textColor: widget.light ? tayarakInk : Colors.white,
               offset: const Offset(-6, -6),
               label: Text(
                 count > 99 ? '99+' : '$count',

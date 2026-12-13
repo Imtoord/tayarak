@@ -197,6 +197,7 @@ class _SignInCardState extends State<SignInCard> with _Step {
                   onPressed: busy ? null : () => open(AccountTask.signUp),
                   child: Text(tr('حساب جديد')),
                 ),
+              if (widget.role == 'CUSTOMER') const SizedBox(height: 10),
               // Staff, shops and Riders always; customers when support made the account for them (roadmap F5b).
               OutlinedButton(
                 onPressed: busy ? null : () => open(AccountTask.activate),

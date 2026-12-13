@@ -117,6 +117,74 @@ class WhitePill extends StatelessWidget {
   );
 }
 
+/// One choice of a list's filter, in a single line that scrolls sideways when it does not fit.
+class FilterChips<T> extends StatelessWidget {
+  const FilterChips({
+    super.key,
+    required this.value,
+    required this.options,
+    required this.onSelected,
+  });
+  final T value;
+  final List<(T, String)> options;
+  final ValueChanged<T> onSelected;
+
+  /// 40 px to look at, 48 px to touch.
+  Widget choice(T option, String label) {
+    final selected = value == option;
+    return Semantics(
+      button: true,
+      selected: selected,
+      child: InkWell(
+        onTap: () => onSelected(option),
+        borderRadius: BorderRadius.circular(12),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 48, minWidth: 48),
+          child: Center(
+            widthFactor: 1,
+            heightFactor: 1,
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 7),
+              decoration: BoxDecoration(
+                color: selected ? tayarakRed : Colors.white,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(
+                  color: selected ? tayarakRed : const Color(0xFFD8CBD0),
+                ),
+              ),
+              child: Text(
+                label,
+                style: TextStyle(
+                  color: selected ? Colors.white : tayarakInk,
+                  fontSize: 14,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(bottom: 4),
+    child: SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      clipBehavior: Clip.none,
+      child: Row(
+        children: [
+          for (final (index, (option, label)) in options.indexed) ...[
+            if (index > 0) const SizedBox(width: 8),
+            choice(option, label),
+          ],
+        ],
+      ),
+    ),
+  );
+}
+
 /// The white button on a red card.
 ButtonStyle whiteOnRed() => FilledButton.styleFrom(
   backgroundColor: Colors.white,

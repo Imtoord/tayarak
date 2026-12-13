@@ -138,7 +138,10 @@ const customerEnglish = <String, String>{
   ' • تجريبي': " • test",
   'طلب الإلغاء: {status} • مش تأكيد استرداد':
       "Cancellation request: {status} • not a refund confirmation",
-  'تفاصيل الطلب وكل المحلات': "Order details and all shops",
+  'كل المحلات في منطقتك': "All shops in your area",
+  'خدمات طيارك': "Tayarak services",
+  'كل احتياجاتك في مكان واحد': "Everything you need in one place",
+  'وتوصيل سريع': "With fast delivery",
   'اطلب تاني': "Order again",
   'طلبات أقدم': "Older orders",
   'الجلسة أو صفحة الطلب اتغيّرت.': "The session or the order page changed.",

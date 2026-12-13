@@ -712,23 +712,16 @@ class _CustomerMarketState extends State<CustomerMarket> with ApiWork {
                 const SizedBox(height: 10),
                 stateNotice(),
                 if (regionId != null)
-                  Wrap(
-                    spacing: 8,
-                    children: [
-                      for (final option in [
-                        (null, tr('الكل')),
-                        ('RESTAURANT', tr('مطاعم')),
-                        ('GROCERY', tr('بقالة')),
-                        ('BAKERY', tr('مخابز')),
-                        ('OTHER', tr('متنوع')),
-                      ])
-                        ChoiceChip(
-                          label: Text(option.$2),
-                          selected: category == option.$1,
-                          onSelected: (_) =>
-                              setState(() => category = option.$1),
-                        ),
+                  FilterChips<String?>(
+                    value: category,
+                    options: [
+                      (null, tr('الكل')),
+                      ('RESTAURANT', tr('مطاعم')),
+                      ('GROCERY', tr('بقالة')),
+                      ('BAKERY', tr('مخابز')),
+                      ('OTHER', tr('متنوع')),
                     ],
+                    onSelected: (value) => setState(() => category = value),
                   ),
                 if (regions.isEmpty && !busy)
                   EmptyState(
@@ -1211,6 +1204,7 @@ class _CustomerProductsState extends State<CustomerProducts> with ApiWork {
                 onRefresh: load,
                 children: [
                   shopHeader(),
+                  const SizedBox(height: 12),
                   stateNotice(),
                   if (error != null)
                     OutlinedButton(
@@ -1250,7 +1244,7 @@ class _CustomerProductsState extends State<CustomerProducts> with ApiWork {
   );
 
   Widget shopHeader() => Container(
-    padding: const EdgeInsets.all(14),
+    padding: const EdgeInsets.fromLTRB(14, 12, 14, 6),
     decoration: BoxDecoration(
       color: const Color(0xFFFFF4EF),
       borderRadius: BorderRadius.circular(18),
@@ -2022,96 +2016,63 @@ class _CustomerOrdersState extends State<CustomerOrders> with ApiWork {
     }
   }
 
-  Widget filterChips() => Padding(
-    padding: const EdgeInsets.only(bottom: 6),
-    child: Wrap(
-      spacing: 8,
-      runSpacing: 6,
-      children: [
-        for (final (value, label) in [
-          (OrderFilter.all, tr('الكل')),
-          (OrderFilter.active, tr('جارية')),
-          (OrderFilter.delivered, tr('اتسلّمت')),
-          (OrderFilter.cancelled, tr('اتلغت')),
-        ])
-          ChoiceChip(
-            label: Text(label),
-            selected: filter == value,
-            showCheckmark: false,
-            selectedColor: tayarakRed,
-            labelStyle: TextStyle(
-              color: filter == value ? Colors.white : tayarakInk,
-              fontWeight: FontWeight.w800,
-            ),
-            onSelected: (_) => setState(() => filter = value),
-          ),
-      ],
-    ),
-  );
-
   Widget orderCard(OrderSummary order) => Card(
     child: Padding(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.fromLTRB(14, 12, 14, 10),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Container(
-                width: 44,
-                height: 44,
+                width: 40,
+                height: 40,
                 decoration: BoxDecoration(
                   color: const Color(0xFFFFEFEA),
-                  borderRadius: BorderRadius.circular(14),
+                  borderRadius: BorderRadius.circular(12),
                 ),
-                child: Icon(orderStatusIcon(order.status), color: tayarakRed),
+                child: Icon(
+                  orderStatusIcon(order.status),
+                  color: tayarakRed,
+                  size: 22,
+                ),
               ),
-              const SizedBox(width: 12),
+              const SizedBox(width: 10),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      order.vendors == 1
-                          ? tr('طلب من محل واحد')
-                          : tr('طلب من {count} محلات', {
-                              'count': order.vendors,
-                            }),
-                      style: const TextStyle(
-                        fontSize: 17,
-                        fontWeight: FontWeight.w800,
-                      ),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 2,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        Text(
+                          order.vendors == 1
+                              ? tr('طلب من محل واحد')
+                              : tr('طلب من {count} محلات', {
+                                  'count': order.vendors,
+                                }),
+                          style: const TextStyle(
+                            fontSize: 15.5,
+                            height: 1.5,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                        StatusChip(
+                          statusLabel(order.status),
+                          tone: statusTone(order.status),
+                        ),
+                      ],
                     ),
                     Text(
                       tr('{day} • طلب رقم {code}', {
                         'day': cairoDay(order.createdAt),
                         'code': order.code,
                       }),
-                      style: const TextStyle(color: tayarakMuted),
+                      style: const TextStyle(color: tayarakMuted, fontSize: 13),
                     ),
                   ],
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          Wrap(
-            spacing: 10,
-            runSpacing: 6,
-            alignment: WrapAlignment.spaceBetween,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              StatusChip(
-                statusLabel(order.status),
-                tone: statusTone(order.status),
-              ),
-              Text(
-                tr('منتجات {amount}', {'amount': egp(order.productsPiasters)}) +
-                    (order.sandbox ? tr(' • تجريبي') : ''),
-                style: const TextStyle(
-                  color: tayarakDeepRed,
-                  fontWeight: FontWeight.w800,
                 ),
               ),
             ],
@@ -2121,12 +2082,36 @@ class _CustomerOrdersState extends State<CustomerOrders> with ApiWork {
               tr('طلب الإلغاء: {status} • مش تأكيد استرداد', {
                 'status': statusLabel(order.cancellation!),
               }),
+              style: const TextStyle(fontSize: 13),
             ),
-          const SizedBox(height: 10),
-          // Two buttons side by side; at large text they stack so neither is cut.
+          const Divider(height: 14),
+          // The price and the two buttons share a line; at large text or on a narrow phone they stack.
           LayoutBuilder(
             builder: (context, box) {
+              final compact = const ButtonStyle(
+                minimumSize: WidgetStatePropertyAll(Size(64, 40)),
+                padding: WidgetStatePropertyAll(
+                  EdgeInsets.symmetric(horizontal: 12),
+                ),
+                textStyle: WidgetStatePropertyAll(
+                  TextStyle(
+                    fontFamily: 'Cairo',
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              );
+              final price = Text(
+                tr('منتجات {amount}', {'amount': egp(order.productsPiasters)}) +
+                    (order.sandbox ? tr(' • تجريبي') : ''),
+                style: const TextStyle(
+                  color: tayarakDeepRed,
+                  fontSize: 14,
+                  fontWeight: FontWeight.w800,
+                ),
+              );
               final details = FilledButton(
+                style: compact,
                 onPressed: () => Navigator.push(
                   context,
                   MaterialPageRoute<void>(
@@ -2134,12 +2119,10 @@ class _CustomerOrdersState extends State<CustomerOrders> with ApiWork {
                         CustomerOrderDetail(api: widget.api, orderId: order.id),
                   ),
                 ),
-                child: Text(
-                  tr('تفاصيل الطلب وكل المحلات'),
-                  textAlign: TextAlign.center,
-                ),
+                child: Text(tr('تفاصيل الطلب')),
               );
-              final again = OutlinedButton.icon(
+              final again = OutlinedButton(
+                style: compact,
                 onPressed: busy
                     ? null
                     : () => Navigator.push(
@@ -2149,24 +2132,38 @@ class _CustomerOrdersState extends State<CustomerOrders> with ApiWork {
                               ReorderScreen(api: widget.api, orderId: order.id),
                         ),
                       ),
-                icon: const Icon(Icons.replay_rounded),
-                label: Text(tr('اطلب تاني')),
+                child: Text(tr('اطلب تاني')),
               );
-              final wide =
-                  box.maxWidth >= 300 &&
-                  MediaQuery.textScalerOf(context).scale(1) <= 1.3;
-              return wide
-                  ? Row(
+              final scale = MediaQuery.textScalerOf(context).scale(1);
+              if (box.maxWidth >= 330 && scale <= 1.1) {
+                return Row(
+                  children: [
+                    Expanded(child: price),
+                    again,
+                    const SizedBox(width: 8),
+                    details,
+                  ],
+                );
+              }
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  price,
+                  const SizedBox(height: 6),
+                  if (scale <= 1.3)
+                    Row(
                       children: [
-                        Expanded(flex: 3, child: details),
+                        Expanded(child: again),
                         const SizedBox(width: 8),
-                        Expanded(flex: 2, child: again),
+                        Expanded(child: details),
                       ],
                     )
-                  : Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [details, const SizedBox(height: 8), again],
-                    );
+                  else ...[
+                    details,
+                    again,
+                  ],
+                ],
+              );
             },
           ),
           if (order.cancellable &&
@@ -2208,7 +2205,17 @@ class _CustomerOrdersState extends State<CustomerOrders> with ApiWork {
                   icon: Icons.receipt_long_outlined,
                   title: tr('لسه مفيش طلبات في حسابك.'),
                 ),
-              if (orders.isNotEmpty) filterChips(),
+              if (orders.isNotEmpty)
+                FilterChips<OrderFilter>(
+                  value: filter,
+                  options: [
+                    (OrderFilter.all, tr('الكل')),
+                    (OrderFilter.active, tr('جارية')),
+                    (OrderFilter.delivered, tr('اتسلّمت')),
+                    (OrderFilter.cancelled, tr('اتلغت')),
+                  ],
+                  onSelected: (value) => setState(() => filter = value),
+                ),
               if (orders.isNotEmpty &&
                   !orders.any(
                     (o) =>

@@ -108,9 +108,10 @@ class _HomeBannersState extends State<HomeBanners> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         ClipRRect(
-          borderRadius: BorderRadius.circular(22),
+          borderRadius: BorderRadius.circular(18),
           child: AspectRatio(
-            aspectRatio: 555 / 291,
+            // The shape the portal asks for and crops to (apps/admin globals.css, .banner-card).
+            aspectRatio: 8 / 3,
             child: PageView.builder(
               controller: pages,
               itemCount: banners.length,
