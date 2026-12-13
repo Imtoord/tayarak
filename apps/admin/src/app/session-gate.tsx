@@ -46,7 +46,10 @@ const screens = [
   { href: '/banners', label: msg('بانرات الرئيسية'), icon: 'picture', roles: staff },
   { href: '/home-rows', label: msg('صفوف الرئيسية'), icon: 'store', roles: staff },
   { href: '/referrals', label: msg('ادعي صحابك'), icon: 'people', roles: [...staff, 'FINANCE'] },
-  { href: '/merchant', label: msg('طلبات الفروع'), icon: 'store', roles: ['MERCHANT'] },
+  { href: '/merchant', label: msg('لوحة التحكم'), icon: 'overview', roles: ['MERCHANT'] },
+  { href: '/merchant/orders', label: msg('طلبات الفروع'), icon: 'store', roles: ['MERCHANT'] },
+  { href: '/merchant/hours', label: msg('مواعيد الفرع'), icon: 'clock', roles: ['MERCHANT'] },
+  { href: '/merchant/notifications', label: msg('الإشعارات'), icon: 'bell', roles: ['MERCHANT'] },
   { href: '/catalog', label: msg('المنتجات'), icon: 'box', roles: [...staff, 'MERCHANT'] },
   { href: '/merchant/returns', label: msg('مرتجعات الفروع'), icon: 'returns', roles: ['MERCHANT'] },
   { href: '/merchant/statement', label: msg('كشف البضاعة'), icon: 'ledger', roles: ['MERCHANT'] },
@@ -56,18 +59,27 @@ const screens = [
   { href: '/merchant/pharmacy', label: msg('فواتير الصيدلية'), icon: 'box', roles: ['MERCHANT'] },
   { href: '/merchant/help', label: msg('المساعدة'), icon: 'chat', roles: ['MERCHANT'] },
 ];
-/** The menu in sections; a screen is listed under one of them only. test/portal-menu.test.mjs checks that none is missing. */
+/**
+ * The menu in sections, in the order of Tarek's design sheets (portal-design-v3): the shop's rail and the platform's
+ * rail both read home, orders, shops and products, riders, customers and support, offers, zones, money, records,
+ * settings. A screen is listed under one of them only; test/portal-menu.test.mjs checks that none is missing.
+ */
 const sections = [
-  { label: msg('الشغل اليومي'), hrefs: ['/overview', '/search', '/operations', '/orders', '/anything', '/parcels', '/rides', '/merchant', '/merchant/returns'] },
-  { label: msg('العملاء والدعم'), hrefs: ['/support', '/support/chats', '/recovery', '/support/reports', '/support/reviews'] },
-  { label: msg('المحلات والمندوبين'), hrefs: ['/vendors', '/catalog', '/merchant/promotions', '/merchant/pharmacy', '/merchant/reviews', '/riders', '/join-requests'] },
-  { label: msg('الفلوس'), hrefs: ['/finance', '/finance/payments', '/finance/settlements', '/finance/live', '/finance/sales', '/merchant/statement', '/merchant/sales'] },
+
+  { label: msg('الرئيسية'), hrefs: ['/overview', '/search', '/merchant', '/merchant/notifications'] },
+  { label: msg('الطلبات'), hrefs: ['/orders', '/operations', '/anything', '/parcels', '/rides', '/merchant/orders'] },
+  { label: msg('المحلات والمنتجات'), hrefs: ['/vendors', '/catalog', '/join-requests', '/merchant/promotions', '/merchant/reviews', '/merchant/returns'] },
+  { label: msg('المندوبين'), hrefs: ['/riders'] },
+  { label: msg('العملاء والدعم'), hrefs: ['/support', '/support/chats', '/support/reports', '/support/reviews', '/recovery'] },
   { label: msg('العروض والرئيسية'), hrefs: ['/promotions', '/banners', '/home-rows', '/referrals'] },
-  { label: msg('الإعدادات والنظام'), hrefs: ['/regions', '/pricing', '/rollout', '/accounts', '/audit', '/health', '/backups', '/merchant/help'] },
+  { label: msg('المناطق والتوزيع'), hrefs: ['/regions', '/pricing', '/rollout'] },
+  { label: msg('المالية والتسويات'), hrefs: ['/finance', '/finance/payments', '/finance/settlements', '/finance/live', '/finance/sales', '/merchant/statement', '/merchant/sales', '/merchant/pharmacy'] },
+  { label: msg('المراجعة والسجلات'), hrefs: ['/audit'] },
+  { label: msg('الإعدادات والتحكم'), hrefs: ['/accounts', '/health', '/backups', '/merchant/help', '/merchant/hours'] },
 ];
 /** Four screens within a thumb's reach on a phone, by role. */
 const quick: Record<string, string[]> = {
-  MERCHANT: ['/merchant', '/catalog', '/merchant/sales', '/merchant/help'],
+  MERCHANT: ['/merchant', '/merchant/orders', '/catalog', '/merchant/sales'],
   SUPPORT: ['/support', '/support/chats', '/recovery', '/parcels'],
   FINANCE: ['/finance', '/finance/payments', '/finance/settlements', '/finance/live'],
 };
@@ -110,7 +122,7 @@ export default function SessionGate({ title, roles, children }: { title: string;
   const link = (screen: typeof screens[number], onClick?: () => void) => <Link key={screen.href} href={screen.href} onClick={onClick} aria-current={pathname === screen.href ? 'page' : undefined}><Icon name={screen.icon} /><span>{t(screen.label)}</span></Link>;
   return <div className="portal">
     <a className="skip-link" href="#content">{t('تخطي للمحتوى')}</a>
-    <aside className="sidebar" data-open={menu || undefined}><Brand />
+    <aside className="sidebar" data-role={actor.role === 'MERCHANT' ? 'merchant' : 'staff'} data-open={menu || undefined}><Brand />
       <button type="button" className="menu-toggle" aria-expanded={menu} aria-controls="portal-menu" onClick={() => setMenu(open => !open)}><Icon name={menu ? 'close' : 'menu'} />{menu ? t('اقفل القايمة') : t('القايمة')}</button>
       <nav id="portal-menu" aria-label={t('أقسام البوابة')}>{sections.map(section => { const rows = section.hrefs.flatMap(href => mine.filter(screen => screen.href === href)); return rows.length ? <div className="menu-section" key={section.label}><p>{t(section.label)}</p>{rows.map(screen => link(screen, () => setMenu(false)))}</div> : null; })}</nav>
       <div className="sidebar-user"><Link href="/account" aria-current={pathname === '/account' ? 'page' : undefined}><span className="avatar" aria-hidden="true">{[...actor.displayName.trim()][0] ?? ''}</span><span className="sidebar-name"><strong>{actor.displayName}</strong><span>{t('{role} • حسابي', { role: roleLabels[actor.role] ?? actor.role })}</span></span></Link><button onClick={() => { setActor(null); void session.logout(); }}><Icon name="logout" />{t('تسجيل الخروج')}</button></div>

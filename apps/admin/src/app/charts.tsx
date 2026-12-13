@@ -1,0 +1,92 @@
+'use client';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useI18n } from '../l10n/provider';
+import { areaPath, compact, donutArcs, share } from './dash.mjs';
+import { FigureGlyph, type GlyphName } from './figure-glyphs';
+import { Icon } from './ui';
+
+/** A figure on the dashboard: what it counts, the number, and how it moved against the period before it. */
+export type Kpi = { key: string; label: string; value: ReactNode; icon: string; tone?: 'brand' | 'gold' | 'success' | 'info' | 'ink'; note?: string; move?: { kind: string; pct: number | null }; glyph?: GlyphName };
+
+function Move({ move }: { move: Kpi['move'] }) {
+  const { t } = useI18n();
+  if (!move || move.kind === 'none') return null;
+  const text = move.kind === 'new' ? t('جديد') : `${move.kind === 'down' ? '−' : '+'}${Math.abs(move.pct ?? 0)}%`;
+  return <span className="kpi-move" data-kind={move.kind}><bdi dir="ltr">{text}</bdi></span>;
+}
+
+export function Kpis({ items }: { items: Kpi[] }) {
+  // The sheet puts the number and its object side by side as one group, under the label, at the card's start edge.
+  return <div className="kpis">{items.map(item => <article className="kpi" key={item.key} data-tone={item.tone ?? 'brand'}>
+    <span className="kpi-label">{item.label}</span>
+    <div className="kpi-main">
+      <strong className="kpi-value">{item.value}</strong>
+      {item.glyph ? <FigureGlyph name={item.glyph} /> : <span className="kpi-icon"><Icon name={item.icon} /></span>}
+    </div>
+    <div className="kpi-foot"><Move move={item.move} />{item.note && <span className="kpi-note">{item.note}</span>}</div>
+  </article>)}</div>;
+}
+
+/**
+ * The period's line, with the day labels beneath, the way the design sheets draw it: a plain green line over a light
+ * grid, no area under it and no badge on the biggest day. Values are piasters unless `money` is false; a week with no
+ * sales is a flat line on zero, not a gap.
+ */
+export function AreaChart({ title, values, labels, money = true, note, height = 240 }: { title: string; values: number[]; labels: string[]; money?: boolean; note?: string; height?: number }) {
+  const { t, money: egp, number } = useI18n();
+  // The sheet's line fills its panel: measure the plot box and draw in its own pixels, so a taller panel gets a taller
+  // plot instead of a letterboxed one.
+  const plot = useRef<HTMLDivElement>(null);
+  const [box, setBox] = useState<{ w: number; h: number } | null>(null);
+  useEffect(() => {
+    const element = plot.current;
+    if (!element || typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(entries => {
+      const rect = entries[0].contentRect;
+      if (rect.width > 40 && rect.height > 40) setBox({ w: Math.round(rect.width), h: Math.round(rect.height) });
+    });
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
+  const shape = areaPath(values, box ? { width: box.w, height: box.h } : { height });
+  // The axis speaks pounds when the line does, so 200,000 piasters is "2K", not a number twice the size of the figure.
+  const tick = (value: number) => money ? compact(value / 100) : compact(value);
+  if (!shape) return <section className="card chart-card"><h3>{title}</h3><p className="chart-empty">{t('مفيش بيانات في الفترة دي.')}</p></section>;
+  return <section className="card chart-card" aria-labelledby="chart-title">
+    <header className="card-head"><h3 id="chart-title">{title}</h3>{note && <p className="card-note">{note}</p>}</header>
+    <div className="chart-body">
+      <div className="chart-plot" ref={plot}>
+      <svg className="chart-svg" viewBox={`0 0 ${shape.width} ${shape.height}`} role="img" aria-label={t('خط بياني: {title}', { title })}>
+        {shape.ticks.map(line => <g key={line.value}>
+          <line className="chart-grid-line" x1={46} x2={shape.width - 18} y1={line.y} y2={line.y} />
+          <text className="chart-tick" x={38} y={line.y + 4} textAnchor="end">{tick(line.value)}</text>
+        </g>)}
+        <path className="chart-line" d={shape.curve} />
+      </svg>
+      </div>
+      <ol className="chart-x" aria-hidden="true">{labels.map((label, index) => <li key={`${label}:${index}`}>{label}</li>)}</ol>
+    </div>
+  </section>;
+}
+
+/** A ring of what the orders are right now, with the total in the middle and each share beside it. */
+export function DonutChart({ title, slices, centerLabel, note }: { title: string; slices: { key: string; label: string; value: number; tone?: string }[]; centerLabel: string; note?: string }) {
+  const { t, number } = useI18n();
+  const ring = donutArcs(slices.map(slice => slice.value));
+  return <section className="card donut-card" aria-labelledby="donut-title">
+    <header className="card-head"><h3 id="donut-title">{title}</h3>{note && <p className="card-note">{note}</p>}</header>
+    {!ring.total ? <p className="chart-empty">{t('مفيش طلبات في الفترة دي.')}</p> : <div className="donut-body">
+      <div className="donut-figure">
+        <svg viewBox={`0 0 ${ring.size} ${ring.size}`} role="img" aria-label={t('{title}: {count} طلب', { title, count: number(ring.total) })}>
+          {ring.slices.map(slice => <path key={slice.index} d={slice.d} data-tone={slices[slice.index].tone ?? 'brand'} />)}
+        </svg>
+        <span className="donut-center"><strong>{number(ring.total)}</strong><span>{centerLabel}</span></span>
+      </div>
+      {/* The sheet's legend is a label and "18 (14.1%)", with no colour dots: the ring itself carries the colour. */}
+      <ul className="donut-legend">{slices.filter(slice => slice.value > 0).map(slice => <li key={slice.key} data-tone={slice.tone ?? 'brand'}>
+        <span className="legend-label">{slice.label}</span>
+        <bdi className="legend-value">{t('{count} ({percent}%)', { count: number(slice.value), percent: share(slice.value, ring.total) })}</bdi>
+      </li>)}</ul>
+    </div>}
+  </section>;
+}

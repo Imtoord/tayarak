@@ -1,0 +1,23 @@
+export function shiftDay(date: string, offset: number): string;
+export type Point = { day: string; value: number };
+export function seriesDays<T extends { day: string }>(rows: T[], from: string, to: string, pick?: (row: T) => number): Point[];
+export function weekdayName(date: string, locale?: 'ar' | 'en'): string;
+export function compact(value: number): string;
+export function niceMax(value: number): number;
+export function axisTicks(max: number, count?: number): number[];
+export type ChartShape = {
+  width: number; height: number; max: number; baseline: number;
+  points: { x: number; y: number; value: number }[];
+  line: string; curve: string; area: string; peak: { x: number; y: number; value: number };
+  ticks: { value: number; y: number }[];
+};
+export function areaPath(values: number[], size?: { width?: number; height?: number; top?: number; bottom?: number; left?: number; right?: number; tickCount?: number }): ChartShape | null;
+export function smoothPath(points: { x: number; y: number }[]): string;
+export function arcPath(cx: number, cy: number, outer: number, inner: number, start: number, end: number): string;
+export type Donut = { size: number; thickness: number; total: number; slices: { index: number; value: number; percent: number; start: number; end: number; d: string }[] };
+export function donutArcs(values: number[], size?: { size?: number; thickness?: number; gap?: number }): Donut;
+export function share(part: number, whole: number): number | null;
+export type Move = { kind: 'up' | 'down' | 'flat' | 'new' | 'none'; pct: number | null };
+export function delta(current: number | null, previous: number | null): Move;
+export function statusRing<T extends { value: number }>(rows: T[]): { rows: T[]; total: number };
+export function averageOrder(goodsPiasters: number, orders: number): number | null;

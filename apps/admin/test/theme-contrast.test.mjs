@@ -27,6 +27,8 @@ for (const [name, theme] of [['light', light], ['dark', dark], ['dark (device)',
     for (const [fg, bg] of marks) assert.ok(ratio(theme[fg], theme[bg]) >= 3, `${name}: --${fg} on --${bg} is ${ratio(theme[fg], theme[bg]).toFixed(2)}:1`);
   });
 }
+// The primary Tarek locked on 13 Dec 2026 (portal-design-v3): #B91632, not the #C01832 of the design sheets and not
+// the #E60012 the portal painted before. Every pair above is checked against it.
 test('the brand red is #B91632 in both themes, and the device theme matches the chosen dark theme', () => {
   assert.equal(light.brand.toLowerCase(), '#b91632'); assert.equal(dark.brand.toLowerCase(), '#b91632');
   assert.deepEqual(system, dark);
