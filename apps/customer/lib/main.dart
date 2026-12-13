@@ -1162,7 +1162,9 @@ class _HomeHeader extends StatelessWidget {
                   style: const TextStyle(
                     fontSize: 14,
                     fontWeight: FontWeight.w500,
-                    color: Colors.white70,
+                    // White at full strength: 6.51:1 on the primary surface. A
+                    // softened white drops this line under WCAG AA at 14 px.
+                    color: Colors.white,
                     height: 20 / 14,
                   ),
                 ),
