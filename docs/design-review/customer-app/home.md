@@ -42,7 +42,7 @@ ChatGPT reviewed this screen against the twelve sheets the owner sent. It scored
 
 Open, and named by the reviewer before it will call the screen done:
 
-- The populated multi-merchant cart: the cart bar above the bottom navigation, safe-area padding, nothing covered, and the total checked against the backend. Not yet captured. The demo lab keeps its tables in a per-run schema and a seed written to the default schema fails with Prisma P2021, so the seed has to run inside that schema before the capture is honest.
+- The populated multi-merchant cart: the cart bar above the bottom navigation, safe-area padding, nothing covered, and the total checked against the backend. Not yet captured. Two things were learned the hard way and belong here. The demo lab keeps its tables in a per-run schema, so a seed written to the default schema fails with Prisma P2021; passing the schema as a connection search path (`?options=-csearch_path%3D<schema>`) works and the seed reaches the tables. And the lab's `regionId` has no products on it, so a seed that looks for two merchants there finds none; the products have to come from the scenario vendors the lab actually created.
 - Real merchant photography in place of the demo category pictures. No real merchant imagery exists in the repository yet.
 - Empty, loading and error states verified on this screen.
 - The reviewer asked for no further redesign of the approved service cards unless a real usability or accessibility problem turns up.
