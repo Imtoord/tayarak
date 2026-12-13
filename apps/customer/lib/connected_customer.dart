@@ -723,24 +723,33 @@ class _CustomerMarketState extends State<CustomerMarket> with ApiWork {
                 const SizedBox(height: 10),
                 stateNotice(),
                 if (regionId != null)
-                  Wrap(
-                    spacing: 8,
-                    children: [
-                      for (final option in [
-                        (null, tr('الكل')),
-                        ('RESTAURANT', tr('مطاعم')),
-                        ('GROCERY', tr('سوبر ماركت')),
-                        ('BAKERY', tr('مخابز')),
-                        ('OTHER', tr('متنوع')),
-                      ])
-                        ChoiceChip(
-                          label: Text(option.$2),
-                          selected: category == option.$1,
-                          onSelected: (_) =>
-                              setState(() => category = option.$1),
-                        ),
-                    ],
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 12),
+                    child: SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: Row(
+                        children: [
+                          for (final option in [
+                            (null, tr('الكل')),
+                            ('RESTAURANT', tr('مطاعم')),
+                            ('GROCERY', tr('سوبر ماركت')),
+                            ('BAKERY', tr('مخابز')),
+                            ('OTHER', tr('متنوع')),
+                          ])
+                            Padding(
+                              padding: const EdgeInsetsDirectional.only(end: 8),
+                              child: ChoiceChip(
+                                label: Text(option.$2),
+                                selected: category == option.$1,
+                                onSelected: (_) =>
+                                    setState(() => category = option.$1),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
                   ),
+
                 if (regions.isEmpty && !busy)
                   EmptyState(
                     icon: Icons.location_off_outlined,
