@@ -34,7 +34,7 @@ class _CustomerFundingScreenState extends State<CustomerFundingScreen> {
   final amount = TextEditingController();
   static Map<String, String> get labels => {
     'RIDER_COD': tr('المندوب يدفع للمحل، وإنت تدفع له عند الاستلام'),
-    'CUSTOMER_DIRECT': tr('العميل يدفع للمحل مباشرة'),
+    'CUSTOMER_DIRECT': tr('أنت تدفع للمحل'),
     'PLATFORM_MERCHANT': tr('تدفع لطيارك، وطيارك تدفع للمحل'),
     'PLATFORM_RIDER': tr('تدفع لطيارك، وطيارك ترد للمندوب'),
   };

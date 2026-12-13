@@ -47,30 +47,33 @@ enum CheckoutFundingMode {
     CheckoutFundingMode.riderCod => tr(
       'المندوب يدفع للمحل • تعويضه عند التسليم',
     ),
-    CheckoutFundingMode.customerDirect => tr('العميل يدفع للمحل مباشرة'),
+    CheckoutFundingMode.customerDirect => tr('أنت تدفع للمحل'),
     CheckoutFundingMode.platformMerchant => tr(
-      'العميل للمنصة • المنصة تدفع للمحل',
+      'أنت تدفع لطيارك، وهي تحوّل للمحل',
     ),
-    CheckoutFundingMode.platformRider => tr('تدفع لطيارك، وطيارك ترد للمندوب'),
+    CheckoutFundingMode.platformRider => tr(
+      'أنت تدفع لطيارك، وهي ترجّع للمندوب',
+    ),
   };
   final String? riderReimbursedBy;
   final bool platformCustody;
   String get shortLabel => switch (this) {
     CheckoutFundingMode.riderCod => tr('المندوب يدفع للمحل'),
     CheckoutFundingMode.customerDirect => tr('دفع مباشر للمحل'),
-    CheckoutFundingMode.platformMerchant => tr('المنصة تدفع للمحل'),
-    CheckoutFundingMode.platformRider => tr('المنصة تعوض المندوب'),
+    CheckoutFundingMode.platformMerchant => tr('طيارك تدفع للمحل'),
+    CheckoutFundingMode.platformRider => tr('طيارك ترجّع للمندوب'),
   };
   static CheckoutFundingMode parse(dynamic raw) => values.firstWhere(
     (m) => m.code == raw,
-    orElse: () => throw ApiException(502, tr('طريقة تمويل غير صالحة.')),
+    orElse: () =>
+        throw ApiException(502, tr('حصلت مشكلة في الطلب. جرّب تاني.')),
   );
 }
 
 String _checkoutId(dynamic raw) {
   final value = text(raw);
   if (!RegExp(r'^[A-Za-z0-9_-]{1,128}$').hasMatch(value)) {
-    throw ApiException(502, tr('بيانات طلب تجريبي غير صالحة.'));
+    throw ApiException(502, tr('حصلت مشكلة في الطلب. جرّب تاني.'));
   }
   return value;
 }
@@ -79,7 +82,7 @@ String _checkoutLabel(dynamic raw, [int max = 500]) {
   final value = text(raw);
   if (value.length > max ||
       RegExp(r'[\x00-\x08\x0B\x0C\x0E-\x1F]').hasMatch(value)) {
-    throw ApiException(502, tr('بيانات مراجعة غير صالحة.'));
+    throw ApiException(502, tr('حصلت مشكلة في الطلب. جرّب تاني.'));
   }
   return value;
 }
@@ -132,7 +135,10 @@ class SandboxCheckoutReview {
         integer(q['productsTotalPiasters']) != quote.goodsPiasters ||
         integer(q['deliveryFeePiasters']) != quote.deliveryPiasters ||
         integer(q['grandTotalPiasters']) != quote.totalPiasters) {
-      throw ApiException(502, tr('مراجعة الطلب مش مطابقة لعرض السعر.'));
+      throw ApiException(
+        502,
+        tr('الأسعار اتغيرت. راجع الطلب تاني قبل ما تدفع.'),
+      );
     }
     branches = List.unmodifiable(
       objects(value['branches']).map(SandboxCheckoutBranch.fromJson),
@@ -142,7 +148,10 @@ class SandboxCheckoutReview {
         branches.map((b) => b.id).toSet().length != branches.length ||
         branches.fold<int>(0, (sum, b) => integer(sum + b.goodsPiasters)) !=
             quote.goodsPiasters) {
-      throw ApiException(502, tr('مبالغ المحلات مش مطابقة للمراجعة.'));
+      throw ApiException(
+        502,
+        tr('الأسعار اتغيرت. راجع الطلب تاني قبل ما تدفع.'),
+      );
     }
     final seen = <CheckoutFundingMode>{};
     for (final option in objects(value['options'])) {
@@ -153,11 +162,11 @@ class SandboxCheckoutReview {
           option['merchantInitialPayer'] != mode.initialPayer ||
           option['riderReimbursedBy'] != mode.riderReimbursedBy ||
           option['platformGoodsCustody'] != mode.platformCustody) {
-        throw ApiException(502, tr('اتجاهات تمويل غير مطابقة.'));
+        throw ApiException(502, tr('حصلت مشكلة في الطلب. جرّب تاني.'));
       }
     }
     if (seen.length != CheckoutFundingMode.values.length) {
-      throw ApiException(502, tr('اتجاهات التمويل مش مكتملة.'));
+      throw ApiException(502, tr('حصلت مشكلة في الطلب. جرّب تاني.'));
     }
     modes = List.unmodifiable(CheckoutFundingMode.values.where(seen.contains));
   }
@@ -233,7 +242,7 @@ class SandboxCheckoutReceipt {
         integer(q['productsTotalPiasters']) != quote.goodsPiasters ||
         integer(q['deliveryFeePiasters']) != quote.deliveryPiasters ||
         integer(q['grandTotalPiasters']) != quote.totalPiasters) {
-      throw ApiException(502, tr('مبالغ الإيصال مش مطابقة للموافقة.'));
+      throw ApiException(502, tr('الطلب اتغير. ابدأ من جديد.'));
     }
     final vendors = objects(value['vendorOrders']),
         consents = objects(value['fundingConsents']);
@@ -252,7 +261,7 @@ class SandboxCheckoutReceipt {
           vendor['status'] != 'PENDING' ||
           integer(vendor['itemTotalPiasters']) !=
               matches.single.goodsPiasters) {
-        throw ApiException(502, tr('محلات الإيصال مش مطابقة للموافقة.'));
+        throw ApiException(502, tr('الطلب اتغير. ابدأ من جديد.'));
       }
       integer(vendor['version']);
       vendorByBranch[branch] = vendorId;
@@ -270,7 +279,7 @@ class SandboxCheckoutReceipt {
           consent['rail'] != matches.single['rail'] ||
           integer(consent['goodsPiasters']) !=
               matches.single['expectedGoodsPiasters']) {
-        throw ApiException(502, tr('موافقة الإيصال مش مطابقة لكل محل.'));
+        throw ApiException(502, tr('الطلب اتغير. ابدأ من جديد.'));
       }
       _checkoutUtc(consent['acceptedAt']);
     }
@@ -278,7 +287,7 @@ class SandboxCheckoutReceipt {
     final applied = command.promotion;
     if (applied == null) {
       if (value['promotion'] != null) {
-        throw ApiException(502, tr('خصم مش مطلوب في الإيصال.'));
+        throw ApiException(502, tr('الخصم اتغير. راجع الطلب تاني.'));
       }
       discountPiasters = 0;
     } else {
@@ -292,7 +301,7 @@ class SandboxCheckoutReceipt {
           discountPiasters > quote.totalPiasters ||
           integer(p['payablePiasters']) !=
               quote.totalPiasters - discountPiasters) {
-        throw ApiException(502, tr('خصم الإيصال مش مظبوط.'));
+        throw ApiException(502, tr('الخصم اتغير. راجع الطلب تاني.'));
       }
     }
     totalPiasters = quote.totalPiasters - discountPiasters;

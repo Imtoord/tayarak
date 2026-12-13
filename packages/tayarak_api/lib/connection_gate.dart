@@ -141,7 +141,9 @@ class _Screen extends StatelessWidget {
                 Text(
                   checking
                       ? tr('ثانية واحدة.')
-                      : tr('اتأكد إن النت شغال، وجرّب تاني. إحنا كمان بنحاول لوحدنا.'),
+                      : tr(
+                          'اتأكد إن النت شغال، وجرّب تاني. إحنا كمان بنحاول لوحدنا.',
+                        ),
                   textAlign: TextAlign.center,
                   style: theme.textTheme.bodyMedium?.copyWith(
                     color: tayarakMuted,
