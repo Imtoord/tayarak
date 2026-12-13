@@ -46,6 +46,10 @@ jobs:
           cache: true
       # JDK 21, not 17: Android lint (inside the firebase_core plugin) calls List.removeLast(),
       # a Java 21 API, so on JDK 17 the release lint task dies before the bundle is built.
+      # Gradle's own cache, so a bundle build does not re-download every Kotlin
+      # and Android artifact on each run. Fewer requests is the real fix for a
+      # registry that answers 429 when several runners ask at once.
+      - uses: gradle/actions/setup-gradle@v4
       - name: Use the runner's JDK 21
         run: echo "JAVA_HOME=$JAVA_HOME_21_X64" >> "$GITHUB_ENV"
       - run: flutter pub get --enforce-lockfile

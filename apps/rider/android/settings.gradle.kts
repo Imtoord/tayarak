@@ -11,6 +11,11 @@ pluginManagement {
     includeBuild("$flutterSdkPath/packages/flutter_tools/gradle")
 
     repositories {
+        // Google's mirror of Maven Central answers first. Maven Central itself
+        // returned 429 Too Many Requests to GitHub runners twice on 13 December
+        // 2026, which failed the Android bundle with no code fault; the mirror is
+        // the same artifacts on a host that is not rate-limited that way.
+        maven("https://maven-central.storage-download.googleapis.com/maven2/")
         google()
         mavenCentral()
         gradlePluginPortal()
