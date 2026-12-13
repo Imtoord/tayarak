@@ -1,0 +1,13 @@
+import pw from '/tmp/tayarak/apps/admin/node_modules/@playwright/test/index.js';
+const { chromium } = pw;
+const b = await chromium.launch({ channel: 'chrome' });
+const ctx = await b.newContext({ viewport: { width: 420, height: 900 }, deviceScaleFactor: 2, locale: 'ar-EG' });
+const p = await ctx.newPage();
+await p.goto('http://127.0.0.1:8100', { waitUntil: 'load' });
+await p.waitForTimeout(9000);
+await p.screenshot({ path: '/downloads/design-customer-home-phone.png' });
+await p.setViewportSize({ width: 834, height: 1112 });
+await p.waitForTimeout(3000);
+await p.screenshot({ path: '/downloads/design-customer-home-tablet.png' });
+console.log('ok');
+await ctx.close(); await b.close();

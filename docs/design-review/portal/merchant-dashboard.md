@@ -20,12 +20,17 @@ what the day has earned. One shop works here, not the whole region.
 - `apps/admin/src/app/merchant/chat.tsx`, `hours.tsx`, `opening.tsx` — the panels behind it.
 - `apps/admin/src/app/ui.tsx` and `globals.css` — the surfaces, the figures strip, the type scale.
 
+## Captured
+
+`design-merchant-dashboard-desktop.png` (1280), `-tablet.png` (834) and `-phone.png` (420), from the running portal
+signed in as a pharmacy's staff member.
+
 ## Known issues
 
-- The five figures used to wrap four and one, leaving an orphan on a second row; the strip is now tuned to fit five
-  on a desktop row, and that change has not been captured yet.
-- The empty board was drawn with a dashed outline while every other surface is a solid card; changed to match, not
-  yet captured.
+- The five figures still wrap four and one, leaving the sales figure alone on a second row. The CSS rule asks for
+  five tracks, but the browser computes four at 228 px each in a 960 px container, so the served rule is not the one
+  in effect. That needs a real look rather than another guess, and it is the most visible layout fault on the screen.
+- The empty board is a solid card now, matching every other surface.
 - The phone layout stacks the sidebar above the board, which pushes the board below the fold.
 - Signing in before the page finishes loading submits the form natively and puts the typed phone and password in the
   address bar. The form is pinned to a POST now; the earlier behaviour should be checked again after a rebuild.
