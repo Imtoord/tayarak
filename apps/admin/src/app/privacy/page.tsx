@@ -1,44 +1,14 @@
-import { msg } from '../../l10n/text.mjs';
 import Preferences from '../../l10n/preferences';
 import { serverI18n } from '../../l10n/server';
-/**
- * Privacy policy (roadmap F6g). DRAFT for legal review before publication: retention periods are owner decision D7,
- * and the controller's legal name and address must be filled in. Google Play needs this page's public URL.
- */
+import { legalUpdated, privacySections, supportEmails } from '../legal-text.mjs';
+/** Privacy policy (roadmap F6g). Google Play uses this page's public URL for both apps. */
 export async function generateMetadata() { const { t } = await serverI18n(); return { title: t('سياسة الخصوصية • طيارك') }; }
-const sections: [string, string[]][] = [
-  [msg('مين احنا'), [msg('طيارك خدمة توصيل من أكتر من محل في طلب واحد، والدفع كاش عند الاستلام. [الاسم القانوني والعنوان — يتكمّل قبل النشر].')]],
-  [msg('بناخد إيه'), [
-    msg('العملاء: الاسم، رقم الموبايل، العناوين اللي بتحفظها وإحداثياتها، الطلبات، المحادثات مع المحل والمندوب، وطلبات الدعم.'),
-    msg('المندوبين: الاسم، رقم الموبايل، نوع المركبة، وموقعك الدقيق طول ما «الاستقبال» شغّال بس، وحركات الكاش (اللي دفعته للمحلات وحصّلته والعمولة).'),
-    msg('المحلات: اسم المحل والفرع والعنوان والمنتجات وأسعارها وحركات الكاش مع المندوبين.'),
-    msg('تقارير الأعطال لو التطبيق اتقفل فجأة: نوع الخطأ ونسخة التطبيق بس، من غير اسم أو رقم أو مكان.'),
-  ]],
-  [msg('ليه'), [msg('علشان نوصّل الطلب، نحسب السعر والطريق، نوزّع الطلبات على المندوبين القريبين، نحاسب المحلات والمندوبين، نرد على الدعم، ونحمي الخدمة من الاحتيال.')]],
-  [msg('مين بيشوف إيه'), [
-    msg('المندوب بيشوف عنوانك بعد ما يقبل طلبك بس.'),
-    msg('المحل بيشوف طلبه بس، من غير رقمك.'),
-    msg('موظفين طيارك بيشوفوا اللي محتاجينه لشغلهم، وكل اللي بيعملوه بيتسجل.'),
-    msg('مش بنبيع بياناتك، ومش بنشاركها مع معلنين. الخرايط والطرق على سيرفراتنا، فموقعك مش بيروح لشركة خرايط.'),
-  ]],
-  [msg('بنحتفظ بيها قد إيه'), [
-    msg('موقع المندوب: [المدة — قرار D7].'),
-    msg('المحادثات والدعم: [المدة — قرار D7].'),
-    msg('الطلبات وحركات الفلوس: المدة اللي القانون والمحاسبة بيطلبوها [المدة — قرار D7]، وبعد مسح الحساب بتفضل من غير اسمك أو رقمك.'),
-    msg('تقارير الأعطال: 30 يوم.'),
-  ]],
-  [msg('حقوقك'), [
-    msg('تقدر تعدّل اسمك ورقمك من «حسابي».'),
-    msg('تقدر تمسح حسابك من التطبيق («حسابي» ← «امسح حسابي») أو من صفحة /delete-account.'),
-    msg('للاستفسار أو الشكوى: دعم طيارك من التطبيق، أو [البريد — يتكمّل قبل النشر].'),
-  ]],
-  [msg('الأمان'), [msg('الاتصال مشفّر (HTTPS)، وكلمات المرور متخزنة بطريقة مايتقريش منها، والدخول للموظفين بخطوتين.')]],
-];
 export default async function Privacy() {
-  const { t } = await serverI18n();
+  const { t, date } = await serverI18n();
   return <main className="portal-main"><article className="stops-card" style={{ maxWidth: 760, margin: '32px auto' }}><Preferences />
     <h1>{t('سياسة الخصوصية')}</h1>
-    <p className="portal-error">{t('مسودة لحد ما تتراجع قانونيًا وتتحدد مدد الاحتفاظ.')}</p>
-    {sections.map(([title, lines]) => <section key={title}><h2>{t(title)}</h2><ul>{lines.map(line => <li key={line}>{t(line)}</li>)}</ul></section>)}
+    <p className="small-note">{t('آخر تحديث: {date}', { date: date(legalUpdated, 'date') })}</p>
+    {privacySections.map(([heading, lines]) => <section key={heading}><h2>{t(heading)}</h2><ul>{lines.map(line => <li key={line}>{t(line, { emails: supportEmails })}</li>)}</ul></section>)}
+    <p><a href="/delete-account">{t('صفحة مسح الحساب')}</a></p>
   </article></main>;
 }

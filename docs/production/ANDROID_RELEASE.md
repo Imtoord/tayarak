@@ -73,6 +73,14 @@ For a small closed test the owner approved APKs signed with a separate **tester 
 - Android refuses an update signed with another key. When the Play build arrives, testers uninstall the test build first.
 - Accounts are made by staff (`CUSTOMER_STAFF_ONBOARDING=true` on staging, decision D5), because there is no SMS.
 
+## Play builds (13 December 2026)
+
+The owner asked for the Play upload on 13 December 2026. The upload key is `D:/tayarak-toolchain/secrets/android-upload/upload.jks` (PKCS12, RSA 4096), one alias per app (`tayarak-customer-upload`, `tayarak-rider-upload`), with `customer.key.properties` and `rider.key.properties` beside it. It is outside Git; the owner keeps an offline copy of the folder.
+
+- Copy `<app>.key.properties` to `apps/<app>/android/key.properties` before building, and remove it afterwards.
+- Play builds use the closed-test flags above plus `--dart-define=CRASH_REPORTS=true` (owner decision, 13 December 2026), and talk to the staging server: there is no production server yet (D1).
+- First Play versions: customer `1.0.7+11`, Rider `1.0.4+6`.
+
 ## Still needed before Play
 
 | Item | Roadmap | Needs |
