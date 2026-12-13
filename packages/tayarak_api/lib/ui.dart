@@ -11,9 +11,9 @@ import 'l10n.dart';
 const tayarakRed = Color(0xFFB91632), tayarakDeepRed = Color(0xFF94112A);
 const tayarakRedSoft = Color(0xFFFCE8ED);
 const tayarakDanger = Color(0xFFB42318), tayarakDangerSoft = Color(0xFFFEE4E2);
-const tayarakGold = Color(0xFFFFC20E), tayarakInk = Color(0xFF2B2038);
-const tayarakMuted = Color(0xFF655B6C), tayarakCanvas = Color(0xFFFFFBF9);
-const tayarakLine = Color(0xFFECE3E5);
+const tayarakGold = Color(0xFFFFC845), tayarakInk = Color(0xFF171824);
+const tayarakMuted = Color(0xFF5F6473), tayarakCanvas = Color(0xFFF8F9FC);
+const tayarakLine = Color(0xFFE5E8F0);
 
 ThemeData tayarakTheme() {
   final scheme = ColorScheme.fromSeed(

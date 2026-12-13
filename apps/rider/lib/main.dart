@@ -231,7 +231,7 @@ class _RiderDemoState extends State<RiderDemo> {
                                           backgroundColor:
                                               entry.value['kind'] == 'pickup'
                                               ? const Color(0xFFFFC845)
-                                              : const Color(0xFF2B2038),
+                                              : tayarakInk,
                                           child: Text(
                                             '${entry.key + 1}',
                                             style: TextStyle(
@@ -261,7 +261,7 @@ class _RiderDemoState extends State<RiderDemo> {
                                     model.fixture['offer']['dropoff'],
                                   ),
                                   child: const CircleAvatar(
-                                    backgroundColor: Color(0xFF2B2038),
+                                    backgroundColor: tayarakInk,
                                     child: Text(
                                       '6',
                                       style: TextStyle(color: Colors.white),

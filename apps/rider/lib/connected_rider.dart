@@ -1345,7 +1345,7 @@ class _ConnectedRiderState extends State<ConnectedRider>
                           child: CircleAvatar(
                             backgroundColor: entry.value.kind == 'PICKUP'
                                 ? const Color(0xFFFFC845)
-                                : const Color(0xFF2B2038),
+                                : tayarakInk,
                             child: Text(
                               '${entry.key + 1}',
                               style: TextStyle(
