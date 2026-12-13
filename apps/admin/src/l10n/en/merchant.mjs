@@ -583,4 +583,5 @@ export default {
   'قيد التوصيل': 'Out for delivery',
   'مشكلة': 'Problem',
   'قيد التنفيذ = اللي اتطلب ناقص اللي اتسلّم والملغي.': 'In progress is what was placed minus what was delivered and what was cancelled.',
+  'إجمالي الطلبات': 'Total orders',
 };

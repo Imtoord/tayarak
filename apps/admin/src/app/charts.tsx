@@ -94,7 +94,7 @@ export function AreaChart({ title, values, labels, money = true, note, height = 
 }
 
 /** A ring of what the orders are right now, with the total in the middle and each share beside it. */
-export function DonutChart({ title, slices, centerLabel, note, order }: { title: string; slices: { key: string; label: string; value: number; tone?: string }[]; centerLabel: string; note?: string; order?: { label: string; value: number | null; tone?: string }[] }) {
+export function DonutChart({ title, slices, centerLabel, note, order, percentOnly = false }: { title: string; slices: { key: string; label: string; value: number; tone?: string }[]; centerLabel: string; note?: string; order?: { label: string; value: number | null; tone?: string }[]; percentOnly?: boolean }) {
   const { t, number } = useI18n();
   const ring = donutArcs(slices.map(slice => slice.value));
   return <section className="card donut-card" aria-labelledby="donut-title">
@@ -111,7 +111,7 @@ export function DonutChart({ title, slices, centerLabel, note, order }: { title:
           state the service cannot count an em dash. A missing slice is not a zero. */}
       <ul className="donut-legend">{(order ?? slices.filter(slice => slice.value > 0).map(slice => ({ label: slice.label, value: slice.value as number | null, tone: slice.tone }))).map(row => row.value === null
         ? <li key={row.label} className="legend-gap"><span className="legend-label">{t(row.label)}</span><bdi className="legend-value">—</bdi></li>
-        : <li key={row.label} data-tone={row.tone ?? 'brand'}><span className="legend-label">{t(row.label)}</span><bdi className="legend-value">{t('{count} ({percent}%)', { count: number(row.value), percent: share(row.value, ring.total) })}</bdi></li>)}</ul>
+        : <li key={row.label} data-tone={row.tone ?? 'brand'}><span className="legend-label">{t(row.label)}</span><bdi className="legend-value">{percentOnly ? `${share(row.value, ring.total)}%` : t('{count} ({percent}%)', { count: number(row.value), percent: share(row.value, ring.total) })}</bdi></li>)}</ul>
     </div>}
   </section>;
 }

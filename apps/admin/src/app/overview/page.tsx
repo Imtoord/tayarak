@@ -66,11 +66,11 @@ function Board({ session, expired, region }: { session: WebSession; expired: () 
       </div></div>
     <RecoveryStatus {...desk} />{!counts && desk.busy && <Skeleton />}
     <AdminFigures items={figures} />
-    <div className="dash-row">
+    <div className="dash-row three">
       <AreaChart line="red" title={preset === 'today' ? t('مبيعات اليوم') : preset === 'month' ? t('مبيعات آخر 30 يوم') : t('مبيعات آخر 7 أيام')} values={weekDays.map(day => day.value)} labels={weekDays.map(day => weekdayName(day.day, locale))} note={t('قيمة البضاعة، مش إيراد المنصة')} />
       {/* The poster names five states and the service counts three. «قيد التنفيذ» is the rest of the day's orders, and
           the two states the service does not separate are named beside it with no number rather than a made-up one. */}
-      <DonutChart title={t('توزيع الطلبات حسب الحالة')} centerLabel={t('طلب')} note={t('قيد التنفيذ = اللي اتطلب ناقص اللي اتسلّم والملغي.')}
+      <DonutChart percentOnly title={t('توزيع الطلبات حسب الحالة')} centerLabel={t('إجمالي الطلبات')} note={t('قيد التنفيذ = اللي اتطلب ناقص اللي اتسلّم والملغي.')}
         slices={[
           { key: 'delivered', label: t('تم التسليم'), value: delivered ?? 0, tone: 'success' },
           { key: 'moving', label: t('قيد التنفيذ'), value: moving ?? 0, tone: 'gold' },
@@ -84,9 +84,9 @@ function Board({ session, expired, region }: { session: WebSession; expired: () 
           { label: t('ملغي'), value: cancelled, tone: 'brand' },
           { label: t('مشكلة'), value: null },
         ]} />
+      <RiderMap session={session} expired={expired} regionId={region} />
     </div>
     <div className="dash-row even">
-      <RiderMap session={session} expired={expired} regionId={region} />
       <section className="card" aria-labelledby="attention-title">
         <header className="card-head"><h3 id="attention-title">{t('محتاج تدخّل')}</h3>{counts && <span className="card-note">{t('الأرقام وقت آخر تحديث')}</span>}</header>
         {counts && (open.length
