@@ -42,12 +42,15 @@ class _PharmacyCodeScreenState extends State<PharmacyCodeScreen> {
         DateTime.now().microsecondsSinceEpoch.toString(),
       );
       widget.onAdded();
-      if (mounted) setState(() => done = true);
+      if (mounted) {
+        setState(() => done = true);
+      }
     } on ApiException catch (e) {
       if (mounted) setState(() => error = e.message);
     } catch (_) {
-      if (mounted)
+      if (mounted) {
         setState(() => error = tr('مش عارفين نضيف الكود دلوقتي. جرّب تاني.'));
+      }
     } finally {
       if (mounted) setState(() => busy = false);
     }

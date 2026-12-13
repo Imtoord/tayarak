@@ -81,12 +81,20 @@ class CartStore extends ChangeNotifier {
   /// Units in the cart (the red counter).
   int get count => _ids.fold(0, (sum, id) => sum + qtyOf(id));
 
+  /// The pharmacy's invoice lines, which the customer does not add or remove here: the pharmacy wrote them and the
+  /// code put them in. They are part of the same basket and the same total.
+  int get pharmacyTotal =>
+      cart?.pharmacy.fold<int>(0, (sum, group) => sum + group.totalPiasters) ??
+      0;
+
   /// The goods total as shown now. The service's total wins as soon as it answers.
-  int get total => _ids.fold(
-    0,
-    (sum, id) =>
-        sum + qtyOf(id) * (line(id)?.observedPiasters ?? _prices[id] ?? 0),
-  );
+  int get total =>
+      _ids.fold(
+        0,
+        (sum, id) =>
+            sum + qtyOf(id) * (line(id)?.observedPiasters ?? _prices[id] ?? 0),
+      ) +
+      pharmacyTotal;
 
   /// True while a change has not been answered yet.
   bool get settling => _wanted.isNotEmpty;
