@@ -745,4 +745,8 @@ const customerEnglish = <String, String>{
       "The map appears here once the rider picks up your order.",
   'ص': "AM",
   'م': "PM",
+  'محسوب من مكان المندوب دلوقتي، مش وعد.':
+      "Calculated from the rider's position right now, not a promise.",
+  'تقدير من خطة المشوار، مش وعد.':
+      "An estimate from the trip plan, not a promise.",
 };

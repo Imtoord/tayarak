@@ -2602,10 +2602,51 @@ class _CustomerOrderDetailState extends State<CustomerOrderDetail>
       widget.api.identity?.id == pageActor &&
       widget.api.identity?.role == 'CUSTOMER' &&
       widget.api.sessionRevision == pageRevision;
+
+  /// The tracking endpoint's own arrival estimate, asked for only while a Rider carries the order.
+  DateTime? etaAt;
+  bool etaLive = false;
+
   void clearPrivate() {
     order = null;
     deliveryRefresh = 0;
+    etaAt = null;
+    etaLive = false;
     readEpoch++;
+  }
+
+  /// The arrival the tracking endpoint computes, read only while a Rider carries the order. A refused or failed
+  /// read leaves the row without a time rather than with an old one.
+  Future<void> readEta(Map order) async {
+    final status = text(order['status']);
+    final carried =
+        order['riderAssigned'] == true ||
+        const ['PICKING_UP', 'OUT_FOR_DELIVERY'].contains(status);
+    if (!carried) {
+      if (etaAt != null && mounted) {
+        setState(() {
+          etaAt = null;
+          etaLive = false;
+        });
+      }
+      return;
+    }
+    try {
+      final view = OrderTrackingView.fromJson(
+        await widget.api.orderTracking(widget.orderId),
+      );
+      if (!mounted || !currentPage) return;
+      setState(() {
+        etaAt = view.arrivesAt;
+        etaLive = view.liveEta;
+      });
+    } catch (_) {
+      if (!mounted || !currentPage) return;
+      setState(() {
+        etaAt = null;
+        etaLive = false;
+      });
+    }
   }
 
   @override
@@ -2640,6 +2681,7 @@ class _CustomerOrderDetailState extends State<CustomerOrderDetail>
         order = result;
         if (changed) deliveryRefresh++;
       });
+      unawaited(readEta(result));
     } on ApiException catch (e) {
       if (mounted && const [401, 403, 404].contains(e.status)) {
         setState(clearPrivate);
@@ -2664,6 +2706,7 @@ class _CustomerOrderDetailState extends State<CustomerOrderDetail>
         order = result;
         deliveryRefresh++;
       });
+      unawaited(readEta(result));
     }
   });
   @override
@@ -2737,9 +2780,9 @@ class _CustomerOrderDetailState extends State<CustomerOrderDetail>
                         ),
                       ),
                     ),
-                  const Padding(
-                    padding: EdgeInsets.only(top: 12),
-                    child: ArrivalRow(),
+                  Padding(
+                    padding: const EdgeInsets.only(top: 12),
+                    child: ArrivalRow(etaAt: etaAt, etaLive: etaLive),
                   ),
                   if (sandbox)
                     DeliveryEntry(
@@ -3118,7 +3161,14 @@ class OrderTimeline extends StatelessWidget {
 /// When the order is expected, in one row. The order carries no window, so the row holds its place with a dash and
 /// says so underneath; the tracking screen shows the Rider's own estimate when there is one.
 class ArrivalRow extends StatelessWidget {
-  const ArrivalRow({super.key});
+  const ArrivalRow({super.key, this.etaAt, this.etaLive = false});
+
+  /// The arrival the tracking endpoint computed, or null before a Rider carries the order.
+  final DateTime? etaAt;
+
+  /// The estimate comes from the Rider's current position rather than the plan made at assignment.
+  final bool etaLive;
+
   @override
   Widget build(BuildContext context) => Card(
     child: Padding(
@@ -3132,20 +3182,27 @@ class ArrivalRow extends StatelessWidget {
               const SizedBox(width: 12),
               Expanded(child: Text(tr('الوقت المتوقع للوصول'))),
               const SizedBox(width: 8),
-              const Flexible(
+              Flexible(
                 child: Text(
-                  '—',
+                  etaAt == null ? '—' : clockOn(etaAt!),
                   textAlign: TextAlign.end,
-                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+                  style: const TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
               ),
             ],
           ),
           const SizedBox(height: 6),
           Text(
-            tr(
-              'مفيش موعد وصول معروف دلوقتي. الموعد الحقيقي بيظهر في تتبع المندوب لما الطلب يتحرك.',
-            ),
+            etaAt == null
+                ? tr(
+                    'مفيش موعد وصول معروف دلوقتي. الموعد الحقيقي بيظهر في تتبع المندوب لما الطلب يتحرك.',
+                  )
+                : etaLive
+                ? tr('محسوب من مكان المندوب دلوقتي، مش وعد.')
+                : tr('تقدير من خطة المشوار، مش وعد.'),
             style: const TextStyle(fontSize: 12.5, color: tayarakMuted),
           ),
         ],
