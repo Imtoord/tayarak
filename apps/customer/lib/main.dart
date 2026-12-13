@@ -613,7 +613,7 @@ class _CustomerHomeState extends State<CustomerHome> {
                         onTap: openRide,
                       ),
                     ),
-                  heading(tr('يومك أسهل مع طيارك')),
+                  heading(tr('يومك أسهل مع طيارك'), top: 28),
                   LayoutBuilder(
                     builder: (context, box) {
                       // A tablet is not a wide phone: three across once there is
@@ -621,6 +621,15 @@ class _CustomerHomeState extends State<CustomerHome> {
                       final columns = box.maxWidth >= 600 ? 3 : 2;
                       final width =
                           (box.maxWidth - (columns - 1) * 12) / columns;
+                      // The review fixed the phone card at 188 x 118 and the
+                      // tablet card a little taller. A larger text size wins over
+                      // both: the card grows rather than clipping its own label.
+                      final scale = MediaQuery.textScalerOf(context).scale(1);
+                      final double? height = scale > 1.15
+                          ? null
+                          : columns == 2
+                          ? 118.0
+                          : 132.0;
                       return Wrap(
                         spacing: 12,
                         runSpacing: 12,
@@ -630,6 +639,7 @@ class _CustomerHomeState extends State<CustomerHome> {
                             tr('من مطاعم المنطقة'),
                             Icons.restaurant_outlined,
                             width,
+                            height,
                             () => openShops(tr('طلبات المطاعم'), 'RESTAURANT'),
                           ),
                           service(
@@ -637,6 +647,7 @@ class _CustomerHomeState extends State<CustomerHome> {
                             tr('احتياجات البيت'),
                             Icons.shopping_basket_outlined,
                             width,
+                            height,
                             () => openShops(tr('سوبر ماركت'), 'GROCERY'),
                           ),
                           service(
@@ -644,6 +655,7 @@ class _CustomerHomeState extends State<CustomerHome> {
                             tr('روشتتك وكود الصيدلية'),
                             Icons.local_pharmacy_outlined,
                             width,
+                            height,
                             openPharmacies,
                           ),
                           service(
@@ -651,6 +663,7 @@ class _CustomerHomeState extends State<CustomerHome> {
                             tr('مندوب يستلم ويوصّل'),
                             Icons.inventory_2_outlined,
                             width,
+                            height,
                             openParcels,
                           ),
                           service(
@@ -658,6 +671,7 @@ class _CustomerHomeState extends State<CustomerHome> {
                             tr('بنشتريها ونوصّلها'),
                             Icons.shopping_bag_outlined,
                             width,
+                            height,
                             orderAnything,
                           ),
                           service(
@@ -665,13 +679,14 @@ class _CustomerHomeState extends State<CustomerHome> {
                             tr('مندوب يوصّلك'),
                             Icons.two_wheeler_outlined,
                             width,
+                            height,
                             openRide,
                           ),
                         ],
                       );
                     },
                   ),
-                  heading(tr('كل اللي محتاجه')),
+                  heading(tr('كل اللي محتاجه'), top: 28),
                   if (visible.isEmpty)
                     Padding(
                       padding: const EdgeInsets.all(24),
@@ -681,7 +696,7 @@ class _CustomerHomeState extends State<CustomerHome> {
                         }),
                       ),
                     ),
-                  categoryGrid(visible),
+                  categoryGrid(visible.where((c) => c.$4 != null).toList()),
                   const SizedBox(height: 22),
                   Container(
                     padding: const EdgeInsets.all(18),
@@ -752,8 +767,8 @@ class _CustomerHomeState extends State<CustomerHome> {
     );
   }
 
-  Widget heading(String title) => Padding(
-    padding: const EdgeInsets.only(top: 24, bottom: 12),
+  Widget heading(String title, {double top = 24}) => Padding(
+    padding: EdgeInsets.only(top: top, bottom: 12),
     child: Semantics(
       header: true,
       child: Text(
@@ -940,53 +955,59 @@ class _CustomerHomeState extends State<CustomerHome> {
     String note,
     IconData icon,
     double width,
+    double? height,
     VoidCallback onTap,
   ) => SizedBox(
     width: width,
-    child: Material(
-      color: Colors.white,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(22),
-        side: const BorderSide(color: tayarakLine),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.all(14),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Container(
-                width: 40,
-                height: 40,
-                decoration: BoxDecoration(
-                  color: tayarakRedSoft,
-                  borderRadius: BorderRadius.circular(14),
+    // A minimum, not a fixed height: 118 is the resting size the review asked
+    // for, and a larger text size grows the card instead of clipping it.
+    child: ConstrainedBox(
+      constraints: BoxConstraints(minHeight: height ?? 0),
+      child: Material(
+        color: Colors.white,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(22),
+          side: const BorderSide(color: tayarakLine),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.all(14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Container(
+                  width: 40,
+                  height: 40,
+                  decoration: BoxDecoration(
+                    color: tayarakRedSoft,
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  child: Icon(icon, size: 20, color: brandRed),
                 ),
-                child: Icon(icon, size: 20, color: brandRed),
-              ),
-              const SizedBox(height: 10),
-              Text(
-                title,
-                style: const TextStyle(
-                  fontSize: 15.5,
-                  fontWeight: FontWeight.w800,
-                  color: tayarakInk,
-                  height: 1.25,
+                const SizedBox(height: 10),
+                Text(
+                  title,
+                  style: const TextStyle(
+                    fontSize: 15.5,
+                    fontWeight: FontWeight.w800,
+                    color: tayarakInk,
+                    height: 1.25,
+                  ),
                 ),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                note,
-                style: const TextStyle(
-                  fontSize: 12.5,
-                  fontWeight: FontWeight.w500,
-                  color: tayarakMuted,
-                  height: 1.35,
+                const SizedBox(height: 4),
+                Text(
+                  note,
+                  style: const TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w500,
+                    color: tayarakMuted,
+                    height: 1.35,
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
@@ -1150,9 +1171,25 @@ class _HomeHeader extends StatelessWidget {
                     style: const TextStyle(
                       fontSize: 30,
                       fontWeight: FontWeight.w800,
-                      color: tayarakInk,
+                      color: tayarakRed,
                       letterSpacing: -0.5,
                       height: 34 / 30,
+                    ),
+                  ),
+                ),
+                // The wordmark carries the gold rule the sheets put under it.
+                // There is no official logo file in the repository yet, so this
+                // is the typographic mark docs/BRAND.md allows, not a new logo.
+                const Padding(
+                  padding: EdgeInsets.only(top: 5),
+                  child: SizedBox(
+                    width: 44,
+                    height: 3,
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: tayarakGold,
+                        borderRadius: BorderRadius.all(Radius.circular(2)),
+                      ),
                     ),
                   ),
                 ),
