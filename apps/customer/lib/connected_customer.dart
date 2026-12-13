@@ -1289,19 +1289,13 @@ class _CustomerProductsState extends State<CustomerProducts> with ApiWork {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    widget.branch.vendorName,
-                    style: const TextStyle(
-                      fontSize: 18,
-                      fontWeight: FontWeight.w900,
-                    ),
-                  ),
+                  // The shop's name is already the page title above; the card
+                  // carries the branch and nothing the header repeats.
                   ShopCover(api: widget.api, branch: widget.branch),
-                  if (widget.branch.label != widget.branch.vendorName)
-                    Text(
-                      widget.branch.label,
-                      style: const TextStyle(color: tayarakMuted),
-                    ),
+                  Text(
+                    widget.branch.label,
+                    style: const TextStyle(color: tayarakMuted),
+                  ),
                 ],
               ),
             ),
