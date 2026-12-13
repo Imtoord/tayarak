@@ -163,6 +163,7 @@ Fixed when the app is built, and readable by anyone who has the app.
 | `FIREBASE_SENDER_ID` | `packages/tayarak_api/lib/push.dart` | **no** | Dart define: the Firebase project number. |
 | `LEGAL_BASE_URL` | `apps/customer/lib/legal_links.dart`, `apps/rider/lib/legal_links.dart` | **no** | Dart define: where the terms and privacy pages are opened from. |
 | `MAP_PROVIDER` | `packages/tayarak_api/lib/basemap.dart` | **no** | Dart define: `protomaps` draws the Protomaps basemap through the API (MAPS.md). |
+| `DEMO_MODE` | `packages/tayarak_api/lib/tayarak_api.dart` | **no** | Dart define: `true` in the offline demo build only. Shows the simulation switch, fixture data and demo-only labels. Never set in a build that talks to a real service. |
 | `MAP_TILE_URL` | `packages/tayarak_api/lib/basemap.dart` | **no** | Dart define: the owner's own raster tile server (`https://…`), used when `MAP_PROVIDER` is not set. |
 | `SIMULATED_POSITION` | `apps/rider/lib/connected_rider.dart` | **no** | Dart define: offline demo build only; the Rider app sends a fixed synthetic position instead of GPS. |
 | `DEMO_MAP_ORIGIN` | `apps/api/scripts/owned-finance-lab.mjs`, `packages/tayarak_api/lib/customer_quote.dart` | **no** | Local demo videos only: `lat,lng` that every synthetic lab and app point is moved to (default `27,31`). Lab setting and Dart define. |
