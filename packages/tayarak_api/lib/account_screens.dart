@@ -461,10 +461,7 @@ class _AccountScreenState extends State<AccountScreen> with _Step {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(
-      title: Text(tr('بيانات حسابي')),
-      actions: barActions(context),
-    ),
+    appBar: AppBar(title: Text(tr('بيانات حسابي'))),
     body: PageBody(
       onRefresh: load,
       children: [

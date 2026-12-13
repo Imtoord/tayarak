@@ -361,13 +361,6 @@ class LinkTile extends StatelessWidget {
   );
 }
 
-/// What the running app puts at the end of its pages' bars: the customer app's cart. Null in the Rider app.
-WidgetBuilder? appBarExtra;
-
-/// A page's own bar buttons, then the app's [appBarExtra].
-List<Widget> barActions(BuildContext context, [List<Widget> own = const []]) =>
-    [...own, if (appBarExtra case final extra?) Builder(builder: extra)];
-
 /// Keeps long lines readable on tablets and the web preview.
 class PageBody extends StatelessWidget {
   const PageBody({

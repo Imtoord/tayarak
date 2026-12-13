@@ -481,10 +481,7 @@ class _CustomerRideRequestState extends State<CustomerRideRequest>
   Widget build(BuildContext context) {
     final fare = quote;
     return Scaffold(
-      appBar: AppBar(
-        title: Text(tr('مشوار شخصي')),
-        actions: barActions(context),
-      ),
+      appBar: AppBar(title: Text(tr('مشوار شخصي'))),
       body: !widget.api.authenticated
           ? sessionLost(context)
           : PageBody(
@@ -1102,7 +1099,7 @@ class _CustomerRideScreenState extends State<CustomerRideScreen> {
     return Scaffold(
       appBar: AppBar(
         title: Text(tr('مشوارك')),
-        actions: barActions(context, [
+        actions: [
           if (value != null && value.code.isNotEmpty)
             Padding(
               padding: const EdgeInsetsDirectional.only(end: 6),
@@ -1113,7 +1110,7 @@ class _CustomerRideScreenState extends State<CustomerRideScreen> {
             onPressed: loading ? null : load,
             icon: const Icon(Icons.refresh),
           ),
-        ]),
+        ],
       ),
       body: PageBody(
         onRefresh: load,
@@ -1510,7 +1507,7 @@ class _CustomerRidesState extends State<CustomerRides> with ApiWork {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: Text(tr('مشاويري')), actions: barActions(context)),
+    appBar: AppBar(title: Text(tr('مشاويري'))),
     body: !widget.api.authenticated
         ? sessionLost(context)
         : PageBody(

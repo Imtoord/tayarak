@@ -11,6 +11,7 @@ import 'package:tayarak_api/ui.dart';
 import 'cart_store.dart';
 import 'cart_ui.dart';
 import 'connected_customer.dart';
+import 'floating_cart.dart';
 
 /// The rows under the banners on the home (roadmap F10.1, docs/DISCOVERY_AND_ADDRESSES.md):
 ///
@@ -642,6 +643,7 @@ class _CategoryProductsScreenState extends State<CategoryProductsScreen> {
     await Navigator.push(
       context,
       MaterialPageRoute<void>(
+        settings: withoutFloatingCart,
         builder: (_) => CustomerCart(api: widget.api, fromShops: true),
       ),
     );
@@ -730,7 +732,6 @@ class _CategoryProductsScreenState extends State<CategoryProductsScreen> {
       builder: (context, _) => Scaffold(
         appBar: AppBar(
           title: Text(page?.category.name ?? widget.category.name),
-          actions: [cartButton(context, widget.api)],
         ),
         bottomNavigationBar: widget.api.authenticated
             ? CartBar(api: widget.api, onOpen: openCart)

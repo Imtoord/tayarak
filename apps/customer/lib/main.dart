@@ -17,12 +17,11 @@ import 'package:tayarak_api/tayarak_api.dart';
 import 'package:tayarak_api/l10n.dart';
 import 'package:tayarak_api/ui.dart';
 
-import 'cart_store.dart';
-import 'cart_ui.dart';
 import 'customer_anything.dart';
 import 'connected_customer.dart';
 import 'customer_design.dart';
 import 'customer_ride.dart';
+import 'floating_cart.dart';
 import 'l10n_en.dart';
 import 'customer_search.dart';
 import 'home_banners.dart';
@@ -47,13 +46,29 @@ Future<void> main() async {
   runApp(const TayarakCustomer());
 }
 
-class TayarakCustomer extends StatelessWidget {
-  const TayarakCustomer({super.key});
+class TayarakCustomer extends StatefulWidget {
+  const TayarakCustomer({super.key, this.client});
+  final TayarakApi? client;
+  @override
+  State<TayarakCustomer> createState() => _TayarakCustomerState();
+}
+
+class _TayarakCustomerState extends State<TayarakCustomer> {
+  final cart = FloatingCartController();
+  @override
+  void dispose() {
+    cart.dispose();
+    super.dispose();
+  }
+
   @override
   Widget build(BuildContext context) => LanguageScope(
     builder: (context, language) => MaterialApp(
       debugShowCheckedModeBanner: false,
       title: tr('طيارك'),
+      navigatorObservers: [cart],
+      builder: (context, child) =>
+          FloatingCartLayer(controller: cart, child: child!),
       locale: appLocale,
       supportedLocales: supportedAppLocales,
       localizationsDelegates: GlobalMaterialLocalizations.delegates,
@@ -68,7 +83,8 @@ class TayarakCustomer extends StatelessWidget {
       home: TayarakSplash(
         colors: SplashColors.customer,
         tagline: tr('طلباتك، بكل عناية'),
-        child: const CustomerHome(),
+        onDone: cart.opened,
+        child: CustomerHome(client: widget.client),
       ),
     ),
   );
@@ -206,7 +222,6 @@ class _CustomerHomeState extends State<CustomerHome> {
   @override
   void initState() {
     super.initState();
-    appBarExtra = cartAction;
     // On Android the customer stays signed in between launches (roadmap F5d).
     if (widget.client == null) {
       // Off unless the build carries the Firebase settings (docs/production/PUSH.md).
@@ -235,7 +250,6 @@ class _CustomerHomeState extends State<CustomerHome> {
 
   @override
   void dispose() {
-    if (appBarExtra == cartAction) appBarExtra = null;
     if (widget.client == null) api.close();
     super.dispose();
   }
@@ -474,7 +488,13 @@ class _CustomerHomeState extends State<CustomerHome> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
+  Widget build(BuildContext context) {
+    FloatingCartScope.maybeOf(context)
+        ?.attach(api.authenticated ? api : null, onRegionSelected: setRegion);
+    return page();
+  }
+
+  Widget page() => Scaffold(
     extendBody: true,
     // Built under the Scaffold, so the padding counts the bar that floats over the body.
     body: Builder(
@@ -505,27 +525,11 @@ class _CustomerHomeState extends State<CustomerHome> {
     ),
   );
 
-  Future<void> openCart(BuildContext page) async {
-    await Navigator.push(
-      page,
-      MaterialPageRoute<void>(
-        builder: (_) => CustomerCart(api: api, onRegionSelected: setRegion),
-      ),
-    );
-    if (mounted) await CartStore.of(api).load();
-  }
-
-  /// The cart at the end of every page's bar, empty or not.
-  Widget cartAction(BuildContext page) => api.authenticated
-      ? CartIconButton(api: api, onOpen: () => openCart(page))
-      : const SizedBox.shrink();
-
   /// The bar of a tab that is not a page of its own.
   Widget tabBar(BuildContext context, String title) => AppBar(
     primary: false,
     automaticallyImplyLeading: false,
     title: Text(title),
-    actions: barActions(context),
   );
 
   Widget home(BuildContext context) {
@@ -556,13 +560,6 @@ class _CustomerHomeState extends State<CustomerHome> {
                           tr('سجّل دخولك علشان تتابع تحديثات طلباتك.'),
                           login: true,
                         ),
-                  cart: api.authenticated
-                      ? CartIconButton(
-                          api: api,
-                          light: true,
-                          onOpen: () => openCart(context),
-                        )
-                      : null,
                   region: regionPill(),
                   search: searchField(),
                 ),
@@ -895,6 +892,7 @@ class _CustomerHomeState extends State<CustomerHome> {
     if (tab == 4) {
       final account = CustomerAccount(
         api: api,
+        onSignedIn: () => setState(() {}),
         onRegionSelected: setRegion,
         onSignedOut: () {
           // What the customer opened stays on the phone only, and never outlives the account (F10.1).
@@ -1037,12 +1035,10 @@ List<(String, String)> get _help => [
 class _HomeHeader extends StatelessWidget {
   const _HomeHeader({
     required this.onNotifications,
-    required this.cart,
     required this.region,
     required this.search,
   });
   final VoidCallback onNotifications;
-  final Widget? cart;
   final Widget region, search;
   @override
   Widget build(BuildContext context) => DecoratedBox(
@@ -1092,7 +1088,6 @@ class _HomeHeader extends StatelessWidget {
                     ),
                     child: const LanguageSwitch(),
                   ),
-                  ?cart,
                   IconButton(
                     tooltip: tr('الإشعارات'),
                     onPressed: onNotifications,

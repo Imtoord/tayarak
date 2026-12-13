@@ -46,7 +46,11 @@ class TayarakSplash extends StatefulWidget {
     required this.colors,
     required this.tagline,
     this.duration = const Duration(milliseconds: 2100),
+    this.onDone,
   });
+
+  /// Called once, when [child] is all there is on the screen.
+  final VoidCallback? onDone;
   final Widget child;
   final SplashColors colors;
   final String tagline;
@@ -77,7 +81,9 @@ class _TayarakSplashState extends State<TayarakSplash>
     intro.forward().whenComplete(() {
       if (!mounted) return;
       exit.forward().whenComplete(() {
-        if (mounted) setState(() => done = true);
+        if (!mounted) return;
+        setState(() => done = true);
+        widget.onDone?.call();
       });
     });
   }

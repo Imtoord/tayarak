@@ -193,7 +193,7 @@ class _FavoritesScreenState extends State<FavoritesScreen> {
             widget.picture?.call(item) ??
             Icon(
               item.isProduct
-                  ? Icons.shopping_basket_outlined
+                  ? Icons.shopping_bag_outlined
                   : Icons.storefront_outlined,
               color: ok ? tayarakRed : tayarakMuted,
             ),
@@ -220,7 +220,7 @@ class _FavoritesScreenState extends State<FavoritesScreen> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: Text(tr('المفضلة')), actions: barActions(context)),
+    appBar: AppBar(title: Text(tr('المفضلة'))),
     body: PageBody(
       onRefresh: load,
       children: [
@@ -426,10 +426,7 @@ class _ReorderScreenState extends State<ReorderScreen> {
     final p = preview;
     final ready = p?.lines.where((l) => l.orderable).length ?? 0;
     return Scaffold(
-      appBar: AppBar(
-        title: Text(tr('اطلب تاني')),
-        actions: barActions(context),
-      ),
+      appBar: AppBar(title: Text(tr('اطلب تاني'))),
       body: PageBody(
         onRefresh: done == null ? load : null,
         children: [

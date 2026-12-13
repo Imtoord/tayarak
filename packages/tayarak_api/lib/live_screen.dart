@@ -391,10 +391,7 @@ class _RiderLiveScreenState extends State<RiderLiveScreen> with _LiveWork {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(
-      title: Text(tr('الطلبات الحقيقية')),
-      actions: barActions(context),
-    ),
+    appBar: AppBar(title: Text(tr('الطلبات الحقيقية'))),
     body: PageBody(
       onRefresh: load,
       children: [
@@ -775,7 +772,7 @@ class _CustomerLiveOrdersScreenState extends State<CustomerLiveOrdersScreen>
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: Text(tr('طلباتك')), actions: barActions(context)),
+    appBar: AppBar(title: Text(tr('طلباتك'))),
     body: PageBody(
       onRefresh: load,
       children: [

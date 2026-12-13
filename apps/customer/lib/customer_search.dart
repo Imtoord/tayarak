@@ -153,10 +153,7 @@ class _CustomerSearchState extends State<CustomerSearch> {
   Widget build(BuildContext context) {
     final found = result;
     return Scaffold(
-      appBar: AppBar(
-        title: Text(tr('البحث')),
-        actions: [cartButton(context, widget.api)],
-      ),
+      appBar: AppBar(title: Text(tr('البحث'))),
       body: !widget.api.authenticated
           ? sessionLost(context)
           : PageBody(

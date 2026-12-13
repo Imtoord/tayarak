@@ -70,7 +70,7 @@ class _CustomerAddressesState extends State<CustomerAddresses> with ApiWork {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: Text(tr('عناويني')), actions: barActions(context)),
+    appBar: AppBar(title: Text(tr('عناويني'))),
     body: !widget.api.authenticated
         ? sessionLost(context)
         : PageBody(

@@ -421,7 +421,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     return Scaffold(
       appBar: AppBar(
         title: Text(widget.title),
-        actions: barActions(context, [
+        actions: [
           IconButton(
             tooltip: tr('تحديث الرسايل'),
             onPressed: busy ? null : load,
@@ -441,7 +441,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                 ),
               ],
             ),
-        ]),
+        ],
       ),
       body: Column(
         children: [
@@ -1055,7 +1055,7 @@ class _ChatInboxScreenState extends State<ChatInboxScreen>
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: Text(tr('محادثاتي')), actions: barActions(context)),
+    appBar: AppBar(title: Text(tr('محادثاتي'))),
     body: RefreshIndicator(
       onRefresh: load,
       child: ListView(

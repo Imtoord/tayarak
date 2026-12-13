@@ -9,6 +9,7 @@ import 'customer_addresses.dart';
 import 'customer_quote_preview.dart';
 import 'customer_ride.dart';
 import 'customer_design.dart';
+import 'floating_cart.dart';
 
 import 'package:tayarak_api/account_screens.dart';
 import 'package:tayarak_api/customer_funding_screen.dart';
@@ -96,27 +97,6 @@ Widget amountRow(String label, int piasters, {bool strong = false}) => Wrap(
       ),
     ),
   ],
-);
-Widget cartButton(
-  BuildContext context,
-  TayarakApi api, {
-  VoidCallback? onReturn,
-  GlobalKey? target,
-}) => CartIconButton(
-  api: api,
-  target: target,
-  onOpen: () async {
-    await Navigator.push(
-      context,
-      MaterialPageRoute<void>(
-        builder: (_) => CustomerCart(api: api, fromShops: true),
-      ),
-    );
-    if (context.mounted) {
-      await CartStore.of(api).load();
-      onReturn?.call();
-    }
-  },
 );
 
 /// The parcel hub, with the customer's own address form for a new pickup or drop-off.
@@ -263,10 +243,11 @@ class CustomerAccount extends StatefulWidget {
     super.key,
     required this.api,
     this.onRegionSelected,
+    this.onSignedIn,
     this.onSignedOut,
   });
   final TayarakApi api;
-  final VoidCallback? onSignedOut;
+  final VoidCallback? onSignedIn, onSignedOut;
   final ValueChanged<String>? onRegionSelected;
   @override
   State<CustomerAccount> createState() => _CustomerAccountState();
@@ -322,6 +303,7 @@ class _CustomerAccountState extends State<CustomerAccount> with ApiWork {
           role: 'CUSTOMER',
           onSignedIn: () async {
             setState(() {});
+            widget.onSignedIn?.call();
             loadRides();
           },
         )
@@ -666,10 +648,7 @@ class _CustomerMarketState extends State<CustomerMarket> with ApiWork {
         ? branches
         : branches.where((b) => b.category == category).toList();
     return Scaffold(
-      appBar: AppBar(
-        title: Text(tr('محلات طيارك')),
-        actions: [cartButton(context, widget.api)],
-      ),
+      appBar: AppBar(title: Text(tr('محلات طيارك'))),
       bottomNavigationBar: widget.api.authenticated
           ? CartBar(
               api: widget.api,
@@ -813,7 +792,6 @@ class _CustomerProductsState extends State<CustomerProducts> with ApiWork {
   bool more = false;
   late final favorites = FavoriteSet(widget.api);
   late final store = CartStore.of(widget.api);
-  final cartIcon = GlobalKey(debugLabel: 'cart icon');
   final pictures = <String, GlobalKey>{};
   final scroll = ScrollController();
   @override
@@ -879,7 +857,7 @@ class _CustomerProductsState extends State<CustomerProducts> with ApiWork {
         flyToCart(
           context,
           from: from,
-          to: cartIcon,
+          to: FloatingCartScope.maybeOf(context)?.buttonKey,
           picture: ProductPicture(
             api: widget.api,
             imageId: product.imageId,
@@ -913,6 +891,7 @@ class _CustomerProductsState extends State<CustomerProducts> with ApiWork {
     await Navigator.push(
       context,
       MaterialPageRoute<void>(
+        settings: withoutFloatingCart,
         builder: (_) => CustomerCart(api: widget.api, fromShops: true),
       ),
     );
@@ -1197,7 +1176,6 @@ class _CustomerProductsState extends State<CustomerProducts> with ApiWork {
               id: widget.branch.id,
               name: widget.branch.vendorName,
             ),
-            CartIconButton(api: widget.api, target: cartIcon, onOpen: openCart),
           ],
         ),
         bottomNavigationBar: widget.api.authenticated
@@ -1528,12 +1506,16 @@ class _CustomerCartState extends State<CustomerCart> with ApiWork {
     if (live && cart != null) {
       final placed = await Navigator.of(context).push<String>(
         MaterialPageRoute(
+          settings: withoutFloatingCart,
           builder: (_) => LiveCheckoutScreen(
             api: api,
             cart: cart!,
             addAddress: (context) => Navigator.push<String>(
               context,
-              MaterialPageRoute(builder: (_) => AddressForm(api: api)),
+              MaterialPageRoute(
+                settings: withoutFloatingCart,
+                builder: (_) => AddressForm(api: api),
+              ),
             ),
           ),
         ),
@@ -1548,7 +1530,10 @@ class _CustomerCartState extends State<CustomerCart> with ApiWork {
       return;
     }
     final created = await Navigator.of(context).push<SandboxCheckoutReceipt>(
-      MaterialPageRoute(builder: (_) => CustomerQuotePreview(api: api)),
+      MaterialPageRoute(
+        settings: withoutFloatingCart,
+        builder: (_) => CustomerQuotePreview(api: api),
+      ),
     );
     if (!mounted) return;
     if (widget.api != api ||
@@ -2213,13 +2198,13 @@ class _CustomerOrdersState extends State<CustomerOrders> with ApiWork {
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
       title: Text(tr('طلباتي')),
-      actions: barActions(context, [
+      actions: [
         IconButton(
           tooltip: tr('تحديث الطلبات'),
           onPressed: busy ? null : load,
           icon: const Icon(Icons.refresh),
         ),
-      ]),
+      ],
     ),
     body: !widget.api.authenticated
         ? sessionLost(context, onSignIn: widget.onSignIn)
@@ -2409,13 +2394,13 @@ class _CustomerOrderDetailState extends State<CustomerOrderDetail>
     return Scaffold(
       appBar: AppBar(
         title: Text(tr('تفاصيل الطلب')),
-        actions: barActions(context, [
+        actions: [
           IconButton(
             tooltip: tr('تحديث التفاصيل'),
             onPressed: busy ? null : load,
             icon: const Icon(Icons.refresh),
           ),
-        ]),
+        ],
       ),
       body: !currentPage
           ? sessionLost(context)

@@ -85,7 +85,7 @@ class _SupportScreenState extends State<SupportScreen> with _Work {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: Text(tr('المساعدة')), actions: barActions(context)),
+    appBar: AppBar(title: Text(tr('المساعدة'))),
     body: PageBody(
       onRefresh: load,
       children: [
@@ -388,13 +388,13 @@ class _SupportThreadScreenState extends State<SupportThreadScreen>
               ? tr('المساعدة')
               : tr('طلب مساعدة {code}', {'code': ticket.code}),
         ),
-        actions: barActions(context, [
+        actions: [
           IconButton(
             tooltip: tr('تحديث الرسايل'),
             onPressed: busy ? null : load,
             icon: const Icon(Icons.refresh),
           ),
-        ]),
+        ],
       ),
       body: PageBody(
         onRefresh: load,
