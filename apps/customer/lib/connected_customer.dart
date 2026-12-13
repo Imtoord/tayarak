@@ -1381,7 +1381,6 @@ class _CustomerProductsState extends State<CustomerProducts> with ApiWork {
     builder: (context, box) {
       final columns = (box.maxWidth / 168).floor().clamp(1, 4);
       final width = (box.maxWidth - (columns - 1) * 12) / columns;
-      final single = box.maxWidth;
       final groups = productSections(products);
       final headed = groups.any((g) => g.section != null);
       return Column(
@@ -1408,9 +1407,9 @@ class _CustomerProductsState extends State<CustomerProducts> with ApiWork {
               children: [
                 for (final product in group.products)
                   SizedBox(
-                    // One product in a section fills the row: a lone card beside a
-                    // half-empty gap reads as a mistake, not as a grid.
-                    width: group.products.length == 1 ? single : width,
+                    // One card size everywhere: a lone product keeps the row's
+                    // normal width and simply leaves the rest of the row empty.
+                    width: width,
                     child: productCard(product),
                   ),
               ],
