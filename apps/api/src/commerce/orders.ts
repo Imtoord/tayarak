@@ -1,4 +1,4 @@
-import { assertInvoiceDeliverable } from '../prescriptions/basket';
+import { assertInvoiceDeliverable, lineCargo } from '../prescriptions/basket';
 import { BadRequestException, ConflictException, Injectable, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 import { OrderStatus, Prisma, VendorOrderStatus } from '@prisma/client';
 import { createHash, randomUUID } from 'node:crypto';
@@ -158,7 +158,8 @@ export class OrdersService {
           const amount = checkedMoney(line.unitPricePiasters * line.qty);
           total = checkedMoney(total + amount);
           group.itemTotalPiasters = checkedMoney(group.itemTotalPiasters + amount);
-          (group.items!.create as Prisma.OrderItemCreateWithoutVendorOrderInput[]).push({ productNameSnapshot: line.name, optionsSnapshot: [], qty: line.qty, unitPricePiasters: line.unitPricePiasters, totalPiasters: amount, weightGramsSnapshot: null, volumeCm3Snapshot: null, cargoClassSnapshot: null });
+          const cargo = lineCargo(line);
+          (group.items!.create as Prisma.OrderItemCreateWithoutVendorOrderInput[]).push({ productNameSnapshot: line.name, optionsSnapshot: [], qty: line.qty, unitPricePiasters: line.unitPricePiasters, totalPiasters: amount, weightGramsSnapshot: cargo.weightGrams, volumeCm3Snapshot: cargo.volumeCm3, cargoClassSnapshot: cargo.cargoClass });
         }
         groups.set(branch.id, group);
       }
@@ -177,7 +178,11 @@ export class OrdersService {
       const discount = claim ? claim.discount.goodsDiscountPiasters + claim.discount.deliveryDiscountPiasters : 0;
       const promotion = claim ? { code: claim.promotion.code, kind: claim.promotion.kind, ...claim.discount, discountPiasters: discount, payablePiasters: checkedMoney((grandTotal ?? total) - discount), rounding: 'FLOOR' } : null;
       const fundingConsents = [];
+      // A pharmacy's goods never enter the platform's funding machinery (the database refuses it, by design): the
+      // customer settles with the pharmacy directly, so that leg gets no intent and no consent.
+      const pharmacyBranches = new Set(cart.invoiceLines.map(line => line.invoice.branchId));
       if (choices) for (const vendor of order.vendorOrders) {
+        if (pharmacyBranches.has(vendor.branchId)) continue;
         const choice = choices.find(c => c.branchId === vendor.branchId)!;
         const intent = await tx.sandboxFundingIntent.create({ data: { vendorOrderId: vendor.id, orderVersion: order.version, expectedPiasters: vendor.itemTotalPiasters,
           mode: choice.mode, createdById: user.id, consent: { create: { customerId: user.id, merchantBranchId: vendor.branchId, rail: choice.rail, termsVersion: fundingTermsVersion } } },

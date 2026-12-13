@@ -37,19 +37,21 @@ export async function sandboxQuoteDestination(db: Prisma.TransactionClient, user
 
 type CartData = Prisma.CartGetPayload<{ include: typeof cartInclude }>;
 export function checkoutBranches(cart: CartData) {
-  const groups = new Map<string, { branchId: string; branchLabel: string; vendorName: string; goodsPiasters: number }>();
+  const groups = new Map<string, { branchId: string; branchLabel: string; vendorName: string; goodsPiasters: number; funded: boolean }>();
   for (const line of cart.items) {
     const p = line.product;
     assertBranchOrderable(p.branch);
     const unit = lineUnitPrice(line);
     if (!available(p, productQty(cart, p.id), cart.regionId) || unit === null || unit !== line.observedUnitPricePiasters) throw new ConflictException('Cart products changed; review again');
-    const branch = groups.get(p.branchId) ?? { branchId: p.branchId, branchLabel: p.branch.label, vendorName: p.branch.vendor.name, goodsPiasters: 0 };
+    const branch = groups.get(p.branchId) ?? { branchId: p.branchId, branchLabel: p.branch.label, vendorName: p.branch.vendor.name, goodsPiasters: 0, funded: true };
     branch.goodsPiasters = checkedMoney(branch.goodsPiasters + checkedMoney(unit * line.qty)); groups.set(p.branchId, branch);
   }
   // Pharmacy lines are part of the same review: the pharmacy is a seller in this basket and its branch a pickup stop.
+  // Its goods are never funded through the platform (the database refuses it, by design): the customer settles the
+  // pharmacy directly, so this leg carries no funding consent.
   for (const line of cart.invoiceLines) {
     const branch = assertInvoiceDeliverable(line.invoice, cart.regionId);
-    const group = groups.get(branch.id) ?? { branchId: branch.id, branchLabel: branch.label, vendorName: branch.vendor.name, goodsPiasters: 0 };
+    const group = groups.get(branch.id) ?? { branchId: branch.id, branchLabel: branch.label, vendorName: branch.vendor.name, goodsPiasters: 0, funded: false };
     group.goodsPiasters = checkedMoney(group.goodsPiasters + checkedMoney(line.unitPricePiasters * line.qty)); groups.set(branch.id, group);
   }
   return [...groups.values()];
@@ -68,7 +70,8 @@ export function checkoutChoices(input: Record<string, unknown>): CheckoutFunding
   });
 }
 export function matchCheckoutChoices(cart: CartData, choices: CheckoutFundingChoice[]) {
-  const branches = checkoutBranches(cart);
+  // A pharmacy leg is settled directly with the pharmacy, so it asks for no funding direction.
+  const branches = checkoutBranches(cart).filter(b => b.funded);
   if (branches.length !== choices.length || branches.some(b => !choices.some(c => c.branchId === b.branchId && c.expectedGoodsPiasters === b.goodsPiasters))) throw new ConflictException('Every current branch and exact goods consent required');
-  return branches;
+  return checkoutBranches(cart);
 }

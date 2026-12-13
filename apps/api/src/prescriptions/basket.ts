@@ -63,3 +63,16 @@ export function assertInvoiceDeliverable(invoice: InvoiceForDelivery, regionId: 
 export type BasketInvoiceLine = { invoiceId: string; name: string; qty: number; unitPricePiasters: number; substituteFor: string | null };
 
 export const invoiceGoods = (lines: BasketInvoiceLine[]): number => lines.reduce((total, line) => total + line.qty * line.unitPricePiasters, 0);
+
+/**
+ * What a pharmacy's line weighs, for the vehicle and the route. The invoice does not carry weight, so the pharmacy
+ * may state it per line; when it does not, a modest default per unit is used and the cargo is GENERAL. A wrong
+ * estimate only affects which vehicle fits: the pharmacy is the seller and it already holds the goods.
+ */
+export const pharmacyLineDefaults = { weightGrams: 250, volumeCm3: 750, cargoClass: 'GENERAL' } as const;
+export type InvoiceLineCargo = { name: string; qty: number; unitPricePiasters: number; weightGrams?: number | null; volumeCm3?: number | null };
+export function lineCargo(line: InvoiceLineCargo) {
+  const weight = line.weightGrams && line.weightGrams > 0 ? line.weightGrams : pharmacyLineDefaults.weightGrams;
+  const volume = line.volumeCm3 && line.volumeCm3 > 0 ? line.volumeCm3 : pharmacyLineDefaults.volumeCm3;
+  return { weightGrams: weight, volumeCm3: volume, cargoClass: pharmacyLineDefaults.cargoClass };
+}

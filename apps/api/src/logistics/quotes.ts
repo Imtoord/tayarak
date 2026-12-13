@@ -1,4 +1,4 @@
-import { assertInvoiceDeliverable } from '../prescriptions/basket';
+import { assertInvoiceDeliverable, lineCargo } from '../prescriptions/basket';
 import { ConflictException, Injectable, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 import { createHash } from 'node:crypto';
 import { Prisma } from '@prisma/client';
@@ -41,7 +41,7 @@ export class QuoteService {
     const now = Date.now();
     const tariff = await this.db.pricingRule.findFirst({ where: { regionId: cart.regionId, vehicleType: kind, effectiveFrom: { lte: new Date(now) }, OR: [{ effectiveUntil: null }, { effectiveUntil: { gt: new Date(now) } }] }, orderBy: { version: 'desc' } });
     if (!policy || !tariff) throw new ServiceUnavailableException('Vehicle policy and approved tariff required');
-    const groups = new Map<string, Stop>(); let weight = 0, volume = 0, principal = 0; const cargo = new Set<string>();
+    const groups = new Map<string, Stop>(); let weight = 0, volume = 0, principal = 0; const cargo = new Set<string>(); const cargoSet = cargo;
     for (const line of cart.items) {
       const p = line.product;
       assertBranchOrderable(p.branch);
@@ -61,7 +61,10 @@ export class QuoteService {
       const branch = assertInvoiceDeliverable({ ...line.invoice, needsPrescription: line.invoice.needsPrescription, prescriptionKey: line.invoice.prescriptionKey, codeUsedAt: line.invoice.codeUsedAt }, cart.regionId);
       if (branch.readyInSeconds === null) throw new ConflictException('Pharmacy readiness required');
       principal = checkedMoney(principal + checkedMoney(line.unitPricePiasters * line.qty));
+      const cargo = lineCargo(line), w = checkedMoney(cargo.weightGrams * line.qty), v = checkedMoney(cargo.volumeCm3 * line.qty);
+      weight = checkedMoney(weight + w); volume = checkedMoney(volume + v); cargoSet.add(cargo.cargoClass);
       const stop = groups.get(branch.id) ?? { key: branch.id, orderId: 'quote', kind: 'PICKUP', lat: Number(branch.latitude), lng: Number(branch.longitude), weightGrams: 0, volumeCm3: 0, readyAt: now + branch.readyInSeconds * 1000, deadline: now + policy.maxDeliverySeconds * 1000 };
+      stop.weightGrams += w; stop.volumeCm3 += v;
       groups.set(branch.id, stop);
     }
     if (policy.incompatibleCargoPairs.some(pair => pair.split(':').every(c => cargo.has(c))) || principal > policy.maxCashPiasters) throw new ConflictException('Cargo compatibility or cash-exposure limit exceeded');
