@@ -61,3 +61,16 @@ the language toggle, the separate location pill, the red promo banner, the seven
 Icons are Noto Color Emoji (github.com/googlefonts/noto-emoji, 2D/png/128, Apache 2.0), licence and SOURCE
 beside the assets, credit line on the account screen. Apple's emoji artwork is not licensable for Android
 and is not used.
+
+## Categories settled, shops next (13 Dec, evening)
+
+The sections tab now follows the board: header with the title centred (no back chevron as a tab),
+two columns of cards, a 1.28 photograph over a bold label on white, and a no-photo card that keeps the
+photograph's frame with the glyph at picture scale. Commits 3deed7d and 5ca3f1d.
+
+Next screen is the shops list «المتاجر». Measurement so far, off image-a745c41d: header with the title
+and a back chevron, a filter chip row (الكل with a count, then the categories), then cards carrying a
+storefront photograph with a favourite heart, the shop name in bold, rating with its review count,
+delivery time, and a red discount badge. That phone is cut off at the right edge of the montage, so
+the card proportions are not measured yet; the next pass should read them from a sheet where the phone
+is complete before building anything.
