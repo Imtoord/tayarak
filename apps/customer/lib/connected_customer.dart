@@ -2710,10 +2710,6 @@ class _CustomerOrderDetailState extends State<CustomerOrderDetail>
                         receivedAt: stamp(value['receivedConfirmedAt']),
                       ),
                     ),
-                  const Padding(
-                    padding: EdgeInsets.only(top: 12),
-                    child: ArrivalRow(),
-                  ),
                   for (final cancellation in objects(
                     value['cancellations'] ?? [],
                   ))
@@ -2741,6 +2737,10 @@ class _CustomerOrderDetailState extends State<CustomerOrderDetail>
                         ),
                       ),
                     ),
+                  const Padding(
+                    padding: EdgeInsets.only(top: 12),
+                    child: ArrivalRow(),
+                  ),
                   if (sandbox)
                     DeliveryEntry(
                       api: widget.api,
