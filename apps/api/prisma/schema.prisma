@@ -1388,14 +1388,6 @@ enum ConversationStatus {
   CLOSED
 }
 
-enum PrescriptionRequestStatus {
-  SUBMITTED
-  OFFERED
-  ACCEPTED
-  DECLINED
-  CANCELLED
-}
-
 model Conversation {
   id String @id @default(cuid())
   customerId String
@@ -1407,7 +1399,7 @@ model Conversation {
   status ConversationStatus @default(OPEN)
   version Int @default(0)
   messages ConversationMessage[]
-  requests PrescriptionRequest[]
+  invoices PharmacyInvoice[]
   createdAt DateTime @default(now()) @db.Timestamptz(3)
   updatedAt DateTime @updatedAt @db.Timestamptz(3)
   @@unique([customerId, vendorId, kind])
@@ -1433,41 +1425,35 @@ model ConversationMessage {
   @@index([conversationId, sequence])
 }
 
-/// A prescription the customer photographed and sent to a pharmacy. It is a request, never an order: nothing is
-/// payable and nothing dispatches until a pharmacist has read it, priced it, and the customer accepted.
-model PrescriptionRequest {
+/// The pharmacy's invoice, written by the pharmacy, not by the customer.
+///
+/// The pharmacy receives the prescription photo in the standing thread, builds the invoice itself the way it would
+/// write one at the counter, and the system issues a short code. The customer enters that code in the app and the
+/// invoice's items join the basket at the pharmacy's own prices, with the prescription attached. Nothing reaches
+/// dispatch until the customer accepts the basket, and the code works once and expires.
+model PharmacyInvoice {
   id String @id @default(cuid())
   conversationId String
   conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Restrict)
-  customerId String
   vendorId String
   regionId String
-  status PrescriptionRequestStatus @default(SUBMITTED)
-  /// The stored picture. Never shown to a rider.
-  photoKey String?
+  /// The short code the customer types. Issued once, single use, expires.
+  code String @unique
+  codeExpiresAt DateTime @db.Timestamptz(3)
+  codeUsedAt DateTime? @db.Timestamptz(3)
+  /// Each line: name, quantity, unit price, and a substitute where the pharmacy made one.
+  items Json
+  totalPiasters Int
+  /// True when at least one line needs a prescription, which then must be attached.
+  needsPrescription Boolean @default(true)
+  prescriptionKey String?
+  status String @default("ISSUED")
   version Int @default(0)
-  offers PrescriptionOffer[]
   orderId String?
   createdAt DateTime @default(now()) @db.Timestamptz(3)
   updatedAt DateTime @updatedAt @db.Timestamptz(3)
   @@index([vendorId, status, createdAt])
-  @@index([customerId, createdAt])
-}
-
-/// The pharmacy's answer: each item with its price and any substitute, the total, and one line in the
-/// pharmacist's own words. Only a pharmacist of that shop writes one.
-model PrescriptionOffer {
-  id String @id @default(cuid())
-  requestId String
-  request PrescriptionRequest @relation(fields: [requestId], references: [id], onDelete: Restrict)
-  pharmacistId String
-  items Json
-  totalPiasters Int
-  note String?
-  status String @default("OPEN")
-  version Int @default(0)
-  createdAt DateTime @default(now()) @db.Timestamptz(3)
-  @@index([requestId, createdAt])
+  @@index([conversationId, createdAt])
 }
 
 model ChatMessage {

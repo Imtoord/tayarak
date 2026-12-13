@@ -1,40 +1,31 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { IllegalTransition, createsOrder, mayDispatch, transition } from '../../dist/prescriptions/state.js';
+import { IllegalInvoice, canRemoveLine, invoiceTransition, mayJoinBasket } from '../../dist/prescriptions/state.js';
 
-describe('A prescription request becoming an order', () => {
-  it('goes from submitted to offered when the pharmacist prices it', () => {
-    assert.equal(transition('SUBMITTED', 'OFFER'), 'OFFERED');
+const base = { status: 'ISSUED', codeUsedAt: null, codeExpiresAt: new Date(Date.now() + 3600_000), needsPrescription: true, prescriptionKey: 'photo-1' };
+
+describe('A pharmacy invoice entering a basket', () => {
+  it('joins the basket when the code is live and the prescription is attached', () => {
+    assert.equal(invoiceTransition(base, 'REDEEM'), 'REDEEMED');
+    assert.equal(mayJoinBasket(base), true);
   });
-  it('becomes an order only when the customer accepts', () => {
-    assert.equal(transition('OFFERED', 'ACCEPT'), 'ACCEPTED');
-    assert.equal(createsOrder('ACCEPT'), true);
-    for (const action of ['OFFER', 'REVISE', 'DECLINE', 'ABANDON']) assert.equal(createsOrder(action), false);
+  it('refuses a second use of the same code', () => {
+    assert.throws(() => invoiceTransition({ ...base, status: 'REDEEMED', codeUsedAt: new Date() }, 'REDEEM'), IllegalInvoice);
+    assert.equal(mayJoinBasket({ ...base, status: 'REDEEMED' }), false);
   });
-  it('takes a revision after acceptance back to the customer, and nothing changes until they accept it', () => {
-    assert.equal(transition('ACCEPTED', 'REVISE'), 'OFFERED');
-    assert.equal(mayDispatch('OFFERED'), false);
-    assert.equal(transition('OFFERED', 'ACCEPT'), 'ACCEPTED');
+  it('refuses an expired code', () => {
+    const expired = { ...base, codeExpiresAt: new Date(Date.now() - 1000) };
+    assert.throws(() => invoiceTransition(expired, 'REDEEM'), IllegalInvoice);
+    assert.equal(mayJoinBasket(expired), false);
   });
-  it('ends with no order when the customer declines', () => {
-    assert.equal(transition('OFFERED', 'DECLINE'), 'DECLINED');
-    assert.equal(mayDispatch('DECLINED'), false);
+  it('refuses items that need a prescription when none is attached', () => {
+    assert.throws(() => invoiceTransition({ ...base, prescriptionKey: null }, 'REDEEM'), IllegalInvoice);
   });
-  it('ends with no order when nobody answers', () => {
-    assert.equal(transition('SUBMITTED', 'ABANDON'), 'CANCELLED');
-    assert.equal(mayDispatch('CANCELLED'), false);
+  it('refuses an invoice the pharmacy voided', () => {
+    assert.throws(() => invoiceTransition({ ...base, status: 'VOID' }, 'REDEEM'), IllegalInvoice);
   });
-  it('never dispatches a request that was not accepted', () => {
-    for (const status of ['SUBMITTED', 'OFFERED', 'DECLINED', 'CANCELLED']) assert.equal(mayDispatch(status), false);
-    assert.equal(mayDispatch('ACCEPTED'), true);
-  });
-  it('refuses to end a request once an order exists, and refuses anything after it ended', () => {
-    assert.throws(() => transition('ACCEPTED', 'DECLINE'), IllegalTransition);
-    assert.throws(() => transition('ACCEPTED', 'ABANDON'), IllegalTransition);
-    assert.throws(() => transition('DECLINED', 'OFFER'), IllegalTransition);
-    assert.throws(() => transition('CANCELLED', 'ACCEPT'), IllegalTransition);
-  });
-  it('refuses an acceptance with no offer on the table', () => {
-    assert.throws(() => transition('SUBMITTED', 'ACCEPT'), IllegalTransition);
+  it('lets the customer drop a line before accepting, but not the last one', () => {
+    assert.equal(canRemoveLine(3), true);
+    assert.equal(canRemoveLine(1), false);
   });
 });

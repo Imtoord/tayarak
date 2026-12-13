@@ -1,49 +1,43 @@
 /**
- * How a prescription request becomes an order (owner decision, 13 December 2026).
+ * How a pharmacy's invoice reaches the customer's basket (owner decision, 13 December 2026).
  *
- * A request is not an order. It becomes one at exactly one moment: the customer accepts a priced offer. Nothing
- * else creates an order, and an unaccepted request can never reach dispatch. A pharmacist who finds something
- * missing after acceptance sends a revision, and the order does not change until the customer accepts it — no
- * silent edits, and the price charged is the price the customer accepted.
+ * The pharmacy writes the invoice in the standing thread; the system issues a short code; the customer types the
+ * code and the invoice's items join the basket at the pharmacy's own prices. The invoice is never an order of its
+ * own: the basket is one, the order is one, and it may hold a shop, a pharmacy and a restaurant together.
  *
- * The transitions live here, apart from the database, so every one of them can be tested directly.
+ * What must always hold: a code works once, it expires, nothing reaches dispatch until the customer accepts the
+ * basket, and no pharmacy line enters a basket without the prescription attached when a line needs one.
  */
-export type RequestStatus = 'SUBMITTED' | 'OFFERED' | 'ACCEPTED' | 'DECLINED' | 'CANCELLED';
-export type RequestAction = 'OFFER' | 'REVISE' | 'ACCEPT' | 'DECLINE' | 'ABANDON';
+export type InvoiceStatus = 'ISSUED' | 'REDEEMED' | 'EXPIRED' | 'VOID';
+export type InvoiceAction = 'REDEEM' | 'EXPIRE' | 'VOID';
 
-const terminal: RequestStatus[] = ['DECLINED', 'CANCELLED'];
+export class IllegalInvoice extends Error {}
 
-export class IllegalTransition extends Error {}
+export type InvoiceState = { status: InvoiceStatus; codeUsedAt: Date | null; codeExpiresAt: Date; needsPrescription: boolean; prescriptionKey: string | null };
 
-/** The status after an action, or an error when the action is not allowed from this status. */
-export function transition(status: RequestStatus, action: RequestAction): RequestStatus {
-  if (terminal.includes(status)) throw new IllegalTransition(`A ${status.toLowerCase()} request cannot change`);
+/** The status after an action, or an error when the action is not allowed now. */
+export function invoiceTransition(invoice: InvoiceState, action: InvoiceAction, now = new Date()): InvoiceStatus {
+  if (invoice.status === 'REDEEMED') throw new IllegalInvoice('This code has already been used');
+  if (invoice.status === 'EXPIRED') throw new IllegalInvoice('This code has expired');
+  if (invoice.status === 'VOID') throw new IllegalInvoice('This invoice was cancelled by the pharmacy');
   switch (action) {
-    // The pharmacist prices it, or prices it again before anyone accepted.
-    case 'OFFER':
-    case 'REVISE':
-      if (status === 'SUBMITTED' || status === 'OFFERED' || status === 'ACCEPTED') return 'OFFERED';
-      throw new IllegalTransition(`Cannot offer from ${status}`);
-    // The customer agrees: this is the only transition that creates an order.
-    case 'ACCEPT':
-      if (status === 'OFFERED') return 'ACCEPTED';
-      throw new IllegalTransition(`Cannot accept from ${status}`);
-    case 'DECLINE':
-      if (status === 'SUBMITTED' || status === 'OFFERED') return 'DECLINED';
-      // Once an order exists, ending it is the order's business, not the request's.
-      throw new IllegalTransition(`Cannot decline from ${status}`);
-    case 'ABANDON':
-      if (status === 'SUBMITTED' || status === 'OFFERED') return 'CANCELLED';
-      throw new IllegalTransition(`Cannot abandon from ${status}`);
+    case 'REDEEM':
+      if (now >= invoice.codeExpiresAt) throw new IllegalInvoice('This code has expired');
+      if (invoice.needsPrescription && !invoice.prescriptionKey) throw new IllegalInvoice('A prescription is required before these items can be added');
+      return 'REDEEMED';
+    case 'EXPIRE':
+      return 'EXPIRED';
+    case 'VOID':
+      return 'VOID';
   }
 }
 
-/** Whether this action is the one that brings an order into being. Only acceptance does. */
-export function createsOrder(action: RequestAction): boolean {
-  return action === 'ACCEPT';
+/** Whether these items may enter a basket right now. */
+export function mayJoinBasket(invoice: InvoiceState, now = new Date()): boolean {
+  try { return invoiceTransition(invoice, 'REDEEM', now) === 'REDEEMED'; } catch { return false; }
 }
 
-/** Whether an order may exist for this status: never before acceptance. */
-export function mayDispatch(status: RequestStatus): boolean {
-  return status === 'ACCEPTED';
+/** Whether a line may be removed by the customer before accepting: always, and never below one line. */
+export function canRemoveLine(lines: number): boolean {
+  return lines > 1;
 }
