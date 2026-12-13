@@ -593,50 +593,123 @@ class _CustomerHomeState extends State<CustomerHome> {
           (c) => c.$1.contains(query.trim()) && !ownedByServices.contains(c.$1),
         )
         .toList();
+    // The sheet's header, shared by the filling layout and the scrolling one.
+    final header = Stack(
+      clipBehavior: Clip.none,
+      children: [
+        _HomeHeader(
+          onNotifications: () => api.authenticated
+              ? openNotifications(context, api)
+              : details(
+                  tr('الإشعارات'),
+                  tr('سجّل دخولك علشان تتابع تحديثات طلباتك.'),
+                  login: true,
+                ),
+          onCart: () => Navigator.push<void>(
+            context,
+            MaterialPageRoute<void>(builder: (_) => CustomerCart(api: api)),
+          ),
+          address: region,
+          onRegion: chooseRegion,
+        ),
+        Positioned(
+          left: 16,
+          right: 16,
+          bottom: -24,
+          child: DecoratedBox(
+            decoration: const BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.all(Radius.circular(26)),
+              boxShadow: [
+                BoxShadow(
+                  color: Color(0x14000000),
+                  blurRadius: 14,
+                  offset: Offset(0, 4),
+                ),
+              ],
+            ),
+            child: searchField(),
+          ),
+        ),
+      ],
+    );
+    // The sheet's screen fills its phone. A signed-in customer at a normal text size gets a layout whose
+    // gaps grow and whose tiles take the leftover height, so the gold band sits just above the navigation.
+    // A larger text size keeps the scrolling layout, where the tiles keep their own height and nothing
+    // clips: the accessibility tests at 2.0 exercise that path.
+    final textScale = MediaQuery.textScalerOf(context).scale(14) / 14;
+    // Only where there is height to share: on a short screen the fixed pieces (heading, band, the demo
+    // note) already fill it, so the scrolling layout is the honest one there.
+    final tallEnough = MediaQuery.sizeOf(context).height >= 700;
+    if (api.authenticated && textScale <= 1.3 && tallEnough) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          header,
+          const SizedBox(height: 26),
+          // The scaffold extends the body under the navigation bar, so the fill layout keeps its own
+          // clearance: the gold band must sit above the bar, not behind it.
+          Expanded(
+            child: Padding(
+              padding: EdgeInsets.only(
+                bottom: 64 + MediaQuery.paddingOf(context).bottom,
+              ),
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 720),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        if (activeRideId != null)
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 12),
+                            child: LinkTile(
+                              icon: Icons.two_wheeler,
+                              title: tr('عندك مشوار شغال'),
+                              subtitle: tr('دوس علشان تتابعه'),
+                              onTap: openRide,
+                            ),
+                          ),
+                        // The board spends its slack above the heading and keeps the heading, the grid
+                        // and the band close together. Tiles hold their measured 1.32 ratio; the leftover
+                        // height goes to the top, and the band lands just above the navigation.
+                        const Spacer(flex: 3),
+                        heading(tr('اختار خدمتك'), top: 4),
+                        serviceGrid(),
+                        const Spacer(),
+                        goldBand(),
+                        if (TayarakApi.demoMode)
+                          Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 10),
+                            child: Text(
+                              tr(
+                                'نسخة تجريبية • الطلب والدفع الحقيقي غير مفعّلين',
+                              ),
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                color: tayarakMuted,
+                                fontSize: 12,
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      );
+    }
     return ListView(
       padding: EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom),
       children: [
         // The sheet's header: the wordmark with a bell beside it, then the address with its pin and the
         // cart, and the search pill hanging over the header's bottom edge as the sheet draws it.
-        Stack(
-          clipBehavior: Clip.none,
-          children: [
-            _HomeHeader(
-              onNotifications: () => api.authenticated
-                  ? openNotifications(context, api)
-                  : details(
-                      tr('الإشعارات'),
-                      tr('سجّل دخولك علشان تتابع تحديثات طلباتك.'),
-                      login: true,
-                    ),
-              onCart: () => Navigator.push<void>(
-                context,
-                MaterialPageRoute<void>(builder: (_) => CustomerCart(api: api)),
-              ),
-              address: region,
-              onRegion: chooseRegion,
-            ),
-            Positioned(
-              left: 16,
-              right: 16,
-              bottom: -24,
-              child: DecoratedBox(
-                decoration: const BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.all(Radius.circular(26)),
-                  boxShadow: [
-                    BoxShadow(
-                      color: Color(0x14000000),
-                      blurRadius: 14,
-                      offset: Offset(0, 4),
-                    ),
-                  ],
-                ),
-                child: searchField(),
-              ),
-            ),
-          ],
-        ),
+        header,
         const SizedBox(height: 38),
         Center(
           child: ConstrainedBox(
@@ -706,7 +779,7 @@ class _CustomerHomeState extends State<CustomerHome> {
   /// The sheet's four destinations in the sheet's own positions: the parcel tile top right, the restaurant
   /// tile top left, the request tile and the errand tile under them. Tints sampled off the board crop:
   /// #FDECD2 cream, #F8DDD6 pink, #E8ECDE green, #E1E3F2 blue.
-  Widget serviceGrid() {
+  Widget serviceGrid({bool fill = false}) {
     final tiles = <(String, String, Color, VoidCallback)>[
       (
         tr('توصيل طرود'),
@@ -733,6 +806,32 @@ class _CustomerHomeState extends State<CustomerHome> {
         openRide,
       ),
     ];
+    if (fill) {
+      // Filling layout: the two rows share the height the screen has left, so the tiles are taller than
+      // their sheet ratio and the band lands just above the navigation.
+      Widget row(int from) => Row(
+        children: [
+          for (var i = from; i < from + 2; i++) ...[
+            if (i > from) const SizedBox(width: 12),
+            Expanded(
+              child: serviceTile(
+                tiles[i].$1,
+                tiles[i].$2,
+                tiles[i].$3,
+                tiles[i].$4,
+              ),
+            ),
+          ],
+        ],
+      );
+      return Column(
+        children: [
+          Expanded(child: row(0)),
+          const SizedBox(height: 12),
+          Expanded(child: row(2)),
+        ],
+      );
+    }
     return LayoutBuilder(
       builder: (context, box) {
         final width = (box.maxWidth - 12) / 2;
