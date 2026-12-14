@@ -157,14 +157,13 @@ class _SignInCardState extends State<SignInCard> with _Step {
   Future<void> open(AccountTask task) =>
       follow((_) => AccountTaskScreen(api: widget.api, task: task));
 
-  Future<void> openEmail({required bool recovery}) =>
-      follow(
-        (_) => EmailAccountScreen(
-          api: widget.api,
-          recovery: recovery,
-          rider: widget.role == 'RIDER',
-        ),
-      );
+  Future<void> openEmail({required bool recovery}) => follow(
+    (_) => EmailAccountScreen(
+      api: widget.api,
+      recovery: recovery,
+      rider: widget.role == 'RIDER',
+    ),
+  );
 
   Future<void> follow(WidgetBuilder screen) async {
     final done = await Navigator.push<String>(
@@ -225,8 +224,8 @@ class _SignInCardState extends State<SignInCard> with _Step {
                 onPressed: busy
                     ? null
                     : () => ['RIDER', 'CUSTOMER'].contains(widget.role)
-                    ? openEmail(recovery: true)
-                    : open(AccountTask.recover),
+                          ? openEmail(recovery: true)
+                          : open(AccountTask.recover),
                 child: Text(tr('نسيت كلمة المرور')),
               ),
             ],

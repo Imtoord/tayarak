@@ -87,24 +87,23 @@ extension AccountCalls on TayarakApi {
     String email, {
     required bool recovery,
     required bool rider,
-  }) =>
-      _explain(
-        _request(
-          'POST',
-          recovery
-              ? 'auth/email/recovery/code'
-              : rider
-              ? 'auth/rider/sign-up/code'
-              : 'auth/customer/sign-up/code',
-          public: true,
-          body: {'email': email},
-        ).then((value) => PhoneCode.fromJson(jsonObject(value))),
-        {
-          400: tr('الإيميل مش مظبوط. راجعه.'),
-          429: tr('اتبعت كود قريب. استنى دقيقة وجرّب تاني.'),
-          503: tr('التسجيل بالإيميل مش متاح دلوقتي. كلّم الإدارة.'),
-        },
-      );
+  }) => _explain(
+    _request(
+      'POST',
+      recovery
+          ? 'auth/email/recovery/code'
+          : rider
+          ? 'auth/rider/sign-up/code'
+          : 'auth/customer/sign-up/code',
+      public: true,
+      body: {'email': email},
+    ).then((value) => PhoneCode.fromJson(jsonObject(value))),
+    {
+      400: tr('الإيميل مش مظبوط. راجعه.'),
+      429: tr('اتبعت كود قريب. استنى دقيقة وجرّب تاني.'),
+      503: tr('التسجيل بالإيميل مش متاح دلوقتي. كلّم الإدارة.'),
+    },
+  );
 
   Future<String> verifyEmailCode(PhoneCode sent, String code) => _explain(
     _request(
