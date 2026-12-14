@@ -1,0 +1,305 @@
+import 'dart:async';
+
+import 'package:material_ui/material_ui.dart';
+
+import 'account_screens.dart';
+import 'l10n.dart';
+import 'tayarak_api.dart';
+import 'ui.dart';
+
+/// Email, then code, then the last details: a Rider makes an account, or sets a new password
+/// (docs/production/RIDER_SIGN_UP.md). Pops with the phone (empty when it is not known here) when it is done.
+class EmailAccountScreen extends StatefulWidget {
+  const EmailAccountScreen({
+    super.key,
+    required this.api,
+    required this.recovery,
+  });
+  final TayarakApi api;
+  final bool recovery;
+  @override
+  State<EmailAccountScreen> createState() => _EmailAccountScreenState();
+}
+
+class _EmailAccountScreenState extends State<EmailAccountScreen> {
+  final form = GlobalKey<FormState>();
+  final email = TextEditingController(),
+      code = TextEditingController(),
+      name = TextEditingController(),
+      phone = TextEditingController(),
+      password = TextEditingController();
+  PhoneCode? sent;
+  String? ticket, error, region, vehicle;
+  List<({String id, String name, List<String> vehicles})> regions = const [];
+  bool busy = false;
+  Timer? clock;
+
+  /// The vehicles staff have set up in the chosen area.
+  List<String> get vehicles =>
+      regions.where((row) => row.id == region).firstOrNull?.vehicles ??
+      const [];
+
+  void choose(String? id) {
+    region = id;
+    if (!vehicles.contains(vehicle)) {
+      vehicle = vehicles.length == 1 ? vehicles.single : null;
+    }
+  }
+
+  @override
+  void dispose() {
+    clock?.cancel();
+    for (final field in [email, code, name, phone, password]) {
+      field.dispose();
+    }
+    super.dispose();
+  }
+
+  Future<void> run(Future<void> Function() action, {bool check = true}) async {
+    if (busy || check && form.currentState?.validate() == false) return;
+    setState(() {
+      busy = true;
+      error = null;
+    });
+    try {
+      await action();
+    } on ApiException catch (e) {
+      if (mounted) setState(() => error = e.message);
+    } catch (_) {
+      if (mounted) setState(() => error = tr('حصلت مشكلة. جرّب تاني.'));
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  int get wait => sent == null
+      ? 0
+      : sent!.resendAt.difference(serviceNow()).inSeconds.clamp(0, 60);
+
+  Future<void> sendCode() async {
+    final value = await widget.api.sendEmailCode(
+      email.text.trim(),
+      recovery: widget.recovery,
+    );
+    if (!mounted) return;
+    setState(() {
+      sent = value;
+      code.clear();
+    });
+    clock?.cancel();
+    clock = Timer.periodic(const Duration(seconds: 1), (timer) {
+      if (!mounted || wait == 0) timer.cancel();
+      if (mounted) setState(() {});
+    });
+  }
+
+  Future<void> confirm() async {
+    final value = await widget.api.verifyEmailCode(sent!, code.text);
+    if (!mounted) return;
+    setState(() => ticket = value);
+    if (!widget.recovery) await loadRegions();
+  }
+
+  Future<void> loadRegions() async {
+    final rows = await widget.api.riderRegions();
+    if (!mounted) return;
+    setState(() {
+      regions = rows;
+      if (rows.length == 1) choose(rows.single.id);
+    });
+  }
+
+  Future<void> finish() async {
+    if (widget.recovery) {
+      await widget.api.recoverByEmail(ticket!, password.text);
+      if (mounted) Navigator.pop(context, '');
+      return;
+    }
+    await widget.api.riderSignUp(
+      ticket!,
+      name: name.text.trim(),
+      phone: phoneNumber(phone.text)!,
+      regionId: region!,
+      vehicle: vehicle!,
+      password: password.text,
+    );
+    if (mounted) Navigator.pop(context, phoneNumber(phone.text));
+  }
+
+  Widget intro(String value) => Padding(
+    padding: const EdgeInsets.only(bottom: 16),
+    child: Text(value, style: const TextStyle(color: tayarakMuted)),
+  );
+  Widget problem() =>
+      error == null ? const SizedBox(height: 18) : Notice(error!);
+  Widget action(String label, Future<void> Function() onPressed) =>
+      FilledButton(
+        onPressed: busy ? null : () => run(onPressed),
+        child: Text(busy ? tr('ثواني…') : label),
+      );
+  static String? required(String? value) =>
+      (value?.trim().isNotEmpty ?? false) ? null : tr('الخانة دي مطلوبة');
+
+  List<Widget> emailStep() => [
+    intro(
+      widget.recovery
+          ? tr(
+              'هنبعت كود على الإيميل المسجل في حسابك. لو الإدارة هي اللي عملت حسابك، كلّمها تبعتلك كود تفعيل.',
+            )
+          : tr(
+              'هنبعت كود على إيميلك. بعد ما تكمّل بياناتك، الإدارة هتكلمك وتفعّل حسابك.',
+            ),
+    ),
+    TextFormField(
+      key: const ValueKey('email'),
+      controller: email,
+      textDirection: TextDirection.ltr,
+      keyboardType: TextInputType.emailAddress,
+      autocorrect: false,
+      autofillHints: const [AutofillHints.email],
+      maxLength: 254,
+      decoration: InputDecoration(labelText: tr('الإيميل'), counterText: ''),
+      validator: (value) =>
+          RegExp(r'^[^\s@,<>]+@[^\s@,<>]+\.[^\s@,<>]+$')
+              .hasMatch(value?.trim() ?? '')
+          ? null
+          : tr('اكتب إيميل زي name@gmail.com'),
+    ),
+    problem(),
+    action(tr('إرسال الكود'), sendCode),
+  ];
+
+  List<Widget> codeStep() => [
+    intro(
+      tr(
+        'بعتنا كود من 6 أرقام على {email}. لو مش لاقيه، بص في الرسايل غير المرغوبة (Spam).',
+        {'email': '\u2066${email.text.trim()}\u2069'},
+      ),
+    ),
+    TextFormField(
+      key: const ValueKey('code'),
+      controller: code,
+      autofocus: true,
+      textDirection: TextDirection.ltr,
+      keyboardType: TextInputType.number,
+      autofillHints: const [AutofillHints.oneTimeCode],
+      maxLength: 6,
+      decoration: InputDecoration(labelText: tr('الكود'), counterText: ''),
+      validator: (value) =>
+          RegExp(r'^\d{6}$').hasMatch(value ?? '') ? null : tr('الكود 6 أرقام'),
+    ),
+    problem(),
+    action(tr('تأكيد الكود'), confirm),
+    TextButton(
+      onPressed: busy || wait > 0 ? null : () => run(sendCode, check: false),
+      child: Text(
+        wait > 0
+            ? tr('كود جديد بعد {seconds} ثانية', {'seconds': wait})
+            : tr('ابعت كود جديد'),
+      ),
+    ),
+    TextButton(
+      onPressed: busy ? null : () => setState(() => sent = null),
+      child: Text(tr('تغيير الإيميل')),
+    ),
+  ];
+
+  List<Widget> lastStep() => [
+    intro(
+      widget.recovery
+          ? tr('إيميلك اتأكد. بعد الحفظ هتخرج من كل الأجهزة.')
+          : tr('إيميلك اتأكد. كمّل بياناتك.'),
+    ),
+    if (!widget.recovery) ...[
+      TextFormField(
+        key: const ValueKey('name'),
+        controller: name,
+        textInputAction: TextInputAction.next,
+        autofillHints: const [AutofillHints.name],
+        maxLength: 80,
+        decoration: InputDecoration(
+          labelText: tr('اسمك بالكامل'),
+          counterText: '',
+        ),
+        validator: required,
+      ),
+      const SizedBox(height: 14),
+      PhoneField(phone),
+      Padding(
+        padding: const EdgeInsets.only(top: 6),
+        child: Text(
+          tr('هتسجّل دخولك بالرقم ده، والإدارة هتكلمك عليه.'),
+          style: const TextStyle(fontSize: 13, color: tayarakMuted),
+        ),
+      ),
+      const SizedBox(height: 14),
+      if (regions.isEmpty)
+        OutlinedButton(
+          onPressed: busy ? null : () => run(loadRegions, check: false),
+          child: Text(tr('حمّل المناطق')),
+        )
+      else
+        DropdownButtonFormField<String>(
+          initialValue: region,
+          decoration: InputDecoration(labelText: tr('المنطقة')),
+          items: [
+            for (final row in regions)
+              DropdownMenuItem(value: row.id, child: Text(row.name)),
+          ],
+          onChanged: busy ? null : (value) => setState(() => choose(value)),
+          validator: required,
+        ),
+      const SizedBox(height: 14),
+      DropdownButtonFormField<String>(
+        key: ValueKey('vehicle-$region'),
+        initialValue: vehicle,
+        decoration: InputDecoration(labelText: tr('المركبة')),
+        items: [
+          for (final value in vehicles)
+            DropdownMenuItem(value: value, child: Text(liveVehicles[value]!)),
+        ],
+        onChanged: busy ? null : (value) => vehicle = value,
+        validator: required,
+      ),
+      const SizedBox(height: 14),
+    ],
+    PasswordField(password, label: tr('كلمة المرور الجديدة'), fresh: true),
+    problem(),
+    if (!widget.recovery)
+      intro(tr('بإنشاء الحساب بتوافق على الشروط وسياسة الخصوصية.')),
+    action(
+      widget.recovery ? tr('حفظ كلمة المرور') : tr('إنشاء الحساب'),
+      () async {
+        if (!widget.recovery && regions.isEmpty) await loadRegions();
+        if (!widget.recovery && region == null) {
+          throw ApiException(400, tr('اختار المنطقة.'));
+        }
+        await finish();
+      },
+    ),
+  ];
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(
+      title: Text(
+        widget.recovery ? tr('نسيت كلمة المرور') : tr('حساب مندوب جديد'),
+      ),
+    ),
+    body: PageBody(
+      children: [
+        Form(
+          key: form,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: ticket != null
+                ? lastStep()
+                : sent != null
+                ? codeStep()
+                : emailStep(),
+          ),
+        ),
+      ],
+    ),
+  );
+}

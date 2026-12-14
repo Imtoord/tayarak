@@ -348,7 +348,9 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
     // Do not retain past customer destinations after assignments close, or
     // expose a mixed snapshot when a route needs an authoritative replan.
     const visibleRoute = route?.assignments.length ? { ...route, plan: safePlan ? route.plan : null, requiresRouteRefresh: !safePlan, assignments: route.assignments.map(a => ({ orderId: a.orderId })) } : null;
-    return { rider, activeMasterOrderCount: route?.assignments.length ?? 0, route: visibleRoute, offers: offered };
+    // A Rider who made their own account (identity/email-accounts.ts) is told they wait, not that they were stopped.
+    const awaitingApproval = rider.status === 'INACTIVE' && !!await this.db.joinRequest.count({ where: { userId: user.id, status: { in: ['NEW', 'CONTACTED'] } } });
+    return { rider, awaitingApproval, activeMasterOrderCount: route?.assignments.length ?? 0, route: visibleRoute, offers: offered };
   }
   async job(user: Principal, id: string) {
     const job = await this.db.dispatchJob.findUnique({ where: { id }, select: jobView });

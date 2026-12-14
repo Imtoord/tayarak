@@ -138,8 +138,8 @@ void main() {
       ),
     );
     addTearDown(api.close);
-    await open(tester, api, 'RIDER');
-    expect(find.text('حساب جديد'), findsNothing);
+    // Riders recover by email (email_account_test.dart).
+    await open(tester, api, 'CUSTOMER');
     await tester.tap(find.text('نسيت كلمة المرور'));
     await tester.pumpAndSettle();
     await tester.enterText(field('رقم الموبايل'), '01012345678');
