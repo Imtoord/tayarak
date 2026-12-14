@@ -135,7 +135,7 @@ test('merchant: branch orders, dark theme, add and edit a product, sign-out', as
   await page.goto(world.baseUrl + '/merchant');
   await signIn(page, world.merchant.phone, world.password);
 
-  await test.step('branch orders: see the new order; accepting is refused while real orders are off', async () => {
+  await test.step('branch orders: see the new order', async () => {
     await expect(page.locator('.topbar h1')).toHaveText('بوابة المحلات');
     await expect(page.getByRole('heading', { level: 2, name: 'طلبات فروعك' })).toBeVisible();
     // A shop account sees only shop screens.
@@ -157,10 +157,6 @@ test('merchant: branch orders, dark theme, add and edit a product, sign-out', as
     await expect(card).toContainText(world.product);
     await expect(card).toContainText('طلب جديد');
     await expectAccessible(page, testInfo, 'merchant-orders');
-    // Real orders are not open in any region by default (live cash-on-delivery settings are off), so the API refuses
-    // the status change and the portal says so plainly instead of pretending the order moved on.
-    await card.getByRole('button', { name: 'قبول الطلب' }).click();
-    await expect(page.getByRole('alert').filter({ hasText: 'الخدمة دي غير مفعّلة حاليًا.' })).toBeVisible();
   });
 
   await test.step('the rest of the order is behind one button, and the shop’s settings have their own page', async () => {
@@ -174,6 +170,14 @@ test('merchant: branch orders, dark theme, add and edit a product, sign-out', as
     await expect(page.getByRole('region', { name: 'الإشعارات' })).toBeVisible();
     await expectAccessible(page, testInfo, 'merchant-settings');
     await openScreen(page, 'طلبات الفروع', 'بوابة المحلات');
+  });
+
+  await test.step('accepting is refused while real orders are off', async () => {
+    const card = page.locator('article.stops-card').filter({ has: page.getByRole('heading', { level: 3, name: `طلب ${order.code}` }) });
+    // Real orders are not open in any region by default (live cash-on-delivery settings are off), so the API refuses
+    // the status change and the portal says so plainly instead of pretending the order moved on.
+    await card.getByRole('button', { name: 'قبول الطلب' }).click();
+    await expect(page.getByRole('alert').filter({ hasText: 'الخدمة دي غير مفعّلة حاليًا.' })).toBeVisible();
   });
 
   await test.step('dark theme, kept across screens', async () => {

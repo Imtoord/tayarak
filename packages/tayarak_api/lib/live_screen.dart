@@ -267,9 +267,7 @@ class _RiderLiveScreenState extends State<RiderLiveScreen> with _LiveWork {
                 s.status == 'READY' &&
                 !cancelling)
               Notice(
-                tr(
-                  'سجّلت إنك دفعت. المحل لسه هيسلّمك البضاعة.',
-                ),
+                tr('سجّلت إنك دفعت. المحل لسه هيسلّمك البضاعة.'),
                 tone: Tone.info,
               ),
             if (answer == 'DISPUTED')

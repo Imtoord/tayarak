@@ -251,7 +251,8 @@ const enB = <String, String>{
   'دفعت {amount} واستلمت الطلب؟': 'Did you pay {amount} and take the order?',
   'سجّل بس بعد ما تدفع والطلب يبقى في إيدك. المحل هيوصله إشعار.': 'Record it only once you have paid and the order is in your hands. The shop will be told.',
   'دفعت {amount} واستلمت': 'I paid {amount} and took it',
-  'سجّلت إنك دفعت. المحل لسه هيسلّمك البضاعة.': 'You recorded the payment. The shop still has to hand you the goods.',
+  'سجّلت إنك دفعت. المحل لسه هيسلّمك البضاعة.':
+      'You recorded the payment. The shop still has to hand you the goods.',
   'المحل اعترض على المبلغ. كلّم الدعم.':
       'The shop disputed the amount. Contact support.',
   'المحل رجّعلي {amount}': 'The shop refunded me {amount}',
