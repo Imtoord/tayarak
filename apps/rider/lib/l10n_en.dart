@@ -31,7 +31,9 @@ const riderEnglish = <String, String>{
   'أهلاً بيك يا كابتن': "Welcome, Captain",
   'سجّل دخولك علشان تشوف رحلتك والعروض المتاحة.':
       "Sign in to see your trip and available offers.",
-  'الحساب بتجهزه الإدارة. موقعك بيتبعت بس وانت مشغّل «الاستقبال».': "Your account is set up by the admin team. Your location is sent only while receiving orders is on.",
+  'الإدارة بتراجع كل حساب قبل ما يستقبل طلبات. موقعك بيتبعت بس وانت مشغّل «الاستقبال».': "The admin team reviews every account before it receives orders. Your location is sent only while receiving orders is on.",
+  'حسابك اتعمل ومستني موافقة الإدارة. هيكلموك على رقمك، وهيوصلك إيميل لما يتفعّل.': "Your account is made and waits for the admin team. They will call your number, and you will get an email when it is on.",
+  'مستني الموافقة': "Waiting for approval",
   'المسار ماتحدثش: {problem} العروض شغالة عادي.':
       "The route didn't update: {problem} Offers still work as usual.",
   'العروض المتاحة': "Available offers",

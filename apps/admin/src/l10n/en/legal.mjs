@@ -1,5 +1,7 @@
 /** English of the privacy policy and the terms (src/app/legal-text.mjs). */
 export default {
+  "أكواد التأكيد بالبريد تصل عن طريق شركة بريد إلكتروني، ويصلها عنوان بريدك ونص الرسالة فقط.": "Confirmation codes by email go through an email company, which receives only your address and the message text.",
+  "طلبات الانضمام: الاسم والرقم ونوع المحل أو المركبة والملاحظة، والبريد الإلكتروني للمندوب الذي ينشئ حسابه بنفسه.": "Requests to join: the name, number, type of shop or vehicle and note, and the email of a Rider who makes their own account.",
   "من نحن": "Who we are",
   "طيارك خدمة توصيل محلية في مصر: العميل يطلب من محلات منطقته ويدفع نقدًا عند الاستلام. «طيارك» هي المسؤولة عن بياناتك في تطبيق «طيارك» وتطبيق «طيارك المندوب» وهذه البوابة.": "Tayarak is a local delivery service in Egypt: customers order from the shops in their area and pay cash on delivery. \"Tayarak\" is responsible for your data in the Tayarak app, the Tayarak Rider app and this portal.",
   "للتواصل بشأن بياناتك: {emails} أو «الدعم» داخل التطبيق.": "Contact about your data: {emails} or \"Support\" in the app.",
@@ -22,7 +24,6 @@ export default {
   "صور الفواتير والطرود وتسليم الطلبات، ومؤشرات الأداء.": "Receipt, parcel and delivery photos, and performance indicators.",
   "بيانات المحلات وطلبات الانضمام": "Shops and join requests",
   "المحلات: الاسم والفروع والعناوين والمواعيد والمنتجات والطلبات والحركات النقدية.": "Shops: name, branches, addresses, hours, products, orders and cash movements.",
-  "طلبات الانضمام: الاسم والرقم ونوع المحل أو المركبة والملاحظة.": "Join requests: name, number, shop or vehicle type and the note.",
   "لماذا نستخدمها": "Why we use it",
   "تنفيذ الطلب: حساب رسوم التوصيل، واختيار مندوب قريب، وإظهار مكانه للعميل أثناء التوصيل.": "To fulfil orders: work out the delivery fee, choose a nearby Rider and show the customer where the Rider is during delivery.",
   "الحسابات والدعم والإرجاع وحل المشكلات.": "Accounting, support, returns and solving problems.",

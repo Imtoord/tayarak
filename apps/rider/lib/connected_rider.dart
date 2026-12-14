@@ -560,7 +560,9 @@ class _ConnectedRiderState extends State<ConnectedRider>
     const SizedBox(height: 12),
     SignInCard(api: api, role: 'RIDER', onSignedIn: () => perform(read)),
     Text(
-      tr('الحساب بتجهزه الإدارة. موقعك بيتبعت بس وانت مشغّل «الاستقبال».'),
+      tr(
+        'الإدارة بتراجع كل حساب قبل ما يستقبل طلبات. موقعك بيتبعت بس وانت مشغّل «الاستقبال».',
+      ),
       style: const TextStyle(fontSize: 13, color: tayarakMuted),
     ),
   ];
@@ -682,6 +684,8 @@ class _ConnectedRiderState extends State<ConnectedRider>
       badges: [
         if (rider?.status == 'ACTIVE')
           StatusChip(tr('حساب شغّال'), tone: Tone.success)
+        else if (rider?.awaitingApproval == true)
+          StatusChip(tr('مستني الموافقة'), tone: Tone.info)
         else if (rider != null)
           StatusChip(tr('موقوف عن العروض'), tone: Tone.warning),
       ],
@@ -932,10 +936,17 @@ class _ConnectedRiderState extends State<ConnectedRider>
           if (rider!.status != 'ACTIVE')
             Padding(
               padding: const EdgeInsets.only(top: 8),
-              child: Notice(
-                tr('الإدارة موقفة حسابك عن استقبال العروض. كلّمهم.'),
-                tone: Tone.warning,
-              ),
+              child: rider!.awaitingApproval
+                  ? Notice(
+                      tr(
+                        'حسابك اتعمل ومستني موافقة الإدارة. هيكلموك على رقمك، وهيوصلك إيميل لما يتفعّل.',
+                      ),
+                      tone: Tone.info,
+                    )
+                  : Notice(
+                      tr('الإدارة موقفة حسابك عن استقبال العروض. كلّمهم.'),
+                      tone: Tone.warning,
+                    ),
             ),
           RiderTodayStats(api: api),
         ],

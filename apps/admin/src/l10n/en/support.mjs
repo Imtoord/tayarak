@@ -1,5 +1,10 @@
 /** English for the portal: see src/l10n/l10n.mjs. Keys are the Arabic exactly as the code writes it. */
 export default {
+  'عمل حسابه بنفسه': 'Made their own account',
+  'فعّل الحساب': 'Turn the account on',
+  'المندوب هيقدر يستقبل طلبات ويشيل كاش. اتأكدت من رقمه وشخصيته؟ اكتب ملاحظة (اختياري)': 'The Rider will be able to take orders and carry cash. Did you confirm their number and identity? Note (optional)',
+  'حساب المندوب هيتقفل. ملاحظة للفريق (اختياري)': "The Rider's account will be closed. Note for the team (optional)",
+  'الإيميل متأكد بكود، لكن رقم الموبايل لأ. كلّمه وشوف بطاقته قبل التفعيل. حدوده بتتظبط من «المناديب».': 'The email was confirmed with a code, but the phone number was not. Call them and see their ID before turning the account on. Set their limits on the Riders page.',
   'ابعت صورة': 'Send a photo',
   'صورة في المحادثة': 'Photo in the chat',
   'صور المشكلة': 'Photos of the problem',

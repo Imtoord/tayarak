@@ -3,11 +3,13 @@ import { PrismaService } from '../database/prisma.service';
 import { AttemptLimit, AuthRequest, Principal, Public } from '../identity/identity';
 import { object, text } from '../validation';
 import { requestOrigin } from '../request-context';
+import { tryEmail } from '../identity/email';
 
 /**
  * "Join Tayarak" for shops and Riders (Phase 6). Anyone may send a request from the public /join page; staff of the
  * region call back and record what happened. No identity documents, no account is made here: an accepted shop or
- * Rider gets an account from /accounts as today. Closed requests are purged after RETENTION_JOIN_REQUESTS_DAYS (D7).
+ * Rider gets an account from /accounts as today. A request with a `userId` came from the Rider app, where the person
+ * already made the account (identity/email-accounts.ts): accepting it opens their offers, declining it closes it. Closed requests are purged after RETENTION_JOIN_REQUESTS_DAYS (D7).
  * The same answer whether or not the phone has asked before, so the form tells nobody who applied.
  */
 const perAddress = new AttemptLimit('join:address', 5, 'Too many requests from here; try again later', 429, 3600);
@@ -55,19 +57,51 @@ export class JoinRequests {
     if (status && !statuses.includes(status)) throw new BadRequestException('Invalid status');
     await this.staff(user, regionId);
     return this.db.joinRequest.findMany({ where: { regionId, ...(status ? { status } : { status: { in: ['NEW', 'CONTACTED'] } }) }, orderBy: { createdAt: 'asc' }, take: 200,
-      select: { id: true, kind: true, name: true, phone: true, detail: true, note: true, status: true, staffNote: true, createdAt: true, updatedAt: true } });
+      select: { id: true, kind: true, name: true, phone: true, detail: true, note: true, status: true, staffNote: true, createdAt: true, updatedAt: true, email: true, userId: true } })
+      .then(rows => rows.map(({ userId, ...row }) => ({ ...row, hasAccount: !!userId })));
   }
 
   async update(user: Principal, rawId: string, body: unknown) {
     const id = text(rawId, 'id', 64), input = object(body, ['status', 'staffNote']), status = text(input.status, 'status', 12), staffNote = optional(input.staffNote, 'staffNote', 500);
     if (!statuses.includes(status) || status === 'NEW') throw new BadRequestException('Invalid status');
-    const row = await this.db.joinRequest.findUnique({ where: { id }, select: { regionId: true, status: true } });
+    const row = await this.db.joinRequest.findUnique({ where: { id }, select: { regionId: true, status: true, userId: true } });
     if (!row) throw new NotFoundException();
     await this.staff(user, row.regionId);
     if (['ACCEPTED', 'DECLINED'].includes(row.status)) throw new ConflictException('This request is already closed');
+    if (row.userId && status !== 'CONTACTED') return this.decideRider(user, id, row.userId, status === 'ACCEPTED', staffNote);
     const updated = await this.db.joinRequest.update({ where: { id }, data: { status, staffNote, decidedById: user.id }, select: { id: true, status: true, staffNote: true } });
     await this.db.auditLog.create({ data: { ...requestOrigin(), actorId: user.id, action: `JOIN_REQUEST_${status}`, entityKind: 'JoinRequest', entityId: id } });
     return updated;
+  }
+
+  /** A Rider who made their own account. Only an administrator lets somebody carry cash and goods. */
+  private async decideRider(user: Principal, id: string, userId: string, accepted: boolean, staffNote: string | null) {
+    if (user.role === 'SUPPORT') throw new ForbiddenException('An administrator decides about a Rider account');
+    const status = accepted ? 'ACCEPTED' : 'DECLINED';
+    const { email, ...answer } = await this.db.$transaction(async tx => {
+      await tx.$queryRaw`SELECT id FROM "JoinRequest" WHERE id = ${id} FOR UPDATE`;
+      const row = await tx.joinRequest.findUniqueOrThrow({ where: { id }, select: { status: true, email: true } });
+      if (['ACCEPTED', 'DECLINED'].includes(row.status)) throw new ConflictException('This request is already closed');
+      const rider = await tx.rider.findFirst({ where: { userId, user: { isActive: true } } });
+      if (!rider) throw new ConflictException('This account is closed');
+      if (accepted) {
+        // The region's limits for this vehicle, until staff set the Rider's own on the Riders page.
+        const policy = await tx.vehiclePolicy.findUnique({ where: { regionId_vehicleType: { regionId: rider.regionId, vehicleType: rider.vehicleType } } });
+        if (!policy) throw new ConflictException('This vehicle is not set up in the region yet');
+        await tx.rider.update({ where: { id: rider.id }, data: { status: 'ACTIVE', capacityWeightGrams: rider.capacityWeightGrams ?? policy.maxWeightGrams, capacityVolumeCm3: rider.capacityVolumeCm3 ?? policy.maxVolumeCm3, cashLimitPiasters: rider.cashLimitPiasters ?? policy.maxCashPiasters, ...(rider.cargoClasses.length ? {} : { cargoClasses: policy.cargoClasses }), operationVersion: { increment: 1 } } });
+      } else {
+        // The phone was never proved to be theirs, so it must not stay taken: it and the email are free again.
+        await tx.rider.update({ where: { id: rider.id }, data: { status: 'INACTIVE', online: false, operationVersion: { increment: 1 } } });
+        await tx.authSession.deleteMany({ where: { userId } });
+        await tx.deviceToken.deleteMany({ where: { userId } });
+        await tx.user.update({ where: { id: userId }, data: { phone: `declined:${userId}`, email: null, isActive: false, version: { increment: 1 } } });
+      }
+      const updated = await tx.joinRequest.update({ where: { id }, data: { status, staffNote, decidedById: user.id }, select: { id: true, status: true, staffNote: true } });
+      await tx.auditLog.create({ data: { ...requestOrigin(), actorId: user.id, action: `JOIN_REQUEST_${status}`, entityKind: 'JoinRequest', entityId: id, detailJson: { riderUserId: userId } } });
+      return { ...updated, email: row.email };
+    });
+    if (email) void tryEmail(accepted ? { to: email, subject: 'حسابك في طيارك اتفعّل', text: 'أهلاً بيك يا كابتن. الإدارة وافقت على حسابك، وتقدر تفتح التطبيق وتشغّل «الاستقبال».' } : { to: email, subject: 'طلبك في طيارك', text: 'شكرًا إنك قدّمت. مش هنقدر نكمّل طلبك دلوقتي، والحساب اتقفل. تقدر تقدّم تاني بنفس الإيميل.' });
+    return answer;
   }
 }
 

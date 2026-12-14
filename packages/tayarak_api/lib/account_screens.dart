@@ -6,6 +6,7 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import 'package:tayarak_api/email_account_screen.dart';
 import 'package:tayarak_api/tayarak_api.dart';
 import 'package:tayarak_api/ui.dart';
 import 'package:tayarak_api/l10n.dart';
@@ -135,7 +136,7 @@ class SignInCard extends StatefulWidget {
   });
   final TayarakApi api;
 
-  /// CUSTOMER signs up here. A RIDER account is made by staff and activated.
+  /// CUSTOMER signs up by phone code. RIDER signs up by email code and waits for staff, or activates an account staff made.
   final String role;
   final Future<void> Function() onSignedIn;
   @override
@@ -151,16 +152,20 @@ class _SignInCardState extends State<SignInCard> with _Step {
     super.dispose();
   }
 
-  Future<void> open(AccountTask task) async {
+  Future<void> open(AccountTask task) =>
+      follow((_) => AccountTaskScreen(api: widget.api, task: task));
+
+  Future<void> openEmail({required bool recovery}) =>
+      follow((_) => EmailAccountScreen(api: widget.api, recovery: recovery));
+
+  Future<void> follow(WidgetBuilder screen) async {
     final done = await Navigator.push<String>(
       context,
-      MaterialPageRoute(
-        builder: (_) => AccountTaskScreen(api: widget.api, task: task),
-      ),
+      MaterialPageRoute(builder: screen),
     );
     if (!mounted || done == null) return;
     if (widget.api.authenticated) return widget.onSignedIn();
-    phone.text = done;
+    if (done.isNotEmpty) phone.text = done;
     password.clear();
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(content: Text(tr('تمام. سجّل دخولك بكلمة المرور الجديدة.'))),
@@ -197,14 +202,23 @@ class _SignInCardState extends State<SignInCard> with _Step {
                   onPressed: busy ? null : () => open(AccountTask.signUp),
                   child: Text(tr('حساب جديد')),
                 ),
-              if (widget.role == 'CUSTOMER') const SizedBox(height: 10),
+              if (widget.role == 'RIDER')
+                OutlinedButton(
+                  onPressed: busy ? null : () => openEmail(recovery: false),
+                  child: Text(tr('حساب مندوب جديد')),
+                ),
+              const SizedBox(height: 10),
               // Staff, shops and Riders always; customers when support made the account for them (roadmap F5b).
               OutlinedButton(
                 onPressed: busy ? null : () => open(AccountTask.activate),
                 child: Text(tr('معايا كود تفعيل')),
               ),
               TextButton(
-                onPressed: busy ? null : () => open(AccountTask.recover),
+                onPressed: busy
+                    ? null
+                    : () => widget.role == 'RIDER'
+                          ? openEmail(recovery: true)
+                          : open(AccountTask.recover),
                 child: Text(tr('نسيت كلمة المرور')),
               ),
             ],
