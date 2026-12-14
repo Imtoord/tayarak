@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 import 'chat_screen.dart';
 import 'keep_fresh.dart';
 import 'live_return_screen.dart';
+import 'photo.dart';
 import 'rider_statement_screen.dart';
 import 'support_screen.dart';
 import 'substitutions_screen.dart';
@@ -114,6 +115,9 @@ class RiderLiveScreen extends StatefulWidget {
 class _RiderLiveScreenState extends State<RiderLiveScreen> with _LiveWork {
   List<LiveRiderOrder>? orders;
   LiveStatement? statement;
+
+  /// A photo whose sending has no known result yet, by its step.
+  final unsent = <String, List<int>?>{};
   late final KeepFresh fresh;
 
   @override
@@ -357,6 +361,43 @@ class _RiderLiveScreenState extends State<RiderLiveScreen> with _LiveWork {
               }),
               style: const TextStyle(fontWeight: FontWeight.w800),
             ),
+            if (o.photos.isNotEmpty)
+              PhotoRow(
+                api: widget.api,
+                photos: o.photos,
+                title: tr('صور التسليم'),
+              ),
+            if (o.photos.length < orderPhotosPerStep)
+              OutlinedButton.icon(
+                onPressed: busy
+                    ? null
+                    : () => work(() async {
+                        // One key per photo: a retry of the same one is not a second photo.
+                        final action = 'photo:${o.id}:${o.photos.length}';
+                        final jpeg = unsent[action] ??= await Photos.camera(
+                          context,
+                        );
+                        if (jpeg == null) {
+                          unsent.remove(action);
+                          return;
+                        }
+                        await widget.api.addDeliveryPhoto(
+                          o.id,
+                          jpeg,
+                          keyFor(action),
+                        );
+                        unsent.remove(action);
+                        done(action);
+                        final value = await read();
+                        if (mounted) show(value);
+                      }),
+                icon: const Icon(Icons.photo_camera_outlined),
+                label: Text(
+                  unsent.containsKey('photo:${o.id}:${o.photos.length}')
+                      ? tr('ابعت نفس الصورة تاني')
+                      : tr('صوّر الطلب عند العميل (اختياري)'),
+                ),
+              ),
             FilledButton(
               onPressed: busy
                   ? null
@@ -672,6 +713,12 @@ class _CustomerLiveOrdersScreenState extends State<CustomerLiveOrdersScreen>
                         await reread(load);
                       },
                 child: Text(tr('اطلب إلغاء من الدعم')),
+              ),
+            if (o.deliveryPhotos.isNotEmpty)
+              PhotoRow(
+                api: widget.api,
+                photos: o.deliveryPhotos,
+                title: tr('صور التسليم من المندوب'),
               ),
             if (o.status == 'DELIVERED' && !awaitingReceipt(o))
               Notice(tr('أكّدت إنك استلمت طلبك كله.'), tone: Tone.success),

@@ -1,7 +1,10 @@
+import 'dart:typed_data';
+
 import 'package:material_ui/material_ui.dart';
 
 import 'keep_fresh.dart';
 import 'l10n.dart';
+import 'photo.dart';
 import 'tayarak_api.dart';
 import 'ui.dart';
 
@@ -38,6 +41,12 @@ class _LiveReturnScreenState extends State<LiveReturnScreen> {
   final quantities = <String, int>{};
   final note = TextEditingController();
   String? key;
+
+  /// Photos chosen in the form, sent once the request exists, each with its own key.
+  final photos = <(Uint8List, String)>[];
+
+  /// The return those photos belong to, while one still has to be sent.
+  String? photosFor;
   late final KeepFresh fresh;
 
   @override
@@ -110,7 +119,7 @@ class _LiveReturnScreenState extends State<LiveReturnScreen> {
     }
     key ??= mutationKey();
     await run(() async {
-      await widget.api.liveRequestReturn(
+      final made = await widget.api.liveRequestReturn(
         widget.orderId,
         vendorOrderId: v,
         quantities: quantities,
@@ -119,14 +128,51 @@ class _LiveReturnScreenState extends State<LiveReturnScreen> {
         key: key!,
       );
       key = null;
+      photosFor = photos.isEmpty ? null : text(made['id']);
       quantities.clear();
       vendorOrderId = null;
       reason = null;
       note.clear();
-      final page = await widget.api.liveReturnOptions(widget.orderId);
-      if (mounted) setState(() => options = page);
+      // The request is in already: a photo that fails stays here to be sent again, and nothing is asked twice.
+      try {
+        await sendPhotos();
+      } finally {
+        final page = await widget.api.liveReturnOptions(widget.orderId);
+        if (mounted) setState(() => options = page);
+      }
     });
   }
+
+  Future<void> sendPhotos() async {
+    final id = photosFor;
+    if (id == null) return;
+    while (photos.isNotEmpty) {
+      final (jpeg, key) = photos.first;
+      await widget.api.addReturnPhoto(id, jpeg, key);
+      photos.removeAt(0);
+    }
+    photosFor = null;
+  }
+
+  Future<void> choosePhoto() => run(() async {
+    final jpeg = await Photos.choose(context);
+    if (jpeg != null) photos.add((Uint8List.fromList(jpeg), mutationKey()));
+  });
+
+  /// One more photo on a return that support has not answered yet.
+  Future<void> addTo(String id) => run(() async {
+    if (photosFor == null) {
+      final jpeg = await Photos.choose(context);
+      if (jpeg == null) return;
+      photos
+        ..clear()
+        ..add((Uint8List.fromList(jpeg), mutationKey()));
+      photosFor = id;
+    }
+    await sendPhotos();
+    final page = await widget.api.liveReturnOptions(widget.orderId);
+    if (mounted) setState(() => options = page);
+  });
 
   /// The customer answers the shop's recorded refund: yes it came, or no it did not (support follows up).
   Future<void> answer(String entryId, bool confirmed) => run(() async {
@@ -202,6 +248,30 @@ class _LiveReturnScreenState extends State<LiveReturnScreen> {
               ].join('\n'),
             ),
           ),
+          if (OrderPhoto.list(c['photos']).isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              child: PhotoRow(
+                api: widget.api,
+                photos: OrderPhoto.list(c['photos']),
+                title: tr('صور المشكلة'),
+              ),
+            ),
+          if (c['state'] == 'REQUESTED' &&
+              c['photos'] is List &&
+              OrderPhoto.list(c['photos']).length < orderPhotosPerStep)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+              child: OutlinedButton.icon(
+                onPressed: busy ? null : () => addTo(text(c['id'])),
+                icon: const Icon(Icons.add_a_photo_outlined),
+                label: Text(
+                  photosFor == c['id']
+                      ? tr('ابعت نفس الصورة تاني')
+                      : tr('ضيف صورة للمشكلة'),
+                ),
+              ),
+            ),
           if (c['refundState'] == 'AWAITING_CUSTOMER' && refund != null)
             Padding(
               padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
@@ -332,6 +402,38 @@ class _LiveReturnScreenState extends State<LiveReturnScreen> {
             maxLines: 3,
             decoration: InputDecoration(labelText: tr('تفاصيل (اختياري)')),
           ),
+          if (photosFor == null) ...[
+            if (photos.isNotEmpty)
+              Wrap(
+                spacing: 8,
+                children: [
+                  for (final photo in photos)
+                    InputChip(
+                      avatar: ClipRRect(
+                        borderRadius: BorderRadius.circular(6),
+                        child: Image.memory(
+                          photo.$1,
+                          width: 24,
+                          height: 24,
+                          fit: BoxFit.cover,
+                          cacheWidth: 96,
+                        ),
+                      ),
+                      label: Text(tr('صورة')),
+                      deleteButtonTooltipMessage: tr('شيل الصورة'),
+                      onDeleted: busy
+                          ? null
+                          : () => setState(() => photos.remove(photo)),
+                    ),
+                ],
+              ),
+            if (photos.length < orderPhotosPerStep)
+              OutlinedButton.icon(
+                onPressed: busy ? null : choosePhoto,
+                icon: const Icon(Icons.add_a_photo_outlined),
+                label: Text(tr('ضيف صورة للمشكلة (اختياري)')),
+              ),
+          ],
           FilledButton(
             onPressed: busy || chosen == 0 || reason == null ? null : send,
             child: Text(tr('ابعت طلب الإرجاع')),

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
 import 'l10n.dart';
+import 'photo.dart';
 import 'tayarak_api.dart';
 import 'ui.dart';
 
@@ -106,6 +107,9 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   List<Json> messages = [];
   Timer? timer;
   String? error, pendingKey, pendingText;
+
+  /// A picture whose sending has no known result yet.
+  List<int>? pendingPhoto;
   int? before;
   int unread = 0, peerRead = 0;
   bool busy = false, closed = true, allowed = false, foreground = true;
@@ -290,25 +294,51 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     if (chosen == true && mounted) await report(id);
   }
 
+  Future<void> sendPhoto() async {
+    if (busy || !allowed || closed || pendingKey != null) return;
+    setState(() => error = null);
+    try {
+      pendingPhoto = await Photos.choose(context);
+    } on ApiException catch (e) {
+      if (mounted) setState(() => error = e.message);
+    } catch (_) {
+      if (mounted) {
+        setState(() => error = tr('تعذّر فتح الكاميرا أو الصور. جرّب تاني.'));
+      }
+    }
+    if (pendingPhoto != null && mounted) await send();
+  }
+
   Future<void> send([String? quick]) async {
     if (busy || !allowed || closed) return;
+    final photo = pendingPhoto;
     final message = pendingText ?? plainMessage(quick ?? draft.text);
-    if (message.isEmpty) return;
-    pendingText = message;
+    if (photo == null && message.isEmpty) return;
+    if (photo == null) pendingText = message;
     pendingKey ??= mutationKey();
     setState(() {
       busy = true;
       error = null;
     });
     try {
-      await widget.api.sendChat(
-        widget.orderId,
-        widget.channel,
-        message,
-        pendingKey!,
-      );
+      if (photo != null) {
+        await widget.api.sendChatPhoto(
+          widget.orderId,
+          widget.channel,
+          photo,
+          pendingKey!,
+        );
+      } else {
+        await widget.api.sendChat(
+          widget.orderId,
+          widget.channel,
+          message,
+          pendingKey!,
+        );
+      }
       if (!mounted) return;
-      if (quick == null) draft.clear();
+      if (quick == null && photo == null) draft.clear();
+      pendingPhoto = null;
       pendingText = null;
       pendingKey = null;
     } on ApiException catch (e) {
@@ -316,7 +346,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         setState(() {
           error = e.message;
           // A refused message was never stored, so it can be edited and sent again.
-          if ([400, 409].contains(e.status)) {
+          if ([400, 409, 413, 415].contains(e.status)) {
+            pendingPhoto = null;
             pendingText = null;
             pendingKey = null;
           }
@@ -409,7 +440,21 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       final mine = row['mine'] == true;
       rows.add(
         _Bubble(
+          key: ValueKey('message-${text(row['id'])}'),
           row: row,
+          photo: row['kind'] == 'PHOTO'
+              ? PrivatePhoto(
+                  key: ValueKey('photo-${text(row['id'])}'),
+                  read: () => widget.api.chatPhoto(
+                    widget.orderId,
+                    widget.channel,
+                    text(row['id']),
+                  ),
+                  label: tr('صورة في المحادثة'),
+                  width: 200,
+                  height: 200,
+                )
+              : null,
           time: time.isEmpty
               ? serverMoment(row['createdAt'], text(row['createdAtCairo']))
               : time,
@@ -513,6 +558,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                   : const [],
               onQuick: send,
               onSend: send,
+              onPhoto: sendPhoto,
             ),
         ],
       ),
@@ -648,13 +694,16 @@ class _DayDivider extends StatelessWidget {
 
 class _Bubble extends StatelessWidget {
   const _Bubble({
+    super.key,
     required this.row,
+    required this.photo,
     required this.time,
     required this.author,
     required this.read,
     required this.onReport,
   });
   final Json row;
+  final Widget? photo;
   final String time, author;
   final bool read;
   final VoidCallback? onReport;
@@ -724,14 +773,20 @@ class _Bubble extends StatelessWidget {
                       ),
                     ],
                   ),
-                Text(
-                  body,
-                  style: TextStyle(
-                    color: mine ? Colors.white : tayarakInk,
-                    fontSize: 15.5,
-                    height: 1.5,
+                if (photo != null)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 4),
+                    child: photo,
+                  )
+                else
+                  Text(
+                    body,
+                    style: TextStyle(
+                      color: mine ? Colors.white : tayarakInk,
+                      fontSize: 15.5,
+                      height: 1.5,
+                    ),
                   ),
-                ),
                 const SizedBox(height: 2),
                 Wrap(
                   crossAxisAlignment: WrapCrossAlignment.center,
@@ -869,7 +924,9 @@ class _Composer extends StatelessWidget {
     required this.replies,
     required this.onQuick,
     required this.onSend,
+    required this.onPhoto,
   });
+  final VoidCallback onPhoto;
   final TextEditingController draft;
   final bool busy, pending;
   final List<String> replies;
@@ -928,6 +985,13 @@ class _Composer extends StatelessWidget {
           Row(
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
+              IconButton(
+                tooltip: tr('ابعت صورة'),
+                onPressed: busy || pending ? null : onPhoto,
+                color: tayarakRed,
+                style: IconButton.styleFrom(minimumSize: const Size(48, 48)),
+                icon: const Icon(Icons.add_a_photo_outlined),
+              ),
               Expanded(
                 child: TextField(
                   controller: draft,
