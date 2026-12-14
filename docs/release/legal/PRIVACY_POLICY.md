@@ -110,6 +110,7 @@ Tayarak is a local delivery service: a customer orders from several shops in one
 
 **Everyone:**
 - Name, mobile number and password (stored so it cannot be recovered: scrypt).
+- The email address of anyone who makes their own account in the app, for confirmation codes and password recovery.
 - An audit log of important actions: who, when, a network prefix only (IPv4 /24 or IPv6 /48, never the full address) and the browser or app name. No message text.
 - The device's push token (Firebase Cloud Messaging) if you allow notifications, to deliver real-order notices.
 - Crash reports, if the build turns them on: error type, stack, app version and platform only, scrubbed of numbers and personal data.

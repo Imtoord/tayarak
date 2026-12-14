@@ -302,7 +302,7 @@ model User {
   substitutionsDecided SubstitutionProposal[] @relation("SubstitutionDecider")
   substitutionEvents SubstitutionEvent[]
   rider Rider?
-  /// Proved with a code (identity/email-accounts.ts), in small letters. Only Riders who made their own account have one.
+  /// Proved with a code (identity/email-accounts.ts), in small letters. Only Riders and customers who made their own account have one.
   email String? @unique
   joinRequest JoinRequest?
   cart Cart?

@@ -13,9 +13,11 @@ type Db = Prisma.TransactionClient;
 const pageSize = 50;
 /** Finance is created above the region so that a regional admin cannot supply their own second approver. */
 const managedBy: Partial<Record<UserRole, readonly UserRole[]>> = { ADMIN: ['MERCHANT', 'RIDER', 'SUPPORT'], SUPER_ADMIN: ['MERCHANT', 'RIDER', 'SUPPORT', 'FINANCE', 'ADMIN', 'CUSTOMER'] };
-const select = { id: true, phone: true, displayName: true, role: true, isActive: true, version: true, createdAt: true, passwordSetAt: true, mfa: { select: { enabledAt: true } }, rider: { select: { status: true } },
+const select = { id: true, phone: true, displayName: true, role: true, isActive: true, version: true, createdAt: true, passwordSetAt: true, email: true, mfa: { select: { enabledAt: true } }, rider: { select: { status: true } },
   regions: { select: { region: { select: { id: true, name: true } } } }, branches: { select: { branch: { select: { id: true, label: true, regionId: true, vendor: { select: { name: true } } } } } } } satisfies Prisma.UserSelect;
 type Row = Prisma.UserGetPayload<{ select: typeof select }>;
+/** A customer with an email recovers alone. One that staff made has no email, and without this no way back in. */
+const codeByStaff = (row: { role: UserRole; email: string | null }) => row.role !== 'CUSTOMER' || (process.env.CUSTOMER_STAFF_ONBOARDING === 'true' && !row.email);
 const ids = (value: unknown, name: string): string[] => {
   if (!Array.isArray(value) || !value.length || value.length > 50) throw new BadRequestException(`Invalid ${name}`);
   const list = value.map(item => text(item, name, 64));
@@ -33,10 +35,10 @@ export class AccountAdministration {
     return row.id !== user.id && !!managedBy[user.role]?.includes(row.role) && (!own || (row.regions.length + row.branches.length > 0 && [...row.regions.map(r => r.region.id), ...row.branches.map(b => b.branch.regionId)].every(id => own.has(id))));
   }
   private view(user: Principal, own: Set<string> | null, row: Row) {
-    const { mfa, rider, regions, branches, passwordSetAt, phone: number, ...rest } = row;
+    const { mfa, rider, regions, branches, passwordSetAt, email, phone: number, ...rest } = row;
     // Customer phones are for finding an account, not for a contact list.
     return { ...rest, phone: row.role === 'CUSTOMER' ? `${number.slice(0, 3)}•••${number.slice(-3)}` : number, activated: !!passwordSetAt, mfaEnabled: !!mfa?.enabledAt, riderStatus: rider?.status ?? null, regions: regions.map(r => r.region),
-      branches: branches.map(({ branch }) => ({ id: branch.id, label: branch.label, vendorName: branch.vendor.name })), canManage: this.manages(user, own, row) };
+      branches: branches.map(({ branch }) => ({ id: branch.id, label: branch.label, vendorName: branch.vendor.name })), canManage: this.manages(user, own, row), canGetSetupCode: codeByStaff({ role: row.role, email }) };
   }
   async list(user: Principal, query: unknown) {
     this.admin(user);
@@ -147,7 +149,7 @@ export class AccountAdministration {
   }
   setupCode(user: Principal, id: string, body: unknown) {
     return this.sensitive(user, id, body, async (tx, row, reason) => {
-      if (row.role === 'CUSTOMER') throw new ForbiddenException('Customers recover with their own phone');
+      if (!codeByStaff(row)) throw new ForbiddenException('This customer recovers with their own email or phone');
       if (!row.isActive) throw new ConflictException('Enable the account first');
       await this.audit(tx, user, 'ACCOUNT_SETUP_CODE_ISSUED', row.id, { reason });
       return this.accounts.issueSetupCode(tx, row);

@@ -6,6 +6,7 @@ export default {
   "طيارك خدمة توصيل محلية في مصر: العميل يطلب من محلات منطقته ويدفع نقدًا عند الاستلام. «طيارك» هي المسؤولة عن بياناتك في تطبيق «طيارك» وتطبيق «طيارك المندوب» وهذه البوابة.": "Tayarak is a local delivery service in Egypt: customers order from the shops in their area and pay cash on delivery. \"Tayarak\" is responsible for your data in the Tayarak app, the Tayarak Rider app and this portal.",
   "للتواصل بشأن بياناتك: {emails} أو «الدعم» داخل التطبيق.": "Contact about your data: {emails} or \"Support\" in the app.",
   "البيانات التي نجمعها من كل المستخدمين": "What we collect from everyone",
+  "البريد الإلكتروني لمن ينشئ حسابه بنفسه من التطبيق، لإرسال أكواد التأكيد واسترجاع كلمة المرور.": "The email address of anyone who makes their own account in the app, for confirmation codes and password recovery.",
   "الاسم ورقم الموبايل وكلمة المرور. كلمة المرور محفوظة بطريقة لا يمكن استرجاعها.": "Name, mobile number and password. The password is stored so that it cannot be recovered.",
   "سجل للإجراءات المهمة: من قام بها ومتى، وجزء من عنوان الشبكة فقط، واسم المتصفح أو التطبيق.": "A log of important actions: who did them and when, part of the network address only, and the browser or app name.",
   "رمز إشعارات الجهاز لو سمحت بالإشعارات.": "The device notification token, if you allow notifications.",

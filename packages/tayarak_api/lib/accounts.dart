@@ -82,12 +82,20 @@ extension AccountCalls on TayarakApi {
     },
   );
 
-  /// Asks for a code by email, to make a Rider account or to set a new password.
-  Future<PhoneCode> sendEmailCode(String email, {required bool recovery}) =>
+  /// Asks for a code by email, to make an account ([rider] or customer) or to set a new password.
+  Future<PhoneCode> sendEmailCode(
+    String email, {
+    required bool recovery,
+    required bool rider,
+  }) =>
       _explain(
         _request(
           'POST',
-          recovery ? 'auth/email/recovery/code' : 'auth/rider/sign-up/code',
+          recovery
+              ? 'auth/email/recovery/code'
+              : rider
+              ? 'auth/rider/sign-up/code'
+              : 'auth/customer/sign-up/code',
           public: true,
           body: {'email': email},
         ).then((value) => PhoneCode.fromJson(jsonObject(value))),
@@ -160,6 +168,36 @@ extension AccountCalls on TayarakApi {
       },
     );
     return _open(jsonObject(login), 'RIDER');
+  }
+
+  /// Makes the customer's account and signs in.
+  Future<Identity> customerSignUp(
+    String ticket, {
+    required String name,
+    required String phone,
+    required String password,
+  }) async {
+    _clear();
+    final login = await _explain(
+      _request(
+        'POST',
+        'auth/customer/sign-up',
+        public: true,
+        body: {
+          'ticket': ticket,
+          'displayName': name,
+          'phone': phone,
+          'password': password,
+        },
+      ),
+      {
+        400: tr(
+          'راجع البيانات. لو كلمة المرور سهلة غيّرها، ولو عدّى وقت طويل ابدأ من الأول.',
+        ),
+        409: tr('الرقم أو الإيميل ده عليه حساب. سجّل دخولك.'),
+      },
+    );
+    return _open(jsonObject(login), 'CUSTOMER');
   }
 
   Future<void> recoverByEmail(String ticket, String password) => _explain(

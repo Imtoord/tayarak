@@ -11,7 +11,7 @@ Play's terms used below: **collected** = sent off the device to us; **shared** =
 | Does the app collect or share any required user data types? | **Yes** | |
 | Is all user data encrypted in transit? | **Yes** | Release builds refuse a non-HTTPS `API_BASE_URL` (ANDROID_RELEASE.md); Caddy serves TLS. FCM uses HTTPS |
 | Do you provide a way for users to request that their data be deleted? | **Yes** | In the app: «حسابي» ← «امسح حسابي»; on the web: `[portal]/delete-account` (phone + password). Orders and cash records are kept under a pseudonymous ID (PRIVACY.md, ACCOUNTS.md F5e) **⚖** |
-| Account creation methods | Phone number and password (staff-made during the pilot, D5) | Play also asks for the deletion URL |
+| Account creation methods | Phone number and password, after a code sent to the person's email (staff may still make one during the pilot, D5) | Play also asks for the deletion URL |
 | Independent security review (MASA) | No | Optional badge |
 | Families policy | Not applicable (18+) | |
 
@@ -23,6 +23,7 @@ Play's terms used below: **collected** = sent off the device to us; **shared** =
 | **Location → Approximate** | Yes | No | Yes | App functionality; Fraud prevention, security | Same as above (coarse permission is declared). The audit log keeps the network prefix (IPv4 /24, IPv6 /48) **⚖** whether an IP prefix must be declared here |
 | **Personal info → Name** | Yes | No | No | App functionality; Account management | `User.name`; for parcels also the recipient's name (another person's data) |
 | **Personal info → Phone number** | Yes | No | No | App functionality; Account management; Fraud prevention, security | Sign-in name; parcel recipient's phone; per-phone attempt limits (#198) |
+| **Personal info → Email address** | Yes | No | Yes (accounts made by staff have none) | Account management | `User.email`: codes for sign-up and password recovery; removed with the account. Sent through the mail provider |
 | **Personal info → Address** | Yes | No | No (needed to order) | App functionality | Saved addresses and the order destination |
 | **Personal info → User IDs** | Yes | No | No | App functionality; Account management | Account ID |
 | **Financial info → Purchase history** | Yes | No | No | App functionality; Account management | Orders, amounts, returns, "order anything" receipts. No card or payment data: there is no in-app payment |
@@ -34,7 +35,7 @@ Play's terms used below: **collected** = sent off the device to us; **shared** =
 | **App activity → In-app search history** | No | | | | Search runs on the server and is not stored |
 | **App info and performance → Crash logs** | Yes **only if the build sets `CRASH_REPORTS=true`** | No | No | App functionality (stability) | Error type, scrubbed stack, app version, platform; kept 30 days (`ClientErrorReport`). Owner decides for the 1.0.0 build |
 | **Device or other IDs** | Yes | No | No | App functionality | The FCM push token (`DeviceToken`), deleted at sign-out, account deletion or after 90 days unused |
-| Contacts, Calendar, Audio, Files, Health, Web browsing, Installed apps, Email | No | | | | |
+| Contacts, Calendar, Audio, Files, Health, Web browsing, Installed apps | No | | | | |
 
 ## Section 3 — Rider app (`com.tayarak.rider`)
 
@@ -44,6 +45,7 @@ Play's terms used below: **collected** = sent off the device to us; **shared** =
 | **Location → Approximate** | Yes | No | No | App functionality; Fraud prevention, security | As above; audit network prefix **⚖** |
 | **Personal info → Name** | Yes | No | No | App functionality; Account management | |
 | **Personal info → Phone number** | Yes | No | No | App functionality; Account management; Fraud prevention, security | |
+| **Personal info → Email address** | Yes | No | Yes (accounts made by staff have none) | Account management | `User.email`: codes for sign-up and password recovery; removed with the account. Sent through the mail provider |
 | **Personal info → User IDs** | Yes | No | No | App functionality; Account management | |
 | **Personal info → Other info** | Yes | No | No | App functionality | Vehicle type, account status |
 | **Financial info → Other financial info** | Yes | No | No | App functionality; Account management | Cash ledger: shop payments, refunds, collections, commission owed and paid, statements |
@@ -53,7 +55,7 @@ Play's terms used below: **collected** = sent off the device to us; **shared** =
 | **App activity → Other user-generated content** | Yes | No | Yes | App functionality | Failure reports, notes, review reports |
 | **App info and performance → Crash logs** | Only if built with `CRASH_REPORTS=true` | No | No | App functionality | As for the customer app |
 | **Device or other IDs** | Yes | No | No | App functionality | FCM push token |
-| Contacts, Calendar, Audio, Files, Health, Web browsing, Installed apps, Email, Purchase history, Payment info | No | | | | |
+| Contacts, Calendar, Audio, Files, Health, Web browsing, Installed apps, Purchase history, Payment info | No | | | | |
 
 ## Section 4 — Why "Shared: No" (⚖ counsel confirms)
 

@@ -67,7 +67,7 @@ The owner approved a plan of phases 0–11 and asked for every phase engineering
 |---|---|
 | Real routing (OSRM build), self-hosted tiles, restore drill on the server | The staging server exists (compose and images ran there on 9 December); OSRM needs D2 and more memory than a t3.small |
 | Push tried end to end through Google | A phone with the staging build, and a real-order test region (D3) on staging: only real-order notices are pushed (`docs/production/PUSH.md`) |
-| SMS sign-up and password recovery | SMS provider (D5); staff-made accounts work today |
+| SMS sign-up and password recovery | SMS provider (D5); sign-up by email code works today (production/CUSTOMER_SIGN_UP.md) |
 | Launcher icon and splash | Done with a working mark (10 December); the approved logo file replaces it (`scripts/app-icons.py`) |
 | Android IDs, signing, Play listing, closed test | D6 and the owner's Play account |
 | Turning on the returns window, commission due days, chat, support desk, reviews, scheduling, promotions, referrals | D4, D7, D11–D15 (settings exist, all off) |
