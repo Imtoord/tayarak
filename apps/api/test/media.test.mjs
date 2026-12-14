@@ -174,6 +174,17 @@ describe('Product pictures in the bucket', { concurrency: false }, () => {
     assert.ok(![...bucket.objects.keys()].some(key => key.includes(sent.id))); assert.equal((await row(sent.id)).storedAt, null);
   });
 
+  it('two workers moving the same picture at once (the API and the worker both run one) leave it in the bucket', async () => {
+    const sent = await send(L.admin, L.products[0].id, picture('milk')), second = new MediaService(L.db); second.store = bucket;
+    // Both have read the picture and uploaded it before either records that it is stored.
+    const realPut = bucket.put.bind(bucket); let waiting = 0, go; const both = new Promise(done => { go = done; });
+    bucket.put = async (key, ...rest) => { await realPut(key, ...rest); if (key.includes(sent.id) && key.endsWith('small.jpg')) { if (++waiting === 2) go(); await both; } };
+    let results;
+    try { results = await Promise.all([media.sweep(), second.sweep()]); } finally { bucket.put = realPut; }
+    assert.equal(waiting, 2, 'the race really happened'); assert.equal(results[0].failed + results[1].failed, 0);
+    const kept = await row(sent.id); assert.ok(kept.storedAt); assert.equal(kept.bytes, null);
+    for (const size of ['full', 'small']) assert.ok(bucket.objects.has(`products/${sent.id}/${size}.jpg`), `${size} is the only copy left`);
+  });
   it('gives older pictures their small copy and moves them too', async () => {
     const product = L.products[0], full = cleanJpeg(picture('bread'));
     await L.db.productImage.updateMany({ where: { productId: product.id, status: 'APPROVED' }, data: { status: 'REMOVED', bytes: null, smallBytes: null } });

@@ -86,9 +86,13 @@ export class MediaService implements OnModuleInit, OnModuleDestroy {
     // Read back before dropping the only other copy.
     for (const [key, body] of copies) if (await store.head(key) !== body.length) throw new StoreError('verify', 409);
     const { count } = await rows.updateMany({ where: { id, status: 'APPROVED', storedAt: null }, data: { storedAt: new Date(), bytes: null, smallBytes: null } });
-    // Removed while it was uploading: nothing may stay public.
-    if (count !== 1) { for (const [key] of copies) await store.delete(key); return false; }
-    return true;
+    if (count === 1) return true;
+    // Somebody else changed the row meanwhile. Either another worker (the API and the worker process both run one) just
+    // recorded the same two objects, which are now the only copy and must stay; or the picture was removed while it
+    // was uploading, and then nothing may stay public.
+    const now = await rows.findFirst({ where: { id, status: 'APPROVED', storedAt: { not: null } }, select: { bytes: true, smallBytes: true } });
+    if (!now) for (const [key] of copies) await store.delete(key);
+    return false;
   }
 
   private async unstore(table: Table, rows: Rows, id: string) {
