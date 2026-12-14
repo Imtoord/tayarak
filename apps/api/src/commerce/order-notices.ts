@@ -17,7 +17,7 @@ export const orderNoticeTitles: Record<OrderNoticeKind, string> = {
   SANDBOX_RIDER_ACKNOWLEDGED: 'اتسجل تأكيد استلام تجريبي من المندوب • مش تسليم للعميل',
   SCHEDULE_CHANGED: 'ميعاد الطلب المجدول اتغير',
   SCHEDULED_STOCK_UNAVAILABLE: 'منتج في طلبك المجدول خلص • خدمة العملاء هتكلمك',
-  LIVE_SHOP_PAID: 'المندوب سجّل إنه دفع تمن البضاعة • أكّد أو اعترض',
+  LIVE_SHOP_PAID: 'المندوب دفع واستلم الطلب • لو ده محصلش قولنا',
   LIVE_SHOP_REFUND: 'المندوب سجّل إنك رجّعتله فلوس بضاعة ملغية • أكّد أو اعترض',
   LIVE_PICKED_UP: 'المندوب استلم الطلب من المحل',
   LIVE_DELIVERED: 'طلبك اتسلّم • أكّد الاستلام أو قول لو في مشكلة',

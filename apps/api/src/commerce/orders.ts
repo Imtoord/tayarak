@@ -31,7 +31,9 @@ const orderView = { id: true, status: true, version: true, isSandbox: true, regi
 
 // Only merchant preparation states belong to this phase. Pickup, delivery,
 // financial resolution and final master cancellation are deliberately absent.
-const nextVendorState: Partial<Record<VendorOrderStatus, VendorOrderStatus>> = { PENDING: 'ACCEPTED', ACCEPTED: 'PREPARING', PREPARING: 'READY' };
+// Two taps for a shop: take the order (preparation starts with it), then ready. ACCEPTED stays for an order taken ahead
+// of its time (a scheduled one) and for older clients that still send every step.
+const nextVendorState: Partial<Record<VendorOrderStatus, VendorOrderStatus[]>> = { PENDING: ['ACCEPTED', 'PREPARING'], ACCEPTED: ['PREPARING', 'READY'], PREPARING: ['READY'] };
 
 @Injectable()
 export class OrdersService {
@@ -270,7 +272,7 @@ export class OrdersService {
       }
       if (!['PENDING_CONFIRMATION', 'CONFIRMED', 'PICKING_UP'].includes(parent.status) || await tx.cancellationRequest.count({ where: { orderId: parent.id, status: { in: ['REQUESTED', 'PROCESSING', 'DISPUTED'] } } })) throw new ConflictException('Order is frozen or not ready for merchant preparation');
       if (!child.branch.isActive || !child.branch.vendor.isActive || !child.branch.region.isActive) throw new ConflictException('Branch unavailable');
-      if (child.version !== expectedVersion || nextVendorState[child.status] !== target) throw new ConflictException('Invalid or stale transition');
+      if (child.version !== expectedVersion || !nextVendorState[child.status]?.includes(target)) throw new ConflictException('Invalid or stale transition');
       // F10.9: the goods handed to the Rider are final at READY, so a product change waiting for the customer blocks it.
       if (target === 'READY') await assertNoPendingSubstitution(tx, id);
       const changed = await tx.vendorOrder.updateMany({ where: { id, status: child.status, version: expectedVersion }, data: { status: target, version: { increment: 1 } } });

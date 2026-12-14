@@ -415,7 +415,7 @@ void main() {
       await tester.pumpWidget(app(RiderLiveScreen(api: api)));
       await tester.pumpAndSettle();
       expect(find.text('لبن × 1  (× 3)'), findsOneWidget);
-      expect(find.text('دفعت للمحل ${egp(1000)}'), findsOneWidget);
+      expect(find.text('دفعت ${egp(1000)} واستلمت'), findsOneWidget);
     },
   );
 

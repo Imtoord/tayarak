@@ -26,8 +26,8 @@ import { requestOrigin } from '../request-context';
  * one-live-row rule. Every route answers 503 outside LIVE_COD_REGIONS. Nothing here touches a sandbox table, and the
  * ledger refuses a sandbox order.
  *
- * 1. Pickup (two statements): the Rider records paying the shop the exact goods amount; the shop confirms or disputes;
- *    the shop then hands the goods over.
+ * 1. Pickup (one tap, by the Rider): paying the shop the exact goods amount and taking the goods are recorded together.
+ *    The shop is told at once. It confirms nothing, but may dispute the payment, which opens a support request.
  * 2. Delivery: the Rider records collecting the goods (one row per shop) and the delivery fee (its own row); the
  *    commission on the fee is accrued. The customer may confirm or dispute receipt.
  * 3. Cancellation and returns: a shop part not yet paid for is restocked at once; a paid part waits until the shop has
@@ -116,11 +116,23 @@ export class LiveCodService {
       if (await this.latest(tx, 'MERCHANT_GOODS_PAYMENT', vendorOrderId)) throw new ConflictException('This payment is already recorded');
       const row = await tx.cashLedgerEntry.create({ data: { kind: 'MERCHANT_GOODS_PAYMENT', revision: await this.nextRevision(tx, 'MERCHANT_GOODS_PAYMENT', order.id, vendorOrderId), amountPiasters: amount, riderId: rider.id, orderId: order.id, vendorOrderId, branchId: vendor.branchId,
         actorId: user.id, actorRole: user.role, evidenceReference: evidence, occurredAt: new Date(), idempotencyKey: ledgerKey(user, key, operation) } });
-      if (order.status === 'CONFIRMED' || order.status === 'PENDING_CONFIRMATION') await tx.order.update({ where: { id: order.id }, data: { status: 'PICKING_UP', version: { increment: 1 } } });
+      const orderStatus = await this.pickedUp(tx, user, { id: vendorOrderId, orderId: order.id, branchId: vendor.branchId }, row.id);
       await emitOrderNotice(tx, order.id, 'LIVE_SHOP_PAID', `live-paid:${row.id}`, vendorOrderId);
       await tx.auditLog.create({ data: { ...requestOrigin(), actorId: user.id, action: 'LIVE_SHOP_PAID', entityKind: 'VendorOrder', entityId: vendorOrderId, detailJson: { entryId: row.id, amountPiasters: amount } } });
-      return { entryId: row.id, amountPiasters: amount, awaiting: 'SHOP_CONFIRMATION' };
+      return { entryId: row.id, amountPiasters: amount, status: 'PICKED_UP', orderStatus };
     });
+  }
+
+  /** The goods left the shop: its stop goes, and the order moves on once nothing is left to pick up. */
+  private async pickedUp(tx: Tx, user: Principal, vendor: { id: string; orderId: string; branchId: string }, paymentEntryId: string) {
+    await tx.vendorOrder.update({ where: { id: vendor.id }, data: { status: 'PICKED_UP', version: { increment: 1 } } });
+    await dropStops(tx, vendor.orderId, stop => stop.kind === 'PICKUP' && (stop.vendorOrderId === vendor.id || stop.key === vendor.branchId));
+    const waiting = await tx.vendorOrder.count({ where: { orderId: vendor.orderId, status: { notIn: ['PICKED_UP', 'CANCELLED', 'RETURNED'] } } });
+    const status = waiting ? 'PICKING_UP' : 'OUT_FOR_DELIVERY';
+    await tx.order.update({ where: { id: vendor.orderId }, data: { status, version: { increment: 1 } } });
+    await emitOrderNotice(tx, vendor.orderId, 'LIVE_PICKED_UP', `live-picked-up:${paymentEntryId}`, vendor.id);
+    await tx.auditLog.create({ data: { ...requestOrigin(), actorId: user.id, action: 'LIVE_GOODS_HANDED_OVER', entityKind: 'VendorOrder', entityId: vendor.id, detailJson: { paymentEntryId } } });
+    return status;
   }
 
   /** The shop gives the Rider back the money for goods that will not be delivered (cancellation or return). */
@@ -190,26 +202,30 @@ export class LiveCodService {
       if (entry.acknowledgement) throw new ConflictException('Already answered');
       await tx.cashLedgerAcknowledgement.create({ data: { entryId, answer, actorId: user.id, actorRole: user.role, note, idempotencyKey: ledgerKey(user, key, operation) } });
       await tx.auditLog.create({ data: { ...requestOrigin(), actorId: user.id, action: answer === 'CONFIRMED' ? 'LIVE_SHOP_CONFIRMED_CASH' : 'LIVE_SHOP_DISPUTED_CASH', entityKind: 'CashLedgerEntry', entityId: entryId, detailJson: { kind: entry.kind, amountPiasters: entry.amountPiasters } } });
-      return { entryId, answer };
+      // The goods may already be on the road, so a person looks at it: a support request, with the shop's own words.
+      let ticketId: string | null = null;
+      if (answer === 'DISPUTED') {
+        const now = new Date();
+        ticketId = (await tx.supportTicket.create({ data: { regionId: vendor.order.regionId, openedById: user.id, orderId: vendor.orderId, topic: 'PAYMENT', createdAt: now, lastMessageAt: now, openerReadAt: now, messages: { create: { authorId: user.id, fromStaff: false, body: note ?? (entry.kind === 'MERCHANT_GOODS_PAYMENT' ? 'المحل معترض على دفع المندوب' : 'المحل معترض على رجوع الفلوس للمندوب'), createdAt: now } } } })).id;
+      }
+      return { entryId, answer, ticketId };
     });
   }
 
-  /** The shop hands the goods to the Rider, after it confirmed being paid for them. */
+  /**
+   * For a payment recorded before pickup became one step (its goods still READY): the shop says it handed them over.
+   * Goods already picked up answer with their state, so an older page that still sends this changes nothing.
+   */
   async handover(user: Principal, vendorOrderId: string, key: unknown, body: unknown) {
     const input = object(body, ['expectedVersion']), expectedVersion = integer(input.expectedVersion, 'expectedVersion');
     return this.mutations.run(user, key, `live:vendor-order:${vendorOrderId}:handover`, body, async tx => {
       const vendor = await this.shopVendorOrder(tx, user, vendorOrderId);
-      if (vendor.version !== expectedVersion || vendor.status !== 'READY') throw new ConflictException('Invalid or stale handover');
       if (['CANCELLATION_REQUESTED', 'CANCELLED', 'DISPUTED'].includes(vendor.order.status)) throw new ConflictException('This order is being cancelled or disputed');
+      if (vendor.status === 'PICKED_UP') return { vendorOrderId, status: 'PICKED_UP', orderStatus: vendor.order.status };
+      if (vendor.version !== expectedVersion || vendor.status !== 'READY') throw new ConflictException('Invalid or stale handover');
       const paid = await this.latest(tx, 'MERCHANT_GOODS_PAYMENT', vendorOrderId);
-      if (!paid || paid.acknowledgement?.answer !== 'CONFIRMED') throw new ConflictException('Confirm the Rider\'s payment first');
-      await tx.vendorOrder.update({ where: { id: vendorOrderId }, data: { status: 'PICKED_UP', version: { increment: 1 } } });
-      await dropStops(tx, vendor.orderId, stop => stop.kind === 'PICKUP' && (stop.vendorOrderId === vendorOrderId || stop.key === vendor.branchId));
-      const waiting = await tx.vendorOrder.count({ where: { orderId: vendor.orderId, status: { notIn: ['PICKED_UP', 'CANCELLED', 'RETURNED'] } } });
-      await tx.order.update({ where: { id: vendor.orderId }, data: { ...(waiting ? { status: 'PICKING_UP' } : { status: 'OUT_FOR_DELIVERY' }), version: { increment: 1 } } });
-      await emitOrderNotice(tx, vendor.orderId, 'LIVE_PICKED_UP', `live-picked-up:${vendorOrderId}`, vendorOrderId);
-      await tx.auditLog.create({ data: { ...requestOrigin(), actorId: user.id, action: 'LIVE_GOODS_HANDED_OVER', entityKind: 'VendorOrder', entityId: vendorOrderId, detailJson: { paymentEntryId: paid.id } } });
-      return { vendorOrderId, status: 'PICKED_UP', orderStatus: waiting ? 'PICKING_UP' : 'OUT_FOR_DELIVERY' };
+      if (!paid || paid.acknowledgement?.answer === 'DISPUTED') throw new ConflictException('The Rider has to pay for these goods first');
+      return { vendorOrderId, status: 'PICKED_UP', orderStatus: await this.pickedUp(tx, user, vendor, paid.id) };
     });
   }
 
@@ -457,6 +473,13 @@ export class LiveCodService {
       let reversalId: string | null = null;
       if (input.approve) reversalId = (await tx.cashLedgerEntry.create({ data: { kind: 'REVERSAL', amountPiasters: e.amountPiasters, riderId: e.riderId, orderId: e.orderId, anythingOrderId: e.anythingOrderId, vendorOrderId: e.vendorOrderId, branchId: e.branchId, customerId: e.customerId, reversalOfId: e.id,
         actorId: user.id, actorRole: user.role, note: `${request.reason}${note ? ` — ${note}` : ''}`, occurredAt: new Date(), idempotencyKey: ledgerKey(user, key, operation) } })).id;
+      // The payment never happened, so the goods never left: the part waits for the Rider again and can be paid for.
+      if (input.approve && e.kind === 'MERCHANT_GOODS_PAYMENT' && e.orderId && e.vendorOrderId) {
+        await tx.$queryRaw`SELECT id FROM "Order" WHERE id = ${e.orderId} FOR UPDATE`;
+        const order = await tx.order.findUniqueOrThrow({ where: { id: e.orderId }, select: { status: true } });
+        if (['PICKING_UP', 'OUT_FOR_DELIVERY'].includes(order.status) && (await tx.vendorOrder.updateMany({ where: { id: e.vendorOrderId, status: 'PICKED_UP' }, data: { status: 'READY', version: { increment: 1 } } })).count)
+          await tx.order.update({ where: { id: e.orderId }, data: { status: 'PICKING_UP', version: { increment: 1 } } });
+      }
       await tx.cashLedgerReversalRequest.update({ where: { id: requestId }, data: { decidedById: user.id, decidedAt: new Date(), approved: input.approve as boolean, reversalId } });
       await tx.auditLog.create({ data: { ...requestOrigin(), actorId: user.id, action: input.approve ? 'LIVE_REVERSAL_APPROVED' : 'LIVE_REVERSAL_REFUSED', entityKind: 'CashLedgerEntry', entityId: e.id, detailJson: { requestId, reversalId, note } } });
       return { requestId, approved: input.approve as boolean, reversalId };

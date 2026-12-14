@@ -135,7 +135,7 @@ test('merchant: branch orders, dark theme, add and edit a product, sign-out', as
   await page.goto(world.baseUrl + '/merchant');
   await signIn(page, world.merchant.phone, world.password);
 
-  await test.step('branch orders: see the new order; accepting is refused while real orders are off', async () => {
+  await test.step('branch orders: see the new order', async () => {
     await expect(page.locator('.topbar h1')).toHaveText('بوابة المحلات');
     await expect(page.getByRole('heading', { level: 2, name: 'طلبات فروعك' })).toBeVisible();
     // A shop account sees only shop screens.
@@ -149,13 +149,31 @@ test('merchant: branch orders, dark theme, add and edit a product, sign-out', as
       await expect(nav).toBeHidden();
       await expect(page.getByRole('navigation', { name: 'وصول سريع' }).getByRole('link')).toHaveCount(4);
     }
-    // The board: the new order waits in the first column, and the figures count it.
+    // The board: the new order waits in the first column. On top: one switch for the shop, and nothing else to set.
     await expect(page.getByRole('region', { name: 'طلبات جديدة' })).toContainText(order.code);
-    await expect(page.locator('.figures')).toContainText('مستني المندوب');
+    await expect(page.getByRole('switch')).toHaveAttribute('aria-checked', 'true');
+    await expect(page.locator('.figures')).toHaveCount(0);
     const card = page.locator('article.stops-card').filter({ has: page.getByRole('heading', { level: 3, name: `طلب ${order.code}` }) });
     await expect(card).toContainText(world.product);
     await expect(card).toContainText('طلب جديد');
     await expectAccessible(page, testInfo, 'merchant-orders');
+  });
+
+  await test.step('the rest of the order is behind one button, and the shop’s settings have their own page', async () => {
+    const card = page.locator('article.stops-card').filter({ has: page.getByRole('heading', { level: 3, name: `طلب ${order.code}` }) });
+    await expect(card.getByText('منتج ناقص أو محتاج بديل')).toBeHidden();
+    await card.getByLabel(`خيارات طلب ${order.code}`).click();
+    await expect(card.getByText('منتج ناقص أو محتاج بديل')).toBeVisible();
+    await expectAccessible(page, testInfo, 'merchant-order-more');
+    await openScreen(page, 'إعدادات المحل', 'إعدادات المحل');
+    await expect(page.getByText('فتح وقفل الفروع ووقت التجهيز')).toBeVisible();
+    await expect(page.getByRole('region', { name: 'الإشعارات' })).toBeVisible();
+    await expectAccessible(page, testInfo, 'merchant-settings');
+    await openScreen(page, 'طلبات الفروع', 'بوابة المحلات');
+  });
+
+  await test.step('accepting is refused while real orders are off', async () => {
+    const card = page.locator('article.stops-card').filter({ has: page.getByRole('heading', { level: 3, name: `طلب ${order.code}` }) });
     // Real orders are not open in any region by default (live cash-on-delivery settings are off), so the API refuses
     // the status change and the portal says so plainly instead of pretending the order moved on.
     await card.getByRole('button', { name: 'قبول الطلب' }).click();

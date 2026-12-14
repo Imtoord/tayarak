@@ -248,10 +248,11 @@ const enB = <String, String>{
   'لأ': 'No',
   'أيوه': 'Yes',
   'قيمة البضاعة {amount}': 'Goods value {amount}',
-  'دفعت {amount} للمحل؟': 'Did you pay {amount} to the shop?',
-  'سجّل بس بعد ما تدفع فعلًا. المحل هيأكد إنه استلم.': 'Record it only after you have actually paid. The shop will confirm it received it.',
-  'دفعت للمحل {amount}': 'I paid the shop {amount}',
-  'مستنيين المحل يأكد إنه استلم الفلوس، وبعدها يسلّمك البضاعة.': 'Waiting for the shop to confirm it received the money, then it hands you the goods.',
+  'دفعت {amount} واستلمت الطلب؟': 'Did you pay {amount} and take the order?',
+  'سجّل بس بعد ما تدفع والطلب يبقى في إيدك. المحل هيوصله إشعار.': 'Record it only once you have paid and the order is in your hands. The shop will be told.',
+  'دفعت {amount} واستلمت': 'I paid {amount} and took it',
+  'سجّلت إنك دفعت. المحل لسه هيسلّمك البضاعة.':
+      'You recorded the payment. The shop still has to hand you the goods.',
   'المحل اعترض على المبلغ. كلّم الدعم.':
       'The shop disputed the amount. Contact support.',
   'المحل رجّعلي {amount}': 'The shop refunded me {amount}',

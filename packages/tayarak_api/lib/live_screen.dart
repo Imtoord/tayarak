@@ -238,11 +238,11 @@ class _RiderLiveScreenState extends State<RiderLiveScreen> with _LiveWork {
                     : () async {
                         if (!await _sure(
                           context,
-                          tr('دفعت {amount} للمحل؟', {
+                          tr('دفعت {amount} واستلمت الطلب؟', {
                             'amount': egp(s.goodsPiasters),
                           }),
                           tr(
-                            'سجّل بس بعد ما تدفع فعلًا. المحل هيأكد إنه استلم.',
+                            'سجّل بس بعد ما تدفع والطلب يبقى في إيدك. المحل هيوصله إشعار.',
                           ),
                         )) {
                           return;
@@ -258,14 +258,16 @@ class _RiderLiveScreenState extends State<RiderLiveScreen> with _LiveWork {
                         await reread(load);
                       },
                 child: Text(
-                  tr('دفعت للمحل {amount}', {'amount': egp(s.goodsPiasters)}),
+                  tr('دفعت {amount} واستلمت', {'amount': egp(s.goodsPiasters)}),
                 ),
               ),
-            if (paid != null && answer == null && !cancelling)
+            // Recorded by the older two-step pickup: the shop still hands the goods over.
+            if (paid != null &&
+                answer != 'DISPUTED' &&
+                s.status == 'READY' &&
+                !cancelling)
               Notice(
-                tr(
-                  'مستنيين المحل يأكد إنه استلم الفلوس، وبعدها يسلّمك البضاعة.',
-                ),
+                tr('سجّلت إنك دفعت. المحل لسه هيسلّمك البضاعة.'),
                 tone: Tone.info,
               ),
             if (answer == 'DISPUTED')

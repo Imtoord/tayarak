@@ -685,7 +685,6 @@ table { inline-size: 100%; border-collapse: collapse; font-variant-numeric: tabu
 .shop-tools > .panel:not([open]) { display: block; }
 .shop-tools > .panel[open] { grid-column: 1 / -1; padding-block-end: var(--pad); }
 .shop-tools:empty { display: none; }
-.board-tabs { display: none; }
 .merchant-orders.board { grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: stretch; gap: 14px; }
 .board-column { display: flex; flex-direction: column; min-inline-size: 0; max-block-size: max(560px, calc(100dvh - 48px)); overflow: hidden; background: var(--divider); border: 1px solid var(--border); border-radius: var(--radius); }
 .board-column > h3 { display: flex; flex: none; align-items: center; gap: 8px; padding: 8px 14px; font-size: 16px; }
@@ -711,6 +710,34 @@ table { inline-size: 100%; border-collapse: collapse; font-variant-numeric: tabu
 .order-actions > .primary { flex-basis: 100%; }
 .order-actions > .merchant-chat { display: contents; }
 .order-actions > .merchant-chat > :not(button) { order: 1; flex: 1 1 100%; min-inline-size: 0; }
+.order-step { inline-size: 100%; min-block-size: 52px; font-size: 17px; }
+.order-more { position: relative; }
+.order-more > summary { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-inline-size: 52px; min-block-size: 44px; padding-inline: 12px; list-style: none; cursor: pointer; border: 1px solid var(--border); border-radius: 12px; }
+.order-more > summary::-webkit-details-marker { display: none; }
+.order-more > summary > span[aria-hidden] { font-size: 22px; line-height: 1; color: var(--ink); }
+/* What comes first, then the rest: the big button and «⋯» on one line */
+.order-card:has(> .order-step):has(> .order-more:not([open])) { grid-template-columns: minmax(0, 1fr) auto; }
+.order-card:has(> .order-step):has(> .order-more:not([open])) > :not(.order-step, .order-more) { grid-column: 1 / -1; }
+.order-step + .order-more:not([open]) > summary { min-block-size: 52px; }
+.order-card:not(:has(> .order-step)):has(> .order-more:not([open])) { grid-template-columns: minmax(0, 1fr) auto; }
+.order-card:not(:has(> .order-step)):has(> .order-more:not([open])) > :not(.case-total, .order-more) { grid-column: 1 / -1; }
+.order-card:not(:has(> .order-step)):has(> .order-more:not([open])) > .live-cash, .order-card:not(:has(> .order-step)) > .order-more:not([open]) ~ details { order: 1; }
+.order-card > .order-more > summary::before { content: none; }
+.live-cash > div { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 10px; }
+.live-cash > div > .return-form { flex: 1 1 100%; }
+.live-cash .link-button { flex: none; min-block-size: 44px; }
+/* Which branch, and one switch: open or closed */
+.shop-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; }
+.shop-bar:empty { display: none; }
+.shop-bar > label { display: flex; align-items: center; gap: 8px; margin: 0; font-weight: 700; }
+.shop-bar p { margin: 0; }
+.open-switch { display: inline-flex; align-items: center; gap: 10px; min-block-size: 48px; padding-inline: 12px 18px; font-weight: 800; color: var(--ink); background: var(--surface); border: 1px solid var(--border); border-radius: 999px; }
+.open-switch .knob { position: relative; flex: none; inline-size: 46px; block-size: 26px; background: var(--muted); border-radius: 999px; }
+.open-switch .knob::after { position: absolute; inset-block-start: 3px; inset-inline-start: 3px; inline-size: 20px; block-size: 20px; content: ''; background: #fff; border-radius: 50%; transition: inset-inline-start .15s; }
+.open-switch[aria-checked=true] .knob { background: #14804a; }
+.open-switch[aria-checked=true] .knob::after { inset-inline-start: 23px; }
+.alert-ask, .alert-state { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; }
+.alert-ask > span { flex: 1 1 220px; }
 .order-card > details > summary { font-size: 14px; color: var(--muted); }
 
 /* Opening hours: day, times and button each in its own column */
@@ -757,20 +784,13 @@ details.panel > :not(summary), .case-card > details > :not(summary), .stops-card
 
 @media (max-width: 1240px) {
   /* One column at a time, chosen by the tabs. */
-  .board-tabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
-  .board-tabs button { flex-direction: column; gap: 0; padding: 8px 4px; line-height: 1.5; border-color: var(--border); border-radius: 14px; }
-  .board-tabs strong { font-size: 20px; line-height: 1.3; }
-  .board-tabs [data-tone=danger][aria-pressed=true] { color: var(--red-strong); background: var(--red-soft); border-color: currentColor; }
-  .board-tabs [data-tone=warning][aria-pressed=true] { color: var(--warning-ink); background: var(--warning-soft); border-color: currentColor; }
-  .board-tabs [data-tone=info][aria-pressed=true] { color: var(--info-ink); background: var(--info-soft); border-color: currentColor; }
   .merchant-orders.board { grid-template-columns: minmax(0, 1fr); }
   .board-column { max-block-size: none; overflow: visible; background: transparent; border: 0; border-radius: 0; }
-  .board-column:not([data-open]) { display: none; }
-  .board-column > h3 { position: absolute; inline-size: 1px; block-size: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); }
+  .board-column[data-empty] { display: none; }
+  .board-column > h3 { margin-block-end: 10px; border-radius: 12px; }
   .board-list { grid-template-columns: repeat(auto-fill, minmax(min(100%, 330px), 1fr)); padding: 0; overflow: visible; }
   .board-empty { grid-column: 1 / -1; }
   .order-card { box-shadow: var(--shadow); }
-  .shop-figures article:nth-child(-n+3) { display: none; }
 }
 @media (max-width: 1000px) {
   .sidebar { position: sticky; z-index: 6; gap: 8px 16px; max-block-size: 100dvh; padding: 8px 16px; overflow: auto; }

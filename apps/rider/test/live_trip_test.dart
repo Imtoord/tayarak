@@ -111,7 +111,7 @@ void main() {
     'a real cash trip sends "pay the shop" to the real-orders screen, not the sandbox one',
     (tester) async {
       await showTrip(tester, 'LIVE');
-      final pay = find.widgetWithText(FilledButton, 'دفع تمن البضاعة للمحل');
+      final pay = find.widgetWithText(FilledButton, 'ادفع واستلم من المحل');
       await tester.scrollUntilVisible(
         pay,
         150,

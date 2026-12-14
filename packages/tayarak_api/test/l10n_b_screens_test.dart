@@ -404,9 +404,9 @@ void main() {
     addTearDown(api.close);
     await tester.pumpWidget(app(RiderLiveScreen(api: api)));
     await tester.pumpAndSettle();
-    expect(find.text('I paid the shop ${egp(1000)}'), findsOneWidget);
+    expect(find.text('I paid ${egp(1000)} and took it'), findsOneWidget);
     expectEnglishOnly(tester);
-    expectLtr(tester, find.textContaining('I paid the shop'));
+    expectLtr(tester, find.textContaining('and took it'));
     await tester.pumpWidget(const SizedBox());
   });
 

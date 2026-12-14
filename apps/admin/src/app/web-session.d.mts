@@ -11,7 +11,7 @@ export class WebSession {
   finishLogin(code: string, roles: string[]): Promise<Actor>;
   enrolled(): Actor | null;
   renamed(displayName: string): Actor | null;
-  logout(): Promise<void>;
+  logout(device?: () => Promise<string | null>): Promise<void>;
 }
 export function phoneNumber(input: unknown): string;
 export function egp(piasters: number): string;

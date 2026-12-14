@@ -4,6 +4,21 @@
 - every `/api/live/*` write answers 503;
 - the apps and the portal show the sandbox screens, as before.
 
+
+## The short flow (14 December 2026, owner request)
+
+| Who | Taps |
+|---|---|
+| Shop | 1. «قبول الطلب» (preparation starts with it) 2. «جاهز للاستلام» |
+| Rider | 1. accept the offer 2. «دفعت واستلمت» 3. «سلّمت وحصّلت الفلوس» |
+
+- **Pickup is one step.** `POST /api/live/rider/vendor-orders/:id/payment` writes the same `MERCHANT_GOODS_PAYMENT` row as before and moves the goods to `PICKED_UP` in one transaction. The goods must be `READY` and the amount exact.
+- **The shop confirms nothing.** It is told, and may say «فيه مشكلة»: the payment is marked disputed and a `PAYMENT` support request opens with the shop's words. The order is not stopped by it; staff decide.
+- **If staff undo that payment** (a reversal, two people), the goods go back to `READY` and the Rider can pay again.
+- **The customer's cancellation** after that tap goes to support, as after any pickup (FIN-01). Staff can still cancel; the refund and the return keep both their confirmations.
+- **A scheduled order** taken before its time is only accepted; its second tap is «جاهز للاستلام».
+- Older clients still work: each old status step is accepted, and the old handover call answers with the current state.
+
 ## Turning a region on (owner)
 
 The settings below are the outer gate. Inside a region they open, a super admin can still switch real shop orders (and each other service) off and on from the portal `/rollout`, with a reason and an audit row, without a restart: [REGION_ROLLOUT.md](REGION_ROLLOUT.md). The portal never opens a region the settings keep closed.
@@ -33,7 +48,7 @@ The region also needs:
 | Dispatch | the service (staff may restart the search or offer one Rider from `/operations`, see DISPATCH_NOTIFICATIONS.md) | as for sandbox orders | none |
 | Pay the shop the exact goods total | Rider | `POST /api/live/rider/vendor-orders/:id/payment` | `MERCHANT_GOODS_PAYMENT` |
 | Confirm or dispute the payment | shop | `POST /api/live/vendor-orders/:id/answer` | acknowledgement |
-| Hand the goods over (only after confirming) | shop | `POST /api/live/vendor-orders/:id/handover` | none |
+| Hand the goods over: only for a payment recorded before pickup became one step | shop | `POST /api/live/vendor-orders/:id/handover` | none |
 | Deliver and collect | Rider | `POST /api/live/rider/orders/:id/delivery` | one `CUSTOMER_GOODS_COLLECTION` per shop, `CUSTOMER_FEE_COLLECTION`, `RIDER_COMMISSION_ACCRUAL` |
 | Confirm receipt, or report a problem (opens a support request) | customer | `POST /api/live/orders/:id/receipt` | none |
 

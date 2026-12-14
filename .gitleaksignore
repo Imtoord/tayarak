@@ -1,3 +1,5 @@
 # Reviewed false positives, one fingerprint each (commit:file:rule:line). Never a rule, a path or a real secret.
 # A made-up idempotency key ('abcdefgh12345') in a widget test; the line now calls mutationKey().
 15f536b66b95bb0aab0142b895acf3c151161bdf:apps/customer/test/outside_area_test.dart:generic-api-key:112
+# The published example of RFC 8291 (Appendix A), used to check our browser-push encryption. Nobody's key.
+df3286df2945cf9c7c4f40f28fe8cb7c5156bfe1:apps/api/test/web-push.test.mjs:generic-api-key:51

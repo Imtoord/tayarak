@@ -13,6 +13,7 @@ import { liveReturnProblems } from './cod/live-return-config';
 import { commissionDueProblems } from './cod/commission-due';
 import { emailProblems } from './identity/email-config';
 import { pushProblems } from './notifications/push-config';
+import { webPushProblems } from './notifications/web-push';
 import { promotionsProblems } from './promotions/gate';
 import { scheduledProblems } from './commerce/scheduled-config';
 import { referralProblems } from './referrals/gate';
@@ -161,6 +162,7 @@ export function loadConfig(env: Env = process.env): ApiConfig {
   problems.push(...commissionDueProblems(env));
   problems.push(...emailProblems(env));
   problems.push(...pushProblems(env));
+  problems.push(...webPushProblems(env));
   problems.push(...promotionsProblems(env));
   problems.push(...scheduledProblems(env));
   problems.push(...referralProblems(env));

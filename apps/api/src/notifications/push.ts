@@ -1,5 +1,5 @@
 import { anythingNoticeTitles } from '../anything/anything-notices';
-import { BadRequestException, Body, Controller, Delete, Header, Injectable, Logger, Module, Post, Req } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Delete, Get, Header, HttpCode, Injectable, Logger, Module, Post, Req } from '@nestjs/common';
 import { createSign } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { Prisma } from '@prisma/client';
@@ -9,6 +9,7 @@ import { object, text } from '../validation';
 import { liveOrderNoticeTitles, orderNoticeTitles, OrderNoticeKind } from '../commerce/order-notices';
 import { liveDispatchNoticeTitles } from '../logistics/dispatch-notices';
 import { pushProblems } from './push-config';
+import { webPushSender, webSubscription } from './web-push';
 export { pushProblems } from './push-config';
 
 /**
@@ -18,6 +19,7 @@ export { pushProblems } from './push-config';
  * - PUSH_PROVIDER: unset or `disabled` (default) sends nothing; `fcm` sends through Firebase Cloud Messaging HTTP v1 with
  *   FCM_PROJECT_ID and the service-account key file FCM_CREDENTIALS_FILE (a secret file on the server, never in Git);
  *   `fake` records messages in memory and is allowed only in tests.
+ * - A browser (the shops' portal) is told through its own push service instead: web-push.ts, WEB_PUSH_PRIVATE_KEY.
  * - A push carries the notice title, the order id and the notice kind; a chat push also says which side wrote and which
  *   conversation it opens. Never a message text, a name, an amount or a position.
  * - Chat pushes go to the app's high-importance Android channel, so they sound and drop down over other apps. A message
@@ -78,10 +80,28 @@ export const pushChannel = (kind: string) => kind === 'CHAT_MESSAGE' || kind ===
 export const pushTag = (data: PushMessage['data']) => pushChannel(data.kind) === 'tayarak_chat' ? `chat-${'orderId' in data ? data.orderId : data.anythingOrderId}-${data.channel ?? ''}` : data.noticeId;
 const logger = new Logger('Push');
 
+/** A browser belongs to a shop, and these are what the shop itself just did: no alert for one's own tap. */
+const ownSteps = new Set(['VENDOR_STATUS', 'VENDOR_READY']);
+
 /** Sends the waiting real-order notices once. Returns how many pushes went out. Never throws. */
-export async function sendPendingPushes(db: PrismaService, sender = pushSender()): Promise<number> {
-  if (!sender) return 0;
+export async function sendPendingPushes(db: PrismaService, sender = pushSender(), web = webPushSender()): Promise<number> {
+  if (!sender && !web) return 0;
   let sent = 0;
+  /** Tells every phone and browser of one person. False: nobody was reached and at least one try failed, so try again. */
+  const tell = async (userId: string, message: Omit<PushMessage, 'token'>) => {
+    const devices = await db.deviceToken.findMany({ where: { userId, user: { isActive: true } }, select: { id: true, token: true, platform: true } });
+    let failed = false, reached = false;
+    for (const d of devices) {
+      if (d.platform === 'WEB' && ownSteps.has(message.data.kind)) continue;
+      try {
+        const result = d.platform === 'WEB' ? await web?.send(d.token, { title: message.title, tag: pushTag(message.data), ...message.data }) : await sender?.send({ token: d.token, ...message });
+        if (result === 'UNREGISTERED') await db.deviceToken.deleteMany({ where: { id: d.id } });
+        else if (result === 'SENT') { sent++; reached = true; }
+      } catch (error) { failed = true; logger.warn({ event: 'push.send.failed', platform: d.platform, message: error instanceof Error ? error.message : 'unknown' }); }
+    }
+    // Once one device has it, trying again would ring that one every round until the notice is too old.
+    return reached || !failed;
+  };
   try {
     const since = new Date(Date.now() - 15 * 60_000);
     const rows = await db.chatNotice.findMany({ where: { pushedAt: null, createdAt: { gt: since }, order: { isSandbox: false } }, orderBy: { createdAt: 'asc' }, take: 200, select: { id: true, orderId: true, kind: true, recipientId: true, channel: true, messageId: true } });
@@ -92,29 +112,15 @@ export async function sendPendingPushes(db: PrismaService, sender = pushSender()
         await db.chatNotice.updateMany({ where: { id: row.id, pushedAt: null }, data: { pushedAt: new Date() } });
         continue;
       }
-      const devices = await db.deviceToken.findMany({ where: { userId: row.recipientId, user: { isActive: true } }, select: { id: true, token: true } });
-      let failed = false;
-      for (const d of devices) {
-        try {
-          const result = await sender.send({ token: d.token, title: (chat && chatTitles[chat.senderRole]) ?? titleOf(row.kind), data: { orderId: row.orderId, kind: row.kind, noticeId: row.id, ...(chat ? { channel: row.channel } : {}) } });
-          if (result === 'UNREGISTERED') await db.deviceToken.deleteMany({ where: { id: d.id } }); else sent++;
-        } catch (error) { failed = true; logger.warn({ event: 'push.send.failed', message: error instanceof Error ? error.message : 'unknown' }); }
-      }
+      const told = await tell(row.recipientId, { title: (chat && chatTitles[chat.senderRole]) ?? titleOf(row.kind), data: { orderId: row.orderId, kind: row.kind, noticeId: row.id, ...(chat ? { channel: row.channel } : {}) } });
       // A failure is retried in the next round until the notice is 15 minutes old; the in-app notice stays either way.
-      if (!failed) await db.chatNotice.updateMany({ where: { id: row.id, pushedAt: null }, data: { pushedAt: new Date() } });
+      if (told) await db.chatNotice.updateMany({ where: { id: row.id, pushedAt: null }, data: { pushedAt: new Date() } });
     }
     // Order-anything notices (src/anything/anything-orders.ts), the same way: in-app list stays, push tried for 15 minutes.
     const anything = await db.anythingOrderNotice.findMany({ where: { pushedAt: null, createdAt: { gt: since } }, orderBy: { createdAt: 'asc' }, take: 200, select: { id: true, anythingOrderId: true, kind: true, recipientId: true } });
     for (const row of anything) {
-      const devices = await db.deviceToken.findMany({ where: { userId: row.recipientId, user: { isActive: true } }, select: { id: true, token: true } });
-      let failed = false;
-      for (const d of devices) {
-        try {
-          const result = await sender.send({ token: d.token, title: anythingNoticeTitles[row.kind] ?? 'في تحديث على طلبك', data: { anythingOrderId: row.anythingOrderId, kind: row.kind, noticeId: row.id } });
-          if (result === 'UNREGISTERED') await db.deviceToken.deleteMany({ where: { id: d.id } }); else sent++;
-        } catch (error) { failed = true; logger.warn({ event: 'push.send.failed', message: error instanceof Error ? error.message : 'unknown' }); }
-      }
-      if (!failed) await db.anythingOrderNotice.updateMany({ where: { id: row.id, pushedAt: null }, data: { pushedAt: new Date() } });
+      const told = await tell(row.recipientId, { title: anythingNoticeTitles[row.kind] ?? 'في تحديث على طلبك', data: { anythingOrderId: row.anythingOrderId, kind: row.kind, noticeId: row.id } });
+      if (told) await db.anythingOrderNotice.updateMany({ where: { id: row.id, pushedAt: null }, data: { pushedAt: new Date() } });
     }
     await db.deviceToken.deleteMany({ where: { lastSeenAt: { lt: new Date(Date.now() - 90 * 86_400_000) } } });
   } catch (error) { logger.warn({ event: 'push.round.failed', message: error instanceof Error ? error.message : 'unknown' }); }
@@ -123,28 +129,43 @@ export async function sendPendingPushes(db: PrismaService, sender = pushSender()
 
 const perUser = new AttemptLimit('push:devices', 30, 'Too many device updates; try again later', 429, 3600);
 
+const browserToken = (token: string) => { const found = webSubscription(token); if (!found) throw new BadRequestException('Invalid browser subscription'); return JSON.stringify(found); };
+
 @Injectable()
 export class DeviceService {
   constructor(private readonly db: PrismaService) {}
   /** The app registers its push token after sign-in and at each start. A token moves to whoever signed in last. */
   async register(user: Principal, body: unknown) {
     const input = object(body, ['token', 'platform', 'appVersion']), token = text(input.token, 'token', 4096);
-    if (token.length < 20 || /\s/.test(token)) throw new BadRequestException('Invalid token');
-    if (input.platform !== 'ANDROID') throw new BadRequestException('Only Android is supported');
+    if (token.length < 20 || input.platform !== 'WEB' && /\s/.test(token)) throw new BadRequestException('Invalid token');
+    if (input.platform !== 'ANDROID' && input.platform !== 'WEB') throw new BadRequestException('Only Android and browsers are supported');
+    const platform = input.platform, stored = platform === 'WEB' ? browserToken(token) : token;
     const appVersion = input.appVersion === undefined || input.appVersion === null ? null : text(input.appVersion, 'appVersion', 40);
     await perUser.hit(this.db, user.id);
     return this.db.$transaction(async tx => {
-      await tx.deviceToken.upsert({ where: { token }, create: { userId: user.id, token, platform: 'ANDROID', appVersion }, update: { userId: user.id, appVersion, lastSeenAt: new Date() } });
-      // At most five phones per person: the oldest drops out.
+      await tx.deviceToken.upsert({ where: { token: stored }, create: { userId: user.id, token: stored, platform, appVersion }, update: { userId: user.id, appVersion, lastSeenAt: new Date() } });
+      // At most five phones and browsers per person: the oldest drops out.
       const extra = await tx.deviceToken.findMany({ where: { userId: user.id }, orderBy: { lastSeenAt: 'desc' }, skip: 5, select: { id: true } });
       if (extra.length) await tx.deviceToken.deleteMany({ where: { id: { in: extra.map(d => d.id) } } });
-      return { registered: true, provider: pushSender() ? 'ON' : 'OFF' };
+      return { registered: true, provider: (platform === 'WEB' ? webPushSender() : pushSender()) ? 'ON' : 'OFF' };
     });
+  }
+  /** «جرّب الإشعار»: a real push to this one browser, so the shop knows that alerts reach it. */
+  async test(user: Principal, body: unknown) {
+    const token = browserToken(text(object(body, ['token']).token, 'token', 4096)), web = webPushSender();
+    await perUser.hit(this.db, user.id);
+    const device = await this.db.deviceToken.findFirst({ where: { token, userId: user.id }, select: { id: true } });
+    if (!web || !device) return { sent: false };
+    try {
+      const result = await web.send(token, { title: 'الإشعارات شغالة • هتوصلك الطلبات الجديدة هنا', tag: 'tayarak-test', kind: 'TEST' });
+      if (result === 'UNREGISTERED') await this.db.deviceToken.deleteMany({ where: { id: device.id } });
+      return { sent: result === 'SENT' };
+    } catch (error) { logger.warn({ event: 'push.test.failed', message: error instanceof Error ? error.message : 'unknown' }); return { sent: false }; }
   }
   /** Sign-out: this phone stops receiving this person's pushes. */
   async remove(user: Principal, body: unknown) {
     const token = text(object(body, ['token']).token, 'token', 4096);
-    await this.db.deviceToken.deleteMany({ where: { token, userId: user.id } });
+    await this.db.deviceToken.deleteMany({ where: { token: token.startsWith('{') ? browserToken(token) : token, userId: user.id } });
     return { removed: true };
   }
 }
@@ -152,6 +173,9 @@ export class DeviceService {
 @Controller('api/devices')
 class DeviceController {
   constructor(private readonly devices: DeviceService) {}
+  /** The key the browser asks the person to allow; null while browser push is off. */
+  @Get('web-key') @Header('Cache-Control', 'no-store') webKey() { return { publicKey: webPushSender()?.publicKey ?? null }; }
+  @Post('test') @HttpCode(200) @Header('Cache-Control', 'no-store') test(@Req() r: AuthRequest, @Body() b: unknown) { return this.devices.test(r.principal, b); }
   @Post() @Header('Cache-Control', 'no-store') register(@Req() r: AuthRequest, @Body() b: unknown) { return this.devices.register(r.principal, b); }
   @Delete() @Header('Cache-Control', 'no-store') remove(@Req() r: AuthRequest, @Body() b: unknown) { return this.devices.remove(r.principal, b); }
 }

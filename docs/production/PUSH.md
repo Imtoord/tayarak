@@ -26,7 +26,7 @@ The FCM sender signs its own OAuth token (RS256) from the key file and calls `ht
 - After every sign-in, sign-up or restored session it asks Android for the notification permission (once, on Android 13 and later), reads this phone's FCM token and sends it to `POST /api/devices`. A new token is sent again when FCM changes it.
 - At sign-out, while the session still works, it sends `DELETE /api/devices`. A failure there never blocks signing out.
 - Tapping a push opens what it is about over the app's notices list: the conversation, the order, the return or the route.
-- **Shops** work in the portal, which has no push. Its notices list looks every 15 seconds (about once a minute behind another tab), rings on a new one, and shows a desktop notification where the browser allows it. A closed browser gets nothing.
+- **Shops** work in the portal. See «Browser push» below.
 - While the app is in front Firebase shows nothing, so the app shows the same notice itself, except for the conversation already on the screen.
 - When notices are blocked in the phone's settings, the notices list says so and opens those settings. The phone registers either way.
 
@@ -50,3 +50,23 @@ On the server:
 3. Start the worker (`--profile worker`): it sends the pushes. Only **real-order** notices are pushed; sandbox notices never are.
 
 iOS needs a Mac, an Apple Developer account and an APNs key in Firebase; it is not built.
+
+## Browser push (the shops' portal)
+
+Status: **built, off until `WEB_PUSH_PRIVATE_KEY` is set.** It needs no account: it is the open Web Push standard (RFC 8030, 8291, 8292), written with Node's own crypto in `apps/api/src/notifications/web-push.ts`.
+
+- **How it works:** the shop presses «فعّل الإشعارات». The browser makes a subscription for our public key (`GET /api/devices/web-key`) and the portal sends it to `POST /api/devices {token, platform: "WEB"}`. The worker then sends each real-order notice to it, encrypted for that browser. `public/sw.js` shows the alert with the portal's tab closed, and a click opens the orders.
+- **What it carries:** the same as a phone push: title, order id, kind and notice id. Never a name, an amount or a text.
+- **What it skips:** notices about the shop's own taps (`VENDOR_STATUS`, `VENDOR_READY`).
+- **Safety:** the server calls only the browsers' own push services (Google, Mozilla, Apple, Microsoft) and follows no redirect. Signing out removes the subscription.
+- **Limits:** the browser itself must be running (on a phone, Chrome may be in the background). An iPhone needs the portal added to the home screen first; the portal says so. Notifications must also be allowed for the browser in Windows or Android settings.
+- **Check:** «إعدادات المحل» has «جرّب الإشعار» (`POST /api/devices/test`), a real push to that browser.
+
+Turning it on:
+
+1. Make a key once, on the server, and keep it only in `deploy/.env.prod`:
+   `node -e "const c=require('crypto').createECDH('prime256v1');c.generateKeys();console.log(Buffer.concat([Buffer.alloc(32),c.getPrivateKey()]).subarray(-32).toString('base64url'))"`
+2. Set `WEB_PUSH_PRIVATE_KEY` to it and `WEB_PUSH_SUBJECT` to the portal's https address.
+3. Start the API and the worker again. Changing the key later means that each shop must open the portal once more.
+
+Run on 14 December 2026 against the synthetic lab, on Windows: Edge showed a test alert and a new-order alert with the portal's tab closed. Chrome did the same, after its notifications were allowed in the Windows settings (while they were off, the message arrived and nothing was shown). Firefox, Safari and phones were not tried.
