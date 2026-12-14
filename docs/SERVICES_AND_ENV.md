@@ -102,6 +102,9 @@ Every setting the code reads, where it is read, and whether `.env.example` lists
 | `ANYTHING_UNPINNED_ROUTE_METERS` | `apps/api/src/anything/anything-config.ts` | yes | Distance priced when the customer names no shop on the map (100–50000 m). Owner decision D19, no default: unset means the customer must pin the shop. |
 | `PUSH_PROVIDER` | `apps/api/src/notifications/push-config.ts` | yes | Push for real-order notices (D9): unset or `disabled` sends nothing; `fcm` uses Firebase Cloud Messaging; `fake` is for tests only. |
 | `FCM_PROJECT_ID` | `apps/api/src/notifications/push-config.ts` | when `PUSH_PROVIDER=fcm` | The Firebase project id. |
+| `WEB_PUSH_PRIVATE_KEY` | `apps/api/src/notifications/web-push.ts` | **secret**, no | Browser push for the shops' portal: a P-256 private key, 32 bytes in base64url. Unset: off. See production/PUSH.md. |
+| `WEB_PUSH_SUBJECT` | same | with the key | An https or mailto address for the push services. |
+| `WEB_PUSH_TEST_ORIGIN` | same | tests only | Refused unless `NODE_ENV=test`. |
 | `FCM_CREDENTIALS_FILE` | `apps/api/src/notifications/push-config.ts` | when `PUSH_PROVIDER=fcm` | Path of the service-account key file on the server (a secret file, never in Git or env text). |
 | `FCM_TEST_ORIGIN` | `apps/api/src/notifications/push-config.ts` | test only | Local stand-in for FCM in tests; refused outside `NODE_ENV=test`. |
 | `TAYARAK_VERSION` | `apps/api/src/management/service-health.ts`, `deploy/compose.prod.yml` | no | The image tag of the deployment; shown on `/health`. |

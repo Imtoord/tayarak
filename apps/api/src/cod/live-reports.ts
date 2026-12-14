@@ -53,7 +53,7 @@ export class LiveReportService {
       const b = branches.get(r.branchId!) ?? { branchId: r.branchId!, label: r.branch?.label ?? '', paidPiasters: 0, refundedPiasters: 0, refundedToCustomersPiasters: 0, unanswered: 0, disputed: 0 };
       // A return refunded to the customer (D4) is its own line: it is the shop's money to the customer, not the Rider's.
       if (!r.reversedBy) { if (r.kind === 'MERCHANT_GOODS_PAYMENT') b.paidPiasters += r.amountPiasters; else if (r.kind === 'SHOP_CUSTOMER_REFUND') b.refundedToCustomersPiasters += r.amountPiasters; else b.refundedPiasters += r.amountPiasters; }
-      if (!r.acknowledgement && !r.reversedBy && r.kind !== 'SHOP_CUSTOMER_REFUND') b.unanswered++; // the customer answers those
+      if (!r.acknowledgement && !r.reversedBy && r.kind === 'MERCHANT_GOODS_REFUND') b.unanswered++; // a payment needs no answer, and the customer answers the shop's refunds
       if (r.acknowledgement?.answer === 'DISPUTED') b.disputed++;
       branches.set(r.branchId!, b);
     }

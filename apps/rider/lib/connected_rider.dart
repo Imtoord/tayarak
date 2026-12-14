@@ -1233,7 +1233,7 @@ class _ConnectedRiderState extends State<ConnectedRider>
                   ),
                   label: Text(
                     pickup
-                        ? tr('دفع تمن البضاعة للمحل')
+                        ? tr('ادفع واستلم من المحل')
                         : tr('سلّم الطلب وحصّل الفلوس'),
                   ),
                 ),

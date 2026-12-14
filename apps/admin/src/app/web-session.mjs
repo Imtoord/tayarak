@@ -58,8 +58,11 @@ export class WebSession {
       this.actor = { ...actor, mustEnroll: login.mfaEnrollmentRequired === true }; return this.actor;
     } catch (error) { this.clear(); throw error; }
   }
-  async logout() {
+  /** [device] reads this browser's push subscription, so the next person on this computer gets no one else's alerts. */
+  async logout(device) {
     const token = this.#token; this.clear();
+    const subscription = token && device ? await device().catch(() => null) : null;
+    if (subscription) try { await this.fetcher('/api/devices', { method: 'DELETE', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ token: subscription }), cache: 'no-store', credentials: 'omit', redirect: 'error', signal: AbortSignal.timeout(5000) }); } catch { /* The server forgets it when someone else signs in here. */ }
     if (token) try { await this.fetcher('/api/auth/logout', { method: 'POST', headers: { Authorization: `Bearer ${token}` }, cache: 'no-store', credentials: 'omit', redirect: 'error', signal: AbortSignal.timeout(5000) }); } catch { /* Local session cleared. Server expiry still applies if offline. */ }
   }
 }

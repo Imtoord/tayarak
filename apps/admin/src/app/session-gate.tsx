@@ -12,6 +12,7 @@ import type { Actor, WebSession } from './web-session.mjs';
 import { useSharedSession } from './session-provider';
 import { Brand, Empty, Icon, ScreenTitle } from './ui';
 import { moneyMode } from './money-mode.mjs';
+import { browserToken } from './browser-push.mjs';
 
 const staff = ['ADMIN', 'SUPER_ADMIN'];
 const screens = [
@@ -53,6 +54,7 @@ const screens = [
   { href: '/merchant/sales', label: msg('مبيعات الفروع'), short: msg('المبيعات'), icon: 'ledger', roles: ['MERCHANT'] },
   { href: '/merchant/reviews', label: msg('تقييمات الفروع'), icon: 'star', roles: ['MERCHANT'] },
   { href: '/merchant/promotions', label: msg('عروض فروعك'), icon: 'price', roles: ['MERCHANT'] },
+  { href: '/merchant/settings', label: msg('إعدادات المحل'), short: msg('الإعدادات'), icon: 'settle', roles: ['MERCHANT'] },
   { href: '/merchant/help', label: msg('المساعدة'), icon: 'chat', roles: ['MERCHANT'] },
 ];
 /** The menu in sections; a screen is listed under one of them only. test/portal-menu.test.mjs checks that none is missing. */
@@ -62,11 +64,11 @@ const sections = [
   { label: msg('المحلات والمندوبين'), hrefs: ['/vendors', '/catalog', '/merchant/promotions', '/merchant/reviews', '/riders', '/join-requests'] },
   { label: msg('الفلوس'), hrefs: ['/finance', '/finance/payments', '/finance/settlements', '/finance/live', '/finance/sales', '/merchant/statement', '/merchant/sales'] },
   { label: msg('العروض والرئيسية'), hrefs: ['/promotions', '/banners', '/home-rows', '/referrals'] },
-  { label: msg('الإعدادات والنظام'), hrefs: ['/regions', '/pricing', '/rollout', '/accounts', '/audit', '/health', '/backups', '/merchant/help'] },
+  { label: msg('الإعدادات والنظام'), hrefs: ['/regions', '/pricing', '/rollout', '/accounts', '/audit', '/health', '/backups', '/merchant/settings', '/merchant/help'] },
 ];
 /** Four screens within a thumb's reach on a phone, by role. */
 const quick: Record<string, string[]> = {
-  MERCHANT: ['/merchant', '/catalog', '/merchant/sales', '/merchant/help'],
+  MERCHANT: ['/merchant', '/catalog', '/merchant/sales', '/merchant/settings'],
   SUPPORT: ['/support', '/support/chats', '/recovery', '/parcels'],
   FINANCE: ['/finance', '/finance/payments', '/finance/settlements', '/finance/live'],
 };
@@ -105,7 +107,7 @@ export default function SessionGate({ title, roles, children }: { title: string;
     <section className="login-brand"><Preferences /><Brand /><h1>{t('كل طلب، من كل محل، في رحلة واحدة.')}</h1><p>{t('بوابة المحلات والإدارة • نسخة تجريبية ببيانات مصطنعة. الطلبات والدفع والتحويلات الحقيقية غير مفعّلة.')}</p><Link href="/">{t('مشاهدة محاكاة المسار')}</Link></section>
     <SignIn title={title} session={session} roles={portalRoles} onActor={enter} /></main>;
   // The service refuses everything else until this is done.
-  if (actor.mustEnroll) return <main className="enrol"><Brand /><h1>{t('حساب الإدارة محتاج خطوة تانية للدخول')}</h1><SecondStep session={session} expired={() => setActor(null)} mfa={{ available: true, required: true, enabled: false, recoveryCodesLeft: 0 }} onChange={() => setActor(session.enrolled())} /><button onClick={() => { setActor(null); void session.logout(); }}>{t('تسجيل الخروج')}</button></main>;
+  if (actor.mustEnroll) return <main className="enrol"><Brand /><h1>{t('حساب الإدارة محتاج خطوة تانية للدخول')}</h1><SecondStep session={session} expired={() => setActor(null)} mfa={{ available: true, required: true, enabled: false, recoveryCodesLeft: 0 }} onChange={() => setActor(session.enrolled())} /><button onClick={() => { setActor(null); void session.logout(browserToken); }}>{t('تسجيل الخروج')}</button></main>;
   const mine = screens.filter(screen => screen.roles.includes(actor.role)), allowed = roles.includes(actor.role);
   const link = (screen: typeof screens[number], onClick?: () => void, brief = false) => <Link key={screen.href} href={screen.href} onClick={onClick} aria-current={pathname === screen.href ? 'page' : undefined}><Icon name={screen.icon} /><span>{t(brief && screen.short ? screen.short : screen.label)}</span></Link>;
   return <div className="portal">
@@ -113,7 +115,7 @@ export default function SessionGate({ title, roles, children }: { title: string;
     <aside className="sidebar" data-open={menu || undefined}><Brand />
       <button type="button" className="menu-toggle" aria-expanded={menu} aria-controls="portal-menu" onClick={() => setMenu(open => !open)}><Icon name={menu ? 'close' : 'menu'} />{menu ? t('اقفل القايمة') : t('القايمة')}</button>
       <nav id="portal-menu" aria-label={t('أقسام البوابة')}>{sections.map(section => { const rows = section.hrefs.flatMap(href => mine.filter(screen => screen.href === href)); return rows.length ? <div className="menu-section" key={section.label}><p>{t(section.label)}</p>{rows.map(screen => link(screen, () => setMenu(false)))}</div> : null; })}</nav>
-      <div className="sidebar-user"><Preferences /><Link href="/account" aria-current={pathname === '/account' ? 'page' : undefined}><span className="avatar" aria-hidden="true">{[...actor.displayName.trim()][0] ?? ''}</span><span className="sidebar-name"><strong>{actor.displayName}</strong><span>{t('{role} • حسابي', { role: roleLabels[actor.role] ?? actor.role })}</span></span></Link><button onClick={() => { setActor(null); void session.logout(); }}><Icon name="logout" />{t('تسجيل الخروج')}</button></div>
+      <div className="sidebar-user"><Preferences /><Link href="/account" aria-current={pathname === '/account' ? 'page' : undefined}><span className="avatar" aria-hidden="true">{[...actor.displayName.trim()][0] ?? ''}</span><span className="sidebar-name"><strong>{actor.displayName}</strong><span>{t('{role} • حسابي', { role: roleLabels[actor.role] ?? actor.role })}</span></span></Link><button onClick={() => { setActor(null); void session.logout(browserToken); }}><Icon name="logout" />{t('تسجيل الخروج')}</button></div>
     </aside>
     <main id="content" className="content"><header className="topbar"><h1>{t(title)}</h1><Preferences /><MoneyBadge session={session} actorId={actor.id} /></header>
       {allowed ? <ScreenTitle.Provider value={title}><div className="screen" key={`${actor.id}:${session.revision}`}>{children(session, () => setActor(null))}</div></ScreenTitle.Provider> : <Empty title={t('القسم ده مش متاح لحسابك')}>{t('اختار قسم من القائمة، أو سجّل الدخول بحساب عليه الصلاحية.')}</Empty>}

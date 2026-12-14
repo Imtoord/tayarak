@@ -75,9 +75,9 @@ describe('Real cash-on-delivery orders', { concurrency: false }, () => {
     assert.deepEqual(await L.ok(r, `/live/rider/vendor-orders/${a.id}/payment`, 'POST', { amountPiasters: a.itemTotalPiasters }, key), first, 'a double tap replays');
     assert.equal(await L.db.cashLedgerEntry.count({ where: { vendorOrderId: a.id } }), 1);
     const shop = L.merchantOf(a.branchId);
-    assert.equal((await L.api(shop, `/live/vendor-orders/${a.id}/handover`, 'POST', { expectedVersion: (await L.db.vendorOrder.findUniqueOrThrow({ where: { id: a.id } })).version })).status, 409, 'no handover before the shop confirms the money');
     assert.equal((await L.api(L.merchantOf(b.branchId), `/live/vendor-orders/${a.id}/answer`, 'POST', { entryId: first.entryId, answer: 'CONFIRMED' })).status, 404, 'another shop cannot answer');
     const view = await L.ok(shop, `/live/vendor-orders/${a.id}`);
+    assert.equal(view.status, 'PICKED_UP', 'paying and taking the goods is one tap; the shop confirms nothing');
     assert.equal(view.payment.amountPiasters, a.itemTotalPiasters);
     await L.ok(shop, `/live/vendor-orders/${a.id}/answer`, 'POST', { entryId: first.entryId, answer: 'CONFIRMED' });
     await L.ok(shop, `/live/vendor-orders/${a.id}/handover`, 'POST', { expectedVersion: (await L.db.vendorOrder.findUniqueOrThrow({ where: { id: a.id } })).version });
@@ -157,7 +157,8 @@ describe('Real cash-on-delivery orders', { concurrency: false }, () => {
     const before = [await stock(a), await stock(b)];
     const paid = await L.ok(r, `/live/rider/vendor-orders/${a.id}/payment`, 'POST', { amountPiasters: a.itemTotalPiasters });
     await L.ok(L.merchantOf(a.branchId), `/live/vendor-orders/${a.id}/answer`, 'POST', { entryId: paid.entryId, answer: 'CONFIRMED' });
-    const cancelled = await L.ok(o.customer, `/live/orders/${o.id}/cancel`, 'POST', { reason: 'Changed my mind' });
+    // The goods left the shop with the payment, so staff decide (FIN-01).
+    const cancelled = await L.ok(L.admin, `/live/orders/${o.id}/cancel`, 'POST', { reason: 'The customer changed their mind' });
     assert.deepEqual(cancelled.awaitingReturn, [a.id]);
     assert.equal((await L.db.vendorOrder.findUniqueOrThrow({ where: { id: b.id } })).status, 'CANCELLED');
     assert.equal(await stock(b), before[1] + 1);
@@ -176,6 +177,33 @@ describe('Real cash-on-delivery orders', { concurrency: false }, () => {
     assert.equal((await L.ok(o.customer, `/orders/${o.id}/substitutions`)).toPayPiasters, 0);
     const p = await position(r);
     assert.equal(p.goods_paid_to_shops_piasters - p.goods_refunded_by_shops_piasters, 0, 'the Rider got the money back');
+  });
+
+  it('takes two taps from the shop and one from the Rider; a payment the shop denies reaches support, and undoing it puts the goods back', async () => {
+    open();
+    const o = await place(1), r = await L.rider(), [v] = await parts(o), shop = L.merchantOf(v.branchId);
+    const step = (status, expectedVersion) => L.api(shop, `/vendor-orders/${v.id}/status`, 'PATCH', { status, expectedVersion, reason: 'Synthetic' });
+    assert.equal((await step('READY', v.version)).status, 409, 'an order is taken before it is ready');
+    const taken = await step('PREPARING', v.version); assert.equal(taken.status, 200);
+    assert.equal((await L.db.order.findUniqueOrThrow({ where: { id: o.id } })).status, 'CONFIRMED');
+    assert.equal((await step('READY', taken.body.version)).status, 200);
+    await L.assign(o, r);
+    const paid = await L.ok(r, `/live/rider/vendor-orders/${v.id}/payment`, 'POST', { amountPiasters: v.itemTotalPiasters });
+    assert.equal(paid.status, 'PICKED_UP'); assert.equal(paid.orderStatus, 'OUT_FOR_DELIVERY');
+    assert.equal((await L.ok(shop, `/live/vendor-orders/${v.id}/handover`, 'POST', { expectedVersion: 0 })).status, 'PICKED_UP', 'an older page changes nothing');
+    const said = await L.ok(shop, `/live/vendor-orders/${v.id}/answer`, 'POST', { entryId: paid.entryId, answer: 'DISPUTED', note: 'Synthetic: nobody came' });
+    const ticket = await L.db.supportTicket.findUniqueOrThrow({ where: { id: said.ticketId }, include: { messages: true } });
+    assert.deepEqual([ticket.orderId, ticket.openedById, ticket.topic, ticket.status, ticket.messages[0].body], [o.id, shop.id, 'PAYMENT', 'OPEN', 'Synthetic: nobody came']);
+    const finance = await L.user('FINANCE'); await L.db.regionMembership.create({ data: { userId: finance.id, regionId: L.region.id } });
+    const request = await L.ok(finance, `/live/ledger/${paid.entryId}/reversal-requests`, 'POST', { reason: 'The Rider never paid' });
+    await L.ok(L.admin, `/live/reversal-requests/${request.requestId}/decision`, 'POST', { approve: true });
+    const back = await L.db.vendorOrder.findUniqueOrThrow({ where: { id: v.id }, include: { order: true } });
+    assert.deepEqual([back.status, back.order.status], ['READY', 'PICKING_UP']);
+    await L.ok(r, `/live/rider/vendor-orders/${v.id}/payment`, 'POST', { amountPiasters: v.itemTotalPiasters });
+    const fee = back.order.deliveryFeePiasters;
+    assert.equal((await L.ok(r, `/live/rider/orders/${o.id}/delivery`, 'POST', { goodsPiasters: v.itemTotalPiasters, feePiasters: fee })).status, 'DELIVERED');
+    const p = await position(r);
+    assert.equal(p.goods_paid_to_shops_piasters, v.itemTotalPiasters, 'the undone payment does not count');
   });
 
   it('FIN-01: after a pickup a customer cancellation becomes a support request; it cancels, refunds and moves nothing', async () => {
@@ -253,12 +281,13 @@ describe('Real cash-on-delivery orders', { concurrency: false }, () => {
     assert.equal((await reorder()).status, 201);
   });
 
-  it('a paid part cancelled from «طلباتي» still waits for the refund, and after a pickup it goes to support', async () => {
+  it('a paid part cancelled by staff waits for the refund, and the customer’s own request from «طلباتي» goes to support', async () => {
     open();
     const o = await place(1), r = await L.rider(); await prepare(o); await L.assign(o, r);
     const [v] = await parts(o);
     await L.ok(r, `/live/rider/vendor-orders/${v.id}/payment`, 'POST', { amountPiasters: v.itemTotalPiasters });
-    assert.deepEqual((await L.ok(o.customer, `/orders/${o.id}/cancellation-requests`, 'POST', { reason: 'Synthetic' })).awaitingReturn, [v.id]);
+    assert.equal((await L.ok(o.customer, `/orders/${o.id}/cancellation-requests`, 'POST', { reason: 'Synthetic' })).needsSupport, true);
+    assert.deepEqual((await L.ok(L.admin, `/live/orders/${o.id}/cancel`, 'POST', { reason: 'Synthetic' })).awaitingReturn, [v.id]);
     assert.equal((await L.db.order.findUniqueOrThrow({ where: { id: o.id } })).status, 'CANCELLATION_REQUESTED');
     const p = await place(1, 1), q = await L.rider(); await prepare(p); await L.assign(p, q);
     const [w] = await parts(p); await payAndHand(p, q, w);

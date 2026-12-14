@@ -53,7 +53,7 @@ describe('Shop reports, Rider statement and backup status', { concurrency: false
     const cancelled = await place(1, 2); refundRider = await L.rider();
     await prepare(cancelled); await L.assign(cancelled, refundRider);
     const [c] = await parts(cancelled); await pay(refundRider, c);
-    await L.ok(cancelled.customer, `/live/orders/${cancelled.id}/cancel`, 'POST', { reason: 'Synthetic change of mind' });
+    await L.ok(L.admin, `/live/orders/${cancelled.id}/cancel`, 'POST', { reason: 'Synthetic change of mind' });
     const refund = await L.ok(refundRider, `/live/rider/vendor-orders/${c.id}/refund`, 'POST', {});
     await L.ok(L.merchantOf(c.branchId), `/live/vendor-orders/${c.id}/answer`, 'POST', { entryId: refund.entryId, answer: 'CONFIRMED' });
   }, { timeout: 240_000 });

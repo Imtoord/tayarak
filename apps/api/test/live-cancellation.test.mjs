@@ -143,7 +143,9 @@ describe('Cancelling a real order', { concurrency: false }, () => {
     const units = await stock(), o = await place(2), r = await L.rider(), [a, b] = await parts(o);
     await ready(a); await ready(b); await L.assign(o, r);
     await answer(a, (await pay(r, a)).body.entryId);
-    const asked = (await cancel(o.customer, o, { old: true })).body;
+    // Paid means picked up, so the customer asks support and staff decide.
+    assert.equal((await cancel(o.customer, o, { old: true })).body.needsSupport, true);
+    const asked = (await cancel(L.admin, o)).body;
     assert.deepEqual([asked.status, asked.awaitingReturn], ['CANCELLATION_REQUESTED', [a.id]]);
     assert.equal((await part(b)).status, 'CANCELLED');
     assert.equal((await tryPlace(o.customer)).status, 409, 'money is still out, so the order is still open');
@@ -293,7 +295,10 @@ describe('Cancelling a real order', { concurrency: false }, () => {
       await ready(a); await ready(b); await L.assign(o, r);
       // With the other shop paid first the order is already PICKING_UP, so this payment does not touch the order row.
       if (i % 2) assert.equal((await pay(r, b)).status, 201);
-      const [stop, paid] = await Promise.all([cancel(o.customer, o), pay(r, a)]);
+      const [asked, paid] = await Promise.all([cancel(o.customer, o), pay(r, a)]);
+      // A payment recorded first took the goods out of the shop: the customer's request goes to support, and staff cancel.
+      assert.equal(asked.status, 201); assert.equal(!!asked.body.needsSupport, i % 2 === 1 || paid.status === 201);
+      const stop = asked.body.needsSupport ? await cancel(L.admin, o) : asked;
       assert.equal(stop.status, 201); assert.ok([201, 404, 409].includes(paid.status), JSON.stringify(paid.body));
       const recorded = await L.db.cashLedgerEntry.count({ where: { vendorOrderId: a.id, kind: 'MERCHANT_GOODS_PAYMENT' } });
       assert.equal(recorded, paid.status === 201 ? 1 : 0);
@@ -377,7 +382,7 @@ describe('Cancelling a real order', { concurrency: false }, () => {
     const c = await place(), d = await place(1, 1), [x] = await parts(c), [y] = await parts(d);
     for (const [o, v] of [[c, x], [d, y]]) { await ready(v); await L.assign(o, r); }
     await answer(y, (await pay(r, y)).body.entryId);
-    await leaveStuck(c); await cancel(d.customer, d);
+    await leaveStuck(c); await cancel(L.admin, d);
     await cancel(L.admin, c); assert.equal((await route(r)).isFrozen, true);
     await refund(r, y); assert.equal((await returned(y)).body.orderClosed, true);
     assert.equal((await route(r)).isFrozen, false);
