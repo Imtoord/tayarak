@@ -1,6 +1,8 @@
 import { ApiError } from './web-session.mjs';
 
 export const maxBytes = 380_000;
+/** What a picture should weigh when it leaves the browser: quick to send and to show, and still sharp at 1200 pixels. */
+export const goodBytes = 200_000;
 /** The service takes 200–1600 pixels a side. 1200 is sharp on every phone and stays small. */
 export function fitPicture(width, height, longest = 1200) {
   if (Math.min(width, height) < 200) throw new ApiError(400, 'الصورة صغيرة. اختار صورة أوضح، أقل حاجة 200 بكسل.');
@@ -26,10 +28,16 @@ export async function preparePicture(file, shape) {
   const part = cropFor(bitmap.width, bitmap.height, shape);
   const { width, height } = fitPicture(part.sw, part.sh), canvas = Object.assign(document.createElement('canvas'), { width, height }), pen = canvas.getContext('2d');
   pen.fillStyle = '#fff'; pen.fillRect(0, 0, width, height); pen.drawImage(bitmap, part.sx, part.sy, part.sw, part.sh, 0, 0, width, height); bitmap.close();
-  for (const quality of [0.86, 0.75, 0.6, 0.45]) {
+  let smallest = null;
+  for (const quality of [0.86, 0.78, 0.7, 0.6]) {
     const blob = await new Promise(done => canvas.toBlob(done, 'image/jpeg', quality));
-    if (blob && blob.size <= maxBytes) return blob;
+    if (blob && blob.size <= goodBytes) return blob;
+    if (blob && (!smallest || blob.size < smallest.size)) smallest = blob;
   }
+  // Full of detail: heavier than we like, but better than a blurred one.
+  if (smallest && smallest.size <= maxBytes) return smallest;
+  const last = await new Promise(done => canvas.toBlob(done, 'image/jpeg', 0.45));
+  if (last && last.size <= maxBytes) return last;
   throw new ApiError(400, 'الصورة كبيرة زيادة. جرّب صورة تانية.');
 }
 

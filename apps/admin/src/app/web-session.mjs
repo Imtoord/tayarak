@@ -23,7 +23,7 @@ export class WebSession {
     const epoch = this.#generation;
     let response;
     try {
-      response = await this.fetcher(`/api/${path}`, { method, cache: 'no-store', credentials: 'omit', redirect: 'error', signal: AbortSignal.timeout(12000), headers: { Accept: 'application/json', ...(picture ? { 'Content-Type': 'image/jpeg' } : body === undefined ? {} : { 'Content-Type': 'application/json' }), ...(isPublic ? {} : { Authorization: `Bearer ${this.#token}` }), ...(key ? { 'Idempotency-Key': key } : {}) }, ...(picture ? { body: picture } : body === undefined ? {} : { body: JSON.stringify(body) }) });
+      response = await this.fetcher(`/api/${path}`, { method, cache: 'no-store', credentials: 'omit', redirect: 'error', signal: AbortSignal.timeout(picture ? 40000 : 12000), headers: { Accept: 'application/json', ...(picture ? { 'Content-Type': 'image/jpeg' } : body === undefined ? {} : { 'Content-Type': 'application/json' }), ...(isPublic ? {} : { Authorization: `Bearer ${this.#token}` }), ...(key ? { 'Idempotency-Key': key } : {}) }, ...(picture ? { body: picture } : body === undefined ? {} : { body: JSON.stringify(body) }) });
     } catch { throw new ApiError(0, 'مفيش اتصال بالخدمة. حدّث البيانات قبل إعادة أي تعديل.'); }
     if (epoch !== this.#generation) throw new ApiError(401, 'الجلسة اتغيّرت.');
     if (response.status === 401 && isPublic) throw new ApiError(401, 'رقم الموبايل أو كلمة المرور غلط.');

@@ -26,7 +26,7 @@ export function splitCairo(label) {
 }
 
 function parseMessage(row) {
-  return { id: text(row.id, 'id'), sequence: int(row.sequence, 'sequence'), body: text(row.body, 'body'), senderRole: text(row.senderRole, 'senderRole'), mine: row.mine === true, fromStaff: row.fromStaff === true, createdAt: text(row.createdAt, 'createdAt'), createdAtCairo: typeof row.createdAtCairo === 'string' ? row.createdAtCairo : '' };
+  return { id: text(row.id, 'id'), sequence: int(row.sequence, 'sequence'), body: text(row.body, 'body'), photo: row.kind === 'PHOTO', senderRole: text(row.senderRole, 'senderRole'), mine: row.mine === true, fromStaff: row.fromStaff === true, createdAt: text(row.createdAt, 'createdAt'), createdAtCairo: typeof row.createdAtCairo === 'string' ? row.createdAtCairo : '' };
 }
 
 /** One page of a conversation, for a party (the shop) or for staff. */
