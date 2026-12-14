@@ -3,6 +3,9 @@ import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:tayarak_api/chat_screen.dart';
+import 'package:tayarak_api/notifications_screen.dart';
 import 'package:tayarak_api/push.dart';
 import 'package:tayarak_api/tayarak_api.dart';
 
@@ -146,12 +149,70 @@ void main() {
     },
   );
 
+  test('a push names its conversation; anything unknown opens the list', () {
+    final chat = PushTarget.from({
+      'kind': 'CHAT_MESSAGE',
+      'orderId': 'o1',
+      'channel': 'rider',
+      'noticeId': 'n1',
+    })!;
+    expect((chat.isChat, chat.id, chat.channel), (true, 'o1', 'rider'));
+    final request = PushTarget.from({
+      'kind': 'ANYTHING_CHAT_MESSAGE',
+      'anythingOrderId': 'a1',
+      'noticeId': 'n2',
+    })!;
+    expect((request.isChat, request.channel), (true, anythingChatChannel));
+    // An older service sends no channel: the list opens, not a wrong conversation.
+    expect(
+      PushTarget.from({'kind': 'CHAT_MESSAGE', 'orderId': 'o1'})!.isChat,
+      isFalse,
+    );
+    expect(PushTarget.from({'kind': 'ORDER_CREATED'}), isNull);
+    expect(PushNotices.showsInFront(chat), isTrue);
+    expect(PushNotices.showsInFront(null), isTrue);
+  });
+
+  testWidgets(
+    'a tapped chat push opens its conversation, which then stays quiet',
+    (tester) async {
+      final service = _Service();
+      final api = _api(service);
+      await tester.runAsync(
+        () => api.login(
+          '+201000000000',
+          'long password!!',
+          requiredRole: 'CUSTOMER',
+        ),
+      );
+      const target = PushTarget(
+        kind: 'CHAT_MESSAGE',
+        id: 'o1',
+        channel: 'rider',
+        noticeId: 'n1',
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          home: NotificationsScreen(api: api, first: target),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(find.byType(ChatScreen), findsOneWidget);
+      expect(PushNotices.showsInFront(target), isFalse);
+      expect(service.calls, contains('POST notifications/n1/read'));
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(seconds: 1));
+      expect(PushNotices.showsInFront(target), isTrue);
+    },
+  );
+
   test(
     'without the Firebase build settings push stays off and adds no hooks',
     () {
       expect(PushNotices.configured, isFalse);
       final api = _api(_Service());
-      PushNotices.attach(api, onOpen: () {});
+      PushNotices.attach(api, onOpen: (_) {});
       expect(api.onSignedIn, isNull);
       expect(api.onSigningOut, isNull);
     },

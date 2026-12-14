@@ -6,7 +6,7 @@ import { boolean, integer, object, text } from '../validation';
 import { requestOrigin } from '../request-context';
 import { assertAnythingRegion } from '../anything/anything-config';
 import { switchedOff } from '../management/region-services';
-import { cairo, liveChatEnabled, preview, rowSelect, shown, staffChatEnabled, staffRoles } from './chat-common';
+import { cairo, chatPicture, ChatPicture, liveChatEnabled, photoBody, photoData, photoFile, photoUploads, preview, rowSelect, shown, staffChatEnabled, staffRoles } from './chat-common';
 
 /**
  * Customer ↔ Rider conversation on an order-anything request (docs/production/CHAT.md). A request is an AnythingOrder,
@@ -24,6 +24,7 @@ export const anythingChannel = 'anything';
 const finished: AnythingOrderStatus[] = ['DELIVERED', 'CANCELLED', 'DISPUTED'];
 const day = () => new Date(Date.now() - 24 * 3600000);
 type Tx = Prisma.TransactionClient;
+type Upload = AuthRequest & AsyncIterable<Buffer>;
 type Request = { id: string; customerId: string; riderId: string | null; status: AnythingOrderStatus; regionId: string; updatedAt: Date };
 const requestSelect = { id: true, customerId: true, riderId: true, status: true, regionId: true, updatedAt: true, rider: { select: { userId: true, status: true } } } as const;
 const within = (o: { status: AnythingOrderStatus; updatedAt: Date }) => !finished.includes(o.status) || o.updatedAt.getTime() >= day().getTime();
@@ -102,20 +103,37 @@ export class AnythingChatService {
       return { ...state, items: page.reverse().map(row => shown(row, actor.id)), unreadCount: await this.unread(tx, actor.id, id), peerReadSequence: peer._max.lastSequence ?? 0, nextBefore: rows.length > 20 ? page[0].sequence : null, retentionHours: null, staffCanRead: staffChatEnabled() };
     }, { isolationLevel: 'Serializable' });
   }
-  async send(actor: Principal, id: string, rawKey: unknown, body: unknown) {
+  async sendPhoto(actor: Principal, id: string, key: unknown, request: Upload) {
+    await this.db.$transaction(tx => this.access(tx, actor, id));
+    await photoUploads.hit(this.db, actor.id);
+    return this.send(actor, id, key, { text: photoBody }, await chatPicture(request));
+  }
+  async photo(actor: Principal, id: string, messageId: string) {
+    text(messageId, 'messageId', 64);
+    return photoFile(await this.db.$transaction(async tx => { await this.access(tx, actor, id); return this.picture(tx, id, messageId); }));
+  }
+  private picture(tx: Tx, id: string, messageId: string) {
+    return tx.anythingChatPhoto.findFirst({ where: { messageId, message: { anythingOrderId: id } }, select: { bytes: true } });
+  }
+  /** For the staff inbox (chat.ts), which has checked that the inbox is on and who asks. */
+  async staffPhoto(tx: Tx, actor: Principal, id: string, messageId: string) {
+    await this.staffConversation(tx, actor, id);
+    return this.picture(tx, id, messageId);
+  }
+  async send(actor: Principal, id: string, rawKey: unknown, body: unknown, picture?: ChatPicture) {
     const { message, key } = this.message(body, rawKey);
     return this.db.$transaction(async tx => {
       await tx.$queryRaw`SELECT 1 AS locked FROM pg_advisory_xact_lock(hashtext(${actor.id}))`;
       await this.lock(tx, id);
       const { state } = await this.access(tx, actor, id);
-      const existing = await tx.anythingChatMessage.findUnique({ where: { senderId_clientKey: { senderId: actor.id, clientKey: key } } });
+      const existing = await tx.anythingChatMessage.findUnique({ where: { senderId_clientKey: { senderId: actor.id, clientKey: key } }, include: { photo: { select: { sha256: true } } } });
       if (existing) {
-        if (existing.anythingOrderId !== id || existing.body !== message) throw new ConflictException('Key reused');
+        if (existing.anythingOrderId !== id || existing.body !== message || existing.photo?.sha256 !== picture?.sha256) throw new ConflictException('Key reused');
         return { id: existing.id, sequence: existing.sequence, createdAt: existing.createdAt, isSandbox: false };
       }
       if (state.closed) throw new ConflictException('Conversation closed');
       await this.rate(tx, actor.id);
-      const created = await tx.anythingChatMessage.create({ data: { anythingOrderId: id, senderId: actor.id, senderRole: actor.role, clientKey: key, body: message }, select: { id: true, sequence: true, createdAt: true } });
+      const created = await tx.anythingChatMessage.create({ data: { anythingOrderId: id, senderId: actor.id, senderRole: actor.role, clientKey: key, body: message, ...(picture ? { kind: 'PHOTO', photo: { create: photoData(picture) } } : {}) }, select: { id: true, sequence: true, createdAt: true } });
       await this.notify(tx, id, created.id, (await this.recipients(tx, id)).filter(r => r !== actor.id));
       await tx.auditLog.create({ data: { ...requestOrigin(), actorId: actor.id, action: 'CHAT_SENT', entityKind: 'AnythingOrder', entityId: id } });
       return { ...created, isSandbox: false };
@@ -255,6 +273,8 @@ export class AnythingChatController {
   constructor(private readonly chat: AnythingChatService) {}
   @Get() @Header('Cache-Control', 'no-store') history(@Req() r: AuthRequest, @Param('id') id: string, @Query('before') before?: string) { return this.chat.history(r.principal, id, before); }
   @Post() @Header('Cache-Control', 'no-store') send(@Req() r: AuthRequest, @Param('id') id: string, @Body() body: unknown) { return this.chat.send(r.principal, id, r.headers['idempotency-key'], body); }
+  @Post('photos') @Header('Cache-Control', 'no-store') sendPhoto(@Req() r: Upload, @Param('id') id: string) { return this.chat.sendPhoto(r.principal, id, r.headers['idempotency-key'], r); }
+  @Get('photos/:messageId') @Header('Cache-Control', 'private, no-store') photo(@Req() r: AuthRequest, @Param('id') id: string, @Param('messageId') message: string) { return this.chat.photo(r.principal, id, message); }
   @Post('read') @Header('Cache-Control', 'no-store') read(@Req() r: AuthRequest, @Param('id') id: string, @Body() body: unknown) { return this.chat.read(r.principal, id, body); }
   @Post('block') @Header('Cache-Control', 'no-store') block(@Req() r: AuthRequest, @Param('id') id: string, @Body() body: unknown) { return this.chat.block(r.principal, id, body); }
   @Post('reports') @Header('Cache-Control', 'no-store') report(@Req() r: AuthRequest, @Param('id') id: string, @Body() body: unknown) { return this.chat.report(r.principal, id, body); }

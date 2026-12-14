@@ -7,6 +7,7 @@ import { Mutations } from '../management/mutations';
 import { riderSelf } from '../logistics/controls';
 import { branchScope, currentCustomer } from '../commerce/access';
 import { cancelLiveOrder, closeLiveOrder, dropStops } from '../commerce/orders';
+import { deliveryPhotos, orderPhotoFacts } from './order-photos';
 import { settleAfterCommit } from '../referrals/engine';
 import { integer, object, text } from '../validation';
 import { assertLiveRegion, endedOrderStatuses, liveCodRules } from './live-config';
@@ -97,9 +98,10 @@ export class LiveCodService {
         vendorOrders: { select: { id: true, status: true, version: true, itemTotalPiasters: true, branch: { select: { id: true, label: true, addressText: true, latitude: true, longitude: true, vendor: { select: { name: true } } } },
           // What to pick up: every line with what is left on it after a substitution (F10.9).
           items: { orderBy: { id: 'asc' }, select: { id: true, productNameSnapshot: true, optionsSnapshot: true, qty: true, removedQty: true, unitPricePiasters: true, replacesItemId: true } } } },
+        photos: deliveryPhotos,
         cashLedgerEntries: { where: live, select: { id: true, kind: true, vendorOrderId: true, amountPiasters: true, recordedAt: true, acknowledgement: { select: { answer: true } } } } } });
     const chatOff = await regionsSwitchedOff(this.db, 'CHAT');
-    return orders.map(o => ({ ...o, chatAvailable: liveChatEnabled() && !chatOff.has(o.regionId), toCollectPiasters: o.vendorOrders.filter(v => v.status === 'PICKED_UP').reduce((sum, v) => sum + v.itemTotalPiasters, 0) + o.deliveryFeePiasters }));
+    return orders.map(({ photos, ...o }) => ({ ...o, deliveryPhotos: orderPhotoFacts(photos), chatAvailable: liveChatEnabled() && !chatOff.has(o.regionId), toCollectPiasters: o.vendorOrders.filter(v => v.status === 'PICKED_UP').reduce((sum, v) => sum + v.itemTotalPiasters, 0) + o.deliveryFeePiasters }));
   }
 
   async payShop(user: Principal, vendorOrderId: string, key: unknown, body: unknown) {
@@ -272,7 +274,7 @@ export class LiveCodService {
   async customerOrders(user: Principal) {
     await currentCustomer(this.db, user);
     const rows = await this.db.order.findMany({ where: { customerId: user.id, isSandbox: false, kind: 'STORE', ride: null }, orderBy: { createdAt: 'desc' }, take: 50,
-      select: { id: true, status: true, version: true, regionId: true, createdAt: true, destinationText: true, productsTotalPiasters: true, deliveryFeePiasters: true, substitutionPreference: true, scheduledFor: true, dispatchAt: true, scheduleIssue: true,
+      select: { id: true, status: true, version: true, regionId: true, createdAt: true, destinationText: true, productsTotalPiasters: true, deliveryFeePiasters: true, substitutionPreference: true, scheduledFor: true, dispatchAt: true, scheduleIssue: true, photos: deliveryPhotos,
         vendorOrders: { select: { id: true, status: true, version: true, itemTotalPiasters: true, branch: { select: { label: true, addressText: true, vendor: { select: { name: true } } } },
           items: { orderBy: { id: 'asc' }, select: { id: true, productNameSnapshot: true, optionsSnapshot: true, qty: true, removedQty: true, unitPricePiasters: true, totalPiasters: true, replacesItemId: true } } } },
         substitutions: { orderBy: { createdAt: 'desc' }, select: proposalView }, dispatchAssignment: { select: { active: true } } } });
@@ -281,7 +283,7 @@ export class LiveCodService {
     // B8: the customer's answer to "did you receive the whole order?" (kept in the audit log), so the app hides the buttons.
     const answers = rows.length ? await this.db.auditLog.findMany({ where: { entityKind: 'Order', entityId: { in: rows.map(o => o.id) }, action: { in: ['LIVE_RECEIPT_CONFIRMED', 'LIVE_RECEIPT_DISPUTED'] } }, select: { entityId: true, action: true, createdAt: true } }) : [];
     const answerOf = (id: string) => answers.find(a => a.entityId === id);
-    return rows.map(({ dispatchAssignment, ...o }) => ({ ...o, receiptAnswer: answerOf(o.id) ? (answerOf(o.id)!.action === 'LIVE_RECEIPT_CONFIRMED' ? 'CONFIRMED' : 'DISPUTED') : null,
+    return rows.map(({ dispatchAssignment, photos, ...o }) => ({ ...o, deliveryPhotos: orderPhotoFacts(photos), receiptAnswer: answerOf(o.id) ? (answerOf(o.id)!.action === 'LIVE_RECEIPT_CONFIRMED' ? 'CONFIRMED' : 'DISPUTED') : null,
       receivedConfirmedAt: answerOf(o.id)?.action === 'LIVE_RECEIPT_CONFIRMED' ? answerOf(o.id)!.createdAt : null,
       // B9: «cancel the whole order» only before delivery; after it, returns are the path.
       canCancel: canRequestCancellation(o.status), canRequestCancellation: canRequestCancellation(o.status), returnsOpen: returns && ['DELIVERED', 'DISPUTED'].includes(o.status), riderAssigned: !!dispatchAssignment?.active, chatAvailable: chat && !chatOff.has(o.regionId) && !['DELIVERED', 'CANCELLED'].includes(o.status), scheduledLocal: cairoLocal(o.scheduledFor), substitutions: o.substitutions.map(row => shownProposal(row, now)), toPayPiasters: livePayable(o.status, o.vendorOrders.filter(v => !['CANCELLED', 'RETURNED'].includes(v.status)), o.deliveryFeePiasters) }));

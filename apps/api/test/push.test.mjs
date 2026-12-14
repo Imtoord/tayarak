@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { after, before, describe, it } from 'node:test';
 import { RoadRouting } from '../dist/logistics/routing.js';
 import { PrismaService } from '../dist/database/prisma.service.js';
-import { fakePushOutbox, pushProblems, pushSender, sendPendingPushes } from '../dist/notifications/push.js';
+import { fakePushOutbox, pushChannel, pushProblems, pushSender, pushTag, sendPendingPushes } from '../dist/notifications/push.js';
 import { openRecoveryLab } from './recovery-fixture.mjs';
 
 // Push notifications (D9): off by default, only real-order notices, once each, title and ids only.
@@ -66,6 +66,34 @@ describe('Push notifications', { concurrency: false }, () => {
     assert.ok(!fakePushOutbox.some(m => m.data.orderId === sandbox.id));
   });
 
+  it('a chat push says which side wrote and which conversation opens, never the text, and skips what was already read', async () => {
+    process.env.PUSH_PROVIDER = 'fake';
+    const customer = await L.user('CUSTOMER'), phone = token();
+    await L.ok(customer, '/devices', 'POST', { token: phone, platform: 'ANDROID' });
+    const order = await liveOrder(customer);
+    await sendPendingPushes(db);
+    const part = await db.vendorOrder.findFirstOrThrow({ where: { orderId: order.id }, include: { branch: { include: { members: { where: { user: { role: 'MERCHANT' } }, take: 1 } } } } });
+    const write = async (body, at) => {
+      const message = await db.chatMessage.create({ data: { orderId: order.id, channel: part.id, senderId: at.id, senderRole: at.role, clientKey: randomBytes(12).toString('hex'), body } });
+      await db.chatNotice.create({ data: { orderId: order.id, channel: part.id, messageId: message.id, recipientId: customer.id } });
+      return message;
+    };
+    const shop = { id: part.branch.members[0].userId, role: 'MERCHANT' };
+    fakePushOutbox.length = 0;
+    await write('سر المحل', shop);
+    await sendPendingPushes(db);
+    const [push] = fakePushOutbox.filter(m => m.token === phone);
+    assert.equal(push.title, 'رسالة جديدة من المحل');
+    assert.deepEqual(push.data, { orderId: order.id, kind: 'CHAT_MESSAGE', noticeId: push.data.noticeId, channel: part.id });
+    assert.doesNotMatch(JSON.stringify(push), /سر المحل/);
+    assert.equal(pushChannel(push.data.kind), 'tayarak_chat'); assert.equal(pushTag(push.data), `chat-${order.id}-${part.id}`);
+    const read = await write('اتقرت', shop);
+    await db.chatRead.create({ data: { orderId: order.id, channel: part.id, actorId: customer.id, lastSequence: read.sequence } });
+    await sendPendingPushes(db);
+    assert.equal(fakePushOutbox.filter(m => m.token === phone).length, 1, 'already read on the screen');
+    assert.equal(await db.chatNotice.count({ where: { messageId: read.id, pushedAt: null } }), 0);
+  });
+
   it('moves a token to whoever signed in last, keeps five per person, drops an unregistered one, and forgets on sign-out', async () => {
     process.env.PUSH_PROVIDER = 'fake';
     const a = await L.user('CUSTOMER'), b = await L.user('CUSTOMER'), shared = token();
@@ -112,6 +140,7 @@ describe('Push notifications', { concurrency: false }, () => {
       assert.equal(seen[0].ok, true); assert.equal(seen[0].scope, 'https://www.googleapis.com/auth/firebase.messaging');
       assert.equal(seen[1].url, '/v1/projects/tayarak-test/messages:send'); assert.equal(seen[1].auth, 'Bearer synthetic-access');
       assert.deepEqual(seen[1].body.message.data, { orderId: 'o1', kind: 'LIVE_DELIVERED', noticeId: 'n1' });
+      assert.deepEqual(seen[1].body.message.android, { priority: 'high', notification: { channel_id: 'tayarak_orders', tag: 'n1', sound: 'default' } });
     } finally { server.close(); for (const n of ['FCM_PROJECT_ID', 'FCM_CREDENTIALS_FILE', 'FCM_TEST_ORIGIN']) delete process.env[n]; process.env.PUSH_PROVIDER = 'fake'; }
   });
 });

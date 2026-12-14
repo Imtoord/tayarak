@@ -4,6 +4,7 @@ import { useI18n, useT } from '../../l10n/provider';
 import { type FormEvent, useCallback, useEffect, useState } from 'react';
 import { orderStates } from '../management.mjs';
 import RecoveryStatus from '../recovery-status';
+import { OrderPhotos } from '../private-photo';
 import LiveCancel from './live-cancel';
 import RegionScope from '../region-scope';
 import SessionGate from '../session-gate';
@@ -27,6 +28,7 @@ function Order({ session, expired, changed, facts, onClose, onTicket }: { sessio
     <p className="case-total"><span>{t('المنتجات')}</span><bdi>{money(facts.productsTotalPiasters)}</bdi></p><p className="case-total"><span>{t('التوصيل')}</span><bdi>{money(facts.deliveryFeePiasters)}</bdi></p>
     {facts.deliveryBy && !facts.deliveredAt && <p>{t('المفروض يوصل قبل {at}', { at: date(facts.deliveryBy) })}</p>}{facts.deliveredAt && <p>{t('اتسلم {at}', { at: date(facts.deliveredAt) })}</p>}
     {facts.tickets.map(row => <button key={row.id} onClick={() => onTicket(row.id)}>{t('طلب مساعدة {code} • {topic}', { code: row.code, topic: topics[row.topic] })}</button>)}
+    <OrderPhotos session={session} photos={facts.deliveryPhotos} title={t('صور التسليم من المندوب')} />
     <LiveCancel session={session} expired={expired} facts={facts} changed={changed} />
     <p className="small-note">{t('فتح بيانات الطلب بيتسجل باسمك. رقم العميل وعنوانه مش بيظهروا هنا.')}</p><div className="button-row"><button onClick={onClose}>{t('إخفاء')}</button></div></article>;
 }

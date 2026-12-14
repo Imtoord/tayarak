@@ -492,6 +492,12 @@ ol.chat-log { display: grid; gap: 6px; max-block-size: 420px; margin: 0; padding
 .chat-quick { display: flex; flex-wrap: wrap; gap: 6px; }
 .chat-quick button { flex: none; min-block-size: 36px; padding: 4px 12px; font-weight: 600; border-radius: 999px; }
 .chat-input { display: grid; grid-template-columns: 1fr auto; align-items: end; gap: 8px; }
+.chat-input[data-photo] { grid-template-columns: auto 1fr auto; }
+.chat-photo { position: relative; display: grid; place-items: center; inline-size: 48px; block-size: 48px; color: var(--red-strong); border: 1px solid var(--border); border-radius: 999px; cursor: pointer; }
+.chat-photo[aria-disabled] { opacity: .5; }
+.chat-photo:focus-within { outline: 3px solid var(--focus, currentColor); outline-offset: 2px; }
+.chat-photo input { position: absolute; inset: 0; opacity: 0; cursor: inherit; }
+.private-photo { object-fit: cover; border-radius: 12px; display: block; }
 .chat-input textarea { min-block-size: 48px; resize: vertical; border-radius: 22px; }
 .chat-input button { min-block-size: 48px; border-radius: 999px; }
 .chat-alert { padding: 10px 14px; color: var(--warning-ink); background: var(--warning-soft); border-inline-start: 3px solid var(--gold); border-radius: 10px; }

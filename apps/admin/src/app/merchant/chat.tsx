@@ -4,6 +4,7 @@ import { useT } from '../../l10n/provider';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { type ChatHistory, closedReason, parseHistory } from '../chat.mjs';
 import { ChatComposer, ChatMessages } from '../chat-thread';
+import { preparePicture } from '../picture.mjs';
 import { ApiError, type WebSession } from '../web-session.mjs';
 
 const reasons = [msg('كلام مسيء أو تهديد'), msg('طلب فلوس أو بيانات خاصة'), msg('إزعاج أو رسايل مكررة'), msg('سبب تاني')];
@@ -18,7 +19,7 @@ function Conversation({ session, id, peer, expired }: { session: WebSession; id:
   const t = useT();
   const path = `vendor-orders/${encodeURIComponent(id)}/chat${peer === 'rider' ? '/rider' : ''}`;
   const [page, setPage] = useState<ChatHistory | null>(null), [error, setError] = useState(''), [draft, setDraft] = useState(''), [busy, setBusy] = useState(false), [reporting, setReporting] = useState(''), [why, setWhy] = useState<string>(reasons[0]);
-  const alive = useRef(true), active = useRef(false), pending = useRef<{ text: string; key: string } | null>(null), expiredRef = useRef(expired);
+  const alive = useRef(true), active = useRef(false), pending = useRef<{ text: string; picture?: Blob; key: string } | null>(null), expiredRef = useRef(expired);
   expiredRef.current = expired;
   /** One request at a time. A background refresh never blocks the message being typed. */
   const work = useCallback(async (action: () => Promise<void>, quiet = false) => {
@@ -39,23 +40,24 @@ function Conversation({ session, id, peer, expired }: { session: WebSession; id:
   }, [session, path]);
   // Every 5 seconds while the tab is in front.
   useEffect(() => { alive.current = true; void work(() => load()); const timer = setInterval(() => { if (document.visibilityState === 'visible') void work(() => load(), true); }, 5000); return () => { alive.current = false; clearInterval(timer); }; }, [work, load]);
-  const send = (text: string) => void work(async () => {
-    const command = pending.current ?? { text, key: crypto.randomUUID() };
+  const send = (text: string, file?: File) => void work(async () => {
+    // Shrunk in the browser first; a picture that cannot be read never becomes a pending message.
+    const command = pending.current ?? { text, picture: file && await preparePicture(file), key: crypto.randomUUID() };
     pending.current = command;
     // A refused message was never stored, so it can be edited. Only an unknown result keeps the same command.
-    try { await session.request(path, { method: 'POST', key: command.key, body: { text: command.text } }); } catch (e) { if (e instanceof ApiError && [400, 409].includes(e.status)) pending.current = null; throw e; }
-    pending.current = null; setDraft(''); await load();
+    try { if (command.picture) await session.request(`${path}/photos`, { method: 'POST', key: command.key, picture: command.picture }); else await session.request(path, { method: 'POST', key: command.key, body: { text: command.text } }); } catch (e) { if (e instanceof ApiError && [400, 409, 413, 415].includes(e.status)) pending.current = null; throw e; }
+    pending.current = null; if (!command.picture) setDraft(''); await load();
   });
   const safety = (action: () => Promise<unknown>) => void work(async () => { await action(); await load(); });
   return <section className="chat-panel" aria-label={peer === 'rider' ? t('المحادثة مع المندوب') : t('المحادثة مع العميل')}>
     {error && <p role="alert" className="portal-error">{t(error)}</p>}
     {page?.nextBefore && <button disabled={busy} onClick={() => void work(() => load(page.nextBefore!))}>{t('رسايل أقدم')}</button>}
     {page && !page.items.length && <p className="chat-empty">{t('لسه مفيش رسايل. ابدأ برسالة قصيرة أو اختار رد جاهز.')}</p>}
-    {page && <ChatMessages items={page.items} reader="shop" peerRead={page.peerReadSequence} action={row => !row.mine && !row.fromStaff && (reporting === row.id
+    {page && <ChatMessages session={session} path={path} items={page.items} reader="shop" peerRead={page.peerReadSequence} action={row => !row.mine && !row.fromStaff && (reporting === row.id
       ? <span className="chat-report"><label>{t('سبب البلاغ')}<select value={why} onChange={event => setWhy(event.target.value)}>{reasons.map(text => <option key={text} value={text}>{t(text)}</option>)}</select></label><button disabled={busy} onClick={() => safety(async () => { await session.request(`${path}/reports`, { method: 'POST', body: { messageId: row.id, reason: why } }); setReporting(''); })}>{t('إرسال البلاغ')}</button><button disabled={busy} onClick={() => setReporting('')}>{t('رجوع')}</button></span>
       : <button className="link-button" disabled={busy} onClick={() => setReporting(row.id)}>{t('بلّغ')}</button>)} />}
     {page?.closed && <p className="chat-closed" role="status">{t(closedReason(page))}{page.blocked && !page.held && !page.moderated && <button disabled={busy} onClick={() => safety(() => session.request(`${path}/block`, { method: 'POST', body: { blocked: false } }))}>{t('رجّع الرسايل')}</button>}</p>}
-    {page && !page.closed && <ChatComposer draft={draft} setDraft={setDraft} busy={busy} pending={!!pending.current} onSend={send} quick={quick[peer].map(text => t(text))}
+    {page && !page.closed && <ChatComposer draft={draft} setDraft={setDraft} busy={busy} pending={!!pending.current} onSend={send} onPhoto={file => send('', file)} quick={quick[peer].map(text => t(text))}
       note={t('متبعتش بيانات طبية أو أرقام بطاقات. الرسايل مش إثبات دفع.') + (page.staffCanRead ? ' ' + t('دعم طيارك ممكن يراجع المحادثة للأمان والجودة.') : '')}>
       <div className="button-row"><button type="button" className="link-button" disabled={busy} onClick={() => safety(() => session.request(`${path}/block`, { method: 'POST', body: { blocked: true } }))}>{t('وقّف الرسايل')}</button></div>
     </ChatComposer>}

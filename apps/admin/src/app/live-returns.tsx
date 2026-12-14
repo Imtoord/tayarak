@@ -3,6 +3,7 @@ import { useI18n } from '../l10n/provider';
 import { useCallback, useEffect, useState } from 'react';
 import { AskForm, useAsk } from './inline-ask';
 import { usePortalTask } from './portal-task';
+import { OrderPhotos } from './private-photo';
 import { Badge, Empty } from './ui';
 import type { WebSession } from './web-session.mjs';
 import { liveReturnReason, liveReturnRefundState, liveReturnState, receiveQuestion, returnForm, returnFormProblem, riderFaultState, type LiveReturn, type ReturnFormKind } from './live-return-rules.mjs';
@@ -61,6 +62,7 @@ export default function LiveReturns({ session, expired, audience, regionId }: { 
     {rows?.map(row => <article key={`${row.id}:${row.version}`} className="finance-journal">
       <p><strong>{row.shop}</strong> <Badge tone={row.state === 'REFUSED' ? 'danger' : row.state === 'RECEIVED' ? 'success' : 'warning'}>{t(liveReturnState(row.state))}</Badge></p>
       <p>{t('السبب: {reason}', { reason: liveReturnReason(row.reason) })}{row.note ? ` • ${row.note}` : ''}</p>
+      <OrderPhotos session={session} photos={row.photos} title={t('صور المشكلة')} />
       <ul className="line-items">{row.lines.map(line => <li key={line.orderItemId}><span>{line.name} × {line.qty}</span><bdi>{money(line.unitPricePiasters * line.qty)}</bdi></li>)}</ul>
       <p>{t('قيمة البضاعة المطلوب رجوعها:')} <bdi>{money(row.goodsPiasters)}</bdi>. <span className="hint">{t('المحل بيرجّع قيمة البضاعة، ورسوم التوصيل مش بترجع إلا لو المندوب غلطان.')}</span></p>
       <p><Badge tone={row.refundState === 'CONFIRMED' ? 'success' : row.refundState === 'DISPUTED' ? 'danger' : 'warning'}>{t(liveReturnRefundState(row.refundState))}</Badge>

@@ -144,10 +144,10 @@ describe('Retention purge (F8)', () => {
   after(() => db.$disconnect());
   const run = env => promisify(execFile)(process.execPath, ['scripts/retention.mjs', ...(env.DRY ? ['--dry-run'] : [])], { env: { ...process.env, DATABASE_URL: process.env.TEST_DATABASE_URL, ...env }, windowsHide: true });
   it('deletes nothing for an unset period, says so, and only counts in its output', async () => {
-    const env = Object.fromEntries(['RETENTION_RIDER_LOCATION_HOURS', 'RETENTION_CHAT_DAYS', 'RETENTION_SUPPORT_DAYS', 'RETENTION_RECEIPTS_DAYS', 'RETENTION_CHALLENGES_DAYS', 'RETENTION_JOIN_REQUESTS_DAYS', 'RETENTION_ANYTHING_RECEIPTS_DAYS', 'RETENTION_PARCEL_PHOTOS_DAYS'].map(k => [k, '']));
+    const env = Object.fromEntries(['RETENTION_RIDER_LOCATION_HOURS', 'RETENTION_CHAT_DAYS', 'RETENTION_SUPPORT_DAYS', 'RETENTION_RECEIPTS_DAYS', 'RETENTION_CHALLENGES_DAYS', 'RETENTION_JOIN_REQUESTS_DAYS', 'RETENTION_ANYTHING_RECEIPTS_DAYS', 'RETENTION_PARCEL_PHOTOS_DAYS', 'RETENTION_ORDER_PHOTOS_DAYS'].map(k => [k, '']));
     const { stdout } = await run(env);
-    assert.equal(stdout.match(/not set, nothing deleted/g).length, 8);
-    for (const name of ['RETENTION_ANYTHING_RECEIPTS_DAYS', 'RETENTION_PARCEL_PHOTOS_DAYS']) assert.match(stdout, new RegExp(`${name}: not set, nothing deleted`));
+    assert.equal(stdout.match(/not set, nothing deleted/g).length, 9);
+    for (const name of ['RETENTION_ANYTHING_RECEIPTS_DAYS', 'RETENTION_PARCEL_PHOTOS_DAYS', 'RETENTION_ORDER_PHOTOS_DAYS']) assert.match(stdout, new RegExp(`${name}: not set, nothing deleted`));
   });
   it('refuses a malformed period, and clears old challenges when asked', async () => {
     await assert.rejects(run({ RETENTION_CHAT_DAYS: 'forever' }), e => /RETENTION_CHAT_DAYS must be/.test(e.stderr));

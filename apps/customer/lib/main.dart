@@ -227,8 +227,10 @@ class _CustomerHomeState extends State<CustomerHome> {
       // Off unless the build carries the Firebase settings (docs/production/PUSH.md).
       PushNotices.attach(
         api,
-        onOpen: () {
-          if (mounted && api.authenticated) openNotifications(context, api);
+        onOpen: (target) {
+          if (mounted && api.authenticated) {
+            openNotifications(context, api, first: target);
+          }
         },
       );
     }

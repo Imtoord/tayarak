@@ -1,6 +1,8 @@
 # Order chat
 
-Status: **built, off by default.** Text only. Pictures and voice notes are **on hold** (owner decision, 10 December 2026): no button, no upload and no storage exist for them. `ChatMessage.kind` is `TEXT`, and a database check refuses anything else until they are built.
+Status: **built, off by default.** Text and pictures (owner decision, 14 December 2026). Voice notes are **on hold**. `ChatMessage.kind` is `TEXT` or `PHOTO`, and a database check refuses anything else.
+
+**Pictures:** `POST …/chat/<channel>/photos` takes one JPEG (the shop's routes and order-anything chat have the same one) and stores it with its message in one transaction; the `Idempotency-Key` makes a retry the same message. `GET …/photos/<messageId>` answers only people who may read that conversation now, and staff through the inbox, `private, no-store`. The message body is the word «صورة», which an older app shows. The notice never carries the picture. At most 40 pictures an hour per person, inside the limit of 20 messages a minute. The picture is deleted with its message (`RETENTION_CHAT_DAYS`).
 
 ## The three conversations
 

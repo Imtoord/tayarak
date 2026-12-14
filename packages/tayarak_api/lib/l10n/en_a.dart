@@ -249,6 +249,25 @@ const enA = <String, String>{
   'أي تحديث على طلباتك هيظهر هنا.':
       'Any update on your orders will show up here.',
   'إشعارات أقدم': 'Older notifications',
+  'ابعت صورة': 'Send a photo',
+  'صورة': 'Photo',
+  'صورة في المحادثة': 'Photo in the chat',
+  'الصورة اتمسحت': 'The photo was deleted',
+  'الصورة محمّلتش. اضغط تجرّب تاني.':
+      'The photo did not load. Tap to try again.',
+  'تعذّر فتح الكاميرا أو الصور. جرّب تاني.':
+      'Could not open the camera or your photos. Try again.',
+  'صور التسليم': 'Delivery photos',
+  'صور التسليم من المندوب': "The Rider's delivery photos",
+  'صوّر الطلب عند العميل (اختياري)':
+      "Photograph the order at the customer's (optional)",
+  'ابعت نفس الصورة تاني': 'Send the same photo again',
+  'صور المشكلة': 'Photos of the problem',
+  'ضيف صورة للمشكلة': 'Add a photo of the problem',
+  'ضيف صورة للمشكلة (اختياري)': 'Add a photo of the problem (optional)',
+  'شيل الصورة': 'Remove the photo',
+  'الإشعارات مقفولة من إعدادات الموبايل، فمش هيوصلك تنبيه لو حد بعتلك رسالة.': 'Notifications are blocked in the phone settings, so you will not be alerted when someone messages you.',
+  'افتح إعدادات الإشعارات': 'Open notification settings',
   'اتقرا': 'Read',
   'جديد': 'New',
   'قريته': 'Mark as read',

@@ -3,6 +3,43 @@ part of 'tayarak_api.dart';
 // Real cash-on-delivery orders (roadmap F3i). The service opens them region by region (LIVE_COD_REGIONS); everywhere
 // else these calls answer 503 and the apps keep showing the sandbox screens.
 
+/// A photo kept on a real shop order: the goods at the door, or what is wrong with a return.
+class OrderPhoto {
+  OrderPhoto.fromJson(Json v)
+    : id = text(v['id']),
+      deleted = v['deletedAt'] != null;
+  static List<OrderPhoto> list(Object? v) =>
+      v is List ? objects(v).map(OrderPhoto.fromJson).toList() : const [];
+  final String id;
+
+  /// The keeping period ended and the picture is gone; only the record stays.
+  final bool deleted;
+}
+
+/// How many photos the service keeps for each step.
+const orderPhotosPerStep = 3;
+
+extension OrderPhotoCalls on TayarakApi {
+  Future<List<int>> orderPhoto(String id) =>
+      _bytes('order-photos/${Uri.encodeComponent(id)}');
+
+  /// The goods at the customer's door, by the Rider who carries them.
+  Future<void> addDeliveryPhoto(String orderId, List<int> jpeg, String key) =>
+      _bytes(
+        'live/rider/orders/${Uri.encodeComponent(orderId)}/photos',
+        upload: jpeg,
+        key: key,
+      );
+
+  /// What is wrong with goods the customer asks to send back, until support answers.
+  Future<void> addReturnPhoto(String caseId, List<int> jpeg, String key) =>
+      _bytes(
+        'live/returns/${Uri.encodeComponent(caseId)}/photos',
+        upload: jpeg,
+        key: key,
+      );
+}
+
 Never _badLive() =>
     throw ApiException(502, tr('بيانات الطلب غير صالحة من الخدمة.'));
 int _piasters(dynamic v) =>
@@ -213,6 +250,7 @@ class LiveRiderOrder {
       toCollectPiasters = _piasters(v['toCollectPiasters']),
       shops = objects(v['vendorOrders']).map(LiveShop.fromJson).toList(),
       chatAvailable = v['chatAvailable'] == true,
+      photos = OrderPhoto.list(v['deliveryPhotos']),
       entries = objects(v['cashLedgerEntries'])
           .map(LiveEntry.fromJson)
           .toList();
@@ -220,6 +258,7 @@ class LiveRiderOrder {
   final int feePiasters, toCollectPiasters;
   final List<LiveShop> shops;
   final List<LiveEntry> entries;
+  final List<OrderPhoto> photos;
 
   /// Order chat is on for real orders (LIVE_CHAT_ENABLED). False from an older service.
   final bool chatAvailable;
@@ -267,6 +306,7 @@ class LiveCustomerOrder {
       chatAvailable = v['chatAvailable'] == true,
       riderAssigned = v['riderAssigned'] == true,
       returnsOpen = v['returnsOpen'] == true,
+      deliveryPhotos = OrderPhoto.list(v['deliveryPhotos']),
       receivedConfirmedAt = v['receivedConfirmedAt'] is String
           ? DateTime.tryParse(v['receivedConfirmedAt'] as String)
           : null,
@@ -278,6 +318,9 @@ class LiveCustomerOrder {
   final int feePiasters, toPayPiasters, version;
   final List<LiveShop> shops;
   final List<Substitution> substitutions;
+
+  /// The Rider's photos of the goods at the door, if any.
+  final List<OrderPhoto> deliveryPhotos;
 
   /// Order chat is on and the order is still open; the Rider conversation needs an assigned Rider.
   final bool chatAvailable, riderAssigned;

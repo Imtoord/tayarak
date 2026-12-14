@@ -1,5 +1,9 @@
 /** English for the portal: see src/l10n/l10n.mjs. Keys are the Arabic exactly as the code writes it. */
 export default {
+  'ابعت صورة': 'Send a photo',
+  'صورة في المحادثة': 'Photo in the chat',
+  'صور المشكلة': 'Photos of the problem',
+  'صور التسليم من المندوب': "The Rider's delivery photos",
   // Help requests (support.mjs, support/page.tsx, support-thread.tsx)
   'الطلب متأخر': 'Order is late',
   'مشكلة في المنتجات': 'Problem with products',

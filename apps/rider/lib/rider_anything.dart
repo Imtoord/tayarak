@@ -1,12 +1,12 @@
 import 'dart:async';
 
 import 'package:flutter/services.dart';
-import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tayarak_api/chat_screen.dart';
 import 'package:tayarak_api/keep_fresh.dart';
 import 'package:tayarak_api/l10n.dart';
 import 'package:tayarak_api/tayarak_api.dart';
+import 'package:tayarak_api/photo.dart';
 import 'package:tayarak_api/ui.dart';
 
 // "اطلب أي حاجة" for the Rider (docs/production/ANYTHING_ORDERS.md): take a nearby request, buy it with your own cash
@@ -15,16 +15,8 @@ import 'package:tayarak_api/ui.dart';
 /// Takes the receipt photo. Tests pass their own; the app uses the phone camera.
 typedef PhotoSource = Future<List<int>?> Function();
 
-Future<List<int>?> cameraPhoto() async {
-  // The service accepts 200–1600 px a side and 400 KB; a phone photo at this size and quality fits.
-  final shot = await ImagePicker().pickImage(
-    source: ImageSource.camera,
-    maxWidth: 1600,
-    maxHeight: 1600,
-    imageQuality: 70,
-  );
-  return shot?.readAsBytes();
-}
+/// Shrunk before sending, with the detail a receipt's small print needs.
+Future<List<int>?> cameraPhoto() => Photos.shoot(receipt: true);
 
 mixin _Work<T extends StatefulWidget> on State<T> {
   bool busy = false;

@@ -6,7 +6,8 @@ Status: **server and apps built (Android), off by default.** The apps register o
 
 - **Devices:** `POST /api/devices {token, platform: "ANDROID", appVersion}` after sign-in and at each app start; `DELETE /api/devices {token}` at sign-out. A token belongs to whoever signed in last on that phone; five phones per person at most; account deletion removes them; tokens not seen for 90 days are removed.
 - **Sending:** the leader-locked worker round (`DispatchService.leaderTick`) sends each **real-order** notice once, within 15 minutes of being written, then marks it `pushedAt`. Sandbox notices are never pushed. A failed send is retried in the next round until the notice is 15 minutes old. A token FCM reports as unregistered is deleted.
-- **Content:** the notice title (Arabic), the order id, the notice kind and the notice id. Never a chat text, an amount, an address or a position.
+- **Content:** the notice title (Arabic), the order id, the notice kind and the notice id. A chat push says which side wrote («رسالة جديدة من المندوب») and carries the conversation's channel, so a tap opens it. Never a chat text, a name, an amount, an address or a position. A message already read on the screen is not pushed.
+- **How loud:** chat pushes name the Android channel `tayarak_chat`, the others `tayarak_orders`. Both apps create the two at start with high importance (`MainActivity.kt`), so a notice sounds and drops down over other apps. New messages of one conversation replace each other.
 
 ## Settings
 
@@ -24,8 +25,10 @@ The FCM sender signs its own OAuth token (RS256) from the key file and calls `ht
 
 - After every sign-in, sign-up or restored session it asks Android for the notification permission (once, on Android 13 and later), reads this phone's FCM token and sends it to `POST /api/devices`. A new token is sent again when FCM changes it.
 - At sign-out, while the session still works, it sends `DELETE /api/devices`. A failure there never blocks signing out.
-- Tapping a push opens the app's notices list, which already opens each kind (order, chat, return, route).
-- No push is shown while the app is open: the app polls every 15 s on active screens, as before.
+- Tapping a push opens what it is about over the app's notices list: the conversation, the order, the return or the route.
+- **Shops** work in the portal, which has no push. Its notices list looks every 15 seconds (about once a minute behind another tab), rings on a new one, and shows a desktop notification where the browser allows it. A closed browser gets nothing.
+- While the app is in front Firebase shows nothing, so the app shows the same notice itself, except for the conversation already on the screen.
+- When notices are blocked in the phone's settings, the notices list says so and opens those settings. The phone registers either way.
 
 Firebase settings come from the build, never from a file in Git. `scripts/firebase-defines.mjs` reads them from the app's `google-services.json`, kept outside the repository:
 

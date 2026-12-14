@@ -52,7 +52,7 @@ function Conversation({ session, expired, row, changed }: { session: WebSession;
     {page && reported.length > 0 && <div className="chat-alert" role="note"><strong>{t('بلاغات مفتوحة:')}</strong> {page.reports.filter(r => r.status === 'OPEN').map(r => r.reason).join(t('، '))}. {t('القرار من صفحة')} <a href="/support/reports">{t('بلاغات المحادثات')}</a>.</div>}
     {page?.hold && <div className="chat-alert" role="note"><strong>{t('موقوفة:')}</strong> {page.hold.reason} <span className="small-note">{t('اتوقفت في {at}', { at: date(page.hold.createdAt) })}</span></div>}
     {page?.nextBefore && <button disabled={busy} onClick={() => void work(() => load(page.nextBefore!))}>{t('رسايل أقدم')}</button>}
-    {page && (page.items.length ? <ChatMessages items={page.items} reader="staff" reportedIds={reported} /> : <p className="chat-empty">{t('لسه مفيش رسايل.')}</p>)}
+    {page && (page.items.length ? <ChatMessages session={session} path={path} items={page.items} reader="staff" reportedIds={reported} /> : <p className="chat-empty">{t('لسه مفيش رسايل.')}</p>)}
     {page && !['DELIVERED', 'CANCELLED', 'DISPUTED'].includes(page.orderStatus ?? '') && <>
       <ChatComposer draft={draft} setDraft={setDraft} busy={busy} pending={!!pending.current} onSend={send} label={t('رسالة من دعم طيارك')} note={t('الرسالة بتظهر للطرفين باسم «دعم طيارك» وبيوصلهم إشعار بيها. اكتب بهدوء ومن غير بيانات شخصية.')} />
       <form className="chat-hold" onSubmit={hold(!page.held)}><label>{page.held ? t('سبب فتح المحادثة تاني') : t('سبب إيقاف المحادثة للطرفين')}<input maxLength={500} value={reason} disabled={busy} onChange={event => setReason(event.target.value)} placeholder={t('بيتحفظ في سجل المراجعة')} /></label>

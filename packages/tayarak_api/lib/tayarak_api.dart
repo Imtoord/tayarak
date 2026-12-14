@@ -1518,6 +1518,20 @@ class TayarakApi {
       body: {'text': message},
     ),
   );
+
+  /// Sends a shrunk JPEG (photo.dart) as a message; [key] makes a retry the same message.
+  Future<void> sendChatPhoto(
+    String order,
+    String channel,
+    List<int> jpeg,
+    String key,
+  ) => _bytes('${_chatPath(order, channel)}/photos', upload: jpeg, key: key);
+
+  /// The picture of one message.
+  Future<List<int>> chatPhoto(String order, String channel, String message) =>
+      _bytes(
+        '${_chatPath(order, channel)}/photos/${Uri.encodeComponent(message)}',
+      );
   Future<void> readChat(String order, String channel, int sequence) async {
     await _request(
       'POST',

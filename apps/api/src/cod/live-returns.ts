@@ -9,6 +9,7 @@ import { emitOrderNotice } from '../commerce/order-notices';
 import { integer, object, text } from '../validation';
 import { liveReturnWindowHours } from './live-return-config';
 import { requestOrigin } from '../request-context';
+import { orderPhotoFacts, orderPhotoSelect } from './order-photos';
 export { liveReturnWindowHours } from './live-return-config';
 
 /**
@@ -38,6 +39,7 @@ const caseView = {
   events: { orderBy: { version: 'asc' as const }, select: { version: true, kind: true, state: true, note: true, actorRole: true, occurredAt: true } },
   cashLedgerEntries: { where: { kind: 'SHOP_CUSTOMER_REFUND' as const }, orderBy: { revision: 'asc' as const }, select: { id: true, amountPiasters: true, evidenceReference: true, recordedAt: true, reversedBy: { select: { id: true } }, acknowledgement: { select: { answer: true, actorRole: true, recordedAt: true } } } },
   riderFaultCases: { orderBy: { createdAt: 'desc' as const }, take: 1, select: { id: true, feePiasters: true, decidedAt: true, approved: true } },
+  photos: orderPhotoSelect,
 } satisfies Prisma.LiveReturnCaseSelect;
 type CaseRow = Prisma.LiveReturnCaseGetPayload<{ select: typeof caseView }>;
 /**
@@ -52,13 +54,13 @@ export function refundState(state: string, refund: { answer: string | null } | n
 function shown(row: CaseRow) {
   const names = new Map(row.vendorOrder.items.map(item => [item.id, item]));
   const lines = (row.items as Line[]).map(line => ({ ...line, name: names.get(line.orderItemId)?.productNameSnapshot ?? '', unitPricePiasters: names.get(line.orderItemId)?.unitPricePiasters ?? 0 }));
-  const { vendorOrder, items: _items, cashLedgerEntries, riderFaultCases, ...rest } = row;
+  const { vendorOrder, items: _items, cashLedgerEntries, riderFaultCases, photos, ...rest } = row;
   const entry = cashLedgerEntries.find(e => !e.reversedBy) ?? null;
   const refund = entry ? { entryId: entry.id, amountPiasters: entry.amountPiasters, evidenceReference: entry.evidenceReference, recordedAt: entry.recordedAt,
     answer: entry.acknowledgement?.answer ?? null, answeredBy: entry.acknowledgement ? (entry.acknowledgement.actorRole === 'CUSTOMER' ? 'CUSTOMER' : 'STAFF') : null, answeredAt: entry.acknowledgement?.recordedAt ?? null } : null;
   const fault = riderFaultCases[0] ? { id: riderFaultCases[0].id, feePiasters: riderFaultCases[0].feePiasters, state: !riderFaultCases[0].decidedAt ? 'REQUESTED' : riderFaultCases[0].approved ? 'APPROVED' : 'REFUSED' } : null;
   // D4: the shop refunds the goods principal; the delivery fee is kept unless the Rider was at fault (`fault`).
-  return { ...rest, shop: `${vendorOrder.branch.vendor.name} • ${vendorOrder.branch.label}`, branchId: vendorOrder.branchId, lines,
+  return { ...rest, photos: orderPhotoFacts(photos), shop: `${vendorOrder.branch.vendor.name} • ${vendorOrder.branch.label}`, branchId: vendorOrder.branchId, lines,
     refundPolicy: 'SHOP_REFUNDS_GOODS_FEE_KEPT', refundState: refundState(row.state, refund), refund, riderFault: fault };
 }
 

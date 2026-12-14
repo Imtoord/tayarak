@@ -114,8 +114,8 @@ class _ConnectedRiderState extends State<ConnectedRider>
       // Off unless the build carries the Firebase settings (docs/production/PUSH.md).
       PushNotices.attach(
         api,
-        onOpen: () {
-          if (mounted && api.authenticated) openNotifications();
+        onOpen: (target) {
+          if (mounted && api.authenticated) openNotifications(target);
         },
       );
       unawaited(
@@ -850,9 +850,10 @@ class _ConnectedRiderState extends State<ConnectedRider>
     positionSent = DateTime.now();
   }
 
-  void openNotifications() => open(
+  void openNotifications([PushTarget? first]) => open(
     () => NotificationsScreen(
       api: api,
+      first: first,
       onRoute: (context, id) async {
         await perform(read);
         if (context.mounted) Navigator.pop(context);

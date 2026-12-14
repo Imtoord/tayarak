@@ -14,6 +14,7 @@ import 'floating_cart.dart';
 import 'package:tayarak_api/account_screens.dart';
 import 'package:tayarak_api/customer_funding_screen.dart';
 import 'package:tayarak_api/notifications_screen.dart';
+import 'package:tayarak_api/push.dart';
 import 'package:tayarak_api/parcel_screens.dart';
 import 'package:tayarak_api/chat_screen.dart';
 import 'package:tayarak_api/favorites_screen.dart';
@@ -131,42 +132,46 @@ Future<void> openParcel(BuildContext context, TayarakApi api, String id) =>
       ),
     );
 
-Future<void> openNotifications(BuildContext context, TayarakApi api) =>
-    Navigator.push<void>(
-      context,
-      MaterialPageRoute(
-        builder: (_) => NotificationsScreen(
-          api: api,
-          onOrder: (context, id) => Navigator.push<void>(
-            context,
-            MaterialPageRoute(
-              builder: (_) => CustomerOrderDetail(api: api, orderId: id),
-            ),
-          ),
-          // A parcel opens its own page; any other real order opens the real-orders list.
-          onLiveOrder: (context, id) async {
-            try {
-              await api.parcel(id);
-            } on ApiException catch (_) {
-              if (!context.mounted) return;
-              return Navigator.push<void>(
-                context,
-                MaterialPageRoute(
-                  builder: (_) => CustomerLiveOrdersScreen(api: api),
-                ),
-              );
-            }
-            if (context.mounted) await openParcel(context, api, id);
-          },
-          onRide: (context, id) => Navigator.push<void>(
-            context,
-            MaterialPageRoute(
-              builder: (_) => CustomerRideScreen(api: api, rideId: id),
-            ),
-          ),
+Future<void> openNotifications(
+  BuildContext context,
+  TayarakApi api, {
+  PushTarget? first,
+}) => Navigator.push<void>(
+  context,
+  MaterialPageRoute(
+    builder: (_) => NotificationsScreen(
+      api: api,
+      first: first,
+      onOrder: (context, id) => Navigator.push<void>(
+        context,
+        MaterialPageRoute(
+          builder: (_) => CustomerOrderDetail(api: api, orderId: id),
         ),
       ),
-    );
+      // A parcel opens its own page; any other real order opens the real-orders list.
+      onLiveOrder: (context, id) async {
+        try {
+          await api.parcel(id);
+        } on ApiException catch (_) {
+          if (!context.mounted) return;
+          return Navigator.push<void>(
+            context,
+            MaterialPageRoute(
+              builder: (_) => CustomerLiveOrdersScreen(api: api),
+            ),
+          );
+        }
+        if (context.mounted) await openParcel(context, api, id);
+      },
+      onRide: (context, id) => Navigator.push<void>(
+        context,
+        MaterialPageRoute(
+          builder: (_) => CustomerRideScreen(api: api, rideId: id),
+        ),
+      ),
+    ),
+  ),
+);
 
 mixin ApiWork<T extends StatefulWidget> on State<T> {
   bool busy = false;
