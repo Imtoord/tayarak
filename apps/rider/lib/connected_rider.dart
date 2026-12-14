@@ -1097,7 +1097,7 @@ class _ConnectedRiderState extends State<ConnectedRider>
                             );
                             await read();
                           }),
-                    child: Text(tr('رفض العرض')),
+                    child: Text(tr('رفض')),
                   ),
                 ),
                 const SizedBox(width: 10),

@@ -324,7 +324,7 @@ class _RiderLiveScreenState extends State<RiderLiveScreen> with _LiveWork {
                   style: TextStyle(fontWeight: FontWeight.w900, fontSize: 17),
                 ),
               ),
-              StatusChip(liveStatusLabel(o.status, o.shops.length)),
+              StatusChip(riderLiveStatusLabel(o.status, o.shops.length)),
             ],
           ),
           if (o.status == 'CANCELLATION_REQUESTED')
@@ -369,6 +369,7 @@ class _RiderLiveScreenState extends State<RiderLiveScreen> with _LiveWork {
                 photos: o.photos,
                 title: tr('صور التسليم'),
               ),
+            const SizedBox(height: 10),
             if (o.photos.length < orderPhotosPerStep)
               OutlinedButton.icon(
                 onPressed: busy
@@ -400,6 +401,7 @@ class _RiderLiveScreenState extends State<RiderLiveScreen> with _LiveWork {
                       : tr('صوّر الطلب عند العميل (اختياري)'),
                 ),
               ),
+            const SizedBox(height: 12),
             FilledButton(
               onPressed: busy
                   ? null
