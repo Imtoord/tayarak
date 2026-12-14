@@ -262,6 +262,10 @@ const enA = <String, String>{
       'Check the new password, or start again if it has been a while.',
   'مفيش حساب بالإيميل ده يترجع من هنا. كلّم الإدارة.': 'No account with this email can be recovered here. Contact the admin team.',
   'هنبعت كود على الإيميل المسجل في حسابك. لو الإدارة هي اللي عملت حسابك، كلّمها تبعتلك كود تفعيل.': 'We will send a code to the email on your account. If the admin team made your account, ask them for a setup code.',
+  'هنبعت كود على إيميلك علشان نتأكد إنه بتاعك.':
+      'We will send a code to your email to make sure it is yours.',
+  'هتسجّل دخولك بالرقم ده، فراجعه كويس.':
+      'You will sign in with this number, so check it.',
   'هنبعت كود على إيميلك. بعد ما تكمّل بياناتك، الإدارة هتكلمك وتفعّل حسابك.': 'We will send a code to your email. After you fill in your details, the admin team will call you and turn your account on.',
   'بعتنا كود من 6 أرقام على {email}. لو مش لاقيه، بص في الرسايل غير المرغوبة (Spam).':
       'We sent a 6-digit code to {email}. If you cannot find it, look in Spam.',

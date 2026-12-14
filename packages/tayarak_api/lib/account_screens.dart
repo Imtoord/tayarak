@@ -136,7 +136,9 @@ class SignInCard extends StatefulWidget {
   });
   final TayarakApi api;
 
-  /// CUSTOMER signs up by phone code. RIDER signs up by email code and waits for staff, or activates an account staff made.
+  /// Both sign up and recover by email code (a Rider then waits for staff), or activate an account staff made. The phone
+  /// code screens below stay for the day an SMS provider is connected.
+  ///
   final String role;
   final Future<void> Function() onSignedIn;
   @override
@@ -155,8 +157,13 @@ class _SignInCardState extends State<SignInCard> with _Step {
   Future<void> open(AccountTask task) =>
       follow((_) => AccountTaskScreen(api: widget.api, task: task));
 
-  Future<void> openEmail({required bool recovery}) =>
-      follow((_) => EmailAccountScreen(api: widget.api, recovery: recovery));
+  Future<void> openEmail({required bool recovery}) => follow(
+    (_) => EmailAccountScreen(
+      api: widget.api,
+      recovery: recovery,
+      rider: widget.role == 'RIDER',
+    ),
+  );
 
   Future<void> follow(WidgetBuilder screen) async {
     final done = await Navigator.push<String>(
@@ -199,7 +206,7 @@ class _SignInCardState extends State<SignInCard> with _Step {
               const SizedBox(height: 10),
               if (widget.role == 'CUSTOMER')
                 OutlinedButton(
-                  onPressed: busy ? null : () => open(AccountTask.signUp),
+                  onPressed: busy ? null : () => openEmail(recovery: false),
                   child: Text(tr('حساب جديد')),
                 ),
               if (widget.role == 'RIDER')
@@ -216,7 +223,7 @@ class _SignInCardState extends State<SignInCard> with _Step {
               TextButton(
                 onPressed: busy
                     ? null
-                    : () => widget.role == 'RIDER'
+                    : () => ['RIDER', 'CUSTOMER'].contains(widget.role)
                           ? openEmail(recovery: true)
                           : open(AccountTask.recover),
                 child: Text(tr('نسيت كلمة المرور')),

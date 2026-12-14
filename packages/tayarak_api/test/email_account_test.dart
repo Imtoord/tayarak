@@ -15,7 +15,7 @@ void main() {
     status,
     headers: {'content-type': 'application/json; charset=utf-8'},
   );
-  TayarakApi api({int codeStatus = 200}) {
+  TayarakApi api({int codeStatus = 200, String role = 'RIDER'}) {
     calls = [];
     return TayarakApi(
       base: Uri.parse('https://synthetic.example/api/'),
@@ -44,7 +44,7 @@ void main() {
             ],
           });
         }
-        if (path == 'auth/rider/sign-up') {
+        if (path == 'auth/rider/sign-up' || path == 'auth/customer/sign-up') {
           signUp = jsonDecode(request.body) as Map<String, dynamic>;
           return json({
             'accessToken': 'A' * 43,
@@ -54,12 +54,17 @@ void main() {
           }, 201);
         }
         if (path == 'auth/email/recovery') return http.Response('', 204);
-        return json({'id': 'u1', 'displayName': 'كابتن', 'role': 'RIDER'});
+        return json({'id': 'u1', 'displayName': 'كابتن', 'role': role});
       }),
     );
   }
 
-  Future<void> open(WidgetTester tester, TayarakApi client, VoidCallback done) {
+  Future<void> open(
+    WidgetTester tester,
+    TayarakApi client,
+    VoidCallback done, {
+    String role = 'RIDER',
+  }) {
     tester.view.physicalSize = const Size(1200, 3200);
     addTearDown(tester.view.reset);
     return tester.pumpWidget(
@@ -68,7 +73,7 @@ void main() {
           body: SingleChildScrollView(
             child: SignInCard(
               api: client,
-              role: 'RIDER',
+              role: role,
               onSignedIn: () async => done(),
             ),
           ),
@@ -119,6 +124,40 @@ void main() {
     expect(done, isTrue);
     expect(client.authenticated, isTrue);
   });
+
+  testWidgets(
+    'a customer makes an account by email code and may order at once',
+    (tester) async {
+      var done = false;
+      final client = api(role: 'CUSTOMER');
+      await open(tester, client, () => done = true, role: 'CUSTOMER');
+      // One that staff made is still activated with their code.
+      expect(find.text('معايا كود تفعيل'), findsOneWidget);
+      await tester.tap(find.text('حساب جديد'));
+      await tester.pumpAndSettle();
+      await code(tester);
+      expect(find.text('المركبة'), findsNothing);
+      expect(find.text('المنطقة'), findsNothing);
+      await tester.enterText(find.byKey(const ValueKey('name')), ' نهى ');
+      await tester.enterText(find.byType(PhoneField), '٠١٠١٢٣٤٥٦٧٨');
+      await tester.enterText(
+        find.byType(PasswordField),
+        'جملة طويلة سهلة الحفظ',
+      );
+      await tester.tap(find.text('إنشاء الحساب'));
+      await tester.pumpAndSettle();
+      expect(calls, contains('POST auth/customer/sign-up/code'));
+      expect(calls.any((call) => call.contains('rider')), isFalse);
+      expect(signUp, {
+        'ticket': 't' * 43,
+        'displayName': 'نهى',
+        'phone': '+201012345678',
+        'password': 'جملة طويلة سهلة الحفظ',
+      });
+      expect(done, isTrue);
+      expect(client.authenticated, isTrue);
+    },
+  );
 
   testWidgets('a forgotten password goes by email and comes back to sign in', (
     tester,

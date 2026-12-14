@@ -7,16 +7,20 @@ import 'l10n.dart';
 import 'tayarak_api.dart';
 import 'ui.dart';
 
-/// Email, then code, then the last details: a Rider makes an account, or sets a new password
-/// (docs/production/RIDER_SIGN_UP.md). Pops with the phone (empty when it is not known here) when it is done.
+/// Email, then code, then the last details: a Rider or a customer makes an account, or sets a new password
+/// (docs/production/RIDER_SIGN_UP.md, CUSTOMER_SIGN_UP.md). Pops with the phone (empty when it is not known here) when it is done.
 class EmailAccountScreen extends StatefulWidget {
   const EmailAccountScreen({
     super.key,
     required this.api,
     required this.recovery,
+    required this.rider,
   });
   final TayarakApi api;
   final bool recovery;
+
+  /// A Rider also says where and with what they work, and waits for staff. A customer may order at once.
+  final bool rider;
   @override
   State<EmailAccountScreen> createState() => _EmailAccountScreenState();
 }
@@ -32,6 +36,9 @@ class _EmailAccountScreenState extends State<EmailAccountScreen> {
   String? ticket, error, region, vehicle;
   List<({String id, String name, List<String> vehicles})> regions = const [];
   bool busy = false;
+
+  /// A new Rider: the only one who is asked for an area and a vehicle.
+  bool get joining => widget.rider && !widget.recovery;
   Timer? clock;
 
   /// The vehicles staff have set up in the chosen area.
@@ -80,6 +87,7 @@ class _EmailAccountScreenState extends State<EmailAccountScreen> {
     final value = await widget.api.sendEmailCode(
       email.text.trim(),
       recovery: widget.recovery,
+      rider: widget.rider,
     );
     if (!mounted) return;
     setState(() {
@@ -97,7 +105,7 @@ class _EmailAccountScreenState extends State<EmailAccountScreen> {
     final value = await widget.api.verifyEmailCode(sent!, code.text);
     if (!mounted) return;
     setState(() => ticket = value);
-    if (!widget.recovery) await loadRegions();
+    if (joining) await loadRegions();
   }
 
   Future<void> loadRegions() async {
@@ -113,6 +121,16 @@ class _EmailAccountScreenState extends State<EmailAccountScreen> {
     if (widget.recovery) {
       await widget.api.recoverByEmail(ticket!, password.text);
       if (mounted) Navigator.pop(context, '');
+      return;
+    }
+    if (!widget.rider) {
+      await widget.api.customerSignUp(
+        ticket!,
+        name: name.text.trim(),
+        phone: phoneNumber(phone.text)!,
+        password: password.text,
+      );
+      if (mounted) Navigator.pop(context, phoneNumber(phone.text));
       return;
     }
     await widget.api.riderSignUp(
@@ -146,6 +164,8 @@ class _EmailAccountScreenState extends State<EmailAccountScreen> {
           ? tr(
               'هنبعت كود على الإيميل المسجل في حسابك. لو الإدارة هي اللي عملت حسابك، كلّمها تبعتلك كود تفعيل.',
             )
+          : !widget.rider
+          ? tr('هنبعت كود على إيميلك علشان نتأكد إنه بتاعك.')
           : tr(
               'هنبعت كود على إيميلك. بعد ما تكمّل بياناتك، الإدارة هتكلمك وتفعّل حسابك.',
             ),
@@ -218,7 +238,7 @@ class _EmailAccountScreenState extends State<EmailAccountScreen> {
         autofillHints: const [AutofillHints.name],
         maxLength: 80,
         decoration: InputDecoration(
-          labelText: tr('اسمك بالكامل'),
+          labelText: widget.rider ? tr('اسمك بالكامل') : tr('اسمك'),
           counterText: '',
         ),
         validator: required,
@@ -228,11 +248,15 @@ class _EmailAccountScreenState extends State<EmailAccountScreen> {
       Padding(
         padding: const EdgeInsets.only(top: 6),
         child: Text(
-          tr('هتسجّل دخولك بالرقم ده، والإدارة هتكلمك عليه.'),
+          widget.rider
+              ? tr('هتسجّل دخولك بالرقم ده، والإدارة هتكلمك عليه.')
+              : tr('هتسجّل دخولك بالرقم ده، فراجعه كويس.'),
           style: const TextStyle(fontSize: 13, color: tayarakMuted),
         ),
       ),
       const SizedBox(height: 14),
+    ],
+    if (joining) ...[
       if (regions.isEmpty)
         OutlinedButton(
           onPressed: busy ? null : () => run(loadRegions, check: false),
@@ -270,8 +294,8 @@ class _EmailAccountScreenState extends State<EmailAccountScreen> {
     action(
       widget.recovery ? tr('حفظ كلمة المرور') : tr('إنشاء الحساب'),
       () async {
-        if (!widget.recovery && regions.isEmpty) await loadRegions();
-        if (!widget.recovery && region == null) {
+        if (joining && regions.isEmpty) await loadRegions();
+        if (joining && region == null) {
           throw ApiException(400, tr('اختار المنطقة.'));
         }
         await finish();
@@ -283,7 +307,11 @@ class _EmailAccountScreenState extends State<EmailAccountScreen> {
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
       title: Text(
-        widget.recovery ? tr('نسيت كلمة المرور') : tr('حساب مندوب جديد'),
+        widget.recovery
+            ? tr('نسيت كلمة المرور')
+            : widget.rider
+            ? tr('حساب مندوب جديد')
+            : tr('حساب جديد'),
       ),
     ),
     body: PageBody(
