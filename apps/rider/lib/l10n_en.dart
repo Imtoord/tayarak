@@ -96,7 +96,6 @@ const riderEnglish = <String, String>{
   'عنوان العميل بيظهر بعد القبول.':
       "The customer's address shows after you accept.",
   'قبول العرض': "Accept offer",
-  'رفض العرض': "Decline offer",
   'مفيش تطبيق خرايط على الموبايل.': "There's no maps app on this phone.",
   'لما تقبل عرض، محطاتك هتظهر هنا بالترتيب.':
       "When you accept an offer, your stops will show here in order.",
