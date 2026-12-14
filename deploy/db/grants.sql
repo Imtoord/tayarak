@@ -30,7 +30,7 @@ DECLARE
   app text := coalesce(nullif(current_setting('tayarak.app_role', true), ''), 'tayarak_app');
   s text := current_schema();
   deletable text[] := ARRAY['AnythingChatHold', 'AttemptCounter', 'AuthSession', 'BranchHours', 'BranchMembership', 'CartItem', 'ChatHold', 'ClientErrorReport', 'CustomerAddress', 'DeliveryQuote', 'DeviceToken', 'Favorite', 'FunnelDaySalt', 'FunnelSeen', 'IdentityChallenge', 'MfaRecoveryCode', 'ProductOption', 'ProductOptionGroup', 'RegionMembership', 'RideQuote', 'UserMfa'];
-  append_only text[] := ARRAY['AnythingOrderEvent', 'AnythingReceiptImage', 'AnythingRefusal', 'AuditLog', 'CashLedgerAcknowledgement', 'CashLedgerEntry', 'DispatchEvent', 'LiveReturnEvent', 'MutationReceipt', 'ParcelPhoto', 'RegionBoundaryVersion', 'SubstitutionEvent', 'PromotionEvent', 'ReviewModerationEvent', 'ReviewReport', 'ReferralAlert', 'ReferralEvent', 'RideEvent'];
+  append_only text[] := ARRAY['AnythingOrderEvent', 'AnythingReceiptImage', 'AnythingRefusal', 'AuditLog', 'CashLedgerAcknowledgement', 'CashLedgerEntry', 'DispatchEvent', 'LiveReturnEvent', 'MutationReceipt', 'OrderPhoto', 'ParcelPhoto', 'RegionBoundaryVersion', 'SubstitutionEvent', 'PromotionEvent', 'ReviewModerationEvent', 'ReviewReport', 'ReferralAlert', 'ReferralEvent', 'RideEvent'];
   -- Early placeholders that no code writes; replaced by the cash ledger (docs/production/LEDGER.md). Read-only until removed.
   retired text[] := ARRAY['DeliveryStop', 'DeliveryTrip', 'MerchantPayment', 'RefundRecord', 'ReturnCase', 'RiderLedgerEntry', 'RiderSettlement'];
   -- Written only by the backup service (below); the API reads them for the staff backup page.
@@ -88,6 +88,11 @@ BEGIN
     EXECUTE format('GRANT SELECT (id, "orderId", "bytesDeletedAt") ON %I."ParcelPhoto" TO tayarak_retention', s);
     EXECUTE format('GRANT UPDATE (bytes, "bytesDeletedAt") ON %I."ParcelPhoto" TO tayarak_retention', s);
   END IF;
+  IF to_regclass(format('%I."OrderPhoto"', s)) IS NOT NULL THEN
+    EXECUTE format('GRANT SELECT (id, "orderId", "bytesDeletedAt") ON %I."OrderPhoto" TO tayarak_retention', s);
+    EXECUTE format('GRANT UPDATE (bytes, "bytesDeletedAt") ON %I."OrderPhoto" TO tayarak_retention', s);
+  END IF;
+  IF to_regclass(format('%I."LiveReturnCase"', s)) IS NOT NULL THEN EXECUTE format('GRANT SELECT ("orderId", state) ON %I."LiveReturnCase" TO tayarak_retention', s); END IF;
   IF to_regclass(format('%I."ServiceHeartbeat"', s)) IS NOT NULL THEN EXECUTE format('GRANT SELECT, INSERT, UPDATE ON %I."ServiceHeartbeat" TO tayarak_retention', s); END IF;
 END $$;
 

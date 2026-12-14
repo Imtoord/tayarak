@@ -14,9 +14,11 @@
 //                                   long ago (owner decision D19: 90). Never while the request is disputed or a support
 //                                   request on it is open, and for a delivered one only once the customer confirmed the
 //                                   receipt or their answer window (receiptAnswerDays, 7 days after delivery) is over
+//   RETENTION_ORDER_PHOTOS_DAYS     clear the delivery and return photos of shop orders finished this long ago, never
+//                                   while a return or a support request on the order is open
 //   RETENTION_PARCEL_PHOTOS_DAYS    clear the photos of parcels delivered or cancelled (returned) this long ago, never
 //                                   inside the sender's report window or while a support request on the parcel is open
-// The two photo categories clear only the picture: the row (who, when, size, SHA-256) stays as evidence that it existed,
+// The photo categories clear only the picture: the row (who, when, size, SHA-256) stays as evidence that it existed,
 // and the receipt amount, cash ledger, history and audit log are untouched. The apps then say the photo was deleted.
 // Only one run works at a time: a second one, started while the first holds the lock, exits without deleting anything.
 // Kept on purpose, whatever the settings: orders, the cash ledger and the audit log (accounting and legal records).
@@ -81,6 +83,13 @@ const rules = [
         AND (a.status = 'CANCELLED' OR a."receiptAnswer" = 'CONFIRMED' OR a."deliveredAt" < now() - make_interval(days => ${receiptAnswerDays}::int))
         AND NOT EXISTS (SELECT 1 FROM "SupportTicket" t JOIN "SupportMessage" m ON m."ticketId" = t.id
           WHERE t.status <> 'RESOLVED' AND m.body LIKE 'Order anything ' || a.id || '%')
+      LIMIT 500)`)],
+  ['RETENTION_ORDER_PHOTOS_DAYS', 3650, 'days', db => n => inBatches(() => db.$executeRaw`
+    UPDATE "OrderPhoto" SET bytes = NULL, "bytesDeletedAt" = now() WHERE id IN (
+      SELECT f.id FROM "OrderPhoto" f JOIN "Order" o ON o.id = f."orderId"
+      WHERE f."bytesDeletedAt" IS NULL AND o.status IN ('DELIVERED', 'CANCELLED', 'DISPUTED') AND o."updatedAt" < now() - make_interval(days => ${n}::int)
+        AND NOT EXISTS (SELECT 1 FROM "LiveReturnCase" c WHERE c."orderId" = o.id AND c.state IN ('REQUESTED', 'APPROVED'))
+        AND NOT EXISTS (SELECT 1 FROM "SupportTicket" t WHERE t."orderId" = o.id AND t.status <> 'RESOLVED')
       LIMIT 500)`)],
   ['RETENTION_PARCEL_PHOTOS_DAYS', 3650, 'days', db => n => inBatches(() => db.$executeRaw`
     UPDATE "ParcelPhoto" SET bytes = NULL, "bytesDeletedAt" = now() WHERE id IN (

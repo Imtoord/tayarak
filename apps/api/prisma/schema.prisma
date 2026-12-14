@@ -316,6 +316,7 @@ model User {
   anythingOrderEvents AnythingOrderEvent[]
   anythingReceiptImages AnythingReceiptImage[]
   parcelPhotos ParcelPhoto[]
+  orderPhotos OrderPhoto[]
   anythingNotices AnythingOrderNotice[]
   @@index([role, id])
   /// Real ordering paused (owner decision D19: a refused order-anything purchase). The customer can still sign in, see
@@ -840,6 +841,7 @@ model Order {
   @@index([regionId, status, createdAt])
   @@index([customerId, createdAt])
   @@index([kind, regionId, createdAt])
+  photos OrderPhoto[]
   riderFaultCases RiderFaultCase[]
 }
 
@@ -1382,8 +1384,9 @@ model ChatMessage {
   senderRole UserRole
   clientKey String
   body String
-  /// TEXT only for now. Pictures and voice notes are on hold; the column lets them arrive without a rewrite.
+  /// TEXT, or PHOTO with its picture in ChatPhoto (the body is then the word «صورة»). Voice notes are on hold.
   kind String @default("TEXT")
+  photo ChatPhoto?
   createdAt DateTime @default(now()) @db.Timestamptz(3)
   @@unique([senderId, clientKey])
   @@index([orderId, channel, sequence])
@@ -1435,6 +1438,43 @@ model ChatReport {
   @@index([orderId, channel, status])
 }
 
+/// The picture of one message: private, and deleted with it.
+model ChatPhoto {
+  messageId String @id
+  message ChatMessage @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  bytes Bytes
+  width Int
+  height Int
+  sha256 String
+}
+model AnythingChatPhoto {
+  messageId String @id
+  message AnythingChatMessage @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  bytes Bytes
+  width Int
+  height Int
+  sha256 String
+}
+/// Evidence on a real shop order (cod/order-photos.ts): DELIVERY by the Rider, RETURN by the customer on one return.
+model OrderPhoto {
+  id String @id @default(cuid())
+  orderId String
+  order Order @relation(fields: [orderId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  returnCaseId String?
+  returnCase LiveReturnCase? @relation(fields: [returnCaseId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  stage String
+  /// Null once the retention job cleared the picture (RETENTION_ORDER_PHOTOS_DAYS); the row stays as evidence.
+  bytes Bytes?
+  bytesDeletedAt DateTime? @db.Timestamptz(3)
+  width Int
+  height Int
+  sha256 String
+  uploadedById String
+  uploadedBy User @relation(fields: [uploadedById], references: [id], onDelete: Restrict)
+  uploadedAt DateTime @default(now()) @db.Timestamptz(3)
+  @@index([orderId, uploadedAt])
+  @@index([returnCaseId])
+}
 model ChatNotice {
   id String @id @default(cuid())
   orderId String
@@ -2740,6 +2780,7 @@ model LiveReturnCase {
   @@index([regionId, state, createdAt])
   cashLedgerEntries CashLedgerEntry[]
   riderFaultCases RiderFaultCase[]
+  photos OrderPhoto[]
 }
 
 /// Append-only history of a LiveReturnCase.
@@ -2941,8 +2982,9 @@ model AnythingChatMessage {
   senderRole UserRole
   clientKey String
   body String
-  /// TEXT only, like ChatMessage.kind.
+  /// TEXT or PHOTO, like ChatMessage.kind.
   kind String @default("TEXT")
+  photo AnythingChatPhoto?
   createdAt DateTime @default(now()) @db.Timestamptz(3)
   @@unique([senderId, clientKey])
   @@index([anythingOrderId, sequence])

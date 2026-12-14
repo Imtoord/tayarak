@@ -19,7 +19,7 @@ const api = fileURLToPath(new URL('..', import.meta.url));
 const psql = process.env.PSQL ?? 'psql';
 
 const DELETABLE = ['AnythingChatHold', 'AttemptCounter', 'AuthSession', 'BranchHours', 'BranchMembership', 'CartItem', 'ChatHold', 'ClientErrorReport', 'CustomerAddress', 'DeliveryQuote', 'DeviceToken', 'Favorite', 'FunnelDaySalt', 'FunnelSeen', 'IdentityChallenge', 'MfaRecoveryCode', 'ProductOption', 'ProductOptionGroup', 'RegionMembership', 'RideQuote', 'UserMfa'];
-const APPEND_ONLY = ['AnythingOrderEvent', 'AnythingReceiptImage', 'AnythingRefusal', 'AuditLog', 'CashLedgerAcknowledgement', 'CashLedgerEntry', 'DispatchEvent', 'LiveReturnEvent', 'MutationReceipt', 'ParcelPhoto', 'RegionBoundaryVersion', 'SubstitutionEvent', 'PromotionEvent', 'ReferralAlert', 'ReferralEvent', 'ReviewModerationEvent', 'ReviewReport', 'RideEvent'];
+const APPEND_ONLY = ['AnythingOrderEvent', 'AnythingReceiptImage', 'AnythingRefusal', 'AuditLog', 'CashLedgerAcknowledgement', 'CashLedgerEntry', 'DispatchEvent', 'LiveReturnEvent', 'MutationReceipt', 'OrderPhoto', 'ParcelPhoto', 'RegionBoundaryVersion', 'SubstitutionEvent', 'PromotionEvent', 'ReferralAlert', 'ReferralEvent', 'ReviewModerationEvent', 'ReviewReport', 'RideEvent'];
 const RETIRED = ['DeliveryStop', 'DeliveryTrip', 'MerchantPayment', 'RefundRecord', 'ReturnCase', 'RiderLedgerEntry', 'RiderSettlement'];
 // Written only by the backup service's login (INSERT only); the app reads them.
 const READ_ONLY = ['BackupRun'];
@@ -114,13 +114,13 @@ test('the app login can do only what grants.sql allows, on every table', { skip:
 
     // The retention login runs every purge (scripts/retention.mjs) with only its grants, and may not change a private
     // photo other than by clearing its picture, nor remove one.
-    const periods = { RETENTION_RIDER_LOCATION_HOURS: '24', RETENTION_CHAT_DAYS: '90', RETENTION_SUPPORT_DAYS: '365', RETENTION_RECEIPTS_DAYS: '30', RETENTION_CHALLENGES_DAYS: '30', RETENTION_JOIN_REQUESTS_DAYS: '365', RETENTION_ANYTHING_RECEIPTS_DAYS: '90', RETENTION_PARCEL_PHOTOS_DAYS: '90' };
+    const periods = { RETENTION_RIDER_LOCATION_HOURS: '24', RETENTION_CHAT_DAYS: '90', RETENTION_SUPPORT_DAYS: '365', RETENTION_RECEIPTS_DAYS: '30', RETENTION_CHALLENGES_DAYS: '30', RETENTION_JOIN_REQUESTS_DAYS: '365', RETENTION_ANYTHING_RECEIPTS_DAYS: '90', RETENTION_PARCEL_PHOTOS_DAYS: '90', RETENTION_ORDER_PHOTOS_DAYS: '90' };
     const purge = spawnSync(process.execPath, [`${api}/scripts/retention.mjs`], { cwd: api, env: { ...process.env, ...periods, DATABASE_URL: asRole(target.href, 'tayarak_retention') }, encoding: 'utf8', windowsHide: true });
     assert.equal(purge.status, 0, `${purge.stdout}${purge.stderr}`);
     assert.equal((purge.stdout.match(/: 0 rows/g) ?? []).length, Object.keys(periods).length, purge.stdout);
     const retention = new PrismaClient({ datasources: { db: { url: asRole(target.href, 'tayarak_retention') } } });
     try {
-      for (const t of ['AnythingReceiptImage', 'ParcelPhoto']) {
+      for (const t of ['AnythingReceiptImage', 'ParcelPhoto', 'OrderPhoto']) {
         await denied(retention.$executeRawUnsafe(`UPDATE "${t}" SET sha256 = sha256 WHERE false`), `retention UPDATE ${t}.sha256`);
         await denied(retention.$executeRawUnsafe(`DELETE FROM "${t}" WHERE false`), `retention DELETE ${t}`);
       }
