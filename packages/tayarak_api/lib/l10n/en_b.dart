@@ -225,6 +225,8 @@ const enB = <String, String>{
   'المحلات قبلت': 'Shops accepted',
   'المندوب بيستلم': 'Rider is picking up',
   'في الطريق ليك': 'On the way to you',
+  'في الطريق للعميل': 'On the way to the customer',
+  'بتستلم الطلب': 'Picking up the order',
   'اتسلم': 'Delivered',
   'بيتلغى': 'Cancelling',
   'اتلغى': 'Cancelled',

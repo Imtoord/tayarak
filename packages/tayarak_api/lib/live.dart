@@ -92,6 +92,13 @@ String liveStatusLabel(String status, int shops) => shops == 1
       }
     : liveStatusLabels[status] ?? status;
 
+/// The same order as its Rider reads it: the goods are on the way to the customer, not to them.
+String riderLiveStatusLabel(String status, int shops) => switch (status) {
+  'PICKING_UP' => tr('بتستلم الطلب'),
+  'OUT_FOR_DELIVERY' => tr('في الطريق للعميل'),
+  _ => liveStatusLabel(status, shops),
+};
+
 Map<String, String> get liveShopStatusLabels => {
   'PENDING': tr('مستني المحل'),
   'ACCEPTED': tr('المحل قبل'),
