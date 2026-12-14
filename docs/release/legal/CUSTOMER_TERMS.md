@@ -79,7 +79,7 @@
 
 ### 2. Account
 2.1 You must be at least [18]. **⚖** (the Civil Code age of majority is 21).
-2.2 One account per mobile number. During the pilot Tayarak staff create customer accounts, because SMS sign-up is not available yet (decision D5).
+2.2 One account per mobile number. You make your account in the app with a code sent to your email; during the pilot Tayarak staff may also make one for you (decision D5).
 2.3 Passwords are 8 to 128 characters; common easy passwords and your own phone number are refused. You keep your password secret.
 2.4 Tayarak may pause or close an account for breaking these terms, abusing the service, or refusing goods a Rider bought for an "order anything" request (clause 6), and tells you why.
 2.5 You may delete your account at any time in the app or at /delete-account, unless an order is open (see the privacy policy).

@@ -11,16 +11,18 @@ import { longEnough, newPassword, notPhone } from './password-policy';
 import { codeHash, sameHash, smsCode, ticket } from './secrets';
 
 /**
- * Accounts by email code (docs/production/RIDER_SIGN_UP.md): a Rider makes their own account, and a Rider or customer
- * with an email sets a new password.
+ * Accounts by email code (docs/production/RIDER_SIGN_UP.md, CUSTOMER_SIGN_UP.md): a Rider or a customer makes their own
+ * account, and either of them with an email sets a new password.
  *
  * - The code proves the mailbox, not the phone. So the new Rider gets no offers until staff of the region, who call the
- *   phone, accept the request on the join page (management/join-requests.ts).
+ *   phone, accept the request on the join page (management/join-requests.ts). A customer may order at once (owner
+ *   decision, 14 December 2026): no first-order limit, and the phone stays unproved until SMS codes exist.
  * - Asking for a code answers the same whether or not the address has an account; only the mailbox learns which.
  */
 type Db = Prisma.TransactionClient;
-type Purpose = 'RIDER_SIGN_UP' | 'RECOVER';
+type Purpose = 'RIDER_SIGN_UP' | 'CUSTOMER_SIGN_UP' | 'RECOVER';
 const minute = 60_000, maxAttempts = 5;
+const taken = (error: unknown) => error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002' ? new ConflictException('This phone or email already has an account') : error;
 const invalidTicket = () => new BadRequestException('This step expired; start again');
 const recoverable = { isActive: true, role: { in: ['RIDER', 'CUSTOMER'] } } satisfies Prisma.UserWhereInput;
 
@@ -51,10 +53,10 @@ export class EmailAccounts {
   }
   private async deliver(purpose: Purpose, to: string, code: string, known: { isActive: boolean; role: string } | null) {
     const warning = 'ماتقولش الكود لحد، وطيارك عمره ما هيطلبه منك. لو مش انت اللي طلبته، سيب الرسالة.';
-    if (purpose === 'RIDER_SIGN_UP' && known) return sendEmail({ to, subject: 'الإيميل ده عليه حساب في طيارك', text: `حد طلب يعمل حساب مندوب بالإيميل ده، وهو عليه حساب بالفعل.\nلو انت، سجّل دخولك برقم موبايلك أو اختار «نسيت كلمة المرور».` });
+    if (purpose !== 'RECOVER' && known) return sendEmail({ to, subject: 'الإيميل ده عليه حساب في طيارك', text: `حد طلب يعمل حساب جديد بالإيميل ده، وهو عليه حساب بالفعل.\nلو انت، سجّل دخولك برقم موبايلك أو اختار «نسيت كلمة المرور».` });
     // Nobody is told of an account that is not there; the person at a wrong address simply gets nothing.
     if (purpose === 'RECOVER' && !(known?.isActive && ['RIDER', 'CUSTOMER'].includes(known.role))) return;
-    return sendEmail({ to, subject: `كود طيارك: ${code}`, text: `${purpose === 'RECOVER' ? 'كود تغيير كلمة المرور' : 'كود إنشاء حساب المندوب'}: ${code}\nالكود صالح 10 دقايق.\n\n${warning}` });
+    return sendEmail({ to, subject: `كود طيارك: ${code}`, text: `${purpose === 'RECOVER' ? 'كود تغيير كلمة المرور' : purpose === 'RIDER_SIGN_UP' ? 'كود إنشاء حساب المندوب' : 'كود إنشاء حسابك في طيارك'}: ${code}\nالكود صالح 10 دقايق.\n\n${warning}` });
   }
 
   async verify(body: unknown, ip: string) {
@@ -103,10 +105,21 @@ export class EmailAccounts {
         await tx.auditLog.create({ data: { ...requestOrigin(), actorId: user.id, action: 'RIDER_SIGNED_UP', entityKind: 'User', entityId: user.id } });
         return this.identity.openSession(tx, user, false, 'AUTH_LOGIN');
       });
-    } catch (error) {
-      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') throw new ConflictException('This phone or email already has an account');
-      throw error;
-    }
+    } catch (error) { throw taken(error); }
+  }
+
+  /** A customer's account works at once. Every other role is still made or accepted by staff. */
+  async customerSignUp(body: unknown, ip: string) {
+    await this.attempts.hit(this.db, ip);
+    const input = object(body, ['ticket', 'displayName', 'phone', 'password']), displayName = text(input.displayName, 'displayName', 80), phone = joinPhone(input.phone);
+    const secret = longEnough(newPassword(input.password, phone), 'CUSTOMER'), passwordHash = await hashPassword(secret);
+    try {
+      return await this.identity.transaction(async tx => {
+        const email = await this.useTicket(tx, input.ticket, 'CUSTOMER_SIGN_UP');
+        const user = await tx.user.create({ data: { phone, email, displayName, role: 'CUSTOMER', passwordHash, passwordSetAt: new Date() }, select: { id: true, role: true } });
+        return this.identity.openSession(tx, user, false, 'CUSTOMER_SIGNED_UP');
+      });
+    } catch (error) { throw taken(error); }
   }
 
   async recover(body: unknown, ip: string) {
@@ -132,6 +145,8 @@ class EmailAccountController {
   constructor(private readonly accounts: EmailAccounts) {}
   @Public() @Post('rider/sign-up/code') @HttpCode(200) @Header('Cache-Control', 'no-store') signUpCode(@Body() b: unknown, @Req() r: AuthRequest) { return this.accounts.sendCode('RIDER_SIGN_UP', b, address(r)); }
   @Public() @Get('rider/sign-up/options') @Header('Cache-Control', 'no-store') options() { return this.accounts.riderOptions(); }
+  @Public() @Post('customer/sign-up/code') @HttpCode(200) @Header('Cache-Control', 'no-store') customerCode(@Body() b: unknown, @Req() r: AuthRequest) { return this.accounts.sendCode('CUSTOMER_SIGN_UP', b, address(r)); }
+  @Public() @Post('customer/sign-up') @Header('Cache-Control', 'no-store') customerSignUp(@Body() b: unknown, @Req() r: AuthRequest) { return this.accounts.customerSignUp(b, address(r)); }
   @Public() @Post('email/recovery/code') @HttpCode(200) @Header('Cache-Control', 'no-store') recoveryCode(@Body() b: unknown, @Req() r: AuthRequest) { return this.accounts.sendCode('RECOVER', b, address(r)); }
   @Public() @Post('email/verify') @HttpCode(200) @Header('Cache-Control', 'no-store') verify(@Body() b: unknown, @Req() r: AuthRequest) { return this.accounts.verify(b, address(r)); }
   @Public() @Post('rider/sign-up') @Header('Cache-Control', 'no-store') signUp(@Body() b: unknown, @Req() r: AuthRequest) { return this.accounts.riderSignUp(b, address(r)); }

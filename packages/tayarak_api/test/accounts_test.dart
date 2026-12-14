@@ -44,6 +44,37 @@ Future<void> open(WidgetTester tester, TayarakApi api, String role) async {
   );
 }
 
+/// The phone-code screens, kept for the day an SMS provider is connected: no button opens them now.
+Future<void> openPhoneCode(
+  WidgetTester tester,
+  TayarakApi api,
+  AccountTask task,
+  ValueChanged<String?> done,
+) async {
+  tester.view.physicalSize = const Size(1080, 2400);
+  tester.view.devicePixelRatio = 3;
+  addTearDown(tester.view.reset);
+  await tester.pumpWidget(
+    MaterialApp(
+      home: Builder(
+        builder: (context) => TextButton(
+          onPressed: () async => done(
+            await Navigator.push<String>(
+              context,
+              MaterialPageRoute(
+                builder: (_) => AccountTaskScreen(api: api, task: task),
+              ),
+            ),
+          ),
+          child: const Text('open'),
+        ),
+      ),
+    ),
+  );
+  await tester.tap(find.text('open'));
+  await tester.pumpAndSettle();
+}
+
 Finder field(String label) => find.widgetWithText(TextFormField, label);
 
 void main() {
@@ -85,11 +116,7 @@ void main() {
       }),
     );
     addTearDown(api.close);
-    await open(tester, api, 'CUSTOMER');
-    // Customers can activate an account support made for them (roadmap F5b).
-    expect(find.text('معايا كود تفعيل'), findsOneWidget);
-    await tester.tap(find.text('حساب جديد'));
-    await tester.pumpAndSettle();
+    await openPhoneCode(tester, api, AccountTask.signUp, (_) {});
     await tester.tap(find.text('إرسال الكود'));
     await tester.pumpAndSettle();
     expect(find.text('اكتب رقم زي 01012345678'), findsOneWidget);
@@ -138,10 +165,8 @@ void main() {
       ),
     );
     addTearDown(api.close);
-    // Riders recover by email (email_account_test.dart).
-    await open(tester, api, 'CUSTOMER');
-    await tester.tap(find.text('نسيت كلمة المرور'));
-    await tester.pumpAndSettle();
+    String? back;
+    await openPhoneCode(tester, api, AccountTask.recover, (v) => back = v);
     await tester.enterText(field('رقم الموبايل'), '01012345678');
     await tester.tap(find.text('إرسال الكود'));
     await tester.pump();
@@ -157,7 +182,7 @@ void main() {
     await tester.enterText(field('كلمة المرور الجديدة'), phrase);
     await tester.tap(find.text('حفظ كلمة المرور'));
     await tester.pumpAndSettle();
-    expect(find.text('+201012345678'), findsOneWidget);
+    expect(back, '+201012345678');
     expect(api.authenticated, isFalse);
   });
 
