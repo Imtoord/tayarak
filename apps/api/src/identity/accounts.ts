@@ -245,13 +245,15 @@ export class AccountService {
       await tx.authSession.deleteMany({ where: { userId: user.id } });
       await tx.deviceToken.deleteMany({ where: { userId: user.id } });
       await tx.identityChallenge.deleteMany({ where: { OR: [{ userId: user.id }, { phone: user.phone }] } });
+      if (user.email) await tx.emailChallenge.deleteMany({ where: { email: user.email } });
+      await tx.joinRequest.updateMany({ where: { userId: user.id }, data: { userId: null, name: 'حساب محذوف', phone: '+10000000000', email: null, note: null, status: 'DECLINED' } });
       await tx.customerAddress.deleteMany({ where: { customerId: user.id } });
       await tx.favorite.deleteMany({ where: { customerId: user.id } });
       await tx.cartItem.deleteMany({ where: { cart: { customerId: user.id } } });
       await tx.userMfa.deleteMany({ where: { userId: user.id } });
       // Ratings stay, so a shop's average does not change; the words of the person do not.
       await tx.review.updateMany({ where: { authorId: user.id }, data: { comment: null } });
-      await tx.user.update({ where: { id: user.id }, data: { phone: `deleted:${user.id}`, displayName: 'حساب محذوف', passwordHash: scrambled, isActive: false, deletedAt: new Date(), version: { increment: 1 } } });
+      await tx.user.update({ where: { id: user.id }, data: { phone: `deleted:${user.id}`, email: null, displayName: 'حساب محذوف', passwordHash: scrambled, isActive: false, deletedAt: new Date(), version: { increment: 1 } } });
       await this.audit(tx, user.id, 'ACCOUNT_DELETED');
     });
   }

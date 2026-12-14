@@ -82,6 +82,99 @@ extension AccountCalls on TayarakApi {
     },
   );
 
+  /// Asks for a code by email, to make a Rider account or to set a new password.
+  Future<PhoneCode> sendEmailCode(String email, {required bool recovery}) =>
+      _explain(
+        _request(
+          'POST',
+          recovery ? 'auth/email/recovery/code' : 'auth/rider/sign-up/code',
+          public: true,
+          body: {'email': email},
+        ).then((value) => PhoneCode.fromJson(jsonObject(value))),
+        {
+          400: tr('الإيميل مش مظبوط. راجعه.'),
+          429: tr('اتبعت كود قريب. استنى دقيقة وجرّب تاني.'),
+          503: tr('التسجيل بالإيميل مش متاح دلوقتي. كلّم الإدارة.'),
+        },
+      );
+
+  Future<String> verifyEmailCode(PhoneCode sent, String code) => _explain(
+    _request(
+      'POST',
+      'auth/email/verify',
+      public: true,
+      body: {'challengeId': sent.id, 'code': code},
+    ).then((value) => text(jsonObject(value)['ticket'])),
+    {400: tr('الكود غلط أو خلص وقته.')},
+  );
+
+  /// Where a new Rider may work, and with which vehicles, before there is a session.
+  Future<List<({String id, String name, List<String> vehicles})>>
+  riderRegions() async {
+    final options = jsonObject(
+      await _request('GET', 'auth/rider/sign-up/options', public: true),
+    );
+    return [
+      for (final row in objects(options['regions']))
+        (
+          id: text(row['id']),
+          name: text(row['name']),
+          vehicles: [
+            if (row['vehicles'] case final List<Object?> all)
+              for (final v in all)
+                if (liveVehicles.containsKey(v)) v! as String,
+          ],
+        ),
+    ];
+  }
+
+  /// Makes the Rider's account and signs in. Offers start once staff accept it.
+  Future<Identity> riderSignUp(
+    String ticket, {
+    required String name,
+    required String phone,
+    required String regionId,
+    required String vehicle,
+    required String password,
+  }) async {
+    _clear();
+    final login = await _explain(
+      _request(
+        'POST',
+        'auth/rider/sign-up',
+        public: true,
+        body: {
+          'ticket': ticket,
+          'displayName': name,
+          'phone': phone,
+          'regionId': regionId,
+          'vehicleType': vehicle,
+          'password': password,
+        },
+      ),
+      {
+        400: tr(
+          'راجع البيانات. لو كلمة المرور سهلة غيّرها، ولو عدّى وقت طويل ابدأ من الأول.',
+        ),
+        409: tr('الرقم أو الإيميل ده عليه حساب. سجّل دخولك.'),
+      },
+    );
+    return _open(jsonObject(login), 'RIDER');
+  }
+
+  Future<void> recoverByEmail(String ticket, String password) => _explain(
+    _request(
+      'POST',
+      'auth/email/recovery',
+      public: true,
+      body: {'ticket': ticket, 'password': password},
+    ),
+    {
+      400: tr('راجع كلمة المرور الجديدة. لو عدّى وقت طويل ابدأ من الأول.'),
+      409: tr('مفيش حساب بالإيميل ده يترجع من هنا. كلّم الإدارة.'),
+    },
+  );
+
   /// Returns a ticket that proves the phone for one next step.
   Future<String> verifyPhoneCode(PhoneCode sent, String code) => _explain(
     _request(

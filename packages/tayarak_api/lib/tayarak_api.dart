@@ -615,11 +615,15 @@ class RiderSelf {
     : activeOrders = integer(value['activeMasterOrderCount']),
       offers = objects(value['offers']).map(RiderOffer.fromJson).toList(),
       status = text(jsonObject(value['rider'])['status']),
+      awaitingApproval = value['awaitingApproval'] == true,
       online = jsonObject(value['rider'])['online'] == true;
   final int activeOrders;
   final List<RiderOffer> offers;
   final String status;
   final bool online;
+
+  /// Made their own account and staff have not answered yet.
+  final bool awaitingApproval;
 }
 
 /// Tokens live only in this instance. No disk, analytics, cookies or URL tokens.

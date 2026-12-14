@@ -302,6 +302,9 @@ model User {
   substitutionsDecided SubstitutionProposal[] @relation("SubstitutionDecider")
   substitutionEvents SubstitutionEvent[]
   rider Rider?
+  /// Proved with a code (identity/email-accounts.ts), in small letters. Only Riders who made their own account have one.
+  email String? @unique
+  joinRequest JoinRequest?
   cart Cart?
   cancellationRequests CancellationRequest[]
   deliveryQuotes DeliveryQuote[]
@@ -2821,8 +2824,26 @@ model ServiceHeartbeat {
 
 /// A shop or a Rider asking to join, from the public /join page (Phase 6). Staff call back and record the outcome.
 /// No identity documents are taken here (D8).
+/// One code to an email address, and the ticket it earns (identity/email-accounts.ts).
+model EmailChallenge {
+  id String @id
+  purpose String
+  email String
+  codeHash String
+  ticketHash String? @unique
+  attempts Int @default(0)
+  expiresAt DateTime @db.Timestamptz(3)
+  verifiedAt DateTime? @db.Timestamptz(3)
+  consumedAt DateTime? @db.Timestamptz(3)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  @@index([email, createdAt])
+}
 model JoinRequest {
   id String @id @default(cuid())
+  /// The Rider's own account, waiting for this decision; null for a request from the public page.
+  userId String? @unique
+  user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+  email String?
   kind String
   regionId String
   region Region @relation(fields: [regionId], references: [id], onDelete: Restrict, onUpdate: Restrict)

@@ -249,6 +249,36 @@ const enA = <String, String>{
   'أي تحديث على طلباتك هيظهر هنا.':
       'Any update on your orders will show up here.',
   'إشعارات أقدم': 'Older notifications',
+  'حساب مندوب جديد': 'New Rider account',
+  'الإيميل': 'Email',
+  'اكتب إيميل زي name@gmail.com': 'Enter an email like name@gmail.com',
+  'الإيميل مش مظبوط. راجعه.': 'This email is not right. Check it.',
+  'التسجيل بالإيميل مش متاح دلوقتي. كلّم الإدارة.':
+      'Email sign-up is not available right now. Contact the admin team.',
+  'راجع البيانات. لو كلمة المرور سهلة غيّرها، ولو عدّى وقت طويل ابدأ من الأول.': 'Check your details. Change the password if it is an easy one, or start again if it has been a while.',
+  'الرقم أو الإيميل ده عليه حساب. سجّل دخولك.':
+      'This number or email already has an account. Sign in.',
+  'راجع كلمة المرور الجديدة. لو عدّى وقت طويل ابدأ من الأول.':
+      'Check the new password, or start again if it has been a while.',
+  'مفيش حساب بالإيميل ده يترجع من هنا. كلّم الإدارة.': 'No account with this email can be recovered here. Contact the admin team.',
+  'هنبعت كود على الإيميل المسجل في حسابك. لو الإدارة هي اللي عملت حسابك، كلّمها تبعتلك كود تفعيل.': 'We will send a code to the email on your account. If the admin team made your account, ask them for a setup code.',
+  'هنبعت كود على إيميلك. بعد ما تكمّل بياناتك، الإدارة هتكلمك وتفعّل حسابك.': 'We will send a code to your email. After you fill in your details, the admin team will call you and turn your account on.',
+  'بعتنا كود من 6 أرقام على {email}. لو مش لاقيه، بص في الرسايل غير المرغوبة (Spam).':
+      'We sent a 6-digit code to {email}. If you cannot find it, look in Spam.',
+  'تغيير الإيميل': 'Change the email',
+  'إيميلك اتأكد. بعد الحفظ هتخرج من كل الأجهزة.':
+      'Your email is confirmed. Saving signs you out on every device.',
+  'إيميلك اتأكد. كمّل بياناتك.':
+      'Your email is confirmed. Fill in your details.',
+  'اسمك بالكامل': 'Your full name',
+  'هتسجّل دخولك بالرقم ده، والإدارة هتكلمك عليه.':
+      'You will sign in with this number, and the admin team will call it.',
+  'حمّل المناطق': 'Load the areas',
+  'المنطقة': 'Area',
+  'المركبة': 'Vehicle',
+  'بإنشاء الحساب بتوافق على الشروط وسياسة الخصوصية.':
+      'By creating the account you agree to the terms and the privacy policy.',
+  'اختار المنطقة.': 'Choose the area.',
   'ابعت صورة': 'Send a photo',
   'صورة': 'Photo',
   'صورة في المحادثة': 'Photo in the chat',
