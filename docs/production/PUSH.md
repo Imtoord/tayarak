@@ -69,4 +69,4 @@ Turning it on:
 2. Set `WEB_PUSH_PRIVATE_KEY` to it and `WEB_PUSH_SUBJECT` to the portal's https address.
 3. Start the API and the worker again. Changing the key later means that each shop must open the portal once more.
 
-Run on 14 December 2026 against the synthetic lab, on Windows: Edge showed a test alert and a new-order alert with the portal's tab closed. Chrome received and decrypted the message (chrome://gcm-internals), but Windows had Chrome's notifications turned off on that computer, so nothing was shown. Firefox, Safari and phones were not tried.
+Run on 14 December 2026 against the synthetic lab, on Windows: Edge showed a test alert and a new-order alert with the portal's tab closed. Chrome did the same, after its notifications were allowed in the Windows settings (while they were off, the message arrived and nothing was shown). Firefox, Safari and phones were not tried.
