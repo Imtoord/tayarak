@@ -91,6 +91,12 @@ class ChatScreen extends StatefulWidget {
   });
   final TayarakApi api;
   final String orderId, channel, title;
+
+  static final _open = <String>[];
+
+  /// Whether this conversation is the one on the screen now.
+  static bool isOpen(String orderId, String channel) =>
+      _open.isNotEmpty && _open.last == '$orderId/$channel';
   @override
   State<ChatScreen> createState() => _ChatScreenState();
 }
@@ -117,6 +123,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   @override
   void initState() {
     super.initState();
+    ChatScreen._open.add('${widget.orderId}/${widget.channel}');
     WidgetsBinding.instance.addObserver(this);
     draft.addListener(_typed);
     unawaited(load());
@@ -129,6 +136,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   @override
   void dispose() {
     timer?.cancel();
+    ChatScreen._open.remove('${widget.orderId}/${widget.channel}');
     WidgetsBinding.instance.removeObserver(this);
     draft.removeListener(_typed);
     draft.dispose();

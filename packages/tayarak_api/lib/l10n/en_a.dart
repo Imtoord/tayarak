@@ -249,6 +249,8 @@ const enA = <String, String>{
   'أي تحديث على طلباتك هيظهر هنا.':
       'Any update on your orders will show up here.',
   'إشعارات أقدم': 'Older notifications',
+  'الإشعارات مقفولة من إعدادات الموبايل، فمش هيوصلك تنبيه لو حد بعتلك رسالة.': 'Notifications are blocked in the phone settings, so you will not be alerted when someone messages you.',
+  'افتح إعدادات الإشعارات': 'Open notification settings',
   'اتقرا': 'Read',
   'جديد': 'New',
   'قريته': 'Mark as read',

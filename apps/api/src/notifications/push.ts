@@ -18,12 +18,15 @@ export { pushProblems } from './push-config';
  * - PUSH_PROVIDER: unset or `disabled` (default) sends nothing; `fcm` sends through Firebase Cloud Messaging HTTP v1 with
  *   FCM_PROJECT_ID and the service-account key file FCM_CREDENTIALS_FILE (a secret file on the server, never in Git);
  *   `fake` records messages in memory and is allowed only in tests.
- * - A push carries the notice title, the order id and the notice kind. Never a message text, an amount or a position.
+ * - A push carries the notice title, the order id and the notice kind; a chat push also says which side wrote and which
+ *   conversation it opens. Never a message text, a name, an amount or a position.
+ * - Chat pushes go to the app's high-importance Android channel, so they sound and drop down over other apps. A message
+ *   the person already read in the app is not pushed.
  * - Only real-order notices are pushed, each once, within 15 minutes of being written. The leader-locked worker sends
  *   them (dispatch.ts leaderTick), so several API instances never send twice.
  */
 type Db = Prisma.TransactionClient | PrismaService;
-export type PushMessage = { token: string; title: string; data: ({ orderId: string } | { anythingOrderId: string }) & { kind: string; noticeId: string } };
+export type PushMessage = { token: string; title: string; data: ({ orderId: string } | { anythingOrderId: string }) & { kind: string; noticeId: string; channel?: string } };
 export interface PushSender { send(message: PushMessage): Promise<'SENT' | 'UNREGISTERED'>; }
 
 export const fakePushOutbox: PushMessage[] = [];
@@ -47,7 +50,7 @@ class FcmSender implements PushSender {
   }
   async send(message: PushMessage) {
     const res = await fetch(`${this.origin}/v1/projects/${encodeURIComponent(this.project)}/messages:send`, { method: 'POST', headers: { authorization: `Bearer ${await this.token()}`, 'content-type': 'application/json' },
-      body: JSON.stringify({ message: { token: message.token, notification: { title: message.title }, data: message.data, android: { priority: 'high' } } }), signal: AbortSignal.timeout(10_000) });
+      body: JSON.stringify({ message: { token: message.token, notification: { title: message.title }, data: message.data, android: { priority: 'high', notification: { channel_id: pushChannel(message.data.kind), tag: pushTag(message.data), sound: 'default' } } } }), signal: AbortSignal.timeout(10_000) });
     if (res.status === 404 || res.status === 400 && /UNREGISTERED|INVALID_ARGUMENT/.test(await res.text())) return 'UNREGISTERED' as const;
     if (!res.ok) throw new Error(`FCM send failed with ${res.status}`);
     return 'SENT' as const;
@@ -67,6 +70,12 @@ export function pushSender(env: Record<string, string | undefined> = process.env
 }
 
 const titleOf = (kind: string) => kind === 'CHAT_MESSAGE' ? 'عندك رسالة جديدة في طلب' : liveOrderNoticeTitles[kind as OrderNoticeKind] ?? orderNoticeTitles[kind as OrderNoticeKind] ?? liveDispatchNoticeTitles[kind as keyof typeof liveDispatchNoticeTitles] ?? 'في تحديث على طلبك';
+/** Who wrote, by role only. The text and the person's name stay inside the app. */
+const chatTitles: Partial<Record<string, string>> = { CUSTOMER: 'رسالة جديدة من العميل', RIDER: 'رسالة جديدة من المندوب', MERCHANT: 'رسالة جديدة من المحل', SUPPORT: 'رسالة جديدة من دعم طيارك', ADMIN: 'رسالة جديدة من دعم طيارك', SUPER_ADMIN: 'رسالة جديدة من دعم طيارك' };
+/** The Android channels the apps create at start (MainActivity.kt). An older build without them uses Android's default one. */
+export const pushChannel = (kind: string) => kind === 'CHAT_MESSAGE' || kind === 'ANYTHING_CHAT_MESSAGE' ? 'tayarak_chat' : 'tayarak_orders';
+/** New messages of one conversation replace each other on the phone instead of piling up. */
+export const pushTag = (data: PushMessage['data']) => pushChannel(data.kind) === 'tayarak_chat' ? `chat-${'orderId' in data ? data.orderId : data.anythingOrderId}-${data.channel ?? ''}` : data.noticeId;
 const logger = new Logger('Push');
 
 /** Sends the waiting real-order notices once. Returns how many pushes went out. Never throws. */
@@ -75,13 +84,19 @@ export async function sendPendingPushes(db: PrismaService, sender = pushSender()
   let sent = 0;
   try {
     const since = new Date(Date.now() - 15 * 60_000);
-    const rows = await db.chatNotice.findMany({ where: { pushedAt: null, createdAt: { gt: since }, order: { isSandbox: false } }, orderBy: { createdAt: 'asc' }, take: 200, select: { id: true, orderId: true, kind: true, recipientId: true } });
+    const rows = await db.chatNotice.findMany({ where: { pushedAt: null, createdAt: { gt: since }, order: { isSandbox: false } }, orderBy: { createdAt: 'asc' }, take: 200, select: { id: true, orderId: true, kind: true, recipientId: true, channel: true, messageId: true } });
     for (const row of rows) {
+      const chat = row.kind === 'CHAT_MESSAGE' ? await db.chatMessage.findUnique({ where: { id: row.messageId }, select: { sequence: true, senderRole: true } }) : null;
+      // Read on the screen before the push went out: nothing to tell.
+      if (chat && await db.chatRead.count({ where: { orderId: row.orderId, channel: row.channel, actorId: row.recipientId, lastSequence: { gte: chat.sequence } } })) {
+        await db.chatNotice.updateMany({ where: { id: row.id, pushedAt: null }, data: { pushedAt: new Date() } });
+        continue;
+      }
       const devices = await db.deviceToken.findMany({ where: { userId: row.recipientId, user: { isActive: true } }, select: { id: true, token: true } });
       let failed = false;
       for (const d of devices) {
         try {
-          const result = await sender.send({ token: d.token, title: titleOf(row.kind), data: { orderId: row.orderId, kind: row.kind, noticeId: row.id } });
+          const result = await sender.send({ token: d.token, title: (chat && chatTitles[chat.senderRole]) ?? titleOf(row.kind), data: { orderId: row.orderId, kind: row.kind, noticeId: row.id, ...(chat ? { channel: row.channel } : {}) } });
           if (result === 'UNREGISTERED') await db.deviceToken.deleteMany({ where: { id: d.id } }); else sent++;
         } catch (error) { failed = true; logger.warn({ event: 'push.send.failed', message: error instanceof Error ? error.message : 'unknown' }); }
       }

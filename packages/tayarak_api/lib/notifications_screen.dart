@@ -1,8 +1,11 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
 import 'l10n.dart';
 import 'tayarak_api.dart';
 import 'chat_screen.dart';
+import 'push.dart';
 import 'returns_screen.dart';
 import 'ui.dart';
 
@@ -14,7 +17,11 @@ class NotificationsScreen extends StatefulWidget {
     this.onRoute,
     this.onLiveOrder,
     this.onRide,
+    this.first,
   });
+
+  /// The push the person tapped: opened at once, over the list.
+  final PushTarget? first;
   final TayarakApi api;
   final Future<void> Function(BuildContext, String)? onOrder, onRoute;
 
@@ -30,11 +37,40 @@ class NotificationsScreen extends StatefulWidget {
 class _NotificationsScreenState extends State<NotificationsScreen> {
   List<Json> rows = [];
   String? before, error;
-  bool busy = false;
+  bool busy = false, allowed = true;
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) => load());
+    WidgetsBinding.instance.addPostFrameCallback((_) => start());
+  }
+
+  Future<void> start() async {
+    final target = widget.first;
+    if (target != null && target.isChat) {
+      // Straight to the conversation; the list is there on the way back.
+      final id = target.noticeId;
+      if (id != null && target.kind == 'CHAT_MESSAGE') {
+        unawaited(widget.api.readNotification(id).catchError((_) {}));
+      }
+      await Navigator.push(
+        context,
+        MaterialPageRoute<void>(
+          builder: (_) => ChatScreen(
+            api: widget.api,
+            orderId: target.id,
+            channel: target.channel!,
+            title: tr('محادثة الإشعار'),
+          ),
+        ),
+      );
+    }
+    final may = await PushNotices.allowed();
+    if (!mounted) return;
+    setState(() => allowed = may);
+    await load();
+    if (target == null || target.isChat || !mounted) return;
+    final row = rows.where((row) => row['id'] == target.noticeId).firstOrNull;
+    if (row != null && canOpen(row)) await open(row);
   }
 
   Future<void> work(Future<void> Function() action) async {
@@ -147,6 +183,18 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
       children: [
         if (busy) LinearProgressIndicator(semanticsLabel: tr('جاري التحديث')),
         if (error != null) Notice(error!),
+        if (!allowed) ...[
+          Notice(
+            tr(
+              'الإشعارات مقفولة من إعدادات الموبايل، فمش هيوصلك تنبيه لو حد بعتلك رسالة.',
+            ),
+          ),
+          OutlinedButton.icon(
+            onPressed: PushNotices.openSettings,
+            icon: const Icon(Icons.notifications_active_outlined),
+            label: Text(tr('افتح إعدادات الإشعارات')),
+          ),
+        ],
         if (rows.isNotEmpty)
           Text(switch (rows.where((row) => row['read'] != true).length) {
             0 => tr('قريت كل الإشعارات'),
