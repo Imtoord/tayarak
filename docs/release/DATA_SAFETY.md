@@ -44,6 +44,7 @@ Play's terms used below: **collected** = sent off the device to us; **shared** =
 | **Location → Approximate** | Yes | No | No | App functionality; Fraud prevention, security | As above; audit network prefix **⚖** |
 | **Personal info → Name** | Yes | No | No | App functionality; Account management | |
 | **Personal info → Phone number** | Yes | No | No | App functionality; Account management; Fraud prevention, security | |
+| **Personal info → Email address** | Yes | No | Yes (accounts made by staff have none) | App functionality; Account management | Sign-up and password codes for Riders who make their own account (#216) |
 | **Personal info → User IDs** | Yes | No | No | App functionality; Account management | |
 | **Personal info → Other info** | Yes | No | No | App functionality | Vehicle type, account status |
 | **Financial info → Other financial info** | Yes | No | No | App functionality; Account management | Cash ledger: shop payments, refunds, collections, commission owed and paid, statements |
@@ -53,7 +54,7 @@ Play's terms used below: **collected** = sent off the device to us; **shared** =
 | **App activity → Other user-generated content** | Yes | No | Yes | App functionality | Failure reports, notes, review reports |
 | **App info and performance → Crash logs** | Only if built with `CRASH_REPORTS=true` | No | No | App functionality | As for the customer app |
 | **Device or other IDs** | Yes | No | No | App functionality | FCM push token |
-| Contacts, Calendar, Audio, Files, Health, Web browsing, Installed apps, Email, Purchase history, Payment info | No | | | | |
+| Contacts, Calendar, Audio, Files, Health, Web browsing, Installed apps, Purchase history, Payment info | No | | | | |
 
 ## Section 4 — Why "Shared: No" (⚖ counsel confirms)
 
