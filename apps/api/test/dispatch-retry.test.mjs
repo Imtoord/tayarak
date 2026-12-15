@@ -44,10 +44,38 @@ describe('Real-order dispatch: retries, staff restart and manual offers', { conc
   const expire = (jobId, msAgo) => L.db.dispatchOffer.updateMany({ where: { jobId }, data: { expiresAt: new Date(Date.now() - msAgo) } });
   const open = j => j.offers.filter(o => o.state === 'OFFERED' && new Date(o.expiresAt) > new Date());
 
+  it('keeps an order on every free Rider\'s screen until one accepts, adds Riders who come online, and tells the late one', async () => {
+    const [a, b] = await onlyRiders(2), o = await placed();
+    const first = await L.ok(L.admin, `/admin/dispatch/orders/${o.id}/match`, 'POST', { reason: 'Synthetic matching' });
+    assert.equal(first.state, 'GROUP'); assert.deepEqual(open(first).map(f => f.riderId).sort(), [a.profileId, b.profileId].sort());
+    // Past the retry window with nobody accepting: the offers stay, and staff see the order in their bell.
+    await L.db.dispatchJob.update({ where: { id: first.id }, data: { createdAt: new Date(Date.now() - dispatchRetry.windowMs - 1000) } });
+    await dispatch.advance(first.id, true);
+    let now = await job(first.id);
+    assert.equal(now.state, 'GROUP'); assert.equal(open(now).length, 2);
+    const bell = await L.ok(L.admin, '/admin/inbox');
+    assert.ok((bell.items.find(row => row.key === 'needsDispatch')?.count ?? 0) >= 1, 'staff may step in');
+    assert.ok((await L.ok(L.admin, `/admin/regions/${L.region.id}/overview`)).needsDispatch >= 1);
+    // A Rider who comes online later gets it too.
+    const c = await L.rider(); riders.push(c);
+    await dispatch.advance(first.id, true);
+    now = await job(first.id);
+    assert.ok(open(now).some(f => f.riderId === c.profileId), 'added on the next look');
+    const offerOf = r => open(now).find(f => f.riderId === r.profileId).id;
+    await L.ok(b, `/dispatch/offers/${offerOf(b)}/reject`, 'POST', { reason: 'Synthetic: busy' });
+    assert.ok((await L.ok(a, '/rider/self')).offers.some(v => v.job.orderId === o.id), 'a "no" takes it off one screen only');
+    const late = offerOf(c);
+    await L.ok(a, `/dispatch/offers/${offerOf(a)}/accept`, 'POST', {});
+    const refused = await L.api(c, `/dispatch/offers/${late}/accept`, 'POST', {});
+    assert.equal(refused.status, 409); assert.equal(refused.body.message, 'Another Rider already took this order');
+    assert.ok(!(await L.ok(c, '/rider/self')).offers.some(v => v.job.orderId === o.id));
+    assert.equal(await L.db.dispatchAssignment.count({ where: { orderId: o.id, active: true } }), 1);
+  });
+
   it('retries a lone Rider once after a cool-down, then keeps waiting, and asks staff only after the retry window', async () => {
     const [r] = await onlyRiders(1), o = await placed();
     const first = await L.ok(L.admin, `/admin/dispatch/orders/${o.id}/match`, 'POST', { reason: 'Synthetic matching' });
-    assert.equal(first.state, 'SINGLE'); assert.equal(open(first).length, 1); assert.equal(first.offers[0].riderId, r.profileId);
+    assert.equal(first.state, 'GROUP'); assert.equal(open(first).length, 1); assert.equal(first.offers[0].riderId, r.profileId);
     // Expired a moment ago: the Rider cools down, nobody else is free, the worker keeps the job searching.
     await expire(first.id, 1000); await dispatch.advance(first.id, true);
     let now = await job(first.id);
@@ -79,7 +107,7 @@ describe('Real-order dispatch: retries, staff restart and manual offers', { conc
     assert.equal((await L.api(L.support, `/admin/dispatch/orders/${o.id}/match`, 'POST', { reason: 'Synthetic' })).status, 403);
     assert.equal((await L.api(L.admin, `/admin/dispatch/orders/${o.id}/match`, 'POST', {})).status, 400, 'a reason is required');
     const restarted = await L.ok(L.admin, `/admin/dispatch/orders/${o.id}/match`, 'POST', { reason: 'Rider is back, search again' });
-    assert.equal(restarted.state, 'SINGLE'); assert.equal(open(restarted)[0]?.riderId, r.profileId, 'a fresh cycle may ask the same Rider again');
+    assert.equal(restarted.state, 'GROUP'); assert.equal(open(restarted)[0]?.riderId, r.profileId, 'a fresh cycle may ask the same Rider again');
     const event = await L.db.dispatchEvent.findFirstOrThrow({ where: { jobId: first.id, action: 'DISPATCH_RESTARTED' } });
     assert.equal(event.actorId, L.admin.id); assert.equal(event.detail.reason, 'Rider is back, search again');
     // ADMIN with a still-open manual offer: no restart over it.

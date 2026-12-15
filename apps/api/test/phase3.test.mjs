@@ -168,13 +168,19 @@ describe('Phase 3 road quotes and hybrid multi-master dispatch (mock routing, re
     mock.mode='ok';process.env.NODE_ENV='production';try{await assert.rejects(routing.matrix([{lat:30,lng:31},{lat:30.01,lng:31}],'MOTORCYCLE'));}finally{process.env.NODE_ENV='test';}
     const buyer=await user();const c=await cart(buyer);process.env.NODE_ENV='production';try{assert.equal((await api(buyer,'/orders','POST',{cartVersion:c.version})).status,503);}finally{process.env.NODE_ENV='test';}
   });
-  it('ranks by actual road ETA and offers only the best candidate first',async()=>{
+  it('offers every Rider who can take it at once, ranked by road ETA; the first to accept wins (open offers)',async()=>{
     const near=await rider(30.001),far=await rider(30.1);const o=await order();const job=await match(o);
-    assert.equal(job.state,'SINGLE');assert.equal(job.offers.length,1);assert.equal(job.offers[0].riderId,near.id);
-    assert.equal((await api(far.user,`/dispatch/offers/${job.offers[0].id}/accept`,'POST',{})).status,404);
+    assert.equal(job.state,'GROUP');assert.deepEqual(job.offers.map(f=>f.riderId).sort(),[near.id,far.id].sort());
+    const mine=job.offers.find(f=>f.riderId===near.id),theirs=job.offers.find(f=>f.riderId===far.id);
+    assert.ok(mine.scoreSeconds<=theirs.scoreSeconds,'the nearer Rider ranks first');
+    assert.ok(new Date(mine.expiresAt)-Date.now()>30*60_000,'it stays until somebody accepts, not a minute');
+    assert.equal((await api(far.user,`/dispatch/offers/${mine.id}/accept`,'POST',{})).status,404);
     const incoming=(await api(near.user,'/rider/self')).body;assert.equal(incoming.activeMasterOrderCount,0);assert.equal(incoming.route,null);assert.ok(!JSON.stringify(incoming.offers).includes('destination'));
     const key=randomUUID();const accepted=await accept(near,job,key);assert.equal(accepted.status,201);assert.deepEqual(await accept(near,job,key),accepted);
     assert.equal((await api(near.user,'/rider/self')).body.activeMasterOrderCount,1);
+    const late=await api(far.user,`/dispatch/offers/${theirs.id}/accept`,'POST',{});
+    assert.equal(late.status,409);assert.equal(late.body.message,'Another Rider already took this order');
+    assert.ok(!(await api(far.user,'/rider/self')).body.offers.some(f=>f.job.orderId===o.id),'it left the other screens');
   });
   // Names and addresses are for the Rider who carries the goods, not for the region map.
   const withoutPlaces=body=>({...body,route:{...body.route,stops:body.route.stops.map(({title:_title,address:_address,...stop})=>stop)}});
@@ -416,7 +422,8 @@ describe('Phase 3 road quotes and hybrid multi-master dispatch (mock routing, re
   it('persists exact-rider offer lifecycle notices without pre-accept destinations or duplicate delivery',async()=>{
     const prior=process.env.CHAT_SANDBOX_ENABLED;process.env.CHAT_SANDBOX_ENABLED='true';
     try {
-      const a=await rider(30.001),b=await rider(30.2),o=await order(),job=await match(o);
+      // b comes online only after the offer went out, so at first it is a's alone.
+      const a=await rider(30.001),o=await order(),job=await match(o),b=await rider(30.2);
       const notices=(await api(a.user,'/notifications')).body.items;
       const first=notices.find(n=>n.orderId===o.id&&n.kind==='DISPATCH_OFFERED');assert.ok(first);assert.equal(first.resourceType,'RIDER_WORK');
       for(const key of ['destination','destinationText','latitude','longitude','phone','body'])assert.equal(first[key],undefined);

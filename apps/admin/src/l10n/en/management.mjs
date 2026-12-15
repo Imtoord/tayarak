@@ -95,7 +95,7 @@ export default {
   'أقصى زيادة مسار لضم طلب': 'Max extra route to batch an order',
   'أقصى انتظار عند المحل': 'Max wait at the shop',
   'أقصى وقت للتوصيل': 'Max delivery time',
-  'مهلة قبول العرض': 'Time to accept an offer',
+  'مهلة عرض الإدارة لمندوب بعينه': 'Time to accept an offer staff send to one Rider',
   'مندوبين في العرض الجماعي': 'Riders in a group offer',
   'مندوبين': 'Riders',
   'صلاحية السعر للعميل': 'Customer price valid for',

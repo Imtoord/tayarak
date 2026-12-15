@@ -80,6 +80,9 @@ String? _knownRefusal(http.Response response) {
       ),
       'Offer expired or closed' ||
       'Offer no longer open' => tr('العرض ده خلص وقته أو الطلب اتلغى.'),
+      'Another Rider already took this order' => tr(
+        'الطلب ده اتقبل من مندوب تاني.',
+      ),
       _ => null,
     };
   } catch (_) {

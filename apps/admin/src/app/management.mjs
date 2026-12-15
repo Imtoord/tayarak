@@ -131,7 +131,7 @@ export const policyFields = [
   { name: 'maxDetourBps', label: 'أقصى زيادة مسار لضم طلب', unit: '%', scale: 100, max: 10000 },
   { name: 'maxReadyWaitSeconds', label: 'أقصى انتظار عند المحل', unit: 'ثانية', scale: 1 },
   { name: 'maxDeliverySeconds', label: 'أقصى وقت للتوصيل', unit: 'ثانية', scale: 1, min: 1, max: 86400 },
-  { name: 'offerTtlSeconds', label: 'مهلة قبول العرض', unit: 'ثانية', scale: 1, min: 1, max: 300 },
+  { name: 'offerTtlSeconds', label: 'مهلة عرض الإدارة لمندوب بعينه', unit: 'ثانية', scale: 1, min: 1, max: 300 },
   { name: 'groupSize', label: 'مندوبين في العرض الجماعي', unit: 'مندوبين', scale: 1, min: 1, max: 10 },
   { name: 'quoteTtlSeconds', label: 'صلاحية السعر للعميل', unit: 'ثانية', scale: 1, min: 1, max: 300 },
   { name: 'locationMaxAgeSeconds', label: 'أقدم موقع مقبول', unit: 'ثانية', scale: 1, min: 1, max: 300 },
