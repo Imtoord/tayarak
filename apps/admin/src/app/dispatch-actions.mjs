@@ -11,11 +11,14 @@ export function dispatchActions(job, now = Date.now()) {
   const available = !closed.includes(job.state) && !openOffers;
   return {
     openOffers,
-    /** Start (or, for a job waiting for staff, restart) the automatic search: one Rider, then groups, then staff. */
+    /** Start (or, for a job waiting for staff, restart) the automatic search: every free Rider at once (open offers). */
     canSearch: available,
     searchLabel: job.state === 'ADMIN' && job.offers.length ? 'ابدأ البحث التلقائي من جديد' : 'دوّر على مندوب تلقائي',
-    /** Offer the job to one chosen Rider; it is assigned only when that Rider accepts. */
-    canOffer: available,
+    /**
+     * Offer the job to one chosen Rider; it is assigned only when that Rider accepts. Allowed over open offers too:
+     * open offers stay up to an hour (logistics/dispatch.ts), and staff's choice replaces them.
+     */
+    canOffer: !closed.includes(job.state),
     real: !job.order.isSandbox,
   };
 }

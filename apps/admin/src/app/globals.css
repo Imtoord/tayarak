@@ -879,3 +879,80 @@ details.panel > :not(summary), .case-card > details > :not(summary), .stops-card
 .inbox-panel li strong { min-inline-size: 28px; padding: 2px 8px; border-radius: 12px; background: var(--red-soft); color: var(--red-strong); text-align: center; }
 .inbox-alerts { display: grid; gap: 8px; margin-block-start: 10px; }
 .inbox-alerts .small-note { margin: 0; }
+
+/* Drop-down lists (owner, 16 December 2026): one look across the portal. The arrow sits inside the field at its end,
+   with room around it, in both directions. Browsers that support a styled list (Chrome and Edge 135+) also get a list
+   in the portal's own look; the others keep their own list with the same field. */
+select:not([multiple]):not([size]) {
+  appearance: none; -webkit-appearance: none; cursor: pointer;
+  padding-inline-end: 44px !important; text-overflow: ellipsis;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238f8496' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat; background-size: 18px 18px; background-position: right 14px center;
+}
+[dir=rtl] select:not([multiple]):not([size]) { background-position: left 14px center; }
+select:not([multiple]):not([size]):hover:not(:disabled) { border-color: var(--ink); }
+select:disabled { cursor: not-allowed; opacity: .65; }
+@supports (appearance: base-select) {
+  select:not([multiple]):not([size]), select:not([multiple]):not([size])::picker(select) { appearance: base-select; }
+  select:not([multiple]):not([size]) { display: flex; align-items: center; }
+  select::picker-icon { display: none; }
+  select::picker(select) {
+    margin-block: 6px; padding: 6px; max-block-size: min(360px, 60vh); color: var(--ink); background: var(--surface);
+    border: 1px solid var(--border); border-radius: 14px; box-shadow: 0 12px 32px -12px #2b203855, 0 2px 6px #2b20381a;
+  }
+  select option { display: flex; align-items: center; gap: 8px; min-block-size: 42px; padding: 8px 12px; font: 500 15px/1.5 Cairo, Tahoma, sans-serif; border-radius: 10px; cursor: pointer; }
+  select option::checkmark { order: 1; margin-inline-start: auto; color: var(--red); font-weight: 700; }
+  select option:is(:hover, :focus-visible) { background: var(--tint); outline: none; }
+  select option:checked { color: var(--red-strong); background: var(--red-soft); font-weight: 700; }
+  select option:disabled { color: var(--muted); cursor: default; }
+  select:open { border-color: var(--red); }
+}
+
+/* Operations (owner, 16 December 2026): the orders that need a Rider first, then the Riders beside the map. */
+.ops { display: grid; gap: 24px; }
+.ops-toolbar { display: flex; flex-wrap: wrap; align-items: end; gap: 12px 16px; padding: 14px 16px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow); }
+.ops-toolbar label { flex: 1 1 220px; max-inline-size: 340px; }
+.ops-toolbar > button { margin-inline-start: auto; }
+.ops-region { display: inline-flex; align-items: center; gap: 8px; margin: 0; font-weight: 700; font-size: 17px; }
+.ops-stats { display: flex; flex-wrap: wrap; gap: 8px; }
+.ops-stats span { display: inline-flex; align-items: baseline; gap: 6px; padding: 6px 12px; font-size: 13px; color: var(--muted); background: var(--tint); border-radius: 999px; }
+.ops-stats strong { font-size: 16px; color: var(--ink); }
+.ops-section { display: grid; gap: 14px; }
+.ops-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; }
+.ops-head h2 { margin: 0; font-size: 20px; }
+.ops-head p { margin: 0; color: var(--muted); font-size: 14px; }
+.ops-head-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.ops-jobs, .ops-riders { display: grid; grid-template-columns: minmax(260px, 340px) minmax(0, 1fr); align-items: start; gap: 16px; }
+.ops-job-list, .ops-rider-list { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.ops-job, .ops-rider { display: grid; gap: 4px; inline-size: 100%; min-height: 0; padding: 12px 14px; text-align: start; font-weight: 400; background: var(--surface); border: 1px solid var(--border); border-radius: 14px; box-shadow: var(--shadow); }
+.ops-job:hover:not(:disabled), .ops-rider:hover:not(:disabled) { border-color: var(--field); }
+.ops-job[aria-pressed=true], .ops-rider[aria-pressed=true] { background: var(--red-soft); border-color: var(--red); }
+.ops-job-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.ops-job small, .ops-rider small { color: var(--muted); font-size: 13px; }
+.ops-rider { grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 10px; }
+.ops-rider-name { display: grid; gap: 2px; min-inline-size: 0; }
+.ops-rider-name strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ops-rider-state { font-size: 12px; color: var(--muted); white-space: nowrap; }
+.ops-dot { inline-size: 10px; block-size: 10px; border-radius: 50%; background: var(--field); }
+.ops-dot[data-state=on] { background: #1a9a5c; box-shadow: 0 0 0 3px #1a9a5c2e; }
+.ops-dot[data-state=stale] { background: #e0a100; }
+.ops-job-detail { display: grid; gap: 12px; padding: 18px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow); }
+.ops-job-detail > header { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.ops-job-detail h3 { margin: 0; font-size: 18px; }
+.ops-job-detail h4 { margin: 4px 0 0; font-size: 15px; }
+.ops-close { inline-size: 40px; min-height: 40px; padding: 0; margin-inline-start: auto; border-radius: 50%; }
+.ops-offers { display: grid; margin: 0; padding: 0; list-style: none; border-block: 1px solid var(--divider); }
+.ops-offers li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding-block: 8px; }
+.ops-offers li > span:first-child { flex: 1; font-weight: 600; }
+.ops-offers li + li { border-block-start: 1px solid var(--divider); }
+.ops-offers small { color: var(--muted); }
+.ops-offer-form { display: grid; gap: 12px; padding-block-start: 4px; }
+.ops-pick { align-self: center; justify-self: center; padding: 24px; text-align: center; }
+.ops-map { min-inline-size: 0; }
+.ops-map .map-card { margin: 0; }
+.ops-map-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-block-end: 10px; }
+.ops-extra { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr)); gap: 16px; align-items: start; }
+@media (max-width: 860px) {
+  .ops-jobs, .ops-riders { grid-template-columns: minmax(0, 1fr); }
+  .ops-toolbar > button { margin-inline-start: 0; }
+}
