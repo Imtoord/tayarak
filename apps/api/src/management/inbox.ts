@@ -41,6 +41,9 @@ const waiting = Prisma.sql`WITH waiting(kind, id, "regionId", at, title) AS (
       FROM "ProductImage" i JOIN "Product" p ON p.id=i."productId" JOIN "VendorBranch" b ON b.id=p."branchId" WHERE i.status='PENDING' AND p."isApproved"
     UNION ALL SELECT 'needsDispatch', j.id, j."regionId", j."updatedAt", 'needsDispatch' FROM "DispatchJob" j JOIN "Order" o ON o.id=j."orderId"
       WHERE j.state IN ('ADMIN','FROZEN') AND o.status NOT IN ('CANCELLATION_REQUESTED','CANCELLED','DELIVERED')
+    -- Offered to the Riders 10 minutes ago and nobody took it yet (open offers, dispatch.ts): staff may step in.
+    UNION ALL SELECT 'needsDispatch', j.id || ':open', j."regionId", j."createdAt" + interval '10 minutes', 'needsDispatch' FROM "DispatchJob" j JOIN "Order" o ON o.id=j."orderId"
+      WHERE j.state IN ('SINGLE','GROUP') AND j."createdAt" < now() - interval '10 minutes' AND o.status NOT IN ('CANCELLATION_REQUESTED','CANCELLED','DELIVERED')
     UNION ALL SELECT 'cancellations', c.id, o."regionId", c."createdAt", 'cancellations' FROM "CancellationRequest" c JOIN "Order" o ON o.id=c."orderId" WHERE c.status IN ('REQUESTED','PROCESSING','DISPUTED')
     UNION ALL SELECT 'liveReturns', r.id, r."regionId", r."createdAt", 'liveReturns' FROM "LiveReturnCase" r WHERE r.state='REQUESTED'
     UNION ALL SELECT 'supportOpen', t.id || ':' || (extract(epoch FROM t."lastMessageAt") * 1000)::bigint, t."regionId", t."lastMessageAt", 'supportOpen' FROM "SupportTicket" t WHERE t.status='OPEN'

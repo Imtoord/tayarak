@@ -685,6 +685,7 @@ const enA = <String, String>{
   'الطلب اتسلّم، فمينفعش يتلغى. لو فيه مشكلة اطلب مرتجع من صفحة الطلب.': "The order was delivered, so it cannot be cancelled. If something is wrong, ask for a return from the order page.",
   'الطلب ده بيتلغى أو فيه مشكلة بتتراجع، فمينفعش يكمّل.': "This order is being cancelled or a problem is being reviewed, so it cannot go on.",
   'المحل لسه مجهّزش البضاعة دي. متدفعش قبل ما تبقى جاهزة.': "The shop has not finished these goods yet. Do not pay before they are ready.",
+  'الطلب ده اتقبل من مندوب تاني.': 'Another Rider already took this order.',
   'العرض ده خلص وقته أو الطلب اتلغى.':
       "This offer expired or the order was cancelled.",
 };
