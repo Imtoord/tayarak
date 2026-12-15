@@ -63,7 +63,7 @@ describe('Riders sign up by email', { concurrency: false }, () => {
     const options = (await call('auth/rider/sign-up/options', undefined, { method: 'GET' })).body, here = options.regions.find(x => x.id === L.region.id);
     assert.equal(options.enabled, true); assert.ok(here.vehicles.includes('MOTORCYCLE')); assert.deepEqual(Object.keys(here).sort(), ['id', 'name', 'vehicles']);
     assert.equal((await call('auth/rider/sign-up', { ...body, vehicleType: 'PLANE' })).status, 400);
-    assert.equal((await call('auth/rider/sign-up', { ...body, password: 'short-one' })).status, 400);
+    assert.equal((await call('auth/rider/sign-up', { ...body, password: 'short1x' })).status, 400);
     assert.equal((await call('auth/rider/sign-up', { ...body, regionId: 'nowhere' })).status, 404);
     assert.equal((await call('auth/email/recovery', { ticket, password: secret() })).status, 400, 'a sign-up ticket recovers nothing');
     assert.equal((await call('auth/rider/sign-up', body)).status, 201, 'a refused step keeps the ticket');

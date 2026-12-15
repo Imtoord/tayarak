@@ -15,7 +15,8 @@ String? _checkPhone(String? value) =>
     phoneNumber(value ?? '') == null ? tr('اكتب رقم زي 01012345678') : null;
 
 /// The shortest password a person may choose in this app: 15, or 8 in the
-/// customer app (owner decision D10). The server checks it again by role.
+/// customer and Rider apps (owner decision D10). The server checks it again
+/// by role.
 int newPasswordMinimum = 15;
 
 /// Signing in only checks the shortest length any account may have.

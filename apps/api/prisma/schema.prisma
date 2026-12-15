@@ -303,7 +303,8 @@ model User {
   substitutionEvents SubstitutionEvent[]
   rider Rider?
   /// Proved with a code (identity/email-accounts.ts), in small letters. Only Riders and customers who made their own account have one.
-  email String? @unique
+  /// One customer and one non-customer account may share it (partial unique indexes in 20261215100000_email_per_side).
+  email String?
   joinRequest JoinRequest?
   cart Cart?
   cancellationRequests CancellationRequest[]
@@ -2800,6 +2801,15 @@ model LiveReturnEvent {
   actorRole String
   occurredAt DateTime @default(now()) @db.Timestamptz(3)
   @@unique([caseId, version])
+}
+
+/// A waiting item that staff browsers were already told about (management/inbox.ts), so each alert goes out once.
+model StaffAlert {
+  kind String
+  entityId String
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  @@id([kind, entityId])
+  @@index([createdAt])
 }
 
 /// A phone that may receive push notifications (D9). One token belongs to one signed-in user at a time.

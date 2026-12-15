@@ -96,7 +96,11 @@ extension AccountCalls on TayarakApi {
           ? 'auth/rider/sign-up/code'
           : 'auth/customer/sign-up/code',
       public: true,
-      body: {'email': email},
+      // One email may hold a customer and a Rider account: recovery says which.
+      body: {
+        'email': email,
+        if (recovery) 'role': rider ? 'RIDER' : 'CUSTOMER',
+      },
     ).then((value) => PhoneCode.fromJson(jsonObject(value))),
     {
       400: tr('الإيميل مش مظبوط. راجعه.'),
@@ -199,12 +203,20 @@ extension AccountCalls on TayarakApi {
     return _open(jsonObject(login), 'CUSTOMER');
   }
 
-  Future<void> recoverByEmail(String ticket, String password) => _explain(
+  Future<void> recoverByEmail(
+    String ticket,
+    String password, {
+    required bool rider,
+  }) => _explain(
     _request(
       'POST',
       'auth/email/recovery',
       public: true,
-      body: {'ticket': ticket, 'password': password},
+      body: {
+        'ticket': ticket,
+        'password': password,
+        'role': rider ? 'RIDER' : 'CUSTOMER',
+      },
     ),
     {
       400: tr('راجع كلمة المرور الجديدة. لو عدّى وقت طويل ابدأ من الأول.'),

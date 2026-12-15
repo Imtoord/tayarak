@@ -27,7 +27,6 @@ import 'package:tayarak_api/ui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tayarak_api/l10n.dart';
 import 'package:tayarak_api/live_screen.dart';
-import 'package:tayarak_api/tracking_screen.dart';
 
 import 'cart_store.dart';
 import 'cart_ui.dart';
@@ -145,6 +144,7 @@ Future<void> openNotifications(
       onOrder: (context, id) => Navigator.push<void>(
         context,
         MaterialPageRoute(
+          settings: withoutFloatingCart,
           builder: (_) => CustomerOrderDetail(api: api, orderId: id),
         ),
       ),
@@ -2132,7 +2132,9 @@ class _CustomerOrdersState extends State<CustomerOrders> with ApiWork {
                 style: compact,
                 onPressed: () => Navigator.push(
                   context,
+                  // A placed order is not the cart: no floating cart button over it (owner, 15 December 2026).
                   MaterialPageRoute<void>(
+                    settings: withoutFloatingCart,
                     builder: (_) =>
                         CustomerOrderDetail(api: widget.api, orderId: order.id),
                   ),
@@ -2432,25 +2434,6 @@ class _CustomerOrderDetailState extends State<CustomerOrderDetail>
                       ),
                       tone: Tone.warning,
                     ),
-                  if (const [
-                    'CONFIRMED',
-                    'PICKING_UP',
-                    'OUT_FOR_DELIVERY',
-                  ].contains(status))
-                    LinkTile(
-                      icon: Icons.delivery_dining,
-                      title: tr('تابع المندوب'),
-                      subtitle: tr('شوف مكان المندوب وإمتى هيوصل'),
-                      onTap: () => Navigator.push(
-                        context,
-                        MaterialPageRoute<void>(
-                          builder: (_) => OrderTrackingScreen(
-                            api: widget.api,
-                            orderId: widget.orderId,
-                          ),
-                        ),
-                      ),
-                    ),
                   if (sandbox)
                     DeliveryEntry(
                       api: widget.api,
@@ -2503,49 +2486,17 @@ class _CustomerOrderDetailState extends State<CustomerOrderDetail>
                       subtitle: tr('بعد ما مندوب يقبل الطلب'),
                       onTap: () => chat('rider', tr('محادثة المندوب')),
                     ),
-                  LinkTile(
-                    icon: Icons.support_agent,
-                    title: tr('محتاج مساعدة في الطلب؟'),
-                    subtitle: tr('اكتب لطيارك والرد هيوصلك هنا'),
-                    onTap: () => Navigator.push(
-                      context,
-                      MaterialPageRoute<void>(
-                        builder: (_) => SupportRequestScreen(
-                          api: widget.api,
-                          orderId: widget.orderId,
-                        ),
-                      ),
-                    ),
-                  ),
                   const SizedBox(height: 8),
                   for (final child in objects(value['vendorOrders']))
                     branchCard(child, sandbox),
                   const SizedBox(height: 8),
-                  amountRow(
-                    tr('كل المنتجات'),
-                    integer(value['productsTotalPiasters']),
-                    strong: value['deliveryFeePiasters'] == null,
-                  ),
-                  if (value['deliveryFeePiasters'] != null) ...[
+                  // Only the delivery fee: each shop's goods are in its own card above (owner, 15 December 2026).
+                  if (value['deliveryFeePiasters'] != null)
                     amountRow(
                       tr('التوصيل'),
                       integer(value['deliveryFeePiasters']),
-                    ),
-                    amountRow(
-                      tr('إجمالي الطلب'),
-                      integer(
-                        integer(value['productsTotalPiasters']) +
-                            integer(value['deliveryFeePiasters']),
-                      ),
                       strong: true,
                     ),
-                  ],
-                  Text(
-                    tr(
-                      'الأرقام دي المحفوظة في الطلب، ومش تأكيد دفع أو استرداد.',
-                    ),
-                    style: TextStyle(color: tayarakMuted),
-                  ),
                 ],
               ],
             ),

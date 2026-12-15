@@ -119,7 +119,11 @@ class _EmailAccountScreenState extends State<EmailAccountScreen> {
 
   Future<void> finish() async {
     if (widget.recovery) {
-      await widget.api.recoverByEmail(ticket!, password.text);
+      await widget.api.recoverByEmail(
+        ticket!,
+        password.text,
+        rider: widget.rider,
+      );
       if (mounted) Navigator.pop(context, '');
       return;
     }

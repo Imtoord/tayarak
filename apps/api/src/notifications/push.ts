@@ -10,6 +10,7 @@ import { liveOrderNoticeTitles, orderNoticeTitles, OrderNoticeKind } from '../co
 import { liveDispatchNoticeTitles } from '../logistics/dispatch-notices';
 import { pushProblems } from './push-config';
 import { webPushSender, webSubscription } from './web-push';
+import { sendStaffAlerts } from '../management/inbox';
 export { pushProblems } from './push-config';
 
 /**
@@ -122,6 +123,8 @@ export async function sendPendingPushes(db: PrismaService, sender = pushSender()
       const told = await tell(row.recipientId, { title: anythingNoticeTitles[row.kind] ?? 'في تحديث على طلبك', data: { anythingOrderId: row.anythingOrderId, kind: row.kind, noticeId: row.id } });
       if (told) await db.anythingOrderNotice.updateMany({ where: { id: row.id, pushedAt: null }, data: { pushedAt: new Date() } });
     }
+    // Staff browsers: what waits for a decision (management/inbox.ts).
+    sent += await sendStaffAlerts(db, web ?? null);
     await db.deviceToken.deleteMany({ where: { lastSeenAt: { lt: new Date(Date.now() - 90 * 86_400_000) } } });
   } catch (error) { logger.warn({ event: 'push.round.failed', message: error instanceof Error ? error.message : 'unknown' }); }
   return sent;

@@ -865,3 +865,17 @@ details.panel > :not(summary), .case-card > details > :not(summary), .stops-card
   .quick-nav a { display: grid; flex: 1; justify-items: center; align-content: center; gap: 0; min-inline-size: 0; min-block-size: 50px; padding: 4px 2px; font-size: 12px; font-weight: 700; line-height: 1.5; text-align: center; white-space: nowrap; color: var(--muted); text-decoration: none; border-radius: 12px; }
   .quick-nav a[aria-current=page] { color: var(--red-strong); background: var(--red-soft); }
 }
+
+/* The admin's bell (inbox-bell.tsx): what waits for a decision. */
+.inbox { position: relative; flex: none; }
+.inbox-button { position: relative; display: inline-grid; place-items: center; inline-size: 42px; block-size: 42px; min-height: 0; padding: 0; border-radius: 50%; }
+.inbox-button .icon { inline-size: 22px; block-size: 22px; }
+.inbox-count { position: absolute; inset-block-start: -4px; inset-inline-end: -4px; min-inline-size: 20px; block-size: 20px; padding-inline: 5px; border-radius: 10px; background: var(--red); color: #fff; font-size: 12px; font-weight: 700; line-height: 20px; text-align: center; }
+.inbox-panel { position: absolute; inset-block-start: calc(100% + 8px); inset-inline-end: 0; z-index: 30; inline-size: min(340px, calc(100vw - 32px)); padding: 14px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); color: var(--ink); box-shadow: var(--shadow); }
+.inbox-panel h2 { margin: 0 0 8px; font-size: 16px; }
+.inbox-panel ul { margin: 0; padding: 0; list-style: none; }
+.inbox-panel li a { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 4px; border-block-end: 1px solid var(--divider); color: inherit; text-decoration: none; }
+.inbox-panel li a:hover, .inbox-panel li a:focus-visible { background: var(--tint); }
+.inbox-panel li strong { min-inline-size: 28px; padding: 2px 8px; border-radius: 12px; background: var(--red-soft); color: var(--red-strong); text-align: center; }
+.inbox-alerts { display: grid; gap: 8px; margin-block-start: 10px; }
+.inbox-alerts .small-note { margin: 0; }

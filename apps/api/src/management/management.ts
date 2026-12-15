@@ -11,6 +11,7 @@ import { BranchHoursController, BranchHoursService } from './branch-hours';
 import { AuditExplorerController, AuditExplorerService } from './audit-explorer';
 import { MetricsController, MetricsService } from './metrics';
 import { OverviewController, OverviewService } from './overview';
+import { InboxController, InboxService } from './inbox';
 import { insideRegion } from '../commerce/service-area';
 import { RegionBoundaryController, RegionBoundaryService } from './region-boundary';
 import { requestOrigin } from '../request-context';
@@ -194,5 +195,5 @@ class ManagementController {
   @Get('vendor-orders/:id') vendorOrder(@Req() r: AuthRequest, @Param('id') id: string) { return this.service.vendorOrder(r.principal, id); }
 }
 
-@Module({ controllers: [ManagementController, OrderDiscoveryController, OverviewController, RegionBoundaryController, MetricsController, AuditExplorerController, BranchHoursController], providers: [ManagementService, BranchHoursService, OrderDiscoveryService, OverviewService, RegionBoundaryService, MetricsService, AuditExplorerService, Mutations] })
+@Module({ controllers: [ManagementController, OrderDiscoveryController, OverviewController, InboxController, RegionBoundaryController, MetricsController, AuditExplorerController, BranchHoursController], providers: [InboxService, ManagementService, BranchHoursService, OrderDiscoveryService, OverviewService, RegionBoundaryService, MetricsService, AuditExplorerService, Mutations] })
 export class ManagementModule {}

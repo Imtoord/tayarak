@@ -145,7 +145,8 @@ describe('Accounts, phone codes, recovery and two-step sign-in', { concurrency: 
   });
 
   it('answers activation the same for a wrong code and for a password too short for the role', async () => {
-    const admin = await person('ADMIN'), riderPhone = newPhone(), made = await yes(call('admin/users', { phone: riderPhone, displayName: 'مندوب', role: 'RIDER', regionIds: [L.region.id], reason: 'Synthetic' }, { token: admin.token }));
+    // Staff keep 15, so 8 characters are too short for this role.
+    const admin = await person('ADMIN'), riderPhone = newPhone(), made = await yes(call('admin/users', { phone: riderPhone, displayName: 'خدمة عملاء', role: 'SUPPORT', regionIds: [L.region.id], reason: 'Synthetic' }, { token: admin.token }));
     const { setupCode } = await yes(call(`admin/users/${made.id}/setup-code`, { reason: 'New account' }, { token: admin.token }));
     const short = 'Omega' + randomBytes(2).toString('hex').slice(0, 3), wrong = setupCode.startsWith('A') ? 'BBBBB-BBBBB' : 'AAAAA-AAAAA';
     const answers = [await call('auth/activate', { phone: riderPhone, code: setupCode, password: short }), await call('auth/activate', { phone: riderPhone, code: wrong, password: short }), await call('auth/activate', { phone: riderPhone, code: wrong, password: secret() })];
@@ -356,7 +357,7 @@ describe('Accounts, phone codes, recovery and two-step sign-in', { concurrency: 
     } finally { process.env.IDENTITY_STAFF_MFA_REQUIRED = 'false'; }
   });
 
-  it('lets a customer choose an 8-character password; staff and Riders still need 15 (D10)', async () => {
+  it('lets customers and Riders choose an 8-character password; staff still need 15 (D10)', async () => {
     const short = 'Nile' + randomBytes(2).toString('hex');
     assert.equal(short.length, 8);
     const customer = await signUp(newPhone(), short);
@@ -370,8 +371,10 @@ describe('Accounts, phone codes, recovery and two-step sign-in', { concurrency: 
     assert.equal((await call('auth/password', { currentPassword: admin.password, newPassword: 'Gamma' + randomBytes(2).toString('hex').slice(0, 3) }, { token: admin.token })).status, 400, 'staff keep 15');
     const riderPhone = newPhone(), made = await yes(call('admin/users', { phone: riderPhone, displayName: 'مندوب', role: 'RIDER', regionIds: [L.region.id], reason: 'Synthetic' }, { token: admin.token }));
     const { setupCode } = await yes(call(`admin/users/${made.id}/setup-code`, { reason: 'New account' }, { token: admin.token }));
-    assert.equal((await call('auth/activate', { phone: riderPhone, code: setupCode, password: 'Omega' + randomBytes(2).toString('hex').slice(0, 3) })).status, 400, 'a Rider keeps 15');
-    await yes(call('auth/activate', { phone: riderPhone, code: setupCode, password: secret() }));
+    assert.equal((await call('auth/activate', { phone: riderPhone, code: setupCode, password: 'Omega' + randomBytes(2).toString('hex').slice(0, 2) })).status, 400, 'seven characters are refused');
+    const riderShort = 'Omega' + randomBytes(2).toString('hex').slice(0, 3);
+    await yes(call('auth/activate', { phone: riderPhone, code: setupCode, password: riderShort }));
+    assert.ok((await yes(login(riderPhone, riderShort))).accessToken, 'a Rider may choose 8 characters too');
   });
 
   it('creates staff accounts that the person activates, without anyone knowing their password', async () => {

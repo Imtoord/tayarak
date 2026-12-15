@@ -25,6 +25,17 @@ const minute = 60_000, maxAttempts = 5;
 const taken = (error: unknown) => error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002' ? new ConflictException('This phone or email already has an account') : error;
 const invalidTicket = () => new BadRequestException('This step expired; start again');
 const recoverable = { isActive: true, role: { in: ['RIDER', 'CUSTOMER'] } } satisfies Prisma.UserWhereInput;
+/**
+ * One email may hold one customer account and one Rider account (owner, 15 December 2026): a Rider may also order as a
+ * customer. The app says which of the two it is (`role`); an older app that does not say works while the address
+ * holds only one account.
+ */
+function sideOf(value: unknown): 'RIDER' | 'CUSTOMER' | null {
+  if (value === undefined || value === null) return null;
+  if (value !== 'RIDER' && value !== 'CUSTOMER') throw new BadRequestException('Invalid role');
+  return value;
+}
+const sameSide = (side: 'RIDER' | 'CUSTOMER') => side === 'CUSTOMER' ? { role: 'CUSTOMER' as const } : { role: { not: 'CUSTOMER' as const } };
 
 @Injectable()
 export class EmailAccounts {
@@ -34,7 +45,8 @@ export class EmailAccounts {
 
   async sendCode(purpose: Purpose, body: unknown, ip: string) {
     await this.attempts.hit(this.db, ip);
-    const email = emailAddress(object(body, ['email']).email);
+    const input = object(body, ['email', 'role']), email = emailAddress(input.email);
+    const side = purpose === 'RIDER_SIGN_UP' ? 'RIDER' : purpose === 'CUSTOMER_SIGN_UP' ? 'CUSTOMER' : sideOf(input.role);
     if (!emailReady()) throw new ServiceUnavailableException('Email codes are not enabled');
     await emailAllowance(this.db, ip);
     const code = smsCode(), id = ticket(), now = new Date(), expiresAt = new Date(now.getTime() + 10 * minute);
@@ -46,7 +58,8 @@ export class EmailAccounts {
       await tx.emailChallenge.updateMany({ where: { email, purpose, consumedAt: null }, data: { consumedAt: now } });
       await tx.emailChallenge.create({ data: { id, purpose, email, codeHash: codeHash(id, code), expiresAt, createdAt: now } });
     });
-    const known = await this.db.user.findFirst({ where: { email }, select: { isActive: true, role: true } });
+    // Only the account of the same kind: a Rider's address may still make a customer account, and the reverse.
+    const known = await this.db.user.findFirst({ where: { email, ...(side ? sameSide(side) : {}), ...(purpose === 'RECOVER' ? recoverable : {}) }, select: { isActive: true, role: true } });
     // Sent after the answer, so how long it takes does not tell whether the address has an account.
     void this.deliver(purpose, email, code, known).catch(error => this.logger.warn({ event: 'email.code.failed', code: (error as { code?: string })?.code ?? 'unknown' }));
     return { challengeId: id, expiresAt, resendAt: new Date(now.getTime() + minute) };
@@ -124,11 +137,13 @@ export class EmailAccounts {
 
   async recover(body: unknown, ip: string) {
     await this.attempts.hit(this.db, ip);
-    const input = object(body, ['ticket', 'password']), secret = newPassword(input.password), passwordHash = await hashPassword(secret);
+    const input = object(body, ['ticket', 'password', 'role']), side = sideOf(input.role), secret = newPassword(input.password), passwordHash = await hashPassword(secret);
     await this.identity.transaction(async tx => {
       const email = await this.useTicket(tx, input.ticket, 'RECOVER');
-      const user = await tx.user.findFirst({ where: { email, ...recoverable }, select: { id: true, role: true, phone: true } });
-      if (!user) throw new ConflictException('This account cannot be recovered by email');
+      const found = await tx.user.findMany({ where: { email, ...recoverable, ...(side ? sameSide(side) : {}) }, select: { id: true, role: true, phone: true }, take: 2 });
+      // Two accounts and an app that did not say which: refused, and the ticket is used up like any refusal here.
+      if (found.length !== 1) throw new ConflictException('This account cannot be recovered by email');
+      const [user] = found;
       notPhone(secret, user.phone); longEnough(secret, user.role);
       await tx.user.update({ where: { id: user.id }, data: { passwordHash, passwordSetAt: new Date(), version: { increment: 1 } } });
       await tx.authSession.deleteMany({ where: { userId: user.id } });
