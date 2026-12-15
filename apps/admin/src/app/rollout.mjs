@@ -2,13 +2,15 @@
 import { ApiError } from './web-session.mjs';
 
 const bad = () => { throw new ApiError(502, 'استجابة غير صالحة من الخدمة.'); };
-export const serviceOrder = ['SHOP_ORDERS', 'ANYTHING_ORDERS', 'PARCELS', 'RIDES', 'CHAT'];
+export const serviceOrder = ['SHOP_ORDERS', 'ANYTHING_ORDERS', 'PARCELS', 'RIDES', 'CHAT', 'SHOP_PICKUP'];
 export const serviceLabels = {
   SHOP_ORDERS: { label: 'طلبات المحلات', setting: 'LIVE_COD_REGIONS' },
   ANYTHING_ORDERS: { label: 'اطلب أي حاجة', setting: 'ANYTHING_ORDERS_REGIONS' },
   PARCELS: { label: 'توصيل طرد', setting: 'PARCEL_REGIONS' },
   RIDES: { label: 'مشوار شخصي', setting: 'LIVE_RIDE_REGIONS' },
   CHAT: { label: 'المحادثة في الطلبات الحقيقية', setting: 'LIVE_CHAT_ENABLED' },
+  // Closed by default: it opens only from here, inside real shop orders (docs/production/SHOP_PICKUP.md).
+  SHOP_PICKUP: { label: 'استلام من المحل', setting: 'LIVE_COD_REGIONS' },
 };
 /** Why a service is closed, in words staff act on. */
 export const closedReasons = {
@@ -32,7 +34,8 @@ export function parseRollout(body) {
         if (row.open !== (row.closedBy === null)) bad();
         const sw = row.switch;
         if (!sw || typeof sw.enabled !== 'boolean' || !Number.isInteger(sw.version) || sw.version < 0) bad();
-        return { service: row.service, open: row.open, closedBy: row.closedBy, serverOpen: row.serverOpen, switch: { enabled: sw.enabled, reason: maybe(sw.reason), version: sw.version, updatedAt: maybe(sw.updatedAt), updatedBy: maybe(sw.updatedBy) } };
+        if (row.closedByDefault !== undefined && typeof row.closedByDefault !== 'boolean') bad();
+        return { service: row.service, open: row.open, closedBy: row.closedBy, serverOpen: row.serverOpen, closedByDefault: row.closedByDefault === true, switch: { enabled: sw.enabled, reason: maybe(sw.reason), version: sw.version, updatedAt: maybe(sw.updatedAt), updatedBy: maybe(sw.updatedBy) } };
       });
       if (services.map(s => s.service).join() !== serviceOrder.join()) bad();
       return { id: text(region.id), name: text(region.name), slug: text(region.slug), isActive: region.isActive, paused: region.paused, services };
@@ -41,8 +44,16 @@ export function parseRollout(body) {
 }
 /** What the switch button does and says. A switch can only close; it never opens what the server settings keep closed. */
 export function switchAction(row) {
+  // A service closed by default is opened from here (still only where the server settings allow it).
+  if (row.closedByDefault) return row.switch.enabled ? { enabled: false, label: 'اقفلها في المنطقة دي', prompt: 'ليه هتقفل الخدمة دي في المنطقة؟ الطلبات المفتوحة هتكمل عادي.' }
+    : { enabled: true, label: 'افتحها في المنطقة دي', prompt: row.serverOpen ? 'ليه هتفتح الخدمة دي في المنطقة؟' : 'ليه هتفتحها؟ الخدمة هتفضل مقفولة من إعدادات السيرفر.' };
   if (row.switch.enabled) return { enabled: false, label: 'اقفلها في المنطقة دي', prompt: 'ليه هتقفل الخدمة دي في المنطقة؟ الطلبات المفتوحة هتكمل عادي.' };
   return { enabled: true, label: 'شيل القفل', prompt: row.serverOpen ? 'ليه هترجّع الخدمة دي؟' : 'ليه هتشيل القفل؟ الخدمة هتفضل مقفولة من إعدادات السيرفر.' };
+}
+/** Why it is closed; a service closed by default that nobody opened yet says so instead of "closed from here". */
+export function closedText(row) {
+  if (!row.closedBy) return '';
+  return row.closedBy === 'STAFF_SWITCH' && row.closedByDefault && row.switch.version === 0 ? 'مقفولة لحد ما المدير العام يفتحها من هنا.' : closedReasons[row.closedBy];
 }
 export function stateLabel(row) {
   return row.open ? { text: 'شغالة', tone: 'success' } : row.closedBy === 'REGION_PAUSED' ? { text: 'موقوفة مؤقتًا', tone: 'warning' } : { text: 'مقفولة', tone: row.closedBy === 'STAFF_SWITCH' ? 'danger' : 'neutral' };

@@ -90,6 +90,11 @@ enum ParcelFeePayer {
   RECIPIENT
 }
 
+enum OrderFulfilment {
+  DELIVERY
+  PICKUP
+}
+
 enum PaymentMethod {
   CASH_ON_DELIVERY
   INSTAPAY
@@ -789,6 +794,9 @@ model Order {
   version Int @default(0)
   isSandbox Boolean @default(false)
   kind OrderKind @default(STORE)
+  /// DELIVERY: a Rider brings it. PICKUP: the customer collects a one-shop order at the shop and pays the shop there
+  /// (docs/production/SHOP_PICKUP.md); no quote, fee, commission, dispatch or cash ledger row. Fixed at checkout.
+  fulfilment OrderFulfilment @default(DELIVERY)
   parcel ParcelDetail?
   quoteId String? @unique
   deliveryBy DateTime? @db.Timestamptz(3)
@@ -930,6 +938,8 @@ model VendorOrder {
   status VendorOrderStatus @default(PENDING)
   version Int @default(0)
   expectedReadyAt DateTime? @db.Timestamptz(3)
+  /// When the shop marked a pickup order ready; "the customer did not come" opens two hours after it.
+  readyAt DateTime? @db.Timestamptz(3)
   itemTotalPiasters Int
   items OrderItem[]
   substitutions SubstitutionProposal[]
@@ -2205,6 +2215,8 @@ enum RegionService {
   PARCELS
   RIDES
   CHAT
+  /// Customer collects at the shop. Unlike the others it is closed until a staff switch opens it (default off).
+  SHOP_PICKUP
 }
 
 /// A staff switch for one service in one region (docs/production/REGION_ROLLOUT.md). No row means "not switched off":

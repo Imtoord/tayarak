@@ -24,6 +24,7 @@ import { assertNoPendingSubstitution, closeOpenSubstitutions } from './substitut
 import { substitutionPreference } from './substitutions';
 import { assertSlotOffered, requireRules, scheduledInput, shiftedFromQuote, takeSlot } from './scheduled';
 import { requestOrigin } from '../request-context';
+import { assertPickupOpen, customerMayCancelPickup, fulfilmentInput, pickupPlace, readyMinutesInput } from './pickup';
 
 const orderView = { id: true, status: true, version: true, isSandbox: true, regionId: true, currency: true, productsTotalPiasters: true, substitutionPreference: true, scheduledFor: true, dispatchAt: true,
   vendorOrders: { select: { id: true, branchId: true, status: true, version: true, itemTotalPiasters: true,
@@ -77,17 +78,24 @@ export class OrdersService {
       const open = await this.db.order.count({ where: { customerId: user.id, isSandbox: false, ride: null, status: { notIn: endedOrderStatuses } } });
       if (open >= rules.maxOpenOrders) throw new ConflictException('Finish your open orders first');
     } else if (process.env.NODE_ENV !== 'test' || process.env.PHASE2_TEST_CHECKOUT !== 'true' || !testDatabase) throw new ServiceUnavailableException('Live checkout remains blocked pending verified routing and operational safeguards');
-    const input = object(body, [...(live ? ['cartVersion', 'quoteId'] : funded ? ['cartVersion','quoteId','reviewVersion','termsVersion','consent','branches'] : ['cartVersion', 'destinationText', 'destinationLat', 'destinationLng','quoteId']), 'promotionCode', 'substitutionPreference', 'scheduledFor']);
+    const input = object(body, [...(live ? ['cartVersion', 'quoteId', 'fulfilment'] : funded ? ['cartVersion','quoteId','reviewVersion','termsVersion','consent','branches'] : ['cartVersion', 'destinationText', 'destinationLat', 'destinationLng','quoteId']), 'promotionCode', 'substitutionPreference', 'scheduledFor']);
     // One promotion per order (no stacking until owner decision D12). Real orders refuse codes until D12 is approved.
     if (input.promotionCode !== undefined && (typeof input.promotionCode !== 'string' || !input.promotionCode.trim() || input.promotionCode.length > 64)) throw new BadRequestException('Invalid promotionCode');
     const promotionCode = input.promotionCode as string | undefined;
+    // «استلام من المحل»: a real one-shop order the customer collects and pays at the shop (commerce/pickup.ts).
+    const pickup = live && fulfilmentInput(input.fulfilment) === 'PICKUP';
     if (promotionCode !== undefined && live && !promotionsApproved()) throw new ConflictException('Promotions are not enabled for real orders');
+    // The shop takes the money itself, so a platform discount has nobody to account for it.
+    if (promotionCode !== undefined && pickup) throw new ConflictException('Promotions are not available for pickup orders');
     if (promotionCode !== undefined) await codeAttempts.hit(this.db, user.id);
     // F10.9: what to do about a missing item. Optional; absent means CONTACT_ME.
     const preference = substitutionPreference(input.substitutionPreference);
+    // A pickup order has no delivery price and no delivery slot.
+    if (pickup && input.quoteId !== undefined) throw new BadRequestException('A pickup order has no delivery price');
+    if (pickup && input.scheduledFor !== undefined && input.scheduledFor !== null) throw new BadRequestException('A pickup order is not scheduled');
     // A scheduled order (F10.7) names the start of a slot; while the owner has not set D15 it is refused.
     const scheduledFor = scheduledInput(input.scheduledFor), schedule = scheduledFor ? requireRules() : null;
-    if (live && (typeof input.quoteId !== 'string')) throw new BadRequestException('A delivery price (quoteId) is required');
+    if (live && !pickup && (typeof input.quoteId !== 'string')) throw new BadRequestException('A delivery price (quoteId) is required');
     if (funded) sandboxQuoteId(input.quoteId);
     if (input.quoteId !== undefined && (typeof input.quoteId !== 'string' || !/^[a-z0-9]{20,40}$/.test(input.quoteId))) throw new BadRequestException('Invalid quoteId');
     const cartVersion = integer(input.cartVersion, 'cartVersion');
@@ -104,9 +112,11 @@ export class OrdersService {
         assertLiveRegion(cart.regionId);
         await assertSwitchedOn(tx, cart.regionId, 'SHOP_ORDERS', 'Real orders are not open in this region');
         if ((await tx.region.findUnique({ where: { id: cart.regionId }, select: { livePausedAt: true } }))?.livePausedAt) throw new ServiceUnavailableException('New real orders are paused in this region');
+        if (pickup) await assertPickupOpen(tx, cart.regionId);
       }
-      const destination = funded ? await sandboxQuoteDestination(tx, user, input.quoteId as string) : live ? await liveQuoteDestination(tx, user, input.quoteId as string) : legacyDestination!;
-      await assertInsideRegion(tx, cart.regionId, destination.destinationLat, destination.destinationLng);
+      // A pickup order's place is the shop itself: nobody carries it anywhere, so no customer location is asked for.
+      const destination = pickup ? pickupPlace(cart.items.map(i => i.product.branch)) : funded ? await sandboxQuoteDestination(tx, user, input.quoteId as string) : live ? await liveQuoteDestination(tx, user, input.quoteId as string) : legacyDestination!;
+      if (!pickup) await assertInsideRegion(tx, cart.regionId, destination.destinationLat, destination.destinationLng);
       const bound = input.quoteId ? await this.quotes.bind(tx,user,cart,input.quoteId as string,destination) : null;
       if (choices) matchCheckoutChoices(cart, choices);
       // The slot is checked again here, against the branches' hours and closures as they are now, and a place in it is
@@ -144,15 +154,16 @@ export class OrdersService {
       }
       // Actor-scoped hash respects the baseline's globally unique storage key.
       if (funded && (!bound || total !== bound.quote.productsPiasters)) throw new ConflictException('Exact synthetic quote goods required');
-      const grandTotal = bound ? checkedMoney(total + bound.quote.feePiasters) : null;
-      if (live && (!bound || bound.quote.isMock || total !== bound.quote.productsPiasters)) throw new ConflictException('A current real delivery price is required; requote');
+      // A pickup order's total is its goods: there is no fee.
+      const grandTotal = bound ? checkedMoney(total + bound.quote.feePiasters) : pickup ? total : null;
+      if (live && !pickup && (!bound || bound.quote.isMock || total !== bound.quote.productsPiasters)) throw new ConflictException('A current real delivery price is required; requote');
       if (live && grandTotal! > rules!.maxOrderPiasters) throw new ConflictException('Order total is above the cash-on-delivery limit');
       // The discount is its own amount: goods, shop totals, fee and commission stay exactly as quoted.
       if (promotionCode !== undefined && live && !promotionsApproved()) throw new ConflictException('Promotions are not enabled for real orders');
       const goodsByBranch: CartGoods = { total, byBranch: new Map([...groups].map(([branchId, group]) => [branchId, group.itemTotalPiasters as number])) };
       const claim = promotionCode === undefined ? null : await claimPromotion(tx, user.id, cart.regionId, promotionCode, goodsByBranch, bound?.quote.feePiasters ?? 0, new Date());
       const idempotencyKey = createHash('sha256').update(`${user.id}:${key}`).digest('hex');
-      const order = await tx.order.create({ data: { ...destination, ...promotionSnapshot(claim), ...(bound ? { quoteId: bound.quote.id, deliveryBy: dispatchAt ? shiftedFromQuote(bound.snapshot.consentAt, dispatchAt, bound.snapshot.deliveryBy) : new Date(bound.snapshot.deliveryBy), locationConsentAt: new Date(bound.snapshot.consentAt), chosenVehicleType: bound.quote.vehicleType, routeMeters: bound.quote.routeMeters, pricingRuleVersion: bound.quote.tariffVersion, deliveryFeePiasters: bound.quote.feePiasters, commissionBpsSnapshot: bound.quote.commissionBps, commissionPiasters: bound.quote.commissionPiasters } : {}), customerId: user.id, regionId: cart.regionId, status: 'PENDING_CONFIRMATION', isSandbox: !live, productsTotalPiasters: total, substitutionPreference: preference, idempotencyKey, ...(scheduledFor ? { scheduledFor, dispatchAt, slotHeld: true, stockReserved: reserveNow } : {}), vendorOrders: { create: [...groups.values()] } }, select: orderView });
+      const order = await tx.order.create({ data: { ...destination, ...promotionSnapshot(claim), ...(bound ? { quoteId: bound.quote.id, deliveryBy: dispatchAt ? shiftedFromQuote(bound.snapshot.consentAt, dispatchAt, bound.snapshot.deliveryBy) : new Date(bound.snapshot.deliveryBy), locationConsentAt: new Date(bound.snapshot.consentAt), chosenVehicleType: bound.quote.vehicleType, routeMeters: bound.quote.routeMeters, pricingRuleVersion: bound.quote.tariffVersion, deliveryFeePiasters: bound.quote.feePiasters, commissionBpsSnapshot: bound.quote.commissionBps, commissionPiasters: bound.quote.commissionPiasters } : {}), customerId: user.id, regionId: cart.regionId, status: 'PENDING_CONFIRMATION', isSandbox: !live, fulfilment: pickup ? 'PICKUP' : 'DELIVERY', productsTotalPiasters: total, substitutionPreference: preference, idempotencyKey, ...(scheduledFor ? { scheduledFor, dispatchAt, slotHeld: true, stockReserved: reserveNow } : {}), vendorOrders: { create: [...groups.values()] } }, select: orderView });
       if (claim) await recordRedemption(tx, claim, order.id, user.id, !live);
       const discount = claim ? claim.discount.goodsDiscountPiasters + claim.discount.deliveryDiscountPiasters : 0;
       const promotion = claim ? { code: claim.promotion.code, kind: claim.promotion.kind, ...claim.discount, discountPiasters: discount, payablePiasters: checkedMoney((grandTotal ?? total) - discount), rounding: 'FLOOR' } : null;
@@ -167,17 +178,18 @@ export class OrdersService {
         fundingConsents.push({ intentId: intent.id, vendorOrderId: vendor.id, branchId: vendor.branchId, mode: choice.mode, rail: choice.rail, goodsPiasters: vendor.itemTotalPiasters, acceptedAt: intent.consent!.acceptedAt });
       }
       // A scheduled order is dispatched by the worker at its dispatch start (activateScheduledOrders), never now.
-      if (bound && !scheduledFor) {
+      // A pickup order has no quote, so it never gets a dispatch job (the database refuses one as well).
+      if (bound && !scheduledFor && !pickup) {
         const job = await tx.dispatchJob.create({ data: { orderId: order.id, regionId: cart.regionId, reason: 'Quoted order queued for dispatch' } });
         await tx.dispatchEvent.create({ data: { jobId: job.id, actorId: user.id, action: 'ORDER_QUEUED', detail: { orderId: order.id } } });
       }
       await tx.cartItem.deleteMany({ where: { cartId: cart.id } });
       const consumed = await tx.cart.updateMany({ where: { id: cart.id, version: cartVersion }, data: { version: { increment: 1 } } });
       if (consumed.count !== 1) throw new ConflictException('Cart already consumed');
-      await tx.auditLog.create({ data: { ...requestOrigin(), actorId: user.id, action: live ? 'LIVE_ORDER_CREATED' : 'SANDBOX_ORDER_CREATED', entityKind: 'Order', entityId: order.id, detailJson: { cartId: cart.id, cartVersion, productsTotalPiasters: total, ...(claim ? { promotionCode: claim.promotion.code, discountPiasters: discount } : {}), ...(scheduledFor ? { scheduledFor: scheduledFor.toISOString(), stockHeld: reserveNow } : {}) } } });
+      await tx.auditLog.create({ data: { ...requestOrigin(), actorId: user.id, action: live ? 'LIVE_ORDER_CREATED' : 'SANDBOX_ORDER_CREATED', entityKind: 'Order', entityId: order.id, detailJson: { cartId: cart.id, cartVersion, productsTotalPiasters: total, ...(pickup ? { fulfilment: 'PICKUP' } : {}), ...(claim ? { promotionCode: claim.promotion.code, discountPiasters: discount } : {}), ...(scheduledFor ? { scheduledFor: scheduledFor.toISOString(), stockHeld: reserveNow } : {}) } } });
       await emitOrderNotice(tx, order.id, 'ORDER_CREATED', `created:${order.id}`);
       return { ...order, deliveryQuote: funded ? { id: bound!.quote.id, vehicleType: bound!.quote.vehicleType, currency: 'EGP', productsTotalPiasters: total, deliveryFeePiasters: bound!.quote.feePiasters, grandTotalPiasters: grandTotal } : null,
-        ...(live ? { paymentMethod: 'CASH_ON_DELIVERY', grandTotalPiasters: grandTotal, deliveryFeePiasters: bound!.quote.feePiasters } : {}),
+        ...(live ? { paymentMethod: pickup ? 'CASH_AT_SHOP' : 'CASH_ON_DELIVERY', fulfilment: pickup ? 'PICKUP' : 'DELIVERY', grandTotalPiasters: grandTotal, deliveryFeePiasters: bound?.quote.feePiasters ?? 0 } : {}),
         ...(promotion ? { promotion } : {}),
         ...(funded ? { sandboxOrderCreated: true, realCheckoutEnabled: false, providerRequestSent: false, verifiedFunds: false, reviewVersion: checkoutReviewVersion, termsVersion: fundingTermsVersion, fundingConsents } : {}), finalCheckoutAvailable: false };
     }, { turn: [...goods.map(row => row.productId), ...(promotionCode === undefined ? [] : [`promotion:${promotionCode.trim().toUpperCase()}`])] });
@@ -250,7 +262,7 @@ export class OrdersService {
     const accessible = await this.db.vendorOrder.findFirst({ where: { id, branch: scope }, select: { id: true, orderId: true, branchId: true } });
     if (!accessible) throw new NotFoundException();
     await this.preparationScope(this.db, user, accessible);
-    const input = object(body, ['status', 'expectedVersion', 'reason']);
+    const input = object(body, ['status', 'expectedVersion', 'reason', 'readyInMinutes']);
     const target = text(input.status, 'status', 30) as VendorOrderStatus;
     const expectedVersion = integer(input.expectedVersion, 'expectedVersion');
     const reason = text(input.reason, 'reason', 500);
@@ -266,6 +278,8 @@ export class OrdersService {
         // A shop that cannot fill its part refuses it (roadmap F3c): only a real order, before the Rider pays for it.
         if (parent.isSandbox) throw new ConflictException('Sandbox shops use the cancellation workflow');
         if (child.version !== expectedVersion || !['PENDING', 'ACCEPTED', 'PREPARING', 'READY'].includes(child.status)) throw new ConflictException('Invalid or stale transition');
+        // Ready pickup goods wait for the customer: only "the customer did not come", two hours on, ends them (live-cod.ts).
+        if (parent.fulfilment === 'PICKUP' && child.status === 'READY') throw new ConflictException('The goods are ready for the customer; wait for them or cancel as a no-show later');
         if (await tx.cashLedgerEntry.count({ where: { vendorOrderId: id, kind: 'MERCHANT_GOODS_PAYMENT', reversedBy: null } })) throw new ConflictException('The Rider already paid for these goods; record a refund first');
         await refuseVendorOrder(tx, user, parent.id, id, reason);
         return tx.vendorOrder.findUniqueOrThrow({ where: { id }, select: { id: true, branchId: true, status: true, version: true } });
@@ -273,15 +287,22 @@ export class OrdersService {
       if (!['PENDING_CONFIRMATION', 'CONFIRMED', 'PICKING_UP'].includes(parent.status) || await tx.cancellationRequest.count({ where: { orderId: parent.id, status: { in: ['REQUESTED', 'PROCESSING', 'DISPUTED'] } } })) throw new ConflictException('Order is frozen or not ready for merchant preparation');
       if (!child.branch.isActive || !child.branch.vendor.isActive || !child.branch.region.isActive) throw new ConflictException('Branch unavailable');
       if (child.version !== expectedVersion || !nextVendorState[child.status]?.includes(target)) throw new ConflictException('Invalid or stale transition');
+      // A pickup order is accepted with the time it will be ready (10 to 45 minutes), which the customer is shown.
+      const pickup = parent.fulfilment === 'PICKUP', accepting = child.status === 'PENDING';
+      const readyIn = readyMinutesInput(input.readyInMinutes, pickup && accepting);
       // F10.9: the goods handed to the Rider are final at READY, so a product change waiting for the customer blocks it.
       if (target === 'READY') await assertNoPendingSubstitution(tx, id);
-      const changed = await tx.vendorOrder.updateMany({ where: { id, status: child.status, version: expectedVersion }, data: { status: target, version: { increment: 1 } } });
+      const now = new Date();
+      const changed = await tx.vendorOrder.updateMany({ where: { id, status: child.status, version: expectedVersion }, data: { status: target, version: { increment: 1 },
+        ...(readyIn ? { expectedReadyAt: new Date(now.valueOf() + readyIn * 60_000) } : {}), ...(pickup && target === 'READY' ? { readyAt: now } : {}) } });
       if (changed.count !== 1) throw new ConflictException('Vendor order changed');
       // A shop that refused its part no longer has anything to accept.
       const unaccepted = await tx.vendorOrder.count({ where: { orderId: parent.id, status: { notIn: ['ACCEPTED', 'PREPARING', 'READY', 'CANCELLED', 'RETURNED'] } } });
       await tx.order.update({ where: { id: parent.id }, data: { ...(parent.status === 'PENDING_CONFIRMATION' && unaccepted === 0 ? { status: 'CONFIRMED' } : {}), version: { increment: 1 } } });
-      await emitOrderNotice(tx, parent.id, target === 'READY' ? 'VENDOR_READY' : 'VENDOR_STATUS', `vendor:${id}:${expectedVersion + 1}`, id);
-      await tx.auditLog.create({ data: { ...requestOrigin(), actorId: user.id, action: 'VENDOR_ORDER_TRANSITIONED', entityKind: 'VendorOrder', entityId: id, detailJson: { from: child.status, to: target, reason } } });
+      // A pickup customer hears "accepted, ready at …" and "ready, come and collect it" (push and in-app).
+      const notice = pickup ? (target === 'READY' ? 'PICKUP_READY' : accepting ? 'PICKUP_ACCEPTED' : 'VENDOR_STATUS') : target === 'READY' ? 'VENDOR_READY' : 'VENDOR_STATUS';
+      await emitOrderNotice(tx, parent.id, notice, `vendor:${id}:${expectedVersion + 1}`, id);
+      await tx.auditLog.create({ data: { ...requestOrigin(), actorId: user.id, action: 'VENDOR_ORDER_TRANSITIONED', entityKind: 'VendorOrder', entityId: id, detailJson: { from: child.status, to: target, reason, ...(readyIn ? { readyInMinutes: readyIn } : {}) } } });
       return tx.vendorOrder.findUniqueOrThrow({ where: { id }, select: { id: true, branchId: true, status: true, version: true } });
     });
     await this.preparationScope(this.db, user, accessible);
@@ -366,6 +387,8 @@ export async function askSupportToCancel(tx: Prisma.TransactionClient, user: Pri
  */
 export async function cancelLiveOrder(tx: Prisma.TransactionClient, user: Principal, order: Prisma.OrderGetPayload<{ include: { vendorOrders: true } }>, reason: string) {
   const orderId = order.id, repeated = order.status === 'CANCELLATION_REQUESTED';
+  // A pickup order the shop has accepted is being prepared for the customer: they cancel through the shop or support.
+  if (user.role === 'CUSTOMER' && !customerMayCancelPickup(order)) throw new ConflictException('The shop already accepted this pickup order; contact the shop or support');
   // FIN-01: once the Rider carries goods, the customer cannot stop the order alone. The request becomes one open
   // support request on the order: no status change, no refund, no money row. Staff decide with this same endpoint.
   if (!repeated && user.role === 'CUSTOMER' && order.vendorOrders.some(v => v.status === 'PICKED_UP')) {

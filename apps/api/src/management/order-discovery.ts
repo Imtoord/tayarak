@@ -54,7 +54,7 @@ export class OrderDiscoveryService {
       where: { AND: [scope, boundary, { ride: null }, query.status ? { status: query.status as OrderStatus } : {}] },
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: query.limit + 1,
       select: {
-        id: true, kind: true, regionId: true, status: true, version: true, isSandbox: true, createdAt: true, updatedAt: true,
+        id: true, kind: true, fulfilment: true, regionId: true, status: true, version: true, isSandbox: true, createdAt: true, updatedAt: true,
         currency: true, productsTotalPiasters: true, paymentMethod: true, paymentVerification: true, chosenVehicleType: true,
         // Prisma's _count would group every suborder in the table for each page.
         vendorOrders: { select: { id: true } },
@@ -83,10 +83,10 @@ export class OrderDiscoveryService {
       // creation instant, then the suborder ID to break ties deterministically.
       orderBy: [{ order: { createdAt: 'desc' } }, { id: 'desc' }], take: query.limit + 1,
       select: {
-        id: true, orderId: true, branchId: true, status: true, version: true, itemTotalPiasters: true,
+        id: true, orderId: true, branchId: true, status: true, version: true, itemTotalPiasters: true, expectedReadyAt: true, readyAt: true,
         branch: { select: { label: true } },
         items: { orderBy: { id: 'asc' }, select: { id: true, productNameSnapshot: true, optionsSnapshot: true, qty: true, removedQty: true, unitPricePiasters: true, totalPiasters: true, replacesItemId: true } },
-        order: { select: { createdAt: true, status: true, isSandbox: true, currency: true, scheduledFor: true, dispatchAt: true,
+        order: { select: { createdAt: true, status: true, isSandbox: true, fulfilment: true, currency: true, scheduledFor: true, dispatchAt: true,
           cancellations: { where: { status: { in: ['REQUESTED', 'PROCESSING', 'DISPUTED'] } }, take: 1, select: { id: true } },
         } },
       },
@@ -97,6 +97,8 @@ export class OrderDiscoveryService {
       masterStatus: order.status, isSandbox: order.isSandbox, currency: order.currency, cancellationRequested: cancelling(order, order.cancellations.length),
       // Scheduled orders (F10.7): shown at once, prepared for the slot; the answer clock starts at dispatchAt.
       scheduledFor: order.scheduledFor, dispatchAt: order.dispatchAt,
+      // «استلام من المحل»: the customer collects it; the shop promised it ready at expectedReadyAt.
+      fulfilment: order.fulfilment,
     })), query, 'vendor-orders');
   }
 }

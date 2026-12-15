@@ -721,4 +721,30 @@ const enB = <String, String>{
   'الطلب اتلغى، فمتسلّمش حاجة للعميل. المحل اللي دفعتله بس: رجّعله البضاعة وخد فلوسك.': "The order was cancelled, so deliver nothing to the customer. Only for a shop you paid: take the goods back and get your money.",
   'الطلب بيتلغى، مفيش حاجة تدفعها':
       "The order is being cancelled, nothing to pay",
+  // «استلام من المحل»: the customer collects at the shop (docs/production/SHOP_PICKUP.md).
+  'دفعت للمحل {amount}': "You paid the shop {amount}",
+  'هتدفع للمحل {amount}': "You'll pay the shop {amount}",
+  'المحل قبل طلبك وبيجهّزه. لو عايز تلغي، كلّم المحل أو خدمة العملاء.': "The shop accepted your order and is preparing it. To cancel, contact the shop or customer support.",
+  'هتستلم إزاي؟': "How will you get it?",
+  'توصيل لحد البيت': "Delivery to your door",
+  'هستلم من المحل بنفسي': "I'll pick it up from the shop",
+  'من غير توصيل. تدفع للمحل كاش لما تستلم.':
+      "No delivery. You pay the shop cash when you pick it up.",
+  'الاستلام من المحل متاح بس لما الطلب كله من محل واحد.':
+      "Shop pickup is only available when the whole order is from one shop.",
+  'هتدفع للمحل كاش لما تستلم طلبك: تمن المنتجات بس، من غير توصيل. مفيش دفع دلوقتي.': "You'll pay the shop cash when you pick up your order: only the products, no delivery. Nothing to pay now.",
+  'هتستلم من {shop}': "You'll pick up from {shop}",
+  'المحل هيقولك هيبقى جاهز إمتى لما يقبل الطلب، وهتلاقي عنوانه والخريطة في «طلباتك».': "The shop will tell you when it will be ready once it accepts the order; its address and map are in «Your orders».",
+  'الإجمالي {amount}': "Total {amount}",
+  'استلمت طلبك من {shop}': "You picked up your order from {shop}",
+  'الطلب اتلغى': "The order was cancelled",
+  'طلبك جاهز، تعالى استلمه من {shop}':
+      "Your order is ready, come pick it up from {shop}",
+  'طلبك هيبقى جاهز الساعة {time}، تعالى استلمه من {shop}':
+      "Your order will be ready at {time}, come pick it up from {shop}",
+  'المحل لسه هيأكد طلبك ويقولك هيبقى جاهز إمتى.': "The shop has yet to accept your order and tell you when it will be ready.",
+  'استلام من المحل': "Shop pickup",
+  'هتدفع للمحل {amount} كاش لما تستلم.':
+      "You'll pay the shop {amount} cash when you pick it up.",
+  'افتح مكان المحل على الخريطة': "Open the shop on the map",
 };

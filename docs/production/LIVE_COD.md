@@ -5,6 +5,8 @@
 - the apps and the portal show the sandbox screens, as before.
 
 
+**Shop pickup** («استلام من المحل», SHOP_PICKUP.md) is a real one-shop order without a quote, a fee, a Rider or any ledger row; the customer pays the shop at the counter. It is off until the `SHOP_PICKUP` region switch is opened.
+
 ## The short flow (14 December 2026, owner request)
 
 | Who | Taps |

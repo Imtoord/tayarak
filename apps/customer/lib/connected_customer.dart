@@ -27,6 +27,7 @@ import 'package:tayarak_api/ui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tayarak_api/l10n.dart';
 import 'package:tayarak_api/live_screen.dart';
+import 'package:tayarak_api/pickup_card.dart';
 
 import 'cart_store.dart';
 import 'cart_ui.dart';
@@ -34,6 +35,7 @@ import 'product_options.dart';
 import 'saved_area.dart';
 import 'legal_links.dart';
 import 'parcel_photo.dart';
+import 'pickup_map.dart';
 
 import 'package:tayarak_api/tayarak_api.dart';
 import 'package:tayarak_api/shop_pictures.dart';
@@ -157,7 +159,8 @@ Future<void> openNotifications(
           return Navigator.push<void>(
             context,
             MaterialPageRoute(
-              builder: (_) => CustomerLiveOrdersScreen(api: api),
+              builder: (_) =>
+                  CustomerLiveOrdersScreen(api: api, openMap: openShopMap),
             ),
           );
         }
@@ -347,7 +350,10 @@ class _CustomerAccountState extends State<CustomerAccount> with ApiWork {
           onTap: () => Navigator.push(
             context,
             MaterialPageRoute<void>(
-              builder: (_) => CustomerLiveOrdersScreen(api: widget.api),
+              builder: (_) => CustomerLiveOrdersScreen(
+                api: widget.api,
+                openMap: openShopMap,
+              ),
             ),
           ),
         ),
@@ -1496,14 +1502,21 @@ class _CustomerCartState extends State<CustomerCart> with ApiWork {
     WidgetsBinding.instance.addPostFrameCallback((_) => load());
   }
 
-  /// Real cash-on-delivery orders are open in the cart's region (roadmap F3i).
-  bool live = false;
+  /// Real cash-on-delivery orders are open in the cart's region (roadmap F3i), and whether «استلام من المحل» is on.
+  bool live = false, pickup = false;
   Future<void> load() => work(() async {
     final value = await widget.api.cart();
     final region = value.regionId;
-    final open = region != null && await widget.api.liveRegion(region);
+    final status = region == null
+        ? const LiveRegionStatus()
+        : await widget.api.liveRegionStatus(region);
     store.replace(value);
-    if (mounted) setState(() => live = open);
+    if (mounted) {
+      setState(() {
+        live = status.live;
+        pickup = status.pickup;
+      });
+    }
   });
 
   Future<void> reviewDelivery() async {
@@ -1515,6 +1528,7 @@ class _CustomerCartState extends State<CustomerCart> with ApiWork {
           builder: (_) => LiveCheckoutScreen(
             api: api,
             cart: cart!,
+            pickupAvailable: pickup,
             addAddress: (context) => Navigator.push<String>(
               context,
               MaterialPageRoute(
@@ -1529,7 +1543,10 @@ class _CustomerCartState extends State<CustomerCart> with ApiWork {
       await load();
       if (placed != null && mounted && api.sessionRevision == epoch) {
         await Navigator.of(context).push<void>(
-          MaterialPageRoute(builder: (_) => CustomerLiveOrdersScreen(api: api)),
+          MaterialPageRoute(
+            builder: (_) =>
+                CustomerLiveOrdersScreen(api: api, openMap: openShopMap),
+          ),
         );
       }
       return;
@@ -2416,7 +2433,10 @@ class _CustomerOrderDetailState extends State<CustomerOrderDetail>
               children: [
                 stateNotice(),
                 if (value != null && status != null) ...[
-                  OrderProgress(status: status),
+                  OrderProgress(
+                    status: status,
+                    pickup: value['fulfilment'] == 'PICKUP',
+                  ),
                   Padding(
                     padding: const EdgeInsets.only(top: 10),
                     child: Text(
@@ -2424,6 +2444,14 @@ class _CustomerOrderDetailState extends State<CustomerOrderDetail>
                       style: const TextStyle(color: tayarakMuted),
                     ),
                   ),
+                  // «استلام من المحل»: when and where to collect it, and the map.
+                  if (LivePickup.maybe(value['pickup']) case final pickup?)
+                    PickupCard(
+                      pickup: pickup,
+                      orderStatus: status,
+                      toPayPiasters: integer(value['productsTotalPiasters']),
+                      openMap: openShopMap,
+                    ),
                   for (final cancellation in objects(
                     value['cancellations'] ?? [],
                   ))
@@ -2592,16 +2620,24 @@ class _CustomerOrderDetailState extends State<CustomerOrderDetail>
 /// Four plain milestones. A cancelled or disputed order shows its state instead
 /// of pretending it is still moving forward.
 class OrderProgress extends StatelessWidget {
-  const OrderProgress({super.key, required this.status});
+  const OrderProgress({super.key, required this.status, this.pickup = false});
   final String status;
+
+  /// «استلام من المحل»: no road in between, so two milestones: the shop, then collected.
+  final bool pickup;
   static List<(String, String)> get steps => [
     ('CONFIRMED', tr('المحلات')),
     ('PICKING_UP', tr('الاستلام')),
     ('OUT_FOR_DELIVERY', tr('في الطريق')),
     ('DELIVERED', tr('وصل')),
   ];
+  static List<(String, String)> get pickupSteps => [
+    ('CONFIRMED', tr('المحل')),
+    ('DELIVERED', tr('استلمته')),
+  ];
   @override
   Widget build(BuildContext context) {
+    final steps = pickup ? pickupSteps : OrderProgress.steps;
     final at = steps.indexWhere((step) => step.$1 == status);
     final moving = at >= 0 || status == 'PENDING_CONFIRMATION';
     return Container(

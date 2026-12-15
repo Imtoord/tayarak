@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { it } from 'node:test';
-import { closedReasons, parseRollout, serviceOrder, stateLabel, switchAction } from '../src/app/rollout.mjs';
+import { closedReasons, closedText, parseRollout, serviceOrder, stateLabel, switchAction } from '../src/app/rollout.mjs';
 import { ApiError } from '../src/app/web-session.mjs';
 
 const service = (name, extra = {}) => ({ service: name, open: false, closedBy: 'NOT_IN_SERVER_SETTINGS', serverOpen: false, switch: { enabled: true, reason: null, version: 0, updatedAt: null, updatedBy: null }, ...extra });
@@ -24,6 +24,22 @@ it('can only close a service or lift its own lock, and says the settings still d
   const locked = { ...on, switch: { ...on.switch, enabled: false, version: 1 } };
   assert.equal(switchAction(locked).enabled, true); assert.match(switchAction(locked).prompt, /إعدادات السيرفر/);
   assert.doesNotMatch(switchAction({ ...locked, serverOpen: true }).prompt, /إعدادات السيرفر/);
+});
+
+it('opens shop pickup from here, since it starts closed in every region', () => {
+  const b = body();
+  b.regions[0].services[5] = service('SHOP_PICKUP', { closedBy: 'STAFF_SWITCH', serverOpen: true, closedByDefault: true, switch: { enabled: false, reason: null, version: 0, updatedAt: null, updatedBy: null } });
+  const row = parseRollout(b).regions[0].services[5];
+  assert.equal(row.closedByDefault, true);
+  assert.deepEqual([switchAction(row).enabled, switchAction(row).label], [true, 'افتحها في المنطقة دي']);
+  assert.equal(closedText(row), 'مقفولة لحد ما المدير العام يفتحها من هنا.');
+  const opened = { ...row, open: true, closedBy: null, switch: { ...row.switch, enabled: true, version: 1 } };
+  assert.deepEqual([switchAction(opened).enabled, switchAction(opened).label], [false, 'اقفلها في المنطقة دي']);
+  const closedAgain = { ...row, switch: { ...row.switch, version: 2 } };
+  assert.equal(closedText(closedAgain), closedReasons.STAFF_SWITCH, 'closed again by staff reads like any other switch');
+  assert.equal(parseRollout(body()).regions[0].services[0].closedByDefault, false);
+  const broken = body(); broken.regions[0].services[5].closedByDefault = 'yes';
+  assert.throws(() => parseRollout(broken), ApiError);
 });
 
 it('labels every state and closed reason', () => {

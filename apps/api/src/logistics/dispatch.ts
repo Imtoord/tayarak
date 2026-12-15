@@ -26,6 +26,8 @@ type WorkOrder = Prisma.OrderGetPayload<{ include: typeof orderInclude }>;
 interface Candidate { riderId: string; riderVersion: number; policyVersion: number; routeVersion: number; orderVersions: Record<string, number>; plan: Plan; score: number }
 const sandbox = () => process.env.NODE_ENV === 'test' && new URL(process.env.DATABASE_URL ?? 'file:///').pathname.endsWith('_test');
 function operational(order: WorkOrder) {
+  // «استلام من المحل»: the customer collects it, so no Rider is ever offered it (the database refuses a job as well).
+  if (order.fulfilment === 'PICKUP') throw new ConflictException('A shop pickup order has no delivery');
   if (!order.quote || !order.locationConsentAt || !order.deliveryBy || !order.chosenVehicleType || (!order.isSandbox && process.env.LOGISTICS_DISPATCH_ENABLED !== 'true') || (order.isSandbox && !sandbox()) || (order.quote.isMock && !sandbox())) throw new ServiceUnavailableException('Verified quoted order and enabled dispatch boundary required');
   if (!order.region.isActive || order.cancellations.length || !['PENDING_CONFIRMATION','CONFIRMED','PICKING_UP','OUT_FOR_DELIVERY'].includes(order.status)) throw new ConflictException('Order region unavailable, cancelled, closed or disputed');
 }

@@ -19,34 +19,44 @@ import { Mutations } from './mutations';
  * 2. Inside that, a super admin can switch a service off (and back on) for one region from the portal. The switch is a
  *    RegionServiceSwitch row with a version and a reason, and every change writes a REGION_SERVICE_SET audit row.
  *
+ * SHOP_PICKUP («استلام من المحل», docs/production/SHOP_PICKUP.md) is the one service that is closed by default: it stays
+ * closed in a region until a super admin switches it on there, and it also needs SHOP_ORDERS open.
+ *
  * Switching off stops new business only (availability, quotes, new orders, rides and parcels; chat on real orders), the
  * same way removing the region from the setting does. Orders already placed finish through their normal steps.
  *
  * The switches are read through a short cache (at most `cacheMs` old on another API instance; the instance that wrote
  * the change forgets its cache at once), so a change takes effect without restarting the API.
  */
-export const regionServices: RegionService[] = ['SHOP_ORDERS', 'ANYTHING_ORDERS', 'PARCELS', 'RIDES', 'CHAT'];
+export const regionServices: RegionService[] = ['SHOP_ORDERS', 'ANYTHING_ORDERS', 'PARCELS', 'RIDES', 'CHAT', 'SHOP_PICKUP'];
+/** Services that need a staff switch row with enabled=true; no row means closed (capability flags default off). */
+export const closedByDefault: RegionService[] = ['SHOP_PICKUP'];
 export const cacheMs = 5_000;
 type Db = { regionServiceSwitch: Prisma.TransactionClient['regionServiceSwitch'] };
 
-let cache: { at: number; off: Map<RegionService, Set<string>> } | null = null, generation = 0;
-async function offSwitches(db: Db): Promise<Map<RegionService, Set<string>>> {
-  if (cache && Date.now() - cache.at < cacheMs) return cache.off;
+type Switches = { off: Map<RegionService, Set<string>>; on: Map<RegionService, Set<string>> };
+let cache: { at: number; rows: Switches } | null = null, generation = 0;
+async function readSwitches(db: Db): Promise<Switches> {
+  if (cache && Date.now() - cache.at < cacheMs) return cache.rows;
   const started = generation;
-  const rows = await db.regionServiceSwitch.findMany({ where: { enabled: false }, select: { regionId: true, service: true } });
-  const off = new Map<RegionService, Set<string>>(regionServices.map(s => [s, new Set<string>()]));
-  for (const row of rows) off.get(row.service)?.add(row.regionId);
+  const rows = await db.regionServiceSwitch.findMany({ select: { regionId: true, service: true, enabled: true } });
+  const sets = () => new Map<RegionService, Set<string>>(regionServices.map(s => [s, new Set<string>()]));
+  const found: Switches = { off: sets(), on: sets() };
+  for (const row of rows) (row.enabled ? found.on : found.off).get(row.service)?.add(row.regionId);
   // A change made while this read ran must not be hidden by it.
-  if (started === generation) cache = { at: Date.now(), off };
-  return off;
+  if (started === generation) cache = { at: Date.now(), rows: found };
+  return found;
 }
+const offSwitches = async (db: Db) => (await readSwitches(db)).off;
 /** Drops the cached switches; the next check reads the table. */
 export function forgetSwitches() { cache = null; generation++; }
 
 /** Regions where staff switched this service off. */
 export async function regionsSwitchedOff(db: Db, service: RegionService): Promise<Set<string>> { return (await offSwitches(db)).get(service) ?? new Set(); }
 /** Staff switched this service off in this region. */
-export async function switchedOff(db: Db, regionId: string, service: RegionService): Promise<boolean> { return (await regionsSwitchedOff(db, service)).has(regionId); }
+export async function switchedOff(db: Db, regionId: string, service: RegionService): Promise<boolean> {
+  return closedByDefault.includes(service) ? !(await readSwitches(db)).on.get(service)?.has(regionId) : (await regionsSwitchedOff(db, service)).has(regionId);
+}
 /**
  * The one check every new-business entry point makes after its server-setting check (assertLiveRegion and friends).
  * Answers 503 with the same message as a closed setting, so the apps show "not available in your area yet" as before.
@@ -66,6 +76,8 @@ export function serverGate(service: RegionService, regionId: string): ServerGate
     case 'ANYTHING_ORDERS': return gate(listed(anythingRegions, regionId), () => assertAnythingRegion(regionId));
     case 'PARCELS': return gate(listed(parcelRegions, regionId), () => assertParcelRegion(regionId));
     case 'RIDES': return gate(listed(liveRideRegions, regionId), () => assertRideRegion(regionId));
+    // Pickup is a real shop order: the same server settings open it.
+    case 'SHOP_PICKUP': return gate(listed(liveCodRegions, regionId), () => assertLiveRegion(regionId));
     // Chat on real orders is one switch for the whole service (LIVE_CHAT_ENABLED), read here directly to avoid an import cycle with chat.ts.
     case 'CHAT': return process.env.LIVE_CHAT_ENABLED === 'true' ? { open: true, reason: null } : { open: false, reason: 'NOT_IN_SERVER_SETTINGS' };
   }
@@ -73,7 +85,7 @@ export function serverGate(service: RegionService, regionId: string): ServerGate
 
 /** Why a service is closed, in the order the portal explains it. */
 export type ClosedReason = 'NOT_IN_SERVER_SETTINGS' | 'SERVER_RULES_MISSING' | 'REGION_INACTIVE' | 'STAFF_SWITCH' | 'REGION_PAUSED';
-const pausable: RegionService[] = ['SHOP_ORDERS', 'ANYTHING_ORDERS', 'PARCELS', 'RIDES'];
+const pausable: RegionService[] = ['SHOP_ORDERS', 'ANYTHING_ORDERS', 'PARCELS', 'RIDES', 'SHOP_PICKUP'];
 
 @Injectable()
 export class RegionRolloutService {
@@ -90,9 +102,10 @@ export class RegionRolloutService {
       regions: regions.map(region => ({ id: region.id, name: region.name, slug: region.slug, isActive: region.isActive, paused: !!region.livePausedAt,
         services: regionServices.map(service => {
           const server = serverGate(service, region.id), row = region.serviceSwitches.find(s => s.service === service);
-          const closedBy: ClosedReason | null = !server.open ? server.reason : !region.isActive ? 'REGION_INACTIVE' : row && !row.enabled ? 'STAFF_SWITCH' : region.livePausedAt && pausable.includes(service) ? 'REGION_PAUSED' : null;
+          const byDefault = closedByDefault.includes(service), enabled = row ? row.enabled : !byDefault;
+          const closedBy: ClosedReason | null = !server.open ? server.reason : !region.isActive ? 'REGION_INACTIVE' : !enabled ? 'STAFF_SWITCH' : region.livePausedAt && pausable.includes(service) ? 'REGION_PAUSED' : null;
           return { service, open: closedBy === null, closedBy, serverOpen: server.open,
-            switch: row ? { enabled: row.enabled, reason: row.reason, version: row.version, updatedAt: row.updatedAt, updatedBy: people.get(row.updatedById) ?? null } : { enabled: true, reason: null, version: 0, updatedAt: null, updatedBy: null } };
+            switch: row ? { enabled: row.enabled, reason: row.reason, version: row.version, updatedAt: row.updatedAt, updatedBy: people.get(row.updatedById) ?? null } : { enabled, reason: null, version: 0, updatedAt: null, updatedBy: null }, closedByDefault: byDefault };
         }) })),
     };
   }
@@ -115,7 +128,7 @@ export class RegionRolloutService {
       const row = old
         ? await tx.regionServiceSwitch.update({ where: { regionId_service: { regionId, service } }, data: { enabled, reason, version: { increment: 1 }, updatedById: user.id, updatedAt: new Date() } })
         : await tx.regionServiceSwitch.create({ data: { regionId, service, enabled, reason, updatedById: user.id } });
-      await tx.auditLog.create({ data: { ...requestOrigin(), actorId: user.id, action: 'REGION_SERVICE_SET', entityKind: 'Region', entityId: regionId, detailJson: { service, enabled, reason, version: row.version, before: old ? old.enabled : true } } });
+      await tx.auditLog.create({ data: { ...requestOrigin(), actorId: user.id, action: 'REGION_SERVICE_SET', entityKind: 'Region', entityId: regionId, detailJson: { service, enabled, reason, version: row.version, before: old ? old.enabled : !closedByDefault.includes(service) } } });
       return { regionId, service, enabled: row.enabled, version: row.version };
     });
     forgetSwitches();

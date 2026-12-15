@@ -2,6 +2,8 @@ import { Prisma } from '@prisma/client';
 
 export type OrderNoticeKind = 'ORDER_CREATED' | 'ORDER_CANCELLATION' | 'VENDOR_STATUS' | 'VENDOR_READY' | 'ORDER_ASSIGNED' | 'SANDBOX_MERCHANT_DECLARED' | 'SANDBOX_RIDER_ACKNOWLEDGED' | 'RETURN_UPDATED' | 'ORDER_SUBSTITUTION' | 'SCHEDULE_CHANGED' | 'SCHEDULED_STOCK_UNAVAILABLE'
   | 'LIVE_SHOP_PAID' | 'LIVE_SHOP_REFUND' | 'LIVE_PICKED_UP' | 'LIVE_DELIVERED'
+  // «استلام من المحل»: the customer collects at the shop (commerce/pickup.ts).
+  | 'PICKUP_ACCEPTED' | 'PICKUP_READY' | 'PICKUP_COLLECTED' | 'PICKUP_NO_SHOW'
   | 'PARCEL_PICKED_UP' | 'PARCEL_DELIVERED' | 'PARCEL_RETURNING' | 'PARCEL_RETURNED'
   // Personal rides (rides/rides.ts writes these itself: a ride has no shop, and its Rider is told on their own channel).
   | 'RIDE_OFFER' | 'RIDE_ACCEPTED' | 'RIDE_ARRIVED' | 'RIDE_STARTED' | 'RIDE_COMPLETED' | 'RIDE_CANCELLED' | 'RIDE_RIDER_LEFT';
@@ -21,6 +23,10 @@ export const orderNoticeTitles: Record<OrderNoticeKind, string> = {
   LIVE_SHOP_REFUND: 'المندوب سجّل إنك رجّعتله فلوس بضاعة ملغية • أكّد أو اعترض',
   LIVE_PICKED_UP: 'المندوب استلم الطلب من المحل',
   LIVE_DELIVERED: 'طلبك اتسلّم • أكّد الاستلام أو قول لو في مشكلة',
+  PICKUP_ACCEPTED: 'المحل قبل طلبك وبيجهّزه • شوف هيبقى جاهز إمتى',
+  PICKUP_READY: 'طلبك جاهز، تعالى استلمه',
+  PICKUP_COLLECTED: 'استلمت طلبك من المحل • شكرًا',
+  PICKUP_NO_SHOW: 'المحل لغى طلبك علشان محدش جه يستلمه',
   PARCEL_PICKED_UP: 'المندوب استلم الطرد وفي الطريق للمستلم',
   PARCEL_DELIVERED: 'الطرد اتسلّم للمستلم',
   PARCEL_RETURNING: 'المستلم مكانش موجود • المندوب راجعلك بالطرد',
@@ -42,6 +48,7 @@ export const liveOrderNoticeTitles: Partial<Record<OrderNoticeKind, string>> = {
 /** Who hears a notice. A kind not listed reaches the customer, every shop of the order and the assigned Rider. */
 const audience: Partial<Record<OrderNoticeKind, ('customer' | 'vendor' | 'rider')[]>> = {
   LIVE_SHOP_PAID: ['vendor'], LIVE_SHOP_REFUND: ['vendor'], LIVE_PICKED_UP: ['customer'], LIVE_DELIVERED: ['customer'],
+  PICKUP_ACCEPTED: ['customer'], PICKUP_READY: ['customer'], PICKUP_COLLECTED: ['customer'], PICKUP_NO_SHOW: ['customer'],
   PARCEL_PICKED_UP: ['customer'], PARCEL_DELIVERED: ['customer'], PARCEL_RETURNING: ['customer'], PARCEL_RETURNED: ['customer'],
 };
 

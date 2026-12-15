@@ -6,6 +6,7 @@ import { coordinate, integer, object, text } from '../validation';
 import { Mutations } from './mutations';
 import { branchScope, masterOrderScope } from '../commerce/access';
 import { cancelling, canRequestCancellation } from '../commerce/substitution-rules';
+import { customerMayCancelPickup, pickupView } from '../commerce/pickup';
 import { OrderDiscoveryController, OrderDiscoveryService } from './order-discovery';
 import { BranchHoursController, BranchHoursService } from './branch-hours';
 import { AuditExplorerController, AuditExplorerService } from './audit-explorer';
@@ -154,15 +155,17 @@ export class ManagementService {
   async order(user: Principal, id: string) {
     const scope = masterOrderScope(user);
     const order = await this.db.order.findFirst({ where: { AND: [{ id }, scope, { ride: null }] }, select: {
-      id: true, regionId: true, status: true, version: true, isSandbox: true, paymentMethod: true, paymentVerification: true, currency: true, productsTotalPiasters: true, deliveryFeePiasters: true, quoteId: true, chosenVehicleType: true, createdAt: true,
+      id: true, regionId: true, status: true, version: true, isSandbox: true, fulfilment: true, paymentMethod: true, paymentVerification: true, currency: true, productsTotalPiasters: true, deliveryFeePiasters: true, quoteId: true, chosenVehicleType: true, createdAt: true,
       cancellations: { select: { id: true, status: true, statusBefore: true, createdAt: true } },
-      vendorOrders: { select: { id: true, branchId: true, branch: { select: { label: true } }, status: true, itemTotalPiasters: true, items: { select: { productNameSnapshot: true, optionsSnapshot: true, qty: true, removedQty: true, unitPricePiasters: true, totalPiasters: true, replacesItemId: true } } } },
+      vendorOrders: { select: { id: true, branchId: true, branch: { select: { label: true, addressText: true, latitude: true, longitude: true, vendor: { select: { name: true } } } }, status: true, itemTotalPiasters: true, expectedReadyAt: true, readyAt: true, items: { select: { productNameSnapshot: true, optionsSnapshot: true, qty: true, removedQty: true, unitPricePiasters: true, totalPiasters: true, replacesItemId: true } } } },
     } });
     if (!order) throw new NotFoundException();
     // The fee is fixed on the order with its quote; without one there is no fee to show, not a free delivery.
     const { quoteId, deliveryFeePiasters, ...view } = order;
     // B9: the app hides «cancel the whole order» from this flag; the request itself is refused after delivery too.
-    return { ...view, canRequestCancellation: canRequestCancellation(order.status, order.cancellations.some(c => ['REQUESTED', 'PROCESSING', 'DISPUTED'].includes(c.status))), deliveryFeePiasters: quoteId ? deliveryFeePiasters : null, vendorOrders: order.vendorOrders.map(({ branch, ...child }) => ({ ...child, branchLabel: branch.label })), deliveryQuote: null, finalCheckoutAvailable: false };
+    // «استلام من المحل»: where and when to collect it; the customer cancels alone only before the shop accepts.
+    return { ...view, pickup: pickupView(order, order.vendorOrders[0]), canRequestCancellation: canRequestCancellation(order.status, order.cancellations.some(c => ['REQUESTED', 'PROCESSING', 'DISPUTED'].includes(c.status))) && customerMayCancelPickup(order), deliveryFeePiasters: quoteId ? deliveryFeePiasters : null,
+      vendorOrders: order.vendorOrders.map(({ branch, expectedReadyAt, readyAt, ...child }) => ({ ...child, branchLabel: branch.label, ...(order.fulfilment === 'PICKUP' ? { expectedReadyAt, readyAt } : {}) })), deliveryQuote: null, finalCheckoutAvailable: false };
   }
   async vendorOrder(user: Principal, id: string) {
     const scope = this.branchWhere(user);
