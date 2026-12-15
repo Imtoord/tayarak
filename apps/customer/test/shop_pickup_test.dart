@@ -99,7 +99,11 @@ void main() {
       expect(find.text('افتح مكان المحل على الخريطة'), findsOneWidget);
       expect(find.text('التوصيل'), findsNothing, reason: 'no delivery fee');
       expect(find.text('استلمته'), findsOneWidget, reason: 'two milestones');
-      expect(find.text('في الطريق'), findsNothing, reason: 'nothing on the road');
+      expect(
+        find.text('في الطريق'),
+        findsNothing,
+        reason: 'nothing on the road',
+      );
       expect(tester.takeException(), null);
       await tester.pumpWidget(const SizedBox());
     },
