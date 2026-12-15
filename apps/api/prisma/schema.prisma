@@ -303,7 +303,8 @@ model User {
   substitutionEvents SubstitutionEvent[]
   rider Rider?
   /// Proved with a code (identity/email-accounts.ts), in small letters. Only Riders and customers who made their own account have one.
-  email String? @unique
+  /// One customer and one non-customer account may share it (partial unique indexes in 20261215100000_email_per_side).
+  email String?
   joinRequest JoinRequest?
   cart Cart?
   cancellationRequests CancellationRequest[]

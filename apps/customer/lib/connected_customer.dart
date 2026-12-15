@@ -144,6 +144,7 @@ Future<void> openNotifications(
       onOrder: (context, id) => Navigator.push<void>(
         context,
         MaterialPageRoute(
+          settings: withoutFloatingCart,
           builder: (_) => CustomerOrderDetail(api: api, orderId: id),
         ),
       ),
@@ -2131,7 +2132,9 @@ class _CustomerOrdersState extends State<CustomerOrders> with ApiWork {
                 style: compact,
                 onPressed: () => Navigator.push(
                   context,
+                  // A placed order is not the cart: no floating cart button over it (owner, 15 December 2026).
                   MaterialPageRoute<void>(
+                    settings: withoutFloatingCart,
                     builder: (_) =>
                         CustomerOrderDetail(api: widget.api, orderId: order.id),
                   ),

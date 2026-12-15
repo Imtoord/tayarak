@@ -10,6 +10,7 @@ import 'package:tayarak_api/tayarak_api.dart';
 void main() {
   late List<String> calls;
   late Map<String, dynamic> signUp;
+  final bodies = <String, Map<String, dynamic>>{};
   http.Response json(Object? value, [int status = 200]) => http.Response(
     jsonEncode(value),
     status,
@@ -22,6 +23,9 @@ void main() {
       transport: MockClient((request) async {
         final path = request.url.path.replaceFirst('/api/', '');
         calls.add('${request.method} $path');
+        if (request.body.isNotEmpty) {
+          bodies[path] = jsonDecode(request.body) as Map<String, dynamic>;
+        }
         if (path.endsWith('/code')) {
           return codeStatus == 200
               ? json({
@@ -173,6 +177,9 @@ void main() {
     await tester.pumpAndSettle();
     expect(calls, contains('POST auth/email/recovery/code'));
     expect(calls, contains('POST auth/email/recovery'));
+    // One email may hold a Rider and a customer account: the Rider app says it is the Rider's.
+    expect(bodies['auth/email/recovery/code']?['role'], 'RIDER');
+    expect(bodies['auth/email/recovery']?['role'], 'RIDER');
     expect(done, isFalse);
     expect(find.text('تسجيل الدخول'), findsOneWidget);
   });

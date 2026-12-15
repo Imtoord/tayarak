@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:tayarak_api/account_screens.dart';
 import 'package:tayarak_api/crash_reports.dart';
 import 'package:tayarak_api/splash.dart';
 import 'package:tayarak_api/tayarak_api.dart';
@@ -25,6 +26,8 @@ Future<void> main() async {
     app: 'rider',
     version: const String.fromEnvironment('APP_VERSION', defaultValue: 'dev'),
   );
+  // Riders may choose an 8-character password, like customers (owner, 15 December 2026).
+  newPasswordMinimum = 8;
   runApp(const RiderApp());
 }
 

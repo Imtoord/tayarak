@@ -7,7 +7,7 @@ import { openRecoveryLab } from './recovery-fixture.mjs';
 // A customer makes their own account with an email code and may order at once (docs/production/CUSTOMER_SIGN_UP.md).
 const names = ['EMAIL_PROVIDER', 'EMAIL_DAILY_LIMIT', 'CUSTOMER_STAFF_ONBOARDING'], saved = {};
 let L, base, address = 0;
-const secret = () => 'Nile river ' + randomBytes(3).toString('hex'), newPhone = () => '010' + String(randomBytes(4).readUInt32BE() % 1e8).padStart(8, '0'), newEmail = () => `customer.${randomBytes(6).toString('hex')}@example.test`;
+const secret = () => 'Nile' + randomBytes(2).toString('hex'), newPhone = () => '010' + String(randomBytes(4).readUInt32BE() % 1e8).padStart(8, '0'), newEmail = () => `customer.${randomBytes(6).toString('hex')}@example.test`;
 async function call(path, body, { token, method = 'POST' } = {}) {
   const r = await fetch(`${base}/api/${path}`, { method, headers: { 'Content-Type': 'application/json', 'Idempotency-Key': randomUUID(), 'X-Forwarded-For': `198.51.${address >> 8 & 255}.${address++ & 255}`, ...(token ? { Authorization: `Bearer ${token}` } : {}) }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
   const raw = await r.text(); return { status: r.status, body: raw ? JSON.parse(raw) : null };
@@ -66,6 +66,28 @@ describe('Customers sign up by email', { concurrency: false }, () => {
     await later(c.email);
     assert.equal((await call('auth/customer/sign-up/code', { email: c.email })).status, 200, 'the same answer for a known address');
     const note = (await inbox(c.email, 2)).at(-1); assert.match(note.subject, /عليه حساب/); assert.doesNotMatch(note.text, /\d{6}/);
+  });
+
+  it('lets one email hold a customer and a Rider account, each recovered from its own app', async () => {
+    const c = await joined(), riderPhone = newPhone(); await later(c.email);
+    const rider = await call('auth/rider/sign-up', { ticket: await ticketFor(c.email, 'auth/rider/sign-up/code'), displayName: 'نهى المندوبة', phone: riderPhone, password: secret(), regionId: L.region.id, vehicleType: 'MOTORCYCLE' });
+    assert.equal(rider.status, 201, JSON.stringify(rider));
+    await later(c.email);
+    // Still one customer per email: a second customer sign-up gets the "already has an account" note, without a code.
+    const notes = fakeInbox.filter(m => m.to === c.email).length;
+    assert.equal((await call('auth/customer/sign-up/code', { email: c.email })).status, 200);
+    assert.match((await inbox(c.email, notes + 1)).at(-1).subject, /عليه حساب/);
+    // And the database says the same, whatever the code path.
+    await assert.rejects(L.db.user.create({ data: { phone: `+2${newPhone()}`, email: c.email, displayName: 'x', role: 'CUSTOMER', passwordHash: 'NO_LOGIN_SYNTHETIC' } }), /Unique constraint/);
+    const row = phone => L.db.user.findUniqueOrThrow({ where: { phone: `+2${phone}` }, select: { passwordSetAt: true } }), riderBefore = (await row(riderPhone)).passwordSetAt;
+    await later(c.email);
+    assert.equal((await call('auth/email/recovery', { ticket: await ticketFor(c.email, 'auth/email/recovery/code'), password: secret() })).status, 409, 'an older app that does not say which is refused');
+    await later(c.email);
+    const next = secret(), ticket = await ticketFor(c.email, 'auth/email/recovery/code');
+    assert.equal((await call('auth/email/recovery', { ticket, password: next, role: 'CUSTOMER' })).status, 204);
+    assert.equal((await call('auth/login', { phone: `+2${c.phone}`, password: next })).status, 200);
+    assert.deepEqual((await row(riderPhone)).passwordSetAt, riderBefore, 'the Rider account is untouched');
+    assert.equal((await call('auth/email/recovery', { ticket: 'x'.repeat(43), password: next, role: 'BOSS' })).status, 400);
   });
 
   it('a forgotten password comes back by email; staff give a code only to a customer who has none', async () => {
