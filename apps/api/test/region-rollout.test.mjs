@@ -47,8 +47,10 @@ describe('Per-region rollout', { concurrency: false }, () => {
     for (const actor of [L.support, await L.user('CUSTOMER'), L.merchants[0], await L.rider()]) assert.equal((await L.api(actor, '/admin/rollout')).status, 403);
     const mine = await rollout(L.admin);
     assert.equal(mine.canSwitch, false); assert.deepEqual(mine.regions.map(r => r.id), [L.region.id]);
-    assert.deepEqual(mine.regions[0].services.map(s => s.service), ['SHOP_ORDERS', 'ANYTHING_ORDERS', 'PARCELS', 'RIDES', 'CHAT']);
-    assert.ok(mine.regions[0].services.every(s => !s.open && s.closedBy === 'NOT_IN_SERVER_SETTINGS' && s.switch.enabled && s.switch.version === 0));
+    assert.deepEqual(mine.regions[0].services.map(s => s.service), ['SHOP_ORDERS', 'ANYTHING_ORDERS', 'PARCELS', 'RIDES', 'CHAT', 'SHOP_PICKUP']);
+    // Shop pickup is the one service closed until a switch opens it (default off).
+    assert.ok(mine.regions[0].services.every(s => !s.open && s.closedBy === 'NOT_IN_SERVER_SETTINGS' && s.switch.enabled === !s.closedByDefault && s.switch.version === 0));
+    assert.deepEqual(mine.regions[0].services.filter(s => s.closedByDefault).map(s => s.service), ['SHOP_PICKUP']);
     const all = await rollout();
     assert.equal(all.canSwitch, true); assert.ok(all.regions.some(r => r.id === other.id)); assert.ok(all.regions.some(r => r.id === L.region.id));
     assert.deepEqual((await rollout(foreign)).regions.map(r => r.id), [other.id]);
@@ -93,7 +95,7 @@ describe('Per-region rollout', { concurrency: false }, () => {
     assert.equal(state.open, false); assert.equal(state.closedBy, 'STAFF_SWITCH'); assert.equal(state.serverOpen, true);
     assert.equal(state.switch.reason, 'Synthetic: shops overloaded'); assert.equal(state.switch.version, 3); assert.match(state.switch.updatedBy, /SUPER_ADMIN/);
     const customer = await L.user('CUSTOMER');
-    assert.deepEqual(await L.ok(customer, `/live/regions/${L.region.id}/status`), { regionId: L.region.id, liveCashOnDelivery: false, paused: false }, 'the app sees it exactly as a closed setting');
+    assert.deepEqual(await L.ok(customer, `/live/regions/${L.region.id}/status`), { regionId: L.region.id, liveCashOnDelivery: false, paused: false, shopPickup: false }, 'the app sees it exactly as a closed setting');
     const refused = await tryPlace(customer); assert.equal(refused.status, 503); assert.equal(refused.body.message, 'Real orders are not open in this region');
     // The order placed before goes on: its shop still accepts it.
     const part = await L.db.vendorOrder.findFirstOrThrow({ where: { orderId: placed.body.id } });

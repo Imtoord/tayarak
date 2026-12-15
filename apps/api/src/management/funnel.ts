@@ -97,7 +97,7 @@ export class FunnelService {
       UNION ALL
       SELECT x.d, 'DELIVERED', count(*) FROM (SELECT DISTINCT o."customerId", to_char(a."createdAt" AT TIME ZONE 'Africa/Cairo', 'YYYY-MM-DD') AS d
         FROM "AuditLog" a JOIN "Order" o ON o.id = a."entityId", b
-        WHERE a.action = 'LIVE_ORDER_DELIVERED' AND a."entityKind" = 'Order' AND a."createdAt" >= b.s AND a."createdAt" < b.e AND o."regionId" = ${region} AND NOT o."isSandbox" AND o.kind = 'STORE') x GROUP BY x.d`;
+        WHERE a.action IN ('LIVE_ORDER_DELIVERED', 'PICKUP_COLLECTED_STATED_BY_SHOP') AND a."entityKind" = 'Order' AND a."createdAt" >= b.s AND a."createdAt" < b.e AND o."regionId" = ${region} AND NOT o."isSandbox" AND o.kind = 'STORE') x GROUP BY x.d`;
     const names: Record<string, StepId> = { ...appSteps, PLACED: 'orderPlaced', DELIVERED: 'orderDelivered' };
     const byDay = new Map<string, Record<StepId, number>>();
     const blank = () => Object.fromEntries(funnelSteps.map(s => [s, 0])) as Record<StepId, number>;

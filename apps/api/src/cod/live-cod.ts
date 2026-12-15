@@ -6,7 +6,8 @@ import { AuthRequest, Principal } from '../identity/identity';
 import { Mutations } from '../management/mutations';
 import { riderSelf } from '../logistics/controls';
 import { branchScope, currentCustomer } from '../commerce/access';
-import { cancelLiveOrder, closeLiveOrder, dropStops } from '../commerce/orders';
+import { cancelLiveOrder, closeLiveOrder, dropStops, refuseVendorOrder } from '../commerce/orders';
+import { customerMayCancelPickup, noShowOpensAt, noShowReason, pickupView } from '../commerce/pickup';
 import { deliveryPhotos, orderPhotoFacts } from './order-photos';
 import { settleAfterCommit } from '../referrals/engine';
 import { integer, object, text } from '../validation';
@@ -255,21 +256,66 @@ export class LiveCodService {
 
   /** What the shop needs on its order card: the Rider's payment or refund, and whether each was answered. */
   async shopView(user: Principal, vendorOrderId: string) {
-    const vendor = await this.db.vendorOrder.findFirst({ where: { id: vendorOrderId, branch: branchScope(user), order: { isSandbox: false } }, select: { id: true, status: true, version: true, itemTotalPiasters: true, order: { select: { id: true, status: true, regionId: true } } } });
+    const vendor = await this.db.vendorOrder.findFirst({ where: { id: vendorOrderId, branch: branchScope(user), order: { isSandbox: false } }, select: { id: true, status: true, version: true, itemTotalPiasters: true, expectedReadyAt: true, readyAt: true, order: { select: { id: true, status: true, regionId: true, fulfilment: true } } } });
     if (!vendor) throw new NotFoundException();
     assertLiveRegion(vendor.order.regionId);
+    // A pickup order has no Rider and no cash rows: the shop sees when it promised it, and when "no-show" opens.
+    if (vendor.order.fulfilment === 'PICKUP') return { vendorOrderId, status: vendor.status, version: vendor.version, goodsPiasters: vendor.itemTotalPiasters, orderStatus: vendor.order.status, fulfilment: 'PICKUP',
+      readyBy: vendor.expectedReadyAt, readyAt: vendor.readyAt, noShowFrom: noShowOpensAt(vendor), payment: null, refund: null };
     const entry = async (kind: CashLedgerKind) => { const e = await this.latest(this.db, kind, vendorOrderId); return e ? { id: e.id, amountPiasters: e.amountPiasters, evidenceReference: e.evidenceReference, recordedAt: e.recordedAt, answer: e.acknowledgement?.answer ?? null } : null; };
-    return { vendorOrderId, status: vendor.status, version: vendor.version, goodsPiasters: vendor.itemTotalPiasters, orderStatus: vendor.order.status, payment: await entry('MERCHANT_GOODS_PAYMENT'), refund: await entry('MERCHANT_GOODS_REFUND') };
+    return { vendorOrderId, status: vendor.status, version: vendor.version, goodsPiasters: vendor.itemTotalPiasters, orderStatus: vendor.order.status, fulfilment: 'DELIVERY', payment: await entry('MERCHANT_GOODS_PAYMENT'), refund: await entry('MERCHANT_GOODS_REFUND') };
+  }
+
+  // ---- Shop pickup («استلام من المحل», commerce/pickup.ts) ------------------------------------------------------------
+
+  /**
+   * «العميل استلم ودفع»: the shop states that the customer took the goods and paid the shop. The order ends here. This is the
+   * shop's own statement, recorded as such in the audit log: the platform received nothing and writes no money row.
+   */
+  async pickupCollected(user: Principal, vendorOrderId: string, key: unknown, body: unknown) {
+    const input = object(body, ['expectedVersion']), expectedVersion = integer(input.expectedVersion, 'expectedVersion');
+    return this.mutations.run(user, key, `live:vendor-order:${vendorOrderId}:pickup-collected`, body, async tx => {
+      const vendor = await this.shopVendorOrder(tx, user, vendorOrderId);
+      if (vendor.order.fulfilment !== 'PICKUP') throw new ConflictException('Only a pickup order is handed over at the shop');
+      if (vendor.status === 'DELIVERED') return { vendorOrderId, status: 'DELIVERED', orderStatus: vendor.order.status };
+      if (['CANCELLATION_REQUESTED', 'CANCELLED', 'DISPUTED'].includes(vendor.order.status)) throw new ConflictException('This order is being cancelled or disputed');
+      if (vendor.version !== expectedVersion || vendor.status !== 'READY') throw new ConflictException('Mark the order ready first, or refresh');
+      await tx.vendorOrder.update({ where: { id: vendorOrderId }, data: { status: 'DELIVERED', version: { increment: 1 } } });
+      await closeLiveOrder(tx, vendor.orderId, 'DELIVERED');
+      await emitOrderNotice(tx, vendor.orderId, 'PICKUP_COLLECTED', `pickup-collected:${vendorOrderId}`, vendorOrderId);
+      // On the order, like LIVE_ORDER_DELIVERED, so the overview counts it among today's delivered orders.
+      await tx.auditLog.create({ data: { ...requestOrigin(), actorId: user.id, action: 'PICKUP_COLLECTED_STATED_BY_SHOP', entityKind: 'Order', entityId: vendor.orderId,
+        detailJson: { vendorOrderId, goodsPiasters: vendor.itemTotalPiasters, statement: 'The shop says the customer collected the goods and paid the shop', platformLedgerRows: 0 } } });
+      return { vendorOrderId, status: 'DELIVERED', orderStatus: 'DELIVERED' };
+    });
+  }
+
+  /** «العميل ما جاش»: from two hours after the goods were ready, the shop cancels; the goods go back on the shelf. */
+  async pickupNoShow(user: Principal, vendorOrderId: string, key: unknown, body: unknown) {
+    const input = object(body, ['expectedVersion']), expectedVersion = integer(input.expectedVersion, 'expectedVersion');
+    return this.mutations.run(user, key, `live:vendor-order:${vendorOrderId}:pickup-no-show`, body, async tx => {
+      const vendor = await this.shopVendorOrder(tx, user, vendorOrderId);
+      if (vendor.order.fulfilment !== 'PICKUP') throw new ConflictException('Only a pickup order is cancelled for a no-show');
+      if (vendor.version !== expectedVersion || vendor.status !== 'READY') throw new ConflictException('Only ready goods wait for the customer, or refresh');
+      const opens = noShowOpensAt(vendor);
+      if (!opens || Date.now() < opens.valueOf()) throw new ConflictException(`The customer has until ${opens?.toISOString() ?? 'two hours after ready'} to come`);
+      await emitOrderNotice(tx, vendor.orderId, 'PICKUP_NO_SHOW', `pickup-no-show:${vendorOrderId}`, vendorOrderId);
+      await refuseVendorOrder(tx, user, vendor.orderId, vendorOrderId, noShowReason);
+      await tx.auditLog.create({ data: { ...requestOrigin(), actorId: user.id, action: 'PICKUP_NO_SHOW_CANCELLED', entityKind: 'VendorOrder', entityId: vendorOrderId, detailJson: { orderId: vendor.orderId, readyAt: vendor.readyAt, readyBy: vendor.expectedReadyAt, reason: noShowReason } } });
+      const { status } = await tx.order.findUniqueOrThrow({ where: { id: vendor.orderId }, select: { status: true } });
+      return { vendorOrderId, status: 'CANCELLED', orderStatus: status };
+    });
   }
 
   // ---- Customer and staff ------------------------------------------------------------------------------------------
 
   /** Whether real orders are open in a region, for the apps and the portal to pick the real or the sandbox screens. */
   async regionStatus(regionId: string) {
-    try { assertLiveRegion(text(regionId, 'regionId', 64)); } catch { return { regionId, liveCashOnDelivery: false, paused: false }; }
-    if (await switchedOff(this.db, regionId, 'SHOP_ORDERS')) return { regionId, liveCashOnDelivery: false, paused: false };
+    try { assertLiveRegion(text(regionId, 'regionId', 64)); } catch { return { regionId, liveCashOnDelivery: false, paused: false, shopPickup: false }; }
+    if (await switchedOff(this.db, regionId, 'SHOP_ORDERS')) return { regionId, liveCashOnDelivery: false, paused: false, shopPickup: false };
     const row = await this.db.region.findUnique({ where: { id: regionId }, select: { livePausedAt: true } });
-    return { regionId, liveCashOnDelivery: true, paused: !!row?.livePausedAt };
+    // «استلام من المحل» is offered only where staff switched it on (closed by default).
+    return { regionId, liveCashOnDelivery: true, paused: !!row?.livePausedAt, shopPickup: !await switchedOff(this.db, regionId, 'SHOP_PICKUP') };
   }
 
   /** Pauses or resumes new real orders in a region (an incident). Open orders continue either way. Audited. */
@@ -290,8 +336,8 @@ export class LiveCodService {
   async customerOrders(user: Principal) {
     await currentCustomer(this.db, user);
     const rows = await this.db.order.findMany({ where: { customerId: user.id, isSandbox: false, kind: 'STORE', ride: null }, orderBy: { createdAt: 'desc' }, take: 50,
-      select: { id: true, status: true, version: true, regionId: true, createdAt: true, destinationText: true, productsTotalPiasters: true, deliveryFeePiasters: true, substitutionPreference: true, scheduledFor: true, dispatchAt: true, scheduleIssue: true, photos: deliveryPhotos,
-        vendorOrders: { select: { id: true, status: true, version: true, itemTotalPiasters: true, branch: { select: { label: true, addressText: true, vendor: { select: { name: true } } } },
+      select: { id: true, status: true, version: true, regionId: true, createdAt: true, fulfilment: true, destinationText: true, productsTotalPiasters: true, deliveryFeePiasters: true, substitutionPreference: true, scheduledFor: true, dispatchAt: true, scheduleIssue: true, photos: deliveryPhotos,
+        vendorOrders: { select: { id: true, status: true, version: true, itemTotalPiasters: true, expectedReadyAt: true, readyAt: true, branch: { select: { label: true, addressText: true, latitude: true, longitude: true, vendor: { select: { name: true } } } },
           items: { orderBy: { id: 'asc' }, select: { id: true, productNameSnapshot: true, optionsSnapshot: true, qty: true, removedQty: true, unitPricePiasters: true, totalPiasters: true, replacesItemId: true } } } },
         substitutions: { orderBy: { createdAt: 'desc' }, select: proposalView }, dispatchAssignment: { select: { active: true } } } });
     const now = new Date(), chat = liveChatEnabled(), chatOff = await regionsSwitchedOff(this.db, 'CHAT');
@@ -299,10 +345,11 @@ export class LiveCodService {
     // B8: the customer's answer to "did you receive the whole order?" (kept in the audit log), so the app hides the buttons.
     const answers = rows.length ? await this.db.auditLog.findMany({ where: { entityKind: 'Order', entityId: { in: rows.map(o => o.id) }, action: { in: ['LIVE_RECEIPT_CONFIRMED', 'LIVE_RECEIPT_DISPUTED'] } }, select: { entityId: true, action: true, createdAt: true } }) : [];
     const answerOf = (id: string) => answers.find(a => a.entityId === id);
-    return rows.map(({ dispatchAssignment, photos, ...o }) => ({ ...o, deliveryPhotos: orderPhotoFacts(photos), receiptAnswer: answerOf(o.id) ? (answerOf(o.id)!.action === 'LIVE_RECEIPT_CONFIRMED' ? 'CONFIRMED' : 'DISPUTED') : null,
+    return rows.map(({ dispatchAssignment, photos, ...o }) => ({ ...o, pickup: pickupView(o, o.vendorOrders[0]), deliveryPhotos: orderPhotoFacts(photos), receiptAnswer: answerOf(o.id) ? (answerOf(o.id)!.action === 'LIVE_RECEIPT_CONFIRMED' ? 'CONFIRMED' : 'DISPUTED') : null,
       receivedConfirmedAt: answerOf(o.id)?.action === 'LIVE_RECEIPT_CONFIRMED' ? answerOf(o.id)!.createdAt : null,
       // B9: «cancel the whole order» only before delivery; after it, returns are the path.
-      canCancel: canRequestCancellation(o.status), canRequestCancellation: canRequestCancellation(o.status), returnsOpen: returns && ['DELIVERED', 'DISPUTED'].includes(o.status), riderAssigned: !!dispatchAssignment?.active, chatAvailable: chat && !chatOff.has(o.regionId) && !['DELIVERED', 'CANCELLED'].includes(o.status), scheduledLocal: cairoLocal(o.scheduledFor), substitutions: o.substitutions.map(row => shownProposal(row, now)), toPayPiasters: livePayable(o.status, o.vendorOrders.filter(v => !['CANCELLED', 'RETURNED'].includes(v.status)), o.deliveryFeePiasters) }));
+      // A pickup order: cancelled alone only before the shop accepts; returns go through the shop, not the app (no Rider).
+      canCancel: canRequestCancellation(o.status) && customerMayCancelPickup(o), canRequestCancellation: canRequestCancellation(o.status) && customerMayCancelPickup(o), returnsOpen: returns && o.fulfilment !== 'PICKUP' && ['DELIVERED', 'DISPUTED'].includes(o.status), riderAssigned: !!dispatchAssignment?.active, chatAvailable: chat && !chatOff.has(o.regionId) && !['DELIVERED', 'CANCELLED'].includes(o.status), scheduledLocal: cairoLocal(o.scheduledFor), substitutions: o.substitutions.map(row => shownProposal(row, now)), toPayPiasters: livePayable(o.status, o.vendorOrders.filter(v => !['CANCELLED', 'RETURNED'].includes(v.status)), o.deliveryFeePiasters) }));
   }
 
 
@@ -515,6 +562,8 @@ class LiveCodController {
   @Post('vendor-orders/:id/answer') @Header('Cache-Control', 'no-store') shopAnswer(@Req() r: AuthRequest, @Param('id') id: string, @Body() b: unknown) { return this.live.shopAnswer(r.principal, id, key(r), b); }
   @Post('vendor-orders/:id/handover') @Header('Cache-Control', 'no-store') handover(@Req() r: AuthRequest, @Param('id') id: string, @Body() b: unknown) { return this.live.handover(r.principal, id, key(r), b); }
   @Post('vendor-orders/:id/returned') @Header('Cache-Control', 'no-store') returned(@Req() r: AuthRequest, @Param('id') id: string, @Body() b: unknown) { return this.live.returned(r.principal, id, key(r), b); }
+  @Post('vendor-orders/:id/pickup-collected') @Header('Cache-Control', 'no-store') pickupCollected(@Req() r: AuthRequest, @Param('id') id: string, @Body() b: unknown) { return this.live.pickupCollected(r.principal, id, key(r), b); }
+  @Post('vendor-orders/:id/pickup-no-show') @Header('Cache-Control', 'no-store') pickupNoShow(@Req() r: AuthRequest, @Param('id') id: string, @Body() b: unknown) { return this.live.pickupNoShow(r.principal, id, key(r), b); }
 
   @Post('orders/:id/cancel') @Header('Cache-Control', 'no-store') cancel(@Req() r: AuthRequest, @Param('id') id: string, @Body() b: unknown) { return this.live.cancel(r.principal, id, key(r), b); }
   @Post('orders/:id/receipt') @Header('Cache-Control', 'no-store') receipt(@Req() r: AuthRequest, @Param('id') id: string, @Body() b: unknown) { return this.live.receipt(r.principal, id, key(r), b); }

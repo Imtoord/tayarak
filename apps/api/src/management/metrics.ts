@@ -47,7 +47,7 @@ export class MetricsService {
       SELECT to_char(a."createdAt" AT TIME ZONE 'Africa/Cairo', 'YYYY-MM-DD'), 'delivered', count(DISTINCT o.id), COALESCE(sum((a."detailJson"->>'goodsPiasters')::bigint), 0)::bigint,
           COALESCE(sum(CASE WHEN a.action = 'PARCEL_DELIVERED' THEN o."deliveryFeePiasters"::bigint ELSE (a."detailJson"->>'feePiasters')::bigint END), 0)::bigint
         FROM "AuditLog" a JOIN "Order" o ON o.id = a."entityId", b
-        WHERE a.action IN ('LIVE_ORDER_DELIVERED', 'PARCEL_DELIVERED') AND a."entityKind" = 'Order' AND a."createdAt" >= b.s AND a."createdAt" < b.e AND o."regionId" = ${region} AND NOT o."isSandbox" GROUP BY 1
+        WHERE a.action IN ('LIVE_ORDER_DELIVERED', 'PARCEL_DELIVERED', 'PICKUP_COLLECTED_STATED_BY_SHOP') AND a."entityKind" = 'Order' AND a."createdAt" >= b.s AND a."createdAt" < b.e AND o."regionId" = ${region} AND NOT o."isSandbox" GROUP BY 1
       UNION ALL
       SELECT to_char(c.at AT TIME ZONE 'Africa/Cairo', 'YYYY-MM-DD'), 'cancelled', count(*), 0::bigint, 0::bigint
         FROM (SELECT COALESCE((SELECT min(a."createdAt") FROM "AuditLog" a WHERE a."entityKind" = 'Order' AND a."entityId" = o.id AND a.action IN ('LIVE_ORDER_CANCELLATION', 'ORDER_CANCELLATION_REQUESTED')), o."updatedAt") AS at

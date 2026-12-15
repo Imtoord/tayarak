@@ -9,6 +9,7 @@ import 'chat_screen.dart';
 import 'keep_fresh.dart';
 import 'live_return_screen.dart';
 import 'photo.dart';
+import 'pickup_card.dart';
 import 'rider_statement_screen.dart';
 import 'support_screen.dart';
 import 'substitutions_screen.dart';
@@ -498,8 +499,11 @@ class _RiderLiveScreenState extends State<RiderLiveScreen> with _LiveWork {
 
 /// The customer's real orders: what they will pay at the door, cancel before pickup, confirm or report a problem.
 class CustomerLiveOrdersScreen extends StatefulWidget {
-  const CustomerLiveOrdersScreen({super.key, required this.api});
+  const CustomerLiveOrdersScreen({super.key, required this.api, this.openMap});
   final TayarakApi api;
+
+  /// Opens a pickup shop's point in the phone's maps app (the app owns the launcher).
+  final void Function(Uri uri)? openMap;
   @override
   State<CustomerLiveOrdersScreen> createState() =>
       _CustomerLiveOrdersScreenState();
@@ -543,6 +547,13 @@ class _CustomerLiveOrdersScreenState extends State<CustomerLiveOrdersScreen>
   String amountLine(LiveCustomerOrder o) => switch (o.status) {
     'CANCELLED' => tr('الطلب اتلغى، مفيش حاجة تدفعها'),
     'CANCELLATION_REQUESTED' => tr('الطلب بيتلغى، مفيش حاجة تدفعها'),
+    // «استلام من المحل»: the shop is paid at the counter, and there is no delivery.
+    'DELIVERED' || 'DISPUTED' when o.isPickup => tr('دفعت للمحل {amount}', {
+      'amount': egp(o.toPayPiasters),
+    }),
+    _ when o.isPickup => tr('هتدفع للمحل {amount}', {
+      'amount': egp(o.toPayPiasters),
+    }),
     'DELIVERED' || 'DISPUTED' => tr('دفعت عند الاستلام {amount}', {
       'amount': egp(o.toPayPiasters),
     }),
@@ -601,8 +612,16 @@ class _CustomerLiveOrdersScreenState extends State<CustomerLiveOrdersScreen>
                 StatusChip(liveStatusLabel(o.status, o.shops.length)),
               ],
             ),
-            if (!['CANCELLED', 'CANCELLATION_REQUESTED'].contains(o.status))
+            if (!o.isPickup &&
+                !['CANCELLED', 'CANCELLATION_REQUESTED'].contains(o.status))
               Text(tr('منها توصيل {amount}', {'amount': egp(o.feePiasters)})),
+            if (o.pickup case final pickup?)
+              PickupCard(
+                pickup: pickup,
+                orderStatus: o.status,
+                toPayPiasters: o.toPayPiasters,
+                openMap: widget.openMap,
+              ),
             if (o.isScheduled)
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: 4),
@@ -660,7 +679,14 @@ class _CustomerLiveOrdersScreenState extends State<CustomerLiveOrdersScreen>
                 onPressed: busy ? null : () => reschedule(o),
                 child: Text(tr('غيّر الميعاد')),
               ),
-            if (open && !pickedUp)
+            if (open && o.isPickup && !o.canCancel)
+              Notice(
+                tr(
+                  'المحل قبل طلبك وبيجهّزه. لو عايز تلغي، كلّم المحل أو خدمة العملاء.',
+                ),
+                tone: Tone.info,
+              ),
+            if (open && !pickedUp && o.canCancel)
               TextButton(
                 onPressed: busy
                     ? null
@@ -847,9 +873,13 @@ class LiveCheckoutScreen extends StatefulWidget {
     required this.api,
     required this.cart,
     this.addAddress,
+    this.pickupAvailable = false,
   });
   final TayarakApi api;
   final Cart cart;
+
+  /// «استلام من المحل» is switched on in the cart's region (LiveRegionStatus.pickup). Off by default.
+  final bool pickupAvailable;
 
   /// Opens the app's own address form and returns the saved address id, or null when the customer went back
   /// (QA 1.0.0 B5: checkout used to dead-end when no address was saved).
@@ -869,6 +899,14 @@ class _LiveCheckoutScreenState extends State<LiveCheckoutScreen>
   /// Scheduled orders (F10.7): "pick a time" chosen, and the slot.
   bool later = false;
   String? slot;
+
+  /// «هستلم من المحل بنفسي»: no address, no delivery price, the shop is paid at pickup.
+  bool pickup = false;
+
+  /// Pickup is only for a cart from one shop branch.
+  bool get oneShop =>
+      widget.cart.lines.map((l) => l.branchId).toSet().length == 1;
+  bool get canPickup => widget.pickupAvailable && oneShop;
 
   @override
   void initState() {
@@ -919,6 +957,60 @@ class _LiveCheckoutScreenState extends State<LiveCheckoutScreen>
     done('quote:${place!.id}:$vehicle');
     if (mounted) setState(() => quote = value);
   });
+
+  Future<void> orderPickup() => work(() async {
+    unawaited(widget.api.funnelEvent(FunnelStep.checkoutOpened));
+    final action = 'order:pickup:${widget.cart.version}:$preference';
+    final id = await widget.api.liveCheckout(
+      cartVersion: widget.cart.version,
+      pickup: true,
+      key: keyFor(action),
+      substitutionPreference: preference,
+    );
+    done(action);
+    if (mounted) Navigator.pop(context, id);
+  });
+
+  /// The choice between delivery and «استلام من المحل», shown only where the region has pickup on.
+  Widget fulfilmentChoice() => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      Text(
+        tr('هتستلم إزاي؟'),
+        style: const TextStyle(fontWeight: FontWeight.w800),
+      ),
+      RadioGroup<bool>(
+        groupValue: pickup && canPickup,
+        onChanged: (v) {
+          if (busy || v == null) return;
+          setState(() {
+            pickup = v && canPickup;
+            quote = null;
+          });
+        },
+        child: Column(
+          children: [
+            RadioListTile<bool>(
+              value: false,
+              title: Text(tr('توصيل لحد البيت')),
+            ),
+            RadioListTile<bool>(
+              value: true,
+              enabled: canPickup,
+              title: Text(tr('هستلم من المحل بنفسي')),
+              subtitle: Text(
+                canPickup
+                    ? tr('من غير توصيل. تدفع للمحل كاش لما تستلم.')
+                    : tr(
+                        'الاستلام من المحل متاح بس لما الطلب كله من محل واحد.',
+                      ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    ],
+  );
 
   Future<void> order() => work(() async {
     final action = 'order:${quote!.id}:${slot ?? 'now'}:$preference';
@@ -1024,6 +1116,23 @@ class _LiveCheckoutScreenState extends State<LiveCheckoutScreen>
 
   /// The one next step, always at the bottom of the screen.
   Widget? nextStep() {
+    if (pickup && canPickup) {
+      return Material(
+        color: Colors.white,
+        elevation: 12,
+        child: SafeArea(
+          top: false,
+          minimum: const EdgeInsets.fromLTRB(16, 10, 16, 10),
+          child: FilledButton(
+            style: FilledButton.styleFrom(
+              minimumSize: const Size.fromHeight(52),
+            ),
+            onPressed: busy ? null : orderPickup,
+            child: Text(tr('أكّد الطلب')),
+          ),
+        ),
+      );
+    }
     if (places == null || places!.isEmpty) return null;
     final button = quote == null
         ? FilledButton(
@@ -1064,15 +1173,58 @@ class _LiveCheckoutScreenState extends State<LiveCheckoutScreen>
           orderLines(),
           const SizedBox(height: 10),
         ],
-        Notice(
-          tr(
-            'هتدفع كاش للمندوب لما الطلب يوصلك: البضاعة والتوصيل. مفيش دفع دلوقتي.',
+        if (pickup && canPickup)
+          Notice(
+            tr(
+              'هتدفع للمحل كاش لما تستلم طلبك: تمن المنتجات بس، من غير توصيل. مفيش دفع دلوقتي.',
+            ),
+            tone: Tone.info,
+          )
+        else
+          Notice(
+            tr(
+              'هتدفع كاش للمندوب لما الطلب يوصلك: البضاعة والتوصيل. مفيش دفع دلوقتي.',
+            ),
+            tone: Tone.info,
           ),
-          tone: Tone.info,
-        ),
-        if (places != null && places!.isEmpty && widget.addAddress == null)
+        if (widget.pickupAvailable) ...[
+          fulfilmentChoice(),
+          const SizedBox(height: 8),
+        ],
+        if (pickup && canPickup) ...[
+          Text(
+            tr('هتستلم من {shop}', {
+              'shop': isolate(widget.cart.lines.first.branchLabel),
+            }),
+            style: const TextStyle(fontWeight: FontWeight.w800),
+          ),
+          Text(
+            tr(
+              'المحل هيقولك هيبقى جاهز إمتى لما يقبل الطلب، وهتلاقي عنوانه والخريطة في «طلباتك».',
+            ),
+            style: const TextStyle(color: tayarakMuted),
+          ),
+          const SizedBox(height: 12),
+          Text(
+            tr('الإجمالي {amount}', {'amount': egp(widget.cart.totalPiasters)}),
+            style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 18),
+          ),
+          const SizedBox(height: 12),
+          SubstitutionPreferencePicker(
+            value: preference,
+            enabled: !busy,
+            onChanged: (v) => setState(() => preference = v),
+          ),
+        ],
+        if (!(pickup && canPickup) &&
+            places != null &&
+            places!.isEmpty &&
+            widget.addAddress == null)
           Notice(tr('ضيف عنوان الأول من «عناويني».'), tone: Tone.warning),
-        if (places != null && places!.isEmpty && widget.addAddress != null)
+        if (!(pickup && canPickup) &&
+            places != null &&
+            places!.isEmpty &&
+            widget.addAddress != null)
           Notice(
             tr('محتاجين عنوان نوصّل عليه.'),
             tone: Tone.warning,
@@ -1083,7 +1235,7 @@ class _LiveCheckoutScreenState extends State<LiveCheckoutScreen>
               label: Text(tr('ضيف عنوان')),
             ),
           ),
-        if (places != null && places!.isNotEmpty) ...[
+        if (!(pickup && canPickup) && places != null && places!.isNotEmpty) ...[
           Text(
             tr('هنوصّل فين؟'),
             style: TextStyle(fontWeight: FontWeight.w800),

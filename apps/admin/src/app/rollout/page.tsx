@@ -2,7 +2,7 @@
 import { useI18n, useT } from '../../l10n/provider';
 import { useCallback, useEffect, useState } from 'react';
 import RecoveryStatus from '../recovery-status';
-import { closedReasons, parseRollout, type Rollout, type RolloutRegion, type ServiceRow, serviceLabels, stateLabel, switchAction } from '../rollout.mjs';
+import { closedText, parseRollout, type Rollout, type RolloutRegion, type ServiceRow, serviceLabels, stateLabel, switchAction } from '../rollout.mjs';
 import SessionGate from '../session-gate';
 import { Badge, Empty, PageHead, Skeleton } from '../ui';
 import { useRecovery } from '../use-recovery';
@@ -14,8 +14,8 @@ function Service({ row, canSwitch, busy, onSwitch }: { row: ServiceRow; canSwitc
   const info = serviceLabels[row.service], state = stateLabel(row), action = switchAction(row);
   return <li className="rollout-service">
     <div><strong>{t(info.label)}</strong> <Badge tone={state.tone}>{t(state.text)}</Badge></div>
-    {row.closedBy && <p className="small-note">{t(closedReasons[row.closedBy])}{row.closedBy === 'NOT_IN_SERVER_SETTINGS' && <> (<bdi dir="ltr">{info.setting}</bdi>)</>}</p>}
-    {!row.switch.enabled && <p className="small-note">{t('مقفولة من هنا: {reason}', { reason: '\u2068' + row.switch.reason + '\u2069' })}{row.switch.updatedBy ? ` — ${row.switch.updatedBy}` : ''}{row.switch.updatedAt ? t('، ') + when(row.switch.updatedAt) : ''}</p>}
+    {row.closedBy && <p className="small-note">{t(closedText(row))}{row.closedBy === 'NOT_IN_SERVER_SETTINGS' && <> (<bdi dir="ltr">{info.setting}</bdi>)</>}</p>}
+    {!row.switch.enabled && row.switch.reason !== null && <p className="small-note">{t('مقفولة من هنا: {reason}', { reason: '\u2068' + row.switch.reason + '\u2069' })}{row.switch.updatedBy ? ` — ${row.switch.updatedBy}` : ''}{row.switch.updatedAt ? t('، ') + when(row.switch.updatedAt) : ''}</p>}
     {canSwitch && <button disabled={busy} onClick={() => onSwitch(row)}>{t(action.label)}</button>}
   </li>;
 }
@@ -36,6 +36,7 @@ function RolloutPage({ session, expired }: { session: WebSession; expired: () =>
   </PageHead>
     <RecoveryStatus {...desk} />{!data && desk.busy && <Skeleton />}
     {data && !data.canSwitch && <p className="hint">{t('إنت شايف مناطقك بس. القفل والفتح للمدير العام.')}</p>}
+    {data && <p className="small-note">{t('«استلام من المحل» بس مقفولة من الأول، والمدير العام بيفتحها من هنا لكل منطقة لوحدها.')}</p>}
     {data && <p className="small-note">{t('التغيير بيوصل لكل نسخ السيرفر في خلال {seconds} ثواني، وبيتسجل في سجل المراجعة بالسبب.', { seconds: data.cacheSeconds })}</p>}
     {data && !data.regions.length && <Empty title={t('مفيش مناطق')}>{t('مفيش مناطق تابعة ليك.')}</Empty>}
     <div className="case-grid">{data?.regions.map(region => <article className="case-card" key={region.id}>

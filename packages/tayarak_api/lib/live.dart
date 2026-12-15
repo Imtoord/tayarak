@@ -289,10 +289,72 @@ class LiveRiderOrder {
       open.isNotEmpty && open.every((s) => s.status == 'PICKED_UP');
 }
 
+/// «استلام من المحل» (owner, 15 December 2026): where and when the customer collects a pickup order, and pays the shop.
+class LivePickup {
+  LivePickup.fromJson(Json v)
+    : shopName = v['shopName'] as String? ?? '',
+      branchLabel = v['branchLabel'] as String? ?? '',
+      address = v['addressText'] as String? ?? '',
+      latitude = (v['latitude'] as num?)?.toDouble(),
+      longitude = (v['longitude'] as num?)?.toDouble(),
+      readyBy = v['readyBy'] is String
+          ? DateTime.tryParse(v['readyBy'] as String)
+          : null,
+      readyAt = v['readyAt'] is String
+          ? DateTime.tryParse(v['readyAt'] as String)
+          : null,
+      status = v['status'] as String? ?? '';
+
+  /// Null for a delivered order (or an older service that does not say).
+  static LivePickup? maybe(Object? v) =>
+      v is Map<String, dynamic> ? LivePickup.fromJson(v) : null;
+  final String shopName, branchLabel, address, status;
+  final double? latitude, longitude;
+
+  /// The time the shop promised when it accepted, and when it marked the goods ready.
+  final DateTime? readyBy, readyAt;
+
+  /// The shop as people say it: its name, and the branch when it is not the same.
+  String get place => branchLabel.isEmpty || branchLabel == shopName
+      ? shopName
+      : '$shopName • $branchLabel';
+
+  /// A map search for the shop's point, opened by the phone's maps app or the browser.
+  Uri? get mapUri => latitude == null || longitude == null
+      ? null
+      : Uri.https('www.google.com', '/maps/search/', {
+          'api': '1',
+          'query': '$latitude,$longitude',
+        });
+}
+
+/// "4:15" on the phone's clock, the way a shop says a time.
+String pickupClock(DateTime at) {
+  final local = at.toLocal(),
+      hour = local.hour % 12 == 0 ? 12 : local.hour % 12;
+  return '$hour:${local.minute.toString().padLeft(2, '0')}';
+}
+
+/// Where a region stands for real orders: open, paused, and whether «استلام من المحل» is on.
+class LiveRegionStatus {
+  const LiveRegionStatus({
+    this.live = false,
+    this.paused = false,
+    this.pickup = false,
+  });
+  LiveRegionStatus.fromJson(Json v)
+    : live = v['liveCashOnDelivery'] == true,
+      paused = v['paused'] == true,
+      pickup = v['liveCashOnDelivery'] == true && v['shopPickup'] == true;
+  final bool live, paused, pickup;
+}
+
 class LiveCustomerOrder {
   LiveCustomerOrder.fromJson(Json v)
     : id = text(v['id']),
       status = text(v['status']),
+      pickup = LivePickup.maybe(v['pickup']),
+      canCancel = v['canCancel'] != false,
       version = v['version'] is int ? v['version'] as int : 0,
       scheduledDay = v['scheduledLocal'] is Map
           ? (v['scheduledLocal'] as Map)['day'] as String?
@@ -323,6 +385,13 @@ class LiveCustomerOrder {
   final String id, status, destination, preference;
   final DateTime createdAt;
   final int feePiasters, toPayPiasters, version;
+
+  /// Set for «استلام من المحل»: the customer collects it at the shop and pays the shop; null for a delivery.
+  final LivePickup? pickup;
+  bool get isPickup => pickup != null;
+
+  /// The service's answer to "may the customer cancel alone now" (a pickup order: only before the shop accepts).
+  final bool canCancel;
   final List<LiveShop> shops;
   final List<Substitution> substitutions;
 
@@ -439,6 +508,22 @@ extension LiveCalls on TayarakApi {
     ),
   );
 
+  /// Whether real orders and «استلام من المحل» are open in a region. Any failure means closed.
+  Future<LiveRegionStatus> liveRegionStatus(String regionId) async {
+    try {
+      return LiveRegionStatus.fromJson(
+        jsonObject(
+          await _request(
+            'GET',
+            'live/regions/${Uri.encodeComponent(regionId)}/status',
+          ),
+        ),
+      );
+    } on ApiException {
+      return const LiveRegionStatus();
+    }
+  }
+
   /// Whether real cash-on-delivery orders are open in a region. Any failure means no.
   Future<bool> liveRegion(String regionId) async {
     try {
@@ -455,12 +540,14 @@ extension LiveCalls on TayarakApi {
   }
 
   /// [scheduledFor] is the start of a slot from [ScheduledCalls.cartSlots]; null delivers now.
+  /// [pickup]: «استلام من المحل», with no [quoteId] (no delivery price) and no slot.
   Future<String> liveCheckout({
     required int cartVersion,
-    required String quoteId,
+    String? quoteId,
     required String key,
     String? substitutionPreference,
     String? scheduledFor,
+    bool pickup = false,
   }) async => text(
     jsonObject(
       await _request(
@@ -469,7 +556,8 @@ extension LiveCalls on TayarakApi {
         key: key,
         body: {
           'cartVersion': cartVersion,
-          'quoteId': quoteId,
+          'quoteId': ?quoteId,
+          if (pickup) 'fulfilment': 'PICKUP',
           'substitutionPreference': ?substitutionPreference,
           'scheduledFor': ?scheduledFor,
         },
