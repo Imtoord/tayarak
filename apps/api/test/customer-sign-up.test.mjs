@@ -7,7 +7,7 @@ import { openRecoveryLab } from './recovery-fixture.mjs';
 // A customer makes their own account with an email code and may order at once (docs/production/CUSTOMER_SIGN_UP.md).
 const names = ['EMAIL_PROVIDER', 'EMAIL_DAILY_LIMIT', 'CUSTOMER_STAFF_ONBOARDING'], saved = {};
 let L, base, address = 0;
-const secret = () => 'Nile' + randomBytes(2).toString('hex'), newPhone = () => '010' + String(randomBytes(4).readUInt32BE() % 1e8).padStart(8, '0'), newEmail = () => `customer.${randomBytes(6).toString('hex')}@example.test`;
+const secret = () => 'Nile river ' + randomBytes(3).toString('hex'), newPhone = () => '010' + String(randomBytes(4).readUInt32BE() % 1e8).padStart(8, '0'), newEmail = () => `customer.${randomBytes(6).toString('hex')}@example.test`;
 async function call(path, body, { token, method = 'POST' } = {}) {
   const r = await fetch(`${base}/api/${path}`, { method, headers: { 'Content-Type': 'application/json', 'Idempotency-Key': randomUUID(), 'X-Forwarded-For': `198.51.${address >> 8 & 255}.${address++ & 255}`, ...(token ? { Authorization: `Bearer ${token}` } : {}) }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
   const raw = await r.text(); return { status: r.status, body: raw ? JSON.parse(raw) : null };

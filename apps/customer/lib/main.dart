@@ -41,8 +41,6 @@ Future<void> main() async {
     app: 'customer',
     version: const String.fromEnvironment('APP_VERSION', defaultValue: 'dev'),
   );
-  // Customers may choose an 8-character password (owner decision D10).
-  newPasswordMinimum = 8;
   runApp(const TayarakCustomer());
 }
 

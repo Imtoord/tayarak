@@ -5,7 +5,7 @@ import { commonBases, commonPasswords } from './common-passwords';
 
 /**
  * Rules for a password being set (sign-up, activation, recovery, change), on top of the length (SEC-22): customers
- * choose 8–128 characters (owner decision D10, 12 December 2026); staff, shops and Riders keep 15–128.
+ * choose 15–128 characters like everybody else (owner, 15 December 2026; D10 had allowed 8 from 12 December).
  * Signing in keeps checking only the length, so an existing password is never locked out.
  *
  * - No invisible or control characters (zero-width spaces, direction marks, BOM): two passwords that look the same
@@ -44,7 +44,7 @@ function isRun(value: string): boolean {
 }
 
 /** The shortest password a role may choose (D10). Signing in only checks the overall 8–128 length. */
-export const passwordMinimum = (role: UserRole | string): number => role === UserRole.CUSTOMER ? 8 : 15;
+export const passwordMinimum = (_role?: UserRole | string): number => 15;
 
 /** Refuses a new password shorter than the role allows; called once the account's role is known. */
 export function longEnough(secret: string, role: UserRole | string): string {

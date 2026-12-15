@@ -32,4 +32,16 @@ export default {
   'كاش حقيقي': 'Real cash',
   'الكاش متوقف': 'Cash paused',
   'تجريبي': 'Demo',
+  // The admin's bell (inbox-bell.tsx, 2026-12-15)
+  'مندوبين ومحلات عايزين ينضموا': 'Riders and shops asking to join',
+  'صور مندوبين مستنية موافقتك': 'Rider photos waiting for your approval',
+  'صور محلات مستنية موافقتك': 'Shop pictures waiting for your approval',
+  'منتجات وصور منتجات مستنية المراجعة': 'Products and product photos waiting for review',
+  'مرتجعات مستنية موافقتك': 'Returns waiting for your approval',
+  'اعتراضات على تقييمات': 'Review appeals',
+  'مستنياك {count} حاجة': '{count} things waiting for you',
+  'مستني قرارك': 'Waiting for your decision',
+  'مقدرناش نجيب الجديد. هنحاول تاني بعد شوية.': 'Could not get the latest. Trying again shortly.',
+  'مفيش حاجة مستنياك دلوقتي.': 'Nothing is waiting for you right now.',
+  'فعّل الإشعارات عشان أي حاجة جديدة توصلك حتى لو الصفحة مقفولة.': 'Turn on alerts so anything new reaches you even with this page closed.',
 };

@@ -53,6 +53,9 @@ iOS needs a Mac, an Apple Developer account and an APNs key in Firebase; it is n
 
 ## Browser push (the shops' portal)
 
+Admins get the same browser alerts for what waits for their decision: see [STAFF_INBOX.md](STAFF_INBOX.md).
+
+
 Status: **built, off until `WEB_PUSH_PRIVATE_KEY` is set.** It needs no account: it is the open Web Push standard (RFC 8030, 8291, 8292), written with Node's own crypto in `apps/api/src/notifications/web-push.ts`.
 
 - **How it works:** the shop presses «فعّل الإشعارات». The browser makes a subscription for our public key (`GET /api/devices/web-key`) and the portal sends it to `POST /api/devices {token, platform: "WEB"}`. The worker then sends each real-order notice to it, encrypted for that browser. `public/sw.js` shows the alert with the portal's tab closed, and a click opens the orders.

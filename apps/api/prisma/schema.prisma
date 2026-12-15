@@ -2802,6 +2802,15 @@ model LiveReturnEvent {
   @@unique([caseId, version])
 }
 
+/// A waiting item that staff browsers were already told about (management/inbox.ts), so each alert goes out once.
+model StaffAlert {
+  kind String
+  entityId String
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  @@id([kind, entityId])
+  @@index([createdAt])
+}
+
 /// A phone that may receive push notifications (D9). One token belongs to one signed-in user at a time.
 model DeviceToken {
   id String @id @default(cuid())

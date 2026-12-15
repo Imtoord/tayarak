@@ -241,7 +241,7 @@ void main() {
         });
       });
       addTearDown(api.close);
-      // Tall enough for the whole detail, including the Rider tracking entry.
+      // Tall enough for the whole detail.
       tester.view
         ..physicalSize = const Size(800, 2400)
         ..devicePixelRatio = 1;
@@ -251,8 +251,18 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.text('سجل خاص للجلسة السابقة'), findsOneWidget);
-      expect(find.text('إجمالي الطلب'), findsOneWidget);
-      expect(find.textContaining('16.01'), findsOneWidget);
+      // Only the delivery fee under the shops (owner, 15 December 2026): no products total, no order total, and no
+      // tracking or help entries on this screen.
+      expect(find.text('التوصيل'), findsOneWidget);
+      expect(find.textContaining('15.00'), findsOneWidget);
+      for (final gone in [
+        'إجمالي الطلب',
+        'كل المنتجات',
+        'تابع المندوب',
+        'محتاج مساعدة في الطلب؟',
+      ]) {
+        expect(find.text(gone), findsNothing, reason: gone);
+      }
       await api.logout();
       await api.login(
         '+10000000000000',
@@ -300,7 +310,7 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.text('فرع خاص قبل سحب الصلاحية'), findsOneWidget);
-      expect(find.text('إجمالي الطلب'), findsNothing);
+      expect(find.text('التوصيل'), findsNothing, reason: 'no fee saved yet');
       revoked = true;
       await tester.tap(find.byTooltip('تحديث التفاصيل'));
       await tester.pumpAndSettle();

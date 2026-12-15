@@ -69,7 +69,7 @@ It uses an authenticator app (TOTP: SHA-1, 6 digits, 30 seconds). The portal dra
 
 - Attempt limits per address are counted in memory, so several API instances need a shared limit at their proxy. The limits on phone codes and second steps are in the database.
 - `trust proxy` accepts only a proxy on the same machine. Other hosting needs its own reviewed setting.
-- Customers choose a password of 8–128 characters (owner decision D10, 12 December 2026), with the easy-password checks in `password-policy.ts` (no runs, no common passwords, no phone number, at least 5 different characters). Staff, shops and Riders keep 15–128. Signing in checks only 8–128.
+- Everybody chooses a password of 15–128 characters (owner, 15 December 2026; from 12 December customers had been allowed 8 under D10), with the easy-password checks in `password-policy.ts` (no runs, no common passwords, no phone number, at least 5 different characters). Signing in still accepts any stored password of 8 or more, so a customer who chose a shorter one then is never locked out.
 - There is no account deletion by the customer yet. It depends on the data-retention policy.
 
 ## Going back

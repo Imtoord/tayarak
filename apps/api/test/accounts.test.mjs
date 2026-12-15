@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { after, before, describe, it } from 'node:test';
 import { openRecoveryLab } from './recovery-fixture.mjs';
+import { hashPassword } from '../dist/identity/password.js';
 
 let L, S, P, base, address = 0, other;
 const names = ['IDENTITY_SANDBOX_SMS_ENABLED', 'IDENTITY_MFA_KEY', 'IDENTITY_STAFF_MFA_REQUIRED'], saved = {};
@@ -127,17 +128,17 @@ describe('Accounts, phone codes, recovery and two-step sign-in', { concurrency: 
 
     // Sign-up: the phone is known from the ticket; the refusal leaves the ticket usable.
     const phone = newPhone(), local = '0' + phone.slice(3), ticket = await verified('auth/sign-up', phone);
-    const refused = await call('auth/sign-up', { ticket, displayName: 'x', password: local + 'x' }); assert.equal(refused.status, 400); assert.match(refused.body.message, /phone/);
+    const refused = await call('auth/sign-up', { ticket, displayName: 'x', password: local + 'x-river-boats' }); assert.equal(refused.status, 400); assert.match(refused.body.message, /phone/);
     assert.equal((await call('auth/sign-up', { ticket, displayName: 'x', password: 'ab' + phone.slice(-9) })).status, 400, 'the last 9 digits');
-    const token = (await yes(call('auth/sign-up', { ticket, displayName: 'x', password: 'Nile-boat-7x' }))).accessToken;
+    const token = (await yes(call('auth/sign-up', { ticket, displayName: 'x', password: 'Nile-boat-7x-sails' }))).accessToken;
     // Changing the password: the account's own phone.
-    assert.match((await call('auth/password', { currentPassword: 'Nile-boat-7x', newPassword: phone.slice(3) + 'Zz' }, { token })).body.message, /phone/, 'the national number');
-    assert.equal((await call('auth/password', { currentPassword: 'Nile-boat-7x', newPassword: 'qwerty2026!' }, { token })).status, 400);
+    assert.match((await call('auth/password', { currentPassword: 'Nile-boat-7x-sails', newPassword: phone.slice(3) + 'Zz-boats' }, { token })).body.message, /phone/, 'the national number');
+    assert.equal((await call('auth/password', { currentPassword: 'Nile-boat-7x-sails', newPassword: 'qwerty2026!' }, { token })).status, 400);
     // Recovery: the phone is known from the ticket.
     await later(phone); const again = await verified('auth/recovery', phone);
-    assert.match((await call('auth/recovery', { ticket: again, password: phone.slice(1) + '!' })).body.message, /phone/, 'the full number');
-    await yes(call('auth/recovery', { ticket: again, password: 'river boats 42' }));
-    await yes(login(phone, 'river boats 42'));
+    assert.match((await call('auth/recovery', { ticket: again, password: phone.slice(1) + '!-river-boats' })).body.message, /phone/, 'the full number');
+    await yes(call('auth/recovery', { ticket: again, password: 'river boats sail 42' }));
+    await yes(login(phone, 'river boats sail 42'));
     // Activation (already checked): the phone from the request.
     const admin = await person('ADMIN'), riderPhone = newPhone(), made = await yes(call('admin/users', { phone: riderPhone, displayName: 'مندوب', role: 'RIDER', regionIds: [L.region.id], reason: 'Synthetic' }, { token: admin.token }));
     const { setupCode } = await yes(call(`admin/users/${made.id}/setup-code`, { reason: 'New account' }, { token: admin.token }));
@@ -356,14 +357,16 @@ describe('Accounts, phone codes, recovery and two-step sign-in', { concurrency: 
     } finally { process.env.IDENTITY_STAFF_MFA_REQUIRED = 'false'; }
   });
 
-  it('lets a customer choose an 8-character password; staff and Riders still need 15 (D10)', async () => {
+  it('asks everybody, customers too, to choose 15 characters, and still signs in an older 8-character password', async () => {
     const short = 'Nile' + randomBytes(2).toString('hex');
     assert.equal(short.length, 8);
-    const customer = await signUp(newPhone(), short);
-    assert.ok((await yes(login(customer.phone, short))).accessToken, 'an 8-character customer password signs in');
-    for (const easy of ['password', '12345678', 'aaaaaaaa', 'tayarak1']) assert.equal((await call('auth/sign-up', { ticket: await verified('auth/sign-up', newPhone()), displayName: 'x', password: easy })).status, 400, easy);
-    assert.equal((await call('auth/sign-up', { ticket: await verified('auth/sign-up', newPhone()), displayName: 'x', password: 'Ab3$xyz' })).status, 400, 'seven characters are refused');
-    const next = 'Delta' + randomBytes(2).toString('hex').slice(0, 3);
+    const customer = await signUp(newPhone());
+    // A customer who chose 8 characters while D10 allowed it keeps signing in.
+    await L.db.user.update({ where: { phone: customer.phone }, data: { passwordHash: await hashPassword(short) } });
+    assert.ok((await yes(login(customer.phone, short))).accessToken, 'an older 8-character customer password signs in');
+    for (const easy of ['Nile-boat-7x', 'Ab3$xyz', 'fourteen chars']) assert.equal((await call('auth/sign-up', { ticket: await verified('auth/sign-up', newPhone()), displayName: 'x', password: easy })).status, 400, easy);
+    assert.equal((await call('auth/password', { currentPassword: short, newPassword: 'Delta' + randomBytes(2).toString('hex').slice(0, 3) }, { token: customer.token })).status, 400, 'a new customer password needs 15');
+    const next = 'Delta river ' + randomBytes(2).toString('hex');
     await yes(call('auth/password', { currentPassword: short, newPassword: next }, { token: customer.token }));
     assert.ok((await yes(login(customer.phone, next))).accessToken);
     const admin = await person('ADMIN');

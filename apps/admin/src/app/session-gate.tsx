@@ -11,6 +11,7 @@ import SignIn from './sign-in';
 import type { Actor, WebSession } from './web-session.mjs';
 import { useSharedSession } from './session-provider';
 import { Brand, Empty, Icon, ScreenTitle } from './ui';
+import InboxBell from './inbox-bell';
 import { moneyMode } from './money-mode.mjs';
 import { browserToken } from './browser-push.mjs';
 
@@ -117,7 +118,7 @@ export default function SessionGate({ title, roles, children }: { title: string;
       <nav id="portal-menu" aria-label={t('أقسام البوابة')}>{sections.map(section => { const rows = section.hrefs.flatMap(href => mine.filter(screen => screen.href === href)); return rows.length ? <div className="menu-section" key={section.label}><p>{t(section.label)}</p>{rows.map(screen => link(screen, () => setMenu(false)))}</div> : null; })}</nav>
       <div className="sidebar-user"><Preferences /><Link href="/account" aria-current={pathname === '/account' ? 'page' : undefined}><span className="avatar" aria-hidden="true">{[...actor.displayName.trim()][0] ?? ''}</span><span className="sidebar-name"><strong>{actor.displayName}</strong><span>{t('{role} • حسابي', { role: roleLabels[actor.role] ?? actor.role })}</span></span></Link><button onClick={() => { setActor(null); void session.logout(browserToken); }}><Icon name="logout" />{t('تسجيل الخروج')}</button></div>
     </aside>
-    <main id="content" className="content"><header className="topbar"><h1>{t(title)}</h1><Preferences /><MoneyBadge session={session} actorId={actor.id} /></header>
+    <main id="content" className="content"><header className="topbar"><h1>{t(title)}</h1><Preferences /><MoneyBadge session={session} actorId={actor.id} />{staff.includes(actor.role) && <InboxBell key={`${actor.id}:${session.revision}`} session={session} />}</header>
       {allowed ? <ScreenTitle.Provider value={title}><div className="screen" key={`${actor.id}:${session.revision}`}>{children(session, () => setActor(null))}</div></ScreenTitle.Provider> : <Empty title={t('القسم ده مش متاح لحسابك')}>{t('اختار قسم من القائمة، أو سجّل الدخول بحساب عليه الصلاحية.')}</Empty>}
     </main>
     <nav className="quick-nav" aria-label={t('وصول سريع')}>{(quick[actor.role] ?? staffQuick).flatMap(href => mine.filter(screen => screen.href === href)).map(screen => link(screen, undefined, true))}</nav></div>;
