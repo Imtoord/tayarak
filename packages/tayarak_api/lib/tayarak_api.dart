@@ -32,6 +32,7 @@ part 'parcels.dart';
 part 'rides.dart';
 part 'funnel.dart';
 part 'options.dart';
+part 'pharmacy_chat.dart';
 
 typedef Json = Map<String, dynamic>;
 
@@ -1410,6 +1411,9 @@ class TayarakApi {
   String _chatPath(String order, String channel) =>
       channel == anythingChatChannel
       ? 'anything/orders/${Uri.encodeComponent(order)}/chat'
+      // A pharmacy conversation (pharmacy_chat.dart): its id stands in for the order id.
+      : channel == pharmacyChatChannel
+      ? 'pharmacy-chats/${Uri.encodeComponent(order)}/chat'
       : 'orders/${Uri.encodeComponent(order)}/chat/${Uri.encodeComponent(channel)}';
   void _receiptRole() {
     if (!authenticated) {

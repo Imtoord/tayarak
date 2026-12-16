@@ -333,4 +333,23 @@ const enC = <String, String>{
   'المنتج ده اتشال من الطلب بالفعل.': 'This item is already out of the order.',
   'الطلب اتغيّر. حدّث الصفحة وجرّب تاني.':
       'The order changed. Refresh the page and try again.',
+  // Pharmacy chat (owner, 17 December 2026).
+  'الصيدلية': 'The pharmacy',
+  'المحادثة دي للأسئلة بس، ومش طلب دوا: مفيش بيع أو حجز أو دفع من هنا. الرسايل والصور بتتمسح بعد {days} يوم.': 'This conversation is for questions only, not a medicine order: nothing is sold, reserved or paid here. Messages and photos are deleted after {days} days.',
+  'الدوا ده متوفر عندكم؟': 'Do you have this medicine?',
+  'في بديل للدوا ده؟': 'Is there an alternative to this medicine?',
+  'أيوه متوفر عندنا': 'Yes, we have it',
+  'مش متوفر دلوقتي': 'Not available right now',
+  'محادثة بينك وبين {peer} • من غير طلب':
+      'Conversation between you and {peer} • no order',
+  'سؤال من غير طلب': 'Question, no order',
+  '{pharmacy} • صيدلية': '{pharmacy} • pharmacy',
+  '{peer} • من غير طلب': '{peer} • no order',
+  'صيدليات': 'Pharmacies',
+  'شراء الأدوية من التطبيق لسه مش متاح. تقدر تسأل الصيدلية وتبعتلها صورة، والمحادثة للأسئلة بس ومش طلب دوا.': 'Buying medicine in the app is not available yet. You can ask the pharmacy and send it a photo; the conversation is for questions only, not a medicine order.',
+  'مفيش صيدليات في منطقتك لسه': 'No pharmacies in your area yet',
+  'محادثة الصيدليات لسه مش متاحة في منطقتك':
+      'Pharmacy chat is not available in your area yet',
+  'كلّم الصيدلية': 'Message the pharmacy',
+  'كمّل المحادثة': 'Continue the conversation',
 };

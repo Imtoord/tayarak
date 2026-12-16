@@ -11,6 +11,7 @@ import { liveDispatchNoticeTitles } from '../logistics/dispatch-notices';
 import { pushProblems } from './push-config';
 import { webPushSender, webSubscription } from './web-push';
 import { sendStaffAlerts } from '../management/inbox';
+import { pharmacyChannel, pharmacyNoticeTitle } from '../chat/pharmacy-chat';
 export { pushProblems } from './push-config';
 
 /**
@@ -29,7 +30,7 @@ export { pushProblems } from './push-config';
  *   them (dispatch.ts leaderTick), so several API instances never send twice.
  */
 type Db = Prisma.TransactionClient | PrismaService;
-export type PushMessage = { token: string; title: string; data: ({ orderId: string } | { anythingOrderId: string }) & { kind: string; noticeId: string; channel?: string } };
+export type PushMessage = { token: string; title: string; data: ({ orderId: string } | { anythingOrderId: string } | { pharmacyChatId: string }) & { kind: string; noticeId: string; channel?: string; url?: string } };
 export interface PushSender { send(message: PushMessage): Promise<'SENT' | 'UNREGISTERED'>; }
 
 export const fakePushOutbox: PushMessage[] = [];
@@ -76,9 +77,9 @@ const titleOf = (kind: string) => kind === 'CHAT_MESSAGE' ? 'عندك رسالة
 /** Who wrote, by role only. The text and the person's name stay inside the app. */
 const chatTitles: Partial<Record<string, string>> = { CUSTOMER: 'رسالة جديدة من العميل', RIDER: 'رسالة جديدة من المندوب', MERCHANT: 'رسالة جديدة من المحل', SUPPORT: 'رسالة جديدة من دعم طيارك', ADMIN: 'رسالة جديدة من دعم طيارك', SUPER_ADMIN: 'رسالة جديدة من دعم طيارك' };
 /** The Android channels the apps create at start (MainActivity.kt). An older build without them uses Android's default one. */
-export const pushChannel = (kind: string) => kind === 'CHAT_MESSAGE' || kind === 'ANYTHING_CHAT_MESSAGE' ? 'tayarak_chat' : 'tayarak_orders';
+export const pushChannel = (kind: string) => kind === 'CHAT_MESSAGE' || kind === 'ANYTHING_CHAT_MESSAGE' || kind === 'PHARMACY_CHAT_MESSAGE' ? 'tayarak_chat' : 'tayarak_orders';
 /** New messages of one conversation replace each other on the phone instead of piling up. */
-export const pushTag = (data: PushMessage['data']) => pushChannel(data.kind) === 'tayarak_chat' ? `chat-${'orderId' in data ? data.orderId : data.anythingOrderId}-${data.channel ?? ''}` : data.noticeId;
+export const pushTag = (data: PushMessage['data']) => pushChannel(data.kind) === 'tayarak_chat' ? `chat-${'orderId' in data ? data.orderId : 'anythingOrderId' in data ? data.anythingOrderId : data.pharmacyChatId}-${data.channel ?? ''}` : data.noticeId;
 const logger = new Logger('Push');
 
 /** A browser belongs to a shop, and these are what the shop itself just did: no alert for one's own tap. */
@@ -122,6 +123,17 @@ export async function sendPendingPushes(db: PrismaService, sender = pushSender()
     for (const row of anything) {
       const told = await tell(row.recipientId, { title: anythingNoticeTitles[row.kind] ?? 'في تحديث على طلبك', data: { anythingOrderId: row.anythingOrderId, kind: row.kind, noticeId: row.id } });
       if (told) await db.anythingOrderNotice.updateMany({ where: { id: row.id, pushedAt: null }, data: { pushedAt: new Date() } });
+    }
+    // Pharmacy conversations (chat/pharmacy-chat.ts): who wrote, never the text; a message already read is not pushed.
+    const pharmacy = await db.pharmacyChatNotice.findMany({ where: { pushedAt: null, createdAt: { gt: since } }, orderBy: { createdAt: 'asc' }, take: 200, select: { id: true, conversationId: true, kind: true, recipientId: true, messageId: true } });
+    for (const row of pharmacy) {
+      const message = await db.pharmacyChatMessage.findUnique({ where: { id: row.messageId }, select: { sequence: true, senderRole: true } });
+      if (!message || await db.pharmacyChatRead.count({ where: { conversationId: row.conversationId, actorId: row.recipientId, lastSequence: { gte: message.sequence } } })) {
+        await db.pharmacyChatNotice.updateMany({ where: { id: row.id, pushedAt: null }, data: { pushedAt: new Date() } });
+        continue;
+      }
+      const told = await tell(row.recipientId, { title: pharmacyNoticeTitle(message.senderRole), data: { pharmacyChatId: row.conversationId, kind: row.kind, noticeId: row.id, channel: pharmacyChannel, url: '/merchant/pharmacy-chats' } });
+      if (told) await db.pharmacyChatNotice.updateMany({ where: { id: row.id, pushedAt: null }, data: { pushedAt: new Date() } });
     }
     // Staff browsers: what waits for a decision (management/inbox.ts).
     sent += await sendStaffAlerts(db, web ?? null);

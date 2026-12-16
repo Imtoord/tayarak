@@ -49,7 +49,9 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
     if (target != null && target.isChat) {
       // Straight to the conversation; the list is there on the way back.
       final id = target.noticeId;
-      if (id != null && target.kind == 'CHAT_MESSAGE') {
+      if (id != null &&
+          (target.kind == 'CHAT_MESSAGE' ||
+              target.kind == 'PHARMACY_CHAT_MESSAGE')) {
         unawaited(widget.api.readNotification(id).catchError((_) {}));
       }
       await Navigator.push(
@@ -124,7 +126,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
       (row['resourceType'] ?? (row['kind'] == 'CHAT_MESSAGE' ? 'CHAT' : null))
           as String?;
   bool canOpen(Json row) => switch (resource(row)) {
-    'CHAT' => true,
+    'CHAT' || 'PHARMACY_CHAT' => true,
     'RIDER_RETURN' => widget.api.identity?.role == 'RIDER',
     'ORDER' => widget.onOrder != null,
     'RIDER_ROUTE' || 'RIDER_WORK' => widget.onRoute != null,

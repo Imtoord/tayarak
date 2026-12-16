@@ -214,6 +214,7 @@ model RegionBoundaryVersion {
 }
 
 model User {
+ pharmacyConversations PharmacyConversation[]
  promotionsCreated Promotion[] @relation("PromotionCreator")
  personalPromotions Promotion[] @relation("PromotionOwner")
  referralCode ReferralCode?
@@ -432,6 +433,7 @@ model Vendor {
 }
 
 model VendorBranch {
+ pharmacyConversations PharmacyConversation[]
  promotions Promotion[]
  cashLedgerEntries CashLedgerEntry[]
  returnCases SandboxReturnCase[]
@@ -2225,6 +2227,8 @@ enum RegionService {
   CHAT
   /// Customer collects at the shop. Unlike the others it is closed until a staff switch opens it (default off).
   SHOP_PICKUP
+  /// Customer ↔ pharmacy conversation without an order (docs/production/PHARMACY_CHAT.md). Closed until staff open it.
+  PHARMACY_CHAT
 }
 
 /// A staff switch for one service in one region (docs/production/REGION_ROLLOUT.md). No row means "not switched off":
@@ -3292,4 +3296,104 @@ model AnythingRefusal {
   decidedBy User @relation("AnythingRefusalDecider", fields: [decidedById], references: [id], onDelete: Restrict, onUpdate: Restrict)
   decidedRole String
   createdAt DateTime @default(dbgenerated("transaction_timestamp()")) @db.Timestamptz(3)
+}
+
+/// Customer ↔ pharmacy conversation without any order (owner, 17 December 2026: «اعملها على مسؤوليتي»;
+/// docs/production/PHARMACY_CHAT.md). Questions only: no medicine order, price or checkout goes through it. One per
+/// customer and pharmacy branch; its messages and photos are deleted 30 days after they were sent (RETENTION_PHARMACY_CHAT_DAYS).
+model PharmacyConversation {
+  id String @id @default(cuid())
+  customerId String
+  customer User @relation(fields: [customerId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  branchId String
+  branch VendorBranch @relation(fields: [branchId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  /// Null until the first message; the lists are ordered by it.
+  lastMessageAt DateTime? @db.Timestamptz(3)
+  messages PharmacyChatMessage[]
+  reads PharmacyChatRead[]
+  blocks PharmacyChatBlock[]
+  reports PharmacyChatReport[]
+  notices PharmacyChatNotice[]
+  @@unique([customerId, branchId])
+  @@index([branchId, lastMessageAt])
+}
+
+/// One message, like ChatMessage: TEXT, or PHOTO with its private picture in PharmacyChatPhoto. Never edited.
+model PharmacyChatMessage {
+  id String @id @default(cuid())
+  sequence Int @unique @default(autoincrement())
+  conversationId String
+  conversation PharmacyConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  senderId String
+  senderRole UserRole
+  clientKey String
+  body String
+  kind String @default("TEXT")
+  photo PharmacyChatPhoto?
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  @@unique([senderId, clientKey])
+  @@index([conversationId, sequence])
+  @@index([createdAt])
+}
+
+/// The picture of one message: private (only the two sides and moderating staff), deleted with it.
+model PharmacyChatPhoto {
+  messageId String @id
+  message PharmacyChatMessage @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  bytes Bytes
+  width Int
+  height Int
+  sha256 String
+}
+
+/// How far one side has read (the customer, or one member of the pharmacy).
+model PharmacyChatRead {
+  conversationId String
+  conversation PharmacyConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  actorId String
+  lastSequence Int @default(0)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+  @@id([conversationId, actorId])
+}
+
+/// One side stopped messages (the customer, or a member of the pharmacy), as in order chat.
+model PharmacyChatBlock {
+  conversationId String
+  conversation PharmacyConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  actorId String
+  blocked Boolean @default(true)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+  @@id([conversationId, actorId])
+}
+
+/// A reported message. Staff pause the conversation (PAUSED) or dismiss the report, as in order chat.
+model PharmacyChatReport {
+  id String @id @default(cuid())
+  conversationId String
+  conversation PharmacyConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  messageId String
+  reporterId String
+  reason String
+  status String @default("OPEN")
+  version Int @default(0)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  @@unique([reporterId, messageId])
+  @@index([conversationId, status])
+}
+
+/// "You have a new message from the pharmacy / the customer": in the app's notices and pushed without the text.
+model PharmacyChatNotice {
+  id String @id @default(cuid())
+  conversationId String
+  conversation PharmacyConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  recipientId String
+  kind String @default("PHARMACY_CHAT_MESSAGE")
+  messageId String
+  readAt DateTime? @db.Timestamptz(3)
+  pushedAt DateTime? @db.Timestamptz(3)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  @@unique([recipientId, messageId])
+  @@index([pushedAt, createdAt])
+  @@index([recipientId, createdAt])
 }

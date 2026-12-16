@@ -356,7 +356,8 @@ const customerEnglish = <String, String>{
   'كمّل الطلب • {amount}': "Continue • {amount}",
   '{price} × {qty}': "{price} × {qty}",
   'مقفول دلوقتي': "Closed now",
-  'رسايلك مع المندوب والمحلات': "Your messages with the Rider and shops",
+  'رسايلك مع المندوب والمحلات والصيدليات':
+      'Your messages with the Rider, shops and pharmacies',
   'عيش': "Bread",
   'لبن': "Milk",
   'مياه معدنية': "Bottled water",

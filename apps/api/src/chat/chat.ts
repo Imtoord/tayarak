@@ -9,6 +9,7 @@ import { requestOrigin } from '../request-context';
 import { switchedOff } from '../management/region-services';
 import { cairo, chatPicture, ChatPicture, liveChatEnabled, photoBody, photoData, photoFile, photoUploads, preview, rowSelect, shown, staffChatEnabled, staffRoles } from './chat-common';
 import { AnythingChatController, AnythingChatService, anythingChannel } from './anything-chat';
+import { PharmacyChatController, PharmacyChatReportsController, PharmacyChatService } from './pharmacy-chat';
 
 export { liveChatEnabled, staffChatEnabled } from './chat-common';
 
@@ -24,7 +25,7 @@ export type ChatKind = 'CUSTOMER_RIDER' | 'CUSTOMER_SHOP' | 'RIDER_SHOP';
 export const chatKind = (channel: string): ChatKind => channel === 'rider' ? 'CUSTOMER_RIDER' : channel.startsWith('rs-') ? 'RIDER_SHOP' : 'CUSTOMER_SHOP';
 @Injectable()
 export class ChatService {
-  constructor(private readonly db: PrismaService, private readonly anything: AnythingChatService) {}
+  constructor(private readonly db: PrismaService, private readonly anything: AnythingChatService, private readonly pharmacy: PharmacyChatService) {}
   async vendorOrder(id: string) {
     this.gate(); text(id, 'id', 64);
     const child = await this.db.vendorOrder.findUnique({ where: { id }, select: { orderId: true } });
@@ -261,6 +262,8 @@ export class ChatService {
       }
       // Order-anything requests have their own customer ↔ Rider conversation (anything-chat.ts).
       items.push(...await this.anything.mine(tx, actor, orderId));
+      // A customer's conversations with pharmacies (pharmacy-chat.ts); the pharmacy answers them in the portal.
+      if (actor.role === 'CUSTOMER' && !orderId) items.push(...await this.pharmacy.mine(tx, actor));
       // Newest message first; order and request messages have separate sequences, so compare times.
       const at = (item: (typeof items)[number]) => item.last ? new Date(item.last.createdAt).getTime() : 0;
       items.sort((a, b) => at(b) - at(a) || (b.last?.sequence ?? 0) - (a.last?.sequence ?? 0));
@@ -401,7 +404,7 @@ export class ChatService {
   async notifications(actor: Principal, before?: string) {
     if (before !== undefined) text(before, 'before', 64);
     return this.db.$transaction(async tx => {
-      const cursor = before ? await tx.chatNotice.findFirst({ where: { id: before, recipientId: actor.id } }) : null;
+      const cursor = before ? await tx.chatNotice.findFirst({ where: { id: before, recipientId: actor.id } }) ?? await this.pharmacy.noticeCursor(tx, actor, before) : null;
       if (before && !cursor) throw new NotFoundException();
       const rows = await tx.chatNotice.findMany({ where: { recipientId: actor.id, createdAt: { gt: new Date(Date.now() - 24 * 3600000) }, ...(cursor ? { OR: [{ createdAt: { lt: cursor.createdAt } }, { createdAt: cursor.createdAt, id: { lt: cursor.id } }] } : {}) }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: 21 });
       const items = [];
@@ -413,12 +416,20 @@ export class ChatService {
         const dispatchTitle = (resource.isSandbox ? dispatchNoticeTitles : liveDispatchNoticeTitles)[row.kind as keyof typeof dispatchNoticeTitles];
         items.push({ id: row.id, kind: row.kind, ...resource, title: row.kind === 'CHAT_MESSAGE' ? 'عندك تحديث في محادثة طلب' : orderTitle ?? dispatchTitle, orderId: row.orderId, channel: row.channel, read: !!row.readAt, createdAt: row.createdAt });
       }
-      return { items, nextBefore: rows.length > 20 ? rows[19].id : null, unreadOnPage: items.filter(item => !item.read).length };
+      // Pharmacy conversations (pharmacy-chat.ts) are not orders; their notices join the same list by time.
+      const pharmacy = await this.pharmacy.notices(tx, actor, cursor, 21);
+      const at = (item: { createdAt: Date; id: string }) => [item.createdAt.getTime(), item.id] as const;
+      const merged = [...items.map(item => ({ item, key: at(item) })), ...pharmacy.map(item => ({ item, key: at(item) }))]
+        .sort((a, b) => b.key[0] - a.key[0] || (a.key[1] < b.key[1] ? 1 : a.key[1] > b.key[1] ? -1 : 0)).map(entry => entry.item);
+      const more = rows.length > 20 || pharmacy.length > 20 || merged.length > 20;
+      const page = merged.slice(0, 20);
+      return { items: page, nextBefore: more ? page[page.length - 1]?.id ?? null : null, unreadOnPage: page.filter(item => !item.read).length };
     });
   }
   async readNotification(actor: Principal, id: string) {
     return this.db.$transaction(async tx => {
-      const row = await tx.chatNotice.findFirst({ where: { id, recipientId: actor.id } }); if (!row) throw new NotFoundException();
+      const row = await tx.chatNotice.findFirst({ where: { id, recipientId: actor.id } });
+      if (!row) { if (await this.pharmacy.readNotice(tx, actor, id)) return { read: true }; throw new NotFoundException(); }
       await this.noticeAccess(tx, actor, row);
       await tx.chatNotice.updateMany({ where: { id, recipientId: actor.id, readAt: null }, data: { readAt: new Date() } });
       return { read: true };
@@ -515,5 +526,5 @@ class StaffChatController {
   @Post(':orderId/:channel/hold') @Header('Cache-Control', 'no-store') hold(@Req() r: AuthRequest, @Param('orderId') order: string, @Param('channel') channel: string, @Body() body: unknown) { return this.chat.staffHold(r.principal, order, channel, body); }
   @Post(':orderId/:channel/messages') @Header('Cache-Control', 'no-store') send(@Req() r: AuthRequest, @Param('orderId') order: string, @Param('channel') channel: string, @Body() body: unknown) { return this.chat.staffSend(r.principal, order, channel, r.headers['idempotency-key'], body); }
 }
-@Module({ controllers: [ChatController, VendorChatController, ChatSafetyController, MyChatsController, StaffChatController, AnythingChatController], providers: [ChatService, AnythingChatService] })
+@Module({ controllers: [ChatController, VendorChatController, ChatSafetyController, MyChatsController, StaffChatController, AnythingChatController, PharmacyChatController, PharmacyChatReportsController], providers: [ChatService, AnythingChatService, PharmacyChatService] })
 export class ChatModule {}

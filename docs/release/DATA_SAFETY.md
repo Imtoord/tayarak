@@ -28,14 +28,15 @@ Play's terms used below: **collected** = sent off the device to us; **shared** =
 | **Personal info → User IDs** | Yes | No | No | App functionality; Account management | Account ID |
 | **Financial info → Purchase history** | Yes | No | No | App functionality; Account management | Orders, amounts, returns, "order anything" receipts. No card or payment data: there is no in-app payment |
 | **Financial info → User payment info** | **No** | | | | Cash on delivery only |
-| **Messages → Other in-app messages** | Yes | No | Yes | App functionality; Fraud prevention, security | Order chat and support requests. Staff of the region may read an order's chat (audited) **⚖** |
-| **Photos and videos → Photos** | Yes | No | Yes | App functionality | Parcel problem photos the sender adds to a report (`apps/customer/lib/parcel_photo.dart`), cleaned of EXIF/GPS |
+| **Messages → Other in-app messages** | Yes | No | Yes | App functionality; Fraud prevention, security | Order chat and support requests. Staff of the region may read an order's chat (audited) **⚖**. Pharmacy chat without an order (PHARMACY_CHAT.md): read by that pharmacy's staff only, a reported message by regional support; deleted 30 days after it was sent |
+| **Photos and videos → Photos** | Yes | No | Yes | App functionality | Parcel problem photos the sender adds to a report (`apps/customer/lib/parcel_photo.dart`), cleaned of EXIF/GPS; photos sent in order chat and pharmacy chat (cleaned the same way, private, pharmacy chat photos deleted after 30 days) |
+| **Health and fitness → Health info** | **⚖** Possibly | No | Yes | App functionality | Nothing asks for it, but a customer may describe a medicine or send a prescription photo in pharmacy chat (owner decision, 17 December 2026). Counsel decides whether to declare Health info; engineering recommends declaring it as optional |
 | **App activity → App interactions** | Yes | No | No | Analytics | Order funnel: "shop opened", "added to cart", "checkout opened" with the branch ID, kept as daily counts per region plus a one-day salted hash (`FunnelSeen`, deleted the next day). **⚖** whether this counts as collected or as anonymised data; engineering recommends declaring it |
 | **App activity → Other user-generated content** | Yes | No | Yes | App functionality | Reviews (up to 500 characters), "order anything" request text, parcel descriptions, return reasons |
 | **App activity → In-app search history** | No | | | | Search runs on the server and is not stored |
 | **App info and performance → Crash logs** | Yes **only if the build sets `CRASH_REPORTS=true`** | No | No | App functionality (stability) | Error type, scrubbed stack, app version, platform; kept 30 days (`ClientErrorReport`). Owner decides for the 1.0.0 build |
 | **Device or other IDs** | Yes | No | No | App functionality | The FCM push token (`DeviceToken`), deleted at sign-out, account deletion or after 90 days unused |
-| Contacts, Calendar, Audio, Files, Health, Web browsing, Installed apps | No | | | | |
+| Contacts, Calendar, Audio, Files, Web browsing, Installed apps | No | | | | |
 
 ## Section 3 — Rider app (`com.tayarak.rider`)
 
@@ -82,4 +83,5 @@ No advertising SDK, analytics SDK or data broker is in either app. **⚖** Couns
 7. **Done:** parcel photos are kept 90 days (`RETENTION_PARCEL_PHOTOS_DAYS=90` on the server).
 8. **Owner:** whether "order anything" or parcels open at launch. The form describes what the app can collect anyway, so keep the rows.
 9. **Owner:** the Rider app's foreground-service (location) declaration and video for Play.
-10. Re-check this form whenever a data type is added (rides, documents, SMS, a payment method).
+10. **⚖** Pharmacy chat (17 December 2026): whether a customer's free text or photo about a medicine counts as Health info for this form, and the Egyptian rules for sensitive (health) data under Law 151 of 2020.
+11. Re-check this form whenever a data type is added (rides, documents, SMS, a payment method).

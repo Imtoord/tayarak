@@ -33,41 +33,59 @@ ChatParty peerOf(String channel, String? role) {
   return (partyOfRole(role) ?? a) == a ? b : a;
 }
 
-IconData partyIcon(ChatParty party) => switch (party) {
+/// In a pharmacy conversation ([pharmacyChatChannel]) the shop side is the pharmacy.
+IconData partyIcon(ChatParty party, [String? channel]) => switch (party) {
   ChatParty.customer => Icons.home_outlined,
   ChatParty.rider => Icons.two_wheeler,
+  ChatParty.shop when channel == pharmacyChatChannel =>
+    Icons.local_pharmacy_outlined,
   ChatParty.shop => Icons.storefront_outlined,
 };
 
-String partyName(ChatParty party) => switch (party) {
+String partyName(ChatParty party, [String? channel]) => switch (party) {
   ChatParty.customer => tr('العميل'),
   ChatParty.rider => tr('المندوب'),
+  ChatParty.shop when channel == pharmacyChatChannel => tr('الصيدلية'),
   ChatParty.shop => tr('المحل'),
 };
 
+/// The line under a pharmacy conversation: questions only, never a medicine order (owner, 17 December 2026).
+String pharmacyChatNotice(int days) => tr(
+  'المحادثة دي للأسئلة بس، ومش طلب دوا: مفيش بيع أو حجز أو دفع من هنا. الرسايل والصور بتتمسح بعد {days} يوم.',
+  {'days': days},
+);
+
 /// Short replies people send most, by who is writing to whom.
-List<String> quickReplies(ChatParty me, ChatParty peer) => switch ((me, peer)) {
-  (ChatParty.customer, ChatParty.rider) => [
-    tr('أنا مستني تحت'),
-    tr('كلّمني لما توصل'),
-    tr('العنوان مظبوط في الطلب'),
-  ],
-  (ChatParty.rider, ChatParty.customer) => [
-    tr('أنا في الطريق'),
-    tr('أنا قدام الباب'),
-    tr('هتأخر 5 دقايق'),
-  ],
-  (ChatParty.rider, ChatParty.shop) => [
-    tr('أنا وصلت الفرع'),
-    tr('الطلب جاهز؟'),
-    tr('هوصل كمان 5 دقايق'),
-  ],
-  (ChatParty.customer, ChatParty.shop) => [
-    tr('ممكن أعدّل الطلب؟'),
-    tr('الطلب هيجهز إمتى؟'),
-  ],
-  _ => const [],
-};
+List<String> quickReplies(ChatParty me, ChatParty peer, [String? channel]) =>
+    switch ((me, peer)) {
+      // A pharmacy conversation: questions, not an order.
+      (ChatParty.customer, ChatParty.shop)
+          when channel == pharmacyChatChannel =>
+        [tr('الدوا ده متوفر عندكم؟'), tr('في بديل للدوا ده؟')],
+      (ChatParty.shop, ChatParty.customer)
+          when channel == pharmacyChatChannel =>
+        [tr('أيوه متوفر عندنا'), tr('مش متوفر دلوقتي')],
+      (ChatParty.customer, ChatParty.rider) => [
+        tr('أنا مستني تحت'),
+        tr('كلّمني لما توصل'),
+        tr('العنوان مظبوط في الطلب'),
+      ],
+      (ChatParty.rider, ChatParty.customer) => [
+        tr('أنا في الطريق'),
+        tr('أنا قدام الباب'),
+        tr('هتأخر 5 دقايق'),
+      ],
+      (ChatParty.rider, ChatParty.shop) => [
+        tr('أنا وصلت الفرع'),
+        tr('الطلب جاهز؟'),
+        tr('هوصل كمان 5 دقايق'),
+      ],
+      (ChatParty.customer, ChatParty.shop) => [
+        tr('ممكن أعدّل الطلب؟'),
+        tr('الطلب هيجهز إمتى؟'),
+      ],
+      _ => const [],
+    };
 
 /// The title of an order-anything conversation, for the side not reading it.
 String anythingChatTitle(ChatParty peer, String code) =>
@@ -114,6 +132,9 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   int unread = 0, peerRead = 0;
   bool busy = false, closed = true, allowed = false, foreground = true;
   bool held = false, moderated = false, staffCanRead = false;
+
+  /// How long a pharmacy conversation keeps its messages (the service says; 30 days by default).
+  int retentionDays = 30;
 
   /// Somebody stopped messages in this conversation.
   bool blocked = false;
@@ -190,6 +211,9 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         held = page['held'] == true;
         moderated = page['moderated'] == true;
         staffCanRead = page['staffCanRead'] == true;
+        if (page['retentionDays'] case final int days when days > 0) {
+          retentionDays = days;
+        }
         // An older service sends no read receipts.
         final seen = page['peerReadSequence'];
         peerRead = seen is int ? seen : 0;
@@ -462,7 +486,10 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
               ? tr('دعم طيارك')
               : mine
               ? tr('أنت')
-              : partyName(partyOfRole(text(row['senderRole'])) ?? peer),
+              : partyName(
+                  partyOfRole(text(row['senderRole'])) ?? peer,
+                  widget.channel,
+                ),
           read: mine && integer(row['sequence']) <= peerRead,
           onReport: mine || row['fromStaff'] == true || busy
               ? null
@@ -470,7 +497,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         ),
       );
     }
-    final replies = quickReplies(me, peer);
+    final replies = quickReplies(me, peer, widget.channel);
+    final pharmacy = widget.channel == pharmacyChatChannel;
     return Scaffold(
       appBar: AppBar(
         title: Text(widget.title),
@@ -498,7 +526,12 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       ),
       body: Column(
         children: [
-          _PartyStrip(me: me, peer: peer, orderId: widget.orderId),
+          _PartyStrip(
+            me: me,
+            peer: peer,
+            orderId: widget.orderId,
+            channel: widget.channel,
+          ),
           if (busy) const LinearProgressIndicator(minHeight: 2),
           Expanded(
             child: ListView(
@@ -507,7 +540,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
               children: [
                 ...rows.reversed,
                 if (messages.isEmpty && !busy && allowed)
-                  _EmptyChat(peer: peer),
+                  _EmptyChat(peer: peer, channel: widget.channel),
                 if (before != null)
                   Center(
                     child: TextButton(
@@ -517,9 +550,12 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                   ),
                 _Notice(
                   text: [
-                    tr(
-                      'متبعتش بيانات طبية أو أرقام بطاقات. الرسايل مش إثبات دفع أو تسليم.',
-                    ),
+                    if (pharmacy)
+                      pharmacyChatNotice(retentionDays)
+                    else
+                      tr(
+                        'متبعتش بيانات طبية أو أرقام بطاقات. الرسايل مش إثبات دفع أو تسليم.',
+                      ),
                     if (staffCanRead)
                       tr('دعم طيارك ممكن يراجع المحادثة للأمان والجودة.'),
                     if (messages.any((m) => m['mine'] != true))
@@ -572,9 +608,10 @@ class _PartyStrip extends StatelessWidget {
     required this.me,
     required this.peer,
     required this.orderId,
+    required this.channel,
   });
   final ChatParty me, peer;
-  final String orderId;
+  final String orderId, channel;
   @override
   Widget build(BuildContext context) {
     Widget side(ChatParty party, String label, bool strong) => Column(
@@ -584,7 +621,7 @@ class _PartyStrip extends StatelessWidget {
           radius: 18,
           backgroundColor: strong ? tayarakRed : const Color(0xFFFFEFEA),
           foregroundColor: strong ? Colors.white : tayarakRed,
-          child: Icon(partyIcon(party), size: 20),
+          child: Icon(partyIcon(party, channel), size: 20),
         ),
         const SizedBox(height: 2),
         Text(
@@ -599,10 +636,14 @@ class _PartyStrip extends StatelessWidget {
     );
     return Semantics(
       container: true,
-      label: tr('محادثة بينك وبين {peer} • طلب {code}', {
-        'peer': partyName(peer),
-        'code': orderCode(orderId),
-      }),
+      label: channel == pharmacyChatChannel
+          ? tr('محادثة بينك وبين {peer} • من غير طلب', {
+              'peer': partyName(peer, channel),
+            })
+          : tr('محادثة بينك وبين {peer} • طلب {code}', {
+              'peer': partyName(peer),
+              'code': orderCode(orderId),
+            }),
       excludeSemantics: true,
       child: Container(
         padding: const EdgeInsets.fromLTRB(20, 8, 20, 10),
@@ -633,7 +674,9 @@ class _PartyStrip extends StatelessWidget {
                         borderRadius: BorderRadius.circular(20),
                       ),
                       child: Text(
-                        tr('طلب {code}', {'code': orderCode(orderId)}),
+                        channel == pharmacyChatChannel
+                            ? tr('سؤال من غير طلب')
+                            : tr('طلب {code}', {'code': orderCode(orderId)}),
                         style: const TextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.w800,
@@ -645,7 +688,7 @@ class _PartyStrip extends StatelessWidget {
                 ),
               ),
             ),
-            side(peer, partyName(peer), true),
+            side(peer, partyName(peer, channel), true),
           ],
         ),
       ),
@@ -845,14 +888,15 @@ class _Tappable extends StatelessWidget {
 }
 
 class _EmptyChat extends StatelessWidget {
-  const _EmptyChat({required this.peer});
+  const _EmptyChat({required this.peer, this.channel});
   final ChatParty peer;
+  final String? channel;
   @override
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.symmetric(vertical: 36),
     child: Column(
       children: [
-        Icon(partyIcon(peer), size: 40, color: tayarakMuted),
+        Icon(partyIcon(peer, channel), size: 40, color: tayarakMuted),
         const SizedBox(height: 8),
         Text(
           tr('لسه مفيش رسايل.'),
@@ -1120,6 +1164,13 @@ class _ChatInboxScreenState extends State<ChatInboxScreen>
     if (text(row['channel']) == anythingChatChannel) {
       return anythingChatTitle(peer, code);
     }
+    if (text(row['channel']) == pharmacyChatChannel) {
+      return peer == ChatParty.shop && shop is String && shop.isNotEmpty
+          ? tr('{pharmacy} • صيدلية', {'pharmacy': shop})
+          : tr('{peer} • من غير طلب', {
+              'peer': partyName(peer, pharmacyChatChannel),
+            });
+    }
     return peer == ChatParty.shop && shop is String && shop.isNotEmpty
         ? tr('{shop} • طلب {code}', {'shop': shop, 'code': code})
         : tr('{peer} • طلب {code}', {'peer': partyName(peer), 'code': code});
@@ -1163,6 +1214,7 @@ class _ChatInboxScreenState extends State<ChatInboxScreen>
             _InboxTile(
               title: titleOf(row),
               peer: peerOf(text(row['channel']), widget.api.identity?.role),
+              channel: text(row['channel']),
               row: row,
               onTap: () async {
                 await Navigator.push<void>(
@@ -1189,10 +1241,11 @@ class _InboxTile extends StatelessWidget {
   const _InboxTile({
     required this.title,
     required this.peer,
+    required this.channel,
     required this.row,
     required this.onTap,
   });
-  final String title;
+  final String title, channel;
   final ChatParty peer;
   final Json row;
   final VoidCallback onTap;
@@ -1223,7 +1276,7 @@ class _InboxTile extends StatelessWidget {
         leading: CircleAvatar(
           backgroundColor: const Color(0xFFFFEFEA),
           foregroundColor: tayarakRed,
-          child: Icon(partyIcon(peer)),
+          child: Icon(partyIcon(peer, channel)),
         ),
         title: Text(
           title,

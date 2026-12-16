@@ -470,7 +470,7 @@ class _CustomerAccountState extends State<CustomerAccount> with ApiWork {
         LinkTile(
           icon: Icons.forum_outlined,
           title: tr('محادثاتي'),
-          subtitle: tr('رسايلك مع المندوب والمحلات'),
+          subtitle: tr('رسايلك مع المندوب والمحلات والصيدليات'),
           onTap: () => Navigator.push(
             context,
             MaterialPageRoute<void>(

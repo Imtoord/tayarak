@@ -18,6 +18,10 @@
 //                                   while a return or a support request on the order is open
 //   RETENTION_PARCEL_PHOTOS_DAYS    clear the photos of parcels delivered or cancelled (returned) this long ago, never
 //                                   inside the sender's report window or while a support request on the parcel is open
+//   RETENTION_PHARMACY_CHAT_DAYS    delete the messages and photos of customer ↔ pharmacy conversations sent this long ago
+//                                   (docs/production/PHARMACY_CHAT.md). The one category with a default: 30 days, the
+//                                   owner's decision of 17 December 2026; the conversation row (who, which pharmacy, when)
+//                                   and reports stay
 // The photo categories clear only the picture: the row (who, when, size, SHA-256) stays as evidence that it existed,
 // and the receipt amount, cash ledger, history and audit log are untouched. The apps then say the photo was deleted.
 // Only one run works at a time: a second one, started while the first holds the lock, exits without deleting anything.
@@ -30,8 +34,10 @@ import { parcelPolicy } from '../dist/parcels/parcel-config.js';
 import { receiptAnswerDays } from '../dist/anything/anything-config.js';
 
 const dry = process.argv.includes('--dry-run');
+/** Only pharmacy chat has a default (owner, 17 December 2026); every other unset period deletes nothing. */
+const defaults = { RETENTION_PHARMACY_CHAT_DAYS: '30' };
 const setting = (name, max) => {
-  const raw = process.env[name]?.trim();
+  const raw = process.env[name]?.trim() || defaults[name];
   if (!raw) return null;
   const n = Number(raw);
   if (!/^\d+$/.test(raw) || n < 1 || n > max) throw new Error(`${name} must be a whole number from 1 to ${max}`);
@@ -66,6 +72,15 @@ const rules = [
     }
     return total;
   }],
+  ['RETENTION_PHARMACY_CHAT_DAYS', 365, 'days', db => n => inBatches(async () => {
+    const old = await db.pharmacyChatMessage.findMany({ where: { createdAt: { lt: new Date(Date.now() - n * 86_400_000) } }, select: { id: true }, take: 500 });
+    if (!old.length) return 0;
+    const ids = old.map(m => m.id);
+    // Notices first (they name the message); the photo goes with its message (ON DELETE CASCADE).
+    const notices = await db.pharmacyChatNotice.deleteMany({ where: { messageId: { in: ids } } });
+    const messages = await db.pharmacyChatMessage.deleteMany({ where: { id: { in: ids } } });
+    return notices.count + messages.count;
+  })],
   ['RETENTION_SUPPORT_DAYS', 3650, 'days', db => async n => {
     const old = await db.supportTicket.findMany({ where: { status: 'RESOLVED', lastMessageAt: { lt: new Date(Date.now() - n * 86_400_000) } }, select: { id: true }, take: 5000 });
     const ids = old.map(t => t.id);
