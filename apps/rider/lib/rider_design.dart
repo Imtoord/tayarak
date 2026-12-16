@@ -243,38 +243,63 @@ class _RiderTodayStatsState extends State<RiderTodayStats> {
   Widget build(BuildContext context) {
     final value = data;
     if (value == null) return const SizedBox.shrink();
-    return Padding(
-      padding: const EdgeInsets.only(top: 12),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Semantics(
-            header: true,
-            child: Text(
-              tr('النهاردة'),
-              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w900),
+    final small = TextStyle(
+      color: tayarakMuted,
+      fontSize: 13,
+      fontWeight: FontWeight.w600,
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SectionTitle(tr('إنجازك النهارده')),
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(tr('طلبات سلّمتها'), style: small),
+                      Text(
+                        '${value.completed}',
+                        style: const TextStyle(
+                          fontSize: 30,
+                          fontWeight: FontWeight.w900,
+                          height: 1.2,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    SoftTag(
+                      tr('نسبة القبول {value}', {
+                        'value': value.acceptanceRateBps == null
+                            ? '—'
+                            : percentLabel(value.acceptanceRateBps!),
+                      }),
+                    ),
+                    const SizedBox(height: 6),
+                    SoftTag(
+                      tr('تقييمك {value}', {
+                        'value': value.rating.average == null
+                            ? '—'
+                            : value.rating.average!.toStringAsFixed(1),
+                      }),
+                      color: const Color(0xFF8A5A00),
+                      background: const Color(0xFFFFF4D6),
+                    ),
+                  ],
+                ),
+              ],
             ),
           ),
-          const SizedBox(height: 6),
-          Row(
-            children: [
-              StatBox(value: '${value.completed}', label: tr('طلبات سلّمتها')),
-              StatBox(
-                value: value.acceptanceRateBps == null
-                    ? '—'
-                    : percentLabel(value.acceptanceRateBps!),
-                label: tr('نسبة القبول'),
-              ),
-              StatBox(
-                value: value.rating.average == null
-                    ? '—'
-                    : value.rating.average!.toStringAsFixed(1),
-                label: tr('تقييمك'),
-              ),
-            ],
-          ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 }
@@ -450,4 +475,575 @@ class ProfileHeader extends StatelessWidget {
       ),
     ),
   );
+}
+
+// ---- Design v4 (owner's mockups, 17 December 2026): home with the switch in the red bar, offer cards with the
+// shop-to-customer line, the trip in hand, and today's figures. Only what the service sends is shown: no countdown
+// on an offer (offers stay until a Rider accepts), no earnings or comparison the service does not give.
+
+/// The red bar at the top of «الرئيسية»: photo, name, the receive-offers state, and the switch. The name, the
+/// state and the switch are one control, so a tap anywhere on them toggles it and a screen reader hears one switch.
+class RiderTopBar extends StatelessWidget {
+  const RiderTopBar({
+    super.key,
+    required this.photo,
+    required this.name,
+    required this.status,
+    required this.online,
+    required this.onChanged,
+    this.actions = const [],
+    this.orders,
+  });
+  final Widget photo;
+  final String name, status;
+
+  /// «طلبات معاك: …» when the Rider carries orders.
+  final String? orders;
+  final bool? online;
+  final ValueChanged<bool>? onChanged;
+  final List<Widget> actions;
+  @override
+  Widget build(BuildContext context) {
+    final top = MediaQuery.paddingOf(context).top;
+    final on = online == true;
+    return Container(
+      padding: EdgeInsetsDirectional.fromSTEB(16, top + 4, 12, 16),
+      decoration: const BoxDecoration(
+        borderRadius: BorderRadius.vertical(bottom: Radius.circular(28)),
+        gradient: LinearGradient(
+          begin: AlignmentDirectional.topStart,
+          end: AlignmentDirectional.bottomEnd,
+          colors: [tayarakRed, tayarakDeepRed],
+        ),
+      ),
+      child: Theme(
+        data: Theme.of(context).copyWith(
+          iconTheme: const IconThemeData(color: Colors.white),
+          iconButtonTheme: IconButtonThemeData(
+            style: IconButton.styleFrom(foregroundColor: Colors.white),
+          ),
+          textButtonTheme: TextButtonThemeData(
+            style: TextButton.styleFrom(foregroundColor: Colors.white),
+          ),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Wrap(alignment: WrapAlignment.end, children: actions),
+            Row(
+              children: [
+                HeroAvatar(child: photo),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: MergeSemantics(
+                    child: Material(
+                      type: MaterialType.transparency,
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(16),
+                        excludeFromSemantics: true,
+                        onTap: onChanged == null || online == null
+                            ? null
+                            : () => onChanged!(!on),
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(minHeight: 56),
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Text(
+                                      name,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                        color: Colors.white,
+                                        fontSize: 18,
+                                        fontWeight: FontWeight.w900,
+                                      ),
+                                    ),
+                                    Row(
+                                      children: [
+                                        Container(
+                                          width: 8,
+                                          height: 8,
+                                          decoration: BoxDecoration(
+                                            shape: BoxShape.circle,
+                                            color: on
+                                                ? const Color(0xFF6EE7A8)
+                                                : const Color(0xFFFFC9C2),
+                                          ),
+                                        ),
+                                        const SizedBox(width: 6),
+                                        Flexible(
+                                          child: Text(
+                                            status,
+                                            style: const TextStyle(
+                                              color: Colors.white,
+                                              fontSize: 13,
+                                              fontWeight: FontWeight.w600,
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                    if (orders != null)
+                                      Text(
+                                        orders!,
+                                        style: const TextStyle(
+                                          color: Color(0xFFFFE1DC),
+                                          fontSize: 12.5,
+                                          fontWeight: FontWeight.w700,
+                                        ),
+                                      ),
+                                  ],
+                                ),
+                              ),
+                              if (online != null)
+                                Switch(
+                                  value: on,
+                                  activeThumbColor: tayarakGold,
+                                  activeTrackColor: Colors.white,
+                                  inactiveThumbColor: Colors.white,
+                                  inactiveTrackColor: const Color(0x55FFFFFF),
+                                  trackOutlineColor:
+                                      const WidgetStatePropertyAll(
+                                        Colors.white,
+                                      ),
+                                  onChanged: onChanged,
+                                ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// A section title with a short grey note at the far end, as «عرض جديد … » and «الرحلة الشغالة … طلب رقم».
+class SectionTitle extends StatelessWidget {
+  const SectionTitle(this.title, {super.key, this.note});
+  final String title;
+  final String? note;
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(top: 18, bottom: 8),
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.end,
+      children: [
+        Expanded(
+          child: Semantics(
+            header: true,
+            child: Text(
+              title,
+              style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w900),
+            ),
+          ),
+        ),
+        if (note != null) ...[
+          const SizedBox(width: 8),
+          Flexible(
+            child: Text(
+              note!,
+              textAlign: TextAlign.end,
+              style: const TextStyle(
+                color: tayarakMuted,
+                fontSize: 12.5,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
+        ],
+      ],
+    ),
+  );
+}
+
+/// One place on an offer's or a trip's line: an icon in a soft square, a bold name, a grey line under it.
+class PlaceLine extends StatelessWidget {
+  const PlaceLine({
+    super.key,
+    required this.icon,
+    required this.title,
+    this.subtitle,
+    this.color = tayarakRed,
+    this.background = riderRedSoft,
+    this.trailing,
+  });
+  final IconData icon;
+  final String title;
+  final String? subtitle;
+  final Color color, background;
+  final Widget? trailing;
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 5),
+    child: Row(
+      children: [
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                title,
+                style: const TextStyle(
+                  fontSize: 15.5,
+                  fontWeight: FontWeight.w900,
+                ),
+              ),
+              if (subtitle != null && subtitle!.isNotEmpty)
+                Text(
+                  subtitle!,
+                  style: const TextStyle(color: tayarakMuted, fontSize: 13),
+                ),
+            ],
+          ),
+        ),
+        const SizedBox(width: 10),
+        ?trailing,
+        IconBadge(icon, color: color, background: background, size: 34),
+      ],
+    ),
+  );
+}
+
+/// One figure of an offer in a white box: the value bold, the label grey under it. [strong] paints it red.
+class FigureBox extends StatelessWidget {
+  const FigureBox({
+    super.key,
+    required this.value,
+    required this.label,
+    this.strong = false,
+  });
+  final String value, label;
+  final bool strong;
+  @override
+  Widget build(BuildContext context) => Expanded(
+    child: Container(
+      margin: const EdgeInsets.symmetric(horizontal: 3),
+      padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 4),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: tayarakLine),
+      ),
+      child: Column(
+        children: [
+          Text(
+            value,
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              color: strong ? tayarakDeepRed : tayarakInk,
+              fontSize: 16,
+              fontWeight: FontWeight.w900,
+            ),
+          ),
+          Text(
+            label,
+            textAlign: TextAlign.center,
+            style: const TextStyle(
+              color: tayarakMuted,
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+              height: 1.3,
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
+/// A small coloured tag, as «تسليم» and «استلام» on a stop.
+class SoftTag extends StatelessWidget {
+  const SoftTag(
+    this.label, {
+    super.key,
+    this.color = riderGreen,
+    this.background = riderGreenSoft,
+  });
+  final String label;
+  final Color color, background;
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+    decoration: BoxDecoration(
+      color: background,
+      borderRadius: BorderRadius.circular(8),
+    ),
+    child: Text(
+      label,
+      style: TextStyle(color: color, fontSize: 12, fontWeight: FontWeight.w800),
+    ),
+  );
+}
+
+/// At a real order's door: the cash to take from the customer, from the same answer as «الطلبات الحقيقية». Shown only
+/// when every shop's goods are with the Rider; when the service does not answer, the line is simply not there.
+class NextStopCash extends StatefulWidget {
+  const NextStopCash({super.key, required this.api, required this.orderId});
+  final TayarakApi api;
+  final String orderId;
+  @override
+  State<NextStopCash> createState() => _NextStopCashState();
+}
+
+class _NextStopCashState extends State<NextStopCash> {
+  int? amount;
+  @override
+  void initState() {
+    super.initState();
+    load();
+  }
+
+  @override
+  void didUpdateWidget(NextStopCash old) {
+    super.didUpdateWidget(old);
+    if (old.orderId != widget.orderId) {
+      amount = null;
+      load();
+    }
+  }
+
+  Future<void> load() async {
+    final id = widget.orderId;
+    try {
+      final orders = await widget.api.liveRiderOrders();
+      final order = orders.where((o) => o.id == id).firstOrNull;
+      if (!mounted || id != widget.orderId) return;
+      setState(
+        () => amount = order != null && order.readyToDeliver
+            ? order.goodsToCollect + order.feePiasters
+            : null,
+      );
+    } catch (_) {
+      // Informational only.
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final value = amount;
+    if (value == null || value == 0) return const SizedBox.shrink();
+    return Container(
+      margin: const EdgeInsets.only(top: 10),
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(
+        color: const Color(0xFFFFF8E6),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: const Color(0xFFF2D58A)),
+      ),
+      child: Row(
+        children: [
+          const Icon(Icons.payments_outlined, color: Color(0xFF8A5A00)),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              tr('هتحصّل {amount} كاش من العميل عند التسليم', {
+                'amount': egp(value),
+              }),
+              style: const TextStyle(fontWeight: FontWeight.w700),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// One line of a checklist: the label, its state, and a tick or a cross ([ok] null: not known yet).
+class CheckRow extends StatelessWidget {
+  const CheckRow({
+    super.key,
+    required this.label,
+    required this.value,
+    required this.ok,
+  });
+  final String label, value;
+  final bool? ok;
+  @override
+  Widget build(BuildContext context) {
+    final color = ok == null
+        ? tayarakMuted
+        : ok!
+        ? riderGreen
+        : tayarakDeepRed;
+    return Container(
+      margin: const EdgeInsets.only(top: 8),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      decoration: BoxDecoration(
+        color: const Color(0xFFFAF7F8),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: tayarakLine),
+      ),
+      child: Row(
+        children: [
+          Icon(
+            ok == true ? Icons.check_circle : Icons.cancel_outlined,
+            color: color,
+            size: 20,
+          ),
+          const SizedBox(width: 8),
+          Text(label, style: const TextStyle(fontWeight: FontWeight.w800)),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              value,
+              textAlign: TextAlign.end,
+              style: TextStyle(
+                color: color,
+                fontSize: 13,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// One place in the bottom bar.
+class NavItem {
+  const NavItem(this.icon, this.selectedIcon, this.label);
+  final IconData icon, selectedIcon;
+  final String label;
+}
+
+/// The floating bottom bar (owner, 17 December 2026): a white rounded bar with a soft red pill that slides to the
+/// chosen place with a small bounce; the chosen icon grows a little and lifts. Still when the phone asks for less
+/// motion.
+class RiderNavBar extends StatelessWidget {
+  const RiderNavBar({
+    super.key,
+    required this.items,
+    required this.selected,
+    required this.onSelected,
+  });
+  final List<NavItem> items;
+  final int selected;
+  final ValueChanged<int> onSelected;
+  @override
+  Widget build(BuildContext context) {
+    final still = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    Duration ms(int value) =>
+        still ? Duration.zero : Duration(milliseconds: value);
+    return SafeArea(
+      top: false,
+      minimum: const EdgeInsets.fromLTRB(12, 0, 12, 10),
+      child: Container(
+        height: 68,
+        padding: const EdgeInsets.all(6),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(24),
+          boxShadow: const [
+            BoxShadow(
+              color: Color(0x242B2038),
+              blurRadius: 24,
+              offset: Offset(0, 8),
+            ),
+            BoxShadow(
+              color: Color(0x142B2038),
+              blurRadius: 3,
+              offset: Offset(0, 1),
+            ),
+          ],
+        ),
+        child: Stack(
+          children: [
+            Positioned.fill(
+              child: AnimatedAlign(
+                duration: ms(380),
+                curve: Curves.easeOutBack,
+                alignment: AlignmentDirectional(
+                  -1 + 2 * selected / (items.length - 1),
+                  0,
+                ),
+                child: FractionallySizedBox(
+                  widthFactor: 1 / items.length,
+                  heightFactor: 1,
+                  child: Container(
+                    decoration: BoxDecoration(
+                      color: riderRedSoft,
+                      borderRadius: BorderRadius.circular(18),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            Row(
+              children: [
+                for (final (index, item) in items.indexed)
+                  Expanded(
+                    child: Semantics(
+                      selected: index == selected,
+                      button: true,
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(18),
+                        onTap: () => onSelected(index),
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            AnimatedSlide(
+                              duration: ms(350),
+                              curve: Curves.easeOutBack,
+                              offset: index == selected
+                                  ? const Offset(0, -0.08)
+                                  : Offset.zero,
+                              child: AnimatedScale(
+                                duration: ms(350),
+                                curve: Curves.easeOutBack,
+                                scale: index == selected ? 1.12 : 1,
+                                child: Icon(
+                                  index == selected
+                                      ? item.selectedIcon
+                                      : item.icon,
+                                  color: index == selected
+                                      ? tayarakRed
+                                      : tayarakMuted,
+                                ),
+                              ),
+                            ),
+                            AnimatedDefaultTextStyle(
+                              duration: ms(250),
+                              style: TextStyle(
+                                fontFamily: DefaultTextStyle.of(context)
+                                    .style
+                                    .fontFamily,
+                                color: index == selected
+                                    ? tayarakRed
+                                    : tayarakMuted,
+                                fontSize: 11.5,
+                                fontWeight: index == selected
+                                    ? FontWeight.w900
+                                    : FontWeight.w700,
+                              ),
+                              child: Text(
+                                item.label,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }

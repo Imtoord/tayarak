@@ -55,6 +55,29 @@ Future<http.Response> answer(http.Request request) async {
       ],
     });
   }
+  if (path.endsWith('live/rider/statement')) {
+    final now = DateTime.now().toUtc();
+    Map<String, Object?> fee(String id, int amount, int minutes) => {
+      'id': 'fee-$id',
+      'kind': 'CUSTOMER_FEE_COLLECTION',
+      'orderId': 'order-$id',
+      'amountPiasters': amount,
+      'recordedAt': now.subtract(Duration(minutes: minutes)).toIso8601String(),
+    };
+    return response({
+      'period': request.url.queryParameters.containsKey('monthOf')
+          ? 'MONTH'
+          : 'WEEK',
+      'periodStart': now.subtract(const Duration(days: 3)).toIso8601String(),
+      'periodEnd': now.add(const Duration(days: 4)).toIso8601String(),
+      'position': <String, Object?>{},
+      'rows': [
+        fee('45821', 3800, 5),
+        fee('45807', 3200, 40),
+        fee('45790', 4400, 90),
+      ],
+    });
+  }
   if (path.endsWith('rider/route')) {
     return response({
       'geometryState': 'DISABLED',
@@ -76,7 +99,7 @@ Future<http.Response> answer(http.Request request) async {
 
 void main() {
   for (final scale in [2.0, 1.0]) {
-    for (final tab in ['رحلتي', 'فلوسي', 'حسابي']) {
+    for (final tab in ['الرئيسية', 'الرحلات', 'أرباحي', 'حسابي']) {
       testWidgets('$tab at text size $scale fits and can be used', (t) async {
         final handle = t.ensureSemantics();
         t.view.physicalSize = const Size(360, 780);
@@ -106,7 +129,7 @@ void main() {
           ),
         );
         await t.pumpAndSettle();
-        final refresh = find.text('تحديث الرحلة والعروض');
+        final refresh = find.byTooltip('تحديث الرحلة والعروض');
         if (refresh.evaluate().isNotEmpty) {
           await t.ensureVisible(refresh);
           await t.tap(refresh);
@@ -124,7 +147,7 @@ void main() {
           await t.pumpAndSettle();
         }
         expect(t.takeException(), isNull);
-        expect(offerSeen, tab == 'رحلتي');
+        expect(offerSeen, tab == 'الرئيسية');
         await t.pumpWidget(const SizedBox());
         api.close();
         handle.dispose();

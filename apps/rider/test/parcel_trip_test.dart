@@ -120,7 +120,7 @@ Future<void> show(WidgetTester tester, {bool offer = false}) async {
     ),
   );
   await tester.pumpAndSettle();
-  await tester.tap(find.text('تحديث الرحلة والعروض'));
+  await tester.tap(find.byTooltip('تحديث الرحلة والعروض'));
   await tester.pumpAndSettle();
 }
 

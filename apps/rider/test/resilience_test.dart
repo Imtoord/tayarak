@@ -89,27 +89,27 @@ void main() {
     );
     await api.login('+10000000000', 'test password 1', requiredRole: 'RIDER');
     await tester.pumpWidget(app(ConnectedRider(client: api)));
-    await tester.tap(find.text('تحديث الرحلة والعروض'));
+    await tester.tap(find.byTooltip('تحديث الرحلة والعروض'));
     await tester.pumpAndSettle();
     expect(find.text('سلّم للعميل'), findsOneWidget);
 
     routeStatus = 429;
-    await tester.tap(find.text('تحديث الرحلة والعروض'));
+    await tester.tap(find.byTooltip('تحديث الرحلة والعروض'));
     await tester.pumpAndSettle();
     expect(find.text('سلّم للعميل'), findsOneWidget);
     expect(find.textContaining('المسار ماتحدثش'), findsOneWidget);
     expect(
       tester
-          .widget<FilledButton>(find.widgetWithText(FilledButton, 'قبول العرض'))
+          .widget<FilledButton>(find.widgetWithText(FilledButton, 'اقبل العرض'))
           .onPressed,
       isNotNull,
     );
 
     routeStatus = 200;
-    await tester.tap(find.text('قبول العرض'));
+    await tester.tap(find.text('اقبل العرض'));
     await tester.pumpAndSettle();
     expect(find.textContaining('البيانات اتغيّرت'), findsOneWidget);
-    expect(find.text('قبول العرض'), findsNothing);
+    expect(find.text('اقبل العرض'), findsNothing);
     expect(find.text('سلّم للعميل'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
     api.close();
@@ -186,7 +186,7 @@ void main() {
           ),
         ),
       );
-      await tester.tap(find.text('تحديث الرحلة والعروض'));
+      await tester.tap(find.byTooltip('تحديث الرحلة والعروض'));
       await tester.pumpAndSettle();
       expect(sent, isEmpty);
       await tester.tap(find.byType(Switch));
@@ -230,7 +230,6 @@ void main() {
         expect(find.textContaining('24.00'), findsOneWidget);
         expect(find.textContaining('150.50'), findsOneWidget);
         expect(find.text('2.5 كم'), findsOneWidget);
-        expect(find.text('هتستلم من:'), findsOneWidget);
         expect(find.text('مخبز البركة'), findsOneWidget);
         expect(find.text('خضار الحاج علي'), findsOneWidget);
         await tester.tap(find.byType(Switch));
@@ -303,9 +302,9 @@ void main() {
       );
       await api.login('+10000000000', 'test password 1', requiredRole: 'RIDER');
       await tester.pumpWidget(app(ConnectedRider(client: api)));
-      await tester.tap(find.text('تحديث الرحلة والعروض'));
+      await tester.tap(find.byTooltip('تحديث الرحلة والعروض'));
       await tester.pumpAndSettle();
-      expect(find.text('قبول العرض'), findsOneWidget);
+      expect(find.text('اقبل العرض'), findsOneWidget);
 
       // The background refresh starts and is still waiting for the server.
       // The app times its refresh by the wall clock: let real time pass, then let its 1-second tick run.
@@ -315,7 +314,7 @@ void main() {
       );
       await tester.pump(const Duration(seconds: 1));
       await tester.pump();
-      final accept = find.widgetWithText(FilledButton, 'قبول العرض');
+      final accept = find.widgetWithText(FilledButton, 'اقبل العرض');
       expect(tester.widget<FilledButton>(accept).onPressed, isNotNull);
       await tester.tap(accept);
       await tester.pump();
