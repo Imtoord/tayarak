@@ -11,6 +11,8 @@ import { AttemptLimit, Principal } from '../identity/identity';
 import { errorSummary } from '../logger';
 import { regionAdmin, riderSelf } from '../logistics/controls';
 import { Plan, roadPlan, RoadRouting, Stop } from '../logistics/routing';
+import { takenByAnother } from '../logistics/dispatch';
+import { growMarginMs, growthMs, metersBetween, openOfferMs, searchRadius } from '../logistics/search-radius';
 import { Mutations } from '../management/mutations';
 import { requestOrigin } from '../request-context';
 import { integer, object, text } from '../validation';
@@ -25,8 +27,10 @@ import { assertSwitchedOn, switchedOff, withRegionChat } from '../management/reg
  *   SEARCHING → ASSIGNED → ARRIVED → STARTED → COMPLETED        (any open stage → CANCELLED)
  *
  * - Searching has its own offers (RideOffer) and its own round; the shop dispatch (logistics/dispatch.ts) is not
- *   involved. A ride is offered only to a Rider who carries nothing: the nearest one first, then a group, then staff
- *   are asked to step in while newly free Riders are still asked.
+ *   involved. A ride is offered only to a Rider who carries nothing, inside a circle around the pickup point that
+ *   grows every second (logistics/search-radius.ts, the region's policy for the vehicle). The offer stays until a Rider
+ *   accepts or says no, or the ride ends; after ten minutes without an acceptance staff are asked to step in while the
+ *   search goes on.
  * - Accepting gives the Rider an ordinary route and assignment, so the map, the live position, the chat and the
  *   reviews work as for an order, and the shop dispatch gives that Rider nothing else until the ride ends.
  * - The trip starts only with the four digits the customer reads to the Rider at the pickup point.
@@ -90,7 +94,11 @@ async function unassign(tx: Tx, orderId: string) {
 @Injectable()
 export class RideService implements OnModuleInit, OnModuleDestroy {
   private timer?: ReturnType<typeof setInterval>;
+  private ring?: ReturnType<typeof setInterval>;
   private ticking = false;
+  private ringing = false;
+  /** The circle each searching ride was last looked at with (see DispatchService.looked). */
+  private readonly looked = new Map<string, { start: number; radius: number }>();
   private readonly logger = new Logger('Rides');
   private readonly creates = new AttemptLimit('ride:create', 6, 'Too many ride requests; retry in a minute');
   private readonly views = new AttemptLimit('ride:view', 90, 'Too many requests; retry shortly');
@@ -98,10 +106,28 @@ export class RideService implements OnModuleInit, OnModuleDestroy {
   constructor(private readonly db: PrismaService, private readonly routing: RoadRouting, private readonly mutations: Mutations) {}
 
   onModuleInit() { if (process.env.NODE_ENV !== 'test' && process.env.DISPATCH_WORKER_ENABLED === 'true') this.startWorker(); }
-  onModuleDestroy() { if (this.timer) clearInterval(this.timer); }
+  onModuleDestroy() { if (this.timer) clearInterval(this.timer); if (this.ring) clearInterval(this.ring); }
   startWorker() {
     if (this.timer) return;
     this.timer = setInterval(() => { void this.leaderTick().catch(error => this.logger.warn({ event: 'ride.tick.failed', ...errorSummary(error) })); }, 5000); this.timer.unref();
+    this.ring = setInterval(() => { void this.ringTick().catch(error => this.logger.warn({ event: 'ride.ring.failed', ...errorSummary(error) })); }, 1000); this.ring.unref();
+  }
+  /** The one-second loop of the expanding search: only rides whose circle still grows, only the new ring of Riders. */
+  async ringTick(): Promise<boolean> {
+    if (this.ringing) return false; this.ringing = true;
+    try {
+      return await this.db.$transaction(async tx => {
+        const [row] = await tx.$queryRaw<{ leader: boolean }[]>`SELECT pg_try_advisory_xact_lock(hashtextextended('tayarak:ride-ring', 0)) AS leader`;
+        if (!row?.leader) return false;
+        const policies = await this.db.vehiclePolicy.findMany({ select: { searchStartMeters: true, searchStepMeters: true, searchStepSeconds: true, searchMaxMeters: true } });
+        const since = new Date(Date.now() - Math.max(0, ...policies.map(growthMs)) - growMarginMs);
+        const rides = policies.length ? await this.db.ride.findMany({ where: { stage: 'SEARCHING', searchStartedAt: { gte: since } }, orderBy: { searchStartedAt: 'asc' }, take: 100, select: { orderId: true } }) : [];
+        for (const ride of rides) try { await this.advance(ride.orderId, true, true); } catch (error) { this.logger.debug({ event: 'ride.ring.failed', rideId: ride.orderId, ...errorSummary(error) }); }
+        const growing = new Set(rides.map(ride => ride.orderId));
+        for (const id of this.looked.keys()) if (!growing.has(id)) this.looked.delete(id);
+        return true;
+      }, { maxWait: 2000, timeout: 30_000 });
+    } finally { this.ringing = false; }
   }
   /** With several API instances only one runs each round (a PostgreSQL advisory lock held for the round). */
   async leaderTick(): Promise<boolean> {
@@ -236,13 +262,14 @@ export class RideService implements OnModuleInit, OnModuleDestroy {
   }
 
   /**
-   * One step of the search: expired offers are closed, then the next Riders are asked. Round 1 asks the nearest
-   * Rider, round 2 a group (the policy's groupSize), and from round 3 staff are asked to step in while any Rider who
-   * was not asked yet in this search still is. While nobody at all could be asked, staff are called only after ten
-   * minutes, as the shop dispatch does; `patient: false` (staff pressing "search now") calls them at once.
+   * One look of the search: every free Rider inside the circle around the pickup point who has not been asked in this
+   * search is asked at once, and the offer does not run out (owner, 16 December 2026). `ring` (the one-second loop)
+   * checks only the Riders who came inside since the last look. A staff offer that ran out is closed. After ten minutes
+   * without an acceptance staff are asked to step in (round 3) and the search goes on; `patient: false` (staff
+   * pressing "search now") marks it at once when nobody at all holds an offer.
    */
-  async advance(orderId: string, patient = true) {
-    const ride = await this.db.ride.findUnique({ where: { orderId }, include: { order: { select: { regionId: true, chosenVehicleType: true } }, offers: { select: { riderId: true, state: true, searchNo: true, expiresAt: true } } } });
+  async advance(orderId: string, patient = true, ring = false) {
+    const ride = await this.db.ride.findUnique({ where: { orderId }, include: { order: { select: { regionId: true, chosenVehicleType: true } }, offers: { select: { riderId: true, state: true, expiresAt: true } } } });
     if (!ride || ride.stage !== 'SEARCHING' || !ride.order.chosenVehicleType) return;
     const now = new Date(), regionId = ride.order.regionId, kind = ride.order.chosenVehicleType;
     const limit = rideSearchMinutes();
@@ -254,49 +281,58 @@ export class RideService implements OnModuleInit, OnModuleDestroy {
       });
       return;
     }
-    if (ride.offers.some(o => o.state === 'OFFERED' && o.expiresAt > now)) return;
     const policy = await this.db.vehiclePolicy.findUnique({ where: { regionId_vehicleType: { regionId, vehicleType: kind } } });
     const searching = dispatchOn() && isRideRegion(regionId) && !!policy;
+    const start = ride.searchStartedAt.valueOf(), radius = policy ? searchRadius(policy, now.valueOf() - start) : 0;
+    const seen = this.looked.get(orderId), inner = ring && seen?.start === start ? seen.radius : -1;
+    if (ring && (!searching || inner >= radius)) return;
     const ranked: { riderId: string; meters: number; seconds: number }[] = [];
     if (searching) {
-      const asked = ride.offers.filter(o => o.searchNo === ride.searchNo || o.state === 'REJECTED' || o.state === 'RELEASED').map(o => o.riderId);
-      const riders = await this.db.rider.findMany({ where: { regionId, vehicleType: kind, status: 'ACTIVE', online: true, id: { notIn: asked }, latitude: { not: null }, longitude: { not: null }, locationAt: { gte: new Date(now.valueOf() - policy.locationMaxAgeSeconds * 1000) } }, select: { id: true, latitude: true, longitude: true } });
+      // Not again: whoever holds it now, said no to this ride or gave it back.
+      const skip = ride.offers.filter(o => (o.state === 'OFFERED' && o.expiresAt > now) || o.state === 'REJECTED' || o.state === 'RELEASED').map(o => o.riderId);
+      const riders = await this.db.rider.findMany({ where: { regionId, vehicleType: kind, status: 'ACTIVE', online: true, id: { notIn: skip }, locationConsentAt: { not: null }, latitude: { not: null }, longitude: { not: null }, locationAt: { gte: new Date(now.valueOf() - policy.locationMaxAgeSeconds * 1000) } }, select: { id: true, latitude: true, longitude: true } });
       const pickup = { lat: Number(ride.pickupLat), lng: Number(ride.pickupLng) };
-      // A straight-line sort picks whom to check; the road decides the order. One road request for all of them.
-      const near = riders.map(r => ({ id: r.id, lat: Number(r.latitude), lng: Number(r.longitude) })).map(r => ({ ...r, gap: Math.hypot(r.lat - pickup.lat, (r.lng - pickup.lng) * Math.cos(pickup.lat * Math.PI / 180)) })).sort((a, b) => a.gap - b.gap || a.id.localeCompare(b.id)).slice(0, 10);
+      // The straight line picks whom to check; the road decides the order. One road request for all of them.
+      const near = riders.map(r => ({ id: r.id, lat: Number(r.latitude), lng: Number(r.longitude) })).map(r => ({ ...r, meters: metersBetween(pickup, r) })).filter(r => r.meters <= radius && r.meters > inner).sort((a, b) => a.meters - b.meters || a.id.localeCompare(b.id)).slice(0, 20);
       const free: typeof near = [];
       for (const r of near) if (await this.eligible(this.db, r.id, regionId, kind, policy.locationMaxAgeSeconds)) free.push(r);
       if (free.length) try {
         const road = await this.routing.matrix([pickup, ...free], kind);
         free.forEach((r, i) => ranked.push({ riderId: r.id, meters: road.meters[i + 1][0], seconds: road.seconds[i + 1][0] }));
         ranked.sort((a, b) => a.seconds - b.seconds || a.meters - b.meters || a.riderId.localeCompare(b.riderId));
-      } catch (error) { this.logger.debug({ event: 'ride.search.no-road', rideId: orderId, ...errorSummary(error) }); } // nobody is asked on a guess
+      } catch (error) { this.logger.debug({ event: 'ride.search.no-road', rideId: orderId, ...errorSummary(error) }); if (ring) return; } // nobody is asked on a guess; the next look tries again
     }
-    await this.db.$transaction(async tx => {
+    if (ring && !ranked.length) { this.looked.set(orderId, { start, radius }); return; }
+    const done = await this.db.$transaction(async tx => {
       await tx.$queryRaw`SELECT id FROM "Order" WHERE id = ${orderId} FOR UPDATE`;
       const current = await tx.ride.findUnique({ where: { orderId } });
-      if (!current || current.stage !== 'SEARCHING' || current.version !== ride.version) return;
+      if (!current || current.stage !== 'SEARCHING' || current.version !== ride.version) return false;
+      // Staff offers keep their time (offerTtlSeconds); an automatic offer does not run out.
       const expiring = await tx.rideOffer.findMany({ where: { rideId: orderId, state: 'OFFERED', expiresAt: { lte: now } }, select: { id: true } });
       if (expiring.length) {
         await tx.rideOffer.updateMany({ where: { id: { in: expiring.map(o => o.id) }, state: 'OFFERED' }, data: { state: 'EXPIRED' } });
         await rideEvent(tx, orderId, 'OFFERS_EXPIRED', null, { offerIds: expiring.map(o => o.id) });
       }
       const chosen: typeof ranked = [];
-      for (const candidate of ranked.slice(0, current.searchRound === 0 ? 1 : policy?.groupSize ?? 1)) {
+      for (const candidate of ranked) {
         await tx.$queryRaw`SELECT id FROM "Rider" WHERE id = ${candidate.riderId} FOR UPDATE`;
         if (await this.eligible(tx, candidate.riderId, regionId, kind, policy!.locationMaxAgeSeconds)) chosen.push(candidate);
       }
-      // Nothing to ask and nothing closed: the ride is left untouched until something changes.
-      const next = chosen.length ? Math.min(3, current.searchRound + 1) : !searching || (patient && current.searchRound === 0 && now.valueOf() - current.searchStartedAt.valueOf() < 10 * 60_000) ? current.searchRound : 3;
-      if (!chosen.length && !expiring.length && next === current.searchRound) return;
+      const holding = chosen.length > 0 || await tx.rideOffer.count({ where: { rideId: orderId, state: 'OFFERED', expiresAt: { gt: now } } }) > 0;
+      // Round 3 is the staff signal only: it stays until the search starts again, and the Riders are still asked.
+      const next = !searching || current.searchRound === 3 ? current.searchRound : now.valueOf() - current.searchStartedAt.valueOf() >= 10 * 60_000 || (!patient && !holding) ? 3 : holding ? 1 : current.searchRound;
+      if (!chosen.length && !expiring.length && next === current.searchRound) return true;
       await tx.ride.update({ where: { orderId }, data: { searchRound: next, version: { increment: 1 } } });
       const offers = [];
-      for (const c of chosen) offers.push(await tx.rideOffer.create({ data: { rideId: orderId, riderId: c.riderId, searchNo: current.searchNo, pickupMeters: c.meters, pickupSeconds: c.seconds, expiresAt: new Date(Date.now() + policy!.offerTtlSeconds * 1000) }, select: { id: true, rider: { select: { userId: true } } } }));
+      for (const c of chosen) offers.push(await tx.rideOffer.create({ data: { rideId: orderId, riderId: c.riderId, searchNo: current.searchNo, pickupMeters: c.meters, pickupSeconds: c.seconds, expiresAt: new Date(Date.now() + openOfferMs) }, select: { id: true, rider: { select: { userId: true } } } }));
       if (offers.length) {
-        await rideEvent(tx, orderId, 'OFFERS_CREATED', null, { round: next, offerIds: offers.map(o => o.id) });
+        await rideEvent(tx, orderId, 'OFFERS_CREATED', null, { round: next, radiusMeters: radius, offerIds: offers.map(o => o.id) });
         await rideNotice(tx, orderId, 'RIDE_OFFER', `ride-offer:${offers.map(o => o.id).join(',')}`.slice(0, 180), { riderUserIds: offers.map(o => o.rider.userId) });
-      } else if (next === 3 && current.searchRound !== 3) await rideEvent(tx, orderId, 'STAFF_NEEDED', null, { reason: 'NO_FREE_RIDER' });
+      }
+      if (next === 3 && current.searchRound !== 3) await rideEvent(tx, orderId, 'STAFF_NEEDED', null, { reason: holding ? 'NO_ACCEPTANCE' : 'NO_FREE_RIDER' });
+      return true;
     });
+    if (done && searching) this.looked.set(orderId, { start, radius });
   }
 
   private async tickSystem(regionId: string | undefined, patient: boolean) {
@@ -354,7 +390,9 @@ export class RideService implements OnModuleInit, OnModuleDestroy {
     assertRideRegion(regionId);
     if (!dispatchOn()) throw new ServiceUnavailableException('Rides are not being dispatched now');
     const closed = () => new ConflictException('Offer expired or closed');
-    if (offer.state !== 'OFFERED' || offer.expiresAt <= new Date() || offer.ride.stage !== 'SEARCHING') throw closed();
+    // Two Riders pressing at once: the one who came second is told the ride was taken, not a technical reason.
+    const lost = (stage: RideStage, state: string) => state === 'REVOKED' && inHand.includes(stage) ? new ConflictException(takenByAnother) : closed();
+    if (offer.state !== 'OFFERED' || offer.expiresAt <= new Date() || offer.ride.stage !== 'SEARCHING') throw lost(offer.ride.stage, offer.state);
     const policy = await this.db.vehiclePolicy.findUnique({ where: { regionId_vehicleType: { regionId, vehicleType: kind } } });
     if (!policy || !await this.eligible(this.db, me.id, regionId, kind, policy.locationMaxAgeSeconds)) throw new ConflictException('You cannot take a ride now');
     // The Rider's route for this ride: to the pickup point, then to the destination. Timed on real roads, or refused.
@@ -370,7 +408,7 @@ export class RideService implements OnModuleInit, OnModuleDestroy {
       await tx.$queryRaw`SELECT id FROM "Order" WHERE id = ${orderId} FOR UPDATE`;
       await tx.$queryRaw`SELECT id FROM "Rider" WHERE id = ${me.id} FOR UPDATE`;
       const [current, ride, order] = [await tx.rideOffer.findUniqueOrThrow({ where: { id } }), await tx.ride.findUniqueOrThrow({ where: { orderId } }), await tx.order.findUniqueOrThrow({ where: { id: orderId }, select: { status: true, customerId: true } })];
-      if (current.state !== 'OFFERED' || current.expiresAt <= new Date() || ride.stage !== 'SEARCHING' || order.status !== 'CONFIRMED') throw closed();
+      if (current.state !== 'OFFERED' || current.expiresAt <= new Date() || ride.stage !== 'SEARCHING' || order.status !== 'CONFIRMED') throw lost(ride.stage, current.state);
       const rider = await this.eligible(tx, me.id, regionId, kind, policy.locationMaxAgeSeconds);
       if (!rider || rider.userId !== user.id || rider.operationVersion !== me.operationVersion) throw new ConflictException('You cannot take a ride now');
       const currentPolicy = await tx.vehiclePolicy.findUnique({ where: { regionId_vehicleType: { regionId, vehicleType: kind } }, select: { version: true } });
@@ -378,7 +416,10 @@ export class RideService implements OnModuleInit, OnModuleDestroy {
       const route = await tx.dispatchRoute.upsert({ where: { riderId: rider.id }, create: { riderId: rider.id, plan: JSON.parse(JSON.stringify(plan)) }, update: { plan: JSON.parse(JSON.stringify(plan)), version: { increment: 1 } } });
       await tx.dispatchAssignment.upsert({ where: { orderId }, create: { orderId, routeId: route.id, acceptedAt }, update: { routeId: route.id, active: true, acceptedAt } });
       await tx.rideOffer.update({ where: { id }, data: { state: 'ACCEPTED' } });
+      // Everyone else's offer of this ride closes, and they are told; this Rider's other ride offers close too.
+      const others = await tx.rideOffer.findMany({ where: { rideId: orderId, state: 'OFFERED', id: { not: id } }, select: { rider: { select: { userId: true } } } });
       await tx.rideOffer.updateMany({ where: { state: 'OFFERED', id: { not: id }, OR: [{ rideId: orderId }, { riderId: rider.id }] }, data: { state: 'REVOKED' } });
+      await rideNotice(tx, orderId, 'RIDE_OFFER_TAKEN', `ride-taken:${id}`, { riderUserIds: others.map(o => o.rider.userId) });
       await tx.order.update({ where: { id: orderId }, data: { status: 'PICKING_UP', version: { increment: 1 } } });
       await tx.ride.update({ where: { orderId }, data: { stage: 'ASSIGNED', riderId: rider.id, acceptedAt, version: { increment: 1 } } });
       await rideEvent(tx, orderId, 'RIDER_ACCEPTED', user.id, { offerId: id, riderId: rider.id, routeId: route.id });

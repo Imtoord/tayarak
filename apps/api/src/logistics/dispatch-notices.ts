@@ -13,7 +13,7 @@ export const dispatchNoticeTitles = {
 /** A real order's wording. */
 export const liveDispatchNoticeTitles: Record<keyof typeof dispatchNoticeTitles, string> = {
   ADMIN_ASSISTANCE: 'طلب محتاج مساعدة الإدارة في التوزيع',
-  DISPATCH_OFFERED: 'عندك عرض طلب جديد • راجعه قبل ما يخلص وقته',
+  DISPATCH_OFFERED: 'عندك عرض طلب جديد • راجعه وقرّر',
   DISPATCH_ACCEPTED: 'اتسجل قبولك للعرض',
   DISPATCH_REJECTED: 'اتسجل رفضك للعرض',
   DISPATCH_EXPIRED: 'وقت العرض خلص',

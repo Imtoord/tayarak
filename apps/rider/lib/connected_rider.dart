@@ -1008,14 +1008,18 @@ class _ConnectedRiderState extends State<ConnectedRider>
                   ? tr('طلب من {count} محلات', {'count': offer.shopCount})
                   : tr('عرض طلب جديد'),
               share: egp(offer.earningsPiasters),
-              timer: StatusChip(
-                offer.remainingSeconds > 0
-                    ? tr('متبقي {seconds} ثانية', {
-                        'seconds': offer.remainingSeconds,
-                      })
-                    : tr('العرض انتهى • حدّث القائمة'),
-                tone: offer.remainingSeconds > 0 ? Tone.warning : Tone.neutral,
-              ),
+              timer: offer.untilAnswered
+                  ? StatusChip(tr('مستني ردك'), tone: Tone.info)
+                  : StatusChip(
+                      offer.remainingSeconds > 0
+                          ? tr('متبقي {seconds} ثانية', {
+                              'seconds': offer.remainingSeconds,
+                            })
+                          : tr('العرض انتهى • حدّث القائمة'),
+                      tone: offer.remainingSeconds > 0
+                          ? Tone.warning
+                          : Tone.neutral,
+                    ),
             ),
             Text(
               tr('نصيبك'),

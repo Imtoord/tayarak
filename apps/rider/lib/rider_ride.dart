@@ -139,12 +139,15 @@ class RideOfferCard extends StatelessWidget {
                     ),
                   ],
                 ),
-                StatusChip(
-                  left > 0
-                      ? tr('متبقي {seconds} ثانية', {'seconds': left})
-                      : tr('العرض انتهى • حدّث القائمة'),
-                  tone: left > 0 ? Tone.warning : Tone.neutral,
-                ),
+                if (offer.untilAnswered)
+                  StatusChip(tr('مستني ردك'), tone: Tone.info)
+                else
+                  StatusChip(
+                    left > 0
+                        ? tr('متبقي {seconds} ثانية', {'seconds': left})
+                        : tr('العرض انتهى • حدّث القائمة'),
+                    tone: left > 0 ? Tone.warning : Tone.neutral,
+                  ),
               ],
             ),
             const SizedBox(height: 14),

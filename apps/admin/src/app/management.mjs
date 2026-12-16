@@ -136,6 +136,11 @@ export const policyFields = [
   { name: 'quoteTtlSeconds', label: 'صلاحية السعر للعميل', unit: 'ثانية', scale: 1, min: 1, max: 300 },
   { name: 'locationMaxAgeSeconds', label: 'أقدم موقع مقبول', unit: 'ثانية', scale: 1, min: 1, max: 300 },
   { name: 'routeMaxAgeSeconds', label: 'أقدم مسار مقبول', unit: 'ثانية', scale: 1, min: 1, max: 300 },
+  // Expanding search: the order goes to the Riders inside a circle around the shop (or the ride's pickup) that grows.
+  { name: 'searchStartMeters', label: 'دايرة البحث في الأول', unit: 'متر', scale: 1, min: 100, max: 50000 },
+  { name: 'searchStepMeters', label: 'الدايرة بتكبر كل مرة', unit: 'متر', scale: 1, min: 1, max: 50000 },
+  { name: 'searchStepSeconds', label: 'الدايرة بتكبر كل', unit: 'ثانية', scale: 1, min: 1, max: 600 },
+  { name: 'searchMaxMeters', label: 'أكبر دايرة بحث', unit: 'متر', scale: 1, min: 100, max: 50000 },
 ];
 export function policyFrom(current, form, reason) {
   return { expectedVersion: current?.version ?? 0, ...Object.fromEntries(policyFields.map(field => [field.name, scaled(form[field.name], field.scale, field.label, field)])), cargoClasses: current?.cargoClasses?.length ? current.cargoClasses : ['GENERAL'], incompatibleCargoPairs: current?.incompatibleCargoPairs ?? [], reason };

@@ -85,6 +85,7 @@ const riderEnglish = <String, String>{
   'طلب من {count} محلات': "Order from {count} shops",
   'عرض طلب جديد': "New order offer",
   'متبقي {seconds} ثانية': "{seconds} seconds left",
+  'مستني ردك': "Waiting for your answer",
   'العرض انتهى • حدّث القائمة': "Offer expired • Refresh the list",
   'نصيبك': "Your share",
   'من أول محل للعميل': "From the first shop to the customer",
