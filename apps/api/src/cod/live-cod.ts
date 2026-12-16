@@ -1,3 +1,4 @@
+import { itemsRemovable } from '../commerce/item-removal';
 import { BadRequestException, Body, ConflictException, Controller, ForbiddenException, Get, Header, Injectable, Module, NotFoundException, Param, Post, Query, Req } from '@nestjs/common';
 import { CashLedgerAnswer, CashLedgerKind, Prisma, UserRole } from '@prisma/client';
 import { createHash } from 'node:crypto';
@@ -336,7 +337,7 @@ export class LiveCodService {
   async customerOrders(user: Principal) {
     await currentCustomer(this.db, user);
     const rows = await this.db.order.findMany({ where: { customerId: user.id, isSandbox: false, kind: 'STORE', ride: null }, orderBy: { createdAt: 'desc' }, take: 50,
-      select: { id: true, status: true, version: true, regionId: true, createdAt: true, fulfilment: true, destinationText: true, productsTotalPiasters: true, deliveryFeePiasters: true, substitutionPreference: true, scheduledFor: true, dispatchAt: true, scheduleIssue: true, photos: deliveryPhotos,
+      select: { id: true, status: true, version: true, regionId: true, createdAt: true, fulfilment: true, destinationText: true, productsTotalPiasters: true, deliveryFeePiasters: true, goodsDiscountPiasters: true, substitutionPreference: true, scheduledFor: true, dispatchAt: true, scheduleIssue: true, photos: deliveryPhotos,
         vendorOrders: { select: { id: true, status: true, version: true, itemTotalPiasters: true, expectedReadyAt: true, readyAt: true, branch: { select: { label: true, addressText: true, latitude: true, longitude: true, vendor: { select: { name: true } } } },
           items: { orderBy: { id: 'asc' }, select: { id: true, productNameSnapshot: true, optionsSnapshot: true, qty: true, removedQty: true, unitPricePiasters: true, totalPiasters: true, replacesItemId: true } } } },
         substitutions: { orderBy: { createdAt: 'desc' }, select: proposalView }, dispatchAssignment: { select: { active: true } } } });
@@ -345,7 +346,7 @@ export class LiveCodService {
     // B8: the customer's answer to "did you receive the whole order?" (kept in the audit log), so the app hides the buttons.
     const answers = rows.length ? await this.db.auditLog.findMany({ where: { entityKind: 'Order', entityId: { in: rows.map(o => o.id) }, action: { in: ['LIVE_RECEIPT_CONFIRMED', 'LIVE_RECEIPT_DISPUTED'] } }, select: { entityId: true, action: true, createdAt: true } }) : [];
     const answerOf = (id: string) => answers.find(a => a.entityId === id);
-    return rows.map(({ dispatchAssignment, photos, ...o }) => ({ ...o, pickup: pickupView(o, o.vendorOrders[0]), deliveryPhotos: orderPhotoFacts(photos), receiptAnswer: answerOf(o.id) ? (answerOf(o.id)!.action === 'LIVE_RECEIPT_CONFIRMED' ? 'CONFIRMED' : 'DISPUTED') : null,
+    return rows.map(({ dispatchAssignment, photos, ...o }) => ({ ...o, vendorOrders: o.vendorOrders.map(v => ({ ...v, canRemoveItems: itemsRemovable(o, v) })), pickup: pickupView(o, o.vendorOrders[0]), deliveryPhotos: orderPhotoFacts(photos), receiptAnswer: answerOf(o.id) ? (answerOf(o.id)!.action === 'LIVE_RECEIPT_CONFIRMED' ? 'CONFIRMED' : 'DISPUTED') : null,
       receivedConfirmedAt: answerOf(o.id)?.action === 'LIVE_RECEIPT_CONFIRMED' ? answerOf(o.id)!.createdAt : null,
       // B9: «cancel the whole order» only before delivery; after it, returns are the path.
       // A pickup order: cancelled alone only before the shop accepts; returns go through the shop, not the app (no Rider).

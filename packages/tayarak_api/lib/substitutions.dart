@@ -124,4 +124,21 @@ extension SubstitutionCalls on TayarakApi {
     key: key,
     body: {'approve': approve, 'expectedVersion': s.version},
   );
+
+  /// The customer takes [qty] units (all that is left when null) of one line out of a placed real order, while the
+  /// shop still prepares it (owner, 17 December 2026). [expectedVersion] is the shop part's version.
+  Future<Json> removeOrderItem(
+    String orderId,
+    String itemId, {
+    int? qty,
+    required int expectedVersion,
+    required String key,
+  }) async => jsonObject(
+    await _request(
+      'POST',
+      'live/orders/${Uri.encodeComponent(orderId)}/items/${Uri.encodeComponent(itemId)}/removal',
+      key: key,
+      body: {'expectedVersion': expectedVersion, 'qty': ?qty},
+    ),
+  );
 }

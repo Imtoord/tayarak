@@ -49,6 +49,7 @@ Engineers must not fill these in. D1–D10 come from PRODUCTION_ROADMAP.md, and 
 | D14 | Every price increase asks the customer (as built). | 12 December 2026 | The owner accepted engineering's recommended answers ("نفذ") |
 | D19 | Spending limit 1,000 EGP per request (`ANYTHING_MAX_GOODS_PIASTERS=100000`); the shop must be pinned (`ANYTHING_UNPINNED_ROUTE_METERS` unset); goods a customer refuses after purchase are paid back to the Rider by the platform after support review, and the customer's account is paused; receipt photos kept 90 days; the built forbidden-word list plus pharmacy goods. Regions open with `ANYTHING_ORDERS_REGIONS`. | 12 December 2026 | The owner accepted engineering's recommended answers ("نفذ") |
 | Variants | Sizes and add-ons: each size and each add-on has its own price, chosen per shop. | 12 December 2026 | The owner accepted engineering's recommended answers ("نفذ") |
+| Item removal | A customer may remove an item (a whole line or fewer units) from a placed real order while that shop still prepares it; stock goes back, goods totals are recomputed, the delivery fee and commission stay as quoted (ORDER_ITEM_REMOVAL.md). | 17 December 2026 | The owner asked for it and approved engineering's recommended rules |
 
 ## How to record a decision
 
