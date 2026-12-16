@@ -1536,6 +1536,13 @@ class _CustomerCartState extends State<CustomerCart> with ApiWork {
                 builder: (_) => AddressForm(api: api),
               ),
             ),
+            editAddress: (context, address) => Navigator.push<String>(
+              context,
+              MaterialPageRoute(
+                settings: withoutFloatingCart,
+                builder: (_) => AddressForm(api: api, current: address),
+              ),
+            ),
           ),
         ),
       );

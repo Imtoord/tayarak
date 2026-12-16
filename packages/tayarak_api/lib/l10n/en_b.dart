@@ -747,4 +747,11 @@ const enB = <String, String>{
   'هتدفع للمحل {amount} كاش لما تستلم.':
       "You'll pay the shop {amount} cash when you pick it up.",
   'افتح مكان المحل على الخريطة': "Open the shop on the map",
+  // Short checkout (2026-12-16)
+  'تمسح العنوان ده؟': 'Remove this address?',
+  'لا': 'No',
+  'امسحه': 'Remove it',
+  'تعديل': 'Edit',
+  'مسح': 'Remove',
+  'كاش للمندوب لما الطلب يوصلك. مفيش دفع دلوقتي.': 'Cash to the Rider when the order arrives. Nothing to pay now.',
 };

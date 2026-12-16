@@ -873,6 +873,7 @@ class LiveCheckoutScreen extends StatefulWidget {
     required this.api,
     required this.cart,
     this.addAddress,
+    this.editAddress,
     this.pickupAvailable = false,
   });
   final TayarakApi api;
@@ -884,6 +885,10 @@ class LiveCheckoutScreen extends StatefulWidget {
   /// Opens the app's own address form and returns the saved address id, or null when the customer went back
   /// (QA 1.0.0 B5: checkout used to dead-end when no address was saved).
   final Future<String?> Function(BuildContext context)? addAddress;
+
+  /// Opens the app's address form on [address]; the saved address id, or null when the customer went back.
+  final Future<String?> Function(BuildContext context, CustomerAddress address)?
+  editAddress;
   @override
   State<LiveCheckoutScreen> createState() => _LiveCheckoutScreenState();
 }
@@ -936,14 +941,143 @@ class _LiveCheckoutScreenState extends State<LiveCheckoutScreen>
     await work(() => readPlaces(id));
   }
 
-  Widget newPlaceButton(String label) => Align(
-    alignment: AlignmentDirectional.centerStart,
-    child: TextButton.icon(
-      style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
-      onPressed: busy ? null : newPlace,
-      icon: const Icon(Icons.add_location_alt_outlined),
-      label: Text(label),
-    ),
+  /// The chosen address in the form, then back here with it still chosen.
+  Future<void> editPlace() async {
+    final current = place;
+    if (current == null || widget.editAddress == null) return;
+    final id = await widget.editAddress!(context, current);
+    if (id == null || !mounted) return;
+    await work(() => readPlaces(id));
+  }
+
+  /// Removes a saved address after the customer confirms it.
+  Future<void> removePlace() async {
+    final current = place;
+    if (current == null) return;
+    final sure = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(tr('تمسح العنوان ده؟')),
+        content: Text(current.text),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: Text(tr('لا')),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: Text(tr('امسحه')),
+          ),
+        ],
+      ),
+    );
+    if (sure != true || !mounted) return;
+    await work(() async {
+      await widget.api.removeAddress(current.id);
+      if (mounted) setState(() => place = null);
+      await readPlaces();
+    });
+  }
+
+  /// «هنوصّل فين؟»: the chosen address in one field, the others in its list; edit, add and remove on one line.
+  Widget placePicker() => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      DropdownButtonFormField<String>(
+        key: ValueKey('place:${place?.id}:${places!.length}'),
+        initialValue: place?.id,
+        isExpanded: true,
+        decoration: InputDecoration(
+          labelText: tr('هنوصّل فين؟'),
+          prefixIcon: const Icon(Icons.location_on_outlined),
+        ),
+        items: [
+          for (final p in places!)
+            DropdownMenuItem(
+              value: p.id,
+              child: Text(p.text, maxLines: 1, overflow: TextOverflow.ellipsis),
+            ),
+        ],
+        onChanged: busy
+            ? null
+            : (id) => setState(() {
+                place = places!.firstWhere((p) => p.id == id);
+                quote = null;
+              }),
+      ),
+      Wrap(
+        spacing: 4,
+        children: [
+          if (widget.editAddress != null && place != null)
+            TextButton.icon(
+              style: TextButton.styleFrom(minimumSize: const Size(48, 44)),
+              onPressed: busy ? null : editPlace,
+              icon: const Icon(Icons.edit_location_alt_outlined, size: 20),
+              label: Text(tr('تعديل')),
+            ),
+          if (widget.addAddress != null)
+            TextButton.icon(
+              style: TextButton.styleFrom(minimumSize: const Size(48, 44)),
+              onPressed: busy ? null : newPlace,
+              icon: const Icon(Icons.add_location_alt_outlined, size: 20),
+              label: Text(tr('عنوان جديد')),
+            ),
+          if (place != null)
+            TextButton.icon(
+              style: TextButton.styleFrom(
+                minimumSize: const Size(48, 44),
+                foregroundColor: tayarakMuted,
+              ),
+              onPressed: busy ? null : removePlace,
+              icon: const Icon(Icons.delete_outline, size: 20),
+              label: Text(tr('مسح')),
+            ),
+        ],
+      ),
+    ],
+  );
+
+  /// «نوصّل بإيه؟» as one row of choices across the screen.
+  Widget vehiclePicker() => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      Text(
+        tr('نوصّل بإيه؟'),
+        style: const TextStyle(fontWeight: FontWeight.w800),
+      ),
+      const SizedBox(height: 6),
+      Row(
+        children: [
+          for (final v in liveVehicles.entries) ...[
+            if (v.key != liveVehicles.keys.first) const SizedBox(width: 6),
+            Expanded(
+              child: ChoiceChip(
+                showCheckmark: false,
+                label: SizedBox(
+                  width: double.infinity,
+                  child: Text(
+                    v.value,
+                    textAlign: TextAlign.center,
+                    maxLines: 1,
+                    overflow: TextOverflow.fade,
+                    softWrap: false,
+                  ),
+                ),
+                labelPadding: EdgeInsets.zero,
+                padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
+                selected: vehicle == v.key,
+                onSelected: busy
+                    ? null
+                    : (_) => setState(() {
+                        vehicle = v.key;
+                        quote = null;
+                      }),
+              ),
+            ),
+          ],
+        ],
+      ),
+    ],
   );
 
   Future<void> price() => work(() async {
@@ -1110,6 +1244,10 @@ class _LiveCheckoutScreenState extends State<LiveCheckoutScreen>
           }),
           style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 18),
         ),
+        Text(
+          tr('كاش للمندوب لما الطلب يوصلك. مفيش دفع دلوقتي.'),
+          style: const TextStyle(color: tayarakMuted, fontSize: 13),
+        ),
       ],
     ),
   );
@@ -1179,13 +1317,6 @@ class _LiveCheckoutScreenState extends State<LiveCheckoutScreen>
               'هتدفع للمحل كاش لما تستلم طلبك: تمن المنتجات بس، من غير توصيل. مفيش دفع دلوقتي.',
             ),
             tone: Tone.info,
-          )
-        else
-          Notice(
-            tr(
-              'هتدفع كاش للمندوب لما الطلب يوصلك: البضاعة والتوصيل. مفيش دفع دلوقتي.',
-            ),
-            tone: Tone.info,
           ),
         if (widget.pickupAvailable) ...[
           fulfilmentChoice(),
@@ -1213,6 +1344,7 @@ class _LiveCheckoutScreenState extends State<LiveCheckoutScreen>
           SubstitutionPreferencePicker(
             value: preference,
             enabled: !busy,
+            compact: true,
             onChanged: (v) => setState(() => preference = v),
           ),
         ],
@@ -1236,47 +1368,17 @@ class _LiveCheckoutScreenState extends State<LiveCheckoutScreen>
             ),
           ),
         if (!(pickup && canPickup) && places != null && places!.isNotEmpty) ...[
-          Text(
-            tr('هنوصّل فين؟'),
-            style: TextStyle(fontWeight: FontWeight.w800),
-          ),
-          RadioGroup<String>(
-            groupValue: place?.id,
-            onChanged: (id) => setState(() {
-              place = places!.firstWhere((p) => p.id == id);
-              quote = null;
-            }),
-            child: Column(
-              children: [
-                for (final p in places!)
-                  RadioListTile<String>(value: p.id, title: Text(p.text)),
-              ],
-            ),
-          ),
-          if (widget.addAddress != null) newPlaceButton(tr('عنوان جديد')),
-          Text(
-            tr('نوصّل بإيه؟'),
-            style: TextStyle(fontWeight: FontWeight.w800),
-          ),
-          RadioGroup<String>(
-            groupValue: vehicle,
-            onChanged: (v) => setState(() {
-              vehicle = v ?? vehicle;
-              quote = null;
-            }),
-            child: Column(
-              children: [
-                for (final v in liveVehicles.entries)
-                  RadioListTile<String>(value: v.key, title: Text(v.value)),
-              ],
-            ),
-          ),
+          placePicker(),
+          const SizedBox(height: 4),
+          vehiclePicker(),
+          const SizedBox(height: 12),
           if (quote != null) ...[
             priceCard(),
-            const SizedBox(height: 12),
+            const SizedBox(height: 14),
             SubstitutionPreferencePicker(
               value: preference,
               enabled: !busy,
+              compact: true,
               onChanged: (v) => setState(() => preference = v),
             ),
             const SizedBox(height: 12),

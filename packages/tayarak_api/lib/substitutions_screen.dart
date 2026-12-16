@@ -15,38 +15,61 @@ class SubstitutionPreferencePicker extends StatelessWidget {
     required this.value,
     required this.onChanged,
     this.enabled = true,
+    this.compact = false,
   });
   final String value;
   final ValueChanged<String> onChanged;
   final bool enabled;
 
+  /// One drop-down instead of three long choices, for the short checkout.
+  final bool compact;
+
   @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      Text(
-        tr('لو منتج ناقص عند المحل؟'),
-        style: TextStyle(fontWeight: FontWeight.w800),
-      ),
-      RadioGroup<String>(
-        groupValue: value,
-        onChanged: (v) {
-          if (enabled && v != null) onChanged(v);
-        },
-        child: Column(
-          children: [
+  Widget build(BuildContext context) => compact
+      ? DropdownButtonFormField<String>(
+          initialValue: value,
+          isExpanded: true,
+          decoration: InputDecoration(
+            labelText: tr('لو منتج ناقص عند المحل؟'),
+            helperText: substitutionPreferenceHints[value],
+            helperMaxLines: 2,
+          ),
+          items: [
             for (final e in substitutionPreferenceLabels.entries)
-              RadioListTile<String>(
-                value: e.key,
-                enabled: enabled,
-                title: Text(e.value),
-                subtitle: Text(substitutionPreferenceHints[e.key]!),
-              ),
+              DropdownMenuItem(value: e.key, child: Text(e.value)),
           ],
-        ),
-      ),
-    ],
-  );
+          onChanged: enabled
+              ? (v) {
+                  if (v != null) onChanged(v);
+                }
+              : null,
+        )
+      : Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              tr('لو منتج ناقص عند المحل؟'),
+              style: TextStyle(fontWeight: FontWeight.w800),
+            ),
+            RadioGroup<String>(
+              groupValue: value,
+              onChanged: (v) {
+                if (enabled && v != null) onChanged(v);
+              },
+              child: Column(
+                children: [
+                  for (final e in substitutionPreferenceLabels.entries)
+                    RadioListTile<String>(
+                      value: e.key,
+                      enabled: enabled,
+                      title: Text(e.value),
+                      subtitle: Text(substitutionPreferenceHints[e.key]!),
+                    ),
+                ],
+              ),
+            ),
+          ],
+        );
 }
 
 /// A change waiting for the customer: the old and the new item, the price difference, the new total, and the answer.
