@@ -63,9 +63,10 @@ export const takenByAnother = 'Another Rider already took this order';
 /** How often a job whose offers are open looks for Riders who came online since. */
 export const topUpMs = 20_000;
 type CycleOffer = { id: string; riderId: string; state: string; expiresAt: Date };
-async function searchCycle(db: Tx, job: { id: string; createdAt: Date; offers: CycleOffer[] }, now: Date) {
+async function searchCycle(db: Tx, job: { id: string; createdAt: Date; searchFrom: Date | null; offers: CycleOffer[] }, now: Date) {
   const events = await db.dispatchEvent.findMany({ where: { jobId: job.id, action: { in: ['DISPATCH_RESTARTED', 'OFFERS_CREATED', 'OFFER_REJECTED'] } }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], select: { action: true, detail: true, createdAt: true } });
-  let start = job.createdAt, rounds = 0; const offered = new Map<string, number>(), rejected = new Set<string>();
+  // A real shop order searches only once its shops took it (searchFrom); the retry window counts from then.
+  let start = job.searchFrom && job.searchFrom > job.createdAt ? job.searchFrom : job.createdAt, rounds = 0; const offered = new Map<string, number>(), rejected = new Set<string>();
   for (const e of events) {
     const detail = (e.detail ?? {}) as { riderIds?: unknown; offerId?: unknown };
     if (e.action === 'DISPATCH_RESTARTED') { start = e.createdAt; rounds = 0; offered.clear(); rejected.clear(); }
@@ -222,6 +223,10 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
     const job = await this.db.dispatchJob.findUnique({ where: { id }, include: { offers: true, order: { include: orderInclude } } });
     if (!job || ['ASSIGNED','COMPLETED','FROZEN'].includes(job.state)) return;
     if (job.order.cancellations.length) { await this.db.$transaction(async tx => { await tx.$queryRaw`SELECT id FROM "Order" WHERE id=${job.orderId} FOR UPDATE`; await tx.dispatchJob.update({ where: { id }, data: { state: 'FROZEN', version: { increment: 1 } } }); await tx.dispatchOffer.updateMany({ where: { jobId: id, state: 'OFFERED' }, data: { state: 'REVOKED' } }); await emitDispatchNotices(tx,id); }); return; }
+    // Owner, 16 December 2026: a real shop order goes to the Riders only after every shop in it accepted it. Until
+    // then the job waits quietly (no offer, no staff alert); late shops show on /operations as before.
+    if (!job.order.isSandbox && job.order.kind === 'STORE' && job.order.status === 'PENDING_CONFIRMATION') { await this.db.dispatchJob.updateMany({ where: { id, version: job.version }, data: { updatedAt: new Date() } }); return; }
+    if (!job.order.isSandbox && job.order.kind === 'STORE' && !job.searchFrom) { job.searchFrom = new Date(); await this.db.dispatchJob.updateMany({ where: { id, searchFrom: null }, data: { searchFrom: job.searchFrom } }); }
     const now = new Date(), open = job.offers.filter(o => o.state === 'OFFERED' && o.expiresAt > now), holders = new Set(open.map(o => o.riderId));
     // Staff's own offer to one Rider stays theirs: nobody is added to it.
     if (open.length && job.state === 'ADMIN') return;
