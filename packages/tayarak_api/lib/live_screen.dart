@@ -499,8 +499,16 @@ class _RiderLiveScreenState extends State<RiderLiveScreen> with _LiveWork {
 
 /// The customer's real orders: what they will pay at the door, cancel before pickup, confirm or report a problem.
 class CustomerLiveOrdersScreen extends StatefulWidget {
-  const CustomerLiveOrdersScreen({super.key, required this.api, this.openMap});
+  const CustomerLiveOrdersScreen({
+    super.key,
+    required this.api,
+    this.openMap,
+    this.onlyOrderId,
+  });
   final TayarakApi api;
+
+  /// Right after checkout: only the order just placed, with a way to all of them (owner, 16 December 2026).
+  final String? onlyOrderId;
 
   /// Opens a pickup shop's point in the phone's maps app (the app owns the launcher).
   final void Function(Uri uri)? openMap;
@@ -820,47 +828,65 @@ class _CustomerLiveOrdersScreenState extends State<CustomerLiveOrdersScreen>
               orderId: o.id,
               title: tr('اسأل خدمة العملاء عن الطلب ده'),
             ),
-            if (o.chatAvailable && o.riderAssigned)
-              _chatLink(
+            // Owner, 16 December 2026: the shop and the Rider on one line; the Rider's opens once a Rider took it.
+            if (o.chatAvailable)
+              _contactRow(
                 context,
                 widget.api,
                 orderId: o.id,
-                channel: 'rider',
-                title: tr('كلّم المندوب'),
+                shops: [
+                  for (final shop in o.shops.where(
+                    (s) => !['CANCELLED', 'RETURNED'].contains(s.status),
+                  ))
+                    (id: shop.id, name: shop.name),
+                ],
+                riderAssigned: o.riderAssigned,
               ),
-            if (o.chatAvailable)
-              for (final shop in o.shops.where(
-                (s) => !['CANCELLED', 'RETURNED'].contains(s.status),
-              ))
-                _chatLink(
-                  context,
-                  widget.api,
-                  orderId: o.id,
-                  channel: shop.id,
-                  title: tr('كلّم المحل • {shop}', {
-                    'shop': isolate(shop.name),
-                  }),
-                ),
           ],
         ),
       ),
     );
   }
 
+  /// Every order, or only [CustomerLiveOrdersScreen.onlyOrderId] right after checkout.
+  List<LiveCustomerOrder> get shown => [
+    for (final o in orders ?? <LiveCustomerOrder>[])
+      if (widget.onlyOrderId == null || o.id == widget.onlyOrderId) o,
+  ];
+
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: Text(tr('طلباتك'))),
+    appBar: AppBar(
+      title: Text(widget.onlyOrderId == null ? tr('طلباتك') : tr('طلبك')),
+    ),
     body: PageBody(
       onRefresh: load,
       children: [
         ...notices(),
-        if (orders != null && orders!.isEmpty)
+        if (orders != null && shown.isEmpty)
           EmptyState(
             icon: Icons.receipt_long_outlined,
             title: tr('مفيش طلبات لسه'),
             message: tr('طلباتك بالدفع عند الاستلام هتظهر هنا.'),
           ),
-        for (final o in orders ?? <LiveCustomerOrder>[]) card(o),
+        for (final o in shown) card(o),
+        if (widget.onlyOrderId != null && orders != null)
+          Center(
+            child: TextButton.icon(
+              style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
+              onPressed: () => Navigator.pushReplacement<void, void>(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => CustomerLiveOrdersScreen(
+                    api: widget.api,
+                    openMap: widget.openMap,
+                  ),
+                ),
+              ),
+              icon: const Icon(Icons.receipt_long_outlined),
+              label: Text(tr('كل طلباتي')),
+            ),
+          ),
       ],
     ),
   );
@@ -916,7 +942,8 @@ class _LiveCheckoutScreenState extends State<LiveCheckoutScreen>
   @override
   void initState() {
     super.initState();
-    work(() => readPlaces());
+    // The delivery price shows with the goods at once (owner, 16 December 2026): no «احسب سعر التوصيل» first.
+    work(() => readPlaces()).then((_) => price());
   }
 
   /// The saved addresses; [chosen] (a new one) is selected when it is there, otherwise the first.
@@ -939,6 +966,7 @@ class _LiveCheckoutScreenState extends State<LiveCheckoutScreen>
     final id = await widget.addAddress!(context);
     if (id == null || !mounted) return;
     await work(() => readPlaces(id));
+    await price();
   }
 
   /// The chosen address in the form, then back here with it still chosen.
@@ -948,6 +976,7 @@ class _LiveCheckoutScreenState extends State<LiveCheckoutScreen>
     final id = await widget.editAddress!(context, current);
     if (id == null || !mounted) return;
     await work(() => readPlaces(id));
+    await price();
   }
 
   /// Removes a saved address after the customer confirms it.
@@ -977,6 +1006,7 @@ class _LiveCheckoutScreenState extends State<LiveCheckoutScreen>
       if (mounted) setState(() => place = null);
       await readPlaces();
     });
+    await price();
   }
 
   /// «هنوصّل فين؟»: the chosen address in one field, the others in its list; edit, add and remove on one line.
@@ -1000,10 +1030,13 @@ class _LiveCheckoutScreenState extends State<LiveCheckoutScreen>
         ],
         onChanged: busy
             ? null
-            : (id) => setState(() {
-                place = places!.firstWhere((p) => p.id == id);
-                quote = null;
-              }),
+            : (id) {
+                setState(() {
+                  place = places!.firstWhere((p) => p.id == id);
+                  quote = null;
+                });
+                price();
+              },
       ),
       Wrap(
         spacing: 4,
@@ -1068,10 +1101,13 @@ class _LiveCheckoutScreenState extends State<LiveCheckoutScreen>
                 selected: vehicle == v.key,
                 onSelected: busy
                     ? null
-                    : (_) => setState(() {
-                        vehicle = v.key;
-                        quote = null;
-                      }),
+                    : (_) {
+                        setState(() {
+                          vehicle = v.key;
+                          quote = null;
+                        });
+                        price();
+                      },
               ),
             ),
           ],
@@ -1080,17 +1116,41 @@ class _LiveCheckoutScreenState extends State<LiveCheckoutScreen>
     ],
   );
 
-  Future<void> price() => work(() async {
-    unawaited(widget.api.funnelEvent(FunnelStep.checkoutOpened));
-    final value = await widget.api.liveQuote(
-      cartVersion: widget.cart.version,
-      vehicle: vehicle,
-      destination: place!,
-      key: keyFor('quote:${place!.id}:$vehicle'),
-    );
-    done('quote:${place!.id}:$vehicle');
-    if (mounted) setState(() => quote = value);
-  });
+  bool _again = false, _opened = false;
+
+  /// Asks the delivery price for the chosen address and vehicle as soon as both are known, and again after either
+  /// changes. A change while a price is on its way asks once more when it arrives; an old answer is never shown.
+  Future<void> price() async {
+    if (busy) {
+      _again = true;
+      return;
+    }
+    final at = place, chosen = vehicle;
+    if (at == null || (pickup && canPickup) || quote != null) return;
+    await work(() async {
+      if (!_opened) {
+        _opened = true;
+        unawaited(widget.api.funnelEvent(FunnelStep.checkoutOpened));
+      }
+      final action = 'quote:${at.id}:$chosen';
+      final value = await widget.api.liveQuote(
+        cartVersion: widget.cart.version,
+        vehicle: chosen,
+        destination: at,
+        key: keyFor(action),
+      );
+      done(action);
+      if (mounted && place?.id == at.id && vehicle == chosen) {
+        setState(() => quote = value);
+      }
+    });
+    if (!mounted) return;
+    final stale = quote == null && error == null;
+    if (_again || stale && (place?.id != at.id || vehicle != chosen)) {
+      _again = false;
+      await price();
+    }
+  }
 
   Future<void> orderPickup() => work(() async {
     unawaited(widget.api.funnelEvent(FunnelStep.checkoutOpened));
@@ -1121,6 +1181,7 @@ class _LiveCheckoutScreenState extends State<LiveCheckoutScreen>
             pickup = v && canPickup;
             quote = null;
           });
+          price();
         },
         child: Column(
           children: [
@@ -1278,7 +1339,11 @@ class _LiveCheckoutScreenState extends State<LiveCheckoutScreen>
               minimumSize: const Size.fromHeight(52),
             ),
             onPressed: busy || place == null ? null : price,
-            child: Text(tr('احسب سعر التوصيل')),
+            child: Text(
+              busy && place != null
+                  ? tr('بنحسب سعر التوصيل…')
+                  : tr('احسب سعر التوصيل'),
+            ),
           )
         : FilledButton(
             style: FilledButton.styleFrom(
@@ -1491,6 +1556,82 @@ Widget _chatLink(
     ),
   ),
 );
+
+/// «كلّم المحل» and «كلّم المندوب» side by side. With several shops, one button each, named. The Rider's button
+/// stays off, with the reason under it, until a Rider took the order.
+Widget _contactRow(
+  BuildContext context,
+  TayarakApi api, {
+  required String orderId,
+  required List<({String id, String name})> shops,
+  required bool riderAssigned,
+}) {
+  void open(String channel, String title) => Navigator.push<void>(
+    context,
+    MaterialPageRoute(
+      builder: (_) => ChatScreen(
+        api: api,
+        orderId: orderId,
+        channel: channel,
+        title: title,
+      ),
+    ),
+  );
+  Widget button(String label, IconData icon, VoidCallback? onPressed) =>
+      Expanded(
+        child: OutlinedButton.icon(
+          style: OutlinedButton.styleFrom(
+            minimumSize: const Size(48, 48),
+            padding: const EdgeInsets.symmetric(horizontal: 10),
+          ),
+          onPressed: onPressed,
+          icon: Icon(icon, size: 20),
+          label: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
+        ),
+      );
+  final buttons = [
+    for (final shop in shops)
+      button(
+        shops.length == 1
+            ? tr('كلّم المحل')
+            : tr('كلّم {shop}', {'shop': isolate(shop.name)}),
+        Icons.storefront_outlined,
+        () => open(
+          shop.id,
+          tr('كلّم المحل • {shop}', {'shop': isolate(shop.name)}),
+        ),
+      ),
+    button(
+      tr('كلّم المندوب'),
+      Icons.delivery_dining_outlined,
+      riderAssigned ? () => open('rider', tr('كلّم المندوب')) : null,
+    ),
+  ];
+  return Padding(
+    padding: const EdgeInsets.symmetric(vertical: 8),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            for (var i = 0; i < buttons.length; i++) ...[
+              if (i > 0) const SizedBox(width: 8),
+              buttons[i],
+            ],
+          ],
+        ),
+        if (!riderAssigned)
+          Padding(
+            padding: const EdgeInsets.only(top: 4),
+            child: Text(
+              tr('«كلّم المندوب» بيفتح لما مندوب ياخد الطلب.'),
+              style: const TextStyle(color: tayarakMuted, fontSize: 12),
+            ),
+          ),
+      ],
+    ),
+  );
+}
 
 /// A support request about one order (the support desk links it to the order for staff).
 Widget _supportLink(

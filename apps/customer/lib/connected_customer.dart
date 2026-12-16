@@ -1549,10 +1549,15 @@ class _CustomerCartState extends State<CustomerCart> with ApiWork {
       if (!mounted) return;
       await load();
       if (placed != null && mounted && api.sessionRevision == epoch) {
+        // Only the order just placed; «كل طلباتي» under it opens the rest.
         await Navigator.of(context).push<void>(
           MaterialPageRoute(
-            builder: (_) =>
-                CustomerLiveOrdersScreen(api: api, openMap: openShopMap),
+            settings: withoutFloatingCart,
+            builder: (_) => CustomerLiveOrdersScreen(
+              api: api,
+              openMap: openShopMap,
+              onlyOrderId: placed,
+            ),
           ),
         );
       }

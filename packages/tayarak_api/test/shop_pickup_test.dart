@@ -129,6 +129,8 @@ void main() {
         findsOneWidget,
         reason: 'delivery stays the default',
       );
+      // The delivery price is asked on opening now, so the choice may sit lower on a small screen.
+      await tester.ensureVisible(find.text('هستلم من المحل بنفسي'));
       await tester.tap(find.text('هستلم من المحل بنفسي'));
       await tester.pumpAndSettle();
       expect(
@@ -147,6 +149,60 @@ void main() {
       expect(sent!.containsKey('quoteId'), isFalse);
       expect(sent!.containsKey('scheduledFor'), isFalse);
       expect(placed, 'o1');
+    },
+  );
+
+  testWidgets(
+    'the delivery price shows on opening, without «احسب سعر التوصيل», and again for another vehicle',
+    (tester) async {
+      final asked = <String>[];
+      final api = await signedIn((request) async {
+        if (request.url.path.endsWith('customer/addresses')) {
+          return json({
+            'items': [address()],
+          });
+        }
+        if (request.url.path.endsWith('/quotes')) {
+          final vehicle =
+              (jsonDecode(request.body) as Json)['vehicleType'] as String;
+          asked.add(vehicle);
+          return json({
+            'id': 'q${asked.length}',
+            'isMock': false,
+            'currency': 'EGP',
+            'productsTotalPiasters': 4500,
+            'deliveryFeePiasters': vehicle == 'MOTORCYCLE' ? 1600 : 2500,
+            'expiresAt': DateTime.now()
+                .add(const Duration(minutes: 5))
+                .toUtc()
+                .toIso8601String(),
+          }, 201);
+        }
+        return json({'message': 'unexpected'}, 404);
+      });
+      tester.view.physicalSize = const Size(1080, 2400);
+      tester.view.devicePixelRatio = 2.6;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        app(
+          LiveCheckoutScreen(
+            api: api,
+            cart: cart([line('p1', 'b1', 'فرع المحطة')]),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(asked, ['MOTORCYCLE'], reason: 'asked once, on opening');
+      expect(
+        find.widgetWithText(FilledButton, 'احسب سعر التوصيل'),
+        findsNothing,
+      );
+      expect(find.widgetWithText(FilledButton, 'أكّد الطلب'), findsOneWidget);
+      expect(find.textContaining('16.00'), findsWidgets);
+      await tester.tap(find.text(liveVehicles.values.elementAt(1)));
+      await tester.pumpAndSettle();
+      expect(asked.length, 2);
+      expect(find.textContaining('25.00'), findsWidgets);
     },
   );
 

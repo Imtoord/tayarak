@@ -753,5 +753,11 @@ const enB = <String, String>{
   'امسحه': 'Remove it',
   'تعديل': 'Edit',
   'مسح': 'Remove',
-  'كاش للمندوب لما الطلب يوصلك. مفيش دفع دلوقتي.': 'Cash to the Rider when the order arrives. Nothing to pay now.',
+  'بنحسب سعر التوصيل…': 'Working out the delivery price…',
+  'كلّم {shop}': 'Message {shop}',
+  'كل طلباتي': 'All my orders',
+  '«كلّم المندوب» بيفتح لما مندوب ياخد الطلب.':
+      '«Message the Rider» opens once a Rider takes the order.',
+  'كاش للمندوب لما الطلب يوصلك. مفيش دفع دلوقتي.':
+      'Cash to the Rider when the order arrives. Nothing to pay now.',
 };
