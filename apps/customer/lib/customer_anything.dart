@@ -873,6 +873,7 @@ class _StorePinScreenState extends State<StorePinScreen> {
   );
 }
 
+Tone anythingTone(String status) => _tone(status);
 Tone _tone(String status) => switch (status) {
   'DELIVERED' => Tone.success,
   'CANCELLED' => Tone.neutral,
