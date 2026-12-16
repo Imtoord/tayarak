@@ -1,3 +1,4 @@
+import 'package:tayarak_api/rider_statement_screen.dart';
 import 'package:tayarak_api/account_screens.dart';
 import 'package:tayarak_api/rider_photo.dart';
 import 'package:tayarak_api/delivery_screen.dart';
@@ -27,6 +28,7 @@ import 'legal_links.dart';
 import 'rider_anything.dart';
 import 'rider_design.dart';
 import 'rider_earnings.dart';
+import 'rider_profile.dart';
 import 'rider_photo_screen.dart';
 import 'map_tiles.dart';
 import 'main.dart' show RiderDemo;
@@ -198,6 +200,7 @@ class _ConnectedRiderState extends State<ConnectedRider>
   @override
   void dispose() {
     unawaited(device.stop());
+    profileFacts.dispose();
     timer?.cancel();
     for (final pending in mapTimers) {
       pending.cancel();
@@ -847,14 +850,12 @@ class _ConnectedRiderState extends State<ConnectedRider>
 
   /// What used to be «فلوسي», other than earnings: the statement, real orders, cash for goods and the legal pages.
   List<Widget> moneyLinks() => [
-    SectionTitle(tr('الفلوس والكشوف')),
     LinkTile(
       icon: Icons.receipt_long_outlined,
       title: tr('حسابي مع طيارك'),
       subtitle: tr('نصيبك من التوصيل، العمولة، والكشوف'),
       onTap: busy ? null : () => open(() => SettlementsScreen(api: api)),
     ),
-    ...legalLinks(),
     LinkTile(
       icon: Icons.local_atm_outlined,
       title: tr('الطلبات الحقيقية'),
@@ -886,82 +887,118 @@ class _ConnectedRiderState extends State<ConnectedRider>
           ? null
           : () => open(() => BeneficiaryReceiptsScreen(api: api)),
     ),
-    if (TayarakApi.showDemoNotes)
-      Padding(
-        padding: const EdgeInsets.only(top: 16),
-        child: Text(
-          tr('نسخة تجريبية • التطبيق بيسجّل بس، ومش بيحوّل فلوس'),
-          textAlign: TextAlign.center,
-          style: const TextStyle(color: tayarakMuted, fontSize: 13),
-        ),
-      ),
   ];
 
-  List<Widget> account() => [
-    ProfileHeader(
-      photo: OwnRiderPhoto(api: api, fallback: Icons.person),
-      name: api.identity!.name,
-      subtitle: tr('الاسم والموبايل وكلمة المرور'),
-      badges: [
-        if (rider?.status == 'ACTIVE')
-          StatusChip(tr('حساب شغّال'), tone: Tone.success)
-        else if (rider?.awaitingApproval == true)
-          StatusChip(tr('مستني الموافقة'), tone: Tone.info)
-        else if (rider != null)
-          StatusChip(tr('موقوف عن العروض'), tone: Tone.warning),
-      ],
-      onTap: busy ? null : () => open(() => AccountScreen(api: api)),
-    ),
-    LinkTile(
-      icon: Icons.photo_camera_front_outlined,
-      title: tr('صورتي'),
-      subtitle: tr('الصورة اللي العميل بيشوفها وانت شايل طلبه'),
-      onTap: busy ? null : () => open(() => RiderPhotoScreen(api: api)),
-    ),
-    LinkTile(
-      icon: Icons.support_agent,
-      title: tr('المساعدة'),
-      subtitle: tr('اكتب لطيارك وتابع الرد'),
-      onTap: busy ? null : () => open(() => SupportScreen(api: api)),
-    ),
-    RiderPerformanceTile(
-      onTap: busy ? null : () => open(() => RiderPerformanceScreen(api: api)),
-    ),
-    LinkTile(
-      icon: Icons.assignment_return_outlined,
-      title: tr('مرتجعات معاك'),
-      subtitle: tr('بضاعة لازم ترجع للمحل بعد إلغاء الطلب'),
-      onTap: busy
-          ? null
-          : () => open(() => ReturnsScreen(api: api), reload: true),
-    ),
-    if (custody?.historyEnabled == true)
-      LinkTile(
-        icon: Icons.history,
-        title: tr('استلامات سابقة'),
-        onTap: busy
+  /// Shared by the card's notice and the «صورتي» line on «حسابي».
+  final profileFacts = ValueNotifier(ProfileFacts());
+
+  List<Widget> account() {
+    final waiting = rider?.awaitingApproval == true;
+    void openPhoto() => open(() => RiderPhotoScreen(api: api), reload: true);
+    return [
+      RiderProfileTop(
+        api: api,
+        rider: rider,
+        photo: OwnRiderPhoto(api: api, fallback: Icons.person),
+        facts: profileFacts,
+        onAccount: busy ? null : () => open(() => AccountScreen(api: api)),
+        onPhoto: busy ? null : openPhoto,
+        onSupport: busy ? null : () => open(() => SupportScreen(api: api)),
+        onStatement: busy
             ? null
-            : () => open(() => RiderCustodyScreen(api: api, historyOnly: true)),
+            : () => open(() => RiderStatementScreen(api: api)),
       ),
-    DeliveryEntry(
-      api: api,
-      historyOnly: true,
-      refreshToken: lastRead?.microsecondsSinceEpoch ?? 0,
-    ),
-    ...moneyLinks(),
-    const SizedBox(height: 6),
-    TextButton.icon(
-      onPressed: busy
-          ? null
-          : () => perform(() async {
-              await api.logout();
-              tab = 0;
-              clearPrivate(sessionChanged: true);
-            }),
-      icon: const Icon(Icons.logout),
-      label: Text(tr('تسجيل الخروج')),
-    ),
-  ];
+      TileGroup(
+        title: tr('بياناتي'),
+        children: [
+          LinkTile(
+            icon: Icons.person_outline,
+            title: tr('الاسم والموبايل وكلمة المرور'),
+            onTap: busy ? null : () => open(() => AccountScreen(api: api)),
+          ),
+          ValueListenableBuilder<ProfileFacts>(
+            valueListenable: profileFacts,
+            builder: (context, facts, _) => LinkTile(
+              icon: Icons.photo_camera_front_outlined,
+              title: tr('صورتي'),
+              subtitle: photoLine(facts.photo),
+              onTap: busy ? null : openPhoto,
+            ),
+          ),
+        ],
+      ),
+      TileGroup(
+        title: tr('شغلي'),
+        children: [
+          RiderPerformanceTile(
+            onTap: busy || waiting
+                ? null
+                : () => open(() => RiderPerformanceScreen(api: api)),
+          ),
+          LinkTile(
+            icon: Icons.assignment_return_outlined,
+            title: tr('مرتجعات معاك'),
+            subtitle: tr('بضاعة لازم ترجع للمحل بعد إلغاء الطلب'),
+            onTap: busy || waiting
+                ? null
+                : () => open(() => ReturnsScreen(api: api), reload: true),
+          ),
+          if (custody?.historyEnabled == true)
+            LinkTile(
+              icon: Icons.history,
+              title: tr('استلامات سابقة'),
+              onTap: busy
+                  ? null
+                  : () => open(
+                      () => RiderCustodyScreen(api: api, historyOnly: true),
+                    ),
+            ),
+          DeliveryEntry(
+            api: api,
+            historyOnly: true,
+            refreshToken: lastRead?.microsecondsSinceEpoch ?? 0,
+          ),
+        ],
+      ),
+      // A Rider who waits for approval has no money yet.
+      if (!waiting)
+        TileGroup(title: tr('الفلوس والكشوف'), children: moneyLinks()),
+      TileGroup(
+        title: tr('مساعدة'),
+        children: [
+          LinkTile(
+            icon: Icons.support_agent,
+            title: tr('المساعدة'),
+            subtitle: tr('اكتب لطيارك وتابع الرد'),
+            onTap: busy ? null : () => open(() => SupportScreen(api: api)),
+          ),
+          ...legalLinks(),
+        ],
+      ),
+      const SizedBox(height: 10),
+      TextButton.icon(
+        style: TextButton.styleFrom(foregroundColor: tayarakDeepRed),
+        onPressed: busy
+            ? null
+            : () => perform(() async {
+                await api.logout();
+                tab = 0;
+                clearPrivate(sessionChanged: true);
+              }),
+        icon: const Icon(Icons.logout),
+        label: Text(tr('تسجيل الخروج')),
+      ),
+      if (TayarakApi.showDemoNotes)
+        Padding(
+          padding: const EdgeInsets.only(top: 16),
+          child: Text(
+            tr('نسخة تجريبية • التطبيق بيسجّل بس، ومش بيحوّل فلوس'),
+            textAlign: TextAlign.center,
+            style: const TextStyle(color: tayarakMuted, fontSize: 13),
+          ),
+        ),
+    ];
+  }
 
   Future<bool> agree(String title, String message, String yes) async =>
       await showDialog<bool>(

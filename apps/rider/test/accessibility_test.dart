@@ -55,6 +55,17 @@ Future<http.Response> answer(http.Request request) async {
       ],
     });
   }
+  if (path.endsWith('auth/account')) {
+    return response({
+      'phone': '+201001234567',
+      'displayName': 'كريم عبد الرحمن عبد الله محمد',
+      'role': 'RIDER',
+      'sessions': [],
+    });
+  }
+  if (path.endsWith('rider/photo/status')) {
+    return response({'inUse': false, 'refusedBecause': 'الوش مش واضح'});
+  }
   if (path.endsWith('live/rider/statement')) {
     final now = DateTime.now().toUtc();
     Map<String, Object?> fee(String id, int amount, int minutes) => {
