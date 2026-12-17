@@ -1,5 +1,5 @@
 // QA 2026-12-17: a request that met a dropped connection failed as «مفيش اتصال بالخدمة» even when resending it was
-// safe. A read, or a write with an Idempotency-Key, is sent once more; any other write is not.
+// safe. A read is sent once more; a write never is (the person retries it with the same key).
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -63,19 +63,17 @@ void main() {
   });
 
   test(
-    'a write with an Idempotency-Key is sent once more, then gives up',
+    'a write is never resent by itself: the person retries with the same key',
     () async {
       final a = await api();
       drops = 1;
-      await a.livePayShop('v1', 100, key: 'k1');
-      expect(seen, ['POST true', 'POST true']);
-      drops = 2;
-      seen.clear();
       await expectLater(
         a.livePayShop('v1', 100, key: 'k1'),
         throwsA(isA<ApiException>().having((e) => e.status, 'status', 0)),
       );
-      expect(seen.length, 2, reason: 'only one more try');
+      expect(seen, ['POST true'], reason: 'one call only');
+      await a.livePayShop('v1', 100, key: 'k1');
+      expect(seen, ['POST true', 'POST true']);
     },
   );
 }

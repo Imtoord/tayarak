@@ -960,10 +960,10 @@ class TayarakApi {
       try {
         response = await send();
       } on http.ClientException {
-        // A dropped connection (a socket the other side had just closed, a network switch) before any answer. A read,
-        // or a write carrying an Idempotency-Key (the service replays its first answer), is sent once more; any
-        // other write is not, because it may have arrived (QA 2026-12-17).
-        if (method != 'GET' && key == null) rethrow;
+        // A dropped connection (a socket the other side had just closed, a network switch) before any answer. A read
+        // is sent once more (QA 2026-12-17). A write never is: an uncertain write waits for the person, who retries it
+        // with the same Idempotency-Key (the rule the money and cart screens are built and tested on).
+        if (method != 'GET') rethrow;
         await Future<void>.delayed(const Duration(milliseconds: 300));
         response = await send();
       }
