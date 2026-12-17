@@ -26,6 +26,12 @@ async function bootstrap(): Promise<void> {
   }
   app.enableShutdownHooks();
   configureHttp(app, config, logger);
+  // Idle keep-alive sockets stay open longer than the proxy's (Caddy keeps idle upstream connections for 2 minutes):
+  // with Node's default of 5 s, the proxy or an app could reuse a socket Node had just closed, and the request failed
+  // as "no connection" (QA 2026-12-17). headersTimeout must stay above keepAliveTimeout.
+  const server = app.getHttpServer() as { keepAliveTimeout: number; headersTimeout: number };
+  server.keepAliveTimeout = 125_000;
+  server.headersTimeout = 126_000;
   await app.listen(config.port, config.host);
 }
 void bootstrap().catch((error: unknown) => {

@@ -900,21 +900,31 @@ class TayarakApi {
     final epoch = _generation;
     final url = base.resolve(path).replace(queryParameters: query);
     http.Response response;
+    Future<http.Response> send() => _http
+        .send(
+          http.Request(method, url)
+            ..followRedirects = false
+            ..headers.addAll({
+              'Accept': 'application/json',
+              if (body != null) 'Content-Type': 'application/json',
+              if (!public) 'Authorization': 'Bearer $_token',
+              'Idempotency-Key': ?key,
+            })
+            ..body = body == null ? '' : jsonEncode(body),
+        )
+        .then(http.Response.fromStream)
+        .timeout(const Duration(seconds: 12));
     try {
-      response = await _http
-          .send(
-            http.Request(method, url)
-              ..followRedirects = false
-              ..headers.addAll({
-                'Accept': 'application/json',
-                if (body != null) 'Content-Type': 'application/json',
-                if (!public) 'Authorization': 'Bearer $_token',
-                'Idempotency-Key': ?key,
-              })
-              ..body = body == null ? '' : jsonEncode(body),
-          )
-          .then(http.Response.fromStream)
-          .timeout(const Duration(seconds: 12));
+      try {
+        response = await send();
+      } on http.ClientException {
+        // A dropped connection (a socket the other side had just closed, a network switch) before any answer. A read,
+        // or a write carrying an Idempotency-Key (the service replays its first answer), is sent once more; any
+        // other write is not, because it may have arrived (QA 2026-12-17).
+        if (method != 'GET' && key == null) rethrow;
+        await Future<void>.delayed(const Duration(milliseconds: 300));
+        response = await send();
+      }
     } on TimeoutException {
       throw ApiException(
         0,
