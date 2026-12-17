@@ -911,134 +911,140 @@ class _CustomerProductsState extends State<CustomerProducts> with ApiWork {
     return _productSheet(product);
   }
 
-  Future<void> _productSheet(Product product) => showModalBottomSheet<void>(
-    context: context,
-    showDragHandle: true,
-    isScrollControlled: true,
-    builder: (sheet) {
-      var pick = 1;
-      // Sizes and add-ons: the first available size is chosen, no add-ons.
-      var chosen = defaultChoice(product);
-      return StatefulBuilder(
-        builder: (sheet, setSheet) => SafeArea(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Center(
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 420),
-                    child: AspectRatio(
-                      aspectRatio: 1.15,
-                      child: ProductPicture(
-                        api: widget.api,
-                        imageId: product.imageId,
-                        imageUrl: product.imageUrl,
-                        thumbUrl: product.thumbUrl,
-                        name: product.name,
-                        radius: 22,
-                      ),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 16),
-                Text(
-                  product.name,
-                  style: const TextStyle(
-                    fontSize: 20,
-                    fontWeight: FontWeight.w900,
-                  ),
-                ),
-                Text(
-                  tr('من {vendorName}', {
-                    'vendorName': widget.branch.vendorName,
-                  }),
-                  style: const TextStyle(color: tayarakMuted),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  egp(choicePiasters(product, chosen)),
-                  key: const ValueKey('sheet-unit-price'),
-                  style: const TextStyle(
-                    color: tayarakDeepRed,
-                    fontSize: 18,
-                    fontWeight: FontWeight.w900,
-                  ),
-                ),
-                if (product.description != null) ...[
-                  const SizedBox(height: 8),
-                  Text(product.description!),
-                ],
-                if (product.hasOptions)
-                  OptionChoices(
-                    product: product,
-                    chosen: chosen,
-                    enabled: canOrder,
-                    onChanged: (value) => setSheet(() => chosen = value),
-                  ),
-                if (store.productQty(product.id) > 0) ...[
-                  const SizedBox(height: 10),
-                  Notice(
-                    tr('في سلتك منه {count}', {
-                      'count': store.productQty(product.id),
-                    }),
-                    tone: Tone.info,
-                  ),
-                ],
-                if (product.hasOptions &&
-                    choiceProblem(product, chosen) != null) ...[
-                  const SizedBox(height: 10),
-                  Notice(choiceProblem(product, chosen)!, tone: Tone.warning),
-                ],
-                const SizedBox(height: 16),
-                Row(
-                  children: [
-                    QtyStepper(
-                      qty: pick,
-                      name: product.name,
-                      enabled: canOrder,
-                      onSet: (value) =>
-                          setSheet(() => pick = value.clamp(1, 99)),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: FilledButton.icon(
-                        key: const ValueKey('sheet-add'),
-                        onPressed:
-                            !canOrder || choiceProblem(product, chosen) != null
-                            ? null
-                            : () {
-                                Navigator.pop(sheet);
-                                final line = cartLineKey(product.id, chosen);
-                                setQty(
-                                  product,
-                                  store.qtyOf(line) + pick,
-                                  line: line,
-                                  unit: choicePiasters(product, chosen),
-                                );
-                              },
-                        icon: const Icon(Icons.add_shopping_cart),
-                        label: Text(
-                          widget.branch.openNow
-                              ? tr('ضيف للسلة • {amount}', {
-                                  'amount': egp(
-                                    pick * choicePiasters(product, chosen),
-                                  ),
-                                })
-                              : tr('المحل مقفول دلوقتي'),
+  Future<void> _productSheet(Product product) {
+    // Kept outside the sheet's builder: Flutter runs that builder again whenever the sheet's route rebuilds (a
+    // scroll, the keyboard, a cart refresh), and the customer's size and add-ons must survive it (QA 2026-12-17:
+    // «وسط» + add-ons went into the cart as «صغير»).
+    var pick = 1;
+    // Sizes and add-ons: the first available size is chosen, no add-ons.
+    var chosen = defaultChoice(product);
+    return showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      builder: (sheet) {
+        return StatefulBuilder(
+          builder: (sheet, setSheet) => SafeArea(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Center(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 420),
+                      child: AspectRatio(
+                        aspectRatio: 1.15,
+                        child: ProductPicture(
+                          api: widget.api,
+                          imageId: product.imageId,
+                          imageUrl: product.imageUrl,
+                          thumbUrl: product.thumbUrl,
+                          name: product.name,
+                          radius: 22,
                         ),
                       ),
                     ),
+                  ),
+                  const SizedBox(height: 16),
+                  Text(
+                    product.name,
+                    style: const TextStyle(
+                      fontSize: 20,
+                      fontWeight: FontWeight.w900,
+                    ),
+                  ),
+                  Text(
+                    tr('من {vendorName}', {
+                      'vendorName': widget.branch.vendorName,
+                    }),
+                    style: const TextStyle(color: tayarakMuted),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    egp(choicePiasters(product, chosen)),
+                    key: const ValueKey('sheet-unit-price'),
+                    style: const TextStyle(
+                      color: tayarakDeepRed,
+                      fontSize: 18,
+                      fontWeight: FontWeight.w900,
+                    ),
+                  ),
+                  if (product.description != null) ...[
+                    const SizedBox(height: 8),
+                    Text(product.description!),
                   ],
-                ),
-              ],
+                  if (product.hasOptions)
+                    OptionChoices(
+                      product: product,
+                      chosen: chosen,
+                      enabled: canOrder,
+                      onChanged: (value) => setSheet(() => chosen = value),
+                    ),
+                  if (store.productQty(product.id) > 0) ...[
+                    const SizedBox(height: 10),
+                    Notice(
+                      tr('في سلتك منه {count}', {
+                        'count': store.productQty(product.id),
+                      }),
+                      tone: Tone.info,
+                    ),
+                  ],
+                  if (product.hasOptions &&
+                      choiceProblem(product, chosen) != null) ...[
+                    const SizedBox(height: 10),
+                    Notice(choiceProblem(product, chosen)!, tone: Tone.warning),
+                  ],
+                  const SizedBox(height: 16),
+                  Row(
+                    children: [
+                      QtyStepper(
+                        qty: pick,
+                        name: product.name,
+                        enabled: canOrder,
+                        onSet: (value) =>
+                            setSheet(() => pick = value.clamp(1, 99)),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: FilledButton.icon(
+                          key: const ValueKey('sheet-add'),
+                          onPressed:
+                              !canOrder ||
+                                  choiceProblem(product, chosen) != null
+                              ? null
+                              : () {
+                                  Navigator.pop(sheet);
+                                  final line = cartLineKey(product.id, chosen);
+                                  setQty(
+                                    product,
+                                    store.qtyOf(line) + pick,
+                                    line: line,
+                                    unit: choicePiasters(product, chosen),
+                                  );
+                                },
+                          icon: const Icon(Icons.add_shopping_cart),
+                          label: Text(
+                            widget.branch.openNow
+                                ? tr('ضيف للسلة • {amount}', {
+                                    'amount': egp(
+                                      pick * choicePiasters(product, chosen),
+                                    ),
+                                  })
+                                : tr('المحل مقفول دلوقتي'),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
             ),
           ),
-        ),
-      );
-    },
-  );
+        );
+      },
+    );
+  }
 
   Widget productCard(Product product) {
     final qty = store.productQty(product.id);
