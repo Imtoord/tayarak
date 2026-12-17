@@ -354,4 +354,7 @@ export default {
   'مفيش مندوب أونلاين بموقع حديث بنفس المركبة دلوقتي. جرّب البحث التلقائي، هيفضل يدوّر كام دقيقة.': 'No online Rider with a fresh location and the same vehicle right now. Try the automatic search; it keeps looking for a few minutes.',
   'إرسال عرض للمندوب': 'Send offer to the Rider',
   'قسم الطلبات التجريبية مش شغال هنا. مرتجعات الطلبات الحقيقية تحت في «مرتجعات الطلبات الحقيقية».': 'The sandbox-order desk is not on here. Real-order returns are below under “Real-order returns”.',
+  'اكتب رقم الموبايل، وهنبعت كود على الإيميل اللي على حساب المحل. لو الحساب معلهوش إيميل، اطلب كود تفعيل من الإدارة. موظفين الإدارة بياخدوا كود جديد من مديرهم.': 'Type the mobile number and we will send a code to the email on the shop account. If the account has no email, ask the administration for a setup code. Staff get a new code from their manager.',
+  'الأكواد بالإيميل مش مفعّلة. اطلب كود تفعيل من الإدارة.': 'Email codes are off. Ask the administration for a setup code.',
+  'لو الرقم عليه حساب وعليه إيميل، الكود وصل على الإيميل. الكود 6 أرقام وصالح 10 دقايق.': 'If this number has an account with an email, the code is in that inbox. The code is 6 digits and lasts 10 minutes.',
 };

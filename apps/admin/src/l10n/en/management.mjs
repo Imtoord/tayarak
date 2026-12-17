@@ -434,4 +434,7 @@ export default {
   'موقعه قديم': 'Old location',
   'رجوع لكل المندوبين': 'Back to all Riders',
   'مسار {name}': 'Route of {name}',
+  'الإيميل (اختياري)': 'Email (optional)',
+  'كود «نسيت كلمة المرور» وكود تغيير الرقم بيوصلوا عليه.': '"Forgot password" and phone-change codes are sent there.',
+  'لعميل معندوش إيميل، لو الخاصية متفعّلة. اتأكد من رقم العميل بنفسك قبل ما تعمل الحساب.': "For a customer without an email, if this is switched on. Check the customer's number yourself before you make the account.",
 };

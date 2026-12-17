@@ -7,6 +7,7 @@ import { boolean, integer, object, phone, text } from '../validation';
 import { AccountModule, AccountService } from './accounts';
 import { AuthRequest, IdentityService, isAdmin, Principal } from './identity';
 import { hashPassword } from './password';
+import { emailAddress } from './email';
 import { requestOrigin } from '../request-context';
 
 type Db = Prisma.TransactionClient;
@@ -38,7 +39,9 @@ export class AccountAdministration {
     const { mfa, rider, regions, branches, passwordSetAt, email, phone: number, ...rest } = row;
     // Customer phones are for finding an account, not for a contact list.
     return { ...rest, phone: row.role === 'CUSTOMER' ? `${number.slice(0, 3)}•••${number.slice(-3)}` : number, activated: !!passwordSetAt, mfaEnabled: !!mfa?.enabledAt, riderStatus: rider?.status ?? null, regions: regions.map(r => r.region),
-      branches: branches.map(({ branch }) => ({ id: branch.id, label: branch.label, vendorName: branch.vendor.name })), canManage: this.manages(user, own, row), canGetSetupCode: codeByStaff({ role: row.role, email }) };
+      branches: branches.map(({ branch }) => ({ id: branch.id, label: branch.label, vendorName: branch.vendor.name })), canManage: this.manages(user, own, row), canGetSetupCode: codeByStaff({ role: row.role, email }),
+      // Staff see the email of the accounts they keep (a customer's stays private): password and phone codes go there.
+      ...(row.role === 'CUSTOMER' ? {} : { email }) };
   }
   async list(user: Principal, query: unknown) {
     this.admin(user);
@@ -78,24 +81,27 @@ export class AccountAdministration {
 
   async create(user: Principal, key: unknown, body: unknown) {
     this.admin(user);
-    const input = object(body, ['phone', 'displayName', 'role', 'regionIds', 'branchIds', 'reason']), number = phone(input.phone), displayName = text(input.displayName, 'displayName', 80), reason = text(input.reason, 'reason', 500), role = input.role as UserRole;
+    const input = object(body, ['phone', 'displayName', 'role', 'regionIds', 'branchIds', 'reason', 'email']), number = phone(input.phone), email = optionalEmail(input.email), displayName = text(input.displayName, 'displayName', 80), reason = text(input.reason, 'reason', 500), role = input.role as UserRole;
     if (!managedBy[user.role]!.includes(role) || role === 'CUSTOMER') throw new ForbiddenException('This role is created at a higher level');
     // Nobody knows this password. The person chooses their own with the setup code.
     const passwordHash = await hashPassword(randomBytes(48).toString('hex'));
-    return this.mutations.run(user, key, 'account:create', body, async tx => {
+    return taken(this.mutations.run(user, key, 'account:create', body, async tx => {
       const own = await this.ownRegions(tx, user), { regionIds, branchIds } = await this.grants(tx, own, role, input);
-      const row = await tx.user.create({ data: { phone: number, displayName, role, passwordHash, regions: { create: regionIds.map(regionId => ({ regionId })) }, branches: { create: branchIds.map(branchId => ({ branchId })) } }, select });
+      if (email) await emailFree(tx, email);
+      const row = await tx.user.create({ data: { phone: number, displayName, role, passwordHash, ...(email ? { email } : {}), regions: { create: regionIds.map(regionId => ({ regionId })) }, branches: { create: branchIds.map(branchId => ({ branchId })) } }, select });
       await this.audit(tx, user, 'ACCOUNT_CREATED', row.id, { role, reason });
       return this.view(user, own, row);
-    });
+    }));
   }
   async update(user: Principal, rawId: string, key: unknown, body: unknown) {
     this.admin(user);
-    const id = text(rawId, 'userId', 64), input = object(body, ['expectedVersion', 'displayName', 'isActive', 'regionIds', 'branchIds', 'reason']), version = integer(input.expectedVersion, 'expectedVersion'), reason = text(input.reason, 'reason', 500);
+    const id = text(rawId, 'userId', 64), input = object(body, ['expectedVersion', 'displayName', 'isActive', 'regionIds', 'branchIds', 'reason', 'email']), version = integer(input.expectedVersion, 'expectedVersion'), reason = text(input.reason, 'reason', 500);
     const displayName = input.displayName === undefined ? undefined : text(input.displayName, 'displayName', 80), isActive = input.isActive === undefined ? undefined : boolean(input.isActive, 'isActive'), moving = input.regionIds !== undefined || input.branchIds !== undefined;
-    if (displayName === undefined && isActive === undefined && !moving) throw new BadRequestException('No changes');
+    // email: a string sets the address codes go to, null removes it. A customer's own email is theirs to change.
+    const email = input.email === undefined ? undefined : input.email === null ? null : emailAddress(input.email);
+    if (displayName === undefined && isActive === undefined && !moving && email === undefined) throw new BadRequestException('No changes');
     await this.target(this.db, user, id);
-    return this.mutations.run(user, key, `account:${id}:update`, body, async tx => {
+    return taken(this.mutations.run(user, key, `account:${id}:update`, body, async tx => {
       await tx.$queryRaw`SELECT id FROM "User" WHERE id=${id} FOR UPDATE`;
       const { own, row } = await this.target(tx, user, id);
       if (row.version !== version) throw new ConflictException('Account changed; refresh');
@@ -107,15 +113,17 @@ export class AccountAdministration {
         await tx.regionMembership.deleteMany({ where: { userId: id } }); await tx.branchMembership.deleteMany({ where: { userId: id } });
         await tx.regionMembership.createMany({ data: regionIds.map(regionId => ({ userId: id, regionId })) }); await tx.branchMembership.createMany({ data: branchIds.map(branchId => ({ userId: id, branchId })) });
       }
-      const saved = await tx.user.update({ where: { id }, data: { version: { increment: 1 }, ...(displayName === undefined ? {} : { displayName }), ...(isActive === undefined ? {} : { isActive }) }, select });
+      if (email !== undefined && row.role === 'CUSTOMER') throw new ForbiddenException('A customer changes their own email');
+      if (email) await emailFree(tx, email, id);
+      const saved = await tx.user.update({ where: { id }, data: { version: { increment: 1 }, ...(displayName === undefined ? {} : { displayName }), ...(isActive === undefined ? {} : { isActive }), ...(email === undefined ? {} : { email }) }, select });
       if (isActive === false) {
         await tx.authSession.deleteMany({ where: { userId: id } });
         await tx.identityChallenge.updateMany({ where: { userId: id, consumedAt: null }, data: { consumedAt: new Date() } });
         await tx.rider.updateMany({ where: { userId: id }, data: { online: false, operationVersion: { increment: 1 } } });
       }
-      await this.audit(tx, user, isActive === false ? 'ACCOUNT_DISABLED' : isActive === true && !row.isActive ? 'ACCOUNT_ENABLED' : 'ACCOUNT_UPDATED', id, { reason, grantsChanged: moving });
+      await this.audit(tx, user, isActive === false ? 'ACCOUNT_DISABLED' : isActive === true && !row.isActive ? 'ACCOUNT_ENABLED' : 'ACCOUNT_UPDATED', id, { reason, grantsChanged: moving, ...(email !== undefined ? { emailChanged: true } : {}) });
       return this.view(user, await this.ownRegions(tx, user), saved);
-    });
+    }));
   }
   /** Not stored as a receipt: the answer contains the code. Asking again replaces the earlier one. */
   private async sensitive<T>(user: Principal, rawId: string, body: unknown, work: (tx: Db, row: Row, reason: string) => Promise<T>): Promise<T> {
@@ -196,3 +204,21 @@ class AccountAdministrationController {
 }
 @Module({ imports: [AccountModule], controllers: [AccountAdministrationController], providers: [AccountAdministration, Mutations] })
 export class AccountAdministrationModule {}
+
+/** An optional email for an account staff make; empty means none. */
+function optionalEmail(value: unknown): string | null {
+  return value === undefined || value === null || value === '' ? null : emailAddress(value);
+}
+
+/** A phone or an email already on another account: a clear 409, never a database error. */
+async function taken<T>(work: Promise<T>): Promise<T> {
+  try { return await work; } catch (error) {
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') throw new ConflictException(String(error.meta?.target ?? '').includes('email') ? 'This email is already on another account' : 'This phone already has an account');
+    throw error;
+  }
+}
+
+/** One email per non-customer account (a customer account may share it: one person can be both, D10 email rules). */
+async function emailFree(tx: Db, email: string, except?: string) {
+  if (await tx.user.findFirst({ where: { email, role: { not: 'CUSTOMER' }, ...(except ? { id: { not: except } } : {}) }, select: { id: true } })) throw new ConflictException('This email is already on another account');
+}

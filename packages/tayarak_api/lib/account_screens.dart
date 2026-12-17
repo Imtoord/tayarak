@@ -137,8 +137,8 @@ class SignInCard extends StatefulWidget {
   });
   final TayarakApi api;
 
-  /// Both sign up and recover by email code (a Rider then waits for staff), or activate an account staff made. The phone
-  /// code screens below stay for the day an SMS provider is connected.
+  /// Both sign up and recover by email code (a Rider then waits for staff), or activate an account staff made. There is
+  /// no SMS (owner, 18 December 2026): codes for a phone account go to the email on that account.
   ///
   final String role;
   final Future<void> Function() onSignedIn;
@@ -238,18 +238,15 @@ class _SignInCardState extends State<SignInCard> with _Step {
 }
 
 enum AccountTask {
-  signUp,
   recover,
   activate;
 
   String get title => switch (this) {
-    signUp => tr('حساب جديد'),
     recover => tr('نسيت كلمة المرور'),
     activate => tr('تفعيل الحساب'),
   };
   String get intro => switch (this) {
-    signUp => tr('هنبعت لك كود على رقمك علشان نتأكد إنه بتاعك.'),
-    recover => tr('هنبعت لك كود على الرقم المسجل في حسابك.'),
+    recover => tr('اكتب رقمك، وهنبعت كود على الإيميل اللي على حسابك.'),
     activate => tr('اكتب الكود اللي أخدته من الإدارة.'),
   };
 }
@@ -285,9 +282,7 @@ class _AccountTaskScreenState extends State<AccountTaskScreen> with _Step {
       : sent!.resendAt.difference(serviceNow()).inSeconds.clamp(0, 60);
   Future<void> sendCode() async {
     final value = await widget.api.sendPhoneCode(
-      widget.task == AccountTask.signUp
-          ? CodePurpose.signUp
-          : CodePurpose.recovery,
+      CodePurpose.recovery,
       phoneNumber(phone.text)!,
     );
     if (!mounted) return;
@@ -368,14 +363,11 @@ class _AccountTaskScreenState extends State<AccountTaskScreen> with _Step {
     action(tr('إرسال الكود'), sendCode),
   ];
   List<Widget> codeStep() => [
-    intro(tr('الكود 6 أرقام وصالح 5 دقايق.')),
-    if (sent!.simulatedCode != null)
-      Notice(
-        tr('رسالة تجريبية: الكود {code}. مفيش SMS اتبعتت.', {
-          'code': '\u2066${sent!.simulatedCode}\u2069',
-        }),
-        tone: Tone.info,
+    intro(
+      tr(
+        'لو الرقم عليه حساب وعليه إيميل، الكود وصل على الإيميل. الكود 6 أرقام وصالح 10 دقايق.',
       ),
+    ),
     TextFormField(
       key: const ValueKey('code'),
       controller: code,
@@ -407,41 +399,13 @@ class _AccountTaskScreenState extends State<AccountTaskScreen> with _Step {
     ),
   ];
   List<Widget> lastStep() => [
-    intro(
-      widget.task == AccountTask.signUp
-          ? tr('رقمك اتأكد. باقي اسمك وكلمة المرور.')
-          : tr('رقمك اتأكد. بعد الحفظ هتخرج من كل الأجهزة.'),
-    ),
-    if (widget.task == AccountTask.signUp) ...[
-      TextFormField(
-        controller: name,
-        textInputAction: TextInputAction.next,
-        autofillHints: const [AutofillHints.name],
-        maxLength: 80,
-        decoration: InputDecoration(
-          labelText: tr('اسمك'),
-          helperText: tr('المحل والمندوب مش بيشوفوا رقمك.'),
-          counterText: '',
-        ),
-        validator: _checkText,
-      ),
-      const SizedBox(height: 14),
-    ],
+    intro(tr('الكود صح. بعد الحفظ هتخرج من كل الأجهزة.')),
     PasswordField(password, label: tr('كلمة المرور الجديدة'), fresh: true),
     problem(),
-    action(
-      widget.task == AccountTask.signUp
-          ? tr('إنشاء الحساب')
-          : tr('حفظ كلمة المرور'),
-      () async {
-        if (widget.task == AccountTask.signUp) {
-          await widget.api.signUp(ticket!, name.text.trim(), password.text);
-        } else {
-          await widget.api.recoverPassword(ticket!, password.text);
-        }
-        if (mounted) finish();
-      },
-    ),
+    action(tr('حفظ كلمة المرور'), () async {
+      await widget.api.recoverPassword(ticket!, password.text);
+      if (mounted) finish();
+    }),
   ];
 }
 
@@ -673,6 +637,13 @@ class _EditScreenState extends State<_EditScreen> with _Step {
                 }),
               ],
               _Edit.phone when sent == null => [
+                Text(
+                  tr(
+                    'هنبعت كود على الإيميل اللي على حسابك علشان نتأكد إنه انت.',
+                  ),
+                  style: const TextStyle(color: tayarakMuted),
+                ),
+                const SizedBox(height: 10),
                 PhoneField(phone, label: tr('الرقم الجديد')),
                 const SizedBox(height: 14),
                 PasswordField(password, label: tr('كلمة المرور الحالية')),
@@ -687,13 +658,10 @@ class _EditScreenState extends State<_EditScreen> with _Step {
                 }),
               ],
               _Edit.phone => [
-                if (sent!.simulatedCode != null)
-                  Notice(
-                    tr('رسالة تجريبية: الكود {code}. مفيش SMS اتبعتت.', {
-                      'code': '\u2066${sent!.simulatedCode}\u2069',
-                    }),
-                    tone: Tone.info,
-                  ),
+                Text(
+                  tr('اكتب الكود اللي وصل على إيميلك.'),
+                  style: const TextStyle(color: tayarakMuted),
+                ),
                 TextFormField(
                   key: const ValueKey('code'),
                   controller: code,

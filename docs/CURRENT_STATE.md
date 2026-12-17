@@ -20,7 +20,7 @@ On 12 December 2026 the owner approved a seven-phase production plan ("نفذ") 
 | 6 | Open every service on the staging Dairut region and run every journey on the emulator | — | Not recorded yet |
 | 7 | Release paperwork for 1.0.0, drafts for the owner and counsel: [release/PLAY_LISTING.md](release/PLAY_LISTING.md), [release/DATA_SAFETY.md](release/DATA_SAFETY.md), [release/legal/](release/legal/README.md), [release/RELEASE_NOTES_1.0.0.md](release/RELEASE_NOTES_1.0.0.md), evidence in [production/GO_NO_GO.md](production/GO_NO_GO.md) | branch `claude/p7docs` | Drafts |
 
-Still open: D1 (production server), D3 (launch region), D4 amounts (accountant), D5 (SMS), D6 (upload key, Play account), D8 (counsel), D16, the D17 region, D18 (rides licence). No real customer order, payment, SMS or Play upload has happened.
+Still open: D1 (production server), D3 (launch region), D4 amounts (accountant), D6 (upload key, Play account), D8 (counsel), D16, the D17 region, D18 (rides licence). No real customer order, payment, SMS or Play upload has happened.
 
 ## Order anything (اطلب أي حاجة), 11 December 2026
 
@@ -67,7 +67,6 @@ The owner approved a plan of phases 0–11 and asked for every phase engineering
 |---|---|
 | Real routing (OSRM build), self-hosted tiles, restore drill on the server | The staging server exists (compose and images ran there on 9 December); OSRM needs D2 and more memory than a t3.small |
 | Push tried end to end through Google | A phone with the staging build, and a real-order test region (D3) on staging: only real-order notices are pushed (`docs/production/PUSH.md`) |
-| SMS sign-up and password recovery | SMS provider (D5); sign-up by email code works today (production/CUSTOMER_SIGN_UP.md) |
 | Launcher icon and splash | Done with a working mark (10 December); the approved logo file replaces it (`scripts/app-icons.py`) |
 | Android IDs, signing, Play listing, closed test | D6 and the owner's Play account |
 | Turning on the returns window, commission due days, chat, support desk, reviews, scheduling, promotions, referrals | D4, D7, D11–D15 (settings exist, all off) |

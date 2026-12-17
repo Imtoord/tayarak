@@ -1,6 +1,6 @@
 # Riders make their own account, with a code by email
 
-Status: **built, off until a mailbox is set** (`EMAIL_PROVIDER`). Asked for by the owner on 14 December 2026, in place of SMS.
+Status: **built, off until a mailbox is set** (`EMAIL_PROVIDER`). Asked for by the owner on 14 December 2026, in place of SMS; SMS was dropped for good on 18 December 2026 (D5).
 
 ## The steps
 

@@ -768,4 +768,15 @@ const enB = <String, String>{
       "Delivery is not available in your area yet. Try again later.",
   'حدّثنا سعر التوصيل. راجعه وأكّد تاني.':
       "We updated the delivery price. Check it and confirm again.",
+  'اكتب رقمك، وهنبعت كود على الإيميل اللي على حسابك.':
+      "Type your number and we will send a code to the email on your account.",
+  'لو الرقم عليه حساب وعليه إيميل، الكود وصل على الإيميل. الكود 6 أرقام وصالح 10 دقايق.': "If this number has an account with an email, the code is in that inbox. The code is 6 digits and lasts 10 minutes.",
+  'الكود صح. بعد الحفظ هتخرج من كل الأجهزة.':
+      "The code is right. After saving, every device is signed out.",
+  'هنبعت كود على الإيميل اللي على حسابك علشان نتأكد إنه انت.': "We will send a code to the email on your account to make sure it is you.",
+  'اكتب الكود اللي وصل على إيميلك.': "Type the code that reached your email.",
+  'ضيف إيميل لحسابك الأول، أو كلّم خدمة العملاء.':
+      "Add an email to your account first, or contact support.",
+  'الأكواد بالإيميل مش مفعّلة حاليًا.':
+      "Email codes are not available right now.",
 };

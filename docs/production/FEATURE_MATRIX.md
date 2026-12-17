@@ -47,7 +47,7 @@ Column legend: API = backend; DB = schema/migrations; Cust = customer app; Rider
 
 | ID | Feature | Status | Notes |
 |---|---|---|---|
-| F5.1 | Sign-up with OTP, SMS abstraction, recovery, scrypt hashing | Merged-L, Gated (D5) | Real SMS stays off without a provider. |
+| F5.1 | Sign-up with a code, recovery, scrypt hashing | Merged-L | Codes go by email (owner, 18 Dec 2026); SMS removed (D5). |
 | F5.2 | Shared Postgres rate limits | Merged-L | |
 | F5.3 | Access and refresh tokens, rotation, reuse detection, Keystore storage, session limits | Merged-L | |
 | F5.4 | Staff MFA (and optional shop MFA) | Merged-L | |

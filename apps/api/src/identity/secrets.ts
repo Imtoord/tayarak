@@ -4,7 +4,7 @@ import { hashToken } from './password';
 
 const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
 export const ticket = (): string => randomBytes(32).toString('base64url');
-export const smsCode = (): string => String(randomInt(0, 1_000_000)).padStart(6, '0');
+export const numberCode = (): string => String(randomInt(0, 1_000_000)).padStart(6, '0');
 /** 50 random bits without look-alike characters, so it can be read out over the phone. */
 export const spokenCode = (): string => Array.from({ length: 10 }, () => 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[randomInt(0, 32)]).join('').replace(/(.{5})/, '$1-');
 export const normalCode = (value: string): string => value.toUpperCase().replace(/[^A-Z0-9]/g, '');
