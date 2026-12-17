@@ -443,4 +443,58 @@ void main() {
       expect(asked, isEmpty, reason: 'nothing to price');
     },
   );
+  testWidgets(
+    'a delivery price that ran out is asked again before the order is sent',
+    (tester) async {
+      var quotes = 0, orders = 0;
+      final api = await signedIn((request) async {
+        if (request.url.path.endsWith('customer/addresses')) {
+          return json({
+            'items': [address()],
+          });
+        }
+        if (request.url.path.endsWith('/quotes')) {
+          quotes++;
+          return json({
+            'id': 'q$quotes',
+            'isMock': false,
+            'currency': 'EGP',
+            'productsTotalPiasters': 2500,
+            'deliveryFeePiasters': 1600,
+            // The first price is about to run out; the second is fresh.
+            'expiresAt': DateTime.now()
+                .add(Duration(seconds: quotes == 1 ? 5 : 300))
+                .toUtc()
+                .toIso8601String(),
+          }, 201);
+        }
+        if (request.url.path.endsWith('live/orders')) {
+          orders++;
+          return json({'id': 'o1'}, 201);
+        }
+        return json({'message': 'unexpected'}, 404);
+      });
+      await tester.pumpWidget(
+        app(
+          LiveCheckoutScreen(
+            api: api,
+            cart: cart([line('p1', 'b1', 'فرع المحطة')]),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(quotes, 1);
+      await tester.tap(find.widgetWithText(FilledButton, 'أكّد الطلب'));
+      await tester.pumpAndSettle();
+      expect(quotes, 2, reason: 'asked again');
+      expect(orders, 0, reason: 'nothing sent with the old price');
+      expect(
+        find.text('حدّثنا سعر التوصيل. راجعه وأكّد تاني.'),
+        findsOneWidget,
+      );
+      await tester.tap(find.widgetWithText(FilledButton, 'أكّد الطلب'));
+      await tester.pumpAndSettle();
+      expect(orders, 1);
+    },
+  );
 }

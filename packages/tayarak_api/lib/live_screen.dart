@@ -1231,7 +1231,26 @@ class _LiveCheckoutScreenState extends State<LiveCheckoutScreen>
     ],
   );
 
-  Future<void> order() => work(() async {
+  /// A delivery price lives a few minutes (the region's quote time). One that ran out, or is about to, is asked again
+  /// before the order is sent, so «أكّد الطلب» never keeps sending a dead price (review, 2026-12-17).
+  Future<void> order() async {
+    if (quote != null &&
+        quote!.expiresAt.isBefore(
+          serviceNow().add(const Duration(seconds: 20)),
+        )) {
+      setState(() => quote = null);
+      await price();
+      if (mounted && quote != null) {
+        ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+          SnackBar(content: Text(tr('حدّثنا سعر التوصيل. راجعه وأكّد تاني.'))),
+        );
+      }
+      return;
+    }
+    await _send();
+  }
+
+  Future<void> _send() => work(() async {
     final action = 'order:${quote!.id}:${slot ?? 'now'}:$preference';
     final id = await widget.api.liveCheckout(
       cartVersion: widget.cart.version,
