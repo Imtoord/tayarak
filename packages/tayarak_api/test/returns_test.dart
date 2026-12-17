@@ -340,10 +340,7 @@ void main() {
         scale: 1.6,
       );
       expect(tester.takeException(), isNull);
-      await press(
-        tester,
-        find.byType(DropdownButtonFormField<ReturnableBranch>),
-      );
+      await press(tester, find.byType(TayarakSelect<ReturnableBranch>));
       await press(tester, find.text('فرع تجريبي').last);
       final submit = find.widgetWithText(FilledButton, 'إرسال البلاغ للفرع');
       await press(tester, find.byTooltip('زيادة منتج تجريبي'));

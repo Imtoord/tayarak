@@ -6,6 +6,7 @@ import { type ChatHistory, closedReason, parseHistory } from '../chat.mjs';
 import { ChatComposer, ChatMessages } from '../chat-thread';
 import { preparePicture } from '../picture.mjs';
 import { ApiError, type WebSession } from '../web-session.mjs';
+import { Select } from '../select';
 
 const reasons = [msg('كلام مسيء أو تهديد'), msg('طلب فلوس أو بيانات خاصة'), msg('إزعاج أو رسايل مكررة'), msg('سبب تاني')];
 type Peer = 'customer' | 'rider';
@@ -54,7 +55,7 @@ function Conversation({ session, id, peer, expired }: { session: WebSession; id:
     {page?.nextBefore && <button disabled={busy} onClick={() => void work(() => load(page.nextBefore!))}>{t('رسايل أقدم')}</button>}
     {page && !page.items.length && <p className="chat-empty">{t('لسه مفيش رسايل. ابدأ برسالة قصيرة أو اختار رد جاهز.')}</p>}
     {page && <ChatMessages session={session} path={path} items={page.items} reader="shop" peerRead={page.peerReadSequence} action={row => !row.mine && !row.fromStaff && (reporting === row.id
-      ? <span className="chat-report"><label>{t('سبب البلاغ')}<select value={why} onChange={event => setWhy(event.target.value)}>{reasons.map(text => <option key={text} value={text}>{t(text)}</option>)}</select></label><button disabled={busy} onClick={() => safety(async () => { await session.request(`${path}/reports`, { method: 'POST', body: { messageId: row.id, reason: why } }); setReporting(''); })}>{t('إرسال البلاغ')}</button><button disabled={busy} onClick={() => setReporting('')}>{t('رجوع')}</button></span>
+      ? <span className="chat-report"><label>{t('سبب البلاغ')}<Select value={why} onChange={event => setWhy(event.target.value)}>{reasons.map(text => <option key={text} value={text}>{t(text)}</option>)}</Select></label><button disabled={busy} onClick={() => safety(async () => { await session.request(`${path}/reports`, { method: 'POST', body: { messageId: row.id, reason: why } }); setReporting(''); })}>{t('إرسال البلاغ')}</button><button disabled={busy} onClick={() => setReporting('')}>{t('رجوع')}</button></span>
       : <button className="link-button" disabled={busy} onClick={() => setReporting(row.id)}>{t('بلّغ')}</button>)} />}
     {page?.closed && <p className="chat-closed" role="status">{t(closedReason(page))}{page.blocked && !page.held && !page.moderated && <button disabled={busy} onClick={() => safety(() => session.request(`${path}/block`, { method: 'POST', body: { blocked: false } }))}>{t('رجّع الرسايل')}</button>}</p>}
     {page && !page.closed && <ChatComposer draft={draft} setDraft={setDraft} busy={busy} pending={!!pending.current} onSend={send} onPhoto={file => send('', file)} quick={quick[peer].map(text => t(text))}

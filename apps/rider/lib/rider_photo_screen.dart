@@ -176,7 +176,7 @@ class _RiderPhotoScreenState extends State<RiderPhotoScreen> {
   Widget _circle(Uint8List? bytes, double size, String label) {
     final empty = DecoratedBox(
       decoration: const BoxDecoration(
-        color: Color(0xFFFFEFEA),
+        color: tayarakRedSoft,
         shape: BoxShape.circle,
       ),
       child: SizedBox.square(

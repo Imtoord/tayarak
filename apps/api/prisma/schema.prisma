@@ -620,6 +620,9 @@ model HomeBanner {
   regionId String
   region Region @relation(fields: [regionId], references: [id], onDelete: Restrict)
   title String
+  /// Words shown on the picture (owner, 17 December 2026): a short headline, and a small red label under it.
+  caption String?
+  badge String?
   /// The shop it opens, if any.
   branchId String?
   branch VendorBranch? @relation(fields: [branchId], references: [id], onDelete: Restrict)
@@ -1329,6 +1332,8 @@ model DispatchJob {
   regionId String
   region Region @relation(fields: [regionId], references: [id], onDelete: Restrict)
   state DispatchJobState @default(SINGLE)
+  /// When the search may start: a real shop order waits until its shops accepted it (logistics/dispatch.ts).
+  searchFrom DateTime? @db.Timestamptz(3)
   version Int @default(0)
   reason String
   offers DispatchOffer[]

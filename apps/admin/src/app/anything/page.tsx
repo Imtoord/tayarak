@@ -9,6 +9,7 @@ import SessionGate from '../session-gate';
 import { Badge, Empty, Icon, PageHead, Segments, Skeleton } from '../ui';
 import { useRecovery } from '../use-recovery';
 import { type WebSession } from '../web-session.mjs';
+import { Select } from '../select';
 
 type Rider = { id: string; displayName?: string; vehicleType: string; status: string; online: boolean };
 const when = (date: I18n['date'], iso: string | null) => (iso && Number.isFinite(Date.parse(iso)) ? date(iso, 'dateTime') : '');
@@ -53,7 +54,7 @@ function Detail({ session, row, role, desk, reload, regionId }: { session: WebSe
     {row.cancelledBy && <p className="warn-text">{t(cancelledByLabels[row.cancelledBy] ?? row.cancelledBy)}{row.cancelReason && `: ${row.cancelReason}`}</p>}
     {!!row.events.length && <ol className="anything-history" aria-label={t('اللي حصل')}>{row.events.map((e, index) => <li key={index}><span>{t(eventLabels[e.kind] ?? e.kind)}</span><small>{when(date, e.createdAt)}</small></li>)}</ol>}
     {mode === 'assign' && <form className="edit-form" onSubmit={event => { event.preventDefault(); desk.send(`anything/orders/${encodeURIComponent(row.id)}/assign`, { riderId: rider, reason: reason.trim(), expectedVersion: row.version }, t('المندوب اتعيّن واتبلغ.'), reload); setMode(''); }}>
-      <label>{t('المندوب')}<select value={rider} onChange={event => setRider(event.target.value)} required><option value="">{riders === null ? t('جاري التحميل…') : riders.length ? t('اختار مندوب متصل بنفس المركبة') : t('مفيش مندوب متصل بنفس المركبة')}</option>{riders?.map(r => <option key={r.id} value={r.id}>{r.displayName ?? t('مندوب')}</option>)}</select></label>
+      <label>{t('المندوب')}<Select value={rider} onChange={event => setRider(event.target.value)} required><option value="">{riders === null ? t('جاري التحميل…') : riders.length ? t('اختار مندوب متصل بنفس المركبة') : t('مفيش مندوب متصل بنفس المركبة')}</option>{riders?.map(r => <option key={r.id} value={r.id}>{r.displayName ?? t('مندوب')}</option>)}</Select></label>
       <label>{t('السبب')}<input value={reason} onChange={event => setReason(event.target.value)} required maxLength={500} autoComplete="off" /></label>
       <div className="button-row"><button className="primary" disabled={locked || !rider || !reason.trim()}>{t('عيّن المندوب')}</button><button type="button" onClick={() => setMode('')}>{t('رجوع')}</button></div></form>}
     {mode === 'cancel' && <form className="edit-form" onSubmit={event => { event.preventDefault(); desk.send(`anything/orders/${encodeURIComponent(row.id)}/cancel`, { reason: reason.trim() }, t('الطلب اتلغى، والعميل والمندوب اتبلغوا.'), reload); setMode(''); }}>

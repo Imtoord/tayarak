@@ -339,7 +339,7 @@ class _AnythingRequestScreenState extends State<AnythingRequestScreen>
   Widget intro() => Container(
     padding: const EdgeInsets.all(16),
     decoration: BoxDecoration(
-      color: const Color(0xFFFFEFEA),
+      color: tayarakRedSoft,
       borderRadius: BorderRadius.circular(_cardRadius),
     ),
     child: Row(
@@ -873,6 +873,7 @@ class _StorePinScreenState extends State<StorePinScreen> {
   );
 }
 
+Tone anythingTone(String status) => _tone(status);
 Tone _tone(String status) => switch (status) {
   'DELIVERED' => Tone.success,
   'CANCELLED' => Tone.neutral,
@@ -1439,7 +1440,7 @@ class AnythingOrderCard extends StatelessWidget {
             children: [
               const ExcludeSemantics(
                 child: CircleAvatar(
-                  backgroundColor: Color(0xFFFFEFEA),
+                  backgroundColor: tayarakRedSoft,
                   child: Icon(
                     Icons.shopping_basket_outlined,
                     color: tayarakRed,
@@ -1631,7 +1632,7 @@ class _InfoTile extends StatelessWidget {
       minTileHeight: 64,
       leading: DecoratedBox(
         decoration: BoxDecoration(
-          color: const Color(0xFFFFEFEA),
+          color: tayarakRedSoft,
           borderRadius: BorderRadius.circular(14),
         ),
         child: Padding(

@@ -45,7 +45,7 @@ class StarRating extends StatelessWidget {
                       ? Icons.star_rounded
                       : Icons.star_border_rounded,
                   size: onChanged == null ? 22 : 34,
-                  color: star <= value ? const Color(0xFFB27A00) : tayarakMuted,
+                  color: star <= value ? warningInk : tayarakMuted,
                 ),
               ),
             ),
@@ -68,10 +68,7 @@ class RatingLine extends StatelessWidget {
       excludeSemantics: true,
       child: Text(
         '★ ${value.label}',
-        style: const TextStyle(
-          color: Color(0xFF7A4B00),
-          fontWeight: FontWeight.w700,
-        ),
+        style: const TextStyle(color: warningInk, fontWeight: FontWeight.w700),
       ),
     );
   }
@@ -389,7 +386,7 @@ class _RiderRatingTileState extends State<RiderRatingTile> {
       excludeSemantics: true,
       child: Card(
         child: ListTile(
-          leading: const Icon(Icons.star_rounded, color: Color(0xFFB27A00)),
+          leading: const Icon(Icons.star_rounded, color: warningInk),
           title: Text(tr('تقييمك')),
           subtitle: Text(
             value.count == 0

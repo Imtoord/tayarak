@@ -42,8 +42,9 @@ const waiting = Prisma.sql`WITH waiting(kind, id, "regionId", at, title) AS (
     UNION ALL SELECT 'needsDispatch', j.id, j."regionId", j."updatedAt", 'needsDispatch' FROM "DispatchJob" j JOIN "Order" o ON o.id=j."orderId"
       WHERE j.state IN ('ADMIN','FROZEN') AND o.status NOT IN ('CANCELLATION_REQUESTED','CANCELLED','DELIVERED')
     -- Offered to the Riders 10 minutes ago and nobody took it yet (open offers, dispatch.ts): staff may step in.
-    UNION ALL SELECT 'needsDispatch', j.id || ':open', j."regionId", j."createdAt" + interval '10 minutes', 'needsDispatch' FROM "DispatchJob" j JOIN "Order" o ON o.id=j."orderId"
-      WHERE j.state IN ('SINGLE','GROUP') AND j."createdAt" < now() - interval '10 minutes' AND o.status NOT IN ('CANCELLATION_REQUESTED','CANCELLED','DELIVERED')
+    -- Counted from when the shops accepted (or staff restarted the search); an order still waiting for its shop is not here.
+    UNION ALL SELECT 'needsDispatch', j.id || ':open', j."regionId", GREATEST(j."createdAt", j."searchFrom", (SELECT max(e."createdAt") FROM "DispatchEvent" e WHERE e."jobId"=j.id AND e.action='DISPATCH_RESTARTED')) + interval '10 minutes', 'needsDispatch' FROM "DispatchJob" j JOIN "Order" o ON o.id=j."orderId"
+      WHERE j.state IN ('SINGLE','GROUP') AND GREATEST(j."createdAt", j."searchFrom", (SELECT max(e."createdAt") FROM "DispatchEvent" e WHERE e."jobId"=j.id AND e.action='DISPATCH_RESTARTED')) < now() - interval '10 minutes' AND o.status NOT IN ('PENDING_CONFIRMATION','CANCELLATION_REQUESTED','CANCELLED','DELIVERED')
     UNION ALL SELECT 'cancellations', c.id, o."regionId", c."createdAt", 'cancellations' FROM "CancellationRequest" c JOIN "Order" o ON o.id=c."orderId" WHERE c.status IN ('REQUESTED','PROCESSING','DISPUTED')
     UNION ALL SELECT 'liveReturns', r.id, r."regionId", r."createdAt", 'liveReturns' FROM "LiveReturnCase" r WHERE r.state='REQUESTED'
     UNION ALL SELECT 'supportOpen', t.id || ':' || (extract(epoch FROM t."lastMessageAt") * 1000)::bigint, t."regionId", t."lastMessageAt", 'supportOpen' FROM "SupportTicket" t WHERE t.status='OPEN'

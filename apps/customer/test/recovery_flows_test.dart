@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:tayarak_api/select.dart';
 import 'package:http/http.dart' as http;
 import 'package:tayarak_api/tayarak_api.dart';
 import 'package:tayarak_customer/connected_customer.dart';
@@ -155,7 +156,7 @@ void main() {
     await tester.pumpWidget(app(CustomerMarket(api: api)));
     await tester.pumpAndSettle();
     Future<void> pick(String answer) async {
-      await tester.tap(find.byType(DropdownButtonFormField<String>));
+      await tester.tap(find.byType(TayarakSelect<String>));
       await tester.pumpAndSettle();
       await tester.tap(find.text('المنطقة التانية').last);
       await tester.pumpAndSettle();
