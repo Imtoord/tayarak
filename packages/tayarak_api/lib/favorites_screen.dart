@@ -412,7 +412,7 @@ class _ReorderScreenState extends State<ReorderScreen> {
                     'available': l.addableQty,
                     'wanted': l.oldQty,
                   }),
-                  style: const TextStyle(color: Color(0xFF7A4B00)),
+                  style: const TextStyle(color: warningInk),
                 ),
             ],
           ],

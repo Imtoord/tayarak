@@ -13,6 +13,7 @@ import { useSharedSession } from '../session-provider';
 import { Badge, Empty, Icon, PageHead, Segments, Skeleton } from '../ui';
 import { useRecovery } from '../use-recovery';
 import { type WebSession } from '../web-session.mjs';
+import { Select } from '../select';
 
 /** Personal rides (مشوار شخصي): what is happening now, one ride's whole story, and the ride fare. */
 const km = (meters: number | null) => meters === null ? '—' : fill('{km} كم', { km: (meters / 1000).toFixed(1) });
@@ -44,7 +45,7 @@ function RideCard({ ride, session, region, canAct, busy, send, onChanged }: { ri
     {mode === 'offer' && <form className="edit-form" onSubmit={event => { event.preventDefault(); send(`admin/rides/${encodeURIComponent(ride.id)}/offers`, { riderId: rider, reason: reason.trim() }, t('المشوار اتعرض على المندوب. لازم هو يقبله.'), onChanged); setMode(''); }}>
       <p className="small-note">{t('بيظهر هنا بس المندوبين الفاضيين المتصلين بموقع حديث وبنفس المركبة. المندوب لازم يقبل بنفسه.')}</p>
       {riders === null ? <Skeleton rows={1} /> : riders.length === 0 ? <p className="small-note" role="note">{t('مفيش مندوب فاضي دلوقتي بالمركبة دي.')}</p> :
-        <label>{t('المندوب')}<select value={rider} onChange={event => setRider(event.target.value)} required><option value="">{t('اختار مندوب')}</option>{riders.map(r => <option key={r.id} value={r.id}>{r.displayName}</option>)}</select></label>}
+        <label>{t('المندوب')}<Select value={rider} onChange={event => setRider(event.target.value)} required><option value="">{t('اختار مندوب')}</option>{riders.map(r => <option key={r.id} value={r.id}>{r.displayName}</option>)}</Select></label>}
       <label>{t('السبب')}<input value={reason} onChange={event => setReason(event.target.value)} required maxLength={500} autoComplete="off" /></label>
       <div className="button-row"><button className="primary" disabled={busy || !rider || !reason.trim()}>{t('اعرض المشوار')}</button><button type="button" disabled={busy} onClick={() => setMode('')}>{t('رجوع')}</button></div></form>}
     {open && detail && <div className="report">

@@ -24,7 +24,7 @@ class ShopLogo extends StatelessWidget {
   Widget build(BuildContext context) {
     final box = DecoratedBox(
       decoration: BoxDecoration(
-        color: const Color(0xFFFFEFEA),
+        color: tayarakRedSoft,
         borderRadius: BorderRadius.circular(14),
       ),
       child: SizedBox.square(
@@ -75,7 +75,7 @@ class ShopCover extends StatelessWidget {
               }),
               errorBuilder: (_, _, _) => const SizedBox.shrink(),
               frameBuilder: (_, child, frame, now) => ColoredBox(
-                color: const Color(0xFFFFF1EA),
+                color: tayarakRedSoft,
                 child: AnimatedOpacity(
                   opacity: frame == null && !now ? 0 : 1,
                   duration: const Duration(milliseconds: 180),

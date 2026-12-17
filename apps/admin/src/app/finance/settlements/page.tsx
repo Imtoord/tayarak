@@ -10,6 +10,7 @@ import { useRecovery } from '../../use-recovery';
 import { ApiError, type WebSession } from '../../web-session.mjs';
 import PeriodReport from './report';
 import Statement, { SettlementHead, SettlementMoney } from './statement';
+import { Select } from '../../select';
 
 type Tab = 'DUE' | 'OPEN' | 'ALL' | 'REPORT';
 type Page = { items: Settlement[]; nextBefore: string | null };
@@ -55,7 +56,7 @@ function Settlements({ session, expired }: { session: WebSession; expired: () =>
   const go = (next: Tab) => { setTab(next); setInvalid(''); read(() => load(region, next)); };
   const row = detail?.settlement, step = (body: Record<string, unknown>, done: string) => row && desk.send(`finance/settlements/${row.id}/events`, body, done, () => openOne(row.id));
   return <><PageHead title={t('عمولة طيارك عند كل مندوب')} actions={region && tab !== 'REPORT' && <button disabled={desk.busy} onClick={() => read(() => row ? openOne(row.id) : load(region, tab))}><Icon name="refresh" /><span className="label">{t('تحديث')}</span></button>}>{t('الكشف بيتحسب من الطلبات اللي اتسلمت بس. السداد بيتسجل هنا بعد ما يحصل بره، والبوابة مش بتحول فلوس.')}</PageHead>
-    {regions && regions.length !== 1 && <div className="portal-controls"><label>{t('المنطقة')}<select value={region} disabled={desk.busy || desk.uncertain} onChange={event => { const id = event.target.value; setRegion(id); read(() => load(id, tab)); }}><option value="">{t('اختار المنطقة')}</option>{regions.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label></div>}
+    {regions && regions.length !== 1 && <div className="portal-controls"><label>{t('المنطقة')}<Select value={region} disabled={desk.busy || desk.uncertain} onChange={event => { const id = event.target.value; setRegion(id); read(() => load(id, tab)); }}><option value="">{t('اختار المنطقة')}</option>{regions.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</Select></label></div>}
     {region && !row && <div className="filter-row"><Segments<Tab> label={t('القسم')} value={tab} disabled={desk.busy || desk.uncertain} options={[{ value: 'DUE', label: t('حسابات جارية') }, { value: 'OPEN', label: t('كشوف محتاجة متابعة') }, { value: 'ALL', label: t('كل الكشوف') }, { value: 'REPORT', label: t('تقرير الفترة') }]} onChange={go} /></div>}
     <RecoveryStatus {...desk} />{invalid && <p role="alert" className="portal-error">{t(invalid)}</p>}
     {!region && regions && regions.length !== 1 && !desk.busy && <Empty title={regions.length ? t('اختار المنطقة الأول') : t('مفيش مناطق مربوطة بحسابك')} />}

@@ -2,6 +2,7 @@
 import { keepArabic, msg, type Theme } from './l10n.mjs';
 import { useI18n } from './provider';
 import { useRouter } from 'next/navigation';
+import { Select } from '../app/select';
 
 const themeChoices: { value: Theme; label: string }[] = [
   { value: 'system', label: msg('زي الجهاز') },
@@ -21,7 +22,7 @@ export default function Preferences() {
       <span className="visually-hidden">{t('غيّر اللغة')}: </span><span lang={other} dir={other === 'en' ? 'ltr' : 'rtl'}>{other === 'en' ? 'English' : keepArabic('العربية')}</span>
     </button>
     <label className="theme-switch"><span className="visually-hidden">{t('المظهر')}</span>
-      <select value={theme} onChange={event => setTheme(event.target.value as Theme)}>{themeChoices.map(choice => <option key={choice.value} value={choice.value}>{t(choice.label)}</option>)}</select>
+      <Select value={theme} onChange={event => setTheme(event.target.value as Theme)}>{themeChoices.map(choice => <option key={choice.value} value={choice.value}>{t(choice.label)}</option>)}</Select>
     </label>
   </div>;
 }

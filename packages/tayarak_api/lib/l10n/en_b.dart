@@ -747,4 +747,8 @@ const enB = <String, String>{
   'هتدفع للمحل {amount} كاش لما تستلم.':
       "You'll pay the shop {amount} cash when you pick it up.",
   'افتح مكان المحل على الخريطة': "Open the shop on the map",
+  'اختار': "Choose",
+  'دوّر': "Search",
+  'مفيش اختيار بالاسم ده.': "No choice by that name.",
+  'اختار طريقة الدفع': "Choose how to pay",
 };

@@ -582,7 +582,7 @@ class _PartyStrip extends StatelessWidget {
       children: [
         CircleAvatar(
           radius: 18,
-          backgroundColor: strong ? tayarakRed : const Color(0xFFFFEFEA),
+          backgroundColor: strong ? tayarakRed : tayarakRedSoft,
           foregroundColor: strong ? Colors.white : tayarakRed,
           child: Icon(partyIcon(party), size: 20),
         ),
@@ -680,7 +680,7 @@ class _DayDivider extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 3),
         decoration: BoxDecoration(
-          color: const Color(0xFFF3ECEE),
+          color: tayarakDivider,
           borderRadius: BorderRadius.circular(20),
         ),
         child: Text(
@@ -713,7 +713,7 @@ class _Bubble extends StatelessWidget {
     final mine = row['mine'] == true && !staff;
     final body = text(row['body']);
     final background = staff
-        ? const Color(0xFFFFF6D6)
+        ? tayarakGoldSoft
         : mine
         ? tayarakRed
         : Colors.white;
@@ -901,7 +901,7 @@ class _ClosedBar extends StatelessWidget {
       width: double.infinity,
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
       decoration: const BoxDecoration(
-        color: Color(0xFFF7F2F3),
+        color: tayarakTint,
         border: Border(top: BorderSide(color: tayarakLine)),
       ),
       child: Row(
@@ -1221,7 +1221,7 @@ class _InboxTile extends StatelessWidget {
         onTap: onTap,
         minTileHeight: 72,
         leading: CircleAvatar(
-          backgroundColor: const Color(0xFFFFEFEA),
+          backgroundColor: tayarakRedSoft,
           foregroundColor: tayarakRed,
           child: Icon(partyIcon(peer)),
         ),
