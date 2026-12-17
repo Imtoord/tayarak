@@ -52,3 +52,13 @@ it('links every waiting count to a screen and refuses unknown or missing overvie
   assert.equal(parseActivity({ items: [row], nextBefore: null }).items[0].subject, 'عربية');
   for (const bad of [{ action: 'UNKNOWN' }, { createdAt: 'x' }, { subject: 1 }]) assert.throws(() => parseActivity({ items: [{ ...row, ...bad }] }), ApiError);
 });
+
+it('the quick product form: name, price and details; a size band instead of weight and volume (owner, 17 December 2026)', async () => {
+  const { quickProduct } = await import('../src/app/management.mjs');
+  const staff = quickProduct({ name: ' كشري وسط ', price: '30', description: ' رز ومكرونة ', section: '', size: 'SMALL' }, true);
+  assert.deepEqual(staff, { name: 'كشري وسط', section: null, description: 'رز ومكرونة', pricePiasters: 3000, stockQuantity: 100, isAvailable: true, weightGrams: 1000, volumeCm3: 1500, cargoClass: 'GENERAL', reason: 'منتج جديد من لوحة التحكم', isApproved: true });
+  const shop = quickProduct({ name: 'جركن زيت', price: '١٢٠٫٥', size: 'MEDIUM', stock: '7' }, false);
+  assert.deepEqual([shop.pricePiasters, shop.stockQuantity, shop.weightGrams, 'isApproved' in shop], [12050, 7, 5000, false], 'Arabic digits; a shop cannot approve');
+  assert.equal(quickProduct({ name: 'شكارة أسمنت', price: '90', size: 'LARGE' }, true).weightGrams, 15000);
+  for (const bad of [{ name: 'ك', price: '5' }, { name: 'كشري', price: '' }, { name: 'كشري', price: '0' }, { name: 'كشري', price: '1.234' }]) assert.throws(() => quickProduct(bad, true), error => error.status === 400);
+});

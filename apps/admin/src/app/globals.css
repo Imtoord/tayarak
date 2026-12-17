@@ -956,3 +956,17 @@ select:disabled { cursor: not-allowed; opacity: .65; }
   .ops-jobs, .ops-riders { grid-template-columns: minmax(0, 1fr); }
   .ops-toolbar > button { margin-inline-start: 0; }
 }
+
+/* Add one product at a time (catalog/quick-product.tsx). */
+.quick-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px 16px; }
+.quick-grid .wide { grid-column: 1 / -1; }
+.quick-picture { display: grid; gap: 6px; font-weight: 700; }
+.quick-picture-row { display: flex; align-items: center; gap: 10px; }
+.quick-picture-row img { inline-size: 56px; block-size: 56px; object-fit: cover; border-radius: 12px; border: 1px solid var(--border); }
+.quick-size { display: grid; gap: 4px; justify-items: start; }
+.quick-size small, .quick-product details small { color: var(--muted); }
+.quick-product details summary { cursor: pointer; font-weight: 700; color: var(--red); }
+.quick-done { margin: 0; padding: 10px 14px; color: var(--success-ink); background: var(--success-soft); border: 1px solid var(--success-border); border-radius: 12px; font-weight: 700; }
+.quick-picture-row label.button { display: inline-flex; align-items: center; min-block-size: 44px; padding: 0 16px; font-weight: 700; color: var(--ink); background: var(--surface); border: 1px solid var(--field); border-radius: 12px; cursor: pointer; }
+.quick-picture-row label.button:hover { border-color: var(--ink); }
+.quick-picture:focus-within label.button { outline: 3px solid var(--focus); outline-offset: 2px; }
