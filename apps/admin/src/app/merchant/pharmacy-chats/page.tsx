@@ -8,6 +8,7 @@ import { closedNotice, conversationLine, parseConversations, pharmacyNote, pharm
 import { preparePicture } from '../../picture.mjs';
 import SessionGate from '../../session-gate';
 import { Badge, Empty, Icon, PageHead, Skeleton } from '../../ui';
+import { Select } from '../../select';
 import { ApiError, type WebSession } from '../../web-session.mjs';
 
 /**
@@ -56,7 +57,7 @@ function Thread({ session, id, days, expired, onRead }: { session: WebSession; i
     {!page && !error && <Skeleton rows={2} />}
     {page && !page.items.length && <p className="chat-empty">{t('لسه مفيش رسايل.')}</p>}
     {page && <ChatMessages session={session} path={path} items={page.items} reader="shop" peerRead={page.peerReadSequence} action={row => !row.mine && !row.fromStaff && (reporting === row.id
-      ? <span className="chat-report"><label>{t('سبب البلاغ')}<select value={why} onChange={event => setWhy(event.target.value)}>{reasons.map(text => <option key={text} value={text}>{t(text)}</option>)}</select></label><button disabled={busy} onClick={() => safety(async () => { await session.request(`${path}/reports`, { method: 'POST', body: { messageId: row.id, reason: why } }); setReporting(''); })}>{t('إرسال البلاغ')}</button><button disabled={busy} onClick={() => setReporting('')}>{t('رجوع')}</button></span>
+      ? <span className="chat-report"><label>{t('سبب البلاغ')}<Select value={why} onChange={event => setWhy(event.target.value)}>{reasons.map(text => <option key={text} value={text}>{t(text)}</option>)}</Select></label><button disabled={busy} onClick={() => safety(async () => { await session.request(`${path}/reports`, { method: 'POST', body: { messageId: row.id, reason: why } }); setReporting(''); })}>{t('إرسال البلاغ')}</button><button disabled={busy} onClick={() => setReporting('')}>{t('رجوع')}</button></span>
       : <button className="link-button" disabled={busy} onClick={() => setReporting(row.id)}>{t('بلّغ')}</button>)} />}
     {page?.closed && <p className="chat-closed" role="status">{t(closedReason(page))}{page.blocked && !page.moderated && <button disabled={busy} onClick={() => safety(() => session.request(`${path}/block`, { method: 'POST', body: { blocked: false } }))}>{t('رجّع الرسايل')}</button>}</p>}
     {page && !page.closed && <ChatComposer draft={draft} setDraft={setDraft} busy={busy} pending={!!pending.current} onSend={send} onPhoto={file => send('', file)} quick={pharmacyQuick.map(text => t(text))} note={t(pharmacyNote, { days })}>

@@ -332,7 +332,7 @@ class _AddressFormState extends State<AddressForm> with ApiWork {
                             child: Icon(
                               Icons.location_on,
                               size: 40,
-                              color: Color(0xFFD6001C),
+                              color: tayarakRed,
                               semanticLabel: tr('مكان العنوان'),
                             ),
                           ),

@@ -267,24 +267,21 @@ class _EmailAccountScreenState extends State<EmailAccountScreen> {
           child: Text(tr('حمّل المناطق')),
         )
       else
-        DropdownButtonFormField<String>(
+        TayarakSelect<String>(
           initialValue: region,
           decoration: InputDecoration(labelText: tr('المنطقة')),
-          items: [
-            for (final row in regions)
-              DropdownMenuItem(value: row.id, child: Text(row.name)),
-          ],
+          options: [for (final row in regions) SelectOption(row.id, row.name)],
           onChanged: busy ? null : (value) => setState(() => choose(value)),
           validator: required,
         ),
       const SizedBox(height: 14),
-      DropdownButtonFormField<String>(
+      TayarakSelect<String>(
         key: ValueKey('vehicle-$region'),
         initialValue: vehicle,
         decoration: InputDecoration(labelText: tr('المركبة')),
-        items: [
+        options: [
           for (final value in vehicles)
-            DropdownMenuItem(value: value, child: Text(liveVehicles[value]!)),
+            SelectOption(value, liveVehicles[value]!),
         ],
         onChanged: busy ? null : (value) => vehicle = value,
         validator: required,

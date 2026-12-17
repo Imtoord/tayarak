@@ -5,10 +5,44 @@ import 'package:material_ui/material_ui.dart';
 
 import 'l10n.dart';
 
-const tayarakRed = Color(0xFFE60012), tayarakDeepRed = Color(0xFFB00010);
-const tayarakGold = Color(0xFFFFC20E), tayarakInk = Color(0xFF2B2038);
-const tayarakMuted = Color(0xFF655B6C), tayarakCanvas = Color(0xFFFFFBF9);
-const tayarakLine = Color(0xFFECE3E5);
+export 'select.dart';
+
+// ---- The one palette (owner, 17 December 2026: one set of colours for every app). The portal's
+// apps/admin/src/app/globals.css :root holds the same values under the names in docs/design/PALETTE.md, and
+// apps/admin/test/design-tokens.test.mjs fails when the two drift apart. Use these names, never a new hex value.
+
+/// Brand red: buttons, the selected tab, the logo.
+const tayarakRed = Color(0xFFE60012);
+
+/// The deeper red: red text and links on white (contrast 7:1), the red bar's second stop.
+const tayarakDeepRed = Color(0xFFB00010);
+
+/// The soft red behind red icons and selected items.
+const tayarakRedSoft = Color(0xFFFFEFEA);
+const tayarakGold = Color(0xFFFFC20E);
+const tayarakGoldSoft = Color(0xFFFFF4D6);
+const tayarakInk = Color(0xFF2B2038), tayarakMuted = Color(0xFF655B6C);
+const tayarakSurface = Color(0xFFFFFFFF), tayarakCanvas = Color(0xFFFFFBF9);
+
+/// Card edges (tayarakLine) and the thinner lines inside a card (tayarakDivider).
+const tayarakLine = Color(0xFFECE3E5), tayarakDivider = Color(0xFFF3ECEE);
+
+/// A field's edge and a secondary button's edge: 3:1 on white, as controls need.
+const tayarakField = Color(0xFF8F8496);
+
+/// A quiet grey fill (chips, tracks, empty pictures).
+const tayarakTint = Color(0xFFEFE9EA);
+const successInk = Color(0xFF0F5B3A),
+    successSoft = Color(0xFFE5F5EC),
+    successBorder = Color(0xFFB4DCC6);
+const warningInk = Color(0xFF7A4B00),
+    warningSoft = Color(0xFFFFF3DA),
+    warningBorder = Color(0xFFF0D393);
+const infoInk = Color(0xFF264A7D),
+    infoSoft = Color(0xFFEAF1FB),
+    infoBorder = Color(0xFFC5D7EF);
+const errorInk = Color(0xFF8F000C), errorBorder = Color(0xFFEFB9BD);
+const tayarakFocus = Color(0xFFA66B00);
 
 ThemeData tayarakTheme() {
   final scheme = ColorScheme.fromSeed(
@@ -16,7 +50,7 @@ ThemeData tayarakTheme() {
     primary: tayarakRed,
     surface: Colors.white,
     onSurface: tayarakInk,
-    error: const Color(0xFFB00020),
+    error: errorInk,
   );
   final shape = RoundedRectangleBorder(borderRadius: BorderRadius.circular(16));
   const label = TextStyle(
@@ -65,7 +99,7 @@ ThemeData tayarakTheme() {
       style: OutlinedButton.styleFrom(
         minimumSize: const Size(64, 48),
         foregroundColor: tayarakInk,
-        side: const BorderSide(color: Color(0xFFD8CBD0)),
+        side: const BorderSide(color: tayarakField),
         shape: shape,
         textStyle: label,
       ),
@@ -79,12 +113,12 @@ ThemeData tayarakTheme() {
     ),
     inputDecorationTheme: InputDecorationTheme(
       filled: true,
-      fillColor: Colors.white,
+      fillColor: tayarakSurface,
       contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 15),
       border: OutlineInputBorder(borderRadius: BorderRadius.circular(16)),
       enabledBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(16),
-        borderSide: const BorderSide(color: Color(0xFFD8CBD0)),
+        borderSide: const BorderSide(color: tayarakField),
       ),
     ),
     bottomSheetTheme: const BottomSheetThemeData(
@@ -95,7 +129,7 @@ ThemeData tayarakTheme() {
       backgroundColor: Colors.white,
       surfaceTintColor: Colors.transparent,
     ),
-    dividerTheme: const DividerThemeData(color: tayarakLine, space: 24),
+    dividerTheme: const DividerThemeData(color: tayarakDivider, space: 24),
     snackBarTheme: SnackBarThemeData(
       behavior: SnackBarBehavior.floating,
       shape: shape,
@@ -171,11 +205,11 @@ class StatusChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final (ink, fill) = switch (tone) {
-      Tone.neutral => (tayarakInk, const Color(0xFFF0ECF1)),
-      Tone.info => (const Color(0xFF264A7D), const Color(0xFFEAF1FB)),
-      Tone.success => (const Color(0xFF0F5B3A), const Color(0xFFE5F5EC)),
-      Tone.warning => (const Color(0xFF7A4B00), const Color(0xFFFFF3DA)),
-      Tone.danger => (const Color(0xFFA0000D), const Color(0xFFFFECEA)),
+      Tone.neutral => (tayarakInk, tayarakTint),
+      Tone.info => (infoInk, infoSoft),
+      Tone.success => (successInk, successSoft),
+      Tone.warning => (warningInk, warningSoft),
+      Tone.danger => (errorInk, tayarakRedSoft),
     };
     return DecoratedBox(
       decoration: BoxDecoration(
@@ -216,7 +250,7 @@ class EmptyState extends StatelessWidget {
       children: [
         DecoratedBox(
           decoration: const BoxDecoration(
-            color: Color(0xFFFFEFEA),
+            color: tayarakRedSoft,
             shape: BoxShape.circle,
           ),
           child: Padding(
@@ -253,26 +287,10 @@ class Notice extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final (ink, fill, icon) = switch (tone) {
-      Tone.success => (
-        const Color(0xFF0F5B3A),
-        const Color(0xFFE5F5EC),
-        Icons.check_circle_outline,
-      ),
-      Tone.danger => (
-        const Color(0xFF8F000C),
-        const Color(0xFFFFECEA),
-        Icons.error_outline,
-      ),
-      Tone.warning => (
-        const Color(0xFF7A4B00),
-        const Color(0xFFFFF3DA),
-        Icons.warning_amber_rounded,
-      ),
-      _ => (
-        const Color(0xFF264A7D),
-        const Color(0xFFEAF1FB),
-        Icons.info_outline,
-      ),
+      Tone.success => (successInk, successSoft, Icons.check_circle_outline),
+      Tone.danger => (errorInk, tayarakRedSoft, Icons.error_outline),
+      Tone.warning => (warningInk, warningSoft, Icons.warning_amber_rounded),
+      _ => (infoInk, infoSoft, Icons.info_outline),
     };
     return Semantics(
       liveRegion: true,
@@ -336,7 +354,7 @@ class LinkTile extends StatelessWidget {
           leading ??
           DecoratedBox(
             decoration: BoxDecoration(
-              color: const Color(0xFFFFEFEA),
+              color: tayarakRedSoft,
               borderRadius: BorderRadius.circular(14),
             ),
             child: Padding(

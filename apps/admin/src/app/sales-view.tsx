@@ -6,6 +6,7 @@ import { usePortalTask } from './portal-task';
 import { noSection, parseSalesReport, presetRange, salesCsv, type SalesReport } from './sales-report.mjs';
 import { Empty } from './ui';
 import { type WebSession } from './web-session.mjs';
+import { Select } from './select';
 
 /** Saves text as a file in the browser. */
 export function saveFile(text: string, name: string, type: string) {
@@ -43,7 +44,7 @@ export default function SalesView({ session, expired, path, staff = false }: { s
     <form className="portal-controls period-form" onSubmit={event => { event.preventDefault(); if (valid) show(); }}>
       <label>{t('من يوم')}<input type="date" required value={range.from} onChange={e => setRange({ ...range, from: e.target.value })} /></label>
       <label>{t('لحد يوم')}<input type="date" required value={range.to} onChange={e => setRange({ ...range, to: e.target.value })} /></label>
-      {branches.length > 1 && <label>{t('الفرع')}<select value={branchId} onChange={e => setBranchId(e.target.value)}><option value="">{t('كل الفروع')}</option>{branches.map(b => <option key={b.branchId} value={b.branchId}>{b.branch}</option>)}</select></label>}
+      {branches.length > 1 && <label>{t('الفرع')}<Select value={branchId} onChange={e => setBranchId(e.target.value)}><option value="">{t('كل الفروع')}</option>{branches.map(b => <option key={b.branchId} value={b.branchId}>{b.branch}</option>)}</Select></label>}
       <label className="inline-check"><input type="checkbox" checked={sandbox} onChange={e => { setSandbox(e.target.checked); setReport(null); }} /> {t('الطلبات التجريبية بدل الحقيقية')}</label>
       <button className="primary" disabled={busy || !valid}>{t('اعرض')}</button>
       {report && report.totals.orders + report.refunds.rows + report.returns.requested.cases > 0 && <button type="button" onClick={() => saveFile(salesCsv(report, t), `tayarak-sales-${report.from}-${report.to}.csv`, 'text/csv;charset=utf-8')}>{t('نزّل الملف (CSV)')}</button>}

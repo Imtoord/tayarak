@@ -221,7 +221,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
   Widget card(Json row) {
     final read = row['read'] == true;
     return Card(
-      color: read ? Colors.white : const Color(0xFFFFF6F4),
+      color: read ? Colors.white : tayarakCanvas,
       child: Padding(
         padding: const EdgeInsets.fromLTRB(16, 14, 16, 8),
         child: Column(

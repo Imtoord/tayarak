@@ -307,14 +307,14 @@ class _RiderParcelsScreenState extends State<RiderParcelsScreen> {
     margin: const EdgeInsets.symmetric(vertical: 8),
     padding: const EdgeInsets.all(14),
     decoration: BoxDecoration(
-      color: collect ? const Color(0xFFFFF3DA) : const Color(0xFFF0ECF1),
+      color: collect ? warningSoft : tayarakTint,
       borderRadius: BorderRadius.circular(16),
     ),
     child: Row(
       children: [
         Icon(
           collect ? Icons.payments_outlined : Icons.money_off_outlined,
-          color: collect ? const Color(0xFF7A4B00) : tayarakInk,
+          color: collect ? warningInk : tayarakInk,
         ),
         const SizedBox(width: 10),
         Expanded(
@@ -322,7 +322,7 @@ class _RiderParcelsScreenState extends State<RiderParcelsScreen> {
             text,
             style: TextStyle(
               fontWeight: FontWeight.w800,
-              color: collect ? const Color(0xFF7A4B00) : tayarakInk,
+              color: collect ? warningInk : tayarakInk,
             ),
           ),
         ),

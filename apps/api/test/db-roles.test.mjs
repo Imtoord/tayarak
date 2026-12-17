@@ -4,8 +4,24 @@ import { test } from 'node:test';
 import { spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
+import { readFileSync, readdirSync } from 'node:fs';
 import { PrismaClient } from '@prisma/client';
 import { databasePrivilegeProblems } from '../dist/database/privileges.js';
+
+// The code may delete only where grants.sql allows it: a delete the list forgot fails at run time with "permission
+// denied" (StaffAlert's 30-day cleanup did, December 2026). Needs no database.
+test('every table the code deletes from may be deleted by tayarak_app', () => {
+  const src = fileURLToPath(new URL('../src/', import.meta.url));
+  const files = readdirSync(src, { recursive: true }).filter(f => String(f).endsWith('.ts'));
+  const used = new Set();
+  for (const f of files) {
+    for (const m of readFileSync(src + f, 'utf8').matchAll(/\b(?:db|tx|prisma)\.([a-z][A-Za-z]+)\.delete(?:Many)?\(/g)) used.add(m[1][0].toUpperCase() + m[1].slice(1));
+  }
+  const grants = readFileSync(fileURLToPath(new URL('../../../deploy/db/grants.sql', import.meta.url)), 'utf8');
+  const allowed = new Set([...grants.match(/deletable text\[\] := ARRAY\[([^\]]*)\]/)[1].matchAll(/'([A-Za-z]+)'/g)].map(m => m[1]));
+  assert.deepEqual([...allowed].sort(), [...DELETABLE].sort(), 'grants.sql and this test list the same tables');
+  assert.deepEqual([...used].filter(t => !allowed.has(t)).sort(), []);
+});
 
 /**
  * deploy/db/roles.sql and grants.sql on a fresh, disposable database: migrate as tayarak_owner, then prove what
@@ -18,7 +34,7 @@ const root = fileURLToPath(new URL('../../..', import.meta.url));
 const api = fileURLToPath(new URL('..', import.meta.url));
 const psql = process.env.PSQL ?? 'psql';
 
-const DELETABLE = ['AnythingChatHold', 'AttemptCounter', 'AuthSession', 'BranchHours', 'BranchMembership', 'CartItem', 'ChatHold', 'ClientErrorReport', 'CustomerAddress', 'DeliveryQuote', 'DeviceToken', 'EmailChallenge', 'Favorite', 'FunnelDaySalt', 'FunnelSeen', 'IdentityChallenge', 'MfaRecoveryCode', 'ProductOption', 'ProductOptionGroup', 'RegionMembership', 'RideQuote', 'UserMfa'];
+const DELETABLE = ['AnythingChatHold', 'AttemptCounter', 'AuthSession', 'BranchHours', 'BranchMembership', 'CartItem', 'ChatHold', 'ClientErrorReport', 'CustomerAddress', 'DeliveryQuote', 'DeviceToken', 'EmailChallenge', 'Favorite', 'FunnelDaySalt', 'FunnelSeen', 'IdentityChallenge', 'MfaRecoveryCode', 'ProductOption', 'ProductOptionGroup', 'RegionMembership', 'RideQuote', 'StaffAlert', 'UserMfa'];
 const APPEND_ONLY = ['AnythingOrderEvent', 'AnythingReceiptImage', 'AnythingRefusal', 'AuditLog', 'CashLedgerAcknowledgement', 'CashLedgerEntry', 'DispatchEvent', 'LiveReturnEvent', 'MutationReceipt', 'OrderPhoto', 'ParcelPhoto', 'RegionBoundaryVersion', 'SubstitutionEvent', 'PromotionEvent', 'ReferralAlert', 'ReferralEvent', 'ReviewModerationEvent', 'ReviewReport', 'RideEvent'];
 const RETIRED = ['DeliveryStop', 'DeliveryTrip', 'MerchantPayment', 'RefundRecord', 'ReturnCase', 'RiderLedgerEntry', 'RiderSettlement'];
 // Written only by the backup service's login (INSERT only); the app reads them.
