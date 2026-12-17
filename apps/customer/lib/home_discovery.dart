@@ -218,7 +218,7 @@ class CategoryTile extends StatelessWidget {
     label: tr('قسم {name}', {'name': category.name}),
     excludeSemantics: true,
     child: Material(
-      color: const Color(0xFFFFF1EA),
+      color: tayarakRedSoft,
       shape: const StadiumBorder(),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
@@ -382,7 +382,7 @@ class OfferCard extends StatelessWidget {
     child: Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: const Color(0xFFFFDFDC),
+        color: tayarakRedSoft,
         borderRadius: BorderRadius.circular(18),
       ),
       child: Column(
@@ -534,7 +534,7 @@ class _HomeRowSkeletonState extends State<HomeRowSkeleton>
     width: width,
     height: height,
     decoration: BoxDecoration(
-      color: const Color(0xFFF3ECEA),
+      color: tayarakDivider,
       borderRadius: BorderRadius.circular(radius),
     ),
   );

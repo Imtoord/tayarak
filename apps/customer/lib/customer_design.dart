@@ -84,7 +84,7 @@ class InitialAvatar extends StatelessWidget {
         height: 56,
         alignment: Alignment.center,
         decoration: BoxDecoration(
-          color: const Color(0xFFFFE9E6),
+          color: tayarakRedSoft,
           shape: BoxShape.circle,
           border: Border.all(color: Colors.white, width: 2.5),
         ),
@@ -148,9 +148,7 @@ class FilterChips<T> extends StatelessWidget {
               decoration: BoxDecoration(
                 color: selected ? tayarakRed : Colors.white,
                 borderRadius: BorderRadius.circular(12),
-                border: Border.all(
-                  color: selected ? tayarakRed : const Color(0xFFD8CBD0),
-                ),
+                border: Border.all(color: selected ? tayarakRed : tayarakField),
               ),
               child: Text(
                 label,

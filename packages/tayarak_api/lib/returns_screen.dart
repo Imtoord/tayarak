@@ -632,18 +632,14 @@ class _ReturnRequestScreenState extends State<ReturnRequestScreen>
                     style: const TextStyle(color: tayarakMuted),
                   ),
                   const SizedBox(height: 12),
-                  DropdownButtonFormField<ReturnableBranch>(
+                  TayarakSelect<ReturnableBranch>(
                     initialValue: branch,
-                    isExpanded: true,
                     decoration: InputDecoration(
                       labelText: tr('المشكلة من أنهي محل؟'),
                     ),
-                    items: [
+                    options: [
                       for (final value in open)
-                        DropdownMenuItem(
-                          value: value,
-                          child: Text(value.label),
-                        ),
+                        SelectOption(value, value.label),
                     ],
                     onChanged: busy || pending != null
                         ? null
