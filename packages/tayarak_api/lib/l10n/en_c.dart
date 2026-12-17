@@ -315,4 +315,5 @@ const enC = <String, String>{
   'رسوم التوصيل رجعتلك من طيارك': 'Tayarak refunded your delivery fee',
   'طيارك سجّلت إنها رجّعتلك {amount} • أكّد لو استلمتها':
       'Tayarak recorded refunding you {amount} • confirm if you received it',
+  'بيانات العرض غير صالحة من الخدمة.': 'The service sent invalid offer data.',
 };

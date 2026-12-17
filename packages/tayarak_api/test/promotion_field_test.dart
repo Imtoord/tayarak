@@ -135,4 +135,100 @@ void main() {
       reason: 'another region reads like an unknown code',
     );
   });
+
+  testWidgets(
+    'a code chosen on the offers tab is written and checked at once',
+    (t) async {
+      final asked = <String>[], seen = <PromotionPreview?>[];
+      var removed = 0;
+      await t.pumpWidget(
+        MaterialApp(
+          locale: const Locale('ar'),
+          supportedLocales: const [Locale('ar')],
+          localizationsDelegates: GlobalMaterialLocalizations.delegates,
+          home: Scaffold(
+            body: PromotionCodeField(
+              initialCode: 'SHOP-20',
+              onRemoved: () => removed++,
+              preview: (code) async {
+                asked.add(code);
+                return PromotionPreview.fromJson(eligible('SHOP-20'));
+              },
+              onChanged: seen.add,
+            ),
+          ),
+        ),
+      );
+      await t.pumpAndSettle();
+      expect(asked, ['SHOP-20']);
+      expect(seen.last?.code, 'SHOP-20');
+      await t.tap(find.text('شيل الكود'));
+      await t.pumpAndSettle();
+      expect(removed, 1);
+    },
+  );
+
+  test('a chosen code lives for its session only', () {
+    final api = TayarakApi(base: Uri.parse('https://api.example.com/api/'));
+    expect(ChosenPromotion.of(api), isNull);
+    ChosenPromotion.remember(api, ' shop-20 ');
+    expect(ChosenPromotion.of(api), 'SHOP-20');
+    ChosenPromotion.forget(api);
+    expect(ChosenPromotion.of(api), isNull);
+  });
+
+  test('offers: deals carry the old price, codes only while D12 allows', () {
+    final branch = {
+      'id': 'b1',
+      'label': 'فرع',
+      'vendor': {'name': 'محل', 'category': 'GROCERY'},
+    };
+    final deal = {
+      'id': 'p1',
+      'name': 'وجبة',
+      'pricePiasters': 4000,
+      'wasPricePiasters': 5500,
+      'offerEndsAt': '2030-01-01T00:00:00.000Z',
+      'maxQty': 3,
+      'branch': branch,
+    };
+    final code = {
+      'id': 'o1',
+      'code': 'SHOP-20',
+      'kind': 'PERCENT_GOODS',
+      'percentBps': 2000,
+      'maxDiscountPiasters': 5000,
+      'minGoodsPiasters': 10000,
+      'endsAt': '2030-01-01T00:00:00.000Z',
+      'branch': branch,
+    };
+    final open = RegionOffers.fromJson({
+      'deals': [deal],
+      'discounts': [code],
+      'discountsEnabled': true,
+    });
+    expect(open.deals.single.product.savingPiasters, 1500);
+    expect(open.deals.single.maxQty, 3);
+    expect(open.discounts.single.branch?.vendorName, 'محل');
+    final closed = RegionOffers.fromJson({
+      'deals': <Object>[],
+      'discounts': [code],
+      'discountsEnabled': false,
+    });
+    expect(closed.discounts, isEmpty);
+    expect(closed.isEmpty, isTrue);
+    expect(
+      Product.fromJson({...deal, 'wasPricePiasters': 4000}).onOffer,
+      isFalse,
+      reason: 'never at the price',
+    );
+    expect(
+      () => RegionOffers.fromJson({
+        'deals': [
+          {...deal, 'wasPricePiasters': null},
+        ],
+      }),
+      throwsA(isA<ApiException>()),
+    );
+  });
 }

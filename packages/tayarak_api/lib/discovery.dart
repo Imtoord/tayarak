@@ -112,6 +112,68 @@ class HomeDiscovery {
   final List<HomeOffer> offers;
 }
 
+/// A product on offer in the «عروض» tab, with its shop (docs/production/OFFERS.md).
+class OfferDeal {
+  OfferDeal.fromJson(Json value)
+    : product = Product.fromJson(value),
+      branch = Branch.fromJson(jsonObject(value['branch'])),
+      maxQty = value['maxQty'] is int && (value['maxQty'] as int) > 0
+          ? value['maxQty'] as int
+          : 1 {
+    if (!product.onOffer) {
+      throw ApiException(502, tr('بيانات العرض غير صالحة من الخدمة.'));
+    }
+  }
+  final Product product;
+  final Branch branch;
+
+  /// The most the deal sheet offers at once: the shop's stock, at most 99. The cart still checks it.
+  final int maxQty;
+}
+
+/// A promotion code in the «عروض» tab: its public terms only. [branch] is null for a code of every shop in the region.
+class OfferDiscount {
+  OfferDiscount.fromJson(Json value)
+    : id = text(value['id']),
+      code = text(value['code']),
+      kind = text(value['kind']),
+      amountPiasters = value['amountPiasters'] as int?,
+      percentBps = value['percentBps'] as int?,
+      maxDiscountPiasters = value['maxDiscountPiasters'] as int?,
+      minGoodsPiasters = value['minGoodsPiasters'] is int
+          ? value['minGoodsPiasters'] as int
+          : 0,
+      endsAt = DateTime.tryParse('${value['endsAt']}'),
+      branch = value['branch'] is Map
+          ? Branch.fromJson(jsonObject(value['branch']))
+          : null;
+  final String id, code, kind;
+  final int? amountPiasters, percentBps, maxDiscountPiasters;
+  final int minGoodsPiasters;
+  final DateTime? endsAt;
+  final Branch? branch;
+}
+
+/// Everything the «عروض» tab shows for a region.
+class RegionOffers {
+  RegionOffers.fromJson(Json value)
+    : deals = objects(value['deals']).map(OfferDeal.fromJson).toList(),
+      discountsEnabled = value['discountsEnabled'] == true,
+      discounts = value['discountsEnabled'] == true
+          ? objects(value['discounts']).map(OfferDiscount.fromJson).toList()
+          : const [];
+  const RegionOffers.empty()
+    : deals = const [],
+      discounts = const [],
+      discountsEnabled = false;
+  final List<OfferDeal> deals;
+  final List<OfferDiscount> discounts;
+
+  /// False while real orders refuse codes (owner decision D12): then [discounts] is always empty.
+  final bool discountsEnabled;
+  bool get isEmpty => deals.isEmpty && discounts.isEmpty;
+}
+
 /// One category across the region's shops: open shops first, then the lower price.
 class CategoryProducts {
   CategoryProducts.fromJson(Json value)
@@ -122,6 +184,17 @@ class CategoryProducts {
 }
 
 extension DiscoveryCalls on TayarakApi {
+  /// The «عروض» tab: shops' deals and the region's codes.
+  Future<RegionOffers> regionOffers(String regionId) async =>
+      RegionOffers.fromJson(
+        jsonObject(
+          await _request(
+            'GET',
+            'catalog/regions/${Uri.encodeComponent(regionId)}/offers',
+          ),
+        ),
+      );
+
   /// Categories, featured shops and offers of the region, in one answer.
   Future<HomeDiscovery> homeDiscovery(String regionId) async =>
       HomeDiscovery.fromJson(

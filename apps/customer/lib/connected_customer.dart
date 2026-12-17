@@ -9,6 +9,7 @@ import 'customer_addresses.dart';
 import 'customer_quote_preview.dart';
 import 'customer_ride.dart';
 import 'customer_design.dart';
+import 'customer_offers.dart' show DealPrice;
 import 'floating_cart.dart';
 
 import 'package:tayarak_api/account_screens.dart';
@@ -1113,16 +1114,22 @@ class _CustomerProductsState extends State<CustomerProducts> with ApiWork {
                   ),
                 ),
                 const SizedBox(height: 4),
-                Text(
-                  product.hasOptions
-                      ? tr('من {amount}', {'amount': egp(product.fromPiasters)})
-                      : egp(product.piasters),
-                  style: const TextStyle(
-                    color: tayarakDeepRed,
-                    fontSize: 15,
-                    fontWeight: FontWeight.w900,
+                // A deal shows its old price struck out (docs/production/OFFERS.md); the price paid is the same.
+                if (product.onOffer && !product.hasOptions)
+                  DealPrice(product: product)
+                else
+                  Text(
+                    product.hasOptions
+                        ? tr('من {amount}', {
+                            'amount': egp(product.fromPiasters),
+                          })
+                        : egp(product.piasters),
+                    style: const TextStyle(
+                      color: tayarakDeepRed,
+                      fontSize: 15,
+                      fontWeight: FontWeight.w900,
+                    ),
                   ),
-                ),
                 const SizedBox(height: 8),
                 // A product with sizes or add-ons is chosen on its sheet; each choice is its own cart line.
                 if (product.hasOptions)
