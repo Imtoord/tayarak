@@ -596,6 +596,28 @@ class _CustomerLiveOrdersScreenState extends State<CustomerLiveOrdersScreen>
     await reread(load);
   }
 
+  /// Takes a line (or one unit of it) out of the order after the customer confirms; the totals come back from the service.
+  Future<void> removeLine(
+    LiveCustomerOrder o,
+    LiveShop shop,
+    OrderLine line,
+  ) async {
+    final qty = await confirmLineRemoval(context, line);
+    if (qty == null || !mounted) return;
+    final action = 'remove:${line.id}:${line.removedQty}:$qty';
+    await work(() async {
+      await widget.api.removeOrderItem(
+        o.id,
+        line.id,
+        qty: qty,
+        expectedVersion: shop.version,
+        key: keyFor(action),
+      );
+      done(action);
+    });
+    await reread(load);
+  }
+
   Widget card(LiveCustomerOrder o) {
     final pickedUp = o.shops.any((s) => s.status == 'PICKED_UP');
     final open = ![
@@ -658,7 +680,14 @@ class _CustomerLiveOrdersScreenState extends State<CustomerLiveOrdersScreen>
               Text(
                 '${isolate(s.name)}: ${egp(s.goodsPiasters)} • ${liveShopStatusLabels[s.status] ?? s.status}',
               ),
-              if (s.lines.isNotEmpty) OrderLinesList(lines: s.lines),
+              if (s.lines.isNotEmpty)
+                OrderLinesList(
+                  lines: s.lines,
+                  // Owner, 17 December 2026: an item can leave the order while the shop still prepares it.
+                  onRemove: open && s.canRemoveItems && !busy
+                      ? (line) => removeLine(o, s, line)
+                      : null,
+                ),
             ],
             for (final change in o.waiting)
               SubstitutionCard(

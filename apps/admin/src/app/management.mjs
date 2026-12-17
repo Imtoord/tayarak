@@ -108,6 +108,28 @@ export function productChanges(product, form, reason, canReview) {
   if (!Object.keys(changed).length) throw new ApiError(400, 'مفيش تغيير علشان يتحفظ.');
   return { ...changed, expectedVersion: product.version, reason };
 }
+/**
+ * The quick "add a product" form (owner, 17 December 2026: one product at a time, by name, price and details, simple).
+ * A size band stands in for the weight and volume delivery needs, so nobody types litres; staff products show at
+ * once, a shop's waits for review as before.
+ */
+export const productSizes = {
+  SMALL: { label: 'خفيف', hint: 'أكل أو حاجة صغيرة، لحد كيلو', weightGrams: 1000, volumeCm3: 1500 },
+  MEDIUM: { label: 'متوسط', hint: 'لحد 5 كيلو', weightGrams: 5000, volumeCm3: 8000 },
+  LARGE: { label: 'تقيل', hint: 'أكتر من 5 كيلو', weightGrams: 15000, volumeCm3: 25000 },
+};
+export function quickProduct(form, staff) {
+  const name = String(form.name ?? '').trim();
+  if (name.length < 2 || name.length > 200) throw new ApiError(400, 'اكتب اسم المنتج.');
+  const size = productSizes[form.size] ?? productSizes.SMALL;
+  const stock = String(form.stock ?? '').trim();
+  return {
+    name, section: String(form.section ?? '').trim() || null, description: String(form.description ?? '').trim() || null,
+    pricePiasters: scaled(form.price, 100, 'السعر', { min: 1 }), stockQuantity: stock ? scaled(stock, 1, 'الكمية') : 100, isAvailable: true,
+    weightGrams: size.weightGrams, volumeCm3: size.volumeCm3, cargoClass: 'GENERAL', reason: 'منتج جديد من لوحة التحكم', ...(staff ? { isApproved: true } : {}),
+  };
+}
+
 /** A merchant edit to any of these sends the product back for review. */
 export const needsReview = changes => ['name', 'section', 'description', 'weightGrams', 'volumeCm3', 'cargoClass'].some(key => key in changes);
 
@@ -144,6 +166,11 @@ export const policyFields = [
   { name: 'quoteTtlSeconds', label: 'صلاحية السعر للعميل', unit: 'ثانية', scale: 1, min: 1, max: 300 },
   { name: 'locationMaxAgeSeconds', label: 'أقدم موقع مقبول', unit: 'ثانية', scale: 1, min: 1, max: 300 },
   { name: 'routeMaxAgeSeconds', label: 'أقدم مسار مقبول', unit: 'ثانية', scale: 1, min: 1, max: 300 },
+  // Expanding search: the order goes to the Riders inside a circle around the shop (or the ride's pickup) that grows.
+  { name: 'searchStartMeters', label: 'دايرة البحث في الأول', unit: 'متر', scale: 1, min: 100, max: 50000 },
+  { name: 'searchStepMeters', label: 'الدايرة بتكبر كل مرة', unit: 'متر', scale: 1, min: 1, max: 50000 },
+  { name: 'searchStepSeconds', label: 'الدايرة بتكبر كل', unit: 'ثانية', scale: 1, min: 1, max: 600 },
+  { name: 'searchMaxMeters', label: 'أكبر دايرة بحث', unit: 'متر', scale: 1, min: 100, max: 50000 },
 ];
 export function policyFrom(current, form, reason) {
   return { expectedVersion: current?.version ?? 0, ...Object.fromEntries(policyFields.map(field => [field.name, scaled(form[field.name], field.scale, field.label, field)])), cargoClasses: current?.cargoClasses?.length ? current.cargoClasses : ['GENERAL'], incompatibleCargoPairs: current?.incompatibleCargoPairs ?? [], reason };

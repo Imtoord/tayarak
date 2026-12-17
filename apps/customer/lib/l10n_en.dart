@@ -311,6 +311,9 @@ const customerEnglish = <String, String>{
   'مفيش أقسام باسم «{query}». جرّب كلمة تانية.':
       "No sections named “{query}”. Try another word.",
   'طلباتك، بكل عناية': "Your orders, with care",
+  'ادفع كاش عند الاستلام، واطلب من أكتر من محل في نفس الطلب.': "Pay cash on delivery, and order from more than one shop in the same order.",
+  'طلبك: {status}': "Your order: {status}",
+  'تابع': "Track",
   'السعر ووقت الوصول بيظهروا قبل تأكيد الطلب.':
       "The price and arrival time show before you confirm the order.",
   'نسخة تجريبية • الطلب والدفع الحقيقي غير مفعّلين':
@@ -356,7 +359,8 @@ const customerEnglish = <String, String>{
   'كمّل الطلب • {amount}': "Continue • {amount}",
   '{price} × {qty}': "{price} × {qty}",
   'مقفول دلوقتي': "Closed now",
-  'رسايلك مع المندوب والمحلات': "Your messages with the Rider and shops",
+  'رسايلك مع المندوب والمحلات والصيدليات':
+      'Your messages with the Rider, shops and pharmacies',
   'عيش': "Bread",
   'لبن': "Milk",
   'مياه معدنية': "Bottled water",
@@ -615,6 +619,7 @@ const customerEnglish = <String, String>{
   'شفتها قريب': "Recently viewed",
   'قسم {name}': "Category {name}",
   'محل مميز: {name}': "Featured shop: {name}",
+  'محل: {name}': "Shop: {name}",
   'خصم {percent}% على المنتجات': "{percent}% off products",
   'خصم {amount} على التوصيل': "{amount} off delivery",
   'خصم {percent}% على التوصيل': "{percent}% off delivery",

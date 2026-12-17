@@ -17,13 +17,13 @@ describe('A complete cash order', { concurrency: false }, () => {
   }, { timeout: 180_000 });
   after(() => L?.close());
 
-  it('keeps looking for a Rider before it asks staff, then shows what the offer is worth', async () => {
+  it('keeps looking for a Rider, also after ten minutes, then shows what the offer is worth', async () => {
     o = await L.order(3, { mode: 'RIDER_COD' }); const job = await L.db.dispatchJob.findUniqueOrThrow({ where: { orderId: o.id } });
-    await dispatch.advance(job.id, true); assert.equal((await L.db.dispatchJob.findUniqueOrThrow({ where: { id: job.id } })).state, 'SINGLE', 'nobody is online yet');
-    r = await L.rider(); await dispatch.advance(job.id, true); const [offer] = (await L.ok(r, '/rider/self')).offers, order = await L.db.order.findUniqueOrThrow({ where: { id: o.id } }), fee = order.deliveryFeePiasters;
+    await dispatch.advance(job.id); assert.equal((await L.db.dispatchJob.findUniqueOrThrow({ where: { id: job.id } })).state, 'SINGLE', 'nobody is online yet');
+    r = await L.rider(); await dispatch.advance(job.id); const [offer] = (await L.ok(r, '/rider/self')).offers, order = await L.db.order.findUniqueOrThrow({ where: { id: o.id } }), fee = order.deliveryFeePiasters;
     assert.deepEqual([offer.shopCount, offer.cashNeededPiasters, offer.earningsPiasters, offer.routeMeters], [3, 3003, fee - Math.floor(fee * 2000 / 10000), order.routeMeters]); assert.deepEqual(offer.shops, [0, 1, 2].map(i => `Synthetic vendor ${i} • Synthetic branch ${i}`)); assert.ok(!JSON.stringify(offer).includes('Synthetic destination'));
     const late = await L.order(1), old = await L.db.dispatchJob.findUniqueOrThrow({ where: { orderId: late.id } }); await L.db.$executeRaw`UPDATE "DispatchJob" SET "createdAt"=now()-interval '11 minutes' WHERE id=${old.id}`;
-    await L.ok(r, '/rider/availability', 'POST', { online: false, locationConsent: false }); await dispatch.advance(old.id, true); assert.equal((await L.db.dispatchJob.findUniqueOrThrow({ where: { id: old.id } })).state, 'ADMIN');
+    await L.ok(r, '/rider/availability', 'POST', { online: false, locationConsent: false }); await dispatch.advance(old.id); assert.equal((await L.db.dispatchJob.findUniqueOrThrow({ where: { id: old.id } })).state, 'SINGLE', 'after ten minutes it keeps searching (staff are told by the bell: dispatch-retry.test.mjs)');
     await L.ok(r, '/rider/availability', 'POST', { online: true, locationConsent: true }); await L.ok(r, '/rider/location', 'POST', { latitude: 27, longitude: 31 });
     const manual = await L.ok(L.admin, `/admin/dispatch/jobs/${job.id}/manual-assign`, 'POST', { riderId: r.profileId, reason: 'Back online' }); await L.ok(r, `/dispatch/offers/${manual.offerId}/accept`, 'POST', {});
   });

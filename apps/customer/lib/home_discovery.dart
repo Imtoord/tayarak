@@ -254,10 +254,14 @@ class FeaturedShopCard extends StatelessWidget {
     required this.api,
     required this.branch,
     required this.onTap,
+    this.featured = true,
   });
   final TayarakApi api;
   final Branch branch;
   final VoidCallback onTap;
+
+  /// False for the same card in a plain list of shops («مفتوح دلوقتي»): no «مميز» badge.
+  final bool featured;
   @override
   Widget build(BuildContext context) {
     final closed = branch.closedLine();
@@ -266,7 +270,9 @@ class FeaturedShopCard extends StatelessWidget {
       child: Semantics(
         button: true,
         label: [
-          tr('محل مميز: {name}', {'name': branch.vendorName}),
+          featured
+              ? tr('محل مميز: {name}', {'name': branch.vendorName})
+              : tr('محل: {name}', {'name': branch.vendorName}),
           ?closed,
         ].join(tr('، ')),
         excludeSemantics: true,
@@ -295,24 +301,25 @@ class FeaturedShopCard extends StatelessWidget {
                         branch: branch,
                         fallback: categoryIcon(branch.category),
                       ),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 8,
-                          vertical: 2,
-                        ),
-                        decoration: BoxDecoration(
-                          color: tayarakGold,
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                        child: Text(
-                          tr('مميز'),
-                          style: const TextStyle(
-                            color: tayarakInk,
-                            fontSize: 12,
-                            fontWeight: FontWeight.w900,
+                      if (featured)
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 2,
+                          ),
+                          decoration: BoxDecoration(
+                            color: tayarakGold,
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: Text(
+                            tr('مميز'),
+                            style: const TextStyle(
+                              color: tayarakInk,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w900,
+                            ),
                           ),
                         ),
-                      ),
                     ],
                   ),
                   const SizedBox(height: 8),

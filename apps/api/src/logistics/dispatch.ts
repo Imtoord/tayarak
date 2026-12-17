@@ -16,6 +16,7 @@ import { beat } from '../management/service-health';
 import { errorSummary } from '../logger';
 import { activateScheduledOrders } from '../commerce/scheduled';
 import { sweepReferrals } from '../referrals/engine';
+import { growMarginMs, growthMs, metersBetween, openOfferMs, searchRadius } from './search-radius';
 
 const orderInclude = { region: true, vendorOrders: { include: { items: true, branch: { include: { vendor: true } } } }, cancellations: { where: { status: { in: ['REQUESTED','PROCESSING','DISPUTED'] as const } } }, quote: true, parcel: true } satisfies Prisma.OrderInclude;
 const jobView = { id: true, orderId: true, regionId: true, state: true, version: true, updatedAt: true,
@@ -43,48 +44,42 @@ const event = async (tx: Tx, jobId: string, action: string, actorId: string | nu
   return saved;
 };
 /**
- * B2 (1.0.0 QA): automatic search rounds. One search cycle starts when the job is made, or when staff restart it.
- * Round 1 offers one Rider (SINGLE), later rounds a group (GROUP). A Rider gets at most two automatic offers per cycle,
- * never while the earlier one cooled down, and never again after saying no. The worker keeps retrying for the window
- * before it asks staff (ADMIN); a round cap stops endless offers. See docs/DISPATCH_NOTIFICATIONS.md.
+ * Expanding open offers (owner, 15 and 16 December 2026). A search cycle starts when the shops took the order
+ * (`searchFrom`), when the job is made (parcels, sandbox) or when staff restart it. Every eligible Rider inside the
+ * circle around the pickup points (search-radius.ts, growing every second) gets the offer at once, nearest first, and
+ * it stays on their screen until one of them accepts, the Rider says no, the order is cancelled or staff take over:
+ * an automatic offer does not run out. A Rider who comes online or into the circle later is added; one who said no is
+ * not asked again in that cycle. The first acceptance wins; anyone after them is told the order was taken. After
+ * [dispatchRetry.windowMs] without an acceptance the order also shows in the staff bell (management/inbox.ts) while the
+ * search goes on. Staff's own offer to a chosen Rider keeps «مهلة عرض الإدارة لمندوب بعينه» (offerTtlSeconds).
+ * See docs/DISPATCH_NOTIFICATIONS.md.
  */
-export const dispatchRetry = { windowMs: 10 * 60_000, maxRounds: 4, maxOffersPerRider: 2, cooldownMs: 2 * 60_000 } as const;
-/**
- * Open offers (owner, 15 December 2026): an automatic offer goes to every free Rider who can take the order, and stays
- * on their screen until one of them accepts, the Rider says no, the order is cancelled or staff take over. A Rider who
- * comes online later is added. The first acceptance wins; anyone after them is told the order was taken. After
- * [dispatchRetry.windowMs] without an acceptance the order also shows in the staff bell (management/inbox.ts), and the
- * offers stay. An offer still ends after [openOfferMs], so an order nobody wants does not stay on screens for ever.
- * Staff's own offer to a chosen Rider keeps the region's «مهلة عرض الإدارة لمندوب بعينه» (offerTtlSeconds).
- */
-export const openOfferMs = 60 * 60_000;
+export const dispatchRetry = { windowMs: 10 * 60_000 } as const;
+export { openOfferMs };
 /** What a Rider who pressed «قبول» too late is told (the app shows it in Arabic). */
 export const takenByAnother = 'Another Rider already took this order';
-/** How often a job whose offers are open looks for Riders who came online since. */
+/** How often a job whose offers are open looks again at the whole circle, for Riders who came online or closer. */
 export const topUpMs = 20_000;
-type CycleOffer = { id: string; riderId: string; state: string; expiresAt: Date };
-async function searchCycle(db: Tx, job: { id: string; createdAt: Date; searchFrom: Date | null; offers: CycleOffer[] }, now: Date) {
-  const events = await db.dispatchEvent.findMany({ where: { jobId: job.id, action: { in: ['DISPATCH_RESTARTED', 'OFFERS_CREATED', 'OFFER_REJECTED'] } }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], select: { action: true, detail: true, createdAt: true } });
-  // A real shop order searches only once its shops took it (searchFrom); the retry window counts from then.
-  let start = job.searchFrom && job.searchFrom > job.createdAt ? job.searchFrom : job.createdAt, rounds = 0; const offered = new Map<string, number>(), rejected = new Set<string>();
+/** When the current cycle started, and the Riders who said no in it. */
+async function searchCycle(db: Tx, job: { id: string; createdAt: Date; searchFrom: Date | null; offers: { id: string; riderId: string }[] }) {
+  const events = await db.dispatchEvent.findMany({ where: { jobId: job.id, action: { in: ['DISPATCH_RESTARTED', 'OFFER_REJECTED'] } }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], select: { action: true, detail: true, createdAt: true } });
+  let start = job.searchFrom && job.searchFrom > job.createdAt ? job.searchFrom : job.createdAt; const rejected = new Set<string>();
   for (const e of events) {
-    const detail = (e.detail ?? {}) as { riderIds?: unknown; offerId?: unknown };
-    if (e.action === 'DISPATCH_RESTARTED') { start = e.createdAt; rounds = 0; offered.clear(); rejected.clear(); }
-    else if (e.action === 'OFFERS_CREATED') { rounds++; if (Array.isArray(detail.riderIds)) for (const id of detail.riderIds) if (typeof id === 'string') offered.set(id, (offered.get(id) ?? 0) + 1); }
+    const detail = (e.detail ?? {}) as { offerId?: unknown };
+    if (e.action === 'DISPATCH_RESTARTED') { if (e.createdAt > start) start = e.createdAt; rejected.clear(); }
     else if (typeof detail.offerId === 'string') rejected.add(detail.offerId);
   }
-  const blocked = new Set<string>();
-  for (const offer of job.offers) {
-    const count = offered.get(offer.riderId) ?? 0;
-    if (rejected.has(offer.id) || count >= dispatchRetry.maxOffersPerRider || (count > 0 && now.valueOf() - offer.expiresAt.valueOf() < dispatchRetry.cooldownMs)) blocked.add(offer.riderId);
-  }
-  return { start, rounds, offered, blocked };
+  return { start, refused: new Set(job.offers.filter(o => rejected.has(o.id)).map(o => o.riderId)) };
 }
 
 @Injectable()
 export class DispatchService implements OnModuleInit, OnModuleDestroy {
   private timer?: ReturnType<typeof setInterval>;
+  private ring?: ReturnType<typeof setInterval>;
   private ticking = false;
+  private ringing = false;
+  /** The circle each growing job was last looked at with, so the one-second loop checks only the new ring. */
+  private readonly looked = new Map<string, { start: number; radius: number }>();
   private readonly logger = new Logger('Dispatch');
   constructor(private readonly db: PrismaService, private readonly routing: RoadRouting, private readonly mutations: Mutations) {}
   onModuleInit() { if (process.env.NODE_ENV !== 'test' && process.env.DISPATCH_WORKER_ENABLED === 'true') this.startWorker(); }
@@ -92,6 +87,7 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
   startWorker() {
     if (this.timer) return;
     this.timer = setInterval(() => { void this.leaderTick().catch(error => this.logger.warn({ event: 'dispatch.tick.failed', ...errorSummary(error) })); /* jobs stay retryable */ }, 5000); this.timer.unref();
+    this.ring = setInterval(() => { void this.ringTick().catch(error => this.logger.warn({ event: 'dispatch.ring.failed', ...errorSummary(error) })); }, 1000); this.ring.unref();
   }
   /**
    * SEC-19: with several API instances, only one runs each worker round. The round holds a PostgreSQL advisory lock
@@ -102,7 +98,7 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
     return this.db.$transaction(async tx => {
       const [row] = await tx.$queryRaw<{ leader: boolean }[]>`SELECT pg_try_advisory_xact_lock(hashtextextended('tayarak:dispatch-worker', 0)) AS leader`;
       if (!row?.leader) return false;
-      await this.tickSystem(undefined, true);
+      await this.tickSystem();
       // Referral decisions and reversals that a failure or a crash left behind (each in its own transaction; never throws).
       await sweepReferrals(this.db).catch(error => this.logger.warn({ event: 'referral.sweep.failed', ...errorSummary(error) }));
       // Push for real-order notices (D9); off unless PUSH_PROVIDER is set. Never throws.
@@ -111,7 +107,32 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
       return true;
     }, { maxWait: 5000, timeout: 55_000 });
   }
-  onModuleDestroy() { if (this.timer) clearInterval(this.timer); }
+  /**
+   * The one-second loop of the expanding search: only jobs whose circle still grows, and for each only the Riders who
+   * came inside since the last look. Nothing else of [leaderTick]. Its own advisory lock, so one instance runs it and a
+   * slow worker round never delays it; a job changed meanwhile is caught by its version. Returns whether it ran.
+   */
+  async ringTick(): Promise<boolean> {
+    if (this.ringing) return false; this.ringing = true;
+    try {
+      return await this.db.$transaction(async tx => {
+        const [row] = await tx.$queryRaw<{ leader: boolean }[]>`SELECT pg_try_advisory_xact_lock(hashtextextended('tayarak:dispatch-ring', 0)) AS leader`;
+        if (!row?.leader) return false;
+        await this.growing();
+        return true;
+      }, { maxWait: 2000, timeout: 30_000 });
+    } finally { this.ringing = false; }
+  }
+  private async growing() {
+    const policies = await this.db.vehiclePolicy.findMany({ select: { searchStartMeters: true, searchStepMeters: true, searchStepSeconds: true, searchMaxMeters: true } });
+    if (!policies.length) { this.looked.clear(); return; }
+    const since = new Date(Date.now() - Math.max(...policies.map(growthMs)) - growMarginMs);
+    const jobs = await this.db.dispatchJob.findMany({ where: { state: { in: ['SINGLE','GROUP'] }, OR: [{ searchFrom: { gte: since } }, { searchFrom: null, createdAt: { gte: since } }] }, take: 100, orderBy: { createdAt: 'asc' }, select: { id: true } });
+    for (const job of jobs) try { await this.advance(job.id, true); } catch (error) { this.logger.debug({ event: 'dispatch.ring.job.failed', jobId: job.id, ...errorSummary(error) }); }
+    const growing = new Set(jobs.map(job => job.id));
+    for (const id of this.looked.keys()) if (!growing.has(id)) this.looked.delete(id);
+  }
+  onModuleDestroy() { if (this.timer) clearInterval(this.timer); if (this.ring) clearInterval(this.ring); }
 
   async candidate(orderId: string, riderId: string): Promise<Candidate> {
     const order = await this.db.order.findUnique({ where: { id: orderId }, include: orderInclude });
@@ -192,21 +213,20 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
   }
   async match(user: Principal, orderId: string, key: unknown, body: unknown) {
     const order = await this.orderAccess(user,orderId); const input = object(body,['reason']); const reason = text(input.reason,'reason',500);
-    let restart = false;
     const job = await this.mutations.run(user,key,`dispatch:${orderId}:match`,body,async tx => {
       await regionAdmin(tx,user,order.regionId);
       await tx.$queryRaw`SELECT id FROM "Order" WHERE id=${orderId} FOR UPDATE`;
       const target = await tx.order.findUniqueOrThrow({ where: { id: orderId }, include: orderInclude }); operational(target);
       if (await tx.dispatchAssignment.count({ where: { orderId, active: true } })) throw new ConflictException('Already assigned; automatic transfers prohibited');
       const existing = await tx.dispatchJob.findUnique({ where: { orderId } });
-      // B1: staff restart the automatic search of a job waiting for them (real or sandbox, shop order, parcel or
-      // order-anything alike). A fresh cycle: Riders who let an offer expire may be asked again; nobody is assigned here.
+      // B1: staff restart the automatic search of a job they took over (real or sandbox, shop order or parcel alike).
+      // A fresh cycle from the smallest circle: Riders who said no may be asked again; nobody is assigned here.
       if (existing?.state === 'ADMIN') {
         if (await tx.dispatchOffer.count({ where: { jobId: existing.id, state: 'OFFERED', expiresAt: { gt: new Date() } } })) throw new ConflictException('An offer is still waiting for the Rider');
         await tx.dispatchOffer.updateMany({ where: { jobId: existing.id, state: 'OFFERED' }, data: { state: 'EXPIRED' } });
-        const restarted = await tx.dispatchJob.update({ where: { id: existing.id }, data: { state: 'SINGLE', version: { increment: 1 } } });
+        const restarted = await tx.dispatchJob.update({ where: { id: existing.id }, data: { state: 'SINGLE', searchFrom: new Date(), version: { increment: 1 } } });
         await event(tx,existing.id,'DISPATCH_RESTARTED',user.id,{ reason });
-        restart = true; return restarted;
+        return restarted;
       }
       if (existing) { await event(tx,existing.id,'MATCH_REQUESTED',user.id,{ reason }); return existing; }
       // A scheduled order is dispatched from its dispatch start, never early (F10.7).
@@ -214,63 +234,65 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
       const created = await tx.dispatchJob.create({ data: { orderId, regionId: order.regionId, reason } });
       await event(tx,created.id,'MATCH_REQUESTED',user.id,{ reason }); return created;
     }) as { id: string };
-    // A restart searches patiently: with nobody free now, the worker keeps trying for the retry window.
-    await this.advance(job.id, restart); return this.jobSummary(job.id);
+    // With nobody in the circle now, the job keeps searching; the worker and the one-second loop look again.
+    await this.advance(job.id); return this.jobSummary(job.id);
   }
   private async jobSummary(id: string) { return this.db.dispatchJob.findUniqueOrThrow({ where: { id }, include: { offers: { orderBy: { createdAt: 'asc' } }, events: { orderBy: { createdAt: 'asc' } } } }); }
-  /** `patient` keeps looking for a first Rider for a while before it asks staff to step in. */
-  async advance(id: string, patient = false) {
+  /**
+   * One look of the search. `ring` (the one-second loop) checks only the Riders who came inside the circle since this
+   * instance last looked at the job; otherwise the whole circle is checked (new job, a "no", the 5 s / 20 s rounds).
+   * The straight line picks whom to check, the road (candidate()) decides who may have it and the order. Never moves a
+   * job to staff: it keeps searching until a Rider accepts, the order is cancelled or staff take over.
+   */
+  async advance(id: string, ring = false) {
     const job = await this.db.dispatchJob.findUnique({ where: { id }, include: { offers: true, order: { include: orderInclude } } });
     if (!job || ['ASSIGNED','COMPLETED','FROZEN'].includes(job.state)) return;
     if (job.order.cancellations.length) { await this.db.$transaction(async tx => { await tx.$queryRaw`SELECT id FROM "Order" WHERE id=${job.orderId} FOR UPDATE`; await tx.dispatchJob.update({ where: { id }, data: { state: 'FROZEN', version: { increment: 1 } } }); await tx.dispatchOffer.updateMany({ where: { jobId: id, state: 'OFFERED' }, data: { state: 'REVOKED' } }); await emitDispatchNotices(tx,id); }); return; }
+    const touch = () => this.db.dispatchJob.updateMany({ where: { id, version: job.version }, data: { updatedAt: new Date() } });
     // Owner, 16 December 2026: a real shop order goes to the Riders only after every shop in it accepted it. Until
     // then the job waits quietly (no offer, no staff alert); late shops show on /operations as before.
-    if (!job.order.isSandbox && job.order.kind === 'STORE' && job.order.status === 'PENDING_CONFIRMATION') { await this.db.dispatchJob.updateMany({ where: { id, version: job.version }, data: { updatedAt: new Date() } }); return; }
+    if (!job.order.isSandbox && job.order.kind === 'STORE' && job.order.status === 'PENDING_CONFIRMATION') { if (!ring) await touch(); return; }
     if (!job.order.isSandbox && job.order.kind === 'STORE' && !job.searchFrom) { job.searchFrom = new Date(); await this.db.dispatchJob.updateMany({ where: { id, searchFrom: null }, data: { searchFrom: job.searchFrom } }); }
-    const now = new Date(), open = job.offers.filter(o => o.state === 'OFFERED' && o.expiresAt > now), holders = new Set(open.map(o => o.riderId));
-    // Staff's own offer to one Rider stays theirs: nobody is added to it.
-    if (open.length && job.state === 'ADMIN') return;
+    // Staff took over (their offer to one Rider, or a job waiting for their restart): the search does not add anyone.
+    if (job.state === 'ADMIN') return;
+    const now = new Date(), holders = new Set(job.offers.filter(o => o.state === 'OFFERED' && o.expiresAt > now).map(o => o.riderId));
     const policy = await this.db.vehiclePolicy.findUnique({ where: { regionId_vehicleType: { regionId: job.regionId, vehicleType: job.order.chosenVehicleType! } } });
     // Without limits the job can only wait. Touch it, so that it does not stay first in the queue forever.
-    if (!policy) { await this.db.dispatchJob.updateMany({ where: { id, version: job.version }, data: { updatedAt: now } }); return; }
-    const cycle = await searchCycle(this.db, job, now);
-    // ADMIN stays with staff (a job that never had an offer may still search); otherwise rounds decide the stage.
-    // Every round offers to all who can take it (open offers); the round cap only ends a search whose offers all closed.
-    const stage = job.state === 'ADMIN' ? (job.offers.length === 0 ? 'GROUP' : 'ADMIN') : !open.length && cycle.rounds >= dispatchRetry.maxRounds ? 'ADMIN' : 'GROUP';
+    if (!policy) { if (!ring) await touch(); return; }
+    const cycle = await searchCycle(this.db, job), radius = searchRadius(policy, now.valueOf() - cycle.start.valueOf());
+    const seen = this.looked.get(id), inner = ring && seen?.start === cycle.start.valueOf() ? seen.radius : -1;
+    if (ring && inner >= radius) return; // the circle did not grow since the last look
+    const riders = await this.db.rider.findMany({ where: { regionId: job.regionId, vehicleType: job.order.chosenVehicleType!, status: 'ACTIVE', online: true, id: { notIn: [...cycle.refused, ...holders] }, locationConsentAt: { not: null }, latitude: { not: null }, longitude: { not: null }, locationAt: { gte: new Date(now.valueOf() - policy.locationMaxAgeSeconds * 1000) } }, select: { id: true, latitude: true, longitude: true } });
+    const points = pickupPoints(job.order);
+    const inside = riders.map(r => ({ id: r.id, meters: Math.min(...points.map(point => metersBetween(point, { lat: Number(r.latitude), lng: Number(r.longitude) }))) }))
+      .filter(r => r.meters <= radius && r.meters > inner).sort((a, b) => a.meters - b.meters || a.id.localeCompare(b.id)).slice(0, 20);
     const ranked: Candidate[] = [];
-    if (stage !== 'ADMIN') {
-      const riders = await this.db.rider.findMany({ where: { regionId: job.regionId, vehicleType: job.order.chosenVehicleType!, status: 'ACTIVE', online: true, id: { notIn: [...cycle.blocked, ...holders] } } });
-      // A full check asks the road provider, so only the nearest Riders get one.
-      const near = riders.filter(r => r.latitude !== null && r.longitude !== null && r.locationAt && now.valueOf() - r.locationAt.valueOf() <= policy.locationMaxAgeSeconds * 1000)
-        .map(r => ({ id: r.id, gap: Math.min(...pickupPoints(job.order).map(point => Math.hypot(Number(r.latitude) - point.lat, (Number(r.longitude) - point.lng) * Math.cos(Number(r.latitude) * Math.PI / 180)))) })).sort((a, b) => a.gap - b.gap).slice(0, 20);
-      for (const r of near) try { ranked.push(await this.candidate(job.orderId,r.id)); } catch (error) { this.logger.debug({ event: 'dispatch.candidate.skipped', jobId: job.id, ...errorSummary(error) }); } /* fail closed; no coordinates or provider text */
-      // Riders not asked yet in this cycle come before a second offer to someone who let the first one expire.
-      ranked.sort((a,b) => (cycle.offered.get(a.riderId) ?? 0)-(cycle.offered.get(b.riderId) ?? 0) || a.score-b.score || a.plan.seconds-b.plan.seconds || a.riderId.localeCompare(b.riderId));
-    }
-    await this.db.$transaction(async tx => {
+    for (const r of inside) try { ranked.push(await this.candidate(job.orderId,r.id)); } catch (error) { this.logger.debug({ event: 'dispatch.candidate.skipped', jobId: job.id, ...errorSummary(error) }); } /* fail closed; no coordinates or provider text */
+    ranked.sort((a,b) => a.score-b.score || a.plan.seconds-b.plan.seconds || a.riderId.localeCompare(b.riderId));
+    const legacy = job.offers.some(o => o.state === 'OFFERED' && o.expiresAt <= now);
+    if (!ranked.length && !legacy) { this.looked.set(id, { start: cycle.start.valueOf(), radius }); if (!ring) await touch(); return; }
+    const done = await this.db.$transaction(async tx => {
       await tx.$queryRaw`SELECT id FROM "Order" WHERE id=${job.orderId} FOR UPDATE`;
       await tx.$queryRaw`SELECT id FROM "DispatchJob" WHERE id=${id} FOR UPDATE`;
       const current = await tx.dispatchJob.findUniqueOrThrow({ where: { id }, include: { order: { include: orderInclude } } });
-      if (current.version !== job.version || ['ASSIGNED','COMPLETED','FROZEN'].includes(current.state) || current.order.cancellations.length) return;
+      if (current.version !== job.version || !['SINGLE','GROUP'].includes(current.state) || current.order.cancellations.length) return false;
+      // Offers made before automatic offers stopped running out (an hour), or by staff: closed as before.
       const expiring = await tx.dispatchOffer.findMany({ where: { jobId: id, state: 'OFFERED', expiresAt: { lte: now } }, select: { id: true } });
       const expired = await tx.dispatchOffer.updateMany({ where: { jobId: id, state: 'OFFERED', expiresAt: { lte: now } }, data: { state: 'EXPIRED' } });
       if (expired.count) await event(tx,id,'OFFERS_EXPIRED',null,{ count: expired.count, offerIds: expiring.map(o => o.id) });
-      const proposed = ranked;
-      for (const riderId of proposed.map(candidate => candidate.riderId).sort()) await tx.$queryRaw`SELECT id FROM "Rider" WHERE id=${riderId} FOR UPDATE`;
+      for (const riderId of ranked.map(candidate => candidate.riderId).sort()) await tx.$queryRaw`SELECT id FROM "Rider" WHERE id=${riderId} FOR UPDATE`;
       const chosen: Candidate[] = [];
       const currentPolicy = await tx.vehiclePolicy.findUnique({ where: { regionId_vehicleType: { regionId: job.regionId, vehicleType: job.order.chosenVehicleType! } } });
-      for (const candidate of proposed) if (currentPolicy?.version === candidate.policyVersion && await tx.rider.findFirst({ where: { id: candidate.riderId, operationVersion: candidate.riderVersion, status: 'ACTIVE', online: true, regionId: job.regionId, vehicleType: job.order.chosenVehicleType!, locationConsentAt: { not: null }, locationAt: { gte: new Date(Date.now() - policy.locationMaxAgeSeconds * 1000) }, user: { isActive: true, role: 'RIDER' } }, select: { id: true } })) chosen.push(candidate);
-      // Nobody free right now: the worker tries again next round, for the retry window, before asking staff.
-      // Offers still open and nobody new: they keep waiting, however long; the staff bell shows the order after the window.
-      if (!chosen.length && stage !== 'ADMIN' && await tx.dispatchOffer.count({ where: { jobId: id, state: 'OFFERED', expiresAt: { gt: now } } })) { await tx.dispatchJob.update({ where: { id }, data: { updatedAt: now } }); return; }
-      if (patient && stage !== 'ADMIN' && current.state !== 'ADMIN' && !chosen.length && now.valueOf() - cycle.start.valueOf() < dispatchRetry.windowMs) { await tx.dispatchJob.update({ where: { id }, data: { updatedAt: now } }); return; }
-      const state = stage === 'ADMIN' || !chosen.length ? 'ADMIN' : stage;
-      await tx.dispatchJob.update({ where: { id }, data: { state, version: { increment: 1 } } });
+      for (const candidate of ranked) if (currentPolicy?.version === candidate.policyVersion && await tx.rider.findFirst({ where: { id: candidate.riderId, operationVersion: candidate.riderVersion, status: 'ACTIVE', online: true, regionId: job.regionId, vehicleType: job.order.chosenVehicleType!, locationConsentAt: { not: null }, locationAt: { gte: new Date(Date.now() - policy.locationMaxAgeSeconds * 1000) }, user: { isActive: true, role: 'RIDER' } }, select: { id: true } })) chosen.push(candidate);
+      if (!chosen.length) { await tx.dispatchJob.update({ where: { id }, data: { version: { increment: 1 } } }); return true; }
+      await tx.dispatchJob.update({ where: { id }, data: { state: 'GROUP', version: { increment: 1 } } });
       const expiresAt = new Date(Date.now()+openOfferMs);
-      // A second offer in the same cycle reuses the Rider's row (one row per job and Rider).
+      // A Rider offered again in a later look (back online, or a new cycle) reuses their row (one row per job and Rider).
       for (const r of chosen) await tx.dispatchOffer.upsert({ where: { jobId_riderId: { jobId: id, riderId: r.riderId } }, create: { jobId: id, riderId: r.riderId, expiresAt, scoreSeconds: r.score, routeVersion: r.routeVersion }, update: { state: 'OFFERED', expiresAt, scoreSeconds: r.score, routeVersion: r.routeVersion } });
-      await event(tx,id,state === 'ADMIN' ? 'ADMIN_ASSISTANCE_REQUIRED' : 'OFFERS_CREATED',null,{ stage: state, candidateCount: chosen.length, riderIds: chosen.map(c => c.riderId), failure: !chosen.length ? 'NO_SAFE_CANDIDATES_OR_ROUTING' : null });
+      await event(tx,id,'OFFERS_CREATED',null,{ stage: 'GROUP', radiusMeters: radius, candidateCount: chosen.length, riderIds: chosen.map(c => c.riderId) });
+      return true;
     });
+    if (done) this.looked.set(id, { start: cycle.start.valueOf(), radius });
   }
   async reject(user: Principal, id: string, key: unknown, body: unknown) {
     const r = await riderSelf(this.db,user); const input = object(body,['reason']); const reason = text(input.reason,'reason',500);
@@ -280,8 +302,8 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
       if ((await tx.dispatchOffer.updateMany({ where: { id, riderId: r.id, state: 'OFFERED', expiresAt: { gt: new Date() } }, data: { state: 'REJECTED' } })).count !== 1) throw new ConflictException('Offer no longer open');
       await event(tx,offer.jobId,'OFFER_REJECTED',user.id,{ offerId: id, reason }); return { rejected: true };
     });
-    // B2: a "no" moves the search on; with nobody else free the worker keeps retrying before staff are asked.
-    await this.advance(offer.jobId, true); return { rejected: true };
+    // A "no" takes it off this Rider's screen only; the search goes on for the others.
+    await this.advance(offer.jobId); return { rejected: true };
   }
   async accept(user: Principal, id: string, key: unknown, body: unknown) {
     const r = await riderSelf(this.db,user); object(body,[]);
@@ -423,14 +445,14 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
       } catch (error) { this.logger.debug({ event: 'dispatch.retime.skipped', routeId: route.id, ...errorSummary(error) }); } // stays STALE; retried next round
     }
   }
-  private async tickSystem(regionId?: string, patient = false) {
+  private async tickSystem(regionId?: string) {
     if (this.ticking) return; this.ticking = true;
     try {
       // Scheduled orders whose dispatch start has come get their job first, once each (F10.7).
       try { await activateScheduledOrders(this.db, regionId); } catch (error) { this.logger.warn({ event: 'dispatch.scheduled.failed', ...errorSummary(error) }); }
-      // Jobs without an open offer, and now and then those with one, to add Riders who came online since.
+      // Jobs without an open offer, and every topUpMs those with one, to add Riders who came online or closer since.
       const jobs = await this.db.dispatchJob.findMany({ where: { ...(regionId ? { regionId } : {}), state: { in: ['SINGLE','GROUP'] }, OR: [{ offers: { none: { state: 'OFFERED', expiresAt: { gt: new Date() } } } }, { updatedAt: { lt: new Date(Date.now() - topUpMs) } }] }, take: 100, orderBy: { updatedAt: 'asc' } });
-      for (const job of jobs) try { await this.advance(job.id, patient); } catch (error) { const entry = { event: 'dispatch.job.failed', jobId: job.id, ...errorSummary(error) }; if (error instanceof HttpException) this.logger.debug(entry); else this.logger.warn(entry); } /* retryable; nothing assigned. Expected refusals (no rider, no road provider) only at debug */
+      for (const job of jobs) try { await this.advance(job.id); } catch (error) { const entry = { event: 'dispatch.job.failed', jobId: job.id, ...errorSummary(error) }; if (error instanceof HttpException) this.logger.debug(entry); else this.logger.warn(entry); } /* retryable; nothing assigned. Expected refusals (no rider, no road provider) only at debug */
       const expiredManual = await this.db.dispatchJob.findMany({ where: { ...(regionId ? { regionId } : {}), state: 'ADMIN', offers: { some: { state: 'OFFERED', expiresAt: { lte: new Date() } } } }, take: 100 });
       for (const job of expiredManual) await this.db.$transaction(async tx => {
         await tx.$queryRaw`SELECT id FROM "Order" WHERE id=${job.orderId} FOR UPDATE`;
