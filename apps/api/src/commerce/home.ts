@@ -27,6 +27,20 @@ type ShopRow = Prisma.VendorBranchGetPayload<{ select: typeof branchSelect }>;
 /** The shop as every customer listing shows it: open now or when it opens, and its approved pictures. */
 export const shown = (row: ShopRow, now: Date) => { const { isActive, vendor: { images, ...vendor }, ...rest } = withOpen(row, now); return { ...rest, vendor: { ...vendor, ...shopPictures(images) } }; };
 
+/**
+ * Promotion codes a customer of the region could use now, in their public fields only: never a personal credit, a code
+ * not started, ended, used up or out of budget, or one of a shop that is off; never budgets, counters, funding or staff.
+ * The home's offers row and the «عروض» tab both read this, and both only while real orders accept codes (D12).
+ */
+export async function publicPromotions(db: Db, regionId: string, now: Date, limit: number) {
+  const rows = await db.promotion.findMany({
+    where: { regionId, status: 'ACTIVE', ownerCustomerId: null, startsAt: { lte: now }, endsAt: { gt: now }, OR: [{ branchId: null }, { branch: activeBranch }] },
+    select: { id: true, code: true, kind: true, amountPiasters: true, percentBps: true, maxDiscountPiasters: true, minGoodsPiasters: true, endsAt: true, totalLimit: true, redeemedCount: true, budgetPiasters: true, spentPiasters: true, branch: { select: branchSelect } },
+    orderBy: [{ endsAt: 'asc' }, { id: 'asc' }], take: limit * 2 });
+  return rows.filter(row => row.redeemedCount < row.totalLimit && (row.budgetPiasters === null || row.spentPiasters < row.budgetPiasters)).slice(0, limit)
+    .map(({ totalLimit, redeemedCount, budgetPiasters, spentPiasters, ...row }) => row);
+}
+
 const sortOrderOf = (value: unknown) => {
   if (value === undefined) return 0;
   if (typeof value !== 'number' || !Number.isInteger(value) || value < 0 || value > 99) throw new BadRequestException('sortOrder must be 0 to 99');
@@ -101,12 +115,8 @@ export class HomeDiscovery {
 
   /** Codes a customer of the region could use now; never a personal credit, a used-up code or a shop that is off. */
   private async offers(regionId: string, now: Date) {
-    const rows = await this.db.promotion.findMany({
-      where: { regionId, status: 'ACTIVE', ownerCustomerId: null, startsAt: { lte: now }, endsAt: { gt: now }, OR: [{ branchId: null }, { branch: activeBranch }] },
-      select: { id: true, code: true, kind: true, amountPiasters: true, percentBps: true, maxDiscountPiasters: true, minGoodsPiasters: true, endsAt: true, totalLimit: true, redeemedCount: true, budgetPiasters: true, spentPiasters: true, branch: { select: { id: true, label: true, vendor: { select: { name: true } } } } },
-      orderBy: [{ endsAt: 'asc' }, { id: 'asc' }], take: 20 });
-    return rows.filter(row => row.redeemedCount < row.totalLimit && (row.budgetPiasters === null || row.spentPiasters < row.budgetPiasters)).slice(0, 10)
-      .map(({ totalLimit, redeemedCount, budgetPiasters, spentPiasters, branch, ...row }) => ({ ...row, shop: branch ? { id: branch.id, label: branch.label, vendorName: branch.vendor.name } : null }));
+    return (await publicPromotions(this.db, regionId, now, 10))
+      .map(({ branch, ...row }) => ({ ...row, shop: branch ? { id: branch.id, label: branch.label, vendorName: branch.vendor.name } : null }));
   }
 
   /** The products of one category across the region's shops: open shops first, then the lower price. */

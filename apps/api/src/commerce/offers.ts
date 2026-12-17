@@ -6,7 +6,7 @@ import { productPicture } from '../media/links';
 import { promotionsApproved } from '../promotions/gate';
 import { text } from '../validation';
 import { activeBranch, customer, optionGroupsSelect, shownImage } from './access';
-import { branchSelect, shown } from './home';
+import { branchSelect, publicPromotions, shown } from './home';
 import { orderable } from './hours';
 
 /** The «عروض» tab shows at most this many deals: one screen of cards, nearest end first. */
@@ -58,15 +58,9 @@ export class CustomerOffers {
     }).slice(0, maxDeals);
   }
 
-  /** The same codes as the home's offers row, with the shop to open; never budgets, counters, funding or staff. */
+  /** The home's offers row codes (publicPromotions: same guards, same public fields), with the whole shop to open. */
   private async discounts(regionId: string, now: Date) {
-    const rows = await this.db.promotion.findMany({
-      where: { regionId, status: 'ACTIVE', ownerCustomerId: null, startsAt: { lte: now }, endsAt: { gt: now }, OR: [{ branchId: null }, { branch: activeBranch }] },
-      select: { id: true, code: true, kind: true, amountPiasters: true, percentBps: true, maxDiscountPiasters: true, minGoodsPiasters: true, endsAt: true,
-        totalLimit: true, redeemedCount: true, budgetPiasters: true, spentPiasters: true, branch: { select: branchSelect } },
-      orderBy: [{ endsAt: 'asc' }, { id: 'asc' }], take: 40 });
-    return rows.filter(row => row.redeemedCount < row.totalLimit && (row.budgetPiasters === null || row.spentPiasters < row.budgetPiasters)).slice(0, 20)
-      .map(({ totalLimit, redeemedCount, budgetPiasters, spentPiasters, branch, ...row }) => ({ ...row, branch: branch ? shown(branch, now) : null }));
+    return (await publicPromotions(this.db, regionId, now, 20)).map(({ branch, ...row }) => ({ ...row, branch: branch ? shown(branch, now) : null }));
   }
 }
 
