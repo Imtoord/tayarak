@@ -191,8 +191,11 @@ class SubstitutionCard extends StatelessWidget {
 
 /// A shop's lines: removed units struck out, replacements marked, each with what it still costs.
 class OrderLinesList extends StatelessWidget {
-  const OrderLinesList({super.key, required this.lines});
+  const OrderLinesList({super.key, required this.lines, this.onRemove});
   final List<OrderLine> lines;
+
+  /// The customer's «شيل» action on each line still in the order (owner, 17 December 2026); null hides it.
+  final void Function(OrderLine line)? onRemove;
 
   @override
   Widget build(BuildContext context) {
@@ -251,6 +254,12 @@ class OrderLinesList extends StatelessWidget {
                   ),
                 ),
                 Text(egp(l.totalPiasters)),
+                if (onRemove != null && !l.gone)
+                  IconButton(
+                    tooltip: tr('شيل {name} من الطلب', {'name': l.name}),
+                    onPressed: () => onRemove!(l),
+                    icon: const Icon(Icons.remove_circle_outline),
+                  ),
               ],
             ),
           ),
@@ -258,3 +267,36 @@ class OrderLinesList extends StatelessWidget {
     );
   }
 }
+
+/// «تشيل {item} من الطلب؟»: how many units leave the line (all of them, or one when more are left); null keeps it.
+Future<int?> confirmLineRemoval(BuildContext context, OrderLine line) =>
+    showDialog<int>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(tr('تشيل {item} من الطلب؟', {'item': line.label})),
+        content: Text(
+          tr(
+            'الإجمالي هيقل بسعر اللي هتشيله. رسوم التوصيل زي ما هي، والمحل والمندوب هيعرفوا.',
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: Text(tr('سيبه')),
+          ),
+          if (line.remaining > 1)
+            OutlinedButton(
+              onPressed: () => Navigator.pop(context, 1),
+              child: Text(tr('شيل واحدة بس')),
+            ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, line.remaining),
+            child: Text(
+              line.remaining > 1
+                  ? tr('شيل الكل ({qty})', {'qty': line.remaining})
+                  : tr('شيله'),
+            ),
+          ),
+        ],
+      ),
+    );

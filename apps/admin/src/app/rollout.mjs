@@ -2,7 +2,7 @@
 import { ApiError } from './web-session.mjs';
 
 const bad = () => { throw new ApiError(502, 'استجابة غير صالحة من الخدمة.'); };
-export const serviceOrder = ['SHOP_ORDERS', 'ANYTHING_ORDERS', 'PARCELS', 'RIDES', 'CHAT', 'SHOP_PICKUP'];
+export const serviceOrder = ['SHOP_ORDERS', 'ANYTHING_ORDERS', 'PARCELS', 'RIDES', 'CHAT', 'SHOP_PICKUP', 'PHARMACY_CHAT'];
 export const serviceLabels = {
   SHOP_ORDERS: { label: 'طلبات المحلات', setting: 'LIVE_COD_REGIONS' },
   ANYTHING_ORDERS: { label: 'اطلب أي حاجة', setting: 'ANYTHING_ORDERS_REGIONS' },
@@ -11,6 +11,8 @@ export const serviceLabels = {
   CHAT: { label: 'المحادثة في الطلبات الحقيقية', setting: 'LIVE_CHAT_ENABLED' },
   // Closed by default: it opens only from here, inside real shop orders (docs/production/SHOP_PICKUP.md).
   SHOP_PICKUP: { label: 'استلام من المحل', setting: 'LIVE_COD_REGIONS' },
+  // Closed by default too: a customer's questions to a pharmacy without an order (docs/production/PHARMACY_CHAT.md).
+  PHARMACY_CHAT: { label: 'محادثة الصيدليات (من غير طلب)', setting: 'LIVE_CHAT_ENABLED' },
 };
 /** Why a service is closed, in words staff act on. */
 export const closedReasons = {

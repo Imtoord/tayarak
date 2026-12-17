@@ -21,6 +21,20 @@ it('sends only changed product fields and never approves for a merchant', () => 
   assert.equal(productChanges({ ...product, isApproved: false }, form, 'x', true).isApproved, true);
   const created = productChanges(null, form, 'x', false); assert.equal('expectedVersion' in created, false); assert.equal(created.weightGrams, 500);
 });
+it('puts a product on offer above its price, in Cairo time, and ends it cleanly', () => {
+  assert.deepEqual(productChanges(product, { ...form, wasPrice: '12.75' }, 'x', false), { wasPricePiasters: 1275, expectedVersion: 3, reason: 'x' });
+  const timed = productChanges(product, { ...form, wasPrice: '12', offerEndsAt: '2026-12-20T23:30' }, 'x', false);
+  assert.deepEqual(timed, { wasPricePiasters: 1200, offerEndsAt: '2026-12-20T21:30:00.000Z', expectedVersion: 3, reason: 'x' });
+  for (const wasPrice of ['10.50', '9', '0']) assert.throws(() => productChanges(product, { ...form, wasPrice }, 'x', false), ApiError, wasPrice);
+  const onOffer = { ...product, wasPricePiasters: 1200, offerEndsAt: '2026-12-20T21:30:12.345Z' };
+  assert.throws(() => productChanges(onOffer, { ...form, wasPrice: '12', offerEndsAt: '2026-12-20T23:30' }, 'x', false), /مفيش تغيير/, 'an unchanged end keeps its stored time');
+  assert.deepEqual(productChanges(onOffer, { ...form, wasPrice: '', offerEndsAt: '2026-12-20T23:30' }, 'x', false), { wasPricePiasters: null, offerEndsAt: null, expectedVersion: 3, reason: 'x' }, 'no offer, no end');
+  assert.throws(() => productChanges(onOffer, { ...form, price: '12', wasPrice: '12', offerEndsAt: '2026-12-20T23:30' }, 'x', false), ApiError, 'a price raised to the old price');
+  const created = productChanges(null, form, 'x', false); assert.equal(created.wasPricePiasters, null); assert.equal(created.offerEndsAt, null);
+  assert.deepEqual(parseProducts([onOffer])[0].wasPricePiasters, 1200);
+  assert.throws(() => parseProducts([{ ...onOffer, offerEndsAt: 'soon' }]), ApiError);
+  assert.throws(() => parseProducts([{ ...onOffer, wasPricePiasters: -1 }]), ApiError);
+});
 it('shows the same fee the server charges for 1, 4 and 30 vendors on every vehicle', () => {
   const tariff = tariffFrom({ base: '10', perKm: '3.25', extraPickup: '1.5', min: '14', commission: '12.5' }, 'x');
   for (const vehicleType of Object.keys(vehicleKinds)) for (const [vendors, km] of [[1, 0], [1, 2.1], [4, 6], [30, 12.4]]) {

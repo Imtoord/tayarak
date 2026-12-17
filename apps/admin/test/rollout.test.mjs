@@ -42,6 +42,15 @@ it('opens shop pickup from here, since it starts closed in every region', () => 
   assert.throws(() => parseRollout(broken), ApiError);
 });
 
+it('opens pharmacy chat from here too: closed by default, behind the chat setting', () => {
+  const b = body();
+  b.regions[0].services[6] = service('PHARMACY_CHAT', { closedBy: 'STAFF_SWITCH', serverOpen: true, closedByDefault: true, switch: { enabled: false, reason: null, version: 0, updatedAt: null, updatedBy: null } });
+  const row = parseRollout(b).regions[0].services[6];
+  assert.equal(row.service, 'PHARMACY_CHAT'); assert.equal(row.closedByDefault, true);
+  assert.deepEqual([switchAction(row).enabled, switchAction(row).label], [true, 'افتحها في المنطقة دي']);
+  assert.equal(closedText(row), 'مقفولة لحد ما المدير العام يفتحها من هنا.');
+});
+
 it('labels every state and closed reason', () => {
   assert.deepEqual(stateLabel({ open: true, closedBy: null }), { text: 'شغالة', tone: 'success' });
   assert.equal(stateLabel({ open: false, closedBy: 'STAFF_SWITCH' }).tone, 'danger');

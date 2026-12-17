@@ -311,6 +311,9 @@ const customerEnglish = <String, String>{
   'مفيش أقسام باسم «{query}». جرّب كلمة تانية.':
       "No sections named “{query}”. Try another word.",
   'طلباتك، بكل عناية': "Your orders, with care",
+  'ادفع كاش عند الاستلام، واطلب من أكتر من محل في نفس الطلب.': "Pay cash on delivery, and order from more than one shop in the same order.",
+  'طلبك: {status}': "Your order: {status}",
+  'تابع': "Track",
   'السعر ووقت الوصول بيظهروا قبل تأكيد الطلب.':
       "The price and arrival time show before you confirm the order.",
   'نسخة تجريبية • الطلب والدفع الحقيقي غير مفعّلين':
@@ -356,7 +359,8 @@ const customerEnglish = <String, String>{
   'كمّل الطلب • {amount}': "Continue • {amount}",
   '{price} × {qty}': "{price} × {qty}",
   'مقفول دلوقتي': "Closed now",
-  'رسايلك مع المندوب والمحلات': "Your messages with the Rider and shops",
+  'رسايلك مع المندوب والمحلات والصيدليات':
+      'Your messages with the Rider, shops and pharmacies',
   'عيش': "Bread",
   'لبن': "Milk",
   'مياه معدنية': "Bottled water",
@@ -615,6 +619,7 @@ const customerEnglish = <String, String>{
   'شفتها قريب': "Recently viewed",
   'قسم {name}': "Category {name}",
   'محل مميز: {name}': "Featured shop: {name}",
+  'محل: {name}': "Shop: {name}",
   'خصم {percent}% على المنتجات': "{percent}% off products",
   'خصم {amount} على التوصيل': "{amount} off delivery",
   'خصم {percent}% على التوصيل': "{percent}% off delivery",
@@ -651,5 +656,29 @@ const customerEnglish = <String, String>{
   'الطلب اتلغى، ومفيش حاجة تدفعها.':
       "The order was cancelled and there is nothing to pay.",
   'الإلغاء اتسجّل ومفيش حاجة تدفعها. الطلب هيتقفل لما المحل يرجّع للمندوب فلوسه.': "The cancellation is recorded and there is nothing to pay. The order closes once the shop gives the Rider the money back.",
+  'العروض': "Offers",
+  'عروض المحلات': "Shop offers",
+  'سجّل دخولك علشان تشوف عروض المحلات في منطقتك.':
+      "Sign in to see the shop offers in your area.",
+  'العروض بتختلف من منطقة للتانية.': "Offers differ from one area to another.",
+  'مفيش عروض دلوقتي': "No offers right now",
+  'أول ما محل في منطقتك يعمل عرض هيظهر هنا.':
+      "As soon as a shop in your area runs an offer, it shows here.",
+  'أكواد خصم': "Discount codes",
+  'على كل المحلات في منطقتك': "At every shop in your area",
+  '{headline}، {where}': "{headline}, {where}",
+  'بدل {amount}': "instead of {amount}",
+  'وفّر {amount}': "Save {amount}",
+  'بـ {price} بدل {was}': "{price} instead of {was}",
+  'العرض لحد {when}': "Offer ends {when}",
+  'ليه اختيارات، هتختارها من صفحة المحل.':
+      "It has choices; pick them on the shop page.",
+  'ده أقصى عدد متاح دلوقتي': "That is the most available right now",
+  'شوف المحل': "See the shop",
+  'لحد {when}': "Until {when}",
+  'الخصم بيتحسب وقت مراجعة الطلب وبيظهر في سطر لوحده.': "The discount is worked out when you review the order and shows on its own line.",
+  'حفظنا الكود {code} لمراجعة الطلب.':
+      "We kept the code {code} for your order review.",
+  'اطلب من المحل': "Order from the shop",
   'توصيل {amount}': "Delivery {amount}",
 };

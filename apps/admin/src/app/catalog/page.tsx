@@ -2,6 +2,7 @@
 import { useI18n, useT } from '../../l10n/provider';
 import { useCallback, useEffect, useState } from 'react';
 import EditForm, { Field } from '../edit-form';
+import { cairoLocal } from '../promotions.mjs';
 import { accepted, needsReview, parseProducts, parseVendors, type Product, productChanges, unscaled, type Vendor } from '../management.mjs';
 import ProductPicture from '../product-picture';
 import ShopPicture from '../shop-picture';
@@ -22,12 +23,14 @@ function ProductFields({ product, staff }: { product: Product | null; staff: boo
   const t = useT();
   return <><Field name="name" label={t('اسم المنتج')} value={product?.name} decimal={false} /><Field name="section" label={t('القسم (مثلًا: مشروبات)')} value={product?.section ?? ''} decimal={false} required={false} hint={t('العميل بيشوف المنتجات متقسمة بالأقسام')} />
     <label>{t('وصف للعميل (اختياري)')}<textarea name="description" defaultValue={product?.description ?? ''} maxLength={1000} rows={3} /></label><Field name="price" label={t('السعر بالجنيه')} value={product ? unscaled(product.pricePiasters, 100) : undefined} hint={product?.optionGroups?.some(g => g.kind === 'SIZE') ? t('المنتج ليه أحجام: سعر كل حجم هو اللي بيتحسب') : undefined} /><Field name="stock" label={t('الكمية المتاحة')} value={product ? String(product.stockQuantity) : undefined} />
+    <Field name="wasPrice" label={t('السعر قبل العرض بالجنيه (اختياري)')} value={unscaled(product?.wasPricePiasters, 100)} required={false} hint={t('اكتبه لو المنتج عليه عرض: بيظهر متشطب جنب السعر في «عروض». العميل بيدفع السعر بس.')} />
+    <label>{t('العرض لحد (اختياري، بتوقيت القاهرة)')}<input type="datetime-local" name="offerEndsAt" defaultValue={product?.offerEndsAt ? cairoLocal(product.offerEndsAt) : ''} /><small>{t('سيبه فاضي لو العرض مفتوح لحد ما تشيله.')}</small></label>
     <Field name="weight" label={t('الوزن بالكيلو')} value={unscaled(product?.weightGrams, 1000)} required={!product} hint={t('بيحدد المركبة المناسبة')} /><Field name="volume" label={t('الحجم باللتر')} value={unscaled(product?.volumeCm3, 1000)} required={!product} />
     <input type="hidden" name="cargoClass" value={product?.cargoClass ?? 'GENERAL'} />
     <label className="check"><input type="checkbox" name="isAvailable" defaultChecked={product?.isAvailable ?? true} />{t('متاح للطلب دلوقتي')}</label>{staff && <label className="check"><input type="checkbox" name="isApproved" defaultChecked={product?.isApproved ?? false} />{t('اتراجع ويظهر للعملاء')}</label>}</>;
 }
 function Catalog({ session, expired }: { session: WebSession; expired: () => void }) {
-  const { t, money } = useI18n();
+  const { t, money, date } = useI18n();
   const desk = useRecovery(session, expired, accepted), { read } = desk, staff = session.actor?.role !== 'MERCHANT';
   const [vendors, setVendors] = useState<Vendor[] | null>(null), [branch, setBranch] = useState(''), [rows, setRows] = useState<Product[] | null>(null), [more, setMore] = useState(false), [editing, setEditing] = useState(''), [options, setOptions] = useState(''), [notice, setNotice] = useState(''), [find, setFind] = useState('');
   // keepOpen: after the quick form saved a product, the list is read again with the form left open, so its «اتحفظ»
@@ -63,6 +66,7 @@ function Catalog({ session, expired }: { session: WebSession; expired: () => voi
     {shown && !shown.length && <Empty title={rows?.length ? t('مفيش منتج بالاسم ده في المعروض') : t('الفرع لسه مفيهوش منتجات')}>{rows?.length ? undefined : t('ابدأ بإضافة أول منتج.')}</Empty>}
     <div className="case-grid">{shown?.map(row => <article className="case-card product-card" key={`${row.id}:${row.version}:${row.pendingImageId}:${row.imageId}`}><header><div><h3>{row.name}</h3><p>{row.weightGrams ? t('{weight} كجم', { weight: unscaled(row.weightGrams, 1000) }) : t('الوزن ناقص')} • {row.volumeCm3 ? t('{volume} لتر', { volume: unscaled(row.volumeCm3, 1000) }) : t('الحجم ناقص')}</p></div><Badge tone={!row.isApproved ? 'warning' : !row.isAvailable || !row.stockQuantity ? 'neutral' : 'success'}>{!row.isApproved ? t('مستني مراجعة الإدارة') : !row.isAvailable ? t('متوقف') : row.stockQuantity ? t('ظاهر للعملاء') : t('الكمية خلصت')}</Badge></header>
       <div className="product-facts"><p className="case-total"><span>{t('السعر')}</span><bdi>{money(row.pricePiasters)}</bdi></p><p className="case-total muted"><span>{t('الكمية')}</span><bdi>{row.stockQuantity}</bdi></p>
+      {row.wasPricePiasters ? <p className="case-total muted"><span>{row.offerEndsAt ? t('عرض لحد {when} • كان', { when: date(row.offerEndsAt) }) : t('عليه عرض • كان')}</span><bdi><s>{money(row.wasPricePiasters)}</s></bdi></p> : null}
       {(() => { const summary = optionsSummary(parseOptionGroups(row.optionGroups)); return summary ? <p className="case-total muted"><span>{t('الأحجام والإضافات')}</span><bdi>{summary}</bdi></p> : null; })()}</div>
       <ProductPicture session={session} product={row} staff={staff} desk={desk} reload={() => load(branch)} />
       {options === row.id && <OptionsEditor session={session} expired={expired} productId={row.id} productName={row.name} staff={staff} onSaved={(saved, message) => { setRows(old => old && old.map(item => item.id === saved.id ? saved : item)); setOptions(''); setNotice(message); }} onClose={() => setOptions('')} />}

@@ -7,13 +7,41 @@ import 'package:material_ui/material_ui.dart';
 import 'tayarak_api.dart';
 import 'l10n.dart';
 
+/// A code the customer took from the «عروض» tab, waiting for the checkout's code field (docs/production/OFFERS.md).
+/// Kept in memory only, for the session that chose it; a new sign-in starts without one.
+class ChosenPromotion {
+  static final _codes = Expando<(int, String)>('chosen promotion');
+
+  /// The code for this session, if one is waiting.
+  static String? of(TayarakApi api) {
+    final chosen = _codes[api];
+    return chosen != null && chosen.$1 == api.sessionRevision
+        ? chosen.$2
+        : null;
+  }
+
+  static void remember(TayarakApi api, String code) =>
+      _codes[api] = (api.sessionRevision, code.trim().toUpperCase());
+
+  /// After the order took it, or the customer removed it.
+  static void forget(TayarakApi api) => _codes[api] = null;
+}
+
 class PromotionCodeField extends StatefulWidget {
   const PromotionCodeField({
     super.key,
     required this.preview,
     required this.onChanged,
     this.enabled = true,
+    this.initialCode,
+    this.onRemoved,
   });
+
+  /// A code chosen earlier (ChosenPromotion): written in the field and checked at once.
+  final String? initialCode;
+
+  /// The customer took the code out.
+  final VoidCallback? onRemoved;
 
   /// Usually `api.promotionPreview(code, quoteId: quote.id)`.
   final Future<PromotionPreview> Function(String code) preview;
@@ -32,6 +60,18 @@ class _PromotionCodeFieldState extends State<PromotionCodeField> {
   bool busy = false;
   int turn = 0;
   bool get applied => result?.eligible == true;
+
+  @override
+  void initState() {
+    super.initState();
+    final code = widget.initialCode?.trim();
+    if (code != null && code.isNotEmpty) {
+      controller.text = code;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && widget.enabled) apply();
+      });
+    }
+  }
 
   @override
   void dispose() {
@@ -73,6 +113,7 @@ class _PromotionCodeFieldState extends State<PromotionCodeField> {
   void remove() {
     turn++;
     controller.clear();
+    widget.onRemoved?.call();
     setState(() {
       result = null;
       error = null;

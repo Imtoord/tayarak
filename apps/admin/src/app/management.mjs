@@ -1,5 +1,6 @@
 import { ApiError } from './web-session.mjs';
 import { fill } from '../l10n/text.mjs';
+import { cairoInstant, cairoLocal } from './promotions.mjs';
 
 export const vehicleKinds = { MOTORCYCLE: 'موتوسيكل', BICYCLE: 'عجلة', TUKTUK: 'توك توك', CAR: 'عربية' };
 export const vendorCategories = { RESTAURANT: 'مطعم', GROCERY: 'بقالة', BAKERY: 'مخبز', PHARMACY: 'صيدلية', OTHER: 'محل تاني' };
@@ -28,7 +29,8 @@ const optional = value => value === null ? null : count(value);
 const list = (rows, parse) => Array.isArray(rows) ? rows.map(parse) : bad();
 const known = (value, labels) => Object.hasOwn(labels, value) ? value : bad();
 
-export const parseProducts = rows => list(rows, row => { id(row.id); count(row.pricePiasters); count(row.stockQuantity); count(row.version); optional(row.weightGrams); optional(row.volumeCm3); if (typeof row.name !== 'string' || typeof row.isAvailable !== 'boolean' || typeof row.isApproved !== 'boolean') bad(); picture(row.imageId); picture(row.pendingImageId); link(row.imageUrl); link(row.thumbUrl); return row; });
+const instant = value => value === null || value === undefined || Number.isFinite(Date.parse(value)) ? value ?? null : bad();
+export const parseProducts = rows => list(rows, row => { id(row.id); count(row.pricePiasters); optional(row.wasPricePiasters ?? null); instant(row.offerEndsAt); count(row.stockQuantity); count(row.version); optional(row.weightGrams); optional(row.volumeCm3); if (typeof row.name !== 'string' || typeof row.isAvailable !== 'boolean' || typeof row.isApproved !== 'boolean') bad(); picture(row.imageId); picture(row.pendingImageId); link(row.imageUrl); link(row.thumbUrl); return row; });
 const picture = value => value === null || value === undefined ? null : id(value);
 const shopState = value => { if (!value || typeof value !== 'object') bad(); picture(value.pendingImageId); if (value.shown !== null) { id(value.shown?.imageId); link(value.shown.imageUrl); link(value.shown.thumbUrl); } if (value.refusedBecause !== null && typeof value.refusedBecause !== 'string') bad(); return value; };
 const link = value => value === null || value === undefined || typeof value === 'string' && value.length <= 300 ? value : bad();
@@ -93,6 +95,12 @@ export function productChanges(product, form, reason, canReview) {
   if (String(form.weight ?? '').trim()) next.weightGrams = scaled(form.weight, 1000, 'الوزن', { min: 1 });
   if (String(form.volume ?? '').trim()) next.volumeCm3 = scaled(form.volume, 1000, 'الحجم', { min: 1 });
   if (form.cargoClass) next.cargoClass = form.cargoClass;
+  // «عروض» (docs/production/OFFERS.md): the price before the offer is shown struck out; the customer pays the price.
+  const was = String(form.wasPrice ?? '').trim(), until = String(form.offerEndsAt ?? '').trim();
+  next.wasPricePiasters = was ? scaled(was, 100, 'السعر قبل العرض', { min: 1 }) : null;
+  if (next.wasPricePiasters !== null && next.wasPricePiasters <= next.pricePiasters) throw new ApiError(400, 'السعر قبل العرض لازم يكون أكبر من السعر.');
+  // An unchanged end keeps its exact stored time; an end without an offer is dropped.
+  next.offerEndsAt = !was || !until ? null : product?.offerEndsAt && cairoLocal(product.offerEndsAt) === until ? product.offerEndsAt : cairoInstant(until);
   if (canReview) next.isApproved = form.isApproved === true;
   if (!product) return { ...next, reason };
   // An older answer without a field means it is empty (null).
