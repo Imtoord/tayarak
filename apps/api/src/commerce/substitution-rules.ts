@@ -53,10 +53,17 @@ export function canRequestCancellation(status: string, openCancellation = false)
  * B6: what the customer still pays the Rider for a real order: open shop parts plus the delivery fee. A cancelled
  * order, one being cancelled, or one with no shop part left to bring, owes nothing (the fee is only due with a delivery).
  */
-export function livePayable(status: string, open: { itemTotalPiasters: number }[], deliveryFeePiasters: number | null) {
+export function livePayable(status: string, open: { itemTotalPiasters: number; shopDiscountPiasters?: number }[], deliveryFeePiasters: number | null) {
   if (status === 'CANCELLED' || status === 'CANCELLATION_REQUESTED' || !open.length) return 0;
-  return open.reduce((sum, v) => sum + v.itemTotalPiasters, 0) + (deliveryFeePiasters ?? 0);
+  return open.reduce((sum, v) => sum + shopCash(v), 0) + (deliveryFeePiasters ?? 0);
 }
+
+/**
+ * The cash of one shop part of a real order: its goods minus the product discount the shop itself funds
+ * (VendorOrder.shopDiscountPiasters, docs/production/PROMOTIONS.md). The Rider pays the shop this at pickup and
+ * collects it from the customer; the database keeps the discount between 0 and the goods total.
+ */
+export const shopCash = (v: { itemTotalPiasters: number; shopDiscountPiasters?: number }) => v.itemTotalPiasters - (v.shopDiscountPiasters ?? 0);
 
 /** Blocks READY while a proposal waits for the customer. */
 export async function assertNoPendingSubstitution(tx: Tx, vendorOrderId: string) {

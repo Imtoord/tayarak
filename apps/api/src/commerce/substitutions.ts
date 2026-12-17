@@ -116,11 +116,13 @@ export class SubstitutionsService {
     }
     const lines = await tx.orderItem.findMany({ where: { vendorOrderId: vendor.id }, select: { qty: true, removedQty: true, unitPricePiasters: true } });
     const shopTotal = lines.reduce((sum, line) => checkedMoney(sum + checkedMoney(effective(line) * line.unitPricePiasters)), 0);
-    const bumped = await tx.vendorOrder.updateMany({ where: { id: vendor.id, version: vendor.version }, data: { itemTotalPiasters: shopTotal, version: { increment: 1 } } });
+    // A shop-funded discount never exceeds the goods left on the shop's part (a fixed amount on a basket that shrank
+    // below it): the shop never pays the customer to take goods. The order's copy follows by the same amount.
+    const discount = Math.min(vendor.shopDiscountPiasters, shopTotal), trimmed = vendor.shopDiscountPiasters - discount;
+    const bumped = await tx.vendorOrder.updateMany({ where: { id: vendor.id, version: vendor.version }, data: { itemTotalPiasters: shopTotal, shopDiscountPiasters: discount, version: { increment: 1 } } });
     if (bumped.count !== 1) throw new ConflictException('Shop order changed; reload');
     const shops = await tx.vendorOrder.findMany({ where: { orderId: vendor.orderId }, select: { itemTotalPiasters: true } });
-    // TODO(promotions): when discounts exist, re-evaluate the order's promotion here, after the goods total changes.
-    await tx.order.update({ where: { id: vendor.orderId }, data: { productsTotalPiasters: shops.reduce((sum, s) => checkedMoney(sum + s.itemTotalPiasters), 0), version: { increment: 1 } } });
+    await tx.order.update({ where: { id: vendor.orderId }, data: { productsTotalPiasters: shops.reduce((sum, s) => checkedMoney(sum + s.itemTotalPiasters), 0), ...(trimmed ? { goodsDiscountPiasters: { decrement: trimmed } } : {}), version: { increment: 1 } } });
     if (shopTotal > vendor.itemTotalPiasters) await this.assertCashLimit(tx, vendor.orderId);
     const decided = await tx.substitutionProposal.updateMany({ where: { id: p.id, status: 'PENDING', version: p.version }, data: { status: action === 'REJECTED' ? 'REJECTED' : 'APPLIED', decidedAt: new Date(), decidedById: user.id, version: { increment: 1 } } });
     if (decided.count !== 1) throw new ConflictException('This proposal was already answered');
@@ -238,7 +240,7 @@ export class SubstitutionsService {
 
   private async customerRead(db: Tx, orderId: string) {
     const order = await db.order.findUniqueOrThrow({ where: { id: orderId }, select: { id: true, status: true, version: true, isSandbox: true, substitutionPreference: true, productsTotalPiasters: true, deliveryFeePiasters: true,
-      vendorOrders: { orderBy: { id: 'asc' }, select: { id: true, status: true, itemTotalPiasters: true, branch: { select: { label: true, vendor: { select: { name: true } } } }, items: { orderBy: { id: 'asc' }, select: itemView } } },
+      vendorOrders: { orderBy: { id: 'asc' }, select: { id: true, status: true, itemTotalPiasters: true, shopDiscountPiasters: true, branch: { select: { label: true, vendor: { select: { name: true } } } }, items: { orderBy: { id: 'asc' }, select: itemView } } },
       substitutions: { orderBy: { createdAt: 'desc' }, select: proposalView } } });
     const now = new Date();
     const open = order.vendorOrders.filter(v => !['CANCELLED', 'RETURNED'].includes(v.status));

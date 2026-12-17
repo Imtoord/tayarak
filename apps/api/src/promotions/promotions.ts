@@ -7,7 +7,7 @@ import { currentCustomer } from '../commerce/access';
 import { cartInclude, checkedMoney } from '../commerce/cart';
 import { integer, object, text } from '../validation';
 import { Discount, discountFor, normalizeCode, PromotionReason } from './math';
-import { promotionsApproved } from './gate';
+import { promotionsApproved, realOrderPromotion } from './gate';
 import { requestOrigin } from '../request-context';
 
 /**
@@ -193,8 +193,10 @@ export class PromotionService {
   /** What the code would take off the current cart. Rate-limited; a code of another region answers NOT_FOUND. */
   async preview(user: Principal, body: unknown) {
     await currentCustomer(this.db, user);
-    const input = object(body, ['code', 'quoteId']);
+    const input = object(body, ['code', 'quoteId', 'live']);
     if (typeof input.code !== 'string' || input.code.length > 64) throw new BadRequestException('Invalid code');
+    // `live: true`: asked by the real cash checkout, which takes only codes a shop funds on its own products.
+    if (input.live !== undefined && typeof input.live !== 'boolean') throw new BadRequestException('Invalid live');
     if (input.quoteId !== undefined && (typeof input.quoteId !== 'string' || !/^[a-z0-9]{20,40}$/.test(input.quoteId))) throw new BadRequestException('Invalid quoteId');
     await codeAttempts.hit(this.db, user.id);
     const cart = await this.db.cart.findUnique({ where: { customerId: user.id }, include: cartInclude });
@@ -217,9 +219,11 @@ export class PromotionService {
     const found = await evaluatePromotion(this.db, user.id, cart.regionId, input.code, goods, fee, now);
     if (found.reason !== null) return { code, eligible: false, reason: found.reason, cartVersion: cart.version };
     const { promotion, discount, base } = found;
+    const realOrders = promotionsApproved() && realOrderPromotion(promotion);
+    if (input.live === true && !realOrders) return { code, eligible: false, reason: 'NOT_FOR_REAL_ORDERS', cartVersion: cart.version };
     return { code, eligible: true, reason: null, cartVersion: cart.version, kind: promotion.kind, appliesTo: promotion.branchId ? 'BRANCH' : 'CART', branchId: promotion.branchId,
       goodsPiasters: goods.total, eligibleGoodsPiasters: base, deliveryFeePiasters: fee, ...discount, discountPiasters: discount.goodsDiscountPiasters + discount.deliveryDiscountPiasters,
-      rounding: 'FLOOR', endsAt: promotion.endsAt, realOrdersEnabled: promotionsApproved(), currency: 'EGP' };
+      rounding: 'FLOOR', endsAt: promotion.endsAt, realOrdersEnabled: realOrders, currency: 'EGP' };
   }
 
   // ---- Staff --------------------------------------------------------------------------------------------------------
