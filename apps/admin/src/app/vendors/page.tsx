@@ -11,6 +11,7 @@ import ShopPicture from '../shop-picture';
 import { Badge, Empty, Icon, PageHead, Skeleton } from '../ui';
 import { useRecovery } from '../use-recovery';
 import type { WebSession } from '../web-session.mjs';
+import { Select } from '../select';
 
 const place = (region: string, values: Record<string, unknown>) => ({ regionId: region, label: String(values.label).trim(), addressText: String(values.address).trim(), readyInSeconds: preparationSeconds(values.ready), latitude: scaled(values.latitude, 1e6, msg('خط العرض'), { max: 90e6 }) / 1e6, longitude: scaled(values.longitude, 1e6, msg('خط الطول'), { max: 180e6 }) / 1e6 });
 const Ready = ({ value }: { value?: string }) => {
@@ -36,7 +37,7 @@ function Vendors({ session, expired, region }: { session: WebSession; expired: (
   return <><PageHead title={t('المحلات وفروعها')} actions={<><button disabled={desk.busy} onClick={() => read(() => load())}><Icon name="refresh" /><span className="label">{t('تحديث')}</span></button><button className="primary" disabled={locked} aria-expanded={open === 'new'} onClick={() => setOpen(open === 'new' ? '' : 'new')}>{t('إضافة محل')}</button></>}>{t('الفرع المقفول مش بيظهر للعملاء، وطلباته اللي المندوب لسه مااستلمهاش بتقف لحد ما يفتح.')}</PageHead>
     <RecoveryStatus {...desk} />
     {open === 'new' && <section className="panel"><h3>{t('محل جديد بأول فرع')}</h3><EditForm submit={t('حفظ المحل')} busy={locked} onCancel={() => setOpen('')} onSave={(values, reason) => desk.send('vendors', { name: String(values.name).trim(), category: values.category, branch: place(region, values), reason }, t('المحل اتضاف. ضيف منتجاته من صفحة المنتجات.'), () => load())}>
-      <Field name="name" label={t('اسم المحل')} decimal={false} /><label>{t('النوع')}<select name="category" required defaultValue=""><option value="" disabled>{t('اختار النوع')}</option>{Object.entries(vendorCategories).map(([value, label]) => <option key={value} value={value}>{value === 'PHARMACY' ? t('{category} • مش بيظهر للعملاء', { category: label }) : t(label)}</option>)}</select></label><PlaceFields /></EditForm></section>}
+      <Field name="name" label={t('اسم المحل')} decimal={false} /><label>{t('النوع')}<Select name="category" required defaultValue=""><option value="" disabled>{t('اختار النوع')}</option>{Object.entries(vendorCategories).map(([value, label]) => <option key={value} value={value}>{value === 'PHARMACY' ? t('{category} • مش بيظهر للعملاء', { category: label }) : t(label)}</option>)}</Select></label><PlaceFields /></EditForm></section>}
     {!rows && desk.busy && <Skeleton />}{rows && !rows.length && <Empty title={t('المنطقة لسه مفيهاش محلات')}>{t('ابدأ بإضافة أول محل.')}</Empty>}
     <div className="case-grid">{rows?.map(vendor => <article className="case-card" key={vendor.id}><header><div><h3>{vendor.name}</h3><p>{vendor.category === 'PHARMACY' ? t('{category} • مش بيظهر للعملاء لحد ما التراخيص تتراجع', { category: vendorCategories[vendor.category] }) : t(vendorCategories[vendor.category])}</p></div><Badge tone={vendor.isActive ? 'success' : 'neutral'}>{vendor.isActive ? t('شغال') : t('متوقف')}</Badge></header>
       <div className="shop-pictures">{(['logo', 'cover'] as const).map(kind => <ShopPicture key={kind} session={session} vendor={vendor} kind={kind} state={vendor.pictures?.[kind]} staff desk={desk} reload={() => load()} />)}</div>

@@ -128,33 +128,37 @@ void main() {
     final api = fakeApi();
     await api.login('+10000000000', 'test password 1', requiredRole: 'RIDER');
     await tester.pumpWidget(riderApp(api));
-    await tester.tap(find.text('تحديث الرحلة والعروض'));
+    await tester.tap(find.byTooltip('تحديث الرحلة والعروض'));
     await tester.pumpAndSettle();
     expect(find.text('سلّم للعميل'), findsOneWidget);
 
     await tester.tap(find.byKey(const ValueKey('language-switch')));
     await tester.pumpAndSettle();
     expect(appLanguage.value, AppLanguage.en);
-    await tester.tap(find.text('Refresh trip and offers'));
+    await tester.tap(find.byTooltip('Refresh trip and offers'));
     await tester.pumpAndSettle();
     expect(direction(tester), TextDirection.ltr);
-    expect(find.text('Your trip'), findsOneWidget);
-    expect(find.text('Hi Test Rider'), findsOneWidget);
+    expect(find.text('Test Rider'), findsOneWidget);
     expect(find.text('Deliver to the customer'), findsOneWidget);
     expect(find.text('Accept offer'), findsOneWidget);
-    expect(find.text('Available offers'), findsOneWidget);
+    expect(
+      find.text('New offer').evaluate().length +
+          find.text('Available offers').evaluate().length,
+      1,
+    );
     expect(appTexts(tester).where(arabic.hasMatch).toList(), isEmpty);
 
-    await tester.tap(find.text('My money'));
+    await tester.tap(find.text('My earnings'));
     await tester.pumpAndSettle();
-    expect(find.text('Your money'), findsOneWidget);
     expect(appTexts(tester).where(arabic.hasMatch).toList(), isEmpty);
+    await tester.tap(find.text('Home'));
+    await tester.pumpAndSettle();
 
     await tester.tap(find.byKey(const ValueKey('language-switch')));
     await tester.pumpAndSettle();
     expect(appLanguage.value, AppLanguage.ar);
     expect(direction(tester), TextDirection.rtl);
-    expect(find.text('رحلتك'), findsOneWidget);
+    expect(find.text('الرئيسية'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
     api.close();
   });

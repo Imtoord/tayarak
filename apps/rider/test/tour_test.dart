@@ -12,7 +12,12 @@ import 'tour.dart';
 void main() {
   addEnglish(riderEnglish);
   tearDown(() => appLanguage.value = AppLanguage.ar);
-  const tabs = {'trip': 'رحلتي', 'money': 'فلوسي', 'account': 'حسابي'};
+  const tabs = {
+    'trip': 'الرئيسية',
+    'trips': 'الرحلات',
+    'money': 'أرباحي',
+    'account': 'حسابي',
+  };
   for (final MapEntry(key: name, value: tab) in tabs.entries) {
     for (final language in AppLanguage.values) {
       final id = 'rider-$name-${language.name}';
@@ -35,7 +40,7 @@ void main() {
           tourApp(ConnectedRider(client: api), language: language),
         );
         await t.pumpAndSettle();
-        final refresh = find.text(tr('تحديث الرحلة والعروض'));
+        final refresh = find.byTooltip(tr('تحديث الرحلة والعروض'));
         if (refresh.evaluate().isNotEmpty) {
           await t.ensureVisible(refresh);
           await t.tap(refresh);

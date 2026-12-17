@@ -9,6 +9,7 @@ import { usePortalTask } from '../portal-task';
 import { dispatchActions } from '../dispatch-actions.mjs';
 import { Badge, Icon, Segments } from '../ui';
 import type { Tone } from '../recovery.mjs';
+import { Select } from '../select';
 
 type Rider = { id: string; displayName?: string; vehicleType: string; status: string; online: boolean; locationFresh: boolean };
 type Job = { id: string; orderId: string; regionId: string; state: string; version: number; order: { isSandbox: boolean; chosenVehicleType: string }; offers: { id: string; riderId: string; state: string; expiresAt: string }[] };
@@ -109,7 +110,7 @@ export default function DispatchDesk({ session, expired, region }: { session: We
         {canOffer && <form className="ops-offer-form" onSubmit={e => { e.preventDefault(); void run(send); }}>
           <h4>{t('ابعته لمندوب بنفسك')}</h4>
           {openOffers && <p className="small-note">{t('الطلب معروض دلوقتي على المندوبين. لو بعته لمندوب بعينه، العروض التانية هتتشال.')}</p>}
-          <label>{t('المندوب')}<select required value={chosen} disabled={busy || uncertain} onChange={e => setChosen(e.target.value)}><option value="">{t('اختار مندوب متصل')}</option>{eligible.map(rider => <option key={rider.id} value={rider.id}>{rider.displayName ?? t('مندوب')} • {t(labels[rider.vehicleType] ?? rider.vehicleType)}</option>)}</select></label>
+          <label>{t('المندوب')}<Select required value={chosen} disabled={busy || uncertain} onChange={e => setChosen(e.target.value)}><option value="">{t('اختار مندوب متصل')}</option>{eligible.map(rider => <option key={rider.id} value={rider.id}>{rider.displayName ?? t('مندوب')} • {t(labels[rider.vehicleType] ?? rider.vehicleType)}</option>)}</Select></label>
           {!eligible.length && <p className="small-note">{t('مفيش مندوب متصل بموقع حديث بنفس المركبة دلوقتي.')}</p>}
           <label>{t('السبب')}<textarea required maxLength={500} rows={2} disabled={busy || uncertain} value={reason} onChange={e => setReason(e.target.value)} placeholder={t('مثلًا: أقرب مندوب للمحل')} /></label>
           <div className="button-row"><button className="primary" disabled={busy || uncertain || !chosen || !reason.trim()}>{t('ابعت العرض')}</button>

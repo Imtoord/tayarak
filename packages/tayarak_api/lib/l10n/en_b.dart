@@ -760,4 +760,8 @@ const enB = <String, String>{
       '«Message the Rider» opens once a Rider takes the order.',
   'كاش للمندوب لما الطلب يوصلك. مفيش دفع دلوقتي.':
       'Cash to the Rider when the order arrives. Nothing to pay now.',
+  'اختار': "Choose",
+  'دوّر': "Search",
+  'مفيش اختيار بالاسم ده.': "No choice by that name.",
+  'اختار طريقة الدفع': "Choose how to pay",
 };

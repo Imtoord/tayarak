@@ -116,7 +116,7 @@ class _SupportScreenState extends State<SupportScreen> with _Work {
     final (label, tone) = _state(ticket);
     return Card(
       clipBehavior: Clip.antiAlias,
-      color: ticket.unread ? const Color(0xFFFFF6F4) : null,
+      color: ticket.unread ? tayarakCanvas : null,
       child: InkWell(
         onTap: () =>
             open(SupportThreadScreen(api: widget.api, ticketId: ticket.id)),
@@ -260,13 +260,11 @@ class _SupportRequestScreenState extends State<SupportRequestScreen>
           ),
           const SizedBox(height: 14),
           if (asksRegion && regions.length > 1) ...[
-            DropdownButtonFormField<String>(
+            TayarakSelect<String>(
               initialValue: region,
-              isExpanded: true,
               decoration: InputDecoration(labelText: tr('منطقتك')),
-              items: [
-                for (final row in regions)
-                  DropdownMenuItem(value: row.id, child: Text(row.name)),
+              options: [
+                for (final row in regions) SelectOption(row.id, row.name),
               ],
               onChanged: busy
                   ? null
@@ -456,7 +454,7 @@ class _SupportThreadScreenState extends State<SupportThreadScreen>
       margin: const EdgeInsets.symmetric(vertical: 5),
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
       decoration: BoxDecoration(
-        color: message.fromStaff ? Colors.white : const Color(0xFFFFEFEA),
+        color: message.fromStaff ? Colors.white : tayarakRedSoft,
         border: Border.all(color: tayarakLine),
         borderRadius: BorderRadius.circular(16),
       ),

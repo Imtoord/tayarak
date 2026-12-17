@@ -8,6 +8,7 @@ import SessionGate from '../session-gate';
 import { Empty, Icon, PageHead, Skeleton } from '../ui';
 import { useRecovery } from '../use-recovery';
 import type { WebSession } from '../web-session.mjs';
+import { Select } from '../select';
 
 type Filters = { regionId: string; action: string; entity: string; actorId: string };
 const none: Filters = { regionId: '', action: '', entity: '', actorId: '' };
@@ -28,9 +29,9 @@ function Explorer({ session, expired }: { session: WebSession; expired: () => vo
   const set = (key: keyof Filters) => (event: { target: { value: string } }) => setForm({ ...form, [key]: event.target.value });
   return <><PageHead title={t('سجل المراجعة')} actions={<button disabled={desk.busy} onClick={() => read(() => { setRows(null); return fetchPage(applied); })}><Icon name="refresh" /><span className="label">{t('تحديث')}</span></button>}>{t('مين عمل إيه ومتى بتوقيت القاهرة. بنعرض السبب اللي الموظف كتبه بس، من غير بيانات شخصية. فتح السجل نفسه بيتسجل.')}</PageHead>
     <form className="portal-controls audit-filters" onSubmit={event => { event.preventDefault(); apply(); }}>
-      {regions.length > 1 && <label>{t('المنطقة')}<select value={form.regionId} onChange={set('regionId')}><option value="">{t('كل المناطق')}</option>{regions.map(row => <option key={row.id} value={row.id}>{row.name}</option>)}</select></label>}
-      <label>{t('نوع الحدث')}<select value={form.action} onChange={set('action')}><option value="">{t('الكل')}</option>{choices.actions.map(code => <option key={code} value={code}>{t(auditLabels[code] ?? code)}</option>)}</select></label>
-      <label>{t('اتعمل على')}<select value={form.entity} onChange={set('entity')}><option value="">{t('الكل')}</option>{choices.entities.map(code => <option key={code} value={code}>{t(entityLabels[code] ?? code)}</option>)}</select></label>
+      {regions.length > 1 && <label>{t('المنطقة')}<Select value={form.regionId} onChange={set('regionId')}><option value="">{t('كل المناطق')}</option>{regions.map(row => <option key={row.id} value={row.id}>{row.name}</option>)}</Select></label>}
+      <label>{t('نوع الحدث')}<Select value={form.action} onChange={set('action')}><option value="">{t('الكل')}</option>{choices.actions.map(code => <option key={code} value={code}>{t(auditLabels[code] ?? code)}</option>)}</Select></label>
+      <label>{t('اتعمل على')}<Select value={form.entity} onChange={set('entity')}><option value="">{t('الكل')}</option>{choices.entities.map(code => <option key={code} value={code}>{t(entityLabels[code] ?? code)}</option>)}</Select></label>
       <label>{t('كود الموظف')}<input value={form.actorId} onChange={set('actorId')} maxLength={64} pattern="[A-Za-z0-9_\-]{1,64}" dir="ltr" autoComplete="off" /></label>
       <button type="submit" disabled={desk.busy}>{t('بحث')}</button></form>
     <RecoveryStatus {...desk} />{!rows && desk.busy && <Skeleton />}
