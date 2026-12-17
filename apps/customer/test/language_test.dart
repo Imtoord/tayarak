@@ -99,7 +99,7 @@ void main() {
     expect(arabicOnScreen(tester), isEmpty);
 
     // The other tabs of a signed-out customer.
-    for (final tab in ['Sections', 'Support', 'My orders', 'Account']) {
+    for (final tab in ['Offers', 'Support', 'My orders', 'Account']) {
       await tester.tap(find.text(tab));
       await tester.pumpAndSettle();
       expect(arabicOnScreen(tester), isEmpty, reason: tab);

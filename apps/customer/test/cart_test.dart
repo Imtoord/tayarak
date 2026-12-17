@@ -203,7 +203,7 @@ void main() {
         of: find.byType(FloatingCartButton),
         matching: button,
       );
-      for (final tab in ['الرئيسية', 'الأقسام', 'الدعم', 'طلباتي', 'حسابي']) {
+      for (final tab in ['الرئيسية', 'عروض', 'الدعم', 'طلباتي', 'حسابي']) {
         await tester.tap(find.text(tab).last);
         await tester.pumpAndSettle();
         expect(cart, findsOneWidget, reason: tab);

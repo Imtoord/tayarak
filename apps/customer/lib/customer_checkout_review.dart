@@ -161,6 +161,8 @@ class _CustomerCheckoutReviewState extends State<CustomerCheckoutReview> {
         substitutionPreference: preference,
       );
       final result = await api.sandboxCheckout(pending!);
+      // A code chosen on «عروض» was used by this order.
+      if (pending!.promotion != null) ChosenPromotion.forget(api);
       if (!alive(api, epoch, turn, quote) || !current) return;
       setState(() {
         pending = null;
@@ -368,6 +370,9 @@ class _CustomerCheckoutReviewState extends State<CustomerCheckoutReview> {
                       PromotionCodeField(
                         key: ValueKey('promotion-${widget.quote.id}'),
                         enabled: !locked && !expired,
+                        // A code chosen on «عروض» is written and checked at once (docs/production/OFFERS.md).
+                        initialCode: ChosenPromotion.of(widget.api),
+                        onRemoved: () => ChosenPromotion.forget(widget.api),
                         preview: (code) => widget.api.promotionPreview(
                           code,
                           quoteId: widget.quote.id,

@@ -339,6 +339,16 @@ class Product {
     : id = text(value['id']),
       name = text(value['name']),
       piasters = integer(value['pricePiasters']),
+      // Sent only while the product is on offer (docs/production/OFFERS.md); never at or under the price.
+      wasPiasters =
+          value['wasPricePiasters'] is int &&
+              (value['wasPricePiasters'] as int) >
+                  integer(value['pricePiasters'])
+          ? value['wasPricePiasters'] as int
+          : null,
+      offerEndsAt = value['offerEndsAt'] is String
+          ? DateTime.tryParse(value['offerEndsAt'] as String)
+          : null,
       imageId = value['imageId'] as String?,
       imageUrl = value['imageUrl'] as String?,
       thumbUrl = value['thumbUrl'] as String?,
@@ -371,6 +381,15 @@ class Product {
   /// Where the picture loads from (see [TayarakApi.pictureUrl]); null from an older service.
   final String? imageUrl, thumbUrl;
   final int piasters;
+
+  /// «عروض»: the price before the offer, shown struck out, and when the offer ends (null: until the shop ends it).
+  /// Display only: the customer pays [piasters]. Null when the product is not on offer, or from an older service.
+  final int? wasPiasters;
+  final DateTime? offerEndsAt;
+  bool get onOffer => wasPiasters != null;
+
+  /// What the offer saves on one, or 0.
+  int get savingPiasters => wasPiasters == null ? 0 : wasPiasters! - piasters;
 
   /// The shop's own menu section and description (Phase 3); null from an older service or when the shop left them out.
   final String? section, description;

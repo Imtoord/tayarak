@@ -315,6 +315,7 @@ const enC = <String, String>{
   'رسوم التوصيل رجعتلك من طيارك': 'Tayarak refunded your delivery fee',
   'طيارك سجّلت إنها رجّعتلك {amount} • أكّد لو استلمتها':
       'Tayarak recorded refunding you {amount} • confirm if you received it',
+  'بيانات العرض غير صالحة من الخدمة.': 'The service sent invalid offer data.',
   // The customer removes an item from a placed order (owner, 17 December 2026).
   'شيل {name} من الطلب': 'Remove {name} from the order',
   'تشيل {item} من الطلب؟': 'Remove {item} from the order?',

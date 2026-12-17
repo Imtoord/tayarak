@@ -19,6 +19,7 @@ import 'package:tayarak_api/l10n.dart';
 import 'package:tayarak_api/ui.dart';
 
 import 'customer_anything.dart';
+import 'customer_offers.dart';
 import 'connected_customer.dart';
 import 'customer_design.dart';
 import 'customer_ride.dart';
@@ -990,23 +991,25 @@ class _CustomerHomeState extends State<CustomerHome> {
     if (tab == 3 && api.authenticated) {
       return CustomerOrders(api: api, onSignIn: () => setState(() => tab = 4));
     }
+    if (tab == 0) {
+      return Column(
+        children: [
+          tabBar(context, tr('العروض')),
+          Expanded(
+            child: CustomerOffersPage(
+              api: api,
+              region: region,
+              onSignIn: () => setState(() => tab = 4),
+              onBrowseShops: () => openShops(tr('المحلات'), 'ALL'),
+            ),
+          ),
+        ],
+      );
+    }
     final page = ListView(
       padding: EdgeInsets.fromLTRB(16, 8, 16, 16 + bottom),
       children: [
-        if (tab == 0) ...[
-          categoryGrid([
-            for (final c in categories)
-              if (c.$4 != 'ALL' && c.$1 != tr('توصيل طرود')) c,
-          ], large: true),
-          const SizedBox(height: 10),
-          LinkTile(
-            icon: Icons.storefront_outlined,
-            title: tr('كل المحلات في منطقتك'),
-            onTap: () => openShops(tr('المحلات'), 'ALL'),
-          ),
-          heading(tr('خدمات طيارك')),
-          serviceGrid(),
-        ] else if (tab == 3)
+        if (tab == 3)
           EmptyState(
             icon: Icons.receipt_long_outlined,
             title: tr('لسه مفيش طلبات'),
@@ -1077,7 +1080,7 @@ class _CustomerHomeState extends State<CustomerHome> {
       children: [
         tabBar(
           context,
-          [tr('كل الأقسام'), tr('إزاي نساعدك؟'), '', tr('متابعة الطلبات')][tab],
+          [tr('العروض'), tr('إزاي نساعدك؟'), '', tr('متابعة الطلبات')][tab],
         ),
         Expanded(child: page),
       ],
@@ -1262,7 +1265,8 @@ class _HomeBar extends StatelessWidget {
   final int selected;
   final ValueChanged<int> onSelected;
   static List<(String, IconData)> get items => [
-    (tr('الأقسام'), Icons.grid_view_rounded),
+    // «عروض» (owner, 17 December 2026): the shops' deals and codes; the categories stay on the home.
+    (tr('عروض'), Icons.local_offer_outlined),
     (tr('الدعم'), Icons.headset_mic_outlined),
     (tr('الرئيسية'), Icons.home_rounded),
     (tr('طلباتي'), Icons.receipt_long_outlined),
