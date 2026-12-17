@@ -704,64 +704,49 @@ void main() {
       await t.pumpAndSettle();
     }
 
-    testWidgets('asks a guest to sign in', (t) async {
+    // Owner review, 2026-12-17: the home shows the tile only where rides are open.
+    testWidgets('is not shown to a guest', (t) async {
       await t.pumpWidget(const TayarakCustomer());
       await t.pumpAndSettle();
-      await tapTile(t);
-      expect(
-        find.text('سجّل دخولك علشان نشوف المشاوير متاحة في منطقتك ولا لأ.'),
-        findsOneWidget,
-      );
-      expect(find.text('تسجيل الدخول'), findsWidgets);
+      expect(find.text('مشوار شخصي'), findsNothing);
     });
 
-    testWidgets(
-      'says not available where rides are closed, exactly as before',
-      (t) async {
-        final seen = <String>[];
-        final api = await logged((request) async {
-          seen.add(request.url.path);
-          if (request.url.path.endsWith('/cart')) {
-            return response({
-              'id': 'c1',
-              'regionId': 'r1',
-              'version': 0,
-              'productsTotalPiasters': 0,
-              'items': [],
-            });
-          }
-          if (request.url.path.endsWith('/status')) {
-            return response({
-              'regionId': 'r1',
-              'personalRide': false,
-              'paused': false,
-              'vehicles': [],
-            });
-          }
-          return response({'items': []});
-        });
-        await t.pumpWidget(app(CustomerHome(client: api)));
-        await t.pumpAndSettle();
-        await tapTile(t);
-        expect(
-          find.text('الخدمة دي لسه مش متاحة. هتظهر هنا أول ما تتفعّل.'),
-          findsOneWidget,
-        );
-        expect(find.byType(CustomerRideRequest), findsNothing);
-        expect(
-          seen.any(
-            (p) =>
-                p.endsWith('/live/rides/quotes') || p.endsWith('/live/rides'),
-          ),
-          isFalse,
-        );
-        await close(t, api);
-      },
-    );
+    testWidgets('is not shown where rides are closed', (t) async {
+      final seen = <String>[];
+      final api = await logged((request) async {
+        seen.add(request.url.path);
+        if (request.url.path.endsWith('/cart')) {
+          return response({
+            'id': 'c1',
+            'regionId': 'r1',
+            'version': 0,
+            'productsTotalPiasters': 0,
+            'items': [],
+          });
+        }
+        if (request.url.path.endsWith('/status')) {
+          return response({
+            'regionId': 'r1',
+            'personalRide': false,
+            'paused': false,
+            'vehicles': [],
+          });
+        }
+        return response({'items': []});
+      });
+      await t.pumpWidget(app(CustomerHome(client: api)));
+      await t.pumpAndSettle();
+      expect(find.text('مشوار شخصي'), findsNothing);
+      expect(
+        seen.any(
+          (p) => p.endsWith('/live/rides/quotes') || p.endsWith('/live/rides'),
+        ),
+        isFalse,
+      );
+      await close(t, api);
+    });
 
-    testWidgets('also says not available when the status cannot be read', (
-      t,
-    ) async {
+    testWidgets('is not shown when the status cannot be read', (t) async {
       final api = await logged(
         (request) async => request.url.path.endsWith('/cart')
             ? response({
@@ -775,11 +760,7 @@ void main() {
       );
       await t.pumpWidget(app(CustomerHome(client: api)));
       await t.pumpAndSettle();
-      await tapTile(t);
-      expect(
-        find.text('الخدمة دي لسه مش متاحة. هتظهر هنا أول ما تتفعّل.'),
-        findsOneWidget,
-      );
+      expect(find.text('مشوار شخصي'), findsNothing);
       await close(t, api);
     });
 
