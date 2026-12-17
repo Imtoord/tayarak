@@ -1196,7 +1196,7 @@ class _ConnectedRiderState extends State<ConnectedRider>
         tr('{km} كم', {'km': (meters / 1000).toStringAsFixed(1)});
     return Card(
       margin: const EdgeInsets.only(bottom: 12),
-      color: const Color(0xFFFFFCF3),
+      color: tayarakCanvas,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(22),
         side: const BorderSide(color: tayarakGold, width: 1.5),
@@ -1539,9 +1539,7 @@ class _ConnectedRiderState extends State<ConnectedRider>
                           polylines: [
                             Polyline(
                               points: route!.geometry.map(point).toList(),
-                              color: error == null
-                                  ? const Color(0xFFE60012)
-                                  : Colors.grey,
+                              color: error == null ? tayarakRed : Colors.grey,
                               strokeWidth: 5,
                             ),
                           ],
@@ -1563,8 +1561,8 @@ class _ConnectedRiderState extends State<ConnectedRider>
                                       }),
                                 child: CircleAvatar(
                                   backgroundColor: entry.value.kind == 'PICKUP'
-                                      ? const Color(0xFFFFC845)
-                                      : const Color(0xFF2B2038),
+                                      ? tayarakGold
+                                      : tayarakInk,
                                   child: Text(
                                     '${entry.key + 1}',
                                     style: TextStyle(
@@ -1594,7 +1592,7 @@ class _ConnectedRiderState extends State<ConnectedRider>
                                 width: 44,
                                 height: 44,
                                 child: const CircleAvatar(
-                                  backgroundColor: Color(0xFFE60012),
+                                  backgroundColor: tayarakRed,
                                   child: Icon(
                                     Icons.delivery_dining,
                                     color: Colors.white,

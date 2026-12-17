@@ -12,6 +12,7 @@ import { useSharedSession } from '../session-provider';
 import { Badge, Empty, Icon, PageHead, Segments, Skeleton } from '../ui';
 import { useRecovery } from '../use-recovery';
 import type { WebSession } from '../web-session.mjs';
+import { Select } from '../select';
 
 type Branch = { id: string; label: string; vendor: string };
 type Action = 'activate' | 'pause' | 'end';
@@ -24,13 +25,13 @@ function Terms({ branches, start }: { branches: Branch[]; start?: Record<string,
   const percent = kind === 'PERCENT_GOODS' || (kind === 'DELIVERY_FEE' && mode === 'PERCENT');
   return <>
     <Field name="code" label={t('الكود')} value={start?.code} decimal={false} hint={t('حروف إنجليزي وأرقام وشرطة. العميل يكتبه كابيتال أو سمول عادي.')} />
-    <label>{t('نوع الخصم')}<select name="kind" value={kind} onChange={event => setKind(event.target.value)}>{Object.entries(promotionKinds).map(([value, label]) => <option key={value} value={value}>{t(label)}</option>)}</select></label>
-    {kind === 'DELIVERY_FEE' && <label>{t('الخصم على التوصيل')}<select name="amountMode" value={mode} onChange={event => setMode(event.target.value)}><option value="AMOUNT">{t('مبلغ ثابت')}</option><option value="PERCENT">{t('نسبة')}</option></select></label>}
+    <label>{t('نوع الخصم')}<Select name="kind" value={kind} onChange={event => setKind(event.target.value)}>{Object.entries(promotionKinds).map(([value, label]) => <option key={value} value={value}>{t(label)}</option>)}</Select></label>
+    {kind === 'DELIVERY_FEE' && <label>{t('الخصم على التوصيل')}<Select name="amountMode" value={mode} onChange={event => setMode(event.target.value)}><option value="AMOUNT">{t('مبلغ ثابت')}</option><option value="PERCENT">{t('نسبة')}</option></Select></label>}
     {percent ? <><Field name="percent" label={t('النسبة %')} value={start?.percent} /><Field name="cap" label={kind === 'PERCENT_GOODS' ? t('أقصى خصم بالجنيه') : t('أقصى خصم بالجنيه (اختياري)')} value={start?.cap} required={kind === 'PERCENT_GOODS'} /></>
       : <Field name="amount" label={t('قيمة الخصم بالجنيه')} value={start?.amount} />}
     <Field name="minGoods" label={t('أقل قيمة منتجات بالجنيه')} value={start?.minGoods ?? '0'} />
-    <label>{t('مين يتحمل الخصم')}<select name="funding" value={funding} onChange={event => setFunding(event.target.value)}>{Object.entries(fundingLabels).map(([value, label]) => <option key={value} value={value}>{t(label)}</option>)}</select></label>
-    <label>{funding === 'MERCHANT' ? t('الفرع') : t('الفرع (اختياري)')}<select name="branchId" defaultValue={start?.branchId ?? ''} required={funding === 'MERCHANT'}><option value="">{funding === 'MERCHANT' ? t('اختار الفرع') : t('كل المحلات في المنطقة')}</option>{branches.map(b => <option key={b.id} value={b.id}>{b.vendor} • {b.label}</option>)}</select></label>
+    <label>{t('مين يتحمل الخصم')}<Select name="funding" value={funding} onChange={event => setFunding(event.target.value)}>{Object.entries(fundingLabels).map(([value, label]) => <option key={value} value={value}>{t(label)}</option>)}</Select></label>
+    <label>{funding === 'MERCHANT' ? t('الفرع') : t('الفرع (اختياري)')}<Select name="branchId" defaultValue={start?.branchId ?? ''} required={funding === 'MERCHANT'}><option value="">{funding === 'MERCHANT' ? t('اختار الفرع') : t('كل المحلات في المنطقة')}</option>{branches.map(b => <option key={b.id} value={b.id}>{b.vendor} • {b.label}</option>)}</Select></label>
     <label>{t('يبدأ (بتوقيت القاهرة)')}<input type="datetime-local" name="startsAt" defaultValue={start?.startsAt} required /></label>
     <label>{t('ينتهي (بتوقيت القاهرة)')}<input type="datetime-local" name="endsAt" defaultValue={start?.endsAt} required /></label>
     <Field name="perCustomer" label={t('مرات العميل الواحد')} value={start?.perCustomer ?? '1'} />

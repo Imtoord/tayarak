@@ -51,7 +51,7 @@ class _Place extends StatelessWidget {
           child: Icon(
             pickup ? Icons.trip_origin : Icons.location_on,
             size: 20,
-            color: pickup ? const Color(0xFF0F5B3A) : const Color(0xFFD6001C),
+            color: pickup ? successInk : tayarakRed,
           ),
         ),
         const SizedBox(width: 8),

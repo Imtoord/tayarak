@@ -10,6 +10,7 @@ import SessionGate from '../session-gate';
 import { Badge, Empty, Icon, PageHead, Skeleton } from '../ui';
 import { useRecovery } from '../use-recovery';
 import type { WebSession } from '../web-session.mjs';
+import { Select } from '../select';
 
 /** The fields a banner has besides its picture, for a new banner or an edit. */
 function BannerFields({ banner, shops }: { banner?: Banner; shops: Vendor[] }) {
@@ -18,7 +19,7 @@ function BannerFields({ banner, shops }: { banner?: Banner; shops: Vendor[] }) {
     <label>{t('العنوان (العميل بيسمعه مع قارئ الشاشة)')}<input name="title" required minLength={2} maxLength={60} autoComplete="off" defaultValue={banner?.title} /></label>
     <label>{t('الكلام الكبير على الصورة (اختياري، لحد 40 حرف)')}<input name="caption" maxLength={40} autoComplete="off" defaultValue={banner?.caption ?? ''} /></label>
     <label>{t('الكلمة الحمرا تحته (اختياري، لحد 24 حرف)')}<input name="badge" maxLength={24} autoComplete="off" defaultValue={banner?.badge ?? ''} /></label>
-    <label>{t('بيفتح محل (اختياري)')}<select name="branchId" defaultValue={banner?.branchId ?? ''}><option value="">{t('مش بيفتح محل')}</option>{shops.flatMap(vendor => vendor.branches.map(branch => <option key={branch.id} value={branch.id}>{vendor.name} – {branch.label}</option>))}</select></label>
+    <label>{t('بيفتح محل (اختياري)')}<Select name="branchId" defaultValue={banner?.branchId ?? ''}><option value="">{t('مش بيفتح محل')}</option>{shops.flatMap(vendor => vendor.branches.map(branch => <option key={branch.id} value={branch.id}>{vendor.name} – {branch.label}</option>))}</Select></label>
     <label>{t('الترتيب (الأصغر الأول)')}<input name="sortOrder" type="number" min={0} max={99} defaultValue={banner?.sortOrder ?? 0} inputMode="numeric" /></label>
     <label>{t('يبدأ (اختياري)')}<input name="startsAt" type="datetime-local" defaultValue={localValue(banner?.startsAt ?? null)} /></label>
     <label>{t('ينتهي (اختياري)')}<input name="endsAt" type="datetime-local" defaultValue={localValue(banner?.endsAt ?? null)} /></label>

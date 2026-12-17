@@ -134,9 +134,9 @@ class _HomeBannersState extends State<HomeBanners> {
         widget.api.bannerPictureUrl(banner, small: small).toString(),
         fit: BoxFit.cover,
         excludeFromSemantics: true,
-        errorBuilder: (_, _, _) => const ColoredBox(color: Color(0xFFFFF1EA)),
+        errorBuilder: (_, _, _) => const ColoredBox(color: tayarakRedSoft),
         frameBuilder: (_, child, frame, now) => ColoredBox(
-          color: const Color(0xFFFFF1EA),
+          color: tayarakRedSoft,
           child: AnimatedOpacity(
             opacity: frame == null && !now ? 0 : 1,
             duration: const Duration(milliseconds: 180),
@@ -302,9 +302,7 @@ class _HomeBannersState extends State<HomeBanners> {
                             width: i == page ? 18 : 8,
                             height: 8,
                             decoration: BoxDecoration(
-                              color: i == page
-                                  ? tayarakRed
-                                  : const Color(0xFFE5D5D0),
+                              color: i == page ? tayarakRed : tayarakLine,
                               borderRadius: BorderRadius.circular(4),
                             ),
                           ),

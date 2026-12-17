@@ -2,6 +2,7 @@
 import Preferences from '../../l10n/preferences';
 import { useT } from '../../l10n/provider';
 import { useEffect, useState } from 'react';
+import { Select } from '../select';
 
 /** "Join Tayarak" for shops and Riders (Phase 6). Staff call back; nothing here makes an account or asks for documents. */
 export default function Join() {
@@ -27,7 +28,7 @@ export default function Join() {
       <fieldset><legend>{t('إنت')}</legend>
         <label className="check"><input type="radio" name="kind" checked={kind === 'SHOP'} onChange={() => setKind('SHOP')} />{t('صاحب محل')}</label>
         <label className="check"><input type="radio" name="kind" checked={kind === 'RIDER'} onChange={() => setKind('RIDER')} />{t('مندوب توصيل')}</label></fieldset>
-      <label>{t('المنطقة')}<select name="regionId" required defaultValue=""><option value="" disabled>{t('اختار')}</option>{regions.map(r => <option key={r.id} value={r.id}>{r.name}</option>)}</select></label>
+      <label>{t('المنطقة')}<Select name="regionId" required defaultValue=""><option value="" disabled>{t('اختار')}</option>{regions.map(r => <option key={r.id} value={r.id}>{r.name}</option>)}</Select></label>
       <label>{t('الاسم')}<input name="name" required maxLength={80} autoComplete="name" /></label>
       <label>{t('رقم الموبايل')}<input name="phone" type="tel" dir="ltr" required maxLength={20} autoComplete="tel" placeholder="01…" /></label>
       <label>{kind === 'SHOP' ? t('اسم المحل ونوعه') : t('بتوصّل بإيه؟ (عجلة، موتوسيكل، توك توك، عربية)')}<input name="detail" maxLength={120} /></label>
