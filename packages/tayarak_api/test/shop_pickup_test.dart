@@ -381,4 +381,66 @@ void main() {
       );
     },
   );
+  testWidgets(
+    'only the vehicles the region can price are offered; none says delivery is not available (QA 2026-12-17)',
+    (tester) async {
+      final asked = <String>[];
+      final api = await signedIn((request) async {
+        if (request.url.path.endsWith('customer/addresses')) {
+          return json({
+            'items': [address()],
+          });
+        }
+        if (request.url.path.endsWith('/quotes')) {
+          asked.add(
+            (jsonDecode(request.body) as Json)['vehicleType'] as String,
+          );
+          return json({
+            'id': 'q${asked.length}',
+            'isMock': false,
+            'currency': 'EGP',
+            'productsTotalPiasters': 2500,
+            'deliveryFeePiasters': 1600,
+            'expiresAt': DateTime.now()
+                .add(const Duration(minutes: 5))
+                .toUtc()
+                .toIso8601String(),
+          }, 201);
+        }
+        return json({'message': 'unexpected'}, 404);
+      });
+      await tester.pumpWidget(
+        app(
+          LiveCheckoutScreen(
+            api: api,
+            cart: cart([line('p1', 'b1', 'فرع المحطة')]),
+            vehicles: const ['CAR', 'BICYCLE'],
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text(liveVehicles['TUKTUK']!), findsNothing);
+      expect(find.text(liveVehicles['MOTORCYCLE']!), findsNothing);
+      expect(find.text(liveVehicles['CAR']!), findsOneWidget);
+      expect(asked, ['CAR'], reason: 'the first offered vehicle is priced');
+
+      asked.clear();
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(
+        app(
+          LiveCheckoutScreen(
+            api: api,
+            cart: cart([line('p1', 'b1', 'فرع المحطة')]),
+            vehicles: const [],
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.text('التوصيل لسه مش متاح في منطقتك. جرّب تاني بعد شوية.'),
+        findsOneWidget,
+      );
+      expect(asked, isEmpty, reason: 'nothing to price');
+    },
+  );
 }

@@ -764,4 +764,6 @@ const enB = <String, String>{
   'دوّر': "Search",
   'مفيش اختيار بالاسم ده.': "No choice by that name.",
   'اختار طريقة الدفع': "Choose how to pay",
+  'التوصيل لسه مش متاح في منطقتك. جرّب تاني بعد شوية.':
+      "Delivery is not available in your area yet. Try again later.",
 };

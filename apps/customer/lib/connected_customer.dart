@@ -1506,6 +1506,7 @@ class _CustomerCartState extends State<CustomerCart> with ApiWork {
 
   /// Real cash-on-delivery orders are open in the cart's region (roadmap F3i), and whether «استلام من المحل» is on.
   bool live = false, pickup = false;
+  List<String>? vehicles;
   Future<void> load() => work(() async {
     final value = await widget.api.cart();
     final region = value.regionId;
@@ -1517,6 +1518,7 @@ class _CustomerCartState extends State<CustomerCart> with ApiWork {
       setState(() {
         live = status.live;
         pickup = status.pickup;
+        vehicles = status.vehicles;
       });
     }
   });
@@ -1531,6 +1533,7 @@ class _CustomerCartState extends State<CustomerCart> with ApiWork {
             api: api,
             cart: cart!,
             pickupAvailable: pickup,
+            vehicles: vehicles,
             addAddress: (context) => Navigator.push<String>(
               context,
               MaterialPageRoute(
