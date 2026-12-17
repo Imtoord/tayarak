@@ -231,7 +231,14 @@ class LiveShop {
     : id = text(v['id']),
       status = text(v['status']),
       version = v['version'] is int ? v['version'] as int : _badLive(),
-      goodsPiasters = _piasters(v['itemTotalPiasters']),
+      // What the Rider pays this shop and collects for it: the goods minus a discount the shop funds. An older
+      // service sends no cashPiasters, and then it is the goods total.
+      goodsPiasters = v['cashPiasters'] == null
+          ? _piasters(v['itemTotalPiasters'])
+          : _piasters(v['cashPiasters']),
+      discountPiasters = v['shopDiscountPiasters'] == null
+          ? 0
+          : _piasters(v['shopDiscountPiasters']),
       name = v['branch'] is Map
           ? '${((v['branch'] as Map)['vendor'] as Map?)?['name'] ?? ''} • ${(v['branch'] as Map)['label'] ?? ''}'
           : '',
@@ -243,6 +250,9 @@ class LiveShop {
           : objects(v['items']).map(OrderLine.fromJson).toList();
   final String id, status, name, address;
   final int version, goodsPiasters;
+
+  /// The shop's own discount on this part (already taken off [goodsPiasters]); 0 when none.
+  final int discountPiasters;
 
   /// The lines with what is left on each after a substitution (F10.9). Empty from an older service.
   final List<OrderLine> lines;
@@ -341,12 +351,18 @@ class LiveRegionStatus {
     this.live = false,
     this.paused = false,
     this.pickup = false,
+    this.promotionCodes = false,
   });
   LiveRegionStatus.fromJson(Json v)
     : live = v['liveCashOnDelivery'] == true,
       paused = v['paused'] == true,
-      pickup = v['liveCashOnDelivery'] == true && v['shopPickup'] == true;
+      pickup = v['liveCashOnDelivery'] == true && v['shopPickup'] == true,
+      promotionCodes =
+          v['liveCashOnDelivery'] == true && v['promotionCodes'] == true;
   final bool live, paused, pickup;
+
+  /// The real checkout takes a discount code (shop-funded product discounts only). False from an older service.
+  final bool promotionCodes;
 }
 
 class LiveCustomerOrder {
@@ -548,6 +564,7 @@ extension LiveCalls on TayarakApi {
     String? substitutionPreference,
     String? scheduledFor,
     bool pickup = false,
+    String? promotionCode,
   }) async => text(
     jsonObject(
       await _request(
@@ -560,6 +577,7 @@ extension LiveCalls on TayarakApi {
           if (pickup) 'fulfilment': 'PICKUP',
           'substitutionPreference': ?substitutionPreference,
           'scheduledFor': ?scheduledFor,
+          'promotionCode': ?promotionCode,
         },
       ),
     )['id'],

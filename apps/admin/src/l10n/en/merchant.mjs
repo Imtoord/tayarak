@@ -323,6 +323,7 @@ export default {
   'الإدارة هتراجع وترد عليك في «المساعدة».': 'Our team will review it and answer you in “Help”.',
   'المندوب دفع {amount} • مرجع {reference}': 'The rider paid {amount} • reference {reference}',
   'المندوب دفع {amount}': 'The rider paid {amount}',
+  'العميل استخدم كود خصم على حسابك: {discount}. المندوب هيدفعلك {amount}.': 'The customer used a discount code you fund: {discount}. The Rider will pay you {amount}.',
   '{count} تعديل': '{count} updated',
   '{count} زي ما هو': '{count} unchanged',
   '{count} مرفوض': '{count} refused',

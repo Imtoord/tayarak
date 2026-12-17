@@ -142,8 +142,8 @@ describe('Customer home discovery', { concurrency: false }, () => {
       await L.db.promotion.update({ where: { id: row.id }, data: { status: 'ACTIVE', activatedById: L.support.id, activatedAt: new Date() } });
       return row;
     };
-    const open = await promo('HOME-5'), personal = await promo('MINE-5', { ownerCustomerId: shopper.id, totalLimit: 1 });
-    await promo('LATER-5', { startsAt: new Date(now + 3_600_000) });
+    const open = await promo('HOME-5', { branchId: L.branches[0].id, funding: 'MERCHANT' }), personal = await promo('MINE-5', { ownerCustomerId: shopper.id, totalLimit: 1 });
+    await promo('LATER-5', { startsAt: new Date(now + 3_600_000) }); await promo('PLATFORM-5');
     const used = await promo('USED-5'); await L.db.promotion.update({ where: { id: used.id }, data: { redeemedCount: 10 } });
     const before = process.env.PROMOTIONS_ACCOUNTING_APPROVED;
     try {
@@ -152,8 +152,8 @@ describe('Customer home discovery', { concurrency: false }, () => {
       process.env.PROMOTIONS_ACCOUNTING_APPROVED = 'true';
       const offers = (await home()).body.offers;
       assert.equal(offers.enabled, true);
-      assert.deepEqual(offers.items.map(o => o.id), [open.id], 'never a personal credit, a code not started or used up');
-      assert.deepEqual([offers.items[0].code, offers.items[0].amountPiasters, offers.items[0].shop], ['HOME-5', 500, null]);
+      assert.deepEqual(offers.items.map(o => o.id), [open.id], 'never a personal credit, a code not started or used up, or a platform-funded one');
+      assert.deepEqual([offers.items[0].code, offers.items[0].amountPiasters, offers.items[0].shop.id], ['HOME-5', 500, L.branches[0].id]);
       assert.equal(personal.ownerCustomerId, shopper.id);
     } finally { if (before === undefined) delete process.env.PROMOTIONS_ACCOUNTING_APPROVED; else process.env.PROMOTIONS_ACCOUNTING_APPROVED = before; }
   });

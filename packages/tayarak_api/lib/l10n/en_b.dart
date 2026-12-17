@@ -355,6 +355,8 @@ const enB = <String, String>{
   'إنت استخدمت العرض ده قبل كده.': "You've already used this offer.",
   'العرض ده لمحل مش في سلتك.':
       "This offer is for a shop that isn't in your basket.",
+  'الكود ده مش شغال على الطلبات بالدفع عند الاستلام.': "This code does not work on cash-on-delivery orders.",
+  'خصم المحل بالكود {code}: − {amount}': "Shop discount with code {code}: − {amount}",
   'العرض متوقف دلوقتي.': 'The offer is paused right now.',
   'رد الخصم مش مظبوط.': "The discount response isn't right.",
   'الكود ده مينفعش دلوقتي.': "This code can't be used right now.",
