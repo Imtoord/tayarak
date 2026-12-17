@@ -231,7 +231,14 @@ class LiveShop {
     : id = text(v['id']),
       status = text(v['status']),
       version = v['version'] is int ? v['version'] as int : _badLive(),
-      goodsPiasters = _piasters(v['itemTotalPiasters']),
+      // What the Rider pays this shop and collects for it: the goods minus a discount the shop funds. An older
+      // service sends no cashPiasters, and then it is the goods total.
+      goodsPiasters = v['cashPiasters'] == null
+          ? _piasters(v['itemTotalPiasters'])
+          : _piasters(v['cashPiasters']),
+      discountPiasters = v['shopDiscountPiasters'] == null
+          ? 0
+          : _piasters(v['shopDiscountPiasters']),
       name = v['branch'] is Map
           ? '${((v['branch'] as Map)['vendor'] as Map?)?['name'] ?? ''} • ${(v['branch'] as Map)['label'] ?? ''}'
           : '',
@@ -244,6 +251,9 @@ class LiveShop {
       canRemoveItems = v['canRemoveItems'] == true;
   final String id, status, name, address;
   final int version, goodsPiasters;
+
+  /// The shop's own discount on this part (already taken off [goodsPiasters]); 0 when none.
+  final int discountPiasters;
 
   /// The customer may still take items out of this shop's part (while the shop prepares it). False from an older
   /// service and on the Rider's view.
@@ -346,12 +356,15 @@ class LiveRegionStatus {
     this.live = false,
     this.paused = false,
     this.pickup = false,
+    this.promotionCodes = false,
     this.vehicles,
   });
   LiveRegionStatus.fromJson(Json v)
     : live = v['liveCashOnDelivery'] == true,
       paused = v['paused'] == true,
       pickup = v['liveCashOnDelivery'] == true && v['shopPickup'] == true,
+      promotionCodes =
+          v['liveCashOnDelivery'] == true && v['promotionCodes'] == true,
       vehicles = v['vehicles'] is List
           ? [
               for (final x in v['vehicles'] as List)
@@ -359,6 +372,9 @@ class LiveRegionStatus {
             ]
           : null;
   final bool live, paused, pickup;
+
+  /// The real checkout takes a discount code (shop-funded product discounts only). False from an older service.
+  final bool promotionCodes;
 
   /// The vehicles a delivery can be priced for in this region; null from an older service (then all are offered).
   final List<String>? vehicles;
@@ -563,6 +579,7 @@ extension LiveCalls on TayarakApi {
     String? substitutionPreference,
     String? scheduledFor,
     bool pickup = false,
+    String? promotionCode,
   }) async => text(
     jsonObject(
       await _request(
@@ -575,6 +592,7 @@ extension LiveCalls on TayarakApi {
           if (pickup) 'fulfilment': 'PICKUP',
           'substitutionPreference': ?substitutionPreference,
           'scheduledFor': ?scheduledFor,
+          'promotionCode': ?promotionCode,
         },
       ),
     )['id'],

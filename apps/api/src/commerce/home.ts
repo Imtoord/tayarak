@@ -34,7 +34,8 @@ export const shown = (row: ShopRow, now: Date) => { const { isActive, vendor: { 
  */
 export async function publicPromotions(db: Db, regionId: string, now: Date, limit: number) {
   const rows = await db.promotion.findMany({
-    where: { regionId, status: 'ACTIVE', ownerCustomerId: null, startsAt: { lte: now }, endsAt: { gt: now }, OR: [{ branchId: null }, { branch: activeBranch }] },
+    // Only codes a real cash order can take (promotions/gate.ts realOrderPromotion): a product discount a shop funds.
+    where: { regionId, status: 'ACTIVE', ownerCustomerId: null, startsAt: { lte: now }, endsAt: { gt: now }, funding: 'MERCHANT', kind: { in: ['FIXED_GOODS', 'PERCENT_GOODS'] }, branch: activeBranch },
     select: { id: true, code: true, kind: true, amountPiasters: true, percentBps: true, maxDiscountPiasters: true, minGoodsPiasters: true, endsAt: true, totalLimit: true, redeemedCount: true, budgetPiasters: true, spentPiasters: true, branch: { select: branchSelect } },
     orderBy: [{ endsAt: 'asc' }, { id: 'asc' }], take: limit * 2 });
   return rows.filter(row => row.redeemedCount < row.totalLimit && (row.budgetPiasters === null || row.spentPiasters < row.budgetPiasters)).slice(0, limit)

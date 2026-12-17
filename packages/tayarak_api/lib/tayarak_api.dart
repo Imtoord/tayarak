@@ -1371,12 +1371,17 @@ class TayarakApi {
   Future<PromotionPreview> promotionPreview(
     String code, {
     String? quoteId,
+    bool live = false,
   }) async => PromotionPreview.fromJson(
     jsonObject(
       await _request(
         'POST',
         'customer/cart/promotion-preview',
-        body: {'code': code.trim(), 'quoteId': ?quoteId},
+        body: {
+          'code': code.trim(),
+          'quoteId': ?quoteId,
+          if (live) 'live': true,
+        },
       ),
     ),
   );

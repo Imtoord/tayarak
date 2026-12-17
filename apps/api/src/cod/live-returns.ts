@@ -10,6 +10,7 @@ import { integer, object, text } from '../validation';
 import { liveReturnWindowHours } from './live-return-config';
 import { requestOrigin } from '../request-context';
 import { orderPhotoFacts, orderPhotoSelect } from './order-photos';
+import { shopCash } from '../commerce/substitution-rules';
 export { liveReturnWindowHours } from './live-return-config';
 
 /**
@@ -142,6 +143,15 @@ export class LiveReturnService {
         goods += item.unitPricePiasters * line.qty;
       }
       if (goods < 1) throw new BadRequestException('Nothing to return');
+      // A shop-funded discount: the customer gets back what they paid for these goods, not their list price. Each
+      // return refunds its share of the paid total, counted cumulatively so that returning everything refunds exactly
+      // what was paid (rounded down per step, never more).
+      if (v.shopDiscountPiasters > 0) {
+        const before = v.items.reduce((sum, item) => sum + (item.qty - item.removedQty - (left.get(item.id) ?? 0)) * item.unitPricePiasters, 0);
+        const paid = shopCash(v), share = (gross: number) => Math.floor(gross * paid / v.itemTotalPiasters);
+        goods = share(before + goods) - share(before);
+        if (goods < 1) throw new BadRequestException('Nothing to return');
+      }
       const row = await tx.liveReturnCase.create({ data: { orderId, vendorOrderId, regionId: order.regionId, customerId: user.id, reason: input.reason as string, note, items: lines, goodsPiasters: goods, windowHours: window, state: 'REQUESTED' } });
       await tx.liveReturnEvent.create({ data: { caseId: row.id, version: 1, kind: 'REQUESTED', state: 'REQUESTED', note, actorId: user.id, actorRole: user.role } });
       await emitOrderNotice(tx, orderId, 'RETURN_UPDATED', `live-return:${row.id}:1`, vendorOrderId);

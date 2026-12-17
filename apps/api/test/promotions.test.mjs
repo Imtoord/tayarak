@@ -251,19 +251,26 @@ describe('Coupons and promotions', { concurrency: false }, () => {
     delete process.env.PROMOTIONS_ACCOUNTING_APPROVED;
     try {
       const row = await active({ totalLimit: 10 });
-      const place = async customer => { const cart = await cartOf(customer, [L.products[0]]); const quote = await L.ok(customer, '/quotes', 'POST', { cartVersion: cart.version, vehicleType: 'MOTORCYCLE', destinationText: 'Synthetic real destination', destinationLat: 27.009, destinationLng: 31.009, locationConsent: true }); return L.api(customer, '/live/orders', 'POST', { cartVersion: cart.version, quoteId: quote.id, promotionCode: row.code }); };
+      const place = async (customer, promotionCode = row.code) => { const cart = await cartOf(customer, [L.products[0]]); const quote = await L.ok(customer, '/quotes', 'POST', { cartVersion: cart.version, vehicleType: 'MOTORCYCLE', destinationText: 'Synthetic real destination', destinationLat: 27.009, destinationLng: 31.009, locationConsent: true }); return L.api(customer, '/live/orders', 'POST', { cartVersion: cart.version, quoteId: quote.id, promotionCode }); };
       const customer = await L.user('CUSTOMER'), refused = await place(customer);
       assert.equal(refused.status, 409); assert.equal(refused.body.message, 'Promotions are not enabled for real orders');
       assert.equal(await L.db.order.count({ where: { customerId: customer.id } }), 0); assert.equal((await stored(row.id)).redeemedCount, 0);
-      // Approved (test environment only): the real order redeems, cannot be delivered with a discount yet, and a shop refusal that cancels it releases the code.
+      // Approved (test environment only): a platform code is still refused on a real order (only shop-funded product
+      // discounts are, test/live-shop-discounts.test.mjs); a shop's code redeems, and a shop refusal that cancels the
+      // order releases it.
       process.env.PROMOTIONS_ACCOUNTING_APPROVED = 'true';
-      const buyer = await L.user('CUSTOMER'), placed = await place(buyer);
+      const platform = await place(await L.user('CUSTOMER'));
+      assert.equal(platform.status, 409); assert.equal(platform.body.reason, 'NOT_FOR_REAL_ORDERS'); assert.equal((await stored(row.id)).redeemedCount, 0);
+      const shopDraft = await draft({ totalLimit: 10, funding: 'MERCHANT', branchId: L.branches[0].id });
+      const accepted = await L.ok(L.merchants[0], `/merchant/promotions/${shopDraft.id}/decision`, 'POST', { expectedVersion: shopDraft.version, accept: true });
+      const shopCode = (await activate({ ...shopDraft, version: accepted.version })).body;
+      const buyer = await L.user('CUSTOMER'), placed = await place(buyer, shopCode.code);
       assert.equal(placed.status, 201, JSON.stringify(placed.body)); assert.equal(placed.body.isSandbox, false); assert.equal(placed.body.promotion.goodsDiscountPiasters, 300);
       const part = await L.db.vendorOrder.findFirstOrThrow({ where: { orderId: placed.body.id } });
       await L.ok(L.merchantOf(part.branchId), `/vendor-orders/${part.id}/status`, 'PATCH', { status: 'CANCELLED', expectedVersion: part.version, reason: 'Synthetic: out of stock' });
       assert.equal((await L.db.order.findUniqueOrThrow({ where: { id: placed.body.id } })).status, 'CANCELLED');
       assert.ok((await L.db.promotionRedemption.findUniqueOrThrow({ where: { orderId: placed.body.id } })).releasedAt);
-      assert.equal((await stored(row.id)).redeemedCount, 0);
+      assert.equal((await stored(shopCode.id)).redeemedCount, 0);
     } finally { routing.provider = mock; for (const k of names) if (saved[k] === undefined) delete process.env[k]; else process.env[k] = saved[k]; }
   });
 

@@ -1,6 +1,6 @@
 # Coupons and promotions (F10.6, F11, F13.12)
 
-Status: **engine built; real orders closed until owner decision D12.** Sandbox and test orders redeem codes end to end so the whole flow can be tested. Real cash-on-delivery orders refuse a code with `409 Promotions are not enabled for real orders` while `PROMOTIONS_ACCOUNTING_APPROVED` is unset or not `true`. The cash ledger has **no** discount rows, and none are written.
+Status: **engine built. Real cash orders take only shop-funded product discounts, and only where `PROMOTIONS_ACCOUNTING_APPROVED=true`** (owner, 17 December 2026: the shop carries the discount, the commission is untouched). Staging and production still refuse `true` until the accountant approves the booking below. Sandbox and test orders redeem every kind end to end. Platform-funded and delivery-fee codes on a real order answer `409` with `reason: NOT_FOR_REAL_ORDERS`.
 
 Code: `apps/api/src/promotions/` (`promotions.ts`, `math.ts`, `gate.ts`). Migration: `20261208004000_promotions`. Tests: `apps/api/test/promotions.test.mjs`.
 
@@ -53,7 +53,22 @@ Codes can be guessed, so the preview and an order with a code share one limit: 1
 - **Whole-order cancellation** releases the redemption: the counters go down by exactly what the order took, once (a conditional update on the redemption plus a unique `RELEASED` event). It is hooked where an order becomes `CANCELLED`: `closeLiveOrder` (shop refusals, customer and staff cancellation of real orders, returns that empty an order) and the recovery desk's `finishCancellation` (sandbox orders).
 - **A partial return or a shop refusing one part** keeps the redemption. How a refund would be reduced is a D12 question (below).
 
-## Owner decision D12 — what must be settled before real orders use codes
+## Shop-funded discounts on real orders (owner, 17 December 2026)
+
+A real cash order may use a code only when the promotion is `funding: MERCHANT`, tied to a branch, and of kind `FIXED_GOODS` or `PERCENT_GOODS` (`promotions/gate.ts` `realOrderPromotion`). Then:
+
+| Amount | Rule |
+|---|---|
+| `VendorOrder.shopDiscountPiasters` | The discount, on that shop's part only. A database check keeps it between 0 and `itemTotalPiasters`. A substitution that shrinks the part below it trims it (and the order's `goodsDiscountPiasters`) to the goods left. |
+| The shop's cash | `itemTotalPiasters − shopDiscountPiasters`. The Rider pays the shop exactly this at pickup (`MERCHANT_GOODS_PAYMENT`) and collects exactly this for the part at the door (`CUSTOMER_GOODS_COLLECTION`). The Rider's own cash is therefore unaffected. |
+| Delivery fee, commission | As quoted. The discount never touches them. |
+| Goods principal | `itemTotalPiasters` and `productsTotalPiasters` keep the list prices (reports show gross sales; the shop's statement shows what it was paid). |
+| Returns | The refund for returned goods is their share of what the customer paid, counted cumulatively per shop part: `floor((earlier + now) × paid / goods) − floor(earlier × paid / goods)`, so returning everything refunds exactly what was paid. |
+| Whole cancellation | Releases the use as before; a shop that was paid refunds the Rider what it was paid. |
+
+The API says where the field shows: `GET /api/live/regions/:id/status` has `promotionCodes`, and `POST /api/customer/cart/promotion-preview` with `live: true` answers `NOT_FOR_REAL_ORDERS` for any other kind. The shop sees the discount and what the Rider will pay it on its order card.
+
+## Owner decision D12 — what must still be settled before platform or delivery codes reach real orders
 
 Settle these with the accountant, then build the ledger rows, then set `PROMOTIONS_ACCOUNTING_APPROVED=true`. Until then staging and production refuse to start with `true`.
 
