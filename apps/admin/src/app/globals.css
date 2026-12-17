@@ -956,3 +956,10 @@ select:disabled { cursor: not-allowed; opacity: .65; }
   .ops-jobs, .ops-riders { grid-template-columns: minmax(0, 1fr); }
   .ops-toolbar > button { margin-inline-start: 0; }
 }
+
+/* A banner's words over its picture, as the customer app draws them. */
+.banner-preview { position: relative; border-radius: 14px; overflow: hidden; }
+.banner-preview img { display: block; width: 100%; height: auto; }
+.banner-words { position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: center; align-items: flex-start; gap: 6px; padding: 12px 16px; background: linear-gradient(to left, rgba(0, 0, 0, .55), rgba(0, 0, 0, 0) 75%); }
+.banner-words strong { color: #fff; font-size: 1.05rem; font-weight: 900; max-width: 65%; line-height: 1.4; }
+.banner-words span { background: var(--brand, #e60012); color: #fff; font-size: .8rem; font-weight: 800; border-radius: 10px; padding: 1px 10px; }

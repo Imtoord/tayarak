@@ -73,6 +73,35 @@ describe('Home banners', { concurrency: false }, () => {
     const log = (await L.ok(L.admin, `/admin/regions/${L.region.id}/activity`)).items.map(item => item.action); for (const action of ['BANNER_CREATED', 'BANNER_REMOVED']) assert.ok(log.includes(action), action);
   });
 
+  it('shows words on the picture and lets staff edit a banner (owner, 17 December 2026)', async () => {
+    const o = await L.order(1);
+    assert.equal((await create(L.admin, { title: 'عروض', caption: 'ع' })).status, 400, 'a caption of one letter');
+    assert.equal((await create(L.admin, { title: 'عروض', badge: 'x'.repeat(25) })).status, 400);
+    const made = (await create(L.admin, { title: 'عروض الشتا', caption: 'كل احتياجاتك في مكان واحد', badge: 'وتوصيل سريع', sortOrder: '5' })).body;
+    assert.deepEqual([made.caption, made.badge], ['كل احتياجاتك في مكان واحد', 'وتوصيل سريع']);
+    let shown = (await home(o.customer)).find(b => b.id === made.id);
+    assert.deepEqual([shown.caption, shown.badge], ['كل احتياجاتك في مكان واحد', 'وتوصيل سريع']);
+    const edit = (actor, body) => L.api(actor, `/banners/${made.id}`, 'PATCH', body, randomUUID());
+    assert.equal((await edit(L.merchants[0], { caption: 'خصم' })).status, 403);
+    assert.equal((await edit(L.admin, {})).status, 400, 'nothing to change');
+    assert.equal((await edit(L.admin, { title: 'x' })).status, 400);
+    assert.equal((await edit(L.admin, { branchId: 'missing' })).status, 404);
+    assert.equal((await edit(L.admin, { endsAt: '2020-01-01T00:00:00Z' })).status, 400);
+    assert.equal((await edit(L.admin, { extra: 1 })).status, 400);
+    const changed = await edit(L.admin, { title: 'خصم العيش', caption: 'العيش بنص التمن', badge: '', branchId: L.branches[0].id, sortOrder: 0 });
+    assert.equal(changed.status, 200, JSON.stringify(changed.body));
+    assert.deepEqual([changed.body.title, changed.body.caption, changed.body.badge, changed.body.branchId, changed.body.sortOrder], ['خصم العيش', 'العيش بنص التمن', null, L.branches[0].id, 0], 'an empty label removes it');
+    shown = (await home(o.customer)).find(b => b.id === made.id);
+    assert.deepEqual([shown.title, shown.caption, shown.badge, shown.shop.id], ['خصم العيش', 'العيش بنص التمن', null, L.branches[0].id]);
+    assert.equal((await edit(L.admin, { startsAt: new Date(Date.now() + 86400000).toISOString() })).status, 200);
+    assert.equal((await home(o.customer)).some(b => b.id === made.id), false, 'moved to a later start');
+    assert.equal((await edit(L.admin, { startsAt: null, branchId: null })).status, 200);
+    assert.ok((await home(o.customer)).some(b => b.id === made.id && b.shop === null));
+    const log = (await L.ok(L.admin, `/admin/regions/${L.region.id}/activity`)).items.map(item => item.action); assert.ok(log.includes('BANNER_EDITED'));
+    assert.equal((await L.api(L.admin, `/banners/${made.id}`, 'DELETE', { reason: 'test' }, randomUUID())).status, 200);
+    assert.equal((await edit(L.admin, { caption: 'بعد الشيل' })).status, 404, 'a banner taken down cannot be edited');
+  });
+
   it('keeps at most ten up in a region, and the database rules', async () => {
     const up = await L.db.homeBanner.count({ where: { regionId: L.region.id, status: 'APPROVED' } });
     for (let i = up; i < 10; i++) assert.equal((await create(L.admin, { title: `بانر ${i}` })).status, 201);
