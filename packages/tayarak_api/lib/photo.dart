@@ -210,7 +210,7 @@ class _PrivatePhotoState extends State<PrivatePhoto>
       child: ClipRRect(
         borderRadius: BorderRadius.circular(14),
         child: Material(
-          color: const Color(0xFFF0ECF1),
+          color: tayarakTint,
           child: InkWell(
             onTap: widget.deleted
                 ? null

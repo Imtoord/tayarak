@@ -151,7 +151,7 @@ class _RiderDemoState extends State<RiderDemo> {
                   Text(
                     tr('DEMO • محاكاة فقط — مفيش تتبع GPS أو طلبات حقيقية'),
                     style: const TextStyle(
-                      color: Color(0xFFB30010),
+                      color: tayarakDeepRed,
                       fontWeight: FontWeight.bold,
                     ),
                   ),
@@ -201,9 +201,7 @@ class _RiderDemoState extends State<RiderDemo> {
                             polylines: [
                               Polyline(
                                 points: model.route.map(point).toList(),
-                                color: model.frozen
-                                    ? Colors.grey
-                                    : const Color(0xFFE60012),
+                                color: model.frozen ? Colors.grey : tayarakRed,
                                 strokeWidth: 5,
                               ),
                             ],
@@ -223,8 +221,8 @@ class _RiderDemoState extends State<RiderDemo> {
                                         child: CircleAvatar(
                                           backgroundColor:
                                               entry.value['kind'] == 'pickup'
-                                              ? const Color(0xFFFFC845)
-                                              : const Color(0xFF2B2038),
+                                              ? tayarakGold
+                                              : tayarakInk,
                                           child: Text(
                                             '${entry.key + 1}',
                                             style: TextStyle(
@@ -245,7 +243,7 @@ class _RiderDemoState extends State<RiderDemo> {
                                     model.fixture['offer']['pickup'],
                                   ),
                                   child: const CircleAvatar(
-                                    backgroundColor: Color(0xFFFFC845),
+                                    backgroundColor: tayarakGold,
                                     child: Text('5'),
                                   ),
                                 ),
@@ -254,7 +252,7 @@ class _RiderDemoState extends State<RiderDemo> {
                                     model.fixture['offer']['dropoff'],
                                   ),
                                   child: const CircleAvatar(
-                                    backgroundColor: Color(0xFF2B2038),
+                                    backgroundColor: tayarakInk,
                                     child: Text(
                                       '6',
                                       style: TextStyle(color: Colors.white),
@@ -270,7 +268,7 @@ class _RiderDemoState extends State<RiderDemo> {
                                   decoration: BoxDecoration(
                                     color: model.stale || model.offline
                                         ? Colors.grey
-                                        : const Color(0xFFE60012),
+                                        : tayarakRed,
                                     shape: BoxShape.circle,
                                     border: Border.all(
                                       color: Colors.white,

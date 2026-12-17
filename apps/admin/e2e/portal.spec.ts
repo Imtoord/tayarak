@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { closeMenu, chooseRegion, expectAccessible, fixture, openMenu, openScreen, signIn, signOut, watchConsole, preferences } from './support';
+import { closeMenu, chooseRegion, expectAccessible, fixture, openMenu, openScreen, signIn, signOut, watchConsole, pick, preferences } from './support';
 
 // Each journey signs in once and walks its screens through the sidebar (see support.ts for why).
 // The journeys are independent; playwright.config.ts runs them one at a time.
@@ -181,7 +181,7 @@ test('merchant: branch orders, dark theme, add and edit a product, sign-out', as
   });
 
   await test.step('dark theme, kept across screens', async () => {
-    await (await preferences(page)).getByRole('combobox', { name: 'المظهر' }).selectOption('dark');
+    await pick(page, (await preferences(page)).getByRole('combobox', { name: 'المظهر' }), 'dark');
     await closeMenu(page);
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
     await expectAccessible(page, testInfo, 'merchant-orders-dark');
@@ -195,12 +195,12 @@ test('merchant: branch orders, dark theme, add and edit a product, sign-out', as
     const name = `عدس تجريبي ${world.run}-${mobile ? 'm' : 'd'}`;
     await form.getByLabel('اسم المنتج').fill(name);
     await form.getByLabel('السعر بالجنيه').fill('35');
+    // The quick form (owner, 17 December 2026): a size band instead of weight and volume; quantity under «تفاصيل أكتر».
+    await form.getByRole('button', { name: 'متوسط' }).click();
+    await form.getByText('تفاصيل أكتر').click();
     await form.getByLabel('الكمية المتاحة').fill('7');
-    await form.getByLabel('الوزن بالكيلو').fill('1');
-    await form.getByLabel('الحجم باللتر').fill('1.2');
-    await form.getByLabel('سبب التغيير').fill('اختبار آلي ببيانات مصطنعة');
     await form.getByRole('button', { name: 'حفظ المنتج' }).click();
-    await expect(page.locator('.portal-success', { hasText: 'اتحفظ. المنتج هيظهر للعملاء بعد مراجعة الإدارة.' })).toBeVisible();
+    await expect(form.locator('.quick-done', { hasText: `${name} اتحفظ، وهيظهر للعملاء بعد مراجعة الإدارة.` })).toBeVisible();
     const card = page.locator('article.case-card').filter({ has: page.getByRole('heading', { level: 3, name }) });
     await expect(card).toContainText('مستني مراجعة الإدارة');
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');

@@ -7,7 +7,7 @@ import 'package:tayarak_api/ui.dart';
 
 String _deliveryNumber(int value) => '$value';
 
-const _deliveryRed = Color(0xFFE60012), _deliveryInk = Color(0xFF2B2038);
+const _deliveryRed = tayarakRed, _deliveryInk = tayarakInk;
 Map<String, String> get _deliveryHoldLabels => {
   'WHOLE_ORDER_FROZEN': tr('العميل طلب الإلغاء، والإدارة بتراجعه.'),
   'MASTER_NOT_DELIVERY_OPEN': tr('الطلب مش في مرحلة التسليم.'),
@@ -142,7 +142,7 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
       children: [
         Icon(
           recorded ? Icons.check_circle : Icons.radio_button_unchecked,
-          color: recorded ? _deliveryRed : const Color(0xFFABA5B2),
+          color: recorded ? _deliveryRed : tayarakField,
           semanticLabel: recorded ? tr('متسجل') : tr('لسه مش متسجل'),
         ),
         const SizedBox(width: 12),
@@ -192,7 +192,7 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
     return Directionality(
       textDirection: appTextDirection,
       child: Scaffold(
-        backgroundColor: const Color(0xFFFFFCFA),
+        backgroundColor: tayarakCanvas,
         appBar: AppBar(
           title: Text(tr('متابعة التسليم')),
           foregroundColor: _deliveryInk,
@@ -258,7 +258,7 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
                         liveRegion: true,
                         child: Text(
                           error!,
-                          style: const TextStyle(color: Color(0xFFB00020)),
+                          style: const TextStyle(color: errorInk),
                         ),
                       ),
                     ],
@@ -678,7 +678,7 @@ class _RiderDeliveryHistoryScreenState
   Widget build(BuildContext context) => Directionality(
     textDirection: appTextDirection,
     child: Scaffold(
-      backgroundColor: const Color(0xFFFFFCFA),
+      backgroundColor: tayarakCanvas,
       appBar: AppBar(
         title: Text(tr('توصيلات سابقة')),
         actions: [
@@ -707,7 +707,7 @@ class _RiderDeliveryHistoryScreenState
                     liveRegion: true,
                     child: Text(
                       error!,
-                      style: const TextStyle(color: Color(0xFFB00020)),
+                      style: const TextStyle(color: errorInk),
                     ),
                   ),
                 if (!active)

@@ -21,14 +21,14 @@ describe('Real-order dispatch: retries, staff restart and manual offers', { conc
   }, { timeout: 180_000 });
   after(async () => { await L?.close(); for (const n of names) if (saved[n] === undefined) delete process.env[n]; else process.env[n] = saved[n]; });
 
-  /** A real one-shop order, ready for pickup. */
-  async function placed() {
+  /** A real one-shop order, ready for pickup ([accept] false: the shop has not answered yet). */
+  async function placed(accept = true) {
     const customer = await L.user('CUSTOMER');
     let c = await L.ok(customer, '/cart', 'POST', { regionId: L.region.id });
     c = await L.ok(customer, `/cart/items/${L.products[0].id}`, 'PUT', { qty: 1, expectedVersion: c.version });
     const quote = await L.ok(customer, '/quotes', 'POST', { cartVersion: c.version, vehicleType: 'MOTORCYCLE', destinationText: 'Synthetic real destination', destinationLat: 27.009, destinationLng: 31.009, locationConsent: true });
     const o = await L.ok(customer, '/live/orders', 'POST', { cartVersion: c.version, quoteId: quote.id });
-    for (const v of await L.db.vendorOrder.findMany({ where: { orderId: o.id } })) {
+    if (accept) for (const v of await L.db.vendorOrder.findMany({ where: { orderId: o.id } })) {
       let version = v.version;
       for (const status of ['ACCEPTED', 'PREPARING', 'READY']) version = (await L.ok(L.merchantOf(v.branchId), `/vendor-orders/${v.id}/status`, 'PATCH', { status, expectedVersion: version, reason: 'Synthetic preparation' })).version;
     }
@@ -43,13 +43,32 @@ describe('Real-order dispatch: retries, staff restart and manual offers', { conc
   const job = id => L.db.dispatchJob.findUniqueOrThrow({ where: { id }, include: { offers: true } });
   const expire = (jobId, msAgo) => L.db.dispatchOffer.updateMany({ where: { jobId }, data: { expiresAt: new Date(Date.now() - msAgo) } });
   const open = j => j.offers.filter(o => o.state === 'OFFERED' && new Date(o.expiresAt) > new Date());
+  /** Past the retry window, which starts when the shop accepted. */
+  const aged = async id => { const at = new Date(Date.now() - dispatchRetry.windowMs - 1000); await L.db.dispatchJob.update({ where: { id }, data: { createdAt: at } }); await L.db.dispatchJob.updateMany({ where: { id, searchFrom: { not: null } }, data: { searchFrom: at } }); };
+
+  it('waits for the shop: no Rider sees a real order before the shop accepts it, and the window starts then', async () => {
+    const [r] = await onlyRiders(1), o = await placed(false);
+    const queued = await L.db.dispatchJob.findUniqueOrThrow({ where: { orderId: o.id } });
+    await dispatch.advance(queued.id, true); await dispatch.advance(queued.id, false);
+    let now = await job(queued.id);
+    assert.equal(now.offers.length, 0, 'nothing offered before the shop accepts'); assert.notEqual(now.state, 'ADMIN', 'and no staff alert either');
+    assert.ok(!(await L.ok(r, '/rider/self')).offers.some(v => v.job.orderId === o.id));
+    await L.db.dispatchJob.update({ where: { id: queued.id }, data: { createdAt: new Date(Date.now() - dispatchRetry.windowMs - 1000) } });
+    assert.ok(!((await L.ok(L.admin, '/admin/inbox')).items.find(row => row.key === 'needsDispatch')?.count), 'a shop that has not answered is not a dispatch problem');
+    const [v] = await L.db.vendorOrder.findMany({ where: { orderId: o.id } });
+    await L.ok(L.merchantOf(v.branchId), `/vendor-orders/${v.id}/status`, 'PATCH', { status: 'PREPARING', expectedVersion: v.version, reason: 'Synthetic: taken' });
+    await dispatch.advance(queued.id, true);
+    now = await job(queued.id);
+    assert.equal(open(now)[0]?.riderId, r.profileId, 'offered as soon as the shop took it');
+    assert.ok((await job(queued.id)).searchFrom, 'the search starts from the shop\'s acceptance');
+  });
 
   it('keeps an order on every free Rider\'s screen until one accepts, adds Riders who come online, and tells the late one', async () => {
     const [a, b] = await onlyRiders(2), o = await placed();
     const first = await L.ok(L.admin, `/admin/dispatch/orders/${o.id}/match`, 'POST', { reason: 'Synthetic matching' });
     assert.equal(first.state, 'GROUP'); assert.deepEqual(open(first).map(f => f.riderId).sort(), [a.profileId, b.profileId].sort());
     // Past the retry window with nobody accepting: the offers stay, and staff see the order in their bell.
-    await L.db.dispatchJob.update({ where: { id: first.id }, data: { createdAt: new Date(Date.now() - dispatchRetry.windowMs - 1000) } });
+    await aged(first.id);
     await dispatch.advance(first.id, true);
     let now = await job(first.id);
     assert.equal(now.state, 'GROUP'); assert.equal(open(now).length, 2);
@@ -91,7 +110,7 @@ describe('Real-order dispatch: retries, staff restart and manual offers', { conc
     assert.equal(now.state, 'GROUP'); assert.equal(open(now).length, 0);
     assert.equal(await L.db.dispatchEvent.count({ where: { jobId: first.id, action: 'OFFERS_CREATED' } }), 2);
     // The window ends: staff are asked.
-    await L.db.dispatchJob.update({ where: { id: first.id }, data: { createdAt: new Date(Date.now() - dispatchRetry.windowMs - 1000) } });
+    await aged(first.id);
     await dispatch.advance(first.id, true);
     assert.equal((await job(first.id)).state, 'ADMIN');
     assert.equal(await L.db.dispatchAssignment.count({ where: { orderId: o.id } }), 0, 'never assigned without acceptance');

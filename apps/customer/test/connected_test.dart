@@ -324,6 +324,10 @@ void main() {
     (tester) async {
       var status = 'PENDING_CONFIRMATION', reads = 0;
       final api = await logged((request) async {
+        // «اطلب أي حاجة» requests refresh with the list too; only the orders' reads are counted here.
+        if (request.url.path.contains('anything')) {
+          return response(<Object>[]);
+        }
         reads++;
         return response({
           'items': [

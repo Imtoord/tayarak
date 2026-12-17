@@ -181,7 +181,7 @@ class _RiderEarningsPageState extends State<RiderEarningsPage> {
                 children: [
                   for (final (index, e) in shown.indexed) ...[
                     if (index > 0)
-                      const Divider(height: 1, color: Color(0xFFF3ECEE)),
+                      const Divider(height: 1, color: tayarakDivider),
                     Padding(
                       padding: const EdgeInsets.symmetric(vertical: 10),
                       child: Row(
@@ -253,7 +253,7 @@ class PeriodTabs extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(4),
       decoration: BoxDecoration(
-        color: const Color(0xFFF3ECEE),
+        color: tayarakDivider,
         borderRadius: BorderRadius.circular(14),
       ),
       child: Stack(

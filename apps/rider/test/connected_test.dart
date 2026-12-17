@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -220,20 +221,15 @@ void main() {
       await tester.pumpAndSettle();
       expect(accepted, true);
       expect(calls.where((path) => path.endsWith('rider/location')), isEmpty);
-      await tester.tap(find.text('الرحلات'));
-      await tester.pumpAndSettle();
-      // Top to bottom: the map comes first on «الرحلات».
+      // Accepting opens the trip's map at once (owner, 2026-12-17), with the step's card under it.
+      expect(find.byType(FlutterMap), findsOneWidget);
       for (final shown in [
         find.textContaining('الخريطة من غير شوارع'),
         find.text('دفع تمن البضاعة للمحل'),
         find.text('استلام البضاعة من المحل'),
         find.text('طلبات تجريبية'),
       ]) {
-        await tester.dragUntilVisible(
-          shown,
-          find.byType(ListView),
-          const Offset(0, -150),
-        );
+        await tester.ensureVisible(shown);
         expect(shown, findsOneWidget);
       }
       await tester.tap(find.text('حسابي'));

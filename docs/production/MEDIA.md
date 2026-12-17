@@ -34,13 +34,14 @@ Each shop (vendor) can have one logo and one cover, each with the same review as
 Region staff put up to 10 wide banners at the top of the customer home (portal page **بانرات الرئيسية**). Each banner has:
 
 - a title, which screen readers say;
+- optionally, words drawn on the picture: a headline (up to 40 characters) and a small red label (up to 24);
 - optionally, a shop that it opens;
 - an order;
 - optional start and end times.
 
-Staff make banners themselves, so there is no review step. A banner for a shop that cannot take orders (shut by staff, vendor off, pharmacy) is left out automatically. Taking a banner down keeps who, when and why, and drops the picture.
+Staff make banners themselves, so there is no review step. They can edit everything but the picture (`PATCH banners/:id`, recorded as `BANNER_EDITED`); to show another picture, add a new banner and take the old one down. A banner for a shop that cannot take orders (shut by staff, vendor off, pharmacy) is left out automatically. Taking a banner down keeps who, when and why, and drops the picture.
 
-While a region has no banner, the customer home shows its fixed artwork as before. The carousel never moves by itself: the customer swipes, or uses the dots, which are 44-point targets.
+While a region has no banner, the customer home shows its fixed artwork as before. The carousel moves to the next banner every two seconds (owner, 17 December 2026) and starts again after the last. It holds still while a finger is on it and for four seconds after, and never moves by itself when the phone asks for less motion or a screen reader is on. The customer can also swipe or use the dots, which are 44-point targets.
 
 - API: `POST admin/regions/:id/banners?title=…&branchId=…&sortOrder=…&startsAt=…&endsAt=…` with the JPEG as body; `GET admin/regions/:id/banners`; `DELETE banners/:id`; `GET catalog/banners?regionId=` for customers; public `GET banner-images/:id`.
 - Bucket keys: `banners/<id>/full.jpg` and `small.jpg`.

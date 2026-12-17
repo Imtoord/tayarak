@@ -27,7 +27,7 @@ import 'package:tayarak_api/ui.dart';
 import 'connected_customer.dart' show ApiWork, sessionLost;
 import 'map_tiles.dart';
 
-const _pickupGreen = Color(0xFF0F5B3A), _destinationRed = Color(0xFFD6001C);
+const _pickupGreen = successInk, _destinationRed = tayarakRed;
 
 IconData rideVehicleIcon(String vehicle) => switch (vehicle) {
   'CAR' => Icons.directions_car_filled_outlined,
@@ -1238,10 +1238,10 @@ class _CustomerRideScreenState extends State<CustomerRideScreen> {
       ),
     };
     final (ink, fill) = switch (rideStageTone(value.stage)) {
-      Tone.success => (const Color(0xFF0F5B3A), const Color(0xFFE5F5EC)),
-      Tone.warning => (const Color(0xFF7A4B00), const Color(0xFFFFF3DA)),
-      Tone.neutral => (tayarakInk, const Color(0xFFF0ECF1)),
-      _ => (const Color(0xFF264A7D), const Color(0xFFEAF1FB)),
+      Tone.success => (successInk, successSoft),
+      Tone.warning => (warningInk, warningSoft),
+      Tone.neutral => (tayarakInk, tayarakTint),
+      _ => (infoInk, infoSoft),
     };
     return Semantics(
       liveRegion: true,
@@ -1354,7 +1354,7 @@ class _CustomerRideScreenState extends State<CustomerRideScreen> {
       contentPadding: const EdgeInsetsDirectional.fromSTEB(14, 6, 8, 6),
       leading: DecoratedBox(
         decoration: const BoxDecoration(
-          color: Color(0xFFFFEFEA),
+          color: tayarakRedSoft,
           shape: BoxShape.circle,
         ),
         child: Padding(

@@ -675,4 +675,5 @@ const customerEnglish = <String, String>{
   'حفظنا الكود {code} لمراجعة الطلب.':
       "We kept the code {code} for your order review.",
   'اطلب من المحل': "Order from the shop",
+  'توصيل {amount}': "Delivery {amount}",
 };

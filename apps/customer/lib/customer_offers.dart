@@ -277,7 +277,7 @@ class DiscountCard extends StatelessWidget {
       label: tr('{headline}، {where}', {'headline': headline, 'where': where}),
       excludeSemantics: true,
       child: Material(
-        color: const Color(0xFFFFEDEA),
+        color: tayarakRedSoft,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
