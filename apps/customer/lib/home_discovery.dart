@@ -302,24 +302,24 @@ class FeaturedShopCard extends StatelessWidget {
                         fallback: categoryIcon(branch.category),
                       ),
                       if (featured)
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 8,
-                          vertical: 2,
-                        ),
-                        decoration: BoxDecoration(
-                          color: tayarakGold,
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                        child: Text(
-                          tr('مميز'),
-                          style: const TextStyle(
-                            color: tayarakInk,
-                            fontSize: 12,
-                            fontWeight: FontWeight.w900,
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 2,
+                          ),
+                          decoration: BoxDecoration(
+                            color: tayarakGold,
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: Text(
+                            tr('مميز'),
+                            style: const TextStyle(
+                              color: tayarakInk,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w900,
+                            ),
                           ),
                         ),
-                      ),
                     ],
                   ),
                   const SizedBox(height: 8),
