@@ -137,7 +137,7 @@ class _HomeLiveStripState extends State<HomeLiveStrip> {
     return Padding(
       padding: const EdgeInsets.only(top: 12),
       child: Material(
-        color: const Color(0xFFFFEDEB),
+        color: tayarakRedSoft,
         borderRadius: BorderRadius.circular(18),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
