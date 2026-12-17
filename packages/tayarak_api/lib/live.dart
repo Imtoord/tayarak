@@ -357,17 +357,27 @@ class LiveRegionStatus {
     this.paused = false,
     this.pickup = false,
     this.promotionCodes = false,
+    this.vehicles,
   });
   LiveRegionStatus.fromJson(Json v)
     : live = v['liveCashOnDelivery'] == true,
       paused = v['paused'] == true,
       pickup = v['liveCashOnDelivery'] == true && v['shopPickup'] == true,
       promotionCodes =
-          v['liveCashOnDelivery'] == true && v['promotionCodes'] == true;
+          v['liveCashOnDelivery'] == true && v['promotionCodes'] == true,
+      vehicles = v['vehicles'] is List
+          ? [
+              for (final x in v['vehicles'] as List)
+                if (liveVehicles.containsKey(x)) x as String,
+            ]
+          : null;
   final bool live, paused, pickup;
 
   /// The real checkout takes a discount code (shop-funded product discounts only). False from an older service.
   final bool promotionCodes;
+
+  /// The vehicles a delivery can be priced for in this region; null from an older service (then all are offered).
+  final List<String>? vehicles;
 }
 
 class LiveCustomerOrder {

@@ -33,7 +33,7 @@ export default function Join() {
       <label>{t('رقم الموبايل')}<input name="phone" type="tel" dir="ltr" required maxLength={20} autoComplete="tel" placeholder="01…" /></label>
       <label>{kind === 'SHOP' ? t('اسم المحل ونوعه') : t('بتوصّل بإيه؟ (عجلة، موتوسيكل، توك توك، عربية)')}<input name="detail" maxLength={120} /></label>
       <label>{t('حاجة عايز تقولها (اختياري)')}<textarea name="note" maxLength={500} rows={3} /></label>
-      <input name="website" tabIndex={-1} autoComplete="off" aria-hidden="true" style={{ position: 'absolute', left: '-9999px' }} />
+      <input name="website" tabIndex={-1} autoComplete="off" aria-hidden="true" style={{ position: 'absolute', insetInlineStart: 0, width: 1, height: 1, opacity: 0, overflow: 'hidden', clipPath: 'inset(50%)', pointerEvents: 'none' }} />
       <p className="hint">{t('بنستخدم اسمك ورقمك علشان نكلمك بس.')} <a href="/privacy">{t('سياسة الخصوصية')}</a>.</p>
       {error && <p role="alert" className="portal-error">{t(error)}</p>}
       <button className="primary" disabled={state === 'busy'}>{t('ابعت')}</button>

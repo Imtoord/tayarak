@@ -33,8 +33,10 @@ function Catalog({ session, expired }: { session: WebSession; expired: () => voi
   const { t, money, date } = useI18n();
   const desk = useRecovery(session, expired, accepted), { read } = desk, staff = session.actor?.role !== 'MERCHANT';
   const [vendors, setVendors] = useState<Vendor[] | null>(null), [branch, setBranch] = useState(''), [rows, setRows] = useState<Product[] | null>(null), [more, setMore] = useState(false), [editing, setEditing] = useState(''), [options, setOptions] = useState(''), [notice, setNotice] = useState(''), [find, setFind] = useState('');
-  const load = useCallback(async (id: string, cursor?: string) => {
-    if (!cursor) { setRows(null); setEditing(''); }
+  // keepOpen: after the quick form saved a product, the list is read again with the form left open, so its «اتحفظ»
+  // line stays on screen (QA 2026-12-17: closing and reopening the form wiped it).
+  const load = useCallback(async (id: string, cursor?: string, keepOpen = false) => {
+    if (!cursor) { if (!keepOpen) { setRows(null); setEditing(''); } }
     const page = parseProducts(await session.request(`branches/${encodeURIComponent(id)}/products${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ''}`));
     setRows(old => cursor && old ? [...old, ...page] : page); setMore(page.length === 50);
   }, [session]);
@@ -59,7 +61,7 @@ function Catalog({ session, expired }: { session: WebSession; expired: () => voi
     {branch && <ImportPanel session={session} expired={expired} branch={branch} onDone={() => read(() => load(branch))} />}</div>
     <RecoveryStatus {...desk} />
     {notice && <p role="status" className="panel">{t(notice)}</p>}
-    {editing === 'new' && branch && <QuickProduct session={session} branch={branch} staff={staff} sections={[...new Set((rows ?? []).map(row => row.section).filter((name): name is string => !!name))]} onSaved={async () => { await load(branch); setEditing('new'); }} onClose={() => setEditing('')} />}
+    {editing === 'new' && branch && <QuickProduct session={session} branch={branch} staff={staff} sections={[...new Set((rows ?? []).map(row => row.section).filter((name): name is string => !!name))]} onSaved={async () => { await load(branch, undefined, true); }} onClose={() => setEditing('')} />}
     {!rows && desk.busy && <Skeleton />}{vendors && !vendors.some(vendor => vendor.branches.length) && <Empty title={t('مفيش فروع مربوطة بحسابك')}>{t('كلّم مسؤول الخدمة علشان يربط حسابك بالفرع.')}</Empty>}
     {shown && !shown.length && <Empty title={rows?.length ? t('مفيش منتج بالاسم ده في المعروض') : t('الفرع لسه مفيهوش منتجات')}>{rows?.length ? undefined : t('ابدأ بإضافة أول منتج.')}</Empty>}
     <div className="case-grid">{shown?.map(row => <article className="case-card product-card" key={`${row.id}:${row.version}:${row.pendingImageId}:${row.imageId}`}><header><div><h3>{row.name}</h3><p>{row.weightGrams ? t('{weight} كجم', { weight: unscaled(row.weightGrams, 1000) }) : t('الوزن ناقص')} • {row.volumeCm3 ? t('{volume} لتر', { volume: unscaled(row.volumeCm3, 1000) }) : t('الحجم ناقص')}</p></div><Badge tone={!row.isApproved ? 'warning' : !row.isAvailable || !row.stockQuantity ? 'neutral' : 'success'}>{!row.isApproved ? t('مستني مراجعة الإدارة') : !row.isAvailable ? t('متوقف') : row.stockQuantity ? t('ظاهر للعملاء') : t('الكمية خلصت')}</Badge></header>

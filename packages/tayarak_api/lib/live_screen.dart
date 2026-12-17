@@ -932,6 +932,7 @@ class LiveCheckoutScreen extends StatefulWidget {
     this.editAddress,
     this.pickupAvailable = false,
     this.promotionCodes = false,
+    this.vehicles,
   });
   final TayarakApi api;
   final Cart cart;
@@ -939,6 +940,9 @@ class LiveCheckoutScreen extends StatefulWidget {
   /// The region takes discount codes on real orders (LiveRegionStatus.promotionCodes): a code field shows under the
   /// price. Only a product discount a shop funds is accepted; the server checks it again with the order.
   final bool promotionCodes;
+
+  /// The vehicles the region can price (LiveRegionStatus.vehicles); null offers every vehicle.
+  final List<String>? vehicles;
 
   /// «استلام من المحل» is switched on in the cart's region (LiveRegionStatus.pickup). Off by default.
   final bool pickupAvailable;
@@ -958,7 +962,14 @@ class _LiveCheckoutScreenState extends State<LiveCheckoutScreen>
     with _LiveWork {
   List<CustomerAddress>? places;
   CustomerAddress? place;
-  String vehicle = liveVehicles.keys.first;
+  late String vehicle = offered.keys.firstOrNull ?? liveVehicles.keys.first;
+
+  /// Only vehicles the region can price (QA 2026-12-17), in the usual order.
+  Map<String, String> get offered => {
+    for (final v in liveVehicles.entries)
+      if (widget.vehicles == null || widget.vehicles!.contains(v.key))
+        v.key: v.value,
+  };
   String preference = 'CONTACT_ME';
   LiveQuote? quote;
 
@@ -1109,50 +1120,58 @@ class _LiveCheckoutScreenState extends State<LiveCheckoutScreen>
   );
 
   /// «نوصّل بإيه؟» as one row of choices across the screen.
-  Widget vehiclePicker() => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      Text(
-        tr('نوصّل بإيه؟'),
-        style: const TextStyle(fontWeight: FontWeight.w800),
-      ),
-      const SizedBox(height: 6),
-      Row(
-        children: [
-          for (final v in liveVehicles.entries) ...[
-            if (v.key != liveVehicles.keys.first) const SizedBox(width: 6),
-            Expanded(
-              child: ChoiceChip(
-                showCheckmark: false,
-                label: SizedBox(
-                  width: double.infinity,
-                  child: Text(
-                    v.value,
-                    textAlign: TextAlign.center,
-                    maxLines: 1,
-                    overflow: TextOverflow.fade,
-                    softWrap: false,
+  Widget vehiclePicker() => offered.isEmpty
+      ? Notice(
+          tr('التوصيل لسه مش متاح في منطقتك. جرّب تاني بعد شوية.'),
+          tone: Tone.warning,
+        )
+      : Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              tr('نوصّل بإيه؟'),
+              style: const TextStyle(fontWeight: FontWeight.w800),
+            ),
+            const SizedBox(height: 6),
+            Row(
+              children: [
+                for (final v in offered.entries) ...[
+                  if (v.key != offered.keys.first) const SizedBox(width: 6),
+                  Expanded(
+                    child: ChoiceChip(
+                      showCheckmark: false,
+                      label: SizedBox(
+                        width: double.infinity,
+                        child: Text(
+                          v.value,
+                          textAlign: TextAlign.center,
+                          maxLines: 1,
+                          overflow: TextOverflow.fade,
+                          softWrap: false,
+                        ),
+                      ),
+                      labelPadding: EdgeInsets.zero,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 4,
+                        vertical: 8,
+                      ),
+                      selected: vehicle == v.key,
+                      onSelected: busy
+                          ? null
+                          : (_) {
+                              setState(() {
+                                vehicle = v.key;
+                                quote = null;
+                              });
+                              price();
+                            },
+                    ),
                   ),
-                ),
-                labelPadding: EdgeInsets.zero,
-                padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
-                selected: vehicle == v.key,
-                onSelected: busy
-                    ? null
-                    : (_) {
-                        setState(() {
-                          vehicle = v.key;
-                          quote = null;
-                        });
-                        price();
-                      },
-              ),
+                ],
+              ],
             ),
           ],
-        ],
-      ),
-    ],
-  );
+        );
 
   bool _again = false, _opened = false;
 
@@ -1164,7 +1183,12 @@ class _LiveCheckoutScreenState extends State<LiveCheckoutScreen>
       return;
     }
     final at = place, chosen = vehicle;
-    if (at == null || (pickup && canPickup) || quote != null) return;
+    if (at == null ||
+        (pickup && canPickup) ||
+        quote != null ||
+        offered.isEmpty) {
+      return;
+    }
     await work(() async {
       if (!_opened) {
         _opened = true;
@@ -1245,7 +1269,26 @@ class _LiveCheckoutScreenState extends State<LiveCheckoutScreen>
     ],
   );
 
-  Future<void> order() => work(() async {
+  /// A delivery price lives a few minutes (the region's quote time). One that ran out, or is about to, is asked again
+  /// before the order is sent, so «أكّد الطلب» never keeps sending a dead price (review, 2026-12-17).
+  Future<void> order() async {
+    if (quote != null &&
+        quote!.expiresAt.isBefore(
+          serviceNow().add(const Duration(seconds: 20)),
+        )) {
+      setState(() => quote = null);
+      await price();
+      if (mounted && quote != null) {
+        ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+          SnackBar(content: Text(tr('حدّثنا سعر التوصيل. راجعه وأكّد تاني.'))),
+        );
+      }
+      return;
+    }
+    await _send();
+  }
+
+  Future<void> _send() => work(() async {
     final code = promotion?.code;
     final action =
         'order:${quote!.id}:${slot ?? 'now'}:$preference:${code ?? ''}';
@@ -1618,6 +1661,7 @@ Widget _chatLink(
   onTap: () => Navigator.push<void>(
     context,
     MaterialPageRoute(
+      settings: chatRouteSettings,
       builder: (_) => ChatScreen(
         api: api,
         orderId: orderId,
@@ -1640,6 +1684,7 @@ Widget _contactRow(
   void open(String channel, String title) => Navigator.push<void>(
     context,
     MaterialPageRoute(
+      settings: chatRouteSettings,
       builder: (_) => ChatScreen(
         api: api,
         orderId: orderId,
