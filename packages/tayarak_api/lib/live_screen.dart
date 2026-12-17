@@ -1571,6 +1571,7 @@ Widget _chatLink(
   onTap: () => Navigator.push<void>(
     context,
     MaterialPageRoute(
+      settings: chatRouteSettings,
       builder: (_) => ChatScreen(
         api: api,
         orderId: orderId,
@@ -1593,6 +1594,7 @@ Widget _contactRow(
   void open(String channel, String title) => Navigator.push<void>(
     context,
     MaterialPageRoute(
+      settings: chatRouteSettings,
       builder: (_) => ChatScreen(
         api: api,
         orderId: orderId,

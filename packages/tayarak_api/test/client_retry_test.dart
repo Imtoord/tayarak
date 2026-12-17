@@ -41,8 +41,9 @@ void main() {
           drops--;
           throw http.ClientException('Connection closed before full header');
         }
-        if (path.endsWith('/status'))
+        if (path.endsWith('/status')) {
           return json({'liveCashOnDelivery': false});
+        }
         return json({'entryId': 'e1', 'amountPiasters': 100}, 201);
       }),
     );

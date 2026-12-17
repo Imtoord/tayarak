@@ -7,6 +7,7 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 import 'package:tayarak_api/l10n.dart';
 import 'package:tayarak_api/tayarak_api.dart';
+import 'package:tayarak_api/chat_screen.dart' show chatRouteSettings;
 import 'package:tayarak_api/ui.dart';
 
 import 'cart_store.dart';
@@ -44,13 +45,14 @@ class FloatingCartController extends NavigatorObserver with ChangeNotifier {
     _tell();
   }
 
-  /// Not over the cart itself, a checkout step, a dialog or a sheet.
+  /// Not over the cart itself, a checkout step, a chat, a dialog or a sheet.
   bool get visible {
     final top = _routes.lastOrNull;
     return _opened &&
         _api != null &&
         top is PageRoute &&
-        top.settings.name != withoutFloatingCart.name;
+        top.settings.name != withoutFloatingCart.name &&
+        top.settings.name != chatRouteSettings.name;
   }
 
   Future<void> open() async {

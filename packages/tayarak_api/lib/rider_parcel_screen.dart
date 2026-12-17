@@ -503,6 +503,7 @@ class _RiderParcelsScreenState extends State<RiderParcelsScreen> {
               onPressed: () => Navigator.push<void>(
                 context,
                 MaterialPageRoute(
+                  settings: chatRouteSettings,
                   builder: (_) => ChatScreen(
                     api: widget.api,
                     orderId: p.id,

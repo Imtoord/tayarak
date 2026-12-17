@@ -55,6 +55,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
       await Navigator.push(
         context,
         MaterialPageRoute<void>(
+          settings: chatRouteSettings,
           builder: (_) => ChatScreen(
             api: widget.api,
             orderId: target.id,
@@ -153,6 +154,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
         await Navigator.push(
           context,
           MaterialPageRoute<void>(
+            settings: kind == 'RIDER_RETURN' ? null : chatRouteSettings,
             builder: (_) => kind == 'RIDER_RETURN'
                 ? ReturnsScreen(api: widget.api)
                 : ChatScreen(

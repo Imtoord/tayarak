@@ -82,6 +82,11 @@ String anythingChatTitle(ChatParty peer, String code) =>
 
 /// A conversation about one order. It refreshes only while it is open and in
 /// front, and keeps no drafts.
+
+/// Every chat page is pushed with these settings, so an app can keep its floating buttons off the chat's composer
+/// and quick replies (QA 2026-12-17: the customer's floating cart covered them).
+const chatRouteSettings = RouteSettings(name: 'tayarak-chat');
+
 class ChatScreen extends StatefulWidget {
   const ChatScreen({
     super.key,
@@ -1168,6 +1173,7 @@ class _ChatInboxScreenState extends State<ChatInboxScreen>
                 await Navigator.push<void>(
                   context,
                   MaterialPageRoute(
+                    settings: chatRouteSettings,
                     builder: (_) => ChatScreen(
                       api: widget.api,
                       orderId: text(row['orderId']),
@@ -1324,6 +1330,7 @@ class _AnythingChatTileState extends State<AnythingChatTile> {
         await Navigator.push<void>(
           context,
           MaterialPageRoute(
+            settings: chatRouteSettings,
             builder: (_) => ChatScreen(
               api: widget.api,
               orderId: widget.orderId,

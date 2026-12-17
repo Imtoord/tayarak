@@ -474,6 +474,7 @@ class _CustomerAccountState extends State<CustomerAccount> with ApiWork {
           onTap: () => Navigator.push(
             context,
             MaterialPageRoute<void>(
+              settings: chatRouteSettings,
               builder: (_) => ChatInboxScreen(api: widget.api),
             ),
           ),
@@ -2724,6 +2725,7 @@ class _CustomerOrderDetailState extends State<CustomerOrderDetail>
   void chat(String channel, String title) => Navigator.push<void>(
     context,
     MaterialPageRoute(
+      settings: chatRouteSettings,
       builder: (_) => ChatScreen(
         api: widget.api,
         orderId: widget.orderId,
