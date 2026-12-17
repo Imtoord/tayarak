@@ -1281,6 +1281,12 @@ model VehiclePolicy {
   quoteTtlSeconds Int
   locationMaxAgeSeconds Int
   routeMaxAgeSeconds Int
+  /// Expanding search (logistics/search-radius.ts): the circle around the pickup starts here and grows by the step
+  /// every searchStepSeconds up to searchMaxMeters. Rides of this region and vehicle use the same values.
+  searchStartMeters Int @default(1000)
+  searchStepMeters Int @default(1000)
+  searchStepSeconds Int @default(1)
+  searchMaxMeters Int @default(15000)
   updatedAt DateTime @updatedAt @db.Timestamptz(3)
   @@unique([regionId, vehicleType])
 }
@@ -3173,7 +3179,8 @@ model Ride {
   rider Rider? @relation(fields: [riderId], references: [id], onDelete: Restrict)
   /// Grows each time the search for a Rider starts again (a Rider gave the ride back).
   searchNo Int @default(1)
-  /// 0: nobody asked yet; 1: the nearest Rider; 2: a group; 3: staff must step in.
+  /// 0: nobody asked yet; 1: offered to the Riders in the circle; 3: nobody accepted for ten minutes, staff may step in
+  /// (the search goes on). 2 was a group round before the expanding search.
   searchRound Int @default(0)
   searchStartedAt DateTime @default(now()) @db.Timestamptz(3)
   acceptedAt DateTime? @db.Timestamptz(3)

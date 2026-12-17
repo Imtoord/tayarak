@@ -153,42 +153,69 @@ describe('Personal ride: request, search, trip, cash and cancellation', { concur
     assert.equal(await L.db.ride.count({ where: { customerId: racer.id } }), 1);
   });
 
-  it('asks the nearest free Rider first, then a group, and shows a Rider only what they need to decide', async () => {
+  it('asks the nearest free Rider first, farther ones as the circle grows, and shows a Rider only what they need to decide', async () => {
+    // From the pickup point: near 0.15 km, far 7.1 km, third 8.6 km. The circle starts at 1 km and grows 1 km a second.
     const near = await riderAt(27.003, 31.003), far = await riderAt(27.05, 31.05), third = await riderAt(27.06, 31.06), car = await riderAt(27.002, 31.002, 'CAR');
     const { customer, id } = await request();
     assert.equal((await home(far)).offers.length, 0); assert.equal((await home(third)).offers.length, 0); assert.equal((await home(car)).offers.length, 0, 'another vehicle is never asked');
     const [offer] = (await home(near)).offers;
     assert.equal(offer.rideId, id); assert.equal(offer.farePiasters, FARE); assert.equal(offer.earningsPiasters, FARE - COMMISSION); assert.equal(offer.pickupMeters, metres({ lat: 27.003, lng: 31.003 }, { lat: A.pickupLat, lng: A.pickupLng }));
     assert.deepEqual(offer.pickup, { text: A.pickupText, lat: A.pickupLat, lng: A.pickupLng }); assert.equal(offer.routeMeters, 2826);
+    assert.ok(new Date(offer.expiresAt) - Date.now() > 365 * 86_400_000, 'an automatic offer waits for an answer');
     const text = JSON.stringify(await home(near));
     assert.ok(!text.includes('Synthetic CUSTOMER') && !text.includes('startCode') && !text.includes(customer.id), 'no customer name, id or code in an offer');
     assert.equal((await row(id)).searchRound, 1);
     await tick();
     assert.equal((await row(id)).searchRound, 1, 'an open offer is waited for');
-    // The nearest says no: the next two are asked together (groupSize 2), and the one who refused is not asked again.
+    assert.equal((await home(far)).offers.length, 0, 'still one kilometre');
+    // The nearest says no: nobody else is that close yet, and the one who refused is not asked again.
     assert.equal((await L.api(far, `/live/rides/offers/${offer.id}/reject`, 'POST', {})).status, 404, 'not their offer');
     const key = randomUUID();
     assert.deepEqual(await L.ok(near, `/live/rides/offers/${offer.id}/reject`, 'POST', {}, key), { rejected: true });
     assert.deepEqual(await L.ok(near, `/live/rides/offers/${offer.id}/reject`, 'POST', {}, key), { rejected: true });
     assert.equal((await L.api(near, `/live/rides/offers/${offer.id}/reject`, 'POST', {})).status, 409);
     assert.equal((await L.api(near, `/live/rides/offers/${offer.id}/accept`, 'POST', {})).status, 409, 'a refused offer is closed');
-    assert.equal((await row(id)).searchRound, 2);
-    assert.equal((await home(far)).offers.length, 1); assert.equal((await home(third)).offers.length, 1); assert.equal((await home(near)).offers.length, 0);
-    // Their time runs out: staff are asked to step in, and a Rider who comes free later is still asked.
-    await L.db.rideOffer.updateMany({ where: { rideId: id, state: 'OFFERED' }, data: { createdAt: new Date(Date.now() - 600_000), expiresAt: new Date(Date.now() - 1000) } });
-    assert.equal((await home(far)).offers.length, 0, 'an expired offer is not shown');
+    assert.equal((await home(far)).offers.length, 0);
+    // Seven and a half seconds: 8 km, the far Rider is asked; a second more, the third one too.
+    const service = L.app.get(RideService), searched = ms => L.db.ride.update({ where: { orderId: id }, data: { searchStartedAt: new Date(Date.now() - ms), version: { increment: 1 } } });
+    await searched(7500); await service.advance(id, true, true);
+    assert.equal((await home(far)).offers.length, 1); assert.equal((await home(third)).offers.length, 0);
+    await searched(8500); await service.advance(id, true, true);
+    assert.equal((await home(third)).offers.length, 1); assert.equal((await home(near)).offers.length, 0);
+    // Ten minutes without an acceptance: staff are asked to step in, the offers stay and a Rider who comes free is still asked.
+    await searched(11 * 60_000);
     await tick();
     const slow = await row(id);
     assert.equal(slow.searchRound, 3); assert.equal(slow.stage, 'SEARCHING');
     assert.equal((await view(customer, id)).searchSlow, true);
-    assert.deepEqual((await L.db.rideOffer.findMany({ where: { rideId: id }, orderBy: { createdAt: 'asc' } })).map(o => o.state).sort(), ['EXPIRED', 'EXPIRED', 'REJECTED']);
+    assert.deepEqual((await L.db.rideOffer.findMany({ where: { rideId: id } })).map(o => o.state).sort(), ['OFFERED', 'OFFERED', 'REJECTED']);
     const list = await L.ok(L.admin, `/admin/regions/${L.region.id}/rides?stage=OPEN`);
     assert.equal(list.counts.needsStaff, 1); assert.equal(list.items.find(i => i.id === id).needsStaff, true);
     const late = await riderAt(27.004, 31.004);
     await tick();
-    assert.equal((await home(late)).offers.length, 1);
-    assert.deepEqual((await L.db.rideEvent.findMany({ where: { rideId: id }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] })).map(e => e.action), ['REQUESTED', 'OFFERS_CREATED', 'OFFER_REJECTED', 'OFFERS_CREATED', 'OFFERS_EXPIRED', 'STAFF_NEEDED', 'OFFERS_CREATED']);
+    assert.equal((await home(late)).offers.length, 1); assert.equal((await home(far)).offers.length, 1);
+    const events = await L.db.rideEvent.findMany({ where: { rideId: id }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] });
+    assert.deepEqual(events.map(e => e.action), ['REQUESTED', 'OFFERS_CREATED', 'OFFER_REJECTED', 'OFFERS_CREATED', 'OFFERS_CREATED', 'STAFF_NEEDED', 'OFFERS_CREATED']);
+    assert.deepEqual(events.filter(e => e.action === 'OFFERS_CREATED').map(e => e.detail.radiusMeters), [1000, 8000, 9000, 15000]);
     assert.deepEqual((await notices(late)).map(n => [n.kind, n.resourceType, n.orderId]), [['RIDE_OFFER', 'RIDER_RIDE', id]]);
+  });
+
+  it('keeps growing from the stored start after a restart, never asks twice and never lets an offer run out', async () => {
+    const near = await riderAt(27.003, 31.003), mid = await riderAt(27.025, 31.002), { id } = await request();
+    assert.equal((await home(near)).offers.length, 1); assert.equal((await home(mid)).offers.length, 0);
+    // A restarted API: a new service with no memory; the circle comes from searchStartedAt alone.
+    const service = L.app.get(RideService), fresh = new RideService(service.db, service.routing, service.mutations);
+    await L.db.ride.update({ where: { orderId: id }, data: { searchStartedAt: new Date(Date.now() - 2500), version: { increment: 1 } } });
+    assert.equal(await fresh.ringTick(), true);
+    assert.equal((await home(mid)).offers.length, 1, '2.6 km away: inside 3 km after two seconds');
+    assert.equal(await L.db.rideOffer.count({ where: { rideId: id, riderId: near.profileId } }), 1, 'the nearest is not asked again');
+    assert.equal((await notices(near)).filter(n => n.kind === 'RIDE_OFFER').length, 1);
+    // Two hours on, with no search limit set: still searching, still offered.
+    await L.db.ride.update({ where: { orderId: id }, data: { searchStartedAt: new Date(Date.now() - 2 * 3_600_000), version: { increment: 1 } } });
+    assert.equal(await fresh.leaderTick(), true);
+    assert.equal((await row(id)).stage, 'SEARCHING');
+    assert.deepEqual((await L.db.rideOffer.findMany({ where: { rideId: id } })).map(o => o.state), ['OFFERED', 'OFFERED']);
+    assert.equal((await home(near)).offers.length, 1); assert.equal((await home(mid)).offers.length, 1);
   });
 
   it('never asks a Rider who is offline, stale, suspended or already carrying an order', async () => {
@@ -216,7 +243,9 @@ describe('Personal ride: request, search, trip, cash and cancellation', { concur
     const [offerA] = (await home(a)).offers, [offerB] = (await home(b)).offers;
     const [ra, rb] = await Promise.all([L.api(a, `/live/rides/offers/${offerA.id}/accept`, 'POST', {}), L.api(b, `/live/rides/offers/${offerB.id}/accept`, 'POST', {})]);
     assert.deepEqual([ra.status, rb.status].sort(), [201, 409], JSON.stringify([ra.body, rb.body]));
+    assert.equal((ra.status === 409 ? ra : rb).body.message, 'Another Rider already took this order');
     const winner = ra.status === 201 ? a : b, loser = winner === a ? b : a;
+    assert.ok((await notices(loser)).some(n => n.kind === 'RIDE_OFFER_TAKEN' && n.orderId === id), 'the others are told');
     const stored = await row(id);
     assert.equal(stored.stage, 'ASSIGNED'); assert.equal(stored.riderId, winner.profileId);
     assert.deepEqual((await L.db.rideOffer.findMany({ where: { rideId: id } })).map(o => o.state).sort(), ['ACCEPTED', 'REJECTED', 'REVOKED']);
@@ -428,6 +457,9 @@ describe('Personal ride: request, search, trip, cash and cancellation', { concur
   it('gives staff the list, the history, a hand-made offer and a cancellation; nobody else', async () => {
     const rider = await riderAt(27.001, 31.001), outsider = await L.user('ADMIN', 'other region admin'), { customer, id } = await request();
     await L.ok(rider, `/live/rides/offers/${(await home(rider)).offers[0].id}/reject`, 'POST', {});
+    // Ten minutes without an acceptance: staff are asked to step in.
+    await L.db.ride.update({ where: { orderId: id }, data: { searchStartedAt: new Date(Date.now() - 11 * 60_000), version: { increment: 1 } } });
+    assert.equal(await L.app.get(RideService).leaderTick(), true);
     const list = `/admin/regions/${L.region.id}/rides`;
     for (const actor of [customer, rider, L.merchants[0]]) { assert.equal((await L.api(actor, list)).status, 403); assert.equal((await L.api(actor, `/admin/rides/${id}`)).status, 403); assert.equal((await L.api(actor, `/admin/rides/${id}/cancel`, 'POST', { reason: 'x' })).status, 403); assert.equal((await L.api(actor, `${list}/tick`, 'POST')).status, 403); }
     for (const path of [list, `/admin/rides/${id}`]) assert.equal((await L.api(outsider, path)).status, 404);
@@ -520,11 +552,12 @@ describe('Personal ride: request, search, trip, cash and cancellation', { concur
     await backdate('RideQuote', 'ride_quote_immutable', () => L.db.$executeRaw`UPDATE "RideQuote" SET "createdAt" = now() - interval '3 days', "expiresAt" = now() - interval '2 days' WHERE id IN (${old.id}, ${usedOld.id})`);
     const service = L.app.get(RideService);
     assert.equal(await service.leaderTick(), true);
-    assert.deepEqual((await L.db.rideOffer.findMany({ where: { rideId: made.id } })).map(o => o.state), ['EXPIRED']);
-    assert.equal((await row(made.id)).searchRound, 3, 'the only Rider let it pass: staff are told');
+    // An offer that ran out before automatic offers stopped running out is closed, and the Rider is asked again.
+    assert.deepEqual((await L.db.rideOffer.findMany({ where: { rideId: made.id } })).map(o => o.state).sort(), ['EXPIRED', 'OFFERED']);
+    assert.equal((await row(made.id)).searchRound, 1);
     assert.equal(await L.db.rideQuote.count({ where: { id: old.id } }), 0, 'unused and long expired: forgotten');
     assert.equal(await L.db.rideQuote.count({ where: { id: { in: [kept.id, usedOld.id] } } }), 2, 'a fresh fare and the fare of a ride are kept');
-    assert.equal((await home(rider)).offers.length, 0);
+    assert.equal((await home(rider)).offers.length, 1);
     // With nobody to ask at all, the round waits ten minutes before it calls staff.
     await L.ok(L.admin, `/admin/rides/${made.id}/cancel`, 'POST', { reason: 'Synthetic' });
     await L.db.rider.updateMany({ data: { online: false } });

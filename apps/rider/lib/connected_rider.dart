@@ -1276,7 +1276,11 @@ class _ConnectedRiderState extends State<ConnectedRider>
                     fontWeight: FontWeight.w800,
                   ),
                 ),
-                if (ended) StatusChip(tr('العرض انتهى • حدّث القائمة')),
+                // Open until answered (radius dispatch): no countdown, only that it waits for the Rider.
+                if (offer.untilAnswered)
+                  StatusChip(tr('مستني ردك'), tone: Tone.info)
+                else if (ended)
+                  StatusChip(tr('العرض انتهى • حدّث القائمة')),
               ],
             ),
             const SizedBox(height: 6),

@@ -33,8 +33,9 @@ it('builds complete Rider and policy commands from the version that was read', (
   const values = { status: 'SUSPENDED', vehicleType: 'CAR', settlementCycle: 'MONTHLY', weight: '40', volume: '60', cash: '500', maxOrders: '' }, command = riderChanges(rider, values, 'سبب');
   assert.deepEqual(command, { userId: 'u1', regionId: 'g1', expectedVersion: 2, vehicleType: 'CAR', status: 'SUSPENDED', settlementCycle: 'MONTHLY', capacityWeightGrams: 40000, capacityVolumeCm3: 60000, cashLimitPiasters: 50000, maxOrdersOverride: null, cargoClasses: ['GENERAL'], reason: 'سبب' });
   assert.throws(() => riderChanges(rider, { ...values, maxOrders: '0' }, 'x'), ApiError);
-  const typed = Object.fromEntries(policyFields.map(field => [field.name, '1'])); assert.equal(policyFrom(null, typed, 'x').expectedVersion, 0); assert.equal(policyFrom({ version: 7, cargoClasses: ['COLD'], incompatibleCargoPairs: [] }, typed, 'x').cargoClasses[0], 'COLD');
-  for (const bad of [{ groupSize: '11' }, { quoteTtlSeconds: '301' }, { maxDeliverySeconds: '0' }, { maxDetourBps: '100.5' }]) assert.throws(() => policyFrom(null, { ...typed, ...bad }, 'x'), ApiError, JSON.stringify(bad));
+  const typed = Object.fromEntries(policyFields.map(field => [field.name, String(field.min ?? 1)])); assert.equal(policyFrom(null, typed, 'x').expectedVersion, 0); assert.equal(policyFrom({ version: 7, cargoClasses: ['COLD'], incompatibleCargoPairs: [] }, typed, 'x').cargoClasses[0], 'COLD');
+  assert.deepEqual([policyFrom(null, typed, 'x').searchStartMeters, policyFrom(null, { ...typed, searchMaxMeters: '15000' }, 'x').searchMaxMeters], [100, 15000]);
+  for (const bad of [{ groupSize: '11' }, { quoteTtlSeconds: '301' }, { maxDeliverySeconds: '0' }, { maxDetourBps: '100.5' }, { searchStartMeters: '99' }, { searchStepSeconds: '601' }, { searchMaxMeters: '50001' }, { searchStepMeters: '1.5' }]) assert.throws(() => policyFrom(null, { ...typed, ...bad }, 'x'), ApiError, JSON.stringify(bad));
 });
 it('refuses malformed rows instead of showing guesses', () => {
   assert.equal(parseProducts([product]).length, 1); assert.equal(parseRiders([rider]).length, 1);

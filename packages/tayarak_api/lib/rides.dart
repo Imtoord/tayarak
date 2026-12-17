@@ -164,6 +164,9 @@ class RideOffer {
   final int? routeMeters, routeSeconds;
   final RidePoint pickup, destination;
   bool get expired => !serviceNow().isBefore(expiresAt);
+
+  /// An automatic offer stays until the Rider answers (the server sets its end years ahead); a staff offer has a time.
+  bool get untilAnswered => expiresAt.difference(serviceNow()).inDays >= 1;
 }
 
 /// The Rider's own ride in hand, or one from their history.

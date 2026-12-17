@@ -101,6 +101,11 @@ export default {
   'صلاحية السعر للعميل': 'Customer price valid for',
   'أقدم موقع مقبول': 'Oldest accepted location',
   'أقدم مسار مقبول': 'Oldest accepted route',
+  'دايرة البحث في الأول': 'Search circle at the start',
+  'الدايرة بتكبر كل مرة': 'Circle grows each step by',
+  'الدايرة بتكبر كل': 'Circle grows every',
+  'أكبر دايرة بحث': 'Largest search circle',
+  'متر': 'm',
 
   // Riders page.
   'ملفات المندوبين': 'Rider profiles',
