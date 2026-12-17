@@ -71,12 +71,7 @@ void main() {
     await tester.pumpWidget(const TayarakCustomer());
     await tester.pumpAndSettle();
     final bar = tester.getTopLeft(find.text('حسابي')).dy - 30;
-    for (final name in [
-      'اطلب أي حاجة',
-      'مشوار شخصي',
-      'محلات متنوعة',
-      'المزيد',
-    ]) {
+    for (final name in ['اطلب أي حاجة', 'محلات متنوعة', 'المزيد']) {
       expect(
         tester.getBottomLeft(find.text(name)).dy,
         lessThan(bar),
@@ -88,7 +83,12 @@ void main() {
           find.ancestor(of: find.text(name), matching: find.byType(InkWell)),
         )
         .height;
-    expect(height('محلات متنوعة'), height('مطاعم'));
+    expect(height('محلات متنوعة'), height('صيدليات'));
+    // The sections repeat no service card (owner review, 2026-12-17).
+    expect(find.text('توصيل طرود'), findsNothing);
+    expect(find.text('مطاعم'), findsNothing);
+    // Rides are closed here: no tile for a service the area does not have.
+    expect(find.text('مشوار شخصي'), findsNothing);
     expect(height('طلبات المطاعم'), height('توصيل طرد'));
 
     // The end of the page comes out from behind the bar.
@@ -103,14 +103,14 @@ void main() {
       lessThan(bar),
     );
   });
-  testWidgets('the parcels section opens the parcel service', (tester) async {
+  testWidgets('the parcel card opens the parcel service', (tester) async {
     tester.view.physicalSize = const Size(411, 914);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
     await tester.pumpWidget(const TayarakCustomer());
     await tester.pumpAndSettle();
-    await tester.tap(find.text('توصيل طرود'));
+    await tester.tap(find.text('توصيل طرد'));
     await tester.pumpAndSettle();
     expect(find.text('سجّل دخولك علشان تبعت طرد.'), findsOneWidget);
   });

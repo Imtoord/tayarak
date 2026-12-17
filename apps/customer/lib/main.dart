@@ -27,6 +27,7 @@ import 'l10n_en.dart';
 import 'customer_search.dart';
 import 'home_banners.dart';
 import 'home_discovery.dart';
+import 'home_live_strip.dart';
 import 'saved_area.dart';
 
 const brandRed = tayarakRed;
@@ -230,6 +231,10 @@ class _CustomerHomeState extends State<CustomerHome> {
         },
       );
     }
+    // Signed in already (a client handed in): whether rides are open here decides the ride tile.
+    if (widget.client?.authenticated == true) {
+      unawaited(loadRide().catchError((Object _) {}));
+    }
     // A client handed in with a stored session but not signed in yet is a cold start too (tests).
     final client = widget.client;
     if (client == null || (client.store != null && !client.authenticated)) {
@@ -258,7 +263,10 @@ class _CustomerHomeState extends State<CustomerHome> {
   /// Null until a region is chosen.
   String? region;
   void setRegion(String? name) {
-    if (mounted) setState(() => region = name);
+    if (!mounted) return;
+    final changed = name != region;
+    setState(() => region = name);
+    if (changed) unawaited(loadRide().catchError((Object _) {}));
   }
 
   /// A returning customer sees their own region, not a request to choose one.
@@ -276,11 +284,22 @@ class _CustomerHomeState extends State<CustomerHome> {
 
   /// The customer's open ride, for the shortcut on the home page. Null when there is none or rides are closed.
   String? activeRideId;
+
+  /// Whether personal rides are open in the customer's area: the home shows «مشوار شخصي» only then.
+  bool rideOpen = false;
   Future<void> loadRide() async {
     if (!api.authenticated) return;
     final ride = await api.activeRide();
-    if (mounted && ride?.id != activeRideId) {
-      setState(() => activeRideId = ride?.id);
+    var open = false;
+    try {
+      final id = (await api.cart()).regionId;
+      if (id != null) open = (await api.rideRegion(id)).open;
+    } on ApiException catch (_) {}
+    if (mounted && (ride?.id != activeRideId || open != rideOpen)) {
+      setState(() {
+        activeRideId = ride?.id;
+        rideOpen = open;
+      });
     }
   }
 
@@ -574,6 +593,11 @@ class _CustomerHomeState extends State<CustomerHome> {
                             region: region,
                             fallback: const _WelcomeBanner(),
                           ),
+                          HomeLiveStrip(
+                            api: api,
+                            region: region,
+                            onOpenOrders: () => setState(() => tab = 3),
+                          ),
                           if (activeRideId != null)
                             Padding(
                               padding: const EdgeInsets.only(top: 12),
@@ -597,7 +621,16 @@ class _CustomerHomeState extends State<CustomerHome> {
                                 ),
                               ),
                             ),
-                          categoryGrid(visible),
+                          categoryGrid(
+                            visible
+                                .where(
+                                  (c) =>
+                                      c.$1 != tr('توصيل طرود') &&
+                                      c.$4 != 'RESTAURANT',
+                                )
+                                .toList(),
+                            columns: 3,
+                          ),
                           HomeDiscoveryRows(api: api, region: region),
                           const SizedBox(height: 18),
                           careNote(),
@@ -649,6 +682,10 @@ class _CustomerHomeState extends State<CustomerHome> {
               ),
               Text(
                 tr('السعر ووقت الوصول بيظهروا قبل تأكيد الطلب.'),
+                style: const TextStyle(fontSize: 13),
+              ),
+              Text(
+                tr('ادفع كاش عند الاستلام، واطلب من أكتر من محل في نفس الطلب.'),
                 style: const TextStyle(fontSize: 13),
               ),
             ],
@@ -772,17 +809,16 @@ class _CustomerHomeState extends State<CustomerHome> {
   Widget categoryGrid(
     List<(String, Color, Rect, String?)> visible, {
     bool large = false,
+    int? columns,
   }) => LayoutBuilder(
     builder: (context, box) {
       // Larger text needs fewer columns, not clipped labels.
       final scale = MediaQuery.textScalerOf(context).scale(1);
-      final columns = scale > 1.4
+      final perRow = scale > 1.4
           ? 2
-          : large || box.maxWidth < 340
-          ? 3
-          : 4;
-      final width = (box.maxWidth - (columns - 1) * 10) / columns;
-      return tileRows(columns, [
+          : columns ?? (large || box.maxWidth < 340 ? 3 : 4);
+      final width = (box.maxWidth - (perRow - 1) * 10) / perRow;
+      return tileRows(perRow, [
         for (final c in visible)
           Material(
             color: c.$2,
@@ -821,7 +857,8 @@ class _CustomerHomeState extends State<CustomerHome> {
   Widget serviceGrid() => LayoutBuilder(
     builder: (context, box) {
       final scale = MediaQuery.textScalerOf(context).scale(1);
-      return tileRows(scale > 1.4 || box.maxWidth < 280 ? 1 : 2, [
+      final columns = scale > 1.4 || box.maxWidth < 280 ? 1 : 2;
+      final tiles = [
         service(
           tr('طلبات المطاعم'),
           const Rect.fromLTWH(332, 466, 217, 176),
@@ -837,12 +874,26 @@ class _CustomerHomeState extends State<CustomerHome> {
           const Rect.fromLTWH(44, 762, 216, 187),
           orderAnything,
         ),
-        service(
-          tr('مشوار شخصي'),
-          const Rect.fromLTWH(334, 762, 222, 187),
-          openRide,
-        ),
-      ]);
+        // Cars and drivers are a different service: shown only where the area has them open.
+        if (rideOpen || activeRideId != null)
+          service(
+            tr('مشوار شخصي'),
+            const Rect.fromLTWH(334, 762, 222, 187),
+            openRide,
+          ),
+      ];
+      // An odd last service takes the whole row instead of leaving a hole.
+      if (columns == 2 && tiles.length.isOdd) {
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            tileRows(2, tiles.sublist(0, tiles.length - 1)),
+            const SizedBox(height: 10),
+            tiles.last,
+          ],
+        );
+      }
+      return tileRows(columns, tiles);
     },
   );
 
@@ -1076,13 +1127,18 @@ class _HomeHeader extends StatelessWidget {
                   ),
                   TextButtonTheme(
                     data: TextButtonThemeData(
+                      // A small outlined pill, lighter than the bell: a setting, not a tab.
                       style: TextButton.styleFrom(
                         foregroundColor: Colors.white,
-                        padding: const EdgeInsets.symmetric(horizontal: 8),
-                        minimumSize: const Size(48, 48),
+                        padding: const EdgeInsets.symmetric(horizontal: 10),
+                        minimumSize: const Size(48, 32),
+                        tapTargetSize: MaterialTapTargetSize.padded,
+                        shape: const StadiumBorder(
+                          side: BorderSide(color: Color(0x99FFFFFF)),
+                        ),
                         textStyle: const TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w800,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
                         ),
                       ),
                     ),

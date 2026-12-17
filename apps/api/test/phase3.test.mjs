@@ -17,7 +17,10 @@ if (new URL(process.env.DATABASE_URL).pathname === new URL(process.env.TEST_DATA
 process.env.DATABASE_URL=process.env.TEST_DATABASE_URL; process.env.NODE_ENV='test'; process.env.PHASE2_TEST_CHECKOUT='true';
 const db=new PrismaClient(); const prefix=`phase3-${randomUUID()}`; const tokens=new Map();
 let app,base,region,foreignRegion,admin,foreignAdmin,merchant,products,branches,hash,routing;
-const policyDefaults={ maxOrders:3,maxWeightGrams:10000,maxVolumeCm3:10000,cargoClasses:['GENERAL','CHEMICAL'],incompatibleCargoPairs:['GENERAL:CHEMICAL'],maxCashPiasters:100000,maxDetourSeconds:600,maxDetourBps:10000,maxReadyWaitSeconds:300,maxDeliverySeconds:7200,offerTtlSeconds:30,groupSize:2,quoteTtlSeconds:120,locationMaxAgeSeconds:60,routeMaxAgeSeconds:120 };
+const policyDefaults={ maxOrders:3,maxWeightGrams:10000,maxVolumeCm3:10000,cargoClasses:['GENERAL','CHEMICAL'],incompatibleCargoPairs:['GENERAL:CHEMICAL'],maxCashPiasters:100000,maxDetourSeconds:600,maxDetourBps:10000,maxReadyWaitSeconds:300,maxDeliverySeconds:7200,offerTtlSeconds:30,groupSize:2,quoteTtlSeconds:120,locationMaxAgeSeconds:60,routeMaxAgeSeconds:120,
+  // These tests place Riders up to 22 km from the shops and are not about the growing circle (search-radius.test.mjs):
+  // one circle of 30 km from the start keeps them all in it at once.
+  searchStartMeters:30000,searchStepMeters:1000,searchStepSeconds:1,searchMaxMeters:30000 };
 const mock={ mode:'ok', async matrix(points,vehicle) {
   if(this.mode==='fail') throw new Error('upstream failed');
   const seconds=points.map(a=>points.map(b=>a.lat===b.lat&&a.lng===b.lng?0:(100+Math.abs(Math.round((a.lat-b.lat)*1000))*10)*(this.mode==='slow'?1000:1)));
@@ -276,12 +279,15 @@ describe('Phase 3 road quotes and hybrid multi-master dispatch (mock routing, re
     const result=await Promise.all([accept(a,job),accept(b,job)]);assert.deepEqual(result.map(r=>r.status).sort(),[201,409]);
     assert.equal(await db.dispatchAssignment.count({where:{orderId:o.id,active:true}}),1);assert.equal(await db.dispatchOffer.count({where:{jobId:job.id,state:'ACCEPTED'}}),1);
   });
-  it('expires offers, escalates to admin fallback and requires explicit acceptance for manual assignment',async()=>{
+  // Expanding search (16 December 2026): an automatic offer no longer runs out and nothing goes to staff by itself; an
+  // offer that ended before that is closed and the Rider asked again.
+  it('closes an old expired offer, asks again, and requires explicit acceptance for manual assignment',async()=>{
     const r=await rider();const o=await order();const initial=await match(o);
     await db.dispatchOffer.updateMany({where:{jobId:initial.id},data:{expiresAt:new Date(Date.now()-1000)}});
     assert.equal((await accept(r,initial)).status,409);
     await api(admin,`/admin/dispatch/tick/${region.id}`,'POST',{});
-    assert.equal((await db.dispatchJob.findUniqueOrThrow({where:{id:initial.id}})).state,'ADMIN');
+    const again=await db.dispatchJob.findUniqueOrThrow({where:{id:initial.id},include:{offers:true}});
+    assert.equal(again.state,'GROUP');assert.equal(again.offers[0].state,'OFFERED');assert.ok(again.offers[0].expiresAt-Date.now()>365*86400000);
     const offered=await api(admin,`/admin/dispatch/jobs/${initial.id}/manual-assign`,'POST',{riderId:r.id,reason:'Admin assistance'});assert.equal(offered.status,201);assert.equal(offered.body.requiresRiderAcceptance,true);
     assert.equal(await db.dispatchAssignment.count({where:{orderId:o.id}}),0);
     assert.equal((await api(r.user,`/dispatch/offers/${offered.body.offerId}/accept`,'POST',{})).status,201);
@@ -290,7 +296,11 @@ describe('Phase 3 road quotes and hybrid multi-master dispatch (mock routing, re
     const prior=process.env.CHAT_SANDBOX_ENABLED;process.env.CHAT_SANDBOX_ENABLED='true';
     try {
       const support=await user('SUPPORT',{regions:{create:{regionId:region.id}}}),root=await user('SUPER_ADMIN');
-      const o=await order(),job=await match(o);assert.equal(job.state,'ADMIN');
+      // Searching is not an assistance case any more; staff's own offer that the Rider refused is.
+      const o=await order(),job=await match(o);assert.equal(job.state,'SINGLE');
+      assert.ok(!(await api(admin,'/notifications')).body.items.some(n=>n.orderId===o.id&&n.kind==='ADMIN_ASSISTANCE'));
+      const helper=await rider(),took=await api(admin,`/admin/dispatch/jobs/${job.id}/manual-assign`,'POST',{riderId:helper.id,reason:'Synthetic assistance',expectedVersion:job.version});assert.equal(took.status,201);
+      assert.equal((await api(helper.user,`/dispatch/offers/${took.body.offerId}/reject`,'POST',{reason:'Synthetic busy'})).status,201);
       const first=(await api(admin,'/notifications')).body.items.find(n=>n.orderId===o.id&&n.kind==='ADMIN_ASSISTANCE');assert.ok(first);assert.equal(first.resourceType,'ADMIN_DISPATCH');assert.equal(first.regionId,region.id);assert.equal(first.channel,job.id);
       assert.ok((await api(root,'/notifications')).body.items.some(n=>n.orderId===o.id&&n.kind==='ADMIN_ASSISTANCE'));
       for(const actor of [support,foreignAdmin,o.buyer]){assert.ok(!(await api(actor,'/notifications')).body.items.some(n=>n.orderId===o.id&&n.kind==='ADMIN_ASSISTANCE'));assert.equal((await api(actor,`/notifications/${first.id}/read`,'POST')).status,404);}
@@ -351,24 +361,24 @@ describe('Phase 3 road quotes and hybrid multi-master dispatch (mock routing, re
     for(const o of [a,b]) {const drop=stops.findIndex(s=>s.orderId===o.id&&s.kind==='DROPOFF');assert.ok(stops.every((s,i)=>s.orderId!==o.id||s.kind!=='PICKUP'||i<drop));}
     const current=await db.rider.findUniqueOrThrow({where:{id:r.id}});
     assert.equal((await api(admin,'/admin/riders','PUT',{...r.body,maxOrdersOverride:1,expectedVersion:current.operationVersion})).status,200);
-    assert.equal((await match(await order())).state,'ADMIN');assert.equal((await api(r.user,'/rider/self')).body.activeMasterOrderCount,2);
+    assert.equal((await match(await order())).state,'SINGLE');assert.equal((await api(r.user,'/rider/self')).body.activeMasterOrderCount,2);
   });
   it('checks weight, volume, cargo compatibility, readiness, deadlines and cash exposure',async()=>{
     for(const change of [{capacityWeightGrams:50},{capacityVolumeCm3:50},{cashLimitPiasters:50},{cargoClasses:['CHEMICAL']}]) {
-      await db.rider.updateMany({where:{regionId:region.id},data:{online:false}});await rider(30.001,change);assert.equal((await match(await order())).state,'ADMIN');
+      await db.rider.updateMany({where:{regionId:region.id},data:{online:false}});await rider(30.001,change);assert.equal((await match(await order())).state,'SINGLE');
     }
     await db.rider.updateMany({where:{regionId:region.id},data:{online:false}});const r=await rider();const o=await order();
     const child=await db.vendorOrder.findFirstOrThrow({where:{orderId:o.id}});
     assert.equal((await api(merchant,`/vendor-orders/${child.id}/readiness`,'POST',{expectedVersion:child.version,readyAt:new Date(Date.now()+1000000).toISOString(),reason:'Vendor delayed'})).status,201);
-    assert.equal((await match(o)).state,'ADMIN');
-    const deadline=await order();mock.mode='slow';assert.equal((await match(deadline)).state,'ADMIN');mock.mode='ok';
+    assert.equal((await match(o)).state,'SINGLE');
+    const deadline=await order();mock.mode='slow';assert.equal((await match(deadline)).state,'SINGLE');mock.mode='ok';
     const frozen=await db.rider.findUniqueOrThrow({where:{id:r.id}});assert.equal(frozen.status,'ACTIVE');
   });
   it('rejects excessive detours and incompatible cargo on additional master orders',async()=>{
     await policy('MOTORCYCLE',{maxDetourSeconds:0,maxDetourBps:0});const r=await rider();const a=await order();assert.equal((await accept(r,await match(a))).status,201);
-    assert.equal((await match(await order(1,'MOTORCYCLE',30.025))).state,'ADMIN');
+    assert.equal((await match(await order(1,'MOTORCYCLE',30.025))).state,'SINGLE');
     await policy();const chemical=await db.product.create({data:{branchId:branches[0].id,name:'Synthetic chemical cargo',pricePiasters:100,stockQuantity:10,isApproved:true,weightGrams:100,volumeCm3:100,cargoClass:'CHEMICAL'}});
-    assert.equal((await match(await order(1,'MOTORCYCLE',30.05,[chemical]))).state,'ADMIN');
+    assert.equal((await match(await order(1,'MOTORCYCLE',30.05,[chemical]))).state,'SINGLE');
   });
   it('revokes offers on cancellation and freezes existing batches without transfer or refunds',async()=>{
     const r=await rider();const a=await order();const job=await match(a);
@@ -377,12 +387,12 @@ describe('Phase 3 road quotes and hybrid multi-master dispatch (mock routing, re
     const b=await order();assert.equal((await accept(r,await match(b))).status,201);
     await api(b.buyer,`/orders/${b.id}/cancellation-requests`,'POST',{reason:'After assignment'});
     const state=(await api(r.user,'/rider/self')).body;assert.equal(state.route.isFrozen,true);assert.equal(state.activeMasterOrderCount,1);
-    assert.equal((await match(await order())).state,'ADMIN');assert.equal(await db.refundRecord.count({where:{returnCase:{vendorOrder:{orderId:b.id}}}}),0);
+    assert.equal((await match(await order())).state,'SINGLE');assert.equal(await db.refundRecord.count({where:{returnCase:{vendorOrder:{orderId:b.id}}}}),0);
   });
   it('blocks custody transfer of paid goods even for manual assignment',async()=>{
     const r=await rider(),other=await rider(30.1);const o=await order();const child=await db.vendorOrder.findFirstOrThrow({where:{orderId:o.id}});
     await db.merchantPayment.create({data:{vendorOrderId:child.id,riderId:r.id,amountPiasters:100,status:'PAID',paidAt:new Date(),merchantConfirmedAt:new Date(),idempotencyKey:randomUUID()}});
-    const job=await match(o);assert.equal(job.state,'ADMIN');
+    const job=await match(o);assert.equal(job.state,'SINGLE');
     assert.equal((await api(admin,`/admin/dispatch/jobs/${job.id}/manual-assign`,'POST',{riderId:other.id,reason:'Unsafe handoff'})).status,409);
     assert.equal(await db.dispatchAssignment.count({where:{orderId:o.id}}),0);
   });
@@ -410,7 +420,7 @@ describe('Phase 3 road quotes and hybrid multi-master dispatch (mock routing, re
     await api(r.user,'/rider/availability','POST',{online:false,locationConsent:false});assert.equal((await api(r.user,'/rider/location','POST',{latitude:30,longitude:31})).status,409);
     assert.equal((await db.rider.findUniqueOrThrow({where:{id:r.id}})).latitude,null);
     await api(r.user,'/rider/availability','POST',{online:true,locationConsent:true});await db.rider.update({where:{id:r.id},data:{locationAt:new Date(Date.now()-600000)}});
-    assert.equal((await match(await order())).state,'ADMIN');
+    assert.equal((await match(await order())).state,'SINGLE');
   });
   it('adapts GraphHopper protocol, splits provider matrices and never falls back on malformed data',async()=>{
     const oldFetch=globalThis.fetch;const oldKey=process.env.GRAPHHOPPER_API_KEY;const oldProfiles=process.env.GRAPHHOPPER_VERIFIED_PROFILES;const oldBlock=process.env.GRAPHHOPPER_MATRIX_BLOCK;const oldRouter=process.env.ROUTES_PROVIDER;process.env.ROUTES_PROVIDER='graphhopper';
@@ -458,7 +468,7 @@ describe('Phase 3 road quotes and hybrid multi-master dispatch (mock routing, re
     const r=await rider(),o=await order();let release,entered;
     const arrived=new Promise(resolve=>{entered=resolve;}),waiting=new Promise(resolve=>{release=resolve;});
     routing.provider={matrix:async(...args)=>{entered();await waiting;return mock.matrix(...args);}};
-    try {const pending=match(o);await arrived;assert.equal((await api(r.user,'/rider/availability','POST',{online:false,locationConsent:false})).status,201);release();const result=await pending;assert.equal(result.state,'ADMIN');assert.equal(result.offers.length,0);}
+    try {const pending=match(o);await arrived;assert.equal((await api(r.user,'/rider/availability','POST',{online:false,locationConsent:false})).status,201);release();const result=await pending;assert.equal(result.state,'SINGLE');assert.equal(result.offers.length,0);}
     finally {release();routing.provider=mock;}
   });
 

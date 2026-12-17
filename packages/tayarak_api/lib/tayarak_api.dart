@@ -636,6 +636,10 @@ class RiderOffer {
   final DateTime expiresAt;
   int get remainingSeconds =>
       max(0, expiresAt.difference(serviceNow()).inSeconds);
+
+  /// An automatic offer stays until somebody accepts it (the server sets its end years ahead); staff's own offer to
+  /// one Rider has a short time.
+  bool get untilAnswered => expiresAt.difference(serviceNow()).inDays >= 1;
 }
 
 class RiderSelf {

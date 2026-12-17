@@ -297,6 +297,33 @@ void main() {
     },
   );
 
+  testWidgets(
+    'an automatic offer waits for an answer instead of counting down',
+    (t) async {
+      final service = await open(t);
+      service.offers = [
+        offer({
+          'expiresAt': DateTime.now()
+              .add(const Duration(days: 3650))
+              .toUtc()
+              .toIso8601String(),
+        }),
+      ];
+      await start(t, service);
+      expect(find.text('مستني ردك'), findsOneWidget);
+      expect(find.textContaining('ثانية'), findsNothing);
+      expect(
+        t
+            .widget<FilledButton>(
+              find.widgetWithText(FilledButton, 'قبول المشوار'),
+            )
+            .onPressed,
+        isNotNull,
+      );
+      await close(t, service);
+    },
+  );
+
   testWidgets('an expired offer cannot be pressed', (t) async {
     final service = await open(t);
     service.offers = [
