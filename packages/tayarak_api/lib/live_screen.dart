@@ -311,7 +311,7 @@ class _RiderLiveScreenState extends State<RiderLiveScreen> with _LiveWork {
   }
 
   Widget order(LiveRiderOrder o) => Card(
-    color: const Color(0xFFFFFBF8),
+    color: tayarakCanvas,
     child: Padding(
       padding: const EdgeInsets.all(14),
       child: Column(
@@ -1260,7 +1260,7 @@ class _LiveCheckoutScreenState extends State<LiveCheckoutScreen>
                         vertical: 2,
                       ),
                       decoration: BoxDecoration(
-                        color: const Color(0xFFFFF1EA),
+                        color: tayarakRedSoft,
                         borderRadius: BorderRadius.circular(8),
                       ),
                       child: Text(
@@ -1290,7 +1290,7 @@ class _LiveCheckoutScreenState extends State<LiveCheckoutScreen>
   Widget priceCard() => Container(
     padding: const EdgeInsets.all(14),
     decoration: BoxDecoration(
-      color: const Color(0xFFFFF4EF),
+      color: tayarakRedSoft,
       borderRadius: BorderRadius.circular(18),
     ),
     child: Column(

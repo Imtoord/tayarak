@@ -5,6 +5,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { FinanceReviewBook, reviewReasons, reviewStates } from './finance-reviews.mjs';
 import { WebSession } from './web-session.mjs';
 import { usePortalTask } from './portal-task';
+import { Select } from './select';
 export default function FinanceReviews({session,expired,intentId}:{session:WebSession;expired:()=>void;intentId:string}){
   const {t,date}=useI18n();
  const book=useMemo(()=>new FinanceReviewBook(session,intentId),[session,intentId,session.actor?.id,session.actor?.role]);
@@ -20,7 +21,7 @@ export default function FinanceReviews({session,expired,intentId}:{session:WebSe
  {book.pending&&<div className="portal-error"><p>{t('نتيجة تسجيل المراجعة مش مؤكدة. أعد نفس الأمر. لو قفلت الصفحة، حدّث التاريخ قبل أي تسجيل جديد.')}</p><button disabled={busy} onClick={()=>void run(()=>book.retry(),true)}>{t('إعادة التحقق من نفس تحديث المراجعة')}</button></div>}
  {page&&<><p role="status">{page.currentReason?t('سبب الاستثناء الحالي: {reason}',{reason:reviewReasons[page.currentReason]}):t('مفيش سبب استثناء ظاهر حسب آخر تحديث. ده مش إثبات استرداد أو إغلاق مالي.')}</p>
  {!page.reviewEnabled&&<p>{t('تسجيل المراجعات التجريبية غير مفعّل حاليًا.')}</p>}
- {page.allowedStates.length>0&&<div className="portal-controls"><label>{t('تحديث المراجعة')}<select value={selected} disabled={busy||!!book.pending} onChange={e=>{setSelected(e.target.value);setConsent(false);}}><option value="">{t('اختار التحديث المسموح')}</option>{page.allowedStates.map(state=><option key={state} value={state}>{t(reviewStates[state])}</option>)}</select></label><label><input type="checkbox" checked={consent} disabled={busy||!!book.pending||!selected} onChange={e=>setConsent(e.target.checked)}/>{t('راجعت السبب وتحديث الحالة. ده تسجيل إداري فقط، مش موافقة على صرف أو رفع تعليق.')}</label><button disabled={busy||!!book.pending||!selected||!consent} onClick={()=>void run(()=>book.record(selected,consent),true)}>{t('تسجيل تحديث المراجعة فقط')}</button></div>}
+ {page.allowedStates.length>0&&<div className="portal-controls"><label>{t('تحديث المراجعة')}<Select value={selected} disabled={busy||!!book.pending} onChange={e=>{setSelected(e.target.value);setConsent(false);}}><option value="">{t('اختار التحديث المسموح')}</option>{page.allowedStates.map(state=><option key={state} value={state}>{t(reviewStates[state])}</option>)}</Select></label><label><input type="checkbox" checked={consent} disabled={busy||!!book.pending||!selected} onChange={e=>setConsent(e.target.checked)}/>{t('راجعت السبب وتحديث الحالة. ده تسجيل إداري فقط، مش موافقة على صرف أو رفع تعليق.')}</label><button disabled={busy||!!book.pending||!selected||!consent} onClick={()=>void run(()=>book.record(selected,consent),true)}>{t('تسجيل تحديث المراجعة فقط')}</button></div>}
  {!page.items.length&&<p>{t('لسه مفيش مراجعات مسجلة للترتيب ده.')}</p>}
  {page.items.map(row=><article className="finance-journal" key={row.version}><h4>{t(reviewStates[row.state])}</h4><p>{t('السبب وقت التسجيل: {reason}',{reason:reviewReasons[row.reason]})}</p><p>{t('القاهرة: {when}',{when:date(row.createdAt,'shortDateTime')})}</p></article>)}
  {page.nextBefore!==null&&<button disabled={busy||!!book.pending} onClick={()=>void run(()=>book.load(true))}>{t('مراجعات أقدم')}</button>}

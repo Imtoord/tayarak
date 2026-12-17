@@ -3,6 +3,7 @@ import { useI18n } from '../l10n/provider';
 import { type FormEvent, useId, useState } from 'react';
 import { actionForms, caseStates, eventLabels, reasonLabels, type ReturnCase } from './recovery.mjs';
 import { Badge } from './ui';
+import { Select } from './select';
 
 export type CaseStep = { action: string; reason?: string; note?: string };
 export default function ReturnCaseCard({ row, busy, locked, onStep }: { row: ReturnCase; busy: boolean; locked: boolean; onStep: (row: ReturnCase, step: CaseStep) => void }) {
@@ -22,7 +23,7 @@ export default function ReturnCaseCard({ row, busy, locked, onStep }: { row: Ret
     <details open={!row.isClosed}><summary>{t('سجل الخطوات ({count})', { count: row.events.length })}</summary><ol className="timeline">{row.events.map(event => <li key={event.version}><strong>{t(eventLabels[event.kind])}{event.byMe && <> • {t('أنت')}</>}</strong>{event.reason && <span>{t(reasonLabels[event.reason] ?? event.reason)}</span>}{event.note && <blockquote>{event.note}</blockquote>}<time>{event.occurredAtCairo}</time></li>)}</ol></details>
     {row.actions.length > 0 && <div className="case-actions"><div className="button-row">{row.actions.filter(name => actionForms[name]).map(name => <button key={name} type="button" className={actionForms[name].danger ? 'danger' : ''} aria-expanded={action === name} aria-controls={formId} disabled={busy || locked} onClick={() => { setAction(action === name ? '' : name); setConfirmed(false); }}>{t(actionForms[name].label)}</button>)}</div>
       {form && <form id={formId} key={action} onSubmit={submit}>
-        {form.reasons && <label>{t('السبب')}<select name="reason" required defaultValue=""><option value="" disabled>{t('اختار السبب')}</option>{form.reasons.map(reason => <option key={reason} value={reason}>{t(reasonLabels[reason])}</option>)}</select></label>}
+        {form.reasons && <label>{t('السبب')}<Select name="reason" required defaultValue=""><option value="" disabled>{t('اختار السبب')}</option>{form.reasons.map(reason => <option key={reason} value={reason}>{t(reasonLabels[reason])}</option>)}</Select></label>}
         <label>{form.note ? t('أساس القرار') : t('ملاحظة (اختياري)')}<textarea name="note" required={form.note} maxLength={500} rows={3} placeholder={t('من غير أرقام أو بيانات شخصية')} /></label>
         <label className="check"><input type="checkbox" checked={confirmed} onChange={event => setConfirmed(event.target.checked)} />{t(form.confirm)}</label>
         <button className="primary" disabled={busy || locked || !confirmed}>{t('تسجيل: {action}', { action: form.label })}</button></form>}</div>}

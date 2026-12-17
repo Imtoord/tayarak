@@ -680,20 +680,16 @@ class _CustomerMarketState extends State<CustomerMarket> with ApiWork {
           : PageBody(
               onRefresh: load,
               children: [
-                DropdownButtonFormField<String>(
+                TayarakSelect<String>(
                   key: ValueKey('$regionId-$busy-$regionPick'),
                   initialValue: regionId,
-                  isExpanded: true,
                   decoration: InputDecoration(
                     labelText: tr('منطقة الخدمة'),
                     prefixIcon: Icon(Icons.location_on, color: tayarakRed),
                   ),
-                  items: regions
-                      .map(
-                        (r) =>
-                            DropdownMenuItem(value: r.id, child: Text(r.name)),
-                      )
-                      .toList(),
+                  options: [
+                    for (final r in regions) SelectOption(r.id, r.name),
+                  ],
                   onChanged: busy
                       ? null
                       : (value) {
@@ -1240,7 +1236,7 @@ class _CustomerProductsState extends State<CustomerProducts> with ApiWork {
   Widget shopHeader() => Container(
     padding: const EdgeInsets.fromLTRB(14, 12, 14, 6),
     decoration: BoxDecoration(
-      color: const Color(0xFFFFF4EF),
+      color: tayarakRedSoft,
       borderRadius: BorderRadius.circular(18),
     ),
     child: Column(
@@ -1382,7 +1378,7 @@ class _ProductSkeletonState extends State<ProductSkeleton>
                   width: width,
                   height: width * 1.25,
                   decoration: BoxDecoration(
-                    color: const Color(0xFFF3ECEA),
+                    color: tayarakDivider,
                     borderRadius: BorderRadius.circular(18),
                   ),
                 ),
@@ -1416,7 +1412,7 @@ class ProductPicture extends StatelessWidget {
   /// Physical pixels up to which the small copy still looks sharp.
   static const smallEnough = 560.0;
   static const _empty = ColoredBox(
-    color: Color(0xFFFFF1EA),
+    color: tayarakRedSoft,
     child: Center(
       child: Icon(Icons.shopping_basket_outlined, color: tayarakRed, size: 34),
     ),
@@ -1452,7 +1448,7 @@ class ProductPicture extends StatelessWidget {
                 errorBuilder: (_, _, _) =>
                     const ExcludeSemantics(child: _empty),
                 frameBuilder: (_, child, frame, now) => ColoredBox(
-                  color: const Color(0xFFFFF1EA),
+                  color: tayarakRedSoft,
                   child: AnimatedOpacity(
                     opacity: frame == null && !now ? 0 : 1,
                     duration: const Duration(milliseconds: 180),
@@ -1700,7 +1696,7 @@ class _CustomerCartState extends State<CustomerCart> with ApiWork {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Container(
-          color: const Color(0xFFFFF4EF),
+          color: tayarakRedSoft,
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
           child: Row(
             children: [
@@ -2121,7 +2117,7 @@ class _CustomerOrdersState extends State<CustomerOrders> with ApiWork {
                   width: 40,
                   height: 40,
                   decoration: BoxDecoration(
-                    color: const Color(0xFFFFEFEA),
+                    color: tayarakRedSoft,
                     borderRadius: BorderRadius.circular(12),
                   ),
                   child: const Icon(
@@ -2237,7 +2233,7 @@ class _CustomerOrdersState extends State<CustomerOrders> with ApiWork {
                 width: 40,
                 height: 40,
                 decoration: BoxDecoration(
-                  color: const Color(0xFFFFEFEA),
+                  color: tayarakRedSoft,
                   borderRadius: BorderRadius.circular(12),
                 ),
                 child: Icon(
@@ -2931,7 +2927,7 @@ class ShopCard extends StatelessWidget {
                   width: 56,
                   height: 56,
                   decoration: BoxDecoration(
-                    color: const Color(0xFFFFF1EA),
+                    color: tayarakRedSoft,
                     borderRadius: BorderRadius.circular(16),
                   ),
                   child: Icon(

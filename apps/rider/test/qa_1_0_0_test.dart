@@ -180,7 +180,7 @@ void main() {
       final gps = CountingSource()..first = at(27.5556, 30.8081);
       await tester.pumpWidget(riderApp(service.api, gps));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('تحديث الرحلة والعروض'));
+      await tester.tap(find.byTooltip('تحديث الرحلة والعروض'));
       await tester.pumpAndSettle();
       // As after Android stopped the app's sharing: online on the service, nothing sent from here.
       expect(find.textContaining('موقعك مش بيتبعت'), findsOneWidget);
@@ -217,7 +217,7 @@ void main() {
       final gps = CountingSource(permission: LocationPermission.denied);
       await tester.pumpWidget(riderApp(service.api, gps));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('تحديث الرحلة والعروض'));
+      await tester.tap(find.byTooltip('تحديث الرحلة والعروض'));
       await tester.pumpAndSettle();
       backgroundAndBack(tester);
       await tester.pumpAndSettle();
@@ -240,7 +240,7 @@ void main() {
       final gps = FakeSource()..first = at(27.5556, 30.8081);
       await tester.pumpWidget(riderApp(service.api, gps));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('تحديث الرحلة والعروض'));
+      await tester.tap(find.byTooltip('تحديث الرحلة والعروض'));
       await tester.pumpAndSettle();
       expect(
         tester.getSemantics(find.text('مش متصل')).id,

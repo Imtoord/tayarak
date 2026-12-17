@@ -465,13 +465,13 @@ class _LiveTrackingMapState extends State<_LiveTrackingMap> {
                   pin(
                     p.latLng,
                     Icons.storefront,
-                    const Color(0xFF7A4B00),
+                    warningInk,
                     p.title ?? tr('محل'),
                   ),
                 pin(
                   value.destination!.latLng,
                   Icons.home_rounded,
-                  const Color(0xFFD6001C),
+                  tayarakRed,
                   tr('عنوانك'),
                 ),
               ],
@@ -482,12 +482,7 @@ class _LiveTrackingMapState extends State<_LiveTrackingMap> {
                 duration: widget.glide,
                 builder: (context, at, _) => MarkerLayer(
                   markers: [
-                    pin(
-                      at,
-                      Icons.delivery_dining,
-                      const Color(0xFF0F5B3A),
-                      tr('المندوب'),
-                    ),
+                    pin(at, Icons.delivery_dining, successInk, tr('المندوب')),
                   ],
                 ),
               ),

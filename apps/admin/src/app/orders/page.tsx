@@ -11,6 +11,7 @@ import { Badge, Empty, Icon, PageHead, Skeleton } from '../ui';
 import { orderCode } from '../payments.mjs';
 import { useRecovery } from '../use-recovery';
 import { type WebSession } from '../web-session.mjs';
+import { Select } from '../select';
 
 type Detail = { id: string; status?: string; productsTotalPiasters?: number; deliveryFeePiasters: number | null; vendorOrders: { id: string; branchLabel: string; status: string; itemTotalPiasters: number; items: { productNameSnapshot: string; optionsSnapshot?: unknown; qty: number; totalPiasters: number }[] }[] };
 const branchStates: Record<string, string> = { PENDING: msg('جديد'), ACCEPTED: msg('اتقبل'), PREPARING: msg('بيتجهز'), READY: msg('جاهز'), PICKED_UP: msg('مع المندوب'), DELIVERED: msg('اتسلم'), RETURN_REQUESTED: msg('راجع للفرع'), RETURNED: msg('رجع'), CANCELLED: msg('اتلغى'), DISPUTED: msg('نزاع') };
@@ -28,7 +29,7 @@ function Orders({ session, expired }: { session: WebSession; expired: () => void
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => { const id = new URLSearchParams(window.location.search).get('id'); read(async () => { await load(''); if (id) setFound(await session.request<Detail>(`orders/${encodeURIComponent(id)}`)); }); }, [load]);
   return <><PageHead title={t('كل طلبات مناطقك')} actions={<button disabled={desk.busy} onClick={() => read(() => load(status))}><Icon name="refresh" /><span className="label">{t('تحديث')}</span></button>}>{t('الصفحة دي للمتابعة. التوزيع من العمليات، والإلغاء والمرتجعات من القسم بتاعهم.')}</PageHead>
-    <div className="portal-controls"><label>{t('حالة الطلب')}<select value={status} disabled={desk.busy} onChange={event => { const next = event.target.value; setStatus(next); read(() => load(next)); }}><option value="">{t('كل الحالات')}</option>{Object.entries(orderStates).map(([value, state]) => <option key={value} value={value}>{t(state.label)}</option>)}</select></label></div>
+    <div className="portal-controls"><label>{t('حالة الطلب')}<Select value={status} disabled={desk.busy} onChange={event => { const next = event.target.value; setStatus(next); read(() => load(next)); }}><option value="">{t('كل الحالات')}</option>{Object.entries(orderStates).map(([value, state]) => <option key={value} value={value}>{t(state.label)}</option>)}</Select></label></div>
     <RecoveryStatus {...desk} />
     {found && <article className="case-card" aria-label={t('الطلب اللي اتفتح من البحث')}><header><div><h3>{t('طلب {code}', { code: orderCode(found.id) })}</h3></div>{found.status && orderStates[found.status] && <Badge tone={orderStates[found.status].tone}>{t(orderStates[found.status].label)}</Badge>}</header>
       {found.productsTotalPiasters !== undefined && <p className="case-total"><span>{t('قيمة المنتجات')}</span><bdi>{money(found.productsTotalPiasters)}</bdi></p>}

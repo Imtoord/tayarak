@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { closeMenu, chooseRegion, expectAccessible, fixture, openMenu, openScreen, signIn, signOut, watchConsole, preferences } from './support';
+import { closeMenu, chooseRegion, expectAccessible, fixture, openMenu, openScreen, signIn, signOut, watchConsole, pick, preferences } from './support';
 
 // Each journey signs in once and walks its screens through the sidebar (see support.ts for why).
 // The journeys are independent; playwright.config.ts runs them one at a time.
@@ -181,7 +181,7 @@ test('merchant: branch orders, dark theme, add and edit a product, sign-out', as
   });
 
   await test.step('dark theme, kept across screens', async () => {
-    await (await preferences(page)).getByRole('combobox', { name: 'المظهر' }).selectOption('dark');
+    await pick(page, (await preferences(page)).getByRole('combobox', { name: 'المظهر' }), 'dark');
     await closeMenu(page);
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
     await expectAccessible(page, testInfo, 'merchant-orders-dark');
