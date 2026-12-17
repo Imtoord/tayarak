@@ -28,9 +28,10 @@ export function discountFor(rule: PromotionRule, goodsPiasters: number, delivery
 
 /**
  * Why a code cannot be used. OTHER_REGION is never shown to a customer: a code from another region answers NOT_FOUND,
- * so nobody learns that it exists elsewhere. It is kept for staff tools and logs.
+ * so nobody learns that it exists elsewhere. It is kept for staff tools and logs. NOT_FOR_REAL_ORDERS: a code that only
+ * sandbox orders may take (platform-funded or delivery-fee), asked about for a real cash order.
  */
-export const promotionReasons = ['NOT_FOUND', 'NOT_STARTED', 'EXPIRED', 'MIN_TOTAL', 'LIMIT_REACHED', 'CUSTOMER_LIMIT', 'OTHER_REGION', 'OTHER_BRANCH', 'PAUSED'] as const;
+export const promotionReasons = ['NOT_FOUND', 'NOT_STARTED', 'EXPIRED', 'MIN_TOTAL', 'LIMIT_REACHED', 'CUSTOMER_LIMIT', 'OTHER_REGION', 'OTHER_BRANCH', 'PAUSED', 'NOT_FOR_REAL_ORDERS'] as const;
 export type PromotionReason = (typeof promotionReasons)[number];
 
 /** Upper case, trimmed; letters, digits and dashes, 3 to 32 characters. */

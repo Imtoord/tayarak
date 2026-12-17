@@ -950,6 +950,9 @@ model VendorOrder {
   /// When the shop marked a pickup order ready; "the customer did not come" opens two hours after it.
   readyAt DateTime? @db.Timestamptz(3)
   itemTotalPiasters Int
+  /// A shop-funded product discount (MERCHANT promotion of this branch) on a real order: the shop receives and the
+  /// customer pays itemTotalPiasters minus this (docs/production/PROMOTIONS.md). Never more than itemTotalPiasters.
+  shopDiscountPiasters Int @default(0)
   items OrderItem[]
   substitutions SubstitutionProposal[]
   pickupStops DeliveryStop[]

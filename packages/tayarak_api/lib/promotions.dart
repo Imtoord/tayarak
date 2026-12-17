@@ -10,6 +10,9 @@ Map<String, String> get promotionReasonText => {
   'CUSTOMER_LIMIT': tr('إنت استخدمت العرض ده قبل كده.'),
   'OTHER_REGION': tr('الكود ده مش موجود.'),
   'OTHER_BRANCH': tr('العرض ده لمحل مش في سلتك.'),
+  'NOT_FOR_REAL_ORDERS': tr(
+    'الكود ده مش شغال على الطلبات بالدفع عند الاستلام.',
+  ),
   'PAUSED': tr('العرض متوقف دلوقتي.'),
 };
 

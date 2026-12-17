@@ -10,6 +10,7 @@ import 'keep_fresh.dart';
 import 'live_return_screen.dart';
 import 'photo.dart';
 import 'pickup_card.dart';
+import 'promotion_field.dart';
 import 'rider_statement_screen.dart';
 import 'support_screen.dart';
 import 'substitutions_screen.dart';
@@ -930,10 +931,15 @@ class LiveCheckoutScreen extends StatefulWidget {
     this.addAddress,
     this.editAddress,
     this.pickupAvailable = false,
+    this.promotionCodes = false,
     this.vehicles,
   });
   final TayarakApi api;
   final Cart cart;
+
+  /// The region takes discount codes on real orders (LiveRegionStatus.promotionCodes): a code field shows under the
+  /// price. Only a product discount a shop funds is accepted; the server checks it again with the order.
+  final bool promotionCodes;
 
   /// The vehicles the region can price (LiveRegionStatus.vehicles); null offers every vehicle.
   final List<String>? vehicles;
@@ -973,6 +979,9 @@ class _LiveCheckoutScreenState extends State<LiveCheckoutScreen>
 
   /// «هستلم من المحل بنفسي»: no address, no delivery price, the shop is paid at pickup.
   bool pickup = false;
+
+  /// A usable discount code (checked with `live: true`), or null.
+  PromotionPreview? promotion;
 
   /// Pickup is only for a cart from one shop branch.
   bool get oneShop =>
@@ -1280,15 +1289,19 @@ class _LiveCheckoutScreenState extends State<LiveCheckoutScreen>
   }
 
   Future<void> _send() => work(() async {
-    final action = 'order:${quote!.id}:${slot ?? 'now'}:$preference';
+    final code = promotion?.code;
+    final action =
+        'order:${quote!.id}:${slot ?? 'now'}:$preference:${code ?? ''}';
     final id = await widget.api.liveCheckout(
       cartVersion: widget.cart.version,
       quoteId: quote!.id,
       scheduledFor: later ? slot : null,
       key: keyFor(action),
       substitutionPreference: preference,
+      promotionCode: code,
     );
     done(action);
+    if (code != null) ChosenPromotion.forget(widget.api);
     if (mounted) Navigator.pop(context, id);
   });
 
@@ -1370,10 +1383,24 @@ class _LiveCheckoutScreenState extends State<LiveCheckoutScreen>
       children: [
         Text(tr('المنتجات {amount}', {'amount': egp(quote!.goodsPiasters)})),
         Text(tr('التوصيل {amount}', {'amount': egp(quote!.feePiasters)})),
+        if (promotion case final p?)
+          Text(
+            tr('خصم المحل بالكود {code}: − {amount}', {
+              'code': isolate(p.code ?? ''),
+              'amount': egp(p.goodsDiscountPiasters),
+            }),
+            key: const ValueKey('live-promotion-discount'),
+            style: const TextStyle(
+              color: tayarakDeepRed,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
         const Divider(),
         Text(
           tr('هتدفع عند الاستلام {amount}', {
-            'amount': egp(quote!.totalPiasters),
+            'amount': egp(
+              quote!.totalPiasters - (promotion?.goodsDiscountPiasters ?? 0),
+            ),
           }),
           style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 18),
         ),
@@ -1511,6 +1538,21 @@ class _LiveCheckoutScreenState extends State<LiveCheckoutScreen>
           const SizedBox(height: 12),
           if (quote != null) ...[
             priceCard(),
+            if (widget.promotionCodes) ...[
+              const SizedBox(height: 10),
+              PromotionCodeField(
+                key: ValueKey('live-code-${quote!.id}'),
+                initialCode: promotion?.code ?? ChosenPromotion.of(widget.api),
+                enabled: !busy,
+                preview: (code) => widget.api.promotionPreview(
+                  code,
+                  quoteId: quote!.id,
+                  live: true,
+                ),
+                onChanged: (p) => setState(() => promotion = p),
+                onRemoved: () => ChosenPromotion.forget(widget.api),
+              ),
+            ],
             const SizedBox(height: 14),
             SubstitutionPreferencePicker(
               value: preference,

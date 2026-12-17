@@ -14,8 +14,9 @@ import { settleAfterCommit } from '../referrals/engine';
 import { integer, object, text } from '../validation';
 import { assertLiveRegion, endedOrderStatuses, liveCodRules } from './live-config';
 import { regionsSwitchedOff, switchedOff } from '../management/region-services';
+import { promotionsApproved } from '../promotions/gate';
 import { osrmEndpoints, sharedGraphApproved } from '../logistics/osrm';
-import { canRequestCancellation, livePayable, proposalView, shownProposal } from '../commerce/substitution-rules';
+import { canRequestCancellation, livePayable, proposalView, shopCash, shownProposal } from '../commerce/substitution-rules';
 import { cairoLocal } from '../commerce/scheduled';
 import { emitOrderNotice } from '../commerce/order-notices';
 import { liveChatEnabled } from '../chat/chat';
@@ -98,13 +99,14 @@ export class LiveCodService {
     const rider = await riderSelf(this.db, user);
     const orders = await this.db.order.findMany({ where: { kind: 'STORE', ride: null, isSandbox: false, dispatchAssignment: { active: true, route: { riderId: rider.id } } }, orderBy: { createdAt: 'asc' },
       select: { id: true, status: true, version: true, regionId: true, destinationText: true, destinationLat: true, destinationLng: true, deliveryFeePiasters: true, productsTotalPiasters: true,
-        vendorOrders: { select: { id: true, status: true, version: true, itemTotalPiasters: true, branch: { select: { id: true, label: true, addressText: true, latitude: true, longitude: true, vendor: { select: { name: true } } } },
+        vendorOrders: { select: { id: true, status: true, version: true, itemTotalPiasters: true, shopDiscountPiasters: true, branch: { select: { id: true, label: true, addressText: true, latitude: true, longitude: true, vendor: { select: { name: true } } } },
           // What to pick up: every line with what is left on it after a substitution (F10.9).
           items: { orderBy: { id: 'asc' }, select: { id: true, productNameSnapshot: true, optionsSnapshot: true, qty: true, removedQty: true, unitPricePiasters: true, replacesItemId: true } } } },
         photos: deliveryPhotos,
         cashLedgerEntries: { where: live, select: { id: true, kind: true, vendorOrderId: true, amountPiasters: true, recordedAt: true, acknowledgement: { select: { answer: true } } } } } });
     const chatOff = await regionsSwitchedOff(this.db, 'CHAT');
-    return orders.map(({ photos, ...o }) => ({ ...o, deliveryPhotos: orderPhotoFacts(photos), chatAvailable: liveChatEnabled() && !chatOff.has(o.regionId), toCollectPiasters: o.vendorOrders.filter(v => v.status === 'PICKED_UP').reduce((sum, v) => sum + v.itemTotalPiasters, 0) + o.deliveryFeePiasters }));
+    // cashPiasters: what the Rider pays this shop and collects for it (the goods minus a shop-funded discount).
+    return orders.map(({ photos, ...o }) => ({ ...o, vendorOrders: o.vendorOrders.map(v => ({ ...v, cashPiasters: shopCash(v) })), deliveryPhotos: orderPhotoFacts(photos), chatAvailable: liveChatEnabled() && !chatOff.has(o.regionId), toCollectPiasters: o.vendorOrders.filter(v => v.status === 'PICKED_UP').reduce((sum, v) => sum + shopCash(v), 0) + o.deliveryFeePiasters }));
   }
 
   async payShop(user: Principal, vendorOrderId: string, key: unknown, body: unknown) {
@@ -115,7 +117,7 @@ export class LiveCodService {
       // Checked here too: an order left waiting by the old cancellation could still show a READY part.
       if (['CANCELLATION_REQUESTED', 'CANCELLED', 'DISPUTED'].includes(order.status)) throw new ConflictException('This order is being cancelled or disputed');
       if (vendor.status !== 'READY') throw new ConflictException('The shop has not marked these goods ready');
-      if (amount !== vendor.itemTotalPiasters) throw new ConflictException('Pay the shop exactly the goods total of this order');
+      if (amount !== shopCash(vendor)) throw new ConflictException('Pay the shop exactly the goods total of this order');
       if (await this.latest(tx, 'MERCHANT_GOODS_PAYMENT', vendorOrderId)) throw new ConflictException('This payment is already recorded');
       const row = await tx.cashLedgerEntry.create({ data: { kind: 'MERCHANT_GOODS_PAYMENT', revision: await this.nextRevision(tx, 'MERCHANT_GOODS_PAYMENT', order.id, vendorOrderId), amountPiasters: amount, riderId: rider.id, orderId: order.id, vendorOrderId, branchId: vendor.branchId,
         actorId: user.id, actorRole: user.role, evidenceReference: evidence, occurredAt: new Date(), idempotencyKey: ledgerKey(user, key, operation) } });
@@ -165,13 +167,14 @@ export class LiveCodService {
       if (order.status === 'CANCELLATION_REQUESTED' || order.status === 'DISPUTED') throw new ConflictException('This order is being cancelled or disputed');
       const open = order.vendorOrders.filter(v => !['CANCELLED', 'RETURNED'].includes(v.status));
       if (!open.length || open.some(v => v.status !== 'PICKED_UP')) throw new ConflictException('Pick up every shop part first');
-      const expected = open.reduce((sum, v) => sum + v.itemTotalPiasters, 0);
-      // The cash ledger has no discount rows until owner decision D12 (docs/production/PROMOTIONS.md).
-      if (order.goodsDiscountPiasters > 0 || order.deliveryDiscountPiasters > 0) throw new ConflictException('A discounted real order waits for the D12 accounting rules');
+      const expected = open.reduce((sum, v) => sum + shopCash(v), 0);
+      // Only a shop-funded product discount reaches a real order, and it lives on the shop's part (shopCash). Anything
+      // else on the order (a delivery discount, or a goods discount no shop part carries) has no cash rule yet (D12).
+      if (order.deliveryDiscountPiasters > 0 || order.goodsDiscountPiasters !== order.vendorOrders.reduce((sum, v) => sum + v.shopDiscountPiasters, 0)) throw new ConflictException('A discounted real order waits for the D12 accounting rules');
       if (goods !== expected || fee !== order.deliveryFeePiasters) throw new ConflictException('Collect exactly the goods total and the delivery fee shown');
       const at = new Date(), rows: string[] = [];
       for (const v of open) {
-        const row = await tx.cashLedgerEntry.create({ data: { kind: 'CUSTOMER_GOODS_COLLECTION', revision: await this.nextRevision(tx, 'CUSTOMER_GOODS_COLLECTION', order.id, v.id), amountPiasters: v.itemTotalPiasters, riderId: rider.id, orderId: order.id, vendorOrderId: v.id, customerId: order.customerId,
+        const row = await tx.cashLedgerEntry.create({ data: { kind: 'CUSTOMER_GOODS_COLLECTION', revision: await this.nextRevision(tx, 'CUSTOMER_GOODS_COLLECTION', order.id, v.id), amountPiasters: shopCash(v), riderId: rider.id, orderId: order.id, vendorOrderId: v.id, customerId: order.customerId,
           actorId: user.id, actorRole: user.role, evidenceReference: evidence, occurredAt: at, idempotencyKey: ledgerKey(user, key, `${operation}:goods:${v.id}`) } });
         rows.push(row.id);
         await tx.vendorOrder.update({ where: { id: v.id }, data: { status: 'DELIVERED', version: { increment: 1 } } });
@@ -258,14 +261,15 @@ export class LiveCodService {
 
   /** What the shop needs on its order card: the Rider's payment or refund, and whether each was answered. */
   async shopView(user: Principal, vendorOrderId: string) {
-    const vendor = await this.db.vendorOrder.findFirst({ where: { id: vendorOrderId, branch: branchScope(user), order: { isSandbox: false } }, select: { id: true, status: true, version: true, itemTotalPiasters: true, expectedReadyAt: true, readyAt: true, order: { select: { id: true, status: true, regionId: true, fulfilment: true } } } });
+    const vendor = await this.db.vendorOrder.findFirst({ where: { id: vendorOrderId, branch: branchScope(user), order: { isSandbox: false } }, select: { id: true, status: true, version: true, itemTotalPiasters: true, shopDiscountPiasters: true, expectedReadyAt: true, readyAt: true, order: { select: { id: true, status: true, regionId: true, fulfilment: true } } } });
     if (!vendor) throw new NotFoundException();
     assertLiveRegion(vendor.order.regionId);
     // A pickup order has no Rider and no cash rows: the shop sees when it promised it, and when "no-show" opens.
     if (vendor.order.fulfilment === 'PICKUP') return { vendorOrderId, status: vendor.status, version: vendor.version, goodsPiasters: vendor.itemTotalPiasters, orderStatus: vendor.order.status, fulfilment: 'PICKUP',
       readyBy: vendor.expectedReadyAt, readyAt: vendor.readyAt, noShowFrom: noShowOpensAt(vendor), payment: null, refund: null };
     const entry = async (kind: CashLedgerKind) => { const e = await this.latest(this.db, kind, vendorOrderId); return e ? { id: e.id, amountPiasters: e.amountPiasters, evidenceReference: e.evidenceReference, recordedAt: e.recordedAt, answer: e.acknowledgement?.answer ?? null } : null; };
-    return { vendorOrderId, status: vendor.status, version: vendor.version, goodsPiasters: vendor.itemTotalPiasters, orderStatus: vendor.order.status, fulfilment: 'DELIVERY', payment: await entry('MERCHANT_GOODS_PAYMENT'), refund: await entry('MERCHANT_GOODS_REFUND') };
+    // The shop's own discount (if a code it funds was used) comes off what the Rider pays it.
+    return { vendorOrderId, status: vendor.status, version: vendor.version, goodsPiasters: vendor.itemTotalPiasters, shopDiscountPiasters: vendor.shopDiscountPiasters, toReceivePiasters: shopCash(vendor), orderStatus: vendor.order.status, fulfilment: 'DELIVERY', payment: await entry('MERCHANT_GOODS_PAYMENT'), refund: await entry('MERCHANT_GOODS_REFUND') };
   }
 
   // ---- Shop pickup («استلام من المحل», commerce/pickup.ts) ------------------------------------------------------------
@@ -317,7 +321,8 @@ export class LiveCodService {
     if (await switchedOff(this.db, regionId, 'SHOP_ORDERS')) return { regionId, liveCashOnDelivery: false, paused: false, shopPickup: false };
     const row = await this.db.region.findUnique({ where: { id: regionId }, select: { livePausedAt: true } });
     // «استلام من المحل» is offered only where staff switched it on (closed by default).
-    return { regionId, liveCashOnDelivery: true, paused: !!row?.livePausedAt, shopPickup: !await switchedOff(this.db, regionId, 'SHOP_PICKUP'), vehicles: await this.pricedVehicles(regionId) };
+    // promotionCodes: the real checkout shows its code field (shop-funded product discounts only, promotions/gate.ts).
+    return { regionId, liveCashOnDelivery: true, paused: !!row?.livePausedAt, shopPickup: !await switchedOff(this.db, regionId, 'SHOP_PICKUP'), vehicles: await this.pricedVehicles(regionId), promotionCodes: promotionsApproved() };
   }
 
   /**
@@ -355,7 +360,7 @@ export class LiveCodService {
     await currentCustomer(this.db, user);
     const rows = await this.db.order.findMany({ where: { customerId: user.id, isSandbox: false, kind: 'STORE', ride: null }, orderBy: { createdAt: 'desc' }, take: 50,
       select: { id: true, status: true, version: true, regionId: true, createdAt: true, fulfilment: true, destinationText: true, productsTotalPiasters: true, deliveryFeePiasters: true, goodsDiscountPiasters: true, substitutionPreference: true, scheduledFor: true, dispatchAt: true, scheduleIssue: true, photos: deliveryPhotos,
-        vendorOrders: { select: { id: true, status: true, version: true, itemTotalPiasters: true, expectedReadyAt: true, readyAt: true, branch: { select: { label: true, addressText: true, latitude: true, longitude: true, vendor: { select: { name: true } } } },
+        vendorOrders: { select: { id: true, status: true, version: true, itemTotalPiasters: true, shopDiscountPiasters: true, expectedReadyAt: true, readyAt: true, branch: { select: { label: true, addressText: true, latitude: true, longitude: true, vendor: { select: { name: true } } } },
           items: { orderBy: { id: 'asc' }, select: { id: true, productNameSnapshot: true, optionsSnapshot: true, qty: true, removedQty: true, unitPricePiasters: true, totalPiasters: true, replacesItemId: true } } } },
         substitutions: { orderBy: { createdAt: 'desc' }, select: proposalView }, dispatchAssignment: { select: { active: true } } } });
     const now = new Date(), chat = liveChatEnabled(), chatOff = await regionsSwitchedOff(this.db, 'CHAT');

@@ -125,7 +125,8 @@ describe('Customer offers tab', { concurrency: false }, () => {
       await L.db.promotion.update({ where: { id: row.id }, data: { status: 'ACTIVE', activatedById: L.support.id, activatedAt: new Date() } });
       return row;
     };
-    const shop = await promo('SHOP-20', { branchId: L.branches[1].id, funding: 'MERCHANT' }), all = await promo('ALL-10', { kind: 'FIXED_GOODS', percentBps: null, maxDiscountPiasters: null, amountPiasters: 1000, minGoodsPiasters: 0, budgetPiasters: null, endsAt: new Date(now + 2 * 86_400_000) });
+    const shop = await promo('SHOP-20', { branchId: L.branches[1].id, funding: 'MERCHANT' }), all = await promo('ALL-10', { kind: 'FIXED_GOODS', percentBps: null, maxDiscountPiasters: null, amountPiasters: 1000, minGoodsPiasters: 0, budgetPiasters: null, endsAt: new Date(now + 2 * 86_400_000), branchId: L.branches[1].id, funding: 'MERCHANT' });
+    await promo('PLATFORM-10'); await promo('FEE-10', { kind: 'DELIVERY_FEE', percentBps: null, maxDiscountPiasters: null, amountPiasters: 500, branchId: L.branches[1].id, funding: 'MERCHANT' });
     await promo('MINE-20', { ownerCustomerId: shopper.id, totalLimit: 1 }); await promo('LATER-20', { startsAt: new Date(now + 3_600_000) });
     const used = await promo('USED-20'); await L.db.promotion.update({ where: { id: used.id }, data: { redeemedCount: 10 } });
     const spent = await promo('SPENT-20'); await L.db.promotion.update({ where: { id: spent.id }, data: { spentPiasters: 100000 } });
@@ -140,13 +141,13 @@ describe('Customer offers tab', { concurrency: false }, () => {
       process.env.PROMOTIONS_ACCOUNTING_APPROVED = 'true';
       const open = await L.ok(shopper, `/catalog/regions/${L.region.id}/offers`);
       assert.equal(open.discountsEnabled, true);
-      assert.deepEqual(open.discounts.map(d => d.code), ['SHOP-20', 'ALL-10'], 'never personal, not started, used up, spent, draft or of a shop that is off');
+      assert.deepEqual(open.discounts.map(d => d.code), ['SHOP-20', 'ALL-10'], 'never personal, not started, used up, spent, draft, of a shop that is off, platform-funded or on the delivery fee: a real order could not take them');
       assert.equal(open.discounts.some(d => d.id === draft.id), false);
       for (const d of open.discounts) assert.deepEqual(Object.keys(d).sort(), ['amountPiasters', 'branch', 'code', 'endsAt', 'id', 'kind', 'maxDiscountPiasters', 'minGoodsPiasters', 'percentBps']);
       const [first, second] = open.discounts;
       assert.equal(first.id, shop.id); assert.deepEqual([first.percentBps, first.maxDiscountPiasters, first.minGoodsPiasters], [2000, 5000, 10000]);
       assert.equal(first.branch.id, L.branches[1].id); assert.equal(first.branch.vendor.name, 'Synthetic vendor 1'); assert.equal('isActive' in first.branch, false);
-      assert.equal(second.id, all.id); assert.equal(second.branch, null); assert.equal(second.amountPiasters, 1000);
+      assert.equal(second.id, all.id); assert.equal(second.branch.id, L.branches[1].id); assert.equal(second.amountPiasters, 1000);
       const raw = JSON.stringify(open.discounts);
       for (const secret of ['funding', 'budgetPiasters', 'spentPiasters', 'totalLimit', 'redeemedCount', 'perCustomerLimit', 'createdById', 'activatedById', 'ownerCustomerId', 'status']) assert.equal(raw.includes(secret), false, secret);
     } finally {
