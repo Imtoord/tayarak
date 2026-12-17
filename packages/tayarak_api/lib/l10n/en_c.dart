@@ -315,4 +315,41 @@ const enC = <String, String>{
   'رسوم التوصيل رجعتلك من طيارك': 'Tayarak refunded your delivery fee',
   'طيارك سجّلت إنها رجّعتلك {amount} • أكّد لو استلمتها':
       'Tayarak recorded refunding you {amount} • confirm if you received it',
+  // The customer removes an item from a placed order (owner, 17 December 2026).
+  'شيل {name} من الطلب': 'Remove {name} from the order',
+  'تشيل {item} من الطلب؟': 'Remove {item} from the order?',
+  'الإجمالي هيقل بسعر اللي هتشيله. رسوم التوصيل زي ما هي، والمحل والمندوب هيعرفوا.': 'The total goes down by what you remove. The delivery fee stays the same, and the shop and the Rider are told.',
+  'سيبه': 'Keep it',
+  'شيل واحدة بس': 'Remove just one',
+  'شيل الكل ({qty})': 'Remove all ({qty})',
+  'شيله': 'Remove it',
+  'المحل جهّز الطلب خلاص، فمينفعش تشيل منه حاجة دلوقتي.':
+      'The shop has already prepared the order, so nothing can be removed now.',
+  'الطلب ده بيتلغى أو خلص، فمينفعش يتغيّر.':
+      'This order is being cancelled or is finished, so it cannot change.',
+  'المندوب دفع للمحل خلاص، فمينفعش تشيل حاجة من الطلب.': 'The Rider already paid the shop, so nothing can be removed from the order.',
+  'ده آخر منتج والمحل قبل الطلب. لو عايز تلغي، كلّم المحل أو خدمة العملاء.': 'This is the last item and the shop accepted the order. To cancel, contact the shop or customer service.',
+  'الطلب ده عليه خصم، فمينفعش تشيل منه. كلّم خدمة العملاء.': 'This order has a discount, so items cannot be removed. Contact customer service.',
+  'المنتج ده اتشال من الطلب بالفعل.': 'This item is already out of the order.',
+  'الطلب اتغيّر. حدّث الصفحة وجرّب تاني.':
+      'The order changed. Refresh the page and try again.',
+  // Pharmacy chat (owner, 17 December 2026).
+  'الصيدلية': 'The pharmacy',
+  'المحادثة دي للأسئلة بس، ومش طلب دوا: مفيش بيع أو حجز أو دفع من هنا. الرسايل والصور بتتمسح بعد {days} يوم.': 'This conversation is for questions only, not a medicine order: nothing is sold, reserved or paid here. Messages and photos are deleted after {days} days.',
+  'الدوا ده متوفر عندكم؟': 'Do you have this medicine?',
+  'في بديل للدوا ده؟': 'Is there an alternative to this medicine?',
+  'أيوه متوفر عندنا': 'Yes, we have it',
+  'مش متوفر دلوقتي': 'Not available right now',
+  'محادثة بينك وبين {peer} • من غير طلب':
+      'Conversation between you and {peer} • no order',
+  'سؤال من غير طلب': 'Question, no order',
+  '{pharmacy} • صيدلية': '{pharmacy} • pharmacy',
+  '{peer} • من غير طلب': '{peer} • no order',
+  'صيدليات': 'Pharmacies',
+  'شراء الأدوية من التطبيق لسه مش متاح. تقدر تسأل الصيدلية وتبعتلها صورة، والمحادثة للأسئلة بس ومش طلب دوا.': 'Buying medicine in the app is not available yet. You can ask the pharmacy and send it a photo; the conversation is for questions only, not a medicine order.',
+  'مفيش صيدليات في منطقتك لسه': 'No pharmacies in your area yet',
+  'محادثة الصيدليات لسه مش متاحة في منطقتك':
+      'Pharmacy chat is not available in your area yet',
+  'كلّم الصيدلية': 'Message the pharmacy',
+  'كمّل المحادثة': 'Continue the conversation',
 };

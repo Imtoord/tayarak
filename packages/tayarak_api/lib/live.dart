@@ -240,9 +240,14 @@ class LiveShop {
           : '',
       lines = v['items'] == null
           ? const []
-          : objects(v['items']).map(OrderLine.fromJson).toList();
+          : objects(v['items']).map(OrderLine.fromJson).toList(),
+      canRemoveItems = v['canRemoveItems'] == true;
   final String id, status, name, address;
   final int version, goodsPiasters;
+
+  /// The customer may still take items out of this shop's part (while the shop prepares it). False from an older
+  /// service and on the Rider's view.
+  final bool canRemoveItems;
 
   /// The lines with what is left on each after a substitution (F10.9). Empty from an older service.
   final List<OrderLine> lines;

@@ -11,6 +11,7 @@ import { Reorder, ReorderController } from './reorder';
 import { ProductOptions, ProductOptionsController } from './options';
 import { OrdersService } from './orders';
 import { SubstitutionsController, SubstitutionsService } from './substitutions';
+import { ItemRemovalController, ItemRemovalService } from './item-removal';
 import { ScheduledController, ScheduledOrders } from './scheduled';
 import { LogisticsModule } from '../logistics/logistics.module';
 import { ShopImageController, ShopImages } from '../media/shop-images';
@@ -43,5 +44,5 @@ class CommerceController {
   @Patch('vendor-orders/:id/status') @Header('Cache-Control', 'no-store') transition(@Req() r: AuthRequest, @Param('id') id: string, @Body() body: unknown) { return this.orders.transition(r.principal, id, r.headers['idempotency-key'], body); }
 }
 
-@Module({ imports: [LogisticsModule], controllers: [ProductOptionsController, AddressController, FavoritesController, ReorderController, CommerceController, ProductImageController, ShopImageController, BannerController, RiderPhotoController, SubstitutionsController, ScheduledController, HomeDiscoveryController], providers: [ProductOptions, ScheduledOrders, Favorites, Reorder, CustomerAddresses, CatalogSearch, ProductImages, ShopImages, Banners, RiderPhotos, CatalogService, CartService, OrdersService, SubstitutionsService, Mutations, HomeDiscovery] })
+@Module({ imports: [LogisticsModule], controllers: [ProductOptionsController, AddressController, FavoritesController, ReorderController, CommerceController, ProductImageController, ShopImageController, BannerController, RiderPhotoController, SubstitutionsController, ItemRemovalController, ScheduledController, HomeDiscoveryController], providers: [ProductOptions, ScheduledOrders, Favorites, Reorder, CustomerAddresses, CatalogSearch, ProductImages, ShopImages, Banners, RiderPhotos, CatalogService, CartService, OrdersService, SubstitutionsService, ItemRemovalService, Mutations, HomeDiscovery] })
 export class CommerceModule {}

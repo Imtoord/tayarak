@@ -14,6 +14,7 @@ import { Brand, Empty, Icon, ScreenTitle } from './ui';
 import InboxBell from './inbox-bell';
 import { moneyMode } from './money-mode.mjs';
 import { browserToken } from './browser-push.mjs';
+import { showsPharmacyMenu } from './pharmacy-chat.mjs';
 
 const staff = ['ADMIN', 'SUPER_ADMIN'];
 const screens = [
@@ -51,6 +52,8 @@ const screens = [
   { href: '/merchant', label: msg('طلبات الفروع'), short: msg('الطلبات'), icon: 'store', roles: ['MERCHANT'] },
   { href: '/catalog', label: msg('المنتجات'), icon: 'box', roles: [...staff, 'MERCHANT'] },
   { href: '/merchant/returns', label: msg('مرتجعات الفروع'), icon: 'returns', roles: ['MERCHANT'] },
+  // Only for staff of a pharmacy branch (docs/production/PHARMACY_CHAT.md).
+  { href: '/merchant/pharmacy-chats', label: msg('محادثات العملاء'), icon: 'chat', roles: ['MERCHANT'], pharmacy: true },
   { href: '/merchant/statement', label: msg('كشف البضاعة'), icon: 'ledger', roles: ['MERCHANT'] },
   { href: '/merchant/sales', label: msg('مبيعات الفروع'), short: msg('المبيعات'), icon: 'ledger', roles: ['MERCHANT'] },
   { href: '/merchant/reviews', label: msg('تقييمات الفروع'), icon: 'star', roles: ['MERCHANT'] },
@@ -61,7 +64,7 @@ const screens = [
 /** The menu in sections; a screen is listed under one of them only. test/portal-menu.test.mjs checks that none is missing. */
 const sections = [
   { label: msg('الشغل اليومي'), hrefs: ['/overview', '/search', '/operations', '/orders', '/anything', '/parcels', '/rides', '/merchant', '/merchant/returns'] },
-  { label: msg('العملاء والدعم'), hrefs: ['/support', '/support/chats', '/recovery', '/support/reports', '/support/reviews'] },
+  { label: msg('العملاء والدعم'), hrefs: ['/support', '/support/chats', '/recovery', '/support/reports', '/support/reviews', '/merchant/pharmacy-chats'] },
   { label: msg('المحلات والمندوبين'), hrefs: ['/vendors', '/catalog', '/merchant/promotions', '/merchant/reviews', '/riders', '/join-requests'] },
   { label: msg('الفلوس'), hrefs: ['/finance', '/finance/payments', '/finance/settlements', '/finance/live', '/finance/sales', '/merchant/statement', '/merchant/sales'] },
   { label: msg('العروض والرئيسية'), hrefs: ['/promotions', '/banners', '/home-rows', '/referrals'] },
@@ -97,19 +100,34 @@ function MoneyBadge({ session, actorId }: { session: WebSession; actorId: string
   return <span className={`notice notice-${mode.tone}`}><Icon name="shield" /><span className="long">{t(mode.label, { count: mode.count })}</span>{briefMode[mode.tone] && <span className="brief">{t(briefMode[mode.tone])}</span>}</span>;
 }
 
+/** Whether this merchant works at a pharmacy branch: «محادثات العملاء» is shown only then. Cached per account. */
+let pharmacyCache: { key: string; shows: boolean } | null = null;
+function usePharmacyMenu(session: WebSession, actor: Actor | null) {
+  const key = actor?.role === 'MERCHANT' ? actor.id : '';
+  const [shows, setShows] = useState(pharmacyCache?.key === key ? pharmacyCache.shows : false);
+  useEffect(() => {
+    if (!key || pharmacyCache?.key === key) return;
+    let alive = true;
+    void session.request('pharmacy-chats').then(page => showsPharmacyMenu(page), () => false).then(value => { pharmacyCache = { key, shows: value }; if (alive) setShows(value); });
+    return () => { alive = false; };
+  }, [session, key]);
+  return !!key && shows;
+}
+
 export default function SessionGate({ title, roles, children }: { title: string; roles: string[]; children: (session: WebSession, expired: () => void) => ReactNode }) {
   const t = useT();
   const { session, actor, setActor } = useSharedSession();
   const pathname = usePathname(), router = useRouter();
   const [menu, setMenu] = useState(false);
   useEffect(() => { document.title = t('{title} | طيارك', { title }); }, [title, t]);
+  const pharmacy = usePharmacyMenu(session, actor);
   const enter = (current: Actor) => { setActor(current); if (!roles.includes(current.role)) router.replace(screens.find(screen => screen.roles.includes(current.role))!.href); };
   if (!actor) return <main className="login">
     <section className="login-brand"><Preferences /><Brand /><h1>{t('كل طلب، من كل محل، في رحلة واحدة.')}</h1><p>{t('بوابة المحلات والإدارة • نسخة تجريبية ببيانات مصطنعة. الطلبات والدفع والتحويلات الحقيقية غير مفعّلة.')}</p><Link href="/">{t('مشاهدة محاكاة المسار')}</Link></section>
     <SignIn title={title} session={session} roles={portalRoles} onActor={enter} /></main>;
   // The service refuses everything else until this is done.
   if (actor.mustEnroll) return <main className="enrol"><Brand /><h1>{t('حساب الإدارة محتاج خطوة تانية للدخول')}</h1><SecondStep session={session} expired={() => setActor(null)} mfa={{ available: true, required: true, enabled: false, recoveryCodesLeft: 0 }} onChange={() => setActor(session.enrolled())} /><button onClick={() => { setActor(null); void session.logout(browserToken); }}>{t('تسجيل الخروج')}</button></main>;
-  const mine = screens.filter(screen => screen.roles.includes(actor.role)), allowed = roles.includes(actor.role);
+  const mine = screens.filter(screen => screen.roles.includes(actor.role) && (!('pharmacy' in screen) || pharmacy)), allowed = roles.includes(actor.role);
   const link = (screen: typeof screens[number], onClick?: () => void, brief = false) => <Link key={screen.href} href={screen.href} onClick={onClick} aria-current={pathname === screen.href ? 'page' : undefined}><Icon name={screen.icon} /><span>{t(brief && screen.short ? screen.short : screen.label)}</span></Link>;
   return <div className="portal">
     <a className="skip-link" href="#content">{t('تخطي للمحتوى')}</a>
