@@ -1,6 +1,6 @@
 import { Prisma } from '@prisma/client';
 
-export type OrderNoticeKind = 'ORDER_CREATED' | 'ORDER_CANCELLATION' | 'VENDOR_STATUS' | 'VENDOR_READY' | 'ORDER_ASSIGNED' | 'SANDBOX_MERCHANT_DECLARED' | 'SANDBOX_RIDER_ACKNOWLEDGED' | 'RETURN_UPDATED' | 'ORDER_SUBSTITUTION' | 'SCHEDULE_CHANGED' | 'SCHEDULED_STOCK_UNAVAILABLE'
+export type OrderNoticeKind = 'ORDER_CREATED' | 'ORDER_CANCELLATION' | 'VENDOR_STATUS' | 'VENDOR_READY' | 'ORDER_ASSIGNED' | 'SANDBOX_MERCHANT_DECLARED' | 'SANDBOX_RIDER_ACKNOWLEDGED' | 'RETURN_UPDATED' | 'ORDER_SUBSTITUTION' | 'ORDER_ITEM_REMOVED' | 'SCHEDULE_CHANGED' | 'SCHEDULED_STOCK_UNAVAILABLE'
   | 'LIVE_SHOP_PAID' | 'LIVE_SHOP_REFUND' | 'LIVE_PICKED_UP' | 'LIVE_DELIVERED'
   // «استلام من المحل»: the customer collects at the shop (commerce/pickup.ts).
   | 'PICKUP_ACCEPTED' | 'PICKUP_READY' | 'PICKUP_COLLECTED' | 'PICKUP_NO_SHOW'
@@ -13,6 +13,7 @@ export const orderNoticeTitles: Record<OrderNoticeKind, string> = {
   ORDER_CANCELLATION: 'في طلب إلغاء للطلب بالكامل • محتاج متابعة',
   RETURN_UPDATED: 'في تحديث على مرتجع فرع • مش تأكيد استرداد فلوس',
   ORDER_SUBSTITUTION: 'في تغيير في منتجات طلب • راجع الطلب',
+  ORDER_ITEM_REMOVED: 'العميل شال منتج من الطلب • راجع المنتجات والإجمالي',
   VENDOR_STATUS: 'في تحديث في تجهيز طلب',
   VENDOR_READY: 'في تحديث جاهزية لمحل في طلب',
   SANDBOX_MERCHANT_DECLARED: 'اتسجل إعلان تسليم تجريبي من التاجر • راجع سجل الفرع',
@@ -48,6 +49,8 @@ export const liveOrderNoticeTitles: Partial<Record<OrderNoticeKind, string>> = {
 };
 /** Who hears a notice. A kind not listed reaches the customer, every shop of the order and the assigned Rider. */
 const audience: Partial<Record<OrderNoticeKind, ('customer' | 'vendor' | 'rider')[]>> = {
+  // The customer removed it themselves: the shop of that part and the Rider need the new lines.
+  ORDER_ITEM_REMOVED: ['vendor', 'rider'],
   LIVE_SHOP_PAID: ['vendor'], LIVE_SHOP_REFUND: ['vendor'], LIVE_PICKED_UP: ['customer'], LIVE_DELIVERED: ['customer'],
   PICKUP_ACCEPTED: ['customer'], PICKUP_READY: ['customer'], PICKUP_COLLECTED: ['customer'], PICKUP_NO_SHOW: ['customer'],
   PARCEL_PICKED_UP: ['customer'], PARCEL_DELIVERED: ['customer'], PARCEL_RETURNING: ['customer'], PARCEL_RETURNED: ['customer'],

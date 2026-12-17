@@ -20,13 +20,16 @@ class PushTarget {
   /// Null when the push carries no known order, for example one from a newer service.
   static PushTarget? from(Map<String, dynamic> data) {
     final kind = data['kind'], anything = data['anythingOrderId'];
-    final id = data['orderId'] ?? anything;
+    final pharmacy = data['pharmacyChatId'];
+    final id = data['orderId'] ?? anything ?? pharmacy;
     if (kind is! String || id is! String) return null;
     return PushTarget(
       kind: kind,
       id: id,
       channel: anything is String
           ? anythingChatChannel
+          : pharmacy is String
+          ? pharmacyChatChannel
           : data['channel'] as String?,
       noticeId: data['noticeId'] as String?,
     );
@@ -37,7 +40,9 @@ class PushTarget {
 
   bool get isChat =>
       channel != null &&
-      (kind == 'CHAT_MESSAGE' || kind == 'ANYTHING_CHAT_MESSAGE');
+      (kind == 'CHAT_MESSAGE' ||
+          kind == 'ANYTHING_CHAT_MESSAGE' ||
+          kind == 'PHARMACY_CHAT_MESSAGE');
 }
 
 /// Push notifications on Android (docs/production/PUSH.md, owner decision D9), with firebase_core 5.2.0 and

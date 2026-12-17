@@ -32,6 +32,7 @@ part 'parcels.dart';
 part 'rides.dart';
 part 'funnel.dart';
 part 'options.dart';
+part 'pharmacy_chat.dart';
 
 typedef Json = Map<String, dynamic>;
 
@@ -74,6 +75,28 @@ String? _knownRefusal(http.Response response) {
       ),
       'This order is being cancelled or disputed' => tr(
         'الطلب ده بيتلغى أو فيه مشكلة بتتراجع، فمينفعش يكمّل.',
+      ),
+      // The customer removing an item from a placed order (item-removal.ts).
+      'This shop order is ready or finished; its products cannot change now' =>
+        tr('المحل جهّز الطلب خلاص، فمينفعش تشيل منه حاجة دلوقتي.'),
+      'This order is being cancelled or is finished' => tr(
+        'الطلب ده بيتلغى أو خلص، فمينفعش يتغيّر.',
+      ),
+      'Cash is already recorded for this shop order' => tr(
+        'المندوب دفع للمحل خلاص، فمينفعش تشيل حاجة من الطلب.',
+      ),
+      'This is the last item and the shop already accepted the order; contact the shop or support to cancel' =>
+        tr(
+          'ده آخر منتج والمحل قبل الطلب. لو عايز تلغي، كلّم المحل أو خدمة العملاء.',
+        ),
+      'A discounted order keeps its products; contact support' => tr(
+        'الطلب ده عليه خصم، فمينفعش تشيل منه. كلّم خدمة العملاء.',
+      ),
+      'This item is already out of the order' => tr(
+        'المنتج ده اتشال من الطلب بالفعل.',
+      ),
+      'This shop order changed; reload' => tr(
+        'الطلب اتغيّر. حدّث الصفحة وجرّب تاني.',
       ),
       'The shop has not marked these goods ready' => tr(
         'المحل لسه مجهّزش البضاعة دي. متدفعش قبل ما تبقى جاهزة.',
@@ -1417,6 +1440,9 @@ class TayarakApi {
   String _chatPath(String order, String channel) =>
       channel == anythingChatChannel
       ? 'anything/orders/${Uri.encodeComponent(order)}/chat'
+      // A pharmacy conversation (pharmacy_chat.dart): its id stands in for the order id.
+      : channel == pharmacyChatChannel
+      ? 'pharmacy-chats/${Uri.encodeComponent(order)}/chat'
       : 'orders/${Uri.encodeComponent(order)}/chat/${Uri.encodeComponent(channel)}';
   void _receiptRole() {
     if (!authenticated) {

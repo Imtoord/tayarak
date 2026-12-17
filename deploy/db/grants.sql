@@ -69,7 +69,7 @@ DECLARE
 BEGIN
   IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'tayarak_retention') THEN RETURN; END IF;
   EXECUTE format('REVOKE ALL ON ALL TABLES IN SCHEMA %I FROM tayarak_retention', s);
-  FOREACH name IN ARRAY ARRAY['ChatMessage', 'ChatRead', 'ChatNotice', 'ChatBlock', 'ChatHold', 'AnythingChatMessage', 'AnythingChatRead', 'AnythingChatBlock', 'AnythingChatHold', 'AnythingOrderNotice', 'SupportMessage', 'SupportTicket', 'MutationReceipt', 'IdentityChallenge', 'JoinRequest'] LOOP
+  FOREACH name IN ARRAY ARRAY['ChatMessage', 'ChatRead', 'ChatNotice', 'ChatBlock', 'ChatHold', 'AnythingChatMessage', 'AnythingChatRead', 'AnythingChatBlock', 'AnythingChatHold', 'AnythingOrderNotice', 'PharmacyChatMessage', 'PharmacyChatNotice', 'SupportMessage', 'SupportTicket', 'MutationReceipt', 'IdentityChallenge', 'JoinRequest'] LOOP
     IF to_regclass(format('%I.%I', s, name)) IS NOT NULL THEN EXECUTE format('GRANT SELECT, DELETE ON %I.%I TO tayarak_retention', s, name); END IF;
   END LOOP;
   IF to_regclass(format('%I."Order"', s)) IS NOT NULL THEN EXECUTE format('GRANT SELECT (id, status, "updatedAt") ON %I."Order" TO tayarak_retention', s); END IF;

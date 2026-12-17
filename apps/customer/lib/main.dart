@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:tayarak_api/account_screens.dart' show newPasswordMinimum;
 import 'package:tayarak_api/crash_reports.dart';
 import 'package:tayarak_api/parcel_screens.dart';
+import 'package:tayarak_api/pharmacy_screen.dart';
 import 'package:flutter/services.dart';
 import 'package:tayarak_api/push.dart';
 import 'package:tayarak_api/recently_viewed.dart';
@@ -403,12 +404,7 @@ class _CustomerHomeState extends State<CustomerHome> {
   /// Opens real shops for a signed-in customer; never a pretend catalogue.
   void openShops(String title, String? category) {
     if (title == tr('صيدليات')) {
-      details(
-        title,
-        tr(
-          'شراء الأدوية غير مفعّل. لازم مراجعة صيدلي مرخّص والموافقات القانونية قبل إتاحته.',
-        ),
-      );
+      unawaited(openPharmacies(title));
     } else if (category == null) {
       details(title, tr('الخدمة دي لسه مش متاحة. هتظهر هنا أول ما تتفعّل.'));
     } else if (!api.authenticated) {
@@ -428,6 +424,41 @@ class _CustomerHomeState extends State<CustomerHome> {
           ),
         ),
       );
+    }
+  }
+
+  /// Pharmacies: buying medicine stays off. Where staff opened pharmacy chat for the customer's region, the list of
+  /// pharmacies to ask a question («كلّم الصيدلية», docs/production/PHARMACY_CHAT.md); the same message everywhere else.
+  bool openingPharmacies = false;
+  Future<void> openPharmacies(String title) async {
+    void closed() => details(
+      title,
+      tr(
+        'شراء الأدوية غير مفعّل. لازم مراجعة صيدلي مرخّص والموافقات القانونية قبل إتاحته.',
+      ),
+    );
+    if (!api.authenticated) return closed();
+    if (openingPharmacies) return;
+    openingPharmacies = true;
+    try {
+      String? regionId;
+      PharmacyList? list;
+      try {
+        regionId = (await api.cart()).regionId;
+        if (regionId != null) list = await api.pharmacies(regionId);
+      } on ApiException catch (_) {}
+      if (!mounted) return;
+      if (regionId == null || list == null || !list.open) return closed();
+      final region = regionId;
+      await Navigator.push<void>(
+        context,
+        MaterialPageRoute(
+          builder: (_) =>
+              PharmacyListScreen(api: api, regionId: region, first: list),
+        ),
+      );
+    } finally {
+      openingPharmacies = false;
     }
   }
 
