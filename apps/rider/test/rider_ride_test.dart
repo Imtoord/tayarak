@@ -217,7 +217,7 @@ Future<Service> open(
 Future<void> start(WidgetTester t, Service service, {double scale = 1}) async {
   await t.pumpWidget(app(ConnectedRider(client: service.api), scale: scale));
   await t.pumpAndSettle();
-  await t.tap(find.text(tr('تحديث الرحلة والعروض')));
+  await t.tap(find.byTooltip(tr('تحديث الرحلة والعروض')));
   await t.pumpAndSettle();
 }
 
@@ -245,7 +245,7 @@ void main() {
       expect(find.text(_pickup), findsOneWidget);
       expect(find.text(_destination), findsOneWidget);
       expect(find.textContaining('عميل تجريبي'), findsNothing);
-      expect(find.text('مفيش عروض متاحة دلوقتي.'), findsNothing);
+      expect(find.text('مستني طلب'), findsNothing);
 
       await t.tap(find.text('قبول المشوار'));
       await t.pumpAndSettle();
@@ -276,12 +276,12 @@ void main() {
       await t.pumpAndSettle();
       expect(service.stepPath(0), '/api/live/rides/offers/offer-1/reject');
       expect(find.text('مشاوير متاحة'), findsNothing);
-      expect(find.text('مفيش عروض متاحة دلوقتي.'), findsOneWidget);
+      expect(find.text('مستني طلب'), findsOneWidget);
 
       service.offers = [
         offer({'id': 'offer-2'}),
       ];
-      await t.tap(find.text('تحديث الرحلة والعروض'));
+      await t.tap(find.byTooltip('تحديث الرحلة والعروض'));
       await t.pumpAndSettle();
       service.stepStatus = 409;
       service.offers = [];
@@ -467,7 +467,7 @@ void main() {
             .toUtc()
             .toIso8601String(),
       });
-      await t.tap(find.text('تحديث الرحلة والعروض'));
+      await t.tap(find.byTooltip('تحديث الرحلة والعروض'));
       await t.pumpAndSettle();
       final waiting = find.textContaining('لو العميل مجاش تقدر تقفل الساعة');
       expect(waiting, findsOneWidget);
@@ -487,7 +487,7 @@ void main() {
             .toUtc()
             .toIso8601String(),
       });
-      await t.tap(find.text('تحديث الرحلة والعروض'));
+      await t.tap(find.byTooltip('تحديث الرحلة والعروض'));
       await t.pumpAndSettle();
       await t.tap(find.text('العميل مجاش'));
       await t.pumpAndSettle();
@@ -547,9 +547,9 @@ void main() {
     );
     await t.pumpWidget(app(ConnectedRider(client: api)));
     await t.pumpAndSettle();
-    await t.tap(find.text('تحديث الرحلة والعروض'));
+    await t.tap(find.byTooltip('تحديث الرحلة والعروض'));
     await t.pumpAndSettle();
-    expect(find.text('مفيش عروض متاحة دلوقتي.'), findsOneWidget);
+    expect(find.text('مستني طلب'), findsOneWidget);
     // Only the usual position reminder may show: no error for the rides that did not answer.
     expect(
       t

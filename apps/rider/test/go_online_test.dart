@@ -97,7 +97,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      await tester.tap(find.text('تحديث الرحلة والعروض'));
+      await tester.tap(find.byTooltip('تحديث الرحلة والعروض'));
       await tester.pumpAndSettle();
       await tester.tap(find.byType(Switch));
       await tester.pumpAndSettle();

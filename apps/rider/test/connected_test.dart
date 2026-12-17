@@ -68,11 +68,15 @@ void main() {
       );
       await tester.pumpWidget(app(ConnectedRider(client: api)));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('فلوسي'));
+      // Design v4: «أرباحي» shows earnings only; the money links moved to «حسابي».
+      await tester.tap(find.text('حسابي'));
       await tester.pumpAndSettle();
       final link = find.text('فلوس بضاعة راجعة لك من طيارك');
-      // Design v2 puts the account card first, so this link starts below the fold.
-      await tester.ensureVisible(link);
+      await tester.dragUntilVisible(
+        link,
+        find.byType(ListView),
+        const Offset(0, -150),
+      );
       await tester.pumpAndSettle();
       await tester.tap(link);
       await tester.pumpAndSettle();
@@ -202,32 +206,33 @@ void main() {
       );
       await tester.pumpWidget(app(ConnectedRider(client: api)));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('تحديث الرحلة والعروض'));
+      await tester.tap(find.byTooltip('تحديث الرحلة والعروض'));
       await tester.pumpAndSettle();
-      await tester.scrollUntilVisible(
-        find.text('مفيش رحلة مقبولة حاليًا'),
-        150,
-      );
+      // Design v4: the trip and its map are on «الرحلات»; offers stay on «الرئيسية».
+      await tester.tap(find.text('الرحلات'));
+      await tester.pumpAndSettle();
       expect(find.text('مفيش رحلة مقبولة حاليًا'), findsOneWidget);
-      await tester.scrollUntilVisible(find.text('قبول العرض'), 200);
+      await tester.tap(find.text('الرئيسية'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('قبول العرض'));
+      await tester.scrollUntilVisible(find.text('اقبل العرض'), 200);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('اقبل العرض'));
       await tester.pumpAndSettle();
       expect(accepted, true);
       expect(calls.where((path) => path.endsWith('rider/location')), isEmpty);
-      // One more button now stands before the custody entry.
-      await tester.drag(find.byType(ListView), const Offset(0, 3000));
+      await tester.tap(find.text('الرحلات'));
       await tester.pumpAndSettle();
+      // Top to bottom: the map comes first on «الرحلات».
       for (final shown in [
+        find.textContaining('الخريطة من غير شوارع'),
         find.text('دفع تمن البضاعة للمحل'),
         find.text('استلام البضاعة من المحل'),
         find.text('طلبات تجريبية'),
-        find.textContaining('الخريطة من غير شوارع'),
       ]) {
-        await tester.scrollUntilVisible(
+        await tester.dragUntilVisible(
           shown,
-          120,
-          scrollable: find.byType(Scrollable).first,
+          find.byType(ListView),
+          const Offset(0, -150),
         );
         expect(shown, findsOneWidget);
       }
@@ -235,9 +240,9 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('استلامات سابقة'), findsOneWidget);
       revoked = true;
-      await tester.tap(find.text('رحلتي'));
+      await tester.tap(find.text('الرئيسية'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('تحديث الرحلة والعروض'));
+      await tester.tap(find.byTooltip('تحديث الرحلة والعروض'));
       await tester.pumpAndSettle();
       expect(find.textContaining('الخريطة من غير شوارع'), findsNothing);
       expect(find.text('استلام البضاعة من المحل'), findsNothing);
@@ -306,8 +311,8 @@ void main() {
       );
       await tester.pumpWidget(app(ConnectedRider(client: api)));
       await tester.pumpAndSettle();
-      await tester.ensureVisible(find.text('تحديث الرحلة والعروض'));
-      await tester.tap(find.text('تحديث الرحلة والعروض'));
+      await tester.ensureVisible(find.byTooltip('تحديث الرحلة والعروض'));
+      await tester.tap(find.byTooltip('تحديث الرحلة والعروض'));
       await tester.pumpAndSettle();
       expect(find.textContaining('طلبات معاك: 2'), findsOneWidget);
       await api.logout();

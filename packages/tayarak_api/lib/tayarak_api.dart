@@ -619,8 +619,12 @@ class RiderSelf {
       offers = objects(value['offers']).map(RiderOffer.fromJson).toList(),
       status = text(jsonObject(value['rider'])['status']),
       awaitingApproval = value['awaitingApproval'] == true,
+      vehicleType = jsonObject(value['rider'])['vehicleType'] as String?,
       online = jsonObject(value['rider'])['online'] == true;
   final int activeOrders;
+
+  /// MOTORCYCLE, TUKTUK, CAR or BICYCLE; null from an older service.
+  final String? vehicleType;
   final List<RiderOffer> offers;
   final String status;
   final bool online;
