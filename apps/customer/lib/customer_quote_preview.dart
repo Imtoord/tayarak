@@ -8,6 +8,8 @@ import 'customer_addresses.dart';
 import 'customer_checkout_review.dart';
 import 'floating_cart.dart';
 
+import 'package:tayarak_api/ui.dart';
+
 class CustomerQuotePreview extends StatefulWidget {
   const CustomerQuotePreview({super.key, required this.api});
   final TayarakApi api;
@@ -261,7 +263,7 @@ class _CustomerQuotePreviewState extends State<CustomerQuotePreview> {
                     Container(
                       padding: const EdgeInsets.all(20),
                       decoration: BoxDecoration(
-                        color: const Color(0xFFE60012),
+                        color: tayarakRed,
                         borderRadius: BorderRadius.circular(24),
                       ),
                       child: Column(
@@ -435,7 +437,7 @@ class _CustomerQuotePreviewState extends State<CustomerQuotePreview> {
                               'مفيش {vehicle} متصل دلوقتي. ممكن تستنى أكتر، أو اختار وسيلة تانية.',
                               {'vehicle': vehicle!.label},
                             ),
-                            style: const TextStyle(color: Color(0xFF7A4B00)),
+                            style: const TextStyle(color: warningInk),
                           ),
                         ),
                       CheckboxListTile(
@@ -460,7 +462,7 @@ class _CustomerQuotePreviewState extends State<CustomerQuotePreview> {
                     ],
                     if (quote case final q?)
                       Card(
-                        color: const Color(0xFFFFEED3),
+                        color: tayarakGoldSoft,
                         child: Padding(
                           padding: const EdgeInsets.all(20),
                           child: Column(

@@ -620,6 +620,9 @@ model HomeBanner {
   regionId String
   region Region @relation(fields: [regionId], references: [id], onDelete: Restrict)
   title String
+  /// Words shown on the picture (owner, 17 December 2026): a short headline, and a small red label under it.
+  caption String?
+  badge String?
   /// The shop it opens, if any.
   branchId String?
   branch VendorBranch? @relation(fields: [branchId], references: [id], onDelete: Restrict)

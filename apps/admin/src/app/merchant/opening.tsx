@@ -7,6 +7,7 @@ import RecoveryStatus from '../recovery-status';
 import { Badge } from '../ui';
 import { useRecovery } from '../use-recovery';
 import type { WebSession } from '../web-session.mjs';
+import { Select } from '../select';
 
 /**
  * Open or close a branch for new orders, and say how long an order takes. With [onBranch] it is the short bar on top of
@@ -29,7 +30,7 @@ export default function Opening({ session, expired, branch: chosen = '', onBranc
   if (onBranch) {
     const one = branches.length === 1 ? branches[0] : branches.find(row => row.id === chosen);
     return <div className="shop-bar">
-      {branches.length > 1 && <label>{t('الفرع')}<select value={chosen} onChange={event => onBranch(event.target.value)}><option value="">{t('كل الفروع')}</option>{branches.map(row => <option key={row.id} value={row.id}>{row.label}</option>)}</select></label>}
+      {branches.length > 1 && <label>{t('الفرع')}<Select value={chosen} onChange={event => onBranch(event.target.value)}><option value="">{t('كل الفروع')}</option>{branches.map(row => <option key={row.id} value={row.id}>{row.label}</option>)}</Select></label>}
       {one && (one.closedByStaff ? <p>{t('قفلته الإدارة. كلّم المساعدة علشان يفتح.')}</p>
         : <button type="button" role="switch" aria-checked={one.isActive} aria-label={t('استقبال الطلبات في {label}', { label: one.label })} className="open-switch" disabled={locked} onClick={() => send(one, !one.isActive)}><span className="knob" aria-hidden="true" />{one.isActive ? t('المحل مفتوح') : t('المحل مقفول')}</button>)}
       {!one && branches.length > 1 && <p>{t('{open} مفتوح من {total}', { open: branches.filter(row => row.isActive).length, total: branches.length })}</p>}

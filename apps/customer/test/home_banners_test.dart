@@ -8,9 +8,17 @@ import 'connected_test.dart' show app, logged, response;
 
 const fallback = SizedBox(key: Key('fixed-art'), height: 10);
 
-Map<String, Object?> banner(String id, String title, {bool shop = false}) => {
+Map<String, Object?> banner(
+  String id,
+  String title, {
+  bool shop = false,
+  String? caption,
+  String? badge,
+}) => {
   'id': id,
   'title': title,
+  'caption': caption,
+  'badge': badge,
   'imageUrl': 'banner-images/$id',
   'thumbUrl': 'banner-images/$id?size=small',
   'shop': shop
@@ -99,4 +107,138 @@ void main() {
       }
     },
   );
+
+  // Owner, 17 December 2026: the banners move by themselves every two seconds.
+  // Time passes in small steps, so each slide's animation runs as it would on a phone.
+  Future<void> steps(WidgetTester tester, Duration total) async {
+    for (
+      var t = Duration.zero;
+      t < total;
+      t += const Duration(milliseconds: 100)
+    ) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+  }
+
+  Future<double> pageAfter(
+    WidgetTester tester, {
+    required Duration wait,
+    bool still = false,
+  }) async {
+    final api = await logged((request) async {
+      if (request.url.path.endsWith('/cart')) {
+        return response({'regionId': 'r1', 'version': 0, 'items': <Object>[]});
+      }
+      if (request.url.path.endsWith('catalog/banners')) {
+        return response([
+          banner('h1', 'واحد'),
+          banner('h2', 'اتنين'),
+          banner('h3', 'تلاتة'),
+        ]);
+      }
+      return http.Response('[]', 200);
+    });
+    await tester.pumpWidget(
+      app(
+        Scaffold(
+          body: Builder(
+            builder: (context) => MediaQuery(
+              data: MediaQuery.of(context).copyWith(disableAnimations: still),
+              child: HomeBanners(
+                api: api,
+                region: 'التجمع',
+                fallback: fallback,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump();
+    await steps(tester, wait + const Duration(seconds: 1));
+    return tester.widget<PageView>(find.byType(PageView)).controller!.page!;
+  }
+
+  testWidgets('moves to the next banner every two seconds and starts again', (
+    tester,
+  ) async {
+    expect(await pageAfter(tester, wait: const Duration(seconds: 2)), 1);
+    await tester.pumpWidget(const SizedBox());
+    expect(await pageAfter(tester, wait: const Duration(seconds: 6)), 0);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('holds still when the phone asks for less motion', (
+    tester,
+  ) async {
+    expect(
+      await pageAfter(tester, wait: const Duration(seconds: 4), still: true),
+      0,
+    );
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('holds still while a finger is on it', (tester) async {
+    final api = await logged((request) async {
+      if (request.url.path.endsWith('/cart')) {
+        return response({'regionId': 'r1', 'version': 0, 'items': <Object>[]});
+      }
+      if (request.url.path.endsWith('catalog/banners')) {
+        return response([banner('h1', 'واحد'), banner('h2', 'اتنين')]);
+      }
+      return http.Response('[]', 200);
+    });
+    await tester.pumpWidget(
+      app(
+        Scaffold(
+          body: HomeBanners(api: api, region: 'التجمع', fallback: fallback),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump();
+    final finger = await tester.startGesture(
+      tester.getCenter(find.byType(PageView)),
+    );
+    await steps(tester, const Duration(seconds: 5));
+    expect(tester.widget<PageView>(find.byType(PageView)).controller!.page, 0);
+    await finger.up();
+    await steps(tester, const Duration(seconds: 1));
+    expect(tester.widget<PageView>(find.byType(PageView)).controller!.page, 0);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('draws the words staff wrote on the picture', (tester) async {
+    final api = await logged((request) async {
+      if (request.url.path.endsWith('/cart')) {
+        return response({'regionId': 'r1', 'version': 0, 'items': <Object>[]});
+      }
+      if (request.url.path.endsWith('catalog/banners')) {
+        return response([
+          banner(
+            'h1',
+            'عروض',
+            caption: 'كل احتياجاتك في مكان واحد',
+            badge: 'وتوصيل سريع',
+          ),
+          banner('h2', 'من غير كلام'),
+        ]);
+      }
+      return http.Response('[]', 200);
+    });
+    await tester.pumpWidget(
+      app(
+        Scaffold(
+          body: HomeBanners(api: api, region: 'التجمع', fallback: fallback),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump();
+    expect(find.text('كل احتياجاتك في مكان واحد'), findsOneWidget);
+    expect(find.text('وتوصيل سريع'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+  });
 }

@@ -9,6 +9,7 @@ import SessionGate from '../../session-gate';
 import { plain } from '../../support.mjs';
 import { Badge, Empty, Icon, PageHead, Segments, Skeleton } from '../../ui';
 import { ApiError, type WebSession } from '../../web-session.mjs';
+import { Select } from '../../select';
 
 type Kind = '' | 'CUSTOMER_RIDER' | 'CUSTOMER_SHOP' | 'RIDER_SHOP' | 'ANYTHING';
 const kindOptions: { value: Kind; label: string }[] = [{ value: '', label: msg('الكل') }, { value: 'CUSTOMER_RIDER', label: kinds.CUSTOMER_RIDER }, { value: 'CUSTOMER_SHOP', label: kinds.CUSTOMER_SHOP }, { value: 'RIDER_SHOP', label: kinds.RIDER_SHOP }, { value: 'ANYTHING', label: kinds.ANYTHING }];
@@ -80,7 +81,7 @@ function Inbox({ session, expired, region }: { session: WebSession; expired: () 
   return <>
     <div className="chat-filters">
       <Segments<Kind> label={t('نوع المحادثة')} value={kind} disabled={busy} options={kindOptions} onChange={value => { setOpen(null); setKind(value); }} />
-      <label>{t('الحالة')}<select value={state} disabled={busy} onChange={event => { setOpen(null); setState(event.target.value); }}>{states.map(s => <option key={s.value} value={s.value}>{t(s.label)}</option>)}</select></label>
+      <label>{t('الحالة')}<Select value={state} disabled={busy} onChange={event => { setOpen(null); setState(event.target.value); }}>{states.map(s => <option key={s.value} value={s.value}>{t(s.label)}</option>)}</Select></label>
       <form onSubmit={find} className="chat-search" role="search"><label>{t('كود الطلب')}<input dir="ltr" value={q} maxLength={12} placeholder={t('مثال: 7K2QXA')} onChange={event => setQ(event.target.value)} /></label><button disabled={busy}>{t('دوّر')}</button>{search && <button type="button" onClick={() => { setQ(''); setSearch(''); }}>{t('كل الطلبات')}</button>}</form>
       <button disabled={busy} onClick={() => void list()}><Icon name="refresh" /><span className="label">{t('تحديث')}</span></button>
     </div>

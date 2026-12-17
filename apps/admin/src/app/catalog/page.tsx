@@ -11,11 +11,13 @@ import RegionScope from '../region-scope';
 import ReviewQueue from './review';
 import ImportPanel from './import-panel';
 import OptionsEditor from './options-editor';
+import QuickProduct from './quick-product';
 import { optionsSummary, parseOptionGroups } from '../product-options.mjs';
 import SessionGate from '../session-gate';
 import { Badge, Empty, Icon, PageHead, Segments, Skeleton } from '../ui';
 import { useRecovery } from '../use-recovery';
 import type { WebSession } from '../web-session.mjs';
+import { Select } from '../select';
 
 function ProductFields({ product, staff }: { product: Product | null; staff: boolean }) {
   const t = useT();
@@ -50,14 +52,14 @@ function Catalog({ session, expired }: { session: WebSession; expired: () => voi
   const shown = rows?.filter(row => row.name.includes(find.trim()));
   const shop = vendors?.find(vendor => vendor.branches.some(b => b.id === branch));
   return <><PageHead title={t('منتجات كل فرع')} actions={<><button disabled={desk.busy || !branch} onClick={() => read(() => load(branch))}><Icon name="refresh" /><span className="label">{t('تحديث')}</span></button><button className="primary" disabled={desk.busy || desk.uncertain || !branch} aria-expanded={editing === 'new'} onClick={() => setEditing(editing === 'new' ? '' : 'new')}>{t('إضافة منتج')}</button></>}>{staff ? t('راجع المنتجات الجديدة قبل ما العملاء يشوفوها.') : t('السعر والكمية بيتغيروا فورًا. الاسم والوزن والحجم بيرجعوا لمراجعة الإدارة.')}</PageHead>
-    {vendors && vendors.some(vendor => vendor.branches.length) && <div className="portal-controls"><label>{t('الفرع')}<select value={branch} disabled={desk.busy || desk.uncertain} onChange={event => { const id = event.target.value; setBranch(id); read(() => load(id)); }}>{vendors.map(vendor => <optgroup key={vendor.id} label={vendor.name}>{vendor.branches.map(item => <option key={item.id} value={item.id}>{item.isActive ? item.label : t('{label} • مقفول', { label: item.label })}</option>)}</optgroup>)}</select></label>
+    {vendors && vendors.some(vendor => vendor.branches.length) && <div className="portal-controls"><label>{t('الفرع')}<Select value={branch} disabled={desk.busy || desk.uncertain} onChange={event => { const id = event.target.value; setBranch(id); read(() => load(id)); }}>{vendors.map(vendor => <optgroup key={vendor.id} label={vendor.name}>{vendor.branches.map(item => <option key={item.id} value={item.id}>{item.isActive ? item.label : t('{label} • مقفول', { label: item.label })}</option>)}</optgroup>)}</Select></label>
       <label>{t('بحث في المعروض')}<input type="search" value={find} onChange={event => setFind(event.target.value)} /></label></div>}
     <div className="shop-tools">
     {shop && <details className="panel" open={[shop.pictures?.logo, shop.pictures?.cover].some(state => state?.refusedBecause) || undefined}><summary>{t('صور {name}', { name: shop.name })}</summary><div className="shop-pictures">{(['logo', 'cover'] as const).map(kind => <ShopPicture key={kind} session={session} vendor={shop} kind={kind} state={shop.pictures?.[kind]} staff={staff} desk={desk} reload={reloadVendors} />)}</div></details>}
     {branch && <ImportPanel session={session} expired={expired} branch={branch} onDone={() => read(() => load(branch))} />}</div>
     <RecoveryStatus {...desk} />
     {notice && <p role="status" className="panel">{t(notice)}</p>}
-    {editing === 'new' && <section className="panel"><h3>{t('منتج جديد')}</h3><EditForm submit={t('حفظ المنتج')} busy={desk.busy || desk.uncertain} onCancel={() => setEditing('')} onSave={(values, reason) => save(null, productChanges(null, values, reason, staff))}><ProductFields product={null} staff={staff} /></EditForm></section>}
+    {editing === 'new' && branch && <QuickProduct session={session} branch={branch} staff={staff} sections={[...new Set((rows ?? []).map(row => row.section).filter((name): name is string => !!name))]} onSaved={async () => { await load(branch); setEditing('new'); }} onClose={() => setEditing('')} />}
     {!rows && desk.busy && <Skeleton />}{vendors && !vendors.some(vendor => vendor.branches.length) && <Empty title={t('مفيش فروع مربوطة بحسابك')}>{t('كلّم مسؤول الخدمة علشان يربط حسابك بالفرع.')}</Empty>}
     {shown && !shown.length && <Empty title={rows?.length ? t('مفيش منتج بالاسم ده في المعروض') : t('الفرع لسه مفيهوش منتجات')}>{rows?.length ? undefined : t('ابدأ بإضافة أول منتج.')}</Empty>}
     <div className="case-grid">{shown?.map(row => <article className="case-card product-card" key={`${row.id}:${row.version}:${row.pendingImageId}:${row.imageId}`}><header><div><h3>{row.name}</h3><p>{row.weightGrams ? t('{weight} كجم', { weight: unscaled(row.weightGrams, 1000) }) : t('الوزن ناقص')} • {row.volumeCm3 ? t('{volume} لتر', { volume: unscaled(row.volumeCm3, 1000) }) : t('الحجم ناقص')}</p></div><Badge tone={!row.isApproved ? 'warning' : !row.isAvailable || !row.stockQuantity ? 'neutral' : 'success'}>{!row.isApproved ? t('مستني مراجعة الإدارة') : !row.isAvailable ? t('متوقف') : row.stockQuantity ? t('ظاهر للعملاء') : t('الكمية خلصت')}</Badge></header>

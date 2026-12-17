@@ -231,12 +231,18 @@ class HomeBanner {
   HomeBanner.fromJson(Json value)
     : id = text(value['id']),
       title = text(value['title']),
+      caption = value['caption'] as String?,
+      badge = value['badge'] as String?,
       imageUrl = value['imageUrl'] as String?,
       thumbUrl = value['thumbUrl'] as String?,
       shop = value['shop'] is Map
           ? Branch.fromJson(jsonObject(value['shop']))
           : null;
   final String id, title;
+
+  /// Words drawn on the picture: a headline and a small red label; null when staff wrote none or from an older
+  /// service.
+  final String? caption, badge;
   final String? imageUrl, thumbUrl;
   final Branch? shop;
 }

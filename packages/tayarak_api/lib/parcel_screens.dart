@@ -389,7 +389,7 @@ class _ParcelHomeScreenState extends State<ParcelHomeScreen> with _ParcelWork {
           children: [
             DecoratedBox(
               decoration: const BoxDecoration(
-                color: Color(0xFFFFEFEA),
+                color: tayarakRedSoft,
                 shape: BoxShape.circle,
               ),
               child: Padding(
@@ -891,7 +891,7 @@ class _SendParcelScreenState extends State<SendParcelScreen> with _ParcelWork {
             margin: const EdgeInsets.symmetric(horizontal: 4),
             padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 8),
             decoration: BoxDecoration(
-              color: selected ? const Color(0xFFFFEFEA) : Colors.white,
+              color: selected ? tayarakRedSoft : Colors.white,
               borderRadius: BorderRadius.circular(18),
               border: Border.all(
                 color: selected ? tayarakRed : tayarakLine,
@@ -1458,7 +1458,7 @@ class _ParcelDetailScreenState extends State<ParcelDetailScreen>
                       margin: const EdgeInsets.symmetric(horizontal: 5),
                       alignment: Alignment.center,
                       decoration: BoxDecoration(
-                        color: const Color(0xFFFFF8E5),
+                        color: tayarakGoldSoft,
                         borderRadius: BorderRadius.circular(14),
                         border: Border.all(color: tayarakGold),
                       ),
@@ -1814,7 +1814,7 @@ class _ParcelPhotosState extends State<ParcelPhotos> {
               child: Container(
                 width: 88,
                 height: 88,
-                color: const Color(0xFFF0ECF1),
+                color: tayarakTint,
                 child: f.deleted
                     ? const Icon(Icons.hide_image_outlined, color: tayarakMuted)
                     : FutureBuilder<Uint8List>(

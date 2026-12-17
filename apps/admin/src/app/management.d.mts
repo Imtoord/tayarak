@@ -33,6 +33,8 @@ export function parseLogistics(value: unknown): { policies: Policy[]; tariffs: S
 export function parseOrders(page: unknown): { items: MasterOrder[]; nextCursor: string | null };
 export function scaled(input: unknown, scale: number, label: string, limits?: { min?: number; max?: number }): number;
 export function unscaled(value: unknown, scale: number): string;
+export const productSizes: Record<'SMALL' | 'MEDIUM' | 'LARGE', { label: string; hint: string; weightGrams: number; volumeCm3: number }>;
+export function quickProduct(form: FormValues, staff: boolean): Record<string, unknown> & { name: string };
 export function productChanges(product: Product | null, form: FormValues, reason: string, canReview: boolean): Record<string, unknown>;
 export function needsReview(changes: Record<string, unknown>): boolean;
 export function preparationSeconds(value: unknown): number;

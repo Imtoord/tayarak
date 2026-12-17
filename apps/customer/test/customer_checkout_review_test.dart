@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:tayarak_api/select.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -406,9 +407,7 @@ void main() {
       addTearDown(api.close);
       await open(t, api, quote);
       await agree(t);
-      final dropdown = find
-          .byType(DropdownButtonFormField<CheckoutFundingMode>)
-          .first;
+      final dropdown = find.byType(TayarakSelect<CheckoutFundingMode>).first;
       await t.ensureVisible(dropdown);
       await t.tap(dropdown);
       await t.pumpAndSettle();
