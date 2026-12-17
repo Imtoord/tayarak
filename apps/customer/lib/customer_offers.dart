@@ -482,12 +482,13 @@ Future<void> showDealSheet(
   final product = deal.product, branch = deal.branch, store = CartStore.of(api);
   final messenger = ScaffoldMessenger.of(context);
   final direction = Directionality.of(context), view = View.of(context);
+  // Outside the builder: it runs again whenever the sheet's route rebuilds, and the quantity must survive it (QA-01).
+  var pick = 1;
   return showModalBottomSheet<void>(
     context: context,
     showDragHandle: true,
     isScrollControlled: true,
     builder: (sheet) {
-      var pick = 1;
       return StatefulBuilder(
         builder: (sheet, setSheet) {
           final canOrder = branch.openNow && store.cart?.id != null;

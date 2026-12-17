@@ -1,6 +1,6 @@
 import { itemsRemovable } from '../commerce/item-removal';
 import { BadRequestException, Body, ConflictException, Controller, ForbiddenException, Get, Header, Injectable, Module, NotFoundException, Param, Post, Query, Req } from '@nestjs/common';
-import { CashLedgerAnswer, CashLedgerKind, Prisma, UserRole } from '@prisma/client';
+import { CashLedgerAnswer, CashLedgerKind, Prisma, UserRole, VehicleType } from '@prisma/client';
 import { createHash } from 'node:crypto';
 import { PrismaService } from '../database/prisma.service';
 import { AuthRequest, Principal } from '../identity/identity';
@@ -14,6 +14,7 @@ import { settleAfterCommit } from '../referrals/engine';
 import { integer, object, text } from '../validation';
 import { assertLiveRegion, endedOrderStatuses, liveCodRules } from './live-config';
 import { regionsSwitchedOff, switchedOff } from '../management/region-services';
+import { osrmEndpoints, sharedGraphApproved } from '../logistics/osrm';
 import { canRequestCancellation, livePayable, proposalView, shownProposal } from '../commerce/substitution-rules';
 import { cairoLocal } from '../commerce/scheduled';
 import { emitOrderNotice } from '../commerce/order-notices';
@@ -316,7 +317,23 @@ export class LiveCodService {
     if (await switchedOff(this.db, regionId, 'SHOP_ORDERS')) return { regionId, liveCashOnDelivery: false, paused: false, shopPickup: false };
     const row = await this.db.region.findUnique({ where: { id: regionId }, select: { livePausedAt: true } });
     // «استلام من المحل» is offered only where staff switched it on (closed by default).
-    return { regionId, liveCashOnDelivery: true, paused: !!row?.livePausedAt, shopPickup: !await switchedOff(this.db, regionId, 'SHOP_PICKUP') };
+    return { regionId, liveCashOnDelivery: true, paused: !!row?.livePausedAt, shopPickup: !await switchedOff(this.db, regionId, 'SHOP_PICKUP'), vehicles: await this.pricedVehicles(regionId) };
+  }
+
+  /**
+   * The vehicles a real delivery can be priced for here (QA 2026-12-17: the checkout offered a tuk-tuk the region has no
+   * tariff for, and then only said «الخدمة دي مش مفعّلة حاليًا»): a current tariff, a vehicle policy and, with OSRM, a
+   * road graph the vehicle may use. The quote still checks everything; this only keeps the choice honest.
+   */
+  private async pricedVehicles(regionId: string): Promise<VehicleType[]> {
+    const now = new Date();
+    const [tariffs, policies] = await Promise.all([
+      this.db.pricingRule.findMany({ where: { regionId, effectiveFrom: { lte: now }, OR: [{ effectiveUntil: null }, { effectiveUntil: { gt: now } }] }, distinct: ['vehicleType'], select: { vehicleType: true } }),
+      this.db.vehiclePolicy.findMany({ where: { regionId }, select: { vehicleType: true } }),
+    ]);
+    const roads = process.env.ROUTES_PROVIDER === 'osrm' ? osrmEndpoints() : null, shared = sharedGraphApproved();
+    const routable = (v: VehicleType) => !roads || (!!roads[v] && (roads[v]!.graph === v || shared.has(v)));
+    return (['MOTORCYCLE', 'TUKTUK', 'CAR', 'BICYCLE'] as VehicleType[]).filter(v => tariffs.some(t => t.vehicleType === v) && policies.some(p => p.vehicleType === v) && routable(v));
   }
 
   /** Pauses or resumes new real orders in a region (an incident). Open orders continue either way. Audited. */

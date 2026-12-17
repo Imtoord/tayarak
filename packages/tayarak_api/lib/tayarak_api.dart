@@ -942,21 +942,31 @@ class TayarakApi {
     final epoch = _generation;
     final url = base.resolve(path).replace(queryParameters: query);
     http.Response response;
+    Future<http.Response> send() => _http
+        .send(
+          http.Request(method, url)
+            ..followRedirects = false
+            ..headers.addAll({
+              'Accept': 'application/json',
+              if (body != null) 'Content-Type': 'application/json',
+              if (!public) 'Authorization': 'Bearer $_token',
+              'Idempotency-Key': ?key,
+            })
+            ..body = body == null ? '' : jsonEncode(body),
+        )
+        .then(http.Response.fromStream)
+        .timeout(const Duration(seconds: 12));
     try {
-      response = await _http
-          .send(
-            http.Request(method, url)
-              ..followRedirects = false
-              ..headers.addAll({
-                'Accept': 'application/json',
-                if (body != null) 'Content-Type': 'application/json',
-                if (!public) 'Authorization': 'Bearer $_token',
-                'Idempotency-Key': ?key,
-              })
-              ..body = body == null ? '' : jsonEncode(body),
-          )
-          .then(http.Response.fromStream)
-          .timeout(const Duration(seconds: 12));
+      try {
+        response = await send();
+      } on http.ClientException {
+        // A dropped connection (a socket the other side had just closed, a network switch) before any answer. A read
+        // is sent once more (QA 2026-12-17). A write never is: an uncertain write waits for the person, who retries it
+        // with the same Idempotency-Key (the rule the money and cart screens are built and tested on).
+        if (method != 'GET') rethrow;
+        await Future<void>.delayed(const Duration(milliseconds: 300));
+        response = await send();
+      }
     } on TimeoutException {
       throw ApiException(
         0,

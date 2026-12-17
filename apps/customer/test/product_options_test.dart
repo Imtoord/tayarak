@@ -257,4 +257,39 @@ void main() {
     expect(split.optionIds, ['cheese', 'l']);
     expect(splitCartLineKey('p1').optionIds, isEmpty);
   });
+  testWidgets(
+    'the chosen size and add-ons survive the sheet rebuilding (QA 2026-12-17)',
+    (tester) async {
+      tester.view
+        ..physicalSize = const Size(430, 2400)
+        ..devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final service = FakeMenu();
+      final api = await logged(service.handle);
+      addTearDown(api.close);
+      await tester.pumpWidget(app(CustomerProducts(api: api, branch: branch)));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('choose-pizza')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('option-l')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('option-cheese')));
+      await tester.pumpAndSettle();
+      // The keyboard (or a scroll, or a cart refresh) rebuilds the sheet's route and runs its builder again.
+      tester.view.viewInsets = const FakeViewPadding(bottom: 300);
+      await tester.pumpAndSettle();
+      tester.view.resetViewInsets();
+      await tester.pumpAndSettle();
+      expect(
+        tester
+            .widgetList<ChoiceChip>(find.byType(ChoiceChip))
+            .map((c) => c.selected),
+        [false, true],
+        reason: 'still the large size',
+      );
+      await tester.tap(find.byKey(const ValueKey('sheet-add')));
+      await tester.pumpAndSettle();
+      expect(service.bodies.last['optionIds'], ['cheese', 'l']);
+    },
+  );
 }

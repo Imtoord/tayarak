@@ -58,6 +58,9 @@ describe('Real-order dispatch: retries, staff restart and manual offers', { conc
     assert.ok(!((await L.ok(L.admin, '/admin/inbox')).items.find(row => row.key === 'needsDispatch')?.count), 'a shop that has not answered is not a dispatch problem');
     const [v] = await L.db.vendorOrder.findMany({ where: { orderId: o.id } });
     await L.ok(L.merchantOf(v.branchId), `/vendor-orders/${v.id}/status`, 'PATCH', { status: 'PREPARING', expectedVersion: v.version, reason: 'Synthetic: taken' });
+    const accepted = (await job(queued.id)).searchFrom;
+    assert.ok(accepted && Date.now() - accepted.valueOf() < 10_000, 'the search starts in the shop\'s own transaction, not at the next worker round');
+    assert.ok(!((await L.ok(L.admin, '/admin/inbox')).items.find(row => row.key === 'needsDispatch')?.count), 'right after the shop accepts, nobody is "late" yet');
     await dispatch.advance(queued.id);
     now = await job(queued.id);
     assert.equal(open(now)[0]?.riderId, r.profileId, 'offered as soon as the shop took it');
@@ -156,5 +159,8 @@ describe('Real-order dispatch: retries, staff restart and manual offers', { conc
     assert.notEqual(now.state, 'ADMIN', 'nobody free: keep searching'); assert.equal(open(now).length, 0);
     await dispatch.advance(first.id); assert.equal(await dispatch.leaderTick(), true);
     assert.equal(open(await job(first.id)).length, 0, 'a Rider who said no is not asked again');
+    // Staff press «ابدأ البحث» on the job that is still searching: a fresh cycle asks both again.
+    const again = await L.ok(L.admin, `/admin/dispatch/orders/${o.id}/match`, 'POST', { reason: 'Synthetic: ask again' });
+    assert.deepEqual(open(again).map(v => v.riderId).sort(), [a.profileId, b.profileId].sort(), 'staff restart asks the Riders who said no');
   });
 });

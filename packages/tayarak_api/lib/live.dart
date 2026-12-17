@@ -346,12 +346,22 @@ class LiveRegionStatus {
     this.live = false,
     this.paused = false,
     this.pickup = false,
+    this.vehicles,
   });
   LiveRegionStatus.fromJson(Json v)
     : live = v['liveCashOnDelivery'] == true,
       paused = v['paused'] == true,
-      pickup = v['liveCashOnDelivery'] == true && v['shopPickup'] == true;
+      pickup = v['liveCashOnDelivery'] == true && v['shopPickup'] == true,
+      vehicles = v['vehicles'] is List
+          ? [
+              for (final x in v['vehicles'] as List)
+                if (liveVehicles.containsKey(x)) x as String,
+            ]
+          : null;
   final bool live, paused, pickup;
+
+  /// The vehicles a delivery can be priced for in this region; null from an older service (then all are offered).
+  final List<String>? vehicles;
 }
 
 class LiveCustomerOrder {

@@ -228,6 +228,14 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
         await event(tx,existing.id,'DISPATCH_RESTARTED',user.id,{ reason });
         return restarted;
       }
+      // A job still searching where Riders said no: «ابدأ البحث» starts a fresh cycle (review, 2026-12-17), so those
+      // Riders are asked again (otherwise only a manual offer could reach them). The circle starts small again; offers
+      // still waiting stay open. Without a "no" the press only asks the search to look now, as before.
+      if (existing && ['SINGLE', 'GROUP'].includes(existing.state) && (await searchCycle(tx, { ...existing, offers: await tx.dispatchOffer.findMany({ where: { jobId: existing.id }, select: { id: true, riderId: true } }) })).refused.size) {
+        const restarted = await tx.dispatchJob.update({ where: { id: existing.id }, data: { searchFrom: new Date(), version: { increment: 1 } } });
+        await event(tx,existing.id,'DISPATCH_RESTARTED',user.id,{ reason });
+        return restarted;
+      }
       if (existing) { await event(tx,existing.id,'MATCH_REQUESTED',user.id,{ reason }); return existing; }
       // A scheduled order is dispatched from its dispatch start, never early (F10.7).
       if (target.dispatchAt && target.dispatchAt > new Date()) throw new ConflictException(`Scheduled order: dispatch starts at ${target.dispatchAt.toISOString()}`);

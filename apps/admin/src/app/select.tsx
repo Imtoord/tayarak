@@ -115,7 +115,10 @@ export function Select({ name = '', value, defaultValue, onChange, disabled, req
         return [header, <li key={`${option.value}-${index}`} id={`${base}-${index}`} data-index={index} data-value={option.value} role="option"
           aria-selected={option.value === current} aria-disabled={option.disabled || undefined}
           className={`${index === active ? 'active ' : ''}${option.value === current ? 'chosen' : ''}`}
-          onPointerMove={() => !option.disabled && setActive(index)} onClick={() => choose(option)}>
+          onPointerMove={() => !option.disabled && setActive(index)}
+          // The select usually sits inside a <label>: a click on an option would also "activate" the label, which
+          // clicks this button and opened the list again (QA 2026-12-17, Playwright). preventDefault stops that.
+          onClick={event => { event.preventDefault(); choose(option); }}>
           <span>{option.label}</span>{option.value === current && <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l5 5 9-10" /></svg>}
         </li>];
       })}

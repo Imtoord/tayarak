@@ -1380,6 +1380,7 @@ class _CustomerRideScreenState extends State<CustomerRideScreen> {
               onPressed: () => Navigator.push<void>(
                 context,
                 MaterialPageRoute(
+                  settings: chatRouteSettings,
                   builder: (_) => ChatScreen(
                     api: widget.api,
                     orderId: value.id,
