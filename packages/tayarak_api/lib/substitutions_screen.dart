@@ -74,7 +74,7 @@ class SubstitutionCard extends StatelessWidget {
         ? tr('هتدفع {amount} زيادة', {'amount': egp(c.differencePiasters)})
         : tr('هتدفع {amount} أقل', {'amount': egp(-c.differencePiasters)});
     return Card(
-      color: const Color(0xFFFFF7E8),
+      color: tayarakGoldSoft,
       child: Padding(
         padding: const EdgeInsets.all(14),
         child: Column(

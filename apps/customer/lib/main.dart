@@ -177,10 +177,10 @@ class _ArtPainter extends CustomPainter {
 
 /// Art, colour and the real vendor category. A null category has no shops yet.
 List<(String, Color, Rect, String?)> get categories => [
-  (tr('مخابز'), Color(0xFFFFE5CE), Rect.fromLTWH(450, 686, 114, 92), 'BAKERY'),
+  (tr('مخابز'), tayarakRedSoft, Rect.fromLTWH(450, 686, 114, 92), 'BAKERY'),
   (
     tr('خضار وفاكهة'),
-    Color(0xFFFFE5D8),
+    tayarakRedSoft,
     Rect.fromLTWH(310, 688, 115, 89),
     'GROCERY',
   ),
@@ -190,21 +190,16 @@ List<(String, Color, Rect, String?)> get categories => [
     Rect.fromLTWH(169, 688, 113, 89),
     'GROCERY',
   ),
-  (tr('توصيل طرود'), Color(0xFFFFE3D2), Rect.fromLTWH(26, 688, 115, 91), null),
-  (
-    tr('مطاعم'),
-    Color(0xFFFFDBD5),
-    Rect.fromLTWH(311, 839, 113, 91),
-    'RESTAURANT',
-  ),
+  (tr('توصيل طرود'), tayarakRedSoft, Rect.fromLTWH(26, 688, 115, 91), null),
+  (tr('مطاعم'), tayarakRedSoft, Rect.fromLTWH(311, 839, 113, 91), 'RESTAURANT'),
   (
     tr('محلات متنوعة'),
-    Color(0xFFFFE3A9),
+    tayarakGoldSoft,
     Rect.fromLTWH(169, 838, 112, 92),
     'OTHER',
   ),
-  (tr('صيدليات'), Color(0xFFD9ECFF), Rect.fromLTWH(27, 838, 113, 91), null),
-  (tr('المزيد'), Color(0xFFFFEBEE), Rect.fromLTWH(459, 846, 96, 75), 'ALL'),
+  (tr('صيدليات'), infoSoft, Rect.fromLTWH(27, 838, 113, 91), null),
+  (tr('المزيد'), tayarakRedSoft, Rect.fromLTWH(459, 846, 96, 75), 'ALL'),
 ];
 
 class CustomerHome extends StatefulWidget {
@@ -668,7 +663,7 @@ class _CustomerHomeState extends State<CustomerHome> {
   Widget careNote() => Container(
     padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
     decoration: BoxDecoration(
-      color: const Color(0xFFFFDFDC),
+      color: tayarakRedSoft,
       borderRadius: BorderRadius.circular(18),
     ),
     child: Row(
@@ -903,7 +898,7 @@ class _CustomerHomeState extends State<CustomerHome> {
 
   /// The name beside its art, so the four services take two short rows.
   Widget service(String title, Rect artwork, VoidCallback onTap) => Material(
-    color: const Color(0xFFFFF8F7),
+    color: tayarakCanvas,
     shape: RoundedRectangleBorder(
       borderRadius: BorderRadius.circular(18),
       side: const BorderSide(color: brandRed, width: 1.2),
@@ -1297,7 +1292,7 @@ class _HomeBar extends StatelessWidget {
     ),
   );
   Widget plain(int index, (String, IconData) item) {
-    final color = selected == index ? brandRed : const Color(0xFF655B6C);
+    final color = selected == index ? brandRed : tayarakMuted;
     return Padding(
       padding: const EdgeInsets.only(top: 22),
       child: InkWell(

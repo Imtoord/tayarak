@@ -624,7 +624,7 @@ class _RiderAnythingOrderScreenState extends State<RiderAnythingOrderScreen>
 
   List<Widget> delivering() => [
     Card(
-      color: const Color(0xFFFFF5F3),
+      color: tayarakCanvas,
       child: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(

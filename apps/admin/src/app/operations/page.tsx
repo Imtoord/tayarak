@@ -12,6 +12,7 @@ import { usePortalTask } from '../portal-task';
 import AuthorizedMap, { type RouteView } from '../authorized-map';
 import RiderMap from './rider-map';
 import { Empty, Icon } from '../ui';
+import { Select } from '../select';
 type Region = { id: string; name: string };
 type Rider = { id: string; displayName?: string; vehicleType: string; status: string; online: boolean; locationFresh: boolean; activeMasterOrderCount: number };
 const vehicles: Record<string, string> = { MOTORCYCLE: msg('موتوسيكل'), BICYCLE: msg('عجلة'), TUKTUK: msg('توك توك'), CAR: msg('عربية') };
@@ -30,7 +31,7 @@ function Operations({ session, expired }: { session: WebSession; expired: () => 
   const refresh = () => void run(async () => { setView(null); setRiders(await readRiders<Rider>(session, region)); if (selected) setView(await session.request<RouteView>(`admin/riders/${encodeURIComponent(selected)}/route`)); });
   return <div className="ops">
     <div className="ops-toolbar">
-      {regions.length > 1 ? <label>{t('المنطقة')}<select value={region} disabled={busy} onChange={event => pick(event.target.value)}><option value="">{t('اختار منطقة')}</option>{regions.map(area => <option value={area.id} key={area.id}>{area.name}</option>)}</select></label>
+      {regions.length > 1 ? <label>{t('المنطقة')}<Select value={region} disabled={busy} onChange={event => pick(event.target.value)}><option value="">{t('اختار منطقة')}</option>{regions.map(area => <option value={area.id} key={area.id}>{area.name}</option>)}</Select></label>
         : regionName && <p className="ops-region"><Icon name="map" />{regionName}</p>}
       {region && <div className="ops-stats" aria-label={t('المندوبين دلوقتي')}><span><strong>{fresh.length}</strong>{t('متصل بموقع حديث')}</span><span><strong>{online.length - fresh.length}</strong>{t('متصل من غير موقع حديث')}</span><span><strong>{riders.length - online.length}</strong>{t('مش متصل')}</span></div>}
       <button disabled={busy || !region} onClick={refresh}><Icon name="refresh" /><span className="label">{t('تحديث')}</span></button>

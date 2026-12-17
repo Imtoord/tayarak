@@ -4,6 +4,7 @@ import 'tayarak_api.dart';
 
 import 'funding_money.dart';
 import 'l10n.dart';
+import 'select.dart';
 import 'ui.dart' show serverMoment;
 export 'funding_money.dart' show parseFundingEgp;
 
@@ -281,20 +282,14 @@ class _CustomerFundingScreenState extends State<CustomerFundingScreen> {
                 }),
               ),
               if (intent == null) ...[
-                DropdownButton<String>(
-                  isExpanded: true,
-                  value: mode,
-                  items: options
-                      .map(
-                        (o) => DropdownMenuItem(
-                          value: text(o['mode']),
-                          child: Text(
-                            labels[o['mode']]!,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                      )
-                      .toList(),
+                TayarakSelect<String>(
+                  key: ValueKey('funding-$mode'),
+                  initialValue: mode,
+                  hint: tr('اختار طريقة الدفع'),
+                  options: [
+                    for (final o in options)
+                      SelectOption(text(o['mode']), labels[o['mode']]!),
+                  ],
                   onChanged: busy || pending != null
                       ? null
                       : (v) => setState(() {

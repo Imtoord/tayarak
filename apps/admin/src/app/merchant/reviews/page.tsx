@@ -8,6 +8,7 @@ import SessionGate from '../../session-gate';
 import { Badge, Empty, Icon, PageHead, Skeleton } from '../../ui';
 import { useRecovery } from '../../use-recovery';
 import type { WebSession } from '../../web-session.mjs';
+import { Select } from '../../select';
 
 function Reviews({ session, expired }: { session: WebSession; expired: () => void }) {
   const { t, locale } = useI18n();
@@ -29,7 +30,7 @@ function Reviews({ session, expired }: { session: WebSession; expired: () => voi
     desk.send(`reviews/${encodeURIComponent(id)}/appeal`, { note }, t('الاعتراض اتبعت. الفريق هيراجعه.'), async () => { setAppealing(''); await load(); });
   };
   return <><PageHead title={t('تقييمات فروعك')} actions={<button disabled={desk.busy || !branch} onClick={() => read(load)}><Icon name="refresh" /><span className="label">{t('تحديث')}</span></button>}>{t('العملاء بيقيّموا بعد ما الطلب يتسلم. مش بنعرض اسم العميل ولا بياناته. تقدر تعترض مرة واحدة على أي تقييم.')}</PageHead>
-    <div className="portal-controls"><label>{t('الفرع')}<select value={branch} disabled={desk.busy} onChange={event => setBranch(event.target.value)}><option value="">{t('اختار فرع')}</option>{branches.map(row => <option key={row.id} value={row.id}>{row.label}</option>)}</select></label></div>
+    <div className="portal-controls"><label>{t('الفرع')}<Select value={branch} disabled={desk.busy} onChange={event => setBranch(event.target.value)}><option value="">{t('اختار فرع')}</option>{branches.map(row => <option key={row.id} value={row.id}>{row.label}</option>)}</Select></label></div>
     <RecoveryStatus {...desk} error={problem || desk.error} />
     {!branch && !desk.busy && <Empty title={t('اختار فرع علشان تشوف تقييماته')} />}{branch && !data && desk.busy && <Skeleton />}
     {data && <><p className="info-note"><strong>{t(ratingText(data, locale))}</strong> <span className="small-note">{t('التقييمات التجريبية مش بتتحسب في المتوسط.')}</span></p>

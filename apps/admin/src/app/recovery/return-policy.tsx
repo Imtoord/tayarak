@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react';
 import RecoveryStatus from '../recovery-status';
 import { useRecovery } from '../use-recovery';
 import type { WebSession } from '../web-session.mjs';
+import { Select } from '../select';
 
 type Policy = { version: number; windowHours: number; changedMindCategories: string[] };
 type Result = { regionId: string; policy: Policy | null };
@@ -17,7 +18,7 @@ export default function ReturnPolicy({ session, expired }: { session: WebSession
   useEffect(() => { read(async () => setRegions(await session.request('regions'))); }, [session]);
   const load = async (id: string) => { setCurrent(null); setCurrent(await session.request<Result>(`admin/regions/${encodeURIComponent(id)}/return-policy`)); };
   return <section className="panel"><h3>{t('امتى العميل يقدر يبلّغ بعد التسليم؟')}</h3><p>{t('من غير سياسة محفوظة للمنطقة، البلاغات بعد التسليم مقفولة. الصيدليات مش داخلة هنا خالص.')}</p>
-    <label>{t('المنطقة')}<select value={region} disabled={desk.busy || desk.uncertain} onChange={event => { const id = event.target.value; setRegion(id); setCurrent(null); if (id) read(() => load(id)); }}><option value="">{t('اختار المنطقة')}</option>{regions.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
+    <label>{t('المنطقة')}<Select value={region} disabled={desk.busy || desk.uncertain} onChange={event => { const id = event.target.value; setRegion(id); setCurrent(null); if (id) read(() => load(id)); }}><option value="">{t('اختار المنطقة')}</option>{regions.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</Select></label>
     <RecoveryStatus {...desk} />
     {current && <form key={current.policy?.version ?? 0} onSubmit={event => {
       event.preventDefault(); const values = new FormData(event.currentTarget);

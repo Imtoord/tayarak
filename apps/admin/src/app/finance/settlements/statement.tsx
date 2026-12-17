@@ -4,6 +4,7 @@ import { useI18n, useT } from '../../../l10n/provider';
 import { type FormEvent, useState } from 'react';
 import { adjustmentReasons, answerForms, cycleLabels, eventLabels, ordersText, pounds, reasonLabels, type Settlement, settlementStates, vehicleLabels } from '../../settlements.mjs';
 import { Badge } from '../../ui';
+import { Select } from '../../select';
 
 const statementCycles: Record<string, string> = { WEEKLY: msg('كشف أسبوعي'), MONTHLY: msg('كشف شهري') };
 export function SettlementHead({ row }: { row: Settlement }) {
@@ -45,7 +46,7 @@ export default function Statement({ row, busy, locked, onAnswer, onAdjust }: { r
       {open === 'adjust' && <form onSubmit={e => { e.preventDefault(); if (confirmed) onAdjust({ direction: value(e, 'direction'), amount: value(e, 'amount'), reason: value(e, 'reason'), note: value(e, 'note') }); }}>
         <fieldset><legend>{t('اتجاه التعديل')}</legend><label className="check"><input type="radio" name="direction" value="LESS" defaultChecked />{t('يقلل اللي على المندوب')}</label><label className="check"><input type="radio" name="direction" value="MORE" />{t('يزوّد اللي على المندوب')}</label></fieldset>
         <label>{t('المبلغ بالجنيه')}<input name="amount" inputMode="decimal" dir="ltr" required maxLength={32} autoComplete="off" /></label>
-        <label>{t('السبب')}<select name="reason" required defaultValue=""><option value="" disabled>{t('اختار السبب')}</option>{adjustmentReasons.map(reason => <option key={reason} value={reason}>{t(reasonLabels[reason])}</option>)}</select></label>
+        <label>{t('السبب')}<Select name="reason" required defaultValue=""><option value="" disabled>{t('اختار السبب')}</option>{adjustmentReasons.map(reason => <option key={reason} value={reason}>{t(reasonLabels[reason])}</option>)}</Select></label>
         <label>{t('التفاصيل')}<textarea name="note" required maxLength={500} rows={3} placeholder={t('من غير أرقام حسابات أو بيانات شخصية')} /></label>
         {check(t('التعديل مش هيتحسب غير لما حد تاني من الإدارة أو المالية يوافق عليه.'))}<button className="primary" disabled={off || !confirmed}>{t('إرسال للمراجعة')}</button></form>}</div>}</>;
 }
