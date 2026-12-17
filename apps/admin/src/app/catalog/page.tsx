@@ -10,6 +10,7 @@ import RegionScope from '../region-scope';
 import ReviewQueue from './review';
 import ImportPanel from './import-panel';
 import OptionsEditor from './options-editor';
+import QuickProduct from './quick-product';
 import { optionsSummary, parseOptionGroups } from '../product-options.mjs';
 import SessionGate from '../session-gate';
 import { Badge, Empty, Icon, PageHead, Segments, Skeleton } from '../ui';
@@ -55,7 +56,7 @@ function Catalog({ session, expired }: { session: WebSession; expired: () => voi
     {branch && <ImportPanel session={session} expired={expired} branch={branch} onDone={() => read(() => load(branch))} />}</div>
     <RecoveryStatus {...desk} />
     {notice && <p role="status" className="panel">{t(notice)}</p>}
-    {editing === 'new' && <section className="panel"><h3>{t('منتج جديد')}</h3><EditForm submit={t('حفظ المنتج')} busy={desk.busy || desk.uncertain} onCancel={() => setEditing('')} onSave={(values, reason) => save(null, productChanges(null, values, reason, staff))}><ProductFields product={null} staff={staff} /></EditForm></section>}
+    {editing === 'new' && branch && <QuickProduct session={session} branch={branch} staff={staff} sections={[...new Set((rows ?? []).map(row => row.section).filter((name): name is string => !!name))]} onSaved={async () => { await load(branch); setEditing('new'); }} onClose={() => setEditing('')} />}
     {!rows && desk.busy && <Skeleton />}{vendors && !vendors.some(vendor => vendor.branches.length) && <Empty title={t('مفيش فروع مربوطة بحسابك')}>{t('كلّم مسؤول الخدمة علشان يربط حسابك بالفرع.')}</Empty>}
     {shown && !shown.length && <Empty title={rows?.length ? t('مفيش منتج بالاسم ده في المعروض') : t('الفرع لسه مفيهوش منتجات')}>{rows?.length ? undefined : t('ابدأ بإضافة أول منتج.')}</Empty>}
     <div className="case-grid">{shown?.map(row => <article className="case-card product-card" key={`${row.id}:${row.version}:${row.pendingImageId}:${row.imageId}`}><header><div><h3>{row.name}</h3><p>{row.weightGrams ? t('{weight} كجم', { weight: unscaled(row.weightGrams, 1000) }) : t('الوزن ناقص')} • {row.volumeCm3 ? t('{volume} لتر', { volume: unscaled(row.volumeCm3, 1000) }) : t('الحجم ناقص')}</p></div><Badge tone={!row.isApproved ? 'warning' : !row.isAvailable || !row.stockQuantity ? 'neutral' : 'success'}>{!row.isApproved ? t('مستني مراجعة الإدارة') : !row.isAvailable ? t('متوقف') : row.stockQuantity ? t('ظاهر للعملاء') : t('الكمية خلصت')}</Badge></header>
