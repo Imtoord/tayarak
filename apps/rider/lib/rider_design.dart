@@ -8,8 +8,8 @@ import 'package:tayarak_api/rider_performance_screen.dart' show percentLabel;
 import 'package:tayarak_api/tayarak_api.dart';
 import 'package:tayarak_api/ui.dart';
 
-const riderGreen = Color(0xFF137A48), riderGreenSoft = Color(0xFFE6F6EE);
-const riderRedSoft = Color(0xFFFFE9E6);
+const riderGreen = successInk, riderGreenSoft = successSoft;
+const riderRedSoft = tayarakRedSoft;
 
 /// The red welcome card at the top of a tab.
 class RiderHero extends StatelessWidget {
@@ -88,7 +88,7 @@ class HeroAvatar extends StatelessWidget {
       shape: BoxShape.circle,
     ),
     child: ClipOval(
-      child: ColoredBox(color: const Color(0xFFFFD9D2), child: child),
+      child: ColoredBox(color: tayarakRedSoft, child: child),
     ),
   );
 }
@@ -115,7 +115,7 @@ class OnlineCard extends StatelessWidget {
           borderRadius: BorderRadius.circular(20),
           side: online
               ? BorderSide.none
-              : const BorderSide(color: Color(0xFFCFC3C6), width: 1.5),
+              : const BorderSide(color: tayarakField, width: 1.5),
         ),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
@@ -147,9 +147,7 @@ class OnlineCard extends StatelessWidget {
                         Text(
                           note,
                           style: TextStyle(
-                            color: online
-                                ? const Color(0xFFE6F6EE)
-                                : tayarakMuted,
+                            color: online ? successSoft : tayarakMuted,
                             fontSize: 13,
                             fontWeight: FontWeight.w600,
                           ),
@@ -290,8 +288,8 @@ class _RiderTodayStatsState extends State<RiderTodayStats> {
                             ? '—'
                             : value.rating.average!.toStringAsFixed(1),
                       }),
-                      color: const Color(0xFF8A5A00),
-                      background: const Color(0xFFFFF4D6),
+                      color: warningInk,
+                      background: tayarakGoldSoft,
                     ),
                   ],
                 ),
@@ -361,7 +359,7 @@ class OfferFact extends StatelessWidget {
       margin: const EdgeInsets.symmetric(horizontal: 3),
       padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
       decoration: BoxDecoration(
-        color: const Color(0xFFF7F4F5),
+        color: tayarakTint,
         borderRadius: BorderRadius.circular(14),
       ),
       child: Column(
@@ -443,7 +441,7 @@ class ProfileHeader extends StatelessWidget {
                 shape: BoxShape.circle,
               ),
               child: ClipOval(
-                child: ColoredBox(color: const Color(0xFFFFD9D2), child: photo),
+                child: ColoredBox(color: tayarakRedSoft, child: photo),
               ),
             ),
             const SizedBox(width: 14),
@@ -572,7 +570,7 @@ class RiderTopBar extends StatelessWidget {
                                             shape: BoxShape.circle,
                                             color: on
                                                 ? const Color(0xFF6EE7A8)
-                                                : const Color(0xFFFFC9C2),
+                                                : tayarakRedSoft,
                                           ),
                                         ),
                                         const SizedBox(width: 6),
@@ -592,7 +590,7 @@ class RiderTopBar extends StatelessWidget {
                                       Text(
                                         orders!,
                                         style: const TextStyle(
-                                          color: Color(0xFFFFE1DC),
+                                          color: tayarakRedSoft,
                                           fontSize: 12.5,
                                           fontWeight: FontWeight.w700,
                                         ),
@@ -838,13 +836,13 @@ class _NextStopCashState extends State<NextStopCash> {
       margin: const EdgeInsets.only(top: 10),
       padding: const EdgeInsets.all(10),
       decoration: BoxDecoration(
-        color: const Color(0xFFFFF8E6),
+        color: tayarakGoldSoft,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: const Color(0xFFF2D58A)),
+        border: Border.all(color: warningBorder),
       ),
       child: Row(
         children: [
-          const Icon(Icons.payments_outlined, color: Color(0xFF8A5A00)),
+          const Icon(Icons.payments_outlined, color: warningInk),
           const SizedBox(width: 8),
           Expanded(
             child: Text(
@@ -881,7 +879,7 @@ class CheckRow extends StatelessWidget {
       margin: const EdgeInsets.only(top: 8),
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       decoration: BoxDecoration(
-        color: const Color(0xFFFAF7F8),
+        color: tayarakTint,
         borderRadius: BorderRadius.circular(14),
         border: Border.all(color: tayarakLine),
       ),

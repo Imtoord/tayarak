@@ -5,6 +5,7 @@ import { ApiError, WebSession } from '../web-session.mjs';
 import { usePortalTask } from '../portal-task';
 import { Badge } from '../ui';
 import { appliesAtOnce, type Alternative, type Line, orderLines, preferenceLabels, type Preference, type Proposal, proposalBody, proposalStatusLabels, proposalStatusTones, proposalSummary, proposedDifference, type OrderItemRow } from '../substitutions.mjs';
+import { Select } from '../select';
 
 /** Missing items and substitutions (F10.9): the shop proposes, the customer's choice at checkout decides what waits. */
 type View = { id: string; status: string; version: number; itemTotalPiasters: number; editable: boolean; substitutionPreference: Preference; items: OrderItemRow[]; proposals: Proposal[]; alternatives: Alternative[] };
@@ -27,10 +28,10 @@ function LineForm({ line, view, busy, send }: { line: Line; view: View; busy: bo
     </div>
     <label>{t('هيفضل كام من «{name}»؟', { name: line.name })} <input type="number" inputMode="numeric" min={0} max={line.remaining - 1} value={kept} onChange={e => setKept(e.target.value)} /></label>
     {kind === 'REPLACE' && <>
-      <label>{t('البديل')} <select value={productId} onChange={e => setProductId(e.target.value)}>
+      <label>{t('البديل')} <Select value={productId} onChange={e => setProductId(e.target.value)}>
         <option value="">{t('اختار منتج')}</option>
         {view.alternatives.filter(p => p.id !== line.productId).map(p => <option key={p.id} value={p.id}>{t('{name} • {price} • متاح {stock}', { name: p.name, price: money(p.pricePiasters), stock: p.stockQuantity })}</option>)}
-      </select></label>
+      </Select></label>
       <label>{t('عدد البديل')} <input type="number" inputMode="numeric" min={1} max={999} value={qty} onChange={e => setQty(e.target.value)} /></label>
     </>}
     <p className="case-total muted"><span>{difference === 0 ? t('من غير فرق في السعر') : difference > 0 ? t('السعر هيزيد') : t('السعر هيقل')}</span><bdi>{money(Math.abs(difference))}</bdi></p>

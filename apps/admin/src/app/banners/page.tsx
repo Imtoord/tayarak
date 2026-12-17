@@ -10,6 +10,7 @@ import SessionGate from '../session-gate';
 import { Badge, Empty, Icon, PageHead, Skeleton } from '../ui';
 import { useRecovery } from '../use-recovery';
 import type { WebSession } from '../web-session.mjs';
+import { Select } from '../select';
 
 function Banners({ session, expired, region }: { session: WebSession; expired: () => void; region: string }) {
   const { t, date } = useI18n();
@@ -36,7 +37,7 @@ function Banners({ session, expired, region }: { session: WebSession; expired: (
     {open && <section className="panel"><h3>{t('بانر جديد')}</h3>
       <form className="edit-form" onSubmit={event => { event.preventDefault(); void create(event.currentTarget); }}>
         <label>{t('العنوان (العميل بيسمعه مع قارئ الشاشة)')}<input name="title" required minLength={2} maxLength={60} autoComplete="off" /></label>
-        <label>{t('بيفتح محل (اختياري)')}<select name="branchId" defaultValue=""><option value="">{t('مش بيفتح محل')}</option>{shops.flatMap(vendor => vendor.branches.map(branch => <option key={branch.id} value={branch.id}>{vendor.name} – {branch.label}</option>))}</select></label>
+        <label>{t('بيفتح محل (اختياري)')}<Select name="branchId" defaultValue=""><option value="">{t('مش بيفتح محل')}</option>{shops.flatMap(vendor => vendor.branches.map(branch => <option key={branch.id} value={branch.id}>{vendor.name} – {branch.label}</option>))}</Select></label>
         <label>{t('الترتيب (الأصغر الأول)')}<input name="sortOrder" type="number" min={0} max={99} defaultValue={0} inputMode="numeric" /></label>
         <label>{t('يبدأ (اختياري)')}<input name="startsAt" type="datetime-local" /></label>
         <label>{t('ينتهي (اختياري)')}<input name="endsAt" type="datetime-local" /></label>

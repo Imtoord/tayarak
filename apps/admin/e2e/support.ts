@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import AxeBuilder from '@axe-core/playwright';
-import { expect, type Page, type TestInfo } from '@playwright/test';
+import { expect, type Locator, type Page, type TestInfo } from '@playwright/test';
 import { fixtureFile } from './global-setup';
 
 export type Fixture = {
@@ -74,8 +74,14 @@ export async function signOut(page: Page) {
   await expect(page.getByRole('navigation', { name: 'أقسام البوابة' })).toHaveCount(0);
 }
 
+/** Chooses [value] in the portal's drop-down (select.tsx): it is a combobox with a listbox, not a native <select>. */
+export async function pick(page: Page, combobox: Locator, value: string) {
+  await combobox.click();
+  await page.locator(`[role=listbox] [role=option][data-value="${value}"]`).click();
+}
+
 /** A super admin covers every region, so region-scoped screens first ask which one. */
 export async function chooseRegion(page: Page, regionId: string) {
-  await page.getByRole('combobox', { name: 'المنطقة' }).selectOption(regionId);
+  await pick(page, page.getByRole('combobox', { name: 'المنطقة' }), regionId);
   await expect(page.getByRole('heading', { name: 'اختار المنطقة الأول' })).toHaveCount(0);
 }

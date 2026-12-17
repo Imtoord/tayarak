@@ -114,11 +114,11 @@ class _RiderProfileTopState extends State<RiderProfileTop> {
                             shape: BoxShape.circle,
                             color: photo?.inUse == true
                                 ? tayarakGold
-                                : const Color(0xFFCFC3C6),
+                                : tayarakField,
                           ),
                           child: ClipOval(
                             child: ColoredBox(
-                              color: const Color(0xFFFFD9D2),
+                              color: tayarakRedSoft,
                               child: widget.photo,
                             ),
                           ),
@@ -189,7 +189,7 @@ class _RiderProfileTopState extends State<RiderProfileTop> {
                     ),
                   ),
                 ),
-                const Divider(height: 1, color: Color(0xFFF3ECEE)),
+                const Divider(height: 1, color: tayarakDivider),
                 IntrinsicHeight(
                   child: Row(
                     children: [
@@ -199,7 +199,7 @@ class _RiderProfileTopState extends State<RiderProfileTop> {
                             : '★ ${month!.rating.average!.toStringAsFixed(1)}',
                         label: tr('تقييمك'),
                       ),
-                      const VerticalDivider(width: 1, color: Color(0xFFF3ECEE)),
+                      const VerticalDivider(width: 1, color: tayarakDivider),
                       _Fact(
                         value: month?.acceptanceRateBps == null
                             ? '—'
@@ -207,10 +207,7 @@ class _RiderProfileTopState extends State<RiderProfileTop> {
                         label: tr('نسبة القبول'),
                       ),
                       if (rider?.vehicleType != null) ...[
-                        const VerticalDivider(
-                          width: 1,
-                          color: Color(0xFFF3ECEE),
-                        ),
+                        const VerticalDivider(width: 1, color: tayarakDivider),
                         _Fact(
                           value:
                               liveVehicles[rider!.vehicleType] ??
@@ -350,9 +347,9 @@ class ProfileNotice extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final (background, foreground) = switch (tone) {
-      Tone.info => (const Color(0xFFEAF2FF), const Color(0xFF1E4B8F)),
-      Tone.warning => (const Color(0xFFFFF4D6), const Color(0xFF6B4200)),
-      _ => (const Color(0xFFFFE9E6), const Color(0xFF8E0010)),
+      Tone.info => (infoSoft, infoInk),
+      Tone.warning => (tayarakGoldSoft, warningInk),
+      _ => (tayarakRedSoft, errorInk),
     };
     return Container(
       margin: const EdgeInsets.only(top: 12),
@@ -452,7 +449,7 @@ class TileGroup extends StatelessWidget {
                       height: 1,
                       indent: 14,
                       endIndent: 14,
-                      color: Color(0xFFF3ECEE),
+                      color: tayarakDivider,
                     ),
                   child,
                 ],

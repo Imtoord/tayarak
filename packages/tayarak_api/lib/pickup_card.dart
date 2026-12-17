@@ -58,7 +58,7 @@ class PickupCard extends StatelessWidget {
       margin: const EdgeInsets.symmetric(vertical: 6),
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: const Color(0xFFFFF4EF),
+        color: tayarakRedSoft,
         borderRadius: BorderRadius.circular(18),
       ),
       child: Column(

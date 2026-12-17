@@ -9,6 +9,7 @@ import SessionGate from '../session-gate';
 import { Badge, Empty, Icon, PageHead, Skeleton } from '../ui';
 import { useRecovery } from '../use-recovery';
 import type { WebSession } from '../web-session.mjs';
+import { Select } from '../select';
 
 const problemOf = (error: unknown, fallback: string) => error instanceof Error ? error.message : fallback;
 
@@ -82,7 +83,7 @@ function HomeRows({ session, expired, region }: { session: WebSession; expired: 
         event.preventDefault(); setProblem('');
         try { desk.send(`${base}/featured-shops`, featureBody(Object.fromEntries(new FormData(event.currentTarget))), t('المحل ظهر في صف «مميز».'), done); } catch (error) { setProblem(problemOf(error, t('المحل مااتميّزش.'))); }
       }}>
-        <label>{t('المحل')}<select name="branchId" required defaultValue=""><option value="" disabled>{t('اختار محل')}</option>{shops.filter(vendor => vendor.isActive).flatMap(vendor => vendor.branches.filter(branch => branch.isActive && !featuredIds.has(branch.id)).map(branch => <option key={branch.id} value={branch.id}>{vendor.name} – {branch.label}</option>))}</select></label>
+        <label>{t('المحل')}<Select name="branchId" required defaultValue=""><option value="" disabled>{t('اختار محل')}</option>{shops.filter(vendor => vendor.isActive).flatMap(vendor => vendor.branches.filter(branch => branch.isActive && !featuredIds.has(branch.id)).map(branch => <option key={branch.id} value={branch.id}>{vendor.name} – {branch.label}</option>))}</Select></label>
         <label>{t('الترتيب (الأصغر الأول)')}<input name="sortOrder" type="number" min={0} max={99} defaultValue={0} inputMode="numeric" /></label>
         <label>{t('ينتهي (اختياري)')}<input name="endsAt" type="datetime-local" /></label>
         {problem && <p role="alert" className="portal-error">{t(problem)}</p>}
