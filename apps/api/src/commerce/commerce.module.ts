@@ -16,6 +16,7 @@ import { LogisticsModule } from '../logistics/logistics.module';
 import { ShopImageController, ShopImages } from '../media/shop-images';
 import { BannerController, Banners } from '../media/banners';
 import { HomeDiscovery, HomeDiscoveryController } from './home';
+import { CustomerOffers, CustomerOffersController } from './offers';
 import { RiderPhotoController, RiderPhotos } from '../media/rider-photos';
 
 @Controller('api')
@@ -43,5 +44,5 @@ class CommerceController {
   @Patch('vendor-orders/:id/status') @Header('Cache-Control', 'no-store') transition(@Req() r: AuthRequest, @Param('id') id: string, @Body() body: unknown) { return this.orders.transition(r.principal, id, r.headers['idempotency-key'], body); }
 }
 
-@Module({ imports: [LogisticsModule], controllers: [ProductOptionsController, AddressController, FavoritesController, ReorderController, CommerceController, ProductImageController, ShopImageController, BannerController, RiderPhotoController, SubstitutionsController, ScheduledController, HomeDiscoveryController], providers: [ProductOptions, ScheduledOrders, Favorites, Reorder, CustomerAddresses, CatalogSearch, ProductImages, ShopImages, Banners, RiderPhotos, CatalogService, CartService, OrdersService, SubstitutionsService, Mutations, HomeDiscovery] })
+@Module({ imports: [LogisticsModule], controllers: [ProductOptionsController, AddressController, FavoritesController, ReorderController, CommerceController, ProductImageController, ShopImageController, BannerController, RiderPhotoController, SubstitutionsController, ScheduledController, HomeDiscoveryController, CustomerOffersController], providers: [ProductOptions, ScheduledOrders, Favorites, Reorder, CustomerAddresses, CatalogSearch, ProductImages, ShopImages, Banners, RiderPhotos, CatalogService, CartService, OrdersService, SubstitutionsService, Mutations, HomeDiscovery, CustomerOffers] })
 export class CommerceModule {}

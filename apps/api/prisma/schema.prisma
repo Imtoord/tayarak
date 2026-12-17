@@ -499,6 +499,10 @@ model Product {
   /// Shown to customers on the product sheet. Reviewed like the name.
   description String?
   pricePiasters Int
+  /// «عروض» (docs/production/OFFERS.md): the price before the offer, shown struck out. Display only: the customer pays
+  /// pricePiasters. A deal while it is above pricePiasters and offerEndsAt has not passed.
+  wasPricePiasters Int?
+  offerEndsAt DateTime? @db.Timestamptz(3)
   isAvailable Boolean @default(true)
   stockQuantity Int @default(0)
   version Int @default(0)

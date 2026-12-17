@@ -39,7 +39,7 @@ export const activeBranch = { isActive: true, vendor: { isActive: true, category
 /** A product's sizes and add-ons in their shop order (docs/production/VARIANTS.md). */
 export const optionGroupsSelect = { orderBy: { position: 'asc' as const }, select: { id: true, kind: true, name: true, minChoices: true, maxChoices: true, position: true,
   options: { orderBy: { position: 'asc' as const }, select: { id: true, name: true, pricePiasters: true, isAvailable: true, position: true } } } } satisfies Prisma.Product$optionGroupsArgs;
-export const productSelect = { id: true, branchId: true, name: true, section: true, description: true, pricePiasters: true, stockQuantity: true, isAvailable: true, isApproved: true, version: true, weightGrams: true, volumeCm3: true, cargoClass: true, optionGroups: optionGroupsSelect,
+export const productSelect = { id: true, branchId: true, name: true, section: true, description: true, pricePiasters: true, wasPricePiasters: true, offerEndsAt: true, stockQuantity: true, isAvailable: true, isApproved: true, version: true, weightGrams: true, volumeCm3: true, cargoClass: true, optionGroups: optionGroupsSelect,
   images: { where: { status: { not: 'REMOVED' as const } }, select: { id: true, status: true, reviewNote: true, storedAt: true }, orderBy: { uploadedAt: 'desc' as const } } } satisfies Prisma.ProductSelect;
 /** The one picture that customers see, if there is one. */
 export const shownImage = { where: { status: 'APPROVED' as const }, select: { id: true, storedAt: true }, take: 1 } satisfies Prisma.Product$imagesArgs;

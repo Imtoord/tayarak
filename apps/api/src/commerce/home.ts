@@ -22,10 +22,10 @@ export const categoryPage = 60;
 const maxSections = 20;
 
 const orderableProducts = { some: { isApproved: true, isAvailable: true, stockQuantity: { gt: 0 } } } satisfies Prisma.ProductListRelationFilter;
-const branchSelect = { id: true, regionId: true, isActive: true, label: true, addressText: true, vendor: { select: { id: true, name: true, category: true, images: shownShopImages } }, ...hoursInclude } satisfies Prisma.VendorBranchSelect;
+export const branchSelect = { id: true, regionId: true, isActive: true, label: true, addressText: true, vendor: { select: { id: true, name: true, category: true, images: shownShopImages } }, ...hoursInclude } satisfies Prisma.VendorBranchSelect;
 type ShopRow = Prisma.VendorBranchGetPayload<{ select: typeof branchSelect }>;
 /** The shop as every customer listing shows it: open now or when it opens, and its approved pictures. */
-const shown = (row: ShopRow, now: Date) => { const { isActive, vendor: { images, ...vendor }, ...rest } = withOpen(row, now); return { ...rest, vendor: { ...vendor, ...shopPictures(images) } }; };
+export const shown = (row: ShopRow, now: Date) => { const { isActive, vendor: { images, ...vendor }, ...rest } = withOpen(row, now); return { ...rest, vendor: { ...vendor, ...shopPictures(images) } }; };
 
 const sortOrderOf = (value: unknown) => {
   if (value === undefined) return 0;
