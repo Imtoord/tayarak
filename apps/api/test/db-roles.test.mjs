@@ -114,7 +114,7 @@ test('the app login can do only what grants.sql allows, on every table', { skip:
 
     // The retention login runs every purge (scripts/retention.mjs) with only its grants, and may not change a private
     // photo other than by clearing its picture, nor remove one.
-    const periods = { RETENTION_RIDER_LOCATION_HOURS: '24', RETENTION_CHAT_DAYS: '90', RETENTION_SUPPORT_DAYS: '365', RETENTION_RECEIPTS_DAYS: '30', RETENTION_CHALLENGES_DAYS: '30', RETENTION_JOIN_REQUESTS_DAYS: '365', RETENTION_ANYTHING_RECEIPTS_DAYS: '90', RETENTION_PARCEL_PHOTOS_DAYS: '90', RETENTION_ORDER_PHOTOS_DAYS: '90' };
+    const periods = { RETENTION_RIDER_LOCATION_HOURS: '24', RETENTION_CHAT_DAYS: '90', RETENTION_PHARMACY_CHAT_DAYS: '30', RETENTION_SUPPORT_DAYS: '365', RETENTION_RECEIPTS_DAYS: '30', RETENTION_CHALLENGES_DAYS: '30', RETENTION_JOIN_REQUESTS_DAYS: '365', RETENTION_ANYTHING_RECEIPTS_DAYS: '90', RETENTION_PARCEL_PHOTOS_DAYS: '90', RETENTION_ORDER_PHOTOS_DAYS: '90' };
     const purge = spawnSync(process.execPath, [`${api}/scripts/retention.mjs`], { cwd: api, env: { ...process.env, ...periods, DATABASE_URL: asRole(target.href, 'tayarak_retention') }, encoding: 'utf8', windowsHide: true });
     assert.equal(purge.status, 0, `${purge.stdout}${purge.stderr}`);
     assert.equal((purge.stdout.match(/: 0 rows/g) ?? []).length, Object.keys(periods).length, purge.stdout);
