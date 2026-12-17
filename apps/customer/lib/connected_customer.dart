@@ -1532,16 +1532,28 @@ class _CustomerCartState extends State<CustomerCart> with ApiWork {
                 builder: (_) => AddressForm(api: api),
               ),
             ),
+            editAddress: (context, address) => Navigator.push<String>(
+              context,
+              MaterialPageRoute(
+                settings: withoutFloatingCart,
+                builder: (_) => AddressForm(api: api, current: address),
+              ),
+            ),
           ),
         ),
       );
       if (!mounted) return;
       await load();
       if (placed != null && mounted && api.sessionRevision == epoch) {
+        // Only the order just placed; «كل طلباتي» under it opens the rest.
         await Navigator.of(context).push<void>(
           MaterialPageRoute(
-            builder: (_) =>
-                CustomerLiveOrdersScreen(api: api, openMap: openShopMap),
+            settings: withoutFloatingCart,
+            builder: (_) => CustomerLiveOrdersScreen(
+              api: api,
+              openMap: openShopMap,
+              onlyOrderId: placed,
+            ),
           ),
         );
       }
@@ -1919,6 +1931,17 @@ class CustomerOrders extends StatefulWidget {
 class _CustomerOrdersState extends State<CustomerOrders> with ApiWork {
   List<OrderSummary> orders = [];
 
+  /// «اطلب أي حاجة» requests, listed with the other orders (owner, 16 December 2026).
+  List<AnythingOrder> anything = [];
+  Future<void> loadAnything() async {
+    try {
+      final rows = await widget.api.anythingOrders();
+      if (mounted) setState(() => anything = rows);
+    } on ApiException catch (_) {
+      // The shop orders still show; the next refresh tries the requests again.
+    }
+  }
+
   /// A new value reloads the order-anything requests with the rest.
   int stripVersion = 0;
   String? cursor;
@@ -1934,6 +1957,7 @@ class _CustomerOrdersState extends State<CustomerOrders> with ApiWork {
 
   /// Newest page again, in place: shown orders get their new status, new ones come on top, older pages stay.
   Future<void> quietRefresh() async {
+    unawaited(loadAnything());
     try {
       final page = await widget.api.orders();
       if (!mounted || busy) return;
@@ -1953,6 +1977,7 @@ class _CustomerOrdersState extends State<CustomerOrders> with ApiWork {
 
   Future<void> load([bool next = false]) => work(() async {
     if (!next && mounted) setState(() => stripVersion++);
+    if (!next) unawaited(loadAnything());
     final page = await widget.api.orders(cursor: next ? cursor : null);
     if (mounted) {
       setState(() {
@@ -2043,6 +2068,157 @@ class _CustomerOrdersState extends State<CustomerOrders> with ApiWork {
         }
       });
     }
+  }
+
+  /// The requests to list just before [order] (newer than it and not yet listed), or the newest ones before every
+  /// order when [order] is null; each request is listed once, in date order with the orders, and follows the filter.
+  Iterable<AnythingOrder> anythingBefore(OrderSummary? order) {
+    final index = order == null ? -1 : orders.indexOf(order);
+    final newer = index < 0 ? null : orders[index].createdAt;
+    final older = index <= 0 ? null : orders[index - 1].createdAt;
+    return anything.where((request) {
+      if (filter != OrderFilter.all && orderGroup(request.status) != filter) {
+        return false;
+      }
+      final at = request.createdAt;
+      if (order == null) {
+        return orders.isEmpty ||
+            (at != null && at.isAfter(orders.first.createdAt));
+      }
+      if (at == null || !at.isAfter(newer!)) return false;
+      return older == null ? false : !at.isAfter(older);
+    });
+  }
+
+  /// Requests older than the oldest loaded order (or without a date), after the list.
+  Iterable<AnythingOrder> anythingAfterAll() => orders.isEmpty
+      ? const []
+      : anything.where(
+          (request) =>
+              (filter == OrderFilter.all ||
+                  orderGroup(request.status) == filter) &&
+              (request.createdAt == null ||
+                  !request.createdAt!.isAfter(orders.last.createdAt)),
+        );
+
+  /// A «اطلب أي حاجة» request, shaped like the other order cards.
+  Widget anythingCard(AnythingOrder request) {
+    final first = request.lines.isEmpty ? '' : request.lines.first.text;
+    final more = request.lines.length - 1;
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(14, 12, 14, 10),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Container(
+                  width: 40,
+                  height: 40,
+                  decoration: BoxDecoration(
+                    color: tayarakRedSoft,
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: const Icon(
+                    Icons.shopping_basket_outlined,
+                    color: tayarakRed,
+                    size: 22,
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 2,
+                        alignment: WrapAlignment.spaceBetween,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          Text(
+                            tr('اطلب أي حاجة'),
+                            style: const TextStyle(
+                              fontSize: 15.5,
+                              height: 1.5,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                          StatusChip(
+                            request.statusLabel,
+                            tone: anythingTone(request.status),
+                          ),
+                        ],
+                      ),
+                      Text(
+                        [
+                          if (request.createdAt != null)
+                            cairoDay(request.createdAt!),
+                          tr('طلب رقم {code}', {'code': request.code}),
+                        ].join(' • '),
+                        style: const TextStyle(
+                          color: tayarakMuted,
+                          fontSize: 13,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            if (first.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: Text(
+                  more > 0
+                      ? tr('{first} و{n} حاجات تانية', {
+                          'first': isolate(first),
+                          'n': '$more',
+                        })
+                      : first,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+            const Divider(height: 14),
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    tr('توصيل {amount}', {'amount': egp(request.feePiasters)}),
+                    style: const TextStyle(
+                      color: tayarakDeepRed,
+                      fontSize: 14,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ),
+                FilledButton(
+                  style: const ButtonStyle(
+                    minimumSize: WidgetStatePropertyAll(Size(64, 40)),
+                  ),
+                  onPressed: () async {
+                    await Navigator.push<void>(
+                      context,
+                      MaterialPageRoute(
+                        settings: withoutFloatingCart,
+                        builder: (_) => AnythingOrderScreen(
+                          api: widget.api,
+                          id: request.id,
+                        ),
+                      ),
+                    );
+                    await loadAnything();
+                  },
+                  child: Text(tr('تفاصيل الطلب')),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   Widget orderCard(OrderSummary order) => Card(
@@ -2232,13 +2408,12 @@ class _CustomerOrdersState extends State<CustomerOrders> with ApiWork {
             onRefresh: load,
             children: [
               stateNotice(),
-              AnythingOrdersStrip(key: ValueKey(stripVersion), api: widget.api),
-              if (orders.isEmpty && !busy && error == null)
+              if (orders.isEmpty && anything.isEmpty && !busy && error == null)
                 EmptyState(
                   icon: Icons.receipt_long_outlined,
                   title: tr('لسه مفيش طلبات في حسابك.'),
                 ),
-              if (orders.isNotEmpty)
+              if (orders.isNotEmpty || anything.isNotEmpty)
                 FilterChips<OrderFilter>(
                   value: filter,
                   options: [
@@ -2249,11 +2424,14 @@ class _CustomerOrdersState extends State<CustomerOrders> with ApiWork {
                   ],
                   onSelected: (value) => setState(() => filter = value),
                 ),
-              if (orders.isNotEmpty &&
-                  !orders.any(
-                    (o) =>
+              if ((orders.isNotEmpty || anything.isNotEmpty) &&
+                  ![
+                    ...orders.map((o) => o.status),
+                    ...anything.map((o) => o.status),
+                  ].any(
+                    (status) =>
                         filter == OrderFilter.all ||
-                        orderGroup(o.status) == filter,
+                        orderGroup(status) == filter,
                   ))
                 Padding(
                   padding: const EdgeInsets.symmetric(vertical: 18),
@@ -2263,7 +2441,10 @@ class _CustomerOrdersState extends State<CustomerOrders> with ApiWork {
                     style: const TextStyle(color: tayarakMuted),
                   ),
                 ),
-              for (final order in orders)
+              for (final request in anythingBefore(null)) anythingCard(request),
+              for (final order in orders) ...[
+                for (final request in anythingBefore(order))
+                  anythingCard(request),
                 if (filter != OrderFilter.all &&
                     orderGroup(order.status) != filter)
                   const SizedBox.shrink()
@@ -2293,6 +2474,10 @@ class _CustomerOrdersState extends State<CustomerOrders> with ApiWork {
                   )
                 else
                   orderCard(order),
+              ],
+              // Requests older than every loaded order, once the last page is in.
+              if (cursor == null)
+                for (final request in anythingAfterAll()) anythingCard(request),
               if (cursor != null)
                 OutlinedButton(
                   onPressed: busy ? null : () => load(true),

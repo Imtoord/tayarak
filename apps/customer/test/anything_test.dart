@@ -7,6 +7,7 @@ import 'package:tayarak_api/chat_screen.dart';
 import 'package:tayarak_api/tayarak_api.dart';
 import 'package:tayarak_api/ui.dart';
 import 'package:tayarak_customer/customer_anything.dart';
+import 'package:tayarak_customer/connected_customer.dart';
 import 'package:tayarak_customer/main.dart';
 
 import 'connected_test.dart' show logged, response;
@@ -123,6 +124,67 @@ Widget host(Widget child) => MaterialApp(
 );
 
 void main() {
+  testWidgets(
+    '«طلباتي» lists «اطلب أي حاجة» requests with the other orders, by date, under the same filter',
+    (tester) async {
+      final api = await logged((request) async {
+        if (request.url.path.endsWith('anything/orders')) {
+          return response([
+            anythingJson(
+              status: 'OPEN',
+              version: 1,
+              extra: {'createdAt': '2026-12-16T12:00:00.000Z'},
+            ),
+          ]);
+        }
+        return response({
+          'items': [
+            {
+              'id': 'order-1',
+              'status': 'CANCELLED',
+              'createdAt': '2026-12-16T10:00:00.000Z',
+              'isSandbox': false,
+              'productsTotalPiasters': 14500,
+              'vendorOrderCount': 1,
+              'latestCancellation': null,
+            },
+          ],
+          'pageInfo': {'nextCursor': null},
+        });
+      });
+      addTearDown(api.close);
+      tester.view.physicalSize = const Size(1080, 2400);
+      tester.view.devicePixelRatio = 2.6;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(MaterialApp(home: CustomerOrders(api: api)));
+      await tester.pumpAndSettle();
+      expect(
+        find.text('اطلب أي حاجة'),
+        findsOneWidget,
+        reason: 'a card in the list',
+      );
+      expect(find.textContaining('ABC123'), findsOneWidget);
+      expect(
+        find.text('طلبات «اطلب أي حاجة»'),
+        findsNothing,
+        reason: 'no separate strip',
+      );
+      final request = tester.getTopLeft(find.text('اطلب أي حاجة')).dy;
+      final order = tester.getTopLeft(find.text('طلب من محل واحد')).dy;
+      expect(request, lessThan(order), reason: 'the newer one first');
+      await tester.ensureVisible(find.text('اتلغت'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('اتلغت'));
+      await tester.pumpAndSettle();
+      expect(
+        find.textContaining('ABC123'),
+        findsNothing,
+        reason: 'an open request is not cancelled',
+      );
+      expect(find.text('طلب من محل واحد'), findsOneWidget);
+    },
+  );
+
   testWidgets('a signed-out customer is asked to sign in from the home tile', (
     t,
   ) async {

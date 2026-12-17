@@ -651,4 +651,5 @@ const customerEnglish = <String, String>{
   'الطلب اتلغى، ومفيش حاجة تدفعها.':
       "The order was cancelled and there is nothing to pay.",
   'الإلغاء اتسجّل ومفيش حاجة تدفعها. الطلب هيتقفل لما المحل يرجّع للمندوب فلوسه.': "The cancellation is recorded and there is nothing to pay. The order closes once the shop gives the Rider the money back.",
+  'توصيل {amount}': "Delivery {amount}",
 };
