@@ -6,6 +6,7 @@ import 'package:tayarak_api/delivery_screen.dart';
 
 import 'customer_anything.dart';
 import 'customer_addresses.dart';
+import 'shop_chat_button.dart';
 import 'customer_quote_preview.dart';
 import 'customer_ride.dart';
 import 'customer_design.dart';
@@ -1208,6 +1209,11 @@ class _CustomerProductsState extends State<CustomerProducts> with ApiWork {
                 onRefresh: load,
                 children: [
                   shopHeader(),
+                  ShopChatButton(
+                    api: widget.api,
+                    branchId: widget.branch.id,
+                    shopName: widget.branch.vendorName,
+                  ),
                   const SizedBox(height: 12),
                   stateNotice(),
                   if (error != null)
@@ -1636,6 +1642,11 @@ class _CustomerCartState extends State<CustomerCart> with ApiWork {
           }
         }
         final filled = groups.isNotEmpty && cart != null;
+        // Real orders open here: the cart and the confirmation are one screen (owner, 18 December 2026), with the
+        // lines still editable above the address, the price and «أكّد الطلب».
+        if (live && filled && widget.api.authenticated) {
+          return oneScreen(groups);
+        }
         return Scaffold(
           appBar: AppBar(
             title: Text(tr('سلتك')),
@@ -1702,6 +1713,77 @@ class _CustomerCartState extends State<CustomerCart> with ApiWork {
       },
     ),
   );
+
+  /// «سلتك» and «تأكيد الطلب» together: the editable lines on top of [LiveCheckoutScreen].
+  Widget oneScreen(Map<String, List<CartLine>> groups) {
+    final api = widget.api, epoch = api.sessionRevision;
+    return LiveCheckoutScreen(
+      api: api,
+      cart: cart!,
+      title: tr('سلتك'),
+      actions: [
+        IconButton(
+          tooltip: tr('تحديث السلة'),
+          onPressed: busy ? null : load,
+          icon: const Icon(Icons.refresh),
+        ),
+      ],
+      settling: blocked,
+      pickupAvailable: pickup,
+      promotionCodes: promotionCodes,
+      vehicles: vehicles,
+      items: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          stateNotice(),
+          Text(
+            groups.length == 1
+                ? tr('{count} منتجات من محل واحد', {'count': store.count})
+                : tr(
+                    '{count} منتجات من {shops} محلات، في طلب واحد ومندوب واحد',
+                    {'count': store.count, 'shops': groups.length},
+                  ),
+            style: const TextStyle(
+              color: tayarakMuted,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          for (final group in groups.entries) shopCard(group.value),
+        ],
+      ),
+      addAddress: (context) => Navigator.push<String>(
+        context,
+        MaterialPageRoute(
+          settings: withoutFloatingCart,
+          builder: (_) => AddressForm(api: api),
+        ),
+      ),
+      editAddress: (context, address) => Navigator.push<String>(
+        context,
+        MaterialPageRoute(
+          settings: withoutFloatingCart,
+          builder: (_) => AddressForm(api: api, current: address),
+        ),
+      ),
+      onPlaced: (id) async {
+        // The cart is empty now; the order just placed takes this screen's place.
+        try {
+          store.replace(await api.cart());
+        } on ApiException catch (_) {}
+        if (!mounted || api.sessionRevision != epoch) return;
+        await Navigator.of(context).pushReplacement<void, void>(
+          MaterialPageRoute(
+            settings: withoutFloatingCart,
+            builder: (_) => CustomerLiveOrdersScreen(
+              api: api,
+              openMap: openShopMap,
+              onlyOrderId: id,
+            ),
+          ),
+        );
+      },
+    );
+  }
 
   Widget shopCard(List<CartLine> lines) => Container(
     margin: const EdgeInsets.only(top: 12),
