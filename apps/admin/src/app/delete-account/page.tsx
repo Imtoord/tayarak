@@ -2,6 +2,7 @@
 import Preferences from '../../l10n/preferences';
 import { useT } from '../../l10n/provider';
 import { useState } from 'react';
+import { Select } from '../select';
 
 /**
  * Account deletion on the web (roadmap F5e). Google Play asks for a web link as well as the in-app button. Customers and
@@ -17,7 +18,7 @@ export default function DeleteAccount() {
     if (data.get('confirm') !== 'on') { setError(t('أكّد إنك عايز تمسح الحساب.')); return; }
     setState('busy'); setError('');
     try {
-      const response = await fetch('/api/auth/account/deletion-by-password', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ phone, password: data.get('password'), confirm: 'DELETE' }) });
+      const response = await fetch('/api/auth/account/deletion-by-password', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ phone, password: data.get('password'), role: data.get('role'), confirm: 'DELETE' }) });
       if (response.status === 204) { setState('done'); form.reset(); return; }
       setError({ 401: t('رقم الموبايل أو كلمة المرور غلط.'), 403: t('الحساب ده بيتقفل من الإدارة. كلّم الدعم.'), 409: t('لسه عندك طلبات مفتوحة أو فلوس مع طيارك. خلّصها الأول.'), 429: t('محاولات كتير. استنى شوية.') }[response.status] ?? t('حصلت مشكلة. جرّب تاني.'));
     } catch { setError(t('مفيش اتصال. جرّب تاني.')); }
@@ -33,6 +34,8 @@ export default function DeleteAccount() {
     </ul>
     {state === 'done' ? <p role="status">{t('اتمسح حسابك.')}</p> :
       <form onSubmit={event => { event.preventDefault(); void submit(event.currentTarget); }}>
+        {/* One number may hold a customer and a Rider account: the person says which one goes. */}
+        <label>{t('الحساب')}<Select name="role" required defaultValue=""><option value="" disabled>{t('اختار الحساب')}</option><option value="CUSTOMER">{t('حساب العميل')}</option><option value="RIDER">{t('حساب المندوب')}</option></Select></label>
         <label>{t('رقم الموبايل')}<input name="phone" type="tel" dir="ltr" autoComplete="tel" required /></label>
         <label>{t('كلمة المرور')}<input name="password" type="password" autoComplete="current-password" required minLength={8} maxLength={128} /></label>
         <label className="check"><input type="checkbox" name="confirm" />{t('أنا فاهم إن الحساب هيتمسح نهائي')}</label>

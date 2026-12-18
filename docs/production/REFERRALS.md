@@ -15,7 +15,7 @@ Code: `apps/api/src/referrals/` (`engine.ts`, `referrals.ts`, `gate.ts`). Migrat
 | Check | Rule |
 |---|---|
 | Self-referral | refused (409), and the database refuses `referrerId = refereeId` |
-| Same phone | impossible: a phone belongs to one account (unique) |
+| Same phone | impossible: a phone holds one customer account (unique on the customer side; a Rider account may share it, but only customers refer and are referred) |
 | Same place | a referee saved address within **50 m** (`REFERRAL_ADDRESS_RADIUS_METERS`, a fraud heuristic, not money) of a referrer saved address: `SHARED_ADDRESS`. Checked at attachment and again at the decision |
 | Burst | a referrer gaining more than `REFERRAL_BURST_PER_DAY` referees in 24 hours: every referral past the limit is `BURST`. Attachments of one referrer are serialized, so parallel sign-ups cannot slip past |
 

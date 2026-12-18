@@ -23,6 +23,20 @@ export interface AuthRequest {
 export const principalSelect = { id: true, phone: true, displayName: true, role: true } as const;
 const staff: readonly UserRole[] = ['SUPPORT', 'FINANCE', 'ADMIN', 'SUPER_ADMIN'];
 export const isStaff = (role: UserRole): boolean => staff.includes(role);
+/**
+ * One phone number, like one email, may hold one customer account and one other account (owner, 18 December 2026): a
+ * Rider may also order as a customer with the same number. The apps say which side they mean; `RIDER` stands for the
+ * side of every role but the customer's. Each side stays unique on its own (migration 20261218100000_phone_per_side).
+ */
+export type Side = 'CUSTOMER' | 'RIDER';
+export function sideOf(value: unknown): Side | null {
+  if (value === undefined || value === null) return null;
+  if (value !== 'RIDER' && value !== 'CUSTOMER') throw new BadRequestException('Invalid role');
+  return value;
+}
+export const onSide = (side: Side) => side === 'CUSTOMER' ? { role: UserRole.CUSTOMER } : { role: { not: UserRole.CUSTOMER } };
+/** Without a side, the account that is not a customer's comes first: the portal never serves customers. */
+export const workerFirst = <T extends { role: UserRole }>(rows: T[]): T[] => [...rows].sort((a, b) => Number(a.role === 'CUSTOMER') - Number(b.role === 'CUSTOMER'));
 /** Staff two-step sign-in: always in staging and production, by default in development, opt-in in tests. See config.ts. */
 /** Shops too when SHOP_MFA_REQUIRED=true (roadmap F5f, SEC-16; owner choice). Until they enrol, a shop session opens only enrolment. */
 export const mfaRequired = (role: UserRole): boolean => (isStaff(role) && staffMfaRequired()) || (role === 'MERCHANT' && process.env.SHOP_MFA_REQUIRED === 'true');
@@ -100,16 +114,15 @@ export class IdentityService {
 
   async login(body: unknown, ip: string) {
     await this.addresses.hit(this.db, ip);
-    const input = object(body, ['phone', 'password', 'keepSignedIn']);
+    const input = object(body, ['phone', 'password', 'keepSignedIn', 'role']);
     if (input.keepSignedIn !== undefined && typeof input.keepSignedIn !== 'boolean') throw new BadRequestException('Invalid keepSignedIn');
-    const number = phone(input.phone);
+    const number = phone(input.phone), side = sideOf(input.role);
     await guessOnPhone(this.db, number);
     const secret = password(input.password);
     // Expired sessions of every account are removed here, so none outlive their end even without the dispatch worker.
     await this.db.authSession.deleteMany({ where: endedSession(new Date()) });
-    const user = await this.db.user.findUnique({ where: { phone: number } });
-    const valid = await verifyPassword(secret, user?.passwordHash ?? await this.dummyHash);
-    if (!user || !valid || !user.isActive) throw new UnauthorizedException('Invalid credentials');
+    const [user] = await this.matching(number, secret, side);
+    if (!user) throw new UnauthorizedException('Invalid credentials');
     return this.transaction(async tx => {
       // Recheck after the expensive password verification so a concurrent disable/reset wins.
       const current = await tx.user.findFirst({ where: { id: user.id, isActive: true, passwordHash: user.passwordHash }, select: { id: true, role: true, phone: true, mfa: { select: { enabledAt: true } } } });
@@ -120,6 +133,17 @@ export class IdentityService {
       await tx.identityChallenge.create({ data: { purpose: 'MFA_LOGIN', userId: current.id, phone: current.phone, ticketHash: hashToken(value), expiresAt } });
       return { mfaRequired: true, ticket: value, expiresAt };
     });
+  }
+  /**
+   * The active accounts on this number, on the side asked for, whose password is right; the one that is not a
+   * customer's first. Two hashes are always checked, so the time taken does not tell whether the number holds one
+   * account, two or none.
+   */
+  async matching(number: string, secret: string, side: Side | null): Promise<User[]> {
+    const rows = await this.db.user.findMany({ where: { phone: number, ...(side ? onSide(side) : {}) }, orderBy: { id: 'asc' }, take: 2 });
+    const dummy = await this.dummyHash;
+    const valid = await Promise.all([0, 1].map(index => verifyPassword(secret, rows[index]?.passwordHash ?? dummy)));
+    return workerFirst(rows.filter((row, index) => valid[index] && row.isActive));
   }
   async openSession(tx: Prisma.TransactionClient, user: Pick<User, 'id' | 'role'>, mfa: boolean, action = 'AUTH_LOGIN', keepSignedIn = false) {
     const token = ticket(), now = new Date(), refresh = keepSignedIn && appRoles.includes(user.role) ? ticket() : null;

@@ -77,6 +77,15 @@ void main() {
     expect(await api.restore(requiredRole: 'RIDER'), isNull);
   });
 
+  test('the app says which account of a shared number it signs in to; the portal roles do not', () async {
+    for (final role in ['RIDER', 'CUSTOMER', 'MERCHANT']) {
+      final service = FakeService(role: role);
+      await apiFor(service)
+          .login('+201000000000', 'long password!!', requiredRole: role);
+      expect(service.logins.single['role'], role == 'MERCHANT' ? isNull : role);
+    }
+  });
+
   test('with a store: asks to stay signed in, keeps only the refresh token, and renews before an expired token is sent', () async {
     final service = FakeService(), store = MemorySessionStore();
     final api = apiFor(service, store);
