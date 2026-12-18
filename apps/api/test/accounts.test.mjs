@@ -16,7 +16,7 @@ const later = (phone, minutes = 2) => L.db.$executeRaw`UPDATE "IdentityChallenge
 const verified = async (kind, phone, options) => { const sent = await yes(call(`${kind}/code`, { phone }, options)); return (await yes(call('auth/code/verify', { challengeId: sent.challengeId, code: sent.simulatedCode }))).ticket; };
 const signUp = async (phone = newPhone(), password = secret(), displayName = 'عميل جديد') => { const token = (await yes(call('auth/sign-up', { ticket: await verified('auth/sign-up', phone), displayName, password }))).accessToken; return { phone, password, token }; };
 const login = (phone, password, options) => call('auth/login', { phone, password }, options);
-const row = phone => L.db.user.findUniqueOrThrow({ where: { phone } });
+const row = phone => L.db.user.findFirstOrThrow({ where: { phone } });
 const base32 = text => { let bits = ''; for (const c of text) bits += 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'.indexOf(c).toString(2).padStart(5, '0'); return Buffer.from(bits.match(/.{8}/g).map(b => parseInt(b, 2))); };
 const codeAt = (key, offset = 0) => S.totp(base32(key), S.totpStep() + offset);
 /** A staff account with a real password, and optionally with its second step. */

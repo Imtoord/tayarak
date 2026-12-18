@@ -1134,6 +1134,9 @@ class TayarakApi {
           'phone': phone,
           'password': password,
           if (store != null) 'keepSignedIn': true,
+          // One number may hold a customer and a Rider account: the app says which one it signs in to.
+          if (requiredRole == 'CUSTOMER' || requiredRole == 'RIDER')
+            'role': requiredRole,
         },
       ),
     );

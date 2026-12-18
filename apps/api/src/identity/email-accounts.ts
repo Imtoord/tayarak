@@ -5,7 +5,7 @@ import { joinPhone } from '../management/join-requests';
 import { requestOrigin } from '../request-context';
 import { object, text } from '../validation';
 import { emailAddress, emailAllowance, emailReady, sendEmail } from './email';
-import { AttemptLimit, AuthRequest, IdentityService, phoneGuessesDaily, Public } from './identity';
+import { AttemptLimit, AuthRequest, IdentityService, onSide, phoneGuessesDaily, Public, sideOf } from './identity';
 import { hashPassword, hashToken } from './password';
 import { longEnough, newPassword, notPhone } from './password-policy';
 import { codeHash, sameHash, smsCode, ticket } from './secrets';
@@ -25,17 +25,8 @@ const minute = 60_000, maxAttempts = 5;
 const taken = (error: unknown) => error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002' ? new ConflictException('This phone or email already has an account') : error;
 const invalidTicket = () => new BadRequestException('This step expired; start again');
 const recoverable = { isActive: true, role: { in: ['RIDER', 'CUSTOMER'] } } satisfies Prisma.UserWhereInput;
-/**
- * One email may hold one customer account and one Rider account (owner, 15 December 2026): a Rider may also order as a
- * customer. The app says which of the two it is (`role`); an older app that does not say works while the address
- * holds only one account.
- */
-function sideOf(value: unknown): 'RIDER' | 'CUSTOMER' | null {
-  if (value === undefined || value === null) return null;
-  if (value !== 'RIDER' && value !== 'CUSTOMER') throw new BadRequestException('Invalid role');
-  return value;
-}
-const sameSide = (side: 'RIDER' | 'CUSTOMER') => side === 'CUSTOMER' ? { role: 'CUSTOMER' as const } : { role: { not: 'CUSTOMER' as const } };
+/** One email may hold one customer account and one Rider account (owner, 15 December 2026), like a phone number. */
+const sameSide = onSide;
 
 @Injectable()
 export class EmailAccounts {

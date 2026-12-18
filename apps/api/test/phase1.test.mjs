@@ -131,7 +131,7 @@ describe('Phase 1 PostgreSQL persistence and authenticated HTTP API', { concurre
     const result = await promisify(execFile)(process.execPath, ['scripts/provision.mjs', number, `${prefix}-operator`, 'CUSTOMER'], {
       env: { ...process.env, TAYARAK_BOOTSTRAP_PASSWORD: secret }, windowsHide: true,
     });
-    const provisioned = await db.user.findUniqueOrThrow({ where: { phone: number } });
+    const provisioned = await db.user.findFirstOrThrow({ where: { phone: number } });
     users.operator = provisioned;
     assert.ok(!result.stdout.includes(secret));
     assert.ok(!result.stderr.includes(secret));
