@@ -32,15 +32,17 @@ Future<TayarakApi> customer({
               .toIso8601String(),
         });
       }
-      if (path.endsWith('auth/me'))
+      if (path.endsWith('auth/me')) {
         return json({'id': 'me', 'role': 'CUSTOMER', 'displayName': 'تجريبي'});
-      if (path.endsWith('pharmacy-chats/shops/b1'))
+      }
+      if (path.endsWith('pharmacy-chats/shops/b1')) {
         return json({
           'open': open,
           'conversationId': null,
           'unread': 0,
           'retentionDays': 30,
         });
+      }
       if (path.endsWith('pharmacy-chats') && request.method == 'POST') {
         return json({
           'id': 'c1',
