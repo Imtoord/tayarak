@@ -49,6 +49,12 @@ String partyName(ChatParty party, [String? channel]) => switch (party) {
   ChatParty.shop => tr('المحل'),
 };
 
+/// The line under a conversation with a shop before an order (owner, 18 December 2026).
+String shopChatNotice(int days) => tr(
+  'المحادثة دي للأسئلة قبل الطلب. الطلب والدفع من التطبيق بس. الرسايل والصور بتتمسح بعد {days} يوم.',
+  {'days': days},
+);
+
 /// The line under a pharmacy conversation: questions only, never a medicine order (owner, 17 December 2026).
 String pharmacyChatNotice(int days) => tr(
   'المحادثة دي للأسئلة بس، ومش طلب دوا: مفيش بيع أو حجز أو دفع من هنا. الرسايل والصور بتتمسح بعد {days} يوم.',
@@ -65,6 +71,15 @@ List<String> quickReplies(ChatParty me, ChatParty peer, [String? channel]) =>
       (ChatParty.shop, ChatParty.customer)
           when channel == pharmacyChatChannel =>
         [tr('أيوه متوفر عندنا'), tr('مش متوفر دلوقتي')],
+      // A shop before an order: availability, and a picture of the thing.
+      (ChatParty.customer, ChatParty.shop) when channel == shopChatChannel => [
+        tr('ده متوفر عندكم؟'),
+        tr('ممكن صورة للمنتج؟'),
+      ],
+      (ChatParty.shop, ChatParty.customer) when channel == shopChatChannel => [
+        tr('أيوه متوفر'),
+        tr('مش متوفر دلوقتي'),
+      ],
       (ChatParty.customer, ChatParty.rider) => [
         tr('أنا مستني تحت'),
         tr('كلّمني لما توصل'),
@@ -112,9 +127,13 @@ class ChatScreen extends StatefulWidget {
     required this.orderId,
     required this.channel,
     required this.title,
+    this.shop = false,
   });
   final TayarakApi api;
   final String orderId, channel, title;
+
+  /// A conversation with a shop that is not a pharmacy, known before the service says so (the page shows it at once).
+  final bool shop;
 
   static final _open = <String>[];
 
@@ -140,6 +159,14 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
 
   /// How long a pharmacy conversation keeps its messages (the service says; 30 days by default).
   int retentionDays = 30;
+
+  /// `SHOP` for a shop that is not a pharmacy (the service's `kind`).
+  late String? kind = widget.shop ? 'SHOP' : null;
+
+  /// How the conversation looks: [shopChatChannel] for a shop, otherwise its own channel.
+  String get shown => widget.channel == pharmacyChatChannel && kind == 'SHOP'
+      ? shopChatChannel
+      : widget.channel;
 
   /// Somebody stopped messages in this conversation.
   bool blocked = false;
@@ -219,6 +246,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         if (page['retentionDays'] case final int days when days > 0) {
           retentionDays = days;
         }
+        if (page['kind'] case final String value) kind = value;
         // An older service sends no read receipts.
         final seen = page['peerReadSequence'];
         peerRead = seen is int ? seen : 0;
@@ -491,10 +519,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
               ? tr('دعم طيارك')
               : mine
               ? tr('أنت')
-              : partyName(
-                  partyOfRole(text(row['senderRole'])) ?? peer,
-                  widget.channel,
-                ),
+              : partyName(partyOfRole(text(row['senderRole'])) ?? peer, shown),
           read: mine && integer(row['sequence']) <= peerRead,
           onReport: mine || row['fromStaff'] == true || busy
               ? null
@@ -502,8 +527,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         ),
       );
     }
-    final replies = quickReplies(me, peer, widget.channel);
-    final pharmacy = widget.channel == pharmacyChatChannel;
+    final replies = quickReplies(me, peer, shown);
+    final pharmacy = shown == pharmacyChatChannel;
     return Scaffold(
       appBar: AppBar(
         title: Text(widget.title),
@@ -535,7 +560,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
             me: me,
             peer: peer,
             orderId: widget.orderId,
-            channel: widget.channel,
+            channel: shown,
           ),
           if (busy) const LinearProgressIndicator(minHeight: 2),
           Expanded(
@@ -545,7 +570,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
               children: [
                 ...rows.reversed,
                 if (messages.isEmpty && !busy && allowed)
-                  _EmptyChat(peer: peer, channel: widget.channel),
+                  _EmptyChat(peer: peer, channel: shown),
                 if (before != null)
                   Center(
                     child: TextButton(
@@ -557,6 +582,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                   text: [
                     if (pharmacy)
                       pharmacyChatNotice(retentionDays)
+                    else if (shown == shopChatChannel)
+                      shopChatNotice(retentionDays)
                     else
                       tr(
                         'متبعتش بيانات طبية أو أرقام بطاقات. الرسايل مش إثبات دفع أو تسليم.',
@@ -641,7 +668,7 @@ class _PartyStrip extends StatelessWidget {
     );
     return Semantics(
       container: true,
-      label: channel == pharmacyChatChannel
+      label: channel == pharmacyChatChannel || channel == shopChatChannel
           ? tr('محادثة بينك وبين {peer} • من غير طلب', {
               'peer': partyName(peer, channel),
             })
@@ -679,7 +706,8 @@ class _PartyStrip extends StatelessWidget {
                         borderRadius: BorderRadius.circular(20),
                       ),
                       child: Text(
-                        channel == pharmacyChatChannel
+                        channel == pharmacyChatChannel ||
+                                channel == shopChatChannel
                             ? tr('سؤال من غير طلب')
                             : tr('طلب {code}', {'code': orderCode(orderId)}),
                         style: const TextStyle(
@@ -1168,6 +1196,13 @@ class _ChatInboxScreenState extends State<ChatInboxScreen>
     final code = orderCode(text(row['orderId']));
     if (text(row['channel']) == anythingChatChannel) {
       return anythingChatTitle(peer, code);
+    }
+    if (text(row['channel']) == pharmacyChatChannel && row['kind'] == 'SHOP') {
+      return peer == ChatParty.shop && shop is String && shop.isNotEmpty
+          ? tr('{shop} • قبل الطلب', {'shop': shop})
+          : tr('{peer} • من غير طلب', {
+              'peer': partyName(peer, shopChatChannel),
+            });
     }
     if (text(row['channel']) == pharmacyChatChannel) {
       return peer == ChatParty.shop && shop is String && shop.isNotEmpty
