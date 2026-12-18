@@ -4,6 +4,8 @@ import 'package:tayarak_api/l10n.dart';
 import 'package:tayarak_api/tayarak_api.dart';
 import 'package:tayarak_api/ui.dart';
 
+import 'floating_cart.dart';
+
 /// «اسأل المحل» on a shop page: questions and photos to the shop before ordering (owner, 18 December 2026;
 /// docs/production/SHOP_CHAT.md). Shown only where staff opened shop chat for the region (SHOP_CHAT), so it takes no
 /// room anywhere else. Kept in its own file so the shop page carries one line for it.
@@ -55,6 +57,8 @@ class _ShopChatButtonState extends State<ShopChatButton> {
       await Navigator.push<void>(
         context,
         MaterialPageRoute(
+          // No floating cart over a conversation (it covered the quick replies on the emulator, 18 December 2026).
+          settings: withoutFloatingCart,
           builder: (_) => ChatScreen(
             api: widget.api,
             orderId: id,
