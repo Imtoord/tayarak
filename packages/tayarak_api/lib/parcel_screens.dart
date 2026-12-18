@@ -1645,6 +1645,7 @@ class _ParcelDetailScreenState extends State<ParcelDetailScreen>
                 onTap: () => Navigator.push<void>(
                   context,
                   MaterialPageRoute(
+                    settings: chatRouteSettings,
                     builder: (_) => ChatScreen(
                       api: widget.api,
                       orderId: p.id,

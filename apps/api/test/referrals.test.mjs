@@ -121,7 +121,7 @@ describe('Referrals and loyalty credits', { concurrency: false }, () => {
     assert.equal((await L.api(null, '/auth/sign-up', 'POST', { ...body, referralCode: 'ABCDEFGHJK' })).status, 404);
     assert.equal(await L.db.user.count({ where: { phone } }), 0, 'nothing created');
     assert.equal((await L.api(null, '/auth/sign-up', 'POST', { ...body, referralCode: code })).status, 201, 'the ticket still works');
-    const user = await L.db.user.findUniqueOrThrow({ where: { phone } }), row = await referralOf(user.id);
+    const user = await L.db.user.findFirstOrThrow({ where: { phone } }), row = await referralOf(user.id);
     assert.equal(row.referrerId, referrer.id);
     assert.equal((await L.db.referralEvent.findFirstOrThrow({ where: { referralId: row.id, kind: 'ATTACHED' } })).note, 'SIGN_UP');
   });

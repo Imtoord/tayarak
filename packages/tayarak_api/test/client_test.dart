@@ -65,7 +65,7 @@ void main() {
       '127.0.0.1',
     );
   });
-  test('login verifies server identity and sends no role claim, with no redirect token leakage', () async {
+  test('login verifies server identity, names only which account of the number, with no redirect token leakage', () async {
     final requests = <http.Request>[];
     final api = TayarakApi(
       base: Uri.parse('https://api.example.com/api/'),
@@ -89,9 +89,12 @@ void main() {
     );
     expect(me.id, 'customer-1');
     expect(api.authenticated, true);
+    // `role` only picks which of the number's two accounts the password is checked against (a customer one and a
+    // Rider one may share it); it grants nothing: the role used is the one auth/me returns.
     expect(jsonDecode(requests.first.body), {
       'phone': '+10000000000',
       'password': 'synthetic password',
+      'role': 'CUSTOMER',
     });
     expect(requests.first.headers.containsKey('Authorization'), false);
     expect(requests.last.headers['Authorization'], 'Bearer $token');

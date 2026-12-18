@@ -32,6 +32,7 @@ part 'parcels.dart';
 part 'rides.dart';
 part 'funnel.dart';
 part 'options.dart';
+part 'pharmacy_chat.dart';
 
 typedef Json = Map<String, dynamic>;
 
@@ -74,6 +75,28 @@ String? _knownRefusal(http.Response response) {
       ),
       'This order is being cancelled or disputed' => tr(
         'الطلب ده بيتلغى أو فيه مشكلة بتتراجع، فمينفعش يكمّل.',
+      ),
+      // The customer removing an item from a placed order (item-removal.ts).
+      'This shop order is ready or finished; its products cannot change now' =>
+        tr('المحل جهّز الطلب خلاص، فمينفعش تشيل منه حاجة دلوقتي.'),
+      'This order is being cancelled or is finished' => tr(
+        'الطلب ده بيتلغى أو خلص، فمينفعش يتغيّر.',
+      ),
+      'Cash is already recorded for this shop order' => tr(
+        'المندوب دفع للمحل خلاص، فمينفعش تشيل حاجة من الطلب.',
+      ),
+      'This is the last item and the shop already accepted the order; contact the shop or support to cancel' =>
+        tr(
+          'ده آخر منتج والمحل قبل الطلب. لو عايز تلغي، كلّم المحل أو خدمة العملاء.',
+        ),
+      'A discounted order keeps its products; contact support' => tr(
+        'الطلب ده عليه خصم، فمينفعش تشيل منه. كلّم خدمة العملاء.',
+      ),
+      'This item is already out of the order' => tr(
+        'المنتج ده اتشال من الطلب بالفعل.',
+      ),
+      'This shop order changed; reload' => tr(
+        'الطلب اتغيّر. حدّث الصفحة وجرّب تاني.',
       ),
       'The shop has not marked these goods ready' => tr(
         'المحل لسه مجهّزش البضاعة دي. متدفعش قبل ما تبقى جاهزة.',
@@ -636,6 +659,10 @@ class RiderOffer {
   final DateTime expiresAt;
   int get remainingSeconds =>
       max(0, expiresAt.difference(serviceNow()).inSeconds);
+
+  /// An automatic offer stays until somebody accepts it (the server sets its end years ahead); staff's own offer to
+  /// one Rider has a short time.
+  bool get untilAnswered => expiresAt.difference(serviceNow()).inDays >= 1;
 }
 
 class RiderSelf {
@@ -915,21 +942,31 @@ class TayarakApi {
     final epoch = _generation;
     final url = base.resolve(path).replace(queryParameters: query);
     http.Response response;
+    Future<http.Response> send() => _http
+        .send(
+          http.Request(method, url)
+            ..followRedirects = false
+            ..headers.addAll({
+              'Accept': 'application/json',
+              if (body != null) 'Content-Type': 'application/json',
+              if (!public) 'Authorization': 'Bearer $_token',
+              'Idempotency-Key': ?key,
+            })
+            ..body = body == null ? '' : jsonEncode(body),
+        )
+        .then(http.Response.fromStream)
+        .timeout(const Duration(seconds: 12));
     try {
-      response = await _http
-          .send(
-            http.Request(method, url)
-              ..followRedirects = false
-              ..headers.addAll({
-                'Accept': 'application/json',
-                if (body != null) 'Content-Type': 'application/json',
-                if (!public) 'Authorization': 'Bearer $_token',
-                'Idempotency-Key': ?key,
-              })
-              ..body = body == null ? '' : jsonEncode(body),
-          )
-          .then(http.Response.fromStream)
-          .timeout(const Duration(seconds: 12));
+      try {
+        response = await send();
+      } on http.ClientException {
+        // A dropped connection (a socket the other side had just closed, a network switch) before any answer. A read
+        // is sent once more (QA 2026-12-17). A write never is: an uncertain write waits for the person, who retries it
+        // with the same Idempotency-Key (the rule the money and cart screens are built and tested on).
+        if (method != 'GET') rethrow;
+        await Future<void>.delayed(const Duration(milliseconds: 300));
+        response = await send();
+      }
     } on TimeoutException {
       throw ApiException(
         0,
@@ -1097,6 +1134,9 @@ class TayarakApi {
           'phone': phone,
           'password': password,
           if (store != null) 'keepSignedIn': true,
+          // One number may hold a customer and a Rider account: the app says which one it signs in to.
+          if (requiredRole == 'CUSTOMER' || requiredRole == 'RIDER')
+            'role': requiredRole,
         },
       ),
     );
@@ -1334,12 +1374,17 @@ class TayarakApi {
   Future<PromotionPreview> promotionPreview(
     String code, {
     String? quoteId,
+    bool live = false,
   }) async => PromotionPreview.fromJson(
     jsonObject(
       await _request(
         'POST',
         'customer/cart/promotion-preview',
-        body: {'code': code.trim(), 'quoteId': ?quoteId},
+        body: {
+          'code': code.trim(),
+          'quoteId': ?quoteId,
+          if (live) 'live': true,
+        },
       ),
     ),
   );
@@ -1413,6 +1458,9 @@ class TayarakApi {
   String _chatPath(String order, String channel) =>
       channel == anythingChatChannel
       ? 'anything/orders/${Uri.encodeComponent(order)}/chat'
+      // A pharmacy conversation (pharmacy_chat.dart): its id stands in for the order id.
+      : channel == pharmacyChatChannel
+      ? 'pharmacy-chats/${Uri.encodeComponent(order)}/chat'
       : 'orders/${Uri.encodeComponent(order)}/chat/${Uri.encodeComponent(channel)}';
   void _receiptRole() {
     if (!authenticated) {

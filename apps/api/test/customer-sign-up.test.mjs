@@ -42,7 +42,7 @@ describe('Customers sign up by email', { concurrency: false }, () => {
     assert.equal(me.body.role, 'CUSTOMER');
     const cart = await call('cart', { regionId: L.region.id }, { token: c.token }); assert.equal(cart.status, 201);
     assert.equal((await call(`cart/items/${L.products[0].id}`, { qty: 1, expectedVersion: cart.body.version }, { token: c.token, method: 'PUT' })).status, 200);
-    const user = await L.db.user.findUniqueOrThrow({ where: { phone: `+2${c.phone}` } });
+    const user = await L.db.user.findFirstOrThrow({ where: { phone: `+2${c.phone}` } });
     assert.equal(user.email, c.email); assert.ok(user.passwordSetAt); assert.equal(await L.db.joinRequest.count({ where: { userId: user.id } }), 0, 'nobody has to accept');
     assert.equal(await L.db.auditLog.count({ where: { entityId: user.id, action: 'CUSTOMER_SIGNED_UP' } }), 1);
     assert.equal((await call('auth/login', { phone: c.phone.replace('0', '+20'), password: c.password })).status, 200);
@@ -79,7 +79,7 @@ describe('Customers sign up by email', { concurrency: false }, () => {
     assert.match((await inbox(c.email, notes + 1)).at(-1).subject, /عليه حساب/);
     // And the database says the same, whatever the code path.
     await assert.rejects(L.db.user.create({ data: { phone: `+2${newPhone()}`, email: c.email, displayName: 'x', role: 'CUSTOMER', passwordHash: 'NO_LOGIN_SYNTHETIC' } }), /Unique constraint/);
-    const row = phone => L.db.user.findUniqueOrThrow({ where: { phone: `+2${phone}` }, select: { passwordSetAt: true } }), riderBefore = (await row(riderPhone)).passwordSetAt;
+    const row = phone => L.db.user.findFirstOrThrow({ where: { phone: `+2${phone}` }, select: { passwordSetAt: true } }), riderBefore = (await row(riderPhone)).passwordSetAt;
     await later(c.email);
     assert.equal((await call('auth/email/recovery', { ticket: await ticketFor(c.email, 'auth/email/recovery/code'), password: secret() })).status, 409, 'an older app that does not say which is refused');
     await later(c.email);
@@ -96,7 +96,7 @@ describe('Customers sign up by email', { concurrency: false }, () => {
     assert.equal((await call('auth/me', undefined, { token: c.token, method: 'GET' })).status, 401);
     assert.equal((await call('auth/login', { phone: `+2${c.phone}`, password: next })).status, 200);
     const boss = await L.user('SUPER_ADMIN'), code = id => L.api(boss, `/admin/users/${id}/setup-code`, 'POST', { reason: 'Synthetic: forgot the password' });
-    const withEmail = await L.db.user.findUniqueOrThrow({ where: { phone: `+2${c.phone}` } }), phone = `+2${newPhone()}`, without = await L.db.user.create({ data: { phone, displayName: 'Synthetic staff-made', role: 'CUSTOMER', passwordHash: 'NO_LOGIN_SYNTHETIC', passwordSetAt: new Date() } });
+    const withEmail = await L.db.user.findFirstOrThrow({ where: { phone: `+2${c.phone}` } }), phone = `+2${newPhone()}`, without = await L.db.user.create({ data: { phone, displayName: 'Synthetic staff-made', role: 'CUSTOMER', passwordHash: 'NO_LOGIN_SYNTHETIC', passwordSetAt: new Date() } });
     assert.equal((await code(without.id)).status, 403, 'only while staff make customer accounts');
     process.env.CUSTOMER_STAFF_ONBOARDING = 'true';
     assert.equal((await code(withEmail.id)).status, 403);

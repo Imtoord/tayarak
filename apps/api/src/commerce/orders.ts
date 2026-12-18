@@ -18,8 +18,8 @@ import { assertOwnedSandboxCheckout, checkoutBranches, checkoutChoices, checkout
 import { fundingTermsVersion } from '../finance/funding-terms';
 import { assertLiveRegion, endedOrderStatuses } from '../cod/live-config';
 import { assertSwitchedOn } from '../management/region-services';
-import { CartGoods, claimPromotion, codeAttempts, promotionSnapshot, recordRedemption, releasePromotion } from '../promotions/promotions';
-import { promotionsApproved } from '../promotions/gate';
+import { CartGoods, claimPromotion, codeAttempts, PromotionRefused, promotionSnapshot, recordRedemption, releasePromotion } from '../promotions/promotions';
+import { promotionsApproved, realOrderPromotion } from '../promotions/gate';
 import { assertNoPendingSubstitution, closeOpenSubstitutions } from './substitution-rules';
 import { substitutionPreference } from './substitutions';
 import { assertSlotOffered, requireRules, scheduledInput, shiftedFromQuote, takeSlot } from './scheduled';
@@ -27,7 +27,7 @@ import { requestOrigin } from '../request-context';
 import { assertPickupOpen, customerMayCancelPickup, fulfilmentInput, pickupPlace, readyMinutesInput } from './pickup';
 
 const orderView = { id: true, status: true, version: true, isSandbox: true, regionId: true, currency: true, productsTotalPiasters: true, substitutionPreference: true, scheduledFor: true, dispatchAt: true,
-  vendorOrders: { select: { id: true, branchId: true, status: true, version: true, itemTotalPiasters: true,
+  vendorOrders: { select: { id: true, branchId: true, status: true, version: true, itemTotalPiasters: true, shopDiscountPiasters: true,
     items: { select: { id: true, productId: true, productNameSnapshot: true, optionsSnapshot: true, qty: true, unitPricePiasters: true, totalPiasters: true } } } } } as const;
 
 // Only merchant preparation states belong to this phase. Pickup, delivery,
@@ -162,6 +162,13 @@ export class OrdersService {
       if (promotionCode !== undefined && live && !promotionsApproved()) throw new ConflictException('Promotions are not enabled for real orders');
       const goodsByBranch: CartGoods = { total, byBranch: new Map([...groups].map(([branchId, group]) => [branchId, group.itemTotalPiasters as number])) };
       const claim = promotionCode === undefined ? null : await claimPromotion(tx, user.id, cart.regionId, promotionCode, goodsByBranch, bound?.quote.feePiasters ?? 0, new Date());
+      // A real order takes only a product discount its shop funds (promotions/gate.ts). That shop's part carries it:
+      // the Rider pays the shop, and collects from the customer, the shop's goods minus the discount.
+      if (claim && live) {
+        if (!realOrderPromotion(claim.promotion)) throw new PromotionRefused('NOT_FOR_REAL_ORDERS');
+        const group = groups.get(claim.promotion.branchId!)!;
+        group.shopDiscountPiasters = claim.discount.goodsDiscountPiasters;
+      }
       const idempotencyKey = createHash('sha256').update(`${user.id}:${key}`).digest('hex');
       const order = await tx.order.create({ data: { ...destination, ...promotionSnapshot(claim), ...(bound ? { quoteId: bound.quote.id, deliveryBy: dispatchAt ? shiftedFromQuote(bound.snapshot.consentAt, dispatchAt, bound.snapshot.deliveryBy) : new Date(bound.snapshot.deliveryBy), locationConsentAt: new Date(bound.snapshot.consentAt), chosenVehicleType: bound.quote.vehicleType, routeMeters: bound.quote.routeMeters, pricingRuleVersion: bound.quote.tariffVersion, deliveryFeePiasters: bound.quote.feePiasters, commissionBpsSnapshot: bound.quote.commissionBps, commissionPiasters: bound.quote.commissionPiasters } : {}), customerId: user.id, regionId: cart.regionId, status: 'PENDING_CONFIRMATION', isSandbox: !live, fulfilment: pickup ? 'PICKUP' : 'DELIVERY', productsTotalPiasters: total, substitutionPreference: preference, idempotencyKey, ...(scheduledFor ? { scheduledFor, dispatchAt, slotHeld: true, stockReserved: reserveNow } : {}), vendorOrders: { create: [...groups.values()] } }, select: orderView });
       if (claim) await recordRedemption(tx, claim, order.id, user.id, !live);
@@ -299,6 +306,7 @@ export class OrdersService {
       // A shop that refused its part no longer has anything to accept.
       const unaccepted = await tx.vendorOrder.count({ where: { orderId: parent.id, status: { notIn: ['ACCEPTED', 'PREPARING', 'READY', 'CANCELLED', 'RETURNED'] } } });
       await tx.order.update({ where: { id: parent.id }, data: { ...(parent.status === 'PENDING_CONFIRMATION' && unaccepted === 0 ? { status: 'CONFIRMED' } : {}), version: { increment: 1 } } });
+      if (parent.status === 'PENDING_CONFIRMATION' && unaccepted === 0) await searchFromNow(tx, parent.id);
       // A pickup customer hears "accepted, ready at …" and "ready, come and collect it" (push and in-app).
       const notice = pickup ? (target === 'READY' ? 'PICKUP_READY' : accepting ? 'PICKUP_ACCEPTED' : 'VENDOR_STATUS') : target === 'READY' ? 'VENDOR_READY' : 'VENDOR_STATUS';
       await emitOrderNotice(tx, parent.id, notice, `vendor:${id}:${expectedVersion + 1}`, id);
@@ -347,6 +355,7 @@ export async function refuseVendorOrder(tx: Prisma.TransactionClient, user: Prin
     const next: OrderStatus | null = status === 'PENDING_CONFIRMATION' && left.every(v => ['ACCEPTED', 'PREPARING', 'READY'].includes(v.status)) ? 'CONFIRMED'
       : ['CONFIRMED', 'PICKING_UP'].includes(status) && left.every(v => v.status === 'PICKED_UP') ? 'OUT_FOR_DELIVERY' : null;
     await tx.order.update({ where: { id: orderId }, data: { ...(next ? { status: next } : {}), version: { increment: 1 } } });
+    if (next === 'CONFIRMED') await searchFromNow(tx, orderId);
   }
   await emitOrderNotice(tx, orderId, 'VENDOR_STATUS', `vendor:${vendorOrderId}:refused`, vendorOrderId);
   await tx.auditLog.create({ data: { ...requestOrigin(), actorId: user.id, action: 'LIVE_VENDOR_ORDER_REFUSED', entityKind: 'VendorOrder', entityId: vendorOrderId, detailJson: { reason, restockedItems: child.items.length, orderClosed: !left.length } } });
@@ -440,4 +449,13 @@ export async function closeLiveOrder(tx: Prisma.TransactionClient, orderId: stri
     // A Rider still looking at this offer hears that it closed.
     if (status === 'CANCELLED') await emitDispatchNotices(tx, job.id);
   }
+}
+
+/**
+ * The shops all accepted: the Riders' search starts now, in the same transaction (review of #228, 2026-12-17). Left to
+ * the worker, the job kept no start for up to a round, and the staff bell and overview counted the shops' own wait as
+ * "nobody took it". The worker still sets it for a job it finds without one.
+ */
+async function searchFromNow(tx: Prisma.TransactionClient, orderId: string) {
+  await tx.dispatchJob.updateMany({ where: { orderId, searchFrom: null, state: { in: ['SINGLE', 'GROUP'] }, order: { isSandbox: false, kind: 'STORE' } }, data: { searchFrom: new Date() } });
 }

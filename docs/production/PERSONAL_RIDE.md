@@ -36,7 +36,7 @@ The audit actions are `RIDE_REQUESTED`, `RIDE_ACCEPTED`, `RIDE_STARTED`, `RIDE_C
 | The region is a real-order region with its money rules | `LIVE_COD_REGIONS` and the four `LIVE_COD_*` rules ([LIVE_COD.md](LIVE_COD.md)) |
 | The region is listed for rides | `LIVE_RIDE_REGIONS` (empty by default) |
 | A road provider answers | `ROUTES_PROVIDER` ([ROUTING.md](ROUTING.md)). There is no straight-line fare. |
-| The vehicle has limits in the region | The existing vehicle policy (quote lifetime, position age, offer lifetime) |
+| The vehicle has limits in the region | The existing vehicle policy (quote lifetime, position age, staff offer lifetime, search circle) |
 | The vehicle has a ride tariff | `POST /api/admin/regions/:id/vehicles/:vehicle/ride-tariffs` |
 
 | Rides are offered to Riders | `LOGISTICS_DISPATCH_ENABLED=true`, and `DISPATCH_WORKER_ENABLED=true` for the search round (the same two switches as shop orders) |
@@ -101,11 +101,12 @@ Every write takes an `Idempotency-Key`; a repeated request returns the first ans
 
 A ride is offered only to a Rider of the same region and vehicle who is active, online, has a fresh position, is not behind on commission, and carries nothing: no order, no other ride, no goods waiting to go back to a shop.
 
-1. The nearest such Rider by road is asked first.
-2. If they refuse or let the offer pass (the vehicle policy's offer lifetime), a group is asked together (the policy's group size).
-3. After that the ride is marked for staff, and any Rider who becomes free and was not asked yet is still asked.
+1. Nearest first, in a circle around the customer's pickup point that grows every second (owner, 16 December 2026): the same four settings as shop orders, from the vehicle policy of the ride's region and vehicle (`searchStartMeters` 1000, `searchStepMeters` 1000, `searchStepSeconds` 1, `searchMaxMeters` 15000 by default; `apps/api/src/logistics/search-radius.ts`). Every free Rider inside the circle is asked at once, ranked by road time; nobody is asked twice.
+2. The offer waits for an answer: it does not run out (set about ten years ahead). It ends when a Rider accepts, the Rider says no (never asked again for this ride), the ride is cancelled, or it is given to someone else. Staff's own offer keeps the policy's offer lifetime (`offerTtlSeconds`).
+3. The first acceptance wins; the others' offers close and they get `RIDE_OFFER_TAKEN` («المشوار ده اتقبل من مندوب تاني»); a Rider who presses accept afterwards gets `409 Another Rider already took this order`.
+4. After ten minutes without an acceptance the ride is marked for staff (`searchRound` 3, «محتاجة تدخل», `STAFF_NEEDED`) and the search goes on: Riders who come online or into the circle are still asked. Staff pressing «دوّر على مندوبين دلوقتي» with nobody holding an offer marks it at once.
 
-While nobody at all can be asked, staff are called after ten minutes, as for shop orders.
+A one-second loop (`RideService.ringTick`, its own advisory lock) looks only at rides whose circle still grows and only at the Riders newly inside it; the 5-second round looks at the whole circle. `searchStartedAt` decides the circle, so a restarted API continues. There is no WebSocket: the Rider app reads its offers every few seconds and push brings `RIDE_OFFER` when it is closed.
 
 ### What PostgreSQL enforces
 
@@ -158,7 +159,7 @@ Rules the screens keep:
 
 | Part | What the Rider sees and does |
 |---|---|
-| Ride offer | «مشوار شخصي», the time left, their share, how far the pickup point is, the ride's length, both places, and the cash the customer will pay. No name or phone. Accept or decline; an expired offer cannot be pressed. |
+| Ride offer | «مشوار شخصي», «مستني ردك» (or the time left of a staff offer), their share, how far the pickup point is, the ride's length, both places, and the cash the customer will pay. No name or phone. Accept or decline; an expired offer cannot be pressed. |
 | Ride in hand | One step at a time with one big button: go to the pickup point → "I reached the pickup point" → "Start the ride with the code" (a four-digit entry) → "We arrived • I got <fare>", which first asks to confirm the cash and says the commission. The customer's name, both places, the fare and the share; chat when it is on. |
 | Give back | "I cannot do this ride", before the trip starts, with a reason. |
 | No-show | Only when the owner set `LIVE_RIDE_PICKUP_WAIT_MINUTES`: disabled with the time it becomes possible, then enabled, with a confirmation. |
@@ -187,7 +188,7 @@ While a ride is in hand the shop-order trip buttons are hidden, because a ride h
 
 `apps/api/test/rides-quote.test.mjs` runs against a real PostgreSQL test database: closed by default, start-up checks, tariff permissions and immutability, the fare arithmetic, replays, input validation, the region boundary, a paused or inactive region, the cash limit, a failing road provider, and the rate limit.
 
-`apps/api/test/rides.test.mjs` (17 tests, same database): closed by default; the ride's order and what the answer hides; one open ride per customer under a race; a used, expired or foreign fare; nearest first, then a group, then staff; Riders who must not be asked; two Riders accepting at once; the Rider's route and the customer's view; the start code and its try limit; the exact fare and the two ledger rows; replays of every step; cancelling by the customer, the Rider (no-show), staff and the system; a Rider giving the ride back; permissions for every role; rides absent from shop-order lists, counts, metrics and referrals; a region closed mid-ride; the worker round and the purge of unused fares.
+`apps/api/test/rides.test.mjs` (19 tests, same database): closed by default; the ride's order and what the answer hides; one open ride per customer under a race; a used, expired or foreign fare; nearest first in a growing circle, staff after ten minutes while the search goes on; a restarted service continues and offers never run out; Riders who must not be asked; two Riders accepting at once; the Rider's route and the customer's view; the start code and its try limit; the exact fare and the two ledger rows; replays of every step; cancelling by the customer, the Rider (no-show), staff and the system; a Rider giving the ride back; permissions for every role; rides absent from shop-order lists, counts, metrics and referrals; a region closed mid-ride; the worker round and the purge of unused fares.
 
 Customer app: `packages/tayarak_api/test/rides_test.dart` (7 tests: what the client sends and how it reads answers, including malformed ones), `apps/customer/test/customer_ride_test.dart` (16 tests: the fare only after consent, vehicle and swap, expiry, a refused request, the point picker, every stage, cancelling, a lost connection, a ride that is no longer the customer's, my rides, the home tile for a guest, a closed, a paused and an open region, and English), plus the ride screens in the accessibility and tour tests. The API test also checks that the Rider of a finished ride can be rated with the ordinary reviews.
 

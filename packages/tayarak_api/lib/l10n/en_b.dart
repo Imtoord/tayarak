@@ -355,6 +355,10 @@ const enB = <String, String>{
   'إنت استخدمت العرض ده قبل كده.': "You've already used this offer.",
   'العرض ده لمحل مش في سلتك.':
       "This offer is for a shop that isn't in your basket.",
+  'الكود ده مش شغال على الطلبات بالدفع عند الاستلام.':
+      "This code does not work on cash-on-delivery orders.",
+  'خصم المحل بالكود {code}: − {amount}':
+      "Shop discount with code {code}: − {amount}",
   'العرض متوقف دلوقتي.': 'The offer is paused right now.',
   'رد الخصم مش مظبوط.': "The discount response isn't right.",
   'الكود ده مينفعش دلوقتي.': "This code can't be used right now.",
@@ -747,8 +751,25 @@ const enB = <String, String>{
   'هتدفع للمحل {amount} كاش لما تستلم.':
       "You'll pay the shop {amount} cash when you pick it up.",
   'افتح مكان المحل على الخريطة': "Open the shop on the map",
+  // Short checkout (2026-12-16)
+  'تمسح العنوان ده؟': 'Remove this address?',
+  'لا': 'No',
+  'امسحه': 'Remove it',
+  'تعديل': 'Edit',
+  'مسح': 'Remove',
+  'بنحسب سعر التوصيل…': 'Working out the delivery price…',
+  'كلّم {shop}': 'Message {shop}',
+  'كل طلباتي': 'All my orders',
+  '«كلّم المندوب» بيفتح لما مندوب ياخد الطلب.':
+      '«Message the Rider» opens once a Rider takes the order.',
+  'كاش للمندوب لما الطلب يوصلك. مفيش دفع دلوقتي.':
+      'Cash to the Rider when the order arrives. Nothing to pay now.',
   'اختار': "Choose",
   'دوّر': "Search",
   'مفيش اختيار بالاسم ده.': "No choice by that name.",
   'اختار طريقة الدفع': "Choose how to pay",
+  'التوصيل لسه مش متاح في منطقتك. جرّب تاني بعد شوية.':
+      "Delivery is not available in your area yet. Try again later.",
+  'حدّثنا سعر التوصيل. راجعه وأكّد تاني.':
+      "We updated the delivery price. Check it and confirm again.",
 };

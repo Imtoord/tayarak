@@ -12,7 +12,7 @@ import { Badge } from '../ui';
  * no payment: the Rider pays and takes the goods in one tap. Until there is something to say it takes no room.
  */
 type Entry = { id: string; amountPiasters: number; evidenceReference: string | null; recordedAt: string; answer: 'CONFIRMED' | 'DISPUTED' | null };
-type View = { vendorOrderId: string; status: string; version: number; goodsPiasters: number; orderStatus: string; payment: Entry | null; refund: Entry | null };
+type View = { vendorOrderId: string; status: string; version: number; goodsPiasters: number; shopDiscountPiasters?: number; toReceivePiasters?: number; orderStatus: string; payment: Entry | null; refund: Entry | null };
 
 export default function LiveCash({ session, vendorOrderId, revision, expired, changed }: { session: WebSession; vendorOrderId: string; revision: number; expired: () => void; changed: () => Promise<void> }) {
   const { t, money } = useI18n();
@@ -40,9 +40,12 @@ export default function LiveCash({ session, vendorOrderId, revision, expired, ch
   const dispute = (entry: Entry) => entry.answer
     ? entry.answer === 'DISPUTED' && <p><Badge tone="danger">{t('اعترضت')}</Badge> {t('الإدارة هتراجع وترد عليك في «المساعدة».')}</p>
     : <><button className="link-button" disabled={busy} onClick={() => asking.open({ id: entry.id, field: 'note', danger: true, label: t('إيه اللي حصل؟ الإدارة هتراجع.'), submit: t('ابعت للإدارة'), send: note => void act('answer', { entryId: entry.id, answer: 'DISPUTED', note }) })}>{t('فيه مشكلة')}</button><AskForm asking={asking} id={entry.id} busy={busy} /></>;
-  if (!error && !ended && !cancelling && !view.payment && !view.refund) return null;
+  // A code the shop funds took its discount off this order: the Rider pays the shop the goods minus it.
+  const discount = view.shopDiscountPiasters ?? 0;
+  if (!error && !ended && !cancelling && !view.payment && !view.refund && !discount) return null;
   return <section className="live-cash" aria-label={t('فلوس الطلب الحقيقي')}>
     {error && <p role="alert" className="portal-error">{t(error)}</p>}
+    {discount > 0 && !ended && <p>{t('العميل استخدم كود خصم على حسابك: {discount}. المندوب هيدفعلك {amount}.', { discount: money(discount), amount: money(view.toReceivePiasters ?? view.goodsPiasters - discount) })}</p>}
     {ended && <p>{view.payment ? t('الطلب اتلغى، والبضاعة رجعت للمخزون.') : t('الطلب اتلغى، والبضاعة رجعت للمخزون. محدش دفع فيه حاجة.')}</p>}
     {view.payment && <div><p>{view.payment.evidenceReference ? t('المندوب دفع {amount} • مرجع {reference}', { amount: money(view.payment.amountPiasters), reference: view.payment.evidenceReference }) : t('المندوب دفع {amount}', { amount: money(view.payment.amountPiasters) })}</p>{dispute(view.payment)}</div>}
     {view.status === 'READY' && view.payment && view.payment.answer !== 'DISPUTED' && !cancelling &&

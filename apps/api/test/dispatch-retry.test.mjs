@@ -4,9 +4,10 @@ import { DispatchService, dispatchRetry } from '../dist/logistics/dispatch.js';
 import { RoadRouting } from '../dist/logistics/routing.js';
 import { openRecoveryLab } from './recovery-fixture.mjs';
 
-// 1.0.0 QA B1 + B2: a real order's search retries before it asks staff, and staff can restart it or offer it to a
-// chosen Rider, with the same reason, version and audit rules as sandbox orders. Nobody is ever assigned without the
-// Rider's own acceptance.
+// 1.0.0 QA B1 + B2, open offers (15 December 2026) and the expanding search (16 December 2026): a real order keeps
+// searching until a Rider accepts (automatic offers never run out, staff are told after ten minutes), and staff can
+// offer it to a chosen Rider or restart it, with the same reason, version and audit rules as sandbox orders. Nobody is
+// ever assigned without the Rider's own acceptance. The growing circle itself: search-radius.test.mjs.
 const rules = { LIVE_COD_MAX_ORDER_PIASTERS: '1000000', LIVE_COD_MAX_OPEN_ORDERS: '5', LIVE_COD_SHOP_ACCEPT_MINUTES: '10', LIVE_COD_WEEK_START: '6' };
 const names = ['LIVE_COD_REGIONS', 'LOGISTICS_DISPATCH_ENABLED', ...Object.keys(rules)];
 let L, dispatch; const saved = {}, riders = [];
@@ -21,14 +22,14 @@ describe('Real-order dispatch: retries, staff restart and manual offers', { conc
   }, { timeout: 180_000 });
   after(async () => { await L?.close(); for (const n of names) if (saved[n] === undefined) delete process.env[n]; else process.env[n] = saved[n]; });
 
-  /** A real one-shop order, ready for pickup. */
-  async function placed() {
+  /** A real one-shop order, ready for pickup ([accept] false: the shop has not answered yet). */
+  async function placed(accept = true) {
     const customer = await L.user('CUSTOMER');
     let c = await L.ok(customer, '/cart', 'POST', { regionId: L.region.id });
     c = await L.ok(customer, `/cart/items/${L.products[0].id}`, 'PUT', { qty: 1, expectedVersion: c.version });
     const quote = await L.ok(customer, '/quotes', 'POST', { cartVersion: c.version, vehicleType: 'MOTORCYCLE', destinationText: 'Synthetic real destination', destinationLat: 27.009, destinationLng: 31.009, locationConsent: true });
     const o = await L.ok(customer, '/live/orders', 'POST', { cartVersion: c.version, quoteId: quote.id });
-    for (const v of await L.db.vendorOrder.findMany({ where: { orderId: o.id } })) {
+    if (accept) for (const v of await L.db.vendorOrder.findMany({ where: { orderId: o.id } })) {
       let version = v.version;
       for (const status of ['ACCEPTED', 'PREPARING', 'READY']) version = (await L.ok(L.merchantOf(v.branchId), `/vendor-orders/${v.id}/status`, 'PATCH', { status, expectedVersion: version, reason: 'Synthetic preparation' })).version;
     }
@@ -43,14 +44,36 @@ describe('Real-order dispatch: retries, staff restart and manual offers', { conc
   const job = id => L.db.dispatchJob.findUniqueOrThrow({ where: { id }, include: { offers: true } });
   const expire = (jobId, msAgo) => L.db.dispatchOffer.updateMany({ where: { jobId }, data: { expiresAt: new Date(Date.now() - msAgo) } });
   const open = j => j.offers.filter(o => o.state === 'OFFERED' && new Date(o.expiresAt) > new Date());
+  /** Past the retry window, which starts when the shop accepted. */
+  const aged = async id => { const at = new Date(Date.now() - dispatchRetry.windowMs - 1000); await L.db.dispatchJob.update({ where: { id }, data: { createdAt: at } }); await L.db.dispatchJob.updateMany({ where: { id, searchFrom: { not: null } }, data: { searchFrom: at } }); };
+
+  it('waits for the shop: no Rider sees a real order before the shop accepts it, and the window starts then', async () => {
+    const [r] = await onlyRiders(1), o = await placed(false);
+    const queued = await L.db.dispatchJob.findUniqueOrThrow({ where: { orderId: o.id } });
+    await dispatch.advance(queued.id); await dispatch.advance(queued.id, true);
+    let now = await job(queued.id);
+    assert.equal(now.offers.length, 0, 'nothing offered before the shop accepts'); assert.notEqual(now.state, 'ADMIN', 'and no staff alert either');
+    assert.ok(!(await L.ok(r, '/rider/self')).offers.some(v => v.job.orderId === o.id));
+    await L.db.dispatchJob.update({ where: { id: queued.id }, data: { createdAt: new Date(Date.now() - dispatchRetry.windowMs - 1000) } });
+    assert.ok(!((await L.ok(L.admin, '/admin/inbox')).items.find(row => row.key === 'needsDispatch')?.count), 'a shop that has not answered is not a dispatch problem');
+    const [v] = await L.db.vendorOrder.findMany({ where: { orderId: o.id } });
+    await L.ok(L.merchantOf(v.branchId), `/vendor-orders/${v.id}/status`, 'PATCH', { status: 'PREPARING', expectedVersion: v.version, reason: 'Synthetic: taken' });
+    const accepted = (await job(queued.id)).searchFrom;
+    assert.ok(accepted && Date.now() - accepted.valueOf() < 10_000, 'the search starts in the shop\'s own transaction, not at the next worker round');
+    assert.ok(!((await L.ok(L.admin, '/admin/inbox')).items.find(row => row.key === 'needsDispatch')?.count), 'right after the shop accepts, nobody is "late" yet');
+    await dispatch.advance(queued.id);
+    now = await job(queued.id);
+    assert.equal(open(now)[0]?.riderId, r.profileId, 'offered as soon as the shop took it');
+    assert.ok((await job(queued.id)).searchFrom, 'the search starts from the shop\'s acceptance');
+  });
 
   it('keeps an order on every free Rider\'s screen until one accepts, adds Riders who come online, and tells the late one', async () => {
     const [a, b] = await onlyRiders(2), o = await placed();
     const first = await L.ok(L.admin, `/admin/dispatch/orders/${o.id}/match`, 'POST', { reason: 'Synthetic matching' });
     assert.equal(first.state, 'GROUP'); assert.deepEqual(open(first).map(f => f.riderId).sort(), [a.profileId, b.profileId].sort());
     // Past the retry window with nobody accepting: the offers stay, and staff see the order in their bell.
-    await L.db.dispatchJob.update({ where: { id: first.id }, data: { createdAt: new Date(Date.now() - dispatchRetry.windowMs - 1000) } });
-    await dispatch.advance(first.id, true);
+    await aged(first.id);
+    await dispatch.advance(first.id);
     let now = await job(first.id);
     assert.equal(now.state, 'GROUP'); assert.equal(open(now).length, 2);
     const bell = await L.ok(L.admin, '/admin/inbox');
@@ -58,7 +81,7 @@ describe('Real-order dispatch: retries, staff restart and manual offers', { conc
     assert.ok((await L.ok(L.admin, `/admin/regions/${L.region.id}/overview`)).needsDispatch >= 1);
     // A Rider who comes online later gets it too.
     const c = await L.rider(); riders.push(c);
-    await dispatch.advance(first.id, true);
+    await dispatch.advance(first.id);
     now = await job(first.id);
     assert.ok(open(now).some(f => f.riderId === c.profileId), 'added on the next look');
     const offerOf = r => open(now).find(f => f.riderId === r.profileId).id;
@@ -72,53 +95,54 @@ describe('Real-order dispatch: retries, staff restart and manual offers', { conc
     assert.equal(await L.db.dispatchAssignment.count({ where: { orderId: o.id, active: true } }), 1);
   });
 
-  it('retries a lone Rider once after a cool-down, then keeps waiting, and asks staff only after the retry window', async () => {
+  it('never lets an automatic offer run out: past the window and past the old hour the order stays offered and searching', async () => {
     const [r] = await onlyRiders(1), o = await placed();
     const first = await L.ok(L.admin, `/admin/dispatch/orders/${o.id}/match`, 'POST', { reason: 'Synthetic matching' });
-    assert.equal(first.state, 'GROUP'); assert.equal(open(first).length, 1); assert.equal(first.offers[0].riderId, r.profileId);
-    // Expired a moment ago: the Rider cools down, nobody else is free, the worker keeps the job searching.
-    await expire(first.id, 1000); await dispatch.advance(first.id, true);
-    let now = await job(first.id);
-    assert.notEqual(now.state, 'ADMIN', 'B2: one expired offer no longer goes straight to staff'); assert.equal(open(now).length, 0);
-    // After the cool-down the same Rider is asked once more (round 2, a group round of one).
-    await expire(first.id, dispatchRetry.cooldownMs + 1000); await dispatch.advance(first.id, true);
-    now = await job(first.id);
-    assert.equal(now.state, 'GROUP'); assert.equal(open(now)[0]?.riderId, r.profileId);
-    assert.ok((await L.ok(r, '/rider/self')).offers.some(v => v.job.orderId === o.id), 'the Rider sees the new offer');
-    // Two automatic offers per Rider per cycle: no third one, still searching inside the window.
-    await expire(first.id, dispatchRetry.cooldownMs + 1000); await dispatch.advance(first.id, true);
-    now = await job(first.id);
-    assert.equal(now.state, 'GROUP'); assert.equal(open(now).length, 0);
-    assert.equal(await L.db.dispatchEvent.count({ where: { jobId: first.id, action: 'OFFERS_CREATED' } }), 2);
-    // The window ends: staff are asked.
-    await L.db.dispatchJob.update({ where: { id: first.id }, data: { createdAt: new Date(Date.now() - dispatchRetry.windowMs - 1000) } });
-    await dispatch.advance(first.id, true);
-    assert.equal((await job(first.id)).state, 'ADMIN');
-    assert.equal(await L.db.dispatchAssignment.count({ where: { orderId: o.id } }), 0, 'never assigned without acceptance');
+    assert.equal(first.state, 'GROUP'); assert.equal(open(first)[0]?.riderId, r.profileId);
+    assert.ok(new Date(open(first)[0].expiresAt) - Date.now() > 365 * 86_400_000, 'until somebody answers, not an hour');
+    // Two hours later (the old offers ended after one): nothing expired, nobody else asked, staff only told.
+    const two = new Date(Date.now() - 2 * 3_600_000);
+    await L.db.dispatchJob.update({ where: { id: first.id }, data: { createdAt: two, searchFrom: two } });
+    await dispatch.advance(first.id); await dispatch.advance(first.id, true); assert.equal(await dispatch.leaderTick(), true);
+    await L.ok(L.admin, `/admin/dispatch/tick/${L.region.id}`, 'POST', {}); // a staff tick does not hand it to staff either
+    const now = await job(first.id);
+    assert.equal(now.state, 'GROUP'); assert.deepEqual(open(now).map(v => v.id), [open(first)[0].id]);
+    assert.equal(await L.db.dispatchEvent.count({ where: { jobId: first.id, action: { in: ['OFFERS_EXPIRED', 'ADMIN_ASSISTANCE_REQUIRED'] } } }), 0);
+    assert.ok((await L.ok(r, '/rider/self')).offers.some(v => v.job.orderId === o.id), 'still on the Rider\'s screen');
+    assert.ok(((await L.ok(L.admin, '/admin/inbox')).items.find(row => row.key === 'needsDispatch')?.count ?? 0) >= 1, 'staff see it in the bell');
+    // An offer made before this change (an hour, already over) is closed and the Rider is asked again, for good.
+    await L.db.dispatchOffer.updateMany({ where: { jobId: first.id }, data: { expiresAt: new Date(Date.now() - 1000) } });
+    await dispatch.advance(first.id);
+    const again = open(await job(first.id));
+    assert.equal(again[0]?.riderId, r.profileId); assert.ok(new Date(again[0].expiresAt) - Date.now() > 365 * 86_400_000);
+    await L.ok(r, `/dispatch/offers/${again[0].id}/accept`, 'POST', {});
+    assert.equal((await job(first.id)).state, 'ASSIGNED');
   });
 
-  it('lets staff restart the search of a real order waiting for them, and refuses while an offer is open (B1)', async () => {
+  it('lets staff take an order over with their own offer, and restart the search afterwards (B1)', async () => {
     const [r] = await onlyRiders(1), o = await placed();
     const first = await L.ok(L.admin, `/admin/dispatch/orders/${o.id}/match`, 'POST', { reason: 'Synthetic matching' });
-    await expire(first.id, 1000);
-    await L.ok(L.admin, `/admin/dispatch/tick/${L.region.id}`, 'POST', {}); // a staff tick does not wait: straight to ADMIN
-    assert.equal((await job(first.id)).state, 'ADMIN');
+    assert.equal(open(first)[0]?.riderId, r.profileId);
+    // Staff's own offer to the Rider replaces the automatic one and keeps the region's short time (offerTtlSeconds).
+    const manual = await L.ok(L.admin, `/admin/dispatch/jobs/${first.id}/manual-assign`, 'POST', { riderId: r.profileId, reason: 'Synthetic manual offer', expectedVersion: first.version });
+    let now = await job(first.id);
+    assert.equal(now.state, 'ADMIN'); assert.equal(open(now)[0].id, manual.offerId); assert.ok(new Date(open(now)[0].expiresAt) - Date.now() <= 300_000);
+    const refused = await L.api(L.admin, `/admin/dispatch/orders/${o.id}/match`, 'POST', { reason: 'Again' });
+    assert.equal(refused.status, 409); assert.match(refused.body.message, /still waiting/);
+    // It runs out: the job stays with staff, and the search does not add anyone by itself.
+    await expire(first.id, 1000); await L.ok(L.admin, `/admin/dispatch/tick/${L.region.id}`, 'POST', {}); await dispatch.advance(first.id);
+    now = await job(first.id);
+    assert.equal(now.state, 'ADMIN'); assert.equal(open(now).length, 0);
+    assert.equal(await L.db.dispatchEvent.count({ where: { jobId: first.id, action: 'ADMIN_OFFER_EXPIRED' } }), 1);
     // Support has no dispatch powers.
     assert.equal((await L.api(L.support, `/admin/dispatch/orders/${o.id}/match`, 'POST', { reason: 'Synthetic' })).status, 403);
     assert.equal((await L.api(L.admin, `/admin/dispatch/orders/${o.id}/match`, 'POST', {})).status, 400, 'a reason is required');
     const restarted = await L.ok(L.admin, `/admin/dispatch/orders/${o.id}/match`, 'POST', { reason: 'Rider is back, search again' });
-    assert.equal(restarted.state, 'GROUP'); assert.equal(open(restarted)[0]?.riderId, r.profileId, 'a fresh cycle may ask the same Rider again');
+    assert.equal(restarted.state, 'GROUP'); assert.equal(open(restarted)[0]?.riderId, r.profileId, 'a fresh cycle asks the same Rider again');
+    assert.ok(new Date(restarted.searchFrom) > new Date(first.createdAt), 'the circle starts small again');
     const event = await L.db.dispatchEvent.findFirstOrThrow({ where: { jobId: first.id, action: 'DISPATCH_RESTARTED' } });
     assert.equal(event.actorId, L.admin.id); assert.equal(event.detail.reason, 'Rider is back, search again');
-    // ADMIN with a still-open manual offer: no restart over it.
-    await expire(first.id, 1000); await L.ok(L.admin, `/admin/dispatch/tick/${L.region.id}`, 'POST', {});
-    const waiting = await job(first.id); assert.equal(waiting.state, 'ADMIN');
-    await L.ok(L.admin, `/admin/dispatch/jobs/${first.id}/manual-assign`, 'POST', { riderId: r.profileId, reason: 'Synthetic manual offer', expectedVersion: waiting.version });
-    const refused = await L.api(L.admin, `/admin/dispatch/orders/${o.id}/match`, 'POST', { reason: 'Again' });
-    assert.equal(refused.status, 409); assert.match(refused.body.message, /still waiting/);
-    // The Rider accepts the manual offer: assigned, and only then.
-    const offer = open(await job(first.id))[0];
-    await L.ok(r, `/dispatch/offers/${offer.id}/accept`, 'POST', {});
+    await L.ok(r, `/dispatch/offers/${open(restarted)[0].id}/accept`, 'POST', {});
     assert.equal((await job(first.id)).state, 'ASSIGNED');
     assert.equal(await L.db.dispatchAssignment.count({ where: { orderId: o.id, active: true } }), 1);
   });
@@ -132,8 +156,11 @@ describe('Real-order dispatch: retries, staff restart and manual offers', { conc
     assert.equal(now.state, 'GROUP'); assert.deepEqual(open(now).map(v => v.riderId), [other.profileId]);
     await L.ok(other, `/dispatch/offers/${open(now)[0].id}/reject`, 'POST', { reason: 'Busy too' });
     now = await job(first.id);
-    assert.notEqual(now.state, 'ADMIN', 'nobody free: keep searching for the window'); assert.equal(open(now).length, 0);
-    await expire(first.id, dispatchRetry.cooldownMs + 1000); await dispatch.advance(first.id, true);
+    assert.notEqual(now.state, 'ADMIN', 'nobody free: keep searching'); assert.equal(open(now).length, 0);
+    await dispatch.advance(first.id); assert.equal(await dispatch.leaderTick(), true);
     assert.equal(open(await job(first.id)).length, 0, 'a Rider who said no is not asked again');
+    // Staff press «ابدأ البحث» on the job that is still searching: a fresh cycle asks both again.
+    const again = await L.ok(L.admin, `/admin/dispatch/orders/${o.id}/match`, 'POST', { reason: 'Synthetic: ask again' });
+    assert.deepEqual(open(again).map(v => v.riderId).sort(), [a.profileId, b.profileId].sort(), 'staff restart asks the Riders who said no');
   });
 });

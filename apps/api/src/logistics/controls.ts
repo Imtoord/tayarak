@@ -7,6 +7,7 @@ import { Mutations } from '../management/mutations';
 import { boolean, coordinate, integer, object, text } from '../validation';
 import { branchScope } from '../commerce/access';
 import { requestOrigin } from '../request-context';
+import { SearchPolicy, searchDefaults, unsafeSearch } from './search-radius';
 
 export type Tx = Prisma.TransactionClient;
 export function vehicle(value: unknown): VehicleType {
@@ -39,7 +40,10 @@ export class LogisticsControls {
   async policy(user: Principal, regionId: string, kind: VehicleType, key: unknown, body: unknown) {
     await regionAdmin(this.db, user, regionId);
     const fields = ['maxOrders','maxWeightGrams','maxVolumeCm3','maxCashPiasters','maxDetourSeconds','maxDetourBps','maxReadyWaitSeconds','maxDeliverySeconds','offerTtlSeconds','groupSize','quoteTtlSeconds','locationMaxAgeSeconds','routeMaxAgeSeconds'] as const;
-    const input = object(body, [...fields, 'expectedVersion','cargoClasses','incompatibleCargoPairs','reason']);
+    // The expanding search (search-radius.ts); left out, a field keeps its saved value (or the default).
+    const searchFields = ['searchStartMeters','searchStepMeters','searchStepSeconds','searchMaxMeters'] as const;
+    const input = object(body, [...fields, ...searchFields, 'expectedVersion','cargoClasses','incompatibleCargoPairs','reason']);
+    const searchInput = Object.fromEntries(searchFields.filter(f => input[f] !== undefined).map(f => [f, integer(input[f], f, 1)])) as Partial<SearchPolicy>;
     const version = integer(input.expectedVersion, 'expectedVersion'); const reason = text(input.reason, 'reason', 500);
     const data = Object.fromEntries(fields.map(f => [f, integer(input[f], f, ['maxCashPiasters','maxDetourSeconds','maxReadyWaitSeconds','maxDetourBps'].includes(f) ? 0 : 1)])) as unknown as Record<typeof fields[number], number>;
     if (data.groupSize > 10 || data.quoteTtlSeconds > 300 || data.offerTtlSeconds > 300 || data.locationMaxAgeSeconds > 300 || data.routeMaxAgeSeconds > 300 || data.maxDeliverySeconds > 86400 || data.maxDetourBps > 10000) throw new ConflictException('Unsafe policy bounds');
@@ -49,7 +53,9 @@ export class LogisticsControls {
       await regionAdmin(tx, user, regionId);
       const old = await tx.vehiclePolicy.findUnique({ where: { regionId_vehicleType: { regionId, vehicleType: kind } } });
       if ((old?.version ?? 0) !== version) throw new ConflictException('Policy changed');
-      const result = await tx.vehiclePolicy.upsert({ where: { regionId_vehicleType: { regionId, vehicleType: kind } }, create: { regionId, vehicleType: kind, ...data, cargoClasses, incompatibleCargoPairs }, update: { ...data, cargoClasses, incompatibleCargoPairs, version: { increment: 1 } } });
+      const search: SearchPolicy = { ...searchDefaults, ...(old ? { searchStartMeters: old.searchStartMeters, searchStepMeters: old.searchStepMeters, searchStepSeconds: old.searchStepSeconds, searchMaxMeters: old.searchMaxMeters } : {}), ...searchInput };
+      if (unsafeSearch(search)) throw new ConflictException('Unsafe search radius');
+      const result = await tx.vehiclePolicy.upsert({ where: { regionId_vehicleType: { regionId, vehicleType: kind } }, create: { regionId, vehicleType: kind, ...data, ...search, cargoClasses, incompatibleCargoPairs }, update: { ...data, ...search, cargoClasses, incompatibleCargoPairs, version: { increment: 1 } } });
       await audit(tx, user, 'VEHICLE_POLICY_SET', result.id, reason); return result;
     });
   }

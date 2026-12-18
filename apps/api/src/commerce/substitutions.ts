@@ -45,30 +45,36 @@ export function substitutionPreference(value: unknown): SubstitutionPreference {
   return value as SubstitutionPreference;
 }
 
-const preparing = ['PENDING', 'ACCEPTED', 'PREPARING'] as const;
-const openOrder = ['PENDING_CONFIRMATION', 'CONFIRMED', 'PICKING_UP'] as const;
+export const preparing = ['PENDING', 'ACCEPTED', 'PREPARING'] as const;
+export const openOrder = ['PENDING_CONFIRMATION', 'CONFIRMED', 'PICKING_UP'] as const;
 const effective = (item: { qty: number; removedQty: number }) => item.qty - item.removedQty;
 const itemView = { id: true, productId: true, productNameSnapshot: true, optionsSnapshot: true, qty: true, removedQty: true, unitPricePiasters: true, totalPiasters: true, replacesItemId: true } satisfies Prisma.OrderItemSelect;
 
-type Editable = Prisma.VendorOrderGetPayload<{ include: { order: true; items: true; branch: { include: { vendor: true; region: true } } } }>;
+export type Editable = Prisma.VendorOrderGetPayload<{ include: { order: true; items: true; branch: { include: { vendor: true; region: true } } } }>;
+
+/**
+ * The shop order, if its goods may still change: preparing, open, not frozen, no cash, no sandbox funding. The caller
+ * holds the parent order lock. Shared by the shop's substitutions and the customer's item removal (item-removal.ts).
+ */
+export async function editableShopOrder(tx: Tx, vendorOrderId: string): Promise<Editable> {
+  const vendor = await tx.vendorOrder.findUniqueOrThrow({ where: { id: vendorOrderId }, include: { order: true, items: { orderBy: { id: 'asc' } }, branch: { include: { vendor: true, region: true } } } });
+  if (!vendor.order.isSandbox) assertLiveRegion(vendor.order.regionId);
+  if (!(preparing as readonly string[]).includes(vendor.status)) throw new ConflictException('This shop order is ready or finished; its products cannot change now');
+  if (!(openOrder as readonly string[]).includes(vendor.order.status)) throw new ConflictException('This order is being cancelled or is finished');
+  if (await tx.cancellationRequest.count({ where: { orderId: vendor.orderId, status: { in: ['REQUESTED', 'PROCESSING', 'DISPUTED'] } } })) throw new ConflictException('This order is being cancelled');
+  if (await tx.cashLedgerEntry.count({ where: { vendorOrderId } })) throw new ConflictException('Cash is already recorded for this shop order');
+  // Sandbox funding fixed these amounts with the customer's consent; they are never re-priced here.
+  if (vendor.order.isSandbox && (await tx.sandboxFundingIntent.count({ where: { vendorOrderId } }) || await tx.sandboxCustodyEvent.count({ where: { vendorOrderId } }))) throw new ConflictException('Sandbox funded orders keep their agreed amounts');
+  if (!vendor.branch.isActive || !vendor.branch.vendor.isActive || !vendor.branch.region.isActive) throw new ConflictException('Branch unavailable');
+  return vendor;
+}
 
 @Injectable()
 export class SubstitutionsService {
   constructor(private readonly db: PrismaService, private readonly mutations: Mutations) {}
 
   /** The locked shop order, if its goods may still change: preparing, open, not frozen, no cash, no sandbox funding. */
-  private async editable(tx: Tx, vendorOrderId: string): Promise<Editable> {
-    const vendor = await tx.vendorOrder.findUniqueOrThrow({ where: { id: vendorOrderId }, include: { order: true, items: { orderBy: { id: 'asc' } }, branch: { include: { vendor: true, region: true } } } });
-    if (!vendor.order.isSandbox) assertLiveRegion(vendor.order.regionId);
-    if (!(preparing as readonly string[]).includes(vendor.status)) throw new ConflictException('This shop order is ready or finished; its products cannot change now');
-    if (!(openOrder as readonly string[]).includes(vendor.order.status)) throw new ConflictException('This order is being cancelled or is finished');
-    if (await tx.cancellationRequest.count({ where: { orderId: vendor.orderId, status: { in: ['REQUESTED', 'PROCESSING', 'DISPUTED'] } } })) throw new ConflictException('This order is being cancelled');
-    if (await tx.cashLedgerEntry.count({ where: { vendorOrderId } })) throw new ConflictException('Cash is already recorded for this shop order');
-    // Sandbox funding fixed these amounts with the customer's consent; they are never re-priced here.
-    if (vendor.order.isSandbox && (await tx.sandboxFundingIntent.count({ where: { vendorOrderId } }) || await tx.sandboxCustodyEvent.count({ where: { vendorOrderId } }))) throw new ConflictException('Sandbox funded orders keep their agreed amounts');
-    if (!vendor.branch.isActive || !vendor.branch.vendor.isActive || !vendor.branch.region.isActive) throw new ConflictException('Branch unavailable');
-    return vendor;
-  }
+  private editable(tx: Tx, vendorOrderId: string): Promise<Editable> { return editableShopOrder(tx, vendorOrderId); }
 
   /** The shop member's own shop order, with its parent order locked and the membership held. */
   private async shopLock(tx: Tx, user: Principal, vendorOrderId: string) {
@@ -116,11 +122,13 @@ export class SubstitutionsService {
     }
     const lines = await tx.orderItem.findMany({ where: { vendorOrderId: vendor.id }, select: { qty: true, removedQty: true, unitPricePiasters: true } });
     const shopTotal = lines.reduce((sum, line) => checkedMoney(sum + checkedMoney(effective(line) * line.unitPricePiasters)), 0);
-    const bumped = await tx.vendorOrder.updateMany({ where: { id: vendor.id, version: vendor.version }, data: { itemTotalPiasters: shopTotal, version: { increment: 1 } } });
+    // A shop-funded discount never exceeds the goods left on the shop's part (a fixed amount on a basket that shrank
+    // below it): the shop never pays the customer to take goods. The order's copy follows by the same amount.
+    const discount = Math.min(vendor.shopDiscountPiasters, shopTotal), trimmed = vendor.shopDiscountPiasters - discount;
+    const bumped = await tx.vendorOrder.updateMany({ where: { id: vendor.id, version: vendor.version }, data: { itemTotalPiasters: shopTotal, shopDiscountPiasters: discount, version: { increment: 1 } } });
     if (bumped.count !== 1) throw new ConflictException('Shop order changed; reload');
     const shops = await tx.vendorOrder.findMany({ where: { orderId: vendor.orderId }, select: { itemTotalPiasters: true } });
-    // TODO(promotions): when discounts exist, re-evaluate the order's promotion here, after the goods total changes.
-    await tx.order.update({ where: { id: vendor.orderId }, data: { productsTotalPiasters: shops.reduce((sum, s) => checkedMoney(sum + s.itemTotalPiasters), 0), version: { increment: 1 } } });
+    await tx.order.update({ where: { id: vendor.orderId }, data: { productsTotalPiasters: shops.reduce((sum, s) => checkedMoney(sum + s.itemTotalPiasters), 0), ...(trimmed ? { goodsDiscountPiasters: { decrement: trimmed } } : {}), version: { increment: 1 } } });
     if (shopTotal > vendor.itemTotalPiasters) await this.assertCashLimit(tx, vendor.orderId);
     const decided = await tx.substitutionProposal.updateMany({ where: { id: p.id, status: 'PENDING', version: p.version }, data: { status: action === 'REJECTED' ? 'REJECTED' : 'APPLIED', decidedAt: new Date(), decidedById: user.id, version: { increment: 1 } } });
     if (decided.count !== 1) throw new ConflictException('This proposal was already answered');
@@ -238,7 +246,7 @@ export class SubstitutionsService {
 
   private async customerRead(db: Tx, orderId: string) {
     const order = await db.order.findUniqueOrThrow({ where: { id: orderId }, select: { id: true, status: true, version: true, isSandbox: true, substitutionPreference: true, productsTotalPiasters: true, deliveryFeePiasters: true,
-      vendorOrders: { orderBy: { id: 'asc' }, select: { id: true, status: true, itemTotalPiasters: true, branch: { select: { label: true, vendor: { select: { name: true } } } }, items: { orderBy: { id: 'asc' }, select: itemView } } },
+      vendorOrders: { orderBy: { id: 'asc' }, select: { id: true, status: true, itemTotalPiasters: true, shopDiscountPiasters: true, branch: { select: { label: true, vendor: { select: { name: true } } } }, items: { orderBy: { id: 'asc' }, select: itemView } } },
       substitutions: { orderBy: { createdAt: 'desc' }, select: proposalView } } });
     const now = new Date();
     const open = order.vendorOrders.filter(v => !['CANCELLED', 'RETURNED'].includes(v.status));
