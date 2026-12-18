@@ -25,6 +25,7 @@ class QtyStepper extends StatelessWidget {
     this.enabled = true,
     this.addTooltip,
     this.expand = false,
+    this.light = false,
   });
   final int qty;
   final String name;
@@ -33,6 +34,9 @@ class QtyStepper extends StatelessWidget {
 
   /// Full width, with "ضيف للسلة" written on the add button (a product card).
   final bool expand;
+
+  /// White with a red outline instead of solid red (the shop page rows).
+  final bool light;
 
   /// The add tooltip; also used for "+" once the product is in the cart.
   final String? addTooltip;
@@ -74,11 +78,22 @@ class QtyStepper extends StatelessWidget {
               key: const ValueKey('add'),
               width: size,
               height: size,
-              child: IconButton.filled(
-                tooltip: add,
-                onPressed: enabled ? () => onSet(1) : null,
-                icon: const Icon(Icons.add),
-              ),
+              child: light
+                  ? IconButton.outlined(
+                      tooltip: add,
+                      style: IconButton.styleFrom(
+                        backgroundColor: Colors.white,
+                        foregroundColor: tayarakRed,
+                        side: const BorderSide(color: tayarakRed, width: 1.5),
+                      ),
+                      onPressed: enabled ? () => onSet(1) : null,
+                      icon: const Icon(Icons.add, size: 24),
+                    )
+                  : IconButton.filled(
+                      tooltip: add,
+                      onPressed: enabled ? () => onSet(1) : null,
+                      icon: const Icon(Icons.add),
+                    ),
             );
     } else {
       child = Container(
@@ -86,7 +101,13 @@ class QtyStepper extends StatelessWidget {
         constraints: const BoxConstraints(minHeight: size),
         width: expand ? double.infinity : null,
         decoration: BoxDecoration(
-          color: enabled ? tayarakRed : tayarakMuted,
+          color: light ? Colors.white : (enabled ? tayarakRed : tayarakMuted),
+          border: light
+              ? Border.all(
+                  color: enabled ? tayarakRed : tayarakMuted,
+                  width: 1.5,
+                )
+              : null,
           borderRadius: BorderRadius.circular(14),
         ),
         child: Row(
@@ -116,8 +137,8 @@ class QtyStepper extends StatelessWidget {
                   '$qty',
                   textAlign: TextAlign.center,
                   semanticsLabel: tr('الكمية {qty}', {'qty': qty}),
-                  style: const TextStyle(
-                    color: Colors.white,
+                  style: TextStyle(
+                    color: light ? tayarakInk : Colors.white,
                     fontSize: 17,
                     fontWeight: FontWeight.w900,
                   ),
@@ -147,8 +168,8 @@ class QtyStepper extends StatelessWidget {
     height: size,
     child: IconButton(
       tooltip: tooltip,
-      color: Colors.white,
-      disabledColor: Colors.white70,
+      color: light ? tayarakRed : Colors.white,
+      disabledColor: light ? tayarakMuted : Colors.white70,
       onPressed: enabled ? tap : null,
       icon: Icon(icon, size: 20),
     ),

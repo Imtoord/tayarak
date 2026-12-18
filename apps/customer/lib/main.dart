@@ -622,7 +622,29 @@ class _CustomerHomeState extends State<CustomerHome> {
                           HomeBanners(
                             api: api,
                             region: region,
-                            fallback: const _WelcomeBanner(),
+                            fallbacks: [
+                              _WelcomeBanner(
+                                title: tr('كل احتياجاتك في مكان واحد'),
+                                badge: tr('وتوصيل سريع'),
+                                color: const Color(0xFFDDEFFB),
+                                source: 1,
+                                art: const Rect.fromLTWH(20, 366, 318, 286),
+                              ),
+                              _WelcomeBanner(
+                                title: tr('اطلب من أكتر من محل'),
+                                badge: tr('في طلب واحد'),
+                                color: tayarakRedSoft,
+                                source: 2,
+                                art: const Rect.fromLTWH(44, 762, 216, 187),
+                              ),
+                              _WelcomeBanner(
+                                title: tr('ادفع كاش'),
+                                badge: tr('عند الاستلام'),
+                                color: tayarakGoldSoft,
+                                source: 2,
+                                art: const Rect.fromLTWH(332, 466, 217, 176),
+                              ),
+                            ],
                           ),
                           HomeLiveStrip(
                             api: api,
@@ -1205,12 +1227,22 @@ class _HomeHeader extends StatelessWidget {
 /// What the home says when the area has no banner of its own: the owner's rider beside native words, so it follows
 /// the language and stays short.
 class _WelcomeBanner extends StatelessWidget {
-  const _WelcomeBanner();
+  const _WelcomeBanner({
+    required this.title,
+    required this.badge,
+    required this.color,
+    required this.source,
+    required this.art,
+  });
+  final String title, badge;
+  final Color color;
+  final int source;
+  final Rect art;
   @override
   Widget build(BuildContext context) => Container(
     padding: const EdgeInsetsDirectional.fromSTEB(16, 8, 8, 8),
     decoration: BoxDecoration(
-      color: const Color(0xFFDDEFFB),
+      color: color,
       borderRadius: BorderRadius.circular(18),
     ),
     child: Row(
@@ -1220,7 +1252,7 @@ class _WelcomeBanner extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                tr('كل احتياجاتك في مكان واحد'),
+                title,
                 style: const TextStyle(
                   fontSize: 17,
                   height: 1.4,
@@ -1238,7 +1270,7 @@ class _WelcomeBanner extends StatelessWidget {
                   borderRadius: BorderRadius.circular(10),
                 ),
                 child: Text(
-                  tr('وتوصيل سريع'),
+                  badge,
                   style: const TextStyle(
                     color: Colors.white,
                     fontSize: 13.5,
@@ -1250,10 +1282,10 @@ class _WelcomeBanner extends StatelessWidget {
           ),
         ),
         const SizedBox(width: 8),
-        const SizedBox(
+        SizedBox(
           width: 118,
           height: 106,
-          child: ReferenceArt(1, Rect.fromLTWH(20, 366, 318, 286), fade: true),
+          child: ReferenceArt(source, art, fade: true),
         ),
       ],
     ),

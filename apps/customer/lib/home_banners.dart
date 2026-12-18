@@ -7,8 +7,8 @@ import 'package:tayarak_api/ui.dart';
 
 import 'connected_customer.dart';
 
-/// The region's banners at the top of the home, one at a time; [fallback] while there are none, the customer is
-/// signed out, or they cannot load. A banner that names a shop opens it. With more than one banner the strip moves
+/// The region's banners at the top of the home, one at a time; the built-in [fallbacks] take turns the same way
+/// while there are none, the customer is signed out, or they cannot load. A banner that names a shop opens it. With more than one banner the strip moves
 /// to the next every [every] (owner, 17 December 2026: every two seconds) and starts again after the last. It holds
 /// still while a finger is on it and for a moment after, and never moves by itself when the phone asks for less
 /// motion or a screen reader is on, so nobody loses what they are reading.
@@ -17,7 +17,7 @@ class HomeBanners extends StatefulWidget {
     super.key,
     required this.api,
     required this.region,
-    required this.fallback,
+    required this.fallbacks,
     this.every = const Duration(seconds: 2),
   });
   final TayarakApi api;
@@ -27,7 +27,9 @@ class HomeBanners extends StatefulWidget {
 
   /// The region's name as the home shows it; a change reloads the banners.
   final String? region;
-  final Widget fallback;
+
+  /// Built-in cards (owner, 18 December 2026: the home strip always moves, even before staff add banners).
+  final List<Widget> fallbacks;
   @override
   State<HomeBanners> createState() => _HomeBannersState();
 }
@@ -45,6 +47,7 @@ class _HomeBannersState extends State<HomeBanners> {
   @override
   void initState() {
     super.initState();
+    play();
     load();
   }
 
@@ -63,7 +66,13 @@ class _HomeBannersState extends State<HomeBanners> {
 
   Future<void> load() async {
     if (!widget.api.authenticated || widget.region == null) {
-      if (banners.isNotEmpty && mounted) setState(() => banners = const []);
+      if (banners.isNotEmpty && mounted) {
+        setState(() {
+          banners = const [];
+          page = 0;
+        });
+        play();
+      }
       return;
     }
     try {
@@ -87,7 +96,7 @@ class _HomeBannersState extends State<HomeBanners> {
   void play() {
     timer?.cancel();
     timer = null;
-    if (banners.length < 2) return;
+    if (count < 2) return;
     timer = Timer.periodic(widget.every, (_) => next());
   }
 
@@ -99,7 +108,7 @@ class _HomeBannersState extends State<HomeBanners> {
       return;
     }
     if (DateTime.now().isBefore(holdUntil)) return;
-    final to = (page + 1) % banners.length;
+    final to = (page + 1) % count;
     // Back to the first without running past every banner in between.
     if (to == 0) {
       pages.jumpToPage(0);
@@ -111,6 +120,9 @@ class _HomeBannersState extends State<HomeBanners> {
       );
     }
   }
+
+  /// How many cards take turns now: the staff banners, or the built-in ones while there are none.
+  int get count => banners.isEmpty ? widget.fallbacks.length : banners.length;
 
   void hold() => holdUntil = DateTime.now().add(widget.every * 2);
 
@@ -220,68 +232,107 @@ class _HomeBannersState extends State<HomeBanners> {
     );
   }
 
+  /// One staff banner: its picture and words; a banner that names a shop opens it.
+  Widget bannerCard(HomeBanner banner) => Semantics(
+    button: banner.shop != null,
+    label: banner.shop == null
+        ? banner.title
+        : tr('{title}، افتح {shop}', {
+            'title': banner.title,
+            'shop': banner.shop!.vendorName,
+          }),
+    excludeSemantics: true,
+    child: InkWell(
+      onTap: banner.shop == null ? null : () => open(banner),
+      child: Stack(
+        fit: StackFit.expand,
+        children: [picture(banner), ?words(banner)],
+      ),
+    ),
+  );
+
+  Widget dots() => Row(
+    mainAxisAlignment: MainAxisAlignment.center,
+    children: [
+      for (var i = 0; i < count; i++)
+        AnimatedContainer(
+          duration: const Duration(milliseconds: 200),
+          margin: const EdgeInsets.symmetric(horizontal: 3),
+          width: i == page ? 14 : 6,
+          height: 6,
+          decoration: BoxDecoration(
+            color: i == page ? tayarakRed : const Color(0x55000000),
+            borderRadius: BorderRadius.circular(3),
+          ),
+        ),
+    ],
+  );
+
   @override
   Widget build(BuildContext context) {
-    if (banners.isEmpty) return widget.fallback;
+    final own = banners.isEmpty;
+    if (own && widget.fallbacks.isEmpty) return const SizedBox.shrink();
+    if (own && widget.fallbacks.length == 1) return widget.fallbacks.single;
+    final strip = Listener(
+      onPointerDown: (_) => touching = true,
+      onPointerUp: (_) {
+        touching = false;
+        hold();
+      },
+      onPointerCancel: (_) {
+        touching = false;
+        hold();
+      },
+      child: PageView.builder(
+        controller: pages,
+        itemCount: count,
+        onPageChanged: (index) => setState(() => page = index),
+        itemBuilder: (context, index) =>
+            own ? widget.fallbacks[index] : bannerCard(banners[index]),
+      ),
+    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         ClipRRect(
           borderRadius: BorderRadius.circular(18),
-          child: AspectRatio(
-            // The shape the portal asks for and crops to (apps/admin globals.css, .banner-card).
-            aspectRatio: 8 / 3,
-            child: Listener(
-              onPointerDown: (_) => touching = true,
-              onPointerUp: (_) {
-                touching = false;
-                hold();
-              },
-              onPointerCancel: (_) {
-                touching = false;
-                hold();
-              },
-              child: PageView.builder(
-                controller: pages,
-                itemCount: banners.length,
-                onPageChanged: (index) => setState(() => page = index),
-                itemBuilder: (context, index) {
-                  final banner = banners[index];
-                  return Semantics(
-                    button: banner.shop != null,
-                    label: banner.shop == null
-                        ? banner.title
-                        : tr('{title}، افتح {shop}', {
-                            'title': banner.title,
-                            'shop': banner.shop!.vendorName,
-                          }),
-                    excludeSemantics: true,
-                    child: InkWell(
-                      onTap: banner.shop == null ? null : () => open(banner),
-                      child: Stack(
-                        fit: StackFit.expand,
-                        children: [picture(banner), ?words(banner)],
+          child: own
+              ? Stack(
+                  children: [
+                    // The tallest card, drawn unseen, sets the height, so any text size or language fits.
+                    for (final card in widget.fallbacks)
+                      ExcludeSemantics(
+                        child: IgnorePointer(
+                          child: Opacity(opacity: 0, child: card),
+                        ),
                       ),
-                    ),
-                  );
-                },
-              ),
-            ),
-          ),
+                    Positioned.fill(child: strip),
+                    // Small dots inside the card show there is more; they add no height to the home.
+                    if (count > 1)
+                      PositionedDirectional(
+                        bottom: 6,
+                        end: 0,
+                        start: 0,
+                        child: ExcludeSemantics(child: dots()),
+                      ),
+                  ],
+                )
+              // The shape the portal asks for and crops to (apps/admin globals.css, .banner-card).
+              : AspectRatio(aspectRatio: 8 / 3, child: strip),
         ),
-        if (banners.length > 1)
+        if (!own && count > 1)
           Padding(
             padding: const EdgeInsets.only(top: 8),
             child: Row(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                for (var i = 0; i < banners.length; i++)
+                for (var i = 0; i < count; i++)
                   Semantics(
                     button: true,
                     selected: i == page,
                     label: tr('بانر {n} من {all}', {
                       'n': '${i + 1}',
-                      'all': '${banners.length}',
+                      'all': '$count',
                     }),
                     child: InkResponse(
                       radius: 22,

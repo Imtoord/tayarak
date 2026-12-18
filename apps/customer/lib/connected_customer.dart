@@ -1109,11 +1109,14 @@ class _CustomerProductsState extends State<CustomerProducts> with ApiWork {
                     const SizedBox(height: 8),
                     // A product with sizes or add-ons is chosen on its sheet; each choice is its own cart line.
                     if (product.hasOptions)
-                      FilledButton.icon(
+                      OutlinedButton.icon(
                         key: ValueKey('choose-${product.id}'),
-                        style: FilledButton.styleFrom(
+                        style: OutlinedButton.styleFrom(
                           minimumSize: const Size(0, QtyStepper.size),
                           padding: const EdgeInsets.symmetric(horizontal: 14),
+                          foregroundColor: tayarakRed,
+                          backgroundColor: Colors.white,
+                          side: const BorderSide(color: tayarakRed, width: 1.5),
                           shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(14),
                           ),
@@ -1138,6 +1141,7 @@ class _CustomerProductsState extends State<CustomerProducts> with ApiWork {
                           'name': product.name,
                         }),
                         onSet: (value) => setQty(product, value),
+                        light: true,
                       ),
                   ],
                 ),

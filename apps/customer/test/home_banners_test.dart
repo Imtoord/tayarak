@@ -8,6 +8,10 @@ import 'connected_test.dart' show app, logged, response;
 
 const fallback = SizedBox(key: Key('fixed-art'), height: 10);
 
+/// Text on the card now shown (the unseen copies that set the height do not count).
+Finder shown(String text) =>
+    find.descendant(of: find.byType(PageView), matching: find.text(text));
+
 Map<String, Object?> banner(
   String id,
   String title, {
@@ -61,7 +65,11 @@ void main() {
           Scaffold(
             body: ListView(
               children: [
-                HomeBanners(api: api, region: 'التجمع', fallback: fallback),
+                HomeBanners(
+                  api: api,
+                  region: 'التجمع',
+                  fallbacks: const [fallback],
+                ),
               ],
             ),
           ),
@@ -99,7 +107,13 @@ void main() {
           return answer;
         });
         await tester.pumpWidget(
-          app(HomeBanners(api: api, region: 'التجمع', fallback: fallback)),
+          app(
+            HomeBanners(
+              api: api,
+              region: 'التجمع',
+              fallbacks: const [fallback],
+            ),
+          ),
         );
         await tester.pump();
         await tester.pump();
@@ -147,7 +161,7 @@ void main() {
               child: HomeBanners(
                 api: api,
                 region: 'التجمع',
-                fallback: fallback,
+                fallbacks: const [fallback],
               ),
             ),
           ),
@@ -192,7 +206,11 @@ void main() {
     await tester.pumpWidget(
       app(
         Scaffold(
-          body: HomeBanners(api: api, region: 'التجمع', fallback: fallback),
+          body: HomeBanners(
+            api: api,
+            region: 'التجمع',
+            fallbacks: const [fallback],
+          ),
         ),
       ),
     );
@@ -230,7 +248,11 @@ void main() {
     await tester.pumpWidget(
       app(
         Scaffold(
-          body: HomeBanners(api: api, region: 'التجمع', fallback: fallback),
+          body: HomeBanners(
+            api: api,
+            region: 'التجمع',
+            fallbacks: const [fallback],
+          ),
         ),
       ),
     );
@@ -241,4 +263,42 @@ void main() {
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox());
   });
+
+  // Owner, 18 December 2026: before staff add banners, the built-in cards take turns the same way.
+  testWidgets(
+    'moves the built-in cards every two seconds when there are no banners',
+    (tester) async {
+      final api = await logged((request) async {
+        if (request.url.path.endsWith('/cart')) {
+          return response({
+            'regionId': 'r1',
+            'version': 0,
+            'items': <Object>[],
+          });
+        }
+        return response(<Object>[]);
+      });
+      await tester.pumpWidget(
+        app(
+          Scaffold(
+            body: HomeBanners(
+              api: api,
+              region: 'التجمع',
+              fallbacks: const [Text('أولى'), Text('تانية'), Text('تالتة')],
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.pump();
+      expect(shown('أولى'), findsOneWidget);
+      await steps(tester, const Duration(seconds: 3));
+      expect(
+        tester.widget<PageView>(find.byType(PageView)).controller!.page,
+        1,
+      );
+      expect(shown('تانية'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
 }
