@@ -353,4 +353,12 @@ const enC = <String, String>{
       'Pharmacy chat is not available in your area yet',
   'كلّم الصيدلية': 'Message the pharmacy',
   'كمّل المحادثة': 'Continue the conversation',
+  'المحادثة دي للأسئلة قبل الطلب. الطلب والدفع من التطبيق بس. الرسايل والصور بتتمسح بعد {days} يوم.': 'This chat is for questions before ordering. Ordering and paying happen in the app only. Messages and photos are deleted after {days} days.',
+  'ده متوفر عندكم؟': 'Do you have this?',
+  'ممكن صورة للمنتج؟': 'Could you send a photo of the product?',
+  'أيوه متوفر': 'Yes, we have it',
+  '{shop} • قبل الطلب': '{shop} • before ordering',
+  'اسأل المحل': 'Ask the shop',
+  'اسأل المحل قبل ما تطلب، وابعت صورة لو محتاج':
+      'Ask the shop before you order, and send a photo if you need to',
 };

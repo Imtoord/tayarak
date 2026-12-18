@@ -11,7 +11,7 @@ import { liveDispatchNoticeTitles } from '../logistics/dispatch-notices';
 import { pushProblems } from './push-config';
 import { webPushSender, webSubscription } from './web-push';
 import { sendStaffAlerts } from '../management/inbox';
-import { pharmacyChannel, pharmacyNoticeTitle } from '../chat/pharmacy-chat';
+import { messageCategory, pharmacyChannel, pharmacyNoticeTitle } from '../chat/pharmacy-chat';
 export { pushProblems } from './push-config';
 
 /**
@@ -124,15 +124,15 @@ export async function sendPendingPushes(db: PrismaService, sender = pushSender()
       const told = await tell(row.recipientId, { title: anythingNoticeTitles[row.kind] ?? 'في تحديث على طلبك', data: { anythingOrderId: row.anythingOrderId, kind: row.kind, noticeId: row.id } });
       if (told) await db.anythingOrderNotice.updateMany({ where: { id: row.id, pushedAt: null }, data: { pushedAt: new Date() } });
     }
-    // Pharmacy conversations (chat/pharmacy-chat.ts): who wrote, never the text; a message already read is not pushed.
+    // Shop and pharmacy conversations (chat/pharmacy-chat.ts): who wrote, never the text; a message already read is not pushed.
     const pharmacy = await db.pharmacyChatNotice.findMany({ where: { pushedAt: null, createdAt: { gt: since } }, orderBy: { createdAt: 'asc' }, take: 200, select: { id: true, conversationId: true, kind: true, recipientId: true, messageId: true } });
     for (const row of pharmacy) {
-      const message = await db.pharmacyChatMessage.findUnique({ where: { id: row.messageId }, select: { sequence: true, senderRole: true } });
+      const message = await db.pharmacyChatMessage.findUnique({ where: { id: row.messageId }, select: { sequence: true, senderRole: true, ...messageCategory } });
       if (!message || await db.pharmacyChatRead.count({ where: { conversationId: row.conversationId, actorId: row.recipientId, lastSequence: { gte: message.sequence } } })) {
         await db.pharmacyChatNotice.updateMany({ where: { id: row.id, pushedAt: null }, data: { pushedAt: new Date() } });
         continue;
       }
-      const told = await tell(row.recipientId, { title: pharmacyNoticeTitle(message.senderRole), data: { pharmacyChatId: row.conversationId, kind: row.kind, noticeId: row.id, channel: pharmacyChannel, url: '/merchant/pharmacy-chats' } });
+      const told = await tell(row.recipientId, { title: pharmacyNoticeTitle(message.senderRole, message.conversation.branch.vendor.category), data: { pharmacyChatId: row.conversationId, kind: row.kind, noticeId: row.id, channel: pharmacyChannel, url: '/merchant/pharmacy-chats' } });
       if (told) await db.pharmacyChatNotice.updateMany({ where: { id: row.id, pushedAt: null }, data: { pushedAt: new Date() } });
     }
     // Staff browsers: what waits for a decision (management/inbox.ts).

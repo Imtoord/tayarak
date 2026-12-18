@@ -47,10 +47,10 @@ describe('Per-region rollout', { concurrency: false }, () => {
     for (const actor of [L.support, await L.user('CUSTOMER'), L.merchants[0], await L.rider()]) assert.equal((await L.api(actor, '/admin/rollout')).status, 403);
     const mine = await rollout(L.admin);
     assert.equal(mine.canSwitch, false); assert.deepEqual(mine.regions.map(r => r.id), [L.region.id]);
-    assert.deepEqual(mine.regions[0].services.map(s => s.service), ['SHOP_ORDERS', 'ANYTHING_ORDERS', 'PARCELS', 'RIDES', 'CHAT', 'SHOP_PICKUP', 'PHARMACY_CHAT']);
+    assert.deepEqual(mine.regions[0].services.map(s => s.service), ['SHOP_ORDERS', 'ANYTHING_ORDERS', 'PARCELS', 'RIDES', 'CHAT', 'SHOP_PICKUP', 'PHARMACY_CHAT', 'SHOP_CHAT']);
     // Shop pickup is the one service closed until a switch opens it (default off).
     assert.ok(mine.regions[0].services.every(s => !s.open && s.closedBy === 'NOT_IN_SERVER_SETTINGS' && s.switch.enabled === !s.closedByDefault && s.switch.version === 0));
-    assert.deepEqual(mine.regions[0].services.filter(s => s.closedByDefault).map(s => s.service), ['SHOP_PICKUP', 'PHARMACY_CHAT']);
+    assert.deepEqual(mine.regions[0].services.filter(s => s.closedByDefault).map(s => s.service), ['SHOP_PICKUP', 'PHARMACY_CHAT', 'SHOP_CHAT']);
     const all = await rollout();
     assert.equal(all.canSwitch, true); assert.ok(all.regions.some(r => r.id === other.id)); assert.ok(all.regions.some(r => r.id === L.region.id));
     assert.deepEqual((await rollout(foreign)).regions.map(r => r.id), [other.id]);

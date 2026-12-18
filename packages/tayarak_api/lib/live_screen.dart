@@ -933,9 +933,28 @@ class LiveCheckoutScreen extends StatefulWidget {
     this.pickupAvailable = false,
     this.promotionCodes = false,
     this.vehicles,
+    this.items,
+    this.title,
+    this.actions,
+    this.settling = false,
+    this.onPlaced,
   });
   final TayarakApi api;
   final Cart cart;
+
+  /// The cart and the confirmation on one screen (owner, 18 December 2026: «خليها شاشة واحدة فيها كل حاجة»): the app's
+  /// own editable cart lines, shown in place of the read-only list. A new [cart] version asks the price again.
+  final Widget? items;
+
+  /// The screen's title and app bar actions; «تأكيد الطلب» when it is not the cart.
+  final String? title;
+  final List<Widget>? actions;
+
+  /// The cart is still saving a quantity change: the order waits for it.
+  final bool settling;
+
+  /// Called with the new order's id instead of closing the screen (when this screen is the cart itself).
+  final ValueChanged<String>? onPlaced;
 
   /// The region takes discount codes on real orders (LiveRegionStatus.promotionCodes): a code field shows under the
   /// price. Only a product discount a shop funds is accepted; the server checks it again with the order.
@@ -993,6 +1012,28 @@ class _LiveCheckoutScreenState extends State<LiveCheckoutScreen>
     super.initState();
     // The delivery price shows with the goods at once (owner, 16 December 2026): no «احسب سعر التوصيل» first.
     work(() => readPlaces()).then((_) => price());
+  }
+
+  /// Another cart (a quantity changed on this same screen): the old price is for other goods, so it is asked again.
+  @override
+  void didUpdateWidget(LiveCheckoutScreen old) {
+    super.didUpdateWidget(old);
+    if (old.cart.version != widget.cart.version) {
+      setState(() {
+        quote = null;
+        promotion = null;
+      });
+      if (!pickup && !widget.settling) price();
+    } else if (old.settling && !widget.settling && quote == null) {
+      price();
+    }
+  }
+
+  /// Leaves with the new order: to the cart's own next screen, or back to the cart.
+  void placed(String id) {
+    if (!mounted) return;
+    if (widget.onPlaced case final onPlaced?) return onPlaced(id);
+    Navigator.pop(context, id);
   }
 
   /// The saved addresses; [chosen] (a new one) is selected when it is there, otherwise the first.
@@ -1186,6 +1227,7 @@ class _LiveCheckoutScreenState extends State<LiveCheckoutScreen>
     if (at == null ||
         (pickup && canPickup) ||
         quote != null ||
+        widget.settling ||
         offered.isEmpty) {
       return;
     }
@@ -1224,7 +1266,7 @@ class _LiveCheckoutScreenState extends State<LiveCheckoutScreen>
       substitutionPreference: preference,
     );
     done(action);
-    if (mounted) Navigator.pop(context, id);
+    placed(id);
   });
 
   /// The choice between delivery and «استلام من المحل», shown only where the region has pickup on.
@@ -1302,7 +1344,7 @@ class _LiveCheckoutScreenState extends State<LiveCheckoutScreen>
     );
     done(action);
     if (code != null) ChosenPromotion.forget(widget.api);
-    if (mounted) Navigator.pop(context, id);
+    placed(id);
   });
 
   /// What the customer is ordering, line by line, so the order is clear before any price.
@@ -1425,7 +1467,7 @@ class _LiveCheckoutScreenState extends State<LiveCheckoutScreen>
             style: FilledButton.styleFrom(
               minimumSize: const Size.fromHeight(52),
             ),
-            onPressed: busy ? null : orderPickup,
+            onPressed: busy || widget.settling ? null : orderPickup,
             child: Text(tr('أكّد الطلب')),
           ),
         ),
@@ -1448,7 +1490,9 @@ class _LiveCheckoutScreenState extends State<LiveCheckoutScreen>
             style: FilledButton.styleFrom(
               minimumSize: const Size.fromHeight(52),
             ),
-            onPressed: busy || (later && slot == null) ? null : order,
+            onPressed: busy || widget.settling || (later && slot == null)
+                ? null
+                : order,
             child: Text(
               later ? tr('أكّد الطلب في الميعاد ده') : tr('أكّد الطلب'),
             ),
@@ -1466,12 +1510,18 @@ class _LiveCheckoutScreenState extends State<LiveCheckoutScreen>
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: Text(tr('تأكيد الطلب'))),
+    appBar: AppBar(
+      title: Text(widget.title ?? tr('تأكيد الطلب')),
+      actions: widget.actions,
+    ),
     bottomNavigationBar: nextStep(),
     body: PageBody(
       children: [
         ...notices(),
-        if (widget.cart.lines.isNotEmpty) ...[
+        if (widget.items case final items?) ...[
+          items,
+          const SizedBox(height: 14),
+        ] else if (widget.cart.lines.isNotEmpty) ...[
           orderLines(),
           const SizedBox(height: 10),
         ],
