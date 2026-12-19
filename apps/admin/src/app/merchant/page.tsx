@@ -19,11 +19,11 @@ import Notifications from '../notifications';
 import { ApiError, WebSession } from '../web-session.mjs';
 import { usePortalTask } from '../portal-task';
 import { AskForm, useAsk } from '../inline-ask';
-import { Badge, Empty, Icon, Segments, Skeleton, TopBar, useNavCount } from '../ui';
-import { ageText, boardColumns, columnOf, isLate, readyText } from '../board.mjs';
+import { Badge, Empty, Icon, Rating, Segments, Skeleton, TopBar, useNavCount } from '../ui';
+import { ageText, answerText, boardColumns, columnOf, isLate, readyText } from '../board.mjs';
 import type { Tone } from '../recovery.mjs';
 import { clockWaiting, scheduledBadge, slotText } from '../scheduled.mjs';
-type VendorOrder = { fulfilment?: string; expectedReadyAt?: string | null; branchId: string; createdAt: string; scheduledFor?: string | null; dispatchAt?: string | null; id: string; orderCode: string; branchLabel: string; status: string; version: number; isSandbox: boolean; cancellationRequested: boolean; itemTotalPiasters: number; items: { id: string; productNameSnapshot: string; qty: number; removedQty?: number; unitPricePiasters: number; totalPiasters: number; replacesItemId?: string | null }[] };
+type VendorOrder = { answerBy?: string | null; rider?: { name: string; rating?: { average: number | null; count: number } | null } | null; fulfilment?: string; expectedReadyAt?: string | null; branchId: string; createdAt: string; scheduledFor?: string | null; dispatchAt?: string | null; id: string; orderCode: string; branchLabel: string; status: string; version: number; isSandbox: boolean; cancellationRequested: boolean; itemTotalPiasters: number; items: { id: string; productNameSnapshot: string; qty: number; removedQty?: number; unitPricePiasters: number; totalPiasters: number; replacesItemId?: string | null }[] };
 type Page = { items: VendorOrder[]; pageInfo: { nextCursor: string | null } };
 /** Two taps: take the order, which starts preparing it, then ready. A scheduled order taken early is only accepted. */
 const next = (order: VendorOrder) => ({ PENDING: clockWaiting(order) ? 'ACCEPTED' : 'PREPARING', ACCEPTED: 'READY', PREPARING: 'READY' } as Record<string, string>)[order.status];
@@ -63,7 +63,9 @@ function MerchantOrders({ session, expired }: { session: WebSession; expired: ()
     setCustody(enabled);setParentReadRevision(value=>value+1); setNow(Date.now()); }, [session, filter]);
   useEffect(() => { void run(refresh); const timer = setInterval(() => { if (document.visibilityState === 'visible' && !document.querySelector('.merchant-orders details[open]:focus-within, .merchant-chat:focus-within')) void run(refresh); }, 30000); return () => clearInterval(timer); }, [run, refresh]);
   // The ages on the cards ("من 3 دقايق") move on between refreshes.
-  useEffect(() => { const timer = setInterval(() => setNow(Date.now()), 20000); return () => clearInterval(timer); }, []);
+  // A reply clock (answerBy) counts every second; otherwise the ages move on every 20 seconds.
+  const clocked = orders.some(order => order.status === 'PENDING' && order.answerBy);
+  useEffect(() => { const timer = setInterval(() => setNow(Date.now()), clocked ? 1000 : 20000); return () => clearInterval(timer); }, [clocked]);
   // Scheduled orders (F10.7) arrive at once; the shop prepares them for their slot.
   const shown = orders.filter(order => !branch || order.branchId === branch).filter(order => filter === 'SCHEDULED' ? !!order.scheduledFor && toAnswer.includes(order.status) : filter === 'ACTIVE' ? open.includes(order.status) : filter === 'ALL' || !toAnswer.includes(order.status));
   const gone = away.filter(order => !branch || order.branchId === branch), manyBranches = new Set([...orders, ...away].map(order => order.branchId)).size > 1;
@@ -84,9 +86,12 @@ function MerchantOrders({ session, expired }: { session: WebSession; expired: ()
       order.status === 'PICKED_UP' && <Badge key="rider" tone="success">{t('المندوب استلم الطلب')}</Badge>, !column && <Badge key="state" tone={tones[order.status]}>{labels[order.status] ? t(labels[order.status]) : t('الحالة محتاجة تحديث')}</Badge>].filter(Boolean);
     return list.length ? <div className="badge-row">{list}</div> : null;
   };
+  /** The Rider carrying the order, by name and rating (the service gives no phone number to the shop). */
+  const riderRow = (order: VendorOrder) => order.rider ? <p className="rider-strip carrier"><Icon name="rider" /><span><strong>{order.rider.name}</strong> <Rating value={order.rider.rating} /></span></p> : null;
+  const clock = (order: VendorOrder) => { const answer = order.status === 'PENDING' ? answerText(order.answerBy, now) : null; return answer ? <p className="answer-clock" data-late={answer.late || undefined} role="timer" aria-live="off"><Icon name="timer" />{t(answer.text)}</p> : null; };
   const card = (order: VendorOrder) => {
     const column = filter === 'ACTIVE' ? columnOf(order.status) : null;
-    if (order.status === 'PICKED_UP') return <article className="order-card" key={order.id} data-column="READY">{top(order)}{tags(order, column)}<LiveCash session={session} vendorOrderId={order.id} revision={parentReadRevision} expired={expired} changed={refresh} /></article>;
+    if (order.status === 'PICKED_UP') return <article className="order-card" key={order.id} data-column="READY">{top(order)}{tags(order, column)}{riderRow(order)}<LiveCash session={session} vendorOrderId={order.id} revision={parentReadRevision} expired={expired} changed={refresh} /></article>;
     // «استلام من المحل»: accepted with a ready time; ready goods wait for the customer and end at the shop (PickupDesk).
     const pickup = isPickup(order), choosing = pickup && order.status === 'PENDING' && !order.cancellationRequested;
     const step = order.cancellationRequested ? undefined : next(order), news = (unread[order.id]?.customer ?? 0) + (unread[order.id]?.rider ?? 0);
@@ -98,6 +103,7 @@ function MerchantOrders({ session, expired }: { session: WebSession; expired: ()
       {order.scheduledFor && order.status === 'PENDING' && clockWaiting(order) && <p className="small-note">{t('ده طلب مجدول. تقدر تقبله من دلوقتي، ووقت الرد المطلوب منك بيبدأ {at}.', { at: slotText(order.dispatchAt) })}</p>}
       {order.cancellationRequested && <p className="portal-error">{order.isSandbox ? t('العميل طلب إلغاء الطلب بالكامل، فالتجهيز متوقف لحد ما الإدارة تراجعه. ده مش تأكيد استرداد فلوس.') : t('الطلب ده بيتلغى. وقّف التجهيز.')}</p>}
       <ul className="order-items">{orderLines(order.items).map(line => <li key={line.id} className={line.gone ? 'line-removed' : undefined}><span>{line.replaces !== null && <Badge tone="info">{line.replaces ? t('بديل «{name}»', { name: line.replaces }) : t('بديل')}</Badge>} {line.gone ? <del><b>{line.qty}×</b> {line.name}{line.options && ` (${line.options})`}</del> : <><b>{line.remaining}×</b> {line.name}{line.options && <small> — {line.options}</small>}{line.removedQty > 0 && <> <del aria-label={t('اتشال {count}', { count: line.removedQty })}>× {line.qty}</del></>}</>}{line.gone && <> • {t('اتشال')}</>}</span><bdi className="line-price">{money(line.lineTotalPiasters)}</bdi></li>)}</ul>
+      {clock(order)}{order.status === 'READY' && riderRow(order)}
       {pickup && pickupLine(order) && <p className="small-note">{t(pickupLine(order))}</p>}
       {choosing && <div className="ready-chips" role="group" aria-label={t('هيبقى جاهز بعد كام دقيقة؟')}><span>{t('يجهز في:')}</span>{pickupReadyMinutes.map(minutes => <button type="button" key={minutes} className="chip" aria-pressed={chosen === minutes} disabled={busy || !!error} onClick={() => setReadyIn(old => ({ ...old, [order.id]: minutes }))}>{t('{minutes} د', { minutes })}</button>)}</div>}
       {pickup && !order.isSandbox && <PickupDesk session={session} vendorOrderId={order.id} revision={['CANCELLED', 'RETURNED', 'DELIVERED'].includes(order.status) ? 0 : parentReadRevision} expired={expired} changed={refresh} />}

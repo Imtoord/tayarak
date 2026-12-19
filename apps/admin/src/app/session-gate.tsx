@@ -18,39 +18,41 @@ import { showsPharmacyMenu } from './pharmacy-chat.mjs';
 
 const staff = ['ADMIN', 'SUPER_ADMIN'];
 const screens = [
+  // Design v5 (owner, 19 December 2026): the menu shows the main screens; a screen with a [parent] opens from the tabs
+  // on top of its parent's page (SubNav). [nav] is the name in the menu when it differs from the screen's own name.
   { href: '/overview', label: msg('نظرة عامة'), icon: 'overview', roles: staff },
-  { href: '/search', label: msg('بحث'), icon: 'search', roles: staff },
-  { href: '/audit', label: msg('سجل المراجعة'), icon: 'shield', roles: staff },
-  { href: '/operations', label: msg('العمليات والتوزيع'), short: msg('التوزيع'), icon: 'dispatch', roles: staff },
+  { href: '/search', label: msg('بحث'), icon: 'search', roles: staff, parent: '/overview' },
+  { href: '/operations', label: msg('العمليات والتوزيع'), short: msg('التوزيع'), nav: msg('التوزيع'), icon: 'dispatch', roles: staff },
   { href: '/orders', label: msg('الطلبات'), icon: 'orders', roles: staff },
-  { href: '/anything', label: msg('اطلب أي حاجة'), icon: 'box', roles: [...staff, 'SUPPORT'] },
-  { href: '/parcels', label: msg('الطرود'), icon: 'box', roles: [...staff, 'SUPPORT'] },
-  { href: '/rides', label: msg('المشاوير'), icon: 'rider', roles: [...staff, 'SUPPORT'] },
+  { href: '/anything', label: msg('اطلب أي حاجة'), nav: msg('خدمات تانية'), icon: 'box', roles: [...staff, 'SUPPORT'] },
+  { href: '/parcels', label: msg('الطرود'), icon: 'box', roles: [...staff, 'SUPPORT'], parent: '/anything' },
+  { href: '/rides', label: msg('المشاوير'), icon: 'rider', roles: [...staff, 'SUPPORT'], parent: '/anything' },
   { href: '/support', label: msg('خدمة العملاء'), short: msg('الدعم'), icon: 'headset', roles: [...staff, 'SUPPORT'] },
+  { href: '/support/chats', label: msg('المحادثات'), icon: 'chat', roles: [...staff, 'SUPPORT'], parent: '/support' },
+  { href: '/support/reports', label: msg('بلاغات المحادثات'), icon: 'shield', roles: [...staff, 'SUPPORT'], parent: '/support' },
   { href: '/recovery', label: msg('الإلغاءات والمرتجعات'), short: msg('الإلغاءات'), icon: 'returns', roles: [...staff, 'SUPPORT'] },
-  { href: '/support/chats', label: msg('المحادثات'), icon: 'chat', roles: [...staff, 'SUPPORT'] },
-  { href: '/support/reports', label: msg('بلاغات المحادثات'), icon: 'shield', roles: [...staff, 'SUPPORT'] },
-  { href: '/support/reviews', label: msg('مراجعة التقييمات'), icon: 'star', roles: [...staff, 'SUPPORT'] },
+  { href: '/support/reviews', label: msg('مراجعة التقييمات'), nav: msg('التقييمات'), icon: 'star', roles: [...staff, 'SUPPORT'] },
   { href: '/finance', label: msg('المراجعة المحاسبية'), short: msg('المراجعة'), icon: 'ledger', roles: [...staff, 'FINANCE'] },
-  { href: '/finance/payments', label: msg('تأكيد المدفوعات'), short: msg('المدفوعات'), icon: 'shield', roles: [...staff, 'FINANCE'] },
+  { href: '/finance/payments', label: msg('تأكيد المدفوعات'), short: msg('المدفوعات'), icon: 'shield', roles: [...staff, 'FINANCE'], parent: '/finance' },
+  { href: '/finance/live', label: msg('عمولات الطلبات الحقيقية'), short: msg('العمولات'), icon: 'wallet', roles: [...staff, 'FINANCE'], parent: '/finance' },
   { href: '/finance/settlements', label: msg('تسويات المندوبين'), short: msg('التسويات'), icon: 'settle', roles: [...staff, 'FINANCE'] },
-  { href: '/finance/live', label: msg('عمولات الطلبات الحقيقية'), short: msg('العمولات'), icon: 'wallet', roles: [...staff, 'FINANCE'] },
   { href: '/finance/sales', label: msg('مبيعات المحلات'), icon: 'chart', roles: [...staff, 'FINANCE'] },
-  { href: '/regions', label: msg('المناطق'), icon: 'map', roles: staff },
-  { href: '/rollout', label: msg('تشغيل الخدمات'), icon: 'gear', roles: staff },
-  { href: '/health', label: msg('صحة النظام'), icon: 'shield', roles: staff },
-  { href: '/backups', label: msg('النسخ الاحتياطي'), icon: 'disk', roles: staff },
-  { href: '/accounts', label: msg('الحسابات'), icon: 'people', roles: staff },
-  { href: '/join-requests', label: msg('طلبات الانضمام'), icon: 'people', roles: [...staff, 'SUPPORT'] },
-  { href: '/riders', label: msg('المندوبين'), icon: 'rider', roles: staff },
   { href: '/vendors', label: msg('المحلات'), icon: 'store', roles: staff },
+  { href: '/riders', label: msg('المندوبين'), icon: 'rider', roles: staff },
+  { href: '/join-requests', label: msg('طلبات الانضمام'), icon: 'people', roles: [...staff, 'SUPPORT'] },
+  { href: '/accounts', label: msg('الحسابات'), icon: 'people', roles: staff },
+  { href: '/regions', label: msg('المناطق'), nav: msg('المناطق والخدمات'), icon: 'map', roles: staff },
+  { href: '/rollout', label: msg('تشغيل الخدمات'), icon: 'gear', roles: staff, parent: '/regions' },
   { href: '/pricing', label: msg('الأسعار والحدود'), icon: 'price', roles: staff },
-  { href: '/promotions', label: msg('العروض والكوبونات'), icon: 'price', roles: [...staff, 'FINANCE'] },
-  { href: '/banners', label: msg('بانرات الرئيسية'), icon: 'megaphone', roles: staff },
-  { href: '/home-rows', label: msg('صفوف الرئيسية'), icon: 'store', roles: staff },
-  { href: '/referrals', label: msg('ادعي صحابك'), icon: 'people', roles: [...staff, 'FINANCE'] },
+  { href: '/banners', label: msg('بانرات الرئيسية'), nav: msg('العروض والبانرات'), icon: 'megaphone', roles: staff },
+  { href: '/promotions', label: msg('العروض والكوبونات'), icon: 'price', roles: [...staff, 'FINANCE'], parent: '/banners' },
+  { href: '/home-rows', label: msg('صفوف الرئيسية'), icon: 'store', roles: staff, parent: '/banners' },
+  { href: '/referrals', label: msg('ادعي صحابك'), icon: 'people', roles: [...staff, 'FINANCE'], parent: '/banners' },
+  { href: '/health', label: msg('صحة النظام'), icon: 'shield', roles: staff },
+  { href: '/backups', label: msg('النسخ الاحتياطي'), icon: 'disk', roles: staff, parent: '/health' },
+  { href: '/audit', label: msg('سجل المراجعة'), icon: 'clock', roles: staff },
   { href: '/merchant', label: msg('طلبات الفروع'), short: msg('الطلبات'), shop: msg('الطلبات'), icon: 'orders', roles: ['MERCHANT'] },
-  { href: '/catalog', label: msg('المنتجات'), shop: msg('المنيو'), icon: 'food', roles: [...staff, 'MERCHANT'] },
+  { href: '/catalog', label: msg('المنتجات'), shop: msg('المنيو'), icon: 'food', roles: [...staff, 'MERCHANT'], parent: '/vendors' },
   { href: '/merchant/returns', label: msg('مرتجعات الفروع'), shop: msg('المرتجعات'), icon: 'returns', roles: ['MERCHANT'] },
   // Only for staff of a pharmacy branch (docs/production/PHARMACY_CHAT.md).
   { href: '/merchant/pharmacy-chats', label: msg('محادثات العملاء'), shop: msg('رسايل العملاء'), icon: 'chat', roles: ['MERCHANT'], pharmacy: true },
@@ -58,17 +60,17 @@ const screens = [
   { href: '/merchant/sales', label: msg('مبيعات الفروع'), short: msg('المبيعات'), shop: msg('المبيعات'), icon: 'chart', roles: ['MERCHANT'] },
   { href: '/merchant/reviews', label: msg('تقييمات الفروع'), shop: msg('التقييمات'), icon: 'star', roles: ['MERCHANT'] },
   { href: '/merchant/promotions', label: msg('عروض فروعك'), shop: msg('العروض'), icon: 'price', roles: ['MERCHANT'] },
-  { href: '/merchant/settings', label: msg('إعدادات المحل'), short: msg('الإعدادات'), shop: msg('الإعدادات'), icon: 'gear', roles: ['MERCHANT'] },
+  { href: '/merchant/settings', label: msg('إعدادات المحل'), short: msg('الإعدادات'), shop: msg('إعدادات المحل'), icon: 'gear', roles: ['MERCHANT'] },
   { href: '/merchant/help', label: msg('المساعدة'), shop: msg('مساعدة'), icon: 'help', roles: ['MERCHANT'] },
 ];
 /** The menu in sections; a screen is listed under one of them only. test/portal-menu.test.mjs checks that none is missing. */
 const sections = [
-  { label: msg('الشغل اليومي'), hrefs: ['/overview', '/search', '/operations', '/orders', '/anything', '/parcels', '/rides', '/merchant', '/merchant/returns'] },
-  { label: msg('العملاء والدعم'), hrefs: ['/support', '/support/chats', '/recovery', '/support/reports', '/support/reviews', '/merchant/pharmacy-chats'] },
-  { label: msg('المحلات والمندوبين'), hrefs: ['/vendors', '/catalog', '/merchant/promotions', '/merchant/reviews', '/riders', '/join-requests'] },
-  { label: msg('الفلوس'), hrefs: ['/finance', '/finance/payments', '/finance/settlements', '/finance/live', '/finance/sales', '/merchant/statement', '/merchant/sales'] },
-  { label: msg('العروض والرئيسية'), hrefs: ['/promotions', '/banners', '/home-rows', '/referrals'] },
-  { label: msg('الإعدادات والنظام'), hrefs: ['/regions', '/pricing', '/rollout', '/accounts', '/audit', '/health', '/backups', '/merchant/settings', '/merchant/help'] },
+  { label: msg('التشغيل'), hrefs: ['/overview', '/search', '/operations', '/orders', '/anything', '/parcels', '/rides', '/merchant', '/merchant/returns'] },
+  { label: msg('العملاء'), hrefs: ['/support', '/support/chats', '/support/reports', '/recovery', '/support/reviews', '/merchant/pharmacy-chats'] },
+  { label: msg('الفلوس'), hrefs: ['/finance', '/finance/payments', '/finance/live', '/finance/settlements', '/finance/sales', '/merchant/statement', '/merchant/sales'] },
+  { label: msg('الناس'), hrefs: ['/vendors', '/catalog', '/riders', '/join-requests', '/accounts', '/merchant/promotions', '/merchant/reviews'] },
+  { label: msg('الإعدادات'), hrefs: ['/regions', '/rollout', '/pricing', '/banners', '/promotions', '/home-rows', '/referrals', '/merchant/settings', '/merchant/help'] },
+  { label: msg('النظام'), hrefs: ['/health', '/backups', '/audit'] },
 ];
 /** Four screens within a thumb's reach on a phone, by role. */
 const quick: Record<string, string[]> = {
@@ -139,14 +141,18 @@ export default function SessionGate({ title, roles, children }: { title: string;
   const shop = actor.role === 'MERCHANT', isStaff = staff.includes(actor.role);
   const mine = screens.filter(screen => screen.roles.includes(actor.role) && (!('pharmacy' in screen) || pharmacy)), allowed = roles.includes(actor.role);
   const help = shop ? mine.find(screen => screen.href === helpPage) : undefined;
-  const name = (screen: typeof screens[number], brief = false) => t(shop && 'shop' in screen && screen.shop ? screen.shop : brief && 'short' in screen && screen.short ? screen.short : screen.label);
+  const name = (screen: typeof screens[number], brief = false, tab = false) => t(shop && 'shop' in screen && screen.shop ? screen.shop : !tab && !brief && 'nav' in screen && screen.nav ? screen.nav : brief && 'short' in screen && screen.short ? screen.short : screen.label);
   const count = (href: string) => counts[href] ?? 0;
   // The count is read after the name (aria-describedby), so the link keeps its plain name: «خدمة العملاء», not «خدمة العملاء 3».
   const link = (screen: typeof screens[number], where: string, brief = false) => { const waiting = count(screen.href), note = `${where}-count-${screen.href.replace(/\W+/g, '-')}`;
-    return <Link key={screen.href} href={screen.href} className="nav-link" aria-current={pathname === screen.href ? 'page' : undefined} aria-describedby={waiting > 0 ? note : undefined}><Icon name={screen.icon} /><span className="nav-label">{name(screen, brief)}</span>{waiting > 0 && <span className="nav-count" aria-hidden="true">{waiting > 99 ? '99+' : waiting}</span>}{waiting > 0 && <span id={note} hidden>{t('مستني {count}', { count: waiting })}</span>}</Link>; };
+    return <Link key={screen.href} href={screen.href} className="nav-link" aria-current={pathname === screen.href ? 'page' : family[0]?.href === screen.href ? 'true' : undefined} aria-describedby={waiting > 0 ? note : undefined}><Icon name={screen.icon} /><span className="nav-label">{name(screen, brief)}</span>{waiting > 0 && <span className="nav-count" aria-hidden="true">{waiting > 99 ? '99+' : waiting}</span>}{waiting > 0 && <span id={note} hidden>{t('مستني {count}', { count: waiting })}</span>}</Link>; };
+  // A screen opened from its parent's tabs: the menu shows the parent, and the tabs sit on top of each of them.
+  const parentOf = (screen: typeof screens[number]) => 'parent' in screen && screen.parent && mine.some(row => row.href === screen.parent) ? screen.parent : '';
+  const here = mine.find(screen => screen.href === pathname), head = here ? parentOf(here) || here.href : '';
+  const family = here ? mine.filter(screen => screen.href === head || parentOf(screen) === head) : [];
   const menu = (where: string) => shop
     ? <div className="menu-section">{shopMenu.flatMap(href => mine.filter(screen => screen.href === href)).map(screen => link(screen, where))}</div>
-    : sections.map(section => { const rows = section.hrefs.flatMap(href => mine.filter(screen => screen.href === href)); return rows.length ? <div className="menu-section" key={section.label}><p>{t(section.label)}</p>{rows.map(screen => link(screen, where))}</div> : null; });
+    : sections.map(section => { const rows = section.hrefs.flatMap(href => mine.filter(screen => screen.href === href)); const shown = rows.filter(screen => !parentOf(screen)); return shown.length ? <div className="menu-section" key={section.label}><p>{t(section.label)}</p>{shown.map(screen => link(screen, where))}</div> : null; });
   const signOut = () => { sheet.current?.close(); setActor(null); void session.logout(browserToken); };
   const footer = (where: string) => <div className="sidebar-user">
     {help && link(help, where)}
@@ -165,6 +171,7 @@ export default function SessionGate({ title, roles, children }: { title: string;
         <label><Icon name="search" /><span className="visually-hidden">{t('بحث برقم طلب، محل، مندوب أو موبايل')}</span><input type="search" value={found} onChange={event => setFound(event.target.value)} maxLength={60} placeholder={t('رقم طلب، محل، مندوب أو موبايل…')} /></label></form>}
       <MoneyBadge session={session} actorId={actor.id} />{isStaff && <InboxBell key={`${actor.id}:${session.revision}`} session={session} onCounts={setCount} />}</header>
       <main id="content" className="content">
+        {allowed && family.length > 1 && <nav className="sub-nav" aria-label={t('أقسام {name}', { name: name(family[0]) })}>{family.map(screen => <Link key={screen.href} href={screen.href} aria-current={pathname === screen.href ? 'page' : undefined}>{name(screen, false, true)}</Link>)}</nav>}
         {allowed ? <TopbarSlot.Provider value={slot}><ScreenTitle.Provider value={title}><div className="screen" key={`${actor.id}:${session.revision}`}>{children(session, () => setActor(null))}</div></ScreenTitle.Provider></TopbarSlot.Provider> : <Empty title={t('القسم ده مش متاح لحسابك')}>{t('اختار قسم من القائمة، أو سجّل الدخول بحساب عليه الصلاحية.')}</Empty>}
       </main></div>
     <nav className="quick-nav" aria-label={t('وصول سريع')}>{quickLinks.map(screen => link(screen, 'quick', true))}
