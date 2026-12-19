@@ -99,14 +99,16 @@ test('super admin: overview, English and back, regions, orders, support chats, f
 
   await test.step('orders list and one order in detail', async () => {
     await openScreen(page, 'الطلبات', 'الطلبات');
-    await expect(page.getByRole('heading', { level: 2, name: 'كل طلبات مناطقك' })).toBeVisible();
-    const card = page.locator('article.case-card').filter({ has: page.getByRole('heading', { name: `طلب ${order.code}` }) });
-    await expect(card).toBeVisible();
-    await expect(card).toContainText('اتأكد');
-    await card.getByRole('button', { name: 'عرض المحلات والمنتجات' }).click();
-    await expect(card.locator('.branch-list')).toContainText(world.branch);
-    await expect(card.locator('.branch-list')).toContainText(`${world.product} × 2`);
-    await expect(card.getByRole('button', { name: 'إخفاء المحلات' })).toHaveAttribute('aria-expanded', 'true');
+    // Design v5: the orders are a table, and an order opens in the panel beside it.
+    const row = page.locator('table.data-table tbody tr').filter({ hasText: `طلب ${order.code}` });
+    await expect(row).toBeVisible();
+    await expect(row).toContainText('اتأكد');
+    const details = row.getByRole('button', { name: `تفاصيل طلب ${order.code}` });
+    await details.click();
+    const shops = page.locator('aside.side-panel .panel-shops');
+    await expect(shops).toContainText(world.branch);
+    await expect(shops).toContainText(`${world.product} × 2`);
+    await expect(details).toHaveAttribute('aria-expanded', 'true');
     await expectAccessible(page, testInfo, 'orders');
   });
 
