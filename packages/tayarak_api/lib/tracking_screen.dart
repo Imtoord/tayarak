@@ -212,49 +212,96 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
   @override
   Widget build(BuildContext context) {
     final value = view;
+    final map =
+        value != null &&
+        (widget.showMap ?? basemapEnabled) &&
+        value.destination != null;
     return Scaffold(
-      appBar: AppBar(
-        title: Text(tr('تتبع المندوب')),
+      appBar: tayarakBar(
+        context,
+        title: tr('تتبع المندوب'),
         actions: [
-          IconButton(
+          RoundIconButton(
+            icon: Icons.refresh,
             tooltip: tr('تحديث'),
             onPressed: loading ? null : load,
-            icon: const Icon(Icons.refresh),
           ),
         ],
       ),
-      body: PageBody(
-        onRefresh: load,
+      body: SafeArea(
+        child: RefreshIndicator(
+          onRefresh: load,
+          child: ListView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: EdgeInsets.zero,
+            children: [
+              if (map) _map(value),
+              // The white sheet rides up over the map's lower edge.
+              Transform.translate(
+                offset: Offset(0, map ? -22 : 0),
+                child: _sheet(value, map),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _sheet(OrderTrackingView? value, bool overMap) {
+    final width =
+        MediaQuery.sizeOf(context).width -
+        MediaQuery.paddingOf(context).horizontal;
+    final side = 16 + ((width - 720) / 2).clamp(0.0, double.infinity);
+    final carried =
+        value != null &&
+        (value.state == 'ON_THE_WAY' || value.state == 'LOCATION_STALE');
+    return Container(
+      decoration: BoxDecoration(
+        color: tayarakSurface,
+        borderRadius: overMap
+            ? const BorderRadius.vertical(top: Radius.circular(24))
+            : null,
+      ),
+      padding: EdgeInsets.fromLTRB(side, overMap ? 0 : 10, side, 16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (error != null)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 10),
-              child: Notice(error!, tone: Tone.warning),
-            ),
-          if (value == null && error == null)
-            const Padding(
-              padding: EdgeInsets.all(24),
-              child: Center(child: CircularProgressIndicator()),
-            ),
+          if (overMap) const SheetGrab(),
+          if (error != null) Notice(error!, tone: Tone.warning),
+          if (value == null && error == null) const LoadingState(),
           if (value != null) ...[
             _status(value),
-            if (photo != null &&
-                (value.state == 'ON_THE_WAY' ||
-                    value.state == 'LOCATION_STALE'))
-              Padding(
-                padding: const EdgeInsets.only(top: 10),
+            if (_stepOf(value) != null) ...[
+              const SizedBox(height: 12),
+              // The heading above already says the step in words.
+              ExcludeSemantics(
+                child: StepBars(
+                  total: 3,
+                  done: _stepOf(value)!,
+                  labels: [
+                    tr('بندوّر على مندوب'),
+                    tr('المندوب اتحدد'),
+                    tr('خلص'),
+                  ],
+                ),
+              ),
+            ],
+            const SizedBox(height: 8),
+            if (photo != null && carried)
+              Panel(
                 child: Row(
                   children: [
                     ClipOval(
                       child: Image.memory(
                         photo!,
-                        width: 56,
-                        height: 56,
+                        width: 48,
+                        height: 48,
                         fit: BoxFit.cover,
                         gaplessPlayback: true,
                         semanticLabel: tr('صورة المندوب اللي جايلك'),
                         errorBuilder: (_, _, _) => const SizedBox.square(
-                          dimension: 56,
+                          dimension: 48,
                           child: Icon(Icons.person, color: tayarakMuted),
                         ),
                       ),
@@ -263,65 +310,124 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
                     Expanded(
                       child: Text(
                         tr('ده المندوب اللي جايلك. اتأكد منه وانت بتستلم.'),
+                        style: const TextStyle(
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w600,
+                        ),
                       ),
                     ),
                   ],
                 ),
               ),
-            if (value.sandbox)
-              Padding(
-                padding: const EdgeInsets.only(top: 8),
-                child: Notice(
-                  tr('طلب تجريبي: المكان والمواعيد بيانات تجريبية.'),
-                  tone: Tone.info,
-                ),
-              ),
-            if ((widget.showMap ?? basemapEnabled) &&
-                value.destination != null) ...[
-              const SizedBox(height: 12),
-              _map(value),
-            ],
-            const SizedBox(height: 12),
             _timeline(value),
+            if (value.sandbox)
+              Hint(
+                tr('طلب تجريبي: المكان والمواعيد بيانات تجريبية.'),
+                tone: Tone.info,
+              ),
           ],
         ],
       ),
     );
   }
 
+  /// How far along the three steps a person can follow here; null while the order is under review.
+  int? _stepOf(OrderTrackingView value) => switch (value.state) {
+    'WAITING_FOR_RIDER' => 1,
+    'ON_THE_WAY' || 'LOCATION_STALE' => 2,
+    'ENDED' => 3,
+    _ => null,
+  };
+
+  /// The state as a heading with one line under it, announced when it changes.
   Widget _status(OrderTrackingView value) {
     final now = widget.clock();
-    return switch (value.state) {
-      'ON_THE_WAY' => Notice(
+    final (String title, String? detail, Tone tone) = switch (value.state) {
+      'ON_THE_WAY' => (
+        tr('المندوب في الطريق'),
         value.riderAt == null
-            ? tr('المندوب في الطريق.')
-            : tr('المندوب في الطريق • آخر مكان {ago}', {
-                'ago': _ago(value.riderAt!, now),
-              }),
-        tone: Tone.success,
+            ? null
+            : tr('آخر مكان {ago}', {'ago': _ago(value.riderAt!, now)}),
+        Tone.success,
       ),
-      'LOCATION_STALE' => Notice(
+      'LOCATION_STALE' =>
         value.lastLocationAt == null
-            ? tr('مكان المندوب مش متاح دلوقتي. الطلب لسه معاه.')
-            : tr(
-                'مكان المندوب مش متحدّث (آخر مرة {ago}). مش هنعرض مكان قديم كأنه الحالي.',
-                {'ago': _ago(value.lastLocationAt!, now)},
+            ? (
+                tr('مكان المندوب مش متاح دلوقتي'),
+                tr('الطلب لسه معاه.'),
+                Tone.warning,
+              )
+            : (
+                tr('مكان المندوب مش متحدّث'),
+                tr('آخر مرة {ago}. مش هنعرض مكان قديم كأنه الحالي.', {
+                  'ago': _ago(value.lastLocationAt!, now),
+                }),
+                Tone.warning,
               ),
-        tone: Tone.warning,
+      'WAITING_FOR_RIDER' => (
+        tr('لسه بندوّر على مندوب لطلبك'),
+        null,
+        Tone.info,
       ),
-      'WAITING_FOR_RIDER' => Notice(
-        tr('لسه بندوّر على مندوب لطلبك.'),
-        tone: Tone.info,
+      'ENDED' => (
+        tr('التتبع خلص'),
+        tr('مفيش مكان بيتعرض بعد ما الطلب يخلص أو يتلغي.'),
+        Tone.neutral,
       ),
-      'ENDED' => Notice(
-        tr('التتبع خلص. مفيش مكان بيتعرض بعد ما الطلب يخلص أو يتلغي.'),
-        tone: Tone.neutral,
-      ),
-      _ => Notice(
-        tr('التتبع واقف دلوقتي لأن الطلب عليه مراجعة أو طلب إلغاء.'),
-        tone: Tone.warning,
+      _ => (
+        tr('التتبع واقف دلوقتي'),
+        tr('لأن الطلب عليه مراجعة أو طلب إلغاء.'),
+        Tone.warning,
       ),
     };
+    final (ink, fill) = switch (tone) {
+      Tone.success => (successInk, successSoft),
+      Tone.warning => (warningInk, tayarakGoldSoft),
+      Tone.info => (infoInk, infoSoft),
+      _ => (tayarakMuted, tayarakCanvas),
+    };
+    return Semantics(
+      liveRegion: true,
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  style: const TextStyle(
+                    fontSize: 20,
+                    height: 1.4,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                if (detail != null)
+                  Text(
+                    detail,
+                    style: const TextStyle(color: tayarakMuted, fontSize: 14),
+                  ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 12),
+          ExcludeSemantics(
+            child: PicBox(
+              icon: switch (value.state) {
+                'ON_THE_WAY' => Icons.moped_outlined,
+                'WAITING_FOR_RIDER' => Icons.person_search_outlined,
+                'ENDED' => Icons.flag_outlined,
+                _ => Icons.location_off_outlined,
+              },
+              size: 48,
+              radius: 24,
+              fill: fill,
+              color: ink,
+            ),
+          ),
+        ],
+      ),
+    );
   }
 
   Widget _map(OrderTrackingView value) => _LiveTrackingMap(
@@ -363,16 +469,33 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
                 ),
         ),
     ];
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        for (final (icon, label) in rows)
-          ListTile(
-            contentPadding: EdgeInsets.zero,
-            leading: Icon(icon, color: tayarakMuted),
-            title: Text(label),
-          ),
-      ],
+    if (rows.isEmpty) return const SizedBox.shrink();
+    return Panel(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (final (index, (icon, label)) in rows.indexed) ...[
+            if (index > 0) const Divider(height: 1),
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 10),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.only(top: 1),
+                    child: Icon(icon, color: tayarakMuted, size: 21),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Text(label, style: const TextStyle(fontSize: 14)),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ],
+      ),
     );
   }
 }
@@ -426,13 +549,33 @@ class _LiveTrackingMapState extends State<_LiveTrackingMap> {
     super.dispose();
   }
 
+  /// A round pin with a white edge: the icon says what it is, the colour only helps.
   Marker pin(LatLng at, IconData icon, Color color, String label) => Marker(
     point: at,
-    width: 40,
-    height: 40,
+    width: 42,
+    height: 42,
     child: Tooltip(
       message: label,
-      child: Icon(icon, size: 34, color: color, semanticLabel: label),
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: color,
+          shape: BoxShape.circle,
+          border: Border.all(color: tayarakSurface, width: 3),
+          boxShadow: [
+            BoxShadow(
+              color: tayarakInk.withValues(alpha: 0.25),
+              blurRadius: 8,
+              offset: const Offset(0, 3),
+            ),
+          ],
+        ),
+        child: Icon(
+          icon,
+          size: 21,
+          color: tayarakSurface,
+          semanticLabel: label,
+        ),
+      ),
     ),
   );
 
@@ -441,53 +584,50 @@ class _LiveTrackingMapState extends State<_LiveTrackingMap> {
     final value = widget.view, start = points;
     final rider = value.rider?.latLng;
     return SizedBox(
-      height: 280,
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(16),
-        child: FlutterMap(
-          mapController: controller,
-          options: MapOptions(
-            initialCenter: (value.rider ?? value.destination!).latLng,
-            initialZoom: 15,
-            initialCameraFit: start.toSet().length < 2
-                ? null
-                : CameraFit.bounds(
-                    bounds: LatLngBounds.fromPoints(start),
-                    padding: const EdgeInsets.all(45),
-                    maxZoom: 17,
-                  ),
-          ),
-          children: [
-            ...basemap(),
-            MarkerLayer(
-              markers: [
-                for (final p in value.pickups)
-                  pin(
-                    p.latLng,
-                    Icons.storefront,
-                    warningInk,
-                    p.title ?? tr('محل'),
-                  ),
-                pin(
-                  value.destination!.latLng,
-                  Icons.home_rounded,
-                  tayarakRed,
-                  tr('عنوانك'),
+      height: 320,
+      child: FlutterMap(
+        mapController: controller,
+        options: MapOptions(
+          initialCenter: (value.rider ?? value.destination!).latLng,
+          initialZoom: 15,
+          initialCameraFit: start.toSet().length < 2
+              ? null
+              : CameraFit.bounds(
+                  bounds: LatLngBounds.fromPoints(start),
+                  padding: const EdgeInsets.all(45),
+                  maxZoom: 17,
                 ),
-              ],
-            ),
-            if (rider != null)
-              TweenAnimationBuilder<LatLng>(
-                tween: _LatLngTween(begin: rider, end: rider),
-                duration: widget.glide,
-                builder: (context, at, _) => MarkerLayer(
-                  markers: [
-                    pin(at, Icons.delivery_dining, successInk, tr('المندوب')),
-                  ],
-                ),
-              ),
-          ],
         ),
+        children: [
+          ...basemap(),
+          MarkerLayer(
+            markers: [
+              for (final p in value.pickups)
+                pin(
+                  p.latLng,
+                  Icons.storefront,
+                  tayarakInk,
+                  p.title ?? tr('محل'),
+                ),
+              pin(
+                value.destination!.latLng,
+                Icons.home_rounded,
+                successInk,
+                tr('عنوانك'),
+              ),
+            ],
+          ),
+          if (rider != null)
+            TweenAnimationBuilder<LatLng>(
+              tween: _LatLngTween(begin: rider, end: rider),
+              duration: widget.glide,
+              builder: (context, at, _) => MarkerLayer(
+                markers: [
+                  pin(at, Icons.delivery_dining, tayarakRed, tr('المندوب')),
+                ],
+              ),
+            ),
+        ],
       ),
     );
   }

@@ -153,10 +153,9 @@ void main() {
       );
       await tester.pump();
       await tester.pump();
-      expect(
-        find.text('المندوب في الطريق • آخر مكان من 2 دقيقة'),
-        findsOneWidget,
-      );
+      // The state is a heading with the age of the position under it.
+      expect(find.text('المندوب في الطريق'), findsOneWidget);
+      expect(find.text('آخر مكان من 2 دقيقة'), findsOneWidget);
       expect(
         find.text('لسه هيستلم من: ${isolate('مخبز النور')}'),
         findsOneWidget,
@@ -200,8 +199,9 @@ void main() {
       );
       await tester.pump();
       await tester.pump();
+      expect(find.text('مكان المندوب مش متحدّث'), findsOneWidget);
       expect(
-        find.textContaining('مش متحدّث (آخر مرة من 9 دقيقة)'),
+        find.text('آخر مرة من 9 دقيقة. مش هنعرض مكان قديم كأنه الحالي.'),
         findsOneWidget,
       );
       expect(find.text('وقت الوصول مش معروف دلوقتي.'), findsOneWidget);
@@ -324,7 +324,8 @@ void main() {
     down = true;
     await tester.pump(const Duration(seconds: 15));
     await tester.pump();
-    expect(find.byType(Notice), findsWidgets);
+    // The last answer stays on screen while the connection is down.
+    expect(find.text('المندوب في الطريق'), findsOneWidget);
     final calls = server.calls;
     await tester.pump(const Duration(seconds: 31));
     await tester.pump();
