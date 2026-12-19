@@ -1037,6 +1037,7 @@ select:disabled { cursor: not-allowed; opacity: .65; }
   .data-table.stack tbody tr:last-child { border-block-end: 0; }
   .data-table.stack tbody td { padding: 0; border: 0; }
   .data-table.stack .cell-actions { inline-size: auto; margin-inline-start: auto; }
-  .data-table.stack .cell-wide { flex: 1 1 100%; }
+  .data-table.stack .cell-wide, .data-table.stack .row-detail > td { flex: 1 1 100%; }
+  .data-table.stack .row-detail > td { padding: 12px; }
 }
 @media (prefers-reduced-motion: reduce) { *, ::before, ::after { scroll-behavior: auto !important; animation: none !important; transition: none !important; } }

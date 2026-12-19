@@ -10,6 +10,7 @@ export default {
   'التقييمات': 'Reviews',
   'مساعدة': 'Help',
   'المزيد': 'More',
+  'مستني {count}': '{count} waiting',
   'كل الأقسام': 'All sections',
   'بحث برقم طلب، محل، مندوب أو موبايل': 'Search by order number, shop, Rider or mobile',
   'رقم طلب، محل، مندوب أو موبايل…': 'Order, shop, Rider or mobile…',
@@ -97,6 +98,10 @@ export default {
   'افتح البلاغات': 'Open the reports',
   'راجع المنتجات': 'Review products',
   'افتح': 'Open',
+  // The staff orders table
+  'الدفع': 'Payment',
+  'إخفاء محلات طلب {code}': 'Hide the shops of order {code}',
+  'محلات ومنتجات طلب {code}': 'Shops and products of order {code}',
   // Audit actions the service lists in the activity log
   'ضاف صورة لمحل': 'added a shop picture',
   'وافق على صورة محل': 'approved a shop picture',

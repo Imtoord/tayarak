@@ -1,7 +1,8 @@
 'use client';
 import { msg } from '../../l10n/text.mjs';
 import { useI18n, useT } from '../../l10n/provider';
-import { useCallback, useEffect, useState } from 'react';
+import { Fragment, useCallback, useEffect, useState } from 'react';
+import Link from 'next/link';
 import { type MasterOrder, orderStates, parseOrders, paymentLabels, vehicleKinds } from '../management.mjs';
 import RecoveryStatus from '../recovery-status';
 import { optionsText } from '../product-options.mjs';
@@ -36,11 +37,18 @@ function Orders({ session, expired }: { session: WebSession; expired: () => void
       <ul className="line-items">{found.vendorOrders.map(v => <li key={v.id}><span>{v.branchLabel} • {v.items.map(i => `${i.productNameSnapshot}${optionsText(i.optionsSnapshot) && ` (${optionsText(i.optionsSnapshot)})`} × ${i.qty}`).join(t('، '))}</span><bdi>{money(v.itemTotalPiasters)}</bdi></li>)}</ul>
       <button onClick={() => setFound(null)}>{t('قفل')}</button></article>}
     {!rows && desk.busy && <Skeleton />}{rows && !rows.length && <Empty title={t('مفيش طلبات هنا')} />}
-    <div className="case-grid">{rows?.map(row => { const state = orderStates[row.status], opened = detail?.id === row.id ? detail : null; return <article className="case-card" key={row.id}><header><div><h3>{row.kind === 'PARCEL' ? t('طرد {code}', { code: orderCode(row.id) }) : t('طلب {code}', { code: orderCode(row.id) })}</h3><p>{row.kind === 'PARCEL' ? t('توصيل طرد من عنوان لعنوان') : t(shopsText(row.vendorOrderCount))} • {date(row.createdAt, 'dateTime')}</p></div><Badge tone={state.tone}>{t(state.label)}</Badge></header>
-      {row.kind === 'PARCEL' ? <p className="small-note">{t('مفيش منتجات في الطرد. تفاصيله ومتابعته من صفحة «الطرود».')}</p> : <p className="case-total"><span>{t('قيمة المنتجات')}</span><bdi>{money(row.productsTotalPiasters)}</bdi></p>}<p className="small-note">{row.fulfilment === 'PICKUP' ? <><Badge tone="warning">{t('استلام من المحل')}</Badge> {t('العميل بيستلم من المحل ويدفع للمحل. مفيش مندوب ولا توصيل.')}</> : paymentLabels[row.paymentMethod] ? t(paymentLabels[row.paymentMethod]) : t('طريقة دفع محتاجة مراجعة')}{row.chosenVehicleType && ` • ${t(vehicleKinds[row.chosenVehicleType])}`}</p>
-      {opened && opened.deliveryFeePiasters !== null && <p className="case-total"><span>{t('رسوم التوصيل')}</span><bdi>{money(opened.deliveryFeePiasters)}</bdi></p>}
-      {opened && <ul className="branch-list">{opened.vendorOrders.map(child => <li key={child.id}><div><strong>{child.branchLabel}</strong><span>{child.items.map(item => `${item.productNameSnapshot}${optionsText(item.optionsSnapshot) && ` (${optionsText(item.optionsSnapshot)})`} × ${item.qty}`).join(t('، '))}</span></div><Badge>{t(branchStates[child.status] ?? child.status)}</Badge><bdi>{money(child.itemTotalPiasters)}</bdi></li>)}</ul>}
-      <button disabled={desk.busy} aria-expanded={!!opened} onClick={() => opened ? setDetail(null) : read(async () => { setDetail(null); setDetail(await session.request<Detail>(`orders/${encodeURIComponent(row.id)}`)); })}>{opened ? t('إخفاء المحلات') : t('عرض المحلات والمنتجات')}</button></article>; })}</div>
+    {!!rows?.length && <div className="table-card"><table className="data-table stack"><thead><tr><th scope="col">{t('الطلب')}</th><th scope="col">{t('المحلات')}</th><th scope="col">{t('قيمة المنتجات')}</th><th scope="col">{t('الدفع')}</th><th scope="col">{t('الحالة')}</th><th scope="col">{t('الوقت')}</th><th scope="col"><span className="visually-hidden">{t('التفاصيل')}</span></th></tr></thead>
+      <tbody>{rows.map(row => { const state = orderStates[row.status], opened = detail?.id === row.id ? detail : null; return <Fragment key={row.id}><tr>
+        <td><strong>{row.kind === 'PARCEL' ? t('طرد {code}', { code: orderCode(row.id) }) : t('طلب {code}', { code: orderCode(row.id) })}</strong></td>
+        <td>{row.kind === 'PARCEL' ? t('توصيل طرد من عنوان لعنوان') : t(shopsText(row.vendorOrderCount))}</td>
+        <td><bdi>{row.kind === 'PARCEL' ? '—' : money(row.productsTotalPiasters)}</bdi></td>
+        <td>{row.fulfilment === 'PICKUP' ? <Badge tone="warning">{t('استلام من المحل')}</Badge> : <>{paymentLabels[row.paymentMethod] ? t(paymentLabels[row.paymentMethod]) : t('طريقة دفع محتاجة مراجعة')}{row.chosenVehicleType && <small>{t(vehicleKinds[row.chosenVehicleType])}</small>}</>}</td>
+        <td><Badge tone={state.tone}>{t(state.label)}</Badge></td>
+        <td className="muted">{date(row.createdAt, 'dateTime')}</td>
+        <td className="cell-actions">{row.kind === 'PARCEL' ? <Link className="button" href="/parcels">{t('الطرود')}</Link> : <button disabled={desk.busy} aria-expanded={!!opened} aria-label={opened ? t('إخفاء محلات طلب {code}', { code: orderCode(row.id) }) : t('محلات ومنتجات طلب {code}', { code: orderCode(row.id) })} onClick={() => opened ? setDetail(null) : read(async () => { setDetail(null); setDetail(await session.request<Detail>(`orders/${encodeURIComponent(row.id)}`)); })}>{opened ? t('إخفاء المحلات') : t('عرض المحلات والمنتجات')}</button>}</td></tr>
+        {opened && <tr className="row-detail"><td colSpan={7}>{row.fulfilment === 'PICKUP' && <p className="small-note">{t('العميل بيستلم من المحل ويدفع للمحل. مفيش مندوب ولا توصيل.')}</p>}
+          {opened.deliveryFeePiasters !== null && <p className="case-total"><span>{t('رسوم التوصيل')}</span><bdi>{money(opened.deliveryFeePiasters)}</bdi></p>}
+          <ul className="branch-list">{opened.vendorOrders.map(child => <li key={child.id}><div><strong>{child.branchLabel}</strong><span>{child.items.map(item => `${item.productNameSnapshot}${optionsText(item.optionsSnapshot) && ` (${optionsText(item.optionsSnapshot)})`} × ${item.qty}`).join(t('، '))}</span></div><Badge>{t(branchStates[child.status] ?? child.status)}</Badge><bdi>{money(child.itemTotalPiasters)}</bdi></li>)}</ul></td></tr>}</Fragment>; })}</tbody></table></div>}
     {cursor && <button disabled={desk.busy} onClick={() => read(() => load(status, cursor))}>{t('طلبات أقدم')}</button>}</>;
 }
 export default function Page() {

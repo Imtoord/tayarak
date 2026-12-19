@@ -141,13 +141,15 @@ export default function SessionGate({ title, roles, children }: { title: string;
   const help = shop ? mine.find(screen => screen.href === helpPage) : undefined;
   const name = (screen: typeof screens[number], brief = false) => t(shop && 'shop' in screen && screen.shop ? screen.shop : brief && 'short' in screen && screen.short ? screen.short : screen.label);
   const count = (href: string) => counts[href] ?? 0;
-  const link = (screen: typeof screens[number], brief = false) => <Link key={screen.href} href={screen.href} className="nav-link" aria-current={pathname === screen.href ? 'page' : undefined}><Icon name={screen.icon} /><span className="nav-label">{name(screen, brief)}</span>{count(screen.href) > 0 && <span className="nav-count"><span className="visually-hidden"> • </span>{count(screen.href) > 99 ? '99+' : count(screen.href)}</span>}</Link>;
-  const menu = shop
-    ? <div className="menu-section">{shopMenu.flatMap(href => mine.filter(screen => screen.href === href)).map(screen => link(screen))}</div>
-    : sections.map(section => { const rows = section.hrefs.flatMap(href => mine.filter(screen => screen.href === href)); return rows.length ? <div className="menu-section" key={section.label}><p>{t(section.label)}</p>{rows.map(screen => link(screen))}</div> : null; });
+  // The count is read after the name (aria-describedby), so the link keeps its plain name: «خدمة العملاء», not «خدمة العملاء 3».
+  const link = (screen: typeof screens[number], where: string, brief = false) => { const waiting = count(screen.href), note = `${where}-count-${screen.href.replace(/\W+/g, '-')}`;
+    return <Link key={screen.href} href={screen.href} className="nav-link" aria-current={pathname === screen.href ? 'page' : undefined} aria-describedby={waiting > 0 ? note : undefined}><Icon name={screen.icon} /><span className="nav-label">{name(screen, brief)}</span>{waiting > 0 && <span className="nav-count" aria-hidden="true">{waiting > 99 ? '99+' : waiting}</span>}{waiting > 0 && <span id={note} hidden>{t('مستني {count}', { count: waiting })}</span>}</Link>; };
+  const menu = (where: string) => shop
+    ? <div className="menu-section">{shopMenu.flatMap(href => mine.filter(screen => screen.href === href)).map(screen => link(screen, where))}</div>
+    : sections.map(section => { const rows = section.hrefs.flatMap(href => mine.filter(screen => screen.href === href)); return rows.length ? <div className="menu-section" key={section.label}><p>{t(section.label)}</p>{rows.map(screen => link(screen, where))}</div> : null; });
   const signOut = () => { sheet.current?.close(); setActor(null); void session.logout(browserToken); };
-  const footer = <div className="sidebar-user">
-    {help && link(help)}
+  const footer = (where: string) => <div className="sidebar-user">
+    {help && link(help, where)}
     <Link href="/account" className="nav-link account-link" aria-current={pathname === '/account' ? 'page' : undefined}><span className="avatar" aria-hidden="true">{[...actor.displayName.trim()][0] ?? ''}</span><span className="sidebar-name"><strong>{actor.displayName}</strong><span>{t('{role} • حسابي', { role: roleLabels[actor.role] ?? actor.role })}</span></span></Link>
     <Preferences />
     <button type="button" className="nav-link sign-out" onClick={signOut}><Icon name="logout" /><span className="nav-label">{t('تسجيل الخروج')}</span></button></div>;
@@ -156,7 +158,7 @@ export default function SessionGate({ title, roles, children }: { title: string;
   return <NavCounts.Provider value={setCount}><div className="portal" data-area={shop ? 'shop' : 'staff'}>
     <a className="skip-link" href="#content">{t('تخطي للمحتوى')}</a>
     <aside className="sidebar"><Brand area={areas[actor.role]} />
-      <nav id="portal-menu" aria-label={t('أقسام البوابة')}>{menu}</nav>{footer}
+      <nav id="portal-menu" aria-label={t('أقسام البوابة')}>{menu('side')}</nav>{footer('side')}
     </aside>
     <div className="frame"><header className="topbar"><h1>{t(title)}</h1><div className="topbar-tools" ref={setSlot} />
       {searching && pathname !== '/search' && <form className="topbar-search" role="search" onSubmit={event => { event.preventDefault(); const q = found.trim(); if (q.length >= 2) router.push(`/search?q=${encodeURIComponent(q)}`); }}>
@@ -165,10 +167,10 @@ export default function SessionGate({ title, roles, children }: { title: string;
       <main id="content" className="content">
         {allowed ? <TopbarSlot.Provider value={slot}><ScreenTitle.Provider value={title}><div className="screen" key={`${actor.id}:${session.revision}`}>{children(session, () => setActor(null))}</div></ScreenTitle.Provider></TopbarSlot.Provider> : <Empty title={t('القسم ده مش متاح لحسابك')}>{t('اختار قسم من القائمة، أو سجّل الدخول بحساب عليه الصلاحية.')}</Empty>}
       </main></div>
-    <nav className="quick-nav" aria-label={t('وصول سريع')}>{quickLinks.map(screen => link(screen, true))}
+    <nav className="quick-nav" aria-label={t('وصول سريع')}>{quickLinks.map(screen => link(screen, 'quick', true))}
       <button type="button" className="nav-link menu-toggle" aria-haspopup="dialog" aria-expanded={sheetOpen} onClick={() => { sheet.current?.showModal(); setSheetOpen(true); }}><Icon name="more" /><span className="nav-label">{t('المزيد')}</span></button></nav>
     <dialog ref={sheet} className="more-sheet" aria-label={t('كل الأقسام')} onClose={() => setSheetOpen(false)} onClick={event => { if (event.target === event.currentTarget) sheet.current?.close(); }}>
       <div className="more-sheet-body"><header><Brand area={areas[actor.role]} /><button type="button" className="icon-button" aria-label={t('اقفل القايمة')} onClick={() => sheet.current?.close()}><Icon name="close" /></button></header>
-        <nav aria-label={t('أقسام البوابة')}>{menu}</nav>{footer}</div></dialog>
+        <nav aria-label={t('أقسام البوابة')}>{menu('sheet')}</nav>{footer('sheet')}</div></dialog>
   </div></NavCounts.Provider>;
 }
