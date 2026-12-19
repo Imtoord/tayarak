@@ -658,7 +658,7 @@ void main() {
         if (arabic.hasMatch((e.widget as Text).data ?? '') &&
             !fromServer.contains((e.widget as Text).data) &&
             !((e.widget as Text).data ?? '').contains('عميل تجريبي') &&
-            !((e.widget as Text).data ?? '').contains('مندوب تجريبي') &&
+            !((e.widget as Text).data ?? '').contains('مندوب') &&
             !((e.widget as Text).data ?? '').contains('عربي'))
           (e.widget as Text).data,
     ];

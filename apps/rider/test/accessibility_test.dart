@@ -110,7 +110,8 @@ Future<http.Response> answer(http.Request request) async {
 
 void main() {
   for (final scale in [2.0, 1.0]) {
-    for (final tab in ['الرئيسية', 'الرحلات', 'أرباحي', 'حسابي']) {
+    // Design v5: three tabs, and the trip's full-screen map opened from «الطلبات».
+    for (final tab in ['الطلبات', 'الخريطة', 'فلوسي', 'حسابي']) {
       testWidgets('$tab at text size $scale fits and can be used', (t) async {
         final handle = t.ensureSemantics();
         t.view.physicalSize = const Size(360, 780);
@@ -146,7 +147,17 @@ void main() {
           await t.tap(refresh);
           await t.pumpAndSettle();
         }
-        await t.tap(find.text(tab).last);
+        if (tab == 'الخريطة') {
+          final map = find.text('افتح الخريطة');
+          await t.scrollUntilVisible(
+            map,
+            300,
+            scrollable: find.byType(Scrollable).first,
+          );
+          await t.tap(map);
+        } else {
+          await t.tap(find.text(tab).last);
+        }
         await t.pumpAndSettle();
         final page = find.byType(Scrollable).first;
         var offerSeen = false;
@@ -158,7 +169,7 @@ void main() {
           await t.pumpAndSettle();
         }
         expect(t.takeException(), isNull);
-        expect(offerSeen, tab == 'الرئيسية');
+        expect(offerSeen, tab == 'الطلبات');
         await t.pumpWidget(const SizedBox());
         api.close();
         handle.dispose();

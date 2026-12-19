@@ -1,7 +1,8 @@
-/// «أرباحي» (owner, 17 December 2026): the Rider's earnings and nothing else. Every figure comes from the Rider's own
-/// statement (GET live/rider/statement): for each delivery, the delivery fee the Rider collected less the commission
-/// recorded on it. Rows that were reversed are already left out by the service. Cash, shops and commission dues live
-/// in «حسابي».
+/// «فلوسي» (design v5 ٣, owner 19 December 2026): one big number, what the Rider earned, then Tayarak's commission
+/// still on the Rider, then each delivery. Every figure comes from the Rider's own statement (GET live/rider/statement):
+/// for each delivery, the delivery fee the Rider collected less the commission recorded on it, both shown apart. Rows
+/// that were reversed are left out. Goods money (paid to shops, taken from customers) is never mixed in here; it lives
+/// on «فلوس بضاعة طلباتك» in «حسابي».
 library;
 
 import 'package:material_ui/material_ui.dart';
@@ -11,12 +12,18 @@ import 'package:tayarak_api/ui.dart';
 
 import 'rider_design.dart';
 
-/// One delivery's earning.
+/// One delivery's earning: the fee collected less the commission recorded on it ([piasters]), with both parts.
 class Earning {
-  const Earning(this.orderId, this.at, this.piasters);
+  const Earning(
+    this.orderId,
+    this.at,
+    this.piasters, {
+    this.fee = 0,
+    this.commission = 0,
+  });
   final String orderId;
   final DateTime at;
-  final int piasters;
+  final int piasters, fee, commission;
 }
 
 /// Groups a statement's rows into one earning per delivery: its fee less its commission, at the fee's time.
@@ -39,17 +46,36 @@ List<Earning> earningsOf(LiveStatement statement) {
   return [
     for (final id in fee.keys)
       if (at[id] != null)
-        Earning(id, at[id]!, fee[id]! - (commission[id] ?? 0)),
+        Earning(
+          id,
+          at[id]!,
+          fee[id]! - (commission[id] ?? 0),
+          fee: fee[id]!,
+          commission: commission[id] ?? 0,
+        ),
   ]..sort((a, b) => b.at.compareTo(a.at));
 }
 
-String _day(DateTime d) =>
+/// A Cairo day as the service's statement takes it, «2026-12-19».
+String riderDay(DateTime d) =>
     '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
 
 class RiderEarningsPage extends StatefulWidget {
-  const RiderEarningsPage({super.key, required this.api, this.clock});
+  const RiderEarningsPage({
+    super.key,
+    required this.api,
+    this.clock,
+    this.onStatement,
+    this.accounts = const [],
+  });
   final TayarakApi api;
   final DateTime Function()? clock;
+
+  /// «حساباتك»: the rows that open the Rider's other money screens.
+  final List<Widget> accounts;
+
+  /// Opens the Rider's statement, where the commission and how to settle it are in full.
+  final VoidCallback? onStatement;
   @override
   State<RiderEarningsPage> createState() => _RiderEarningsPageState();
 }
@@ -58,6 +84,7 @@ class _RiderEarningsPageState extends State<RiderEarningsPage> {
   /// 0 today, 1 this week, 2 this month.
   int period = 0;
   List<Earning>? week, month;
+  LiveStatement? statement;
   bool failed = false;
 
   DateTime get now => cairoClock((widget.clock ?? DateTime.now)());
@@ -72,11 +99,12 @@ class _RiderEarningsPageState extends State<RiderEarningsPage> {
     final today = now;
     try {
       final answers = await Future.wait([
-        widget.api.liveStatement(weekOf: _day(today)),
-        widget.api.liveStatement(monthOf: _day(today).substring(0, 7)),
+        widget.api.liveStatement(weekOf: riderDay(today)),
+        widget.api.liveStatement(monthOf: riderDay(today).substring(0, 7)),
       ]);
       if (!mounted) return;
       setState(() {
+        statement = answers[0];
         week = earningsOf(answers[0]);
         month = earningsOf(answers[1]);
         failed = false;
@@ -87,9 +115,9 @@ class _RiderEarningsPageState extends State<RiderEarningsPage> {
   }
 
   List<Earning> get todays {
-    final today = _day(now);
+    final today = riderDay(now);
     return (week ?? const <Earning>[])
-        .where((e) => _day(cairoClock(e.at)) == today)
+        .where((e) => riderDay(cairoClock(e.at)) == today)
         .toList();
   }
 
@@ -110,23 +138,36 @@ class _RiderEarningsPageState extends State<RiderEarningsPage> {
   }
 
   @override
-  Widget build(BuildContext context) {
-    if (week == null || month == null) {
-      return failed
-          ? EmptyState(
-              icon: Icons.payments_outlined,
-              title: tr('الأرباح مش متاحة دلوقتي'),
-              message: tr(
-                'أرباحك بتظهر هنا بعد أول توصيلة. اسحب الصفحة لتحت علشان تحدّثها.',
-              ),
-            )
-          : const Padding(
-              padding: EdgeInsets.all(40),
-              child: Center(child: CircularProgressIndicator()),
-            );
-    }
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      if (week == null || month == null)
+        failed
+            ? EmptyState(
+                icon: Icons.payments_outlined,
+                title: tr('الأرباح مش متاحة دلوقتي'),
+                message: tr(
+                  'أرباحك بتظهر هنا بعد أول توصيلة. اسحب الصفحة لتحت علشان تحدّثها.',
+                ),
+              )
+            : const Padding(
+                padding: EdgeInsets.all(40),
+                child: Center(child: CircularProgressIndicator()),
+              )
+      else
+        earnings(),
+      if (widget.accounts.isNotEmpty) ...[
+        SectionTitle(tr('حساباتك')),
+        KitList(children: widget.accounts),
+      ],
+    ],
+  );
+
+  Widget earnings() {
     final shown = [todays, week!, month!][period];
     final sum = total(shown);
+    final owed = statement?.commissionOutstanding ?? 0;
+    final charges = statement?.chargesOutstanding ?? 0;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -136,26 +177,39 @@ class _RiderEarningsPageState extends State<RiderEarningsPage> {
           onChanged: (value) => setState(() => period = value),
         ),
         const SizedBox(height: 12),
-        EarningsHero(
+        DarkCard(
           title: [
             tr('أرباحك النهارده'),
             tr('أرباحك الأسبوع ده'),
             tr('أرباحك الشهر ده'),
           ][period],
           amount: egp(sum),
-          count: shown.length,
-        ),
-        const SizedBox(height: 10),
-        Row(
           children: [
-            FigureBox(value: egp(total(week!)), label: tr('الأسبوع ده')),
-            FigureBox(value: egp(total(month!)), label: tr('الشهر ده')),
-            FigureBox(
-              value: shown.isEmpty ? '—' : egp(sum ~/ shown.length),
-              label: tr('متوسط التوصيلة'),
+            IntrinsicHeight(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  DarkFigure(value: '${shown.length}', label: tr('توصيلات')),
+                  if (shown.isNotEmpty) ...[
+                    const SizedBox(width: 8),
+                    DarkFigure(
+                      value: egp(sum ~/ shown.length),
+                      label: tr('متوسط التوصيلة'),
+                    ),
+                  ],
+                ],
+              ),
             ),
           ],
         ),
+        if (owed > 0 || charges > 0 || statement?.commissionOverdue == true)
+          CommissionDueCard(
+            amount: egp(owed),
+            charges: charges > 0 ? egp(charges) : null,
+            overdue: statement?.commissionOverdue == true,
+            dueDays: statement?.commissionDueDays,
+            onOpen: widget.onStatement,
+          ),
         SectionTitle(
           tr('كل توصيلة كسبت منها كام'),
           note: shown.isEmpty ? null : tr('الأحدث الأول'),
@@ -174,63 +228,19 @@ class _RiderEarningsPageState extends State<RiderEarningsPage> {
             ),
           )
         else
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 14),
-              child: Column(
-                children: [
-                  for (final (index, e) in shown.indexed) ...[
-                    if (index > 0)
-                      const Divider(height: 1, color: tayarakDivider),
-                    Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 10),
-                      child: Row(
-                        children: [
-                          const IconBadge(Icons.delivery_dining, size: 36),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  tr('طلب {code}', {
-                                    'code': orderCode(e.orderId),
-                                  }),
-                                  style: const TextStyle(
-                                    fontWeight: FontWeight.w800,
-                                  ),
-                                ),
-                                Text(
-                                  period == 0
-                                      ? clock(e.at)
-                                      : '${dayLabel(e.at)} • ${clock(e.at)}',
-                                  style: const TextStyle(
-                                    color: tayarakMuted,
-                                    fontSize: 12.5,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          Flexible(
-                            child: Text(
-                              egp(e.piasters),
-                              style: const TextStyle(
-                                color: riderGreen,
-                                fontSize: 15.5,
-                                fontWeight: FontWeight.w900,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ],
-              ),
+          for (final (index, e) in shown.indexed) ...[
+            if (index > 0) const Divider(height: 1, color: tayarakDivider),
+            EarningRow(
+              title: tr('طلب {code}', {'code': orderCode(e.orderId)}),
+              when: period == 0
+                  ? clock(e.at)
+                  : '${dayLabel(e.at)} • ${clock(e.at)}',
+              amount: tr('+ {amount}', {'amount': egp(e.piasters)}),
+              commission: e.commission > 0
+                  ? tr('عمولة {amount}', {'amount': egp(e.commission)})
+                  : null,
             ),
-          ),
+          ],
       ],
     );
   }
@@ -253,7 +263,7 @@ class PeriodTabs extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(4),
       decoration: BoxDecoration(
-        color: tayarakDivider,
+        color: tayarakCanvas,
         borderRadius: BorderRadius.circular(14),
       ),
       child: Stack(
@@ -262,7 +272,7 @@ class PeriodTabs extends StatelessWidget {
             child: AnimatedAlign(
               duration: still
                   ? Duration.zero
-                  : const Duration(milliseconds: 280),
+                  : const Duration(milliseconds: 250),
               curve: Curves.easeOutCubic,
               alignment: AlignmentDirectional(
                 -1 + 2 * selected / (labels.length - 1),
@@ -272,10 +282,10 @@ class PeriodTabs extends StatelessWidget {
                 widthFactor: 1 / labels.length,
                 child: Container(
                   decoration: BoxDecoration(
-                    color: Colors.white,
+                    color: tayarakSurface,
                     borderRadius: BorderRadius.circular(10),
                     boxShadow: const [
-                      BoxShadow(color: Color(0x14000000), blurRadius: 4),
+                      BoxShadow(color: Color(0x1A000000), blurRadius: 4),
                     ],
                   ),
                 ),
@@ -297,11 +307,14 @@ class PeriodTabs extends StatelessWidget {
                         child: Center(
                           child: Text(
                             label,
+                            textAlign: TextAlign.center,
                             style: TextStyle(
                               color: index == selected
-                                  ? tayarakDeepRed
+                                  ? tayarakInk
                                   : tayarakMuted,
-                              fontWeight: FontWeight.w800,
+                              fontWeight: index == selected
+                                  ? FontWeight.w800
+                                  : FontWeight.w600,
                             ),
                           ),
                         ),
@@ -317,85 +330,177 @@ class PeriodTabs extends StatelessWidget {
   }
 }
 
-/// The small red card: the period's total and how many deliveries made it.
-class EarningsHero extends StatelessWidget {
-  const EarningsHero({
+/// Tayarak's commission still on the Rider (design v5 ٣), apart from the earnings: the amount, when it falls due, and
+/// the statement, which says how to settle it with finance. Nothing is paid in the app.
+class CommissionDueCard extends StatelessWidget {
+  const CommissionDueCard({
     super.key,
-    required this.title,
     required this.amount,
-    required this.count,
+    required this.overdue,
+    required this.onOpen,
+    this.dueDays,
+    this.charges,
   });
-  final String title, amount;
-  final int count;
+  final String amount;
+
+  /// Fault charges owed apart from commission, when there are any.
+  final String? charges;
+  final bool overdue;
+  final int? dueDays;
+  final VoidCallback? onOpen;
   @override
   Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
+    margin: const EdgeInsets.only(top: 12),
+    padding: const EdgeInsets.all(14),
     decoration: BoxDecoration(
-      borderRadius: BorderRadius.circular(22),
-      gradient: const LinearGradient(
-        begin: AlignmentDirectional.topStart,
-        end: AlignmentDirectional.bottomEnd,
-        colors: [tayarakRed, tayarakDeepRed],
-      ),
+      color: tayarakGoldSoft,
+      borderRadius: BorderRadius.circular(18),
+      border: Border.all(color: overdue ? errorBorder : warningBorder),
     ),
-    child: Row(
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                title,
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontSize: 13,
-                  fontWeight: FontWeight.w700,
-                ),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Padding(
+              padding: EdgeInsets.only(top: 2),
+              child: Icon(
+                Icons.account_balance_outlined,
+                color: warningInk,
+                size: 26,
               ),
-              FittedBox(
-                fit: BoxFit.scaleDown,
-                alignment: AlignmentDirectional.centerStart,
-                child: Text(
-                  amount,
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    tr('عليك عمولة {amount}', {'amount': amount}),
+                    style: const TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                  if (charges != null)
+                    Text(
+                      tr('ورسوم مخالفات: {amount}', {'amount': charges}),
+                      style: const TextStyle(fontWeight: FontWeight.w700),
+                    ),
+                  Text(
+                    overdue
+                        ? tr(
+                            'عدّى ميعادها • مش هتجيلك عروض جديدة لحد ما تسدّدها للمالية',
+                          )
+                        : dueDays != null
+                        ? tr('سدّدها للمالية خلال {days} يوم من التوصيلة', {
+                            'days': dueDays,
+                          })
+                        : tr('بتسدّدها للمالية، مش من التطبيق'),
+                    style: TextStyle(
+                      color: overdue ? errorInk : warningInk,
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+        if (onOpen != null) ...[
+          const SizedBox(height: 10),
+          FilledButton.icon(
+            key: const ValueKey('commission-statement'),
+            style: FilledButton.styleFrom(
+              backgroundColor: tayarakInk,
+              foregroundColor: Colors.white,
+              minimumSize: const Size.fromHeight(48),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
+            ),
+            onPressed: onOpen,
+            icon: const Icon(Icons.receipt_long_outlined, size: 20),
+            label: Text(tr('كشف الحساب')),
+          ),
+        ],
+      ],
+    ),
+  );
+}
+
+/// One delivery in «فلوسي»: what it was, when, what the Rider earned on it and the commission on it, apart.
+class EarningRow extends StatelessWidget {
+  const EarningRow({
+    super.key,
+    required this.title,
+    required this.when,
+    required this.amount,
+    this.commission,
+  });
+  final String title, when, amount;
+  final String? commission;
+  @override
+  Widget build(BuildContext context) => MergeSemantics(
+    child: Padding(
+      padding: const EdgeInsets.symmetric(vertical: 10),
+      child: Row(
+        children: [
+          Container(
+            width: 44,
+            height: 44,
+            decoration: BoxDecoration(
+              color: tayarakCanvas,
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: const Icon(Icons.delivery_dining, color: tayarakInk),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
                   style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 30,
-                    fontWeight: FontWeight.w900,
-                    height: 1.25,
+                    fontSize: 15.5,
+                    fontWeight: FontWeight.w700,
                   ),
                 ),
-              ),
-            ],
-          ),
-        ),
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-          decoration: BoxDecoration(
-            color: const Color(0x2EFFFFFF),
-            borderRadius: BorderRadius.circular(14),
-          ),
-          child: Column(
-            children: [
-              Text(
-                '$count',
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontSize: 20,
-                  fontWeight: FontWeight.w900,
+                Text(
+                  when,
+                  style: const TextStyle(color: tayarakMuted, fontSize: 13),
                 ),
-              ),
-              Text(
-                tr('توصيلات'),
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontSize: 11.5,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-            ],
+              ],
+            ),
           ),
-        ),
-      ],
+          const SizedBox(width: 8),
+          Flexible(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                Text(
+                  amount,
+                  textAlign: TextAlign.end,
+                  style: const TextStyle(
+                    color: successInk,
+                    fontSize: 16,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                if (commission != null)
+                  Text(
+                    commission!,
+                    textAlign: TextAlign.end,
+                    style: const TextStyle(color: tayarakMuted, fontSize: 12.5),
+                  ),
+              ],
+            ),
+          ),
+        ],
+      ),
     ),
   );
 }

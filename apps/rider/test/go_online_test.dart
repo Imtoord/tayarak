@@ -105,7 +105,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(availability, [true], reason: 'online once, never switched off');
       expect(sent, hasLength(1), reason: 'the first fix reached the service');
-      expect(find.text('متصل وبتستقبل عروض'), findsOneWidget);
+      expect(find.text('متصل • مستني طلبات'), findsOneWidget);
       expect(
         find.textContaining('موقعك مش بيتبعت'),
         findsNothing,

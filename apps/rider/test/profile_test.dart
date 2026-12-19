@@ -102,7 +102,7 @@ void main() {
     expect(find.text('حساب شغّال'), findsOneWidget);
     expect(find.text('+201001234567'), findsOneWidget);
     expect(find.text('موتوسيكل'), findsOneWidget);
-    expect(find.text('الفلوس والكشوف'), findsOneWidget);
+    expect(find.text('كشف حسابي'), findsOneWidget);
     expect(find.text('الإدارة موقفة حسابك عن العروض'), findsNothing);
   });
 
@@ -110,7 +110,7 @@ void main() {
     await show(t, status: 'INACTIVE', awaiting: true);
     expect(find.text('مستني موافقة الإدارة'), findsOneWidget);
     expect(find.text('حسابك اتعمل ومستني الموافقة'), findsOneWidget);
-    expect(find.text('الفلوس والكشوف'), findsNothing);
+    expect(find.text('كشف حسابي'), findsNothing);
   });
 
   testWidgets('paused by staff: the notice with support', (t) async {

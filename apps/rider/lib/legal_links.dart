@@ -1,6 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:tayarak_api/l10n.dart';
-import 'package:tayarak_api/ui.dart';
+import 'package:tayarak_api/rider_kit.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 /// Privacy policy, terms and account deletion on the portal (roadmap F6g). Shown when the build names the portal:
@@ -10,7 +10,7 @@ const legalBase = String.fromEnvironment('LEGAL_BASE_URL');
 List<Widget> legalLinks() {
   if (!legalBase.startsWith('https://')) return const [];
   final base = Uri.parse(legalBase.endsWith('/') ? legalBase : '$legalBase/');
-  Widget link(IconData icon, String title, String path) => LinkTile(
+  Widget link(IconData icon, String title, String path) => KitRow(
     icon: icon,
     title: title,
     onTap: () =>

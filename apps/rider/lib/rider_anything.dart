@@ -7,6 +7,7 @@ import 'package:tayarak_api/keep_fresh.dart';
 import 'package:tayarak_api/l10n.dart';
 import 'package:tayarak_api/tayarak_api.dart';
 import 'package:tayarak_api/photo.dart';
+import 'package:tayarak_api/rider_kit.dart';
 import 'package:tayarak_api/ui.dart';
 
 // "اطلب أي حاجة" for the Rider (docs/production/ANYTHING_ORDERS.md): take a nearby request, buy it with your own cash
@@ -737,24 +738,44 @@ class _RiderAnythingTileState extends State<RiderAnythingTile> {
   Widget build(BuildContext context) {
     final b = board;
     if (b == null || b.reason == 'CLOSED') return const SizedBox.shrink();
-    return LinkTile(
-      icon: Icons.shopping_basket_outlined,
-      title: tr('اطلب أي حاجة'),
-      subtitle: b.mine.isNotEmpty
-          ? tr('عندك طلب شغال')
-          : b.open.isEmpty
-          ? tr('مفيش طلبات قريبة دلوقتي')
-          : tr('{n} طلب قريب منك', {'n': '${b.open.length}'}),
-      onTap: () async {
-        await Navigator.push<void>(
-          context,
-          MaterialPageRoute(
-            builder: (_) =>
-                RiderAnythingScreen(api: widget.api, photo: widget.photo),
+    Future<void> show() async {
+      await Navigator.push<void>(
+        context,
+        MaterialPageRoute(
+          builder: (_) =>
+              RiderAnythingScreen(api: widget.api, photo: widget.photo),
+        ),
+      );
+      await load();
+    }
+
+    return RiderPanel(
+      padding: const EdgeInsets.symmetric(horizontal: 14),
+      child: KitRow(
+        icon: Icons.shopping_basket_outlined,
+        iconColor: warningInk,
+        iconBackground: tayarakGoldSoft,
+        title: tr('اطلب أي حاجة'),
+        subtitle: b.mine.isNotEmpty
+            ? tr('عندك طلب شغال')
+            : b.open.isEmpty
+            ? tr('مفيش طلبات قريبة دلوقتي')
+            : tr('{n} طلب قريب منك', {'n': '${b.open.length}'}),
+        onTap: show,
+        trailing: OutlinedButton(
+          style: OutlinedButton.styleFrom(
+            foregroundColor: tayarakDeepRed,
+            side: const BorderSide(color: tayarakRed, width: 1.5),
+            minimumSize: const Size(48, 48),
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12),
+            ),
           ),
-        );
-        await load();
-      },
+          onPressed: show,
+          child: Text(tr('شوفهم')),
+        ),
+      ),
     );
   }
 }

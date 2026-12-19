@@ -28,6 +28,7 @@ import 'legal_links.dart';
 import 'rider_anything.dart';
 import 'rider_design.dart';
 import 'rider_earnings.dart';
+import 'rider_home.dart';
 import 'rider_profile.dart';
 import 'rider_photo_screen.dart';
 import 'map_tiles.dart';
@@ -94,10 +95,18 @@ class _ConnectedRiderState extends State<ConnectedRider>
   /// offer could stay without streets until the map was rebuilt (seen on the emulator; its tiles are cached).
   int basemapEpoch = 0;
   final mapTimers = <Timer>[];
+
+  /// 0 «الطلبات», 1 «فلوسي», 2 «حسابي».
   int tab = 0;
 
-  /// Pulling «أرباحي» down builds it again, so it reads the statement again.
-  int earningsEpoch = 0;
+  /// On «الطلبات» with a trip in hand: the full-screen map instead of the list of offers.
+  bool tripOpen = false;
+
+  /// Pulling «فلوسي» down builds it again, so it reads the statement again; the same for today's figures.
+  int earningsEpoch = 0, figuresEpoch = 0;
+
+  /// How many seconds an offer that can run out had left when this screen first saw it, for its time bar.
+  final offerSeen = <String, int>{};
   String? error, routeProblem;
   DateTime? lastRead;
   Timer? timer;
@@ -400,7 +409,10 @@ class _ConnectedRiderState extends State<ConnectedRider>
         rides = ridesNow;
         liveOrders = live;
         // A trip just accepted, or open when the app starts: straight to its map, unless offers wait on «الرئيسية».
-        if (moved && ridesNow?.ride == null && self.offers.isEmpty) tab = 1;
+        if (moved && ridesNow?.ride == null && self.offers.isEmpty) {
+          tab = 0;
+          tripOpen = true;
+        }
       });
       followRider(current?.location);
       if (!self.online &&
@@ -482,10 +494,12 @@ class _ConnectedRiderState extends State<ConnectedRider>
     final width =
         MediaQuery.sizeOf(context).width -
         MediaQuery.paddingOf(context).horizontal;
-    final limit = api.authenticated ? 960.0 : 560.0;
-    return EdgeInsets.symmetric(
-      horizontal: 20.0 + ((width - limit) / 2).clamp(0.0, double.infinity),
-      vertical: 20,
+    final limit = api.authenticated ? 720.0 : 560.0;
+    return EdgeInsets.fromLTRB(
+      16.0 + ((width - limit) / 2).clamp(0.0, double.infinity),
+      8,
+      16.0 + ((width - limit) / 2).clamp(0.0, double.infinity),
+      24,
     );
   }
 
@@ -505,163 +519,226 @@ class _ConnectedRiderState extends State<ConnectedRider>
     if (reload && mounted && api.authenticated) await perform(read);
   }
 
-  Widget heading(String title) => Padding(
-    padding: const EdgeInsets.only(top: 22, bottom: 6),
-    child: Semantics(
-      header: true,
-      child: Text(
-        title,
-        style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w900),
-      ),
-    ),
-  );
-
-  /// The buttons at the top: language, chats, notices and a refresh (a pull on the page refreshes too).
+  /// The round buttons at the top of «الطلبات»: notices and a refresh (a pull on the page refreshes too). Signed
+  /// out: the language and, in a demo build, the simulation.
   List<Widget> topActions(bool signedIn, {bool refresh = false}) => [
-    const LanguageSwitch(),
     if (signedIn) ...[
-      IconButton(
-        tooltip: tr('محادثاتي'),
-        onPressed: busy ? null : () => open(() => ChatInboxScreen(api: api)),
-        icon: const Icon(Icons.forum_outlined),
-      ),
-      IconButton(
+      RoundAction(
+        icon: Icons.notifications_outlined,
         tooltip: tr('إشعارات الطلبات'),
+        size: 48,
         onPressed: busy ? null : openNotifications,
-        icon: const Icon(Icons.notifications_outlined),
       ),
-      if (refresh)
-        IconButton(
+      if (refresh) ...[
+        const SizedBox(width: 6),
+        RoundAction(
+          icon: Icons.refresh,
           tooltip: tr('تحديث الرحلة والعروض'),
+          size: 48,
           onPressed: busy ? null : () => perform(read),
-          icon: const Icon(Icons.refresh),
         ),
-    ] else if (TayarakApi.showDemoNotes)
-      TextButton(
-        onPressed: () => Navigator.push(
-          context,
-          MaterialPageRoute<void>(builder: (_) => const RiderDemo()),
+      ],
+    ] else ...[
+      const LanguageSwitch(),
+      if (TayarakApi.showDemoNotes)
+        TextButton(
+          onPressed: () => Navigator.push(
+            context,
+            MaterialPageRoute<void>(builder: (_) => const RiderDemo()),
+          ),
+          child: Text(tr('جرّب محاكاة')),
         ),
-        child: Text(tr('جرّب محاكاة')),
-      ),
+    ],
   ];
 
-  /// A trip of shop orders or parcels in hand (a personal ride has its own card on «الرئيسية»).
+  /// A trip of shop orders or parcels in hand (a personal ride has its own card on «الطلبات»).
   bool get hasTrip => rides?.ride == null && route?.stops.isNotEmpty == true;
 
+  /// «الطلبات» shows the trip's full-screen map.
+  bool get showTrip => tab == 0 && tripOpen && hasTrip;
+
+  /// To the trip's map (call inside setState).
+  void openTrip() {
+    tab = 0;
+    tripOpen = true;
+    panMap = false;
+  }
+
   Widget buildPage(BuildContext context) {
-    final signedIn = api.authenticated, home = signedIn && tab == 0;
+    final signedIn = api.authenticated;
+    if (!signedIn) {
+      return Scaffold(
+        appBar: AppBar(
+          title: Text(tr('طيارك • المندوب')),
+          titleTextStyle: const TextStyle(
+            fontFamily: 'Cairo',
+            color: tayarakMuted,
+            fontSize: 15,
+            fontWeight: FontWeight.w700,
+          ),
+          actions: topActions(false),
+        ),
+        body: SafeArea(
+          child: ListView(
+            key: const ValueKey(-1),
+            padding: responsiveBodyPadding(context),
+            children: [
+              if (busy)
+                LinearProgressIndicator(semanticsLabel: tr('جاري التحديث')),
+              if (error != null) Notice(error!),
+              ...signIn(),
+            ],
+          ),
+        ),
+      );
+    }
     final page = RefreshIndicator(
       onRefresh: () async {
-        if (signedIn && tab == 2) setState(() => earningsEpoch++);
-        if (signedIn) await perform(read);
+        if (tab == 1) setState(() => earningsEpoch++);
+        if (tab == 0) setState(() => figuresEpoch++);
+        await perform(read);
       },
       child: ListView(
-        key: ValueKey(signedIn ? tab : -1),
+        key: ValueKey(tab),
         physics: const AlwaysScrollableScrollPhysics(),
         padding: responsiveBodyPadding(context),
         children: [
           if (busy) LinearProgressIndicator(semanticsLabel: tr('جاري التحديث')),
           if (error != null) Notice(error!),
-          if (!signedIn)
-            ...signIn()
-          else
-            ...switch (tab) {
-              0 => homeTab(),
-              1 => tripsTab(),
-              2 => [
-                RiderEarningsPage(
-                  api: api,
-                  key: ValueKey('earnings-$earningsEpoch'),
-                ),
-              ],
-              _ => account(),
-            },
+          ...switch (tab) {
+            0 => homeTab(),
+            1 => [
+              RiderEarningsPage(
+                api: api,
+                key: ValueKey('earnings-$earningsEpoch'),
+                onStatement: busy
+                    ? null
+                    : () => open(() => RiderStatementScreen(api: api)),
+                accounts: moneyLinks(),
+              ),
+            ],
+            _ => account(),
+          },
         ],
       ),
     );
+    final Widget body = switch (tab) {
+      0 when showTrip => SafeArea(bottom: false, child: tripView()),
+      0 => Column(
+        children: [
+          topBar(),
+          Expanded(child: page),
+        ],
+      ),
+      1 => Column(
+        children: [
+          RiderPageBar(title: tr('فلوسي')),
+          Expanded(child: page),
+        ],
+      ),
+      _ => Column(
+        children: [
+          RiderPageBar(title: tr('حسابي')),
+          Expanded(child: page),
+        ],
+      ),
+    };
     return Scaffold(
-      appBar: home || (signedIn && tab == 2)
-          ? null
-          : AppBar(
-              title: Text(
-                !signedIn
-                    ? tr('طيارك • المندوب')
-                    : tab == 1
-                    ? tr('رحلتك')
-                    : tr('حسابك'),
-              ),
-              actions: topActions(signedIn),
-            ),
-      bottomNavigationBar: signedIn
-          ? RiderNavBar(
-              selected: tab,
-              onSelected: (value) => setState(() => tab = value),
-              items: [
-                NavItem(Icons.home_outlined, Icons.home, tr('الرئيسية')),
-                NavItem(Icons.route_outlined, Icons.route, tr('الرحلات')),
-                NavItem(
-                  Icons.account_balance_wallet_outlined,
-                  Icons.account_balance_wallet,
-                  tr('أرباحي'),
-                ),
-                NavItem(Icons.person_outline, Icons.person, tr('حسابي')),
-              ],
-            )
-          : null,
-      body: home
-          ? Column(
-              children: [
-                topBar(),
-                Expanded(child: page),
-              ],
-            )
-          : signedIn && tab == 1 && hasTrip
-          ? SafeArea(child: tripView())
-          : SafeArea(child: page),
+      bottomNavigationBar: RiderNavBar(
+        selected: tab,
+        onSelected: (value) => setState(() {
+          // «الطلبات» again while its map shows: back to the offers.
+          if (value == 0 && showTrip) tripOpen = false;
+          tab = value;
+        }),
+        items: [
+          NavItem(
+            Icons.delivery_dining_outlined,
+            Icons.delivery_dining,
+            tr('الطلبات'),
+          ),
+          NavItem(
+            Icons.account_balance_wallet_outlined,
+            Icons.account_balance_wallet,
+            tr('فلوسي'),
+          ),
+          NavItem(Icons.person_outline, Icons.person, tr('حسابي')),
+        ],
+      ),
+      body: body,
     );
   }
 
-  /// The red bar of «الرئيسية»: the receive-offers switch lives in it.
+  /// The top of «الطلبات»: the receive-offers switch lives in it.
   Widget topBar() {
     final me = rider, online = me?.online == true;
-    return RiderTopBar(
+    final carrying = me == null || me.activeOrders == 0
+        ? null
+        : tr('طلبات معاك: {count}', {'count': me.activeOrders});
+    final state = me == null
+        ? tr('جاري التحميل')
+        : online
+        ? (carrying == null ? tr('متصل • مستني طلبات') : tr('متصل'))
+        : me.status != 'ACTIVE'
+        ? me.awaitingApproval
+              ? tr('مستني موافقة الإدارة')
+              : tr('موقوف عن العروض')
+        : tr('مش متصل');
+    final name = api.identity!.name.trim().split(RegExp(r'\s+')).first;
+    return RiderHeader(
       photo: OwnRiderPhoto(api: api, fallback: Icons.person),
-      name: api.identity!.name,
+      greeting: tr('أهلاً يا {name}', {'name': isolate(name)}),
       online: me == null ? null : online,
-      status: me == null
-          ? tr('جاري التحميل')
-          : online
-          ? tr('متصل وبتستقبل عروض')
-          : me.status != 'ACTIVE'
-          ? me.awaitingApproval
-                ? tr('مستني موافقة الإدارة')
-                : tr('موقوف عن العروض')
-          : tr('مش متصل'),
+      status: carrying == null ? state : '$state • $carrying',
       onChanged: !busy && me?.status == 'ACTIVE' ? switchWork : null,
       actions: topActions(true, refresh: true),
-      orders: me == null || me.activeOrders == 0
-          ? null
-          : tr('طلبات معاك: {count}', {'count': me.activeOrders}),
     );
   }
 
+  /// Sign-in (design v5 ١): the mark, one card for the number or email and the password, and the new-account way in
+  /// that the card already has.
   List<Widget> signIn() => [
+    const SizedBox(height: 4),
+    Center(
+      child: Container(
+        width: 104,
+        height: 104,
+        decoration: BoxDecoration(
+          color: tayarakRedSoft,
+          borderRadius: BorderRadius.circular(28),
+        ),
+        child: const Icon(Icons.delivery_dining, size: 60, color: tayarakRed),
+      ),
+    ),
     const SizedBox(height: 12),
+    Text(
+      tr('طيارك'),
+      textAlign: TextAlign.center,
+      style: const TextStyle(
+        color: tayarakDeepRed,
+        fontSize: 34,
+        fontWeight: FontWeight.w900,
+        height: 1.2,
+      ),
+    ),
     Text(
       tr('أهلاً بيك يا كابتن'),
-      style: const TextStyle(fontSize: 25, fontWeight: FontWeight.w900),
+      textAlign: TextAlign.center,
+      style: const TextStyle(fontSize: 21, fontWeight: FontWeight.w800),
     ),
     Text(
-      tr('سجّل دخولك علشان تشوف رحلتك والعروض المتاحة.'),
-      style: const TextStyle(color: tayarakMuted),
+      tr('وصّل طلبات واكسب كل يوم'),
+      textAlign: TextAlign.center,
+      style: const TextStyle(color: tayarakMuted, fontSize: 15),
     ),
-    const SizedBox(height: 12),
+    const SizedBox(height: 16),
     SignInCard(api: api, role: 'RIDER', onSignedIn: () => perform(read)),
+    const SizedBox(height: 8),
     Text(
       tr(
         'الإدارة بتراجع كل حساب قبل ما يستقبل طلبات. موقعك بيتبعت بس وانت مشغّل «الاستقبال».',
       ),
+      textAlign: TextAlign.center,
       style: const TextStyle(fontSize: 13, color: tayarakMuted),
     ),
   ];
@@ -669,6 +746,15 @@ class _ConnectedRiderState extends State<ConnectedRider>
   List<Widget> homeTab() {
     final offers = rider?.offers ?? const <RiderOffer>[];
     final next = rides?.ride == null ? route?.stops.firstOrNull : null;
+    final me = rider;
+    final active = me != null && me.status == 'ACTIVE';
+    final idle =
+        active &&
+        offers.isEmpty &&
+        (rides?.offers.isEmpty ?? true) &&
+        rides?.ride == null &&
+        next == null;
+    void openPhoto() => open(() => RiderPhotoScreen(api: api), reload: true);
     return [
       if (routeProblem != null)
         Notice(
@@ -677,19 +763,20 @@ class _ConnectedRiderState extends State<ConnectedRider>
           }),
           tone: Tone.warning,
         ),
-      if (rider != null && rider!.status != 'ACTIVE')
-        rider!.awaitingApproval
-            ? Notice(
-                tr(
-                  'حسابك اتعمل ومستني موافقة الإدارة. هيكلموك على رقمك، وهيوصلك إيميل لما يتفعّل.',
-                ),
-                tone: Tone.info,
-              )
-            : Notice(
-                tr('الإدارة موقفة حسابك عن استقبال العروض. كلّمهم.'),
-                tone: Tone.warning,
-              ),
+      if (me != null && me.status != 'ACTIVE' && !me.awaitingApproval)
+        Notice(
+          tr('الإدارة موقفة حسابك عن استقبال العروض. كلّمهم.'),
+          tone: Tone.warning,
+        ),
       ?resumeSharing(),
+      if (me != null && me.awaitingApproval)
+        ApprovalSteps(
+          api: api,
+          onPhoto: busy ? null : openPhoto,
+          onSupport: busy ? null : () => open(() => SupportScreen(api: api)),
+        ),
+      if (active)
+        RiderTodayFigures(api: api, key: ValueKey('figures-$figuresEpoch')),
       if (rides?.ride != null) ...[
         SectionTitle(tr('المشوار اللي معاك')),
         RiderRideCard(
@@ -705,235 +792,112 @@ class _ConnectedRiderState extends State<ConnectedRider>
         for (final offer in rides!.offers) rideOfferCard(offer),
       ],
       if (offers.isNotEmpty) ...[
-        SectionTitle(
-          offers.length == 1 ? tr('عرض جديد') : tr('العروض المتاحة'),
-          note: offers.length == 1
-              ? null
-              : tr('{count} عروض', {'count': offers.length}),
-        ),
+        if (offers.length > 1)
+          SectionTitle(
+            tr('العروض المتاحة'),
+            note: tr('{count} عروض', {'count': offers.length}),
+          )
+        else
+          const SizedBox(height: 16),
         ...offers.map(offerCard),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 8),
+          child: Text(
+            tr('لو مش هتقدر، دوس «مش هقدر» علشان العرض يروح لطيار تاني.'),
+            textAlign: TextAlign.center,
+            style: const TextStyle(color: tayarakMuted, fontSize: 13),
+          ),
+        ),
       ],
       if (next != null) ...[
         SectionTitle(
           tr('الرحلة الشغالة'),
           note: tr('طلبات معاك: {count}', {'count': rider?.activeOrders ?? 1}),
         ),
-        Card(
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                stepPanel(next),
-                const SizedBox(height: 4),
-                TextButton.icon(
-                  onPressed: () => setState(() => tab = 1),
-                  icon: const Icon(Icons.map_outlined),
-                  label: Text(tr('افتح الخريطة')),
-                ),
-              ],
-            ),
+        RiderPanel(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              StepChips(
+                pickup: next.kind == 'PICKUP',
+                left: route!.stops.length,
+                onStops: showStops,
+              ),
+              const SizedBox(height: 8),
+              stepPanel(next),
+              const SizedBox(height: 8),
+              plainButton(
+                tr('افتح الخريطة'),
+                icon: Icons.map_outlined,
+                onPressed: () => setState(openTrip),
+              ),
+            ],
           ),
         ),
       ],
-      if (rider != null &&
-          rider!.status == 'ACTIVE' &&
-          offers.isEmpty &&
-          (rides?.offers.isEmpty ?? true) &&
-          rides?.ride == null &&
-          next == null)
-        rider!.online ? waitingCard() : offlineCard(),
-      if (rider != null) RiderTodayStats(api: api),
-      const SizedBox(height: 8),
-      RiderAnythingTile(api: api),
-      RiderRatingTile(api: api),
+      if (idle && me.online)
+        SearchingCard(
+          sentSecondsAgo: switch (device.lastSent ?? positionSent) {
+            final sent? => DateTime.now().difference(sent).inSeconds,
+            null => null,
+          },
+        ),
+      if (idle && !me.online) ...[
+        OfflineHero(
+          label: widget.simulatePosition || locationAllowed == true
+              ? tr('ابدأ الشغل')
+              : tr('ابدأ الشغل واسمح بالموقع'),
+          onStart: busy ? null : () => switchWork(true),
+        ),
+        AccountChecks(
+          api: api,
+          rider: me,
+          location: widget.simulatePosition ? true : locationAllowed,
+          onPhoto: busy ? null : openPhoto,
+        ),
+      ],
+      if (active) ...[
+        SectionTitle(tr('شغل تاني قريب منك')),
+        RiderAnythingTile(api: api),
+        if (rides != null)
+          RiderPanel(
+            padding: const EdgeInsets.symmetric(horizontal: 14),
+            child: KitRow(
+              icon: Icons.hail,
+              iconColor: infoInk,
+              iconBackground: infoSoft,
+              title: tr('مشاوير شخصية'),
+              subtitle: rides!.offers.isEmpty
+                  ? tr('مفيش مشاوير دلوقتي')
+                  : tr('{count} مشوار مستني ردك', {
+                      'count': rides!.offers.length,
+                    }),
+              onTap: busy ? null : () => open(() => RiderRideHistory(api: api)),
+            ),
+          ),
+      ],
     ];
   }
 
-  /// Offline, as in the owner's design: what is missing for offers to come, and one button that fixes it.
-  Widget offlineCard() {
-    final location = locationAllowed;
-    return Card(
-      margin: const EdgeInsets.only(top: 16),
-      child: Padding(
-        padding: const EdgeInsets.all(18),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            const Center(
-              child: IconBadge(Icons.location_off_outlined, size: 52),
-            ),
-            const SizedBox(height: 10),
-            Text(
-              tr('مفيش عروض هتوصلك كده'),
-              textAlign: TextAlign.center,
-              style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w900),
-            ),
-            Text(
-              tr(
-                'علشان يوصلك طلب، لازم الاستقبال يكون شغّال والتطبيق يعرف مكانك.',
-              ),
-              textAlign: TextAlign.center,
-              style: const TextStyle(color: tayarakMuted),
-            ),
-            const SizedBox(height: 12),
-            CheckRow(label: tr('الاستقبال'), value: tr('مقفول'), ok: false),
-            if (!widget.simulatePosition)
-              CheckRow(
-                label: tr('الموقع'),
-                value: location == null
-                    ? tr('هنطلبه لما تشغّل الاستقبال')
-                    : location
-                    ? tr('مسموح')
-                    : tr('مش مسموح للتطبيق'),
-                ok: location,
-              ),
-            const SizedBox(height: 12),
-            FilledButton(
-              style: FilledButton.styleFrom(
-                backgroundColor: tayarakDeepRed,
-                minimumSize: const Size.fromHeight(52),
-              ),
-              onPressed: busy ? null : () => switchWork(true),
-              child: Text(
-                widget.simulatePosition || location == true
-                    ? tr('شغّل الاستقبال')
-                    : tr('شغّل الاستقبال واسمح بالموقع'),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  /// Online with nothing in hand: waiting, and whether this phone's position is reaching the service.
-  Widget waitingCard() {
-    final sent = device.lastSent ?? positionSent;
-    final seconds = sent == null
-        ? null
-        : DateTime.now().difference(sent).inSeconds;
-    return Card(
-      margin: const EdgeInsets.only(top: 16),
-      child: Padding(
-        padding: const EdgeInsets.all(18),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            const Center(
-              child: IconBadge(
-                Icons.notifications_active_outlined,
-                size: 52,
-                color: riderGreen,
-                background: riderGreenSoft,
-              ),
-            ),
-            const SizedBox(height: 10),
-            Text(
-              tr('مستني طلب'),
-              textAlign: TextAlign.center,
-              style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w900),
-            ),
-            Text(
-              tr('إنت متصل، أول ما يجي عرض هيظهر هنا على طول.'),
-              textAlign: TextAlign.center,
-              style: const TextStyle(color: tayarakMuted),
-            ),
-            if (seconds != null) ...[
-              const SizedBox(height: 10),
-              Text(
-                seconds < 60
-                    ? tr('الموقع بيتبعت • آخر تحديث من {n} ثانية', {
-                        'n': seconds,
-                      })
-                    : tr('الموقع بيتبعت • آخر تحديث من {n} دقيقة', {
-                        'n': seconds ~/ 60,
-                      }),
-                textAlign: TextAlign.center,
-                style: const TextStyle(
-                  color: riderGreen,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-            ],
-            const SizedBox(height: 4),
-            Text(
-              tr('لو النت قطع، العروض هتظهر أول ما يرجع.'),
-              textAlign: TextAlign.center,
-              style: const TextStyle(color: tayarakMuted, fontSize: 13),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  /// «الرحلات»: the trip in hand, map first.
-  List<Widget> tripsTab() {
-    if (rides?.ride != null) {
-      return [
-        EmptyState(
-          icon: Icons.hail,
-          title: tr('المشوار اللي معاك في الرئيسية'),
-          message: tr('خطوات المشوار وزرايره في أول تاب.'),
-        ),
-      ];
-    }
-    // With stops the map fills the screen (tripView); here only the empty trip.
-    return [
-      EmptyState(
-        icon: Icons.delivery_dining,
-        title: route == null
-            ? tr('مفيش رحلة مقبولة حاليًا')
-            : routeState(route!.state),
-        message: tr('لما تقبل عرض، محطاتك هتظهر هنا بالترتيب.'),
-      ),
-      if (route != null && custody?.historyEnabled == true)
-        LinkTile(
-          icon: Icons.fact_check_outlined,
-          title: tr('استلام البضاعة من المحل'),
-          onTap: busy
-              ? null
-              : () => open(() => RiderCustodyScreen(api: api), reload: true),
-        ),
-    ];
-  }
-
-  /// What used to be «فلوسي», other than earnings: the statement, real orders, cash for goods and the legal pages.
+  /// «حساباتك» on «فلوسي» (design v5 ١١): the Rider's account with Tayarak, the goods money of their orders, and goods
+  /// money owed back to them. Each one apart, on its own screen.
   List<Widget> moneyLinks() => [
-    LinkTile(
+    KitRow(
       icon: Icons.receipt_long_outlined,
       title: tr('حسابي مع طيارك'),
-      subtitle: tr('نصيبك من التوصيل، العمولة، والكشوف'),
+      subtitle: tr('الباقي عليك والكشوف المقفولة'),
       onTap: busy ? null : () => open(() => SettlementsScreen(api: api)),
     ),
-    LinkTile(
-      icon: Icons.local_atm_outlined,
-      title: tr('الطلبات الحقيقية'),
-      subtitle: tr('ادفع للمحل، وحصّل من العميل، وشوف عمولتك'),
-      onTap: busy ? null : () => open(() => RiderLiveScreen(api: api)),
-    ),
-    LinkTile(
-      icon: Icons.local_shipping_outlined,
-      title: tr('الطرود'),
-      subtitle: tr('استلم من الراسل، وسلّم بكود المستلم'),
-      onTap: busy ? null : () => open(parcels),
-    ),
-    LinkTile(
-      icon: Icons.hail,
-      title: tr('مشاويري'),
-      subtitle: tr('المشاوير الشخصية اللي خلّصتها ونصيبك منها'),
-      onTap: busy ? null : () => open(() => RiderRideHistory(api: api)),
-    ),
-    LinkTile(
-      icon: Icons.receipt_long_outlined,
+    KitRow(
+      icon: Icons.storefront_outlined,
       title: tr('فلوس بضاعة طلباتك'),
       subtitle: tr('اللي دفعته للمحلات واستلمته من العملاء'),
       onTap: busy ? null : () => open(() => RiderFundingScreen(api: api)),
     ),
-    LinkTile(
+    KitRow(
       icon: Icons.account_balance_wallet_outlined,
       title: tr('فلوس بضاعة راجعة لك من طيارك'),
+      subtitle: tr('اللي هترجعلك وتأكد إنك استلمتها'),
       onTap: busy
           ? null
           : () => open(() => BeneficiaryReceiptsScreen(api: api)),
@@ -943,6 +907,7 @@ class _ConnectedRiderState extends State<ConnectedRider>
   /// Shared by the card's notice and the «صورتي» line on «حسابي».
   final profileFacts = ValueNotifier(ProfileFacts());
 
+  /// «حسابي» (design v5 ١٣): the Rider's photo, rating and acceptance on top, then one clean list.
   List<Widget> account() {
     final waiting = rider?.awaitingApproval == true;
     void openPhoto() => open(() => RiderPhotoScreen(api: api), reload: true);
@@ -959,34 +924,79 @@ class _ConnectedRiderState extends State<ConnectedRider>
             ? null
             : () => open(() => RiderStatementScreen(api: api)),
       ),
-      TileGroup(
-        title: tr('بياناتي'),
+      const KitBand(),
+      FlatGroup(
         children: [
-          LinkTile(
-            icon: Icons.person_outline,
-            title: tr('الاسم والموبايل وكلمة المرور'),
-            onTap: busy ? null : () => open(() => AccountScreen(api: api)),
-          ),
           ValueListenableBuilder<ProfileFacts>(
             valueListenable: profileFacts,
-            builder: (context, facts, _) => LinkTile(
-              icon: Icons.photo_camera_front_outlined,
+            builder: (context, facts, _) => KitRow(
+              icon: Icons.account_circle_outlined,
               title: tr('صورتي'),
               subtitle: photoLine(facts.photo),
+              trailing: facts.photo == null ? null : photoChip(facts.photo!),
               onTap: busy ? null : openPhoto,
             ),
           ),
+          KitRow(
+            icon: Icons.badge_outlined,
+            title: tr('بيانات حسابي'),
+            subtitle: tr('الاسم والموبايل وكلمة المرور'),
+            onTap: busy ? null : () => open(() => AccountScreen(api: api)),
+          ),
+          if (!waiting)
+            KitRow(
+              icon: Icons.receipt_long_outlined,
+              title: tr('كشف حسابي'),
+              onTap: busy
+                  ? null
+                  : () => open(() => RiderStatementScreen(api: api)),
+            ),
+          if (!waiting)
+            KitRow(
+              icon: Icons.insights_outlined,
+              title: tr('أدائي'),
+              subtitle: tr('طلباتك وعروضك وتقييمك في آخر أيام'),
+              onTap: busy
+                  ? null
+                  : () => open(() => RiderPerformanceScreen(api: api)),
+            ),
+          KitRow(
+            icon: Icons.notifications_outlined,
+            title: tr('الإشعارات'),
+            onTap: busy ? null : openNotifications,
+          ),
+          KitRow(
+            icon: Icons.forum_outlined,
+            title: tr('محادثاتي'),
+            onTap: busy ? null : () => open(() => ChatInboxScreen(api: api)),
+          ),
         ],
       ),
-      TileGroup(
+      const KitBand(),
+      FlatGroup(
         title: tr('شغلي'),
         children: [
-          RiderPerformanceTile(
-            onTap: busy || waiting
-                ? null
-                : () => open(() => RiderPerformanceScreen(api: api)),
-          ),
-          LinkTile(
+          if (!waiting) ...[
+            KitRow(
+              icon: Icons.local_atm_outlined,
+              title: tr('طلباتي الشغالة'),
+              subtitle: tr('ادفع للمحل، وحصّل من العميل، وشوف عمولتك'),
+              onTap: busy ? null : () => open(() => RiderLiveScreen(api: api)),
+            ),
+            KitRow(
+              icon: Icons.local_shipping_outlined,
+              title: tr('الطرود'),
+              subtitle: tr('استلم من الراسل، وسلّم بكود المستلم'),
+              onTap: busy ? null : () => open(parcels),
+            ),
+            KitRow(
+              icon: Icons.hail,
+              title: tr('مشاويري'),
+              subtitle: tr('المشاوير الشخصية اللي خلّصتها ونصيبك منها'),
+              onTap: busy ? null : () => open(() => RiderRideHistory(api: api)),
+            ),
+          ],
+          KitRow(
             icon: Icons.assignment_return_outlined,
             title: tr('مرتجعات معاك'),
             subtitle: tr('بضاعة لازم ترجع للمحل بعد إلغاء الطلب'),
@@ -994,8 +1004,17 @@ class _ConnectedRiderState extends State<ConnectedRider>
                 ? null
                 : () => open(() => ReturnsScreen(api: api), reload: true),
           ),
+          if (custody?.historyEnabled == true && !hasTrip)
+            KitRow(
+              icon: Icons.fact_check_outlined,
+              title: tr('استلام البضاعة من المحل'),
+              onTap: busy
+                  ? null
+                  : () =>
+                        open(() => RiderCustodyScreen(api: api), reload: true),
+            ),
           if (custody?.historyEnabled == true)
-            LinkTile(
+            KitRow(
               icon: Icons.history,
               title: tr('استلامات سابقة'),
               onTap: busy
@@ -1009,31 +1028,42 @@ class _ConnectedRiderState extends State<ConnectedRider>
             historyOnly: true,
             refreshToken: lastRead?.microsecondsSinceEpoch ?? 0,
           ),
+          RiderRatingTile(api: api),
         ],
       ),
-      // A Rider who waits for approval has no money yet.
-      if (!waiting)
-        TileGroup(title: tr('الفلوس والكشوف'), children: moneyLinks()),
-      TileGroup(
-        title: tr('مساعدة'),
+      const KitBand(),
+      FlatGroup(
         children: [
-          LinkTile(
-            icon: Icons.support_agent,
-            title: tr('المساعدة'),
+          KitRow(
+            icon: Icons.headset_mic_outlined,
+            title: tr('كلّم المساعدة'),
             subtitle: tr('اكتب لطيارك وتابع الرد'),
             onTap: busy ? null : () => open(() => SupportScreen(api: api)),
+          ),
+          KitRow(
+            icon: Icons.language,
+            title: tr('اللغة'),
+            trailing: const LanguageSwitch(),
           ),
           ...legalLinks(),
         ],
       ),
-      const SizedBox(height: 10),
-      TextButton.icon(
-        style: TextButton.styleFrom(foregroundColor: tayarakDeepRed),
+      const SizedBox(height: 16),
+      OutlinedButton.icon(
+        style: OutlinedButton.styleFrom(
+          foregroundColor: tayarakDeepRed,
+          minimumSize: const Size.fromHeight(56),
+          side: const BorderSide(color: tayarakLine),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+          ),
+        ),
         onPressed: busy
             ? null
             : () => perform(() async {
                 await api.logout();
                 tab = 0;
+                tripOpen = false;
                 clearPrivate(sessionChanged: true);
               }),
         icon: const Icon(Icons.logout),
@@ -1173,7 +1203,10 @@ class _ConnectedRiderState extends State<ConnectedRider>
         if (context.mounted) Navigator.pop(context);
       },
       onRide: (context, id) async {
-        setState(() => tab = 0);
+        setState(() {
+          tab = 0;
+          tripOpen = false;
+        });
         await perform(read);
         if (context.mounted) Navigator.pop(context);
       },
@@ -1236,155 +1269,139 @@ class _ConnectedRiderState extends State<ConnectedRider>
     }),
   );
 
-  /// An offer, as in the owner's design: who it is from, where it goes, three figures and the two buttons. No
-  /// countdown: an offer stays until a Rider accepts it (owner, 15 December 2026). Only an offer staff sent to one
-  /// chosen Rider can still run out, and then it says so and its buttons rest.
+  /// An offer (design v5 ٤): where from and to, what the Rider earns and pays, and the two answers. Most offers stay
+  /// until a Rider accepts them (owner, 15 December 2026) and say «مستني ردك»; only an offer staff sent to one chosen
+  /// Rider can run out, and only that one shows its time and the bar that empties.
   Widget offerCard(RiderOffer offer) {
-    final ended = offer.remainingSeconds == 0;
+    final left = offer.remainingSeconds;
+    final ended = left == 0;
+    final timed = !offer.untilAnswered && !ended;
+    final first = offerSeen[offer.id] ??= left < 1 ? 1 : left;
     final blocked = busy || ended;
     final parcel = offer.kind == 'PARCEL';
     String km(int meters) =>
         tr('{km} كم', {'km': (meters / 1000).toStringAsFixed(1)});
-    return Card(
-      margin: const EdgeInsets.only(bottom: 12),
-      color: tayarakCanvas,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(22),
-        side: const BorderSide(color: tayarakGold, width: 1.5),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(14),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Wrap(
-              spacing: 8,
-              runSpacing: 4,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                Text(
-                  parcel
-                      ? tr('عرض طرد {size}', {
-                          'size':
-                              parcelSizeLabels[offer.parcelSize] ?? tr('جديد'),
-                        })
-                      : offer.shopCount > 1
-                      ? tr('طلب من {count} محلات', {'count': offer.shopCount})
-                      : tr('عرض طلب جديد'),
-                  style: const TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-                // Open until answered (radius dispatch): no countdown, only that it waits for the Rider.
-                if (offer.untilAnswered)
-                  StatusChip(tr('مستني ردك'), tone: Tone.info)
-                else if (ended)
-                  StatusChip(tr('العرض انتهى • حدّث القائمة')),
-              ],
-            ),
-            const SizedBox(height: 6),
-            if (parcel)
-              PlaceLine(
-                icon: Icons.inventory_2_outlined,
-                title: tr('الراسل والمستلم'),
-                subtitle: tr('عنوان الاستلام والتسليم بيظهروا بعد القبول.'),
-              )
-            else ...[
-              for (final shop in offer.shops)
-                PlaceLine(icon: Icons.storefront_outlined, title: shop),
-              if (offer.shopCount > offer.shops.length)
-                Text(
+    return RiderPanel(
+      accent: !ended,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 8,
+            runSpacing: 6,
+            children: [
+              SoftTag(
+                parcel
+                    ? tr('عرض طرد {size}', {
+                        'size':
+                            parcelSizeLabels[offer.parcelSize] ?? tr('جديد'),
+                      })
+                    : offer.shopCount > 1
+                    ? tr('طلب من {count} محلات', {'count': offer.shopCount})
+                    : tr('عرض جديد'),
+              ),
+              if (offer.untilAnswered)
+                StatusChip(tr('مستني ردك'), tone: Tone.info)
+              else if (ended)
+                StatusChip(tr('العرض انتهى • حدّث القائمة'))
+              else
+                OfferCountdown(seconds: left),
+            ],
+          ),
+          if (timed) ...[
+            const SizedBox(height: 10),
+            TimeBar(fraction: left / (first < left ? left : first)),
+          ],
+          const SizedBox(height: 14),
+          if (parcel)
+            LegLine(
+              title: tr('الراسل والمستلم'),
+              subtitle: tr('عنوان الاستلام والتسليم بيظهروا بعد القبول.'),
+            )
+          else ...[
+            for (final shop in offer.shops)
+              LegLine(title: shop, subtitle: tr('استلام'), line: true),
+            if (offer.shopCount > offer.shops.length)
+              Padding(
+                padding: const EdgeInsetsDirectional.only(start: 28, bottom: 8),
+                child: Text(
                   tr('و{count} محلات تانية', {
                     'count': offer.shopCount - offer.shops.length,
                   }),
                   style: const TextStyle(color: tayarakMuted),
                 ),
-              PlaceLine(
-                icon: Icons.location_on_outlined,
-                color: riderGreen,
-                background: riderGreenSoft,
-                title: tr('العميل'),
-                subtitle: tr('عنوان العميل بيظهر بعد القبول.'),
               ),
-            ],
-            const SizedBox(height: 8),
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                if (offer.routeMeters != null)
-                  FigureBox(
-                    value: km(offer.routeMeters!),
-                    label: parcel
-                        ? tr('من الراسل للمستلم')
-                        : tr('من أول محل للعميل'),
-                  ),
-                FigureBox(
-                  value: parcel || offer.cashPiasters == 0
-                      ? tr('مفيش')
-                      : egp(offer.cashPiasters),
-                  label: parcel ? tr('كاش تدفعه') : tr('كاش تدفعه للمحلات'),
-                ),
-                FigureBox(
-                  value: egp(offer.earningsPiasters),
-                  label: tr('نصيبك'),
-                  strong: true,
-                ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            Row(
-              children: [
-                Expanded(
-                  flex: 2,
-                  child: FilledButton(
-                    style: FilledButton.styleFrom(
-                      backgroundColor: tayarakDeepRed,
-                      minimumSize: const Size.fromHeight(52),
-                    ),
-                    onPressed: blocked
-                        ? null
-                        : () => perform(() async {
-                            try {
-                              await api.acceptOffer(offer.id, mutationKey());
-                            } on ApiException catch (e) {
-                              // Show what is really open now, and still say why.
-                              if (e.status == 409) await read();
-                              rethrow;
-                            }
-                            await read();
-                            if (mounted &&
-                                route?.stops.isNotEmpty == true &&
-                                rider?.offers.isEmpty == true) {
-                              setState(() => tab = 1);
-                            }
-                          }),
-                    child: Text(tr('اقبل العرض')),
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: OutlinedButton(
-                    style: OutlinedButton.styleFrom(
-                      minimumSize: const Size.fromHeight(52),
-                    ),
-                    onPressed: blocked
-                        ? null
-                        : () => perform(() async {
-                            await api.rejectOffer(
-                              offer.id,
-                              'Rider declined from app',
-                              mutationKey(),
-                            );
-                            await read();
-                          }),
-                    child: Text(tr('تجاهل')),
-                  ),
-                ),
-              ],
+            LegLine(
+              drop: true,
+              title: tr('العميل'),
+              subtitle: tr('عنوان العميل بيظهر بعد القبول.'),
             ),
           ],
-        ),
+          const SizedBox(height: 14),
+          TileRow(
+            children: [
+              StatTile(
+                value: egp(offer.earningsPiasters),
+                label: tr('هتكسب'),
+                good: true,
+              ),
+              StatTile(
+                value: parcel || offer.cashPiasters == 0
+                    ? tr('مفيش')
+                    : egp(offer.cashPiasters),
+                label: parcel
+                    ? tr('كاش تدفعه')
+                    : offer.shopCount > 1
+                    ? tr('ادفع للمحلات')
+                    : tr('ادفع للمحل'),
+              ),
+              if (offer.routeMeters != null)
+                StatTile(
+                  value: km(offer.routeMeters!),
+                  label: parcel
+                      ? tr('من الراسل للمستلم')
+                      : tr('من أول محل للعميل'),
+                ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          bigButton(
+            tr('اقبل الطلب'),
+            onPressed: blocked
+                ? null
+                : () => perform(() async {
+                    try {
+                      await api.acceptOffer(offer.id, mutationKey());
+                    } on ApiException catch (e) {
+                      // Show what is really open now, and still say why.
+                      if (e.status == 409) await read();
+                      rethrow;
+                    }
+                    await read();
+                    if (mounted &&
+                        route?.stops.isNotEmpty == true &&
+                        rider?.offers.isEmpty == true) {
+                      setState(openTrip);
+                    }
+                  }),
+          ),
+          const SizedBox(height: 4),
+          quietButton(
+            tr('مش هقدر'),
+            onPressed: blocked
+                ? null
+                : () => perform(() async {
+                    await api.rejectOffer(
+                      offer.id,
+                      'Rider declined from app',
+                      mutationKey(),
+                    );
+                    await read();
+                  }),
+          ),
+        ],
       ),
     );
   }
@@ -1402,87 +1419,32 @@ class _ConnectedRiderState extends State<ConnectedRider>
     }
   }
 
-  String remaining(int count) => switch (count) {
-    1 => tr('دي آخر محطة في الرحلة'),
-    2 => tr('باقي محطتين في الرحلة'),
-    <= 10 => tr('باقي {count} محطات في الرحلة', {'count': count}),
-    _ => tr('باقي {count} محطة في الرحلة', {'count': count}),
-  };
-
-  /// The next stop and what to do there. [compact] is the card on «الرئيسية»: the same words and buttons, with a
-  /// way to the map on «الرحلات».
-  Widget nextStepCard(RouteStop next, {bool flat = false}) {
-    final stops = route!.stops;
+  /// The next stop's own buttons when the service has no real order behind it: parcels, a synthetic trip, or real
+  /// orders the service did not list.
+  Widget nextStepCard(RouteStop next) {
     final pickup = next.kind == 'PICKUP';
-    final body = Column(
+    return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Row(
-          children: [
-            CircleAvatar(
-              radius: 24,
-              backgroundColor: pickup ? tayarakGold : tayarakRed,
-              foregroundColor: pickup ? Colors.black : Colors.white,
-              child: Icon(pickup ? Icons.storefront : Icons.home_outlined),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    pickup
-                        ? tr('استلم من {shop}', {
-                            'shop': next.title ?? tr('المحل'),
-                          })
-                        : tr('سلّم للعميل'),
-                    style: const TextStyle(
-                      fontSize: 18,
-                      fontWeight: FontWeight.w900,
-                    ),
-                  ),
-                  if (next.address?.isNotEmpty == true) Text(next.address!),
-                  Text(
-                    remaining(stops.length),
-                    style: const TextStyle(color: tayarakMuted),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
+        stopHeader(next),
         if (!route!.sandbox && !pickup && !next.parcel)
           NextStopCash(api: api, orderId: next.orderId),
         const SizedBox(height: 12),
-        if (openInMapsAllowed)
-          OutlinedButton.icon(
-            onPressed: () => openInMaps(next.point, next.title),
-            icon: const Icon(Icons.directions_outlined),
-            label: Text(tr('افتح الطريق في تطبيق الخرايط')),
-          ),
         // A real cash order: paying the shop and handing over with the cash happen on the real-orders
         // screen. The sandbox delivery, funding and custody entries below are for synthetic trips only.
         if (!route!.sandbox && next.parcel)
-          FilledButton.icon(
+          bigButton(
+            pickup ? tr('استلم الطرد من الراسل') : tr('سلّم الطرد بالكود'),
+            icon: pickup ? Icons.inventory_2_outlined : Icons.task_alt,
             onPressed: busy ? null : () => open(parcels, reload: true),
-            icon: Icon(pickup ? Icons.inventory_2_outlined : Icons.task_alt),
-            label: Text(
-              pickup ? tr('استلم الطرد من الراسل') : tr('سلّم الطرد بالكود'),
-            ),
           )
         else if (!route!.sandbox)
-          FilledButton.icon(
+          bigButton(
+            pickup ? tr('ادفع واستلم من المحل') : tr('سلّم الطلب وحصّل الفلوس'),
+            icon: pickup ? Icons.payments_outlined : Icons.task_alt_outlined,
             onPressed: busy
                 ? null
                 : () => open(() => RiderLiveScreen(api: api), reload: true),
-            icon: Icon(
-              pickup ? Icons.payments_outlined : Icons.task_alt_outlined,
-            ),
-            label: Text(
-              pickup
-                  ? tr('ادفع واستلم من المحل')
-                  : tr('سلّم الطلب وحصّل الفلوس'),
-            ),
           ),
         if (route!.sandbox && !pickup)
           DeliveryEntry(
@@ -1493,35 +1455,70 @@ class _ConnectedRiderState extends State<ConnectedRider>
             primary: true,
           ),
         if (route!.sandbox && pickup) ...[
-          OutlinedButton.icon(
+          plainButton(
+            tr('دفع تمن البضاعة للمحل'),
+            icon: Icons.payments_outlined,
             onPressed: busy
                 ? null
                 : () => open(
                     () => RiderFundingScreen(api: api, vendorOrderId: next.id),
                     reload: true,
                   ),
-            icon: const Icon(Icons.payments_outlined),
-            label: Text(tr('دفع تمن البضاعة للمحل')),
           ),
           const SizedBox(height: 8),
         ],
         // Collecting from the shop belongs to a pickup stop; at the customer's door it only distracted.
         if (route!.sandbox && pickup && custody?.historyEnabled == true)
           custodyButton(next.id),
+        if (!route!.sandbox) problemLink(next.orderId, next.title),
       ],
     );
-    return flat
-        ? body
-        : Card(
-            child: Padding(padding: const EdgeInsets.all(16), child: body),
-          );
   }
 
-  /// «الرحلات» with a trip in hand (owner, 2026-12-17: fewer steps, the map big): the map fills the screen and one
-  /// card under it says where to go and has the one button for the step, done here without another screen.
+  /// «فيه مشكلة في الطلب؟» under the step's button.
+  Widget problemLink(String orderId, String? place) => Padding(
+    padding: const EdgeInsets.only(top: 4),
+    child: quietButton(
+      tr('فيه مشكلة في الطلب؟'),
+      onPressed: () => showProblems(orderId, place),
+    ),
+  );
+
+  /// The problem sheet (design v5 ٨): the topics the service knows, each opening a request about this order, and
+  /// «كلّم الدعم». Nothing is cancelled or paid from here.
+  Future<void> showProblems(String orderId, String? place) =>
+      showModalBottomSheet<void>(
+        context: context,
+        isScrollControlled: true,
+        showDragHandle: true,
+        builder: (sheet) => ProblemSheet(
+          code: orderCode(orderId),
+          place: place,
+          onTopic: () {
+            Navigator.pop(sheet);
+            open(() => SupportRequestScreen(api: api, orderId: orderId));
+          },
+          onSupport: () {
+            Navigator.pop(sheet);
+            open(() => SupportScreen(api: api));
+          },
+        ),
+      );
+
+  /// «الطلبات» with a trip in hand (design v5 ٥ and ٦): the map fills the screen, a white card on top says where to
+  /// go, and the sheet under it has one step at a time with one big button, done here without another screen.
   Widget tripView() {
     final stops = route!.stops, next = stops.first;
+    final pickup = next.kind == 'PICKUP';
     final warning = ['FROZEN', 'STALE', 'UNAVAILABLE'].contains(route!.state);
+    final waiting = rider?.offers.length ?? 0;
+    final road = route!.roadMeters != null && !route!.mockGeometry
+        ? tr('المسار كله {km}', {
+            'km': tr('{km} كم', {
+              'km': (route!.roadMeters! / 1000).toStringAsFixed(1),
+            }),
+          })
+        : null;
     return Column(
       children: [
         if (busy) LinearProgressIndicator(semanticsLabel: tr('جاري التحديث')),
@@ -1531,45 +1528,191 @@ class _ConnectedRiderState extends State<ConnectedRider>
               Positioned.fill(key: mapKey, child: routeMap()),
               PositionedDirectional(
                 top: 10,
-                start: 10,
-                child: mapChip(
-                  remaining(stops.length),
-                  onTap: () => showStops(),
+                start: 12,
+                end: 12,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Material(
+                      color: tayarakSurface,
+                      elevation: 4,
+                      shadowColor: const Color(0x55000000),
+                      borderRadius: BorderRadius.circular(18),
+                      child: Padding(
+                        padding: const EdgeInsetsDirectional.fromSTEB(
+                          12,
+                          10,
+                          8,
+                          10,
+                        ),
+                        child: Row(
+                          children: [
+                            Container(
+                              width: 48,
+                              height: 48,
+                              decoration: BoxDecoration(
+                                color: tayarakRedSoft,
+                                borderRadius: BorderRadius.circular(14),
+                              ),
+                              child: Icon(
+                                pickup
+                                    ? Icons.storefront_outlined
+                                    : Icons.home_outlined,
+                                color: tayarakDeepRed,
+                                size: 28,
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    pickup
+                                        ? tr('رايح للمحل')
+                                        : tr('رايح للعميل'),
+                                    style: const TextStyle(
+                                      fontSize: 17,
+                                      fontWeight: FontWeight.w800,
+                                    ),
+                                  ),
+                                  Text(
+                                    [
+                                      if (pickup && next.title != null)
+                                        next.title!,
+                                      if (next.address?.isNotEmpty == true)
+                                        next.address!,
+                                      ?road,
+                                    ].join(' • '),
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      color: tayarakMuted,
+                                      fontSize: 13,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            RoundAction(
+                              icon: Icons.format_list_bulleted,
+                              tooltip: tr('الطلبات والعروض'),
+                              size: 48,
+                              onPressed: () => setState(() => tripOpen = false),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    if (waiting > 0) ...[
+                      const SizedBox(height: 8),
+                      Align(
+                        alignment: AlignmentDirectional.centerStart,
+                        child: Material(
+                          color: tayarakRed,
+                          borderRadius: BorderRadius.circular(24),
+                          elevation: 3,
+                          child: InkWell(
+                            borderRadius: BorderRadius.circular(24),
+                            onTap: () => setState(() => tripOpen = false),
+                            child: ConstrainedBox(
+                              constraints: const BoxConstraints(minHeight: 48),
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 16,
+                                  vertical: 8,
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    const Icon(
+                                      Icons.notifications_active_outlined,
+                                      color: Colors.white,
+                                      size: 20,
+                                    ),
+                                    const SizedBox(width: 6),
+                                    Flexible(
+                                      child: Text(
+                                        tr('{count} عرض جديد مستنيك', {
+                                          'count': waiting,
+                                        }),
+                                        style: const TextStyle(
+                                          color: Colors.white,
+                                          fontWeight: FontWeight.w800,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ],
                 ),
               ),
               PositionedDirectional(
-                top: 10,
-                end: 10,
-                child: Material(
-                  color: Colors.white,
-                  shape: const CircleBorder(),
-                  elevation: 3,
-                  child: IconButton(
-                    tooltip: tr('كل محطات المسار'),
-                    onPressed: () {
-                      setState(() => panMap = false);
-                      fit();
-                    },
-                    icon: const Icon(Icons.my_location),
-                  ),
+                bottom: 14,
+                end: 12,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    RoundAction(
+                      icon: Icons.refresh,
+                      tooltip: tr('تحديث الرحلة والعروض'),
+                      background: tayarakSurface,
+                      shadow: true,
+                      onPressed: busy ? null : () => perform(read),
+                    ),
+                    const SizedBox(height: 10),
+                    RoundAction(
+                      icon: Icons.my_location,
+                      tooltip: tr('كل محطات المسار'),
+                      background: tayarakSurface,
+                      shadow: true,
+                      onPressed: () {
+                        setState(() => panMap = false);
+                        fit();
+                      },
+                    ),
+                  ],
                 ),
               ),
             ],
           ),
         ),
         Material(
-          elevation: 8,
-          color: Theme.of(context).colorScheme.surface,
-          borderRadius: const BorderRadius.vertical(top: Radius.circular(22)),
+          color: tayarakSurface,
+          elevation: 12,
+          shadowColor: const Color(0x55000000),
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
           child: ConstrainedBox(
             constraints: BoxConstraints(
-              maxHeight: MediaQuery.sizeOf(context).height * 0.45,
+              maxHeight: MediaQuery.sizeOf(context).height * 0.5,
             ),
             child: SingleChildScrollView(
-              padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
+              padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
+                  Center(
+                    child: Container(
+                      width: 40,
+                      height: 4,
+                      decoration: BoxDecoration(
+                        color: tayarakLine,
+                        borderRadius: BorderRadius.circular(2),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  StepChips(
+                    pickup: pickup,
+                    left: stops.length,
+                    onStops: showStops,
+                  ),
                   if (error != null) Notice(error!),
                   if (warning)
                     Notice(routeState(route!.state), tone: Tone.warning),
@@ -1581,6 +1724,7 @@ class _ConnectedRiderState extends State<ConnectedRider>
                         fontWeight: FontWeight.w700,
                       ),
                     ),
+                  const SizedBox(height: 6),
                   stepPanel(next),
                   if (route!.sandbox) ...sandboxLinks(stops),
                 ],
@@ -1592,64 +1736,33 @@ class _ConnectedRiderState extends State<ConnectedRider>
     );
   }
 
-  Widget mapChip(String text, {VoidCallback? onTap}) => Material(
-    color: Colors.white,
-    elevation: 3,
-    borderRadius: BorderRadius.circular(14),
-    child: InkWell(
-      borderRadius: BorderRadius.circular(14),
-      onTap: onTap,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 14),
-        child: SizedBox(
-          height: 48,
-          child: Center(
-            widthFactor: 1,
-            child: Text(
-              text,
-              style: const TextStyle(fontWeight: FontWeight.w800),
-            ),
-          ),
-        ),
-      ),
-    ),
-  );
-
-  /// Every stop of the trip, on demand: the card shows only the next one.
+  /// Every stop of the trip, on demand: the sheet shows only the next one.
   Future<void> showStops() => showModalBottomSheet<void>(
     context: context,
     showDragHandle: true,
     builder: (context) => SafeArea(
       child: ListView(
         shrinkWrap: true,
+        padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
         children: [
+          Text(
+            tr('محطات الرحلة'),
+            style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w800),
+          ),
+          const SizedBox(height: 10),
           for (final (index, stop) in route!.stops.indexed)
-            ListTile(
-              leading: CircleAvatar(
-                radius: 16,
-                backgroundColor: index == 0
-                    ? tayarakRed
-                    : stop.kind == 'PICKUP'
-                    ? tayarakGold
-                    : tayarakInk,
-                foregroundColor: stop.kind == 'PICKUP' && index != 0
-                    ? Colors.black
-                    : Colors.white,
-                child: Text('${index + 1}'),
-              ),
-              title: Text(
-                tr('{kind} • {title}', {
-                  'kind': stop.kind == 'PICKUP' ? tr('استلام') : tr('تسليم'),
-                  'title':
-                      stop.title ?? tr('محطة {number}', {'number': index + 1}),
-                }),
-              ),
-              subtitle: Text(
-                [
-                  if (stop.address?.isNotEmpty == true) stop.address!,
-                  tr('طلب رقم {code}', {'code': orderCode(stop.orderId)}),
-                ].join('\n'),
-              ),
+            LegLine(
+              drop: stop.kind != 'PICKUP',
+              line: index < route!.stops.length - 1,
+              title: tr('{kind} • {title}', {
+                'kind': stop.kind == 'PICKUP' ? tr('استلام') : tr('تسليم'),
+                'title':
+                    stop.title ?? tr('محطة {number}', {'number': index + 1}),
+              }),
+              subtitle: [
+                if (stop.address?.isNotEmpty == true) stop.address!,
+                tr('طلب رقم {code}', {'code': orderCode(stop.orderId)}),
+              ].join(' • '),
             ),
         ],
       ),
@@ -1668,188 +1781,189 @@ class _ConnectedRiderState extends State<ConnectedRider>
     );
   }
 
-  /// One confirmed step of a real order, then the trip again; a failure keeps its key for the retry.
+  /// One confirmed step of a real order, then the trip again; a failure keeps its key for the retry. A delivery that
+  /// went through shows what it made ([delivered]) before the next offer.
   Future<void> step(
     String key,
     String title,
     String body,
-    Future<void> Function(String key) call,
-  ) async {
+    Future<void> Function(String key) call, {
+    Delivered? delivered,
+  }) async {
     if (!await agree(title, body, tr('أيوه'))) return;
+    var sent = false;
     await perform(() async {
       await call(stepKeys[key] ??= mutationKey());
       stepKeys.remove(key);
+      sent = true;
       await read();
     });
-    // Delivered and nothing left: back to «الرئيسية» for the next offer.
+    // Delivered and nothing left: back to «الطلبات» for the next offer.
     if (mounted && route?.stops.isEmpty == true && error == null) {
-      setState(() => tab = 0);
-      return;
-    }
-    // Picked up: the map shows the way to the customer at once.
-    if (mounted && route?.stops.isNotEmpty == true) {
       setState(() {
-        tab = 1;
-        panMap = false;
+        tab = 0;
+        tripOpen = false;
       });
+    } else if (mounted && route?.stops.isNotEmpty == true) {
+      // Picked up: the map shows the way to the customer at once.
+      setState(openTrip);
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted && mapKey.currentContext != null && currentReader) fit();
       });
     }
+    if (sent && delivered != null && mounted) {
+      setState(() => figuresEpoch++);
+      await open(
+        () => DeliveredScreen(
+          api: api,
+          delivered: delivered,
+          onStatement: () => open(() => RiderStatementScreen(api: api)),
+        ),
+      );
+    }
   }
 
-  /// Where to go and the one button for it. A real cash order pays the shop or hands over right here; parcels,
-  /// synthetic trips and a service without real orders keep their own buttons.
+  /// Where to go and the one button for it (design v5 ٥ and ٦). A real cash order pays the shop or hands over right
+  /// here; parcels, synthetic trips and a service without real orders keep their own buttons.
   Widget stepPanel(RouteStop next) {
     final live = route!.sandbox || next.parcel ? null : liveFor(next);
-    if (live == null) return nextStepCard(next, flat: true);
+    if (live == null) return nextStepCard(next);
     final (order, shop) = live;
     final pickup = next.kind == 'PICKUP';
     final cancelling = order.status == 'CANCELLATION_REQUESTED';
+    final cancelled = cancelling || order.status == 'CANCELLED';
     final paid = shop == null ? null : order.paymentFor(shop.id);
     final total = order.goodsToCollect + order.feePiasters;
     Widget primary;
-    if (cancelling || order.status == 'CANCELLED' || (pickup && shop == null)) {
-      primary = FilledButton.tonal(
+    if (cancelled || (pickup && shop == null)) {
+      primary = bigButton(
+        tr('الطلب اتلغى • شوف تعمل إيه'),
+        icon: Icons.info_outline,
         onPressed: busy
             ? null
             : () => open(() => RiderLiveScreen(api: api), reload: true),
-        child: Text(tr('الطلب اتلغى • شوف تعمل إيه')),
       );
     } else if (pickup && paid == null && shop!.status == 'READY') {
       primary = bigButton(
-        tr('دفعت {amount} واستلمت', {'amount': egp(shop.goodsPiasters)}),
-        Icons.payments_outlined,
-        () => step(
-          'pay:${shop.id}',
-          tr('دفعت {amount} واستلمت الطلب؟', {
-            'amount': egp(shop.goodsPiasters),
-          }),
-          tr('سجّل بس بعد ما تدفع والطلب يبقى في إيدك. المحل هيوصله إشعار.'),
-          (key) => api.livePayShop(shop.id, shop.goodsPiasters, key: key),
-        ),
+        tr('دفعت واستلمت الطلب'),
+        icon: Icons.check_circle_outline,
+        onPressed: busy
+            ? null
+            : () => step(
+                'pay:${shop.id}',
+                tr('دفعت {amount} واستلمت الطلب؟', {
+                  'amount': egp(shop.goodsPiasters),
+                }),
+                tr(
+                  'سجّل بس بعد ما تدفع والطلب يبقى في إيدك. المحل هيوصله إشعار.',
+                ),
+                (key) => api.livePayShop(shop.id, shop.goodsPiasters, key: key),
+              ),
       );
     } else if (pickup) {
       primary = bigButton(
         paid != null
             ? tr('سجّلت إنك دفعت • المحل هيسلّمك')
             : tr('المحل لسه بيجهّز الطلب'),
-        Icons.hourglass_top,
-        null,
+        icon: Icons.hourglass_top,
       );
     } else if (order.readyToDeliver) {
+      final paidShops = order.open.fold<int>(
+        0,
+        (sum, s) => sum + (order.paymentFor(s.id)?.amountPiasters ?? 0),
+      );
       primary = bigButton(
         tr('سلّمت وحصّلت {amount}', {'amount': egp(total)}),
-        Icons.task_alt,
-        () => step(
-          'deliver:${order.id}',
-          tr('سلّمت الطلب وحصّلت {amount}؟', {'amount': egp(total)}),
-          tr('سجّل بس بعد ما العميل يستلم ويدفع فعلًا.'),
-          (key) => api.liveDeliver(
-            order.id,
-            goodsPiasters: order.goodsToCollect,
-            feePiasters: order.feePiasters,
-            key: key,
-          ),
-        ),
+        icon: Icons.check_circle_outline,
+        onPressed: busy
+            ? null
+            : () => step(
+                'deliver:${order.id}',
+                tr('سلّمت الطلب وحصّلت {amount}؟', {'amount': egp(total)}),
+                tr('سجّل بس بعد ما العميل يستلم ويدفع فعلًا.'),
+                (key) => api.liveDeliver(
+                  order.id,
+                  goodsPiasters: order.goodsToCollect,
+                  feePiasters: order.feePiasters,
+                  key: key,
+                ),
+                delivered: Delivered(
+                  orderId: order.id,
+                  feePiasters: order.feePiasters,
+                  paidShopsPiasters: paidShops,
+                  collectedPiasters: total,
+                ),
+              ),
       );
     } else {
       primary = bigButton(
         tr('استلم من كل المحلات الأول'),
-        Icons.storefront,
-        null,
+        icon: Icons.storefront,
       );
     }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        stopHeader(next),
-        const SizedBox(height: 10),
-        if (!pickup && order.readyToDeliver)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 8),
-            child: Text(
-              tr('حصّل من العميل {amount}', {'amount': egp(total)}),
-              style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w900),
-            ),
-          ),
-        primary,
-        const SizedBox(height: 8),
-        Row(
-          children: [
-            if (order.chatAvailable && shop != null) ...[
-              Expanded(
-                child: OutlinedButton.icon(
-                  onPressed: () => open(
-                    () => ChatScreen(
-                      api: api,
-                      orderId: order.id,
-                      channel: 'rs-${shop.id}',
-                      title: tr('كلّم المحل'),
-                    ),
+        stopHeader(
+          next,
+          lines: shop?.lines.length,
+          actions: [
+            if (order.chatAvailable && shop != null)
+              RoundAction(
+                icon: Icons.chat_bubble_outline,
+                tooltip: tr('كلّم المحل'),
+                onPressed: () => open(
+                  () => ChatScreen(
+                    api: api,
+                    orderId: order.id,
+                    channel: 'rs-${shop.id}',
+                    title: tr('كلّم المحل'),
                   ),
-                  icon: const Icon(Icons.storefront_outlined, size: 18),
-                  label: Text(tr('كلّم المحل')),
                 ),
               ),
-              const SizedBox(width: 8),
-            ],
-            if (order.chatAvailable && !pickup) ...[
-              Expanded(
-                child: OutlinedButton.icon(
-                  onPressed: () => open(
-                    () => ChatScreen(
-                      api: api,
-                      orderId: order.id,
-                      channel: 'rider',
-                      title: tr('كلّم العميل'),
-                    ),
+            if (order.chatAvailable && !pickup)
+              RoundAction(
+                icon: Icons.chat_bubble_outline,
+                tooltip: tr('كلّم العميل'),
+                onPressed: () => open(
+                  () => ChatScreen(
+                    api: api,
+                    orderId: order.id,
+                    channel: 'rider',
+                    title: tr('كلّم العميل'),
                   ),
-                  icon: const Icon(Icons.chat_bubble_outline, size: 18),
-                  label: Text(tr('كلّم العميل')),
                 ),
               ),
-              const SizedBox(width: 8),
-            ],
-            Expanded(
-              child: OutlinedButton.icon(
-                onPressed: busy
-                    ? null
-                    : () => open(() => RiderLiveScreen(api: api), reload: true),
-                icon: const Icon(Icons.more_horiz, size: 18),
-                label: Text(tr('التفاصيل')),
-              ),
+            RoundAction(
+              icon: Icons.receipt_long_outlined,
+              tooltip: tr('تفاصيل الطلب'),
+              onPressed: busy
+                  ? null
+                  : () => open(() => RiderLiveScreen(api: api), reload: true),
             ),
           ],
         ),
+        const SizedBox(height: 12),
+        if (!cancelled && pickup && paid == null && shop != null)
+          CashRow(label: tr('ادفع للمحل كاش'), amount: egp(shop.goodsPiasters)),
+        if (!cancelled && !pickup && order.readyToDeliver)
+          CashRow(label: tr('خُد من العميل كاش'), amount: egp(total)),
+        const SizedBox(height: 12),
+        primary,
+        problemLink(order.id, shop?.name),
       ],
     );
   }
 
-  Widget bigButton(String text, IconData icon, VoidCallback? onPressed) =>
-      FilledButton.icon(
-        style: FilledButton.styleFrom(
-          backgroundColor: tayarakDeepRed,
-          minimumSize: const Size.fromHeight(56),
-          textStyle: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
-        ),
-        onPressed: busy ? null : onPressed,
-        icon: Icon(icon),
-        label: Text(text),
-      );
-
-  /// The next stop in one line: where, and what to do there.
-  Widget stopHeader(RouteStop next) {
+  /// The next stop: the shop's name or the customer, where, the order, and the round buttons.
+  Widget stopHeader(
+    RouteStop next, {
+    List<Widget> actions = const [],
+    int? lines,
+  }) {
     final pickup = next.kind == 'PICKUP';
     return Row(
       children: [
-        CircleAvatar(
-          radius: 22,
-          backgroundColor: pickup ? tayarakGold : tayarakRed,
-          foregroundColor: pickup ? Colors.black : Colors.white,
-          child: Icon(pickup ? Icons.storefront : Icons.home_outlined),
-        ),
-        const SizedBox(width: 12),
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -1859,61 +1973,94 @@ class _ConnectedRiderState extends State<ConnectedRider>
                     ? tr('استلم من {shop}', {'shop': next.title ?? tr('المحل')})
                     : tr('سلّم للعميل'),
                 style: const TextStyle(
-                  fontSize: 18,
+                  fontSize: 20,
                   fontWeight: FontWeight.w900,
+                  height: 1.35,
                 ),
               ),
-              if (next.address?.isNotEmpty == true)
-                Text(
-                  next.address!,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                ),
+              Text(
+                [
+                  if (next.address?.isNotEmpty == true) next.address!,
+                  tr('طلب {code}', {'code': orderCode(next.orderId)}),
+                  if (lines != null && lines > 0)
+                    tr('{count} أصناف', {'count': lines}),
+                ].join(' • '),
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(color: tayarakMuted, fontSize: 13.5),
+              ),
             ],
           ),
         ),
-        if (openInMapsAllowed)
-          IconButton.filledTonal(
+        if (openInMapsAllowed) ...[
+          const SizedBox(width: 8),
+          RoundAction(
+            icon: Icons.directions_outlined,
             tooltip: tr('افتح الطريق في تطبيق الخرايط'),
             onPressed: () => openInMaps(next.point, next.title),
-            icon: const Icon(Icons.directions_outlined),
           ),
+        ],
+        for (final action in actions) ...[const SizedBox(width: 8), action],
       ],
     );
   }
 
-  /// A synthetic trip's chats and support, under its card.
+  /// A synthetic trip's chats and support, under its step.
   List<Widget> sandboxLinks(List<RouteStop> stops) => [
-    for (final id in stops.map((stop) => stop.orderId).toSet()) ...[
-      LinkTile(
-        icon: Icons.chat_bubble_outline,
-        title: tr('محادثة العميل • طلب {code}', {'code': orderCode(id)}),
-        onTap: () => open(
-          () => ChatScreen(
-            api: api,
-            orderId: id,
-            channel: 'rider',
+    const SizedBox(height: 8),
+    KitList(
+      children: [
+        for (final id in stops.map((stop) => stop.orderId).toSet()) ...[
+          KitRow(
+            icon: Icons.chat_bubble_outline,
             title: tr('محادثة العميل • طلب {code}', {'code': orderCode(id)}),
+            onTap: () => open(
+              () => ChatScreen(
+                api: api,
+                orderId: id,
+                channel: 'rider',
+                title: tr('محادثة العميل • طلب {code}', {
+                  'code': orderCode(id),
+                }),
+              ),
+            ),
           ),
-        ),
-      ),
-      LinkTile(
-        icon: Icons.storefront_outlined,
-        title: tr('كلّم المحل • طلب {code}', {'code': orderCode(id)}),
-        onTap: () => open(() => ChatInboxScreen(api: api, orderId: id)),
-      ),
-      LinkTile(
-        icon: Icons.support_agent,
-        title: tr('مشكلة في طلب {code}؟ كلّم طيارك', {'code': orderCode(id)}),
-        onTap: () => open(() => SupportRequestScreen(api: api, orderId: id)),
-      ),
-    ],
+          KitRow(
+            icon: Icons.storefront_outlined,
+            title: tr('كلّم المحل • طلب {code}', {'code': orderCode(id)}),
+            onTap: () => open(() => ChatInboxScreen(api: api, orderId: id)),
+          ),
+          KitRow(
+            icon: Icons.support_agent,
+            title: tr('مشكلة في طلب {code}؟ كلّم طيارك', {
+              'code': orderCode(id),
+            }),
+            onTap: () => showProblems(id, null),
+          ),
+        ],
+      ],
+    ),
   ];
 
   /// The trip's map: free to move (the screen around it does not scroll); a move by hand stops it following the
   /// Rider until «كل محطات المسار».
   Widget routeMap() {
     final stops = route!.stops;
+    Widget pin(Color color, IconData icon, double size) => Container(
+      decoration: BoxDecoration(
+        color: color,
+        shape: BoxShape.circle,
+        border: Border.all(color: Colors.white, width: 3),
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x44000000),
+            blurRadius: 8,
+            offset: Offset(0, 3),
+          ),
+        ],
+      ),
+      child: Icon(icon, color: Colors.white, size: size * 0.45),
+    );
     return FlutterMap(
       mapController: map,
       options: MapOptions(
@@ -1929,12 +2076,12 @@ class _ConnectedRiderState extends State<ConnectedRider>
                   ...stops.map((s) => point(s.point)),
                   if (route!.location != null) point(route!.location!),
                 ]),
-                padding: const EdgeInsets.fromLTRB(45, 110, 45, 45),
+                padding: const EdgeInsets.fromLTRB(45, 130, 45, 45),
                 maxZoom: 17,
               ),
       ),
       children: [
-        const ColoredBox(color: Color(0xFFF0EEE5), child: SizedBox.expand()),
+        const ColoredBox(color: Color(0xFFEEF2EE), child: SizedBox.expand()),
         for (final (index, layer) in basemap().indexed)
           KeyedSubtree(
             key: ValueKey('basemap-$basemapEpoch-$index'),
@@ -1945,35 +2092,29 @@ class _ConnectedRiderState extends State<ConnectedRider>
             polylines: [
               Polyline(
                 points: route!.geometry.map(point).toList(),
-                color: error == null ? tayarakRed : Colors.grey,
-                strokeWidth: 5,
+                color: error == null ? tayarakRed : tayarakField,
+                strokeWidth: 6,
               ),
             ],
           ),
         MarkerLayer(
           markers: [
-            for (final entry in route!.stops.asMap().entries)
+            for (final entry in route!.stops.asMap().entries.toList().reversed)
               Marker(
                 point: point(entry.value.point),
-                width: 40,
-                height: 40,
+                width: entry.key == 0 ? 46 : 38,
+                height: entry.key == 0 ? 46 : 38,
                 child: Tooltip(
                   message: entry.value.kind == 'PICKUP'
                       ? tr('استلام {number}', {'number': entry.key + 1})
                       : tr('تسليم {number}', {'number': entry.key + 1}),
-                  child: CircleAvatar(
-                    backgroundColor: entry.value.kind == 'PICKUP'
-                        ? tayarakGold
-                        : tayarakInk,
-                    child: Text(
-                      '${entry.key + 1}',
-                      style: TextStyle(
-                        color: entry.value.kind == 'PICKUP'
-                            ? Colors.black
-                            : Colors.white,
-                      ),
-                    ),
-                  ),
+                  child: entry.value.kind == 'PICKUP'
+                      ? pin(
+                          tayarakInk,
+                          Icons.storefront,
+                          entry.key == 0 ? 46 : 38,
+                        )
+                      : pin(successInk, Icons.home, entry.key == 0 ? 46 : 38),
                 ),
               ),
           ],
@@ -1989,21 +2130,18 @@ class _ConnectedRiderState extends State<ConnectedRider>
               markers: [
                 Marker(
                   point: at,
-                  width: 44,
-                  height: 44,
-                  child: const CircleAvatar(
-                    backgroundColor: tayarakRed,
-                    child: Icon(Icons.delivery_dining, color: Colors.white),
-                  ),
+                  width: 48,
+                  height: 48,
+                  child: pin(mapRiderBlue, Icons.navigation, 48),
                 ),
               ],
             ),
           ),
         if (!basemapEnabled)
           Positioned(
-            left: 8,
+            left: 72,
             bottom: 8,
-            right: 8,
+            right: 72,
             child: Text(
               tr('الخريطة من غير شوارع لحد ما خادم الخرايط يتفعّل'),
               textAlign: TextAlign.center,
@@ -2017,7 +2155,9 @@ class _ConnectedRiderState extends State<ConnectedRider>
     );
   }
 
-  Widget custodyButton(String? vendor) => FilledButton.icon(
+  Widget custodyButton(String? vendor) => bigButton(
+    tr('استلام البضاعة من المحل'),
+    icon: Icons.fact_check_outlined,
     onPressed: busy
         ? null
         : () => open(
@@ -2028,8 +2168,6 @@ class _ConnectedRiderState extends State<ConnectedRider>
             ),
             reload: true,
           ),
-    icon: const Icon(Icons.fact_check_outlined),
-    label: Text(tr('استلام البضاعة من المحل')),
   );
 }
 
