@@ -1,6 +1,6 @@
 {
   "availability": {
-    "regionId": "cmxo4znvf0000km5cei6vf29n",
+    "regionId": "cmxue3rlc0000km9o0yt3qrp1",
     "available": true,
     "paused": false,
     "vehicles": [
@@ -75,9 +75,9 @@
     }
   },
   "quote": {
-    "id": "cmxo4zoxx002ukm5cl4t84j9t",
-    "expiresAt": "2026-12-15T03:28:19.161Z",
-    "regionId": "cmxo4znvf0000km5cei6vf29n",
+    "id": "cmxue3t0n002ukm9opbdh9sau",
+    "expiresAt": "2026-12-19T12:30:04.672Z",
+    "regionId": "cmxue3rlc0000km9o0yt3qrp1",
     "vehicleType": "MOTORCYCLE",
     "size": "SMALL",
     "currency": "EGP",
@@ -88,13 +88,13 @@
     "paymentMethod": "CASH_ON_DELIVERY"
   },
   "placed": {
-    "id": "cmxo4zoym002ykm5cap0w0z2t",
+    "id": "cmxue3t14002ykm9oeu7mqa69",
     "kind": "PARCEL",
     "stage": "AWAITING_RIDER",
     "status": "CONFIRMED",
     "version": 0,
-    "regionId": "cmxo4znvf0000km5cei6vf29n",
-    "createdAt": "2026-12-15T03:23:19.198Z",
+    "regionId": "cmxue3rlc0000km9o0yt3qrp1",
+    "createdAt": "2026-12-19T12:25:04.696Z",
     "pickup": {
       "text": "Synthetic sender street 1",
       "lat": 27.002,
@@ -114,14 +114,14 @@
     "size": "SMALL",
     "vehicleType": "MOTORCYCLE",
     "routeMeters": 960,
-    "deliveryBy": "2026-12-15T07:23:19.161Z",
+    "deliveryBy": "2026-12-19T16:25:04.672Z",
     "currency": "EGP",
     "deliveryFeePiasters": 1100,
     "returnFeePiasters": 1100,
     "feePayer": "SENDER",
     "feeCollected": false,
     "paymentMethod": "CASH_ON_DELIVERY",
-    "handoverCode": "9041",
+    "handoverCode": "8520",
     "codeLocked": false,
     "riderName": null,
     "pickedUpAt": null,
@@ -137,15 +137,15 @@
     "chatAvailable": false
   },
   "photoAdded": {
-    "photoId": "cmxo4zpa9003ykm5ci1pepusp",
+    "photoId": "cmxue3t9f003ykm9oo73grfaj",
     "stage": "PICKUP",
     "width": 600,
     "height": 600,
-    "uploadedAt": "2026-12-15T03:23:19.617Z"
+    "uploadedAt": "2026-12-19T12:25:04.995Z"
   },
   "riderParcels": [
     {
-      "id": "cmxo4zoym002ykm5cap0w0z2t",
+      "id": "cmxue3t14002ykm9oeu7mqa69",
       "kind": "PARCEL",
       "stage": "RIDER_ASSIGNED",
       "version": 0,
@@ -163,7 +163,7 @@
       },
       "sender": {
         "name": "Synthetic CUSTOMER",
-        "phone": "+1997738586949545"
+        "phone": "+1997538990508890"
       },
       "recipient": {
         "name": "Synthetic recipient",
@@ -184,20 +184,20 @@
       "photoStage": "PICKUP",
       "photos": [
         {
-          "id": "cmxo4zpa9003ykm5ci1pepusp",
+          "id": "cmxue3t9f003ykm9oo73grfaj",
           "stage": "PICKUP",
-          "uploadedAt": "2026-12-15T03:23:19.617Z",
+          "uploadedAt": "2026-12-19T12:25:04.995Z",
           "deletedAt": null
         }
       ]
     }
   ],
   "riderOffer": {
-    "id": "cmxo4zp67003jkm5c1jv19rn8",
-    "expiresAt": "2026-12-15T04:23:19.470Z",
+    "id": "cmxue3t5z003jkm9onhfpa6z9",
+    "expiresAt": "2036-12-16T12:25:04.869Z",
     "scoreSeconds": 120,
     "job": {
-      "orderId": "cmxo4zoym002ykm5cap0w0z2t"
+      "orderId": "cmxue3t14002ykm9oeu7mqa69"
     },
     "kind": "PARCEL",
     "parcelSize": "SMALL",
@@ -208,13 +208,13 @@
     "cashNeededPiasters": 0
   },
   "delivered": {
-    "id": "cmxo4zoym002ykm5cap0w0z2t",
+    "id": "cmxue3t14002ykm9oeu7mqa69",
     "kind": "PARCEL",
     "stage": "DELIVERED",
     "status": "DELIVERED",
     "version": 2,
-    "regionId": "cmxo4znvf0000km5cei6vf29n",
-    "createdAt": "2026-12-15T03:23:19.198Z",
+    "regionId": "cmxue3rlc0000km9o0yt3qrp1",
+    "createdAt": "2026-12-19T12:25:04.696Z",
     "pickup": {
       "text": "Synthetic sender street 1",
       "lat": 27.002,
@@ -234,7 +234,7 @@
     "size": "SMALL",
     "vehicleType": "MOTORCYCLE",
     "routeMeters": 960,
-    "deliveryBy": "2026-12-15T07:23:19.161Z",
+    "deliveryBy": "2026-12-19T16:25:04.672Z",
     "currency": "EGP",
     "deliveryFeePiasters": 1100,
     "returnFeePiasters": 1100,
@@ -244,19 +244,19 @@
     "handoverCode": null,
     "codeLocked": false,
     "riderName": null,
-    "pickedUpAt": "2026-12-15T03:23:19.751Z",
-    "deliveredAt": "2026-12-15T03:23:19.913Z",
+    "pickedUpAt": "2026-12-19T12:25:05.087Z",
+    "deliveredAt": "2026-12-19T12:25:05.194Z",
     "returnStartedAt": null,
     "returnReason": null,
     "returnedAt": null,
     "refusedReason": null,
     "policyVersion": "2026-12-11",
-    "claimUntil": "2026-12-18T03:23:19.913Z",
+    "claimUntil": "2026-12-22T12:25:05.194Z",
     "photos": [
       {
-        "id": "cmxo4zpa9003ykm5ci1pepusp",
+        "id": "cmxue3t9f003ykm9oo73grfaj",
         "stage": "PICKUP",
-        "uploadedAt": "2026-12-15T03:23:19.617Z",
+        "uploadedAt": "2026-12-19T12:25:04.995Z",
         "deletedAt": null
       }
     ],
@@ -268,10 +268,10 @@
       "collectedPiasters": 1100,
       "commissionAccruedPiasters": 220,
       "returnFeePiasters": 1100,
-      "id": "cmxo4zoym002ykm5cap0w0z2t",
+      "id": "cmxue3t14002ykm9oeu7mqa69",
       "stage": "DELIVERED",
       "status": "DELIVERED",
-      "createdAt": "2026-12-15T03:23:19.198Z",
+      "createdAt": "2026-12-19T12:25:04.696Z",
       "sender": "Synthetic CUSTOMER",
       "pickupText": "Synthetic sender street 1",
       "dropoffText": "Synthetic recipient street 9",
@@ -287,9 +287,9 @@
       "refusedReason": null,
       "photos": [
         {
-          "id": "cmxo4zpa9003ykm5ci1pepusp",
+          "id": "cmxue3t9f003ykm9oo73grfaj",
           "stage": "PICKUP",
-          "uploadedAt": "2026-12-15T03:23:19.617Z",
+          "uploadedAt": "2026-12-19T12:25:04.995Z",
           "deletedAt": null
         }
       ]
@@ -298,10 +298,10 @@
       "collectedPiasters": 0,
       "commissionAccruedPiasters": 0,
       "returnFeePiasters": 1100,
-      "id": "cmxo4zopw0026km5cefpnfaxx",
+      "id": "cmxue3svv0026km9o0bhi42ct",
       "stage": "AWAITING_RIDER",
       "status": "CONFIRMED",
-      "createdAt": "2026-12-15T03:23:18.884Z",
+      "createdAt": "2026-12-19T12:25:04.508Z",
       "sender": "Synthetic CUSTOMER",
       "pickupText": "Synthetic sender street 1",
       "dropoffText": "Synthetic recipient street 9",
@@ -321,15 +321,15 @@
   "ordersPage": {
     "items": [
       {
-        "id": "cmxo4zoym002ykm5cap0w0z2t",
+        "id": "cmxue3t14002ykm9oeu7mqa69",
         "kind": "PARCEL",
         "fulfilment": "DELIVERY",
-        "regionId": "cmxo4znvf0000km5cei6vf29n",
+        "regionId": "cmxue3rlc0000km9o0yt3qrp1",
         "status": "DELIVERED",
         "version": 2,
         "isSandbox": false,
-        "createdAt": "2026-12-15T03:23:19.198Z",
-        "updatedAt": "2026-12-15T03:23:19.916Z",
+        "createdAt": "2026-12-19T12:25:04.696Z",
+        "updatedAt": "2026-12-19T12:25:05.197Z",
         "currency": "EGP",
         "productsTotalPiasters": 0,
         "paymentMethod": "CASH_ON_DELIVERY",
@@ -337,6 +337,7 @@
         "chosenVehicleType": "MOTORCYCLE",
         "vendorOrderCount": 0,
         "latestCancellation": null,
+        "shops": [],
         "canRequestCancellation": false,
         "deliveryQuote": null,
         "finalCheckoutAvailable": false
