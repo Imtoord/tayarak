@@ -11,7 +11,7 @@ import SessionGate from '../session-gate';
 import { shopsText } from '../settlements.mjs';
 import { askers, type Found, orderAnswer, type OrderFacts, parseFound, parseOrderFacts, parseTickets, shopStates, type Ticket, ticketState, topics } from '../support.mjs';
 import SupportThread from '../support-thread';
-import { Badge, Empty, Icon, PageHead, Segments, Skeleton } from '../ui';
+import { Badge, Empty, Icon, PageHead, Segments, Skeleton, TopBar } from '../ui';
 import { useRecovery } from '../use-recovery';
 import type { WebSession } from '../web-session.mjs';
 
@@ -36,24 +36,40 @@ function Desk({ session, expired, region }: { session: WebSession; expired: () =
   const { t, date } = useI18n();
   const desk = useRecovery(session, expired), { read } = desk;
   const [view, setView] = useState<View>('OPEN'), [rows, setRows] = useState<Ticket[] | null>(null), [before, setBefore] = useState<string | null>(null), [openCount, setOpenCount] = useState(0), [ticket, setTicket] = useState(''), [search, setSearch] = useState(''), [found, setFound] = useState<Found[] | null>(null), [facts, setFacts] = useState<OrderFacts | null>(null);
-  const load = useCallback(async (next: View, from?: string | null) => {
-    if (!from) setRows(null);
+  const load = useCallback(async (next: View, from?: string | null, keep = false) => {
+    if (!from && !keep) setRows(null);
     const page = parseTickets(await session.request(`support/desk?regionId=${encodeURIComponent(region)}&view=${next}${from ? `&before=${encodeURIComponent(from)}` : ''}`));
     setRows(old => from && old ? [...old, ...page.items] : page.items); setBefore(page.nextBefore); setOpenCount(page.openCount);
   }, [session, region]);
-  useEffect(() => { if (!ticket) read(() => load(view)); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [load, view, ticket]);
+  useEffect(() => { read(() => load(view)); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [load, view]);
   const openOrder = (id: string) => read(async () => { setFacts(null); setFacts(parseOrderFacts(await session.request(`support/orders/${encodeURIComponent(id)}`))); });
   const find = (event: FormEvent) => { event.preventDefault(); read(async () => { setFacts(null); setFound(null); setFound(parseFound(await session.request(`support/orders?regionId=${encodeURIComponent(region)}&search=${encodeURIComponent(search.trim())}`))); }); };
-  return <><PageHead title={t('طلبات المساعدة')} actions={!ticket && <button disabled={desk.busy} onClick={() => read(() => load(view))}><Icon name="refresh" /><span className="label">{t('تحديث')}</span></button>}>{t('اللي مستني من زمان بيظهر الأول. ردك بيوصل لصاحب الطلب باسم طيارك.')}</PageHead>
-    <form className="filter-row" role="search" onSubmit={find}><label>{t('دوّر على طلب')}<input value={search} onChange={event => setSearch(event.target.value)} placeholder={t('رقم الطلب أو موبايل العميل كامل')} maxLength={40} required autoComplete="off" /></label><button disabled={desk.busy}>{t('بحث')}</button></form>
+  const chosen = rows?.find(row => row.id === ticket);
+  // Design v5 (picture 24): the requests, the conversation and the order side by side; on a phone one after the other.
+  return <><TopBar><button className="icon-button" disabled={desk.busy} aria-label={t('تحديث')} onClick={() => read(() => load(view, null, true))}><Icon name="refresh" /></button></TopBar>
+    <PageHead title={t('طلبات المساعدة')}>{t('اللي مستني من زمان بيظهر الأول. ردك بيوصل لصاحب الطلب باسم طيارك.')}</PageHead>
+    <div className="support-tools"><Segments<View> label={t('عرض طلبات المساعدة')} value={view} disabled={desk.busy} onChange={setView} options={views.map(row => row.value === 'OPEN' && openCount ? { ...row, label: `${t(row.label)} (${openCount})` } : row)} />
+      <form className="filter-row" role="search" onSubmit={find}><label>{t('دوّر على طلب')}<input value={search} onChange={event => setSearch(event.target.value)} placeholder={t('رقم الطلب أو موبايل العميل كامل')} maxLength={40} required autoComplete="off" /></label><button disabled={desk.busy}>{t('بحث')}</button></form></div>
     <RecoveryStatus {...desk} />
     {found && !facts && (found.length ? <ul className="branch-list panel">{found.map(row => <li key={row.id}><div><strong>{t('طلب {code}', { code: row.code })}</strong><span>{row.customerName} • {t(shopsText(row.shopCount))} • {date(row.createdAt)}</span></div><Badge tone={orderStates[row.status].tone}>{t(orderStates[row.status].label)}</Badge><button onClick={() => openOrder(row.id)} aria-label={t('فتح طلب {code}', { code: row.code })}>{t('فتح')}</button></li>)}</ul> : <Empty title={t('مفيش طلب بالرقم ده في المنطقة')}>{t('اتأكد من الست حروف والأرقام، أو اكتب رقم الموبايل كامل.')}</Empty>)}
-    {facts && <Order key={facts.id} session={session} expired={expired} changed={async () => setFacts(parseOrderFacts(await session.request(`support/orders/${encodeURIComponent(facts.id)}`)))} facts={facts} onClose={() => setFacts(null)} onTicket={id => { setFacts(null); setTicket(id); }} />}
-    {ticket ? <SupportThread key={ticket} session={session} expired={expired} id={ticket} desk onBack={() => setTicket('')} onOrder={openOrder} /> : <>
-      <div className="filter-row"><Segments<View> label={t('عرض طلبات المساعدة')} value={view} disabled={desk.busy} onChange={setView} options={views.map(row => row.value === 'OPEN' && openCount ? { ...row, label: `${t(row.label)} (${openCount})` } : row)} /></div>
-      {!rows && desk.busy && <Skeleton />}{rows && !rows.length && <Empty title={t(nothing[view])} />}
-      <div className="case-grid">{rows?.map(row => { const state = ticketState(row, true); return <article className="case-card" key={row.id}><header><div><h3>{t(topics[row.topic])}</h3><p>{row.openedBy} • {askers[row.openerRole!] ? t(askers[row.openerRole!]) : t('حساب')}{row.orderCode && <> • {t('طلب {code}', { code: row.orderCode })}</>}</p></div><Badge tone={state.tone}>{t(state.label)}</Badge></header><p className="preview">{row.preview}</p><p className="small-note">{date(row.lastMessageAt)}{row.assignedTo && <> • {t('مع {name}', { name: row.assignedTo })}</>}{typeof row.waitingMinutes === 'number' && <> • {row.waitingMinutes < 120 ? t('مستني رد من {minutes} دقيقة', { minutes: row.waitingMinutes }) : t('مستني رد من {hours} ساعة', { hours: Math.floor(row.waitingMinutes / 60) })}</>}{row.late && <> <Badge tone="danger">{t('متأخر')}</Badge></>}</p><button onClick={() => setTicket(row.id)} aria-label={t('فتح طلب المساعدة {code}', { code: row.code })}>{t('فتح والرد')}</button></article>; })}</div>
-      {before && <button disabled={desk.busy} onClick={() => read(() => load(view, before))}>{t('طلبات أكتر')}</button>}</>}</>;
+    <div className="support-board" data-open={ticket ? '' : undefined} data-order={facts ? '' : undefined}>
+      <section className="support-list" aria-label={t('طلبات المساعدة')}>
+        {!rows && desk.busy && <Skeleton />}{rows && !rows.length && <Empty title={t(nothing[view])} />}
+        {!!rows?.length && <ul>{rows.map(row => { const state = ticketState(row, true); return <li key={row.id}><button type="button" className="ticket-row" aria-pressed={ticket === row.id} onClick={() => setTicket(row.id)}>
+          <span className="ticket-top"><strong>{row.openedBy} • {askers[row.openerRole!] ? t(askers[row.openerRole!]) : t('حساب')}</strong><Badge tone={state.tone}>{t(state.label)}</Badge></span>
+          <span>{t(topics[row.topic])}{row.orderCode && <> • {t('طلب {code}', { code: row.orderCode })}</>}</span>
+          <span className="preview">{row.preview}</span>
+          <small>{date(row.lastMessageAt)}{row.assignedTo && <> • {t('مع {name}', { name: row.assignedTo })}</>}{typeof row.waitingMinutes === 'number' && <> • {row.waitingMinutes < 120 ? t('مستني رد من {minutes} دقيقة', { minutes: row.waitingMinutes }) : t('مستني رد من {hours} ساعة', { hours: Math.floor(row.waitingMinutes / 60) })}</>}{row.late && <> <Badge tone="danger">{t('متأخر')}</Badge></>}</small></button></li>; })}</ul>}
+        {before && <button disabled={desk.busy} onClick={() => read(() => load(view, before))}>{t('طلبات أكتر')}</button>}</section>
+      <section className="support-talk" aria-label={t('المحادثة')}>{ticket ? <SupportThread key={ticket} session={session} expired={expired} id={ticket} desk onBack={() => setTicket('')} onOrder={openOrder} onChanged={() => read(() => load(view, null, true))} />
+        : <Empty title={t('اختار طلب مساعدة')}>{t('المحادثة هتفتح هنا، وبيانات الطلب جنبها.')}</Empty>}</section>
+      <aside className="support-side" aria-label={t('الطلب وصاحبه')}>
+        {chosen && <section className="panel"><h3>{t('صاحب الطلب')}</h3><dl className="finance-balances"><div><dt>{t('الاسم')}</dt><dd>{chosen.openedBy}</dd></div><div><dt>{t('نوع الحساب')}</dt><dd>{askers[chosen.openerRole!] ? t(askers[chosen.openerRole!]) : t('حساب')}</dd></div>
+          <div><dt>{t('الموضوع')}</dt><dd>{t(topics[chosen.topic])}</dd></div><div><dt>{t('اتفتح')}</dt><dd>{date(chosen.createdAt)}</dd></div><div><dt>{t('ماسكه')}</dt><dd>{chosen.assignedTo ?? t('لسه ماحدش مسكه')}</dd></div>
+          {chosen.orderCode && <div><dt>{t('الطلب')}</dt><dd><bdi dir="ltr">{chosen.orderCode}</bdi></dd></div>}</dl>
+          {chosen.orderId && facts?.id !== chosen.orderId && <><button disabled={desk.busy} onClick={() => openOrder(chosen.orderId!)}>{t('بيانات الطلب')}</button><p className="small-note">{t('فتح بيانات الطلب بيتسجل باسمك. رقم العميل وعنوانه مش بيظهروا هنا.')}</p></>}</section>}
+        {facts && <Order key={facts.id} session={session} expired={expired} changed={async () => setFacts(parseOrderFacts(await session.request(`support/orders/${encodeURIComponent(facts.id)}`)))} facts={facts} onClose={() => setFacts(null)} onTicket={id => { setFacts(null); setTicket(id); }} />}
+        {!chosen && !facts && <p className="small-note support-hint">{t('بيانات الطلب بتظهر هنا لما تفتح طلب مساعدة أو تدوّر على طلب.')}</p>}</aside></div></>;
 }
 export default function Page() {
   const t = useT(); return <SessionGate title={t('خدمة العملاء')} roles={['SUPPORT', 'ADMIN', 'SUPER_ADMIN']}>{(session, expired) => <RegionScope session={session} expired={expired}>{region => <Desk session={session} expired={expired} region={region} />}</RegionScope>}</SessionGate>; }
