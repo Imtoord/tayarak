@@ -501,6 +501,18 @@ caption { padding: 14px 16px 6px; font-weight: 800; text-align: start; }
   .support-tools form.filter-row { flex: 1 1 100%; }
 }
 
+/* «طلبات الانضمام» (picture 26): a card per request, its three answers in one row. «الحسابات» (picture 27): a table. */
+.join-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 420px), 1fr)); align-items: start; gap: 16px; }
+.join-card > header { align-items: center; }
+.join-card h3 .badge { margin-inline-start: 6px; vertical-align: middle; }
+.join-actions { display: grid; grid-template-columns: 1.4fr 1.2fr 1fr; gap: 8px; }
+.join-actions > :only-child { grid-column: 1 / -1; }
+.phone-link { display: inline-flex; align-items: center; gap: 4px; font-weight: 700; }
+.phone-link .icon { inline-size: 16px; block-size: 16px; }
+.cell-where { max-inline-size: 320px; white-space: normal; }
+.account-detail { display: grid; gap: 10px; max-inline-size: 860px; }
+@media (max-width: 560px) { .join-actions { grid-template-columns: 1fr 1fr; } .join-actions > .primary { grid-column: 1 / -1; } }
+
 /* ───────────────────────── Figures ───────────────────────── */
 .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 160px), 1fr)); gap: 14px; }
 .kpi { display: grid; gap: 2px; padding: 16px; }
