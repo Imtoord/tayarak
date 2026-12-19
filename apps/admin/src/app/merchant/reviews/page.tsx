@@ -36,7 +36,7 @@ function Reviews({ session, expired }: { session: WebSession; expired: () => voi
     {data && <><section className="kpis" aria-label={t('تقييم الفرع')}>
         <article className="kpi"><span>{t('تقييم الفرع')}</span><strong>{data.average === null ? '—' : <><span className="star" aria-hidden="true">★</span> {data.average.toFixed(1)}</>}</strong></article>
         <article className="kpi"><span>{t('عدد التقييمات')}</span><strong>{data.count}</strong></article>
-        <article className="kpi" data-hot={data.items.some(row => row.appeal?.status === 'OPEN') || undefined}><span>{t('اعتراضات بتتراجع')}</span><strong>{data.items.filter(row => row.appeal?.status === 'OPEN').length}</strong></article></section>
+        <article className="kpi"><span>{t('اعتراضات بتتراجع')}</span><strong>{data.items.filter(row => row.appeal?.status === 'OPEN').length}</strong></article></section>
       <p className="small-note">{t(ratingText(data, locale))} • {t('التقييمات التجريبية مش بتتحسب في المتوسط.')}</p>
       {!data.items.length && <Empty title={t('لسه مفيش تقييمات ظاهرة لفرعك')} />}
       {!!data.items.length && <div className="table-card"><table className="data-table stack"><caption className="visually-hidden">{t('تقييمات فروعك')}</caption><thead><tr><th scope="col">{t('التقييم')}</th><th scope="col">{t('التعليق')}</th><th scope="col">{t('الشهر')}</th><th scope="col"><span className="visually-hidden">{t('اعتراض')}</span></th></tr></thead>

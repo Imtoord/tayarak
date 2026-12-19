@@ -65,7 +65,7 @@ test('super admin: overview, English and back, regions, orders, support chats, f
     await expect(page.getByRole('heading', { level: 2, name: 'The region now' })).toBeVisible();
     await openMenu(page);
     const nav = page.getByRole('navigation', { name: 'Portal sections' });
-    await nav.getByRole('link', { name: 'Regions', exact: true }).click();
+    await nav.getByRole('link', { name: 'Regions and services', exact: true }).click();
     await expect(page.locator('.topbar h1')).toHaveText('Regions');
     await expect(page.locator('html')).toHaveAttribute('lang', 'en');
     await expect(page.getByRole('heading', { level: 2, name: 'Service regions' })).toBeVisible();
@@ -78,7 +78,7 @@ test('super admin: overview, English and back, regions, orders, support chats, f
   });
 
   await test.step('regions: list and add a region', async () => {
-    await openScreen(page, 'المناطق', 'المناطق');
+    await openScreen(page, 'المناطق والخدمات', 'المناطق');
     await expect(page.getByRole('heading', { level: 2, name: 'مناطق الخدمة' })).toBeVisible();
     await expect(page.getByRole('heading', { level: 3, name: world.region.name })).toBeVisible();
     const name = `منطقة من المتصفح ${world.run}-${mobile ? 'm' : 'd'}`;
@@ -107,7 +107,7 @@ test('super admin: overview, English and back, regions, orders, support chats, f
   });
 
   await test.step('support chats', async () => {
-    await openScreen(page, 'المحادثات', 'خدمة العملاء');
+    await openScreen(page, 'خدمة العملاء › المحادثات', 'خدمة العملاء');
     await expect(page.getByRole('heading', { level: 2, name: 'المحادثات' })).toBeVisible();
     await chooseRegion(page, world.region.id);
     await expect(page.locator('.skeletons')).toHaveCount(0);
@@ -115,7 +115,7 @@ test('super admin: overview, English and back, regions, orders, support chats, f
   });
 
   await test.step('finance: commissions of live orders', async () => {
-    await openScreen(page, 'عمولات الطلبات الحقيقية', 'عمولات الطلبات الحقيقية');
+    await openScreen(page, 'المراجعة المحاسبية › عمولات الطلبات الحقيقية', 'عمولات الطلبات الحقيقية');
     await expect(page.getByRole('heading', { level: 2, name: 'عمولات الطلبات الحقيقية' })).toBeVisible();
     await chooseRegion(page, world.region.id);
     // A fresh synthetic region has no commission entries: nothing waits for a second confirmation or a reversal.
@@ -141,7 +141,7 @@ test('merchant: branch orders, dark theme, add and edit a product, sign-out', as
     await openMenu(page);
     const nav = page.getByRole('navigation', { name: 'أقسام البوابة' });
     await expect(nav.getByRole('link', { name: 'المنيو', exact: true })).toBeVisible();
-    for (const staffOnly of ['المناطق', 'نظرة عامة', 'عمولات الطلبات الحقيقية', 'المحادثات']) await expect(nav.getByRole('link', { name: staffOnly, exact: true })).toHaveCount(0);
+    for (const staffOnly of ['المناطق والخدمات', 'نظرة عامة', 'المراجعة المحاسبية', 'خدمة العملاء']) await expect(nav.getByRole('link', { name: staffOnly, exact: true })).toHaveCount(0);
     if (mobile) {
       await expectAccessible(page, testInfo, 'merchant-menu');
       await closeMenu(page);
@@ -164,8 +164,9 @@ test('merchant: branch orders, dark theme, add and edit a product, sign-out', as
     await card.getByLabel(`خيارات طلب ${order.code}`).click();
     await expect(card.getByText('منتج ناقص أو محتاج بديل')).toBeVisible();
     await expectAccessible(page, testInfo, 'merchant-order-more');
-    await openScreen(page, 'إعدادات المحل', 'إعدادات المحل');
+    await openScreen(page, 'مواعيد الشغل', 'مواعيد الشغل');
     await expect(page.getByText('فتح وقفل الفروع ووقت التجهيز')).toBeVisible();
+    await openScreen(page, 'إعدادات المحل', 'إعدادات المحل');
     await expect(page.getByRole('region', { name: 'الإشعارات' })).toBeVisible();
     await expectAccessible(page, testInfo, 'merchant-settings');
     await openScreen(page, 'الطلبات', 'طلبات النهارده');
@@ -208,7 +209,7 @@ test('merchant: branch orders, dark theme, add and edit a product, sign-out', as
 
   await test.step('catalog: change a price', async () => {
     await page.getByRole('button', { name: `تعديل ${world.product}` }).click();
-    const card = page.locator('tr.row-detail');
+    const card = page.locator('tr.row-detail form.edit-form');
     // Both viewports edit the same seeded product, so each sets its own price (an unchanged price is not a change).
     const [typed, shown] = mobile ? ['28.75', '28.75'] : ['27.5', '27.50'];
     await card.getByLabel('السعر بالجنيه').fill(typed);

@@ -34,9 +34,9 @@ function Shop({ session, expired }: { session: WebSession; expired: () => void }
           <ul className="branch-list">{vendor.branches.map(branch => <li key={branch.id}><div><strong>{branch.label}</strong><span><Icon name="map" /> {branch.addressText}</span><span>{branch.readyInSeconds === null ? t('لسه مفيش وقت تجهيز') : t('بيجهز في {minutes} دقيقة', { minutes: Math.ceil(branch.readyInSeconds / 60) })}</span></div><Badge tone={branch.isActive ? 'success' : 'neutral'}>{branch.isActive ? t('فاتح') : t('مقفول')}</Badge></li>)}</ul>
           <p className="small-note">{t('الاسم والعنوان بتغيّرهم الإدارة. كلّمها من «المساعدة».')} <Link href="/merchant/hours">{t('مواعيد الشغل ووقت التجهيز')}</Link></p></section></div>
       <div className="screen-part">
-        {vendor.category !== 'PHARMACY' && <CuisinePicker session={session} expired={expired} vendorId={vendor.id} saved={vendor.cuisines} reload={load} />}
-        <Notifications session={session} expired={expired} /></div>
-    </div>)}</>;
+        {vendor.category !== 'PHARMACY' && <CuisinePicker session={session} expired={expired} vendorId={vendor.id} saved={vendor.cuisines} reload={load} />}</div>
+    </div>)}
+    <Notifications session={session} expired={expired} /></>;
 }
 export default function Page() {
   const t = useT();

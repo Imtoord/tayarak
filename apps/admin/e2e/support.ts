@@ -54,14 +54,19 @@ export async function closeMenu(page: Page) {
   if (await page.locator('dialog.more-sheet[open]').count()) await page.keyboard.press('Escape');
 }
 
-/** The session lives in memory only (a reload signs out), so screens are opened from the sidebar, as people do. */
+/**
+ * The session lives in memory only (a reload signs out), so screens are opened from the sidebar, as people do. A screen
+ * that the menu groups under another (design v5) is written «parent › child»: the parent from the menu, then its tab.
+ */
 export async function openScreen(page: Page, label: string, title: string) {
+  const [main, tab] = label.split(' › ');
   await openMenu(page);
-  const link = page.getByRole('navigation', { name: 'أقسام البوابة' }).getByRole('link', { name: label, exact: true });
+  const link = page.getByRole('navigation', { name: 'أقسام البوابة' }).filter({ visible: true }).getByRole('link', { name: main, exact: true });
   await link.click();
+  if (tab) await page.locator('nav.sub-nav').getByRole('link', { name: tab, exact: true }).click();
   await expect(page.locator('.topbar h1')).toHaveText(title);
   await openMenu(page);
-  await expect(link).toHaveAttribute('aria-current', 'page');
+  await expect(link).toHaveAttribute('aria-current', tab ? 'true' : 'page');
   // Leave the screen as a person reads it, with the menu closed again.
   await closeMenu(page);
 }

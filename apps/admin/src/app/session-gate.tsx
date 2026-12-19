@@ -147,7 +147,7 @@ export default function SessionGate({ title, roles, children }: { title: string;
   const shop = actor.role === 'MERCHANT', isStaff = staff.includes(actor.role);
   const mine = screens.filter(screen => screen.roles.includes(actor.role) && (!('pharmacy' in screen) || pharmacy)), allowed = roles.includes(actor.role);
   const help = shop ? mine.find(screen => screen.href === helpPage) : undefined;
-  const name = (screen: typeof screens[number], brief = false, tab = false) => t(shop && 'shop' in screen && screen.shop ? screen.shop : !tab && !brief && 'nav' in screen && screen.nav ? screen.nav : brief && 'short' in screen && screen.short ? screen.short : screen.label);
+  const name = (screen: typeof screens[number], brief = false, tab = false) => t(brief && 'short' in screen && screen.short ? screen.short : shop && 'shop' in screen && screen.shop ? screen.shop : !tab && !brief && 'nav' in screen && screen.nav ? screen.nav : brief && 'short' in screen && screen.short ? screen.short : screen.label);
   const count = (href: string) => counts[href] ?? 0;
   // The count is read after the name (aria-describedby), so the link keeps its plain name: «خدمة العملاء», not «خدمة العملاء 3».
   const link = (screen: typeof screens[number], where: string, brief = false) => { const waiting = count(screen.href), note = `${where}-count-${screen.href.replace(/\W+/g, '-')}`;
