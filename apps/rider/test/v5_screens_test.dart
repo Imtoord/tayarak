@@ -360,6 +360,8 @@ void main() {
                 'shopCount': 1,
                 'earningsPiasters': 1800,
                 'cashNeededPiasters': 0,
+                'routeMeters': 1800,
+                'customerCashPiasters': 12100,
               },
             ],
           });
@@ -389,6 +391,10 @@ void main() {
       expect(find.text(egp(10500)), findsOneWidget, reason: 'ادفع للمحل');
       expect(find.text('مفيش'), findsOneWidget, reason: 'no cash for the shop');
       expect(find.text('2.4 كم'), findsOneWidget);
+      // A real order says what the customer pays; the distance gives way to it.
+      expect(find.text(egp(12100)), findsOneWidget);
+      expect(find.text('خُد من العميل'), findsOneWidget);
+      expect(find.text('1.8 كم'), findsNothing);
       expect(find.text('اقبل الطلب'), findsNWidgets(2));
       expect(find.text('مش هقدر'), findsNWidgets(2));
       await t.pumpWidget(const SizedBox());

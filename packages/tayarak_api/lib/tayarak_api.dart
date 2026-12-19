@@ -663,6 +663,9 @@ class RiderOffer {
       routeMeters = value['routeMeters'] as int?,
       earningsPiasters = integer(value['earningsPiasters'] ?? 0),
       cashPiasters = integer(value['cashNeededPiasters'] ?? 0),
+      customerCashPiasters = value['customerCashPiasters'] is int
+          ? value['customerCashPiasters'] as int
+          : null,
       kind = value['kind'] == 'PARCEL' ? 'PARCEL' : 'STORE',
       parcelSize = value['parcelSize'] as String?,
       expiresAt = DateTime.parse(text(value['expiresAt']));
@@ -675,6 +678,10 @@ class RiderOffer {
   final String? parcelSize;
   final int shopCount, earningsPiasters, cashPiasters;
   final int? routeMeters;
+
+  /// What the customer pays the Rider in cash for a real shop order (goods after discounts plus the fee); null for
+  /// practice orders, parcels and older services.
+  final int? customerCashPiasters;
   final String id, orderId;
   final DateTime expiresAt;
   int get remainingSeconds =>

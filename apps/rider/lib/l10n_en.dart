@@ -89,6 +89,7 @@ const riderEnglish = <String, String>{
   'العرض انتهى • حدّث القائمة': "Offer expired • Refresh the list",
   'نصيبك': "Your share",
   'من أول محل للعميل': "From the first shop to the customer",
+  'خُد من العميل': "Take from the customer",
   '{km} كم': "{km} km",
   'كاش تدفعه للمحلات': "Cash you pay the shops",
   'مفيش': "None",

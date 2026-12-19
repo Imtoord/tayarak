@@ -1358,7 +1358,12 @@ class _ConnectedRiderState extends State<ConnectedRider>
                     ? tr('ادفع للمحلات')
                     : tr('ادفع للمحل'),
               ),
-              if (offer.routeMeters != null)
+              if (offer.customerCashPiasters != null)
+                StatTile(
+                  value: egp(offer.customerCashPiasters!),
+                  label: tr('خُد من العميل'),
+                )
+              else if (offer.routeMeters != null)
                 StatTile(
                   value: km(offer.routeMeters!),
                   label: parcel
