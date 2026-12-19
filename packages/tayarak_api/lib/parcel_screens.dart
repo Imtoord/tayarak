@@ -75,11 +75,33 @@ Future<ParcelAvailability> findParcelRegion(TayarakApi api) async {
   return first ?? ParcelAvailability.closed(preferred ?? '');
 }
 
-Widget _sectionTitle(String text) => Padding(
-  padding: const EdgeInsets.only(top: 18, bottom: 8),
-  child: Text(
-    text,
-    style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
+Widget _sectionTitle(String text) =>
+    Padding(padding: const EdgeInsets.only(top: 10), child: GroupTitle(text));
+
+/// A fact of a parcel: what it is at the start, its value at the end.
+Widget _fact(String label, String value) => Padding(
+  padding: const EdgeInsets.symmetric(vertical: 4),
+  child: LayoutBuilder(
+    builder: (context, box) => Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        ConstrainedBox(
+          constraints: BoxConstraints(maxWidth: box.maxWidth * 0.42),
+          child: Text(
+            label,
+            style: const TextStyle(color: tayarakMuted, fontSize: 13.5),
+          ),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Text(
+            value,
+            textAlign: TextAlign.end,
+            style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
+          ),
+        ),
+      ],
+    ),
   ),
 );
 
@@ -109,7 +131,13 @@ class ParcelRules extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(icon, color: tayarakDeepRed, size: 22),
+          PicBox(
+            icon: icon,
+            size: 40,
+            radius: 12,
+            fill: tayarakCanvas,
+            color: tayarakInk,
+          ),
           const SizedBox(width: 12),
           Expanded(
             child: Column(
@@ -117,12 +145,18 @@ class ParcelRules extends StatelessWidget {
               children: [
                 Text(
                   title,
-                  style: const TextStyle(fontWeight: FontWeight.w800),
+                  style: const TextStyle(
+                    fontSize: 14.5,
+                    fontWeight: FontWeight.w700,
+                  ),
                 ),
-                const SizedBox(height: 2),
                 Text(
                   body,
-                  style: const TextStyle(color: tayarakMuted, height: 1.5),
+                  style: const TextStyle(
+                    color: tayarakMuted,
+                    fontSize: 13,
+                    height: 1.6,
+                  ),
                 ),
               ],
             ),
@@ -133,25 +167,37 @@ class ParcelRules extends StatelessWidget {
     String kilos(int grams) => tr('{n} كيلو', {'n': grams ~/ 1000});
     return ListView(
       shrinkWrap: true,
-      padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 20),
       children: [
-        Text(
-          tr('شروط إرسال الطرد'),
-          style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w900),
+        Semantics(
+          header: true,
+          child: Text(
+            tr('شروط إرسال الطرد'),
+            style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w800),
+          ),
         ),
         _sectionTitle(tr('ممنوع تبعت')),
         for (final key in policy.prohibited)
           Padding(
-            padding: const EdgeInsets.symmetric(vertical: 4),
+            padding: const EdgeInsets.symmetric(vertical: 5),
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Icon(Icons.block, color: tayarakDeepRed, size: 20),
+                const Padding(
+                  padding: EdgeInsets.only(top: 2),
+                  child: Icon(Icons.block, color: tayarakDeepRed, size: 20),
+                ),
                 const SizedBox(width: 10),
-                Expanded(child: Text(parcelProhibitedLabels[key]!)),
+                Expanded(
+                  child: Text(
+                    parcelProhibitedLabels[key]!,
+                    style: const TextStyle(fontSize: 14),
+                  ),
+                ),
               ],
             ),
           ),
+        const Divider(height: 20),
         _sectionTitle(tr('الحدود')),
         rule(
           Icons.sell_outlined,
@@ -172,6 +218,7 @@ class ParcelRules extends StatelessWidget {
             'التغليف مسؤوليتك. المندوب ممكن يرفض طرد مفتوح أو فيه ممنوعات أو أكبر من الحجم اللي اخترته، ووقتها الطرد بيتلغي من غير فلوس.',
           ),
         ),
+        const Divider(height: 20),
         _sectionTitle(tr('لو حصلت مشكلة')),
         rule(
           Icons.assignment_return_outlined,
@@ -200,7 +247,7 @@ class ParcelRules extends StatelessWidget {
   }
 }
 
-/// Pickup to drop-off, with a line between them, as on a delivery receipt.
+/// Pickup to drop-off, with a dashed line between them, as on a delivery receipt.
 class ParcelRoute extends StatelessWidget {
   const ParcelRoute({
     super.key,
@@ -208,52 +255,32 @@ class ParcelRoute extends StatelessWidget {
     required this.to,
     this.fromTitle,
     this.toTitle,
+    this.fromNote,
+    this.toNote,
   });
   final String from, to;
   final String? fromTitle, toTitle;
+
+  /// A quiet line under each end, for example when the parcel was collected.
+  final String? fromNote, toNote;
   @override
-  Widget build(BuildContext context) {
-    Widget point(IconData icon, Color color, String title, String place) => Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Icon(icon, color: color, size: 22),
-        const SizedBox(width: 10),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                title,
-                style: const TextStyle(color: tayarakMuted, fontSize: 13),
-              ),
-              Text(place, style: const TextStyle(fontWeight: FontWeight.w700)),
-            ],
-          ),
-        ),
-      ],
-    );
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        point(
-          Icons.radio_button_checked,
-          tayarakRed,
-          fromTitle ?? tr('الاستلام من'),
-          from,
-        ),
-        Align(
-          alignment: AlignmentDirectional.centerStart,
-          child: Container(
-            width: 2,
-            height: 18,
-            margin: const EdgeInsetsDirectional.only(start: 10),
-            color: tayarakLine,
-          ),
-        ),
-        point(Icons.place, tayarakInk, toTitle ?? tr('التسليم في'), to),
-      ],
-    );
-  }
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      RouteLeg(
+        label: fromTitle ?? tr('الاستلام من'),
+        text: from,
+        note: fromNote,
+        more: true,
+      ),
+      RouteLeg(
+        label: toTitle ?? tr('التسليم في'),
+        text: to,
+        note: toNote,
+        destination: true,
+      ),
+    ],
+  );
 }
 
 /// Where parcels start: send a new one, and follow the ones already sent.
@@ -316,113 +343,104 @@ class _ParcelHomeScreenState extends State<ParcelHomeScreen> with _ParcelWork {
   }
 
   Widget hero() => Container(
-    padding: const EdgeInsets.all(20),
+    padding: const EdgeInsets.all(16),
     decoration: BoxDecoration(
-      gradient: const LinearGradient(
-        colors: [tayarakRed, tayarakDeepRed],
-        begin: AlignmentDirectional.topStart,
-        end: AlignmentDirectional.bottomEnd,
-      ),
-      borderRadius: BorderRadius.circular(24),
+      color: infoSoft,
+      borderRadius: BorderRadius.circular(22),
     ),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+    child: Row(
       children: [
-        Row(
-          children: [
-            const DecoratedBox(
-              decoration: BoxDecoration(
-                color: Color(0x33FFFFFF),
-                shape: BoxShape.circle,
-              ),
-              child: Padding(
-                padding: EdgeInsets.all(12),
-                child: Icon(
-                  Icons.local_shipping_outlined,
-                  color: Colors.white,
-                  size: 30,
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Semantics(
+                header: true,
+                child: Text(
+                  tr('ابعت أي حاجة لأي حد في منطقتك'),
+                  style: const TextStyle(
+                    fontSize: 19,
+                    fontWeight: FontWeight.w800,
+                    height: 1.4,
+                  ),
                 ),
               ),
-            ),
-            const SizedBox(width: 14),
-            Expanded(
-              child: Text(
-                tr('ابعت أي حاجة لأي حد في منطقتك'),
+              const SizedBox(height: 4),
+              Text(
+                tr('المندوب يستلم من عندك ويسلّم للمستلم بكود سري. الدفع كاش.'),
                 style: const TextStyle(
-                  color: Colors.white,
-                  fontSize: 20,
-                  fontWeight: FontWeight.w900,
-                  height: 1.4,
+                  color: infoInk,
+                  fontSize: 13,
+                  height: 1.6,
                 ),
               ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 10),
-        Text(
-          tr('المندوب يستلم من عندك ويسلّم للمستلم بكود سري. الدفع كاش.'),
-          style: const TextStyle(color: Colors.white, height: 1.6),
-        ),
-        const SizedBox(height: 16),
-        SizedBox(
-          width: double.infinity,
-          child: FilledButton.icon(
-            style: FilledButton.styleFrom(
-              backgroundColor: Colors.white,
-              foregroundColor: tayarakDeepRed,
-            ),
-            onPressed: busy || !widget.availability.open ? null : send,
-            icon: const Icon(Icons.add_box_outlined),
-            label: Text(tr('ابعت طرد جديد')),
+            ],
           ),
+        ),
+        const SizedBox(width: 12),
+        const ExcludeSemantics(
+          child: Icon(Icons.inventory_2_outlined, size: 52, color: infoInk),
         ),
       ],
     ),
   );
 
   Widget howItWorks() {
-    Widget step(int n, IconData icon, String text) => Expanded(
-      child: Semantics(
-        label: tr('خطوة {n}: {text}', {'n': n, 'text': text}),
-        excludeSemantics: true,
-        child: Column(
+    Widget step(int n, String text) => Semantics(
+      label: tr('خطوة {n}: {text}', {'n': n, 'text': text}),
+      excludeSemantics: true,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 5),
+        child: Row(
           children: [
-            DecoratedBox(
+            Container(
+              width: 30,
+              height: 30,
+              alignment: Alignment.center,
               decoration: const BoxDecoration(
                 color: tayarakRedSoft,
                 shape: BoxShape.circle,
               ),
-              child: Padding(
-                padding: const EdgeInsets.all(12),
-                child: Icon(icon, color: tayarakRed),
+              child: Text(
+                '$n',
+                textScaler: TextScaler.noScaling,
+                style: const TextStyle(
+                  color: tayarakDeepRed,
+                  fontSize: 14,
+                  height: 1.2,
+                  fontWeight: FontWeight.w800,
+                ),
               ),
             ),
-            const SizedBox(height: 8),
-            Text(
-              text,
-              textAlign: TextAlign.center,
-              style: const TextStyle(fontSize: 13, height: 1.5),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Text(
+                text,
+                style: const TextStyle(
+                  fontSize: 14.5,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
             ),
           ],
         ),
       ),
     );
     return Padding(
-      padding: const EdgeInsets.only(top: 18),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
+      padding: const EdgeInsets.only(top: 10),
+      child: Column(
         children: [
-          step(1, Icons.alt_route, tr('حدّد من فين لفين')),
-          step(2, Icons.inventory_2_outlined, tr('اختار الحجم وشوف السعر')),
-          step(3, Icons.key_outlined, tr('ابعت الكود للمستلم')),
+          step(1, tr('حدّد من فين لفين')),
+          step(2, tr('اختار الحجم وشوف السعر')),
+          step(3, tr('ابعت الكود للمستلم')),
         ],
       ),
     );
   }
 
-  Widget card(Parcel p) => Card(
-    clipBehavior: Clip.antiAlias,
-    child: InkWell(
+  Widget card(Parcel p) {
+    final steps = parcelSteps(p.stage);
+    return Panel(
       onTap: () async {
         await Navigator.push<void>(
           context,
@@ -436,53 +454,83 @@ class _ParcelHomeScreenState extends State<ParcelHomeScreen> with _ParcelWork {
         );
         if (mounted) await load();
       },
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Wrap(
-              spacing: 10,
-              runSpacing: 6,
-              alignment: WrapAlignment.spaceBetween,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                Text(
-                  tr('طرد لـ {name}', {'name': isolate(p.recipientName)}),
-                  style: const TextStyle(
-                    fontSize: 16.5,
-                    fontWeight: FontWeight.w800,
-                  ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              PicBox(
+                icon: Icons.inventory_2_outlined,
+                size: 44,
+                radius: 12,
+                fill: p.finished ? tayarakTint : tayarakGoldSoft,
+                color: p.finished ? tayarakMuted : warningInk,
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Wrap(
+                      spacing: 10,
+                      runSpacing: 4,
+                      alignment: WrapAlignment.spaceBetween,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        Text(
+                          tr('طرد لـ {name}', {
+                            'name': isolate(p.recipientName),
+                          }),
+                          style: const TextStyle(
+                            fontSize: 15,
+                            height: 1.5,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        StatusChip(
+                          parcelStageLabels[p.stage]!,
+                          tone: parcelStageTone(p.stage),
+                        ),
+                      ],
+                    ),
+                    Text(
+                      tr('{day} • رقم {code} • {amount}', {
+                        'day': cairoDay(p.createdAt),
+                        'code': p.shortCode,
+                        'amount': egp(p.feePiasters),
+                      }),
+                      style: const TextStyle(
+                        color: tayarakMuted,
+                        fontSize: 12.5,
+                      ),
+                    ),
+                  ],
                 ),
-                StatusChip(
-                  parcelStageLabels[p.stage]!,
-                  tone: parcelStageTone(p.stage),
-                ),
-              ],
-            ),
-            const SizedBox(height: 4),
-            Text(
-              tr('{day} • رقم {code} • {amount}', {
-                'day': cairoDay(p.createdAt),
-                'code': p.shortCode,
-                'amount': egp(p.feePiasters),
-              }),
-              style: const TextStyle(color: tayarakMuted, fontSize: 13),
-            ),
+              ),
+            ],
+          ),
+          if (!p.finished) ...[
             const SizedBox(height: 10),
-            ParcelRoute(from: p.pickup.text, to: p.dropoff.text),
+            // The chip above already says the stage in words.
+            ExcludeSemantics(
+              child: ProgressBars(
+                total: steps.length,
+                done: steps.indexOf(p.stage) + 1,
+              ),
+            ),
           ],
-        ),
+        ],
       ),
-    ),
-  );
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
     final active = rows?.where((p) => !p.finished).toList() ?? [];
     final past = rows?.where((p) => p.finished).toList() ?? [];
     return Scaffold(
-      appBar: AppBar(title: Text(tr('توصيل طرد'))),
+      appBar: tayarakBar(context, title: tr('توصيل طرد')),
       body: PageBody(
         onRefresh: load,
         children: [
@@ -495,21 +543,32 @@ class _ParcelHomeScreenState extends State<ParcelHomeScreen> with _ParcelWork {
               tone: Tone.warning,
             ),
           howItWorks(),
+          Padding(
+            padding: const EdgeInsets.only(top: 10, bottom: 4),
+            child: FilledButton.icon(
+              style: FilledButton.styleFrom(minimumSize: const Size(64, 56)),
+              onPressed: busy || !widget.availability.open ? null : send,
+              icon: const Icon(Icons.add),
+              label: Text(tr('ابعت طرد جديد')),
+            ),
+          ),
           if (widget.availability.policy != null)
             LinkTile(
-              icon: Icons.rule_outlined,
+              icon: Icons.gavel_outlined,
               title: tr('شروط الإرسال والممنوعات'),
               subtitle: tr('اقراها قبل ما تبعت'),
               onTap: () =>
                   showParcelRules(context, widget.availability.policy!),
             ),
           ...notices(),
+          if (rows != null) const Band(space: 8),
           if (active.isNotEmpty) ...[
-            _sectionTitle(tr('طرود شغالة')),
+            GroupTitle(tr('طرود شغالة')),
             for (final p in active) card(p),
           ],
           if (past.isNotEmpty) ...[
-            _sectionTitle(tr('طرود قبل كده')),
+            if (active.isNotEmpty) const SizedBox(height: 8),
+            GroupTitle(tr('طرود قبل كده'), small: active.isNotEmpty),
             for (final p in past.take(20)) card(p),
           ],
           if (rows != null && rows!.isEmpty)
@@ -612,32 +671,46 @@ class _SendParcelScreenState extends State<SendParcelScreen> with _ParcelWork {
             shrinkWrap: true,
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
             children: [
-              Text(
-                pickup ? tr('هنستلم الطرد منين؟') : tr('هنسلّم الطرد فين؟'),
-                style: const TextStyle(
-                  fontSize: 19,
-                  fontWeight: FontWeight.w900,
-                ),
-              ),
-              const SizedBox(height: 8),
-              for (final p in places ?? <CustomerAddress>[])
-                Card(
-                  child: ListTile(
-                    leading: Icon(
-                      (pickup ? from : to)?.id == p.id
-                          ? Icons.check_circle
-                          : Icons.place_outlined,
-                      color: tayarakRed,
-                    ),
-                    title: Text(
-                      p.label,
-                      style: const TextStyle(fontWeight: FontWeight.w800),
-                    ),
-                    subtitle: Text(p.details),
-                    onTap: () => Navigator.pop(context, p),
+              Semantics(
+                header: true,
+                child: Text(
+                  pickup ? tr('هنستلم الطرد منين؟') : tr('هنسلّم الطرد فين؟'),
+                  style: const TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.w800,
                   ),
                 ),
-              const SizedBox(height: 8),
+              ),
+              const SizedBox(height: 6),
+              for (final p in places ?? <CustomerAddress>[]) ...[
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  minTileHeight: 56,
+                  horizontalTitleGap: 12,
+                  leading: Icon(
+                    (pickup ? from : to)?.id == p.id
+                        ? Icons.check_circle
+                        : Icons.place_outlined,
+                    color: (pickup ? from : to)?.id == p.id
+                        ? tayarakRed
+                        : tayarakMuted,
+                  ),
+                  title: Text(
+                    p.label,
+                    style: const TextStyle(
+                      fontSize: 14.5,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  subtitle: Text(
+                    p.details,
+                    style: const TextStyle(color: tayarakMuted, fontSize: 12.5),
+                  ),
+                  onTap: () => Navigator.pop(context, p),
+                ),
+                const Divider(height: 1),
+              ],
+              const SizedBox(height: 12),
               OutlinedButton.icon(
                 onPressed: () => Navigator.pop(context, 'new'),
                 icon: const Icon(Icons.add_location_alt_outlined),
@@ -751,73 +824,63 @@ class _SendParcelScreenState extends State<SendParcelScreen> with _ParcelWork {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            children: [
-              for (var i = 0; i < 3; i++)
-                Expanded(
-                  child: Container(
-                    height: 6,
-                    margin: const EdgeInsets.symmetric(horizontal: 3),
-                    decoration: BoxDecoration(
-                      color: i <= step ? tayarakRed : tayarakLine,
-                      borderRadius: BorderRadius.circular(9),
-                    ),
-                  ),
-                ),
-            ],
-          ),
-          const SizedBox(height: 8),
+          ProgressBars(total: 3, done: step + 1),
+          const SizedBox(height: 6),
           Text(
             tr('خطوة {n} من 3 • {title}', {
               'n': step + 1,
               'title': titles[step],
             }),
-            style: const TextStyle(color: tayarakMuted, fontSize: 13),
+            style: const TextStyle(color: tayarakMuted, fontSize: 12.5),
           ),
         ],
       ),
     );
   }
 
-  Widget placeCard({required bool pickup}) {
+  /// One end of the trip inside the from/to card; a tap opens the saved addresses.
+  Widget placeLeg({required bool pickup}) {
     final place = pickup ? from : to;
-    return Card(
-      clipBehavior: Clip.antiAlias,
-      child: ListTile(
-        minTileHeight: 72,
-        leading: Icon(
-          pickup ? Icons.radio_button_checked : Icons.place,
-          color: pickup ? tayarakRed : tayarakInk,
-        ),
-        title: Text(
-          pickup ? tr('الاستلام من') : tr('التسليم في'),
-          style: const TextStyle(color: tayarakMuted, fontSize: 13),
-        ),
-        subtitle: Text(
-          place?.text ?? tr('اختار عنوان'),
-          style: TextStyle(
-            color: place == null ? tayarakDeepRed : tayarakInk,
-            fontWeight: FontWeight.w800,
-            fontSize: 15,
+    return Semantics(
+      button: true,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(10),
+        onTap: busy || places == null ? null : () => choose(pickup: pickup),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 48),
+          child: RouteLeg(
+            label: pickup ? tr('هنستلم الطرد منين؟') : tr('هنسلّم الطرد فين؟'),
+            text: place?.text ?? tr('اختار عنوان'),
+            destination: !pickup,
+            more: pickup,
+            trailing: const Icon(Icons.expand_more, color: tayarakMuted),
           ),
         ),
-        trailing: const Icon(Icons.chevron_right, color: tayarakMuted),
-        onTap: busy || places == null ? null : () => choose(pickup: pickup),
       ),
     );
   }
 
   List<Widget> whereStep() => [
     _sectionTitle(tr('من فين لفين؟')),
-    placeCard(pickup: true),
-    Align(
-      child: IconButton.filledTonal(
-        tooltip: tr('بدّل الاستلام والتسليم'),
-        onPressed: busy ? null : swap,
-        icon: const Icon(Icons.swap_vert),
+    Panel(
+      padding: const EdgeInsetsDirectional.fromSTEB(12, 10, 6, 10),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [placeLeg(pickup: true), placeLeg(pickup: false)],
+            ),
+          ),
+          const SizedBox(width: 2),
+          DiscButton(
+            icon: Icons.swap_vert,
+            tooltip: tr('بدّل الاستلام والتسليم'),
+            onPressed: busy ? null : swap,
+          ),
+        ],
       ),
     ),
-    placeCard(pickup: false),
     if (places != null && places!.isEmpty)
       Notice(
         tr(
@@ -837,11 +900,12 @@ class _SendParcelScreenState extends State<SendParcelScreen> with _ParcelWork {
             decoration: InputDecoration(
               labelText: tr('اسم المستلم'),
               prefixIcon: const Icon(Icons.person_outline),
+              counterText: '',
             ),
             validator: (v) =>
                 (v ?? '').trim().isEmpty ? tr('اكتب اسم المستلم') : null,
           ),
-          const SizedBox(height: 6),
+          const SizedBox(height: 12),
           TextFormField(
             controller: phone,
             keyboardType: TextInputType.phone,
@@ -849,7 +913,7 @@ class _SendParcelScreenState extends State<SendParcelScreen> with _ParcelWork {
             decoration: InputDecoration(
               labelText: tr('موبايل المستلم'),
               hintText: '01012345678',
-              prefixIcon: const Icon(Icons.phone_outlined),
+              prefixIcon: const Icon(Icons.phone_iphone),
             ),
             validator: (v) => phoneNumber(v ?? '') == null
                 ? tr('اكتب رقم زي 01012345678')
@@ -860,14 +924,15 @@ class _SendParcelScreenState extends State<SendParcelScreen> with _ParcelWork {
     ),
   ];
 
-  Widget sizeTile(String s) {
+  Widget sizeTile(String s, double width) {
     final selected = s == size;
     final icon = switch (s) {
       'SMALL' => Icons.mail_outline,
       'MEDIUM' => Icons.shopping_bag_outlined,
       _ => Icons.inventory_2_outlined,
     };
-    return Expanded(
+    return SizedBox(
+      width: width,
       child: Semantics(
         selected: selected,
         button: true,
@@ -876,41 +941,55 @@ class _SendParcelScreenState extends State<SendParcelScreen> with _ParcelWork {
           'hint': parcelSizeHints[s]!,
         }),
         excludeSemantics: true,
-        child: InkWell(
-          borderRadius: BorderRadius.circular(18),
-          onTap: busy
-              ? null
-              : () => setState(() {
-                  size = s;
-                  final options = vehiclesFor(s);
-                  if (!options.contains(vehicle)) vehicle = options.firstOrNull;
-                  quote = null;
-                }),
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 180),
-            margin: const EdgeInsets.symmetric(horizontal: 4),
-            padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 8),
-            decoration: BoxDecoration(
-              color: selected ? tayarakRedSoft : Colors.white,
-              borderRadius: BorderRadius.circular(18),
-              border: Border.all(
-                color: selected ? tayarakRed : tayarakLine,
-                width: selected ? 2 : 1,
+        child: Material(
+          color: selected ? tayarakRedSoft : tayarakCanvas,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(14),
+            side: selected
+                ? const BorderSide(color: tayarakRed, width: 1.5)
+                : BorderSide.none,
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: busy
+                ? null
+                : () => setState(() {
+                    size = s;
+                    final options = vehiclesFor(s);
+                    if (!options.contains(vehicle)) {
+                      vehicle = options.firstOrNull;
+                    }
+                    quote = null;
+                  }),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 78),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  vertical: 10,
+                  horizontal: 6,
+                ),
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Icon(
+                      icon,
+                      color: selected ? tayarakDeepRed : tayarakMuted,
+                      size: 28,
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      parcelSizeLabels[s]!,
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        color: selected ? tayarakDeepRed : tayarakInk,
+                        fontSize: 13.5,
+                        height: 1.5,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ],
+                ),
               ),
-            ),
-            child: Column(
-              children: [
-                Icon(
-                  icon,
-                  color: selected ? tayarakRed : tayarakMuted,
-                  size: 30,
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  parcelSizeLabels[s]!,
-                  style: const TextStyle(fontWeight: FontWeight.w800),
-                ),
-              ],
             ),
           ),
         ),
@@ -922,27 +1001,41 @@ class _SendParcelScreenState extends State<SendParcelScreen> with _ParcelWork {
     final options = vehiclesFor(size);
     return [
       _sectionTitle(tr('حجم الطرد')),
-      Row(children: [for (final s in sizes) sizeTile(s)]),
+      LayoutBuilder(
+        builder: (context, box) {
+          // Side by side while each name fits its tile; one under the other at a large text size.
+          final count = sizes.isEmpty ? 1 : sizes.length;
+          final fit = (box.maxWidth - 8 * (count - 1)) / count - 0.5;
+          final needed = MediaQuery.textScalerOf(context).scale(13.5) * 6;
+          return Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final s in sizes)
+                sizeTile(s, fit >= needed ? fit : box.maxWidth),
+            ],
+          );
+        },
+      ),
       Padding(
         padding: const EdgeInsets.only(top: 8),
         child: Text(
           parcelSizeHints[size]!,
-          style: const TextStyle(color: tayarakMuted, fontSize: 13),
+          style: const TextStyle(color: tayarakMuted, fontSize: 12.5),
         ),
       ),
       if (options.length > 1) ...[
         _sectionTitle(tr('نوصّل بإيه؟')),
         Wrap(
           spacing: 8,
-          runSpacing: 8,
           children: [
             for (final v in options)
-              ChoiceChip(
-                label: Text(liveVehicles[v] ?? v),
+              ChoicePill(
+                label: liveVehicles[v] ?? v,
                 selected: v == vehicle,
-                onSelected: busy
+                onTap: busy
                     ? null
-                    : (_) => setState(() {
+                    : () => setState(() {
                         vehicle = v;
                         quote = null;
                       }),
@@ -962,10 +1055,12 @@ class _SendParcelScreenState extends State<SendParcelScreen> with _ParcelWork {
               decoration: InputDecoration(
                 hintText: tr('مثلًا: ورق، هدوم، شاحن موبايل'),
                 prefixIcon: const Icon(Icons.description_outlined),
+                counterText: '',
               ),
               validator: (v) =>
                   (v ?? '').trim().isEmpty ? tr('اكتب وصف قصير للطرد') : null,
             ),
+            const SizedBox(height: 12),
             TextFormField(
               controller: note,
               maxLength: 300,
@@ -973,149 +1068,109 @@ class _SendParcelScreenState extends State<SendParcelScreen> with _ParcelWork {
                 labelText: tr('ملاحظة للمندوب (اختياري)'),
                 hintText: tr('الدور، رقم الشقة، علامة مميزة'),
                 prefixIcon: const Icon(Icons.sticky_note_2_outlined),
+                counterText: '',
               ),
             ),
           ],
         ),
       ),
       _sectionTitle(tr('مين هيدفع التوصيل؟')),
-      SegmentedButton<String>(
-        segments: [
-          ButtonSegment(
-            value: 'SENDER',
-            label: Text(tr('أنا عند الاستلام')),
-            icon: const Icon(Icons.person),
-          ),
-          ButtonSegment(
-            value: 'RECIPIENT',
-            label: Text(tr('المستلم عند التسليم')),
-            icon: const Icon(Icons.how_to_reg_outlined),
-          ),
+      ViewSwitch<String>(
+        options: [
+          ('SENDER', tr('أنا عند الاستلام')),
+          ('RECIPIENT', tr('المستلم عند التسليم')),
         ],
-        selected: {payer},
-        onSelectionChanged: busy
-            ? null
-            : (value) => setState(() => payer = value.first),
+        value: payer,
+        onChanged: busy ? null : (value) => setState(() => payer = value),
       ),
-      const SizedBox(height: 14),
-      Card(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            CheckboxListTile(
-              value: declared,
-              onChanged: busy
-                  ? null
-                  : (v) => setState(() => declared = v ?? false),
-              controlAffinity: ListTileControlAffinity.leading,
-              title: Text(
-                tr('موافق على شروط الإرسال'),
-                style: const TextStyle(fontWeight: FontWeight.w800),
-              ),
-              subtitle: Text(
-                tr(
-                  'الطرد مقفول كويس، قيمته مش أكتر من {amount}، ومفيهوش أي حاجة ممنوعة زي الأدوية والفلوس والدهب والمواد الخطرة.',
-                  {'amount': egp(widget.availability.policy!.maxValuePiasters)},
-                ),
-              ),
-            ),
-            Align(
-              alignment: AlignmentDirectional.centerStart,
-              child: Padding(
-                padding: const EdgeInsetsDirectional.only(start: 8, bottom: 6),
-                child: TextButton.icon(
-                  onPressed: () =>
-                      showParcelRules(context, widget.availability.policy!),
-                  icon: const Icon(Icons.rule_outlined),
-                  label: Text(tr('شوف كل الممنوعات والشروط')),
-                ),
-              ),
-            ),
-          ],
+      const SizedBox(height: 10),
+      CheckboxListTile(
+        value: declared,
+        onChanged: busy ? null : (v) => setState(() => declared = v ?? false),
+        controlAffinity: ListTileControlAffinity.leading,
+        contentPadding: EdgeInsets.zero,
+        title: Text(
+          tr('موافق على شروط الإرسال'),
+          style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700),
+        ),
+        subtitle: Text(
+          tr(
+            'الطرد مقفول كويس، قيمته مش أكتر من {amount}، ومفيهوش أي حاجة ممنوعة زي الأدوية والفلوس والدهب والمواد الخطرة.',
+            {'amount': egp(widget.availability.policy!.maxValuePiasters)},
+          ),
+          style: const TextStyle(
+            color: tayarakMuted,
+            fontSize: 12.5,
+            height: 1.6,
+          ),
+        ),
+      ),
+      Align(
+        alignment: AlignmentDirectional.centerStart,
+        child: TextButton.icon(
+          onPressed: () =>
+              showParcelRules(context, widget.availability.policy!),
+          icon: const Icon(Icons.gavel_outlined),
+          label: Text(tr('شوف كل الممنوعات والشروط')),
         ),
       ),
     ];
   }
 
-  Widget line(String label, String value, {bool strong = false}) => Padding(
-    padding: const EdgeInsets.symmetric(vertical: 5),
-    child: Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Expanded(
-          child: Text(label, style: const TextStyle(color: tayarakMuted)),
-        ),
-        const SizedBox(width: 12),
-        Flexible(
-          child: Text(
-            value,
-            textAlign: TextAlign.end,
-            style: TextStyle(
-              fontWeight: strong ? FontWeight.w900 : FontWeight.w700,
-              fontSize: strong ? 18 : 14.5,
-            ),
-          ),
-        ),
-      ],
-    ),
-  );
-
   List<Widget> reviewStep() => [
     _sectionTitle(tr('راجع الطلب')),
-    Card(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            ParcelRoute(from: from!.text, to: to!.text),
-            const Divider(),
-            line(
-              tr('المستلم'),
-              '${name.text.trim()} • ${phoneNumber(phone.text) ?? ''}',
+    Panel(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          ParcelRoute(from: from!.text, to: to!.text),
+          const DashedLine(),
+          _fact(
+            tr('المستلم'),
+            '${name.text.trim()} • ${phoneNumber(phone.text) ?? ''}',
+          ),
+          _fact(tr('الطرد'), '${parcelSizeLabels[size]} • ${what.text.trim()}'),
+          if (vehicle != null)
+            _fact(tr('المركبة'), liveVehicles[vehicle] ?? vehicle!),
+          if (quote != null)
+            _fact(
+              tr('المسافة على الطريق'),
+              tr('{km} كم', {
+                'km': (quote!.routeMeters / 1000).toStringAsFixed(1),
+              }),
             ),
-            line(
-              tr('الطرد'),
-              '${parcelSizeLabels[size]} • ${what.text.trim()}',
+          if (quote == null && !busy) ...[
+            const SizedBox(height: 8),
+            OutlinedButton.icon(
+              onPressed: price,
+              icon: const Icon(Icons.refresh),
+              label: Text(tr('احسب السعر تاني')),
             ),
-            if (vehicle != null)
-              line(tr('المركبة'), liveVehicles[vehicle] ?? vehicle!),
-            if (quote != null)
-              line(
-                tr('المسافة على الطريق'),
-                tr('{km} كم', {
-                  'km': (quote!.routeMeters / 1000).toStringAsFixed(1),
-                }),
-              ),
-            const Divider(),
-            if (quote == null && !busy)
-              OutlinedButton.icon(
-                onPressed: price,
-                icon: const Icon(Icons.refresh),
-                label: Text(tr('احسب السعر تاني')),
-              ),
-            if (quote != null)
-              line(tr('سعر التوصيل'), egp(quote!.feePiasters), strong: true),
           ],
-        ),
+          if (quote != null) ...[
+            const DashedLine(),
+            KvRow(tr('سعر التوصيل'), egp(quote!.feePiasters), total: true),
+          ],
+        ],
       ),
     ),
-    Notice(
+    Hint(
       payer == 'SENDER'
           ? tr('هتدفع سعر التوصيل كاش للمندوب لما ييجي يستلم. مفيش دفع دلوقتي.')
           : tr(
               'المستلم هيدفع سعر التوصيل كاش للمندوب وهو بيستلم. مفيش دفع دلوقتي.',
             ),
+      icon: Icons.payments_outlined,
       tone: Tone.info,
     ),
-    Notice(
+    Hint(
       tr(
         'بعد الطلب هيظهرلك كود من 4 أرقام. ابعته للمستلم، والمندوب مش هيسلّم الطرد غير بيه.',
       ),
-      tone: Tone.info,
+      icon: Icons.key_outlined,
     ),
     if (quote != null)
-      Notice(
+      Hint(
         payer == 'SENDER'
             ? tr(
                 'لو المستلم ماستلمش، الطرد هيرجعلك وهتدفع رسوم رجوع {amount} كاش.',
@@ -1125,6 +1180,7 @@ class _SendParcelScreenState extends State<SendParcelScreen> with _ParcelWork {
                 'لو المستلم ماستلمش، الطرد هيرجعلك وهتدفع التوصيل والرجوع {amount} كاش.',
                 {'amount': egp(quote!.feePiasters + quote!.returnFeePiasters)},
               ),
+        icon: Icons.assignment_return_outlined,
         tone: Tone.warning,
       ),
   ];
@@ -1138,7 +1194,7 @@ class _SendParcelScreenState extends State<SendParcelScreen> with _ParcelWork {
         if (!popped) back();
       },
       child: Scaffold(
-        appBar: AppBar(title: Text(tr('ابعت طرد'))),
+        appBar: tayarakBar(context, title: tr('ابعت طرد')),
         body: PageBody(
           children: [
             progress(),
@@ -1148,44 +1204,42 @@ class _SendParcelScreenState extends State<SendParcelScreen> with _ParcelWork {
               1 => whatStep(),
               _ => reviewStep(),
             },
-            const SizedBox(height: 90),
+            const SizedBox(height: 16),
           ],
         ),
-        bottomNavigationBar: SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-            child: Row(
-              children: [
-                if (step > 0) ...[
-                  Expanded(
-                    child: OutlinedButton(
-                      onPressed: busy ? null : back,
-                      child: Text(tr('رجوع')),
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                ],
+        bottomNavigationBar: BottomBar(
+          child: Row(
+            children: [
+              if (step > 0) ...[
                 Expanded(
-                  flex: 2,
-                  child: FilledButton(
-                    onPressed: busy || (last && quote == null)
-                        ? null
-                        : last
-                        ? send
-                        : next,
-                    child: Text(
-                      last
-                          ? (quote == null
-                                ? tr('بنحسب السعر…')
-                                : tr('اطلب مندوب • {amount}', {
-                                    'amount': egp(quote!.feePiasters),
-                                  }))
-                          : tr('التالي'),
-                    ),
+                  child: FilledButton.tonal(
+                    onPressed: busy ? null : back,
+                    child: Text(tr('رجوع')),
                   ),
                 ),
+                const SizedBox(width: 10),
               ],
-            ),
+              Expanded(
+                flex: 2,
+                child: FilledButton(
+                  onPressed: busy || (last && quote == null)
+                      ? null
+                      : last
+                      ? send
+                      : next,
+                  child: Text(
+                    last
+                        ? (quote == null
+                              ? tr('بنحسب السعر…')
+                              : tr('اطلب مندوب • {amount}', {
+                                  'amount': egp(quote!.feePiasters),
+                                }))
+                        : tr('التالي'),
+                    textAlign: TextAlign.center,
+                  ),
+                ),
+              ),
+            ],
           ),
         ),
       ),
@@ -1353,121 +1407,70 @@ class _ParcelDetailScreenState extends State<ParcelDetailScreen>
     _ => tr('الطرد اتلغى'),
   };
 
+  /// The steps as thin bars with their names; the step being done now is the red name.
   Widget timeline(Parcel p) {
     final steps = parcelSteps(p.stage);
     final at = p.stage == 'CANCELLED' ? -1 : steps.indexOf(p.stage);
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 14, 16, 8),
-        child: Column(
-          children: [
-            for (var i = 0; i < steps.length; i++)
-              Semantics(
-                label:
-                    '${parcelStageLabels[steps[i]]}: ${i < at
-                        ? tr('تم')
-                        : i == at
-                        ? tr('دلوقتي')
-                        : tr('لسه')}',
-                excludeSemantics: true,
-                child: Row(
-                  children: [
-                    Column(
-                      children: [
-                        Icon(
-                          i < at || (i == at && p.finished)
-                              ? Icons.check_circle
-                              : i == at
-                              ? Icons.radio_button_checked
-                              : Icons.radio_button_unchecked,
-                          color: i <= at ? tayarakRed : tayarakMuted,
-                          size: 22,
-                        ),
-                        if (i < steps.length - 1)
-                          Container(
-                            width: 2,
-                            height: 20,
-                            color: i < at ? tayarakRed : tayarakLine,
-                          ),
-                      ],
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Padding(
-                        padding: EdgeInsets.only(
-                          bottom: i < steps.length - 1 ? 20 : 0,
-                        ),
-                        child: Text(
-                          parcelStageLabels[steps[i]]!,
-                          style: TextStyle(
-                            fontWeight: i == at
-                                ? FontWeight.w900
-                                : FontWeight.w600,
-                            color: i <= at ? tayarakInk : tayarakMuted,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-          ],
-        ),
+    return Semantics(
+      label: [
+        for (var i = 0; i < steps.length; i++)
+          '${parcelStageLabels[steps[i]]}: ${i < at
+              ? tr('تم')
+              : i == at
+              ? tr('دلوقتي')
+              : tr('لسه')}',
+      ].join(tr('، ')),
+      excludeSemantics: true,
+      child: ProgressBars(
+        total: steps.length,
+        done: at + 1,
+        labels: [for (final s in steps) parcelStageLabels[s]!],
       ),
     );
   }
 
-  Widget codeCard(Parcel p) => Card(
-    shape: RoundedRectangleBorder(
-      borderRadius: BorderRadius.circular(20),
-      side: const BorderSide(color: tayarakGold, width: 2),
+  /// The code the receiver says to the Rider: large, white on the dark card, with one button to send it.
+  Widget codeCard(Parcel p) => Container(
+    margin: const EdgeInsets.symmetric(vertical: 8),
+    padding: const EdgeInsets.all(18),
+    decoration: BoxDecoration(
+      color: tayarakInk,
+      borderRadius: BorderRadius.circular(22),
     ),
-    child: Padding(
-      padding: const EdgeInsets.all(16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            children: [
-              const Icon(Icons.key_outlined, color: tayarakDeepRed),
-              const SizedBox(width: 8),
-              Text(
-                tr('كود الاستلام'),
-                style: const TextStyle(
-                  fontWeight: FontWeight.w900,
-                  fontSize: 16,
-                ),
-              ),
-            ],
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(
+          tr('كود الاستلام'),
+          textAlign: TextAlign.center,
+          style: const TextStyle(
+            color: tayarakSurface,
+            fontSize: 13,
+            fontWeight: FontWeight.w600,
           ),
-          const SizedBox(height: 10),
-          Semantics(
-            label: tr('الكود {code}', {
-              'code': p.handoverCode!.split('').join(' '),
-            }),
-            excludeSemantics: true,
-            child: Directionality(
-              textDirection: TextDirection.ltr,
+        ),
+        Semantics(
+          label: tr('الكود {code}', {
+            'code': p.handoverCode!.split('').join(' '),
+          }),
+          excludeSemantics: true,
+          child: Directionality(
+            textDirection: TextDirection.ltr,
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
               child: Row(
-                mainAxisAlignment: MainAxisAlignment.center,
+                mainAxisSize: MainAxisSize.min,
                 children: [
                   for (final digit in p.handoverCode!.split(''))
-                    Container(
-                      width: 54,
-                      height: 62,
-                      margin: const EdgeInsets.symmetric(horizontal: 5),
-                      alignment: Alignment.center,
-                      decoration: BoxDecoration(
-                        color: tayarakGoldSoft,
-                        borderRadius: BorderRadius.circular(14),
-                        border: Border.all(color: tayarakGold),
-                      ),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 7),
                       child: Text(
                         digit,
                         style: const TextStyle(
-                          fontSize: 30,
-                          fontWeight: FontWeight.w900,
-                          color: tayarakInk,
+                          color: tayarakSurface,
+                          fontSize: 44,
+                          height: 1.3,
+                          fontWeight: FontWeight.w800,
                         ),
                       ),
                     ),
@@ -1475,108 +1478,128 @@ class _ParcelDetailScreenState extends State<ParcelDetailScreen>
               ),
             ),
           ),
-          const SizedBox(height: 10),
-          Text(
-            p.stage == 'RETURNING'
-                ? tr('لما المندوب يرجعلك بالطرد، قوله نفس الكود.')
-                : tr(
-                    'ابعت الكود للمستلم. المندوب مش هيسلّم الطرد غير بيه، وماتقولوش للمندوب بنفسك.',
-                  ),
-            style: const TextStyle(color: tayarakMuted, height: 1.6),
+        ),
+        Text(
+          p.stage == 'RETURNING'
+              ? tr('لما المندوب يرجعلك بالطرد، قوله نفس الكود.')
+              : tr(
+                  'ابعت الكود للمستلم. المندوب مش هيسلّم الطرد غير بيه، وماتقولوش للمندوب بنفسك.',
+                ),
+          textAlign: TextAlign.center,
+          style: const TextStyle(
+            color: tayarakSurface,
+            fontSize: 12.5,
+            height: 1.6,
           ),
-          if (p.codeLocked)
-            Notice(
-              tr('الكود اتقفل بعد محاولات غلط كتير. كلّم الدعم علشان يفتحوه.'),
-              tone: Tone.warning,
-            ),
-          const SizedBox(height: 8),
-          OutlinedButton.icon(
-            onPressed: copyCode,
-            icon: const Icon(Icons.copy_all_outlined),
-            label: Text(tr('انسخ رسالة فيها الكود للمستلم')),
+        ),
+        if (p.codeLocked)
+          Notice(
+            tr('الكود اتقفل بعد محاولات غلط كتير. كلّم الدعم علشان يفتحوه.'),
+            tone: Tone.warning,
           ),
-        ],
+        const SizedBox(height: 12),
+        FilledButton.icon(
+          style: FilledButton.styleFrom(
+            backgroundColor: tayarakSurface,
+            foregroundColor: tayarakInk,
+            minimumSize: const Size(64, 48),
+          ),
+          onPressed: copyCode,
+          icon: const Icon(Icons.copy_all_outlined),
+          label: Text(
+            tr('انسخ رسالة فيها الكود للمستلم'),
+            textAlign: TextAlign.center,
+          ),
+        ),
+      ],
+    ),
+  );
+
+  void openChat(Parcel p) => Navigator.push<void>(
+    context,
+    MaterialPageRoute(
+      settings: chatRouteSettings,
+      builder: (_) => ChatScreen(
+        api: widget.api,
+        orderId: p.id,
+        channel: 'rider',
+        title: tr('كلّم المندوب'),
       ),
     ),
   );
 
-  Widget facts(Parcel p) {
-    Widget row(IconData icon, String label, String value) => Padding(
-      padding: const EdgeInsets.symmetric(vertical: 6),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Icon(icon, size: 20, color: tayarakMuted),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Text(label, style: const TextStyle(color: tayarakMuted)),
+  /// The Rider on this parcel, with a round button to write to them while the conversation is open.
+  Widget riderCard(Parcel p) => Panel(
+    child: PersonRow(
+      name: p.riderName ?? tr('المندوب'),
+      subtitle: p.vehicleType == null ? null : liveVehicles[p.vehicleType!],
+      actions: [
+        if (p.chatAvailable)
+          DiscButton(
+            icon: Icons.chat_bubble_outline,
+            tooltip: tr('كلّم المندوب'),
+            onPressed: () => openChat(p),
           ),
-          Flexible(
-            child: Text(
-              value,
-              textAlign: TextAlign.end,
-              style: const TextStyle(fontWeight: FontWeight.w700),
-            ),
-          ),
-        ],
-      ),
-    );
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            ParcelRoute(from: p.pickup.text, to: p.dropoff.text),
-            const Divider(),
-            row(Icons.person_outline, tr('المستلم'), p.recipientName),
-            row(Icons.phone_outlined, tr('موبايله'), isolate(p.recipientPhone)),
-            row(
-              Icons.inventory_2_outlined,
-              tr('الطرد'),
-              '${parcelSizeLabels[p.size] ?? p.size} • ${p.description}',
-            ),
-            if (p.pickup.note != null)
-              row(Icons.sticky_note_2_outlined, tr('ملاحظتك'), p.pickup.note!),
-            const Divider(),
-            row(Icons.payments_outlined, tr('سعر التوصيل'), egp(p.feePiasters)),
-            if (p.stage == 'RETURNING' || p.stage == 'RETURNED')
-              row(
-                Icons.assignment_return_outlined,
-                tr('رسوم الرجوع'),
-                egp(p.returnFeePiasters),
-              ),
-            row(
-              Icons.account_balance_wallet_outlined,
-              tr('الدفع'),
-              p.feeCollected
-                  ? tr('اتدفع كاش')
-                  : p.feePayer == 'SENDER'
-                  ? tr('كاش منك عند الاستلام')
-                  : tr('كاش من المستلم عند التسليم'),
-            ),
-            row(
-              Icons.tag,
-              tr('رقم الطرد'),
-              '${p.shortCode} • ${cairoDay(p.createdAt)}',
-            ),
-          ],
+      ],
+    ),
+  );
+
+  Widget facts(Parcel p) => Panel(
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        ParcelRoute(
+          from: p.pickup.text,
+          to: p.dropoff.text,
+          fromNote: p.pickedUpAt == null
+              ? null
+              : tr('المندوب استلمه {time}', {
+                  'time': cairoMoment(p.pickedUpAt!),
+                }),
+          toNote: p.deliveredAt == null
+              ? null
+              : tr('اتسلّم {time}', {'time': cairoMoment(p.deliveredAt!)}),
         ),
-      ),
-    );
-  }
+        const DashedLine(),
+        _fact(tr('المستلم'), p.recipientName),
+        _fact(tr('موبايله'), isolate(p.recipientPhone)),
+        _fact(
+          tr('الطرد'),
+          '${parcelSizeLabels[p.size] ?? p.size} • ${p.description}',
+        ),
+        if (p.pickup.note != null) _fact(tr('ملاحظتك'), p.pickup.note!),
+        _fact(tr('رقم الطرد'), '${p.shortCode} • ${cairoDay(p.createdAt)}'),
+        const DashedLine(),
+        if (p.stage == 'RETURNING' || p.stage == 'RETURNED')
+          KvRow(tr('رسوم الرجوع'), egp(p.returnFeePiasters)),
+        KvRow(
+          tr('الدفع'),
+          p.feeCollected
+              ? tr('اتدفع كاش')
+              : p.feePayer == 'SENDER'
+              ? tr('كاش منك عند الاستلام')
+              : tr('كاش من المستلم عند التسليم'),
+        ),
+        KvRow(tr('سعر التوصيل'), egp(p.feePiasters), total: true),
+      ],
+    ),
+  );
 
   @override
   Widget build(BuildContext context) {
     final p = parcel;
     return Scaffold(
-      appBar: AppBar(
-        title: Text(tr('تفاصيل الطرد')),
+      appBar: tayarakBar(
+        context,
+        title: tr('تفاصيل الطرد'),
+        subtitle: p == null
+            ? null
+            : tr('طرد لـ {name}', {'name': isolate(p.recipientName)}),
         actions: [
-          IconButton(
+          DiscButton(
+            icon: Icons.refresh,
             tooltip: tr('تحديث'),
             onPressed: busy ? null : load,
-            icon: const Icon(Icons.refresh),
           ),
         ],
       ),
@@ -1586,22 +1609,34 @@ class _ParcelDetailScreenState extends State<ParcelDetailScreen>
           ...notices(),
           if (info != null) Notice(info!, tone: Tone.success),
           if (p != null) ...[
-            Align(
-              alignment: AlignmentDirectional.centerStart,
-              child: StatusChip(
-                parcelStageLabels[p.stage]!,
-                tone: parcelStageTone(p.stage),
-              ),
+            const SizedBox(height: 4),
+            // The heading, with the stage beside it while there is room and under it when there is not.
+            Wrap(
+              spacing: 10,
+              runSpacing: 6,
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                Semantics(
+                  header: true,
+                  child: Text(
+                    headline(p),
+                    style: const TextStyle(
+                      fontSize: 20,
+                      fontWeight: FontWeight.w800,
+                      height: 1.4,
+                    ),
+                  ),
+                ),
+                StatusChip(
+                  parcelStageLabels[p.stage]!,
+                  tone: parcelStageTone(p.stage),
+                ),
+              ],
             ),
-            const SizedBox(height: 6),
-            Text(
-              headline(p),
-              style: const TextStyle(
-                fontSize: 21,
-                fontWeight: FontWeight.w900,
-                height: 1.4,
-              ),
-            ),
+            const SizedBox(height: 12),
+            timeline(p),
+            const SizedBox(height: 8),
             if (p.stage == 'RETURNING' && p.returnReason != null)
               Notice(
                 tr('المندوب قال: {reason}', {'reason': p.returnReason!}),
@@ -1622,9 +1657,9 @@ class _ParcelDetailScreenState extends State<ParcelDetailScreen>
                 }),
                 tone: Tone.warning,
               ),
-            const SizedBox(height: 8),
+            const SizedBox(height: 4),
             if (p.handoverCode != null) codeCard(p),
-            timeline(p),
+            if (p.riderName != null || p.chatAvailable) riderCard(p),
             if (p.trackable)
               LinkTile(
                 icon: Icons.map_outlined,
@@ -1635,23 +1670,6 @@ class _ParcelDetailScreenState extends State<ParcelDetailScreen>
                   MaterialPageRoute(
                     builder: (_) =>
                         OrderTrackingScreen(api: widget.api, orderId: p.id),
-                  ),
-                ),
-              ),
-            if (p.chatAvailable)
-              LinkTile(
-                icon: Icons.chat_bubble_outline,
-                title: tr('كلّم المندوب'),
-                onTap: () => Navigator.push<void>(
-                  context,
-                  MaterialPageRoute(
-                    settings: chatRouteSettings,
-                    builder: (_) => ChatScreen(
-                      api: widget.api,
-                      orderId: p.id,
-                      channel: 'rider',
-                      title: tr('كلّم المندوب'),
-                    ),
                   ),
                 ),
               ),
@@ -1684,23 +1702,9 @@ class _ParcelDetailScreenState extends State<ParcelDetailScreen>
                 }),
                 onTap: busy ? null : addClaimPhoto,
               ),
-            LinkTile(
-              icon: Icons.support_agent,
-              title: tr('محتاج مساعدة في الطرد ده؟'),
-              onTap: () => Navigator.push<void>(
-                context,
-                MaterialPageRoute(
-                  builder: (_) =>
-                      SupportRequestScreen(api: widget.api, orderId: p.id),
-                ),
-              ),
-            ),
             if (p.canCancel || p.stage == 'PICKED_UP') ...[
               const SizedBox(height: 8),
               OutlinedButton.icon(
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: tayarakDeepRed,
-                ),
                 onPressed: busy ? null : cancel,
                 icon: const Icon(Icons.cancel_outlined),
                 label: Text(
@@ -1708,6 +1712,21 @@ class _ParcelDetailScreenState extends State<ParcelDetailScreen>
                 ),
               ),
             ],
+            const SizedBox(height: 4),
+            Center(
+              child: TextButton.icon(
+                style: TextButton.styleFrom(foregroundColor: tayarakMuted),
+                onPressed: () => Navigator.push<void>(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) =>
+                        SupportRequestScreen(api: widget.api, orderId: p.id),
+                  ),
+                ),
+                icon: const Icon(Icons.headset_mic_outlined, size: 19),
+                label: Text(tr('محتاج مساعدة في الطرد ده؟')),
+              ),
+            ),
           ],
         ],
       ),
@@ -1810,26 +1829,21 @@ class _ParcelPhotosState extends State<ParcelPhotos> {
         width: 88,
         child: Column(
           children: [
-            ClipRRect(
-              borderRadius: BorderRadius.circular(14),
-              child: Container(
-                width: 88,
-                height: 88,
-                color: tayarakTint,
-                child: f.deleted
-                    ? const Icon(Icons.hide_image_outlined, color: tayarakMuted)
-                    : FutureBuilder<Uint8List>(
-                        future: bytesOf(f.id),
-                        builder: (_, s) => s.hasData
-                            ? Image.memory(s.data!, fit: BoxFit.cover)
-                            : Icon(
-                                s.hasError
-                                    ? Icons.broken_image_outlined
-                                    : Icons.photo_outlined,
-                                color: tayarakMuted,
-                              ),
-                      ),
-              ),
+            PicBox(
+              size: 88,
+              child: f.deleted
+                  ? const Icon(Icons.hide_image_outlined, color: tayarakMuted)
+                  : FutureBuilder<Uint8List>(
+                      future: bytesOf(f.id),
+                      builder: (_, s) => s.hasData
+                          ? Image.memory(s.data!, fit: BoxFit.cover)
+                          : Icon(
+                              s.hasError
+                                  ? Icons.broken_image_outlined
+                                  : Icons.photo_outlined,
+                              color: tayarakMuted,
+                            ),
+                    ),
             ),
             const SizedBox(height: 4),
             Text(
@@ -1849,15 +1863,11 @@ class _ParcelPhotosState extends State<ParcelPhotos> {
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.symmetric(vertical: 8),
+    padding: const EdgeInsets.symmetric(vertical: 6),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          tr('صور الطرد'),
-          style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 16),
-        ),
-        const SizedBox(height: 8),
+        GroupTitle(tr('صور الطرد')),
         Wrap(
           spacing: 10,
           runSpacing: 10,
@@ -1888,26 +1898,28 @@ class _ClaimDialogState extends State<_ClaimDialog> {
 
   @override
   Widget build(BuildContext context) => AlertDialog(
-    title: Text(tr('بلّغ عن مشكلة في الطرد')),
+    title: Text(
+      tr('بلّغ عن مشكلة في الطرد'),
+      style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+    ),
     content: SingleChildScrollView(
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          RadioGroup<String>(
-            groupValue: problem,
-            onChanged: (v) => setState(() => problem = v ?? problem),
-            child: Column(
-              children: [
-                for (final entry in parcelClaimLabels.entries)
-                  RadioListTile<String>(
-                    value: entry.key,
-                    title: Text(entry.value),
-                    contentPadding: EdgeInsets.zero,
-                  ),
-              ],
-            ),
+          // The kinds of problem as pills: one is always chosen.
+          Wrap(
+            spacing: 8,
+            children: [
+              for (final entry in parcelClaimLabels.entries)
+                ChoicePill(
+                  label: entry.value,
+                  selected: entry.key == problem,
+                  onTap: () => setState(() => problem = entry.key),
+                ),
+            ],
           ),
+          const SizedBox(height: 8),
           TextField(
             controller: field,
             maxLength: 1000,
@@ -1915,13 +1927,14 @@ class _ClaimDialogState extends State<_ClaimDialog> {
             decoration: InputDecoration(
               hintText: tr('احكي حصل إيه بالظبط'),
               errorText: missing ? tr('اكتب حصل إيه') : null,
+              counterText: '',
             ),
           ),
-          Text(
+          Hint(
             tr(
               'البضاعة مش متأمّنة، وأقصى تعويض هو سعر التوصيل بعد مراجعة الدعم.',
             ),
-            style: const TextStyle(color: tayarakMuted, fontSize: 13),
+            icon: Icons.shield_outlined,
           ),
         ],
       ),
@@ -1966,6 +1979,7 @@ class _CancelDialogState extends State<_CancelDialog> {
   Widget build(BuildContext context) => AlertDialog(
     title: Text(
       widget.beforePickup ? tr('تلغي الطرد؟') : tr('طلب إلغاء بعد الاستلام'),
+      style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
     ),
     content: SingleChildScrollView(
       child: Column(
@@ -1984,7 +1998,7 @@ class _CancelDialogState extends State<_CancelDialog> {
             controller: field,
             autofocus: true,
             maxLength: 500,
-            decoration: InputDecoration(hintText: tr('السبب')),
+            decoration: InputDecoration(hintText: tr('السبب'), counterText: ''),
           ),
         ],
       ),

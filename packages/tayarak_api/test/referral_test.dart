@@ -210,10 +210,11 @@ void main() {
 
     await tester.pumpWidget(app(ReferralScreen(api: api)));
     await tester.pumpAndSettle();
-    expect(
-      find.text('2 من صحابك استخدموا كودك، و1 منهم اتصرفلك عنهم رصيد.'),
-      findsOneWidget,
-    );
+    // The two counts the service gives, each on its own tile.
+    expect(find.text('2'), findsOneWidget);
+    expect(find.text('صحاب استخدموا كودك'), findsOneWidget);
+    expect(find.text('1'), findsOneWidget);
+    expect(find.text('منهم اتصرفلك عنهم رصيد'), findsOneWidget);
     expect(find.text('1 متاح'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
     api.close();

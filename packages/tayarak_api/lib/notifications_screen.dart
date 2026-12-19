@@ -171,19 +171,32 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
     if (mounted) await load();
   }
 
+  List<Json> get unread => rows.where((row) => row['read'] != true).toList();
+
+  /// «قريت الكل»: every new notice on screen, one after another. The service reads one notice at a time.
+  Future<void> readAll() => work(() async {
+    for (final row in unread) {
+      await widget.api.readNotification(text(row['id']));
+      if (!mounted) return;
+      setState(() => row['read'] = true);
+    }
+  });
+
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(
-      title: Text(tr('إشعارات الطلبات')),
+    appBar: tayarakBar(
+      context,
+      title: tr('الإشعارات'),
       actions: [
-        IconButton(
+        DiscButton(
+          icon: Icons.refresh_rounded,
           tooltip: tr('تحديث الإشعارات'),
           onPressed: busy ? null : load,
-          icon: const Icon(Icons.refresh),
         ),
       ],
     ),
     body: PageBody(
+      onRefresh: load,
       children: [
         if (busy) LinearProgressIndicator(semanticsLabel: tr('جاري التحديث')),
         if (error != null) Notice(error!),
@@ -198,12 +211,39 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
             icon: const Icon(Icons.notifications_active_outlined),
             label: Text(tr('افتح إعدادات الإشعارات')),
           ),
+          const SizedBox(height: 8),
         ],
         if (rows.isNotEmpty)
-          Text(switch (rows.where((row) => row['read'] != true).length) {
-            0 => tr('قريت كل الإشعارات'),
-            final count => tr('إشعارات جديدة: {count}', {'count': count}),
-          }, style: const TextStyle(color: tayarakMuted)),
+          // The count and «قريت الكل» share a line, and fall on two at a large text size.
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 12,
+            children: [
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 10),
+                child: Text(
+                  switch (unread.length) {
+                    0 => tr('قريت كل الإشعارات'),
+                    final count => tr('إشعارات جديدة: {count}', {
+                      'count': count,
+                    }),
+                  },
+                  style: const TextStyle(
+                    color: tayarakMuted,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+              if (unread.isNotEmpty)
+                TextButton(
+                  key: const ValueKey('read-all'),
+                  onPressed: busy ? null : readAll,
+                  child: Text(tr('قريت الكل')),
+                ),
+            ],
+          ),
         if (rows.isEmpty && !busy && error == null)
           EmptyState(
             icon: Icons.notifications_none_rounded,
@@ -220,62 +260,104 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
     ),
   );
 
+  /// One notice: a new one has a soft red tint and a red dot. A tap opens what it is about (and reads it).
   Widget card(Json row) {
-    final read = row['read'] == true;
-    return Card(
-      color: read ? Colors.white : tayarakCanvas,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 14, 16, 8),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Icon(switch (resource(row)) {
-                  'CHAT' => Icons.chat_bubble_outline,
-                  'RIDER_RETURN' => Icons.assignment_return_outlined,
-                  'RIDE' || 'RIDER_RIDE' => Icons.two_wheeler,
-                  _ => Icons.local_shipping_outlined,
-                }, color: tayarakRed),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Text(
-                    text(row['title']),
-                    style: const TextStyle(fontWeight: FontWeight.w700),
+    final read = row['read'] == true, opens = canOpen(row);
+    final at = DateTime.tryParse('${row['createdAt'] ?? ''}');
+    final (icon, ink, fill) = switch (resource(row)) {
+      'CHAT' ||
+      'PHARMACY_CHAT' => (Icons.chat_bubble_outline_rounded, infoInk, infoSoft),
+      'RIDER_RETURN' => (
+        Icons.assignment_return_outlined,
+        warningInk,
+        tayarakGoldSoft,
+      ),
+      'RIDE' || 'RIDER_RIDE' => (Icons.two_wheeler, successInk, successSoft),
+      _ => (Icons.delivery_dining_outlined, tayarakDeepRed, tayarakRedSoft),
+    };
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 3),
+      child: Material(
+        key: ValueKey('notice-${row['id']}'),
+        color: read
+            ? tayarakSurface
+            : Color.alphaBlend(
+                tayarakRedSoft.withValues(alpha: 0.5),
+                tayarakSurface,
+              ),
+        borderRadius: BorderRadius.circular(14),
+        clipBehavior: Clip.antiAlias,
+        child: MergeSemantics(
+          child: Semantics(
+            button: opens,
+            hint: !opens
+                ? null
+                : row['kind'] == 'CHAT_MESSAGE'
+                ? tr('افتح المحادثة')
+                : tr('افتح'),
+            child: InkWell(
+              onTap: busy || !opens ? null : () => open(row),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 64),
+                child: Padding(
+                  padding: const EdgeInsetsDirectional.fromSTEB(10, 10, 12, 10),
+                  child: Row(
+                    children: [
+                      PicBox(
+                        icon: icon,
+                        size: 44,
+                        radius: 13,
+                        fill: read ? tayarakCanvas : fill,
+                        color: read ? tayarakMuted : ink,
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              text(row['title']),
+                              style: TextStyle(
+                                fontSize: 14.5,
+                                height: 1.5,
+                                fontWeight: read
+                                    ? FontWeight.w600
+                                    : FontWeight.w800,
+                              ),
+                            ),
+                            if (at != null)
+                              Text(
+                                cairoMoment(at),
+                                style: const TextStyle(
+                                  color: tayarakMuted,
+                                  fontSize: 12.5,
+                                  height: 1.5,
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Semantics(
+                        label: read ? tr('اتقرا') : tr('جديد'),
+                        child: read
+                            ? const SizedBox(width: 10)
+                            : Container(
+                                key: ValueKey('unread-${row['id']}'),
+                                width: 10,
+                                height: 10,
+                                decoration: const BoxDecoration(
+                                  color: tayarakRed,
+                                  shape: BoxShape.circle,
+                                ),
+                              ),
+                      ),
+                    ],
                   ),
                 ),
-                const SizedBox(width: 8),
-                StatusChip(
-                  read ? tr('اتقرا') : tr('جديد'),
-                  tone: read ? Tone.neutral : Tone.danger,
-                ),
-              ],
+              ),
             ),
-            Wrap(
-              alignment: WrapAlignment.end,
-              children: [
-                if (!read)
-                  TextButton(
-                    onPressed: busy
-                        ? null
-                        : () => work(() async {
-                            await widget.api.readNotification(text(row['id']));
-                            if (mounted) setState(() => row['read'] = true);
-                          }),
-                    child: Text(tr('قريته')),
-                  ),
-                TextButton(
-                  onPressed: busy || !canOpen(row) ? null : () => open(row),
-                  child: Text(
-                    row['kind'] == 'CHAT_MESSAGE'
-                        ? tr('افتح المحادثة')
-                        : tr('افتح'),
-                  ),
-                ),
-              ],
-            ),
-          ],
+          ),
         ),
       ),
     );

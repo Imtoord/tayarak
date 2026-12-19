@@ -3,9 +3,10 @@ library;
 
 import 'package:material_ui/material_ui.dart';
 
+import 'cuisines.dart';
+import 'l10n.dart';
 import 'tayarak_api.dart';
 import 'ui.dart';
-import 'l10n.dart';
 
 /// What the customer has saved, kept on the server so it follows them across devices.
 class FavoriteSet extends ChangeNotifier {
@@ -123,6 +124,9 @@ class _FavoritesScreenState extends State<FavoritesScreen> {
   List<FavoriteItem>? items;
   String? error;
   bool offline = false, busy = true;
+
+  /// The tab the person chose: products or shops; null until they choose.
+  bool? products;
   @override
   void initState() {
     super.initState();
@@ -175,84 +179,195 @@ class _FavoritesScreenState extends State<FavoritesScreen> {
     }
   }
 
+  /// One saved shop or product: a big rounded picture, the name (a shop's rating beside it), a quiet line, what
+  /// it costs or whether it is open, and the heart that removes it.
   Widget row(FavoriteItem item) {
-    final ok = item.available;
-    final subtitle = item.isProduct
-        ? [
-            if (item.vendorName != null) item.vendorName!,
-            if (!ok)
-              tr('مش متاح دلوقتي')
-            else if (item.piasters != null)
-              egp(item.piasters!),
-          ].join(' • ')
-        : (ok ? tr('مفتوح') : tr('مقفول دلوقتي'));
-    return Card(
-      child: ListTile(
-        minTileHeight: 64,
-        leading:
-            widget.picture?.call(item) ??
-            Icon(
-              item.isProduct
-                  ? Icons.shopping_bag_outlined
-                  : Icons.storefront_outlined,
-              color: ok ? tayarakRed : tayarakMuted,
+    final ok = item.available, shop = item.shop;
+    final rating = item.isProduct ? null : shop?.rating;
+    final kinds = item.isProduct || shop == null
+        ? ''
+        : Cuisine.line(shop.cuisines);
+    final second = item.isProduct
+        ? item.vendorName
+        : kinds.isNotEmpty
+        ? kinds
+        : item.branchLabel ?? (item.vendorName == null ? null : item.label);
+    final (String state, Color ink) = item.isProduct
+        ? (!ok || item.piasters == null)
+              ? (tr('مش متاح دلوقتي'), tayarakDeepRed)
+              : (egp(item.piasters!), tayarakInk)
+        : ok
+        ? (tr('مفتوح'), successInk)
+        : (tr('مقفول دلوقتي'), tayarakDeepRed);
+    // An item that is out of stock still opens its shop, as long as the shop itself can be shown.
+    final open = shop != null && widget.onOpen != null
+        ? () => widget.onOpen!(item)
+        : null;
+    return InkWell(
+      onTap: open,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 12),
+        child: Row(
+          children: [
+            Opacity(
+              opacity: ok ? 1 : 0.55,
+              child: PicBox(
+                size: 92,
+                icon: item.isProduct
+                    ? Icons.shopping_bag_outlined
+                    : Icons.storefront_outlined,
+                child: widget.picture?.call(item),
+              ),
             ),
-        title: Text(
-          item.title,
-          style: TextStyle(
-            fontWeight: FontWeight.w700,
-            color: ok ? null : tayarakMuted,
-          ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Wrap(
+                    spacing: 8,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      Text(
+                        item.title,
+                        style: TextStyle(
+                          fontSize: 15,
+                          height: 1.5,
+                          fontWeight: FontWeight.w700,
+                          color: ok ? tayarakInk : tayarakMuted,
+                        ),
+                      ),
+                      if (rating != null && rating.count > 0)
+                        // Shrinks instead of overflowing beside a long name at a large text size.
+                        FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: RatingBeside(
+                            average: rating.average!.toStringAsFixed(1),
+                            count: rating.count,
+                          ),
+                        ),
+                    ],
+                  ),
+                  if (second != null && second.isNotEmpty)
+                    Text(
+                      second,
+                      style: const TextStyle(
+                        color: tayarakMuted,
+                        fontSize: 12.5,
+                        height: 1.6,
+                      ),
+                    ),
+                  Text(
+                    state,
+                    style: TextStyle(
+                      color: ink,
+                      fontSize: 13,
+                      height: 1.6,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            IconButton(
+              tooltip: tr('شيل {name} من المفضلة', {'name': item.title}),
+              icon: const Icon(Icons.favorite_rounded, color: tayarakRed),
+              onPressed: () => remove(item),
+            ),
+          ],
         ),
-        subtitle: Text(subtitle.isEmpty ? tr('مش متاح دلوقتي') : subtitle),
-        trailing: IconButton(
-          tooltip: tr('شيل {name} من المفضلة', {'name': item.title}),
-          icon: const Icon(Icons.favorite_rounded, color: tayarakRed),
-          onPressed: () => remove(item),
-        ),
-        // An item that is out of stock still opens its shop, as long as the shop itself can be shown.
-        onTap: item.shop != null && widget.onOpen != null
-            ? () => widget.onOpen!(item)
-            : null,
       ),
     );
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: Text(tr('المفضلة'))),
-    body: PageBody(
-      onRefresh: load,
-      children: [
-        if (busy) LinearProgressIndicator(semanticsLabel: tr('جاري التحميل')),
-        if (error != null)
-          Notice(
-            offline
-                ? tr('مفيش اتصال بالخدمة. اتأكد من النت وجرّب تاني.')
-                : error!,
-            tone: offline ? Tone.warning : Tone.danger,
-            action: OutlinedButton(
-              onPressed: busy ? null : load,
-              child: Text(tr('جرّب تاني')),
+  Widget build(BuildContext context) {
+    final all = items ?? <FavoriteItem>[];
+    final shops = all.where((i) => !i.isProduct).toList();
+    final goods = all.where((i) => i.isProduct).toList();
+    // Shops first, as on the home screen; products when no shop is saved or the person asked for them.
+    final showProducts = products ?? (shops.isEmpty && goods.isNotEmpty);
+    final shown = showProducts ? goods : shops;
+    return Scaffold(
+      appBar: tayarakBar(context, title: tr('المفضلة')),
+      body: PageBody(
+        onRefresh: load,
+        children: [
+          if (busy) LinearProgressIndicator(semanticsLabel: tr('جاري التحميل')),
+          if (error != null && items == null)
+            ErrorState(
+              title: offline ? tr('مفيش اتصال بالإنترنت') : null,
+              message: offline
+                  ? tr('مفيش اتصال بالخدمة. اتأكد من النت وجرّب تاني.')
+                  : error!,
+              icon: offline
+                  ? Icons.wifi_off_rounded
+                  : Icons.error_outline_rounded,
+              onRetry: busy ? null : load,
             ),
-          ),
-        if (items != null && items!.isEmpty && error == null)
-          EmptyState(
-            icon: Icons.favorite_border_rounded,
-            title: tr('لسه مفيش مفضلة'),
-            message: tr('دوس على القلب جنب أي منتج أو محل علشان يظهر هنا.'),
-          ),
-        for (final item in items ?? <FavoriteItem>[]) row(item),
-      ],
-    ),
-  );
+          if (error != null && items != null)
+            Notice(
+              offline
+                  ? tr('مفيش اتصال بالخدمة. اتأكد من النت وجرّب تاني.')
+                  : error!,
+              tone: offline ? Tone.warning : Tone.danger,
+              action: OutlinedButton(
+                onPressed: busy ? null : load,
+                child: Text(tr('جرّب تاني')),
+              ),
+            ),
+          if (items != null && items!.isEmpty && error == null)
+            EmptyState(
+              icon: Icons.favorite_border_rounded,
+              title: tr('لسه مفيش مفضلة'),
+              message: tr('دوس على القلب جنب أي منتج أو محل علشان يظهر هنا.'),
+            ),
+          if (all.isNotEmpty) ...[
+            ViewSwitch<bool>(
+              options: [
+                (false, tr('محلات {n}', {'n': shops.length})),
+                (true, tr('منتجات {n}', {'n': goods.length})),
+              ],
+              value: showProducts,
+              onChanged: (value) => setState(() => products = value),
+            ),
+            const SizedBox(height: 4),
+            if (shown.isEmpty)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 28),
+                child: Text(
+                  showProducts
+                      ? tr('لسه ماحفظتش منتجات.')
+                      : tr('لسه ماحفظتش محلات.'),
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(color: tayarakMuted),
+                ),
+              ),
+            for (final (index, item) in shown.indexed) ...[
+              // The thin line starts after the picture.
+              if (index > 0) const Divider(height: 1, indent: 104),
+              row(item),
+            ],
+          ],
+        ],
+      ),
+    );
+  }
 }
 
 /// "اطلب تاني": shows what is still available at today's prices, asks, and only then adds to the cart.
 class ReorderScreen extends StatefulWidget {
-  const ReorderScreen({super.key, required this.api, required this.orderId});
+  const ReorderScreen({
+    super.key,
+    required this.api,
+    required this.orderId,
+    this.picture,
+  });
   final TayarakApi api;
   final String orderId;
+
+  /// The app draws product pictures; here a plain icon is the fallback.
+  final Widget Function(ReorderLine line)? picture;
   @override
   State<ReorderScreen> createState() => _ReorderScreenState();
 }
@@ -298,7 +413,10 @@ class _ReorderScreenState extends State<ReorderScreen> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: Text(tr('تضيف للسلة؟')),
+        title: Text(
+          tr('تضيف للسلة؟'),
+          style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+        ),
         content: Text(
           tr(
             'هنضيف {count} منتج للسلة بالأسعار الحالية ({amount}). ده مش طلب؛ التوصيل بيتحسب وانت بتكمّل الطلب.',
@@ -369,54 +487,73 @@ class _ReorderScreenState extends State<ReorderScreen> {
     final reason = l.reason == null
         ? tr('متاح')
         : (reorderReasons[l.reason] ?? tr('مش متاح'));
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(14),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Wrap(
-              alignment: WrapAlignment.spaceBetween,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              spacing: 8,
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 12),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Opacity(
+            opacity: l.orderable ? 1 : 0.55,
+            child: PicBox(
+              size: 56,
+              icon: Icons.fastfood_outlined,
+              child: widget.picture?.call(l),
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Text(
-                  l.label,
-                  style: const TextStyle(
-                    fontWeight: FontWeight.w800,
-                    fontSize: 16,
-                  ),
+                Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 8,
+                  runSpacing: 4,
+                  children: [
+                    Text(
+                      l.label,
+                      style: TextStyle(
+                        fontSize: 14.5,
+                        height: 1.5,
+                        fontWeight: FontWeight.w700,
+                        color: l.orderable ? tayarakInk : tayarakMuted,
+                      ),
+                    ),
+                    StatusChip(reason, tone: tone),
+                  ],
                 ),
-                StatusChip(reason, tone: tone),
+                Text(
+                  tr('المرة اللي فاتت: {qty} × {amount}', {
+                    'qty': l.oldQty,
+                    'amount': egp(l.oldPiasters),
+                  }),
+                  style: const TextStyle(color: tayarakMuted, fontSize: 12.5),
+                ),
+                if (l.orderable) ...[
+                  Text(
+                    tr('دلوقتي: {qty} × {amount}', {
+                      'qty': l.addableQty,
+                      'amount': egp(l.currentPiasters!),
+                    }),
+                    style: const TextStyle(
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  if (l.cappedByStock)
+                    Text(
+                      tr('المتاح {available} بس من {wanted}.', {
+                        'available': l.addableQty,
+                        'wanted': l.oldQty,
+                      }),
+                      style: const TextStyle(color: warningInk, fontSize: 12.5),
+                    ),
+                ],
               ],
             ),
-            const SizedBox(height: 4),
-            Text(
-              tr('المرة اللي فاتت: {qty} × {amount}', {
-                'qty': l.oldQty,
-                'amount': egp(l.oldPiasters),
-              }),
-              style: const TextStyle(color: tayarakMuted),
-            ),
-            if (l.orderable) ...[
-              Text(
-                tr('دلوقتي: {qty} × {amount}', {
-                  'qty': l.addableQty,
-                  'amount': egp(l.currentPiasters!),
-                }),
-                style: const TextStyle(fontWeight: FontWeight.w700),
-              ),
-              if (l.cappedByStock)
-                Text(
-                  tr('المتاح {available} بس من {wanted}.', {
-                    'available': l.addableQty,
-                    'wanted': l.oldQty,
-                  }),
-                  style: const TextStyle(color: warningInk),
-                ),
-            ],
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
@@ -426,7 +563,7 @@ class _ReorderScreenState extends State<ReorderScreen> {
     final p = preview;
     final ready = p?.lines.where((l) => l.orderable).length ?? 0;
     return Scaffold(
-      appBar: AppBar(title: Text(tr('اطلب تاني'))),
+      appBar: tayarakBar(context, title: tr('اطلب تاني')),
       body: PageBody(
         onRefresh: done == null ? load : null,
         children: [
@@ -449,43 +586,44 @@ class _ReorderScreenState extends State<ReorderScreen> {
               title: tr('الطلب ده مفيهوش منتجات'),
             ),
           if (p != null && done == null) ...[
-            Notice(
+            Hint(
               tr(
                 'الأسعار دي الحالية، مش أسعار الطلب القديم. التوصيل بيتحسب بعدين.',
               ),
-              tone: Tone.info,
+              tone: Tone.warning,
             ),
-            for (final l in p.lines) line(l),
-            if (ready > 0) ...[
-              Text(
-                tr('الإجمالي بالأسعار الحالية: {amount}', {
-                  'amount': egp(p.totalPiasters),
-                }),
-                style: const TextStyle(
-                  fontSize: 17,
-                  fontWeight: FontWeight.w900,
-                ),
-              ),
-              const SizedBox(height: 10),
-              FilledButton.icon(
-                onPressed: busy ? null : confirm,
-                icon: const Icon(Icons.add_shopping_cart),
-                label: Text(tr('ضيف {count} للسلة', {'count': ready})),
-              ),
-            ] else if (p.lines.isNotEmpty)
+            for (final (index, l) in p.lines.indexed) ...[
+              if (index > 0) const Divider(height: 1, indent: 68),
+              line(l),
+            ],
+            if (ready == 0 && p.lines.isNotEmpty)
               EmptyState(
                 icon: Icons.remove_shopping_cart_outlined,
                 title: tr('مفيش حاجة متاحة دلوقتي'),
                 message: tr('كل منتجات الطلب ده مش متاحة حاليًا.'),
               ),
           ],
-          if (done != null)
-            FilledButton(
-              onPressed: () => Navigator.pop(context, true),
-              child: Text(tr('تمام')),
-            ),
         ],
       ),
+      bottomNavigationBar: done != null
+          ? BottomBar(
+              child: FilledButton(
+                onPressed: () => Navigator.pop(context, true),
+                child: Text(tr('تمام')),
+              ),
+            )
+          : p != null && ready > 0
+          ? BottomBar(
+              note: tr('الإجمالي بالأسعار الحالية: {amount}', {
+                'amount': egp(p.totalPiasters),
+              }),
+              child: FilledButton.icon(
+                onPressed: busy ? null : confirm,
+                icon: const Icon(Icons.add_shopping_cart),
+                label: Text(tr('ضيف {count} للسلة', {'count': ready})),
+              ),
+            )
+          : null,
     );
   }
 }

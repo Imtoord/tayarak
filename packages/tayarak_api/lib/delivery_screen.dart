@@ -7,7 +7,6 @@ import 'package:tayarak_api/ui.dart';
 
 String _deliveryNumber(int value) => '$value';
 
-const _deliveryRed = tayarakRed, _deliveryInk = tayarakInk;
 Map<String, String> get _deliveryHoldLabels => {
   'WHOLE_ORDER_FROZEN': tr('العميل طلب الإلغاء، والإدارة بتراجعه.'),
   'MASTER_NOT_DELIVERY_OPEN': tr('الطلب مش في مرحلة التسليم.'),
@@ -136,13 +135,13 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
     String? cairo,
     bool own = false,
   }) => Padding(
-    padding: const EdgeInsets.symmetric(vertical: 12),
+    padding: const EdgeInsets.symmetric(vertical: 9),
     child: Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Icon(
           recorded ? Icons.check_circle : Icons.radio_button_unchecked,
-          color: recorded ? _deliveryRed : tayarakField,
+          color: recorded ? successInk : tayarakField,
           semanticLabel: recorded ? tr('متسجل') : tr('لسه مش متسجل'),
         ),
         const SizedBox(width: 12),
@@ -150,12 +149,24 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(title, style: const TextStyle(fontWeight: FontWeight.bold)),
-              if (cairo != null) Text(cairo),
+              Text(
+                title,
+                style: TextStyle(
+                  fontSize: 14.5,
+                  height: 1.5,
+                  fontWeight: FontWeight.w700,
+                  color: recorded ? tayarakInk : tayarakMuted,
+                ),
+              ),
+              if (cairo != null)
+                Text(
+                  cairo,
+                  style: const TextStyle(color: tayarakMuted, fontSize: 12.5),
+                ),
               if (recorded)
                 Text(
                   own ? tr('إنت اللي سجّلتها') : tr('الطرف التاني سجّلها'),
-                  style: const TextStyle(fontSize: 12, color: _deliveryInk),
+                  style: const TextStyle(color: tayarakMuted, fontSize: 12.5),
                 ),
             ],
           ),
@@ -169,12 +180,14 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
       return Directionality(
         textDirection: appTextDirection,
         child: Scaffold(
-          appBar: AppBar(title: Text(tr('متابعة التسليم'))),
-          body: SafeArea(
-            child: Padding(
-              padding: EdgeInsets.all(20),
-              child: Text(tr('سجّل الدخول بحساب العميل أو مندوب الطلب.')),
-            ),
+          appBar: tayarakBar(context, title: tr('متابعة التسليم')),
+          body: PageBody(
+            children: [
+              Hint(
+                tr('سجّل الدخول بحساب العميل أو مندوب الطلب.'),
+                icon: Icons.lock_outline,
+              ),
+            ],
           ),
         ),
       );
@@ -192,196 +205,138 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
     return Directionality(
       textDirection: appTextDirection,
       child: Scaffold(
-        backgroundColor: tayarakCanvas,
-        appBar: AppBar(
-          title: Text(tr('متابعة التسليم')),
-          foregroundColor: _deliveryInk,
+        appBar: tayarakBar(
+          context,
+          title: tr('متابعة التسليم'),
+          actions: [
+            if (active && !book.hasPending)
+              DiscButton(
+                icon: Icons.refresh,
+                tooltip: tr('تحديث'),
+                onPressed: working ? null : _load,
+              ),
+          ],
         ),
-        body: SafeArea(
-          child: Align(
-            alignment: Alignment.topCenter,
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 720),
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.all(16),
+        body: PageBody(
+          children: [
+            StepHeading(
+              tr('تسليم الطلب'),
+              message: tr('المندوب بيسجّل إنه سلّم، والعميل بيأكد إنه استلم.'),
+            ),
+            Hint(
+              tr(
+                'نسخة تجريبية. التأكيد هنا مالوش علاقة بالدفع، وتقدر تبلّغ عن مشكلة بعده.',
+              ),
+            ),
+            if (working)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 6),
+                child: LinearProgressIndicator(
+                  semanticsLabel: tr('جاري تحديث متابعة التسليم'),
+                ),
+              ),
+            if (error != null) Notice(error!),
+            if (!active)
+              Hint(
+                tr('سجّل الدخول بحساب العميل أو مندوب الطلب.'),
+                icon: Icons.lock_outline,
+              )
+            else ...[
+              Panel(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    DecoratedBox(
-                      decoration: BoxDecoration(
-                        color: _deliveryRed,
-                        borderRadius: BorderRadius.circular(24),
-                      ),
-                      child: Padding(
-                        padding: EdgeInsets.all(20),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              tr('تسليم الطلب'),
-                              style: TextStyle(
-                                color: Colors.white,
-                                fontSize: 24,
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
-                            SizedBox(height: 8),
-                            Text(
-                              tr(
-                                'المندوب بيسجّل إنه سلّم، والعميل بيأكد إنه استلم.',
-                              ),
-                              style: TextStyle(
-                                color: Colors.white,
-                                fontSize: 16,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
+                    GroupTitle(tr('خطوات التسليم')),
+                    _event(
+                      tr('المندوب سلّم'),
+                      // The server never completes without it.
+                      declaration != null || completed != null,
+                      cairo: declaration?.cairo,
+                      own: declaration?.authoredByMe ?? false,
                     ),
-                    const SizedBox(height: 12),
-                    Text(
-                      tr(
-                        'نسخة تجريبية. التأكيد هنا مالوش علاقة بالدفع، وتقدر تبلّغ عن مشكلة بعده.',
-                      ),
-                      style: TextStyle(color: _deliveryInk),
+                    _event(
+                      tr('العميل استلم'),
+                      ack != null || completed != null,
+                      cairo: ack?.cairo,
+                      own: ack?.authoredByMe ?? book.role == 'CUSTOMER',
                     ),
-                    if (working) ...[
-                      const SizedBox(height: 16),
-                      LinearProgressIndicator(
-                        semanticsLabel: tr('جاري تحديث متابعة التسليم'),
-                      ),
-                    ],
-                    if (error != null) ...[
-                      const SizedBox(height: 12),
-                      Semantics(
-                        liveRegion: true,
-                        child: Text(
-                          error!,
-                          style: const TextStyle(color: errorInk),
-                        ),
-                      ),
-                    ],
-                    if (!active) ...[
-                      const SizedBox(height: 16),
-                      Text(tr('سجّل الدخول بحساب العميل أو مندوب الطلب.')),
-                    ] else ...[
-                      const SizedBox(height: 16),
-                      Card(
-                        child: Padding(
-                          padding: const EdgeInsets.all(16),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              Text(
-                                tr('خطوات التسليم'),
-                                style: TextStyle(
-                                  fontSize: 20,
-                                  fontWeight: FontWeight.bold,
-                                ),
-                              ),
-                              _event(
-                                tr('المندوب سلّم'),
-                                // The server never completes without it.
-                                declaration != null || completed != null,
-                                cairo: declaration?.cairo,
-                                own: declaration?.authoredByMe ?? false,
-                              ),
-                              _event(
-                                tr('العميل استلم'),
-                                ack != null || completed != null,
-                                cairo: ack?.cairo,
-                                own:
-                                    ack?.authoredByMe ??
-                                    book.role == 'CUSTOMER',
-                              ),
-                              _event(
-                                tr('الطلب خلص'),
-                                completed != null,
-                                cairo: completed?.cairo,
-                                own: completed?.authoredByMe ?? false,
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                      if (completed != null || riderReceipt != null)
-                        Semantics(
-                          liveRegion: true,
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(vertical: 12),
-                            child: Text(
-                              completed != null
-                                  ? tr('الطلب خلص. بالهنا والشفا!')
-                                  : tr('اتسجل. مستنيين العميل يأكد إنه استلم.'),
-                              style: const TextStyle(
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
-                          ),
-                        ),
-                      if (book.readOnly)
-                        Padding(
-                          padding: EdgeInsets.symmetric(vertical: 12),
-                          child: Text(tr('التأكيد مش متاح دلوقتي.')),
-                        ),
-                      if (!book.hasPending && completed == null)
-                        for (final hold in holds)
-                          Padding(
-                            padding: const EdgeInsets.only(top: 8),
-                            child: Text(
-                              _deliveryHoldLabels[hold] ??
-                                  tr('لسه مش وقت التأكيد.'),
-                            ),
-                          ),
-                      if (book.hasPending) ...[
-                        const SizedBox(height: 16),
-                        Text(tr('الرد ماوصلش. لازم نعرف النتيجة الأول.')),
-                        const SizedBox(height: 8),
-                        FilledButton.icon(
-                          onPressed: working ? null : _retry,
-                          icon: const Icon(Icons.refresh),
-                          label: Text(tr('اعرف النتيجة')),
-                        ),
-                      ] else if (book.canConfirm) ...[
-                        const SizedBox(height: 16),
-                        CheckboxListTile(
-                          value: consent,
-                          onChanged: working
-                              ? null
-                              : (value) =>
-                                    setState(() => consent = value == true),
-                          contentPadding: EdgeInsets.zero,
-                          controlAffinity: ListTileControlAffinity.leading,
-                          title: Text(
-                            book.role == 'RIDER'
-                                ? tr('سلّمت الطلب كله للعميل في إيده.')
-                                : tr('استلمت الطلب كله من المندوب.'),
-                          ),
-                        ),
-                        FilledButton.icon(
-                          onPressed: working || !consent ? null : _confirm,
-                          icon: const Icon(Icons.fact_check_outlined),
-                          label: Text(
-                            book.role == 'RIDER'
-                                ? tr('سلّمت الطلب للعميل')
-                                : tr('استلمت طلبي كله'),
-                          ),
-                        ),
-                      ],
-                      if (!book.hasPending)
-                        OutlinedButton.icon(
-                          onPressed: working ? null : _load,
-                          icon: const Icon(Icons.refresh),
-                          label: Text(tr('تحديث')),
-                        ),
-                    ],
+                    _event(
+                      tr('الطلب خلص'),
+                      completed != null,
+                      cairo: completed?.cairo,
+                      own: completed?.authoredByMe ?? false,
+                    ),
                   ],
                 ),
               ),
-            ),
-          ),
+              if (completed != null || riderReceipt != null)
+                Notice(
+                  completed != null
+                      ? tr('الطلب خلص. بالهنا والشفا!')
+                      : tr('اتسجل. مستنيين العميل يأكد إنه استلم.'),
+                  tone: Tone.success,
+                ),
+              if (book.readOnly)
+                Hint(
+                  tr('التأكيد مش متاح دلوقتي.'),
+                  icon: Icons.lock_clock_outlined,
+                ),
+              if (!book.hasPending && completed == null)
+                for (final hold in holds)
+                  Hint(
+                    _deliveryHoldLabels[hold] ?? tr('لسه مش وقت التأكيد.'),
+                    icon: Icons.pause_circle_outline,
+                    tone: Tone.warning,
+                  ),
+              if (book.hasPending)
+                Notice(
+                  tr('الرد ماوصلش. لازم نعرف النتيجة الأول.'),
+                  tone: Tone.warning,
+                )
+              else if (book.canConfirm)
+                CheckboxListTile(
+                  value: consent,
+                  onChanged: working
+                      ? null
+                      : (value) => setState(() => consent = value == true),
+                  contentPadding: EdgeInsets.zero,
+                  controlAffinity: ListTileControlAffinity.leading,
+                  title: Text(
+                    book.role == 'RIDER'
+                        ? tr('سلّمت الطلب كله للعميل في إيده.')
+                        : tr('استلمت الطلب كله من المندوب.'),
+                    style: const TextStyle(
+                      fontSize: 14.5,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+            ],
+          ],
         ),
+        bottomNavigationBar: !active
+            ? null
+            : book.hasPending
+            ? BottomBar(
+                child: FilledButton.icon(
+                  onPressed: working ? null : _retry,
+                  icon: const Icon(Icons.refresh),
+                  label: Text(tr('اعرف النتيجة')),
+                ),
+              )
+            : book.canConfirm
+            ? BottomBar(
+                child: FilledButton.icon(
+                  onPressed: working || !consent ? null : _confirm,
+                  icon: const Icon(Icons.fact_check_outlined),
+                  label: Text(
+                    book.role == 'RIDER'
+                        ? tr('سلّمت الطلب للعميل')
+                        : tr('استلمت طلبي كله'),
+                  ),
+                ),
+              )
+            : null,
       ),
     );
   }
@@ -678,106 +633,130 @@ class _RiderDeliveryHistoryScreenState
   Widget build(BuildContext context) => Directionality(
     textDirection: appTextDirection,
     child: Scaffold(
-      backgroundColor: tayarakCanvas,
-      appBar: AppBar(
-        title: Text(tr('توصيلات سابقة')),
+      appBar: tayarakBar(
+        context,
+        title: tr('توصيلات سابقة'),
         actions: [
-          IconButton(
+          DiscButton(
+            icon: Icons.refresh,
             tooltip: tr('تحديث'),
             onPressed: busy || !active ? null : () => load(),
-            icon: const Icon(Icons.refresh),
           ),
         ],
       ),
-      body: SafeArea(
-        child: Align(
-          alignment: Alignment.topCenter,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 720),
-            child: ListView(
-              padding: const EdgeInsets.all(16),
-              children: [
-                Text(tr('الطلبات اللي وصّلتها.')),
-                if (busy)
-                  LinearProgressIndicator(
-                    semanticsLabel: tr('جاري تحميل سجلات التسليم'),
-                  ),
-                if (error != null)
-                  Semantics(
-                    liveRegion: true,
-                    child: Text(
-                      error!,
-                      style: const TextStyle(color: errorInk),
-                    ),
-                  ),
-                if (!active)
-                  Text(tr('ارجع وسجّل دخولك بحساب المندوب.'))
-                else ...[
-                  if (!busy && error == null && rows.isEmpty)
-                    Padding(
-                      padding: EdgeInsets.all(20),
-                      child: Text(tr('لسه مفيش توصيلات سابقة.')),
-                    ),
-                  Text(
-                    tr('المعروض: {n}', {'n': _deliveryNumber(rows.length)}),
-                    key: const ValueKey('delivery-loaded-count'),
-                  ),
-                  for (final item in rows)
-                    Card(
-                      child: Padding(
-                        padding: const EdgeInsets.all(12),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            Text(
-                              tr('طلب من {n} محل', {
-                                'n': _deliveryNumber(item.vendorCount),
-                              }),
-                              style: const TextStyle(
-                                fontSize: 18,
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
-                            Text(item.cairo),
-                            Text(
-                              item.phase == 'COMPLETED'
-                                  ? tr('خلص')
-                                  : item.phase == 'ACKNOWLEDGED'
-                                  ? tr('العميل أكّد')
-                                  : tr('مستنيين العميل يأكد'),
-                            ),
-                            OutlinedButton(
-                              onPressed: busy
-                                  ? null
-                                  : () async {
-                                      if (!active) return;
-                                      await Navigator.push(
-                                        context,
-                                        MaterialPageRoute<void>(
-                                          builder: (_) => DeliveryScreen(
-                                            api: widget.api,
-                                            orderId: item.orderId,
-                                          ),
-                                        ),
-                                      );
-                                      if (mounted && active) await load();
-                                    },
-                              child: Text(tr('تفاصيل')),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  if (before != null)
-                    OutlinedButton(
-                      onPressed: busy ? null : () => load(more: true),
-                      child: Text(tr('أقدم')),
-                    ),
-                ],
-              ],
-            ),
+      body: PageBody(
+        children: [
+          Text(
+            tr('الطلبات اللي وصّلتها.'),
+            style: const TextStyle(color: tayarakMuted, fontSize: 13.5),
           ),
-        ),
+          if (busy)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 6),
+              child: LinearProgressIndicator(
+                semanticsLabel: tr('جاري تحميل سجلات التسليم'),
+              ),
+            ),
+          if (error != null) Notice(error!),
+          if (!active)
+            Hint(
+              tr('ارجع وسجّل دخولك بحساب المندوب.'),
+              icon: Icons.lock_outline,
+            )
+          else ...[
+            if (!busy && error == null && rows.isEmpty)
+              EmptyState(
+                icon: Icons.history,
+                title: tr('لسه مفيش توصيلات سابقة.'),
+              ),
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 4),
+              child: Text(
+                tr('المعروض: {n}', {'n': _deliveryNumber(rows.length)}),
+                key: const ValueKey('delivery-loaded-count'),
+                style: const TextStyle(color: tayarakMuted, fontSize: 12.5),
+              ),
+            ),
+            for (final item in rows)
+              Panel(
+                padding: const EdgeInsets.fromLTRB(14, 12, 14, 4),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Wrap(
+                      spacing: 10,
+                      runSpacing: 4,
+                      alignment: WrapAlignment.spaceBetween,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        Text(
+                          tr('طلب من {n} محل', {
+                            'n': _deliveryNumber(item.vendorCount),
+                          }),
+                          style: const TextStyle(
+                            fontSize: 15,
+                            height: 1.5,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        StatusChip(
+                          item.phase == 'COMPLETED'
+                              ? tr('خلص')
+                              : item.phase == 'ACKNOWLEDGED'
+                              ? tr('العميل أكّد')
+                              : tr('مستنيين العميل يأكد'),
+                          tone: item.phase == 'COMPLETED'
+                              ? Tone.success
+                              : item.phase == 'ACKNOWLEDGED'
+                              ? Tone.info
+                              : Tone.warning,
+                        ),
+                      ],
+                    ),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            item.cairo,
+                            style: const TextStyle(
+                              color: tayarakMuted,
+                              fontSize: 12.5,
+                            ),
+                          ),
+                        ),
+                        TextButton(
+                          onPressed: busy
+                              ? null
+                              : () async {
+                                  if (!active) return;
+                                  await Navigator.push(
+                                    context,
+                                    MaterialPageRoute<void>(
+                                      builder: (_) => DeliveryScreen(
+                                        api: widget.api,
+                                        orderId: item.orderId,
+                                      ),
+                                    ),
+                                  );
+                                  if (mounted && active) await load();
+                                },
+                          child: Text(tr('تفاصيل')),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            if (before != null)
+              Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: FilledButton.tonal(
+                  onPressed: busy ? null : () => load(more: true),
+                  child: Text(tr('أقدم')),
+                ),
+              ),
+          ],
+        ],
       ),
     ),
   );

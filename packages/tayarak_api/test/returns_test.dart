@@ -403,9 +403,13 @@ void main() {
             : reply(page([row()])),
       );
       await show(tester, NotificationsScreen(api: api));
-      final open = find.widgetWithText(TextButton, 'افتح');
+      // The whole row is the button; it opens nothing for a customer.
+      final open = find.descendant(
+        of: find.byKey(const ValueKey('notice-notice-1')),
+        matching: find.byType(InkWell),
+      );
       expect(
-        tester.widget<TextButton>(open).onPressed,
+        tester.widget<InkWell>(open).onTap,
         role == 'RIDER' ? isNotNull : isNull,
       );
       if (role == 'RIDER') {

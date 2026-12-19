@@ -148,10 +148,6 @@ class _EmailAccountScreenState extends State<EmailAccountScreen> {
     if (mounted) Navigator.pop(context, phoneNumber(phone.text));
   }
 
-  Widget intro(String value) => Padding(
-    padding: const EdgeInsets.only(bottom: 16),
-    child: Text(value, style: const TextStyle(color: tayarakMuted)),
-  );
   Widget problem() =>
       error == null ? const SizedBox(height: 18) : Notice(error!);
   Widget action(String label, Future<void> Function() onPressed) =>
@@ -163,8 +159,9 @@ class _EmailAccountScreenState extends State<EmailAccountScreen> {
       (value?.trim().isNotEmpty ?? false) ? null : tr('الخانة دي مطلوبة');
 
   List<Widget> emailStep() => [
-    intro(
-      widget.recovery
+    StepHeading(
+      tr('إيميلك'),
+      message: widget.recovery
           ? tr(
               'هنبعت كود على الإيميل المسجل في حسابك. لو الإدارة هي اللي عملت حسابك، كلّمها تبعتلك كود تفعيل.',
             )
@@ -182,7 +179,11 @@ class _EmailAccountScreenState extends State<EmailAccountScreen> {
       autocorrect: false,
       autofillHints: const [AutofillHints.email],
       maxLength: 254,
-      decoration: InputDecoration(labelText: tr('الإيميل'), counterText: ''),
+      decoration: InputDecoration(
+        labelText: tr('الإيميل'),
+        counterText: '',
+        prefixIcon: const Icon(Icons.mail_outline),
+      ),
       validator: (value) =>
           RegExp(r'^[^\s@,<>]+@[^\s@,<>]+\.[^\s@,<>]+$')
               .hasMatch(value?.trim() ?? '')
@@ -190,49 +191,34 @@ class _EmailAccountScreenState extends State<EmailAccountScreen> {
           : tr('اكتب إيميل زي name@gmail.com'),
     ),
     problem(),
-    action(tr('إرسال الكود'), sendCode),
   ];
 
   List<Widget> codeStep() => [
-    intro(
-      tr(
+    CodeStep(
+      controller: code,
+      sentTo: tr(
         'بعتنا كود من 6 أرقام على {email}. لو مش لاقيه، بص في الرسايل غير المرغوبة (Spam).',
         {'email': '\u2066${email.text.trim()}\u2069'},
       ),
-    ),
-    TextFormField(
-      key: const ValueKey('code'),
-      controller: code,
-      autofocus: true,
-      textDirection: TextDirection.ltr,
-      keyboardType: TextInputType.number,
-      autofillHints: const [AutofillHints.oneTimeCode],
-      maxLength: 6,
-      decoration: InputDecoration(labelText: tr('الكود'), counterText: ''),
-      validator: (value) =>
-          RegExp(r'^\d{6}$').hasMatch(value ?? '') ? null : tr('الكود 6 أرقام'),
+      change: tr('تغيير الإيميل'),
+      onChange: busy ? null : () => setState(() => sent = null),
+      wait: wait,
+      onResend: busy ? null : () => run(sendCode, check: false),
+      note: tr('الكود 6 أرقام.'),
     ),
     problem(),
-    action(tr('تأكيد الكود'), confirm),
-    TextButton(
-      onPressed: busy || wait > 0 ? null : () => run(sendCode, check: false),
-      child: Text(
-        wait > 0
-            ? tr('كود جديد بعد {seconds} ثانية', {'seconds': wait})
-            : tr('ابعت كود جديد'),
-      ),
-    ),
-    TextButton(
-      onPressed: busy ? null : () => setState(() => sent = null),
-      child: Text(tr('تغيير الإيميل')),
-    ),
   ];
 
   List<Widget> lastStep() => [
-    intro(
+    Hint(
       widget.recovery
           ? tr('إيميلك اتأكد. بعد الحفظ هتخرج من كل الأجهزة.')
           : tr('إيميلك اتأكد. كمّل بياناتك.'),
+      icon: Icons.check_circle_outline,
+      tone: Tone.success,
+    ),
+    StepHeading(
+      widget.recovery ? tr('كلمة المرور الجديدة') : tr('اسمك وكلمة المرور'),
     ),
     if (!widget.recovery) ...[
       TextFormField(
@@ -244,10 +230,11 @@ class _EmailAccountScreenState extends State<EmailAccountScreen> {
         decoration: InputDecoration(
           labelText: widget.rider ? tr('اسمك بالكامل') : tr('اسمك'),
           counterText: '',
+          prefixIcon: const Icon(Icons.person_outline),
         ),
         validator: required,
       ),
-      const SizedBox(height: 14),
+      const SizedBox(height: 12),
       PhoneField(phone),
       Padding(
         padding: const EdgeInsets.only(top: 6),
@@ -255,10 +242,10 @@ class _EmailAccountScreenState extends State<EmailAccountScreen> {
           widget.rider
               ? tr('هتسجّل دخولك بالرقم ده، والإدارة هتكلمك عليه.')
               : tr('هتسجّل دخولك بالرقم ده، فراجعه كويس.'),
-          style: const TextStyle(fontSize: 13, color: tayarakMuted),
+          style: const TextStyle(fontSize: 12.5, color: tayarakMuted),
         ),
       ),
-      const SizedBox(height: 14),
+      const SizedBox(height: 12),
     ],
     if (joining) ...[
       if (regions.isEmpty)
@@ -269,16 +256,22 @@ class _EmailAccountScreenState extends State<EmailAccountScreen> {
       else
         TayarakSelect<String>(
           initialValue: region,
-          decoration: InputDecoration(labelText: tr('المنطقة')),
+          decoration: InputDecoration(
+            labelText: tr('المنطقة'),
+            prefixIcon: const Icon(Icons.place_outlined),
+          ),
           options: [for (final row in regions) SelectOption(row.id, row.name)],
           onChanged: busy ? null : (value) => setState(() => choose(value)),
           validator: required,
         ),
-      const SizedBox(height: 14),
+      const SizedBox(height: 12),
       TayarakSelect<String>(
         key: ValueKey('vehicle-$region'),
         initialValue: vehicle,
-        decoration: InputDecoration(labelText: tr('المركبة')),
+        decoration: InputDecoration(
+          labelText: tr('المركبة'),
+          prefixIcon: const Icon(Icons.two_wheeler_outlined),
+        ),
         options: [
           for (final value in vehicles)
             SelectOption(value, liveVehicles[value]!),
@@ -286,46 +279,61 @@ class _EmailAccountScreenState extends State<EmailAccountScreen> {
         onChanged: busy ? null : (value) => vehicle = value,
         validator: required,
       ),
-      const SizedBox(height: 14),
+      const SizedBox(height: 12),
     ],
     PasswordField(password, label: tr('كلمة المرور الجديدة'), fresh: true),
     problem(),
-    if (!widget.recovery)
-      intro(tr('بإنشاء الحساب بتوافق على الشروط وسياسة الخصوصية.')),
-    action(
-      widget.recovery ? tr('حفظ كلمة المرور') : tr('إنشاء الحساب'),
-      () async {
-        if (joining && regions.isEmpty) await loadRegions();
-        if (joining && region == null) {
-          throw ApiException(400, tr('اختار المنطقة.'));
-        }
-        await finish();
-      },
-    ),
   ];
+
+  int get step => ticket != null
+      ? 3
+      : sent != null
+      ? 2
+      : 1;
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(
-      title: Text(
-        widget.recovery
-            ? tr('نسيت كلمة المرور')
-            : widget.rider
-            ? tr('حساب مندوب جديد')
-            : tr('حساب جديد'),
-      ),
+    appBar: tayarakBar(
+      context,
+      title: widget.recovery
+          ? tr('نسيت كلمة المرور')
+          : widget.rider
+          ? tr('حساب مندوب جديد')
+          : tr('حساب جديد'),
     ),
+    bottomNavigationBar: switch (step) {
+      1 => BottomBar(child: action(tr('إرسال الكود'), sendCode)),
+      2 => BottomBar(child: action(tr('تأكيد الكود'), confirm)),
+      _ => BottomBar(
+        note: widget.recovery
+            ? null
+            : tr('بإنشاء الحساب بتوافق على الشروط وسياسة الخصوصية.'),
+        child: action(
+          widget.recovery ? tr('حفظ كلمة المرور') : tr('إنشاء الحساب'),
+          () async {
+            if (joining && regions.isEmpty) await loadRegions();
+            if (joining && region == null) {
+              throw ApiException(400, tr('اختار المنطقة.'));
+            }
+            await finish();
+          },
+        ),
+      ),
+    },
     body: PageBody(
       children: [
         Form(
           key: form,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: ticket != null
-                ? lastStep()
-                : sent != null
-                ? codeStep()
-                : emailStep(),
+            children: [
+              AccountSteps(step: step),
+              ...switch (step) {
+                1 => emailStep(),
+                2 => codeStep(),
+                _ => lastStep(),
+              },
+            ],
           ),
         ),
       ],

@@ -999,6 +999,9 @@ void main() {
         'Parcel for \u2068منى\u2069',
         'Small • ورق',
         '\u2068سامي\u2069 is coming to pick it up',
+        // The Rider's card: the name and its first letter on the disc.
+        'سامي',
+        'س',
       };
       for (final screen in <Widget>[
         ParcelHomeScreen(

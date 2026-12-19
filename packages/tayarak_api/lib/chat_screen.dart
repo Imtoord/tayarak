@@ -128,12 +128,18 @@ class ChatScreen extends StatefulWidget {
     required this.channel,
     required this.title,
     this.shop = false,
+    this.quickReplies = const [],
   });
   final TayarakApi api;
   final String orderId, channel, title;
 
   /// A conversation with a shop that is not a pharmacy, known before the service says so (the page shows it at once).
   final bool shop;
+
+  /// Short replies the app adds above the composer; a tap sends one as written, through the same path as a typed
+  /// message. They follow the short list this package already offers for the two sides (the function of the same
+  /// name at the top of this file); a reply that is in both is shown once.
+  final List<String> quickReplies;
 
   static final _open = <String>[];
 
@@ -297,10 +303,20 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       builder: (context) => SafeArea(
         child: Column(
           mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(
-              tr('إيه المشكلة في الرسالة؟'),
-              style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w900),
+            Padding(
+              padding: const EdgeInsetsDirectional.fromSTEB(20, 0, 20, 6),
+              child: Semantics(
+                header: true,
+                child: Text(
+                  tr('إيه المشكلة في الرسالة؟'),
+                  style: const TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ),
             ),
             // The reason is sent in Arabic, as the support team reads it;
             // only the list is shown translated.
@@ -314,9 +330,22 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
               (keepArabic('سبب تاني'), tr('سبب تاني')),
             ])
               ListTile(
-                title: Text(shown),
+                contentPadding: const EdgeInsets.symmetric(horizontal: 20),
+                title: Text(
+                  shown,
+                  style: const TextStyle(
+                    fontSize: 14.5,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                trailing: const Icon(
+                  Icons.chevron_right,
+                  color: tayarakMuted,
+                  size: 20,
+                ),
                 onTap: () => Navigator.pop(context, sent),
               ),
+            const SizedBox(height: 8),
           ],
         ),
       ),
@@ -338,13 +367,25 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       context: context,
       showDragHandle: true,
       builder: (context) => SafeArea(
-        child: ListTile(
-          leading: const Icon(Icons.flag_outlined, color: tayarakDeepRed),
-          title: Text(tr('الإبلاغ عن الرسالة')),
-          subtitle: Text(
-            tr('الدعم هيراجعها، والطرف التاني مش هيعرف مين بلّغ.'),
+        child: Padding(
+          padding: const EdgeInsets.only(bottom: 8),
+          child: ListTile(
+            contentPadding: const EdgeInsets.symmetric(horizontal: 20),
+            leading: const Icon(Icons.flag_outlined, color: tayarakDeepRed),
+            title: Text(
+              tr('الإبلاغ عن الرسالة'),
+              style: const TextStyle(
+                color: tayarakDeepRed,
+                fontSize: 14.5,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            subtitle: Text(
+              tr('الدعم هيراجعها، والطرف التاني مش هيعرف مين بلّغ.'),
+              style: const TextStyle(color: tayarakMuted, fontSize: 12.5),
+            ),
+            onTap: () => Navigator.pop(context, true),
           ),
-          onTap: () => Navigator.pop(context, true),
         ),
       ),
     );
@@ -527,22 +568,50 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         ),
       );
     }
-    final replies = quickReplies(me, peer, shown);
+    // The short list for the two sides, then what the app adds; each reply once.
+    final replies = <String>{
+      ...quickReplies(me, peer, shown),
+      ...widget.quickReplies,
+    }.toList();
     final pharmacy = shown == pharmacyChatChannel;
+    final asking = pharmacy || shown == shopChatChannel;
+    final code = orderCode(widget.orderId), role = partyName(peer, shown);
     return Scaffold(
-      appBar: AppBar(
-        title: Text(widget.title),
+      appBar: tayarakBar(
+        context,
+        title: widget.title,
+        // Which order, unless the title the app gave already says it.
+        subtitle: asking
+            ? tr('سؤال من غير طلب')
+            : widget.title.contains(code)
+            ? null
+            : tr('طلب {code}', {'code': code}),
+        // Who is on the other side, unless the title is exactly that.
+        besideTitle: widget.title == role
+            ? null
+            : Semantics(
+                label: asking
+                    ? tr('محادثة بينك وبين {peer} • من غير طلب', {'peer': role})
+                    : tr('محادثة بينك وبين {peer} • طلب {code}', {
+                        'peer': partyName(peer),
+                        'code': code,
+                      }),
+                excludeSemantics: true,
+                child: _RoleChip(role),
+              ),
+        line: true,
         actions: [
-          IconButton(
+          DiscButton(
+            icon: Icons.refresh,
             tooltip: tr('تحديث الرسايل'),
             onPressed: busy ? null : load,
-            icon: const Icon(Icons.refresh),
           ),
           if (allowed && !held && !moderated)
             PopupMenuButton<bool>(
               tooltip: tr('خيارات المحادثة'),
               enabled: !busy,
               onSelected: setBlocked,
+              icon: const Icon(Icons.more_vert, color: tayarakInk),
               itemBuilder: (context) => [
                 PopupMenuItem(
                   value: !blocked,
@@ -556,17 +625,11 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       ),
       body: Column(
         children: [
-          _PartyStrip(
-            me: me,
-            peer: peer,
-            orderId: widget.orderId,
-            channel: shown,
-          ),
           if (busy) const LinearProgressIndicator(minHeight: 2),
           Expanded(
             child: ListView(
               reverse: true,
-              padding: const EdgeInsets.fromLTRB(14, 8, 14, 8),
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 10),
               children: [
                 ...rows.reversed,
                 if (messages.isEmpty && !busy && allowed)
@@ -600,10 +663,13 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           if (error != null)
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-              child: Text(
-                error!,
-                style: TextStyle(color: Theme.of(context).colorScheme.error),
-                semanticsLabel: error,
+              child: Semantics(
+                liveRegion: true,
+                child: Text(
+                  error!,
+                  style: const TextStyle(color: errorInk, fontSize: 13.5),
+                  semanticsLabel: error,
+                ),
               ),
             ),
           if (allowed && closed)
@@ -634,116 +700,68 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   }
 }
 
-/// The two sides of the conversation, joined by the delivery route between them.
-class _PartyStrip extends StatelessWidget {
-  const _PartyStrip({
-    required this.me,
-    required this.peer,
-    required this.orderId,
-    required this.channel,
-  });
-  final ChatParty me, peer;
-  final String orderId, channel;
+/// A few grey words beside a name: who it is («المحل») or which order.
+class _RoleChip extends StatelessWidget {
+  const _RoleChip(this.label);
+  final String label;
   @override
-  Widget build(BuildContext context) {
-    Widget side(ChatParty party, String label, bool strong) => Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        CircleAvatar(
-          radius: 18,
-          backgroundColor: strong ? tayarakRed : tayarakRedSoft,
-          foregroundColor: strong ? Colors.white : tayarakRed,
-          child: Icon(partyIcon(party, channel), size: 20),
-        ),
-        const SizedBox(height: 2),
-        Text(
+  Widget build(BuildContext context) => MediaQuery.withClampedTextScaling(
+    maxScaleFactor: 1.3,
+    child: DecoratedBox(
+      decoration: BoxDecoration(
+        color: tayarakCanvas,
+        borderRadius: BorderRadius.circular(9),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 1),
+        child: Text(
           label,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
           style: const TextStyle(
-            fontSize: 12,
-            fontWeight: FontWeight.w700,
+            fontSize: 11.5,
+            height: 1.5,
             color: tayarakMuted,
+            fontWeight: FontWeight.w700,
           ),
         ),
-      ],
-    );
-    return Semantics(
-      container: true,
-      label: channel == pharmacyChatChannel || channel == shopChatChannel
-          ? tr('محادثة بينك وبين {peer} • من غير طلب', {
-              'peer': partyName(peer, channel),
-            })
-          : tr('محادثة بينك وبين {peer} • طلب {code}', {
-              'peer': partyName(peer),
-              'code': orderCode(orderId),
-            }),
-      excludeSemantics: true,
-      child: Container(
-        padding: const EdgeInsets.fromLTRB(20, 8, 20, 10),
-        decoration: const BoxDecoration(
-          border: Border(bottom: BorderSide(color: tayarakLine)),
-        ),
-        child: Row(
-          children: [
-            side(me, tr('أنت'), false),
-            Expanded(
-              child: Padding(
-                padding: const EdgeInsets.only(bottom: 18),
-                child: Stack(
-                  alignment: Alignment.center,
-                  children: [
-                    const SizedBox(
-                      height: 2,
-                      width: double.infinity,
-                      child: CustomPaint(painter: _RoutePainter()),
-                    ),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 2,
-                      ),
-                      decoration: BoxDecoration(
-                        color: tayarakGold,
-                        borderRadius: BorderRadius.circular(20),
-                      ),
-                      child: Text(
-                        channel == pharmacyChatChannel ||
-                                channel == shopChatChannel
-                            ? tr('سؤال من غير طلب')
-                            : tr('طلب {code}', {'code': orderCode(orderId)}),
-                        style: const TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w800,
-                          color: tayarakInk,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-            side(peer, partyName(peer, channel), true),
-          ],
-        ),
       ),
-    );
-  }
+    ),
+  );
 }
 
-class _RoutePainter extends CustomPainter {
-  const _RoutePainter();
+/// How many messages wait to be read: white on a red disc.
+class _CountBadge extends StatelessWidget {
+  const _CountBadge(this.count);
+  final int count;
   @override
-  void paint(Canvas canvas, Size size) {
-    final paint = Paint()
-      ..color = tayarakRed.withValues(alpha: 0.45)
-      ..strokeWidth = 2
-      ..strokeCap = StrokeCap.round;
-    for (var x = 6.0; x < size.width - 6; x += 9) {
-      canvas.drawLine(Offset(x, 1), Offset(x + 4, 1), paint);
-    }
-  }
-
-  @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+  Widget build(BuildContext context) => Semantics(
+    label: tr('{count} رسالة جديدة', {'count': '$count'}),
+    excludeSemantics: true,
+    child: Container(
+      constraints: const BoxConstraints(minWidth: 22, minHeight: 22),
+      padding: const EdgeInsets.symmetric(horizontal: 6),
+      decoration: const ShapeDecoration(
+        color: tayarakRed,
+        shape: StadiumBorder(),
+      ),
+      // Centred without growing: at the end of a list row the badge stays as wide as its number.
+      child: Center(
+        widthFactor: 1,
+        heightFactor: 1,
+        child: Text(
+          '$count',
+          textScaler: TextScaler.noScaling,
+          style: const TextStyle(
+            color: Colors.white,
+            fontSize: 12,
+            height: 1.3,
+            fontWeight: FontWeight.w800,
+          ),
+        ),
+      ),
+    ),
+  );
 }
 
 class _DayDivider extends StatelessWidget {
@@ -751,23 +769,13 @@ class _DayDivider extends StatelessWidget {
   final String date;
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.symmetric(vertical: 10),
-    child: Center(
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 3),
-        decoration: BoxDecoration(
-          color: tayarakDivider,
-          borderRadius: BorderRadius.circular(20),
-        ),
-        child: Text(
-          date,
-          style: const TextStyle(fontSize: 12, color: tayarakMuted),
-        ),
-      ),
-    ),
+    padding: const EdgeInsets.symmetric(vertical: 8),
+    child: Center(child: StatusChip(date)),
   );
 }
 
+/// One message: mine red at the start side, the other side's grey at the end side, support's in soft gold in the
+/// middle with its name on it.
 class _Bubble extends StatelessWidget {
   const _Bubble({
     super.key,
@@ -792,99 +800,122 @@ class _Bubble extends StatelessWidget {
         ? tayarakGoldSoft
         : mine
         ? tayarakRed
-        : Colors.white;
+        : tayarakCanvas;
+    final ink = mine ? Colors.white : tayarakInk;
     final radius = BorderRadiusDirectional.only(
       topStart: const Radius.circular(18),
       topEnd: const Radius.circular(18),
-      bottomStart: Radius.circular(mine ? 18 : 4),
-      bottomEnd: Radius.circular(mine ? 4 : 18),
+      bottomStart: Radius.circular(mine ? 6 : 18),
+      bottomEnd: Radius.circular(mine || staff ? 18 : 6),
     );
     final status = mine ? (read ? tr('اتقرت') : tr('اتبعتت')) : '';
+    final picture = photo != null && !staff;
     return Align(
       alignment: staff
           ? Alignment.center
           : mine
-          ? AlignmentDirectional.centerEnd
-          : AlignmentDirectional.centerStart,
+          ? AlignmentDirectional.centerStart
+          : AlignmentDirectional.centerEnd,
       child: ConstrainedBox(
         constraints: BoxConstraints(
-          maxWidth: MediaQuery.sizeOf(context).width * (staff ? 0.9 : 0.78),
+          maxWidth: MediaQuery.sizeOf(context).width * (staff ? 0.9 : 0.76),
         ),
-        child: _Tappable(
-          onTap: onReport,
-          radius: radius,
-          child: Container(
-            margin: const EdgeInsets.symmetric(vertical: 3),
-            padding: const EdgeInsets.fromLTRB(14, 8, 14, 6),
-            decoration: BoxDecoration(
-              color: background,
-              borderRadius: radius,
-              border: mine
-                  ? null
-                  : Border.all(color: staff ? tayarakGold : tayarakLine),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (!mine)
-                  Row(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 4),
+          child: _Tappable(
+            onTap: onReport,
+            radius: radius,
+            child: Semantics(
+              // Who wrote it is said, not drawn: the side and the colour show it to the eye.
+              label: staff ? null : author,
+              child: Container(
+                constraints: const BoxConstraints(minWidth: 64, minHeight: 48),
+                padding: picture
+                    ? const EdgeInsets.all(5)
+                    : const EdgeInsets.fromLTRB(13, 9, 13, 7),
+                decoration: BoxDecoration(
+                  color: background,
+                  borderRadius: radius,
+                ),
+                child: IntrinsicWidth(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      if (staff) ...[
-                        const Icon(
-                          Icons.verified_user_outlined,
-                          size: 14,
-                          color: tayarakInk,
+                      if (staff)
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Icon(
+                              Icons.verified_user_outlined,
+                              size: 14,
+                              color: warningInk,
+                            ),
+                            const SizedBox(width: 4),
+                            Flexible(
+                              child: Text(
+                                author,
+                                style: const TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w800,
+                                  color: warningInk,
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
-                        const SizedBox(width: 4),
-                      ],
-                      Text(
-                        author,
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w800,
-                          color: staff ? tayarakInk : tayarakDeepRed,
+                      if (photo != null)
+                        Align(
+                          alignment: AlignmentDirectional.centerStart,
+                          child: ClipRRect(
+                            borderRadius: BorderRadius.circular(14),
+                            child: photo,
+                          ),
+                        )
+                      else
+                        Text(
+                          body,
+                          style: TextStyle(
+                            color: ink,
+                            fontSize: 14.5,
+                            height: 1.5,
+                          ),
+                        ),
+                      Padding(
+                        padding: EdgeInsets.only(
+                          top: 2,
+                          left: picture ? 8 : 0,
+                          right: picture ? 8 : 0,
+                        ),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.end,
+                          children: [
+                            Flexible(
+                              child: Text(
+                                time,
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  height: 1.4,
+                                  color: mine ? Colors.white : tayarakMuted,
+                                ),
+                              ),
+                            ),
+                            if (mine) ...[
+                              const SizedBox(width: 4),
+                              Icon(
+                                read ? Icons.done_all : Icons.done,
+                                size: 15,
+                                color: Colors.white,
+                                semanticLabel: status,
+                              ),
+                            ],
+                          ],
                         ),
                       ),
                     ],
                   ),
-                if (photo != null)
-                  Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 4),
-                    child: photo,
-                  )
-                else
-                  Text(
-                    body,
-                    style: TextStyle(
-                      color: mine ? Colors.white : tayarakInk,
-                      fontSize: 15.5,
-                      height: 1.5,
-                    ),
-                  ),
-                const SizedBox(height: 2),
-                Wrap(
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  spacing: 4,
-                  children: [
-                    Text(
-                      time,
-                      style: TextStyle(
-                        fontSize: 11,
-                        color: mine ? Colors.white : tayarakMuted,
-                      ),
-                    ),
-                    if (mine)
-                      Icon(
-                        read ? Icons.done_all : Icons.done,
-                        size: 15,
-                        color: Colors.white,
-                        semanticLabel: status,
-                      ),
-                  ],
                 ),
-              ],
+              ),
             ),
           ),
         ),
@@ -926,40 +957,62 @@ class _EmptyChat extends StatelessWidget {
   final String? channel;
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.symmetric(vertical: 36),
+    padding: const EdgeInsets.symmetric(vertical: 32),
     child: Column(
       children: [
-        Icon(partyIcon(peer, channel), size: 40, color: tayarakMuted),
-        const SizedBox(height: 8),
+        DecoratedBox(
+          decoration: const BoxDecoration(
+            color: tayarakCanvas,
+            shape: BoxShape.circle,
+          ),
+          child: Padding(
+            padding: const EdgeInsets.all(18),
+            child: Icon(
+              partyIcon(peer, channel),
+              size: 34,
+              color: tayarakMuted,
+            ),
+          ),
+        ),
+        const SizedBox(height: 12),
         Text(
           tr('لسه مفيش رسايل.'),
-          style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16),
+          style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16.5),
         ),
+        const SizedBox(height: 2),
         Text(
           tr('ابدأ برسالة قصيرة، أو اختار رد جاهز من تحت.'),
           textAlign: TextAlign.center,
-          style: const TextStyle(color: tayarakMuted),
+          style: const TextStyle(color: tayarakMuted, fontSize: 13.5),
         ),
       ],
     ),
   );
 }
 
+/// What this conversation is for and what never to send in it: small grey words above the first message.
 class _Notice extends StatelessWidget {
   const _Notice({required this.text});
   final String text;
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(bottom: 10),
+    padding: const EdgeInsets.only(bottom: 8),
     child: Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Icon(Icons.privacy_tip_outlined, size: 16, color: tayarakMuted),
+        const Padding(
+          padding: EdgeInsets.only(top: 2),
+          child: Icon(Icons.lock_outline, size: 15, color: tayarakMuted),
+        ),
         const SizedBox(width: 6),
         Expanded(
           child: Text(
             text,
-            style: const TextStyle(fontSize: 12.5, color: tayarakMuted),
+            style: const TextStyle(
+              fontSize: 12.5,
+              height: 1.6,
+              color: tayarakMuted,
+            ),
           ),
         ),
       ],
@@ -967,6 +1020,7 @@ class _Notice extends StatelessWidget {
   );
 }
 
+/// No more messages here, and why: a quiet grey strip where the composer would be.
 class _ClosedBar extends StatelessWidget {
   const _ClosedBar({required this.text, this.action});
   final String text;
@@ -976,18 +1030,75 @@ class _ClosedBar extends StatelessWidget {
     top: false,
     child: Container(
       width: double.infinity,
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
-      decoration: const BoxDecoration(
-        color: tayarakTint,
-        border: Border(top: BorderSide(color: tayarakLine)),
+      margin: const EdgeInsets.fromLTRB(16, 6, 16, 12),
+      padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+      decoration: BoxDecoration(
+        color: tayarakCanvas,
+        borderRadius: BorderRadius.circular(14),
       ),
-      child: Row(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
         children: [
-          const Icon(Icons.lock_outline, size: 18, color: tayarakMuted),
-          const SizedBox(width: 8),
-          Expanded(child: Text(text)),
-          ?action,
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Padding(
+                padding: EdgeInsets.only(top: 2),
+                child: Icon(Icons.lock_outline, size: 18, color: tayarakMuted),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  text,
+                  style: const TextStyle(fontSize: 13.5, height: 1.6),
+                ),
+              ),
+            ],
+          ),
+          if (action != null)
+            Align(alignment: AlignmentDirectional.centerEnd, child: action),
         ],
+      ),
+    ),
+  );
+}
+
+/// A ready reply: one tap sends it.
+class _ReplyPill extends StatelessWidget {
+  const _ReplyPill(this.label, this.onTap);
+  final String label;
+  final VoidCallback? onTap;
+  @override
+  Widget build(BuildContext context) => Semantics(
+    button: true,
+    enabled: onTap != null,
+    child: InkWell(
+      onTap: onTap,
+      customBorder: const StadiumBorder(),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 48, minWidth: 48),
+        child: Center(
+          widthFactor: 1,
+          child: DecoratedBox(
+            decoration: const ShapeDecoration(
+              color: tayarakSurface,
+              shape: StadiumBorder(side: BorderSide(color: tayarakField)),
+            ),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+              child: Text(
+                label,
+                style: TextStyle(
+                  color: onTap == null ? tayarakMuted : tayarakInk,
+                  fontSize: 13.5,
+                  height: 1.5,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+          ),
+        ),
       ),
     ),
   );
@@ -1010,113 +1121,154 @@ class _Composer extends StatelessWidget {
   final ValueChanged<String> onQuick;
   final VoidCallback onSend;
   @override
-  Widget build(BuildContext context) => SafeArea(
-    top: false,
-    child: Container(
-      padding: const EdgeInsets.fromLTRB(10, 6, 10, 8),
-      decoration: const BoxDecoration(
-        color: Colors.white,
-        border: Border(top: BorderSide(color: tayarakLine)),
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (replies.isNotEmpty)
-            SizedBox(
-              height: 48,
-              child: ListView(
-                scrollDirection: Axis.horizontal,
+  Widget build(BuildContext context) {
+    OutlineInputBorder pill(Color color, [double width = 1]) =>
+        OutlineInputBorder(
+          borderRadius: BorderRadius.circular(24),
+          borderSide: BorderSide(color: color, width: width),
+        );
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (replies.isNotEmpty)
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: SingleChildScrollView(
+              key: const ValueKey('quick-replies'),
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsetsDirectional.fromSTEB(16, 0, 8, 4),
+              child: Row(
                 children: [
                   for (final reply in replies)
                     Padding(
-                      padding: const EdgeInsetsDirectional.only(end: 6),
-                      child: ActionChip(
-                        label: Text(reply),
-                        onPressed: busy ? null : () => onQuick(reply),
-                        side: const BorderSide(color: tayarakLine),
-                        backgroundColor: tayarakCanvas,
+                      padding: const EdgeInsetsDirectional.only(end: 8),
+                      child: _ReplyPill(
+                        reply,
+                        busy ? null : () => onQuick(reply),
                       ),
                     ),
                 ],
               ),
             ),
-          if (pending)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 4),
-              child: Row(
+          ),
+        DecoratedBox(
+          decoration: const BoxDecoration(
+            color: tayarakSurface,
+            border: Border(top: BorderSide(color: tayarakLine)),
+          ),
+          child: SafeArea(
+            top: false,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
                 children: [
-                  const Icon(Icons.sync_problem, color: tayarakDeepRed),
-                  const SizedBox(width: 6),
-                  Expanded(
-                    child: Text(
-                      tr('مش متأكدين إن الرسالة وصلت. ابعتها تاني ومش هتتكرر.'),
+                  if (pending)
+                    Container(
+                      margin: const EdgeInsets.only(bottom: 8),
+                      padding: const EdgeInsetsDirectional.fromSTEB(
+                        12,
+                        10,
+                        4,
+                        2,
+                      ),
+                      decoration: BoxDecoration(
+                        color: tayarakGoldSoft,
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const Icon(
+                                Icons.sync_problem,
+                                color: warningInk,
+                                size: 20,
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Text(
+                                  tr(
+                                    'مش متأكدين إن الرسالة وصلت. ابعتها تاني ومش هتتكرر.',
+                                  ),
+                                  style: const TextStyle(
+                                    color: warningInk,
+                                    fontSize: 13.5,
+                                    height: 1.6,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                            ],
+                          ),
+                          Align(
+                            alignment: AlignmentDirectional.centerEnd,
+                            child: TextButton(
+                              onPressed: busy ? null : onSend,
+                              child: Text(tr('ابعت نفس الرسالة تاني')),
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
-                  ),
-                  TextButton(
-                    onPressed: busy ? null : onSend,
-                    child: Text(tr('ابعت نفس الرسالة تاني')),
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      DiscButton(
+                        icon: Icons.photo_camera_outlined,
+                        tooltip: tr('ابعت صورة'),
+                        onPressed: busy || pending ? null : onPhoto,
+                      ),
+                      const SizedBox(width: 4),
+                      Expanded(
+                        child: TextField(
+                          controller: draft,
+                          enabled: !busy && !pending,
+                          maxLength: 1000,
+                          minLines: 1,
+                          maxLines: 4,
+                          decoration: InputDecoration(
+                            // The grey words inside the pill are the field's name: they leave when typing starts.
+                            labelText: tr('اكتب رسالة…'),
+                            floatingLabelBehavior: FloatingLabelBehavior.never,
+                            counterText: '',
+                            isDense: true,
+                            filled: true,
+                            fillColor: tayarakCanvas,
+                            contentPadding: const EdgeInsets.symmetric(
+                              horizontal: 16,
+                              vertical: 12,
+                            ),
+                            border: pill(tayarakLine),
+                            enabledBorder: pill(tayarakLine),
+                            disabledBorder: pill(tayarakLine),
+                            focusedBorder: pill(tayarakRed, 1.5),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 4),
+                      DiscButton(
+                        icon: Icons.arrow_upward_rounded,
+                        tooltip: tr('إرسال'),
+                        fill: tayarakRed,
+                        color: Colors.white,
+                        onPressed:
+                            busy || pending || plainMessage(draft.text).isEmpty
+                            ? null
+                            : onSend,
+                      ),
+                    ],
                   ),
                 ],
               ),
             ),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              IconButton(
-                tooltip: tr('ابعت صورة'),
-                onPressed: busy || pending ? null : onPhoto,
-                color: tayarakRed,
-                style: IconButton.styleFrom(minimumSize: const Size(48, 48)),
-                icon: const Icon(Icons.add_a_photo_outlined),
-              ),
-              Expanded(
-                child: TextField(
-                  controller: draft,
-                  enabled: !busy && !pending,
-                  maxLength: 1000,
-                  minLines: 1,
-                  maxLines: 4,
-                  decoration: InputDecoration(
-                    hintText: tr('اكتب رسالتك'),
-                    labelText: tr('رسالتك'),
-                    floatingLabelBehavior: FloatingLabelBehavior.never,
-                    counterText: '',
-                    filled: true,
-                    fillColor: tayarakCanvas,
-                    contentPadding: const EdgeInsets.symmetric(
-                      horizontal: 16,
-                      vertical: 12,
-                    ),
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(24),
-                      borderSide: const BorderSide(color: tayarakLine),
-                    ),
-                    enabledBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(24),
-                      borderSide: const BorderSide(color: tayarakLine),
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 8),
-              IconButton.filled(
-                tooltip: tr('إرسال'),
-                onPressed: busy || pending || plainMessage(draft.text).isEmpty
-                    ? null
-                    : onSend,
-                style: IconButton.styleFrom(
-                  backgroundColor: tayarakRed,
-                  foregroundColor: Colors.white,
-                  minimumSize: const Size(48, 48),
-                ),
-                icon: const Icon(Icons.send_rounded),
-              ),
-            ],
           ),
-        ],
-      ),
-    ),
-  );
+        ),
+      ],
+    );
+  }
 }
 
 /// Every conversation of this person, newest first, with unread counts.
@@ -1216,77 +1368,92 @@ class _ChatInboxScreenState extends State<ChatInboxScreen>
         : tr('{peer} • طلب {code}', {'peer': partyName(peer), 'code': code});
   }
 
+  /// The same words as [titleOf], in two parts for a row: the name, and the small chip beside it that says which
+  /// order it is about (or that there is none).
+  (String, String) nameOf(Json row) {
+    final channel = text(row['channel']);
+    final peer = peerOf(channel, widget.api.identity?.role);
+    final shop = row['shopName'];
+    final code = orderCode(text(row['orderId']));
+    final named = peer == ChatParty.shop && shop is String && shop.isNotEmpty;
+    if (channel == anythingChatChannel) {
+      return (partyName(peer), tr('اطلب أي حاجة {code}', {'code': code}));
+    }
+    if (channel == pharmacyChatChannel && row['kind'] == 'SHOP') {
+      return named
+          ? (shop, tr('قبل الطلب'))
+          : (partyName(peer, shopChatChannel), tr('من غير طلب'));
+    }
+    if (channel == pharmacyChatChannel) {
+      return named
+          ? (shop, tr('صيدلية'))
+          : (partyName(peer, pharmacyChatChannel), tr('من غير طلب'));
+    }
+    return (named ? shop : partyName(peer), tr('طلب {code}', {'code': code}));
+  }
+
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: Text(tr('محادثاتي'))),
-    body: RefreshIndicator(
+    appBar: tayarakBar(context, title: tr('محادثاتي')),
+    body: PageBody(
       onRefresh: load,
-      child: ListView(
-        padding: const EdgeInsets.all(14),
-        children: [
-          if (items == null && error == null)
-            const Center(child: CircularProgressIndicator()),
-          if (error != null) Text(error!),
-          if (items != null && items!.isEmpty && error == null)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 48),
-              child: Column(
-                children: [
-                  const Icon(
-                    Icons.forum_outlined,
-                    size: 44,
-                    color: tayarakMuted,
+      children: [
+        if (items == null && error == null) const LoadingState(),
+        if (error != null) Notice(error!),
+        if (items != null && items!.isEmpty && error == null)
+          EmptyState(
+            icon: Icons.forum_outlined,
+            title: tr('مفيش محادثات مفتوحة دلوقتي.'),
+            message: tr('المحادثة بتظهر هنا لما يكون عندك طلب شغال.'),
+          ),
+        for (final row in items ?? const <Json>[])
+          _InboxTile(
+            name: nameOf(row).$1,
+            about: nameOf(row).$2,
+            peer: peerOf(text(row['channel']), widget.api.identity?.role),
+            channel: text(row['channel']),
+            row: row,
+            onTap: () async {
+              await Navigator.push<void>(
+                context,
+                MaterialPageRoute(
+                  settings: chatRouteSettings,
+                  builder: (_) => ChatScreen(
+                    api: widget.api,
+                    orderId: text(row['orderId']),
+                    channel: text(row['channel']),
+                    title: titleOf(row),
                   ),
-                  const SizedBox(height: 8),
-                  Text(
-                    tr('مفيش محادثات مفتوحة دلوقتي.'),
-                    style: const TextStyle(fontWeight: FontWeight.w800),
-                  ),
-                  Text(
-                    tr('المحادثة بتظهر هنا لما يكون عندك طلب شغال.'),
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(color: tayarakMuted),
-                  ),
-                ],
-              ),
+                ),
+              );
+              await load();
+            },
+          ),
+        if (items?.isNotEmpty ?? false)
+          Padding(
+            padding: const EdgeInsets.only(top: 20, bottom: 8),
+            child: Text(
+              tr('رسايل الطلب بتتقفل بعد ما الطلب يخلص.'),
+              textAlign: TextAlign.center,
+              style: const TextStyle(color: tayarakMuted, fontSize: 12.5),
             ),
-          for (final row in items ?? const <Json>[])
-            _InboxTile(
-              title: titleOf(row),
-              peer: peerOf(text(row['channel']), widget.api.identity?.role),
-              channel: text(row['channel']),
-              row: row,
-              onTap: () async {
-                await Navigator.push<void>(
-                  context,
-                  MaterialPageRoute(
-                    settings: chatRouteSettings,
-                    builder: (_) => ChatScreen(
-                      api: widget.api,
-                      orderId: text(row['orderId']),
-                      channel: text(row['channel']),
-                      title: titleOf(row),
-                    ),
-                  ),
-                );
-                await load();
-              },
-            ),
-        ],
-      ),
+          ),
+      ],
     ),
   );
 }
 
+/// One conversation in the list: who, about what, the last words, when, and how many are new.
 class _InboxTile extends StatelessWidget {
   const _InboxTile({
-    required this.title,
+    required this.name,
+    required this.about,
     required this.peer,
     required this.channel,
     required this.row,
     required this.onTap,
   });
-  final String title, channel;
+  final String name, about, channel;
   final ChatParty peer;
   final Json row;
   final VoidCallback onTap;
@@ -1309,46 +1476,98 @@ class _InboxTile extends StatelessWidget {
     final (_, time) = last == null
         ? ('', '')
         : splitCairo(text(last['createdAtCairo']));
-    return Card(
-      clipBehavior: Clip.antiAlias,
-      child: ListTile(
+    final (ink, fill) = switch (peer) {
+      ChatParty.rider => (infoInk, infoSoft),
+      ChatParty.shop => (warningInk, tayarakGoldSoft),
+      ChatParty.customer => (successInk, successSoft),
+    };
+    return MergeSemantics(
+      child: InkWell(
         onTap: onTap,
-        minTileHeight: 72,
-        leading: CircleAvatar(
-          backgroundColor: tayarakRedSoft,
-          foregroundColor: tayarakRed,
-          child: Icon(partyIcon(peer, channel)),
-        ),
-        title: Text(
-          title,
-          style: TextStyle(
-            fontWeight: unread > 0 ? FontWeight.w900 : FontWeight.w700,
+        borderRadius: BorderRadius.circular(12),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 10),
+          child: Row(
+            children: [
+              Container(
+                width: 52,
+                height: 52,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(color: fill, shape: BoxShape.circle),
+                child: Icon(partyIcon(peer, channel), color: ink, size: 24),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 2,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        Text(
+                          name,
+                          style: TextStyle(
+                            fontSize: 14.5,
+                            height: 1.5,
+                            fontWeight: unread > 0
+                                ? FontWeight.w800
+                                : FontWeight.w700,
+                          ),
+                        ),
+                        _RoleChip(about),
+                      ],
+                    ),
+                    Text(
+                      preview,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        height: 1.6,
+                        color: unread > 0 ? tayarakInk : tayarakMuted,
+                        fontWeight: unread > 0
+                            ? FontWeight.w700
+                            : FontWeight.w500,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  if (time.isNotEmpty)
+                    Text(
+                      time,
+                      style: const TextStyle(
+                        fontSize: 11.5,
+                        height: 1.5,
+                        color: tayarakMuted,
+                      ),
+                    ),
+                  if (unread > 0)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 4),
+                      child: _CountBadge(unread),
+                    )
+                  else if (row['closed'] == true)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 4),
+                      child: Icon(
+                        Icons.lock_outline,
+                        size: 16,
+                        color: tayarakMuted,
+                        semanticLabel: tr('مقفولة'),
+                      ),
+                    ),
+                ],
+              ),
+            ],
           ),
-        ),
-        subtitle: Text(preview, maxLines: 1, overflow: TextOverflow.ellipsis),
-        trailing: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          crossAxisAlignment: CrossAxisAlignment.end,
-          children: [
-            if (time.isNotEmpty)
-              Text(
-                time,
-                style: const TextStyle(fontSize: 11, color: tayarakMuted),
-              ),
-            if (unread > 0)
-              Badge.count(
-                count: unread,
-                backgroundColor: tayarakRed,
-                textColor: Colors.white,
-              )
-            else if (row['closed'] == true)
-              Icon(
-                Icons.lock_outline,
-                size: 16,
-                color: tayarakMuted,
-                semanticLabel: tr('مقفولة'),
-              ),
-          ],
         ),
       ),
     );
@@ -1407,13 +1626,7 @@ class _AnythingChatTileState extends State<AnythingChatTile> {
           : peer == ChatParty.rider
           ? tr('اسأله عن الحاجات أو الفاتورة أو هو فين')
           : tr('اسأله لو حاجة مش موجودة أو عن العنوان'),
-      trailing: unread > 0
-          ? Badge.count(
-              count: unread,
-              backgroundColor: tayarakRed,
-              textColor: Colors.white,
-            )
-          : null,
+      trailing: unread > 0 ? _CountBadge(unread) : null,
       onTap: () async {
         await Navigator.push<void>(
           context,

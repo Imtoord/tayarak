@@ -61,6 +61,9 @@ mixin _LiveWork<T extends StatefulWidget> on State<T> {
   ];
 }
 
+// Not used by the customer's screens since design v5 (they ask in a sheet, see _askReason); kept as it was for
+// the Rider's screen, which shares this file.
+// ignore: unused_element
 Future<String?> _ask(BuildContext context, String title, String hint) {
   final field = TextEditingController();
   return showDialog<String>(
@@ -654,6 +657,7 @@ class _CustomerLiveOrdersScreenState extends State<CustomerLiveOrdersScreen>
     final chosen = await showModalBottomSheet<String>(
       context: context,
       isScrollControlled: true,
+      useSafeArea: true,
       builder: (context) => _RescheduleSheet(api: widget.api, order: o),
     );
     if (chosen == null) return;
@@ -691,262 +695,503 @@ class _CustomerLiveOrdersScreenState extends State<CustomerLiveOrdersScreen>
     await reread(load);
   }
 
-  Widget card(LiveCustomerOrder o) {
-    final pickedUp = o.shops.any((s) => s.status == 'PICKED_UP');
-    final open = ![
-      'DELIVERED',
-      'CANCELLED',
-      'CANCELLATION_REQUESTED',
-      'DISPUTED',
-    ].contains(o.status);
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(14),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(
+  static const _ended = [
+    'DELIVERED',
+    'CANCELLED',
+    'CANCELLATION_REQUESTED',
+    'DISPUTED',
+  ];
+
+  /// What the order is called on its card: its shop, or how many shops it has.
+  String orderTitle(LiveCustomerOrder o) => switch (o.shops.length) {
+    0 => tr('طلبك'),
+    1 => isolate(o.shops.single.name),
+    final count => tr('طلب من {count} محلات', {'count': count}),
+  };
+
+  Tone statusTone(String status) => switch (status) {
+    'PENDING_CONFIRMATION' => Tone.warning,
+    'DELIVERED' => Tone.success,
+    'CANCELLED' || 'CANCELLATION_REQUESTED' => Tone.neutral,
+    'DISPUTED' => Tone.danger,
+    _ => Tone.info,
+  };
+
+  /// The order's real stages as bars: how many have passed, and their names. Null once the order was cancelled or
+  /// is under review: there is no next step to show.
+  ({int done, List<String> labels})? stages(LiveCustomerOrder o) {
+    if (o.pickup case final pickup?) {
+      final done = switch (o.status) {
+        'PENDING_CONFIRMATION' => 0,
+        'DELIVERED' => 3,
+        'CONFIRMED' ||
+        'PICKING_UP' ||
+        'OUT_FOR_DELIVERY' => pickup.status == 'READY' ? 2 : 1,
+        _ => -1,
+      };
+      return done < 0
+          ? null
+          : (
+              done: done,
+              labels: [
+                liveStatusLabel('CONFIRMED', 1),
+                liveShopStatusLabels['READY']!,
+                liveShopStatusLabels['PICKED_UP']!,
+              ],
+            );
+    }
+    const flow = ['CONFIRMED', 'PICKING_UP', 'OUT_FOR_DELIVERY', 'DELIVERED'];
+    final at = flow.indexOf(o.status);
+    if (at < 0 && o.status != 'PENDING_CONFIRMATION') return null;
+    return (
+      done: at + 1,
+      labels: [for (final s in flow) liveStatusLabel(s, o.shops.length)],
+    );
+  }
+
+  /// A chip that may wrap inside its own share of a row at large text sizes.
+  Widget capped(Widget chip) => ConstrainedBox(
+    constraints: BoxConstraints(
+      maxWidth: MediaQuery.sizeOf(context).width * 0.38,
+    ),
+    child: chip,
+  );
+
+  Future<void> cancel(LiveCustomerOrder o) async {
+    final reason = await _askReason(
+      context,
+      title: tr('ليه عايز تلغي؟'),
+      about: orderTitle(o),
+      label: tr('اكتب السبب'),
+      rule: o.isPickup
+          ? tr(
+              'بعد ما المحل يقبل طلبك، الإلغاء بيبقى من المحل أو خدمة العملاء.',
+            )
+          : tr(
+              'لو المندوب استلم الطلب من المحل، الإلغاء بيتطلب من خدمة العملاء.',
+            ),
+      keep: tr('خلّي الطلب'),
+      send: tr('إلغاء الطلب'),
+    );
+    if (reason == null || reason.isEmpty) return;
+    await work(() async {
+      await widget.api.liveCancel(
+        o.id,
+        reason: reason,
+        key: keyFor('cancel:${o.id}'),
+      );
+      done('cancel:${o.id}');
+    });
+    await reread(load);
+  }
+
+  Future<void> askSupportToCancel(LiveCustomerOrder o) async {
+    final reason = await _askReason(
+      context,
+      title: tr('طلب إلغاء بعد الاستلام'),
+      about: orderTitle(o),
+      label: tr('اكتب السبب'),
+      rule: tr(
+        'المندوب استلم حاجات من المحل، فالإلغاء محتاج الدعم. ليه عايز تلغي؟',
+      ),
+      keep: tr('رجوع'),
+      send: tr('إرسال'),
+    );
+    if (reason == null || reason.isEmpty) return;
+    await work(() async {
+      final answer = await widget.api.liveCancel(
+        o.id,
+        reason: reason,
+        key: keyFor('cancel:${o.id}'),
+      );
+      done('cancel:${o.id}');
+      if (answer['needsSupport'] == true && mounted) {
+        setState(() => askedSupport.add(o.id));
+      }
+    });
+    await reread(load);
+  }
+
+  Future<void> reportProblem(LiveCustomerOrder o) async {
+    final note = await _askReason(
+      context,
+      title: tr('في مشكلة في الطلب'),
+      about: orderTitle(o),
+      label: tr('إيه اللي ناقص أو غلط؟'),
+      keep: tr('رجوع'),
+      send: tr('إرسال'),
+    );
+    if (note == null || note.isEmpty) return;
+    await work(() async {
+      await widget.api.liveReceipt(
+        o.id,
+        confirmed: false,
+        note: note,
+        key: keyFor('receipt:${o.id}'),
+      );
+      done('receipt:${o.id}');
+    });
+    await reread(load);
+  }
+
+  /// The top of an order: its shop, when it was placed, where it stands, and what needs the customer now.
+  List<Widget> head(LiveCustomerOrder o, {required bool alone}) {
+    final bars = stages(o);
+    final onSoft = !alone && !_ended.contains(o.status);
+    final single = o.shops.length == 1 ? o.shops.single : null;
+    final part = single == null
+        ? null
+        : liveShopStatusLabels[single.status] ?? single.status;
+    final status = liveStatusLabel(o.status, o.shops.length);
+    return [
+      Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          PicBox(
+            icon: o.isPickup
+                ? Icons.storefront_outlined
+                : Icons.receipt_long_outlined,
+            size: 46,
+            radius: 12,
+            fill: onSoft ? tayarakSurface : tayarakTint,
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Expanded(
-                  child: Text(
-                    amountLine(o),
-                    style: const TextStyle(fontWeight: FontWeight.w900),
+                Text(
+                  orderTitle(o),
+                  style: const TextStyle(
+                    fontSize: 15,
+                    height: 1.5,
+                    fontWeight: FontWeight.w700,
                   ),
                 ),
-                StatusChip(liveStatusLabel(o.status, o.shops.length)),
+                Text(
+                  // The shop's own step when it says more than the order's («بيتجهز», «جاهز»).
+                  part == null || part == status
+                      ? cairoMoment(o.createdAt)
+                      : '${cairoMoment(o.createdAt)} • $part',
+                  style: const TextStyle(
+                    color: tayarakMuted,
+                    fontSize: 12.5,
+                    height: 1.5,
+                  ),
+                ),
               ],
             ),
-            if (!o.isPickup &&
-                !['CANCELLED', 'CANCELLATION_REQUESTED'].contains(o.status))
-              Text(tr('منها توصيل {amount}', {'amount': egp(o.feePiasters)})),
-            if (o.pickup case final pickup?)
-              PickupCard(
-                pickup: pickup,
-                orderStatus: o.status,
-                toPayPiasters: o.toPayPiasters,
-                openMap: widget.openMap,
-              ),
-            if (o.isScheduled)
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 4),
-                child: Row(
-                  children: [
-                    const Icon(Icons.schedule, size: 18),
-                    const SizedBox(width: 6),
-                    Expanded(
-                      child: Text(
-                        scheduledLabel(o.scheduledDay!, o.scheduledTime!),
-                        style: const TextStyle(fontWeight: FontWeight.w700),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            if (o.scheduleIssue == 'STOCK_UNAVAILABLE')
-              Notice(
-                tr(
-                  'منتج في طلبك خلص قبل الميعاد، فالطلب واقف. خدمة العملاء هتكلمك، وتقدر تلغيه.',
-                ),
-                tone: Tone.warning,
-              ),
-            for (final s in o.shops) ...[
-              Text(
-                '${isolate(s.name)}: ${egp(s.goodsPiasters)} • ${liveShopStatusLabels[s.status] ?? s.status}',
-              ),
-              if (s.lines.isNotEmpty)
-                OrderLinesList(
-                  lines: s.lines,
-                  // Owner, 17 December 2026: an item can leave the order while the shop still prepares it.
-                  onRemove: open && s.canRemoveItems && !busy
-                      ? (line) => removeLine(o, s, line)
-                      : null,
-                ),
-            ],
-            for (final change in o.waiting)
-              SubstitutionCard(
-                change: change,
-                newTotalPiasters: o.toPayPiasters + change.differencePiasters,
-                busy: busy,
-                onAnswer: (approve) async {
-                  final action = 'substitution:${change.id}:$approve';
-                  await work(() async {
-                    await widget.api.decideSubstitution(
-                      change,
-                      approve: approve,
-                      key: keyFor(action),
-                    );
-                    done(action);
-                  });
-                  await reread(load);
-                },
-              ),
-            for (final change in o.substitutions.where((c) => !c.needsCustomer))
-              Text(
-                '${change.kind == 'REPLACE' ? tr('{old} ← {new}', {'old': isolate(change.oldName), 'new': isolate(change.newName ?? '')}) : tr('{name}: ناقص {qty}', {'name': isolate(change.oldName), 'qty': change.missingQty})} • ${substitutionStatusLabels[change.status]}',
-                style: const TextStyle(color: tayarakMuted),
-              ),
-            if (open && o.canReschedule)
-              TextButton(
-                onPressed: busy ? null : () => reschedule(o),
-                child: Text(tr('غيّر الميعاد')),
-              ),
-            if (open && o.isPickup && !o.canCancel)
-              Notice(
-                tr(
-                  'المحل قبل طلبك وبيجهّزه. لو عايز تلغي، كلّم المحل أو خدمة العملاء.',
-                ),
-                tone: Tone.info,
-              ),
-            if (open && !pickedUp && o.canCancel)
-              TextButton(
-                onPressed: busy
-                    ? null
-                    : () async {
-                        final reason = await _ask(
-                          context,
-                          tr('إلغاء الطلب'),
-                          tr('ليه عايز تلغي؟'),
-                        );
-                        if (reason == null || reason.isEmpty) return;
-                        await work(() async {
-                          await widget.api.liveCancel(
-                            o.id,
-                            reason: reason,
-                            key: keyFor('cancel:${o.id}'),
-                          );
-                          done('cancel:${o.id}');
-                        });
-                        await reread(load);
-                      },
-                child: Text(tr('إلغاء الطلب')),
-              ),
-            if (open && pickedUp && askedSupport.contains(o.id))
-              Notice(
-                tr(
-                  'طلب الإلغاء اتبعت للدعم. الطلب مكمّل لحد ما الدعم يرد عليك، ومفيش فلوس اتحركت.',
-                ),
-                tone: Tone.info,
-              ),
-            if (open && pickedUp && !askedSupport.contains(o.id))
-              TextButton(
-                onPressed: busy
-                    ? null
-                    : () async {
-                        final reason = await _ask(
-                          context,
-                          tr('طلب إلغاء بعد الاستلام'),
-                          tr(
-                            'المندوب استلم حاجات من المحل، فالإلغاء محتاج الدعم. ليه عايز تلغي؟',
-                          ),
-                        );
-                        if (reason == null || reason.isEmpty) return;
-                        await work(() async {
-                          final answer = await widget.api.liveCancel(
-                            o.id,
-                            reason: reason,
-                            key: keyFor('cancel:${o.id}'),
-                          );
-                          done('cancel:${o.id}');
-                          if (answer['needsSupport'] == true && mounted) {
-                            setState(() => askedSupport.add(o.id));
-                          }
-                        });
-                        await reread(load);
-                      },
-                child: Text(tr('اطلب إلغاء من الدعم')),
-              ),
-            if (o.deliveryPhotos.isNotEmpty)
-              PhotoRow(
-                api: widget.api,
-                photos: o.deliveryPhotos,
-                title: tr('صور التسليم من المندوب'),
-              ),
-            if (o.status == 'DELIVERED' && !awaitingReceipt(o))
-              Notice(tr('أكّدت إنك استلمت طلبك كله.'), tone: Tone.success),
-            if (awaitingReceipt(o))
-              Wrap(
-                spacing: 8,
-                children: [
-                  FilledButton(
-                    onPressed: busy
-                        ? null
-                        : () =>
-                              work(() async {
-                                await widget.api.liveReceipt(
-                                  o.id,
-                                  confirmed: true,
-                                  key: keyFor('receipt:${o.id}'),
-                                );
-                                done('receipt:${o.id}');
-                                if (mounted) setState(() => answered.add(o.id));
-                              }).then(
-                                // A second phone may have answered first: show the order as the service has it.
-                                (_) => quiet().catchError((Object _) {}),
-                              ),
-                    child: Text(tr('استلمت طلبي كله')),
-                  ),
-                  OutlinedButton(
-                    onPressed: busy
-                        ? null
-                        : () async {
-                            final note = await _ask(
-                              context,
-                              tr('في مشكلة في الطلب'),
-                              tr('إيه اللي ناقص أو غلط؟'),
-                            );
-                            if (note == null || note.isEmpty) return;
-                            await work(() async {
-                              await widget.api.liveReceipt(
-                                o.id,
-                                confirmed: false,
-                                note: note,
-                                key: keyFor('receipt:${o.id}'),
-                              );
-                              done('receipt:${o.id}');
-                            });
-                            await reread(load);
-                          },
-                    child: Text(tr('في مشكلة')),
-                  ),
-                ],
-              ),
-            if (o.returnsOpen)
-              LinkTile(
-                icon: Icons.assignment_return_outlined,
-                title: tr('رجّع منتجات'),
-                onTap: () async {
-                  await Navigator.push<void>(
-                    context,
-                    MaterialPageRoute(
-                      builder: (_) =>
-                          LiveReturnScreen(api: widget.api, orderId: o.id),
-                    ),
-                  );
-                  await reread(load);
-                },
-              ),
-            _supportLink(
-              context,
-              widget.api,
-              orderId: o.id,
-              title: tr('اسأل خدمة العملاء عن الطلب ده'),
-            ),
-            // Owner, 16 December 2026: the shop and the Rider on one line; the Rider's opens once a Rider took it.
-            if (o.chatAvailable)
-              _contactRow(
-                context,
-                widget.api,
-                orderId: o.id,
-                shops: [
-                  for (final shop in o.shops.where(
-                    (s) => !['CANCELLED', 'RETURNED'].contains(s.status),
-                  ))
-                    (id: shop.id, name: shop.name),
-                ],
-                riderAssigned: o.riderAssigned,
-              ),
-          ],
+          ),
+          const SizedBox(width: 8),
+          capped(StatusChip(status, tone: statusTone(o.status))),
+        ],
+      ),
+      if (bars != null)
+        Padding(
+          padding: const EdgeInsets.only(top: 12),
+          child: ProgressBars(
+            total: bars.labels.length,
+            done: bars.done,
+            labels: alone ? bars.labels : null,
+            semanticsLabel: tr('{done} من {total} خطوات خلصت', {
+              'done': bars.done,
+              'total': bars.labels.length,
+            }),
+          ),
         ),
+      if (o.isScheduled)
+        Padding(
+          padding: const EdgeInsets.only(top: 10),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Padding(
+                padding: EdgeInsets.only(top: 2),
+                child: Icon(Icons.schedule, size: 18, color: tayarakMuted),
+              ),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  scheduledLabel(o.scheduledDay!, o.scheduledTime!),
+                  style: const TextStyle(
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      if (o.scheduleIssue == 'STOCK_UNAVAILABLE')
+        Notice(
+          tr(
+            'منتج في طلبك خلص قبل الميعاد، فالطلب واقف. خدمة العملاء هتكلمك، وتقدر تلغيه.',
+          ),
+          tone: Tone.warning,
+        ),
+      if (o.pickup case final pickup?)
+        Padding(
+          padding: const EdgeInsets.only(top: 6),
+          child: PickupCard(
+            pickup: pickup,
+            orderStatus: o.status,
+            toPayPiasters: o.toPayPiasters,
+            openMap: widget.openMap,
+          ),
+        ),
+      for (final change in o.waiting)
+        Padding(
+          padding: const EdgeInsets.only(top: 6),
+          child: SubstitutionCard(
+            change: change,
+            newTotalPiasters: o.toPayPiasters + change.differencePiasters,
+            busy: busy,
+            onAnswer: (approve) async {
+              final action = 'substitution:${change.id}:$approve';
+              await work(() async {
+                await widget.api.decideSubstitution(
+                  change,
+                  approve: approve,
+                  key: keyFor(action),
+                );
+                done(action);
+              });
+              await reread(load);
+            },
+          ),
+        ),
+      if (awaitingReceipt(o))
+        Padding(
+          padding: const EdgeInsets.only(top: 12),
+          child: Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              FilledButton(
+                onPressed: busy
+                    ? null
+                    : () =>
+                          work(() async {
+                            await widget.api.liveReceipt(
+                              o.id,
+                              confirmed: true,
+                              key: keyFor('receipt:${o.id}'),
+                            );
+                            done('receipt:${o.id}');
+                            if (mounted) setState(() => answered.add(o.id));
+                          }).then(
+                            // A second phone may have answered first: show the order as the service has it.
+                            (_) => quiet().catchError((Object _) {}),
+                          ),
+                child: Text(tr('استلمت طلبي كله')),
+              ),
+              OutlinedButton(
+                style: OutlinedButton.styleFrom(
+                  backgroundColor: tayarakSurface,
+                ),
+                onPressed: busy ? null : () => reportProblem(o),
+                child: Text(tr('في مشكلة')),
+              ),
+            ],
+          ),
+        ),
+      if (o.status == 'DELIVERED' && !awaitingReceipt(o))
+        Notice(tr('أكّدت إنك استلمت طلبك كله.'), tone: Tone.success),
+    ];
+  }
+
+  /// What was ordered, shop by shop, and what changed in it.
+  List<Widget> goods(LiveCustomerOrder o, {required bool open}) => [
+    for (final s in o.shops) ...[
+      if (o.shops.length > 1)
+        Padding(
+          padding: EdgeInsets.only(top: s == o.shops.first ? 0 : 10, bottom: 2),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: Text(
+                  isolate(s.name),
+                  style: const TextStyle(
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              capped(StatusChip(liveShopStatusLabels[s.status] ?? s.status)),
+            ],
+          ),
+        ),
+      if (s.lines.isNotEmpty)
+        OrderLinesList(
+          lines: s.lines,
+          // Owner, 17 December 2026: an item can leave the order while the shop still prepares it.
+          onRemove: open && s.canRemoveItems && !busy
+              ? (line) => removeLine(o, s, line)
+              : null,
+        ),
+    ],
+    for (final change in o.substitutions.where((c) => !c.needsCustomer))
+      Padding(
+        padding: const EdgeInsets.only(top: 4),
+        child: Text(
+          '${change.kind == 'REPLACE' ? tr('{old} ← {new}', {'old': isolate(change.oldName), 'new': isolate(change.newName ?? '')}) : tr('{name}: ناقص {qty}', {'name': isolate(change.oldName), 'qty': change.missingQty})} • ${substitutionStatusLabels[change.status]}',
+          style: const TextStyle(color: tayarakMuted, fontSize: 13),
+        ),
+      ),
+  ];
+
+  /// The bill: each shop's goods, the delivery on its own line, then the one sentence about the cash.
+  List<Widget> bill(LiveCustomerOrder o) => [
+    for (final s in o.shops) ...[
+      KvRow(
+        o.shops.length == 1 ? tr('المنتجات') : isolate(s.name),
+        egp(s.goodsPiasters),
+      ),
+      if (s.discountPiasters > 0)
+        Text(
+          tr('بعد خصم المحل {amount}', {'amount': egp(s.discountPiasters)}),
+          style: const TextStyle(
+            color: successInk,
+            fontSize: 12.5,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+    ],
+    if (!o.isPickup &&
+        !['CANCELLED', 'CANCELLATION_REQUESTED'].contains(o.status))
+      KvRow(tr('التوصيل'), egp(o.feePiasters)),
+    const DashedLine(space: 6),
+    Text(
+      amountLine(o),
+      style: const TextStyle(
+        fontSize: 16,
+        height: 1.5,
+        fontWeight: FontWeight.w800,
+      ),
+    ),
+  ];
+
+  /// What the customer can still do with the order, as plain rows.
+  List<Widget> actions(LiveCustomerOrder o, {required bool open}) {
+    final pickedUp = o.shops.any((s) => s.status == 'PICKED_UP');
+    return [
+      if (open && o.canReschedule)
+        LinkTile(
+          icon: Icons.schedule,
+          title: tr('غيّر الميعاد'),
+          onTap: busy ? null : () => reschedule(o),
+        ),
+      if (open && o.isPickup && !o.canCancel)
+        Notice(
+          tr(
+            'المحل قبل طلبك وبيجهّزه. لو عايز تلغي، كلّم المحل أو خدمة العملاء.',
+          ),
+          tone: Tone.info,
+        ),
+      if (open && pickedUp && askedSupport.contains(o.id))
+        Notice(
+          tr(
+            'طلب الإلغاء اتبعت للدعم. الطلب مكمّل لحد ما الدعم يرد عليك، ومفيش فلوس اتحركت.',
+          ),
+          tone: Tone.info,
+        ),
+      if (o.deliveryPhotos.isNotEmpty)
+        PhotoRow(
+          api: widget.api,
+          photos: o.deliveryPhotos,
+          title: tr('صور التسليم من المندوب'),
+        ),
+      if (o.returnsOpen)
+        LinkTile(
+          icon: Icons.assignment_return_outlined,
+          title: tr('رجّع منتجات'),
+          onTap: () async {
+            await Navigator.push<void>(
+              context,
+              MaterialPageRoute(
+                builder: (_) =>
+                    LiveReturnScreen(api: widget.api, orderId: o.id),
+              ),
+            );
+            await reread(load);
+          },
+        ),
+      // Owner, 16 December 2026: the shop and the Rider together; the Rider's opens once a Rider took it.
+      if (o.chatAvailable)
+        ..._customerContact(
+          context,
+          widget.api,
+          orderId: o.id,
+          shops: [
+            for (final shop in o.shops.where(
+              (s) => !['CANCELLED', 'RETURNED'].contains(s.status),
+            ))
+              (id: shop.id, name: shop.name),
+          ],
+          riderAssigned: o.riderAssigned,
+        ),
+      _supportLink(
+        context,
+        widget.api,
+        orderId: o.id,
+        title: tr('اسأل خدمة العملاء عن الطلب ده'),
+      ),
+      if (open && !pickedUp && o.canCancel)
+        LinkTile(
+          icon: Icons.cancel_outlined,
+          title: tr('إلغاء الطلب'),
+          danger: true,
+          onTap: busy ? null : () => cancel(o),
+        ),
+      if (open && pickedUp && !askedSupport.contains(o.id))
+        LinkTile(
+          icon: Icons.cancel_outlined,
+          title: tr('اطلب إلغاء من الدعم'),
+          danger: true,
+          onTap: busy ? null : () => askSupportToCancel(o),
+        ),
+    ];
+  }
+
+  /// One order. In the list it is a card (the running one soft red with a red edge); alone after checkout it is the
+  /// whole screen, its groups divided by grey bands.
+  Widget card(LiveCustomerOrder o) {
+    final open = !_ended.contains(o.status);
+    final alone = widget.onlyOrderId != null;
+    final groups = [
+      head(o, alone: alone),
+      goods(o, open: open),
+      bill(o),
+      actions(o, open: open),
+    ].where((group) => group.isNotEmpty).toList();
+    final children = [
+      for (final group in groups) ...[
+        if (group != groups.first)
+          alone
+              ? const Band()
+              : Divider(
+                  height: 25,
+                  color: open
+                      ? tayarakRed.withValues(alpha: 0.18)
+                      : tayarakLine,
+                ),
+        ...group,
+      ],
+    ];
+    if (alone) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: children,
+      );
+    }
+    return Panel(
+      color: open ? tayarakRedSoft : tayarakSurface,
+      edge: open ? tayarakRed : tayarakLine,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: children,
       ),
     );
   }
@@ -958,41 +1203,60 @@ class _CustomerLiveOrdersScreenState extends State<CustomerLiveOrdersScreen>
   ];
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(
-      title: Text(widget.onlyOrderId == null ? tr('طلباتك') : tr('طلبك')),
-    ),
-    body: PageBody(
-      onRefresh: load,
-      children: [
-        ...notices(),
-        if (orders != null && shown.isEmpty)
-          EmptyState(
-            icon: Icons.receipt_long_outlined,
-            title: tr('مفيش طلبات لسه'),
-            message: tr('طلباتك بالدفع عند الاستلام هتظهر هنا.'),
-          ),
-        for (final o in shown) card(o),
-        if (widget.onlyOrderId != null && orders != null)
-          Center(
-            child: TextButton.icon(
-              style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
-              onPressed: () => Navigator.pushReplacement<void, void>(
-                context,
-                MaterialPageRoute(
-                  builder: (_) => CustomerLiveOrdersScreen(
-                    api: widget.api,
-                    openMap: widget.openMap,
+  Widget build(BuildContext context) {
+    final running = [
+      for (final o in shown)
+        if (!_ended.contains(o.status)) o,
+    ];
+    final earlier = [
+      for (final o in shown)
+        if (_ended.contains(o.status)) o,
+    ];
+    return Scaffold(
+      appBar: tayarakBar(
+        context,
+        title: widget.onlyOrderId == null ? tr('طلباتك') : tr('طلبك'),
+      ),
+      body: PageBody(
+        onRefresh: load,
+        children: [
+          ...notices(),
+          if (orders != null && shown.isEmpty)
+            EmptyState(
+              icon: Icons.receipt_long_outlined,
+              title: tr('مفيش طلبات لسه'),
+              message: tr('طلباتك بالدفع عند الاستلام هتظهر هنا.'),
+            ),
+          for (final o in running) card(o),
+          if (widget.onlyOrderId == null &&
+              running.isNotEmpty &&
+              earlier.isNotEmpty)
+            GroupTitle(tr('طلبات قبل كده'), small: true),
+          for (final o in earlier) card(o),
+          if (widget.onlyOrderId != null && orders != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Center(
+                child: TextButton.icon(
+                  style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
+                  onPressed: () => Navigator.pushReplacement<void, void>(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => CustomerLiveOrdersScreen(
+                        api: widget.api,
+                        openMap: widget.openMap,
+                      ),
+                    ),
                   ),
+                  icon: const Icon(Icons.receipt_long_outlined),
+                  label: Text(tr('كل طلباتي')),
                 ),
               ),
-              icon: const Icon(Icons.receipt_long_outlined),
-              label: Text(tr('كل طلباتي')),
             ),
-          ),
-      ],
-    ),
-  );
+        ],
+      ),
+    );
+  }
 }
 
 /// Places a real cash-on-delivery order: a saved address, a vehicle, a real price, then one confirmation.
@@ -1172,58 +1436,102 @@ class _LiveCheckoutScreenState extends State<LiveCheckoutScreen>
     await price();
   }
 
-  /// «هنوصّل فين؟»: the chosen address in one field, the others in its list; edit, add and remove on one line.
+  /// Another saved address, from the same sheet every choice in the app opens.
+  Future<void> choosePlace() async {
+    final picked = await showSelectSheet<String>(
+      context,
+      title: tr('هنوصّل فين؟'),
+      options: [for (final p in places!) SelectOption(p.id, p.text)],
+      selected: place?.id,
+    );
+    if (picked == null || !mounted || picked.value == place?.id) return;
+    setState(() {
+      place = places!.firstWhere((p) => p.id == picked.value);
+      quote = null;
+    });
+    await price();
+  }
+
+  /// A row of the checkout: a soft green picture box, a small label, the value, and what can be done with it.
+  Widget _row({
+    required IconData icon,
+    required Color iconColor,
+    required String label,
+    required String value,
+    Widget? trailing,
+    Key? key,
+  }) => Padding(
+    key: key,
+    padding: const EdgeInsets.symmetric(vertical: 6),
+    child: Row(
+      children: [
+        PicBox(icon: icon, size: 50, fill: successSoft, color: iconColor),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                label,
+                style: const TextStyle(
+                  color: tayarakMuted,
+                  fontSize: 12,
+                  height: 1.5,
+                ),
+              ),
+              Text(
+                value,
+                style: const TextStyle(
+                  fontSize: 14.5,
+                  height: 1.5,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ],
+          ),
+        ),
+        if (trailing != null) ...[const SizedBox(width: 4), trailing],
+      ],
+    ),
+  );
+
+  /// «هنوصّل فين؟»: the chosen address on one row, «غيّر» for the others; edit, add and remove on one line under it.
   Widget placePicker() => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      DropdownButtonFormField<String>(
+      _row(
         key: ValueKey('place:${place?.id}:${places!.length}'),
-        initialValue: place?.id,
-        isExpanded: true,
-        decoration: InputDecoration(
-          labelText: tr('هنوصّل فين؟'),
-          prefixIcon: const Icon(Icons.location_on_outlined),
-        ),
-        items: [
-          for (final p in places!)
-            DropdownMenuItem(
-              value: p.id,
-              child: Text(p.text, maxLines: 1, overflow: TextOverflow.ellipsis),
-            ),
-        ],
-        onChanged: busy
-            ? null
-            : (id) {
-                setState(() {
-                  place = places!.firstWhere((p) => p.id == id);
-                  quote = null;
-                });
-                price();
-              },
+        icon: Icons.location_on,
+        iconColor: tayarakRed,
+        label: tr('هنوصّل فين؟'),
+        value: place?.text ?? tr('اختار عنوان'),
+        trailing: places!.length > 1
+            ? TextButton(
+                onPressed: busy ? null : choosePlace,
+                child: Text(tr('غيّر')),
+              )
+            : null,
       ),
       Wrap(
         spacing: 4,
         children: [
           if (widget.editAddress != null && place != null)
             TextButton.icon(
-              style: TextButton.styleFrom(minimumSize: const Size(48, 44)),
+              style: TextButton.styleFrom(foregroundColor: tayarakInk),
               onPressed: busy ? null : editPlace,
               icon: const Icon(Icons.edit_location_alt_outlined, size: 20),
               label: Text(tr('تعديل')),
             ),
           if (widget.addAddress != null)
             TextButton.icon(
-              style: TextButton.styleFrom(minimumSize: const Size(48, 44)),
+              style: TextButton.styleFrom(foregroundColor: tayarakInk),
               onPressed: busy ? null : newPlace,
               icon: const Icon(Icons.add_location_alt_outlined, size: 20),
               label: Text(tr('عنوان جديد')),
             ),
           if (place != null)
             TextButton.icon(
-              style: TextButton.styleFrom(
-                minimumSize: const Size(48, 44),
-                foregroundColor: tayarakMuted,
-              ),
+              style: TextButton.styleFrom(foregroundColor: tayarakMuted),
               onPressed: busy ? null : removePlace,
               icon: const Icon(Icons.delete_outline, size: 20),
               label: Text(tr('مسح')),
@@ -1233,7 +1541,14 @@ class _LiveCheckoutScreenState extends State<LiveCheckoutScreen>
     ],
   );
 
-  /// «نوصّل بإيه؟» as one row of choices across the screen.
+  static const _vehicleIcons = {
+    'MOTORCYCLE': Icons.two_wheeler,
+    'TUKTUK': Icons.electric_rickshaw_outlined,
+    'CAR': Icons.directions_car_outlined,
+    'BICYCLE': Icons.pedal_bike,
+  };
+
+  /// «نوصّل بإيه؟» as pills side by side.
   Widget vehiclePicker() => offered.isEmpty
       ? Notice(
           tr('التوصيل لسه مش متاح في منطقتك. جرّب تاني بعد شوية.'),
@@ -1242,46 +1557,26 @@ class _LiveCheckoutScreenState extends State<LiveCheckoutScreen>
       : Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(
-              tr('نوصّل بإيه؟'),
-              style: const TextStyle(fontWeight: FontWeight.w800),
-            ),
-            const SizedBox(height: 6),
-            Row(
+            GroupTitle(tr('نوصّل بإيه؟'), small: true),
+            Wrap(
+              spacing: 8,
               children: [
-                for (final v in offered.entries) ...[
-                  if (v.key != offered.keys.first) const SizedBox(width: 6),
-                  Expanded(
-                    child: ChoiceChip(
-                      showCheckmark: false,
-                      label: SizedBox(
-                        width: double.infinity,
-                        child: Text(
-                          v.value,
-                          textAlign: TextAlign.center,
-                          maxLines: 1,
-                          overflow: TextOverflow.fade,
-                          softWrap: false,
-                        ),
-                      ),
-                      labelPadding: EdgeInsets.zero,
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 4,
-                        vertical: 8,
-                      ),
-                      selected: vehicle == v.key,
-                      onSelected: busy
-                          ? null
-                          : (_) {
-                              setState(() {
-                                vehicle = v.key;
-                                quote = null;
-                              });
-                              price();
-                            },
-                    ),
+                for (final v in offered.entries)
+                  ChoicePill(
+                    label: v.value,
+                    icon: _vehicleIcons[v.key],
+                    selected: vehicle == v.key,
+                    onTap: busy
+                        ? null
+                        : () {
+                            if (vehicle == v.key) return;
+                            setState(() {
+                              vehicle = v.key;
+                              quote = null;
+                            });
+                            price();
+                          },
                   ),
-                ],
               ],
             ),
           ],
@@ -1346,10 +1641,7 @@ class _LiveCheckoutScreenState extends State<LiveCheckoutScreen>
   Widget fulfilmentChoice() => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      Text(
-        tr('هتستلم إزاي؟'),
-        style: const TextStyle(fontWeight: FontWeight.w800),
-      ),
+      GroupTitle(tr('هتستلم إزاي؟')),
       RadioGroup<bool>(
         groupValue: pickup && canPickup,
         onChanged: (v) {
@@ -1364,18 +1656,34 @@ class _LiveCheckoutScreenState extends State<LiveCheckoutScreen>
           children: [
             RadioListTile<bool>(
               value: false,
-              title: Text(tr('توصيل لحد البيت')),
+              contentPadding: EdgeInsets.zero,
+              title: Text(
+                tr('توصيل لحد البيت'),
+                style: const TextStyle(
+                  fontSize: 14.5,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
             ),
+            const Divider(height: 1),
             RadioListTile<bool>(
               value: true,
               enabled: canPickup,
-              title: Text(tr('هستلم من المحل بنفسي')),
+              contentPadding: EdgeInsets.zero,
+              title: Text(
+                tr('هستلم من المحل بنفسي'),
+                style: const TextStyle(
+                  fontSize: 14.5,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
               subtitle: Text(
                 canPickup
                     ? tr('من غير توصيل. تدفع للمحل كاش لما تستلم.')
                     : tr(
                         'الاستلام من المحل متاح بس لما الطلب كله من محل واحد.',
                       ),
+                style: const TextStyle(fontSize: 12.5),
               ),
             ),
           ],
@@ -1426,256 +1734,237 @@ class _LiveCheckoutScreenState extends State<LiveCheckoutScreen>
     for (final line in widget.cart.lines) {
       (shops[line.branchLabel] ??= []).add(line);
     }
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: tayarakLine),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(
-            tr('طلبك'),
-            style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w900),
+    // At a large text size the price goes under the name, so the line never runs out of width.
+    final big = MediaQuery.textScalerOf(context).scale(14) > 19;
+    Widget cost(CartLine line) => Text(
+      egp(line.qty * line.observedPiasters),
+      style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (final shop in shops.entries) ...[
+          Padding(
+            padding: EdgeInsets.only(
+              top: shop.key == shops.keys.first ? 0 : 10,
+              bottom: 4,
+            ),
+            child: Row(
+              children: [
+                const PicBox(
+                  icon: Icons.storefront_outlined,
+                  size: 32,
+                  radius: 9,
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    shop.key,
+                    style: const TextStyle(
+                      fontSize: 15,
+                      height: 1.5,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ),
-          for (final shop in shops.entries) ...[
-            const SizedBox(height: 8),
-            Text(
-              shop.key,
-              style: const TextStyle(
-                color: tayarakMuted,
-                fontWeight: FontWeight.w700,
+          for (final line in shop.value)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 5),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Container(
+                    constraints: const BoxConstraints(minWidth: 34),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 7,
+                      vertical: 2,
+                    ),
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: tayarakCanvas,
+                      borderRadius: BorderRadius.circular(9),
+                    ),
+                    child: Text(
+                      '${line.qty}×',
+                      textDirection: TextDirection.ltr,
+                      style: const TextStyle(
+                        color: tayarakMuted,
+                        fontSize: 12.5,
+                        height: 1.5,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          line.name,
+                          style: const TextStyle(
+                            fontSize: 14,
+                            height: 1.5,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        if (line.options.isNotEmpty)
+                          Text(
+                            [for (final o in line.options) o.name].join(' • '),
+                            style: const TextStyle(
+                              color: tayarakMuted,
+                              fontSize: 12,
+                              height: 1.5,
+                            ),
+                          ),
+                        if (big) cost(line),
+                      ],
+                    ),
+                  ),
+                  if (!big) ...[const SizedBox(width: 10), cost(line)],
+                ],
               ),
             ),
-            for (final line in shop.value)
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 3),
-                child: Row(
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 2,
-                      ),
-                      decoration: BoxDecoration(
-                        color: tayarakRedSoft,
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      child: Text(
-                        '${line.qty}×',
-                        style: const TextStyle(
-                          color: tayarakDeepRed,
-                          fontWeight: FontWeight.w900,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(child: Text(line.name)),
-                    Text(
-                      egp(line.qty * line.observedPiasters),
-                      style: const TextStyle(fontWeight: FontWeight.w700),
-                    ),
-                  ],
-                ),
-              ),
-          ],
         ],
-      ),
+      ],
     );
   }
 
+  /// What is handed over at the door, with the discount already off it.
+  int get toPay =>
+      quote!.totalPiasters - (promotion?.goodsDiscountPiasters ?? 0);
+
   /// Goods, delivery and the cash to hand over, once the price is known.
-  Widget priceCard() => Container(
-    padding: const EdgeInsets.all(14),
-    decoration: BoxDecoration(
-      color: tayarakRedSoft,
-      borderRadius: BorderRadius.circular(18),
-    ),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Text(tr('المنتجات {amount}', {'amount': egp(quote!.goodsPiasters)})),
-        Text(tr('التوصيل {amount}', {'amount': egp(quote!.feePiasters)})),
-        if (promotion case final p?)
-          Text(
-            tr('خصم المحل بالكود {code}: − {amount}', {
-              'code': isolate(p.code ?? ''),
-              'amount': egp(p.goodsDiscountPiasters),
-            }),
-            key: const ValueKey('live-promotion-discount'),
-            style: const TextStyle(
-              color: tayarakDeepRed,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-        const Divider(),
-        Text(
-          tr('هتدفع عند الاستلام {amount}', {
-            'amount': egp(
-              quote!.totalPiasters - (promotion?.goodsDiscountPiasters ?? 0),
-            ),
-          }),
-          style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 18),
+  Widget priceCard() => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      KvRow(tr('المنتجات'), egp(quote!.goodsPiasters)),
+      if (promotion case final p?)
+        KvRow(
+          key: const ValueKey('live-promotion-discount'),
+          tr('خصم المحل بالكود {code}', {'code': isolate(p.code ?? '')}),
+          '− ${egp(p.goodsDiscountPiasters)}',
+          color: successInk,
         ),
-        Text(
-          tr('كاش للمندوب لما الطلب يوصلك. مفيش دفع دلوقتي.'),
-          style: const TextStyle(color: tayarakMuted, fontSize: 13),
+      KvRow(tr('التوصيل'), egp(quote!.feePiasters)),
+      const DashedLine(space: 6),
+      Text(
+        tr('هتدفع عند الاستلام {amount}', {'amount': egp(toPay)}),
+        style: const TextStyle(
+          fontSize: 16,
+          height: 1.5,
+          fontWeight: FontWeight.w800,
         ),
-      ],
-    ),
+      ),
+    ],
+  );
+
+  /// The label of the one red button, with the cash it means beside it.
+  Widget _confirmLabel(String label, int piasters) => Wrap(
+    alignment: WrapAlignment.center,
+    crossAxisAlignment: WrapCrossAlignment.center,
+    spacing: 8,
+    children: [
+      Text(label),
+      const ExcludeSemantics(child: Text('•')),
+      Text(egp(piasters)),
+    ],
   );
 
   /// The one next step, always at the bottom of the screen.
   Widget? nextStep() {
     if (pickup && canPickup) {
-      return Material(
-        color: Colors.white,
-        elevation: 12,
-        child: SafeArea(
-          top: false,
-          minimum: const EdgeInsets.fromLTRB(16, 10, 16, 10),
-          child: FilledButton(
-            style: FilledButton.styleFrom(
-              minimumSize: const Size.fromHeight(52),
-            ),
-            onPressed: busy || widget.settling ? null : orderPickup,
-            child: Text(tr('أكّد الطلب')),
-          ),
+      return BottomBar(
+        child: FilledButton(
+          onPressed: busy || widget.settling ? null : orderPickup,
+          child: _confirmLabel(tr('أكّد الطلب'), widget.cart.totalPiasters),
         ),
       );
     }
     if (places == null || places!.isEmpty) return null;
-    final button = quote == null
-        ? FilledButton(
-            style: FilledButton.styleFrom(
-              minimumSize: const Size.fromHeight(52),
-            ),
-            onPressed: busy || place == null ? null : price,
-            child: Text(
-              busy && place != null
-                  ? tr('بنحسب سعر التوصيل…')
-                  : tr('احسب سعر التوصيل'),
-            ),
-          )
-        : FilledButton(
-            style: FilledButton.styleFrom(
-              minimumSize: const Size.fromHeight(52),
-            ),
-            onPressed: busy || widget.settling || (later && slot == null)
-                ? null
-                : order,
-            child: Text(
-              later ? tr('أكّد الطلب في الميعاد ده') : tr('أكّد الطلب'),
-            ),
-          );
-    return Material(
-      color: Colors.white,
-      elevation: 12,
-      child: SafeArea(
-        top: false,
-        minimum: const EdgeInsets.fromLTRB(16, 10, 16, 10),
-        child: button,
+    if (quote == null) {
+      return BottomBar(
+        child: FilledButton(
+          onPressed: busy || place == null ? null : price,
+          child: Text(
+            busy && place != null
+                ? tr('بنحسب سعر التوصيل…')
+                : tr('احسب سعر التوصيل'),
+          ),
+        ),
+      );
+    }
+    return BottomBar(
+      note: tr('المحل هيأكد الطلب الأول، وبعدها المندوب يتحرك.'),
+      child: FilledButton(
+        onPressed: busy || widget.settling || (later && slot == null)
+            ? null
+            : order,
+        child: _confirmLabel(
+          later ? tr('أكّد الطلب في الميعاد ده') : tr('أكّد الطلب'),
+          toPay,
+        ),
       ),
     );
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(
-      title: Text(widget.title ?? tr('تأكيد الطلب')),
-      actions: widget.actions,
-    ),
-    bottomNavigationBar: nextStep(),
-    body: PageBody(
-      children: [
-        ...notices(),
-        if (widget.items case final items?) ...[
-          items,
-          const SizedBox(height: 14),
-        ] else if (widget.cart.lines.isNotEmpty) ...[
-          orderLines(),
-          const SizedBox(height: 10),
-        ],
-        if (pickup && canPickup)
-          Notice(
-            tr(
-              'هتدفع للمحل كاش لما تستلم طلبك: تمن المنتجات بس، من غير توصيل. مفيش دفع دلوقتي.',
+  Widget build(BuildContext context) {
+    final collecting = pickup && canPickup;
+    return Scaffold(
+      appBar: tayarakBar(
+        context,
+        title: widget.title ?? tr('تأكيد الطلب'),
+        actions: widget.actions ?? const [],
+      ),
+      bottomNavigationBar: nextStep(),
+      body: PageBody(
+        children: [
+          ...notices(),
+          if (widget.items case final items?)
+            items
+          else if (widget.cart.lines.isNotEmpty)
+            orderLines(),
+          if (widget.items != null || widget.cart.lines.isNotEmpty)
+            const Band(),
+          if (widget.pickupAvailable) ...[fulfilmentChoice(), const Band()],
+          if (collecting) ...[
+            _row(
+              icon: Icons.storefront_outlined,
+              iconColor: successInk,
+              label: tr('استلام من المحل'),
+              value: tr('هتستلم من {shop}', {
+                'shop': isolate(widget.cart.lines.first.branchLabel),
+              }),
             ),
-            tone: Tone.info,
-          ),
-        if (widget.pickupAvailable) ...[
-          fulfilmentChoice(),
-          const SizedBox(height: 8),
-        ],
-        if (pickup && canPickup) ...[
-          Text(
-            tr('هتستلم من {shop}', {
-              'shop': isolate(widget.cart.lines.first.branchLabel),
-            }),
-            style: const TextStyle(fontWeight: FontWeight.w800),
-          ),
-          Text(
-            tr(
-              'المحل هيقولك هيبقى جاهز إمتى لما يقبل الطلب، وهتلاقي عنوانه والخريطة في «طلباتك».',
-            ),
-            style: const TextStyle(color: tayarakMuted),
-          ),
-          const SizedBox(height: 12),
-          Text(
-            tr('الإجمالي {amount}', {'amount': egp(widget.cart.totalPiasters)}),
-            style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 18),
-          ),
-          const SizedBox(height: 12),
-          SubstitutionPreferencePicker(
-            value: preference,
-            enabled: !busy,
-            compact: true,
-            onChanged: (v) => setState(() => preference = v),
-          ),
-        ],
-        if (!(pickup && canPickup) &&
-            places != null &&
-            places!.isEmpty &&
-            widget.addAddress == null)
-          Notice(tr('ضيف عنوان الأول من «عناويني».'), tone: Tone.warning),
-        if (!(pickup && canPickup) &&
-            places != null &&
-            places!.isEmpty &&
-            widget.addAddress != null)
-          Notice(
-            tr('محتاجين عنوان نوصّل عليه.'),
-            tone: Tone.warning,
-            action: FilledButton.icon(
-              style: FilledButton.styleFrom(minimumSize: const Size(48, 48)),
-              onPressed: busy ? null : newPlace,
-              icon: const Icon(Icons.add_location_alt_outlined),
-              label: Text(tr('ضيف عنوان')),
-            ),
-          ),
-        if (!(pickup && canPickup) && places != null && places!.isNotEmpty) ...[
-          placePicker(),
-          const SizedBox(height: 4),
-          vehiclePicker(),
-          const SizedBox(height: 12),
-          if (quote != null) ...[
-            priceCard(),
-            if (widget.promotionCodes) ...[
-              const SizedBox(height: 10),
-              PromotionCodeField(
-                key: ValueKey('live-code-${quote!.id}'),
-                initialCode: promotion?.code ?? ChosenPromotion.of(widget.api),
-                enabled: !busy,
-                preview: (code) => widget.api.promotionPreview(
-                  code,
-                  quoteId: quote!.id,
-                  live: true,
-                ),
-                onChanged: (p) => setState(() => promotion = p),
-                onRemoved: () => ChosenPromotion.forget(widget.api),
+            Text(
+              tr(
+                'المحل هيقولك هيبقى جاهز إمتى لما يقبل الطلب، وهتلاقي عنوانه والخريطة في «طلباتك».',
               ),
-            ],
+              style: const TextStyle(color: tayarakMuted, fontSize: 13),
+            ),
+            _row(
+              icon: Icons.payments_outlined,
+              iconColor: successInk,
+              label: tr('الدفع'),
+              value: tr(
+                'هتدفع للمحل كاش لما تستلم طلبك: تمن المنتجات بس، من غير توصيل. مفيش دفع دلوقتي.',
+              ),
+            ),
+            const Band(),
+            Text(
+              tr('الإجمالي {amount}', {
+                'amount': egp(widget.cart.totalPiasters),
+              }),
+              style: const TextStyle(
+                fontSize: 16,
+                height: 1.5,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
             const SizedBox(height: 14),
             SubstitutionPreferencePicker(
               value: preference,
@@ -1683,20 +1972,80 @@ class _LiveCheckoutScreenState extends State<LiveCheckoutScreen>
               compact: true,
               onChanged: (v) => setState(() => preference = v),
             ),
-            const SizedBox(height: 12),
-            DeliveryTimeChoice(
-              enabled: !busy,
-              load: widget.api.cartSlots,
-              onChanged: (choice) => setState(() {
-                later = choice.later;
-                slot = choice.slot;
-              }),
+          ],
+          if (!collecting &&
+              places != null &&
+              places!.isEmpty &&
+              widget.addAddress == null)
+            Notice(tr('ضيف عنوان الأول من «عناويني».'), tone: Tone.warning),
+          if (!collecting &&
+              places != null &&
+              places!.isEmpty &&
+              widget.addAddress != null)
+            Notice(
+              tr('محتاجين عنوان نوصّل عليه.'),
+              tone: Tone.warning,
+              action: FilledButton.icon(
+                style: FilledButton.styleFrom(minimumSize: const Size(48, 48)),
+                onPressed: busy ? null : newPlace,
+                icon: const Icon(Icons.add_location_alt_outlined),
+                label: Text(tr('ضيف عنوان')),
+              ),
             ),
+          if (!collecting && places != null && places!.isNotEmpty) ...[
+            placePicker(),
+            vehiclePicker(),
+            const SizedBox(height: 4),
+            _row(
+              icon: Icons.payments_outlined,
+              iconColor: successInk,
+              label: tr('الدفع'),
+              value: tr('كاش للمندوب لما الطلب يوصلك. مفيش دفع دلوقتي.'),
+              trailing: const ExcludeSemantics(
+                child: Icon(Icons.check_circle, color: successInk),
+              ),
+            ),
+            if (quote != null) ...[
+              const Band(),
+              priceCard(),
+              if (widget.promotionCodes) ...[
+                const SizedBox(height: 12),
+                PromotionCodeField(
+                  key: ValueKey('live-code-${quote!.id}'),
+                  initialCode:
+                      promotion?.code ?? ChosenPromotion.of(widget.api),
+                  enabled: !busy,
+                  preview: (code) => widget.api.promotionPreview(
+                    code,
+                    quoteId: quote!.id,
+                    live: true,
+                  ),
+                  onChanged: (p) => setState(() => promotion = p),
+                  onRemoved: () => ChosenPromotion.forget(widget.api),
+                ),
+              ],
+              const Band(),
+              SubstitutionPreferencePicker(
+                value: preference,
+                enabled: !busy,
+                compact: true,
+                onChanged: (v) => setState(() => preference = v),
+              ),
+              const SizedBox(height: 10),
+              DeliveryTimeChoice(
+                enabled: !busy,
+                load: widget.api.cartSlots,
+                onChanged: (choice) => setState(() {
+                  later = choice.later;
+                  slot = choice.slot;
+                }),
+              ),
+            ],
           ],
         ],
-      ],
-    ),
-  );
+      ),
+    );
+  }
 }
 
 class _RescheduleSheet extends StatefulWidget {
@@ -1732,40 +2081,58 @@ class _RescheduleSheetState extends State<_RescheduleSheet> {
 
   @override
   Widget build(BuildContext context) => SafeArea(
-    child: Padding(
-      padding: const EdgeInsets.all(16),
-      child: SingleChildScrollView(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(
-              tr('اختار ميعاد تاني'),
-              style: TextStyle(fontWeight: FontWeight.w900, fontSize: 18),
-            ),
-            if (error != null) Notice(error!),
-            if (list == null && error == null)
-              LinearProgressIndicator(semanticsLabel: tr('بنجيب المواعيد')),
-            if (list != null && !list!.enabled)
-              Notice(tr('تغيير الميعاد مش متاح دلوقتي.'), tone: Tone.info),
-            if (list != null && list!.enabled)
-              SlotPicker(
-                slots: list!.slots,
-                selected: selected,
-                onChanged: (slot) => setState(() => selected = slot.startsAt),
+    child: SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const SheetGrab(),
+          Row(
+            children: [
+              Expanded(
+                child: Semantics(
+                  header: true,
+                  child: Text(
+                    tr('اختار ميعاد تاني'),
+                    style: const TextStyle(
+                      fontSize: 20,
+                      height: 1.4,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ),
               ),
-            const SizedBox(height: 12),
-            FilledButton(
-              onPressed: selected == null
-                  ? null
-                  : () => Navigator.pop(context, selected),
-              child: Text(tr('غيّر للميعاد ده')),
+              DiscButton(
+                icon: Icons.close,
+                tooltip: tr('إقفال'),
+                onPressed: () => Navigator.pop(context),
+              ),
+            ],
+          ),
+          if (error != null) Notice(error!),
+          if (list == null && error == null)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 12),
+              child: LinearProgressIndicator(
+                semanticsLabel: tr('بنجيب المواعيد'),
+              ),
             ),
-            TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: Text(tr('رجوع')),
+          if (list != null && !list!.enabled)
+            Notice(tr('تغيير الميعاد مش متاح دلوقتي.'), tone: Tone.info),
+          if (list != null && list!.enabled)
+            SlotPicker(
+              slots: list!.slots,
+              selected: selected,
+              onChanged: (slot) => setState(() => selected = slot.startsAt),
             ),
-          ],
-        ),
+          const SizedBox(height: 14),
+          FilledButton(
+            onPressed: selected == null
+                ? null
+                : () => Navigator.pop(context, selected),
+            child: Text(tr('غيّر للميعاد ده')),
+          ),
+        ],
       ),
     ),
   );
@@ -1797,6 +2164,7 @@ Widget _chatLink(
 
 /// «كلّم المحل» and «كلّم المندوب» side by side. With several shops, one button each, named. The Rider's button
 /// stays off, with the reason under it, until a Rider took the order.
+// ignore: unused_element
 Widget _contactRow(
   BuildContext context,
   TayarakApi api, {
@@ -1888,3 +2256,183 @@ Widget _supportLink(
     ),
   ),
 );
+
+// ---- The customer's side, design v5 (docs/design/v5, screens 8, 19 and 20). The helpers above are also the
+// Rider's; these are only the customer's.
+
+/// «كلّم المحل» and «كلّم المندوب» as rows. With several shops, one row each, named. The Rider's row stays off,
+/// with the reason under it, until a Rider took the order.
+List<Widget> _customerContact(
+  BuildContext context,
+  TayarakApi api, {
+  required String orderId,
+  required List<({String id, String name})> shops,
+  required bool riderAssigned,
+}) {
+  void open(String channel, String title) => Navigator.push<void>(
+    context,
+    MaterialPageRoute(
+      settings: chatRouteSettings,
+      builder: (_) => ChatScreen(
+        api: api,
+        orderId: orderId,
+        channel: channel,
+        title: title,
+      ),
+    ),
+  );
+  return [
+    for (final shop in shops)
+      LinkTile(
+        icon: Icons.storefront_outlined,
+        title: shops.length == 1
+            ? tr('كلّم المحل')
+            : tr('كلّم {shop}', {'shop': isolate(shop.name)}),
+        onTap: () => open(
+          shop.id,
+          tr('كلّم المحل • {shop}', {'shop': isolate(shop.name)}),
+        ),
+      ),
+    LinkTile(
+      icon: Icons.delivery_dining_outlined,
+      title: tr('كلّم المندوب'),
+      subtitle: riderAssigned
+          ? null
+          : tr('«كلّم المندوب» بيفتح لما مندوب ياخد الطلب.'),
+      onTap: riderAssigned ? () => open('rider', tr('كلّم المندوب')) : null,
+    ),
+  ];
+}
+
+/// The sheet that asks the customer to write why (a cancellation, a problem): a heading with a round close button,
+/// which order it is, the box to write in, the rule in a grey strip, and two buttons side by side. Returns what
+/// was written, or null when the customer went back.
+Future<String?> _askReason(
+  BuildContext context, {
+  required String title,
+  required String about,
+  required String label,
+  required String keep,
+  required String send,
+  String? rule,
+}) => showModalBottomSheet<String>(
+  context: context,
+  isScrollControlled: true,
+  useSafeArea: true,
+  builder: (context) => _ReasonSheet(
+    title: title,
+    about: about,
+    label: label,
+    keep: keep,
+    send: send,
+    rule: rule,
+  ),
+);
+
+class _ReasonSheet extends StatefulWidget {
+  const _ReasonSheet({
+    required this.title,
+    required this.about,
+    required this.label,
+    required this.keep,
+    required this.send,
+    this.rule,
+  });
+  final String title, about, label, keep, send;
+  final String? rule;
+  @override
+  State<_ReasonSheet> createState() => _ReasonSheetState();
+}
+
+class _ReasonSheetState extends State<_ReasonSheet> {
+  final field = TextEditingController();
+  bool missing = false;
+
+  @override
+  void dispose() {
+    field.dispose();
+    super.dispose();
+  }
+
+  void send() {
+    final text = field.text.trim();
+    if (text.isEmpty) return setState(() => missing = true);
+    Navigator.pop(context, text);
+  }
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+    child: SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const SheetGrab(),
+          Row(
+            children: [
+              Expanded(
+                child: Semantics(
+                  header: true,
+                  child: Text(
+                    widget.title,
+                    style: const TextStyle(
+                      fontSize: 20,
+                      height: 1.4,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ),
+              ),
+              DiscButton(
+                icon: Icons.close,
+                tooltip: tr('إقفال'),
+                onPressed: () => Navigator.pop(context),
+              ),
+            ],
+          ),
+          Text(
+            widget.about,
+            style: const TextStyle(color: tayarakMuted, fontSize: 13),
+          ),
+          const SizedBox(height: 14),
+          TextField(
+            controller: field,
+            autofocus: true,
+            maxLength: 500,
+            minLines: 2,
+            maxLines: 4,
+            onChanged: (_) {
+              if (missing) setState(() => missing = false);
+            },
+            decoration: InputDecoration(
+              labelText: widget.label,
+              alignLabelWithHint: true,
+              errorText: missing ? tr('اكتب السبب الأول.') : null,
+            ),
+          ),
+          if (widget.rule case final rule?) Hint(rule),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              Expanded(
+                child: FilledButton.tonal(
+                  onPressed: () => Navigator.pop(context),
+                  child: Text(widget.keep, textAlign: TextAlign.center),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: FilledButton(
+                  onPressed: send,
+                  child: Text(widget.send, textAlign: TextAlign.center),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    ),
+  );
+}

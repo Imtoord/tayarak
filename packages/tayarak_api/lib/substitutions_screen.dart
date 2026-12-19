@@ -26,17 +26,20 @@ class SubstitutionPreferencePicker extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => compact
-      ? DropdownButtonFormField<String>(
+      ? TayarakSelect<String>(
           initialValue: value,
-          isExpanded: true,
           decoration: InputDecoration(
             labelText: tr('لو منتج ناقص عند المحل؟'),
             helperText: substitutionPreferenceHints[value],
-            helperMaxLines: 2,
+            helperMaxLines: 3,
           ),
-          items: [
+          options: [
             for (final e in substitutionPreferenceLabels.entries)
-              DropdownMenuItem(value: e.key, child: Text(e.value)),
+              SelectOption(
+                e.key,
+                e.value,
+                subtitle: substitutionPreferenceHints[e.key],
+              ),
           ],
           onChanged: enabled
               ? (v) {
@@ -47,10 +50,7 @@ class SubstitutionPreferencePicker extends StatelessWidget {
       : Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(
-              tr('لو منتج ناقص عند المحل؟'),
-              style: TextStyle(fontWeight: FontWeight.w800),
-            ),
+            GroupTitle(tr('لو منتج ناقص عند المحل؟')),
             RadioGroup<String>(
               groupValue: value,
               onChanged: (v) {
@@ -58,13 +58,31 @@ class SubstitutionPreferencePicker extends StatelessWidget {
               },
               child: Column(
                 children: [
-                  for (final e in substitutionPreferenceLabels.entries)
+                  for (final e in substitutionPreferenceLabels.entries) ...[
+                    if (e.key != substitutionPreferenceLabels.keys.first)
+                      const Divider(height: 1),
                     RadioListTile<String>(
                       value: e.key,
                       enabled: enabled,
-                      title: Text(e.value),
-                      subtitle: Text(substitutionPreferenceHints[e.key]!),
+                      contentPadding: EdgeInsets.zero,
+                      title: Text(
+                        e.value,
+                        style: TextStyle(
+                          fontSize: 14.5,
+                          fontWeight: e.key == value
+                              ? FontWeight.w700
+                              : FontWeight.w500,
+                        ),
+                      ),
+                      subtitle: Text(
+                        substitutionPreferenceHints[e.key]!,
+                        style: const TextStyle(
+                          color: tayarakMuted,
+                          fontSize: 12.5,
+                        ),
+                      ),
                     ),
+                  ],
                 ],
               ),
             ),
@@ -96,94 +114,119 @@ class SubstitutionCard extends StatelessWidget {
         : c.isIncrease
         ? tr('هتدفع {amount} زيادة', {'amount': egp(c.differencePiasters)})
         : tr('هتدفع {amount} أقل', {'amount': egp(-c.differencePiasters)});
-    return Card(
+    const quiet = TextStyle(fontSize: 13.5, height: 1.6);
+    return Panel(
       color: tayarakGoldSoft,
-      child: Padding(
-        padding: const EdgeInsets.all(14),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    replace
-                        ? tr('المحل بيقترح بديل')
-                        : tr('منتج ناقص عند المحل'),
-                    style: const TextStyle(fontWeight: FontWeight.w900),
-                  ),
-                ),
-                StatusChip(
-                  substitutionStatusLabels[c.status]!,
-                  tone: Tone.warning,
-                ),
-              ],
-            ),
-            const SizedBox(height: 6),
-            Text(
-              tr('كان: {name} × {qty} • {amount}', {
-                'name': c.oldName,
-                'qty': c.oldQty,
-                'amount': egp(c.oldLinePiasters),
-              }),
-              style: const TextStyle(decoration: TextDecoration.lineThrough),
-              semanticsLabel: tr('كان {name} عدد {qty} بسعر {amount}', {
-                'name': c.oldName,
-                'qty': c.oldQty,
-                'amount': egp(c.oldLinePiasters),
-              }),
-            ),
-            if (c.keptQty > 0)
-              Text(
-                tr('هيفضل: {name} × {qty}', {
-                  'name': c.oldName,
-                  'qty': c.keptQty,
-                }),
-              ),
-            if (replace)
-              Text(
-                tr('البديل: {name} × {qty} • {amount}', {
-                  'name': c.newName,
-                  'qty': c.replacementQty,
-                  'amount': egp(c.replacementQty! * c.newUnitPiasters!),
-                }),
-                style: const TextStyle(fontWeight: FontWeight.w700),
-              )
-            else
-              Text(tr('مش موجود: {qty}', {'qty': c.missingQty})),
-            Text(difference),
-            Text(
-              tr('الإجمالي الجديد عند الاستلام {amount}', {
-                'amount': egp(newTotalPiasters),
-              }),
-              style: const TextStyle(fontWeight: FontWeight.w900),
-            ),
-            if (!replace)
-              Text(
-                tr(
-                  'المنتج مش موجود، فمش هتدفع تمنه. أكّد إنك شفت التغيير عشان المحل يكمل.',
+      edge: tayarakGoldSoft,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Icon(Icons.swap_horiz_rounded, color: warningInk, size: 22),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      replace
+                          ? tr('المحل بيقترح بديل')
+                          : tr('منتج ناقص عند المحل'),
+                      style: const TextStyle(
+                        fontSize: 15,
+                        height: 1.5,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    Text(
+                      substitutionStatusLabels[c.status]!,
+                      style: const TextStyle(
+                        color: warningInk,
+                        fontSize: 12.5,
+                        height: 1.5,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ],
                 ),
               ),
-            const SizedBox(height: 8),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                FilledButton(
-                  onPressed: busy ? null : () => onAnswer(true),
-                  child: Text(
-                    replace ? tr('موافق على البديل') : tr('تمام، شفته'),
-                  ),
-                ),
-                if (c.canReject)
-                  OutlinedButton(
-                    onPressed: busy ? null : () => onAnswer(false),
-                    child: Text(tr('لأ، شيله من الطلب')),
-                  ),
-              ],
+            ],
+          ),
+          const SizedBox(height: 8),
+          Text(
+            tr('كان: {name} × {qty} • {amount}', {
+              'name': c.oldName,
+              'qty': c.oldQty,
+              'amount': egp(c.oldLinePiasters),
+            }),
+            style: quiet.copyWith(
+              color: tayarakMuted,
+              decoration: TextDecoration.lineThrough,
             ),
-          ],
-        ),
+            semanticsLabel: tr('كان {name} عدد {qty} بسعر {amount}', {
+              'name': c.oldName,
+              'qty': c.oldQty,
+              'amount': egp(c.oldLinePiasters),
+            }),
+          ),
+          if (c.keptQty > 0)
+            Text(
+              tr('هيفضل: {name} × {qty}', {
+                'name': c.oldName,
+                'qty': c.keptQty,
+              }),
+              style: quiet,
+            ),
+          if (replace)
+            Text(
+              tr('البديل: {name} × {qty} • {amount}', {
+                'name': c.newName,
+                'qty': c.replacementQty,
+                'amount': egp(c.replacementQty! * c.newUnitPiasters!),
+              }),
+              style: quiet.copyWith(fontWeight: FontWeight.w700),
+            )
+          else
+            Text(tr('مش موجود: {qty}', {'qty': c.missingQty}), style: quiet),
+          Text(difference, style: quiet),
+          const DashedLine(space: 6),
+          Text(
+            tr('الإجمالي الجديد عند الاستلام {amount}', {
+              'amount': egp(newTotalPiasters),
+            }),
+            style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
+          ),
+          if (!replace)
+            Text(
+              tr(
+                'المنتج مش موجود، فمش هتدفع تمنه. أكّد إنك شفت التغيير عشان المحل يكمل.',
+              ),
+              style: quiet,
+            ),
+          const SizedBox(height: 10),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              FilledButton(
+                onPressed: busy ? null : () => onAnswer(true),
+                child: Text(
+                  replace ? tr('موافق على البديل') : tr('تمام، شفته'),
+                ),
+              ),
+              if (c.canReject)
+                OutlinedButton(
+                  style: OutlinedButton.styleFrom(
+                    backgroundColor: tayarakSurface,
+                  ),
+                  onPressed: busy ? null : () => onAnswer(false),
+                  child: Text(tr('لأ، شيله من الطلب')),
+                ),
+            ],
+          ),
+        ],
       ),
     );
   }
@@ -200,46 +243,58 @@ class OrderLinesList extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final names = {for (final l in lines) l.id: l.name};
+    const struck = TextStyle(
+      color: tayarakMuted,
+      decoration: TextDecoration.lineThrough,
+    );
+    // At a large text size the price goes under the name, so the line never runs out of width.
+    final big = MediaQuery.textScalerOf(context).scale(14) > 19;
+    Widget price(OrderLine l) => Text(
+      egp(l.totalPiasters),
+      style: TextStyle(
+        fontSize: 14,
+        fontWeight: FontWeight.w700,
+        color: l.gone ? tayarakMuted : null,
+      ),
+    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         for (final l in lines)
           Padding(
-            padding: const EdgeInsets.symmetric(vertical: 2),
+            padding: const EdgeInsets.symmetric(vertical: 5),
             child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Expanded(
-                  child: Text.rich(
-                    TextSpan(
-                      children: [
-                        if (l.replacesItemId != null)
-                          TextSpan(
-                            text: tr('بديل {name}: ', {
-                              'name': names[l.replacesItemId] ?? '',
-                            }),
-                            style: const TextStyle(fontWeight: FontWeight.w700),
-                          ),
-                        if (l.gone)
-                          TextSpan(
-                            text: '${l.label} × ${l.qty}',
-                            style: const TextStyle(
-                              decoration: TextDecoration.lineThrough,
-                            ),
-                          )
-                        else ...[
-                          TextSpan(text: '${l.label} × ${l.remaining}'),
-                          if (l.removedQty > 0)
-                            TextSpan(
-                              text: '  (× ${l.qty})',
-                              style: const TextStyle(
-                                decoration: TextDecoration.lineThrough,
-                              ),
-                            ),
-                        ],
-                        if (l.gone) TextSpan(text: tr(' • اتشال')),
-                      ],
+                // How many are still in the order, in a small grey box («2×»).
+                ExcludeSemantics(
+                  child: Container(
+                    constraints: const BoxConstraints(minWidth: 34),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 7,
+                      vertical: 2,
                     ),
-                    semanticsLabel: l.gone
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: tayarakCanvas,
+                      borderRadius: BorderRadius.circular(9),
+                    ),
+                    child: Text(
+                      '${l.remaining}×',
+                      textDirection: TextDirection.ltr,
+                      style: const TextStyle(
+                        color: tayarakMuted,
+                        fontSize: 12.5,
+                        height: 1.5,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Semantics(
+                    label: l.gone
                         ? tr('{name} اتشال', {'name': l.name})
                         : l.removedQty > 0
                         ? tr('{name} عدد {left} بدل {qty}', {
@@ -251,13 +306,74 @@ class OrderLinesList extends StatelessWidget {
                             'name': l.name,
                             'left': l.remaining,
                           }),
+                    excludeSemantics: true,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        if (l.replacesItemId != null)
+                          Text(
+                            tr('بديل {name}: ', {
+                              'name': names[l.replacesItemId] ?? '',
+                            }),
+                            style: const TextStyle(
+                              color: tayarakMuted,
+                              fontSize: 12,
+                              height: 1.5,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        Text(
+                          l.name,
+                          style: TextStyle(
+                            fontSize: 14,
+                            height: 1.5,
+                            fontWeight: FontWeight.w700,
+                            color: l.gone ? tayarakMuted : null,
+                            decoration: l.gone
+                                ? TextDecoration.lineThrough
+                                : null,
+                          ),
+                        ),
+                        if (l.options.isNotEmpty)
+                          Text(
+                            l.options.join(' • '),
+                            style: const TextStyle(
+                              color: tayarakMuted,
+                              fontSize: 12,
+                              height: 1.5,
+                            ),
+                          ),
+                        if (l.gone)
+                          Text(
+                            tr('اتشال من الطلب (× {qty})', {'qty': l.qty}),
+                            style: const TextStyle(
+                              color: tayarakMuted,
+                              fontSize: 12,
+                              height: 1.5,
+                            ),
+                          )
+                        else if (l.removedQty > 0)
+                          Text(
+                            tr('كان × {qty}', {'qty': l.qty}),
+                            style: struck.copyWith(fontSize: 12, height: 1.5),
+                          ),
+                        if (big) price(l),
+                      ],
+                    ),
                   ),
                 ),
-                Text(egp(l.totalPiasters)),
+                if (!big) ...[
+                  const SizedBox(width: 10),
+                  Padding(
+                    padding: const EdgeInsets.only(top: 1),
+                    child: price(l),
+                  ),
+                ],
                 if (onRemove != null && !l.gone)
                   IconButton(
                     tooltip: tr('شيل {name} من الطلب', {'name': l.name}),
                     onPressed: () => onRemove!(l),
+                    color: tayarakMuted,
                     icon: const Icon(Icons.remove_circle_outline),
                   ),
               ],

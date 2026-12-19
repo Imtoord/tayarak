@@ -44,7 +44,7 @@ class TayarakSelect<T> extends FormField<T> {
              ].join(tr('، ')),
              excludeSemantics: true,
              child: InkWell(
-               borderRadius: BorderRadius.circular(16),
+               borderRadius: BorderRadius.circular(14),
                onTap: !enabled
                    ? null
                    : () async {
@@ -170,7 +170,7 @@ class _SelectSheetState<T> extends State<_SelectSheet<T>> {
                   widget.title,
                   style: const TextStyle(
                     fontSize: 18,
-                    fontWeight: FontWeight.w900,
+                    fontWeight: FontWeight.w800,
                   ),
                 ),
               ),
