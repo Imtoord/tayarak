@@ -2906,52 +2906,85 @@ class _CustomerOrdersState extends State<CustomerOrders> with ApiWork {
   Future<void> cancel(OrderSummary order) async {
     var reason = '';
     final form = GlobalKey<FormState>();
-    final confirmed = await showDialog<bool>(
+    // Design v5 (picture 20): a sheet with the reason and two clear buttons, keep the order or cancel it.
+    final confirmed = await showModalBottomSheet<bool>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: Text(tr('طلب إلغاء الطلب بالكامل')),
-        content: Form(
-          key: form,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                order.sandbox
-                    ? tr(
-                        'الطلب ده يشمل كل المحلات. طلب الإلغاء مش تأكيد استرداد فلوس؛ المرتجعات والمبالغ بتتراجع بشكل منفصل.',
-                      )
-                    : tr(
-                        'الإلغاء بيشمل كل المحلات. لو المندوب لسه ما استلمش حاجة، الطلب بيتلغى. لو استلم، طلبك بيروح لخدمة العملاء.',
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (sheet) => Padding(
+        padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(sheet).bottom),
+        child: SafeArea(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+            child: Form(
+              key: form,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    tr('طلب إلغاء الطلب بالكامل'),
+                    style: const TextStyle(
+                      fontSize: 21,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                  Text(
+                    tr('طلب رقم {code}', {'code': order.code}),
+                    style: const TextStyle(color: tayarakMuted),
+                  ),
+                  const SizedBox(height: 14),
+                  TextFormField(
+                    onChanged: (value) {
+                      reason = value;
+                    },
+                    maxLength: 500,
+                    decoration: InputDecoration(labelText: tr('سبب الإلغاء')),
+                    validator: (value) => (value?.trim().isNotEmpty ?? false)
+                        ? null
+                        : tr('اكتب السبب'),
+                  ),
+                  Notice(
+                    order.sandbox
+                        ? tr(
+                            'الطلب ده يشمل كل المحلات. طلب الإلغاء مش تأكيد استرداد فلوس؛ المرتجعات والمبالغ بتتراجع بشكل منفصل.',
+                          )
+                        : tr(
+                            'الإلغاء بيشمل كل المحلات. لو المندوب لسه ما استلمش حاجة، الطلب بيتلغى. لو استلم، طلبك بيروح لخدمة العملاء.',
+                          ),
+                    tone: Tone.info,
+                  ),
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: FilledButton(
+                          style: FilledButton.styleFrom(
+                            backgroundColor: tayarakCanvas,
+                            foregroundColor: tayarakInk,
+                          ),
+                          onPressed: () => Navigator.pop(sheet, false),
+                          child: Text(tr('رجوع')),
+                        ),
                       ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: FilledButton(
+                          onPressed: () {
+                            if (form.currentState!.validate()) {
+                              Navigator.pop(sheet, true);
+                            }
+                          },
+                          child: Text(tr('إرسال طلب الإلغاء')),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
               ),
-              const SizedBox(height: 14),
-              TextFormField(
-                onChanged: (value) {
-                  reason = value;
-                },
-                maxLength: 500,
-                decoration: InputDecoration(labelText: tr('سبب الإلغاء')),
-                validator: (value) => (value?.trim().isNotEmpty ?? false)
-                    ? null
-                    : tr('اكتب السبب'),
-              ),
-            ],
+            ),
           ),
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: Text(tr('رجوع')),
-          ),
-          FilledButton(
-            onPressed: () {
-              if (form.currentState!.validate()) {
-                Navigator.pop(context, true);
-              }
-            },
-            child: Text(tr('إرسال طلب الإلغاء')),
-          ),
-        ],
       ),
     );
     final value = reason.trim();
@@ -3049,9 +3082,11 @@ class _CustomerOrdersState extends State<CustomerOrders> with ApiWork {
                 ],
               ),
             ),
-            StatusChip(
-              liveStatusLabel(order.status, order.shops.length),
-              tone: Tone.info,
+            Flexible(
+              child: StatusChip(
+                liveStatusLabel(order.status, order.shops.length),
+                tone: Tone.info,
+              ),
             ),
           ],
         ),
@@ -3126,9 +3161,11 @@ class _CustomerOrdersState extends State<CustomerOrders> with ApiWork {
                 ),
               ),
               const SizedBox(width: 8),
-              StatusChip(
-                request.statusLabel,
-                tone: anythingTone(request.status),
+              Flexible(
+                child: StatusChip(
+                  request.statusLabel,
+                  tone: anythingTone(request.status),
+                ),
               ),
             ],
           ),
@@ -3266,9 +3303,11 @@ class _CustomerOrdersState extends State<CustomerOrders> with ApiWork {
                 ),
               ),
               const SizedBox(width: 8),
-              StatusChip(
-                statusLabel(order.status),
-                tone: statusTone(order.status),
+              Flexible(
+                child: StatusChip(
+                  statusLabel(order.status),
+                  tone: statusTone(order.status),
+                ),
               ),
             ],
           ),
@@ -3362,13 +3401,15 @@ class _CustomerOrdersState extends State<CustomerOrders> with ApiWork {
           ),
         ),
         const SizedBox(width: 8),
-        StatusChip(
-          parcelOrderStatusLabel(order.status),
-          tone: switch (order.status) {
-            'DELIVERED' => Tone.success,
-            'CANCELLED' => Tone.neutral,
-            _ => Tone.info,
-          },
+        Flexible(
+          child: StatusChip(
+            parcelOrderStatusLabel(order.status),
+            tone: switch (order.status) {
+              'DELIVERED' => Tone.success,
+              'CANCELLED' => Tone.neutral,
+              _ => Tone.info,
+            },
+          ),
         ),
       ],
     ),

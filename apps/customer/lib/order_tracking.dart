@@ -499,15 +499,16 @@ class _CustomerOrderTrackingState extends State<CustomerOrderTracking>
           const Divider(height: 18),
           Padding(
             padding: const EdgeInsetsDirectional.only(end: 8),
-            child: Row(
+            // The amount moves under the words when the text is large.
+            child: Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              spacing: 12,
               children: [
-                Expanded(
-                  child: Text(
-                    payLine,
-                    style: const TextStyle(
-                      fontSize: 15.5,
-                      fontWeight: FontWeight.w800,
-                    ),
+                Text(
+                  payLine,
+                  style: const TextStyle(
+                    fontSize: 15.5,
+                    fontWeight: FontWeight.w800,
                   ),
                 ),
                 if (!cancelled)

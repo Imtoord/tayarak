@@ -281,6 +281,7 @@ class _CustomerSearchState extends State<CustomerSearch> {
                       name: hit.product.name,
                     ),
                     control: PlusButton(
+                      floating: false,
                       tooltip: tr('اختار وضيف {name}', {
                         'name': hit.product.name,
                       }),
