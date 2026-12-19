@@ -5,7 +5,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { ApiError, WebSession } from '../web-session.mjs';
 import { usePortalTask } from '../portal-task';
 import { AskForm, useAsk } from '../inline-ask';
-import { Badge } from '../ui';
+import { Badge, Icon } from '../ui';
 
 /**
  * A real cash-on-delivery shop order: what the Rider recorded, a way to say it is wrong, and returns. The shop confirms
@@ -42,9 +42,12 @@ export default function LiveCash({ session, vendorOrderId, revision, expired, ch
     : <><button className="link-button" disabled={busy} onClick={() => asking.open({ id: entry.id, field: 'note', danger: true, label: t('إيه اللي حصل؟ الإدارة هتراجع.'), submit: t('ابعت للإدارة'), send: note => void act('answer', { entryId: entry.id, answer: 'DISPUTED', note }) })}>{t('فيه مشكلة')}</button><AskForm asking={asking} id={entry.id} busy={busy} /></>;
   // A code the shop funds took its discount off this order: the Rider pays the shop the goods minus it.
   const discount = view.shopDiscountPiasters ?? 0;
-  if (!error && !ended && !cancelling && !view.payment && !view.refund && !discount) return null;
+  // Ready and not paid yet: the card says what the Rider will pay the shop for the goods when taking them (design v5).
+  const waiting = view.status === 'READY' && !view.payment && !ended && !cancelling && !discount;
+  if (!error && !ended && !cancelling && !view.payment && !view.refund && !discount && !waiting) return null;
   return <section className="live-cash" aria-label={t('فلوس الطلب الحقيقي')}>
     {error && <p role="alert" className="portal-error">{t(error)}</p>}
+    {waiting && <p className="rider-strip"><Icon name="rider" /><span>{t('مستني المندوب. هيدفعلك {amount} كاش تمن البضاعة وهو بيستلم.', { amount: money(view.toReceivePiasters ?? view.goodsPiasters) })}</span></p>}
     {discount > 0 && !ended && <p>{t('العميل استخدم كود خصم على حسابك: {discount}. المندوب هيدفعلك {amount}.', { discount: money(discount), amount: money(view.toReceivePiasters ?? view.goodsPiasters - discount) })}</p>}
     {ended && <p>{view.payment ? t('الطلب اتلغى، والبضاعة رجعت للمخزون.') : t('الطلب اتلغى، والبضاعة رجعت للمخزون. محدش دفع فيه حاجة.')}</p>}
     {view.payment && <div><p>{view.payment.evidenceReference ? t('المندوب دفع {amount} • مرجع {reference}', { amount: money(view.payment.amountPiasters), reference: view.payment.evidenceReference }) : t('المندوب دفع {amount}', { amount: money(view.payment.amountPiasters) })}</p>{dispute(view.payment)}</div>}

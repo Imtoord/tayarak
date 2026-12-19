@@ -1,0 +1,34 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { ageText, boardColumns, columnCount, columnOf, isLate, readyText } from '../src/app/board.mjs';
+
+const now = Date.parse('2026-12-19T12:00:00.000Z'), before = minutes => new Date(now - minutes * 60_000).toISOString(), after = minutes => new Date(now + minutes * 60_000).toISOString();
+test('each waiting status has one column; finished orders have none', () => {
+  assert.deepEqual(boardColumns.map(c => c.key), ['NEW', 'WORK', 'READY']);
+  assert.equal(columnOf('PENDING'), 'NEW'); assert.equal(columnOf('ACCEPTED'), 'WORK'); assert.equal(columnOf('PREPARING'), 'WORK');
+  assert.equal(columnOf('READY'), 'READY'); assert.equal(columnOf('PICKED_UP'), 'READY');
+  for (const status of ['DELIVERED', 'CANCELLED', 'RETURNED', 'x']) assert.equal(columnOf(status), null);
+  assert.equal(columnCount([{ status: 'PENDING' }, { status: 'PENDING' }, { status: 'READY' }, { status: 'DELIVERED' }], 'NEW'), 2);
+});
+test('the age of an order reads as a shop says it', () => {
+  assert.equal(ageText(before(0.5), now), 'دلوقتي');
+  assert.equal(ageText(before(1), now), 'من دقيقة');
+  assert.equal(ageText(before(2), now), 'من دقيقتين');
+  assert.equal(ageText(before(3), now), 'من 3 دقايق');
+  assert.equal(ageText(before(25), now), 'من 25 دقيقة');
+  assert.equal(ageText(before(61), now), 'من ساعة');
+  assert.equal(ageText(before(185), now), 'من 3 ساعات');
+  assert.equal(ageText(before(60 * 30), now), 'من يوم'.replace('يوم', '1 يوم'));
+  assert.equal(ageText(after(5), now), 'دلوقتي', 'a clock a little ahead is not a negative age');
+  assert.equal(ageText(null, now), ''); assert.equal(ageText('soon', now), '');
+});
+test('the time left to the promised ready time, or how late it is', () => {
+  assert.equal(readyText(after(8), now), 'باقي 8 دقايق');
+  assert.equal(readyText(after(12), now), 'باقي 12 دقيقة');
+  assert.equal(readyText(after(1), now), 'باقي دقيقة');
+  assert.equal(readyText(before(2), now), 'اتأخر دقيقتين');
+  assert.equal(readyText(before(15), now), 'اتأخر 15 دقيقة');
+  assert.equal(readyText(new Date(now).toISOString(), now), 'المفروض يبقى جاهز دلوقتي');
+  assert.equal(readyText(undefined, now), '');
+  assert.equal(isLate(before(2), now), true); assert.equal(isLate(after(2), now), false); assert.equal(isLate(null, now), false);
+});

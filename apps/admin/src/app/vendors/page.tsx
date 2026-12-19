@@ -8,6 +8,7 @@ import RecoveryStatus from '../recovery-status';
 import RegionScope from '../region-scope';
 import SessionGate from '../session-gate';
 import ShopPicture from '../shop-picture';
+import CuisinePicker from '../cuisine-picker';
 import { Badge, Empty, Icon, PageHead, Skeleton } from '../ui';
 import { useRecovery } from '../use-recovery';
 import type { WebSession } from '../web-session.mjs';
@@ -33,6 +34,12 @@ function Vendors({ session, expired, region }: { session: WebSession; expired: (
   }, [session, region]);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => { read(() => load()); }, [load]);
+  /** One shop read again in place (its food types changed), so the rest of the list and its open forms stay. */
+  const refreshVendor = async (id: string) => {
+    const index = rows?.findIndex(vendor => vendor.id === id) ?? -1, cursor = index > 0 ? rows![index - 1].id : '';
+    const fresh = parseVendors(await session.request(`vendors?regionId=${encodeURIComponent(region)}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`)).find(vendor => vendor.id === id);
+    setRows(old => old && fresh ? old.map(vendor => vendor.id === id ? fresh : vendor) : old);
+  };
   const edit = (branch: Branch, values: Record<string, unknown>, reason: string) => desk.send(`branches/${branch.id}`, { label: String(values.label).trim(), addressText: String(values.address).trim(), ...(values.isActive === branch.isActive ? {} : { isActive: values.isActive === true }), readyInSeconds: preparationSeconds(values.ready), reason }, t('بيانات الفرع اتحفظت.'), () => load(), 'PATCH');
   return <><PageHead title={t('المحلات وفروعها')} actions={<><button disabled={desk.busy} onClick={() => read(() => load())}><Icon name="refresh" /><span className="label">{t('تحديث')}</span></button><button className="primary" disabled={locked} aria-expanded={open === 'new'} onClick={() => setOpen(open === 'new' ? '' : 'new')}>{t('إضافة محل')}</button></>}>{t('الفرع المقفول مش بيظهر للعملاء، وطلباته اللي المندوب لسه مااستلمهاش بتقف لحد ما يفتح.')}</PageHead>
     <RecoveryStatus {...desk} />
@@ -40,6 +47,7 @@ function Vendors({ session, expired, region }: { session: WebSession; expired: (
       <Field name="name" label={t('اسم المحل')} decimal={false} /><label>{t('النوع')}<Select name="category" required defaultValue=""><option value="" disabled>{t('اختار النوع')}</option>{Object.entries(vendorCategories).map(([value, label]) => <option key={value} value={value}>{value === 'PHARMACY' ? t('{category} • مش بيظهر للعملاء', { category: label }) : t(label)}</option>)}</Select></label><PlaceFields /></EditForm></section>}
     {!rows && desk.busy && <Skeleton />}{rows && !rows.length && <Empty title={t('المنطقة لسه مفيهاش محلات')}>{t('ابدأ بإضافة أول محل.')}</Empty>}
     <div className="case-grid">{rows?.map(vendor => <article className="case-card" key={vendor.id}><header><div><h3>{vendor.name}</h3><p>{vendor.category === 'PHARMACY' ? t('{category} • مش بيظهر للعملاء لحد ما التراخيص تتراجع', { category: vendorCategories[vendor.category] }) : t(vendorCategories[vendor.category])}</p></div><Badge tone={vendor.isActive ? 'success' : 'neutral'}>{vendor.isActive ? t('شغال') : t('متوقف')}</Badge></header>
+      {vendor.category !== 'PHARMACY' && <CuisinePicker session={session} expired={expired} vendorId={vendor.id} saved={vendor.cuisines} reload={() => refreshVendor(vendor.id)} compact />}
       <div className="shop-pictures">{(['logo', 'cover'] as const).map(kind => <ShopPicture key={kind} session={session} vendor={vendor} kind={kind} state={vendor.pictures?.[kind]} staff desk={desk} reload={() => load()} />)}</div>
       <ul className="branch-list">{vendor.branches.map(branch => <li key={branch.id}><div><strong>{branch.label}</strong><span>{branch.addressText}</span>{branch.readyInSeconds === null ? <span className="warn-text">{t('محدش هيعرف يطلب من الفرع لحد ما تكتب وقت التجهيز.')}</span> : <span>{t('بيجهز في {minutes} دقيقة', { minutes: Math.ceil(branch.readyInSeconds / 60) })}</span>}</div><Badge tone={branch.isActive ? 'success' : 'neutral'}>{branch.isActive ? t('فاتح') : branch.closedByStaff ? t('قفلته الإدارة') : t('قافل بنفسه')}</Badge>
         {open === branch.id ? <EditForm submit={t('حفظ الفرع')} busy={locked} onCancel={() => setOpen('')} onSave={(values, reason) => edit(branch, values, reason)}><Field name="label" label={t('اسم الفرع')} value={branch.label} decimal={false} /><Field name="address" label={t('العنوان')} value={branch.addressText} decimal={false} /><Ready value={branch.readyInSeconds === null ? undefined : String(Math.ceil(branch.readyInSeconds / 60))} /><label className="check"><input type="checkbox" name="isActive" defaultChecked={branch.isActive} />{t('الفرع فاتح وبيستقبل طلبات')}</label><p className="small-note">{t('راجع طلبات الفرع قبل ما تقفله: اللي لسه عنده هيقف.')}</p></EditForm> : <button disabled={locked} onClick={() => setOpen(branch.id)}>{t('تعديل {label}', { label: branch.label })}</button>}</li>)}</ul>

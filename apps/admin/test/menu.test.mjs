@@ -1,0 +1,23 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { availabilityChange, availabilityWord, inSection, matching, menuSections } from '../src/app/menu.mjs';
+
+const rows = [{ name: 'كشري كبير', section: 'كشري' }, { name: 'Pepsi', section: 'مشروبات' }, { name: 'كشري وسط', section: ' كشري ' }, { name: 'سلطة', section: null }];
+test('sections keep the order they first appear in, with their counts; no section is its own group', () => {
+  assert.deepEqual(menuSections(rows), [{ name: 'كشري', count: 2 }, { name: 'مشروبات', count: 1 }, { name: '', count: 1 }]);
+  assert.deepEqual(menuSections(null), []);
+  assert.equal(inSection(rows[2], 'كشري'), true); assert.equal(inSection(rows[3], ''), true); assert.equal(inSection(rows[1], 'كشري'), false); assert.equal(inSection(rows[1], null), true);
+});
+test('the search finds a part of the name, any case', () => {
+  assert.deepEqual(matching(rows, ' كشري ').map(r => r.name), ['كشري كبير', 'كشري وسط']);
+  assert.deepEqual(matching(rows, 'pep').map(r => r.name), ['Pepsi']);
+  assert.equal(matching(rows, '').length, 4);
+});
+test('the switch sends only the availability, the version read and a reason', () => {
+  assert.deepEqual(availabilityChange({ version: 7 }, false), { isAvailable: false, expectedVersion: 7, reason: 'قفل المنتج من المنيو' });
+  assert.deepEqual(Object.keys(availabilityChange({ version: 0 }, true)).sort(), ['expectedVersion', 'isAvailable', 'reason']);
+  assert.throws(() => availabilityChange({}, true)); assert.throws(() => availabilityChange({ version: 1 }, 'yes'));
+  assert.equal(availabilityWord({ isAvailable: true, stockQuantity: 3 }), 'متاح');
+  assert.equal(availabilityWord({ isAvailable: true, stockQuantity: 0 }), 'الكمية خلصت');
+  assert.equal(availabilityWord({ isAvailable: false, stockQuantity: 3 }), 'متوقف');
+});

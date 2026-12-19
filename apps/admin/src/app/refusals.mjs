@@ -10,6 +10,7 @@ const texts = {
   'Only a cancelled or returned shop part comes back': msg('الطلب ده مش ملغي، فمفيش بضاعة راجعة.'),
   'A product change is waiting for the customer; it must be answered first': msg('في تغيير في المنتجات مستني رد العميل. استنى رده قبل ما تخلّص التجهيز.'),
   'This order is already finished': msg('الطلب ده خلص أو اتلغى بالفعل.'),
+  'The cuisines changed; refresh': msg('حد تاني غيّر أنواع الأكل قبلك. جبنا اللي اتحفظ، راجعه واحفظ تاني.'),
 };
 /** The clear text of a refused answer, or null for the usual one. */
 export async function refusalText(response) {
