@@ -185,83 +185,125 @@ class _LiveReturnScreenState extends State<LiveReturnScreen> {
     if (mounted) setState(() => options = page);
   });
 
-  /// D4: the Rider was at fault, so Tayarak paid the delivery fee back; the customer confirms it arrived.
-  Widget _feeCard(Json fee) => Card(
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+  /// «Yes it came» in red and «no it did not» beside it, for money a shop or Tayarak recorded as handed back.
+  Widget _answerButtons(String entryId, int piasters) => Padding(
+    padding: const EdgeInsets.only(top: 10),
+    child: Wrap(
+      spacing: 8,
+      runSpacing: 8,
       children: [
-        ListTile(
-          title: Text(tr('رسوم التوصيل رجعتلك من طيارك')),
-          subtitle: Text(
-            fee['answer'] == 'CONFIRMED'
-                ? tr('فلوسك رجعت')
-                : fee['answer'] == 'DISPUTED'
-                ? tr('قلت إن الفلوس مرجعتش • خدمة العملاء هتتابع')
-                : tr('طيارك سجّلت إنها رجّعتلك {amount} • أكّد لو استلمتها', {
-                    'amount': egp(integer(fee['amountPiasters'])),
-                  }),
-          ),
+        FilledButton(
+          onPressed: busy ? null : () => answer(entryId, true),
+          child: Text(tr('استلمت {amount}', {'amount': egp(piasters)})),
         ),
-        if (fee['answer'] == null)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
-            child: Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                FilledButton(
-                  onPressed: busy
-                      ? null
-                      : () => answer(text(fee['entryId']), true),
-                  child: Text(
-                    tr('استلمت {amount}', {
-                      'amount': egp(integer(fee['amountPiasters'])),
-                    }),
-                  ),
-                ),
-                OutlinedButton(
-                  onPressed: busy
-                      ? null
-                      : () => answer(text(fee['entryId']), false),
-                  child: Text(tr('مستلمتش الفلوس')),
-                ),
-              ],
-            ),
-          ),
+        OutlinedButton(
+          onPressed: busy ? null : () => answer(entryId, false),
+          child: Text(tr('مستلمتش الفلوس')),
+        ),
       ],
     ),
   );
 
+  /// D4: the Rider was at fault, so Tayarak paid the delivery fee back; the customer confirms it arrived.
+  Widget _feeCard(Json fee) => Panel(
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const PicBox(
+              icon: Icons.payments_outlined,
+              size: 44,
+              radius: 12,
+              fill: successSoft,
+              color: successInk,
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Text(
+                tr('رسوم التوصيل رجعتلك من طيارك'),
+                style: const TextStyle(
+                  fontSize: 15,
+                  height: 1.5,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+          ],
+        ),
+        _Reply(
+          fee['answer'] == 'CONFIRMED'
+              ? tr('فلوسك رجعت')
+              : fee['answer'] == 'DISPUTED'
+              ? tr('قلت إن الفلوس مرجعتش • خدمة العملاء هتتابع')
+              : tr('طيارك سجّلت إنها رجّعتلك {amount} • أكّد لو استلمتها', {
+                  'amount': egp(integer(fee['amountPiasters'])),
+                }),
+        ),
+        if (fee['answer'] == null)
+          _answerButtons(text(fee['entryId']), integer(fee['amountPiasters'])),
+      ],
+    ),
+  );
+
+  /// One return already asked for: the shop, where it stands, the value of its products, what happens with the
+  /// money (in a grey strip), its photos, and what the customer can do now.
   Widget _caseCard(Json c) {
     final refund = c['refund'] is Map ? jsonObject(c['refund']) : null;
     final money = liveRefundStates[c['refundState']];
-    return Card(
+    final photos = OrderPhoto.list(c['photos']);
+    return Panel(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          ListTile(
-            title: Text(isolate(text(c['shop']))),
-            subtitle: Text(
-              [
-                '${liveReturnStates[c['state']] ?? text(c['state'])} • ${egp(integer(c['goodsPiasters']))}',
-                ?money,
-              ].join('\n'),
-            ),
-          ),
-          if (OrderPhoto.list(c['photos']).isNotEmpty)
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 12),
-              child: PhotoRow(
-                api: widget.api,
-                photos: OrderPhoto.list(c['photos']),
-                title: tr('صور المشكلة'),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const PicBox(
+                icon: Icons.storefront_outlined,
+                size: 44,
+                radius: 12,
               ),
-            ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      isolate(text(c['shop'])),
+                      style: const TextStyle(
+                        fontSize: 15,
+                        height: 1.5,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    StatusChip(
+                      liveReturnStates[c['state']] ?? text(c['state']),
+                      tone: switch (c['state']) {
+                        'REQUESTED' => Tone.warning,
+                        'APPROVED' => Tone.info,
+                        'REFUSED' => Tone.danger,
+                        'RECEIVED' => Tone.success,
+                        _ => Tone.neutral,
+                      },
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          KvRow(tr('قيمة المنتجات'), egp(integer(c['goodsPiasters']))),
+          if (money != null) _Reply(money),
+          if (photos.isNotEmpty)
+            PhotoRow(api: widget.api, photos: photos, title: tr('صور المشكلة')),
           if (c['state'] == 'REQUESTED' &&
               c['photos'] is List &&
-              OrderPhoto.list(c['photos']).length < orderPhotosPerStep)
+              photos.length < orderPhotosPerStep)
             Padding(
-              padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+              padding: const EdgeInsets.only(top: 10),
               child: OutlinedButton.icon(
                 onPressed: busy ? null : () => addTo(text(c['id'])),
                 icon: const Icon(Icons.add_a_photo_outlined),
@@ -273,49 +315,81 @@ class _LiveReturnScreenState extends State<LiveReturnScreen> {
               ),
             ),
           if (c['refundState'] == 'AWAITING_CUSTOMER' && refund != null)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
-              child: Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  FilledButton(
-                    onPressed: busy
-                        ? null
-                        : () => answer(text(refund['entryId']), true),
-                    child: Text(
-                      tr('استلمت {amount}', {
-                        'amount': egp(integer(refund['amountPiasters'])),
-                      }),
-                    ),
-                  ),
-                  OutlinedButton(
-                    onPressed: busy
-                        ? null
-                        : () => answer(text(refund['entryId']), false),
-                    child: Text(tr('مستلمتش الفلوس')),
-                  ),
-                ],
-              ),
+            _answerButtons(
+              text(refund['entryId']),
+              integer(refund['amountPiasters']),
             ),
         ],
       ),
     );
   }
 
+  /// A photo chosen for the request that is being written, with a button to drop it.
+  Widget _chosenPhoto((Uint8List, String) photo) => SizedBox(
+    width: 72,
+    height: 72,
+    child: Stack(
+      fit: StackFit.expand,
+      children: [
+        ClipRRect(
+          borderRadius: BorderRadius.circular(14),
+          child: Image.memory(
+            photo.$1,
+            fit: BoxFit.cover,
+            cacheWidth: 216,
+            semanticLabel: tr('صورة'),
+          ),
+        ),
+        Align(
+          alignment: AlignmentDirectional.topEnd,
+          child: SizedBox(
+            width: 48,
+            height: 48,
+            child: IconButton(
+              tooltip: tr('شيل الصورة'),
+              onPressed: busy
+                  ? null
+                  : () => setState(() => photos.remove(photo)),
+              padding: const EdgeInsets.all(4),
+              alignment: AlignmentDirectional.topEnd,
+              icon: const DecoratedBox(
+                decoration: BoxDecoration(
+                  color: tayarakInk,
+                  shape: BoxShape.circle,
+                ),
+                child: Padding(
+                  padding: EdgeInsets.all(3),
+                  child: Icon(Icons.close, size: 15, color: Colors.white),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ],
+    ),
+  );
+
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: Text(tr('رجّع منتجات'))),
+    appBar: tayarakBar(context, title: tr('رجّع منتجات')),
+    // The one red button stays at the foot once a shop is chosen.
+    bottomNavigationBar: shop == null
+        ? null
+        : BottomBar(
+            child: FilledButton(
+              onPressed: busy || chosen == 0 || reason == null ? null : send,
+              child: Text(tr('ابعت طلب الإرجاع')),
+            ),
+          ),
     body: PageBody(
       onRefresh: load,
       children: [
         if (busy) LinearProgressIndicator(semanticsLabel: tr('جاري التحديث')),
         if (error != null) Notice(error!),
-        Notice(
+        Hint(
           tr(
             'اختار المنتجات اللي عايز ترجّعها. خدمة العملاء هتراجع الطلب وتقولك إزاي البضاعة ترجع وإزاي فلوسك ترجعلك.',
           ),
-          tone: Tone.info,
         ),
         if (options?['feeRefund'] is Map)
           _feeCard(jsonObject(options!['feeRefund'])),
@@ -332,118 +406,205 @@ class _LiveReturnScreenState extends State<LiveReturnScreen> {
           child: Column(
             children: [
               for (final s in shops)
-                Card(
-                  child: Padding(
-                    padding: const EdgeInsets.all(12),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        // A shop that cannot be chosen is a plain row (a disabled radio greys its text below AA).
-                        if (s['hold'] == null)
-                          RadioListTile<String>(
-                            value: text(s['vendorOrderId']),
-                            title: Text(isolate(text(s['shop']))),
-                          )
-                        else
-                          ListTile(
-                            leading: const Icon(
-                              Icons.block,
-                              color: tayarakMuted,
-                            ),
-                            title: Text(isolate(text(s['shop']))),
-                            subtitle: Text(holdText(text(s['hold']))),
+                Panel(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 6,
+                    vertical: 4,
+                  ),
+                  edge: vendorOrderId == s['vendorOrderId']
+                      ? tayarakRed
+                      : tayarakLine,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      // A shop that cannot be chosen is a plain row (a disabled radio greys its text below AA).
+                      if (s['hold'] == null)
+                        RadioListTile<String>(
+                          value: text(s['vendorOrderId']),
+                          contentPadding: const EdgeInsetsDirectional.only(
+                            end: 8,
                           ),
-                        if (vendorOrderId == s['vendorOrderId'])
-                          for (final item in objects(s['items']))
-                            if (integer(item['returnableQty']) > 0)
-                              _QtyRow(
-                                name: text(item['name']),
-                                max: integer(item['returnableQty']),
-                                value:
-                                    quantities[text(item['orderItemId'])] ?? 0,
-                                onChanged: busy
-                                    ? null
-                                    : (n) => setState(
-                                        () =>
-                                            quantities[text(
-                                                  item['orderItemId'],
-                                                )] =
-                                                n,
-                                      ),
-                              ),
-                      ],
-                    ),
+                          title: Text(
+                            isolate(text(s['shop'])),
+                            style: const TextStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        )
+                      else
+                        ListTile(
+                          contentPadding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                          ),
+                          leading: const Icon(Icons.block, color: tayarakMuted),
+                          title: Text(
+                            isolate(text(s['shop'])),
+                            style: const TextStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          subtitle: Text(
+                            holdText(text(s['hold'])),
+                            style: const TextStyle(
+                              color: tayarakMuted,
+                              fontSize: 12.5,
+                            ),
+                          ),
+                        ),
+                      if (vendorOrderId == s['vendorOrderId'])
+                        for (final item in objects(s['items']))
+                          if (integer(item['returnableQty']) > 0) ...[
+                            const Divider(height: 1, indent: 10, endIndent: 10),
+                            _QtyRow(
+                              name: text(item['name']),
+                              max: integer(item['returnableQty']),
+                              value: quantities[text(item['orderItemId'])] ?? 0,
+                              onChanged: busy
+                                  ? null
+                                  : (n) => setState(
+                                      () =>
+                                          quantities[text(
+                                                item['orderItemId'],
+                                              )] =
+                                              n,
+                                    ),
+                            ),
+                          ],
+                    ],
                   ),
                 ),
             ],
           ),
         ),
         if (shop != null) ...[
-          Text(
-            tr('السبب'),
-            style: const TextStyle(fontWeight: FontWeight.w800),
-          ),
+          const SizedBox(height: 8),
+          SectionTitle(tr('السبب')),
           Wrap(
             spacing: 8,
             children: [
               for (final e in liveReturnReasons.entries)
-                ChoiceChip(
-                  label: Text(e.value),
+                ChoicePill(
+                  label: e.value,
                   selected: reason == e.key,
-                  onSelected: busy
-                      ? null
-                      : (_) => setState(() => reason = e.key),
+                  onTap: busy ? null : () => setState(() => reason = e.key),
                 ),
             ],
           ),
+          const SizedBox(height: 10),
           TextField(
             controller: note,
             maxLength: 1000,
             maxLines: 3,
-            decoration: InputDecoration(labelText: tr('تفاصيل (اختياري)')),
+            decoration: InputDecoration(
+              labelText: tr('تفاصيل (اختياري)'),
+              alignLabelWithHint: true,
+            ),
           ),
           if (photosFor == null) ...[
             if (photos.isNotEmpty)
-              Wrap(
-                spacing: 8,
-                children: [
-                  for (final photo in photos)
-                    InputChip(
-                      avatar: ClipRRect(
-                        borderRadius: BorderRadius.circular(6),
-                        child: Image.memory(
-                          photo.$1,
-                          width: 24,
-                          height: 24,
-                          fit: BoxFit.cover,
-                          cacheWidth: 96,
-                        ),
-                      ),
-                      label: Text(tr('صورة')),
-                      deleteButtonTooltipMessage: tr('شيل الصورة'),
-                      onDeleted: busy
-                          ? null
-                          : () => setState(() => photos.remove(photo)),
-                    ),
-                ],
+              Padding(
+                padding: const EdgeInsets.only(bottom: 10),
+                child: Wrap(
+                  spacing: 10,
+                  runSpacing: 10,
+                  children: [for (final photo in photos) _chosenPhoto(photo)],
+                ),
               ),
             if (photos.length < orderPhotosPerStep)
-              OutlinedButton.icon(
-                onPressed: busy ? null : choosePhoto,
-                icon: const Icon(Icons.add_a_photo_outlined),
-                label: Text(tr('ضيف صورة للمشكلة (اختياري)')),
+              _PhotoTile(
+                label: tr('ضيف صورة للمشكلة (اختياري)'),
+                onTap: busy ? null : choosePhoto,
               ),
           ],
-          FilledButton(
-            onPressed: busy || chosen == 0 || reason == null ? null : send,
-            child: Text(tr('ابعت طلب الإرجاع')),
-          ),
         ],
       ],
     ),
   );
 }
 
+/// What happens with the money, or what was answered: a quiet grey strip inside a card.
+class _Reply extends StatelessWidget {
+  const _Reply(this.text);
+  final String text;
+  @override
+  Widget build(BuildContext context) => Container(
+    width: double.infinity,
+    margin: const EdgeInsets.only(top: 10),
+    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+    decoration: BoxDecoration(
+      color: tayarakCanvas,
+      borderRadius: BorderRadius.circular(12),
+    ),
+    child: Text(text, style: const TextStyle(fontSize: 13, height: 1.6)),
+  );
+}
+
+class _DashedEdge extends CustomPainter {
+  const _DashedEdge();
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = tayarakField
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.5;
+    final edge = Path()
+      ..addRRect(
+        RRect.fromRectAndRadius(
+          (Offset.zero & size).deflate(1),
+          const Radius.circular(14),
+        ),
+      );
+    for (final metric in edge.computeMetrics()) {
+      for (var at = 0.0; at < metric.length; at += 9) {
+        canvas.drawPath(metric.extractPath(at, at + 5), paint);
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(_DashedEdge old) => false;
+}
+
+/// «Add a photo»: a dashed square with a camera and the words beside it; the whole row is the button.
+class _PhotoTile extends StatelessWidget {
+  const _PhotoTile({required this.label, required this.onTap});
+  final String label;
+  final VoidCallback? onTap;
+  @override
+  Widget build(BuildContext context) => Semantics(
+    button: true,
+    enabled: onTap != null,
+    child: InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(14),
+      child: Row(
+        children: [
+          const SizedBox(
+            width: 72,
+            height: 72,
+            child: CustomPaint(
+              painter: _DashedEdge(),
+              child: Center(
+                child: Icon(Icons.add_a_photo_outlined, color: tayarakMuted),
+              ),
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Text(
+              label,
+              style: const TextStyle(color: tayarakMuted, fontSize: 13),
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
+/// One product of the chosen shop and how many of it go back.
 class _QtyRow extends StatelessWidget {
   const _QtyRow({
     required this.name,
@@ -455,24 +616,54 @@ class _QtyRow extends StatelessWidget {
   final int max, value;
   final ValueChanged<int>? onChanged;
   @override
-  Widget build(BuildContext context) => Row(
-    children: [
-      Expanded(child: Text(name)),
-      IconButton(
-        tooltip: tr('أقل'),
-        onPressed: onChanged == null || value == 0
-            ? null
-            : () => onChanged!(value - 1),
-        icon: const Icon(Icons.remove_circle_outline),
-      ),
-      Text('$value / $max'),
-      IconButton(
-        tooltip: tr('أكتر'),
-        onPressed: onChanged == null || value >= max
-            ? null
-            : () => onChanged!(value + 1),
-        icon: const Icon(Icons.add_circle_outline),
-      ),
-    ],
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsetsDirectional.fromSTEB(10, 4, 4, 4),
+    child: Row(
+      children: [
+        Expanded(
+          child: Text(
+            name,
+            style: TextStyle(
+              fontSize: 14.5,
+              fontWeight: value > 0 ? FontWeight.w700 : FontWeight.w500,
+            ),
+          ),
+        ),
+        const SizedBox(width: 6),
+        DecoratedBox(
+          decoration: const ShapeDecoration(
+            shape: StadiumBorder(side: BorderSide(color: tayarakLine)),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              IconButton(
+                tooltip: tr('أقل'),
+                onPressed: onChanged == null || value == 0
+                    ? null
+                    : () => onChanged!(value - 1),
+                color: tayarakDeepRed,
+                icon: const Icon(Icons.remove, size: 20),
+              ),
+              Text(
+                '$value / $max',
+                style: const TextStyle(
+                  fontSize: 14.5,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              IconButton(
+                tooltip: tr('أكتر'),
+                onPressed: onChanged == null || value >= max
+                    ? null
+                    : () => onChanged!(value + 1),
+                color: tayarakDeepRed,
+                icon: const Icon(Icons.add, size: 20),
+              ),
+            ],
+          ),
+        ),
+      ],
+    ),
   );
 }

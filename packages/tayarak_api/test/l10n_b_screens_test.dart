@@ -176,6 +176,14 @@ void main() {
     await tester.pumpWidget(app(FavoritesScreen(api: api)));
     await tester.pumpAndSettle();
     expect(find.text('Favorites'), findsOneWidget);
+    // Shops and products each have a tab; shops come first.
+    expect(
+      find.byTooltip('Remove Al Salam Market from favorites'),
+      findsOneWidget,
+    );
+    expectEnglishOnly(tester);
+    await tester.tap(find.text('Products 1'));
+    await tester.pumpAndSettle();
     expect(
       find.byTooltip('Remove Baladi bread from favorites'),
       findsOneWidget,
@@ -214,7 +222,7 @@ void main() {
     await tester.pumpWidget(app(ReferralScreen(api: api)));
     await tester.pumpAndSettle();
     expect(find.text('Invite your friends'), findsWidgets);
-    expect(find.textContaining('2 of your friends'), findsOneWidget);
+    expect(find.text('Friends used your code'), findsOneWidget);
     expectEnglishOnly(tester);
     expectLtr(tester, find.text('Copy code'));
     await tester.pumpWidget(app(CreditsScreen(api: api)));

@@ -95,10 +95,9 @@ void main() {
         {'orderItemId': 'v1-1', 'qty': 1},
       ]);
       expect(sent.single['reason'], 'WRONG_ITEM');
-      expect(
-        find.text('مستني قرار خدمة العملاء • ${egp(1500)}'),
-        findsOneWidget,
-      );
+      // The state is a chip; the value of the products has its own line.
+      expect(find.text('مستني قرار خدمة العملاء'), findsOneWidget);
+      expect(find.text(egp(1500)), findsOneWidget);
       expect(find.textContaining('مضمون'), findsNothing);
       await tester.pumpWidget(const SizedBox());
       api.close();
@@ -255,10 +254,9 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(reads, 1);
-      expect(
-        find.text('مستني قرار خدمة العملاء • ${egp(1500)}'),
-        findsOneWidget,
-      );
+      // The state is a chip; the value of the products has its own line.
+      expect(find.text('مستني قرار خدمة العملاء'), findsOneWidget);
+      expect(find.text(egp(1500)), findsOneWidget);
       // Support approved it while the app was in the background.
       state = 'APPROVED';
       for (final step in [
@@ -274,10 +272,11 @@ void main() {
       await tester.pumpAndSettle();
       expect(reads, 2);
       expect(
-        find.text('اتوافق عليه • رجّع البضاعة للمحل • ${egp(1500)}'),
+        find.text('اتوافق عليه • رجّع البضاعة للمحل'),
         findsOneWidget,
         reason: 'the new state shows without pulling down',
       );
+      expect(find.text(egp(1500)), findsOneWidget);
       await tester.pump(const Duration(seconds: 15));
       await tester.pumpAndSettle();
       expect(reads, 3);

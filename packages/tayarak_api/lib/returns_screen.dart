@@ -186,13 +186,14 @@ class _ReturnsScreenState extends State<ReturnsScreen> with StepWork {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(
-      title: Text(rider ? tr('بضاعة لازم ترجع') : tr('المرتجعات والبلاغات')),
+    appBar: tayarakBar(
+      context,
+      title: rider ? tr('بضاعة لازم ترجع') : tr('المرتجعات والبلاغات'),
       actions: [
-        IconButton(
+        RoundIconButton(
+          icon: Icons.refresh,
           tooltip: tr('تحديث المرتجعات'),
           onPressed: busy ? null : load,
-          icon: Icon(Icons.refresh),
         ),
       ],
     ),
@@ -202,17 +203,13 @@ class _ReturnsScreenState extends State<ReturnsScreen> with StepWork {
             controller: scroll,
             onRefresh: load,
             children: [
-              SegmentedButton<bool>(
-                segments: [
-                  ButtonSegment(value: false, label: Text(tr('مفتوحة'))),
-                  ButtonSegment(value: true, label: Text(tr('مقفولة'))),
-                ],
-                selected: {closed},
-                onSelectionChanged: busy
+              _Views(
+                closed: closed,
+                onChanged: busy
                     ? null
                     : (value) {
                         setState(() {
-                          closed = value.single;
+                          closed = value;
                           clearPrivate();
                         });
                         load();
@@ -266,12 +263,92 @@ class _ReturnsScreenState extends State<ReturnsScreen> with StepWork {
                       : (action) => choose(row, action),
                 ),
               if (before != null)
-                OutlinedButton(
-                  onPressed: busy ? null : () => load(older: true),
-                  child: Text(tr('مرتجعات أقدم')),
+                Padding(
+                  padding: const EdgeInsets.only(top: 6),
+                  child: FilledButton.tonal(
+                    onPressed: busy ? null : () => load(older: true),
+                    child: Text(tr('مرتجعات أقدم')),
+                  ),
                 ),
             ],
           ),
+  );
+}
+
+/// «مفتوحة» and «مقفولة» side by side in a grey track; the chosen one is the white one. Each side is 48 high to
+/// the finger, and the white part is drawn a little inside it.
+class _Views extends StatelessWidget {
+  const _Views({required this.closed, required this.onChanged});
+  final bool closed;
+  final ValueChanged<bool>? onChanged;
+  @override
+  Widget build(BuildContext context) => DecoratedBox(
+    decoration: BoxDecoration(
+      color: tayarakCanvas,
+      borderRadius: BorderRadius.circular(12),
+    ),
+    child: IntrinsicHeight(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (final (value, label) in [
+            (false, tr('مفتوحة')),
+            (true, tr('مقفولة')),
+          ])
+            Expanded(
+              child: Semantics(
+                button: true,
+                selected: value == closed,
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(12),
+                  onTap: onChanged == null || value == closed
+                      ? null
+                      : () => onChanged!(value),
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(minHeight: 48),
+                    child: Padding(
+                      padding: const EdgeInsets.all(4),
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: value == closed
+                              ? tayarakSurface
+                              : tayarakCanvas,
+                          borderRadius: BorderRadius.circular(9),
+                          border: Border.all(
+                            color: value == closed
+                                ? tayarakLine
+                                : tayarakCanvas,
+                          ),
+                        ),
+                        child: Center(
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 6,
+                              vertical: 4,
+                            ),
+                            child: Text(
+                              label,
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                fontSize: 13.5,
+                                height: 1.4,
+                                fontWeight: FontWeight.w700,
+                                color: value == closed
+                                    ? tayarakInk
+                                    : tayarakMuted,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    ),
   );
 }
 
@@ -292,144 +369,184 @@ Map<String, String> get _stepMeaning => {
   'CUSTOMER_WITHDREW': tr('البلاغ هيتقفل ومش هتقدر تفتحه تاني لنفس المحل.'),
 };
 
+/// One case: the shop and its state, what the problem is and with which items, then what each side wrote, in a grey
+/// strip, and what can be done now.
 class _ReturnCard extends StatelessWidget {
   const _ReturnCard({super.key, required this.row, required this.onStep});
   final ReturnCase row;
   final ValueChanged<String>? onStep;
   @override
-  Widget build(BuildContext context) => Card(
-    child: Padding(
-      padding: const EdgeInsets.all(16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Wrap(
-            spacing: 10,
-            runSpacing: 6,
-            alignment: WrapAlignment.spaceBetween,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              Text(
-                row.branch == row.vendor
-                    ? row.vendor
-                    : '${row.vendor} • ${row.branch}',
-                style: const TextStyle(
-                  fontSize: 17,
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-              StatusChip(
-                returnStateLabels[row.state]!,
-                tone: returnTone(row.state),
-              ),
-            ],
-          ),
-          if (row.address != null)
-            Padding(
-              padding: const EdgeInsets.only(top: 6),
-              child: Row(
+  Widget build(BuildContext context) => Panel(
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const PicBox(icon: Icons.storefront_outlined, size: 44, radius: 12),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Icon(
-                    Icons.location_on_outlined,
-                    color: tayarakRed,
-                    size: 20,
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 4,
+                    alignment: WrapAlignment.spaceBetween,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      Text(
+                        row.branch == row.vendor
+                            ? row.vendor
+                            : '${row.vendor} • ${row.branch}',
+                        style: const TextStyle(
+                          fontSize: 15,
+                          height: 1.5,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      StatusChip(
+                        returnStateLabels[row.state]!,
+                        tone: returnTone(row.state),
+                      ),
+                    ],
                   ),
-                  const SizedBox(width: 6),
-                  Expanded(child: Text(row.address!)),
+                  Text(
+                    returnReasonLabels[row.reason]!,
+                    style: const TextStyle(color: tayarakMuted, fontSize: 12.5),
+                  ),
                 ],
               ),
             ),
-          Text(
-            returnReasonLabels[row.reason]!,
-            style: const TextStyle(color: tayarakMuted),
-          ),
-          const Divider(),
-          for (final item in row.items) Text('${item.$1} × ${item.$2}'),
-          if (row.goodsPiasters != null) ...[
-            const SizedBox(height: 6),
-            Text(
-              tr('قيمة المنتجات: {amount}', {
-                'amount': egp(row.goodsPiasters!),
-              }),
-              style: const TextStyle(fontWeight: FontWeight.w700),
-            ),
-            Text(
-              tr('القيمة للتعريف بس، ومش وعد باسترداد.'),
-              style: TextStyle(color: tayarakMuted, fontSize: 13),
-            ),
           ],
-          ExpansionTile(
-            initiallyExpanded: !row.closed,
-            tilePadding: EdgeInsets.zero,
-            shape: const Border(),
-            title: Text(
-              tr('سجل الخطوات'),
-              style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
-            ),
-            children: [for (final event in row.events) _EventRow(event)],
-          ),
-          if (row.actions.any(_stepLabels.containsKey))
-            Wrap(
-              spacing: 10,
-              runSpacing: 8,
+        ),
+        if (row.address != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                for (final (index, action)
-                    in row.actions.where(_stepLabels.containsKey).indexed)
-                  index == 0
-                      ? FilledButton(
-                          onPressed: onStep == null
-                              ? null
-                              : () => onStep!(action),
-                          child: Text(_stepLabels[action]!),
-                        )
-                      : OutlinedButton(
-                          onPressed: onStep == null
-                              ? null
-                              : () => onStep!(action),
-                          child: Text(_stepLabels[action]!),
-                        ),
+                const Padding(
+                  padding: EdgeInsets.only(top: 2),
+                  child: Icon(
+                    Icons.location_on_outlined,
+                    color: tayarakMuted,
+                    size: 18,
+                  ),
+                ),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    row.address!,
+                    style: const TextStyle(fontSize: 13.5),
+                  ),
+                ),
               ],
             ),
+          ),
+        const SizedBox(height: 10),
+        for (final item in row.items)
+          Text(
+            '${item.$1} × ${item.$2}',
+            style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600),
+          ),
+        if (row.goodsPiasters != null) ...[
+          const DashedLine(),
+          KvRow(tr('قيمة المنتجات'), egp(row.goodsPiasters!)),
+          Text(
+            tr('القيمة للتعريف بس، ومش وعد باسترداد.'),
+            style: const TextStyle(color: tayarakMuted, fontSize: 12.5),
+          ),
         ],
-      ),
+        Theme(
+          data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+          child: ExpansionTile(
+            initiallyExpanded: !row.closed,
+            tilePadding: EdgeInsets.zero,
+            childrenPadding: EdgeInsets.zero,
+            shape: const Border(),
+            collapsedShape: const Border(),
+            iconColor: tayarakMuted,
+            collapsedIconColor: tayarakMuted,
+            title: Text(
+              tr('سجل الخطوات'),
+              style: const TextStyle(
+                color: tayarakInk,
+                fontSize: 14,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            children: [
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.fromLTRB(12, 10, 12, 2),
+                decoration: BoxDecoration(
+                  color: tayarakCanvas,
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [for (final event in row.events) _EventRow(event)],
+                ),
+              ),
+            ],
+          ),
+        ),
+        if (row.actions.any(_stepLabels.containsKey)) ...[
+          const SizedBox(height: 6),
+          Wrap(
+            spacing: 10,
+            runSpacing: 8,
+            children: [
+              for (final (index, action)
+                  in row.actions.where(_stepLabels.containsKey).indexed)
+                index == 0
+                    ? FilledButton(
+                        onPressed: onStep == null
+                            ? null
+                            : () => onStep!(action),
+                        child: Text(_stepLabels[action]!),
+                      )
+                    : OutlinedButton(
+                        onPressed: onStep == null
+                            ? null
+                            : () => onStep!(action),
+                        child: Text(_stepLabels[action]!),
+                      ),
+            ],
+          ),
+        ],
+      ],
     ),
   );
 }
 
+/// What one side did or wrote, and when.
 class _EventRow extends StatelessWidget {
   const _EventRow(this.event);
   final ReturnEvent event;
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(bottom: 12),
-    child: Row(
+    padding: const EdgeInsets.only(bottom: 10),
+    child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Padding(
-          padding: EdgeInsets.only(top: 8),
-          child: Icon(Icons.circle, size: 10, color: tayarakRed),
+        Text(
+          event.byMe
+              ? tr('{event} • أنت', {'event': returnEventLabels[event.kind]!})
+              : returnEventLabels[event.kind]!,
+          style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700),
         ),
-        const SizedBox(width: 12),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                event.byMe
-                    ? tr('{event} • أنت', {
-                        'event': returnEventLabels[event.kind]!,
-                      })
-                    : returnEventLabels[event.kind]!,
-                style: const TextStyle(fontWeight: FontWeight.w700),
-              ),
-              if (event.reason != null) Text(returnReasonLabels[event.reason]!),
-              if (event.note != null) Text('«${event.note}»'),
-              Text(
-                event.cairo,
-                style: const TextStyle(color: tayarakMuted, fontSize: 13),
-              ),
-            ],
+        if (event.reason != null)
+          Text(
+            returnReasonLabels[event.reason]!,
+            style: const TextStyle(fontSize: 13),
           ),
+        if (event.note != null)
+          Text('«${event.note}»', style: const TextStyle(fontSize: 13)),
+        Text(
+          event.cairo,
+          style: const TextStyle(color: tayarakMuted, fontSize: 12),
         ),
       ],
     ),
@@ -452,22 +569,28 @@ class _StepSheetState extends State<_StepSheet> {
   Widget build(BuildContext context) => SafeArea(
     child: SingleChildScrollView(
       padding: EdgeInsets.fromLTRB(
-        20,
+        16,
         0,
-        20,
-        20 + MediaQuery.viewInsetsOf(context).bottom,
+        16,
+        16 + MediaQuery.viewInsetsOf(context).bottom,
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(
-            _stepLabels[widget.action]!,
-            style: const TextStyle(fontSize: 21, fontWeight: FontWeight.w800),
+          Semantics(
+            header: true,
+            child: Text(
+              _stepLabels[widget.action]!,
+              style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800),
+            ),
           ),
-          const SizedBox(height: 6),
-          Text(_stepMeaning[widget.action]!),
-          const SizedBox(height: 14),
+          const SizedBox(height: 4),
+          Text(
+            _stepMeaning[widget.action]!,
+            style: const TextStyle(color: tayarakMuted, fontSize: 13.5),
+          ),
+          const SizedBox(height: 10),
           if (needsReason)
             RadioGroup<String>(
               groupValue: reason,
@@ -478,11 +601,18 @@ class _StepSheetState extends State<_StepSheet> {
                     RadioListTile(
                       value: value,
                       contentPadding: EdgeInsets.zero,
-                      title: Text(returnReasonLabels[value]!),
+                      title: Text(
+                        returnReasonLabels[value]!,
+                        style: const TextStyle(
+                          fontSize: 14.5,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
                     ),
                 ],
               ),
             ),
+          const SizedBox(height: 4),
           TextField(
             maxLength: 500,
             minLines: 2,
@@ -497,7 +627,10 @@ class _StepSheetState extends State<_StepSheet> {
             value: agreed,
             contentPadding: EdgeInsets.zero,
             controlAffinity: ListTileControlAffinity.leading,
-            title: Text(tr('راجعت السجل وموافق أسجّل الخطوة دي باسمي.')),
+            title: Text(
+              tr('راجعت السجل وموافق أسجّل الخطوة دي باسمي.'),
+              style: const TextStyle(fontSize: 13.5),
+            ),
             onChanged: (value) => setState(() => agreed = value ?? false),
           ),
           const SizedBox(height: 8),
@@ -580,8 +713,29 @@ class _ReturnRequestScreenState extends State<ReturnRequestScreen>
   @override
   Widget build(BuildContext context) {
     final open = options?.branches.where((b) => b.canRequest).toList() ?? [];
+    final form = current && options != null && options!.hold == null;
     return Scaffold(
-      appBar: AppBar(title: Text(tr('بلّغ عن مشكلة'))),
+      appBar: tayarakBar(context, title: tr('بلّغ عن مشكلة')),
+      // The one red button stays at the foot once a shop is chosen.
+      bottomNavigationBar: form && open.isNotEmpty && branch != null
+          ? BottomBar(
+              child: FilledButton(
+                onPressed: busy || pending != null || !ready
+                    ? null
+                    : () => send(
+                        StepCommand.request(
+                          widget.orderId,
+                          options!,
+                          branch!,
+                          reason!,
+                          quantities,
+                          note: note.trim().isEmpty ? null : note.trim(),
+                        ),
+                      ),
+                child: Text(tr('إرسال البلاغ للفرع')),
+              ),
+            )
+          : null,
       body: !current
           ? lostSession
           : PageBody(
@@ -625,13 +779,13 @@ class _ReturnRequestScreenState extends State<ReturnRequestScreen>
                     title: tr('كل محلات الطلب ليها بلاغ بالفعل'),
                   )
                 else if (options != null) ...[
-                  Text(
+                  Hint(
                     tr('تقدر تبلّغ لحد {time}', {
                       'time': options!.openUntilCairo,
                     }),
-                    style: const TextStyle(color: tayarakMuted),
+                    icon: Icons.schedule,
                   ),
-                  const SizedBox(height: 12),
+                  const SizedBox(height: 8),
                   TayarakSelect<ReturnableBranch>(
                     initialValue: branch,
                     decoration: InputDecoration(
@@ -653,39 +807,28 @@ class _ReturnRequestScreenState extends State<ReturnRequestScreen>
                           }),
                   ),
                   if (branch != null) ...[
-                    const SizedBox(height: 18),
-                    Text(
-                      tr('اختار المنتجات والكمية'),
-                      style: TextStyle(
-                        fontSize: 17,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                    for (final item in branch!.items) quantityRow(item),
                     const SizedBox(height: 14),
-                    Text(
-                      tr('إيه المشكلة؟'),
-                      style: TextStyle(
-                        fontSize: 17,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                    const SizedBox(height: 6),
+                    SectionTitle(tr('اختار المنتجات والكمية')),
+                    for (final (index, item) in branch!.items.indexed) ...[
+                      if (index > 0) const Divider(height: 1),
+                      quantityRow(item),
+                    ],
+                    const SizedBox(height: 12),
+                    SectionTitle(tr('إيه المشكلة؟')),
                     Wrap(
                       spacing: 8,
-                      runSpacing: 4,
                       children: [
                         for (final value in branch!.reasons)
-                          ChoiceChip(
-                            label: Text(returnReasonLabels[value]!),
+                          ChoicePill(
+                            label: returnReasonLabels[value]!,
                             selected: reason == value,
-                            onSelected: pending != null
+                            onTap: pending != null
                                 ? null
-                                : (_) => setState(() => reason = value),
+                                : () => setState(() => reason = value),
                           ),
                       ],
                     ),
-                    const SizedBox(height: 14),
+                    const SizedBox(height: 10),
                     TextField(
                       enabled: pending == null,
                       maxLength: 500,
@@ -694,6 +837,7 @@ class _ReturnRequestScreenState extends State<ReturnRequestScreen>
                       onChanged: (value) => note = value,
                       decoration: InputDecoration(
                         labelText: tr('تفاصيل تساعد المراجعة (اختياري)'),
+                        alignLabelWithHint: true,
                       ),
                     ),
                     CheckboxListTile(
@@ -704,26 +848,11 @@ class _ReturnRequestScreenState extends State<ReturnRequestScreen>
                         tr(
                           'فاهم إن البلاغ بيوصل للفرع للمراجعة، ومش وعد باسترداد فلوس.',
                         ),
+                        style: const TextStyle(fontSize: 13.5),
                       ),
                       onChanged: pending != null
                           ? null
                           : (value) => setState(() => agreed = value ?? false),
-                    ),
-                    const SizedBox(height: 8),
-                    FilledButton(
-                      onPressed: busy || pending != null || !ready
-                          ? null
-                          : () => send(
-                              StepCommand.request(
-                                widget.orderId,
-                                options!,
-                                branch!,
-                                reason!,
-                                quantities,
-                                note: note.trim().isEmpty ? null : note.trim(),
-                              ),
-                            ),
-                      child: Text(tr('إرسال البلاغ للفرع')),
                     ),
                   ],
                 ],
@@ -732,35 +861,71 @@ class _ReturnRequestScreenState extends State<ReturnRequestScreen>
     );
   }
 
+  /// One item of the order: a tick that it is part of the problem, its name, and how many of it.
   Widget quantityRow(ReturnableItem item) {
     final qty = quantities[item.id] ?? 0, locked = busy || pending != null;
-    return Row(
-      children: [
-        Expanded(
-          child: Text(
-            tr('{name} (من {qty})', {'name': item.name, 'qty': item.qty}),
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: Row(
+        children: [
+          Checkbox(
+            value: qty > 0,
+            semanticLabel: item.name,
+            onChanged: locked
+                ? null
+                : (on) =>
+                      setState(() => quantities[item.id] = on == true ? 1 : 0),
           ),
-        ),
-        IconButton(
-          tooltip: tr('تقليل {name}', {'name': item.name}),
-          onPressed: locked || qty == 0
-              ? null
-              : () => setState(() => quantities[item.id] = qty - 1),
-          icon: const Icon(Icons.remove_circle_outline),
-        ),
-        Text(
-          '$qty',
-          semanticsLabel: tr('الكمية {qty}', {'qty': qty}),
-          style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
-        ),
-        IconButton(
-          tooltip: tr('زيادة {name}', {'name': item.name}),
-          onPressed: locked || qty >= item.qty
-              ? null
-              : () => setState(() => quantities[item.id] = qty + 1),
-          icon: const Icon(Icons.add_circle_outline),
-        ),
-      ],
+          Expanded(
+            child: Text(
+              tr('{name} (من {qty})', {'name': item.name, 'qty': item.qty}),
+              style: TextStyle(
+                fontSize: 14.5,
+                fontWeight: qty > 0 ? FontWeight.w700 : FontWeight.w500,
+              ),
+            ),
+          ),
+          const SizedBox(width: 6),
+          DecoratedBox(
+            decoration: const ShapeDecoration(
+              shape: StadiumBorder(side: BorderSide(color: tayarakLine)),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                IconButton(
+                  tooltip: tr('تقليل {name}', {'name': item.name}),
+                  onPressed: locked || qty == 0
+                      ? null
+                      : () => setState(() => quantities[item.id] = qty - 1),
+                  color: tayarakDeepRed,
+                  icon: const Icon(Icons.remove, size: 20),
+                ),
+                ConstrainedBox(
+                  constraints: const BoxConstraints(minWidth: 18),
+                  child: Text(
+                    '$qty',
+                    textAlign: TextAlign.center,
+                    semanticsLabel: tr('الكمية {qty}', {'qty': qty}),
+                    style: const TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ),
+                IconButton(
+                  tooltip: tr('زيادة {name}', {'name': item.name}),
+                  onPressed: locked || qty >= item.qty
+                      ? null
+                      : () => setState(() => quantities[item.id] = qty + 1),
+                  color: tayarakDeepRed,
+                  icon: const Icon(Icons.add, size: 20),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
