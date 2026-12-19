@@ -6,7 +6,8 @@ export const pharmacyNote = 'المحادثة دي للأسئلة بس، ومش 
 export const pharmacyQuick = ['أيوه متوفر عندنا', 'مش متوفر دلوقتي', 'ممكن تعدّي على الصيدلية ونشوف معاك'];
 /** Any other shop, before the customer orders (owner, 18 December 2026; docs/production/SHOP_CHAT.md). */
 export const shopNote = 'المحادثة دي للأسئلة قبل الطلب. الطلب والدفع من التطبيق بس. الرسايل والصور بتتمسح بعد {days} يوم.';
-export const shopQuick = ['أيوه متوفر', 'مش متوفر دلوقتي', 'ابعتلك صورة دلوقتي'];
+/** Design v5 (owner, 19 December 2026): the shop's three quick answers; each one sends its words, nothing else. */
+export const shopQuick = ['موجود', 'خلصان النهارده', 'هيبقى جاهز خلال 15 دقيقة'];
 /** The note and the quick replies for a conversation with a shop of this category. */
 export const chatTexts = category => category === 'PHARMACY' ? { note: pharmacyNote, quick: pharmacyQuick } : { note: shopNote, quick: shopQuick };
 /** Whether every branch of this account is a pharmacy (the page then speaks of the pharmacy). */

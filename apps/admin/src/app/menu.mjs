@@ -25,3 +25,8 @@ export function availabilityWord(product) {
   if (!product.isAvailable) return 'متوقف';
   return product.stockQuantity > 0 ? 'متاح' : 'الكمية خلصت';
 }
+/** How much an offer takes off, in whole percent of the price before it (shown beside the offer; never charged). */
+export function offerPercent(was, now) {
+  if (!Number.isSafeInteger(was) || !Number.isSafeInteger(now) || was <= 0 || now < 0 || now >= was) return 0;
+  return Math.round(((was - now) * 100) / was);
+}

@@ -60,6 +60,7 @@ const screens = [
   { href: '/merchant/sales', label: msg('مبيعات الفروع'), short: msg('المبيعات'), shop: msg('المبيعات'), icon: 'chart', roles: ['MERCHANT'] },
   { href: '/merchant/reviews', label: msg('تقييمات الفروع'), shop: msg('التقييمات'), icon: 'star', roles: ['MERCHANT'] },
   { href: '/merchant/promotions', label: msg('عروض فروعك'), shop: msg('العروض'), icon: 'price', roles: ['MERCHANT'] },
+  { href: '/merchant/hours', label: msg('مواعيد الشغل'), icon: 'clock', roles: ['MERCHANT'] },
   { href: '/merchant/settings', label: msg('إعدادات المحل'), short: msg('الإعدادات'), shop: msg('إعدادات المحل'), icon: 'gear', roles: ['MERCHANT'] },
   { href: '/merchant/help', label: msg('المساعدة'), shop: msg('مساعدة'), icon: 'help', roles: ['MERCHANT'] },
 ];
@@ -69,7 +70,7 @@ const sections = [
   { label: msg('العملاء'), hrefs: ['/support', '/support/chats', '/support/reports', '/recovery', '/support/reviews', '/merchant/pharmacy-chats'] },
   { label: msg('الفلوس'), hrefs: ['/finance', '/finance/payments', '/finance/live', '/finance/settlements', '/finance/sales', '/merchant/statement', '/merchant/sales'] },
   { label: msg('الناس'), hrefs: ['/vendors', '/catalog', '/riders', '/join-requests', '/accounts', '/merchant/promotions', '/merchant/reviews'] },
-  { label: msg('الإعدادات'), hrefs: ['/regions', '/rollout', '/pricing', '/banners', '/promotions', '/home-rows', '/referrals', '/merchant/settings', '/merchant/help'] },
+  { label: msg('الإعدادات'), hrefs: ['/regions', '/rollout', '/pricing', '/banners', '/promotions', '/home-rows', '/referrals', '/merchant/hours', '/merchant/settings', '/merchant/help'] },
   { label: msg('النظام'), hrefs: ['/health', '/backups', '/audit'] },
 ];
 /** Four screens within a thumb's reach on a phone, by role. */
@@ -82,7 +83,7 @@ const staffQuick = ['/overview', '/orders', '/operations', '/support'];
 const briefMode: Record<string, string> = { live: msg('كاش حقيقي'), paused: msg('الكاش متوقف'), demo: msg('تجريبي') };
 const portalRoles = ['ADMIN', 'SUPER_ADMIN', 'SUPPORT', 'FINANCE', 'MERCHANT'];
 /** A shop's menu is short, so it is one list in the order of picture 5 (design v5); help sits at the bottom. */
-const shopMenu = ['/merchant', '/catalog', '/merchant/promotions', '/merchant/pharmacy-chats', '/merchant/reviews', '/merchant/sales', '/merchant/statement', '/merchant/returns', '/merchant/settings'];
+const shopMenu = ['/merchant', '/catalog', '/merchant/promotions', '/merchant/pharmacy-chats', '/merchant/reviews', '/merchant/returns', '/merchant/sales', '/merchant/statement', '/merchant/hours', '/merchant/settings'];
 const helpPage = '/merchant/help';
 /** The part of the portal, under the brand. */
 const areas: Record<string, string> = { MERCHANT: msg('للمحلات'), ADMIN: msg('الإدارة'), SUPER_ADMIN: msg('الإدارة'), SUPPORT: msg('خدمة العملاء'), FINANCE: msg('المالية') };
@@ -133,9 +134,14 @@ export default function SessionGate({ title, roles, children }: { title: string;
   useEffect(() => { sheet.current?.close(); }, [pathname]);
   const pharmacy = usePharmacyMenu(session, actor);
   const enter = (current: Actor) => { setActor(current); if (!roles.includes(current.role)) router.replace(screens.find(screen => screen.roles.includes(current.role))!.href); };
+  // Design v5: the sign-in on one side, and on the other the way a new shop joins (/join, reviewed by staff).
   if (!actor) return <main className="login">
-    <section className="login-brand"><Preferences /><Brand area={msg('بوابة المحلات والإدارة')} /><h1>{t('كل طلب، من كل محل، في رحلة واحدة.')}</h1><p>{t('بوابة المحلات والإدارة • نسخة تجريبية ببيانات مصطنعة. الطلبات والدفع والتحويلات الحقيقية غير مفعّلة.')}</p><Link href="/">{t('مشاهدة محاكاة المسار')}</Link></section>
-    <SignIn title={title} session={session} roles={portalRoles} onActor={enter} /></main>;
+    <section className="login-main"><Brand area={msg('لوحة المحلات والإدارة')} />
+      <SignIn title={title} session={session} roles={portalRoles} onActor={enter} />
+      <Preferences /><p className="small-note">{t('بوابة المحلات والإدارة • نسخة تجريبية ببيانات مصطنعة. الطلبات والدفع والتحويلات الحقيقية غير مفعّلة.')} <Link href="/">{t('مشاهدة محاكاة المسار')}</Link></p></section>
+    <aside className="login-join" aria-labelledby="join-title"><span className="join-art" aria-hidden="true">🛵</span><h2 id="join-title">{t('عندك محل؟')}</h2><p>{t('انضم لطيارك وخلّي طلباتك توصل لحد بيت العميل.')}</p>
+      <ol><li>{t('سجّل بيانات محلك')}</li><li>{t('الإدارة بتراجع وتكلمك')}</li><li>{t('ارفع المنيو وابدأ استقبل طلبات')}</li></ol>
+      <Link className="button join-button" href="/join">{t('انضم كمحل')}</Link></aside></main>;
   // The service refuses everything else until this is done.
   if (actor.mustEnroll) return <main className="enrol"><Brand /><h1>{t('حساب الإدارة محتاج خطوة تانية للدخول')}</h1><SecondStep session={session} expired={() => setActor(null)} mfa={{ available: true, required: true, enabled: false, recoveryCodesLeft: 0 }} onChange={() => setActor(session.enrolled())} /><button onClick={() => { setActor(null); void session.logout(browserToken); }}>{t('تسجيل الخروج')}</button></main>;
   const shop = actor.role === 'MERCHANT', isStaff = staff.includes(actor.role);
