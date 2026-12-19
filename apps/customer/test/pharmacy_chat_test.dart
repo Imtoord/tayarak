@@ -78,9 +78,8 @@ void main() {
     final api = await customer(open: false);
     await tester.pumpWidget(MaterialApp(home: CustomerHome(client: api)));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('صيدليات').first);
-    await tester.pumpAndSettle();
+    // Design v5: the tile shows only where staff opened questions to pharmacies; medicine is never sold.
+    expect(find.text('صيدليات'), findsNothing);
     expect(find.byType(PharmacyListScreen), findsNothing);
-    expect(find.textContaining('شراء الأدوية غير مفعّل'), findsOneWidget);
   });
 }

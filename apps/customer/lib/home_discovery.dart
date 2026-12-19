@@ -4,13 +4,13 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tayarak_api/l10n.dart';
 import 'package:tayarak_api/recently_viewed.dart';
-import 'package:tayarak_api/shop_pictures.dart';
 import 'package:tayarak_api/tayarak_api.dart';
 import 'package:tayarak_api/ui.dart';
 
 import 'cart_store.dart';
 import 'cart_ui.dart';
 import 'connected_customer.dart';
+import 'customer_design.dart';
 import 'floating_cart.dart';
 
 /// The rows under the banners on the home (roadmap F10.1, docs/DISCOVERY_AND_ADDRESSES.md):
@@ -110,7 +110,7 @@ class _HomeDiscoveryRowsState extends State<HomeDiscoveryRows> {
             if (loading && found.categories.isEmpty && found.featured.isEmpty)
               const HomeRowSkeleton(key: Key('home-rows-loading')),
             if (found.categories.isNotEmpty) ...[
-              RowHeading(tr('تسوّق حسب القسم')),
+              SectionTitle(tr('تسوّق حسب القسم')),
               SidewaysRow(
                 key: const Key('home-categories'),
                 children: [
@@ -123,7 +123,7 @@ class _HomeDiscoveryRowsState extends State<HomeDiscoveryRows> {
               ),
             ],
             if (found.featured.isNotEmpty) ...[
-              RowHeading(tr('مميز')),
+              SectionTitle(tr('مميز')),
               SidewaysRow(
                 key: const Key('home-featured'),
                 children: [
@@ -137,7 +137,7 @@ class _HomeDiscoveryRowsState extends State<HomeDiscoveryRows> {
               ),
             ],
             if (found.offersEnabled && found.offers.isNotEmpty) ...[
-              RowHeading(tr('عروض')),
+              SectionTitle(tr('أكواد خصم')),
               SidewaysRow(
                 key: const Key('home-offers'),
                 children: [
@@ -146,7 +146,7 @@ class _HomeDiscoveryRowsState extends State<HomeDiscoveryRows> {
               ),
             ],
             if (seen.isNotEmpty) ...[
-              RowHeading(tr('شفتها قريب')),
+              SectionTitle(tr('شفتها قريب')),
               SidewaysRow(
                 key: const Key('home-recent'),
                 children: [
@@ -167,36 +167,20 @@ class _HomeDiscoveryRowsState extends State<HomeDiscoveryRows> {
   }
 }
 
-class RowHeading extends StatelessWidget {
-  const RowHeading(this.title, {super.key});
-  final String title;
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(top: 22, bottom: 10),
-    child: Semantics(
-      header: true,
-      child: Text(
-        title,
-        style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w900),
-      ),
-    ),
-  );
-}
-
-/// A row that scrolls sideways. Its height follows its tallest card, so larger text grows the row instead of
-/// clipping it.
+/// A row that scrolls sideways, with the page's 16-point edges. Its height follows its tallest card, so larger text
+/// grows the row instead of clipping it.
 class SidewaysRow extends StatelessWidget {
   const SidewaysRow({super.key, required this.children});
   final List<Widget> children;
   @override
   Widget build(BuildContext context) => SingleChildScrollView(
     scrollDirection: Axis.horizontal,
-    clipBehavior: Clip.none,
+    padding: const EdgeInsets.symmetric(horizontal: 16),
     child: Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         for (var i = 0; i < children.length; i++) ...[
-          if (i > 0) const SizedBox(width: 10),
+          if (i > 0) const SizedBox(width: 12),
           children[i],
         ],
       ],
@@ -214,40 +198,20 @@ class CategoryTile extends StatelessWidget {
   final VoidCallback onTap;
   @override
   Widget build(BuildContext context) => Semantics(
-    button: true,
     label: tr('قسم {name}', {'name': category.name}),
     excludeSemantics: true,
-    child: Material(
-      color: tayarakRedSoft,
-      shape: const StadiumBorder(),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onTap,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 48, minWidth: 48),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const Icon(Icons.category_outlined, color: tayarakRed),
-                const SizedBox(width: 8),
-                Text(
-                  category.name,
-                  style: const TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
+    button: true,
+    child: V5Chip(
+      label: category.name,
+      icon: Icons.category_outlined,
+      selected: false,
+      onTap: onTap,
     ),
   );
 }
 
+/// A shop in a sideways row (design v5): its big picture, its name with the rating beside it, and its time and fee
+/// line, or when it opens again.
 class FeaturedShopCard extends StatelessWidget {
   const FeaturedShopCard({
     super.key,
@@ -260,89 +224,88 @@ class FeaturedShopCard extends StatelessWidget {
   final Branch branch;
   final VoidCallback onTap;
 
-  /// False for the same card in a plain list of shops («مفتوح دلوقتي»): no «مميز» badge.
+  /// False for the same card in a plain list of shops («مفتوح دلوقتي»): no «مميز» label.
   final bool featured;
   @override
   Widget build(BuildContext context) {
     final closed = branch.closedLine();
+    final width = cardWidth(context, 236);
     return SizedBox(
-      width: cardWidth(context, 168),
+      width: width,
       child: Semantics(
         button: true,
         label: [
           featured
               ? tr('محل مميز: {name}', {'name': branch.vendorName})
               : tr('محل: {name}', {'name': branch.vendorName}),
+          ratingWords(branch.rating),
+          ?prepText(branch),
+          ?deliveryFromText(branch),
           ?closed,
         ].join(tr('، ')),
         excludeSemantics: true,
         child: Material(
-          color: Colors.white,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(18),
-            side: const BorderSide(color: tayarakLine),
-          ),
-          clipBehavior: Clip.antiAlias,
+          type: MaterialType.transparency,
           child: InkWell(
             onTap: onTap,
-            child: Padding(
-              padding: const EdgeInsets.all(12),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  // Wraps instead of overflowing when the badge's word is long or the text large.
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 6,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    children: [
-                      ShopLogo(
-                        api: api,
-                        branch: branch,
-                        fallback: categoryIcon(branch.category),
-                      ),
-                      if (featured)
-                        Container(
+            borderRadius: BorderRadius.circular(14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Stack(
+                  children: [
+                    ShopPicture(
+                      api: api,
+                      branch: branch,
+                      width: width,
+                      height: 118,
+                      dim: closed != null,
+                    ),
+                    if (featured)
+                      PositionedDirectional(
+                        top: 8,
+                        start: 8,
+                        child: Container(
                           padding: const EdgeInsets.symmetric(
                             horizontal: 8,
-                            vertical: 2,
+                            vertical: 1,
                           ),
                           decoration: BoxDecoration(
                             color: tayarakGold,
-                            borderRadius: BorderRadius.circular(10),
+                            borderRadius: BorderRadius.circular(8),
                           ),
                           child: Text(
                             tr('مميز'),
                             style: const TextStyle(
                               color: tayarakInk,
                               fontSize: 12,
-                              fontWeight: FontWeight.w900,
+                              fontWeight: FontWeight.w800,
                             ),
                           ),
                         ),
-                    ],
-                  ),
-                  const SizedBox(height: 8),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                ShopTitle(
+                  name: branch.vendorName,
+                  rating: branch.rating,
+                  maxLines: 1,
+                ),
+                if (closed != null)
                   Text(
-                    branch.vendorName,
+                    closed,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
-                      fontSize: 15,
-                      fontWeight: FontWeight.w800,
+                      color: tayarakDeepRed,
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w700,
                     ),
-                  ),
-                  Text(
-                    closed ?? branch.label,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      color: closed == null ? tayarakMuted : tayarakDeepRed,
-                      fontSize: 13,
-                    ),
-                  ),
-                ],
-              ),
+                  )
+                else
+                  ShopMeta(branch: branch),
+              ],
             ),
           ),
         ),
@@ -389,8 +352,8 @@ class OfferCard extends StatelessWidget {
     child: Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: tayarakRedSoft,
-        borderRadius: BorderRadius.circular(18),
+        color: tayarakGoldSoft,
+        borderRadius: BorderRadius.circular(16),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -461,15 +424,11 @@ class RecentProductCard extends StatelessWidget {
       excludeSemantics: true,
       child: Material(
         color: Colors.white,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(18),
-          side: const BorderSide(color: tayarakLine),
-        ),
-        clipBehavior: Clip.antiAlias,
         child: InkWell(
           onTap: onTap,
+          borderRadius: BorderRadius.circular(14),
           child: Padding(
-            padding: const EdgeInsets.all(8),
+            padding: EdgeInsets.zero,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -489,7 +448,8 @@ class RecentProductCard extends StatelessWidget {
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
-                    fontSize: 13.5,
+                    fontSize: 14,
+                    height: 1.4,
                     fontWeight: FontWeight.w700,
                   ),
                 ),
@@ -553,7 +513,7 @@ class _HomeRowSkeletonState extends State<HomeRowSkeleton>
       child: FadeTransition(
         opacity: Tween(begin: .45, end: 1.0).animate(pulse),
         child: Padding(
-          padding: const EdgeInsets.only(top: 22),
+          padding: const EdgeInsets.fromLTRB(16, 22, 16, 0),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -564,7 +524,7 @@ class _HomeRowSkeletonState extends State<HomeRowSkeleton>
                   children: [
                     for (var i = 0; i < 3; i++) ...[
                       if (i > 0) const SizedBox(width: 10),
-                      box(96, 48, 24),
+                      Flexible(child: box(96, 48, 24)),
                     ],
                   ],
                 ),
@@ -660,72 +620,23 @@ class _CategoryProductsScreenState extends State<CategoryProductsScreen> {
   Widget row(CatalogHit hit) {
     final qty = store.qtyOf(hit.product.id);
     final closed = hit.branch.closedLine();
-    return Card(
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: () => open(hit),
-        child: Padding(
-          padding: const EdgeInsets.all(10),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              SizedBox.square(
-                dimension: 64,
-                child: ProductPicture(
-                  api: widget.api,
-                  imageId: hit.product.imageId,
-                  imageUrl: hit.product.imageUrl,
-                  thumbUrl: hit.product.thumbUrl,
-                  name: hit.product.name,
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      hit.product.name,
-                      style: const TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                    Text(
-                      closed == null
-                          ? hit.branch.vendorName
-                          : '${hit.branch.vendorName} • $closed',
-                      style: const TextStyle(color: tayarakMuted),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      egp(hit.product.piasters),
-                      style: const TextStyle(
-                        color: tayarakDeepRed,
-                        fontSize: 15,
-                        fontWeight: FontWeight.w900,
-                      ),
-                    ),
-                    const SizedBox(height: 6),
-                    QtyStepper(
-                      qty: qty,
-                      name: hit.product.name,
-                      enabled:
-                          store.cart?.id != null && closed == null && !busy,
-                      addTooltip: tr('إضافة {name} للسلة', {
-                        'name': hit.product.name,
-                      }),
-                      onSet: (value) => store.setQty(
-                        hit.product.id,
-                        value,
-                        unitPiasters: hit.product.piasters,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
+    return ProductRow(
+      api: widget.api,
+      product: hit.product,
+      subtitle: closed == null
+          ? hit.branch.vendorName
+          : '${hit.branch.vendorName} • $closed',
+      onTap: () => open(hit),
+      control: QtyStepper(
+        qty: qty,
+        name: hit.product.name,
+        floating: true,
+        enabled: store.cart?.id != null && closed == null && !busy,
+        addTooltip: tr('إضافة {name} للسلة', {'name': hit.product.name}),
+        onSet: (value) => store.setQty(
+          hit.product.id,
+          value,
+          unitPiasters: hit.product.piasters,
         ),
       ),
     );
@@ -745,26 +656,38 @@ class _CategoryProductsScreenState extends State<CategoryProductsScreen> {
             : null,
         body: !widget.api.authenticated
             ? sessionLost(context)
-            : PageBody(
+            : RefreshIndicator(
                 onRefresh: load,
-                children: [
-                  if (busy && page == null) const ProductSkeleton(),
-                  if (error != null)
-                    Notice(
-                      error!,
-                      action: OutlinedButton(
-                        onPressed: busy ? null : load,
-                        child: Text(tr('جرّب تاني')),
+                child: ListView(
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  padding: const EdgeInsets.only(bottom: 24),
+                  children: [
+                    if (busy && page == null) const ProductSkeleton(),
+                    if (error != null)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 16),
+                        child: Notice(
+                          error!,
+                          action: OutlinedButton(
+                            onPressed: busy ? null : load,
+                            child: Text(tr('جرّب تاني')),
+                          ),
+                        ),
                       ),
-                    ),
-                  if (page != null && page!.products.isEmpty)
-                    EmptyState(
-                      icon: Icons.inventory_2_outlined,
-                      title: tr('مفيش منتجات متاحة دلوقتي.'),
-                    ),
-                  for (final hit in page?.products ?? const <CatalogHit>[])
-                    row(hit),
-                ],
+                    if (page != null && page!.products.isEmpty)
+                      EmptyState(
+                        icon: Icons.inventory_2_outlined,
+                        title: tr('مفيش منتجات متاحة دلوقتي.'),
+                      ),
+                    for (final (i, hit)
+                        in (page?.products ?? const <CatalogHit>[])
+                            .indexed) ...[
+                      if (i > 0)
+                        const Divider(height: 1, indent: 16, endIndent: 16),
+                      row(hit),
+                    ],
+                  ],
+                ),
               ),
       ),
     ),

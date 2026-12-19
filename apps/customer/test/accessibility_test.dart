@@ -10,7 +10,10 @@ import 'package:tayarak_customer/customer_anything.dart';
 import 'package:tayarak_customer/customer_quote_preview.dart';
 import 'package:tayarak_customer/customer_ride.dart';
 import 'package:tayarak_customer/customer_search.dart';
+import 'package:tayarak_customer/customer_help.dart';
+import 'package:tayarak_customer/customer_offers.dart';
 import 'package:tayarak_customer/main.dart';
+import 'package:tayarak_customer/order_tracking.dart';
 
 import 'anything_test.dart' show anythingJson;
 import 'connected_test.dart' show logged, response;
@@ -79,6 +82,32 @@ Map<String, Object?> rideAnswer([Map<String, Object?> change = const {}]) => {
 Future<http.Response> answer(http.Request request) async {
   final path = request.url.path;
   if (path.endsWith('/live/rides/active')) return response({'ride': null});
+  if (path.endsWith('live/customer/orders')) {
+    return response([
+      {
+        'id': 'order-live-1',
+        'status': 'OUT_FOR_DELIVERY',
+        'createdAt': _at,
+        'destinationText': 'بيت العيلة الكبير في البلد',
+        'deliveryFeePiasters': 1500000,
+        'toPayPiasters': 24691350,
+        'riderAssigned': true,
+        'chatAvailable': true,
+        'vendorOrders': [
+          {
+            'id': 'vo1',
+            'status': 'PICKED_UP',
+            'version': 1,
+            'itemTotalPiasters': 24691350,
+            'branch': {
+              'label': _long,
+              'vendor': {'name': _long},
+            },
+          },
+        ],
+      },
+    ]);
+  }
   if (path.endsWith('/live/rides/ride-1')) return response(rideAnswer());
   if (path.endsWith('/live/rides')) {
     return response({
@@ -256,7 +285,20 @@ final customerScreens = <String, Widget Function(TayarakApi)>{
       RidePointPicker(api: api, isPickup: true, showMap: false),
   'ride': (api) =>
       CustomerRideScreen(api: api, rideId: 'ride-1', showMap: false),
-  'my rides': (api) => CustomerRides(api: api),
+  'orders tab': (api) => Scaffold(
+    body: CustomerOrders(api: api, onSignIn: () {}),
+  ),
+  'offers tab': (api) => Scaffold(
+    body: CustomerOffersPage(
+      api: api,
+      region: 'r1',
+      onSignIn: () {},
+      onBrowseShops: () {},
+    ),
+  ),
+  'help': (api) => CustomerHelpScreen(api: api),
+  'tracking': (api) =>
+      CustomerOrderTracking(api: api, orderId: 'order-live-1', showMap: false),
 };
 
 void main() {

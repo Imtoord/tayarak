@@ -71,6 +71,8 @@ void main() {
       expect(events, [
         {'step': 'SHOP_VIEWED', 'branchId': 'b1'},
       ]);
+      await tester.ensureVisible(find.byTooltip('إضافة عيش بلدي للسلة').first);
+      await tester.pumpAndSettle();
       await tester.tap(find.byTooltip('إضافة عيش بلدي للسلة').first);
       await tester.pumpAndSettle();
       expect(qty, 1);

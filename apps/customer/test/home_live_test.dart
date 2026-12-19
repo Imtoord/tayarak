@@ -5,7 +5,8 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tayarak_api/tayarak_api.dart';
-import 'package:tayarak_customer/home_live_strip.dart';
+import 'package:tayarak_customer/home_live.dart';
+import 'package:tayarak_customer/order_tracking.dart';
 
 http.Response response(Object? value, [int status = 200]) => http.Response(
   jsonEncode(value),
@@ -80,48 +81,52 @@ Widget app(Widget child) => MaterialApp(
 );
 
 void main() {
-  testWidgets('an order on its way comes first, and opens «طلباتي»', (t) async {
-    var opened = 0;
-    final api = await signedIn([
-      {
-        'id': 'o1',
-        'status': 'OUT_FOR_DELIVERY',
-        'createdAt': DateTime.now().toIso8601String(),
-        'destinationText': 'البيت',
-        'deliveryFeePiasters': 1500,
-        'toPayPiasters': 2500,
-        'productsTotalPiasters': 1000,
-        'vendorOrders': [
-          {
-            'id': 'vo1',
-            'status': 'PICKED_UP',
-            'version': 1,
-            'itemTotalPiasters': 1000,
-            'branch': {
-              'label': 'فرع ديروط',
-              'vendor': {'name': 'مخبز الفجر'},
+  testWidgets(
+    'an order on its way shows as the dark bar «طلبك من …», and opens its tracking',
+    (t) async {
+      final api = await signedIn([
+        {
+          'id': 'o1',
+          'status': 'OUT_FOR_DELIVERY',
+          'createdAt': DateTime.now().toIso8601String(),
+          'destinationText': 'البيت',
+          'deliveryFeePiasters': 1500,
+          'toPayPiasters': 2500,
+          'productsTotalPiasters': 1000,
+          'vendorOrders': [
+            {
+              'id': 'vo1',
+              'status': 'PICKED_UP',
+              'version': 1,
+              'itemTotalPiasters': 1000,
+              'branch': {
+                'label': 'فرع ديروط',
+                'vendor': {'name': 'مخبز الفجر'},
+              },
             },
-          },
-        ],
-        'cashLedgerEntries': [],
-      },
-    ]);
-    await t.pumpWidget(
-      app(
-        HomeLiveStrip(api: api, region: 'ديروط', onOpenOrders: () => opened++),
-      ),
-    );
-    await t.pumpAndSettle();
-    expect(find.text('طلبك: في الطريق ليك'), findsOneWidget);
-    expect(find.text('مخبز الفجر'), findsOneWidget);
-    expect(find.text('مفتوح دلوقتي'), findsNothing);
-    await t.tap(find.byKey(const Key('home-active-order')));
-    expect(opened, 1);
-    await t.pumpWidget(const SizedBox());
-    api.close();
-  });
+          ],
+          'cashLedgerEntries': [],
+        },
+      ]);
+      await t.pumpWidget(app(HomeLiveBar(api: api, region: 'ديروط')));
+      await t.pumpAndSettle();
+      expect(find.textContaining('مخبز الفجر'), findsOneWidget);
+      expect(find.textContaining('طلبك من'), findsOneWidget);
+      expect(find.text('في الطريق ليك'), findsOneWidget);
+      await t.tap(find.byKey(const Key('home-active-order')));
+      await t.pumpAndSettle();
+      expect(find.byType(CustomerOrderTracking), findsOneWidget);
+      // The tracking shows the state, the third of four steps, and what is paid in cash.
+      expect(find.text('في الطريق ليك'), findsWidgets);
+      expect(find.bySemanticsLabel(RegExp('الخطوة 3 من 4')), findsOneWidget);
+      expect(find.text('هتدفع كاش للمندوب'), findsOneWidget);
+      expect(find.textContaining('25.00'), findsWidgets);
+      await t.pumpWidget(const SizedBox());
+      api.close();
+    },
+  );
 
-  testWidgets('no order: the shops open now, and only those', (t) async {
+  testWidgets('no order on its way: no bar', (t) async {
     final api = await signedIn([
       {
         'id': 'o0',
@@ -134,16 +139,25 @@ void main() {
         'cashLedgerEntries': [],
       },
     ]);
+    await t.pumpWidget(app(HomeLiveBar(api: api, region: 'ديروط')));
+    await t.pumpAndSettle();
+    expect(find.byKey(const Key('home-active-order')), findsNothing);
+    await t.pumpWidget(const SizedBox());
+    api.close();
+  });
+
+  testWidgets('«مفتوح دلوقتي»: the shops open now, and only those', (t) async {
+    final api = await signedIn([]);
     await t.pumpWidget(
-      app(HomeLiveStrip(api: api, region: 'ديروط', onOpenOrders: () {})),
+      app(HomeOpenNow(api: api, region: 'ديروط', onAll: () {})),
     );
     await t.pumpAndSettle();
     expect(find.text('مفتوح دلوقتي'), findsOneWidget);
     expect(find.textContaining('مخبز الفجر'), findsWidgets);
     expect(find.textContaining('مطعم مقفول'), findsNothing);
-    // A plain list of open shops: no «مميز» badge.
+    // A plain list of open shops: no «مميز» badge, and the rating beside the name.
     expect(find.text('مميز'), findsNothing);
-    expect(find.byKey(const Key('home-active-order')), findsNothing);
+    expect(find.textContaining('جديد'), findsOneWidget);
     await t.pumpWidget(const SizedBox());
     api.close();
   });
@@ -151,10 +165,18 @@ void main() {
   testWidgets('no area chosen: nothing at all', (t) async {
     final api = await signedIn([]);
     await t.pumpWidget(
-      app(HomeLiveStrip(api: api, region: null, onOpenOrders: () {})),
+      app(
+        Column(
+          children: [
+            HomeOpenNow(api: api, region: null, onAll: () {}),
+            HomeLiveBar(api: api, region: null),
+          ],
+        ),
+      ),
     );
     await t.pumpAndSettle();
     expect(find.text('مفتوح دلوقتي'), findsNothing);
+    expect(find.byKey(const Key('home-active-order')), findsNothing);
     await t.pumpWidget(const SizedBox());
     api.close();
   });

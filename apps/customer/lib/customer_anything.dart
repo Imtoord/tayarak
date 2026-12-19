@@ -11,6 +11,7 @@ import 'package:tayarak_api/tracking_screen.dart';
 import 'package:tayarak_api/ui.dart';
 
 import 'connected_customer.dart' show ApiWork, sessionLost;
+import 'customer_design.dart';
 import 'customer_addresses.dart';
 import 'map_tiles.dart';
 
@@ -339,7 +340,7 @@ class _AnythingRequestScreenState extends State<AnythingRequestScreen>
   Widget intro() => Container(
     padding: const EdgeInsets.all(16),
     decoration: BoxDecoration(
-      color: tayarakRedSoft,
+      color: tayarakCanvas,
       borderRadius: BorderRadius.circular(_cardRadius),
     ),
     child: Row(
@@ -348,7 +349,7 @@ class _AnythingRequestScreenState extends State<AnythingRequestScreen>
           child: CircleAvatar(
             radius: 24,
             backgroundColor: Colors.white,
-            child: Icon(Icons.shopping_basket_rounded, color: tayarakRed),
+            child: Icon(Icons.shopping_basket_rounded, color: tayarakDeepRed),
           ),
         ),
         const SizedBox(width: 12),
@@ -920,56 +921,7 @@ class _Progress extends StatelessWidget {
     return Semantics(
       label: tr('المرحلة: {name}', {'name': names[at]}),
       excludeSemantics: true,
-      child: Row(
-        children: [
-          for (var i = 0; i < names.length; i++)
-            Expanded(
-              child: Column(
-                children: [
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Container(
-                          height: 3,
-                          color: i == 0
-                              ? Colors.transparent
-                              : (i <= at ? tayarakRed : tayarakLine),
-                        ),
-                      ),
-                      CircleAvatar(
-                        radius: 12,
-                        backgroundColor: i <= at ? tayarakRed : tayarakLine,
-                        child: Icon(
-                          i < at ? Icons.check : Icons.circle,
-                          size: i < at ? 15 : 8,
-                          color: i <= at ? Colors.white : tayarakMuted,
-                        ),
-                      ),
-                      Expanded(
-                        child: Container(
-                          height: 3,
-                          color: i == names.length - 1
-                              ? Colors.transparent
-                              : (i < at ? tayarakRed : tayarakLine),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    names[i],
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: i == at ? FontWeight.w800 : FontWeight.w500,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-        ],
-      ),
+      child: StepBars(steps: names, done: at + 1),
     );
   }
 }
@@ -1232,7 +1184,7 @@ class _AnythingOrderScreenState extends State<AnythingOrderScreen>
                     ),
                   ),
                   if (const ['ACCEPTED', 'PURCHASED'].contains(o.status))
-                    LinkTile(
+                    LinkRow(
                       icon: Icons.delivery_dining,
                       title: tr('تابع المندوب'),
                       subtitle: tr('شوف مكان المندوب وإمتى هيوصل'),
@@ -1346,7 +1298,7 @@ class _AnythingOrderScreenState extends State<AnythingOrderScreen>
                     ),
                   ],
                   if (const ['DELIVERED', 'DISPUTED'].contains(o.status))
-                    LinkTile(
+                    LinkRow(
                       icon: Icons.star_rate_rounded,
                       title: tr('قيّم المندوب'),
                       subtitle: tr('قولنا رأيك في المندوب اللي جابلك طلبك'),
@@ -1378,7 +1330,7 @@ class _AnythingOrderScreenState extends State<AnythingOrderScreen>
                     ),
                   ],
                   if (o.finished)
-                    LinkTile(
+                    LinkRow(
                       icon: Icons.support_agent_outlined,
                       title: tr('محتاج مساعدة؟'),
                       subtitle: tr('كلّم خدمة العملاء'),
@@ -1440,10 +1392,10 @@ class AnythingOrderCard extends StatelessWidget {
             children: [
               const ExcludeSemantics(
                 child: CircleAvatar(
-                  backgroundColor: tayarakRedSoft,
+                  backgroundColor: tayarakTint,
                   child: Icon(
                     Icons.shopping_basket_outlined,
-                    color: tayarakRed,
+                    color: tayarakMuted,
                   ),
                 ),
               ),
@@ -1582,7 +1534,7 @@ class _AnythingOrdersStripState extends State<AnythingOrdersStrip> {
               await load();
             },
           ),
-        LinkTile(
+        LinkRow(
           icon: Icons.shopping_basket_outlined,
           title: tr('طلبات «اطلب أي حاجة»'),
           subtitle: tr('{n} طلب', {'n': '${rows.length}'}),
@@ -1632,12 +1584,12 @@ class _InfoTile extends StatelessWidget {
       minTileHeight: 64,
       leading: DecoratedBox(
         decoration: BoxDecoration(
-          color: tayarakRedSoft,
+          color: tayarakTint,
           borderRadius: BorderRadius.circular(14),
         ),
         child: Padding(
           padding: const EdgeInsets.all(10),
-          child: Icon(icon, color: tayarakRed),
+          child: Icon(icon, color: tayarakMuted),
         ),
       ),
       title: Text(

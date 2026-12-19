@@ -1,18 +1,18 @@
-/// The cart as one round button that floats over every page. It is dragged anywhere and rests at the nearer side,
-/// the way a phone's assistive button does, and it opens the cart even when the cart is empty.
+/// The cart as one red bar at the bottom of every page (design v5, owner 19 December 2026): how many, «شوف السلة»
+/// and the total. It shows while the cart has something in it, sits above the home's tabs, and stays away from the
+/// cart itself, the checkout, chats, sheets and pages that have a cart bar of their own.
 library;
 
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
-import 'package:tayarak_api/l10n.dart';
 import 'package:tayarak_api/tayarak_api.dart';
 import 'package:tayarak_api/chat_screen.dart' show chatRouteSettings;
-import 'package:tayarak_api/ui.dart';
 
 import 'cart_store.dart';
 import 'cart_ui.dart';
 import 'connected_customer.dart';
+import 'customer_design.dart';
 
 /// Given to the cart and the steps that confirm an order: the button stays away from them.
 const withoutFloatingCart = RouteSettings(name: 'without-floating-cart');
@@ -25,8 +25,8 @@ class FloatingCartController extends NavigatorObserver with ChangeNotifier {
   TayarakApi? _api;
   ValueChanged<String>? _onRegionSelected;
 
-  /// The button's corner once the customer has moved it.
-  Offset? place;
+  /// Pages that show their own cart bar (a shop's list or page): the floating one stays off them.
+  final _owned = <Route<dynamic>>{};
   bool _closed = false, _opened = false;
 
   TayarakApi? get api => _api;
@@ -45,14 +45,27 @@ class FloatingCartController extends NavigatorObserver with ChangeNotifier {
     _tell();
   }
 
-  /// Not over the cart itself, a checkout step, a chat, a dialog or a sheet.
+  /// Not over the cart itself, a checkout step, a chat, a dialog, a sheet or a page with its own cart bar.
   bool get visible {
     final top = _routes.lastOrNull;
     return _opened &&
         _api != null &&
         top is PageRoute &&
+        !_owned.contains(top) &&
         top.settings.name != withoutFloatingCart.name &&
         top.settings.name != chatRouteSettings.name;
+  }
+
+  /// The home (the first page) is on top: the bar sits above its tabs.
+  bool get onHome => _routes.length == 1;
+
+  /// [route] shows its own cart bar from now on.
+  void own(Route<dynamic> route) {
+    if (_owned.add(route)) _tell();
+  }
+
+  void release(Route<dynamic> route) {
+    if (_owned.remove(route)) _tell();
   }
 
   Future<void> open() async {
@@ -82,12 +95,14 @@ class FloatingCartController extends NavigatorObserver with ChangeNotifier {
   @override
   void didPop(Route<dynamic> route, Route<dynamic>? previousRoute) {
     _routes.remove(route);
+    _owned.remove(route);
     _tell();
   }
 
   @override
   void didRemove(Route<dynamic> route, Route<dynamic>? previousRoute) {
     _routes.remove(route);
+    _owned.remove(route);
     _tell();
   }
 
@@ -155,6 +170,9 @@ class FloatingCartLayer extends StatelessWidget {
   );
 }
 
+/// The height of the home's tab bar, which the floating cart bar sits above.
+const homeTabsHeight = 66.0;
+
 class FloatingCartButton extends StatefulWidget {
   const FloatingCartButton({
     super.key,
@@ -168,12 +186,7 @@ class FloatingCartButton extends StatefulWidget {
 }
 
 class _FloatingCartButtonState extends State<FloatingCartButton> {
-  static const size = 56.0, edge = 10.0;
-
-  /// The button first rests on the edge of the home's bottom bar, clear of the sections above it.
-  static const bar = 78.0;
   late final store = CartStore.of(widget.api);
-  bool dragging = false;
 
   @override
   void initState() {
@@ -186,146 +199,43 @@ class _FloatingCartButtonState extends State<FloatingCartButton> {
   }
 
   @override
-  Widget build(BuildContext context) => LayoutBuilder(
-    builder: (context, box) {
-      final media = MediaQuery.of(context);
-      final lowest = media.viewInsets.bottom > media.padding.bottom
-          ? media.viewInsets.bottom
-          : media.padding.bottom;
-      final area = Rect.fromLTRB(
-        edge,
-        media.padding.top + edge,
-        (box.maxWidth - size - edge).clamp(edge, double.infinity),
-        (box.maxHeight - lowest - size - edge).clamp(
-          media.padding.top + edge,
-          double.infinity,
-        ),
-      );
-      final wanted =
-          widget.controller.place ??
-          Offset(
-            Directionality.of(context) == TextDirection.rtl
-                ? area.left
-                : area.right,
-            area.bottom - bar + edge,
-          );
-      // A keyboard or a turned phone moves it back inside the screen.
-      final at = Offset(
-        wanted.dx.clamp(area.left, area.right),
-        wanted.dy.clamp(area.top, area.bottom),
-      );
-      return Stack(
-        children: [
-          AnimatedPositioned(
-            duration: dragging ? Duration.zero : motion(context, 220),
-            curve: Curves.easeOutCubic,
-            left: at.dx,
-            top: at.dy,
-            width: size,
-            height: size,
-            child: button(context, area, at),
-          ),
-        ],
-      );
-    },
-  );
-
-  Widget button(BuildContext context, Rect area, Offset at) =>
-      ListenableBuilder(
-        listenable: store,
-        builder: (context, _) {
-          final count = store.count;
-          return Semantics(
-            button: true,
-            label: count == 0
-                ? tr('السلة')
-                : tr('السلة، فيها {count}', {'count': count}),
-            onTap: widget.controller.open,
-            excludeSemantics: true,
-            child: GestureDetector(
-              key: widget.controller.buttonKey,
-              onTap: widget.controller.open,
-              onPanStart: (_) => setState(() {
-                dragging = true;
-                widget.controller.place = at;
-              }),
-              onPanUpdate: (move) => setState(() {
-                final next = (widget.controller.place ?? at) + move.delta;
-                widget.controller.place = Offset(
-                  next.dx.clamp(area.left, area.right),
-                  next.dy.clamp(area.top, area.bottom),
-                );
-              }),
-              onPanEnd: (_) => rest(area, at),
-              onPanCancel: () => rest(area, at),
-              child: AnimatedScale(
-                scale: dragging ? 1.08 : 1,
-                duration: motion(context, 140),
-                child: TweenAnimationBuilder<double>(
-                  key: ValueKey(store.bumps),
-                  tween: Tween(begin: store.bumps == 0 ? 1 : 1.25, end: 1),
-                  duration: motion(context, 420),
-                  curve: Curves.elasticOut,
-                  builder: (context, scale, child) =>
-                      Transform.scale(scale: scale, child: child),
-                  child: face(count),
-                ),
-              ),
+  Widget build(BuildContext context) {
+    final media = MediaQuery.of(context);
+    // Above the keyboard when it is open, above the home's tabs on the home, above the phone's own bar elsewhere.
+    final bottom = media.viewInsets.bottom > 0
+        ? media.viewInsets.bottom + 10
+        : (widget.controller.onHome ? homeTabsHeight : 0) +
+              media.padding.bottom +
+              10;
+    return ListenableBuilder(
+      listenable: store,
+      builder: (context, _) {
+        final count = store.count;
+        return Stack(
+          children: [
+            AnimatedPositionedDirectional(
+              duration: motion(context, 220),
+              curve: Curves.easeOutCubic,
+              start: 12,
+              end: 12,
+              bottom: count == 0 ? -90 : bottom,
+              child: count == 0
+                  ? const SizedBox.shrink()
+                  : Center(
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 696),
+                        child: RedCartBar(
+                          count: count,
+                          totalPiasters: store.total,
+                          countKey: widget.controller.buttonKey,
+                          onTap: widget.controller.open,
+                        ),
+                      ),
+                    ),
             ),
-          );
-        },
-      );
-
-  void rest(Rect area, Offset at) => setState(() {
-    dragging = false;
-    final here = widget.controller.place ?? at;
-    widget.controller.place = Offset(
-      here.dx < area.center.dx ? area.left : area.right,
-      here.dy,
+          ],
+        );
+      },
     );
-  });
-
-  Widget face(int count) => Stack(
-    clipBehavior: Clip.none,
-    children: [
-      const Positioned.fill(
-        child: Material(
-          color: tayarakRed,
-          elevation: 6,
-          shadowColor: Color(0x88503038),
-          shape: CircleBorder(side: BorderSide(color: Colors.white, width: 2)),
-          child: Icon(
-            Icons.shopping_cart_rounded,
-            color: Colors.white,
-            size: 27,
-          ),
-        ),
-      ),
-      if (count > 0)
-        PositionedDirectional(
-          top: -2,
-          start: -2,
-          child: Container(
-            constraints: const BoxConstraints(minWidth: 22, minHeight: 22),
-            padding: const EdgeInsets.symmetric(horizontal: 5),
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: tayarakGold,
-              borderRadius: BorderRadius.circular(11),
-              border: Border.all(color: Colors.white, width: 1.5),
-            ),
-            child: Text(
-              count > 99 ? '99+' : '$count',
-              textScaler: TextScaler.noScaling,
-              style: const TextStyle(
-                color: tayarakInk,
-                fontSize: 12,
-                height: 1.3,
-                fontWeight: FontWeight.w900,
-              ),
-            ),
-          ),
-        ),
-    ],
-  );
+  }
 }

@@ -179,7 +179,7 @@ void main() {
       await tester.pumpWidget(app(CustomerHome(client: service.api)));
       await tester.pumpAndSettle();
       expect(service.api.authenticated, isTrue);
-      expect(find.text('منطقة تانية'), findsWidgets);
+      expect(find.textContaining('منطقة تانية'), findsWidgets);
       expect(find.text('اختار منطقة التوصيل'), findsNothing);
       expect(service.created, ['r2']);
       await tester.pumpWidget(const SizedBox());
