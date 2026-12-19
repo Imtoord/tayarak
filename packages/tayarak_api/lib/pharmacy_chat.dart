@@ -6,6 +6,21 @@ part of 'tayarak_api.dart';
 /// The chat channel of a pharmacy conversation; its id stands in for the order id in the chat calls.
 const pharmacyChatChannel = 'pharmacy';
 
+/// How a conversation with a shop that is not a pharmacy looks on the screen (owner, 18 December 2026; SHOP_CHAT.md).
+/// It travels on [pharmacyChatChannel] (the same calls); the service marks it `kind: SHOP`.
+const shopChatChannel = 'shop';
+
+/// Whether the customer may write to one shop now (the shop page's «اسأل المحل»), and their conversation if any.
+class ShopChatStatus {
+  ShopChatStatus.fromJson(Json v)
+    : open = v['open'] == true,
+      conversationId = v['conversationId'] as String?,
+      unread = v['unread'] is int ? v['unread'] as int : 0;
+  final bool open;
+  final String? conversationId;
+  final int unread;
+}
+
 /// One pharmacy branch the customer may write to, with their conversation if they already have one.
 class PharmacyBranch {
   PharmacyBranch.fromJson(Json v)
@@ -41,6 +56,17 @@ extension PharmacyChatCalls on TayarakApi {
             'GET',
             'pharmacy-chats/pharmacies',
             query: {'regionId': regionId},
+          ),
+        ),
+      );
+
+  /// Whether this shop takes questions before an order (the SHOP_CHAT switch, or PHARMACY_CHAT for a pharmacy).
+  Future<ShopChatStatus> shopChat(String branchId) async =>
+      ShopChatStatus.fromJson(
+        jsonObject(
+          await _request(
+            'GET',
+            'pharmacy-chats/shops/${Uri.encodeComponent(branchId)}',
           ),
         ),
       );

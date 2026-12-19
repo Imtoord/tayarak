@@ -21,7 +21,8 @@ import { Mutations } from './mutations';
  *
  * SHOP_PICKUP («استلام من المحل», docs/production/SHOP_PICKUP.md) is the one service that is closed by default: it stays
  * closed in a region until a super admin switches it on there, and it also needs SHOP_ORDERS open. PHARMACY_CHAT (a
- * customer's conversation with a pharmacy without an order, docs/production/PHARMACY_CHAT.md) is closed by default too.
+ * customer's conversation with a pharmacy without an order, docs/production/PHARMACY_CHAT.md) is closed by default too,
+ * and so is SHOP_CHAT (the same conversation with any other shop before an order, docs/production/SHOP_CHAT.md).
  *
  * Switching off stops new business only (availability, quotes, new orders, rides and parcels; chat on real orders), the
  * same way removing the region from the setting does. Orders already placed finish through their normal steps.
@@ -29,9 +30,9 @@ import { Mutations } from './mutations';
  * The switches are read through a short cache (at most `cacheMs` old on another API instance; the instance that wrote
  * the change forgets its cache at once), so a change takes effect without restarting the API.
  */
-export const regionServices: RegionService[] = ['SHOP_ORDERS', 'ANYTHING_ORDERS', 'PARCELS', 'RIDES', 'CHAT', 'SHOP_PICKUP', 'PHARMACY_CHAT'];
+export const regionServices: RegionService[] = ['SHOP_ORDERS', 'ANYTHING_ORDERS', 'PARCELS', 'RIDES', 'CHAT', 'SHOP_PICKUP', 'PHARMACY_CHAT', 'SHOP_CHAT'];
 /** Services that need a staff switch row with enabled=true; no row means closed (capability flags default off). */
-export const closedByDefault: RegionService[] = ['SHOP_PICKUP', 'PHARMACY_CHAT'];
+export const closedByDefault: RegionService[] = ['SHOP_PICKUP', 'PHARMACY_CHAT', 'SHOP_CHAT'];
 export const cacheMs = 5_000;
 type Db = { regionServiceSwitch: Prisma.TransactionClient['regionServiceSwitch'] };
 
@@ -83,6 +84,7 @@ export function serverGate(service: RegionService, regionId: string): ServerGate
     case 'CHAT': return process.env.LIVE_CHAT_ENABLED === 'true' ? { open: true, reason: null } : { open: false, reason: 'NOT_IN_SERVER_SETTINGS' };
     // Pharmacy chat is real chat: the same setting is its outer gate.
     case 'PHARMACY_CHAT': return process.env.LIVE_CHAT_ENABLED === 'true' ? { open: true, reason: null } : { open: false, reason: 'NOT_IN_SERVER_SETTINGS' };
+    case 'SHOP_CHAT': return process.env.LIVE_CHAT_ENABLED === 'true' ? { open: true, reason: null } : { open: false, reason: 'NOT_IN_SERVER_SETTINGS' };
   }
 }
 

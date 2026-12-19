@@ -149,7 +149,8 @@ export class AccountAdministration {
     const passwordHash = await hashPassword(randomBytes(48).toString('hex'));
     return this.identity.transaction(async tx => {
       if (!await tx.user.findFirst({ where: { id: user.id, role: user.role, isActive: true }, select: { id: true } })) throw new ForbiddenException();
-      if (await tx.user.findUnique({ where: { phone: number }, select: { id: true } })) throw new ConflictException('This phone already has an account');
+      // Only another customer account takes the number: a Rider or shop owner may also order with it.
+      if (await tx.user.findFirst({ where: { phone: number, role: 'CUSTOMER' }, select: { id: true } })) throw new ConflictException('This phone already has an account');
       const row = await tx.user.create({ data: { phone: number, displayName, role: 'CUSTOMER', passwordHash }, select: { id: true, phone: true } });
       await this.audit(tx, user, 'CUSTOMER_CREATED_BY_STAFF', row.id, { reason });
       return { id: row.id, ...await this.accounts.issueSetupCode(tx, row) };

@@ -26,7 +26,7 @@ const verified = async (kind, phone, options, to = emailOf(phone)) => { const se
 async function emailTicket(email) { const before = mails(email).length, sent = await yes(call('auth/customer/sign-up/code', { email })); return (await yes(call('auth/email/verify', { challengeId: sent.challengeId, code: await codeTo(email, before) }))).ticket; }
 const signUp = async (phone = newPhone(), password = secret(), displayName = 'عميل جديد') => { const email = emailOf(phone), token = (await yes(call('auth/customer/sign-up', { ticket: await emailTicket(email), displayName, phone: '0' + phone.slice(3), password }))).accessToken; return { phone, password, token, email }; };
 const login = (phone, password, options) => call('auth/login', { phone, password }, options);
-const row = phone => L.db.user.findUniqueOrThrow({ where: { phone } });
+const row = phone => L.db.user.findFirstOrThrow({ where: { phone } });
 const base32 = text => { let bits = ''; for (const c of text) bits += 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'.indexOf(c).toString(2).padStart(5, '0'); return Buffer.from(bits.match(/.{8}/g).map(b => parseInt(b, 2))); };
 const codeAt = (key, offset = 0) => S.totp(base32(key), S.totpStep() + offset);
 /** A staff account with a real password, and optionally with its second step. */
@@ -307,6 +307,14 @@ describe('Accounts, email codes for phone accounts, recovery and two-step sign-i
     const staff = await person('SUPPORT'); await L.db.user.update({ where: { id: staff.id }, data: { email: emailOf(staff.phone) } });
     for (const phone of [staff.phone, newPhone()]) assert.equal((await yes(codeCall('auth/recovery/code', { phone }, undefined, emailOf(phone)))).code, null, phone);
     assert.equal((await login(staff.phone, staff.password)).status, 200);
+    // One phone with a shop and a customer account (#244): without a side the code goes to the shop (the portal's
+    // account, the one recover() picks); with role CUSTOMER it goes to the customer's own email.
+    const both = await person('MERCHANT'), shopMail = `shop.${both.phone.slice(-8)}@example.test`;
+    await L.db.user.update({ where: { id: both.id }, data: { email: shopMail } }); const buyer = await signUp(both.phone);
+    assert.notEqual((await yes(codeCall('auth/recovery/code', { phone: both.phone }, undefined, shopMail))).code, null, 'the shop email');
+    await L.db.identityChallenge.deleteMany({ where: { phone: both.phone } });
+    assert.notEqual((await yes(codeCall('auth/recovery/code', { phone: both.phone, role: 'CUSTOMER' }, undefined, buyer.email))).code, null, 'the customer email');
+    assert.equal((await call('auth/recovery/code', { phone: both.phone, role: 'SHOP' })).status, 400);
   });
 
   it('lets a person change their own name, password and phone, and end other sessions', async () => {
@@ -426,7 +434,7 @@ describe('Accounts, email codes for phone accounts, recovery and two-step sign-i
     const moved = await yes(call(`admin/users/${made.id}`, { expectedVersion: made.version, reason: 'Synthetic', email: null }, { ...own, method: 'PATCH' }));
     assert.equal(moved.email, null);
     assert.equal((await call(`admin/users/${made.id}`, { expectedVersion: moved.version, reason: 'Synthetic', email: 'not an email' }, { ...own, method: 'PATCH' })).status, 400);
-    const customer = await signUp(), row = await L.db.user.findUniqueOrThrow({ where: { phone: customer.phone } });
+    const customer = await signUp(), row = await L.db.user.findFirstOrThrow({ where: { phone: customer.phone, role: 'CUSTOMER' } });
     assert.equal((await call(`admin/users/${row.id}`, { expectedVersion: row.version, reason: 'Synthetic', email: 'x@example.test' }, { ...(await person('SUPER_ADMIN')), method: 'PATCH' })).status, 403, 'a customer changes their own email');
   });
 });

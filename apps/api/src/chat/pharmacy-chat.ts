@@ -8,6 +8,11 @@ import { boolean, integer, object, text } from '../validation';
 import { cairo, chatPicture, ChatPicture, liveChatEnabled, photoBody, photoData, photoFile, photoUploads, preview, rowSelect, shown, staffRoles } from './chat-common';
 
 /**
+ * Customer ↔ shop conversation before an order (owner, 18 December 2026: «يكون في شات وتقدر تبعت صور للمطاعم والمحلات
+ * قبل ما يطلب»; docs/production/SHOP_CHAT.md). It began as the pharmacy conversation below and keeps its tables; every
+ * shop of any kind now has it. Pharmacies keep their own switch (PHARMACY_CHAT) and their note; every other shop opens
+ * with the SHOP_CHAT switch, closed by default too. Each shop's staff answer in the portal's «محادثات العملاء».
+ *
  * Customer ↔ pharmacy conversation without an order (owner, 17 December 2026: «اعملها على مسؤوليتي»;
  * docs/production/PHARMACY_CHAT.md). Pharmacy ORDERS stay off: this is a conversation only. No medicine order, price,
  * reservation or checkout goes through it, and the screens say so.
@@ -36,20 +41,29 @@ const branchSelect = { id: true, label: true, regionId: true, isActive: true, ad
 type Branch = Prisma.VendorBranchGetPayload<{ select: typeof branchSelect }>;
 const conversationSelect = { id: true, customerId: true, branchId: true, createdAt: true, lastMessageAt: true, branch: { select: branchSelect } } as const;
 type Conversation = Prisma.PharmacyConversationGetPayload<{ select: typeof conversationSelect }>;
-const pharmacy = (b: Branch) => b.vendor.category === 'PHARMACY';
-const usable = (b: Branch) => pharmacy(b) && b.isActive && b.vendor.isActive && b.region.isActive;
+const pharmacy = (b: { vendor: { category: string } }) => b.vendor.category === 'PHARMACY';
+const usable = (b: Branch) => b.isActive && b.vendor.isActive && b.region.isActive;
+/** Shown under a conversation with a shop that is not a pharmacy (the apps and the portal carry their own translated line). */
+export const shopChatNote = 'المحادثة دي للأسئلة قبل الطلب. الطلب والدفع بيتموا من التطبيق بس.';
+const noteOf = (b: { vendor: { category: string } }) => pharmacy(b) ? pharmacyChatNote : shopChatNote;
 
 /** Whether pharmacy chat is open in a region: the server setting, the closed-by-default switch, and chat itself. */
 export async function pharmacyChatOpen(db: Tx | PrismaService, regionId: string) {
   return liveChatEnabled() && !await switchedOff(db, regionId, 'PHARMACY_CHAT') && !await switchedOff(db, regionId, 'CHAT');
 }
+/** Whether a customer may write to shops that are not pharmacies in a region: the same, with the SHOP_CHAT switch. */
+export async function shopChatOpen(db: Tx | PrismaService, regionId: string) {
+  return liveChatEnabled() && !await switchedOff(db, regionId, 'SHOP_CHAT') && !await switchedOff(db, regionId, 'CHAT');
+}
+/** The switch that opens a conversation with this shop: PHARMACY_CHAT for a pharmacy, SHOP_CHAT for any other. */
+export const branchChatOpen = (db: Tx | PrismaService, b: { regionId: string; vendor: { category: string } }) => pharmacy(b) ? pharmacyChatOpen(db, b.regionId) : shopChatOpen(db, b.regionId);
 
 @Injectable()
 export class PharmacyChatService {
   constructor(private readonly db: PrismaService) {}
 
-  private async gate(db: Tx | PrismaService, regionId: string) {
-    if (!await pharmacyChatOpen(db, regionId)) throw new ServiceUnavailableException(closedMessage);
+  private async gate(db: Tx | PrismaService, b: { regionId: string; vendor: { category: string } }) {
+    if (!await branchChatOpen(db, b)) throw new ServiceUnavailableException(closedMessage);
   }
   private async current(tx: Tx, actor: Principal) {
     if (!await tx.user.findFirst({ where: { id: actor.id, isActive: true, role: actor.role }, select: { id: true } })) throw new NotFoundException();
@@ -59,17 +73,17 @@ export class PharmacyChatService {
     text(id, 'id', 64);
     await this.current(tx, actor);
     const c = await tx.pharmacyConversation.findUnique({ where: { id }, select: conversationSelect });
-    if (!c || !pharmacy(c.branch)) throw new NotFoundException();
+    if (!c) throw new NotFoundException();
     const customer = actor.role === 'CUSTOMER' && c.customerId === actor.id;
     const merchant = actor.role === 'MERCHANT' && !!await tx.branchMembership.findUnique({ where: { userId_branchId: { userId: actor.id, branchId: c.branchId } } });
     if (!customer && !merchant) throw new NotFoundException();
-    await this.gate(tx, c.branch.regionId);
+    await this.gate(tx, c.branch);
     return { c, state: await this.state(tx, c) };
   }
   private async state(tx: Tx, c: Conversation) {
     const blocked = !!await tx.pharmacyChatBlock.findFirst({ where: { conversationId: c.id, blocked: true } });
     const moderated = !!await tx.pharmacyChatReport.findFirst({ where: { conversationId: c.id, status: 'PAUSED' } });
-    return { closed: blocked || moderated || !usable(c.branch), blocked, moderated, held: false, isSandbox: false, kind: 'PHARMACY' as const };
+    return { closed: blocked || moderated || !usable(c.branch), blocked, moderated, held: false, isSandbox: false, kind: pharmacy(c.branch) ? 'PHARMACY' as const : 'SHOP' as const };
   }
   private lock(tx: Tx, id: string) {
     return tx.$queryRaw`SELECT id FROM "PharmacyConversation" WHERE id = ${id} FOR UPDATE`;
@@ -101,7 +115,8 @@ export class PharmacyChatService {
     return { message, key };
   }
   private view(c: Conversation) {
-    return { id: c.id, branchId: c.branchId, pharmacyName: c.branch.vendor.name, branchLabel: c.branch.label, createdAt: c.createdAt, lastMessageAt: c.lastMessageAt };
+    // `pharmacyName` is the shop's name for any kind of shop (older apps read it); `category` says which kind.
+    return { id: c.id, branchId: c.branchId, pharmacyName: c.branch.vendor.name, branchLabel: c.branch.label, category: c.branch.vendor.category, createdAt: c.createdAt, lastMessageAt: c.lastMessageAt };
   }
 
   // ---- Customer: pharmacies and starting a conversation -------------------------------------------------------------
@@ -126,7 +141,21 @@ export class PharmacyChatService {
     });
   }
 
-  /** «كلّم الصيدلية»: the customer's conversation with this pharmacy branch, made the first time. */
+  /** For the shop page's «اسأل المحل»: whether this customer may write to this shop now, and their conversation if any. */
+  async shop(actor: Principal, rawBranchId: string) {
+    const branchId = text(rawBranchId, 'branchId', 64);
+    if (actor.role !== 'CUSTOMER') throw new ForbiddenException();
+    return this.db.$transaction(async tx => {
+      await this.current(tx, actor);
+      const branch = await tx.vendorBranch.findUnique({ where: { id: branchId }, select: branchSelect });
+      if (!branch || !usable(branch)) throw new NotFoundException();
+      const open = await branchChatOpen(tx, branch);
+      const own = open ? await tx.pharmacyConversation.findUnique({ where: { customerId_branchId: { customerId: actor.id, branchId } }, select: { id: true } }) : null;
+      return { open, conversationId: own?.id ?? null, unread: own ? await this.unread(tx, actor, { id: own.id, customerId: actor.id }) : 0, retentionDays: pharmacyChatDays() };
+    });
+  }
+
+  /** «كلّم الصيدلية» or «اسأل المحل»: the customer's conversation with this shop branch, made the first time. */
   async start(actor: Principal, body: unknown) {
     const branchId = text(object(body, ['branchId']).branchId, 'branchId', 64);
     if (actor.role !== 'CUSTOMER') throw new ForbiddenException();
@@ -135,7 +164,7 @@ export class PharmacyChatService {
       await this.current(tx, actor);
       const branch = await tx.vendorBranch.findUnique({ where: { id: branchId }, select: branchSelect });
       if (!branch || !usable(branch)) throw new NotFoundException();
-      await this.gate(tx, branch.regionId);
+      await this.gate(tx, branch);
       const existing = await tx.pharmacyConversation.findUnique({ where: { customerId_branchId: { customerId: actor.id, branchId } }, select: conversationSelect });
       const c = existing ?? await tx.pharmacyConversation.create({ data: { customerId: actor.id, branchId }, select: conversationSelect });
       if (!existing) await tx.auditLog.create({ data: { ...requestOrigin(), actorId: actor.id, action: 'PHARMACY_CHAT_STARTED', entityKind: 'PharmacyConversation', entityId: c.id, detailJson: { branchId } } });
@@ -160,8 +189,11 @@ export class PharmacyChatService {
       await this.current(tx, actor);
       const items = await this.mine(tx, actor, branchId);
       // A merchant's pharmacy branches: the portal shows «محادثات العملاء» only to pharmacy staff, and says when it is closed.
-      const branches = actor.role !== 'MERCHANT' ? [] : await Promise.all((await tx.vendorBranch.findMany({ where: { members: { some: { userId: actor.id } }, vendor: { category: 'PHARMACY' } }, orderBy: { id: 'asc' }, take: 50, select: { id: true, label: true, regionId: true, vendor: { select: { name: true } } } }))
-        .map(async b => ({ id: b.id, label: b.label, pharmacyName: b.vendor.name, open: await pharmacyChatOpen(tx, b.regionId) })));
+      // Every shop's staff now, each branch with whether its switch is open.
+      const branches = actor.role !== 'MERCHANT' ? [] : await Promise.all((await tx.vendorBranch.findMany({ where: { members: { some: { userId: actor.id } } }, orderBy: { id: 'asc' }, take: 50, select: { id: true, label: true, regionId: true, vendor: { select: { name: true, category: true } } } }))
+        .map(async b => ({ id: b.id, label: b.label, pharmacyName: b.vendor.name, category: b.vendor.category, open: await branchChatOpen(tx, b) })))
+        // A pharmacy's staff see the screen even while it is closed (it says why); other shops only once SHOP_CHAT is open.
+        .then(rows => rows.filter(b => b.category === 'PHARMACY' || b.open));
       return { items, branches, unreadTotal: items.reduce((sum, i) => sum + i.unread, 0), retentionDays: pharmacyChatDays() };
     });
   }
@@ -171,11 +203,11 @@ export class PharmacyChatService {
     if (!['CUSTOMER', 'MERCHANT'].includes(actor.role) || !liveChatEnabled()) return [];
     const where: Prisma.PharmacyConversationWhereInput = actor.role === 'CUSTOMER' ? { customerId: actor.id, ...(branchId ? { branchId } : {}) }
       : { branch: { members: { some: { userId: actor.id } }, ...(branchId ? { id: branchId } : {}) }, lastMessageAt: { not: null } };
-    const rows = await tx.pharmacyConversation.findMany({ where: { ...where, branch: { ...where.branch as object, vendor: { category: 'PHARMACY' } } }, orderBy: [{ lastMessageAt: { sort: 'desc', nulls: 'last' } }, { createdAt: 'desc' }], take: 40,
+    const rows = await tx.pharmacyConversation.findMany({ where, orderBy: [{ lastMessageAt: { sort: 'desc', nulls: 'last' } }, { createdAt: 'desc' }], take: 40,
       select: { ...conversationSelect, customer: { select: { displayName: true } } } });
     const items = [];
     for (const c of rows) {
-      if (!await pharmacyChatOpen(tx, c.branch.regionId)) continue;
+      if (!await branchChatOpen(tx, c.branch)) continue;
       const state = await this.state(tx, c);
       const last = await tx.pharmacyChatMessage.findFirst({ where: { conversationId: c.id }, orderBy: { sequence: 'desc' }, select: rowSelect });
       items.push({ ...this.view(c), orderId: c.id, channel: pharmacyChannel, kind: state.kind, shopName: c.branch.vendor.name, customerName: actor.role === 'MERCHANT' ? c.customer.displayName : null,
@@ -191,7 +223,7 @@ export class PharmacyChatService {
       const rows = await tx.pharmacyChatMessage.findMany({ where: { conversationId: id, ...(cursor ? { sequence: { lt: cursor } } : {}) }, orderBy: { sequence: 'desc' }, take: 21, select: rowSelect });
       const page = rows.slice(0, 20);
       return { ...state, ...this.view(c), items: page.reverse().map(row => shown(row, actor.id)), unreadCount: await this.unread(tx, actor, c), peerReadSequence: await this.peerRead(tx, actor, c),
-        nextBefore: rows.length > 20 ? page[0].sequence : null, retentionHours: null, retentionDays: pharmacyChatDays(), staffCanRead: false, note: pharmacyChatNote };
+        nextBefore: rows.length > 20 ? page[0].sequence : null, retentionHours: null, retentionDays: pharmacyChatDays(), staffCanRead: false, note: noteOf(c.branch) };
     }, { isolationLevel: 'Serializable' });
   }
 
@@ -284,8 +316,8 @@ export class PharmacyChatService {
     const items = [];
     for (const row of rows) {
       try { await this.noticeAccess(tx, actor, row.conversationId); } catch (e) { if (e instanceof NotFoundException || e instanceof ServiceUnavailableException) continue; throw e; }
-      const sender = await tx.pharmacyChatMessage.findUnique({ where: { id: row.messageId }, select: { senderRole: true } });
-      items.push({ id: row.id, kind: row.kind, resourceType: 'PHARMACY_CHAT', isSandbox: false, title: pharmacyNoticeTitle(sender?.senderRole), orderId: row.conversationId, conversationId: row.conversationId, channel: pharmacyChannel, read: !!row.readAt, createdAt: row.createdAt });
+      const sender = await tx.pharmacyChatMessage.findUnique({ where: { id: row.messageId }, select: { senderRole: true, ...messageCategory } });
+      items.push({ id: row.id, kind: row.kind, resourceType: 'PHARMACY_CHAT', isSandbox: false, title: pharmacyNoticeTitle(sender?.senderRole, sender?.conversation.branch.vendor.category), orderId: row.conversationId, conversationId: row.conversationId, channel: pharmacyChannel, read: !!row.readAt, createdAt: row.createdAt });
     }
     return items;
   }
@@ -356,14 +388,18 @@ export class PharmacyChatService {
 }
 
 /** The notice and push title by who wrote; never the text, a name or a medicine. */
-export function pharmacyNoticeTitle(senderRole?: string | null) {
+export function pharmacyNoticeTitle(senderRole?: string | null, category = 'PHARMACY') {
+  if (category !== 'PHARMACY') return senderRole === 'CUSTOMER' ? 'رسالة جديدة من عميل' : 'رسالة جديدة من المحل';
   return senderRole === 'CUSTOMER' ? 'رسالة جديدة من عميل للصيدلية' : 'رسالة جديدة من الصيدلية';
 }
+/** The kind of shop a message's conversation is with, for its notice title. */
+export const messageCategory = { conversation: { select: { branch: { select: { vendor: { select: { category: true } } } } } } } as const;
 
 @Controller('api/pharmacy-chats')
 export class PharmacyChatController {
   constructor(private readonly chat: PharmacyChatService) {}
   @Get('pharmacies') @Header('Cache-Control', 'no-store') pharmacies(@Req() r: AuthRequest, @Query('regionId') regionId: string) { return this.chat.pharmacies(r.principal, regionId); }
+  @Get('shops/:branchId') @Header('Cache-Control', 'no-store') shop(@Req() r: AuthRequest, @Param('branchId') branchId: string) { return this.chat.shop(r.principal, branchId); }
   @Get() @Header('Cache-Control', 'no-store') list(@Req() r: AuthRequest, @Query('branchId') branchId?: string) { return this.chat.list(r.principal, branchId || undefined); }
   @Post() @Header('Cache-Control', 'no-store') start(@Req() r: AuthRequest, @Body() body: unknown) { return this.chat.start(r.principal, body); }
   // The same shape as the request chat (anything-chat.ts), so the apps' chat screen works unchanged.

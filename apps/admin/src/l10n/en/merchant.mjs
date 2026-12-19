@@ -538,4 +538,13 @@ export default {
   'غيّر الصورة': 'Change picture',
   'اختار صورة': 'Choose a picture',
   'صورة المنتج': 'Product picture',
+  'المحادثة دي للأسئلة قبل الطلب. الطلب والدفع من التطبيق بس. الرسايل والصور بتتمسح بعد {days} يوم.': 'This chat is for questions before ordering. Ordering and paying happen in the app only. Messages and photos are deleted after {days} days.',
+  'أيوه متوفر': 'Yes, we have it',
+  'ابعتلك صورة دلوقتي': "I'll send you a photo now",
+  'الصفحة دي للمحلات اللي المحادثة مفتوحة ليها.': 'This page is for shops where chat is open.',
+  'محادثات المحلات لسه مقفولة في منطقتك. الإدارة بتفتحها من «تشغيل الخدمات».': 'Shop chat is not open in your area yet. Staff open it from “Service rollout”.',
+  'محادثات المحلات مقفولة دلوقتي.': 'Shop chat is closed right now.',
+  'عملاء بيسألوا المحل قبل ما يطلبوا، بالكلام والصور. الطلب نفسه بيتعمل من التطبيق.': 'Customers ask the shop before they order, with text and photos. The order itself is placed in the app.',
+  'أول ما عميل يكتب للمحل هتظهر هنا، ويوصلك إشعار.': 'As soon as a customer writes to the shop it shows here, and you get a notification.',
+  'محادثة المحلات قبل الطلب': 'Shop chat before ordering',
 };

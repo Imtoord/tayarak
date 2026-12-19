@@ -6,6 +6,7 @@ import 'package:tayarak_api/delivery_screen.dart';
 
 import 'customer_anything.dart';
 import 'customer_addresses.dart';
+import 'shop_chat_button.dart';
 import 'customer_quote_preview.dart';
 import 'customer_ride.dart';
 import 'customer_design.dart';
@@ -1048,43 +1049,112 @@ class _CustomerProductsState extends State<CustomerProducts> with ApiWork {
     );
   }
 
-  Widget productCard(Product product) {
+  /// One product across the whole width, as in the big delivery apps (owner, 2026-12-17): name, a line of
+  /// description and the price on one side, the picture on the other, and the add button under the words.
+  Widget productRow(Product product) {
     final qty = store.productQty(product.id);
     final picture = pictures[product.id] ??= GlobalKey();
-    return AnimatedContainer(
-      duration: motion(context, 220),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(
-          color: qty > 0 ? tayarakRed : tayarakLine,
-          width: qty > 0 ? 1.6 : 1,
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: (qty > 0 ? tayarakRed : tayarakInk).withValues(
-              alpha: qty > 0 ? .10 : .04,
-            ),
-            blurRadius: 14,
-            offset: const Offset(0, 6),
-          ),
-        ],
-      ),
+    return Material(
+      color: qty > 0 ? tayarakRedSoft : Colors.white,
+      borderRadius: BorderRadius.circular(16),
       clipBehavior: Clip.antiAlias,
-      child: Material(
-        type: MaterialType.transparency,
-        child: InkWell(
-          onTap: () => showProduct(product),
-          child: Padding(
-            padding: const EdgeInsets.all(8),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Stack(
+      child: InkWell(
+        onTap: () => showProduct(product),
+        child: Padding(
+          padding: const EdgeInsets.all(10),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      product.name,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 15.5,
+                        height: 1.4,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    if (product.description != null)
+                      Text(
+                        product.description!,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: tayarakMuted,
+                          fontSize: 13,
+                          height: 1.4,
+                        ),
+                      ),
+                    const SizedBox(height: 6),
+                    // A deal shows its old price struck out (docs/production/OFFERS.md); the price paid is the same.
+                    if (product.onOffer && !product.hasOptions)
+                      DealPrice(product: product)
+                    else
+                      Text(
+                        product.hasOptions
+                            ? tr('من {amount}', {
+                                'amount': egp(product.fromPiasters),
+                              })
+                            : egp(product.piasters),
+                        style: const TextStyle(
+                          color: tayarakDeepRed,
+                          fontSize: 15,
+                          fontWeight: FontWeight.w900,
+                        ),
+                      ),
+                    const SizedBox(height: 8),
+                    // A product with sizes or add-ons is chosen on its sheet; each choice is its own cart line.
+                    if (product.hasOptions)
+                      OutlinedButton.icon(
+                        key: ValueKey('choose-${product.id}'),
+                        style: OutlinedButton.styleFrom(
+                          minimumSize: const Size(0, QtyStepper.size),
+                          padding: const EdgeInsets.symmetric(horizontal: 14),
+                          foregroundColor: tayarakRed,
+                          backgroundColor: Colors.white,
+                          side: const BorderSide(color: tayarakRed, width: 1.5),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                        ),
+                        onPressed: canOrder ? () => showProduct(product) : null,
+                        icon: const Icon(Icons.tune, size: 20),
+                        label: Text(
+                          qty > 0
+                              ? tr('في السلة {count} • ضيف تاني', {
+                                  'count': qty,
+                                })
+                              : tr('اختار وضيف'),
+                          style: const TextStyle(fontWeight: FontWeight.w900),
+                        ),
+                      )
+                    else
+                      QtyStepper(
+                        qty: qty,
+                        name: product.name,
+                        enabled: canOrder,
+                        addTooltip: tr('إضافة {name} للسلة', {
+                          'name': product.name,
+                        }),
+                        onSet: (value) => setQty(product, value),
+                        light: true,
+                      ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 12),
+              SizedBox(
+                width: 108,
+                child: Stack(
                   children: [
                     AspectRatio(
                       key: picture,
-                      aspectRatio: 1.15,
+                      aspectRatio: 1,
                       child: ProductPicture(
                         api: widget.api,
                         imageId: product.imageId,
@@ -1094,8 +1164,8 @@ class _CustomerProductsState extends State<CustomerProducts> with ApiWork {
                       ),
                     ),
                     PositionedDirectional(
-                      top: 2,
-                      start: 2,
+                      top: 0,
+                      start: 0,
                       child: FavoriteHeart(
                         set: favorites,
                         product: true,
@@ -1105,77 +1175,8 @@ class _CustomerProductsState extends State<CustomerProducts> with ApiWork {
                     ),
                   ],
                 ),
-                const SizedBox(height: 8),
-                Text(
-                  product.name,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    fontSize: 14.5,
-                    height: 1.45,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-                const SizedBox(height: 4),
-                // A deal shows its old price struck out (docs/production/OFFERS.md); the price paid is the same.
-                if (product.onOffer && !product.hasOptions)
-                  DealPrice(product: product)
-                else
-                  Text(
-                    product.hasOptions
-                        ? tr('من {amount}', {
-                            'amount': egp(product.fromPiasters),
-                          })
-                        : egp(product.piasters),
-                    style: const TextStyle(
-                      color: tayarakDeepRed,
-                      fontSize: 15,
-                      fontWeight: FontWeight.w900,
-                    ),
-                  ),
-                const SizedBox(height: 8),
-                // A product with sizes or add-ons is chosen on its sheet; each choice is its own cart line.
-                if (product.hasOptions)
-                  ConstrainedBox(
-                    constraints: const BoxConstraints(
-                      minWidth: double.infinity,
-                      minHeight: QtyStepper.size,
-                    ),
-                    child: FilledButton.icon(
-                      key: ValueKey('choose-${product.id}'),
-                      style: FilledButton.styleFrom(
-                        padding: const EdgeInsets.symmetric(horizontal: 8),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(14),
-                        ),
-                      ),
-                      onPressed: canOrder ? () => showProduct(product) : null,
-                      icon: const Icon(Icons.tune, size: 20),
-                      label: FittedBox(
-                        child: Text(
-                          qty > 0
-                              ? tr('في السلة {count} • ضيف تاني', {
-                                  'count': qty,
-                                })
-                              : tr('اختار وضيف'),
-                          style: const TextStyle(fontWeight: FontWeight.w900),
-                        ),
-                      ),
-                    ),
-                  )
-                else
-                  QtyStepper(
-                    qty: qty,
-                    name: product.name,
-                    expand: true,
-                    enabled: canOrder,
-                    addTooltip: tr('إضافة {name} للسلة', {
-                      'name': product.name,
-                    }),
-                    onSet: (value) => setQty(product, value),
-                  ),
-              ],
-            ),
+              ),
+            ],
           ),
         ),
       ),
@@ -1208,6 +1209,11 @@ class _CustomerProductsState extends State<CustomerProducts> with ApiWork {
                 onRefresh: load,
                 children: [
                   shopHeader(),
+                  ShopChatButton(
+                    api: widget.api,
+                    branchId: widget.branch.id,
+                    shopName: widget.branch.vendorName,
+                  ),
                   const SizedBox(height: 12),
                   stateNotice(),
                   if (error != null)
@@ -1247,113 +1253,151 @@ class _CustomerProductsState extends State<CustomerProducts> with ApiWork {
     ),
   );
 
-  Widget shopHeader() => Container(
-    padding: const EdgeInsets.fromLTRB(14, 12, 14, 6),
-    decoration: BoxDecoration(
-      color: tayarakRedSoft,
-      borderRadius: BorderRadius.circular(18),
-    ),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Row(
-          children: [
-            CircleAvatar(
-              radius: 24,
-              backgroundColor: Colors.white,
-              child: Icon(
-                categoryIcon(widget.branch.category),
-                color: tayarakRed,
-              ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    widget.branch.vendorName,
-                    style: const TextStyle(
-                      fontSize: 18,
-                      fontWeight: FontWeight.w900,
-                    ),
-                  ),
-                  ShopCover(api: widget.api, branch: widget.branch),
-                  if (widget.branch.label != widget.branch.vendorName)
-                    Text(
-                      widget.branch.label,
-                      style: const TextStyle(color: tayarakMuted),
-                    ),
-                ],
-              ),
-            ),
-            StatusChip(
-              widget.branch.openNow ? tr('مفتوح') : tr('مقفول'),
-              tone: widget.branch.openNow ? Tone.success : Tone.neutral,
-            ),
-          ],
-        ),
-        if (widget.branch.closedLine() != null) ...[
-          const SizedBox(height: 8),
-          Notice(widget.branch.closedLine()!),
-        ],
-        const SizedBox(height: 4),
-        LinkTile(
-          icon: Icons.star_rate_rounded,
-          title: tr('تقييمات المحل'),
-          subtitle: widget.branch.rating?.label ?? tr('شوف آراء العملاء'),
-          onTap: () => Navigator.push(
-            context,
-            MaterialPageRoute<void>(
-              builder: (_) => ShopReviewsScreen(
-                api: widget.api,
-                branchId: widget.branch.id,
-                title: widget.branch.vendorName,
-              ),
-            ),
-          ),
-        ),
-      ],
+  void openReviews() => Navigator.push(
+    context,
+    MaterialPageRoute<void>(
+      builder: (_) => ShopReviewsScreen(
+        api: widget.api,
+        branchId: widget.branch.id,
+        title: widget.branch.vendorName,
+      ),
     ),
   );
 
-  Widget productGrid() => LayoutBuilder(
-    builder: (context, box) {
-      final columns = (box.maxWidth / 168).floor().clamp(1, 4);
-      final width = (box.maxWidth - (columns - 1) * 12) / columns;
-      final groups = productSections(products);
-      final headed = groups.any((g) => g.section != null);
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+  /// The cover, then the logo, the name with its stars and whether it is open, in one block.
+  Widget shopHeader() => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      ShopCover(api: widget.api, branch: widget.branch),
+      const SizedBox(height: 10),
+      Row(
         children: [
-          for (final group in groups) ...[
-            if (headed)
-              Padding(
-                padding: const EdgeInsets.only(top: 12, bottom: 8),
-                child: Semantics(
-                  header: true,
-                  child: Text(
-                    group.section ?? tr('منتجات تانية'),
-                    style: const TextStyle(
-                      fontSize: 17,
-                      fontWeight: FontWeight.w900,
+          ShopLogo(
+            api: widget.api,
+            branch: widget.branch,
+            fallback: categoryIcon(widget.branch.category),
+            size: 60,
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  widget.branch.vendorName,
+                  style: const TextStyle(
+                    fontSize: 20,
+                    fontWeight: FontWeight.w900,
+                  ),
+                ),
+                if (widget.branch.label != widget.branch.vendorName)
+                  Text(
+                    widget.branch.label,
+                    style: const TextStyle(color: tayarakMuted),
+                  ),
+                const SizedBox(height: 2),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 4,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    InkWell(
+                      key: const Key('shop-rating'),
+                      borderRadius: BorderRadius.circular(10),
+                      onTap: openReviews,
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(minHeight: 48),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            RatingLine(rating: widget.branch.rating, size: 15),
+                            const Icon(
+                              Icons.chevron_right,
+                              size: 20,
+                              color: tayarakMuted,
+                            ),
+                          ],
+                        ),
+                      ),
                     ),
+                    StatusChip(
+                      widget.branch.openNow ? tr('مفتوح') : tr('مقفول'),
+                      tone: widget.branch.openNow ? Tone.success : Tone.neutral,
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+      if (widget.branch.closedLine() != null) ...[
+        const SizedBox(height: 8),
+        Notice(widget.branch.closedLine()!),
+      ],
+    ],
+  );
+
+  /// Where each section starts, so its chip can scroll to it.
+  final sectionKeys = <String, GlobalKey>{};
+
+  Widget productGrid() {
+    final groups = productSections(products);
+    final headed = groups.any((g) => g.section != null);
+    String name(({String? section, List<Product> products}) g) =>
+        g.section ?? tr('منتجات تانية');
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        // The sections in one line to jump between them, as in the big delivery apps.
+        if (headed && groups.length > 1)
+          SingleChildScrollView(
+            key: const Key('shop-sections'),
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: [
+                for (final group in groups) ...[
+                  ActionChip(
+                    label: Text(name(group)),
+                    onPressed: () {
+                      final at = sectionKeys[name(group)]?.currentContext;
+                      if (at != null) {
+                        Scrollable.ensureVisible(
+                          at,
+                          duration: motion(context, 300),
+                        );
+                      }
+                    },
+                  ),
+                  const SizedBox(width: 8),
+                ],
+              ],
+            ),
+          ),
+        for (final group in groups) ...[
+          if (headed)
+            Padding(
+              key: sectionKeys[name(group)] ??= GlobalKey(),
+              padding: const EdgeInsets.only(top: 14, bottom: 8),
+              child: Semantics(
+                header: true,
+                child: Text(
+                  name(group),
+                  style: const TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.w900,
                   ),
                 ),
               ),
-            Wrap(
-              spacing: 12,
-              runSpacing: 12,
-              children: [
-                for (final product in group.products)
-                  SizedBox(width: width, child: productCard(product)),
-              ],
             ),
+          for (final (i, product) in group.products.indexed) ...[
+            if (i > 0) const Divider(height: 10, color: tayarakLine),
+            productRow(product),
           ],
         ],
-      );
-    },
-  );
+      ],
+    );
+  }
 }
 
 /// Grey cards while the shop's products load, so the page never looks empty.
@@ -1636,6 +1680,11 @@ class _CustomerCartState extends State<CustomerCart> with ApiWork {
           }
         }
         final filled = groups.isNotEmpty && cart != null;
+        // Real orders open here: the cart and the confirmation are one screen (owner, 18 December 2026), with the
+        // lines still editable above the address, the price and «أكّد الطلب».
+        if (live && filled && widget.api.authenticated) {
+          return oneScreen(groups);
+        }
         return Scaffold(
           appBar: AppBar(
             title: Text(tr('سلتك')),
@@ -1702,6 +1751,77 @@ class _CustomerCartState extends State<CustomerCart> with ApiWork {
       },
     ),
   );
+
+  /// «سلتك» and «تأكيد الطلب» together: the editable lines on top of [LiveCheckoutScreen].
+  Widget oneScreen(Map<String, List<CartLine>> groups) {
+    final api = widget.api, epoch = api.sessionRevision;
+    return LiveCheckoutScreen(
+      api: api,
+      cart: cart!,
+      title: tr('سلتك'),
+      actions: [
+        IconButton(
+          tooltip: tr('تحديث السلة'),
+          onPressed: busy ? null : load,
+          icon: const Icon(Icons.refresh),
+        ),
+      ],
+      settling: blocked,
+      pickupAvailable: pickup,
+      promotionCodes: promotionCodes,
+      vehicles: vehicles,
+      items: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          stateNotice(),
+          Text(
+            groups.length == 1
+                ? tr('{count} منتجات من محل واحد', {'count': store.count})
+                : tr(
+                    '{count} منتجات من {shops} محلات، في طلب واحد ومندوب واحد',
+                    {'count': store.count, 'shops': groups.length},
+                  ),
+            style: const TextStyle(
+              color: tayarakMuted,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          for (final group in groups.entries) shopCard(group.value),
+        ],
+      ),
+      addAddress: (context) => Navigator.push<String>(
+        context,
+        MaterialPageRoute(
+          settings: withoutFloatingCart,
+          builder: (_) => AddressForm(api: api),
+        ),
+      ),
+      editAddress: (context, address) => Navigator.push<String>(
+        context,
+        MaterialPageRoute(
+          settings: withoutFloatingCart,
+          builder: (_) => AddressForm(api: api, current: address),
+        ),
+      ),
+      onPlaced: (id) async {
+        // The cart is empty now; the order just placed takes this screen's place.
+        try {
+          store.replace(await api.cart());
+        } on ApiException catch (_) {}
+        if (!mounted || api.sessionRevision != epoch) return;
+        await Navigator.of(context).pushReplacement<void, void>(
+          MaterialPageRoute(
+            settings: withoutFloatingCart,
+            builder: (_) => CustomerLiveOrdersScreen(
+              api: api,
+              openMap: openShopMap,
+              onlyOrderId: id,
+            ),
+          ),
+        );
+      },
+    );
+  }
 
   Widget shopCard(List<CartLine> lines) => Container(
     margin: const EdgeInsets.only(top: 12),
@@ -2968,6 +3088,8 @@ class ShopCard extends StatelessWidget {
                         fontWeight: FontWeight.w900,
                       ),
                     ),
+                    const SizedBox(height: 2),
+                    RatingLine(rating: branch.rating),
                     if (shopSubtitle(branch) != null)
                       Text(
                         shopSubtitle(branch)!,
@@ -2991,12 +3113,58 @@ class ShopCard extends StatelessWidget {
   );
 }
 
+/// The shop's stars beside its name, before the customer opens it (owner, 2026-12-17): «★ 4.5 (12)», or
+/// «★ جديد» while nobody has rated it yet.
+class RatingLine extends StatelessWidget {
+  const RatingLine({super.key, required this.rating, this.size = 14});
+  final RatingSummary? rating;
+  final double size;
+  @override
+  Widget build(BuildContext context) {
+    final r = rating;
+    final rated = r != null && r.count > 0;
+    return Semantics(
+      label: rated
+          ? tr('تقييم {average} من 5، {count} تقييم', {
+              'average': r.average!.toStringAsFixed(1),
+              'count': '${r.count}',
+            })
+          : tr('لسه مفيش تقييمات'),
+      excludeSemantics: true,
+      // One run of text, so very large text wraps instead of overflowing.
+      child: Text.rich(
+        TextSpan(
+          children: [
+            WidgetSpan(
+              alignment: PlaceholderAlignment.middle,
+              child: Icon(
+                Icons.star_rounded,
+                color: warningInk,
+                size: size + 4,
+              ),
+            ),
+            TextSpan(
+              text: rated
+                  ? ' ${r.average!.toStringAsFixed(1)}'
+                  : ' ${tr('جديد')}',
+              style: TextStyle(fontSize: size, fontWeight: FontWeight.w900),
+            ),
+            if (rated)
+              TextSpan(
+                text: ' (${r.count})',
+                style: TextStyle(fontSize: size - 1, color: tayarakMuted),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 String? shopSubtitle(Branch branch) {
-  final label = [
-    if (branch.label != branch.vendorName) branch.label,
-    if (branch.rating != null && branch.rating!.count > 0)
-      '★ ${branch.rating!.label}',
-  ].join(' • ').nullIfEmpty;
+  final label = [if (branch.label != branch.vendorName) branch.label]
+      .join(' • ')
+      .nullIfEmpty;
   final closed = branch.closedLine();
   if (closed == null) return label;
   return label == null ? closed : '$label\n$closed';

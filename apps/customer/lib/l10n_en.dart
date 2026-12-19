@@ -143,6 +143,10 @@ const customerEnglish = <String, String>{
   'طرد': "Parcel",
   'كل احتياجاتك في مكان واحد': "Everything you need in one place",
   'وتوصيل سريع': "With fast delivery",
+  'اطلب من أكتر من محل': "Order from several shops",
+  'في طلب واحد': "In one order",
+  'ادفع كاش': "Pay cash",
+  'عند الاستلام': "On delivery",
   'اطلب تاني': "Order again",
   'طلبات أقدم': "Older orders",
   'الجلسة أو صفحة الطلب اتغيّرت.': "The session or the order page changed.",
@@ -680,5 +684,7 @@ const customerEnglish = <String, String>{
   'حفظنا الكود {code} لمراجعة الطلب.':
       "We kept the code {code} for your order review.",
   'اطلب من المحل': "Order from the shop",
+  'تقييم {average} من 5، {count} تقييم':
+      "Rated {average} of 5, {count} ratings",
   'توصيل {amount}': "Delivery {amount}",
 };

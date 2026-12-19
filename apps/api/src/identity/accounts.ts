@@ -4,7 +4,7 @@ import { randomBytes } from 'node:crypto';
 import { endedOrderStatuses } from '../cod/live-config';
 import { PrismaService } from '../database/prisma.service';
 import { object, password, phone, text } from '../validation';
-import { AttemptLimit, AuthRequest, FirstStep, guessOnPhone, IdentityService, isStaff, mfaRequired, phoneGuessesDaily, Public } from './identity';
+import { AttemptLimit, AuthRequest, FirstStep, guessOnPhone, IdentityService, isStaff, mfaRequired, onSide, phoneGuessesDaily, Public, sideOf, workerFirst } from './identity';
 import { hashPassword, hashToken, verifyPassword } from './password';
 import { emailAllowance, emailReady, sendEmail } from './email';
 import { base32, codeHash, matchTotp, normalCode, numberCode, sameHash, seal, spokenCode, ticket, unseal } from './secrets';
@@ -24,6 +24,7 @@ const invalidCode = () => new BadRequestException('Invalid or expired code');
 /** Activation answers the same for a wrong code and for a password shorter than the account's role allows. */
 const activationRefused = () => new BadRequestException('Invalid or expired code, or a password shorter than this account needs');
 const invalidTicket = () => new BadRequestException('This step expired; start again');
+/** A number may hold a customer account and one other account (identity.ts, `Side`): taken means taken on that side. */
 const phoneTaken = (error: unknown) => error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002' ? new ConflictException('This phone already has an account') : error;
 
 const ticketValue = (value: unknown): string => { if (typeof value !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(value)) throw invalidTicket(); return value; };
@@ -45,13 +46,15 @@ export class AccountService {
    * The answer is the same whether or not the phone has an account, and whether or not that account has an email: the
    * code is only sent where it belongs. A phone change needs an email on the signed-in account (409 otherwise).
    */
-  async sendCode(purpose: Code, rawPhone: unknown, ip: string, userId?: string) {
+  async sendCode(purpose: Code, rawPhone: unknown, ip: string, userId?: string, rawSide?: unknown) {
     await this.attempts.hit(this.db, ip);
-    const number = phone(rawPhone);
+    const number = phone(rawPhone), side = sideOf(rawSide);
     if (!emailReady()) throw new ServiceUnavailableException('Email codes are not enabled');
+    // One phone may hold a customer and a Rider/shop account (#244): the code goes to the account recover() will pick.
+    const owner = userId ? null : workerFirst(await this.db.user.findMany({ where: { phone: number, isActive: true, ...(side ? onSide(side) : {}) }, select: { role: true, email: true }, take: 2 }))[0];
     const to = userId
       ? (await this.db.user.findUniqueOrThrow({ where: { id: userId }, select: { email: true } })).email
-      : (await this.db.user.findFirst({ where: { phone: number, isActive: true, role: { notIn: ['SUPPORT', 'FINANCE', 'ADMIN', 'SUPER_ADMIN'] } }, select: { email: true } }))?.email ?? null;
+      : owner && !isStaff(owner.role) ? owner.email : null;
     if (userId && !to) throw new ConflictException('Add an email to your account first');
     await emailAllowance(this.db, ip);
     const code = numberCode(), now = new Date(), expiresAt = new Date(now.getTime() + 10 * minute);
@@ -102,10 +105,11 @@ export class AccountService {
   /** Staff cannot recover by phone alone: an administrator verifies them and gives a new setup code. */
   async recover(body: unknown, ip: string) {
     await this.attempts.hit(this.db, ip);
-    const input = object(body, ['ticket', 'password']), value = ticketValue(input.ticket), secret = newPassword(input.password), passwordHash = await hashPassword(secret);
+    const input = object(body, ['ticket', 'password', 'role']), side = sideOf(input.role), value = ticketValue(input.ticket), secret = newPassword(input.password), passwordHash = await hashPassword(secret);
     await this.identity.transaction(async tx => {
       const number = await this.useTicket(tx, value, 'RECOVER');
-      const user = await tx.user.findFirst({ where: { phone: number, isActive: true }, select: { id: true, role: true } });
+      // The portal, the only screen that recovers by phone today, does not say a side: it means the account that is not a customer's.
+      const [user] = workerFirst(await tx.user.findMany({ where: { phone: number, isActive: true, ...(side ? onSide(side) : {}) }, select: { id: true, role: true }, take: 2 }));
       if (!user || isStaff(user.role)) throw new ConflictException('This account cannot be recovered by phone');
       notPhone(secret, number);
       longEnough(secret, user.role);
@@ -120,14 +124,13 @@ export class AccountService {
     await this.attempts.hit(this.db, ip);
     const input = object(body, ['phone', 'code', 'password']), number = phone(input.phone), code = text(input.code, 'code', 20), secret = newPassword(input.password, number), passwordHash = await hashPassword(secret);
     const ok = await this.identity.transaction(async tx => {
-      const found = await tx.identityChallenge.findFirst({ where: { purpose: 'SETUP', phone: number, consumedAt: null, expiresAt: { gt: new Date() }, user: { phone: number, isActive: true } }, orderBy: { createdAt: 'desc' }, include: { user: { select: { role: true } } } });
-      if (!found?.codeHash || !found.userId || !found.user) return false;
+      // A number may hold two accounts, each with its own code (one open code per account): the code says which.
+      const open = await tx.identityChallenge.findMany({ where: { purpose: 'SETUP', phone: number, consumedAt: null, expiresAt: { gt: new Date() }, user: { phone: number, isActive: true } }, orderBy: { createdAt: 'desc' }, take: 2, include: { user: { select: { role: true } } } });
       // The role's length comes first, and both refusals answer the same: a short password must never tell that a
-      // guessed code was right.
-      if (secret.length < passwordMinimum(found.user.role)) return false;
-      // Wrong guesses are limited by address, not counted on the code: it has 50 random bits, and counting
-      // would let anybody who knows the phone number destroy it.
-      if (!sameHash(found.codeHash, codeHash(found.id, code))) return false;
+      // guessed code was right. Wrong guesses are limited by address, not counted on the code: it has 50 random bits,
+      // and counting would let anybody who knows the phone number destroy it.
+      const found = open.find(row => row.codeHash && row.userId && row.user && secret.length >= passwordMinimum(row.user.role) && sameHash(row.codeHash, codeHash(row.id, code)));
+      if (!found?.userId) return false;
       await this.setPassword(tx, found.userId, passwordHash);
       await this.audit(tx, found.userId, 'ACCOUNT_ACTIVATED');
       await phoneGuessesDaily.forget(tx, number);
@@ -212,15 +215,16 @@ export class AccountService {
    *  the phone, counted with sign-in (10 a minute, 50 a day per number), besides the limit per address. */
   async deleteWithPassword(body: unknown, ip: string) {
     await this.attempts.hit(this.db, ip);
-    const input = object(body, ['phone', 'password', 'confirm']);
+    const input = object(body, ['phone', 'password', 'confirm', 'role']);
     if (input.confirm !== 'DELETE') throw new BadRequestException('Confirm with DELETE');
-    const number = phone(input.phone);
+    const number = phone(input.phone), side = sideOf(input.role);
     await guessOnPhone(this.db, number);
     const secret = password(input.password);
-    const user = await this.db.user.findUnique({ where: { phone: number } });
-    const valid = await verifyPassword(secret, user?.passwordHash ?? await hashPassword(randomBytes(32).toString('hex')));
-    if (!user || !valid || !user.isActive) throw new UnauthorizedException('Invalid credentials');
-    await this.erase(user);
+    const found = await this.identity.matching(number, secret, side);
+    if (!found.length) throw new UnauthorizedException('Invalid credentials');
+    // The same password on both accounts of one number: the page must say which one goes.
+    if (found.length > 1) throw new ConflictException('Choose the customer or the Rider account');
+    await this.erase(found[0]!);
   }
   private async erase(user: User) {
     if (!['CUSTOMER', 'RIDER'].includes(user.role)) throw new ForbiddenException('Ask an administrator to close this account');
@@ -357,7 +361,7 @@ class AccountController {
   @Public() @Post('login') @HttpCode(200) @Header('Cache-Control', 'no-store') login(@Body() b: unknown, @Req() r: AuthRequest) { return this.identity.login(b, address(r)); }
   @Public() @Post('refresh') @HttpCode(200) @Header('Cache-Control', 'no-store') refresh(@Body() b: unknown, @Req() r: AuthRequest) { return this.identity.refresh(b, address(r)); }
   @Public() @Post('login/second-step') @HttpCode(200) @Header('Cache-Control', 'no-store') finish(@Body() b: unknown, @Req() r: AuthRequest) { return this.accounts.finishLogin(b, address(r)); }
-  @Public() @Post('recovery/code') @HttpCode(200) @Header('Cache-Control', 'no-store') recoveryCode(@Body() b: unknown, @Req() r: AuthRequest) { return this.accounts.sendCode('RECOVER', object(b, ['phone']).phone, address(r)); }
+  @Public() @Post('recovery/code') @HttpCode(200) @Header('Cache-Control', 'no-store') recoveryCode(@Body() b: unknown, @Req() r: AuthRequest) { const input = object(b, ['phone', 'role']); return this.accounts.sendCode('RECOVER', input.phone, address(r), undefined, input.role); }
   @Public() @Post('code/verify') @HttpCode(200) @Header('Cache-Control', 'no-store') verify(@Body() b: unknown, @Req() r: AuthRequest) { return this.accounts.verifyCode(b, address(r)); }
   @Public() @Post('recovery') @HttpCode(204) recover(@Body() b: unknown, @Req() r: AuthRequest) { return this.accounts.recover(b, address(r)); }
   @Public() @Post('activate') @HttpCode(204) activate(@Body() b: unknown, @Req() r: AuthRequest) { return this.accounts.activate(b, address(r)); }

@@ -255,7 +255,8 @@ model User {
   custodyActorEvents SandboxCustodyEvent[] @relation("CustodyActor")
   custodyRiderUserEvents SandboxCustodyEvent[] @relation("CustodyRiderUser")
   id String @id @default(cuid())
-  phone String @unique
+  /// One customer and one non-customer account may share it (partial unique indexes in 20261218100000_phone_per_side).
+  phone String
   displayName String
   role UserRole
   passwordHash String
@@ -2239,6 +2240,8 @@ enum RegionService {
   SHOP_PICKUP
   /// Customer ↔ pharmacy conversation without an order (docs/production/PHARMACY_CHAT.md). Closed until staff open it.
   PHARMACY_CHAT
+  /// Customer ↔ any other shop before an order, text and photos (docs/production/SHOP_CHAT.md). Closed until staff open it.
+  SHOP_CHAT
 }
 
 /// A staff switch for one service in one region (docs/production/REGION_ROLLOUT.md). No row means "not switched off":

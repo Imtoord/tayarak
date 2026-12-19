@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { closedNotice, conversationLine, parseConversations, pharmacyNote, showsPharmacyMenu } from '../src/app/pharmacy-chat.mjs';
+import { chatTexts, closedNotice, conversationLine, onlyPharmacies, parseConversations, pharmacyNote, shopNote, showsPharmacyMenu } from '../src/app/pharmacy-chat.mjs';
 
 const page = {
   items: [
@@ -36,6 +36,16 @@ test('a list line names the customer and the branch, and a picture as a word', (
 test('says why it is closed, and that it is not a medicine order', () => {
   assert.equal(closedNotice(parseConversations(page)), '');
   assert.match(closedNotice(parseConversations({ ...page, branches: [{ ...page.branches[0], open: false }] })), /مقفولة/);
-  assert.match(closedNotice(parseConversations({ items: [] })), /الصيدليات بس/);
+  assert.match(closedNotice(parseConversations({ items: [] })), /المحادثة مفتوحة ليها/);
   assert.match(pharmacyNote, /مش طلب دوا/); assert.match(pharmacyNote, /\{days\}/);
+});
+
+test('any shop (SHOP_CHAT): its own note and replies, never the pharmacy line', () => {
+  const shop = parseConversations({ ...page, items: page.items.map(row => ({ ...row, category: 'RESTAURANT' })), branches: page.branches.map(b => ({ ...b, category: 'RESTAURANT' })) });
+  assert.equal(shop.items[0].category, 'RESTAURANT'); assert.equal(onlyPharmacies(shop), false);
+  assert.equal(chatTexts('RESTAURANT').note, shopNote); assert.doesNotMatch(shopNote, /دوا/); assert.match(shopNote, /قبل الطلب/);
+  assert.equal(chatTexts('PHARMACY').note, pharmacyNote);
+  assert.match(closedNotice({ ...shop, branches: shop.branches.map(b => ({ ...b, open: false })) }), /محادثات المحلات/);
+  // An older service says no category: it was a pharmacy.
+  assert.equal(parseConversations(page).branches[0].category, 'PHARMACY');
 });

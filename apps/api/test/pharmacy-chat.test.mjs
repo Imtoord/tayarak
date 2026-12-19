@@ -68,7 +68,7 @@ describe('Pharmacy chat', { concurrency: false }, () => {
     const list = await L.ok(customer, `/pharmacy-chats/pharmacies?regionId=${L.region.id}`);
     assert.equal(list.open, true);
     assert.deepEqual(list.items.map(i => i.branchId).sort(), [pharmacy.id, otherPharmacy.id].sort());
-    assert.equal((await L.api(customer, '/pharmacy-chats', 'POST', { branchId: L.branches[0].id })).status, 404, 'a grocery is not a pharmacy');
+    assert.equal((await L.api(customer, '/pharmacy-chats', 'POST', { branchId: L.branches[0].id })).status, 503, 'a grocery opens with its own switch (SHOP_CHAT, shop-chat.test.mjs), still closed');
     assert.equal((await L.api(pharmacist, '/pharmacy-chats', 'POST', { branchId: pharmacy.id })).status, 403);
     assert.equal((await L.api(L.admin, `/pharmacy-chats/pharmacies?regionId=${L.region.id}`)).status, 403);
     const [a, b] = await Promise.all([start(customer), start(customer)]);
@@ -95,7 +95,7 @@ describe('Pharmacy chat', { concurrency: false }, () => {
     const theirs = await L.ok(pharmacist, '/pharmacy-chats');
     const row = theirs.items.find(i => i.id === c.id);
     assert.equal(row.unread, 2); assert.equal(row.customerName, customer.displayName); assert.equal(theirs.unreadTotal >= 2, true);
-    assert.deepEqual(theirs.branches, [{ id: pharmacy.id, label: pharmacy.label, pharmacyName: 'Synthetic pharmacy', open: true }], 'the portal shows the screen to pharmacy staff');
+    assert.deepEqual(theirs.branches, [{ id: pharmacy.id, label: pharmacy.label, pharmacyName: 'Synthetic pharmacy', category: 'PHARMACY', open: true }], 'the portal shows the screen to pharmacy staff');
     assert.deepEqual((await L.ok(grocer, '/pharmacy-chats')).branches, [], 'and not to a grocery');
     const history = await L.ok(pharmacist, chat(c.id));
     assert.deepEqual(history.items.map(m => m.kind), ['TEXT', 'PHOTO']);
