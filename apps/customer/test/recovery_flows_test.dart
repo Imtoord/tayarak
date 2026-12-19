@@ -116,9 +116,18 @@ void main() {
     await tester.pumpWidget(app(CustomerProducts(api: api, branch: branch)));
     await tester.pumpAndSettle();
     final add = find.byTooltip('إضافة عيش بلدي للسلة');
+    // A bakery shows its products in a grid (design v5): the «+» is brought to the middle of the screen, clear of
+    // the messages at the bottom.
+    Future<void> middle() async {
+      await Scrollable.ensureVisible(tester.element(add), alignment: .4);
+      await tester.pumpAndSettle();
+    }
+
+    await middle();
     await tester.tap(add);
     await tester.pumpAndSettle();
     expect(find.textContaining('مفيش اتصال'), findsOneWidget);
+    await middle();
     await tester.tap(add);
     await tester.pumpAndSettle();
     expect(sent, hasLength(2));
@@ -126,6 +135,7 @@ void main() {
     // In the cart now: the card shows the red stepper, whose minus removes the single unit.
     expect(find.byTooltip('حذف عيش بلدي'), findsOneWidget);
     expect(qty, 1);
+    await middle();
     await tester.tap(add);
     await tester.pumpAndSettle();
     expect(qty, 2);

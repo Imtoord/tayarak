@@ -15,7 +15,7 @@ import 'cart_ui.dart';
 import 'customer_design.dart';
 import 'customer_help.dart';
 import 'customer_offers.dart'
-    show DealPrice, discountHeadline, discountTag, showDiscountSheet;
+    show DealPrice, dealTag, discountHeadline, discountTag, showDiscountSheet;
 import 'customer_search.dart';
 import 'floating_cart.dart';
 import 'order_tracking.dart';
@@ -1371,62 +1371,169 @@ class _CustomerProductsState extends State<CustomerProducts> with ApiWork {
 
   /// One product across the whole width: its name, a line of description and the price on one side, the picture
   /// with its «+» on the other. A product with sizes or add-ons opens its sheet instead.
-  Widget productRow(Product product) {
-    final qty = store.productQty(product.id);
-    final picture = pictures[product.id] ??= GlobalKey();
-    return ProductRow(
-      api: widget.api,
-      product: product,
-      pictureKey: picture,
+  Widget productRow(Product product) => ProductRow(
+    api: widget.api,
+    product: product,
+    pictureKey: pictures[product.id] ??= GlobalKey(),
+    onTap: () => showProduct(product),
+    control: control(product),
+  );
+
+  /// A grocery or bakery shows its products two to a row (v5 picture 15): a big picture with its «+», the name, the
+  /// size line and the price.
+  bool get grid => widget.branch.category != 'RESTAURANT';
+
+  Widget productTile(Product product) => Material(
+    type: MaterialType.transparency,
+    child: InkWell(
       onTap: () => showProduct(product),
-      control: product.hasOptions
-          ? Stack(
-              clipBehavior: Clip.none,
+      borderRadius: BorderRadius.circular(14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          AspectRatio(
+            aspectRatio: 1.05,
+            child: Stack(
               children: [
-                PlusButton(
-                  key: ValueKey('choose-${product.id}'),
-                  tooltip: qty > 0
-                      ? tr('في السلة {count} • ضيف تاني', {'count': qty})
-                      : tr('اختار وضيف {name}', {'name': product.name}),
-                  onPressed: canOrder ? () => showProduct(product) : null,
+                Positioned.fill(
+                  bottom: 14,
+                  child: KeyedSubtree(
+                    key: pictures[product.id] ??= GlobalKey(),
+                    child: ProductPicture(
+                      api: widget.api,
+                      imageId: product.imageId,
+                      imageUrl: product.imageUrl,
+                      thumbUrl: product.thumbUrl,
+                      name: product.name,
+                    ),
+                  ),
                 ),
-                if (qty > 0)
-                  PositionedDirectional(
-                    top: 2,
-                    end: 2,
-                    child: IgnorePointer(
-                      child: Container(
-                        constraints: const BoxConstraints(minWidth: 18),
-                        padding: const EdgeInsets.symmetric(horizontal: 4),
-                        decoration: BoxDecoration(
-                          color: tayarakRed,
-                          borderRadius: BorderRadius.circular(9),
-                        ),
-                        child: Text(
-                          '$qty',
-                          textAlign: TextAlign.center,
-                          textScaler: TextScaler.noScaling,
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 11.5,
-                            height: 1.5,
-                            fontWeight: FontWeight.w800,
-                          ),
+                if (dealTag(product) case final tag?)
+                  PositionedDirectional(top: 8, start: 8, child: RedTag(tag)),
+                PositionedDirectional(
+                  bottom: 0,
+                  end: 0,
+                  child: control(product),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            product.name,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(
+              fontSize: 15,
+              height: 1.4,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          if (product.description != null)
+            Text(
+              product.description!,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(color: tayarakMuted, fontSize: 12.5),
+            ),
+          if (product.onOffer && !product.hasOptions)
+            DealPrice(product: product)
+          else
+            Text(
+              product.hasOptions
+                  ? tr('من {amount}', {'amount': egp(product.fromPiasters)})
+                  : egp(product.piasters),
+              style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
+            ),
+        ],
+      ),
+    ),
+  );
+
+  /// Two tiles to a row; one with large text or on a narrow phone.
+  Widget productGrid(List<Product> list) => LayoutBuilder(
+    builder: (context, box) {
+      final columns =
+          MediaQuery.textScalerOf(context).scale(1) > 1.4 || box.maxWidth < 300
+          ? 1
+          : 2;
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
+        child: Column(
+          children: [
+            for (var i = 0; i < list.length; i += columns)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 16),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    for (var j = i; j < i + columns; j++) ...[
+                      if (j > i) const SizedBox(width: 12),
+                      Expanded(
+                        child: j < list.length
+                            ? productTile(list[j])
+                            : const SizedBox.shrink(),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+          ],
+        ),
+      );
+    },
+  );
+
+  /// «+» or the count on a product's picture; a product with choices opens its sheet.
+  Widget control(Product product) {
+    final qty = store.productQty(product.id);
+    return product.hasOptions
+        ? Stack(
+            clipBehavior: Clip.none,
+            children: [
+              PlusButton(
+                key: ValueKey('choose-${product.id}'),
+                tooltip: qty > 0
+                    ? tr('في السلة {count} • ضيف تاني', {'count': qty})
+                    : tr('اختار وضيف {name}', {'name': product.name}),
+                onPressed: canOrder ? () => showProduct(product) : null,
+              ),
+              if (qty > 0)
+                PositionedDirectional(
+                  top: 2,
+                  end: 2,
+                  child: IgnorePointer(
+                    child: Container(
+                      constraints: const BoxConstraints(minWidth: 18),
+                      padding: const EdgeInsets.symmetric(horizontal: 4),
+                      decoration: BoxDecoration(
+                        color: tayarakRed,
+                        borderRadius: BorderRadius.circular(9),
+                      ),
+                      child: Text(
+                        '$qty',
+                        textAlign: TextAlign.center,
+                        textScaler: TextScaler.noScaling,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 11.5,
+                          height: 1.5,
+                          fontWeight: FontWeight.w800,
                         ),
                       ),
                     ),
                   ),
-              ],
-            )
-          : QtyStepper(
-              qty: qty,
-              name: product.name,
-              enabled: canOrder,
-              floating: true,
-              addTooltip: tr('إضافة {name} للسلة', {'name': product.name}),
-              onSet: (value) => setQty(product, value),
-            ),
-    );
+                ),
+            ],
+          )
+        : QtyStepper(
+            qty: qty,
+            name: product.name,
+            enabled: canOrder,
+            floating: true,
+            addTooltip: tr('إضافة {name} للسلة', {'name': product.name}),
+            onSet: (value) => setQty(product, value),
+          );
   }
 
   void openReviews() => Navigator.push(
@@ -1579,16 +1686,19 @@ class _CustomerProductsState extends State<CustomerProducts> with ApiWork {
                                       ),
                                     ),
                                   ),
-                                for (final (i, product)
-                                    in group.products.indexed) ...[
-                                  if (i > 0)
-                                    const Divider(
-                                      height: 1,
-                                      indent: 16,
-                                      endIndent: 16,
-                                    ),
-                                  productRow(product),
-                                ],
+                                if (grid)
+                                  productGrid(group.products)
+                                else
+                                  for (final (i, product)
+                                      in group.products.indexed) ...[
+                                    if (i > 0)
+                                      const Divider(
+                                        height: 1,
+                                        indent: 16,
+                                        endIndent: 16,
+                                      ),
+                                    productRow(product),
+                                  ],
                               ],
                               if (more)
                                 Padding(
