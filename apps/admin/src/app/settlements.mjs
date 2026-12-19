@@ -108,3 +108,19 @@ export function cairoRange(back, now = new Date()) {
   const to = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo' }).format(now);
   return { from: new Date(Date.parse(to) - back * 86400000).toISOString().slice(0, 10), to };
 }
+/** The declared payment that waits for this reader's answer (confirm or refuse), if the statement has one. */
+export const waitingPayment = row => row.events.find(event => event.open && event.kind === 'RIDER_DECLARED_PAYMENT' && event.actions.includes('PAYMENT_CONFIRMED')) ?? null;
+/**
+ * The tiles on top of «تسويات المندوبين» (design v5), summed from the rows the page already shows: commission of the
+ * running accounts, and from the closed statements that still need a step what Riders said they paid, what is still on
+ * them (a Rider's credit is never netted against another Rider's debt) and how many are disputed.
+ */
+export function settlementFigures(due, open) {
+  const sum = (rows, pick) => rows.reduce((total, row) => total + pick(row), 0);
+  return {
+    runningCommissionPiasters: due ? sum(due, row => row.commissionPiasters) : null,
+    waitingPiasters: open ? sum(open, row => row.waitingPiasters) : null,
+    owedPiasters: open ? sum(open, row => Math.max(row.balancePiasters, 0)) : null,
+    disputes: open ? open.filter(row => row.state === 'DISPUTED').length : null,
+  };
+}

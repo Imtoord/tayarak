@@ -440,6 +440,18 @@ caption { padding: 14px 16px 6px; font-weight: 800; text-align: start; }
 .table-foot { padding: 10px 16px; border-block-start: 1px solid var(--border); }
 .muted, td.muted { color: var(--muted); }
 
+/* Design v5, pass 3: a person in a table (first letter, name, a second line), a quiet note line under a table, and a
+   form opened under its row. */
+.person { display: inline-flex; align-items: center; gap: 10px; min-inline-size: 0; }
+.person > span:last-child { display: grid; min-inline-size: 0; line-height: 1.5; }
+.person .avatar { color: var(--info-ink); background: var(--info-soft); }
+.note-line { display: flex; align-items: center; gap: 8px; }
+.note-line .icon { inline-size: 16px; block-size: 16px; }
+.row-detail > td { white-space: normal; }
+.row-detail > td > :is(.case-actions, form) { max-inline-size: 720px; padding-block-start: 0; border: 0; }
+.row-detail > td > h3 { margin-block-end: 10px; }
+.table-card > table + .table-foot { text-align: center; }
+
 /* ───────────────────────── Figures ───────────────────────── */
 .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 160px), 1fr)); gap: 14px; }
 .kpi { display: grid; gap: 2px; padding: 16px; }
@@ -1095,5 +1107,7 @@ select:disabled { cursor: not-allowed; opacity: .65; }
   .data-table.stack .cell-actions { inline-size: auto; margin-inline-start: auto; }
   .data-table.stack .cell-wide, .data-table.stack .row-detail > td { flex: 1 1 100%; }
   .data-table.stack .row-detail > td { padding: 12px; }
+  .data-table.stack td[data-label]::before { content: attr(data-label) ' '; font-size: 12.5px; color: var(--muted); }
+  .data-table.stack td[data-label] small { display: inline; margin-inline-start: 6px; }
 }
 @media (prefers-reduced-motion: reduce) { *, ::before, ::after { scroll-behavior: auto !important; animation: none !important; transition: none !important; } }

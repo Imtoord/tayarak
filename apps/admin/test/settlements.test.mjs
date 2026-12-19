@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { it } from 'node:test';
 import { RecoveryCommands } from '../src/app/recovery.mjs';
-import { adjustmentCommand, adjustmentReasons, answerCommand, answerForms, cairoRange, closeCommand, eventLabels, noTransfer, ordersText, parseDetail, parseDue, parseGoods, parseReport, parseSettlement, parseSettlementPage, pounds, reasonLabels, settlementStates, shopsText } from '../src/app/settlements.mjs';
+import { adjustmentCommand, adjustmentReasons, answerCommand, answerForms, cairoRange, closeCommand, eventLabels, noTransfer, ordersText, parseDetail, parseDue, parseGoods, parseReport, parseSettlement, parseSettlementPage, settlementFigures, waitingPayment, pounds, reasonLabels, settlementStates, shopsText } from '../src/app/settlements.mjs';
 import { ApiError } from '../src/app/web-session.mjs';
 
 const flags = { isSandbox: true, realMoneyMoved: false, payoutCreated: false, providerRequestSent: false };
@@ -60,4 +60,17 @@ it('uses Cairo days and has Arabic wording for every value', () => {
   assert.deepEqual(cairoRange(0, new Date('2026-07-01T20:59:00Z')), { from: '2026-07-01', to: '2026-07-01' });
   for (const map of [settlementStates, reasonLabels, eventLabels, answerForms]) for (const value of Object.values(map)) assert.match(value.label ?? value, /[؀-ۿ]/);
   for (const name of [...Object.keys(answerForms)]) assert.ok(eventLabels[name]); for (const name of adjustmentReasons) assert.ok(reasonLabels[name]);
+});
+
+it('finds the declared payment the reader may answer, and sums the tiles from the shown rows only', () => {
+  const declared = event(2, 'RIDER_DECLARED_PAYMENT', { amountPiasters: 1500, open: true, actions: ['PAYMENT_CONFIRMED', 'PAYMENT_REJECTED'] });
+  const waiting = row({ version: 2, waitingPiasters: 1500, state: 'IN_REVIEW', events: [event(1, 'CLOSED'), declared] });
+  assert.equal(waitingPayment(waiting), declared);
+  assert.equal(waitingPayment(row()), null);
+  // Declared by a Rider but not answerable by this reader (no actions), or already answered: nothing to press.
+  assert.equal(waitingPayment(row({ version: 2, events: [event(1, 'CLOSED'), { ...declared, actions: [] }] })), null);
+  assert.equal(waitingPayment(row({ version: 2, events: [event(1, 'CLOSED'), { ...declared, open: false }] })), null);
+  const credit = row({ adjustmentsPiasters: -2500, balancePiasters: -500, state: 'RIDER_CREDIT' }), disputed = row({ state: 'DISPUTED' });
+  assert.deepEqual(settlementFigures([{ commissionPiasters: 300 }, { commissionPiasters: 450 }], [waiting, credit, disputed]), { runningCommissionPiasters: 750, waitingPiasters: 1500, owedPiasters: 4000, disputes: 1 });
+  assert.deepEqual(settlementFigures(null, null), { runningCommissionPiasters: null, waitingPiasters: null, owedPiasters: null, disputes: null });
 });
