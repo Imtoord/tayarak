@@ -1,0 +1,208 @@
+<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8"><link rel="stylesheet" href="base.css">
+<body>
+<h1 class="board">طيارك — التصميم الجديد • تطبيق العميل (باقي الشاشات ١)</h1>
+<p class="board">الحساب، العناوين، البحث، المفضلة، التقييمات، تفاصيل الطلب، المرتجعات والإشعارات.</p>
+<div class="wrap" id="w"></div>
+<script src="helpers.js"></script>
+<script>
+const S=[];
+
+/* 10 sign in */
+S.push(phone('c10','١٠ • تسجيل الدخول','شاشة واحدة بسيطة، وتقدر تتصفّح من غير حساب.',`
+<div class="scroll pad" style="display:flex;flex-direction:column">
+<div class="row" style="justify-content:flex-end;margin-top:6px"><span class="chip">${mi('language','','font-size:17px')}English</span></div>
+<div style="text-align:center;margin:30px 0 24px"><div class="ph b" style="width:84px;height:84px;border-radius:26px;font-size:44px;margin:0 auto 12px">🛵</div><div style="font-size:30px;font-weight:900;color:var(--red);line-height:1.2">طيارك</div><div class="mut" style="font-size:14px">اطلب.. واحنا نوصّلك</div></div>
+${fld('phone_iphone','رقم الموبايل أو الإيميل','<span style="direction:ltr;display:block;text-align:right">0101 234 5678</span>',1)}
+${fld('lock','كلمة السر','<span style="letter-spacing:3px">••••••••</span>',0,mi('visibility','mut'))}
+<div class="red b" style="font-size:13.5px;margin:10px 2px 18px">نسيت كلمة السر؟</div>
+<div class="btn big">ادخل</div>
+<div class="btn big o" style="margin-top:10px">حساب جديد</div>
+<div style="text-align:center;font-weight:700;color:var(--mut);margin-top:14px">اتفرّج الأول من غير حساب</div>
+<div class="sp"></div>
+<div class="mut" style="text-align:center;font-size:12px;margin-bottom:16px">بدخولك بتوافق على الشروط وسياسة الخصوصية</div>
+</div>`));
+
+/* 11 sign up step 3 */
+S.push(phone('c11','١١ • حساب جديد','تلات خطوات: رقمك، الكود (ست خانات)، وبعدين اسمك وكلمة السر. دي الخطوة الأخيرة.',`
+${bar('حساب جديد')}
+<div class="scroll pad">${steps3(3)}
+<div class="mut" style="font-size:12.5px">الخطوة 3 من 3</div>
+<div class="row" style="background:var(--grsoft);border-radius:12px;padding:8px 12px;font-size:13px;font-weight:700;color:var(--green);margin-top:12px">${mi('check_circle','','font-size:18px')}رقمك اتأكد</div>
+<div style="font-size:22px;font-weight:800;margin-top:14px">اسمك وكلمة السر</div>
+${fld('person','اسمك','أحمد محمود',1)}
+${fld('lock','كلمة السر','<span style="letter-spacing:3px">••••••••••</span>',0,mi('visibility','mut'))}
+<div class="mut" style="font-size:12.5px;margin-top:6px">8 حروف أو أكتر، وبلاش أرقام ورا بعض زي 12345678</div>
+<div class="card row" style="margin-top:16px;background:var(--bg);border:0">${mi('lock','mut')}<div style="flex:1;font-size:12.5px;color:var(--mut)">المحل والمندوب مش بيشوفوا رقمك</div></div>
+<div class="card row" style="margin-top:10px;background:var(--gsoft);border:0">${mi('card_giftcard','','color:#8A5A00')}<div style="flex:1;font-size:13px;font-weight:700;color:#6B4300">معاك كود من صاحبك؟ ضيفه بعد التسجيل</div></div>
+</div>
+${foot('<div class="btn big">إنشاء الحساب</div>')}`));
+
+/* 12 pick address on map */
+S.push(phone('c12','١٢ • حدّد عنوانك','الخريطة فوق والدبوس في النص، وتحت تكتب تفاصيل العنوان مرة واحدة.',`
+<div class="scroll">
+<div class="map" style="height:400px;margin-top:-40px">${map('',440)}<div style="position:absolute;inset:0;display:grid;place-items:center;padding-top:20px">${mi('location_on','f','font-size:54px;color:var(--red);filter:drop-shadow(0 4px 4px #0004)')}</div>
+<div class="ic w" style="position:absolute;top:50px;right:14px">${mi('arrow_forward')}</div>
+<div style="position:absolute;bottom:34px;left:14px;background:#fff;border-radius:14px;box-shadow:0 4px 12px #0003;padding:8px 12px;font-weight:700;font-size:13px" class="row">${mi('my_location','red','font-size:19px')}استخدم مكاني دلوقتي</div></div>
+<div style="background:#fff;border-radius:24px 24px 0 0;margin-top:-22px;position:relative;padding:10px 16px 0"><div class="grab"></div>
+<div class="row"><div style="flex:1"><div style="font-size:18px;font-weight:800">شارع الجمهورية، ديروط</div><div style="font-size:12.5px;color:var(--green);font-weight:700">${mi('check_circle','','font-size:15px')} بنوصّل للمكان ده</div></div></div>
+<div class="row" style="gap:8px;margin-top:12px"><span class="chip on">${mi('home','','font-size:17px')}البيت</span><span class="chip">${mi('work_outline','','font-size:17px')}الشغل</span><span class="chip">اسم تاني</span></div>
+${fld('apartment','العمارة والدور والشقة','عمارة 12، الدور التالت، شقة 5',1)}
+${fld('flag','علامة مميزة (اختياري)','جنب الصيدلية')}
+<div class="btn big" style="margin-top:14px">احفظ العنوان</div>
+</div></div>`));
+
+/* 13 addresses */
+const ad=(i,t,s,on)=>`<div class="card row" style="margin:0 16px 10px;${on?'border-color:var(--red);background:#FFFAF9':''}"><div class="ph" style="width:44px;height:44px;border-radius:12px;background:${on?'var(--soft)':'var(--bg)'}">${mi(i,on?'red':'','font-size:22px')}</div><div style="flex:1"><div class="b">${t} ${on?'<span class="st r" style="font-size:11px">بنوصّل عليه دلوقتي</span>':''}</div><div class="mut" style="font-size:12.5px">${s}</div></div>${mi('more_vert','mut')}</div>`;
+S.push(phone('c13','١٣ • عناويني','العنوان اللي بنوصّل عليه دلوقتي متعلّم بالأحمر، والباقي بضغطة تختاره.',`
+${bar('عناويني')}
+<div class="scroll">
+<div class="row pad" style="margin-bottom:12px"><div class="chip o" style="flex:1;justify-content:flex-start">${mi('location_on','red','font-size:18px')}<span style="flex:1">منطقة التوصيل: <b>ديروط</b></span>${mi('expand_more','','font-size:18px')}</div></div>
+${ad('home','البيت','شارع الجمهورية، عمارة 12، الدور التالت',1)}
+${ad('work_outline','الشغل','شارع البحر، فوق بنك مصر')}
+${ad('location_on','بيت ماما','شارع النيل، عمارة 4')}
+</div>
+${foot('<div class="btn big o">'+mi('add_location_alt')+'ضيف عنوان جديد</div>')}`));
+
+/* 14 search */
+const sr=(e,c,n,r,k,s)=>`<div class="row" style="padding:9px 16px">${ph(e,c,'width:52px;height:52px;font-size:26px;border-radius:12px')}<div style="flex:1"><div class="nm" style="font-size:14.5px">${n} ${rate(r,k)}</div><div class="mut" style="font-size:12.5px">${s}</div></div>${mi('chevron_left','mut','font-size:20px')}</div>`;
+const sp=(e,c,n,s,p)=>`<div class="row" style="padding:9px 16px">${ph(e,c,'width:52px;height:52px;font-size:26px;border-radius:12px')}<div style="flex:1"><div class="b" style="font-size:14.5px">${n}</div><div class="mut" style="font-size:12.5px">${s}</div></div><b>${p} ج.م</b><div class="plus" style="box-shadow:inset 0 0 0 1.5px var(--red)">${mi('add')}</div></div>`;
+S.push(phone('c14','١٤ • البحث','بتكتب كلمة: المحلات فوق بتقييمها، والمنتجات تحتها بسعرها وزرار +.',`
+<div class="row pad" style="padding-top:6px"><div class="ic">${mi('arrow_forward')}</div><div class="search" style="flex:1;margin:0;box-shadow:inset 0 0 0 2px var(--red);background:#fff;color:var(--ink);font-weight:700">${mi('search','mut')}<span style="flex:1">كشري|</span>${mi('cancel','mut','font-size:20px')}</div></div>
+<div class="scroll">
+<div class="chips" style="margin-top:12px"><div class="chip on">الكل</div><div class="chip">محلات 2</div><div class="chip">منتجات 6</div></div>
+<h3 class="sec" style="font-size:15px">محلات</h3>
+${sr('🍲','a','كشري أبو علي','4.7','230','كشري • مكرونة • طواجن')}${sr('🍛','c','كشري التحرير','4.2','64','كشري • سندوتشات')}
+<div class="band"></div>
+<h3 class="sec" style="font-size:15px;margin-top:0">منتجات</h3>
+${sp('🍲','a','كشري كبير','كشري أبو علي','45')}${sp('🍲','c','كشري وسط','كشري أبو علي','30')}${sp('🥘','b','كشري بالكبدة','كشري التحرير','55')}${sp('🍛','d','كشري عائلي','كشري أبو علي','70')}
+</div>`));
+
+/* 15 category products */
+const gp=(e,c,n,s,p)=>`<div style="width:calc(50% - 6px)">${ph(e,c,'height:104px;font-size:50px')}<div style="position:relative"><div class="plus" style="position:absolute;top:-22px;left:6px">${mi('add')}</div></div><div class="b" style="margin-top:6px;font-size:14px">${n}</div><div class="mut" style="font-size:12px">${s}</div><div class="b" style="font-size:14.5px">${p} ج.م</div></div>`;
+S.push(phone('c15','١٥ • سوبر ماركت والأقسام','للبقالة والخضار: أقسام شرايط فوق، والمنتجات شبكة بصور كبيرة وزرار +.',`
+${bar('سوبر ماركت','<div class="ic">'+mi('search')+'</div>')}
+<div class="chips"><div class="chip on">الكل</div><div class="chip"><span class="em">🥛</span>ألبان</div><div class="chip"><span class="em">🥬</span>خضار</div><div class="chip"><span class="em">🧼</span>منظفات</div><div class="chip"><span class="em">🥤</span>مشروبات</div></div>
+<div class="scroll">
+<div class="row pad" style="margin:12px 0 4px">${ph('🛒','d','width:40px;height:40px;font-size:20px;border-radius:12px')}<div style="flex:1"><div class="nm" style="font-size:14.5px">سوبر ماركت النور ${rate('4.6','141')}</div><div class="mut" style="font-size:12px">توصيل من 15 ج.م</div></div><span class="red b" style="font-size:13px">غيّر المحل</span></div>
+<div class="pad" style="display:flex;flex-wrap:wrap;gap:16px 12px;margin-top:10px">
+${gp('🥛','e','لبن كامل الدسم','1 لتر','38')}${gp('🧀','c','جبنة بيضا','علبة 500 جم','65')}${gp('🍅','b','طماطم','كيلو','12')}${gp('🥚','a','بيض','كرتونة 30','145')}${gp('🧴','f','صابون سائل','750 مل','48')}${gp('🥤','d','مياه معدنية','6 × 1.5 لتر','42')}
+</div>
+<div class="float"><span class="n">2</span><span style="flex:1">شوف السلة</span><span>103 ج.م</span></div>
+</div>`));
+
+/* 16 favorites */
+const fv=(e,c,n,r,k,s,off)=>`<div class="shop ${off?'off':''}">${ph(e,c)}<div class="in"><div class="nm">${n} ${rate(r,k)}</div><div class="mut" style="font-size:12.5px">${s}</div>${off?`<div class="meta" style="color:var(--red2);font-weight:700">${mi('lock_clock')}مقفول دلوقتي</div>`:meta('20–30','15')}</div>${mi('favorite','f','color:var(--red);align-self:flex-start;margin-top:6px')}</div>`;
+S.push(phone('c16','١٦ • المفضلة','المحلات والمنتجات اللي حفظتها، كل واحدة في تبويب.',`
+${bar('المفضلة')}
+<div class="seg"><div class="on">محلات 4</div><div>منتجات 6</div></div>
+<div class="scroll" style="padding-top:8px">
+${fv('🍲','a','كشري أبو علي','4.7','230','كشري • مكرونة • طواجن')}
+${fv('🍕','c','بيتزا روما','4.8','342','بيتزا • مكرونة • فطير')}
+${fv('🍖','b','مشويات الحاتي','4.5','118','مشويات • كفتة',1)}
+${fv('🛒','d','سوبر ماركت النور','4.6','141','بقالة • خضار • منظفات')}
+</div>${nav(3)}`));
+
+/* 17 shop reviews */
+const rv=(n,s,t,d)=>`<div style="padding:12px 16px;border-bottom:1px solid var(--line)"><div class="row"><div class="ph e" style="width:36px;height:36px;border-radius:50%;font-family:Cairo;font-weight:800;color:#1E40AF;font-size:14px">${n[0]}</div><div style="flex:1"><div class="b" style="font-size:14px">${n}</div><div style="direction:ltr;text-align:right">${[1,2,3,4,5].map(i=>mi('star','f',`font-size:15px;color:${i<=s?'var(--gold)':'#DADAE0'}`)).join('')}</div></div><span class="mut" style="font-size:12px">${d}</span></div>${t?`<div style="font-size:13.5px;margin-top:6px">${t}</div>`:''}</div>`;
+S.push(phone('c17','١٧ • تقييمات المحل','الرقم الكبير فوق، وتحته كلام العملاء بالنجوم والتاريخ.',`
+${bar('تقييمات كشري أبو علي')}
+<div class="scroll">
+<div class="pad"><div class="row" style="background:var(--gsoft);border-radius:20px;padding:16px"><div style="text-align:center;width:110px"><div style="font-size:44px;font-weight:800;line-height:1.1">4.7</div><div class="mut" style="font-size:12px">من 5</div></div><div style="flex:1">${stars(5,26).replace('justify-content:center','justify-content:flex-end')}<div class="b" style="margin-top:4px">230 تقييم</div><div style="font-size:12.5px;color:#6B4300">من عملاء طلبوا واستلموا فعلاً</div></div></div></div>
+<div class="chips" style="margin-top:12px"><div class="chip on">الأحدث</div><div class="chip">5 نجوم</div><div class="chip">فيها تعليق</div></div>
+<div style="margin-top:6px">
+${rv('منى سعيد',5,'الكشري سخن ووصل بسرعة، والبصل كتير زي ما طلبت.','النهارده')}
+${rv('خالد حسن',4,'الأكل حلو بس الطلب اتأخر عشر دقايق.','أمس')}
+${rv('سارة علي',5,'','12 ديسمبر')}
+${rv('محمود إبراهيم',5,'أحسن طاجن مكرونة في ديروط.','10 ديسمبر')}
+</div></div>`));
+
+/* 18 rate order */
+S.push(phone('c18','١٨ • قيّم طلبك','نجوم للمحل ونجوم للمندوب وتعليق اختياري، في شاشة واحدة.',`
+${bar('قيّم طلبك')}
+<div class="scroll pad">
+<div class="row" style="background:var(--bg);border-radius:16px;padding:12px">${ph('🍲','a','width:44px;height:44px;font-size:22px;border-radius:12px')}<div style="flex:1"><div class="b">كشري أبو علي</div><div class="mut" style="font-size:12.5px">3 أصناف • اتسلّم النهارده 3:25 م</div></div></div>
+<div style="text-align:center;margin-top:20px"><div class="b" style="font-size:16px;margin-bottom:8px">الأكل والمحل عاملين إيه؟</div>${stars(5,40)}<div class="mut" style="font-size:13px;margin-top:4px">ممتاز</div></div>
+<div style="margin-top:12px;border-radius:14px;box-shadow:inset 0 0 0 1px #D5D5DC;padding:12px 14px;height:84px"><small class="mut" style="font-size:11px">تعليق (اختياري)</small><div class="mut">اكتب رأيك في الأكل…</div></div>
+<div class="band" style="margin:18px -16px"></div>
+<div class="row" style="justify-content:center"><div class="ph e" style="width:44px;height:44px;border-radius:50%;font-family:Cairo;font-weight:800;color:#1E40AF">ط</div><div><div class="b">المندوب: طارق عزيز</div><div class="mut" style="font-size:12.5px">وصّل طلبك</div></div></div>
+<div style="margin-top:10px">${stars(4,40)}</div>
+</div>
+${foot('<div class="btn big">ابعت التقييم</div><div class="mut" style="text-align:center;font-size:12px;margin-top:6px">تقدر تعدّل تقييمك مرة واحدة بس</div>')}`));
+
+/* 19 order detail */
+S.push(phone('c19','١٩ • تفاصيل الطلب','كل حاجة عن الطلب: الحالة، الأصناف، الفاتورة، وتحتها اطلب تاني أو بلّغ عن مشكلة.',`
+${bar('طلب TTE88Y','<span class="st">وصل</span>')}
+<div class="scroll">
+<div class="pad">${prog(4)}<div class="mut" style="font-size:12.5px;margin-top:6px">اتسلّم النهارده 3:25 م • استلمت طلبي كله</div></div>
+<div class="row pad" style="margin-top:14px">${ph('🍲','a','width:46px;height:46px;font-size:24px;border-radius:12px')}<div style="flex:1"><div class="nm">كشري أبو علي ${rate('4.7','230')}</div><div class="mut" style="font-size:12.5px">المندوب: طارق عزيز</div></div><div class="btn s o">${mi('replay','','font-size:18px')}اطلب تاني</div></div>
+<div class="band"></div>
+<div class="pad">${[['1','كشري أبو علي الخاص','كبير • بصل زيادة','50'],['2','طاجن مكرونة باللحمة','','120']].map(x=>`<div class="row" style="padding:7px 0;align-items:flex-start"><span class="st n">${x[0]}×</span><div style="flex:1"><div class="b" style="font-size:14px">${x[1]}</div>${x[2]?`<div class="mut" style="font-size:12px">${x[2]}</div>`:''}</div><b style="font-size:14px">${x[3]} ج.م</b></div>`).join('')}</div>
+<div class="band"></div>
+<div class="pad"><div class="kv"><span>المنتجات</span><span>170 ج.م</span></div><div class="kv" style="color:var(--green);font-weight:700"><span>خصم المحل 20%</span><span>− 34 ج.م</span></div><div class="kv"><span>التوصيل</span><span>15 ج.م</span></div><div class="kv t"><span>دفعت كاش</span><span>151 ج.م</span></div></div>
+<div class="band"></div>
+${li('star_border','قيّم الطلب والمندوب')}${li('report_problem','في مشكلة في الطلب','حاجة ناقصة أو غلط')}${li('headset_mic','اسأل خدمة العملاء عن الطلب ده')}
+</div>`));
+
+/* 20 cancel sheet */
+const rd=(on,t)=>`<div class="row" style="padding:11px 0;border-bottom:1px solid var(--line)">${mi(on?'radio_button_checked':'radio_button_unchecked','',`font-size:24px;color:${on?'var(--red)':'#B9B9C2'}`)}<span style="flex:1;font-weight:${on?700:500}">${t}</span></div>`;
+S.push(phone('c20','٢٠ • إلغاء الطلب','سبب واحد تختاره وزرارين واضحين: كمّل الطلب أو الغيه.',`
+<div class="scroll"><div style="padding:8px 16px;opacity:.5">${prog(1)}<div style="font-size:20px;font-weight:800;margin-top:14px">المحل بيراجع طلبك</div><div class="card" style="margin-top:14px;height:120px"></div><div class="card" style="margin-top:10px;height:160px"></div></div><div class="dim"></div>
+<div class="sheet"><div class="grab"></div>
+<div class="row"><div style="flex:1;font-size:20px;font-weight:800">ليه عايز تلغي؟</div><div class="ic">${mi('close')}</div></div>
+<div class="mut" style="font-size:13px;margin-bottom:4px">طلب TTE88Y • كشري أبو علي</div>
+${rd(0,'طلبت بالغلط')}${rd(1,'عايز أغيّر حاجة في الطلب')}${rd(0,'الطلب اتأخر')}${rd(0,'غيّرت رأيي')}${rd(0,'سبب تاني')}
+<div class="card row" style="background:var(--bg);border:0;margin-top:12px">${mi('info','mut')}<div style="flex:1;font-size:12.5px;color:var(--mut)">لو المندوب استلم الطلب من المحل، الإلغاء بيتطلب من خدمة العملاء.</div></div>
+<div class="row" style="margin-top:14px"><div class="btn big g" style="flex:1">خلّي الطلب</div><div class="btn big" style="flex:1">إلغاء الطلب</div></div>
+</div></div>`));
+
+/* 21 problem / return */
+const pi=(on,e,c,n,q)=>`<div class="row" style="padding:9px 0;border-bottom:1px solid var(--line)">${mi(on?'check_box':'check_box_outline_blank','',`font-size:24px;color:${on?'var(--red)':'#B9B9C2'}`)}${ph(e,c,'width:40px;height:40px;font-size:20px;border-radius:10px')}<span style="flex:1;font-weight:600">${n}</span>${on?`<div class="step flat" style="height:32px">${mi('remove')}<b>${q}</b>${mi('add')}</div>`:`<span class="mut" style="font-size:13px">× ${q}</span>`}</div>`;
+S.push(phone('c21','٢١ • في مشكلة في الطلب','تعلّم على الصنف اللي فيه مشكلة، تختار المشكلة، وتصوّرها لو حبيت.',`
+${bar('في مشكلة في الطلب')}
+<div class="scroll pad">
+<b style="font-size:15.5px">إيه اللي ناقص أو غلط؟</b>
+${pi(0,'🍲','a','كشري أبو علي الخاص',1)}${pi(1,'🥘','b','طاجن مكرونة باللحمة',1)}
+<b style="font-size:15.5px;display:block;margin-top:16px">المشكلة إيه؟</b>
+<div class="row" style="flex-wrap:wrap;gap:8px;margin-top:8px"><span class="chip on">ناقص</span><span class="chip">غير اللي طلبته</span><span class="chip">بايظ أو مكسور</span><span class="chip">حاجة تانية</span></div>
+<div style="margin-top:12px;border-radius:14px;box-shadow:inset 0 0 0 1px #D5D5DC;padding:12px 14px;height:80px"><small class="mut" style="font-size:11px">احكيلنا اللي حصل</small><div style="font-weight:600">جالي طاجن واحد بس والتاني مجاش</div></div>
+<div class="row" style="margin-top:12px"><div style="width:72px;height:72px;border-radius:14px;border:2px dashed #C9C9D1;display:grid;place-items:center;color:var(--mut)">${mi('add_a_photo')}</div><div class="mut" style="flex:1;font-size:12.5px">صورة بتساعد المحل يرد أسرع (اختياري)</div></div>
+</div>
+${foot('<div class="btn big">ابعت البلاغ</div><div class="mut" style="text-align:center;font-size:12px;margin-top:6px">المحل هيرد الأول، ولو محتاج الإدارة هتدخل</div>')}`));
+
+/* 22 returns list */
+const rc=(e,c,n,s,st,cls,x)=>`<div class="card" style="margin:0 16px 10px"><div class="row">${ph(e,c,'width:44px;height:44px;font-size:22px;border-radius:12px')}<div style="flex:1"><div class="b">${n}</div><div class="mut" style="font-size:12.5px">${s}</div></div><span class="st ${cls}">${st}</span></div>${x?`<div class="card" style="background:var(--bg);border:0;margin-top:10px;padding:10px 12px;font-size:13px">${x}</div>`:''}</div>`;
+S.push(phone('c22','٢٢ • المرتجعات والبلاغات','كل بلاغ بحالته ورد المحل أو الإدارة عليه.',`
+${bar('المرتجعات والبلاغات')}
+<div class="scroll">
+${rc('🍲','a','كشري أبو علي','طاجن مكرونة ناقص • النهارده','مستني رد المحل','y')}
+${rc('🍕','c','بيتزا روما','بيتزا غير اللي طلبتها • 12 ديسمبر','اتحلّت','','<b>رد المحل:</b> آسفين، المندوب هيجيبلك البيتزا الصح.')}
+${rc('🍔','a','برجر ستيشن','الطلب وصل بارد • 9 ديسمبر','عند الإدارة','b','<b>رد طيارك:</b> بنراجع مع المحل وهنرد عليك.')}
+</div>${nav(3)}`));
+
+/* 23 reorder */
+const ro=(e,c,n,s,p,off)=>`<div class="row" style="padding:10px 16px;${off?'opacity:.5':''}">${ph(e,c,'width:54px;height:54px;font-size:26px')}<div style="flex:1"><div class="b">${n}</div><div class="mut" style="font-size:12px">${s}</div><div class="b" style="font-size:13.5px">${off?'<span style="color:var(--red2)">مش متاح دلوقتي</span>':p+' ج.م'}</div></div>${off?'':`<div class="step flat">${mi('remove')}<b>1</b>${mi('add')}</div>`}</div>`;
+S.push(phone('c23','٢٣ • اطلب تاني','نفس أصناف الطلب القديم بأسعار النهارده، واللي مش متاح بيبان رمادي.',`
+${bar('اطلب تاني')}
+<div class="scroll">
+<div class="row pad" style="margin-bottom:6px">${ph('🍕','c','width:40px;height:40px;font-size:20px;border-radius:12px')}<div style="flex:1"><div class="nm">بيتزا روما ${rate('4.8','342')}</div><div class="mut" style="font-size:12.5px">طلبك يوم 17 ديسمبر</div></div><span class="st">مفتوح</span></div>
+${ro('🍕','c','بيتزا مارجريتا وسط','','75')}${ro('🍕','a','بيتزا خضار وسط','','80')}${ro('🥤','d','بيبسي كانز','','—',1)}
+<div class="pad"><div class="card row" style="background:var(--gsoft);border:0;margin-top:8px">${mi('info','','color:#8A5A00')}<div style="flex:1;font-size:12.5px;color:#6B4300">سعر بيتزا مارجريتا اتغيّر من 70 لـ 75 ج.م</div></div></div>
+</div>
+${foot('<div class="btn big">ضيفهم للسلة<span style="opacity:.6">•</span>155 ج.م</div>')}`));
+
+/* 24 notifications */
+const nt=(i,c,t,s,w,nw)=>`<div class="li" style="padding:12px 16px;align-items:flex-start;${nw?'background:#FFFAF9':''}"><div class="ph" style="width:40px;height:40px;border-radius:12px;background:${c}">${mi(i,'','font-size:21px')}</div><div style="flex:1">${t}<small style="line-height:1.5">${s}</small></div><div style="text-align:left"><small style="color:var(--mut);font-size:11.5px">${w}</small>${nw?'<i style="display:block;width:9px;height:9px;border-radius:50%;background:var(--red);margin:6px 0 0 auto"></i>':''}</div></div>`;
+S.push(phone('c24','٢٤ • الإشعارات','الجديد عليه نقطة حمرا، وكل إشعار بيفتح طلبه.',`
+${bar('الإشعارات','<span class="red b" style="font-size:13px">قريت الكل</span>')}
+<div class="scroll">
+<div class="pad mut b" style="font-size:12.5px;margin-bottom:4px">إشعارات جديدة: 2</div>
+${nt('delivery_dining','var(--soft)','المندوب في الطريق ليك','طلبك من كشري أبو علي • 12 دقيقة','دلوقتي',1)}
+${nt('chat_bubble_outline','#E7EEFF','رسالة من المندوب','«أنا قدام البيت»','3:20 م',1)}
+<div class="band"></div>
+${nt('check_circle','var(--grsoft)','المحل وافق على طلبك','كشري أبو علي بيجهّز الطلب','3:01 م')}
+${nt('local_offer','var(--gsoft)','خصم 20% من مشويات الحاتي','لحد يوم الجمعة','أمس')}
+${nt('report_problem','var(--bg)','المحل رد على بلاغك','بيتزا روما • افتح علشان تشوف الرد','12 ديسمبر')}
+</div>${nav(3)}`));
+
+w.innerHTML=S.join('');
+</script></body></html>

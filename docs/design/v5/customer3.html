@@ -1,0 +1,246 @@
+<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8"><link rel="stylesheet" href="base.css">
+<body>
+<h1 class="board">طيارك — التصميم الجديد • تطبيق العميل (باقي الشاشات ٢)</h1>
+<p class="board">اطلب أي حاجة، توصيل طرد، مشوار شخصي، المساعدة، الرسايل، الدعوات والرصيد.</p>
+<div class="wrap" id="w"></div>
+<script src="helpers.js"></script>
+<script>
+const S=[];
+const drv=(n,r,k,s)=>`<div class="card row"><div class="ph e" style="width:46px;height:46px;border-radius:50%;font-family:Cairo;font-weight:800;color:#1E40AF">${n[0]}</div><div style="flex:1"><div class="nm">${n} ${rate(r,k)}</div><div class="mut" style="font-size:12.5px">${s}</div></div><div class="ic">${mi('chat_bubble_outline')}</div><div class="ic" style="background:var(--grsoft);color:var(--green)">${mi('call')}</div></div>`;
+
+/* 25 anything step 1 */
+const ln=(t,q)=>`<div class="row" style="padding:9px 0;border-bottom:1px solid var(--line)"><span style="flex:1;font-weight:600">${t}</span><div class="step flat" style="height:34px">${mi(q==1?'delete_outline':'remove')}<b>${q}</b>${mi('add')}</div></div>`;
+S.push(phone('c25','٢٥ • اطلب أي حاجة: محتاج إيه؟','تكتب كل حاجة في سطر، أو تدوس على اقتراح. تلات خطوات باينين فوق.',`
+${bar('اطلب أي حاجة')}
+<div class="scroll pad">${steps3(1)}
+<div class="mut" style="font-size:12.5px">خطوة 1 من 3</div>
+<div style="font-size:22px;font-weight:800;margin-top:10px">محتاج إيه؟</div>
+<div class="mut" style="font-size:13px">كل حاجة في سطر، واكتب الماركة أو الحجم لو يفرق معاك</div>
+<div style="margin-top:8px">${ln('2 كيلو طماطم',1)}${ln('علبة جبنة بيضا كبيرة',1)}${ln('عيش بلدي',5)}</div>
+<div class="field on" style="margin-top:12px">${mi('add','red')}<span style="flex:1" class="mut">مثلاً: كيس سكر 1 كيلو</span></div>
+<div class="mut b" style="font-size:12.5px;margin:14px 0 8px">بتتطلب كتير</div>
+<div class="row" style="flex-wrap:wrap;gap:8px">${['عيش','لبن','مياه معدنية','خضار','فاكهة','منظفات'].map(x=>`<span class="chip o">${mi('add','','font-size:16px')}${x}</span>`).join('')}</div>
+</div>
+${foot('<div class="btn big">التالي</div>')}`));
+
+/* 26 anything step 2 */
+S.push(phone('c26','٢٦ • اطلب أي حاجة: منين ولفين؟','أي محل قريب أو محل معيّن على الخريطة، عنوانك، وأقصى مبلغ للمشتريات.',`
+${bar('اطلب أي حاجة')}
+<div class="scroll pad">${steps3(2)}
+<div class="mut" style="font-size:12.5px">خطوة 2 من 3</div>
+<b style="font-size:15.5px;display:block;margin-top:12px">منين؟</b>
+<div class="seg" style="margin:8px 0 0"><div>أي محل قريب</div><div class="on">محل معيّن</div></div>
+<div class="card row" style="margin-top:10px;padding:8px"><div class="map" style="width:72px;height:64px;border-radius:12px">${map('',560)}<div style="position:absolute;inset:0;display:grid;place-items:center">${mi('location_on','f','color:var(--red);font-size:28px')}</div></div><div style="flex:1"><div class="b">سوبر ماركت الأمل</div><div style="font-size:12.5px;color:var(--green);font-weight:700">المحل متحدد على الخريطة</div></div><span class="red b" style="font-size:13px">غيّر المكان</span></div>
+<b style="font-size:15.5px;display:block;margin-top:16px">هنوصّل فين؟</b>
+<div class="card row" style="margin-top:8px">${mi('home','red')}<div style="flex:1"><div class="b">البيت</div><div class="mut" style="font-size:12.5px">شارع الجمهورية، عمارة 12</div></div>${mi('expand_more','mut')}</div>
+<b style="font-size:15.5px;display:block;margin-top:16px">أقصى مبلغ للمشتريات</b>
+<div class="row" style="gap:8px;margin-top:8px"><span class="chip">100 ج.م</span><span class="chip on">200 ج.م</span><span class="chip">300 ج.م</span><span class="chip o">مبلغ تاني</span></div>
+<div class="mut" style="font-size:12.5px;margin-top:6px">المندوب مش هيشتري بأكتر من كده من غير ما يسألك</div>
+<div class="field" style="margin-top:14px">${mi('edit_note','mut')}<span class="mut" style="flex:1">ملاحظة للمندوب (اختياري)</span></div>
+</div>
+${foot('<div class="btn big">احسب سعر التوصيل</div>')}`));
+
+/* 27 anything step 3 */
+S.push(phone('c27','٢٧ • اطلب أي حاجة: المراجعة','سعر التوصيل ثابت، والمشتريات حسب الفاتورة لحد المبلغ اللي حددته.',`
+${bar('راجع طلبك')}
+<div class="scroll">
+<div class="pad">${steps3(3)}<div class="mut" style="font-size:12.5px">خطوة 3 من 3</div></div>
+<div class="pad" style="margin-top:10px">${['2 كيلو طماطم','علبة جبنة بيضا كبيرة','5 × عيش بلدي'].map(x=>`<div class="row" style="padding:6px 0">${mi('shopping_basket','mut','font-size:19px')}<span style="flex:1;font-weight:600">${x}</span></div>`).join('')}</div>
+<div class="band"></div>
+${li('storefront','سوبر ماركت الأمل','المحل اللي حددته','<span></span>')}${li('home','البيت','شارع الجمهورية، عمارة 12','<span></span>')}
+<div class="band"></div>
+<div class="pad"><div class="kv"><span>التوصيل (سعر ثابت)</span><span>20 ج.م</span></div><div class="kv"><span>المشتريات</span><span class="mut">حسب الفاتورة، لحد 200</span></div><div class="kv t"><span>أقصى إجمالي كاش</span><span>220 ج.م</span></div><div class="mut" style="font-size:12px;margin-top:4px">السعر ده صالح لحد 3:45 م</div></div>
+<div class="pad" style="margin-top:14px">${chk(1,'طلبي مفيهوش أدوية ولا سجاير ولا كحوليات ولا أي حاجة ممنوعة.')}</div>
+</div>
+${foot('<div class="btn big">أكّد الطلب</div>')}`));
+
+/* 28 anything tracking */
+S.push(phone('c28','٢٨ • اطلب أي حاجة: المتابعة','المندوب بيشتري، وبتشوف الفاتورة وصورتها قبل ما يوصل وتعرف هتجهّز كام.',`
+${bar('طلب أي حاجة','<span class="st b">المندوب جاي</span>')}
+<div class="scroll">
+<div class="pad"><div style="font-size:20px;font-weight:800">اتشرى، والمندوب جاي في الطريق</div><div class="mut" style="font-size:13.5px;margin-bottom:10px">جهّز <b style="color:var(--ink)">105 ج.م</b> كاش</div>${prog(3)}<div style="display:flex;font-size:11.5px;color:var(--mut);text-align:center;margin-top:6px"><span style="flex:1">مندوب قبل</span><span style="flex:1">بيشتري</span><span style="flex:1;color:var(--red);font-weight:800">في الطريق</span><span style="flex:1">وصل</span></div></div>
+<div class="pad" style="margin-top:14px">${drv('طارق عزيز','4.9','512','موتوسيكل')}</div>
+<div class="pad" style="margin-top:10px"><div class="card"><div class="row"><div class="ph c em" style="width:58px;height:70px;font-size:30px;border-radius:10px">🧾</div><div style="flex:1"><div class="b">الفاتورة 85 ج.م</div><div class="mut" style="font-size:12.5px">سوبر ماركت الأمل • دوس تشوف الصورة</div></div>${mi('zoom_in','mut')}</div><div class="kv" style="margin-top:8px"><span>المشتريات</span><span>85 ج.م</span></div><div class="kv"><span>التوصيل</span><span>20 ج.م</span></div><div class="kv t"><span>هتدفع كاش</span><span>105 ج.م</span></div></div></div>
+<div class="pad" style="margin-top:10px">${['2 كيلو طماطم','علبة جبنة بيضا كبيرة','5 × عيش بلدي'].map(x=>`<div class="row" style="padding:5px 0">${mi('check_circle','','color:var(--green);font-size:19px')}<span style="flex:1;font-weight:600;font-size:13.5px">${x}</span></div>`).join('')}</div>
+</div>`));
+
+/* 29 parcel home */
+const st3=(n,t)=>`<div class="row" style="padding:6px 0"><b style="width:26px;height:26px;border-radius:50%;background:var(--soft);color:var(--red);display:grid;place-items:center;font-size:13px">${n}</b><span style="font-weight:600">${t}</span></div>`;
+S.push(phone('c29','٢٩ • توصيل طرد','إيه الخدمة في تلات خطوات، زرار واحد يبدأ، وطرودك الشغالة تحته.',`
+${bar('توصيل طرد')}
+<div class="scroll">
+<div class="pad"><div style="background:linear-gradient(135deg,#E4EEFF,#C4D8FB);border-radius:22px;padding:16px" class="row"><div style="flex:1"><div style="font-size:19px;font-weight:800;line-height:1.4">ابعت أي حاجة لأي حد في منطقتك</div><div style="font-size:12.5px;color:#27406B">المندوب يستلم من عندك ويسلّم بكود سري. الدفع كاش.</div></div><div class="em" style="font-size:60px">📦</div></div></div>
+<div class="pad" style="margin-top:12px">${st3(1,'حدّد من فين لفين')}${st3(2,'اختار الحجم وشوف السعر')}${st3(3,'ابعت الكود للمستلم')}</div>
+<div class="pad" style="margin-top:8px"><div class="btn big">${mi('add')}ابعت طرد جديد</div></div>
+${li('gavel','شروط الإرسال والممنوعات','اقراها قبل ما تبعت')}
+<div class="band" style="margin-top:4px"></div>
+<h3 class="sec" style="margin-top:0">طرود شغالة</h3>
+<div class="pad"><div class="card"><div class="row">${ph('📦','c','width:44px;height:44px;font-size:22px;border-radius:12px')}<div style="flex:1"><div class="b">طرد لـ خالد حسن</div><div class="mut" style="font-size:12.5px">النهارده • رقم P7K2 • 25 ج.م</div></div><span class="st b">في الطريق</span></div><div style="margin-top:10px">${prog(3)}</div></div></div>
+</div>`));
+
+/* 30 new parcel */
+S.push(phone('c30','٣٠ • طرد جديد','من فين لفين، مين المستلم، الحجم، ومين هيدفع التوصيل. والسعر باين قبل ما تبعت.',`
+${bar('طرد جديد')}
+<div class="scroll pad">
+<div class="card" style="padding:12px"><div class="leg"><i class="d ln"></i><div style="flex:1"><small class="mut" style="font-size:11.5px">هنستلم الطرد منين؟</small><div class="b">البيت • شارع الجمهورية، عمارة 12</div></div>${mi('expand_more','mut')}</div><div class="leg" style="margin-top:14px"><i class="d to"></i><div style="flex:1"><small class="mut" style="font-size:11.5px">هنسلّم الطرد فين؟</small><div class="b">شارع المحطة، بجوار البنك</div></div>${mi('expand_more','mut')}</div></div>
+${fld('person','اسم المستلم','خالد حسن')}
+${fld('phone_iphone','موبايل المستلم','<span style="direction:ltr;display:block;text-align:right">0122 345 6789</span>')}
+<b style="font-size:15.5px;display:block;margin-top:14px">حجم الطرد</b>
+<div class="row" style="gap:8px;margin-top:8px">${[['✉️','صغير','لحد 2 كيلو',1],['📦','وسط','لحد 8 كيلو'],['🧳','كبير','لحد 20 كيلو']].map(x=>`<div style="flex:1;text-align:center;border-radius:14px;padding:8px 4px;${x[3]?'background:var(--soft);box-shadow:inset 0 0 0 1.5px var(--red)':'background:var(--bg)'}"><div class="em" style="font-size:26px">${x[0]}</div><div class="b" style="font-size:13.5px;${x[3]?'color:var(--red)':''}">${x[1]}</div><div class="mut" style="font-size:11px">${x[2]}</div></div>`).join('')}</div>
+<b style="font-size:15.5px;display:block;margin-top:14px">مين هيدفع التوصيل؟</b>
+<div class="seg" style="margin:8px 0 0"><div class="on">أنا (الراسل)</div><div>المستلم</div></div>
+<div style="margin-top:12px">${chk(1,'موافق على <b class="red">شروط الإرسال</b>، والطرد مقفول ومفيهوش ممنوعات.')}</div>
+</div>
+${foot('<div class="btn big">ابعت الطرد<span style="opacity:.6">•</span>25 ج.م</div>')}`));
+
+/* 31 parcel detail */
+S.push(phone('c31','٣١ • تفاصيل الطرد','الكود السري كبير في النص علشان تبعته للمستلم، ومعاه حالة الطرد والمندوب.',`
+${bar('طرد لـ خالد حسن','<span class="st b">في الطريق</span>')}
+<div class="scroll">
+<div class="pad">${prog(3)}<div style="display:flex;font-size:11.5px;color:var(--mut);text-align:center;margin-top:6px"><span style="flex:1">مندوب قبل</span><span style="flex:1">استلم منك</span><span style="flex:1;color:var(--red);font-weight:800">في الطريق</span><span style="flex:1">اتسلّم</span></div></div>
+<div class="pad" style="margin-top:14px"><div style="background:#1B1B1F;color:#fff;border-radius:22px;padding:18px;text-align:center"><div style="opacity:.75;font-size:13px">كود المستلم</div><div style="font-size:44px;font-weight:800;letter-spacing:10px;direction:ltr;line-height:1.3">9024</div><div style="opacity:.75;font-size:12.5px;margin-bottom:12px">المندوب مش هيسلّم الطرد من غيره</div><div class="btn" style="background:#fff;color:#1B1B1F;height:46px;font-size:15px">${mi('share')}ابعت الكود للمستلم</div></div></div>
+<div class="pad" style="margin-top:12px">${drv('محمود علي','4.8','203','موتوسيكل')}</div>
+<div class="pad" style="margin-top:10px"><div class="card"><div class="leg"><i class="d ln"></i><div style="flex:1"><div class="b" style="font-size:14px">البيت • شارع الجمهورية</div><div class="mut" style="font-size:12px">استلم 2:40 م</div></div></div><div class="leg" style="margin-top:12px"><i class="d to"></i><div style="flex:1"><div class="b" style="font-size:14px">خالد حسن • شارع المحطة</div></div></div><div class="kv t" style="font-size:15px"><span>دفعت التوصيل كاش</span><span>25 ج.م</span></div></div></div>
+<div class="row" style="justify-content:center;margin-top:12px;font-weight:700;font-size:13.5px;color:var(--mut)">${mi('headset_mic','','font-size:19px')}في مشكلة في الطرد؟</div>
+</div>`));
+
+/* 32 ride request */
+S.push(phone('c32','٣٢ • مشوار شخصي: اطلب','تحدد منين ولفين على الخريطة، والسعر بيظهر قبل ما تطلب.',`
+<div class="scroll">
+<div class="map" style="height:430px;margin-top:-40px">${map('<path d="M70 390 H200 V130 H320" stroke="#1B1B1F" stroke-width="5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>',470)}
+<div class="pin" style="background:#1B1B1F;top:371px;left:51px">${mi('trip_origin','','font-size:17px')}</div><div class="pin" style="background:var(--red);top:111px;left:301px">${mi('flag','f','font-size:19px')}</div>
+<div class="ic w" style="position:absolute;top:50px;right:14px">${mi('arrow_forward')}</div></div>
+<div style="background:#fff;border-radius:24px 24px 0 0;margin-top:-22px;position:relative;padding:10px 16px 0"><div class="grab"></div>
+<div style="font-size:20px;font-weight:800">رايح فين؟</div>
+<div class="card" style="padding:12px;margin-top:10px;position:relative"><div class="leg"><i class="d ln"></i><div style="flex:1"><small class="mut" style="font-size:11.5px">من فين؟</small><div class="b">شارع النيل، قدام المدرسة</div></div></div><div class="leg" style="margin-top:14px"><i class="d to"></i><div style="flex:1"><small class="mut" style="font-size:11.5px">على فين؟</small><div class="b">موقف ديروط</div></div></div><div class="ic" style="position:absolute;left:12px;top:36px">${mi('swap_vert','f')}</div></div>
+<div class="row" style="margin-top:12px"><div style="flex:1"><div style="font-size:24px;font-weight:800">35 ج.م</div><div class="mut" style="font-size:12.5px">3.2 كم • حوالي 9 دقايق • كاش في الآخر</div></div><span class="st n">السعر ثابت لحد 3:45 م</span></div>
+<div style="margin-top:10px">${chk(1,'موافق إن المندوب اللي يقبل المشوار يشوف النقطتين دول.')}</div>
+<div class="btn big" style="margin-top:12px">اطلب المشوار<span style="opacity:.6">•</span>35 ج.م</div>
+</div></div>`));
+
+/* 33 ride tracking */
+S.push(phone('c33','٣٣ • مشوار شخصي: المتابعة','المندوب جايلك على الخريطة، وكود البدء كبير علشان تقولهوله لما يوصل.',`
+<div class="scroll">
+<div class="map" style="height:400px;margin-top:-40px">${map('<path d="M320 130 H200 V250 H70" stroke="#E60012" stroke-width="5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>',440)}
+<div class="pin" style="background:var(--red);top:150px;left:178px;width:44px;height:44px">${mi('two_wheeler')}</div><div class="pin" style="background:#1B1B1F;top:215px;left:51px">${mi('person','f','font-size:19px')}</div>
+<div class="ic w" style="position:absolute;top:50px;right:14px">${mi('arrow_forward')}</div></div>
+<div style="background:#fff;border-radius:24px 24px 0 0;margin-top:-22px;position:relative;padding:10px 16px 0"><div class="grab"></div>
+<div class="row"><div style="flex:1"><div style="font-size:20px;font-weight:800">المندوب جايلك</div><div class="mut">هيوصل خلال <b style="color:var(--ink)">4 دقايق</b> تقريباً</div></div><div class="em" style="font-size:38px">🏍️</div></div>
+<div class="row" style="background:var(--gsoft);border-radius:16px;padding:12px 14px;margin-top:12px"><div style="flex:1"><div class="b">كود البدء</div><div style="font-size:12.5px;color:#6B4300">قوله للمندوب لما يوصل</div></div><div style="font-size:30px;font-weight:800;letter-spacing:6px;direction:ltr">4712</div></div>
+<div style="margin-top:10px">${drv('سيد حسن','4.8','187','موتوسيكل أحمر')}</div>
+<div class="card" style="margin-top:10px"><div class="leg"><i class="d ln"></i><div class="b" style="font-size:14px">شارع النيل، قدام المدرسة</div></div><div class="leg" style="margin-top:10px"><i class="d to"></i><div class="b" style="font-size:14px">موقف ديروط</div></div><div class="kv t" style="font-size:15px"><span>هتدفع كاش في الآخر</span><span>35 ج.م</span></div></div>
+<div style="text-align:center;font-weight:700;color:var(--red2);margin-top:10px;font-size:13.5px">إلغاء المشوار</div>
+</div></div>`));
+
+/* 34 rides + anything lists */
+const hr=(i,c,t,s,st,cls,a)=>`<div class="card row" style="margin:0 16px 10px"><div class="ph ${c} em" style="width:44px;height:44px;font-size:22px;border-radius:12px">${i}</div><div style="flex:1"><div class="b">${t}</div><div class="mut" style="font-size:12.5px">${s}</div></div><div style="text-align:left"><span class="st ${cls}">${st}</span><div class="b" style="font-size:13.5px;margin-top:2px">${a}</div></div></div>`;
+S.push(phone('c34','٣٤ • مشاويري وطلباتي التانية','تبويبات «طلباتي»: المشاوير، اطلب أي حاجة، والطرود، كلهم بنفس شكل الكارت.',`
+<div class="bar"><h2 style="font-size:22px">طلباتي</h2><div class="ic">${mi('headset_mic')}</div></div>
+<div class="chips"><div class="chip">الطلبات</div><div class="chip">اطلب أي حاجة</div><div class="chip">الطرود</div><div class="chip on">المشاوير</div></div>
+<div class="scroll" style="padding-top:14px">
+${hr('🏍️','e','لـ موقف ديروط','النهارده 2:10 م • 3.2 كم','خلص','','35 ج.م')}
+${hr('🏍️','e','لـ شارع الجمهورية','أمس 11:30 ص • 1.8 كم','خلص','','22 ج.م')}
+${hr('🏍️','e','لـ شارع البحر','12 ديسمبر • 2.5 كم','اتلغى','n','—')}
+<div style="text-align:center;margin-top:20px"><div class="btn s o" style="display:inline-flex">${mi('add','','font-size:18px')}اطلب مشوار جديد</div></div>
+</div>${nav(2)}`));
+
+/* 35 support */
+const sq=(t,s,st,cls,nw)=>`<div class="card" style="margin:0 16px 10px"><div class="row"><div style="flex:1"><div class="b">${t}</div><div class="mut" style="font-size:12.5px">${s}</div></div><span class="st ${cls}">${st}</span></div>${nw?`<div class="row" style="margin-top:8px;font-size:13px;color:var(--red2);font-weight:700">${mi('mark_chat_unread','','font-size:18px')}رد جديد</div>`:''}</div>`;
+S.push(phone('c35','٣٥ • المساعدة','طلبات المساعدة بحالتها، وزرار كبير لطلب جديد. بتوصلها من «حسابي» ومن جوه أي طلب.',`
+${bar('المساعدة')}
+<div class="scroll">
+<div class="pad"><div class="row" style="background:var(--bg);border-radius:16px;padding:12px 14px;margin-bottom:14px">${mi('headset_mic','','font-size:26px')}<div style="flex:1"><div class="b">لو في مشكلة اكتبها</div><div class="mut" style="font-size:12.5px">رد طيارك هيظهر هنا</div></div></div></div>
+${sq('الطلب اتأخر عن الميعاد','عن طلب رقم TTE88Y • النهارده 3:40 م','طيارك رد عليك','',1)}
+${sq('مش عارف أغيّر عنواني','أمس 6:10 م','مستني رد طيارك','y')}
+${sq('عايز أعرف مناطق التوصيل','8 ديسمبر','اتقفل','n')}
+</div>
+${foot('<div class="btn big">'+mi('add')+'اطلب مساعدة</div>')}`));
+
+/* 36 chat inbox + ask shop */
+S.push(phone('c36','٣٦ • اسأل المحل','تسأل المحل قبل ما تطلب وتبعت صورة. نفس الشكل لرسايل المندوب.',`
+<div class="bar" style="border-bottom:1px solid var(--line)"><div class="ic">${mi('arrow_forward')}</div>${ph('🍲','a','width:40px;height:40px;font-size:20px;border-radius:12px')}<div style="flex:1"><div class="nm" style="font-size:15px">كشري أبو علي ${rate('4.7','230')}</div><div style="font-size:12px;color:var(--green);font-weight:700">مفتوح دلوقتي</div></div></div>
+<div class="scroll" style="padding-top:10px">
+<div style="text-align:center"><span class="st n">النهارده</span></div>
+<div class="bub me">عندكم الطاجن ده النهارده؟<small>2:50 م ✓✓</small></div>
+<div class="bub me" style="padding:5px"><div class="ph b em" style="width:170px;height:120px;font-size:60px;border-radius:14px">🥘</div><small style="padding:2px 8px 0">2:50 م ✓✓</small></div>
+<div class="bub you">أيوه موجود، طاجن مكرونة باللحمة بـ 60 ج.م<small>2:52 م</small></div>
+<div class="bub you">تحب أضيفلك عليه بشاميل زيادة؟<small>2:52 م</small></div>
+<div class="bub me">تمام هطلبه دلوقتي<small>2:53 م ✓</small></div>
+</div>
+<div class="pad" style="padding-bottom:8px"><div class="btn s o" style="height:42px">${mi('restaurant_menu','','font-size:18px')}افتح منيو المحل</div></div>
+<div class="row pad" style="padding-top:8px;padding-bottom:16px;border-top:1px solid var(--line)"><div class="ic">${mi('photo_camera')}</div><div class="search" style="flex:1;margin:0">اكتب رسالة…</div><div class="ic" style="background:var(--red);color:#fff">${mi('arrow_upward','f')}</div></div>`));
+
+/* 37 inbox */
+const ch=(a,c,n,r,m,w,u)=>`<div class="li" style="padding:12px 16px"><div class="ph ${c}" style="width:48px;height:48px;border-radius:50%;font-family:Cairo;font-weight:800;font-size:18px">${a}</div><div style="flex:1;min-width:0">${n} <span class="st n" style="font-size:11px">${r}</span><small style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;${u?'color:var(--ink);font-weight:700':''}">${m}</small></div><div style="text-align:left"><small style="color:var(--mut);font-size:11.5px">${w}</small>${u?`<b style="display:grid;place-items:center;width:20px;height:20px;border-radius:50%;background:var(--red);color:#fff;font-size:11.5px;margin:4px 0 0 auto">${u}</b>`:''}</div></div>`;
+S.push(phone('c37','٣٧ • كل الرسايل','محادثاتك مع المندوب والمحلات في مكان واحد، والجديد بعدّاد أحمر.',`
+${bar('الرسايل')}
+<div class="scroll">
+${ch('ط','e','طارق عزيز','المندوب','أنا قدام البيت','3:20 م',1)}
+${ch('🍲','a em','كشري أبو علي','المحل','تحب أضيفلك عليه بشاميل زيادة؟','2:52 م')}
+${ch('🍕','c em','بيتزا روما','المحل','آسفين، المندوب هيجيبلك البيتزا الصح','12 ديسمبر')}
+<div style="text-align:center;margin-top:24px" class="mut"><div style="font-size:12.5px">رسايل الطلب بتتقفل بعد ما الطلب يخلص</div></div>
+</div>${nav(3)}`));
+
+/* 38 referral */
+S.push(phone('c38','٣٨ • ادعي صحابك','كودك كبير في النص بزرار نسخ ومشاركة، وتحته خانة لكود صاحبك.',`
+${bar('ادعي صحابك')}
+<div class="scroll pad">
+<div style="background:linear-gradient(135deg,#FFF6DC,#FFE39A);border-radius:22px;padding:18px;text-align:center"><div class="em" style="font-size:50px;line-height:1.2">🎁</div><div style="font-size:19px;font-weight:800">ادعي صاحبك وخدوا خصم انتوا الاتنين</div><div style="font-size:12.5px;color:#6B4300">الخصم بيتسجل بعد ما صاحبك يستلم أول طلب</div>
+<div style="background:#fff;border-radius:14px;padding:10px;margin-top:14px"><div class="mut" style="font-size:12px">كود الدعوة بتاعك</div><div style="font-size:28px;font-weight:800;letter-spacing:5px;direction:ltr">AHMED24</div></div>
+<div class="row" style="margin-top:10px"><div class="btn" style="flex:1;background:#1B1B1F;height:48px;font-size:15px">${mi('share')}شارك الكود</div><div class="btn g" style="height:48px;padding:0 16px;background:#fff">${mi('content_copy')}</div></div></div>
+<div class="row" style="gap:8px;margin-top:12px"><div class="stat"><b>2</b><span>صحاب استخدموا كودك</span></div><div class="stat"><b>40 ج.م</b><span>خصم كسبته</span></div></div>
+<b style="font-size:15.5px;display:block;margin-top:18px">معاك كود من صاحبك؟</b>
+<div class="mut" style="font-size:12.5px">اكتبه قبل أول طلب. ينفع مرة واحدة بس.</div>
+<div class="row" style="margin-top:8px"><div class="field" style="flex:1"><span class="mut">كود صاحبك</span></div><div class="btn g" style="height:54px;padding:0 18px">سجّل الكود</div></div>
+</div>${nav(3)}`));
+
+/* 39 credits */
+const cr=(a,t,s,st,cls)=>`<div class="card row" style="margin:0 16px 10px;${cls=='n'?'opacity:.6':''}"><div style="width:64px;text-align:center"><div style="font-size:22px;font-weight:800;color:${cls=='n'?'var(--mut)':'var(--green)'}">${a}</div><div class="mut" style="font-size:11px">ج.م خصم</div></div><div style="width:1px;align-self:stretch;background:repeating-linear-gradient(var(--line) 0 5px,transparent 5px 10px)"></div><div style="flex:1"><div class="b" style="font-size:13.5px">${t}</div><div class="mut" style="font-size:12px">${s}</div></div><span class="st ${cls}">${st}</span></div>`;
+S.push(phone('c39','٣٩ • رصيدي','كل خصم زي الكوبون: قيمته، جاي منين، صالح لحد إمتى.',`
+${bar('رصيدي')}
+<div class="scroll">
+<div class="pad"><div style="background:var(--grsoft);border-radius:22px;padding:16px;margin-bottom:14px"><div style="font-size:13px;color:var(--green);font-weight:700">رصيد متاح</div><div style="font-size:34px;font-weight:800;color:var(--green);line-height:1.3">40 <span style="font-size:17px">ج.م</span></div><div style="font-size:12.5px;color:#27563F">2 خصم متاح</div></div></div>
+${cr('20','علشان صاحبك استلم أول طلب بكودك','لطلب منتجاته 100 أو أكتر • صالح لحد 31 ديسمبر','متاح','')}
+${cr('20','علشان سجّلت بكود صاحبك','لطلب منتجاته 100 أو أكتر • صالح لحد 15 يناير','متاح','')}
+${cr('20','علشان صاحبك استلم أول طلب بكودك','اتستخدم يوم 2 ديسمبر','اتستخدم','n')}
+<div class="pad"><div class="card row" style="background:var(--bg);border:0">${mi('info','mut')}<div style="flex:1;font-size:12.5px;color:var(--mut)">الرصيد بيتستخدم على الطلبات التجريبية بس دلوقتي.</div></div></div>
+</div>${nav(3)}`));
+
+/* 40 account data */
+const ch2=(t)=>`<span class="red b" style="font-size:13px">${t}</span>`;
+S.push(phone('c40','٤٠ • بيانات حسابي','تغيّر اسمك أو رقمك أو كلمة السر، كل واحدة بسطر.',`
+${bar('بيانات حسابي')}
+<div class="scroll">
+${li('badge','الاسم','أحمد محمود',ch2('تغيير'))}
+${li('phone_iphone','رقم الموبايل','<span style="direction:ltr;display:inline-block">0101 234 5678</span>',ch2('تغيير'))}
+${li('mail_outline','الإيميل','ahmed@example.com',ch2('تغيير'))}
+${li('lock','كلمة السر','',ch2('تغيير'))}
+<div class="band"></div>
+${li('notifications_none','إعدادات الإشعارات')}${li('language','اللغة','','<b style="font-size:13px;color:var(--mut)">العربية</b>')}
+<div class="band"></div>
+<div class="pad"><div class="card row" style="background:var(--bg);border:0">${mi('info','mut')}<div style="flex:1;font-size:12.5px;color:var(--mut)">بعد تغيير الرقم أو كلمة السر هتخرج من كل الأجهزة وتدخل من جديد.</div></div></div>
+<div class="li" style="color:var(--red2);margin-top:6px">${mi('delete_outline')}امسح حسابي</div>
+</div>${nav(3)}`));
+
+/* 41 pharmacies (chat only) */
+const pm=(n,r,k,s,on)=>`<div class="shop ${on?'':'off'}">${ph('💊','e')}<div class="in"><div class="nm">${n} ${rate(r,k)}</div><div class="mut" style="font-size:12.5px">${s}</div><div class="meta" style="${on?'color:var(--green)':'color:var(--red2)'};font-weight:700">${on?'مفتوحة دلوقتي':'مقفولة دلوقتي'}</div></div>${on?`<div class="btn s o" style="align-self:center">${mi('chat_bubble_outline','','font-size:18px')}اسأل</div>`:''}</div>`;
+S.push(phone('c41','٤١ • الصيدليات (سؤال بس)','تسأل الصيدلي برسالة أو صورة. مفيش طلب أدوية من التطبيق، والشريط فوق بيقول كده بوضوح.',`
+${bar('الصيدليات')}
+<div class="scroll">
+<div class="pad"><div class="row" style="background:#E7EEFF;border-radius:14px;padding:10px 12px;font-size:13px;font-weight:700;color:#1E40AF">${mi('info','','font-size:19px')}<span style="flex:1">تقدر تسأل الصيدلي بس. طلب الأدوية مش متاح من التطبيق.</span></div></div>
+${pm('صيدلية الشفاء','4.8','96','شارع الجمهورية',1)}
+${pm('صيدلية النيل','4.6','41','شارع البحر',1)}
+${pm('صيدلية الحياة','4.5','28','ميدان المحطة',0)}
+</div>${nav(0)}`));
+
+/* 42 empty + error states */
+S.push(phone('c42','٤٢ • الشاشات الفاضية والأخطاء','لما مفيش حاجة تتعرض أو النت قاطع: رسمة صغيرة، جملة واضحة، وزرار واحد.',`
+<div class="bar"><h2 style="font-size:22px">طلباتي</h2></div>
+<div class="scroll pad" style="display:flex;flex-direction:column;gap:14px">
+<div class="card" style="text-align:center;padding:22px 16px"><div class="em" style="font-size:54px;line-height:1.2">🧾</div><div style="font-size:18px;font-weight:800">مفيش طلبات لسه</div><div class="mut" style="font-size:13px;margin-bottom:12px">أول طلب تعمله هيظهر هنا وتتابعه خطوة بخطوة</div><div class="btn" style="height:46px;font-size:15px">شوف المطاعم</div></div>
+<div class="card" style="text-align:center;padding:22px 16px"><div class="em" style="font-size:54px;line-height:1.2">📡</div><div style="font-size:18px;font-weight:800">مفيش اتصال بالإنترنت</div><div class="mut" style="font-size:13px;margin-bottom:12px">اتأكد من النت وجرّب تاني</div><div class="btn o" style="height:46px;font-size:15px">${mi('refresh')}جرّب تاني</div></div>
+<div class="card" style="text-align:center;padding:22px 16px"><div class="em" style="font-size:54px;line-height:1.2">📍</div><div style="font-size:18px;font-weight:800">لسه مابنوصّلش هنا</div><div class="mut" style="font-size:13px;margin-bottom:12px">اختار عنوان تاني جوه منطقة التوصيل</div><div class="btn g" style="height:46px;font-size:15px">غيّر العنوان</div></div>
+</div>${nav(2)}`));
+
+w.innerHTML=S.join('');
+</script></body></html>
