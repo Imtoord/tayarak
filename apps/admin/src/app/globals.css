@@ -527,6 +527,11 @@ caption { padding: 14px 16px 6px; font-weight: 800; text-align: start; }
 @media (max-width: 1100px) { .health-layout { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 560px) { .audit-rows > li { grid-template-columns: auto minmax(0, 1fr); } .audit-rows time { grid-column: 2; } }
 
+/* The shop's «المرتجعات» (picture 8): two cards a row, the ones waiting for the shop's answer with the red line. */
+.returns-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 420px), 1fr)); align-items: start; gap: 16px; }
+.case-card[data-hot] { border-color: transparent; box-shadow: var(--hot-shadow); }
+.kpi strong.good { color: var(--green); }
+
 /* ───────────────────────── Figures ───────────────────────── */
 .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 160px), 1fr)); gap: 14px; }
 .kpi { display: grid; gap: 2px; padding: 16px; }
