@@ -251,6 +251,7 @@ class _HomeBannersState extends State<HomeBanners> {
     ),
   );
 
+  /// Small dots under the built-in cards: the long one is the card now shown.
   Widget dots() => Row(
     mainAxisAlignment: MainAxisAlignment.center,
     children: [
@@ -258,10 +259,10 @@ class _HomeBannersState extends State<HomeBanners> {
         AnimatedContainer(
           duration: const Duration(milliseconds: 200),
           margin: const EdgeInsets.symmetric(horizontal: 3),
-          width: i == page ? 14 : 6,
+          width: i == page ? 16 : 6,
           height: 6,
           decoration: BoxDecoration(
-            color: i == page ? tayarakRed : const Color(0x55000000),
+            color: i == page ? tayarakRed : tayarakField,
             borderRadius: BorderRadius.circular(3),
           ),
         ),
@@ -307,19 +308,16 @@ class _HomeBannersState extends State<HomeBanners> {
                         ),
                       ),
                     Positioned.fill(child: strip),
-                    // Small dots inside the card show there is more; they add no height to the home.
-                    if (count > 1)
-                      PositionedDirectional(
-                        bottom: 6,
-                        end: 0,
-                        start: 0,
-                        child: ExcludeSemantics(child: dots()),
-                      ),
                   ],
                 )
               // The shape the portal asks for and crops to (apps/admin globals.css, .banner-card).
               : AspectRatio(aspectRatio: 8 / 3, child: strip),
         ),
+        if (own && count > 1)
+          Padding(
+            padding: const EdgeInsets.only(top: 10),
+            child: ExcludeSemantics(child: dots()),
+          ),
         if (!own && count > 1)
           Padding(
             padding: const EdgeInsets.only(top: 8),
@@ -350,10 +348,10 @@ class _HomeBannersState extends State<HomeBanners> {
                         child: Center(
                           child: AnimatedContainer(
                             duration: const Duration(milliseconds: 200),
-                            width: i == page ? 18 : 8,
-                            height: 8,
+                            width: i == page ? 16 : 6,
+                            height: 6,
                             decoration: BoxDecoration(
-                              color: i == page ? tayarakRed : tayarakLine,
+                              color: i == page ? tayarakRed : tayarakField,
                               borderRadius: BorderRadius.circular(4),
                             ),
                           ),

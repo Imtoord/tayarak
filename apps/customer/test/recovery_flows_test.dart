@@ -230,6 +230,8 @@ void main() {
       addTearDown(api.close);
       await tester.pumpWidget(app(CustomerOrders(api: api)));
       await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('اطلب تاني'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('اطلب تاني'));
       await tester.pumpAndSettle();
       expect(find.text('المنتج ده اتشال'), findsOneWidget);

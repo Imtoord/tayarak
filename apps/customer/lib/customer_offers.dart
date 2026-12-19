@@ -11,6 +11,7 @@ import 'package:tayarak_api/ui.dart';
 import 'cart_store.dart';
 import 'cart_ui.dart';
 import 'connected_customer.dart';
+import 'customer_design.dart';
 
 /// The «عروض» tab (owner, 17 December 2026; docs/production/OFFERS.md): the region's shop deals and discount codes.
 ///
@@ -40,8 +41,12 @@ class CustomerOffersPage extends StatefulWidget {
   State<CustomerOffersPage> createState() => _CustomerOffersPageState();
 }
 
+/// Which half of the tab shows: the shops' deals or their discount codes.
+enum OffersPart { deals, discounts }
+
 class _CustomerOffersPageState extends State<CustomerOffersPage> {
   RegionOffers? offers;
+  OffersPart part = OffersPart.deals;
   bool loading = false, noRegion = false;
   String? error;
   int _asked = 0;
@@ -121,6 +126,71 @@ class _CustomerOffersPageState extends State<CustomerOffersPage> {
     },
   );
 
+  /// One unit of a deal into the cart from its «+»; the sheet when it has choices or cannot be added now.
+  Future<void> quickAdd(OfferDeal deal) async {
+    final product = deal.product, store = CartStore.of(widget.api);
+    if (product.hasOptions || !deal.branch.openNow || store.cart?.id == null) {
+      return openDeal(deal);
+    }
+    final before = store.qtyOf(product.id);
+    if (before == 0) {
+      unawaited(
+        widget.api.funnelEvent(FunnelStep.cartAdded, branchId: deal.branch.id),
+      );
+    }
+    final added = tr('اتضاف {name} للسلة', {'name': product.name});
+    SemanticsService.sendAnnouncement(
+      View.of(context),
+      added,
+      Directionality.of(context),
+    );
+    final messenger = ScaffoldMessenger.of(context);
+    final ok = await store.setQty(
+      product.id,
+      before + 1,
+      unitPiasters: product.piasters,
+    );
+    if (ok) {
+      messenger
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(content: Text(added)));
+    }
+  }
+
+  /// The deals two to a row (one with large text or on a narrow phone).
+  Widget dealGrid(List<OfferDeal> deals) => LayoutBuilder(
+    builder: (context, box) {
+      final scale = MediaQuery.textScalerOf(context).scale(1);
+      final columns = scale > 1.4 || box.maxWidth < 300 ? 1 : 2;
+      return Column(
+        children: [
+          for (var i = 0; i < deals.length; i += columns)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 16),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  for (var j = i; j < i + columns; j++) ...[
+                    if (j > i) const SizedBox(width: 12),
+                    Expanded(
+                      child: j < deals.length
+                          ? DealCard(
+                              api: widget.api,
+                              deal: deals[j],
+                              onTap: () => openDeal(deals[j]),
+                              onAdd: () => quickAdd(deals[j]),
+                            )
+                          : const SizedBox.shrink(),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+        ],
+      );
+    },
+  );
+
   @override
   Widget build(BuildContext context) {
     final bottom = MediaQuery.paddingOf(context).bottom;
@@ -177,9 +247,37 @@ class _CustomerOffersPageState extends State<CustomerOffersPage> {
         ),
       ];
     } else {
+      final both = found.deals.isNotEmpty && found.discounts.isNotEmpty;
+      final showing = !both
+          ? (found.deals.isNotEmpty ? OffersPart.deals : OffersPart.discounts)
+          : part;
       children = [
         if (error != null) Notice(error!),
-        if (found.discounts.isNotEmpty) ...[
+        if (both)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 14),
+            child: Segmented<OffersPart>(
+              value: showing,
+              options: [
+                (OffersPart.deals, tr('وجبات بعرض')),
+                (OffersPart.discounts, tr('خصومات المحلات')),
+              ],
+              onChanged: (value) => setState(() => part = value),
+            ),
+          ),
+        if (showing == OffersPart.deals) ...[
+          // The first code of the area on top of the deals, as a gold card (v5 picture 7).
+          if (found.discounts.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 6),
+              child: FeaturedDiscount(
+                discount: found.discounts.first,
+                onTap: () => openDiscount(found.discounts.first),
+              ),
+            ),
+          _Heading(tr('عروض المحلات')),
+          dealGrid(found.deals),
+        ] else ...[
           _Heading(tr('أكواد خصم')),
           for (final discount in found.discounts)
             Padding(
@@ -187,18 +285,6 @@ class _CustomerOffersPageState extends State<CustomerOffersPage> {
               child: DiscountCard(
                 discount: discount,
                 onTap: () => openDiscount(discount),
-              ),
-            ),
-        ],
-        if (found.deals.isNotEmpty) ...[
-          _Heading(tr('عروض المحلات')),
-          for (final deal in found.deals)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 10),
-              child: DealCard(
-                api: widget.api,
-                deal: deal,
-                onTap: () => openDeal(deal),
               ),
             ),
         ],
@@ -223,12 +309,12 @@ class _Heading extends StatelessWidget {
   final String title;
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(top: 14, bottom: 10),
+    padding: const EdgeInsets.only(top: 10, bottom: 12),
     child: Semantics(
       header: true,
       child: Text(
         title,
-        style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w900),
+        style: const TextStyle(fontSize: 17.5, fontWeight: FontWeight.w800),
       ),
     ),
   );
@@ -259,10 +345,86 @@ String discountHeadline(OfferDiscount discount) {
   ].join(tr('، '));
 }
 
+/// The short label of a code on a shop's picture: «خصم 20%», «خصم 10 ج.م», «خصم على التوصيل».
+String discountTag(OfferDiscount discount) {
+  if (discount.kind == 'DELIVERY_FEE') return tr('خصم على التوصيل');
+  final bps = discount.percentBps;
+  if (bps != null) {
+    return tr('خصم {percent}%', {
+      'percent': (bps / 100).toStringAsFixed(bps % 100 == 0 ? 0 : 1),
+    });
+  }
+  final amount = discount.amountPiasters;
+  return amount == null
+      ? tr('عليه عرض')
+      : tr('خصم {amount}', {'amount': egp(amount)});
+}
+
 /// Where the code works: one shop, or every shop of the region.
 String discountWhere(OfferDiscount discount) => discount.branch == null
     ? tr('على كل المحلات في منطقتك')
     : tr('من {shop}', {'shop': isolate(discount.branch!.vendorName)});
+
+/// The first code of the area, in a soft gold card with «اطلب».
+class FeaturedDiscount extends StatelessWidget {
+  const FeaturedDiscount({
+    super.key,
+    required this.discount,
+    required this.onTap,
+  });
+  final OfferDiscount discount;
+  final VoidCallback onTap;
+  @override
+  Widget build(BuildContext context) => Material(
+    color: tayarakGoldSoft,
+    borderRadius: BorderRadius.circular(16),
+    child: InkWell(
+      borderRadius: BorderRadius.circular(16),
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    discountHeadline(discount),
+                    style: const TextStyle(
+                      fontSize: 15.5,
+                      height: 1.45,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                  Text(
+                    [
+                      discountWhere(discount),
+                      if (discount.minGoodsPiasters > 0)
+                        tr('لطلب من {amount}', {
+                          'amount': egp(discount.minGoodsPiasters),
+                        }),
+                    ].join(' • '),
+                    style: const TextStyle(color: warningInk, fontSize: 13),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 10),
+            FilledButton(
+              style: FilledButton.styleFrom(
+                minimumSize: const Size(64, 48),
+                padding: const EdgeInsets.symmetric(horizontal: 18),
+              ),
+              onPressed: onTap,
+              child: Text(tr('اطلب')),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+}
 
 class DiscountCard extends StatelessWidget {
   const DiscountCard({super.key, required this.discount, required this.onTap});
@@ -277,25 +439,32 @@ class DiscountCard extends StatelessWidget {
       label: tr('{headline}، {where}', {'headline': headline, 'where': where}),
       excludeSemantics: true,
       child: Material(
-        color: tayarakRedSoft,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+        color: Colors.white,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+          side: const BorderSide(color: tayarakLine),
+        ),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
           onTap: onTap,
           child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 76),
+            constraints: const BoxConstraints(minHeight: 72),
             child: Padding(
               padding: const EdgeInsets.all(14),
               child: Row(
                 children: [
-                  CircleAvatar(
-                    radius: 24,
-                    backgroundColor: tayarakRed,
+                  Container(
+                    width: 44,
+                    height: 44,
+                    decoration: const BoxDecoration(
+                      color: tayarakGoldSoft,
+                      shape: BoxShape.circle,
+                    ),
                     child: Icon(
                       discount.kind == 'DELIVERY_FEE'
                           ? Icons.delivery_dining_outlined
-                          : Icons.percent_rounded,
-                      color: Colors.white,
+                          : Icons.local_offer_outlined,
+                      color: warningInk,
                     ),
                   ),
                   const SizedBox(width: 12),
@@ -306,14 +475,17 @@ class DiscountCard extends StatelessWidget {
                         Text(
                           headline,
                           style: const TextStyle(
-                            fontSize: 15.5,
-                            fontWeight: FontWeight.w900,
+                            fontSize: 15,
+                            height: 1.45,
+                            fontWeight: FontWeight.w800,
                           ),
                         ),
-                        const SizedBox(height: 2),
                         Text(
                           where,
-                          style: const TextStyle(color: tayarakMuted),
+                          style: const TextStyle(
+                            color: tayarakMuted,
+                            fontSize: 13,
+                          ),
                         ),
                       ],
                     ),
@@ -324,7 +496,7 @@ class DiscountCard extends StatelessWidget {
                     textDirection: TextDirection.ltr,
                     style: const TextStyle(
                       color: tayarakDeepRed,
-                      fontWeight: FontWeight.w900,
+                      fontWeight: FontWeight.w800,
                     ),
                   ),
                 ],
@@ -337,7 +509,15 @@ class DiscountCard extends StatelessWidget {
   }
 }
 
-/// The new price, the struck-out old one and what it saves; wraps on narrow screens and large text.
+/// How much a deal takes off, worked out from its two prices («خصم 25%»); null without an old price.
+String? dealTag(Product product) {
+  final was = product.wasPiasters;
+  if (was == null || was <= product.piasters || was == 0) return null;
+  final percent = ((was - product.piasters) * 100 / was).round();
+  return percent <= 0 ? null : tr('خصم {percent}%', {'percent': percent});
+}
+
+/// The new price in red and the old one struck out; wraps on narrow screens and large text.
 class DealPrice extends StatelessWidget {
   const DealPrice({super.key, required this.product, this.large = false});
   final Product product;
@@ -345,62 +525,63 @@ class DealPrice extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Wrap(
     spacing: 8,
-    runSpacing: 4,
+    runSpacing: 2,
     crossAxisAlignment: WrapCrossAlignment.center,
     children: [
       Text(
         egp(product.piasters),
         style: TextStyle(
           color: tayarakDeepRed,
-          fontSize: large ? 20 : 16,
-          fontWeight: FontWeight.w900,
+          fontSize: large ? 19 : 15,
+          fontWeight: FontWeight.w800,
         ),
       ),
-      if (product.wasPiasters != null) ...[
+      if (product.wasPiasters != null)
         Text(
           egp(product.wasPiasters!),
           semanticsLabel: tr('بدل {amount}', {
             'amount': egp(product.wasPiasters!),
           }),
-          style: const TextStyle(
+          style: TextStyle(
             color: tayarakMuted,
+            fontSize: large ? 14 : 12.5,
             decoration: TextDecoration.lineThrough,
           ),
         ),
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-          decoration: BoxDecoration(
-            color: tayarakGold,
-            borderRadius: BorderRadius.circular(10),
-          ),
-          child: Text(
-            tr('وفّر {amount}', {'amount': egp(product.savingPiasters)}),
-            style: const TextStyle(
-              color: tayarakInk,
-              fontSize: 12.5,
-              fontWeight: FontWeight.w900,
-            ),
+      if (large && product.wasPiasters != null)
+        Text(
+          tr('وفّر {amount}', {'amount': egp(product.savingPiasters)}),
+          style: const TextStyle(
+            color: successInk,
+            fontSize: 13,
+            fontWeight: FontWeight.w800,
           ),
         ),
-      ],
     ],
   );
 }
 
+/// A deal in the grid (v5 picture 7): its picture with how much it takes off and a «+», its name, the shop with its
+/// rating, and the two prices.
 class DealCard extends StatelessWidget {
   const DealCard({
     super.key,
     required this.api,
     required this.deal,
     required this.onTap,
+    this.onAdd,
   });
   final TayarakApi api;
   final OfferDeal deal;
   final VoidCallback onTap;
+
+  /// The «+» on the picture; without it the card only opens.
+  final VoidCallback? onAdd;
   @override
   Widget build(BuildContext context) {
     final product = deal.product, closed = deal.branch.closedLine();
-    return Semantics(
+    final tag = dealTag(product);
+    final card = Semantics(
       button: true,
       label: [
         tr('{name} من {shop}', {
@@ -411,62 +592,81 @@ class DealCard extends StatelessWidget {
           'price': egp(product.piasters),
           'was': egp(product.wasPiasters!),
         }),
+        ratingWords(deal.branch.rating),
         ?closed,
       ].join(tr('، ')),
       excludeSemantics: true,
-      child: Material(
-        color: Colors.white,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(18),
-          side: const BorderSide(color: tayarakLine),
-        ),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: onTap,
-          child: Padding(
-            padding: const EdgeInsets.all(10),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                SizedBox.square(
-                  dimension: 92,
-                  child: ProductPicture(
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            AspectRatio(
+              aspectRatio: 1.25,
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  ProductPicture(
                     api: api,
                     imageId: product.imageId,
                     imageUrl: product.imageUrl,
                     thumbUrl: product.thumbUrl,
                     name: product.name,
                   ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        product.name,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          fontSize: 15.5,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                      Text(
-                        closed ?? deal.branch.vendorName,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(color: tayarakMuted),
-                      ),
-                      const SizedBox(height: 6),
-                      DealPrice(product: product),
-                    ],
+                  if (tag != null)
+                    PositionedDirectional(top: 8, start: 8, child: RedTag(tag)),
+                ],
+              ),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              product.name,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                fontSize: 15,
+                height: 1.4,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            Wrap(
+              spacing: 6,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                Text(
+                  closed ?? deal.branch.vendorName,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: closed == null ? tayarakMuted : tayarakDeepRed,
+                    fontSize: 12.5,
                   ),
                 ),
+                RatingLine(rating: deal.branch.rating, size: 12.5),
               ],
             ),
-          ),
+            const SizedBox(height: 2),
+            DealPrice(product: product),
+          ],
         ),
+      ),
+    );
+    if (onAdd == null) return card;
+    // The «+» sits on the picture's lower corner, outside the card's own reading so it is its own button.
+    return LayoutBuilder(
+      builder: (context, box) => Stack(
+        children: [
+          card,
+          PositionedDirectional(
+            top: box.maxWidth / 1.25 - 48,
+            end: 0,
+            child: PlusButton(
+              tooltip: tr('إضافة {name} للسلة', {'name': product.name}),
+              onPressed: onAdd,
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -577,6 +777,7 @@ Future<void> showDealSheet(
                           qty: pick,
                           name: product.name,
                           enabled: canOrder,
+                          min: 1,
                           onSet: (value) => setSheet(
                             () => pick = value.clamp(1, deal.maxQty),
                           ),

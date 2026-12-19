@@ -1354,14 +1354,14 @@ class _CustomerRideScreenState extends State<CustomerRideScreen> {
       contentPadding: const EdgeInsetsDirectional.fromSTEB(14, 6, 8, 6),
       leading: DecoratedBox(
         decoration: const BoxDecoration(
-          color: tayarakRedSoft,
+          color: tayarakTint,
           shape: BoxShape.circle,
         ),
         child: Padding(
           padding: const EdgeInsets.all(10),
           child: Icon(
             rideVehicleIcon(value.riderVehicle ?? value.vehicleType),
-            color: tayarakRed,
+            color: tayarakInk,
           ),
         ),
       ),

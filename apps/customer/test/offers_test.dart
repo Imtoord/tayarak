@@ -144,13 +144,21 @@ void main() {
     final api = await logged(service());
     await tester.pumpWidget(page(api));
     await tester.pumpAndSettle();
-    expect(find.text('أكواد خصم'), findsOneWidget);
+    // Design v5: the deals first, under the area's first code as a gold card.
+    expect(find.text('وجبات بعرض'), findsOneWidget);
     expect(find.text('عروض المحلات'), findsOneWidget);
     expect(find.text('خصم 20% على المنتجات، لحد ${egp(5000)}'), findsOneWidget);
     expect(find.text('وجبة توفير'), findsOneWidget);
     final old = tester.widget<Text>(find.text(egp(5500)));
     expect(old.style?.decoration, TextDecoration.lineThrough);
-    expect(find.text('وفّر ${egp(1500)}'), findsOneWidget);
+    // How much it takes off, worked out from its own two prices.
+    expect(find.text('خصم 27%'), findsOneWidget);
+    // The codes have their own half of the tab.
+    await tester.tap(find.text('خصومات المحلات'));
+    await tester.pumpAndSettle();
+    expect(find.text('أكواد خصم'), findsOneWidget);
+    expect(find.text('SHOP-20'), findsOneWidget);
+    expect(find.text('وجبة توفير'), findsNothing);
   });
 
   testWidgets('a deal goes into the cart, more than one at once', (
@@ -329,13 +337,18 @@ void main() {
       expect(tester.takeException(), isNull);
       await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
       await tester.scrollUntilVisible(find.text('وجبة توفير'), 200);
+      await tester.ensureVisible(find.text('وجبة توفير'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('وجبة توفير'));
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
       await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
       Navigator.pop(tester.element(find.byKey(const ValueKey('deal-add'))));
       await tester.pumpAndSettle();
-      await tester.scrollUntilVisible(find.text('SHOP-20'), -200);
+      await tester.scrollUntilVisible(find.text('خصومات المحلات'), -200);
+      await tester.tap(find.text('خصومات المحلات'));
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(find.text('SHOP-20'), 200);
       await tester.tap(find.text('SHOP-20'));
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);

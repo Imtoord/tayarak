@@ -8,6 +8,7 @@ import 'package:tayarak_api/recently_viewed.dart';
 import 'package:tayarak_api/tayarak_api.dart';
 import 'package:tayarak_api/ui.dart';
 import 'package:tayarak_customer/connected_customer.dart';
+import 'package:tayarak_customer/customer_design.dart';
 import 'package:tayarak_customer/home_discovery.dart';
 import 'package:tayarak_customer/l10n_en.dart';
 
@@ -148,10 +149,13 @@ void main() {
       expect(find.text('تسوّق حسب القسم'), findsOneWidget);
       expect(find.bySemanticsLabel('قسم مشروبات'), findsOneWidget);
       expect(find.bySemanticsLabel('قسم ألبان'), findsOneWidget);
-      expect(find.bySemanticsLabel('محل مميز: فرن الحارة'), findsOneWidget);
+      expect(
+        find.bySemanticsLabel(RegExp('^محل مميز: فرن الحارة')),
+        findsOneWidget,
+      );
       // D12: the service says the row is off, so even items it sent are never shown.
       expect(find.byKey(const Key('home-offers')), findsNothing);
-      expect(find.text('عروض'), findsNothing);
+      expect(find.text('أكواد خصم'), findsNothing);
       expect(
         find.byKey(const Key('home-recent')),
         findsNothing,
@@ -183,7 +187,7 @@ void main() {
       memoryList(api);
       await tester.pumpWidget(home(api, region: null));
       await tester.pumpAndSettle();
-      expect(find.byType(RowHeading), findsNothing);
+      expect(find.byType(SectionTitle), findsNothing);
       expect(asked.where((a) => a.contains('catalog/home')), isEmpty);
 
       final failing = await logged(
@@ -199,13 +203,13 @@ void main() {
       memoryList(failing);
       await tester.pumpWidget(home(failing));
       await tester.pumpAndSettle();
-      expect(find.byType(RowHeading), findsNothing);
+      expect(find.byType(SectionTitle), findsNothing);
       expect(tester.takeException(), isNull);
 
       await api.logout();
       await tester.pumpWidget(home(api));
       await tester.pumpAndSettle();
-      expect(find.byType(RowHeading), findsNothing);
+      expect(find.byType(SectionTitle), findsNothing);
     },
   );
 
@@ -342,6 +346,8 @@ void main() {
     await tester.pumpAndSettle();
     final out = find.byIcon(Icons.logout);
     await tester.scrollUntilVisible(out, 200);
+    await tester.ensureVisible(out);
+    await tester.pumpAndSettle();
     await tester.tap(out);
     await tester.pumpAndSettle();
     expect(signedOut, isTrue);
@@ -364,7 +370,7 @@ void main() {
       expect(find.text('Shop by category'), findsOneWidget);
       expect(find.text('Drinks'), findsOneWidget);
       expect(find.text('Featured'), findsWidgets);
-      expect(find.text('Offers'), findsOneWidget);
+      expect(find.text('Discount codes'), findsOneWidget);
       expect(find.textContaining('off products'), findsOneWidget);
     },
   );

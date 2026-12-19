@@ -8,6 +8,8 @@ import 'package:tayarak_api/tayarak_api.dart';
 import 'package:tayarak_api/ui.dart';
 
 import 'cart_store.dart';
+import 'customer_design.dart';
+import 'floating_cart.dart';
 
 /// Short, calm motion; none at all when the phone asks for less motion.
 Duration motion(BuildContext context, int ms) =>
@@ -15,7 +17,41 @@ Duration motion(BuildContext context, int ms) =>
     ? Duration.zero
     : Duration(milliseconds: ms);
 
-/// "+" while the product is not in the cart; a red "− n +" pill once it is. Every target is at least 48 px.
+/// The round «+» that adds a product: white with a soft shadow on a picture, outlined elsewhere. 34 points to look
+/// at, 48 to touch.
+class PlusButton extends StatelessWidget {
+  const PlusButton({
+    super.key,
+    required this.tooltip,
+    required this.onPressed,
+    this.floating = true,
+  });
+  final String tooltip;
+  final VoidCallback? onPressed;
+  final bool floating;
+  @override
+  Widget build(BuildContext context) => IconButton(
+    tooltip: tooltip,
+    onPressed: onPressed,
+    style: IconButton.styleFrom(
+      fixedSize: const Size.square(36),
+      minimumSize: const Size.square(36),
+      padding: EdgeInsets.zero,
+      tapTargetSize: MaterialTapTargetSize.padded,
+      backgroundColor: Colors.white,
+      disabledBackgroundColor: Colors.white,
+      foregroundColor: tayarakRed,
+      disabledForegroundColor: tayarakMuted,
+      elevation: floating ? 3 : 0,
+      shadowColor: const Color(0x44000000),
+      side: floating ? null : const BorderSide(color: tayarakLine),
+    ),
+    icon: const Icon(Icons.add, size: 24),
+  );
+}
+
+/// «+» while the product is not in the cart; a white «+ n −» pill once it is (the bin at one). Every target is at
+/// least 48 points; the pill itself is 36 high.
 class QtyStepper extends StatelessWidget {
   const QtyStepper({
     super.key,
@@ -24,19 +60,19 @@ class QtyStepper extends StatelessWidget {
     required this.onSet,
     this.enabled = true,
     this.addTooltip,
-    this.expand = false,
-    this.light = false,
+    this.floating = false,
+    this.min = 0,
   });
   final int qty;
   final String name;
   final ValueChanged<int> onSet;
   final bool enabled;
 
-  /// Full width, with "ضيف للسلة" written on the add button (a product card).
-  final bool expand;
+  /// Over a product picture: white with a shadow instead of a thin edge.
+  final bool floating;
 
-  /// White with a red outline instead of solid red (the shop page rows).
-  final bool light;
+  /// The least it goes down to: 0 shows the bin at one (the cart), 1 keeps «−» (a sheet's count).
+  final int min;
 
   /// The add tooltip; also used for "+" once the product is in the cart.
   final String? addTooltip;
@@ -47,111 +83,80 @@ class QtyStepper extends StatelessWidget {
     final add = addTooltip ?? tr('إضافة {name} للسلة', {'name': name});
     final Widget child;
     if (qty == 0) {
-      child = expand
-          ? Tooltip(
-              key: const ValueKey('add'),
-              message: add,
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(
-                  minWidth: double.infinity,
-                  minHeight: size,
-                ),
-                child: FilledButton.icon(
-                  style: FilledButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(horizontal: 8),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                  ),
-                  onPressed: enabled ? () => onSet(1) : null,
-                  icon: const Icon(Icons.add_shopping_cart, size: 20),
-                  label: FittedBox(
-                    child: Text(
-                      tr('ضيف للسلة'),
-                      style: const TextStyle(fontWeight: FontWeight.w900),
-                    ),
-                  ),
-                ),
-              ),
-            )
-          : SizedBox(
-              key: const ValueKey('add'),
-              width: size,
-              height: size,
-              child: light
-                  ? IconButton.outlined(
-                      tooltip: add,
-                      style: IconButton.styleFrom(
-                        backgroundColor: Colors.white,
-                        foregroundColor: tayarakRed,
-                        side: const BorderSide(color: tayarakRed, width: 1.5),
-                      ),
-                      onPressed: enabled ? () => onSet(1) : null,
-                      icon: const Icon(Icons.add, size: 24),
-                    )
-                  : IconButton.filled(
-                      tooltip: add,
-                      onPressed: enabled ? () => onSet(1) : null,
-                      icon: const Icon(Icons.add),
-                    ),
-            );
+      child = PlusButton(
+        key: const ValueKey('add'),
+        tooltip: add,
+        floating: floating,
+        onPressed: enabled ? () => onSet(1) : null,
+      );
     } else {
-      child = Container(
+      final bin = qty == 1 && min == 0;
+      child = Stack(
         key: const ValueKey('stepper'),
-        constraints: const BoxConstraints(minHeight: size),
-        width: expand ? double.infinity : null,
-        decoration: BoxDecoration(
-          color: light ? Colors.white : (enabled ? tayarakRed : tayarakMuted),
-          border: light
-              ? Border.all(
-                  color: enabled ? tayarakRed : tayarakMuted,
-                  width: 1.5,
-                )
-              : null,
-          borderRadius: BorderRadius.circular(14),
-        ),
-        child: Row(
-          mainAxisSize: expand ? MainAxisSize.max : MainAxisSize.min,
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            _round(
-              qty == 1 ? Icons.delete_outline : Icons.remove,
-              qty == 1
-                  ? tr('حذف {name}', {'name': name})
-                  : tr('تقليل {name}', {'name': name}),
-              () => onSet(qty - 1),
-            ),
-            AnimatedSwitcher(
-              duration: motion(context, 180),
-              transitionBuilder: (child, animation) => SlideTransition(
-                position: Tween(
-                  begin: const Offset(0, .5),
-                  end: Offset.zero,
-                ).animate(animation),
-                child: FadeTransition(opacity: animation, child: child),
+        alignment: Alignment.center,
+        children: [
+          Positioned.fill(
+            top: 6,
+            bottom: 6,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(18),
+                border: floating ? null : Border.all(color: tayarakLine),
+                boxShadow: floating
+                    ? const [
+                        BoxShadow(
+                          color: Color(0x33000000),
+                          blurRadius: 8,
+                          offset: Offset(0, 2),
+                        ),
+                      ]
+                    : null,
               ),
-              child: ConstrainedBox(
-                key: ValueKey(qty),
-                constraints: const BoxConstraints(minWidth: 24),
-                child: Text(
-                  '$qty',
-                  textAlign: TextAlign.center,
-                  semanticsLabel: tr('الكمية {qty}', {'qty': qty}),
-                  style: TextStyle(
-                    color: light ? tayarakInk : Colors.white,
-                    fontSize: 17,
-                    fontWeight: FontWeight.w900,
+            ),
+          ),
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              _round(
+                Icons.add,
+                addTooltip ?? tr('زيادة {name}', {'name': name}),
+                () => onSet(qty + 1),
+              ),
+              AnimatedSwitcher(
+                duration: motion(context, 180),
+                transitionBuilder: (child, animation) => SlideTransition(
+                  position: Tween(
+                    begin: const Offset(0, .5),
+                    end: Offset.zero,
+                  ).animate(animation),
+                  child: FadeTransition(opacity: animation, child: child),
+                ),
+                child: ConstrainedBox(
+                  key: ValueKey(qty),
+                  constraints: const BoxConstraints(minWidth: 18),
+                  child: Text(
+                    '$qty',
+                    textAlign: TextAlign.center,
+                    semanticsLabel: tr('الكمية {qty}', {'qty': qty}),
+                    style: const TextStyle(
+                      color: tayarakInk,
+                      fontSize: 16,
+                      fontWeight: FontWeight.w800,
+                    ),
                   ),
                 ),
               ),
-            ),
-            _round(
-              Icons.add,
-              addTooltip ?? tr('زيادة {name}', {'name': name}),
-              () => onSet(qty + 1),
-            ),
-          ],
-        ),
+              _round(
+                bin ? Icons.delete_outline : Icons.remove,
+                bin
+                    ? tr('حذف {name}', {'name': name})
+                    : tr('تقليل {name}', {'name': name}),
+                qty > min ? () => onSet(qty - 1) : null,
+              ),
+            ],
+          ),
+        ],
       );
     }
     return AnimatedSwitcher(
@@ -163,32 +168,67 @@ class QtyStepper extends StatelessWidget {
     );
   }
 
-  Widget _round(IconData icon, String tooltip, VoidCallback tap) => SizedBox(
+  Widget _round(IconData icon, String tooltip, VoidCallback? tap) => SizedBox(
     width: size,
     height: size,
     child: IconButton(
       tooltip: tooltip,
-      color: light ? tayarakRed : Colors.white,
-      disabledColor: light ? tayarakMuted : Colors.white70,
+      color: tayarakRed,
+      disabledColor: tayarakMuted,
       onPressed: enabled ? tap : null,
-      icon: Icon(icon, size: 20),
+      icon: Icon(icon, size: 21),
     ),
   );
 }
 
-/// The red bar at the bottom: what is in the cart and its total, one tap to open it.
-class CartBar extends StatelessWidget {
-  const CartBar({super.key, required this.api, required this.onOpen});
+/// The red bar at the bottom of a shop's page: how many, «شوف السلة» and the total, one tap to open the cart. While
+/// it is on a page, the app's own floating bar stays away from that page.
+class CartBar extends StatefulWidget {
+  const CartBar({
+    super.key,
+    required this.api,
+    required this.onOpen,
+    this.countKey,
+  });
   final TayarakApi api;
   final VoidCallback onOpen;
 
+  /// Where a product added on this page flies to (a key of the page's own).
+  final GlobalKey? countKey;
+  @override
+  State<CartBar> createState() => _CartBarState();
+}
+
+class _CartBarState extends State<CartBar> {
+  FloatingCartController? floating;
+  Route<dynamic>? route;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final next = FloatingCartScope.maybeOf(context);
+    final page = ModalRoute.of(context);
+    if (next != floating || page != route) {
+      if (route != null) floating?.release(route!);
+      floating = next;
+      route = page;
+      if (page != null) next?.own(page);
+    }
+  }
+
+  @override
+  void dispose() {
+    if (route != null) floating?.release(route!);
+    super.dispose();
+  }
+
   @override
   Widget build(BuildContext context) {
-    final store = CartStore.of(api);
+    final store = CartStore.of(widget.api);
     return ListenableBuilder(
       listenable: store,
       builder: (context, _) {
-        final count = store.count, shown = count > 0;
+        final count = store.count;
         // Takes no room at all while the cart is empty; grows in from the bottom with the first unit.
         return AnimatedSwitcher(
           duration: motion(context, 260),
@@ -199,91 +239,16 @@ class CartBar extends StatelessWidget {
             alignment: Alignment.bottomCenter,
             child: FadeTransition(opacity: animation, child: child),
           ),
-          child: !shown
+          child: count == 0
               ? const SizedBox(key: ValueKey('none'), width: double.infinity)
-              : KeyedSubtree(
+              : SafeArea(
                   key: const ValueKey('bar'),
-                  child: Builder(
-                    builder: (context) => IgnorePointer(
-                      ignoring: !shown,
-                      child: SafeArea(
-                        minimum: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-                        child: Material(
-                          color: tayarakRed,
-                          elevation: 6,
-                          shadowColor: tayarakRed.withValues(alpha: .4),
-                          borderRadius: BorderRadius.circular(18),
-                          child: InkWell(
-                            borderRadius: BorderRadius.circular(18),
-                            onTap: onOpen,
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 16,
-                                vertical: 14,
-                              ),
-                              child: Row(
-                                children: [
-                                  Container(
-                                    constraints: const BoxConstraints(
-                                      minWidth: 30,
-                                    ),
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 8,
-                                      vertical: 3,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color: Colors.white,
-                                      borderRadius: BorderRadius.circular(10),
-                                    ),
-                                    child: Text(
-                                      '$count',
-                                      textAlign: TextAlign.center,
-                                      style: const TextStyle(
-                                        color: tayarakRed,
-                                        fontWeight: FontWeight.w900,
-                                      ),
-                                    ),
-                                  ),
-                                  const SizedBox(width: 12),
-                                  Expanded(
-                                    child: Text(
-                                      tr('عرض السلة'),
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: const TextStyle(
-                                        color: Colors.white,
-                                        fontSize: 16,
-                                        fontWeight: FontWeight.w900,
-                                      ),
-                                    ),
-                                  ),
-                                  Flexible(
-                                    child: FittedBox(
-                                      fit: BoxFit.scaleDown,
-                                      alignment: AlignmentDirectional.centerEnd,
-                                      child: Text(
-                                        egp(store.total),
-                                        style: const TextStyle(
-                                          color: Colors.white,
-                                          fontSize: 16,
-                                          fontWeight: FontWeight.w900,
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                  const SizedBox(width: 6),
-                                  const Icon(
-                                    Icons.chevron_left,
-                                    color: Colors.white,
-                                    textDirection: TextDirection.ltr,
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
+                  minimum: const EdgeInsets.fromLTRB(12, 6, 12, 10),
+                  child: RedCartBar(
+                    count: count,
+                    totalPiasters: store.total,
+                    onTap: widget.onOpen,
+                    countKey: widget.countKey,
                   ),
                 ),
         );

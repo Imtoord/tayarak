@@ -255,14 +255,11 @@ void main() {
       // tracking or help entries on this screen.
       expect(find.text('التوصيل'), findsOneWidget);
       expect(find.textContaining('15.00'), findsOneWidget);
-      for (final gone in [
-        'إجمالي الطلب',
-        'كل المنتجات',
-        'تابع المندوب',
-        'محتاج مساعدة في الطلب؟',
-      ]) {
+      for (final gone in ['إجمالي الطلب', 'كل المنتجات', 'تابع المندوب']) {
         expect(find.text(gone), findsNothing, reason: gone);
       }
+      // Design v5: help about this order is on its own page.
+      expect(find.text('محتاج مساعدة في الطلب؟'), findsOneWidget);
       await api.logout();
       await api.login(
         '+10000000000000',
@@ -325,7 +322,8 @@ void main() {
       var status = 'PENDING_CONFIRMATION', reads = 0;
       final api = await logged((request) async {
         // «اطلب أي حاجة» requests refresh with the list too; only the orders' reads are counted here.
-        if (request.url.path.contains('anything')) {
+        if (request.url.path.contains('anything') ||
+            request.url.path.contains('/live/')) {
           return response(<Object>[]);
         }
         reads++;

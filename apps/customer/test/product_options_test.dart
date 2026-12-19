@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:material_ui/material_ui.dart';
 import 'package:tayarak_api/tayarak_api.dart';
+import 'package:tayarak_customer/product_options.dart';
 import 'package:tayarak_customer/cart_store.dart';
 import 'package:tayarak_customer/connected_customer.dart';
 
@@ -165,13 +166,13 @@ void main() {
       await tester.pumpAndSettle();
       // The card shows the lowest price and opens the sheet instead of adding at once.
       expect(find.textContaining('80.00'), findsWidgets);
-      expect(find.text('اختار وضيف'), findsOneWidget);
+      expect(find.byTooltip('اختار وضيف بيتزا مارجريتا'), findsOneWidget);
       await tester.tap(find.byKey(const ValueKey('choose-pizza')));
       await tester.pumpAndSettle();
       expect(find.byType(BottomSheet), findsOneWidget);
       expect(find.text('الحجم'), findsOneWidget);
       expect(find.text('إضافات'), findsOneWidget);
-      final chips = tester.widgetList<ChoiceChip>(find.byType(ChoiceChip));
+      final chips = tester.widgetList<OptionRow>(find.byType(OptionRow));
       expect(chips.map((c) => c.selected), [
         true,
         false,
@@ -220,7 +221,7 @@ void main() {
         reason: 'the service prices it',
       );
       expect(
-        find.textContaining('في السلة 1'),
+        find.byTooltip('في السلة 1 • ضيف تاني'),
         findsOneWidget,
         reason: 'the card counts every choice',
       );
@@ -282,7 +283,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(
         tester
-            .widgetList<ChoiceChip>(find.byType(ChoiceChip))
+            .widgetList<OptionRow>(find.byType(OptionRow))
             .map((c) => c.selected),
         [false, true],
         reason: 'still the large size',

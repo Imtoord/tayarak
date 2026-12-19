@@ -77,44 +77,56 @@ void main() {
   setUpAll(() => addEnglish(customerEnglish));
   tearDown(() => appLanguage.value = AppLanguage.ar);
 
-  testWidgets('the home switch turns the app English and LTR, and back', (
-    tester,
-  ) async {
-    await tester.pumpWidget(const TayarakCustomer());
-    await tester.pumpAndSettle();
-    expect(direction(tester), TextDirection.rtl);
-    expect(find.text('English'), findsOneWidget);
-
-    await switchLanguage(tester);
-    expect(appLanguage.value, AppLanguage.en);
-    expect(direction(tester), TextDirection.ltr);
-    expect(find.text('Choose delivery area'), findsOneWidget);
-    expect(find.text('Home'), findsOneWidget);
-    expect(arabicOnScreen(tester), isEmpty);
-    await tester.scrollUntilVisible(
-      find.text('Your orders, with care'),
-      300,
-      scrollable: find.byType(Scrollable).first,
-    );
-    expect(arabicOnScreen(tester), isEmpty);
-
-    // The other tabs of a signed-out customer.
-    for (final tab in ['Offers', 'Support', 'My orders', 'Account']) {
-      await tester.tap(find.text(tab));
+  testWidgets(
+    'the account\'s language row turns the app English and LTR, and back',
+    (tester) async {
+      await tester.pumpWidget(const TayarakCustomer());
       await tester.pumpAndSettle();
-      expect(arabicOnScreen(tester), isEmpty, reason: tab);
+      expect(direction(tester), TextDirection.rtl);
+      await tester.tap(find.text('حسابي'));
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(
+        find.byKey(const ValueKey('language-switch')),
+        300,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await switchLanguage(tester);
+      expect(appLanguage.value, AppLanguage.en);
       expect(direction(tester), TextDirection.ltr);
-    }
-    // The account has the switch too; it brings Arabic back.
-    expect(find.text('Welcome to Tayarak'), findsOneWidget);
-    await switchLanguage(tester);
-    expect(appLanguage.value, AppLanguage.ar);
-    expect(direction(tester), TextDirection.rtl);
-    expect(find.text('اختار منطقة التوصيل'), findsOneWidget);
-    expect(find.text('English'), findsOneWidget);
-  });
+
+      await tester.tap(find.text('Home'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Choose delivery area'), findsWidgets);
+      expect(arabicOnScreen(tester), isEmpty);
+      await tester.scrollUntilVisible(
+        find.text('What would you like to eat?'),
+        300,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(arabicOnScreen(tester), isEmpty);
+
+      // The other tabs of a signed-out customer.
+      for (final tab in ['Offers', 'My orders', 'Account']) {
+        await tester.tap(find.text(tab));
+        await tester.pumpAndSettle();
+        expect(arabicOnScreen(tester), isEmpty, reason: tab);
+        expect(direction(tester), TextDirection.ltr);
+      }
+      expect(find.text('Welcome to Tayarak'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.byKey(const ValueKey('language-switch')),
+        300,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await switchLanguage(tester);
+      expect(appLanguage.value, AppLanguage.ar);
+      expect(direction(tester), TextDirection.rtl);
+      expect(find.textContaining('اختار منطقة التوصيل'), findsWidgets);
+    },
+  );
 
   testWidgets('a signed-in customer account reads in English', (tester) async {
+    appLanguage.value = AppLanguage.en;
     final api = await signedIn();
     await tester.pumpWidget(
       LanguageScope(
@@ -127,26 +139,21 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    await switchLanguage(tester);
     expect(direction(tester), TextDirection.ltr);
-    expect(find.text('Search for a shop or product…'), findsOneWidget);
+    expect(find.text('Search for a restaurant or a dish…'), findsOneWidget);
     await tester.tap(find.text('Account'));
     await tester.pumpAndSettle();
-    expect(find.text('Hi Test Customer'), findsOneWidget);
+    expect(find.text('Test Customer'), findsOneWidget);
     expect(find.byType(CustomerAccount), findsOneWidget);
-    expect(find.text('Shops and basket'), findsOneWidget);
-    expect(arabicOnScreen(tester), isEmpty);
-    await tester.scrollUntilVisible(
-      find.text('My addresses'),
-      300,
-      scrollable: find.byType(Scrollable).first,
-    );
+    expect(find.text('Share the code'), findsOneWidget);
     expect(arabicOnScreen(tester), isEmpty);
     await tester.scrollUntilVisible(
       find.byKey(const ValueKey('language-switch')),
-      -300,
+      300,
       scrollable: find.byType(Scrollable).first,
     );
+    expect(find.text('My addresses'), findsOneWidget);
+    expect(arabicOnScreen(tester), isEmpty);
     await switchLanguage(tester);
     expect(appLanguage.value, AppLanguage.ar);
     expect(direction(tester), TextDirection.rtl);

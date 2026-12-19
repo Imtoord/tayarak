@@ -5,7 +5,7 @@ import 'package:tayarak_api/ui.dart';
 
 /// The sizes and add-ons of a product on its sheet (F11.2c, docs/production/VARIANTS.md).
 ///
-/// Sizes are choice chips (one is always chosen); add-ons are check boxes with their extra price, never past the
+/// Sizes are round marks (one is always chosen); add-ons are check boxes with their extra price, never past the
 /// group's maximum. A switched-off option shows «خلصان» and cannot be chosen. Every target is at least 48 px.
 class OptionChoices extends StatelessWidget {
   const OptionChoices({
@@ -40,68 +40,60 @@ class OptionChoices extends StatelessWidget {
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
       for (final group in product.optionGroups) ...[
-        const SizedBox(height: 14),
+        const SizedBox(height: 18),
         Row(
           children: [
             Expanded(
-              child: Text(
-                group.name,
-                style: const TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.w900,
+              child: Semantics(
+                header: true,
+                child: Text(
+                  group.name,
+                  style: const TextStyle(
+                    fontSize: 16.5,
+                    fontWeight: FontWeight.w800,
+                  ),
                 ),
               ),
             ),
             StatusChip(
               _rule(group),
-              tone: group.required ? Tone.warning : Tone.neutral,
+              tone: group.required ? Tone.danger : Tone.neutral,
             ),
           ],
         ),
-        const SizedBox(height: 8),
-        if (group.size)
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              for (final option in group.options)
-                ConstrainedBox(
-                  constraints: const BoxConstraints(minHeight: 48),
-                  child: ChoiceChip(
-                    key: ValueKey('option-${option.id}'),
-                    materialTapTargetSize: MaterialTapTargetSize.padded,
-                    selected: chosen.contains(option.id),
-                    onSelected: !enabled || !option.available
-                        ? null
-                        : (_) => onChanged(
-                            toggleChoice(product, chosen, group, option),
-                          ),
-                    label: Text(
-                      option.available
-                          ? tr('{name} • {amount}', {
-                              'name': option.name,
-                              'amount': egp(option.piasters),
-                            })
-                          : tr('{name} • خلصان', {'name': option.name}),
-                    ),
-                  ),
-                ),
-            ],
-          )
-        else
-          for (final option in group.options)
+        const SizedBox(height: 4),
+        for (final (i, option) in group.options.indexed) ...[
+          if (i > 0) const Divider(height: 1),
+          if (group.size)
+            OptionRow(
+              key: ValueKey('option-${option.id}'),
+              name: option.name,
+              price: option.available ? egp(option.piasters) : tr('خلصان'),
+              selected: chosen.contains(option.id),
+              onTap: !enabled || !option.available
+                  ? null
+                  : () =>
+                        onChanged(toggleChoice(product, chosen, group, option)),
+            )
+          else
             CheckboxListTile(
               key: ValueKey('option-${option.id}'),
               contentPadding: EdgeInsets.zero,
               dense: false,
-              minTileHeight: 48,
+              minTileHeight: 52,
               controlAffinity: ListTileControlAffinity.leading,
               value: chosen.contains(option.id),
               onChanged: !enabled || !option.available
                   ? null
                   : (_) =>
                         onChanged(toggleChoice(product, chosen, group, option)),
-              title: Text(option.name),
+              title: Text(
+                option.name,
+                style: const TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
               secondary: Text(
                 option.available
                     ? (option.piasters == 0
@@ -109,12 +101,96 @@ class OptionChoices extends StatelessWidget {
                           : tr('+ {amount}', {'amount': egp(option.piasters)}))
                     : tr('خلصان'),
                 style: TextStyle(
-                  color: option.available ? tayarakDeepRed : tayarakMuted,
-                  fontWeight: FontWeight.w800,
+                  color: option.available && option.piasters > 0
+                      ? tayarakInk
+                      : tayarakMuted,
+                  fontWeight: FontWeight.w700,
                 ),
               ),
             ),
+        ],
       ],
     ],
   );
+}
+
+/// One size: a round mark, its name and its price; the chosen one is marked red. 52 points high.
+class OptionRow extends StatelessWidget {
+  const OptionRow({
+    super.key,
+    required this.name,
+    required this.price,
+    required this.selected,
+    required this.onTap,
+  });
+  final String name, price;
+  final bool selected;
+  final VoidCallback? onTap;
+  @override
+  Widget build(BuildContext context) {
+    final enabled = onTap != null;
+    return Semantics(
+      inMutuallyExclusiveGroup: true,
+      checked: selected,
+      enabled: enabled,
+      button: true,
+      label: [name, price].join(tr('، ')),
+      excludeSemantics: true,
+      child: InkWell(
+        onTap: onTap,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 52),
+          child: Row(
+            children: [
+              Container(
+                width: 22,
+                height: 22,
+                margin: const EdgeInsetsDirectional.only(start: 12, end: 16),
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  border: Border.all(
+                    color: selected
+                        ? tayarakRed
+                        : enabled
+                        ? tayarakField
+                        : tayarakLine,
+                    width: 2,
+                  ),
+                ),
+                alignment: Alignment.center,
+                child: selected
+                    ? Container(
+                        width: 11,
+                        height: 11,
+                        decoration: const BoxDecoration(
+                          color: tayarakRed,
+                          shape: BoxShape.circle,
+                        ),
+                      )
+                    : null,
+              ),
+              Expanded(
+                child: Text(
+                  name,
+                  style: TextStyle(
+                    color: enabled ? tayarakInk : tayarakMuted,
+                    fontSize: 15,
+                    fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
+                  ),
+                ),
+              ),
+              Text(
+                price,
+                style: TextStyle(
+                  color: selected ? tayarakInk : tayarakMuted,
+                  fontSize: 14.5,
+                  fontWeight: selected ? FontWeight.w800 : FontWeight.w500,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 }

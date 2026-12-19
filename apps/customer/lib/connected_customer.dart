@@ -1,5 +1,7 @@
 import 'dart:async';
+import 'dart:math' as math;
 
+import 'package:flutter/rendering.dart' show RenderAbstractViewport;
 import 'package:flutter/semantics.dart';
 
 import 'package:tayarak_api/delivery_screen.dart';
@@ -9,9 +11,14 @@ import 'customer_addresses.dart';
 import 'shop_chat_button.dart';
 import 'customer_quote_preview.dart';
 import 'customer_ride.dart';
+import 'cart_ui.dart';
 import 'customer_design.dart';
-import 'customer_offers.dart' show DealPrice;
+import 'customer_help.dart';
+import 'customer_offers.dart'
+    show DealPrice, discountHeadline, discountTag, showDiscountSheet;
+import 'customer_search.dart';
 import 'floating_cart.dart';
+import 'order_tracking.dart';
 
 import 'package:tayarak_api/account_screens.dart';
 import 'package:tayarak_api/customer_funding_screen.dart';
@@ -21,7 +28,7 @@ import 'package:tayarak_api/parcel_screens.dart';
 import 'package:tayarak_api/chat_screen.dart';
 import 'package:tayarak_api/favorites_screen.dart';
 import 'package:tayarak_api/returns_screen.dart';
-import 'package:tayarak_api/reviews_screen.dart';
+import 'package:tayarak_api/reviews_screen.dart' hide RatingLine;
 import 'package:tayarak_api/referral_screen.dart';
 import 'package:tayarak_api/support_screen.dart';
 import 'package:tayarak_api/recently_viewed.dart';
@@ -32,15 +39,14 @@ import 'package:tayarak_api/live_screen.dart';
 import 'package:tayarak_api/pickup_card.dart';
 
 import 'cart_store.dart';
-import 'cart_ui.dart';
 import 'product_options.dart';
 import 'saved_area.dart';
 import 'legal_links.dart';
 import 'parcel_photo.dart';
 import 'pickup_map.dart';
 
+import 'package:tayarak_api/cuisines.dart';
 import 'package:tayarak_api/tayarak_api.dart';
-import 'package:tayarak_api/shop_pictures.dart';
 
 String statusLabel(String status) =>
     {
@@ -72,13 +78,6 @@ Tone statusTone(String status) => switch (status) {
   'CANCELLED' || 'DRAFT' => Tone.neutral,
   'PICKING_UP' || 'OUT_FOR_DELIVERY' || 'READY' || 'PICKED_UP' => Tone.info,
   _ => Tone.warning,
-};
-IconData categoryIcon(String category) => switch (category) {
-  'RESTAURANT' => Icons.restaurant,
-  'GROCERY' => Icons.local_grocery_store_outlined,
-  'BAKERY' => Icons.bakery_dining_outlined,
-  'PHARMACY' => Icons.local_pharmacy_outlined,
-  _ => Icons.storefront_outlined,
 };
 
 /// The amount moves to its own line when the text is large.
@@ -152,19 +151,13 @@ Future<void> openNotifications(
           builder: (_) => CustomerOrderDetail(api: api, orderId: id),
         ),
       ),
-      // A parcel opens its own page; any other real order opens the real-orders list.
+      // A parcel opens its own page; any other real order opens on its map.
       onLiveOrder: (context, id) async {
         try {
           await api.parcel(id);
         } on ApiException catch (_) {
           if (!context.mounted) return;
-          return Navigator.push<void>(
-            context,
-            MaterialPageRoute(
-              builder: (_) =>
-                  CustomerLiveOrdersScreen(api: api, openMap: openShopMap),
-            ),
-          );
+          return openOrderTracking(context, api, id);
         }
         if (context.mounted) await openParcel(context, api, id);
       },
@@ -263,6 +256,7 @@ class CustomerAccount extends StatefulWidget {
   State<CustomerAccount> createState() => _CustomerAccountState();
 }
 
+/// «حسابي» (design v5, picture 9): the customer's name, the invite card, and one clean list.
 class _CustomerAccountState extends State<CustomerAccount> with ApiWork {
   /// "My rides" appears once the customer has taken one; where rides are closed it never does.
   bool hasRides = false;
@@ -282,252 +276,279 @@ class _CustomerAccountState extends State<CustomerAccount> with ApiWork {
     }
   }
 
-  @override
-  Widget build(BuildContext context) => ListView(
-    // The navigation bar floats over the page.
-    padding: EdgeInsets.fromLTRB(
-      16,
-      8,
-      16,
-      24 + MediaQuery.paddingOf(context).bottom,
-    ),
-    children: [
-      // Design v2: the account opens on a red card with the customer's initial and name.
-      RedHeader(
-        leading: InitialAvatar(
-          name: widget.api.authenticated ? widget.api.identity!.name : null,
+  Future<void> go(Widget page) async {
+    await Navigator.push(
+      context,
+      MaterialPageRoute<void>(builder: (_) => page),
+    );
+    if (mounted) setState(() {});
+  }
+
+  Widget favorites() => FavoritesScreen(
+    api: widget.api,
+    onOpen: (item) {
+      final shop = item.shop;
+      if (shop == null) return;
+      Navigator.push(
+        context,
+        MaterialPageRoute<void>(
+          builder: (_) => CustomerProducts(
+            api: widget.api,
+            branch: shop,
+            productId: item.isProduct ? item.id : null,
+          ),
         ),
-        title: widget.api.authenticated
-            ? tr('أهلاً {name}', {'name': widget.api.identity!.name})
-            : tr('أهلاً بيك في طيارك'),
-        subtitle: widget.api.authenticated
-            ? tr('طلباتك ومحلاتك وبلاغاتك في مكان واحد.')
-            : tr('سجّل دخولك علشان تتصفح المحلات وتتابع طلباتك.'),
-        trailing: const WhitePill(child: LanguageSwitch()),
-      ),
-      const SizedBox(height: 6),
-      stateNotice(),
-      if (!widget.api.authenticated)
-        SignInCard(
-          api: widget.api,
-          role: 'CUSTOMER',
-          onSignedIn: () async {
-            setState(() {});
-            widget.onSignedIn?.call();
-            loadRides();
-          },
-        )
-      else ...[
-        const SizedBox(height: 10),
-        LinkTile(
-          icon: Icons.storefront_outlined,
-          title: tr('المحلات والسلة'),
-          subtitle: tr('اطلب من أكتر من محل في مرة واحدة'),
-          onTap: () => Navigator.push(
-            context,
-            MaterialPageRoute<void>(
-              builder: (_) => CustomerMarket(
-                api: widget.api,
-                onRegionSelected: widget.onRegionSelected,
+      );
+    },
+    picture: (item) => item.isProduct
+        ? SizedBox.square(
+            dimension: 48,
+            child: ProductPicture(
+              api: widget.api,
+              imageId: item.imageId,
+              imageUrl: item.imageUrl,
+              thumbUrl: item.thumbUrl,
+              name: item.title,
+            ),
+          )
+        : const Icon(Icons.storefront_outlined, color: tayarakMuted),
+  );
+
+  bool get large => MediaQuery.textScalerOf(context).scale(1) > 1.3;
+
+  /// The gold card that invites friends; the code and its terms are on its own page.
+  Widget invite() => Padding(
+    padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+    child: Material(
+      color: tayarakGoldSoft,
+      borderRadius: BorderRadius.circular(16),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(16),
+        onTap: () => go(ReferralScreen(api: widget.api)),
+        child: Padding(
+          padding: const EdgeInsets.all(14),
+          child: Row(
+            children: [
+              const Icon(
+                Icons.card_giftcard_outlined,
+                color: warningInk,
+                size: 30,
               ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      tr('ادعي صحابك'),
+                      style: const TextStyle(
+                        fontSize: 15.5,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    Text(
+                      tr('كودك، وكود صاحبك قبل أول طلب'),
+                      style: const TextStyle(color: warningInk, fontSize: 13),
+                    ),
+                    if (large) ...[const SizedBox(height: 8), share],
+                  ],
+                ),
+              ),
+              if (!large) ...[const SizedBox(width: 8), share],
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
+
+  /// «شارك الكود»: the code itself is on the invite page.
+  Widget get share => FilledButton(
+    style: FilledButton.styleFrom(
+      backgroundColor: tayarakInk,
+      minimumSize: const Size(48, 48),
+      padding: const EdgeInsets.symmetric(horizontal: 14),
+      textStyle: const TextStyle(
+        fontFamily: 'Cairo',
+        fontSize: 13.5,
+        fontWeight: FontWeight.w800,
+      ),
+    ),
+    onPressed: () => go(ReferralScreen(api: widget.api)),
+    child: Text(tr('شارك الكود')),
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    final api = widget.api, signedIn = api.authenticated;
+    return ListView(
+      // The cart bar and the tabs sit over the end of the page.
+      padding: EdgeInsets.only(
+        bottom: 96 + MediaQuery.paddingOf(context).bottom,
+      ),
+      children: [
+        TabHeader(
+          tr('حسابي'),
+          actions: [
+            if (signedIn)
+              TextButton(
+                style: TextButton.styleFrom(
+                  backgroundColor: tayarakCanvas,
+                  foregroundColor: tayarakInk,
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                ),
+                onPressed: () => go(AccountScreen(api: api)),
+                child: Text(tr('تعديل')),
+              ),
+            const SizedBox(width: 8),
+          ],
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
+          child: Row(
+            children: [
+              LetterAvatar(name: signedIn ? api.identity!.name : null),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      signedIn ? api.identity!.name : tr('أهلاً بيك في طيارك'),
+                      style: const TextStyle(
+                        fontSize: 20,
+                        height: 1.35,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    Text(
+                      signedIn
+                          ? tr('طلباتك ومحلاتك وبلاغاتك في مكان واحد.')
+                          : tr('سجّل دخولك علشان تتصفح المحلات وتتابع طلباتك.'),
+                      style: const TextStyle(color: tayarakMuted, fontSize: 13),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: stateNotice(),
+        ),
+        if (!signedIn)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+            child: SignInCard(
+              api: api,
+              role: 'CUSTOMER',
+              onSignedIn: () async {
+                setState(() {});
+                widget.onSignedIn?.call();
+                loadRides();
+              },
+            ),
+          )
+        else ...[
+          invite(),
+          const GreyBand(margin: 16),
+          ListRow(
+            icon: Icons.place_outlined,
+            title: tr('عناويني'),
+            onTap: () => go(CustomerAddresses(api: api)),
+          ),
+          ListRow(
+            icon: Icons.favorite_border_rounded,
+            title: tr('المفضلة'),
+            subtitle: tr('المنتجات والمحلات اللي حفظتها'),
+            onTap: () => go(favorites()),
+          ),
+          ListRow(
+            icon: Icons.assignment_return_outlined,
+            title: tr('المرتجعات والبلاغات'),
+            subtitle: tr('تابع رد المحل والإدارة'),
+            onTap: () => go(ReturnsScreen(api: api)),
+          ),
+          ListRow(
+            icon: Icons.account_balance_wallet_outlined,
+            title: tr('رصيدي'),
+            subtitle: tr('رصيد الخصم من الدعوات وصلاحيته'),
+            onTap: () => go(CreditsScreen(api: api)),
+          ),
+          if (hasRides)
+            ListRow(
+              icon: Icons.two_wheeler,
+              title: tr('مشاويري'),
+              subtitle: tr('مشاويرك الشخصية وحالتها'),
+              onTap: () => go(CustomerRides(api: api)),
+            ),
+          ListRow(
+            icon: Icons.forum_outlined,
+            title: tr('محادثاتي'),
+            subtitle: tr('رسايلك مع المندوب والمحلات والصيدليات'),
+            onTap: () => Navigator.push(
+              context,
+              MaterialPageRoute<void>(
+                settings: chatRouteSettings,
+                builder: (_) => ChatInboxScreen(api: api),
+              ),
+            ),
+          ),
+          ListRow(
+            icon: Icons.notifications_none_rounded,
+            title: tr('إشعارات الطلبات'),
+            onTap: () => openNotifications(context, api),
+          ),
+        ],
+        const GreyBand(margin: 16),
+        ListRow(
+          icon: Icons.headset_mic_outlined,
+          title: tr('الدعم'),
+          subtitle: tr('كلّمنا لو فيه أي مشكلة'),
+          onTap: () => go(CustomerHelpScreen(api: api)),
+        ),
+        ListRow(
+          key: const ValueKey('language-switch'),
+          icon: Icons.language,
+          title: tr('اللغة'),
+          onTap: () =>
+              LanguageStore.choose(isEnglish ? AppLanguage.ar : AppLanguage.en),
+          trailing: Text(
+            isEnglish ? 'English' : keepArabic('العربية'),
+            style: const TextStyle(
+              color: tayarakMuted,
+              fontWeight: FontWeight.w700,
             ),
           ),
         ),
         ...legalLinks(),
-        LinkTile(
-          icon: Icons.shopping_basket_outlined,
-          title: tr('طلبات «اطلب أي حاجة»'),
-          subtitle: tr('اللي طلبته بالكتابة، والفاتورة وحالة كل طلب'),
-          onTap: () => Navigator.push(
-            context,
-            MaterialPageRoute<void>(
-              builder: (_) => AnythingOrdersScreen(api: widget.api),
+        if (signedIn) ...[
+          const GreyBand(margin: 16),
+          ListRow(
+            icon: Icons.logout,
+            title: tr('خروج'),
+            danger: true,
+            onTap: busy
+                ? null
+                : () => work(() async {
+                    await api.logout();
+                    widget.onSignedOut?.call();
+                  }),
+          ),
+        ],
+        if (TayarakApi.showDemoNotes)
+          Padding(
+            padding: const EdgeInsets.all(16),
+            child: Text(
+              tr('نسخة تجريبية • الشراء والدفع الحقيقي غير مفعّلين'),
+              textAlign: TextAlign.center,
+              style: const TextStyle(color: tayarakMuted, fontSize: 13),
             ),
           ),
-        ),
-        LinkTile(
-          icon: Icons.payments_outlined,
-          title: tr('طلباتي بالدفع عند الاستلام'),
-          subtitle: tr('هتدفع كام، وفين الطلب، وتأكيد الاستلام'),
-          onTap: () => Navigator.push(
-            context,
-            MaterialPageRoute<void>(
-              builder: (_) => CustomerLiveOrdersScreen(
-                api: widget.api,
-                openMap: openShopMap,
-              ),
-            ),
-          ),
-        ),
-        LinkTile(
-          icon: Icons.favorite_border_rounded,
-          title: tr('المفضلة'),
-          subtitle: tr('المنتجات والمحلات اللي حفظتها'),
-          onTap: () => Navigator.push(
-            context,
-            MaterialPageRoute<void>(
-              builder: (_) => FavoritesScreen(
-                api: widget.api,
-                onOpen: (item) {
-                  final shop = item.shop;
-                  if (shop == null) return;
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute<void>(
-                      builder: (_) => CustomerProducts(
-                        api: widget.api,
-                        branch: shop,
-                        productId: item.isProduct ? item.id : null,
-                      ),
-                    ),
-                  );
-                },
-                picture: (item) => item.isProduct
-                    ? SizedBox.square(
-                        dimension: 48,
-                        child: ProductPicture(
-                          api: widget.api,
-                          imageId: item.imageId,
-                          imageUrl: item.imageUrl,
-                          thumbUrl: item.thumbUrl,
-                          name: item.title,
-                        ),
-                      )
-                    : const Icon(Icons.storefront_outlined, color: tayarakRed),
-              ),
-            ),
-          ),
-        ),
-        LinkTile(
-          icon: Icons.receipt_long_outlined,
-          title: tr('طلباتي وحالة الإلغاء'),
-          onTap: () => Navigator.push(
-            context,
-            MaterialPageRoute<void>(
-              builder: (_) => CustomerOrders(api: widget.api),
-            ),
-          ),
-        ),
-        if (hasRides)
-          LinkTile(
-            icon: Icons.two_wheeler,
-            title: tr('مشاويري'),
-            subtitle: tr('مشاويرك الشخصية وحالتها'),
-            onTap: () => Navigator.push(
-              context,
-              MaterialPageRoute<void>(
-                builder: (_) => CustomerRides(api: widget.api),
-              ),
-            ),
-          ),
-        LinkTile(
-          icon: Icons.assignment_return_outlined,
-          title: tr('المرتجعات والبلاغات'),
-          subtitle: tr('تابع رد المحل والإدارة'),
-          onTap: () => Navigator.push(
-            context,
-            MaterialPageRoute<void>(
-              builder: (_) => ReturnsScreen(api: widget.api),
-            ),
-          ),
-        ),
-        LinkTile(
-          icon: Icons.card_giftcard_outlined,
-          title: tr('ادعي صحابك'),
-          subtitle: tr('كودك، وكود صاحبك قبل أول طلب'),
-          onTap: () => Navigator.push(
-            context,
-            MaterialPageRoute<void>(
-              builder: (_) => ReferralScreen(api: widget.api),
-            ),
-          ),
-        ),
-        LinkTile(
-          icon: Icons.account_balance_wallet_outlined,
-          title: tr('رصيدي'),
-          subtitle: tr('رصيد الخصم من الدعوات وصلاحيته'),
-          onTap: () => Navigator.push(
-            context,
-            MaterialPageRoute<void>(
-              builder: (_) => CreditsScreen(api: widget.api),
-            ),
-          ),
-        ),
-        LinkTile(
-          icon: Icons.support_agent,
-          title: tr('المساعدة'),
-          subtitle: tr('اكتب لطيارك وتابع الرد'),
-          onTap: () => Navigator.push(
-            context,
-            MaterialPageRoute<void>(
-              builder: (_) => SupportScreen(api: widget.api),
-            ),
-          ),
-        ),
-        LinkTile(
-          icon: Icons.notifications_outlined,
-          title: tr('إشعارات الطلبات'),
-          onTap: () => openNotifications(context, widget.api),
-        ),
-        LinkTile(
-          icon: Icons.forum_outlined,
-          title: tr('محادثاتي'),
-          subtitle: tr('رسايلك مع المندوب والمحلات والصيدليات'),
-          onTap: () => Navigator.push(
-            context,
-            MaterialPageRoute<void>(
-              settings: chatRouteSettings,
-              builder: (_) => ChatInboxScreen(api: widget.api),
-            ),
-          ),
-        ),
-        LinkTile(
-          icon: Icons.place_outlined,
-          title: tr('عناويني'),
-          onTap: () => Navigator.push(
-            context,
-            MaterialPageRoute<void>(
-              builder: (_) => CustomerAddresses(api: widget.api),
-            ),
-          ),
-        ),
-        LinkTile(
-          icon: Icons.manage_accounts_outlined,
-          title: tr('بيانات حسابي'),
-          subtitle: tr('الاسم والموبايل وكلمة المرور'),
-          onTap: () async {
-            await Navigator.push(
-              context,
-              MaterialPageRoute<void>(
-                builder: (_) => AccountScreen(api: widget.api),
-              ),
-            );
-            if (mounted) setState(() {});
-          },
-        ),
-        const SizedBox(height: 8),
-        TextButton.icon(
-          onPressed: busy
-              ? null
-              : () => work(() async {
-                  await widget.api.logout();
-                  widget.onSignedOut?.call();
-                }),
-          icon: const Icon(Icons.logout),
-          label: Text(tr('تسجيل الخروج')),
-        ),
       ],
-      if (TayarakApi.showDemoNotes)
-        Padding(
-          padding: EdgeInsets.only(top: 16),
-          child: Text(
-            tr('نسخة تجريبية • الشراء والدفع الحقيقي غير مفعّلين'),
-            textAlign: TextAlign.center,
-            style: TextStyle(color: tayarakMuted, fontSize: 13),
-          ),
-        ),
-    ],
-  );
+    );
+  }
 }
 
 Widget sessionLost(BuildContext context, {VoidCallback? onSignIn}) => Center(
@@ -544,15 +565,39 @@ Widget sessionLost(BuildContext context, {VoidCallback? onSignIn}) => Center(
   ),
 );
 
+/// The kinds of shops, for the list's chips when it is not the restaurants.
+List<(String?, String)> get shopKinds => [
+  (null, tr('الكل')),
+  ('RESTAURANT', tr('مطاعم')),
+  ('GROCERY', tr('سوبر ماركت')),
+  ('BAKERY', tr('مخابز')),
+  ('OTHER', tr('متنوع')),
+];
+
+/// The title of a list of shops of one kind.
+String shopsTitle(String? category) => switch (category) {
+  'RESTAURANT' => tr('المطاعم'),
+  'GROCERY' => tr('سوبر ماركت'),
+  'BAKERY' => tr('مخابز'),
+  'OTHER' => tr('محلات متنوعة'),
+  _ => tr('المحلات'),
+};
+
+/// The shops of the customer's area (design v5, picture 2): food types or kinds of shop on top, a few honest filters,
+/// how many, then one row per shop with its picture, name and rating, food, time and fee.
 class CustomerMarket extends StatefulWidget {
   const CustomerMarket({
     super.key,
     required this.api,
     this.onRegionSelected,
     this.category,
+    this.cuisine,
   });
   final TayarakApi api;
   final String? category;
+
+  /// Opens on one food type («مشويات») of the restaurants.
+  final String? cuisine;
   final ValueChanged<String>? onRegionSelected;
   @override
   State<CustomerMarket> createState() => _CustomerMarketState();
@@ -563,12 +608,31 @@ class _CustomerMarketState extends State<CustomerMarket> with ApiWork {
   List<Branch> branches = [];
   String? regionId, cursor;
   late String? category = widget.category;
+  late String? cuisine = widget.cuisine;
   bool more = false;
   int regionPick = 0;
+
+  /// The quiet filters; each one works from what the list already says.
+  bool openOnly = false, topRated = false, withOffer = false;
+
+  /// Shops with a deal or a discount code of their own, and the short label on their picture.
+  Map<String, String> offers = const {};
+
+  bool get restaurants => category == 'RESTAURANT';
+
+  /// The food type the service filters by; only the restaurants have one.
+  String? get cuisineFilter => restaurants ? cuisine : null;
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) => load());
+  }
+
+  void showShops(List<Branch> shops) {
+    branches = shops;
+    more = shops.length == 50;
+    cursor = shops.isEmpty ? null : shops.last.id;
   }
 
   Future<void> load() => work(() async {
@@ -579,22 +643,63 @@ class _CustomerMarketState extends State<CustomerMarket> with ApiWork {
     final selected = areas.any((r) => r.id == area) ? area : null;
     final shops = selected == null
         ? <Branch>[]
-        : await widget.api.branches(selected);
+        : await widget.api.branches(selected, cuisine: cuisineFilter);
     if (mounted) {
       setState(() {
         regions = areas;
         regionId = selected;
-        branches = shops;
-        more = shops.length == 50;
-        cursor = shops.isEmpty ? null : shops.last.id;
+        showShops(shops);
       });
       if (selected != null) {
+        unawaited(loadOffers(selected));
         widget.onRegionSelected?.call(
           areas.firstWhere((area) => area.id == selected).name,
         );
       }
     }
   });
+
+  /// Which shops have an offer now: a bonus for the filter and the pictures, never a reason for an error.
+  Future<void> loadOffers(String region) async {
+    try {
+      final found = await widget.api.regionOffers(region);
+      final next = <String, String>{
+        for (final deal in found.deals) deal.branch.id: tr('عليه عرض'),
+        for (final discount in found.discounts)
+          if (discount.branch case final shop?) shop.id: discountTag(discount),
+      };
+      if (mounted && regionId == region) setState(() => offers = next);
+    } catch (_) {}
+  }
+
+  /// Another food type: the service lists only the restaurants that cook it.
+  Future<void> chooseCuisine(String? id) async {
+    if (id == cuisine || regionId == null) return;
+    setState(() => cuisine = id);
+    final region = regionId!;
+    await work(() async {
+      final shops = await widget.api.branches(region, cuisine: cuisineFilter);
+      if (mounted && regionId == region) setState(() => showShops(shops));
+    });
+  }
+
+  Future<void> chooseKind(String? kind) async {
+    if (kind == category) return;
+    final wasRestaurants = restaurants;
+    setState(() {
+      category = kind;
+      cuisine = null;
+    });
+    // Leaving the restaurants with a food type chosen lists every shop again.
+    if (wasRestaurants && regionId != null) {
+      final region = regionId!;
+      await work(() async {
+        final shops = await widget.api.branches(region);
+        if (mounted && regionId == region) setState(() => showShops(shops));
+      });
+    }
+  }
+
   Future<void> select(String id) async {
     if (busy || id == regionId) return;
     Cart? current;
@@ -643,26 +748,114 @@ class _CustomerMarketState extends State<CustomerMarket> with ApiWork {
     }
     await widget.api.createCart(id, mutationKey());
     unawaited(SavedArea.of(widget.api).remember(id));
-    final shops = await widget.api.branches(id);
+    final shops = await widget.api.branches(id, cuisine: cuisineFilter);
     if (mounted) {
       setState(() {
         regionId = id;
-        branches = shops;
-        more = shops.length == 50;
-        cursor = shops.isEmpty ? null : shops.last.id;
+        offers = const {};
+        showShops(shops);
       });
+      unawaited(loadOffers(id));
       widget.onRegionSelected?.call(
         regions.firstWhere((area) => area.id == id).name,
       );
     }
   });
+
+  List<Branch> get shown => [
+    for (final b in branches)
+      if ((category == null || b.category == category) &&
+          (!openOnly || b.openNow) &&
+          (!topRated ||
+              (b.rating != null &&
+                  b.rating!.count > 0 &&
+                  (b.rating!.average ?? 0) >= 4.5)) &&
+          (!withOffer || offers.containsKey(b.id)))
+        b,
+  ];
+
+  Widget kinds() => restaurants
+      ? ChipRow(
+          key: const Key('cuisine-chips'),
+          children: [
+            V5Chip(
+              label: tr('الكل'),
+              selected: cuisine == null,
+              onTap: () => chooseCuisine(null),
+            ),
+            for (final c in Cuisine.all)
+              V5Chip(
+                key: ValueKey('cuisine-${c.id}'),
+                label: c.name,
+                emoji: c.emoji,
+                selected: cuisine == c.id,
+                onTap: () => chooseCuisine(c.id),
+              ),
+          ],
+        )
+      : ChipRow(
+          children: [
+            for (final (kind, label) in shopKinds)
+              V5Chip(
+                label: label,
+                selected: category == kind,
+                onTap: () => chooseKind(kind),
+              ),
+          ],
+        );
+
+  Widget filters() => ChipRow(
+    children: [
+      V5Chip(
+        label: tr('مفتوح دلوقتي'),
+        icon: Icons.schedule,
+        outlined: true,
+        selected: openOnly,
+        onTap: () => setState(() => openOnly = !openOnly),
+      ),
+      V5Chip(
+        label: tr('4.5 وأعلى'),
+        icon: Icons.star_border_rounded,
+        outlined: true,
+        selected: topRated,
+        onTap: () => setState(() => topRated = !topRated),
+      ),
+      if (offers.isNotEmpty || withOffer)
+        V5Chip(
+          label: tr('عليه عرض'),
+          icon: Icons.local_offer_outlined,
+          outlined: true,
+          selected: withOffer,
+          onTap: () => setState(() => withOffer = !withOffer),
+        ),
+    ],
+  );
+
   @override
   Widget build(BuildContext context) {
-    final shown = category == null
-        ? branches
-        : branches.where((b) => b.category == category).toList();
+    final list = shown;
+    final filtered = openOnly || topRated || withOffer;
     return Scaffold(
-      appBar: AppBar(title: Text(tr('محلات طيارك'))),
+      appBar: AppBar(
+        title: Text(shopsTitle(category)),
+        actions: [
+          if (widget.api.authenticated)
+            RoundIconButton(
+              icon: Icons.search_rounded,
+              tooltip: tr('البحث'),
+              onPressed: () => Navigator.push(
+                context,
+                MaterialPageRoute<void>(
+                  builder: (_) => CustomerSearch(
+                    api: widget.api,
+                    onRegionSelected: widget.onRegionSelected,
+                  ),
+                ),
+              ),
+            ),
+          const SizedBox(width: 8),
+        ],
+      ),
       bottomNavigationBar: widget.api.authenticated
           ? CartBar(
               api: widget.api,
@@ -670,6 +863,7 @@ class _CustomerMarketState extends State<CustomerMarket> with ApiWork {
                 await Navigator.push(
                   context,
                   MaterialPageRoute<void>(
+                    settings: withoutFloatingCart,
                     builder: (_) =>
                         CustomerCart(api: widget.api, fromShops: true),
                   ),
@@ -680,98 +874,125 @@ class _CustomerMarketState extends State<CustomerMarket> with ApiWork {
           : null,
       body: !widget.api.authenticated
           ? sessionLost(context)
-          : PageBody(
+          : RefreshIndicator(
               onRefresh: load,
-              children: [
-                TayarakSelect<String>(
-                  key: ValueKey('$regionId-$busy-$regionPick'),
-                  initialValue: regionId,
-                  decoration: InputDecoration(
-                    labelText: tr('منطقة الخدمة'),
-                    prefixIcon: Icon(Icons.location_on, color: tayarakRed),
-                  ),
-                  options: [
-                    for (final r in regions) SelectOption(r.id, r.name),
-                  ],
-                  onChanged: busy
-                      ? null
-                      : (value) {
-                          if (value != null) {
-                            select(value);
-                          }
-                        },
-                ),
-                const SizedBox(height: 10),
-                stateNotice(),
-                if (regionId != null)
-                  FilterChips<String?>(
-                    value: category,
-                    options: [
-                      (null, tr('الكل')),
-                      ('RESTAURANT', tr('مطاعم')),
-                      ('GROCERY', tr('بقالة')),
-                      ('BAKERY', tr('مخابز')),
-                      ('OTHER', tr('متنوع')),
-                    ],
-                    onSelected: (value) => setState(() => category = value),
-                  ),
-                if (regions.isEmpty && !busy)
-                  EmptyState(
-                    icon: Icons.location_off_outlined,
-                    title: tr('لسه مفيش مناطق خدمة متاحة للحساب.'),
-                    action: OutlinedButton(
-                      onPressed: load,
-                      child: Text(tr('إعادة المحاولة')),
+              child: ListView(
+                physics: const AlwaysScrollableScrollPhysics(),
+                padding: const EdgeInsets.only(bottom: 24),
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 4, 16, 6),
+                    child: TayarakSelect<String>(
+                      key: ValueKey('$regionId-$busy-$regionPick'),
+                      initialValue: regionId,
+                      decoration: InputDecoration(
+                        labelText: tr('منطقة الخدمة'),
+                        prefixIcon: const Icon(
+                          Icons.location_on_outlined,
+                          color: tayarakRed,
+                        ),
+                      ),
+                      options: [
+                        for (final r in regions) SelectOption(r.id, r.name),
+                      ],
+                      onChanged: busy
+                          ? null
+                          : (value) {
+                              if (value != null) select(value);
+                            },
                     ),
-                  )
-                else if (regionId == null && !busy)
-                  EmptyState(
-                    icon: Icons.map_outlined,
-                    title: tr('اختار منطقتك الأول'),
-                    message: tr('هنعرضلك المحلات اللي بتوصل لحد عندك.'),
-                  )
-                else if (shown.isEmpty && !busy)
-                  EmptyState(
-                    icon: Icons.storefront_outlined,
-                    title: branches.isEmpty
-                        ? tr('لسه مفيش محلات بمنتجات متاحة في المنطقة دي.')
-                        : tr('مفيش محلات في القسم ده'),
                   ),
-                if (busy && branches.isEmpty) const ProductSkeleton(),
-                for (final branch in shown)
-                  ShopCard(
-                    api: widget.api,
-                    branch: branch,
-                    onTap: () async {
-                      await Navigator.push(
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    child: stateNotice(),
+                  ),
+                  if (regionId != null) ...[
+                    kinds(),
+                    filters(),
+                    if (branches.isNotEmpty)
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 6, 16, 2),
+                        child: Text(
+                          restaurants
+                              ? tr('{n} مطعم بيوصّل لحد عندك', {
+                                  'n': list.length,
+                                })
+                              : tr('{n} محل بيوصّل لحد عندك', {
+                                  'n': list.length,
+                                }),
+                          style: const TextStyle(
+                            color: tayarakMuted,
+                            fontSize: 13,
+                          ),
+                        ),
+                      ),
+                  ],
+                  if (regions.isEmpty && !busy)
+                    EmptyState(
+                      icon: Icons.location_off_outlined,
+                      title: tr('لسه مفيش مناطق خدمة متاحة للحساب.'),
+                      action: OutlinedButton(
+                        onPressed: load,
+                        child: Text(tr('إعادة المحاولة')),
+                      ),
+                    )
+                  else if (regionId == null && !busy)
+                    EmptyState(
+                      icon: Icons.map_outlined,
+                      title: tr('اختار منطقتك الأول'),
+                      message: tr('هنعرضلك المحلات اللي بتوصل لحد عندك.'),
+                    )
+                  else if (list.isEmpty && !busy)
+                    EmptyState(
+                      icon: Icons.storefront_outlined,
+                      title: branches.isEmpty && cuisineFilter == null
+                          ? tr('لسه مفيش محلات بمنتجات متاحة في المنطقة دي.')
+                          : filtered
+                          ? tr('مفيش محلات بالاختيارات دي')
+                          : tr('مفيش محلات في القسم ده'),
+                    ),
+                  if (busy && branches.isEmpty) const ProductSkeleton(),
+                  for (final (i, branch) in list.indexed) ...[
+                    if (i > 0)
+                      const Divider(height: 1, indent: 120, endIndent: 16),
+                    ShopRow(
+                      api: widget.api,
+                      branch: branch,
+                      tag: offers[branch.id],
+                      onTap: () => Navigator.push(
                         context,
                         MaterialPageRoute<void>(
                           builder: (_) =>
                               CustomerProducts(api: widget.api, branch: branch),
                         ),
-                      );
-                    },
-                  ),
-                if (more)
-                  OutlinedButton(
-                    onPressed: busy
-                        ? null
-                        : () => work(() async {
-                            final next = await widget.api.branches(
-                              regionId!,
-                              cursor: cursor,
-                            );
-                            if (mounted) {
-                              setState(() {
-                                branches = [...branches, ...next];
-                                more = next.length == 50;
-                                cursor = next.isEmpty ? null : next.last.id;
-                              });
-                            }
-                          }),
-                    child: Text(tr('محلات أكتر')),
-                  ),
-              ],
+                      ),
+                    ),
+                  ],
+                  if (more)
+                    Padding(
+                      padding: const EdgeInsets.all(16),
+                      child: OutlinedButton(
+                        onPressed: busy
+                            ? null
+                            : () => work(() async {
+                                final next = await widget.api.branches(
+                                  regionId!,
+                                  cursor: cursor,
+                                  cuisine: cuisineFilter,
+                                );
+                                if (mounted) {
+                                  setState(() {
+                                    branches = [...branches, ...next];
+                                    more = next.length == 50;
+                                    cursor = next.isEmpty ? null : next.last.id;
+                                  });
+                                }
+                              }),
+                        child: Text(tr('محلات أكتر')),
+                      ),
+                    ),
+                ],
+              ),
             ),
     );
   }
@@ -797,6 +1018,8 @@ class CustomerProducts extends StatefulWidget {
   State<CustomerProducts> createState() => _CustomerProductsState();
 }
 
+/// A shop's page (design v5, picture 3): its cover, then a white sheet with its name and rating, food, a small info
+/// strip, its discount code when it has one, the sections in a strip that stays on top, and its products.
 class _CustomerProductsState extends State<CustomerProducts> with ApiWork {
   List<Product> products = [];
   bool more = false;
@@ -804,6 +1027,12 @@ class _CustomerProductsState extends State<CustomerProducts> with ApiWork {
   late final store = CartStore.of(widget.api);
   final pictures = <String, GlobalKey>{};
   final scroll = ScrollController();
+
+  /// Where an added product flies to: this page's own cart bar.
+  final cartKey = GlobalKey(debugLabel: 'shop cart bar');
+
+  /// The shop's own discount codes in the customer's area, when it has any.
+  List<OfferDiscount> discounts = const [];
   @override
   void dispose() {
     favorites.dispose();
@@ -840,6 +1069,7 @@ class _CustomerProductsState extends State<CustomerProducts> with ApiWork {
     );
     final current = await widget.api.cart();
     store.replace(current);
+    if (current.regionId case final region?) unawaited(loadDiscounts(region));
     if (mounted) {
       setState(() {
         products = rows;
@@ -848,10 +1078,20 @@ class _CustomerProductsState extends State<CustomerProducts> with ApiWork {
     }
   });
 
+  /// The shop's discount codes: a bonus line, never a reason for an error.
+  Future<void> loadDiscounts(String region) async {
+    try {
+      final found = (await widget.api.regionOffers(region)).discounts
+          .where((d) => d.branch?.id == widget.branch.id)
+          .toList();
+      if (mounted) setState(() => discounts = found);
+    } catch (_) {}
+  }
+
   bool get canOrder => store.cart?.id != null && widget.branch.openNow && !busy;
 
   /// Sets the quantity of one line ([line] is a [cartLineKey]; the product alone by default); a unit added flies into
-  /// the cart icon. [unit] is the price shown until the service answers (a size and its add-ons).
+  /// the cart bar. [unit] is the price shown until the service answers (a size and its add-ons).
   void setQty(
     Product product,
     int qty, {
@@ -867,7 +1107,7 @@ class _CustomerProductsState extends State<CustomerProducts> with ApiWork {
         flyToCart(
           context,
           from: from,
-          to: FloatingCartScope.maybeOf(context)?.buttonKey,
+          to: cartKey,
           picture: ProductPicture(
             api: widget.api,
             imageId: product.imageId,
@@ -914,6 +1154,8 @@ class _CustomerProductsState extends State<CustomerProducts> with ApiWork {
     return _productSheet(product);
   }
 
+  /// The product's sheet (design v5, picture 4): the picture on top, the name and price, the size to choose, the
+  /// add-ons, and the count with «ضيف للسلة • the final price».
   Future<void> _productSheet(Product product) {
     // Kept outside the sheet's builder: Flutter runs that builder again whenever the sheet's route rebuilds (a
     // scroll, the keyboard, a cart refresh), and the customer's size and add-ons must survive it (QA 2026-12-17:
@@ -923,335 +1165,269 @@ class _CustomerProductsState extends State<CustomerProducts> with ApiWork {
     var chosen = defaultChoice(product);
     return showModalBottomSheet<void>(
       context: context,
-      showDragHandle: true,
       isScrollControlled: true,
+      clipBehavior: Clip.antiAlias,
       builder: (sheet) {
         return StatefulBuilder(
-          builder: (sheet, setSheet) => SafeArea(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+          builder: (sheet, setSheet) {
+            final problem = product.hasOptions
+                ? choiceProblem(product, chosen)
+                : null;
+            return ConstrainedBox(
+              constraints: BoxConstraints(
+                maxHeight: MediaQuery.sizeOf(sheet).height * .92,
+              ),
               child: Column(
+                mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Center(
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 420),
-                      child: AspectRatio(
-                        aspectRatio: 1.15,
-                        child: ProductPicture(
-                          api: widget.api,
-                          imageId: product.imageId,
-                          imageUrl: product.imageUrl,
-                          thumbUrl: product.thumbUrl,
-                          name: product.name,
-                          radius: 22,
-                        ),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                  Text(
-                    product.name,
-                    style: const TextStyle(
-                      fontSize: 20,
-                      fontWeight: FontWeight.w900,
-                    ),
-                  ),
-                  Text(
-                    tr('من {vendorName}', {
-                      'vendorName': widget.branch.vendorName,
-                    }),
-                    style: const TextStyle(color: tayarakMuted),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    egp(choicePiasters(product, chosen)),
-                    key: const ValueKey('sheet-unit-price'),
-                    style: const TextStyle(
-                      color: tayarakDeepRed,
-                      fontSize: 18,
-                      fontWeight: FontWeight.w900,
-                    ),
-                  ),
-                  if (product.description != null) ...[
-                    const SizedBox(height: 8),
-                    Text(product.description!),
-                  ],
-                  if (product.hasOptions)
-                    OptionChoices(
-                      product: product,
-                      chosen: chosen,
-                      enabled: canOrder,
-                      onChanged: (value) => setSheet(() => chosen = value),
-                    ),
-                  if (store.productQty(product.id) > 0) ...[
-                    const SizedBox(height: 10),
-                    Notice(
-                      tr('في سلتك منه {count}', {
-                        'count': store.productQty(product.id),
-                      }),
-                      tone: Tone.info,
-                    ),
-                  ],
-                  if (product.hasOptions &&
-                      choiceProblem(product, chosen) != null) ...[
-                    const SizedBox(height: 10),
-                    Notice(choiceProblem(product, chosen)!, tone: Tone.warning),
-                  ],
-                  const SizedBox(height: 16),
-                  Row(
-                    children: [
-                      QtyStepper(
-                        qty: pick,
-                        name: product.name,
-                        enabled: canOrder,
-                        onSet: (value) =>
-                            setSheet(() => pick = value.clamp(1, 99)),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: FilledButton.icon(
-                          key: const ValueKey('sheet-add'),
-                          onPressed:
-                              !canOrder ||
-                                  choiceProblem(product, chosen) != null
-                              ? null
-                              : () {
-                                  Navigator.pop(sheet);
-                                  final line = cartLineKey(product.id, chosen);
-                                  setQty(
-                                    product,
-                                    store.qtyOf(line) + pick,
-                                    line: line,
-                                    unit: choicePiasters(product, chosen),
-                                  );
-                                },
-                          icon: const Icon(Icons.add_shopping_cart),
-                          label: Text(
-                            widget.branch.openNow
-                                ? tr('ضيف للسلة • {amount}', {
-                                    'amount': egp(
-                                      pick * choicePiasters(product, chosen),
+                  Flexible(
+                    child: SingleChildScrollView(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Stack(
+                            children: [
+                              AspectRatio(
+                                aspectRatio: 1.7,
+                                child: ProductPicture(
+                                  api: widget.api,
+                                  imageId: product.imageId,
+                                  imageUrl: product.imageUrl,
+                                  thumbUrl: product.thumbUrl,
+                                  name: product.name,
+                                  radius: 0,
+                                ),
+                              ),
+                              // Saved from here: the shop's rows stay calm.
+                              PositionedDirectional(
+                                top: 8,
+                                start: 8,
+                                child: Material(
+                                  color: Colors.white,
+                                  shape: const CircleBorder(),
+                                  elevation: 2,
+                                  shadowColor: const Color(0x33000000),
+                                  child: FavoriteHeart(
+                                    set: favorites,
+                                    product: true,
+                                    id: product.id,
+                                    name: product.name,
+                                  ),
+                                ),
+                              ),
+                              PositionedDirectional(
+                                top: 8,
+                                end: 8,
+                                child: RoundIconButton(
+                                  icon: Icons.close,
+                                  onPicture: true,
+                                  tooltip: MaterialLocalizations.of(sheet)
+                                      .closeButtonTooltip,
+                                  onPressed: () => Navigator.pop(sheet),
+                                ),
+                              ),
+                            ],
+                          ),
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(16, 14, 16, 8),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                Row(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Expanded(
+                                      child: Text(
+                                        product.name,
+                                        style: const TextStyle(
+                                          fontSize: 20,
+                                          height: 1.4,
+                                          fontWeight: FontWeight.w800,
+                                        ),
+                                      ),
                                     ),
-                                  })
-                                : tr('المحل مقفول دلوقتي'),
+                                    const SizedBox(width: 12),
+                                    Text(
+                                      egp(choicePiasters(product, chosen)),
+                                      key: const ValueKey('sheet-unit-price'),
+                                      style: const TextStyle(
+                                        fontSize: 17,
+                                        height: 1.6,
+                                        fontWeight: FontWeight.w800,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                Text(
+                                  tr('من {vendorName}', {
+                                    'vendorName': widget.branch.vendorName,
+                                  }),
+                                  style: const TextStyle(
+                                    color: tayarakMuted,
+                                    fontSize: 13,
+                                  ),
+                                ),
+                                if (product.description != null)
+                                  Padding(
+                                    padding: const EdgeInsets.only(top: 4),
+                                    child: Text(
+                                      product.description!,
+                                      style: const TextStyle(
+                                        color: tayarakMuted,
+                                        fontSize: 13.5,
+                                      ),
+                                    ),
+                                  ),
+                                if (product.onOffer && !product.hasOptions)
+                                  Padding(
+                                    padding: const EdgeInsets.only(top: 6),
+                                    child: DealPrice(product: product),
+                                  ),
+                                if (product.hasOptions)
+                                  OptionChoices(
+                                    product: product,
+                                    chosen: chosen,
+                                    enabled: canOrder,
+                                    onChanged: (value) =>
+                                        setSheet(() => chosen = value),
+                                  ),
+                                if (store.productQty(product.id) > 0) ...[
+                                  const SizedBox(height: 10),
+                                  Notice(
+                                    tr('في سلتك منه {count}', {
+                                      'count': store.productQty(product.id),
+                                    }),
+                                    tone: Tone.info,
+                                  ),
+                                ],
+                                if (problem != null) ...[
+                                  const SizedBox(height: 10),
+                                  Notice(problem, tone: Tone.warning),
+                                ],
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const Divider(height: 1),
+                  SafeArea(
+                    top: false,
+                    minimum: const EdgeInsets.fromLTRB(16, 10, 16, 12),
+                    child: Row(
+                      children: [
+                        QtyStepper(
+                          qty: pick,
+                          name: product.name,
+                          enabled: canOrder,
+                          min: 1,
+                          onSet: (value) =>
+                              setSheet(() => pick = value.clamp(1, 99)),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: FilledButton(
+                            key: const ValueKey('sheet-add'),
+                            onPressed: !canOrder || problem != null
+                                ? null
+                                : () {
+                                    Navigator.pop(sheet);
+                                    final line = cartLineKey(
+                                      product.id,
+                                      chosen,
+                                    );
+                                    setQty(
+                                      product,
+                                      store.qtyOf(line) + pick,
+                                      line: line,
+                                      unit: choicePiasters(product, chosen),
+                                    );
+                                  },
+                            child: Text(
+                              widget.branch.openNow
+                                  ? tr('ضيف للسلة • {amount}', {
+                                      'amount': egp(
+                                        pick * choicePiasters(product, chosen),
+                                      ),
+                                    })
+                                  : tr('المحل مقفول دلوقتي'),
+                              textAlign: TextAlign.center,
+                            ),
                           ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                 ],
               ),
-            ),
-          ),
+            );
+          },
         );
       },
     );
   }
 
-  /// One product across the whole width, as in the big delivery apps (owner, 2026-12-17): name, a line of
-  /// description and the price on one side, the picture on the other, and the add button under the words.
+  /// One product across the whole width: its name, a line of description and the price on one side, the picture
+  /// with its «+» on the other. A product with sizes or add-ons opens its sheet instead.
   Widget productRow(Product product) {
     final qty = store.productQty(product.id);
     final picture = pictures[product.id] ??= GlobalKey();
-    return Material(
-      color: qty > 0 ? tayarakRedSoft : Colors.white,
-      borderRadius: BorderRadius.circular(16),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: () => showProduct(product),
-        child: Padding(
-          padding: const EdgeInsets.all(10),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      product.name,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontSize: 15.5,
-                        height: 1.4,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                    if (product.description != null)
-                      Text(
-                        product.description!,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          color: tayarakMuted,
-                          fontSize: 13,
-                          height: 1.4,
+    return ProductRow(
+      api: widget.api,
+      product: product,
+      pictureKey: picture,
+      onTap: () => showProduct(product),
+      control: product.hasOptions
+          ? Stack(
+              clipBehavior: Clip.none,
+              children: [
+                PlusButton(
+                  key: ValueKey('choose-${product.id}'),
+                  tooltip: qty > 0
+                      ? tr('في السلة {count} • ضيف تاني', {'count': qty})
+                      : tr('اختار وضيف {name}', {'name': product.name}),
+                  onPressed: canOrder ? () => showProduct(product) : null,
+                ),
+                if (qty > 0)
+                  PositionedDirectional(
+                    top: 2,
+                    end: 2,
+                    child: IgnorePointer(
+                      child: Container(
+                        constraints: const BoxConstraints(minWidth: 18),
+                        padding: const EdgeInsets.symmetric(horizontal: 4),
+                        decoration: BoxDecoration(
+                          color: tayarakRed,
+                          borderRadius: BorderRadius.circular(9),
                         ),
-                      ),
-                    const SizedBox(height: 6),
-                    // A deal shows its old price struck out (docs/production/OFFERS.md); the price paid is the same.
-                    if (product.onOffer && !product.hasOptions)
-                      DealPrice(product: product)
-                    else
-                      Text(
-                        product.hasOptions
-                            ? tr('من {amount}', {
-                                'amount': egp(product.fromPiasters),
-                              })
-                            : egp(product.piasters),
-                        style: const TextStyle(
-                          color: tayarakDeepRed,
-                          fontSize: 15,
-                          fontWeight: FontWeight.w900,
-                        ),
-                      ),
-                    const SizedBox(height: 8),
-                    // A product with sizes or add-ons is chosen on its sheet; each choice is its own cart line.
-                    if (product.hasOptions)
-                      OutlinedButton.icon(
-                        key: ValueKey('choose-${product.id}'),
-                        style: OutlinedButton.styleFrom(
-                          minimumSize: const Size(0, QtyStepper.size),
-                          padding: const EdgeInsets.symmetric(horizontal: 14),
-                          foregroundColor: tayarakRed,
-                          backgroundColor: Colors.white,
-                          side: const BorderSide(color: tayarakRed, width: 1.5),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(14),
+                        child: Text(
+                          '$qty',
+                          textAlign: TextAlign.center,
+                          textScaler: TextScaler.noScaling,
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 11.5,
+                            height: 1.5,
+                            fontWeight: FontWeight.w800,
                           ),
                         ),
-                        onPressed: canOrder ? () => showProduct(product) : null,
-                        icon: const Icon(Icons.tune, size: 20),
-                        label: Text(
-                          qty > 0
-                              ? tr('في السلة {count} • ضيف تاني', {
-                                  'count': qty,
-                                })
-                              : tr('اختار وضيف'),
-                          style: const TextStyle(fontWeight: FontWeight.w900),
-                        ),
-                      )
-                    else
-                      QtyStepper(
-                        qty: qty,
-                        name: product.name,
-                        enabled: canOrder,
-                        addTooltip: tr('إضافة {name} للسلة', {
-                          'name': product.name,
-                        }),
-                        onSet: (value) => setQty(product, value),
-                        light: true,
-                      ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 12),
-              SizedBox(
-                width: 108,
-                child: Stack(
-                  children: [
-                    AspectRatio(
-                      key: picture,
-                      aspectRatio: 1,
-                      child: ProductPicture(
-                        api: widget.api,
-                        imageId: product.imageId,
-                        imageUrl: product.imageUrl,
-                        thumbUrl: product.thumbUrl,
-                        name: product.name,
                       ),
                     ),
-                    PositionedDirectional(
-                      top: 0,
-                      start: 0,
-                      child: FavoriteHeart(
-                        set: favorites,
-                        product: true,
-                        id: product.id,
-                        name: product.name,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
+                  ),
+              ],
+            )
+          : QtyStepper(
+              qty: qty,
+              name: product.name,
+              enabled: canOrder,
+              floating: true,
+              addTooltip: tr('إضافة {name} للسلة', {'name': product.name}),
+              onSet: (value) => setQty(product, value),
+            ),
     );
   }
-
-  @override
-  Widget build(BuildContext context) => CartMessages(
-    api: widget.api,
-    child: ListenableBuilder(
-      listenable: store,
-      builder: (context, _) => Scaffold(
-        appBar: AppBar(
-          title: Text(widget.branch.vendorName),
-          actions: [
-            FavoriteHeart(
-              set: favorites,
-              product: false,
-              id: widget.branch.id,
-              name: widget.branch.vendorName,
-            ),
-          ],
-        ),
-        bottomNavigationBar: widget.api.authenticated
-            ? CartBar(api: widget.api, onOpen: openCart)
-            : null,
-        body: !widget.api.authenticated
-            ? sessionLost(context)
-            : PageBody(
-                onRefresh: load,
-                children: [
-                  shopHeader(),
-                  ShopChatButton(
-                    api: widget.api,
-                    branchId: widget.branch.id,
-                    shopName: widget.branch.vendorName,
-                  ),
-                  const SizedBox(height: 12),
-                  stateNotice(),
-                  if (error != null)
-                    OutlinedButton(
-                      onPressed: busy ? null : load,
-                      child: Text(tr('تحديث المنتجات')),
-                    ),
-                  if (busy && products.isEmpty) const ProductSkeleton(),
-                  if (products.isEmpty && !busy)
-                    EmptyState(
-                      icon: Icons.inventory_2_outlined,
-                      title: tr('مفيش منتجات متاحة دلوقتي.'),
-                    ),
-                  productGrid(),
-                  const SizedBox(height: 12),
-                  if (more)
-                    OutlinedButton(
-                      onPressed: busy
-                          ? null
-                          : () => work(() async {
-                              final next = await widget.api.products(
-                                widget.branch.id,
-                                cursor: products.last.id,
-                              );
-                              if (mounted) {
-                                setState(() {
-                                  products = [...products, ...next];
-                                  more = next.length == 50;
-                                });
-                              }
-                            }),
-                      child: Text(tr('منتجات أكتر')),
-                    ),
-                ],
-              ),
-      ),
-    ),
-  );
 
   void openReviews() => Navigator.push(
     context,
@@ -1264,143 +1440,573 @@ class _CustomerProductsState extends State<CustomerProducts> with ApiWork {
     ),
   );
 
-  /// The cover, then the logo, the name with its stars and whether it is open, in one block.
-  Widget shopHeader() => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      ShopCover(api: widget.api, branch: widget.branch),
-      const SizedBox(height: 10),
-      Row(
-        children: [
-          ShopLogo(
-            api: widget.api,
-            branch: widget.branch,
-            fallback: categoryIcon(widget.branch.category),
-            size: 60,
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  widget.branch.vendorName,
-                  style: const TextStyle(
-                    fontSize: 20,
-                    fontWeight: FontWeight.w900,
-                  ),
-                ),
-                if (widget.branch.label != widget.branch.vendorName)
-                  Text(
-                    widget.branch.label,
-                    style: const TextStyle(color: tayarakMuted),
-                  ),
-                const SizedBox(height: 2),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 4,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    InkWell(
-                      key: const Key('shop-rating'),
-                      borderRadius: BorderRadius.circular(10),
-                      onTap: openReviews,
-                      child: ConstrainedBox(
-                        constraints: const BoxConstraints(minHeight: 48),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            RatingLine(rating: widget.branch.rating, size: 15),
-                            const Icon(
-                              Icons.chevron_right,
-                              size: 20,
-                              color: tayarakMuted,
+  /// Where each section starts, so its tab can scroll to it.
+  final sectionKeys = <String, GlobalKey>{};
+  final tabKeys = <String, GlobalKey>{};
+  String? current;
+
+  String sectionName(({String? section, List<Product> products}) g) =>
+      g.section ?? tr('منتجات تانية');
+
+  /// Scrolls to a section, just under the strip of sections.
+  void jump(String name) {
+    final at = sectionKeys[name]?.currentContext?.findRenderObject();
+    if (at is! RenderBox || !scroll.hasClients) return;
+    final viewport = RenderAbstractViewport.maybeOf(at);
+    if (viewport == null) return;
+    final to = (viewport.getOffsetToReveal(at, 0).offset - _SectionTabs.height)
+        .clamp(0.0, scroll.position.maxScrollExtent);
+    setState(() => current = name);
+    scroll.animateTo(
+      to,
+      duration: motion(context, 300),
+      curve: Curves.easeOutCubic,
+    );
+  }
+
+  /// The section under the strip while the customer scrolls.
+  void follow() {
+    final strip = context.findRenderObject();
+    if (strip is! RenderBox) return;
+    final top = strip.localToGlobal(Offset.zero).dy + _SectionTabs.height + 8;
+    String? seen;
+    for (final entry in sectionKeys.entries) {
+      final box = entry.value.currentContext?.findRenderObject();
+      if (box is RenderBox && box.attached) {
+        if (box.localToGlobal(Offset.zero).dy <= top) seen = entry.key;
+      }
+    }
+    if (seen != null && seen != current) {
+      setState(() => current = seen);
+      final tab = tabKeys[seen]?.currentContext;
+      if (tab != null) {
+        Scrollable.ensureVisible(
+          tab,
+          alignment: .5,
+          duration: motion(context, 200),
+        );
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => CartMessages(
+    api: widget.api,
+    child: ListenableBuilder(
+      listenable: store,
+      builder: (context, _) {
+        final groups = productSections(products);
+        final headed = groups.any((g) => g.section != null);
+        return Scaffold(
+          bottomNavigationBar: widget.api.authenticated
+              ? CartBar(api: widget.api, onOpen: openCart, countKey: cartKey)
+              : null,
+          body: !widget.api.authenticated
+              ? SafeArea(child: sessionLost(context))
+              : SafeArea(
+                  bottom: false,
+                  child: NotificationListener<ScrollUpdateNotification>(
+                    onNotification: (note) {
+                      if (note.depth == 0 && headed) follow();
+                      return false;
+                    },
+                    child: RefreshIndicator(
+                      onRefresh: load,
+                      child: CustomScrollView(
+                        controller: scroll,
+                        physics: const AlwaysScrollableScrollPhysics(),
+                        slivers: [
+                          SliverToBoxAdapter(child: shopHeader()),
+                          if (headed && groups.length > 1)
+                            SliverPersistentHeader(
+                              pinned: true,
+                              delegate: _SectionTabs(
+                                key: const Key('shop-sections'),
+                                names: [for (final g in groups) sectionName(g)],
+                                current:
+                                    current ??
+                                    (groups.isEmpty
+                                        ? null
+                                        : sectionName(groups.first)),
+                                keys: tabKeys,
+                                onTap: jump,
+                              ),
                             ),
-                          ],
-                        ),
+                          SliverList.list(
+                            children: [
+                              Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 16,
+                                ),
+                                child: stateNotice(),
+                              ),
+                              if (error != null)
+                                Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 16,
+                                  ),
+                                  child: OutlinedButton(
+                                    onPressed: busy ? null : load,
+                                    child: Text(tr('تحديث المنتجات')),
+                                  ),
+                                ),
+                              if (busy && products.isEmpty)
+                                const ProductSkeleton(),
+                              if (products.isEmpty && !busy)
+                                EmptyState(
+                                  icon: Icons.inventory_2_outlined,
+                                  title: tr('مفيش منتجات متاحة دلوقتي.'),
+                                ),
+                              for (final group in groups) ...[
+                                if (headed)
+                                  Padding(
+                                    key: sectionKeys[sectionName(group)] ??=
+                                        GlobalKey(),
+                                    padding: const EdgeInsets.fromLTRB(
+                                      16,
+                                      18,
+                                      16,
+                                      2,
+                                    ),
+                                    child: Semantics(
+                                      header: true,
+                                      child: Text(
+                                        sectionName(group),
+                                        style: const TextStyle(
+                                          fontSize: 17.5,
+                                          fontWeight: FontWeight.w800,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                for (final (i, product)
+                                    in group.products.indexed) ...[
+                                  if (i > 0)
+                                    const Divider(
+                                      height: 1,
+                                      indent: 16,
+                                      endIndent: 16,
+                                    ),
+                                  productRow(product),
+                                ],
+                              ],
+                              if (more)
+                                Padding(
+                                  padding: const EdgeInsets.all(16),
+                                  child: OutlinedButton(
+                                    onPressed: busy
+                                        ? null
+                                        : () => work(() async {
+                                            final next = await widget.api
+                                                .products(
+                                                  widget.branch.id,
+                                                  cursor: products.last.id,
+                                                );
+                                            if (mounted) {
+                                              setState(() {
+                                                products = [
+                                                  ...products,
+                                                  ...next,
+                                                ];
+                                                more = next.length == 50;
+                                              });
+                                            }
+                                          }),
+                                    child: Text(tr('منتجات أكتر')),
+                                  ),
+                                ),
+                              const SizedBox(height: 24),
+                            ],
+                          ),
+                        ],
                       ),
                     ),
-                    StatusChip(
-                      widget.branch.openNow ? tr('مفتوح') : tr('مقفول'),
-                      tone: widget.branch.openNow ? Tone.success : Tone.neutral,
-                    ),
-                  ],
+                  ),
                 ),
-              ],
-            ),
-          ),
-        ],
-      ),
-      if (widget.branch.closedLine() != null) ...[
-        const SizedBox(height: 8),
-        Notice(widget.branch.closedLine()!),
-      ],
-    ],
+        );
+      },
+    ),
   );
 
-  /// Where each section starts, so its chip can scroll to it.
-  final sectionKeys = <String, GlobalKey>{};
-
-  Widget productGrid() {
-    final groups = productSections(products);
-    final headed = groups.any((g) => g.section != null);
-    String name(({String? section, List<Product> products}) g) =>
-        g.section ?? tr('منتجات تانية');
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+  /// The cover with its round buttons, and the white sheet over its lower edge.
+  Widget shopHeader() {
+    final branch = widget.branch;
+    final cuisine = branch.cuisines.isEmpty
+        ? null
+        : Cuisine.of(branch.cuisines.first);
+    const coverHeight = 190.0;
+    final cover = branch.cover;
+    return Stack(
       children: [
-        // The sections in one line to jump between them, as in the big delivery apps.
-        if (headed && groups.length > 1)
-          SingleChildScrollView(
-            key: const Key('shop-sections'),
-            scrollDirection: Axis.horizontal,
-            child: Row(
-              children: [
-                for (final group in groups) ...[
-                  ActionChip(
-                    label: Text(name(group)),
-                    onPressed: () {
-                      final at = sectionKeys[name(group)]?.currentContext;
-                      if (at != null) {
-                        Scrollable.ensureVisible(
-                          at,
-                          duration: motion(context, 300),
-                        );
-                      }
-                    },
+        Positioned(
+          top: 0,
+          left: 0,
+          right: 0,
+          height: coverHeight,
+          child: cover == null
+              ? ExcludeSemantics(
+                  child: Container(
+                    color: cuisine?.tint ?? tayarakTint,
+                    alignment: Alignment.center,
+                    padding: const EdgeInsets.only(bottom: 24),
+                    child: cuisine == null
+                        ? Icon(
+                            categoryIcon(branch.category),
+                            size: 64,
+                            color: tayarakMuted,
+                          )
+                        : Text(
+                            cuisine.emoji,
+                            textScaler: TextScaler.noScaling,
+                            style: const TextStyle(fontSize: 84),
+                          ),
                   ),
-                  const SizedBox(width: 8),
+                )
+              : Image.network(
+                  widget.api.shopPictureUrl(cover).toString(),
+                  fit: BoxFit.cover,
+                  semanticLabel: tr('صورة غلاف {name}', {
+                    'name': branch.vendorName,
+                  }),
+                  errorBuilder: (_, _, _) =>
+                      ColoredBox(color: cuisine?.tint ?? tayarakTint),
+                ),
+        ),
+        Padding(
+          padding: const EdgeInsets.only(top: coverHeight - 24),
+          child: Container(
+            decoration: const BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+            ),
+            padding: const EdgeInsets.fromLTRB(16, 18, 16, 4),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Semantics(
+                            header: true,
+                            child: Text(
+                              branch.vendorName,
+                              style: const TextStyle(
+                                fontSize: 22,
+                                height: 1.35,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                          ),
+                          Wrap(
+                            spacing: 6,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            children: [
+                              InkWell(
+                                key: const Key('shop-rating'),
+                                borderRadius: BorderRadius.circular(10),
+                                onTap: openReviews,
+                                child: ConstrainedBox(
+                                  constraints: const BoxConstraints(
+                                    minHeight: 48,
+                                  ),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      RatingLine(rating: branch.rating),
+                                      const Icon(
+                                        Icons.chevron_right,
+                                        size: 20,
+                                        color: tayarakMuted,
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                              StatusChip(
+                                branch.openNow ? tr('مفتوح') : tr('مقفول'),
+                                tone: branch.openNow
+                                    ? Tone.success
+                                    : Tone.neutral,
+                              ),
+                            ],
+                          ),
+                          if (Cuisine.line(branch.cuisines) case final line
+                              when line.isNotEmpty)
+                            Text(
+                              line,
+                              style: const TextStyle(
+                                color: tayarakMuted,
+                                fontSize: 13.5,
+                              ),
+                            )
+                          else if (branch.label != branch.vendorName)
+                            Text(
+                              branch.label,
+                              style: const TextStyle(
+                                color: tayarakMuted,
+                                fontSize: 13.5,
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    SmallLogo(api: widget.api, branch: branch),
+                  ],
+                ),
+                if (branch.closedLine() != null) ...[
+                  const SizedBox(height: 4),
+                  Notice(branch.closedLine()!, tone: Tone.warning),
                 ],
+                const SizedBox(height: 12),
+                ShopChatButton(
+                  api: widget.api,
+                  branchId: branch.id,
+                  shopName: branch.vendorName,
+                  builder: (context, chat) => infoStrip(chat),
+                ),
+                for (final discount in discounts) discountStrip(discount),
+                const SizedBox(height: 6),
               ],
             ),
           ),
-        for (final group in groups) ...[
-          if (headed)
-            Padding(
-              key: sectionKeys[name(group)] ??= GlobalKey(),
-              padding: const EdgeInsets.only(top: 14, bottom: 8),
-              child: Semantics(
-                header: true,
-                child: Text(
-                  name(group),
-                  style: const TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.w900,
+        ),
+        PositionedDirectional(
+          top: 6,
+          start: 6,
+          end: 6,
+          child: Row(
+            children: [
+              RoundIconButton(
+                icon: Icons.arrow_back,
+                onPicture: true,
+                tooltip: MaterialLocalizations.of(context).backButtonTooltip,
+                onPressed: () => Navigator.maybePop(context),
+              ),
+              const Spacer(),
+              RoundIconButton(
+                icon: Icons.search_rounded,
+                onPicture: true,
+                tooltip: tr('البحث'),
+                onPressed: () => Navigator.push(
+                  context,
+                  MaterialPageRoute<void>(
+                    builder: (_) => CustomerSearch(api: widget.api),
                   ),
                 ),
               ),
-            ),
-          for (final (i, product) in group.products.indexed) ...[
-            if (i > 0) const Divider(height: 10, color: tayarakLine),
-            productRow(product),
-          ],
-        ],
+              Material(
+                color: Colors.white,
+                shape: const CircleBorder(),
+                elevation: 2,
+                shadowColor: const Color(0x33000000),
+                child: FavoriteHeart(
+                  set: favorites,
+                  product: false,
+                  id: branch.id,
+                  name: branch.vendorName,
+                ),
+              ),
+            ],
+          ),
+        ),
       ],
     );
   }
+
+  /// Delivery from, preparation time and «اسأل المحل», each only when it is known or open.
+  Widget infoStrip(Widget? chat) {
+    final branch = widget.branch;
+    final cells = <Widget>[
+      if (branch.deliveryFromPiasters case final fee?)
+        _InfoCell(
+          value: tr('من {amount}', {'amount': egp(fee)}),
+          label: tr('التوصيل'),
+        ),
+      if (branch.readyInSeconds case final seconds? when seconds > 0)
+        _InfoCell(
+          value: tr('~{n} د', {'n': (seconds / 60).ceil()}),
+          label: tr('وقت التجهيز'),
+        ),
+      ?chat,
+    ];
+    if (cells.isEmpty) return const SizedBox.shrink();
+    return Container(
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: tayarakLine),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: IntrinsicHeight(
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            for (final (i, cell) in cells.indexed) ...[
+              if (i > 0) const VerticalDivider(width: 1, color: tayarakLine),
+              Expanded(child: cell),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// The shop's own discount code, in a soft gold strip; a tap explains it.
+  Widget discountStrip(OfferDiscount discount) => Padding(
+    padding: const EdgeInsets.only(top: 10),
+    child: Material(
+      color: tayarakGoldSoft,
+      borderRadius: BorderRadius.circular(14),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(14),
+        onTap: () =>
+            showDiscountSheet(context, widget.api, discount, onOrder: () {}),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 48),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+            child: Row(
+              children: [
+                const Icon(
+                  Icons.local_offer_outlined,
+                  color: warningInk,
+                  size: 22,
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    [
+                      discountHeadline(discount),
+                      if (discount.minGoodsPiasters > 0)
+                        tr('على الطلبات فوق {amount}', {
+                          'amount': egp(discount.minGoodsPiasters),
+                        }),
+                    ].join(' '),
+                    style: const TextStyle(
+                      color: warningInk,
+                      fontSize: 14,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
 }
 
-/// Grey cards while the shop's products load, so the page never looks empty.
+/// One cell of the shop's info strip: a value over a quiet label.
+class _InfoCell extends StatelessWidget {
+  const _InfoCell({required this.value, required this.label});
+  final String value, label;
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 10),
+    child: Column(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        Text(
+          value,
+          textAlign: TextAlign.center,
+          style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
+        ),
+        Text(
+          label,
+          textAlign: TextAlign.center,
+          style: const TextStyle(color: tayarakMuted, fontSize: 12.5),
+        ),
+      ],
+    ),
+  );
+}
+
+/// The shop's sections in one line that stays on top while the products scroll; the current one is underlined red.
+class _SectionTabs extends SliverPersistentHeaderDelegate {
+  const _SectionTabs({
+    required this.key,
+    required this.names,
+    required this.current,
+    required this.keys,
+    required this.onTap,
+  });
+  static const height = 50.0;
+  final Key key;
+  final List<String> names;
+  final String? current;
+  final Map<String, GlobalKey> keys;
+  final ValueChanged<String> onTap;
+
+  @override
+  double get minExtent => height;
+  @override
+  double get maxExtent => height;
+
+  @override
+  Widget build(BuildContext context, double shrinkOffset, bool overlaps) =>
+      Container(
+        key: key,
+        decoration: const BoxDecoration(
+          color: Colors.white,
+          border: Border(bottom: BorderSide(color: tayarakLine)),
+        ),
+        child: ListView(
+          scrollDirection: Axis.horizontal,
+          padding: const EdgeInsets.symmetric(horizontal: 10),
+          children: [
+            for (final name in names)
+              Semantics(
+                selected: name == current,
+                button: true,
+                child: InkWell(
+                  key: keys[name] ??= GlobalKey(),
+                  onTap: () => onTap(name),
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(minWidth: 48),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 10),
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        border: Border(
+                          bottom: BorderSide(
+                            color: name == current
+                                ? tayarakRed
+                                : Colors.transparent,
+                            width: 3,
+                          ),
+                        ),
+                      ),
+                      child: Text(
+                        name,
+                        maxLines: 1,
+                        style: TextStyle(
+                          color: name == current ? tayarakInk : tayarakMuted,
+                          fontSize: 14.5,
+                          fontWeight: name == current
+                              ? FontWeight.w800
+                              : FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      );
+
+  @override
+  bool shouldRebuild(_SectionTabs old) =>
+      old.current != current || old.names.join() != names.join();
+}
+
+/// Grey rows while a list loads, so the page never looks empty.
 class ProductSkeleton extends StatefulWidget {
   const ProductSkeleton({super.key});
   @override
@@ -1412,37 +2018,71 @@ class _ProductSkeletonState extends State<ProductSkeleton>
   late final pulse = AnimationController(
     vsync: this,
     duration: const Duration(milliseconds: 900),
-  )..repeat(reverse: true);
+  );
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (MediaQuery.disableAnimationsOf(context)) {
+      pulse.value = 1;
+    } else if (!pulse.isAnimating) {
+      pulse.repeat(reverse: true);
+    }
+  }
+
   @override
   void dispose() {
     pulse.dispose();
     super.dispose();
   }
 
+  Widget box(double? width, double height) => Container(
+    width: width,
+    height: height,
+    decoration: BoxDecoration(
+      color: tayarakTint,
+      borderRadius: BorderRadius.circular(10),
+    ),
+  );
+
   @override
-  Widget build(BuildContext context) => ExcludeSemantics(
-    child: FadeTransition(
-      opacity: Tween(begin: .45, end: 1.0).animate(pulse),
-      child: LayoutBuilder(
-        builder: (context, box) {
-          final columns = (box.maxWidth / 168).floor().clamp(1, 4);
-          final width = (box.maxWidth - (columns - 1) * 12) / columns;
-          return Wrap(
-            spacing: 12,
-            runSpacing: 12,
-            children: [
-              for (var i = 0; i < columns * 2; i++)
-                Container(
-                  width: width,
-                  height: width * 1.25,
-                  decoration: BoxDecoration(
-                    color: tayarakDivider,
-                    borderRadius: BorderRadius.circular(18),
-                  ),
+  Widget build(BuildContext context) => Semantics(
+    label: tr('جاري التحميل'),
+    child: ExcludeSemantics(
+      child: FadeTransition(
+        opacity: Tween(begin: .45, end: 1.0).animate(pulse),
+        child: Column(
+          children: [
+            for (var i = 0; i < 4; i++)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+                child: Row(
+                  children: [
+                    Container(
+                      width: 92,
+                      height: 92,
+                      decoration: BoxDecoration(
+                        color: tayarakTint,
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          box(160, 16),
+                          const SizedBox(height: 10),
+                          box(110, 12),
+                          const SizedBox(height: 10),
+                          box(140, 12),
+                        ],
+                      ),
+                    ),
+                  ],
                 ),
-            ],
-          );
-        },
+              ),
+          ],
+        ),
       ),
     ),
   );
@@ -1470,9 +2110,9 @@ class ProductPicture extends StatelessWidget {
   /// Physical pixels up to which the small copy still looks sharp.
   static const smallEnough = 560.0;
   static const _empty = ColoredBox(
-    color: tayarakRedSoft,
+    color: tayarakTint,
     child: Center(
-      child: Icon(Icons.shopping_basket_outlined, color: tayarakRed, size: 34),
+      child: Icon(Icons.fastfood_outlined, color: tayarakMuted, size: 34),
     ),
   );
 
@@ -1506,7 +2146,7 @@ class ProductPicture extends StatelessWidget {
                 errorBuilder: (_, _, _) =>
                     const ExcludeSemantics(child: _empty),
                 frameBuilder: (_, child, frame, now) => ColoredBox(
-                  color: tayarakRedSoft,
+                  color: tayarakTint,
                   child: AnimatedOpacity(
                     opacity: frame == null && !now ? 0 : 1,
                     duration: const Duration(milliseconds: 180),
@@ -1517,6 +2157,127 @@ class ProductPicture extends StatelessWidget {
             },
           ),
   );
+}
+
+/// A product across the whole width (design v5): its name, a quiet line under it and the price (the old one struck
+/// out on a deal) on one side; the picture with [control] («+» or the count) on its corner on the other.
+class ProductRow extends StatelessWidget {
+  const ProductRow({
+    super.key,
+    required this.api,
+    required this.product,
+    required this.onTap,
+    required this.control,
+    this.subtitle,
+    this.pictureKey,
+    this.favorite,
+  });
+  final TayarakApi api;
+  final Product product;
+  final VoidCallback onTap;
+  final Widget control;
+
+  /// Instead of the description (the shop's name in a search).
+  final String? subtitle;
+  final GlobalKey? pictureKey;
+
+  /// The heart on the picture's top corner.
+  final Widget? favorite;
+  @override
+  Widget build(BuildContext context) {
+    final line = subtitle ?? product.description;
+    return InkWell(
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    product.name,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 15.5,
+                      height: 1.4,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  if (line != null)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 2),
+                      child: Text(
+                        line,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: tayarakMuted,
+                          fontSize: 13,
+                          height: 1.45,
+                        ),
+                      ),
+                    ),
+                  const SizedBox(height: 6),
+                  // A deal shows its old price struck out (docs/production/OFFERS.md); the price paid is the same.
+                  if (product.onOffer && !product.hasOptions)
+                    DealPrice(product: product)
+                  else
+                    Text(
+                      product.hasOptions
+                          ? tr('من {amount}', {
+                              'amount': egp(product.fromPiasters),
+                            })
+                          : egp(product.piasters),
+                      style: const TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 12),
+            // The picture, with room under its corner for the «+» so every part of it can be touched.
+            SizedBox(
+              // Wide enough for the count's stepper at any text size.
+              width: math.max(
+                124,
+                104 + 22 * MediaQuery.textScalerOf(context).scale(1),
+              ),
+              height: 112,
+              child: Stack(
+                children: [
+                  PositionedDirectional(
+                    top: 0,
+                    start: 0,
+                    width: 108,
+                    height: 98,
+                    child: KeyedSubtree(
+                      key: pictureKey,
+                      child: ProductPicture(
+                        api: api,
+                        imageId: product.imageId,
+                        imageUrl: product.imageUrl,
+                        thumbUrl: product.thumbUrl,
+                        name: product.name,
+                      ),
+                    ),
+                  ),
+                  if (favorite != null)
+                    PositionedDirectional(top: 0, start: 0, child: favorite!),
+                  PositionedDirectional(bottom: 0, end: 0, child: control),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }
 
 class CustomerCart extends StatefulWidget {
@@ -1535,6 +2296,8 @@ class CustomerCart extends StatefulWidget {
   State<CustomerCart> createState() => _CustomerCartState();
 }
 
+/// «السلة» (design v5, picture 5): each shop's lines with their counts. Where real orders are open it is one screen
+/// with the address, the cash payment, the bill and one red «أكّد الطلب».
 class _CustomerCartState extends State<CustomerCart> with ApiWork {
   void browse() => widget.fromShops
       ? Navigator.maybePop(context)
@@ -1608,15 +2371,11 @@ class _CustomerCartState extends State<CustomerCart> with ApiWork {
       if (!mounted) return;
       await load();
       if (placed != null && mounted && api.sessionRevision == epoch) {
-        // Only the order just placed; «كل طلباتي» under it opens the rest.
+        // The order just placed, on its map.
         await Navigator.of(context).push<void>(
           MaterialPageRoute(
             settings: withoutFloatingCart,
-            builder: (_) => CustomerLiveOrdersScreen(
-              api: api,
-              openMap: openShopMap,
-              onlyOrderId: placed,
-            ),
+            builder: (_) => CustomerOrderTracking(api: api, orderId: placed),
           ),
         );
       }
@@ -1667,6 +2426,29 @@ class _CustomerCartState extends State<CustomerCart> with ApiWork {
       store.settling ||
       cart!.lines.any((l) => !l.available || l.priceChanged);
 
+  Widget refresh() => Padding(
+    padding: const EdgeInsetsDirectional.only(end: 8),
+    child: RoundIconButton(
+      icon: Icons.refresh,
+      tooltip: tr('تحديث السلة'),
+      onPressed: busy ? null : load,
+    ),
+  );
+
+  /// "3 products from one shop": a quiet line over the lines.
+  Widget countLine(Map<String, List<CartLine>> groups) => Padding(
+    padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
+    child: Text(
+      groups.length == 1
+          ? tr('{count} منتجات من محل واحد', {'count': store.count})
+          : tr('{count} منتجات من {shops} محلات، في طلب واحد ومندوب واحد', {
+              'count': store.count,
+              'shops': groups.length,
+            }),
+      style: const TextStyle(color: tayarakMuted, fontSize: 13),
+    ),
+  );
+
   @override
   Widget build(BuildContext context) => CartMessages(
     api: widget.api,
@@ -1686,32 +2468,30 @@ class _CustomerCartState extends State<CustomerCart> with ApiWork {
           return oneScreen(groups);
         }
         return Scaffold(
-          appBar: AppBar(
-            title: Text(tr('سلتك')),
-            actions: [
-              IconButton(
-                tooltip: tr('تحديث السلة'),
-                onPressed: busy ? null : load,
-                icon: const Icon(Icons.refresh),
-              ),
-            ],
-          ),
+          appBar: AppBar(title: Text(tr('السلة')), actions: [refresh()]),
           bottomNavigationBar: widget.api.authenticated && filled
               ? summary()
               : null,
           body: !widget.api.authenticated
               ? sessionLost(context)
-              : PageBody(
+              : ListView(
+                  padding: const EdgeInsets.only(bottom: 16),
                   children: [
-                    stateNotice(),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                      child: stateNotice(),
+                    ),
                     if (error != null)
-                      OutlinedButton(
-                        onPressed: busy ? null : load,
-                        child: Text(tr('تحديث السلة قبل المحاولة')),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 16),
+                        child: OutlinedButton(
+                          onPressed: busy ? null : load,
+                          child: Text(tr('تحديث السلة قبل المحاولة')),
+                        ),
                       ),
                     if (groups.isEmpty && !busy && error == null)
                       EmptyState(
-                        icon: Icons.shopping_cart_outlined,
+                        icon: Icons.shopping_bag_outlined,
                         title: tr('السلة لسه فاضية'),
                         message: tr('ضيف احتياجاتك من أي عدد محلات في منطقتك.'),
                         action: FilledButton.icon(
@@ -1720,31 +2500,21 @@ class _CustomerCartState extends State<CustomerCart> with ApiWork {
                           label: Text(tr('تصفح المحلات')),
                         ),
                       ),
-                    if (filled)
-                      Text(
-                        groups.length == 1
-                            ? tr('{count} منتجات من محل واحد', {
-                                'count': store.count,
-                              })
-                            : tr(
-                                '{count} منتجات من {shops} محلات، في طلب واحد ومندوب واحد',
-                                {'count': store.count, 'shops': groups.length},
-                              ),
-                        style: const TextStyle(
-                          color: tayarakMuted,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    for (final group in groups.entries) shopCard(group.value),
-                    if (filled && !live) ...[
-                      const SizedBox(height: 4),
-                      Notice(
-                        tr(
-                          'الطلب الحقيقي لسه مش متاح في منطقتك. تقدر تشوف سعر التوصيل بس.',
-                        ),
-                        tone: Tone.info,
-                      ),
+                    if (filled) countLine(groups),
+                    for (final (i, group) in groups.values.indexed) ...[
+                      if (i > 0) const GreyBand(margin: 4),
+                      shopCard(group),
                     ],
+                    if (filled && !live)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 16),
+                        child: Notice(
+                          tr(
+                            'الطلب الحقيقي لسه مش متاح في منطقتك. تقدر تشوف سعر التوصيل بس.',
+                          ),
+                          tone: Tone.info,
+                        ),
+                      ),
                   ],
                 ),
         );
@@ -1752,20 +2522,14 @@ class _CustomerCartState extends State<CustomerCart> with ApiWork {
     ),
   );
 
-  /// «سلتك» and «تأكيد الطلب» together: the editable lines on top of [LiveCheckoutScreen].
+  /// «السلة» and «تأكيد الطلب» together: the editable lines on top of [LiveCheckoutScreen].
   Widget oneScreen(Map<String, List<CartLine>> groups) {
     final api = widget.api, epoch = api.sessionRevision;
     return LiveCheckoutScreen(
       api: api,
       cart: cart!,
-      title: tr('سلتك'),
-      actions: [
-        IconButton(
-          tooltip: tr('تحديث السلة'),
-          onPressed: busy ? null : load,
-          icon: const Icon(Icons.refresh),
-        ),
-      ],
+      title: tr('السلة'),
+      actions: [refresh()],
       settling: blocked,
       pickupAvailable: pickup,
       promotionCodes: promotionCodes,
@@ -1774,19 +2538,10 @@ class _CustomerCartState extends State<CustomerCart> with ApiWork {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           stateNotice(),
-          Text(
-            groups.length == 1
-                ? tr('{count} منتجات من محل واحد', {'count': store.count})
-                : tr(
-                    '{count} منتجات من {shops} محلات، في طلب واحد ومندوب واحد',
-                    {'count': store.count, 'shops': groups.length},
-                  ),
-            style: const TextStyle(
-              color: tayarakMuted,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-          for (final group in groups.entries) shopCard(group.value),
+          for (final (i, group) in groups.values.indexed) ...[
+            if (i > 0) const Divider(height: 20),
+            shopCard(group, inset: false),
+          ],
         ],
       ),
       addAddress: (context) => Navigator.push<String>(
@@ -1804,7 +2559,7 @@ class _CustomerCartState extends State<CustomerCart> with ApiWork {
         ),
       ),
       onPlaced: (id) async {
-        // The cart is empty now; the order just placed takes this screen's place.
+        // The cart is empty now; the order just placed takes this screen's place, on its map.
         try {
           store.replace(await api.cart());
         } on ApiException catch (_) {}
@@ -1812,58 +2567,63 @@ class _CustomerCartState extends State<CustomerCart> with ApiWork {
         await Navigator.of(context).pushReplacement<void, void>(
           MaterialPageRoute(
             settings: withoutFloatingCart,
-            builder: (_) => CustomerLiveOrdersScreen(
-              api: api,
-              openMap: openShopMap,
-              onlyOrderId: id,
-            ),
+            builder: (_) => CustomerOrderTracking(api: api, orderId: id),
           ),
         );
       },
     );
   }
 
-  Widget shopCard(List<CartLine> lines) => Container(
-    margin: const EdgeInsets.only(top: 12),
-    decoration: BoxDecoration(
-      color: Colors.white,
-      borderRadius: BorderRadius.circular(20),
-      border: Border.all(color: tayarakLine),
-    ),
-    clipBehavior: Clip.antiAlias,
+  /// One shop's lines: its name (with «+ ضيف أصناف» back to it), each line, and the shop's products total. [inset]
+  /// adds the page's own side margins (the checkout already has them).
+  Widget shopCard(List<CartLine> lines, {bool inset = true}) => Padding(
+    padding: EdgeInsets.symmetric(horizontal: inset ? 16 : 0),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Container(
-          color: tayarakRedSoft,
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-          child: Row(
-            children: [
-              const Icon(Icons.storefront_outlined, color: tayarakRed),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  lines.first.branchLabel,
-                  style: const TextStyle(
-                    fontSize: 16.5,
-                    fontWeight: FontWeight.w900,
-                  ),
+        Row(
+          children: [
+            Container(
+              width: 36,
+              height: 36,
+              decoration: BoxDecoration(
+                color: tayarakTint,
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: const Icon(
+                Icons.storefront_outlined,
+                color: tayarakMuted,
+                size: 20,
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                lines.first.branchLabel,
+                style: const TextStyle(
+                  fontSize: 16,
+                  height: 1.4,
+                  fontWeight: FontWeight.w800,
                 ),
               ),
-              if (!lines.first.branchOpenNow)
-                StatusChip(tr('مقفول دلوقتي'), tone: Tone.warning),
-            ],
-          ),
+            ),
+            if (!lines.first.branchOpenNow)
+              StatusChip(tr('مقفول دلوقتي'), tone: Tone.warning)
+            else if (widget.fromShops)
+              TextButton(
+                style: TextButton.styleFrom(foregroundColor: tayarakDeepRed),
+                onPressed: () => Navigator.maybePop(context),
+                child: Text(tr('+ ضيف أصناف')),
+              ),
+          ],
         ),
         for (final line in lines) ...[
           cartLine(line),
-          if (line != lines.last) const Divider(height: 1, indent: 14),
+          if (line != lines.last) const Divider(height: 1),
         ],
-        Container(
-          padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
-          decoration: const BoxDecoration(
-            border: Border(top: BorderSide(color: tayarakLine)),
-          ),
+        const Divider(height: 1),
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 10),
           child: amountRow(
             tr('منتجات المحل'),
             lines.fold<int>(
@@ -1890,7 +2650,7 @@ class _CustomerCartState extends State<CustomerCart> with ApiWork {
         child: const Icon(Icons.delete_outline, color: Colors.white),
       ),
       child: Padding(
-        padding: const EdgeInsets.all(14),
+        padding: const EdgeInsets.symmetric(vertical: 12),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -1918,9 +2678,9 @@ class _CustomerCartState extends State<CustomerCart> with ApiWork {
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
-                          fontSize: 15.5,
+                          fontSize: 15,
                           height: 1.4,
-                          fontWeight: FontWeight.w800,
+                          fontWeight: FontWeight.w700,
                         ),
                       ),
                       if (line.options.isNotEmpty)
@@ -1928,31 +2688,31 @@ class _CustomerCartState extends State<CustomerCart> with ApiWork {
                           line.options.map((o) => o.name).join(' + '),
                           key: ValueKey('options-${line.key}'),
                           style: const TextStyle(
-                            color: tayarakInk,
-                            fontWeight: FontWeight.w600,
+                            color: tayarakMuted,
+                            fontSize: 13,
                           ),
                         ),
-                      const SizedBox(height: 2),
                       Text(
                         tr('{price} × {qty}', {
                           'price': egp(line.observedPiasters),
                           'qty': qty,
                         }),
-                        style: const TextStyle(color: tayarakMuted),
+                        style: const TextStyle(
+                          color: tayarakMuted,
+                          fontSize: 13,
+                        ),
                       ),
-                      const SizedBox(height: 4),
                       Text(
                         egp(qty * line.observedPiasters),
                         style: const TextStyle(
-                          color: tayarakDeepRed,
-                          fontSize: 16,
-                          fontWeight: FontWeight.w900,
+                          fontSize: 15,
+                          fontWeight: FontWeight.w800,
                         ),
                       ),
                     ],
                   ),
                 ),
-                const SizedBox(width: 8),
+                const SizedBox(width: 4),
                 QtyStepper(
                   qty: qty,
                   name: line.name,
@@ -1994,10 +2754,11 @@ class _CustomerCartState extends State<CustomerCart> with ApiWork {
     );
   }
 
-  Widget summary() => Material(
-    color: Colors.white,
-    elevation: 12,
-    shadowColor: tayarakInk.withValues(alpha: .25),
+  Widget summary() => DecoratedBox(
+    decoration: const BoxDecoration(
+      color: Colors.white,
+      border: Border(top: BorderSide(color: tayarakLine)),
+    ),
     child: SafeArea(
       top: false,
       minimum: const EdgeInsets.fromLTRB(16, 12, 16, 12),
@@ -2020,21 +2781,10 @@ class _CustomerCartState extends State<CustomerCart> with ApiWork {
               ),
               const SizedBox(height: 10),
               if (live)
-                FilledButton.icon(
-                  style: FilledButton.styleFrom(
-                    minimumSize: const Size.fromHeight(54),
-                  ),
+                FilledButton(
                   onPressed: busy || blocked ? null : reviewDelivery,
-                  icon: const Icon(
-                    Icons.arrow_back,
-                    textDirection: TextDirection.ltr,
-                  ),
-                  label: Text(
+                  child: Text(
                     tr('كمّل الطلب • {amount}', {'amount': egp(store.total)}),
-                    style: const TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w900,
-                    ),
                   ),
                 )
               else ...[
@@ -2057,6 +2807,9 @@ class _CustomerCartState extends State<CustomerCart> with ApiWork {
   );
 }
 
+/// The kinds of things «طلباتي» lists (design v5, picture 8).
+enum OrdersPart { orders, anything, parcels }
+
 class CustomerOrders extends StatefulWidget {
   const CustomerOrders({super.key, required this.api, this.onSignIn});
   final TayarakApi api;
@@ -2067,11 +2820,18 @@ class CustomerOrders extends StatefulWidget {
   State<CustomerOrders> createState() => _CustomerOrdersState();
 }
 
+/// «طلباتي»: the order on its way on top with its progress and «تابع الطلب»; the earlier ones under it with their
+/// status, «اطلب تاني» and «قيّم»; «اطلب أي حاجة» requests and parcels in their own parts.
 class _CustomerOrdersState extends State<CustomerOrders> with ApiWork {
   List<OrderSummary> orders = [];
 
-  /// «اطلب أي حاجة» requests, listed with the other orders (owner, 16 December 2026).
+  /// «اطلب أي حاجة» requests (owner, 16 December 2026), in their own part of the page.
   List<AnythingOrder> anything = [];
+
+  /// The real order on its way, with its shops and progress, for the card on top.
+  LiveCustomerOrder? moving;
+  OrdersPart part = OrdersPart.orders;
+
   Future<void> loadAnything() async {
     try {
       final rows = await widget.api.anythingOrders();
@@ -2081,8 +2841,23 @@ class _CustomerOrdersState extends State<CustomerOrders> with ApiWork {
     }
   }
 
-  /// A new value reloads the order-anything requests with the rest.
-  int stripVersion = 0;
+  Future<void> loadMoving() async {
+    try {
+      final found = (await widget.api.liveCustomerOrders())
+          .where(
+            (o) => !const [
+              'DELIVERED',
+              'CANCELLED',
+              'DISPUTED',
+            ].contains(o.status),
+          )
+          .firstOrNull;
+      if (mounted) setState(() => moving = found);
+    } catch (_) {
+      // Real orders closed in this area: the list alone.
+    }
+  }
+
   String? cursor;
 
   /// Design v2: «طلباتي» can show only orders in progress, delivered or cancelled. Only the loaded pages are filtered.
@@ -2097,6 +2872,7 @@ class _CustomerOrdersState extends State<CustomerOrders> with ApiWork {
   /// Newest page again, in place: shown orders get their new status, new ones come on top, older pages stay.
   Future<void> quietRefresh() async {
     unawaited(loadAnything());
+    unawaited(loadMoving());
     try {
       final page = await widget.api.orders();
       if (!mounted || busy) return;
@@ -2115,8 +2891,10 @@ class _CustomerOrdersState extends State<CustomerOrders> with ApiWork {
   }
 
   Future<void> load([bool next = false]) => work(() async {
-    if (!next && mounted) setState(() => stripVersion++);
-    if (!next) unawaited(loadAnything());
+    if (!next) {
+      unawaited(loadAnything());
+      unawaited(loadMoving());
+    }
     final page = await widget.api.orders(cursor: next ? cursor : null);
     if (mounted) {
       setState(() {
@@ -2209,207 +2987,273 @@ class _CustomerOrdersState extends State<CustomerOrders> with ApiWork {
     }
   }
 
-  /// The requests to list just before [order] (newer than it and not yet listed), or the newest ones before every
-  /// order when [order] is null; each request is listed once, in date order with the orders, and follows the filter.
-  Iterable<AnythingOrder> anythingBefore(OrderSummary? order) {
-    final index = order == null ? -1 : orders.indexOf(order);
-    final newer = index < 0 ? null : orders[index].createdAt;
-    final older = index <= 0 ? null : orders[index - 1].createdAt;
-    return anything.where((request) {
-      if (filter != OrderFilter.all && orderGroup(request.status) != filter) {
-        return false;
-      }
-      final at = request.createdAt;
-      if (order == null) {
-        return orders.isEmpty ||
-            (at != null && at.isAfter(orders.first.createdAt));
-      }
-      if (at == null || !at.isAfter(newer!)) return false;
-      return older == null ? false : !at.isAfter(older);
-    });
-  }
+  /// A card's frame: white with a thin edge, a tap opens it.
+  Widget frame({required Widget child, VoidCallback? onTap, Color? edge}) =>
+      Padding(
+        padding: const EdgeInsets.fromLTRB(16, 6, 16, 6),
+        child: Material(
+          color: Colors.white,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+            side: BorderSide(
+              color: edge ?? tayarakLine,
+              width: edge == null ? 1 : 1.5,
+            ),
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: onTap,
+            child: Padding(padding: const EdgeInsets.all(14), child: child),
+          ),
+        ),
+      );
 
-  /// Requests older than the oldest loaded order (or without a date), after the list.
-  Iterable<AnythingOrder> anythingAfterAll() => orders.isEmpty
-      ? const []
-      : anything.where(
-          (request) =>
-              (filter == OrderFilter.all ||
-                  orderGroup(request.status) == filter) &&
-              (request.createdAt == null ||
-                  !request.createdAt!.isAfter(orders.last.createdAt)),
-        );
+  /// The icon square at a card's start.
+  Widget badge(IconData icon) => Container(
+    width: 48,
+    height: 48,
+    decoration: BoxDecoration(
+      color: tayarakTint,
+      borderRadius: BorderRadius.circular(14),
+    ),
+    child: Icon(icon, color: tayarakMuted, size: 24),
+  );
+
+  /// The order on its way: its shops, what is paid, its progress and «تابع الطلب».
+  Widget movingCard(LiveCustomerOrder order) => frame(
+    edge: tayarakRed,
+    onTap: () => openTracking(order.id),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            badge(Icons.delivery_dining),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    orderShops(order).isEmpty ? tr('طلبك') : orderShops(order),
+                    style: const TextStyle(
+                      fontSize: 16,
+                      height: 1.4,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                  Text(
+                    tr('{amount} كاش', {'amount': egp(order.toPayPiasters)}),
+                    style: const TextStyle(color: tayarakMuted, fontSize: 13),
+                  ),
+                ],
+              ),
+            ),
+            StatusChip(
+              liveStatusLabel(order.status, order.shops.length),
+              tone: Tone.info,
+            ),
+          ],
+        ),
+        if (stepsReached(order) case final done?) ...[
+          const SizedBox(height: 14),
+          StepBars(
+            steps: order.isPickup ? pickupSteps : deliverySteps,
+            done: done,
+            labels: false,
+          ),
+        ],
+        const SizedBox(height: 14),
+        FilledButton(
+          key: const Key('orders-follow'),
+          onPressed: () => openTracking(order.id),
+          child: Text(tr('تابع الطلب')),
+        ),
+      ],
+    ),
+  );
+
+  Future<void> openTracking(String id) async {
+    await openOrderTracking(context, widget.api, id);
+    if (mounted) unawaited(loadMoving());
+  }
 
   /// A «اطلب أي حاجة» request, shaped like the other order cards.
   Widget anythingCard(AnythingOrder request) {
     final first = request.lines.isEmpty ? '' : request.lines.first.text;
     final more = request.lines.length - 1;
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(14, 12, 14, 10),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(
-              children: [
-                Container(
-                  width: 40,
-                  height: 40,
-                  decoration: BoxDecoration(
-                    color: tayarakRedSoft,
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: const Icon(
-                    Icons.shopping_basket_outlined,
-                    color: tayarakRed,
-                    size: 22,
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Wrap(
-                        spacing: 8,
-                        runSpacing: 2,
-                        alignment: WrapAlignment.spaceBetween,
-                        crossAxisAlignment: WrapCrossAlignment.center,
-                        children: [
-                          Text(
-                            tr('اطلب أي حاجة'),
-                            style: const TextStyle(
-                              fontSize: 15.5,
-                              height: 1.5,
-                              fontWeight: FontWeight.w800,
-                            ),
-                          ),
-                          StatusChip(
-                            request.statusLabel,
-                            tone: anythingTone(request.status),
-                          ),
-                        ],
-                      ),
-                      Text(
-                        [
-                          if (request.createdAt != null)
-                            cairoDay(request.createdAt!),
-                          tr('طلب رقم {code}', {'code': request.code}),
-                        ].join(' • '),
-                        style: const TextStyle(
-                          color: tayarakMuted,
-                          fontSize: 13,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-            if (first.isNotEmpty)
-              Padding(
-                padding: const EdgeInsets.only(top: 6),
-                child: Text(
-                  more > 0
-                      ? tr('{first} و{n} حاجات تانية', {
-                          'first': isolate(first),
-                          'n': '$more',
-                        })
-                      : first,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-            const Divider(height: 14),
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    tr('توصيل {amount}', {'amount': egp(request.feePiasters)}),
-                    style: const TextStyle(
-                      color: tayarakDeepRed,
-                      fontSize: 14,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                ),
-                FilledButton(
-                  style: const ButtonStyle(
-                    minimumSize: WidgetStatePropertyAll(Size(64, 40)),
-                  ),
-                  onPressed: () async {
-                    await Navigator.push<void>(
-                      context,
-                      MaterialPageRoute(
-                        settings: withoutFloatingCart,
-                        builder: (_) => AnythingOrderScreen(
-                          api: widget.api,
-                          id: request.id,
-                        ),
-                      ),
-                    );
-                    await loadAnything();
-                  },
-                  child: Text(tr('تفاصيل الطلب')),
-                ),
-              ],
-            ),
-          ],
+    Future<void> open() async {
+      await Navigator.push<void>(
+        context,
+        MaterialPageRoute(
+          settings: withoutFloatingCart,
+          builder: (_) => AnythingOrderScreen(api: widget.api, id: request.id),
         ),
-      ),
-    );
-  }
+      );
+      await loadAnything();
+    }
 
-  Widget orderCard(OrderSummary order) => Card(
-    child: Padding(
-      padding: const EdgeInsets.fromLTRB(14, 12, 14, 10),
+    return frame(
+      onTap: open,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Row(
             children: [
-              Container(
-                width: 40,
-                height: 40,
-                decoration: BoxDecoration(
-                  color: tayarakRedSoft,
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Icon(
-                  orderStatusIcon(order.status),
-                  color: tayarakRed,
-                  size: 22,
-                ),
-              ),
-              const SizedBox(width: 10),
+              badge(Icons.shopping_basket_outlined),
+              const SizedBox(width: 12),
               Expanded(
                 child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    // The status sits at the far end of the card; a long one moves under the title.
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 2,
-                      alignment: WrapAlignment.spaceBetween,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      children: [
-                        Text(
-                          order.vendors == 1
-                              ? tr('طلب من محل واحد')
-                              : tr('طلب من {count} محلات', {
-                                  'count': order.vendors,
-                                }),
-                          style: const TextStyle(
-                            fontSize: 15.5,
-                            height: 1.5,
-                            fontWeight: FontWeight.w800,
-                          ),
-                        ),
-                        StatusChip(
-                          statusLabel(order.status),
-                          tone: statusTone(order.status),
-                        ),
-                      ],
+                    Text(
+                      tr('اطلب أي حاجة'),
+                      style: const TextStyle(
+                        fontSize: 15.5,
+                        height: 1.5,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    Text(
+                      [
+                        if (request.createdAt != null)
+                          cairoDay(request.createdAt!),
+                        tr('طلب رقم {code}', {'code': request.code}),
+                      ].join(' • '),
+                      style: const TextStyle(color: tayarakMuted, fontSize: 13),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              StatusChip(
+                request.statusLabel,
+                tone: anythingTone(request.status),
+              ),
+            ],
+          ),
+          if (first.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Text(
+                more > 0
+                    ? tr('{first} و{n} حاجات تانية', {
+                        'first': isolate(first),
+                        'n': '$more',
+                      })
+                    : first,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(color: tayarakMuted),
+              ),
+            ),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  tr('توصيل {amount}', {'amount': egp(request.feePiasters)}),
+                  style: const TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ),
+              TextButton(
+                style: TextButton.styleFrom(foregroundColor: tayarakDeepRed),
+                onPressed: open,
+                child: Text(tr('تفاصيل الطلب')),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget orderCard(OrderSummary order) {
+    void details() => Navigator.push(
+      context,
+      // A placed order is not the cart: no floating cart over it (owner, 15 December 2026).
+      MaterialPageRoute<void>(
+        settings: withoutFloatingCart,
+        builder: (_) => CustomerOrderDetail(api: widget.api, orderId: order.id),
+      ),
+    );
+    final small = ButtonStyle(
+      minimumSize: const WidgetStatePropertyAll(Size(48, 44)),
+      tapTargetSize: MaterialTapTargetSize.padded,
+      padding: const WidgetStatePropertyAll(
+        EdgeInsets.symmetric(horizontal: 14),
+      ),
+      shape: WidgetStatePropertyAll(
+        RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      ),
+      textStyle: const WidgetStatePropertyAll(
+        TextStyle(
+          fontFamily: 'Cairo',
+          fontSize: 14,
+          fontWeight: FontWeight.w800,
+        ),
+      ),
+    );
+    final again = OutlinedButton.icon(
+      style: small.copyWith(
+        foregroundColor: const WidgetStatePropertyAll(tayarakDeepRed),
+        side: const WidgetStatePropertyAll(
+          BorderSide(color: tayarakRed, width: 1.5),
+        ),
+      ),
+      onPressed: busy
+          ? null
+          : () => Navigator.push(
+              context,
+              MaterialPageRoute<void>(
+                builder: (_) =>
+                    ReorderScreen(api: widget.api, orderId: order.id),
+              ),
+            ),
+      icon: const Icon(Icons.replay_rounded, size: 18),
+      label: Text(tr('اطلب تاني')),
+    );
+    final rate = TextButton.icon(
+      style: small.copyWith(
+        backgroundColor: const WidgetStatePropertyAll(tayarakCanvas),
+        foregroundColor: const WidgetStatePropertyAll(tayarakInk),
+      ),
+      onPressed: () => Navigator.push(
+        context,
+        MaterialPageRoute<void>(
+          builder: (_) => ReviewOrderScreen(api: widget.api, orderId: order.id),
+        ),
+      ),
+      icon: const Icon(Icons.star_border_rounded, size: 18),
+      label: Text(tr('قيّم')),
+    );
+    return frame(
+      onTap: details,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              badge(orderStatusIcon(order.status)),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      order.vendors == 1
+                          ? tr('طلب من محل واحد')
+                          : tr('طلب من {count} محلات', {
+                              'count': order.vendors,
+                            }),
+                      style: const TextStyle(
+                        fontSize: 15.5,
+                        height: 1.5,
+                        fontWeight: FontWeight.w800,
+                      ),
                     ),
                     Text(
                       tr('{day} • طلب رقم {code}', {
@@ -2421,210 +3265,261 @@ class _CustomerOrdersState extends State<CustomerOrders> with ApiWork {
                   ],
                 ),
               ),
+              const SizedBox(width: 8),
+              StatusChip(
+                statusLabel(order.status),
+                tone: statusTone(order.status),
+              ),
             ],
           ),
           if (order.cancellation != null)
-            Text(
-              tr('طلب الإلغاء: {status} • مش تأكيد استرداد', {
-                'status': statusLabel(order.cancellation!),
-              }),
-              style: const TextStyle(fontSize: 13),
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Text(
+                tr('طلب الإلغاء: {status} • مش تأكيد استرداد', {
+                  'status': statusLabel(order.cancellation!),
+                }),
+                style: const TextStyle(fontSize: 13),
+              ),
             ),
-          const Divider(height: 14),
-          // The price and the two buttons share a line; at large text or on a narrow phone they stack.
-          LayoutBuilder(
-            builder: (context, box) {
-              final compact = const ButtonStyle(
-                minimumSize: WidgetStatePropertyAll(Size(64, 40)),
-                padding: WidgetStatePropertyAll(
-                  EdgeInsets.symmetric(horizontal: 12),
-                ),
-                textStyle: WidgetStatePropertyAll(
-                  TextStyle(
-                    fontFamily: 'Cairo',
-                    fontSize: 13.5,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-              );
-              final price = Text(
+          const SizedBox(height: 10),
+          // The price and the two buttons share a line; they wrap on a narrow phone or with large text.
+          Wrap(
+            spacing: 8,
+            runSpacing: 4,
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              Text(
                 tr('منتجات {amount}', {'amount': egp(order.productsPiasters)}) +
                     (order.sandbox ? tr(' • تجريبي') : ''),
                 style: const TextStyle(
-                  color: tayarakDeepRed,
-                  fontSize: 14,
+                  fontSize: 15,
                   fontWeight: FontWeight.w800,
                 ),
-              );
-              final details = FilledButton(
-                style: compact,
-                onPressed: () => Navigator.push(
-                  context,
-                  // A placed order is not the cart: no floating cart button over it (owner, 15 December 2026).
-                  MaterialPageRoute<void>(
-                    settings: withoutFloatingCart,
-                    builder: (_) =>
-                        CustomerOrderDetail(api: widget.api, orderId: order.id),
-                  ),
-                ),
-                child: Text(tr('تفاصيل الطلب')),
-              );
-              final again = OutlinedButton(
-                style: compact,
-                onPressed: busy
-                    ? null
-                    : () => Navigator.push(
-                        context,
-                        MaterialPageRoute<void>(
-                          builder: (_) =>
-                              ReorderScreen(api: widget.api, orderId: order.id),
-                        ),
-                      ),
-                child: Text(tr('اطلب تاني')),
-              );
-              final scale = MediaQuery.textScalerOf(context).scale(1);
-              if (box.maxWidth >= 330 && scale <= 1.1) {
-                return Row(
-                  children: [
-                    Expanded(child: price),
-                    again,
-                    const SizedBox(width: 8),
-                    details,
-                  ],
-                );
-              }
-              return Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  price,
-                  const SizedBox(height: 6),
-                  if (scale <= 1.3)
-                    Row(
-                      children: [
-                        Expanded(child: again),
-                        const SizedBox(width: 8),
-                        Expanded(child: details),
-                      ],
-                    )
-                  else ...[
-                    details,
-                    again,
-                  ],
-                ],
-              );
-            },
+              ),
+              Wrap(
+                spacing: 8,
+                runSpacing: 4,
+                children: [if (order.status == 'DELIVERED') rate, again],
+              ),
+            ],
           ),
-          if (order.cancellable &&
-              !const [
-                'REQUESTED',
-                'PROCESSING',
-                'DISPUTED',
-              ].contains(order.cancellation))
-            TextButton(
-              onPressed: busy ? null : () => cancel(order),
-              child: Text(tr('طلب إلغاء الطلب بالكامل')),
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: Wrap(
+              spacing: 4,
+              children: [
+                TextButton(
+                  style: TextButton.styleFrom(foregroundColor: tayarakInk),
+                  onPressed: details,
+                  child: Text(tr('تفاصيل الطلب')),
+                ),
+                if (order.cancellable &&
+                    !const [
+                      'REQUESTED',
+                      'PROCESSING',
+                      'DISPUTED',
+                    ].contains(order.cancellation))
+                  TextButton(
+                    onPressed: busy ? null : () => cancel(order),
+                    child: Text(tr('طلب إلغاء الطلب بالكامل')),
+                  ),
+              ],
             ),
+          ),
         ],
       ),
+    );
+  }
+
+  /// A parcel: it opens on its own page.
+  Widget parcelCard(OrderSummary order) => frame(
+    onTap: () => openParcel(context, widget.api, order.id),
+    child: Row(
+      children: [
+        badge(Icons.local_shipping_outlined),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                tr('طرد'),
+                style: const TextStyle(
+                  fontSize: 15.5,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              Text(
+                tr('{day} • رقم {code}', {
+                  'day': cairoDay(order.createdAt),
+                  'code': order.code,
+                }),
+                style: const TextStyle(color: tayarakMuted, fontSize: 13),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(width: 8),
+        StatusChip(
+          parcelOrderStatusLabel(order.status),
+          tone: switch (order.status) {
+            'DELIVERED' => Tone.success,
+            'CANCELLED' => Tone.neutral,
+            _ => Tone.info,
+          },
+        ),
+      ],
     ),
   );
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(
-      title: Text(tr('طلباتي')),
-      actions: [
-        IconButton(
-          tooltip: tr('تحديث الطلبات'),
-          onPressed: busy ? null : load,
-          icon: const Icon(Icons.refresh),
-        ),
-      ],
-    ),
-    body: !widget.api.authenticated
+  Widget build(BuildContext context) {
+    final tab = widget.onSignIn != null;
+    final shops = orders.where((o) => o.kind != 'PARCEL').toList();
+    final parcels = orders.where((o) => o.kind == 'PARCEL').toList();
+    final parts = [
+      (OrdersPart.orders, tr('الطلبات')),
+      if (anything.isNotEmpty) (OrdersPart.anything, tr('اطلب أي حاجة')),
+      if (parcels.isNotEmpty) (OrdersPart.parcels, tr('الطرود')),
+    ];
+    var showing = parts.any((p) => p.$1 == part) ? part : OrdersPart.orders;
+    // Nothing among the shop orders: the first part that has something opens instead.
+    if (showing == OrdersPart.orders &&
+        shops.isEmpty &&
+        moving == null &&
+        parts.length > 1) {
+      showing = parts[1].$1;
+    }
+    final listed = shops
+        .where(
+          (o) => filter == OrderFilter.all || orderGroup(o.status) == filter,
+        )
+        .where((o) => o.id != moving?.id)
+        .toList();
+    void help() => Navigator.push(
+      context,
+      MaterialPageRoute<void>(
+        builder: (_) => CustomerHelpScreen(api: widget.api),
+      ),
+    );
+    final refresh = RoundIconButton(
+      icon: Icons.refresh,
+      tooltip: tr('تحديث الطلبات'),
+      onPressed: busy ? null : load,
+    );
+    final support = RoundIconButton(
+      icon: Icons.headset_mic_outlined,
+      tooltip: tr('الدعم'),
+      onPressed: help,
+    );
+    final body = !widget.api.authenticated
         ? sessionLost(context, onSignIn: widget.onSignIn)
-        : PageBody(
+        : RefreshIndicator(
             onRefresh: load,
-            children: [
-              stateNotice(),
-              if (orders.isEmpty && anything.isEmpty && !busy && error == null)
-                EmptyState(
-                  icon: Icons.receipt_long_outlined,
-                  title: tr('لسه مفيش طلبات في حسابك.'),
-                ),
-              if (orders.isNotEmpty || anything.isNotEmpty)
-                FilterChips<OrderFilter>(
-                  value: filter,
-                  options: [
-                    (OrderFilter.all, tr('الكل')),
-                    (OrderFilter.active, tr('جارية')),
-                    (OrderFilter.delivered, tr('اتسلّمت')),
-                    (OrderFilter.cancelled, tr('اتلغت')),
-                  ],
-                  onSelected: (value) => setState(() => filter = value),
-                ),
-              if ((orders.isNotEmpty || anything.isNotEmpty) &&
-                  ![
-                    ...orders.map((o) => o.status),
-                    ...anything.map((o) => o.status),
-                  ].any(
-                    (status) =>
-                        filter == OrderFilter.all ||
-                        orderGroup(status) == filter,
-                  ))
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 18),
-                  child: Text(
-                    tr('مفيش طلبات هنا في الصفحات اللي اتحمّلت.'),
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(color: tayarakMuted),
+            child: ListView(
+              physics: const AlwaysScrollableScrollPhysics(),
+              padding: EdgeInsets.only(
+                bottom: (tab ? 96 : 24) + MediaQuery.paddingOf(context).bottom,
+              ),
+              children: [
+                if (tab)
+                  TabHeader(
+                    tr('طلباتي'),
+                    actions: [refresh, support, const SizedBox(width: 4)],
                   ),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  child: stateNotice(),
                 ),
-              for (final request in anythingBefore(null)) anythingCard(request),
-              for (final order in orders) ...[
-                for (final request in anythingBefore(order))
-                  anythingCard(request),
-                if (filter != OrderFilter.all &&
-                    orderGroup(order.status) != filter)
-                  const SizedBox.shrink()
-                else if (order.kind == 'PARCEL')
-                  LinkTile(
-                    icon: Icons.local_shipping_outlined,
-                    title: tr('طرد'),
-                    trailing: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        StatusChip(
-                          parcelOrderStatusLabel(order.status),
-                          tone: switch (order.status) {
-                            'DELIVERED' => Tone.success,
-                            'CANCELLED' => Tone.neutral,
-                            _ => Tone.info,
-                          },
-                        ),
-                        const Icon(Icons.chevron_right, color: tayarakMuted),
-                      ],
+                if (parts.length > 1)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+                    child: Segmented<OrdersPart>(
+                      value: showing,
+                      options: parts,
+                      onChanged: (value) => setState(() => part = value),
                     ),
-                    subtitle: tr('{day} • رقم {code}', {
-                      'day': cairoDay(order.createdAt),
-                      'code': order.code,
-                    }),
-                    onTap: () => openParcel(context, widget.api, order.id),
-                  )
-                else
-                  orderCard(order),
+                  ),
+                if (orders.isEmpty &&
+                    anything.isEmpty &&
+                    moving == null &&
+                    !busy &&
+                    error == null)
+                  EmptyState(
+                    icon: Icons.receipt_long_outlined,
+                    title: tr('لسه مفيش طلبات في حسابك.'),
+                  ),
+                if (showing == OrdersPart.orders) ...[
+                  if (moving case final order?) movingCard(order),
+                  if (shops.isNotEmpty) ...[
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
+                      child: Text(
+                        tr('طلبات قبل كده'),
+                        style: const TextStyle(
+                          color: tayarakMuted,
+                          fontSize: 14,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                    FilterChips<OrderFilter>(
+                      padding: 16,
+                      value: filter,
+                      options: [
+                        (OrderFilter.all, tr('الكل')),
+                        (OrderFilter.active, tr('جارية')),
+                        (OrderFilter.delivered, tr('اتسلّمت')),
+                        (OrderFilter.cancelled, tr('اتلغت')),
+                      ],
+                      onSelected: (value) => setState(() => filter = value),
+                    ),
+                  ],
+                  if (shops.isNotEmpty && listed.isEmpty)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 18),
+                      child: Text(
+                        tr('مفيش طلبات هنا في الصفحات اللي اتحمّلت.'),
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(color: tayarakMuted),
+                      ),
+                    ),
+                  for (final order in listed) orderCard(order),
+                  if (cursor != null)
+                    Padding(
+                      padding: const EdgeInsets.all(16),
+                      child: OutlinedButton(
+                        onPressed: busy ? null : () => load(true),
+                        child: Text(tr('طلبات أقدم')),
+                      ),
+                    ),
+                ] else if (showing == OrdersPart.anything) ...[
+                  for (final request in anything) anythingCard(request),
+                ] else ...[
+                  for (final order in parcels) parcelCard(order),
+                  if (cursor != null)
+                    Padding(
+                      padding: const EdgeInsets.all(16),
+                      child: OutlinedButton(
+                        onPressed: busy ? null : () => load(true),
+                        child: Text(tr('طلبات أقدم')),
+                      ),
+                    ),
+                ],
               ],
-              // Requests older than every loaded order, once the last page is in.
-              if (cursor == null)
-                for (final request in anythingAfterAll()) anythingCard(request),
-              if (cursor != null)
-                OutlinedButton(
-                  onPressed: busy ? null : () => load(true),
-                  child: Text(tr('طلبات أقدم')),
-                ),
-            ],
-          ),
-  );
+            ),
+          );
+    if (tab) return SafeArea(bottom: false, child: body);
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(tr('طلباتي')),
+        actions: [refresh, support, const SizedBox(width: 8)],
+      ),
+      body: body,
+    );
+  }
 }
 
 class CustomerOrderDetail extends StatefulWidget {
@@ -2739,11 +3634,12 @@ class _CustomerOrderDetailState extends State<CustomerOrderDetail>
       appBar: AppBar(
         title: Text(tr('تفاصيل الطلب')),
         actions: [
-          IconButton(
+          RoundIconButton(
+            icon: Icons.refresh,
             tooltip: tr('تحديث التفاصيل'),
             onPressed: busy ? null : load,
-            icon: const Icon(Icons.refresh),
           ),
+          const SizedBox(width: 8),
         ],
       ),
       body: !currentPage
@@ -2758,7 +3654,7 @@ class _CustomerOrderDetailState extends State<CustomerOrderDetail>
                     pickup: value['fulfilment'] == 'PICKUP',
                   ),
                   Padding(
-                    padding: const EdgeInsets.only(top: 10),
+                    padding: const EdgeInsets.only(top: 10, bottom: 6),
                     child: Text(
                       tr('طلب رقم {code}', {'code': orderCode(widget.orderId)}),
                       style: const TextStyle(color: tayarakMuted),
@@ -2790,7 +3686,7 @@ class _CustomerOrderDetailState extends State<CustomerOrderDetail>
                       onReturned: load,
                     ),
                   if (status == 'DELIVERED')
-                    LinkTile(
+                    LinkRow(
                       icon: Icons.star_rate_rounded,
                       title: tr('قيّم الطلب'),
                       subtitle: tr('قيّم المحلات والمندوب'),
@@ -2805,7 +3701,7 @@ class _CustomerOrderDetailState extends State<CustomerOrderDetail>
                       ),
                     ),
                   if (sandbox && status == 'DELIVERED')
-                    LinkTile(
+                    LinkRow(
                       icon: Icons.report_problem_outlined,
                       title: tr('بلّغ عن مشكلة'),
                       subtitle: tr('منتج تالف أو ناقص أو غلط'),
@@ -2828,7 +3724,7 @@ class _CustomerOrderDetailState extends State<CustomerOrderDetail>
                         'OUT_FOR_DELIVERY',
                         'CONFIRMED',
                       ].contains(status))
-                    LinkTile(
+                    LinkRow(
                       icon: Icons.chat_bubble_outline,
                       title: tr('محادثة المندوب'),
                       subtitle: tr('بعد ما مندوب يقبل الطلب'),
@@ -2845,6 +3741,25 @@ class _CustomerOrderDetailState extends State<CustomerOrderDetail>
                       integer(value['deliveryFeePiasters']),
                       strong: true,
                     ),
+                  const SizedBox(height: 8),
+                  Center(
+                    child: TextButton.icon(
+                      style: TextButton.styleFrom(
+                        foregroundColor: tayarakMuted,
+                      ),
+                      onPressed: () => Navigator.push(
+                        context,
+                        MaterialPageRoute<void>(
+                          builder: (_) => SupportRequestScreen(
+                            api: widget.api,
+                            orderId: widget.orderId,
+                          ),
+                        ),
+                      ),
+                      icon: const Icon(Icons.headset_mic_outlined),
+                      label: Text(tr('محتاج مساعدة في الطلب؟')),
+                    ),
+                  ),
                 ],
               ],
             ),
@@ -2938,8 +3853,8 @@ class _CustomerOrderDetailState extends State<CustomerOrderDetail>
   }
 }
 
-/// Four plain milestones. A cancelled or disputed order shows its state instead
-/// of pretending it is still moving forward.
+/// The order's state in big words, and its four milestones as short bars. A cancelled or disputed order shows its
+/// state instead of pretending it is still moving forward.
 class OrderProgress extends StatelessWidget {
   const OrderProgress({super.key, required this.status, this.pickup = false});
   final String status;
@@ -2961,61 +3876,25 @@ class OrderProgress extends StatelessWidget {
     final steps = pickup ? pickupSteps : OrderProgress.steps;
     final at = steps.indexWhere((step) => step.$1 == status);
     final moving = at >= 0 || status == 'PENDING_CONFIRMATION';
-    return Container(
-      padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        gradient: const LinearGradient(colors: [tayarakDeepRed, tayarakRed]),
-        borderRadius: BorderRadius.circular(22),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Semantics(
+          header: true,
+          child: Text(
             statusLabel(status),
             style: const TextStyle(
-              color: Colors.white,
               fontSize: 22,
-              fontWeight: FontWeight.w900,
+              height: 1.35,
+              fontWeight: FontWeight.w800,
             ),
           ),
-          if (moving) ...[
-            const SizedBox(height: 14),
-            ExcludeSemantics(
-              child: Row(
-                children: [
-                  for (final (index, step) in steps.indexed)
-                    Expanded(
-                      child: Column(
-                        children: [
-                          Container(
-                            height: 6,
-                            margin: const EdgeInsets.symmetric(horizontal: 3),
-                            decoration: BoxDecoration(
-                              color: index <= at
-                                  ? tayarakGold
-                                  : const Color(0x55FFFFFF),
-                              borderRadius: BorderRadius.circular(9),
-                            ),
-                          ),
-                          const SizedBox(height: 6),
-                          Text(
-                            step.$2,
-                            textAlign: TextAlign.center,
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontSize: 12.5,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                ],
-              ),
-            ),
-          ],
+        ),
+        if (moving) ...[
+          const SizedBox(height: 14),
+          StepBars(steps: [for (final s in steps) s.$2], done: at + 1),
         ],
-      ),
+      ],
     );
   }
 }
@@ -3024,137 +3903,109 @@ extension on String {
   String? get nullIfEmpty => isEmpty ? null : this;
 }
 
-/// The line under a shop's name: its branch and rating, and when it opens if it is shut now.
-/// A shop in the list: its kind, name, whether it is open and its rating, in one calm card.
-class ShopCard extends StatelessWidget {
-  const ShopCard({
+/// A shop in a list (design v5, picture 2): its square picture, its name with the rating right beside it, what it
+/// cooks, and its preparation time and lowest delivery fee, each only when the service gives it. A closed shop is
+/// quieter and says when it opens.
+class ShopRow extends StatelessWidget {
+  const ShopRow({
     super.key,
+    required this.api,
     required this.branch,
     required this.onTap,
-    this.api,
+    this.tag,
+    this.trailing,
   });
+  final TayarakApi api;
   final Branch branch;
   final VoidCallback onTap;
 
-  /// Shows the shop's logo when given; the category icon otherwise.
-  final TayarakApi? api;
+  /// A short label on the picture («عليه عرض»).
+  final String? tag;
+
+  /// At the row's end, for example a heart.
+  final Widget? trailing;
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(bottom: 10),
-    child: Material(
-      color: Colors.white,
-      borderRadius: BorderRadius.circular(18),
+  Widget build(BuildContext context) {
+    final closed = branch.closedLine();
+    final food = Cuisine.line(branch.cuisines);
+    final kind = food.isNotEmpty
+        ? food
+        : branch.label != branch.vendorName
+        ? branch.label
+        : null;
+    return Semantics(
+      button: true,
+      label: [
+        branch.vendorName,
+        ratingWords(branch.rating),
+        ?kind,
+        ?prepText(branch),
+        ?deliveryFromText(branch),
+        ?tag,
+        ?closed,
+      ].join(tr('، ')),
+      excludeSemantics: trailing == null,
       child: InkWell(
-        borderRadius: BorderRadius.circular(18),
         onTap: onTap,
-        child: Ink(
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(18),
-            border: Border.all(color: tayarakLine),
-          ),
-          padding: const EdgeInsets.all(12),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
           child: Row(
             children: [
-              if (api != null && branch.logo != null)
-                ShopLogo(
-                  api: api!,
-                  branch: branch,
-                  fallback: categoryIcon(branch.category),
-                  size: 56,
-                )
-              else
-                Container(
-                  width: 56,
-                  height: 56,
-                  decoration: BoxDecoration(
-                    color: tayarakRedSoft,
-                    borderRadius: BorderRadius.circular(16),
-                  ),
-                  child: Icon(
-                    categoryIcon(branch.category),
-                    color: tayarakRed,
-                    size: 28,
-                  ),
-                ),
+              ShopPicture(
+                api: api,
+                branch: branch,
+                width: 92,
+                height: 92,
+                tag: tag,
+                dim: closed != null,
+              ),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      branch.vendorName,
-                      style: const TextStyle(
-                        fontSize: 16.5,
-                        fontWeight: FontWeight.w900,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    RatingLine(rating: branch.rating),
-                    if (shopSubtitle(branch) != null)
+                    ShopTitle(name: branch.vendorName, rating: branch.rating),
+                    if (kind != null)
                       Text(
-                        shopSubtitle(branch)!,
-                        maxLines: 2,
+                        kind,
+                        maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(color: tayarakMuted),
+                        style: const TextStyle(
+                          color: tayarakMuted,
+                          fontSize: 13,
+                          height: 1.5,
+                        ),
                       ),
+                    if (closed != null)
+                      Row(
+                        children: [
+                          const Icon(
+                            Icons.lock_clock_outlined,
+                            size: 15,
+                            color: tayarakDeepRed,
+                          ),
+                          const SizedBox(width: 3),
+                          Expanded(
+                            child: Text(
+                              closed,
+                              style: const TextStyle(
+                                color: tayarakDeepRed,
+                                fontSize: 12.5,
+                                height: 1.5,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                        ],
+                      )
+                    else
+                      ShopMeta(branch: branch),
                   ],
                 ),
               ),
-              const SizedBox(width: 8),
-              StatusChip(
-                branch.openNow ? tr('مفتوح') : tr('مقفول'),
-                tone: branch.openNow ? Tone.success : Tone.neutral,
-              ),
+              ?trailing,
             ],
           ),
-        ),
-      ),
-    ),
-  );
-}
-
-/// The shop's stars beside its name, before the customer opens it (owner, 2026-12-17): «★ 4.5 (12)», or
-/// «★ جديد» while nobody has rated it yet.
-class RatingLine extends StatelessWidget {
-  const RatingLine({super.key, required this.rating, this.size = 14});
-  final RatingSummary? rating;
-  final double size;
-  @override
-  Widget build(BuildContext context) {
-    final r = rating;
-    final rated = r != null && r.count > 0;
-    return Semantics(
-      label: rated
-          ? tr('تقييم {average} من 5، {count} تقييم', {
-              'average': r.average!.toStringAsFixed(1),
-              'count': '${r.count}',
-            })
-          : tr('لسه مفيش تقييمات'),
-      excludeSemantics: true,
-      // One run of text, so very large text wraps instead of overflowing.
-      child: Text.rich(
-        TextSpan(
-          children: [
-            WidgetSpan(
-              alignment: PlaceholderAlignment.middle,
-              child: Icon(
-                Icons.star_rounded,
-                color: warningInk,
-                size: size + 4,
-              ),
-            ),
-            TextSpan(
-              text: rated
-                  ? ' ${r.average!.toStringAsFixed(1)}'
-                  : ' ${tr('جديد')}',
-              style: TextStyle(fontSize: size, fontWeight: FontWeight.w900),
-            ),
-            if (rated)
-              TextSpan(
-                text: ' (${r.count})',
-                style: TextStyle(fontSize: size - 1, color: tayarakMuted),
-              ),
-          ],
         ),
       ),
     );

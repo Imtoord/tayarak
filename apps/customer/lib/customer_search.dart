@@ -6,9 +6,9 @@ import 'package:tayarak_api/favorites_screen.dart';
 import 'package:tayarak_api/tayarak_api.dart';
 import 'package:tayarak_api/ui.dart';
 
+import 'cart_ui.dart';
 import 'connected_customer.dart';
-
-import 'package:tayarak_api/shop_pictures.dart';
+import 'customer_design.dart';
 
 /// Shops and products of the customer's own region, as they type.
 class CustomerSearch extends StatefulWidget {
@@ -138,25 +138,24 @@ class _CustomerSearchState extends State<CustomerSearch> {
     }
   }
 
-  Widget title(String value) => Padding(
-    padding: const EdgeInsets.only(top: 18, bottom: 4),
-    child: Semantics(
-      header: true,
-      child: Text(
-        value,
-        style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w900),
-      ),
-    ),
-  );
+  Widget title(String value) =>
+      SectionTitle(value, padding: const EdgeInsets.fromLTRB(16, 18, 16, 4));
 
   @override
   Widget build(BuildContext context) {
     final found = result;
+    Widget pad(Widget child) => Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      child: child,
+    );
     return Scaffold(
       appBar: AppBar(title: Text(tr('البحث'))),
       body: !widget.api.authenticated
           ? sessionLost(context)
-          : PageBody(
+          : ListView(
+              padding: EdgeInsets.only(
+                bottom: 24 + MediaQuery.paddingOf(context).bottom,
+              ),
               children: [
                 if (region == null && !busy && error == null)
                   EmptyState(
@@ -169,50 +168,61 @@ class _CustomerSearchState extends State<CustomerSearch> {
                     ),
                   )
                 else
-                  TextField(
-                    controller: query,
-                    autofocus: true,
-                    maxLength: 60,
-                    onChanged: typed,
-                    onSubmitted: (_) => search(),
-                    textInputAction: TextInputAction.search,
-                    decoration: InputDecoration(
-                      labelText: tr('ابحث عن محل أو منتج'),
-                      prefixIcon: Icon(Icons.search_rounded),
-                      counterText: '',
+                  pad(
+                    TextField(
+                      controller: query,
+                      autofocus: true,
+                      maxLength: 60,
+                      onChanged: typed,
+                      onSubmitted: (_) => search(),
+                      textInputAction: TextInputAction.search,
+                      decoration: InputDecoration(
+                        hintText: tr('ابحث عن محل أو منتج'),
+                        prefixIcon: const Icon(
+                          Icons.search_rounded,
+                          color: tayarakMuted,
+                        ),
+                        counterText: '',
+                      ),
                     ),
                   ),
                 if (region != null)
-                  Wrap(
-                    spacing: 8,
-                    children: [
-                      FilterChip(
-                        label: Text(tr('مفتوح دلوقتي')),
-                        selected: openNow,
-                        onSelected: (on) {
-                          setState(() => openNow = on);
-                          search();
-                        },
-                      ),
-                      FilterChip(
-                        label: Text(tr('الأرخص الأول')),
-                        selected: cheapestFirst,
-                        onSelected: (on) {
-                          setState(() => cheapestFirst = on);
-                          search();
-                        },
-                      ),
-                    ],
+                  Padding(
+                    padding: const EdgeInsets.only(top: 6),
+                    child: ChipRow(
+                      children: [
+                        V5Chip(
+                          label: tr('مفتوح دلوقتي'),
+                          icon: Icons.schedule,
+                          outlined: true,
+                          selected: openNow,
+                          onTap: () {
+                            setState(() => openNow = !openNow);
+                            search();
+                          },
+                        ),
+                        V5Chip(
+                          label: tr('الأرخص الأول'),
+                          icon: Icons.south_rounded,
+                          outlined: true,
+                          selected: cheapestFirst,
+                          onTap: () {
+                            setState(() => cheapestFirst = !cheapestFirst);
+                            search();
+                          },
+                        ),
+                      ],
+                    ),
                   ),
                 if (suggestions.isNotEmpty)
-                  Wrap(
-                    spacing: 8,
+                  ChipRow(
                     children: [
                       for (final name in suggestions)
-                        ActionChip(
-                          avatar: const Icon(Icons.north_west, size: 16),
-                          label: Text(name),
-                          onPressed: () {
+                        V5Chip(
+                          label: name,
+                          icon: Icons.north_west,
+                          selected: false,
+                          onTap: () {
                             query.text = name;
                             search();
                           },
@@ -220,13 +230,17 @@ class _CustomerSearchState extends State<CustomerSearch> {
                     ],
                   ),
                 if (busy)
-                  LinearProgressIndicator(semanticsLabel: tr('جاري البحث')),
+                  pad(
+                    LinearProgressIndicator(semanticsLabel: tr('جاري البحث')),
+                  ),
                 if (error != null)
-                  Notice(
-                    error!,
-                    action: OutlinedButton(
-                      onPressed: region == null ? prepare : search,
-                      child: Text(tr('جرّب تاني')),
+                  pad(
+                    Notice(
+                      error!,
+                      action: OutlinedButton(
+                        onPressed: region == null ? prepare : search,
+                        child: Text(tr('جرّب تاني')),
+                      ),
                     ),
                   ),
                 if (found != null &&
@@ -237,71 +251,43 @@ class _CustomerSearchState extends State<CustomerSearch> {
                     title: tr('مالقيناش حاجة بالاسم ده'),
                     message: tr('جرّب كلمة أقصر أو اسم تاني.'),
                   ),
-                if (found?.products.isNotEmpty ?? false) title(tr('المنتجات')),
-                for (final hit in found?.products ?? <CatalogHit>[])
-                  Card(
-                    clipBehavior: Clip.antiAlias,
-                    child: ListTile(
-                      contentPadding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 6,
-                      ),
-                      leading: SizedBox.square(
-                        dimension: 56,
-                        child: ProductPicture(
-                          api: widget.api,
-                          imageId: hit.product.imageId,
-                          imageUrl: hit.product.imageUrl,
-                          thumbUrl: hit.product.thumbUrl,
-                          name: hit.product.name,
-                        ),
-                      ),
-                      title: Text(
-                        hit.product.name,
-                        style: const TextStyle(fontWeight: FontWeight.w700),
-                      ),
-                      subtitle: Text.rich(
-                        TextSpan(
-                          text: '${hit.branch.vendorName}\n',
-                          children: [
-                            TextSpan(
-                              text: egp(hit.product.piasters),
-                              style: const TextStyle(
-                                color: tayarakDeepRed,
-                                fontWeight: FontWeight.w800,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      trailing: FavoriteHeart(
-                        set: favorites,
-                        product: true,
-                        id: hit.product.id,
-                        name: hit.product.name,
-                      ),
-                      onTap: () => open(hit.branch, hit.product),
-                    ),
-                  ),
                 if (found?.shops.isNotEmpty ?? false) title(tr('المحلات')),
                 for (final shop in found?.shops ?? <Branch>[])
-                  LinkTile(
-                    icon: categoryIcon(shop.category),
-                    leading: ShopLogo(
-                      api: widget.api,
-                      branch: shop,
-                      fallback: categoryIcon(shop.category),
-                    ),
-                    title: shop.vendorName,
-                    subtitle: shopSubtitle(shop),
+                  ShopRow(
+                    api: widget.api,
+                    branch: shop,
+                    onTap: () => open(shop),
                     trailing: FavoriteHeart(
                       set: favorites,
                       product: false,
                       id: shop.id,
                       name: shop.vendorName,
                     ),
-                    onTap: () => open(shop),
                   ),
+                if (found?.products.isNotEmpty ?? false) title(tr('المنتجات')),
+                for (final (i, hit)
+                    in (found?.products ?? <CatalogHit>[]).indexed) ...[
+                  if (i > 0)
+                    const Divider(height: 1, indent: 16, endIndent: 16),
+                  ProductRow(
+                    api: widget.api,
+                    product: hit.product,
+                    subtitle: hit.branch.vendorName,
+                    onTap: () => open(hit.branch, hit.product),
+                    favorite: FavoriteHeart(
+                      set: favorites,
+                      product: true,
+                      id: hit.product.id,
+                      name: hit.product.name,
+                    ),
+                    control: PlusButton(
+                      tooltip: tr('اختار وضيف {name}', {
+                        'name': hit.product.name,
+                      }),
+                      onPressed: () => open(hit.branch, hit.product),
+                    ),
+                  ),
+                ],
               ],
             ),
     );
