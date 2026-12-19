@@ -16,7 +16,10 @@ void main() {
     await tester.tap(find.text('جرّب محاكاة'));
     await tester.pumpAndSettle();
     expect(find.textContaining('DEMO • محاكاة فقط'), findsOneWidget);
-    await tester.scrollUntilVisible(find.textContaining('قبول صريح'), 200);
+    // The map takes the middle of the page, and a drag there moves the map: bring the offer up directly.
+    await tester.ensureVisible(
+      find.textContaining('قبول صريح', skipOffstage: false),
+    );
     await tester.pumpAndSettle();
     await tester.tap(find.textContaining('قبول صريح'));
     await tester.pumpAndSettle();

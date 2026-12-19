@@ -14,6 +14,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:tayarak_api/chat_screen.dart';
 import 'package:tayarak_api/l10n.dart';
 import 'package:tayarak_api/tayarak_api.dart';
+import 'package:tayarak_api/rider_kit.dart';
 import 'package:tayarak_api/ui.dart';
 
 /// Runs a step with the page's busy state and error notice.
@@ -35,64 +36,6 @@ String _clock(DateTime instant) {
   });
 }
 
-/// One place of the trip, with its coloured mark.
-class _Place extends StatelessWidget {
-  const _Place({required this.pickup, required this.point});
-  final bool pickup;
-  final RidePoint point;
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.symmetric(vertical: 4),
-    child: Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Padding(
-          padding: const EdgeInsets.only(top: 3),
-          child: Icon(
-            pickup ? Icons.trip_origin : Icons.location_on,
-            size: 20,
-            color: pickup ? successInk : tayarakRed,
-          ),
-        ),
-        const SizedBox(width: 8),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                pickup ? tr('الركوب') : tr('الوجهة'),
-                style: const TextStyle(color: tayarakMuted, fontSize: 12.5),
-              ),
-              Text(
-                point.text,
-                style: const TextStyle(fontWeight: FontWeight.w700),
-              ),
-            ],
-          ),
-        ),
-      ],
-    ),
-  );
-}
-
-Widget _fact(IconData icon, String label, String value) => Expanded(
-  child: Column(
-    children: [
-      Icon(icon, color: tayarakRed, size: 22),
-      Text(
-        value,
-        textAlign: TextAlign.center,
-        style: const TextStyle(fontWeight: FontWeight.w900),
-      ),
-      Text(
-        label,
-        textAlign: TextAlign.center,
-        style: const TextStyle(color: tayarakMuted, fontSize: 12.5),
-      ),
-    ],
-  ),
-);
-
 class RideOfferCard extends StatelessWidget {
   const RideOfferCard({
     super.key,
@@ -109,91 +52,66 @@ class RideOfferCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final left = offer.expiresAt.difference(serviceNow()).inSeconds;
     final blocked = busy || left <= 0;
-    return Card(
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(20),
-        side: const BorderSide(color: tayarakGold, width: 2),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Wrap(
-              spacing: 10,
-              runSpacing: 6,
-              alignment: WrapAlignment.spaceBetween,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                Wrap(
-                  spacing: 6,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    const Icon(Icons.hail, color: tayarakRed),
-                    Text(
-                      tr('مشوار شخصي'),
-                      style: const TextStyle(
-                        fontSize: 17,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                  ],
-                ),
-                if (offer.untilAnswered)
-                  StatusChip(tr('مستني ردك'), tone: Tone.info)
-                else
-                  StatusChip(
-                    left > 0
-                        ? tr('متبقي {seconds} ثانية', {'seconds': left})
-                        : tr('العرض انتهى • حدّث القائمة'),
-                    tone: left > 0 ? Tone.warning : Tone.neutral,
-                  ),
-              ],
-            ),
-            const SizedBox(height: 14),
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                _fact(
-                  Icons.payments_outlined,
-                  tr('نصيبك'),
-                  egp(offer.earningsPiasters),
-                ),
-                _fact(
-                  Icons.near_me_outlined,
-                  tr('لنقطة الركوب'),
-                  rideKm(offer.pickupMeters),
-                ),
-                if (offer.routeMeters != null)
-                  _fact(
-                    Icons.route_outlined,
-                    tr('طول المشوار'),
-                    rideKm(offer.routeMeters!),
-                  ),
-              ],
-            ),
-            const SizedBox(height: 10),
-            _Place(pickup: true, point: offer.pickup),
-            _Place(pickup: false, point: offer.destination),
-            const SizedBox(height: 4),
-            Text(
-              tr('العميل هيدفعلك {fare} كاش في الآخر.', {
-                'fare': egp(offer.farePiasters),
-              }),
-              style: const TextStyle(color: tayarakMuted, fontSize: 13.5),
-            ),
-            const SizedBox(height: 12),
-            FilledButton(
-              onPressed: blocked ? null : onAccept,
-              child: Text(tr('قبول المشوار')),
-            ),
-            const SizedBox(height: 8),
-            OutlinedButton(
-              onPressed: blocked ? null : onReject,
-              child: Text(tr('رفض')),
-            ),
-          ],
-        ),
+    return RiderPanel(
+      accent: left > 0,
+      accentColor: rideBlue,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Wrap(
+            spacing: 10,
+            runSpacing: 6,
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              SoftTag(tr('مشوار شخصي'), color: infoInk, background: infoSoft),
+              if (offer.untilAnswered)
+                StatusChip(tr('مستني ردك'), tone: Tone.info)
+              else if (left > 0)
+                OfferCountdown(seconds: left)
+              else
+                StatusChip(tr('العرض انتهى • حدّث القائمة')),
+            ],
+          ),
+          const SizedBox(height: 14),
+          LegLine(
+            title: offer.pickup.text,
+            subtitle: tr('الركوب • بعيد عنك {distance}', {
+              'distance': rideKm(offer.pickupMeters),
+            }),
+            line: true,
+          ),
+          LegLine(
+            drop: true,
+            title: offer.destination.text,
+            subtitle: offer.routeMeters == null
+                ? tr('الوجهة')
+                : tr('الوجهة • طول المشوار {distance}', {
+                    'distance': rideKm(offer.routeMeters!),
+                  }),
+          ),
+          const SizedBox(height: 14),
+          TileRow(
+            children: [
+              StatTile(
+                value: egp(offer.earningsPiasters),
+                label: tr('نصيبك'),
+                good: true,
+              ),
+              StatTile(value: egp(offer.farePiasters), label: tr('الأجرة كاش')),
+            ],
+          ),
+          const SizedBox(height: 14),
+          bigButton(tr('قبول المشوار'), onPressed: blocked ? null : onAccept),
+          quietButton(tr('رفض'), onPressed: blocked ? null : onReject),
+          Text(
+            tr('العميل هيدفعلك {fare} كاش في الآخر.', {
+              'fare': egp(offer.farePiasters),
+            }),
+            textAlign: TextAlign.center,
+            style: const TextStyle(color: tayarakMuted, fontSize: 13),
+          ),
+        ],
       ),
     );
   }
@@ -321,169 +239,162 @@ class _RiderRideCardState extends State<RiderRideCard> {
   @override
   Widget build(BuildContext context) {
     final stage = ride.stage, busy = widget.busy;
-    final (title, hint, icon) = switch (stage) {
-      'ASSIGNED' => (
-        tr('روح لنقطة الركوب'),
-        tr('العميل مستنيك هناك.'),
-        Icons.near_me_outlined,
-      ),
+    final (title, hint) = switch (stage) {
+      'ASSIGNED' => (tr('روح لنقطة الركوب'), tr('العميل مستنيك هناك.')),
       'ARRIVED' => (
         tr('خد كود البدء من العميل'),
         tr('اطلب منه الأربع أرقام اللي على موبايله، وابدأ بعدها.'),
-        Icons.pin_outlined,
       ),
       _ => (
         tr('وصّل العميل للوجهة'),
         tr('في الآخر خد الأجرة كاش وأكّدها هنا.'),
-        Icons.navigation_outlined,
       ),
     };
     final noShowFrom = ride.noShowFrom;
     final noShowReady =
         noShowFrom != null && !serviceNow().isBefore(noShowFrom.toUtc());
-    return Card(
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(20),
-        side: const BorderSide(color: tayarakRed, width: 2),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Wrap(
-              alignment: WrapAlignment.spaceBetween,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              spacing: 8,
-              runSpacing: 4,
+    return RiderPanel(
+      accent: true,
+      accentColor: rideBlue,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 8,
+            runSpacing: 4,
+            children: [
+              SoftTag(tr('مشوار شخصي'), color: infoInk, background: infoSoft),
+              if (ride.code.isNotEmpty) StatusChip('#${ride.code}'),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Semantics(
+            liveRegion: true,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  tr('مشوار شخصي'),
+                  title,
                   style: const TextStyle(
-                    color: tayarakMuted,
-                    fontWeight: FontWeight.w700,
+                    fontSize: 21,
+                    fontWeight: FontWeight.w900,
+                    height: 1.35,
                   ),
                 ),
-                if (ride.code.isNotEmpty) StatusChip('#${ride.code}'),
+                Text(hint, style: const TextStyle(color: tayarakMuted)),
               ],
             ),
-            const SizedBox(height: 6),
-            Semantics(
-              liveRegion: true,
-              child: Row(
-                children: [
-                  CircleAvatar(
-                    radius: 24,
-                    backgroundColor: tayarakRed,
-                    foregroundColor: Colors.white,
-                    child: Icon(icon),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          title,
-                          style: const TextStyle(
-                            fontSize: 19,
-                            fontWeight: FontWeight.w900,
-                          ),
-                        ),
-                        Text(hint),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            _Steps(stage: stage),
-            if (ride.customerName != null)
-              Text(
-                tr('العميل: {name}', {'name': isolate(ride.customerName!)}),
-                style: const TextStyle(fontWeight: FontWeight.w700),
-              ),
-            _Place(pickup: true, point: ride.pickup),
-            _Place(pickup: false, point: ride.destination),
-            const Divider(height: 20),
-            Wrap(
-              alignment: WrapAlignment.spaceBetween,
-              spacing: 12,
-              runSpacing: 4,
+          ),
+          _Steps(stage: stage),
+          if (ride.customerName != null)
+            Row(
               children: [
-                Text(
-                  tr('الأجرة كاش: {fare}', {'fare': egp(ride.farePiasters)}),
-                  style: const TextStyle(fontWeight: FontWeight.w800),
-                ),
-                Text(
-                  tr('نصيبك: {amount}', {'amount': egp(ride.earningsPiasters)}),
-                  style: const TextStyle(color: tayarakMuted),
-                ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            switch (stage) {
-              'ASSIGNED' => FilledButton.icon(
-                onPressed: busy
-                    ? null
-                    : () => send(
-                        'arrived',
-                        (k) => widget.api.rideArrived(ride.id, k),
-                      ),
-                icon: const Icon(Icons.flag_outlined),
-                label: Text(tr('وصلت لنقطة الركوب')),
-              ),
-              'ARRIVED' => FilledButton.icon(
-                onPressed: busy ? null : start,
-                icon: const Icon(Icons.play_arrow_rounded),
-                label: Text(tr('ابدأ المشوار بالكود')),
-              ),
-              _ => FilledButton.icon(
-                onPressed: busy ? null : complete,
-                icon: const Icon(Icons.task_alt_outlined),
-                label: Text(
-                  tr('وصلنا • استلمت {fare}', {'fare': egp(ride.farePiasters)}),
-                ),
-              ),
-            },
-            if (ride.chatAvailable) ...[
-              const SizedBox(height: 8),
-              OutlinedButton.icon(
-                onPressed: () => Navigator.push<void>(
-                  context,
-                  MaterialPageRoute(
-                    builder: (_) => ChatScreen(
-                      api: widget.api,
-                      orderId: ride.id,
-                      channel: 'rider',
-                      title: tr('العميل'),
+                Expanded(
+                  child: Text(
+                    tr('العميل: {name}', {'name': isolate(ride.customerName!)}),
+                    style: const TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w800,
                     ),
                   ),
                 ),
-                icon: const Icon(Icons.chat_bubble_outline),
-                label: Text(tr('كلّم العميل')),
-              ),
-            ],
-            if (stage == 'ARRIVED' && noShowFrom != null) ...[
-              const SizedBox(height: 8),
-              OutlinedButton(
-                onPressed: busy || !noShowReady ? null : noShow,
-                child: Text(
-                  noShowReady
-                      ? tr('العميل مجاش')
-                      : tr('لو العميل مجاش تقدر تقفل الساعة {time}', {
-                          'time': _clock(noShowFrom),
-                        }),
+                if (ride.chatAvailable)
+                  RoundAction(
+                    icon: Icons.chat_bubble_outline,
+                    tooltip: tr('كلّم العميل'),
+                    onPressed: () => Navigator.push<void>(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => ChatScreen(
+                          api: widget.api,
+                          orderId: ride.id,
+                          channel: 'rider',
+                          title: tr('العميل'),
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          const SizedBox(height: 8),
+          LegLine(title: ride.pickup.text, subtitle: tr('الركوب'), line: true),
+          LegLine(
+            drop: true,
+            title: ride.destination.text,
+            subtitle: tr('الوجهة'),
+          ),
+          const SizedBox(height: 12),
+          CashRow(
+            label: tr('الأجرة كاش من العميل'),
+            amount: egp(ride.farePiasters),
+          ),
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Text(
+              tr('نصيبك: {amount}', {'amount': egp(ride.earningsPiasters)}),
+              style: const TextStyle(color: tayarakMuted),
+            ),
+          ),
+          const SizedBox(height: 12),
+          switch (stage) {
+            'ASSIGNED' => bigButton(
+              tr('وصلت لنقطة الركوب'),
+              icon: Icons.flag_outlined,
+              onPressed: busy
+                  ? null
+                  : () => send(
+                      'arrived',
+                      (k) => widget.api.rideArrived(ride.id, k),
+                    ),
+            ),
+            'ARRIVED' => bigButton(
+              tr('ابدأ المشوار بالكود'),
+              icon: Icons.pin_outlined,
+              onPressed: busy ? null : start,
+            ),
+            _ => bigButton(
+              tr('وصلنا • استلمت {fare}', {'fare': egp(ride.farePiasters)}),
+              icon: Icons.check_circle_outline,
+              onPressed: busy ? null : complete,
+            ),
+          },
+          if (ride.chatAvailable && ride.customerName == null) ...[
+            const SizedBox(height: 8),
+            plainButton(
+              tr('كلّم العميل'),
+              icon: Icons.chat_bubble_outline,
+              onPressed: () => Navigator.push<void>(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => ChatScreen(
+                    api: widget.api,
+                    orderId: ride.id,
+                    channel: 'rider',
+                    title: tr('العميل'),
+                  ),
                 ),
               ),
-            ],
-            if (ride.canRelease)
-              TextButton(
-                onPressed: busy ? null : release,
-                child: Text(tr('مش هقدر أكمّل المشوار ده')),
-              ),
+            ),
           ],
-        ),
+          if (stage == 'ARRIVED' && noShowFrom != null) ...[
+            const SizedBox(height: 8),
+            plainButton(
+              noShowReady
+                  ? tr('العميل مجاش')
+                  : tr('لو العميل مجاش تقدر تقفل الساعة {time}', {
+                      'time': _clock(noShowFrom),
+                    }),
+              onPressed: busy || !noShowReady ? null : noShow,
+            ),
+          ],
+          if (ride.canRelease)
+            quietButton(
+              tr('مش هقدر أكمّل المشوار ده'),
+              onPressed: busy ? null : release,
+            ),
+        ],
       ),
     );
   }
@@ -695,8 +606,8 @@ class _RiderRideHistoryState extends State<RiderRideHistory> {
     final earned = done.fold(0, (sum, r) => sum + r.earningsPiasters);
     final commission = done.fold(0, (sum, r) => sum + r.commissionPiasters);
     return Scaffold(
-      appBar: AppBar(title: Text(tr('مشاويري'))),
-      body: PageBody(
+      appBar: riderBar(context, tr('مشاويري')),
+      body: KitPage(
         onRefresh: load,
         children: [
           if (busy) LinearProgressIndicator(semanticsLabel: tr('جاري التحديث')),
@@ -707,75 +618,63 @@ class _RiderRideHistoryState extends State<RiderRideHistory> {
               title: tr('لسه مفيش مشاوير'),
               message: tr('المشاوير اللي تخلّصها هتظهر هنا بنصيبك منها.'),
             ),
-          if (rows?.isNotEmpty ?? false)
-            Card(
-              child: Padding(
-                padding: const EdgeInsets.all(16),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      tr('آخر {n} مشوار', {'n': rows!.length}),
-                      style: const TextStyle(color: tayarakMuted),
-                    ),
-                    Text(
-                      tr('نصيبك: {amount}', {'amount': egp(earned)}),
-                      style: const TextStyle(
-                        fontSize: 20,
-                        fontWeight: FontWeight.w900,
-                      ),
-                    ),
-                    Text(
-                      tr('عمولة طيارك عليها: {amount}', {
-                        'amount': egp(commission),
-                      }),
-                    ),
-                  ],
-                ),
-              ),
+          if (rows?.isNotEmpty ?? false) ...[
+            DarkCard(
+              title: tr('آخر {n} مشوار', {'n': rows!.length}),
+              amount: tr('نصيبك: {amount}', {'amount': egp(earned)}),
+              note: tr('عمولة طيارك عليها: {amount}', {
+                'amount': egp(commission),
+              }),
             ),
+            const SizedBox(height: 12),
+          ],
           for (final ride in rows ?? <RiderRide>[])
-            Card(
-              child: Padding(
-                padding: const EdgeInsets.all(14),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Wrap(
-                      alignment: WrapAlignment.spaceBetween,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      spacing: 8,
-                      runSpacing: 4,
-                      children: [
-                        StatusChip(
-                          ride.stage == 'COMPLETED' ? tr('خلص') : tr('اتلغى'),
-                          tone: ride.stage == 'COMPLETED'
-                              ? Tone.success
-                              : Tone.neutral,
-                        ),
-                        Text(
-                          ride.stage == 'COMPLETED'
-                              ? tr('نصيبك {amount}', {
-                                  'amount': egp(ride.earningsPiasters),
-                                })
-                              : tr('من غير فلوس'),
-                          style: const TextStyle(fontWeight: FontWeight.w800),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 6),
-                    _Place(pickup: true, point: ride.pickup),
-                    _Place(pickup: false, point: ride.destination),
-                    if ((ride.completedAt ?? ride.cancelledAt) != null)
-                      Text(
-                        cairoMoment((ride.completedAt ?? ride.cancelledAt)!),
-                        style: const TextStyle(
-                          color: tayarakMuted,
-                          fontSize: 13,
+            RiderPanel(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          (ride.completedAt ?? ride.cancelledAt) == null
+                              ? ''
+                              : cairoMoment(
+                                  (ride.completedAt ?? ride.cancelledAt)!,
+                                ),
+                          style: const TextStyle(
+                            color: tayarakMuted,
+                            fontSize: 13,
+                          ),
                         ),
                       ),
-                  ],
-                ),
+                      StatusChip(
+                        ride.stage == 'COMPLETED' ? tr('خلص') : tr('اتلغى'),
+                        tone: ride.stage == 'COMPLETED'
+                            ? Tone.success
+                            : Tone.neutral,
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  LegLine(title: ride.pickup.text, line: true),
+                  LegLine(drop: true, title: ride.destination.text),
+                  const SizedBox(height: 6),
+                  Text(
+                    ride.stage == 'COMPLETED'
+                        ? tr('نصيبك {amount}', {
+                            'amount': egp(ride.earningsPiasters),
+                          })
+                        : tr('من غير فلوس'),
+                    style: TextStyle(
+                      color: ride.stage == 'COMPLETED'
+                          ? successInk
+                          : tayarakMuted,
+                      fontSize: 15.5,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ],
               ),
             ),
         ],

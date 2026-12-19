@@ -1,3 +1,4 @@
+import { shopCash } from '../commerce/substitution-rules';
 import { ConflictException, HttpException, Injectable, Logger, NotFoundException, OnModuleDestroy, OnModuleInit, ServiceUnavailableException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../database/prisma.service';
@@ -390,13 +391,17 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
   async self(user: Principal) {
     const rider = await riderSelf(this.db,user);
     const route = await this.db.dispatchRoute.findUnique({ where: { riderId: rider.id }, include: { assignments: { where: { active: true }, select: { orderId: true, order: { select: { regionId: true, locationConsentAt: true } } } } } });
-    const offers = await this.db.dispatchOffer.findMany({ where: { riderId: rider.id, state: 'OFFERED', expiresAt: { gt: new Date() }, job: { state: { notIn: ['ASSIGNED','COMPLETED','FROZEN'] }, order: { cancellations: { none: { status: { in: ['REQUESTED','PROCESSING','DISPUTED'] } } } } } }, select: { id: true, expiresAt: true, scoreSeconds: true, job: { select: { orderId: true, order: { select: { kind: true, parcel: { select: { size: true } }, deliveryFeePiasters: true, commissionBpsSnapshot: true, routeMeters: true, vendorOrders: { where: { status: { not: 'CANCELLED' } }, select: { itemTotalPiasters: true, branch: { select: { label: true, vendor: { select: { name: true } } } }, sandboxFundingIntent: { select: { mode: true } } }, orderBy: { id: 'asc' } } } } } } } });
+    const offers = await this.db.dispatchOffer.findMany({ where: { riderId: rider.id, state: 'OFFERED', expiresAt: { gt: new Date() }, job: { state: { notIn: ['ASSIGNED','COMPLETED','FROZEN'] }, order: { cancellations: { none: { status: { in: ['REQUESTED','PROCESSING','DISPUTED'] } } } } } }, select: { id: true, expiresAt: true, scoreSeconds: true, job: { select: { orderId: true, order: { select: { kind: true, isSandbox: true, paymentMethod: true, parcel: { select: { size: true } }, deliveryFeePiasters: true, commissionBpsSnapshot: true, routeMeters: true, vendorOrders: { where: { status: { not: 'CANCELLED' } }, select: { itemTotalPiasters: true, shopDiscountPiasters: true, branch: { select: { label: true, vendor: { select: { name: true } } } }, sandboxFundingIntent: { select: { mode: true } } }, orderBy: { id: 'asc' } } } } } } } });
     // What a Rider needs to decide: the shops, the road, their own share and the cash they must pay. Nothing about the customer.
     const offered = offers.map(({ job: { order, orderId }, ...offer }) => {
       const fee = order.deliveryFeePiasters ?? 0, shops = order.vendorOrders;
       return { ...offer, job: { orderId }, kind: order.kind, parcelSize: order.parcel?.size ?? null, shops: shops.slice(0, 5).map(shop => shop.branch.vendor.name === shop.branch.label ? shop.branch.label : `${shop.branch.vendor.name} • ${shop.branch.label}`), shopCount: shops.length, routeMeters: order.routeMeters,
         earningsPiasters: fee - Number(BigInt(fee) * BigInt(order.commissionBpsSnapshot ?? 0) / 10000n),
-        cashNeededPiasters: shops.reduce((sum, shop) => sum + (!shop.sandboxFundingIntent || ['RIDER_COD', 'PLATFORM_RIDER'].includes(shop.sandboxFundingIntent.mode) ? shop.itemTotalPiasters : 0), 0) };
+        cashNeededPiasters: shops.reduce((sum, shop) => sum + (!shop.sandboxFundingIntent || ['RIDER_COD', 'PLATFORM_RIDER'].includes(shop.sandboxFundingIntent.mode) ? shop.itemTotalPiasters : 0), 0),
+        // Design v5 «خُد من العميل»: what a real cash-on-delivery shop order asks the customer for, the same sum the Rider
+        // collects after pickup (cod/live-cod.ts toCollectPiasters: each shop's goods after its discount, plus the fee).
+        // Practice orders and parcels have other payers, so they say nothing.
+        customerCashPiasters: order.kind === 'STORE' && !order.isSandbox && order.paymentMethod === 'CASH_ON_DELIVERY' ? shops.reduce((sum, shop) => sum + shopCash(shop), 0) + fee : null };
     });
     const plan = route?.plan as unknown as Plan | undefined;
     const activeIds = new Set(route?.assignments.map(a => a.orderId));

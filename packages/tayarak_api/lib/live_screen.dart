@@ -11,6 +11,7 @@ import 'live_return_screen.dart';
 import 'photo.dart';
 import 'pickup_card.dart';
 import 'promotion_field.dart';
+import 'rider_kit.dart';
 import 'rider_statement_screen.dart';
 import 'support_screen.dart';
 import 'substitutions_screen.dart';
@@ -199,9 +200,15 @@ class _RiderLiveScreenState extends State<RiderLiveScreen> with _LiveWork {
     final paid = order.paymentFor(s.id), refund = order.refundFor(s.id);
     final cancelling = order.status == 'CANCELLATION_REQUESTED';
     final answer = paid?.answer;
-    return Card(
+    return Container(
+      margin: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: tayarakCanvas,
+        borderRadius: BorderRadius.circular(16),
+      ),
       child: Padding(
-        padding: const EdgeInsets.all(14),
+        padding: EdgeInsets.zero,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -210,7 +217,10 @@ class _RiderLiveScreenState extends State<RiderLiveScreen> with _LiveWork {
                 Expanded(
                   child: Text(
                     s.name,
-                    style: const TextStyle(fontWeight: FontWeight.w800),
+                    style: const TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w800,
+                    ),
                   ),
                 ),
                 StatusChip(
@@ -219,10 +229,17 @@ class _RiderLiveScreenState extends State<RiderLiveScreen> with _LiveWork {
                 ),
               ],
             ),
-            if (s.address.isNotEmpty) Text(s.address),
+            if (s.address.isNotEmpty)
+              Text(
+                s.address,
+                style: const TextStyle(color: tayarakMuted, fontSize: 13.5),
+              ),
             // The lines to pick up, after any missing item or replacement (F10.9).
             if (s.lines.isNotEmpty) OrderLinesList(lines: s.lines),
-            Text(tr('قيمة البضاعة {amount}', {'amount': egp(s.goodsPiasters)})),
+            Text(
+              tr('قيمة البضاعة {amount}', {'amount': egp(s.goodsPiasters)}),
+              style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
+            ),
             // Rider ↔ shop: where the order is, what is missing, how long.
             if (order.chatAvailable &&
                 !['CANCELLED', 'RETURNED'].contains(s.status))
@@ -234,7 +251,9 @@ class _RiderLiveScreenState extends State<RiderLiveScreen> with _LiveWork {
                 title: tr('كلّم المحل'),
               ),
             if (paid == null && s.status == 'READY' && !cancelling)
-              FilledButton(
+              bigButton(
+                tr('دفعت {amount} واستلمت', {'amount': egp(s.goodsPiasters)}),
+                icon: Icons.check_circle_outline,
                 onPressed: busy
                     ? null
                     : () async {
@@ -259,9 +278,6 @@ class _RiderLiveScreenState extends State<RiderLiveScreen> with _LiveWork {
                         });
                         await reread(load);
                       },
-                child: Text(
-                  tr('دفعت {amount} واستلمت', {'amount': egp(s.goodsPiasters)}),
-                ),
               ),
             // Recorded by the older two-step pickup: the shop still hands the goods over.
             if (paid != null &&
@@ -311,22 +327,37 @@ class _RiderLiveScreenState extends State<RiderLiveScreen> with _LiveWork {
     );
   }
 
-  Widget order(LiveRiderOrder o) => Card(
-    color: tayarakCanvas,
+  /// One order in hand (design v5 ١٩ and ٢٠): its shops, the customer, the cash, and the one step.
+  Widget order(LiveRiderOrder o) => RiderPanel(
     child: Padding(
-      padding: const EdgeInsets.all(14),
+      padding: EdgeInsets.zero,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Row(
             children: [
               Expanded(
-                child: Text(
-                  tr('طلب حقيقي • كاش عند الاستلام'),
-                  style: TextStyle(fontWeight: FontWeight.w900, fontSize: 17),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      tr('طلب {code}', {'code': orderCode(o.id)}),
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w900,
+                        fontSize: 18,
+                      ),
+                    ),
+                    Text(
+                      tr('طلب حقيقي • كاش عند الاستلام'),
+                      style: const TextStyle(color: tayarakMuted, fontSize: 13),
+                    ),
+                  ],
                 ),
               ),
-              StatusChip(riderLiveStatusLabel(o.status, o.shops.length)),
+              StatusChip(
+                riderLiveStatusLabel(o.status, o.shops.length),
+                tone: Tone.info,
+              ),
             ],
           ),
           if (o.status == 'CANCELLATION_REQUESTED')
@@ -337,8 +368,14 @@ class _RiderLiveScreenState extends State<RiderLiveScreen> with _LiveWork {
               tone: Tone.warning,
             )
           else if (o.destination.isNotEmpty)
-            Text(tr('التسليم: {place}', {'place': o.destination})),
-          const SizedBox(height: 8),
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Text(
+                tr('التسليم: {place}', {'place': o.destination}),
+                style: const TextStyle(fontWeight: FontWeight.w600),
+              ),
+            ),
+          const SizedBox(height: 10),
           for (final s in o.shops) shop(o, s),
           if (o.chatAvailable)
             _chatLink(
@@ -357,13 +394,34 @@ class _RiderLiveScreenState extends State<RiderLiveScreen> with _LiveWork {
           ),
           if (o.readyToDeliver && o.status != 'CANCELLATION_REQUESTED') ...[
             const SizedBox(height: 8),
-            Text(
-              tr('حصّل من العميل: بضاعة {goods} + توصيل {fee} = {total}', {
-                'goods': egp(o.goodsToCollect),
-                'fee': egp(o.feePiasters),
-                'total': egp(o.goodsToCollect + o.feePiasters),
-              }),
-              style: const TextStyle(fontWeight: FontWeight.w800),
+            Container(
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: tayarakGoldSoft,
+                borderRadius: BorderRadius.circular(14),
+              ),
+              child: Row(
+                children: [
+                  const Icon(Icons.payments_outlined, color: warningInk),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      tr(
+                        'حصّل من العميل: بضاعة {goods} + توصيل {fee} = {total}',
+                        {
+                          'goods': egp(o.goodsToCollect),
+                          'fee': egp(o.feePiasters),
+                          'total': egp(o.goodsToCollect + o.feePiasters),
+                        },
+                      ),
+                      style: const TextStyle(
+                        fontSize: 15.5,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
             ),
             if (o.photos.isNotEmpty)
               PhotoRow(
@@ -373,7 +431,11 @@ class _RiderLiveScreenState extends State<RiderLiveScreen> with _LiveWork {
               ),
             const SizedBox(height: 10),
             if (o.photos.length < orderPhotosPerStep)
-              OutlinedButton.icon(
+              plainButton(
+                unsent.containsKey('photo:${o.id}:${o.photos.length}')
+                    ? tr('ابعت نفس الصورة تاني')
+                    : tr('صوّر الطلب عند العميل (اختياري)'),
+                icon: Icons.photo_camera_outlined,
                 onPressed: busy
                     ? null
                     : () => work(() async {
@@ -396,15 +458,11 @@ class _RiderLiveScreenState extends State<RiderLiveScreen> with _LiveWork {
                         final value = await read();
                         if (mounted) show(value);
                       }),
-                icon: const Icon(Icons.photo_camera_outlined),
-                label: Text(
-                  unsent.containsKey('photo:${o.id}:${o.photos.length}')
-                      ? tr('ابعت نفس الصورة تاني')
-                      : tr('صوّر الطلب عند العميل (اختياري)'),
-                ),
               ),
             const SizedBox(height: 12),
-            FilledButton(
+            bigButton(
+              tr('سلّمت وحصّلت الفلوس'),
+              icon: Icons.check_circle_outline,
               onPressed: busy
                   ? null
                   : () async {
@@ -428,7 +486,6 @@ class _RiderLiveScreenState extends State<RiderLiveScreen> with _LiveWork {
                       });
                       await reread(load);
                     },
-              child: Text(tr('سلّمت وحصّلت الفلوس')),
             ),
           ],
         ],
@@ -438,27 +495,43 @@ class _RiderLiveScreenState extends State<RiderLiveScreen> with _LiveWork {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: Text(tr('الطلبات الحقيقية'))),
-    body: PageBody(
+    appBar: riderBar(
+      context,
+      tr('طلباتي الشغالة'),
+      actions: [
+        RoundAction(
+          icon: Icons.refresh,
+          tooltip: tr('تحديث'),
+          size: 48,
+          onPressed: busy ? null : load,
+        ),
+      ],
+    ),
+    body: KitPage(
       onRefresh: load,
       children: [
         ...notices(),
         if (statement != null)
-          Card(
+          RiderPanel(
+            color: tayarakCanvas,
             child: Padding(
-              padding: const EdgeInsets.all(14),
+              padding: EdgeInsets.zero,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
                     tr('حسابك'),
-                    style: TextStyle(fontWeight: FontWeight.w800),
+                    style: const TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w800,
+                    ),
                   ),
                   ...cashLines(statement!),
                   Text(
                     tr('عمولة عليك لطيارك: {amount}', {
                       'amount': egp(statement!.commissionOutstanding),
                     }),
+                    style: const TextStyle(fontWeight: FontWeight.w700),
                   ),
                   Align(
                     alignment: AlignmentDirectional.centerStart,

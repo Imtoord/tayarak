@@ -8,6 +8,7 @@ import 'chat_screen.dart';
 import 'keep_fresh.dart';
 import 'l10n.dart';
 import 'parcel_screens.dart' show ParcelRoute;
+import 'rider_kit.dart';
 import 'tayarak_api.dart';
 import 'ui.dart';
 
@@ -522,17 +523,19 @@ class _RiderParcelsScreenState extends State<RiderParcelsScreen> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(
-      title: Text(tr('الطرود')),
+    appBar: riderBar(
+      context,
+      tr('الطرود'),
       actions: [
-        IconButton(
+        RoundAction(
+          icon: Icons.refresh,
           tooltip: tr('تحديث'),
+          size: 48,
           onPressed: busy ? null : load,
-          icon: const Icon(Icons.refresh),
         ),
       ],
     ),
-    body: PageBody(
+    body: KitPage(
       onRefresh: load,
       children: [
         if (busy) LinearProgressIndicator(semanticsLabel: tr('جاري التحديث')),

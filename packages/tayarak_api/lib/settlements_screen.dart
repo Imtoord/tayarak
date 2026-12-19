@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'funding_money.dart';
 import 'l10n.dart';
 import 'returns_screen.dart';
+import 'rider_kit.dart';
 import 'tayarak_api.dart';
 import 'ui.dart';
 
@@ -131,27 +132,28 @@ class _SettlementsScreenState extends State<SettlementsScreen> with StepWork {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(
-      title: Text(tr('حسابي مع طيارك')),
+    appBar: riderBar(
+      context,
+      tr('حسابي مع طيارك'),
       actions: [
-        IconButton(
+        RoundAction(
+          icon: Icons.refresh,
           tooltip: tr('تحديث الحساب'),
+          size: 48,
           onPressed: busy ? null : load,
-          icon: const Icon(Icons.refresh),
         ),
       ],
     ),
     body: !current
         ? lostSession
-        : PageBody(
+        : KitPage(
             controller: scroll,
             onRefresh: load,
             children: [
-              Notice(
+              SandboxStrip(
                 tr(
                   'حساب تجريبي. التطبيق بيسجل بس، ومش بيحوّل ولا بيستلم فلوس.',
                 ),
-                tone: Tone.info,
               ),
               if (busy)
                 LinearProgressIndicator(
@@ -192,7 +194,11 @@ class _SettlementsScreenState extends State<SettlementsScreen> with StepWork {
     Text(tr('نصيبك من رسوم التوصيل')),
     Text(
       egp(value.money.earnings),
-      style: const TextStyle(fontSize: 30, fontWeight: FontWeight.w900),
+      style: const TextStyle(
+        color: successInk,
+        fontSize: 32,
+        fontWeight: FontWeight.w900,
+      ),
     ),
     _muted(
       tr('حساب {cycle} • من {from} لحد {to}', {
@@ -331,19 +337,21 @@ class _SettlementScreenState extends State<SettlementScreen> with StepWork {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(
-      title: Text(tr('تفاصيل الكشف')),
+    appBar: riderBar(
+      context,
+      tr('تفاصيل الكشف'),
       actions: [
-        IconButton(
+        RoundAction(
+          icon: Icons.refresh,
           tooltip: tr('تحديث الكشف'),
+          size: 48,
           onPressed: busy ? null : load,
-          icon: const Icon(Icons.refresh),
         ),
       ],
     ),
     body: !current
         ? lostSession
-        : PageBody(
+        : KitPage(
             controller: scroll,
             onRefresh: load,
             children: [

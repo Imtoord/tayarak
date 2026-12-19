@@ -7,6 +7,7 @@ import 'package:tayarak_api/keep_fresh.dart';
 import 'package:tayarak_api/l10n.dart';
 import 'package:tayarak_api/tayarak_api.dart';
 import 'package:tayarak_api/photo.dart';
+import 'package:tayarak_api/rider_kit.dart';
 import 'package:tayarak_api/ui.dart';
 
 // "اطلب أي حاجة" for the Rider (docs/production/ANYTHING_ORDERS.md): take a nearby request, buy it with your own cash
@@ -60,25 +61,6 @@ String _preview(AnythingOrder o) => o.lines.length == 1
         'first': isolate(o.lines.first.text),
         'n': '${o.lines.length - 1}',
       });
-
-Widget _fact(IconData icon, String label, String value) => Padding(
-  padding: const EdgeInsets.symmetric(vertical: 3),
-  child: Row(
-    children: [
-      Icon(icon, size: 20, color: tayarakMuted),
-      const SizedBox(width: 8),
-      Expanded(child: Text(label)),
-      const SizedBox(width: 8),
-      Flexible(
-        child: Text(
-          value,
-          textAlign: TextAlign.end,
-          style: const TextStyle(fontWeight: FontWeight.w800),
-        ),
-      ),
-    ],
-  ),
-);
 
 Future<String?> _ask(
   BuildContext context,
@@ -235,49 +217,72 @@ class _RiderAnythingScreenState extends State<RiderAnythingScreen> with _Work {
     });
   }
 
-  Widget openCard(AnythingOrder o) => Card(
-    child: Padding(
-      padding: const EdgeInsets.all(16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(
-            _preview(o),
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
-          ),
-          const SizedBox(height: 8),
-          _fact(
-            Icons.storefront_outlined,
-            tr('منين'),
-            o.storeName ??
-                (o.storePinned ? tr('محل متحدد') : tr('أي محل قريب')),
-          ),
-          if (o.distanceMeters != null)
-            _fact(
-              Icons.near_me_outlined,
-              tr('بعيد عنك'),
-              _km(o.distanceMeters!),
+  /// A nearby request (design v5 ٢١): what the customer wants, where from, and what the Rider earns and may spend.
+  Widget openCard(AnythingOrder o) => RiderPanel(
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Container(
+              width: 52,
+              height: 52,
+              decoration: BoxDecoration(
+                color: successSoft,
+                borderRadius: BorderRadius.circular(14),
+              ),
+              child: const Icon(
+                Icons.shopping_cart_outlined,
+                color: successInk,
+                size: 28,
+              ),
             ),
-          _fact(Icons.route_outlined, tr('مسافة التوصيل'), _km(o.routeMeters)),
-          _fact(
-            Icons.account_balance_wallet_outlined,
-            tr('هتصرف لحد'),
-            egp(o.maxGoodsPiasters),
-          ),
-          _fact(
-            Icons.payments_outlined,
-            tr('مكسبك'),
-            egp(o.earningsPiasters ?? 0),
-          ),
-          const SizedBox(height: 10),
-          FilledButton(
-            onPressed: busy ? null : () => accept(o),
-            child: Text(tr('اقبل الطلب')),
-          ),
-        ],
-      ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    _preview(o),
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 16.5,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                  Text(
+                    [
+                      o.storeName ??
+                          (o.storePinned ? tr('محل متحدد') : tr('أي محل قريب')),
+                      tr('مسافة التوصيل {distance}', {
+                        'distance': _km(o.routeMeters),
+                      }),
+                    ].join(' • '),
+                    style: const TextStyle(color: tayarakMuted, fontSize: 13),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 12),
+        TileRow(
+          children: [
+            StatTile(
+              value: egp(o.earningsPiasters ?? 0),
+              label: tr('هتكسب'),
+              good: true,
+            ),
+            StatTile(value: egp(o.maxGoodsPiasters), label: tr('هتصرف لحد')),
+            if (o.distanceMeters != null)
+              StatTile(value: _km(o.distanceMeters!), label: tr('بعيد عنك')),
+          ],
+        ),
+        const SizedBox(height: 12),
+        bigButton(tr('اقبل الطلب'), onPressed: busy ? null : () => accept(o)),
+      ],
     ),
   );
 
@@ -285,35 +290,37 @@ class _RiderAnythingScreenState extends State<RiderAnythingScreen> with _Work {
   Widget build(BuildContext context) {
     final b = board;
     return Scaffold(
-      appBar: AppBar(
-        title: Text(tr('اطلب أي حاجة')),
+      appBar: riderBar(
+        context,
+        tr('اطلب أي حاجة'),
         actions: [
-          IconButton(
+          RoundAction(
+            icon: Icons.refresh,
             tooltip: tr('تحديث'),
+            size: 48,
             onPressed: busy ? null : load,
-            icon: const Icon(Icons.refresh),
           ),
         ],
       ),
-      body: PageBody(
+      body: KitPage(
         onRefresh: load,
         children: [
           ...notices(),
           if (b != null && b.mine.isNotEmpty) ...[
-            Text(
-              tr('طلبك الحالي'),
-              style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
+            SectionTitle(tr('طلبك الحالي')),
+            KitList(
+              children: [
+                for (final o in b.mine)
+                  KitRow(
+                    icon: o.status == 'PURCHASED'
+                        ? Icons.delivery_dining_outlined
+                        : Icons.shopping_cart_outlined,
+                    title: _preview(o),
+                    subtitle: anythingRiderStatusLabels[o.status] ?? o.status,
+                    onTap: () => openOrder(o),
+                  ),
+              ],
             ),
-            for (final o in b.mine)
-              LinkTile(
-                icon: o.status == 'PURCHASED'
-                    ? Icons.delivery_dining_outlined
-                    : Icons.shopping_cart_outlined,
-                title: _preview(o),
-                subtitle: anythingRiderStatusLabels[o.status] ?? o.status,
-                onTap: () => openOrder(o),
-              ),
-            const SizedBox(height: 12),
           ],
           if (b?.reason == 'CLOSED')
             EmptyState(
@@ -326,9 +333,9 @@ class _RiderAnythingScreenState extends State<RiderAnythingScreen> with _Work {
               tone: Tone.info,
             )
           else if (b != null) ...[
-            Text(
+            SectionTitle(
               tr('طلبات قريبة منك'),
-              style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
+              note: tr('الصفحة بتتحدّث لوحدها.'),
             ),
             if (b.open.isEmpty)
               EmptyState(
@@ -499,37 +506,36 @@ class _RiderAnythingOrderScreenState extends State<RiderAnythingOrderScreen>
   }
 
   List<Widget> buying() => [
-    Text(
-      tr('اللي العميل طالبه'),
-      style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
-    ),
-    Card(
-      child: Column(
-        children: [
-          for (var i = 0; i < order.lines.length; i++)
-            CheckboxListTile(
-              value: missing.contains(i),
-              onChanged: busy
-                  ? null
-                  : (v) => setState(() {
-                      if (v == true) {
-                        missing.add(i);
-                      } else {
-                        missing.remove(i);
-                      }
-                    }),
-              title: Text(
-                '${order.lines[i].text}  ×${order.lines[i].qty}',
-                style: TextStyle(
-                  decoration: missing.contains(i)
-                      ? TextDecoration.lineThrough
-                      : null,
-                ),
+    SectionTitle(tr('اللي العميل طالبه'), note: tr('علّم لو مش موجود')),
+    Column(
+      children: [
+        for (var i = 0; i < order.lines.length; i++) ...[
+          if (i > 0) const Divider(height: 1, color: tayarakDivider),
+          CheckboxListTile(
+            contentPadding: EdgeInsets.zero,
+            controlAffinity: ListTileControlAffinity.leading,
+            activeColor: successInk,
+            value: missing.contains(i),
+            onChanged: busy
+                ? null
+                : (v) => setState(() {
+                    if (v == true) {
+                      missing.add(i);
+                    } else {
+                      missing.remove(i);
+                    }
+                  }),
+            title: Text(
+              '${order.lines[i].text}  ×${order.lines[i].qty}',
+              style: TextStyle(
+                decoration: missing.contains(i)
+                    ? TextDecoration.lineThrough
+                    : null,
               ),
-              subtitle: Text(tr('علّم لو مش موجود')),
             ),
+          ),
         ],
-      ),
+      ],
     ),
     if (order.notes != null)
       Notice(
@@ -537,11 +543,7 @@ class _RiderAnythingOrderScreenState extends State<RiderAnythingOrderScreen>
         tone: Tone.info,
       ),
     const SizedBox(height: 8),
-    _fact(
-      Icons.account_balance_wallet_outlined,
-      tr('متصرفش أكتر من'),
-      egp(order.maxGoodsPiasters),
-    ),
+    KvLine(label: tr('متصرفش أكتر من'), value: egp(order.maxGoodsPiasters)),
     if (order.requestedGoodsPiasters != null)
       Notice(
         tr('طلبت تصرف لحد {amount}. مستنيين رد العميل.', {
@@ -558,16 +560,12 @@ class _RiderAnythingOrderScreenState extends State<RiderAnythingOrderScreen>
           label: Text(tr('محتاج أصرف أكتر')),
         ),
       ),
-    const SizedBox(height: 8),
-    Text(
-      tr('الفاتورة'),
-      style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
-    ),
+    SectionTitle(tr('الفاتورة')),
     if (shot == null)
-      OutlinedButton.icon(
+      plainButton(
+        tr('صوّر الفاتورة'),
+        icon: Icons.photo_camera_outlined,
         onPressed: busy ? null : takePhoto,
-        icon: const Icon(Icons.photo_camera_outlined),
-        label: Text(tr('صوّر الفاتورة')),
       )
     else
       Notice(
@@ -592,8 +590,10 @@ class _RiderAnythingOrderScreenState extends State<RiderAnythingOrderScreen>
             : null,
       ),
     ),
-    const SizedBox(height: 12),
-    FilledButton(
+    const SizedBox(height: 14),
+    bigButton(
+      tr('سجّلت الشراء'),
+      icon: Icons.check_circle_outline,
       onPressed:
           busy ||
               imageId == null ||
@@ -602,88 +602,93 @@ class _RiderAnythingOrderScreenState extends State<RiderAnythingOrderScreen>
               missing.length >= order.lines.length
           ? null
           : purchase,
-      child: Text(tr('سجّلت الشراء')),
     ),
-    const SizedBox(height: 18),
+    const SizedBox(height: 8),
     Wrap(
+      alignment: WrapAlignment.center,
       spacing: 8,
       children: [
-        TextButton.icon(
+        quietButton(
+          tr('سيب الطلب'),
+          icon: Icons.undo,
           onPressed: busy ? null : () => leave(forbidden: false),
-          icon: const Icon(Icons.undo),
-          label: Text(tr('سيب الطلب')),
         ),
-        TextButton.icon(
+        quietButton(
+          tr('الطلب فيه حاجة ممنوعة'),
+          icon: Icons.report_outlined,
           onPressed: busy ? null : () => leave(forbidden: true),
-          icon: const Icon(Icons.report_outlined),
-          label: Text(tr('الطلب فيه حاجة ممنوعة')),
         ),
       ],
     ),
   ];
 
   List<Widget> delivering() => [
-    Card(
-      color: tayarakCanvas,
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(
-              tr('حصّل من العميل'),
-              style: const TextStyle(fontWeight: FontWeight.w800),
-            ),
-            const SizedBox(height: 6),
-            _fact(
-              Icons.receipt_long_outlined,
-              tr('الفاتورة'),
-              egp(order.receiptPiasters ?? 0),
-            ),
-            _fact(
-              Icons.delivery_dining_outlined,
-              tr('التوصيل'),
-              egp(order.feePiasters),
-            ),
-            const Divider(),
-            Text(
-              egp(order.toPayPiasters ?? 0),
-              textAlign: TextAlign.center,
-              style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w900),
-            ),
-          ],
-        ),
+    RiderPanel(
+      color: tayarakGoldSoft,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            tr('حصّل من العميل'),
+            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+          ),
+          const SizedBox(height: 6),
+          KvLine(label: tr('الفاتورة'), value: egp(order.receiptPiasters ?? 0)),
+          KvLine(label: tr('التوصيل'), value: egp(order.feePiasters)),
+          const Divider(color: warningBorder),
+          Text(
+            egp(order.toPayPiasters ?? 0),
+            textAlign: TextAlign.center,
+            style: const TextStyle(fontSize: 30, fontWeight: FontWeight.w900),
+          ),
+        ],
       ),
     ),
-    const SizedBox(height: 12),
-    FilledButton(
+    const SizedBox(height: 4),
+    bigButton(
+      tr('سلّمت وحصّلت {amount}', {'amount': egp(order.toPayPiasters ?? 0)}),
+      icon: Icons.check_circle_outline,
       onPressed: busy ? null : deliver,
-      child: Text(
-        tr('سلّمت وحصّلت {amount}', {'amount': egp(order.toPayPiasters ?? 0)}),
-      ),
     ),
   ];
 
+  /// One request the Rider holds (design v5 ٩): who and where, the list to buy, the receipt, then the cash.
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: Text(tr('طلب رقم {code}', {'code': order.code}))),
-    body: PageBody(
+    appBar: riderBar(context, tr('طلب رقم {code}', {'code': order.code})),
+    body: KitPage(
       onRefresh: load,
       children: [
         ...notices(),
-        _InfoTile(
-          icon: Icons.storefront_outlined,
-          title:
-              order.storeName ??
-              (order.storePinned ? tr('محل متحدد') : tr('أي محل قريب')),
-          subtitle: tr('اشتري من هنا'),
-        ),
-        _InfoTile(
-          icon: Icons.place_outlined,
-          title: order.destination,
-          subtitle: order.customerName == null
-              ? null
-              : tr('العميل: {name}', {'name': isolate(order.customerName!)}),
+        KitList(
+          children: [
+            KitRow(
+              icon: Icons.storefront_outlined,
+              title:
+                  order.storeName ??
+                  (order.storePinned ? tr('محل متحدد') : tr('أي محل قريب')),
+              subtitle: tr('اشتري من هنا'),
+              trailing: order.earningsPiasters == null
+                  ? null
+                  : StatusChip(
+                      tr('هتكسب {amount}', {
+                        'amount': egp(order.earningsPiasters!),
+                      }),
+                      tone: Tone.success,
+                    ),
+            ),
+            KitRow(
+              icon: Icons.place_outlined,
+              iconColor: infoInk,
+              iconBackground: infoSoft,
+              title: order.destination,
+              subtitle: order.customerName == null
+                  ? null
+                  : tr('العميل: {name}', {
+                      'name': isolate(order.customerName!),
+                    }),
+            ),
+          ],
         ),
         if (order.canChat)
           AnythingChatTile(
@@ -692,7 +697,7 @@ class _RiderAnythingOrderScreenState extends State<RiderAnythingOrderScreen>
             orderId: order.id,
             code: order.code,
           ),
-        const SizedBox(height: 8),
+        const KitBand(),
         if (order.status == 'ACCEPTED') ...buying(),
         if (order.status == 'PURCHASED') ...delivering(),
         if (order.finished || order.status == 'OPEN')
@@ -737,49 +742,44 @@ class _RiderAnythingTileState extends State<RiderAnythingTile> {
   Widget build(BuildContext context) {
     final b = board;
     if (b == null || b.reason == 'CLOSED') return const SizedBox.shrink();
-    return LinkTile(
-      icon: Icons.shopping_basket_outlined,
-      title: tr('اطلب أي حاجة'),
-      subtitle: b.mine.isNotEmpty
-          ? tr('عندك طلب شغال')
-          : b.open.isEmpty
-          ? tr('مفيش طلبات قريبة دلوقتي')
-          : tr('{n} طلب قريب منك', {'n': '${b.open.length}'}),
-      onTap: () async {
-        await Navigator.push<void>(
-          context,
-          MaterialPageRoute(
-            builder: (_) =>
-                RiderAnythingScreen(api: widget.api, photo: widget.photo),
+    Future<void> show() async {
+      await Navigator.push<void>(
+        context,
+        MaterialPageRoute(
+          builder: (_) =>
+              RiderAnythingScreen(api: widget.api, photo: widget.photo),
+        ),
+      );
+      await load();
+    }
+
+    return RiderPanel(
+      padding: const EdgeInsets.symmetric(horizontal: 14),
+      child: KitRow(
+        icon: Icons.shopping_basket_outlined,
+        iconColor: warningInk,
+        iconBackground: tayarakGoldSoft,
+        title: tr('اطلب أي حاجة'),
+        subtitle: b.mine.isNotEmpty
+            ? tr('عندك طلب شغال')
+            : b.open.isEmpty
+            ? tr('مفيش طلبات قريبة دلوقتي')
+            : tr('{n} طلب قريب منك', {'n': '${b.open.length}'}),
+        onTap: show,
+        trailing: OutlinedButton(
+          style: OutlinedButton.styleFrom(
+            foregroundColor: tayarakDeepRed,
+            side: const BorderSide(color: tayarakRed, width: 1.5),
+            minimumSize: const Size(48, 48),
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12),
+            ),
           ),
-        );
-        await load();
-      },
+          onPressed: show,
+          child: Text(tr('شوفهم')),
+        ),
+      ),
     );
   }
-}
-
-/// A fact, not a link: full contrast, no arrow.
-class _InfoTile extends StatelessWidget {
-  const _InfoTile({required this.icon, required this.title, this.subtitle});
-  final IconData icon;
-  final String title;
-  final String? subtitle;
-  @override
-  Widget build(BuildContext context) => Card(
-    child: ListTile(
-      minTileHeight: 64,
-      leading: Icon(icon, color: tayarakRed),
-      title: Text(
-        title,
-        style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w700),
-      ),
-      subtitle: subtitle == null
-          ? null
-          : Text(
-              subtitle!,
-              style: const TextStyle(color: tayarakMuted, fontSize: 13),
-            ),
-    ),
-  );
 }

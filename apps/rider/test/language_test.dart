@@ -132,15 +132,27 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('سلّم للعميل'), findsOneWidget);
 
+    // Design v5: the language row lives in «حسابي».
+    await tester.tap(find.text('حسابي'));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.byKey(const ValueKey('language-switch')),
+      300,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.ensureVisible(find.byKey(const ValueKey('language-switch')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('language-switch')));
     await tester.pumpAndSettle();
     expect(appLanguage.value, AppLanguage.en);
+    await tester.tap(find.text('Orders'));
+    await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Refresh trip and offers'));
     await tester.pumpAndSettle();
     expect(direction(tester), TextDirection.ltr);
-    expect(find.text('Test Rider'), findsOneWidget);
+    expect(find.textContaining('Test'), findsOneWidget);
     expect(find.text('Deliver to the customer'), findsOneWidget);
-    expect(find.text('Accept offer'), findsOneWidget);
+    expect(find.text('Accept order'), findsOneWidget);
     expect(
       find.text('New offer').evaluate().length +
           find.text('Available offers').evaluate().length,
@@ -148,17 +160,24 @@ void main() {
     );
     expect(appTexts(tester).where(arabic.hasMatch).toList(), isEmpty);
 
-    await tester.tap(find.text('My earnings'));
+    await tester.tap(find.text('My money'));
     await tester.pumpAndSettle();
     expect(appTexts(tester).where(arabic.hasMatch).toList(), isEmpty);
-    await tester.tap(find.text('Home'));
+    await tester.tap(find.text('My account'));
     await tester.pumpAndSettle();
-
+    expect(appTexts(tester).where(arabic.hasMatch).toList(), isEmpty);
+    await tester.scrollUntilVisible(
+      find.byKey(const ValueKey('language-switch')),
+      300,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.ensureVisible(find.byKey(const ValueKey('language-switch')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('language-switch')));
     await tester.pumpAndSettle();
     expect(appLanguage.value, AppLanguage.ar);
     expect(direction(tester), TextDirection.rtl);
-    expect(find.text('الرئيسية'), findsOneWidget);
+    expect(find.text('الطلبات'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
     api.close();
   });

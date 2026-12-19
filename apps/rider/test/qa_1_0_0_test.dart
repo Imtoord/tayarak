@@ -266,7 +266,7 @@ void main() {
       await tester.tap(find.text('موافق، اتصل'));
       await tester.pumpAndSettle();
       expect(service.availability, [true]);
-      expect(find.text('متصل وبتستقبل عروض'), findsOneWidget);
+      expect(find.text('متصل • مستني طلبات'), findsOneWidget);
       await tester.pumpWidget(const SizedBox());
       await gps.fixes.close();
       await gps.status.close();

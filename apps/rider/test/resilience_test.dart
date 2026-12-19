@@ -100,16 +100,16 @@ void main() {
     expect(find.textContaining('المسار ماتحدثش'), findsOneWidget);
     expect(
       tester
-          .widget<FilledButton>(find.widgetWithText(FilledButton, 'اقبل العرض'))
+          .widget<FilledButton>(find.widgetWithText(FilledButton, 'اقبل الطلب'))
           .onPressed,
       isNotNull,
     );
 
     routeStatus = 200;
-    await tester.tap(find.text('اقبل العرض'));
+    await tester.tap(find.text('اقبل الطلب'));
     await tester.pumpAndSettle();
     expect(find.textContaining('البيانات اتغيّرت'), findsOneWidget);
-    expect(find.text('اقبل العرض'), findsNothing);
+    expect(find.text('اقبل الطلب'), findsNothing);
     expect(find.text('سلّم للعميل'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
     api.close();
@@ -304,7 +304,7 @@ void main() {
       await tester.pumpWidget(app(ConnectedRider(client: api)));
       await tester.tap(find.byTooltip('تحديث الرحلة والعروض'));
       await tester.pumpAndSettle();
-      expect(find.text('اقبل العرض'), findsOneWidget);
+      expect(find.text('اقبل الطلب'), findsOneWidget);
 
       // The background refresh starts and is still waiting for the server.
       // The app times its refresh by the wall clock: let real time pass, then let its 1-second tick run.
@@ -314,7 +314,7 @@ void main() {
       );
       await tester.pump(const Duration(seconds: 1));
       await tester.pump();
-      final accept = find.widgetWithText(FilledButton, 'اقبل العرض');
+      final accept = find.widgetWithText(FilledButton, 'اقبل الطلب');
       expect(tester.widget<FilledButton>(accept).onPressed, isNotNull);
       await tester.tap(accept);
       await tester.pump();

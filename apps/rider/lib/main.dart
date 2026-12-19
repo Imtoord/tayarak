@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:material_ui/material_ui.dart';
 import 'package:tayarak_api/account_screens.dart';
 import 'package:tayarak_api/crash_reports.dart';
+import 'package:tayarak_api/rider_kit.dart';
 import 'package:tayarak_api/splash.dart';
 import 'package:tayarak_api/tayarak_api.dart';
 import 'package:flutter/services.dart';
@@ -128,13 +129,15 @@ class _RiderDemoState extends State<RiderDemo> {
   Widget build(BuildContext context) {
     final model = simulation;
     return Scaffold(
-      appBar: AppBar(
-        title: Text(tr('طيارك • رحلة تجريبية')),
+      appBar: riderBar(
+        context,
+        tr('طيارك • رحلة تجريبية'),
         actions: [
-          IconButton(
+          RoundAction(
+            icon: Icons.restart_alt,
             tooltip: tr('إعادة التجربة'),
+            size: 48,
             onPressed: model?.reset,
-            icon: const Icon(Icons.restart_alt),
           ),
         ],
       ),
@@ -148,14 +151,9 @@ class _RiderDemoState extends State<RiderDemo> {
               child: ListView(
                 padding: const EdgeInsets.all(16),
                 children: [
-                  Text(
+                  SandboxStrip(
                     tr('DEMO • محاكاة فقط — مفيش تتبع GPS أو طلبات حقيقية'),
-                    style: const TextStyle(
-                      color: tayarakDeepRed,
-                      fontWeight: FontWeight.bold,
-                    ),
                   ),
-                  const SizedBox(height: 8),
                   Text(
                     tr('{count} طلبات تجريبية • دراجة نارية • بدون أموال', {
                       'count': '\u2066${model.accepted ? 3 : 2} / 3\u2069',
@@ -349,9 +347,11 @@ class _RiderDemoState extends State<RiderDemo> {
                       ),
                     ],
                   ),
-                  Card(
+                  RiderPanel(
+                    accent: model.canAccept,
+                    margin: const EdgeInsets.symmetric(vertical: 12),
                     child: Padding(
-                      padding: const EdgeInsets.all(16),
+                      padding: EdgeInsets.zero,
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
@@ -364,7 +364,11 @@ class _RiderDemoState extends State<RiderDemo> {
                               'قبول محلي للتجربة فقط. فحص السعة والمسار والنقد الفعلي مسؤولية الخادم.',
                             ),
                           ),
+                          const SizedBox(height: 10),
                           FilledButton(
+                            style: FilledButton.styleFrom(
+                              minimumSize: const Size.fromHeight(56),
+                            ),
                             onPressed: model.canAccept
                                 ? () {
                                     model.accept();

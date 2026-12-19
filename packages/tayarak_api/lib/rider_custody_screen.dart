@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import 'rider_kit.dart';
 import 'tayarak_api.dart';
 import 'l10n.dart';
 import 'ui.dart';
@@ -175,10 +176,9 @@ class _RiderCustodyScreenState extends State<RiderCustodyScreen> {
   Widget build(BuildContext context) => Directionality(
     textDirection: appTextDirection,
     child: Scaffold(
-      appBar: AppBar(
-        title: Text(
-          widget.historyOnly ? tr('استلامات سابقة') : tr('استلام البضاعة'),
-        ),
+      appBar: riderBar(
+        context,
+        widget.historyOnly ? tr('استلامات سابقة') : tr('استلام البضاعة'),
       ),
       body: Center(
         child: ConstrainedBox(
@@ -377,7 +377,7 @@ class _RiderPickupDetailState extends State<RiderPickupDetail> {
     return Directionality(
       textDirection: appTextDirection,
       child: Scaffold(
-        appBar: AppBar(title: Text(tr('استلام البضاعة من المحل'))),
+        appBar: riderBar(context, tr('استلام البضاعة من المحل')),
         body: Center(
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 680),
