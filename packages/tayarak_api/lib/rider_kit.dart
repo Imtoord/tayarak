@@ -1144,8 +1144,10 @@ class KitPage extends StatelessWidget {
     required this.children,
     this.onRefresh,
     this.bottom,
+    this.controller,
   });
   final List<Widget> children;
+  final ScrollController? controller;
   final Future<void> Function()? onRefresh;
 
   /// The one big button fixed under the list, above the keyboard and the system bar.
@@ -1157,31 +1159,34 @@ class KitPage extends StatelessWidget {
         MediaQuery.paddingOf(context).horizontal;
     final side = 16 + ((width - 720) / 2).clamp(0.0, double.infinity);
     final list = ListView(
+      controller: controller,
       padding: EdgeInsets.fromLTRB(side, 4, side, 24),
       physics: const AlwaysScrollableScrollPhysics(),
       children: children,
     );
-    return SafeArea(
-      top: false,
-      child: Column(
-        children: [
-          Expanded(
-            child: onRefresh == null
-                ? list
-                : RefreshIndicator(onRefresh: onRefresh!, child: list),
-          ),
-          if (bottom != null)
-            DecoratedBox(
-              decoration: const BoxDecoration(
-                color: tayarakSurface,
-                border: Border(top: BorderSide(color: tayarakLine)),
-              ),
-              child: Padding(
-                padding: EdgeInsets.fromLTRB(side, 12, side, 12),
-                child: bottom,
-              ),
+    return RiderLook(
+      child: SafeArea(
+        top: false,
+        child: Column(
+          children: [
+            Expanded(
+              child: onRefresh == null
+                  ? list
+                  : RefreshIndicator(onRefresh: onRefresh!, child: list),
             ),
-        ],
+            if (bottom != null)
+              DecoratedBox(
+                decoration: const BoxDecoration(
+                  color: tayarakSurface,
+                  border: Border(top: BorderSide(color: tayarakLine)),
+                ),
+                child: Padding(
+                  padding: EdgeInsets.fromLTRB(side, 12, side, 12),
+                  child: bottom,
+                ),
+              ),
+          ],
+        ),
       ),
     );
   }
@@ -1203,4 +1208,114 @@ class _Dots extends CustomPainter {
 
   @override
   bool shouldRepaint(_Dots oldDelegate) => false;
+}
+
+/// Two or three choices in a soft grey bar; the chosen one is white (design v5 «.seg»).
+class KitSegments extends StatelessWidget {
+  const KitSegments({
+    super.key,
+    required this.labels,
+    required this.selected,
+    required this.onChanged,
+  });
+  final List<String> labels;
+  final int selected;
+
+  /// Null while the page is busy.
+  final ValueChanged<int>? onChanged;
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.all(4),
+    decoration: BoxDecoration(
+      color: tayarakCanvas,
+      borderRadius: BorderRadius.circular(14),
+    ),
+    child: Row(
+      children: [
+        for (final (index, label) in labels.indexed)
+          Expanded(
+            child: Semantics(
+              selected: index == selected,
+              button: true,
+              child: Material(
+                color: index == selected ? tayarakSurface : Colors.transparent,
+                elevation: index == selected ? 1 : 0,
+                borderRadius: BorderRadius.circular(10),
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(10),
+                  onTap: onChanged == null ? null : () => onChanged!(index),
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(minHeight: 48),
+                    child: Center(
+                      child: Text(
+                        label,
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          color: index == selected ? tayarakInk : tayarakMuted,
+                          fontWeight: index == selected
+                              ? FontWeight.w800
+                              : FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+      ],
+    ),
+  );
+}
+
+/// The v5 look for a Rider screen built from the shared parts: 56-high buttons with the red one main action, white
+/// cards with a thin edge and an even gap. Wraps a screen's body.
+class RiderLook extends StatelessWidget {
+  const RiderLook({super.key, required this.child});
+  final Widget child;
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final shape = RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(16),
+    );
+    const label = TextStyle(
+      fontFamily: 'Cairo',
+      fontSize: 16,
+      fontWeight: FontWeight.w800,
+    );
+    return Theme(
+      data: theme.copyWith(
+        cardTheme: CardThemeData(
+          color: tayarakSurface,
+          surfaceTintColor: Colors.transparent,
+          elevation: 0,
+          margin: const EdgeInsets.only(bottom: 12),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(18),
+            side: const BorderSide(color: tayarakLine),
+          ),
+        ),
+        filledButtonTheme: FilledButtonThemeData(
+          style: FilledButton.styleFrom(
+            backgroundColor: tayarakRed,
+            foregroundColor: Colors.white,
+            minimumSize: const Size(64, 56),
+            shape: shape,
+            textStyle: label,
+          ),
+        ),
+        outlinedButtonTheme: OutlinedButtonThemeData(
+          style: OutlinedButton.styleFrom(
+            foregroundColor: tayarakInk,
+            minimumSize: const Size(64, 52),
+            side: const BorderSide(color: tayarakField),
+            shape: shape,
+            textStyle: label.copyWith(fontWeight: FontWeight.w700),
+          ),
+        ),
+      ),
+      child: child,
+    );
+  }
 }

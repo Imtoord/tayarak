@@ -7,6 +7,7 @@ library;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'rider_kit.dart';
 import 'tayarak_api.dart';
 import 'ui.dart';
 import 'l10n.dart';
@@ -95,38 +96,40 @@ class _RiderStatementScreenState extends State<RiderStatementScreen> {
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(done)));
   }
 
+  /// Design v5 ١٢: the period with arrows, the summary in a few lines, each movement, and the copy buttons.
   @override
   Widget build(BuildContext context) {
     final s = statement;
     return Scaffold(
-      appBar: AppBar(title: Text(tr('كشف حسابك'))),
-      body: PageBody(
+      appBar: riderBar(context, tr('كشف حسابك')),
+      body: KitPage(
         onRefresh: load,
+        bottom: s == null || s.summary == null
+            ? null
+            : OutlinedButton.icon(
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: tayarakDeepRed,
+                  side: const BorderSide(color: tayarakRed, width: 1.5),
+                  minimumSize: const Size.fromHeight(56),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(16),
+                  ),
+                ),
+                onPressed: () => copy(
+                  liveStatementText(s),
+                  tr('الملخص اتنسخ. الصقه في رسالة.'),
+                ),
+                icon: const Icon(Icons.copy_all_outlined),
+                label: Text(tr('انسخ الملخص للمشاركة')),
+              ),
         children: [
-          SegmentedButton<bool>(
-            segments: [
-              ButtonSegment(value: false, label: Text(tr('أسبوع'))),
-              ButtonSegment(value: true, label: Text(tr('شهر'))),
-            ],
-            selected: {monthly},
-            onSelectionChanged: busy
-                ? null
-                : (v) {
-                    setState(() {
-                      monthly = v.first;
-                      statement = null;
-                    });
-                    load();
-                  },
-          ),
-          const SizedBox(height: 8),
           Row(
             children: [
-              IconButton(
+              RoundAction(
+                icon: Icons.chevron_right,
                 tooltip: tr('الفترة اللي قبلها'),
-                constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+                size: 48,
                 onPressed: busy ? null : () => move(-1),
-                icon: const Icon(Icons.chevron_right),
               ),
               Expanded(
                 child: Text(
@@ -139,95 +142,104 @@ class _RiderStatementScreenState extends State<RiderStatementScreen> {
                           ),
                         }),
                   textAlign: TextAlign.center,
+                  style: const TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w800,
+                  ),
                 ),
               ),
-              IconButton(
+              RoundAction(
+                icon: Icons.chevron_left,
                 tooltip: tr('الفترة اللي بعدها'),
-                constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+                size: 48,
                 onPressed: busy ? null : () => move(1),
-                icon: const Icon(Icons.chevron_left),
               ),
             ],
           ),
+          const SizedBox(height: 10),
+          KitSegments(
+            labels: [tr('أسبوع'), tr('شهر')],
+            selected: monthly ? 1 : 0,
+            onChanged: busy
+                ? null
+                : (v) {
+                    setState(() {
+                      monthly = v == 1;
+                      statement = null;
+                    });
+                    load();
+                  },
+          ),
+          const SizedBox(height: 12),
           if (busy) const LinearProgressIndicator(),
           if (error != null) Notice(error!),
           if (s != null && s.summary == null)
             Notice(tr('الخدمة لسه ماتدعمش ملخص الكشف. حدّث التطبيق بعدين.')),
           if (s != null && s.summary != null) ...[
-            Card(
-              child: Padding(
-                padding: const EdgeInsets.all(14),
-                child: Column(
-                  children: [
-                    for (final (label, value) in liveStatementLines(s))
-                      Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 4),
-                        child: Row(
-                          children: [
-                            Expanded(child: Text(label)),
-                            Text(
-                              '\u2066$value\u2069',
-                              style: const TextStyle(
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                  ],
-                ),
+            RiderPanel(
+              child: Column(
+                children: [
+                  for (final (label, value) in liveStatementLines(s))
+                    KvLine(label: label, value: '\u2066$value\u2069'),
+                ],
               ),
             ),
             Text(
               tr(
                 'المبالغ بالجنيه. القيود الملغية مش محسوبة في الملخص. البضاعة والتوصيل والعمولة كل واحد لوحده.',
               ),
+              style: const TextStyle(color: tayarakMuted, fontSize: 13),
             ),
-            const SizedBox(height: 12),
-            FilledButton.icon(
-              style: FilledButton.styleFrom(
-                minimumSize: const Size.fromHeight(48),
-              ),
+            const SizedBox(height: 8),
+            plainButton(
+              tr('انسخ الكشف (CSV)'),
+              icon: Icons.table_view_outlined,
               onPressed: () => copy(
                 liveStatementCsv(s),
                 tr('الكشف اتنسخ كملف CSV. الصقه في رسالة أو ملف.'),
               ),
-              icon: const Icon(Icons.copy_all_outlined),
-              label: Text(tr('انسخ الكشف (CSV)')),
             ),
-            const SizedBox(height: 8),
-            OutlinedButton.icon(
-              style: OutlinedButton.styleFrom(
-                minimumSize: const Size.fromHeight(48),
-              ),
-              onPressed: () => copy(
-                liveStatementText(s),
-                tr('الملخص اتنسخ. الصقه في رسالة.'),
-              ),
-              icon: const Icon(Icons.share_outlined),
-              label: Text(tr('انسخ الملخص للمشاركة')),
-            ),
-            const SizedBox(height: 12),
+            SectionTitle(tr('الحركات')),
             if (s.rows.isEmpty)
               EmptyState(
                 icon: Icons.receipt_long_outlined,
                 title: tr('مفيش حركات في الفترة دي'),
                 message: tr('جرّب فترة تانية.'),
               ),
-            for (final r in s.rows)
-              ListTile(
-                title: Text(liveKindLabels[r.kind] ?? r.kind),
-                subtitle: Text(
-                  [
-                    if (r.recordedAt != null) cairoMoment(r.recordedAt!),
-                    if (r.reversed) tr('اتلغى'),
-                    if (r.kind == 'ANYTHING_REFUSAL_REIMBURSEMENT' &&
-                        r.answer == 'CONFIRMED')
-                      tr('أكدت إنك استلمتها'),
-                  ].join(' • '),
-                ),
-                trailing: Text(egp(r.amountPiasters)),
-              ),
+            KitList(
+              children: [
+                for (final r in s.rows)
+                  KitRow(
+                    icon: switch (r.kind) {
+                      'CUSTOMER_FEE_COLLECTION' => Icons.delivery_dining,
+                      'RIDER_COMMISSION_ACCRUAL' ||
+                      'RIDER_COMMISSION_PAYMENT' =>
+                        Icons.account_balance_outlined,
+                      _ => Icons.receipt_long_outlined,
+                    },
+                    title: liveKindLabels[r.kind] ?? r.kind,
+                    subtitle: [
+                      if (r.orderId != null)
+                        tr('طلب {code}', {'code': orderCode(r.orderId!)}),
+                      if (r.recordedAt != null) cairoMoment(r.recordedAt!),
+                      if (r.reversed) tr('اتلغى'),
+                      if (r.kind == 'ANYTHING_REFUSAL_REIMBURSEMENT' &&
+                          r.answer == 'CONFIRMED')
+                        tr('أكدت إنك استلمتها'),
+                    ].join(' • '),
+                    trailing: Text(
+                      egp(r.amountPiasters),
+                      style: TextStyle(
+                        color: r.reversed ? tayarakMuted : tayarakInk,
+                        fontWeight: FontWeight.w800,
+                        decoration: r.reversed
+                            ? TextDecoration.lineThrough
+                            : null,
+                      ),
+                    ),
+                  ),
+              ],
+            ),
             // D19: the platform paid the Rider back for goods a customer refused; the Rider confirms the cash arrived.
             for (final r in s.rows.where(
               (r) =>

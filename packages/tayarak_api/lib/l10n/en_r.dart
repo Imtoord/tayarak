@@ -9,4 +9,7 @@ const enR = <String, String>{
   'باقي {seconds} ثانية على العرض': '{seconds} seconds left on the offer',
   '١ استلم من المحل': '1 Pick up from the shop',
   '٢ وصّل للعميل': '2 Deliver to the customer',
+  // live_screen.dart, rider_statement_screen.dart
+  'طلباتي الشغالة': 'My active orders',
+  'الحركات': 'Movements',
 };
