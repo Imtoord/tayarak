@@ -586,6 +586,9 @@ class _CustomerMarketState extends State<CustomerMarket> with ApiWork {
   bool more = false;
   int regionPick = 0;
 
+  /// Design v5: the area is chosen on the home; here it is one quiet line until the customer asks to change it.
+  bool changingRegion = false;
+
   /// The quiet filters; each one works from what the list already says.
   bool openOnly = false, topRated = false, withOffer = false;
 
@@ -854,28 +857,64 @@ class _CustomerMarketState extends State<CustomerMarket> with ApiWork {
                 physics: const AlwaysScrollableScrollPhysics(),
                 padding: const EdgeInsets.only(bottom: 24),
                 children: [
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 4, 16, 6),
-                    child: TayarakSelect<String>(
-                      key: ValueKey('$regionId-$busy-$regionPick'),
-                      initialValue: regionId,
-                      decoration: InputDecoration(
-                        labelText: tr('منطقة الخدمة'),
-                        prefixIcon: const Icon(
-                          Icons.location_on_outlined,
-                          color: tayarakRed,
+                  if (regionId == null || changingRegion)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 4, 16, 6),
+                      child: TayarakSelect<String>(
+                        key: ValueKey('$regionId-$busy-$regionPick'),
+                        initialValue: regionId,
+                        decoration: InputDecoration(
+                          labelText: tr('منطقة الخدمة'),
+                          prefixIcon: const Icon(
+                            Icons.location_on_outlined,
+                            color: tayarakRed,
+                          ),
                         ),
+                        options: [
+                          for (final r in regions) SelectOption(r.id, r.name),
+                        ],
+                        onChanged: busy
+                            ? null
+                            : (value) {
+                                if (value != null) {
+                                  setState(() => changingRegion = false);
+                                  select(value);
+                                }
+                              },
                       ),
-                      options: [
-                        for (final r in regions) SelectOption(r.id, r.name),
-                      ],
-                      onChanged: busy
-                          ? null
-                          : (value) {
-                              if (value != null) select(value);
-                            },
+                    )
+                  else
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 0, 8, 4),
+                      child: Wrap(
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          const Icon(
+                            Icons.location_on,
+                            color: tayarakRed,
+                            size: 20,
+                          ),
+                          const SizedBox(width: 6),
+                          Text(
+                            tr('التوصيل لـ {area}', {
+                              'area':
+                                  regions
+                                      .where((r) => r.id == regionId)
+                                      .firstOrNull
+                                      ?.name ??
+                                  '',
+                            }),
+                            style: const TextStyle(fontWeight: FontWeight.w700),
+                          ),
+                          TextButton(
+                            onPressed: busy
+                                ? null
+                                : () => setState(() => changingRegion = true),
+                            child: Text(tr('غيّر المنطقة')),
+                          ),
+                        ],
+                      ),
                     ),
-                  ),
                   Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 16),
                     child: stateNotice(),

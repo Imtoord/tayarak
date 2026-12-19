@@ -69,6 +69,7 @@ const customerEnglish = <String, String>{
   'فضّي السلة وغيّر': "Empty basket and change",
   'محلات طيارك': "Tayarak shops",
   'منطقة الخدمة': "Service area",
+  'غيّر المنطقة': "Change area",
   'الكل': "All",
   'مطاعم': "Restaurants",
   'بقالة': "Grocery",

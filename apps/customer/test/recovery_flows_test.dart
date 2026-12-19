@@ -166,6 +166,9 @@ void main() {
     await tester.pumpWidget(app(CustomerMarket(api: api)));
     await tester.pumpAndSettle();
     Future<void> pick(String answer) async {
+      // Design v5: the chosen area is one line; «غيّر المنطقة» opens the picker.
+      await tester.tap(find.text('غيّر المنطقة'));
+      await tester.pumpAndSettle();
       await tester.tap(find.byType(TayarakSelect<String>));
       await tester.pumpAndSettle();
       await tester.tap(find.text('المنطقة التانية').last);
@@ -176,7 +179,7 @@ void main() {
 
     await pick('أفضل في منطقتي');
     expect((qty, region), (2, 'r1'));
-    expect(find.text('المنطقة الأولى'), findsOneWidget);
+    expect(find.text('التوصيل لـ المنطقة الأولى'), findsOneWidget);
     await pick('فضّي السلة وغيّر');
     expect((qty, region), (0, 'r2'));
     expect(tester.takeException(), isNull);
