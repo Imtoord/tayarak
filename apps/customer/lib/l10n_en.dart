@@ -774,4 +774,5 @@ const customerEnglish = <String, String>{
   'لسه مفيش تقييمات': "No ratings yet",
   'جديد': "New",
   '{n} رسالة جديدة': "{n} new messages",
+  'المشاوير': "Rides",
 };

@@ -7,6 +7,7 @@ import 'package:tayarak_api/l10n.dart';
 import 'package:tayarak_api/reviews_screen.dart';
 import 'package:tayarak_api/tayarak_api.dart';
 import 'package:tayarak_api/ui.dart';
+import 'package:tayarak_customer/connected_customer.dart';
 import 'package:tayarak_customer/customer_ride.dart';
 import 'package:tayarak_customer/l10n_en.dart';
 import 'package:tayarak_customer/main.dart';
@@ -653,8 +654,10 @@ void main() {
       }
       return response({'items': []});
     });
-    await t.pumpWidget(app(CustomerRides(api: api)));
+    // Design v5: the rides are a part of «طلباتي».
+    await t.pumpWidget(app(CustomerOrders(api: api)));
     await t.pumpAndSettle();
+    expect(find.text('المشاوير'), findsOneWidget);
     expect(find.text('المشوار خلص'), findsOneWidget);
     expect(find.text('المشوار اتلغى'), findsOneWidget);
     expect(find.textContaining('123,456.75'), findsNWidgets(2));
@@ -664,23 +667,14 @@ void main() {
     await close(t, api);
   });
 
-  testWidgets(
-    'an empty list offers a first ride only when one can be asked for',
-    (t) async {
-      phone(t);
-      final api = await logged((request) async => response({'items': []}));
-      var asked = 0;
-      await t.pumpWidget(app(CustomerRides(api: api, onNew: () => asked++)));
-      await t.pumpAndSettle();
-      expect(find.text('لسه مفيش مشاوير'), findsOneWidget);
-      await t.tap(find.text('اطلب مشوار'));
-      expect(asked, 1);
-      await t.pumpWidget(app(CustomerRides(key: UniqueKey(), api: api)));
-      await t.pumpAndSettle();
-      expect(find.text('اطلب مشوار'), findsNothing);
-      await close(t, api);
-    },
-  );
+  testWidgets('no rides: «طلباتي» has no part for them', (t) async {
+    phone(t);
+    final api = await logged((request) async => response({'items': []}));
+    await t.pumpWidget(app(CustomerOrders(api: api)));
+    await t.pumpAndSettle();
+    expect(find.text('المشاوير'), findsNothing);
+    await close(t, api);
+  });
 
   group('the home tile', () {
     /// Presses the tile itself. Whether it can be reached and pressed on a phone is checked by the tour and the
@@ -922,9 +916,9 @@ void main() {
     expect(find.text('Start code'), findsOneWidget);
     expect(left(), isEmpty);
 
-    await t.pumpWidget(english(CustomerRides(api: api)));
+    await t.pumpWidget(english(CustomerOrders(api: api)));
     await t.pumpAndSettle();
-    expect(find.text('My rides'), findsOneWidget);
+    expect(find.text('Rides'), findsOneWidget);
     expect(left(), isEmpty);
     await close(t, api);
   });

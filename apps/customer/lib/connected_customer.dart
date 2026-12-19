@@ -258,24 +258,6 @@ class CustomerAccount extends StatefulWidget {
 
 /// «حسابي» (design v5, picture 9): the customer's name, the invite card, and one clean list.
 class _CustomerAccountState extends State<CustomerAccount> with ApiWork {
-  /// "My rides" appears once the customer has taken one; where rides are closed it never does.
-  bool hasRides = false;
-  @override
-  void initState() {
-    super.initState();
-    loadRides();
-  }
-
-  Future<void> loadRides() async {
-    if (!widget.api.authenticated) return;
-    try {
-      final any = (await widget.api.rides()).isNotEmpty;
-      if (mounted && any != hasRides) setState(() => hasRides = any);
-    } catch (_) {
-      // The account page never depends on this.
-    }
-  }
-
   Future<void> go(Widget page) async {
     await Navigator.push(
       context,
@@ -446,7 +428,6 @@ class _CustomerAccountState extends State<CustomerAccount> with ApiWork {
               onSignedIn: () async {
                 setState(() {});
                 widget.onSignedIn?.call();
-                loadRides();
               },
             ),
           )
@@ -476,13 +457,6 @@ class _CustomerAccountState extends State<CustomerAccount> with ApiWork {
             subtitle: tr('رصيد الخصم من الدعوات وصلاحيته'),
             onTap: () => go(CreditsScreen(api: api)),
           ),
-          if (hasRides)
-            ListRow(
-              icon: Icons.two_wheeler,
-              title: tr('مشاويري'),
-              subtitle: tr('مشاويرك الشخصية وحالتها'),
-              onTap: () => go(CustomerRides(api: api)),
-            ),
           ListRow(
             icon: Icons.forum_outlined,
             title: tr('محادثاتي'),
@@ -2918,7 +2892,7 @@ class _CustomerCartState extends State<CustomerCart> with ApiWork {
 }
 
 /// The kinds of things «طلباتي» lists (design v5, picture 8).
-enum OrdersPart { orders, anything, parcels }
+enum OrdersPart { orders, anything, parcels, rides }
 
 class CustomerOrders extends StatefulWidget {
   const CustomerOrders({super.key, required this.api, this.onSignIn});
@@ -2940,6 +2914,18 @@ class _CustomerOrdersState extends State<CustomerOrders> with ApiWork {
 
   /// The real order on its way, with its shops and progress, for the card on top.
   LiveCustomerOrder? moving;
+
+  /// Personal rides, in their own part once the customer has taken one.
+  List<RideSummary> rides = const [];
+  Future<void> loadRides() async {
+    try {
+      final rows = await widget.api.rides();
+      if (mounted) setState(() => rides = rows);
+    } catch (_) {
+      // Rides closed in this area: no part for them.
+    }
+  }
+
   OrdersPart part = OrdersPart.orders;
 
   Future<void> loadAnything() async {
@@ -2983,6 +2969,7 @@ class _CustomerOrdersState extends State<CustomerOrders> with ApiWork {
   Future<void> quietRefresh() async {
     unawaited(loadAnything());
     unawaited(loadMoving());
+    unawaited(loadRides());
     try {
       final page = await widget.api.orders();
       if (!mounted || busy) return;
@@ -3004,6 +2991,7 @@ class _CustomerOrdersState extends State<CustomerOrders> with ApiWork {
     if (!next) {
       unawaited(loadAnything());
       unawaited(loadMoving());
+      unawaited(loadRides());
     }
     final page = await widget.api.orders(cursor: next ? cursor : null);
     if (mounted) {
@@ -3534,6 +3522,7 @@ class _CustomerOrdersState extends State<CustomerOrders> with ApiWork {
       (OrdersPart.orders, tr('الطلبات')),
       if (anything.isNotEmpty) (OrdersPart.anything, tr('اطلب أي حاجة')),
       if (parcels.isNotEmpty) (OrdersPart.parcels, tr('الطرود')),
+      if (rides.isNotEmpty) (OrdersPart.rides, tr('المشاوير')),
     ];
     var showing = parts.any((p) => p.$1 == part) ? part : OrdersPart.orders;
     // Nothing among the shop orders: the first part that has something opens instead.
@@ -3648,6 +3637,16 @@ class _CustomerOrdersState extends State<CustomerOrders> with ApiWork {
                     ),
                 ] else if (showing == OrdersPart.anything) ...[
                   for (final request in anything) anythingCard(request),
+                ] else if (showing == OrdersPart.rides) ...[
+                  for (final ride in rides)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                      child: RideCard(
+                        api: widget.api,
+                        ride: ride,
+                        onBack: loadRides,
+                      ),
+                    ),
                 ] else ...[
                   for (final order in parcels) parcelCard(order),
                   if (cursor != null)
@@ -4050,10 +4049,6 @@ class OrderProgress extends StatelessWidget {
   }
 }
 
-extension on String {
-  String? get nullIfEmpty => isEmpty ? null : this;
-}
-
 /// A shop in a list (design v5, picture 2): its square picture, its name with the rating right beside it, what it
 /// cooks, and its preparation time and lowest delivery fee, each only when the service gives it. A closed shop is
 /// quieter and says when it opens.
@@ -4161,13 +4156,4 @@ class ShopRow extends StatelessWidget {
       ),
     );
   }
-}
-
-String? shopSubtitle(Branch branch) {
-  final label = [if (branch.label != branch.vendorName) branch.label]
-      .join(' • ')
-      .nullIfEmpty;
-  final closed = branch.closedLine();
-  if (closed == null) return label;
-  return label == null ? closed : '$label\n$closed';
 }

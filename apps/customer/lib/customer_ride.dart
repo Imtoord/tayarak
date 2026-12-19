@@ -1483,119 +1483,75 @@ class RideSteps extends StatelessWidget {
 
 // ---- My rides -----------------------------------------------------------------------------------------------
 
-class CustomerRides extends StatefulWidget {
-  const CustomerRides({super.key, required this.api, this.onNew});
-  final TayarakApi api;
-
-  /// Opens a new request; without it the empty list offers nothing to press.
-  final VoidCallback? onNew;
-  @override
-  State<CustomerRides> createState() => _CustomerRidesState();
-}
-
-class _CustomerRidesState extends State<CustomerRides> with ApiWork {
-  List<RideSummary>? rows;
-  @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) => load());
-  }
-
-  Future<void> load() => work(() async {
-    final next = await widget.api.rides();
-    if (mounted) setState(() => rows = next);
+/// One ride in a list: its state and fare, from and to, and when; a tap opens it.
+class RideCard extends StatelessWidget {
+  const RideCard({
+    super.key,
+    required this.api,
+    required this.ride,
+    required this.onBack,
   });
+  final TayarakApi api;
+  final RideSummary ride;
 
+  /// Called after the ride's page closes, to read the list again.
+  final VoidCallback onBack;
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: Text(tr('مشاويري'))),
-    body: !widget.api.authenticated
-        ? sessionLost(context)
-        : PageBody(
-            onRefresh: load,
-            children: [
-              stateNotice(),
-              if (rows?.isEmpty ?? false)
-                EmptyState(
-                  icon: Icons.two_wheeler,
-                  title: tr('لسه مفيش مشاوير'),
-                  message: tr('أول مشوار تطلبه هيظهر هنا.'),
-                  action: widget.onNew == null
-                      ? null
-                      : FilledButton(
-                          onPressed: widget.onNew,
-                          child: Text(tr('اطلب مشوار')),
-                        ),
+  Widget build(BuildContext context) => Card(
+    clipBehavior: Clip.antiAlias,
+    child: InkWell(
+      onTap: () async {
+        await Navigator.push<void>(
+          context,
+          MaterialPageRoute(
+            builder: (_) => CustomerRideScreen(api: api, rideId: ride.id),
+          ),
+        );
+        if (context.mounted) onBack();
+      },
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 8,
+              runSpacing: 4,
+              children: [
+                StatusChip(
+                  rideStageLabels[ride.stage] ?? ride.stage,
+                  tone: rideStageTone(ride.stage),
                 ),
-              for (final ride in rows ?? <RideSummary>[])
-                Card(
-                  clipBehavior: Clip.antiAlias,
-                  child: InkWell(
-                    onTap: () async {
-                      await Navigator.push<void>(
-                        context,
-                        MaterialPageRoute(
-                          builder: (_) => CustomerRideScreen(
-                            api: widget.api,
-                            rideId: ride.id,
-                          ),
-                        ),
-                      );
-                      if (mounted) load();
-                    },
-                    child: Padding(
-                      padding: const EdgeInsets.all(14),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Wrap(
-                            alignment: WrapAlignment.spaceBetween,
-                            crossAxisAlignment: WrapCrossAlignment.center,
-                            spacing: 8,
-                            runSpacing: 4,
-                            children: [
-                              StatusChip(
-                                rideStageLabels[ride.stage] ?? ride.stage,
-                                tone: rideStageTone(ride.stage),
-                              ),
-                              Text(
-                                egp(ride.farePiasters),
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.w900,
-                                  fontSize: 16,
-                                ),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 8),
-                          Text(
-                            tr('من: {place}', {
-                              'place': isolate(ride.pickup.text),
-                            }),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                          Text(
-                            tr('إلى: {place}', {
-                              'place': isolate(ride.destination.text),
-                            }),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                          if (ride.createdAt != null)
-                            Text(
-                              cairoMoment(ride.createdAt!),
-                              style: const TextStyle(
-                                color: tayarakMuted,
-                                fontSize: 13,
-                              ),
-                            ),
-                        ],
-                      ),
-                    ),
+                Text(
+                  egp(ride.farePiasters),
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w800,
+                    fontSize: 16,
                   ),
                 ),
-            ],
-          ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Text(
+              tr('من: {place}', {'place': isolate(ride.pickup.text)}),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+            Text(
+              tr('إلى: {place}', {'place': isolate(ride.destination.text)}),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+            if (ride.createdAt != null)
+              Text(
+                cairoMoment(ride.createdAt!),
+                style: const TextStyle(color: tayarakMuted, fontSize: 13),
+              ),
+          ],
+        ),
+      ),
+    ),
   );
 }
