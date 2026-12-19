@@ -5,6 +5,8 @@ import { cancelling, canRequestCancellation } from '../commerce/substitution-rul
 import { PrismaService } from '../database/prisma.service';
 import { AuthRequest, Principal } from '../identity/identity';
 import { object } from '../validation';
+import { liveCodRules } from '../cod/live-config';
+import { ratings } from '../reviews/reviews';
 
 type Kind = 'orders' | 'vendor-orders';
 interface Boundary { createdAt: Date; id: string }
@@ -57,11 +59,14 @@ export class OrderDiscoveryService {
         id: true, kind: true, fulfilment: true, regionId: true, status: true, version: true, isSandbox: true, createdAt: true, updatedAt: true,
         currency: true, productsTotalPiasters: true, paymentMethod: true, paymentVerification: true, chosenVehicleType: true,
         // Prisma's _count would group every suborder in the table for each page.
-        vendorOrders: { select: { id: true } },
+        vendorOrders: { select: { id: true, branchId: true, branch: { select: { vendor: { select: { name: true } } } } } },
         cancellations: { orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: 1, select: { id: true, status: true, statusBefore: true, createdAt: true } },
       },
     });
+    // Design v5: the shop's name with its rating beside it, wherever the shop is named.
+    const stars = await ratings(this.db, 'SHOP', [...new Set(rows.flatMap(row => row.vendorOrders.map(v => v.branchId)))]);
     return pageResult(rows.map(({ vendorOrders, cancellations, ...row }) => ({ ...row, vendorOrderCount: vendorOrders.length, latestCancellation: cancellations[0] ?? null,
+      shops: vendorOrders.map(v => ({ branchId: v.branchId, name: v.branch.vendor.name, rating: stars.get(v.branchId) })),
       // B9: whether «cancel the whole order» may be offered; after delivery returns are the path.
       canRequestCancellation: canRequestCancellation(row.status, ['REQUESTED', 'PROCESSING', 'DISPUTED'].includes(cancellations[0]?.status ?? '')), deliveryQuote: null, finalCheckoutAvailable: false })), query, 'orders');
   }
@@ -88,10 +93,18 @@ export class OrderDiscoveryService {
         items: { orderBy: { id: 'asc' }, select: { id: true, productNameSnapshot: true, optionsSnapshot: true, qty: true, removedQty: true, unitPricePiasters: true, totalPiasters: true, replacesItemId: true } },
         order: { select: { createdAt: true, status: true, isSandbox: true, fulfilment: true, currency: true, scheduledFor: true, dispatchAt: true,
           cancellations: { where: { status: { in: ['REQUESTED', 'PROCESSING', 'DISPUTED'] } }, take: 1, select: { id: true } },
+          dispatchAssignment: { select: { active: true, route: { select: { rider: { select: { id: true, user: { select: { displayName: true } } } } } } } },
         } },
       },
     });
-    return pageResult(rows.map(({ order, branch, orderId, ...row }) => ({ ...row,
+    // The Rider carrying the order, by name and rating only: the shop never gets the Rider's phone number here.
+    const carriers = new Map(rows.flatMap(row => { const a = row.order.dispatchAssignment; return a?.active ? [[row.id, a.route.rider] as const] : []; }));
+    const riderStars = await ratings(this.db, 'RIDER', [...new Set([...carriers.values()].map(r => r.id))]);
+    // A real order's shop has LIVE_COD_SHOP_ACCEPT_MINUTES to answer before support is alerted (cod/live-cod.ts overdue).
+    const minutes = liveCodRules().rules?.shopAcceptMinutes;
+    return pageResult(rows.map(({ order: { dispatchAssignment, ...order }, branch, orderId, ...row }) => ({ ...row,
+      answerBy: minutes && row.status === 'PENDING' && !order.isSandbox && !['CANCELLED', 'CANCELLATION_REQUESTED'].includes(order.status) ? new Date((order.dispatchAt ?? order.createdAt).getTime() + minutes * 60_000) : null,
+      rider: carriers.has(row.id) ? { name: carriers.get(row.id)!.user.displayName, rating: riderStars.get(carriers.get(row.id)!.id) } : null,
       // The short number that the Rider and the customer also see. The shop never gets the whole id.
       orderCode: orderId.slice(-6).toUpperCase(), branchLabel: branch.label, createdAt: order.createdAt,
       masterStatus: order.status, isSandbox: order.isSandbox, currency: order.currency, cancellationRequested: cancelling(order, order.cancellations.length),
