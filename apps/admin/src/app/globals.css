@@ -805,6 +805,12 @@ caption { padding: 14px 16px 6px; font-weight: 800; text-align: start; }
 .ops-map { min-inline-size: 0; }
 .ops-map .map-card { margin: 0; }
 .ops-map-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-block-end: 10px; }
+.ops-board { display: grid; grid-template-columns: minmax(280px, 1fr) minmax(0, 1.35fr) minmax(250px, .9fr); align-items: start; gap: 16px; }
+.ops-board .ops-jobs, .ops-board .ops-riders { grid-template-columns: minmax(0, 1fr); }
+.ops-board .ops-map { position: sticky; inset-block-start: 80px; }
+.ops-board .ops-map .map { block-size: min(620px, calc(100dvh - 180px)); }
+@media (max-width: 1240px) { .ops-board { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } .ops-board .ops-map { grid-column: 1 / -1; grid-row: 1; position: static; } }
+@media (max-width: 900px) { .ops-board { grid-template-columns: minmax(0, 1fr); } }
 .ops-extra { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr)); align-items: start; gap: 16px; }
 
 /* ───────────────────────── Help requests and chats ───────────────────────── */

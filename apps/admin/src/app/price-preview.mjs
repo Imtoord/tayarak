@@ -1,10 +1,12 @@
 // «جرّب السعر» (design v5): the delivery fee of one trip with the tariff in the form, line by line. Pure: no network.
 // The rule is the service's (apps/api/src/logistics/tariff-math.ts tariffPrice and src/domain/pricing.mjs):
+import { keepArabic } from '../l10n/text.mjs';
+
 // fee = max(minimum, base + started km × per km + (shops − 1) × per extra pickup); commission = fee × bps / 10000 down.
 
 /** The distance typed in km ("3", "2.5", "٣") as whole metres, or null when it is not a distance. */
 export function tripMeters(text) {
-  const value = String(text ?? '').trim().replace(/[٠-٩]/g, d => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d))).replace(/[,،٫]/g, '.');
+  const value = String(text ?? '').trim().replace(/[٠-٩]/g, d => String(keepArabic('٠١٢٣٤٥٦٧٨٩').indexOf(d))).replace(/[,،٫]/g, '.');
   if (!/^\d{1,3}(\.\d{1,3})?$/.test(value)) return null;
   const meters = Math.round(Number(value) * 1000);
   return meters <= 200_000 ? meters : null;
