@@ -911,7 +911,10 @@ class KitRow extends StatelessWidget {
                 ],
               ),
             ),
-            if (trailing != null) ...[const SizedBox(width: 8), trailing!],
+            if (trailing != null) ...[
+              const SizedBox(width: 8),
+              Flexible(child: trailing!),
+            ],
             if (onTap != null && trailing == null)
               Icon(
                 Directionality.of(context) == TextDirection.rtl
@@ -1086,12 +1089,15 @@ class KvLine extends StatelessWidget {
             ),
           ),
           const SizedBox(width: 10),
-          Text(
-            value,
-            style: TextStyle(
-              color: color,
-              fontSize: strong ? 18 : 14.5,
-              fontWeight: strong ? FontWeight.w900 : FontWeight.w600,
+          Flexible(
+            child: Text(
+              value,
+              textAlign: TextAlign.end,
+              style: TextStyle(
+                color: color,
+                fontSize: strong ? 18 : 14.5,
+                fontWeight: strong ? FontWeight.w900 : FontWeight.w600,
+              ),
             ),
           ),
         ],

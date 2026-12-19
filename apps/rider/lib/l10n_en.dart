@@ -530,4 +530,10 @@ const riderEnglish = <String, String>{
       "They will call your number, and you'll get an email once it's active",
   "ورسوم مخالفات: {amount}": "And fault charges: {amount}",
   "وشّك كله باين ومن قدام": "Your whole face, from the front",
+  "الأجرة كاش": "Cash fare",
+  "الأجرة كاش من العميل": "Cash fare from the customer",
+  "الركوب • بعيد عنك {distance}": "Pickup • {distance} from you",
+  "الوجهة • طول المشوار {distance}": "Destination • ride length {distance}",
+  "مسافة التوصيل {distance}": "Delivery distance {distance}",
+  "هتكسب {amount}": "You'll earn {amount}",
 };

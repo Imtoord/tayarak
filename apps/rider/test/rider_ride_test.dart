@@ -240,8 +240,8 @@ void main() {
       expect(find.text('مشاوير متاحة'), findsOneWidget);
       expect(find.text('مشوار شخصي'), findsOneWidget);
       expect(find.textContaining('29.75'), findsOneWidget, reason: 'the share');
-      expect(find.text('650 متر'), findsOneWidget);
-      expect(find.text('4.2 كم'), findsOneWidget);
+      expect(find.textContaining('650 متر'), findsOneWidget);
+      expect(find.textContaining('4.2 كم'), findsOneWidget);
       expect(find.text(_pickup), findsOneWidget);
       expect(find.text(_destination), findsOneWidget);
       expect(find.textContaining('عميل تجريبي'), findsNothing);
@@ -345,9 +345,7 @@ void main() {
       isNull,
     );
     expect(
-      t
-          .widget<OutlinedButton>(find.widgetWithText(OutlinedButton, 'رفض'))
-          .onPressed,
+      t.widget<TextButton>(find.widgetWithText(TextButton, 'رفض')).onPressed,
       isNull,
     );
     await close(t, service);
