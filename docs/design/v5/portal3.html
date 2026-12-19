@@ -1,0 +1,215 @@
+<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8"><link rel="stylesheet" href="base.css">
+<body>
+<h1 class="board">طيارك — التصميم الجديد • لوحة الإدارة (باقي الصفحات)</h1>
+<p class="board">القايمة الجانبية اتقسمت مجموعات: التشغيل، العملاء، الفلوس، الناس، الإعدادات، النظام. وكل صفحة جدول نضيف بفلاتر فوقه.</p>
+<div class="wrap" id="w"></div>
+<script src="helpers.js"></script><script src="helpers-portal.js"></script>
+<script>
+const S=[];
+const topb=(t,x='')=>hd(t,x+reg+bell);
+const stc=(t,c='')=>`<span class="st ${c}">${t}</span>`;
+const kp=(l,v,red)=>`<div class="kpi" ${red?'style="box-shadow:0 0 0 2px var(--red)"':''}><span>${l}</span><b ${red?'class="red"':''}>${v}</b></div>`;
+const sm=s=>`<span style="font-size:14px">${s}</span>`;
+
+/* a2 orders */
+S.push(desk('a02','١٥ • الإدارة: الطلبات','الجدول على اليمين، ولما تدوس على طلب تفاصيله بتفتح جنبه من غير ما تسيب الصفحة.',`
+${sideA('الطلبات')}<div class="main">${topb('الطلبات',srch('رقم طلب، عميل أو محل…'))}
+<div style="flex:1;display:flex;gap:16px;padding:20px 24px;min-height:0">
+<div style="flex:1;display:flex;flex-direction:column;gap:12px"><div class="row">${tabs(['الكل','شغالة 12','اتسلّمت','اتلغت','فيها مشكلة 1'],1)}</div>
+${tbl(['الطلب','المحل','العميل','الإجمالي','الحالة','من'],[
+[code('TTE88Y'),'كشري أبو علي','أحمد محمود','151 ج.م',stc('في الطريق','b'),'18 د'],
+[code('K4M2PD'),'بيتزا روما','منى سعيد','165 ج.م',stc('مستني مندوب','r'),'6 د'],
+[code('2QW8NN'),'برجر ستيشن','خالد حسن','105 ج.م',stc('بيتجهز','y'),'9 د'],
+[code('M6C0VE'),'كريب آند وافل','سارة علي','58 ج.م',stc('المندوب عند المحل'),'14 د'],
+[code('P0L3ZA'),'بيتزا روما','هدى كمال','240 ج.م',stc('في الطريق','b'),'22 د'],
+[code('9XB71Q'),'كشري أبو علي','محمود إبراهيم','85 ج.م',stc('المحل بيراجع','n'),'2 د']])}</div>
+<div class="oc" style="width:360px;margin:0;flex:none"><div class="row"><b style="font-size:17px;direction:ltr">TTE88Y</b>${stc('في الطريق','b')}<div class="sp"></div>${mi('close','mut')}</div>
+<div style="margin:12px 0 6px">${prog(3)}</div><div class="mut" style="font-size:12px">اتطلب 3:01 م • المحل وافق 3:02 • المندوب استلم 3:14</div>
+<div class="row" style="padding:10px 0;border-bottom:1px solid var(--line);margin-top:6px">${mi('store','mut')}<div style="flex:1"><b>كشري أبو علي</b> ${rate('4.7','230')}</div>${mi('call','','color:var(--green)')}</div>
+<div class="row" style="padding:10px 0;border-bottom:1px solid var(--line)">${mi('person','mut')}<div style="flex:1"><b>أحمد محمود</b><div class="mut" style="font-size:12px">شارع الجمهورية، عمارة 12</div></div>${mi('call','','color:var(--green)')}</div>
+<div class="row" style="padding:10px 0;border-bottom:1px solid var(--line)">${mi('delivery_dining','mut')}<div style="flex:1"><b>طارق عزيز</b> ${rate('4.9','512')}</div>${mi('call','','color:var(--green)')}</div>
+<div class="kv" style="margin-top:8px"><span>البضاعة</span><span>136 ج.م</span></div><div class="kv"><span>التوصيل</span><span>15 ج.م</span></div><div class="kv"><span>عمولة طيارك</span><span>3 ج.م</span></div><div class="kv t"><span>كاش من العميل</span><span>151 ج.م</span></div>
+<div class="row" style="margin-top:12px"><div class="btn s o" style="flex:1">افتح المحادثة</div><div class="btn s g" style="flex:1">إلغاء الطلب</div></div></div>
+</div></div>`));
+
+/* a3 dispatch */
+const rd=(n,s,c,o)=>`<div class="row" style="padding:8px 0;border-bottom:1px solid var(--line)">${av(n[0])}<div style="flex:1"><b style="font-size:13.5px">${n}</b><div class="mut" style="font-size:12px">${s}</div></div>${stc(o,c)}</div>`;
+S.push(desk('a03','١٦ • الإدارة: التوزيع','الخريطة في النص، الطلبات اللي مستنية مندوب على اليمين، والمندوبين المتصلين على الشمال. تبعت الطلب لمندوب بضغطة.',`
+${sideA('التوزيع')}<div class="main">${topb('التوزيع',stc('2 طلب مستني مندوب','r'))}
+<div style="flex:1;display:flex;gap:16px;padding:20px 24px;min-height:0">
+<div style="width:300px;flex:none;display:flex;flex-direction:column;gap:12px"><b style="font-size:15.5px">مستنية مندوب</b>
+<div class="oc new" style="margin:0"><div class="row"><span class="code">K4M2PD</span><div class="sp"></div>${stc('من 6 دقايق','r')}</div><div class="b" style="margin-top:6px">بيتزا روما</div><div class="mut" style="font-size:12.5px">لـ شارع النيل • 1.8 كم • اتعرض على 3 مندوبين</div><div class="btn s" style="margin-top:10px;height:40px">ابعته لمندوب بنفسك</div></div>
+<div class="oc" style="margin:0"><div class="row"><span class="code">9XB71Q</span><div class="sp"></div>${stc('من دقيقتين','y')}</div><div class="b" style="margin-top:6px">كشري أبو علي</div><div class="mut" style="font-size:12.5px">لـ ميدان المحطة • معروض على مندوب واحد</div></div></div>
+<div class="map" style="flex:1;border-radius:16px">${map('<path d="M70 390 H200 V130 H320" stroke="#E60012" stroke-width="5" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="2 10"/>')}
+${[[100,120,'var(--green)'],[250,330,'var(--green)'],[420,180,'var(--green)'],[330,420,'#8A8A93'],[520,300,'#2563EB']].map(p=>`<div class="pin" style="background:${p[2]};top:${p[1]}px;left:${p[0]}px;width:34px;height:34px">${mi('delivery_dining','','font-size:18px')}</div>`).join('')}
+<div class="pin" style="background:var(--red);top:240px;left:180px">${mi('storefront','','font-size:19px')}</div>
+<div style="position:absolute;bottom:12px;right:12px;background:#fff;border-radius:12px;padding:8px 12px;font-size:12.5px;box-shadow:0 2px 8px #0002" class="row"><i style="width:10px;height:10px;border-radius:50%;background:var(--green)"></i>فاضي<i style="width:10px;height:10px;border-radius:50%;background:#2563EB"></i>معاه طلب<i style="width:10px;height:10px;border-radius:50%;background:#8A8A93"></i>موقعه قديم</div></div>
+<div class="oc" style="width:280px;margin:0;flex:none"><div class="row"><b style="font-size:15.5px;flex:1">المندوبين</b>${stc('8 متصلين')}</div>${rd('طارق عزيز','معاه طلب • 3:14 م','b','مشغول')}${rd('محمود علي','قريب من بيتزا روما','','فاضي')}${rd('سيد حسن','آخر موقع من 2 دقيقة','','فاضي')}${rd('أحمد سمير','آخر موقع من 12 دقيقة','n','موقع قديم')}${rd('كريم فتحي','عمولة متأخرة','r','موقوف')}</div>
+</div></div>`));
+
+/* a4 vendors */
+S.push(desk('a04','١٧ • الإدارة: المحلات','كل محل بسطر: تقييمه جنب اسمه، أنواع أكله، مفتوح ولا لأ، ومنتجاته اللي مستنية موافقة.',`
+${sideA('المحلات')}<div class="main">${topb('المحلات',srch('اسم المحل…')+b1(mi('add','','font-size:19px')+'محل جديد'))}${body(`
+<div class="row" style="gap:16px">${kp('محلات شغالة','26')}${kp('مفتوحة دلوقتي','21')}${kp('منتجات مستنية موافقة','14',1)}${kp('صور مستنية مراجعة','3')}</div>
+<div class="row">${tabs(['الكل 26','مطاعم 14','سوبر ماركت 5','مخابز 3','متنوع 4'])}</div>
+${tbl(['المحل','أنواع الأكل','الفرع','الحالة','المنتجات','شغال',''],[
+[`${ph('🍲','a','width:38px;height:38px;font-size:19px;border-radius:10px;display:inline-grid;vertical-align:middle')} <b>كشري أبو علي</b> ${rate('4.7','230')}`,'<span class="st n">كشري</span> <span class="st n">مكرونة</span>','الفرع الرئيسي',stc('مفتوح'),'21',sw(1),mi('chevron_left','mut')],
+[`${ph('🍕','c','width:38px;height:38px;font-size:19px;border-radius:10px;display:inline-grid;vertical-align:middle')} <b>بيتزا روما</b> ${rate('4.8','342')}`,'<span class="st n">بيتزا</span> <span class="st n">مكرونة</span>','شارع البحر',stc('مفتوح'),'34 '+stc('5 مستنية','y'),sw(1),mi('chevron_left','mut')],
+[`${ph('🍖','b','width:38px;height:38px;font-size:19px;border-radius:10px;display:inline-grid;vertical-align:middle')} <b>مشويات الحاتي</b> ${rate('4.5','118')}`,'<span class="st n">مشويات</span>','ميدان المحطة',stc('مقفول','n'),'18',sw(1),mi('chevron_left','mut')],
+[`${ph('🍗','c','width:38px;height:38px;font-size:19px;border-radius:10px;display:inline-grid;vertical-align:middle')} <b>فراخ الطازج</b> <span class="st n">جديد</span>`,'<span class="red b" style="font-size:13px">+ اختار</span>','شارع النيل',stc('مقفول من الإدارة','r'),'9 '+stc('9 مستنية','y'),sw(0),mi('chevron_left','mut')],
+[`${ph('🛒','d','width:38px;height:38px;font-size:19px;border-radius:10px;display:inline-grid;vertical-align:middle')} <b>سوبر ماركت النور</b> ${rate('4.6','141')}`,'<span class="mut">—</span>','شارع الجمهورية',stc('مفتوح'),'212',sw(1),mi('chevron_left','mut')]])}`)}</div>`));
+
+/* a5 riders */
+S.push(desk('a05','١٨ • الإدارة: المندوبين','حالة كل مندوب، تقييمه، نسبة قبوله للعروض، والعمولة اللي عليه. والصور اللي مستنية مراجعة فوق.',`
+${sideA('المندوبين')}<div class="main">${topb('المندوبين',srch('اسم أو موبايل…'))}${body(`
+<div class="row" style="gap:16px">${kp('مندوبين شغالين','14')}${kp('متصلين دلوقتي','8')}${kp('صور مستنية مراجعة','2',1)}${kp('عليهم عمولة متأخرة','1')}</div>
+<div class="row">${tabs(['الكل 14','متصلين 8','مستنيين موافقة 4','موقوفين 1'])}</div>
+${tbl(['المندوب','المركبة','الحالة','التقييم','قبول العروض','توصيلات الشهر','عمولة عليه',''],[
+[`${av('ط')} <b>طارق عزيز</b>`,'موتوسيكل',stc('متصل • معاه طلب','b'),rate('4.9','512'),'92%','146','19.20 ج.م',mi('chevron_left','mut')],
+[`${av('م')} <b>محمود علي</b>`,'موتوسيكل',stc('متصل'),rate('4.8','203'),'88%','121','0',mi('chevron_left','mut')],
+[`${av('س')} <b>سيد حسن</b>`,'عجلة',stc('متصل'),rate('4.8','187'),'95%','98','12.40 ج.م',mi('chevron_left','mut')],
+[`${av('ك')} <b>كريم فتحي</b>`,'موتوسيكل',stc('موقوف عن العروض','r'),rate('4.4','60'),'71%','34','<b class="red">86.00 ج.م • متأخرة</b>',b1('افتح حسابه','o')],
+[`${av('ي')} <b>ياسر جمال</b> ${stc('صورة جديدة','y')}`,'موتوسيكل',stc('مش متصل','n'),rate('4.7','92'),'90%','77','0',b1('راجع الصورة')]])}`)}</div>`));
+
+/* a6 settlements */
+S.push(desk('a06','١٩ • الفلوس: تسويات المندوبين','كل مندوب عليه كام لطيارك، قال إنه سدد كام، وزرار تأكد بيه إنك استلمت. الفلوس مسجلة بس، مفيش تحويل من اللوحة.',`
+${sideA('تسويات المندوبين')}<div class="main">${topb('تسويات المندوبين',b1(mi('download','','font-size:18px')+'نزّل الكشف','g'))}${body(`
+<div class="row" style="gap:16px">${kp('عمولات مستحقة','1,284 '+sm('ج.م'))}${kp('قالوا سددوا ومستنيين تأكيد','310 '+sm('ج.م'),1)}${kp('اتأكد الأسبوع ده','4,120 '+sm('ج.م'))}${kp('متأخرة عن ميعادها','86 '+sm('ج.م'))}</div>
+<div class="row">${tabs(['الحساب الجاري','مستنية تأكيدك 3','الكشوف المقفولة','اعتراضات 1'],1)}<div class="sp"></div><span class="mut" style="font-size:12.5px">الفترة: 13 – 19 ديسمبر</span></div>
+${tbl(['المندوب','رسوم التوصيل','عمولة طيارك','قال إنه سدد','الباقي','',''],[
+[`${av('ط')} <b>طارق عزيز</b>`,'612.00','122.40','<b>103.20 ج.م</b> <span class="mut" style="font-size:12px">أمس 9 م</span>','19.20 ج.م',b1('استلمت 103.20'),b1('مستلمتش','g')],
+[`${av('م')} <b>محمود علي</b>`,'540.00','108.00','<b>108.00 ج.م</b> <span class="mut" style="font-size:12px">النهارده 11 ص</span>','0',b1('استلمت 108.00'),b1('مستلمتش','g')],
+[`${av('س')} <b>سيد حسن</b>`,'494.00','98.80','<b>98.80 ج.م</b> <span class="mut" style="font-size:12px">النهارده 1 م</span>','0',b1('استلمت 98.80'),b1('مستلمتش','g')]])}
+<div class="oc" style="margin:0;background:var(--bg);box-shadow:none;font-size:13px;color:var(--mut)">${mi('info','','font-size:18px')} التأكيد بيسجّل إن المندوب سلّمك الفلوس كاش. مفيش أي تحويل بنكي بيتعمل من هنا.</div>`)}</div>`));
+
+/* a7 finance review */
+S.push(desk('a07','٢٠ • الفلوس: المراجعة المحاسبية','اللي محتاج مراجعة فوق، وتحته حركات اليوم: البضاعة، التوصيل، والعمولة كل واحدة في عمود لوحدها.',`
+${sideA('المراجعة المحاسبية')}<div class="main">${topb('المراجعة المحاسبية',tabs(['النهارده','الأسبوع ده','الشهر ده']))}${body(`
+<div class="row" style="gap:16px">${kp('بضاعة المحلات','11,240 '+sm('ج.م'))}${kp('رسوم التوصيل','1,392 '+sm('ج.م'))}${kp('عمولة طيارك','278 '+sm('ج.م'))}${kp('فروق محتاجة مراجعة','2',1)}</div>
+<div><b style="font-size:15.5px;display:block;margin-bottom:8px">محتاج مراجعة</b>${tbl(['الطلب','المشكلة','المبلغ','من',''],[
+[code('H7R5TT'),'المحل اعترض على مبلغ المرتجع','180 ج.م','أمس',b1('راجع')],
+[code('K4M2PD'),'المندوب سجّل دفع أقل من تمن البضاعة','150 ← 140 ج.م','النهارده',b1('راجع')]])}</div>
+<div><b style="font-size:15.5px;display:block;margin-bottom:8px">حركات النهارده</b>${tbl(['الطلب','المحل','المندوب','البضاعة','التوصيل','العمولة','الحالة'],[
+[code('TTE88Y'),'كشري أبو علي','طارق عزيز','136.00','15.00','3.00',stc('مطابق')],
+[code('2QW8NN'),'برجر ستيشن','سيد حسن','105.00','16.00','3.20',stc('مطابق')],
+[code('M6C0VE'),'كريب آند وافل','أحمد سمير','48.00','10.00','2.00',stc('مطابق')]])}</div>`)}</div>`));
+
+/* a8 pricing */
+const pf=(l,v)=>`<div style="flex:1">${fld('',l,v).replace('margin-top:12px','margin-top:8px')}</div>`;
+S.push(desk('a08','٢١ • الإعدادات: الأسعار والحدود','سعر التوصيل لكل مركبة في كارت، ومثال حي بيحسبلك طلب 3 كيلو بكام قبل ما تحفظ.',`
+${sideA('الأسعار والحدود')}<div class="main">${topb('الأسعار والحدود')}
+<div style="flex:1;display:flex;gap:16px;padding:20px 24px;min-height:0">
+<div style="flex:1;display:flex;flex-direction:column;gap:16px">
+<div class="row">${tabs(['🏍️ موتوسيكل','🚲 عجلة','🚗 عربية'])}</div>
+<div class="oc" style="margin:0"><div class="row"><b style="font-size:15.5px;flex:1">سعر التوصيل • موتوسيكل</b>${stc('النسخة 4 • شغالة من 1 ديسمبر','n')}</div>
+<div class="row" style="gap:12px">${pf('أساسي','10 ج.م')}${pf('لكل كيلو','3 ج.م')}${pf('محل إضافي','1 ج.م')}</div>
+<div class="row" style="gap:12px">${pf('أقل سعر','15 ج.م')}${pf('عمولة طيارك','20%')}<div style="flex:1"></div></div>
+<div class="row" style="margin-top:14px"><div class="btn s" style="height:42px;padding:0 22px">احفظ كنسخة جديدة</div><span class="mut" style="font-size:12.5px">الطلبات اللي اتسعّرت قبل كده بتفضل بسعرها</span></div></div>
+<div class="oc" style="margin:0"><b style="font-size:15.5px">حدود المندوب</b><div class="row" style="gap:12px">${pf('أقصى طلبات مع بعض','3')}${pf('أقصى كاش معاه','1,000 ج.م')}${pf('مدة العرض','60 ثانية')}</div></div>
+</div>
+<div class="oc" style="width:320px;margin:0;flex:none;background:#1B1B1F;color:#fff"><b style="font-size:15.5px">جرّب السعر</b><div style="opacity:.7;font-size:12.5px">طلب من محل واحد على بعد 3 كيلو</div>
+<div style="font-size:40px;font-weight:800;margin:10px 0 4px">19 <span style="font-size:17px">ج.م</span></div>
+<div class="kv" style="opacity:.85"><span>أساسي</span><span>10</span></div><div class="kv" style="opacity:.85"><span>3 كيلو × 3</span><span>9</span></div><div class="kv" style="border-top:1px dashed #ffffff44;margin-top:6px;padding-top:8px"><span>للمندوب</span><span>15.20</span></div><div class="kv"><span>عمولة طيارك</span><span>3.80</span></div></div>
+</div></div>`));
+
+/* a9 regions + rollout */
+const sv=(e,n,s,on)=>`<div class="row" style="padding:11px 0;border-bottom:1px solid var(--line)"><span class="em" style="font-size:24px">${e}</span><div style="flex:1"><b>${n}</b><div class="mut" style="font-size:12.5px">${s}</div></div>${on?stc('شغال'):stc('مقفول','n')}${sw(on)}</div>`;
+S.push(desk('a09','٢٢ • الإعدادات: المناطق والخدمات','المنطقة وحدودها على الخريطة على اليمين، وعلى الشمال كل خدمة بزرار تشغيل: طلبات، طرود، مشاوير، محادثات.',`
+${sideA('المناطق والخدمات')}<div class="main">${topb('المناطق والخدمات',b1(mi('add','','font-size:19px')+'منطقة جديدة'))}
+<div style="flex:1;display:flex;gap:16px;padding:20px 24px;min-height:0">
+<div style="flex:1;display:flex;flex-direction:column;gap:12px"><div class="row">${tabs(['ديروط','القوصية','منفلوط'])}</div>
+<div class="map" style="flex:1;border-radius:16px">${map('<path d="M60 90 L330 60 L350 420 L120 470 Z" fill="#E6001218" stroke="#E60012" stroke-width="3" stroke-dasharray="8 6"/>')}<div style="position:absolute;top:12px;right:12px;background:#fff;border-radius:12px;padding:8px 12px;box-shadow:0 2px 8px #0002"><b>ديروط</b><div class="mut" style="font-size:12px">26 محل • 14 مندوب</div></div><div class="btn s" style="position:absolute;bottom:12px;left:12px;background:#fff;color:var(--ink);box-shadow:0 2px 8px #0002">${mi('edit','','font-size:18px')}عدّل الحدود</div></div></div>
+<div class="oc" style="width:420px;margin:0;flex:none"><b style="font-size:15.5px">الخدمات في ديروط</b>
+${sv('🍽️','طلبات المحلات (كاش عند الاستلام)','الخدمة الأساسية',1)}${sv('🛍️','اطلب أي حاجة','المندوب يشتري للعميل',1)}${sv('📦','توصيل طرد','من عميل لعميل بكود',0)}${sv('🏍️','مشوار شخصي','محتاج مراجعة قانونية',0)}${sv('💬','محادثة المحلات قبل الطلب','نص وصور',1)}${sv('💊','سؤال الصيدليات','سؤال بس، من غير طلب أدوية',0)}
+<div class="mut" style="font-size:12.5px;margin-top:10px">${mi('info','','font-size:17px')} كل تغيير بيتسجل في سجل المراجعة باسمك.</div></div>
+</div></div>`));
+
+/* a10 banners + offers */
+const bn=(c,e,t,s,on)=>`<div class="oc" style="margin:0;padding:10px;width:calc(33.3% - 11px)"><div class="ph ${c} em" style="height:96px;font-size:50px;justify-content:flex-start;place-items:center start;padding:0 14px"><div style="font-family:Cairo;font-size:15px;font-weight:800;flex:1;position:absolute;right:14px">${t}</div><span style="position:absolute;left:12px">${e}</span></div><div class="row" style="margin-top:8px">${mi('drag_indicator','mut','font-size:18px')}<div style="flex:1"><div class="mut" style="font-size:12px">${s}</div></div>${sw(on)}${mi('edit','mut','font-size:18px')}</div></div>`;
+S.push(desk('a10','٢٣ • الإعدادات: العروض والبانرات','بانرات الرئيسية بالترتيب اللي بتظهر بيه، وتحتها كوبونات الخصم بحالتها وعدد مرات استخدامها.',`
+${sideA('العروض والبانرات')}<div class="main">${topb('العروض والبانرات',tabs(['بانرات الرئيسية','الكوبونات','صفوف الرئيسية','ادعي صحابك']))}${body(`
+<div class="row"><b style="font-size:15.5px;flex:1">بانرات ديروط <span class="mut" style="font-weight:500;font-size:12.5px">• بتقلب كل ثانيتين</span></b>${b1(mi('add','','font-size:19px')+'بانر جديد')}</div>
+<div style="display:flex;gap:16px">${bn('b','🛵','خصم 20% على أول طلب','للكل • لحد 31 ديسمبر',1)}${bn('c','🍕','بيتزا روما: وجبة بعرض','بيفتح بيتزا روما',1)}${bn('d','🛒','السوبر ماركت وصل','متوقف',0)}</div>
+<div class="row" style="margin-top:6px"><b style="font-size:15.5px;flex:1">كوبونات الخصم</b>${b1(mi('add','','font-size:19px')+'كوبون جديد','o')}</div>
+${tbl(['الكود','الخصم','مين بيتحمله','الشروط','اتستخدم','الحالة',''],[
+[code('WELCOME20'),'20% من البضاعة','طيارك','أول طلب • فوق 100 ج.م','37 من 200',stc('شغال'),sw(1)],
+[code('FREEDEL'),'توصيل ببلاش','طيارك','مرة لكل عميل','112 من 300',stc('شغال'),sw(1)],
+[code('HATY15'),'15% من البضاعة','مشويات الحاتي','طلبات المحل ده بس','9',stc('خلص','n'),sw(0)]])}`)}</div>`));
+
+/* a11 support */
+const tk=(n,t,s,st,c,on)=>`<div style="padding:10px 12px;border-radius:12px;${on?'background:var(--soft)':''}"><div class="row"><b style="font-size:14px;flex:1">${n}</b>${stc(st,c)}</div><div style="font-size:13px">${t}</div><div class="mut" style="font-size:12px">${s}</div></div>`;
+S.push(desk('a11','٢٤ • العملاء: خدمة العملاء','طلبات المساعدة على اليمين، والمحادثة في النص، وعلى الشمال بيانات صاحبها وطلبه علشان ترد وانت شايف كل حاجة.',`
+${sideA('خدمة العملاء')}<div class="main">${topb('خدمة العملاء',tabs(['مفتوحة 3','مستنية العميل','اتقفلت']))}
+<div style="flex:1;display:flex;gap:16px;padding:20px 24px;min-height:0">
+<div class="oc" style="width:290px;margin:0;padding:8px;flex:none">${tk('أحمد محمود • عميل','الطلب اتأخر عن الميعاد','طلب TTE88Y • من 5 دقايق','جديد','r',1)}${tk('طارق عزيز • مندوب','العميل مش بيرد على التليفون','طلب TTE88Y • من 12 دقيقة','جديد','r')}${tk('كشري أبو علي • محل','مش عارف أغيّر سعر منتج','من ساعة','مستني ردك','y')}</div>
+<div class="oc" style="flex:1;margin:0;padding:0;display:flex;flex-direction:column"><div class="row" style="padding:12px 16px;border-bottom:1px solid var(--line)"><div style="flex:1"><b>الطلب اتأخر عن الميعاد</b><div class="mut" style="font-size:12px">أحمد محمود • عن طلب TTE88Y</div></div>${b1('اتحلّت، اقفلها','g')}</div>
+<div style="flex:1;padding:8px 0"><div class="bub you" style="margin-inline-start:16px;margin-inline-end:auto">الطلب المفروض يوصل من ربع ساعة ولسه مجاش<small>3:40 م</small></div><div class="bub me" style="margin-inline-start:auto;margin-inline-end:16px">آسفين يا أستاذ أحمد، المندوب على بعد دقيقتين من عندك دلوقتي<small>3:42 م ✓✓</small></div></div>
+<div class="row" style="padding:10px 16px;border-top:1px solid var(--line)"><div class="search" style="flex:1;margin:0">اكتب ردك…</div><div class="btn s" style="height:44px">ابعت</div></div></div>
+<div class="oc" style="width:280px;margin:0;flex:none"><b style="font-size:15px">الطلب</b><div class="row" style="margin-top:6px"><b style="direction:ltr">TTE88Y</b>${stc('في الطريق','b')}</div><div style="margin:8px 0">${prog(3)}</div><div class="mut" style="font-size:12.5px">كشري أبو علي • 151 ج.م كاش<br>المندوب: طارق عزيز</div><div class="row" style="margin-top:10px"><div class="btn s o" style="flex:1">${mi('call','','font-size:17px')}المندوب</div><div class="btn s o" style="flex:1">${mi('call','','font-size:17px')}المحل</div></div>
+<b style="font-size:15px;display:block;margin-top:16px">العميل</b><div class="mut" style="font-size:12.5px">أحمد محمود • 14 طلب قبل كده<br>بلاغين سابقين، اتحلّوا</div></div>
+</div></div>`));
+
+/* a12 recovery */
+S.push(desk('a12','٢٥ • العملاء: الإلغاءات والمرتجعات','كل حالة فيها فلوس لازم تتحرك: مين عليه إيه لمين، وإيه الخطوة اللي واقفة عندها.',`
+${sideA('الإلغاءات والمرتجعات')}<div class="main">${topb('الإلغاءات والمرتجعات',srch('رقم الطلب…'))}${body(`
+<div class="row" style="gap:16px">${kp('حالات مفتوحة','4')}${kp('محتاجة قرارك','2',1)}${kp('بضاعة راجعة مع مندوبين','1')}${kp('اتقفلت الأسبوع ده','11')}</div>
+<div class="row">${tabs(['محتاجة قرارك 2','ماشية 2','اتقفلت'])}</div>
+${tbl(['الطلب','النوع','اللي حصل','الفلوس','واقفة عند',''],[
+[code('H7R5TT'),stc('العميل رفض الاستلام','y'),'المندوب دفع للمحل 180 ج.م وراجع بالبضاعة','المحل يرجّع للمندوب <b>180 ج.م</b>','المحل اعترض على المبلغ',b1('خد قرار')],
+[code('K4M2PD'),stc('إلغاء بعد الاستلام','r'),'العميل لغى والمندوب في الطريق','محتاج قرار: مين يتحمل التوصيل <b>15 ج.م</b>','الإدارة',b1('خد قرار')],
+[code('TTE88Y'),stc('صنف ناقص','b'),'طاجن ناقص من الطلب','المحل يرجّع للعميل <b>60 ج.م</b> مع المندوب','المحل وافق • المندوب في الطريق',mi('chevron_left','mut')],
+[code('2QW8NN'),stc('المحل لغى','n'),'المنتج خلص قبل التجهيز','مفيش فلوس اتحركت','بتتقفل لوحدها',mi('chevron_left','mut')]])}`)}</div>`));
+
+/* a13 join requests */
+S.push(desk('a13','٢٦ • الناس: طلبات الانضمام','المحلات والمندوبين اللي عايزين ينضموا: بياناتهم في كارت، وزرارين: اقبل أو ارفض بسبب.',`
+${sideA('طلبات الانضمام')}<div class="main">${topb('طلبات الانضمام',tabs(['محلات 1','مندوبين 3','اتراجعت']))}${body(`
+<div style="display:flex;gap:16px;flex-wrap:wrap">
+${[['🍗','c','فراخ الطازج','محل • مطعم','شارع النيل، ديروط','صاحبه: حسن عبد الله','من يومين'],['🧑','e','ياسر جمال','مندوب • موتوسيكل','ديروط','رخصة ومركبة: اتراجعوا','النهارده'],['🧑','e','عمرو صلاح','مندوب • عجلة','ديروط','صورته لسه ماترفعتش','النهارده'],['🧑','e','إسلام رضا','مندوب • موتوسيكل','القوصية','المنطقة لسه مش شغالة','أمس']].map(x=>`<div class="oc" style="margin:0;width:calc(50% - 8px)"><div class="row" style="align-items:flex-start"><div class="ph ${x[1]} em" style="width:64px;height:64px;font-size:32px;border-radius:18px">${x[0]}</div><div style="flex:1"><b style="font-size:16px">${x[2]}</b> ${stc(x[3],'n')}<div class="mut" style="font-size:13px">${x[4]} • ${x[6]}</div><div style="font-size:13px;margin-top:2px">${x[5]}</div></div></div><div class="row" style="margin-top:12px"><div class="btn s" style="flex:1;height:40px">اقبل</div><div class="btn s o" style="flex:1;height:40px">${mi('call','','font-size:17px')}كلّمه</div><div class="btn s g" style="height:40px">ارفض بسبب</div></div></div>`).join('')}
+</div>`)}</div>`));
+
+/* a14 accounts */
+S.push(desk('a14','٢٧ • الناس: الحسابات','كل حسابات الموظفين والمحلات: الدور، المنطقة، وآخر دخول. وتقدر توقف حساب أو تعمل كود دخول جديد.',`
+${sideA('الحسابات')}<div class="main">${topb('الحسابات',srch('اسم، موبايل أو إيميل…')+b1(mi('add','','font-size:19px')+'حساب جديد'))}${body(`
+<div class="row">${tabs(['الإدارة 4','الدعم 2','المالية 1','المحلات 31','المندوبين 14','العملاء'])}</div>
+${tbl(['الاسم','الدور','المنطقة','آخر دخول','التحقق بخطوتين','الحالة',''],[
+[`${av('م')} <b>مدير ديروط</b>`,stc('مدير منطقة','b'),'ديروط','النهارده 2:10 م',stc('مفعّل'),sw(1),mi('more_vert','mut')],
+[`${av('ن')} <b>نهى سامي</b>`,stc('دعم','n'),'كل المناطق','النهارده 3:40 م',stc('مفعّل'),sw(1),mi('more_vert','mut')],
+[`${av('ع')} <b>عادل فؤاد</b>`,stc('مالية','y'),'كل المناطق','أمس',stc('مفعّل'),sw(1),mi('more_vert','mut')],
+[`${av('ه')} <b>هشام نبيل</b>`,stc('مدير منطقة','b'),'القوصية','من أسبوعين',stc('مش مفعّل','r'),sw(0),mi('more_vert','mut')]])}
+<div class="oc" style="margin:0;background:var(--bg);box-shadow:none;font-size:13px;color:var(--mut)">${mi('info','','font-size:18px')} كلمة السر محدش بيشوفها. لو حد نسيها، اعمله كود دخول جديد يستخدمه مرة واحدة.</div>`)}</div>`));
+
+/* a15 other services */
+S.push(desk('a15','٢٨ • التشغيل: خدمات تانية','اطلب أي حاجة، الطرود والمشاوير في صفحة واحدة بتبويبات، بنفس جدول الطلبات.',`
+${sideA('خدمات تانية')}<div class="main">${topb('خدمات تانية',tabs(['اطلب أي حاجة 3','الطرود 1','المشاوير 0']))}${body(`
+<div class="row" style="gap:16px">${kp('شغالة دلوقتي','3')}${kp('مستنية مندوب','1',1)}${kp('اتسلّمت النهارده','9')}${kp('بلاغات مفتوحة','0')}</div>
+${tbl(['الطلب','العميل','عايز إيه','منين','المندوب','الفاتورة','الحالة',''],[
+[code('A7K2Q'),'أحمد محمود','2 كيلو طماطم و3 حاجات تانية','سوبر ماركت الأمل','طارق عزيز','85 من 200 ج.م',stc('في الطريق','b'),mi('chevron_left','mut')],
+[code('A9P4M'),'منى سعيد','زجاجة زيت وكيس سكر','أي محل قريب','محمود علي','—',stc('بيشتري','y'),mi('chevron_left','mut')],
+[code('B2X8T'),'خالد حسن','كيس فحم','أي محل قريب','—','—',stc('مستني مندوب','r'),b1('ابعته لمندوب')]])}
+<div class="oc" style="margin:0;background:var(--bg);box-shadow:none;font-size:13px;color:var(--mut)">${mi('info','','font-size:18px')} الطلب اللي فيه أدوية أو سجاير أو أي حاجة ممنوعة المندوب بيرفضه، وبيظهر هنا للمراجعة.</div>`)}</div>`));
+
+/* a16 health + audit */
+const hl=(n,s,ok)=>`<div class="row" style="padding:10px 0;border-bottom:1px solid var(--line)">${mi(ok?'check_circle':'error','f',`color:${ok?'var(--green)':'var(--red)'}`)}<div style="flex:1"><b>${n}</b><div class="mut" style="font-size:12.5px">${s}</div></div>${ok?stc('تمام'):stc('محتاج تدخل','r')}</div>`;
+S.push(desk('a16','٢٩ • النظام: صحة النظام وسجل المراجعة','كل جزء في السيستم بعلامة: تمام ولا محتاج تدخل. وجنبه آخر الحاجات اللي اتعملت ومين عملها.',`
+${sideA('صحة النظام')}<div class="main">${topb('صحة النظام',stc('كل حاجة شغالة'))}
+<div style="flex:1;display:flex;gap:16px;padding:20px 24px;min-height:0">
+<div class="oc" style="flex:1;margin:0"><b style="font-size:15.5px">الأجزاء</b>
+${hl('السيرفر','بيرد في 120 مللي ثانية',1)}${hl('قاعدة البيانات','آخر نسخة احتياطية النهارده 4:00 ص',1)}${hl('التوزيع على المندوبين','شغال • آخر دورة من 3 ثواني',1)}${hl('الخرايط والمسافات','شغالة',1)}${hl('الإشعارات','شغالة',1)}${hl('الصور','شغالة • 1.2 جيجا مستخدمة',1)}
+<div class="row" style="margin-top:14px"><div class="btn s g">${mi('backup','','font-size:18px')}النسخ الاحتياطي</div><span class="mut" style="font-size:12.5px">7 نسخ محفوظة • آخر تجربة استرجاع 15 ديسمبر</span></div></div>
+<div class="oc" style="flex:1;margin:0"><div class="row"><b style="font-size:15.5px;flex:1">سجل المراجعة</b><span class="red b" style="font-size:13px">افتح السجل كله</span></div>
+${[['م','مدير ديروط','قفل «توصيل طرد» في ديروط','3:10 م'],['ن','نهى سامي','قفلت طلب مساعدة عن TTE88Y','2:55 م'],['م','مدير ديروط','وافق على 5 منتجات لبيتزا روما','1:20 م'],['ع','عادل فؤاد','أكد استلام 108.00 ج.م من محمود علي','11:05 ص'],['م','مدير ديروط','غيّر سعر التوصيل للموتوسيكل (النسخة 4)','أمس']].map(x=>`<div class="row" style="padding:9px 0;border-bottom:1px solid var(--line)">${av(x[0])}<div style="flex:1"><b style="font-size:13.5px">${x[1]}</b><div style="font-size:13px">${x[2]}</div></div><span class="mut" style="font-size:12px">${x[3]}</span></div>`).join('')}</div>
+</div></div>`));
+
+/* a17 store sales (finance) */
+S.push(desk('a17','٣٠ • الفلوس: مبيعات المحلات','مبيعات كل محل في الفترة: طلباته، بضاعته، وخصوماته. من غير رسومات.',`
+${sideA('مبيعات المحلات')}<div class="main">${topb('مبيعات المحلات',tabs(['النهارده','الأسبوع ده','الشهر ده'],1)+b1(mi('download','','font-size:18px')+'نزّل ملف','g'))}${body(`
+<div class="row" style="gap:16px">${kp('مبيعات البضاعة','78,420 '+sm('ج.م'))}${kp('طلبات اتسلّمت','612')}${kp('متوسط الطلب','128 '+sm('ج.م'))}${kp('خصومات المحلات','3,240 '+sm('ج.م'))}</div>
+${tbl(['المحل','طلبات','البضاعة','خصومات','اتلغى','التقييم'],[
+['<b>كشري أبو علي</b>','146','18,450 ج.م','1,120 ج.م','4',rate('4.7','230')],
+['<b>بيتزا روما</b>','121','19,360 ج.م','640 ج.م','2',rate('4.8','342')],
+['<b>سوبر ماركت النور</b>','98','14,210 ج.م','0','1',rate('4.6','141')],
+['<b>مشويات الحاتي</b>','74','13,980 ج.م','1,480 ج.م','5',rate('4.5','118')],
+['<b>برجر ستيشن</b>','69','7,245 ج.م','0','3',rate('4.3','76')]])}`)}</div>`));
+
+w.innerHTML=S.join('');
+</script></body></html>

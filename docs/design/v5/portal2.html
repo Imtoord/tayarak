@@ -1,0 +1,128 @@
+<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8"><link rel="stylesheet" href="base.css">
+<body>
+<h1 class="board">طيارك — التصميم الجديد • لوحة المحل (باقي الصفحات)</h1>
+<p class="board">العروض، رسايل العملاء، التقييمات، المرتجعات، المبيعات، كشف البضاعة، المواعيد، الإعدادات، تعديل المنتج وتسجيل الدخول.</p>
+<div class="wrap" id="w"></div>
+<script src="helpers.js"></script><script src="helpers-portal.js"></script>
+<script>
+const S=[];
+const shop=`${ph('🍲','c','width:40px;height:40px;font-size:20px;border-radius:12px')}<div><b>كشري أبو علي</b><div class="mut" style="font-size:12px">الفرع الرئيسي</div></div>`;
+
+/* m4 promotions */
+S.push(desk('m04','٥ • المحل: العروض','خصم المحل كله في كارت فوق بزرار تشغيل، وتحته المنتجات اللي عليها عرض بالسعر قبل وبعد.',`
+${sideM(2)}<div class="main">${hd('العروض',b1(mi('add','','font-size:19px')+'عرض جديد')+bell+shop)}${body(`
+<div class="oc" style="margin:0;display:flex;gap:16px;align-items:center;box-shadow:0 0 0 2px var(--gold)"><div class="ph c em" style="width:56px;height:56px;font-size:28px">🏷️</div><div style="flex:1"><b style="font-size:16px">خصم 20% على كل المنيو</b><div class="mut" style="font-size:13px">للطلبات فوق 100 ج.م • شغال لحد الجمعة 26 ديسمبر • استخدمه 37 عميل</div></div><span class="st">شغال</span>${sw(1)}<div class="btn s g">تعديل</div></div>
+<div class="row"><b style="font-size:16px;flex:1">منتجات عليها عرض</b>${tabs(['شغالة 3','خلصت 5'])}</div>
+${tbl(['','المنتج','السعر قبل','السعر دلوقتي','الخصم','بينتهي','الحالة',''],[
+[ph('🍛','d','width:42px;height:42px;font-size:22px;border-radius:10px'),'<b>كشري عائلي</b>','<s class="mut">85 ج.م</s>','<b class="red">70 ج.م</b>','<span class="st r">18%</span>','الجمعة 11 م',sw(1),mi('edit','mut','font-size:19px')],
+[ph('🥘','b','width:42px;height:42px;font-size:22px;border-radius:10px'),'<b>طاجن مكرونة باللحمة</b>','<s class="mut">75 ج.م</s>','<b class="red">60 ج.م</b>','<span class="st r">20%</span>','مفتوح',sw(1),mi('edit','mut','font-size:19px')],
+[ph('🧃','d','width:42px;height:42px;font-size:22px;border-radius:10px'),'<b>عصير قصب كبير</b>','<s class="mut">20 ج.م</s>','<b class="red">15 ج.م</b>','<span class="st r">25%</span>','السبت 6 م',sw(0),mi('edit','mut','font-size:19px')]])}
+<div class="oc" style="margin:0;background:var(--bg);box-shadow:none;font-size:13px;color:var(--mut)">${mi('info','','font-size:18px')} العرض بيظهر للعميل في تبويب «عروض» وعلى صفحة محلك. سعر المنتج بعد العرض هو اللي العميل بيدفعه.</div>`)}</div>`));
+
+/* m5 chats */
+const cv=(a,n,m,w,u,on)=>`<div class="row" style="padding:10px 12px;border-radius:12px;${on?'background:var(--soft)':''}">${av(a)}<div style="flex:1;min-width:0"><b style="font-size:14px">${n}</b><div class="mut" style="font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;${u?'color:var(--ink);font-weight:700':''}">${m}</div></div><div style="text-align:left"><div class="mut" style="font-size:11.5px">${w}</div>${u?`<b style="display:inline-grid;place-items:center;width:20px;height:20px;border-radius:50%;background:var(--red);color:#fff;font-size:11.5px">${u}</b>`:''}</div></div>`;
+S.push(desk('m05','٦ • المحل: رسايل العملاء','المحادثات على اليمين والمحادثة المفتوحة جنبها، بردود جاهزة وزرار يبعت صورة.',`
+${sideM(3)}<div class="main">${hd('رسايل العملاء',bell+shop)}
+<div style="flex:1;display:flex;min-height:0;padding:20px 24px;gap:16px">
+ <div class="oc" style="width:320px;margin:0;padding:10px;flex:none">${srch('دوّر في الرسايل…','auto').replace('width:autopx','width:auto')}<div style="margin-top:8px">${cv('أ','أحمد محمود','عندكم الطاجن ده النهارده؟','2:50 م',1,1)}${cv('م','منى سعيد','تمام شكراً','1:10 م')}${cv('خ','خالد حسن','الطلب ناقص منه حاجة','أمس')}${cv('س','سارة علي','ممكن من غير بصل؟','أمس')}</div></div>
+ <div class="oc" style="flex:1;margin:0;padding:0;display:flex;flex-direction:column">
+  <div class="row" style="padding:12px 16px;border-bottom:1px solid var(--line)">${av('أ')}<div style="flex:1"><b>أحمد محمود</b><div class="mut" style="font-size:12px">بيسأل قبل ما يطلب</div></div><span class="st n">مفيش طلب لسه</span></div>
+  <div style="flex:1;padding:8px 0"><div class="bub you" style="margin-inline-start:16px;margin-inline-end:auto">عندكم الطاجن ده النهارده؟<small>2:50 م</small></div><div class="bub you" style="margin-inline-start:16px;margin-inline-end:auto;padding:5px"><div class="ph b em" style="width:170px;height:110px;font-size:56px;border-radius:14px">🥘</div></div><div class="bub me" style="margin-inline-start:auto;margin-inline-end:16px">أيوه موجود، طاجن مكرونة باللحمة بـ 60 ج.م<small>2:52 م ✓✓</small></div></div>
+  <div class="row" style="padding:0 16px 10px;gap:8px"><span class="chip o">موجود</span><span class="chip o">خلصان النهارده</span><span class="chip o">هيبقى جاهز خلال 15 دقيقة</span></div>
+  <div class="row" style="padding:10px 16px;border-top:1px solid var(--line)"><div class="ic">${mi('photo_camera')}</div><div class="search" style="flex:1;margin:0">اكتب ردك…</div><div class="btn s" style="height:44px">ابعت</div></div>
+ </div>
+</div></div>`));
+
+/* m6 reviews */
+const rv=(n,s,t,d,o,r)=>[`${av(n[0])} <b>${n}</b>`,`<span style="direction:ltr;display:inline-block">${[1,2,3,4,5].map(i=>mi('star','f',`font-size:16px;color:${i<=s?'var(--gold)':'#DADAE0'}`)).join('')}</span>`,t||'<span class="mut">من غير تعليق</span>',code(o),d,r?'<span class="st">رديت</span>':b1('رد','o')];
+S.push(desk('m06','٧ • المحل: التقييمات','تلات أرقام فوق، وتحتهم كل تقييم بنجومه وتعليقه وطلبه، وزرار ترد بيه.',`
+${sideM(4)}<div class="main">${hd('التقييمات',bell+shop)}${body(`
+<div class="row" style="gap:16px"><div class="kpi"><span>تقييم المحل</span><b>${mi('star','f','color:var(--gold);font-size:28px')} 4.7</b></div><div class="kpi"><span>عدد التقييمات</span><b>230</b></div><div class="kpi"><span>آخر 30 يوم</span><b>4.8 <span style="font-size:14px">من 41 تقييم</span></b></div><div class="kpi"><span>محتاجة رد</span><b class="red">2</b></div></div>
+<div class="row">${tabs(['الكل','محتاجة رد 2','3 نجوم وأقل','فيها تعليق'])}</div>
+${tbl(['العميل','التقييم','التعليق','الطلب','التاريخ',''],[
+rv('منى سعيد',5,'الكشري سخن ووصل بسرعة، والبصل كتير زي ما طلبت.','النهارده','TTE88Y',1),
+rv('خالد حسن',3,'الأكل حلو بس الطلب اتأخر عشر دقايق.','أمس','K4M2PD'),
+rv('سارة علي',5,'','12 ديسمبر','9XB71Q',1),
+rv('محمود إبراهيم',2,'الطاجن كان بارد.','10 ديسمبر','P0L3ZA'),
+rv('هدى كمال',5,'أحسن كشري في ديروط.','9 ديسمبر','H7R5TT',1)])}`)}</div>`));
+
+/* m7 returns */
+S.push(desk('m07','٨ • المحل: المرتجعات والبلاغات','كل بلاغ من عميل: إيه المشكلة، صورتها، وزرارين: اقبل أو ارفض بسبب.',`
+${sideM(5)}<div class="main">${hd('المرتجعات والبلاغات',bell+shop)}${body(`
+<div class="row">${tabs(['محتاجة ردك 1','عند الإدارة 1','خلصت 12'])}</div>
+<div style="display:flex;gap:16px">
+<div class="oc new" style="flex:1;margin:0"><div class="row"><span class="code">TTE88Y</span><span class="mut" style="font-size:12.5px">أحمد محمود • النهارده 3:40 م</span><div class="sp"></div><span class="st r">${mi('timer','','font-size:15px')}رد خلال ساعتين</span></div>
+<div class="row" style="margin-top:12px;align-items:flex-start"><div class="ph b em" style="width:96px;height:96px;font-size:46px">🥘</div><div style="flex:1"><span class="st y">ناقص</span><div class="b" style="margin-top:4px">طاجن مكرونة باللحمة × 1</div><div style="font-size:13.5px">«جالي طاجن واحد بس والتاني مجاش»</div><div class="mut" style="font-size:12.5px;margin-top:4px">قيمة الصنف: 60 ج.م</div></div></div>
+<div class="row" style="margin-top:14px"><div class="btn s" style="flex:1;height:44px;font-size:15px">عندك حق، هنبعتهوله</div><div class="btn s o" style="flex:1;height:44px;font-size:15px">هرجّعله 60 ج.م مع المندوب</div><div class="btn s g" style="height:44px">ارفض بسبب</div></div></div>
+<div class="oc" style="flex:1;margin:0"><div class="row"><span class="code">H7R5TT</span><span class="mut" style="font-size:12.5px">هدى كمال • أمس</span><div class="sp"></div><span class="st b">عند الإدارة</span></div>
+<div class="row" style="margin-top:12px;align-items:flex-start"><div class="ph a em" style="width:96px;height:96px;font-size:46px">🍲</div><div style="flex:1"><span class="st y">العميل رفض الاستلام</span><div class="b" style="margin-top:4px">كشري كبير × 4</div><div class="mut" style="font-size:13px">المندوب راجع بالطلب. لما يوصل أكّد إنك استلمت ورجّعتله 180 ج.م.</div></div></div>
+<div class="btn s g" style="margin-top:14px;height:44px;opacity:.6">أكّد استلام المرتجع (لما المندوب يوصل)</div></div>
+</div>`)}</div>`));
+
+/* m8 sales */
+S.push(desk('m08','٩ • المحل: المبيعات','أرقام الفترة في مربعات، وتحتها أكتر المنتجات مبيعاً ومبيعات كل يوم في جدول. من غير رسومات.',`
+${sideM(6)}<div class="main">${hd('المبيعات',tabs(['النهارده','الأسبوع ده','الشهر ده','فترة تانية'],1)+b1(mi('download','','font-size:18px')+'نزّل ملف','g')+shop)}${body(`
+<div class="row" style="gap:16px"><div class="kpi"><span>مبيعات البضاعة</span><b>18,450 <span style="font-size:14px">ج.م</span></b></div><div class="kpi"><span>طلبات اتسلّمت</span><b>146</b></div><div class="kpi"><span>متوسط الطلب</span><b>126 <span style="font-size:14px">ج.م</span></b></div><div class="kpi"><span>طلبات اتلغت</span><b>4</b></div><div class="kpi"><span>خصومات اديتها</span><b>1,120 <span style="font-size:14px">ج.م</span></b></div></div>
+<div style="display:flex;gap:16px;align-items:flex-start">
+<div style="flex:1"><b style="font-size:15.5px;display:block;margin-bottom:8px">أكتر المنتجات مبيعاً</b>${tbl(['المنتج','اتباع','المبيعات'],[['<b>كشري كبير</b>','212','9,540 ج.م'],['<b>طاجن مكرونة باللحمة</b>','64','3,840 ج.م'],['<b>كشري وسط</b>','98','2,940 ج.م'],['<b>عصير قصب</b>','87','1,305 ج.م']])}</div>
+<div style="flex:1"><b style="font-size:15.5px;display:block;margin-bottom:8px">كل يوم</b>${tbl(['اليوم','الطلبات','المبيعات'],[['السبت 13','19','2,310 ج.م'],['الأحد 14','22','2,760 ج.م'],['الاتنين 15','18','2,190 ج.م'],['التلات 16','24','3,050 ج.م'],['الأربع 17','21','2,640 ج.م']])}</div>
+</div>`)}</div>`));
+
+/* m9 statement */
+S.push(desk('m09','١٠ • المحل: كشف البضاعة','الكاش اللي استلمته من المندوبين طلب بطلب، وأي طلب المندوب لسه مدفعش تمنه باين بالأحمر.',`
+${sideM(7)}<div class="main">${hd('كشف البضاعة',tabs(['النهارده','الأسبوع ده','الشهر ده'])+b1(mi('download','','font-size:18px')+'نزّل الكشف','g')+shop)}${body(`
+<div class="row" style="gap:16px"><div class="kpi"><span>استلمت كاش من المندوبين</span><b style="color:var(--green)">2,540 <span style="font-size:14px">ج.م</span></b></div><div class="kpi" style="box-shadow:0 0 0 2px var(--red)"><span>لسه ماستلمتش</span><b class="red">150 <span style="font-size:14px">ج.م • طلب واحد</span></b></div><div class="kpi"><span>رجّعت لمندوبين (مرتجعات)</span><b>180 <span style="font-size:14px">ج.م</span></b></div><div class="kpi"><span>طلبات النهارده</span><b>23</b></div></div>
+${tbl(['الطلب','الوقت','المندوب','تمن البضاعة','الحالة',''],[
+[code('K4M2PD'),'3:10 م','محمود علي','150 ج.م','<span class="st r">المندوب لسه مدفعش</span>',b1('استلمت 150 ج.م')],
+[code('TTE88Y'),'3:02 م','طارق عزيز','105 ج.م','<span class="st">استلمت كاش</span>',mi('chevron_left','mut')],
+[code('2QW8NN'),'2:41 م','سيد حسن','105 ج.م','<span class="st">استلمت كاش</span>',mi('chevron_left','mut')],
+[code('H7R5TT'),'1:55 م','طارق عزيز','180 ج.م','<span class="st y">مرتجع • رجّعت 180</span>',mi('chevron_left','mut')],
+[code('M6C0VE'),'1:52 م','أحمد سمير','30 ج.م','<span class="st">استلمت كاش</span>',mi('chevron_left','mut')]])}`)}</div>`));
+
+/* m10 hours */
+const day=(d,on,t)=>`<tr><td style="width:120px"><b>${d}</b></td><td style="width:70px">${sw(on)}</td><td>${on?t.map(x=>`<span class="chip o" style="display:inline-flex;margin-inline-end:6px;height:32px;direction:ltr">${x}</span>`).join('')+`<span class="red b" style="font-size:13px">+ فترة</span>`:'<span class="mut">مقفول</span>'}</td></tr>`;
+S.push(desk('m10','١١ • المحل: مواعيد الشغل','كل يوم بسطر: مفتوح ولا مقفول والفترات بتاعته. وعلى الجنب إقفال مؤقت لو فيه إجازة أو جرد.',`
+${sideM(8)}<div class="main">${hd('مواعيد الشغل','<div class="row" style="background:var(--grsoft);border-radius:12px;padding:6px 12px;gap:10px;font-weight:700;color:var(--green)">المحل مفتوح دلوقتي<div class="sw sm"></div></div>'+shop)}
+<div style="flex:1;display:flex;gap:16px;padding:20px 24px;min-height:0">
+<div style="flex:1"><table class="tbl">${day('السبت',1,['10:00 ص – 12:00 م'])}${day('الأحد',1,['10:00 ص – 12:00 م'])}${day('الاتنين',1,['10:00 ص – 4:00 م','6:00 م – 12:00 م'])}${day('التلات',1,['10:00 ص – 12:00 م'])}${day('الأربع',1,['10:00 ص – 12:00 م'])}${day('الخميس',1,['10:00 ص – 1:00 ص'])}${day('الجمعة',0)}</table><div class="row" style="margin-top:14px"><div class="btn s" style="height:44px;padding:0 26px;font-size:15px">احفظ المواعيد</div><div class="btn s g" style="height:44px">انسخ السبت على كل الأيام</div></div></div>
+<div style="width:320px;flex:none"><div class="oc" style="margin:0"><b style="font-size:15.5px">إقفال مؤقت</b><div class="mut" style="font-size:12.5px;margin-bottom:10px">إجازة، جرد أو عطل. المحل بيرجع يفتح لوحده بعدها.</div><div class="card" style="background:var(--gsoft);border:0;font-size:13px"><b>جرد سنوي</b><div>من الأربع 31 ديسمبر 4 م<br>لحد الخميس 1 يناير 10 ص</div><div class="red b" style="margin-top:4px">الغيه</div></div><div class="btn s o" style="margin-top:10px;height:42px">${mi('add','','font-size:19px')}إقفال جديد</div></div>
+<div class="oc" style="margin:14px 0 0"><b style="font-size:15.5px">وقت التجهيز</b><div class="mut" style="font-size:12.5px;margin-bottom:8px">العميل بيشوفه قبل ما يطلب</div><div class="row" style="gap:6px"><span class="chip">10 د</span><span class="chip on">15 د</span><span class="chip">20 د</span><span class="chip">30 د</span></div></div></div>
+</div></div>`));
+
+/* m11 settings */
+S.push(desk('m11','١٢ • المحل: إعدادات المحل','صورة المحل واللوجو، بياناته، أنواع الأكل، والناس اللي ليهم صلاحية يدخلوا على اللوحة.',`
+${sideM(9)}<div class="main">${hd('إعدادات المحل',shop)}
+<div style="flex:1;display:flex;gap:16px;padding:20px 24px;min-height:0">
+<div style="flex:1;display:flex;flex-direction:column;gap:16px">
+<div class="oc" style="margin:0;padding:0;overflow:hidden"><div class="ph a em" style="height:130px;border-radius:0;font-size:70px">🍲<div class="btn s" style="position:absolute;left:12px;bottom:12px;background:#fff;color:var(--ink);font-family:Cairo">${mi('photo_camera','','font-size:18px')}غيّر صورة المحل</div></div><div class="row" style="padding:14px"><div class="ph c em" style="width:64px;height:64px;font-size:32px;border-radius:18px;margin-top:-40px;box-shadow:0 0 0 4px #fff">🍲</div><div style="flex:1"><b style="font-size:17px">كشري أبو علي</b> ${rate('4.7','230')}<div class="mut" style="font-size:12.5px">الصور بتتراجع من الإدارة قبل ما تظهر للعملاء</div></div><span class="st">الصور اتقبلت</span></div></div>
+<div class="oc" style="margin:0"><b style="font-size:15.5px">بيانات الفرع</b><div class="row" style="gap:12px;margin-top:4px"><div style="flex:1">${fld('store','اسم الفرع','الفرع الرئيسي')}</div><div style="flex:1">${fld('call','تليفون المحل','<span style="direction:ltr;display:block;text-align:right">088 123 4567</span>')}</div></div>${fld('location_on','العنوان','شارع البحر، ديروط',0,'<span class="red b" style="font-size:13px">غيّره على الخريطة</span>')}</div>
+</div>
+<div style="width:380px;flex:none;display:flex;flex-direction:column;gap:16px">
+<div class="oc" style="margin:0"><div class="row"><b style="font-size:15.5px;flex:1">أنواع الأكل</b><span class="red b" style="font-size:13px">تعديل</span></div><div class="row" style="gap:8px;margin-top:8px"><span class="chip on"><span class="em">🍲</span>كشري</span><span class="chip on"><span class="em">🍝</span>مكرونة</span></div></div>
+<div class="oc" style="margin:0"><div class="row"><b style="font-size:15.5px;flex:1">فريق المحل</b><span class="red b" style="font-size:13px">+ ضيف حد</span></div>${[['ع','علي حسن','صاحب المحل'],['م','مصطفى علي','كاشير • الطلبات بس']].map(x=>`<div class="row" style="padding:9px 0;border-bottom:1px solid var(--line)">${av(x[0])}<div style="flex:1"><b style="font-size:14px">${x[1]}</b><div class="mut" style="font-size:12px">${x[2]}</div></div>${mi('more_vert','mut')}</div>`).join('')}</div>
+<div class="oc" style="margin:0"><b style="font-size:15.5px">التنبيهات</b><div class="row" style="padding:9px 0"><span style="flex:1">صوت لما ييجي طلب جديد</span>${sw(1)}</div><div class="row" style="padding:9px 0"><span style="flex:1">إشعار على المتصفح</span>${sw(1)}</div></div>
+</div></div></div>`));
+
+/* m12 product form */
+const orow=(n,p)=>`<div class="row" style="padding:7px 0;border-bottom:1px solid var(--line)">${mi('drag_indicator','mut','font-size:18px')}<span style="flex:1;font-weight:600">${n}</span><b>${p}</b>${mi('close','mut','font-size:18px')}</div>`;
+S.push(desk('m12','١٣ • المحل: تعديل منتج','الصورة والبيانات على اليمين، والأحجام والإضافات على الشمال. اللي لازم تكتبه قليل والباقي اختياري.',`
+${sideM(1)}<div class="main">${hd('كشري أبو علي الخاص','<span class="st">متاح</span>'+b1('إلغاء','g')+'<div class="btn s" style="height:40px;padding:0 24px">احفظ</div>')}
+<div style="flex:1;display:flex;gap:16px;padding:20px 24px;min-height:0">
+<div style="flex:1;display:flex;flex-direction:column;gap:16px">
+<div class="oc" style="margin:0;display:flex;gap:16px"><div><div class="ph a em" style="width:150px;height:150px;font-size:76px">🍲</div><div class="btn s g" style="margin-top:8px">${mi('photo_camera','','font-size:18px')}غيّر الصورة</div></div><div style="flex:1">${fld('','اسم المنتج','كشري أبو علي الخاص',1).replace('margin-top:12px','margin-top:0')}${fld('','الوصف (اختياري)','عدس، رز، مكرونة، حمص وبصل محمّر')}<div class="row" style="gap:12px"><div style="flex:1">${fld('','القسم في المنيو','كشري',0,mi('expand_more','mut'))}</div><div style="flex:1">${fld('','السعر','من 30 ج.م <span class="mut" style="font-weight:500;font-size:12px">(حسب الحجم)</span>')}</div></div></div></div>
+<div class="oc" style="margin:0"><div class="row"><b style="font-size:15.5px;flex:1">عرض على المنتج</b>${sw(0)}</div><div class="mut" style="font-size:12.5px">المنتج اللي ليه أحجام مابيتعملش عليه عرض. اعمل العرض على حجم واحد كمنتج لوحده.</div></div>
+</div>
+<div style="width:400px;flex:none;display:flex;flex-direction:column;gap:16px">
+<div class="oc" style="margin:0"><div class="row"><b style="font-size:15.5px;flex:1">الأحجام</b><span class="st r">العميل لازم يختار</span></div>${orow('وسط','30 ج.م')}${orow('كبير','45 ج.م')}${orow('عائلي','70 ج.م')}<div class="red b" style="font-size:13.5px;margin-top:8px">+ حجم</div></div>
+<div class="oc" style="margin:0"><div class="row"><b style="font-size:15.5px;flex:1">الإضافات</b><span class="st n">اختياري</span></div>${orow('بصل زيادة','+ 5 ج.م')}${orow('حمص زيادة','+ 5 ج.م')}${orow('صلصة حارة','ببلاش')}<div class="red b" style="font-size:13.5px;margin-top:8px">+ إضافة</div></div>
+</div></div></div>`));
+
+/* m13 sign in */
+S.push(desk('m13','١٤ • تسجيل الدخول للوحة','نص الصفحة للدخول والنص التاني بيعرّف المحل الجديد إزاي ينضم.',`
+<div style="flex:1;display:flex">
+<div style="flex:1;display:grid;place-items:center;background:#fff"><div style="width:360px"><div style="font-size:32px;font-weight:900;color:var(--red);line-height:1.2">طيارك</div><div class="b" style="font-size:18px;margin-bottom:20px">لوحة المحلات والإدارة</div>${fld('phone_iphone','رقم الموبايل أو الإيميل','<span style="direction:ltr;display:block;text-align:right">0100 123 4567</span>',1)}${fld('lock','كلمة السر','<span style="letter-spacing:3px">••••••••</span>',0,mi('visibility','mut'))}<div class="red b" style="font-size:13.5px;margin:10px 2px 18px">نسيت كلمة السر؟</div><div class="btn big">ادخل</div><div class="row" style="justify-content:center;margin-top:18px;gap:8px"><span class="chip">${mi('language','','font-size:17px')}English</span><span class="chip">${mi('dark_mode','','font-size:17px')}الوضع الغامق</span></div></div></div>
+<div style="width:520px;background:linear-gradient(150deg,#E60012,#FF5A3C);color:#fff;padding:60px 48px;display:flex;flex-direction:column;justify-content:center"><div class="em" style="font-size:80px">🛵</div><div style="font-size:30px;font-weight:800;line-height:1.4">عندك محل في ديروط؟</div><div style="font-size:16px;opacity:.95;margin:6px 0 22px">انضم لطيارك وخلّي طلباتك توصل لحد بيت العميل.</div>${['سجّل بيانات محلك في دقيقتين','الإدارة بتراجع وتكلمك','ارفع المنيو وابدأ استقبل طلبات'].map((x,i)=>`<div class="row" style="padding:7px 0;font-weight:700"><b style="width:28px;height:28px;border-radius:50%;background:#ffffff33;display:grid;place-items:center">${i+1}</b>${x}</div>`).join('')}<div class="btn" style="background:#fff;color:var(--red);margin-top:24px;width:220px">انضم كمحل</div></div>
+</div>`));
+
+w.innerHTML=S.join('');
+</script></body></html>
