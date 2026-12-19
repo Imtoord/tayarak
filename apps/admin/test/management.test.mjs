@@ -77,3 +77,11 @@ it('the quick product form: name, price and details; a size band instead of weig
   assert.equal(quickProduct({ name: 'شكارة أسمنت', price: '90', size: 'LARGE' }, true).weightGrams, 15000);
   for (const bad of [{ name: 'ك', price: '5' }, { name: 'كشري', price: '' }, { name: 'كشري', price: '0' }, { name: 'كشري', price: '1.234' }]) assert.throws(() => quickProduct(bad, true), error => error.status === 400);
 });
+
+it('the activity log knows every action the service lists for it', async () => {
+  const { readFileSync } = await import('node:fs');
+  const api = readFileSync(new URL('../../api/src/management/overview.ts', import.meta.url), 'utf8');
+  const listed = JSON.parse(api.match(/export const actions = (\[[^\]]+\])/)[1].replace(/'/g, '"'));
+  const row = { id: 'a1', subject: 'x', createdAt: '2026-12-19T10:00:00.000Z' };
+  for (const action of listed) assert.doesNotThrow(() => parseActivity({ items: [{ ...row, action }], nextBefore: null }), action);
+});

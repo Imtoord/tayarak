@@ -38,20 +38,20 @@ export async function signIn(page: Page, phone: string, password: string) {
   await form.getByRole('button', { name: 'تسجيل الدخول' }).click();
 }
 
-/** On a phone the menu and sign-out are behind the «القايمة» button. */
+/** On a phone the whole menu and sign-out are in the «المزيد» sheet of the bottom bar (design v5). */
 export async function openMenu(page: Page) {
-  const toggle = page.locator('.menu-toggle');
+  const toggle = page.locator('.quick-nav .menu-toggle');
   if (await toggle.isVisible() && await toggle.getAttribute('aria-expanded') === 'false') await toggle.click();
 }
 
-/** The language and theme switches: in the top bar, or in the menu on a phone. */
+/** The language and theme switches: at the foot of the menu, or in the «المزيد» sheet on a phone. */
 export async function preferences(page: Page) {
   await openMenu(page);
-  return page.locator('.topbar .preferences, .sidebar-user .preferences').filter({ visible: true });
+  return page.locator('.sidebar-user .preferences').filter({ visible: true });
 }
 export async function closeMenu(page: Page) {
-  const toggle = page.locator('.menu-toggle');
-  if (await toggle.isVisible() && await toggle.getAttribute('aria-expanded') === 'true') await toggle.click();
+  // The sheet is a modal dialog: Escape closes it, as it does for a person.
+  if (await page.locator('dialog.more-sheet[open]').count()) await page.keyboard.press('Escape');
 }
 
 /** The session lives in memory only (a reload signs out), so screens are opened from the sidebar, as people do. */
@@ -63,8 +63,7 @@ export async function openScreen(page: Page, label: string, title: string) {
   await openMenu(page);
   await expect(link).toHaveAttribute('aria-current', 'page');
   // Leave the screen as a person reads it, with the menu closed again.
-  const toggle = page.locator('.menu-toggle');
-  if (await toggle.isVisible()) await toggle.click();
+  await closeMenu(page);
 }
 
 export async function signOut(page: Page) {

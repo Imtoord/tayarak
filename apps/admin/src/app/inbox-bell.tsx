@@ -4,7 +4,7 @@ import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { useT } from '../l10n/provider';
 import { connectBrowser, needsHomeScreen } from './browser-push.mjs';
-import { arrivedSince, inboxLabels, parseInbox, type Inbox } from './inbox.mjs';
+import { arrivedSince, countsByHref, inboxLabels, parseInbox, type Inbox } from './inbox.mjs';
 import { readySound, ring } from './notice-alert.mjs';
 import { Icon } from './ui';
 import type { WebSession } from './web-session.mjs';
@@ -17,11 +17,18 @@ import type { WebSession } from './web-session.mjs';
  */
 /** The last look survives moving between screens, so a new screen does not ring for what was already counted. */
 let remembered: { session: WebSession; inbox: Inbox } | null = null;
-export default function InboxBell({ session }: { session: WebSession }) {
+export default function InboxBell({ session, onCounts }: { session: WebSession; onCounts?: (href: string, count: number) => void }) {
   const t = useT();
   const [inbox, setInbox] = useState<Inbox | null>(remembered?.session === session ? remembered.inbox : null), [open, setOpen] = useState(false), [failed, setFailed] = useState(false);
   const [alerts, setAlerts] = useState<NotificationPermission | 'unsupported'>('unsupported'), [pushed, setPushed] = useState(false), [iphone, setIphone] = useState(false);
-  const router = useRouter(), byServer = useRef(false), box = useRef<HTMLDivElement>(null), panel = useId();
+  const router = useRouter(), byServer = useRef(false), box = useRef<HTMLDivElement>(null), panel = useId(), shown = useRef<string[]>([]);
+  // The same counts beside the menu's links (design v5): one number per screen, and a screen with nothing left goes back to none.
+  useEffect(() => {
+    if (!inbox || !onCounts) return;
+    const byHref = countsByHref(inbox);
+    for (const href of new Set([...shown.current, ...Object.keys(byHref)])) onCounts(href, byHref[href] ?? 0);
+    shown.current = Object.keys(byHref);
+  }, [inbox, onCounts]);
   const connect = useCallback(async () => { try { byServer.current = await connectBrowser(session); } catch { byServer.current = false; } setPushed(byServer.current); }, [session]);
   const load = useCallback(async () => {
     try {

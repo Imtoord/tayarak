@@ -1,0 +1,27 @@
+// «المنيو» (design v5): the shop's products in sections, and the one-tap switch that takes a product off or back on.
+// Pure helpers: no DOM, no network.
+import { keepArabic } from '../l10n/text.mjs';
+
+/** The sections of a branch's menu in the order they first appear, with how many products each has. */
+export function menuSections(rows) {
+  const counts = new Map();
+  for (const row of rows ?? []) { const name = (row.section ?? '').trim(); counts.set(name, (counts.get(name) ?? 0) + 1); }
+  return [...counts].map(([name, count]) => ({ name, count }));
+}
+/** Whether a product is in the chosen section; null chooses every section. */
+export const inSection = (row, section) => section === null || (row.section ?? '').trim() === section;
+/** Products whose name holds what was typed, ignoring spaces around it and Latin letter case. */
+export const matching = (rows, find) => { const text = String(find ?? '').trim().toLowerCase(); return (rows ?? []).filter(row => !text || row.name.toLowerCase().includes(text)); };
+/**
+ * PATCH products/:id for the availability switch only: the version read, and a fixed reason for the audit log. It
+ * sends nothing else, so it never sends the product back to review.
+ */
+export function availabilityChange(product, available) {
+  if (typeof available !== 'boolean' || !Number.isSafeInteger(product?.version)) throw new Error('invalid availability change');
+  return { isAvailable: available, expectedVersion: product.version, reason: available ? keepArabic('رجّع المنتج متاح من المنيو') : keepArabic('قفل المنتج من المنيو') };
+}
+/** The word beside the switch. */
+export function availabilityWord(product) {
+  if (!product.isAvailable) return 'متوقف';
+  return product.stockQuantity > 0 ? 'متاح' : 'الكمية خلصت';
+}

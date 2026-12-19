@@ -1,0 +1,10 @@
+export type CuisineId = 'GRILL' | 'KOSHARY' | 'PIZZA' | 'BURGER' | 'CHICKEN' | 'SHAWARMA' | 'CREPE' | 'SANDWICH' | 'BREAKFAST' | 'SEAFOOD' | 'PASTA' | 'ORIENTAL' | 'SWEETS' | 'DRINKS';
+export const cuisines: { id: CuisineId; label: string; emoji: string }[];
+export const MAX_CUISINES: number;
+export function parseCuisines(value: unknown): CuisineId[];
+export function toggleCuisine(selected: CuisineId[], id: string): CuisineId[];
+export function canAdd(selected: CuisineId[], id: string): boolean;
+export function sameCuisines(a: readonly string[], b: readonly string[]): boolean;
+export function cuisinesBody(selected: CuisineId[], loaded: CuisineId[]): { cuisines: CuisineId[]; expectedCuisines: CuisineId[] };
+export function chosenText(selected: readonly string[]): string;
+export function cuisineLine(ids: unknown, t?: (text: string) => string): string;

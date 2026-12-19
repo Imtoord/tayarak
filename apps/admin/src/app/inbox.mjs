@@ -31,3 +31,5 @@ export function arrivedSince(before, after) {
   if (!before) return [];
   return after.items.filter(row => { const old = before.items.find(item => item.key === row.key); return !old || row.count > old.count || (row.latest && old.latest && Date.parse(row.latest) > Date.parse(old.latest)); }).map(row => row.key);
 }
+/** What waits, added up by the screen that handles it: { '/support': 3, … }. */
+export const countsByHref = inbox => inbox.items.reduce((all, row) => ({ ...all, [row.href]: (all[row.href] ?? 0) + row.count }), {});
