@@ -8,6 +8,7 @@ import { activeBranch, branchScope, customer, managedBranch, optionGroupsSelect,
 import { hoursInclude, withOpen } from './hours';
 import { productView } from './images';
 import { liveOffer } from './offers';
+import { Cuisine } from './cuisines';
 import { ratings } from '../reviews/reviews';
 import { requestOrigin } from '../request-context';
 import { productPicture } from '../media/links';
@@ -35,14 +36,20 @@ export function checkOffer(row: { pricePiasters: number; wasPricePiasters: numbe
 @Injectable()
 export class CatalogService {
   constructor(private readonly db: PrismaService, private readonly mutations: Mutations) {}
-  async branches(user: Principal, regionId: string, cursor?: string) {
+  async branches(user: Principal, regionId: string, cursor?: string, cuisine?: Cuisine) {
     customer(user);
     const now = new Date();
     // A shop that is shut by its hours or a closure stays in the list, marked, so that the customer sees when it opens.
-    const rows = await this.db.vendorBranch.findMany({ where: { ...activeBranch, regionId, products: { some: { isApproved: true, isAvailable: true, stockQuantity: { gt: 0 } } }, ...(cursor ? { id: { gt: cursor } } : {}) },
-      select: { id: true, regionId: true, isActive: true, label: true, addressText: true, vendor: { select: { id: true, name: true, category: true, images: shownShopImages } }, ...hoursInclude }, take: 50, orderBy: { id: 'asc' } });
+    const rows = await this.db.vendorBranch.findMany({ where: { ...activeBranch, regionId, ...(cuisine ? { vendor: { ...activeBranch.vendor, cuisines: { has: cuisine } } } : {}), products: { some: { isApproved: true, isAvailable: true, stockQuantity: { gt: 0 } } }, ...(cursor ? { id: { gt: cursor } } : {}) },
+      select: { id: true, regionId: true, isActive: true, label: true, addressText: true, readyInSeconds: true, vendor: { select: { id: true, name: true, category: true, cuisines: true, images: shownShopImages } }, ...hoursInclude }, take: 50, orderBy: { id: 'asc' } });
     const stars = await ratings(this.db, 'SHOP', rows.map(row => row.id));
-    return rows.map(row => { const { isActive, vendor: { images, ...vendor }, ...rest } = withOpen(row, now); return { ...rest, vendor: { ...vendor, ...shopPictures(images) }, rating: stars.get(row.id) }; });
+    const deliveryFromPiasters = await this.deliveryFrom(regionId, now);
+    return rows.map(row => { const { isActive, vendor: { images, ...vendor }, ...rest } = withOpen(row, now); return { ...rest, vendor: { ...vendor, ...shopPictures(images) }, rating: stars.get(row.id), deliveryFromPiasters }; });
+  }
+  /** The lowest delivery fee the region's prices allow, shown as «توصيل من …»; the real fee is the quote at checkout. */
+  private async deliveryFrom(regionId: string, now: Date): Promise<number | null> {
+    const rule = await this.db.pricingRule.aggregate({ where: { regionId, effectiveFrom: { lte: now }, OR: [{ effectiveUntil: null }, { effectiveUntil: { gt: now } }] }, _min: { minPiasters: true } });
+    return rule._min.minPiasters ?? null;
   }
   async list(user: Principal, branchId: string, cursor?: string) {
     if (user.role === UserRole.CUSTOMER) {

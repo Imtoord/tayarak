@@ -1,0 +1,169 @@
+<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8"><link rel="stylesheet" href="base.css">
+<body>
+<h1 class="board">طيارك — التصميم الجديد • تطبيق العميل</h1>
+<p class="board">خلفية بيضا، لون أحمر واحد للأزرار المهمة بس، صور كبيرة، والتقييم جنب اسم المطعم في كل مكان. الصور هنا رموز مؤقتة مكان صور المحلات الحقيقية.</p>
+<div class="wrap" id="w"></div>
+<script>
+const mi=(n,c='',s='')=>`<i class="mi ${c}" style="${s}">${n}</i>`;
+const rate=(r,n)=>`<span class="rate">${mi('star','f')}${r} <em>(${n})</em></span>`;
+const ph=(e,c='a',s='')=>`<div class="ph ${c}" style="${s}">${e}</div>`;
+const sb=`<div class="sb"><span>9:41</span><span>${mi('signal_cellular_alt')}${mi('wifi')}${mi('battery_full')}</span></div>`;
+const nav=a=>`<div class="nav">${[['home','الرئيسية'],['local_offer','عروض'],['receipt_long','طلباتي'],['person','حسابي']].map((x,i)=>`<div class="${i==a?'on':''}">${mi(x[0])}${x[1]}</div>`).join('')}</div>`;
+const dot='<i class="s"></i>';
+const meta=(t,f)=>`<div class="meta">${mi('schedule')}${t} د${dot}${mi('delivery_dining')}توصيل ${f} ج.م</div>`;
+const phone=(id,t,d,body)=>`<figure><div class="phone shot" id="${id}">${sb}${body}</div><figcaption>${t}<small>${d}</small></figcaption></figure>`;
+const map=(route='')=>`<svg viewBox="0 0 390 400" preserveAspectRatio="xMidYMid slice"><rect width="390" height="400" fill="#EEF2EE"/><rect x="250" y="30" width="110" height="80" rx="14" fill="#D5EBD3"/><rect x="20" y="250" width="90" height="110" rx="14" fill="#D5EBD3"/><path d="M-10 190 C80 170 160 215 400 180" stroke="#C9DDF2" stroke-width="26" fill="none"/><g stroke="#fff" stroke-width="13" fill="none" stroke-linecap="round"><path d="M-10 90 H400"/><path d="M-10 300 H400"/><path d="M70 -10 V410"/><path d="M200 -10 V410"/><path d="M320 -10 V410"/><path d="M-10 20 L400 150" stroke-width="8"/><path d="M130 410 L260 -10" stroke-width="8"/></g>${route}</svg>`;
+const S=[];
+
+/* 1 — home */
+S.push(phone('c1','١ • الرئيسية','العنوان والبحث فوق، الخدمات في صف واحد، وأنواع الأكل (مشويات، كشري، بيتزا…) قبل المطاعم.',`
+<div class="top"><div class="addr">${mi('location_on')}<div><small>التوصيل لـ</small><b>ديروط، شارع الجمهورية ${mi('expand_more','','font-size:20px')}</b></div></div><div class="ic">${mi('notifications_none')}<i class="dot"></i></div></div>
+<div class="search">${mi('search')}دوّر على مطعم أو أكلة…</div>
+<div class="scroll">
+<div class="svc"><div>${ph('🍽️','b')}مطاعم</div><div>${ph('🛒','d')}سوبر ماركت</div><div>${ph('🛍️','c')}اطلب أي حاجة</div><div>${ph('📦','e')}توصيل طرد</div></div>
+<div class="banner"><b>خصم 20%<br>على أول طلب</b><span class="cta">اطلب دلوقتي</span><div class="art">🛵</div></div>
+<div class="dots"><i class="on"></i><i></i><i></i></div>
+<h3 class="sec">عايز تاكل إيه؟<a>كل الأنواع</a></h3>
+<div class="cui"><div>${ph('🍖','b')}مشويات</div><div>${ph('🍲','a')}كشري</div><div>${ph('🍕','c')}بيتزا</div><div>${ph('🍔','a')}برجر</div><div>${ph('🍗','c')}فراخ</div><div>${ph('🌯','d')}كريب</div></div>
+<h3 class="sec">مفتوح دلوقتي<a>الكل</a></h3>
+<div class="hc">
+<div>${ph('🍲<span class="tag">خصم 20%</span>','a')}<div class="nm">كشري أبو علي ${rate('4.7','230')}</div>${meta('20–30','15')}</div>
+<div>${ph('🍖','b')}<div class="nm">مشويات الحاتي ${rate('4.5','118')}</div>${meta('35–45','20')}</div>
+</div>
+<div class="float dark" style="bottom:8px"><i class="pulse"></i><div style="flex:1;line-height:1.3">طلبك من كشري أبو علي<br><span style="font-weight:500;opacity:.8;font-size:12px">الطيار في الطريق • 12 دقيقة</span></div><span class="go">تابع</span></div>
+</div>${nav(0)}`));
+
+/* 2 — restaurants */
+const shop=(e,c,n,r,k,cu,t,f,o,off)=>`<div class="shop ${off?'off':''}">${ph(e+(o&&!off?`<span class="tag">${o}</span>`:''),c)}<div class="in"><div class="nm">${n} ${rate(r,k)}</div><div class="mut" style="font-size:12.5px">${cu}</div>${off?`<div class="meta" style="color:var(--red2);font-weight:700">${mi('lock_clock')}مقفول • يفتح 10 الصبح</div>`:meta(t,f)}</div></div>`;
+S.push(phone('c2','٢ • المطاعم','أنواع الأكل شرايط فوق، وكل مطعم في صف بالعرض: صورته، اسمه وجنبه التقييم، الوقت وسعر التوصيل.',`
+<div class="bar"><div class="ic">${mi('arrow_forward')}</div><h2>المطاعم</h2><div class="ic">${mi('search')}</div></div>
+<div class="chips"><div class="chip on">الكل</div><div class="chip"><span class="em">🍖</span>مشويات</div><div class="chip"><span class="em">🍲</span>كشري</div><div class="chip"><span class="em">🍕</span>بيتزا</div><div class="chip"><span class="em">🍔</span>برجر</div><div class="chip">فراخ</div></div>
+<div class="chips" style="margin-top:10px"><div class="chip o">${mi('swap_vert')}الأقرب ليك</div><div class="chip o">${mi('star','f','color:var(--gold)')}4.5 وأعلى</div><div class="chip o">${mi('local_offer')}عليه عرض</div><div class="chip o">توصيل أسرع</div></div>
+<div class="scroll">
+<div class="pad mut" style="font-size:12.5px;margin:12px 0 2px">24 مطعم بيوصّل لحد عندك</div>
+${shop('🍲','a','كشري أبو علي','4.7','230','كشري • مكرونة • طواجن','20–30','15','خصم 20%')}
+${shop('🍖','b','مشويات الحاتي','4.5','118','مشويات • كفتة • طواجن','35–45','20')}
+${shop('🍕','c','بيتزا روما','4.8','342','بيتزا • مكرونة • فطير','25–35','15','وجبة بعرض')}
+${shop('🍔','a','برجر ستيشن','4.3','76','برجر • سندوتشات • بطاطس','20–30','10')}
+${shop('🍗','c','فراخ الطازج','جديد','0','فراخ • شاورما','30–40','15',null,true)}
+${shop('🌯','d','كريب آند وافل','4.6','95','كريب • حلويات','15–25','10')}
+</div>${nav(0)}`));
+
+/* 3 — shop page */
+const prod=(e,c,n,d,p,old,q)=>`<div class="prod"><div class="in"><div class="n">${n}</div><div class="d">${d}</div><div class="p">${p} ج.م${old?`<s>${old} ج.م</s>`:''}</div></div><div class="pic">${ph(e,c)}${q?`<div class="step">${mi('delete_outline')}<b>${q}</b>${mi('add')}</div>`:`<div class="plus">${mi('add')}</div>`}</div></div>`;
+S.push(phone('c3','٣ • صفحة المطعم','صورة المطعم فوق، التقييم جنب الاسم، أقسام المنيو شريط ثابت، والمنتجات بالعرض بزرار + صغير.',`
+<div class="scroll">
+${ph('🍲','a','height:176px;border-radius:0;font-size:92px;margin-top:-40px;padding-top:30px')}
+<div style="position:absolute;top:8px;right:14px;left:14px;display:flex;gap:8px"><div class="ic w">${mi('arrow_forward')}</div><div class="sp"></div><div class="ic w">${mi('search')}</div><div class="ic w">${mi('favorite_border')}</div></div>
+<div style="background:#fff;border-radius:22px 22px 0 0;margin-top:-20px;position:relative;padding:14px 16px 0">
+ <div class="row" style="align-items:flex-start"><div style="flex:1"><div class="nm" style="font-size:20px;font-weight:800">كشري أبو علي</div><div class="row" style="gap:6px;margin-top:2px">${rate('4.7','230 تقييم')}${mi('chevron_left','mut','font-size:18px')}<span class="st">مفتوح</span></div><div class="mut" style="font-size:12.5px;margin-top:2px">كشري • مكرونة • طواجن</div></div>${ph('🍲','c','width:56px;height:56px;font-size:28px;border-radius:16px;box-shadow:0 0 0 1px var(--line)')}</div>
+ <div style="display:flex;margin:12px 0;border:1px solid var(--line);border-radius:14px;text-align:center;font-size:12px;color:var(--mut)"><div style="flex:1;padding:8px 0"><b style="display:block;color:var(--ink);font-size:14px">15 ج.م</b>التوصيل</div><div style="flex:1;padding:8px 0;border-inline:1px solid var(--line)"><b style="display:block;color:var(--ink);font-size:14px">20–30 د</b>وقت الوصول</div><div style="flex:1;padding:8px 0"><b style="display:block;color:var(--ink);font-size:14px">${mi('chat_bubble_outline','red','font-size:17px')}</b>اسأل المحل</div></div>
+ <div class="row" style="background:var(--gsoft);border-radius:12px;padding:8px 12px;font-size:13px;font-weight:700;color:#6B4300">${mi('local_offer','','font-size:18px')}خصم 20% على الطلبات فوق 100 ج.م</div>
+</div>
+<div class="tabs" style="margin-top:10px"><div class="on">الأكثر طلباً</div><div>كشري</div><div>طواجن</div><div>إضافات</div><div>مشروبات</div><div>حلو</div></div>
+${prod('🍲','a','كشري كبير','عدس، رز، مكرونة، حمص وبصل محمّر مع الصلصة والدقة','45')}
+${prod('🥘','b','طاجن مكرونة باللحمة','مكرونة فرن بالبشاميل واللحمة المفرومة','60','75',2)}
+${prod('🧃','d','عصير قصب','كوباية كبيرة ساقعة','15')}
+<div class="float"><span class="n">3</span><span style="flex:1">شوف السلة</span><span>165 ج.م</span></div>
+</div>`));
+
+/* 4 — product sheet */
+const opt=(n,p,on,ch)=>`<div class="row" style="padding:10px 0;border-bottom:1px solid var(--line)">${mi(ch?(on?'check_box':'check_box_outline_blank'):(on?'radio_button_checked':'radio_button_unchecked'),'',`color:${on?'var(--red)':'#B9B9C2'};font-size:24px`)}<span style="flex:1;font-weight:${on?700:500}">${n}</span><span class="${on?'b':'mut'}">${p}</span></div>`;
+S.push(phone('c4','٤ • اختيار المنتج','بيطلع من تحت: الحجم والإضافات واضحين، والزرار بيقول السعر النهائي.',`
+<div class="scroll" style="background:#0008">
+<div style="position:absolute;top:26px;left:0;right:0;bottom:0;background:#fff;border-radius:24px 24px 0 0;overflow:hidden;display:flex;flex-direction:column">
+ ${ph('🍲','a','height:190px;border-radius:0;font-size:104px')}
+ <div class="ic w" style="position:absolute;top:12px;right:14px">${mi('close')}</div>
+ <div class="pad" style="padding-top:14px;flex:1">
+  <div class="row"><div class="nm" style="font-size:19px;font-weight:800;flex:1">كشري أبو علي الخاص</div><b style="font-size:17px">من 30 ج.م</b></div>
+  <div class="mut" style="font-size:13px">عدس، رز، مكرونة، حمص وبصل محمّر مع الصلصة والدقة</div>
+  <div class="row" style="margin-top:14px"><b style="font-size:15.5px;flex:1">اختار الحجم</b><span class="st r">لازم تختار</span></div>
+  ${opt('وسط','30 ج.م')}${opt('كبير','45 ج.م',1)}${opt('عائلي','70 ج.م')}
+  <div class="row" style="margin-top:14px"><b style="font-size:15.5px;flex:1">إضافات</b><span class="st n">اختياري</span></div>
+  ${opt('بصل زيادة','+ 5 ج.م',1,1)}${opt('حمص زيادة','+ 5 ج.م',0,1)}${opt('صلصة حارة','ببلاش',0,1)}
+ </div>
+ <div class="row pad" style="padding-top:10px;padding-bottom:14px;border-top:1px solid var(--line)"><div class="step flat" style="height:52px;border-radius:14px;padding:0 8px;gap:8px">${mi('remove')}<b style="font-size:17px">1</b>${mi('add')}</div><div class="btn" style="flex:1">ضيف للسلة<span style="opacity:.6">•</span>50 ج.م</div></div>
+</div></div>`));
+
+/* 5 — cart + checkout */
+const ci=(e,c,n,o,p,q)=>`<div class="row" style="padding:10px 16px">${ph(e,c,'width:54px;height:54px;font-size:26px')}<div style="flex:1"><div class="b">${n}</div><div class="mut" style="font-size:12px">${o}</div><div class="b" style="font-size:13.5px">${p} ج.م</div></div><div class="step flat">${mi(q==1?'delete_outline':'remove')}<b>${q}</b>${mi('add')}</div></div>`;
+S.push(phone('c5','٥ • السلة وتأكيد الطلب','شاشة واحدة: الأصناف، العنوان، الدفع كاش، والفاتورة. زرار واحد يأكد.',`
+<div class="bar"><div class="ic">${mi('arrow_forward')}</div><h2>السلة</h2></div>
+<div class="scroll">
+<div class="row pad" style="margin-bottom:2px">${ph('🍲','c','width:30px;height:30px;font-size:16px;border-radius:9px')}<b style="flex:1">كشري أبو علي</b><span class="red b" style="font-size:13px">+ ضيف أصناف</span></div>
+${ci('🍲','a','كشري أبو علي الخاص','كبير • بصل زيادة','50',1)}${ci('🥘','b','طاجن مكرونة باللحمة','','60',2)}
+<div class="band" style="margin:8px 0 12px"></div>
+<div class="row pad">${ph(mi('location_on','red','font-size:24px'),'d','width:54px;height:54px')}<div style="flex:1"><small class="mut">التوصيل لـ</small><div class="b">البيت — شارع الجمهورية، عمارة 12</div></div><span class="red b" style="font-size:13px">غيّر</span></div>
+<div class="row pad" style="margin-top:12px"><div class="ph" style="width:54px;height:54px;background:var(--grsoft)">${mi('payments','','color:var(--green);font-size:24px')}</div><div style="flex:1"><small class="mut">الدفع</small><div class="b">كاش لما الطلب يوصل</div></div>${mi('check_circle','','color:var(--green)')}</div>
+<div class="search" style="margin-top:12px;height:44px">${mi('edit_note')}ملاحظة للمحل أو للطيار (اختياري)</div>
+<div class="band"></div>
+<div class="pad"><div class="kv"><span>المنتجات</span><span>170 ج.م</span></div><div class="kv" style="color:var(--green);font-weight:700"><span>خصم المحل 20%</span><span>− 34 ج.م</span></div><div class="kv"><span>التوصيل</span><span>15 ج.م</span></div><div class="kv t"><span>هتدفع كاش</span><span>151 ج.م</span></div></div>
+</div>
+<div class="pad" style="padding-top:10px;padding-bottom:16px;border-top:1px solid var(--line)"><div class="btn">أكّد الطلب<span style="opacity:.6">•</span>151 ج.م</div><div class="mut" style="text-align:center;font-size:12px;margin-top:6px">المحل هيأكد الطلب الأول، وبعدها الطيار يتحرك</div></div>`));
+
+/* 6 — tracking */
+S.push(phone('c6','٦ • متابعة الطلب','الخريطة فوق والطيار عليها، وتحتها أربع خطوات بسيطة وزرار اتصال ورسايل.',`
+<div class="scroll">
+<div class="map" style="height:440px;margin-top:-40px">${map('<path d="M70 300 H200 V90 H300" stroke="#E60012" stroke-width="5" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="1 0"/>')}
+ <div class="pin" style="background:#1B1B1F;top:281px;left:51px">${mi('storefront','','font-size:19px')}</div>
+ <div class="pin" style="background:var(--red);top:120px;left:181px;width:44px;height:44px">${mi('delivery_dining')}</div>
+ <div class="pin" style="background:var(--green);top:71px;left:281px">${mi('home','','font-size:19px')}</div>
+ <div class="ic w" style="position:absolute;top:50px;right:14px">${mi('arrow_forward')}</div>
+</div>
+<div style="background:#fff;border-radius:24px 24px 0 0;margin-top:-22px;position:relative;padding:10px 16px 0">
+ <div style="width:40px;height:4px;border-radius:2px;background:#D9D9DF;margin:0 auto 10px"></div>
+ <div class="row"><div style="flex:1"><div style="font-size:20px;font-weight:800">الطيار في الطريق ليك</div><div class="mut">هيوصل خلال <b style="color:var(--ink)">12 دقيقة</b> تقريباً</div></div><div class="em" style="font-size:40px">🛵</div></div>
+ <div style="display:flex;gap:5px;margin:12px 0 6px"><i style="flex:1;height:5px;border-radius:3px;background:var(--red)"></i><i style="flex:1;height:5px;border-radius:3px;background:var(--red)"></i><i style="flex:1;height:5px;border-radius:3px;background:var(--red)"></i><i style="flex:1;height:5px;border-radius:3px;background:#E3E3E8"></i></div>
+ <div style="display:flex;font-size:11.5px;color:var(--mut);text-align:center"><span style="flex:1">المحل وافق</span><span style="flex:1">بيتجهز</span><span style="flex:1;color:var(--red);font-weight:800">في الطريق</span><span style="flex:1">وصل</span></div>
+ <div class="card row" style="margin-top:14px"><div class="ph e" style="width:46px;height:46px;border-radius:50%;font-family:Cairo;font-weight:800;color:#1E40AF">ط</div><div style="flex:1"><div class="nm">طارق عزيز ${rate('4.9','512')}</div><div class="mut" style="font-size:12.5px">موتوسيكل</div></div><div class="ic">${mi('chat_bubble_outline')}</div><div class="ic" style="background:var(--grsoft);color:var(--green)">${mi('call')}</div></div>
+ <div class="card" style="margin-top:10px"><div class="row"><div style="flex:1"><div class="b">كشري أبو علي</div><div class="mut" style="font-size:12.5px">3 أصناف • طلب TTE88Y</div></div><span class="red b" style="font-size:13px">التفاصيل</span></div><div class="kv t" style="font-size:15px"><span>هتدفع كاش للطيار</span><span>151 ج.م</span></div></div>
+ <div class="row" style="justify-content:center;margin-top:12px;font-weight:700;font-size:13.5px;color:var(--mut)">${mi('headset_mic','','font-size:19px')}محتاج مساعدة في الطلب؟</div>
+</div></div>`));
+
+/* 7 — offers */
+const deal=(e,c,n,s,r,k,p,o,pc)=>`<div style="width:calc(50% - 6px)">${ph(e+`<span class="tag">${pc}</span>`,c,'height:112px;font-size:54px')}<div style="position:relative"><div class="plus" style="position:absolute;top:-22px;left:6px">${mi('add')}</div></div><div class="b" style="margin-top:6px;font-size:14.5px">${n}</div><div class="meta">${s} ${rate(r,k)}</div><div class="b" style="font-size:15px;color:var(--red)">${p} ج.م <s style="color:var(--mut);font-weight:500;font-size:12.5px">${o} ج.م</s></div></div>`;
+S.push(phone('c7','٧ • العروض','وجبات بعرض تضيفها بزرار واحد، وخصومات المحلات تدخّلك على المحل.',`
+<div class="bar"><h2 style="font-size:22px">العروض</h2><div class="ic">${mi('search')}</div></div>
+<div class="seg"><div class="on">وجبات بعرض</div><div>خصومات المحلات</div></div>
+<div class="scroll">
+<div class="pad" style="margin-top:14px"><div class="row" style="background:linear-gradient(120deg,#FFF6DC,#FFE8A6);border-radius:16px;padding:12px 14px"><div style="flex:1"><div class="b" style="font-size:16px">خصم 20% من مشويات الحاتي</div><div style="font-size:12.5px;color:#6B4300">على الطلبات فوق 150 ج.م • لحد الجمعة</div></div><div class="btn s">اطلب</div></div></div>
+<h3 class="sec">عروض النهارده</h3>
+<div class="pad" style="display:flex;flex-wrap:wrap;gap:16px 12px">
+${deal('🍕','c','بيتزا مارجريتا وسط','بيتزا روما','4.8','342','75','100','خصم 25%')}
+${deal('🍔','a','وجبة برجر دبل','برجر ستيشن','4.3','76','90','120','خصم 25%')}
+${deal('🍗','b','نص فرخة مشوية','مشويات الحاتي','4.5','118','110','130','خصم 15%')}
+${deal('🌯','d','كريب فراخ كبير','كريب آند وافل','4.6','95','48','60','خصم 20%')}
+${deal('🥘','b','طاجن مكرونة','كشري أبو علي','4.7','230','60','75','خصم 20%')}
+${deal('🍰','f','قطعة جاتوه','حلواني العبد','4.4','51','25','35','خصم 30%')}
+</div></div>${nav(1)}`));
+
+/* 8 — orders */
+const ord=(e,c,n,d,it,t,st,cls)=>`<div class="card" style="margin:0 16px 12px"><div class="row">${ph(e,c,'width:46px;height:46px;font-size:24px;border-radius:12px')}<div style="flex:1"><div class="b">${n}</div><div class="mut" style="font-size:12px">${d}</div></div><span class="st ${cls}">${st}</span></div><div class="mut" style="font-size:13px;margin:8px 0">${it}</div><div class="row"><b style="flex:1">${t} ج.م</b><div class="btn s g">${mi('star_border','','font-size:18px')}قيّم</div><div class="btn s o">${mi('replay','','font-size:18px')}اطلب تاني</div></div></div>`;
+S.push(phone('c8','٨ • طلباتي','الطلب الشغال فوق بزرار متابعة، والقديمة تحتها: اطلب تاني أو قيّم.',`
+<div class="bar"><h2 style="font-size:22px">طلباتي</h2><div class="ic">${mi('headset_mic')}</div></div>
+<div class="seg"><div class="on">الطلبات</div><div>اطلب أي حاجة</div><div>الطرود</div></div>
+<div class="scroll" style="padding-top:14px">
+<div class="card" style="margin:0 16px 12px;border-color:var(--red);background:#FFFAF9"><div class="row">${ph('🍲','a','width:46px;height:46px;font-size:24px;border-radius:12px')}<div style="flex:1"><div class="b">كشري أبو علي</div><div class="mut" style="font-size:12px">3 أصناف • 151 ج.م كاش</div></div><span class="st b">في الطريق</span></div><div style="display:flex;gap:5px;margin:12px 0"><i style="flex:1;height:5px;border-radius:3px;background:var(--red)"></i><i style="flex:1;height:5px;border-radius:3px;background:var(--red)"></i><i style="flex:1;height:5px;border-radius:3px;background:var(--red)"></i><i style="flex:1;height:5px;border-radius:3px;background:#E3E3E8"></i></div><div class="btn" style="height:44px;font-size:14.5px">تابع الطلب على الخريطة</div></div>
+<div class="pad mut b" style="font-size:12.5px;margin:4px 0 8px">طلبات قبل كده</div>
+${ord('🍕','c','بيتزا روما','أمس • 8:40 م','بيتزا مارجريتا وسط × 2، بيبسي','165','وصل','')}
+${ord('🍖','b','مشويات الحاتي','12 ديسمبر','نص كيلو كفتة، سلطة طحينة، عيش','240','وصل','')}
+${ord('🍔','a','برجر ستيشن','9 ديسمبر','وجبة برجر دبل','105','اتلغى','n')}
+</div>${nav(2)}`));
+
+/* 9 — account */
+const li=(i,t,s,x)=>`<div class="li">${mi(i,'l')}<div style="flex:1">${t}${s?`<small>${s}</small>`:''}</div>${x||mi('chevron_left','l','font-size:20px')}</div>`;
+S.push(phone('c9','٩ • حسابي','قايمة واحدة نضيفة بدل الكروت الكتير: العناوين، المفضلة، الرصيد، الدعم واللغة.',`
+<div class="bar"><h2 style="font-size:22px">حسابي</h2></div>
+<div class="scroll">
+<div class="row pad" style="margin:4px 0 14px"><div class="ph b" style="width:60px;height:60px;border-radius:50%;font-family:Cairo;font-weight:800;font-size:24px;color:var(--red2)">أ</div><div style="flex:1"><div style="font-size:18px;font-weight:800">أحمد محمود</div><div class="mut" style="font-size:13px;direction:ltr;text-align:right">0100 123 4567</div></div><div class="btn s g">تعديل</div></div>
+<div class="pad"><div class="row" style="background:var(--gsoft);border-radius:16px;padding:12px 14px">${mi('card_giftcard','','color:#8A5A00;font-size:26px')}<div style="flex:1"><div class="b">ادعي صحابك وخد 20 ج.م</div><div style="font-size:12.5px;color:#6B4300">رصيدك دلوقتي: 20 ج.م</div></div><div class="btn s" style="background:#1B1B1F">شارك الكود</div></div></div>
+<div class="band"></div>
+${li('location_on','عناويني','البيت، الشغل')}${li('favorite_border','المفضلة','4 محلات و6 منتجات')}${li('receipt_long','المرتجعات والبلاغات')}${li('account_balance_wallet','رصيدي','20 ج.م')}
+<div class="band"></div>
+${li('headset_mic','الدعم','كلّمنا لو فيه أي مشكلة')}${li('language','اللغة','','<b style="font-size:13px;color:var(--mut)">العربية</b>')}${li('description','الشروط والخصوصية')}
+<div class="band"></div>
+<div class="li" style="color:var(--red2)">${mi('logout')}خروج</div>
+</div>${nav(3)}`));
+
+w.innerHTML=S.join('');
+</script></body></html>

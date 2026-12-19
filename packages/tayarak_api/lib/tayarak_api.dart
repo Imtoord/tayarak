@@ -281,6 +281,17 @@ class Branch {
       rating = value['rating'] == null
           ? null
           : RatingSummary.fromJson(jsonObject(value['rating'])),
+      cuisines = [
+        for (final c
+            in (jsonObject(value['vendor'])['cuisines'] as List?) ?? const [])
+          if (c is String) c,
+      ],
+      readyInSeconds = value['readyInSeconds'] is int
+          ? value['readyInSeconds'] as int
+          : null,
+      deliveryFromPiasters = value['deliveryFromPiasters'] is int
+          ? value['deliveryFromPiasters'] as int
+          : null,
       // A server without opening hours says nothing: the shop is open as before.
       openNow = value['openNow'] != false,
       nextOpensAt = value['nextOpensAt'] is String
@@ -291,6 +302,15 @@ class Branch {
   /// The shop's approved logo and cover; null while it has none, or from an older service.
   final PictureLinks? logo, cover;
   final RatingSummary? rating;
+
+  /// What the shop cooks («أنواع الأكل»), names from [Cuisine.all]; empty for a shop that has not chosen.
+  final List<String> cuisines;
+
+  /// How long the shop says it takes to prepare an order; null when it has not said.
+  final int? readyInSeconds;
+
+  /// The lowest delivery fee the area's prices allow («توصيل من …»); the real fee is the quote at checkout.
+  final int? deliveryFromPiasters;
 
   /// False while the shop's weekly hours or a closure keep it shut.
   final bool openNow;
@@ -1309,14 +1329,17 @@ class TayarakApi {
         'banner-images/${Uri.encodeComponent(banner.id)}${small ? '?size=small' : ''}',
       );
 
-  Future<List<Branch>> branches(String region, {String? cursor}) async =>
-      objects(
-        await _request(
-          'GET',
-          'catalog/branches',
-          query: {'regionId': region, 'cursor': ?cursor},
-        ),
-      ).map(Branch.fromJson).toList();
+  Future<List<Branch>> branches(
+    String region, {
+    String? cursor,
+    String? cuisine,
+  }) async => objects(
+    await _request(
+      'GET',
+      'catalog/branches',
+      query: {'regionId': region, 'cursor': ?cursor, 'cuisine': ?cuisine},
+    ),
+  ).map(Branch.fromJson).toList();
   Future<List<Product>> products(String branch, {String? cursor}) async =>
       objects(
         await _request(

@@ -14,6 +14,7 @@ import { MetricsController, MetricsService } from './metrics';
 import { OverviewController, OverviewService } from './overview';
 import { InboxController, InboxService } from './inbox';
 import { insideRegion } from '../commerce/service-area';
+import { cuisineList } from '../commerce/cuisines';
 import { RegionBoundaryController, RegionBoundaryService } from './region-boundary';
 import { requestOrigin } from '../request-context';
 import { shopImageRows, shopImageState } from '../media/shop-images';
@@ -64,7 +65,7 @@ export class ManagementService {
     const scope = this.branchWhere(user);
     const rows = await this.db.vendor.findMany({
       where: { branches: { some: { AND: [scope, regionId ? { regionId } : {}] } }, ...(cursor ? { id: { gt: cursor } } : {}) },
-      select: { id: true, name: true, category: true, isActive: true, branches: { where: { AND: [scope, regionId ? { regionId } : {}] }, select: branchSelect }, images: shopImageRows },
+      select: { id: true, name: true, category: true, cuisines: true, isActive: true, branches: { where: { AND: [scope, regionId ? { regionId } : {}] }, select: branchSelect }, images: shopImageRows },
       take: 50, orderBy: { id: 'asc' },
     });
     return rows.map(({ images, ...vendor }) => ({ ...vendor, pictures: shopImageState(images) }));
@@ -81,6 +82,26 @@ export class ManagementService {
       await this.region(user, branch.regionId, tx); await this.withinBoundary(tx, branch);
       const vendor = await tx.vendor.create({ data: { name, category: input.category as VendorCategory, branches: { create: branch } }, include: { branches: { select: branchSelect } } });
       await this.audit(tx, user, 'VENDOR_CREATED', 'Vendor', vendor.id, reason);
+      return vendor;
+    });
+  }
+  /**
+   * «أنواع الأكل»: staff for any shop they manage, or the shop's own merchant. The list replaces the old one; the
+   * request carries the list it last saw, so two people editing at once cannot silently undo each other.
+   */
+  async setCuisines(user: Principal, vendorId: string, key: unknown, body: unknown) {
+    if (!isAdmin(user) && user.role !== UserRole.MERCHANT) throw new ForbiddenException();
+    const input = object(body, ['cuisines', 'expectedCuisines', 'reason']);
+    const cuisines = cuisineList(input.cuisines), expected = cuisineList(input.expectedCuisines);
+    const reason = input.reason === undefined ? 'Cuisines' : text(input.reason, 'reason', 500);
+    const where = { id: vendorId, ...(user.role === UserRole.SUPER_ADMIN ? {} : { branches: { some: this.branchWhere(user) } }) };
+    if (!await this.db.vendor.findFirst({ where, select: { id: true } })) throw new NotFoundException();
+    return this.mutations.run(user, key, `vendor:${vendorId}:cuisines`, body, async tx => {
+      const [row] = await tx.$queryRaw<{ cuisines: string[] }[]>`SELECT cuisines FROM "Vendor" WHERE id=${vendorId} FOR UPDATE`;
+      if (!row || !await tx.vendor.findFirst({ where, select: { id: true } })) throw new NotFoundException();
+      if (row.cuisines.join() !== expected.join()) throw new ConflictException('The cuisines changed; refresh');
+      const vendor = await tx.vendor.update({ where: { id: vendorId }, data: { cuisines }, select: { id: true, cuisines: true } });
+      await this.audit(tx, user, 'VENDOR_CUISINES_SET', 'Vendor', vendorId, reason);
       return vendor;
     });
   }
@@ -190,6 +211,7 @@ class ManagementController {
     return this.service.vendors(r.principal, regionId, cursor);
   }
   @Post('vendors') createVendor(@Req() r: AuthRequest, @Body() body: unknown) { return this.service.createVendor(r.principal, r.headers['idempotency-key'], body); }
+  @Patch('vendors/:id/cuisines') setCuisines(@Req() r: AuthRequest, @Param('id') id: string, @Body() body: unknown) { return this.service.setCuisines(r.principal, id, r.headers['idempotency-key'], body); }
   @Post('vendors/:id/branches') addBranch(@Req() r: AuthRequest, @Param('id') id: string, @Body() body: unknown) { return this.service.addBranch(r.principal, id, r.headers['idempotency-key'], body); }
   @Get('branches/:id') branch(@Req() r: AuthRequest, @Param('id') id: string) { return this.service.branch(r.principal, id); }
   @Patch('branches/:id/opening') setOpening(@Req() r: AuthRequest, @Param('id') id: string, @Body() body: unknown) { return this.service.setOpening(r.principal, id, r.headers['idempotency-key'], body); }

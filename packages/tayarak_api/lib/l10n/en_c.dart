@@ -361,4 +361,18 @@ const enC = <String, String>{
   'اسأل المحل': 'Ask the shop',
   'اسأل المحل قبل ما تطلب، وابعت صورة لو محتاج':
       'Ask the shop before you order, and send a photo if you need to',
+  'مشويات': 'Grills',
+  'كشري': 'Koshary',
+  'بيتزا': 'Pizza',
+  'برجر': 'Burgers',
+  'فراخ': 'Chicken',
+  'شاورما': 'Shawarma',
+  'كريب': 'Crepes',
+  'سندوتشات': 'Sandwiches',
+  'فول وطعمية': 'Foul & falafel',
+  'سمك': 'Seafood',
+  'مكرونة': 'Pasta',
+  'أكل بيتي': 'Home cooking',
+  'حلويات': 'Desserts',
+  'مشروبات': 'Drinks',
 };

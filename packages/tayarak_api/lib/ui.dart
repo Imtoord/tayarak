@@ -7,7 +7,8 @@ import 'l10n.dart';
 
 export 'select.dart';
 
-// ---- The one palette (owner, 17 December 2026: one set of colours for every app). The portal's
+// ---- The one palette (owner, 17 December 2026: one set of colours for every app; 19 December 2026: the white,
+// quieter look — white screens, grey page background in the portal, one red for what matters). The portal's
 // apps/admin/src/app/globals.css :root holds the same values under the names in docs/design/PALETTE.md, and
 // apps/admin/test/design-tokens.test.mjs fails when the two drift apart. Use these names, never a new hex value.
 
@@ -18,20 +19,20 @@ const tayarakRed = Color(0xFFE60012);
 const tayarakDeepRed = Color(0xFFB00010);
 
 /// The soft red behind red icons and selected items.
-const tayarakRedSoft = Color(0xFFFFEFEA);
-const tayarakGold = Color(0xFFFFC20E);
-const tayarakGoldSoft = Color(0xFFFFF4D6);
-const tayarakInk = Color(0xFF2B2038), tayarakMuted = Color(0xFF655B6C);
-const tayarakSurface = Color(0xFFFFFFFF), tayarakCanvas = Color(0xFFFFFBF9);
+const tayarakRedSoft = Color(0xFFFFF0EE);
+const tayarakGold = Color(0xFFFFB400);
+const tayarakGoldSoft = Color(0xFFFFF6DC);
+const tayarakInk = Color(0xFF1B1B1F), tayarakMuted = Color(0xFF6B6B74);
+const tayarakSurface = Color(0xFFFFFFFF), tayarakCanvas = Color(0xFFF5F5F7);
 
 /// Card edges (tayarakLine) and the thinner lines inside a card (tayarakDivider).
-const tayarakLine = Color(0xFFECE3E5), tayarakDivider = Color(0xFFF3ECEE);
+const tayarakLine = Color(0xFFEBEBEF), tayarakDivider = Color(0xFFF2F2F5);
 
 /// A field's edge and a secondary button's edge: 3:1 on white, as controls need.
-const tayarakField = Color(0xFF8F8496);
+const tayarakField = Color(0xFF8E8E99);
 
 /// A quiet grey fill (chips, tracks, empty pictures).
-const tayarakTint = Color(0xFFEFE9EA);
+const tayarakTint = Color(0xFFF0F0F3);
 const successInk = Color(0xFF0F5B3A),
     successSoft = Color(0xFFE5F5EC),
     successBorder = Color(0xFFB4DCC6);
@@ -62,13 +63,14 @@ ThemeData tayarakTheme() {
     useMaterial3: true,
     fontFamily: 'Cairo',
     colorScheme: scheme,
-    scaffoldBackgroundColor: tayarakCanvas,
+    scaffoldBackgroundColor: tayarakSurface,
     textTheme: const TextTheme(
       bodyMedium: TextStyle(color: tayarakInk, fontSize: 14.5, height: 1.7),
       bodyLarge: TextStyle(color: tayarakInk, fontSize: 16, height: 1.6),
     ),
     appBarTheme: const AppBarTheme(
-      backgroundColor: tayarakCanvas,
+      backgroundColor: tayarakSurface,
+      scrolledUnderElevation: 0,
       foregroundColor: tayarakInk,
       surfaceTintColor: Colors.transparent,
       titleTextStyle: TextStyle(

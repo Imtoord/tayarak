@@ -428,9 +428,12 @@ model Vendor {
   name String
   category VendorCategory
   isActive Boolean @default(true)
+  /// What the shop cooks, from the fixed list in src/commerce/cuisines.ts; at most three (a database check holds it).
+  cuisines String[] @default([])
   branches VendorBranch[]
   images ShopImage[]
   createdAt DateTime @default(now()) @db.Timestamptz(3)
+  @@index([cuisines], type: Gin)
 }
 
 model VendorBranch {
