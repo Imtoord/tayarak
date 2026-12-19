@@ -125,6 +125,7 @@ class _ConnectedRiderState extends State<ConnectedRider>
     custody = null;
     liveOrders = null;
     stepKeys.clear();
+    offerSeen.clear();
     rides = null;
     readerRevision = null;
     readerActor = null;
