@@ -500,6 +500,7 @@ const riderEnglish = <String, String>{
   "رايح للمحل": "Going to the shop",
   "رسوم التوصيل": "Delivery fee",
   "رسوم التوصيل اللي حصّلتها": "Delivery fee you collected",
+  'سدّدها للمالية قبل {date}': 'Pay it to finance before {date}',
   "سدّدها للمالية خلال {days} يوم من التوصيلة":
       "Settle it with finance within {days} days of the delivery",
   "شوفهم": "See them",

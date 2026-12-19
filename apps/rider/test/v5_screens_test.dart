@@ -329,6 +329,50 @@ void main() {
     },
   );
 
+  testWidgets('commission not yet due: the card names the day it falls due', (
+    t,
+  ) async {
+    // 08:00 UTC is 10:00 or 11:00 in Cairo: the same day, whatever the season.
+    final oldest = DateTime.utc(2026, 12, 1, 8);
+    final api = await signedIn(
+      (path) async => path.endsWith('live/rider/statement')
+          ? response(
+              statement(
+                [row('RIDER_COMMISSION_ACCRUAL', 'order-1', 320)],
+                position: {'commission_outstanding_piasters': 320},
+                due: {
+                  'overdue': false,
+                  'dueDays': 3,
+                  'oldestUnpaidAt': oldest.toIso8601String(),
+                },
+              ),
+            )
+          : http.Response('{}', 404),
+    );
+    t.view.physicalSize = const Size(1170, 3600);
+    t.view.devicePixelRatio = 3;
+    addTearDown(t.view.reset);
+    await t.pumpWidget(
+      host(
+        Scaffold(
+          body: ListView(
+            children: [
+              RiderEarningsPage(
+                api: api,
+                onStatement: () {},
+                accounts: const [],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    await t.pumpAndSettle();
+    expect(find.text('سدّدها للمالية قبل 4/12'), findsOneWidget);
+    expect(find.textContaining('عدّى ميعادها'), findsNothing);
+    api.close();
+  });
+
   testWidgets(
     'an offer staff sent to one Rider shows its time; an open offer waits for the answer',
     (t) async {

@@ -208,6 +208,9 @@ class _RiderEarningsPageState extends State<RiderEarningsPage> {
             charges: charges > 0 ? egp(charges) : null,
             overdue: statement?.commissionOverdue == true,
             dueDays: statement?.commissionDueDays,
+            dueBy: statement?.commissionDueBy == null
+                ? null
+                : dayLabel(statement!.commissionDueBy!),
             onOpen: widget.onStatement,
           ),
         SectionTitle(
@@ -339,6 +342,7 @@ class CommissionDueCard extends StatelessWidget {
     required this.overdue,
     required this.onOpen,
     this.dueDays,
+    this.dueBy,
     this.charges,
   });
   final String amount;
@@ -347,6 +351,9 @@ class CommissionDueCard extends StatelessWidget {
   final String? charges;
   final bool overdue;
   final int? dueDays;
+
+  /// The day the oldest unpaid commission falls due, as «19/12», when the service says.
+  final String? dueBy;
   final VoidCallback? onOpen;
   @override
   Widget build(BuildContext context) => Container(
@@ -393,6 +400,8 @@ class CommissionDueCard extends StatelessWidget {
                         ? tr(
                             'عدّى ميعادها • مش هتجيلك عروض جديدة لحد ما تسدّدها للمالية',
                           )
+                        : dueBy != null
+                        ? tr('سدّدها للمالية قبل {date}', {'date': dueBy})
                         : dueDays != null
                         ? tr('سدّدها للمالية خلال {days} يوم من التوصيلة', {
                             'days': dueDays,
