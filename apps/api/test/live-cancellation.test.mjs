@@ -213,6 +213,9 @@ describe('Cancelling a real order', { concurrency: false }, () => {
     const offer = await offerTo(o, r), goods = b.itemTotalPiasters + c.itemTotalPiasters;
     const seen = (await L.ok(r, '/rider/self')).offers.find(x => x.id === offer.id);
     assert.deepEqual([seen.shopCount, seen.cashNeededPiasters], [2, goods], 'the offer counts only the shops that are left');
+    // «خُد من العميل»: the shops that are left, after their discounts, plus the fee — what the customer pays the Rider.
+    const placed = await L.db.order.findUniqueOrThrow({ where: { id: o.id }, select: { deliveryFeePiasters: true, vendorOrders: { where: { id: { in: [b.id, c.id] } }, select: { shopDiscountPiasters: true } } } });
+    assert.equal(seen.customerCashPiasters, goods - placed.vendorOrders.reduce((sum, v) => sum + v.shopDiscountPiasters, 0) + placed.deliveryFeePiasters);
     await L.ok(r, `/dispatch/offers/${offer.id}/accept`, 'POST', {});
     assert.deepEqual((await route(r)).plan.stops.map(s => s.vendorOrderId ?? 'door').sort(), [b.id, c.id, 'door'].sort());
     for (const v of [b, c]) await pickUp(r, v);
