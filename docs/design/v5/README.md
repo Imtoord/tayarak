@@ -4,8 +4,10 @@ The owner asked for a complete redesign of every screen: simple, smooth, close t
 not a copy, restaurant food types (مشويات، كشري، بيتزا…), and the shop's rating beside its name everywhere. The
 owner approved these pictures («نفذ كل شي») and allowed changes that make it better or less like any one app.
 
-- `1-…` to `8-….png`: the approved pictures (customer, Rider, shop portal, admin).
-- `customer.html`, `rider.html`, `portal.html`, `base.css`: their source. The emoji are placeholders for the
+- `1-…` to `8-….png`: the approved pictures (customer, shop portal, admin).
+- `rider-01…12.png`: all 36 Rider screens, approved by the owner on 19 December 2026 («نفذ الطيار»); source
+  `rider.html` (screens 1–15) and `rider2.html` (16–36).
+- `customer.html`, `portal.html`, `base.css`: their source. The emoji are placeholders for the
   shops' real photos; names and numbers are made up.
 
 Rules every screen follows:
