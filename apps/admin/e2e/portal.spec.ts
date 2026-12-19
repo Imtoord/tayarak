@@ -80,7 +80,10 @@ test('super admin: overview, English and back, regions, orders, support chats, f
   await test.step('regions: list and add a region', async () => {
     await openScreen(page, 'المناطق والخدمات', 'المناطق');
     await expect(page.getByRole('heading', { level: 2, name: 'مناطق الخدمة' })).toBeVisible();
-    await expect(page.getByRole('heading', { level: 3, name: world.region.name })).toBeVisible();
+    // Design v5: the regions are tabs; the chosen one shows its boundary and, beside it, its services.
+    await page.getByRole('group', { name: 'المناطق' }).getByRole('button', { name: world.region.name, exact: true }).click();
+    await expect(page.getByRole('heading', { level: 3, name: world.region.name, exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 3, name: `الخدمات في ${world.region.name}` })).toBeVisible();
     const name = `منطقة من المتصفح ${world.run}-${mobile ? 'm' : 'd'}`;
     await page.getByRole('button', { name: 'منطقة جديدة' }).click();
     const form = page.locator('form.edit-form');
@@ -89,7 +92,8 @@ test('super admin: overview, English and back, regions, orders, support chats, f
     await form.getByLabel('سبب التغيير').fill('اختبار آلي ببيانات مصطنعة');
     await form.getByRole('button', { name: 'إضافة المنطقة' }).click();
     await expect(page.locator('.portal-success', { hasText: 'المنطقة اتضافت.' })).toBeVisible();
-    await expect(page.getByRole('heading', { level: 3, name })).toBeVisible();
+    // The new region opens at once.
+    await expect(page.getByRole('heading', { level: 3, name, exact: true })).toBeVisible();
     await expectAccessible(page, testInfo, 'regions');
   });
 

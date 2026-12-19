@@ -452,6 +452,27 @@ caption { padding: 14px 16px 6px; font-weight: 800; text-align: start; }
 .row-detail > td > h3 { margin-block-end: 10px; }
 .table-card > table + .table-foot { text-align: center; }
 
+/* «المناطق والخدمات» (picture 22): the region and its boundary on one side, its services on the other. */
+.region-layout { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); align-items: start; gap: 16px; }
+.region-card .boundary-outline { max-inline-size: none; max-block-size: 420px; background: var(--canvas); }
+.region-card .boundary-editor > button { justify-self: start; }
+.service-list { display: grid; margin: 0; padding: 0; list-style: none; }
+.service-list > li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; align-items: center; gap: 6px 12px; padding-block: 12px; border-block-end: 1px solid var(--divider); }
+.service-list > li:last-child { border-block-end: 0; }
+.service-text { display: grid; line-height: 1.5; }
+.service-text small { font-size: 12.5px; color: var(--muted); }
+.service-list > li > form { grid-column: 1 / -1; }
+/* The staff's switch is on, yet the service is closed by something else (server settings, the region): not the green of a running service. */
+.service-list > li[data-held] [aria-checked=true] > .knob { background: var(--field); }
+@media (max-width: 1100px) { .region-layout { grid-template-columns: minmax(0, 1fr); } }
+
+/* «العروض والبانرات» (picture 23): the banners as cards in the order customers see them, the codes as a table under them. */
+.banner-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); align-items: start; gap: 16px; }
+.banner-card > header { align-items: center; }
+.banner-order { display: grid; place-items: center; flex: none; inline-size: 30px; block-size: 30px; font-weight: 800; color: var(--muted); background: var(--tint); border-radius: 10px; }
+.banner-card .card-actions > button { min-height: 38px; font-size: 13.5px; }
+.coupon-detail { display: grid; gap: 10px; max-inline-size: 860px; }
+
 /* ───────────────────────── Figures ───────────────────────── */
 .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 160px), 1fr)); gap: 14px; }
 .kpi { display: grid; gap: 2px; padding: 16px; }
