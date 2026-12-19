@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { availabilityChange, availabilityWord, inSection, matching, menuSections } from '../src/app/menu.mjs';
+import { availabilityChange, availabilityWord, inSection, matching, menuSections, offerPercent } from '../src/app/menu.mjs';
 
 const rows = [{ name: 'كشري كبير', section: 'كشري' }, { name: 'Pepsi', section: 'مشروبات' }, { name: 'كشري وسط', section: ' كشري ' }, { name: 'سلطة', section: null }];
 test('sections keep the order they first appear in, with their counts; no section is its own group', () => {
@@ -20,4 +20,8 @@ test('the switch sends only the availability, the version read and a reason', ()
   assert.equal(availabilityWord({ isAvailable: true, stockQuantity: 3 }), 'متاح');
   assert.equal(availabilityWord({ isAvailable: true, stockQuantity: 0 }), 'الكمية خلصت');
   assert.equal(availabilityWord({ isAvailable: false, stockQuantity: 3 }), 'متوقف');
+});
+test('the offer badge says how much is taken off, rounded', () => {
+  assert.equal(offerPercent(8500, 7000), 18); assert.equal(offerPercent(7500, 6000), 20); assert.equal(offerPercent(2000, 1500), 25);
+  for (const [was, now] of [[0, 0], [100, 100], [100, 120], [1.5, 1]]) assert.equal(offerPercent(was, now), 0);
 });

@@ -11,8 +11,9 @@ export type RiderProfile = { id: string; userId: string; displayName?: string; h
 export type Tariff = { basePiasters: number; perStartedKmPiasters: number; extraPickupPiasters: number; minPiasters: number; commissionBps: number };
 export type StoredTariff = Tariff & { id: string; vehicleType: string; version: number; effectiveFrom: string };
 export type Policy = { vehicleType: string; version: number; cargoClasses: string[]; incompatibleCargoPairs: string[] } & Record<string, unknown>;
-export type MasterOrder = { id: string; kind?: 'STORE' | 'PARCEL'; fulfilment?: 'DELIVERY' | 'PICKUP'; status: string; createdAt: string; productsTotalPiasters: number; paymentMethod: string; chosenVehicleType: string | null; vendorOrderCount: number; latestCancellation: { status: string } | null };
-export type Overview = Record<'newToday' | 'deliveredToday' | 'activeOrders' | 'waitingMerchant' | 'needsDispatch' | 'ridersOnline' | 'ridersActive' | 'cancellations' | 'returnCases' | 'chatReports' | 'supportOpen' | 'productsToReview' | 'branchesClosed', number>;
+export type ShopRef = { branchId: string; name: string; rating?: { average: number | null; count: number } | null };
+export type MasterOrder = { shops?: ShopRef[]; regionId?: string; isSandbox?: boolean; id: string; kind?: 'STORE' | 'PARCEL'; fulfilment?: 'DELIVERY' | 'PICKUP'; status: string; createdAt: string; productsTotalPiasters: number; paymentMethod: string; chosenVehicleType: string | null; vendorOrderCount: number; latestCancellation: { status: string } | null };
+export type Overview = Record<'newToday' | 'deliveredToday' | 'activeOrders' | 'waitingMerchant' | 'needsDispatch' | 'ridersOnline' | 'ridersActive' | 'cancellations' | 'returnCases' | 'chatReports' | 'supportOpen' | 'productsToReview' | 'branchesClosed', number> & { branchesActive?: number; branchesOpenNow?: number };
 export type Activity = { id: string; action: string; subject: string; reason: string | null; actorName: string | null; actorRole: string | null; createdAt: string };
 export const activityLabels: Record<string, string>;
 export const attention: { key: keyof Overview; label: string; href: string }[];

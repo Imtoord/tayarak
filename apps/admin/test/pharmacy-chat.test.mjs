@@ -49,3 +49,9 @@ test('any shop (SHOP_CHAT): its own note and replies, never the pharmacy line', 
   // An older service says no category: it was a pharmacy.
   assert.equal(parseConversations(page).branches[0].category, 'PHARMACY');
 });
+
+test('a shop answers with the three quick replies of design v5, which only send their words', async () => {
+  const { shopQuick, chatTexts: texts } = await import('../src/app/pharmacy-chat.mjs');
+  assert.deepEqual(shopQuick, ['موجود', 'خلصان النهارده', 'هيبقى جاهز خلال 15 دقيقة']);
+  assert.deepEqual(texts('RESTAURANT').quick, shopQuick);
+});

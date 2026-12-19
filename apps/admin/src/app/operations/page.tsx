@@ -38,20 +38,21 @@ function Operations({ session, expired }: { session: WebSession; expired: () => 
     </div>
     {busy && <p role="status" className="small-note">{t('جاري التحديث…')}</p>}{error && <p role="alert" className="portal-error">{t(error)} {t('البيانات السابقة ممكن تكون قديمة.')}</p>}
     {!region && !busy && <Empty title={t('اختار منطقة')}>{t('اختار المنطقة علشان تشوف الطلبات والمندوبين.')}</Empty>}
-    {region && <DispatchDesk session={session} expired={expired} region={region} />}
-    {region && <section className="ops-section" aria-labelledby="ops-riders-title">
+    {/* Design v5: the orders waiting for a Rider, the map, and the Riders, side by side. */}
+    {region && <div className="ops-board"><DispatchDesk session={session} expired={expired} region={region} />
+      <div className="ops-map">{selected && view ? <><div className="ops-map-bar"><strong>{t('مسار {name}', { name: riders.find(rider => rider.id === selected)?.displayName ?? t('المندوب') })}</strong><button onClick={() => { setSelected(''); setView(null); }}>{t('رجوع لكل المندوبين')}</button></div><AuthorizedMap view={view} /></>
+          : <RiderMap session={session} expired={expired} regionId={region} compact />}</div>
+      <section className="ops-section" aria-labelledby="ops-riders-title">
       <header className="ops-head"><h2 id="ops-riders-title">{t('المندوبين')}</h2><p>{t('دوس على مندوب علشان تشوف مساره على الخريطة.')}</p></header>
       <div className="ops-riders">
         <ul className="ops-rider-list">{!riders.length && !busy && <li className="small-note">{t('مفيش مندوبين في المنطقة دي.')}</li>}
           {sorted.map(rider => { const state = !rider.online ? 'off' : rider.locationFresh ? 'on' : 'stale'; return <li key={rider.id}><button className="ops-rider" aria-pressed={selected === rider.id} disabled={busy} onClick={() => { setSelected(rider.id); setView(null); void run(async () => setView(await session.request<RouteView>(`admin/riders/${encodeURIComponent(rider.id)}/route`))); }}>
             <span className="ops-dot" data-state={state} aria-hidden="true" /><span className="ops-rider-name"><strong>{rider.displayName ?? t('مندوب')}</strong><small>{t('{vehicle} • {count} طلبات', { vehicle: t(vehicles[rider.vehicleType] ?? rider.vehicleType), count: rider.activeMasterOrderCount })}</small></span>
             <span className="ops-rider-state">{state === 'on' ? t('متصل') : state === 'stale' ? t('موقعه قديم') : t('مش متصل')}</span></button></li>; })}</ul>
-        <div className="ops-map">{selected && view ? <><div className="ops-map-bar"><strong>{t('مسار {name}', { name: riders.find(rider => rider.id === selected)?.displayName ?? t('المندوب') })}</strong><button onClick={() => { setSelected(''); setView(null); }}>{t('رجوع لكل المندوبين')}</button></div><AuthorizedMap view={view} /></>
-          : <RiderMap session={session} expired={expired} regionId={region} compact />}</div>
       </div>
-    </section>}
+    </section></div>}
     {region && <div className="ops-extra"><LiveOverdue session={session} expired={expired} regionId={region} /><ScheduledUpcoming session={session} expired={expired} regionId={region} /></div>}
   </div>;
 }
 export default function Page() {
-  const t = useT(); return <SessionGate title={t('عمليات الخدمة')} roles={['ADMIN', 'SUPER_ADMIN']}>{(session, expired) => <Operations session={session} expired={expired} />}</SessionGate>; }
+  const t = useT(); return <SessionGate title={t('التوزيع')} roles={['ADMIN', 'SUPER_ADMIN']}>{(session, expired) => <Operations session={session} expired={expired} />}</SessionGate>; }

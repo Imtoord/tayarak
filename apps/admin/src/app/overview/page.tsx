@@ -13,7 +13,7 @@ import InsightsSection from '../insights-section';
 import RecoveryStatus from '../recovery-status';
 import RegionScope from '../region-scope';
 import SessionGate from '../session-gate';
-import { Badge, Empty, Icon, PageHead, Segments, Skeleton, TopBar } from '../ui';
+import { Badge, Empty, Icon, PageHead, Segments, ShopNames, Skeleton, TopBar } from '../ui';
 import { useRecovery } from '../use-recovery';
 import type { WebSession } from '../web-session.mjs';
 
@@ -23,7 +23,7 @@ const attentionTones: Record<string, Tone> = { needsDispatch: 'danger', waitingM
 /** The orders still moving, as GET orders?status= reads them; the overview lists them for its region only. */
 const moving = ['PENDING_CONFIRMATION', 'CONFIRMED', 'PICKING_UP', 'OUT_FOR_DELIVERY', 'CANCELLATION_REQUESTED'] as const;
 type Moving = typeof moving[number] | 'ALL';
-type Row = MasterOrder & { regionId?: string; isSandbox?: boolean };
+type Row = MasterOrder;
 function Board({ session, expired, region }: { session: WebSession; expired: () => void; region: string }) {
   const { t, money, date } = useI18n();
   const desk = useRecovery(session, expired), { read } = desk;
@@ -42,7 +42,7 @@ function Board({ session, expired, region }: { session: WebSession; expired: () 
   const load = useCallback(async () => { setCounts(null); setRows(null); setBefore(null); setActive(null); setCounts(parseOverview(await session.request(`${path}/overview`))); await orders(); await older(); }, [session, path, older, orders]);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => { read(load); }, [load]);
-  const open = counts ? attention.filter(row => counts[row.key] > 0) : [];
+  const open = counts ? attention.filter(row => (counts[row.key] ?? 0) > 0) : [];
   const listed = active?.filter(row => status === 'ALL' || row.status === status) ?? [];
   const byStatus = (state: Moving) => state === 'ALL' ? active?.length ?? 0 : active?.filter(row => row.status === state).length ?? 0;
   return <><TopBar><button className="icon-button" disabled={desk.busy} aria-label={t('تحديث')} onClick={() => read(load)}><Icon name="refresh" /></button></TopBar>
@@ -52,7 +52,9 @@ function Board({ session, expired, region }: { session: WebSession; expired: () 
         <article className="kpi"><span>{t('طلبات شغالة دلوقتي')}</span><strong>{counts.activeOrders}</strong></article>
         <article className="kpi" data-hot={counts.needsDispatch > 0 || undefined}><span>{t('مستنية مندوب')}</span><strong>{counts.needsDispatch}</strong></article>
         <article className="kpi"><span>{t('مندوبين متصلين')}</span><strong>{counts.ridersOnline} <small>{t('من أصل {total}', { total: counts.ridersActive })}</small></strong></article>
-        <article className="kpi"><span>{t('فروع مقفولة')}</span><strong>{counts.branchesClosed}</strong></article>
+        {typeof counts.branchesOpenNow === 'number' && typeof counts.branchesActive === 'number'
+          ? <article className="kpi"><span>{t('محلات مفتوحة')}</span><strong>{counts.branchesOpenNow} <small>{t('من {total}', { total: counts.branchesActive })}</small></strong></article>
+          : <article className="kpi"><span>{t('فروع مقفولة')}</span><strong>{counts.branchesClosed}</strong></article>}
         <article className="kpi"><span>{t('طلبات جديدة النهارده')}</span><strong>{counts.newToday}</strong></article>
         <article className="kpi"><span>{t('اتسلم النهارده')}</span><strong>{counts.deliveredToday}</strong></article></section>
       <section className="screen-part" aria-labelledby="needs-you"><div className="section-head"><h2 id="needs-you">{t('محتاج تدخل منك')}</h2>{open.length > 0 && <span className="count-pill">{open.length}</span>}</div>
@@ -63,8 +65,8 @@ function Board({ session, expired, region }: { session: WebSession; expired: () 
       <section className="screen-part" aria-labelledby="moving-orders"><div className="section-head"><h2 id="moving-orders">{t('الطلبات الشغالة')}</h2>
         {active && active.length > 0 && <Segments<Moving> label={t('حالة الطلب')} value={status} onChange={setStatus} options={[{ value: 'ALL', label: t('الكل {count}', { count: byStatus('ALL') }) }, ...moving.filter(state => byStatus(state) > 0).map(state => ({ value: state, label: t('{label} {count}', { label: t(orderStates[state].label), count: byStatus(state) }) }))]} />}</div>
         {active && !listed.length && <Empty title={t('مفيش طلبات شغالة دلوقتي')} />}
-        {!!listed.length && <div className="table-card"><table className="data-table stack"><thead><tr><th scope="col">{t('الطلب')}</th><th scope="col">{t('المحلات')}</th><th scope="col">{t('قيمة المنتجات')}</th><th scope="col">{t('الحالة')}</th><th scope="col">{t('من')}</th><th scope="col"><span className="visually-hidden">{t('التفاصيل')}</span></th></tr></thead>
-          <tbody>{listed.slice(0, 30).map(row => <tr key={row.id}><td><strong><bdi dir="ltr">{orderCode(row.id)}</bdi></strong>{row.isSandbox && <small>{t('تجريبي')}</small>}</td><td>{row.kind === 'PARCEL' ? t('توصيل طرد') : row.fulfilment === 'PICKUP' ? t('استلام من المحل') : t(shopsText(row.vendorOrderCount))}</td><td><bdi>{row.kind === 'PARCEL' ? '—' : money(row.productsTotalPiasters)}</bdi></td>
+        {!!listed.length && <div className="table-card"><table className="data-table stack"><thead><tr><th scope="col">{t('الطلب')}</th><th scope="col">{t('المحل')}</th><th scope="col">{t('قيمة المنتجات')}</th><th scope="col">{t('الحالة')}</th><th scope="col">{t('من')}</th><th scope="col"><span className="visually-hidden">{t('التفاصيل')}</span></th></tr></thead>
+          <tbody>{listed.slice(0, 30).map(row => <tr key={row.id}><td><strong><bdi dir="ltr">{orderCode(row.id)}</bdi></strong>{row.isSandbox && <small>{t('تجريبي')}</small>}</td><td>{row.kind === 'PARCEL' ? t('توصيل طرد') : <ShopNames shops={row.shops} fallback={t(shopsText(row.vendorOrderCount))} />}{row.fulfilment === 'PICKUP' && <small>{t('استلام من المحل')}</small>}</td><td><bdi>{row.kind === 'PARCEL' ? '—' : money(row.productsTotalPiasters)}</bdi></td>
             <td><Badge tone={orderStates[row.status]?.tone ?? 'neutral'}>{orderStates[row.status] ? t(orderStates[row.status].label) : t('الحالة محتاجة تحديث')}</Badge></td><td className="muted" title={date(row.createdAt, 'dateTime')}>{t(ageText(row.createdAt, now))}</td>
             <td className="cell-actions"><Link className="row-link" href={row.kind === 'PARCEL' ? '/parcels' : `/orders?id=${encodeURIComponent(row.id)}`} aria-label={t('تفاصيل طلب {code}', { code: orderCode(row.id) })}><Icon name="chevron" /></Link></td></tr>)}</tbody></table>
           {listed.length > 30 && <p className="table-foot"><Link href="/orders">{t('كل الطلبات ({count})', { count: listed.length })}</Link></p>}</div>}</section></>}

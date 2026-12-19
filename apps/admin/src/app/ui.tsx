@@ -105,3 +105,14 @@ export function useNavCount(href: string, count: number | null) {
 export function Switch({ on, label, children, disabled, onChange, tone }: { on: boolean; label: string; children?: ReactNode; disabled?: boolean; onChange: (on: boolean) => void; tone?: 'quiet' }) {
   return <button type="button" role="switch" aria-checked={on} aria-label={label} className={tone === 'quiet' ? 'switch quiet' : 'switch'} disabled={disabled} onClick={() => onChange(!on)}><span className="knob" aria-hidden="true" />{children}</button>;
 }
+/** The star, the average and the count beside a shop's or a Rider's name (design v5); nothing before the first rating. */
+export function Rating({ value }: { value?: { average: number | null; count: number } | null }) {
+  const t = useT();
+  if (!value || value.average === null || !(value.count > 0)) return null;
+  return <span className="rating" aria-label={t('تقييم {average} من 5، {count} تقييم', { average: value.average.toFixed(1), count: value.count })}><span aria-hidden="true" className="star">★</span><b>{value.average.toFixed(1)}</b> <em>({value.count})</em></span>;
+}
+/** The shops of an order, each with its rating; the count when the service gave no names. */
+export function ShopNames({ shops, fallback }: { shops?: { branchId: string; name: string; rating?: { average: number | null; count: number } | null }[]; fallback: string }) {
+  if (!shops?.length) return <>{fallback}</>;
+  return <span className="shop-names">{shops.map(shop => <span key={shop.branchId}>{shop.name} <Rating value={shop.rating} /></span>)}</span>;
+}

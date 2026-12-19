@@ -4,3 +4,4 @@ export function inSection(row: { section?: string | null }, section: string | nu
 export function matching<T extends { name: string }>(rows: T[] | null | undefined, find: string): T[];
 export function availabilityChange(product: Pick<Row, 'version'>, available: boolean): { isAvailable: boolean; expectedVersion: number; reason: string };
 export function availabilityWord(product: Pick<Row, 'isAvailable' | 'stockQuantity'>): string;
+export function offerPercent(was: number, now: number): number;

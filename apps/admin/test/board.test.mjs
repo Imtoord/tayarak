@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { ageText, boardColumns, columnCount, columnOf, isLate, readyText } from '../src/app/board.mjs';
+import { ageText, answerText, boardColumns, columnCount, columnOf, isLate, ratingText, readyText } from '../src/app/board.mjs';
 
 const now = Date.parse('2026-12-19T12:00:00.000Z'), before = minutes => new Date(now - minutes * 60_000).toISOString(), after = minutes => new Date(now + minutes * 60_000).toISOString();
 test('each waiting status has one column; finished orders have none', () => {
@@ -31,4 +31,15 @@ test('the time left to the promised ready time, or how late it is', () => {
   assert.equal(readyText(new Date(now).toISOString(), now), 'المفروض يبقى جاهز دلوقتي');
   assert.equal(readyText(undefined, now), '');
   assert.equal(isLate(before(2), now), true); assert.equal(isLate(after(2), now), false); assert.equal(isLate(null, now), false);
+});
+test('the reply clock counts down to the deadline the service gave, and says when it passed', () => {
+  assert.deepEqual(answerText(new Date(now + 160_000).toISOString(), now), { text: 'رد خلال 2:40 دقيقة', late: false });
+  assert.deepEqual(answerText(new Date(now + 9_000).toISOString(), now), { text: 'رد خلال 0:09 دقيقة', late: true });
+  assert.equal(answerText(new Date(now - 1000).toISOString(), now).late, true);
+  assert.equal(answerText(null, now), null); assert.equal(answerText('x', now), null);
+});
+test('a rating reads as average and count, and not at all before the first one', () => {
+  assert.equal(ratingText({ average: 4.66, count: 230 }), '4.7 (230)');
+  assert.equal(ratingText({ average: null, count: 0 }), '');
+  assert.equal(ratingText(null), ''); assert.equal(ratingText({ average: 5, count: 0 }), '');
 });
