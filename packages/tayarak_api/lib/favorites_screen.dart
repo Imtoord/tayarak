@@ -323,17 +323,13 @@ class _FavoritesScreenState extends State<FavoritesScreen> {
               message: tr('دوس على القلب جنب أي منتج أو محل علشان يظهر هنا.'),
             ),
           if (all.isNotEmpty) ...[
-            // 56 high, so each tab is a 48-high target inside the grey track.
-            ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: 56),
-              child: Segmented<bool>(
-                options: [
-                  (false, tr('محلات {n}', {'n': shops.length})),
-                  (true, tr('منتجات {n}', {'n': goods.length})),
-                ],
-                value: showProducts,
-                onChanged: (value) => setState(() => products = value),
-              ),
+            Segmented<bool>(
+              options: [
+                (false, tr('محلات {n}', {'n': shops.length})),
+                (true, tr('منتجات {n}', {'n': goods.length})),
+              ],
+              value: showProducts,
+              onChanged: (value) => setState(() => products = value),
             ),
             const SizedBox(height: 4),
             if (shown.isEmpty)

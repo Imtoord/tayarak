@@ -178,4 +178,71 @@ void main() {
     await tester.pumpWidget(const SizedBox());
     api.close();
   });
+
+  testWidgets(
+    'the form opens on the kind and the words the app gives, and sends them',
+    (tester) async {
+      tester.view.physicalSize = const Size(1200, 3000);
+      addTearDown(tester.view.reset);
+      final bodies = <Json>[];
+      final api = await signedIn('RIDER', (request) async {
+        if (request.method == 'POST') {
+          bodies.add(jsonDecode(request.body) as Json);
+          return json(ticket(), 201);
+        }
+        return json({...ticket(), 'messages': <Json>[]});
+      });
+      await tester.pumpWidget(
+        app(
+          SupportRequestScreen(
+            api: api,
+            initialTopic: 'PAYMENT',
+            initialText: 'رقم العمولة مش مظبوط',
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      // The kind is chosen and the words are there; both can still be changed.
+      ChoicePill pill(String topic) =>
+          tester.widget<ChoicePill>(find.byKey(ValueKey('topic-$topic')));
+      expect(pill('PAYMENT').selected, isTrue);
+      expect(pill('OTHER').selected, isFalse);
+      expect(find.text('رقم العمولة مش مظبوط'), findsOneWidget);
+      await tester.tap(find.text('إرسال'));
+      await tester.pumpAndSettle();
+      expect(bodies.single, {
+        'topic': 'PAYMENT',
+        'message': 'رقم العمولة مش مظبوط',
+      });
+      await tester.pumpWidget(const SizedBox());
+      api.close();
+    },
+  );
+
+  testWidgets(
+    'a kind the service does not know leaves the usual first choice',
+    (tester) async {
+      final api = await signedIn('RIDER', (request) async => json({}, 404));
+      await tester.pumpWidget(
+        app(SupportRequestScreen(api: api, initialTopic: 'NOT_A_TOPIC')),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        tester
+            .widget<ChoicePill>(find.byKey(const ValueKey('topic-OTHER')))
+            .selected,
+        isTrue,
+      );
+      await tester.tap(find.text(supportTopics['ACCOUNT']!));
+      await tester.pump();
+      expect(
+        tester
+            .widget<ChoicePill>(find.byKey(const ValueKey('topic-ACCOUNT')))
+            .selected,
+        isTrue,
+      );
+      await tester.pumpWidget(const SizedBox());
+      api.close();
+    },
+  );
 }

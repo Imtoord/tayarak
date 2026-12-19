@@ -10,8 +10,8 @@ import 'tayarak_api.dart';
 import 'ui.dart';
 
 (String, Tone) _state(SupportTicket ticket) => switch (ticket.status) {
-  'OPEN' => (tr('مستني رد طيارك'), Tone.info),
-  'WAITING' => (tr('طيارك رد عليك'), Tone.warning),
+  'OPEN' => (tr('مستني رد طيارك'), Tone.warning),
+  'WAITING' => (tr('طيارك رد عليك'), Tone.success),
   _ => (tr('اتقفل'), Tone.neutral),
 };
 
@@ -85,22 +85,28 @@ class _SupportScreenState extends State<SupportScreen> with _Work {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: Text(tr('المساعدة'))),
+    appBar: tayarakBar(context, title: tr('المساعدة')),
+    bottomNavigationBar: BottomBar(
+      child: FilledButton.icon(
+        onPressed: () => open(SupportRequestScreen(api: widget.api)),
+        icon: const Icon(Icons.add_rounded),
+        label: Text(tr('اطلب مساعدة')),
+      ),
+    ),
     body: PageBody(
       onRefresh: load,
       children: [
-        FilledButton.icon(
-          onPressed: () => open(SupportRequestScreen(api: widget.api)),
-          icon: const Icon(Icons.support_agent),
-          label: Text(tr('اطلب مساعدة')),
-        ),
-        const SizedBox(height: 8),
         ...notices(),
         if (rows?.isEmpty ?? false)
           EmptyState(
-            icon: Icons.support_agent,
+            icon: Icons.headset_mic_outlined,
             title: tr('لسه ماطلبتش مساعدة'),
             message: tr('لو في مشكلة اكتبها، ورد طيارك هيظهر هنا.'),
+          ),
+        if (rows?.isNotEmpty ?? false)
+          Hint(
+            tr('لو في مشكلة اكتبها، ورد طيارك هيظهر هنا.'),
+            icon: Icons.headset_mic_outlined,
           ),
         for (final ticket in rows ?? <SupportTicket>[]) tile(ticket),
         if (before != null)
@@ -112,69 +118,104 @@ class _SupportScreenState extends State<SupportScreen> with _Work {
     ),
   );
 
+  /// One request: what it is about, when it last moved, its state, and a red line when طيارك answered.
   Widget tile(SupportTicket ticket) {
     final (label, tone) = _state(ticket);
-    return Card(
-      clipBehavior: Clip.antiAlias,
-      color: ticket.unread ? tayarakCanvas : null,
-      child: InkWell(
-        onTap: () =>
-            open(SupportThreadScreen(api: widget.api, ticketId: ticket.id)),
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+    return Panel(
+      onTap: () =>
+          open(SupportThreadScreen(api: widget.api, ticketId: ticket.id)),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          // The state sits at the end of the title's line, and under it at a large text size.
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 10,
+            runSpacing: 4,
             children: [
               Text(
                 ticket.title,
                 style: const TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.w800,
+                  fontSize: 15,
+                  height: 1.5,
+                  fontWeight: FontWeight.w700,
                 ),
               ),
-              Text(
-                ticket.preview,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-              ),
-              const SizedBox(height: 6),
-              Wrap(
-                spacing: 10,
-                runSpacing: 6,
-                crossAxisAlignment: WrapCrossAlignment.center,
+              StatusChip(label, tone: tone),
+            ],
+          ),
+          if (ticket.preview.isNotEmpty)
+            Text(
+              ticket.preview,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontSize: 13.5),
+            ),
+          Text(
+            cairoMoment(ticket.lastMessageAt),
+            style: const TextStyle(color: tayarakMuted, fontSize: 12.5),
+          ),
+          if (ticket.unread)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Row(
                 children: [
-                  StatusChip(
-                    ticket.unread ? tr('رد جديد') : label,
-                    tone: ticket.unread ? Tone.danger : tone,
+                  const Icon(
+                    Icons.mark_chat_unread_outlined,
+                    size: 18,
+                    color: tayarakDeepRed,
                   ),
-                  Text(
-                    cairoMoment(ticket.lastMessageAt),
-                    style: const TextStyle(color: tayarakMuted, fontSize: 13),
+                  const SizedBox(width: 6),
+                  Flexible(
+                    child: Text(
+                      tr('رد جديد'),
+                      style: const TextStyle(
+                        color: tayarakDeepRed,
+                        fontSize: 13,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
                   ),
                 ],
               ),
-            ],
-          ),
-        ),
+            ),
+        ],
       ),
     );
   }
 }
 
 class SupportRequestScreen extends StatefulWidget {
-  const SupportRequestScreen({super.key, required this.api, this.orderId});
+  const SupportRequestScreen({
+    super.key,
+    required this.api,
+    this.orderId,
+    this.initialTopic,
+    this.initialText,
+  });
   final TayarakApi api;
   final String? orderId;
+
+  /// The problem kind chosen when the form opens: a key of [supportTopics] (for example `PAYMENT`). An unknown
+  /// name is ignored and the usual first choice stays.
+  final String? initialTopic;
+
+  /// Words already in the message box when the form opens; the person may change them before sending.
+  final String? initialText;
   @override
   State<SupportRequestScreen> createState() => _SupportRequestScreenState();
 }
 
 class _SupportRequestScreenState extends State<SupportRequestScreen>
     with _Work {
-  final form = GlobalKey<FormState>(),
-      message = TextEditingController(),
-      outbox = _Outbox();
-  late String topic = widget.orderId == null ? 'OTHER' : 'LATE';
+  final form = GlobalKey<FormState>(), outbox = _Outbox();
+  late final message = TextEditingController(text: widget.initialText);
+  late String topic = supportTopics.containsKey(widget.initialTopic)
+      ? widget.initialTopic!
+      : widget.orderId == null
+      ? 'OTHER'
+      : 'LATE';
   List<Region> regions = [];
   String? region;
 
@@ -229,36 +270,36 @@ class _SupportRequestScreenState extends State<SupportRequestScreen>
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: Text(tr('اطلب مساعدة'))),
+    appBar: tayarakBar(context, title: tr('اطلب مساعدة')),
+    bottomNavigationBar: BottomBar(
+      child: FilledButton(
+        onPressed: busy ? null : send,
+        child: Text(busy ? tr('ثواني…') : tr('إرسال')),
+      ),
+    ),
     body: Form(
       key: form,
       child: PageBody(
         children: [
-          if (widget.orderId != null)
-            Text(
-              tr('عن طلب رقم {code}', {'code': orderCode(widget.orderId!)}),
-              style: const TextStyle(color: tayarakMuted),
-            ),
-          Text(
-            tr('المشكلة في إيه؟'),
-            style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
-          ),
-          const SizedBox(height: 8),
+          SectionTitle(tr('المشكلة في إيه؟')),
           Wrap(
             spacing: 8,
-            runSpacing: 4,
             children: [
               for (final entry in supportTopics.entries)
-                ChoiceChip(
-                  label: Text(entry.value),
+                ChoicePill(
+                  key: ValueKey('topic-${entry.key}'),
+                  label: entry.value,
                   selected: topic == entry.key,
-                  onSelected: busy
-                      ? null
-                      : (_) => setState(() => topic = entry.key),
+                  onTap: busy ? null : () => setState(() => topic = entry.key),
                 ),
             ],
           ),
-          const SizedBox(height: 14),
+          if (widget.orderId != null)
+            Hint(
+              tr('عن طلب رقم {code}', {'code': orderCode(widget.orderId!)}),
+              icon: Icons.receipt_long_outlined,
+            ),
+          const SizedBox(height: 10),
           if (asksRegion && regions.length > 1) ...[
             TayarakSelect<String>(
               initialValue: region,
@@ -275,23 +316,31 @@ class _SupportRequestScreenState extends State<SupportRequestScreen>
           ],
           TextFormField(
             controller: message,
-            minLines: 4,
+            minLines: 5,
             maxLines: 10,
             maxLength: 2000,
             decoration: InputDecoration(
               labelText: tr('احكيلنا اللي حصل'),
-              helperText: tr('متكتبش كلمة مرور أو رقم بطاقة.'),
+              alignLabelWithHint: true,
             ),
             validator: (value) => plainMessage(value ?? '').isEmpty
                 ? tr('اكتب المشكلة في سطر على الأقل')
                 : null,
           ),
-          ...notices(),
-          const SizedBox(height: 8),
-          FilledButton(
-            onPressed: busy ? null : send,
-            child: Text(busy ? tr('ثواني…') : tr('إرسال')),
+          Row(
+            children: [
+              const Icon(Icons.lock_outline, size: 18, color: tayarakMuted),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  tr('متكتبش كلمة مرور أو رقم بطاقة.'),
+                  style: const TextStyle(color: tayarakMuted, fontSize: 12.5),
+                ),
+              ),
+            ],
           ),
+          const SizedBox(height: 6),
+          ...notices(),
         ],
       ),
     ),
@@ -380,17 +429,17 @@ class _SupportThreadScreenState extends State<SupportThreadScreen>
   Widget build(BuildContext context) {
     final ticket = thread?.ticket;
     return Scaffold(
-      appBar: AppBar(
-        title: Text(
-          ticket == null
-              ? tr('المساعدة')
-              : tr('طلب مساعدة {code}', {'code': ticket.code}),
-        ),
+      appBar: tayarakBar(
+        context,
+        title: ticket == null
+            ? tr('المساعدة')
+            : tr('طلب مساعدة {code}', {'code': ticket.code}),
+        line: true,
         actions: [
-          IconButton(
+          RoundIconButton(
+            icon: Icons.refresh_rounded,
             tooltip: tr('تحديث الرسايل'),
             onPressed: busy ? null : load,
-            icon: const Icon(Icons.refresh),
           ),
         ],
       ),
@@ -399,6 +448,7 @@ class _SupportThreadScreenState extends State<SupportThreadScreen>
         children: [
           if (ticket != null) ...[
             Wrap(
+              alignment: WrapAlignment.spaceBetween,
               spacing: 10,
               runSpacing: 6,
               crossAxisAlignment: WrapCrossAlignment.center,
@@ -406,7 +456,8 @@ class _SupportThreadScreenState extends State<SupportThreadScreen>
                 Text(
                   ticket.title,
                   style: const TextStyle(
-                    fontSize: 17,
+                    fontSize: 16.5,
+                    height: 1.5,
                     fontWeight: FontWeight.w800,
                   ),
                 ),
@@ -415,7 +466,7 @@ class _SupportThreadScreenState extends State<SupportThreadScreen>
             ),
             const SizedBox(height: 8),
             for (final message in thread!.messages) bubble(message),
-            const SizedBox(height: 8),
+            const SizedBox(height: 12),
             TextField(
               controller: reply,
               minLines: 2,
@@ -425,6 +476,7 @@ class _SupportThreadScreenState extends State<SupportThreadScreen>
                 labelText: ticket.status == 'RESOLVED'
                     ? tr('لسه في مشكلة؟ اكتب هنا')
                     : tr('ردك'),
+                alignLabelWithHint: true,
               ),
             ),
           ],
@@ -445,33 +497,55 @@ class _SupportThreadScreenState extends State<SupportThreadScreen>
     );
   }
 
-  Widget bubble(SupportMessage message) => Align(
-    alignment: message.fromStaff
-        ? AlignmentDirectional.centerStart
-        : AlignmentDirectional.centerEnd,
-    child: Container(
-      constraints: const BoxConstraints(maxWidth: 520),
-      margin: const EdgeInsets.symmetric(vertical: 5),
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-      decoration: BoxDecoration(
-        color: message.fromStaff ? Colors.white : tayarakRedSoft,
-        border: Border.all(color: tayarakLine),
-        borderRadius: BorderRadius.circular(16),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            message.fromStaff ? tr('طيارك') : tr('أنت'),
-            style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13),
+  /// Mine in red at the start side, طيارك's in grey at the end side: the same as an order's conversation.
+  Widget bubble(SupportMessage message) {
+    final mine = !message.fromStaff;
+    final ink = mine ? Colors.white : tayarakInk;
+    const corner = Radius.circular(18), small = Radius.circular(6);
+    return Align(
+      alignment: mine
+          ? AlignmentDirectional.centerStart
+          : AlignmentDirectional.centerEnd,
+      child: Container(
+        constraints: const BoxConstraints(maxWidth: 520),
+        margin: EdgeInsetsDirectional.only(
+          top: 4,
+          bottom: 4,
+          start: mine ? 0 : 36,
+          end: mine ? 36 : 0,
+        ),
+        padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 9),
+        decoration: BoxDecoration(
+          color: mine ? tayarakRed : tayarakCanvas,
+          borderRadius: BorderRadiusDirectional.only(
+            topStart: corner,
+            topEnd: corner,
+            bottomStart: mine ? small : corner,
+            bottomEnd: mine ? corner : small,
           ),
-          Text(message.body),
-          Text(
-            cairoMoment(message.at),
-            style: const TextStyle(color: tayarakMuted, fontSize: 12),
-          ),
-        ],
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              message.fromStaff ? tr('طيارك') : tr('أنت'),
+              style: TextStyle(
+                color: ink,
+                fontWeight: FontWeight.w800,
+                fontSize: 12.5,
+              ),
+            ),
+            Text(message.body, style: TextStyle(color: ink, fontSize: 14.5)),
+            Text(
+              cairoMoment(message.at),
+              style: TextStyle(
+                color: mine ? Colors.white : tayarakMuted,
+                fontSize: 11.5,
+              ),
+            ),
+          ],
+        ),
       ),
-    ),
-  );
+    );
+  }
 }

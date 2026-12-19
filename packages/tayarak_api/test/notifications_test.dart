@@ -7,6 +7,14 @@ import 'package:http/testing.dart';
 import 'package:tayarak_api/tayarak_api.dart';
 import 'package:tayarak_api/notifications_screen.dart';
 
+/// The tappable part of one notice row; its `onTap` is null when the notice opens nothing here.
+InkWell _row(WidgetTester tester, String id) => tester.widget<InkWell>(
+  find.descendant(
+    of: find.byKey(ValueKey('notice-$id')),
+    matching: find.byType(InkWell),
+  ),
+);
+
 void main() {
   testWidgets(
     'inbox acknowledges only selected notice and clears revoked content',
@@ -76,15 +84,20 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('تحديث تجريبي آمن'), findsOneWidget);
       expect(read, false);
-      await tester.tap(find.text('قريته'));
+      // A new notice: the red dot, and «قريت الكل» reads it without opening it.
+      expect(find.byKey(const ValueKey('unread-notice-1')), findsOneWidget);
+      expect(find.text('إشعارات جديدة: 1'), findsOneWidget);
+      await tester.tap(find.text('قريت الكل'));
       await tester.pumpAndSettle();
       expect(read, true);
-      expect(find.text('اتقرا'), findsOneWidget);
+      expect(find.byKey(const ValueKey('unread-notice-1')), findsNothing);
+      expect(find.text('قريت كل الإشعارات'), findsOneWidget);
+      expect(find.text('قريت الكل'), findsNothing);
       revoked = true;
       await tester.tap(find.byTooltip('تحديث الإشعارات'));
       await tester.pumpAndSettle();
       expect(find.text('تحديث تجريبي آمن'), findsNothing);
-      expect(find.text('افتح المحادثة'), findsNothing);
+      expect(find.byKey(const ValueKey('notice-notice-1')), findsNothing);
       await tester.pumpWidget(const SizedBox());
       api.close();
     },
@@ -167,10 +180,9 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      final actions = find.widgetWithText(TextButton, 'افتح');
-      expect(actions, findsNWidgets(2));
-      expect(tester.widget<TextButton>(actions.last).onPressed, isNull);
-      await tester.tap(actions.first);
+      // A notice of a kind this app does not know is shown, and opens nothing.
+      expect(_row(tester, 'unknown').onTap, isNull);
+      await tester.tap(find.text('طلب تجريبي اتسجل'));
       await tester.pumpAndSettle();
       expect(opened, 'safe-order');
       await tester.pumpWidget(const SizedBox());
@@ -242,10 +254,9 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      final actions = find.widgetWithText(TextButton, 'افتح');
-      await tester.tap(actions.first);
+      await tester.tap(find.byKey(const ValueKey('notice-live')));
       await tester.pumpAndSettle();
-      await tester.tap(actions.last);
+      await tester.tap(find.byKey(const ValueKey('notice-sandbox')));
       await tester.pumpAndSettle();
       expect(opened, ['live:real-order', 'order:sandbox-order']);
       await tester.pumpWidget(const SizedBox());
@@ -319,7 +330,8 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      await tester.tap(find.text('افتح'));
+      expect(find.byKey(const ValueKey('unread-offer-notice')), findsOneWidget);
+      await tester.tap(find.text('عرض تجريبي'));
       await tester.pumpAndSettle();
       expect(opened, 'opaque-order');
       expect(
@@ -396,22 +408,99 @@ void main() {
       );
       await tester.pumpWidget(screen());
       await tester.pumpAndSettle();
-      final actions = find.widgetWithText(TextButton, 'افتح');
-      expect(actions, findsNWidgets(2));
-      await tester.tap(actions.first);
+      await tester.tap(find.byKey(const ValueKey('notice-RIDE')));
       await tester.pumpAndSettle();
-      await tester.tap(actions.last);
+      await tester.tap(find.byKey(const ValueKey('notice-RIDER_RIDE')));
       await tester.pumpAndSettle();
       expect(opened, ['ride:ride-RIDE', 'ride:ride-RIDER_RIDE']);
       // An app that cannot open rides shows the notice without an action, and never opens it as an order or a chat.
       await tester.pumpWidget(screen(rides: false));
       await tester.pumpAndSettle();
-      final disabled = find.widgetWithText(TextButton, 'افتح');
-      expect(disabled, findsNWidgets(2));
-      for (final button in tester.widgetList<TextButton>(disabled)) {
-        expect(button.onPressed, isNull);
-      }
+      expect(_row(tester, 'RIDE').onTap, isNull);
+      expect(_row(tester, 'RIDER_RIDE').onTap, isNull);
       expect(find.text('تحديث مشوار تجريبي'), findsNWidgets(2));
+      await tester.pumpWidget(const SizedBox());
+      api.close();
+    },
+  );
+
+  testWidgets(
+    '«قريت الكل» reads every new notice on screen, one call each, and leaves the others',
+    (tester) async {
+      final read = <String>[];
+      http.Response json(Object value, [int status = 200]) => http.Response(
+        jsonEncode(value),
+        status,
+        headers: {'content-type': 'application/json; charset=utf-8'},
+      );
+      final api = TayarakApi(
+        base: Uri.parse('https://synthetic.example/api/'),
+        transport: MockClient((request) async {
+          final path = request.url.path;
+          if (path.endsWith('login')) {
+            return json({
+              'accessToken': 'A' * 43,
+              'expiresAt': DateTime.now()
+                  .add(const Duration(hours: 1))
+                  .toIso8601String(),
+            });
+          }
+          if (path.endsWith('me')) {
+            return json({
+              'id': 'synthetic',
+              'displayName': 'تجريبي',
+              'role': 'CUSTOMER',
+            });
+          }
+          if (request.method == 'POST') {
+            read.add(path.split('/').reversed.elementAt(1));
+            return json({'read': true});
+          }
+          return json({
+            'items': [
+              for (final id in ['n1', 'n2', 'n3'])
+                {
+                  'id': id,
+                  'kind': 'ORDER_CREATED',
+                  'resourceType': 'ORDER',
+                  'isSandbox': true,
+                  'title': 'تحديث $id',
+                  'orderId': 'order-$id',
+                  'channel': 'order',
+                  'read': id == 'n3' || read.contains(id),
+                  'createdAt': '2026-12-17T13:05:00.000Z',
+                },
+            ],
+            'nextBefore': null,
+            'unreadOnPage': 2,
+          });
+        }),
+      );
+      await api.login(
+        '+10000000000',
+        'synthetic password only',
+        requiredRole: 'CUSTOMER',
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          locale: const Locale('ar'),
+          supportedLocales: const [Locale('ar')],
+          localizationsDelegates: GlobalMaterialLocalizations.delegates,
+          home: NotificationsScreen(api: api),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('إشعارات جديدة: 2'), findsOneWidget);
+      expect(find.byKey(const ValueKey('unread-n1')), findsOneWidget);
+      expect(find.byKey(const ValueKey('unread-n2')), findsOneWidget);
+      expect(find.byKey(const ValueKey('unread-n3')), findsNothing);
+      await tester.tap(find.byKey(const ValueKey('read-all')));
+      await tester.pumpAndSettle();
+      expect(read, ['n1', 'n2']);
+      expect(find.text('قريت كل الإشعارات'), findsOneWidget);
+      expect(find.byKey(const ValueKey('read-all')), findsNothing);
+      expect(find.byKey(const ValueKey('unread-n1')), findsNothing);
+      expect(find.byKey(const ValueKey('unread-n2')), findsNothing);
       await tester.pumpWidget(const SizedBox());
       api.close();
     },

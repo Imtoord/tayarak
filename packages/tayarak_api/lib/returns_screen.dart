@@ -203,8 +203,9 @@ class _ReturnsScreenState extends State<ReturnsScreen> with StepWork {
             controller: scroll,
             onRefresh: load,
             children: [
-              _Views(
-                closed: closed,
+              Segmented<bool>(
+                options: [(false, tr('مفتوحة')), (true, tr('مقفولة'))],
+                value: closed,
                 onChanged: busy
                     ? null
                     : (value) {
@@ -272,83 +273,6 @@ class _ReturnsScreenState extends State<ReturnsScreen> with StepWork {
                 ),
             ],
           ),
-  );
-}
-
-/// «مفتوحة» and «مقفولة» side by side in a grey track; the chosen one is the white one. Each side is 48 high to
-/// the finger, and the white part is drawn a little inside it.
-class _Views extends StatelessWidget {
-  const _Views({required this.closed, required this.onChanged});
-  final bool closed;
-  final ValueChanged<bool>? onChanged;
-  @override
-  Widget build(BuildContext context) => DecoratedBox(
-    decoration: BoxDecoration(
-      color: tayarakCanvas,
-      borderRadius: BorderRadius.circular(12),
-    ),
-    child: IntrinsicHeight(
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          for (final (value, label) in [
-            (false, tr('مفتوحة')),
-            (true, tr('مقفولة')),
-          ])
-            Expanded(
-              child: Semantics(
-                button: true,
-                selected: value == closed,
-                child: InkWell(
-                  borderRadius: BorderRadius.circular(12),
-                  onTap: onChanged == null || value == closed
-                      ? null
-                      : () => onChanged!(value),
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(minHeight: 48),
-                    child: Padding(
-                      padding: const EdgeInsets.all(4),
-                      child: DecoratedBox(
-                        decoration: BoxDecoration(
-                          color: value == closed
-                              ? tayarakSurface
-                              : tayarakCanvas,
-                          borderRadius: BorderRadius.circular(9),
-                          border: Border.all(
-                            color: value == closed
-                                ? tayarakLine
-                                : tayarakCanvas,
-                          ),
-                        ),
-                        child: Center(
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 6,
-                              vertical: 4,
-                            ),
-                            child: Text(
-                              label,
-                              textAlign: TextAlign.center,
-                              style: TextStyle(
-                                fontSize: 13.5,
-                                height: 1.4,
-                                fontWeight: FontWeight.w700,
-                                color: value == closed
-                                    ? tayarakInk
-                                    : tayarakMuted,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-        ],
-      ),
-    ),
   );
 }
 

@@ -136,9 +136,9 @@ class ChatScreen extends StatefulWidget {
   /// A conversation with a shop that is not a pharmacy, known before the service says so (the page shows it at once).
   final bool shop;
 
-  /// Short replies the app offers above the composer; a tap sends one as written, through the same path as a typed
-  /// message. When the app gives none, the short list for the two sides (the function of the same name at the top of
-  /// this file) is offered, as before.
+  /// Short replies the app adds above the composer; a tap sends one as written, through the same path as a typed
+  /// message. They follow the short list this package already offers for the two sides (the function of the same
+  /// name at the top of this file); a reply that is in both is shown once.
   final List<String> quickReplies;
 
   static final _open = <String>[];
@@ -568,10 +568,11 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         ),
       );
     }
-    // The app's own replies when it gives some; otherwise the short list for the two sides.
-    final replies = widget.quickReplies.isNotEmpty
-        ? widget.quickReplies
-        : quickReplies(me, peer, shown);
+    // The short list for the two sides, then what the app adds; each reply once.
+    final replies = <String>{
+      ...quickReplies(me, peer, shown),
+      ...widget.quickReplies,
+    }.toList();
     final pharmacy = shown == pharmacyChatChannel;
     final asking = pharmacy || shown == shopChatChannel;
     final code = orderCode(widget.orderId), role = partyName(peer, shown);

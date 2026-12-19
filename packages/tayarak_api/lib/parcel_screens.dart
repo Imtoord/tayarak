@@ -1075,17 +1075,13 @@ class _SendParcelScreenState extends State<SendParcelScreen> with _ParcelWork {
         ),
       ),
       _sectionTitle(tr('مين هيدفع التوصيل؟')),
-      // 56 high, so each choice is a 48-high target inside the grey track.
-      ConstrainedBox(
-        constraints: const BoxConstraints(minHeight: 56),
-        child: Segmented<String>(
-          options: [
-            ('SENDER', tr('أنا عند الاستلام')),
-            ('RECIPIENT', tr('المستلم عند التسليم')),
-          ],
-          value: payer,
-          onChanged: busy ? null : (value) => setState(() => payer = value),
-        ),
+      Segmented<String>(
+        options: [
+          ('SENDER', tr('أنا عند الاستلام')),
+          ('RECIPIENT', tr('المستلم عند التسليم')),
+        ],
+        value: payer,
+        onChanged: busy ? null : (value) => setState(() => payer = value),
       ),
       const SizedBox(height: 10),
       CheckboxListTile(

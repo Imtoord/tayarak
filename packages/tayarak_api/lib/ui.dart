@@ -956,7 +956,8 @@ class ChoicePill extends StatelessWidget {
   }
 }
 
-/// Two or three views of one screen side by side in a grey track; the chosen one is the white one.
+/// Two or three views of one screen side by side in a grey track; the chosen one is the white one. Each view is 48
+/// high to the finger; the white part is drawn a little smaller inside it.
 class Segmented<T> extends StatelessWidget {
   const Segmented({
     super.key,
@@ -970,36 +971,35 @@ class Segmented<T> extends StatelessWidget {
   final T value;
   final ValueChanged<T>? onChanged;
   @override
-  Widget build(BuildContext context) => DecoratedBox(
-    decoration: BoxDecoration(
-      color: tayarakCanvas,
-      borderRadius: BorderRadius.circular(12),
-    ),
-    child: Padding(
-      padding: const EdgeInsets.all(4),
-      child: IntrinsicHeight(
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            for (final (choice, label) in options)
-              Expanded(
-                child: Semantics(
-                  button: true,
-                  selected: choice == value,
-                  child: Material(
-                    color: choice == value
-                        ? tayarakSurface
-                        : Colors.transparent,
-                    elevation: choice == value ? 1 : 0,
-                    shadowColor: tayarakInk.withValues(alpha: 0.35),
-                    borderRadius: BorderRadius.circular(9),
-                    child: InkWell(
-                      borderRadius: BorderRadius.circular(9),
-                      onTap: onChanged == null || choice == value
-                          ? null
-                          : () => onChanged!(choice),
-                      child: ConstrainedBox(
-                        constraints: const BoxConstraints(minHeight: 40),
+  Widget build(BuildContext context) => Material(
+    color: tayarakCanvas,
+    borderRadius: BorderRadius.circular(12),
+    clipBehavior: Clip.antiAlias,
+    child: IntrinsicHeight(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (final (choice, label) in options)
+            Expanded(
+              child: Semantics(
+                button: true,
+                selected: choice == value,
+                child: InkWell(
+                  onTap: onChanged == null || choice == value
+                      ? null
+                      : () => onChanged!(choice),
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(minHeight: 48),
+                    child: Padding(
+                      padding: const EdgeInsets.all(4),
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: choice == value ? tayarakSurface : null,
+                          borderRadius: BorderRadius.circular(9),
+                          border: choice == value
+                              ? Border.all(color: tayarakLine)
+                              : null,
+                        ),
                         child: Center(
                           child: Padding(
                             padding: const EdgeInsets.symmetric(
@@ -1025,8 +1025,8 @@ class Segmented<T> extends StatelessWidget {
                   ),
                 ),
               ),
-          ],
-        ),
+            ),
+        ],
       ),
     ),
   );
@@ -1304,30 +1304,34 @@ class RatingBeside extends StatelessWidget {
       'count': count,
     }),
     excludeSemantics: true,
-    child: Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        const Star(size: 15),
-        const SizedBox(width: 3),
-        Text(
-          average,
-          style: const TextStyle(
-            fontSize: 13,
-            height: 1.4,
-            fontWeight: FontWeight.w700,
+    // In a narrow row at a large text size it shrinks instead of pushing the name out.
+    child: FittedBox(
+      fit: BoxFit.scaleDown,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Star(size: 15),
+          const SizedBox(width: 3),
+          Text(
+            average,
+            style: const TextStyle(
+              fontSize: 13,
+              height: 1.4,
+              fontWeight: FontWeight.w700,
+            ),
           ),
-        ),
-        const SizedBox(width: 3),
-        Text(
-          '($count)',
-          style: const TextStyle(
-            color: tayarakMuted,
-            fontSize: 12,
-            height: 1.4,
-            fontWeight: FontWeight.w500,
+          const SizedBox(width: 3),
+          Text(
+            '($count)',
+            style: const TextStyle(
+              color: tayarakMuted,
+              fontSize: 12,
+              height: 1.4,
+              fontWeight: FontWeight.w500,
+            ),
           ),
-        ),
-      ],
+        ],
+      ),
     ),
   );
 }

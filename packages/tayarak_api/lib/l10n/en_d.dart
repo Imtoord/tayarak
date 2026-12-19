@@ -8,4 +8,18 @@ const enD = <String, String>{
   '{stars} من 5 نجوم': '{stars} of 5 stars',
   'التقييم {average} من 5، من {count} تقييم':
       'Rated {average} of 5, from {count} ratings',
+  'الإشعارات': 'Notifications',
+  'قريت الكل': 'Mark all read',
+  'الخطوة {step} من {total}': 'Step {step} of {total}',
+  'اكتب الكود': 'Enter the code',
+  'كود التفعيل': 'Activation code',
+  'رقم موبايلك': 'Your mobile number',
+  'إيميلك': 'Your email',
+  'بعتنا الكود على {phone}.': 'We sent the code to {phone}.',
+  'اسمك وكلمة المرور': 'Your name and password',
+  'الكود 6 أرقام.': 'The code is 6 digits.',
+  'الاسم': 'Name',
+  'تغيير': 'Change',
+  'بعد تغيير كلمة المرور، الأجهزة التانية بتخرج من حسابك.':
+      'After you change the password, your other devices are signed out.',
 };

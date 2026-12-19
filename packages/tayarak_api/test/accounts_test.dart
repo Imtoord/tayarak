@@ -128,7 +128,7 @@ void main() {
     expect(find.textContaining('رسالة تجريبية'), findsOneWidget);
     expect(find.textContaining('كود جديد بعد'), findsOneWidget);
     for (final code in ['000000', '123456']) {
-      await tester.enterText(field('الكود'), code);
+      await tester.enterText(find.byKey(const ValueKey('code')), code);
       await tester.tap(find.text('تأكيد الكود'));
       await tester.pump();
       await tester.pump();
@@ -171,7 +171,7 @@ void main() {
     await tester.tap(find.text('إرسال الكود'));
     await tester.pump();
     await tester.pump();
-    await tester.enterText(field('الكود'), '123456');
+    await tester.enterText(find.byKey(const ValueKey('code')), '123456');
     await tester.tap(find.text('تأكيد الكود'));
     await tester.pump();
     await tester.pump();
@@ -231,14 +231,14 @@ void main() {
     await api.login('+201012345678', phrase, requiredRole: 'CUSTOMER');
     await tester.pumpWidget(MaterialApp(home: AccountScreen(api: api)));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('تغيير الاسم'));
+    await tester.tap(find.text('الاسم'));
     await tester.pumpAndSettle();
     await tester.enterText(field('اسمك'), 'نهى علي');
     await tester.tap(find.text('حفظ'));
     await tester.pumpAndSettle();
     expect(find.text('نهى علي'), findsOneWidget);
     expect(api.identity!.name, 'نهى علي');
-    await tester.tap(find.text('تغيير رقم الموبايل'));
+    await tester.tap(find.text('رقم الموبايل'));
     await tester.pumpAndSettle();
     await tester.enterText(field('الرقم الجديد'), '01112345678');
     await tester.enterText(field('كلمة المرور الحالية'), phrase);
@@ -248,7 +248,7 @@ void main() {
       'phone': '+201112345678',
       'password': phrase,
     });
-    await tester.enterText(field('الكود'), '123456');
+    await tester.enterText(find.byKey(const ValueKey('code')), '123456');
     await tester.tap(find.text('تأكيد الرقم الجديد'));
     await tester.pumpAndSettle();
     expect(find.textContaining('+201112345678'), findsOneWidget);

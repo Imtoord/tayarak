@@ -110,7 +110,7 @@ void main() {
   );
 
   testWidgets(
-    'the app\'s quick replies replace the built-in ones; a tap sends that text once',
+    'the app\'s quick replies follow the built-in ones; a tap sends that text once',
     (tester) async {
       final chat = await _chat();
       addTearDown(chat.api.close);
@@ -131,9 +131,10 @@ void main() {
       expect(find.text('5 دقايق وأوصل'), findsOneWidget);
       expect(
         find.text('أنا مستني تحت'),
-        findsNothing,
-        reason: 'the package list is only the fallback',
+        findsOneWidget,
+        reason: 'the package list stays, and the app adds to it',
       );
+      await tester.ensureVisible(find.text('أنا قدام البيت'));
       await tester.tap(find.text('أنا قدام البيت'));
       await tester.pumpAndSettle();
       expect(chat.sent, ['أنا قدام البيت']);
