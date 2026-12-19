@@ -138,7 +138,7 @@ class _DeliveryTimeChoiceState extends State<DeliveryTimeChoice> {
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      SectionTitle(tr('عايزه يوصل إمتى؟')),
+      GroupTitle(tr('عايزه يوصل إمتى؟')),
       Wrap(
         spacing: 8,
         children: [

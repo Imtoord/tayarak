@@ -210,7 +210,7 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
           title: tr('متابعة التسليم'),
           actions: [
             if (active && !book.hasPending)
-              RoundIconButton(
+              DiscButton(
                 icon: Icons.refresh,
                 tooltip: tr('تحديث'),
                 onPressed: working ? null : _load,
@@ -246,7 +246,7 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    SectionTitle(tr('خطوات التسليم')),
+                    GroupTitle(tr('خطوات التسليم')),
                     _event(
                       tr('المندوب سلّم'),
                       // The server never completes without it.
@@ -637,7 +637,7 @@ class _RiderDeliveryHistoryScreenState
         context,
         title: tr('توصيلات سابقة'),
         actions: [
-          RoundIconButton(
+          DiscButton(
             icon: Icons.refresh,
             tooltip: tr('تحديث'),
             onPressed: busy || !active ? null : () => load(),

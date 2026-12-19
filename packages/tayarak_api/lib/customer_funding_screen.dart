@@ -327,7 +327,7 @@ class _CustomerFundingScreenState extends State<CustomerFundingScreen> {
               ),
               const Band(space: 8),
               if (intent == null) ...[
-                SectionTitle(tr('اختار طريقة الدفع')),
+                GroupTitle(tr('اختار طريقة الدفع')),
                 TayarakSelect<String>(
                   key: ValueKey('funding-$mode'),
                   initialValue: mode,
@@ -407,9 +407,7 @@ class _CustomerFundingScreenState extends State<CustomerFundingScreen> {
                   child: Text(tr('حفظ طريقة الدفع')),
                 ),
               ] else ...[
-                SectionTitle(
-                  labels[intent['mode']] ?? tr('اتجاه محتاج مراجعة'),
-                ),
+                GroupTitle(labels[intent['mode']] ?? tr('اتجاه محتاج مراجعة')),
                 Text(
                   tr(
                     'بعد ما تسجّل، اللي استلم منك هيأكد، وبعده المراجعة المالية.',

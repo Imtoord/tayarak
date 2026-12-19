@@ -190,7 +190,7 @@ class _ReturnsScreenState extends State<ReturnsScreen> with StepWork {
       context,
       title: rider ? tr('بضاعة لازم ترجع') : tr('المرتجعات والبلاغات'),
       actions: [
-        RoundIconButton(
+        DiscButton(
           icon: Icons.refresh,
           tooltip: tr('تحديث المرتجعات'),
           onPressed: busy ? null : load,
@@ -203,7 +203,7 @@ class _ReturnsScreenState extends State<ReturnsScreen> with StepWork {
             controller: scroll,
             onRefresh: load,
             children: [
-              Segmented<bool>(
+              ViewSwitch<bool>(
                 options: [(false, tr('مفتوحة')), (true, tr('مقفولة'))],
                 value: closed,
                 onChanged: busy
@@ -732,13 +732,13 @@ class _ReturnRequestScreenState extends State<ReturnRequestScreen>
                   ),
                   if (branch != null) ...[
                     const SizedBox(height: 14),
-                    SectionTitle(tr('اختار المنتجات والكمية')),
+                    GroupTitle(tr('اختار المنتجات والكمية')),
                     for (final (index, item) in branch!.items.indexed) ...[
                       if (index > 0) const Divider(height: 1),
                       quantityRow(item),
                     ],
                     const SizedBox(height: 12),
-                    SectionTitle(tr('إيه المشكلة؟')),
+                    GroupTitle(tr('إيه المشكلة؟')),
                     Wrap(
                       spacing: 8,
                       children: [

@@ -480,7 +480,7 @@ class _LiveReturnScreenState extends State<LiveReturnScreen> {
         ),
         if (shop != null) ...[
           const SizedBox(height: 8),
-          SectionTitle(tr('السبب')),
+          GroupTitle(tr('السبب')),
           Wrap(
             spacing: 8,
             children: [

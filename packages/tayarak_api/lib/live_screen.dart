@@ -816,7 +816,7 @@ class _CustomerLiveOrdersScreenState extends State<CustomerLiveOrdersScreen>
       if (bars != null)
         Padding(
           padding: const EdgeInsets.only(top: 12),
-          child: StepBars(
+          child: ProgressBars(
             total: bars.labels.length,
             done: bars.done,
             labels: alone ? bars.labels : null,
@@ -1158,7 +1158,7 @@ class _CustomerLiveOrdersScreenState extends State<CustomerLiveOrdersScreen>
           if (widget.onlyOrderId == null &&
               running.isNotEmpty &&
               earlier.isNotEmpty)
-            SectionTitle(tr('طلبات قبل كده'), small: true),
+            GroupTitle(tr('طلبات قبل كده'), small: true),
           for (final o in earlier) card(o),
           if (widget.onlyOrderId != null && orders != null)
             Padding(
@@ -1484,7 +1484,7 @@ class _LiveCheckoutScreenState extends State<LiveCheckoutScreen>
       : Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            SectionTitle(tr('نوصّل بإيه؟'), small: true),
+            GroupTitle(tr('نوصّل بإيه؟'), small: true),
             Wrap(
               spacing: 8,
               children: [
@@ -1568,7 +1568,7 @@ class _LiveCheckoutScreenState extends State<LiveCheckoutScreen>
   Widget fulfilmentChoice() => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      SectionTitle(tr('هتستلم إزاي؟')),
+      GroupTitle(tr('هتستلم إزاي؟')),
       RadioGroup<bool>(
         groupValue: pickup && canPickup,
         onChanged: (v) {
@@ -2029,7 +2029,7 @@ class _RescheduleSheetState extends State<_RescheduleSheet> {
                   ),
                 ),
               ),
-              RoundIconButton(
+              DiscButton(
                 icon: Icons.close,
                 tooltip: tr('إقفال'),
                 onPressed: () => Navigator.pop(context),
@@ -2312,7 +2312,7 @@ class _ReasonSheetState extends State<_ReasonSheet> {
                   ),
                 ),
               ),
-              RoundIconButton(
+              DiscButton(
                 icon: Icons.close,
                 tooltip: tr('إقفال'),
                 onPressed: () => Navigator.pop(context),

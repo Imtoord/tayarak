@@ -188,7 +188,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
       context,
       title: tr('الإشعارات'),
       actions: [
-        RoundIconButton(
+        DiscButton(
           icon: Icons.refresh_rounded,
           tooltip: tr('تحديث الإشعارات'),
           onPressed: busy ? null : load,

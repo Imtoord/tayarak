@@ -531,6 +531,11 @@ class LinkTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ink = danger ? tayarakDeepRed : tayarakInk;
+    // Its own sheet of material, so the row works wherever it is put (the ink of a tap needs one).
+    return Material(type: MaterialType.transparency, child: _row(ink));
+  }
+
+  Widget _row(Color ink) {
     return ListTile(
       enabled: onTap != null,
       minTileHeight: 56,
@@ -606,8 +611,8 @@ class PageBody extends StatelessWidget {
 // ---- Design v5 pieces (owner, 19 December 2026; docs/design/v5): the same few parts on every screen.
 
 /// A round button of the top bar and of a person's card: 40 wide to the eye, 48 to the finger.
-class RoundIconButton extends StatelessWidget {
-  const RoundIconButton({
+class DiscButton extends StatelessWidget {
+  const DiscButton({
     super.key,
     required this.icon,
     required this.tooltip,
@@ -661,7 +666,7 @@ AppBar tayarakBar(
         ? Padding(
             padding: const EdgeInsetsDirectional.only(start: 12),
             child: Center(
-              child: RoundIconButton(
+              child: DiscButton(
                 icon: Icons.arrow_back,
                 tooltip: MaterialLocalizations.of(context).backButtonTooltip,
                 onPressed: () => Navigator.maybePop(context),
@@ -746,8 +751,8 @@ class Band extends StatelessWidget {
 }
 
 /// The heading of a group, with an optional link at the end.
-class SectionTitle extends StatelessWidget {
-  const SectionTitle(this.text, {super.key, this.trailing, this.small = false});
+class GroupTitle extends StatelessWidget {
+  const GroupTitle(this.text, {super.key, this.trailing, this.small = false});
   final String text;
   final Widget? trailing;
 
@@ -820,8 +825,8 @@ class StepHeading extends StatelessWidget {
 
 /// Thin bars that fill in red as the steps pass: three for a sign-up, four for an order. With [labels] each bar has
 /// its name under it and the step being done now is written in red.
-class StepBars extends StatelessWidget {
-  const StepBars({
+class ProgressBars extends StatelessWidget {
+  const ProgressBars({
     super.key,
     required this.total,
     required this.done,
@@ -958,8 +963,8 @@ class ChoicePill extends StatelessWidget {
 
 /// Two or three views of one screen side by side in a grey track; the chosen one is the white one. Each view is 48
 /// high to the finger; the white part is drawn a little smaller inside it.
-class Segmented<T> extends StatelessWidget {
-  const Segmented({
+class ViewSwitch<T> extends StatelessWidget {
+  const ViewSwitch({
     super.key,
     required this.options,
     required this.value,

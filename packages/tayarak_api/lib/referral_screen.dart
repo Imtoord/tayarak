@@ -287,7 +287,7 @@ class _ReferralScreenState extends State<ReferralScreen>
               ),
             if (s.canAttach) ...[
               const SizedBox(height: 14),
-              SectionTitle(tr('معاك كود من صاحبك؟')),
+              GroupTitle(tr('معاك كود من صاحبك؟')),
               Text(
                 tr('اكتبه قبل أول طلب. ينفع مرة واحدة بس.'),
                 style: const TextStyle(color: tayarakMuted, fontSize: 12.5),

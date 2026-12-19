@@ -146,7 +146,7 @@ class AccountSteps extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         ExcludeSemantics(
-          child: StepBars(total: total, done: step),
+          child: ProgressBars(total: total, done: step),
         ),
         const SizedBox(height: 6),
         Text(
@@ -282,8 +282,12 @@ class _SignInCardState extends State<SignInCard> with _Step {
     );
   }
 
+  // Its own sheet of material: the fields work wherever the app puts the form, as they did inside the old card.
   @override
-  Widget build(BuildContext context) => AutofillGroup(
+  Widget build(BuildContext context) =>
+      Material(type: MaterialType.transparency, child: _form());
+
+  Widget _form() => AutofillGroup(
     child: Form(
       key: form,
       child: Column(

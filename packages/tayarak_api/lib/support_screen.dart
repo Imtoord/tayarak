@@ -281,7 +281,7 @@ class _SupportRequestScreenState extends State<SupportRequestScreen>
       key: form,
       child: PageBody(
         children: [
-          SectionTitle(tr('المشكلة في إيه؟')),
+          GroupTitle(tr('المشكلة في إيه؟')),
           Wrap(
             spacing: 8,
             children: [
@@ -436,7 +436,7 @@ class _SupportThreadScreenState extends State<SupportThreadScreen>
             : tr('طلب مساعدة {code}', {'code': ticket.code}),
         line: true,
         actions: [
-          RoundIconButton(
+          DiscButton(
             icon: Icons.refresh_rounded,
             tooltip: tr('تحديث الرسايل'),
             onPressed: busy ? null : load,

@@ -601,7 +601,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
               ),
         line: true,
         actions: [
-          RoundIconButton(
+          DiscButton(
             icon: Icons.refresh,
             tooltip: tr('تحديث الرسايل'),
             onPressed: busy ? null : load,
@@ -741,19 +741,23 @@ class _CountBadge extends StatelessWidget {
     child: Container(
       constraints: const BoxConstraints(minWidth: 22, minHeight: 22),
       padding: const EdgeInsets.symmetric(horizontal: 6),
-      alignment: Alignment.center,
       decoration: const ShapeDecoration(
         color: tayarakRed,
         shape: StadiumBorder(),
       ),
-      child: Text(
-        '$count',
-        textScaler: TextScaler.noScaling,
-        style: const TextStyle(
-          color: Colors.white,
-          fontSize: 12,
-          height: 1.3,
-          fontWeight: FontWeight.w800,
+      // Centred without growing: at the end of a list row the badge stays as wide as its number.
+      child: Center(
+        widthFactor: 1,
+        heightFactor: 1,
+        child: Text(
+          '$count',
+          textScaler: TextScaler.noScaling,
+          style: const TextStyle(
+            color: Colors.white,
+            fontSize: 12,
+            height: 1.3,
+            fontWeight: FontWeight.w800,
+          ),
         ),
       ),
     ),
@@ -1212,7 +1216,7 @@ class _Composer extends StatelessWidget {
                   Row(
                     crossAxisAlignment: CrossAxisAlignment.end,
                     children: [
-                      RoundIconButton(
+                      DiscButton(
                         icon: Icons.photo_camera_outlined,
                         tooltip: tr('ابعت صورة'),
                         onPressed: busy || pending ? null : onPhoto,
@@ -1245,7 +1249,7 @@ class _Composer extends StatelessWidget {
                         ),
                       ),
                       const SizedBox(width: 4),
-                      RoundIconButton(
+                      DiscButton(
                         icon: Icons.arrow_upward_rounded,
                         tooltip: tr('إرسال'),
                         fill: tayarakRed,

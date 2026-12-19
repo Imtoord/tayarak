@@ -147,6 +147,9 @@ void main() {
       -300,
       scrollable: find.byType(Scrollable).first,
     );
+    // The account's rows are shorter now, so the switch is found without a drag and only scrolled to: a frame
+    // puts it where the tap looks.
+    await tester.pump();
     await switchLanguage(tester);
     expect(appLanguage.value, AppLanguage.ar);
     expect(direction(tester), TextDirection.rtl);

@@ -206,7 +206,7 @@ void main() {
       await tester.tap(find.text('حساب جديد'));
       await tester.pumpAndSettle();
       expect(find.text('الخطوة 1 من 3'), findsOneWidget);
-      expect(tester.widget<StepBars>(find.byType(StepBars)).done, 1);
+      expect(tester.widget<ProgressBars>(find.byType(ProgressBars)).done, 1);
       await tester.enterText(find.byKey(const ValueKey('email')), 'a@b.com');
       await tester.tap(find.text('إرسال الكود'));
       await tester.pumpAndSettle();
@@ -230,7 +230,7 @@ void main() {
       expect(find.text('الخطوة 1 من 3'), findsOneWidget);
       await code(tester);
       expect(find.text('الخطوة 3 من 3'), findsOneWidget);
-      expect(tester.widget<StepBars>(find.byType(StepBars)).done, 3);
+      expect(tester.widget<ProgressBars>(find.byType(ProgressBars)).done, 3);
       expect(find.text('إنشاء الحساب'), findsOneWidget);
     },
   );

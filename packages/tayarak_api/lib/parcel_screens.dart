@@ -76,7 +76,7 @@ Future<ParcelAvailability> findParcelRegion(TayarakApi api) async {
 }
 
 Widget _sectionTitle(String text) =>
-    Padding(padding: const EdgeInsets.only(top: 10), child: SectionTitle(text));
+    Padding(padding: const EdgeInsets.only(top: 10), child: GroupTitle(text));
 
 /// A fact of a parcel: what it is at the start, its value at the end.
 Widget _fact(String label, String value) => Padding(
@@ -514,7 +514,7 @@ class _ParcelHomeScreenState extends State<ParcelHomeScreen> with _ParcelWork {
             const SizedBox(height: 10),
             // The chip above already says the stage in words.
             ExcludeSemantics(
-              child: StepBars(
+              child: ProgressBars(
                 total: steps.length,
                 done: steps.indexOf(p.stage) + 1,
               ),
@@ -563,12 +563,12 @@ class _ParcelHomeScreenState extends State<ParcelHomeScreen> with _ParcelWork {
           ...notices(),
           if (rows != null) const Band(space: 8),
           if (active.isNotEmpty) ...[
-            SectionTitle(tr('طرود شغالة')),
+            GroupTitle(tr('طرود شغالة')),
             for (final p in active) card(p),
           ],
           if (past.isNotEmpty) ...[
             if (active.isNotEmpty) const SizedBox(height: 8),
-            SectionTitle(tr('طرود قبل كده'), small: active.isNotEmpty),
+            GroupTitle(tr('طرود قبل كده'), small: active.isNotEmpty),
             for (final p in past.take(20)) card(p),
           ],
           if (rows != null && rows!.isEmpty)
@@ -824,7 +824,7 @@ class _SendParcelScreenState extends State<SendParcelScreen> with _ParcelWork {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          StepBars(total: 3, done: step + 1),
+          ProgressBars(total: 3, done: step + 1),
           const SizedBox(height: 6),
           Text(
             tr('خطوة {n} من 3 • {title}', {
@@ -873,7 +873,7 @@ class _SendParcelScreenState extends State<SendParcelScreen> with _ParcelWork {
             ),
           ),
           const SizedBox(width: 2),
-          RoundIconButton(
+          DiscButton(
             icon: Icons.swap_vert,
             tooltip: tr('بدّل الاستلام والتسليم'),
             onPressed: busy ? null : swap,
@@ -1075,7 +1075,7 @@ class _SendParcelScreenState extends State<SendParcelScreen> with _ParcelWork {
         ),
       ),
       _sectionTitle(tr('مين هيدفع التوصيل؟')),
-      Segmented<String>(
+      ViewSwitch<String>(
         options: [
           ('SENDER', tr('أنا عند الاستلام')),
           ('RECIPIENT', tr('المستلم عند التسليم')),
@@ -1421,7 +1421,7 @@ class _ParcelDetailScreenState extends State<ParcelDetailScreen>
               : tr('لسه')}',
       ].join(tr('، ')),
       excludeSemantics: true,
-      child: StepBars(
+      child: ProgressBars(
         total: steps.length,
         done: at + 1,
         labels: [for (final s in steps) parcelStageLabels[s]!],
@@ -1535,7 +1535,7 @@ class _ParcelDetailScreenState extends State<ParcelDetailScreen>
       subtitle: p.vehicleType == null ? null : liveVehicles[p.vehicleType!],
       actions: [
         if (p.chatAvailable)
-          RoundIconButton(
+          DiscButton(
             icon: Icons.chat_bubble_outline,
             tooltip: tr('كلّم المندوب'),
             onPressed: () => openChat(p),
@@ -1596,7 +1596,7 @@ class _ParcelDetailScreenState extends State<ParcelDetailScreen>
             ? null
             : tr('طرد لـ {name}', {'name': isolate(p.recipientName)}),
         actions: [
-          RoundIconButton(
+          DiscButton(
             icon: Icons.refresh,
             tooltip: tr('تحديث'),
             onPressed: busy ? null : load,
@@ -1867,7 +1867,7 @@ class _ParcelPhotosState extends State<ParcelPhotos> {
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        SectionTitle(tr('صور الطرد')),
+        GroupTitle(tr('صور الطرد')),
         Wrap(
           spacing: 10,
           runSpacing: 10,

@@ -464,7 +464,7 @@ class _ShopReviewsScreenState extends State<ShopReviewsScreen>
             if (value.summary.count > 0)
               _summary(value.summary)
             else
-              SectionTitle(value.summary.label),
+              GroupTitle(value.summary.label),
             if (value.recent.isEmpty && !busy)
               EmptyState(
                 icon: Icons.rate_review_outlined,

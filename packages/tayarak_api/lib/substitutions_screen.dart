@@ -50,7 +50,7 @@ class SubstitutionPreferencePicker extends StatelessWidget {
       : Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            SectionTitle(tr('لو منتج ناقص عند المحل؟')),
+            GroupTitle(tr('لو منتج ناقص عند المحل؟')),
             RadioGroup<String>(
               groupValue: value,
               onChanged: (v) {

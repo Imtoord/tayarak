@@ -323,7 +323,7 @@ class _FavoritesScreenState extends State<FavoritesScreen> {
               message: tr('دوس على القلب جنب أي منتج أو محل علشان يظهر هنا.'),
             ),
           if (all.isNotEmpty) ...[
-            Segmented<bool>(
+            ViewSwitch<bool>(
               options: [
                 (false, tr('محلات {n}', {'n': shops.length})),
                 (true, tr('منتجات {n}', {'n': goods.length})),

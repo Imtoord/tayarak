@@ -14,13 +14,10 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'l10n/design_v5.dart';
 import 'l10n/en_a.dart';
 import 'l10n/en_b.dart';
 import 'l10n/en_c.dart';
-import 'l10n/en_d.dart';
-import 'l10n/en_e.dart';
-import 'l10n/en_f.dart';
-import 'l10n/en_g.dart';
 
 enum AppLanguage { ar, en }
 
@@ -33,25 +30,21 @@ TextDirection get appTextDirection =>
     isEnglish ? TextDirection.ltr : TextDirection.rtl;
 const supportedAppLocales = [Locale('ar'), Locale('en')];
 
-final Map<String, String> _english = {
-  ...enA,
-  ...enB,
-  ...enC,
-  ...enD,
-  ...enE,
-  ...enF,
-  ...enG,
-};
+final Map<String, String> _english = {...enA, ...enB, ...enC};
 
 /// Adds an app's own English texts (each app calls this once at start).
-void addEnglish(Map<String, String> texts) => _english.addAll(texts);
+void addEnglish(Map<String, String> texts) => _texts.addAll(texts);
+
+/// The same map with the design-v5 screens' English (l10n/design_v5.dart) joined to it, the first time a text is
+/// asked for or added; an app's own texts always come after both.
+final Map<String, String> _texts = _english..addAll(enV5);
 
 /// Every English text known now; for tests.
-Map<String, String> get englishTexts => Map.unmodifiable(_english);
+Map<String, String> get englishTexts => Map.unmodifiable(_texts);
 
 /// The text in the current language. [arabic] must be a fixed string; see the library comment.
 String tr(String arabic, [Map<String, Object?> args = const {}]) {
-  var text = isEnglish ? (_english[arabic] ?? arabic) : arabic;
+  var text = isEnglish ? (_texts[arabic] ?? arabic) : arabic;
   args.forEach((name, value) => text = text.replaceAll('{$name}', '$value'));
   return text;
 }

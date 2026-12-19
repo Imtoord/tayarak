@@ -61,7 +61,7 @@ void main() {
           StatefulBuilder(
             builder: (context, setState) => Column(
               children: [
-                Segmented<String>(
+                ViewSwitch<String>(
                   options: const [('a', 'محلات'), ('b', 'منتجات')],
                   value: view,
                   onChanged: (value) => setState(() => view = value),
@@ -126,11 +126,11 @@ void main() {
           ),
         ),
       );
-      expect(find.byType(RoundIconButton), findsNothing);
+      expect(find.byType(DiscButton), findsNothing);
       await tester.tap(find.text('افتح'));
       await tester.pumpAndSettle();
       expect(find.text('سطر تحت العنوان'), findsOneWidget);
-      await tester.tap(find.byType(RoundIconButton));
+      await tester.tap(find.byType(DiscButton));
       await tester.pumpAndSettle();
       expect(find.text('الأولى'), findsOneWidget);
       expect(find.text('التانية'), findsNothing);
@@ -166,13 +166,13 @@ void main() {
             ),
             body: PageBody(
               children: [
-                const StepBars(
+                const ProgressBars(
                   total: 4,
                   done: 2,
                   labels: ['المحل وافق', 'بيتجهز', 'في الطريق', 'وصل'],
                 ),
                 const StepHeading('اكتب الكود', message: 'بعتناه على رقمك'),
-                const SectionTitle('طلبات قبل كده'),
+                const GroupTitle('طلبات قبل كده'),
                 const KvRow('خصم المحل على كل المنتجات', '2,469,135.00 ج.م'),
                 const DashedLine(),
                 const KvRow('هتدفع كاش', '2,469,135.00 ج.م', total: true),

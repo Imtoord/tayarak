@@ -221,7 +221,7 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
         context,
         title: tr('تتبع المندوب'),
         actions: [
-          RoundIconButton(
+          DiscButton(
             icon: Icons.refresh,
             tooltip: tr('تحديث'),
             onPressed: loading ? null : load,
@@ -276,7 +276,7 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
               const SizedBox(height: 12),
               // The heading above already says the step in words.
               ExcludeSemantics(
-                child: StepBars(
+                child: ProgressBars(
                   total: 3,
                   done: _stepOf(value)!,
                   labels: [
