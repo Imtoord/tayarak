@@ -440,6 +440,99 @@ caption { padding: 14px 16px 6px; font-weight: 800; text-align: start; }
 .table-foot { padding: 10px 16px; border-block-start: 1px solid var(--border); }
 .muted, td.muted { color: var(--muted); }
 
+/* Design v5, pass 3: a person in a table (first letter, name, a second line), a quiet note line under a table, and a
+   form opened under its row. */
+.person { display: inline-flex; align-items: center; gap: 10px; min-inline-size: 0; }
+.person > span:last-child { display: grid; min-inline-size: 0; line-height: 1.5; }
+.person .avatar { color: var(--info-ink); background: var(--info-soft); }
+.note-line { display: flex; align-items: center; gap: 8px; }
+.note-line .icon { inline-size: 16px; block-size: 16px; }
+.row-detail > td { white-space: normal; }
+.row-detail > td > :is(.case-actions, form) { max-inline-size: 720px; padding-block-start: 0; border: 0; }
+.row-detail > td > h3 { margin-block-end: 10px; }
+.table-card > table + .table-foot { text-align: center; }
+
+/* «المناطق والخدمات» (picture 22): the region and its boundary on one side, its services on the other. */
+.region-layout { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); align-items: start; gap: 16px; }
+.region-card .boundary-outline { max-inline-size: none; max-block-size: 420px; background: var(--canvas); }
+.region-card .boundary-editor > button { justify-self: start; }
+.service-list { display: grid; margin: 0; padding: 0; list-style: none; }
+.service-list > li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; align-items: center; gap: 6px 12px; padding-block: 12px; border-block-end: 1px solid var(--divider); }
+.service-list > li:last-child { border-block-end: 0; }
+.service-text { display: grid; line-height: 1.5; }
+.service-text small { font-size: 12.5px; color: var(--muted); }
+.service-list > li > form { grid-column: 1 / -1; }
+/* The staff's switch is on, yet the service is closed by something else (server settings, the region): not the green of a running service. */
+.service-list > li[data-held] [aria-checked=true] > .knob { background: var(--field); }
+@media (max-width: 1100px) { .region-layout { grid-template-columns: minmax(0, 1fr); } }
+
+/* «العروض والبانرات» (picture 23): the banners as cards in the order customers see them, the codes as a table under them. */
+.banner-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); align-items: start; gap: 16px; }
+.banner-card > header { align-items: center; }
+.banner-order { display: grid; place-items: center; flex: none; inline-size: 30px; block-size: 30px; font-weight: 800; color: var(--muted); background: var(--tint); border-radius: 10px; }
+.banner-card .card-actions > button { min-height: 38px; font-size: 13.5px; }
+.coupon-detail { display: grid; gap: 10px; max-inline-size: 860px; }
+
+/* «خدمة العملاء» (picture 24): the requests | the conversation | the order and who asked. */
+.support-tools { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 12px; }
+.support-tools form.filter-row { flex: 0 1 420px; flex-wrap: nowrap; }
+.support-tools form.filter-row label:first-child { flex: 1 1 auto; }
+.support-board { display: grid; grid-template-columns: minmax(260px, .9fr) minmax(0, 1.45fr) minmax(280px, 1fr); align-items: start; gap: 16px; }
+.support-list, .support-talk, .support-side { display: grid; gap: 12px; min-inline-size: 0; }
+.support-list > ul { display: grid; margin: 0; padding: 6px; list-style: none; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--card-shadow); }
+.support-list > ul > li + li { border-block-start: 1px solid var(--divider); }
+.ticket-row { display: grid; justify-content: stretch; justify-items: start; gap: 2px; inline-size: 100%; padding: 12px; font-weight: 400; text-align: start; background: transparent; border-radius: 12px; }
+.ticket-row > span, .ticket-row > small { max-inline-size: 100%; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
+.ticket-row .ticket-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; inline-size: 100%; font-size: 14.5px; color: var(--ink); }
+.ticket-row .ticket-top .badge { flex: none; }
+.ticket-row[aria-pressed=true] { background: var(--red-soft); }
+.support-talk .thread { max-inline-size: none; }
+.support-talk .messages { max-block-size: min(56dvh, 560px); overflow-y: auto; padding: 2px; overscroll-behavior: contain; }
+.support-talk .thread-tools > button:first-child { display: none; }
+.support-hint { padding: 16px; text-align: center; border: 1px dashed var(--border); border-radius: var(--radius); }
+@media (max-width: 1240px) { .support-board { grid-template-columns: minmax(240px, .8fr) minmax(0, 1.4fr); } .support-side { grid-column: 1 / -1; } }
+@media (max-width: 900px) {
+  .support-board { grid-template-columns: minmax(0, 1fr); }
+  /* On a phone an open conversation takes the list's place, with «رجوع للقايمة» on top; an opened order comes first. */
+  .support-board[data-open] .support-list { display: none; }
+  .support-board:not([data-open]) .support-talk { display: none; }
+  .support-board[data-order] .support-side { order: -1; }
+  .support-talk .thread-tools > button:first-child { display: inline-flex; }
+  .support-tools form.filter-row { flex: 1 1 100%; }
+}
+
+/* «طلبات الانضمام» (picture 26): a card per request, its three answers in one row. «الحسابات» (picture 27): a table. */
+.join-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 420px), 1fr)); align-items: start; gap: 16px; }
+.join-card > header { align-items: center; }
+.join-card h3 .badge { margin-inline-start: 6px; vertical-align: middle; }
+.join-actions { display: grid; grid-template-columns: 1.4fr 1.2fr 1fr; gap: 8px; }
+.join-actions > :only-child { grid-column: 1 / -1; }
+.phone-link { display: inline-flex; align-items: center; gap: 4px; font-weight: 700; }
+.phone-link .icon { inline-size: 16px; block-size: 16px; }
+.cell-where { max-inline-size: 320px; white-space: normal; }
+.account-detail { display: grid; gap: 10px; max-inline-size: 860px; }
+@media (max-width: 560px) { .join-actions { grid-template-columns: 1fr 1fr; } .join-actions > .primary { grid-column: 1 / -1; } }
+
+/* «صحة النظام» (picture 29): the parts on one side, the last audited events on the other. */
+.health-layout { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); align-items: start; gap: 16px; }
+.health-list > li[data-tone=success] > .figure-icon { color: var(--success-ink); background: var(--success-soft); }
+.health-list > li > .button { min-height: 36px; padding: 4px 12px; font-size: 13px; }
+.audit-rows { display: grid; margin: 0; padding: 0; list-style: none; }
+.audit-rows > li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: start; gap: 4px 12px; padding-block: 12px; border-block-end: 1px solid var(--divider); }
+.audit-rows > li:last-child { border-block-end: 0; }
+.audit-rows > li > div { display: grid; gap: 2px; min-inline-size: 0; overflow-wrap: anywhere; }
+.audit-rows > li > div > span, .audit-rows time, .audit-rows small { font-size: 12.5px; font-weight: 400; color: var(--muted); }
+.audit-rows p { font-size: 13.5px; color: var(--ink); }
+.audit-rows .avatar { color: var(--info-ink); background: var(--info-soft); }
+@media (max-width: 1100px) { .health-layout { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 560px) { .audit-rows > li { grid-template-columns: auto minmax(0, 1fr); } .audit-rows time { grid-column: 2; } }
+@media (max-width: 560px) { .health-list > li { grid-template-columns: auto minmax(0, 1fr) auto; } .health-list > li > span:empty { display: none; } .health-list > li > .button { grid-column: 2 / -1; justify-self: start; } }
+
+/* The shop's «المرتجعات» (picture 8): two cards a row, the ones waiting for the shop's answer with the red line. */
+.returns-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 420px), 1fr)); align-items: start; gap: 16px; }
+.case-card[data-hot] { border-color: transparent; box-shadow: var(--hot-shadow); }
+.kpi strong.good { color: var(--green); }
+
 /* ───────────────────────── Figures ───────────────────────── */
 .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 160px), 1fr)); gap: 14px; }
 .kpi { display: grid; gap: 2px; padding: 16px; }
@@ -1095,5 +1188,7 @@ select:disabled { cursor: not-allowed; opacity: .65; }
   .data-table.stack .cell-actions { inline-size: auto; margin-inline-start: auto; }
   .data-table.stack .cell-wide, .data-table.stack .row-detail > td { flex: 1 1 100%; }
   .data-table.stack .row-detail > td { padding: 12px; }
+  .data-table.stack td[data-label]::before { content: attr(data-label) ' '; font-size: 12.5px; color: var(--muted); }
+  .data-table.stack td[data-label] small { display: inline; margin-inline-start: 6px; }
 }
 @media (prefers-reduced-motion: reduce) { *, ::before, ::after { scroll-behavior: auto !important; animation: none !important; transition: none !important; } }

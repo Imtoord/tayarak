@@ -97,3 +97,15 @@ export class RecoveryCommands {
     }
   }
 }
+
+/**
+ * The tiles on top of «الإلغاءات والمرتجعات» (design v5), counted from the open rows the page shows: open cancellation
+ * requests, open return cases, what waits for this reader's decision, and goods still with a Rider.
+ */
+export function recoveryFigures(requests, cases) {
+  return {
+    cancellations: requests.length, cases: cases.length,
+    mine: requests.filter(row => row.canProcess).length + cases.filter(row => row.actions.length > 0).length,
+    withRider: cases.filter(row => row.state === 'WITH_RIDER').length,
+  };
+}

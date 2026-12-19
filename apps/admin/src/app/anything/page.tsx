@@ -1,12 +1,12 @@
 'use client';
 import { type I18n, useI18n, useT } from '../../l10n/provider';
-import { useCallback, useEffect, useState } from 'react';
-import { anythingFilters, anythingStates, type AnythingRow, canAssign, canCancel, cancelledByLabels, cancelWarning, eligibleRiders, eventLabels, itemsLine, parseAnything, parseAnythingList, toPay } from '../anything.mjs';
+import { Fragment, useCallback, useEffect, useState } from 'react';
+import { anythingFigures, anythingFilters, anythingStates, type AnythingRow, canAssign, canCancel, cancelledByLabels, cancelWarning, eligibleRiders, eventLabels, itemsLine, parseAnything, parseAnythingList, toPay } from '../anything.mjs';
 import { readRiders, vehicleKinds } from '../management.mjs';
 import RecoveryStatus from '../recovery-status';
 import RegionScope from '../region-scope';
 import SessionGate from '../session-gate';
-import { Badge, Empty, Icon, PageHead, Segments, Skeleton } from '../ui';
+import { Badge, Empty, Icon, PageHead, Segments, Skeleton, TopBar } from '../ui';
 import { useRecovery } from '../use-recovery';
 import { type WebSession } from '../web-session.mjs';
 import { Select } from '../select';
@@ -27,11 +27,19 @@ function Receipt({ session, id }: { session: WebSession; id: string }) {
   return url ? <a href={url} target="_blank" rel="noreferrer"><img className="receipt-photo" src={url} alt={t('صورة فاتورة المندوب')} /></a> : <p className="small-note">{failed ? t('الصورة مش متاحة.') : t('جاري تحميل الصورة…')}</p>;
 }
 
-function Detail({ session, row, role, desk, reload, regionId }: { session: WebSession; row: AnythingRow; role: string; desk: ReturnType<typeof useRecovery>; reload: () => Promise<void>; regionId: string }) {
+function Detail({ session, row, role, desk, reload, regionId, assign }: { session: WebSession; row: AnythingRow; role: string; desk: ReturnType<typeof useRecovery>; reload: () => Promise<void>; regionId: string; assign?: boolean }) {
   const { t, money, date } = useI18n();
   const [riders, setRiders] = useState<Rider[] | null>(null), [rider, setRider] = useState(''), [reason, setReason] = useState(''), [mode, setMode] = useState<'' | 'assign' | 'cancel' | 'refusal'>(''), [ticket, setTicket] = useState('');
   const locked = desk.busy || desk.uncertain, pay = toPay(row);
   const openAssign = () => { setMode('assign'); setReason(''); desk.read(async () => setRiders(eligibleRiders(await readRiders<Rider>(session, regionId), row))); };
+  // Opened from «عيّن مندوب» on the row: the Riders are read here, as the desk is still finishing the row's own read.
+  useEffect(() => {
+    if (!assign || !canAssign(row, role)) return;
+    let live = true; setMode('assign'); setReason('');
+    readRiders<Rider>(session, regionId).then(list => { if (live) setRiders(eligibleRiders(list, row)); }, () => { if (live) setRiders([]); });
+    return () => { live = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   return <div className="anything-detail">
     <ul className="line-items" aria-label={t('الطلب')}>{row.items.map((line, index) => <li key={index}><span className={line.unavailable ? 'struck' : ''}>{line.text} × {line.qty}</span>{line.unavailable && <Badge tone="warning">{t('مكانش موجود')}</Badge>}</li>)}</ul>
     {row.notes && <p><strong>{t('ملاحظة العميل:')}</strong> {row.notes}</p>}
@@ -78,10 +86,12 @@ function Detail({ session, row, role, desk, reload, regionId }: { session: WebSe
 function Requests({ session, expired, regionId }: { session: WebSession; expired: () => void; regionId: string }) {
   const { t, money, date } = useI18n();
   const desk = useRecovery(session, expired), { read } = desk;
-  const [status, setStatus] = useState(''), [rows, setRows] = useState<AnythingRow[] | null>(null), [open, setOpen] = useState<AnythingRow | null>(null), [closed, setClosed] = useState(false);
+  const [status, setStatus] = useState(''), [rows, setRows] = useState<AnythingRow[] | null>(null), [all, setAll] = useState<AnythingRow[] | null>(null), [open, setOpen] = useState<AnythingRow | null>(null), [closed, setClosed] = useState(false), [assigning, setAssigning] = useState('');
   const role = session.actor?.role ?? '';
   const load = useCallback(async (next = status) => {
-    setRows(parseAnythingList(await session.request(`anything/regions/${encodeURIComponent(regionId)}/orders${next ? `?status=${next}` : ''}`)));
+    const list = parseAnythingList(await session.request(`anything/regions/${encodeURIComponent(regionId)}/orders${next ? `?status=${next}` : ''}`));
+    // The tiles count the list of every state; a filtered list leaves them as they were.
+    setRows(list); if (!next) setAll(list);
     setClosed(false);
   }, [session, regionId, status]);
   const detail = useCallback(async (id: string) => setOpen(parseAnything(await session.request(`anything/orders/${encodeURIComponent(id)}`))), [session]);
@@ -89,22 +99,32 @@ function Requests({ session, expired, regionId }: { session: WebSession; expired
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => { read(() => load('')); }, [regionId]);
   useEffect(() => { const timer = setInterval(() => { if (document.visibilityState === 'visible' && !desk.busy) void load().catch(() => setClosed(true)); }, 60000); return () => clearInterval(timer); }, [load, desk.busy]);
-  return <>
-    <div className="portal-controls"><Segments label={t('حالة الطلب')} value={status} disabled={desk.busy} options={anythingFilters} onChange={next => { setStatus(next); setOpen(null); read(() => load(next)); }} /><button disabled={desk.busy} onClick={() => read(reload)}><Icon name="refresh" /><span className="label">{t('تحديث')}</span></button></div>
+  const figures = all && anythingFigures(all);
+  return <><TopBar><button className="icon-button" disabled={desk.busy} aria-label={t('تحديث')} onClick={() => read(reload)}><Icon name="refresh" /></button></TopBar>
+    {figures && <section className="kpis" aria-label={t('أرقام اطلب أي حاجة')}>
+      <article className="kpi" data-hot={figures.waiting > 0 || undefined}><span>{t('مستنية مندوب')}</span><strong>{figures.waiting}</strong></article>
+      <article className="kpi"><span>{t('المندوب بيشتري')}</span><strong>{figures.buying}</strong></article>
+      <article className="kpi"><span>{t('اتشرت وفي الطريق')}</span><strong>{figures.onTheWay}</strong></article>
+      <article className="kpi"><span>{t('نزاع')}</span><strong>{figures.disputed}</strong></article></section>}
+    <div className="filter-row"><Segments label={t('حالة الطلب')} value={status} disabled={desk.busy} options={anythingFilters} onChange={next => { setStatus(next); setOpen(null); read(() => load(next)); }} /></div>
     <RecoveryStatus {...desk} />
     {closed && <p className="small-note">{t('آخر تحديث تلقائي مانجحش؛ البيانات ممكن تكون قديمة.')}</p>}
     {!rows && desk.busy && <Skeleton />}
     {rows && !rows.length && <Empty title={t('مفيش طلبات هنا')}>{t('الطلبات بتظهر هنا لما العميل يأكّد، والخدمة مفتوحة بس في المناطق اللي المالك فعّلها.')}</Empty>}
-    <div className="case-grid">{rows?.map(row => { const state = anythingStates[row.status] ?? { label: row.status, tone: 'neutral' as const }, opened = open?.id === row.id ? open : null, pay = toPay(row);
-      return <article className="case-card" key={row.id}>
-        <header><div><h3>{t('طلب')} <bdi>{row.code}</bdi></h3><p>{when(date, row.createdAt)}{row.rider && ` • ${t(row.rider.name)}`}</p></div><Badge tone={state.tone}>{t(state.label)}</Badge></header>
-        <p>{t(itemsLine(row))}</p>
-        <p className="case-total"><span>{pay.exact ? t('العميل يدفع') : t('لحد')}</span><bdi>{money(pay.piasters)}</bdi></p>
-        {row.requestedGoodsPiasters !== null && <Badge tone="warning">{t('مستني رد العميل على زيادة الحد')}</Badge>}
-        {opened && <Detail session={session} row={opened} role={role} desk={desk} reload={reload} regionId={regionId} />}
-        {row.refusedAt && <Badge tone="warning">{t('العميل رفض المشتريات')}</Badge>}
-        <button disabled={desk.busy} aria-expanded={!!opened} onClick={() => opened ? setOpen(null) : read(() => detail(row.id))}>{opened ? t('إخفاء التفاصيل') : t('التفاصيل والفاتورة')}</button>
-      </article>; })}</div>
+    {!!rows?.length && <div className="table-card"><table className="data-table stack"><caption className="visually-hidden">{t('طلبات «اطلب أي حاجة»')}</caption><thead><tr><th scope="col">{t('الطلب')}</th><th scope="col">{t('العميل')}</th><th scope="col">{t('عايز إيه')}</th><th scope="col">{t('منين')}</th><th scope="col">{t('المندوب')}</th><th scope="col">{t('الفاتورة')}</th><th scope="col">{t('الحالة')}</th><th scope="col"><span className="visually-hidden">{t('التفاصيل')}</span></th></tr></thead>
+      <tbody>{rows.map(row => { const state = anythingStates[row.status] ?? { label: row.status, tone: 'neutral' as const }, opened = open?.id === row.id ? open : null, pay = toPay(row), assignable = row.status === 'OPEN' && canAssign(row, role);
+        return <Fragment key={row.id}><tr data-current={!!opened || undefined}>
+          <td><strong>{t('طلب')} <bdi>{row.code}</bdi></strong><small>{when(date, row.createdAt)}</small></td>
+          <td data-label={t('العميل')}>{row.customerName ?? '—'}</td>
+          <td className="cell-wide">{t(itemsLine(row))}</td>
+          <td data-label={t('منين')}>{row.storeName ?? (row.storePinned ? t('محل متحدد على الخريطة') : t('أي محل قريب'))}</td>
+          <td data-label={t('المندوب')}>{row.rider ? t(row.rider.name) : '—'}</td>
+          <td data-label={t('الفاتورة')}>{row.receiptPiasters !== null ? <bdi>{t('{receipt} من {max}', { receipt: money(row.receiptPiasters), max: money(row.maxGoodsPiasters) })}</bdi> : '—'}<small>{pay.exact ? t('العميل يدفع') : t('لحد')} <bdi>{money(pay.piasters)}</bdi></small></td>
+          <td><Badge tone={state.tone}>{t(state.label)}</Badge>{row.requestedGoodsPiasters !== null && <small><Badge tone="warning">{t('مستني رد العميل على زيادة الحد')}</Badge></small>}{row.refusedAt && <small><Badge tone="warning">{t('العميل رفض المشتريات')}</Badge></small>}</td>
+          <td className="cell-actions">{assignable && !opened && <button className="primary" disabled={desk.busy} aria-label={t('عيّن مندوب لطلب {code}', { code: row.code })} onClick={() => { setAssigning(row.id); read(() => detail(row.id)); }}>{t('عيّن مندوب')}</button>}
+            <button disabled={desk.busy} aria-expanded={!!opened} aria-label={opened ? t('إخفاء التفاصيل') : t('التفاصيل والفاتورة') + ' • ' + row.code} onClick={() => { setAssigning(''); if (opened) setOpen(null); else read(() => detail(row.id)); }}><Icon name="chevron" /></button></td></tr>
+          {opened && <tr className="row-detail"><td colSpan={8}><Detail key={`${opened.id}:${assigning === row.id}`} session={session} row={opened} role={role} desk={desk} reload={reload} regionId={regionId} assign={assigning === row.id} /></td></tr>}</Fragment>; })}</tbody></table></div>}
+    <p className="small-note note-line"><Icon name="shield" />{t('الطلب اللي فيه حاجة ممنوعة المندوب بيرفضه ويبلّغ، وبيظهر هنا ملغي بالسبب.')}</p>
     <PausedCustomers session={session} desk={desk} regionId={regionId} />
   </>;
 }
@@ -114,8 +134,10 @@ function PausedCustomers({ session, desk, regionId }: { session: WebSession; des
   const { t, date } = useI18n();
   const [rows, setRows] = useState<{ id: string; displayName: string; orderingPausedAt: string; orderingPausedReason: string }[] | null>(null);
   const load = useCallback(async () => setRows(await session.request(`live/regions/${encodeURIComponent(regionId)}/paused-customers`)), [session, regionId]);
+  // Read on its own, not through the desk: a child's effect runs first, and the desk takes one read at a time, so this
+  // read used to take the slot of the requests list and the list stayed empty until the next refresh.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  useEffect(() => { desk.read(load); }, [regionId]);
+  useEffect(() => { void load().catch(() => {}); }, [regionId]);
   if (!rows?.length) return null;
   return <section className="stops-card"><h2>{t('عملاء طلباتهم الجديدة متوقفة')}</h2>
     <ul>{rows.map(c => <li key={c.id}><span>{c.displayName} • {when(date, c.orderingPausedAt)}</span>

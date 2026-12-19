@@ -23,6 +23,14 @@ export function SettlementMoney({ row }: { row: Settlement }) {
     <div><dt>{t('سداد اتأكد')}</dt><dd>{t(pounds(row.paidPiasters))}</dd></div>
     <div className="grand"><dt>{row.balancePiasters < 0 ? t('رصيد للمندوب عند طيارك') : t('باقي على المندوب')}</dt><dd>{t(pounds(Math.abs(row.balancePiasters)))}</dd></div></dl>;
 }
+/** One answer to an open step: the note (required for a refusal), the reviewed checkbox, then the record button. */
+export function AnswerForm({ action, off, onSubmit }: { action: string; off: boolean; onSubmit: (note: string) => void }) {
+  const t = useT(), form = answerForms[action], [confirmed, setConfirmed] = useState(false);
+  return <form className="case-actions" onSubmit={event => { event.preventDefault(); if (confirmed) onSubmit(String(new FormData(event.currentTarget).get('note') ?? '').trim()); }}>
+    <label>{form.note ? t('السبب') : t('ملاحظة (اختياري)')}<textarea name="note" required={form.note} maxLength={500} rows={2} placeholder={t('من غير أرقام حسابات أو بيانات شخصية')} /></label>
+    <label className="check"><input type="checkbox" checked={confirmed} onChange={event => setConfirmed(event.target.checked)} />{t(form.confirm)}</label>
+    <button className="primary" disabled={off || !confirmed}>{t('تسجيل: {action}', { action: t(form.label) })}</button></form>;
+}
 export type Answer = { event: Settlement['events'][number]; action: string; note: string };
 export type Adjustment = { direction: string; amount: string; reason: string; note: string };
 export default function Statement({ row, busy, locked, onAnswer, onAdjust }: { row: Settlement; busy: boolean; locked: boolean; onAnswer: (answer: Answer) => void; onAdjust: (adjustment: Adjustment) => void }) {

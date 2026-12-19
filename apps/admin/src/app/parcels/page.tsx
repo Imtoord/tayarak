@@ -1,11 +1,11 @@
 'use client';
 import { msg } from '../../l10n/text.mjs';
 import { useI18n, useT } from '../../l10n/provider';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
 import RegionScope from '../region-scope';
 import SessionGate from '../session-gate';
 import { usePortalTask } from '../portal-task';
-import { Badge, Empty, Icon, PageHead, Segments } from '../ui';
+import { Badge, Empty, Icon, PageHead, Segments, TopBar } from '../ui';
 import { type WebSession } from '../web-session.mjs';
 import { canUnlock, filterParcels, needsAttention, parcelFilters, parcelPayers, parcelPhotoStages, parcelRefusals, parcelSizes, parcelStages, parcelSummary, parseParcels, staffCanCancel, type ParcelFilter, type ParcelPhoto, type StaffParcel } from '../parcels.mjs';
 
@@ -44,7 +44,7 @@ function Photos({ session, parcel }: { session: WebSession; parcel: StaffParcel 
 function Parcels({ session, expired, regionId }: { session: WebSession; expired: () => void; regionId: string }) {
   const { t, money, date } = useI18n();
   const { busy, error, run } = usePortalTask(expired);
-  const [rows, setRows] = useState<StaffParcel[] | null>(null), [filter, setFilter] = useState<ParcelFilter>('ACTIVE'), [done, setDone] = useState('');
+  const [rows, setRows] = useState<StaffParcel[] | null>(null), [filter, setFilter] = useState<ParcelFilter>('ACTIVE'), [done, setDone] = useState(''), [opened, setOpened] = useState('');
   const load = useCallback(() => run(async () => setRows(parseParcels(await session.request(`parcels/staff?regionId=${encodeURIComponent(regionId)}`)))), [run, session, regionId]);
   useEffect(() => { void load(); }, [load]);
   const shown = useMemo(() => filterParcels(rows ?? [], filter), [rows, filter]);
@@ -54,32 +54,37 @@ function Parcels({ session, expired, regionId }: { session: WebSession; expired:
     if (!reason) return;
     void run(async () => { await session.request(`parcels/${encodeURIComponent(p.id)}/${path}`, { method: 'POST', body: { reason } }); setDone(message); await load(); });
   };
-  return <>
-    <section className="metrics" aria-label={t('ملخص الطرود')}>
-      <article><span>{t('شغالة دلوقتي')}</span><strong>{sum.active}</strong><p>{t('من آخر 100 طرد في المنطقة')}</p></article>
-      <article><span>{t('محتاجة تدخل')}</span><strong>{sum.attention}</strong><p>{t('من غير مندوب، راجعة، أو كودها مقفول')}</p></article>
-      <article><span>{t('كاش التوصيل المتسجل')}</span><strong>{money(sum.collectedPiasters)}</strong><p>{t('اتسلّم {delivered} • رجع {returned}', { delivered: sum.delivered, returned: sum.returned })}</p></article>
-      <article><span>{t('عمولة مستحقة')}</span><strong>{money(sum.commissionPiasters)}</strong><p>{t('على الطرود اللي خلصت بس')}</p></article>
+  return <><TopBar><button className="icon-button" disabled={busy} aria-label={t('تحديث')} onClick={() => void load()}><Icon name="refresh" /></button></TopBar>
+    <section className="kpis" aria-label={t('ملخص الطرود')}>
+      <article className="kpi"><span>{t('شغالة دلوقتي')}</span><strong>{sum.active}</strong><span>{t('من آخر 100 طرد في المنطقة')}</span></article>
+      <article className="kpi" data-hot={sum.attention > 0 || undefined}><span>{t('محتاجة تدخل')}</span><strong>{sum.attention}</strong><span>{t('من غير مندوب، راجعة، أو كودها مقفول')}</span></article>
+      <article className="kpi"><span>{t('كاش التوصيل المتسجل')}</span><strong><bdi>{money(sum.collectedPiasters)}</bdi></strong><span>{t('اتسلّم {delivered} • رجع {returned}', { delivered: sum.delivered, returned: sum.returned })}</span></article>
+      <article className="kpi"><span>{t('عمولة مستحقة')}</span><strong><bdi>{money(sum.commissionPiasters)}</bdi></strong><span>{t('على الطرود اللي خلصت بس')}</span></article>
     </section>
-    <div className="filter-row"><Segments<ParcelFilter> label={t('عرض الطرود')} value={filter} disabled={busy} onChange={setFilter} options={(Object.keys(parcelFilters) as ParcelFilter[]).map(value => ({ value, label: value === 'ATTENTION' && sum.attention ? t('محتاجة تدخل ({count})', { count: sum.attention }) : t(parcelFilters[value]) }))} />
-      <button disabled={busy} onClick={() => void load()}><Icon name="refresh" /><span className="label">{t('تحديث')}</span></button></div>
+    <div className="filter-row"><Segments<ParcelFilter> label={t('عرض الطرود')} value={filter} disabled={busy} onChange={next => { setFilter(next); setOpened(''); }} options={(Object.keys(parcelFilters) as ParcelFilter[]).map(value => ({ value, label: value === 'ATTENTION' && sum.attention ? t('محتاجة تدخل ({count})', { count: sum.attention }) : t(parcelFilters[value]) }))} /></div>
     <div className="status-area"><p className="visually-hidden" role="status">{busy ? t('جاري التحديث…') : t(done)}</p>{busy && <div className="progress" aria-hidden="true" />}{error && <p role="alert" className="portal-error">{t(error)}</p>}</div>
     {rows && !shown.length && <Empty title={filter === 'ATTENTION' ? t('مفيش طرود محتاجة تدخل') : t('مفيش طرود هنا')}>{t('الطرود بتظهر هنا لما العملاء يبعتوها في المنطقة دي.')}</Empty>}
-    <div className="case-grid">{shown.map(p => { const stage = parcelStages[p.stage]; return <article className="case-card" key={p.id}>
-      <header><div><h3>{t('طرد {code}', { code: code(p.id) })}</h3><p>{p.sender} • {date(p.createdAt, 'dayMonthTime')}</p></div><Badge tone={p.codeLocked ? 'danger' : stage.tone}>{p.codeLocked ? t('الكود مقفول') : t(stage.label)}</Badge></header>
+    {shown.length > 0 && <div className="table-card"><table className="data-table stack"><caption className="visually-hidden">{t('الطرود')}</caption><thead><tr><th scope="col">{t('الطرد')}</th><th scope="col">{t('الراسل')}</th><th scope="col">{t('من ولفين')}</th><th scope="col">{t('المندوب')}</th><th scope="col">{t('سعر التوصيل')}</th><th scope="col">{t('الحالة')}</th><th scope="col"><span className="visually-hidden">{t('التفاصيل')}</span></th></tr></thead>
+      <tbody>{shown.map(p => { const stage = parcelStages[p.stage], open = opened === p.id, urgent = needsAttention(p); return <Fragment key={p.id}><tr data-current={open || undefined}>
+        <td><strong>{t('طرد {code}', { code: code(p.id) })}</strong><small>{date(p.createdAt, 'dayMonthTime')}</small></td>
+        <td data-label={t('الراسل')}>{p.sender}</td>
+        <td className="cell-wide cell-where">{p.pickupText}<small>{t('لـ:')} {p.dropoffText}</small></td>
+        <td data-label={t('المندوب')}>{p.riderName ?? '—'}</td>
+        <td data-label={t('سعر التوصيل')}><bdi>{money(p.deliveryFeePiasters)}</bdi><small>{t(parcelPayers[p.feePayer])}</small></td>
+        <td><Badge tone={p.codeLocked ? 'danger' : stage.tone}>{p.codeLocked ? t('الكود مقفول') : t(stage.label)}</Badge></td>
+        <td className="cell-actions"><button className={urgent && !open ? 'primary' : undefined} aria-expanded={open} aria-label={t('تفاصيل طرد {code}', { code: code(p.id) })} onClick={() => setOpened(open ? '' : p.id)}>{urgent && !open ? t('افتح') : <Icon name="chevron" />}</button></td></tr>
+        {open && <tr className="row-detail"><td colSpan={7}><div className="account-detail">
       <p><strong>{t('من:')}</strong> {p.pickupText}</p><p><strong>{t('لـ:')}</strong> {p.dropoffText}</p>
-      <p className="case-total"><span>{t('سعر التوصيل • {payer}', { payer: parcelPayers[p.feePayer] })}</span><bdi>{money(p.deliveryFeePiasters)}</bdi></p>
       <p className="small-note">{t(parcelSizes[p.size])} • {p.collectedPiasters ? t('الكاش المتسجل {amount}', { amount: money(p.collectedPiasters) }) : t('الكاش لسه ماتحصّلش')} {t('• العمولة {amount}', { amount: money(p.commissionAccruedPiasters || p.commissionPiasters) })}{p.riderName ? t(' • المندوب: {name}', { name: p.riderName }) : ''}</p>
       {p.returnReason && <p className="hint">{t('سبب الرجوع: {reason} • رسوم الرجوع {fee} على الراسل', { reason: p.returnReason, fee: money(p.returnFeePiasters) })}</p>}
       {p.refusedReason && <p className="hint">{t('المندوب رفض الاستلام: {reason}', { reason: parcelRefusals[p.refusedReason] })}</p>}
       {p.codeAttempts > 0 && !p.codeLocked && <p className="hint">{t('محاولات كود غلط: {count} من 5', { count: p.codeAttempts })}</p>}
       <Photos session={session} parcel={p} />
-      {needsAttention(p) && p.stage === 'AWAITING_RIDER' && <p className="hint">{t('لو مفيش مندوب قريب، اعرضه يدوي من «العمليات والتوزيع».')}</p>}
+      {urgent && p.stage === 'AWAITING_RIDER' && <p className="hint">{t('لو مفيش مندوب قريب، اعرضه يدوي من «العمليات والتوزيع».')}</p>}
       <div className="button-row">
         {canUnlock(p) && <button disabled={busy} onClick={() => act(p, 'unlock-code', t('اتأكدت من الراسل؟ اكتب سبب فتح الكود'), msg('الكود اتفتح'))}>{t('فتح الكود')}</button>}
         {staffCanCancel(p) && <button className="danger" disabled={busy} onClick={() => act(p, 'cancel', t('سبب إلغاء الطرد (بيتحفظ في سجل المراجعة)'), msg('الطرد اتلغى'))}>{t('إلغاء الطرد')}</button>}
-      </div>
-    </article>; })}</div>
+      </div></div></td></tr>}</Fragment>; })}</tbody></table></div>}
   </>;
 }
 

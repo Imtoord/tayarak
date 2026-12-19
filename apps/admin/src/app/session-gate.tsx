@@ -42,7 +42,8 @@ const screens = [
   { href: '/join-requests', label: msg('طلبات الانضمام'), icon: 'people', roles: [...staff, 'SUPPORT'] },
   { href: '/accounts', label: msg('الحسابات'), icon: 'people', roles: staff },
   { href: '/regions', label: msg('المناطق'), nav: msg('المناطق والخدمات'), icon: 'map', roles: staff },
-  { href: '/rollout', label: msg('تشغيل الخدمات'), icon: 'gear', roles: staff, parent: '/regions' },
+  // [merged]: the screen's content now sits on its parent's page (design v5), so it has no tab; its address still opens.
+  { href: '/rollout', label: msg('تشغيل الخدمات'), icon: 'gear', roles: staff, parent: '/regions', merged: true },
   { href: '/pricing', label: msg('الأسعار والحدود'), icon: 'price', roles: staff },
   { href: '/banners', label: msg('بانرات الرئيسية'), nav: msg('العروض والبانرات'), icon: 'megaphone', roles: staff },
   { href: '/promotions', label: msg('العروض والكوبونات'), icon: 'price', roles: [...staff, 'FINANCE'], parent: '/banners' },
@@ -155,7 +156,7 @@ export default function SessionGate({ title, roles, children }: { title: string;
   // A screen opened from its parent's tabs: the menu shows the parent, and the tabs sit on top of each of them.
   const parentOf = (screen: typeof screens[number]) => 'parent' in screen && screen.parent && mine.some(row => row.href === screen.parent) ? screen.parent : '';
   const here = mine.find(screen => screen.href === pathname), head = here ? parentOf(here) || here.href : '';
-  const family = here ? mine.filter(screen => screen.href === head || parentOf(screen) === head) : [];
+  const family = here ? mine.filter(screen => (screen.href === head || parentOf(screen) === head) && !('merged' in screen)) : [];
   const menu = (where: string) => shop
     ? <div className="menu-section">{shopMenu.flatMap(href => mine.filter(screen => screen.href === href)).map(screen => link(screen, where))}</div>
     : sections.map(section => { const rows = section.hrefs.flatMap(href => mine.filter(screen => screen.href === href)); const shown = rows.filter(screen => !parentOf(screen)); return shown.length ? <div className="menu-section" key={section.label}><p>{t(section.label)}</p>{shown.map(screen => link(screen, where))}</div> : null; });

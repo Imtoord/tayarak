@@ -80,7 +80,10 @@ test('super admin: overview, English and back, regions, orders, support chats, f
   await test.step('regions: list and add a region', async () => {
     await openScreen(page, 'المناطق والخدمات', 'المناطق');
     await expect(page.getByRole('heading', { level: 2, name: 'مناطق الخدمة' })).toBeVisible();
-    await expect(page.getByRole('heading', { level: 3, name: world.region.name })).toBeVisible();
+    // Design v5: the regions are tabs; the chosen one shows its boundary and, beside it, its services.
+    await page.getByRole('group', { name: 'المناطق' }).getByRole('button', { name: world.region.name, exact: true }).click();
+    await expect(page.getByRole('heading', { level: 3, name: world.region.name, exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 3, name: `الخدمات في ${world.region.name}` })).toBeVisible();
     const name = `منطقة من المتصفح ${world.run}-${mobile ? 'm' : 'd'}`;
     await page.getByRole('button', { name: 'منطقة جديدة' }).click();
     const form = page.locator('form.edit-form');
@@ -89,20 +92,23 @@ test('super admin: overview, English and back, regions, orders, support chats, f
     await form.getByLabel('سبب التغيير').fill('اختبار آلي ببيانات مصطنعة');
     await form.getByRole('button', { name: 'إضافة المنطقة' }).click();
     await expect(page.locator('.portal-success', { hasText: 'المنطقة اتضافت.' })).toBeVisible();
-    await expect(page.getByRole('heading', { level: 3, name })).toBeVisible();
+    // The new region opens at once.
+    await expect(page.getByRole('heading', { level: 3, name, exact: true })).toBeVisible();
     await expectAccessible(page, testInfo, 'regions');
   });
 
   await test.step('orders list and one order in detail', async () => {
     await openScreen(page, 'الطلبات', 'الطلبات');
-    await expect(page.getByRole('heading', { level: 2, name: 'كل طلبات مناطقك' })).toBeVisible();
-    const card = page.locator('article.case-card').filter({ has: page.getByRole('heading', { name: `طلب ${order.code}` }) });
-    await expect(card).toBeVisible();
-    await expect(card).toContainText('اتأكد');
-    await card.getByRole('button', { name: 'عرض المحلات والمنتجات' }).click();
-    await expect(card.locator('.branch-list')).toContainText(world.branch);
-    await expect(card.locator('.branch-list')).toContainText(`${world.product} × 2`);
-    await expect(card.getByRole('button', { name: 'إخفاء المحلات' })).toHaveAttribute('aria-expanded', 'true');
+    // Design v5: the orders are a table, and an order opens in the panel beside it.
+    const row = page.locator('table.data-table tbody tr').filter({ hasText: `طلب ${order.code}` });
+    await expect(row).toBeVisible();
+    await expect(row).toContainText('اتأكد');
+    const details = row.getByRole('button', { name: `تفاصيل طلب ${order.code}` });
+    await details.click();
+    const shops = page.locator('aside.side-panel .panel-shops');
+    await expect(shops).toContainText(world.branch);
+    await expect(shops).toContainText(`${world.product} × 2`);
+    await expect(details).toHaveAttribute('aria-expanded', 'true');
     await expectAccessible(page, testInfo, 'orders');
   });
 

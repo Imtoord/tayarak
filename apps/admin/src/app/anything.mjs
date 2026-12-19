@@ -72,3 +72,12 @@ export const canCancel = row => ['QUOTED', 'OPEN', 'ACCEPTED', 'PURCHASED'].incl
 export const cancelWarning = row => (row.status === 'PURCHASED' ? 'المندوب اشترى الحاجات بفلوسه. لو العميل رفض الحاجات استخدم «العميل رفض المشتريات» بدل الإلغاء: المنصة بترجّع للمندوب فلوسه وحساب العميل بيتوقف (قرار المالك D19).' : '');
 /** Riders who could take it: active, online, same vehicle. */
 export const eligibleRiders = (riders, row) => riders.filter(r => r.status === 'ACTIVE' && r.online && r.vehicleType === row.vehicleType);
+
+/**
+ * The tiles on top of the page (design v5), counted from the requests the list holds when it shows every state:
+ * waiting for a Rider, being bought, on the way, and disputed.
+ */
+export function anythingFigures(rows) {
+  const count = status => rows.filter(row => row.status === status).length;
+  return { waiting: count('OPEN'), buying: count('ACCEPTED'), onTheWay: count('PURCHASED'), disputed: count('DISPUTED') };
+}

@@ -21,3 +21,4 @@ export function canAssign(row: AnythingRow, role: string): boolean;
 export function canCancel(row: AnythingRow): boolean;
 export function cancelWarning(row: AnythingRow): string;
 export function eligibleRiders<T extends { status: string; online: boolean; vehicleType: string }>(riders: T[], row: AnythingRow): T[];
+export function anythingFigures(rows: Pick<AnythingRow, 'status'>[]): { waiting: number; buying: number; onTheWay: number; disputed: number };

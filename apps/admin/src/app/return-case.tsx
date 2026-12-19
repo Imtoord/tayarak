@@ -6,7 +6,7 @@ import { Badge } from './ui';
 import { Select } from './select';
 
 export type CaseStep = { action: string; reason?: string; note?: string };
-export default function ReturnCaseCard({ row, busy, locked, onStep }: { row: ReturnCase; busy: boolean; locked: boolean; onStep: (row: ReturnCase, step: CaseStep) => void }) {
+export default function ReturnCaseCard({ row, busy, locked, onStep, hot }: { row: ReturnCase; busy: boolean; locked: boolean; onStep: (row: ReturnCase, step: CaseStep) => void; hot?: boolean }) {
   const { t, money } = useI18n();
   const [action, setAction] = useState(''), [confirmed, setConfirmed] = useState(false);
   const formId = useId(), state = caseStates[row.state], form = actionForms[action];
@@ -15,7 +15,7 @@ export default function ReturnCaseCard({ row, busy, locked, onStep }: { row: Ret
     const values = new FormData(event.currentTarget), reason = String(values.get('reason') ?? ''), note = String(values.get('note') ?? '').trim();
     onStep(row, { action, ...(reason ? { reason } : {}), ...(note ? { note } : {}) });
   };
-  return <article className="case-card">
+  return <article className="case-card" data-hot={hot || undefined}>
     <header><div><h3>{row.vendorName}{row.branchLabel !== row.vendorName && <> • {row.branchLabel}</>}</h3><p>{row.origin === 'CANCELLATION' ? t('مرتجع إلغاء قبل التسليم') : t('مشكلة بعد التسليم')} • {t(reasonLabels[row.reason])}</p></div><Badge tone={state.tone}>{t(state.label)}</Badge></header>
     <ul className="line-items">{row.items.map((item, index) => <li key={index}><span>{item.name}</span><bdi>× {item.qty}</bdi></li>)}</ul>
     <p className="case-total"><span>{t('قيمة البضاعة في السجل')}</span><bdi>{money(row.goodsPiasters)}</bdi></p>
