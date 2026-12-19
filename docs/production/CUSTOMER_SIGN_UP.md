@@ -1,6 +1,6 @@
 # Customers make their own account, with a code by email
 
-Status: **built; works wherever `EMAIL_PROVIDER` is set** (RIDER_SIGN_UP.md, "Turning it on"). Asked for by the owner on 14 December 2026, until an SMS provider is chosen (D5).
+Status: **built; works wherever `EMAIL_PROVIDER` is set** (RIDER_SIGN_UP.md, "Turning it on"). Asked for by the owner on 14 December 2026; on 18 December 2026 the owner replaced SMS with email for good (D5).
 
 ## The steps
 
@@ -14,7 +14,7 @@ A forgotten password goes by email too, and ends every session.
 
 **The code proves the mailbox, not the phone.** Somebody can write a wrong number, or another person's. The owner chose no limit on a new account's first order. What remains against false orders: the limits every real order already has (`LIVE_COD_MAX_ORDER_PIASTERS`, `LIVE_COD_MAX_OPEN_ORDERS`), one customer account per phone and per email, the sign-up limits by network address, and staff closing an account. **The risk is the Rider's:** they pay the shop before the customer pays them.
 
-Before a public launch: SMS codes, so the phone is proved. The phone-code screens and routes are still in the code for that day; no button opens them.
+There is no SMS: the phone is not proved by a code. Phone sign-up was removed (ACCOUNTS.md, "Codes go by email, never by SMS").
 
 ## Accounts that staff made
 

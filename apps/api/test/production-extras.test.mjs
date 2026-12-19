@@ -10,7 +10,6 @@ import { loadConfig } from '../dist/config.js';
 import { liveCodProblems, liveCodRegions } from '../dist/cod/live-config.js';
 import { OsrmDirections, OsrmProvider, osrmProblems } from '../dist/logistics/osrm.js';
 import { scrub } from '../dist/telemetry/client-errors.js';
-import { smsDailyLimit } from '../dist/identity/sms.js';
 
 if (!process.env.TEST_DATABASE_URL || !new URL(process.env.TEST_DATABASE_URL).pathname.endsWith('_test')) throw new Error('Dedicated TEST_DATABASE_URL required');
 
@@ -172,12 +171,4 @@ describe('Retention purge (F8)', () => {
 });
 
 describe('settings left empty by compose', () => {
-  it('SMS_DAILY_LIMIT empty is the default, not "sending off"', () => {
-    const saved = process.env.SMS_DAILY_LIMIT;
-    try {
-      process.env.SMS_DAILY_LIMIT = ''; assert.equal(smsDailyLimit(), 1000);
-      process.env.SMS_DAILY_LIMIT = '25'; assert.equal(smsDailyLimit(), 25);
-      process.env.SMS_DAILY_LIMIT = 'x'; assert.throws(() => smsDailyLimit());
-    } finally { if (saved === undefined) delete process.env.SMS_DAILY_LIMIT; else process.env.SMS_DAILY_LIMIT = saved; }
-  });
 });

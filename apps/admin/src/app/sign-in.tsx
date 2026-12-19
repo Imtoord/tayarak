@@ -5,7 +5,7 @@ import { type FormEvent, type ReactNode, useState } from 'react';
 import { type Actor, ApiError, phoneNumber, type WebSession } from './web-session.mjs';
 
 type Mode = 'LOGIN' | 'SECOND' | 'ACTIVATE' | 'FORGOT' | 'CODE' | 'RESET';
-type Sent = { challengeId: string; simulatedCode?: string };
+type Sent = { challengeId: string };
 const PhoneField = () => {
   const t = useT();
   return <label>{t('رقم الموبايل')}<input name="phone" type="tel" inputMode="tel" dir="ltr" placeholder="01…" autoComplete="username" required /></label>;
@@ -39,10 +39,10 @@ export default function SignIn({ title, session, roles, onActor }: { title: stri
   if (mode === 'ACTIVATE') return card(t('تفعيل الحساب'), t('اكتب الكود اللي أخدته من الإدارة، واختار كلمة مرور ماحدش غيرك يعرفها.'), <><PhoneField /><CodeField label={t('كود التفعيل')} /><NewPassword /></>, t('تفعيل الحساب'), async value => {
     await explain(open('auth/activate', { phone: phoneNumber(value('phone')), code: value('code').trim(), password: value('password') }), { 400: t('الكود أو الرقم غلط، أو الكود خلص وقته. اطلب كود جديد من الإدارة.') }); go('LOGIN', t('الحساب اتفعّل. سجّل دخولك بكلمة المرور الجديدة.'));
   }, back);
-  if (mode === 'FORGOT') return card(t('نسيت كلمة المرور'), t('هنبعت كود على موبايلك. الخطوة دي لحسابات المحلات. موظفين الإدارة بياخدوا كود جديد من مديرهم.'), <PhoneField />, t('إرسال الكود'), async value => {
-    setSent(await explain(open('auth/recovery/code', { phone: phoneNumber(value('phone')) }), { 429: t('اتبعت كود قريب. استنى دقيقة وجرّب تاني.'), 503: t('رسايل الموبايل مش مفعّلة. اطلب كود تفعيل من الإدارة.') })); go('CODE');
+  if (mode === 'FORGOT') return card(t('نسيت كلمة المرور'), t('اكتب رقم الموبايل، وهنبعت كود على الإيميل اللي على حساب المحل. لو الحساب معلهوش إيميل، اطلب كود تفعيل من الإدارة. موظفين الإدارة بياخدوا كود جديد من مديرهم.'), <PhoneField />, t('إرسال الكود'), async value => {
+    setSent(await explain(open('auth/recovery/code', { phone: phoneNumber(value('phone')) }), { 429: t('اتبعت كود قريب. استنى دقيقة وجرّب تاني.'), 503: t('الأكواد بالإيميل مش مفعّلة. اطلب كود تفعيل من الإدارة.') })); go('CODE');
   }, back);
-  if (mode === 'CODE') return card(t('اكتب الكود'), t('الكود 6 أرقام وصالح 5 دقايق.'), <>{sent?.simulatedCode && <p className="info-note">{t('رسالة تجريبية: الكود {code}. مفيش SMS اتبعتت.', { code: '\u2068' + sent.simulatedCode + '\u2069' })}</p>}<CodeField label={t('الكود')} /></>, t('تأكيد الكود'), async value => {
+  if (mode === 'CODE') return card(t('اكتب الكود'), t('لو الرقم عليه حساب وعليه إيميل، الكود وصل على الإيميل. الكود 6 أرقام وصالح 10 دقايق.'), <CodeField label={t('الكود')} />, t('تأكيد الكود'), async value => {
     const result = await explain(open('auth/code/verify', { challengeId: sent?.challengeId, code: value('code').trim() }) as Promise<{ ticket: string }>, { 400: t('الكود غلط أو خلص وقته.') }); setTicket(result.ticket); setSent(null); go('RESET');
   }, back);
   if (mode === 'RESET') return card(t('كلمة مرور جديدة'), t('هتخرج من كل الأجهزة، وتدخل بالكلمة الجديدة.'), <NewPassword />, t('حفظ'), async value => {

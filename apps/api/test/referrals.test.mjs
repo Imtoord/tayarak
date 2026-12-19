@@ -6,12 +6,13 @@ import { metersBetween, settleReferral, sweepReferrals } from '../dist/referrals
 import { RoadRouting } from '../dist/logistics/routing.js';
 import { DispatchService } from '../dist/logistics/dispatch.js';
 import { ConfigError, loadConfig } from '../dist/config.js';
+import { fakeInbox } from '../dist/identity/email.js';
 import { openRecoveryLab } from './recovery-fixture.mjs';
 
 // F10.8 referrals and loyalty credits, end to end through the public API in an owned synthetic schema.
 const minute = 60_000, day = 86_400_000;
 const iso = offset => new Date(Date.now() + offset).toISOString();
-const names = ['REFERRAL_REWARDS_APPROVED', 'REFERRAL_ATTACH_DAYS', 'REFERRAL_BURST_PER_DAY', 'IDENTITY_SANDBOX_SMS_ENABLED'], saved = {};
+const names = ['REFERRAL_REWARDS_APPROVED', 'REFERRAL_ATTACH_DAYS', 'REFERRAL_BURST_PER_DAY', 'EMAIL_PROVIDER'], saved = {};
 let L, admin2, finance, far, farAdmin, superAdmin, campaign;
 
 const mine = customer => L.ok(customer, '/customer/referral');
@@ -52,13 +53,13 @@ describe('Referrals and loyalty credits', { concurrency: false }, () => {
   before(async () => {
     for (const name of names) saved[name] = process.env[name];
     delete process.env.REFERRAL_REWARDS_APPROVED;
-    Object.assign(process.env, { REFERRAL_ATTACH_DAYS: '7', REFERRAL_BURST_PER_DAY: '3', IDENTITY_SANDBOX_SMS_ENABLED: 'true' });
+    Object.assign(process.env, { REFERRAL_ATTACH_DAYS: '7', REFERRAL_BURST_PER_DAY: '3', EMAIL_PROVIDER: 'fake' });
     L = await openRecoveryLab({ vendors: 2 });
     admin2 = await L.user('ADMIN', 'second admin'); finance = await L.user('FINANCE'); superAdmin = await L.user('SUPER_ADMIN');
     for (const row of [admin2, finance]) await L.db.regionMembership.create({ data: { userId: row.id, regionId: L.region.id } });
     far = await L.db.region.create({ data: { slug: `referral-far-${randomUUID()}`, name: 'Synthetic far region' } });
     farAdmin = await L.user('ADMIN', 'far admin'); await L.db.regionMembership.create({ data: { userId: farAdmin.id, regionId: far.id } });
-    await L.db.attemptCounter.deleteMany({ where: { scope: { startsWith: 'sms:' } } });
+    await L.db.attemptCounter.deleteMany({ where: { scope: { startsWith: 'email:' } } });
   }, { timeout: 180_000 });
   after(async () => { await L?.close(); for (const name of names) if (saved[name] === undefined) delete process.env[name]; else process.env[name] = saved[name]; });
 
@@ -114,13 +115,15 @@ describe('Referrals and loyalty credits', { concurrency: false }, () => {
 
   it('attaches a code at sign-up, and a wrong code refuses the sign-up', async () => {
     const referrer = await L.user('CUSTOMER'), { code } = await mine(referrer);
-    const phone = '+201' + String(randomBytes(5).readUIntBE(0, 5) % 1e9).padStart(9, '0');
-    const sent = await L.ok(null, '/auth/sign-up/code', 'POST', { phone });
-    const { ticket } = await L.ok(null, '/auth/code/verify', 'POST', { challengeId: sent.challengeId, code: sent.simulatedCode });
-    const body = { ticket, displayName: 'عميل مدعو', password: randomBytes(12).toString('hex') };
-    assert.equal((await L.api(null, '/auth/sign-up', 'POST', { ...body, referralCode: 'ABCDEFGHJK' })).status, 404);
+    // Customers sign up by email (no SMS, owner 18 December 2026); the code arrives in the fake inbox.
+    const local = '010' + String(randomBytes(4).readUInt32BE() % 1e8).padStart(8, '0'), phone = '+2' + local, email = `invited.${randomBytes(5).toString('hex')}@example.test`;
+    const sent = await L.ok(null, '/auth/customer/sign-up/code', 'POST', { email });
+    for (let i = 0; i < 50 && !fakeInbox.some(m => m.to === email); i++) await new Promise(r => setTimeout(r, 20));
+    const { ticket } = await L.ok(null, '/auth/email/verify', 'POST', { challengeId: sent.challengeId, code: /\d{6}/.exec(fakeInbox.filter(m => m.to === email).at(-1).subject)[0] });
+    const body = { ticket, displayName: 'عميل مدعو', phone: local, password: randomBytes(12).toString('hex') };
+    assert.equal((await L.api(null, '/auth/customer/sign-up', 'POST', { ...body, referralCode: 'ABCDEFGHJK' })).status, 404);
     assert.equal(await L.db.user.count({ where: { phone } }), 0, 'nothing created');
-    assert.equal((await L.api(null, '/auth/sign-up', 'POST', { ...body, referralCode: code })).status, 201, 'the ticket still works');
+    assert.equal((await L.api(null, '/auth/customer/sign-up', 'POST', { ...body, referralCode: code })).status, 201, 'the ticket still works');
     const user = await L.db.user.findFirstOrThrow({ where: { phone } }), row = await referralOf(user.id);
     assert.equal(row.referrerId, referrer.id);
     assert.equal((await L.db.referralEvent.findFirstOrThrow({ where: { referralId: row.id, kind: 'ATTACHED' } })).note, 'SIGN_UP');

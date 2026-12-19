@@ -8,7 +8,8 @@ import { emailAddress, emailAllowance, emailReady, sendEmail } from './email';
 import { AttemptLimit, AuthRequest, IdentityService, onSide, phoneGuessesDaily, Public, sideOf } from './identity';
 import { hashPassword, hashToken } from './password';
 import { longEnough, newPassword, notPhone } from './password-policy';
-import { codeHash, sameHash, smsCode, ticket } from './secrets';
+import { codeHash, sameHash, numberCode, ticket } from './secrets';
+import { attachReferral } from '../referrals/engine';
 
 /**
  * Accounts by email code (docs/production/RIDER_SIGN_UP.md, CUSTOMER_SIGN_UP.md): a Rider or a customer makes their own
@@ -40,7 +41,7 @@ export class EmailAccounts {
     const side = purpose === 'RIDER_SIGN_UP' ? 'RIDER' : purpose === 'CUSTOMER_SIGN_UP' ? 'CUSTOMER' : sideOf(input.role);
     if (!emailReady()) throw new ServiceUnavailableException('Email codes are not enabled');
     await emailAllowance(this.db, ip);
-    const code = smsCode(), id = ticket(), now = new Date(), expiresAt = new Date(now.getTime() + 10 * minute);
+    const code = numberCode(), id = ticket(), now = new Date(), expiresAt = new Date(now.getTime() + 10 * minute);
     await this.db.emailChallenge.deleteMany({ where: { createdAt: { lt: new Date(now.getTime() - 7 * 24 * 60 * minute) } } });
     await this.identity.transaction(async tx => {
       await tx.$queryRaw`SELECT 1 AS locked FROM pg_advisory_xact_lock(hashtextextended(${'email:' + email}, 0))`;
@@ -115,12 +116,17 @@ export class EmailAccounts {
   /** A customer's account works at once. Every other role is still made or accepted by staff. */
   async customerSignUp(body: unknown, ip: string) {
     await this.attempts.hit(this.db, ip);
-    const input = object(body, ['ticket', 'displayName', 'phone', 'password']), displayName = text(input.displayName, 'displayName', 80), phone = joinPhone(input.phone);
+    const input = object(body, ['ticket', 'displayName', 'phone', 'password', 'referralCode']), displayName = text(input.displayName, 'displayName', 80), phone = joinPhone(input.phone);
+    // An optional friend's code (F10.8), as the old phone sign-up took it. A wrong code refuses the whole sign-up, so
+    // the ticket stays usable.
+    const referralCode = input.referralCode === undefined || input.referralCode === null || input.referralCode === '' ? null : input.referralCode;
+    if (referralCode !== null && (typeof referralCode !== 'string' || referralCode.length > 40)) throw new BadRequestException('Invalid referral code');
     const secret = longEnough(newPassword(input.password, phone), 'CUSTOMER'), passwordHash = await hashPassword(secret);
     try {
       return await this.identity.transaction(async tx => {
         const email = await this.useTicket(tx, input.ticket, 'CUSTOMER_SIGN_UP');
         const user = await tx.user.create({ data: { phone, email, displayName, role: 'CUSTOMER', passwordHash, passwordSetAt: new Date() }, select: { id: true, role: true } });
+        if (referralCode !== null) await attachReferral(tx, user.id, referralCode, 'SIGN_UP');
         return this.identity.openSession(tx, user, false, 'CUSTOMER_SIGNED_UP');
       });
     } catch (error) { throw taken(error); }

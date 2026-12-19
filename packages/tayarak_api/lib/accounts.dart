@@ -23,12 +23,9 @@ String? phoneNumber(String input) {
 class PhoneCode {
   PhoneCode.fromJson(Json value)
     : id = text(value['challengeId']),
-      simulatedCode = value['simulatedCode'] as String?,
       resendAt = DateTime.parse(text(value['resendAt']));
   final String id;
 
-  /// Present only in the offline demo, where no message is really sent.
-  final String? simulatedCode;
   final DateTime resendAt;
 }
 
@@ -42,8 +39,8 @@ class AccountView {
   final int sessions;
 }
 
+/// Codes for a phone account; they go to the email on that account (no SMS, owner 18 December 2026).
 enum CodePurpose {
-  signUp('auth/sign-up/code'),
   recovery('auth/recovery/code'),
   phone('auth/phone/code');
 
@@ -77,8 +74,9 @@ extension AccountCalls on TayarakApi {
     ).then((value) => PhoneCode.fromJson(jsonObject(value))),
     {
       400: tr('كلمة المرور الحالية غلط.'),
+      409: tr('ضيف إيميل لحسابك الأول، أو كلّم خدمة العملاء.'),
       429: tr('اتبعت كود قريب. استنى دقيقة وجرّب تاني.'),
-      503: tr('رسايل الموبايل مش مفعّلة حاليًا.'),
+      503: tr('الأكواد بالإيميل مش مفعّلة حاليًا.'),
     },
   );
 
@@ -234,23 +232,6 @@ extension AccountCalls on TayarakApi {
     ).then((value) => text(jsonObject(value)['ticket'])),
     {400: tr('الكود غلط أو خلص وقته.')},
   );
-
-  Future<Identity> signUp(String ticket, String name, String password) async {
-    _clear();
-    final login = await _explain(
-      _request(
-        'POST',
-        'auth/sign-up',
-        public: true,
-        body: {'ticket': ticket, 'displayName': name, 'password': password},
-      ),
-      {
-        400: tr('الخطوة خلص وقتها. ابدأ من الأول.'),
-        409: tr('الرقم ده عليه حساب. سجّل دخولك أو استرجع كلمة المرور.'),
-      },
-    );
-    return _open(jsonObject(login), 'CUSTOMER');
-  }
 
   Future<void> recoverPassword(String ticket, String password) => _explain(
     _request(
