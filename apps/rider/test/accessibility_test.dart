@@ -154,7 +154,10 @@ void main() {
           await expectLater(t, meetsGuideline(labeledTapTargetGuideline));
           await expectLater(t, meetsGuideline(androidTapTargetGuideline));
           offerSeen |= find.textContaining('123,456.75').evaluate().isNotEmpty;
-          await t.drag(page, const Offset(0, -500), warnIfMissed: false);
+          // 460, not 500: the shared list rows are shorter since design v5, and a 500 step stopped with a row cut
+          // inside a group card, where the framework keeps the row's old bounds while the card's visible size
+          // stays the same.
+          await t.drag(page, const Offset(0, -460), warnIfMissed: false);
           await t.pumpAndSettle();
         }
         expect(t.takeException(), isNull);
