@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'tayarak_api.dart';
 import 'l10n.dart';
+import 'ui.dart';
 
 /// A code the customer took from the «عروض» tab, waiting for the checkout's code field (docs/production/OFFERS.md).
 /// Kept in memory only, for the session that chose it; a new sign-in starts without one.
@@ -124,7 +125,6 @@ class _PromotionCodeFieldState extends State<PromotionCodeField> {
 
   @override
   Widget build(BuildContext context) {
-    final failure = Theme.of(context).colorScheme.error;
     final done = result;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -145,61 +145,47 @@ class _PromotionCodeFieldState extends State<PromotionCodeField> {
                 decoration: InputDecoration(
                   labelText: tr('كود الخصم'),
                   hintText: tr('لو معاك كود اكتبه هنا'),
-                  border: OutlineInputBorder(),
+                  prefixIcon: const Icon(Icons.local_offer_outlined),
                   counterText: '',
                 ),
               ),
             ),
             const SizedBox(width: 8),
-            SizedBox(
-              height: 56,
+            // The quiet second button: the screen's one red button is the order itself.
+            ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 54),
               child: applied
                   ? OutlinedButton(
                       onPressed: widget.enabled ? remove : null,
                       child: Text(tr('شيل الكود')),
                     )
-                  : FilledButton(
+                  : FilledButton.tonal(
                       onPressed: widget.enabled && !busy ? apply : null,
                       child: Text(tr('تطبيق')),
                     ),
             ),
           ],
         ),
-        if (busy) const LinearProgressIndicator(),
+        if (busy)
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: LinearProgressIndicator(semanticsLabel: tr('جاري التحديث')),
+          ),
         if (done != null && done.eligible)
-          Semantics(
-            liveRegion: true,
-            child: Padding(
-              padding: const EdgeInsets.only(top: 8),
-              child: Text(
-                done.deliveryNeedsQuote
-                    ? tr(
-                        'الكود {code} اتطبّق. الخصم على التوصيل هيتحسب مع سعر التوصيل.',
-                        {'code': done.code},
-                      )
-                    : tr('الكود {code} اتطبّق: خصم {amount}.', {
-                        'code': done.code,
-                        'amount': egp(done.discountPiasters),
-                      }),
-              ),
-            ),
+          Notice(
+            done.deliveryNeedsQuote
+                ? tr(
+                    'الكود {code} اتطبّق. الخصم على التوصيل هيتحسب مع سعر التوصيل.',
+                    {'code': done.code},
+                  )
+                : tr('الكود {code} اتطبّق: خصم {amount}.', {
+                    'code': done.code,
+                    'amount': egp(done.discountPiasters),
+                  }),
+            tone: Tone.success,
           ),
-        if (done != null && !done.eligible)
-          Semantics(
-            liveRegion: true,
-            child: Padding(
-              padding: const EdgeInsets.only(top: 8),
-              child: Text(done.message, style: TextStyle(color: failure)),
-            ),
-          ),
-        if (error != null)
-          Semantics(
-            liveRegion: true,
-            child: Padding(
-              padding: const EdgeInsets.only(top: 8),
-              child: Text(error!, style: TextStyle(color: failure)),
-            ),
-          ),
+        if (done != null && !done.eligible) Notice(done.message),
+        if (error != null) Notice(error!),
       ],
     );
   }

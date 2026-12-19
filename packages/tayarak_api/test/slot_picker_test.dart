@@ -98,10 +98,10 @@ void main() {
     expect(find.text('الخميس 10/12'), findsOneWidget);
     expect(find.text('الجمعة 11/12'), findsOneWidget);
     expect(find.text('11:00 • مليان'), findsOneWidget);
-    final full = tester.widget<ChoiceChip>(
+    final full = tester.widget<ChoicePill>(
       find.byKey(const ValueKey('slot:2026-12-10T09:00:00.000Z')),
     );
-    expect(full.onSelected, isNull);
+    expect(full.onTap, isNull);
     await tester.tap(find.text('11:00 • مليان'));
     await tester.tap(
       find.byKey(const ValueKey('slot:2026-12-11T08:00:00.000Z')),

@@ -4,8 +4,7 @@ import 'tayarak_api.dart';
 
 import 'funding_money.dart';
 import 'l10n.dart';
-import 'select.dart';
-import 'ui.dart' show serverMoment;
+import 'ui.dart';
 export 'funding_money.dart' show parseFundingEgp;
 
 class _Command {
@@ -241,47 +240,94 @@ class _CustomerFundingScreenState extends State<CustomerFundingScreen> {
               .where((o) => labels.containsKey(o['mode']))
               .toList();
     final selected = options.where((o) => o['mode'] == mode).firstOrNull;
+    final locked = busy || pending != null;
     return Directionality(
       textDirection: appTextDirection,
       child: Scaffold(
-        appBar: AppBar(title: Text(tr('دفع منتجات المحل'))),
-        body: ListView(
-          padding: const EdgeInsets.all(16),
+        appBar: tayarakBar(
+          context,
+          title: tr('دفع منتجات المحل'),
+          actions: [
+            TextButton(
+              onPressed: locked ? null : () => work(refresh),
+              child: Text(tr('تحديث')),
+            ),
+          ],
+        ),
+        body: PageBody(
           children: [
-            Text(
+            if (busy)
+              LinearProgressIndicator(semanticsLabel: tr('جاري التحديث')),
+            Hint(
               tr(
                 'سجّل لما تدفع، واللي استلم هيأكد. رسوم التوصيل لوحدها. كله تجريبي ومفيش فلوس بتتحرك من هنا.',
               ),
             ),
-            OutlinedButton(
-              onPressed: busy || pending != null ? null : () => work(refresh),
-              child: Text(tr('تحديث')),
-            ),
-            if (busy) const LinearProgressIndicator(),
-            if (error != null) Text(error!),
-            if (notice != null) Text(notice!),
-            if (pending != null && !busy) ...[
-              Text(tr('الرد ماوصلش. أكّد نفس الخطوة تاني ومش هتتكرر.')),
-              FilledButton(
-                onPressed: busy ? null : () => work(execute),
-                child: Text(tr('أكّد نفس الخطوة تاني')),
+            if (error != null) Notice(error!),
+            if (notice != null) Notice(notice!, tone: Tone.info),
+            if (pending != null && !busy)
+              Notice(
+                tr('الرد ماوصلش. أكّد نفس الخطوة تاني ومش هتتكرر.'),
+                tone: Tone.warning,
+                action: FilledButton(
+                  onPressed: busy ? null : () => work(execute),
+                  child: Text(tr('أكّد نفس الخطوة تاني')),
+                ),
               ),
-            ],
             if (data != null) ...[
-              Text(
-                tr('المحل: {shop} • {branch}', {
-                  'shop': text(jsonObject(data['merchant'])['vendorName']),
-                  'branch': text(jsonObject(data['merchant'])['label']),
-                }),
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 8),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const PicBox(
+                      icon: Icons.storefront_outlined,
+                      size: 46,
+                      radius: 12,
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            tr('المحل: {shop} • {branch}', {
+                              'shop': text(
+                                jsonObject(data['merchant'])['vendorName'],
+                              ),
+                              'branch': text(
+                                jsonObject(data['merchant'])['label'],
+                              ),
+                            }),
+                            style: const TextStyle(
+                              fontSize: 15,
+                              height: 1.5,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          Text(
+                            tr('قيمة البضاعة: {amount}', {
+                              'amount': egp(
+                                integer(
+                                  jsonObject(data['snapshot'])['goodsPiasters'],
+                                ),
+                              ),
+                            }),
+                            style: const TextStyle(
+                              color: tayarakMuted,
+                              fontSize: 13.5,
+                              height: 1.5,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
               ),
-              Text(
-                tr('قيمة البضاعة: {amount}', {
-                  'amount': egp(
-                    integer(jsonObject(data['snapshot'])['goodsPiasters']),
-                  ),
-                }),
-              ),
+              const Band(space: 8),
               if (intent == null) ...[
+                SectionTitle(tr('اختار طريقة الدفع')),
                 TayarakSelect<String>(
                   key: ValueKey('funding-$mode'),
                   initialValue: mode,
@@ -290,7 +336,7 @@ class _CustomerFundingScreenState extends State<CustomerFundingScreen> {
                     for (final o in options)
                       SelectOption(text(o['mode']), labels[o['mode']]!),
                   ],
-                  onChanged: busy || pending != null
+                  onChanged: locked
                       ? null
                       : (v) => setState(() {
                           mode = v;
@@ -298,27 +344,61 @@ class _CustomerFundingScreenState extends State<CustomerFundingScreen> {
                         }),
                 ),
                 if (selected != null) ...[
-                  Text(
-                    tr('هتدفع لـ: {party}', {
-                      'party':
-                          parties[selected['customerGoodsPayee']] ??
-                          tr('غير متاح'),
-                    }),
+                  const SizedBox(height: 10),
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Icon(
+                        Icons.payments_outlined,
+                        size: 20,
+                        color: tayarakMuted,
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          tr('هتدفع لـ: {party}', {
+                            'party':
+                                parties[selected['customerGoodsPayee']] ??
+                                tr('غير متاح'),
+                          }),
+                          style: const TextStyle(fontWeight: FontWeight.w700),
+                        ),
+                      ),
+                    ],
                   ),
-                  Text(
-                    tr('اللي بيدفع للمحل: {party}', {
-                      'party':
-                          parties[selected['merchantInitialPayer']] ??
-                          tr('غير متاح'),
-                    }),
+                  const SizedBox(height: 4),
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Icon(
+                        Icons.storefront_outlined,
+                        size: 20,
+                        color: tayarakMuted,
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          tr('اللي بيدفع للمحل: {party}', {
+                            'party':
+                                parties[selected['merchantInitialPayer']] ??
+                                tr('غير متاح'),
+                          }),
+                        ),
+                      ),
+                    ],
                   ),
                 ],
                 CheckboxListTile(
                   value: agreed,
-                  onChanged: busy || pending != null
+                  contentPadding: EdgeInsets.zero,
+                  controlAffinity: ListTileControlAffinity.leading,
+                  onChanged: locked
                       ? null
                       : (v) => setState(() => agreed = v ?? false),
-                  title: Text(tr('راجعت المبلغ وهدفع لمين، وموافق.')),
+                  title: Text(
+                    tr('راجعت المبلغ وهدفع لمين، وموافق.'),
+                    style: const TextStyle(fontSize: 14),
+                  ),
                 ),
                 FilledButton(
                   onPressed: busy || !agreed || pending != null
@@ -327,13 +407,17 @@ class _CustomerFundingScreenState extends State<CustomerFundingScreen> {
                   child: Text(tr('حفظ طريقة الدفع')),
                 ),
               ] else ...[
-                Text(labels[intent['mode']] ?? tr('اتجاه محتاج مراجعة')),
+                SectionTitle(
+                  labels[intent['mode']] ?? tr('اتجاه محتاج مراجعة'),
+                ),
                 Text(
                   tr(
                     'بعد ما تسجّل، اللي استلم منك هيأكد، وبعده المراجعة المالية.',
                   ),
+                  style: const TextStyle(color: tayarakMuted, fontSize: 13.5),
                 ),
                 if (intent['consent'] != null) ...[
+                  const SizedBox(height: 12),
                   TextField(
                     controller: amount,
                     enabled: !busy && pending == null,
@@ -343,39 +427,66 @@ class _CustomerFundingScreenState extends State<CustomerFundingScreen> {
                     maxLength: 12,
                     decoration: InputDecoration(
                       labelText: tr('المبلغ بالجنيه'),
+                      prefixIcon: const Icon(Icons.payments_outlined),
                     ),
                   ),
-                  OutlinedButton(
-                    onPressed: busy || pending != null
-                        ? null
-                        : validateAndClaim,
+                  FilledButton(
+                    onPressed: locked ? null : validateAndClaim,
                     child: Text(tr('أنا دفعت المبلغ ده')),
                   ),
                 ],
+                if (claims.isNotEmpty) const Band(),
                 for (final row in claims)
-                  Card(
-                    child: Padding(
-                      padding: const EdgeInsets.all(14),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          Text(egp(integer(row['amountPiasters']))),
-                          Text(states[row['state']] ?? tr('حدّث الحالة')),
-                          Text(
-                            tr('القاهرة: {time}', {
-                              'time': serverMoment(
-                                row['createdAt'],
-                                text(row['createdAtCairo']),
+                  Panel(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Wrap(
+                          alignment: WrapAlignment.spaceBetween,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          spacing: 10,
+                          runSpacing: 4,
+                          children: [
+                            Text(
+                              egp(integer(row['amountPiasters'])),
+                              style: const TextStyle(
+                                fontSize: 16,
+                                fontWeight: FontWeight.w800,
                               ),
-                            }),
+                            ),
+                            StatusChip(
+                              states[row['state']] ?? tr('حدّث الحالة'),
+                              tone: switch (row['state']) {
+                                'CONFIRMED' => Tone.success,
+                                'REJECTED' => Tone.danger,
+                                'WITHDRAWN' => Tone.neutral,
+                                _ => Tone.warning,
+                              },
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          tr('القاهرة: {time}', {
+                            'time': serverMoment(
+                              row['createdAt'],
+                              text(row['createdAtCairo']),
+                            ),
+                          }),
+                          style: const TextStyle(
+                            color: tayarakMuted,
+                            fontSize: 12.5,
                           ),
-                          if (row['canWithdraw'] == true &&
-                              [
-                                'SUBMITTED',
-                                'VERIFICATION_PENDING',
-                              ].contains(row['state']))
-                            TextButton(
-                              onPressed: busy || pending != null
+                        ),
+                        if (row['canWithdraw'] == true &&
+                            [
+                              'SUBMITTED',
+                              'VERIFICATION_PENDING',
+                            ].contains(row['state']))
+                          Align(
+                            alignment: AlignmentDirectional.centerStart,
+                            child: TextButton(
+                              onPressed: locked
                                   ? null
                                   : () => work(() async {
                                       pending = _Command(
@@ -391,27 +502,33 @@ class _CustomerFundingScreenState extends State<CustomerFundingScreen> {
                                     }),
                               child: Text(tr('سجّلتها غلط، اسحبها')),
                             ),
-                        ],
-                      ),
+                          ),
+                      ],
                     ),
                   ),
                 if (before != null)
-                  OutlinedButton(
-                    onPressed: busy || pending != null
-                        ? null
-                        : () => work(() async {
-                            final page = await widget.api.fundingClaims(
-                              text(intent['id']),
-                              before: before,
-                            );
-                            if (mounted) {
-                              setState(() {
-                                claims = [...claims, ...objects(page['items'])];
-                                before = page['nextBefore'] as String?;
-                              });
-                            }
-                          }),
-                    child: Text(tr('أقدم')),
+                  Padding(
+                    padding: const EdgeInsets.only(top: 6),
+                    child: FilledButton.tonal(
+                      onPressed: locked
+                          ? null
+                          : () => work(() async {
+                              final page = await widget.api.fundingClaims(
+                                text(intent['id']),
+                                before: before,
+                              );
+                              if (mounted) {
+                                setState(() {
+                                  claims = [
+                                    ...claims,
+                                    ...objects(page['items']),
+                                  ];
+                                  before = page['nextBefore'] as String?;
+                                });
+                              }
+                            }),
+                      child: Text(tr('أقدم')),
+                    ),
                   ),
               ],
             ],

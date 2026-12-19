@@ -54,53 +54,70 @@ class PickupCard extends StatelessWidget {
       'CANCELLATION_REQUESTED',
     ].contains(orderStatus);
     final uri = pickup.mapUri;
-    return Container(
-      margin: const EdgeInsets.symmetric(vertical: 6),
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: tayarakRedSoft,
-        borderRadius: BorderRadius.circular(18),
-      ),
+    return Panel(
+      padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Icon(Icons.storefront_outlined, color: tayarakDeepRed),
-              const SizedBox(width: 8),
+              const PicBox(
+                icon: Icons.storefront_outlined,
+                size: 44,
+                radius: 12,
+                fill: successSoft,
+                color: successInk,
+              ),
+              const SizedBox(width: 12),
               Expanded(
-                child: Text(
-                  tr('استلام من المحل'),
-                  style: const TextStyle(
-                    color: tayarakDeepRed,
-                    fontWeight: FontWeight.w800,
-                  ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      tr('استلام من المحل'),
+                      style: const TextStyle(
+                        color: tayarakMuted,
+                        fontSize: 12.5,
+                        height: 1.5,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    Text(
+                      pickupHeadline(pickup, orderStatus),
+                      style: const TextStyle(
+                        fontSize: 15,
+                        height: 1.5,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    if (pickup.address.isNotEmpty)
+                      Text(
+                        pickup.address,
+                        style: const TextStyle(
+                          color: tayarakMuted,
+                          fontSize: 13,
+                          height: 1.5,
+                        ),
+                      ),
+                  ],
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 6),
-          Text(
-            pickupHeadline(pickup, orderStatus),
-            style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w900),
-          ),
-          if (pickup.address.isNotEmpty) ...[
-            const SizedBox(height: 4),
-            Text(pickup.address, style: const TextStyle(color: tayarakMuted)),
-          ],
           if (!ended) ...[
-            const SizedBox(height: 4),
+            const DashedLine(),
             Text(
               tr('هتدفع للمحل {amount} كاش لما تستلم.', {
                 'amount': egp(toPayPiasters),
               }),
+              style: const TextStyle(fontWeight: FontWeight.w700),
             ),
           ],
           if (!ended && uri != null && openMap != null)
-            Align(
-              alignment: AlignmentDirectional.centerStart,
-              child: TextButton.icon(
-                style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: OutlinedButton.icon(
                 onPressed: () => openMap!(uri),
                 icon: const Icon(Icons.map_outlined),
                 label: Text(tr('افتح مكان المحل على الخريطة')),

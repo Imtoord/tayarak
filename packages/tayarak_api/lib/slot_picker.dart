@@ -40,18 +40,21 @@ class SlotPicker extends StatelessWidget {
       children: [
         for (final day in days.entries) ...[
           Padding(
-            padding: const EdgeInsets.only(top: 12, bottom: 6),
+            padding: const EdgeInsets.only(top: 10, bottom: 2),
             child: Semantics(
               header: true,
               child: Text(
                 slotDayLabel(day.key),
-                style: const TextStyle(fontWeight: FontWeight.w800),
+                style: const TextStyle(
+                  color: tayarakMuted,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w700,
+                ),
               ),
             ),
           ),
           Wrap(
             spacing: 8,
-            runSpacing: 8,
             children: [
               for (final slot in day.value)
                 Semantics(
@@ -70,16 +73,14 @@ class SlotPicker extends StatelessWidget {
                   selected: selected == slot.startsAt,
                   button: true,
                   enabled: enabled && slot.available,
-                  child: ChoiceChip(
+                  child: ChoicePill(
                     key: ValueKey('slot:${slot.startsAt}'),
-                    label: Text(
-                      slot.available
-                          ? '${slot.from} – ${slot.to}'
-                          : tr('{from} • مليان', {'from': slot.from}),
-                    ),
+                    label: slot.available
+                        ? '${slot.from} – ${slot.to}'
+                        : tr('{from} • مليان', {'from': slot.from}),
                     selected: selected == slot.startsAt,
-                    onSelected: enabled && slot.available
-                        ? (_) => onChanged(slot)
+                    onTap: enabled && slot.available
+                        ? () => onChanged(slot)
                         : null,
                   ),
                 ),
@@ -137,31 +138,38 @@ class _DeliveryTimeChoiceState extends State<DeliveryTimeChoice> {
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      Text(
-        tr('عايزه يوصل إمتى؟'),
-        style: TextStyle(fontWeight: FontWeight.w800),
-      ),
-      SizedBox(height: 8),
-      SegmentedButton<bool>(
-        segments: [
-          ButtonSegment(value: false, label: Text(tr('دلوقتي'))),
-          ButtonSegment(value: true, label: Text(tr('حدد ميعاد'))),
+      SectionTitle(tr('عايزه يوصل إمتى؟')),
+      Wrap(
+        spacing: 8,
+        children: [
+          ChoicePill(
+            label: tr('دلوقتي'),
+            icon: Icons.bolt_outlined,
+            selected: !later,
+            onTap: !widget.enabled
+                ? null
+                : () {
+                    if (!later) return;
+                    setState(() {
+                      later = false;
+                      selected = null;
+                    });
+                    widget.onChanged((later: false, slot: null));
+                  },
+          ),
+          ChoicePill(
+            label: tr('حدد ميعاد'),
+            icon: Icons.schedule,
+            selected: later,
+            onTap: !widget.enabled
+                ? null
+                : () {
+                    if (!later) open();
+                  },
+          ),
         ],
-        selected: {later},
-        onSelectionChanged: widget.enabled
-            ? (value) {
-                if (value.first) {
-                  open();
-                } else {
-                  setState(() {
-                    later = false;
-                    selected = null;
-                  });
-                  widget.onChanged((later: false, slot: null));
-                }
-              }
-            : null,
       ),
+      if (later) const SizedBox(height: 6),
       if (later && loading)
         LinearProgressIndicator(semanticsLabel: tr('بنجيب المواعيد')),
       if (later && error != null) Notice(error!),

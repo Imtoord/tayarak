@@ -248,10 +248,12 @@ void main() {
       expect(tester.getSize(add).height, greaterThanOrEqualTo(48));
       await tester.tap(add);
       await tester.pumpAndSettle();
-      final chosen = tester.widget<DropdownButtonFormField<String>>(
-        find.byType(DropdownButtonFormField<String>).first,
+      // The address row carries the chosen address's id and how many are saved.
+      expect(
+        find.byKey(const ValueKey('place:a2:2')),
+        findsOneWidget,
+        reason: 'the new address is selected',
       );
-      expect(chosen.initialValue, 'a2', reason: 'the new address is selected');
       final price = tester.widget<FilledButton>(
         find.widgetWithText(FilledButton, 'احسب سعر التوصيل'),
       );
