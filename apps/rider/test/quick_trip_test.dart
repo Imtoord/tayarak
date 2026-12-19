@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:tayarak_api/chat_screen.dart';
 import 'package:tayarak_api/live_screen.dart';
 import 'package:tayarak_api/tayarak_api.dart';
 import 'package:tayarak_rider/connected_rider.dart';
@@ -132,6 +133,23 @@ void main() {
             },
           ]);
         }
+        if (path.endsWith('/chat/rider')) {
+          return response({
+            'items': [],
+            'kind': 'ORDER',
+            'closed': false,
+            'blocked': false,
+            'held': false,
+            'moderated': false,
+            'unreadCount': 0,
+            'peerReadSequence': 0,
+            'nextBefore': null,
+            'staffCanRead': false,
+          });
+        }
+        if (path.endsWith('/chats')) {
+          return response({'items': [], 'unreadTotal': 0});
+        }
         return http.Response('{}', 404);
       }),
     );
@@ -170,6 +188,13 @@ void main() {
     expect(find.text('سلّم للعميل'), findsOneWidget);
     expect(find.text('خُد من العميل كاش'), findsOneWidget);
     expect(find.byTooltip('كلّم العميل'), findsOneWidget);
+    // The customer's conversation: the package's replies, then the Rider's own.
+    await tester.tap(find.byTooltip('كلّم العميل'));
+    await tester.pumpAndSettle();
+    expect(find.text('أنا في الطريق'), findsOneWidget);
+    expect(find.text('مش لاقي العنوان'), findsOneWidget);
+    Navigator.of(tester.element(find.byType(ChatScreen))).pop();
+    await tester.pumpAndSettle();
 
     await tester.tap(find.textContaining('سلّمت وحصّلت'));
     await tester.pumpAndSettle();

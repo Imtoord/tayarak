@@ -90,6 +90,7 @@ const riderEnglish = <String, String>{
   'نصيبك': "Your share",
   'من أول محل للعميل': "From the first shop to the customer",
   'خُد من العميل': "Take from the customer",
+  'مش لاقي العنوان': "I can't find the address",
   '{km} كم': "{km} km",
   'كاش تدفعه للمحلات': "Cash you pay the shops",
   'مفيش': "None",

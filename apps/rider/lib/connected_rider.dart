@@ -1937,6 +1937,7 @@ class _ConnectedRiderState extends State<ConnectedRider>
                     orderId: order.id,
                     channel: 'rider',
                     title: tr('كلّم العميل'),
+                    quickReplies: riderToCustomerReplies(),
                   ),
                 ),
               ),
@@ -2028,6 +2029,7 @@ class _ConnectedRiderState extends State<ConnectedRider>
                 title: tr('محادثة العميل • طلب {code}', {
                   'code': orderCode(id),
                 }),
+                quickReplies: riderToCustomerReplies(),
               ),
             ),
           ),
@@ -2185,3 +2187,6 @@ class _LatLngTween extends Tween<LatLng> {
     begin!.longitude + (end!.longitude - begin!.longitude) * t,
   );
 }
+
+/// What a Rider often needs to tell a customer beyond the package's own replies.
+List<String> riderToCustomerReplies() => [tr('مش لاقي العنوان')];
