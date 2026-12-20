@@ -470,6 +470,7 @@ class LiveStatement {
       commissionDueDays = v['commissionDue'] is Map
           ? (v['commissionDue'] as Map)['dueDays'] as int?
           : null,
+      commissionDueBy = _dueBy(v['commissionDue']),
       position = {
         for (final e in jsonObject(v['position']).entries)
           e.key: e.value is int ? e.value as int : _badLive(),
@@ -479,6 +480,18 @@ class LiveStatement {
   /// Commission older than the owner's due days is unpaid: no new offers until finance records a payment (D4).
   final bool commissionOverdue;
   final int? commissionDueDays;
+
+  /// When the oldest unpaid commission falls due: its delivery plus the owner's due days. Null when nothing is
+  /// unpaid or nothing is ever overdue.
+  final DateTime? commissionDueBy;
+  static DateTime? _dueBy(Object? due) {
+    if (due is! Map) return null;
+    final days = due['dueDays'], oldest = due['oldestUnpaidAt'];
+    if (days is! int || oldest is! String) return null;
+    final at = DateTime.tryParse(oldest);
+    return at?.add(Duration(days: days));
+  }
+
   final DateTime periodStart, periodEnd;
   final List<LiveEntry> rows;
 

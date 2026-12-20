@@ -31,3 +31,5 @@ export function closeCommand(row: DueRider, note: string): Record<string, unknow
 export function adjustmentCommand(row: Settlement, input: { direction: string; amount: string; reason: string; note: string }): Record<string, unknown>;
 export function answerCommand(row: Settlement, event: SettlementEvent, action: string, note: string): Record<string, unknown>;
 export function cairoRange(back: number, now?: Date): { from: string; to: string };
+export function waitingPayment(row: Settlement): SettlementEvent | null;
+export function settlementFigures(due: DueRider[] | null | undefined, open: Settlement[] | null | undefined): { runningCommissionPiasters: number | null; waitingPiasters: number | null; owedPiasters: number | null; disputes: number | null };

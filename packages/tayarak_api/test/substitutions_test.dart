@@ -414,7 +414,9 @@ void main() {
       }, role: 'RIDER');
       await tester.pumpWidget(app(RiderLiveScreen(api: api)));
       await tester.pumpAndSettle();
-      expect(find.text('لبن × 1  (× 3)'), findsOneWidget);
+      // One left of three: the count in its box, the old count struck out under the name.
+      expect(find.text('1×'), findsOneWidget);
+      expect(find.text('كان × 3'), findsOneWidget);
       expect(find.text('دفعت ${egp(1000)} واستلمت'), findsOneWidget);
     },
   );

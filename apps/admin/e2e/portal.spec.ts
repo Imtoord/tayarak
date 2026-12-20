@@ -31,7 +31,9 @@ test('landing page is Arabic, right-to-left, accessible, and switches to English
 test('sign-in refuses a wrong password and stays on the form', async ({ page }, testInfo) => {
   const world = fixture(), console = watchConsole(page);
   await page.goto(world.baseUrl + '/overview');
-  await expect(page.getByRole('heading', { level: 1, name: 'كل طلب، من كل محل، في رحلة واحدة.' })).toBeVisible();
+  // Design v5: the sign-in card's heading is the page's main heading; the way a shop joins sits beside it.
+  await expect(page.getByRole('heading', { level: 1, name: 'تسجيل الدخول' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 2, name: 'عندك محل؟' })).toBeVisible();
   await expectAccessible(page, testInfo, 'sign-in');
   await signIn(page, world.superAdmin.phone, 'this-is-not-the-right-password');
   await expect(page.locator('form.login-card').getByRole('alert')).toBeVisible();
@@ -48,9 +50,10 @@ test('super admin: overview, English and back, regions, orders, support chats, f
     await expect(page.locator('.topbar h1')).toHaveText('نظرة عامة');
     await chooseRegion(page, world.region.id);
     await expect(page.getByRole('heading', { level: 2, name: 'المنطقة دلوقتي' })).toBeVisible();
-    await expect(page.getByRole('heading', { level: 3, name: 'محتاج تدخّل' })).toBeVisible();
-    await expect(page.locator('.metrics')).toContainText('طلبات جديدة النهارده');
-    await expect(page.locator('.sidebar-user')).toContainText(world.superAdmin.name);
+    await expect(page.getByRole('heading', { level: 2, name: 'محتاج تدخل منك' })).toBeVisible();
+    await expect(page.locator('.kpis')).toContainText('طلبات جديدة النهارده');
+    // Design v5: the account also sits at the foot of the «كل الأقسام» sheet; the sidebar's is the first.
+    await expect(page.locator('.sidebar-user').first()).toContainText(world.superAdmin.name);
     // The seed's second region takes real orders, so the bar must say so (money-mode.test.mjs covers the other texts).
     await expect(page.locator('.topbar')).toContainText(/طلبات حقيقية بالكاش شغالة في \d+ منطقة/);
     await expect(page.locator('.skeletons')).toHaveCount(0);
@@ -65,7 +68,7 @@ test('super admin: overview, English and back, regions, orders, support chats, f
     await expect(page.getByRole('heading', { level: 2, name: 'The region now' })).toBeVisible();
     await openMenu(page);
     const nav = page.getByRole('navigation', { name: 'Portal sections' });
-    await nav.getByRole('link', { name: 'Regions', exact: true }).click();
+    await nav.getByRole('link', { name: 'Regions and services', exact: true }).click();
     await expect(page.locator('.topbar h1')).toHaveText('Regions');
     await expect(page.locator('html')).toHaveAttribute('lang', 'en');
     await expect(page.getByRole('heading', { level: 2, name: 'Service regions' })).toBeVisible();
@@ -78,9 +81,12 @@ test('super admin: overview, English and back, regions, orders, support chats, f
   });
 
   await test.step('regions: list and add a region', async () => {
-    await openScreen(page, 'المناطق', 'المناطق');
+    await openScreen(page, 'المناطق والخدمات', 'المناطق');
     await expect(page.getByRole('heading', { level: 2, name: 'مناطق الخدمة' })).toBeVisible();
-    await expect(page.getByRole('heading', { level: 3, name: world.region.name })).toBeVisible();
+    // Design v5: the regions are tabs; the chosen one shows its boundary and, beside it, its services.
+    await page.getByRole('group', { name: 'المناطق' }).getByRole('button', { name: world.region.name, exact: true }).click();
+    await expect(page.getByRole('heading', { level: 3, name: world.region.name, exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 3, name: `الخدمات في ${world.region.name}` })).toBeVisible();
     const name = `منطقة من المتصفح ${world.run}-${mobile ? 'm' : 'd'}`;
     await page.getByRole('button', { name: 'منطقة جديدة' }).click();
     const form = page.locator('form.edit-form');
@@ -89,25 +95,28 @@ test('super admin: overview, English and back, regions, orders, support chats, f
     await form.getByLabel('سبب التغيير').fill('اختبار آلي ببيانات مصطنعة');
     await form.getByRole('button', { name: 'إضافة المنطقة' }).click();
     await expect(page.locator('.portal-success', { hasText: 'المنطقة اتضافت.' })).toBeVisible();
-    await expect(page.getByRole('heading', { level: 3, name })).toBeVisible();
+    // The new region opens at once.
+    await expect(page.getByRole('heading', { level: 3, name, exact: true })).toBeVisible();
     await expectAccessible(page, testInfo, 'regions');
   });
 
   await test.step('orders list and one order in detail', async () => {
     await openScreen(page, 'الطلبات', 'الطلبات');
-    await expect(page.getByRole('heading', { level: 2, name: 'كل طلبات مناطقك' })).toBeVisible();
-    const card = page.locator('article.case-card').filter({ has: page.getByRole('heading', { name: `طلب ${order.code}` }) });
-    await expect(card).toBeVisible();
-    await expect(card).toContainText('اتأكد');
-    await card.getByRole('button', { name: 'عرض المحلات والمنتجات' }).click();
-    await expect(card.locator('.branch-list')).toContainText(world.branch);
-    await expect(card.locator('.branch-list')).toContainText(`${world.product} × 2`);
-    await expect(card.getByRole('button', { name: 'إخفاء المحلات' })).toHaveAttribute('aria-expanded', 'true');
+    // Design v5: the orders are a table, and an order opens in the panel beside it.
+    const row = page.locator('table.data-table tbody tr').filter({ hasText: `طلب ${order.code}` });
+    await expect(row).toBeVisible();
+    await expect(row).toContainText('اتأكد');
+    const details = row.getByRole('button', { name: `تفاصيل طلب ${order.code}` });
+    await details.click();
+    const shops = page.locator('aside.side-panel .panel-shops');
+    await expect(shops).toContainText(world.branch);
+    await expect(shops).toContainText(`${world.product} × 2`);
+    await expect(details).toHaveAttribute('aria-expanded', 'true');
     await expectAccessible(page, testInfo, 'orders');
   });
 
   await test.step('support chats', async () => {
-    await openScreen(page, 'المحادثات', 'خدمة العملاء');
+    await openScreen(page, 'خدمة العملاء › المحادثات', 'خدمة العملاء');
     await expect(page.getByRole('heading', { level: 2, name: 'المحادثات' })).toBeVisible();
     await chooseRegion(page, world.region.id);
     await expect(page.locator('.skeletons')).toHaveCount(0);
@@ -115,7 +124,7 @@ test('super admin: overview, English and back, regions, orders, support chats, f
   });
 
   await test.step('finance: commissions of live orders', async () => {
-    await openScreen(page, 'عمولات الطلبات الحقيقية', 'عمولات الطلبات الحقيقية');
+    await openScreen(page, 'المراجعة المحاسبية › عمولات الطلبات الحقيقية', 'عمولات الطلبات الحقيقية');
     await expect(page.getByRole('heading', { level: 2, name: 'عمولات الطلبات الحقيقية' })).toBeVisible();
     await chooseRegion(page, world.region.id);
     // A fresh synthetic region has no commission entries: nothing waits for a second confirmation or a reversal.
@@ -136,47 +145,47 @@ test('merchant: branch orders, dark theme, add and edit a product, sign-out', as
   await signIn(page, world.merchant.phone, world.password);
 
   await test.step('branch orders: see the new order', async () => {
-    await expect(page.locator('.topbar h1')).toHaveText('بوابة المحلات');
-    await expect(page.getByRole('heading', { level: 2, name: 'طلبات فروعك' })).toBeVisible();
+    await expect(page.locator('.topbar h1')).toHaveText('طلبات النهارده');
     // A shop account sees only shop screens.
     await openMenu(page);
     const nav = page.getByRole('navigation', { name: 'أقسام البوابة' });
-    await expect(nav.getByRole('link', { name: 'المنتجات', exact: true })).toBeVisible();
-    for (const staffOnly of ['المناطق', 'الطلبات', 'عمولات الطلبات الحقيقية', 'المحادثات']) await expect(nav.getByRole('link', { name: staffOnly, exact: true })).toHaveCount(0);
+    await expect(nav.getByRole('link', { name: 'المنيو', exact: true })).toBeVisible();
+    for (const staffOnly of ['المناطق والخدمات', 'نظرة عامة', 'المراجعة المحاسبية', 'خدمة العملاء']) await expect(nav.getByRole('link', { name: staffOnly, exact: true })).toHaveCount(0);
     if (mobile) {
       await expectAccessible(page, testInfo, 'merchant-menu');
-      await page.locator('.menu-toggle').click();
+      await closeMenu(page);
       await expect(nav).toBeHidden();
       await expect(page.getByRole('navigation', { name: 'وصول سريع' }).getByRole('link')).toHaveCount(4);
     }
     // The board: the new order waits in the first column. On top: one switch for the shop, and nothing else to set.
-    await expect(page.getByRole('region', { name: 'طلبات جديدة' })).toContainText(order.code);
+    await expect(page.getByRole('region', { name: 'جديد' })).toContainText(order.code);
     await expect(page.getByRole('switch')).toHaveAttribute('aria-checked', 'true');
     await expect(page.locator('.figures')).toHaveCount(0);
-    const card = page.locator('article.stops-card').filter({ has: page.getByRole('heading', { level: 3, name: `طلب ${order.code}` }) });
+    const card = page.locator('article.order-card').filter({ has: page.getByRole('heading', { level: 3, name: `طلب ${order.code}` }) });
     await expect(card).toContainText(world.product);
-    await expect(card).toContainText('طلب جديد');
+    await expect(card.getByRole('button', { name: 'اقبل الطلب' })).toBeVisible();
     await expectAccessible(page, testInfo, 'merchant-orders');
   });
 
   await test.step('the rest of the order is behind one button, and the shop’s settings have their own page', async () => {
-    const card = page.locator('article.stops-card').filter({ has: page.getByRole('heading', { level: 3, name: `طلب ${order.code}` }) });
+    const card = page.locator('article.order-card').filter({ has: page.getByRole('heading', { level: 3, name: `طلب ${order.code}` }) });
     await expect(card.getByText('منتج ناقص أو محتاج بديل')).toBeHidden();
     await card.getByLabel(`خيارات طلب ${order.code}`).click();
     await expect(card.getByText('منتج ناقص أو محتاج بديل')).toBeVisible();
     await expectAccessible(page, testInfo, 'merchant-order-more');
-    await openScreen(page, 'إعدادات المحل', 'إعدادات المحل');
+    await openScreen(page, 'مواعيد الشغل', 'مواعيد الشغل');
     await expect(page.getByText('فتح وقفل الفروع ووقت التجهيز')).toBeVisible();
+    await openScreen(page, 'إعدادات المحل', 'إعدادات المحل');
     await expect(page.getByRole('region', { name: 'الإشعارات' })).toBeVisible();
     await expectAccessible(page, testInfo, 'merchant-settings');
-    await openScreen(page, 'طلبات الفروع', 'بوابة المحلات');
+    await openScreen(page, 'الطلبات', 'طلبات النهارده');
   });
 
   await test.step('accepting is refused while real orders are off', async () => {
-    const card = page.locator('article.stops-card').filter({ has: page.getByRole('heading', { level: 3, name: `طلب ${order.code}` }) });
+    const card = page.locator('article.order-card').filter({ has: page.getByRole('heading', { level: 3, name: `طلب ${order.code}` }) });
     // Real orders are not open in any region by default (live cash-on-delivery settings are off), so the API refuses
     // the status change and the portal says so plainly instead of pretending the order moved on.
-    await card.getByRole('button', { name: 'قبول الطلب' }).click();
+    await card.getByRole('button', { name: 'اقبل الطلب' }).click();
     await expect(page.getByRole('alert').filter({ hasText: 'الخدمة دي غير مفعّلة حاليًا.' })).toBeVisible();
   });
 
@@ -188,9 +197,9 @@ test('merchant: branch orders, dark theme, add and edit a product, sign-out', as
   });
 
   await test.step('catalog: add a product', async () => {
-    await openScreen(page, 'المنتجات', 'المنتجات');
-    await expect(page.getByRole('heading', { level: 3, name: world.product })).toBeVisible();
-    await page.getByRole('button', { name: 'إضافة منتج' }).click();
+    await openScreen(page, 'المنيو', 'المنيو');
+    await expect(page.getByRole('row').filter({ hasText: world.product }).first()).toBeVisible();
+    await page.getByRole('button', { name: 'منتج جديد' }).click();
     const form = page.locator('section.panel').filter({ has: page.getByRole('heading', { name: 'منتج جديد' }) }).locator('form.edit-form');
     const name = `عدس تجريبي ${world.run}-${mobile ? 'm' : 'd'}`;
     await form.getByLabel('اسم المنتج').fill(name);
@@ -201,22 +210,22 @@ test('merchant: branch orders, dark theme, add and edit a product, sign-out', as
     await form.getByLabel('الكمية المتاحة').fill('7');
     await form.getByRole('button', { name: 'حفظ المنتج' }).click();
     await expect(form.locator('.quick-done', { hasText: `${name} اتحفظ، وهيظهر للعملاء بعد مراجعة الإدارة.` })).toBeVisible();
-    const card = page.locator('article.case-card').filter({ has: page.getByRole('heading', { level: 3, name }) });
+    const card = page.getByRole('row').filter({ hasText: name });
     await expect(card).toContainText('مستني مراجعة الإدارة');
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
     await expectAccessible(page, testInfo, 'catalog-dark');
   });
 
   await test.step('catalog: change a price', async () => {
-    const card = page.locator('article.case-card').filter({ has: page.getByRole('heading', { level: 3, name: world.product }) });
-    await card.getByRole('button', { name: `تعديل ${world.product}` }).click();
+    await page.getByRole('button', { name: `تعديل ${world.product}` }).click();
+    const card = page.locator('tr.row-detail form.edit-form');
     // Both viewports edit the same seeded product, so each sets its own price (an unchanged price is not a change).
     const [typed, shown] = mobile ? ['28.75', '28.75'] : ['27.5', '27.50'];
     await card.getByLabel('السعر بالجنيه').fill(typed);
     await card.getByLabel('سبب التغيير').fill('تعديل سعر في اختبار آلي');
     await card.getByRole('button', { name: 'حفظ التغيير' }).click();
     await expect(page.locator('.portal-success', { hasText: 'المنتج اتحفظ.' })).toBeVisible();
-    await expect(card.locator('.case-total').first()).toContainText(shown);
+    await expect(page.getByRole('row').filter({ hasText: world.product }).first().locator('.cell-price')).toContainText(shown);
   });
 
   await test.step('sign out', async () => { await signOut(page); });
@@ -226,7 +235,7 @@ test('merchant: branch orders, dark theme, add and edit a product, sign-out', as
 test('a real order is cancelled by support, and an old stuck one is closed by its shop', async ({ page }, testInfo) => {
   const world = fixture(), console = watchConsole(page), viewport = testInfo.project.name === 'mobile' ? 'mobile' : 'desktop';
   const open = world.live.open[viewport], stuck = world.live.stuck[viewport];
-  const shopCard = (code: string) => page.locator('article.stops-card').filter({ has: page.getByRole('heading', { level: 3, name: `طلب ${code}` }) });
+  const shopCard = (code: string) => page.locator('article.order-card').filter({ has: page.getByRole('heading', { level: 3, name: `طلب ${code}` }) });
 
   await test.step('support finds the order and cancels it with a reason', async () => {
     await page.goto(world.baseUrl + '/support');
@@ -254,7 +263,7 @@ test('a real order is cancelled by support, and an old stuck one is closed by it
     await signIn(page, world.live.merchant.phone, world.password);
     const waiting = shopCard(stuck.code);
     await expect(waiting).toContainText('الطلب ده بيتلغى. وقّف التجهيز');
-    for (const name of ['قبول الطلب', 'مش هقدر أجهّزه']) await expect(waiting.getByRole('button', { name })).toHaveCount(0);
+    for (const name of ['اقبل الطلب', 'مش هقدر أجهّزه']) await expect(waiting.getByRole('button', { name })).toHaveCount(0);
     await expect(waiting).not.toContainText('المندوب هيدفع للفرع');
     await expect(waiting.getByRole('button', { name: 'البضاعة رجعت الفرع' })).toBeEnabled();
     await expectAccessible(page, testInfo, 'merchant-cancelling');
@@ -265,7 +274,7 @@ test('a real order is cancelled by support, and an old stuck one is closed by it
     await page.getByRole('button', { name: 'كل المعروض' }).click();
     for (const code of [stuck.code, open.code]) {
       await expect(shopCard(code)).toContainText('محدش دفع فيه حاجة');
-      for (const name of ['قبول الطلب', 'بدء التجهيز', 'مش هقدر أجهّزه', 'البضاعة رجعت الفرع']) await expect(shopCard(code).getByRole('button', { name })).toHaveCount(0);
+      for (const name of ['اقبل الطلب', 'الطلب جاهز', 'مش هقدر أجهّزه', 'البضاعة رجعت الفرع']) await expect(shopCard(code).getByRole('button', { name })).toHaveCount(0);
     }
     await signOut(page);
   });

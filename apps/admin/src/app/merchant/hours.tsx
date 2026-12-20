@@ -9,7 +9,7 @@ import { useRecovery } from '../use-recovery';
 import { ApiError, type WebSession } from '../web-session.mjs';
 
 /** Weekly opening hours, holidays and temporary closures of each branch. Orders already taken are not touched by any of it. */
-export default function Hours({ session, expired }: { session: WebSession; expired: () => void }) {
+export default function Hours({ session, expired , expanded = false }: { session: WebSession; expired: () => void; expanded?: boolean }) {
   const t = useT();
   const desk = useRecovery(session, expired, accepted), { read } = desk, locked = desk.busy || desk.uncertain;
   const [branches, setBranches] = useState<Branch[]>([]), [views, setViews] = useState<Record<string, HoursView>>({}), [forms, setForms] = useState<Record<string, ScheduleForm>>({});
@@ -30,7 +30,7 @@ export default function Hours({ session, expired }: { session: WebSession; expir
   const save = (branch: Branch) => attempt(() => desk.send(`branches/${branch.id}/hours`, scheduleBody(forms[branch.id], views[branch.id].version), t('مواعيد الفرع اتحفظت.'), load, 'PUT'));
   const addClosure = (branch: Branch) => attempt(() => { const body = closureBody(closing[branch.id] ?? { startsAt: '', endsAt: '', reason: '' }); desk.send(`branches/${branch.id}/closures`, body, t('القفل اتسجل.'), async () => { setClosing(all => ({ ...all, [branch.id]: { startsAt: '', endsAt: '', reason: '' } })); await load(); }); });
   const removeClosure = (branch: Branch, row: ClosureRow) => desk.send(`branches/${branch.id}/closures/${row.id}`, {}, t('القفل اتشال.'), load, 'DELETE');
-  return <details className="panel opening"><summary>{t('مواعيد الفتح والإجازات')}{Object.values(views).some(view => !view.openNow) && <> • {t('في فرع مقفول دلوقتي')}</>}</summary><RecoveryStatus {...desk} />
+  return <details className="panel opening" open={expanded || undefined}><summary>{t('مواعيد الفتح والإجازات')}{Object.values(views).some(view => !view.openNow) && <> • {t('في فرع مقفول دلوقتي')}</>}</summary><RecoveryStatus {...desk} />
     {problem && <p role="alert" className="portal-error">{t(problem)}</p>}
     <p className="small-note">{t('المواعيد بتوقيت القاهرة. لو ما حطيتش مواعيد، الفرع بيفضل فاتح طول ما هو مفتوح من زر الفتح والقفل. الطلبات اللي اتقبلت قبل القفل بتكمل عادي.')}</p>
     <ul className="branch-list">{branches.map(branch => { const view = views[branch.id], form = forms[branch.id]; if (!view || !form) return null; const current = closing[branch.id] ?? { startsAt: '', endsAt: '', reason: '' };

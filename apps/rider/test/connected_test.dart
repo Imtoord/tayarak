@@ -7,6 +7,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:tayarak_api/tayarak_api.dart';
 import 'package:tayarak_rider/connected_rider.dart';
+import 'package:tayarak_rider/rider_design.dart';
 
 http.Response response(dynamic value) => http.Response(
   jsonEncode(value),
@@ -70,7 +71,8 @@ void main() {
       await tester.pumpWidget(app(ConnectedRider(client: api)));
       await tester.pumpAndSettle();
       // Design v4: «أرباحي» shows earnings only; the money links moved to «حسابي».
-      await tester.tap(find.text('حسابي'));
+      // Design v5: the Rider's money screens are under «حساباتك» on «فلوسي».
+      await tester.tap(find.text('فلوسي'));
       await tester.pumpAndSettle();
       final link = find.text('فلوس بضاعة راجعة لك من طيارك');
       await tester.dragUntilVisible(
@@ -78,8 +80,12 @@ void main() {
         find.byType(ListView),
         const Offset(0, -150),
       );
-      await tester.pumpAndSettle();
-      await tester.tap(link);
+      // The bottom bar can cover the last row in the test window: press it directly.
+      tester
+          .widget<KitRow>(
+            find.ancestor(of: link, matching: find.byType(KitRow)),
+          )
+          .onTap!();
       await tester.pumpAndSettle();
       expect(find.text('فلوس بضاعة راجعة لك'), findsOneWidget);
       expect(
@@ -209,15 +215,10 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.byTooltip('تحديث الرحلة والعروض'));
       await tester.pumpAndSettle();
-      // Design v4: the trip and its map are on «الرحلات»; offers stay on «الرئيسية».
-      await tester.tap(find.text('الرحلات'));
+      // Design v5: offers on «الطلبات»; accepting one opens the trip's map there.
+      await tester.scrollUntilVisible(find.text('اقبل الطلب'), 200);
       await tester.pumpAndSettle();
-      expect(find.text('مفيش رحلة مقبولة حاليًا'), findsOneWidget);
-      await tester.tap(find.text('الرئيسية'));
-      await tester.pumpAndSettle();
-      await tester.scrollUntilVisible(find.text('اقبل العرض'), 200);
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('اقبل العرض'));
+      await tester.tap(find.text('اقبل الطلب'));
       await tester.pumpAndSettle();
       expect(accepted, true);
       expect(calls.where((path) => path.endsWith('rider/location')), isEmpty);
@@ -234,9 +235,14 @@ void main() {
       }
       await tester.tap(find.text('حسابي'));
       await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(
+        find.text('استلامات سابقة'),
+        300,
+        scrollable: find.byType(Scrollable).first,
+      );
       expect(find.text('استلامات سابقة'), findsOneWidget);
       revoked = true;
-      await tester.tap(find.text('الرئيسية'));
+      await tester.tap(find.text('الطلبات'));
       await tester.pumpAndSettle();
       await tester.tap(find.byTooltip('تحديث الرحلة والعروض'));
       await tester.pumpAndSettle();

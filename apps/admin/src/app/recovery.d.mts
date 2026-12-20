@@ -19,3 +19,4 @@ export class RecoveryCommands {
   send(path: string, body: Record<string, unknown>, method?: string, picture?: Blob): Promise<unknown>;
   retry(): Promise<unknown>;
 }
+export function recoveryFigures(requests: Pick<Cancellation, 'canProcess'>[], cases: Pick<ReturnCase, 'actions' | 'state'>[]): { cancellations: number; cases: number; mine: number; withRider: number };

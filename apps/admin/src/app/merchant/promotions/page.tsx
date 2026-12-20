@@ -1,7 +1,9 @@
 'use client';
 import { useI18n, useT } from '../../../l10n/provider';
 import { useCallback, useEffect, useState } from 'react';
-import { accepted } from '../../management.mjs';
+import Link from 'next/link';
+import { accepted, parseProducts, parseVendors, type Product } from '../../management.mjs';
+import { offerPercent } from '../../menu.mjs';
 import { consequence, describeRule, merchantAnswers, parseMerchantPromotions, type Promotion, promotionStates, usageLine } from '../../promotions.mjs';
 import RecoveryStatus from '../../recovery-status';
 import SessionGate from '../../session-gate';
@@ -34,5 +36,35 @@ function ShopPromotions({ session, expired }: { session: WebSession; expired: ()
       {row.status === 'ACTIVE' && <p className="small-note">{t('عايز توقفه؟ كلّم المساعدة والإدارة هتوقفه.')}</p>}
     </article>; })}</section></>;
 }
+/**
+ * «منتجات عليها عرض» (design v5): every product of the shop's branches with a price before the offer. The customer pays
+ * the price; the old one is only shown struck out. The offer is changed on the product, in «المنيو».
+ */
+function ProductDeals({ session, expired }: { session: WebSession; expired: () => void }) {
+  const { t, money, date } = useI18n();
+  const desk = useRecovery(session, expired, accepted), { read } = desk;
+  const [rows, setRows] = useState<(Product & { branch: string })[] | null>(null);
+  const load = useCallback(async () => {
+    const branches: { id: string; label: string }[] = [];
+    for (let cursor = ''; ;) { const page = parseVendors(await session.request(`vendors${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ''}`)); branches.push(...page.flatMap(vendor => vendor.branches)); if (page.length < 50) break; cursor = page[page.length - 1].id; }
+    const found: (Product & { branch: string })[] = [];
+    for (const branch of branches.slice(0, 10)) for (let cursor = ''; ;) {
+      const page = parseProducts(await session.request(`branches/${encodeURIComponent(branch.id)}/products${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ''}`));
+      found.push(...page.filter(row => row.wasPricePiasters).map(row => ({ ...row, branch: branch.label })));
+      if (page.length < 50 || found.length > 200) break; cursor = page[page.length - 1].id;
+    }
+    setRows(found);
+  }, [session]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => { read(load); }, [load]);
+  return <section className="screen-part" aria-labelledby="product-deals"><div className="section-head"><h2 id="product-deals">{t('منتجات عليها عرض')}</h2><Link className="button outline" href="/catalog">{t('عدّل العروض من المنيو')}</Link></div>
+    <RecoveryStatus {...desk} />
+    {rows && !rows.length && <Empty title={t('مفيش منتجات عليها عرض')}>{t('من «المنيو» اكتب للمنتج «السعر قبل العرض».')}</Empty>}
+    {!!rows?.length && <div className="table-card"><table className="data-table stack"><thead><tr><th scope="col">{t('المنتج')}</th><th scope="col">{t('السعر قبل')}</th><th scope="col">{t('السعر دلوقتي')}</th><th scope="col">{t('الخصم')}</th><th scope="col">{t('بينتهي')}</th><th scope="col">{t('الحالة')}</th></tr></thead>
+      <tbody>{rows.map(row => <tr key={row.id}><td className="cell-wide"><strong>{row.name}</strong><small>{row.branch}</small></td><td><s className="muted"><bdi>{money(row.wasPricePiasters!)}</bdi></s></td><td><strong className="red-text"><bdi>{money(row.pricePiasters)}</bdi></strong></td>
+        <td><Badge tone="danger">{t('{percent}%', { percent: offerPercent(row.wasPricePiasters!, row.pricePiasters) })}</Badge></td><td>{row.offerEndsAt ? date(row.offerEndsAt, 'dateTime') : t('مفتوح')}</td>
+        <td><Badge tone={row.isAvailable && row.isApproved ? 'success' : 'neutral'}>{!row.isApproved ? t('مستني مراجعة الإدارة') : row.isAvailable ? t('متاح') : t('متوقف')}</Badge></td></tr>)}</tbody></table></div>}
+    <p className="small-note">{t('العرض بيظهر للعميل في تبويب «عروض» وعلى صفحة محلك. سعر المنتج بعد العرض هو اللي العميل بيدفعه.')}</p></section>;
+}
 export default function Page() {
-  const t = useT(); return <SessionGate title={t('عروض فروعك')} roles={['MERCHANT']}>{(session, expired) => <ShopPromotions session={session} expired={expired} />}</SessionGate>; }
+  const t = useT(); return <SessionGate title={t('عروض فروعك')} roles={['MERCHANT']}>{(session, expired) => <><ShopPromotions session={session} expired={expired} /><ProductDeals session={session} expired={expired} /></>}</SessionGate>; }

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { arrivedSince, inboxLabels, parseInbox } from '../src/app/inbox.mjs';
+import { arrivedSince, countsByHref, inboxLabels, parseInbox } from '../src/app/inbox.mjs';
 
 const row = (key, count, latest = '2026-12-15T08:00:00.000Z', href = '/join-requests') => ({ key, count, href, latest });
 
@@ -21,4 +21,10 @@ test('opening the portal does not ring; more of a kind or a newer one does', () 
   assert.deepEqual(arrivedSince(first, parseInbox({ items: [row('joinRequests', 1, '2026-12-15T08:05:00.000Z')] })), ['joinRequests'], 'one decided, another arrived');
   assert.deepEqual(arrivedSince(first, parseInbox({ items: [] })), [], 'decided');
   assert.deepEqual(arrivedSince(first, parseInbox({ items: [row('joinRequests', 1), row('needsDispatch', 1, null, '/operations')] })), ['needsDispatch']);
+});
+
+test('the menu shows what waits, added up per screen', () => {
+  const inbox = parseInbox({ items: [{ key: 'cancellations', count: 2, href: '/recovery' }, { key: 'liveReturns', count: 1, href: '/recovery' }, { key: 'supportOpen', count: 4, href: '/support' }] });
+  assert.deepEqual(countsByHref(inbox), { '/recovery': 3, '/support': 4 });
+  assert.deepEqual(countsByHref(parseInbox({ items: [] })), {});
 });

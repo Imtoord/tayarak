@@ -9,7 +9,7 @@ import { useRecovery } from './use-recovery';
 import { ApiError, type WebSession } from './web-session.mjs';
 
 /** One help request, for the team and for the shop that asked. */
-export default function SupportThread({ session, expired, id, desk, onBack, onOrder }: { session: WebSession; expired: () => void; id: string; desk: boolean; onBack: () => void; onOrder?: (orderId: string) => void }) {
+export default function SupportThread({ session, expired, id, desk, onBack, onOrder, onChanged }: { session: WebSession; expired: () => void; id: string; desk: boolean; onBack: () => void; onOrder?: (orderId: string) => void; onChanged?: () => void }) {
   const { t, date } = useI18n();
   const work = useRecovery(session, expired, accepted), { read } = work, locked = work.busy || work.uncertain;
   const [thread, setThread] = useState<Thread | null>(null), [draft, setDraft] = useState(''), [note, setNote] = useState(false);
@@ -20,10 +20,10 @@ export default function SupportThread({ session, expired, id, desk, onBack, onOr
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => { read(load); }, [load]);
   const path = `support/tickets/${encodeURIComponent(id)}`;
-  const send = (event: FormEvent) => { event.preventDefault(); const message = plain(draft); if (message) work.send(`${path}/messages`, { message, ...(desk && note ? { internal: true } : {}) }, note ? t('الملاحظة اتحفظت للفريق بس.') : t('الرد اتبعت.'), async () => { setDraft(''); setNote(false); await load(); }); };
-  const change = (body: Record<string, unknown>, done: string) => work.send(path, { expectedVersion: thread!.version, ...body }, done, load, 'PATCH');
+  const send = (event: FormEvent) => { event.preventDefault(); const message = plain(draft); if (message) work.send(`${path}/messages`, { message, ...(desk && note ? { internal: true } : {}) }, note ? t('الملاحظة اتحفظت للفريق بس.') : t('الرد اتبعت.'), async () => { setDraft(''); setNote(false); await load(); onChanged?.(); }); };
+  const change = (body: Record<string, unknown>, done: string) => work.send(path, { expectedVersion: thread!.version, ...body }, done, async () => { await load(); onChanged?.(); }, 'PATCH');
   const state = thread && ticketState(thread, desk);
-  return <><div className="button-row"><button onClick={onBack}>{t('رجوع للقايمة')}</button><button disabled={work.busy} onClick={() => read(load)}><Icon name="refresh" /><span className="label">{t('تحديث')}</span></button></div>
+  return <><div className="button-row thread-tools"><button onClick={onBack}>{t('رجوع للقايمة')}</button><button disabled={work.busy} onClick={() => read(load)}><Icon name="refresh" /><span className="label">{t('تحديث')}</span></button></div>
     {!thread && work.busy && <Skeleton rows={1} />}
     {thread && <article className="panel thread"><header className="map-heading"><div><h3>{t(topics[thread.topic])}</h3><p>{t('رقم {code}', { code: thread.code })}{thread.orderCode && <> • {t('طلب {code}', { code: thread.orderCode })}</>}{desk && <> • {thread.openedBy} ({askers[thread.openerRole!] ? t(askers[thread.openerRole!]) : t('حساب')})</>}</p></div><Badge tone={state!.tone}>{t(state!.label)}</Badge></header>
       <ol className="messages">{thread.messages.map(row => <li key={row.id} data-side={row.fromStaff ? 'staff' : 'asker'} data-internal={row.internal || undefined}><strong>{row.internal ? t('ملاحظة للفريق • {author}', { author: row.author }) : row.fromStaff ? desk ? row.author : t('طيارك') : desk ? thread.openedBy : t('أنت')}</strong><p>{row.body}</p><time dateTime={row.createdAt}>{date(row.createdAt)}</time></li>)}</ol>

@@ -108,10 +108,17 @@ void main() {
     });
     await tester.pumpWidget(app(FavoritesScreen(api: api)));
     await tester.pumpAndSettle();
+    // Shops and products each have their tab, with how many are saved; shops come first.
+    expect(find.text('محلات 1'), findsOneWidget);
+    expect(find.text('سوبر ماركت السلام'), findsOneWidget);
+    expect(find.text('مقفول دلوقتي'), findsOneWidget);
+    expect(find.text('عيش بلدي'), findsNothing);
+    await tester.tap(find.text('منتجات 2'));
+    await tester.pumpAndSettle();
     expect(find.text('عيش بلدي'), findsOneWidget);
     expect(find.textContaining('مخبز النور'), findsOneWidget);
     expect(find.text('عنصر مش متاح'), findsOneWidget);
-    expect(find.text('مقفول دلوقتي'), findsOneWidget);
+    expect(find.text('مقفول دلوقتي'), findsNothing);
     await tester.tap(find.byTooltip('شيل عيش بلدي من المفضلة'));
     await tester.pumpAndSettle();
     expect(removed.single, endsWith('products/p1'));

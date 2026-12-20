@@ -4,6 +4,7 @@ library;
 import 'package:material_ui/material_ui.dart';
 
 import 'l10n.dart';
+import 'rider_kit.dart';
 import 'tayarak_api.dart';
 import 'ui.dart';
 
@@ -86,6 +87,7 @@ class _RiderPerformanceScreenState extends State<RiderPerformanceScreen> {
     load();
   }
 
+  /// One figure as a tile (design v5 ٣١): an icon, the number big, its name, and how it is counted. No charts.
   Widget figure(
     IconData icon,
     String title,
@@ -96,18 +98,61 @@ class _RiderPerformanceScreenState extends State<RiderPerformanceScreen> {
     container: true,
     label: '$title: $value. $explanation',
     excludeSemantics: true,
-    child: Card(
-      child: ListTile(
-        leading: Icon(icon),
-        title: Text(title),
-        subtitle: Text(reason == null ? explanation : '$explanation\n$reason'),
-        trailing: Text(
-          value,
-          style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
-        ),
-        isThreeLine: true,
+    child: Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: tayarakCanvas,
+        borderRadius: BorderRadius.circular(18),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            width: 40,
+            height: 40,
+            decoration: BoxDecoration(
+              color: tayarakSurface,
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Icon(icon, color: tayarakInk, size: 22),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            value,
+            style: const TextStyle(
+              fontSize: 26,
+              fontWeight: FontWeight.w900,
+              height: 1.25,
+            ),
+          ),
+          Text(
+            title,
+            style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
+          ),
+          Text(
+            reason == null ? explanation : '$explanation\n$reason',
+            style: const TextStyle(color: tayarakMuted, fontSize: 12.5),
+          ),
+        ],
       ),
     ),
+  );
+
+  /// Tiles two by two on a phone, one by one when the text is very large.
+  Widget grid(List<Widget> tiles) => LayoutBuilder(
+    builder: (context, box) {
+      final two =
+          box.maxWidth >= 320 &&
+          MediaQuery.textScalerOf(context).scale(10) <= 15;
+      final width = two ? (box.maxWidth - 12) / 2 : box.maxWidth;
+      return Wrap(
+        spacing: 12,
+        runSpacing: 12,
+        children: [
+          for (final tile in tiles) SizedBox(width: width, child: tile),
+        ],
+      );
+    },
   );
 
   List<Widget> figures(RiderPerformance d) {
@@ -197,8 +242,8 @@ class _RiderPerformanceScreenState extends State<RiderPerformanceScreen> {
   Widget build(BuildContext context) {
     final d = data;
     return Scaffold(
-      appBar: AppBar(title: Text(tr('أدائي'))),
-      body: PageBody(
+      appBar: riderBar(context, tr('أدائي')),
+      body: KitPage(
         onRefresh: load,
         children: [
           Notice(
@@ -207,17 +252,13 @@ class _RiderPerformanceScreenState extends State<RiderPerformanceScreen> {
             ),
             tone: Tone.info,
           ),
-          Align(
-            alignment: AlignmentDirectional.centerStart,
-            child: SegmentedButton<int>(
-              segments: [
-                ButtonSegment(value: 7, label: Text(tr('آخر 7 أيام'))),
-                ButtonSegment(value: 30, label: Text(tr('آخر 30 يوم'))),
-              ],
-              selected: {days},
-              onSelectionChanged: (s) => pick(s.first),
-            ),
+          const SizedBox(height: 4),
+          KitSegments(
+            labels: [tr('آخر 7 أيام'), tr('آخر 30 يوم')],
+            selected: days == 7 ? 0 : 1,
+            onChanged: (i) => pick(i == 0 ? 7 : 30),
           ),
+          const SizedBox(height: 10),
           if (busy) LinearProgressIndicator(semanticsLabel: tr('جاري التحميل')),
           if (error != null)
             Notice(
@@ -243,7 +284,8 @@ class _RiderPerformanceScreenState extends State<RiderPerformanceScreen> {
                   'أول ما تستلم عروض وتسلّم طلبات هتلاقي أرقامك هنا.',
                 ),
               ),
-            ...figures(d),
+            const SizedBox(height: 10),
+            grid(figures(d)),
           ],
         ],
       ),

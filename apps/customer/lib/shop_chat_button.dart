@@ -15,9 +15,14 @@ class ShopChatButton extends StatefulWidget {
     required this.api,
     required this.branchId,
     required this.shopName,
+    this.builder,
   });
   final TayarakApi api;
   final String branchId, shopName;
+
+  /// Places the «اسأل المحل» cell in the page's own layout (the shop's info strip); [chat] is null while shop chat
+  /// is closed. Without it the cell stands alone.
+  final Widget Function(BuildContext context, Widget? chat)? builder;
   @override
   State<ShopChatButton> createState() => _ShopChatButtonState();
 }
@@ -79,33 +84,59 @@ class _ShopChatButtonState extends State<ShopChatButton> {
   @override
   Widget build(BuildContext context) {
     final value = status;
-    if (value == null || !value.open) return const SizedBox.shrink();
-    return Padding(
-      padding: const EdgeInsets.only(top: 10),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          OutlinedButton.icon(
-            style: OutlinedButton.styleFrom(
-              minimumSize: const Size.fromHeight(48),
+    final cell = value == null || !value.open
+        ? null
+        : Semantics(
+            button: true,
+            label: [
+              tr('اسأل المحل'),
+              tr('اسأل المحل قبل ما تطلب، وابعت صورة لو محتاج'),
+              if (value.unread > 0) tr('{n} رسالة جديدة', {'n': value.unread}),
+              ?error,
+            ].join(tr('، ')),
+            excludeSemantics: true,
+            child: InkWell(
+              onTap: busy ? null : open,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 56),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 6,
+                    vertical: 10,
+                  ),
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Badge(
+                        isLabelVisible: value.unread > 0,
+                        label: Text('${value.unread}'),
+                        child: const Icon(
+                          Icons.chat_bubble_outline,
+                          color: tayarakRed,
+                          size: 22,
+                        ),
+                      ),
+                      Text(
+                        tr('اسأل المحل'),
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(
+                          color: tayarakMuted,
+                          fontSize: 12.5,
+                        ),
+                      ),
+                      if (error != null)
+                        Text(
+                          error!,
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(color: errorInk, fontSize: 12),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
             ),
-            onPressed: busy ? null : open,
-            icon: Badge(
-              isLabelVisible: value.unread > 0,
-              label: Text('${value.unread}'),
-              child: const Icon(Icons.chat_bubble_outline),
-            ),
-            label: Text(tr('اسأل المحل')),
-          ),
-          Text(
-            tr('اسأل المحل قبل ما تطلب، وابعت صورة لو محتاج'),
-            textAlign: TextAlign.center,
-            style: const TextStyle(color: tayarakMuted, fontSize: 13),
-          ),
-          if (error != null)
-            Text(error!, style: const TextStyle(color: errorInk)),
-        ],
-      ),
-    );
+          );
+    if (widget.builder case final place?) return place(context, cell);
+    return cell ?? const SizedBox.shrink();
   }
 }

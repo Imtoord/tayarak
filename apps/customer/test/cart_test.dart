@@ -3,10 +3,10 @@ import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:material_ui/material_ui.dart';
+import 'package:tayarak_customer/customer_design.dart';
 import 'package:tayarak_customer/cart_store.dart';
 import 'package:tayarak_customer/cart_ui.dart';
 import 'package:tayarak_customer/connected_customer.dart';
-import 'package:tayarak_customer/floating_cart.dart';
 import 'package:tayarak_customer/main.dart';
 
 import 'connected_test.dart' show logged, response, app;
@@ -140,7 +140,7 @@ void main() {
     await CartStore.of(api).load();
     await tester.pumpAndSettle();
     expect(find.text('2'), findsWidgets);
-    expect(find.text('عرض السلة'), findsOneWidget);
+    expect(find.text('شوف السلة'), findsOneWidget);
     expect(find.textContaining('20.00'), findsOneWidget);
     CartStore.of(api).setQty('p2', 1, unitPiasters: 250);
     await tester.pump();
@@ -172,7 +172,7 @@ void main() {
   });
 
   testWidgets(
-    'the cart opens from every tab, and an empty one leads to shops',
+    'the red cart bar shows on every tab while the cart has something, above the tabs, and opens the cart',
     (tester) async {
       tester.view.physicalSize = const Size(411, 914);
       tester.view.devicePixelRatio = 1;
@@ -185,7 +185,20 @@ void main() {
             'id': 'c1',
             'regionId': null,
             'version': 0,
-            'items': <Object>[],
+            'productsTotalPiasters': 2000,
+            'items': [
+              {
+                'productId': 'p1',
+                'branchId': 'b1',
+                'branchLabel': 'محل تجريبي',
+                'name': 'رز',
+                'qty': 2,
+                'observedUnitPricePiasters': 1000,
+                'currentUnitPricePiasters': 1000,
+                'available': true,
+                'priceChanged': false,
+              },
+            ],
           });
         }
         if (path.endsWith('/orders')) {
@@ -198,34 +211,46 @@ void main() {
       });
       await tester.pumpWidget(TayarakCustomer(client: api));
       await tester.pumpAndSettle();
-      final button = find.byType(GestureDetector).hitTestable();
-      final cart = find.descendant(
-        of: find.byType(FloatingCartButton),
-        matching: button,
-      );
-      for (final tab in ['الرئيسية', 'عروض', 'الدعم', 'طلباتي', 'حسابي']) {
+      final bar = find.byType(RedCartBar);
+      for (final tab in ['الرئيسية', 'عروض', 'طلباتي', 'حسابي']) {
         await tester.tap(find.text(tab).last);
         await tester.pumpAndSettle();
-        expect(cart, findsOneWidget, reason: tab);
+        expect(bar, findsOneWidget, reason: tab);
+        // Above the four tabs, never over them.
+        expect(
+          tester.getRect(bar).bottom,
+          lessThan(tester.getTopLeft(find.text('حسابي').last).dy - 20),
+          reason: tab,
+        );
       }
+      expect(find.text('شوف السلة'), findsOneWidget);
+      expect(find.textContaining('20.00'), findsOneWidget);
 
-      // Dragged near the middle it rests at the nearer side, and stays there on the next page.
-      await tester.dragFrom(tester.getCenter(cart), const Offset(260, -300));
+      await tester.tap(bar);
       await tester.pumpAndSettle();
-      final moved = tester.getRect(cart);
-      expect(moved.right, closeTo(411 - 10, 1));
-      await tester.tap(find.text('الدعم').last);
-      await tester.pumpAndSettle();
-      expect(tester.getRect(cart), moved);
-
-      await tester.tap(cart);
-      await tester.pumpAndSettle();
-      expect(find.text('السلة لسه فاضية'), findsOneWidget);
-      expect(find.byType(FloatingCartButton), findsNothing);
-      await tester.tap(find.text('تصفح المحلات'));
-      await tester.pumpAndSettle();
-      expect(find.byType(CustomerMarket), findsOneWidget);
-      expect(cart, findsOneWidget);
+      expect(find.byType(CustomerCart), findsOneWidget);
+      expect(bar, findsNothing, reason: 'not over the cart itself');
     },
   );
+
+  testWidgets('an empty cart leads to the shops', (tester) async {
+    final api = await logged((request) async {
+      if (request.url.path.endsWith('/cart')) {
+        return response({
+          'id': 'c1',
+          'regionId': null,
+          'version': 0,
+          'items': <Object>[],
+        });
+      }
+      return response(<Object>[]);
+    });
+    addTearDown(api.close);
+    await tester.pumpWidget(app(CustomerCart(api: api)));
+    await tester.pumpAndSettle();
+    expect(find.text('السلة لسه فاضية'), findsOneWidget);
+    await tester.tap(find.text('تصفح المحلات'));
+    await tester.pumpAndSettle();
+    expect(find.byType(CustomerMarket), findsOneWidget);
+  });
 }

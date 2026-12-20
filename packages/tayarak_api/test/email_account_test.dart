@@ -6,6 +6,7 @@ import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tayarak_api/account_screens.dart';
 import 'package:tayarak_api/tayarak_api.dart';
+import 'package:tayarak_api/ui.dart';
 
 void main() {
   late List<String> calls;
@@ -196,4 +197,41 @@ void main() {
       findsOneWidget,
     );
   });
+
+  testWidgets(
+    'the three steps are counted, the code is six boxes, and the email can be changed',
+    (tester) async {
+      final client = api(role: 'CUSTOMER');
+      await open(tester, client, () {}, role: 'CUSTOMER');
+      await tester.tap(find.text('حساب جديد'));
+      await tester.pumpAndSettle();
+      expect(find.text('الخطوة 1 من 3'), findsOneWidget);
+      expect(tester.widget<ProgressBars>(find.byType(ProgressBars)).done, 1);
+      await tester.enterText(find.byKey(const ValueKey('email')), 'a@b.com');
+      await tester.tap(find.text('إرسال الكود'));
+      await tester.pumpAndSettle();
+      expect(find.text('الخطوة 2 من 3'), findsOneWidget);
+      expect(find.text('اكتب الكود'), findsOneWidget);
+      expect(tester.widget<CodeBoxes>(find.byType(CodeBoxes)).length, 6);
+      // Fewer than six digits is refused here; nothing is sent.
+      final sent = calls.length;
+      await tester.enterText(find.byKey(const ValueKey('code')), '12a3');
+      await tester.tap(find.text('تأكيد الكود'));
+      await tester.pumpAndSettle();
+      expect(find.text('الكود 6 أرقام'), findsOneWidget);
+      expect(calls, hasLength(sent));
+      // The wait is over in this fixture, so a new code may be asked for.
+      await tester.tap(find.text('ابعت كود جديد'));
+      await tester.pumpAndSettle();
+      expect(calls.last, 'POST auth/customer/sign-up/code');
+      expect(calls, hasLength(sent + 1));
+      await tester.tap(find.text('تغيير الإيميل'));
+      await tester.pumpAndSettle();
+      expect(find.text('الخطوة 1 من 3'), findsOneWidget);
+      await code(tester);
+      expect(find.text('الخطوة 3 من 3'), findsOneWidget);
+      expect(tester.widget<ProgressBars>(find.byType(ProgressBars)).done, 3);
+      expect(find.text('إنشاء الحساب'), findsOneWidget);
+    },
+  );
 }

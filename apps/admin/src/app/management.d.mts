@@ -6,13 +6,14 @@ export type Branch = { id: string; vendorId: string; regionId: string; label: st
 export function readRiders<T = unknown>(session: { request<R>(path: string): Promise<R> }, region: string): Promise<T[]>;
 export type PictureLinks = { imageId: string; imageUrl: string; thumbUrl: string };
 export type ShopPictureState = { shown: PictureLinks | null; pendingImageId: string | null; refusedBecause: string | null };
-export type Vendor = { id: string; name: string; category: string; isActive: boolean; branches: Branch[]; pictures?: { logo: ShopPictureState; cover: ShopPictureState } };
+export type Vendor = { id: string; name: string; category: string; cuisines?: string[]; isActive: boolean; branches: Branch[]; pictures?: { logo: ShopPictureState; cover: ShopPictureState } };
 export type RiderProfile = { id: string; userId: string; displayName?: string; hasPhoto?: boolean; waitingPhotoId?: string | null; regionId: string; status: string; vehicleType: string; online: boolean; operationVersion: number; activeMasterOrderCount: number; capacityWeightGrams: number | null; capacityVolumeCm3: number | null; cashLimitPiasters: number | null; maxOrdersOverride: number | null; cargoClasses: string[]; settlementCycle: string };
 export type Tariff = { basePiasters: number; perStartedKmPiasters: number; extraPickupPiasters: number; minPiasters: number; commissionBps: number };
 export type StoredTariff = Tariff & { id: string; vehicleType: string; version: number; effectiveFrom: string };
 export type Policy = { vehicleType: string; version: number; cargoClasses: string[]; incompatibleCargoPairs: string[] } & Record<string, unknown>;
-export type MasterOrder = { id: string; kind?: 'STORE' | 'PARCEL'; fulfilment?: 'DELIVERY' | 'PICKUP'; status: string; createdAt: string; productsTotalPiasters: number; paymentMethod: string; chosenVehicleType: string | null; vendorOrderCount: number; latestCancellation: { status: string } | null };
-export type Overview = Record<'newToday' | 'deliveredToday' | 'activeOrders' | 'waitingMerchant' | 'needsDispatch' | 'ridersOnline' | 'ridersActive' | 'cancellations' | 'returnCases' | 'chatReports' | 'supportOpen' | 'productsToReview' | 'branchesClosed', number>;
+export type ShopRef = { branchId: string; name: string; rating?: { average: number | null; count: number } | null };
+export type MasterOrder = { shops?: ShopRef[]; regionId?: string; isSandbox?: boolean; id: string; kind?: 'STORE' | 'PARCEL'; fulfilment?: 'DELIVERY' | 'PICKUP'; status: string; createdAt: string; productsTotalPiasters: number; paymentMethod: string; chosenVehicleType: string | null; vendorOrderCount: number; latestCancellation: { status: string } | null };
+export type Overview = Record<'newToday' | 'deliveredToday' | 'activeOrders' | 'waitingMerchant' | 'needsDispatch' | 'ridersOnline' | 'ridersActive' | 'cancellations' | 'returnCases' | 'chatReports' | 'supportOpen' | 'productsToReview' | 'branchesClosed', number> & { branchesActive?: number; branchesOpenNow?: number };
 export type Activity = { id: string; action: string; subject: string; reason: string | null; actorName: string | null; actorRole: string | null; createdAt: string };
 export const activityLabels: Record<string, string>;
 export const attention: { key: keyof Overview; label: string; href: string }[];

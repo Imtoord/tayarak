@@ -1,6 +1,6 @@
-/// «حسابي» design v4 (owner, 17 December 2026): the Rider's card (photo, name, phone, state, rating, acceptance,
-/// vehicle), one notice for the state that needs the Rider (waiting for approval, photo waiting or refused, paused,
-/// commission overdue), then the links in groups. Every figure comes from the service; a part whose answer fails is
+/// «حسابي» design v5 (owner, 19 December 2026, rider-05.png ١٣): the Rider's photo in the middle with a camera to
+/// change it, name, phone and state, three tiles (rating, acceptance, vehicle), one notice for the state that needs
+/// the Rider (waiting for approval, photo waiting or refused, paused, commission overdue), then one clean list. Every figure comes from the service; a part whose answer fails is
 /// simply left out. The email and the region's name are not in any answer the app reads, so they are not shown.
 library;
 
@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:tayarak_api/l10n.dart';
 import 'package:tayarak_api/rider_performance_screen.dart' show percentLabel;
 import 'package:tayarak_api/tayarak_api.dart';
+import 'package:tayarak_api/rider_kit.dart';
 import 'package:tayarak_api/ui.dart';
 
 String _day(DateTime d) =>
@@ -96,130 +97,95 @@ class _RiderProfileTopState extends State<RiderProfileTop> {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Card(
-            clipBehavior: Clip.antiAlias,
-            child: Column(
-              children: [
-                InkWell(
-                  onTap: widget.onAccount,
-                  child: Padding(
-                    padding: const EdgeInsets.all(14),
-                    child: Row(
-                      children: [
-                        Container(
-                          width: 66,
-                          height: 66,
-                          padding: const EdgeInsets.all(2.5),
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            color: photo?.inUse == true
-                                ? tayarakGold
-                                : tayarakField,
-                          ),
-                          child: ClipOval(
-                            child: ColoredBox(
-                              color: tayarakRedSoft,
-                              child: widget.photo,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 14),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                widget.api.identity?.name ?? '',
-                                style: const TextStyle(
-                                  fontSize: 18,
-                                  fontWeight: FontWeight.w900,
-                                ),
-                              ),
-                              if (facts.phone != null)
-                                Text(
-                                  facts.phone!,
-                                  textDirection: TextDirection.ltr,
-                                  style: const TextStyle(
-                                    color: tayarakMuted,
-                                    fontSize: 13,
-                                  ),
-                                ),
-                              const SizedBox(height: 4),
-                              Wrap(
-                                spacing: 6,
-                                runSpacing: 4,
-                                children: [
-                                  if (active)
-                                    StatusChip(
-                                      tr('حساب شغّال'),
-                                      tone: Tone.success,
-                                    )
-                                  else if (waiting)
-                                    StatusChip(
-                                      tr('مستني موافقة الإدارة'),
-                                      tone: Tone.info,
-                                    )
-                                  else if (rider != null)
-                                    StatusChip(
-                                      tr('موقوف عن العروض'),
-                                      tone: Tone.warning,
-                                    ),
-                                  if (reviewing)
-                                    StatusChip(
-                                      tr('الصورة بتتراجع'),
-                                      tone: Tone.info,
-                                    )
-                                  else if (refused)
-                                    StatusChip(
-                                      tr('الصورة اترفضت'),
-                                      tone: Tone.warning,
-                                    ),
-                                  if (active && facts.commissionOverdue)
-                                    StatusChip(
-                                      tr('عمولة متأخرة'),
-                                      tone: Tone.warning,
-                                    ),
-                                ],
-                              ),
-                            ],
-                          ),
-                        ),
-                        const Icon(Icons.chevron_right, color: tayarakMuted),
-                      ],
+          const SizedBox(height: 4),
+          Center(
+            child: SizedBox(
+              width: 128,
+              height: 128,
+              child: Stack(
+                children: [
+                  Positioned.fill(
+                    child: Container(
+                      padding: const EdgeInsets.all(3),
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: photo?.inUse == true ? tayarakGold : tayarakLine,
+                      ),
+                      child: ClipOval(
+                        child: ColoredBox(color: infoSoft, child: widget.photo),
+                      ),
                     ),
                   ),
-                ),
-                const Divider(height: 1, color: tayarakDivider),
-                IntrinsicHeight(
-                  child: Row(
-                    children: [
-                      _Fact(
-                        value: month?.rating.average == null
-                            ? '—'
-                            : '★ ${month!.rating.average!.toStringAsFixed(1)}',
-                        label: tr('تقييمك'),
-                      ),
-                      const VerticalDivider(width: 1, color: tayarakDivider),
-                      _Fact(
-                        value: month?.acceptanceRateBps == null
-                            ? '—'
-                            : percentLabel(month!.acceptanceRateBps!),
-                        label: tr('نسبة القبول'),
-                      ),
-                      if (rider?.vehicleType != null) ...[
-                        const VerticalDivider(width: 1, color: tayarakDivider),
-                        _Fact(
-                          value:
-                              liveVehicles[rider!.vehicleType] ??
-                              rider.vehicleType!,
-                          label: tr('مركبتك'),
-                        ),
-                      ],
-                    ],
+                  PositionedDirectional(
+                    bottom: 0,
+                    start: 0,
+                    child: RoundAction(
+                      icon: Icons.photo_camera_outlined,
+                      tooltip: tr('صورتي'),
+                      size: 48,
+                      background: tayarakSurface,
+                      shadow: true,
+                      onPressed: widget.onPhoto,
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
+          ),
+          const SizedBox(height: 10),
+          Text(
+            widget.api.identity?.name ?? '',
+            textAlign: TextAlign.center,
+            style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w900),
+          ),
+          if (facts.phone != null)
+            Text(
+              facts.phone!,
+              textAlign: TextAlign.center,
+              textDirection: TextDirection.ltr,
+              style: const TextStyle(color: tayarakMuted, fontSize: 14),
+            ),
+          const SizedBox(height: 6),
+          Wrap(
+            alignment: WrapAlignment.center,
+            spacing: 6,
+            runSpacing: 4,
+            children: [
+              if (active)
+                StatusChip(tr('حساب شغّال'), tone: Tone.success)
+              else if (waiting)
+                StatusChip(tr('مستني موافقة الإدارة'), tone: Tone.info)
+              else if (rider != null)
+                StatusChip(tr('موقوف عن العروض'), tone: Tone.warning),
+              if (reviewing)
+                StatusChip(tr('الصورة بتتراجع'), tone: Tone.info)
+              else if (refused)
+                StatusChip(tr('الصورة اترفضت'), tone: Tone.warning),
+              if (active && facts.commissionOverdue)
+                StatusChip(tr('عمولة متأخرة'), tone: Tone.warning),
+            ],
+          ),
+          const SizedBox(height: 14),
+          TileRow(
+            children: [
+              StatTile(
+                value: month?.rating.average == null
+                    ? '—'
+                    : '★ ${month!.rating.average!.toStringAsFixed(1)}',
+                label: tr('تقييمك'),
+              ),
+              StatTile(
+                value: month?.acceptanceRateBps == null
+                    ? '—'
+                    : percentLabel(month!.acceptanceRateBps!),
+                label: tr('نسبة القبول'),
+              ),
+              if (rider?.vehicleType != null)
+                StatTile(
+                  value: liveVehicles[rider!.vehicleType] ?? rider.vehicleType!,
+                  label: tr('مركبتك'),
+                ),
+            ],
           ),
           ?_notice(
             rider: rider,
@@ -299,35 +265,6 @@ class _RiderProfileTopState extends State<RiderProfileTop> {
   }
 }
 
-class _Fact extends StatelessWidget {
-  const _Fact({required this.value, required this.label});
-  final String value, label;
-  @override
-  Widget build(BuildContext context) => Expanded(
-    child: Padding(
-      padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 4),
-      child: Column(
-        children: [
-          Text(
-            value,
-            textAlign: TextAlign.center,
-            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w900),
-          ),
-          Text(
-            label,
-            textAlign: TextAlign.center,
-            style: const TextStyle(
-              color: tayarakMuted,
-              fontSize: 12,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-        ],
-      ),
-    ),
-  );
-}
-
 /// The coloured box under the card that says what the account's state means and the one thing to do.
 class ProfileNotice extends StatelessWidget {
   const ProfileNotice({
@@ -404,10 +341,11 @@ class ProfileNotice extends StatelessWidget {
   }
 }
 
-/// Links in one white box with thin lines between them, under a small grey title.
-class TileGroup extends StatelessWidget {
-  const TileGroup({super.key, required this.title, required this.children});
-  final String title;
+/// Rows on white with thin lines between them, under an optional bold title (design v5 lists). Shared tiles that
+/// draw a card of their own draw none here.
+class FlatGroup extends StatelessWidget {
+  const FlatGroup({super.key, this.title, required this.children});
+  final String? title;
   final List<Widget> children;
   @override
   Widget build(BuildContext context) {
@@ -415,47 +353,30 @@ class TileGroup extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Padding(
-          padding: const EdgeInsetsDirectional.fromSTEB(6, 16, 6, 6),
-          child: Semantics(
-            header: true,
-            child: Text(
-              title,
-              style: const TextStyle(
-                color: tayarakMuted,
-                fontSize: 13.5,
-                fontWeight: FontWeight.w800,
+        if (title != null)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 4),
+            child: Semantics(
+              header: true,
+              child: Text(
+                title!,
+                style: const TextStyle(
+                  fontSize: 17,
+                  fontWeight: FontWeight.w800,
+                ),
               ),
             ),
           ),
-        ),
-        Card(
-          clipBehavior: Clip.antiAlias,
-          child: Theme(
-            // The links inside draw no card of their own.
-            data: Theme.of(context).copyWith(
-              cardTheme: const CardThemeData(
-                margin: EdgeInsets.zero,
-                elevation: 0,
-                color: Colors.transparent,
-                shape: RoundedRectangleBorder(),
-              ),
-            ),
-            child: Column(
-              children: [
-                for (final (index, child) in children.indexed) ...[
-                  if (index > 0)
-                    const Divider(
-                      height: 1,
-                      indent: 14,
-                      endIndent: 14,
-                      color: tayarakDivider,
-                    ),
-                  child,
-                ],
-              ],
+        Theme(
+          data: Theme.of(context).copyWith(
+            cardTheme: const CardThemeData(
+              margin: EdgeInsets.zero,
+              elevation: 0,
+              color: Colors.transparent,
+              shape: RoundedRectangleBorder(),
             ),
           ),
+          child: KitList(children: children),
         ),
       ],
     );

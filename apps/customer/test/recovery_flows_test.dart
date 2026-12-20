@@ -116,9 +116,18 @@ void main() {
     await tester.pumpWidget(app(CustomerProducts(api: api, branch: branch)));
     await tester.pumpAndSettle();
     final add = find.byTooltip('إضافة عيش بلدي للسلة');
+    // A bakery shows its products in a grid (design v5): the «+» is brought to the middle of the screen, clear of
+    // the messages at the bottom.
+    Future<void> middle() async {
+      await Scrollable.ensureVisible(tester.element(add), alignment: .4);
+      await tester.pumpAndSettle();
+    }
+
+    await middle();
     await tester.tap(add);
     await tester.pumpAndSettle();
     expect(find.textContaining('مفيش اتصال'), findsOneWidget);
+    await middle();
     await tester.tap(add);
     await tester.pumpAndSettle();
     expect(sent, hasLength(2));
@@ -126,6 +135,7 @@ void main() {
     // In the cart now: the card shows the red stepper, whose minus removes the single unit.
     expect(find.byTooltip('حذف عيش بلدي'), findsOneWidget);
     expect(qty, 1);
+    await middle();
     await tester.tap(add);
     await tester.pumpAndSettle();
     expect(qty, 2);
@@ -156,6 +166,9 @@ void main() {
     await tester.pumpWidget(app(CustomerMarket(api: api)));
     await tester.pumpAndSettle();
     Future<void> pick(String answer) async {
+      // Design v5: the chosen area is one line; «غيّر المنطقة» opens the picker.
+      await tester.tap(find.text('غيّر المنطقة'));
+      await tester.pumpAndSettle();
       await tester.tap(find.byType(TayarakSelect<String>));
       await tester.pumpAndSettle();
       await tester.tap(find.text('المنطقة التانية').last);
@@ -166,7 +179,7 @@ void main() {
 
     await pick('أفضل في منطقتي');
     expect((qty, region), (2, 'r1'));
-    expect(find.text('المنطقة الأولى'), findsOneWidget);
+    expect(find.text('التوصيل لـ المنطقة الأولى'), findsOneWidget);
     await pick('فضّي السلة وغيّر');
     expect((qty, region), (0, 'r2'));
     expect(tester.takeException(), isNull);
@@ -229,6 +242,8 @@ void main() {
       });
       addTearDown(api.close);
       await tester.pumpWidget(app(CustomerOrders(api: api)));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('اطلب تاني'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('اطلب تاني'));
       await tester.pumpAndSettle();

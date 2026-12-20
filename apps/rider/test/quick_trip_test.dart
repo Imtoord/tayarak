@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:tayarak_api/chat_screen.dart';
 import 'package:tayarak_api/live_screen.dart';
 import 'package:tayarak_api/tayarak_api.dart';
 import 'package:tayarak_rider/connected_rider.dart';
@@ -132,6 +133,23 @@ void main() {
             },
           ]);
         }
+        if (path.endsWith('/chat/rider')) {
+          return response({
+            'items': [],
+            'kind': 'ORDER',
+            'closed': false,
+            'blocked': false,
+            'held': false,
+            'moderated': false,
+            'unreadCount': 0,
+            'peerReadSequence': 0,
+            'nextBefore': null,
+            'staffCanRead': false,
+          });
+        }
+        if (path.endsWith('/chats')) {
+          return response({'items': [], 'unreadTotal': 0});
+        }
         return http.Response('{}', 404);
       }),
     );
@@ -147,7 +165,7 @@ void main() {
     await tester.tap(find.byTooltip('تحديث الرحلة والعروض'));
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text('اقبل العرض'));
+    await tester.tap(find.text('اقبل الطلب'));
     await tester.pumpAndSettle();
     // Straight to the map, which takes most of the screen.
     expect(find.byType(FlutterMap), findsOneWidget);
@@ -156,7 +174,8 @@ void main() {
       greaterThan(tester.view.physicalSize.height / 2.75 * 0.45),
     );
     expect(find.text('استلم من مطعم تجريبي'), findsOneWidget);
-    expect(find.text('كلّم المحل'), findsOneWidget);
+    expect(find.byTooltip('كلّم المحل'), findsOneWidget);
+    expect(find.text('ادفع للمحل كاش'), findsOneWidget);
 
     await tester.tap(find.textContaining('واستلمت'));
     await tester.pumpAndSettle();
@@ -167,8 +186,15 @@ void main() {
     // Picked up: still on the map, now the way to the customer and the one hand-over button.
     expect(find.byType(FlutterMap), findsOneWidget);
     expect(find.text('سلّم للعميل'), findsOneWidget);
-    expect(find.textContaining('حصّل من العميل'), findsOneWidget);
-    expect(find.text('كلّم العميل'), findsOneWidget);
+    expect(find.text('خُد من العميل كاش'), findsOneWidget);
+    expect(find.byTooltip('كلّم العميل'), findsOneWidget);
+    // The customer's conversation: the package's replies, then the Rider's own.
+    await tester.tap(find.byTooltip('كلّم العميل'));
+    await tester.pumpAndSettle();
+    expect(find.text('أنا في الطريق'), findsOneWidget);
+    expect(find.text('مش لاقي العنوان'), findsOneWidget);
+    Navigator.of(tester.element(find.byType(ChatScreen))).pop();
+    await tester.pumpAndSettle();
 
     await tester.tap(find.textContaining('سلّمت وحصّلت'));
     await tester.pumpAndSettle();
@@ -176,7 +202,10 @@ void main() {
     await tester.pumpAndSettle();
     expect(posts.last, endsWith('orders/order-1/delivery'));
     expect(posts.where((p) => p.endsWith('/payment')), hasLength(1));
-    // Delivered: back to «الرئيسية», waiting for the next offer.
+    // Delivered (design v5 ٧): what it made, then back to «الطلبات», waiting for the next offer.
+    expect(find.text('اتسلّم، تسلم إيدك'), findsOneWidget);
+    await tester.tap(find.text('ارجع للطلبات'));
+    await tester.pumpAndSettle();
     expect(find.byType(FlutterMap), findsNothing);
     expect(find.text('مستني طلب'), findsOneWidget);
     expect(tester.takeException(), isNull);

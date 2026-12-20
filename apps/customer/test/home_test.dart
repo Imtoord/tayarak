@@ -3,40 +3,39 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:tayarak_customer/main.dart';
 
 void main() {
-  testWidgets('RTL home fits small Android and search has an empty state', (
-    tester,
-  ) async {
-    tester.view.physicalSize = const Size(360, 800);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
-    await tester.pumpWidget(const TayarakCustomer());
-    await tester.pumpAndSettle();
-    expect(
-      Directionality.of(tester.element(find.byType(TextField))),
-      TextDirection.rtl,
-    );
-    expect(find.text('اختار منطقة التوصيل'), findsOneWidget);
-    await tester.enterText(find.byType(TextField), 'قسم مش موجود');
-    await tester.pumpAndSettle();
-    await tester.scrollUntilVisible(
-      find.textContaining('مفيش أقسام'),
-      300,
-      scrollable: find.byType(Scrollable).first,
-    );
-    expect(find.textContaining('مفيش أقسام'), findsOneWidget);
-    expect(tester.takeException(), isNull);
-  });
+  testWidgets(
+    'RTL home fits small Android; signed out, search asks to sign in',
+    (tester) async {
+      tester.view.physicalSize = const Size(360, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      await tester.pumpWidget(const TayarakCustomer());
+      await tester.pumpAndSettle();
+      expect(
+        Directionality.of(tester.element(find.byKey(const Key('home-search')))),
+        TextDirection.rtl,
+      );
+      expect(find.textContaining('اختار منطقة التوصيل'), findsWidgets);
+      await tester.tap(find.byKey(const Key('home-search')));
+      await tester.pumpAndSettle();
+      expect(
+        find.text('سجّل دخولك علشان تدوّر في محلات منطقتك ومنتجاتها.'),
+        findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
   testWidgets('location is explicitly demo and orders have no checkout', (
     tester,
   ) async {
     await tester.pumpWidget(const TayarakCustomer());
     await tester.pumpAndSettle();
-    await tester.tap(find.text('اختار منطقة التوصيل'));
+    await tester.tap(find.textContaining('اختار منطقة التوصيل').first);
     await tester.pumpAndSettle();
     await tester.tap(find.text('منطقة تجريبية'));
     await tester.pumpAndSettle();
-    expect(find.text('منطقة تجريبية'), findsOneWidget);
+    expect(find.textContaining('منطقة تجريبية'), findsWidgets);
     await tester.tap(find.text('طلباتي'));
     await tester.pumpAndSettle();
     expect(find.text('لسه مفيش طلبات'), findsOneWidget);
@@ -54,56 +53,46 @@ void main() {
     await tester.pumpWidget(const TayarakCustomer());
     await tester.pumpAndSettle();
     await tester.scrollUntilVisible(
-      find.text('طلباتك، بكل عناية'),
+      find.text('عايز تاكل إيه؟'),
       300,
       scrollable: find.byType(Scrollable).first,
     );
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('services and sections show on the first screen, in even rows', (
-    tester,
-  ) async {
-    tester.view.physicalSize = const Size(411, 914);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
-    await tester.pumpWidget(const TayarakCustomer());
-    await tester.pumpAndSettle();
-    final bar = tester.getTopLeft(find.text('حسابي')).dy - 30;
-    for (final name in ['اطلب أي حاجة', 'محلات متنوعة', 'المزيد']) {
-      expect(
-        tester.getBottomLeft(find.text(name)).dy,
-        lessThan(bar),
-        reason: '$name needs no scrolling',
-      );
-    }
-    double height(String name) => tester
-        .getSize(
-          find.ancestor(of: find.text(name), matching: find.byType(InkWell)),
-        )
-        .height;
-    expect(height('محلات متنوعة'), height('صيدليات'));
-    // The sections repeat no service card (owner review, 2026-12-17).
-    expect(find.text('توصيل طرود'), findsNothing);
-    expect(find.text('مطاعم'), findsNothing);
-    // Rides are closed here: no tile for a service the area does not have.
-    expect(find.text('مشوار شخصي'), findsNothing);
-    expect(height('طلبات المطاعم'), height('توصيل طرد'));
-
-    // The end of the page comes out from behind the bar.
-    await tester.drag(find.byType(ListView).first, const Offset(0, -900));
-    await tester.pumpAndSettle();
-    expect(
-      tester
-          .getBottomLeft(
-            find.text('السعر ووقت الوصول بيظهروا قبل تأكيد الطلب.'),
-          )
-          .dy,
-      lessThan(bar),
-    );
-  });
-  testWidgets('the parcel card opens the parcel service', (tester) async {
+  testWidgets(
+    'four services in one row, the moving banner, and the food types, all on the first screen',
+    (tester) async {
+      tester.view.physicalSize = const Size(411, 914);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      await tester.pumpWidget(const TayarakCustomer());
+      await tester.pumpAndSettle();
+      final bar = tester.getTopLeft(find.text('حسابي')).dy - 20;
+      final services = ['مطاعم', 'سوبر ماركت', 'اطلب أي حاجة', 'توصيل طرد'];
+      final rows = {
+        for (final name in services) tester.getTopLeft(find.text(name)).dy,
+      };
+      expect(rows, hasLength(1), reason: 'one row');
+      for (final name in [...services, 'عايز تاكل إيه؟', 'مشويات']) {
+        expect(
+          tester.getBottomLeft(find.text(name).first).dy,
+          lessThan(bar),
+          reason: '$name needs no scrolling',
+        );
+      }
+      // Rides and pharmacies are closed here: no tile for a service the area does not have.
+      expect(find.text('مشوار شخصي'), findsNothing);
+      expect(find.text('صيدليات'), findsNothing);
+      // Four tabs, home chosen; support lives in «حسابي» and each order.
+      for (final tab in ['الرئيسية', 'عروض', 'طلباتي', 'حسابي']) {
+        expect(find.text(tab), findsOneWidget, reason: tab);
+      }
+      expect(find.text('الدعم'), findsNothing);
+    },
+  );
+  testWidgets('the parcel tile opens the parcel service', (tester) async {
     tester.view.physicalSize = const Size(411, 914);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
@@ -113,5 +102,19 @@ void main() {
     await tester.tap(find.text('توصيل طرد'));
     await tester.pumpAndSettle();
     expect(find.text('سجّل دخولك علشان تبعت طرد.'), findsOneWidget);
+  });
+  testWidgets('a food type, signed out, asks to sign in first', (tester) async {
+    tester.view.physicalSize = const Size(411, 914);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(const TayarakCustomer());
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('home-cuisine-GRILL')));
+    await tester.pumpAndSettle();
+    expect(
+      find.text('سجّل دخولك علشان تشوف المحلات المتاحة في منطقتك.'),
+      findsOneWidget,
+    );
   });
 }

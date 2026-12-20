@@ -6,6 +6,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tayarak_api/l10n.dart';
 import 'package:tayarak_api/tayarak_api.dart';
+import 'package:tayarak_api/rider_kit.dart';
 import 'package:tayarak_api/ui.dart';
 
 import 'rider_anything.dart' show PhotoSource;
@@ -201,74 +202,139 @@ class _RiderPhotoScreenState extends State<RiderPhotoScreen> {
   Widget build(BuildContext context) {
     final value = status;
     final refused = value?.refusedBecause;
+    Widget tip(String text) => Padding(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: Row(
+        children: [
+          const Icon(Icons.check_circle_outline, color: successInk),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              text,
+              style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
+            ),
+          ),
+        ],
+      ),
+    );
     return Scaffold(
-      appBar: AppBar(title: Text(tr('صورتي'))),
-      body: SafeArea(
-        child: ListView(
-          padding: const EdgeInsets.all(16),
+      appBar: riderBar(context, tr('صورتي')),
+      body: KitPage(
+        bottom: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            if (busy)
-              LinearProgressIndicator(semanticsLabel: tr('جاري التحديث')),
-            if (error != null) Notice(error!),
-            const SizedBox(height: 8),
-            Center(child: _circle(inUse, 160, tr('صورتك اللي العميل بيشوفها'))),
-            const SizedBox(height: 12),
-            Text(
-              loaded && inUse == null
-                  ? tr('لسه مفيش صورة العميل يشوفها.')
-                  : tr('دي الصورة اللي العميل بيشوفها وانت شايل طلبه بس.'),
-              textAlign: TextAlign.center,
-              style: Theme.of(context).textTheme.titleMedium,
-            ),
-            const SizedBox(height: 16),
-            if (value?.waitingSince != null)
-              Card(
-                child: ListTile(
-                  leading: _circle(
-                    waiting,
-                    56,
-                    tr('صورتك الجديدة اللي مستنية المراجعة'),
-                  ),
-                  title: Text(tr('صورتك الجديدة مستنية المراجعة')),
-                  subtitle: Text(
-                    tr(
-                      'فريق طيارك بيقارنها بيك قبل ما تظهر للعملاء. لحد ما يوافقوا، الصورة القديمة هي اللي بتظهر.',
-                    ),
-                  ),
-                ),
-              ),
-            if (refused != null)
-              Notice(
-                tr('اترفضت صورتك الأخيرة: {reason}. صوّر واحدة تانية.', {
-                  'reason': isolate(refused),
-                }),
-              ),
-            const SizedBox(height: 8),
-            Text(
-              tr(
-                'صوّر وشّك في النص، في نور كويس، من غير نضارة شمس ولا كاب. هنقصّ الصورة مربع ونصغّرها قبل ما تتبعت.',
-              ),
-            ),
-            const SizedBox(height: 16),
-            FilledButton.icon(
+            bigButton(
+              value?.waitingSince != null
+                  ? tr('صوّر صورة تانية بدالها')
+                  : tr('صوّر صورة جديدة'),
+              icon: Icons.photo_camera_outlined,
               onPressed: busy ? null : take,
-              icon: const Icon(Icons.photo_camera_front_outlined),
-              label: Text(
-                value?.waitingSince != null
-                    ? tr('صوّر صورة تانية بدالها')
-                    : tr('صوّر صورة جديدة'),
-              ),
             ),
             if (unsent != null && !busy) ...[
               const SizedBox(height: 8),
-              OutlinedButton.icon(
+              plainButton(
+                tr('ابعت نفس الصورة تاني'),
+                icon: Icons.refresh,
                 onPressed: sendAgain,
-                icon: const Icon(Icons.refresh),
-                label: Text(tr('ابعت نفس الصورة تاني')),
               ),
             ],
           ],
         ),
+        children: [
+          if (busy) LinearProgressIndicator(semanticsLabel: tr('جاري التحديث')),
+          if (error != null) Notice(error!),
+          const SizedBox(height: 12),
+          Center(
+            child: Container(
+              padding: const EdgeInsets.all(6),
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                border: Border.all(color: tayarakLine, width: 2),
+              ),
+              child: _circle(inUse, 200, tr('صورتك اللي العميل بيشوفها')),
+            ),
+          ),
+          const SizedBox(height: 12),
+          if (value?.waitingSince != null)
+            Center(
+              child: Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 6,
+                ),
+                decoration: BoxDecoration(
+                  color: tayarakGoldSoft,
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    _circle(
+                      waiting,
+                      32,
+                      tr('صورتك الجديدة اللي مستنية المراجعة'),
+                    ),
+                    const SizedBox(width: 8),
+                    Flexible(
+                      child: Text(
+                        tr('صورتك الجديدة مستنية المراجعة'),
+                        style: const TextStyle(
+                          color: warningInk,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          const SizedBox(height: 8),
+          Text(
+            loaded && inUse == null
+                ? tr('لسه مفيش صورة العميل يشوفها.')
+                : tr('دي الصورة اللي العميل بيشوفها وانت شايل طلبه بس.'),
+            textAlign: TextAlign.center,
+            style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w600),
+          ),
+          if (value?.waitingSince != null)
+            Text(
+              tr(
+                'فريق طيارك بيقارنها بيك قبل ما تظهر للعملاء. لحد ما يوافقوا، الصورة القديمة هي اللي بتظهر.',
+              ),
+              textAlign: TextAlign.center,
+              style: const TextStyle(color: tayarakMuted, fontSize: 13.5),
+            ),
+          if (refused != null)
+            Notice(
+              tr('اترفضت صورتك الأخيرة: {reason}. صوّر واحدة تانية.', {
+                'reason': isolate(refused),
+              }),
+            ),
+          const SizedBox(height: 16),
+          RiderPanel(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  tr('علشان تتقبل من أول مرة'),
+                  style: const TextStyle(
+                    fontSize: 16.5,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                tip(tr('صوّر في نور كويس')),
+                tip(tr('وشّك كله باين ومن قدام')),
+                tip(tr('من غير نضارة شمس ولا كاب')),
+                const SizedBox(height: 4),
+                Text(
+                  tr('هنقصّ الصورة مربع ونصغّرها قبل ما تتبعت.'),
+                  style: const TextStyle(color: tayarakMuted, fontSize: 13),
+                ),
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }

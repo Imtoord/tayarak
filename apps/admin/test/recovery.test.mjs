@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { it } from 'node:test';
 import { ApiError, WebSession } from '../src/app/web-session.mjs';
-import { actionForms, cancellationPlan, caseStates, eventLabels, parseCase, parsePage, reasonLabels, RecoveryCommands } from '../src/app/recovery.mjs';
+import { actionForms, cancellationPlan, caseStates, eventLabels, parseCase, parsePage, reasonLabels, RecoveryCommands, recoveryFigures } from '../src/app/recovery.mjs';
 
 const flags = { isSandbox: true, financialMovement: false, refundRecorded: false, refundPromised: false };
 const row = (change = {}) => ({ id: 'c1', orderId: 'o1', vendorOrderId: 'v1', origin: 'CANCELLATION', reason: 'ORDER_CANCELLED', state: 'WITH_RIDER', version: 1, items: [{ name: 'x', qty: 1 }], goodsPiasters: 5, events: [{ version: 1, kind: 'OPENED', state: 'WITH_RIDER' }], actions: [], ...flags, ...change });
@@ -34,4 +34,11 @@ it('drops a command only after a definite refusal or a changed session', async (
   for (const status of [400, 401, 403, 404, 409]) { const commands = new RecoveryCommands(fake([new ApiError(status, 'no')])); await assert.rejects(commands.send('a', {})); assert.equal(commands.pending, null); }
   const session = fake([new ApiError(0, 'offline')]), commands = new RecoveryCommands(session); await assert.rejects(commands.send('a', {})); session.revision++; await assert.rejects(commands.retry(), e => e.status === 401); assert.equal(commands.pending, null); assert.equal(session.calls.length, 1);
   assert.ok(new WebSession(() => {}));
+});
+
+it('counts the tiles from the open rows: what waits for this reader and goods still with a Rider', () => {
+  const requests = [{ canProcess: true }, { canProcess: false }];
+  const cases = [{ state: 'WITH_RIDER', actions: [] }, { state: 'DISPUTED', actions: ['ADMIN_RESOLVED_RETURNED'] }, { state: 'AWAITING_MERCHANT', actions: [] }];
+  assert.deepEqual(recoveryFigures(requests, cases), { cancellations: 2, cases: 3, mine: 2, withRider: 1 });
+  assert.deepEqual(recoveryFigures([], []), { cancellations: 0, cases: 0, mine: 0, withRider: 0 });
 });

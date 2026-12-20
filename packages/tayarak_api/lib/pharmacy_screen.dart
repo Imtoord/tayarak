@@ -86,11 +86,13 @@ class _PharmacyListScreenState extends State<PharmacyListScreen> {
   @override
   Widget build(BuildContext context) {
     final rows = list;
+    final items = rows?.items ?? const <PharmacyBranch>[];
     return Scaffold(
-      appBar: AppBar(title: Text(tr('صيدليات'))),
+      appBar: tayarakBar(context, title: tr('صيدليات')),
       body: PageBody(
         onRefresh: load,
         children: [
+          // Always first: asking only, no medicine is ordered from the app.
           Notice(
             tr(
               'شراء الأدوية من التطبيق لسه مش متاح. تقدر تسأل الصيدلية وتبعتلها صورة، والمحادثة للأسئلة بس ومش طلب دوا.',
@@ -99,8 +101,7 @@ class _PharmacyListScreenState extends State<PharmacyListScreen> {
           ),
           if (error != null) Notice(error!),
           if (busy) const LinearProgressIndicator(minHeight: 2),
-          if (rows == null && error == null)
-            const Center(child: CircularProgressIndicator()),
+          if (rows == null && error == null) const LoadingState(),
           if (rows != null && (!rows.open || rows.items.isEmpty))
             EmptyState(
               icon: Icons.local_pharmacy_outlined,
@@ -108,62 +109,91 @@ class _PharmacyListScreenState extends State<PharmacyListScreen> {
                   ? tr('مفيش صيدليات في منطقتك لسه')
                   : tr('محادثة الصيدليات لسه مش متاحة في منطقتك'),
             ),
-          for (final branch in rows?.items ?? const <PharmacyBranch>[])
-            Card(
-              child: Padding(
-                padding: const EdgeInsets.all(14),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Row(
+          for (final (index, branch) in items.indexed) ...[
+            if (index > 0) const Divider(height: 1),
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 12),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const PicBox(
+                    icon: Icons.local_pharmacy_outlined,
+                    size: 64,
+                    radius: 16,
+                    fill: infoSoft,
+                    color: infoInk,
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Icon(Icons.local_pharmacy_outlined),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Text(
-                            isolate(branch.name),
+                        Row(
+                          children: [
+                            Flexible(
+                              child: Text(
+                                isolate(branch.name),
+                                style: const TextStyle(
+                                  fontSize: 15,
+                                  height: 1.5,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ),
+                            if (branch.unread > 0) ...[
+                              const SizedBox(width: 8),
+                              Badge.count(
+                                count: branch.unread,
+                                backgroundColor: tayarakRed,
+                                textColor: Colors.white,
+                              ),
+                            ],
+                          ],
+                        ),
+                        if (branch.label.isNotEmpty)
+                          Text(
+                            isolate(branch.label),
+                            style: const TextStyle(fontSize: 13.5),
+                          ),
+                        if (branch.address.isNotEmpty)
+                          Text(
+                            isolate(branch.address),
                             style: const TextStyle(
-                              fontWeight: FontWeight.w900,
-                              fontSize: 16,
+                              color: tayarakMuted,
+                              fontSize: 12.5,
+                            ),
+                          ),
+                        const SizedBox(height: 6),
+                        Align(
+                          alignment: AlignmentDirectional.centerStart,
+                          child: OutlinedButton.icon(
+                            style: OutlinedButton.styleFrom(
+                              minimumSize: const Size(48, 48),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 14,
+                              ),
+                            ),
+                            onPressed: busy ? null : () => talk(branch),
+                            icon: const Icon(
+                              Icons.chat_bubble_outline_rounded,
+                              size: 18,
+                            ),
+                            label: Text(
+                              branch.conversationId == null
+                                  ? tr('كلّم الصيدلية')
+                                  : tr('كمّل المحادثة'),
                             ),
                           ),
                         ),
-                        if (branch.unread > 0)
-                          Badge.count(
-                            count: branch.unread,
-                            backgroundColor: tayarakRed,
-                            textColor: Colors.white,
-                          ),
                       ],
                     ),
-                    if (branch.label.isNotEmpty) Text(isolate(branch.label)),
-                    if (branch.address.isNotEmpty)
-                      Text(
-                        isolate(branch.address),
-                        style: const TextStyle(color: tayarakMuted),
-                      ),
-                    const SizedBox(height: 8),
-                    FilledButton.icon(
-                      onPressed: busy ? null : () => talk(branch),
-                      icon: const Icon(Icons.chat_bubble_outline),
-                      label: Text(
-                        branch.conversationId == null
-                            ? tr('كلّم الصيدلية')
-                            : tr('كمّل المحادثة'),
-                      ),
-                    ),
-                  ],
-                ),
+                  ),
+                ],
               ),
             ),
+          ],
           if (rows != null && rows.open)
-            Padding(
-              padding: const EdgeInsets.only(top: 8),
-              child: Text(
-                pharmacyChatNotice(rows.retentionDays),
-                style: const TextStyle(color: tayarakMuted),
-              ),
-            ),
+            Hint(pharmacyChatNotice(rows.retentionDays)),
         ],
       ),
     );

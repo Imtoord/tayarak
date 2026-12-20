@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'rider_kit.dart';
 import 'tayarak_api.dart';
 import 'l10n.dart';
 
@@ -158,7 +159,7 @@ class _BeneficiaryReceiptsScreenState extends State<BeneficiaryReceiptsScreen> {
   Widget build(BuildContext context) => Directionality(
     textDirection: appTextDirection,
     child: Scaffold(
-      appBar: AppBar(title: Text(tr('فلوس بضاعة راجعة لك'))),
+      appBar: riderBar(context, tr('فلوس بضاعة راجعة لك')),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [

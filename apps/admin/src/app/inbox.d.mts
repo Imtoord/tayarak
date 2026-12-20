@@ -4,3 +4,4 @@ export type Inbox = { items: InboxItem[]; total: number };
 export const inboxLabels: Record<InboxKind, string>;
 export function parseInbox(body: unknown): Inbox;
 export function arrivedSince(before: Inbox | null, after: Inbox): InboxKind[];
+export function countsByHref(inbox: Inbox): Record<string, number>;

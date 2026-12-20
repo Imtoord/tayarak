@@ -185,11 +185,17 @@ void main() {
       addTearDown(api.close);
       await tester.pumpWidget(MaterialApp(home: ChatInboxScreen(api: api)));
       await tester.pumpAndSettle();
-      expect(find.text('المندوب • طلب 123456'), findsOneWidget);
-      expect(find.textContaining('بقالة النور'), findsOneWidget);
+      // A row is the name, a small chip that says which order, the last words and the unread count.
+      expect(find.text('المندوب'), findsOneWidget);
+      expect(find.text('طلب 123456'), findsNWidgets(2));
+      expect(find.text('بقالة النور'), findsOneWidget);
       expect(find.text('أنا قدام الباب'), findsOneWidget);
       expect(find.text('2'), findsOneWidget);
-      await tester.tap(find.text('المندوب • طلب 123456'));
+      expect(
+        find.text('رسايل الطلب بتتقفل بعد ما الطلب يخلص.'),
+        findsOneWidget,
+      );
+      await tester.tap(find.text('المندوب'));
       await tester.pumpAndSettle();
       expect(find.byType(ChatScreen), findsOneWidget);
       expect(find.text('لسه مفيش رسايل.'), findsOneWidget);
@@ -248,12 +254,15 @@ void main() {
       addTearDown(api.close);
       await tester.pumpWidget(MaterialApp(home: ChatInboxScreen(api: api)));
       await tester.pumpAndSettle();
-      final title = 'المندوب • اطلب أي حاجة ${orderCode('canything9876')}';
-      expect(find.text(title), findsOneWidget);
+      final about = 'اطلب أي حاجة ${orderCode('canything9876')}';
+      expect(find.text('المندوب'), findsOneWidget);
+      expect(find.text(about), findsOneWidget);
       expect(find.text('1'), findsOneWidget);
-      await tester.tap(find.text(title));
+      await tester.tap(find.text(about));
       await tester.pumpAndSettle();
       expect(find.byType(ChatScreen), findsOneWidget);
+      // The conversation keeps its full title.
+      expect(find.text('المندوب • $about'), findsOneWidget);
       expect(paths, contains('GET /api/anything/orders/canything9876/chat'));
       expect(
         find.text('أنا مستني تحت'),

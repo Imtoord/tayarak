@@ -1,7 +1,7 @@
 'use client';
 import { msg } from '../l10n/text.mjs';
 import { useI18n } from '../l10n/provider';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { usePortalTask } from './portal-task';
 import { noSection, parseSalesReport, presetRange, salesCsv, type SalesReport } from './sales-report.mjs';
 import { Empty } from './ui';
@@ -35,6 +35,9 @@ export default function SalesView({ session, expired, path, staff = false }: { s
     setReport(answer);
     if (!branchId) setBranches(answer.branches.map(b => ({ branchId: b.branchId, branch: b.branch })));
   });
+  // The week shows at once (design v5); another period is one tap or two dates away.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => { show(); }, []);
   const table = (head: string, rows: { key: string; name: string; orders: number; units: number; goodsPiasters: number }[]) => <div className="table-scroll fit" role="region" aria-label={head} tabIndex={0}><table><thead><tr><th scope="col">{head}</th><th scope="col">{t('الطلبات')}</th><th scope="col">{t('الكمية')}</th><th scope="col">{t('القيمة')}</th></tr></thead>
     <tbody>{rows.map(r => <tr key={r.key}><td>{r.name}</td><td><bdi>{r.orders}</bdi></td><td><bdi>{r.units}</bdi></td><td><bdi>{money(r.goodsPiasters)}</bdi></td></tr>)}</tbody></table></div>;
   return <section className="report">
@@ -54,20 +57,20 @@ export default function SalesView({ session, expired, path, staff = false }: { s
     {!report && !busy && !error && <Empty title={t('اختار الفترة واعرض المبيعات')} />}
     {report && <>
       {report.totals.orders === 0 ? <Empty title={t('مفيش طلبات اتسلمت في الفترة دي')}>{t('جرّب فترة أطول.')}</Empty> : <>
-        <dl className="finance-balances">
-          <div><dt>{t('الطلبات')}</dt><dd><bdi>{report.totals.orders}</bdi></dd></div>
-          <div><dt>{t('القطع')}</dt><dd><bdi>{report.totals.units}</bdi></dd></div>
-          <div><dt>{t('قيمة البضاعة')}</dt><dd><bdi>{money(report.totals.goodsPiasters)}</bdi></dd></div>
-        </dl>
-        <h2>{t('حسب القسم')}</h2>
-        {table(t('القسم'), report.categories.map(c => ({ key: c.category, name: c.category || t(noSection), ...c })))}
-        <h2>{t('حسب الفرع')}</h2>
-        {table(t('الفرع'), report.branches.map(b => ({ key: b.branchId, name: b.branch, ...b })))}
-        <h2>{t('حسب المنتج')}</h2>
-        {table(t('المنتج'), report.products.map(p => ({ ...p, key: `${p.branchId}:${p.productId ?? p.name}`, name: report.branches.length > 1 ? `${p.name} • ${report.branches.find(b => b.branchId === p.branchId)?.branch ?? ''}` : p.name })))}
-        {report.productsTruncated && <p className="small-note">{t('ظاهر أعلى 500 منتج بس. اختار فترة أقصر أو فرع واحد.')}</p>}
-        <h2>{t('حسب اليوم')}</h2>
-        {table(t('اليوم'), report.days.map(d => ({ key: d.day, name: d.day, ...d })))}
+        <section className="kpis" aria-label={t('أرقام الفترة')}>
+          <article className="kpi"><span>{t('قيمة البضاعة')}</span><strong><bdi>{money(report.totals.goodsPiasters)}</bdi></strong></article>
+          <article className="kpi"><span>{t('طلبات اتسلمت')}</span><strong><bdi>{report.totals.orders}</bdi></strong></article>
+          <article className="kpi"><span>{t('القطع')}</span><strong><bdi>{report.totals.units}</bdi></strong></article>
+          <article className="kpi" data-hot={report.returns.requested.cases > 0 || undefined}><span>{t('مرتجعات مستنية قرار')}</span><strong><bdi>{report.returns.requested.cases}</bdi></strong></article></section>
+        <div className="two-tables"><div className="screen-part"><h2>{t('حسب المنتج')}</h2>
+          {table(t('المنتج'), report.products.map(p => ({ ...p, key: `${p.branchId}:${p.productId ?? p.name}`, name: report.branches.length > 1 ? `${p.name} • ${report.branches.find(b => b.branchId === p.branchId)?.branch ?? ''}` : p.name })))}
+          {report.productsTruncated && <p className="small-note">{t('ظاهر أعلى 500 منتج بس. اختار فترة أقصر أو فرع واحد.')}</p>}</div>
+          <div className="screen-part"><h2>{t('حسب اليوم')}</h2>
+          {table(t('اليوم'), report.days.map(d => ({ key: d.day, name: d.day, ...d })))}</div></div>
+        <div className="two-tables"><div className="screen-part"><h2>{t('حسب القسم')}</h2>
+          {table(t('القسم'), report.categories.map(c => ({ key: c.category, name: c.category || t(noSection), ...c })))}</div>
+          <div className="screen-part"><h2>{t('حسب الفرع')}</h2>
+          {table(t('الفرع'), report.branches.map(b => ({ key: b.branchId, name: b.branch, ...b })))}</div></div>
       </>}
       <h2>{t('المرتجعات والفلوس اللي رجعت')}</h2>
       <p className="hint">{t('منفصلة ومش مخصومة من المبيعات. المرتجعات اللي اتفتحت في الفترة، والفلوس اللي المحل رجّعها للمندوب في الفترة.')}</p>

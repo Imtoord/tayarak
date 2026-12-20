@@ -1,6 +1,7 @@
 'use client';
 import { useT } from '../l10n/provider';
-import { createContext, type ReactNode, useContext } from 'react';
+import { createContext, type ReactNode, useContext, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import type { Tone } from './recovery.mjs';
 
 const paths: Record<string, string> = {
@@ -30,13 +31,29 @@ const paths: Record<string, string> = {
   bell: 'M6 16V11a6 6 0 0 1 12 0v5l2 2H4l2-2Zm4 4h4',
   close: 'm6 6 12 12M18 6 6 18',
   empty: 'M4 13 7 5h10l3 8v6H4v-6Zm0 0h5l1 2h4l1-2h5',
+  // Design v5 (2026-12-19)
+  help: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Zm-2.5-11.5a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 .8-1 1.5v.7m0 3h.01',
+  gear: 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6Zm7.4-3c0-.4 0-.8-.1-1.2l2-1.6-2-3.4-2.4 1a7.5 7.5 0 0 0-2-1.2L14.5 3h-5l-.4 2.6a7.5 7.5 0 0 0-2 1.2l-2.4-1-2 3.4 2 1.6a7.4 7.4 0 0 0 0 2.4l-2 1.6 2 3.4 2.4-1a7.5 7.5 0 0 0 2 1.2l.4 2.6h5l.4-2.6a7.5 7.5 0 0 0 2-1.2l2.4 1 2-3.4-2-1.6c.1-.4.1-.8.1-1.2Z',
+  food: 'M7 3v18M4.5 3v5a2.5 2.5 0 0 0 5 0V3M18 21V3c-2.2 1.3-3.5 4-3.5 7.5V13H18',
+  chart: 'M5 20V11m7 9V5m7 15v-6M3 20h18',
+  wallet: 'M4 7h15a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7Zm0 0 12-3v3m0 7h1',
+  phone: 'M6.5 3H9l2 5-2.5 1.5a11 11 0 0 0 6 6L16 13l5 2v2.5a2.5 2.5 0 0 1-2.5 2.5A15.5 15.5 0 0 1 4 5.5 2.5 2.5 0 0 1 6.5 3Z',
+  chevron: 'm14.5 6-6 6 6 6',
+  timer: 'M12 21a8 8 0 1 0 0-16 8 8 0 0 0 0 16Zm0-12v4l2.5 2M10 2.5h4',
+  plus: 'M12 5v14M5 12h14',
+  edit: 'M4 20h4L19 9l-4-4L4 16v4Zm9-13 4 4',
+  tick: 'm5 12.5 4.5 4.5L19 7.5',
+  headset: 'M4 15v-3a8 8 0 0 1 16 0v3M4 14h3v6H5a1 1 0 0 1-1-1v-5Zm16 0h-3v6h2a1 1 0 0 0 1-1v-5Z',
+  megaphone: 'M3 10v4h3l8 4.5v-13L6 10H3Zm14-1.5a4.5 4.5 0 0 1 0 7',
+  more: 'M4 7h16M4 12h16M4 17h10',
 };
 export function Icon({ name }: { name: keyof typeof paths | string }) {
   return <svg className="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d={paths[name] ?? paths.empty} /></svg>;
 }
-export function Brand() {
+/** «طيارك» in the brand red, and under it (or beside it) the part of the portal: «للمحلات», «الإدارة»… */
+export function Brand({ area }: { area?: string }) {
   const t = useT();
-  return <span className="brand"><span className="brand-word">{t('طيارك')}</span><svg viewBox="0 0 96 14" aria-hidden="true" focusable="false"><path d="M3 4c24 11 62 11 90-1" /></svg></span>;
+  return <span className="brand"><span className="brand-word">{t('طيارك')}</span>{area && <small>{t(area)}</small>}</span>;
 }
 /** Text children are passed through t(), so a status label from a helper follows the language. */
 export function Badge({ tone = 'neutral', children }: { tone?: Tone; children: ReactNode }) {
@@ -67,4 +84,35 @@ export function Figures({ items, className }: { items: Figure[]; className?: str
 export function Segments<T extends string>({ label, value, options, onChange, disabled }: { label: string; value: T; options: { value: T; label: string }[]; onChange: (value: T) => void; disabled?: boolean }) {
   const t = useT();
   return <div className="segments" role="group" aria-label={t(label)}>{options.map(option => <button type="button" key={option.value} aria-pressed={option.value === value} disabled={disabled} onClick={() => option.value !== value && onChange(option.value)}>{t(option.label)}</button>)}</div>;
+}
+
+/**
+ * The white bar on top of every signed-in screen has room for the screen's own tools: the shop's open switch, the
+ * region, a search box or the main button. A screen puts them there with <TopBar>; they stay part of that screen.
+ */
+export const TopbarSlot = createContext<HTMLElement | null>(null);
+export function TopBar({ children }: { children: ReactNode }) {
+  const slot = useContext(TopbarSlot);
+  return slot ? createPortal(children, slot) : null;
+}
+/** Counts beside the menu's links (red), published by the screen or the bell that already knows them. */
+export const NavCounts = createContext<(href: string, count: number) => void>(() => {});
+export function useNavCount(href: string, count: number | null) {
+  const set = useContext(NavCounts);
+  useEffect(() => { if (count !== null) set(href, count); }, [set, href, count]);
+}
+/** On or off, said aloud as a switch; the words beside it say what on means. */
+export function Switch({ on, label, children, disabled, onChange, tone }: { on: boolean; label: string; children?: ReactNode; disabled?: boolean; onChange: (on: boolean) => void; tone?: 'quiet' }) {
+  return <button type="button" role="switch" aria-checked={on} aria-label={label} className={tone === 'quiet' ? 'switch quiet' : 'switch'} disabled={disabled} onClick={() => onChange(!on)}><span className="knob" aria-hidden="true" />{children}</button>;
+}
+/** The star, the average and the count beside a shop's or a Rider's name (design v5); nothing before the first rating. */
+export function Rating({ value }: { value?: { average: number | null; count: number } | null }) {
+  const t = useT();
+  if (!value || value.average === null || !(value.count > 0)) return null;
+  return <span className="rating" aria-label={t('تقييم {average} من 5، {count} تقييم', { average: value.average.toFixed(1), count: value.count })}><span aria-hidden="true" className="star">★</span><b>{value.average.toFixed(1)}</b> <em>({value.count})</em></span>;
+}
+/** The shops of an order, each with its rating; the count when the service gave no names. */
+export function ShopNames({ shops, fallback }: { shops?: { branchId: string; name: string; rating?: { average: number | null; count: number } | null }[]; fallback: string }) {
+  if (!shops?.length) return <>{fallback}</>;
+  return <span className="shop-names">{shops.map(shop => <span key={shop.branchId}>{shop.name} <Rating value={shop.rating} /></span>)}</span>;
 }

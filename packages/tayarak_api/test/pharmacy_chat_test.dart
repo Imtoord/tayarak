@@ -189,7 +189,9 @@ void main() {
     addTearDown(api.close);
     await tester.pumpWidget(MaterialApp(home: ChatInboxScreen(api: api)));
     await tester.pumpAndSettle();
-    expect(find.text('صيدلية تجريبية • صيدلية'), findsOneWidget);
+    // The name, and the small chip beside it that says what it is.
+    expect(find.text('صيدلية تجريبية'), findsOneWidget);
+    expect(find.text('صيدلية'), findsOneWidget);
     expect(find.byIcon(Icons.local_pharmacy_outlined), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
   });

@@ -774,7 +774,9 @@ const enB = <String, String>{
       "We updated the delivery price. Check it and confirm again.",
   'اكتب رقمك، وهنبعت كود على الإيميل اللي على حسابك.':
       "Type your number and we will send a code to the email on your account.",
-  'لو الرقم عليه حساب وعليه إيميل، الكود وصل على الإيميل. الكود 6 أرقام وصالح 10 دقايق.': "If this number has an account with an email, the code is in that inbox. The code is 6 digits and lasts 10 minutes.",
+  'لو الرقم عليه حساب وعليه إيميل، الكود وصل على الإيميل.':
+      "If this number has an account with an email, the code is in that inbox.",
+  'الكود 6 أرقام وصالح 10 دقايق.': "The code is 6 digits and lasts 10 minutes.",
   'الكود صح. بعد الحفظ هتخرج من كل الأجهزة.':
       "The code is right. After saving, every device is signed out.",
   'هنبعت كود على الإيميل اللي على حسابك علشان نتأكد إنه انت.': "We will send a code to the email on your account to make sure it is you.",

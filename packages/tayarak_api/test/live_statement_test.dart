@@ -71,5 +71,37 @@ void main() {
     expect(overdue.commissionOverdue, isTrue);
     expect(overdue.commissionDueDays, 3);
     expect(LiveStatement.fromJson(base(null)).commissionOverdue, isFalse);
+    // No unpaid delivery, or no due days: no date.
+    expect(overdue.commissionDueBy, isNull);
+    expect(
+      LiveStatement.fromJson(
+        base({
+          'dueDays': null,
+          'oldestUnpaidAt': '2026-12-01T10:00:00.000Z',
+          'overdue': false,
+        }),
+      ).commissionDueBy,
+      isNull,
+    );
+    expect(LiveStatement.fromJson(base(null)).commissionDueBy, isNull);
   });
+
+  test(
+    'the oldest unpaid delivery plus the due days is the day it falls due',
+    () {
+      final s = LiveStatement.fromJson({
+        'period': 'WEEK',
+        'periodStart': '2026-11-30T22:00:00.000Z',
+        'periodEnd': '2026-12-07T22:00:00.000Z',
+        'rows': [],
+        'position': {'net_cash_piasters': 0},
+        'commissionDue': {
+          'dueDays': 3,
+          'oldestUnpaidAt': '2026-12-01T10:00:00.000Z',
+          'overdue': false,
+        },
+      });
+      expect(s.commissionDueBy, DateTime.utc(2026, 12, 4, 10));
+    },
+  );
 }

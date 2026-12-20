@@ -281,6 +281,17 @@ class Branch {
       rating = value['rating'] == null
           ? null
           : RatingSummary.fromJson(jsonObject(value['rating'])),
+      cuisines = [
+        for (final c
+            in (jsonObject(value['vendor'])['cuisines'] as List?) ?? const [])
+          if (c is String) c,
+      ],
+      readyInSeconds = value['readyInSeconds'] is int
+          ? value['readyInSeconds'] as int
+          : null,
+      deliveryFromPiasters = value['deliveryFromPiasters'] is int
+          ? value['deliveryFromPiasters'] as int
+          : null,
       // A server without opening hours says nothing: the shop is open as before.
       openNow = value['openNow'] != false,
       nextOpensAt = value['nextOpensAt'] is String
@@ -291,6 +302,15 @@ class Branch {
   /// The shop's approved logo and cover; null while it has none, or from an older service.
   final PictureLinks? logo, cover;
   final RatingSummary? rating;
+
+  /// What the shop cooks («أنواع الأكل»), names from [Cuisine.all]; empty for a shop that has not chosen.
+  final List<String> cuisines;
+
+  /// How long the shop says it takes to prepare an order; null when it has not said.
+  final int? readyInSeconds;
+
+  /// The lowest delivery fee the area's prices allow («توصيل من …»); the real fee is the quote at checkout.
+  final int? deliveryFromPiasters;
 
   /// False while the shop's weekly hours or a closure keep it shut.
   final bool openNow;
@@ -424,6 +444,9 @@ class CartLine {
       branchLabel = value['branchLabel'] is String
           ? text(value['branchLabel'])
           : tr('محل'),
+      vendorName = value['vendorName'] is String
+          ? text(value['vendorName'])
+          : null,
       name = text(value['name']),
       qty = integer(value['qty']),
       observedPiasters = integer(value['observedUnitPricePiasters']),
@@ -439,6 +462,14 @@ class CartLine {
       thumbUrl = value['thumbUrl'] as String?;
   final String? imageId, imageUrl, thumbUrl;
   final String id, branchId, branchLabel, name;
+
+  /// The shop's own name; an older service leaves it out.
+  final String? vendorName;
+
+  /// What the customer calls the shop: its name, else the branch label.
+  String get shopTitle => vendorName == null || vendorName!.trim().isEmpty
+      ? branchLabel
+      : vendorName!;
   final int qty, observedPiasters, currentPiasters;
   final bool available, priceChanged;
 
@@ -643,6 +674,9 @@ class RiderOffer {
       routeMeters = value['routeMeters'] as int?,
       earningsPiasters = integer(value['earningsPiasters'] ?? 0),
       cashPiasters = integer(value['cashNeededPiasters'] ?? 0),
+      customerCashPiasters = value['customerCashPiasters'] is int
+          ? value['customerCashPiasters'] as int
+          : null,
       kind = value['kind'] == 'PARCEL' ? 'PARCEL' : 'STORE',
       parcelSize = value['parcelSize'] as String?,
       expiresAt = DateTime.parse(text(value['expiresAt']));
@@ -655,6 +689,10 @@ class RiderOffer {
   final String? parcelSize;
   final int shopCount, earningsPiasters, cashPiasters;
   final int? routeMeters;
+
+  /// What the customer pays the Rider in cash for a real shop order (goods after discounts plus the fee); null for
+  /// practice orders, parcels and older services.
+  final int? customerCashPiasters;
   final String id, orderId;
   final DateTime expiresAt;
   int get remainingSeconds =>
@@ -1309,14 +1347,17 @@ class TayarakApi {
         'banner-images/${Uri.encodeComponent(banner.id)}${small ? '?size=small' : ''}',
       );
 
-  Future<List<Branch>> branches(String region, {String? cursor}) async =>
-      objects(
-        await _request(
-          'GET',
-          'catalog/branches',
-          query: {'regionId': region, 'cursor': ?cursor},
-        ),
-      ).map(Branch.fromJson).toList();
+  Future<List<Branch>> branches(
+    String region, {
+    String? cursor,
+    String? cuisine,
+  }) async => objects(
+    await _request(
+      'GET',
+      'catalog/branches',
+      query: {'regionId': region, 'cursor': ?cursor, 'cuisine': ?cuisine},
+    ),
+  ).map(Branch.fromJson).toList();
   Future<List<Product>> products(String branch, {String? cursor}) async =>
       objects(
         await _request(

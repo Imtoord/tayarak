@@ -4,12 +4,13 @@ import { useI18n, useT } from '../../l10n/provider';
 import { useCallback, useEffect, useState } from 'react';
 import EditForm, { Field } from '../edit-form';
 import { accepted, parseVendors } from '../management.mjs';
-import { consequence, describeRule, fundingLabels, merchantAnswers, parsePromotions, type Promotion, promotionActions, promotionForm, promotionFrom, promotionKinds, promotionStates, type Totals, usageLine } from '../promotions.mjs';
+import { consequence, fundingLabels, parsePromotions, type Promotion, promotionActions, promotionForm, promotionFrom, promotionKinds, type Totals, usageLine } from '../promotions.mjs';
 import RecoveryStatus from '../recovery-status';
 import RegionScope from '../region-scope';
 import SessionGate from '../session-gate';
 import { useSharedSession } from '../session-provider';
-import { Badge, Empty, Icon, PageHead, Segments, Skeleton } from '../ui';
+import { Empty, Icon, PageHead, Segments, Skeleton, TopBar } from '../ui';
+import CouponTable from './coupon-table';
 import { useRecovery } from '../use-recovery';
 import type { WebSession } from '../web-session.mjs';
 import { Select } from '../select';
@@ -44,37 +45,35 @@ function Promotions({ session, expired, region, actorRole }: { session: WebSessi
   const { t, money, date } = useI18n();
   const desk = useRecovery(session, expired, accepted), { read } = desk, locked = desk.busy || desk.uncertain, canWrite = actorRole !== 'FINANCE';
   const [data, setData] = useState<{ items: Promotion[]; totals: Totals; realOrdersEnabled: boolean } | null>(null), [branches, setBranches] = useState<Branch[]>([]);
-  const [view, setView] = useState<'LIVE' | 'DRAFT' | 'ENDED'>('LIVE'), [open, setOpen] = useState(''), [confirm, setConfirm] = useState<{ action: Action; row: Promotion } | null>(null), [reason, setReason] = useState('');
+  const [view, setView] = useState<'LIVE' | 'DRAFT' | 'ENDED'>('LIVE'), [open, setOpen] = useState(''), [editing, setEditing] = useState(''), [confirm, setConfirm] = useState<{ action: Action; row: Promotion } | null>(null), [reason, setReason] = useState('');
   const load = useCallback(async () => {
-    setOpen(''); setConfirm(null); setData(parsePromotions(await session.request(`admin/promotions?regionId=${encodeURIComponent(region)}`)));
+    setOpen(''); setEditing(''); setConfirm(null); setData(parsePromotions(await session.request(`admin/promotions?regionId=${encodeURIComponent(region)}`)));
     if (canWrite) setBranches(parseVendors(await session.request(`vendors?regionId=${encodeURIComponent(region)}`)).flatMap(v => v.branches.filter(b => b.regionId === region).map(b => ({ id: b.id, label: b.label, vendor: v.name }))));
   }, [session, region, canWrite]);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => { read(load); }, [load]);
   const shown = data?.items.filter(p => view === 'LIVE' ? ['ACTIVE', 'PAUSED'].includes(p.status) : p.status === view) ?? [];
   const act = () => { if (!confirm) return; const { action, row } = confirm; desk.send(`admin/promotions/${encodeURIComponent(row.id)}/${action}`, { expectedVersion: row.version, ...(action === 'activate' ? {} : { reason: reason.trim() }) }, action === 'activate' ? t('العرض اشتغل.') : action === 'pause' ? t('العرض وقف مؤقتًا.') : t('العرض خلص.'), load); setReason(''); };
-  return <><PageHead title={t('العروض والكوبونات')} actions={<>{canWrite && <button className="primary" disabled={locked} onClick={() => setOpen('new')}>{t('عرض جديد')}</button>}<button disabled={desk.busy} onClick={() => read(load)}><Icon name="refresh" /><span className="label">{t('تحديث')}</span></button></>}>
+  return <><TopBar><button className="icon-button" disabled={desk.busy} aria-label={t('تحديث')} onClick={() => read(load)}><Icon name="refresh" /></button>{canWrite && <button className="primary" disabled={locked} onClick={() => setOpen('new')}><Icon name="plus" /><span>{t('عرض جديد')}</span></button>}</TopBar>
+    <PageHead title={t('العروض والكوبونات')}>
       {t('كل عرض بيبدأ مسودة، وزميل تاني لازم يشغّله. خصم المنتجات وخصم التوصيل بيتحسبوا لوحدهم، ومش بيغيّروا فلوس المحل أو رسوم المندوب أو العمولة.')}</PageHead>
     {data && !data.realOrdersEnabled && <p className="portal-error" role="note">{t('الطلبات الحقيقية مش بتقبل أكواد لحد ما صاحب المشروع والمحاسب يقرروا مين يتحمل الخصم وإزاي يتسجل (قرار D12). العروض شغالة على الطلبات التجريبية بس.')}</p>}
     <RecoveryStatus {...desk} />{!data && desk.busy && <Skeleton />}
     {open === 'new' && <article className="case-card"><header><h3>{t('عرض جديد (مسودة)')}</h3></header>
       <EditForm submit={t('حفظ المسودة')} busy={locked} onCancel={() => setOpen('')} onSave={(values, why) => desk.send('admin/promotions', { regionId: region, ...promotionFrom(values, why) }, t('المسودة اتحفظت. زميل تاني يقدر يشغّلها.'), load)}><Terms branches={branches} /></EditForm></article>}
-    {data && <><dl className="finance-balances" aria-label={t('الخصم اللي اتدى')}>{(Object.keys(fundingLabels) as (keyof Totals)[]).map(f => <div key={f}><dt>{t(fundingLabels[f])}</dt><dd>{t('{count} طلب • منتجات {goods} • توصيل {delivery}', { count: data.totals[f].redemptions, goods: money(data.totals[f].goodsDiscountPiasters), delivery: money(data.totals[f].deliveryDiscountPiasters) })}</dd></div>)}</dl>
+    {data && <><section className="kpis" aria-label={t('الخصم اللي اتدى')}>{(Object.keys(fundingLabels) as (keyof Totals)[]).map(f => <article className="kpi" key={f}><span>{t(fundingLabels[f])}</span><strong>{data.totals[f].redemptions} <small>{t('طلب')}</small></strong><span>{t('منتجات {goods} • توصيل {delivery}', { goods: money(data.totals[f].goodsDiscountPiasters), delivery: money(data.totals[f].deliveryDiscountPiasters) })}</span></article>)}</section>
       <div className="filter-row"><Segments label={t('العروض')} value={view} disabled={locked} onChange={setView} options={[{ value: 'LIVE', label: t('شغالة أو متوقفة') }, { value: 'DRAFT', label: t('مسودات') }, { value: 'ENDED', label: t('خلصت') }]} /></div>
       {!shown.length && <Empty title={t('مفيش عروض هنا')} />}
-      <section className="statement-layout" aria-label={t('العروض')}>{shown.map(row => { const can = promotionActions(row, canWrite), state = promotionStates[row.status]; return <article className="case-card" key={row.id}>
-        <header><div><h3 dir="ltr">{row.code}</h3><p>{t(promotionKinds[row.kind])} • {t(describeRule(row))}</p></div><Badge tone={state.tone}>{t(state.label)}</Badge></header>
-        <p><strong>{t(fundingLabels[row.funding])}</strong>{row.branchLabel && ` • ${row.vendorName} • ${row.branchLabel}`}{row.funding === 'MERCHANT' && <> • <Badge tone={row.merchantAnswer ? merchantAnswers[row.merchantAnswer].tone : 'warning'}>{row.merchantAnswer ? t(merchantAnswers[row.merchantAnswer].label) : t('مستني رد المحل')}</Badge></>}</p>
+      {shown.length > 0 && <CouponTable rows={shown} caption={t('العروض')} opened={open} onToggle={id => { setConfirm(null); setOpen(open === id ? '' : id); }} detail={row => { const can = promotionActions(row, canWrite); return <div className="coupon-detail">
         <p>{t('من {from} لحد {to} • {perCustomer} مرة للعميل • {used} من {total}', { from: date(row.startsAt, 'dateTime'), to: date(row.endsAt, 'dateTime'), perCustomer: row.perCustomerLimit, used: row.redeemedCount, total: row.totalLimit })}</p>
         <p>{t(usageLine(row))}{row.usage.released ? ` ${t('• {released} اتلغى ورجع', { released: row.usage.released })}` : ''}</p>
         {can.blocked && <p className="small-note">{t(can.blocked)}</p>}
-        {open === row.id ? <EditForm submit={t('حفظ التعديل')} busy={locked} onCancel={() => setOpen('')} onSave={(values, why) => desk.send(`admin/promotions/${encodeURIComponent(row.id)}`, { ...promotionFrom(values, why), expectedVersion: row.version }, row.funding === 'MERCHANT' ? t('التعديل اتحفظ. المحل لازم يوافق تاني.') : t('التعديل اتحفظ.'), load, 'PATCH')}><Terms branches={branches} start={promotionForm(row)} /></EditForm>
-          : <div className="button-row">{can.edit && <button disabled={locked} onClick={() => setOpen(row.id)}>{t('تعديل')}</button>}{(Object.keys(actionLabels) as Action[]).filter(a => can[a]).map(a => <button key={a} className={a === 'activate' ? 'primary' : undefined} disabled={locked} onClick={() => { setReason(''); setConfirm({ action: a, row }); }}>{row.status === 'PAUSED' && a === 'activate' ? t('تشغيل تاني') : t(actionLabels[a])}</button>)}</div>}
+        {editing === row.id ? <EditForm submit={t('حفظ التعديل')} busy={locked} onCancel={() => setEditing('')} onSave={(values, why) => desk.send(`admin/promotions/${encodeURIComponent(row.id)}`, { ...promotionFrom(values, why), expectedVersion: row.version }, row.funding === 'MERCHANT' ? t('التعديل اتحفظ. المحل لازم يوافق تاني.') : t('التعديل اتحفظ.'), load, 'PATCH')}><Terms branches={branches} start={promotionForm(row)} /></EditForm>
+          : <div className="button-row">{can.edit && <button disabled={locked} onClick={() => setEditing(row.id)}>{t('تعديل')}</button>}{(Object.keys(actionLabels) as Action[]).filter(a => can[a]).map(a => <button key={a} className={a === 'activate' ? 'primary' : undefined} disabled={locked} onClick={() => { setReason(''); setConfirm({ action: a, row }); }}>{row.status === 'PAUSED' && a === 'activate' ? t('تشغيل تاني') : t(actionLabels[a])}</button>)}</div>}
         {confirm?.row.id === row.id && <form className="edit-form" role="alertdialog" aria-labelledby={`confirm-${row.id}`} onSubmit={event => { event.preventDefault(); act(); }}>
           <p id={`confirm-${row.id}`}><strong>{t('{action}؟', { action: actionLabels[confirm.action] })}</strong> {t(consequence(confirm.action, row))}</p>
           {confirm.action !== 'activate' && <label>{t('السبب')}<input value={reason} onChange={event => setReason(event.target.value)} required maxLength={500} autoComplete="off" /></label>}
-          <div className="button-row"><button className="primary" disabled={locked}>{t('أيوه، {action}', { action: actionLabels[confirm.action] })}</button><button type="button" disabled={locked} onClick={() => setConfirm(null)}>{t('رجوع')}</button></div></form>}
-      </article>; })}</section></>}</>;
+          <div className="button-row"><button className="primary" disabled={locked}>{t('أيوه، {action}', { action: actionLabels[confirm.action] })}</button><button type="button" disabled={locked} onClick={() => setConfirm(null)}>{t('رجوع')}</button></div></form>}</div>; }} />}</>}</>;
 }
 
 function WithActor({ session, expired }: { session: WebSession; expired: () => void }) {

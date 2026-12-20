@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { anythingStates, canAssign, canCancel, cancelWarning, eligibleRiders, eventLabels, itemsLine, parseAnything, parseAnythingList, toPay } from '../src/app/anything.mjs';
+import { anythingStates, canAssign, canCancel, cancelWarning, eligibleRiders, eventLabels, itemsLine, parseAnything, parseAnythingList, toPay, anythingFigures } from '../src/app/anything.mjs';
 
 const row = (extra = {}) => ({
   id: 'cmanything00000000000001', code: 'ABC123', status: 'OPEN', version: 1,
@@ -49,4 +49,10 @@ describe('Order anything for staff', () => {
     for (const s of ['QUOTED', 'OPEN', 'ACCEPTED', 'PURCHASED', 'DELIVERED', 'CANCELLED', 'DISPUTED']) assert.ok(anythingStates[s]?.label, s);
     for (const k of ['QUOTED', 'CONFIRMED', 'ACCEPTED', 'ASSIGNED', 'RELEASED', 'BUDGET_REQUESTED', 'BUDGET_APPROVED', 'BUDGET_REFUSED', 'RECEIPT_PHOTO', 'PURCHASED', 'DELIVERED', 'CANCELLED', 'CANCELLATION_AFTER_PURCHASE_REQUESTED', 'REPORTED_RESTRICTED', 'RECEIPT_CONFIRMED', 'RECEIPT_DISPUTED']) assert.ok(eventLabels[k], k);
   });
+});
+
+it('the tiles count the requests by state and ignore states that need nobody', () => {
+  const rows = ['OPEN', 'OPEN', 'ACCEPTED', 'PURCHASED', 'DISPUTED', 'DELIVERED', 'CANCELLED', 'QUOTED'].map(status => ({ status }));
+  assert.deepEqual(anythingFigures(rows), { waiting: 2, buying: 1, onTheWay: 1, disputed: 1 });
+  assert.deepEqual(anythingFigures([]), { waiting: 0, buying: 0, onTheWay: 0, disputed: 0 });
 });

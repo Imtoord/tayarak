@@ -13,9 +13,9 @@ void main() {
   addEnglish(riderEnglish);
   tearDown(() => appLanguage.value = AppLanguage.ar);
   const tabs = {
-    'trip': 'الرئيسية',
-    'trips': 'الرحلات',
-    'money': 'أرباحي',
+    'orders': 'الطلبات',
+    'map': 'افتح الخريطة',
+    'money': 'فلوسي',
     'account': 'حسابي',
   };
   for (final MapEntry(key: name, value: tab) in tabs.entries) {
@@ -46,7 +46,17 @@ void main() {
           await t.tap(refresh);
           await t.pumpAndSettle();
         }
-        await t.tap(find.text(tr(tab)).last);
+        if (name == 'map') {
+          final map = find.text(tr(tab));
+          await t.scrollUntilVisible(
+            map,
+            300,
+            scrollable: find.byType(Scrollable).first,
+          );
+          await t.tap(map);
+        } else {
+          await t.tap(find.text(tr(tab)).last);
+        }
         await t.pumpAndSettle();
         await checkScreen(t, id);
         await t.pumpWidget(const SizedBox());

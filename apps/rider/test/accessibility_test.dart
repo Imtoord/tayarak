@@ -110,7 +110,8 @@ Future<http.Response> answer(http.Request request) async {
 
 void main() {
   for (final scale in [2.0, 1.0]) {
-    for (final tab in ['الرئيسية', 'الرحلات', 'أرباحي', 'حسابي']) {
+    // Design v5: three tabs, and the trip's full-screen map opened from «الطلبات».
+    for (final tab in ['الطلبات', 'الخريطة', 'فلوسي', 'حسابي']) {
       testWidgets('$tab at text size $scale fits and can be used', (t) async {
         final handle = t.ensureSemantics();
         t.view.physicalSize = const Size(360, 780);
@@ -146,7 +147,17 @@ void main() {
           await t.tap(refresh);
           await t.pumpAndSettle();
         }
-        await t.tap(find.text(tab).last);
+        if (tab == 'الخريطة') {
+          final map = find.text('افتح الخريطة');
+          await t.scrollUntilVisible(
+            map,
+            300,
+            scrollable: find.byType(Scrollable).first,
+          );
+          await t.tap(map);
+        } else {
+          await t.tap(find.text(tab).last);
+        }
         await t.pumpAndSettle();
         final page = find.byType(Scrollable).first;
         var offerSeen = false;
@@ -154,11 +165,14 @@ void main() {
           await expectLater(t, meetsGuideline(labeledTapTargetGuideline));
           await expectLater(t, meetsGuideline(androidTapTargetGuideline));
           offerSeen |= find.textContaining('123,456.75').evaluate().isNotEmpty;
-          await t.drag(page, const Offset(0, -500), warnIfMissed: false);
+          // 460, not 500: the shared list rows are shorter since design v5, and a 500 step stopped with a row cut
+          // inside a group card, where the framework keeps the row's old bounds while the card's visible size
+          // stays the same.
+          await t.drag(page, const Offset(0, -460), warnIfMissed: false);
           await t.pumpAndSettle();
         }
         expect(t.takeException(), isNull);
-        expect(offerSeen, tab == 'الرئيسية');
+        expect(offerSeen, tab == 'الطلبات');
         await t.pumpWidget(const SizedBox());
         api.close();
         handle.dispose();

@@ -4,11 +4,12 @@ import { PrismaService } from '../database/prisma.service';
 import { AuthRequest, Principal } from '../identity/identity';
 import { regionAdmin } from '../logistics/controls';
 import { object } from '../validation';
+import { hoursInclude, withOpen } from '../commerce/hours';
 
 const pageSize = 20;
 /** Staff and merchant settings only. Customer text, chat and finance evidence have their own scoped screens. */
 export const actions = ['VENDOR_CREATED', 'BRANCH_CREATED', 'BRANCH_UPDATED', 'BRANCH_OPENED', 'BRANCH_CLOSED', 'PRODUCT_CREATED', 'PRODUCT_UPDATED', 'PRODUCT_IMAGE_UPLOADED', 'PRODUCT_IMAGE_APPROVED', 'PRODUCT_IMAGE_REJECTED', 'PRODUCT_IMAGE_REMOVED', 'SHOP_IMAGE_UPLOADED', 'SHOP_IMAGE_APPROVED', 'SHOP_IMAGE_REJECTED', 'SHOP_IMAGE_REMOVED', 'BANNER_CREATED', 'BANNER_EDITED', 'BANNER_REMOVED', 'RIDER_PHOTO_TAKEN', 'RIDER_PHOTO_SUBMITTED', 'RIDER_PHOTO_APPROVED', 'RIDER_PHOTO_REJECTED', 'RIDER_PHOTO_REMOVED', 'VEHICLE_POLICY_SET', 'TARIFF_VERSION_CREATED', 'RIDER_SETTINGS_SET', 'RIDER_STOPPED', 'ACCOUNT_CREATED', 'ACCOUNT_UPDATED', 'ACCOUNT_DISABLED', 'ACCOUNT_ENABLED', 'ACCOUNT_SETUP_CODE_ISSUED', 'ACCOUNT_MFA_RESET', 'SANDBOX_RETURN_POLICY_SET', 'REGION_SERVICE_SET'];
-type Counts = Record<'newToday' | 'deliveredToday' | 'activeOrders' | 'waitingMerchant' | 'needsDispatch' | 'ridersOnline' | 'ridersActive' | 'cancellations' | 'returnCases' | 'chatReports' | 'supportOpen' | 'productsToReview' | 'branchesClosed', number>;
+type Counts = Record<'newToday' | 'deliveredToday' | 'activeOrders' | 'waitingMerchant' | 'needsDispatch' | 'ridersOnline' | 'ridersActive' | 'cancellations' | 'returnCases' | 'chatReports' | 'supportOpen' | 'productsToReview' | 'branchesClosed' | 'branchesActive' | 'branchesOpenNow', number>;
 type Activity = { id: string; action: string; subject: string; reason: string | null; actorName: string | null; actorRole: string | null; createdAt: Date };
 
 export function boundary(value: unknown): { at: Date; id: string } | null {
@@ -59,7 +60,10 @@ export class OverviewService {
         ((SELECT count(*) FROM "Product" p JOIN "VendorBranch" b ON b.id=p."branchId" WHERE b."regionId"=${region} AND NOT p."isApproved")
           + (SELECT count(DISTINCT i."productId") FROM "ProductImage" i JOIN "Product" p ON p.id=i."productId" JOIN "VendorBranch" b ON b.id=p."branchId" WHERE i.status='PENDING' AND p."isApproved" AND b."regionId"=${region}))::int AS "productsToReview",
         (SELECT count(*)::int FROM "VendorBranch" b WHERE b."regionId"=${region} AND NOT b."isActive") AS "branchesClosed"`;
-    return row;
+    // Design v5: «محلات مفتوحة X من Y». Open now follows the same weekly hours and closures customers see.
+    const branches = await this.db.vendorBranch.findMany({ where: { regionId: region, isActive: true, vendor: { isActive: true } }, select: { id: true, isActive: true, ...hoursInclude } });
+    const now = new Date();
+    return { ...row, branchesActive: branches.length, branchesOpenNow: branches.filter(b => withOpen(b, now).openNow).length };
   }
   /** Region comes from the changed record as it is now; the log itself has no region column. */
   async activity(user: Principal, region: string, raw: unknown) {

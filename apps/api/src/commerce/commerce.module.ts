@@ -18,15 +18,16 @@ import { ShopImageController, ShopImages } from '../media/shop-images';
 import { BannerController, Banners } from '../media/banners';
 import { HomeDiscovery, HomeDiscoveryController } from './home';
 import { CustomerOffers, CustomerOffersController } from './offers';
+import { cuisineFilter } from './cuisines';
 import { RiderPhotoController, RiderPhotos } from '../media/rider-photos';
 
 @Controller('api')
 class CommerceController {
   constructor(private readonly catalog: CatalogService, private readonly cart: CartService, private readonly orders: OrdersService) {}
-  @Get('catalog/branches') browseBranches(@Req() r: AuthRequest, @Query('regionId') regionId: string, @Query('cursor') cursor?: string) {
+  @Get('catalog/branches') browseBranches(@Req() r: AuthRequest, @Query('regionId') regionId: string, @Query('cursor') cursor?: string, @Query('cuisine') cuisine?: string) {
     const region = text(regionId, 'regionId', 64);
     if (cursor !== undefined) text(cursor, 'cursor', 64);
-    return this.catalog.branches(r.principal, region, cursor);
+    return this.catalog.branches(r.principal, region, cursor, cuisineFilter(cuisine));
   }
   @Get('branches/:id/products') products(@Req() r: AuthRequest, @Param('id') id: string, @Query('cursor') cursor?: string) {
     if (cursor !== undefined) text(cursor, 'cursor', 64);

@@ -71,16 +71,26 @@ class _CustomerAddressesState extends State<CustomerAddresses> with ApiWork {
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: Text(tr('عناويني'))),
+    bottomNavigationBar: !widget.api.authenticated
+        ? null
+        : SafeArea(
+            minimum: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+            child: OutlinedButton.icon(
+              style: OutlinedButton.styleFrom(
+                minimumSize: const Size.fromHeight(52),
+                foregroundColor: tayarakDeepRed,
+                side: const BorderSide(color: tayarakRed, width: 1.5),
+              ),
+              onPressed: busy ? null : edit,
+              icon: const Icon(Icons.add_location_alt_outlined),
+              label: Text(tr('ضيف عنوان')),
+            ),
+          ),
     body: !widget.api.authenticated
         ? sessionLost(context)
         : PageBody(
             onRefresh: load,
             children: [
-              FilledButton.icon(
-                onPressed: busy ? null : edit,
-                icon: const Icon(Icons.add_location_alt_outlined),
-                label: Text(tr('ضيف عنوان')),
-              ),
               stateNotice(),
               if (rows?.isEmpty ?? false)
                 EmptyState(
@@ -89,42 +99,66 @@ class _CustomerAddressesState extends State<CustomerAddresses> with ApiWork {
                   message: tr('ضيف عنوانك مرة واحدة واختاره في كل طلب.'),
                 ),
               for (final address in rows ?? <CustomerAddress>[])
-                Card(
-                  child: ListTile(
-                    contentPadding: const EdgeInsetsDirectional.fromSTEB(
-                      16,
-                      8,
-                      6,
-                      8,
-                    ),
-                    leading: const Icon(
-                      Icons.place_outlined,
-                      color: tayarakRed,
-                    ),
-                    title: Text(
-                      address.label,
-                      style: const TextStyle(fontWeight: FontWeight.w800),
-                    ),
-                    subtitle: Text(address.details),
-                    trailing: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        IconButton(
-                          tooltip: tr('تعديل {address}', {
-                            'address': address.label,
-                          }),
-                          onPressed: busy ? null : () => edit(address),
-                          icon: const Icon(Icons.edit_outlined),
+                Container(
+                  margin: const EdgeInsets.only(bottom: 12),
+                  padding: const EdgeInsetsDirectional.fromSTEB(14, 12, 4, 12),
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(color: tayarakLine),
+                  ),
+                  child: Row(
+                    children: [
+                      Container(
+                        width: 48,
+                        height: 48,
+                        decoration: BoxDecoration(
+                          color: tayarakCanvas,
+                          borderRadius: BorderRadius.circular(14),
                         ),
-                        IconButton(
-                          tooltip: tr('مسح {address}', {
-                            'address': address.label,
-                          }),
-                          onPressed: busy ? null : () => remove(address),
-                          icon: const Icon(Icons.delete_outline),
+                        child: const Icon(
+                          Icons.place_outlined,
+                          color: tayarakInk,
                         ),
-                      ],
-                    ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              address.label,
+                              style: const TextStyle(
+                                fontSize: 15.5,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                            Text(
+                              address.details,
+                              style: const TextStyle(
+                                color: tayarakMuted,
+                                fontSize: 13,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      IconButton(
+                        tooltip: tr('تعديل {address}', {
+                          'address': address.label,
+                        }),
+                        color: tayarakMuted,
+                        onPressed: busy ? null : () => edit(address),
+                        icon: const Icon(Icons.edit_outlined),
+                      ),
+                      IconButton(
+                        tooltip: tr('مسح {address}', {
+                          'address': address.label,
+                        }),
+                        color: tayarakMuted,
+                        onPressed: busy ? null : () => remove(address),
+                        icon: const Icon(Icons.delete_outline),
+                      ),
+                    ],
                   ),
                 ),
             ],
@@ -264,30 +298,6 @@ class _AddressFormState extends State<AddressForm> with ApiWork {
       key: form,
       child: PageBody(
         children: [
-          TextFormField(
-            controller: label,
-            maxLength: 40,
-            textInputAction: TextInputAction.next,
-            decoration: InputDecoration(
-              labelText: tr('اسم العنوان'),
-              hintText: tr('البيت، الشغل…'),
-            ),
-            validator: required,
-          ),
-          const SizedBox(height: 8),
-          TextFormField(
-            controller: details,
-            maxLength: 400,
-            minLines: 3,
-            maxLines: 6,
-            decoration: InputDecoration(
-              labelText: tr('الشارع والعمارة والدور والشقة'),
-              helperText: tr('المندوب بيشوفه بعد ما يقبل الطلب بس.'),
-              hintText: tr('وعلامة مميزة لو في'),
-            ),
-            validator: required,
-          ),
-          const SizedBox(height: 14),
           Text(
             tr('المكان على الخريطة'),
             style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
@@ -373,8 +383,41 @@ class _AddressFormState extends State<AddressForm> with ApiWork {
               ],
             ),
           ],
+          const SizedBox(height: 16),
+          TextFormField(
+            controller: label,
+            maxLength: 40,
+            textInputAction: TextInputAction.next,
+            decoration: InputDecoration(
+              labelText: tr('اسم العنوان'),
+              hintText: tr('البيت، الشغل…'),
+            ),
+            validator: required,
+          ),
+          const SizedBox(height: 8),
+          TextFormField(
+            controller: details,
+            maxLength: 400,
+            minLines: 3,
+            maxLines: 6,
+            decoration: InputDecoration(
+              labelText: tr('الشارع والعمارة والدور والشقة'),
+              helperText: tr('المندوب بيشوفه بعد ما يقبل الطلب بس.'),
+              hintText: tr('وعلامة مميزة لو في'),
+            ),
+            validator: required,
+          ),
+        ],
+      ),
+    ),
+    // The answer to «حفظ» shows right over it, where the customer is looking.
+    bottomNavigationBar: SafeArea(
+      minimum: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
           stateNotice(),
-          const SizedBox(height: 12),
           FilledButton(
             onPressed: busy ? null : save,
             child: Text(tr('حفظ العنوان')),

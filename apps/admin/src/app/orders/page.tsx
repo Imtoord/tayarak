@@ -2,18 +2,19 @@
 import { msg } from '../../l10n/text.mjs';
 import { useI18n, useT } from '../../l10n/provider';
 import { useCallback, useEffect, useState } from 'react';
+import Link from 'next/link';
 import { type MasterOrder, orderStates, parseOrders, paymentLabels, vehicleKinds } from '../management.mjs';
 import RecoveryStatus from '../recovery-status';
 import { optionsText } from '../product-options.mjs';
 import SessionGate from '../session-gate';
 import { shopsText } from '../settlements.mjs';
-import { Badge, Empty, Icon, PageHead, Skeleton } from '../ui';
+import { Badge, Empty, Icon, Rating, ShopNames, Skeleton, TopBar } from '../ui';
 import { orderCode } from '../payments.mjs';
 import { useRecovery } from '../use-recovery';
 import { type WebSession } from '../web-session.mjs';
 import { Select } from '../select';
 
-type Detail = { id: string; status?: string; productsTotalPiasters?: number; deliveryFeePiasters: number | null; vendorOrders: { id: string; branchLabel: string; status: string; itemTotalPiasters: number; items: { productNameSnapshot: string; optionsSnapshot?: unknown; qty: number; totalPiasters: number }[] }[] };
+type Detail = { id: string; status?: string; productsTotalPiasters?: number; deliveryFeePiasters: number | null; vendorOrders: { id: string; branchId?: string; branchLabel: string; status: string; itemTotalPiasters: number; items: { productNameSnapshot: string; optionsSnapshot?: unknown; qty: number; totalPiasters: number }[] }[] };
 const branchStates: Record<string, string> = { PENDING: msg('جديد'), ACCEPTED: msg('اتقبل'), PREPARING: msg('بيتجهز'), READY: msg('جاهز'), PICKED_UP: msg('مع المندوب'), DELIVERED: msg('اتسلم'), RETURN_REQUESTED: msg('راجع للفرع'), RETURNED: msg('رجع'), CANCELLED: msg('اتلغى'), DISPUTED: msg('نزاع') };
 function Orders({ session, expired }: { session: WebSession; expired: () => void }) {
   const { t, money, date } = useI18n();
@@ -28,20 +29,32 @@ function Orders({ session, expired }: { session: WebSession; expired: () => void
   const [found, setFound] = useState<Detail | null>(null);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => { const id = new URLSearchParams(window.location.search).get('id'); read(async () => { await load(''); if (id) setFound(await session.request<Detail>(`orders/${encodeURIComponent(id)}`)); }); }, [load]);
-  return <><PageHead title={t('كل طلبات مناطقك')} actions={<button disabled={desk.busy} onClick={() => read(() => load(status))}><Icon name="refresh" /><span className="label">{t('تحديث')}</span></button>}>{t('الصفحة دي للمتابعة. التوزيع من العمليات، والإلغاء والمرتجعات من القسم بتاعهم.')}</PageHead>
-    <div className="portal-controls"><label>{t('حالة الطلب')}<Select value={status} disabled={desk.busy} onChange={event => { const next = event.target.value; setStatus(next); read(() => load(next)); }}><option value="">{t('كل الحالات')}</option>{Object.entries(orderStates).map(([value, state]) => <option key={value} value={value}>{t(state.label)}</option>)}</Select></label></div>
+  // The open order sits in a panel beside the table (design v5), so the list keeps its place.
+  const shown = found ?? detail, row = shown ? rows?.find(item => item.id === shown.id) : undefined;
+  const panel = shown && <aside className="side-panel" aria-labelledby="order-panel">
+    <header><h2 id="order-panel"><bdi dir="ltr">{orderCode(shown.id)}</bdi></h2>{shown.status && orderStates[shown.status] && <Badge tone={orderStates[shown.status].tone}>{t(orderStates[shown.status].label)}</Badge>}<button className="icon-button" aria-label={t('قفل')} onClick={() => { setFound(null); setDetail(null); }}><Icon name="close" /></button></header>
+    {row && <p className="small-note">{date(row.createdAt, 'dateTime')}{row.fulfilment === 'PICKUP' ? ` • ${t('العميل بيستلم من المحل ويدفع للمحل. مفيش مندوب ولا توصيل.')}` : paymentLabels[row.paymentMethod] ? ` • ${t(paymentLabels[row.paymentMethod])}` : ''}</p>}
+    <ul className="panel-shops">{shown.vendorOrders.map(child => { const named = row?.shops?.find(shop => shop.branchId === child.branchId); return <li key={child.id}><div className="panel-shop-head"><Icon name="store" /><strong>{named?.name ?? child.branchLabel}</strong>{named && <Rating value={named.rating} />}<Badge>{t(branchStates[child.status] ?? child.status)}</Badge></div>
+      <span>{child.branchLabel !== named?.name && named ? `${child.branchLabel} • ` : ''}{child.items.map(item => `${item.productNameSnapshot}${optionsText(item.optionsSnapshot) && ` (${optionsText(item.optionsSnapshot)})`} × ${item.qty}`).join(t('، '))}</span><bdi>{money(child.itemTotalPiasters)}</bdi></li>; })}</ul>
+    <dl className="finance-balances">{shown.productsTotalPiasters !== undefined && <div><dt>{t('قيمة المنتجات')}</dt><dd>{money(shown.productsTotalPiasters)}</dd></div>}{shown.deliveryFeePiasters !== null && <div><dt>{t('رسوم التوصيل')}</dt><dd>{money(shown.deliveryFeePiasters)}</dd></div>}</dl>
+    <p className="small-note">{t('الصفحة دي للمتابعة. التوزيع من العمليات، والإلغاء والمرتجعات من القسم بتاعهم.')}</p></aside>;
+  const open = (id: string) => read(async () => { setFound(null); setDetail(null); setDetail(await session.request<Detail>(`orders/${encodeURIComponent(id)}`)); });
+  return <><TopBar><label className="topbar-select"><span className="visually-hidden">{t('حالة الطلب')}</span><Select value={status} disabled={desk.busy} onChange={event => { const next = event.target.value; setStatus(next); read(() => load(next)); }}><option value="">{t('كل الحالات')}</option>{Object.entries(orderStates).map(([value, state]) => <option key={value} value={value}>{t(state.label)}</option>)}</Select></label>
+      <button className="icon-button" disabled={desk.busy} aria-label={t('تحديث')} onClick={() => read(() => load(status))}><Icon name="refresh" /></button></TopBar>
     <RecoveryStatus {...desk} />
-    {found && <article className="case-card" aria-label={t('الطلب اللي اتفتح من البحث')}><header><div><h3>{t('طلب {code}', { code: orderCode(found.id) })}</h3></div>{found.status && orderStates[found.status] && <Badge tone={orderStates[found.status].tone}>{t(orderStates[found.status].label)}</Badge>}</header>
-      {found.productsTotalPiasters !== undefined && <p className="case-total"><span>{t('قيمة المنتجات')}</span><bdi>{money(found.productsTotalPiasters)}</bdi></p>}
-      <ul className="line-items">{found.vendorOrders.map(v => <li key={v.id}><span>{v.branchLabel} • {v.items.map(i => `${i.productNameSnapshot}${optionsText(i.optionsSnapshot) && ` (${optionsText(i.optionsSnapshot)})`} × ${i.qty}`).join(t('، '))}</span><bdi>{money(v.itemTotalPiasters)}</bdi></li>)}</ul>
-      <button onClick={() => setFound(null)}>{t('قفل')}</button></article>}
     {!rows && desk.busy && <Skeleton />}{rows && !rows.length && <Empty title={t('مفيش طلبات هنا')} />}
-    <div className="case-grid">{rows?.map(row => { const state = orderStates[row.status], opened = detail?.id === row.id ? detail : null; return <article className="case-card" key={row.id}><header><div><h3>{row.kind === 'PARCEL' ? t('طرد {code}', { code: orderCode(row.id) }) : t('طلب {code}', { code: orderCode(row.id) })}</h3><p>{row.kind === 'PARCEL' ? t('توصيل طرد من عنوان لعنوان') : t(shopsText(row.vendorOrderCount))} • {date(row.createdAt, 'dateTime')}</p></div><Badge tone={state.tone}>{t(state.label)}</Badge></header>
-      {row.kind === 'PARCEL' ? <p className="small-note">{t('مفيش منتجات في الطرد. تفاصيله ومتابعته من صفحة «الطرود».')}</p> : <p className="case-total"><span>{t('قيمة المنتجات')}</span><bdi>{money(row.productsTotalPiasters)}</bdi></p>}<p className="small-note">{row.fulfilment === 'PICKUP' ? <><Badge tone="warning">{t('استلام من المحل')}</Badge> {t('العميل بيستلم من المحل ويدفع للمحل. مفيش مندوب ولا توصيل.')}</> : paymentLabels[row.paymentMethod] ? t(paymentLabels[row.paymentMethod]) : t('طريقة دفع محتاجة مراجعة')}{row.chosenVehicleType && ` • ${t(vehicleKinds[row.chosenVehicleType])}`}</p>
-      {opened && opened.deliveryFeePiasters !== null && <p className="case-total"><span>{t('رسوم التوصيل')}</span><bdi>{money(opened.deliveryFeePiasters)}</bdi></p>}
-      {opened && <ul className="branch-list">{opened.vendorOrders.map(child => <li key={child.id}><div><strong>{child.branchLabel}</strong><span>{child.items.map(item => `${item.productNameSnapshot}${optionsText(item.optionsSnapshot) && ` (${optionsText(item.optionsSnapshot)})`} × ${item.qty}`).join(t('، '))}</span></div><Badge>{t(branchStates[child.status] ?? child.status)}</Badge><bdi>{money(child.itemTotalPiasters)}</bdi></li>)}</ul>}
-      <button disabled={desk.busy} aria-expanded={!!opened} onClick={() => opened ? setDetail(null) : read(async () => { setDetail(null); setDetail(await session.request<Detail>(`orders/${encodeURIComponent(row.id)}`)); })}>{opened ? t('إخفاء المحلات') : t('عرض المحلات والمنتجات')}</button></article>; })}</div>
-    {cursor && <button disabled={desk.busy} onClick={() => read(() => load(status, cursor))}>{t('طلبات أقدم')}</button>}</>;
+    <div className={panel ? 'with-panel' : undefined}>{!!rows?.length && <div className="table-card"><table className="data-table stack"><caption className="visually-hidden">{t('كل طلبات مناطقك')}</caption><thead><tr><th scope="col">{t('الطلب')}</th><th scope="col">{t('المحل')}</th><th scope="col">{t('قيمة المنتجات')}</th><th scope="col">{t('الحالة')}</th><th scope="col">{t('الوقت')}</th><th scope="col"><span className="visually-hidden">{t('التفاصيل')}</span></th></tr></thead>
+      <tbody>{rows.map(item => { const state = orderStates[item.status], current = shown?.id === item.id; return <tr key={item.id} data-current={current || undefined}>
+        <td><strong>{item.kind === 'PARCEL' ? t('طرد {code}', { code: orderCode(item.id) }) : t('طلب {code}', { code: orderCode(item.id) })}</strong>{item.fulfilment === 'PICKUP' && <small>{t('استلام من المحل')}</small>}</td>
+        <td>{item.kind === 'PARCEL' ? t('توصيل طرد من عنوان لعنوان') : <ShopNames shops={item.shops} fallback={t(shopsText(item.vendorOrderCount))} />}</td>
+        <td><bdi>{item.kind === 'PARCEL' ? '—' : money(item.productsTotalPiasters)}</bdi></td>
+        <td><Badge tone={state.tone}>{t(state.label)}</Badge></td>
+        <td className="muted">{date(item.createdAt, 'dateTime')}</td>
+        <td className="cell-actions">{item.kind === 'PARCEL' ? <Link className="button" href="/parcels">{t('الطرود')}</Link> : <button disabled={desk.busy} aria-expanded={current} aria-label={t('تفاصيل طلب {code}', { code: orderCode(item.id) })} onClick={() => current ? (setDetail(null), setFound(null)) : open(item.id)}><Icon name="chevron" /></button>}</td></tr>; })}</tbody></table>
+      {cursor && <button disabled={desk.busy} onClick={() => read(() => load(status, cursor))}>{t('طلبات أقدم')}</button>}</div>}
+      {panel}</div>
+    {!rows?.length && panel}
+  </>;
 }
 export default function Page() {
   const t = useT(); return <SessionGate title={t('الطلبات')} roles={['ADMIN', 'SUPER_ADMIN']}>{(session, expired) => <Orders session={session} expired={expired} />}</SessionGate>; }

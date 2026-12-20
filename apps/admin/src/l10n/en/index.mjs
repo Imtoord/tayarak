@@ -8,6 +8,7 @@ import merchant from './merchant.mjs';
 import management from './management.mjs';
 import growth from './growth.mjs';
 import legal from './legal.mjs';
+import design from './design.mjs';
 
-export const parts = { core, frame, orders, support, finance, merchant, management, growth, legal };
+export const parts = { core, frame, orders, support, finance, merchant, management, growth, legal, design };
 export const english = Object.assign({}, ...Object.values(parts));

@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'l10n.dart';
+import 'rider_kit.dart';
 import 'tayarak_api.dart';
 import 'funding_money.dart';
 import 'ui.dart' show serverMoment;
@@ -238,7 +239,7 @@ class _RiderFundingScreenState extends State<RiderFundingScreen> {
   Widget build(BuildContext context) => Directionality(
     textDirection: appTextDirection,
     child: Scaffold(
-      appBar: AppBar(title: Text(tr('فلوس بضاعة طلباتك'))),
+      appBar: riderBar(context, tr('فلوس بضاعة طلباتك')),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [

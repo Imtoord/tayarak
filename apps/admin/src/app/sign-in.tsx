@@ -31,7 +31,7 @@ export default function SignIn({ title, session, roles, onActor }: { title: stri
   /** A refused code is the usual mistake here, so it gets its own words. */
   const explain = async <T,>(action: Promise<T>, texts: Record<number, string>) => { try { return await action; } catch (problem) { if (problem instanceof ApiError && texts[problem.status]) throw new ApiError(problem.status, texts[problem.status]); throw problem; } };
   const card = (heading: string, text: string, fields: ReactNode, button: string, action: (value: (name: string) => string) => Promise<void>, links: ReactNode) => <form key={mode} className="login-card" onSubmit={submit(action)}>
-    <p className="eyebrow">{t(title)}</p><h2>{heading}</h2><p>{text}</p>{done && <p role="status" className="portal-success">{t(done)}</p>}{fields}{error && <p role="alert" className="portal-error">{t(error)}</p>}
+    <p className="eyebrow">{t(title)}</p><h1>{heading}</h1><p>{text}</p>{done && <p role="status" className="portal-success">{t(done)}</p>}{fields}{error && <p role="alert" className="portal-error">{t(error)}</p>}
     <button className="primary" disabled={busy}>{busy ? t('ثواني…') : button}</button><div className="login-links">{links}</div></form>;
   const back = <button type="button" disabled={busy} onClick={() => go('LOGIN')}>{t('رجوع لتسجيل الدخول')}</button>;
 

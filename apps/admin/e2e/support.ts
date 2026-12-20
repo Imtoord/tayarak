@@ -38,38 +38,42 @@ export async function signIn(page: Page, phone: string, password: string) {
   await form.getByRole('button', { name: 'تسجيل الدخول' }).click();
 }
 
-/** On a phone the menu and sign-out are behind the «القايمة» button. */
+/** On a phone the whole menu and sign-out are in the «المزيد» sheet of the bottom bar (design v5). */
 export async function openMenu(page: Page) {
-  const toggle = page.locator('.menu-toggle');
+  const toggle = page.locator('.quick-nav .menu-toggle');
   if (await toggle.isVisible() && await toggle.getAttribute('aria-expanded') === 'false') await toggle.click();
 }
 
-/** The language and theme switches: in the top bar, or in the menu on a phone. */
+/** The language and theme switches: at the foot of the menu, or in the «المزيد» sheet on a phone. */
 export async function preferences(page: Page) {
   await openMenu(page);
-  return page.locator('.topbar .preferences, .sidebar-user .preferences').filter({ visible: true });
+  return page.locator('.sidebar-user .preferences').filter({ visible: true });
 }
 export async function closeMenu(page: Page) {
-  const toggle = page.locator('.menu-toggle');
-  if (await toggle.isVisible() && await toggle.getAttribute('aria-expanded') === 'true') await toggle.click();
+  // The sheet is a modal dialog: Escape closes it, as it does for a person.
+  if (await page.locator('dialog.more-sheet[open]').count()) await page.keyboard.press('Escape');
 }
 
-/** The session lives in memory only (a reload signs out), so screens are opened from the sidebar, as people do. */
+/**
+ * The session lives in memory only (a reload signs out), so screens are opened from the sidebar, as people do. A screen
+ * that the menu groups under another (design v5) is written «parent › child»: the parent from the menu, then its tab.
+ */
 export async function openScreen(page: Page, label: string, title: string) {
+  const [main, tab] = label.split(' › ');
   await openMenu(page);
-  const link = page.getByRole('navigation', { name: 'أقسام البوابة' }).getByRole('link', { name: label, exact: true });
+  const link = page.getByRole('navigation', { name: 'أقسام البوابة' }).filter({ visible: true }).getByRole('link', { name: main, exact: true });
   await link.click();
+  if (tab) await page.locator('nav.sub-nav').getByRole('link', { name: tab, exact: true }).click();
   await expect(page.locator('.topbar h1')).toHaveText(title);
   await openMenu(page);
-  await expect(link).toHaveAttribute('aria-current', 'page');
+  await expect(link).toHaveAttribute('aria-current', tab ? 'true' : 'page');
   // Leave the screen as a person reads it, with the menu closed again.
-  const toggle = page.locator('.menu-toggle');
-  if (await toggle.isVisible()) await toggle.click();
+  await closeMenu(page);
 }
 
 export async function signOut(page: Page) {
   await openMenu(page);
-  await page.locator('.sidebar-user').getByRole('button', { name: 'تسجيل الخروج' }).click();
+  await page.locator('.sidebar-user').filter({ visible: true }).getByRole('button', { name: 'تسجيل الخروج' }).click();
   await expect(page.locator('form.login-card').getByRole('heading', { name: 'تسجيل الدخول' })).toBeVisible();
   await expect(page.getByRole('navigation', { name: 'أقسام البوابة' })).toHaveCount(0);
 }

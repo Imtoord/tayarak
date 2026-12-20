@@ -2,7 +2,7 @@
 import { fill } from '../../l10n/text.mjs';
 import { msg } from '../../l10n/text.mjs';
 import { useI18n, useT } from '../../l10n/provider';
-import { useCallback, useEffect, useState } from 'react';
+import { Fragment, useCallback, useEffect, useState } from 'react';
 import EditForm, { Field } from '../edit-form';
 import { accepted, type FormValues, readRiders, unscaled, vehicleKinds } from '../management.mjs';
 import RecoveryStatus from '../recovery-status';
@@ -10,7 +10,7 @@ import RegionScope from '../region-scope';
 import { cancelledBy, eventLabel, offerStates, parseRideDetail, parseRides, parseRideTariffs, type RideDetail, type RidePage, rideFareExample, rideFilters, rideLine, rideStages, type RideTariff, rideTariffFrom, type StaffRide } from '../rides.mjs';
 import SessionGate from '../session-gate';
 import { useSharedSession } from '../session-provider';
-import { Badge, Empty, Icon, PageHead, Segments, Skeleton } from '../ui';
+import { Badge, Empty, Icon, PageHead, Segments, Skeleton, TopBar } from '../ui';
 import { useRecovery } from '../use-recovery';
 import { type WebSession } from '../web-session.mjs';
 import { Select } from '../select';
@@ -86,8 +86,8 @@ function Tariffs({ session, expired, region }: { session: WebSession; expired: (
 }
 
 function Rides({ session, expired, region, canAct }: { session: WebSession; expired: () => void; region: string; canAct: boolean }) {
-  const t = useT();
-  const desk = useRecovery(session, expired, accepted), { read } = desk, locked = desk.busy || desk.uncertain;
+  const { t, money, date } = useI18n();
+  const desk = useRecovery(session, expired, accepted), { read } = desk, locked = desk.busy || desk.uncertain, [opened, setOpened] = useState('');
   const [view, setView] = useState<'RIDES' | 'TARIFF'>('RIDES'), [filter, setFilter] = useState<Filter>('OPEN'), [page, setPage] = useState<RidePage | null>(null), [more, setMore] = useState<StaffRide[]>([]);
   const path = `admin/regions/${encodeURIComponent(region)}/rides`;
   const load = useCallback(async () => { setMore([]); setPage(parseRides(await session.request(`${path}?stage=${filter}`))); }, [session, path, filter]);
@@ -95,18 +95,27 @@ function Rides({ session, expired, region, canAct }: { session: WebSession; expi
   useEffect(() => { if (view === 'RIDES') read(load); }, [load, view]);
   const older = async () => { const last = more.at(-1)?.id ?? page?.nextBefore; if (!last) return; const next = parseRides(await session.request(`${path}?stage=${filter}&before=${encodeURIComponent(last)}`)); setMore(rows => [...rows, ...next.items]); setPage(p => p && { ...p, nextBefore: next.nextBefore }); };
   const rows = [...(page?.items ?? []), ...more];
-  return <><PageHead title={t('المشاوير')} actions={view === 'RIDES' && <>{canAct && <button disabled={locked} onClick={() => desk.send(`${path}/tick`, {}, t('اتعمل بحث جديد عن مندوبين.'), load)}>{t('دوّر على مندوبين دلوقتي')}</button>}<button disabled={desk.busy} onClick={() => read(load)}><Icon name="refresh" /><span className="label">{t('تحديث')}</span></button></>}>
+  return <>{view === 'RIDES' && <TopBar><button className="icon-button" disabled={desk.busy} aria-label={t('تحديث')} onClick={() => read(load)}><Icon name="refresh" /></button>{canAct && <button disabled={locked} onClick={() => desk.send(`${path}/tick`, {}, t('اتعمل بحث جديد عن مندوبين.'), load)}>{t('دوّر على مندوبين دلوقتي')}</button>}</TopBar>}
+    <PageHead title={t('المشاوير')}>
       {t('المشوار الشخصي: العميل بيطلب مندوب يوصّله من مكان لمكان، وبيدفع الأجرة كاش في الآخر. الأجرة والعمولة بيتسجلوا في دفتر الكاش زي رسوم التوصيل.')}</PageHead>
     <div className="filter-row"><Segments label={t('العرض')} value={view} disabled={locked} onChange={setView} options={[{ value: 'RIDES', label: t('المشاوير') }, ...(canAct ? [{ value: 'TARIFF' as const, label: t('أجرة المشاوير') }] : [])]} /></div>
     {view === 'TARIFF' ? <Tariffs session={session} expired={expired} region={region} /> : <>
       {page && !page.open && <p className="portal-error" role="note">{t('المشاوير مقفولة في المنطقة دي: العملاء شايفين «الخدمة لسه مش متاحة». بتتفتح بقرار صاحب المشروع (D18) من إعداد LIVE_RIDE_REGIONS.')}</p>}
       {page && page.open && !page.dispatchEnabled && <p className="portal-error" role="note">{t('توزيع الطلبات مقفول (LOGISTICS_DISPATCH_ENABLED)، فمفيش مشاوير جديدة بتتعرض على المندوبين.')}</p>}
-      {page && <dl className="finance-balances" aria-label={t('ملخص')}><div><dt>{t('بتدوّر على مندوب')}</dt><dd>{page.counts.searching}</dd></div><div><dt>{t('محتاجة تدخل')}</dt><dd>{page.counts.needsStaff}</dd></div><div><dt>{t('مع مندوب دلوقتي')}</dt><dd>{page.counts.inHand}</dd></div></dl>}
+      {page && <section className="kpis" aria-label={t('ملخص')}><article className="kpi"><span>{t('بتدوّر على مندوب')}</span><strong>{page.counts.searching}</strong></article><article className="kpi" data-hot={page.counts.needsStaff > 0 || undefined}><span>{t('محتاجة تدخل')}</span><strong>{page.counts.needsStaff}</strong></article><article className="kpi"><span>{t('مع مندوب دلوقتي')}</span><strong>{page.counts.inHand}</strong></article></section>}
       <div className="filter-row"><Segments label={t('الحالة')} value={filter} disabled={locked} onChange={setFilter} options={rideFilters} /></div>
       <RecoveryStatus {...desk} />{!page && desk.busy && <Skeleton />}
       {page && !rows.length && <Empty title={t('مفيش مشاوير هنا')} />}
-      <section className="statement-layout" aria-label={t('المشاوير')}>{rows.map(ride => <RideCard key={`${ride.id}:${ride.version}`} ride={ride} session={session} region={region} canAct={canAct} busy={locked} send={desk.send} onChanged={load} />)}</section>
-      {page?.nextBefore && <button disabled={desk.busy} onClick={() => read(older)}>{t('مشاوير أقدم')}</button>}</>}</>;
+      {rows.length > 0 && <div className="table-card"><table className="data-table stack"><caption className="visually-hidden">{t('المشاوير')}</caption><thead><tr><th scope="col">{t('المشوار')}</th><th scope="col">{t('العميل')}</th><th scope="col">{t('من ولفين')}</th><th scope="col">{t('الأجرة')}</th><th scope="col">{t('الحالة')}</th><th scope="col"><span className="visually-hidden">{t('التفاصيل')}</span></th></tr></thead>
+        <tbody>{rows.map(ride => { const state = rideStages[ride.stage], open = opened === ride.id; return <Fragment key={`${ride.id}:${ride.version}`}><tr data-current={open || undefined}>
+          <td><strong>{t('مشوار #{code}', { code: ride.code })}</strong><small>{t(vehicleKinds[ride.vehicleType as keyof typeof vehicleKinds] ?? ride.vehicleType)} • {date(ride.createdAt, 'dateTime')}</small></td>
+          <td data-label={t('العميل')}>{ride.customerName}</td>
+          <td className="cell-wide cell-where">{ride.pickup.text}<small>{t('إلى')} {ride.destination.text}</small></td>
+          <td data-label={t('الأجرة')}><bdi>{money(ride.farePiasters)}</bdi><small>{t(km(ride.routeMeters))}</small></td>
+          <td><Badge tone={ride.needsStaff ? 'danger' : state.tone}>{ride.needsStaff ? t('محتاج تدخل') : t(state.label)}</Badge></td>
+          <td className="cell-actions"><button className={ride.needsStaff && !open ? 'primary' : undefined} aria-expanded={open} aria-label={t('تفاصيل مشوار #{code}', { code: ride.code })} onClick={() => setOpened(open ? '' : ride.id)}>{ride.needsStaff && !open ? t('افتح') : <Icon name="chevron" />}</button></td></tr>
+          {open && <tr className="row-detail"><td colSpan={6}><RideCard ride={ride} session={session} region={region} canAct={canAct} busy={locked} send={desk.send} onChanged={load} /></td></tr>}</Fragment>; })}</tbody></table>
+        {page?.nextBefore && <div className="table-foot"><button disabled={desk.busy} onClick={() => read(older)}>{t('مشاوير أقدم')}</button></div>}</div>}</>}</>;
 }
 
 function WithActor({ session, expired }: { session: WebSession; expired: () => void }) {
