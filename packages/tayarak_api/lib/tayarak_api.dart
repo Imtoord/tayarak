@@ -444,6 +444,9 @@ class CartLine {
       branchLabel = value['branchLabel'] is String
           ? text(value['branchLabel'])
           : tr('محل'),
+      vendorName = value['vendorName'] is String
+          ? text(value['vendorName'])
+          : null,
       name = text(value['name']),
       qty = integer(value['qty']),
       observedPiasters = integer(value['observedUnitPricePiasters']),
@@ -459,6 +462,14 @@ class CartLine {
       thumbUrl = value['thumbUrl'] as String?;
   final String? imageId, imageUrl, thumbUrl;
   final String id, branchId, branchLabel, name;
+
+  /// The shop's own name; an older service leaves it out.
+  final String? vendorName;
+
+  /// What the customer calls the shop: its name, else the branch label.
+  String get shopTitle => vendorName == null || vendorName!.trim().isEmpty
+      ? branchLabel
+      : vendorName!;
   final int qty, observedPiasters, currentPiasters;
   final bool available, priceChanged;
 

@@ -1732,7 +1732,7 @@ class _LiveCheckoutScreenState extends State<LiveCheckoutScreen>
   Widget orderLines() {
     final shops = <String, List<CartLine>>{};
     for (final line in widget.cart.lines) {
-      (shops[line.branchLabel] ??= []).add(line);
+      (shops[line.shopTitle] ??= []).add(line);
     }
     // At a large text size the price goes under the name, so the line never runs out of width.
     final big = MediaQuery.textScalerOf(context).scale(14) > 19;
@@ -1937,7 +1937,7 @@ class _LiveCheckoutScreenState extends State<LiveCheckoutScreen>
               iconColor: successInk,
               label: tr('استلام من المحل'),
               value: tr('هتستلم من {shop}', {
-                'shop': isolate(widget.cart.lines.first.branchLabel),
+                'shop': isolate(widget.cart.lines.first.shopTitle),
               }),
             ),
             Text(

@@ -253,6 +253,70 @@ void main() {
     },
   );
 
+  testWidgets(
+    'waiting for the shop: the line says the shop answers first, not that a Rider is being sought',
+    (tester) async {
+      final now = DateTime.utc(2026, 12, 19, 12);
+      final api = await logged((request) async {
+        final path = request.url.path;
+        if (path.endsWith('live/customer/orders')) {
+          return response([
+            {
+              'id': 'order-1',
+              'status': 'PENDING_CONFIRMATION',
+              'createdAt': now.toIso8601String(),
+              'destinationText': 'البيت',
+              'deliveryFeePiasters': 1500,
+              'toPayPiasters': 7500,
+              'riderAssigned': false,
+              'chatAvailable': false,
+              'vendorOrders': [
+                {
+                  'id': 'vo1',
+                  'status': 'PENDING',
+                  'version': 0,
+                  'itemTotalPiasters': 6000,
+                  'branch': {
+                    'label': 'فرع ديروط',
+                    'vendor': {'name': 'كشري أبو علي'},
+                  },
+                },
+              ],
+            },
+          ]);
+        }
+        if (path.endsWith('orders/order-1/tracking')) {
+          // Found on the lab trip: the service says WAITING_FOR_RIDER before the shop has answered.
+          return response({
+            'state': 'WAITING_FOR_RIDER',
+            'mode': 'NONE',
+            'pollAfterSeconds': 30,
+            'etaState': 'UNKNOWN',
+          });
+        }
+        return response({'message': 'none'}, 404);
+      });
+      addTearDown(api.close);
+      await tester.pumpWidget(
+        page(
+          CustomerOrderTracking(
+            api: api,
+            orderId: 'order-1',
+            showMap: false,
+            clock: () => now,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.text('المحل هيأكّد الطلب الأول، وبعدها المندوب يتحرك.'),
+        findsOneWidget,
+      );
+      expect(find.text('لسه بندوّر على مندوب لطلبك.'), findsNothing);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
   testWidgets('the shop page shows only the facts the service gave', (
     tester,
   ) async {

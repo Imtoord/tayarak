@@ -2722,7 +2722,7 @@ class _CustomerCartState extends State<CustomerCart> with ApiWork {
             const SizedBox(width: 10),
             Expanded(
               child: Text(
-                lines.first.branchLabel,
+                lines.first.shopTitle,
                 style: const TextStyle(
                   fontSize: 16,
                   height: 1.4,

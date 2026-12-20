@@ -109,6 +109,25 @@ void main() {
     expect(toggleChoice(pizza, chosen, extras, extras.options[0]), {'l', 'b'});
   });
 
+  test('a cart line names its shop, and falls back to the branch label', () {
+    Map<String, Object?> line(Map<String, Object?> extra) => {
+      'productId': 'p',
+      'branchId': 'b',
+      'branchLabel': 'فرع ديروط',
+      'name': 'كشري',
+      'qty': 1,
+      'observedUnitPricePiasters': 4500,
+      'available': true,
+      ...extra,
+    };
+    expect(
+      CartLine.fromJson(line({'vendorName': 'كشري أبو علي'})).shopTitle,
+      'كشري أبو علي',
+    );
+    expect(CartLine.fromJson(line({})).shopTitle, 'فرع ديروط');
+    expect(CartLine.fromJson(line({'vendorName': ' '})).shopTitle, 'فرع ديروط');
+  });
+
   test('a cart line carries its choices and its own key', () {
     final cart = Cart.fromJson({
       'id': 'c',
