@@ -73,7 +73,7 @@ export async function openScreen(page: Page, label: string, title: string) {
 
 export async function signOut(page: Page) {
   await openMenu(page);
-  await page.locator('.sidebar-user').getByRole('button', { name: 'تسجيل الخروج' }).click();
+  await page.locator('.sidebar-user').filter({ visible: true }).getByRole('button', { name: 'تسجيل الخروج' }).click();
   await expect(page.locator('form.login-card').getByRole('heading', { name: 'تسجيل الدخول' })).toBeVisible();
   await expect(page.getByRole('navigation', { name: 'أقسام البوابة' })).toHaveCount(0);
 }

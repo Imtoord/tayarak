@@ -31,7 +31,9 @@ test('landing page is Arabic, right-to-left, accessible, and switches to English
 test('sign-in refuses a wrong password and stays on the form', async ({ page }, testInfo) => {
   const world = fixture(), console = watchConsole(page);
   await page.goto(world.baseUrl + '/overview');
-  await expect(page.getByRole('heading', { level: 1, name: 'كل طلب، من كل محل، في رحلة واحدة.' })).toBeVisible();
+  // Design v5: the sign-in card's heading is the page's main heading; the way a shop joins sits beside it.
+  await expect(page.getByRole('heading', { level: 1, name: 'تسجيل الدخول' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 2, name: 'عندك محل؟' })).toBeVisible();
   await expectAccessible(page, testInfo, 'sign-in');
   await signIn(page, world.superAdmin.phone, 'this-is-not-the-right-password');
   await expect(page.locator('form.login-card').getByRole('alert')).toBeVisible();
@@ -48,9 +50,10 @@ test('super admin: overview, English and back, regions, orders, support chats, f
     await expect(page.locator('.topbar h1')).toHaveText('نظرة عامة');
     await chooseRegion(page, world.region.id);
     await expect(page.getByRole('heading', { level: 2, name: 'المنطقة دلوقتي' })).toBeVisible();
-    await expect(page.getByRole('heading', { level: 3, name: 'محتاج تدخّل' })).toBeVisible();
-    await expect(page.locator('.metrics')).toContainText('طلبات جديدة النهارده');
-    await expect(page.locator('.sidebar-user')).toContainText(world.superAdmin.name);
+    await expect(page.getByRole('heading', { level: 2, name: 'محتاج تدخل منك' })).toBeVisible();
+    await expect(page.locator('.kpis')).toContainText('طلبات جديدة النهارده');
+    // Design v5: the account also sits at the foot of the «كل الأقسام» sheet; the sidebar's is the first.
+    await expect(page.locator('.sidebar-user').first()).toContainText(world.superAdmin.name);
     // The seed's second region takes real orders, so the bar must say so (money-mode.test.mjs covers the other texts).
     await expect(page.locator('.topbar')).toContainText(/طلبات حقيقية بالكاش شغالة في \d+ منطقة/);
     await expect(page.locator('.skeletons')).toHaveCount(0);
